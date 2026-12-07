@@ -24,7 +24,6 @@ internal/config/quality.go
 
 # owner-only actions and their authorisation
 internal/owner/commands.go
-internal/owner/permission.go
 internal/permission/
 internal/allowrule/
 internal/api/auth.go

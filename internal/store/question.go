@@ -248,6 +248,16 @@ func (t *Tx) OpenTaskQuestions(ctx context.Context, task model.TaskID) ([]model.
 	return scanAll(rows, scanQuestion)
 }
 
+// OpenTaskQuestions returns the unanswered questions of a task, oldest first.
+func (s *Store) OpenTaskQuestions(ctx context.Context, task model.TaskID) ([]model.OwnerQuestion, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+questionColumns+` FROM owner_questions
+		WHERE task_id = ? AND answered_at = 0 ORDER BY asked_at, rowid`, string(task))
+	if err != nil {
+		return nil, fmt.Errorf("store: read open questions of task %q: %w", task, err)
+	}
+	return scanAll(rows, scanQuestion)
+}
+
 // OpenQuestions returns every unanswered owner question, oldest first.
 func (s *Store) OpenQuestions(ctx context.Context) ([]model.OwnerQuestion, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+questionColumns+` FROM owner_questions WHERE answered_at = 0
