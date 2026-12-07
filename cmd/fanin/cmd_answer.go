@@ -17,7 +17,7 @@ const answerUsage = "answer needs a task and an answer: fanin answer <task> [--q
 func init() {
 	register(Command{
 		Name: "answer",
-		Summary: "answer the open question of a task: answer <task> [--question ID] [--revision N] " +
+		Summary: "answer the open question of a task (--question is required when it has several): answer <task> [--question ID] [--revision N] " +
 			"[--text TEXT] <option number or text>",
 		Run: runAnswer,
 	})

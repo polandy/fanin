@@ -32,6 +32,8 @@
         }
       }
     },
+    "pr_title_pattern": {"description": "regular expression the PR title must match; fanind nudges the worker before the gate when it does not (PH-10)", "type": "string", "minLength": 1},
+    "commit_trailers": {"description": "trailer keys (Key: value) at least one commit of the PR must carry each; fanind nudges the worker before the gate when one is missing (PH-10)", "type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^[A-Za-z0-9-]+$"}},
     "clash_series": {"description": "numbered series: regexes with exactly one capture group for the sequence number; two open PRs adding the same number in one series clash; default adr/(\\d{4})- (SCENARIOS CH-31)", "type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
     "review_skip_paths": {"description": "a PR whose changed files all match one of these patterns is ready without a review run: dir/** is everything below dir, a pattern without a slash matches the file name, any other the whole path (SCENARIOS OC-17)", "type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
     "verify": {

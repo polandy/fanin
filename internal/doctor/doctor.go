@@ -54,6 +54,8 @@ const (
 	CheckJobTimeouts = "job-timeouts"
 	// CheckVerifySkill checks that a project's verify skill dir is on the base branch (VF-5).
 	CheckVerifySkill = "verify-skill"
+	// CheckFeatureMap warns about a feature file that matches no file of the repo and fails an unreadable map (VF-44).
+	CheckFeatureMap = "feature-map"
 	// CheckVerifyHost checks that a project's verify host is local with a checkout (VF-6).
 	CheckVerifyHost = "verify-host"
 	// CheckNotify checks the ntfy owner notifier; unconfigured it is skipped as off (OA-39).
@@ -143,6 +145,7 @@ func Run(ctx context.Context, d Deps) []Result {
 	dr.daemonPath(ctx)
 	for _, p := range cfg.Projects {
 		dr.forgeAuth(ctx, p)
+		dr.tokenScope(ctx, p)
 		dr.protection(ctx, p)
 		dr.models(ctx, p)
 		dr.hc(ctx, p)

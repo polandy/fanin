@@ -48,6 +48,8 @@ type Source interface {
 	Question(ctx context.Context, id string) (model.OwnerQuestion, error)
 	// TaskQuestions returns every question of a task, open or answered, oldest first.
 	TaskQuestions(ctx context.Context, task model.TaskID) ([]model.OwnerQuestion, error)
+	// TaskFile reads the result file of a task; a task without one is store.ErrNotFound.
+	TaskFile(ctx context.Context, id model.TaskID) (model.TaskFile, error)
 	DoneTasks(ctx context.Context) ([]model.Task, error)
 	AllHolds(ctx context.Context) ([]model.Hold, error)
 	Locks(ctx context.Context) ([]model.Lock, error)
@@ -59,8 +61,8 @@ type Source interface {
 	TokenTotals(ctx context.Context) ([]model.TokenTotal, error)
 	// TaskTokens returns the newest tasks' tokens per model with their quality record, at most limit of them.
 	TaskTokens(ctx context.Context, limit int) ([]model.TaskTokens, error)
-	// PausedProjects lists the projects with a pause requested or in force (SCENARIOS UI-6).
-	PausedProjects(ctx context.Context) ([]string, error)
+	// Pauses lists the projects with a pause requested or in force, with their start and deadline (SCENARIOS UI-6, FP-16).
+	Pauses(ctx context.Context) ([]store.Pause, error)
 	// Leases returns the daemon-owned activities in flight, oldest first (SCENARIOS DP-6).
 	Leases(ctx context.Context) ([]store.Lease, error)
 	// RunsOf reads the runs of all the tasks by number in one read; a task without runs is absent.
@@ -176,6 +178,7 @@ type Owner interface {
 	SetCIHoldFix(ctx context.Context, id string, fix model.TaskID) error
 	AddCIHold(ctx context.Context, project string, fix model.TaskID, reason string) (string, error)
 	Pause(ctx context.Context, project string) (bool, error)
+	PauseFor(ctx context.Context, project string, span time.Duration) (bool, error)
 	Resume(ctx context.Context, project string) error
 	Cancel(ctx context.Context, task, replacement model.TaskID, reason string) error
 	CancelWith(ctx context.Context, task, replacement model.TaskID, reason string, cascade bool) error
@@ -375,12 +378,15 @@ func WriteError(w http.ResponseWriter, status int, code, message string) {
 const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
 	"connect-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
+// noSniff is the X-Content-Type-Options value that stops content-type sniffing.
+const noSniff = "nosniff"
+
 // securityHeaders sets the content security policy and nosniff on every answer, errors included.
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Content-Security-Policy", contentSecurityPolicy)
-		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Content-Type-Options", noSniff)
 		next.ServeHTTP(w, r)
 	})
 }

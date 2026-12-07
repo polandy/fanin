@@ -114,7 +114,12 @@ The prompt keeps what fanind read itself apart from what the worker says:
 - **Evidence collected by fanind (verified)**: every check on the head from `forge.PR` except `fanin/review`,
   with its state. When a check failed or was cancelled, the failed-step logs of the head's CI runs
   (`forge.CILogs`, `gh run view <id> --log-failed`): at most `review.MaxLogs` runs, each cut to its last
-  `review.LogMax` bytes on a character boundary. Then the render files (below).
+  `review.LogMax` bytes on a character boundary. Then the render files (below). Then, only for a project with
+  `verify_run`, the **feature map upkeep** list (VF-41): `featuremap.TouchedWithoutUpdate` over the PR's files and the
+  skill's `features/*.md` on the head, so the features whose `paths` changed while no feature file of the skill did.
+  fanind computes it, not the model. The prompt tells the review to name those features and mark the PR not ready
+  unless the change is clearly internal. No list is added when it is empty; a project without `verify_run` gets the
+  prompt as before (VF-42).
 - **Owner decisions (waivers)**: the questions the owner answered on the task (`Request.Waivers`; fanind reads the
   task's answered questions, owner or pane, not fanin's own closes), before the worker's report; absent without one.
   A finding they waived is no blocker and no reason for not ready, so a waiver sticks across re-reviews (OC-20).
@@ -122,7 +127,9 @@ The prompt keeps what fanind read itself apart from what the worker says:
   (`Request.Claim`), or `none`. The prompt says to check every claim against the diff and the evidence and to
   name a claim the evidence contradicts as a finding.
 
-A forge without `forge.CILogs` while a check failed, or an unreadable log answer, is an error and posts nothing.
+A forge without `forge.CILogs` while a check failed, or an unreadable log answer, is an error and posts nothing. So
+is a feature map that cannot be read or parsed (`ErrEvidence` wrapping the `featuremap` sentinel) or an unreadable PR
+file list: never an empty list (VF-43).
 
 ## The render check (SCENARIOS OC-10)
 
@@ -179,7 +186,10 @@ sudo password prompt is `review.ErrSudoPassword`, whose message names the fix.
 Besides `fanin-findings`, a fanin review comment carries one `fanin-blockers` block: a JSON list of blockers, each
 `{id, class, summary, evidence, acceptance, status}` (`model.Blocker`). `review.ParseBlockers` reads it; the block is
 required for a Not ready verdict and for a delta review, and a wrong one is `ErrUnreadable` with the one correction
-attempt as for the findings.
+attempt as for the findings. Both blocks are first checked against the embedded `internal/review/review.schema.json`
+(OC-49); the retry's correction note carries the schema error, and a second failure is `review_failed` with it.
+From the third posted review of a task the prompt asks for blockers only (`BlockersOnlyRound`, OC-48): a note that
+does not block is a `follow-up` blocker, queued as a task, never a gate return.
 
 - Classes: `must-fix`, `follow-up`, `owner-decision`, `critical`, `description`. A Not ready verdict needs an open
   blocker of a class other than `follow-up`; a Ready one has none. `description` marks a blocker that rests only on
@@ -193,7 +203,8 @@ attempt as for the findings.
   open must-fix, critical and description blockers stand and their number did not shrink (round 1 never counts). Two counted rounds
   in a row (`ledger.MaxStalled`) or the sixth round (`ledger.MaxRounds`) with a blocker open escalate.
 - **Policy** (`sched.reviewPosted`). In the transaction that records the review, fanind stores the ledger and
-  progress per PR and queues a task for each follow-up blocker. An owner-decision blocker pauses the task (a parked
+  progress per PR and queues a task for each follow-up blocker, an owner task that spawns with its own prompt and
+  never runs the todo picker (OC-45). An owner-decision blocker pauses the task (a parked
   PR) and asks one `blocker` question with the options fix and accept (the answer reaches the next review as a waiver; a follow-up is a free-text answer to queue by hand); the project keeps running. An
   escalation moves the task to `needs_owner`. Pausing wins when both apply.
   The review reads the live PR title and body (`review.Fingerprint` of them is stored with the ledger and survives a restart). When every open

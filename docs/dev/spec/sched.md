@@ -64,7 +64,8 @@ A gate return (`gating` to `running`: a fix, review, conflict or regate nudge, o
 needs a free slot (CH-10). Without one, `redPR` leaves the task in `gating`, remembers it in `awaitSlot` and arms a
 gate poll; `fill` reserves a slot for each waiting return before it starts a queued task, so a red PR goes before
 new work, and arms the poll at once when a slot frees. The first `awaitSlot` of a wait appends `slot_wait_started`
-(the run of the return); a re-poll of the same wait appends nothing, a restart may append it again, and the stats
+(the run of the return) with the reason `ready task skipped: no slot` and logs `ready task skipped` (class `self`, event
+`a slot frees`); a re-poll of the same wait appends nothing, a restart may append it again, and the stats
 derivation counts a repeat inside an open wait once. The wait ends at the task's next state change (SF-29). The
 liveness check of every project, paused ones too, appends `queue_waiting` (attr `kind`, a `model.WaitKind` from
 `model.WaitingOf`) when the dominant wait kind of a queued task changes (SF-31). The fix lane returns through the extra slot. The counts come
@@ -134,7 +135,7 @@ PRs), and one per fix-lane task that parks, naming the chain it blocks; each clo
 shows a waiting task under `next` with `blocked` and `waits (active PR #<n> of <task>)`. A `stop` hold (MG-9, GH-20)
 comes first: it keeps even the tasks the limits let through.
 
-- An owner task spawns at once and never runs the picker (PK-6).
+- An owner task spawns at once and never runs the picker (PK-6). A review follow-up is one (OC-45).
 - Any other task first runs the picker in `internal/pick` ([headless picker](headless-picker.md)). Its slot is
   held in memory while the picker runs.
   - A pick spawns with the picked hint and model.
@@ -142,6 +143,9 @@ comes first: it keeps even the tasks the limits let through.
   - A failed pick spawns with an empty hint, so the worker chooses its own task (PK-4).
 - The model follows `config.WorkerModel`: the owner's model, then the project's, then the picked one, then the
   kind's default. A kind without models gets none (PK-5).
+- A pause with an expiry (`resume_at`) ends in the `pauses` loop phase: once the clock reaches it the scheduler
+  runs `AutoResume` (`project_resumed`, detail `auto`) and un-stops the project; the next wake is armed for the
+  earliest `resume_at`. A manual resume deletes the row and so the expiry; a restart reads it from the store (FP-13..FP-15).
 - A pending pause is consumed before the picker and again in the spawn transaction. The project then starts no
   worker until `project_resumed`. The stop is stored: the consumed flag keeps its `project_pauses` row with
   `consumed_at`, and `Run` restores every such project as stopped on start, so a daemon restart spawns no worker
@@ -205,12 +209,17 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   (`stall spared: waits on the owner`) and looked at again one `stall_after` later: its last runtime event is a
   dialog with no sign of work after it, or its task has an open question of this run. The answer restarts the
   stall clock (AW-10). A run whose last runtime event is `background` or a `bg-shell` stall waits on its own
-  background work: it is spared (`stall spared: own background work`) until `BGFooterMax` (180 min) after the
-  hold began, then the ladder climbs as usual (AW-29).
+  background work. Output that grows is progress: a `background` event with `Grew` (the pane fingerprint changed
+  since the last look) is a sign of work like a `working` event. Output that stays silent for `stall_after` climbs
+  the ladder as usual, and the stall detail names what was seen (`no heartbeat for <stall_after>; background work
+  held it, its pane output did not change for <d>`). A project that waits on a long silent command raises
+  its own `stall_after` (AW-29).
   A run is also spared (`stall spared: <signal>`, looked at again one `stall_after` later) while its task holds an
   unexpired lease, or `Deps.Busy` reports `tool call in flight` or `child process using cpu` (AW-33). The
   worker timeout spares it for the same signals. Only the lease signal is live: nothing wires `Busy` yet, so it
-  reads none (AW-34); a failed read is an error.
+  reads none (AW-34); a failed read is an error. Each such spare, and each look that finds a background hold
+  still alive, appends one `progress` event (`stall spared: bg`, `stall spared: <signal>`), so the stuck budget,
+  WD-13 and the harness progress invariant count it as progress (AW-29).
 - **`worker_timeout`**: once `worker_timeout` has passed without a sign of work:
   - a run that has a `done_pr` result (it reported and a nudge sent it back to working) is gated again: the loop
     appends `result_reported` for it, so its PR goes through the gate, never to failed (WD-6);
@@ -223,7 +232,7 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   - the worker is blocked on a dialog;
   - the run or its task holds the project lock;
   - the worker has waited on its own background work (a `background` event or a `bg-shell` stall) for less than
-    `BGFooterMax` (180 min);
+    `BGFooterMax` (180 min), or its output grew inside that time;
   - the worker's status is unknown: no event yet, the runtime is unreachable, or the stream ended without the
     agent being gone. An unknown state never ends a run.
 - **Unknown status (WD-11)**: a lost observation (it cannot start, its stream ends with the agent not gone, or the
@@ -286,8 +295,8 @@ Any message the runtime reports unsent (`ErrNotSubmitted`) gets one more Enter, 
 An idle or stalled worker whose tail shows fanin's text left in the input box gets one Enter per watch and keeps
 its run before any ladder step; a failed Enter or text still there takes the ladder (AW-44). The runtime's
 `Unsent` flag or a paste placeholder in the tail says so (AW-48). A worker that stopped without a result and is
-blocked anyway (`message not submitted` or `no status`) records `resume` on its `task_state`, so the owner question
-recommends resume, never cancel (AW-48).
+blocked anyway with unsent input (`message not submitted`) records `resume` on its `task_state`, so the owner
+question recommends resume, never cancel (AW-48).
 
 - **Stall (AW-10).** The first stall of a run gets one `nudge-stall` (`StallNudges`). The next stall hands the run
   over to a fresh run ([handover](handover.md)), or moves the task to `needs_owner` once it has used
@@ -302,6 +311,8 @@ recommends resume, never cancel (AW-48).
      after it sends a PR task one `nudge-secured` and keeps it working, without using `nudge-pushed`.
   4. The task moves to `needs_owner` with `blocked <agent>: no status; unpushed: <commits|none|unknown>; tail:
      <last words>`. Its timers are disarmed, and the pane stays open.
+     The question recommends `resume` when the task has a PR, commits are unpushed or unknown, or the tail shows unsent
+     input, else `cancel` (AW-49).
 
   A run that ends without `fanin_report` or `result.json` takes the same path: its worker goes idle unreported.
 - **Tail (AW-12).** Each `idle` or quiet `stalled` event stores its `Tail` on the run (`Tx.SetRunTail`), and the
@@ -348,10 +359,13 @@ An analysis task (`fanin task add --analyze`) ends by the result its run reports
   (see Merge). A red PR goes to the owner as blocked; an unreadable gate as `ERROR #<n>: <cause>`.
 - Any other kind (`done`, `pushed`) goes to the owner as blocked: an analysis ends with one of the four above.
 
-### Blocked reasons (BR-1 to BR-5)
+### Blocked reasons (BR-1 to BR-8)
 
 `fanind` applies the policy of the reported class, in Go (`sched.blocked`); the worker only names it:
 
+- Predecessor not on main (BR-8): a blocked result whose text holds `predecessor not on main`, while the task's text
+  or the report names a still open task of the project (`model.NamedPredecessors`), asks no question: the run ends
+  canceled and the task is queued again with an `after` edge on it (`task_resumed`: `parked after <id>: <text>`).
 - `needs_decision`, `needs_secret` (and a stored result without a reason): the task moves to `needs_owner` with
   `blocked <agent>: <text>` and the owner gets the stuck question, or a note without an owner channel
   (`Deps.Notify`; `notified` or `notify_failed` is recorded). The pane stays open. These are the only classes
@@ -407,6 +421,9 @@ other text runs the planner for the next revision. A bad plan, a refused plan ta
 
 A PR task (the default shape) ends by the result its run reports. `issue`, `nothing` and `blocked` end it as an
 analysis does; any other kind but `done_pr` goes to the owner as blocked (`reported <kind> without a PR`). A
+`nothing` whose reason names none of the task's subject words (an owner task's title without `follow-up: `, else
+the picked hint; words of 4 letters or more, generic ones aside) still ends the task idle, but logs a warning and a
+`nothing_off_topic` event naming the subject (OC-46). A
 `pushed` report from a worker that opens its own PR (the `worker` template) is nudged first (GH-16): while the task
 has had fewer than `PushedNudges` (1) `nudge-pushed`, the run goes back to `working` with its stall and timeout
 timers armed and gets `nudge-pushed` (open the PR, report `done_pr`); the next `pushed` goes to the owner.
@@ -421,7 +438,7 @@ On `done_pr` the PR is read once (the head check, GH-14). It goes to the owner a
 A run takes the PR's head as its branch, even when the worker opened the PR from a branch other than the one it was
 given (GH-31); the task then continues on that branch, so the next worktree is prepared on it (SP-17), unless it already
 names one. `Deps.Hygiene` then repairs the PR's title and a behind base
-(PH-1 to PH-7, see [gate](gate.md#pr-hygiene-scenarios-ph-1-to-ph-7)) and reads the PR again when it changed;
+(PH-1 to PH-13, see [gate](gate.md#pr-hygiene-scenarios-ph-1-to-ph-13)) and reads the PR again when it changed;
 a repair that fails goes to the owner as `PR hygiene #<n>: …` and never gates. `Deps.Scopes` then posts `fanin/scope` on the head from the task's
 `allowed_paths` (SC-2, see [gate](gate.md#task-scope-scenarios-sc-1-sc-2)); the read's checks take its result, so
 a file outside the scope is RED, CI. A scope that cannot be posted goes to the owner as
@@ -477,7 +494,8 @@ The gate names the cause of a RED (`gate.Result.Cause`). A nudge moves the run b
 are used (see Budgets). A paused review reads `paused <agent>: #<n> RED <reasons>; review nudges
 spent: 3 of 3`; a conflict pauses only through the spent fix budget.
 
-A review nudge is at most one per review text and PR head of a run (`ReviewRepoll`, `ReviewRepolls`): the same pair
+A review nudge opens with one checklist of every open blocking blocker (must-fix, critical, description) of the PR's
+ledger, across all rounds, never a follow-up, then the latest review comment (OC-47). A review nudge is at most one per review text and PR head of a run (`ReviewRepoll`, `ReviewRepolls`): the same pair
 again sends and counts nothing, the task keeps gating on a `gate_poll` timer and pauses after 20 reads without news. The
 memory is the loop's, so a restart may send one extra nudge.
 

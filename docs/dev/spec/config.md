@@ -66,6 +66,8 @@ secret-name rule is not repeated, since it may be a pasted token.
 | `prices` | list of `{model, from, input, cache_write, cache_read, output}` | none | dated USD per million tokens; `from` is a UTC day (`YYYY-MM-DD`), each model once per day, all four kinds ≥ 0; the row's USD-eq uses the latest entry not after its booking day; an unpriced model has no USD-eq, see [observability](observability.md#model-names-dated-prices-and-backfill-scenarios-ob-12-to-ob-14) |
 | `trusted_proxy.cidrs` | list of CIDRs, ≥ 1 | none | addresses of a reverse proxy that authenticates the user; a prefix of length 0 is refused (`proxy-cidr`), see [api](api.md#trusted-proxy-scenarios-pa-1pa-5) |
 | `trusted_proxy.user_header` | header name | none | required with `cidrs`; the header the proxy sets to the user |
+| `trusted_proxy.secret_header` | header name | none | set together with `secret_env`; a fixed header the proxy adds with a shared secret (PA-6) |
+| `trusted_proxy.secret_env` | env var name | none | set together with `secret_header`; the variable holding the secret, empty at start is a `fanind` error |
 | `self_deploy.project` | project name | none | fanind's own project; a merge of it triggers `command` ([daemon](daemon.md#self-deploy-trigger-internalselfdeploy-scenarios-dp-8-to-dp-12)); an unknown project is refused (`project-known`) |
 | `self_deploy.command` | string, required with `project` | none | run through `sh -c` in the state directory with `FANIN_STATE_DIR`; must detach the deploy |
 | `self_deploy.retry_after` | duration > 0 | `20m` | the wait after a failed deploy before the next trigger |
@@ -123,6 +125,8 @@ Project-only keys (not allowed under `defaults`):
 | `verify_run` | map | none | opt-in fresh verify agent per PR head: `skill` (required), `required_for` (globs, `["**"]`), `host` (`local` only), `timeout` (`30m`), `model` ([verify spec](verify.md), VF-1 to VF-4); not the `verify` step list |
 | `explore` | map | none | opt-in scheduled exploration run: `tool` (`bombadil`), `launch` and `cleanup` (required; a list or a string split on whitespace), `specs` (`[]`), `schedule` (daily `M H * * *`, `0 2 * * *`), `time_limit` (`20m`, at most `max_time_limit`, which is `2h` and at most 24h), `launch_timeout`, `deny_urls`, `confirm`, `keep_days`, `keep_bytes` ([explore spec](explore.md), EX-1); never under `defaults` |
 | `quality` | map | none | quality ladder: `mirror` (required), `preset`, `report`, `api_paths`, `guard_paths`, `promote_after` (`2`), `nightly`, `auto_task_limit` (`3`) ([quality spec](quality.md), QL-1 to QL-3) |
+| `pr_title_pattern` | regexp | none | the PR title must match it; fanind checks the title on each reported head and nudges the worker with the correction before the gate, no fix round counted (PH-9, PH-10) |
+| `commit_trailers` | list of keys | none | trailer keys (`Spec`, ...) that at least one commit of the PR must each carry; checked like `pr_title_pattern`. Both rules are named in the worker prompt; after 3 nudges on one task the head is gated anyway (PH-12, PH-13) |
 | `todo_file` | relative path | `TODO.md` | the checklist the picker reads: `- [ ] <ID> <title>` per open item, `- [x]` when done (PK-9) |
 | `worktree_dir` | absolute path | checkout's parent | where fanind creates each run's worktree (SP-12) |
 | `instructions` | string | none | standing rules appended to every worker prompt, at most 16 KiB; not with `instructions_file` (WI-1) |

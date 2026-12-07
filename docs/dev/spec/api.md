@@ -64,7 +64,10 @@ authenticates the user stand in for the owner token on owner routes. A command w
 accepted when both hold:
 
 - the TCP peer (`RemoteAddr`) lies in one of the prefixes; `X-Forwarded-For` and `X-Real-IP` are never read;
-- the configured user header is non-empty after trimming.
+- the configured user header is non-empty after trimming;
+- with `SecretHeader`/`Secret` set (`trusted_proxy.secret_header` + `secret_env`), that header equals the secret
+  (`crypto/subtle.ConstantTimeCompare`). A missing or wrong secret is a 401, logged as `api: trusted proxy secret
+  refused` with the header name and `missing`/`wrong`, never the value (PA-6). `New` refuses one of the two alone.
 
 The rest stays: a wrong bearer token is a 401 even with the header, a browser call whose `Sec-Fetch-Site` is present
 and not `same-origin` is a 403 `forbidden` (no other site can ride the proxy's login), and webhook headers are a 403.
@@ -101,7 +104,7 @@ none of the existing ones.
 | `GET /api/v1/tasks?project=` | `wire.Tasks`: the open tasks, optionally of one project |
 | `GET /api/v1/tasks/{id}` | `wire.TaskDetail`: one task, open or closed, see [Task read](#task-read) (UI-10) |
 | `POST /api/v1/tasks` | body `wire.TaskRequest`; 201 `wire.Task`. 400 for a request that breaks an intake rule, 404 unknown project, 409 task ID exists, see [intake](intake.md) |
-| `POST /api/v1/tasks/{id}/answer` | body `wire.AnswerRequest` (`answer`, optional `question_id` and `revision`); `wire.Ack`. 400 with the options, 404 no open question, 409 `stale` for an answer bound to a closed or older question or a past revision (SCENARIOS OA-9), 502 `delivery_failed` |
+| `POST /api/v1/tasks/{id}/answer` | body `wire.AnswerRequest` (`answer`, optional `question_id` and `revision`); `wire.Ack`. 400 with the options, 404 no open question, 409 `stale` for an answer bound to a closed question or a past revision (SCENARIOS OA-9), 409 `conflict` for an answer without `question_id` when the task has several open questions (OA-53), 502 `delivery_failed` |
 | `POST /api/v1/tasks/{id}/go` | `wire.Ack`; 409 `conflict` when the task is not in `gating` |
 | `POST /api/v1/tasks/{id}/cancel` | optional body `wire.CancelRequest` (`reason`, `replacement`, `cascade`); `wire.Ack`; 409 `conflict` when the task is done, merged or canceled, or the replacement is unknown, dead, of another project or closes a wait cycle (OA-22), 404 when unknown, 400 on a body that is no JSON (SCENARIOS OA-8) |
 | `POST /api/v1/tasks/{id}/resume` | optional body `wire.ReasonRequest` (`reason`); `wire.Ack`; 409 `conflict` when the task is not `paused`, `needs_owner` or `failed`, 404 when unknown, 400 on a body that is no JSON (SCENARIOS OA-11) |
@@ -115,7 +118,7 @@ none of the existing ones.
 | `POST /api/v1/holds/{id}/fix` | body `wire.CIHoldRequest` (only `fix`); `wire.Ack`; 404 for an unknown hold or task, 400 for a bad fix task (SCENARIOS MG-8) |
 | `POST /api/v1/projects/{p}/holds/ci` | body `wire.CIHoldRequest` (`fix`, `reason`); `wire.Ack` whose detail names the new ci hold; 404 for an unknown project or task, 400 for a bad fix task (SCENARIOS MG-8) |
 | `POST /api/v1/projects/{p}/verify/init` | optional body `wire.VerifyInitRequest` (`app`); 201 with the queued `wire.Task`; 409 `conflict` for a refusal (no `verify_run`, app mismatch, skill dir on base, paused project), 404 for an unknown project, 500 without `Config.VerifyInit` (SCENARIOS VF-23) |
-| `POST /api/v1/projects/{p}/pause`, `/resume` | `wire.Ack`; 404 for a project outside the config |
+| `POST /api/v1/projects/{p}/pause`, `/resume` | `wire.Ack`; 404 for a project outside the config; `pause` takes an optional body `wire.PauseRequest` (`for`, a Go duration above zero: the project resumes by itself then, FP-13), 400 for a bad duration |
 | `POST /api/v1/runs/{id}/report`, `/progress`, `/usage` | run token; `wire.Ack`, see [worker contract](worker-contract.md); a report identical to the run's recorded result is 200 with `status` `unchanged` (`wire.StatusUnchanged`) and records nothing (SCENARIOS WD-18) |
 | `POST /api/v1/tasks/{id}/scope` | body `wire.ScopeRequest` (`add`: globs, `reason` optional); `wire.Ack`; 400 on no globs, an invalid glob or a body that is no JSON, 404 when unknown, 409 when the task is finished (SCENARIOS SC-3) |
 | `POST /api/v1/tasks/{id}/priority` | body `wire.PriorityRequest` (`priority`: `high` or `normal`); `wire.Ack`; 409 `conflict` when the task is not queued, 404 when unknown, 400 on an unknown priority or a body that is no JSON (SCENARIOS OA-20) |
@@ -165,6 +168,7 @@ and web UI read a project's facts and colour instead of each deriving them (UI-6
 | `host`, `forge`, `worker_kind`, `max_parallel` | `projects/<name>.yaml` with defaults applied | `error` is set |
 | `runtime` | `runtime` of `worker_kind` in `worker-kinds.yaml` | the kind has no entry, or `error` is set |
 | `paused` | a row in `project_pauses`: a pause requested, or one a worker start consumed, until `project_resumed` | never; `false` when not paused |
+| `paused_since`, `resume_at` | `requested_at` and `resume_at` of that row; `resume_at` is absent for a pause without an end (FP-16) | absent when not paused |
 | `color` | the `color` override, else `PALETTE[fnv1a32(name) % 8]` (UI-4) | never |
 | `color_source` | `override` when the project file sets `color`, else `derived` | never |
 | `error` | why the project's config could not be read, e.g. it left the config | the config was read |

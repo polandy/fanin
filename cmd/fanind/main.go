@@ -217,7 +217,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		}
 		defer stop()
 	}
-	in := intake.New(live, st)
+	in := intake.New(live, st).WithTracked(intake.GitProbe{Runner: exec.Runner{Secrets: d.secrets}}.TrackedFiles)
 	svc.SetFollowUps(followUps{in: in})
 	hooks, stopIntake, err := startIntake(ctx, cfg, st, in, log, d)
 	if err != nil {
@@ -252,7 +252,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
-	proxy, err := trustedProxy(cfg)
+	proxy, err := trustedProxy(cfg, d.getenv)
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}

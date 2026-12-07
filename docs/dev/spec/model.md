@@ -112,7 +112,8 @@ a longer one. A gating task whose latest verdict does not parse reads the gate a
   `review_timed_out`, see [sched](sched.md#review-run-oc-3-concept-d5). The reconciliation pass logs `reconciled` (and `reconcile_loop` when a repair kept failing, WD-16) with the
   reason as its detail, see [sched](sched.md#reconciliation-wd-8); a retried pre-go check or merge logs `merge_retried` (attrs `attempt` and `reason`: `pre_go_lease`, `merge_lease` or `store_error`, MG-22, RP-27); a gate step deferred by a forge rate limit logs `forge_rate_limited` (GH-35); its reaper logs `resource_kept` once for a dirty worktree it keeps (SW-9). A store event the loop gave up on logs
   `event_quarantined`, see [sched](sched.md#reactor). A pick the model made because the todo file did not parse logs
-  `pick_fallback`, see [headless picker](headless-picker.md#todo-picker).
+  `pick_fallback`, see [headless picker](headless-picker.md#todo-picker). A `nothing` result about another subject
+  than the task's logs `nothing_off_topic` (OC-46), see [sched](sched.md#pr-tasks-gh-7-to-gh-16-gt-7-gt-8-oc-7-oc-8-cf-1-to-cf-3).
 
 ## Rules
 

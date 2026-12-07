@@ -27,3 +27,11 @@ Webhooks, cron and the release webhook queue the same `intake.TaskRequest` as th
 - Release webhook: a published GitHub release starts DR-1 for the webhook's project; any other event or action is
   ignored.
 - Source: `deploy-release.sh`. Test: `internal/intake/webhook_test.go`. Mark: CHANGES (C-LOOP).
+
+**IN-6**
+- Given: a task text (`task add`, `task import`) that says it needs another task ("Needs slice N (<title>) on main",
+  "after <id>"), and that task is open in the same project but not in `--after`.
+- Then: the add is refused with a usage error that names the open task and the `--after` flag; nothing is queued.
+  With the edge given, a done predecessor or another project's task, the task is queued.
+- Source: owner task fanin-721 (2026-12-07; TUI slices queued without `after` started at once and asked the owner).
+  Test: `internal/intake/intake_test.go`, `internal/model/predecessor_test.go`. Mark: CHANGES (new).

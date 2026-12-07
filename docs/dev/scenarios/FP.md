@@ -70,3 +70,26 @@ These scenarios cover herdr, gh and ssh errors and the scripts' strictness.
 - A step error that belongs to one project (its event, timer, slot fill, owner hand-off or merge) holds only that
   project for `RetryAfter`; the other projects keep reading events and starting workers.
 - Source: —. Test: `internal/sched/events_test.go`. Mark: CHANGES (new).
+
+**FP-13**
+- `fanin pause <project> --for <duration>` (and `POST /api/v1/projects/{p}/pause` with `{"for": "2h"}`) stores
+  `resume_at`. The scheduler resumes the project when the injected clock reaches it, not before, and records
+  `project_resumed` with the detail `auto`. A duration of zero or less, or one that does not parse, is refused (400, usage).
+- Source: owner request 2026-12-07 (projects sat paused for 30-56 h). Test: `internal/sched/pause_expiry_test.go`,
+  `internal/store/pause_test.go`, `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`. Mark: CHANGES (new).
+
+**FP-14**
+- A manual `resume` clears `resume_at`: no auto-resume follows, and a later pause without `--for` has no end.
+- Source: owner request 2026-12-07. Test: `internal/sched/pause_expiry_test.go`, `internal/store/pause_test.go`.
+  Mark: CHANGES (new).
+
+**FP-15**
+- A restart keeps `resume_at`, also of a pause a worker start consumed; the project resumes at the deadline.
+- Source: owner request 2026-12-07. Test: `internal/sched/pause_expiry_test.go`, `internal/store/pause_test.go`.
+  Mark: CHANGES (new).
+
+**FP-16**
+- The snapshot's `project_info` has `paused_since` and, for a pause with an expiry, `resume_at`. `fanin status`
+  names them in its `open:` list and the web view shows how long the pause has lasted and when it resumes.
+- Source: owner request 2026-12-07. Test: `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`.
+  Mark: CHANGES (new).

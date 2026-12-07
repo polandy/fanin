@@ -98,6 +98,9 @@ const (
 	// EventPermissionApproved records a permission prompt the project's allowlist approved; its detail is the tool and
 	// its command or path (SCENARIOS PM-3).
 	EventPermissionApproved EventType = "permission_approved"
+	// EventNothingOffTopic records a nothing result whose reason names none of the task's subject words; its detail
+	// names the subject (SCENARIOS OC-46).
+	EventNothingOffTopic EventType = "nothing_off_topic"
 	// EventPickFallback records a pick the model made because the todo file did not parse (SCENARIOS PK-11).
 	EventPickFallback EventType = "pick_fallback"
 	// EventConfigReloaded records a config reload of fanind itself, so it has no project; its detail lists the
@@ -155,6 +158,10 @@ const (
 	ProgressHook = "hook"
 	// ProgressStopRefused is a stop the hook refused because the run has no result; the worker goes on.
 	ProgressStopRefused = "hook: stop refused, no result"
+	// ProgressStallSparedPrefix leads the detail of the progress event a spared stall writes; the reason follows.
+	ProgressStallSparedPrefix = "stall spared: "
+	// ProgressStallSparedBG is the detail when the run's own background work, its pane output growing, spared it.
+	ProgressStallSparedBG = ProgressStallSparedPrefix + "bg"
 )
 
 // The details of a worker_stopped event: the turn ended with or without a result, or the session ended.
@@ -179,7 +186,7 @@ var AllEventTypes = []EventType{
 	EventDrainStarted, EventActivityCut, EventMilestoneState, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,
 	EventForgeRateLimited, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
 	EventClashDetected, EventFixDuplicate, EventHoldPassed, EventPlanRequeued,
-	EventOwnerIntervened,
+	EventOwnerIntervened, EventNothingOffTopic,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.

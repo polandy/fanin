@@ -3,6 +3,7 @@ import { PHONE_MAX_W, SPLIT_MIN_W, Pipeline, queuedWhy, stateColor, stateLabel }
 import { foldSet, milestoneChip, pipeSub, prsFull, prsText, slotsLabel, whyText } from './pipeline-view.js';
 import { pipeSel, pipeSelect, setPipeTasks } from './pipeline-drawer.js';
 import { reviewOpenAt } from './pipeline-review.js';
+import { pauseText } from './times.js';
 import { el, newestQuestion, render, snap } from './app.js';
 // The pipeline view on a phone (docs/dev/mockups/pipeline/concept.md "Mobile"): one collapsible card per project
 // instead of the graph. A row opens the same detail as a bottom sheet (pipeline-drawer.js).
@@ -131,7 +132,7 @@ function phoneBanners(project, info) {
     out.push(el('div', { class: 'mbanner lock' + (l.stale ? ' stale' : '') }, 'merge lock held by ' + l.holder + (l.stale ? ' (stale)' : '')));
   }
   if (info.paused) {
-    out.push(el('div', { class: 'mbanner paused' }, el('span', {}, 'paused'),
+    out.push(el('div', { class: 'mbanner paused' }, el('span', {}, pauseText(info)),
       el('button', { type: 'button', onclick: open('paused:' + project) }, 'Open')));
   }
   return out;

@@ -398,3 +398,61 @@ func TestQueueToken(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS GH-54
+func TestTokenScope(t *testing.T) {
+	const scopesCmd = "gh api -i user"
+	rows := func(t *testing.T, workflows bool, scopes string, fail error) []doctor.Result {
+		t.Helper()
+		repo := t.TempDir()
+		if workflows {
+			path := filepath.Join(repo, ciWorkflow)
+			if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte("jobs:\n  t:\n    timeout-minutes: 5\n    runs-on: x\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		dir := writeConfig(t, func(f map[string]string) {
+			f["projects/alpha.yaml"] = "path: " + repo + "\nhost: local\nforge: github\nbase: main\nmax_parallel: 1\n"
+		})
+		r := healthy()
+		r.answers[scopesCmd] = "HTTP/2.0 200 OK\r\n" + scopes + "\r\n\r\n{}"
+		if fail != nil {
+			r.fails = map[string]error{scopesCmd: fail}
+		}
+		return run(t, dir, r, env)
+	}
+	t.Run("GH-54_a_token_without_workflow_fails_for_a_repo_with_workflows_and_names_the_fix", func(t *testing.T) {
+		got := find(t, rows(t, true, "X-Oauth-Scopes: repo, read:org", nil), doctor.CheckTokenScope, projAlpha)
+		if got.Status != doctor.Fail || !strings.Contains(got.Detail, "workflow") || !strings.Contains(got.Detail, "gh auth refresh") {
+			t.Errorf("token-scope = %s %q, want fail naming the workflow scope and the refresh", got.Status, got.Detail)
+		}
+	})
+	t.Run("GH-54_a_token_with_workflow_is_ok", func(t *testing.T) {
+		got := find(t, rows(t, true, "X-Oauth-Scopes: repo, workflow", nil), doctor.CheckTokenScope, projAlpha)
+		if got.Status != doctor.OK {
+			t.Errorf("token-scope = %s %q, want ok", got.Status, got.Detail)
+		}
+	})
+	t.Run("GH-54_a_repo_without_workflows_gets_no_row", func(t *testing.T) {
+		for _, r := range rows(t, false, "X-Oauth-Scopes: repo", nil) {
+			if r.Check == doctor.CheckTokenScope {
+				t.Errorf("row %+v, want none without .github/workflows", r)
+			}
+		}
+	})
+	t.Run("GH-54_a_token_that_reports_no_scopes_is_skipped_not_passed", func(t *testing.T) {
+		got := find(t, rows(t, true, "Content-Type: application/json", nil), doctor.CheckTokenScope, projAlpha)
+		if got.Status != doctor.Skip {
+			t.Errorf("token-scope = %s %q, want skip", got.Status, got.Detail)
+		}
+	})
+	t.Run("GH-54_an_unreadable_scope_call_fails", func(t *testing.T) {
+		got := find(t, rows(t, true, "", errors.New("exit 1")), doctor.CheckTokenScope, projAlpha)
+		if got.Status != doctor.Fail {
+			t.Errorf("token-scope = %s %q, want fail", got.Status, got.Detail)
+		}
+	})
+}

@@ -59,9 +59,10 @@ func scopeOptions() []model.Option {
 }
 
 // autoWiden runs owner.AutoWidenTx for files of run's task with the project's settings; q is the scope question
-// the widening answers, if any.
+// the widening answers, if any. A refusal for another open task's scope tries replaceOwned, whose replacement it
+// returns (SCENARIOS SC-14).
 func (s *Scheduler) autoWiden(ctx context.Context, p config.Project, run model.Run, files []string, why string,
-	q *model.OwnerQuestion) (scope.Refusal, error) {
+	q *model.OwnerQuestion) (scope.Refusal, model.TaskID, error) {
 	w := owner.AutoWiden{Task: run.TaskID, RunID: run.ID, Paths: files, Enabled: p.ScopeAutoWiden, Why: why,
 		Question: q}
 	if p.Quality != nil {
@@ -74,20 +75,28 @@ func (s *Scheduler) autoWiden(ctx context.Context, p config.Project, run model.R
 		return err
 	})
 	if err != nil {
-		return "", fmt.Errorf("sched: widen the scope of %s by %v: %w", run.TaskID, files, err)
+		return "", "", fmt.Errorf("sched: widen the scope of %s by %v: %w", run.TaskID, files, err)
 	}
-	return refusal, nil
+	if refusal != scope.RefusedOtherTask {
+		return refusal, "", nil
+	}
+	repl, err := s.replaceOwned(ctx, p, run, files, q)
+	return refusal, repl, err
 }
 
 // widenOrAsk widens the scope of run's task by files when the rule lets fanind, else raises one scope question
 // with the files and the failed rule (SCENARIOS SC-4, SC-5, SC-8).
 func (s *Scheduler) widenOrAsk(ctx context.Context, p config.Project, run model.Run, files []string, why string,
 	entry widenEntry) error {
-	refusal, err := s.autoWiden(ctx, p, run, files, why, nil)
+	refusal, repl, err := s.autoWiden(ctx, p, run, files, why, nil)
 	if err != nil {
 		return err
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
+	if repl != "" {
+		log.InfoContext(ctx, "sched: fanind replaced the task", "paths", files, "replacement", repl)
+		return nil
+	}
 	if refusal == "" {
 		log.InfoContext(ctx, "sched: fanind widened the scope", "paths", files, "why", why)
 		if entry == entryBlocked {
@@ -182,12 +191,12 @@ func (s *Scheduler) scopeAsked(ctx context.Context, p config.Project, ev model.E
 	if run.State.Terminal() {
 		return nil
 	}
-	refusal, err := s.autoWiden(ctx, p, run, q.WidenPaths, fmt.Sprintf(widenWhyAsk, run.ID), &q)
+	refusal, repl, err := s.autoWiden(ctx, p, run, q.WidenPaths, fmt.Sprintf(widenWhyAsk, run.ID), &q)
 	if err != nil {
 		return err
 	}
 	s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, "sched: scope question weighed by fanind",
-		"paths", q.WidenPaths, "rule", refusal)
+		"paths", q.WidenPaths, "rule", refusal, "replacement", repl)
 	return nil
 }
 
