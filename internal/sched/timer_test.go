@@ -229,7 +229,7 @@ func TestStopIsNoFailure(t *testing.T) {
 		h.rt.block = true
 		h.start()
 		h.addTask(ownerTask("a1"))
-		h.until(func() bool { return len(h.rt.starts()) == 1 })
+		h.awaitStart(AgentName("a1", 1))
 		h.stop()
 		if got := h.run(RunID("a1", 1)).State; got != model.RunStarting {
 			t.Errorf("run = %s, want starting", got)
