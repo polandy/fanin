@@ -105,6 +105,9 @@ type Result struct {
 	Head string
 	// Failed names the failed checks of a CauseCI RED; the scheduler sets it, with Head, from the PR it read.
 	Failed []string
+	// RedKey is the red-cause key of a CauseCI RED: Failed with the failing step and first error of each; the
+	// scheduler sets it, and it is empty when the CI log gave none.
+	RedKey string
 	// Reviewer is the review context a green GitHub verdict passed; empty when the gate names none.
 	Reviewer string
 	// Unposted names the required checks nobody posted yet, set for a PENDING verdict (SCENARIOS GH-20, GH-22).

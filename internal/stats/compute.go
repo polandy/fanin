@@ -50,6 +50,34 @@ func computeInterventions(rows []InterventionRow, sc Scope) Value {
 	return Value{Value: ptr(float64(n)), Samples: n, Coverage: ratio(n, n)}
 }
 
+// computeArbiter counts the arbiter rows of m in the scope; the agreement is agreed over answered, none without an answer.
+func computeArbiter(m Measure, rows []ArbiterRow, sc Scope) Value {
+	var raised, agreed, differed int
+	for _, r := range rows {
+		if !sc.has(r.At) {
+			continue
+		}
+		switch r.Outcome {
+		case ArbiterRaised:
+			raised++
+		case ArbiterAgreed:
+			agreed++
+		case ArbiterDiffered:
+			differed++
+		}
+	}
+	answered := agreed + differed
+	switch m {
+	case MeasureArbiterRulings:
+		return Value{Value: ptr(float64(raised)), Samples: raised, Coverage: ratio(raised, raised)}
+	case MeasureArbiterAnswered:
+		return Value{Value: ptr(float64(answered)), Samples: answered, Coverage: ratio(answered, answered)}
+	case MeasureArbiterAgreed:
+		return Value{Value: ptr(float64(agreed)), Samples: agreed, Coverage: ratio(agreed, agreed)}
+	}
+	return Value{Value: ratio(agreed, answered), Samples: answered, Coverage: ratio(answered, answered)}
+}
+
 // computeSlots weights each slot hour by the part of it inside the scope.
 func computeSlots(rows []SlotHour, sc Scope) Value {
 	from, to := sc.Span()
