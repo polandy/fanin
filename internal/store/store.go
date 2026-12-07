@@ -174,13 +174,13 @@ func (s *Store) init(ctx context.Context, path string, migrations fs.FS, readOnl
 	if err := s.quickCheck(ctx, path); err != nil {
 		return err
 	}
-	from, err := migrate(ctx, s.db, migrations, func(from, to int) error {
+	from, to, err := migrate(ctx, s.db, migrations, func(from, to int) error {
 		return s.Backup(ctx, preMigrationBackup(path, from, to))
 	})
 	if err != nil {
 		return err
 	}
-	if from > 0 && from < tailTrimMigration {
+	if from > 0 && from < tailTrimMigration && to >= tailTrimMigration {
 		return s.trimEndedTails(ctx)
 	}
 	return nil
