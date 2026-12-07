@@ -30,9 +30,7 @@ const MaxBodyBytes = 1 << 20
 // ErrNoOwnerToken is returned by New when no owner token is configured.
 var ErrNoOwnerToken = errors.New("api: no owner token")
 
-const (
-	bearerPrefix = "Bearer "
-)
+const bearerPrefix = "Bearer "
 
 // webhookHeaderPrefixes mark forge webhook deliveries; a webhook authenticates with its own signature on its own route.
 var webhookHeaderPrefixes = []string{"x-github-", "x-gitea-", "x-gogs-", "x-gitlab-", "x-hub-signature"}

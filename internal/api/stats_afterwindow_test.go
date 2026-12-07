@@ -92,7 +92,7 @@ func TestStatsAfterWindowsSF42(t *testing.T) {
 		}
 	})
 	t.Run("SF-42_bad_since_is_400", func(t *testing.T) {
-		for _, since := range []string{"soon", "0d", "-2d", "14"} {
+		for _, since := range []string{"fortnight", "0d", "-2d", "14"} {
 			resp := statsGet(t, awEnv(t, &fakeAfterReader{}), "after-windows", url.Values{"since": {since}}, nil)
 			if resp.StatusCode != http.StatusBadRequest {
 				t.Errorf("since=%q = %d %s, want 400", since, resp.StatusCode, resp.Body)
