@@ -1,0 +1,155 @@
+package sched
+
+import (
+	"context"
+	"slices"
+	"testing"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
+)
+
+// watchRig is a merge rig whose base watch reads base and whose project is set up by cfg.
+func watchRig(t *testing.T, base *fakeBaseCI, cfg func(*config.Config)) *mergeRig {
+	t.Helper()
+	c := mergeConfig()
+	if cfg != nil {
+		cfg(&c)
+	}
+	r := newMergeRig(t, c)
+	r.baseCI = base
+	return r
+}
+
+// tick moves the clock one base watch period and waits until the watch ended n times in all.
+func (r *mergeRig) tick(n int) {
+	r.t.Helper()
+	r.advance(BaseWatchEvery)
+	r.until(r.loggedN(BaseWatchDoneLog, n))
+}
+
+func unsettledBase() forge.BranchHead {
+	return forge.BranchHead{SHA: redSHA, Checks: []forge.Check{{Name: checkBuild, State: forge.CheckPending}}}
+}
+
+func TestBaseWatchOpensCIHold(t *testing.T) {
+	t.Run("MG-24_a_red_base_head_opens_one_ci_hold_and_a_second_tick_opens_no_second", func(t *testing.T) {
+		r := watchRig(t, &fakeBaseCI{answers: []forge.BranchHead{redBase()}}, nil)
+		r.start()
+		r.tick(1)
+		r.until(func() bool { return len(r.holds()) == 1 })
+		h := r.holds()[0]
+		if h.Kind != model.HoldCI || h.BaseSHA != redSHA || h.FixTask == "" {
+			t.Fatalf("hold = %+v, want a ci hold on %s with a fix task", h, redSHA)
+		}
+		r.advance(BaseWatchEvery)
+		r.until(r.loggedN(BaseWatchHeldLog, 1))
+		if n := r.ciHoldsSet(); n != 1 {
+			t.Errorf("hold_set events = %d, want 1", n)
+		}
+		if got := r.taskIDs(); !slices.Equal(got, []model.TaskID{h.FixTask}) {
+			t.Errorf("open tasks = %v, want only the hold's fix task %s", got, h.FixTask)
+		}
+	})
+
+	t.Run("MG-24_an_existing_fix_task_is_adopted_and_the_watch_queues_no_task", func(t *testing.T) {
+		r := watchRig(t, &fakeBaseCI{answers: []forge.BranchHead{redBase()}}, nil)
+		fix := ownerTask("f1")
+		fix.Title = CIFixTitle + baseMain
+		r.addTask(fix)
+		r.start()
+		before := r.taskIDs()
+		r.tick(1)
+		r.until(func() bool { return len(r.holds()) == 1 })
+		if got := r.holds()[0].FixTask; got != "f1" {
+			t.Errorf("fix task = %s, want the adopted f1", got)
+		}
+		if got := r.taskIDs(); !slices.Equal(got, before) {
+			t.Errorf("open tasks = %v, want %v: base watch queues no task", got, before)
+		}
+	})
+}
+
+func TestBaseWatchOpensNoHold(t *testing.T) {
+	headOnly := func(c *config.Config) { c.Projects[0].Merge.HeadOnlyChecks = []string{checkTrailer} }
+	for _, tc := range []struct {
+		name string
+		head forge.BranchHead
+		cfg  func(*config.Config)
+	}{
+		{"MG-25_a_green_base_head_opens_no_hold", greenBase(), nil},
+		{"MG-25_an_unsettled_base_head_opens_no_hold", unsettledBase(), nil},
+		{"MG-25_a_head_red_only_on_head_only_checks_opens_no_hold", trailerRed(), headOnly},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := watchRig(t, &fakeBaseCI{answers: []forge.BranchHead{tc.head}}, tc.cfg)
+			r.start()
+			r.tick(1)
+			r.tick(2)
+			if hs := r.holds(); len(hs) != 0 {
+				t.Errorf("holds = %+v, want none", hs)
+			}
+			if n := r.ciHoldsSet(); n != 0 {
+				t.Errorf("hold_set events = %d, want none", n)
+			}
+		})
+	}
+
+	t.Run("MG-25_a_red_head_whose_ci_hold_was_lifted_opens_no_hold_again", func(t *testing.T) {
+		r := watchRig(t, &fakeBaseCI{answers: []forge.BranchHead{redBase()}}, nil)
+		r.addTask(ownerTask("f1"))
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			id, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: CIFixTitle + baseMain,
+				FixTask: "f1", BaseSHA: redSHA})
+			if err != nil {
+				return err
+			}
+			return tx.LiftHold(ctx, id)
+		})
+		r.start()
+		r.tick(1)
+		r.until(r.loggedN(CIHoldSkippedLog, 1))
+		if hs := r.holds(); len(hs) != 0 {
+			t.Errorf("holds = %+v, want none for the lifted head", hs)
+		}
+		if n := r.ciHoldsSet(); n != 1 {
+			t.Errorf("hold_set events = %d, want only the seeded one", n)
+		}
+	})
+
+	t.Run("MG-26_an_unreadable_base_notes_the_owner_once_and_opens_no_hold", func(t *testing.T) {
+		base := &fakeBaseCI{}
+		base.fail(errBaseCI)
+		r := watchRig(t, base, nil)
+		r.start()
+		r.advance(BaseWatchEvery)
+		r.until(r.loggedN(BaseWatchUnreadLog, 1))
+		r.until(func() bool { return r.notesOf("") == 1 })
+		r.advance(BaseWatchEvery)
+		r.until(r.loggedN(BaseWatchUnreadLog, 2))
+		r.quiet()
+		if n := r.notesOf(""); n != 1 {
+			t.Errorf("notes = %d, want one until a read succeeds", n)
+		}
+		if hs := r.holds(); len(hs) != 0 {
+			t.Errorf("holds = %+v, want none on an unreadable base", hs)
+		}
+	})
+
+	t.Run("MG-26_a_read_after_an_unreadable_one_notes_the_next_failure_again", func(t *testing.T) {
+		base := &fakeBaseCI{}
+		base.fail(errBaseCI)
+		r := watchRig(t, base, nil)
+		r.start()
+		r.tick(1)
+		r.until(func() bool { return r.notesOf("") == 1 })
+		base.fail(nil)
+		base.set(greenBase())
+		r.tick(2)
+		base.fail(errBaseCI)
+		r.advance(BaseWatchEvery)
+		r.until(func() bool { return r.notesOf("") == 2 })
+	})
+}

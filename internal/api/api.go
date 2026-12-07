@@ -120,6 +120,8 @@ type Config struct {
 	Stats StatsRebuilder
 	// StatsRead reads the stats the GET /api/v1/stats routes compute; without it they answer 500.
 	StatsRead StatsReader
+	// StatsMarkers keeps the change markers of the stats compare; without it the marker routes and the compare answer 500.
+	StatsMarkers StatsMarkers
 	// StatsTargets answers the live stats targets; nil means stats.DefaultTargets.
 	StatsTargets func() stats.Targets
 	// Verify runs a run's verify tier; without it POST /api/v1/runs/{id}/verify answers 500 and runs nothing.

@@ -564,6 +564,16 @@ input, textarea, select { font-size: max(16px, 1rem); }
 .stats-total a.stats-drill-go, .stats-flow-row dd a.stats-drill-go, .stats-stat-value a.stats-drill-go { color: inherit; }
 .stats-more { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: var(--sp-3); margin-top: var(--sp-3); }
 .stats-more > .card { margin: 0; min-width: 0; }
+.stats-compare { margin-top: var(--sp-3); }
+.stats-compare-pick, .stats-compare-pills { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.stats-compare-pick select { max-width: 100%; min-width: 0; }
+.stats-pill { padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: 999px; font-size: var(--fs-sec); }
+.stats-compare-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sec); }
+.stats-compare-table th, .stats-compare-table td { padding: var(--sp-1) var(--sp-2); text-align: left; }
+.stats-compare-table tbody th { font-weight: normal; }
+.stats-compare-table tr[data-small="true"] td { opacity: .7; }
+.stats-change.better { color: var(--ok); }
+.stats-change.worse { color: var(--bad); }
 .stats-hint { margin: 0 0 var(--sp-2); font-size: var(--fs-meta); }
 .stats-subhead { margin: var(--sp-3) 0 var(--sp-1); font-size: var(--fs-sec); }
 .stats-stat { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sp-2); align-items: baseline; padding: var(--sp-1) 0; }
@@ -586,6 +596,9 @@ input, textarea, select { font-size: max(16px, 1rem); }
 .stats-gaps { margin: 0; padding-left: 1.2rem; font-size: var(--fs-sec); }
 .stats-coverage { margin: 0; display: grid; gap: var(--sp-1); font-size: var(--fs-sec); }
 .stats-coverage > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2); }
+.stats-arbiter { width: 100%; border-collapse: collapse; font-size: var(--fs-sec); }
+.stats-arbiter th, .stats-arbiter td { padding: var(--sp-1) var(--sp-2); text-align: right; }
+.stats-arbiter th:first-child { text-align: left; }
 .stats-coverage dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .stats-scrim { position: fixed; inset: 0; z-index: 39; background: rgba(10, 12, 16, .4); }
 .stats-drawer { position: fixed; right: 16px; top: 60px; bottom: 16px; width: 480px; max-width: calc(100vw - 32px); z-index: 40;

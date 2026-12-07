@@ -482,10 +482,13 @@ handover asks for the root cause first. It needs an upgrade model that differs f
 worker and a run left under `max_runs_per_task`. The `worker_nudged` event with the detail `diagnosis` marks the
 task's one use; later runs take the task's stored model again.
 
-Red-cause breaker (GH-33): a CI red whose sorted failed checks equal those of the task's previous red CI verdict is
-not nudged. The first repeat starts the diagnosis run above with the failure in its handover and records
+Red-cause breaker (GH-33): a CI red whose red cause equals that of the task's previous red CI verdict is
+not nudged. The cause key lists the sorted failed checks, each with its failing step and normalised first error line
+read from the failed CI log (`digest.Job.FirstError`); the gate verdict stores it in `cause`, and a check or a
+verdict without it keeps the plain check name. The first repeat starts the diagnosis run above with the failure in its handover and records
 `breaker_opened` (`diagnosis: <checks>`); a further repeat, or a repeat the diagnosis run cannot start for, records
-`breaker_opened` (`paused: <checks>`) and asks the owner, never auto-answered. Other failed checks nudge as usual.
+`breaker_opened` (`paused: <checks>`) and asks the owner, never auto-answered, with `resume` recommended. Another
+cause nudges as usual.
 
 Runaway runs (AW-40, AW-41): before a handover or a continuation starts a run, the scheduler compares the lead of the
 task's last `RunawayRepeats` (2) runs: the first worker question of a run (`tool`, `transcript` or `dialog`), else its
@@ -744,8 +747,25 @@ A green PR that is a draft (`forge.PR.Draft`, `gate.Result.Draft`) is never merg
 for go with one `gated` question and the note `DraftNote`, and a re-gate under the merge lock that still reads a draft
 waits again instead of calling the forge (MG-19).
 
-A base that went red without a fanind merge has no hold. The owner opens one with `fanin hold add ci` (see
-[owner](owner.md)); it is the same `ci` hold, so the fix task skips the one-open-PR cap and a green base lifts it.
+A base that went red without a fanind merge gets its hold from the base watch (MG-24 to MG-26). `Run` arms one
+`base_watch` timer per project with `Deps.BaseCI` (no task, due every `BaseWatchEvery`, 5 min; a project added by a
+reload gets one too). Each tick re-arms, then reads off the loop, one read per project at a time, under the
+project's merge lock (holder `base-watch`; a held lock skips the tick, as that merge reads the base itself). With an
+active ci hold it reads nothing. Otherwise it reads the base head with `BaseCI.BaseChecks` and judges it with
+`baseVerdict`: a red head that is not red on `merge.head_only_checks` alone goes to `openCIHold`, the same call the
+merge path makes, so a head whose hold was lifted (`LastCIBase`) opens none and the fix task is the one `openCIHold`
+adopts or creates under fanin-609's one fix task per cause; the watch queues no task of its own. Green or unsettled
+does nothing. An unreadable base, or a fix PR `adoptableFix` cannot read, is logged (`BaseWatchUnreadLog`) and noted
+to the owner once per project until a read succeeds; it is never a hold. The owner can still open one with `fanin
+hold add ci` (see [owner](owner.md)).
+
+Boundaries of the base watch:
+
+- fanin-610: everything after the hold is open (fix task, parked PRs, lift, nudges) stays fanin-610's; the base
+  watch only decides when to open it.
+- fanin-612: its part of the hold path stays as fanin-612 leaves it; the base watch does not touch it.
+- fanin-397: the base watch adds no merge-step behaviour and no new lift rule; the existing lift path lifts its hold
+  and nudges the live workers to merge `origin/<base>`.
 
 A new hold adopts an existing fix: `adoptableFix` takes an unfinished task titled `fix red CI on …`, else the first
 unfinished task whose PR (`Task.PR`, or the PR of its last `done_pr`) `Deps.CIFixes.FixesRed` calls green with a

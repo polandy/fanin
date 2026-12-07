@@ -34,13 +34,24 @@ const (
 	MeasureConflictNudges  Measure = "conflict_nudges_per_merge"
 	MeasureSlotOccupancy   Measure = "slot_occupancy"
 	MeasurePeakWorkers     Measure = "peak_workers"
+	// MeasureOwnerInterventions counts the owner workarounds logged as owner_intervened (SCENARIOS OA-52).
+	MeasureOwnerInterventions Measure = "owner_interventions"
+	// MeasureArbiterRulings counts the questions raised from an arbiter ruling (SCENARIOS OC-43).
+	MeasureArbiterRulings Measure = "arbiter_rulings"
+	// MeasureArbiterAnswered counts the owner answers to those questions.
+	MeasureArbiterAnswered Measure = "arbiter_answered"
+	// MeasureArbiterAgreed counts the owner answers that matched the recommended option.
+	MeasureArbiterAgreed Measure = "arbiter_agreed"
+	// MeasureArbiterAgreement is the share of the owner answers that matched the recommended option.
+	MeasureArbiterAgreement Measure = "arbiter_agreement"
 )
 
 // Measures lists every measure in summary order.
 var Measures = []Measure{MeasureMerged, MeasureCycleP50, MeasureCycleP85, MeasureLeadP50, MeasureFirstReview,
 	MeasureZeroTouch, MeasureRunsPerMerge, MeasureTokensPerMerge, MeasureTokens, MeasureRealQuestions, MeasureCIRed,
 	MeasureSlotUtilisation, MeasureReturnWaitP50, MeasureReturnWaitP85, MeasurePROpenP50, MeasurePROpenP85,
-	MeasureQueuedWait, MeasureConflictNudges, MeasureSlotOccupancy, MeasurePeakWorkers}
+	MeasureQueuedWait, MeasureConflictNudges, MeasureSlotOccupancy, MeasurePeakWorkers,
+	MeasureOwnerInterventions, MeasureArbiterRulings, MeasureArbiterAnswered, MeasureArbiterAgreed, MeasureArbiterAgreement}
 
 // ParseMeasure reads a metric parameter.
 func ParseMeasure(s string) (Measure, error) {
@@ -74,7 +85,7 @@ func (m Measure) Unit() Unit {
 		return UnitSeconds
 	case MeasureSlotOccupancy:
 		return UnitSlots
-	case MeasureFirstReview, MeasureZeroTouch, MeasureCIRed, MeasureSlotUtilisation:
+	case MeasureFirstReview, MeasureZeroTouch, MeasureCIRed, MeasureSlotUtilisation, MeasureArbiterAgreement:
 		return UnitRatio
 	case MeasureTokensPerMerge, MeasureTokens:
 		return UnitTokens
@@ -87,7 +98,7 @@ func (m Measure) LowerIsBetter() bool {
 	switch m {
 	case MeasureCycleP50, MeasureCycleP85, MeasureLeadP50, MeasureRunsPerMerge, MeasureTokensPerMerge, MeasureTokens,
 		MeasureRealQuestions, MeasureCIRed, MeasureReturnWaitP50, MeasureReturnWaitP85, MeasurePROpenP50, MeasurePROpenP85,
-		MeasureQueuedWait, MeasureConflictNudges:
+		MeasureQueuedWait, MeasureConflictNudges, MeasureOwnerInterventions:
 		return true
 	}
 	return false
@@ -109,7 +120,7 @@ const (
 func (m Measure) perHost() bool { return m == MeasureSlotUtilisation || m == MeasurePeakWorkers }
 
 // ParseDimension reads a by parameter for m: project for every measure but the per-host ones, host for
-// slot_utilisation and peak_workers, model for tokens, class for slot_occupancy, kind for queued_wait.
+// slot_utilisation and peak_workers, model for tokens, class for slot_occupancy, kind for queued_wait and owner_interventions.
 func ParseDimension(m Measure, s string) (Dimension, error) {
 	d := Dimension(s)
 	ok := false
@@ -123,11 +134,11 @@ func ParseDimension(m Measure, s string) (Dimension, error) {
 	case DimClass:
 		ok = m == MeasureSlotOccupancy
 	case DimKind:
-		ok = m == MeasureQueuedWait
+		ok = m == MeasureQueuedWait || m == MeasureOwnerInterventions
 	}
 	if !ok {
 		return "", fmt.Errorf("%w by %q for metric %s; use project (host for slot_utilisation and peak_workers, model "+
-			"for tokens, class for slot_occupancy, kind for queued_wait)", ErrUnknownDimension, s, m)
+			"for tokens, class for slot_occupancy, kind for queued_wait and owner_interventions)", ErrUnknownDimension, s, m)
 	}
 	return d, nil
 }
@@ -150,6 +161,14 @@ type CIRow struct {
 	Red     bool
 }
 
+// InterventionRow is one owner_intervened event.
+type InterventionRow struct {
+	TaskID  model.TaskID
+	Project string
+	Kind    string
+	At      time.Time
+}
+
 // Watermark is how far the derived tables reach: the facts' event and version, the newest event, the oldest hour
 // still kept hourly and the time slot hours are computed up to.
 type Watermark struct {
@@ -166,6 +185,10 @@ type Data struct {
 	CI      []CIRow
 	Slots   []SlotHour
 	Classes []ClassHour
+	// Interventions are the owner_intervened events by time.
+	Interventions []InterventionRow
+	// Arbiter are the arbiter questions and their owner answers by time.
+	Arbiter []ArbiterRow
 }
 
 // ForProject keeps the rows of project; empty keeps all. Host slot hours belong to hosts and stay.
@@ -192,6 +215,16 @@ func (d Data) ForProject(project string) Data {
 	for _, r := range d.CI {
 		if r.Project == project {
 			out.CI = append(out.CI, r)
+		}
+	}
+	for _, r := range d.Interventions {
+		if r.Project == project {
+			out.Interventions = append(out.Interventions, r)
+		}
+	}
+	for _, r := range d.Arbiter {
+		if r.Project == project {
+			out.Arbiter = append(out.Arbiter, r)
 		}
 	}
 	return out
@@ -304,6 +337,10 @@ func Compute(m Measure, d Data, sc Scope) Value {
 		return computeOccupancy(d.Classes, sc)
 	case MeasurePeakWorkers:
 		return computePeak(d.Slots, sc)
+	case MeasureOwnerInterventions:
+		return computeInterventions(d.Interventions, sc)
+	case MeasureArbiterRulings, MeasureArbiterAnswered, MeasureArbiterAgreed, MeasureArbiterAgreement:
+		return computeArbiter(m, d.Arbiter, sc)
 	}
 	return Value{}
 }

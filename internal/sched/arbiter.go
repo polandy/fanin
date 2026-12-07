@@ -168,7 +168,7 @@ func (s *Scheduler) arbiterAnswered(ctx context.Context, p config.Project, run m
 				return "", err
 			}
 			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: run.TaskID, RunID: run.ID,
-				Kind: model.QuestionBlocker, AllowText: true, Question: arbiterQuestion(p.Name, call.pr, ap, open, res),
+				Kind: model.QuestionBlocker, AllowText: true, Arbiter: true, Question: arbiterQuestion(p.Name, call.pr, ap, open, res),
 				Options: blockerOptions, Recommended: recommendation(ap.Ask)})
 			return ArbiterParkedDetail + openIDs(ap.Ledger), err
 		})

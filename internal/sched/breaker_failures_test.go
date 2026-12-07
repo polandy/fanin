@@ -178,14 +178,14 @@ func TestRepeatedRedFailures(t *testing.T) {
 	})
 
 	for _, tc := range []struct{ name, log string }{
-		{"a_failure_outside_the_scope_keeps_cancel", usageLog},
-		{"a_failure_without_test_names_keeps_cancel", lintLog},
+		{"a_failure_outside_the_scope_still_recommends_resume", usageLog},
+		{"a_failure_without_test_names_still_recommends_resume", lintLog},
 	} {
 		t.Run("GH-53_"+tc.name, func(t *testing.T) {
 			r, _ := failuresRig(t, modelOpus, tc.log)
 			q := r.repeatedRed(r.startScoped("a1", []string{docsGlob}), true)
-			if got := q.Options[q.Recommended].Label; got != owner.StuckCancel {
-				t.Errorf("recommended = %q, want %q", got, owner.StuckCancel)
+			if got := q.Options[q.Recommended].Label; got != owner.StuckResume {
+				t.Errorf("recommended = %q, want %q", got, owner.StuckResume)
 			}
 		})
 	}
