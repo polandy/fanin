@@ -1,5 +1,5 @@
 // Package digest reads the log of failed CI jobs into a bounded summary: job, failing step, failing test
-// identifiers and a short excerpt (see SCENARIOS GH-21).
+// identifiers, their assertion lines and a short excerpt (see SCENARIOS GH-21, GH-52).
 package digest
 
 import (
@@ -22,6 +22,10 @@ const (
 	ExcerptLines = 12
 	// MaxLine is the longest log line the excerpt keeps.
 	MaxLine = 200
+	// MaxAssertLines is how many assertion lines a step keeps over all its failing tests.
+	MaxAssertLines = 40
+	// AssertBlockLines is how many assertion lines one failing test or go message keeps.
+	AssertBlockLines = 10
 	// SuspectTimeoutHint tells a fix task which test a go test timeout panic means.
 	SuspectTimeoutHint = "On a go test timeout panic the hung test is the one listed under \"running tests:\"; " +
 		"goroutines parked in t.Parallel() only wait for it."
@@ -54,6 +58,11 @@ type Job struct {
 	Hung []Hung
 	// Tests are the failing test identifiers the step's log names, in log order; the hung tests for a timeout.
 	Tests []string
+	// Assertions are the lines that say why the tests failed: the message and expected/actual diff of each failing
+	// test, at most MaxAssertLines.
+	Assertions []string
+	// Files are the test files the step's log names, as the log names them (absolute, module or repo path).
+	Files []string
 	// Excerpt is the last lines of the step's log; the panic line and the running tests for a timeout.
 	Excerpt string
 }
@@ -101,6 +110,12 @@ type group struct {
 	running     bool
 	hung        []Hung
 	unqualified int
+	// assertion block: its kind, the indent of a go message and the lines it may still keep.
+	kind     int
+	indent   int
+	left     int
+	fileSeen map[string]bool
+	goFiles  []string
 }
 
 // Parse builds the digest of a `gh run view --log-failed` log: tab-separated job, step and timestamped message
@@ -121,7 +136,7 @@ func Parse(log string) Digest {
 		key := [2]string{name, step}
 		g := byKey[key]
 		if g == nil {
-			g = &group{job: Job{Name: name, Step: step}, testSeen: map[string]bool{}}
+			g = &group{job: Job{Name: name, Step: step}, testSeen: map[string]bool{}, fileSeen: map[string]bool{}}
 			byKey[key] = g
 			groups = append(groups, g)
 		}
@@ -140,11 +155,12 @@ func Parse(log string) Digest {
 
 func (g *group) add(msg string) {
 	g.lines = append(g.lines, msg)
-	if g.timeoutLine(msg) {
+	if g.timeoutLine(msg) || g.goContinued(msg) {
 		return
 	}
 	if m := goFail.FindStringSubmatch(msg); m != nil {
 		g.pending = append(g.pending, m[1])
+		g.kind = blockNone
 		return
 	}
 	if m := goPkgFail.FindStringSubmatch(msg); m != nil {
@@ -156,13 +172,13 @@ func (g *group) add(msg string) {
 			g.hung[i].Test = m[1] + "." + g.hung[i].Test
 		}
 		g.unqualified = len(g.hung)
+		for _, f := range g.goFiles {
+			g.file(m[1] + "/" + f)
+		}
+		g.goFiles, g.kind = nil, blockNone
 		return
 	}
-	if m := pytestFail.FindStringSubmatch(msg); m != nil {
-		g.test(m[1])
-	} else if m := playwright.FindStringSubmatch(msg); m != nil {
-		g.test(m[1] + " › " + m[2])
-	}
+	g.assertions(msg)
 }
 
 // timeoutLine takes the lines of a go test timeout panic: the panic line, the "running tests:" header and the
@@ -191,13 +207,6 @@ func (g *group) timeoutLine(msg string) bool {
 	return false
 }
 
-func (g *group) test(id string) {
-	if !g.testSeen[id] {
-		g.testSeen[id] = true
-		g.job.Tests = append(g.job.Tests, id)
-	}
-}
-
 func (g *group) finish() Job {
 	lines := g.lines
 	if g.job.Kind == KindTimeout {
@@ -211,6 +220,9 @@ func (g *group) finish() Job {
 		for _, t := range g.pending {
 			g.test(t)
 		}
+		for _, f := range g.goFiles {
+			g.file(f)
+		}
 	}
 	if len(lines) > ExcerptLines {
 		lines = lines[len(lines)-ExcerptLines:]
@@ -222,17 +234,6 @@ func (g *group) finish() Job {
 	}
 	g.job.Excerpt = strings.Join(lines, "\n")
 	return g.job
-}
-
-// capTests keeps at most MaxTests identifiers over all jobs.
-func capTests(jobs []Job) {
-	left := MaxTests
-	for i := range jobs {
-		if len(jobs[i].Tests) > left {
-			jobs[i].Tests = jobs[i].Tests[:left]
-		}
-		left -= len(jobs[i].Tests)
-	}
 }
 
 // Tests lists the failing test identifiers of every job.
@@ -320,6 +321,9 @@ func (d Digest) headlines(max int) string {
 
 func (d Digest) renderJobs(max int) string {
 	jobs := d.Jobs
+	if len(jobs) == 0 {
+		return ""
+	}
 	more := 0
 	if len(jobs) > MaxJobs {
 		jobs, more = jobs[:MaxJobs], len(jobs)-MaxJobs
@@ -345,12 +349,14 @@ func renderJob(j Job, budget int) string {
 	if len(j.Tests) > 0 {
 		b.WriteString("  tests: " + strings.Join(j.Tests, ", ") + "\n")
 	}
-	head := b.String()
-	if room := budget - len(head); room > 0 && j.Excerpt != "" {
-		b.WriteString(cut(j.Excerpt, room))
-		b.WriteString("\n")
+	out := headOf(b.String(), budget-1)
+	if room := budget - 1 - len(out); room > 0 && len(j.Assertions) > 0 {
+		out += headOf("  assertions:\n    "+strings.Join(j.Assertions, "\n    ")+"\n", room)
 	}
-	return cut(b.String(), budget-1) + "\n"
+	if room := budget - 1 - len(out); room > 0 && j.Excerpt != "" {
+		out += cut(j.Excerpt, room) + "\n"
+	}
+	return cut(out, budget)
 }
 
 // headOf keeps at most max bytes from the start of s, ending on a line when it cuts.
