@@ -69,7 +69,7 @@ type StatsSeries struct {
 	From   time.Time    `json:"from"`
 	To     time.Time    `json:"to"`
 	Points []StatsPoint `json:"points"`
-	// Markers are the change markers inside the window, oldest first (SCENARIOS SF-37).
+	// Markers are the change markers inside the window, oldest first (SCENARIOS SF-38).
 	Markers []StatsMarker `json:"markers"`
 }
 
@@ -150,7 +150,7 @@ type StatsHealth struct {
 	Gaps        []StatsGap      `json:"gaps"`
 }
 
-// StatsMarker is a change marker: a release, a behaviour config change or a manual note (SCENARIOS SF-37).
+// StatsMarker is a change marker: a release, a behaviour config change or a manual note (SCENARIOS SF-38).
 type StatsMarker struct {
 	ID int64     `json:"id"`
 	At time.Time `json:"at"`
@@ -186,7 +186,7 @@ type StatsCompareSide struct {
 	USDEq *float64 `json:"usd_eq"`
 }
 
-// StatsCompareMetric is a measure before and after the marker (SCENARIOS SF-38).
+// StatsCompareMetric is a measure before and after the marker (SCENARIOS SF-39).
 type StatsCompareMetric struct {
 	Metric        string           `json:"metric"`
 	Unit          string           `json:"unit"`

@@ -1089,7 +1089,7 @@ paths:
     get:
       summary: List the change markers
       description: >-
-        The release, config and manual markers the before/after compare is made around, oldest first; all of them, or those inside `range` (SCENARIOS SF-37).
+        The release, config and manual markers the before/after compare is made around, oldest first; all of them, or those inside `range` (SCENARIOS SF-38).
       operationId: get_stats_markers
       x-fanin-auth: read
       parameters:
@@ -1113,7 +1113,7 @@ paths:
     post:
       summary: Set a change marker
       description: >-
-        Sets a marker for the before/after compare; fanind sets release and config markers itself. The kind defaults to manual and the time to now; an unknown kind, an empty or over-long label or a bad time is a 400 (SCENARIOS SF-37).
+        Sets a marker for the before/after compare; fanind sets release and config markers itself. The kind defaults to manual and the time to now; an unknown kind, an empty or over-long label or a bad time is a 400 (SCENARIOS SF-38).
       operationId: post_stats_markers
       x-fanin-auth: owner
       security:
@@ -1139,7 +1139,7 @@ paths:
     get:
       summary: Every stats metric before and after a marker
       description: >-
-        Each metric over two windows of equal length that meet at the marker, with the samples of both sides, a too_little_data flag below the configured minimum sample and the project mix of both sides. A marker younger than the window shrinks both sides to its age; a marker that has not yet passed is a 400 (SCENARIOS SF-38).
+        Each metric over two windows of equal length that meet at the marker, with the samples of both sides, a too_little_data flag below the configured minimum sample and the project mix of both sides. A marker younger than the window shrinks both sides to its age; a marker that has not yet passed is a 400 (SCENARIOS SF-39).
       operationId: get_stats_compare
       x-fanin-auth: read
       parameters:
@@ -3460,13 +3460,13 @@ components:
             $ref: '#/components/schemas/StatsPoint'
         markers:
           type: array
-          description: 'Markers are the change markers inside the window, oldest first (SCENARIOS SF-37).'
+          description: 'Markers are the change markers inside the window, oldest first (SCENARIOS SF-38).'
           items:
             $ref: '#/components/schemas/StatsMarker'
     StatsMarker:
       type: object
       description: >-
-        StatsMarker is a change marker: a release, a behaviour config change or a manual note (SCENARIOS SF-37).
+        StatsMarker is a change marker: a release, a behaviour config change or a manual note (SCENARIOS SF-38).
       required: [id, at, kind, label]
       properties:
         id:
@@ -3531,7 +3531,7 @@ components:
     StatsCompareMetric:
       type: object
       description: >-
-        StatsCompareMetric is a measure before and after the marker (SCENARIOS SF-38).
+        StatsCompareMetric is a measure before and after the marker (SCENARIOS SF-39).
       required: [metric, unit, lower_is_better, before, after, change, too_little_data]
       properties:
         metric:

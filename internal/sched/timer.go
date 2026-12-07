@@ -185,11 +185,7 @@ func (s *Scheduler) fireTimers(ctx context.Context) error {
 			continue
 		}
 		s.logFor(p.Name, t.TaskID, "").DebugContext(ctx, TimerFiredLog, "timer", t.Kind)
-		fire := s.fire
-		if t.Kind == TimerCIHold {
-			fire = s.fireCIHold
-		}
-		if err := fire(ctx, p, t); err != nil {
+		if err := s.firerOf(t.Kind)(ctx, p, t); err != nil {
 			if ctx.Err() != nil {
 				return err
 			}

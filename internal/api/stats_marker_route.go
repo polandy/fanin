@@ -13,7 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// StatsMarkers keeps the change markers the stats compare is made around (SCENARIOS SF-37).
+// StatsMarkers keeps the change markers the stats compare is made around (SCENARIOS SF-38).
 type StatsMarkers interface {
 	AddStatsMarker(ctx context.Context, m stats.Marker) (stats.Marker, error)
 	StatsMarkers(ctx context.Context, from, to time.Time) ([]stats.Marker, error)

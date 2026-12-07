@@ -97,9 +97,9 @@ func TestStatsUpdatesCoalesce(t *testing.T) {
 	})
 }
 
-// TestReleaseMarkerSF39: see SCENARIOS SF-39. fanind records a release marker for its build at start; a restart of the
+// TestReleaseMarkerSF40: see SCENARIOS SF-40. fanind records a release marker for its build at start; a restart of the
 // same build records none, a different build one more.
-func TestReleaseMarkerSF39(t *testing.T) {
+func TestReleaseMarkerSF40(t *testing.T) {
 	ctx := t.Context()
 	clk := clock.NewManual(time.Unix(1000, 0))
 	st := storetest.Open(t, clk)

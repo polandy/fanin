@@ -154,7 +154,7 @@ func (s *Service) Reload(ctx context.Context) (Result, error) {
 // notBehaviour are the keys that only shape what stats and metrics show or cost; changing them is no change to compare.
 var notBehaviour = []string{"stats", "metrics", "prices", "telemetry_retention"}
 
-// behaviourKey reports whether a changed key steers what fanin does (SCENARIOS SF-40).
+// behaviourKey reports whether a changed key steers what fanin does (SCENARIOS SF-41).
 func behaviourKey(key string) bool {
 	if strings.HasSuffix(key, ".color") {
 		return false

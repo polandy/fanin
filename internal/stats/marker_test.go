@@ -10,9 +10,9 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// TestCompareWindowsSF37: see SCENARIOS SF-37. Both windows have the same length and meet at the marker; a marker
+// TestCompareWindowsSF38: see SCENARIOS SF-38. Both windows have the same length and meet at the marker; a marker
 // younger than the span shrinks both so the sides stay equal; a marker at or after now has no after side.
-func TestCompareWindowsSF37(t *testing.T) {
+func TestCompareWindowsSF38(t *testing.T) {
 	now := queryNow
 	tests := []struct {
 		name    string
@@ -48,8 +48,8 @@ func TestCompareWindowsSF37(t *testing.T) {
 	}
 }
 
-// TestParseMarkerKindSF37: see SCENARIOS SF-37. An unknown kind names the valid ones.
-func TestParseMarkerKindSF37(t *testing.T) {
+// TestParseMarkerKindSF38: see SCENARIOS SF-38. An unknown kind names the valid ones.
+func TestParseMarkerKindSF38(t *testing.T) {
 	for _, k := range MarkerKinds {
 		got, err := ParseMarkerKind(string(k))
 		if err != nil || got != k {
@@ -61,8 +61,8 @@ func TestParseMarkerKindSF37(t *testing.T) {
 	}
 }
 
-// TestParseSpanSF37: see SCENARIOS SF-37. The compare window is a fixed span; today is not one.
-func TestParseSpanSF37(t *testing.T) {
+// TestParseSpanSF38: see SCENARIOS SF-38. The compare window is a fixed span; today is not one.
+func TestParseSpanSF38(t *testing.T) {
 	if d, err := ParseSpan(""); err != nil || d != 7*Day {
 		t.Errorf("ParseSpan(\"\") = %v, %v; want 7d", d, err)
 	}
@@ -76,9 +76,9 @@ func TestParseSpanSF37(t *testing.T) {
 	}
 }
 
-// TestCompareSF38: see SCENARIOS SF-38. Each measure gets its value before and after with the sample sizes, a change
+// TestCompareSF39: see SCENARIOS SF-39. Each measure gets its value before and after with the sample sizes, a change
 // and a too_little_data flag below the minimum sample on either side; the project mix counts the finished tasks.
-func TestCompareSF38(t *testing.T) {
+func TestCompareSF39(t *testing.T) {
 	at := ago(24 * time.Hour)
 	before, after, err := CompareWindows(at, queryNow, 12*time.Hour)
 	if err != nil {

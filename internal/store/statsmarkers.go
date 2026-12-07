@@ -39,7 +39,7 @@ func checkMarker(m stats.Marker) (stats.Marker, error) {
 	return m, nil
 }
 
-// AddStatsMarker stores a change marker; a zero time is now (SCENARIOS SF-37).
+// AddStatsMarker stores a change marker; a zero time is now (SCENARIOS SF-38).
 func (s *Store) AddStatsMarker(ctx context.Context, m stats.Marker) (stats.Marker, error) {
 	return s.addMarker(ctx, m, "")
 }
@@ -69,7 +69,7 @@ func (s *Store) addMarker(ctx context.Context, m stats.Marker, ref string) (stat
 }
 
 // EnsureReleaseMarker adds a release marker for the build ref unless the newest release marker is already for it, and
-// reports whether it added one. A return to an earlier build is a change and adds one (SCENARIOS SF-39).
+// reports whether it added one. A return to an earlier build is a change and adds one (SCENARIOS SF-40).
 func (s *Store) EnsureReleaseMarker(ctx context.Context, ref, label string) (bool, error) {
 	var last string
 	err := s.db.QueryRowContext(ctx, `SELECT ref FROM stats_markers WHERE kind = ? ORDER BY at DESC, id DESC LIMIT 1`,

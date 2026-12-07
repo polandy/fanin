@@ -16,9 +16,9 @@ const (
 	refV2 = "v2 def"
 )
 
-// TestStatsMarkersSF37: see SCENARIOS SF-37. A marker without a time takes the store clock; the list is a window
+// TestStatsMarkersSF38: see SCENARIOS SF-38. A marker without a time takes the store clock; the list is a window
 // (from, to] oldest first; an unknown kind or an empty label is refused; an unknown ID is ErrNotFound.
-func TestStatsMarkersSF37(t *testing.T) {
+func TestStatsMarkersSF38(t *testing.T) {
 	ctx := context.Background()
 	s, clk := newStore(t)
 	first, err := s.AddStatsMarker(ctx, stats.Marker{Kind: stats.MarkerManual, Label: "soft task cap"})
@@ -58,9 +58,9 @@ func TestStatsMarkersSF37(t *testing.T) {
 	}
 }
 
-// TestEnsureReleaseMarkerSF39: see SCENARIOS SF-39. A new build ref makes a release marker at the store clock; the
+// TestEnsureReleaseMarkerSF40: see SCENARIOS SF-40. A new build ref makes a release marker at the store clock; the
 // same ref again makes none; going back to an earlier ref is a change and makes one.
-func TestEnsureReleaseMarkerSF39(t *testing.T) {
+func TestEnsureReleaseMarkerSF40(t *testing.T) {
 	ctx := context.Background()
 	s, clk := newStore(t)
 	for i, step := range []struct {

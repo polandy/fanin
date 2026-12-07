@@ -8,9 +8,9 @@ import (
 	"github.com/polandy/fanin/internal/stats"
 )
 
-// TestReloadMarkerSF40: see SCENARIOS SF-40. A reload that changes a behaviour key records one config marker naming
+// TestReloadMarkerSF41: see SCENARIOS SF-41. A reload that changes a behaviour key records one config marker naming
 // the keys; one that changes only stats, metrics or price keys, or nothing, records none.
-func TestReloadMarkerSF40(t *testing.T) {
+func TestReloadMarkerSF41(t *testing.T) {
 	e := newEnv(t)
 	markers := func() []stats.Marker {
 		t.Helper()
@@ -36,8 +36,8 @@ func TestReloadMarkerSF40(t *testing.T) {
 	}
 }
 
-// TestBehaviourKeysSF40: see SCENARIOS SF-40. Keys that only describe the stats and metrics output are no behaviour change.
-func TestBehaviourKeysSF40(t *testing.T) {
+// TestBehaviourKeysSF41: see SCENARIOS SF-41. Keys that only describe the stats and metrics output are no behaviour change.
+func TestBehaviourKeysSF41(t *testing.T) {
 	for key, want := range map[string]bool{
 		"projects.alpha.max_parallel": true, "models": true, "hosts": true, "worker_kinds": true,
 		"stats": false, "metrics": false, "prices": false, "telemetry_retention": false, "projects.alpha.color": false,

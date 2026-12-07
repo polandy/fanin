@@ -77,7 +77,7 @@ func (r statsRebuilder) RebuildStats(ctx context.Context) (string, error) {
 	return fmt.Sprintf("rebuilt %d tasks, %d runs", res.Tasks, res.Runs), nil
 }
 
-// recordRelease sets the release marker of this build unless the newest one already names it (SCENARIOS SF-39).
+// recordRelease sets the release marker of this build unless the newest one already names it (SCENARIOS SF-40).
 func recordRelease(ctx context.Context, st *store.Store, ver, commit string, log *slog.Logger) error {
 	added, err := st.EnsureReleaseMarker(ctx, ver+" "+commit, "fanind "+ver+" ("+commit+")")
 	if err != nil {

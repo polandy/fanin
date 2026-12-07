@@ -91,9 +91,9 @@ func postMarker(t *testing.T, e *env, path, token, body string) reply {
 	return reply{StatusCode: resp.StatusCode, Header: resp.Header, Body: []byte(buf.String())}
 }
 
-// TestStatsMarkerRoutesSF37: see SCENARIOS SF-37. POST needs the owner, creates a marker (kind default manual, time
+// TestStatsMarkerRoutesSF38: see SCENARIOS SF-38. POST needs the owner, creates a marker (kind default manual, time
 // default now) and refuses a bad kind, an empty label or a bad time with 400; GET lists them.
-func TestStatsMarkerRoutesSF37(t *testing.T) {
+func TestStatsMarkerRoutesSF38(t *testing.T) {
 	mk := &fakeMarkers{}
 	e := markerEnv(t, statsFixture(), mk)
 	if r := postMarker(t, e, routeMarkers, "", `{"label":"x"}`); r.StatusCode != http.StatusUnauthorized {
@@ -121,8 +121,8 @@ func TestStatsMarkerRoutesSF37(t *testing.T) {
 	}
 }
 
-// TestStatsMarkerRoutesFailSF37: see SCENARIOS SF-37. An unreadable marker store is a 500, a missing one a 500 naming it.
-func TestStatsMarkerRoutesFailSF37(t *testing.T) {
+// TestStatsMarkerRoutesFailSF38: see SCENARIOS SF-38. An unreadable marker store is a 500, a missing one a 500 naming it.
+func TestStatsMarkerRoutesFailSF38(t *testing.T) {
 	mk := &fakeMarkers{err: context.DeadlineExceeded}
 	e := markerEnv(t, statsFixture(), mk)
 	if r := postMarker(t, e, routeMarkers, ownerToken, `{"label":"x"}`); r.StatusCode != http.StatusInternalServerError {
@@ -137,9 +137,9 @@ func TestStatsMarkerRoutesFailSF37(t *testing.T) {
 	}
 }
 
-// TestStatsCompareSF38: see SCENARIOS SF-38. The two sides meet at the marker and are equally long; every measure
+// TestStatsCompareSF39: see SCENARIOS SF-39. The two sides meet at the marker and are equally long; every measure
 // has its samples on both sides and is too_little_data below the configured minimum; the project mix is listed.
-func TestStatsCompareSF38(t *testing.T) {
+func TestStatsCompareSF39(t *testing.T) {
 	mk := &fakeMarkers{list: []stats.Marker{{ID: 1, At: t0.Add(-35 * time.Minute), Kind: stats.MarkerRelease, Label: "fanind v2"}}}
 	e := markerEnv(t, statsFixture(), mk)
 	var out wire.StatsCompare
@@ -171,9 +171,9 @@ func TestStatsCompareSF38(t *testing.T) {
 	}
 }
 
-// TestStatsCompareBadSF38: see SCENARIOS SF-38. A missing or unknown marker, a bad window and a marker that has not
+// TestStatsCompareBadSF39: see SCENARIOS SF-39. A missing or unknown marker, a bad window and a marker that has not
 // elapsed are 4xx and read no data; an unreadable store is a 500.
-func TestStatsCompareBadSF38(t *testing.T) {
+func TestStatsCompareBadSF39(t *testing.T) {
 	f := statsFixture()
 	mk := &fakeMarkers{list: []stats.Marker{{ID: 1, At: t0.Add(-time.Hour)}, {ID: 2, At: t0.Add(time.Hour)}}}
 	e := markerEnv(t, f, mk)
@@ -200,8 +200,8 @@ func TestStatsCompareBadSF38(t *testing.T) {
 	}
 }
 
-// TestStatsSeriesMarkersSF37: see SCENARIOS SF-37. A series carries the markers inside its window.
-func TestStatsSeriesMarkersSF37(t *testing.T) {
+// TestStatsSeriesMarkersSF38: see SCENARIOS SF-38. A series carries the markers inside its window.
+func TestStatsSeriesMarkersSF38(t *testing.T) {
 	mk := &fakeMarkers{list: []stats.Marker{{ID: 1, At: t0.Add(-30 * time.Minute), Kind: stats.MarkerConfig, Label: "in"},
 		{ID: 2, At: t0.Add(-3 * time.Hour), Kind: stats.MarkerConfig, Label: "out"}}}
 	e := markerEnv(t, statsFixture(), mk)

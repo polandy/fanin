@@ -34,7 +34,7 @@ var MarkerKinds = []MarkerKind{MarkerRelease, MarkerConfig, MarkerManual}
 // MaxMarkerLabel is the longest label in bytes; the store and the API refuse more.
 const MaxMarkerLabel = 200
 
-// Marker is a point in time a before/after compare can be made around (SCENARIOS SF-37).
+// Marker is a point in time a before/after compare can be made around (SCENARIOS SF-38).
 type Marker struct {
 	ID    int64
 	At    time.Time
