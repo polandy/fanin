@@ -231,9 +231,9 @@ func TestBlockerLedgerWriteFails(t *testing.T) {
 	})
 }
 
-// see SCENARIOS OC-45
+// see SCENARIOS OC-47
 func TestReviewChecklistNudge(t *testing.T) {
-	t.Run("OC-45_the_fix_nudge_lists_every_open_blocker_of_every_round_as_one_checklist", func(t *testing.T) {
+	t.Run("OC-47_the_fix_nudge_lists_every_open_blocker_of_every_round_as_one_checklist", func(t *testing.T) {
 		late := openBlocker("B3", model.BlockerMustFix)
 		late.InFixDiff = true
 		r, _ := blockerRig(t,
@@ -245,21 +245,21 @@ func TestReviewChecklistNudge(t *testing.T) {
 		first := r.blockerRoundText(run, 1)
 		for _, id := range []string{"B1", "B2"} {
 			if !strings.Contains(first, "- [ ] "+id) {
-				t.Errorf("OC-45: round 1 nudge lacks the checklist item %s: %q", id, first)
+				t.Errorf("OC-47: round 1 nudge lacks the checklist item %s: %q", id, first)
 			}
 		}
 		r.f.answer(noReviewPR("h2"))
 		second := r.blockerRoundText(run, 2)
 		for _, id := range []string{"B1", "B3"} {
 			if !strings.Contains(second, "- [ ] "+id) {
-				t.Errorf("OC-45: round 2 nudge lacks the open blocker %s: %q", id, second)
+				t.Errorf("OC-47: round 2 nudge lacks the open blocker %s: %q", id, second)
 			}
 		}
 		if strings.Contains(second, "- [ ] F1") {
-			t.Errorf("OC-45: round 2 nudge lists the follow-up F1: %q", second)
+			t.Errorf("OC-47: round 2 nudge lists the follow-up F1: %q", second)
 		}
 		if strings.Contains(second, "B2") {
-			t.Errorf("OC-45: round 2 nudge lists the closed blocker B2: %q", second)
+			t.Errorf("OC-47: round 2 nudge lists the closed blocker B2: %q", second)
 		}
 	})
 }

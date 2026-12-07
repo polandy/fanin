@@ -10,7 +10,7 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// see SCENARIOS OC-46
+// see SCENARIOS OC-48
 func TestReviewRound(t *testing.T) {
 	open := func(t *testing.T) *store.Store {
 		t.Helper()
@@ -27,7 +27,7 @@ func TestReviewRound(t *testing.T) {
 		}
 		return st
 	}
-	t.Run("OC-46_the_round_counts_posted_reviews_not_failed_ones", func(t *testing.T) {
+	t.Run("OC-48_the_round_counts_posted_reviews_not_failed_ones", func(t *testing.T) {
 		st := open(t)
 		err := st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
 			for _, v := range []model.ReviewVerdict{model.ReviewNotReady, model.ReviewFailed, model.ReviewNotReady} {
@@ -46,7 +46,7 @@ func TestReviewRound(t *testing.T) {
 			t.Errorf("reviewRound = %d, %v; want 3", got, err)
 		}
 	})
-	t.Run("OC-46_an_unreadable_store_is_an_error_not_round_one", func(t *testing.T) {
+	t.Run("OC-48_an_unreadable_store_is_an_error_not_round_one", func(t *testing.T) {
 		st := open(t)
 		if err := st.Close(); err != nil {
 			t.Fatal(err)

@@ -187,8 +187,8 @@ Besides `fanin-findings`, a fanin review comment carries one `fanin-blockers` bl
 `{id, class, summary, evidence, acceptance, status}` (`model.Blocker`). `review.ParseBlockers` reads it; the block is
 required for a Not ready verdict and for a delta review, and a wrong one is `ErrUnreadable` with the one correction
 attempt as for the findings. Both blocks are first checked against the embedded `internal/review/review.schema.json`
-(OC-47); the retry's correction note carries the schema error, and a second failure is `review_failed` with it.
-From the third posted review of a task the prompt asks for blockers only (`BlockersOnlyRound`, OC-46): a note that
+(OC-49); the retry's correction note carries the schema error, and a second failure is `review_failed` with it.
+From the third posted review of a task the prompt asks for blockers only (`BlockersOnlyRound`, OC-48): a note that
 does not block is a `follow-up` blocker, queued as a task, never a gate return.
 
 - Classes: `must-fix`, `follow-up`, `owner-decision`, `critical`, `description`. A Not ready verdict needs an open
