@@ -433,8 +433,8 @@ func TestBlockedOpenPredecessor(t *testing.T) {
 		if n := len(r.events("a1", model.EventTaskResumed)); n != 1 {
 			t.Errorf("task_resumed events = %d, want 1", n)
 		}
-		if qs, err := r.st.OpenQuestions(t.Context()); err != nil || len(qs) != 0 {
-			t.Errorf("open questions = %v (err %v), want none", qs, err)
+		if qs, err := r.st.OpenTaskQuestions(t.Context(), "a1"); err != nil || len(qs) != 0 {
+			t.Errorf("open questions of a1 = %v (err %v), want none", qs, err)
 		}
 	})
 	t.Run("BR-8_a_predecessor_that_is_done_still_asks_the_owner", func(t *testing.T) {

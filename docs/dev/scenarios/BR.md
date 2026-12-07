@@ -54,3 +54,11 @@ A blocked result names one reason class; `fanind` applies its policy ([sched](sp
   a merge seen again, or a task the owner already resumed, resumes nothing.
 - Source: owner addition 2026-12-02. Test: `internal/sched/blocked_test.go`, `internal/store/suspect_test.go`.
   Mark: CHANGES (new).
+
+**BR-8**
+- Given: a task reports `blocked` with `predecessor not on main` in its text, and its text (or the report) names a task
+  of the project that is still open and not yet in its `after`.
+- Then: the run ends canceled and the task is queued again with an `after` edge on that task (`task_resumed`:
+  `parked after <id>: <text>`); no owner question, so cancel is never recommended. With no open predecessor named
+  (it is done, or none is named) the report asks the owner as BR-3 says.
+- Source: owner task fanin-721 (2026-12-07). Test: `internal/sched/blocked_test.go`. Mark: CHANGES (new).
