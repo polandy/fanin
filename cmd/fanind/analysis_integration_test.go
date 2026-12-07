@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -72,16 +73,58 @@ func notifyOnce(ch chan runtime.RunHandle, h runtime.RunHandle) {
 	}
 }
 
-// await returns the first handle on ch, or fails once fanind ended.
-func await(t *testing.T, ch chan runtime.RunHandle, done chan error) runtime.RunHandle {
+// awaitMargin is how long before the go test timeout a wait gives up, so the test still reports its state.
+const awaitMargin = 20 * time.Second
+
+// stackDump is the room for the stacks of all goroutines in a failed wait.
+const stackDump = 1 << 20
+
+// awaitBound returns ctx ending awaitMargin before the test binary's timeout.
+func awaitBound(t *testing.T, ctx context.Context) (context.Context, context.CancelFunc) {
+	t.Helper()
+	end, ok := t.Deadline()
+	if !ok {
+		return context.WithCancel(ctx)
+	}
+	return context.WithDeadline(ctx, end.Add(-awaitMargin))
+}
+
+// await returns the first handle on ch; once fanind ended or bound is over it fails with state and all goroutines.
+func await(t *testing.T, bound context.Context, ch chan runtime.RunHandle, done chan error, state func() string) runtime.RunHandle {
 	t.Helper()
 	select {
 	case h := <-ch:
 		return h
 	case err := <-done:
-		t.Fatalf("fanind ended early: %v", err)
+		t.Fatalf("fanind ended early: %v\n%s", err, state())
+	case <-bound.Done():
+		buf := make([]byte, stackDump)
+		buf = buf[:goruntime.Stack(buf, true)]
+		t.Fatalf("no handle within the test's bound (%v)\n%s\ngoroutines:\n%s", bound.Err(), state(), buf)
 	}
 	return runtime.RunHandle{}
+}
+
+// daemonState is what a failed wait reports: fanind's log, the fake calls and the task as the API shows it.
+func daemonState(ctx context.Context, logs *lockedBuffer, bin *fakebin.Bin, api *client.Client, task string) string {
+	var b strings.Builder
+	b.WriteString("fanind log:\n" + logs.String())
+	for _, name := range []string{herdr.Program, gitProgram} {
+		b.WriteString(name + " calls:\n")
+		for _, c := range bin.Calls(name) {
+			b.WriteString("  " + strings.Join(c.Argv, " ") + "\n")
+		}
+	}
+	// The wait's own context is over by now; the daemon still answers.
+	detail, err := api.Task(context.WithoutCancel(ctx), task)
+	if err != nil {
+		return b.String() + "task: " + err.Error() + "\n"
+	}
+	out, err := json.MarshalIndent(detail, "", "  ")
+	if err != nil {
+		return b.String() + "task: " + err.Error() + "\n"
+	}
+	return b.String() + "task:\n" + string(out) + "\n"
 }
 
 // fastHerdr waits for nothing but the next poll, which never comes on its own manual clock.
@@ -117,8 +160,9 @@ func TestAnalysisEndToEnd(t *testing.T) {
 		defer cancel()
 		rt := signalRuntime{observed: make(chan runtime.RunHandle, 1), stopped: make(chan runtime.RunHandle, 1)}
 		ready, done := make(chan string, 1), make(chan error, 1)
+		logs := &lockedBuffer{}
 		d := deps{getenv: func(k string) string { return map[string]string{tokenEnv: token}[k] },
-			logOut: &lockedBuffer{}, clock: clock.NewManual(t0), probe: freeLocks{},
+			logOut: logs, clock: clock.NewManual(t0), probe: freeLocks{},
 			ready: func(addr string) { ready <- addr },
 			workers: func(_ config.Config, log *slog.Logger) (runtime.WorkerRuntime, sched.Picker) {
 				rt.WorkerRuntime = herdr.New(exec.Runner{}, clock.NewManual(t0), log, fastHerdr())
@@ -133,12 +177,15 @@ func TestAnalysisEndToEnd(t *testing.T) {
 		case err := <-done:
 			t.Fatalf("fanind ended before it listened: %v", err)
 		}
-		task, err := client.New("http://"+addr, token, nil).AddTask(ctx,
-			wire.TaskRequest{Project: projectBeta, Analyze: analysisPrompt})
+		api := client.New("http://"+addr, token, nil)
+		task, err := api.AddTask(ctx, wire.TaskRequest{Project: projectBeta, Analyze: analysisPrompt})
 		if err != nil {
 			t.Fatalf("AddTask: %v", err)
 		}
-		if h := await(t, rt.observed, done); h.Pane != herdrPane {
+		bound, stop := awaitBound(t, ctx)
+		defer stop()
+		state := func() string { return daemonState(ctx, logs, bin, api, task.ID) }
+		if h := await(t, bound, rt.observed, done, state); h.Pane != herdrPane {
 			t.Fatalf("watched pane %q, want %q", h.Pane, herdrPane)
 		}
 		if !slices.ContainsFunc(bin.Calls(gitProgram), func(c fakebin.Call) bool {
@@ -156,7 +203,7 @@ func TestAnalysisEndToEnd(t *testing.T) {
 			IssueURL: analysisURL}); err != nil {
 			t.Fatalf("Report: %v", err)
 		}
-		if h := await(t, rt.stopped, done); h.Pane != herdrPane {
+		if h := await(t, bound, rt.stopped, done, state); h.Pane != herdrPane {
 			t.Errorf("closed pane %q, want %q", h.Pane, herdrPane)
 		}
 		cancel()
