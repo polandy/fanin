@@ -27,6 +27,12 @@ type requiredForge struct {
 	names []string
 	err   error
 	reads int
+	files []string
+	ferr  error
+}
+
+func (f *requiredForge) Files(context.Context, string, int) ([]string, error) {
+	return f.files, f.ferr
 }
 
 func (f *requiredForge) RequiredChecks(context.Context, string, string) ([]string, error) {
@@ -97,5 +103,39 @@ func TestForgesOwnerPathsFile(t *testing.T) {
 	_, tg, err := fs.For(context.Background(), p, 7)
 	if err != nil || tg.OwnerPathsFile != p.Gate.OwnerPathsFile {
 		t.Errorf("OwnerPathsFile = %q, %v, want %q", tg.OwnerPathsFile, err, p.Gate.OwnerPathsFile)
+	}
+}
+
+// see SCENARIOS VF-10, VF-31
+func TestForgesVerifyRequired(t *testing.T) {
+	tests := []struct {
+		name    string
+		verify  *config.VerifyRun
+		files   []string
+		ferr    error
+		want    bool
+		wantErr bool
+	}{
+		{"VF-31_no_verify_run_never_requires_one", nil, []string{"internal/a.go"}, nil, false, false},
+		{"VF-10_a_file_matching_required_for_requires_one", &config.VerifyRun{RequiredFor: []string{"internal/"}},
+			[]string{"README.md", "internal/a.go"}, nil, true, false},
+		{"VF-10_no_file_matching_required_for_requires_none", &config.VerifyRun{RequiredFor: []string{"internal/"}},
+			[]string{"README.md"}, nil, false, false},
+		{"VF-10_unreadable_files_are_an_error_never_a_no", &config.VerifyRun{RequiredFor: []string{"internal/"}},
+			nil, errors.New("boom"), false, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &requiredForge{files: tt.files, ferr: tt.ferr}
+			fs, _, p := requiredRig(t, f, 1)
+			p.VerifyRun = tt.verify
+			_, tg, err := fs.For(context.Background(), p, 7)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("For error = %v, want error %v", err, tt.wantErr)
+			}
+			if tg.VerifyRequired != tt.want {
+				t.Errorf("VerifyRequired = %v, want %v", tg.VerifyRequired, tt.want)
+			}
+		})
 	}
 }
