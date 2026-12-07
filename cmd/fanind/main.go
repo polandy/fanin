@@ -191,6 +191,12 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	}
 	svc := owner.New(st, owner.NoDeliverer{}, log)
 	svc.SetNotifier(notifier)
+	svc.SetGuardPaths(func(project string) []string {
+		if p, ok := live.Current().Project(project); ok && p.Quality != nil {
+			return p.Quality.GuardPaths
+		}
+		return nil
+	})
 	ms := milestone.New(live, st, svc, d.clock)
 	svc.SetMilestones(ms)
 	loop := &metrics.Loop{}

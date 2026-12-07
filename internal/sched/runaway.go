@@ -88,7 +88,7 @@ func (s *Scheduler) parkRunaway(ctx context.Context, p config.Project, run model
 	}
 	text := fmt.Sprintf("%s: task %s is parked: its last %d runs all hit %q. Cancel it, or redirect it with text "+
 		"for a new run.", p.Name, run.TaskID, RunawayRepeats, lead)
-	_, err := s.toOwnerWith(ctx, p, run, model.TaskPaused, false, func(ctx context.Context, tx *store.Tx) (string, error) {
+	_, err := s.toOwnerWith(ctx, p, run, model.TaskPaused, nil, func(ctx context.Context, tx *store.Tx) (string, error) {
 		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: run.TaskID, RunID: run.ID, Kind: model.QuestionStuck,
 			AllowText: true, Question: text, Options: owner.RunawayOptions(), Recommended: 0})
 		return fmt.Sprintf("%s%d runs in a row hit %q", RunawayDetail, RunawayRepeats, lead), err

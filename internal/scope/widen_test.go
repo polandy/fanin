@@ -13,7 +13,7 @@ func TestCheckWidenSC4(t *testing.T) {
 	many := func(n int) []string {
 		out := make([]string, n)
 		for i := range out {
-			out[i] = "f" + strconv.Itoa(i) + ".go"
+			out[i] = "d" + strconv.Itoa(i) + "/f.go"
 		}
 		return out
 	}
@@ -43,7 +43,9 @@ func TestCheckWidenSC4(t *testing.T) {
 			scope.RefusedSelfCap},
 		{"SC-4 exactly the self-widened cap", func(f *scope.WidenFacts) { f.SelfWidened = scope.MaxSelfWidened - 2 },
 			""},
-		{"SC-5 over the entry cap", func(f *scope.WidenFacts) { f.Allowed = many(scope.MaxPaths - 1) },
+		{"SC-5 over the entry cap", func(f *scope.WidenFacts) {
+			f.Allowed, f.Paths = many(scope.MaxPaths-1), []string{"a/x.go", "b/y.go"}
+		},
 			scope.RefusedEntryCap},
 		{"SC-4 a path already allowed counts nothing", func(f *scope.WidenFacts) {
 			f.Allowed = append(many(scope.MaxPaths-2), plain[0])
