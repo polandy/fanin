@@ -37,6 +37,8 @@ const (
 	ReviewCapped = "sched: fanin review failed on every attempt, the owner gets the task"
 	// ReviewCancelled is logged when a new head or a nudge back to work cancels a running review (GH-45, GH-47).
 	ReviewCancelled = "sched: fanin review cancelled, its head is no longer gated"
+	// GoReviews is logged when an owner go's re-gate finds a head without a review and starts fanin's review.
+	GoReviews = "sched: go re-gate starts the fanin review"
 	// ReviewAttempts caps the failed review runs on one head; the last one hands the task to the owner.
 	ReviewAttempts = 3
 )
