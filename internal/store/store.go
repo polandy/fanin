@@ -66,6 +66,8 @@ type Store struct {
 	// writeHook and writes are WithWriteHook's hook and the count of the writes it saw.
 	writeHook func(n int, op string) error
 	writes    atomic.Int64
+	// budget is the write budget of the observation events (SCENARIOS SQ-22).
+	budget *eventBudget
 }
 
 // Option tunes how Open sets up the database.
@@ -148,7 +150,7 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 		reader = sql.OpenDB(rc)
 		reader.SetMaxOpenConns(1)
 	}
-	s := &Store{db: db, reader: reader, cache: cache, clock: clk, readOnly: cfg.readOnly, cost: cfg.cost, writeHook: cfg.writeHook, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}}
+	s := &Store{db: db, reader: reader, cache: cache, clock: clk, readOnly: cfg.readOnly, cost: cfg.cost, writeHook: cfg.writeHook, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}, budget: newEventBudget()}
 	if err := s.init(ctx, path, migrations, cfg.readOnly); err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
@@ -297,3 +299,18 @@ func corrupt(what, id string, err error) error {
 
 // op is the write hook's op of a transition: Transition with the event types it appended.
 func (t *Tx) op() string { return "Transition(" + strings.Join(t.written, ",") + ")" }
+
+// Changed returns a channel that is closed after the next committed Transition. Take it before reading, then
+// wait on it, so a commit in between is never missed.
+func (s *Store) Changed() <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.changed
+}
+
+func (s *Store) signalChanged() {
+	s.mu.Lock()
+	close(s.changed)
+	s.changed = make(chan struct{})
+	s.mu.Unlock()
+}

@@ -96,6 +96,7 @@ out of `internal/notify` and `internal/sched` (SCENARIOS EA-10, EA-12). A malfor
 | `question_answered` | `kind`, `answered_by` |
 | `hold_set`, `hold_lifted` | `hold_kind` (`merge`, `ci`, `stop`), `hold_id`, `reason` when there is one (EA-8) |
 | `progress` | of a verify run: `verify_step` (the step it starts) or `verify_outcome` (`pass`, `fail`, `timeout`, `busy`) (EA-9); the handover reads them, the verify service does not write them yet |
+| `event_suppressed` | `suppressed_type` (the dropped type), `dropped` (the drops since the previous `event_suppressed` of the type and task) (SQ-23) |
 
 Enum columns hold the lowercase `internal/model` constants. Reading a value that `model.Parse*` does not know, or
 JSON that does not decode, is `store.ErrCorrupt`, never a state.
@@ -130,6 +131,27 @@ Tests inject faults with `store.WithWriteHook(func(n int, op string) error)`: th
 commits, with the running write count and the op (the store method; `Transition` lists its event types), and an
 error from it rolls the write back and is returned (SQ-14). `storetest.FailAt` and `storetest.CrashAt` build such
 hooks (SQ-15). fanind never sets one (SQ-16).
+
+### Event write budget (SCENARIOS SQ-22 to SQ-25)
+
+`AppendEvent` charges each event to a budget per (type, project, task) before it inserts it. `model.EventClasses`,
+next to `model.AllEventTypes`, puts every type in one class: `state` types (`task_state`, `run_state`, `merged`,
+`question_*`, `hold_*`, every daemon type, `event_suppressed` itself and every type a decision reads) are never
+dropped; `observation` types (`progress`, `queue_waiting`, `gate_started`, `reconciled`, `worker_nudged`, `notified`,
+`notify_failed`, `permission_approved`, `forge_rate_limited`, and any type missing from the table) get
+`model.ObservationEventLimit` (120) appends per sliding `model.EventBudgetWindow` (1m) on the injected clock. A test
+fails when a type of `AllEventTypes` is in neither class or a daemon type is an observation.
+
+An observation over the budget is not inserted: `AppendEvent` returns seq 0 and no error, so the transaction commits
+its row writes as usual. The first drop of a key appends one `event_suppressed` (attrs `suppressed_type` and
+`dropped`, the drops since the key's previous `event_suppressed`) and opens a quiet window of `EventBudgetWindow`;
+later drops in it only count, and the next drop after it appends the next `event_suppressed` with their sum. The
+`event_suppressed` is part of the transaction: its failure rolls back every row like any other write. The budget is
+in memory: a `Tx` stages its changes and `Transition` applies them only after the commit, so a rolled-back
+transaction charges nothing; a restart starts every budget empty. Idle keys are swept once per window. The scheduler
+raises the event-rate alarm for each `event_suppressed` (see [observability](observability.md#event-rate-alarm-scenarios-ob-25-ob-26)).
+Why: a scheduler bug appended one identical event hundreds of times per second for a day, 13M rows and 99.7 % of the
+log; the rate alarm told the owner but nothing stopped the writer.
 
 `Tx.Run`, `Tx.LatestRun` (the task's run with the highest number) and `Tx.Task` read inside the transaction, so a
 check and the write it guards see the same rows. `ArmTimer` and `DisarmTimer` write no event; they ride in the transaction of the state change they belong to.
@@ -211,7 +233,8 @@ A restart opens the same file and reads:
 The store keeps everything but telemetry. Tasks, runs, events, lifted holds, disarmed timers and answered
 questions are never deleted or rewritten, events only through `PruneEvents` below the stats watermark (SF-17): the
 event log is the audit trail that status, overview and the per-project Markdown log are rendered from. Rows are
-small, so one file holds years of history. Archiving or pruning them, if it is ever needed, is a separate decision
+small, so one file holds years of history; the event write budget (see Transactions) keeps a runaway writer of
+observation events from filling it. Archiving or pruning them, if it is ever needed, is a separate decision
 with its own ADR and runs as an explicit owner command.
 
 Telemetry is the exception (arch review E06, SCENARIOS SQ-17 to SQ-20). `telemetry(id, at, project, task_id, run_id, kind,

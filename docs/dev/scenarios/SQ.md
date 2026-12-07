@@ -114,3 +114,31 @@
   `AllHolds`, `OpenQuestions`, `Leases`, and the `Tx` forms) walk an index in their `ORDER BY` order: none of their
   query plans sorts in a temp B-tree.
 - Source: `docs/dev/spec/store.md`. Test: `internal/store/ordered_reads_test.go`. Mark: CHANGES (new).
+
+**SQ-22**
+- Given: a writer appending the same observation event (same type and task) 10 000 times in one clock second, each in
+  its own transaction with a row write.
+- Then: the log holds `model.ObservationEventLimit` (120) of them and one `event_suppressed`; every row write
+  commits; `fanin_events_suppressed_total{type}` counts the drops. Each task has its own budget, and the window
+  slides on the injected clock.
+- Source: owner task fanin-735 (2026-12-07). Test: `internal/store/eventbudget_test.go`,
+  `internal/metrics/metrics_test.go`. Mark: CHANGES (new).
+
+**SQ-23**
+- Then: an observation over the budget appends one `event_suppressed` per (type, task) and window, with attrs
+  `suppressed_type` and `dropped` (the drops since the previous one); it raises the event-rate owner notice
+  (key `event-rate/<type>`). An `event_suppressed` that fails rolls its transaction back: no row write commits and
+  the budget is as before.
+- Source: owner task fanin-735 (2026-12-07). Test: `internal/store/eventbudget_test.go`,
+  `internal/sched/suppressed_test.go`. Mark: CHANGES (new).
+
+**SQ-24**
+- Then: a state-carrying event (`task_state`, `run_state`, `merged`, `question_*`, `hold_*`, daemon types) is never
+  suppressed at any rate.
+- Source: owner task fanin-735 (2026-12-07). Test: `internal/store/eventbudget_test.go`, `internal/model/event_test.go`.
+  Mark: CHANGES (new).
+
+**SQ-25**
+- Then: every type of `model.AllEventTypes` is in `model.EventClasses` as state or observation, a daemon type is
+  state, and a type missing from the table counts as an observation; a new type in neither class fails the test.
+- Source: owner task fanin-735 (2026-12-07). Test: `internal/model/event_test.go`. Mark: CHANGES (new).

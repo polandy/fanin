@@ -102,6 +102,8 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 			return err
 		}
 		return s.finishPR(ctx, p, ev)
+	case model.EventSuppressed:
+		s.suppressedAlarm(ctx, p, ev)
 	}
 	return nil
 }

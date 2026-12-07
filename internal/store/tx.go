@@ -23,6 +23,10 @@ type Tx struct {
 	written []string
 	// quiet marks a Quiet transaction: it signals no change and appends no event.
 	quiet bool
+	// budget is the store's write budget; staged and dropped are this transaction's changes to it, applied on commit.
+	budget  *eventBudget
+	staged  map[budgetKey]budgetState
+	dropped map[model.EventType]int64
 }
 
 // Now is the time the transaction stamps on its rows and events.
@@ -33,31 +37,18 @@ func (t *Tx) Now() time.Time { return t.now }
 func (s *Store) Transition(ctx context.Context, fn func(ctx context.Context, tx *Tx) error) error {
 	var t *Tx
 	err := s.inTx(ctx, func() string { return t.op() }, func(tx *sql.Tx) error {
-		t = &Tx{tx: tx, now: s.clock.Now(), actor: model.ActorFrom(ctx), cost: s.costTable()}
+		t = &Tx{tx: tx, now: s.clock.Now(), actor: model.ActorFrom(ctx), cost: s.costTable(), budget: s.budget}
 		return fn(ctx, t)
 	})
 	if err == nil {
+		s.budget.apply(t.now, t.staged, t.dropped)
 		s.signalChanged()
 	}
 	return err
 }
 
-// Changed returns a channel that is closed after the next committed Transition. Take it before reading, then
-// wait on it, so a commit in between is never missed.
-func (s *Store) Changed() <-chan struct{} {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.changed
-}
-
-func (s *Store) signalChanged() {
-	s.mu.Lock()
-	close(s.changed)
-	s.changed = make(chan struct{})
-	s.mu.Unlock()
-}
-
-// AppendEvent appends ev, stamped with the transaction time when At is zero, and returns its sequence number.
+// AppendEvent appends ev, stamped with the transaction time when At is zero, and returns its sequence number. An
+// observation over the write budget is not appended and returns 0 with no error (SCENARIOS SQ-22).
 func (t *Tx) AppendEvent(ctx context.Context, ev model.Event) (int64, error) {
 	if t.quiet {
 		return 0, fmt.Errorf("%w: event %q in a quiet transaction; append it through Transition", ErrInvalid, ev.Type)
@@ -80,6 +71,9 @@ func (t *Tx) AppendEvent(ctx context.Context, ev model.Event) (int64, error) {
 	attrs, err := ev.Attrs.Encode(ev.Type)
 	if err != nil {
 		return 0, fmt.Errorf("%w: event of task %q: %w", ErrInvalid, ev.TaskID, err)
+	}
+	if ok, err := t.admit(ctx, ev); !ok || err != nil {
+		return 0, err
 	}
 	res, err := t.tx.ExecContext(ctx, `INSERT INTO events (type, project, task_id, run_id, at, detail, from_state,
 		to_state, actor, attrs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, string(ev.Type), ev.Project, string(ev.TaskID),
