@@ -275,8 +275,9 @@ func TestSilentStopLadder(t *testing.T) {
 		run := h.startOwner("a1")
 		h.send(run.Worker.Agent, idle())
 		h.nudged(run.Worker.Agent, 1)
-		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventIdle, LastWords: "all set",
-			Tail: "all set\n\n❯ [Pasted text #1 +42 lines]\n"})
+		unsent := unsentIdle()
+		h.send(run.Worker.Agent, unsent)
+		h.send(run.Worker.Agent, unsent) // the first one got Enter (AW-44)
 		h.until(h.taskIn("a1", model.TaskNeedsOwner))
 		want := "blocked a1-1: message not submitted; unpushed: none; tail: all set"
 		if got := h.lastTaskDetail("a1"); got != want {
