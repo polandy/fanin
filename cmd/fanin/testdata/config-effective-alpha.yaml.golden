@@ -58,6 +58,9 @@ settings:
       required_wait: 15m0s # default
       max_waits: 12 # default
       max_watch_failures: 6 # default
+      status_url: https://www.githubstatus.com/api/v2/components.json # default
+      status_component: Actions # default
+      status_interval: 5m0s # default
     gitea:
       poll_interval: 1m0s # default
       noci_after_polls: 5 # default
