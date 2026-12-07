@@ -24,8 +24,8 @@ const (
 
 // The options of the owner-decision question of a blocker.
 var blockerOptions = []model.Option{
-	{Label: "Fix it in this PR", Description: "the worker fixes the blocker; resume the task"},
-	{Label: "Accept as it is", Description: "resume the task; your answer goes to the next review as a waiver for the blocker"},
+	{Label: model.BlockerFix, Description: "the worker fixes the blocker; resume the task"},
+	{Label: model.BlockerAccept, Description: "the blocker counts as resolved and the gate goes on; a new head's review gets your answer as a waiver"},
 }
 
 // blockerRound is one review round of the blocker ledger of PR pr.
@@ -85,7 +85,7 @@ func (s *Scheduler) reviewPosted(ctx context.Context, p config.Project, run mode
 }
 
 // parkOnDecision parks the PR and asks the owner one question for the owner-decision blockers, in one transaction;
-// the task is paused, so its worker slot is free and the project keeps running.
+// the task is paused with its run kept, so its worker slot is free and the project keeps running.
 func (s *Scheduler) parkOnDecision(ctx context.Context, p config.Project, run model.Run, pr int,
 	decisions []model.Blocker) error {
 	var lines []string
@@ -94,12 +94,11 @@ func (s *Scheduler) parkOnDecision(ctx context.Context, p config.Project, run mo
 			b.Acceptance))
 	}
 	text := fmt.Sprintf("%s: the review of PR #%d needs your decision:\n%s", p.Name, pr, strings.Join(lines, "\n"))
-	_, err := s.toOwnerWith(ctx, p, run, model.TaskPaused, nil, func(ctx context.Context, tx *store.Tx) (string, error) {
+	return s.parkKeeping(ctx, p, run, func(ctx context.Context, tx *store.Tx) (string, error) {
 		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: run.TaskID, RunID: run.ID, Kind: model.QuestionBlocker,
 			AllowText: true, Question: text, Options: blockerOptions, Recommended: 0})
 		return BlockerParkedDetail + openIDs(decisions), err
 	})
-	return err
 }
 
 // openIDs lists the IDs of the open blockers of l.
