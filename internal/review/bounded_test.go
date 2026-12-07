@@ -37,7 +37,7 @@ func TestReviewRoundPrompt(t *testing.T) {
 // error, then fails with a readable reason.
 func TestReviewSchema(t *testing.T) {
 	bad := strings.Replace(notReadyBody, `"class":"must-fix"`, `"class":"bogus"`, 1)
-	t.Run("retried_once_with_the_schema_error", func(t *testing.T) {
+	t.Run("OC-47_retried_once_with_the_schema_error", func(t *testing.T) {
 		rr := testutil.NewRecordingRunner(t)
 		scriptOK(rr, testutil.Reply{Stdout: okJSON}, testutil.Reply{Stdout: okJSON})
 		f := newForge(nil, []forge.Comment{comment(9, bad)}, []forge.Comment{comment(9, notReadyBody)})
@@ -51,7 +51,7 @@ func TestReviewSchema(t *testing.T) {
 			t.Errorf("OC-47: retry prompt does not carry the schema error: %q", second)
 		}
 	})
-	t.Run("fails_with_the_reason_after_the_retry", func(t *testing.T) {
+	t.Run("OC-47_fails_with_the_reason_after_the_retry", func(t *testing.T) {
 		rr := testutil.NewRecordingRunner(t)
 		scriptOK(rr, testutil.Reply{Stdout: okJSON}, testutil.Reply{Stdout: okJSON})
 		f := newForge(nil, []forge.Comment{comment(9, bad)})
