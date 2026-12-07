@@ -21,6 +21,9 @@ const (
 	checkRender = "render"
 )
 
+// requiredForGlob is the verify_run.required_for glob of the verify tests.
+const requiredForGlob = "internal/"
+
 // requiredForge answers the required checks of a branch and counts the reads.
 type requiredForge struct {
 	forge.Forge
@@ -117,11 +120,11 @@ func TestForgesVerifyRequired(t *testing.T) {
 		wantErr bool
 	}{
 		{"VF-31_no_verify_run_never_requires_one", nil, []string{"internal/a.go"}, nil, false, false},
-		{"VF-10_a_file_matching_required_for_requires_one", &config.VerifyRun{RequiredFor: []string{"internal/"}},
+		{"VF-10_a_file_matching_required_for_requires_one", &config.VerifyRun{RequiredFor: []string{requiredForGlob}},
 			[]string{"README.md", "internal/a.go"}, nil, true, false},
-		{"VF-10_no_file_matching_required_for_requires_none", &config.VerifyRun{RequiredFor: []string{"internal/"}},
+		{"VF-10_no_file_matching_required_for_requires_none", &config.VerifyRun{RequiredFor: []string{requiredForGlob}},
 			[]string{"README.md"}, nil, false, false},
-		{"VF-10_unreadable_files_are_an_error_never_a_no", &config.VerifyRun{RequiredFor: []string{"internal/"}},
+		{"VF-10_unreadable_files_are_an_error_never_a_no", &config.VerifyRun{RequiredFor: []string{requiredForGlob}},
 			nil, errors.New("boom"), false, true},
 	}
 	for _, tt := range tests {
