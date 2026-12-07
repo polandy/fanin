@@ -610,4 +610,4 @@ formal_verify:
 
 An unknown key under `formal_verify` is an error that names the key. The block has its defaults even when the
 project does not write it, and `fanin config effective <project>` prints it. The areas themselves live in the
-project's `.claude/skills/formal-verify-<area>/` skills (see the [formal spec](../dev/spec/formal.md)).
+project's `.claude/skills/formal-verify-<area>/` skills.
