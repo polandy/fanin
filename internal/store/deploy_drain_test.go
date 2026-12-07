@@ -125,4 +125,25 @@ func TestDeployDrainFailures(t *testing.T) {
 			t.Errorf("DeployDrain after refused starts = %v %v, want off", on, err)
 		}
 	})
+	t.Run("DP-17_a_missing_table_is_an_error_not_a_verdict", func(t *testing.T) {
+		s, _ := newStore(t)
+		if _, err := s.db.ExecContext(context.Background(), `DROP TABLE deploy_drain`); err != nil {
+			t.Fatal(err)
+		}
+		ctx := context.Background()
+		if _, _, err := s.DeployDrain(ctx); err == nil {
+			t.Error("DeployDrain on a broken store = nil, want an error")
+		}
+		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
+			_, err := tx.StartDeployDrain(ctx, time.Hour)
+			return err
+		})
+		if err == nil {
+			t.Error("StartDeployDrain on a broken store = nil, want an error")
+		}
+		err = s.Transition(ctx, func(ctx context.Context, tx *Tx) error { return tx.EndDeployDrain(ctx, DeployDrainExpired) })
+		if err == nil {
+			t.Error("EndDeployDrain on a broken store = nil, want an error")
+		}
+	})
 }
