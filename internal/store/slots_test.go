@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -59,7 +60,8 @@ func TestSlotHourlySF11(t *testing.T) {
 		t.Fatalf("rows = %+v; want the hours t0 to t0+2h", first)
 	}
 	const toBoundary = 3600 - 6*60 - 7
-	want := stats.SlotHour{Hour: t0.Truncate(time.Hour), Host: "h1", Busy: toBoundary, Available: 600*2 + (toBoundary-600)*4}
+	want := stats.SlotHour{Hour: t0.Truncate(time.Hour), Host: "h1", Busy: toBoundary, Available: 600*2 + (toBoundary-600)*4,
+		Peak: 1}
 	if d := cmp.Diff(want, first[0]); d != "" {
 		t.Errorf("first hour (-want +got):\n%s", d)
 	}
@@ -170,6 +172,151 @@ func TestSlotHourlySF11BackdatedAndFailures(t *testing.T) {
 		}
 		if _, err := s.SlotHourly(ctx, time.Time{}, t0); err == nil {
 			t.Error("SlotHourly on a closed store = nil, want an error")
+		}
+	})
+}
+
+// TestSlotSpansSF32: see SCENARIOS SF-32 and SF-33. A gating and an owner-waiting run add no busy time, the class
+// hours split fresh from gate-return time, and a rebuild gives the same rows as the incremental updates.
+func TestSlotSpansSF32(t *testing.T) {
+	ctx := context.Background()
+	s, advance := slotRig(t)
+	hour := t0.Truncate(time.Hour)
+	steps := []struct {
+		wait time.Duration
+		to   model.TaskState
+	}{
+		{10 * time.Minute, model.TaskGating},
+		{20 * time.Minute, model.TaskRunning},
+		{5 * time.Minute, model.TaskNeedsOwner},
+		{15 * time.Minute, model.TaskRunning},
+		{3 * time.Minute, model.TaskGating},
+	}
+	for _, st := range steps {
+		advance(st.wait)
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.SetTaskState(ctx, "t1", st.to, "") })
+		if _, err := s.UpdateStats(ctx); err != nil {
+			t.Fatalf("UpdateStats: %v", err)
+		}
+	}
+	read := func() ([]stats.SlotHour, []stats.ClassHour) {
+		cls, err := s.SlotClassHourly(ctx, time.Time{}, t0.Add(24*time.Hour))
+		if err != nil {
+			t.Fatalf("SlotClassHourly: %v", err)
+		}
+		return slotRows(t, s), cls
+	}
+	hosts, classes := read()
+	held := int64((10 + 5 + 3) * 60)
+	var busy int64
+	for _, h := range hosts {
+		busy += h.Busy
+	}
+	if busy != held {
+		t.Errorf("busy seconds = %d, want %d (only the running stretches): %+v", busy, held, hosts)
+	}
+	byClass := map[stats.SlotClass]int64{}
+	for _, c := range classes {
+		if c.Project != project {
+			t.Errorf("class hour of project %q, want %q", c.Project, project)
+		}
+		byClass[c.Class] += c.Busy
+	}
+	if d := cmp.Diff(map[stats.SlotClass]int64{stats.ClassFresh: 600, stats.ClassGateReturn: 8 * 60}, byClass); d != "" {
+		t.Errorf("held seconds by class (-want +got):\n%s", d)
+	}
+	if hosts[0].Hour != hour || hosts[0].Peak != 1 {
+		t.Errorf("first hour = %+v, want hour %v with peak 1", hosts[0], hour)
+	}
+	facts, _, err := s.TaskFacts(ctx, "t1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RebuildStats(ctx); err != nil {
+		t.Fatal(err)
+	}
+	rh, rc := read()
+	if d := cmp.Diff([]any{hosts, classes}, []any{rh, rc}); d != "" {
+		t.Errorf("rebuild differs from the incremental rows (-inc +rebuild):\n%s", d)
+	}
+	rebuilt, _, err := s.TaskFacts(ctx, "t1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := cmp.Diff(facts, rebuilt); d != "" {
+		t.Errorf("rebuild differs from the incremental facts (-inc +rebuild):\n%s", d)
+	}
+	if facts.WorkingSeconds != held || facts.GatingSeconds != 20*60 {
+		t.Errorf("working, gating = %d, %d; want %d, %d", facts.WorkingSeconds, facts.GatingSeconds, held, 20*60)
+	}
+}
+
+// TestSlotSpansSF32Failures: see SCENARIOS SF-32 and SF-33. An unreadable or unwritable slot span or class hour
+// table fails the update and names what it could not touch.
+func TestSlotSpansSF32Failures(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct{ name, sql, want string }{
+		{"no_slot_spans", `DROP TABLE slot_spans`, "slot_spans"},
+		{"unwritable_slot_spans", `CREATE TRIGGER deny BEFORE INSERT ON slot_spans BEGIN SELECT RAISE(FAIL, 'denied'); END`,
+			"write the slot span"},
+		{"no_slot_class_hourly", `DROP TABLE slot_class_hourly`, "slot_class_hourly"},
+		{"no_slot_hourly", `DROP TABLE slot_hourly`, "clear the slot_hourly rows"},
+	} {
+		t.Run("SF-32_"+tc.name, func(t *testing.T) {
+			s, advance := slotRig(t)
+			advance(time.Hour)
+			if _, err := s.db.ExecContext(ctx, tc.sql); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.UpdateStats(ctx); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("UpdateStats with %s = %v; want an error naming %q", tc.name, err, tc.want)
+			}
+		})
+	}
+	t.Run("SF-32_unreadable_slot_spans_on_a_capacity_change", func(t *testing.T) {
+		s, advance := slotRig(t)
+		advance(time.Hour)
+		if _, err := s.UpdateStats(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.RecordCapacity(ctx, []stats.HostCapacity{{Host: "h1", Slots: 3, Reachable: true}}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.db.ExecContext(ctx, `DROP TABLE slot_spans`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.UpdateStats(ctx); err == nil || !strings.Contains(err.Error(), "read the slot spans") {
+			t.Errorf("UpdateStats without slot_spans = %v; want an error naming the slot spans", err)
+		}
+	})
+	for _, tc := range []struct{ drop, want string }{
+		{"slot_class_hourly", "compacted rows of slot_class_hourly"},
+		{"slot_spans", "old slot spans"},
+	} {
+		t.Run("SF-32_compaction_without_"+tc.drop, func(t *testing.T) {
+			s, _ := slotRig(t)
+			if _, err := s.db.ExecContext(ctx, `DROP TABLE `+tc.drop); err != nil {
+				t.Fatal(err)
+			}
+			tx, err := s.db.BeginTx(ctx, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := compactStats(ctx, tx, t0, t0); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("compactStats without %s = %v; want an error naming %q", tc.drop, err, tc.want)
+			}
+			if err := tx.Rollback(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	t.Run("SF-33_closed_store_is_an_error", func(t *testing.T) {
+		s, _ := slotRig(t)
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.SlotClassHourly(ctx, time.Time{}, t0); err == nil {
+			t.Error("SlotClassHourly on a closed store = nil, want an error")
 		}
 	})
 }

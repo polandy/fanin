@@ -9,9 +9,11 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/scope"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -373,4 +375,150 @@ func TestScopeWorkerEntry(t *testing.T) {
 			t.Errorf("allowed_paths (-want +got):\n%s", d)
 		}
 	})
+}
+
+// pushRefused starts task a1 and reports its run blocked on files the push guard refused, before any PR.
+func (r *mergeRig) pushRefused(files []string) model.Run {
+	r.t.Helper()
+	r.start()
+	run := r.startScoped("a1", widenBase)
+	r.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision,
+		Text: "push refused: outside allowed_paths", WidenPaths: files})
+	return run
+}
+
+// see SCENARIOS SC-9
+func TestScopePushRefused(t *testing.T) {
+	t.Run("SC-9_a_push_refused_on_a_plain_file_is_widened_and_the_worker_nudged", func(t *testing.T) {
+		r, sc := widenRig(t, widenConfig(), nil)
+		r.withOwner()
+		run := r.pushRefused(plainFiles)
+		if got := r.nudgedWith(run, 1); !strings.Contains(got, readmeFile) {
+			t.Errorf("nudge = %q, want it to name %s", got, readmeFile)
+		}
+		r.until(r.runIn(run.ID, model.RunWorking))
+		r.drained()
+		if d := cmp.Diff(append(slices.Clone(widenBase), plainFiles...), r.task("a1").AllowedPaths); d != "" {
+			t.Errorf("allowed_paths (-want +got):\n%s", d)
+		}
+		widened := r.fullEvents("a1", model.EventScopeWidened)
+		if len(widened) != 1 || widened[0].Actor != model.ActorFanind {
+			t.Errorf("scope_widened = %+v, want one by %s", widened, model.ActorFanind)
+		}
+		ds, err := r.st.Decisions(t.Context(), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(ds) != 1 || ds[0].TaskID != "a1" || ds[0].DecidedBy != model.ActorFanind {
+			t.Errorf("decisions = %+v, want one on a1 taken by %s", ds, model.ActorFanind)
+		}
+		if got := r.events("a1", model.EventQuestionAsked); len(got) != 0 {
+			t.Errorf("questions asked %q, want none", got)
+		}
+		if got := r.task("a1").State; got != model.TaskRunning {
+			t.Errorf("task state = %s, want %s", got, model.TaskRunning)
+		}
+		if got := sc.posted(); len(got) != 0 {
+			t.Errorf("scope posts %+v, want none without a PR", got)
+		}
+	})
+
+	t.Run("SC-9_files_already_in_scope_are_not_weighed_again", func(t *testing.T) {
+		r, _ := widenRig(t, guardConfig(), nil)
+		r.withOwner()
+		r.pushRefused(append([]string{scopeDir + "widen.go"}, plainFiles...))
+		r.checkRefused("a1", plainFiles, scope.RefusedGuard)
+	})
+
+	t.Run("SC-9_the_owner's_widen_nudges_the_worker_to_push_again", func(t *testing.T) {
+		r, _ := widenRig(t, guardConfig(), nil)
+		svc := r.withOwner()
+		run := r.pushRefused(plainFiles)
+		answer(t, svc, "a1", r.checkRefused("a1", plainFiles, scope.RefusedGuard), "1")
+		if got := r.nudgedWith(run, 1); !strings.Contains(got, readmeFile) {
+			t.Errorf("nudge = %q, want it to name %s", got, readmeFile)
+		}
+		r.until(r.taskIn("a1", model.TaskRunning))
+		if d := cmp.Diff(append(slices.Clone(widenBase), plainFiles...), r.task("a1").AllowedPaths); d != "" {
+			t.Errorf("allowed_paths (-want +got):\n%s", d)
+		}
+	})
+
+	t.Run("SC-9_the_owner's_leave_as_is_goes_to_the_stuck_question", func(t *testing.T) {
+		r, _ := widenRig(t, guardConfig(), nil)
+		svc := r.withOwner()
+		run := r.pushRefused(plainFiles)
+		answer(t, svc, "a1", r.checkRefused("a1", plainFiles, scope.RefusedGuard), "2")
+		r.until(func() bool { return len(r.events("a1", model.EventQuestionAsked)) == 2 })
+		r.drained()
+		if got := r.rt.sent(run.Worker.Agent); len(got) != 0 {
+			t.Errorf("nudges %q, want none", got)
+		}
+		if d := cmp.Diff(widenBase, r.task("a1").AllowedPaths); d != "" {
+			t.Errorf("allowed_paths (-want +got):\n%s", d)
+		}
+	})
+
+	t.Run("SC-9_without_the_owner_service_a_refusal_still_reaches_the_owner", func(t *testing.T) {
+		r, _ := widenRig(t, guardConfig(), nil)
+		r.pushRefused(plainFiles)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		r.drained()
+		if got := r.events("a1", model.EventScopeWidened); len(got) != 0 {
+			t.Errorf("scope_widened %q, want none", got)
+		}
+	})
+
+	cases := []struct {
+		name string
+		cfg  config.Config
+		rule scope.Refusal
+	}{
+		{name: "SC-9_a_push_refused_on_a_guard_path_asks_the_owner", cfg: guardConfig(), rule: scope.RefusedGuard},
+		{name: "SC-9_a_push_refused_with_scope_auto_widen_off_asks_the_owner", cfg: mergeConfig(),
+			rule: scope.RefusedOff},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r, _ := widenRig(t, tc.cfg, nil)
+			r.withOwner()
+			run := r.pushRefused(plainFiles)
+			r.checkRefused("a1", plainFiles, tc.rule)
+			if got := r.task("a1").State; got != model.TaskNeedsOwner {
+				t.Errorf("task state = %s, want %s", got, model.TaskNeedsOwner)
+			}
+			if got := r.rt.sent(run.Worker.Agent); len(got) != 0 {
+				t.Errorf("nudges %q, want none", got)
+			}
+		})
+	}
+}
+
+// see SCENARIOS SC-9
+func TestScopeWidenFailsClosed(t *testing.T) {
+	clk := clock.NewManual(epoch)
+	s := loopSched(t, closedStore(t, clk), clk)
+	p := s.d.Config.Projects[0]
+	run := model.Run{ID: RunID("a1", 1), TaskID: "a1"}
+	task := model.Task{ID: "a1", AllowedPaths: widenBase}
+	res := model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "x", WidenPaths: plainFiles}
+	ev := model.Event{TaskID: "a1", RunID: run.ID}
+	steps := []struct {
+		name string
+		call func() error
+	}{
+		{"SC-9_a_blocked_report_with_widen_paths", func() error { return s.blocked(t.Context(), p, task, run, res) }},
+		{"SC-8_a_scope_question", func() error { return s.scopeAsked(t.Context(), p, ev) }},
+		{"SC-6_an_answered_scope_question", func() error { return s.scopeAnswered(t.Context(), p, ev) }},
+		{"SC-8_a_nudge_on", func() error { return s.nudgeOn(t.Context(), p, run, prompt.NudgeScopeWidened, readmeFile) }},
+		{"SC-7_the_held_PR", func() error { _, err := s.heldPR(t.Context(), task); return err }},
+		{"SC-7_the_latest_run", func() error { _, err := s.latestRun(t.Context(), "a1"); return err }},
+	}
+	for _, st := range steps {
+		t.Run(st.name+"_on_an_unreadable_store_is_an_error", func(t *testing.T) {
+			if err := st.call(); err == nil {
+				t.Error("err = nil, want the store's error")
+			}
+		})
+	}
 }

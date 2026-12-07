@@ -113,7 +113,9 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   `waits (active PR #<n> of <task>)`. A parked PR does not block new work until the parked limit is reached; then
   no ordinary task starts and the waiting tasks show `parked PRs at the ceiling`. You get one question only for a
   parked PR that waits for you and has no open question of its own, naming it and why it is parked; a PR held by a
-  hold or red outside its diff unparks without you. A task that continues a PR (`--branch`, `--pr`), a plan and the fix lane still start; a stack added with
+  hold or red outside its diff unparks without you. Only PRs that wait for you count toward `max_parked_prs`: a PR
+  waiting on a hold or a fix is named in the reason (`not counted, waiting on a hold or fix`) but never fills the
+  ceiling. A task that continues a PR (`--branch`, `--pr`), a plan and the fix lane still start; a stack added with
   `--after` counts like any other task. Merge or cancel the task to free its PR.
 - The fix lane starts regardless of both limits and `max_parallel`, up to `fix_lane_slots` running tasks per project
   (default 2); a lane task that parks (paused, needs-owner, failed, or gating behind a hold that stops its merge) frees its slot, and the fix task of an active ci hold always starts, on one extra slot past the lane's if need be; a lane task that waits for a slot says which lane tasks hold them: the fix task of a ci hold, the
@@ -165,6 +167,14 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   it starts as soon as a lane task finishes or parks. A running, gating,
   finished or unknown task is refused. It also re-marks an old task that is really a fix, so no separate edit is needed.
   The event is `task_expedited`; `fanin overview`, the board and the snapshot show the task as `fix lane`.
+- One fix task per red cause: fanind compares a task that enters the fix lane (`task expedite`, `task add --fix-for`)
+  and the fix tasks it would create itself (suspect fix, ci-hold fix) with the project's open lane tasks. A match is
+  the same CI cause (check, kind and failing tests), a shared test name (`TestFoo`) or a shared repository file path
+  that the task's text names; a check name alone is no match. The new task then does not take a lane slot: it stays
+  queued, `task list` shows `duplicate of <task>`, the event is `fix_duplicate`, and the open task's worker gets
+  the new text as a note. fanind makes no second fix task for that cause. `task expedite` and `task add --fix-for`
+  print the match; `--force` enters the lane anyway. When the open task merges, its duplicates are cancelled as
+  superseded; when it fails or is cancelled, the oldest duplicate enters the lane.
 - The backlog holds ideas that are not tasks yet: `task add --backlog` files one (not with `--branch`, `--pr` or
   `--fix-for`). The scheduler never picks a backlog task, it has no waiting reason, and it counts in neither the
   owner counter nor the Now page. `task promote` (owner token, `--reason` optional) queues it; `task drop` cancels it;
@@ -198,7 +208,9 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   entries, and `scope_auto_widen` is on, it adds the files, logs `scope_widened` by `fanind`, records a decision
   (`fanin decision list`) and gates the PR again. Otherwise you get one scope question naming the files and the rule
   that refused: `Widen allowed_paths` widens and goes on, `Leave as is` sends the worker the red `fanin/scope`.
-  A worker's own scope question and a `blocked` report on a red scope take the same rule.
+  A worker's own scope question, a `blocked` report on a red scope and a `blocked` report whose `widen_paths` name the
+  files a push was refused on (before or after the PR exists) take the same rule; a widening nudges the worker to
+  push again.
 - An analysis on a `loop: fanin` project ends by its report: an issue or nothing ends it `done` and closes its
   pane; blocked notifies you and keeps the pane; a PR is gated and waits for your `go`, nothing merges.
 - A mockup (a UI design, a click-through prototype or screenshots of one) is never merged before you approve it:
@@ -255,9 +267,10 @@ scheduler's rules are in the model and sched specs of the fanin repository.
   fix, review or conflict nudge within its budgets and the task returns to `running`. Once the budget is spent
   the task is `paused`; a closed PR or a timeout goes to `needs_owner`. A project merges on GREEN without
   your go: CI (on Gitea with `quality.mirror`, fanind's own run of the mirror on the PR head), a ready review for
-  the head and, once enabled, the verify stage. Three things still wait for `fanin go <task>`: a release PR (a
+  the head and, once enabled, the verify stage. Four things still wait for `fanin go <task>`: a release PR (a
   Conventional Commit title with type or scope `release`), a PR that loosens a `quality.guard_paths` file (RED,
-  cause `owner`), and every PR of a project with `merge.policy: go`. A Gitea project without `quality.mirror`
+  cause `owner`), a PR that changes a path the repo's `gate.owner_paths_file` lists, or that list itself (RED,
+  cause `owner`; a missing list holds every PR), and every PR of a project with `merge.policy: go`. A Gitea project without `quality.mirror`
   keeps its old rule: docs-only merges, code changes or no CI wait for your go. The gate and sched specs have the
   details.
 - `post_merge`: the PR is merged and the project's post-merge hook runs. A failed hook leaves a `merge` hold
@@ -266,7 +279,9 @@ scheduler's rules are in the model and sched specs of the fanin repository.
 - `paused`: a budget (fix rounds, review nudges, a second conflict) is spent, the worker reported `env_broken`, or
   it reported the same test red outside its diff twice. Read the reason in `fanin status`, fix the cause, then
   `fanin task resume <task>`. A task paused on a test red outside its diff resumes on its own once the fix task
-  of that test merges.
+  of that test merges. A PR red only on the checks a ci hold names is paused on that hold
+  (`parked on ci hold …`) without a fix round; when the hold lifts its worker gates the PR again, or, if the worker
+  is gone, the task is queued again.
 - `needs_owner`: the task waits for an answer from you. This is also where `blocked <agent>: <text>` lands, when a
   worker reports `blocked` with `needs_decision` or `needs_secret`, a PR is closed, or a gate times out. Answer it
   and the task goes on or ends. A test red outside the worker's diff asks nothing: the PR is opened, the test is
@@ -285,6 +300,9 @@ A run that reports the same PR head with the same red check as an earlier run ge
 fails that check too, fanind opens a ci hold on the one fix task (an existing `fix red CI on <base>: <checks>` task
 is reused) and pauses the task until the fix merges. If only the PR fails it, the worker gets one more fix round, then
 the owner is asked. Queueing a second fix task for the same base and checks is refused with the first task's id.
+While the hold stands, any PR whose only red checks are the ones the hold names is parked on it at once: no fix
+round, no nudge, no automatic answer. When the hold lifts (fix merged or main green), each such PR is caught up with
+main and gated again.
 
 A ci hold on a red main that no code fix can clear (a check that reads only the head commit, such as a commit
 trailer) heals itself: the fix task lands a commit of its own, such as a dated docs note, and its green PR merges under
@@ -590,9 +608,10 @@ A daemon that cannot be reached, or a refused call, is a tool error that names t
 `fanin worker-mcp` serves the worker tools over stdio. fanind sets `FANIN_URL`, `FANIN_RUN_ID` and `FANIN_RUN_TOKEN`
 for each run; without them the command refuses to start and names the missing variable.
 
-- `fanin_report` (`kind`, plus `pr`, `branch`, `issue`, `issue_url`, `text`, `reason` or `test`): the run's result.
-  `kind` is one of `done_pr`, `pushed`, `committed`, `issue`, `nothing`, `blocked`; a `blocked` report names
-  `reason`: `verify_red_outside_diff` (with `test`), `needs_secret`, `needs_decision` or `env_broken`. Texts are
+- `fanin_report` (`kind`, plus `pr`, `branch`, `issue`, `issue_url`, `text`, `reason`, `test` or `widen_paths`): the
+  run's result. `kind` is one of `done_pr`, `pushed`, `committed`, `issue`, `nothing`, `blocked`; a `blocked` report
+  names `reason`: `verify_red_outside_diff` (with `test`), `needs_secret`, `needs_decision` or `env_broken`, and
+  may name in `widen_paths` the files outside `allowed_paths` a push was refused on. Texts are
   kept as one line of at most 400 characters.
 - `fanin_progress` (optional `text`): the heartbeat of a long run; workers call it only during long background waits.
 - `fanin_verify` (no arguments): fanind runs the project's `verify` steps in the run's worktree and answers once with
@@ -647,8 +666,9 @@ The same settings enforce the worker rules instead of only asking for them. Befo
 project's `verify` steps in the worktree and denies the push, with the failing tail, unless they pass; a head that
 passed once is not verified again. For a task with `allowed_paths` the same hook, and `fanin_verify`, first check the
 branch's diff against `origin/<base>` and deny the push, naming every path outside the scope (a rename or deletion
-counts by its old and its new path); the worker reverts the path or reports `blocked` with reason `needs_decision`, and
-you widen the scope with `fanin task scope --add`, which takes effect without a restart. `push_verify_timeout` (default 45m) bounds that hook: set it above your whole
+counts by its old and its new path); the worker reverts the path or reports `blocked` with reason `needs_decision` and
+the paths in `widen_paths`. fanind widens exact plain files itself and nudges the worker to push again; otherwise you
+get the scope question or widen with `fanin task scope --add`, which takes effect without a restart. `push_verify_timeout` (default 45m) bounds that hook: set it above your whole
 suite. A `git commit` on the base branch is denied. A worker whose PR is open cannot stop with a dirty tree,
 unpushed commits or a branch behind its base; it is told once and then ends. The guard hook lets a worker rebase its
 own branch and push it with `--force-with-lease` or `--force-if-includes` with an explicit refspec; a plain

@@ -78,6 +78,9 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   at most `SubmitGrace` (120 s) for "working" without sending `idle`. Text still unsent after the last Enter is one
   `stalled` event with reason `unsent-input` (run attr `unsent_input`) instead of `idle`, which takes the AW-10 stall
   ladder. An empty box gets no Enter; text fanin did not send (the owner typing) is left alone.
+  A paste placeholder (`❯ [Pasted text #1 +42 lines]`) counts as unsent text even where the box frame is not
+  readable. The ladder's hand-over of such a stall names the cause `message not submitted`, never `no status`, and
+  rolls over to a fresh run while `runs < max_runs_per_task`; the owner is asked only after that.
 - Source: `await.sh:73-91`. Test: `await.sh#8,#9,#12`, `internal/runtime/herdr/observe_test.go`,
   `internal/runtime/hc/observe_more_test.go`. Mark: CHANGES (the bash loop pressed Enter only on `--resume`).
 
@@ -365,3 +368,10 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   and the refusal is logged once. A reported or ended run's file is not read.
 - Source: concept D2, C-REPORT; worker-contract `result.json`. Test: `internal/resultwatch/feed_test.go`.
   Mark: CHANGES (C-REPORT).
+
+**AW-43**
+- Given: a worker `fanin_ask` of a run that ended or that a newer run of its task replaced (a resume landed between
+  the run's liveness check and the ask).
+- Then: the question is refused with `owner: run is no longer current`; no question, no `question_asked` and no
+  `needs_owner` state is written.
+- Source: owner addition 2026-12-06 (fanin-638). Test: `internal/owner/tool_test.go`. Mark: CHANGES (C-LOOP)

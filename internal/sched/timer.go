@@ -62,6 +62,9 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 			return err
 		}
 		s.onStuck(ctx, ev.TaskID)
+		return s.laneFailed(ctx, p, ev)
+	case model.EventFixDuplicate:
+		return s.noteDuplicate(ctx, p, ev)
 	case model.EventTaskCreated:
 		s.onStuck(ctx, ev.TaskID)
 	case model.EventProjectResumed:
@@ -74,14 +77,14 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 		}
 		return s.retryFixHeld(ctx, ev.TaskID)
 	case model.EventHoldLifted:
-		return s.retryHeld(ctx, ev.Project)
-	case model.EventTaskCancelled:
-		if err := s.cancelled(ctx, p, ev.TaskID); err != nil {
+		if err := s.retryHeld(ctx, ev.Project); err != nil {
 			return err
 		}
-		return s.fixCancelled(ctx, p, ev.TaskID)
+		return s.resumeFixWaiters(ctx, ev.Project, ev.TaskID)
+	case model.EventTaskCancelled:
+		return s.laneCancelled(ctx, p, ev.TaskID)
 	case model.EventMerged:
-		return s.resumeFixWaiters(ctx, ev)
+		return s.laneMerged(ctx, p, ev)
 	case model.EventTaskResumed, model.EventTaskMarkedDone:
 		return s.resumed(ctx, p, ev)
 	case model.EventScopeWidened:

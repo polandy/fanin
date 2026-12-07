@@ -44,6 +44,8 @@ type Source interface {
 	Task(ctx context.Context, id model.TaskID) (model.Task, error)
 	Runs(ctx context.Context, task model.TaskID) ([]model.Run, error)
 	OpenQuestions(ctx context.Context) ([]model.OwnerQuestion, error)
+	// Question reads one owner question, open or closed; a missing one is store.ErrNotFound.
+	Question(ctx context.Context, id string) (model.OwnerQuestion, error)
 	// TaskQuestions returns every question of a task, open or answered, oldest first.
 	TaskQuestions(ctx context.Context, task model.TaskID) ([]model.OwnerQuestion, error)
 	DoneTasks(ctx context.Context) ([]model.Task, error)
@@ -99,6 +101,8 @@ type Config struct {
 	Source Source
 	// OwnerToken guards every command endpoint; it is never logged.
 	OwnerToken string
+	// QueueToken lets a caller add tasks and nothing else; empty means only the owner token works. Never logged.
+	QueueToken string
 	Clock      clock.Clock
 	Logger     *slog.Logger
 	Registry   *Registry
@@ -175,7 +179,7 @@ type Owner interface {
 	ResumeTask(ctx context.Context, task model.TaskID, reason string) error
 	ReleaseTask(ctx context.Context, task, drop model.TaskID, reason string) error
 	SetPriority(ctx context.Context, task model.TaskID, p model.Priority) error
-	Expedite(ctx context.Context, task model.TaskID, reason string) error
+	ExpediteMatched(ctx context.Context, task model.TaskID, reason string, force bool) (model.FixMatch, error)
 	WidenScope(ctx context.Context, task model.TaskID, globs []string, reason string) error
 	Drop(ctx context.Context, task model.TaskID, reason string) error
 	Promote(ctx context.Context, task model.TaskID, reason string) error
@@ -185,6 +189,9 @@ type Owner interface {
 type Server struct {
 	cfg       Config
 	tokenHash [sha256.Size]byte
+	// queueHash is the hash of the queue token; queueSet is false for an empty one, which never matches.
+	queueHash [sha256.Size]byte
+	queueSet  bool
 	// sessionKey signs the session and sign-in cookies; oidc is nil when sign-in is off.
 	sessionKey []byte
 	oidc       *oidcClient
@@ -247,6 +254,8 @@ func New(cfg Config) (http.Handler, error) {
 	}
 	s := &Server{cfg: cfg, sessionKey: sessionKey(cfg.OwnerToken), tokenHash: sha256.Sum256([]byte(cfg.OwnerToken)), unparsed: map[int64]bool{},
 		seen: map[string]time.Time{}, oidc: oc}
+	s.queueSet = cfg.QueueToken != ""
+	s.queueHash = sha256.Sum256([]byte(cfg.QueueToken))
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, wire.CodeNotFound,
@@ -294,7 +303,7 @@ func (s *Server) guard(auth Auth, next http.Handler) http.Handler {
 				return
 			}
 		default:
-			actor := s.ownerActor(w, r, true)
+			actor := s.commandActor(w, r, auth)
 			if actor == "" {
 				return
 			}

@@ -26,6 +26,8 @@ const (
 	widenWhyGate = "fanin/scope red on #%d"
 	// widenWhyBlocked says why fanind widened on a blocked report: the PR.
 	widenWhyBlocked = "blocked report with fanin/scope red on #%d"
+	// widenWhyPush says why fanind widened on a blocked report naming the files a push was refused on: the run.
+	widenWhyPush = "push of run %s refused outside allowed_paths"
 	// widenWhyAsk says why fanind widened on a worker's scope question: the run.
 	widenWhyAsk = "scope question of run %s"
 	// scopeFilesDetail leads the owner note on PR files fanind could not read.
@@ -217,7 +219,7 @@ func (s *Scheduler) gateScopeRed(ctx context.Context, p config.Project, run mode
 	ref := "#" + strconv.Itoa(pr)
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
-		return s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+err.Error())
+		return s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
@@ -229,7 +231,7 @@ func (s *Scheduler) gateScopeRed(ctx context.Context, p config.Project, run mode
 			if err == nil {
 				err = s.startGate(ctx, p, run, pr, withScope(head, forge.StatusFailure, s.d.Clock.Now()))
 			} else {
-				err = s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+err.Error())
+				err = s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
 			}
 			if err != nil {
 				s.fail(ctx, fmt.Errorf("sched: gate %s of %s with the scope left as is: %w", ref, run.TaskID, err))
@@ -254,7 +256,7 @@ func (s *Scheduler) scopeBlocked(ctx context.Context, p config.Project, task mod
 	ref := "#" + strconv.Itoa(pr)
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
-		return true, s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+err.Error())
+		return true, s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
@@ -265,7 +267,7 @@ func (s *Scheduler) scopeBlocked(ctx context.Context, p config.Project, task mod
 			}
 			switch {
 			case err != nil:
-				err = s.askOwner(ctx, p, run, fmt.Sprintf(scopeFilesDetail, ref)+err.Error())
+				err = s.askOwnerErr(ctx, p, run, err, fmt.Sprintf(scopeFilesDetail, ref)+err.Error())
 			case len(outside) > 0:
 				err = s.widenOrAsk(ctx, p, run, outside, fmt.Sprintf(widenWhyBlocked, pr), entryBlocked)
 			default:

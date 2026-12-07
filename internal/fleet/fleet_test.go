@@ -16,6 +16,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/runtime"
+	hcrt "github.com/polandy/fanin/internal/runtime/hc"
 )
 
 var t0 = time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)
@@ -91,8 +92,8 @@ func TestEmptyHostsYamlListsLocal(t *testing.T) {
 		t.Fatalf("Hosts: %v", err)
 	}
 	want := []wire.Host{{Name: config.HostLocal, Label: hostname, Local: true, Workers: []wire.Worker{
-		{Agent: "p-1-r1", Project: "p", Session: "t2", Status: "working", Kind: wire.WorkerManaged, TaskID: "p-1"},
-		{Agent: "owner-pane", Session: "t3", Status: "blocked", Kind: wire.WorkerOwner, WaitingOwner: true},
+		{Agent: "p-1-r1", Project: "p", Session: "t2", Status: hcrt.StatusWorking, Kind: wire.WorkerManaged, TaskID: "p-1"},
+		{Agent: "owner-pane", Session: "t3", Status: hcrt.StatusBlocked, Kind: wire.WorkerOwner, WaitingOwner: true},
 	}}}
 	if diff := cmp.Diff(want, hosts); diff != "" {
 		t.Errorf("hosts (-want +got):\n%s", diff)

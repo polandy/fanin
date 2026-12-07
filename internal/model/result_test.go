@@ -10,6 +10,9 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+// docA is a plain file a push was refused on.
+const docA = "docs/a.md"
+
 func TestResultNormalize(t *testing.T) {
 	t.Run("AW-2_long_blocked_question_is_one_line_cut_to_400", func(t *testing.T) {
 		long := strings.Repeat("why ü?\n\tthen ", 200)
@@ -31,6 +34,12 @@ func TestResultNormalize(t *testing.T) {
 		in := model.Result{Kind: model.ResultNothing, Text: "  no open task \n"}
 		if got := in.Normalize(); got.Text != "no open task" {
 			t.Errorf("got %q", got.Text)
+		}
+	})
+	t.Run("SC-9_widen_paths_trimmed_and_blanks_dropped", func(t *testing.T) {
+		in := model.Result{Kind: model.ResultBlocked, WidenPaths: []string{" docs/a.md\n", "", "  "}}
+		if d := cmp.Diff([]string{docA}, in.Normalize().WidenPaths); d != "" {
+			t.Errorf("widen paths (-want +got):\n%s", d)
 		}
 	})
 	t.Run("branch_capped_too", func(t *testing.T) {
@@ -79,6 +88,12 @@ func TestResultValidate(t *testing.T) {
 			Text: "x"}, false},
 		{"BR-1_test_on_another_reason", model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision,
 			Test: "a_test.go", Text: "x"}, false},
+		{"SC-9_blocked_with_widen_paths", model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision,
+			Text: "push refused", WidenPaths: []string{docA}}, true},
+		{"SC-9_widen_paths_on_another_kind", model.Result{Kind: model.ResultNothing, Text: "x",
+			WidenPaths: []string{docA}}, false},
+		{"SC-9_too_many_widen_paths", model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision,
+			Text: "x", WidenPaths: make([]string, model.MaxWidenPaths+1)}, false},
 		{"unknown_kind", model.Result{Kind: "done"}, false},
 	}
 	for _, tt := range tests {
@@ -122,5 +137,18 @@ func TestCapField(t *testing.T) {
 	}
 	if diff := cmp.Diff(strings.Repeat("x", model.FieldCap), model.CapField(strings.Repeat("x", 1000))); diff != "" {
 		t.Errorf("cap (-want +got):\n%s", diff)
+	}
+}
+
+func TestResultSame(t *testing.T) {
+	a := model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "x",
+		WidenPaths: []string{docA}}
+	b := a
+	b.WidenPaths = []string{"docs/b.md"}
+	if !a.Same(a) {
+		t.Error("a result is not the same as itself")
+	}
+	if a.Same(b) {
+		t.Error("SC-9 results with other widen paths are the same")
 	}
 }

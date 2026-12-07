@@ -245,7 +245,7 @@ func TestLoadMergePolicyMG12(t *testing.T) {
 	alpha, _ := cfg.Project(projAlpha)
 	beta, _ := cfg.Project("beta")
 	want := Merge{LockWait: Duration(time.Hour), LockLease: Duration(10 * time.Minute), Policy: MergePolicyGo,
-		RetryAttempts: 3, AutoPaths: []string{"docs/", "**/*.md"}}
+		RetryAttempts: 3, ConflictRuns: 2, AutoPaths: []string{"docs/", "**/*.md"}}
 	if diff := cmp.Diff(want, alpha.Merge); diff != "" {
 		t.Errorf("alpha merge (-want +got):\n%s", diff)
 	}
@@ -491,5 +491,27 @@ func TestLoadObserveHost(t *testing.T) {
 	cfg, _ = mustLoad(t, baseTree())
 	if cfg.Hosts["host-a"].Observe {
 		t.Errorf("host-a observes without the key")
+	}
+}
+
+// TestOwnerPathsFile covers SCENARIOS QL-16: a project names its repo's owner-path list; an absolute path or one
+// leaving the repo is refused.
+func TestOwnerPathsFile(t *testing.T) {
+	t.Run("QL-16_the_project_names_the_list", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "gate:\n  owner_paths_file: .fanin/owner-paths\n"}))
+		alpha, _ := cfg.Project("alpha")
+		beta, _ := cfg.Project("beta")
+		if alpha.Gate.OwnerPathsFile != ".fanin/owner-paths" || beta.Gate.OwnerPathsFile != "" {
+			t.Errorf("owner_paths_file = %q and %q, want .fanin/owner-paths and none", alpha.Gate.OwnerPathsFile,
+				beta.Gate.OwnerPathsFile)
+		}
+	})
+	for _, bad := range []string{"/etc/owner-paths", "../owner-paths", "a/../../b", "\"\""} {
+		t.Run("QL-16_refuses_"+bad, func(t *testing.T) {
+			dir := writeTree(t, with(map[string]string{fileAlpha: alphaYAML + "gate:\n  owner_paths_file: " + bad + "\n"}))
+			if _, err := Load(dir); !errors.Is(err, ErrInvalid) {
+				t.Fatalf("Load = %v, want ErrInvalid", err)
+			}
+		})
 	}
 }

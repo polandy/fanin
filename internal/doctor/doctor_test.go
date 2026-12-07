@@ -129,7 +129,7 @@ func TestDoctor(t *testing.T) {
 	t.Run("OB-3_a_healthy_setup_is_ok_in_every_row", func(t *testing.T) {
 		res := run(t, writeConfig(t, nil), healthy(), env)
 		for _, r := range res {
-			if r.Check == doctor.CheckNotify && r.Status == doctor.Skip {
+			if (r.Check == doctor.CheckNotify || r.Check == doctor.CheckQueueToken) && r.Status == doctor.Skip {
 				continue
 			}
 			if r.Status != doctor.OK {
@@ -366,6 +366,35 @@ func TestNotify(t *testing.T) {
 		res := run(t, writeConfig(t, withNtfy), healthy(), env)
 		if got := find(t, res, doctor.CheckNotify, ""); got.Status != doctor.Fail || !strings.Contains(got.Detail, "NTFY_TOKEN") {
 			t.Errorf("notify = %s %q, want fail naming NTFY_TOKEN", got.Status, got.Detail)
+		}
+	})
+}
+
+// TestQueueToken see SCENARIOS AC-5: unconfigured is off; configured fails only when the variable is empty.
+func TestQueueToken(t *testing.T) {
+	withQueue := func(files map[string]string) { files["fanin.yaml"] += "queue_token_env: FANIN_QUEUE_TOKEN\n" }
+	t.Run("AC-5_unconfigured_is_off", func(t *testing.T) {
+		got := find(t, run(t, writeConfig(t, nil), healthy(), env), doctor.CheckQueueToken, "")
+		if got.Status != doctor.Skip || !strings.Contains(got.Detail, "off") {
+			t.Errorf("queue-token = %s %q, want skip naming off", got.Status, got.Detail)
+		}
+	})
+	t.Run("AC-5_set_is_ok_without_the_value", func(t *testing.T) {
+		getenv := func(name string) string {
+			if name == "FANIN_QUEUE_TOKEN" {
+				return "queue-doctor-secret"
+			}
+			return env(name)
+		}
+		got := find(t, run(t, writeConfig(t, withQueue), healthy(), getenv), doctor.CheckQueueToken, "")
+		if got.Status != doctor.OK || strings.Contains(got.Detail, "queue-doctor-secret") {
+			t.Errorf("queue-token = %s %q, want ok without the token", got.Status, got.Detail)
+		}
+	})
+	t.Run("AC-5_empty_variable_fails", func(t *testing.T) {
+		got := find(t, run(t, writeConfig(t, withQueue), healthy(), env), doctor.CheckQueueToken, "")
+		if got.Status != doctor.Fail || !strings.Contains(got.Detail, "FANIN_QUEUE_TOKEN") {
+			t.Errorf("queue-token = %s %q, want fail naming FANIN_QUEUE_TOKEN", got.Status, got.Detail)
 		}
 	})
 }

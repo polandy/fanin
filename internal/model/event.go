@@ -46,6 +46,9 @@ const (
 	EventTaskPrioritized EventType = "task_prioritized"
 	// EventTaskExpedited records the owner's expedite of a task into the fix lane (SCENARIOS OA-32).
 	EventTaskExpedited EventType = "task_expedited"
+	// EventFixDuplicate records a fix task held out of the fix lane because an open lane task fixes the same cause
+	// (SCENARIOS CH-39).
+	EventFixDuplicate EventType = "fix_duplicate"
 	// EventScopeWidened records the owner adding globs to a live task's allowed_paths (SCENARIOS SC-3).
 	EventScopeWidened   EventType = "scope_widened"
 	EventGateRetried    EventType = "gate_retried"
@@ -58,7 +61,10 @@ const (
 	EventClashDetected EventType = "clash_detected"
 	// EventAutoAnswered records a stuck question fanin answered with its own recommendation; the detail names the
 	// task and the option (SCENARIOS OA-23).
-	EventAutoAnswered   EventType = "auto_answered"
+	EventAutoAnswered EventType = "auto_answered"
+	// EventAutoRefused records a stuck question fanin left to the owner because no retry can clear its cause; the
+	// detail names the task and the question (SCENARIOS OA-25).
+	EventAutoRefused    EventType = "auto_refused"
 	EventReviewPosted   EventType = "review_posted"
 	EventReviewFailed   EventType = "review_failed"
 	EventReviewTimedOut EventType = "review_timed_out"
@@ -108,6 +114,9 @@ const (
 	// EventActivityCut records an activity the drain deadline canceled; its detail names the lease kind and subject
 	// (SCENARIOS RP-18).
 	EventActivityCut EventType = "activity_cut"
+	// EventPlanRequeued records a plan run that ended because fanind stops; the task stays queued at its plan revision
+	// and its detail names the revision (SCENARIOS PL-6).
+	EventPlanRequeued EventType = "plan_requeued"
 	// EventMergeRetried records a merge step started again after a backoff; its attrs carry attempt and reason
 	// (SCENARIOS MG-22, RP-27).
 	EventMergeRetried EventType = "merge_retried"
@@ -123,6 +132,12 @@ const (
 	EventDeployFailed EventType = "deploy_failed"
 	// EventDeployed records the first start on the commit a self-deploy built (SCENARIOS DP-9).
 	EventDeployed EventType = "deployed"
+	// EventSlotWaitStarted records that a gate return of a gating task waits for a free slot; the wait ends at the
+	// task's next state change (SCENARIOS CH-10, SF-29).
+	EventSlotWaitStarted EventType = "slot_wait_started"
+	// EventQueueWaiting records the dominant reason a queued task waits when it changes; its attr kind is a WaitKind
+	// (SCENARIOS SF-31).
+	EventQueueWaiting EventType = "queue_waiting"
 )
 
 // Daemon reports whether t is an event of fanind itself, one with no project (SCENARIOS CR-1).
@@ -154,12 +169,12 @@ var AllEventTypes = []EventType{
 	EventNotified, EventNotifyFailed, EventTaskCancelled, EventTaskResumed, EventTaskReleased, EventTaskSuperseded,
 	EventTaskPrioritized, EventTaskExpedited, EventGateRetried, EventTaskMarkedDone, EventReviewPosted, EventReviewFailed,
 	EventReviewTimedOut, EventReconciled, EventReconcileLoop, EventSuspectTest, EventSuspectWait, EventWorkerStopped,
-	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered,
+	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered, EventAutoRefused,
 	EventPermissionApproved, EventReviewFinding, EventConfigReloaded, EventReviewResult, EventWorkerDecided,
 	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened, EventCapacityChanged, EventResourceKept,
 	EventDrainStarted, EventActivityCut, EventMilestoneState, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,
-	EventForgeRateLimited, EventDeployStarted, EventDeployFailed, EventDeployed,
-	EventClashDetected,
+	EventForgeRateLimited, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
+	EventClashDetected, EventFixDuplicate, EventPlanRequeued,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.

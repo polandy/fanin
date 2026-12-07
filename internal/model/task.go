@@ -111,6 +111,8 @@ type Task struct {
 	FixLane bool
 	// FixLaneSeq is the task's place in the fix lane's queue, set once when it joins; 0 outside the lane (CH-21).
 	FixLaneSeq int64
+	// DuplicateOf names the open lane task whose red cause this task shares; it stays queued behind it (CH-39).
+	DuplicateOf TaskID
 	// ChosenModel is the worker model the model rules chose and ModelRule the rule that did; empty until the
 	// first run starts (see SCENARIOS MC-5).
 	ChosenModel string

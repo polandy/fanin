@@ -53,6 +53,7 @@ herdr starts therefore never inherits the owner token or a forge token from fani
 | `text` | string | required for `nothing` and `blocked`; one line, at most 400 characters (SCENARIOS AW-2) |
 | `reason` | string | required for `blocked`, refused on any other kind; one of `verify_red_outside_diff`, `needs_secret`, `needs_decision`, `env_broken` (SCENARIOS BR-1) |
 | `test` | string | required for `verify_red_outside_diff`, refused otherwise; the red test's repo path, `:<line>` optional; capped like `text` |
+| `widen_paths` | string array | optional on `blocked`, refused otherwise; at most 20 (`model.MaxWidenPaths`); the exact files outside `allowed_paths` a push was refused on, each capped like `text`; fanind weighs them with its widening rule (SCENARIOS SC-9) |
 
 - `branch` and `text` are normalised before they are stored: every whitespace run becomes one space, then they are
   cut to `faninmcp.TextCap` (400, equal to `model.FieldCap`). A cap never refuses a report.
@@ -281,7 +282,7 @@ The fallback file is `result.json` in the run directory: one JSON object with th
 - `resultwatch.Watch(ctx, clock, dir, every)` reads the file now and then every `every` (default 5 s) on the
   injected clock, until it appears or ctx ends.
 - `fanin report <kind> --dir <run dir>` (`cmd/fanin/cmd_report.go`) writes it with `internal/atomicfile` after the
-  same per-kind check as the routes (`model.Result.Validate`; `--reason` and `--test` for `blocked`); invalid is exit 2 and no file. Without `--dir` it
+  same per-kind check as the routes (`model.Result.Validate`; `--reason`, `--test` and repeated `--widen-path` for `blocked`); invalid is exit 2 and no file. Without `--dir` it
   sends the report like `fanin_report` does. The old bash path reads it first:
   [old-path-result](../runbooks/old-path-result.md).
 - A file that exists but cannot be read or parsed (half written, not one object, an unknown field, no token, no

@@ -5,11 +5,15 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 )
 
 // FieldCap is the most characters a free-text result field keeps (see SCENARIOS AW-2).
 const FieldCap = 400
+
+// MaxWidenPaths is the most widen_paths a blocked result carries (see SCENARIOS SC-9).
+const MaxWidenPaths = 20
 
 // ErrInvalidResult is returned for a worker result that lacks the field its kind needs.
 var ErrInvalidResult = errors.New("model: invalid worker result")
@@ -83,6 +87,8 @@ type Result struct {
 	Reason BlockedReason `json:",omitempty"`
 	// Test is the repo path of the red test of verify_red_outside_diff.
 	Test string `json:",omitempty"`
+	// WidenPaths are the files outside allowed_paths a push was refused on; blocked only (SCENARIOS SC-9).
+	WidenPaths []string `json:",omitempty"`
 }
 
 // Normalize returns r with Branch and Text cut to one line of at most FieldCap characters.
@@ -91,7 +97,21 @@ func (r Result) Normalize() Result {
 	r.Text = CapField(r.Text)
 	r.Test = CapField(r.Test)
 	r.IssueURL = strings.TrimSpace(r.IssueURL)
+	var paths []string
+	for _, p := range r.WidenPaths {
+		if p = CapField(p); p != "" {
+			paths = append(paths, p)
+		}
+	}
+	r.WidenPaths = paths
 	return r
+}
+
+// Same reports whether r and o carry the same fields.
+func (r Result) Same(o Result) bool {
+	return r.Kind == o.Kind && r.PR == o.PR && r.Branch == o.Branch && r.Issue == o.Issue &&
+		r.IssueURL == o.IssueURL && r.Text == o.Text && r.Reason == o.Reason && r.Test == o.Test &&
+		slices.Equal(r.WidenPaths, o.WidenPaths)
 }
 
 // Validate checks that r carries the field its kind needs.
@@ -126,14 +146,18 @@ func (r Result) Validate() error {
 	return validIssueURL(r.IssueURL)
 }
 
-// validReason checks that blocked names a known reason, verify_red_outside_diff its test, and no other kind either.
+// validReason checks that blocked names a known reason, verify_red_outside_diff its test, and no other kind either;
+// widen paths ride on blocked only.
 func (r Result) validReason() error {
 	if r.Kind != ResultBlocked {
-		if r.Reason != "" || r.Test != "" {
-			return fmt.Errorf("%w: kind %q takes no reason or test; send them only with %s", ErrInvalidResult,
-				r.Kind, ResultBlocked)
+		if r.Reason != "" || r.Test != "" || len(r.WidenPaths) > 0 {
+			return fmt.Errorf("%w: kind %q takes no reason, test or widen paths; send them only with %s",
+				ErrInvalidResult, r.Kind, ResultBlocked)
 		}
 		return nil
+	}
+	if len(r.WidenPaths) > MaxWidenPaths {
+		return fmt.Errorf("%w: %d widen paths; send at most %d", ErrInvalidResult, len(r.WidenPaths), MaxWidenPaths)
 	}
 	if _, err := ParseBlockedReason(string(r.Reason)); err != nil {
 		return fmt.Errorf("%w: %s needs a reason: %w", ErrInvalidResult, ResultBlocked, err)

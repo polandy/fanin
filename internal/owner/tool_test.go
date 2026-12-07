@@ -73,6 +73,21 @@ func TestAskRun(t *testing.T) {
 			t.Errorf("first question %+v %v, want closed by fanin with %q", q, err, SupersededQuestionAnswer)
 		}
 	})
+	t.Run("AW-43_a_canceled_run_cannot_ask_after_the_resume", func(t *testing.T) {
+		e := newEnv(t)
+		if err := e.svc.ResumeTask(context.Background(), taskID, stuckWhy); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.svc.AskRun(context.Background(), toolQuestion(false)); !errors.Is(err, ErrStaleRun) {
+			t.Fatalf("AskRun of the canceled run = %v, want ErrStaleRun", err)
+		}
+		if n := len(e.events(t, model.EventQuestionAsked)); n != 0 {
+			t.Errorf("%d question_asked events, want none", n)
+		}
+		if got := e.state(t); got != model.TaskQueued {
+			t.Errorf("task state %s, want still %s", got, model.TaskQueued)
+		}
+	})
 	t.Run("invalid_question_writes_nothing", func(t *testing.T) {
 		e := newEnv(t)
 		q := toolQuestion(false)

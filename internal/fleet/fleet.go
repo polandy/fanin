@@ -18,6 +18,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/runtime/hc"
 	"github.com/polandy/fanin/internal/safego"
 )
 
@@ -74,9 +75,6 @@ type terminal struct {
 	State   string `json:"state"`
 	Status  string `json:"status"`
 }
-
-// statusBlocked is hc's status of an agent that waits on a dialog or question.
-const statusBlocked = "blocked"
 
 // New returns the fleet of d.
 func New(d Deps) *Fleet {
@@ -150,7 +148,7 @@ func workers(ts []terminal, host string, managed map[[2]string]Managed) []wire.W
 			continue
 		}
 		w := wire.Worker{Agent: t.Name, Session: t.Address, Status: t.Status, Kind: wire.WorkerOwner,
-			WaitingOwner: t.Status == statusBlocked}
+			WaitingOwner: t.Status == hc.StatusBlocked}
 		if w.Agent == "" {
 			w.Agent = t.Address
 		}

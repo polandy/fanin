@@ -417,7 +417,7 @@ func TestVerifyScopeGD10(t *testing.T) {
 		if got.Outcome != faninmcp.OutcomeFail || got.Step != StepScope {
 			t.Fatalf("result = %+v, want fail at step %s", got, StepScope)
 		}
-		for _, want := range []string{"docs/y.md", "cmd/z.go", "needs_decision", "task scope --add", "Revert"} {
+		for _, want := range []string{"docs/y.md", "cmd/z.go", "needs_decision", "widen_paths", "Revert"} {
 			if !strings.Contains(got.Text(), want) {
 				t.Errorf("text %q lacks %q", got.Text(), want)
 			}

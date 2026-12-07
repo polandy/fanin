@@ -397,3 +397,32 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   waits for CI.
 - Source: arch review E09 (#560). Test: `internal/sched/review_parallel_test.go`, `internal/gate/github_test.go`,
   `internal/config/config_test.go`. Mark: CHANGES.
+
+**GH-49**
+- Given: a project with an active ci hold on base checks `<checks>` and its fix task, and a run that reports
+  `done_pr` whose gate is RED on CI only.
+- Then: when every red check of the PR is one the hold names, the task pauses on the hold before any nudge: one
+  suspect wait per check (key `check:<name>`, fixed by the hold's fix task), detail `parked on ci hold <id> until fix
+  <task> merges or the base is green: red only on <checks>`. No nudge, no fix round and no diagnosis run is spent;
+  the run stays reported and the worker stays open. A PR red on another check, red for another cause, or whose
+  failed-step digest names a test the hold's cause does not name (both naming tests) is red on its own and takes
+  the normal fix round. An unreadable hold is an error; an unreadable log names no test of its own.
+- Source: owner task fanin-608 (2026-12-06). Test: `internal/sched/hold_park_test.go`. Mark: CHANGES.
+
+**GH-50**
+- Given: tasks parked on a ci hold as in GH-49.
+- When: the hold is lifted, by the merge of its fix PR or by a green base.
+- Then: each such task is moved on once and its waits are forgotten. A task whose worker is still open with its
+  reported `done_pr` runs again (`gate_retried`): the head is read, tidied (catch-up of the base) and gated anew on
+  the same run. A task whose worker is gone is queued again and continues on a new run. A task the owner already
+  moved on is only forgotten.
+- Source: owner task fanin-608 (2026-12-06). Test: `internal/sched/hold_park_test.go`. Mark: CHANGES.
+
+**GH-51**
+- Given: a gate verdict whose summary is long, e.g. a red PR with 40 advisory checks.
+- When: fanind stores it as a `gate_verdict` event.
+- Then: the structured record is stored whole (up to `model.VerdictCap`, 4000 bytes) and parses. A summary that would
+  exceed the cap is shortened before encoding, so the JSON stays valid; failed checks are never cut (an error). A gating
+  task whose latest verdict still cannot be parsed reads the gate again instead of stalling; the new verdict replaces it.
+- Source: owner task fanin-645 (2026-12-06). Test: `internal/model/verdict_test.go`, `internal/store/verdict_detail_test.go`,
+  `internal/sched/gate_go_test.go`. Mark: CHANGES.

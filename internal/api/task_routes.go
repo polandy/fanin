@@ -57,7 +57,7 @@ func registerTasks(r *Registry) {
 			WriteJSON(w, http.StatusCreated, taskDTO(t))
 		})
 	}})
-	r.Add(Route{Pattern: "POST /api/v1/tasks", StartsWork: true, Handler: func(s *Server) http.Handler {
+	r.Add(Route{Pattern: "POST /api/v1/tasks", Auth: AuthQueue, StartsWork: true, Handler: func(s *Server) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if s.cfg.Intake == nil {
 				WriteError(w, http.StatusInternalServerError, wire.CodeInternal,
@@ -83,7 +83,7 @@ func registerTasks(r *Registry) {
 				ID: model.TaskID(req.ID), Project: req.Project, Task: req.Task, Analyze: req.Analyze, Plan: req.Plan,
 				Model: req.Model, Worker: req.Worker, After: after, AllowedPaths: req.AllowedPaths,
 				Branch: req.Branch, PR: req.PR, Priority: model.Priority(req.Priority), Labels: req.Labels,
-				Upgrade: req.Upgrade, FixFor: req.FixFor, Backlog: req.Backlog, Replaces: req.Replaces,
+				Upgrade: req.Upgrade, FixFor: req.FixFor, Force: req.Force, Backlog: req.Backlog, Replaces: req.Replaces,
 				Milestone: model.MilestoneID(req.Milestone), Size: model.Size(req.Size),
 			})
 			if err != nil {

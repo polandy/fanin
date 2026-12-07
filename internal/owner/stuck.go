@@ -42,6 +42,8 @@ const (
 	StuckRequeueCIFix = "requeue fix"
 	// StuckRedirect resumes a runaway task with the owner's text for its next run (AW-40).
 	StuckRedirect = "redirect"
+	// MergeConflictMarker leads the detail of a task whose merge the forge kept refusing as not mergeable: resume, not retry gate, helps.
+	MergeConflictMarker = "merge conflict persists: "
 	// StuckAnswerReason is the reason the command of an answered stuck question records, with the question ID.
 	StuckAnswerReason = "owner answered question "
 )
@@ -245,6 +247,7 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 		switch {
 		case err == nil && ev.Detail != "":
 			q.Question += ": " + ev.Detail
+			q.Retryable = ev.Attrs[model.AttrRetryable] == model.AttrTrue
 		case err != nil && !errors.Is(err, store.ErrNotFound):
 			return q, false, err
 		}
@@ -267,7 +270,7 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 					StuckKeepCIHold)
 				return q, true, nil
 			}
-			if reportedPR(run) {
+			if reportedPR(run) && !strings.Contains(q.Question, MergeConflictMarker) {
 				labels, rec = []string{StuckRetryGate, StuckResume}, StuckRetryGate
 			}
 			labels = append(labels, StuckMarkDone)
@@ -280,6 +283,9 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 			if facts.dependents = len(deps); facts.dependents > 0 {
 				labels = append(labels, StuckReleaseDependents)
 			}
+		}
+		if !q.Retryable {
+			rec = StuckCancel // a plain retry or resume ends the same way
 		}
 		q.Options, q.Recommended = facts.options(rec, append(labels, StuckCancel)...)
 		return q, true, nil

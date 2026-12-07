@@ -25,6 +25,7 @@ log:
   format: json                      # json (default) or text
   level: info                       # debug, info (default), warn or error
 owner_token_env: FANIN_OWNER_TOKEN  # the variable that holds the owner token
+queue_token_env: FANIN_QUEUE_TOKEN  # optional; a token that may only add tasks (fanin task add), nothing else
 drain_timeout: 40m                  # optional; how long a stop waits for work in flight, below TimeoutStopSec
 self_deploy:                        # optional; deploy merges of fanin's own repo onto fanind
   project: fanin                    # a project of projects/
@@ -286,7 +287,8 @@ with its defaults.
 With `mirror`, a worker's `fanin_verify` and the push guard hook run that one command (timeout `verify_timeout`) instead of the
 `verify` steps, and the worker prompt names it. `guard_paths` is enforced at the gate: a green PR whose diff loosens a matching file (a baseline number up, a rule
 disabled, an exception added, a check step removed, or any change fanin cannot tell from one) turns RED with cause
-`owner` and waits for your go for that PR; a tightening diff passes. The rest of the block is only read and checked
+`owner` and waits for your go for that PR; a tightening diff passes. To hold every change to a set of files, not only a loosening one, list
+them in the repo file `gate.owner_paths_file` names. The rest of the block is only read and checked
 for now.
 
 ## worker-kinds.yaml
@@ -410,6 +412,7 @@ Settings, in a project file or under `defaults`:
 | `hook.retry` | bool | `true` | a `post_merge_hook` a `fanind` restart cut off runs once more with `FANIN_HOOK_ATTEMPT=2`; `false` for a hook that is not safe to run twice (see Post-merge hook) |
 | `merge.lock_wait` | duration | `1h` | a merge waits this long for the project lock, then goes to the owner |
 | `merge.lock_lease` | duration | `10m` | lease of the merge lock, renewed while held; a dead holder frees it after this |
+| `merge.conflict_runs` | int | `2` | fresh runs (0–10) of a task whose merge the forge refused because the PR no longer merges cleanly; then the owner is asked, recommending `resume` |
 | `merge.retry_attempts` | int | `3` | retries (0–10) of an expired pre-go check or merge and of a store error in the merge, after 1, 2, 4 min…; then the owner is asked |
 | `merge.policy` | `auto` \| `go` | `auto` | `auto` (the default for every project) merges a green PR on its own, except a release PR (title type or scope `release`) and a guard-loosening PR, which always wait for your go; `go` leaves every PR ready (keep it for production infrastructure without a real-variables merge check), with the `pre_go_check` output on the ready line, until `fanin go`. The go is for the head it was given on: a head that changed before the merge waits for a new go |
 | `merge.auto_paths` | list of globs | none | under `merge.policy: go`, a PR whose changed files all match these globs merges without the go (for example `[docs/, "*.md"]`); a trailing `/` holds the whole directory, `**` spans directories. An unreadable file list asks the owner and merges nothing |
@@ -426,6 +429,7 @@ Settings, in a project file or under `defaults`:
 | `gate.gitea.max_polls` | integer ≥ 1 | `40` | polls of running checks before RED |
 | `gate.required_checks` | list of check names | none | checks every PR head must post, GitHub and Gitea alike; one that never starts keeps the gate pending, then RED `unposted` naming it, instead of waiting for ever |
 | `gate.review_parallel` | bool | `true` | GitHub: fanin's review of a new head starts at once, in parallel with CI, instead of after green CI; the PR is green only when CI and the review are green on the same head. Review blockers reach the worker while CI still runs; `false` keeps the old order |
+| `gate.owner_paths_file` | repo-relative path | none | a file in the project's repo listing the paths whose change needs your go: one glob per line (`allowed_paths` syntax), `#` comments. The gate reads it from the base branch; a green PR that changes a listed path or the file itself turns RED with cause `owner`, names the matched paths and waits in ready for go until `fanin go`. A file missing on the base or with an invalid line holds every PR the same way until fixed. fanin's own repo ships `.fanin/owner-paths` |
 
 A duration is a Go duration string with a non-zero leading number (`90s`, `15m`, `1h30m`).
 
@@ -467,8 +471,11 @@ release:
 
 ## Secrets
 
-The files name secrets, never hold them: `owner_token_env`, `token_env` and `secret_env` are upper-case variable
+The files name secrets, never hold them: `owner_token_env`, `queue_token_env`, `token_env` and `secret_env` are upper-case variable
 names. `fanind` refuses to start while the owner token variable or a webhook's secret variable is empty.
+The queue token (`queue_token_env`) is optional: `fanin task add --token <queue token>` works with it, every other
+command needs the owner token. While its variable is unset or empty only the owner token adds tasks; `fanin doctor`
+reports an empty variable.
 
 Under systemd the variables come from the unit's `EnvironmentFile` (`/etc/fanin/fanind.env`, mode 0600), see
 [Install](install.md#secrets). `fanind` reads nothing else from the environment but `FANIN_CONFIG` as the
@@ -550,7 +557,7 @@ config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model
 |---|---|
 | at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `budgets`, `merge`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `scope_auto_widen`, `gate`, `quality`, `permissions`, `color` |
 | for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `verify`, `verify_run`), `todo_file`, `worktree_dir`, `instructions` |
-| after a restart only | `listen`, `store`, `log`, `owner_token_env`, `drain_timeout`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml`, `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
+| after a restart only | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `drain_timeout`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml`, `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
 
 A raised `max_parallel` starts queued tasks on the next scheduler step. A lowered one stops no running worker;
 no new one starts until the running ones are below the new limit. A restart-only key keeps its old value and the

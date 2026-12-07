@@ -30,6 +30,8 @@ var (
 	ErrMergePolicy = errors.New("forge: base branch policy refuses the merge")
 	// ErrHeadMoved is a merge of a PR whose head is no longer the head the merge was for.
 	ErrHeadMoved = errors.New("forge: PR head moved")
+	// ErrNotMergeable is a merge of a PR that no longer merges cleanly into its base.
+	ErrNotMergeable = errors.New("forge: PR does not merge cleanly")
 	// ErrNoHead is a merge without the head a green gate passed; it merges nothing.
 	ErrNoHead = errors.New("forge: merge without a gated head")
 )
@@ -208,6 +210,13 @@ type RequiredChecks interface {
 	// RequiredChecks returns the required check names, each once; none for a branch without protection. A read
 	// that fails is an error, never an empty list.
 	RequiredChecks(ctx context.Context, repo, branch string) ([]string, error)
+}
+
+// FileReader reads one file of a repository at a ref, such as a list the gate reads from the base branch (see
+// SCENARIOS QL-16).
+type FileReader interface {
+	// File returns the content of path at ref; ErrNotFound when ref has no such file.
+	File(ctx context.Context, repo, ref, path string) ([]byte, error)
 }
 
 // BranchHead is the head commit of a branch and the checks on it.

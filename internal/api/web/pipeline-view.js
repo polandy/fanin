@@ -1,6 +1,7 @@
+import { actionProjectMenu } from './actions.js';
 import { Pipeline, stateColor, stateLabel } from './pipeline.js';
 import { pipePhone, renderPipelinePhone } from './pipeline-phone.js';
-import { pipeSel, pipeSelect, setPipeTasks } from './pipeline-drawer.js';
+import { pipeReveal, pipeSel, pipeSelect, setPipeOnSelect, setPipeTasks } from './pipeline-drawer.js';
 import { needsItems } from './pipeline-review.js';
 import { timeEl } from './times.js';
 import { insightFit, renderInsight } from './insight.js';
@@ -8,6 +9,8 @@ import { el, render, snap, snapIndex } from './app.js';
 // The pipeline view: draws Pipeline.layout of the snapshot (docs/dev/mockups/pipeline/concept.md); pipeline-drawer.js opens a node.
 
 const PIPE_SVG_NS = 'http://www.w3.org/2000/svg';
+const PIPE_BORDERS = 2; // the left and right border of .pipe
+const QROW_PAD = 8;
 
 // foldSet is the set of projects whose fold is open; it is remembered in localStorage under its name.
 export function foldSet(name) {
@@ -86,6 +89,32 @@ export function pipeSub(t, ps, byId, blocks) {
   return 'starts when a worker slot is free';
 }
 
+// pipeName is what a screen reader adds after the title: state, id and the open tasks it blocks.
+const pipeName = (t, ps, blocks) => ', ' + stateLabel(ps) + ', ' + t.id + (blocks ? ', blocks ' + blocks : '');
+
+// pipeClick selects the task on a plain click; a modified click follows the link.
+const pipeClick = (id) => (ev) => { if (!ev.metaKey && !ev.ctrlKey && !ev.shiftKey && ev.button === 0) { ev.preventDefault(); pipeSelect(id); } };
+
+const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// pipeQueue is the open queue of a lane: a head per cause group, then one compact row per task.
+function pipeQueue(q, rows, byId) {
+  const at = (x, y, w) => 'left:' + (x - q.x) + 'px;top:' + (y - q.y) + 'px;width:' + w + 'px';
+  const kids = [];
+  for (const g of q.groups) {
+    kids.push(el('div', { class: 'qhead', style: at(q.x, g.y, q.w) }, capital(g.label) + ' · ' + g.count));
+    for (const id of g.ids) {
+      const n = rows.get(id);
+      const t = n.task;
+      const ps = Pipeline.pillState(t, byId);
+      kids.push(el('a', { class: 'qrow' + (t.id === pipeSel ? ' sel' : ''), style: at(n.x, n.y, n.w) + ';padding-left:' + (QROW_PAD + n.depth * Pipeline.QINDENT) + 'px',
+        'data-id': t.id, 'data-group': g.key, href: '#task/' + encodeURIComponent(t.id), 'aria-label': (t.title || t.id) + pipeName(t, ps, Pipeline.openDownstream(t.id, byId).length),
+        onclick: pipeClick(t.id) }, el('span', { class: 'qid' }, t.id), el('span', { class: 'qti' }, t.title || t.id)));
+    }
+  }
+  return el('div', { class: 'qblock', style: 'left:' + q.x + 'px;top:' + q.y + 'px;width:' + q.w + 'px;height:' + q.h + 'px' }, kids);
+}
+
 function pipeNode(n, byId, doneTop) {
   const style = 'left:' + n.x + 'px;top:' + n.y + 'px;width:' + n.w + 'px';
   if (n.fold) {
@@ -111,11 +140,10 @@ function pipeNode(n, byId, doneTop) {
   const top = el('div', { class: 'top', 'aria-hidden': 'true' },
     el('span', { class: 'pill', style: '--sc:var(--s-' + stateColor(ps) + ');--sb:var(--s-' + stateColor(ps) + '-bg)' }, stateLabel(ps)),
     t.pr ? el('span', { class: 'tid' }, '#' + t.pr) : null);
-  const named = ', ' + (stateLabel(ps)) + ', ' + t.id + (blocks ? ', blocks ' + blocks : '');
-  const kids = [top, el('div', { class: 'ti', title: t.title }, t.title || t.id, el('span', { class: 'sr-only' }, named))];
+  const kids = [top, el('div', { class: 'ti', title: t.title }, t.title || t.id, el('span', { class: 'sr-only' }, pipeName(t, ps, blocks)))];
   if (n.col !== 'done') kids.push(el('div', { class: 'sub' }, pipeSub(t, ps, byId, blocks)));
   const node = el('a', { class: cls.join(' '), style, 'data-id': t.id, href: '#task/' + encodeURIComponent(t.id),
-    onclick: (ev) => { if (!ev.metaKey && !ev.ctrlKey && !ev.shiftKey && ev.button === 0) { ev.preventDefault(); pipeSelect(t.id); } } }, kids);
+    onclick: pipeClick(t.id) }, kids);
   if (blocks && owned) node.append(el('span', { class: 'ring', title: 'blocks ' + blocks + ' open tasks', 'aria-hidden': 'true' }, blocks));
   return node;
 }
@@ -142,7 +170,7 @@ function pipeLaneHead(lane) {
     chips.push(el('span', { class: 'chip hold', title: h.reason }, h.kind + ' hold'));
   }
   if (info.paused) chips.push(el('span', { class: 'chip hold' }, 'paused'));
-  const head = el('div', { class: 'lanehead', style: '--pc:var(--pal-' + (info.color || 'blue') + ')' }, el('h2', {}, lane.project), el('span', { class: 'meta' }, chips));
+  const head = el('div', { class: 'lanehead', style: '--pc:var(--pal-' + (info.color || 'blue') + ')' }, el('h2', {}, lane.project), el('span', { class: 'meta' }, chips), actionProjectMenu(lane.project, !!info.paused));
   if (info.why_nothing) head.append(el('p', { class: 'why-nothing' }, info.why_nothing));
   return head;
 }
@@ -160,31 +188,53 @@ function pipeCompactLane(lane) {
 // pipeEdge draws the wait from the waiting task to its dependency, arrowhead on the dependency.
 function pipeEdge(e, pos) {
   const d = Pipeline.edgePath(e, pos);
-  return pipeSvg('path', { d, class: 'edge ' + e.cls, 'marker-end': 'url(#ah' + (e.cls ? '-' + e.cls : '') + ')', 'data-from': e.from, 'data-to': e.to });
+  return pipeSvg('path', { d, class: 'edge ' + e.cls + (e.q ? ' q' : ''), 'marker-end': 'url(#ah' + (e.cls ? '-' + e.cls : '') + ')', 'data-from': e.from, 'data-to': e.to });
 }
+
+// pipeWidth is the inner width of the pipeline box: what an open queue's columns fit into.
+function pipeWidth() {
+  const m = document.getElementById('main');
+  const cs = getComputedStyle(m);
+  return m.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - PIPE_BORDERS;
+}
+
+// pipeQEdges holds the edges of compact rows and the measured positions; only the selected task's are drawn.
+let pipeQEdges = { edges: [], pos: new Map(), svg: null };
+
+function drawQueueEdges() {
+  const { edges, pos, svg } = pipeQEdges;
+  if (!svg || !svg.isConnected) return;
+  for (const p of svg.querySelectorAll('path.edge.q')) p.remove();
+  for (const e of edges) if ((e.from === pipeSel || e.to === pipeSel) && pos.has(e.from) && pos.has(e.to)) svg.append(pipeEdge(e, pos));
+}
+setPipeOnSelect(drawQueueEdges);
 
 export function renderPipeline() {
   if (pipePhone()) return renderPipelinePhone();
-  const L = Pipeline.layout(snap, { doneOpen: pipeDone.set, queuedOpen: pipeQueued.set, backlogOpen: pipeBacklog.set, idleOpen: pipeIdle.set });
+  const L = Pipeline.layout(snap, { doneOpen: pipeDone.set, queuedOpen: pipeQueued.set, backlogOpen: pipeBacklog.set, idleOpen: pipeIdle.set, width: pipeWidth() });
   setPipeTasks(L.byId);
   const old = document.getElementById('pipe');
-  const keep = old ? { left: old.scrollLeft, x: window.scrollX, y: window.scrollY } : null;
+  const keep = old ? { left: old.scrollLeft, x: window.scrollX, y: window.scrollY, widths: old.dataset.widths } : null;
   const strip = renderInsight();
   if (L.nodes.length === 0) {
     requestAnimationFrame(() => insightFit(strip));
     return [strip, el('p', { class: 'muted' }, 'Nothing is in the pipeline. No project has an open task; add one with fanin task add.')];
   }
   const gateLevel = needsItems(snap).length - (L.cols.find((c) => c.key === 'owner') || { count: 0 }).count;
-  const head = el('div', { class: 'colhead' }, L.cols.map((c) => el('div', { style: 'width:' + c.w + 'px',
-    title: c.key === 'owner' && gateLevel > 0 ? gateLevel + ' more wait at the gate or project level' : null }, c.label, el('span', { class: 'c' }, c.count))));
+  const head = el('div', { class: 'colhead' }, L.cols.map((c) => el('div', { style: 'width:' + c.w + 'px', class: c.stub ? 'stub' + (c.count ? '' : ' zero') : null,
+    title: c.stub ? c.label + ': empty' : c.key === 'owner' && gateLevel > 0 ? gateLevel + ' more wait at the gate or project level' : null }, c.label, el('span', { class: 'c' }, c.count))));
   const canvas = el('div', { class: 'canvas', style: 'width:' + L.W + 'px;height:' + L.H + 'px' });
   // Each lane is followed by its nodes, column by column and top to bottom: the reading and tab order.
   const order = (a, b) => a.x - b.x || a.y - b.y;
   for (const lane of L.lanes) {
     if (lane.compact) { canvas.append(pipeCompactLane(lane)); continue; }
     canvas.append(el('div', { class: 'lane', 'data-project': lane.project, style: 'top:' + lane.y + 'px;height:' + lane.h + 'px' },
-      L.cols.map((c) => el('div', { class: 'colbg', style: 'left:' + (c.x + c.w - 1) + 'px' })), pipeLaneHead(lane)));
-    for (const n of L.nodes.filter((x) => x.project === lane.project).sort(order)) canvas.append(pipeNode(n, L.byId));
+      L.cols.filter((c) => !c.stub).map((c) => el('div', { class: 'colbg', style: 'left:' + (c.x + c.w - 1) + 'px' })), pipeLaneHead(lane)));
+    const mine = L.nodes.filter((x) => x.project === lane.project);
+    for (const n of mine.filter((x) => !x.qrow).sort(order)) {
+      canvas.append(pipeNode(n, L.byId));
+      if (lane.queue && n.fold === 'queued') canvas.append(pipeQueue(lane.queue, new Map(mine.filter((x) => x.qrow).map((x) => [x.id, x])), L.byId));
+    }
   }
   const svg = pipeSvg('svg', { class: 'edges', width: L.W, height: L.H });
   const defs = pipeSvg('defs');
@@ -196,14 +246,14 @@ export function renderPipeline() {
   svg.append(defs);
   canvas.append(svg);
   const scaler = el('div', { class: 'scaler' }, head, canvas);
-  const pipe = el('div', { class: 'pipe' + (pipeSel ? ' with-drawer' : ''), id: 'pipe' }, scaler);
+  const pipe = el('div', { class: 'pipe' + (pipeSel ? ' with-drawer' : ''), id: 'pipe', 'data-widths': L.cols.map((c) => c.w).join(' ') }, scaler);
   pipeAfterRender(pipe, scaler, canvas, svg, L, keep, strip);
   return [strip, pipe];
 }
 
 // pipeGoTo scrolls a task's node or a project's lane head to the centre and selects the task; a closed fold opens first.
 export function pipeGoTo({ task, project }) {
-  const find = () => document.querySelector(task ? '#pipe .node[data-id="' + CSS.escape(task.id) + '"]'
+  const find = () => document.querySelector(task ? '#pipe .node[data-id="' + CSS.escape(task.id) + '"], #pipe .qrow[data-id="' + CSS.escape(task.id) + '"]'
     : '#pipe .lane[data-project="' + CSS.escape(project) + '"] .lanehead');
   if (task && !find()) {
     const fold = task.stage === 'backlog' ? pipeBacklog : pipeQueued;
@@ -229,10 +279,16 @@ function pipeAfterRender(pipe, scaler, canvas, svg, L, keep, strip) {
       const id = n.dataset.foldId || n.dataset.id;
       pos.set(id, { x: n.offsetLeft, y: n.offsetTop, w: n.offsetWidth, h: n.offsetHeight });
     }
-    for (const e of L.edges) if (pos.has(e.from) && pos.has(e.to)) svg.append(pipeEdge(e, pos));
+    for (const r of canvas.querySelectorAll('.qrow')) {
+      pos.set(r.dataset.id, { x: r.offsetLeft + r.offsetParent.offsetLeft, y: r.offsetTop + r.offsetParent.offsetTop, w: r.offsetWidth, h: r.offsetHeight });
+    }
+    for (const e of L.edges) if (!e.q && pos.has(e.from) && pos.has(e.to)) svg.append(pipeEdge(e, pos));
+    pipeQEdges = { edges: L.edges.filter((e) => e.q), pos, svg };
+    drawQueueEdges();
     scaler.style.width = L.W + 'px';
     pipe.style.height = Math.ceil(L.H + 40) + 'px';
     if (keep) { pipe.scrollLeft = keep.left; window.scrollTo(keep.x, keep.y); }
+    if (keep && pipeSel && keep.widths !== pipe.dataset.widths) pipeReveal(pipeSel);
     pipe.dataset.ready = 'true';
   });
 }

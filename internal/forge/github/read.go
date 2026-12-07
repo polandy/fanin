@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -346,4 +347,25 @@ func oneOf[T ~string](s string, all []T) (T, bool) {
 		}
 	}
 	return "", false
+}
+
+// rawAccept makes the contents API answer the file itself instead of its base64 JSON.
+const rawAccept = "Accept: application/vnd.github.raw+json"
+
+// File reads path at ref through the contents API.
+func (c *Client) File(ctx context.Context, repo, ref, file string) ([]byte, error) {
+	if !strings.Contains(repo, "/") || ref == "" || file == "" {
+		return nil, fmt.Errorf("%w: file %q of repo %q at ref %q; pass owner/name, a ref and a path",
+			forge.ErrInvalidRequest, file, repo, ref)
+	}
+	segs := strings.Split(file, "/")
+	for i, s := range segs {
+		segs[i] = url.PathEscape(s)
+	}
+	endpoint := "repos/" + repo + "/contents/" + strings.Join(segs, "/") + "?ref=" + url.QueryEscape(ref)
+	out, err := c.gh(ctx, nil, "api", "-H", rawAccept, endpoint)
+	if err != nil {
+		return nil, fmt.Errorf("file %s of %s at %s: %w", file, repo, ref, err)
+	}
+	return out, nil
 }

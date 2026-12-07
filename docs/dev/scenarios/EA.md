@@ -27,7 +27,8 @@
 - Source: —. Test: `internal/sched/attrs_test.go`. Mark: CHANGES (metrics step 1).
 
 **EA-5**
-- A `question_asked` carries `kind` (`real`, or `artefact` for a stalled or parked question); a
+- A `question_asked` carries `kind` (`real`, or `artefact` for a stalled or parked question), `question` (its ID) and
+  `task_revision`; a
   `question_answered` also carries `answered_by` (`owner`, `orchestrator` for the pane, `auto` for fanin).
 - Source: —. Test: `internal/model/attrs_test.go`, `internal/store/attrs_test.go`. Mark: CHANGES (metrics step 1).
 

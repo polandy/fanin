@@ -89,6 +89,10 @@ The bash statuses become `ResultKind` values; each kind requires one field (`Res
 `model.FieldCap` (400) characters (SCENARIOS AW-2). The optional `IssueURL` of an `issue` must be an absolute
 `http(s)` URL of at most `FieldCap` characters; it is refused, never cut.
 
+Event details are cut to `FieldCap` too, except a structured `gate_verdict` record: `GateVerdict.Detail` keeps it
+within `model.VerdictCap` (4000 bytes) by shortening the summary before encoding, the store keeps it whole and refuses
+a longer one. A gating task whose latest verdict does not parse reads the gate again (SCENARIOS GH-51).
+
 ## fanin additions
 
 - **Gate verdicts** (`green`, `pending`, `red`): one gate's answer for one PR head. An unreadable gate is an
@@ -102,7 +106,7 @@ The bash statuses become `ResultKind` values; each kind requires one field (`Res
   `MaxDialogOptions` = 9, its keys 1-9),
   and the index of the recommended option (`OwnerQuestion.Validate`; the API sends it counted from 1). Its `Kind` is `dialog`, `transcript`, `plan`
   or `stuck` (a stopped task, OA-13);
-  only a transcript question may allow free text. Owner commands log `owner_go`, `task_cancelled`, `task_superseded`, `task_resumed`, `task_released`, `task_prioritized`, `task_expedited`, `clash_detected` (the PR of the task clashes with an earlier one; detail `<keep PR>/<yield PR>/<slot>`, CH-34), `scope_widened` (a task's `allowed_paths` grew, SC-3), `gate_retried`, `task_marked_done`, `suspect_wait` (a task paused on a red test until its fix merges, BR-6), `auto_answered` (fanind answered a routine stuck question, OA-23),
+  only a transcript question may allow free text. Owner commands log `owner_go`, `task_cancelled`, `task_superseded`, `task_resumed`, `task_released`, `task_prioritized`, `task_expedited`, `fix_duplicate` (a fix task held out of the lane behind an open task for the same cause; `tasks.duplicate_of` names it, causes live in `fix_causes`, CH-39), `clash_detected` (the PR of the task clashes with an earlier one; detail `<keep PR>/<yield PR>/<slot>`, CH-34), `scope_widened` (a task's `allowed_paths` grew, SC-3), `gate_retried`, `task_marked_done`, `suspect_wait` (a task paused on a red test until its fix merges, BR-6), `auto_answered` (fanind answered a routine stuck question, OA-23), `auto_refused` (fanind left a stuck question to the owner because no retry can clear its cause, OA-25),
   `project_paused`, `project_resumed` and `pause_consumed`, see [owner](owner.md). The push channel logs `notified` and
   `notify_failed`, see [notify](notify.md). fanin's review run ends with `review_posted`, `review_failed` or
   `review_timed_out`, see [sched](sched.md#review-run-oc-3-concept-d5). The reconciliation pass logs `reconciled` (and `reconcile_loop` when a repair kept failing, WD-16) with the

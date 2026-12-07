@@ -2,7 +2,6 @@ package sched
 
 import (
 	"context"
-	"crypto/rand"
 	"fmt"
 	"strings"
 
@@ -13,7 +12,7 @@ import (
 // checkLiveness runs the liveness invariant for every project right after dispatch (SCENARIOS WD-14).
 func (s *Scheduler) checkLiveness(ctx context.Context) error {
 	for _, p := range s.projects {
-		if s.stopped[p.Name] || s.errHeld(p.Name) {
+		if s.errHeld(p.Name) {
 			continue
 		}
 		if err := s.liveness(ctx, p); err != nil {
@@ -23,20 +22,28 @@ func (s *Scheduler) checkLiveness(ctx context.Context) error {
 	return nil
 }
 
+// liveness records the wait kinds of p's queued tasks, paused or not, and checks the invariant of a running project.
 func (s *Scheduler) liveness(ctx context.Context, p config.Project) error {
 	in, open, err := s.livenessInput(ctx, p)
 	if err != nil {
 		return err
 	}
 	v := model.Evaluate(in)
+	if err := s.recordQueueWaits(ctx, p, in, v); err != nil {
+		return err
+	}
+	if s.stopped[p.Name] {
+		return nil
+	}
 	if !v.Deadlock {
+		delete(s.deadlocked, p.Name)
 		if len(in.Ready) == 0 || in.Busy > 0 {
 			delete(s.stalled, p.Name)
 			return s.closeStalls(ctx, p, open)
 		}
 		return nil
 	}
-	if len(open) > 0 {
+	if len(open) > 0 || (s.d.Owner == nil && s.deadlocked[p.Name]) {
 		s.stalled[p.Name] = true
 		return nil
 	}
@@ -46,16 +53,13 @@ func (s *Scheduler) liveness(ctx context.Context, p config.Project) error {
 	}
 	s.logFor(p.Name, "", "").ErrorContext(ctx, "sched: project deadlocked", "ready", len(v.Skips))
 	if s.d.Owner != nil {
-		q := model.OwnerQuestion{ID: rand.Text(), TaskID: v.Skips[0].Task, Project: p.Name, Kind: model.QuestionStalled,
-			Question: deadlockText(p.Name, v.Skips),
-			Options: []model.Option{{Label: stalledAct, Description: v.Skips[0].Action},
-				{Label: stalledKeep, Description: deadlockKeepHint}},
-			Recommended: 1}
+		q := stalledQuestion(p.Name, v.Skips[0].Task, deadlockText(p.Name, v.Skips), v.Skips[0].Action,
+			deadlockKeepHint)
 		if _, err := s.d.Owner.AskNote(ctx, q); err != nil {
 			return fmt.Errorf("sched: ask the owner about the deadlocked project %s: %w", p.Name, err)
 		}
 	}
-	s.stalled[p.Name] = true
+	s.stalled[p.Name], s.deadlocked[p.Name] = true, true
 	s.d.Stats.StallAlarm()
 	return nil
 }

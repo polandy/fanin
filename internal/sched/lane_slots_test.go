@@ -104,3 +104,23 @@ func TestFixLaneSlots(t *testing.T) {
 		}
 	})
 }
+
+func TestLaneFull(t *testing.T) {
+	tests := []struct {
+		name    string
+		holders []model.TaskID
+		except  model.TaskID
+		want    bool
+	}{
+		{"CH-22_two_holders_fill_two_slots", []model.TaskID{"f1", "f2"}, "t3", true},
+		{"CH-22_a_holder_does_not_count_against_itself", []model.TaskID{"f1", "f2"}, "f2", false},
+		{"CH-22_one_holder_leaves_a_slot", []model.TaskID{"f2"}, "t3", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := laneFull(tt.holders, tt.except, 2); got != tt.want {
+				t.Errorf("laneFull(%v, %s, 2) = %v, want %v", tt.holders, tt.except, got, tt.want)
+			}
+		})
+	}
+}

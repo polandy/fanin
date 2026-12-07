@@ -78,7 +78,7 @@
   worktree and compares each path with the task's `allowed_paths` (read at that moment, so a scope widened with
   `task scope --add` applies without a restart) through `scope.Outside`, the matcher of `fanin/scope`. A path outside
   the scope fails the call at step `scope` and denies the push; the text lists each path and the two ways out: revert
-  the change to it, or report `blocked` with reason `needs_decision` naming the paths. A rename or move counts by its old
-  and its new path, a deletion by its path. A task without `allowed_paths` is not checked; a project without `verify`
+  the change to it, or report `blocked` with reason `needs_decision` and `widen_paths` naming the paths (SC-9). A
+  rename or move counts by its old and its new path, a deletion by its path. A task without `allowed_paths` is not checked; a project without `verify`
   steps is still checked; a diff that cannot be read is an error and denies the push (fail closed).
 - Source: owner task fanin-562. Test: `internal/verify/verify_test.go`, `internal/guard/guard_test.go`. Mark: CHANGES (C-LOOP).

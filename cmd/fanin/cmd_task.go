@@ -70,8 +70,7 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 	case taskPriority:
 		return runTaskPriority(ctx, g, out, args[1:])
 	case taskExpedite:
-		return runTaskReason(ctx, g, out, args[1:], taskExpedite, "why the task starts now",
-			(*client.Client).ExpediteTask)
+		return runTaskExpedite(ctx, g, out, args[1:])
 	case taskPromote:
 		return runTaskReason(ctx, g, out, args[1:], taskPromote, "why the idea becomes a task",
 			(*client.Client).PromoteTask)
@@ -206,29 +205,6 @@ func runTaskRelease(ctx context.Context, g Globals, out cli.Output, args []strin
 	return nil
 }
 
-// runTaskPriority sets the priority of a queued task (SCENARIOS OA-20).
-func runTaskPriority(ctx context.Context, g Globals, out cli.Output, args []string) error {
-	if len(args) != 2 {
-		return cli.Usagef("task priority needs a task and a priority: fanin task priority <task> %s|%s",
-			model.PriorityHigh, model.PriorityNormal)
-	}
-	id := args[0]
-	p, err := model.ParsePriority(args[1])
-	if err != nil {
-		return cli.Usagef("task priority %s: %v; use %s or %s", id, err, model.PriorityHigh, model.PriorityNormal)
-	}
-	c, err := daemonClient(g, "task priority")
-	if err != nil {
-		return err
-	}
-	ack, err := c.SetPriority(ctx, id, string(p))
-	if err != nil {
-		return fmt.Errorf("task priority %s: %w", id, err)
-	}
-	out.Println(id + ": " + ack.Detail)
-	return nil
-}
-
 func taskFlags(name string) (*flag.FlagSet, *string) {
 	fs := flag.NewFlagSet("task "+name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -266,6 +242,7 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 	fs.Var(&labels, "label", "task label for the project's model rules (repeatable)")
 	upgrade := fs.Bool("upgrade", false, "ask for the project's upgrade model")
 	fixFor := fs.String("fix-for", "", "task, PR number or hold the task fixes; it joins the fix lane and passes the PR limits")
+	force := fs.Bool("force", false, "with --fix-for: enter the fix lane although an open lane task fixes the same cause")
 	backlog := fs.Bool(string(model.TaskBacklog), false, "file the task as an idea in the backlog; fanin task promote queues it")
 	replaces := fs.String("replaces", "", "failed or canceled task the new task supersedes")
 	ms := fs.String("milestone", "", "milestone the task joins")
@@ -274,7 +251,7 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 		return err
 	}
 	req := wire.TaskRequest{Backlog: *backlog, Labels: labels, Upgrade: *upgrade, Project: *project, Task: *task, Analyze: *analyze, Plan: *planText, Model: *mdl, Worker: *worker, After: after,
-		AllowedPaths: allow, Branch: *branch, PR: *pr, Priority: *priority, FixFor: *fixFor, Replaces: *replaces,
+		AllowedPaths: allow, Branch: *branch, PR: *pr, Priority: *priority, FixFor: *fixFor, Force: *force, Replaces: *replaces,
 		Milestone: *ms, Size: *size}
 	if *project == "" || fs.NArg() != 0 {
 		return cli.Usagef("task add needs --project and one of --task, --analyze or --plan: fanin task add --project P --task TEXT")
@@ -293,6 +270,10 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 		return taskError("task add", err)
 	}
 	out.Println(t.ID)
+	if t.DuplicateOf != "" {
+		out.Println(t.ID + ": " + model.FixMatch{Task: model.TaskID(t.DuplicateOf)}.DuplicateWaiting() +
+			"; --force enters the lane anyway")
+	}
 	return nil
 }
 

@@ -86,7 +86,7 @@ func capacityChanges(ctx context.Context, q querier, upTo int64) ([]stats.Capaci
 	return out, nil
 }
 
-// updateSlots recomputes slot_hourly from the first hour a change since seq can touch up to the time of the last
+// updateSlots recomputes slot_hourly and slot_class_hourly from the first hour a change since seq can touch up to the time of the last
 // event, inside the stats transaction, never before the compaction mark. Tasks are the ones just re-derived. It
 // returns the hour it recomputed from; false when there was nothing to compute.
 func updateSlots(ctx context.Context, tx *sql.Tx, seq, upTo int64, tasks []model.TaskID) (time.Time, bool, error) {
@@ -137,17 +137,39 @@ func updateSlots(ctx context.Context, tx *sql.Tx, seq, upTo int64, tasks []model
 		return time.Time{}, false, fmt.Errorf("store: read the compaction mark: %w", err)
 	}
 	hourStart := maxTime(since.Truncate(time.Hour), fromDB(compactedNs))
-	spans, err := runSpans(ctx, tx, hourStart)
+	live, err := runSpans(ctx, tx, hourStart)
 	if err != nil {
 		return time.Time{}, false, err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM slot_hourly WHERE hour >= ?`, toDB(hourStart)); err != nil {
-		return time.Time{}, false, fmt.Errorf("store: clear the slot hours: %w", err)
+	held, err := heldSpans(ctx, tx, hourStart)
+	if err != nil {
+		return time.Time{}, false, err
 	}
-	for _, r := range stats.SlotHours(changes, spans, hourStart, horizon) {
+	var onHost []stats.RunSpan
+	classes := make([]stats.ClassSpan, 0, len(held))
+	for _, h := range held {
+		if h.host != "" {
+			onHost = append(onHost, stats.RunSpan{Host: h.host, Start: h.Start, End: h.End})
+		}
+		classes = append(classes, h.ClassSpan)
+	}
+	for _, table := range []string{"slot_hourly", "slot_class_hourly"} {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE hour >= ?`, toDB(hourStart)); err != nil {
+			return time.Time{}, false, fmt.Errorf("store: clear the %s rows: %w", table, err)
+		}
+	}
+	for _, r := range stats.SlotHours(changes, onHost, live, hourStart, horizon) {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO slot_hourly (hour, host, busy_seconds, available_seconds,
-			unreachable_seconds) VALUES (?, ?, ?, ?, ?)`, toDB(r.Hour), r.Host, r.Busy, r.Available, r.Unreachable); err != nil {
+			unreachable_seconds, peak_workers) VALUES (?, ?, ?, ?, ?, ?)`, toDB(r.Hour), r.Host, r.Busy, r.Available,
+			r.Unreachable, r.Peak); err != nil {
 			return time.Time{}, false, fmt.Errorf("store: write the slot hour %s of host %q: %w", r.Hour.Format(time.RFC3339), r.Host, err)
+		}
+	}
+	for _, r := range stats.ClassHours(classes, hourStart, horizon) {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO slot_class_hourly (hour, project, class, busy_seconds)
+			VALUES (?, ?, ?, ?)`, toDB(r.Hour), r.Project, string(r.Class), r.Busy); err != nil {
+			return time.Time{}, false, fmt.Errorf("store: write the %s slot hour %s of project %q: %w", r.Class,
+				r.Hour.Format(time.RFC3339), r.Project, err)
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE stats_state SET slot_horizon = ? WHERE id = 1`, toDB(horizon)); err != nil {
@@ -171,17 +193,69 @@ func runSpans(ctx context.Context, tx *sql.Tx, from time.Time) ([]stats.RunSpan,
 	})
 }
 
+// heldSpan is a slot span with the host it was held on.
+type heldSpan struct {
+	stats.ClassSpan
+	host string
+}
+
+// heldSpans reads the slot spans that end at or after from, or are still held (SCENARIOS SF-32).
+func heldSpans(ctx context.Context, tx *sql.Tx, from time.Time) ([]heldSpan, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT project, host, class, started_at, ended_at FROM slot_spans
+		WHERE ended_at = 0 OR ended_at >= ? ORDER BY started_at, run_id`, toDB(from))
+	if err != nil {
+		return nil, fmt.Errorf("store: read the slot spans: %w", err)
+	}
+	return scanAll(rows, func(sc scanner) (heldSpan, error) {
+		var (
+			h      heldSpan
+			class  string
+			st, en int64
+		)
+		if err := sc.Scan(&h.Project, &h.host, &class, &st, &en); err != nil {
+			return h, err
+		}
+		h.Class, h.Start, h.End = stats.SlotClass(class), fromDB(st), fromDB(en)
+		return h, nil
+	})
+}
+
+// SlotClassHourly returns the held slot-seconds of the hours from the hour of from up to to, by hour, project and
+// class (SCENARIOS SF-33).
+func (s *Store) SlotClassHourly(ctx context.Context, from, to time.Time) ([]stats.ClassHour, error) {
+	return slotClassHourly(ctx, s.db, `hour >= ? AND hour < ?`, toDB(from.Truncate(time.Hour)), toDB(to))
+}
+
+// slotClassHourly reads the slot class hours that match where, in hour, project and class order.
+func slotClassHourly(ctx context.Context, q querier, where string, args ...any) ([]stats.ClassHour, error) {
+	rows, err := q.QueryContext(ctx, `SELECT hour, project, class, busy_seconds FROM slot_class_hourly
+		WHERE `+where+` ORDER BY hour, project, class`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("store: read the slot class hours: %w", err)
+	}
+	return scanAll(rows, func(sc scanner) (stats.ClassHour, error) {
+		var (
+			r     stats.ClassHour
+			h     int64
+			class string
+		)
+		err := sc.Scan(&h, &r.Project, &class, &r.Busy)
+		r.Hour, r.Class = fromDB(h), stats.SlotClass(class)
+		return r, err
+	})
+}
+
 // SlotHourly returns the slot occupancy of the hours from the hour of from up to to, by hour and host.
 func (s *Store) SlotHourly(ctx context.Context, from, to time.Time) ([]stats.SlotHour, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT hour, host, busy_seconds, available_seconds, unreachable_seconds
-		FROM slot_hourly WHERE hour >= ? AND hour < ? ORDER BY hour, host`, toDB(from.Truncate(time.Hour)), toDB(to))
+	rows, err := s.db.QueryContext(ctx, `SELECT hour, host, busy_seconds, available_seconds, unreachable_seconds,
+		peak_workers FROM slot_hourly WHERE hour >= ? AND hour < ? ORDER BY hour, host`, toDB(from.Truncate(time.Hour)), toDB(to))
 	if err != nil {
 		return nil, fmt.Errorf("store: read the slot hours: %w", err)
 	}
 	return scanAll(rows, func(sc scanner) (stats.SlotHour, error) {
 		var r stats.SlotHour
 		var h int64
-		err := sc.Scan(&h, &r.Host, &r.Busy, &r.Available, &r.Unreachable)
+		err := sc.Scan(&h, &r.Host, &r.Busy, &r.Available, &r.Unreachable, &r.Peak)
 		r.Hour = fromDB(h)
 		return r, err
 	})

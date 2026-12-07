@@ -48,8 +48,8 @@ func (s *Scheduler) openPRs(ctx context.Context, p config.Project) ([]model.Open
 	return open, nil
 }
 
-// parkOf says why parked task t waits and what unparks it: a merge hold until it is lifted, a suspect test until its
-// fix merges, anything else the owner.
+// parkOf says why parked task t waits and what unparks it: a merge hold or a red base check until the hold is lifted,
+// a suspect test until its fix merges, anything else the owner (SCENARIOS CH-38).
 func (s *Scheduler) parkOf(ctx context.Context, t model.Task, hold model.Hold, held bool) (string, model.Unpark, error) {
 	if held {
 		return fmt.Sprintf("hold %s: %s", hold.ID, hold.Reason), model.UnparkHold, nil
@@ -57,6 +57,10 @@ func (s *Scheduler) parkOf(ctx context.Context, t model.Task, hold model.Hold, h
 	tests, err := s.d.Store.TaskSuspectWaits(ctx, t.ID)
 	if err != nil {
 		return "", "", fmt.Errorf("sched: read the suspect waits of %s: %w", t.ID, err)
+	}
+	checks := slices.DeleteFunc(slices.Clone(tests), func(k string) bool { return !strings.HasPrefix(k, HoldCheckKey) })
+	if len(checks) > 0 && len(checks) == len(tests) {
+		return "red only on the base: " + strings.Join(checks, ", "), model.UnparkHold, nil
 	}
 	if len(tests) > 0 {
 		return "red outside the diff: " + strings.Join(tests, ", "), model.UnparkFix, nil
@@ -104,15 +108,37 @@ const holdFixExtraSlots = 1
 // hold is never refused (SCENARIOS CH-19, CH-26, CH-28).
 func (s *Scheduler) fixLaneBusy(ctx context.Context, p config.Project, fixes map[model.TaskID]bool,
 	except model.TaskID) (bool, error) {
-	fix, err := s.isHoldFix(ctx, p, except)
-	if err != nil || fix {
-		return false, err
-	}
-	holders, err := s.laneHolders(ctx, p, fixes, except)
+	busy, err := s.laneBusyCheck(ctx, p, fixes)
 	if err != nil {
 		return false, err
 	}
-	return len(holders) >= laneSlots(p), nil
+	return busy(ctx, except)
+}
+
+// laneBusyCheck reads the lane's holders once and answers fixLaneBusy for any task from that snapshot, so one pass
+// ranks its candidates against the same view even when a run ends meanwhile (SCENARIOS CH-22).
+func (s *Scheduler) laneBusyCheck(ctx context.Context, p config.Project,
+	fixes map[model.TaskID]bool) (func(context.Context, model.TaskID) (bool, error), error) {
+	holders, err := s.laneHolders(ctx, p, fixes, "")
+	if err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, except model.TaskID) (bool, error) {
+		fix, err := s.isHoldFix(ctx, p, except)
+		if err != nil || fix {
+			return false, err
+		}
+		return laneFull(holders, except, laneSlots(p)), nil
+	}, nil
+}
+
+// laneFull is true when slots or more of holders, other than except, hold a lane slot.
+func laneFull(holders []model.TaskID, except model.TaskID, slots int) bool {
+	n := len(holders)
+	if slices.Contains(holders, except) {
+		n--
+	}
+	return n >= slots
 }
 
 // isHoldFix is true when task is the fix task of an active ci hold of the project.
@@ -215,11 +241,15 @@ func (s *Scheduler) fixLaneTask(ctx context.Context, p config.Project) (model.Ta
 		return model.Task{}, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
 	}
 	slices.SortStableFunc(ready, func(a, b model.Task) int { return cmp.Compare(a.FixLaneSeq, b.FixLaneSeq) })
+	laneBusy, err := s.laneBusyCheck(ctx, p, fixes)
+	if err != nil {
+		return model.Task{}, false, err
+	}
 	for _, t := range ready {
 		if _, ok := s.picking[t.ID]; ok || !fixes[t.ID] {
 			continue
 		}
-		busy, err := s.fixLaneBusy(ctx, p, fixes, t.ID)
+		busy, err := laneBusy(ctx, t.ID)
 		if err != nil {
 			return model.Task{}, false, err
 		}

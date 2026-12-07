@@ -391,13 +391,14 @@
   queued column of a lane with more than five queued tasks folds into one `+n queued · show` stub; the column head still
   counts them. A lane of a project without open work is one compact row (name, last merge) that expands on click; the
   fold states are remembered. The pipeline is not zoomed (UI-R14b): when it is wider than the page it scrolls sideways under a
-  fixed lane head; node text is at least 12 px. Phone: a chain folds into one row (`Chain · n tasks · next: <title>`) that a tap
+  fixed lane head; node text is at least 12 px. A column without a node or fold in any lane collapses to a 56 px stub
+  with a rotated title (with Needs you and Merging empty the graph is 942 px) and expands with its first node. Phone: a chain folds into one row (`Chain · n tasks · next: <title>`) that a tap
   opens; slots read `n of m slots` or `slots full`; the summary counts `running` and `in gate` apart and names one
   state word and one icon per state; a waiting row shows its reason (UI-R15). The render check runs a large fixture
   (8 projects, about 120 open tasks in one) with a height budget: at 1440x900 every lane head is on the first screen,
   at 390 px the page stays within its budget.
 - Source: the owner-approved web UI review of 2026-12-02 (D1, D4, E4 option c) and phone review (M3, M23, M4), owner
-  addition 2026-12-05. Test: `scripts/render/pipeline.test.js`, `scripts/render/phone.test.js`,
+  addition 2026-12-05. Test: `scripts/render/pipeline.test.js`, `scripts/render/stubs.test.js`, `scripts/render/phone.test.js`,
   `scripts/render/shoot.js` (`pipeline-large`, `pipeline-phone-large`), `internal/api/renderfixture/fixture_test.go`.
   Mark: CHANGES (new).
 
@@ -526,3 +527,27 @@
 - Source: the owner's task fanin-538 (M11, stats view part 2; fanin-285) and the metrics dashboard mockup. Test:
   `scripts/render/stats-drill.test.js`, `internal/api/renderfixture/fixture_test.go` (`TestUIR21_FixtureServesDrill`).
   Mark: CHANGES (new).
+
+**UI-R23**
+- The open queue of a lane with more than five queued tasks is a block of compact rows below the lane's graph rows on
+  the desktop pipeline, grouped by waiting cause: ready, wait on PR limit, in chains, then other kinds alphabetically;
+  each group has a head row with label and count, the labels shared with the fold's reason line. A row is 28 px high
+  (`QROW_H`): task id, then title, no pill. Rows fill 340 px columns top to bottom, then left to right, as many as the
+  visible width holds; within "in chains" a task follows its predecessor, indented per depth up to 3. No edge touches
+  a compact row until it is selected; then its edges are drawn and the drawer opens. Tab runs from the fold through
+  the rows by group, column, row. Five or fewer queued tasks keep their full nodes; the phone layout is unchanged. With
+  the large fixture open at 1440x900 the page stays under 2400 px.
+- Source: the owner's task fanin-524 (2026-12-06). Test: `scripts/render/pipeline.test.js` (`UI-R23 …`),
+  `scripts/render/queue.test.js`. Mark: CHANGES (new).
+
+**UI-R22**
+- Resume, release and project pause or resume are buttons of the web UI, each one function of `actions.js`. The task page
+  and the drawer show at most one primary button (resume for a failed or paused task, release for a dead wait); the
+  other valid actions (cancel of a failed task, further releases) sit behind one "More actions" menu, at least 44 px
+  high on touch. Resume and release carry the optional field "Reason (logged)"; an empty field sends no reason. No
+  button sits on a pipeline node or a Now row. A task in a state without the action shows no button for it. A refused
+  command (409) shows the API's message. Pause and resume of a project sit behind the "⋯" button at the end of the
+  lane head (on the phone at the top of the project card's expanded part); the lane head stays on one line at
+  1440x900, 1024x768 and 390x844.
+- Source: the owner's task fanin-655 and the revisions of 2026-12-05 and 2026-12-06. Test:
+  `scripts/render/owner-actions.test.js`. Mark: CHANGES (new).

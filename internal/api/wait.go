@@ -1,12 +1,16 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 
 	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/store"
 )
 
 func init() { RegisterBuiltin(registerWait) }
@@ -53,7 +57,16 @@ func wait(s *Server, w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, ev := range events {
-			if !ownerOnly || owner.NeedsAttention(ev) {
+			live := true
+			if ownerOnly && owner.NeedsAttention(ev) {
+				if live, err = stillActionable(ctx, src, ev); err != nil {
+					if ctx.Err() == nil {
+						writeOwnerError(s, w, r, fmt.Errorf("read the question of event %d: %w", ev.Seq, err))
+					}
+					return
+				}
+			}
+			if live && (!ownerOnly || owner.NeedsAttention(ev)) {
 				WriteJSON(w, http.StatusOK, eventDTO(ev))
 				return
 			}
@@ -69,4 +82,20 @@ func wait(s *Server, w http.ResponseWriter, r *http.Request) {
 			changed = src.Changed()
 		}
 	}
+}
+
+// stillActionable reports false for a question_asked whose question was closed since; any other event, and a
+// question_asked without a question ID, stays actionable. An unreadable question is an error, not a verdict.
+func stillActionable(ctx context.Context, src Source, ev model.Event) (bool, error) {
+	if ev.Type != model.EventQuestionAsked || ev.Attrs[model.AttrQuestion] == "" {
+		return true, nil
+	}
+	q, err := src.Question(ctx, ev.Attrs[model.AttrQuestion])
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return q.AnsweredAt.IsZero(), nil
 }

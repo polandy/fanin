@@ -128,6 +128,9 @@ type OwnerQuestion struct {
 	Options  []Option
 	// WidenPaths are the globs the worker names on a scope question; the ScopeWiden option adds them.
 	WidenPaths []string
+	// Retryable says a retry can clear the cause the question is about (a transient forge read); fanin auto-answers
+	// only such a question, and never recommends a plain retry or resume for another.
+	Retryable bool
 	// Recommended is the index into Options of the asker's recommendation.
 	Recommended int
 	// TaskRevision is the task's revision when the question was asked; an answer names it (see SCENARIOS OA-9).

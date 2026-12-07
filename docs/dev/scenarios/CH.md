@@ -72,11 +72,15 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
     the target is queued again exactly once (BR-6).
   - Each parked PR has a reason and an unpark trigger: a red outside the diff until its fix merges, a hold until it
     is lifted, anything else (conflict after the nudges, budget, environment, decision) until the owner acts.
+  - Only a PR whose unpark trigger is the owner counts toward `max_parked_prs`; one waiting on a hold or a fix is
+    named in the reason but never raises the ceiling (CH-38).
   - At `max_parked_prs` with a ready task refused for it, no ordinary task starts and the refused task waits with
     the ceiling as its reason. The owner gets one question only while a parked PR waits for the owner (not a hold
     or a red outside the diff) and has no open question of its own; it names those PRs and closes once none is left
     or a PR is unparked. A
-    fix-lane task that parks (paused, `needs_owner` or failed) opens a question that names the chain it blocks.
+    fix-lane task that parks (paused, `needs_owner` or failed) opens a question that names the chain it blocks;
+    the task is read again before the ask, so a task resumed meanwhile (gating, queued) gets none, and a pause
+    already asked about is not asked twice.
   - The answer acts: any option but `Keep waiting` queues a parked fix-lane task for a fresh run (like
     `fanin resume`); `Keep waiting` leaves it as it is, and the same question is not asked again until the task
     changes.
@@ -97,7 +101,8 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 **CH-10**
 - Given: a gating task with a red verdict that needs a fix nudge, and no free slot.
 - Then: the task stays in `gating` and its gate is read again; no queued new task takes the slot that frees first, the
-  returning task does, and it goes `running`. A fix-lane task returns through the extra slot.
+  returning task does, and it goes `running`. A fix-lane task returns through the extra slot. The wait appends one
+  `slot_wait_started` event, not one per re-poll (SF-29).
 - Source: owner decision 2026-12-03. Test: `internal/sched/slots_gating_test.go`. Mark: CHANGES (ADR-0004).
 
 **CH-11**
@@ -285,3 +290,38 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   the worker as in CH-35 or CH-36 (the standing go stays), and the standing go merges the next green head. The status is success when
   there is no clash.
 - Source: owner addition 2026-12-06. Test: `internal/sched/clash_test.go`. Mark: CHANGES (new).
+
+**CH-38**
+- Given: a project at or above `max_parked_prs` parked PRs, some of them waiting on a hold or a fix (a ci hold as in
+  GH-49, a merge hold, a red outside the diff).
+- Then: `model.Admit` counts only the PRs whose unpark trigger is the owner against `max_parked_prs`; the others
+  never raise the ceiling, so a new ordinary task starts while they wait. A task refused at the ceiling has the
+  reason `waits (parked ceiling reached: <owner PRs>; not counted, waiting on a hold or fix: <PRs>)`. The ceiling
+  question and the liveness check consider only the owner-parked PRs. A PR parked only on base checks shows the
+  reason `red only on the base: check:<name>` with the trigger `hold_lifted`.
+- Source: owner task fanin-608 (2026-12-06). Test: `internal/model/pileup_test.go`, `internal/model/liveness_test.go`,
+  `internal/sched/hold_park_test.go`. Mark: CHANGES.
+
+**CH-39**
+- Given: an open fix-lane task of the project (a ci-hold or suspect fix of fanind, or an owner task) and a second
+  task that enters the lane (`task expedite`, `task add --fix-for`) or that fanind would create (suspect fix, ci-hold
+  fix) for the same cause: the same digest cause key, a shared test name or a shared repository file path, read
+  literally from the task's text (a check name alone is no match).
+- Then: the second task does not enter the lane. It stays queued with `duplicate_of` the open task, a
+  `fix_duplicate` event names both, its waiting reason (kind `duplicate`) says so, and a live worker of the open
+  task gets its text as a note. fanind creates no second task of its own for the cause; the open task is the fix
+  task. `task expedite --force` and `task add --fix-for ... --force` enter the lane anyway. When the open task
+  merges its duplicates are cancelled and superseded by it; when it fails or is cancelled, the oldest duplicate
+  enters the lane and the rest wait behind it. An unreadable lane task or cause is an error: the task is not marked
+  a duplicate and the command reports it.
+- Source: owner addition 2026-12-06. Test: `internal/sched/lane_dedupe_test.go`, `internal/store/fixcause_test.go`,
+  `internal/model/fixcause_test.go`, `internal/api/owner_routes_test.go`, `internal/intake/intake_test.go`.
+  Mark: CHANGES (new).
+
+**CH-40**
+- Given: a question that names its recommendation in its text: the parked-PR question (ceiling or fix lane), the
+  stalled-loop question, the deadlock question.
+- Then: its `recommended` option is the one the text recommends (the act option, never "Keep waiting"); text and
+  index come from one constant, so they cannot disagree.
+- Source: owner task fanin-643 (2026-12-06). Test: `internal/sched/recommend_test.go`,
+  `internal/sched/pileup_test.go`. Mark: CHANGES (new).

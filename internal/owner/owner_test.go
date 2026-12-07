@@ -50,6 +50,8 @@ type env struct {
 	st  *store.Store
 	del *fakeDeliverer
 	svc *Service
+	// retryable marks the task_state moves of the helpers as retryable; a test of a cause no retry helps clears it.
+	retryable bool
 }
 
 // parallelTests holds the tests that already run in parallel; a test may build several envs.
@@ -84,7 +86,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatalf("seed: %v", err)
 	}
 	del := &fakeDeliverer{}
-	return &env{st: st, del: del, svc: New(st, del, nil)}
+	return &env{st: st, del: del, svc: New(st, del, nil), retryable: true}
 }
 
 func (e *env) ask(t *testing.T, kind model.QuestionKind, text bool) string {

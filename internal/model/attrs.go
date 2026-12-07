@@ -28,8 +28,16 @@ const (
 	AttrHead = "head"
 	// AttrKind is the kind of a nudge or the class of a question.
 	AttrKind = "kind"
+	// AttrRetryable marks a task_state into an owner wait whose cause a retry can clear; its value is AttrTrue.
+	AttrRetryable = "retryable"
+	// AttrQuestion is the ID of the question a question_asked event opened.
+	AttrQuestion = "question"
+	// AttrTaskRevision is the task revision a question_asked event was raised at.
+	AttrTaskRevision = "task_revision"
 	// AttrAnsweredBy is who answered a question.
 	AttrAnsweredBy = "answered_by"
+	// AttrRunState is the state a run_state event moves its run to.
+	AttrRunState = "state"
 	// AttrHost is the host of a capacity_changed.
 	AttrHost = "host"
 	// AttrSlots is the slot count of a host in a capacity_changed; zero is allowed.
@@ -306,7 +314,9 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventReviewResult: {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}},
 	EventMerged:       {AttrHead: {}},
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds)},
-	EventRunState:     {AttrReason: {values: runReasonValues}},
+	EventRunState:     {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates)},
+	EventTaskState:    {AttrRetryable: {values: []string{AttrTrue}}},
+	EventQueueWaiting: {AttrKind: valueSet(AllWaitKinds)},
 	EventMergeRetried: {AttrAttempt: {integer: true}, AttrReason: valueSet(AllMergeRetryReasons)},
 	EventCapacityChanged: {AttrHost: {}, AttrSlots: {integer: true, zero: true},
 		AttrReachable: {values: []string{"true", "false"}}},
@@ -316,7 +326,8 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventDeployFailed:   {AttrReason: valueSet([]DeployFailure{FailCommand, FailNotRestarted}), AttrFrom: {}},
 	EventDeployed: {AttrReason: waitSpec, AttrFrom: {}, AttrHead: {}, AttrWaitedS: countSpec,
 		AttrSinceMergeS: countSpec},
-	EventQuestionAsked: {AttrKind: valueSet([]QuestionClass{QuestionReal, QuestionArtefact})},
+	EventQuestionAsked: {AttrKind: valueSet([]QuestionClass{QuestionReal, QuestionArtefact}), AttrQuestion: {},
+		AttrTaskRevision: {integer: true, zero: true}},
 	EventQuestionAnswered: {
 		AttrKind:       valueSet([]QuestionClass{QuestionReal, QuestionArtefact}),
 		AttrAnsweredBy: valueSet([]Answerer{AnswererOwner, AnswererOrchestrator, AnswererAuto}),
@@ -367,4 +378,12 @@ func ParseAttrs(t EventType, raw string) (Attrs, error) {
 		return nil, err
 	}
 	return a, nil
+}
+
+// With returns a copy of a with key set to value; a stays unchanged.
+func (a Attrs) With(key, value string) Attrs {
+	out := make(Attrs, len(a)+1)
+	maps.Copy(out, a)
+	out[key] = value
+	return out
 }
