@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -11,6 +12,9 @@ import (
 
 // whichWay is the decision a blocked worker of these tests asks for.
 const whichWay = "which way?"
+
+// unobservedA1 is the violation of a1 whose observer a test removes for good (SCENARIOS WD-16).
+var unobservedA1 = fmt.Sprintf("task a1 (%s): %s", model.TaskNeedsOwner, violationUnwatched)
 
 // blockedOwner starts PR task a1 with an owner channel and has its worker block, so a1 waits on its stuck question.
 func blockedOwner(t *testing.T) (*mergeRig, model.Run, model.OwnerQuestion) {
@@ -101,6 +105,11 @@ func TestNeedsOwnerAlwaysAsked(t *testing.T) {
 			r.s.unwatch(run.ID)
 			r.s.repairs["a1"] = []store.Repair{{Reason: ReconcileUnwatched, N: ReconcileMaxRepairs,
 				At: r.clk.Now(), Looped: true}}
+			r.onViolation = func(v string) {
+				if v != unobservedA1 {
+					t.Errorf("progress invariant: %s", v)
+				}
+			}
 		})
 		r.unchecked.Store(false)
 		r.advance(ReconcileEvery)

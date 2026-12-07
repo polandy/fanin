@@ -175,6 +175,8 @@ type harness struct {
 	onStuck     func(string)
 	// maxSteps bounds the loop steps of one until; zero is untilSteps, negative gives up before the first.
 	maxSteps int
+	// waits counts the loop's waits, each after its progress check.
+	waits atomic.Int64
 	// last is the loop's state at its latest wait, for until's give-up.
 	last atomic.Pointer[loopState]
 	// snap is the store state at the loop's previous wait.
@@ -258,6 +260,7 @@ func (h *harness) start() {
 			h.last.Store(&loopState{now: h.clk.Now(), pass: h.s.reconcileAt, retry: h.s.retryAt, held: maps.Clone(h.s.errHold),
 				armed: armed(), cursor: h.s.cursor, seq: seq, inflight: len(h.s.inflight)})
 			h.checkProgress(ctx)
+			h.waits.Add(1)
 			select {
 			case h.waiting <- struct{}{}:
 			case <-ctx.Done():
