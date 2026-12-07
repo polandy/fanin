@@ -133,7 +133,7 @@ func TestPRHygiene(t *testing.T) {
 
 	errFetch := errors.New("fatal: couldn't find remote ref fix/a1")
 
-	t.Run("PH-5_a_failed_fetch_of_a_PR_merged_outside_fanind_ends_merged_and_runs_the_hook_once", func(t *testing.T) {
+	t.Run("PH-8_a_failed_fetch_of_a_PR_merged_outside_fanind_ends_merged_and_runs_the_hook_once", func(t *testing.T) {
 		merged := greenPR()
 		merged.State, merged.HeadSHA = forge.StateMerged, "m3rg3d"
 		r := prRig(t, mergeConfig(), badHead(), merged)
@@ -161,7 +161,7 @@ func TestPRHygiene(t *testing.T) {
 		}
 	})
 
-	t.Run("PH-5_a_failed_fetch_of_a_PR_closed_unmerged_still_asks_the_owner", func(t *testing.T) {
+	t.Run("PH-8_a_failed_fetch_of_a_PR_closed_unmerged_still_asks_the_owner", func(t *testing.T) {
 		closed := greenPR()
 		closed.State = forge.StateClosed
 		r := prRig(t, mergeConfig(), badHead(), closed)

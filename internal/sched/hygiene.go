@@ -85,7 +85,7 @@ func (s *Scheduler) mergedAfterFail(ctx context.Context, r gate.Reader, target g
 }
 
 // mergedOutsideHook ends the task of a PR merged outside fanind through the merge path, so the record, the post-merge
-// hook and the clean-up are the ones of fanind's own merge (SCENARIOS PH-5).
+// hook and the clean-up are the ones of fanind's own merge (SCENARIOS PH-8).
 func (s *Scheduler) mergedOutsideHook(ctx context.Context, p config.Project, run model.Run, pr int) error {
 	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		return tx.SetTaskState(ctx, run.TaskID, model.TaskGating, MergedOutsideDetail+strconv.Itoa(pr))
