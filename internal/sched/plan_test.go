@@ -36,6 +36,7 @@ type fakePlanner struct {
 }
 
 func (f *fakePlanner) Plan(_ context.Context, req plan.Request) (plan.Result, error) {
+	offLoop("Planner.Plan")
 	f.mu.Lock()
 	f.reqs = append(f.reqs, req)
 	res, err, during := plan.Result{}, f.err, f.during

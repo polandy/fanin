@@ -570,6 +570,10 @@ and are picked up when the project returns. A new `loop: fanin` project must use
 serves and run on the local host; a `fanind` started without any `loop: fanin` project needs a restart to drive
 one.
 
+If the scheduler is busy and does not take the new config within 30 seconds, the reload is refused with
+`scheduler busy, reload not applied` and nothing changes; run `fanin config reload` again. The log line
+`sched: slow loop step` names the phase that held the scheduler.
+
 ## Check the config
 
 `fanin config validate [DIR]` loads the directory (`DIR`, else `--config`, else `$FANIN_CONFIG`) and prints

@@ -61,3 +61,12 @@ with the same validator, swaps the config atomically and records what changed ([
 - Given: a fanind started without a `loop: fanin` project (no scheduler) and a reload that adds one.
 - Then: the reload is refused and names the restart; the rest of the config stays as it was.
 - Source: owner order 2026-12-03. Test: `internal/reload/reload_test.go`. Mark: CHANGES (new).
+
+**CR-11**
+- Given: a reload while the scheduler loop takes no posts (a step blocked on a slow call).
+- Then: `Reconfigure` waits at most `ReloadWait` (30 s, on the injected clock) for the loop to take the config, then
+  refuses it as `ErrLoopBusy` ("scheduler busy, reload not applied"); the live config, the scheduler and the
+  hooks are unchanged, and `fanin config reload` reports the refusal (409, as CR-9). Once the loop took the config,
+  the caller waits for its answer.
+- Source: owner task fanin-692 (2026-12-07). Test: `internal/sched/reconfigure_test.go`,
+  `internal/reload/reload_test.go`. Mark: CHANGES (new).

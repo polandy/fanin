@@ -44,6 +44,7 @@ type fakeWorktrees struct {
 var errCheckedOut = errors.New("error: cannot delete branch checked out at a worktree")
 
 func (f *fakeWorktrees) Prepare(_ context.Context, _ config.Project, t worktree.Tree) error {
+	offLoop("Worktrees.Prepare")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.trees = append(f.trees, t)
@@ -59,6 +60,7 @@ func (f *fakeWorktrees) Prepare(_ context.Context, _ config.Project, t worktree.
 }
 
 func (f *fakeWorktrees) Release(_ context.Context, _ config.Project, path, _ string) error {
+	offLoop("Worktrees.Release")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.released = append(f.released, path)
@@ -79,6 +81,7 @@ func (f *fakeWorktrees) reap(what string) error {
 }
 
 func (f *fakeWorktrees) Remove(_ context.Context, _ config.Project, path string) error {
+	offLoop("Worktrees.Remove")
 	if f.isDirty() {
 		return fmt.Errorf("%w: %s has uncommitted files", worktree.ErrDirty, path)
 	}
@@ -86,10 +89,12 @@ func (f *fakeWorktrees) Remove(_ context.Context, _ config.Project, path string)
 }
 
 func (f *fakeWorktrees) RemoveDetached(_ context.Context, _ config.Project, path string) error {
+	offLoop("Worktrees.RemoveDetached")
 	return f.reap(path)
 }
 
 func (f *fakeWorktrees) DeleteBranch(_ context.Context, _ config.Project, branch string) error {
+	offLoop("Worktrees.DeleteBranch")
 	if f.isDirty() {
 		return errCheckedOut
 	}

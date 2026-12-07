@@ -34,6 +34,7 @@ type fakeHygiene struct {
 }
 
 func (f *fakeHygiene) Tidy(_ context.Context, _ config.Project, _ model.Task, head forge.PR) (hygiene.Report, error) {
+	offLoop("Hygiene.Tidy")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.heads = append(f.heads, head)
@@ -126,8 +127,57 @@ func TestPRHygiene(t *testing.T) {
 		if n := r.events("a1", model.EventWorkerNudged); len(n) != 0 {
 			t.Errorf("nudges = %q, want none", n)
 		}
-		if n := r.f.prReads(); n != 1 {
-			t.Errorf("PR reads = %d, want the head read only", n)
+		if n := r.f.prReads(); n != 2 {
+			t.Errorf("PR reads = %d, want the head read and the state read after the failure", n)
 		}
+	})
+
+	errFetch := errors.New("fatal: couldn't find remote ref fix/a1")
+
+	t.Run("PH-8_a_failed_fetch_of_a_PR_merged_outside_fanind_ends_merged_and_runs_the_hook_once", func(t *testing.T) {
+		merged := greenPR()
+		merged.State, merged.HeadSHA = forge.StateMerged, "m3rg3d"
+		r := prRig(t, mergeConfig(), badHead(), merged)
+		hy := &fakeHygiene{err: errFetch}
+		r.hygiene = hy
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if got := r.lastDetail("a1"); !strings.HasPrefix(got, MergedOutsideDetail) {
+			t.Errorf("task detail = %q, want %q...", got, MergedOutsideDetail)
+		}
+		evs := r.events("a1", model.EventMerged)
+		if diff := cmp.Diff([]string{MergedOutsideDetail + "42"}, evs); diff != "" {
+			t.Errorf("merged events (-want +got):\n%s", diff)
+		}
+		if diff := cmp.Diff([]string{hooked42}, r.log.all()); diff != "" {
+			t.Errorf("merge log, the hook once and no merge (-want +got):\n%s", diff)
+		}
+		if got := r.run(run.ID).State; got != model.RunSucceeded {
+			t.Errorf("run state = %s, want %s", got, model.RunSucceeded)
+		}
+		if got := hy.tidied(); len(got) != 1 {
+			t.Errorf("tidy calls = %d, want 1", len(got))
+		}
+	})
+
+	t.Run("PH-8_a_failed_fetch_of_a_PR_closed_unmerged_still_asks_the_owner", func(t *testing.T) {
+		closed := greenPR()
+		closed.State = forge.StateClosed
+		r := prRig(t, mergeConfig(), badHead(), closed)
+		r.hygiene = &fakeHygiene{err: errFetch}
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		if got := r.lastDetail("a1"); !strings.HasPrefix(got, HygieneFailedDetail+"#42: ") ||
+			!strings.Contains(got, errFetch.Error()) {
+			t.Errorf("task detail = %q, want the hygiene failure with the fetch error", got)
+		}
+		if n := r.events("a1", model.EventMerged); len(n) != 0 {
+			t.Errorf("merged events = %q, want none", n)
+		}
+		r.noMerge()
 	})
 }

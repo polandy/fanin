@@ -3,6 +3,7 @@ package reload
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/sched"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -235,6 +237,19 @@ func TestReload(t *testing.T) {
 		}
 		if _, ok := e.live.Current().Project("alpha"); !ok || e.hook.applied != 0 || len(e.events(t)) != 0 {
 			t.Error("the refused config was applied")
+		}
+	})
+
+	t.Run("CR-11_a_busy_scheduler_refuses_the_reload_and_keeps_the_live_config", func(t *testing.T) {
+		e := newEnv(t)
+		e.sch.err = fmt.Errorf("%w: the loop took no config within 30s", sched.ErrLoopBusy)
+		write(t, e.dir, map[string]string{fileAlpha: strings.Replace(alphaYAML, "max_parallel: 1", "max_parallel: 2", 1)})
+		_, err := e.svc.Reload(t.Context())
+		if !errors.Is(err, ErrRefused) || !errors.Is(err, sched.ErrLoopBusy) {
+			t.Fatalf("Reload = %v, want ErrRefused wrapping sched.ErrLoopBusy", err)
+		}
+		if !strings.Contains(err.Error(), "scheduler busy, reload not applied") || e.alphaMax(t) != 1 {
+			t.Errorf("Reload = %v, max_parallel %d; want the busy refusal and the old live config", err, e.alphaMax(t))
 		}
 	})
 

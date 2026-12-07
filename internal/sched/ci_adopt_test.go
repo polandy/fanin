@@ -22,12 +22,14 @@ type fakeCIFixes struct {
 }
 
 func (f *fakeCIFixes) FixesRed(_ context.Context, _ config.Project, pr int, _ []string) (bool, error) {
+	offLoop("CIFixes.FixesRed")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.fixes[pr], f.err
 }
 
 func (f *fakeCIFixes) Merged(_ context.Context, _ config.Project, pr int) (bool, error) {
+	offLoop("CIFixes.Merged")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.merged[pr], f.err
