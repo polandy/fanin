@@ -120,7 +120,7 @@ func mustLoad(t *testing.T, files map[string]string) (Config, string) {
 	return cfg, dir
 }
 
-// see SCENARIOS ST-4: the project file gives path, host, forge, base and fallback; local is this host;
+// TestLoad covers SCENARIOS ST-4: the project file gives path, host, forge, base and fallback; local is this host;
 // a project value wins over the daemon default, which wins over the schema default.
 func TestLoad(t *testing.T) {
 	cfg, dir := mustLoad(t, baseTree())
@@ -238,7 +238,7 @@ func TestLoad(t *testing.T) {
 	})
 }
 
-// see SCENARIOS MG-12: merge.policy defaults to auto, a project sets go and auto_paths.
+// TestLoadMergePolicyMG12 covers SCENARIOS MG-12: merge.policy defaults to auto, a project sets go and auto_paths.
 func TestLoadMergePolicyMG12(t *testing.T) {
 	cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "merge:\n  policy: go\n" +
 		"  auto_paths: [docs/, \"**/*.md\"]\n"}))
@@ -254,7 +254,7 @@ func TestLoadMergePolicyMG12(t *testing.T) {
 	}
 }
 
-// see SCENARIOS MG-6: merge.trailers end every squash body of the project.
+// TestLoadMergeTrailersMG6 covers SCENARIOS MG-6: merge.trailers end every squash body of the project.
 func TestLoadMergeTrailersMG6(t *testing.T) {
 	cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "merge:\n  trailers: [\"Merged-By: fanind\"]\n"}))
 	alpha, _ := cfg.Project(projAlpha)
@@ -286,7 +286,7 @@ func TestLoadOptionalFilesMayBeMissing(t *testing.T) {
 	}
 }
 
-// see SCENARIOS ST-4 and LN-2: a bad config refuses to start and names the file,
+// TestLoadRefusesABadConfig covers SCENARIOS ST-4 and LN-2: a bad config refuses to start and names the file,
 // the path and the rule.
 func TestLoadRefusesABadConfig(t *testing.T) {
 	alpha := fileAlpha
@@ -439,7 +439,7 @@ func TestLoadSchemasIndependentOfCwd(t *testing.T) {
 	}
 }
 
-// see SCENARIOS FG-1: the redaction key loads, and a pattern that does not compile is a config
+// TestLoadRedaction covers SCENARIOS FG-1: the redaction key loads, and a pattern that does not compile is a config
 // error naming it.
 func TestLoadRedaction(t *testing.T) {
 	good := faninYAML + "redaction:\n  hosts: [ci.example.com]\n  patterns:\n    - {match: 'ticket-(\\d+)', replace: 'T-$1'}\n"
@@ -464,7 +464,7 @@ func TestLoadRedaction(t *testing.T) {
 	}
 }
 
-// see SCENARIOS GH-22: a project lists the check names its PR head must post; an empty name
+// TestRequiredChecks covers SCENARIOS GH-22: a project lists the check names its PR head must post; an empty name
 // is refused.
 func TestRequiredChecks(t *testing.T) {
 	t.Run("GH-22_the_project_lists_required_checks", func(t *testing.T) {
@@ -480,18 +480,6 @@ func TestRequiredChecks(t *testing.T) {
 			t.Fatal("Load = nil error, want the empty required check refused")
 		}
 	})
-}
-
-// see SCENARIOS ST-6: an observe-only host loads and is flagged; a project may not use it.
-func TestLoadObserveHost(t *testing.T) {
-	cfg, _ := mustLoad(t, with(map[string]string{fileHosts: hostsYAML + "  orch:\n    address: orch.example.com\n    observe: true\n"}))
-	if h := cfg.Hosts["orch"]; !h.Observe || h.Address != "orch.example.com" {
-		t.Errorf("orch = %+v, want observe with its address", h)
-	}
-	cfg, _ = mustLoad(t, baseTree())
-	if cfg.Hosts["host-a"].Observe {
-		t.Errorf("host-a observes without the key")
-	}
 }
 
 // TestOwnerPathsFile covers SCENARIOS QL-16: a project names its repo's owner-path list; an absolute path or one
@@ -514,4 +502,18 @@ func TestOwnerPathsFile(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestLoadObserveHost covers SCENARIOS ST-6: an observe-only host loads and is flagged; a project may not use it.
+func TestLoadObserveHost(t *testing.T) {
+	t.Run("ST-6_observe_host_loads_flagged", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(map[string]string{fileHosts: hostsYAML + "  orch:\n    address: orch.example.com\n    observe: true\n"}))
+		if h := cfg.Hosts["orch"]; !h.Observe || h.Address != "orch.example.com" {
+			t.Errorf("orch = %+v, want observe with its address", h)
+		}
+		cfg, _ = mustLoad(t, baseTree())
+		if cfg.Hosts["host-a"].Observe {
+			t.Errorf("host-a observes without the key")
+		}
+	})
 }

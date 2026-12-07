@@ -85,104 +85,114 @@ func names(hosts []wire.Host) []string {
 
 // see SCENARIOS UI-24: no hosts.yaml still shows the daemon's own host with its agents.
 func TestEmptyHostsYamlListsLocal(t *testing.T) {
-	hc := newFakeHC()
-	hc.answers[lsLocal] = answerOne
-	hosts, err := newFleet(t, config.Config{}, hc, clock.NewManual(t0)).Hosts(context.Background())
-	if err != nil {
-		t.Fatalf("Hosts: %v", err)
-	}
-	want := []wire.Host{{Name: config.HostLocal, Label: hostname, Local: true, Workers: []wire.Worker{
-		{Agent: "p-1-r1", Project: "p", Session: "t2", Status: hcrt.StatusWorking, Kind: wire.WorkerManaged, TaskID: "p-1"},
-		{Agent: "owner-pane", Session: "t3", Status: hcrt.StatusBlocked, Kind: wire.WorkerOwner, WaitingOwner: true},
-	}}}
-	if diff := cmp.Diff(want, hosts); diff != "" {
-		t.Errorf("hosts (-want +got):\n%s", diff)
-	}
+	t.Run("UI-24_empty_hosts_yaml_lists_local_with_its_runs", func(t *testing.T) {
+		hc := newFakeHC()
+		hc.answers[lsLocal] = answerOne
+		hosts, err := newFleet(t, config.Config{}, hc, clock.NewManual(t0)).Hosts(context.Background())
+		if err != nil {
+			t.Fatalf("Hosts: %v", err)
+		}
+		want := []wire.Host{{Name: config.HostLocal, Label: hostname, Local: true, Workers: []wire.Worker{
+			{Agent: "p-1-r1", Project: "p", Session: "t2", Status: hcrt.StatusWorking, Kind: wire.WorkerManaged, TaskID: "p-1"},
+			{Agent: "owner-pane", Session: "t3", Status: hcrt.StatusBlocked, Kind: wire.WorkerOwner, WaitingOwner: true},
+		}}}
+		if diff := cmp.Diff(want, hosts); diff != "" {
+			t.Errorf("hosts (-want +got):\n%s", diff)
+		}
+	})
 }
 
 // see SCENARIOS UI-24: local first, then hosts.yaml by name, observe marked.
 func TestRemoteAndObserveHostsFollowLocal(t *testing.T) {
-	hc := newFakeHC()
-	hc.answers[lsLocal] = `{"terminals":[]}`
-	hc.answers[lsBox] = `{"terminals":[{"address":"b1","agent":"claude-code","name":"b-1","state":"live","status":"idle"}]}`
-	hc.answers[lsOrch] = answerOne
-	cfg := config.Config{Hosts: map[string]config.Host{
-		hostOrch: {Name: hostOrch, Address: "o.example.com", Observe: true},
-		hostBox:  {Name: hostBox, Address: "b.example.com"},
-	}}
-	hosts, err := newFleet(t, cfg, hc, clock.NewManual(t0)).Hosts(context.Background())
-	if err != nil {
-		t.Fatalf("Hosts: %v", err)
-	}
-	if diff := cmp.Diff([]string{config.HostLocal, hostBox, hostOrch}, names(hosts)); diff != "" {
-		t.Errorf("order (-want +got):\n%s", diff)
-	}
-	if hosts[1].Observe || !hosts[2].Observe || hosts[1].Local || !hosts[0].Local {
-		t.Errorf("flags: %+v", hosts)
-	}
-	if len(hosts[1].Workers) != 1 || hosts[1].Workers[0].Kind != wire.WorkerOwner {
-		t.Errorf("box workers = %+v, want its one owner session (no run of the daemon lives there)", hosts[1].Workers)
-	}
-	if len(hosts[2].Workers) != 2 {
-		t.Errorf("orch workers = %+v, want 2", hosts[2].Workers)
-	}
+	t.Run("UI-24_remote_and_observe_hosts_follow_local", func(t *testing.T) {
+		hc := newFakeHC()
+		hc.answers[lsLocal] = `{"terminals":[]}`
+		hc.answers[lsBox] = `{"terminals":[{"address":"b1","agent":"claude-code","name":"b-1","state":"live","status":"idle"}]}`
+		hc.answers[lsOrch] = answerOne
+		cfg := config.Config{Hosts: map[string]config.Host{
+			hostOrch: {Name: hostOrch, Address: "o.example.com", Observe: true},
+			hostBox:  {Name: hostBox, Address: "b.example.com"},
+		}}
+		hosts, err := newFleet(t, cfg, hc, clock.NewManual(t0)).Hosts(context.Background())
+		if err != nil {
+			t.Fatalf("Hosts: %v", err)
+		}
+		if diff := cmp.Diff([]string{config.HostLocal, hostBox, hostOrch}, names(hosts)); diff != "" {
+			t.Errorf("order (-want +got):\n%s", diff)
+		}
+		if hosts[1].Observe || !hosts[2].Observe || hosts[1].Local || !hosts[0].Local {
+			t.Errorf("flags: %+v", hosts)
+		}
+		if len(hosts[1].Workers) != 1 || hosts[1].Workers[0].Kind != wire.WorkerOwner {
+			t.Errorf("box workers = %+v, want its one owner session (no run of the daemon lives there)", hosts[1].Workers)
+		}
+		if len(hosts[2].Workers) != 2 {
+			t.Errorf("orch workers = %+v, want 2", hosts[2].Workers)
+		}
+	})
 }
 
 // see SCENARIOS UI-25: an ssh failure marks one host with the error.
 func TestUnreachableHostIsMarkedAndTheRestServed(t *testing.T) {
-	hc := newFakeHC()
-	hc.answers[lsLocal] = answerOne
-	hc.fails[lsBox] = errors.New(errNoSSH)
-	cfg := config.Config{Hosts: map[string]config.Host{hostBox: {Name: hostBox, Address: "b"}}}
-	hosts, err := newFleet(t, cfg, hc, clock.NewManual(t0)).Hosts(context.Background())
-	if err != nil {
-		t.Fatalf("Hosts: %v", err)
-	}
-	if len(hosts) != 2 || hosts[0].Warning != "" || len(hosts[0].Workers) != 2 {
-		t.Fatalf("local = %+v, want it served", hosts)
-	}
-	if !strings.Contains(hosts[1].Warning, errNoSSH) || len(hosts[1].Workers) != 0 {
-		t.Errorf("box = %+v, want the error as warning and no workers", hosts[1])
-	}
-	if got := hc.timeout[lsBox]; got != HostTimeout {
-		t.Errorf("timeout = %s, want %s", got, HostTimeout)
-	}
+	t.Run("UI-25_unreachable_host_is_marked_and_the_rest_served", func(t *testing.T) {
+		hc := newFakeHC()
+		hc.answers[lsLocal] = answerOne
+		hc.fails[lsBox] = errors.New(errNoSSH)
+		cfg := config.Config{Hosts: map[string]config.Host{hostBox: {Name: hostBox, Address: "b"}}}
+		hosts, err := newFleet(t, cfg, hc, clock.NewManual(t0)).Hosts(context.Background())
+		if err != nil {
+			t.Fatalf("Hosts: %v", err)
+		}
+		if len(hosts) != 2 || hosts[0].Warning != "" || len(hosts[0].Workers) != 2 {
+			t.Fatalf("local = %+v, want it served", hosts)
+		}
+		if !strings.Contains(hosts[1].Warning, errNoSSH) || len(hosts[1].Workers) != 0 {
+			t.Errorf("box = %+v, want the error as warning and no workers", hosts[1])
+		}
+		if got := hc.timeout[lsBox]; got != HostTimeout {
+			t.Errorf("timeout = %s, want %s", got, HostTimeout)
+		}
+	})
 }
 
 // see SCENARIOS UI-25: a snapshot inside the TTL asks no host again.
 func TestHostAnswerIsCachedForTheTTL(t *testing.T) {
-	hc := newFakeHC()
-	hc.answers[lsLocal] = answerOne
-	hc.fails[lsBox] = errors.New(errNoSSH)
-	cfg := config.Config{Hosts: map[string]config.Host{hostBox: {Name: hostBox, Address: "b"}}}
-	clk := clock.NewManual(t0)
-	f := newFleet(t, cfg, hc, clk)
-	for range 3 {
+	t.Run("UI-25_host_answer_is_cached_for_the_ttl", func(t *testing.T) {
+		hc := newFakeHC()
+		hc.answers[lsLocal] = answerOne
+		hc.fails[lsBox] = errors.New(errNoSSH)
+		cfg := config.Config{Hosts: map[string]config.Host{hostBox: {Name: hostBox, Address: "b"}}}
+		clk := clock.NewManual(t0)
+		f := newFleet(t, cfg, hc, clk)
+		for range 3 {
+			if _, err := f.Hosts(context.Background()); err != nil {
+				t.Fatalf("Hosts: %v", err)
+			}
+		}
+		if hc.count(lsLocal) != 1 || hc.count(lsBox) != 1 {
+			t.Errorf("calls local=%d box=%d, want 1 each inside the TTL", hc.count(lsLocal), hc.count(lsBox))
+		}
+		clk.Advance(CacheTTL)
 		if _, err := f.Hosts(context.Background()); err != nil {
 			t.Fatalf("Hosts: %v", err)
 		}
-	}
-	if hc.count(lsLocal) != 1 || hc.count(lsBox) != 1 {
-		t.Errorf("calls local=%d box=%d, want 1 each inside the TTL", hc.count(lsLocal), hc.count(lsBox))
-	}
-	clk.Advance(CacheTTL)
-	if _, err := f.Hosts(context.Background()); err != nil {
-		t.Fatalf("Hosts: %v", err)
-	}
-	if hc.count(lsLocal) != 2 || hc.count(lsBox) != 2 {
-		t.Errorf("calls local=%d box=%d, want 2 each after the TTL", hc.count(lsLocal), hc.count(lsBox))
-	}
+		if hc.count(lsLocal) != 2 || hc.count(lsBox) != 2 {
+			t.Errorf("calls local=%d box=%d, want 2 each after the TTL", hc.count(lsLocal), hc.count(lsBox))
+		}
+	})
 }
 
 // see SCENARIOS UI-25: an answer that is no terminal list marks the host.
 func TestHostAnswerIsNotAListIsAnError(t *testing.T) {
-	hc := newFakeHC()
-	hc.answers[lsLocal] = "not json"
-	hosts, err := newFleet(t, config.Config{}, hc, clock.NewManual(t0)).Hosts(context.Background())
-	if err != nil {
-		t.Fatalf("Hosts: %v", err)
-	}
-	if !strings.Contains(hosts[0].Warning, lsLocal) {
-		t.Errorf("warning = %q, want it to name the command", hosts[0].Warning)
-	}
+	t.Run("UI-25_answer_that_is_no_list_marks_the_host", func(t *testing.T) {
+		hc := newFakeHC()
+		hc.answers[lsLocal] = "not json"
+		hosts, err := newFleet(t, config.Config{}, hc, clock.NewManual(t0)).Hosts(context.Background())
+		if err != nil {
+			t.Fatalf("Hosts: %v", err)
+		}
+		if !strings.Contains(hosts[0].Warning, lsLocal) {
+			t.Errorf("warning = %q, want it to name the command", hosts[0].Warning)
+		}
+	})
 }
