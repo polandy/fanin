@@ -22,7 +22,7 @@ func TestBatchedReadsAC7(t *testing.T) {
 				return err
 			}
 		}
-		for _, d := range []string{"first", "second"} {
+		for _, d := range []string{"verdict-1", "verdict-2"} {
 			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: project, TaskID: "a", Detail: d}); err != nil {
 				return err
 			}
@@ -42,7 +42,7 @@ func TestBatchedReadsAC7(t *testing.T) {
 	})
 	t.Run("AC-7_latest_verdicts_of_keeps_the_newest_per_task", func(t *testing.T) {
 		got, err := s.LatestVerdictsOf(ctx, []model.TaskID{"a", "b"})
-		if err != nil || len(got) != 1 || got["a"].Detail != "second" {
+		if err != nil || len(got) != 1 || got["a"].Detail != "verdict-2" {
 			t.Errorf("LatestVerdictsOf = %v, %v; want a's second verdict only", got, err)
 		}
 		if got, err := s.LatestVerdictsOf(ctx, nil); err != nil || len(got) != 0 {
@@ -86,7 +86,7 @@ func TestQueriesCountsReads(t *testing.T) {
 // TestDoneSinceOmitsOlderAC6: see SCENARIOS AC-6. A done task before since is not listed but counted.
 func TestDoneSinceOmitsOlderAC6(t *testing.T) {
 	s, clk := newStore(t)
-	for _, id := range []string{"old", "new"} {
+	for _, id := range []string{"done-old", "done-new"} {
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 			if err := tx.CreateTask(ctx, task(id)); err != nil {
 				return err
@@ -101,7 +101,7 @@ func TestDoneSinceOmitsOlderAC6(t *testing.T) {
 		clk.Advance(2 * lease)
 	}
 	got, omitted, err := s.DoneSince(context.Background(), t0.Add(lease+1), 10)
-	if err != nil || len(got) != 1 || got[0].ID != "new" || omitted != 1 {
-		t.Errorf("DoneSince = %v omitted %d, %v; want new only and 1 omitted", got, omitted, err)
+	if err != nil || len(got) != 1 || got[0].ID != "done-new" || omitted != 1 {
+		t.Errorf("DoneSince = %v omitted %d, %v; want done-new only and 1 omitted", got, omitted, err)
 	}
 }
