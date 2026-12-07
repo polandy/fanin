@@ -46,6 +46,23 @@ An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
   (UP-3).
 - Source: —. Test: `internal/upgrade/upgrade_integration_test.go`. Mark: CHANGES (new).
 
+**UP-7**
+- After health reports the new version, `upgrade.sh` runs the new `fanin --config <dir> doctor` and fails when a
+  `daemon-path` row (the PATH of the unit, HC-18) is FAIL; a doctor that prints nothing fails too. A failed check puts
+  the previous binaries back, restarts the unit, waits until health reports the previous version and exits non-zero
+  naming the PATH check. A rollback whose own health check fails exits with a message that names the unit and says to
+  fix it by hand. A good upgrade keeps `NAME.prev` for the next rollback.
+- Source: —. Test: `internal/upgrade/upgrade_integration_test.go`. Mark: CHANGES (new).
+
+**UP-8**
+- Before the restart `upgrade.sh` reads the ids of runs in a live state (`starting`, `working`, `stalled`,
+  `reported`) from `GET /api/v1/snapshot`. After the health check it polls, with the health timeout and interval,
+  until every one of them is live again; a run that is failed or missing at the timeout fails the check and rolls
+  back as in UP-7, naming the worker adoption check and the runs. With no live run, or no reachable daemon, before the
+  restart the check passes and prints that it was skipped. A snapshot that cannot be read while the daemon answers
+  health installs nothing.
+- Source: —. Test: `internal/upgrade/upgrade_integration_test.go`. Mark: CHANGES (new).
+
 **DP-1**
 - The self-deploy record `state/deploy.json` holds the newest merged commit (`merged`) and the commit last deployed
   (`deployed`). `fanin deploy merged|deployed <state dir> <commit>` writes one field atomically and keeps the other;

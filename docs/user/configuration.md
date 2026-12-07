@@ -147,7 +147,14 @@ as `skip` (off), not as failed.
 hosts:
   host-a:
     address: host-a.example.com     # `local` (this host) is built in; do not list it
+  orchestrator:
+    address: orch.example.com
+    observe: true                   # shown in the Hosts tab only; no project may use it
 ```
+
+An `observe: true` host appears in the fleet view with its agents and load but never takes a worker: a project with
+`host:` set to it is refused at load (rule `host-observe-only`). Use it to show the machine that runs your
+orchestrator agent. The hosts are read through `hc`, so each needs an entry in `hc machine ls`.
 
 ```yaml
 forges:
