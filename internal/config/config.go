@@ -264,6 +264,8 @@ type Project struct {
 	PushVerifyTimeout Duration `yaml:"push_verify_timeout"`
 	// VerifyRun is the opt-in fresh verify run per PR head; nil means the project has none (SCENARIOS VF-1).
 	VerifyRun *VerifyRun `yaml:"verify_run,omitempty"`
+	// Explore is the opt-in scheduled exploration run; nil means the project has none (SCENARIOS EX-1).
+	Explore *Explore `yaml:"explore,omitempty"`
 	// Quality is the project's quality ladder block; nil means the project has none (SCENARIOS QL-1).
 	Quality *Quality `yaml:"quality,omitempty"`
 	// TodoFile is the checklist the picker reads, relative to the checkout; empty means TODO.md (SCENARIOS PK-9).
@@ -304,19 +306,6 @@ type Milestones struct {
 type Permissions struct {
 	// Allow are the Claude Code permission rules fanind approves; every other prompt goes to the owner.
 	Allow []string `yaml:"allow"`
-}
-
-// VerifyRun is a project's verify_run block with the schema defaults applied.
-type VerifyRun struct {
-	// Skill is the directory under .claude/skills/ on the base branch the verify agent runs.
-	Skill string `yaml:"skill"`
-	// RequiredFor are the globs a PR's changed files must match for a verify run to be required.
-	RequiredFor []string `yaml:"required_for"`
-	// Host is the host the run starts on; always local (SCENARIOS VF-3).
-	Host    string   `yaml:"host"`
-	Timeout Duration `yaml:"timeout"`
-	// Model is the verify agent's model; empty means the worker's.
-	Model string `yaml:"model,omitempty"`
 }
 
 // ReviewCheckRender is the review check kind that attaches a CI artifact's screenshots (SCENARIOS OC-10).

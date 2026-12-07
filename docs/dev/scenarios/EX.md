@@ -4,7 +4,7 @@ Scheduled exploration runs ([spec](../spec/explore.md), [ADR-0012](../adr/0012-e
 
 **EX-1**
 - Config: the `explore` block validates. Given an `explore` block with `tool`, `specs`, `schedule`, `time_limit`, `launch`, `cleanup` the load succeeds and defaults fill `schedule`, `time_limit` and `specs`; an unknown key, an unknown `tool`, a bad cron or duration, a missing `launch` or `cleanup`, or `explore` under `defaults` fails the load naming the key, the value and the fix.
-- Source: issue #179. Test: —. Mark: CHANGES (explore).
+- Source: issue #179. Test: `internal/config/explore_test.go` `TestLoadExploreEX1`, `TestLoadExploreRefusedEX1`. Mark: CHANGES (explore).
 
 **EX-2**
 - `config effective` prints `explore` with its defaults. A project that sets the block prints it with the defaults filled in; one that does not prints nothing and has no timer.
