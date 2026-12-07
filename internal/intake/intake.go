@@ -78,6 +78,17 @@ type TaskRequest struct {
 type Service struct {
 	cfg config.Source
 	st  *store.Store
+	// tracked lists a project's tracked files for the bracket check of allowed_paths; nil skips the check.
+	tracked TrackedFiles
+}
+
+// TrackedFiles lists the files git tracks in p's checkout, repo-relative.
+type TrackedFiles func(ctx context.Context, p config.Project) ([]string, error)
+
+// WithTracked sets the lister behind the bracket check of allowed_paths (SCENARIOS SC-13) and returns s.
+func (s *Service) WithTracked(f TrackedFiles) *Service {
+	s.tracked = f
+	return s
 }
 
 // New returns a Service over st that validates against cfg's current config on every call; a Config value is a
@@ -170,6 +181,9 @@ func (r TaskRequest) Validate(cfg config.Config) (config.Project, error) {
 // Enqueue validates r and queues it as a task in one transaction; nothing is queued on an error.
 func (s *Service) Enqueue(ctx context.Context, r TaskRequest) (model.Task, error) {
 	var id model.TaskID
+	if err := s.checkBrackets(ctx, r); err != nil {
+		return model.Task{}, err
+	}
 	err := s.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		var err error
 		id, err = Queue(ctx, tx, s.cfg.Current(), r)
@@ -179,6 +193,25 @@ func (s *Service) Enqueue(ctx context.Context, r TaskRequest) (model.Task, error
 		return model.Task{}, err
 	}
 	return s.st.Task(ctx, id)
+}
+
+// checkBrackets refuses an allowed_paths entry whose unescaped bracket matches no tracked file of the project.
+func (s *Service) checkBrackets(ctx context.Context, r TaskRequest) error {
+	if s.tracked == nil || !slices.ContainsFunc(r.AllowedPaths, func(p string) bool { return strings.ContainsAny(p, "[]") }) {
+		return nil
+	}
+	p, ok := s.cfg.Current().Project(r.Project)
+	if !ok || p.Host != config.HostLocal {
+		return nil
+	}
+	files, err := s.tracked(ctx, p)
+	if err != nil {
+		return fmt.Errorf("intake: list the tracked files of %s to check allowed_paths: %w", r.Project, err)
+	}
+	if err := scope.CheckBrackets(r.AllowedPaths, files); err != nil {
+		return fmt.Errorf("%w: allowed_paths: %w", ErrInvalid, err)
+	}
+	return nil
 }
 
 // Queue validates r against cfg and creates its task inside tx, so a caller can queue several tasks in one
