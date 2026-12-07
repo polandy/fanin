@@ -127,7 +127,7 @@ and shows the dot at scale 1; the controller skips settle. On a phone the mark s
 
 ## As built
 
-- Units are `vmin`, not the mockup's container units; the narrow layout switches at `max-width: 480px`.
+- Units are `vmin`, not the mockup's container units; the narrow layout switches at `max-width: 600px` (`NARROW_MAX_W`).
 - `createSplash` also takes `main`, the element that gets `aria-busy` on the hand-over; `app.js` clears it in
   `refresh()` (data) and on a failed read.
 - No shift needs three rules the app lacked: `nav a` has a transparent bottom border (the active link added 2 px to the

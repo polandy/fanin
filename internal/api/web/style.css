@@ -690,7 +690,7 @@ main[aria-busy="true"]::after { content: "Loading the snapshot…"; color: var(-
 .splash svg { display: block; overflow: visible; }
 .splash .mk { width: min(26vmin, 120px); height: auto; }
 .splash .wm { height: min(13vmin, 60px); width: auto; }
-@media (max-width: 480px) { .splash .row { flex-direction: column; } .splash .mk { width: 34vmin; } .splash .wm { height: 11vmin; } }
+@media (max-width: 600px) { .splash .row { flex-direction: column; } .splash .mk { width: 34vmin; } .splash .wm { height: 11vmin; } }
 .mk .w, .mk .dot { transform-box: view-box; transform-origin: 46px 32px; }
 .mk .w, .wm path { fill: var(--mark); }
 .mk .dot { fill: var(--brand-amber); }
