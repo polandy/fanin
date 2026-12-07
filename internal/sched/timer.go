@@ -244,10 +244,10 @@ func (s *Scheduler) fire(ctx context.Context, p config.Project, t store.Timer) e
 		if due := act.Add(limit); due.After(now) {
 			s.logFor(p.Name, task.ID, run.ID).InfoContext(ctx, "sched: stall spared: recent activity",
 				"agent", run.Worker.Agent)
+			if w := s.watched[run.ID]; w != nil && w.heldInBackground(now) {
+				return s.rearm(ctx, t, due, sparedProgress(p.Name, run, model.ProgressStallSparedBG))
+			}
 			return s.rearm(ctx, t, due, nil)
-		}
-		if err := s.rearm(ctx, t, now.Add(limit), nil); err != nil {
-			return err
 		}
 		busy, err := s.busyReason(ctx, task.ID, run)
 		if err != nil {
@@ -256,7 +256,10 @@ func (s *Scheduler) fire(ctx context.Context, p config.Project, t store.Timer) e
 		if busy != "" {
 			s.logFor(p.Name, task.ID, run.ID).InfoContext(ctx, "sched: stall spared: "+busy,
 				"agent", run.Worker.Agent)
-			return nil
+			return s.rearm(ctx, t, now.Add(limit), sparedProgress(p.Name, run, model.ProgressStallSparedPrefix+busy))
+		}
+		if err := s.rearm(ctx, t, now.Add(limit), nil); err != nil {
+			return err
 		}
 		waits, err := s.waitsOnOwner(ctx, run, act)
 		if err != nil {
@@ -275,6 +278,16 @@ func (s *Scheduler) fire(ctx context.Context, p config.Project, t store.Timer) e
 		return s.stall(ctx, p, run.ID, detail, model.StallNoHeartbeat, "")
 	}
 	return s.fireTimeout(ctx, p, t, task, run, act)
+}
+
+// sparedProgress appends the progress event of a spared stall, so the stuck budget and the loop count it as
+// progress; detail names the reason.
+func sparedProgress(project string, run model.Run, detail string) func(context.Context, *store.Tx) error {
+	return func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventProgress, Project: project, TaskID: run.TaskID,
+			RunID: run.ID, Detail: detail})
+		return err
+	}
 }
 
 // activity is the newest sign of work of run: its start, a progress event, a telemetry heartbeat (SCENARIOS OB-16),
