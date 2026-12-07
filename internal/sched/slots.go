@@ -32,15 +32,15 @@ func (s *Scheduler) load(ctx context.Context, p config.Project) (load, error) {
 		return l, fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
 	}
 	for _, t := range tasks {
-		// a queued or ended task's live run still holds its slot until the reaper or its next spawn ends it
-		passive := t.State.Terminal() || t.State == model.TaskQueued
+		if t.State.Terminal() {
+			continue // its live run's slot comes from EndedTaskSlots below
+		}
+		// a queued task's live run still holds its slot until its next spawn ends it
+		passive := t.State == model.TaskQueued
 		if !passive {
 			l.taken = append(l.taken, t.Title)
 		}
 		runs, err := s.d.Store.Runs(ctx, t.ID)
-		if err != nil && t.State.Terminal() {
-			continue // CreateRun refuses a start on a slot it cannot prove free
-		}
 		if err != nil {
 			return l, fmt.Errorf("sched: read the runs of %s: %w", t.ID, err)
 		}
@@ -56,6 +56,13 @@ func (s *Scheduler) load(ctx context.Context, p config.Project) (load, error) {
 				l.slots++
 			}
 		}
+	}
+	ended, err := s.d.Store.EndedTaskSlots(ctx, p.Name)
+	if err != nil {
+		return l, fmt.Errorf("sched: read the slots of the ended tasks of %s: %w", p.Name, err)
+	}
+	for _, slot := range ended {
+		l.used[slot] = true
 	}
 	for _, r := range s.picking {
 		if r.project == p.Name {

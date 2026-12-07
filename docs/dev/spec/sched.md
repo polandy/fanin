@@ -58,7 +58,10 @@ live run of a task that waits on the owner (`needs_owner` or `paused`) keeps its
 slot, so a blocked task never starves the queue (AW-30); a run the owner resumes counts again, even past
 `max_parallel`. So does the run of a task in `gating` or `post_merge` (or with a merge in flight): the worker is
 idle while CI, review and merge run, so it takes no slot and the next queued task starts (CH-9). A new run starts
-once fewer than `max_parallel` count and gets the lowest number no live run or picker has.
+once fewer than `max_parallel` count and gets the lowest number no live run or picker has. The live run of a queued
+or ended task counts against no slot but keeps its number until its worker is closed, so no other run takes it. A task
+has one live run: a start cancels the task's earlier live runs and closes their workers, and the store refuses a run
+on a slot another live run of the project holds (SP-31). An unreadable run is an error, never a free slot.
 
 A gate return (`gating` to `running`: a fix, review, conflict or regate nudge, or a diagnosis run) is a start and
 needs a free slot (CH-10). Without one, `redPR` leaves the task in `gating`, remembers it in `awaitSlot` and arms a
