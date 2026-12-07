@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/polandy/fanin/internal/digest"
 	"github.com/polandy/fanin/internal/model"
@@ -67,6 +68,59 @@ func TestBlockedEnvBroken(t *testing.T) {
 		}
 		r.until(r.runIn(run.ID, model.RunCanceled))
 		r.checkStuck(r.stuckQuestion("a1"), []string{owner.StuckResume, owner.StuckCancel}, "go is missing")
+	})
+}
+
+// restartDrain records a drain_started event, the daemon's restart mark, at the current clock time.
+func (h *harness) restartDrain() {
+	h.t.Helper()
+	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventDrainStarted, Detail: DrainStartedDetail})
+		return err
+	})
+}
+
+func TestBlockedEnvBrokenDaemonRestart(t *testing.T) {
+	envBroken := model.Result{Kind: model.ResultBlocked, Reason: model.ReasonEnvBroken, Text: "fanind refuses connections"}
+	t.Run("BR-7_env_broken_in_a_restart_window_is_resumed_once_then_pauses", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.start()
+		run := r.startPR("a1", "")
+		r.advance(time.Minute)
+		r.restartDrain()
+		r.report(run, envBroken)
+		r.until(r.runIn(run.ID, model.RunCanceled))
+		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
+		resumed := r.events("a1", model.EventTaskResumed)
+		if len(resumed) != 1 || !strings.HasPrefix(resumed[0], RestartResumeDetail) {
+			t.Fatalf("task_resumed details = %q, want one starting %q", resumed, RestartResumeDetail)
+		}
+		run2 := r.run(RunID("a1", 2))
+		r.advance(time.Minute)
+		r.restartDrain()
+		r.report(run2, envBroken)
+		r.until(r.taskIn("a1", model.TaskPaused))
+		want := PausedDetail + run2.Worker.Agent + ": " + string(model.ReasonEnvBroken) + ": " + envBroken.Text
+		if got := r.lastDetail("a1"); got != want {
+			t.Errorf("task detail = %q, want %q", got, want)
+		}
+		if n := len(r.events("a1", model.EventTaskResumed)); n != 1 {
+			t.Errorf("task_resumed events = %d, want still 1", n)
+		}
+	})
+	t.Run("BR-7_env_broken_without_a_restart_in_the_run_still_pauses", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.start()
+		r.restartDrain()
+		r.advance(time.Minute)
+		run := r.startPR("a1", "")
+		r.report(run, envBroken)
+		r.until(r.taskIn("a1", model.TaskPaused))
+		if n := len(r.events("a1", model.EventTaskResumed)); n != 0 {
+			t.Errorf("task_resumed events = %d, want 0", n)
+		}
 	})
 }
 
