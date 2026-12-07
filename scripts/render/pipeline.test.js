@@ -31,6 +31,13 @@ test('UI-12 one lane per project in snapshot order, a project with nothing has n
   assert.ok(L.lanes[1].y >= L.lanes[0].y + L.lanes[0].h, 'lanes do not overlap');
 });
 
+test('UI-R12 layout reports the projects without a lane as idle, in snapshot order', () => {
+  const L = Pipeline.layout(snapOf(['x', 'a', 'y', 'z'], [task('a1', 'a', 'running')]));
+  assert.deepStrictEqual(L.lanes.map((l) => l.project), ['a']);
+  assert.deepStrictEqual(L.idle, ['x', 'y', 'z']);
+  assert.deepStrictEqual(Pipeline.layout(snapOf(['a'], [task('a1', 'a', 'running')])).idle, []);
+});
+
 test('UI-12 a node sits in the column of its stage', () => {
   const L = Pipeline.layout(snapOf(['p'], [task('q', 'p', 'queued'), task('o', 'p', 'needs_owner'), task('r', 'p', 'running'),
     task('g', 'p', 'gating'), task('m', 'p', 'post_merge')]));

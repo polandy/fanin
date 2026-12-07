@@ -306,6 +306,7 @@ export const Pipeline = (() => {
   // layout turns a snapshot into lanes, nodes and edges. opts.doneOpen is the set of projects whose done tasks are
   // unfolded, opts.queuedOpen the projects whose queued column is unfolded (it folds above QUEUED_FOLD_MIN tasks)
   // and opts.idleOpen the projects without open work that are shown as a full lane instead of one compact row.
+  // L.idle names the projects without a lane, in snapshot order; the views list them as one row.
   // opts.width is the visible width the columns of an open queue fit into (default: the canvas width).
   function layout(snap, opts) {
     const doneOpen = (opts && opts.doneOpen) || new Set();
@@ -314,6 +315,7 @@ export const Pipeline = (() => {
     const backlogOpen = (opts && opts.backlogOpen) || new Set();
     const { byId, done } = nodesOf(snap);
     const lanes = [];
+    const idle = [];
     const nodes = [];
     const pos = new Map();
     let hiddenQueued = 0;
@@ -324,7 +326,10 @@ export const Pipeline = (() => {
       const all = mine.filter((t) => stageOf(t) !== BACKLOG_STAGE);
       const d = { ...(done.get(project) || { count: 0, ids: [], last: '' }) };
       for (const m of snap.merged_today || []) if (m.project === project && m.merged_at > d.last) d.last = m.merged_at;
-      if (all.length === 0 && backlog.length === 0 && d.count === 0 && !d.last) continue;
+      if (all.length === 0 && backlog.length === 0 && d.count === 0 && !d.last) {
+        idle.push(project);
+        continue;
+      }
       if (all.length === 0 && backlog.length === 0 && !idleOpen.has(project)) {
         lanes.push({ project, y, h: COMPACT_H, rows: 0, doneCount: d.count, doneOpen: false, compact: true, lastMerge: d.last, queue: null });
         y += COMPACT_H;
@@ -427,7 +432,9 @@ export const Pipeline = (() => {
     const cols = COLUMNS.map((c) => ({ ...c, x: colX[c.key], w: colW[c.key], stub: !used.has(c.key),
       count: c.key === DONE_STAGE ? [...done.values()].reduce((s, v) => s + v.count, 0)
         : nodes.filter((n) => !n.fold && n.col === c.key).length + (c.key === 'queued' ? hiddenQueued : 0) }));
-    return { W, H: y, cols, lanes, nodes, edges, byId };
+    const idleY = y;
+    if (idle.length) y += COMPACT_H;
+    return { W, H: y, idleY, cols, lanes, idle, nodes, edges, byId };
   }
 
   // edgePath is the SVG path of a wait from the waiting node to its dependency; pos maps a node id to its measured
