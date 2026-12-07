@@ -1,12 +1,15 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"testing"
 
 	"github.com/polandy/fanin/internal/api/wire"
@@ -45,6 +48,17 @@ func newProxyEnv(t *testing.T, tp *TrustedProxy) *env {
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	return &env{st: st, srv: srv, reg: reg}
+}
+
+const (
+	proxySecretHeader = "X-Proxy-Secret"
+	proxySecret       = "s3cret-from-the-proxy"
+)
+
+func trustingWithSecret(p netip.Prefix) *TrustedProxy {
+	tp := trusting(p)
+	tp.SecretHeader, tp.Secret = proxySecretHeader, proxySecret
+	return tp
 }
 
 func trusting(p netip.Prefix) *TrustedProxy {
@@ -218,6 +232,107 @@ func TestNewRefusesABadTrustedProxy(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := New(Config{Source: storetest.Open(t, clock.NewManual(t0)), OwnerToken: ownerToken,
 				Clock: clock.NewManual(t0), Registry: NewRegistry(), TrustedProxy: &tc.tp})
+			if !errors.Is(err, ErrBadTrustedProxy) {
+				t.Errorf("New = %v, want ErrBadTrustedProxy", err)
+			}
+		})
+	}
+}
+
+// TestProxySecret: with a secret configured, peer, user and secret must all match, see SCENARIOS PA-6.
+func TestProxySecret(t *testing.T) {
+	user := map[string]string{proxyUserHeader: proxyUser}
+	with := func(secret string) map[string]string {
+		return map[string]string{proxyUserHeader: proxyUser, proxySecretHeader: secret}
+	}
+	for _, tc := range []struct {
+		name string
+		tp   *TrustedProxy
+		hdr  map[string]string
+	}{
+		{"PA-6_right_peer_and_user_without_the_secret", trustingWithSecret(loopback), user},
+		{"PA-6_blank_secret", trustingWithSecret(loopback), with("")},
+		{"PA-6_wrong_secret", trustingWithSecret(loopback), with("wrong")},
+		{"PA-6_prefix_of_the_secret", trustingWithSecret(loopback), with(proxySecret[:5])},
+		{"PA-6_secret_from_a_peer_outside_the_cidrs", trustingWithSecret(elsewhere), with(proxySecret)},
+		{"PA-6_secret_without_the_user", trustingWithSecret(loopback), map[string]string{proxySecretHeader: proxySecret}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newProxyEnv(t, tc.tp)
+			resp := e.do(t, http.MethodPost, pausePath, "", tc.hdr)
+			if resp.StatusCode != http.StatusUnauthorized {
+				t.Fatalf("status = %d (%s), want 401", resp.StatusCode, resp.Body)
+			}
+			if got := e.pauseActors(t); len(got) != 0 {
+				t.Errorf("actors = %q; a refused command changed the store", got)
+			}
+		})
+	}
+	t.Run("PA-6_whoami_names_no_user_without_the_secret", func(t *testing.T) {
+		e := newProxyEnv(t, trustingWithSecret(loopback))
+		resp := e.do(t, http.MethodGet, whoamiPath, "", with("wrong"))
+		var got wire.WhoAmI
+		if err := json.Unmarshal(resp.Body, &got); err != nil {
+			t.Fatalf("decode %s: %v", resp.Body, err)
+		}
+		if got != (wire.WhoAmI{}) {
+			t.Errorf("whoami = %+v, want empty", got)
+		}
+	})
+	t.Run("PA-6_a_refusal_is_logged_without_the_value", func(t *testing.T) {
+		logs := &bytes.Buffer{}
+		st := storetest.Open(t, clock.NewManual(t0))
+		reg := NewRegistry()
+		RegisterBuiltins(reg)
+		h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clock.NewManual(t0), Registry: reg,
+			Projects: fixed(configured), Owner: owner.New(st, &recordingDeliverer{}, nil),
+			TrustedProxy: trustingWithSecret(loopback), Logger: slog.New(slog.NewTextHandler(logs, nil))})
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+		srv := httptest.NewServer(h)
+		t.Cleanup(srv.Close)
+		e := &env{st: st, srv: srv, reg: reg}
+		e.do(t, http.MethodPost, pausePath, "", with("wrong-value-9"))
+		out := logs.String()
+		if !strings.Contains(out, proxySecretHeader) {
+			t.Errorf("log %q does not name the header %s", out, proxySecretHeader)
+		}
+		for _, leak := range []string{"wrong-value-9", proxySecret} {
+			if strings.Contains(out, leak) {
+				t.Errorf("log %q leaks %q", out, leak)
+			}
+		}
+	})
+	t.Run("PA-6_the_owner_token_still_works", func(t *testing.T) {
+		e := newProxyEnv(t, trustingWithSecret(loopback))
+		resp := e.do(t, http.MethodPost, pausePath, ownerToken, nil)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("status = %d (%s), want 200", resp.StatusCode, resp.Body)
+		}
+	})
+	t.Run("PA-6_right_peer_user_and_secret_is_accepted", func(t *testing.T) {
+		e := newProxyEnv(t, trustingWithSecret(loopback))
+		resp := e.do(t, http.MethodPost, pausePath, "", with(proxySecret))
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("status = %d (%s), want 200", resp.StatusCode, resp.Body)
+		}
+		if got := e.pauseActors(t); len(got) != 1 || got[0] != proxyUser {
+			t.Errorf("actors = %q, want [%q]", got, proxyUser)
+		}
+	})
+}
+
+func TestNewRefusesAHalfSetProxySecret(t *testing.T) {
+	for _, tc := range []struct{ name, header, secret string }{
+		{"PA-6_header_without_secret", proxySecretHeader, ""},
+		{"PA-6_secret_without_header", "", proxySecret},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tp := trusting(elsewhere)
+			tp.SecretHeader, tp.Secret = tc.header, tc.secret
+			_, err := New(Config{Source: storetest.Open(t, clock.NewManual(t0)), OwnerToken: ownerToken,
+				Clock: clock.NewManual(t0), Registry: NewRegistry(), TrustedProxy: tp})
 			if !errors.Is(err, ErrBadTrustedProxy) {
 				t.Errorf("New = %v, want ErrBadTrustedProxy", err)
 			}
