@@ -163,13 +163,22 @@ func (s *Scheduler) afterScan(ctx context.Context, p config.Project, h runtime.R
 		}
 		return s.nudge(ctx, p, run, name, func(b *model.Budget) { b.SecureNudges++ })
 	}
-	cause := NoStatus
+	cause, keep := NoStatus, unpushed != unpushedNone
 	if screen.UnsentInput(ev.Tail) {
-		cause = MessageNotSubmitted
+		cause, keep = MessageNotSubmitted, true
+	}
+	task, err := s.d.Store.Task(ctx, run.TaskID)
+	if err != nil {
+		return fmt.Errorf("sched: read task %s for its stuck question: %w", run.TaskID, err)
+	}
+	var attrs model.Attrs
+	if keep || task.PR != 0 {
+		attrs = model.Attrs{model.AttrResume: model.AttrTrue}
 	}
 	detail := fmt.Sprintf("%s%s: %s; unpushed: %s; tail: %s", BlockedDetail, run.Worker.Agent, cause, unpushed,
 		model.CapField(ev.LastWords))
-	return s.toOwner(ctx, p, run, model.TaskNeedsOwner, detail)
+	_, err = s.toOwnerWith(ctx, p, run, model.TaskNeedsOwner, attrs, fixedDetail(detail))
+	return err
 }
 
 // logReader reads a log tail for a nudge off the loop's goroutine; "" leaves the log out.

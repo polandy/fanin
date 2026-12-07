@@ -49,7 +49,7 @@ func TestNoStatusRecommendation(t *testing.T) {
 	t.Run("AW-48_unpushed_commits_recommend_resume", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
-		h.up.commits = []string{"abc123 add the parser"}
+		h.up.commits = []string{"9f8e7d keep this work"}
 		h.start()
 		run := h.startOwner("a1")
 		agent := run.Worker.Agent

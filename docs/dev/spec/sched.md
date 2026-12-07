@@ -299,6 +299,8 @@ its run before any ladder step; a failed Enter or text still there takes the lad
      after it sends a PR task one `nudge-secured` and keeps it working, without using `nudge-pushed`.
   4. The task moves to `needs_owner` with `blocked <agent>: no status; unpushed: <commits|none|unknown>; tail:
      <last words>`. Its timers are disarmed, and the pane stays open.
+     The question recommends `resume` when the task has a PR, commits are unpushed or unknown, or the tail shows unsent
+     input, else `cancel` (AW-48).
 
   A run that ends without `fanin_report` or `result.json` takes the same path: its worker goes idle unreported.
 - **Tail (AW-12).** Each `idle` or quiet `stalled` event stores its `Tail` on the run (`Tx.SetRunTail`), and the

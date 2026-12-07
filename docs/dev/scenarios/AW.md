@@ -404,3 +404,10 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   refused or reset for the whole window. The worker prompt says a short outage is expected and to retry, never to
   report `blocked` for it.
 - Source: owner addition 2026-12-07 (fanin-695). Test: `pkg/faninmcp/retry_test.go`. Mark: CHANGES (C-LOOP)
+
+**AW-48**
+- Given: a worker that stopped without a result (AW-11) and the ladder is spent.
+- Then: the stuck question recommends `resume` when work is at stake: the task has an open PR, commits are unpushed or
+  cannot be listed, or the pane tail shows unsent input (the Enter of AW-44 was already tried). It recommends `cancel`
+  only when there is nothing to keep. The task_state carries `resume`, so the recommendation holds (OA-25, GH-53).
+- Source: owner addition 2026-12-07 (fanin-712). Test: `internal/sched/keep_work_test.go`. Mark: NEW.
