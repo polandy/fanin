@@ -173,7 +173,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err := recordCapacity(ctx, st, cfg, log); err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
-	if err := startStats(ctx, st, log, nil); err != nil {
+	if err := startStats(ctx, st, d.clock, log, nil); err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
 	host, err := os.Hostname()

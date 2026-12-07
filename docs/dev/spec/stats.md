@@ -24,11 +24,23 @@ events, its run rows and its ledger rows; it reads no clock and no store.
 `stats_state(last_seq, facts_version)` is one row. `Store.UpdateStats` re-derives every task with an event after
 `last_seq` (all events of the task, not only the new ones, so the update equals a rebuild) and moves the watermark to
 the last event, in the same transaction as the facts. Worker-phase ledger rows are booked without an event, so a trigger
-on `token_usage` marks the task in `stats_dirty`; `UpdateStats` re-derives those tasks too and clears the marks in the
-same transaction. A cost backfill that re-prices rows marks them the same way. A failed update leaves facts and watermark as they were.
+on `token_usage` adds a mark for the task to `stats_dirty` (one row per change, with a growing `id`); `UpdateStats`
+re-derives those tasks too and clears the marks it read, up to that `id`, in the same transaction. A cost backfill that
+re-prices rows marks them the same way. A failed update leaves facts and watermark as they were.
 A stored version other than `stats.FactsVersion` makes `UpdateStats` rebuild; the migration seeds version 0, so a
 database from before this feature is backfilled at its first start. fanind runs `UpdateStats` at start, where an
-error stops the start, and after each committed transition (`Store.Changed`), with no timer.
+error stops the start, and after committed transitions (`Store.Changed`), with no timer while nothing commits.
+
+The store has one write connection, which the scheduler's transitions share. An update therefore never derives on it
+(SF-35): it reads the watermark, the events, the ledger and the stored facts on a second, query-only connection in one
+read transaction (a WAL snapshot), computes the task, run, slot and hourly rows there, and only then takes the write
+connection for one short transaction that replaces those rows and moves the watermark. That transaction first checks
+that `stats_state` still holds what the snapshot read; when another update or a rebuild moved it meanwhile, nothing is
+written and the update fails with `ErrStatsMoved` (the next commit derives again). Events and ledger marks committed
+after the snapshot stay above the watermark or the cleared marks, so the next update picks them up. fanind runs at
+most one update per `statsMinInterval` (10 s); commits within it share one update (SF-36). Each update reports its
+derive time, its wait for the write connection and its write time; fanind logs them at debug and warns when the
+wait plus the write exceed one second.
 
 ## Rebuild
 
@@ -51,7 +63,7 @@ when they differ from the host's last event. There is no reachability probe yet,
 a probe only has to call `Store.RecordCapacity`.
 
 `slot_hourly(hour, host, busy_seconds, available_seconds, unreachable_seconds)` is derived by `stats.SlotHours` from
-the capacity events and the held spans of `slot_spans`, in the transaction of `UpdateStats`, up to the time of the last
+the capacity events and the held spans of `slot_spans`, in the update of `UpdateStats`, up to the time of the last
 event (`stats_state.slot_horizon`). Busy is the time a run held a slot on the host (SF-32), available the time the
 slots existed, so utilisation is `sum(busy) / sum(available)` over any window and host set. Unreachable time stays in available and is
 also kept as `unreachable_seconds`. A held span counts to its end, an open one to the horizon, and a host has no
@@ -95,7 +107,7 @@ last report), slot metrics (by host, no project) in their hour. Percentiles are 
 `task_facts` at query time.
 
 `UpdateStats` recomputes the hourly rows from the creation hour of each re-derived task and from the hour the slot
-rows were recomputed from, in the same transaction; a rebuild recomputes everything not yet compacted. Rows do not
+rows were recomputed from, in the same update; a rebuild recomputes everything not yet compacted. Rows do not
 depend on the order of updates.
 
 Retention (owner decision of 2026-12-02): facts and CI runs 400 days (`stats.FactsRetention`, `model.CIRetention`),

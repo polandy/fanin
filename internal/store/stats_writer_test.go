@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/polandy/fanin/internal/clock"
@@ -133,4 +134,46 @@ func TestStatsUpdateLeavesTheWriterFree(t *testing.T) {
 			t.Errorf("UpdateStats after the failure = %+v, %v; want both tasks", res, err)
 		}
 	})
+}
+
+// TestStatsWriteFailures covers SCENARIOS SF-35: a write the store refuses fails the update, names what it could
+// not write and leaves the watermark.
+func TestStatsWriteFailures(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct{ name, deny, want string }{
+		{"clear_run_facts", "BEFORE DELETE ON run_facts", "clear the run_facts"},
+		{"task_facts", "BEFORE INSERT ON task_facts", "write the facts of task"},
+		{"run_facts", "BEFORE INSERT ON run_facts", "write the run facts"},
+		{"clear_slot_hourly", "BEFORE DELETE ON slot_hourly", "clear the slot_hourly rows"},
+		{"write_slot_hours", "BEFORE INSERT ON slot_hourly", "write the slot hour"},
+		{"write_class_hours", "BEFORE INSERT ON slot_class_hourly", "slot hour"},
+		{"slot_horizon", "BEFORE UPDATE OF slot_horizon ON stats_state", "move the slot horizon"},
+		{"clear_stats_hourly", "BEFORE DELETE ON stats_hourly", "clear the hourly rollup"},
+		{"stats_hourly", "BEFORE INSERT ON stats_hourly", "rollup of"},
+		{"stats_dirty", "BEFORE DELETE ON stats_dirty", "clear the tasks marked"},
+		{"watermark", "BEFORE UPDATE OF last_seq ON stats_state", "move the stats watermark"},
+	} {
+		t.Run("SF-35_"+tc.name, func(t *testing.T) {
+			s := statsRig(t)
+			if _, err := s.UpdateStats(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.db.ExecContext(ctx, `UPDATE stats_state SET last_seq = 0`); err != nil {
+				t.Fatal(err)
+			}
+			mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+				return tx.AddTokenUsage(ctx, model.TokenUsage{Project: project, TaskID: "t1", RunID: statsRunID,
+					Model: "m", Phase: model.PhaseFix, Label: "fix", TokenCount: model.TokenCount{Input: 1}})
+			})
+			if _, err := s.db.ExecContext(ctx, `CREATE TRIGGER deny `+tc.deny+` BEGIN SELECT RAISE(FAIL, 'denied'); END`); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.UpdateStats(ctx); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("UpdateStats = %v; want an error naming %q", err, tc.want)
+			}
+			if seq, _, err := s.StatsState(ctx); seq != 0 || err != nil {
+				t.Errorf("watermark after a failed write = %d, %v; want 0", seq, err)
+			}
+		})
+	}
 }
