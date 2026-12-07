@@ -3300,6 +3300,9 @@ components:
         fix_lane:
           type: boolean
           description: 'FixLane marks a task of the fix lane (SCENARIOS CH-8).'
+        fix_lane_seq:
+          type: integer
+          description: 'FixLaneSeq is the task''s place in the fix lane''s queue; 0 outside the lane (SCENARIOS CH-21).'
         duplicate_of:
           type: string
           description: 'DuplicateOf names the open lane task whose cause this queued task shares; it stays out of the lane (CH-39).'

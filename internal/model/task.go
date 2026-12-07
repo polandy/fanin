@@ -84,11 +84,28 @@ func CompareRank(a, b Task) int {
 	return cmp.Or(cmp.Compare(a.Rank, b.Rank), cmp.Compare(a.ID, b.ID))
 }
 
-// CompareQueue orders two ready tasks as the scheduler dispatches them when no other rule applies: priority, a task
-// that continues an open PR, rank, task ID (SCENARIOS CH-42).
-func CompareQueue(a, b Task) int {
+// CompareHead orders two ready tasks by the keys the scheduler applies first: priority, a task that continues an
+// open PR, milestone work, an owner task (SCENARIOS CH-6, CH-7, MS-4, CH-42).
+func CompareHead(a, b Task) int {
 	return cmp.Or(cmp.Compare(PriorityOrder(a.Priority), PriorityOrder(b.Priority)),
-		cmp.Compare(boolInt(b.PR != 0), boolInt(a.PR != 0)), CompareRank(a, b))
+		cmp.Compare(boolInt(b.PR != 0), boolInt(a.PR != 0)),
+		cmp.Compare(boolInt(b.Milestone != ""), boolInt(a.Milestone != "")),
+		cmp.Compare(boolInt(b.OwnerTask), boolInt(a.OwnerTask)))
+}
+
+// CompareLane orders two fix-lane tasks by their place in the lane's queue; any other pair ties (CH-21).
+func CompareLane(a, b Task) int {
+	if a.FixLaneSeq == 0 || b.FixLaneSeq == 0 {
+		return 0
+	}
+	return cmp.Compare(a.FixLaneSeq, b.FixLaneSeq)
+}
+
+// CompareQueue orders two ready tasks as the scheduler dispatches them, except that it cannot see the overlap with
+// an active PR, which the scheduler ranks between CompareHead and CompareLane: CompareHead, CompareLane, CompareRank
+// (SCENARIOS CH-42).
+func CompareQueue(a, b Task) int {
+	return cmp.Or(CompareHead(a, b), CompareLane(a, b), CompareRank(a, b))
 }
 
 func boolInt(b bool) int {

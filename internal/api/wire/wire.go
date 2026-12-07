@@ -94,6 +94,8 @@ type Task struct {
 	Upgrade   bool     `json:"upgrade,omitempty"`
 	// FixLane marks a task of the fix lane (SCENARIOS CH-8).
 	FixLane bool `json:"fix_lane,omitempty"`
+	// FixLaneSeq is the task's place in the fix lane's queue; 0 outside the lane (SCENARIOS CH-21).
+	FixLaneSeq int64 `json:"fix_lane_seq,omitempty"`
 	// DuplicateOf names the open lane task whose cause this queued task shares; it stays out of the lane (CH-39).
 	DuplicateOf string `json:"duplicate_of,omitempty"`
 	// Milestone is the milestone the task belongs to and Size its size class; empty when unset (SCENARIOS MS-4).

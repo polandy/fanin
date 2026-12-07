@@ -131,6 +131,22 @@ func TestSnapshotQueue(t *testing.T) {
 			t.Errorf("queue (-want +got):\n%s", d)
 		}
 	})
+	t.Run("CH-42_the_board_order_puts_a_milestone_or_owner_task_ahead_of_a_better_ranked_normal_one", func(t *testing.T) {
+		e := newEnv(t)
+		e.tx(t, mk("q1", model.PriorityNormal))
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateTask(ctx, model.Task{ID: "q2", Project: projAlpha, Title: "owner", Shape: model.ShapePR,
+				OwnerTask: true})
+		})
+		e.tx(t, mk("q3", model.PriorityNormal))
+		var got []string
+		for _, q := range queueOf(t, e) {
+			got = append(got, q.ID)
+		}
+		if d := cmp.Diff([]string{"q2", "q1", "q3"}, got); d != "" {
+			t.Errorf("queue ids (-want +got):\n%s", d)
+		}
+	})
 	t.Run("CH-42_a_low_task_closes_the_queue_and_carries_its_rank", func(t *testing.T) {
 		e := newEnv(t)
 		e.tx(t, mk("q1", model.PriorityLow))

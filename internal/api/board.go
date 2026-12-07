@@ -302,6 +302,7 @@ type queueEntry struct {
 func queueTop(entries []queueEntry) []wire.QueueTask {
 	key := func(e queueEntry) model.Task {
 		return model.Task{ID: model.TaskID(e.task.ID), Priority: model.Priority(e.task.Priority), PR: e.task.PR,
+			Milestone: model.MilestoneID(e.task.Milestone), OwnerTask: e.task.OwnerTask, FixLaneSeq: e.task.FixLaneSeq,
 			Rank: e.task.Rank}
 	}
 	slices.SortStableFunc(entries, func(a, b queueEntry) int { return model.CompareQueue(key(a), key(b)) })

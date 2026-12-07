@@ -93,10 +93,8 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 	}
 	overlap := s.overlapping(ctx, p, ready, open, fixes)
 	slices.SortStableFunc(ready, func(a, b model.Task) int {
-		return cmp.Or(cmp.Compare(model.PriorityOrder(a.Priority), model.PriorityOrder(b.Priority)),
-			boolOrder(b.PR != 0)-boolOrder(a.PR != 0), boolOrder(b.Milestone != "")-boolOrder(a.Milestone != ""),
-			boolOrder(b.OwnerTask)-boolOrder(a.OwnerTask),
-			boolOrder(overlap[a.ID])-boolOrder(overlap[b.ID]), laneOrder(a, b), model.CompareRank(a, b))
+		return cmp.Or(model.CompareHead(a, b), boolOrder(overlap[a.ID])-boolOrder(overlap[b.ID]), model.CompareLane(a, b),
+			model.CompareRank(a, b))
 	})
 	var ceiling model.TaskID
 	for _, t := range ready {
