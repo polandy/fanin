@@ -56,6 +56,9 @@ stats:                              # optional; what the stats API judges agains
     slot_utilisation: {min: 0.35, max: 0.80}
   regression: {relative: 0.20, min_sample: 20}
 telemetry_retention: 336h           # optional; how long heartbeats and headless token readings stay (default 14 days)
+event_rate:                         # optional; the alarm on a runaway event writer
+  max_per_type: 1000                # events of one type per window that raise one owner notice (default 1000)
+  window: 10m                       # the sliding window (default 10m)
 defaults:                           # project settings every project inherits
   review_skill: /pr-review
 metrics:                            # optional
@@ -71,6 +74,13 @@ worse than the window before, and `too_little_data` below `min_sample` samples. 
 `telemetry_retention` is how long fanind keeps heartbeats, hook beats and headless token readings row by row. Once
 a day older rows are summed per day (heartbeats per run, tokens per project and model) and deleted. Events, the
 token ledger and everything else stay. Zero or unset is the default, 14 days; the key is live.
+
+`event_rate` guards the database against a runaway event writer. Every minute fanind counts the events of the last
+`window` (default `10m`) per type; a type with more than `max_per_type` (default `1000`, at least 1) raises one
+notice through the notify channel naming the type, the count and the top project and task, and records an
+`event_rate_exceeded` event. The notice comes again only after the type fell back to the limit. A normal day stays
+far below the default. Restart `fanind` after a change. `fanin doctor` lists the events of the last hour per type and
+the database size.
 
 `drain_timeout` (default `40m`) bounds how long a stop of `fanind` waits for its reviews, gate reads, hooks and
 verify runs in flight before it cuts them (see [Stopping and draining](operation.md#stopping-and-draining)). It

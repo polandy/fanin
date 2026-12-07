@@ -184,6 +184,15 @@
       "$ref": "settings.schema.json#/$defs/duration",
       "default": "336h"
     },
+    "event_rate": {
+      "description": "the alarm on a runaway event writer: one owner notice when one event type passes max_per_type events inside window",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_per_type": {"description": "events of one type per window that raise the alarm", "type": "integer", "minimum": 1, "default": 1000},
+        "window": {"description": "the sliding window the events are counted in", "$ref": "settings.schema.json#/$defs/duration", "default": "10m"}
+      }
+    },
     "stats": {
       "description": "targets the stats API judges the measures against, and when a measure counts as regressed",
       "type": "object",

@@ -451,7 +451,7 @@ export const EVENT_TYPES = [
   'event_quarantined', 'resource_kept',
   'pick_fallback', 'auto_answered', 'auto_refused', 'config_reloaded', 'drain_started', 'drain_ended', 'activity_cut', 'milestone_state', 'breaker_opened', 'merge_retried', 'forge_rate_limited',
   'plan_requeued', 'deploy_waiting', 'deploy_started', 'deploy_failed', 'deployed', 'slot_wait_started', 'queue_waiting',
-  'owner_intervened', 'nothing_off_topic',
+  'owner_intervened', 'nothing_off_topic', 'event_rate_exceeded',
 ];
 
 // defaultView is Now on a phone, the pipeline elsewhere.

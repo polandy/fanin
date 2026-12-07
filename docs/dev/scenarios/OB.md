@@ -163,3 +163,19 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
   takes `SlowStep` (5 s, on the injected clock) or longer.
 - Then: `sched: slow loop step` is logged at warn with `phase` and `took`; a faster phase logs nothing.
 - Source: owner task fanin-692 (2026-12-07). Test: `internal/sched/step_test.go`. Mark: CHANGES (new).
+
+**OB-25**
+- Given: `event_rate.max_per_type` (default 1000, at least 1) and `event_rate.window` (default 10m), evaluated every
+  minute on the injected clock.
+- Then: a type with more events in the window than the limit raises one owner notice (type, count, top project and
+  task) and one `event_rate_exceeded` event; a sustained burst stays one; the type is noticed again only after its
+  count fell back to the limit or below; each type has its own alarm; under the limit nothing is raised. An unreadable
+  count is an error, never a verdict. A bad or unknown `event_rate` key is a config error.
+- Source: owner task fanin-724 (2026-12-07). Test: `internal/eventrate/eventrate_test.go`, `internal/store/eventrate_test.go`,
+  `internal/config/eventrate_test.go`. Mark: CHANGES (new).
+
+**OB-26**
+- Given: a store with events from the last hour and older ones.
+- Then: `fanin doctor` prints a `store-events` row with the database size and the events of the last hour per type,
+  most frequent first; older events are left out.
+- Source: owner task fanin-724 (2026-12-07). Test: `internal/doctor/doctor_test.go`. Mark: CHANGES (new).
