@@ -581,3 +581,11 @@
   submit button. Every control is at least 44 px high on the phone and nothing scrolls sideways at 390 px.
 - Source: the owner's task fanin-430 (needs the queue token tier of fanin-289). Test: `scripts/render/newtask.test.js`.
   Mark: CHANGES (new).
+
+**UI-R24**
+- Below the Stats cards, "Compare before and after a change" reads `GET /api/v1/stats/markers` and `compare` for the
+  newest marker (a select picks another, a second one the window, default 7d). It shows the pills "N h before" and
+  "N h after" and a Metric | Before | After | Change grid with the sample size (`n=`) on each side, the USD equivalent
+  for tokens, "within noise" under 5% and "too few runs" when `too_little_data` is set, and the project mix. Without a
+  marker it says so; a failed read stays inside the card and the rest of the page shows.
+- Source: the metrics dashboard mockup. Test: `scripts/render/stats.test.js`. Mark: CHANGES (metrics M12).

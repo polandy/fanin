@@ -252,3 +252,27 @@
   error (a bad range is a 400) is exit 1 with its cause; an extra argument or unknown flag is a usage error. It
   replaces the weekly report of fanin-269.
 - Source: —. Test: `cmd/fanin/cmd_stats_report_test.go`. Mark: CHANGES (metrics M13).
+
+**SF-38**
+- Change markers live in `stats_markers` (time, kind `release|config|manual`, label; no retention). The owner adds one
+  with `POST /api/v1/stats/markers` (an unknown kind, an empty or over-long label or a bad time is a 400, a non-owner
+  is refused); `GET /api/v1/stats/markers` lists them oldest first, `GET /api/v1/stats/series` carries those in its
+  range. The compare windows have equal length and meet at the marker; a young marker shrinks both; a marker at or
+  after now has no after side.
+- Source: —. Test: `internal/stats/marker_test.go`, `internal/store/statsmarkers_test.go`, `internal/api/stats_marker_route_test.go`. Mark: CHANGES (metrics M12).
+
+**SF-39**
+- `GET /api/v1/stats/compare?marker=&window=` answers each measure before and after the marker with the sample sizes,
+  the change, `too_little_data` below the minimum sample on either side, and the project mix. A bad window is a 400,
+  an unknown marker a 404.
+- Source: —. Test: `internal/stats/marker_test.go`, `internal/api/stats_marker_route_test.go`. Mark: CHANGES (metrics M12).
+
+**SF-40**
+- fanind records a release marker at start for a new version and commit, and none when the newest release marker
+  has the same version and commit.
+- Source: —. Test: `internal/store/statsmarkers_test.go`, `cmd/fanind/stats_test.go`. Mark: CHANGES (metrics M12).
+
+**SF-41**
+- A config reload that applies a behaviour key records a config marker naming the keys; keys that only steer the
+  stats, metrics, prices or retention record none, and a marker that cannot be written does not fail the reload.
+- Source: —. Test: `internal/reload/marker_test.go`. Mark: CHANGES (metrics M12).

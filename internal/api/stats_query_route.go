@@ -26,6 +26,9 @@ func registerStatsQueries(r *Registry) {
 	r.Add(Route{Pattern: "GET /api/v1/stats/series", Handler: statsHandler(statsSeries)})
 	r.Add(Route{Pattern: "GET /api/v1/stats/breakdown", Handler: statsHandler(statsBreakdown)})
 	r.Add(Route{Pattern: "GET /api/v1/stats/tasks", Handler: statsHandler(statsTasks)})
+	r.Add(Route{Pattern: "GET /api/v1/stats/markers", Handler: statsHandler(statsMarkerList)})
+	r.Add(Route{Pattern: "GET /api/v1/stats/compare", Handler: statsHandler(statsCompare)})
+	r.Add(Route{Pattern: "POST /api/v1/stats/markers", Handler: statsMarkerCreate})
 	r.Add(Route{Pattern: "GET /api/v1/stats/health", Handler: statsHandler(statsHealth)})
 }
 
@@ -37,6 +40,8 @@ type statsQuery struct {
 	reader  StatsReader
 	params  url.Values
 	targets stats.Targets
+	markers StatsMarkers
+	now     time.Time
 }
 
 // load reads the data of (from, to], narrowed to the project when one was asked for.
@@ -63,13 +68,17 @@ func statsHandler(serve func(ctx context.Context, q statsQuery) (any, error)) fu
 				return
 			}
 			q := statsQuery{rng: rng, window: rng.Window(s.Clock().Now()), project: r.URL.Query().Get("project"),
-				reader: s.cfg.StatsRead, params: r.URL.Query(), targets: stats.DefaultTargets()}
+				reader: s.cfg.StatsRead, params: r.URL.Query(), targets: stats.DefaultTargets(),
+				markers: s.cfg.StatsMarkers, now: s.Clock().Now()}
 			if s.cfg.StatsTargets != nil {
 				q.targets = s.cfg.StatsTargets()
 			}
 			body, err := serve(r.Context(), q)
 			var bad *badParam
+			var missing *notFound
 			switch {
+			case errors.As(err, &missing):
+				WriteError(w, http.StatusNotFound, wire.CodeNotFound, missing.Error())
 			case errors.As(err, &bad):
 				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, bad.Error())
 			case err != nil:
@@ -139,6 +148,12 @@ func statsSeries(ctx context.Context, q statsQuery) (any, error) {
 	for _, p := range stats.Series(m, d, q.window, q.rng.Unit()) {
 		out.Points = append(out.Points, wire.StatsPoint{Start: p.Start, Value: p.Value.Value, Samples: p.Samples,
 			USDEq: p.USD})
+	}
+	out.Markers = []wire.StatsMarker{}
+	if q.markers != nil {
+		if out.Markers, err = q.markersIn(ctx, q.window.From, q.window.To); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }
