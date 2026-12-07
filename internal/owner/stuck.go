@@ -52,7 +52,10 @@ const (
 // questions close and task_resumed is appended (see SCENARIOS OA-11).
 func (s *Service) ResumeTask(ctx context.Context, id model.TaskID, reason string) error {
 	if err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		return resumeTx(ctx, tx, id, reason)
+		if err := resumeTx(ctx, tx, id, reason); err != nil {
+			return err
+		}
+		return interveneTask(ctx, tx, id, model.InterventionTaskResume)
 	}); err != nil {
 		return fmt.Errorf("owner: resume task %q: %w", id, err)
 	}

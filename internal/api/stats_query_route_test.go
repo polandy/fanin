@@ -446,7 +446,7 @@ func TestStatsSlotMetricsSF34(t *testing.T) {
 	}{
 		{stats.MeasureSlotOccupancy, "class", map[string]any{"fresh": 1800.0 / 86400, "gate_return": 1800.0 / 86400}},
 		{stats.MeasureSlotOccupancy, paramProject, map[string]any{projAlpha: 1800.0 / 86400, projBeta: 1800.0 / 86400}},
-		{stats.MeasureQueuedWait, "kind", map[string]any{"slots_busy": 60.0}},
+		{stats.MeasureQueuedWait, byKind, map[string]any{"slots_busy": 60.0}},
 	} {
 		t.Run("SF-34_"+string(tc.m)+"_by_"+tc.by, func(t *testing.T) {
 			var got wire.StatsBreakdown
