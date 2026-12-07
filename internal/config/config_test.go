@@ -183,7 +183,7 @@ func TestLoad(t *testing.T) {
 		yamls := map[string]string{
 			fileFanin: strings.Replace(faninYAML, "    fix_rounds_per_run: 4\n",
 				"    fix_rounds_per_run: 4\n    max_tokens_per_run: 40000000\n", 1),
-			fileAlpha: alphaYAML + "budgets:\n  max_tokens_per_run: 7000000\n",
+			fileAlpha: strings.Replace(alphaYAML, "budgets:\n", "budgets:\n  max_tokens_per_run: 7000000\n", 1),
 		}
 		cfg, _ := mustLoad(t, with(yamls))
 		got, _ := cfg.Project("alpha")

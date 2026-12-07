@@ -258,10 +258,9 @@ func TestStallSparesOwnBackgroundWork(t *testing.T) {
 		run := h.startOwner("a1")
 		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventWorking})
 		h.send(run.Worker.Agent, background())
-		for range 2 * int(BGFooterMax/stallAfter) {
+		for range 4 * int(BGFooterMax/stallAfter) {
 			h.advance(stallAfter / 2)
 			h.send(run.Worker.Agent, grewBackground())
-			h.advance(stallAfter / 2)
 		}
 		if got := h.run(run.ID); got.State != model.RunWorking || got.Budget.Stalls != 0 {
 			t.Fatalf("run = %s with %d stalls, want working with none", got.State, got.Budget.Stalls)
@@ -317,7 +316,7 @@ func TestStallSparesOwnBackgroundWork(t *testing.T) {
 		h.start()
 		run := h.startOwner("a1")
 		h.send(run.Worker.Agent, background())
-		h.advance(stallAfter)
+		h.advance(stallAfter / 2)
 		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventWorking})
 		h.advance(stallAfter)
 		if got := h.run(run.ID); got.State != model.RunStalled || got.Budget.Stalls != 1 {

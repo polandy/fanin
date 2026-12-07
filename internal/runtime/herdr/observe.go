@@ -208,6 +208,9 @@ func (o *observation) idle(ctx context.Context, text string) error {
 	if kind != screen.FooterNone && o.phase != phaseIdle && (o.phase != phaseBG || now.Sub(o.since) < bgHold) {
 		if o.move(ctx, phaseBG, text) {
 			o.emit(ctx, runtime.RunEvent{Type: runtime.RunEventBackground})
+		} else if fp := screen.Fingerprint(text); fp != o.fp {
+			o.fp, o.changed = fp, now
+			o.emit(ctx, runtime.RunEvent{Type: runtime.RunEventBackground, Grew: true})
 		} else if kind == screen.FooterShell {
 			o.stall(ctx, text, o.r.cfg.BGShellWindow, runtime.StallBGShell)
 		}

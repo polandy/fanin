@@ -203,6 +203,9 @@ func (s *Scheduler) onRunEvent(ctx context.Context, w *watch, ev runtime.RunEven
 		if w.bgSince.IsZero() {
 			w.bgSince = now
 		}
+		if ev.Grew {
+			w.activity = now
+		}
 	case runtime.RunEventStalled:
 		w.found()
 		if ev.Reason == runtime.StallBGShell {

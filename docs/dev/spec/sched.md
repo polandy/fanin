@@ -205,8 +205,11 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   (`stall spared: waits on the owner`) and looked at again one `stall_after` later: its last runtime event is a
   dialog with no sign of work after it, or its task has an open question of this run. The answer restarts the
   stall clock (AW-10). A run whose last runtime event is `background` or a `bg-shell` stall waits on its own
-  background work: it is spared (`stall spared: own background work`) until `BGFooterMax` (180 min) after the
-  hold began, then the ladder climbs as usual (AW-29).
+  background work. Output that grows is progress: a `background` event with `Grew` (the pane fingerprint changed
+  since the last look) is a sign of work like a `working` event. Output that stays silent for `stall_after` climbs
+  the ladder as usual, and the stall detail names what was seen (`no heartbeat for <stall_after>; background work
+  held it, its pane output did not change for <d>`). A project that waits on a long silent command raises
+  its own `stall_after` (AW-29).
   A run is also spared (`stall spared: <signal>`, looked at again one `stall_after` later) while its task holds an
   unexpired lease, or `Deps.Busy` reports `tool call in flight` or `child process using cpu` (AW-33). The
   worker timeout spares it for the same signals. Only the lease signal is live: nothing wires `Busy` yet, so it
@@ -223,7 +226,7 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   - the worker is blocked on a dialog;
   - the run or its task holds the project lock;
   - the worker has waited on its own background work (a `background` event or a `bg-shell` stall) for less than
-    `BGFooterMax` (180 min);
+    `BGFooterMax` (180 min), or its output grew inside that time;
   - the worker's status is unknown: no event yet, the runtime is unreachable, or the stream ended without the
     agent being gone. An unknown state never ends a run.
 - **Unknown status (WD-11)**: a lost observation (it cannot start, its stream ends with the agent not gone, or the
