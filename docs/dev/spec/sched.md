@@ -1103,6 +1103,16 @@ drains and then ends `Run`.
   deadline`, with its task) and cancelled, its lease left for the next start to drop; the loop then returns (RP-18). A cut activity is not
   resumed: the next start runs it again from the loop state, as after a crash.
 
+### Deploy drain (DP-17 to DP-19)
+
+`fanin deploy drain --for` stores one `deploy_drain` row (start, deadline; migration 0061) through `owner.DeployDrain`
+and appends `drain_started`. `syncDeployDrain` reads it at the start of each loop step, after the timers: at the
+deadline it appends `drain_ended` (`expired`) and clears `deployDrainUntil`; an unreadable row fails the step. While
+`deployDrainUntil` is set the step skips `resumeExpired` (FP-13), `dispatch` and `autoAnswerDue`, and `nextWake`
+leaves out the pause end and the auto-answer grace and wakes at the deadline instead. Events, leases (gate read,
+review, merge) and running workers are untouched, unlike the in-memory drain above, which refuses leases. The
+state is in the store, so a restart keeps it; it never changes `fanin deploy ready`.
+
 ### Activity leases (WD-9)
 
 Every background activity holds a row in the store's `leases` table while it runs, one per task and kind:

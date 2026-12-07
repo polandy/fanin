@@ -121,6 +121,8 @@ const (
 	// EventActivityCut records an activity the drain deadline canceled; its detail names the lease kind and subject
 	// (SCENARIOS RP-18).
 	EventActivityCut EventType = "activity_cut"
+	// EventDrainEnded records that a deploy drain ended: its detail says whether it expired (SCENARIOS DP-17).
+	EventDrainEnded EventType = "drain_ended"
 	// EventPlanRequeued records a plan run that ended because fanind stops; the task stays queued at its plan revision
 	// and its detail names the revision (SCENARIOS PL-6).
 	EventPlanRequeued EventType = "plan_requeued"
@@ -149,7 +151,8 @@ const (
 
 // Daemon reports whether t is an event of fanind itself, one with no project (SCENARIOS CR-1).
 func (t EventType) Daemon() bool {
-	return t == EventConfigReloaded || t == EventCapacityChanged || t == EventDrainStarted
+	return t == EventConfigReloaded || t == EventCapacityChanged || t == EventDrainStarted ||
+		t == EventDrainEnded
 }
 
 // The details of a progress event that a worker's agent hooks sent (SCENARIOS AW-21, AW-22).
@@ -182,7 +185,7 @@ var AllEventTypes = []EventType{
 	EventDrainStarted, EventActivityCut, EventMilestoneState, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,
 	EventForgeRateLimited, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
 	EventClashDetected, EventFixDuplicate, EventHoldPassed, EventPlanRequeued,
-	EventOwnerIntervened, EventNothingOffTopic,
+	EventOwnerIntervened, EventNothingOffTopic, EventDrainEnded,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.
