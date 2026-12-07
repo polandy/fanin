@@ -188,6 +188,21 @@ func TestForgeOutage(t *testing.T) {
 		}
 	})
 
+	t.Run("GH-56_a_task_cancelled_during_an_outage_leaves_no_merge_hold", func(t *testing.T) {
+		o := &fakeOutages{statuses: []forge.Health{degraded}}
+		r := outageRig(t, o)
+		r.cancelTask("a1")
+		r.until(r.taskIn("a1", model.TaskCanceled))
+		r.advance(ReconcileEvery)
+		r.advance(statusEvery)
+		if hs := r.holds(); len(hs) != 0 {
+			t.Errorf("holds = %+v after the cancel, want the outage hold lifted", hs)
+		}
+		if n := o.statusReads(); n != 0 {
+			t.Errorf("status reads = %d after the cancel, want none", n)
+		}
+	})
+
 	t.Run("GH-56_without_a_status_reader_a_startup_failure_is_a_broken_gate", func(t *testing.T) {
 		r := prRig(t, brokenGateConfig(), unpostedPR())
 		r.f.setRuns(startupFailed)
