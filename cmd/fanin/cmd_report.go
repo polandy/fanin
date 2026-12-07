@@ -105,7 +105,7 @@ func writeResultFile(dir, token string, rep faninmcp.Report) error {
 }
 
 func sendReport(ctx context.Context, g Globals, token string, rep faninmcp.Report) error {
-	c, err := faninmcp.NewClient(g.DaemonURL, g.Getenv(faninmcp.EnvRunID), token, nil)
+	c, err := workerClient(g.DaemonURL, g.Getenv(faninmcp.EnvRunID), token)
 	if err != nil {
 		return cli.Usagef("report: %v", err)
 	}

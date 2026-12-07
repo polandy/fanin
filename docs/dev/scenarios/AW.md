@@ -390,3 +390,17 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Then: the scheduler presses Enter once more, never a second send, logs `unsent message submitted` and keeps the
   run, instead of waiting for a stall. A failed Enter is the send's error, wrapping both causes.
 - Source: fanin-693. Test: `internal/sched/unsent_test.go`. Mark: NEW.
+
+**AW-46**
+- Given: a worker tool or hook call (`fanin_report`, `fanin_verify`, the guard and heartbeat hooks) finds the daemon
+  refusing (`ECONNREFUSED`) or resetting the connection.
+- Then: the client retries with a doubling backoff (1 s up to 15 s) and succeeds once fanind answers; any other
+  transport error is not retried.
+- Source: owner addition 2026-12-07 (fanin-695). Test: `pkg/faninmcp/retry_test.go`. Mark: CHANGES (C-LOOP)
+
+**AW-47**
+- Given: the daemon stays unreachable for the whole retry budget (2 minutes of waits).
+- Then: the call fails with `faninmcp: fanind unreachable`, naming the daemon address and that every connection was
+  refused or reset for the whole window. The worker prompt says a short outage is expected and to retry, never to
+  report `blocked` for it.
+- Source: owner addition 2026-12-07 (fanin-695). Test: `pkg/faninmcp/retry_test.go`. Mark: CHANGES (C-LOOP)
