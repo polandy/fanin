@@ -192,3 +192,49 @@ func TestUIR08SnapshotETagCoversDrain(t *testing.T) {
 		t.Errorf("after drain = %d ETag %q (was %q), want 200 and a new ETag", code, next, tag)
 	}
 }
+
+// see SCENARIOS DP-13
+func TestDrainCancelRoute(t *testing.T) {
+	const path = "/api/v1/drain/cancel"
+	t.Run("DP-13_cancel_ends_the_drain_and_commands_start_work_again", func(t *testing.T) {
+		ds := drain.New()
+		ds.Start()
+		srv := newDrainServer(t, ds, nil)
+		var ack wire.Ack
+		if code := ownerCall(t, srv, http.MethodPost, path, "", &ack); code != http.StatusOK ||
+			ack.Status != wire.StatusOK || ack.Detail != DetailDrainCanceled {
+			t.Fatalf("cancel = %d %+v", code, ack)
+		}
+		if ds.On() || snapshotOf(t, srv).Drain.Draining {
+			t.Error("fanind still drains after the cancel")
+		}
+		var e struct{ Error wire.Error }
+		if code := ownerCall(t, srv, http.MethodPost, "/api/v1/projects/alpha/verify/init", "", &e); code == http.StatusServiceUnavailable {
+			t.Errorf("verify init after the cancel = %d %+v, want it served", code, e.Error)
+		}
+	})
+	t.Run("DP-13_cancel_when_not_draining_is_a_no_op_200", func(t *testing.T) {
+		ds := drain.New()
+		srv := newDrainServer(t, ds, nil)
+		var ack wire.Ack
+		if code := ownerCall(t, srv, http.MethodPost, path, "", &ack); code != http.StatusOK ||
+			ack.Status != wire.StatusOK || ack.Detail != DetailNotDraining {
+			t.Fatalf("cancel = %d %+v", code, ack)
+		}
+	})
+	t.Run("DP-13_cancel_of_a_stop_answers_409", func(t *testing.T) {
+		ds := drain.New()
+		ds.Stop()
+		srv := newDrainServer(t, ds, nil)
+		var e struct{ Error wire.Error }
+		if code := ownerCall(t, srv, http.MethodPost, path, "", &e); code != http.StatusConflict || e.Error.Code != wire.CodeConflict {
+			t.Errorf("cancel of a stop = %d %+v, want 409 %s", code, e.Error, wire.CodeConflict)
+		}
+	})
+	t.Run("DP-13_cancel_without_a_drain_switch_answers_500", func(t *testing.T) {
+		srv := newDrainServer(t, nil, nil)
+		if code := ownerCall(t, srv, http.MethodPost, path, "", nil); code != http.StatusInternalServerError {
+			t.Errorf("cancel without a switch = %d, want 500", code)
+		}
+	})
+}

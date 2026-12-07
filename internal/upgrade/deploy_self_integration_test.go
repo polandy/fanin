@@ -4,6 +4,7 @@ package upgrade_test
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -211,5 +212,107 @@ func TestDeploySelfFailedRecordFails(t *testing.T) {
 	}
 	if calls := e.log(t); strings.Contains(calls, "upgrade ") {
 		t.Errorf("calls:\n%s", calls)
+	}
+}
+
+// drainFake is a fake fanin that keeps a drain state file: drain sets it, drain --cancel clears it, and the calls
+// are logged. FAKE_CANCEL_FAIL makes the cancel fail.
+const drainFake = `#!/bin/sh
+echo "fanin $*" >> "$CALLS"
+state="$CALLS.draining"
+case "$1 $2" in
+"drain --cancel") [ -z "$FAKE_CANCEL_FAIL" ] || { echo "cancel refused" >&2; exit 1; }; rm -f "$state" ;;
+"drain "*|"drain") : > "$state" ;;
+esac
+exit 0
+`
+
+func (e *selfEnv) draining() bool {
+	_, err := os.Stat(e.calls + ".draining")
+	return err == nil
+}
+
+// see SCENARIOS DP-15: a build that fails after the drain ends undrained.
+func TestDeploySelfFailedBuildEndsUndrained(t *testing.T) {
+	e := newSelfEnv(t, "0")
+	write(t, filepath.Join(e.dir, "fakebin", "fanin"), drainFake)
+	write(t, filepath.Join(e.dir, "scripts", "upgrade.sh"), "#!/bin/sh\necho \"upgrade $*\" >> \"$CALLS\"\nexit 3\n")
+	out, err := run(t, e.dir, e.environ, "bash", e.script, "deploy")
+	if err == nil {
+		t.Fatalf("deploy succeeded on a failed build:\n%s", out)
+	}
+	if e.draining() {
+		t.Errorf("fanind is still draining after the failed deploy:\n%s", e.log(t))
+	}
+	calls := e.log(t)
+	cancel, build := strings.Index(calls, "fanin drain --cancel"), strings.Index(calls, "upgrade ")
+	if cancel < 0 || cancel < build || strings.Contains(calls, "deployed") {
+		t.Errorf("calls:\n%s", calls)
+	}
+}
+
+// see SCENARIOS DP-15: a deploy that times out waiting for ready ends undrained too.
+func TestDeploySelfTimeoutEndsUndrained(t *testing.T) {
+	e := newSelfEnv(t, "1000")
+	write(t, filepath.Join(e.dir, "fakebin", "fanin"), `#!/bin/sh
+echo "fanin $*" >> "$CALLS"
+case "$1 $2" in
+"drain --cancel") rm -f "$CALLS.draining" ;;
+"drain "*|"drain") : > "$CALLS.draining" ;;
+"deploy ready") echo "deploy ready: a merge is in flight" >&2; exit 1 ;;
+esac
+exit 0
+`)
+	out, err := run(t, e.dir, e.environ, "bash", e.script, "deploy")
+	if err == nil || !strings.Contains(out, "still not ready") {
+		t.Fatalf("want a busy failure, got %v\n%s", err, out)
+	}
+	if e.draining() {
+		t.Errorf("fanind is still draining after the timeout:\n%s", e.log(t))
+	}
+}
+
+// see SCENARIOS DP-15: a successful deploy never cancels the drain; the restart ends it.
+func TestDeploySelfSuccessKeepsDrain(t *testing.T) {
+	e := newSelfEnv(t, "0")
+	write(t, filepath.Join(e.dir, "fakebin", "fanin"), drainFake)
+	if out, err := run(t, e.dir, e.environ, "bash", e.script, "deploy"); err != nil {
+		t.Fatalf("deploy: %v\n%s", err, out)
+	}
+	if calls := e.log(t); strings.Contains(calls, "drain --cancel") || !e.draining() {
+		t.Errorf("a successful deploy canceled the drain:\n%s", calls)
+	}
+}
+
+// see SCENARIOS DP-15: a failing cancel is printed with the fix and the original exit code stays.
+func TestDeploySelfFailedCancelKeepsExitCode(t *testing.T) {
+	e := newSelfEnv(t, "0")
+	write(t, filepath.Join(e.dir, "fakebin", "fanin"), drainFake)
+	write(t, filepath.Join(e.dir, "scripts", "upgrade.sh"), "#!/bin/sh\nexit 3\n")
+	env := append(e.environ, "FAKE_CANCEL_FAIL=1")
+	out, err := run(t, e.dir, env, "bash", e.script, "deploy")
+	ee, ok := err.(*exec.ExitError)
+	if !ok || ee.ExitCode() != 3 {
+		t.Fatalf("want exit 3 of the failed build, got %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "run `fanin drain --cancel` by hand") {
+		t.Errorf("output lacks the fix:\n%s", out)
+	}
+}
+
+// see SCENARIOS DP-15: a failed drain (an older fanin) arms no cancel; nothing was drained.
+func TestDeploySelfFailedDrainNoCancel(t *testing.T) {
+	e := newSelfEnv(t, "0")
+	write(t, filepath.Join(e.dir, "fakebin", "fanin"), `#!/bin/sh
+echo "fanin $*" >> "$CALLS"
+[ "$1" = drain ] && { echo "fanin: unknown command drain" >&2; exit 2; }
+exit 0
+`)
+	write(t, filepath.Join(e.dir, "scripts", "upgrade.sh"), "#!/bin/sh\nexit 1\n")
+	if out, err := run(t, e.dir, e.environ, "bash", e.script, "deploy"); err == nil {
+		t.Fatalf("deploy succeeded:\n%s", out)
+	}
+	if calls := e.log(t); strings.Contains(calls, "--cancel") {
+		t.Errorf("cancel after a failed drain:\n%s", calls)
 	}
 }
