@@ -144,31 +144,52 @@
 - Source: owner task fanin-735 (2026-12-07). Test: `internal/model/event_test.go`. Mark: CHANGES (new).
 
 **SQ-26**
+- `storetest.WriteCount` counts what a store wrote between `Mark` and `Since`: the write transactions by op (through
+  `store.WithWriteHook`), the inserted, updated and deleted rows per table, the appended events per type, and
+  whether `Changed()` fired. A fresh `Mark` counts nothing.
+- Source: `docs/dev/spec/store.md`. Test: `internal/storetest/storetest_test.go`. Mark: CHANGES (new).
+
+**SQ-27**
+- A scheduler pass over an unchanged state writes nothing. Four projects whose queued tasks wait for a predecessor,
+  slots, the fix lane, an open question, an active PR, a hold and a pause, with running and gating tasks and an
+  armed timer of every kind, run to a fixed point; five more full passes with the clock frozen append no event,
+  change no row, commit no write transaction and fire no `Changed()`. A failing pass names the event types, tables
+  and ops it wrote.
+- Source: `docs/dev/spec/store.md`. Test: `internal/sched/idle_pass_test.go`. Mark: CHANGES (new).
+
+**SQ-28**
+- An idle hour over the SQ-27 fixture, the clock advanced a minute per pass, writes only the allow-listed periodic
+  writes, each with its count: per project and `BaseWatchEvery` one base watch re-arm (a new timer row that disarms
+  the old one) and one take and release of the project lock. Past that list it stays within a named bound of events
+  and rows per task and hour (zero today); a failure names what it wrote beyond the list.
+- Source: `docs/dev/spec/store.md`. Test: `internal/sched/idle_pass_test.go`. Mark: CHANGES (new).
+
+**SQ-29**
 - Given: a database file that does not exist yet, and one that exists from an older build.
 - Then: the new file is created with `auto_vacuum = INCREMENTAL`, and the writer sets `journal_size_limit` to
   `store.JournalSizeLimit` (64 MB). An existing file keeps mode 0 until the owner runs a `VACUUM`; a pass vacuums
   nothing in it.
 - Source: owner task fanin-738 (2026-12-08). Test: `internal/store/maintain_test.go`. Mark: CHANGES (new).
 
-**SQ-27**
+**SQ-30**
 - Given: a read transaction held on another connection while the writer commits.
 - Then: `Store.Maintain` runs `wal_checkpoint(TRUNCATE)` on its own connection and reports `Busy` without an error
   and without blocking the store's writes; once the reader ends, the next pass leaves the `-wal` file at size 0.
 - Source: owner task fanin-738 (2026-12-08). Test: `internal/store/maintain_test.go`. Mark: CHANGES (new).
 
-**SQ-28**
+**SQ-31**
 - Given: a database in incremental mode whose freelist is above `store.VacuumFreelistMin`.
 - Then: a pass runs `incremental_vacuum` for at most `store.VacuumPageCap` pages and reports the pages freed; a freelist
   at or below the threshold is left alone.
 - Source: owner task fanin-738 (2026-12-08). Test: `internal/store/maintain_test.go`. Mark: CHANGES (new).
 
-**SQ-29**
+**SQ-32**
 - Then: the daily retention pass ends with `Store.Maintain` and logs one line with `wal_before`, `wal_after` and
   `pages_freed`. A busy checkpoint or a failure is logged and the pass runs again after `RetentionRetry`; it fails no
   step.
 - Source: owner task fanin-738 (2026-12-08). Test: `internal/sched/telemetry_test.go`. Mark: CHANGES (new).
 
-**SQ-30**
+**SQ-33**
 - Then: `fanin doctor` names the database's `auto_vacuum` mode in its store-events row, and for mode 0 says to run a
   `VACUUM` once.
 - Source: owner task fanin-738 (2026-12-08). Test: `internal/doctor/doctor_test.go`. Mark: CHANGES (new).

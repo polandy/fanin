@@ -494,8 +494,8 @@ func TestStoreEventsOB26(t *testing.T) {
 	}
 }
 
-// TestStoreAutoVacuumSQ30 see SCENARIOS SQ-30: the store-events row reports the auto_vacuum mode.
-func TestStoreAutoVacuumSQ30(t *testing.T) {
+// TestStoreAutoVacuumSQ33 see SCENARIOS SQ-33: the store-events row reports the auto_vacuum mode.
+func TestStoreAutoVacuumSQ33(t *testing.T) {
 	dir := writeConfig(t, nil)
 	st, err := store.Open(context.Background(), filepath.Join(dir, "fanin.db"), clock.Real{})
 	if err != nil {

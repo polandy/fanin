@@ -6,7 +6,7 @@ import (
 	"os"
 )
 
-// Storage maintenance limits (SCENARIOS SQ-26 to SQ-29).
+// Storage maintenance limits (SCENARIOS SQ-29 to SQ-32).
 const (
 	// JournalSizeLimit is the size the WAL file is cut back to after a checkpoint, in bytes.
 	JournalSizeLimit = 64 << 20

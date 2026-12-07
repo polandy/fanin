@@ -20,7 +20,7 @@ tags C-STORE and C-LOCK.
   speed). A new per-step read with an `ORDER BY` gets such an index and joins `TestOrderedReads`.
 - The writer sets `journal_size_limit` to `store.JournalSizeLimit` (64 MB), so a checkpoint that completes cuts the
   WAL file back. A database created by this build gets `auto_vacuum = INCREMENTAL`; an existing file keeps mode 0
-  until the owner runs a `VACUUM` once (SQ-26). `Store.AutoVacuum` reports the mode, `fanin doctor` shows it (SQ-30).
+  until the owner runs a `VACUUM` once (SQ-29). `Store.AutoVacuum` reports the mode, `fanin doctor` shows it (SQ-33).
 - Times are stored as Unix nanoseconds in UTC; `0` means unset. They come from the injected `clock.Clock`, never
   from the wall clock.
 
@@ -255,7 +255,7 @@ them after a few hours. Keeping them as events forever keeps that growth; deleti
 the audit trail for every reader. A separate table that wakes nothing, with daily sums past the window, keeps the
 event log to what decisions read; per-beat detail older than `telemetry_retention` is gone, cost history stays in
 the `token_usage` ledger.
-Storage maintenance (SQ-26 to SQ-29): the retention pass ends with `Store.Maintain`, outside any `Transition`. It
+Storage maintenance (SQ-29 to SQ-32): the retention pass ends with `Store.Maintain`, outside any `Transition`. It
 runs `PRAGMA wal_checkpoint(TRUNCATE)` on its own connection (busy timeout `BusyTimeout`), so a reader it waits for
 never holds the store's connection; a busy answer is `Maintenance.Busy`, not an error. Under a constant writer and
 overlapping readers no checkpoint completes and SQLite never shrinks the WAL by itself, which let it grow past 400 MB.

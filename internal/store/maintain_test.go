@@ -42,9 +42,9 @@ func openLimited(t *testing.T, pageCap, min int64) (*Store, string) {
 	return s, path
 }
 
-// see SCENARIOS SQ-26
+// see SCENARIOS SQ-29
 func TestStoragePragmas(t *testing.T) {
-	t.Run("SQ-26_a_new_database_is_incremental_and_the_writer_caps_the_wal", func(t *testing.T) {
+	t.Run("SQ-29_a_new_database_is_incremental_and_the_writer_caps_the_wal", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "new.db")
 		s, err := Open(t.Context(), path, clock.NewManual(t0))
 		if err != nil {
@@ -60,7 +60,7 @@ func TestStoragePragmas(t *testing.T) {
 		}
 	})
 
-	t.Run("SQ-26_an_existing_database_keeps_mode_0_and_a_pass_vacuums_nothing", func(t *testing.T) {
+	t.Run("SQ-29_an_existing_database_keeps_mode_0_and_a_pass_vacuums_nothing", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "old.db")
 		old := rawDB(t, path)
 		mustExec(t, old, "CREATE TABLE junk(b BLOB)")
@@ -84,9 +84,9 @@ func TestStoragePragmas(t *testing.T) {
 	})
 }
 
-// see SCENARIOS SQ-27
+// see SCENARIOS SQ-30
 func TestWALCheckpoint(t *testing.T) {
-	t.Run("SQ-27_a_held_reader_makes_the_checkpoint_busy_and_the_next_pass_truncates", func(t *testing.T) {
+	t.Run("SQ-30_a_held_reader_makes_the_checkpoint_busy_and_the_next_pass_truncates", func(t *testing.T) {
 		s, path := openLimited(t, VacuumPageCap, VacuumFreelistMin)
 		mustExec(t, s.db, "CREATE TABLE junk(b BLOB)")
 		reader := rawDB(t, path)
@@ -122,7 +122,7 @@ func TestWALCheckpoint(t *testing.T) {
 	})
 }
 
-// see SCENARIOS SQ-28
+// see SCENARIOS SQ-31
 func TestIncrementalVacuum(t *testing.T) {
 	const pageCap, threshold = 5, 10
 	fill := func(t *testing.T, s *Store, rows int) {
@@ -132,7 +132,7 @@ func TestIncrementalVacuum(t *testing.T) {
 			") INSERT INTO junk SELECT randomblob(4000) FROM c")
 		mustExec(t, s.db, "DELETE FROM junk")
 	}
-	t.Run("SQ-28_a_pass_gives_back_at_most_the_cap", func(t *testing.T) {
+	t.Run("SQ-31_a_pass_gives_back_at_most_the_cap", func(t *testing.T) {
 		s, _ := openLimited(t, pageCap, threshold)
 		fill(t, s, 100)
 		before, err := s.pragmaInt(t.Context(), "freelist_count")
@@ -147,7 +147,7 @@ func TestIncrementalVacuum(t *testing.T) {
 			t.Errorf("pass = %+v; want %d pages freed and freelist %d", m, pageCap, before-pageCap)
 		}
 	})
-	t.Run("SQ-28_a_freelist_at_or_below_the_threshold_is_left_alone", func(t *testing.T) {
+	t.Run("SQ-31_a_freelist_at_or_below_the_threshold_is_left_alone", func(t *testing.T) {
 		s, _ := openLimited(t, pageCap, 1<<20)
 		fill(t, s, 20)
 		m, err := s.Maintain(t.Context())

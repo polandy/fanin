@@ -227,9 +227,9 @@ func TestTelemetryRetention(t *testing.T) {
 	})
 }
 
-// see SCENARIOS SQ-29
+// see SCENARIOS SQ-32
 func TestStorageMaintenancePass(t *testing.T) {
-	t.Run("SQ-29_a_busy_checkpoint_is_logged_and_retried_after_the_retry_interval", func(t *testing.T) {
+	t.Run("SQ-32_a_busy_checkpoint_is_logged_and_retried_after_the_retry_interval", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
 		h.until(h.logged(storageMaintained))
