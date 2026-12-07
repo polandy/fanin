@@ -533,3 +533,22 @@ func TestUIR20_FixtureServesStatsMarkers(t *testing.T) {
 		t.Errorf("markers all/24h = %+v / %+v, want both / only v1.2.0", all.Markers, day.Markers)
 	}
 }
+
+// see SCENARIOS VF-40: the fixture has no evidence, and the task page's evidence read still answers 200 with no runs.
+func TestVF40_FixtureEvidenceListIsEmptyNot500(t *testing.T) {
+	fx := loadTestFixture(t)
+	h, err := fx.Handler(Token)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	var snap wire.Snapshot
+	if code := get(t, srv, "/api/v1/snapshot", &snap); code != http.StatusOK || len(snap.Tasks) == 0 {
+		t.Fatalf("snapshot status = %d, tasks = %d, want 200 and some", code, len(snap.Tasks))
+	}
+	var list wire.EvidenceList
+	if code := get(t, srv, "/api/v1/tasks/"+snap.Tasks[0].ID+"/evidence", &list); code != http.StatusOK || len(list.Runs) != 0 {
+		t.Errorf("evidence status = %d, runs = %d, want 200 and none", code, len(list.Runs))
+	}
+}

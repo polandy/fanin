@@ -6,7 +6,6 @@ VF-8	no feature selection yet
 VF-10	the gate does not know fanin/verify yet
 VF-11	no fail nudge yet
 VF-12	no skill_broken handling yet
-VF-13	no evidence directory or serving yet
 VF-14	no PID cleanup yet
 QL-5	no quality report reader yet
 QL-7	no promotion of recurring findings yet

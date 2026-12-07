@@ -9,7 +9,7 @@ import { el, main, newestQuestion, questionNote, route, snap, snapIndex, superse
 // reflows the graph. The owner actions are the actions.js POSTs.
 
 const DRAWER_PAD = 16;
-const DRAWER_STAGES = ['queued', 'running', 'gating', 'merging', 'done'];
+const DRAWER_STAGES = ['queued', 'running', 'verify', 'gating', 'merging', 'done'];
 
 // PIPE_DRAWER_VIEWS are the views whose rows open the drawer.
 const PIPE_DRAWER_VIEWS = ['pipeline', 'projects', 'now'];
@@ -196,11 +196,16 @@ function drawerStage(t) {
 }
 
 // pipeStages is the stage bar; pause, failure or a wait for the owner is a warning marker of its own, not a stage.
-export function pipeStages(t) {
+// verify is the verdict of the task's newest verify run ('' without evidence): it ticks on a pass, turns red on a
+// failure or a broken skill, and is dimmed once the task is past running without one.
+export function pipeStages(t, verify = '') {
   const at = DRAWER_STAGES.indexOf(drawerStage(t));
   const stuck = Pipeline.stageOf(t) === 'owner';
-  const bar = el('div', { class: 'stages', 'aria-label': 'stage' }, DRAWER_STAGES.map((s, i) => el('div',
-    { class: i === at ? (stuck ? 'on stuck' : 'on') : (i < at ? 'past' : '') }, s)));
+  const bar = el('div', { class: 'stages', 'aria-label': 'stage' }, DRAWER_STAGES.map((s, i) => {
+    if (s === 'verify' && verify) return el('div', { class: verify === 'pass' ? 'past' : 'fail', 'data-verify': verify }, s);
+    if (s === 'verify' && i < at) return el('div', { class: 'skip', title: 'no verify run' }, s);
+    return el('div', { class: i === at ? (stuck ? 'on stuck' : 'on') : (i < at ? 'past' : '') }, s);
+  }));
   if (!stuck) return bar;
   const why = t.attention ? t.attention.reason : t.state;
   return el('div', {}, bar, el('p', { class: 'stage-warn' }, '⚠ ' + t.state.replace(/_/g, ' ') + ': ' + why));
