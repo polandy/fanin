@@ -118,6 +118,7 @@ func schedDepsForges(cfg config.Config, st *store.Store, notifier notify.Notifie
 		Merger: fg, Cleaner: cleanup.New(runner, fg, rm), Hook: hook.New(st, runner, d.clock, log), PreGo: hook.NewPreGo(runner), StateDir: state,
 		Drain: d.drain, Worktrees: trees, Reap: d.reap, Skills: skillProvisioner{runner: runner}, Branches: sched.GitBranchWork{Runner: runner}, PRs: fg,
 		Reviewer:  newReviews(fg, runner, d.clock, log, st, rm),
+		Verifier:  newVerifyRuns(fg, runner, st, filepath.Join(filepath.Dir(cfg.Store), RunsDir)),
 		Arbiter:   newArbiters(runner, st),
 		OCDeliver: ocDelivery{forges: fg, cfg: cfg.Forges, runner: runner},
 		OCReview:  ocReviews{forges: fg, runner: runner},

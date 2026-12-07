@@ -28,7 +28,7 @@ type Mirror interface {
 }
 
 // readGiteaMirror judges a Gitea PR by the mirror run on its head instead of the forge's checks (SCENARIOS GT-11).
-// Only the review and scope statuses are read from the forge; a PR that cannot merge runs no mirror.
+// Only the review, scope and verify statuses are read from the forge; a PR that cannot merge runs no mirror.
 func readGiteaMirror(ctx context.Context, r Reader, t Target) (Result, error) {
 	pr, err := r.PR(ctx, t.Repo, t.Number)
 	if err != nil {
@@ -48,7 +48,7 @@ func readGiteaMirror(ctx context.Context, r Reader, t Target) (Result, error) {
 	}
 	checks := []forge.Check{mirror}
 	for _, c := range pr.Checks {
-		if c.Name == ReviewContext || c.Name == scope.Context {
+		if c.Name == ReviewContext || c.Name == scope.Context || c.Name == VerifyContext {
 			checks = append(checks, c)
 		}
 	}

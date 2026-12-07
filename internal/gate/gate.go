@@ -73,6 +73,11 @@ const (
 	CauseReview Cause = "review"
 	// CauseNoReview is a head without any review, with every other check green; fanin's own review run answers it.
 	CauseNoReview Cause = "no_review"
+	// CauseNoVerify is a head without a fanin/verify verdict, with every CI check green and a verify run required for
+	// its diff; fanin's own verify run answers it.
+	CauseNoVerify Cause = "no_verify"
+	// CauseVerify is a head whose fanin/verify status is not a pass, with every CI check green.
+	CauseVerify Cause = "verify"
 	// CauseTimeout is a PR whose checks stayed pending past the wait limits.
 	CauseTimeout Cause = "timeout"
 	// CauseOwner is a green PR whose diff loosens a guarded file; only the owner's go releases it (SCENARIOS QL-6).
@@ -196,6 +201,9 @@ type Target struct {
 	OwnerPathsFile string
 	// GuardGo says the owner gave the go for this PR, so neither a loosening guarded diff nor an owner path holds it.
 	GuardGo bool
+	// VerifyRequired says a fanin/verify verdict is needed for this PR's diff (verify_run.required_for); without it
+	// the gate ignores that status.
+	VerifyRequired bool
 	// ReviewParallel makes a not-ready review on the head RED while CI still runs (SCENARIOS GH-46).
 	ReviewParallel bool
 }
