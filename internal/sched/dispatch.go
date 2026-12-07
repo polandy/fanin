@@ -390,14 +390,3 @@ func RunID(task model.TaskID, n int) model.RunID {
 	return model.RunID(fmt.Sprintf("%s-run-%d", task, n))
 }
 
-// nextRunNumber is one past the task's latest run, so a failed run's number is never reused (SP-8).
-func nextRunNumber(ctx context.Context, tx *store.Tx, task model.TaskID) (int, error) {
-	latest, err := tx.LatestRun(ctx, task)
-	if errors.Is(err, store.ErrNotFound) {
-		return 1, nil
-	}
-	if err != nil {
-		return 0, err
-	}
-	return latest.Number + 1, nil
-}

@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
@@ -40,4 +41,16 @@ func (s *Scheduler) closeSuperseded(ctx context.Context, p config.Project, runs 
 			s.closePane(ctx, p, old)
 		}
 	}
+}
+
+// nextRunNumber is one past the task's latest run, so a failed run's number is never reused (SP-8).
+func nextRunNumber(ctx context.Context, tx *store.Tx, task model.TaskID) (int, error) {
+	latest, err := tx.LatestRun(ctx, task)
+	if errors.Is(err, store.ErrNotFound) {
+		return 1, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return latest.Number + 1, nil
 }
