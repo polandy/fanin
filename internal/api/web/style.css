@@ -48,7 +48,7 @@ h3 { font-size: var(--fs-body); margin: 1rem 0 .4rem; color: var(--muted); }
 .live { font-size: var(--fs-meta); color: var(--bad); }
 .live.on { color: var(--ok); }
 .who { font-size: var(--fs-meta); color: var(--muted); }
-.signout, #theme { font-size: var(--fs-meta); padding: .2rem .6rem; }
+.signout, #theme, .menu-link { font-size: var(--fs-meta); padding: .2rem .6rem; }
 .notice { margin: 0; padding: .5rem 1rem; background: var(--warn); color: var(--bg); }
 .band { position: sticky; top: 0; z-index: 5; }
 .notice.done { background: var(--ok); }
@@ -491,7 +491,8 @@ input, textarea, select { font-size: max(16px, 1rem); }
   .more-menu { display: none; position: absolute; right: 0; top: 100%; z-index: 45; padding: var(--sp-2); background: var(--overlay);
     border: 1px solid var(--line); border-radius: var(--r-2); box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
   .more-menu.open { display: block; }
-  .more-menu button { min-height: var(--target); white-space: nowrap; }
+  .more-menu button, .more-menu .menu-link { min-height: var(--target); white-space: nowrap; }
+  .more-menu .menu-link { display: flex; margin-bottom: var(--sp-2); }
 }
 
 /* hosts view (UI-23) */
@@ -625,3 +626,25 @@ details.more > .menu button { min-height: var(--target); text-align: left; }
 .now .dz details.more > .menu { right: 0; }
 .reason-field { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-meta); margin: .4rem 0; }
 .mproj-acts { margin-top: .4rem; justify-content: flex-end; }
+
+/* New task form (UI-R23); the link is as high as the theme button on desktop and a touch target in the ⋯ menu */
+.menu-link { display: inline-flex; align-items: center; margin-right: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-1); background: var(--card); color: var(--fg); text-decoration: none; white-space: nowrap; }
+.menu-link[aria-current="page"] { border-color: var(--accent); }
+.newtask { display: flex; flex-direction: column; gap: var(--sp-4); max-width: 40rem; }
+.nt-field { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+.nt-field label { font-size: var(--fs-meta); font-weight: 600; }
+.nt-field input, .nt-field select, .nt-field textarea { width: 100%; box-sizing: border-box; min-height: var(--target); padding: .4rem .6rem; font-family: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-1); }
+.nt-field textarea { resize: vertical; }
+.nt-field [aria-invalid="true"] { border-color: var(--s-failed); }
+.field-err { margin: 0; color: var(--s-failed); font-size: var(--fs-sec); overflow-wrap: anywhere; }
+.nt-shapes { display: flex; flex-wrap: wrap; gap: var(--sp-2); border: 0; padding: 0; margin: 0; min-width: 0; }
+.nt-shapes legend { font-size: var(--fs-meta); font-weight: 600; padding: 0; margin-bottom: var(--sp-1); }
+.nt-shape { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--target); padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-1); }
+.nt-shape:has(input:checked) { box-shadow: 0 0 0 2px var(--accent); }
+.nt-shape input { width: 22px; height: 22px; margin: 0; }
+.nt-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); list-style: none; margin: 0; padding: 0; }
+.nt-chips:empty { display: none; }
+.nt-chip { display: inline-flex; align-items: center; gap: var(--sp-1); padding-left: var(--sp-3); border: 1px solid var(--line); border-radius: 999px; overflow-wrap: anywhere; }
+.nt-chip button { min-width: var(--target); min-height: var(--target); background: none; border: 0; color: inherit; font-size: var(--fs-title); cursor: pointer; }
+.newtask button.send { align-self: flex-start; padding: 0 var(--sp-5); }
+@media (max-width: 1099px) { .newtask button.send { align-self: stretch; } }
