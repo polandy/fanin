@@ -203,6 +203,42 @@ func TestForgeOutage(t *testing.T) {
 		}
 	})
 
+	t.Run("GH-56_two_tasks_in_one_outage_share_one_merge_hold", func(t *testing.T) {
+		o := &fakeOutages{statuses: []forge.Health{degraded}}
+		r := outageRig(t, o)
+		second := unpostedPR()
+		second.Number, second.HeadSHA, second.HeadBranch = prNumber+1, "def456", "fix/a2"
+		r.f.answerFor(second)
+		run := r.startPR("a2", "")
+		r.report(run, model.Result{Kind: model.ResultDonePR, PR: second.Number})
+		// Each loop step of a2's head read and gate read waits on the clock.
+		for i := 0; i < 10 && !cmp.Equal([]model.OutageStep{model.OutageHeld}, r.outageSteps("a2")); i++ {
+			r.advance(time.Minute)
+		}
+		if diff := cmp.Diff([]model.OutageStep{model.OutageHeld}, r.outageSteps("a2")); diff != "" {
+			t.Fatalf("outage steps of a2 (-want +got):\n%s", diff)
+		}
+		if hs := r.holds(); len(hs) != 1 || hs[0].Kind != model.HoldMerge {
+			t.Fatalf("holds = %+v, want the one outage merge hold", hs)
+		}
+	})
+
+	t.Run("GH-56_an_analysis_PR_in_an_outage_holds_merges_only", func(t *testing.T) {
+		cfg := brokenGateConfig()
+		cfg.Projects[0].Gate.GitHub.StatusInterval = config.Duration(statusEvery)
+		r := prRig(t, cfg, unpostedPR())
+		r.f.setRuns(startupFailed)
+		r.outages = &fakeOutages{statuses: []forge.Health{degraded}}
+		r.withOwner()
+		r.start()
+		run := r.startAnalysis("a1")
+		r.report(run, donePR)
+		r.until(r.outageStepsAre(model.OutageHeld))
+		if hs := r.holds(); len(hs) != 1 || hs[0].Kind != model.HoldMerge {
+			t.Fatalf("holds = %+v, want one %s hold", hs, model.HoldMerge)
+		}
+	})
+
 	t.Run("GH-56_without_a_status_reader_a_startup_failure_is_a_broken_gate", func(t *testing.T) {
 		r := prRig(t, brokenGateConfig(), unpostedPR())
 		r.f.setRuns(startupFailed)
