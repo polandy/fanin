@@ -26,6 +26,8 @@ its description carries the review's reasons. Every other check is CI. The first
 | A pending check outside `gate.required_checks` | PENDING `advisory checks pending` for `gate.github.advisory_wait` from its first sighting (no `max_waits` used), then the verdict as if it were absent, with `Result.Advisory` as a note (GH-23); without `required_checks` every check is required |
 | No CI check | PENDING `no checks` |
 | Mergeable not `MERGEABLE` | PENDING `mergeable UNKNOWN` |
+| `Target.VerifyRequired`, CI green, no `fanin/verify` status on the head (or a pending one) | RED `no verify for head <sha>` or `verify has no verdict`, cause `no_verify`, `Result.Head` the head (VF-10) |
+| `Target.VerifyRequired`, newest `fanin/verify` not success | RED `verify: failed[: <description>]`, cause `verify`; it comes before the review rule (VF-10) |
 | No review on the head | RED `no review for head <sha>`, cause `no_review`, `Result.Head` the head |
 | Review pending or skipped | RED `review has no verdict` |
 | Review failed | RED `review: not ready: <description>` |
@@ -191,7 +193,7 @@ and nudged, a `blocked` run goes to the stuck question.
 ## Causes
 
 Every RED carries its cause (`gate.Cause`): `closed` (not open, or another base), `conflict`, `ci` (failed
-checks; on Gitea any other RED), `no_review` (a GitHub head without any review, every other check green), `review`
+checks; on Gitea any other RED), `no_verify` and `verify` (the verify stage after CI, VF-10), `no_review` (a GitHub head without any review, every other check green), `review`
 (none with a verdict, or a failed one), `timeout` (a wait or poll limit) or `unposted` (a GitHub wait limit
 reached while a required check was never posted, GH-20). A conflict wins over failed checks. The scheduler picks the nudge by it.
 `Result.Also` lists the causes the reasons name besides `Cause`, in the order `conflict`, `ci`, `review`

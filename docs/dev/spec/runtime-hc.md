@@ -173,7 +173,9 @@ incomplete. That is enough for the dialog and the footer; `Tail` takes what came
   judged by what came before it, never by when the reader happened to wake.
 - **Unsent input (AW-8).** On Observe's start, the snapshot is the first sample; after each input fanin sends, the
   next heartbeat reads the screen of an idle root. Text left in the input box gets `hc keys enter` up to
-  `UnsentEnters` times, then one `stalled` event with reason `unsent-input`, as in the herdr adapter.
+  `UnsentEnters` times, then one `stalled` event with reason `unsent-input` and `Unsent` set, as in the herdr
+  adapter. Fanin's text is a paste placeholder or the start of the text fanin last sent that terminal; claude's
+  titled box and the no-break space after `❯` are read as such, a grey suggestion is not (AW-48, HC-23).
 - **Liveness (HC-15).** No line, heartbeat included, for `HeartbeatMiss` (45 s), or the stream process ending
   while `ctx` lives, re-opens the stream up to `ReadRetries` times, `ReadRetryInterval` apart. The fresh snapshot
   is compared with the last known root record, so a change made while the stream was down still produces its
@@ -273,6 +275,7 @@ In [`scenarios/HC.md`](../scenarios/HC.md), with their tests:
 | HC-18 | `fanin doctor` checks hc's version and host for each project on hc, and resolves tools on the fanind unit's PATH |
 | HC-19 | a missing `hc` executable fails the start at once, never retried |
 | HC-22 | a message left in the input box gets Enter only; still unsent after `UnsentEnters` is `ErrNotSubmitted` |
+| HC-23 | the confirm step reads claude's titled box with a no-break space; a suggestion gets no Enter |
 
 ## Not yet
 

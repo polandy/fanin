@@ -23,6 +23,7 @@ var nudgeKinds = map[prompt.Name]model.NudgeKind{
 	prompt.NudgeCIFixed:      model.NudgeKindCIFixed,
 	prompt.NudgeFix:          model.NudgeKindFix,
 	prompt.NudgeReview:       model.NudgeKindReview,
+	prompt.NudgeVerify:       model.NudgeKindVerify,
 	prompt.NudgeConflict:     model.NudgeKindConflict,
 	prompt.NudgePushed:       model.NudgeKindPushed,
 	prompt.NudgeLate:         model.NudgeKindLate,
@@ -58,6 +59,8 @@ func gateReason(c gate.Cause) (model.GateReason, error) {
 		return model.ReasonReviewNotReady, nil
 	case gate.CauseOwner:
 		return model.ReasonGuardedPath, nil
+	case gate.CauseVerify, gate.CauseNoVerify:
+		return model.ReasonVerifyFailed, nil
 	}
 	return "", fmt.Errorf("%w: %q; add it to gateReason", ErrNoGateReason, c)
 }

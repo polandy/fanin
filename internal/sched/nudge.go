@@ -10,7 +10,6 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/runtime"
-	"github.com/polandy/fanin/internal/runtime/screen"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -164,12 +163,15 @@ func (s *Scheduler) afterScan(ctx context.Context, p config.Project, h runtime.R
 		return s.nudge(ctx, p, run, name, func(b *model.Budget) { b.SecureNudges++ })
 	}
 	cause := NoStatus
-	if screen.UnsentInput(ev.Tail) {
+	if unsentIn(ev) {
 		cause = MessageNotSubmitted
 	}
 	detail := fmt.Sprintf("%s%s: %s; unpushed: %s; tail: %s", BlockedDetail, run.Worker.Agent, cause, unpushed,
 		model.CapField(ev.LastWords))
-	return s.toOwner(ctx, p, run, model.TaskNeedsOwner, detail)
+	// the worker's session holds its work, so the owner question recommends resume, never cancel (AW-48)
+	_, err = s.toOwnerWith(ctx, p, run, model.TaskNeedsOwner, model.Attrs{model.AttrResume: model.AttrTrue},
+		fixedDetail(detail))
+	return err
 }
 
 // logReader reads a log tail for a nudge off the loop's goroutine; "" leaves the log out.
