@@ -38,21 +38,26 @@ func (s *Store) EndedTaskSlots(ctx context.Context, project string) ([]int, erro
 	if err != nil {
 		return nil, fmt.Errorf("store: read the live slots of the ended tasks of %q: %w", project, err)
 	}
-	defer rows.Close()
-	var slots []int
-	for rows.Next() {
+	held, err := scanAll(rows, func(sc scanner) (int, error) {
 		var slot int
 		var run model.RunState
 		var task model.TaskState
-		if err := rows.Scan(&slot, &run, &task); err != nil {
-			return nil, fmt.Errorf("store: scan the live slots of %q: %w", project, err)
+		if err := sc.Scan(&slot, &run, &task); err != nil {
+			return 0, err
 		}
 		if task.Terminal() && !run.Terminal() {
+			return slot, nil
+		}
+		return 0, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	var slots []int
+	for _, slot := range held {
+		if slot > 0 {
 			slots = append(slots, slot)
 		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("store: read the live slots of %q: %w", project, err)
 	}
 	return slots, nil
 }
