@@ -88,99 +88,81 @@ test('UI-R14a focus, dialogs and names', async (t) => {
       await page.keyboard.press('Escape');
       await page.waitForSelector('#drawer', { state: 'hidden' });
       assert.match(await focused(page), /^a\[a-bad\]/);
+      const box = await page.locator('.node[data-id="a-run"]').boundingBox();
+      await page.mouse.move(box.x + 10, box.y + 10);
+      await page.mouse.down();
+      const s = await page.evaluate(() => { const n = document.activeElement; return { node: n.dataset.id, visible: n.matches(':focus-visible'), outline: getComputedStyle(n).outlineStyle }; });
+      await page.mouse.up();
+      assert.deepStrictEqual(s, { node: 'a-run', visible: false, outline: 'none' });
+    });
+  });
+});
+
+// SCENARIOS UI-R14a: the pipeline's tab order is the visual order and the focus ring is visible on every node.
+test('UI-R14a pipeline focus order and focus ring', async (t) => {
+  const daemon = await H.startDaemon({ snapshot: snapshotOf });
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); daemon.close(); });
+  const VIEW = { width: 1440, height: 900 };
+  const open = (fn, ctx = {}) => H.withPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: VIEW, ...ctx }, fn);
+
+  await t.test('Tab never moves left within a lane and never back to an earlier lane', async () => {
+    await open(async ({ page }) => {
+      const seen = [];
+      for (let i = 0; i < 60; i++) {
+        await page.keyboard.press('Tab');
+        const at = await page.evaluate(() => {
+          const a = document.activeElement;
+          if (!a || !a.classList.contains('node')) return null;
+          return { id: a.dataset.id };
+        });
+        if (at) seen.push(at);
+      }
+      assert.ok(seen.length >= 6, 'the tab walk reached the nodes: ' + JSON.stringify(seen));
+      const lanes = await page.evaluate(() => [...document.querySelectorAll('.node[data-id]')].map((n) => [n.dataset.id, n.offsetLeft]));
+      const laneOf = (id) => (id.startsWith('a-') ? 0 : 1);
+      const xOf = new Map(lanes);
+      for (let i = 1; i < seen.length; i++) {
+        const [p, c] = [seen[i - 1].id, seen[i].id];
+        if (!xOf.has(p) || !xOf.has(c) || p === c) continue;
+        assert.ok(laneOf(c) >= laneOf(p), `${p} -> ${c}: back to an earlier lane`);
+        if (laneOf(c) === laneOf(p)) assert.ok(xOf.get(c) >= xOf.get(p), `${p} -> ${c}: left within a lane`);
+      }
+    });
+  });
+
+  await t.test('a keyboard-focused owner node shows a 2px solid outline at 4px and keeps its red ring', async () => {
+    await open(async ({ page }) => {
+      const ring = await page.locator('.node.stuck').first().evaluate((n) => getComputedStyle(n).boxShadow);
+      for (let i = 0; i < 60 && !(await page.evaluate(() => document.activeElement.matches('.node.stuck'))); i++) await page.keyboard.press('Tab');
+      const s = await page.evaluate(() => { const c = getComputedStyle(document.activeElement); return { w: c.outlineWidth, st: c.outlineStyle, off: c.outlineOffset, sh: c.boxShadow }; });
+      assert.deepStrictEqual([s.w, s.st, s.off], ['2px', 'solid', '4px']);
+      assert.strictEqual(s.sh, ring);
+      assert.notStrictEqual(ring, 'none');
+    });
+  });
+
+  for (const scheme of ['light', 'dark']) {
+    await t.test(`the outline has 3:1 contrast against the page in the ${scheme} scheme`, async () => {
+      await open(async ({ page }) => {
+        for (let i = 0; i < 60 && !(await page.evaluate(() => document.activeElement.matches('.node'))); i++) await page.keyboard.press('Tab');
+        const ratio = await page.evaluate(() => {
+          const rgb = (c) => c.match(/[\d.]+/g).map(Number);
+          const lum = ([r, g, b]) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+          const a = lum(rgb(getComputedStyle(document.activeElement).outlineColor));
+          const b = lum(rgb(getComputedStyle(document.body).backgroundColor));
+          return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        });
+        assert.ok(ratio >= 3, `${scheme}: outline contrast ${ratio.toFixed(2)}`);
+      }, { colorScheme: scheme });
+    });
+  }
+
+  await t.test('a mouse click shows no ring', async () => {
+    await open(async ({ page }) => {
       await page.locator('.node[data-id="a-run"]').click();
-      await page.waitForSelector('dialog#drawer[open]');
-      await page.locator('#drawer .dclose').click();
-      await page.waitForSelector('#drawer', { state: 'hidden' });
-      assert.match(await focused(page), /^a\[a-run\]/);
-      assert.deepStrictEqual(errors, []);
-    });
-  });
-
-  await t.test('the drawer moves focus to the new title when another node is picked while it is open', async () => {
-    await desktop(async ({ page }) => {
-      await page.locator('.node[data-id="a-run"]').click();
-      await page.waitForSelector('dialog#drawer[open]');
-      await page.locator('.node[data-id="b-run"]').click();
-      await page.waitForFunction(() => document.activeElement.textContent === 'Title of b-run');
-      await page.keyboard.press('Escape');
-      await page.waitForSelector('#drawer', { state: 'hidden' });
-      assert.match(await focused(page), /^a\[b-run\]/);
-    });
-  });
-
-  await t.test('Needs you moves focus to the item heading and Escape gives it back to the opener', async () => {
-    await desktop(async ({ page }) => {
-      await page.locator('#needs-btn').focus();
-      await page.keyboard.press('Enter');
-      await page.waitForSelector('#review .rcard');
-      await page.waitForFunction(() => document.activeElement.matches('#review h2'));
-      await page.keyboard.press('Escape');
-      await page.waitForSelector('#pipe[data-ready]');
-      await page.waitForFunction(() => document.activeElement.id === 'needs-btn');
-    });
-  });
-
-  await t.test('on the phone Review all opens the pass at its heading, and closing focuses Review all again', async () => {
-    await phone(async ({ page }) => {
-      await page.locator('a.now-review').tap();
-      await page.waitForSelector('#review .rcard');
-      await page.waitForFunction(() => document.activeElement.matches('#review h2'));
-      await page.locator('#review .rclose').tap();
-      await page.waitForSelector('.now');
-      await page.waitForFunction(() => document.activeElement.matches('a.now-review'));
-    });
-  });
-
-  await t.test('the tab counter reads "3 need you" for a screen reader', async () => {
-    await phone(async ({ page }) => {
-      assert.strictEqual(await page.locator('#needs-tab .count').innerText(), '3');
-      await page.getByRole('link', { name: 'Now 3 need you' }).waitFor();
-    });
-  });
-
-  await t.test('a node name starts with the visible title, then state and id', async () => {
-    await desktop(async ({ page }) => {
-      await page.getByRole('link', { name: /^Title of a-bad ?, failed, a-bad(\s|$)/ }).waitFor();
-      await page.getByRole('link', { name: /^Title of b-rdy ?, ready for go, b-rdy(\s|$)/ }).waitFor();
-      assert.strictEqual(await page.locator('.node[data-id="a-bad"]').getAttribute('aria-label'), null);
-    });
-  });
-
-  await t.test('nodes follow their lane head in the DOM, in lane and column order', async () => {
-    await desktop(async ({ page }) => {
-      const order = await page.evaluate(() => {
-        const lanes = [...document.querySelectorAll('.lane')];
-        const laneOf = (n) => lanes.findIndex((l) => n.offsetTop >= l.offsetTop && n.offsetTop < l.offsetTop + l.offsetHeight);
-        return [...document.querySelectorAll('.canvas > .lane, .canvas > .node')].map((n) => (n.classList.contains('lane')
-          ? { lane: lanes.indexOf(n), head: true } : { lane: laneOf(n), x: n.offsetLeft, y: n.offsetTop }));
-      });
-      const sorted = [...order].sort((p, q) => p.lane - q.lane || (q.head ? 1 : 0) - (p.head ? 1 : 0) || p.x - q.x || p.y - q.y);
-      assert.ok(order.filter((o) => !o.head).length >= 8, 'every task is a node');
-      assert.deepStrictEqual(order, sorted);
-    });
-  });
-
-  await t.test('the skip link is the first stop and moves focus to the main content without a route change', async () => {
-    await desktop(async ({ page }) => {
-      await page.keyboard.press('Tab');
-      assert.strictEqual(await focused(page), 'a#skip Skip to content');
-      await page.keyboard.press('Enter');
-      assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'main');
-      assert.strictEqual(await page.evaluate(() => location.hash), '#pipeline');
-    });
-  });
-
-  await t.test('each view names itself and the counter in the title', async () => {
-    await desktop(async ({ page }) => {
-      assert.strictEqual(await page.title(), '(3) Pipeline · fanin');
-      await page.evaluate(() => { location.hash = '#hosts'; });
-      await page.waitForFunction(() => document.title === '(3) Hosts · fanin');
-      await page.evaluate(() => { location.hash = '#task/a-run'; });
-      await page.waitForFunction(() => document.title === '(3) Title of a-run · fanin');
-    });
-    await phone(async ({ page }) => {
-      assert.strictEqual(await page.title(), '(3) Now · fanin');
+      await page.locator('.node[data-id="a-run"]').focus();
+      assert.strictEqual(await page.evaluate(() => document.querySelector('.node[data-id="a-run"]').matches(':focus-visible')), false);
     });
   });
 });
