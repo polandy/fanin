@@ -44,7 +44,7 @@ A required status nobody posted yet (GitHub's `EXPECTED`, which has no time) is 
 `Result.Unposted`. An expected `fanin/review` is no review.
 
 Several runs of one check (workflow and name) on the head are reduced to one first (GH-24, GH-25, GH-26): the run
-that started last counts (`forge.Check.StartedAt`), so a cancelled run superseded by a newer run, pending or finished, is ignored and
+that completed last counts (`forge.Check.UpdatedAt`; a run in progress competes by `forge.Check.StartedAt`, GH-27), so a cancelled run superseded by a newer run, pending or finished, is ignored and
 a cancelled run that is the latest on the head stays failed (a timeout or a manual cancel). Runs of an older head
 are not in the rollup of the head and never count. A run without a start time (a queued one, a commit status) falls
 back to: a cancelled run is dropped when another run exists, an unfinished run beats a finished one, then the
