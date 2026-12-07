@@ -13,8 +13,6 @@ import (
 	"strings"
 	"syscall"
 	"time"
-
-	"github.com/polandy/fanin/internal/clock"
 )
 
 // maxErrorBody caps how much of an error answer the client reads.
@@ -34,6 +32,16 @@ const (
 	retryFirst = time.Second
 	retryMax   = 15 * time.Second
 )
+
+// Timer times the retry waits; fanin's clock.Clock is one.
+type Timer interface {
+	// After returns a channel that receives once d has elapsed.
+	After(d time.Duration) <-chan time.Time
+}
+
+type wallTimer struct{}
+
+func (wallTimer) After(d time.Duration) <-chan time.Time { return time.After(d) }
 
 // ErrConfig is a client built without the daemon URL, run ID or run token.
 var ErrConfig = errors.New("faninmcp: incomplete client config")
@@ -65,7 +73,7 @@ type Client struct {
 	run   string
 	token string
 	http  *http.Client
-	clock clock.Clock
+	timer Timer
 }
 
 // NewClient returns a client for run at baseURL (nil hc: http.DefaultClient); an empty argument is ErrConfig.
@@ -78,12 +86,12 @@ func NewClient(baseURL, run, token string, hc *http.Client) (*Client, error) {
 	if hc == nil {
 		hc = http.DefaultClient
 	}
-	return &Client{base: strings.TrimSuffix(baseURL, "/"), run: run, token: token, http: hc, clock: clock.Real{}}, nil
+	return &Client{base: strings.TrimSuffix(baseURL, "/"), run: run, token: token, http: hc, timer: wallTimer{}}, nil
 }
 
-// WithClock sets the clock that times the retry waits and returns c.
-func (c *Client) WithClock(clk clock.Clock) *Client {
-	c.clock = clk
+// WithTimer sets the timer of the retry waits and returns c.
+func (c *Client) WithTimer(t Timer) *Client {
+	c.timer = t
 	return c
 }
 
@@ -210,8 +218,8 @@ func (c *Client) send(ctx context.Context, path string, b []byte) (*http.Respons
 		d := min(wait, RetryBudget-waited)
 		select {
 		case <-ctx.Done():
-			return nil, fmt.Errorf("faninmcp: POST %s: %w (fanind at %s was unreachable: %v)", path, ctx.Err(), c.base, err)
-		case <-c.clock.After(d):
+			return nil, fmt.Errorf("faninmcp: POST %s: %w (fanind at %s was unreachable: %w)", path, ctx.Err(), c.base, err)
+		case <-c.timer.After(d):
 		}
 		waited += d
 		wait = min(wait*2, retryMax)

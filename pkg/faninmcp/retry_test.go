@@ -44,7 +44,7 @@ func retryClient(t *testing.T, rt *refusingTransport, clk *instantClock) *Client
 	if err != nil {
 		t.Fatal(err)
 	}
-	return c.WithClock(clk)
+	return c.WithTimer(clk)
 }
 
 func TestClientRetriesAnUnreachableDaemon(t *testing.T) {
