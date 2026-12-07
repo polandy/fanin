@@ -3,6 +3,7 @@ package owner
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -137,6 +138,115 @@ func TestAnswerScope(t *testing.T) {
 			Options: []model.Option{{Label: model.ScopeWiden}, {Label: "Split"}}})
 		if !errors.Is(err, model.ErrInvalidQuestion) {
 			t.Errorf("AskRun = %v, want %v", err, model.ErrInvalidQuestion)
+		}
+	})
+}
+
+// files returns n files each in a directory of its own, so none can be compacted.
+func files(prefix string, n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = fmt.Sprintf("%s%02d/f.go", prefix, i)
+	}
+	return out
+}
+
+// see SCENARIOS SC-10
+func TestWidenCompacts(t *testing.T) {
+	t.Run("SC-10_answering_widen_with_11_plus_11_entries_succeeds_with_a_compacted_list", func(t *testing.T) {
+		e := newEnv(t)
+		allowed := files("old", 9)
+		allowed = append(allowed, "cmd/x.go", "cmd/x_test.go")
+		e.setScope(t, allowed...)
+		add := files("new", 9)
+		add = append(add, "api/y.go", "api/y_test.go")
+		e.scopeQuestion(t, add...)
+		if _, err := e.svc.Answer(context.Background(), taskID, "1", Ref{}); err != nil {
+			t.Fatal(err)
+		}
+		want := append(files("old", 9), "cmd/x*.go")
+		want = append(want, files("new", 9)...)
+		want = append(want, "api/y*.go")
+		if d := cmp.Diff(want, e.task(t, taskID).AllowedPaths); d != "" {
+			t.Errorf("allowed_paths (-want +got):\n%s", d)
+		}
+		if got := e.openOf(t, taskID); len(got) != 0 {
+			t.Errorf("open questions %v, want none", got)
+		}
+	})
+
+	t.Run("SC-10_the_project's_guard_paths_stay_exact", func(t *testing.T) {
+		e := newEnv(t)
+		e.svc.SetGuardPaths(func(project string) []string {
+			if project != proj {
+				return nil
+			}
+			return []string{"quality/**"}
+		})
+		e.setScope(t, files("old", 17)...)
+		add := []string{"quality/a.yml", "quality/b.yml", "docs/x.md", "docs/y.md", "docs/z.md"}
+		if err := e.svc.WidenScope(context.Background(), taskID, add, ""); err != nil {
+			t.Fatal(err)
+		}
+		want := append(files("old", 17), "quality/a.yml", "quality/b.yml", "docs/*.md")
+		if d := cmp.Diff(want, e.task(t, taskID).AllowedPaths); d != "" {
+			t.Errorf("allowed_paths (-want +got):\n%s", d)
+		}
+	})
+
+	t.Run("SC-10_a_widen_that_cannot_compact_under_the_cap_is_refused_and_changes_nothing", func(t *testing.T) {
+		e := newEnv(t)
+		e.setScope(t, files("old", 11)...)
+		err := e.svc.WidenScope(context.Background(), taskID, files("new", 11), "")
+		if !errors.Is(err, scope.ErrInvalid) {
+			t.Errorf("WidenScope = %v, want %v", err, scope.ErrInvalid)
+		}
+		if d := cmp.Diff(files("old", 11), e.task(t, taskID).AllowedPaths); d != "" {
+			t.Errorf("allowed_paths (-want +got):\n%s", d)
+		}
+	})
+}
+
+// see SCENARIOS SC-12
+func TestWidenClosesScopeQuestion(t *testing.T) {
+	t.Run("SC-12_a_widening_that_covers_every_path_closes_the_question_and_resumes_the_task", func(t *testing.T) {
+		e := newEnv(t)
+		e.setScope(t, scopeBase)
+		qid := e.scopeQuestion(t, "docs/dev/", "cmd/fanin/x.go")
+		if err := e.svc.WidenScope(context.Background(), taskID, []string{"docs/**", "cmd/fanin/x.go"}, ""); err != nil {
+			t.Fatal(err)
+		}
+		q, err := e.st.Question(context.Background(), qid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if q.Answer != model.ScopeWiden || q.AnsweredBy != model.AnsweredByFanin {
+			t.Errorf("question answer %q by %q, want %q by %q", q.Answer, q.AnsweredBy, model.ScopeWiden,
+				model.AnsweredByFanin)
+		}
+		if got := e.state(t); got != model.TaskRunning {
+			t.Errorf("task state = %s, want %s", got, model.TaskRunning)
+		}
+		if got := len(e.events(t, model.EventQuestionAnswered)); got != 1 {
+			t.Errorf("question_answered events = %d, want 1", got)
+		}
+		if got := len(e.events(t, model.EventScopeWidened)); got != 1 {
+			t.Errorf("scope_widened events = %d, want 1", got)
+		}
+	})
+
+	t.Run("SC-12_a_widening_that_leaves_a_path_uncovered_keeps_the_question_open", func(t *testing.T) {
+		e := newEnv(t)
+		e.setScope(t, scopeBase)
+		e.scopeQuestion(t, "docs/dev/", "cmd/fanin/x.go")
+		if err := e.svc.WidenScope(context.Background(), taskID, []string{"docs/**"}, ""); err != nil {
+			t.Fatal(err)
+		}
+		if got := len(e.openOf(t, taskID)); got != 1 {
+			t.Errorf("open questions = %d, want 1", got)
+		}
+		if got := e.state(t); got != model.TaskNeedsOwner {
+			t.Errorf("task state = %s, want %s", got, model.TaskNeedsOwner)
 		}
 	})
 }

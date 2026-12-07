@@ -148,6 +148,14 @@ check is `fanin/scope` is PENDING `no checks` (Gitea: on the way to `NOCI`).
 against `allowed_paths` with the same functions before the push ([guard](guard.md), SCENARIOS GD-10), so the gate
 posts `fanin/scope` red only for what the guard could not see.
 
+`scope.Merge` is the one merge of every widening: over `scope.MaxPaths` entries it runs `scope.Compact` (SC-10):
+exact files of one directory sharing a basename prefix (up to the first `_` or `.`) and extension become
+`dir/prefix*.ext`, then those sharing an extension become `dir/*.ext`, each glob at the place of its first file.
+A glob that could reach a `quality.guard_paths` file, a workflow directory (`scope.WorkflowDirs`) or
+`scope.CIGuardPaths` is not made; globs and directories already in the list stay. A list still over the cap is
+`scope.ErrInvalid`. `sched.widenOrAsk` checks `scope.Merge` before offering `Widen allowed_paths`: when it would
+fail, it raises the stuck question `sched.ScopeOverflowText` instead (SC-11).
+
 A live task's scope widens through `owner.WidenScope` ([owner](owner.md)). Its `scope_widened` event makes the
 scheduler (`sched.repostScope`) post `fanin/scope` again with the new list on the current head of the PR the task
 holds: the newest run that reported a PR, whatever its state and whatever a later run reported, else the task's
@@ -161,7 +169,7 @@ post goes to the owner like any scope post.
 path is an exact file (no glob character, no trailing `/`), none matches `quality.guard_paths` or a forge workflow
 directory (`scope.WorkflowDirs`), none lies in another open task's `allowed_paths`, the task's self-widened files
 stay at most `scope.MaxSelfWidened` (10, summed over the task's life in `scope_self_widened`) and `allowed_paths`
-stays at most `scope.MaxPaths`. Otherwise it returns the first rule that failed (`scope.Refusal`).
+stays at most `scope.MaxPaths` after `scope.Merge` compacted it (SC-10). Otherwise it returns the first rule that failed (`scope.Refusal`).
 `owner.AutoWidenTx` applies it: on a pass it widens like `fanin task scope --add` (`scope_widened`, actor
 `fanind`), counts the files and records one decision with `decided_by: fanind`.
 
