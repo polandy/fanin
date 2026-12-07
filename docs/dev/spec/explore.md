@@ -63,9 +63,15 @@ explore:
 | `tool` | enum | required | `bombadil`; an unknown tool names the key, the value and the allowed ones |
 | `specs` | list of repo-relative paths | `[]` | each must exist at the base head; the tool adapter maps them to its spec argument |
 | `schedule` | 5-field cron | `0 2 * * *` | same parser as the `module:<name>` timers |
-| `time_limit` | duration | `20m` | maps to the tool's time limit; hard cap `explore.max_time_limit` of the daemon config (default 2h) |
+| `time_limit` | duration | `20m` | maps to the tool's time limit; hard cap `max_time_limit` |
 | `launch` | command | required | argv list or one string run through `runtime.Runner` in the checkout; see below |
 | `cleanup` | command | required | same form |
+| `launch_timeout` | duration | `5m` | how long `launch` may take to answer |
+| `deny_urls` | list of regexes | the project's `production_urls` | launch URLs matching one are refused |
+| `confirm` | bool | `true` | replay a new finding on a second fresh instance |
+| `keep_days` | int | `30` | days a finding's trace and screenshots are kept after `last_seen` |
+| `keep_bytes` | size | `2GiB` | per-host cap for kept traces; oldest go first |
+| `max_time_limit` | duration | `2h` | cap for `time_limit` (a per-project key here; a daemon-wide default is a slice-1 choice) |
 
 The block never reads or changes `verify` or `verify_run` ([verify run](verify.md), AW-17, VF-1): those verify a
 PR head, `explore` hunts bugs on the base branch. The two share one idea, a fresh instance and a fixed contract
@@ -75,9 +81,9 @@ between daemon and project script, and nothing else.
 
 - `launch` runs in the project checkout on the project's host. It prints exactly one line on stdout, the base URL
   (`http://` or `https://`) of a fresh instance with seeded data, and exits 0 once the instance answers. Anything
-  else (no line, two lines, a non-URL, a non-zero exit, no answer within `launch_timeout`, default 5m) is an error,
+  else (no line, two lines, a non-URL, a non-zero exit, no answer within `launch_timeout`) is an error,
   the run is `errored` and nothing is fuzzed (EX-3).
-- The URL is checked before use against the project's `explore.deny_urls` (regexes, defaults to the project's
+- The URL is checked before use against the project's `deny_urls` (regexes, defaults to the project's
   `production_urls` where the project has them) and against the loopback/private-range rule of the host: a match is
   refused with the URL, the pattern and the fix, and cleanup still runs (EX-4). Fail closed: an empty deny list
   does not turn the check off, a URL that cannot be parsed is refused.
@@ -129,12 +135,12 @@ One row per finding in table `explore_findings` (next free migration at slice 1)
   properties never share one (EX-10).
 - **Dedupe.** A violation whose fingerprint exists updates `last_seen`/`seen_count`/`last_run_id` and creates
   neither a new row nor a second task. A fingerprint with status `ignored` stays ignored (EX-11).
-- **Status.** `new` on first sight. `confirmed` when `explore.confirm` (default on) replays the trace with
+- **Status.** `new` on first sight. `confirmed` when `confirm` (default on) replays the trace with
   `--reproduce` on a second fresh instance and the same property fails again; a divergence leaves the finding `new`
   and says so (the tool does not promise a replay, EX-14). `ignored` only by the owner (`fanin explore ignore <id>`,
   EX-12); `confirmed` and `new` findings that stop appearing are not auto-closed.
 - **Task.** A `confirmed` finding creates one intake task with the deterministic ID `<project>-explore-<fingerprint8>`
-  (the dedupe of every source, [ADR-0011](0011-input-modules.md)): the task text holds the property, message, repro
+  (the dedupe of every source, [ADR-0011](../adr/0011-input-modules.md)): the task text holds the property, message, repro
   command and the redacted screenshot paths. An `ignored` finding creates none (EX-13).
 - An exit code `2` is a violation, `1` is a tool error (the pilot cannot tell them apart from a bad invocation, fact
   2f): a run with exit `1` is `errored`, creates no finding and counts an adapter error; three in a row pause the
@@ -148,8 +154,8 @@ One row per finding in table `explore_findings` (next free migration at slice 1)
   names. Screenshots and traces may contain the page content of the seeded instance; they stay on the host, are
   never uploaded to the forge and are opened only through the owner's UI/CLI (EX-16).
 - **Retention.** Traces and screenshots of a run with no finding are deleted at the end of the run. Those of a
-  finding are kept `explore.keep_days` (default 30) after `last_seen`, and the oldest go first above
-  `explore.keep_bytes` (default 2 GiB per host). The finding row stays after its files are gone and says so.
+  finding are kept `keep_days` (default 30) after `last_seen`, and the oldest go first above
+  `keep_bytes` (default 2 GiB per host). The finding row stays after its files are gone and says so.
   Deletion uses the sweep of [worktree and log sweep](../scenarios/SW.md) and is atomic per run directory (EX-18).
 
 ## PR-gate decision
