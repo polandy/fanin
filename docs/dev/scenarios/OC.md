@@ -334,7 +334,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
 **OC-45**
 - Given: a PR whose reviews left open blockers over several rounds, and a review that is not ready.
 - Then: the review nudge opens with one checklist (`- [ ] <id> (<class>): <summary> (evidence …; done when …)`) of every
-  open blocker of the PR's ledger across all rounds, closed ones left out, then the latest review comment. The next
+  open must-fix, critical or description blocker of the PR's ledger across all rounds, closed ones and follow-ups left out, then the latest review comment. The next
   review gets the same ledger to set each blocker done or open (OC-24), so earlier findings are confirmed or closed,
   not found again.
 - Source: task `feat(review): bound review loops`. Test: `internal/sched/review_blockers_test.go`. Mark: CHANGES.

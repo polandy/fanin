@@ -138,11 +138,12 @@ func (s *Scheduler) reviewText(ctx context.Context, p config.Project, run model.
 	return text
 }
 
-// blockerChecklist lists every open blocker of every round of the ledger as one checklist; "" when none is open.
+// blockerChecklist lists every open blocking blocker of every round of the ledger as one checklist; a follow-up has
+// its own task, so it is left out. "" when none is open.
 func blockerChecklist(list []model.Blocker) string {
 	var b strings.Builder
 	for _, bl := range list {
-		if !bl.Open() {
+		if !bl.Open() || !bl.Class.Blocking() {
 			continue
 		}
 		if b.Len() == 0 {

@@ -35,7 +35,7 @@ const lateInstruction = "A new blocker is allowed only if it lies in the fix dif
 	"is critical, or quotes a written project rule (set `\"rule_quote\"` to the quote); anything else is class " +
 	"follow-up.\n"
 
-// BlockersOnlyRound is the first review round whose prompt asks for blockers only (OC-42).
+// BlockersOnlyRound is the first review round whose prompt asks for blockers only (OC-46).
 const BlockersOnlyRound = 3
 
 // BlockersOnlyNote opens the prompt addition of a review from BlockersOnlyRound on.

@@ -238,7 +238,8 @@ func TestReviewChecklistNudge(t *testing.T) {
 		late.InFixDiff = true
 		r, _ := blockerRig(t,
 			[]model.Blocker{openBlocker("B1", model.BlockerMustFix), openBlocker("B2", model.BlockerMustFix)},
-			[]model.Blocker{openBlocker("B1", model.BlockerMustFix), doneBlocker("B2"), late})
+			[]model.Blocker{openBlocker("B1", model.BlockerMustFix), doneBlocker("B2"), late,
+				openBlocker("F1", model.BlockerFollowUp)})
 		r.start()
 		run := r.startPR("a1", "")
 		first := r.blockerRoundText(run, 1)
@@ -253,6 +254,9 @@ func TestReviewChecklistNudge(t *testing.T) {
 			if !strings.Contains(second, "- [ ] "+id) {
 				t.Errorf("OC-45: round 2 nudge lacks the open blocker %s: %q", id, second)
 			}
+		}
+		if strings.Contains(second, "- [ ] F1") {
+			t.Errorf("OC-45: round 2 nudge lists the follow-up F1: %q", second)
 		}
 		if strings.Contains(second, "B2") {
 			t.Errorf("OC-45: round 2 nudge lists the closed blocker B2: %q", second)
