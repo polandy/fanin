@@ -361,6 +361,27 @@ func TestAnsweredInPane(t *testing.T) {
 			t.Errorf("deliveries %v, want none", e.del.got)
 		}
 	})
+	t.Run("SC-17_a_blocked_run_keeps_its_scope_question_open", func(t *testing.T) {
+		e := newEnv(t)
+		id, err := e.svc.Ask(context.Background(), model.OwnerQuestion{TaskID: taskID, RunID: runID,
+			Kind: model.QuestionScope, Question: "alpha: may I touch the docs?", WidenPaths: []string{docsDir},
+			Options: []model.Option{{Label: model.ScopeWiden}, {Label: model.ScopeLeave}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetRunResult(ctx, runID, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "x"})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		n, err := e.svc.AnsweredInPane(context.Background(), runID)
+		if err != nil || n != 0 {
+			t.Fatalf("AnsweredInPane = %d %v, want 0", n, err)
+		}
+		if q, err := e.st.Question(context.Background(), id); err != nil || q.Answer != "" {
+			t.Errorf("answer %q %v, want the question open", q.Answer, err)
+		}
+	})
 	t.Run("WA-3_no_open_question_changes_nothing", func(t *testing.T) {
 		e := newEnv(t)
 		n, err := e.svc.AnsweredInPane(context.Background(), runID)
