@@ -87,7 +87,7 @@ func TestAC6SnapshotDoneWindow(t *testing.T) {
 		finishTask(t, e, "ac6-ancient")
 		e.clk.Advance(DefaultDoneSince + time.Hour)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-			return tx.CreateTask(ctx, model.Task{ID: "ac6-waiter", Project: projAlpha, Title: "ac6-waiter", Shape: model.ShapePR, After: []model.TaskID{"ac6-ancient"}})
+			return tx.CreateTask(ctx, model.Task{ID: "ac6-waiter", Project: projAlpha, Title: "waits on an old task", Shape: model.ShapePR, After: []model.TaskID{"ac6-ancient"}})
 		})
 		for _, tk := range snapshot(t, e).Tasks {
 			if tk.ID == "ac6-waiter" && tk.Waiting != nil {
