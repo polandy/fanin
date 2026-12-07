@@ -388,4 +388,3 @@ func promptName(kind string, shape model.Shape, forge string) prompt.Name {
 func RunID(task model.TaskID, n int) model.RunID {
 	return model.RunID(fmt.Sprintf("%s-run-%d", task, n))
 }
-
