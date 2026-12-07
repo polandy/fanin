@@ -470,6 +470,7 @@ an analysis. A final answer decides:
 | RED, review | `nudge-review` with the newest review comment's text (whole, Blockers first, then Findings, from `Deps.ReviewText`; the gate's reasons when it is unreadable), up to 3 per run (`review_nudges`, not the fix budget); the next pauses the task, its detail listing the open blockers |
 | RED, closed or timed out | blocked to the owner |
 | RED, unposted | broken gate: the project stops (see Broken gate) |
+| RED, forge outage | merges of the project held until the forge reports operational (see Forge CI outage) |
 
 Auto-merge is the default (MG-13): a project merges on GREEN without the owner. GREEN already means CI, a ready review
 newer than the head and no guard loosening (QL-6); the verify stage joins it once enabled (VF-10). A Gitea project
@@ -620,6 +621,17 @@ it stays `needs_owner`, so no later tick asks again. The hold stops every fresh 
 the ones the PR limits (CH-8) let through, and its merges, like a `stop_all` hook hold (MG-9); other
 projects go on. Running workers go on. `fanin hold lift <id>` lifts it: the held merges start again and the next
 step fills the free slots; the task itself waits for the owner's answer to its question.
+
+## Forge CI outage (GH-56)
+
+A RED `forge_outage` (the head's runs ended in `startup_failure`) is the forge's fault, not the gate's. With
+`Deps.Outages` set, the scheduler sets one `merge` hold on the project (reason `forge CI outage #<n>: <cause>`, or
+reuses the active one), asks the owner nothing, arms the task's `forge_outage` timer at `gate.github.status_interval`
+and logs `forge_outage` `held`. Workers keep starting. Each firing reads the status page off the loop
+(`gate.github.status_url`, component `gate.github.status_component`): not operational or unreadable logs `degraded`
+and polls again. Operational reruns the head's `startup_failure` runs once (`gh run rerun`), logs `rerun`, lifts the
+hold, disarms the timer, logs `lifted` and reads the gate afresh. A `startup_failure` on the head already rerun logs
+`persisted` and is a broken gate (GH-20). Without `Deps.Outages` the outage is a broken gate at once.
 
 ## Opencode delivery (OC-1, OC-2, OC-6, OC-18, OC-19, CF-4)
 

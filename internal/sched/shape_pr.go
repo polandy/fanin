@@ -302,6 +302,8 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 		return s.blockAnalysis(ctx, p, run, why)
 	case gate.CauseUnposted:
 		return s.gateBroken(ctx, p, run, pr, strings.Join(res.Reasons, "; "))
+	case gate.CauseOutage:
+		return s.forgeOutage(ctx, p, run, pr, res)
 	default:
 		return s.blockAnalysis(ctx, p, run, why)
 	}

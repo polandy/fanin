@@ -123,6 +123,7 @@ func schedDepsForges(cfg config.Config, st *store.Store, notifier notify.Notifie
 		OCDeliver: ocDelivery{forges: fg, cfg: cfg.Forges, runner: runner},
 		OCReview:  ocReviews{forges: fg, runner: runner},
 		Scopes:    fg,
+		Outages:   fg,
 		Clashes:   fg,
 		BaseSync:  fg,
 		Hygiene:   fg,

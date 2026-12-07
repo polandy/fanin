@@ -18,6 +18,7 @@ var (
 	_ forge.Workflows = (*Client)(nil)
 	_ forge.FailLogs  = (*Client)(nil)
 	_ forge.RunReader = (*Client)(nil)
+	_ forge.Rerunner  = (*Client)(nil)
 )
 
 const (
@@ -58,8 +59,10 @@ func (c *Client) FailedLog(ctx context.Context, repo, sha string, max int) (stri
 
 // runStateFields is what Runs reads of each run; completed is the one status that is not active.
 const (
-	runStateFields = "status,updatedAt"
+	runStateFields = "status,updatedAt,conclusion,databaseId"
 	statusDone     = "completed"
+	// startupFailure is the conclusion of a run the forge could not start (see SCENARIOS GH-56).
+	startupFailure = "startup_failure"
 )
 
 // Runs reports whether a workflow run on sha is queued or in progress, and when the newest run last changed.
@@ -70,8 +73,10 @@ func (c *Client) Runs(ctx context.Context, repo, sha string) (forge.RunState, er
 		return forge.RunState{}, err
 	}
 	var runs []struct {
-		Status    string    `json:"status"`
-		UpdatedAt time.Time `json:"updatedAt"`
+		Status     string    `json:"status"`
+		UpdatedAt  time.Time `json:"updatedAt"`
+		Conclusion string    `json:"conclusion"`
+		ID         int64     `json:"databaseId"`
 	}
 	if err := json.Unmarshal(out, &runs); err != nil {
 		return forge.RunState{}, fmt.Errorf("%w: gh run list of %s on %s: %w", forge.ErrUnreadable, repo, sha, err)
@@ -83,6 +88,9 @@ func (c *Client) Runs(ctx context.Context, repo, sha string) (forge.RunState, er
 				repo, sha)
 		}
 		st.Active = st.Active || r.Status != statusDone
+		if r.Status == statusDone && r.Conclusion == startupFailure {
+			st.StartupFailed = append(st.StartupFailed, r.ID)
+		}
 		if r.UpdatedAt.After(st.LastActivity) {
 			st.LastActivity = r.UpdatedAt
 		}
@@ -158,6 +166,14 @@ func (c *Client) LatestRun(ctx context.Context, repo, workflow, sha string) (int
 
 // WatchRunTimeout bounds one `gh run watch`, which waits for a whole workflow run.
 const WatchRunTimeout = 6 * time.Hour
+
+// Rerun reruns every job of run id in repo (see SCENARIOS GH-56).
+func (c *Client) Rerun(ctx context.Context, repo string, id int64) error {
+	if _, err := c.gh(ctx, nil, "run", "rerun", strconv.FormatInt(id, 10), "--repo", repo); err != nil {
+		return fmt.Errorf("forge: rerun of run %d in %s: %w", id, repo, err)
+	}
+	return nil
+}
 
 // WatchRun waits for the run to end; a run that did not succeed is forge.ErrRunFailed.
 func (c *Client) WatchRun(ctx context.Context, repo string, id int64) error {

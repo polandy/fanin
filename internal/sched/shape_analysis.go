@@ -67,11 +67,6 @@ type PRGates interface {
 	For(ctx context.Context, p config.Project, pr int) (gate.Reader, gate.Target, error)
 }
 
-// gateTimer reports whether kind is a timer the gate arms.
-func gateTimer(kind string) bool {
-	return kind == gate.TimerRetry || kind == gate.TimerWait || kind == gate.TimerSettle || kind == gate.TimerPoll
-}
-
 // finishAnalysis ends a running analysis task by its reported result (SCENARIOS FP-3); other tasks are left alone.
 func (s *Scheduler) finishAnalysis(ctx context.Context, p config.Project, ev model.Event) error {
 	task, err := s.d.Store.Task(ctx, ev.TaskID)
@@ -305,6 +300,8 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 		return s.gatedPR(ctx, p, run, task, greenVerdict(target, step.Result), step.Result, files, filesErr)
 	case step.Result.Cause == gate.CauseUnposted:
 		return s.gateBroken(ctx, p, run, pr, strings.Join(step.Result.Reasons, "; "))
+	case step.Result.Cause == gate.CauseOutage:
+		return s.forgeOutage(ctx, p, run, pr, step.Result)
 	case !step.Result.Verdict.IsGreen():
 		return s.blockAnalysis(ctx, p, run, ref+" "+step.Result.String())
 	}
