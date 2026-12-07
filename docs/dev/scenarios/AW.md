@@ -435,3 +435,12 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   cannot be listed, or the pane tail shows unsent input (the Enter of AW-44 was already tried). It recommends `cancel`
   only when there is nothing to keep. The task_state carries `resume`, so the recommendation holds (OA-25, GH-53).
 - Source: owner addition 2026-12-07 (fanin-712). Test: `internal/sched/keep_work_test.go`. Mark: NEW.
+
+**AW-50**
+- Given: a nudge that ends in `unreachable` or `prompt refused` (not a gone terminal, HC-11), so the run ends and the
+  task goes `failed`.
+- Then: the task is queued again once for a fresh run 30 minutes later (`TimerAutoResume`, stored, so a restart keeps
+  it), and `auto_resumed` names the cause. Nothing happens before the 30 minutes; a task that moved on meanwhile only
+  loses the timer. A second such failure of the same task arms nothing and asks the owner as before. A spent fix
+  budget, a spawn failure and an identity block never arm it.
+- Source: owner addition 2026-12-07 (fanin-381). Test: `internal/sched/auto_resume_test.go`. Mark: NEW.

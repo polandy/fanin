@@ -62,3 +62,36 @@ func TestAskOwnerSetsRetryable(t *testing.T) {
 		}
 	})
 }
+
+func TestAskOwnerErrSparesACancelledRead(t *testing.T) {
+	t.Run("GH-55_a_read_cancelled_by_shutdown_asks_nothing", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.start()
+		h.addTask(ownerTask("a1"))
+		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+		run := h.run(RunID("a1", 1))
+		cancelled := fmt.Errorf("read the required checks: %w", context.Canceled)
+		var err error
+		h.onLoop(func(ctx context.Context) {
+			err = h.s.askOwnerErr(ctx, h.alpha(), run, cancelled, GateErrorDetail+"#1: "+cancelled.Error())
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := h.questionsOf("a1"); n != 0 {
+			t.Errorf("open questions = %d, want 0", n)
+		}
+		if got := h.task("a1").State; got != model.TaskRunning {
+			t.Errorf("state = %s, want %s untouched", got, model.TaskRunning)
+		}
+		// A real error right after still asks, which proves the loop ran and the first call chose silence.
+		h.onLoop(func(ctx context.Context) {
+			err = h.s.askOwnerErr(ctx, h.alpha(), run, forge.ErrAuth, GateErrorDetail+"#1: auth")
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.stuckQuestion("a1")
+	})
+}

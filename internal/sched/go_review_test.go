@@ -33,8 +33,44 @@ func goReviewRig(t *testing.T, text string, at forge.PR, posts ...forge.PR) (*me
 	return r, rv
 }
 
+// goVerifyRig is goReviewRig for a project whose verify is required: its forge answers at, a PR without a verify.
+func goVerifyRig(t *testing.T, at forge.PR) (*mergeRig, *fakeVerifier) {
+	t.Helper()
+	cfg := mergeConfig()
+	cfg.Projects[0].Merge.Policy = config.MergePolicyGo
+	r, v, _ := verifyRigWith(t, cfg, greenAt(headFirst))
+	r.gates.(*fakeGates).verifyRequired = false
+	r.start()
+	r.readyPR()
+	r.quiet()
+	r.stop()
+	r.dropReadyHead("a1")
+	r.restartWith(func(*fakeRuntime) {})
+	r.quiet()
+	r.gates.(*fakeGates).verifyRequired = true
+	r.f.answer(at)
+	return r, v
+}
+
 // blockersText is the review comment of a Not ready review with the blocker b1.
 const blockersText = "Blockers\n- b1: fix b1"
+
+// see SCENARIOS VF-10
+func TestGoVerify(t *testing.T) {
+	t.Run("VF-10_a_go_on_a_green_head_without_a_verify_starts_the_verify_and_nudges_nobody", func(t *testing.T) {
+		r, v := goVerifyRig(t, noVerifyPR(headFirst))
+		v.hold, v.held = make(chan struct{}), make(chan struct{}, 1)
+		defer close(v.hold)
+		r.goMerge("a1")
+		r.await(v.held)
+		if diff := cmp.Diff([]string{headFirst}, v.verified()); diff != "" {
+			t.Errorf("verified heads (-want +got):\n%s", diff)
+		}
+		if n := r.events("a1", model.EventWorkerNudged); len(n) != 0 {
+			t.Errorf("nudges = %q, want none", n)
+		}
+	})
+}
 
 // see SCENARIOS OC-41
 func TestGoReview(t *testing.T) {
@@ -43,9 +79,7 @@ func TestGoReview(t *testing.T) {
 		rv.hold, rv.held = make(chan struct{}), make(chan struct{}, 1)
 		defer close(rv.hold)
 		r.goMerge("a1")
-		r.until(func() bool {
-			return len(rv.reviewed()) > 0 || len(r.events("a1", model.EventWorkerNudged)) > 0
-		})
+		r.await(rv.held)
 		if diff := cmp.Diff([]string{headFirst}, rv.reviewed()); diff != "" {
 			t.Errorf("reviewed heads (-want +got):\n%s", diff)
 		}

@@ -65,6 +65,8 @@ type Source interface {
 	Pauses(ctx context.Context) ([]store.Pause, error)
 	// Leases returns the daemon-owned activities in flight, oldest first (SCENARIOS DP-6).
 	Leases(ctx context.Context) ([]store.Lease, error)
+	// DeployDrain reads the deploy drain; on is false when none holds (SCENARIOS DP-19).
+	DeployDrain(ctx context.Context) (d store.DeployDrain, on bool, err error)
 	// RunsOf reads the runs of all the tasks by number in one read; a task without runs is absent.
 	RunsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID][]model.Run, error)
 	// NudgeCountsOf is NudgeCounts for all the tasks in one read, keyed by run.
@@ -181,6 +183,7 @@ type Owner interface {
 	AddCIHold(ctx context.Context, project string, fix model.TaskID, reason string) (string, error)
 	Pause(ctx context.Context, project string) (bool, error)
 	PauseFor(ctx context.Context, project string, span time.Duration) (bool, error)
+	DeployDrain(ctx context.Context, span time.Duration) (store.DeployDrain, error)
 	Resume(ctx context.Context, project string) error
 	Cancel(ctx context.Context, task, replacement model.TaskID, reason string) error
 	CancelWith(ctx context.Context, task, replacement model.TaskID, reason string, cascade bool) error
