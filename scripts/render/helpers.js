@@ -200,7 +200,7 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
       const list = state.evidence[decodeURIComponent(id)];
       if (!rest) json(res, 200, list || { task_id: decodeURIComponent(id), current_head: '', runs: [] });
       else if (rest.endsWith('.png')) { res.writeHead(200, { 'Content-Type': 'image/png' }); res.end(PIXEL); }
-      else { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end((state.evidence.texts || {})[decodeURIComponent(rest.split('/').pop())] || ''); }
+      else { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end((state.evidence.texts || {})[decodeURIComponent(rest.split('/').slice(1).join('/'))] || ''); }
     } else if (req.method === 'GET' && req.url.startsWith('/api/v1/tasks/')) {
       const id = decodeURIComponent(req.url.slice('/api/v1/tasks/'.length).split('?')[0]);
       state.taskReads.push(id);

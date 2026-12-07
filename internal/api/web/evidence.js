@@ -70,7 +70,7 @@ function feature(name, files) {
   const shots = files.filter((f) => f.kind === EV_KINDS.screenshot);
   const terms = files.filter((f) => f.kind === EV_KINDS.terminal);
   const effects = files.filter((f) => f.kind === EV_KINDS.sideEffect);
-  return el('div', { class: 'ev-feature' }, el('h5', {}, name),
+  return el('div', { class: 'ev-feature' }, el('h4', {}, name),
     shots.length ? el('div', { class: 'ev-shots' }, shots.map((f) => screenshot(f, name))) : null,
     terms.map(terminal),
     effects.length ? el('ul', { class: 'plain ev-effects', 'aria-label': 'Side effects of ' + name }, effects.map((f) => el('li', {}, 'side effect: ', fileLink(f)))) : null);

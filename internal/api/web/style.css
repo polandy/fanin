@@ -670,7 +670,7 @@ details.more > .menu button { min-height: var(--target); text-align: left; }
 .ev-run + .ev-run { margin-top: 1rem; padding-top: .8rem; border-top: 1px solid var(--line); }
 .ev-badge { color: var(--sc); background: var(--sb); }
 .ev-reasons { display: grid; gap: .2rem; margin: .4rem 0; overflow-wrap: anywhere; }
-.ev-feature h5 { margin: .6rem 0 .3rem; font-size: var(--fs-sec); }
+.ev-feature h4 { margin: .6rem 0 .3rem; font-size: var(--fs-sec); }
 .ev-shots { display: flex; flex-wrap: wrap; gap: .6rem; }
 .ev-fig { margin: 0; max-width: 100%; }
 .ev-fig figcaption { font-size: var(--fs-meta); color: var(--muted); overflow-wrap: anywhere; }

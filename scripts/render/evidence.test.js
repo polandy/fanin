@@ -22,7 +22,7 @@ const list = {
 test('VF-40 the task page shows the evidence panel and the verify stage', async (t) => {
   const daemon = await H.startDaemon({ snapshot: () => H.snapshotOf({ tasks: [H.task('ev1', 'p', 'running', { created_at: H.at(0) }), H.task('none', 'p', 'running', { created_at: H.at(1) })] }) });
   daemon.state.evidence.ev1 = list;
-  daemon.state.evidence.texts = { 'term.txt': '$ app login\nerror: 500' };
+  daemon.state.evidence.texts = { 'login/term.txt': '$ app login\nerror: 500' };
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); daemon.close(); });
   const open = (hash) => H.openPage(browser, daemon.base, { hash, ready: '#taskpage[data-ready]', clock: NOW, timezoneId: 'UTC' });
