@@ -29,11 +29,13 @@ const (
 	ResultIssue     ResultKind = "issue"
 	ResultNothing   ResultKind = "nothing"
 	ResultBlocked   ResultKind = "blocked"
+	// ResultFile is an analysis's answer: a browser-viewable file fanind stores and serves under the task.
+	ResultFile ResultKind = "file"
 )
 
 // AllResultKinds lists every ResultKind.
 var AllResultKinds = []ResultKind{
-	ResultDonePR, ResultPushed, ResultCommitted, ResultIssue, ResultNothing, ResultBlocked,
+	ResultDonePR, ResultPushed, ResultCommitted, ResultIssue, ResultNothing, ResultBlocked, ResultFile,
 }
 
 // ParseResultKind reads a reported result kind; an unknown value is ErrUnknownValue.
@@ -81,6 +83,10 @@ type Result struct {
 	Issue int
 	// IssueURL is the optional web address of Issue.
 	IssueURL string
+	// File is the name of the result file of kind file; its extension says html or markdown.
+	File string `json:",omitempty"`
+	// Content is the body of File; fanind stores it apart from the run's result, so it is never serialised.
+	Content string `json:"-"`
 	// Text is the reason of nothing, the question of blocked, or a note on any kind.
 	Text string
 	// Reason is the class of blocked.
@@ -97,6 +103,7 @@ func (r Result) Normalize() Result {
 	r.Text = CapField(r.Text)
 	r.Test = CapField(r.Test)
 	r.IssueURL = strings.TrimSpace(r.IssueURL)
+	r.File = CapField(r.File)
 	var paths []string
 	for _, p := range r.WidenPaths {
 		if p = CapField(p); p != "" {
@@ -110,7 +117,7 @@ func (r Result) Normalize() Result {
 // Same reports whether r and o carry the same fields.
 func (r Result) Same(o Result) bool {
 	return r.Kind == o.Kind && r.PR == o.PR && r.Branch == o.Branch && r.Issue == o.Issue &&
-		r.IssueURL == o.IssueURL && r.Text == o.Text && r.Reason == o.Reason && r.Test == o.Test &&
+		r.IssueURL == o.IssueURL && r.File == o.File && r.Text == o.Text && r.Reason == o.Reason && r.Test == o.Test &&
 		slices.Equal(r.WidenPaths, o.WidenPaths)
 }
 
@@ -129,6 +136,14 @@ func (r Result) Validate() error {
 	case ResultIssue:
 		if r.Issue <= 0 {
 			missing = "an issue number above 0"
+		}
+	case ResultFile:
+		if _, err := ParseFileFormat(r.File); err != nil {
+			return fmt.Errorf("%w: kind %q: %w", ErrInvalidResult, r.Kind, err)
+		}
+		if len(r.Content) > MaxResultFileBytes {
+			return fmt.Errorf("%w: kind %q: file %q is %d bytes, over %d; shorten the report",
+				ErrInvalidResult, r.Kind, r.File, len(r.Content), MaxResultFileBytes)
 		}
 	case ResultNothing, ResultBlocked:
 		if strings.TrimSpace(r.Text) == "" {
@@ -149,6 +164,10 @@ func (r Result) Validate() error {
 // validReason checks that blocked names a known reason, verify_red_outside_diff its test, and no other kind either;
 // widen paths ride on blocked only.
 func (r Result) validReason() error {
+	if r.Kind != ResultFile && (r.File != "" || r.Content != "") {
+		return fmt.Errorf("%w: kind %q takes no file or content; send them only with %s", ErrInvalidResult, r.Kind,
+			ResultFile)
+	}
 	if r.Kind != ResultBlocked {
 		if r.Reason != "" || r.Test != "" || len(r.WidenPaths) > 0 {
 			return fmt.Errorf("%w: kind %q takes no reason, test or widen paths; send them only with %s",

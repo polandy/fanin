@@ -188,3 +188,7 @@ func (s *source) PausedProjects(context.Context) ([]string, error) {
 	}
 	return out, nil
 }
+
+func (s *source) TaskFile(_ context.Context, id model.TaskID) (model.TaskFile, error) {
+	return model.TaskFile{}, fmt.Errorf("%w: result file of task %q", store.ErrNotFound, id)
+}

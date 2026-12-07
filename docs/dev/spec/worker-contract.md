@@ -45,11 +45,13 @@ herdr starts therefore never inherits the owner token or a forge token from fani
 
 | Field | Type | Rule |
 |---|---|---|
-| `kind` | string | required; one of `done_pr`, `pushed`, `committed`, `issue`, `nothing`, `blocked` |
+| `kind` | string | required; one of `done_pr`, `pushed`, `committed`, `issue`, `nothing`, `blocked`, `file` |
 | `pr` | integer | required for `done_pr` (SCENARIOS GH-14) |
 | `branch` | string | required for `pushed` and `committed`; one line, at most 400 characters; `committed` is for opencode workers only: any other kind gets a 400 telling it to keep working, push, open the PR and report `done_pr` (OC-18) |
 | `issue` | integer | required for `issue` |
 | `issue_url` | string | optional; absolute `http(s)` with a host, no whitespace, at most 400 characters; never cut, refused instead |
+| `file` | string | required for `file`, refused on any other kind; the path of the result file, `.html` or `.md`; the MCP tool reads it and sends its base name in `file` and its body in `content` (at most 2 MiB, `model.MaxResultFileBytes`); fanind stores the body with the task, not in the run's result (SCENARIOS AF-1) |
+| `content` | string | the body of `file`; `result.json` carries it inline, the MCP tool fills it from the path |
 | `text` | string | required for `nothing` and `blocked`; one line, at most 400 characters (SCENARIOS AW-2) |
 | `reason` | string | required for `blocked`, refused on any other kind; one of `verify_red_outside_diff`, `needs_secret`, `needs_decision`, `env_broken` (SCENARIOS BR-1) |
 | `test` | string | required for `verify_red_outside_diff`, refused otherwise; the red test's repo path, `:<line>` optional; capped like `text` |

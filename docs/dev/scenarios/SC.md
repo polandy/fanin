@@ -95,3 +95,10 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   closes it (answer `Widen allowed_paths`, answered by `fanin`) and resumes the task by itself; a question with a
   path left uncovered stays open.
 - Source: —. Test: `internal/owner/scope_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-13**
+- A bracket in an `allowed_paths` segment is a glob character class, so `src/routes/[id]/**` never matches the
+  folder `[id]`; the escaped `src/routes/\[id\]/**` does. `fanin task add` refuses an entry with an unescaped bracket
+  that matches no file tracked in the project's clone and shows the escaped form; an escaped entry and an ordinary
+  pattern pass.
+- Source: —. Test: `internal/scope/scope_test.go`, `internal/intake/intake_test.go`. Mark: CHANGES (C-LOOP).
