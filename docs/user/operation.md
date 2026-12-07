@@ -463,6 +463,10 @@ leases of the process before it, except what a review or post-merge hook left be
 A PR task whose worker reports `pushed` instead of `done_pr` gets one nudge to open the PR and report it; only a
 second `pushed` goes to you.
 
+A PR task whose worker reports `nothing` ends idle. When the reason names none of the words of the task's title
+(or picked item), the task also gets a `nothing_off_topic` event: check that the worker looked at the right task.
+A follow-up task a review queued works on its own prompt, never on an item picked from the todo file.
+
 Agent names longer than herdr's 32 characters are shortened to a prefix plus a hash of the task ID. A spawn that
 herdr refuses as invalid is not retried, and the tab of a failed spawn is closed.
 
