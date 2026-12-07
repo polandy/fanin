@@ -37,6 +37,13 @@ These read-only views move to the snapshot API and the UI.
 - Source: `lib.sh load_project`. Test: `registry.sh#1-#7`, `lib-header.sh#1-#6`. Mark: CHANGES (C-CONFIG).
   JSON Schema validation at load; a bad config refuses to start.
 
+**ST-6**
+- Given: a `hosts.yaml` host with `observe: true`, shown in the fleet view and never a placement target.
+- Then: the config loads and flags the host; a project whose `host` is that host is refused at load, naming the file,
+  `/host`, the host and the rule `host-observe-only`.
+- Source: owner request 2026-12-06 (show the orchestrator's host). Test: `internal/config/config_test.go`.
+  Mark: CHANGES (new).
+
 **ST-5**
 - Given: a task that stopped without a result the scheduler acts on: `paused`, `failed`, `needs_owner`, or
   `queued` behind a failed or canceled task (stranded).

@@ -117,7 +117,8 @@ The stats view (`stats.js`), built on [stats](stats.md).
 
 - The daemon reads the hosts through `api.Config.Fleet` (`Hosts(ctx)`). Without a fleet the list is empty: the Hosts
   tab and nav link stay hidden, and `#hosts` shows "No hosts reported" with the cause (no fleet view) and the next
-  step (add a host to the fleet config and reload it), never "No host data" (UI-23).
+  step (add a host to the fleet config and reload it), never "No host data" (UI-23). fanind always wires the fleet, so `local` is listed at least; the local host shows its
+  hostname and "this host", an observe-only host "observe only" (UI-24 to UI-26).
 - A host the fleet could not read has `warning` set and no workers: the view shows one warning line for it, and
   the other hosts are listed as usual. A fleet that fails as a whole fails the snapshot (500); an unreadable answer
   is never an empty list.

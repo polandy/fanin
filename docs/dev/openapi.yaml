@@ -2268,16 +2268,25 @@ components:
       description: >-
         Host is one machine, its agents and its load (SCENARIOS UI-9). A non-empty Warning means the host could
         not be read; Workers is then empty, the load stays and Reachable is false.
-      required: [name, workers, capacity, used, projects, reachable]
+      required: [name, workers, local, observe, capacity, used, projects, reachable]
       properties:
         name:
           type: string
+        label:
+          type: string
+          description: 'The machine''s own name when it differs from name, e.g. the hostname behind local.'
         warning:
           type: string
         workers:
           type: array
           items:
             $ref: '#/components/schemas/Worker'
+        local:
+          type: boolean
+          description: 'Marks the host fanind runs on.'
+        observe:
+          type: boolean
+          description: 'Marks a host shown only, never a placement target.'
         capacity:
           type: integer
           description: 'Capacity sums max_parallel of the projects on the host; Used counts the unfinished runs that live there.'

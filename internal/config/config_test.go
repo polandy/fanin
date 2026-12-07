@@ -320,6 +320,9 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 			"ghp_abc123", 1)}, fileForges, []string{"/forges/github/token_env"}},
 		{"ST-4_local_in_hosts", map[string]string{fileHosts: hostsYAML + "  local:\n    address: x\n"}, fileHosts,
 			[]string{"/hosts"}},
+		{"ST-6_project_pinned_to_observe_host", map[string]string{fileHosts: hostsYAML + "    observe: true\n",
+			alpha: strings.Replace(alphaYAML, "host: local", "host: host-a", 1)}, alpha,
+			[]string{"/host", `"host-a"`, ruleHostObserve}},
 		{"ST-4_relative_path", map[string]string{alpha: strings.Replace(alphaYAML, "/path/to/alpha", "alpha", 1)},
 			alpha, []string{"/path"}},
 		{"SP-12_relative_worktree_dir", map[string]string{alpha: alphaYAML + "worktree_dir: trees\n"}, alpha,
@@ -499,4 +502,18 @@ func TestOwnerPathsFile(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestLoadObserveHost covers SCENARIOS ST-6: an observe-only host loads and is flagged; a project may not use it.
+func TestLoadObserveHost(t *testing.T) {
+	t.Run("ST-6_observe_host_loads_flagged", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(map[string]string{fileHosts: hostsYAML + "  orch:\n    address: orch.example.com\n    observe: true\n"}))
+		if h := cfg.Hosts["orch"]; !h.Observe || h.Address != "orch.example.com" {
+			t.Errorf("orch = %+v, want observe with its address", h)
+		}
+		cfg, _ = mustLoad(t, baseTree())
+		if cfg.Hosts["host-a"].Observe {
+			t.Errorf("host-a observes without the key")
+		}
+	})
 }
