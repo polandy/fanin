@@ -13,6 +13,7 @@ import { themeInit } from './theme.js';
 import { renderHosts } from './hosts.js';
 import { renderStats } from './stats.js';
 import { renderNewTask } from './newtask.js';
+import { createSplash, realClock } from './splash.js';
 
 export const API = '/api/v1';
 const LOGIN_PATH = '/auth/login';
@@ -42,6 +43,7 @@ const SECONDS_PER_HOUR = 3600;
 // VIEW_TITLE names each view in the document title; a task page uses the task's title.
 const VIEW_TITLE = { now: 'Now', projects: 'Projects', pipeline: 'Pipeline', decisions: 'Decisions', stats: 'Stats', hosts: 'Hosts', needs: 'Needs you', new: 'New task' };
 const APP_TITLE = 'fanin';
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 // DONE_TEXT is the brief confirmation of a command, by the last segment of its path.
 const DONE_TEXT = {
   tasks: 'Task queued', answer: 'Answer sent', go: 'Go sent', resume: 'Resumed', cancel: 'Task cancelled', release: 'Wait dropped',
@@ -292,6 +294,7 @@ export async function refresh() {
     loadFailed(e);
     return;
   }
+  main.removeAttribute('aria-busy');
   const shown = JSON.stringify(next);
   const same = snap !== null && shown === snapShown;
   snap = next;
@@ -313,6 +316,7 @@ export async function refresh() {
 
 // loadFailed schedules the next try on the backoff and connects the event stream without waiting for a snapshot.
 function loadFailed(e) {
+  main.removeAttribute('aria-busy');
   const delay = RETRY_MS[Math.min(loadFailures, RETRY_MS.length - 1)];
   loadFailures++;
   retryAt = Date.now() + delay;
@@ -639,7 +643,12 @@ themeInit();
 // The skip link focuses the content; following its href would change the route.
 document.getElementById('skip').addEventListener('click', (ev) => { ev.preventDefault(); main.focus(); });
 loadWho();
+const splash = createSplash({ root: document.getElementById('splash'), main, clock: realClock, reducedMotion: matchMedia(REDUCED_MOTION) });
+splash.start();
+document.addEventListener('click', splash.skip);
+document.addEventListener('keydown', splash.skip);
 refresh().then(async () => {
+  if (snap) splash.snapshot(); else splash.error();
   if (snap) await replayPending();
 });
 

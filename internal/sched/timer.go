@@ -244,10 +244,10 @@ func (s *Scheduler) fire(ctx context.Context, p config.Project, t store.Timer) e
 		if due := act.Add(limit); due.After(now) {
 			s.logFor(p.Name, task.ID, run.ID).InfoContext(ctx, "sched: stall spared: recent activity",
 				"agent", run.Worker.Agent)
+			if w := s.watched[run.ID]; w != nil && w.heldInBackground(now) {
+				return s.rearm(ctx, t, due, sparedProgress(p.Name, run, model.ProgressStallSparedBG))
+			}
 			return s.rearm(ctx, t, due, nil)
-		}
-		if err := s.rearm(ctx, t, now.Add(limit), nil); err != nil {
-			return err
 		}
 		busy, err := s.busyReason(ctx, task.ID, run)
 		if err != nil {
@@ -256,7 +256,10 @@ func (s *Scheduler) fire(ctx context.Context, p config.Project, t store.Timer) e
 		if busy != "" {
 			s.logFor(p.Name, task.ID, run.ID).InfoContext(ctx, "sched: stall spared: "+busy,
 				"agent", run.Worker.Agent)
-			return nil
+			return s.rearm(ctx, t, now.Add(limit), sparedProgress(p.Name, run, model.ProgressStallSparedPrefix+busy))
+		}
+		if err := s.rearm(ctx, t, now.Add(limit), nil); err != nil {
+			return err
 		}
 		waits, err := s.waitsOnOwner(ctx, run, act)
 		if err != nil {
@@ -275,31 +278,6 @@ func (s *Scheduler) fire(ctx context.Context, p config.Project, t store.Timer) e
 		return s.stall(ctx, p, run.ID, detail, model.StallNoHeartbeat, "")
 	}
 	return s.fireTimeout(ctx, p, t, task, run, act)
-}
-
-// activity is the newest sign of work of run: its start, a progress event, a telemetry heartbeat (SCENARIOS OB-16),
-// an owner answer or a runtime working event.
-func (s *Scheduler) activity(ctx context.Context, run model.Run) (time.Time, error) {
-	act := run.StartedAt
-	if seen, ok, err := s.d.Store.LastSeen(ctx, run.ID); err != nil {
-		return time.Time{}, fmt.Errorf("sched: read the heartbeats of run %s: %w", run.ID, err)
-	} else if ok && seen.After(act) {
-		act = seen
-	}
-	evs, err := s.d.Store.Events(ctx, run.TaskID)
-	if err != nil {
-		return time.Time{}, err
-	}
-	for _, ev := range evs {
-		if ev.RunID == run.ID && (ev.Type == model.EventProgress || ev.Type == model.EventQuestionAnswered) &&
-			ev.At.After(act) {
-			act = ev.At
-		}
-	}
-	if w := s.watched[run.ID]; w != nil && w.activity.After(act) {
-		act = w.activity
-	}
-	return act, nil
 }
 
 // rearm disarms t and, unless due is zero, arms it again at due, in one transaction with extra; a timer an

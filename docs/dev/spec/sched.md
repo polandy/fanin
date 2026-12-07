@@ -64,7 +64,8 @@ A gate return (`gating` to `running`: a fix, review, conflict or regate nudge, o
 needs a free slot (CH-10). Without one, `redPR` leaves the task in `gating`, remembers it in `awaitSlot` and arms a
 gate poll; `fill` reserves a slot for each waiting return before it starts a queued task, so a red PR goes before
 new work, and arms the poll at once when a slot frees. The first `awaitSlot` of a wait appends `slot_wait_started`
-(the run of the return); a re-poll of the same wait appends nothing, a restart may append it again, and the stats
+(the run of the return) with the reason `ready task skipped: no slot` and logs `ready task skipped` (class `self`, event
+`a slot frees`); a re-poll of the same wait appends nothing, a restart may append it again, and the stats
 derivation counts a repeat inside an open wait once. The wait ends at the task's next state change (SF-29). The
 liveness check of every project, paused ones too, appends `queue_waiting` (attr `kind`, a `model.WaitKind` from
 `model.WaitingOf`) when the dominant wait kind of a queued task changes (SF-31). The fix lane returns through the extra slot. The counts come
@@ -216,7 +217,9 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   A run is also spared (`stall spared: <signal>`, looked at again one `stall_after` later) while its task holds an
   unexpired lease, or `Deps.Busy` reports `tool call in flight` or `child process using cpu` (AW-33). The
   worker timeout spares it for the same signals. Only the lease signal is live: nothing wires `Busy` yet, so it
-  reads none (AW-34); a failed read is an error.
+  reads none (AW-34); a failed read is an error. Each such spare, and each look that finds a background hold
+  still alive, appends one `progress` event (`stall spared: bg`, `stall spared: <signal>`), so the stuck budget,
+  WD-13 and the harness progress invariant count it as progress (AW-29).
 - **`worker_timeout`**: once `worker_timeout` has passed without a sign of work:
   - a run that has a `done_pr` result (it reported and a nudge sent it back to working) is gated again: the loop
     appends `result_reported` for it, so its PR goes through the gate, never to failed (WD-6);
@@ -356,10 +359,13 @@ An analysis task (`fanin task add --analyze`) ends by the result its run reports
   (see Merge). A red PR goes to the owner as blocked; an unreadable gate as `ERROR #<n>: <cause>`.
 - Any other kind (`done`, `pushed`) goes to the owner as blocked: an analysis ends with one of the four above.
 
-### Blocked reasons (BR-1 to BR-5)
+### Blocked reasons (BR-1 to BR-8)
 
 `fanind` applies the policy of the reported class, in Go (`sched.blocked`); the worker only names it:
 
+- Predecessor not on main (BR-8): a blocked result whose text holds `predecessor not on main`, while the task's text
+  or the report names a still open task of the project (`model.NamedPredecessors`), asks no question: the run ends
+  canceled and the task is queued again with an `after` edge on it (`task_resumed`: `parked after <id>: <text>`).
 - `needs_decision`, `needs_secret` (and a stored result without a reason): the task moves to `needs_owner` with
   `blocked <agent>: <text>` and the owner gets the stuck question, or a note without an owner channel
   (`Deps.Notify`; `notified` or `notify_failed` is recorded). The pane stays open. These are the only classes
