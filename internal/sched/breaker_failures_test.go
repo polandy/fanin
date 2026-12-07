@@ -1,9 +1,11 @@
 package sched
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
@@ -28,8 +30,28 @@ const usageTest, testsDir = `Tests\Unit\CliTest::testUsage`, "tests/"
 // lintLog is a red lint job that names no test.
 const lintLog = "lint\tgolangci-lint\t2026-12-07T09:00:00Z internal/x/x.go:3:2: unused variable y (unused)\n"
 
+// longLog is usageLog with three failing tests whose assertion lines run near the digest's line bound.
+var longLog = func() string {
+	var b strings.Builder
+	for i := range 3 {
+		fmt.Fprintf(&b, "test\tphpunit\t2026-12-07T09:00:00Z %d) %s%d\n", i+1, usageTest, i)
+		fmt.Fprintf(&b, "test\tphpunit\t2026-12-07T09:00:00Z +'%s'\n", strings.Repeat("usage ", 30))
+		b.WriteString("test\tphpunit\t2026-12-07T09:00:00Z tests/Unit/CliTest.php:42\n")
+	}
+	return b.String() + "test\tphpunit\t2026-12-07T09:00:00Z FAILURES!\n"
+}()
+
 // failuresRig is diagnosisRig with an owner service, a green base and a failed CI log that answers log.
 func failuresRig(t *testing.T, upgrade, log string) (*mergeRig, *owner.Service) {
+	t.Helper()
+	r := failuresBase(t, upgrade, log)
+	svc := r.withOwner()
+	r.start()
+	return r, svc
+}
+
+// failuresBase is failuresRig before its start, without an owner service.
+func failuresBase(t *testing.T, upgrade, log string) *mergeRig {
 	t.Helper()
 	cfg := mergeConfig()
 	p := &cfg.Projects[0]
@@ -39,14 +61,18 @@ func failuresRig(t *testing.T, upgrade, log string) (*mergeRig, *owner.Service) 
 	r := prRig(t, cfg, redPR())
 	r.failLog = &fakeFailLog{log: log}
 	r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{greenBase()}}
-	svc := r.withOwner()
-	r.start()
-	return r, svc
+	return r
 }
 
-// repeatedRed drives a1 through a fix round and the diagnosis run to the breaker's owner question; pushed says
-// whether the diagnosis run reports a new head.
+// repeatedRed drives a1 to the breaker's owner question; pushed says whether the diagnosis run reports a new head.
 func (r *mergeRig) repeatedRed(run model.Run, pushed bool) model.OwnerQuestion {
+	r.t.Helper()
+	r.toOwner(run, pushed)
+	return r.stuckQuestion("a1")
+}
+
+// toOwner drives a1 through a fix round and the diagnosis run until the breaker moves it to needs_owner.
+func (r *mergeRig) toOwner(run model.Run, pushed bool) {
 	r.t.Helper()
 	r.causeRound(run, 1, "TestX")
 	r.f.answer(causePR("TestX", 2))
@@ -61,7 +87,6 @@ func (r *mergeRig) repeatedRed(run model.Run, pushed bool) model.OwnerQuestion {
 	r.f.answer(causePR("TestX", 3))
 	r.report(run2, donePR)
 	r.until(r.taskIn("a1", model.TaskNeedsOwner))
-	return r.stuckQuestion("a1")
 }
 
 // see SCENARIOS GH-53
@@ -133,6 +158,22 @@ func TestRepeatedRedFailures(t *testing.T) {
 		q := r.repeatedRed(r.startScoped("a1", []string{testsDir}), false)
 		if !strings.Contains(q.Question, DiagnosisFailedNote) {
 			t.Errorf("question = %q, want %q", q.Question, DiagnosisFailedNote)
+		}
+	})
+
+	t.Run("GH-53_the_owner_note_stays_within_the_field_cap_and_keeps_the_failing_tests", func(t *testing.T) {
+		r := failuresBase(t, modelOpus, longLog)
+		r.start()
+		r.toOwner(r.startScoped("a1", []string{testsDir}), true)
+		r.until(func() bool { return len(r.nt.sent()) > 0 })
+		got := r.nt.sent()[0].Text
+		if n := utf8.RuneCountInString(got); n > model.FieldCap {
+			t.Errorf("owner note = %d characters, want at most %d: %q", n, model.FieldCap, got)
+		}
+		for _, want := range []string{BreakerAsk, FailingLead + usageTest + "0"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("owner note = %q, want %q", got, want)
+			}
 		}
 	})
 
