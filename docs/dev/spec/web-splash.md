@@ -1,9 +1,9 @@
 # Web splash
 
-Status: specified, not built. Owner choice 2026-12-03: proposal P1 "Trichter". A splash for the web UI that fills
+Status: implemented (UI-R25) in `internal/api/web` (`splash.js`, `index.html`, `style.css`, wiring in `app.js`). Owner choice 2026-12-03: proposal P1 "Trichter". A splash for the web UI that fills
 the time until the first snapshot, shows the brand and gets out of the way. Reference animation:
 [`mockups/web-splash/p1.html`](../mockups/web-splash/p1.html). Brand: [`docs/brand`](../../brand/README.md).
-Scenario: a new UI ID that ships with the implementation (see [Tests](#tests)). The TUI counterpart is the start
+Scenario: UI-R25 (see [Tests](#tests)). The TUI counterpart is the start
 animation in [tui.md](tui.md#start-animation).
 
 ## Idea
@@ -124,6 +124,18 @@ Phase `settle` (after the snapshot; 620 ms):
 Wedges and dot turn around the merge point (`transform-box: view-box; transform-origin: 46px 32px`). Under
 reduced motion a `@media (prefers-reduced-motion: reduce)` rule drops every `#splash` animation (the fuse stays)
 and shows the dot at scale 1; the controller skips settle. On a phone the mark stands above the wordmark instead of beside it.
+
+## As built
+
+- Units are `vmin`, not the mockup's container units; the narrow layout switches at `max-width: 480px`.
+- `createSplash` also takes `main`, the element that gets `aria-busy` on the hand-over; `app.js` clears it in
+  `refresh()` (data) and on a failed read.
+- No shift needs three rules the app lacked: `nav a` has a transparent bottom border (the active link added 2 px to the
+  header), `.live` has a `min-width` (its text changes width), and `main` has a `min-height` so the footer stays put
+  while the first snapshot fills it.
+- A snapshot error shows the first-load notice; the event stream still connects, so the header word is not `offline`.
+- The end frame is shot by `splash.test.js` into `render/splash-end-{light,dark,phone}.png` and
+  `render/splash-reduce-{light,dark}.png`.
 
 ## Tests
 

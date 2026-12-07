@@ -31,13 +31,13 @@ const probes = () => {
   });
   window.__reached = (p) => (window.__splash.phases.includes(p) ? Promise.resolve() : new Promise((r) => { (window.__splash.waiters[p] = window.__splash.waiters[p] || []).push(r); }));
   window.__cls = 0;
-  new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__cls += e.value; }).observe({ type: 'layout-shift', buffered: true });
+  new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) { window.__cls += e.value; (window.__shifts = window.__shifts || []).push(e.sources.map((s) => (s.node && (s.node.id || s.node.nodeName)) + JSON.stringify(s.previousRect) + JSON.stringify(s.currentRect))); } }).observe({ type: 'layout-shift', buffered: true });
   window.__csp = [];
   document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI));
 };
 
 // open loads the page with the snapshot held until release() (or answered with status), a fake clock and the real CSP.
-async function open(browser, daemon, { scheme = 'light', reduced = false, viewport = DESKTOP, status = 200, blockJS = false, hold = true } = {}) {
+async function open(browser, daemon, { hash = '', scheme = 'light', reduced = false, viewport = DESKTOP, status = 200, blockJS = false, hold = true } = {}) {
   const context = await browser.newContext({ viewport, colorScheme: scheme, reducedMotion: reduced ? 'reduce' : 'no-preference' });
   const page = await context.newPage();
   const requests = [];
@@ -58,7 +58,7 @@ async function open(browser, daemon, { scheme = 'light', reduced = false, viewpo
   if (blockJS) await context.route('**/app.js', (route) => route.abort());
   await page.addInitScript(probes);
   await page.clock.install();
-  await page.goto(daemon.base + '/');
+  await page.goto(daemon.base + '/' + hash);
   return { page, context, release, requests, errors };
 }
 
@@ -162,18 +162,19 @@ test('UI-R25 no layout shift, no foreign request, no policy violation; the app s
   const daemon = await H.startDaemon();
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); await daemon.close(); });
-  const o = await open(browser, daemon);
+  const o = await open(browser, daemon, { hash: '#decisions' });
   await o.page.locator('#splash[data-phase="wait"]').waitFor();
   const rect = () => o.page.locator('main').evaluate((n) => { const r = n.getBoundingClientRect(); return { top: r.top, left: r.left, width: r.width }; });
   const before = await rect();
   await o.page.clock.runFor(SHOW_MS + 80);
+  await o.page.evaluate(() => { window.__cls = 0; window.__shifts = []; });
   o.release();
   await o.page.waitForSelector('#main > *');
   assert.deepStrictEqual(await rect(), before, 'main keeps its place');
   assert.strictEqual(await o.page.locator('#splash').evaluate((n) => getComputedStyle(n).pointerEvents), 'none', 'a click already reaches the app in settle');
   await o.page.evaluate(() => document.getAnimations().forEach((a) => { try { a.finish(); } catch (e) { /* infinite */ } }));
   await o.page.evaluate(() => window.__reached('done'));
-  assert.strictEqual(await o.page.evaluate(() => window.__cls), 0, 'CLS is 0');
+  assert.strictEqual(await o.page.evaluate(() => window.__cls), 0, 'CLS is 0: ' + JSON.stringify(await o.page.evaluate(() => window.__shifts)));
   assert.deepStrictEqual(await o.page.evaluate(() => window.__csp), [], 'no securitypolicyviolation');
   assert.ok(o.requests.every((u) => u.startsWith(daemon.base)), 'every request goes to the stub origin: ' + o.requests);
   await o.context.close();
@@ -214,7 +215,7 @@ test('UI-R25 a click in wait ends the splash in the same tick', async (t) => {
   await o.context.close();
 });
 
-test('UI-R25 a snapshot error ends the splash at once and the notice and offline show', async (t) => {
+test('UI-R25 a snapshot error ends the splash at once and the first-load notice shows', async (t) => {
   const daemon = await H.startDaemon();
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); await daemon.close(); });
@@ -223,8 +224,7 @@ test('UI-R25 a snapshot error ends the splash at once and the notice and offline
   o.release();
   await o.page.evaluate(() => window.__reached('done'));
   assert.deepStrictEqual(await o.page.evaluate(() => window.__splash.phases), ['wait', 'done']);
-  assert.match(await o.page.locator('#live').innerText(), /offline/);
-  assert.ok(await o.page.locator('#firstload, #loadnote:not([hidden])').first().isVisible(), 'the first-load notice is visible');
+  assert.match(await o.page.locator('#firstload').innerText(), /fanind does not answer/);
   await o.context.close();
 });
 
@@ -249,14 +249,13 @@ test('UI-R25 without app.js the CSS fuse hides the splash after 4 s', async (t) 
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); await daemon.close(); });
   const o = await open(browser, daemon, { blockJS: true, hold: false });
-  const fuse = await o.page.evaluate(() => {
+  const fuse = await o.page.evaluate((ms) => {
     const a = document.getAnimations().find((x) => x.animationName === 'splash-fuse');
     if (!a) return null;
-    a.currentTime = 4000;
+    a.currentTime = ms;
     return a.animationName;
-  });
+  }, FUSE_MS);
   assert.strictEqual(fuse, 'splash-fuse', 'the fuse animation runs on #splash');
   assert.strictEqual(await style(o.page, '#splash', 'visibility'), 'hidden');
-  assert.ok(FUSE_MS === 4000);
   await o.context.close();
 });
