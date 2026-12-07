@@ -352,6 +352,9 @@ An analysis task (`fanin task add --analyze`) ends by the result its run reports
   that ask the owner to decide.
 - `env_broken`: the task is paused with `paused <agent>: env_broken: <text>`, the run ends canceled and its pane
   is closed. Like every stopped task it gets the OA-13 stuck question (resume, cancel), no decision question.
+- `env_broken` in a daemon restart (BR-7): when fanind recorded a `drain_started` at or after the run's start, the
+  first such block of a task is not paused: the run ends canceled and the task is queued again with a
+  `task_resumed` event (`resumed: env_broken during a daemon restart: ...`). The second pauses as above.
 - `verify_red_outside_diff`: the test's key (`model.SuspectKey`, the path without `:<line>`) is recorded in
   `suspect_tests` (event `suspect_test`). When it is the `SuspectRepeats` (2) naming since the test's last fix
   task and no fix task of it is live, one fix task is queued: shape PR, priority high, title

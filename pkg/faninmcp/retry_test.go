@@ -80,7 +80,7 @@ func TestClientRetriesAnUnreachableDaemon(t *testing.T) {
 			t.Errorf("waited %v in total, want the budget %v", total, RetryBudget)
 		}
 	})
-	t.Run("AW-45_a_daemon_answer_is_never_retried", func(t *testing.T) {
+	t.Run("AW-45_any_other_transport_error_is_not_retried", func(t *testing.T) {
 		rt := &refusingTransport{err: syscall.EPIPE}
 		clk := &instantClock{}
 		c := retryClient(t, rt, clk)

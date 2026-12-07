@@ -39,6 +39,14 @@ A blocked result names one reason class; `fanind` applies its policy ([sched](sp
   nudge is sent and only the OA-13 stuck question is open.
 - Source: owner addition 2026-11-30. Test: `internal/sched/blocked_test.go`. Mark: CHANGES (new).
 
+**BR-7**
+- Given: a task reports `env_broken` and fanind recorded a `drain_started` (a restart) at or after the run's start,
+  and the task was not resumed this way before.
+- Then: the run ends canceled and the task is queued again (`task_resumed`:
+  `resumed: env_broken during a daemon restart: <agent>: <text>`), logged as a warning; no pause, no owner
+  question. A second such block of the task, or one with no restart in the run, pauses it as BR-4 says.
+- Source: owner addition 2026-12-07 (fanin-695). Test: `internal/sched/blocked_test.go`. Mark: CHANGES (new).
+
 **BR-6**
 - Given: tasks paused on the same test red outside their diff (BR-5), and the fix task queued for that test.
 - Then: the pause records a `suspect_wait` event per task. When the fix task merges, each of them that is still

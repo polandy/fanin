@@ -375,3 +375,17 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Then: the question is refused with `owner: run is no longer current`; no question, no `question_asked` and no
   `needs_owner` state is written.
 - Source: owner addition 2026-12-06 (fanin-638). Test: `internal/owner/tool_test.go`. Mark: CHANGES (C-LOOP)
+
+**AW-44**
+- Given: a worker tool or hook call (`fanin_report`, `fanin_verify`, the guard and heartbeat hooks) finds the daemon
+  refusing (`ECONNREFUSED`) or resetting the connection.
+- Then: the client retries with a doubling backoff (1 s up to 15 s) and succeeds once fanind answers; any other
+  transport error is not retried.
+- Source: owner addition 2026-12-07 (fanin-695). Test: `pkg/faninmcp/retry_test.go`. Mark: CHANGES (C-LOOP)
+
+**AW-45**
+- Given: the daemon stays unreachable for the whole retry budget (2 minutes of waits).
+- Then: the call fails with `faninmcp: fanind unreachable`, naming the daemon address and that every connection was
+  refused or reset for the whole window. The worker prompt says a short outage is expected and to retry, never to
+  report `blocked` for it.
+- Source: owner addition 2026-12-07 (fanin-695). Test: `pkg/faninmcp/retry_test.go`. Mark: CHANGES (C-LOOP)

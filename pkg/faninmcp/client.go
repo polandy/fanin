@@ -11,6 +11,10 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"syscall"
+	"time"
+
+	"github.com/polandy/fanin/internal/clock"
 )
 
 // maxErrorBody caps how much of an error answer the client reads.
@@ -18,6 +22,18 @@ const maxErrorBody = 64 << 10
 
 // ErrAnswer is a 2xx answer of the daemon the client cannot read.
 var ErrAnswer = errors.New("faninmcp: unreadable daemon answer")
+
+// ErrUnreachable is a daemon that refused or reset every connection for the whole retry window.
+var ErrUnreachable = errors.New("faninmcp: fanind unreachable")
+
+// The retry of a refused or reset connection: a restart of fanind, e.g. a self-deploy, is waited out.
+const (
+	// RetryBudget is the total wait before the client gives up on an unreachable daemon.
+	RetryBudget = 2 * time.Minute
+	// retryFirst is the first wait; it doubles up to retryMax.
+	retryFirst = time.Second
+	retryMax   = 15 * time.Second
+)
 
 // ErrConfig is a client built without the daemon URL, run ID or run token.
 var ErrConfig = errors.New("faninmcp: incomplete client config")
@@ -49,6 +65,7 @@ type Client struct {
 	run   string
 	token string
 	http  *http.Client
+	clock clock.Clock
 }
 
 // NewClient returns a client for run at baseURL (nil hc: http.DefaultClient); an empty argument is ErrConfig.
@@ -61,7 +78,13 @@ func NewClient(baseURL, run, token string, hc *http.Client) (*Client, error) {
 	if hc == nil {
 		hc = http.DefaultClient
 	}
-	return &Client{base: strings.TrimSuffix(baseURL, "/"), run: run, token: token, http: hc}, nil
+	return &Client{base: strings.TrimSuffix(baseURL, "/"), run: run, token: token, http: hc, clock: clock.Real{}}, nil
+}
+
+// WithClock sets the clock that times the retry waits and returns c.
+func (c *Client) WithClock(clk clock.Clock) *Client {
+	c.clock = clk
+	return c
 }
 
 // BaseURL returns the daemon URL the client calls.
@@ -127,15 +150,9 @@ func (c *Client) post(ctx context.Context, path string, body, out any) error {
 	if err != nil {
 		return fmt.Errorf("faninmcp: encode %s: %w", path, err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, bytes.NewReader(b))
+	resp, err := c.send(ctx, path, b)
 	if err != nil {
-		return fmt.Errorf("faninmcp: build POST %s: %w", path, err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+c.token)
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return fmt.Errorf("faninmcp: POST %s: %w", path, err)
+		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode/100 == 2 {
@@ -165,4 +182,38 @@ func (c *Client) post(ctx context.Context, path string, body, out any) error {
 	}
 	apiErr.Code, apiErr.Message = eb.Error.Code, eb.Error.Message
 	return apiErr
+}
+
+// send posts b, waiting out a refused or reset connection with a doubling backoff for RetryBudget.
+func (c *Client) send(ctx context.Context, path string, b []byte) (*http.Response, error) {
+	var waited time.Duration
+	wait := retryFirst
+	for {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, bytes.NewReader(b))
+		if err != nil {
+			return nil, fmt.Errorf("faninmcp: build POST %s: %w", path, err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+c.token)
+		resp, err := c.http.Do(req)
+		if err == nil {
+			return resp, nil
+		}
+		if !errors.Is(err, syscall.ECONNREFUSED) && !errors.Is(err, syscall.ECONNRESET) {
+			return nil, fmt.Errorf("faninmcp: POST %s: %w", path, err)
+		}
+		if waited >= RetryBudget {
+			return nil, fmt.Errorf("%w: %s refused or reset every connection for the whole %s window; fanind may be "+
+				"down or restarting for a deploy: retry later, or ask the owner if it stays down: %w",
+				ErrUnreachable, c.base, RetryBudget, err)
+		}
+		d := min(wait, RetryBudget-waited)
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("faninmcp: POST %s: %w (fanind at %s was unreachable: %v)", path, ctx.Err(), c.base, err)
+		case <-c.clock.After(d):
+		}
+		waited += d
+		wait = min(wait*2, retryMax)
+	}
 }
