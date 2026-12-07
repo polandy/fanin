@@ -172,7 +172,7 @@ func (s *Scheduler) readProgress(ctx context.Context) (progress, error) {
 		return pr, fmt.Errorf("sched: reconcile: read the armed timers: %w", err)
 	}
 	for _, t := range armed {
-		if t.Kind != TimerCIHold && ownTimer(t.Kind) {
+		if t.Kind != TimerCIHold && t.Kind != TimerBaseWatch && ownTimer(t.Kind) {
 			pr.timers[t.TaskID] = append(pr.timers[t.TaskID], t)
 		}
 	}
