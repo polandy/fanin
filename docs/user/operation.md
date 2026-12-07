@@ -774,7 +774,8 @@ session is told its branch, base and open PR.
   project's token totals per task shape, model and phase (pick, plan, review, implementation, fix rounds, nudges)
   with cached input apart and a billing-weighted figure (cache creation 1.25, cache read 0.1, output 5). A usage
   reading that never came shows as `MISSING`, never as zero tokens. `GET /api/v1/snapshot` carries the same as `tokens`.
-- `fanin doctor` checks config, store, herdr, the forge login and the `fanin/review` branch protection per project,
+- `fanin doctor` checks config, store (its `store-events` row shows the database size and the events of the last hour
+  per type, so a runaway writer shows up there), herdr, the forge login and the `fanin/review` branch protection per project,
   and the systemd unit. Per project it also checks that the picker, worker and reviewer model exist for their
   runtime (`models`; an opencode reviewer must be listed by `opencode models`) and, once the project has a
   `render` review check, that the reviewer takes image input (`review-image`; only `review_kind: claude`
