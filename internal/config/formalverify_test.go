@@ -38,7 +38,7 @@ func TestLoadFormalVerifyRefusedFV2(t *testing.T) {
 		want       []string
 	}{
 		{"unknown_formal_key", "formal_verify:\n  " + unknownKey + ": blue\n", []string{"/formal_verify", unknownKey}},
-		{"bad_timeout", "formal_verify:\n  timeout: later\n", []string{"/formal_verify/timeout", "later"}},
+		{"bad_timeout", "formal_verify:\n  timeout: soonish\n", []string{"/formal_verify/timeout", "soonish"}},
 		{"zero_timeout", "formal_verify:\n  timeout: 0s\n", []string{"/formal_verify/timeout"}},
 		{"not_a_default", "", []string{ptrDefaults}},
 	} {
