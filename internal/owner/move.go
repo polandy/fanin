@@ -10,10 +10,10 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// MoveDetail starts the task_moved detail; the placement and its reference follow (see SCENARIOS OA-54).
+// MoveDetail starts the task_moved detail; the placement and its reference follow (see SCENARIOS OA-55).
 const MoveDetail = "moved by the owner: "
 
-// MoveTask moves the queued or paused task id within its project's queue and logs task_moved (see SCENARIOS OA-54).
+// MoveTask moves the queued or paused task id within its project's queue and logs task_moved (see SCENARIOS OA-55).
 // ref names the other task of a before or after move and is empty for top and bottom.
 func (s *Service) MoveTask(ctx context.Context, id model.TaskID, place model.Placement, ref model.TaskID) error {
 	if err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {

@@ -28,7 +28,7 @@ const (
 	taskRelease  = "release"
 	taskPriority = "priority"
 	taskExpedite = "expedite"
-	// taskMove puts a queued task elsewhere in its project's queue (SCENARIOS OA-54).
+	// taskMove puts a queued task elsewhere in its project's queue (SCENARIOS OA-55).
 	taskMove    = "move"
 	taskPromote = "promote"
 	taskDrop    = "drop"

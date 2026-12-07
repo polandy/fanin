@@ -13,7 +13,7 @@ var movable = []model.TaskState{model.TaskQueued, model.TaskPaused}
 
 // MoveTask sets the rank of task id to the midpoint between its new neighbours among the queued and paused tasks
 // of its project; with no gap left it renumbers the project's ranks first. The caller checks the rules and logs
-// task_moved (see SCENARIOS OA-54).
+// task_moved (see SCENARIOS OA-55).
 func (t *Tx) MoveTask(ctx context.Context, id model.TaskID, place model.Placement, ref model.TaskID) error {
 	if _, err := model.ParsePlacement(string(place)); err != nil {
 		return fmt.Errorf("%w: task %q: %w", ErrInvalid, id, err)

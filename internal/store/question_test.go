@@ -490,3 +490,38 @@ func TestStoreOpenTaskQuestions(t *testing.T) {
 		t.Errorf("OpenTaskQuestions = %+v %v, want only %s", got, err, ids[1])
 	}
 }
+
+// see SCENARIOS OA-54
+func TestLastAnsweredQuestion(t *testing.T) {
+	s, clk := newStore(t)
+	createTasks(t, s, "t1")
+	last := func() (model.OwnerQuestion, error) {
+		var q model.OwnerQuestion
+		err := s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
+			var err error
+			q, err = tx.LastAnsweredQuestion(ctx, "t1")
+			return err
+		})
+		return q, err
+	}
+	if _, err := last(); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("LastAnsweredQuestion without an answer = %v, want ErrNotFound", err)
+	}
+	var ids []string
+	for range 2 {
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			id, err := tx.AskQuestion(ctx, question("t1"))
+			ids = append(ids, id)
+			return err
+		})
+	}
+	for _, id := range []string{ids[1], ids[0]} {
+		clk.Advance(time.Second)
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			return tx.AnswerQuestion(ctx, id, nowLabel, model.AnsweredByOwner)
+		})
+	}
+	if got, err := last(); err != nil || got.ID != ids[0] || got.Answer != nowLabel {
+		t.Errorf("LastAnsweredQuestion = %q %q %v, want the one answered last, %q", got.ID, got.Answer, err, ids[0])
+	}
+}

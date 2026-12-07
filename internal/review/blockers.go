@@ -172,7 +172,10 @@ func deltaNote(ledger []model.Blocker, since, head string) string {
 	if !openLedger(ledger) {
 		return ""
 	}
-	raw, _ := json.Marshal(ledger)
+	// the owner settled an accepted blocker; the reviewer neither sees nor reports it
+	raw, _ := json.Marshal(slices.DeleteFunc(slices.Clone(ledger), func(b model.Blocker) bool {
+		return b.Status == model.BlockerAccepted
+	}))
 	var b strings.Builder
 	b.WriteString("\nDelta review: this is a later round on this PR. The blocker ledger is below. The worker's answer to " +
 		"each blocker is in its report above. ")

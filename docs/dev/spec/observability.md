@@ -146,6 +146,7 @@ per shape, model and phase; a missing reading is flagged) and its worker tokens 
 |---|---|---|
 | `config` | | `config.Load`; an invalid config fails every dependent row |
 | `store` | | the file exists and opens with its migrations |
+| `store-events` | | the database size (file plus WAL) and the events of the last hour per type, most frequent first (OB-26) |
 | `herdr` | | `herdr workspace list`; `skip` when no worker kind runs in herdr |
 | `forge-auth` | project | `gh auth status`, or an authenticated `GET /api/v1/user` on a Gitea forge |
 | `branch-protection` | project | the base branch requires `fanin/review` (`gh api`, or Gitea's `branch_protections`) |
@@ -156,6 +157,17 @@ per shape, model and phase; a missing reading is flagged) and its worker tokens 
 Every call goes through `runtime.Runner`. The Gitea token goes to `curl` on stdin, never into argv. Every detail is
 scrubbed of the configured token values and of anything that looks like a credential. A project on a remote host
 is a `skip` with its reason: run `fanin doctor` there.
+
+## Event rate alarm (scenarios OB-25, OB-26)
+
+A runaway writer once appended 8.6M identical `queue_waiting` events in 22 hours. `internal/eventrate` evaluates the
+log every minute on the injected clock: `store.EventRates` counts the events of the window per type (a bisection over
+the sequence number finds the window start, the `events_type` index counts), so no state is lost on a restart. A type
+with more than `event_rate.max_per_type` events (default 1000) in `event_rate.window` (default 10m) raises one owner
+notice (high priority, key `event-rate/<type>`) naming the type, the count and the top project and task, and appends
+one `event_rate_exceeded` event (no project, detail the same text). The type is noticed again only after its count
+fell back to the threshold or below. An unreadable count is an error in the log, never a verdict. `fanin doctor`
+shows the same per-type counts for the last hour next to the database size.
 
 ## Telemetry and liveness (scenarios OB-15 to OB-17)
 

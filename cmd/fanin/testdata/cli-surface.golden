@@ -60,6 +60,8 @@ cmd_report.go runReport: --pr int
 cmd_report.go runReport: --reason string
 cmd_report.go runReport: --test string
 cmd_report.go runReport: --text string
+cmd_stats.go runStatsAfterWindows: --project string
+cmd_stats.go runStatsAfterWindows: --since string
 cmd_stats.go runStatsBreakdown: --by string
 cmd_stats.go runStatsBreakdown: --metric string
 cmd_stats.go runStatsBreakdown: --project string

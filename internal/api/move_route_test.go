@@ -27,7 +27,7 @@ func queuedTasks(t *testing.T, e *ownerEnv, project string, ids ...model.TaskID)
 
 func TestMoveTaskRoute(t *testing.T) {
 	ctx := context.Background()
-	t.Run("OA-54_move_after_reorders_the_queue_and_logs_task_moved", func(t *testing.T) {
+	t.Run("OA-55_move_after_reorders_the_queue_and_logs_task_moved", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		queuedTasks(t, e, projAlpha, "t2", "t3")
 		ack, err := e.c.MoveInQueue(ctx, "t2", string(model.PlaceAfter), "t3")
@@ -54,11 +54,11 @@ func TestMoveTaskRoute(t *testing.T) {
 		code         string
 		otherProject bool
 	}{
-		{"OA-54_a_running_task_is_a_conflict", "t1", "top", "", http.StatusConflict, wire.CodeConflict, false},
-		{"OA-54_a_cross_project_move_is_a_conflict", "t2", "before", "t3", http.StatusConflict, wire.CodeConflict, true},
-		{"OA-54_an_unknown_task_is_not_found", "nope", "top", "", http.StatusNotFound, wire.CodeNotFound, false},
-		{"OA-54_an_unknown_placement_is_a_bad_request", "t2", "sideways", "", http.StatusBadRequest, wire.CodeBadRequest, false},
-		{"OA-54_before_without_a_reference_is_a_bad_request", "t2", "before", "", http.StatusBadRequest, wire.CodeBadRequest, false},
+		{"OA-55_a_running_task_is_a_conflict", "t1", "top", "", http.StatusConflict, wire.CodeConflict, false},
+		{"OA-55_a_cross_project_move_is_a_conflict", "t2", "before", "t3", http.StatusConflict, wire.CodeConflict, true},
+		{"OA-55_an_unknown_task_is_not_found", "nope", "top", "", http.StatusNotFound, wire.CodeNotFound, false},
+		{"OA-55_an_unknown_placement_is_a_bad_request", "t2", "sideways", "", http.StatusBadRequest, wire.CodeBadRequest, false},
+		{"OA-55_before_without_a_reference_is_a_bad_request", "t2", "before", "", http.StatusBadRequest, wire.CodeBadRequest, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newOwnerEnv(t)
@@ -75,13 +75,13 @@ func TestMoveTaskRoute(t *testing.T) {
 			}
 		})
 	}
-	t.Run("OA-54_move_needs_the_owner_token", func(t *testing.T) {
+	t.Run("OA-55_move_needs_the_owner_token", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		queuedTasks(t, e, projAlpha, "t2")
 		_, err := client.New(e.url, "", nil).MoveInQueue(ctx, "t2", "top", "")
 		wantAPIError(t, err, http.StatusUnauthorized, wire.CodeUnauthorized)
 	})
-	t.Run("OA-54_a_body_that_is_no_json_is_a_bad_request", func(t *testing.T) {
+	t.Run("OA-55_a_body_that_is_no_json_is_a_bad_request", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		queuedTasks(t, e, projAlpha, "t2")
 		if got := e.postRaw(t, "/api/v1/tasks/t2/move", "top"); got != http.StatusBadRequest {

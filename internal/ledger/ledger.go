@@ -42,8 +42,8 @@ type Outcome struct {
 	Escalate Escalation
 }
 
-// Apply merges the blockers of a review round into prev. A known blocker takes only its status from the review; one
-// the review leaves out stays open. From round 2 a new blocker is admitted only when it lies in the fix diff, is
+// Apply merges the blockers of a review round into prev. A known blocker takes only its status from the review, unless
+// the owner accepted it; one the review leaves out stays open. From round 2 a new blocker is admitted only when it lies in the fix diff, is
 // critical or quotes a project rule; any other becomes a follow-up. Round 1 is the baseline and counts nothing; a
 // later round counts when blockers stand and their number did not shrink.
 func Apply(prev []model.Blocker, st model.BlockerProgress, reported []model.Blocker) Outcome {
@@ -56,7 +56,7 @@ func Apply(prev []model.Blocker, st model.BlockerProgress, reported []model.Bloc
 	known := make(map[string]bool, len(prev))
 	for i, b := range out.Ledger {
 		known[b.ID] = true
-		if r, ok := byID[b.ID]; ok {
+		if r, ok := byID[b.ID]; ok && b.Status != model.BlockerAccepted {
 			out.Ledger[i].Status = r.Status
 		}
 	}

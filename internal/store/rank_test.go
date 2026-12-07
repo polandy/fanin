@@ -129,15 +129,15 @@ func TestMoveTask(t *testing.T) {
 		want  []model.TaskID
 		rank  int64
 	}{
-		{"OA-54_before_takes_the_midpoint_below_the_reference", "t4", model.PlaceBefore, "t2",
+		{"OA-55_before_takes_the_midpoint_below_the_reference", "t4", model.PlaceBefore, "t2",
 			[]model.TaskID{"t1", "t4", "t2", "t3"}, model.RankGap + model.RankGap/2},
-		{"OA-54_after_takes_the_midpoint_above_the_reference", "t1", model.PlaceAfter, "t2",
+		{"OA-55_after_takes_the_midpoint_above_the_reference", "t1", model.PlaceAfter, "t2",
 			[]model.TaskID{"t2", "t1", "t3", "t4"}, 2*model.RankGap + model.RankGap/2},
-		{"OA-54_top_takes_half_the_first_rank", "t3", model.PlaceTop, "",
+		{"OA-55_top_takes_half_the_first_rank", "t3", model.PlaceTop, "",
 			[]model.TaskID{"t3", "t1", "t2", "t4"}, model.RankGap / 2},
-		{"OA-54_bottom_takes_one_gap_after_the_last", "t1", model.PlaceBottom, "",
+		{"OA-55_bottom_takes_one_gap_after_the_last", "t1", model.PlaceBottom, "",
 			[]model.TaskID{"t2", "t3", "t4", "t1"}, 5 * model.RankGap},
-		{"OA-54_after_the_last_task_takes_one_gap", "t1", model.PlaceAfter, "t4",
+		{"OA-55_after_the_last_task_takes_one_gap", "t1", model.PlaceAfter, "t4",
 			[]model.TaskID{"t2", "t3", "t4", "t1"}, 5 * model.RankGap},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -155,7 +155,7 @@ func TestMoveTask(t *testing.T) {
 		})
 	}
 
-	t.Run("OA-54_without_a_gap_the_project_is_renumbered_with_gap_spacing", func(t *testing.T) {
+	t.Run("OA-55_without_a_gap_the_project_is_renumbered_with_gap_spacing", func(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, "t1", "t2", "t3", "t4")
 		setRanks(t, s, map[model.TaskID]int64{"t1": 10, "t2": 11, "t3": 12, "t4": 13})
@@ -175,7 +175,7 @@ func TestMoveTask(t *testing.T) {
 		}
 	})
 
-	t.Run("OA-54_duplicate_ranks_resolve_by_task_id", func(t *testing.T) {
+	t.Run("OA-55_duplicate_ranks_resolve_by_task_id", func(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, "t1", "t2", "t3")
 		setRanks(t, s, map[model.TaskID]int64{"t1": 5, "t2": 5, "t3": 5})
@@ -190,7 +190,7 @@ func TestMoveTask(t *testing.T) {
 		}
 	})
 
-	t.Run("OA-54_a_write_error_mid_renumber_leaves_the_old_order", func(t *testing.T) {
+	t.Run("OA-55_a_write_error_mid_renumber_leaves_the_old_order", func(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, "t1", "t2", "t3", "t4")
 		setRanks(t, s, map[model.TaskID]int64{"t1": 10, "t2": 11, "t3": 12, "t4": 13})
@@ -209,7 +209,7 @@ func TestMoveTask(t *testing.T) {
 		}
 	})
 
-	t.Run("OA-54_unknown_task_and_reference_are_not_found", func(t *testing.T) {
+	t.Run("OA-55_unknown_task_and_reference_are_not_found", func(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, "t1")
 		if err := move(t, s, "nope", model.PlaceTop, ""); !errors.Is(err, ErrNotFound) {
@@ -220,7 +220,7 @@ func TestMoveTask(t *testing.T) {
 		}
 	})
 
-	t.Run("OA-54_a_bad_placement_or_a_self_reference_is_invalid", func(t *testing.T) {
+	t.Run("OA-55_a_bad_placement_or_a_self_reference_is_invalid", func(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, "t1", "t2")
 		for name, err := range map[string]error{

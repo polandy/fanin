@@ -1452,6 +1452,37 @@ paths:
           $ref: '#/components/responses/Error400'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/stats/after-windows:
+    get:
+      summary: Overlap windows of after-edges
+      description: >-
+        For every after-edge whose parent merged after the child existed: the seconds from the parent's first green gate verdict to its merge, whether the parent's head changed after that verdict and whether another ready task or a free PR lane existed in the window, plus the sums per project. Computed from the event log, nothing is stored; an unreadable event row is a 500, never a zero (SCENARIOS SF-42).
+      operationId: get_stats_after_windows
+      x-fanin-auth: read
+      parameters:
+        - name: project
+          in: query
+          required: false
+          description: 'Narrow to one project; empty is all projects.'
+          schema:
+            type: string
+        - name: since
+          in: query
+          required: false
+          description: 'Only edges whose parent merged within this span: a whole number of days or hours, such as 14d or 36h. Default 14d; any other value is a 400.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsAfterWindows'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/holds/{id}/fix:
     post:
       summary: Point a ci hold at its fix task
@@ -2862,7 +2893,7 @@ components:
       type: object
       description: >-
         MoveRequest is the body of POST /api/v1/tasks/{id}/move: where the task goes in its project's queue; Ref names the
-        other task of a before or after move (SCENARIOS OA-54).
+        other task of a before or after move (SCENARIOS OA-55).
       required: [place]
       properties:
         place:
@@ -4049,6 +4080,85 @@ components:
           description: 'Kind is stale_facts, events_behind, legacy_facts, unpriced_tokens or no_capacity.'
         count:
           type: integer
+    StatsAfterWindowEdge:
+      type: object
+      description: >-
+        StatsAfterWindowEdge is the overlap window of one after-edge: the time from the parent's first green gate verdict to its merge (SCENARIOS SF-42).
+      required: [project, child, parent, status, window_seconds, covered_seconds, head_changed, other_ready, lane_free]
+      properties:
+        project:
+          type: string
+        child:
+          type: string
+        parent:
+          type: string
+        status:
+          type: string
+          description: 'Status is merged, outside (the parent merged outside fanin) or no_green (merged with no green verdict); only a merged edge has a window.'
+        green_at:
+          type: string
+          format: date-time
+        merged_at:
+          type: string
+          format: date-time
+        window_seconds:
+          type: integer
+          description: 'WindowSeconds is the window; CoveredSeconds the part of it in which another task was ready or a PR lane was free.'
+        covered_seconds:
+          type: integer
+        head_changed:
+          type: boolean
+          description: 'HeadChanged says the parent''s head moved after the green verdict.'
+        other_ready:
+          type: boolean
+          description: 'OtherReady and LaneFree say another ready task or a free PR lane existed at some time in the window.'
+        lane_free:
+          type: boolean
+    StatsAfterWindowProject:
+      type: object
+      description: >-
+        StatsAfterWindowProject adds up the edges of a project.
+      required: [project, edges, windows, gross_seconds, uncovered_seconds, unchanged_gross_seconds, unchanged_uncovered_seconds]
+      properties:
+        project:
+          type: string
+        edges:
+          type: integer
+          description: 'Edges counts every row; Windows those with a window.'
+        windows:
+          type: integer
+        gross_seconds:
+          type: integer
+          description: 'GrossSeconds is the sum of the windows, UncoveredSeconds the part no other ready work covered.'
+        uncovered_seconds:
+          type: integer
+        unchanged_gross_seconds:
+          type: integer
+          description: 'The same two sums over the parents whose head did not change after the green verdict.'
+        unchanged_uncovered_seconds:
+          type: integer
+    StatsAfterWindows:
+      type: object
+      description: >-
+        StatsAfterWindows is the answer of GET /api/v1/stats/after-windows: the edges whose parent ended after the child existed and the sums per project.
+      required: [since, to, edges, projects]
+      properties:
+        since:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        project:
+          type: string
+        edges:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsAfterWindowEdge'
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsAfterWindowProject'
     StatsHealth:
       type: object
       description: >-

@@ -105,3 +105,19 @@ func (s *Server) readGuard(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r.WithContext(model.WithActor(r.Context(), actor)))
 	})
 }
+
+// webhookHeaderPrefixes mark forge webhook deliveries; a webhook authenticates with its own signature on its own route.
+var webhookHeaderPrefixes = []string{"x-github-", "x-gitea-", "x-gogs-", "x-gitlab-", "x-hub-signature"}
+
+// hasWebhookHeader reports whether h carries a forge webhook delivery header.
+func hasWebhookHeader(h http.Header) bool {
+	for name := range h {
+		lower := strings.ToLower(name)
+		for _, p := range webhookHeaderPrefixes {
+			if strings.HasPrefix(lower, p) {
+				return true
+			}
+		}
+	}
+	return false
+}

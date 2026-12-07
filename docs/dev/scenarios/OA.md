@@ -249,7 +249,7 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Then: the question stays open for the owner, no answer and no `auto_answered` event is recorded, and the
   scheduler does not offer it again; the refusal is logged, and for a non-retryable question `auto_refused` is
   recorded once. The recommendation of a non-retryable question is `cancel`, never `resume` or `retry gate`, so a
-  task is never run again with the same input. A routine retryable question in the same pass is still answered.
+  task is never run again with the same input; OA-54 names the two exceptions, which recommend `resume`. A routine retryable question in the same pass is still answered.
   Every `askOwner` site sets the flag (a table test over the sites asserts it).
 - Source: owner addition 2026-12-02, extended by the owner 2026-12-06. Test: `internal/owner/auto_test.go`,
   `internal/sched/auto_answer_test.go`, `internal/sched/ask_retryable_test.go`. Mark: CHANGES.
@@ -483,6 +483,18 @@ These scenarios cover how owner answers reach workers and what the owner session
   `internal/owner/answer_multi_test.go` (`TestOA53...`), `internal/api/owner_routes_test.go`. Mark: CHANGES.
 
 **OA-54**
+- Given: a `stuck` question whose cause no retry helps (`Retryable` false), for a task that open tasks wait on
+  (`after`, also through another waiter), or for a task whose newest answered question is a `blocker` question the
+  owner answered `Accept as it is`.
+- Then: the question recommends `resume` (or `retry gate` where OA-13 offers it), never `cancel`: canceling would
+  strand the waiters, and the owner has just ruled the PR acceptable. The question stays non-retryable, so the auto
+  answer (OA-25) still leaves it to the owner. Without waiters and without such an answer the recommendation stays
+  `cancel`.
+- Source: owner task fanin-729 (a mockup with a review blocker the owner accepted was parked and the stuck question
+  recommended `cancel` although four open tasks waited on it). Test: `internal/owner/stuck_test.go`
+  (`TestStuckRecommendation`), `internal/sched/stuck_test.go`. Mark: CHANGES.
+
+**OA-55**
 - Given: queued or paused tasks of one project.
 - Then: `fanin task move <task> --before <t2> | --after <t2> | --top | --bottom` (CLI, `POST /api/v1/tasks/{id}/move`,
   owner token needed) sets the task's rank to the midpoint between its new neighbours among the project's queued and

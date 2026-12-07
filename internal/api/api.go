@@ -30,12 +30,7 @@ const MaxBodyBytes = 1 << 20
 // ErrNoOwnerToken is returned by New when no owner token is configured.
 var ErrNoOwnerToken = errors.New("api: no owner token")
 
-const (
-	bearerPrefix = "Bearer "
-)
-
-// webhookHeaderPrefixes mark forge webhook deliveries; a webhook authenticates with its own signature on its own route.
-var webhookHeaderPrefixes = []string{"x-github-", "x-gitea-", "x-gogs-", "x-gitlab-", "x-hub-signature"}
+const bearerPrefix = "Bearer "
 
 // Source is what the API reads: the store, or a fake in tests.
 type Source interface {
@@ -129,6 +124,8 @@ type Config struct {
 	Stats StatsRebuilder
 	// StatsRead reads the stats the GET /api/v1/stats routes compute; without it they answer 500.
 	StatsRead StatsReader
+	// AfterWindows reads the after-edges and events of GET /api/v1/stats/after-windows; without it the route answers 500.
+	AfterWindows AfterWindowReader
 	// StatsMarkers keeps the change markers of the stats compare; without it the marker routes and the compare answer 500.
 	StatsMarkers StatsMarkers
 	// StatsTargets answers the live stats targets; nil means stats.DefaultTargets.
@@ -333,18 +330,6 @@ func (s *Server) guard(auth Auth, next http.Handler) http.Handler {
 		r.Body = http.MaxBytesReader(w, r.Body, MaxBodyBytes)
 		next.ServeHTTP(w, r)
 	})
-}
-
-func hasWebhookHeader(h http.Header) bool {
-	for name := range h {
-		lower := strings.ToLower(name)
-		for _, p := range webhookHeaderPrefixes {
-			if strings.HasPrefix(lower, p) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // WriteJSON writes v as the JSON body with status.

@@ -87,7 +87,7 @@ func (c *Client) SetPriority(ctx context.Context, task, priority string) (wire.A
 }
 
 // MoveInQueue calls POST /api/v1/tasks/{id}/move; place is before, after, top or bottom and ref the other task of a
-// before or after move (SCENARIOS OA-54).
+// before or after move (SCENARIOS OA-55).
 func (c *Client) MoveInQueue(ctx context.Context, task, place, ref string) (wire.Ack, error) {
 	var ack wire.Ack
 	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/move", wire.MoveRequest{Place: place, Ref: ref}, &ack)

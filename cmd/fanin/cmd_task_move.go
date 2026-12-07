@@ -10,7 +10,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// runTaskMove moves a queued or paused task within its project's queue (SCENARIOS OA-54).
+// runTaskMove moves a queued or paused task within its project's queue (SCENARIOS OA-55).
 func runTaskMove(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	const usage = "task move needs a task and one of --before <task>, --after <task>, --top, --bottom"
 	if len(args) == 0 || len(args[0]) == 0 || args[0][0] == '-' {

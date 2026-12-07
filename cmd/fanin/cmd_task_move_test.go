@@ -32,7 +32,7 @@ func TestTaskMoveCommand(t *testing.T) {
 		}
 		return task.Rank
 	}
-	t.Run("OA-54_before_moves_the_task_below_the_reference", func(t *testing.T) {
+	t.Run("OA-55_before_moves_the_task_below_the_reference", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		queue(t, st)
 		code, out, errOut := ownerRun(t, url, argTask, taskMove, "a3", "--before", "a2")
@@ -44,7 +44,7 @@ func TestTaskMoveCommand(t *testing.T) {
 		}
 	})
 	for _, flag := range []string{flagTop, flagBottom} {
-		t.Run("OA-54_"+strings.TrimPrefix(flag, "--")+"_moves_the_task_to_the_end_of_the_queue", func(t *testing.T) {
+		t.Run("OA-55_"+strings.TrimPrefix(flag, "--")+"_moves_the_task_to_the_end_of_the_queue", func(t *testing.T) {
 			st, _, url := startOwnerDaemon(t)
 			queue(t, st)
 			if code, _, errOut := ownerRun(t, url, argTask, taskMove, "a2", flag); code != cli.ExitOK {
@@ -56,7 +56,7 @@ func TestTaskMoveCommand(t *testing.T) {
 			}
 		})
 	}
-	t.Run("OA-54_a_running_task_is_refused", func(t *testing.T) {
+	t.Run("OA-55_a_running_task_is_refused", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		queue(t, st)
 		before := rank(t, st, "a1")
@@ -68,7 +68,7 @@ func TestTaskMoveCommand(t *testing.T) {
 			t.Errorf("a1 rank = %d, want the old %d", got, before)
 		}
 	})
-	t.Run("OA-54_usage_errors", func(t *testing.T) {
+	t.Run("OA-55_usage_errors", func(t *testing.T) {
 		for _, args := range [][]string{{argTask, taskMove}, {argTask, taskMove, "a2"},
 			{argTask, taskMove, "a2", flagTop, flagBottom}, {argTask, taskMove, "a2", "--before", "a3", flagTop},
 			{argTask, taskMove, "a2", "--before"}, {argTask, taskMove, "a2", flagTop, "x"}} {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/doctor"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -455,4 +456,40 @@ func TestTokenScope(t *testing.T) {
 			t.Errorf("token-scope = %s %q, want fail", got.Status, got.Detail)
 		}
 	})
+}
+
+// TestStoreEventsOB26 see SCENARIOS OB-26: the store-events row names the database size and the events of the last
+// hour per type, and leaves older events out.
+func TestStoreEventsOB26(t *testing.T) {
+	dir := writeConfig(t, nil)
+	st, err := store.Open(context.Background(), filepath.Join(dir, "fanin.db"), clock.Real{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	err = st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: projAlpha, Title: "t", Shape: model.ShapePR}); err != nil {
+			return err
+		}
+		for i := range 5 {
+			at := now
+			if i < 2 {
+				at = now.Add(-3 * time.Hour)
+			}
+			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventProgress, Project: projAlpha, TaskID: "t1", At: at, Detail: "x"}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got := find(t, run(t, dir, healthy(), env), doctor.CheckStoreEvents, "")
+	if got.Status != doctor.OK || !strings.Contains(got.Detail, "progress 3") || !strings.Contains(got.Detail, "db ") {
+		t.Errorf("store-events = %s %q; want ok naming the db size and progress 3 in the last hour", got.Status, got.Detail)
+	}
 }

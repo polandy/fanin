@@ -59,7 +59,7 @@ func PriorityOrder(p Priority) int {
 // RankGap is the spacing of task ranks within a project; a move takes the midpoint of a gap (SCENARIOS CH-42).
 const RankGap int64 = 1024
 
-// Placement says where the owner moves a task in its project's queue (SCENARIOS OA-54).
+// Placement says where the owner moves a task in its project's queue (SCENARIOS OA-55).
 type Placement string
 
 // Placements of a task move.

@@ -57,11 +57,11 @@ var (
 	ErrNotResumable = errors.New("owner: task cannot be resumed")
 	// ErrInvalidPriority is a priority change to a value that is not high, normal or low.
 	ErrInvalidPriority = errors.New("owner: invalid priority")
-	// ErrNotMovable is a queue move of a task, or onto a reference, that is neither queued nor paused (OA-54).
+	// ErrNotMovable is a queue move of a task, or onto a reference, that is neither queued nor paused (OA-55).
 	ErrNotMovable = errors.New("owner: task is not in the queue")
-	// ErrCrossProject is a queue move onto a task of another project (OA-54).
+	// ErrCrossProject is a queue move onto a task of another project (OA-55).
 	ErrCrossProject = errors.New("owner: tasks of two projects")
-	// ErrInvalidPlacement is a queue move with an unknown placement or the wrong reference (OA-54).
+	// ErrInvalidPlacement is a queue move with an unknown placement or the wrong reference (OA-55).
 	ErrInvalidPlacement = errors.New("owner: invalid placement")
 	// ErrNotQueued is a priority change on a task that is not queued.
 	ErrNotQueued = errors.New("owner: task is not queued")

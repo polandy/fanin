@@ -254,7 +254,7 @@ func priority(s *Server, r *http.Request) (wire.Ack, error) {
 		model.TaskID(r.PathValue("id")), model.Priority(req.Priority))
 }
 
-// move runs Owner.MoveTask with the wire.MoveRequest body (SCENARIOS OA-54).
+// move runs Owner.MoveTask with the wire.MoveRequest body (SCENARIOS OA-55).
 func move(s *Server, r *http.Request) (wire.Ack, error) {
 	var req wire.MoveRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
