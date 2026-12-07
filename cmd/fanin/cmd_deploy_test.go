@@ -234,3 +234,83 @@ func TestDP16DeployReadyPendingTask(t *testing.T) {
 		t.Fatalf("corrupt record: exit %d, out %q, want an error", code, out)
 	}
 }
+
+// see SCENARIOS DP-19: deploy drain --for starts the drain, names what is in flight and the deadline.
+func TestDeployDrainCommand(t *testing.T) {
+	t.Run("DP-19_drain_for_stores_the_drain_and_prints_deadline_and_in_flight", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		ctx := context.Background()
+		if err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.CreateTask(ctx, model.Task{ID: "m1", Project: projAlpha, Shape: model.ShapePR}); err != nil {
+				return err
+			}
+			for _, state := range []model.TaskState{model.TaskRunning, model.TaskGating, model.TaskPostMerge} {
+				if err := tx.SetTaskState(ctx, "m1", state, "merged #1"); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		code, out, errOut := ownerRun(t, url, "deploy", "drain", "--for", "2h")
+		until := statusT0.Add(2 * time.Hour).Format(time.RFC3339)
+		for _, want := range []string{"deploy drain until " + until, "task m1 is in post-merge"} {
+			if code != cli.ExitOK || !strings.Contains(out, want) {
+				t.Errorf("deploy drain --for 2h: exit %d, out %q, stderr %q, want %q", code, out, errOut, want)
+			}
+		}
+		if d, on, err := st.DeployDrain(ctx); err != nil || !on || !d.Until.Equal(statusT0.Add(2*time.Hour)) {
+			t.Errorf("stored drain = %+v %v %v", d, on, err)
+		}
+	})
+	t.Run("DP-19_an_idle_daemon_says_nothing_is_in_flight", func(t *testing.T) {
+		_, _, url := startOwnerDaemon(t)
+		code, out, errOut := ownerRun(t, url, "deploy", "drain", "--for", "90m")
+		if code != cli.ExitOK || !strings.Contains(out, "nothing in flight") {
+			t.Errorf("exit %d, out %q, stderr %q, want nothing in flight", code, out, errOut)
+		}
+	})
+	t.Run("DP-19_usage_errors", func(t *testing.T) {
+		_, _, url := startOwnerDaemon(t)
+		for _, args := range [][]string{{"deploy", "drain"}, {"deploy", "drain", "--for", "0s"}, {"deploy", "drain", "--for", "-1h"},
+			{"deploy", "drain", "--for", "soon"}, {"deploy", "drain", "--for", "1h", "extra"}} {
+			if code, _, _ := ownerRun(t, url, args...); code != cli.ExitUsage {
+				t.Errorf("%v: exit %d, want usage", args, code)
+			}
+		}
+	})
+	// see SCENARIOS DP-18: the drain is no restart predicate; ready looks at merge, post-merge and spawn only.
+	t.Run("DP-18_ready_ignores_the_drain_and_stays_the_restart_predicate", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		ctx := context.Background()
+		if code, _, errOut := ownerRun(t, url, "deploy", "drain", "--for", "2h"); code != cli.ExitOK {
+			t.Fatalf("deploy drain: exit %d %s", code, errOut)
+		}
+		if code, out, errOut := ownerRun(t, url, "deploy", "ready"); code != cli.ExitOK || out != readyLine {
+			t.Fatalf("ready in a drain with nothing in flight: exit %d, out %q, stderr %q", code, out, errOut)
+		}
+		if err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.CreateTask(ctx, model.Task{ID: "w1", Project: projAlpha, Shape: model.ShapePR}); err != nil {
+				return err
+			}
+			if err := tx.SetTaskState(ctx, "w1", model.TaskRunning, "dispatched"); err != nil {
+				return err
+			}
+			return tx.CreateRun(ctx, model.Run{ID: "w1-1", TaskID: "w1", Number: 1, State: model.RunWorking})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if code, out, errOut := ownerRun(t, url, "deploy", "ready"); code != cli.ExitOK || out != readyLine {
+			t.Errorf("ready with a working run in a drain: exit %d, out %q, stderr %q, want ready", code, out, errOut)
+		}
+		if err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskState(ctx, "w1", model.TaskPostMerge, "merged #2")
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if code, _, errOut := ownerRun(t, url, "deploy", "ready"); code == cli.ExitOK || !strings.Contains(errOut, "task w1 is in post-merge") {
+			t.Errorf("ready with a post-merge task in a drain: exit %d, stderr %q, want not ready", code, errOut)
+		}
+	})
+}
