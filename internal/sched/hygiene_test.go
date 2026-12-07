@@ -34,6 +34,7 @@ type fakeHygiene struct {
 }
 
 func (f *fakeHygiene) Tidy(_ context.Context, _ config.Project, _ model.Task, head forge.PR) (hygiene.Report, error) {
+	offLoop("Hygiene.Tidy")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.heads = append(f.heads, head)

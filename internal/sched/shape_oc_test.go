@@ -33,6 +33,7 @@ type fakeOC struct {
 }
 
 func (f *fakeOC) Deliver(_ context.Context, _ config.Project, branch string) (OCPR, error) {
+	offLoop("OC.Deliver")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.log = append(f.log, "deliver "+branch)
@@ -40,6 +41,7 @@ func (f *fakeOC) Deliver(_ context.Context, _ config.Project, branch string) (OC
 }
 
 func (f *fakeOC) Review(_ context.Context, _ config.Project, pr OCPR) error {
+	offLoop("OC.Review")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.log = append(f.log, "review "+pr.Repo+"#"+strconv.Itoa(pr.Number))
