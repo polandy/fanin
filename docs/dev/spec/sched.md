@@ -282,6 +282,9 @@ restart keeps them. Every nudge is an embedded template (`nudge-stall`, `nudge-c
 `WorkerRuntime.Prompt`. A nudge that cannot be delivered ends the run and the task `failed` with
 `nudge to <agent> failed: <cause>`, and nothing is awaited after it (AW-13). When the cause is
 `ErrTerminalGone` the task is queued again with a `task_resumed` event instead, and a new run continues it (HC-21).
+Any message the runtime reports unsent (`ErrNotSubmitted`) gets one more Enter, never a second send (AW-45).
+An idle or stalled worker whose tail shows fanin's text left in the input box gets one Enter per watch and keeps
+its run before any ladder step; a failed Enter or text still there takes the ladder (AW-44).
 
 - **Stall (AW-10).** The first stall of a run gets one `nudge-stall` (`StallNudges`). The next stall hands the run
   over to a fresh run ([handover](handover.md)), or moves the task to `needs_owner` once it has used
@@ -672,7 +675,7 @@ runs at a time:
   <id>'` and the owner gets a note. A restart inside the hook keeps the hold (MG-5) and runs the hook once more
   with attempt 2, or ends the task as failed (see Restart, RP-26).
 - The hook runs `sh -c <post_merge_hook>` through `runtime.Runner` with `FANIN_PROJECT`, `FANIN_PR`,
-  `FANIN_MERGE_SHA` (the merged head, stored as attr `head` on the `merged` event), `FANIN_HOOK_RUN_ID`
+  `FANIN_MERGE_SHA` (the merged head, stored as attr `head` on the `merged` event), `FANIN_TASK_ID`, `FANIN_HOOK_RUN_ID`
   (`<task id>-<merge sha short>`) and `FANIN_HOOK_ATTEMPT` (1 or 2), and no lane variable (MG-21). A hook must be
   safe to run twice for one run id; `hook.retry: false` opts a project out of the retry. An empty
   `post_merge_hook` runs nothing and holds nothing.

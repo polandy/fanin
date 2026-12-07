@@ -217,7 +217,8 @@ func (r *Runtime) kick(ctx context.Context, spec runtime.RunSpec, h runtime.RunH
 		return err
 	}
 	if screen.EmptyClaudeInput.MatchString(text) {
-		return r.deliver(ctx, h, spec.Prompt, true)
+		_, err := r.deliver(ctx, h, spec.Prompt, true)
+		return err
 	}
 	return r.Press(ctx, h, KeyEnter)
 }

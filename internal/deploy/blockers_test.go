@@ -44,3 +44,33 @@ func TestDP9Blockers(t *testing.T) {
 		t.Errorf("Texts (-want +got):\n%s", diff)
 	}
 }
+
+// see SCENARIOS DP-16: a live run of a merged, undeployed task is named; it does not hold the trigger back.
+func TestDP16Blockers(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		p    Phases
+		want []Blocker
+	}{
+		{"none", Phases{}, nil},
+		{"one live run", Phases{Undeployed: []Run{{ID: "r7", TaskID: "t7"}}}, []Blocker{
+			{model.WaitActivity, "run r7 of merged task t7 is still live; its fix is not deployed"}}},
+		{"two runs after a start", Phases{Starting: []Run{{ID: "r5", TaskID: "t5"}},
+			Undeployed: []Run{{ID: "r7", TaskID: "t7"}, {ID: "r8", TaskID: "t8"}}}, []Blocker{
+			{model.WaitSpawn, "run r5 of task t5 is starting"},
+			{model.WaitActivity, "run r7 of merged task t7 is still live; its fix is not deployed"},
+			{model.WaitActivity, "run r8 of merged task t8 is still live; its fix is not deployed"}}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := Blockers(c.p)
+			if diff := cmp.Diff(c.want, got); diff != "" {
+				t.Fatalf("Blockers (-want +got):\n%s", diff)
+			}
+			for _, b := range got {
+				if b.Wait == model.WaitActivity && b.HoldsTrigger() {
+					t.Errorf("%q holds the trigger back", b.Text)
+				}
+			}
+		})
+	}
+}

@@ -229,7 +229,7 @@ func (s *Scheduler) nudgeWith(ctx context.Context, p config.Project, run model.R
 				}
 			}
 		}
-		err := s.d.Runtime.Prompt(ctx, h, text)
+		err := promptSubmitted(ctx, s.d.Runtime, log, h, text)
 		s.post(ctx, func(ctx context.Context) {
 			if err != nil && ctx.Err() == nil {
 				s.nudgeFailed(ctx, p, run, err)

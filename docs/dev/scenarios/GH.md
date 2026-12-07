@@ -205,6 +205,11 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Source: owner addition 2026-12-04 (half of all RED verdicts and fix nudges in one project came from a run
   cancelled by a newer run of the same check). Test: `internal/gate/github_test.go`. Mark: CHANGES.
 
+**GH-27**
+- Given: a GitHub head (open PR or merged branch) whose rollup holds several runs of one check name and workflow, with start and completion times.
+- Then: of finished runs the one with the latest completion counts; a run in progress beats an older finished one by its start. An older failure superseded by a newer pass is green, an older pass followed by a newer failure is red, an older failure beside a newer run in progress is pending, and one name from two workflows stays two checks. The post-merge verdict reads the same reduction.
+- Source: owner addition 2026-12-07 (PR #659: a failed first run of the screenshots comment check kept the head RED beside the passing rerun). Test: `internal/forge/latest_test.go`. Mark: CHANGES.
+
 **GH-26**
 - Given: a GitHub PR head whose rollup lists several runs of one check (same workflow, same name), such as three
   cancelled runs of a superseded workflow run beside the green latest ones after a title edit.
