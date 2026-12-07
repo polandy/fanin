@@ -221,7 +221,8 @@ func TestCIHoldFixMergedElsewhere(t *testing.T) {
 	t.Run("MG-8_a_fix_PR_merged_by_someone_else_lifts_the_hold_and_ends_the_duplicates", func(t *testing.T) {
 		r, h := setup(t, &fakeCIFixes{merged: map[int]bool{prNumber: true}})
 		r.advance(CIHoldRecheck)
-		r.until(func() bool { return len(r.holds()) == 0 })
+		// the red base may open a new hold at once; only the original one must be gone
+		r.until(func() bool { return !slices.ContainsFunc(r.holds(), func(a model.Hold) bool { return a.ID == h.ID }) })
 		r.until(r.taskIn("f1", model.TaskCanceled))
 		r.until(r.taskIn("d1", model.TaskCanceled))
 		want := string(model.HoldCI) + " hold " + h.ID + " lifted: " + CIFixMergedNote + "42"
