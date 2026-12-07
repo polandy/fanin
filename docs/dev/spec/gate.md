@@ -74,7 +74,9 @@ gate read like any unreadable answer. A required check not started while nothing
 after `gate.github.required_wait` (default 15 m), not after `max_waits`: `required check <name> never started on
 <sha>`, with `Result.Head` set; the pending result carries the head for it. While a workflow run of the head is
 queued or in progress (`forge.RunReader`, `gh run list --commit`), `required_wait` does not apply, whatever
-the run's last update (GH-29). A merge refused with
+the run's last update (GH-29). When nothing runs and runs of the head ended in `startup_failure`
+(`RunState.StartupFailed`), the forge could not start them: the read ends RED `forge_outage` at once (`forge CI
+outage: workflow run <id> ended in startup_failure on <sha>`, `Result.Head` set), never `unposted` (GH-56). A merge refused with
 `forge.ErrMergePolicy` re-reads the gate once for that head; a second refusal on a green gate asks the owner.
 
 ## Gitea verdicts (SCENARIOS GT-3 to GT-6)
@@ -208,7 +210,7 @@ replacement (a wait cycle) rolls the transaction back and the scope question sta
 Every RED carries its cause (`gate.Cause`): `closed` (not open, or another base), `conflict`, `ci` (failed
 checks; on Gitea any other RED), `no_verify` and `verify` (the verify stage after CI, VF-10), `no_review` (a GitHub head without any review, every other check green), `review`
 (none with a verdict, or a failed one), `timeout` (a wait or poll limit) or `unposted` (a GitHub wait limit
-reached while a required check was never posted, GH-20) or `series` (MG-30). A conflict wins over failed checks. The scheduler picks the nudge by it.
+reached while a required check was never posted, GH-20) or `series` (MG-30) or `forge_outage` (runs of the head ended in `startup_failure`, GH-56). A conflict wins over failed checks. The scheduler picks the nudge by it.
 `Result.Also` lists the causes the reasons name besides `Cause`, in the order `conflict`, `ci`, `review`
 (GH-17); `Cause` is the first of them. A RED with one cause has none. A `ci` RED with no other cause whose failed
 checks are all named by the project's active ci hold parks the task on that hold instead of a nudge (GH-49).

@@ -104,6 +104,9 @@ type Deps struct {
 	PreGo PreGoCheck
 	// BaseCI reads the base branch's checks before a merge; nil skips the CI hold rule (SCENARIOS MG-8).
 	BaseCI BaseCI
+	// Outages reads the forge's status and reruns runs a forge CI outage kept from starting; nil makes such an
+	// outage a broken gate (SCENARIOS GH-56).
+	Outages ForgeOutages
 	// CIFixes adopts an existing fix PR when a ci hold opens and sees a fix PR merged by someone else; nil does neither
 	// (SCENARIOS MG-8).
 	CIFixes CIFixes
@@ -229,6 +232,8 @@ type Scheduler struct {
 	// ciReading marks a ci hold whose base read runs off the loop, ciUnread one whose last read failed.
 	ciReading map[string]bool
 	ciUnread  map[string]bool
+	// outageReading marks a task whose forge outage status poll runs off the loop (SCENARIOS GH-56).
+	outageReading map[model.TaskID]bool
 	// baseReading marks a project whose base watch reads off the loop, baseUnread one whose last watch read failed.
 	baseReading map[string]bool
 	baseUnread  map[string]bool
@@ -270,7 +275,7 @@ func New(d Deps) (*Scheduler, error) {
 		hookResults: map[model.TaskID]string{}, reviewed: map[model.TaskID]string{},
 		verified: map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{},
 		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, descReview: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, reviewDrain: map[model.TaskID]string{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
-		ciReading: map[string]bool{}, ciUnread: map[string]bool{}, baseReading: map[string]bool{},
+		ciReading: map[string]bool{}, ciUnread: map[string]bool{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{},
 		baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
 		cursors: map[string]int64{}, savedCursors: map[string]int64{}, eventFails: map[int64]int{},
 		errHold: map[string]time.Time{}, stalled: map[string]bool{}, deadlocked: map[string]bool{}, gateSince: map[model.TaskID]time.Time{}}

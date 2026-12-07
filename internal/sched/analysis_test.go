@@ -78,6 +78,22 @@ type fakeForge struct {
 	contents map[string]string
 	// scopes are the token scopes TokenScopes answers; the zero value is a token that reports none.
 	scopes forge.TokenScopeInfo
+	// runs is the workflow run state Runs answers for every head.
+	runs forge.RunState
+}
+
+func (f *fakeForge) Runs(context.Context, string, string) (forge.RunState, error) {
+	offLoop("Forge.Runs")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.runs, nil
+}
+
+// setRuns answers every later Runs read with st.
+func (f *fakeForge) setRuns(st forge.RunState) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.runs = st
 }
 
 func (f *fakeForge) TokenScopes(context.Context) (forge.TokenScopeInfo, error) {

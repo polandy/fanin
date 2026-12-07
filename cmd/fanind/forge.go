@@ -41,13 +41,14 @@ type forges struct {
 }
 
 var (
-	_ sched.PRGates     = (*forges)(nil)
-	_ sched.BaseCI      = (*forges)(nil)
-	_ sched.CIFixes     = (*forges)(nil)
-	_ sched.FailLogs    = (*forges)(nil)
-	_ sched.Merger      = (*forges)(nil)
-	_ sched.ReviewTexts = (*forges)(nil)
-	_ cleanup.Forge     = (*forges)(nil)
+	_ sched.PRGates      = (*forges)(nil)
+	_ sched.BaseCI       = (*forges)(nil)
+	_ sched.CIFixes      = (*forges)(nil)
+	_ sched.FailLogs     = (*forges)(nil)
+	_ sched.Merger       = (*forges)(nil)
+	_ sched.ReviewTexts  = (*forges)(nil)
+	_ sched.ForgeOutages = (*forges)(nil)
+	_ cleanup.Forge      = (*forges)(nil)
 )
 
 // newForges builds a client for each forge a loop: fanin project names; a Gitea forge without its token is an

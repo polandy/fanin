@@ -153,7 +153,32 @@ const (
 	// EventRateExceeded records that one event type passed the configured rate, so it has no project; its detail
 	// names the type, the count and the top source (SCENARIOS OB-25).
 	EventRateExceeded EventType = "event_rate_exceeded"
+	// EventForgeOutage records one step of a forge CI outage; its attr outage_step is an OutageStep (SCENARIOS GH-56).
+	EventForgeOutage EventType = "forge_outage"
 )
+
+// OutageStep is one step of a forge CI outage (SCENARIOS GH-56).
+type OutageStep string
+
+// AttrOutageStep is the OutageStep of a forge_outage.
+const AttrOutageStep = "outage_step"
+
+// The steps of a forge CI outage.
+const (
+	// OutageHeld is the merge hold the outage set.
+	OutageHeld OutageStep = "held"
+	// OutageDegraded is a status poll that did not report operational, or could not be read.
+	OutageDegraded OutageStep = "degraded"
+	// OutageRerun is the one rerun of the failed runs once the forge reported operational.
+	OutageRerun OutageStep = "rerun"
+	// OutageLifted is the merge hold lifted after the rerun.
+	OutageLifted OutageStep = "lifted"
+	// OutagePersisted is a startup_failure after the rerun: a broken gate for the owner.
+	OutagePersisted OutageStep = "persisted"
+)
+
+// AllOutageSteps lists every OutageStep.
+var AllOutageSteps = []OutageStep{OutageHeld, OutageDegraded, OutageRerun, OutageLifted, OutagePersisted}
 
 // Daemon reports whether t is an event of fanind itself, one with no project (SCENARIOS CR-1).
 func (t EventType) Daemon() bool {
@@ -195,7 +220,7 @@ var AllEventTypes = []EventType{
 	EventDrainStarted, EventActivityCut, EventMilestoneState, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,
 	EventForgeRateLimited, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
 	EventClashDetected, EventFixDuplicate, EventHoldPassed, EventPlanRequeued,
-	EventOwnerIntervened, EventNothingOffTopic, EventDrainEnded, EventRateExceeded,
+	EventOwnerIntervened, EventNothingOffTopic, EventDrainEnded, EventRateExceeded, EventForgeOutage,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.
