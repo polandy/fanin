@@ -3,6 +3,7 @@ package review
 import (
 	"bytes"
 	_ "embed"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -32,24 +33,27 @@ var reviewCompiler = sync.OnceValues(func() (*jsonschema.Compiler, error) {
 	return c, nil
 })
 
-// checkSchema validates the JSON text of a fenced block against def; ok is false when text is not JSON at all,
-// which the caller words itself. A violation is an unreadableError naming the block and the schema path.
-func checkSchema(def, fence, text string) (ok bool, err error) {
-	inst, jerr := jsonschema.UnmarshalJSON(strings.NewReader(text))
-	if jerr != nil {
-		return false, nil
+// errNotJSON is block text that is no JSON at all; the caller words that itself.
+var errNotJSON = errors.New("review: block is not JSON")
+
+// checkSchema validates the JSON text of a fenced block against def. Text that is no JSON is errNotJSON; a violation
+// is an unreadableError naming the block and the schema path.
+func checkSchema(def, fence, text string) error {
+	inst, err := jsonschema.UnmarshalJSON(strings.NewReader(text))
+	if err != nil {
+		return fmt.Errorf("%w: %w", errNotJSON, err)
 	}
-	c, cerr := reviewCompiler()
-	if cerr != nil {
-		return true, cerr
+	c, err := reviewCompiler()
+	if err != nil {
+		return err
 	}
-	sch, cerr := c.Compile(def)
-	if cerr != nil {
-		return true, fmt.Errorf("review: embedded schema %s: %w", def, cerr)
+	sch, err := c.Compile(def)
+	if err != nil {
+		return fmt.Errorf("review: embedded schema %s: %w", def, err)
 	}
-	if verr := sch.Validate(inst); verr != nil {
-		return true, unreadableError{reason: "has a ```" + fence + " block that breaks the review schema: " +
-			strings.ReplaceAll(fmt.Sprintf("%v", verr), "\n", "; ")}
+	if err := sch.Validate(inst); err != nil {
+		return unreadableError{reason: "has a ```" + fence + " block that breaks the review schema: " +
+			strings.ReplaceAll(fmt.Sprintf("%v", err), "\n", "; ")}
 	}
-	return true, nil
+	return nil
 }

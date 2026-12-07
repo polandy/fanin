@@ -3,6 +3,7 @@ package review
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -80,7 +81,7 @@ func ParseBlockers(body string, required bool) ([]model.Blocker, error) {
 		return nil, unreadableError{reason: "has a ```" + BlockersFence + " block that is never closed"}
 	}
 	text := strings.Join(raw, "\n")
-	if ok, err := checkSchema(schemaBlockers, BlockersFence, text); ok && err != nil {
+	if err := checkSchema(schemaBlockers, BlockersFence, text); err != nil && !errors.Is(err, errNotJSON) {
 		return nil, err
 	}
 	dec := json.NewDecoder(bytes.NewReader([]byte(text)))

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"regexp"
@@ -278,7 +279,7 @@ func ParseFindings(body string) ([]model.Finding, error) {
 		return nil, unreadableError{reason: "has a ```" + FindingsFence + " block that is never closed"}
 	}
 	text := strings.Join(raw, "\n")
-	if ok, err := checkSchema(schemaFindings, FindingsFence, text); ok && err != nil {
+	if err := checkSchema(schemaFindings, FindingsFence, text); err != nil && !errors.Is(err, errNotJSON) {
 		return nil, err
 	}
 	dec := json.NewDecoder(bytes.NewReader([]byte(text)))

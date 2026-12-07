@@ -20,7 +20,7 @@ func TestReviewRound(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = st.Close() })
 		err = st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
-			return tx.CreateTask(ctx, model.Task{ID: "t1", Project: "alpha", Title: "x", Shape: model.ShapePR})
+			return tx.CreateTask(ctx, model.Task{ID: "t1", Project: project, Title: "x", Shape: model.ShapePR})
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -31,7 +31,7 @@ func TestReviewRound(t *testing.T) {
 		st := open(t)
 		err := st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
 			for _, v := range []model.ReviewVerdict{model.ReviewNotReady, model.ReviewFailed, model.ReviewNotReady} {
-				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventReviewResult, Project: "alpha", TaskID: "t1",
+				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventReviewResult, Project: project, TaskID: "t1",
 					Attrs: model.Attrs{model.AttrVerdict: string(v)}})
 				if err != nil {
 					return err
