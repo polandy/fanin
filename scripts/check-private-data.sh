@@ -1,25 +1,32 @@
 #!/usr/bin/env bash
-# Fails when the tree (or, with --history, any line ever added on any ref, or, with --staged, any line the next
-# commit adds; --staged --all also takes the tracked changes of the work tree) contains private data.
+# Fails when the tree (or, with --history, any line ever added on HEAD or a remote-tracking ref, with
+# --history --all-refs on any local ref too, or, with --staged, any line the next commit adds; --staged --all
+# also takes the tracked changes of the work tree) contains private data.
 set -uo pipefail
 
 die() { echo "check-private-data: $*" >&2; exit 2; }
 
+usage="usage: $0 [--history [--all-refs] | --staged [--all]]"
 mode=tree
 all=
+allrefs=
 case "${1:-}" in
   "") ;;
   --history) mode=history ;;
   --staged) mode=staged ;;
-  *) die "usage: $0 [--history | --staged [--all]]" ;;
+  *) die "$usage" ;;
 esac
 case "${2:-}" in
   "") ;;
   --all)
-    [[ $mode == staged ]] || die "usage: $0 [--history | --staged [--all]]"
+    [[ $mode == staged ]] || die "$usage"
     all=1
     ;;
-  *) die "usage: $0 [--history | --staged [--all]]" ;;
+  --all-refs)
+    [[ $mode == history ]] || die "$usage"
+    allrefs=1
+    ;;
+  *) die "$usage" ;;
 esac
 
 top=$(git rev-parse --show-toplevel) || die "not inside a git repository"
@@ -35,8 +42,8 @@ patterns=(
   '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'
 )
 regex=$(IFS='|'; echo "${patterns[*]}")
-# Allowed: @2x image names, example and GitHub noreply addresses, ssh remotes. Replaced by a space before matching.
-allow='@[0-9]+x\.(png|svg|jpg|webp)|[A-Za-z0-9._%+-]*@(example\.(com|org|net)|users\.noreply\.github\.com)|git@github\.com|noreply@github\.com'
+# Allowed: the GitHub-hosted runner work path, @2x image names, example and GitHub noreply addresses, ssh remotes. Replaced by a space before matching.
+allow='/home/runner/work/|@[0-9]+x\.(png|svg|jpg|webp)|[A-Za-z0-9._%+-]*@(example\.(com|org|net)|users\.noreply\.github\.com)|git@github\.com|noreply@github\.com'
 
 # Terms that must not be published themselves: one per line in .private-terms (gitignored) or in
 # FANIN_PRIVATE_TERMS (newline or comma separated).
@@ -63,7 +70,9 @@ candidates() {
     git grep --untracked -nI -e '' -- . ":!$self" ':!.private-terms' ':!vendor'
     [[ $? -le 1 ]] || die "git grep failed"
   else
-    git log --all -p --no-color --format='commit %H' -- . ":!$self" ":!vendor" | awk '
+    local refs=(HEAD --remotes)
+    [[ -n $allrefs ]] && refs=(--all)
+    git log "${refs[@]}" -p --no-color --format='commit %H' -- . ":!$self" ":!vendor" | awk '
       /^commit [0-9a-f]+$/ { c = substr($2, 1, 12); next }
       /^\+\+\+ / { f = substr($0, 5); sub(/^b\//, "", f); next }
       /^\+/ { print c ":" f ":" substr($0, 2) }'
@@ -72,7 +81,7 @@ candidates() {
 }
 
 lines=$(candidates) || exit 2
-hits=$(sed -E "s/$allow/ /g" <<<"$lines" | grep -E "$regex")
+hits=$(sed -E "s#$allow# #g" <<<"$lines" | grep -E "$regex")
 if [[ -s "$terms" ]]; then
   hits+=$'\n'$(grep -iF -f "$terms" <<<"$lines")
 fi

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"time"
 
@@ -46,6 +47,8 @@ type Questions interface {
 type OwnerDelivery struct {
 	Store   *store.Store
 	Runtime runtime.WorkerRuntime
+	// Log takes the unsent-message log line; nil is slog.Default.
+	Log *slog.Logger
 }
 
 // Deliver sends d to the worker of its question's run; a question without a live run is ErrNoWorker. A plan
@@ -79,7 +82,12 @@ func (o OwnerDelivery) Deliver(ctx context.Context, d owner.Delivery) error {
 		}
 		return o.Runtime.Type(ctx, h, d.Typed)
 	}
-	return o.Runtime.Prompt(ctx, h, d.Prompt())
+	log := o.Log
+	if log == nil {
+		log = slog.Default()
+	}
+	log = log.With("project", q.Project, "task_id", string(run.TaskID), "run_id", string(run.ID))
+	return promptSubmitted(ctx, o.Runtime, log, h, d.Prompt())
 }
 
 // payOwner hands the watch's owed dialog or pane answer to the owner; a failure keeps it owed (AW-9, WA-3).

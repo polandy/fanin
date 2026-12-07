@@ -116,7 +116,7 @@ func TestStartReady(t *testing.T) {
 		f.runner.Expect(runArgv, testutil.Reply{Stdout: runAnswer})
 		for range cfg.WorkChecks {
 			f.runner.Expect(readArgv(hc.InputLines), testutil.Reply{Stdout: typedBox})
-			f.runner.Expect(enterArgv, testutil.Reply{Stdout: `{"status":"idle","turn":1}`})
+			f.runner.Expect(enterArgv, testutil.Reply{Stdout: enterIdle})
 		}
 		f.stopScript()
 		done := f.startAsync(spec)
