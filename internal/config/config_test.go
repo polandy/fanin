@@ -179,6 +179,20 @@ func TestLoad(t *testing.T) {
 			t.Fatalf("Load = %v, want ErrInvalid for a verify step without run", err)
 		}
 	})
+	t.Run("AW-38_max_tokens_per_run_follows_the_daemon_default_and_the_project", func(t *testing.T) {
+		yamls := map[string]string{
+			fileFanin: strings.Replace(faninYAML, "    fix_rounds_per_run: 4\n",
+				"    fix_rounds_per_run: 4\n    max_tokens_per_run: 40000000\n", 1),
+			fileAlpha: alphaYAML + "budgets:\n  max_tokens_per_run: 7000000\n",
+		}
+		cfg, _ := mustLoad(t, with(yamls))
+		got, _ := cfg.Project("alpha")
+		other, _ := cfg.Project("beta")
+		if got.Budgets.MaxTokensPerRun != 7_000_000 || other.Budgets.MaxTokensPerRun != 40_000_000 {
+			t.Errorf("max_tokens_per_run = %d for alpha and %d for beta, want 7000000 and 40000000",
+				got.Budgets.MaxTokensPerRun, other.Budgets.MaxTokensPerRun)
+		}
+	})
 	t.Run("ST-4_local_is_this_host", func(t *testing.T) {
 		if h := cfg.HostOf(alpha); !h.Local || h.Name != HostLocal {
 			t.Errorf("HostOf(alpha) = %+v, want this host", h)
