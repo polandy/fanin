@@ -3,9 +3,6 @@ AW-31	no signal yet for a worker that heartbeats without progress; needs an owne
 AW-32	no reminder or bound yet for an unanswered fanin_ask; needs an owner decision on the limit
 AW-34	no real BusyProbe adapter yet: nothing wires Deps.Busy, so only the lease signal spares a run
 VF-8	no feature selection yet
-VF-10	the gate does not know fanin/verify yet
-VF-11	no fail nudge yet
-VF-12	no skill_broken handling yet
 VF-14	no PID cleanup yet
 QL-5	no quality report reader yet
 QL-7	no promotion of recurring findings yet
