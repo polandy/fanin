@@ -156,6 +156,13 @@ func (c *Client) PauseFor(ctx context.Context, project string, span time.Duratio
 	return ack, err
 }
 
+// DeployDrain calls POST /api/v1/deploy/drain: no worker starts for span (SCENARIOS DP-19).
+func (c *Client) DeployDrain(ctx context.Context, span time.Duration) (wire.Ack, error) {
+	var ack wire.Ack
+	err := c.Post(ctx, "/api/v1/deploy/drain", wire.DeployDrainRequest{For: span.String()}, &ack)
+	return ack, err
+}
+
 // Resume calls POST /api/v1/projects/{p}/resume.
 func (c *Client) Resume(ctx context.Context, project string) (wire.Ack, error) {
 	return c.command(ctx, "/api/v1/projects/"+url.PathEscape(project)+"/resume")

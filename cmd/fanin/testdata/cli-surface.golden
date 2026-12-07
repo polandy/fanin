@@ -38,6 +38,7 @@ cmd_backup.go runBackup: --keep int
 cmd_config.go decl: --json literal
 cmd_decision.go runDecisionList: --open bool
 cmd_decision.go runDecisionOverturn: --text string
+cmd_deploy_drain.go runDeployDrain: --for duration
 cmd_drain.go runDrain: --cancel bool
 cmd_hold.go runHoldAddCI: --fix string
 cmd_hold.go runHoldAddCI: --project string

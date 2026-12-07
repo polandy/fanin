@@ -67,6 +67,11 @@ type PauseRequest struct {
 	For string `json:"for,omitempty"`
 }
 
+// DeployDrainRequest is the body of POST /api/v1/deploy/drain: For is the Go duration the drain lasts (SCENARIOS DP-19).
+type DeployDrainRequest struct {
+	For string `json:"for"`
+}
+
 // CIHoldRequest is the body of POST /api/v1/projects/{p}/holds/ci: the queued task that fixes a red base (SCENARIOS MG-8).
 type CIHoldRequest struct {
 	Fix    string `json:"fix"`

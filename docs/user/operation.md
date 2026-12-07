@@ -532,6 +532,17 @@ its drain other than a finished deploy (a ready timeout, a failed build); if the
 processes are not killed with it, and `TimeoutStopSec=45min` leaves room for `drain_timeout`; see
 [Install](install.md#stopping-drains).
 
+### Draining for a deploy with an expiry
+
+`fanin deploy drain --for 2h` holds new work back for a deploy without stopping what runs: for the given time
+`fanind` starts no worker and takes no auto answer (stuck questions) and no auto resume (`fanin pause --for`).
+Running workers, gate reads, reviews and merges go on. It prints `deploy drain until <time>` and what is in flight
+(`nothing in flight; fanin deploy ready decides the restart` when it is idle). The drain ends by itself at the
+deadline, records `drain_ended`, and the held work starts; a `fanind` restart keeps it. A second call moves the
+deadline. The API snapshot shows it as `drain.deploy` (`since`, `until`). It is no restart
+predicate: restart only when `fanin deploy ready` prints `ready`. Unlike `fanin drain` it is stored and has an end,
+so a forgotten drain cannot hold work back for good.
+
 ## When fanind cannot gate its own fix
 
 `fanin/review` is a required check, and only a running fanind posts it. When a PR fixes fanind itself and the

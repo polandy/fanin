@@ -25,6 +25,7 @@ const (
 	detailCIHold        = "ci hold "
 	detailHoldFix       = "fix task set to "
 	detailPaused        = "paused before the next worker"
+	detailDeployDrain   = "deploy drain until "
 	detailAlreadyPaused = "already paused"
 	detailResumed       = "resumed"
 	detailCancelled     = "cancelled"
@@ -51,6 +52,7 @@ const (
 	shapeMove     = `{"place": "before|after|top|bottom", "ref": "<task id>"}`
 	shapeScope    = `{"add": ["<glob>"], "reason": "<text>"}`
 	shapePause    = `{"for": "<duration, e.g. 2h>"}`
+	shapeDrain    = `{"for": "<duration, e.g. 2h>"}`
 	shapeCIHold   = `{"fix": "<task id>", "reason": "<text>"}`
 
 	shapeVerifyInit = `{"app": "<name>"} or no body`
@@ -125,6 +127,7 @@ func registerOwner(r *Registry) {
 		}
 		return wire.Ack{Detail: detailPaused}, err
 	})
+	cmd("POST /api/v1/deploy/drain", deployDrain)
 	startCmd("POST /api/v1/projects/{p}/resume", func(s *Server, r *http.Request) (wire.Ack, error) {
 		p, err := s.project(r)
 		if err != nil {
@@ -293,6 +296,23 @@ func ciHold(s *Server, r *http.Request) (wire.Ack, error) {
 	}
 	id, err := s.cfg.Owner.AddCIHold(r.Context(), p, model.TaskID(req.Fix), req.Reason)
 	return wire.Ack{Detail: detailCIHold + id}, err
+}
+
+// deployDrain starts the deploy drain for the body's duration (SCENARIOS DP-19).
+func deployDrain(s *Server, r *http.Request) (wire.Ack, error) {
+	var req wire.DeployDrainRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		return wire.Ack{}, &bodyError{shape: shapeDrain, err: err}
+	}
+	span, err := time.ParseDuration(req.For)
+	if err != nil || span <= 0 {
+		return wire.Ack{}, &bodyError{shape: shapeDrain, err: fmt.Errorf("for %q is no duration above zero; use e.g. 2h or 90m", req.For)}
+	}
+	d, err := s.cfg.Owner.DeployDrain(r.Context(), span)
+	if err != nil {
+		return wire.Ack{}, err
+	}
+	return wire.Ack{Detail: detailDeployDrain + d.Until.UTC().Format(time.RFC3339)}, nil
 }
 
 // pauseSpan reads the optional pause body; zero means no expiry.
