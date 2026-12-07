@@ -465,3 +465,28 @@ func TestInvalidEventAttrsDoNotBlockAnswers(t *testing.T) {
 		})
 	}
 }
+
+func TestStoreOpenTaskQuestions(t *testing.T) {
+	s, clk := newStore(t)
+	ctx := context.Background()
+	createTasks(t, s, "t1", "t2")
+	if got, err := s.OpenTaskQuestions(ctx, "t1"); err != nil || len(got) != 0 {
+		t.Fatalf("OpenTaskQuestions without a question = %v %v, want none", got, err)
+	}
+	var ids []string
+	for _, task := range []model.TaskID{"t1", "t1", "t2"} {
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			id, err := tx.AskQuestion(ctx, question(task))
+			ids = append(ids, id)
+			return err
+		})
+		clk.Advance(time.Second)
+	}
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		return tx.AnswerQuestion(ctx, ids[0], "done", model.AnsweredByOwner)
+	})
+	got, err := s.OpenTaskQuestions(ctx, "t1")
+	if err != nil || len(got) != 1 || got[0].ID != ids[1] {
+		t.Errorf("OpenTaskQuestions = %+v %v, want only %s", got, err, ids[1])
+	}
+}

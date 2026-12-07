@@ -63,6 +63,8 @@ var (
 	ErrNotStranded = errors.New("owner: task is not stranded")
 	// ErrNotWaiting is a retry gate or mark done on a task that is not needs_owner, or a retry gate without a PR.
 	ErrNotWaiting = errors.New("owner: task is not waiting for the owner")
+	// ErrAmbiguousAnswer is an answer without a question ID to a task with several open questions; nothing was sent.
+	ErrAmbiguousAnswer = errors.New("owner: ambiguous answer")
 	// ErrStaleAnswer is an answer to a question or task revision that is no longer open; nothing was sent.
 	ErrStaleAnswer = errors.New("owner: stale answer")
 	// ErrBadFixTask is a ci hold whose fix task is not an unfinished task of the project.
@@ -301,17 +303,13 @@ func (s *Service) AnswerText(ctx context.Context, task model.TaskID, raw, text s
 	if err := s.checkRef(ctx, task, ref); err != nil {
 		return Delivery{}, err
 	}
-	q, err := s.store.OpenTaskQuestion(ctx, task)
+	q, err := s.answeredQuestion(ctx, task, ref)
 	if err != nil {
-		return Delivery{}, fmt.Errorf("owner: answer task %q: %w", task, err)
+		return Delivery{}, err
 	}
 	seen, err := s.store.Task(ctx, task)
 	if err != nil {
 		return Delivery{}, fmt.Errorf("owner: answer task %q: %w", task, err)
-	}
-	if ref.QuestionID != "" && ref.QuestionID != q.ID {
-		return Delivery{}, fmt.Errorf("%w: question %q of task %q is not its newest open one %q; answer that one",
-			ErrStaleAnswer, ref.QuestionID, task, q.ID)
 	}
 	d, err := ParseText(q, raw, text)
 	if err != nil {
@@ -345,14 +343,14 @@ func (s *Service) AnswerText(ctx context.Context, task model.TaskID, raw, text s
 		if err := tx.AnswerQuestion(ctx, q.ID, d.Recorded(), model.AnsweredByOwner); err != nil {
 			return err
 		}
-		if err := closeRunPermissions(ctx, tx, q); err != nil {
-			return err
-		}
 		rev := seen.Revision
 		if q.Kind == model.QuestionScope && d.Text == model.ScopeWiden {
 			if rev, err = s.widenAt(ctx, tx, task, q, rev); err != nil {
 				return err
 			}
+		}
+		if open, err := tx.OpenTaskQuestions(ctx, task); err != nil || len(open) > 0 {
+			return err
 		}
 		err := resumeTaskAt(ctx, tx, q, rev)
 		if errors.Is(err, store.ErrStaleRevision) {
