@@ -22,6 +22,7 @@ import (
 const (
 	hostBox   = "box"
 	hostSpare = "spare"
+	hostLocal = "local"
 	warnSlow  = "herdr unreachable: ssh timed out"
 )
 
@@ -172,6 +173,17 @@ func TestHostLoad(t *testing.T) {
 		got := snapshot(t, e).Hosts
 		if len(got) != 1 || got[0].Reachable || got[0].LastSeen != nil {
 			t.Errorf("hosts = %+v, want box unreachable without last_seen", got)
+		}
+	})
+	t.Run("UI-26_the_local_and_observe_flags_reach_the_snapshot_with_no_slots_on_the_observed_host", func(t *testing.T) {
+		fleet := fakeFleet{hosts: []wire.Host{{Name: hostLocal, Label: "nuc-daemon", Local: true}, {Name: hostSpare, Observe: true}}}
+		e := newHostEnv(t, fleet, []ProjectPlacement{{Project: projAlpha, Host: hostLocal, MaxParallel: 2}})
+		got := snapshot(t, e).Hosts
+		if len(got) != 2 || !got[0].Local || got[0].Label != "nuc-daemon" || got[0].Capacity != 2 || got[0].Observe {
+			t.Errorf("local = %+v, want local, labelled, 2 slots", got)
+		}
+		if got[1].Local || !got[1].Observe || got[1].Capacity != 0 || len(got[1].Projects) != 0 {
+			t.Errorf("observed = %+v, want observe with no slots and no projects", got[1])
 		}
 	})
 }
