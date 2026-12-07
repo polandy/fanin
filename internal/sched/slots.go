@@ -32,20 +32,21 @@ func (s *Scheduler) load(ctx context.Context, p config.Project) (load, error) {
 		return l, fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
 	}
 	for _, t := range tasks {
-		if t.State.Terminal() {
-			continue
-		}
-		queued := t.State == model.TaskQueued
-		if !queued {
+		// a queued or ended task's live run still holds its slot until the reaper or its next spawn ends it
+		passive := t.State.Terminal() || t.State == model.TaskQueued
+		if !passive {
 			l.taken = append(l.taken, t.Title)
 		}
 		runs, err := s.d.Store.Runs(ctx, t.ID)
+		if err != nil && t.State.Terminal() {
+			continue // CreateRun refuses a start on a slot it cannot prove free
+		}
 		if err != nil {
 			return l, fmt.Errorf("sched: read the runs of %s: %w", t.ID, err)
 		}
 		if n := len(runs); n > 0 && !runs[n-1].State.Terminal() {
 			l.used[runs[n-1].Slot] = true
-			if queued {
+			if passive {
 				continue
 			}
 			if !slices.Contains(ownerWaits, t.State) {
