@@ -107,7 +107,7 @@ func TestScopeReplace(t *testing.T) {
 	t.Run("SC-14_a_push_refused_on_files_another_open_task_holds_queues_a_replacement", func(t *testing.T) {
 		r, run := replaceRig(t, widenConfig(), plainFiles, nil)
 		r.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision,
-			Text: "push refused: outside allowed_paths", WidenPaths: plainFiles})
+			Text: pushRefusedText, WidenPaths: plainFiles})
 		r.checkReplaced(plainFiles)
 		if got := r.events("a1", model.EventQuestionAsked); len(got) != 0 {
 			t.Errorf("questions asked %q, want none", got)
