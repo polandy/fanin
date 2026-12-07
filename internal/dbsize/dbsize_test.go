@@ -70,6 +70,7 @@ func sample(t *testing.T, w *Watcher) {
 // one more when it crossed again after falling back, and one a day later while it still holds.
 func TestSizeBudgetAlarmOB28(t *testing.T) {
 	w, src, rec, clk := rig()
+	w.cfg.GrowthPerDayMB = 1 << 20 // the jumps below are the size budget's test, not the growth's
 	src.file = 600 * mib
 	sample(t, w)
 	if len(rec.notes) != 1 || !strings.Contains(rec.notes[0].Text, "600") {
@@ -106,6 +107,7 @@ func TestSizeBudgetAlarmOB28(t *testing.T) {
 // TestWALBudgetOB28 see SCENARIOS OB-28: the WAL has its own budget.
 func TestWALBudgetOB28(t *testing.T) {
 	w, src, rec, _ := rig()
+	w.cfg.GrowthPerDayMB = 1 << 20
 	src.wal = 400 * mib
 	sample(t, w)
 	if len(rec.notes) != 1 || !strings.Contains(rec.notes[0].Text, "WAL") {

@@ -18,7 +18,7 @@ func TestSizeOB27(t *testing.T) {
 			return err
 		}
 		for range 3 {
-			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskState, Project: project, TaskID: "t1", Detail: "x"}); err != nil {
+			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventProgress, Project: project, TaskID: "t1", Detail: "x"}); err != nil {
 				return err
 			}
 		}
