@@ -219,3 +219,48 @@ type StatsCompare struct {
 	Metrics     []StatsCompareMetric  `json:"metrics"`
 	Projects    []StatsCompareProject `json:"projects"`
 }
+
+// StatsAfterWindowEdge is the overlap window of one after-edge: the time from the parent's first green gate verdict to
+// its merge (SCENARIOS SF-42).
+type StatsAfterWindowEdge struct {
+	Project string `json:"project"`
+	Child   string `json:"child"`
+	Parent  string `json:"parent"`
+	// Status is merged, outside (the parent merged outside fanin) or no_green (merged with no green verdict); only a
+	// merged edge has a window.
+	Status   string     `json:"status"`
+	GreenAt  *time.Time `json:"green_at,omitempty"`
+	MergedAt *time.Time `json:"merged_at,omitempty"`
+	// WindowSeconds is the window; CoveredSeconds the part of it in which another task was ready or a PR lane was free.
+	WindowSeconds  int64 `json:"window_seconds"`
+	CoveredSeconds int64 `json:"covered_seconds"`
+	// HeadChanged says the parent's head moved after the green verdict.
+	HeadChanged bool `json:"head_changed"`
+	// OtherReady and LaneFree say another ready task or a free PR lane existed at some time in the window.
+	OtherReady bool `json:"other_ready"`
+	LaneFree   bool `json:"lane_free"`
+}
+
+// StatsAfterWindowProject adds up the edges of a project.
+type StatsAfterWindowProject struct {
+	Project string `json:"project"`
+	// Edges counts every row; Windows those with a window.
+	Edges   int `json:"edges"`
+	Windows int `json:"windows"`
+	// GrossSeconds is the sum of the windows, UncoveredSeconds the part no other ready work covered.
+	GrossSeconds     int64 `json:"gross_seconds"`
+	UncoveredSeconds int64 `json:"uncovered_seconds"`
+	// The same two sums over the parents whose head did not change after the green verdict.
+	UnchangedGrossSeconds     int64 `json:"unchanged_gross_seconds"`
+	UnchangedUncoveredSeconds int64 `json:"unchanged_uncovered_seconds"`
+}
+
+// StatsAfterWindows is the answer of GET /api/v1/stats/after-windows: the edges whose parent ended after the child
+// existed and the sums per project.
+type StatsAfterWindows struct {
+	Since    time.Time                 `json:"since"`
+	To       time.Time                 `json:"to"`
+	Project  string                    `json:"project,omitempty"`
+	Edges    []StatsAfterWindowEdge    `json:"edges"`
+	Projects []StatsAfterWindowProject `json:"projects"`
+}

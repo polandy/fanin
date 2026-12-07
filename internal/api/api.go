@@ -30,9 +30,7 @@ const MaxBodyBytes = 1 << 20
 // ErrNoOwnerToken is returned by New when no owner token is configured.
 var ErrNoOwnerToken = errors.New("api: no owner token")
 
-const (
-	bearerPrefix = "Bearer "
-)
+const bearerPrefix = "Bearer "
 
 // webhookHeaderPrefixes mark forge webhook deliveries; a webhook authenticates with its own signature on its own route.
 var webhookHeaderPrefixes = []string{"x-github-", "x-gitea-", "x-gogs-", "x-gitlab-", "x-hub-signature"}
@@ -129,6 +127,8 @@ type Config struct {
 	Stats StatsRebuilder
 	// StatsRead reads the stats the GET /api/v1/stats routes compute; without it they answer 500.
 	StatsRead StatsReader
+	// AfterWindows reads the after-edges and events of GET /api/v1/stats/after-windows; without it the route answers 500.
+	AfterWindows AfterWindowReader
 	// StatsMarkers keeps the change markers of the stats compare; without it the marker routes and the compare answer 500.
 	StatsMarkers StatsMarkers
 	// StatsTargets answers the live stats targets; nil means stats.DefaultTargets.
