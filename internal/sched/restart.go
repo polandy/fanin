@@ -264,6 +264,7 @@ func (s *Scheduler) resumeGating(ctx context.Context, p config.Project, t model.
 		s.held[t.ID] = j
 		return s.heldStill(ctx, j)
 	case l.Phase != "" && !gateArmed(t.ID, armed):
+		s.resumedGate(ctx, t.ID, "phase "+l.Phase+" without a gate timer")
 		return s.gateTurn(ctx, p, j.run, j.pr)
 	case l.Phase == "" && l.Gate == nil && !l.GoStands:
 		unread, err := s.readCutOff(ctx, t.ID)
@@ -271,11 +272,21 @@ func (s *Scheduler) resumeGating(ctx context.Context, p config.Project, t model.
 			return err
 		}
 		if unread && !gateArmed(t.ID, armed) {
+			s.resumedGate(ctx, t.ID, "gate read cut off before its phase was stored")
 			return s.gateTurn(ctx, p, j.run, j.pr)
 		}
 		return s.goWhileDown(ctx, p, t)
+	case gateArmed(t.ID, armed):
+		return nil
 	}
-	return nil
+	// Gate state or a go stored, no phase, no timer: nothing else reads this gate again.
+	s.resumedGate(ctx, t.ID, "gate state stored without a phase or a gate timer")
+	return s.gateTurn(ctx, p, j.run, j.pr)
+}
+
+// resumedGate logs why a restart starts the gate turn of task id.
+func (s *Scheduler) resumedGate(ctx context.Context, id model.TaskID, reason string) {
+	s.d.Log.InfoContext(ctx, "sched: gate resumed", "task_id", id, "reason", reason)
 }
 
 // gateArmed reports whether a gate timer of task id is armed: its read then follows when it fires.
