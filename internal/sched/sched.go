@@ -210,6 +210,8 @@ type Scheduler struct {
 	catchingUp map[model.TaskID]bool
 	// reviewDrain is the lease token of each task's cancelled review whose late result has not come back (GH-47).
 	reviewDrain map[model.TaskID]string
+	// deployDrainUntil is the deadline of the deploy drain that holds now; zero when none does (DP-18).
+	deployDrainUntil time.Time
 	// verified is the head each task's last verify ended on, verifyFails the failed runs on it, verifyOut that run's outcome.
 	verified    map[model.TaskID]string
 	verifyFails map[model.TaskID]verifyFails

@@ -58,7 +58,7 @@ func TestDeployCurrentAndAbsent(t *testing.T) {
 // see SCENARIOS DP-1: deploy merged and deployed write the record; a bad commit is an error.
 func TestDeployRecord(t *testing.T) {
 	dir := t.TempDir()
-	for _, a := range [][]string{{"deploy", "merged", dir, "abc1"}, {"deploy", "deployed", dir, "abc0"}} {
+	for _, a := range [][]string{{deployCommand, "merged", dir, "abc1"}, {deployCommand, "deployed", dir, "abc0"}} {
 		if code, _, errOut := runArgs(t, defaultRegistry, nil, a...); code != cli.ExitOK {
 			t.Fatalf("%v: exit %d, stderr %s", a, code, errOut)
 		}
@@ -67,10 +67,13 @@ func TestDeployRecord(t *testing.T) {
 	if err != nil || got.Merged != "abc1" || got.Deployed != "abc0" || len(got.Pending) != 0 {
 		t.Fatalf("record = %+v, %v", got, err)
 	}
-	if code, _, _ := runArgs(t, defaultRegistry, nil, "deploy", "merged", dir, "main"); code == cli.ExitOK {
+	if code, _, _ := runArgs(t, defaultRegistry, nil, deployCommand, "merged", dir, "main"); code == cli.ExitOK {
 		t.Error("a non-hex commit was recorded")
 	}
 }
+
+// forFlag is the duration flag of deploy drain.
+const forFlag = "--for"
 
 // readyLine is what fanin deploy ready prints when a restart is safe.
 const readyLine = "ready\n"
@@ -79,7 +82,7 @@ const readyLine = "ready\n"
 func TestDeployReady(t *testing.T) {
 	st, _, url := startDaemon(t)
 	env := map[string]string{envURL: url, envToken: statusToken}
-	if code, out, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready"); code != cli.ExitOK || out != readyLine {
+	if code, out, errOut := runArgs(t, defaultRegistry, env, deployCommand, "ready"); code != cli.ExitOK || out != readyLine {
 		t.Fatalf("empty store: exit %d, out %q, stderr %s", code, out, errOut)
 	}
 	ctx := context.Background()
@@ -96,7 +99,7 @@ func TestDeployReady(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	code, _, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready")
+	code, _, errOut := runArgs(t, defaultRegistry, env, deployCommand, "ready")
 	if code == cli.ExitOK || !strings.Contains(errOut, "task m1 is in post-merge") {
 		t.Fatalf("post-merge task: exit %d, stderr %q", code, errOut)
 	}
@@ -111,12 +114,12 @@ func TestDeployReadyLocks(t *testing.T) {
 	if err := st.AcquireLock(ctx, store.LockRequest{Project: projGamma, Holder: "r0", Lease: time.Hour}); err != nil {
 		t.Fatal(err)
 	}
-	if code, out, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready"); code != cli.ExitOK || out != readyLine {
+	if code, out, errOut := runArgs(t, defaultRegistry, env, deployCommand, "ready"); code != cli.ExitOK || out != readyLine {
 		t.Fatalf("stale lock: exit %d, out %q, stderr %s", code, out, errOut)
 	}
 	st, _, url = startDaemon(t)
 	fillStatus(t, st) // alpha's lock is held by r1, which is still starting; gamma's is stale
-	code, _, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url, envToken: statusToken}, "deploy", "ready")
+	code, _, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url, envToken: statusToken}, deployCommand, "ready")
 	for _, want := range []string{"project alpha is locked by r1", "run r1 of task a1 is starting"} {
 		if code == cli.ExitOK || !strings.Contains(errOut, want) {
 			t.Errorf("live lock: exit %d, stderr %q, want %q", code, errOut, want)
@@ -143,7 +146,7 @@ func TestDeployReadyStartingRun(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	code, _, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready")
+	code, _, errOut := runArgs(t, defaultRegistry, env, deployCommand, "ready")
 	if code == cli.ExitOK || !strings.Contains(errOut, "run r1 of task a1 is starting") {
 		t.Fatalf("starting run: exit %d, stderr %q", code, errOut)
 	}
@@ -152,7 +155,7 @@ func TestDeployReadyStartingRun(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if code, out, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready"); code != cli.ExitOK || out != readyLine {
+	if code, out, errOut := runArgs(t, defaultRegistry, env, deployCommand, "ready"); code != cli.ExitOK || out != readyLine {
 		t.Fatalf("working run: exit %d, out %q, stderr %s", code, out, errOut)
 	}
 }
@@ -161,11 +164,11 @@ func TestDeployReadyStartingRun(t *testing.T) {
 func TestDeployIdleAlias(t *testing.T) {
 	st, _, url := startDaemon(t)
 	env := map[string]string{envURL: url, envToken: statusToken}
-	if code, out, errOut := runArgs(t, defaultRegistry, env, "deploy", "idle"); code != cli.ExitOK || out != readyLine {
+	if code, out, errOut := runArgs(t, defaultRegistry, env, deployCommand, "idle"); code != cli.ExitOK || out != readyLine {
 		t.Fatalf("empty store: exit %d, out %q, stderr %s", code, out, errOut)
 	}
 	fillStatus(t, st)
-	if code, _, errOut := runArgs(t, defaultRegistry, env, "deploy", "idle"); code == cli.ExitOK ||
+	if code, _, errOut := runArgs(t, defaultRegistry, env, deployCommand, "idle"); code == cli.ExitOK ||
 		!strings.Contains(errOut, "project alpha is locked by r1") {
 		t.Fatalf("live lock: exit %d, stderr %q", code, errOut)
 	}
@@ -176,7 +179,7 @@ func TestDeployReadyUnreachable(t *testing.T) {
 	srv := httptest.NewServer(nil)
 	url := srv.URL
 	srv.Close()
-	code, out, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url, envToken: statusToken}, "deploy", "ready")
+	code, out, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url, envToken: statusToken}, deployCommand, "ready")
 	if code == cli.ExitOK || out != "" || !strings.Contains(errOut, "read the snapshot") {
 		t.Fatalf("unreachable: exit %d, out %q, stderr %q", code, out, errOut)
 	}
@@ -208,13 +211,13 @@ func TestDP16DeployReadyPendingTask(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if code, out, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready"); code != cli.ExitOK || out != readyLine {
+	if code, out, errOut := runArgs(t, defaultRegistry, env, deployCommand, "ready"); code != cli.ExitOK || out != readyLine {
 		t.Fatalf("task not pending: exit %d, out %q, stderr %s", code, out, errOut)
 	}
-	if code, _, errOut := runArgs(t, defaultRegistry, nil, "deploy", "merged", dir, "abc1", "m1"); code != cli.ExitOK {
+	if code, _, errOut := runArgs(t, defaultRegistry, nil, deployCommand, "merged", dir, "abc1", "m1"); code != cli.ExitOK {
 		t.Fatalf("deploy merged: exit %d, stderr %s", code, errOut)
 	}
-	code, _, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready")
+	code, _, errOut := runArgs(t, defaultRegistry, env, deployCommand, "ready")
 	want := "run r1 of merged task m1 is still live; its fix is not deployed"
 	if code == cli.ExitOK || !strings.Contains(errOut, want) || strings.Contains(errOut, "r2") {
 		t.Fatalf("pending m1: exit %d, stderr %q, want only %q", code, errOut, want)
@@ -224,13 +227,106 @@ func TestDP16DeployReadyPendingTask(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if code, out, errOut := runArgs(t, defaultRegistry, env, "deploy", "ready"); code != cli.ExitOK || out != readyLine {
+	if code, out, errOut := runArgs(t, defaultRegistry, env, deployCommand, "ready"); code != cli.ExitOK || out != readyLine {
 		t.Fatalf("run ended: exit %d, out %q, stderr %s", code, out, errOut)
 	}
 	if err := os.WriteFile(deploy.Path(dir), []byte("{"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if code, out, _ := runArgs(t, defaultRegistry, env, "deploy", "ready"); code == cli.ExitOK || out == readyLine {
+	if code, out, _ := runArgs(t, defaultRegistry, env, deployCommand, "ready"); code == cli.ExitOK || out == readyLine {
 		t.Fatalf("corrupt record: exit %d, out %q, want an error", code, out)
 	}
+}
+
+// see SCENARIOS DP-19: deploy drain --for starts the drain, names what is in flight and the deadline.
+func TestDeployDrainCommand(t *testing.T) {
+	t.Run("DP-19_drain_for_stores_the_drain_and_prints_deadline_and_in_flight", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		ctx := context.Background()
+		if err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.CreateTask(ctx, model.Task{ID: "m1", Project: projAlpha, Shape: model.ShapePR}); err != nil {
+				return err
+			}
+			for _, state := range []model.TaskState{model.TaskRunning, model.TaskGating, model.TaskPostMerge} {
+				if err := tx.SetTaskState(ctx, "m1", state, "merged #1"); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		code, out, errOut := ownerRun(t, url, deployCommand, deployDrain, forFlag, "2h")
+		until := statusT0.Add(2 * time.Hour).Format(time.RFC3339)
+		for _, want := range []string{"deploy drain until " + until, "task m1 is in post-merge"} {
+			if code != cli.ExitOK || !strings.Contains(out, want) {
+				t.Errorf("deploy drain --for 2h: exit %d, out %q, stderr %q, want %q", code, out, errOut, want)
+			}
+		}
+		if d, on, err := st.DeployDrain(ctx); err != nil || !on || !d.Until.Equal(statusT0.Add(2*time.Hour)) {
+			t.Errorf("stored drain = %+v %v %v", d, on, err)
+		}
+	})
+	t.Run("DP-19_an_idle_daemon_says_nothing_is_in_flight", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetRunState(ctx, "r1", model.RunWorking, "started")
+		}); err != nil {
+			t.Fatal(err)
+		}
+		code, out, errOut := ownerRun(t, url, deployCommand, deployDrain, forFlag, "90m")
+		if code != cli.ExitOK || !strings.Contains(out, "nothing in flight") {
+			t.Errorf("exit %d, out %q, stderr %q, want nothing in flight", code, out, errOut)
+		}
+	})
+	t.Run("DP-19_usage_errors", func(t *testing.T) {
+		_, _, url := startOwnerDaemon(t)
+		for _, args := range [][]string{{deployCommand, deployDrain}, {deployCommand, deployDrain, forFlag, "0s"}, {deployCommand, deployDrain, forFlag, "-1h"},
+			{deployCommand, deployDrain, forFlag, "soon"}, {deployCommand, deployDrain, forFlag, "1h", argExtra}} {
+			if code, _, _ := ownerRun(t, url, args...); code != cli.ExitUsage {
+				t.Errorf("%v: exit %d, want usage", args, code)
+			}
+		}
+	})
+	// see SCENARIOS DP-18: the drain is no restart predicate; ready looks at merge, post-merge and spawn only.
+	t.Run("DP-18_ready_ignores_the_drain_and_stays_the_restart_predicate", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		ctx := context.Background()
+		if err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetRunState(ctx, "r1", model.RunWorking, "started")
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if code, _, errOut := ownerRun(t, url, deployCommand, deployDrain, forFlag, "2h"); code != cli.ExitOK {
+			t.Fatalf("deploy drain: exit %d %s", code, errOut)
+		}
+		if code, out, errOut := ownerRun(t, url, deployCommand, "ready"); code != cli.ExitOK || out != readyLine {
+			t.Fatalf("ready in a drain with nothing in flight: exit %d, out %q, stderr %q", code, out, errOut)
+		}
+		if err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.CreateTask(ctx, model.Task{ID: "w1", Project: projAlpha, Shape: model.ShapePR}); err != nil {
+				return err
+			}
+			if err := tx.SetTaskState(ctx, "w1", model.TaskRunning, "dispatched"); err != nil {
+				return err
+			}
+			return tx.CreateRun(ctx, model.Run{ID: "w1-1", TaskID: "w1", Number: 1, State: model.RunWorking})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if code, out, errOut := ownerRun(t, url, deployCommand, "ready"); code != cli.ExitOK || out != readyLine {
+			t.Errorf("ready with a working run in a drain: exit %d, out %q, stderr %q, want ready", code, out, errOut)
+		}
+		if err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.SetTaskState(ctx, "w1", model.TaskGating, "pr"); err != nil {
+				return err
+			}
+			return tx.SetTaskState(ctx, "w1", model.TaskPostMerge, "merged #2")
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if code, _, errOut := ownerRun(t, url, deployCommand, "ready"); code == cli.ExitOK || !strings.Contains(errOut, "task w1 is in post-merge") {
+			t.Errorf("ready with a post-merge task in a drain: exit %d, stderr %q, want not ready", code, errOut)
+		}
+	})
 }

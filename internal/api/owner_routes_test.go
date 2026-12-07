@@ -1102,3 +1102,43 @@ func TestScopeRoute(t *testing.T) {
 		wantAPIError(t, err, http.StatusUnauthorized, wire.CodeUnauthorized)
 	})
 }
+
+// see SCENARIOS DP-17, DP-19
+func TestDeployDrainRoute(t *testing.T) {
+	ctx := context.Background()
+	t.Run("DP-19_the_drain_is_stored_and_the_snapshot_shows_since_and_until", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		if _, err := e.c.DeployDrain(ctx, 2*time.Hour); err != nil {
+			t.Fatalf("DeployDrain: %v", err)
+		}
+		d, on, err := e.st.DeployDrain(ctx)
+		if err != nil || !on || !d.Until.Equal(t0.Add(2*time.Hour)) {
+			t.Fatalf("stored drain = %+v %v %v, want one until %v", d, on, err, t0.Add(2*time.Hour))
+		}
+		snap, err := e.c.Snapshot(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := snap.Drain.Deploy
+		if got == nil || !got.Since.Equal(t0) || !got.Until.Equal(t0.Add(2*time.Hour)) {
+			t.Errorf("snapshot drain.deploy = %+v, want %v to %v", got, t0, t0.Add(2*time.Hour))
+		}
+	})
+	t.Run("DP-19_a_snapshot_without_a_drain_has_no_deploy_field", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		snap, err := e.c.Snapshot(ctx)
+		if err != nil || snap.Drain.Deploy != nil {
+			t.Errorf("snapshot drain.deploy = %+v %v, want none", snap.Drain.Deploy, err)
+		}
+	})
+	t.Run("DP-19_a_bad_duration_is_refused", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		for _, span := range []string{"0s", "-1h", "soon", ""} {
+			err := e.c.Post(ctx, "/api/v1/deploy/drain", wire.DeployDrainRequest{For: span}, &wire.Ack{})
+			wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
+		}
+		if _, on, err := e.st.DeployDrain(ctx); err != nil || on {
+			t.Errorf("drain after refused requests = %v %v, want off", on, err)
+		}
+	})
+}

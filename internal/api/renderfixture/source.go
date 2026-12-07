@@ -190,6 +190,10 @@ func (s *source) Pauses(context.Context) ([]store.Pause, error) {
 	return out, nil
 }
 
+func (s *source) DeployDrain(context.Context) (store.DeployDrain, bool, error) {
+	return store.DeployDrain{}, false, nil
+}
+
 func (s *source) TaskFile(_ context.Context, id model.TaskID) (model.TaskFile, error) {
 	return model.TaskFile{}, fmt.Errorf("%w: result file of task %q", store.ErrNotFound, id)
 }

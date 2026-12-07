@@ -24,4 +24,13 @@ type Drain struct {
 	Draining bool `json:"draining"`
 	// Verifying are the runs whose fanin_verify runs in fanind, sorted.
 	Verifying []string `json:"verifying"`
+	// Deploy is the deploy drain that holds now; absent when none does (SCENARIOS DP-19).
+	Deploy *DeployDrain `json:"deploy,omitempty"`
+}
+
+// DeployDrain is a drain of `fanin deploy drain --for`: from Since to Until fanind starts no worker and answers or
+// resumes nothing by itself.
+type DeployDrain struct {
+	Since time.Time `json:"since"`
+	Until time.Time `json:"until"`
 }
