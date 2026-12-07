@@ -159,6 +159,8 @@ type fakeGates struct {
 	guard []string
 	// ownerList is the gate's gate.owner_paths_file.
 	ownerList string
+	// verifyRequired is the gate's VerifyRequired.
+	verifyRequired bool
 }
 
 func (f *fakeGates) For(_ context.Context, _ config.Project, pr int) (gate.Reader, gate.Target, error) {
@@ -171,7 +173,7 @@ func (f *fakeGates) For(_ context.Context, _ config.Project, pr int) (gate.Reade
 		kind = forge.KindGitHub
 	}
 	return f.forge, gate.Target{Kind: kind, Repo: repoAlpha, Number: pr, Base: baseMain, Required: f.required,
-		GuardPaths: f.guard, OwnerPathsFile: f.ownerList}, nil
+		GuardPaths: f.guard, OwnerPathsFile: f.ownerList, VerifyRequired: f.verifyRequired}, nil
 }
 
 // greenPR is an open, mergeable PR whose CI and review passed.
