@@ -175,6 +175,15 @@
         }
       }
     },
+    "formal_verify": {
+      "description": "the formal verification run: a fresh agent checks each area's models against the code (SCENARIOS FV-1)",
+      "type": "object",
+      "additionalProperties": false,
+      "default": {},
+      "properties": {
+        "timeout": {"description": "a formal verification run past this is killed and is not a verdict", "$ref": "settings.schema.json#/$defs/duration", "default": "20m"}
+      }
+    },
     "quality": {
       "description": "the project's quality ladder: the CI mirror command, its report and the files only the owner may loosen (SCENARIOS QL-1)",
       "type": "object",

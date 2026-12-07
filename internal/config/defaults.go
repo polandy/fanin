@@ -68,6 +68,24 @@ func withVerifyRunDefaults(m map[string]any) (map[string]any, error) {
 	return out, nil
 }
 
+// formalVerifyDefaults returns the schema defaults of a project's formal_verify block.
+var formalVerifyDefaults = sync.OnceValues(func() (map[string]any, error) {
+	return schemaDefaults(schemaProject, formalVerifyPointer)
+})
+
+// withFormalVerifyDefaults fills the defaults into the formal_verify block of the project mapping m; a project
+// without the block gets the defaults.
+func withFormalVerifyDefaults(m map[string]any) (map[string]any, error) {
+	block, _ := m[keyFormalVerify].(map[string]any)
+	defaults, err := formalVerifyDefaults()
+	if err != nil {
+		return nil, err
+	}
+	out := maps.Clone(m)
+	out[keyFormalVerify] = merge(merge(map[string]any{}, defaults), block)
+	return out, nil
+}
+
 // exploreDefaults returns the schema defaults of a project's explore block.
 var exploreDefaults = sync.OnceValues(func() (map[string]any, error) {
 	return schemaDefaults(schemaProject, explorePointer)

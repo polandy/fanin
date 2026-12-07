@@ -60,6 +60,7 @@
     "/settings/budgets/rollover_pct": "default",
     "/settings/fix_lane_slots": "default",
     "/settings/forge": "projects/beta.yaml:3",
+    "/settings/formal_verify/timeout": "default",
     "/settings/gate/gitea/max_polls": "projects/beta.yaml:10",
     "/settings/gate/gitea/noci_after_polls": "default",
     "/settings/gate/gitea/poll_interval": "default",
@@ -119,6 +120,9 @@
     },
     "fix_lane_slots": 2,
     "forge": "gitea",
+    "formal_verify": {
+      "timeout": "20m0s"
+    },
     "gate": {
       "gitea": {
         "max_polls": 20,
