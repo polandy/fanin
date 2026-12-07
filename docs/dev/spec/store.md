@@ -60,7 +60,7 @@ tags C-STORE and C-LOCK.
 | Table | Key | Holds |
 |---|---|---|
 | `tasks` | `id` | `model.Task`; `after_ids` is a JSON array, `worker_kind` (0003) the owner's worker kind or empty; `revision` (0008) counts the row's writes; `branch` and `pr` (0010) are the branch and PR the task continues, empty and 0 for none; `priority` (0014) is `high` or `normal` (CH-6); `labels` (JSON array) and `upgrade` (0024) feed the model rules, `chosen_model` and `model_rule` (0024) are the model a run started with and the rule that chose it (MC-5) |
-| `runs` | `id`, unique (`task_id`, `number`) | `model.Run` with its budget columns; `result` is the JSON report or empty; host, agent, workspace, tab and pane (0004, `Tx.SetRunWorker`); `context_pct`, the ladder counts `footer_waits`, `continue_nudges`, `secure_nudges`, the `hint` and the pane `tail` (0005); `seen_input`, `seen_output`, the last counted status-line snapshot (0006); `runtime`, the terminal runtime the run started in, empty for herdr (0020, HC-17); `billable_tokens`, `compactions`, `compacting` (0028, AW-37, AW-38) |
+| `runs` | `id`, unique (`task_id`, `number`) | `model.Run` with its budget columns; `result` is the JSON report or empty; host, agent, workspace, tab and pane (0004, `Tx.SetRunWorker`); `context_pct`, the ladder counts `footer_waits`, `continue_nudges`, `secure_nudges`, the `hint` and the pane `tail` (0005); `seen_input`, `seen_output`, the last counted status-line snapshot (0006); `runtime`, the terminal runtime the run started in, empty for herdr (0020, HC-17); `billable_tokens`, `compactions`, `compacting` (0028, AW-37, AW-38); the `tail` is whole only while the run lives and the `hint` is capped at `model.RunHintCap` (SQ-29, see Retention) |
 | `events` | `seq` (autoincrement) | the append-only `model.Event` log; `task_id` is empty for project events; `from_state` and `to_state` (0018) are the states a `task_state` event moves its task between, empty on every other event and on rows written before; `actor` (0029) is who ran the command that appended it, empty for events the daemon appends itself; `attrs` (0030) the typed attributes of the event as sorted-key JSON, empty for none (SCENARIOS EA-1, `model.Attrs`) |
 | `project_locks` | `project` | holder, `acquired_at`, `expires_at` |
 | `holds` | `id` | `model.Hold`; `lifted_at = 0` while active; `base_sha` (0025) is the base head a ci hold opened for, `Store.LastCIBase` reads the newest, `Tx.SetHoldFix` re-points a ci hold (MG-8) |
@@ -252,6 +252,13 @@ them after a few hours. Keeping them as events forever keeps that growth; deleti
 the audit trail for every reader. A separate table that wakes nothing, with daily sums past the window, keeps the
 event log to what decisions read; per-beat detail older than `telemetry_retention` is gone, cost history stays in
 the `token_usage` ledger.
+The pane `tail` of a run is the exception among runs columns (SQ-29). It was the largest grower after the event log
+(about 13 KB per run) and nothing reads it weeks later. `SetRunStateAttrs` into a terminal state replaces it by its
+last `model.RunTailLines` (40) non-blank lines in the same transaction, so a failing trim rolls the state change back;
+`SetRunTail` of an ended run trims likewise, and `CreateRun` cuts the `hint` to `model.RunHintCap` (8 KiB) at a rune
+boundary. The handover reads the run before its transition and takes the same 40 lines, so trim and handover agree.
+Migration 0063 is a marker: `Open` trims the tails of runs that ended over a day ago once after the upgrade, in
+transactions of 200 runs. The run's earlier screens are not kept elsewhere.
 Three tables are working state, not history: a `project_locks` row is deleted on release, a `task_loop` row is
 replaced on every change and deleted once the loop holds nothing for its task, and an `event_cursors` row is
 replaced as its project's events are applied.

@@ -922,3 +922,12 @@ sudo systemctl start fanind
 Remove the `-wal` and `-shm` files: they belong to the replaced database, and SQLite would apply the old WAL to the
 restored file. Everything written after the backup's time is lost. A `.pre-*.bak` holds the older schema, so restore it only together with the `fanind` build that
 matches it.
+
+## What an ended run keeps of its pane
+
+While a run lives, fanind stores the worker's last pane output in full. When the run ends, it keeps only the last 40
+non-blank lines (the same lines a handover carries), and the task view marks that tail with `tail_truncated`. The
+first start after an upgrade trims the tails of runs that ended over a day ago. The run directory keeps no
+transcript of the pane (it holds `mcp.json`, results and review files, and is removed after 7 days), so the screens
+before those last lines are gone for a post-mortem; the worker's own Claude Code session log stays where Claude Code
+wrote it. The `hint` of a run is capped at 8 KiB when it is stored.

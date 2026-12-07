@@ -3111,7 +3111,7 @@ components:
           description: 'Tail is the worker''s pane tail at its latest stop; only a task read carries it, never the snapshot.'
         tail_truncated:
           type: boolean
-          description: 'TailTruncated says the task read kept only the newest part of the tail.'
+          description: 'TailTruncated says the tail is only the newest part: the task read cut it, or the run ended and kept its last lines.'
     Snapshot:
       type: object
       description: >-

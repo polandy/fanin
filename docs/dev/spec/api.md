@@ -214,7 +214,8 @@ and their workers; the daemon adds the load from the config and the store, so no
 | `events` | the task's whole event log, oldest first |
 
 - The snapshot never carries `tail` (size). The task read keeps the last `api.MaxTailBytes` (16 KiB) of each tail,
-  cut at a line start where one is in reach, and sets `tail_truncated`.
+  cut at a line start where one is in reach, and sets `tail_truncated`. An ended run keeps only its last
+  `model.RunTailLines` (40) lines (SQ-29); a terminal run with that many lines also sets `tail_truncated`.
 - An id that is longer than `api.MaxTaskIDBytes` (256), is no valid UTF-8, or holds whitespace or a control
   character is a 400 `bad_request`; an unknown id is a 404 `not_found`.
 - Any unreadable store answer is a 500 `internal` with only the error body, never part of the task.
