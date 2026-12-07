@@ -5,9 +5,14 @@ import (
 	"testing"
 )
 
+const (
+	predID    = "fanin-359"
+	predTitle = "feat(tui): skeleton"
+)
+
 func TestNamedPredecessors(t *testing.T) {
 	tasks := []Task{
-		{ID: "fanin-359", Title: "feat(tui): skeleton", State: TaskRunning},
+		{ID: predID, Title: predTitle, State: TaskRunning},
 		{ID: "fanin-300", Title: "feat(tui): old skeleton", State: TaskDone},
 		{ID: "fanin-3590", Title: "chore: unrelated work", State: TaskQueued},
 	}
@@ -15,8 +20,8 @@ func TestNamedPredecessors(t *testing.T) {
 		name, text string
 		want       []TaskID
 	}{
-		{"IN-6_needs_slice_with_the_title_in_parens", "Needs slice 1 (feat(tui): skeleton) on main.", []TaskID{"fanin-359"}},
-		{"IN-6_after_a_task_id", "Do this after fanin-359 is merged", []TaskID{"fanin-359"}},
+		{"IN-6_needs_slice_with_the_title_in_parens", "Needs slice 1 (feat(tui): skeleton) on main.", []TaskID{predID}},
+		{"IN-6_after_a_task_id", "Do this after " + predID + " is merged", []TaskID{predID}},
 		{"IN-6_an_id_is_matched_whole", "after fanin-35", nil},
 		{"IN-6_a_done_predecessor_is_no_wait", "Needs fanin-300 on main", nil},
 		{"IN-6_a_short_vague_phrase_matches_nothing", "run it after the merge", nil},

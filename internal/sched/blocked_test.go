@@ -17,6 +17,8 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+const skeletonTitle = "feat(tui): skeleton"
+
 const suspectPath = "internal/a/a_test.go"
 
 // verifyRed is a blocked result that names suspectPath at line.
@@ -417,7 +419,7 @@ func TestBlockedOpenPredecessor(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.withOwner()
 		r.start()
-		r.addTask(model.Task{ID: "a0", Title: "feat(tui): skeleton", Prompt: "feat(tui): skeleton",
+		r.addTask(model.Task{ID: "a0", Title: skeletonTitle, Prompt: skeletonTitle,
 			State: model.TaskPaused, OwnerTask: true})
 		task := ownerTask("a1")
 		task.Prompt = "slice 2\n\nNeeds slice 1 (feat(tui): skeleton) on main."
@@ -441,7 +443,7 @@ func TestBlockedOpenPredecessor(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.withOwner()
 		r.start()
-		r.addTask(model.Task{ID: "a0", Title: "feat(tui): skeleton", State: model.TaskDone, OwnerTask: true})
+		r.addTask(model.Task{ID: "a0", Title: skeletonTitle, State: model.TaskDone, OwnerTask: true})
 		task := ownerTask("a1")
 		task.Prompt = "Needs slice 1 (feat(tui): skeleton) on main."
 		r.addTask(task)
