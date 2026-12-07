@@ -279,6 +279,10 @@ type Project struct {
 	// Instructions and InstructionsFile are the standing rules of every worker prompt; at most one is set (WI-1).
 	Instructions     string `yaml:"instructions,omitempty"`
 	InstructionsFile string `yaml:"instructions_file,omitempty"`
+	// PRTitlePattern is a regexp the PR title must match and CommitTrailers are the trailer keys the PR's commits must
+	// carry; fanind nudges the worker before the gate when either fails (SCENARIOS PH-9, PH-10).
+	PRTitlePattern string   `yaml:"pr_title_pattern,omitempty"`
+	CommitTrailers []string `yaml:"commit_trailers,omitempty"`
 	// ReviewChecks is the extra evidence the review of each head gets (SCENARIOS OC-10).
 	ReviewChecks []ReviewCheck `yaml:"review_checks,omitempty"`
 	// ClashSeries are the numbered series (regexes with one capture group for the number) whose sequence number two

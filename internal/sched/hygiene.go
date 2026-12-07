@@ -4,12 +4,14 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/hygiene"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -54,7 +56,10 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 			} else if err == nil {
 				log.InfoContext(ctx, "sched: PR hygiene done", "pr", pr, "title", rep.Title, "merged", rep.Merged,
 					"conflict", rep.Conflict)
-				err = s.scopeOrGate(ctx, p, run, task, pr, next)
+				var nudged bool
+				if nudged, err = s.ruleNudge(ctx, p, run, rep.Violations); err == nil && !nudged {
+					err = s.scopeOrGate(ctx, p, run, task, pr, next)
+				}
 			} else if deferred, derr := s.deferRateLimit(ctx, p, run, ref, err); deferred {
 				err = derr
 			} else {
@@ -66,6 +71,28 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 		})
 	})
 	return nil
+}
+
+// RuleNudges is how many pr_title_pattern and commit_trailers nudges a task gets; a head still in violation after
+// them is gated and CI judges it (SCENARIOS PH-12).
+const RuleNudges = 3
+
+// ruleNudge sends the worker back with the exact corrections of a broken PR rule instead of gating the head; it
+// counts no fix round (SCENARIOS PH-10). It reports false when nothing is broken or the nudges are used up.
+func (s *Scheduler) ruleNudge(ctx context.Context, p config.Project, run model.Run, violations []string) (bool, error) {
+	if len(violations) == 0 {
+		return false, nil
+	}
+	n, err := s.nudgesOf(ctx, run.TaskID, prompt.NudgeHygiene)
+	if err != nil || n >= RuleNudges {
+		return false, err
+	}
+	cur, err := s.d.Store.Run(ctx, run.ID)
+	if err != nil {
+		return false, fmt.Errorf("sched: read run %s: %w", run.ID, err)
+	}
+	hint := strings.Join(violations, " ")
+	return true, s.nudgeRed(ctx, p, cur, prompt.NudgeHygiene, prompt.Vars{Hint: hint}, nil, nil)
 }
 
 // scopeOrGate posts the scope status when a Scopes is wired, then starts the gate from head.
