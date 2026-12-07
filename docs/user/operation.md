@@ -725,7 +725,8 @@ session is told its branch, base and open PR.
 
 fanind derives one `task_facts` row per task and one `run_facts` row per run from the event log and the token
 ledger (cycle times, nudges, questions, reviews, red gates, tokens and their USD equivalent, zero-touch). The facts
-hold nothing the log does not: after each committed transition fanind re-derives the tasks it touched, and a
+hold nothing the log does not: after committed transitions (at most once every 10 seconds) fanind re-derives the
+tasks they touched, on a read snapshot so the scheduler never waits for it, and a
 watermark (`stats_state.last_seq`) records the last event they include. A new facts version, and every database
 before this feature, is rebuilt at the next start; old events without typed attributes are read from their text and
 marked `legacy`. `fanin stats rebuild` re-derives every fact on demand, for example after fixing the ledger. It is
