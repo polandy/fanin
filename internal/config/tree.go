@@ -63,6 +63,8 @@ const (
 	ruleModelOptIn  = "model-opt-in"
 	ruleRetired     = "retired-key"
 	ruleRegexp      = "regexp-compiles"
+	// keyFormalVerify holds a project's formal verification block, whose defaults come from the schema.
+	keyFormalVerify = "formal_verify"
 	// ruleTrailerKey is a commit_trailers entry that is no trailer token or repeats an earlier one.
 	ruleTrailerKey = "trailer-key"
 	ruleGlob       = "glob-valid"
@@ -320,6 +322,9 @@ func (t tree) build() (Config, error) {
 			return Config{}, err
 		}
 		if m, err = withVerifyRunDefaults(m); err != nil {
+			return Config{}, err
+		}
+		if m, err = withFormalVerifyDefaults(m); err != nil {
 			return Config{}, err
 		}
 		if m, err = withExploreDefaults(m); err != nil {

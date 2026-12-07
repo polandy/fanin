@@ -648,3 +648,16 @@ the known ones.
 With `--json` the output is one JSON object with sorted keys; the same origins are under `origins`, keyed by
 the path of the value (`/settings/max_parallel`). The order of keys and the text are the same on every run, so
 the output can be saved and compared with `diff`.
+
+## Formal verification
+
+`formal_verify` is a project key only; it is never set under `defaults`.
+
+```yaml
+formal_verify:
+  timeout: 20m              # default 20m; a run past it is killed and is no verdict
+```
+
+An unknown key under `formal_verify` is an error that names the key. The block has its defaults even when the
+project does not write it, and `fanin config effective <project>` prints it. The areas themselves live in the
+project's `.claude/skills/formal-verify-<area>/` skills.
