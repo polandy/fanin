@@ -64,6 +64,8 @@ const (
 	StatusIdle    = "idle"
 	StatusDone    = string(model.TaskDone)
 	StatusGone    = "gone"
+	// StatusUnknown names a status an error could not read.
+	StatusUnknown = "unknown"
 )
 
 // Config holds the adapter's limits; DefaultConfig gives the scenario values.
@@ -160,7 +162,7 @@ func (r *Runtime) run(ctx context.Context, spec runtime.RunSpec, h runtime.RunHa
 	if err := r.startAgent(ctx, spec, h); err != nil {
 		return err
 	}
-	if err := r.Prompt(ctx, h, spec.Prompt); err != nil {
+	if err := r.paste(ctx, h, spec.Prompt); err != nil {
 		return err
 	}
 	return r.awaitWorking(ctx, h, spec)

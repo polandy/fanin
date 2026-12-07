@@ -40,6 +40,8 @@ type watch struct {
 	owed *runtime.RunEvent
 	// hooked is set by the first heartbeat of the worker's agent hooks; the pane's quiet stall is then ignored.
 	hooked bool
+	// submitted is set once unsent input got the scheduler's Enter, until the worker works again (AW-44).
+	submitted bool
 }
 
 // SpawnFailedDetail leads the detail of a run whose worker did not start.
@@ -186,7 +188,7 @@ func (s *Scheduler) onRunEvent(ctx context.Context, w *watch, ev runtime.RunEven
 	switch ev.Type {
 	case runtime.RunEventWorking, runtime.RunEventAnsweredInPane:
 		w.found()
-		w.activity, w.bgSince = now, time.Time{}
+		w.activity, w.bgSince, w.submitted = now, time.Time{}, false
 		err = s.moveRun(ctx, w.run.ID, model.RunStalled, model.RunWorking, string(ev.Type), nil)
 		if ev.Type == runtime.RunEventAnsweredInPane {
 			w.owed = &ev
@@ -229,13 +231,22 @@ func (s *Scheduler) onRunEvent(ctx context.Context, w *watch, ev runtime.RunEven
 			why = model.StallUnsentInput
 		}
 		if p, ok := s.project(w.project); ok {
-			err = s.stall(ctx, p, w.run.ID, StalledDetail+string(ev.Reason), why, ev.Tail)
+			id := w.run.ID
+			stall := func(ctx context.Context) error {
+				return s.stall(ctx, p, id, StalledDetail+string(ev.Reason), why, ev.Tail)
+			}
+			if !s.submitUnsent(ctx, p, w, ev, stall) {
+				err = stall(ctx)
+			}
 		}
 	case runtime.RunEventIdle:
 		w.found()
 		w.bgSince = time.Time{}
 		if p, ok := s.project(w.project); ok {
-			err = s.silentStop(ctx, p, w, ev)
+			stop := func(ctx context.Context) error { return s.silentStop(ctx, p, w, ev) }
+			if !s.submitUnsent(ctx, p, w, ev, stop) {
+				err = stop(ctx)
+			}
 		}
 	case runtime.RunEventUnreachable:
 		s.lose(w)
