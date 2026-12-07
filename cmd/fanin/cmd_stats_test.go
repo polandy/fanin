@@ -59,7 +59,7 @@ func TestStatsRebuild(t *testing.T) {
 func TestStatsBreakdownOA52(t *testing.T) {
 	var query string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || r.URL.Path != "/api/v1/stats/breakdown" {
+		if r.Method != http.MethodGet || r.URL.Path != statsBreakdownPath {
 			http.NotFound(w, r)
 			return
 		}

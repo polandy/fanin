@@ -166,6 +166,10 @@ none. `health` reports the watermark against the newest event, the facts version
 `legacy_facts`, `unpriced_tokens`, `no_capacity`). Bad parameters are a 400 naming the valid values; an unreadable
 store is a 500. Period comparison markers (M12) build on these routes.
 
+`fanin stats report [--range 7d] [--project p]` (M13, SF-37) is the weekly report: a plain-text rendering of
+`summary`, `breakdown` (merged by project, tokens by model) and `health`, with no computation of its own, so a fixed
+set of API answers gives the same bytes. It replaces the separate weekly report (fanin-269).
+
 ## Targets, regression and the service level expectation (metrics M08)
 
 `fanin.yaml` takes a live `stats` section: `targets.<measure>: {min, max}` for `cycle_time_p50`, `cycle_time_p85`,

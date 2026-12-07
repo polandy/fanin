@@ -243,3 +243,12 @@
   all of them; it logs the update's times at debug and warns when the wait for the write connection plus the write
   exceed `statsSlowWrite`.
 - Source: —. Test: `cmd/fanind/stats_test.go`. Mark: CHANGES (fanin-686).
+
+**SF-37**
+- `fanin stats report [--range 7d] [--project p]` reads `GET /api/v1/stats/summary`, `breakdown` (merged by project,
+  tokens by model) and `health` and prints one plain-text report: the window, the cycle time SLE, every metric with
+  previous value, change, target and status (tokens lead with the USD list-price equivalent), the per-project and
+  per-model splits and the data gaps. It computes nothing itself, so the same API answers give the same bytes. An API
+  error (a bad range is a 400) is exit 1 with its cause; an extra argument or unknown flag is a usage error. It
+  replaces the weekly report of fanin-269.
+- Source: —. Test: `cmd/fanin/cmd_stats_report_test.go`. Mark: CHANGES (metrics M13).

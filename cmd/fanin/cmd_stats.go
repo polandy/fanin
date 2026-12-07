@@ -17,13 +17,13 @@ const (
 	statsBreakdown = "breakdown"
 )
 
-const statsUsage = "stats needs an action: fanin stats rebuild, or fanin stats breakdown [--metric M] [--by project|kind] [--range R] [--project P]"
+const statsUsage = "stats needs an action: fanin stats rebuild, fanin stats report [--range 7d] [--project P], or fanin stats breakdown [--metric M] [--by project|kind] [--range R] [--project P]"
 
 func init() {
 	register(Command{
 		Name: statsCmd,
 		Summary: "rebuild the metrics facts from the event log and the ledger, or break a measure down by project or kind: " +
-			"stats rebuild | stats breakdown",
+			"stats rebuild | stats breakdown; stats report prints the weekly report",
 		Run: runStats,
 	})
 }
@@ -38,6 +38,8 @@ func runStats(ctx context.Context, g Globals, out cli.Output, args []string) err
 			return cli.Usagef("%s", statsUsage)
 		}
 		return runStatsRebuild(ctx, g, out)
+	case statsReport:
+		return runStatsReport(ctx, g, out, args[1:])
 	case statsBreakdown:
 		return runStatsBreakdown(ctx, g, out, args[1:])
 	}

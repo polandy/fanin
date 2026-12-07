@@ -74,7 +74,7 @@ func TestCReportWritesSchemaValidFile(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
-			args := append([]string{"report", "--dir", dir}, tt.args...)
+			args := append([]string{statsReport, "--dir", dir}, tt.args...)
 			code, _, stderr := runArgs(t, defaultRegistry, fileEnv(), args...)
 			if code != cli.ExitOK {
 				t.Fatalf("exit %d, stderr %q", code, stderr)
@@ -116,7 +116,7 @@ func TestCReportInvalidWritesNothing(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
-			args := append([]string{"report", "--dir", dir}, tt.args...)
+			args := append([]string{statsReport, "--dir", dir}, tt.args...)
 			code, _, stderr := runArgs(t, defaultRegistry, tt.env, args...)
 			if code != cli.ExitUsage {
 				t.Errorf("exit %d, want %d; stderr %q", code, cli.ExitUsage, stderr)
@@ -148,7 +148,7 @@ func TestCReportWriteIsAtomic(t *testing.T) {
 		_ = f.Close()
 		t.Skip("the directory is writable despite mode 0500 (running as root)")
 	}
-	code, _, stderr := runArgs(t, defaultRegistry, fileEnv(), "report", "--dir", dir, "nothing", flagText, "new")
+	code, _, stderr := runArgs(t, defaultRegistry, fileEnv(), statsReport, "--dir", dir, "nothing", flagText, "new")
 	if code != cli.ExitError {
 		t.Errorf("exit %d, want %d; stderr %q", code, cli.ExitError, stderr)
 	}
@@ -172,7 +172,7 @@ func TestCReportSendsToDaemon(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	env := map[string]string{faninmcp.EnvURL: srv.URL, faninmcp.EnvRunID: "r1", faninmcp.EnvRunToken: reportToken}
-	code, _, stderr := runArgs(t, defaultRegistry, env, "report", "done_pr", "--pr", "42")
+	code, _, stderr := runArgs(t, defaultRegistry, env, statsReport, "done_pr", "--pr", "42")
 	if code != cli.ExitOK {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
@@ -192,7 +192,7 @@ func TestCReportWrongTokenExitsOne(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	env := map[string]string{faninmcp.EnvURL: srv.URL, faninmcp.EnvRunID: "r1", faninmcp.EnvRunToken: reportToken}
-	code, _, stderr := runArgs(t, defaultRegistry, env, "report", kindNothing, flagText, "x")
+	code, _, stderr := runArgs(t, defaultRegistry, env, statsReport, kindNothing, flagText, "x")
 	if code != cli.ExitError {
 		t.Errorf("exit %d, want %d", code, cli.ExitError)
 	}
@@ -203,7 +203,7 @@ func TestCReportWrongTokenExitsOne(t *testing.T) {
 
 // C-REPORT: no --dir and no daemon environment is a usage error naming both ways.
 func TestCReportNeedsATarget(t *testing.T) {
-	code, _, stderr := runArgs(t, defaultRegistry, fileEnv(), "report", kindNothing, flagText, "x")
+	code, _, stderr := runArgs(t, defaultRegistry, fileEnv(), statsReport, kindNothing, flagText, "x")
 	if code != cli.ExitUsage || !strings.Contains(stderr, "--dir") || !strings.Contains(stderr, faninmcp.EnvURL) {
 		t.Errorf("exit %d, stderr %q", code, stderr)
 	}
