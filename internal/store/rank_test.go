@@ -16,7 +16,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-const rankMigration = "0062_task_rank.sql"
+const rankMigration = "0063_task_rank.sql"
 
 func rankOf(t *testing.T, s *Store, id model.TaskID) int64 {
 	t.Helper()

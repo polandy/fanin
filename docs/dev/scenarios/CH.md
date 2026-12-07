@@ -340,7 +340,7 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 
 **CH-42**
 - Given: tasks of one project with priority `high`, `normal` or `low` and a `tasks.rank`, a sparse integer within the
-  project. A new task gets the project's highest rank plus `model.RankGap` (1024); migration 0062 gives the existing
+  project. A new task gets the project's highest rank plus `model.RankGap` (1024); migration 0063 gives the existing
   tasks ranks in their old order (oldest first, spaced by the gap).
 - Then: the ready tasks of a project start by priority (high, normal, low), then tasks that continue an open PR,
   then the existing milestone, owner-task, overlap and fix-lane keys, then rank, then task ID, so duplicate ranks

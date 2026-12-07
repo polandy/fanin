@@ -16,7 +16,7 @@ fanin's domain types follow OpenAI's Symphony SPEC, pinned at commit
 | `Task.Shape` (`pr`, `analysis`, `decision`, `plan`) | — | **fanin**: how a task ends (a PR, a report, an owner decision, queued tasks) |
 | `Task.OwnerTask` | — | **fanin**: a task the owner named; its project loop ends after its first merge (SCENARIOS PK-6) |
 | `Task.Priority` | — | **fanin**: `high`, `normal` (default; `high` when intake gets a `PR`) or `low`; the scheduler starts ready tasks by priority, then tasks with a `PR`, then rank (SCENARIOS CH-6, CH-7, CH-42, OA-20) |
-| `Task.Rank` | — | **fanin**: sparse integer (`tasks.rank`, migration 0062), a new task gets the project's max + `RankGap` (1024); orders the queue within a priority, ties by task ID; `task move` sets it (SCENARIOS CH-42, OA-54) |
+| `Task.Rank` | — | **fanin**: sparse integer (`tasks.rank`, migration 0063), a new task gets the project's max + `RankGap` (1024); orders the queue within a priority, ties by task ID; `task move` sets it (SCENARIOS CH-42, OA-54) |
 | `Task.Model()` | — | Owner model, else project model, else picked model (SCENARIOS PK-5); **fanin**. Worker kinds without a model choice (opencode) ignore it in the runtime adapter |
 | `Run` | §4.1.5 Run Attempt | `Number` counts from 1 (the SPEC's `attempt` is `null` for the first run) |
 | `Run.Slot` | §8.3 concurrency slot | Anonymous slot per project and host (concept C-SLOTS) |
