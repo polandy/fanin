@@ -268,6 +268,9 @@ func (s *Scheduler) reconcileGaps(ctx context.Context, p config.Project, t model
 	if err := s.disarmStale(ctx, p, t.ID, g.stale); err != nil {
 		return err
 	}
+	if err := s.askUnasked(ctx, p, t, g); err != nil {
+		return err
+	}
 	if g.unwatched {
 		if ok, err := s.gateRepair(ctx, p, t, runs, ReconcileUnwatched); err != nil || !ok {
 			return err
@@ -311,18 +314,7 @@ func (s *Scheduler) reconcileGaps(ctx context.Context, p config.Project, t model
 	case g.mergeErr:
 		return s.driveMergeError(ctx, p, t, runs)
 	}
-	if s.d.Owner == nil || !g.unasked {
-		return nil
-	}
-	ok, err := s.d.Owner.AskStuck(ctx, t.ID)
-	if err != nil {
-		s.logFor(p.Name, t.ID, "").ErrorContext(ctx, reconcileAskFailed, "err", err)
-		return nil
-	}
-	if !ok {
-		return nil
-	}
-	return s.recordReconciled(ctx, p, t.ID, "", ReconcileNoQuestion, nil)
+	return nil
 }
 
 // missingRunTimers lists the stall and timeout timers a working or stalled run of a running task lacks.
