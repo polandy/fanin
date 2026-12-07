@@ -130,6 +130,9 @@ func (c *Client) gh(ctx context.Context, stdin []byte, args ...string) ([]byte, 
 		c.backoff.Extend(until)
 		c.log.Warn("forge: rate limited", "op", op, "until", until)
 		return nil, &forge.RateLimitedError{Until: until, Detail: fmt.Sprintf("%s: exit %d: %s", op, exit.Code, tail)}
+	case exit.Code < 0:
+		// A gh killed by a signal (a deploy restart) says nothing about the forge or the login.
+		return nil, fmt.Errorf("%w: %s: killed by a signal (exit %d): %s", forge.ErrNetwork, op, exit.Code, tail)
 	case containsAny(tail, networkMarkers):
 		return nil, fmt.Errorf("%w: %s: exit %d: %s", forge.ErrNetwork, op, exit.Code, tail)
 	case containsAny(tail, headMovedMarkers):
@@ -147,7 +150,7 @@ func (c *Client) gh(ctx context.Context, stdin []byte, args ...string) ([]byte, 
 		return nil, fmt.Errorf("%w: %s: exit %d: %s; check that gh is authenticated (gh auth status)", forge.ErrAuth,
 			op, exit.Code, tail)
 	default:
-		return nil, fmt.Errorf("forge: %s: exit %d: %s; check that gh is authenticated (gh auth status)", op, exit.Code, tail)
+		return nil, fmt.Errorf("forge: %s: exit %d: %s", op, exit.Code, tail)
 	}
 }
 
