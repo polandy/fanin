@@ -20,6 +20,7 @@ commands:
   status
   sweep
   task
+  tui
   verify
   version
   wait
@@ -93,6 +94,9 @@ cmd_task_expedite.go runTaskExpedite: --force bool
 cmd_task_expedite.go runTaskExpedite: --reason string
 cmd_task_scope.go runTaskScope: --add value
 cmd_task_scope.go runTaskScope: --reason string
+cmd_tui.go runTUI: --ascii bool
+cmd_tui.go runTUI: --project string
+cmd_tui.go runTUI: --view string
 cmd_verify.go runVerify: --app string
 cmd_wait.go runWait: --after int64
 cmd_wait.go runWait: --owner bool

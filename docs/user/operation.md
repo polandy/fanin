@@ -611,6 +611,16 @@ Without an `oidc` block the web UI cannot sign in unless a trusted proxy supplie
 `slots_used` (runs that work), `active_prs` and `parked_prs` (the PR lane, counted apart), whether it is paused, and its colour with `color_source` (`derived` or `override`). A project whose config cannot be
 read, or that left the config, keeps its entry with `error` saying why.
 
+## Terminal client
+
+`fanin tui` opens the terminal client on the alternate screen; it needs a terminal on stdin and stdout and otherwise
+exits with an error that points to `fanin overview` for a one-shot view. `--view inbox|board|pipeline|hosts|errors|help`
+picks the start view (default `inbox`), `--project NAME` filters the lists, `--ascii` draws with ASCII characters;
+`NO_COLOR`, `TERM=dumb` and a locale without UTF-8 drop colour and Unicode too. The terminal must be at least 44
+columns wide. Every key is one lowercase letter, a digit or Enter: `v` opens the views sheet (then `1`-`6`), `?` the
+help, `b` goes back (Esc works too), `q` quits. This first slice has the frame, header, help and views sheet; the
+data views follow.
+
 ## Driving fanin from Claude Code
 
 The repository ships four skills in `.claude/skills/` for an orchestrating Claude Code session that works against a

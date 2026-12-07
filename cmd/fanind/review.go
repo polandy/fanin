@@ -70,9 +70,13 @@ func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, p
 	if err != nil {
 		return sched.ReviewOutcome{}, fmt.Errorf("fanind: blocker ledger of PR #%d of project %s: %w", pr, p.Name, err)
 	}
+	round, err := reviewRound(ctx, r.st, run.TaskID)
+	if err != nil {
+		return sched.ReviewOutcome{}, fmt.Errorf("fanind: review round of %s for PR #%d: %w", run.TaskID, pr, err)
+	}
 	res, err := review.New(r.rt, r.runner, f, r.events, cfg).Review(ctx, review.Request{Project: p.Name,
 		TaskID: run.TaskID, RunID: run.ID, Repo: repo, Number: pr, Head: head, Since: since, Dir: p.Path, Claim: run.Result,
-		Ledger: ledger, Waivers: waivers})
+		Ledger: ledger, Round: round, Waivers: waivers})
 	if err != nil {
 		return sched.ReviewOutcome{}, fmt.Errorf("fanind: review PR #%d of project %s: %w", pr, p.Name, err)
 	}
@@ -166,4 +170,22 @@ func prLedger(ctx context.Context, st *store.Store, project string, pr int) ([]m
 	}
 	l, _, err := st.BlockerLedger(ctx, project, pr)
 	return l, err
+}
+
+// reviewRound is the number of the next review of task id: its posted reviews plus one.
+func reviewRound(ctx context.Context, st *store.Store, id model.TaskID) (int, error) {
+	if st == nil {
+		return 0, nil
+	}
+	evs, err := st.Events(ctx, id)
+	if err != nil {
+		return 0, err
+	}
+	round := 1
+	for _, ev := range evs {
+		if ev.Type == model.EventReviewResult && model.ReviewVerdict(ev.Attrs[model.AttrVerdict]) != model.ReviewFailed {
+			round++
+		}
+	}
+	return round, nil
 }

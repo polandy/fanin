@@ -120,14 +120,10 @@ type Request struct {
 	Claim *model.Result
 	// Ledger is the PR's blocker ledger from earlier rounds; a request with one is a delta review.
 	Ledger []model.Blocker
+	// Round is the number of this review among the PR's posted reviews, 1 for the first; 0 is unknown.
+	Round int
 	// Waivers are the owner's answered questions of the task; the review does not report what they waived as a blocker.
 	Waivers []Waiver
-}
-
-// Waiver is one owner decision on the task: a question and the owner's answer.
-type Waiver struct {
-	Question string
-	Answer   string
 }
 
 // Result is a posted verdict.
@@ -292,7 +288,7 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 	if inc != nil {
 		res.Since, base = inc.head, base+incrementalNote(inc, pr.HeadSHA)
 	}
-	base += deltaNote(req.Ledger, req.Since, pr.HeadSHA)
+	base += deltaNote(req.Ledger, req.Since, pr.HeadSHA) + blockersOnly(req.Round)
 	prompt := base
 	for try := 1; ; try++ {
 		out, err := r.rt.Run(ctx, headless.Spec{
