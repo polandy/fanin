@@ -2,43 +2,57 @@ package client
 
 import (
 	"context"
+	"io"
 	"net/http"
-	"net/url"
-	"strconv"
 
+	"github.com/polandy/fanin/internal/api/gen"
 	"github.com/polandy/fanin/internal/api/wire"
 )
 
 // FromNow is the Wait cursor that skips every event already logged.
 const FromNow int64 = -1
 
+// ack sends body to a generated WithBody call and decodes the Ack answer.
+func ack(op string, body any, call func(contentType string, body io.Reader) (*http.Response, error)) (wire.Ack, error) {
+	var a wire.Ack
+	err := sendJSON(op, body, &a, call)
+	return a, err
+}
+
+// bare runs a generated call without a body and decodes its Ack.
+func bare(op string, do func() (*http.Response, error)) (wire.Ack, error) {
+	var a wire.Ack
+	err := call(op, &a, do)
+	return a, err
+}
+
 // Answer calls POST /api/v1/tasks/{id}/answer with an option number or free text, bound to a question and
 // revision when req names them.
 func (c *Client) Answer(ctx context.Context, task string, req wire.AnswerRequest) (wire.Ack, error) {
-	var ack wire.Ack
-	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/answer", req, &ack)
-	return ack, err
+	return ack("POST /api/v1/tasks/{id}/answer", req, func(ct string, b io.Reader) (*http.Response, error) {
+		return c.gen.PostTasksIdAnswerWithBody(ctx, task, ct, b)
+	})
 }
 
 // Go calls POST /api/v1/tasks/{id}/go.
 func (c *Client) Go(ctx context.Context, task string) (wire.Ack, error) {
-	return c.command(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/go")
+	return bare("POST /api/v1/tasks/{id}/go", func() (*http.Response, error) { return c.gen.PostTasksIdGo(ctx, task) })
 }
 
 // Drain calls POST /api/v1/drain: fanind starts no new work until it restarts (SCENARIOS DP-7).
 func (c *Client) Drain(ctx context.Context) (wire.Ack, error) {
-	return c.command(ctx, "/api/v1/drain")
+	return bare("POST /api/v1/drain", func() (*http.Response, error) { return c.gen.PostDrain(ctx) })
 }
 
 // DrainCancel calls POST /api/v1/drain/cancel: fanind starts new work again; a no-op when it does not drain
 // (SCENARIOS DP-13).
 func (c *Client) DrainCancel(ctx context.Context) (wire.Ack, error) {
-	return c.command(ctx, "/api/v1/drain/cancel")
+	return bare("POST /api/v1/drain/cancel", func() (*http.Response, error) { return c.gen.PostDrainCancel(ctx) })
 }
 
 // Reap calls POST /api/v1/reap: the scheduler runs one reaper pass now (SCENARIOS SW-16).
 func (c *Client) Reap(ctx context.Context) (wire.Ack, error) {
-	return c.command(ctx, "/api/v1/reap")
+	return bare("POST /api/v1/reap", func() (*http.Response, error) { return c.gen.PostReap(ctx) })
 }
 
 // Cancel calls POST /api/v1/tasks/{id}/cancel with the owner's reason and an optional replacement task.
@@ -48,161 +62,158 @@ func (c *Client) Cancel(ctx context.Context, task, replacement, reason string) (
 
 // CancelWith is Cancel with the cascade flag: the tasks that wait on the task end canceled too.
 func (c *Client) CancelWith(ctx context.Context, task, replacement, reason string, cascade bool) (wire.Ack, error) {
-	var ack wire.Ack
-	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/cancel",
-		wire.CancelRequest{Reason: reason, Replacement: replacement, Cascade: cascade}, &ack)
-	return ack, err
+	return ack("POST /api/v1/tasks/{id}/cancel", wire.CancelRequest{Reason: reason, Replacement: replacement, Cascade: cascade},
+		func(ct string, b io.Reader) (*http.Response, error) {
+			return c.gen.PostTasksIdCancelWithBody(ctx, task, ct, b)
+		})
 }
 
 // Supersede calls POST /api/v1/tasks/{id}/supersede: by takes over the waits on the failed or canceled task.
 func (c *Client) Supersede(ctx context.Context, task, by, reason string) (wire.Ack, error) {
-	var ack wire.Ack
-	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/supersede",
-		wire.SupersedeRequest{By: by, Reason: reason}, &ack)
-	return ack, err
+	return ack("POST /api/v1/tasks/{id}/supersede", wire.SupersedeRequest{By: by, Reason: reason},
+		func(ct string, b io.Reader) (*http.Response, error) {
+			return c.gen.PostTasksIdSupersedeWithBody(ctx, task, ct, b)
+		})
 }
 
 // ResumeTask calls POST /api/v1/tasks/{id}/resume with the owner's reason.
 func (c *Client) ResumeTask(ctx context.Context, task, reason string) (wire.Ack, error) {
-	var ack wire.Ack
-	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/resume", wire.ReasonRequest{Reason: reason}, &ack)
-	return ack, err
+	return ack("POST /api/v1/tasks/{id}/resume", wire.ReasonRequest{Reason: reason},
+		func(ct string, b io.Reader) (*http.Response, error) {
+			return c.gen.PostTasksIdResumeWithBody(ctx, task, ct, b)
+		})
 }
 
 // ReleaseTask calls POST /api/v1/tasks/{id}/release with the owner's reason; dropAfter names the one dead wait
 // to drop, empty drops them all.
 func (c *Client) ReleaseTask(ctx context.Context, task, dropAfter, reason string) (wire.Ack, error) {
-	var ack wire.Ack
-	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/release",
-		wire.ReleaseRequest{Reason: reason, DropAfter: dropAfter}, &ack)
-	return ack, err
+	return ack("POST /api/v1/tasks/{id}/release", wire.ReleaseRequest{Reason: reason, DropAfter: dropAfter},
+		func(ct string, b io.Reader) (*http.Response, error) {
+			return c.gen.PostTasksIdReleaseWithBody(ctx, task, ct, b)
+		})
 }
 
 // SetPriority calls POST /api/v1/tasks/{id}/priority with high or normal (SCENARIOS OA-20).
 func (c *Client) SetPriority(ctx context.Context, task, priority string) (wire.Ack, error) {
-	var ack wire.Ack
-	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/priority", wire.PriorityRequest{Priority: priority}, &ack)
-	return ack, err
+	return ack("POST /api/v1/tasks/{id}/priority", wire.PriorityRequest{Priority: priority},
+		func(ct string, b io.Reader) (*http.Response, error) {
+			return c.gen.PostTasksIdPriorityWithBody(ctx, task, ct, b)
+		})
 }
 
 // WidenScope calls POST /api/v1/tasks/{id}/scope with the globs to add to allowed_paths (SCENARIOS SC-3).
 func (c *Client) WidenScope(ctx context.Context, task string, add []string, reason string) (wire.Ack, error) {
-	var ack wire.Ack
-	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/scope", wire.ScopeRequest{Add: add, Reason: reason}, &ack)
-	return ack, err
+	return ack("POST /api/v1/tasks/{id}/scope", wire.ScopeRequest{Add: add, Reason: reason},
+		func(ct string, b io.Reader) (*http.Response, error) {
+			return c.gen.PostTasksIdScopeWithBody(ctx, task, ct, b)
+		})
 }
 
 // ExpediteTask calls POST /api/v1/tasks/{id}/expedite with the owner's reason (SCENARIOS OA-32).
 func (c *Client) ExpediteTask(ctx context.Context, task, reason string, force bool) (wire.Ack, error) {
-	var ack wire.Ack
-	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/expedite", wire.ReasonRequest{Reason: reason, Force: force},
-		&ack)
-	return ack, err
+	return ack("POST /api/v1/tasks/{id}/expedite", wire.ReasonRequest{Reason: reason, Force: force},
+		func(ct string, b io.Reader) (*http.Response, error) {
+			return c.gen.PostTasksIdExpediteWithBody(ctx, task, ct, b)
+		})
 }
 
 // PromoteTask calls POST /api/v1/tasks/{id}/promote: the backlog task is queued (SCENARIOS CH-14).
 func (c *Client) PromoteTask(ctx context.Context, task, reason string) (wire.Ack, error) {
-	var ack wire.Ack
-	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/promote", wire.ReasonRequest{Reason: reason}, &ack)
-	return ack, err
+	return ack("POST /api/v1/tasks/{id}/promote", wire.ReasonRequest{Reason: reason},
+		func(ct string, b io.Reader) (*http.Response, error) {
+			return c.gen.PostTasksIdPromoteWithBody(ctx, task, ct, b)
+		})
 }
 
 // DropTask calls POST /api/v1/tasks/{id}/drop: the backlog task is canceled (SCENARIOS CH-15).
 func (c *Client) DropTask(ctx context.Context, task, reason string) (wire.Ack, error) {
-	var ack wire.Ack
-	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/drop", wire.ReasonRequest{Reason: reason}, &ack)
-	return ack, err
+	return ack("POST /api/v1/tasks/{id}/drop", wire.ReasonRequest{Reason: reason},
+		func(ct string, b io.Reader) (*http.Response, error) {
+			return c.gen.PostTasksIdDropWithBody(ctx, task, ct, b)
+		})
 }
 
 // LiftHold calls POST /api/v1/holds/{id}/lift.
 func (c *Client) LiftHold(ctx context.Context, id string) (wire.Ack, error) {
-	return c.command(ctx, "/api/v1/holds/"+url.PathEscape(id)+"/lift")
+	return bare("POST /api/v1/holds/{id}/lift", func() (*http.Response, error) { return c.gen.PostHoldsIdLift(ctx, id) })
 }
 
 // SetHoldFix calls POST /api/v1/holds/{id}/fix: the ci hold now waits for task's merge (SCENARIOS MG-8).
 func (c *Client) SetHoldFix(ctx context.Context, id, task string) (wire.Ack, error) {
-	var ack wire.Ack
-	err := c.Post(ctx, "/api/v1/holds/"+url.PathEscape(id)+"/fix", wire.CIHoldRequest{Fix: task}, &ack)
-	return ack, err
+	return ack("POST /api/v1/holds/{id}/fix", wire.CIHoldRequest{Fix: task},
+		func(ct string, b io.Reader) (*http.Response, error) {
+			return c.gen.PostHoldsIdFixWithBody(ctx, id, ct, b)
+		})
 }
 
 // AddCIHold calls POST /api/v1/projects/{p}/holds/ci; the ack detail names the new hold (SCENARIOS MG-8).
 func (c *Client) AddCIHold(ctx context.Context, project, fix, reason string) (wire.Ack, error) {
-	var ack wire.Ack
-	err := c.Post(ctx, "/api/v1/projects/"+url.PathEscape(project)+"/holds/ci",
-		wire.CIHoldRequest{Fix: fix, Reason: reason}, &ack)
-	return ack, err
+	return ack("POST /api/v1/projects/{p}/holds/ci", wire.CIHoldRequest{Fix: fix, Reason: reason},
+		func(ct string, b io.Reader) (*http.Response, error) {
+			return c.gen.PostProjectsPHoldsCiWithBody(ctx, project, ct, b)
+		})
 }
 
 // Pause calls POST /api/v1/projects/{p}/pause.
 func (c *Client) Pause(ctx context.Context, project string) (wire.Ack, error) {
-	return c.command(ctx, "/api/v1/projects/"+url.PathEscape(project)+"/pause")
+	return bare("POST /api/v1/projects/{p}/pause", func() (*http.Response, error) { return c.gen.PostProjectsPPause(ctx, project) })
 }
 
 // Resume calls POST /api/v1/projects/{p}/resume.
 func (c *Client) Resume(ctx context.Context, project string) (wire.Ack, error) {
-	return c.command(ctx, "/api/v1/projects/"+url.PathEscape(project)+"/resume")
+	return bare("POST /api/v1/projects/{p}/resume", func() (*http.Response, error) { return c.gen.PostProjectsPResume(ctx, project) })
 }
 
 // StatsRebuild calls POST /api/v1/stats/rebuild; the ack detail says how many facts were rebuilt (SCENARIOS SF-7).
 func (c *Client) StatsRebuild(ctx context.Context) (wire.Ack, error) {
-	return c.command(ctx, "/api/v1/stats/rebuild")
-}
-
-func (c *Client) command(ctx context.Context, path string) (wire.Ack, error) {
-	var ack wire.Ack
-	err := c.Post(ctx, path, nil, &ack)
-	return ack, err
+	return bare("POST /api/v1/stats/rebuild", func() (*http.Response, error) { return c.gen.PostStatsRebuild(ctx) })
 }
 
 // Task calls GET /api/v1/tasks/{id}: one task, open or closed, with its runs, questions, verdicts and events.
 func (c *Client) Task(ctx context.Context, task string) (wire.TaskDetail, error) {
 	var d wire.TaskDetail
-	err := c.do(ctx, http.MethodGet, "/api/v1/tasks/"+url.PathEscape(task), nil, &d)
+	err := call("GET /api/v1/tasks/{id}", &d, func() (*http.Response, error) { return c.gen.GetTasksId(ctx, task) })
 	return d, err
 }
 
 // Questions calls GET /api/v1/questions.
 func (c *Client) Questions(ctx context.Context) (wire.Questions, error) {
 	var qs wire.Questions
-	err := c.do(ctx, http.MethodGet, "/api/v1/questions", nil, &qs)
+	err := call("GET /api/v1/questions", &qs, func() (*http.Response, error) { return c.gen.GetQuestions(ctx) })
 	return qs, err
 }
 
 // Wait calls GET /api/v1/wait and returns the first event after the cursor (FromNow for only new ones), an
 // owner-attention one when owner is set. It blocks until one is logged or ctx ends.
 func (c *Client) Wait(ctx context.Context, owner bool, after int64) (wire.Event, error) {
-	v := url.Values{}
+	var p gen.GetWaitParams
 	if owner {
-		v.Set("owner", strconv.FormatBool(owner))
+		p.Owner = &owner
 	}
 	if after != FromNow {
-		v.Set("after", strconv.FormatInt(after, 10))
-	}
-	path := "/api/v1/wait"
-	if len(v) > 0 {
-		path += "?" + v.Encode()
+		cursor := int(after)
+		p.After = &cursor
 	}
 	var ev wire.Event
-	err := c.do(ctx, http.MethodGet, path, nil, &ev)
+	err := call("GET /api/v1/wait", &ev, func() (*http.Response, error) { return c.gen.GetWait(ctx, &p) })
 	return ev, err
 }
 
 // AddTask calls POST /api/v1/tasks.
 func (c *Client) AddTask(ctx context.Context, req wire.TaskRequest) (wire.Task, error) {
 	var t wire.Task
-	err := c.Post(ctx, "/api/v1/tasks", req, &t)
+	err := sendJSON("POST /api/v1/tasks", req, &t, func(ct string, b io.Reader) (*http.Response, error) {
+		return c.gen.PostTasksWithBody(ctx, ct, b)
+	})
 	return t, err
 }
 
 // Tasks calls GET /api/v1/tasks for the open tasks of project, or of every project when it is empty.
 func (c *Client) Tasks(ctx context.Context, project string) (wire.Tasks, error) {
-	path := "/api/v1/tasks"
-	if project != "" {
-		path += "?project=" + url.QueryEscape(project)
-	}
 	var ts wire.Tasks
-	err := c.do(ctx, http.MethodGet, path, nil, &ts)
+	err := call("GET /api/v1/tasks", &ts, func() (*http.Response, error) {
+		return c.gen.GetTasks(ctx, &gen.GetTasksParams{Project: strPtr(project)})
+	})
 	return ts, err
 }
 
@@ -210,35 +221,39 @@ func (c *Client) Tasks(ctx context.Context, project string) (wire.Tasks, error) 
 // empty, the app of verify_run.skill (SCENARIOS VF-21).
 func (c *Client) VerifyInit(ctx context.Context, project, app string) (wire.Task, error) {
 	var t wire.Task
-	err := c.Post(ctx, "/api/v1/projects/"+url.PathEscape(project)+"/verify/init", wire.VerifyInitRequest{App: app}, &t)
+	err := sendJSON("POST /api/v1/projects/{p}/verify/init", wire.VerifyInitRequest{App: app}, &t,
+		func(ct string, b io.Reader) (*http.Response, error) {
+			return c.gen.PostProjectsPVerifyInitWithBody(ctx, project, ct, b)
+		})
 	return t, err
 }
 
 // ConfigReload calls POST /api/v1/config/reload: fanind loads its config directory again and applies it
 // (SCENARIOS CR-9). The ack's detail lists the changed keys by class.
 func (c *Client) ConfigReload(ctx context.Context) (wire.Ack, error) {
-	return c.command(ctx, "/api/v1/config/reload")
+	return bare("POST /api/v1/config/reload", func() (*http.Response, error) { return c.gen.PostConfigReload(ctx) })
 }
 
 // Decisions calls GET /api/v1/decisions; openOnly lists only those still waiting for the owner's review.
 func (c *Client) Decisions(ctx context.Context, openOnly bool) (wire.Decisions, error) {
-	var ds wire.Decisions
-	path := "/api/v1/decisions"
+	var p gen.GetDecisionsParams
 	if openOnly {
-		path += "?open=true"
+		p.Open = &openOnly
 	}
-	err := c.do(ctx, http.MethodGet, path, nil, &ds)
+	var ds wire.Decisions
+	err := call("GET /api/v1/decisions", &ds, func() (*http.Response, error) { return c.gen.GetDecisions(ctx, &p) })
 	return ds, err
 }
 
 // ConfirmDecision calls POST /api/v1/decisions/{id}/confirm.
 func (c *Client) ConfirmDecision(ctx context.Context, id string) (wire.Ack, error) {
-	return c.command(ctx, "/api/v1/decisions/"+url.PathEscape(id)+"/confirm")
+	return bare("POST /api/v1/decisions/{id}/confirm", func() (*http.Response, error) { return c.gen.PostDecisionsIdConfirm(ctx, id) })
 }
 
 // OverturnDecision calls POST /api/v1/decisions/{id}/overturn with the owner's correction.
 func (c *Client) OverturnDecision(ctx context.Context, id, text string) (wire.Ack, error) {
-	var ack wire.Ack
-	err := c.Post(ctx, "/api/v1/decisions/"+url.PathEscape(id)+"/overturn", wire.OverturnRequest{Text: text}, &ack)
-	return ack, err
+	return ack("POST /api/v1/decisions/{id}/overturn", wire.OverturnRequest{Text: text},
+		func(ct string, b io.Reader) (*http.Response, error) {
+			return c.gen.PostDecisionsIdOverturnWithBody(ctx, id, ct, b)
+		})
 }

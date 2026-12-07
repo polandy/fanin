@@ -52,3 +52,15 @@ against the merge base with `origin/main` is `make api-breaking`, tested by `scr
   no log line holds it.
 - Source: issue #289. Test: `internal/api/queue_token_test.go`, `internal/config/effective_test.go`,
   `internal/doctor/doctor_test.go`. Mark: CHANGES (new).
+
+**AC-6**
+- Given: every exported type of `internal/api/wire` and the models `oapi-codegen` generated from the spec.
+- Then: each has a generated model of the same name with the same JSON properties, nested structs included; a field
+  added to one side only fails the test.
+- Source: issue #289. Test: `internal/api/wire/gen_agree_test.go`. Mark: CHANGES (new).
+
+**AC-7**
+- Given: `internal/api/gen` and a spec edited without `make gen`.
+- Then: `make gen-check` (part of `make ci`) regenerates the client into a scratch file, passes on the committed one
+  and exits 1 with a diff when the spec changed.
+- Source: issue #289. Test: `scripts/test-checks.sh`. Mark: CHANGES (new).
