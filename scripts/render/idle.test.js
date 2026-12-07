@@ -64,4 +64,16 @@ test('UI-R12 idle projects are one row, never silently absent', async (t) => {
       assert.strictEqual(await page.locator('.idle-projects').count(), 0);
     } finally { await context.close(); }
   });
+
+  await t.test('every project idle: both layouts still list them all', async () => {
+    live.snap = snapshotOf(PROJECTS, []);
+    const d = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '.idle-projects', viewport: DESKTOP });
+    try {
+      assert.deepStrictEqual(await d.page.locator('.idle-chip').evaluateAll((ns) => ns.map((n) => n.textContent.trim())), PROJECTS);
+    } finally { await d.context.close(); }
+    const m = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '.idle-line', viewport: PHONE, hasTouch: true, isMobile: true });
+    try {
+      assert.strictEqual((await m.page.locator('.idle-line').innerText()).trim(), 'Idle: ' + PROJECTS.join(', '));
+    } finally { await m.context.close(); }
+  });
 });
