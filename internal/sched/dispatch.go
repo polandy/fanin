@@ -117,7 +117,7 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 				continue
 			}
 		}
-		_, held, err := s.d.Store.DispatchHold(ctx, p.Name, t.ID)
+		_, held, err := s.dispatchHold(ctx, p, t)
 		if err != nil {
 			return model.Task{}, false, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
 		}
@@ -194,7 +194,7 @@ func (s *Scheduler) picked(ctx context.Context, p config.Project, id model.TaskI
 	if task.State != model.TaskQueued {
 		return
 	}
-	if h, held, err := s.d.Store.DispatchHold(ctx, p.Name, id); err != nil {
+	if h, held, err := s.dispatchHold(ctx, p, task); err != nil {
 		s.fail(ctx, fmt.Errorf("sched: read the holds of %s before a spawn: %w", p.Name, err))
 		return
 	} else if held {

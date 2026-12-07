@@ -362,3 +362,48 @@ func TestHoldEventAttrs(t *testing.T) {
 		}
 	})
 }
+
+func TestDispatchHoldThrough(t *testing.T) {
+	t.Run("MG-8_ci_through_skips_every_ci_hold_but_never_a_stop_hold", func(t *testing.T) {
+		s, _ := newStore(t)
+		ctx := context.Background()
+		setHold(t, s, model.Hold{Project: project, Kind: model.HoldCI, FixTask: fixTask})
+		if h, ok, err := s.DispatchHoldThrough(ctx, project, "t1", false); err != nil || !ok || h.Kind != model.HoldCI {
+			t.Errorf("DispatchHoldThrough(false) = %+v %v %v, want the ci hold", h, ok, err)
+		}
+		if h, ok, err := s.DispatchHoldThrough(ctx, project, "t1", true); err != nil || ok {
+			t.Errorf("DispatchHoldThrough(true) = %+v %v %v, want no hold", h, ok, err)
+		}
+		stop := setHold(t, s, model.Hold{Project: project, Kind: model.HoldStop, Reason: hookFailed})
+		if h, ok, err := s.DispatchHoldThrough(ctx, project, "t1", true); err != nil || !ok || h.ID != stop {
+			t.Errorf("DispatchHoldThrough(true) = %+v %v %v, want the stop hold %s", h, ok, err, stop)
+		}
+	})
+}
+
+func TestLastTaskEvent(t *testing.T) {
+	t.Run("MG-8_reads_the_newest_event_of_a_type_and_none_is_not_found", func(t *testing.T) {
+		s, _ := newStore(t)
+		ctx := context.Background()
+		createTasks(t, s, "t1")
+		if _, err := s.LastTaskEvent(ctx, "t1", model.EventTaskExpedited); !errors.Is(err, ErrNotFound) {
+			t.Errorf("LastTaskEvent with none = %v, want ErrNotFound", err)
+		}
+		for _, d := range []string{"older", "newer"} {
+			mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskExpedited, Project: project, TaskID: "t1",
+					Detail: d})
+				return err
+			})
+		}
+		if ev, err := s.LastTaskEvent(ctx, "t1", model.EventTaskExpedited); err != nil || ev.Detail != "newer" {
+			t.Errorf("LastTaskEvent = %+v %v, want the newer", ev, err)
+		}
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.LastTaskEvent(ctx, "t1", model.EventTaskExpedited); err == nil || errors.Is(err, ErrNotFound) {
+			t.Errorf("LastTaskEvent on a closed store = %v, want a read error", err)
+		}
+	})
+}

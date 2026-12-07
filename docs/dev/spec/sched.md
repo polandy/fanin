@@ -74,7 +74,9 @@ nothing else of its class is ready. The fix lane, a task continuing a PR and a t
 overlap. The changed files come from the forge per active PR, cached per head (the forge seam behind `PRs` lists them); an
 unreadable answer logs a warning and ranks as without the rule. A task's `after` waits bind whatever its priority, since only ready tasks
 are ranked. It skips a task that a picker holds and a task
-that a hold blocks. A ci hold lets its fix task through.
+that a hold blocks. A ci hold lets its fix task through, and `dispatchHold` also lets an expedited fix-lane task
+(`tasks.fix_lane` and a `task_expedited` event) pass every ci hold, never a stop hold; its first pass logs and appends
+`hold_passed` once per task. Its merge stays under `MergeHold` (MG-8).
 
 A project has at most `max_active_prs` active and `max_parked_prs` parked fanin PRs (SCENARIOS CH-8, ADR-0004).
 The PR lane is separate from the slots: a gating PR holds a lane place but no slot, so `max_active_prs` must be

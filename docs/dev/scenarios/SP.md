@@ -191,3 +191,13 @@ These scenarios cover starting a worker and handing it its prompt.
   a second lock error of the task, or any other git error, fails the spawn as SP-8 does, and the stuck question
   follows.
 - Test: `internal/sched/worktree_test.go`, `internal/runtime/gitlock_test.go`. Mark: NEW.
+
+**SP-29**
+- Given: a claude worker's pasted prompt still sits in its input box (`❯ [Pasted text #1 +36 lines]`) after the
+  prompt's Enter, while herdr calls the agent idle or already working.
+- Then:
+  - Start is not done: each check presses Enter again, never a second paste, until the box no longer holds the
+    prompt; only then does a `working` status end the start.
+  - A box that still holds it at the last check fails the spawn with `ErrPromptRefused` (and `ErrNotWorking`),
+    naming the agent, the pane and the status, so the run never starts as a silent worker that ends in "no status".
+- Test: `internal/runtime/herdr/submit_test.go`. Mark: NEW.

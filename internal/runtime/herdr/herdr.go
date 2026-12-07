@@ -327,37 +327,6 @@ func (r *Runtime) startAgent(ctx context.Context, spec runtime.RunSpec, h runtim
 	}
 }
 
-// awaitWorking resends a lost paste or presses Enter until the agent works (SCENARIOS SP-6).
-func (r *Runtime) awaitWorking(ctx context.Context, h runtime.RunHandle, spec runtime.RunSpec) error {
-	for attempt := 1; ; attempt++ {
-		if err := r.wait(ctx, r.cfg.WorkCheckInterval); err != nil {
-			return err
-		}
-		st, err := r.agentState(ctx, h.Host, h.Agent)
-		if err != nil {
-			return err
-		}
-		if st.Status == StatusWorking || st.Status == StatusBlocked {
-			return nil
-		}
-		if attempt >= r.cfg.WorkChecks {
-			return fmt.Errorf("%w: %s in pane %s after %d checks (status %s)",
-				runtime.ErrNotWorking, h.Agent, h.Pane, r.cfg.WorkChecks, st.Status)
-		}
-		text, err := r.readPane(ctx, h.Host, h.Pane, InputLines)
-		if err != nil {
-			return err
-		}
-		if emptyInput[kind(spec)].MatchString(text) {
-			if err := r.Prompt(ctx, h, spec.Prompt); err != nil {
-				return err
-			}
-		} else if err := r.enter(ctx, h); err != nil {
-			return err
-		}
-	}
-}
-
 func (r *Runtime) wait(ctx context.Context, d time.Duration) error {
 	select {
 	case <-ctx.Done():
