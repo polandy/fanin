@@ -50,7 +50,12 @@ type Source interface {
 	TaskQuestions(ctx context.Context, task model.TaskID) ([]model.OwnerQuestion, error)
 	// TaskFile reads the result file of a task; a task without one is store.ErrNotFound.
 	TaskFile(ctx context.Context, id model.TaskID) (model.TaskFile, error)
-	DoneTasks(ctx context.Context) ([]model.Task, error)
+	// DoneSince returns the newest limit done tasks finished since, oldest first, and how many done ones it leaves out.
+	DoneSince(ctx context.Context, since time.Time, limit int) ([]model.Task, int, error)
+	// DoneIDsOf returns the tasks of ids that are done, in one read.
+	DoneIDsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]bool, error)
+	// LatestVerdictsOf returns the newest gate verdict event of each task of ids in one read; a task without one is absent.
+	LatestVerdictsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]model.Event, error)
 	AllHolds(ctx context.Context) ([]model.Hold, error)
 	Locks(ctx context.Context) ([]model.Lock, error)
 	LatestEvents(ctx context.Context) ([]model.Event, error)
