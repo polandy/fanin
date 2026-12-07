@@ -264,6 +264,8 @@ type Project struct {
 	PushVerifyTimeout Duration `yaml:"push_verify_timeout"`
 	// VerifyRun is the opt-in fresh verify run per PR head; nil means the project has none (SCENARIOS VF-1).
 	VerifyRun *VerifyRun `yaml:"verify_run,omitempty"`
+	// FormalVerify is the formal verification run's block; a project key only, never under defaults (FV-2).
+	FormalVerify FormalVerify `yaml:"formal_verify"`
 	// Quality is the project's quality ladder block; nil means the project has none (SCENARIOS QL-1).
 	Quality *Quality `yaml:"quality,omitempty"`
 	// TodoFile is the checklist the picker reads, relative to the checkout; empty means TODO.md (SCENARIOS PK-9).
@@ -317,6 +319,12 @@ type VerifyRun struct {
 	Timeout Duration `yaml:"timeout"`
 	// Model is the verify agent's model; empty means the worker's.
 	Model string `yaml:"model,omitempty"`
+}
+
+// FormalVerify is a project's formal_verify block with the schema defaults applied.
+type FormalVerify struct {
+	// Timeout kills a formal verification run that is still going; the kill is no verdict (SCENARIOS FV-1).
+	Timeout Duration `yaml:"timeout"`
 }
 
 // ReviewCheckRender is the review check kind that attaches a CI artifact's screenshots (SCENARIOS OC-10).

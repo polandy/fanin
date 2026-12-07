@@ -64,6 +64,8 @@ const (
 	ruleRetired     = "retired-key"
 	ruleRegexp      = "regexp-compiles"
 	ruleGlob        = "glob-valid"
+	// keyFormalVerify holds a project's formal verification block, whose defaults come from the schema.
+	keyFormalVerify = "formal_verify"
 	// ruleVerifyHost is a verify_run.host that is not the local host.
 	ruleVerifyHost = "verify-host-local"
 	// ruleAllowRule is a permissions.allow entry that is no valid, non-blanket rule.
@@ -318,6 +320,9 @@ func (t tree) build() (Config, error) {
 			return Config{}, err
 		}
 		if m, err = withVerifyRunDefaults(m); err != nil {
+			return Config{}, err
+		}
+		if m, err = withFormalVerifyDefaults(m); err != nil {
 			return Config{}, err
 		}
 		if m, err = withQualityDefaults(m); err != nil {
