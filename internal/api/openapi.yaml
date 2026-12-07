@@ -2098,7 +2098,7 @@ components:
       type: object
       description: >-
         Deploy is the running commit next to the newest merged one.
-      required: [running, behind]
+      required: [running, behind, pending]
       properties:
         running:
           type: string
@@ -2109,6 +2109,25 @@ components:
         behind:
           type: boolean
           description: 'Behind is true when the running commit is not the newest merged one.'
+        pending:
+          type: array
+          description: 'Pending are the merged tasks no deploy has built yet (SCENARIOS DP-16).'
+          items:
+            $ref: '#/components/schemas/PendingTask'
+    PendingTask:
+      type: object
+      description: >-
+        PendingTask is a merged task that is not deployed yet, with its merge commit and its runs that are not over.
+      required: [task, commit, live_runs]
+      properties:
+        task:
+          type: string
+        commit:
+          type: string
+        live_runs:
+          type: array
+          items:
+            type: string
     ForgeLimit:
       type: object
       description: >-

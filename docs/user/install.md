@@ -203,7 +203,8 @@ A merge to the daemon's own repository leaves the running daemon behind the merg
    fanind may be restarted at any time except while it does work of its own. `fanin deploy ready` names exactly
    those and nothing else, one reason each: a task in `post_merge` (its hook would be cut off), a live project lock
    (a merge is in flight), a run in `starting` (its spawn is in flight; a restart would fail it and spawn the task
-   again), and every review, gate read, pre-go check, picker, plan, post-merge hook and verify run in flight. After
+   again), a run that is not over of a task that merged since the last deploy (its fix is not deployed yet), and
+   every review, gate read, pre-go check, picker, plan, post-merge hook and verify run in flight. After
    `fanin drain` none of these starts anew, so the wait ends. Live workers keep running in their own terminals and
    are adopted after the restart, with their stall and nudge timers, open questions, gates and loop state; a merge
    cut off anyway is checked against the PR before anything merges again, and events recorded while fanind was down
@@ -211,6 +212,9 @@ A merge to the daemon's own repository leaves the running daemon behind the merg
    deploy script of your own therefore waits only on `fanin deploy ready` (exit 0, prints `ready`; otherwise it
    lists the blockers on stderr) and needs no check for live tasks or runs: such a check would wait for hours on
    work the restart does not disturb. `fanin deploy idle` is the former name of the same check.
+   A live run of any other task blocks nothing. The record behind this is the `pending` list in `deploy.json`:
+   `deploy-self.sh record` adds the merged task (from the hook's `FANIN_TASK_ID`), a recorded deploy clears the list,
+   and the snapshot's `deploy.pending` shows it. An unreadable record is an error, never ready.
 3. `fanin status` and `fanin overview` show `deploy: BEHIND head: running <a>, merged <b>` while the daemon runs an
    older commit, and `deploy: running <a> is the merged head` once it caught up. The snapshot's `deploy` object
    carries the same.

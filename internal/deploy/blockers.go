@@ -9,6 +9,8 @@ type Phases struct {
 	PostMerge []string // the tasks in post-merge
 	Locks     []Lock   // the live project locks; a stale one is left out
 	Starting  []Run    // the runs whose spawn is in flight
+	// Undeployed are the live runs of merged tasks whose fix is not deployed yet (SCENARIOS DP-16).
+	Undeployed []Run
 }
 
 // Lease is a daemon-owned activity of a task.
@@ -41,8 +43,9 @@ var leaseLabels = map[model.LeaseKind]string{
 	model.LeasePick: "picker", model.LeasePlan: "plan", model.LeaseMerge: "post-merge hook",
 }
 
-// Blockers names every phase of p that is not restart-safe (SCENARIOS DP-3, DP-5, DP-6): the activities in flight,
-// the tasks in post-merge, the live project locks and the runs whose spawn is in flight, in that order.
+// Blockers names every phase of p that is not restart-safe (SCENARIOS DP-3, DP-5, DP-6, DP-16): the activities in
+// flight, the tasks in post-merge, the live project locks, the runs whose spawn is in flight and the live runs of
+// merged, undeployed tasks, in that order.
 func Blockers(p Phases) []Blocker {
 	out := InFlight(p)
 	for _, t := range p.PostMerge {
@@ -53,6 +56,10 @@ func Blockers(p Phases) []Blocker {
 	}
 	for _, r := range p.Starting {
 		out = append(out, Blocker{model.WaitSpawn, "run " + r.ID + " of task " + r.TaskID + " is starting"})
+	}
+	for _, r := range p.Undeployed {
+		out = append(out, Blocker{model.WaitActivity,
+			"run " + r.ID + " of merged task " + r.TaskID + " is still live; its fix is not deployed"})
 	}
 	return out
 }
