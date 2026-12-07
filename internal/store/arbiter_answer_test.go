@@ -22,8 +22,8 @@ func TestArbiterAnswerAgreementOC42(t *testing.T) {
 		by      model.AnsweredBy
 		want    string
 	}{
-		{"owner_matches", true, nowLabel, model.AnsweredByOwner, "true"},
-		{"owner_matches_with_text", true, nowLabel + ": and tell the worker", model.AnsweredByOwner, "true"},
+		{"owner_matches", true, nowLabel, model.AnsweredByOwner, model.AttrTrue},
+		{"owner_matches_with_text", true, nowLabel + ": and tell the worker", model.AnsweredByOwner, model.AttrTrue},
 		{"owner_differs", true, laterLabel, model.AnsweredByOwner, "false"},
 		{"fanin_answer_ignored", true, laterLabel, model.AnsweredByFanin, ""},
 		{"pane_answer_ignored", true, laterLabel, model.AnsweredByPane, ""},

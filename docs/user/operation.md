@@ -749,6 +749,10 @@ Each owner workaround (hold add, lift or fix, task resume, cancel with a replace
 that is not the recommended option) is logged as an `owner_intervened` event with a kind key; the metric
 `owner_interventions` counts them, and `fanin stats breakdown --by kind` (or `--by project`) shows how often each
 workaround was needed. Answers and steps by fanin itself are not counted.
+How often the owner follows the arbiter (duty 10: switching it from `recommend` to `decide` waits on this) shows in the
+Stats view's Arbiter card and per project through `arbiter_rulings` (questions raised from an arbiter ruling),
+`arbiter_answered`, `arbiter_agreed` and `arbiter_agreement` (agreed over answered): `fanin stats breakdown --metric
+arbiter_agreement`. Only the owner's own answers count; fanin never switches the arbiter setting from these numbers.
 Details: `docs/dev/spec/stats.md`.
 
 ## Worktrees and logs

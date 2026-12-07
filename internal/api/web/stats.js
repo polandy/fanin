@@ -93,6 +93,8 @@ const rangeParams = (range, project) => (project ? { range, project } : { range 
 // STATS_BREAKDOWNS are the splits the full view reads beside the summary: the name in the answer, metric and by.
 const STATS_BREAKDOWNS = [
   ['hosts', 'slot_utilisation', 'host'], ['models', 'tokens', 'model'], ['red', 'ci_red_ratio', 'project'], ['breakdown', 'merged', 'project'],
+  ['arbiterRulings', 'arbiter_rulings', 'project'], ['arbiterAnswered', 'arbiter_answered', 'project'],
+  ['arbiterAgreed', 'arbiter_agreed', 'project'], ['arbiterAgreement', 'arbiter_agreement', 'project'],
 ];
 
 // cachedRead answers the cached read of key from cache and starts read() when there is none or it is old; the old
@@ -341,6 +343,20 @@ function healthCard(h) {
       el('dt', {}, STATS_LABEL[c.metric] || c.metric), el('dd', {}, fmtPercent(c.coverage)))))] : null);
 }
 
+// arbiterRows is one row per project with an arbiter ruling in range: rulings, answered, agreed and the agreement.
+function arbiterRows(d) {
+  const by = (b) => new Map(((b && b.groups) || []).map((g) => [g.key, g.value]));
+  const cols = [by(d.arbiterRulings), by(d.arbiterAnswered), by(d.arbiterAgreed), by(d.arbiterAgreement)];
+  const keys = [...cols[0].keys()].sort();
+  if (!keys.length) return el('p', { class: 'muted stats-none' }, 'No arbiter ruling reached the owner in this range.');
+  const cell = (v, fmt) => el('td', {}, v == null ? NO_SAMPLE : fmt(v));
+  return el('table', { class: 'stats-arbiter' },
+    el('thead', {}, el('tr', {}, ['Project', 'Rulings', 'Answered', 'Agreed', 'Agreement'].map((h) => el('th', {}, h)))),
+    el('tbody', {}, keys.map((k) => el('tr', { 'data-key': k }, el('th', { scope: 'row' }, k),
+      cell(cols[0].get(k), fmtCount), cell(cols[1].get(k), fmtCount), cell(cols[2].get(k), fmtCount),
+      cell(cols[3].get(k), fmtPercent)))));
+}
+
 // moreCards are the cards below throughput and flow: utilisation, quality, cost, autonomy and health.
 function moreCards(d, f) {
   const s = d.summary;
@@ -356,6 +372,8 @@ function moreCards(d, f) {
       groupRows(d.models, { none: 'No tokens booked in this range.' })),
     statsCard('stats-autonomy', 'Autonomy', 'Work that merged without the owner.',
       statLine('zero_touch_ratio', s, f), statLine('real_questions', s, f), statLine('runs_per_merge', s, f)),
+    statsCard('stats-arbiter-card', 'Arbiter', 'How often the owner follows the arbiter: answers that matched its recommendation.',
+      arbiterRows(d)),
     healthCard(d.health || {}));
 }
 
