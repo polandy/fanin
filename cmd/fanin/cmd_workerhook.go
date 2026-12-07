@@ -41,7 +41,7 @@ func runWorkerHook(ctx context.Context, _ Globals, out cli.Output, args []string
 	if err != nil {
 		return fmt.Errorf("worker-hook: %w", err)
 	}
-	c, err := faninmcp.NewClient(env.URL, env.RunID, env.Token, nil)
+	c, err := workerClient(env.URL, env.RunID, env.Token)
 	if err != nil {
 		return fmt.Errorf("worker-hook: %w", err)
 	}

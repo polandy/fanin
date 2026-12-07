@@ -7,6 +7,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/polandy/fanin/internal/cli"
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/version"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
@@ -37,7 +38,7 @@ func runWorkerMCP(ctx context.Context, g Globals, _ cli.Output, args []string) e
 
 // workerServer builds the worker server from the daemon URL and the run's environment.
 func workerServer(g Globals) (*mcp.Server, error) {
-	c, err := faninmcp.NewClient(g.DaemonURL, g.Getenv(faninmcp.EnvRunID), g.Getenv(faninmcp.EnvRunToken), nil)
+	c, err := workerClient(g.DaemonURL, g.Getenv(faninmcp.EnvRunID), g.Getenv(faninmcp.EnvRunToken))
 	if err != nil {
 		return nil, cli.Usagef("worker-mcp: %v", err)
 	}
@@ -46,4 +47,13 @@ func workerServer(g Globals) (*mcp.Server, error) {
 		return nil, fmt.Errorf("worker-mcp: %w", err)
 	}
 	return srv, nil
+}
+
+// workerClient is the worker's daemon client; it waits out a refused connection (a daemon restart, AW-44).
+func workerClient(baseURL, run, token string) (*faninmcp.Client, error) {
+	c, err := faninmcp.NewClient(baseURL, run, token, nil)
+	if err != nil {
+		return nil, err
+	}
+	return c.WithTimer(clock.Real{}), nil
 }

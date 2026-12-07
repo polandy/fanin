@@ -39,10 +39,6 @@ type Timer interface {
 	After(d time.Duration) <-chan time.Time
 }
 
-type wallTimer struct{}
-
-func (wallTimer) After(d time.Duration) <-chan time.Time { return time.After(d) }
-
 // ErrConfig is a client built without the daemon URL, run ID or run token.
 var ErrConfig = errors.New("faninmcp: incomplete client config")
 
@@ -86,10 +82,10 @@ func NewClient(baseURL, run, token string, hc *http.Client) (*Client, error) {
 	if hc == nil {
 		hc = http.DefaultClient
 	}
-	return &Client{base: strings.TrimSuffix(baseURL, "/"), run: run, token: token, http: hc, timer: wallTimer{}}, nil
+	return &Client{base: strings.TrimSuffix(baseURL, "/"), run: run, token: token, http: hc}, nil
 }
 
-// WithTimer sets the timer of the retry waits and returns c.
+// WithTimer turns the retry on, timed by t, and returns c; a client without a timer tries once.
 func (c *Client) WithTimer(t Timer) *Client {
 	c.timer = t
 	return c
@@ -207,7 +203,7 @@ func (c *Client) send(ctx context.Context, path string, b []byte) (*http.Respons
 		if err == nil {
 			return resp, nil
 		}
-		if !errors.Is(err, syscall.ECONNREFUSED) && !errors.Is(err, syscall.ECONNRESET) {
+		if c.timer == nil || !errors.Is(err, syscall.ECONNREFUSED) && !errors.Is(err, syscall.ECONNRESET) {
 			return nil, fmt.Errorf("faninmcp: POST %s: %w", path, err)
 		}
 		if waited >= RetryBudget {

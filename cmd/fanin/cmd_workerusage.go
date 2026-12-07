@@ -37,7 +37,7 @@ func runWorkerUsage(ctx context.Context, _ Globals, out cli.Output, args []strin
 		return fmt.Errorf("worker-usage: %w", err)
 	}
 	run := env.RunID
-	c, err := faninmcp.NewClient(env.URL, run, env.Token, nil)
+	c, err := workerClient(env.URL, run, env.Token)
 	if err != nil {
 		return fmt.Errorf("worker-usage: %w", err)
 	}
