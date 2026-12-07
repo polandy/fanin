@@ -15,6 +15,7 @@ const (
 )
 
 // TestTU25FrameRender covers TU-25: boxed frames from 80 columns, title lines at 44, heavy focus, ASCII glyphs.
+// see SCENARIOS TU-25
 func TestTU25FrameRender(t *testing.T) {
 	body := []string{lineOne, lineTwo}
 	cases := []struct {
@@ -62,6 +63,7 @@ func TestTU25FrameRender(t *testing.T) {
 	}
 }
 
+// see SCENARIOS TU-25
 func TestTU25LongTitleIsCutWithEllipsis(t *testing.T) {
 	long := strings.Repeat("title ", 30)
 	for _, boxed := range []bool{false, true} {

@@ -10,6 +10,7 @@ import (
 )
 
 // TestTU2TuiWithoutTerminal covers TU-2 at the CLI: no terminal, no start, the fix in the error.
+// see SCENARIOS TU-2
 func TestTU2TuiWithoutTerminal(t *testing.T) {
 	var errOut bytes.Buffer
 	out := cli.Output{In: strings.NewReader(""), Out: &bytes.Buffer{}, Err: &errOut}

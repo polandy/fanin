@@ -83,6 +83,7 @@ func itoa(n int) string {
 }
 
 // TestTU4ViewsMatchGoldens covers TU-4: every view and sheet at the three sizes, plus the link states.
+// see SCENARIOS TU-4
 func TestTU4ViewsMatchGoldens(t *testing.T) {
 	live := LinkMsg{State: LinkLive, LastData: fixedNow().Add(-33 * time.Second)}
 	cases := []struct {
@@ -126,6 +127,7 @@ func TestTU4ViewsMatchGoldens(t *testing.T) {
 }
 
 // TestTU4TooNarrow covers TU-4 at 43 columns.
+// see SCENARIOS TU-4
 func TestTU4TooNarrow(t *testing.T) {
 	m := testModel(Options{Width: 43, Height: 30})
 	if got := m.View(); !strings.Contains(got, "terminal too narrow (min 44)") {

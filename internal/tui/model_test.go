@@ -23,6 +23,7 @@ func update1(m Model, msg tea.Msg) Model {
 
 func keyRune(r rune) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}} }
 
+// see SCENARIOS TU-1
 func TestTU1StartsInInboxAndQuitsAtOnce(t *testing.T) {
 	m := testModel(Options{})
 	if !strings.Contains(m.Lines()[0], "Inbox") {
@@ -40,6 +41,7 @@ func TestTU1StartsInInboxAndQuitsAtOnce(t *testing.T) {
 	}
 }
 
+// see SCENARIOS TU-1
 func TestTU1ViewFlagPicksTheStartView(t *testing.T) {
 	for _, name := range ViewNames() {
 		v, err := ParseView(name)
@@ -58,6 +60,7 @@ func TestTU1ViewFlagPicksTheStartView(t *testing.T) {
 	}
 }
 
+// see SCENARIOS TU-1
 func TestTU1QuitSmokeWithTeatest(t *testing.T) {
 	tm := teatest.NewTestModel(t, testModel(Options{}), teatest.WithInitialTermSize(80, 24))
 	tm.Send(keyRune('q'))
@@ -67,6 +70,7 @@ func TestTU1QuitSmokeWithTeatest(t *testing.T) {
 	}
 }
 
+// see SCENARIOS TU-2
 func TestTU2NoTerminalNoStart(t *testing.T) {
 	err := Run(context.Background(), RunOptions{In: bytes.NewBuffer(nil), Out: &bytes.Buffer{}, Getenv: func(string) string { return "" }})
 	if !errors.Is(err, ErrNotTerminal) {
@@ -80,6 +84,7 @@ func TestTU2NoTerminalNoStart(t *testing.T) {
 	}
 }
 
+// see SCENARIOS TU-21
 func TestTU21KeyAliasesAndSheetKeys(t *testing.T) {
 	keys := []struct {
 		name string
@@ -117,6 +122,7 @@ func TestTU21KeyAliasesAndSheetKeys(t *testing.T) {
 	}
 }
 
+// see SCENARIOS TU-21
 func TestTU21EveryViewReachableByLetterOrDigit(t *testing.T) {
 	for i, name := range ViewNames() {
 		t.Run(name, func(t *testing.T) {
@@ -142,6 +148,7 @@ func TestTU21EveryViewReachableByLetterOrDigit(t *testing.T) {
 
 var forbiddenKeyWords = regexp.MustCompile(`(?i)esc|ctrl\+|shift\+|alt\+|\bF\d+\b|[↑↓←→]`)
 
+// see SCENARIOS TU-21
 func TestTU21KeyLinesNameOnlyPlainKeys(t *testing.T) {
 	for _, v := range []View{ViewInbox, ViewBoard, ViewPipeline, ViewHosts, ViewErrors, ViewHelp} {
 		for _, sheet := range []bool{false, true} {
@@ -176,6 +183,7 @@ func TestSizeMessageResizes(t *testing.T) {
 }
 
 // TestTU24SixColoursOnlyOnIconsAndWords covers TU-24: the ANSI profile emits exactly the six palette codes.
+// see SCENARIOS TU-24
 func TestTU24SixColoursOnlyOnIconsAndWords(t *testing.T) {
 	pal := ColorProfilePalette(termenv.ANSI)
 	codes := map[Meaning]string{}
