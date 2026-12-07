@@ -361,6 +361,12 @@ no CI produces). fanind starts no new worker of that project and merges nothing 
 you once about the task. Post the review or fix the required checks, then `fanin hold lift <id>`, and answer the
 task's question (for example `retry gate`).
 
+A `merge` hold `forge CI outage #<n>: …` comes from GitHub failing to start the PR's workflow runs (they ended in
+`startup_failure`). Workers keep starting; only merges wait. fanind polls the forge's status page
+(`gate.github.status_url`, every `gate.github.status_interval`) and, once it reports the component operational,
+reruns the failed runs once and lifts the hold by itself. If the runs fail to start again after that rerun, the gate
+counts as broken and you get the `stop` hold above. The `forge_outage` events of the task trace each step.
+
 `fanin pause <project>` keeps the project from starting its next worker, once; workers already running finish.
 `fanin resume <project>` clears it. Once the pause has stopped the project it stays stopped until you resume it,
 also across a `fanind` restart.

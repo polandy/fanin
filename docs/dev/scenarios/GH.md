@@ -136,7 +136,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Given: a gate that cannot reach a verdict: fanin's review failed on every attempt on one head, or a required
   status check nobody posts (GitHub `EXPECTED`) keeps the PR pending past the wait limit.
 - Then: the forge reads an `EXPECTED` status as a pending check marked expected; the wait limit ends RED with cause
-  `unposted`, `required check <name> never posted after <n> waits` (GitHub, nothing running: `never started on <sha>` after `required_wait`, GH-25). The scheduler sets one `stop` hold on the
+  `unposted`, `required check <name> never posted after <n> waits` (GitHub, nothing running: `never started on <sha>` after `required_wait`, GH-25; runs that ended in `startup_failure` are a forge outage instead, GH-56). The scheduler sets one `stop` hold on the
   project (or reuses the active one) and moves the task to `needs_owner` with one question that names the cause
   and `fanin hold lift <id>`. No fresh worker of that project starts, not even one the one-open-PR cap lets through;
   other projects go on; more ticks ask no second question and set no second hold. The lift starts the project's
@@ -477,3 +477,19 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   failure. The "check that gh is authenticated" hint appears only on an error that points at auth (`ErrAuth`).
 - Source: owner task fanin-722. Test: `internal/forge/github/required_test.go`, `internal/sched/ask_retryable_test.go`.
   Mark: NEW.
+
+**GH-56**
+- Given: a GitHub PR head whose required checks never started because its workflow runs ended in `startup_failure`
+  (a forge CI outage), with nothing else running on the head.
+- Then: the gate ends RED with cause `forge_outage` (`forge CI outage: workflow run <id> ended in startup_failure on
+  <sha>`) instead of `unposted`. The scheduler sets one `merge` hold on the project (workers keep starting), asks the
+  owner nothing, and polls the forge's public status page (`gate.github.status_url`, component
+  `gate.github.status_component`) every `gate.github.status_interval` (default 5 m). Not operational or unreadable
+  keeps the hold and polls again. Operational reruns the head's failed runs once, lifts the hold and reads the gate
+  afresh. A `startup_failure` on the same head after that one rerun is a broken gate: the `stop` hold and the owner
+  question of GH-20. Each step is a `forge_outage` event (`held`, `degraded`, `rerun`, `lifted`, `persisted`). Without
+  a status reader the outage is a broken gate. A task that leaves gating during the outage (a cancel) leaves no
+  merge hold: the reconciliation pass lifts it.
+- Source: owner task fanin-733 (a GitHub Actions outage set a stop hold the owner had to lift by hand). Test:
+  `internal/forge/health_test.go`, `internal/forge/github/workflows_test.go`, `internal/gate/outage_test.go`,
+  `internal/sched/outage_test.go`, `cmd/fanind/outage_test.go`. Mark: NEW.

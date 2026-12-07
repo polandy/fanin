@@ -66,6 +66,9 @@
     "/settings/gate/github/max_watch_failures": "default",
     "/settings/gate/github/required_wait": "default",
     "/settings/gate/github/settle": "default",
+    "/settings/gate/github/status_component": "default",
+    "/settings/gate/github/status_interval": "default",
+    "/settings/gate/github/status_url": "default",
     "/settings/gate/github/watch_timeout": "default",
     "/settings/gate/review_parallel": "default",
     "/settings/hook/retry": "default",
@@ -138,6 +141,9 @@
         "max_watch_failures": 6,
         "required_wait": "15m0s",
         "settle": "20s",
+        "status_component": "Actions",
+        "status_interval": "5m0s",
+        "status_url": "https://www.githubstatus.com/api/v2/components.json",
         "watch_timeout": "30m0s"
       },
       "review_parallel": true

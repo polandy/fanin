@@ -195,12 +195,20 @@ type RunState struct {
 	Active bool
 	// LastActivity is the newest update time of any run; zero without runs.
 	LastActivity time.Time
+	// StartupFailed are the ids of the completed runs that ended in startup_failure (see SCENARIOS GH-56).
+	StartupFailed []int64
 }
 
 // RunReader reads the workflow runs of a commit.
 type RunReader interface {
 	// Runs returns the run state of sha. A read that fails is an error, never "no runs".
 	Runs(ctx context.Context, repo, sha string) (RunState, error)
+}
+
+// Rerunner starts a finished workflow run again (see SCENARIOS GH-56).
+type Rerunner interface {
+	// Rerun reruns every job of run id in repo.
+	Rerun(ctx context.Context, repo string, id int64) error
 }
 
 // BranchChecks reads the checks on the head of a branch, such as the base branch before a merge (see SCENARIOS

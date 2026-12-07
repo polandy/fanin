@@ -48,6 +48,12 @@ type GitHubGate struct {
 	RequiredWait     Duration `yaml:"required_wait"`
 	MaxWaits         int      `yaml:"max_waits"`
 	MaxWatchFailures int      `yaml:"max_watch_failures"`
+	// StatusURL is the forge's public Statuspage components endpoint a forge CI outage polls (GH-56).
+	StatusURL string `yaml:"status_url"`
+	// StatusComponent is the component of StatusURL that says whether CI runs.
+	StatusComponent string `yaml:"status_component"`
+	// StatusInterval is how often a forge CI outage polls StatusURL.
+	StatusInterval Duration `yaml:"status_interval"`
 }
 
 // GiteaGate are the poll limits of a Gitea gate (GT-4).

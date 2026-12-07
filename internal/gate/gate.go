@@ -85,6 +85,9 @@ const (
 	CauseOwner Cause = "owner"
 	// CauseUnposted is a PR whose required checks nobody posted within the wait limits (SCENARIOS GH-20).
 	CauseUnposted Cause = "unposted"
+	// CauseOutage is a head whose checks never started because its workflow runs ended in startup_failure: a forge
+	// CI outage, not a broken gate (SCENARIOS GH-56).
+	CauseOutage Cause = "forge_outage"
 	// CauseSeries is a PR that adds a series number the base took since the branch point (SCENARIOS MG-30).
 	CauseSeries Cause = "series"
 )
@@ -249,13 +252,16 @@ func read(ctx context.Context, r Reader, t Target) (Result, string, error) {
 			return Result{}, "", fmt.Errorf("%w: PR %s#%d: %w", ErrUnreadable, t.Repo, t.Number, err)
 		}
 		res := GitHub(pr, t)
-		if res.Wait == WaitRequired && len(res.Unposted) > 0 {
+		if (res.Wait == WaitRequired && len(res.Unposted) > 0) || res.Wait == WaitNoChecks {
 			if rr, ok := r.(forge.RunReader); ok {
 				runs, err := rr.Runs(ctx, t.Repo, pr.HeadSHA)
 				if err != nil {
 					return Result{}, "", fmt.Errorf("%w: runs of %s on %s: %w", ErrUnreadable, t.Repo, pr.HeadSHA, err)
 				}
 				res.Runs = runs
+			}
+			if !res.Runs.Active && len(res.Runs.StartupFailed) > 0 {
+				res = outage(pr.HeadSHA, res.Runs.StartupFailed)
 			}
 		}
 		return res, pr.HeadSHA, nil

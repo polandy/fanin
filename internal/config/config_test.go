@@ -229,7 +229,8 @@ func TestLoad(t *testing.T) {
 			t.Errorf("beta defaults = %+v", beta)
 		}
 		gh := GitHubGate{WatchTimeout: Duration(30 * time.Minute), Settle: Duration(20 * time.Second), AdvisoryWait: Duration(20 * time.Minute), RequiredWait: Duration(15 * time.Minute), MaxWaits: 12,
-			MaxWatchFailures: 6}
+			MaxWatchFailures: 6, StatusURL: "https://www.githubstatus.com/api/v2/components.json", StatusComponent: "Actions",
+			StatusInterval: Duration(5 * time.Minute)}
 		gt := GiteaGate{PollInterval: Duration(time.Minute), NociAfterPolls: 5, MaxPolls: 40}
 		if diff := cmp.Diff(Gate{GitHub: gh, Gitea: gt, ReviewParallel: true}, beta.Gate); diff != "" {
 			t.Errorf("gate (-want +got):\n%s", diff)
