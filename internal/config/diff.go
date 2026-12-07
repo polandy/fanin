@@ -40,6 +40,7 @@ var topLevel = []struct {
 	{"trusted_proxy", ClassRestart, func(c Config) any { return c.TrustedProxy }},
 	{"oidc", ClassRestart, func(c Config) any { return c.OIDC }},
 	{"drain_timeout", ClassRestart, func(c Config) any { return c.DrainTimeout }},
+	{"event_rate", ClassRestart, func(c Config) any { return c.EventRate }},
 	{"self_deploy", ClassRestart, func(c Config) any { return c.SelfDeploy }},
 	{"models", ClassLive, func(c Config) any { return c.Models }},
 	{"prices", ClassLive, func(c Config) any { return c.Prices }},
