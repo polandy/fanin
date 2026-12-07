@@ -156,6 +156,18 @@ func TestHeadGate(t *testing.T) {
 		}
 	})
 
+	t.Run("GH-42_a_head_read_in_flight_counts_as_background_work", func(t *testing.T) {
+		r, _ := pushedRig(t)
+		r.f.mu.Lock()
+		r.advance(ReconcileEvery)
+		inFlight := r.s.background.Load()
+		r.f.mu.Unlock()
+		if inFlight == 0 {
+			t.Error("background = 0 while the head read waits on the forge, want it counted")
+		}
+		r.quiet()
+	})
+
 	t.Run("GH-42_an_unreadable_gate_starts_nothing_and_logs_an_error", func(t *testing.T) {
 		r, _ := pushedRig(t)
 		r.gates.(*fakeGates).err = errors.New("no forge")
