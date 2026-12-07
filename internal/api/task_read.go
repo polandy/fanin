@@ -92,6 +92,11 @@ func buildTaskDetail(ctx context.Context, s *Server, id model.TaskID) (wire.Task
 	if _, err := s.withVerdict(ctx, t, &d.Task); err != nil {
 		return wire.TaskDetail{}, err
 	}
+	if _, err := src.TaskFile(ctx, id); err == nil {
+		d.Task.ResultURL = model.ResultPath(id)
+	} else if !errors.Is(err, store.ErrNotFound) {
+		return wire.TaskDetail{}, fmt.Errorf("read the result file of task %q: %w", id, err)
+	}
 	for _, run := range runs {
 		dto := runDTO(run, t, s.cfg.Kinds)
 		dto.Nudges = nudges[run.ID]

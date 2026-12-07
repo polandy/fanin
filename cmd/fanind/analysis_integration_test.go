@@ -36,8 +36,8 @@ const (
 	herdrWorking    = `{"result":{"agent":{"agent_status":"working","pane_id":"w1:p9"}}}`
 	herdrPane       = "w1:p9"
 	analysisPrompt  = "find why the nightly job is slow"
-	analysisIssue   = 12
-	analysisURL     = "https://forge.example/acme/beta/issues/12"
+	analysisFile    = "analysis.html"
+	analysisBody    = "<!doctype html><title>nightly job</title><p>the cache is cold</p>"
 )
 
 // signalRuntime is a WorkerRuntime that reports each watched and each stopped run.
@@ -199,8 +199,8 @@ func TestAnalysisEndToEnd(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := mc.Report(ctx, faninmcp.Report{Kind: faninmcp.KindIssue, Issue: analysisIssue,
-			IssueURL: analysisURL}); err != nil {
+		if err := mc.Report(ctx, faninmcp.Report{Kind: faninmcp.KindFile, File: analysisFile,
+			Content: analysisBody}); err != nil {
 			t.Fatalf("Report: %v", err)
 		}
 		if h := await(t, bound, rt.stopped, done, state); h.Pane != herdrPane {
@@ -238,7 +238,7 @@ func TestAnalysisEndToEnd(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := sched.AnalysisIssueDetail + analysisURL
+		want := sched.AnalysisFileDetail + analysisFile + " " + model.ResultPath(got.ID)
 		if !slices.ContainsFunc(evs, func(e model.Event) bool { return e.Type == model.EventTaskState && e.Detail == want }) {
 			t.Errorf("no task_state %q in %v", want, evs)
 		}

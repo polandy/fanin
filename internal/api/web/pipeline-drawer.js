@@ -4,7 +4,7 @@ import { review } from './pipeline-review.js';
 import { answerUI, confirmDisarm } from './confirm.js';
 import { actionAnswer, actionCancel, actionDo, actionGo, actionLift, actionMenu, actionRelease, actionResumeTask, reasonField } from './actions.js';
 import { tpOpen } from './taskpage.js';
-import { el, main, newestQuestion, questionNote, route, snap, snapIndex, superseded, supersededNote } from './app.js';
+import { el, main, openQuestions, questionNote, route, snap, snapIndex } from './app.js';
 // The pipeline view's detail drawer (docs/dev/mockups/pipeline/concept.md "Detail panel"): a fixed overlay that never
 // reflows the graph. The owner actions are the actions.js POSTs.
 
@@ -99,13 +99,12 @@ function pipeHolds(t) {
 
 // pipeNextQuestion opens the sheet on the next open question of another task, or closes it when none is left.
 function pipeNextQuestion(doneTask) {
-  const next = snap.questions.find((q) => q.task_id !== doneTask && !superseded(q));
+  const next = snap.questions.find((q) => q.task_id !== doneTask);
   if (next) pipeSelect(next.task_id); else pipeClose();
 }
 
 // pipeQuestion is {parts, acts}: the question with its options, and on touch the Send button for the footer.
 export function pipeQuestion(q) {
-  if (superseded(q)) return { parts: [el('p', { class: 'qtext' }, q.question), supersededNote()], acts: [] };
   const ui = answerUI(q, async (text) => {
     const ok = await actionDo('answered', () => actionAnswer(q, text));
     if (ok && !review && pipePhone() && pipeSel === q.task_id) pipeNextQuestion(q.task_id);
@@ -128,15 +127,17 @@ function pipeVerdict(t) {
 // pipeNow is the box that differs by state: what the task waits for and what the owner can do about it.
 export function pipeNow(t, ps) {
   const byId = pipeTasks;
-  const q = newestQuestion(t.id);
+  const qs = openQuestions(t.id);
   const run = snapIndex().lastRunByTask.get(t.id);
   const parts = [];
   const acts = [];
   const dz = [];
-  if (q) {
-    const ui = pipeQuestion(q);
-    parts.push(...ui.parts);
-    acts.push(...ui.acts);
+  if (qs.length) {
+    for (const q of qs) {
+      const ui = pipeQuestion(q);
+      parts.push(...ui.parts);
+      acts.push(...ui.acts);
+    }
   } else if (ps === 'ready') {
     parts.push(el('p', {}, el('b', {}, 'Ready for your go.'), ' The gate is done; the PR waits for you.'), ...pipeVerdict(t));
     acts.push(actionGo(t));
