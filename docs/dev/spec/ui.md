@@ -183,6 +183,11 @@ The stats view (`stats.js`), built on [stats](stats.md).
   row 2 the title (h2, 15 px, 600, wraps), row 3 the chips in one wrapping row (state pill, project, PR link, shape,
   model, branch, task page). Width 400 px from 1200 px, 360 px from 1100 to 1199 px (below that the tablet and phone
   layouts replace the drawer); opening scrolls the graph so the node ends at least 16 px left of the drawer.
+- **Focus ring and tab order.** One rule, `:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }`,
+  covers every focusable element in the pipeline, the drawer and the nav; a mouse click shows no ring. `--accent` has at
+  least 3:1 against the page in both schemes (asserted). A `.node.stuck` keeps its red ring while focused: its
+  outline sits at 4px offset, outside the ring. The pipeline appends each lane's nodes by column, then row, so Tab
+  follows the lane and column order the eye reads; `a11y.test.js` walks it at 1440 x 900.
 - **Review pass.** `#needs` stays a routed page (UI-R13b), not a dialog. Entering it moves focus to the item heading,
   and every repaint that takes focus from inside it does the same; Esc or the phone's close button gives focus back to
   the control that opened it ("Needs you", "Review all"), or `main` when that control is gone. Focus never lands on a

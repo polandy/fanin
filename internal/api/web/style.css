@@ -56,6 +56,7 @@ h3 { font-size: var(--fs-body); margin: 1rem 0 .4rem; color: var(--muted); }
 button { font: inherit; cursor: pointer; border: 1px solid var(--line); background: var(--card); color: var(--fg);
   border-radius: 6px; padding: .4rem .7rem; text-align: left; }
 button:hover, button:focus-visible { border-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button.recommended { border-color: var(--accent); }
 button:disabled { opacity: .5; cursor: default; }
 button small { display: block; color: var(--muted); }
@@ -156,6 +157,7 @@ main:has(> .insight) { padding-top: 0; }
   padding: 6px 9px 7px; color: var(--fg); text-decoration: none; font: inherit; font-size: var(--fs-meta); text-align: left; z-index: 2; }
 .node.done { opacity: .78; }
 .node.stuck { box-shadow: 0 0 0 2px var(--s-failed); }
+.node.stuck:focus-visible { outline-offset: 4px; }
 .node.watch { box-shadow: none; border-color: var(--warn); }
 .node.p-needs_owner { box-shadow: 0 0 0 2px var(--s-owner); }
 .node .top { display: flex; align-items: center; gap: 6px; }
