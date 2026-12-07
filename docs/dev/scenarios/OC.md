@@ -309,3 +309,24 @@ These scenarios cover sandboxed opencode workers and the PR review.
   for a missing review, so no re-report on an unchanged head is kept as a late result.
 - Source: task `fix(sched): an owner go on a green head without fanin/review starts the fanin review`.
   Test: `internal/sched/go_review_test.go`. Mark: CHANGES.
+
+**OC-42**
+- Given: a question raised from an arbiter ruling (OC-36) and an answer to it.
+- Then: its `question_asked` carries `arbiter=true`; an owner answer carries `arbiter_agreed` (`true` when it is the
+  recommended option, with or without typed text, else `false` and the `owner_intervened` of OA-52). An answer by
+  fanin or the pane and any other question carry none.
+- Source: task `feat(stats): how often the owner follows the arbiter` (duty 10).
+  Test: `internal/store/arbiter_answer_test.go`. Mark: CHANGES.
+
+**OC-43**
+- Given: arbiter questions and owner answers inside the stats window.
+- Then: per project `arbiter_rulings`, `arbiter_answered`, `arbiter_agreed` count them and `arbiter_agreement` is
+  agreed over answered (no value without an answer); rows outside the window are not counted.
+- Source: the same task. Test: `internal/stats/arbiter_test.go`, `internal/store/arbiter_answer_test.go`.
+  Mark: CHANGES.
+
+**OC-44**
+- Given: the stats API and the Stats view with arbiter rows.
+- Then: `breakdown` by project and `summary` answer the four measures, and the Stats view shows them per project in
+  its Arbiter card. Nothing writes the `arbiter` setting from them.
+- Source: the same task. Test: `internal/api/stats_arbiter_test.go`. Mark: CHANGES.
