@@ -332,6 +332,21 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Source: the same task. Test: `internal/api/stats_arbiter_test.go`. Mark: CHANGES.
 
 **OC-45**
+- Given: a follow-up task a review round queued (OC-28).
+- Then: it is an owner task: it spawns with its own prompt (`follow-up: <summary>`, the PR, the blocker, its
+  evidence and acceptance), no todo picker runs and the worker prompt carries no picked todo item.
+- Source: task `fix(prompt): a follow-up task's worker reports on its own task` (honeycomb-238, honeycomb-239).
+  Test: `internal/store/blockers_test.go`, `internal/store/followup_migration_test.go`,
+  `internal/sched/followup_test.go`. Mark: CHANGES. Migration 0059 makes a follow-up queued before the fix an owner task.
+
+**OC-46**
+- Given: a PR task whose worker reports `nothing` with a reason that names none of the task's subject words (the
+  title of an owner task, else the picked hint).
+- Then: the task still ends idle, and gets a `nothing_off_topic` event naming the subject, plus a warning log. A
+  reason that names a subject word logs neither.
+- Source: the same task. Test: `internal/sched/followup_test.go`. Mark: CHANGES.
+
+**OC-47**
 - Given: a PR whose reviews left open blockers over several rounds, and a review that is not ready.
 - Then: the review nudge opens with one checklist (`- [ ] <id> (<class>): <summary> (evidence …; done when …)`) of every
   open must-fix, critical or description blocker of the PR's ledger across all rounds, closed ones and follow-ups left out, then the latest review comment. The next
@@ -339,7 +354,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
   not found again.
 - Source: task `feat(review): bound review loops`. Test: `internal/sched/review_blockers_test.go`. Mark: CHANGES.
 
-**OC-46**
+**OC-48**
 - Given: the third or a later posted review of a task.
 - Then: the review prompt asks for blockers only: what does not block goes into the blocker block as class
   `follow-up`, which fanin queues as a follow-up task (OC-28) and which never makes the review not ready. Reviews one
@@ -347,7 +362,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
   not count.
 - Source: the same task. Test: `internal/review/bounded_test.go`, `cmd/fanind/review_round_test.go`. Mark: CHANGES.
 
-**OC-47**
+**OC-49**
 - Given: a review comment whose `fanin-findings` or `fanin-blockers` block breaks `internal/review/review.schema.json`
   (an unknown key, a missing field, a class, layer, severity or status outside its enum).
 - Then: the review is retried once with the schema error in the correction note; a second failure is a

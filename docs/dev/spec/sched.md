@@ -134,7 +134,7 @@ PRs), and one per fix-lane task that parks, naming the chain it blocks; each clo
 shows a waiting task under `next` with `blocked` and `waits (active PR #<n> of <task>)`. A `stop` hold (MG-9, GH-20)
 comes first: it keeps even the tasks the limits let through.
 
-- An owner task spawns at once and never runs the picker (PK-6).
+- An owner task spawns at once and never runs the picker (PK-6). A review follow-up is one (OC-45).
 - Any other task first runs the picker in `internal/pick` ([headless picker](headless-picker.md)). Its slot is
   held in memory while the picker runs.
   - A pick spawns with the picked hint and model.
@@ -412,6 +412,9 @@ other text runs the planner for the next revision. A bad plan, a refused plan ta
 
 A PR task (the default shape) ends by the result its run reports. `issue`, `nothing` and `blocked` end it as an
 analysis does; any other kind but `done_pr` goes to the owner as blocked (`reported <kind> without a PR`). A
+`nothing` whose reason names none of the task's subject words (an owner task's title without `follow-up: `, else
+the picked hint; words of 4 letters or more, generic ones aside) still ends the task idle, but logs a warning and a
+`nothing_off_topic` event naming the subject (OC-46). A
 `pushed` report from a worker that opens its own PR (the `worker` template) is nudged first (GH-16): while the task
 has had fewer than `PushedNudges` (1) `nudge-pushed`, the run goes back to `working` with its stall and timeout
 timers armed and gets `nudge-pushed` (open the PR, report `done_pr`); the next `pushed` goes to the owner.

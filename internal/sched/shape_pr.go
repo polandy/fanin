@@ -73,6 +73,9 @@ func (s *Scheduler) finishPR(ctx context.Context, p config.Project, ev model.Eve
 	case model.ResultIssue:
 		return s.closeAnalysis(ctx, p, run, AnalysisIssueDetail+issueRef(res))
 	case model.ResultNothing:
+		if err := s.flagOffTopicNothing(ctx, p, task, run, res.Text); err != nil {
+			return err
+		}
 		return s.nothingReported(ctx, p, run, res.Text)
 	case model.ResultBlocked:
 		return s.blocked(ctx, p, task, run, res)
