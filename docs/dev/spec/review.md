@@ -114,7 +114,12 @@ The prompt keeps what fanind read itself apart from what the worker says:
 - **Evidence collected by fanind (verified)**: every check on the head from `forge.PR` except `fanin/review`,
   with its state. When a check failed or was cancelled, the failed-step logs of the head's CI runs
   (`forge.CILogs`, `gh run view <id> --log-failed`): at most `review.MaxLogs` runs, each cut to its last
-  `review.LogMax` bytes on a character boundary. Then the render files (below).
+  `review.LogMax` bytes on a character boundary. Then the render files (below). Then, only for a project with
+  `verify_run`, the **feature map upkeep** list (VF-41): `featuremap.TouchedWithoutUpdate` over the PR's files and the
+  skill's `features/*.md` on the head, so the features whose `paths` changed while no feature file of the skill did.
+  fanind computes it, not the model. The prompt tells the review to name those features and mark the PR not ready
+  unless the change is clearly internal. No list is added when it is empty; a project without `verify_run` gets the
+  prompt as before (VF-42).
 - **Owner decisions (waivers)**: the questions the owner answered on the task (`Request.Waivers`; fanind reads the
   task's answered questions, owner or pane, not fanin's own closes), before the worker's report; absent without one.
   A finding they waived is no blocker and no reason for not ready, so a waiver sticks across re-reviews (OC-20).
@@ -122,7 +127,9 @@ The prompt keeps what fanind read itself apart from what the worker says:
   (`Request.Claim`), or `none`. The prompt says to check every claim against the diff and the evidence and to
   name a claim the evidence contradicts as a finding.
 
-A forge without `forge.CILogs` while a check failed, or an unreadable log answer, is an error and posts nothing.
+A forge without `forge.CILogs` while a check failed, or an unreadable log answer, is an error and posts nothing. So
+is a feature map that cannot be read or parsed (`ErrEvidence` wrapping the `featuremap` sentinel) or an unreadable PR
+file list: never an empty list (VF-43).
 
 ## The render check (SCENARIOS OC-10)
 

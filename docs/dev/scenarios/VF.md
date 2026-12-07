@@ -207,3 +207,28 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   text, side effects, newest head first, a note when the verify is older than the head) and a verify stage in the
   stage bar.
 - Source: issue #176. Test: `internal/api/web_routes_test.go`, `scripts/render/evidence.test.js`. Mark: CHANGES (new).
+
+**VF-41**
+- Given: a project with `verify_run` and a PR whose files match the `paths` of a feature while no `features/*.md` of the
+  skill is in the diff.
+- Then: fanind computes the list with `featuremap.TouchedWithoutUpdate` and puts it in the review prompt's evidence
+  with the rule to name those features and mark the PR not ready unless the change is clearly internal; a diff that
+  also changes a feature file, or touches no feature, adds nothing.
+- Source: issue #176. Test: `internal/review/featuremap_test.go`. Mark: CHANGES (new).
+
+**VF-42**
+- Given: a project without `verify_run`.
+- Then: the review prompt is the same as before the feature map check; no feature map is read.
+- Source: issue #176. Test: `internal/review/featuremap_test.go`. Mark: CHANGES (new).
+
+**VF-43**
+- Given: a project with `verify_run` whose feature map or PR file list cannot be read, or whose feature files are
+  invalid or duplicate.
+- Then: the review fails with an error that names the file and the fix and posts no status; it is never an empty list.
+- Source: issue #176. Test: `internal/review/featuremap_test.go`. Mark: CHANGES (new).
+
+**VF-44**
+- Given: `fanin doctor` on a project with `verify_run`.
+- Then: a `feature-map` row warns for each feature file whose `paths` match no file on the base branch (a stale
+  map); a map that cannot be read or parsed is a FAIL; a project without `verify_run` has no row.
+- Source: issue #176. Test: `internal/doctor/verifyrun_test.go`. Mark: CHANGES (new).
