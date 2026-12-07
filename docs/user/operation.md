@@ -204,7 +204,9 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   checked out, fanind removes that worktree and its local branch first, if it is clean and origin has its commits;
   otherwise the spawn fails and names the worktree to commit, push or remove. A `failed` task keeps its worktree.
 - `--allow` limits the files the task's PR may change: a repo-relative path (`internal/gate/` for a directory),
-  or a glob (`*` within a directory, `**` across directories), at most 20. fanind posts `fanin/scope` on each PR
+  or a glob (`*` within a directory, `**` across directories), at most 20. A bracket in a segment is a
+  character class (`[id]` matches `i` or `d`), so a SvelteKit or Next folder is written `\[id\]`; `task add` refuses an
+  unescaped bracket that matches no tracked file and shows the escaped form (SC-13). fanind posts `fanin/scope` on each PR
   head: failure when the PR changes a file outside, success otherwise. On a failure fanind first tries to widen the
   scope itself: when every outside path is an exact file, none is under `quality.guard_paths` or a workflow
   directory, none is in another open task's scope, the task stays at 10 self-widened files or fewer and at 20

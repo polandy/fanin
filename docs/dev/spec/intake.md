@@ -104,4 +104,5 @@ is lost, and the sender's redelivery starts it again.
 ## CLI
 
 `fanin task add --project P (--task TEXT | --analyze TEXT | --plan TEXT) [--model M] [--worker K] [--after ID]... [--allow PATH]... [--branch B [--pr N]] [--priority high|normal]` prints the new
-ID. `fanin task list [--project P]` lists the open tasks. `fanin task import FILE --project P` as above.
+ID. An `--allow` bracket segment that matches no file tracked in the project's clone (`git ls-files`, local
+hosts only) is refused with the escaped form `\[id\]` (SC-13). `fanin task list [--project P]` lists the open tasks. `fanin task import FILE --project P` as above.

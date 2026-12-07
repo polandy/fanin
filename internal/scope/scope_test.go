@@ -199,3 +199,29 @@ func TestInside(t *testing.T) {
 		t.Errorf("Inside without paths = %v, want none", got)
 	}
 }
+
+// see SCENARIOS SC-13
+func TestBracketSegmentSC13(t *testing.T) {
+	const file = "src/routes/(app)/contacts/[id]/+page.svelte"
+	const raw = "src/routes/(app)/contacts/[id]/**"
+	const escaped = `src/routes/(app)/contacts/\[id\]/**`
+	if scope.Match(raw, file) {
+		t.Fatalf("Match(%q, %q) = true; [id] is a character class and must not match the literal folder", raw, file)
+	}
+	if !scope.Match(escaped, file) {
+		t.Fatalf("Match(%q, %q) = false, want true for the escaped form", escaped, file)
+	}
+	if err := scope.Validate([]string{escaped}); err != nil {
+		t.Fatalf("Validate(%q) = %v, want nil", escaped, err)
+	}
+	tracked := []string{file, readme, "cmd/a1.go"}
+	err := scope.CheckBrackets([]string{raw}, tracked)
+	if !errors.Is(err, scope.ErrInvalid) || !strings.Contains(err.Error(), escaped) {
+		t.Fatalf("CheckBrackets(%q) = %v, want ErrInvalid naming %q", raw, err, escaped)
+	}
+	for _, ok := range [][]string{{escaped}, {"internal/**", "cmd/a[0-9].go"}, nil} {
+		if err := scope.CheckBrackets(ok, tracked); err != nil {
+			t.Fatalf("CheckBrackets(%q) = %v, want nil", ok, err)
+		}
+	}
+}

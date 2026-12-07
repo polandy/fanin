@@ -60,8 +60,9 @@ func validOne(p string) error {
 		return errors.New("holds a control character; remove it")
 	case strings.HasPrefix(p, "/"):
 		return errors.New("is absolute; give it relative to the repo root")
-	case strings.Contains(p, `\`):
-		return errors.New("holds a backslash (a UNC or Windows path); use / between directories")
+	case strings.Contains(unescape(p), `\`):
+		return errors.New(`holds a backslash that escapes nothing (a UNC or Windows path); use / between directories, ` +
+			`and \[ \] \* \? for a literal bracket, star or question mark`)
 	case len(p) >= 2 && p[1] == ':':
 		return errors.New("has a drive prefix; give it relative to the repo root")
 	}
@@ -74,6 +75,44 @@ func validOne(p string) error {
 		}
 	}
 	return nil
+}
+
+// unescape drops the backslash of each escaped glob metacharacter (\[ \] \* \?).
+func unescape(p string) string {
+	return escapes.Replace(p)
+}
+
+var escapes = strings.NewReplacer(`\[`, "[", `\]`, "]", `\*`, "*", `\?`, "?")
+
+// escapeBrackets escapes every bracket of p so path.Match reads it literally.
+func escapeBrackets(p string) string {
+	return strings.NewReplacer("[", `\[`, "]", `\]`).Replace(unescape(p))
+}
+
+// CheckBrackets refuses a pattern with an unescaped bracket that matches none of the tracked files: path.Match
+// reads "[id]" as a character class, so a folder named [id] needs "\[id\]". The error shows the escaped form.
+func CheckBrackets(paths, tracked []string) error {
+	for _, p := range paths {
+		if !hasBracket(p) || len(Inside([]string{p}, tracked)) > 0 {
+			continue
+		}
+		return fmt.Errorf("%w: entry %q has a bracket segment that matches no tracked file; [..] is a glob character "+
+			"class, so escape a literal bracket: %s", ErrInvalid, p, escapeBrackets(p))
+	}
+	return nil
+}
+
+// hasBracket reports whether p holds a bracket that no backslash escapes.
+func hasBracket(p string) bool {
+	for i := 0; i < len(p); i++ {
+		switch p[i] {
+		case '\\':
+			i++
+		case '[', ']':
+			return true
+		}
+	}
+	return false
 }
 
 // Match reports whether file is inside pattern: a path ending in "/" holds everything below it, "*" stays in one
