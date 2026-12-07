@@ -135,8 +135,7 @@ func (s *Scheduler) silentStop(ctx context.Context, p config.Project, w *watch, 
 	return nil
 }
 
-// afterScan sends NUDGE_SECURE once while commits are unpushed or cannot be listed, else asks the owner with the
-// unpushed commits and the tail (AW-11, AW-12).
+// afterScan sends NUDGE_SECURE once while commits are unpushed or unknown, else asks the owner (AW-11, AW-12, AW-49).
 func (s *Scheduler) afterScan(ctx context.Context, p config.Project, h runtime.RunHandle, ev runtime.RunEvent,
 	commits []string, scanErr error) error {
 	w := s.watched[h.RunID]
@@ -162,15 +161,16 @@ func (s *Scheduler) afterScan(ctx context.Context, p config.Project, h runtime.R
 		}
 		return s.nudge(ctx, p, run, name, func(b *model.Budget) { b.SecureNudges++ })
 	}
-	cause := NoStatus
-	if unsentIn(ev) {
+	cause, unsent := NoStatus, unsentIn(ev)
+	if unsent {
 		cause = MessageNotSubmitted
 	}
-	detail := fmt.Sprintf("%s%s: %s; unpushed: %s; tail: %s", BlockedDetail, run.Worker.Agent, cause, unpushed,
-		model.CapField(ev.LastWords))
-	// the worker's session holds its work, so the owner question recommends resume, never cancel (AW-48)
-	_, err = s.toOwnerWith(ctx, p, run, model.TaskNeedsOwner, model.Attrs{model.AttrResume: model.AttrTrue},
-		fixedDetail(detail))
+	attrs, err := s.keepWorkAttrs(ctx, run.TaskID, unsent || unpushed != unpushedNone)
+	if err != nil {
+		return err
+	}
+	_, err = s.toOwnerWith(ctx, p, run, model.TaskNeedsOwner, attrs, fixedDetail(fmt.Sprintf(
+		"%s%s: %s; unpushed: %s; tail: %s", BlockedDetail, run.Worker.Agent, cause, unpushed, model.CapField(ev.LastWords))))
 	return err
 }
 

@@ -182,8 +182,9 @@ func TestUnsentTitledBox(t *testing.T) {
 		}
 	})
 
-	t.Run("AW-48_a_silent_stop_blocks_with_resume_recommended", func(t *testing.T) {
+	t.Run("AW-48_a_silent_stop_with_unpushed_work_blocks_with_resume_recommended", func(t *testing.T) {
 		h := newHarness(t, testConfig())
+		h.up.commits = []string{"4d5e6f keep this too"}
 		h.start()
 		run := h.startOwner("a1")
 		h.spend(run.ID, model.Budget{ContinueNudges: ContinueNudges, SecureNudges: SecureNudges})

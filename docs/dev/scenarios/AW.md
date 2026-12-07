@@ -407,8 +407,8 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   last pasted into that terminal, white space and hc's `<hc from=…>` envelope ignored. A suggestion or other text
   is not. The confirm step (HC-22, SP-30) and the observers (AW-8) press Enter on it; the stuck-run check (AW-44)
   submits it instead of blocking. After a fanind restart, when the sent text is unknown, only a placeholder counts.
-  A worker that is still blocked, as `message not submitted` or `no status`, records `resume` on its `task_state`, so
-  the owner question recommends resume, never cancel.
+  A worker that is still blocked as `message not submitted` records `resume` on its `task_state`, so the owner
+  question recommends resume, never cancel; a `no status` block follows AW-49.
 - Source: fanin-706 (fanin-344 run 1 blocked `no status` with its nudge unsent; measured: one Enter submits the paste,
   the check never saw it). Test: `internal/runtime/screen/unsent_test.go`, `internal/runtime/hc/input_test.go`,
   `internal/runtime/hc/observe_more_test.go`, `internal/runtime/herdr/submit_test.go`, `internal/sched/unsent_test.go`.
@@ -420,3 +420,10 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   refused or reset for the whole window. The worker prompt says a short outage is expected and to retry, never to
   report `blocked` for it.
 - Source: owner addition 2026-12-07 (fanin-695). Test: `pkg/faninmcp/retry_test.go`. Mark: CHANGES (C-LOOP)
+
+**AW-49**
+- Given: a worker that stopped without a result (AW-11) and the ladder is spent.
+- Then: the stuck question recommends `resume` when work is at stake: the task has an open PR, commits are unpushed or
+  cannot be listed, or the pane tail shows unsent input (the Enter of AW-44 was already tried). It recommends `cancel`
+  only when there is nothing to keep. The task_state carries `resume`, so the recommendation holds (OA-25, GH-53).
+- Source: owner addition 2026-12-07 (fanin-712). Test: `internal/sched/keep_work_test.go`. Mark: NEW.
