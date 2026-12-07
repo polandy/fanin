@@ -27,8 +27,8 @@ func TestStatsOwnerInterventionsOA52(t *testing.T) {
 		want        map[string]any
 	}{
 		{paramProject, "", map[string]any{projAlpha: 2.0, projBeta: 1.0}},
-		{"kind", "", map[string]any{model.InterventionTaskResume: 2.0, model.InterventionTaskExpedite: 1.0}},
-		{"kind", projAlpha, map[string]any{model.InterventionTaskResume: 1.0, model.InterventionTaskExpedite: 1.0}},
+		{byKind, "", map[string]any{model.InterventionTaskResume: 2.0, model.InterventionTaskExpedite: 1.0}},
+		{byKind, projAlpha, map[string]any{model.InterventionTaskResume: 1.0, model.InterventionTaskExpedite: 1.0}},
 	} {
 		t.Run("OA-52_by_"+tc.by+"_"+tc.project, func(t *testing.T) {
 			q := url.Values{paramMetric: {string(stats.MeasureOwnerInterventions)}, paramBy: {tc.by},
@@ -50,3 +50,6 @@ func TestStatsOwnerInterventionsOA52(t *testing.T) {
 		})
 	}
 }
+
+// byKind is the breakdown dimension name used in the stats route tests.
+const byKind = "kind"

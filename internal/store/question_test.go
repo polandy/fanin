@@ -16,7 +16,7 @@ import (
 func question(task model.TaskID) model.OwnerQuestion {
 	return model.OwnerQuestion{
 		TaskID: task, RunID: "r1", Question: "proj-a: ship the cache now or after the audit?",
-		Options:     []model.Option{{Label: "now", Description: "ships today"}, {Label: "later"}},
+		Options:     []model.Option{{Label: "now", Description: "ships today"}, {Label: laterLabel}},
 		Recommended: 0,
 	}
 }
@@ -72,7 +72,7 @@ func TestOwnerQuestionFailures(t *testing.T) {
 		if _, err := tx.AskQuestion(ctx, answered); err != nil {
 			return err
 		}
-		return tx.AnswerQuestion(ctx, "q1", "later", model.AnsweredByOwner)
+		return tx.AnswerQuestion(ctx, "q1", laterLabel, model.AnsweredByOwner)
 	})
 	invalid := question("t1")
 	invalid.Options = invalid.Options[:1]
@@ -204,7 +204,7 @@ func TestAnswerQuestionEvent(t *testing.T) {
 		if err := tx.AnswerQuestion(ctx, withRun, "now", model.AnsweredByOwner); err != nil {
 			return err
 		}
-		return tx.AnswerQuestion(ctx, taskOnly, "later", model.AnsweredByOwner)
+		return tx.AnswerQuestion(ctx, taskOnly, laterLabel, model.AnsweredByOwner)
 	})
 	evs, err := s.Events(context.Background(), "t1")
 	if err != nil {
@@ -383,10 +383,10 @@ func TestAnswerInterventionOA52(t *testing.T) {
 		by     model.AnsweredBy
 		want   int
 	}{
-		{"owner_off_recommendation", "later", model.AnsweredByOwner, 1},
+		{"owner_off_recommendation", laterLabel, model.AnsweredByOwner, 1},
 		{"owner_matches_recommendation", "now", model.AnsweredByOwner, 0},
-		{"fanin_off_recommendation", "later", model.AnsweredByFanin, 0},
-		{"pane_off_recommendation", "later", model.AnsweredByPane, 0},
+		{"fanin_off_recommendation", laterLabel, model.AnsweredByFanin, 0},
+		{"pane_off_recommendation", laterLabel, model.AnsweredByPane, 0},
 	} {
 		t.Run("OA-52_"+tc.name, func(t *testing.T) {
 			s, _ := newStore(t)
@@ -414,3 +414,6 @@ func TestAnswerInterventionOA52(t *testing.T) {
 		})
 	}
 }
+
+// laterLabel is the non-recommended option label in the question tests.
+const laterLabel = "later"

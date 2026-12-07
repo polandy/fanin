@@ -39,7 +39,7 @@ func TestRestartReloadsOpenTasksAndTimers(t *testing.T) {
 			DueAt: tx.Now().Add(time.Minute)}); err != nil {
 			return err
 		}
-		if later, err = tx.ArmTimer(ctx, Timer{ID: "later", Project: project, Kind: timerPoll,
+		if later, err = tx.ArmTimer(ctx, Timer{ID: "later-timer", Project: project, Kind: timerPoll,
 			DueAt: t0.Add(time.Hour)}); err != nil {
 			return err
 		}
