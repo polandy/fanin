@@ -9,6 +9,11 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
+const (
+	ptrExplore         = "/explore"
+	ptrExploreSchedule = "/explore/schedule"
+)
+
 const exploreYAML = "explore:\n  tool: bombadil\n  launch: scripts/explore-up.sh\n  cleanup: scripts/explore-down.sh\n"
 
 // TestLoadExploreEX1 covers SCENARIOS EX-1: the explore block validates and gets its defaults; a project
@@ -62,16 +67,16 @@ func TestLoadExploreRefusedEX1(t *testing.T) {
 		name, yaml string
 		want       []string
 	}{
-		{"EX-1_unknown_key", exploreYAML + "  colour: blue\n", []string{"/explore", unknownKey}},
+		{"EX-1_unknown_key", exploreYAML + "  colour: blue\n", []string{ptrExplore, unknownKey}},
 		{"EX-1_unknown_tool", strings.Replace(exploreYAML, "bombadil", "fuzzy", 1), []string{"/explore/tool", "fuzzy"}},
-		{"EX-1_missing_tool", "explore:\n  launch: a.sh\n  cleanup: b.sh\n", []string{"/explore", "tool"}},
-		{"EX-1_missing_launch", "explore:\n  tool: bombadil\n  cleanup: b.sh\n", []string{"/explore", "launch"}},
-		{"EX-1_missing_cleanup", "explore:\n  tool: bombadil\n  launch: a.sh\n", []string{"/explore", "cleanup"}},
+		{"EX-1_missing_tool", "explore:\n  launch: a.sh\n  cleanup: b.sh\n", []string{ptrExplore, "tool"}},
+		{"EX-1_missing_launch", "explore:\n  tool: bombadil\n  cleanup: b.sh\n", []string{ptrExplore, "launch"}},
+		{"EX-1_missing_cleanup", "explore:\n  tool: bombadil\n  launch: a.sh\n", []string{ptrExplore, "cleanup"}},
 		{"EX-1_empty_launch", strings.Replace(exploreYAML, "scripts/explore-up.sh", "[]", 1), []string{"/explore/launch"}},
-		{"EX-1_bad_time", exploreYAML + "  schedule: \"25:00\"\n", []string{"/explore/schedule", "25:00"}},
-		{"EX-1_bad_cron_hour", exploreYAML + "  schedule: \"0 24 * * *\"\n", []string{"/explore/schedule", ruleExploreSchedule}},
-		{"EX-1_not_daily", exploreYAML + "  schedule: \"0 2 * * 1\"\n", []string{"/explore/schedule", "0 2 * * 1"}},
-		{"EX-1_bad_duration", exploreYAML + "  time_limit: soon\n", []string{"/explore/time_limit", "soon"}},
+		{"EX-1_bad_time", exploreYAML + "  schedule: \"25:00\"\n", []string{ptrExploreSchedule, "25:00"}},
+		{"EX-1_bad_cron_hour", exploreYAML + "  schedule: \"0 24 * * *\"\n", []string{ptrExploreSchedule, ruleExploreSchedule}},
+		{"EX-1_not_daily", exploreYAML + "  schedule: \"0 2 * * 1\"\n", []string{ptrExploreSchedule, "0 2 * * 1"}},
+		{"EX-1_bad_duration", exploreYAML + "  time_limit: later\n", []string{"/explore/time_limit", "later"}},
 		{"EX-1_time_limit_over_cap", exploreYAML + "  time_limit: 3h\n", []string{"/explore/time_limit", ruleExploreTimeLimit}},
 		{"EX-1_max_over_ceiling", exploreYAML + "  max_time_limit: 48h\n", []string{"/explore/max_time_limit", ruleExploreTimeLimit}},
 		{"EX-1_absolute_spec", exploreYAML + "  specs: [/etc/x.ts]\n", []string{"/explore/specs/0", ruleExploreSpec}},
