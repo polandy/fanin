@@ -199,9 +199,19 @@ type Option struct {
 	FreeText bool `json:"free_text,omitempty"`
 }
 
+// Question states.
+const (
+	// QuestionOpen is a question the owner has not answered.
+	QuestionOpen = "open"
+	// QuestionAnswered is a question that is closed, by an answer or by fanin.
+	QuestionAnswered = "answered"
+)
+
 // Question is an owner question; it is open while AnsweredAt is zero.
 type Question struct {
-	ID        string   `json:"id"`
+	ID string `json:"id"`
+	// State is QuestionOpen or QuestionAnswered.
+	State     string   `json:"state"`
 	TaskID    string   `json:"task_id"`
 	RunID     string   `json:"run_id"`
 	Project   string   `json:"project"`

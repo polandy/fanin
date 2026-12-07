@@ -323,7 +323,11 @@ func questionDTO(q model.OwnerQuestion) wire.Question {
 	for _, o := range q.Options {
 		opts = append(opts, wire.Option{Label: o.Label, Description: o.Description, FreeText: o.FreeText})
 	}
-	return wire.Question{ID: q.ID, TaskID: string(q.TaskID), RunID: string(q.RunID), Project: q.Project,
+	state := wire.QuestionOpen
+	if q.Answer != "" || !q.AnsweredAt.IsZero() {
+		state = wire.QuestionAnswered
+	}
+	return wire.Question{ID: q.ID, State: state, TaskID: string(q.TaskID), RunID: string(q.RunID), Project: q.Project,
 		Kind: string(q.Kind), AllowText: q.AllowText, Question: q.Question, Options: opts, Recommended: q.Recommended + 1,
 		WidenPaths: q.WidenPaths, TaskRevision: q.TaskRevision, AskedAt: q.AskedAt}
 }
