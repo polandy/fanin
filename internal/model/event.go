@@ -98,6 +98,9 @@ const (
 	// EventPermissionApproved records a permission prompt the project's allowlist approved; its detail is the tool and
 	// its command or path (SCENARIOS PM-3).
 	EventPermissionApproved EventType = "permission_approved"
+	// EventNothingOffTopic records a nothing result whose reason names none of the task's subject words; its detail
+	// names the subject (SCENARIOS OC-46).
+	EventNothingOffTopic EventType = "nothing_off_topic"
 	// EventPickFallback records a pick the model made because the todo file did not parse (SCENARIOS PK-11).
 	EventPickFallback EventType = "pick_fallback"
 	// EventConfigReloaded records a config reload of fanind itself, so it has no project; its detail lists the
@@ -179,7 +182,7 @@ var AllEventTypes = []EventType{
 	EventDrainStarted, EventActivityCut, EventMilestoneState, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,
 	EventForgeRateLimited, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
 	EventClashDetected, EventFixDuplicate, EventHoldPassed, EventPlanRequeued,
-	EventOwnerIntervened,
+	EventOwnerIntervened, EventNothingOffTopic,
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.

@@ -63,7 +63,9 @@ const (
 	ruleModelOptIn  = "model-opt-in"
 	ruleRetired     = "retired-key"
 	ruleRegexp      = "regexp-compiles"
-	ruleGlob        = "glob-valid"
+	// ruleTrailerKey is a commit_trailers entry that is no trailer token or repeats an earlier one.
+	ruleTrailerKey = "trailer-key"
+	ruleGlob       = "glob-valid"
 	// ruleVerifyHost is a verify_run.host that is not the local host.
 	ruleVerifyHost = "verify-host-local"
 	// ruleAllowRule is a permissions.allow entry that is no valid, non-blanket rule.

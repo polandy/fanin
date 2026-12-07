@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/hygiene"
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/pick"
@@ -328,7 +329,7 @@ func (s *Scheduler) spec(p config.Project, task model.Task, hint, picked, handov
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}
 	vars := prompt.Vars{Repo: p.Path, Base: p.Base, Hint: hint, Worktree: spec.Worktree, Branch: spec.Branch, PR: task.PR,
-		Instructions: rules, Handover: handover, NonRoutine: faninmcp.NonRoutineText()}
+		Instructions: rules, PRRules: hygiene.Describe(p), Handover: handover, NonRoutine: faninmcp.NonRoutineText()}
 	if p.Quality != nil {
 		vars.Mirror = p.Quality.Mirror
 	}
