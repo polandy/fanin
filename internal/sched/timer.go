@@ -246,11 +246,6 @@ func (s *Scheduler) fire(ctx context.Context, p config.Project, t store.Timer) e
 				"agent", run.Worker.Agent)
 			return s.rearm(ctx, t, due, nil)
 		}
-		if w := s.watched[run.ID]; w != nil && w.heldInBackground(now) {
-			s.logFor(p.Name, task.ID, run.ID).InfoContext(ctx, "sched: stall spared: "+spareBG,
-				"agent", run.Worker.Agent)
-			return s.rearm(ctx, t, minTime(now.Add(limit), w.bgSince.Add(BGFooterMax)), nil)
-		}
 		if err := s.rearm(ctx, t, now.Add(limit), nil); err != nil {
 			return err
 		}
@@ -272,8 +267,12 @@ func (s *Scheduler) fire(ctx context.Context, p config.Project, t store.Timer) e
 				"agent", run.Worker.Agent)
 			return nil
 		}
-		return s.stall(ctx, p, run.ID, fmt.Sprintf("%sno heartbeat for %s", StalledDetail, limit),
-			model.StallNoHeartbeat, "")
+		detail := fmt.Sprintf("%sno heartbeat for %s", StalledDetail, limit)
+		if w := s.watched[run.ID]; w != nil && w.heldInBackground(now) {
+			detail += fmt.Sprintf("; background work held it, its pane output did not change for %s",
+				now.Sub(act).Round(time.Second))
+		}
+		return s.stall(ctx, p, run.ID, detail, model.StallNoHeartbeat, "")
 	}
 	return s.fireTimeout(ctx, p, t, task, run, act)
 }

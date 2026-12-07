@@ -256,12 +256,15 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 
 **AW-29**
 - Given: an idle worker held by its own live background work (a background shell, task, agent or monitor in its
-  footer), such as long repeated test runs, past `stall_after` without a heartbeat.
-- Then: no stall, no nudge: the stall timer logs `stall spared: own background work` and looks again one
-  `stall_after` later, and the worker timeout spares it too. The spare ends `BGFooterMax` (180 min) after the hold
-  began, and the stall ladder climbs as usual. Once the worker works again or the footer is gone, the stall path
-  runs as before.
-- Source: workers blocked as stalled while their own `--repeat-each` runs went on. Test:
+  footer), such as long repeated test runs.
+- Then: while the pane output changes, each change is a sign of work (`background` event with `Grew`): no stall, no
+  nudge, however long the hold lasts. Output that stays silent for the project's `stall_after` stalls the run and
+  climbs the ladder; the detail names it: `stalled: no heartbeat for <stall_after>; background work held it, its
+  pane output did not change for <d>`. The worker timeout still spares a hold for `BGFooterMax` (180 min) without
+  output growth. Once the worker works again or the footer is gone, the stall path runs as before. A project whose
+  commands stay silent for long sets a larger `stall_after` in its project file.
+- Source: workers blocked as stalled while their own `--repeat-each` runs went on; rollovers over 7 days
+  (11x `stalled: bg-shell`, 6x `no heartbeat 30m`) in a project whose e2e runs take over 30 min. Test:
   `internal/sched/timer_test.go`, `internal/runtime/herdr/observe_test.go`,
   `internal/runtime/screen/footer_test.go` (a monitor count in the footer is live work). Mark: CHANGES (new).
 
@@ -334,7 +337,9 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 **AW-38**
 - Given: a Claude run whose responses read most of their context from the prompt cache.
 - Then: `max_tokens_per_run` is measured on billable-weighted tokens (input 1, cache creation 1.25, cache read
-  0.1, output 5), not on the cumulative cached input, so a cached context does not hand the run over early.
+  0.1, output 5), not on the cumulative cached input, so a cached context does not hand the run over early. The
+  limit is the project's `budgets.max_tokens_per_run` (a project value over the `fanin.yaml` default over the
+  3 000 000 schema default), and the rollover text names that key and the limit it measured.
 - Source: issue #107; runs handed over on cached input they did not pay for. Test:
   `internal/report/transcript_test.go`, `internal/model/usage_test.go`, `internal/sched/handover_facts_test.go`.
   Mark: CHANGES (C-BUDGET).
