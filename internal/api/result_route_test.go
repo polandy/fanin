@@ -47,7 +47,7 @@ func TestResultRoute(t *testing.T) {
 		if strings.Contains(csp, "script-src") || strings.Contains(csp, "'self'") {
 			t.Errorf("Content-Security-Policy = %q, must allow no script and no same-origin load", csp)
 		}
-		if got := resp.Header.Get("X-Content-Type-Options"); got != "nosniff" {
+		if got := resp.Header.Get("X-Content-Type-Options"); got != noSniff {
 			t.Errorf("X-Content-Type-Options = %q, want nosniff", got)
 		}
 		if got := resp.Header.Get("Cache-Control"); got != "no-store" {

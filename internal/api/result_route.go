@@ -52,7 +52,7 @@ func writeResult(w http.ResponseWriter, f model.TaskFile) {
 	h := w.Header()
 	h.Set("Content-Type", resultContentType)
 	h.Set("Content-Security-Policy", resultCSP)
-	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("X-Content-Type-Options", noSniff)
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
