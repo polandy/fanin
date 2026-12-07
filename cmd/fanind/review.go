@@ -102,6 +102,9 @@ func (r *reviews) Clear(ctx context.Context, p config.Project, pr int) error {
 func reviewConfig(p config.Project) (review.Config, error) {
 	cfg := review.Config{Skill: p.ReviewSkill, Model: p.ReviewModel, Timeout: p.ReviewTimeout.Std(),
 		SkipPaths: p.ReviewSkipPaths}
+	if p.VerifyRun != nil {
+		cfg.VerifySkill = p.VerifyRun.Skill
+	}
 	for i, c := range p.ReviewChecks {
 		if c.Kind != config.ReviewCheckRender {
 			return review.Config{}, fmt.Errorf("%w: project %s review_checks[%d] has kind %q; use %s",

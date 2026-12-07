@@ -99,6 +99,8 @@ type Config struct {
 	Render []RenderCheck
 	// SkipPaths are the review_skip_paths patterns; a PR whose files all match gets no run (SCENARIOS OC-17).
 	SkipPaths []string
+	// VerifySkill is the project's verify_run skill; "" (no verify_run) turns the feature map check off (VF-41).
+	VerifySkill string
 }
 
 // Request is the review of one PR of one project.
