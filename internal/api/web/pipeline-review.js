@@ -2,6 +2,7 @@ import { Pipeline } from './pipeline.js';
 import { pipePhone } from './pipeline-phone.js';
 import { pipeNow, pipeQuestion, pipeReduceMotion, pipeSelect, pipeTasks, setPipeTasks } from './pipeline-drawer.js';
 import { ageText, answerPicks, confirmDisarm } from './confirm.js';
+import { pauseText } from './times.js';
 import { captureState, restoreState } from './shell.js';
 import { actionLabel, actionLift, actionRelease, actionResumeProject } from './actions.js';
 import { defaultView, el, focusBack, focusKey, pageTitle, render, route, snap, snapIndex } from './app.js';
@@ -44,7 +45,7 @@ export function needsItems(s) {
   }
   for (const h of s.holds) out.push({ key: 'hold:' + h.id, kind: 'hold', hold: h, task: byId.get(h.fix_task), project: h.project, reason: h.reason });
   for (const p of s.project_info || []) {
-    if (p.paused) out.push({ key: 'paused:' + p.name, kind: 'paused', project: p.name, reason: 'the project is paused' });
+    if (p.paused) out.push({ key: 'paused:' + p.name, kind: 'paused', project: p.name, reason: 'the project is paused', pause: pauseText(p), resumeAt: p.resume_at });
   }
   return out;
 }
@@ -192,7 +193,8 @@ function reviewNow(it) {
   }
   if (it.kind === 'paused') {
     return el('section', { class: 'now why' }, el('h3', {}, 'Now'),
-      el('p', {}, el('b', {}, 'Project ' + it.project + ' is paused.'), ' No new worker starts there until you resume it.'),
+      el('p', {}, el('b', {}, 'Project ' + it.project + ' is paused.'), ' No new worker starts there until you resume it' + (it.resumeAt ? ' or it resumes by itself.' : '.')),
+      it.pause ? el('p', {}, it.pause) : null,
       el('div', { class: 'acts' }, actionResumeProject(it.project)));
   }
   if (!t) {

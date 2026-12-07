@@ -73,6 +73,7 @@ fanin stats rebuild            # re-derive the metrics facts from the event log 
 fanin stats report             # weekly report from the stats API: metrics against targets and the previous window; --range, --project
 fanin stats breakdown          # owner interventions per project; --by kind, --range 24h, --project P, --metric M
 fanin pause alpha              # stop alpha before its next worker; stays stopped until resume
+fanin pause alpha --for 2h     # same, and resume by itself after 2 hours
 fanin resume alpha             # let alpha start workers again
 fanin verify init alpha        # queue the one-time setup task that writes alpha's verify skill; prints its ID
 fanin config reload            # load the config directory again; prints what changed and when it takes effect
@@ -354,6 +355,12 @@ task's question (for example `retry gate`).
 `fanin resume <project>` clears it. Once the pause has stopped the project it stays stopped until you resume it,
 also across a `fanind` restart.
 
+`fanin pause <project> --for 2h` (any Go duration: `90m`, `36h`) pauses with an expiry: the scheduler resumes the
+project at that time and records `project_resumed` with the detail `auto`. A manual `fanin resume` clears the
+expiry, and a `fanind` restart keeps it; an expiry that passed while `fanind` was down resumes the project on start.
+A pause without `--for` has no end. `fanin status` shows `project paused (since T, resume_at T)` in the `open:`
+list, and the web view shows how long the pause has lasted and when it resumes.
+
 ## Verify init
 
 `fanin verify init <project> [--app NAME]` sets up the verify skill of a project that has a `verify_run` block
@@ -610,6 +617,16 @@ Without an `oidc` block the web UI cannot sign in unless a trusted proxy supplie
 `GET /api/v1/snapshot` lists each project in `project_info`: host, forge, worker kind and runtime, `max_parallel`,
 `slots_used` (runs that work), `active_prs` and `parked_prs` (the PR lane, counted apart), whether it is paused, and its colour with `color_source` (`derived` or `override`). A project whose config cannot be
 read, or that left the config, keeps its entry with `error` saying why.
+
+## Terminal client
+
+`fanin tui` opens the terminal client on the alternate screen; it needs a terminal on stdin and stdout and otherwise
+exits with an error that points to `fanin overview` for a one-shot view. `--view inbox|board|pipeline|hosts|errors|help`
+picks the start view (default `inbox`), `--project NAME` filters the lists, `--ascii` draws with ASCII characters;
+`NO_COLOR`, `TERM=dumb` and a locale without UTF-8 drop colour and Unicode too. The terminal must be at least 44
+columns wide. Every key is one lowercase letter, a digit or Enter: `v` opens the views sheet (then `1`-`6`), `?` the
+help, `b` goes back (Esc works too), `q` quits. This first slice has the frame, header, help and views sheet; the
+data views follow.
 
 ## Driving fanin from Claude Code
 

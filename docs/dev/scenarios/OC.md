@@ -345,3 +345,27 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Then: the task still ends idle, and gets a `nothing_off_topic` event naming the subject, plus a warning log. A
   reason that names a subject word logs neither.
 - Source: the same task. Test: `internal/sched/followup_test.go`. Mark: CHANGES.
+
+**OC-47**
+- Given: a PR whose reviews left open blockers over several rounds, and a review that is not ready.
+- Then: the review nudge opens with one checklist (`- [ ] <id> (<class>): <summary> (evidence …; done when …)`) of every
+  open must-fix, critical or description blocker of the PR's ledger across all rounds, closed ones and follow-ups left out, then the latest review comment. The next
+  review gets the same ledger to set each blocker done or open (OC-24), so earlier findings are confirmed or closed,
+  not found again.
+- Source: task `feat(review): bound review loops`. Test: `internal/sched/review_blockers_test.go`. Mark: CHANGES.
+
+**OC-48**
+- Given: the third or a later posted review of a task.
+- Then: the review prompt asks for blockers only: what does not block goes into the blocker block as class
+  `follow-up`, which fanin queues as a follow-up task (OC-28) and which never makes the review not ready. Reviews one
+  and two are asked as before. The round is the task's posted `review_result` count plus one; a failed review does
+  not count.
+- Source: the same task. Test: `internal/review/bounded_test.go`, `cmd/fanind/review_round_test.go`. Mark: CHANGES.
+
+**OC-49**
+- Given: a review comment whose `fanin-findings` or `fanin-blockers` block breaks `internal/review/review.schema.json`
+  (an unknown key, a missing field, a class, layer, severity or status outside its enum).
+- Then: the review is retried once with the schema error in the correction note; a second failure is a
+  `review_failed` whose detail names the block and the schema path (`review of … after 2 tries: … breaks the review
+  schema: …`), counted toward `ReviewAttempts`.
+- Source: the same task. Test: `internal/review/bounded_test.go`. Mark: CHANGES.

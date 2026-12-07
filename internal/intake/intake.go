@@ -233,6 +233,9 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 		}
 	}
 	task := r.task()
+	if err := refuseNamedPredecessor(ctx, tx, r, task.Prompt); err != nil {
+		return "", err
+	}
 	if err := refuseDuplicateFix(ctx, tx, task); err != nil {
 		return "", err
 	}
@@ -370,6 +373,22 @@ func refuseDuplicateFix(ctx context.Context, tx *store.Tx, task model.Task) erro
 			return invalidf("a fix of %s on %s is already queued as task %s; wait for it or cancel it first", strings.Join(checks, ", "),
 				base, t.ID)
 		}
+	}
+	return nil
+}
+
+// refuseNamedPredecessor refuses a text that says it needs an open task of the project that r.After does not name,
+// so the task does not start, find its predecessor missing and ask the owner (SCENARIOS IN-6).
+func refuseNamedPredecessor(ctx context.Context, tx *store.Tx, r TaskRequest, text string) error {
+	tasks, err := tx.ProjectTasks(ctx, r.Project)
+	if err != nil {
+		return err
+	}
+	for _, p := range model.NamedPredecessors(text, tasks) {
+		if p.ID == r.ID || slices.Contains(r.After, p.ID) || strings.TrimSpace(r.Replaces) == string(p.ID) {
+			continue
+		}
+		return invalidf("the text needs task %s (%s), which is still open; queue it with --after %s", p.ID, p.Title, p.ID)
 	}
 	return nil
 }

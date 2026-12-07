@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/model"
@@ -47,6 +48,7 @@ const (
 
 	shapePriority = `{"priority": "high|normal"}`
 	shapeScope    = `{"add": ["<glob>"], "reason": "<text>"}`
+	shapePause    = `{"for": "<duration, e.g. 2h>"}`
 	shapeCIHold   = `{"fix": "<task id>", "reason": "<text>"}`
 
 	shapeVerifyInit = `{"app": "<name>"} or no body`
@@ -102,9 +104,21 @@ func registerOwner(r *Registry) {
 		if err != nil {
 			return wire.Ack{}, err
 		}
-		ok, err := s.cfg.Owner.Pause(r.Context(), p)
+		span, err := pauseSpan(r)
+		if err != nil {
+			return wire.Ack{}, err
+		}
+		var ok bool
+		if span > 0 {
+			ok, err = s.cfg.Owner.PauseFor(r.Context(), p, span)
+		} else {
+			ok, err = s.cfg.Owner.Pause(r.Context(), p)
+		}
 		if !ok {
 			return wire.Ack{Detail: detailAlreadyPaused}, err
+		}
+		if span > 0 {
+			return wire.Ack{Detail: detailPaused + ", resumes after " + span.String()}, err
 		}
 		return wire.Ack{Detail: detailPaused}, err
 	})
@@ -266,6 +280,25 @@ func ciHold(s *Server, r *http.Request) (wire.Ack, error) {
 	}
 	id, err := s.cfg.Owner.AddCIHold(r.Context(), p, model.TaskID(req.Fix), req.Reason)
 	return wire.Ack{Detail: detailCIHold + id}, err
+}
+
+// pauseSpan reads the optional pause body; zero means no expiry.
+func pauseSpan(r *http.Request) (time.Duration, error) {
+	var req wire.PauseRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		if errors.Is(err, io.EOF) {
+			return 0, nil
+		}
+		return 0, &bodyError{shape: shapePause, err: err}
+	}
+	if req.For == "" {
+		return 0, nil
+	}
+	span, err := time.ParseDuration(req.For)
+	if err != nil || span <= 0 {
+		return 0, &bodyError{shape: shapePause, err: fmt.Errorf("for %q is no duration above zero; use e.g. 2h or 90m", req.For)}
+	}
+	return span, nil
 }
 
 // bodyError is a request body that is no JSON of the expected shape.
