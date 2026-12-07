@@ -787,3 +787,28 @@ func TestVerifyPostedTextPassesTheRedactionFilter(t *testing.T) {
 		t.Errorf("description %q is not filtered", d)
 	}
 }
+
+// see SCENARIOS VF-39: the forge gets the generic status line and the evidence link, never a reason or file.
+func TestVF39ForgeNeverReceivesEvidence(t *testing.T) {
+	const reason = "checkout button dead after the cart empties"
+	r := newRig(t)
+	r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
+		r.writeRun(`{"verdict":"fail","reasons":["`+reason+`"]}`, r.manifest(entry{"login/shot.png", "screenshot", vFeature}))
+		return runtime.Result{Stdout: []byte(vOKJSON)}, nil
+	}
+	if _, err := r.verify(); err != nil {
+		t.Fatal(err)
+	}
+	want := []forge.Status{{Repo: vRepo, SHA: vHead, Context: gate.VerifyContext, State: forge.StatusFailure,
+		Description: verify.DescriptionFail, TargetURL: r.req.EvidenceURL}}
+	if diff := cmp.Diff(want, r.forge.statuses); diff != "" {
+		t.Errorf("statuses (-want +got):\n%s", diff)
+	}
+	for _, st := range r.forge.statuses {
+		for _, leak := range []string{reason, "shot.png", vFeature, "evidence of"} {
+			if strings.Contains(st.Description+st.TargetURL, leak) {
+				t.Errorf("status %+v leaks %q to the forge", st, leak)
+			}
+		}
+	}
+}
