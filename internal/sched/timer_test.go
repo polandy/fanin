@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -242,51 +243,71 @@ func TestStopIsNoFailure(t *testing.T) {
 
 func background() runtime.RunEvent { return runtime.RunEvent{Type: runtime.RunEventBackground} }
 
-func TestStallSparesOwnBackgroundWork(t *testing.T) {
-	t.Run("AW-29_idle_on_own_background_work_past_stall_after_is_not_stalled", func(t *testing.T) {
-		h := newHarness(t, testConfig())
-		h.start()
-		run := h.startOwner("a1")
-		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventWorking})
-		h.send(run.Worker.Agent, background())
-		for range 3 {
-			h.advance(stallAfter)
-		}
-		if got := h.run(run.ID); got.State != model.RunWorking || got.Budget.Stalls != 0 {
-			t.Fatalf("run = %s with %d stalls, want working with none", got.State, got.Budget.Stalls)
-		}
-		if got := h.rt.sent(run.Worker.Agent); len(got) != 0 {
-			t.Errorf("prompts = %q, want no nudge while its own background work runs", got)
-		}
-		if due, ok := h.timers("a1")[TimerStall]; !ok || !due.After(h.clk.Now()) {
-			t.Errorf("stall timer = %v (armed %t), want one after %v", due, ok, h.clk.Now())
-		}
-		if !strings.Contains(h.logs.String(), "stall spared: own background work") {
-			t.Errorf("logs lack the spared line:\n%s", h.logs)
-		}
-	})
+// grewBackground is the event of a background hold whose pane output changed.
+func grewBackground() runtime.RunEvent {
+	return runtime.RunEvent{Type: runtime.RunEventBackground, Grew: true}
+}
 
-	t.Run("AW-29_background_hold_stalls_after_180_min", func(t *testing.T) {
+func TestStallSparesOwnBackgroundWork(t *testing.T) {
+	t.Run("AW-29_growing_background_output_keeps_the_run_alive_past_180_min", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].WorkerTimeout = config.Duration(4 * BGFooterMax)
 		cfg.Projects[0].WorkerMaxWall = config.Duration(4 * BGFooterMax)
 		h := newHarness(t, cfg)
 		h.start()
 		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventWorking})
 		h.send(run.Worker.Agent, background())
-		for range int(BGFooterMax/stallAfter) - 1 {
-			h.advance(stallAfter)
+		for range 4 * int(BGFooterMax/stallAfter) {
+			h.advance(stallAfter / 2)
+			h.send(run.Worker.Agent, grewBackground())
 		}
+		if got := h.run(run.ID); got.State != model.RunWorking || got.Budget.Stalls != 0 {
+			t.Fatalf("run = %s with %d stalls, want working with none", got.State, got.Budget.Stalls)
+		}
+		if got := h.rt.sent(run.Worker.Agent); len(got) != 0 {
+			t.Errorf("prompts = %q, want no nudge while its background output grows", got)
+		}
+	})
+
+	t.Run("AW-29_silent_background_output_stalls_after_stall_after_and_names_what_it_saw", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventWorking})
+		h.send(run.Worker.Agent, background())
+		h.advance(stallAfter - time.Second)
 		if got := h.run(run.ID); got.Budget.Stalls != 0 {
-			t.Fatalf("run before %v = %s with %d stalls, want none", BGFooterMax, got.State, got.Budget.Stalls)
+			t.Fatalf("run before stall_after = %s with %d stalls, want none", got.State, got.Budget.Stalls)
 		}
-		h.advance(stallAfter)
-		if got := h.run(run.ID); got.State != model.RunStalled || got.Budget.Stalls != 1 {
-			t.Errorf("run after %v = %s with %d stalls, want stalled with one", BGFooterMax, got.State,
-				got.Budget.Stalls)
+		h.advance(time.Second)
+		got := h.run(run.ID)
+		if got.State != model.RunStalled || got.Budget.Stalls != 1 {
+			t.Fatalf("run = %s with %d stalls, want stalled with one", got.State, got.Budget.Stalls)
+		}
+		want := "stalled: no heartbeat for 10m0s; background work held it, its pane output did not change for 10m0s"
+		if d := h.events("a1", model.EventRunState); !slices.Contains(d, want) {
+			t.Errorf("run_state details = %q, want one %q", d, want)
 		}
 		if got := h.nudged(run.Worker.Agent, 1); !cmp.Equal(got, []string{nudgeText(t, prompt.NudgeStall)}) {
 			t.Errorf("prompts = %q, want the stall nudge", got)
+		}
+	})
+
+	t.Run("AW-29_a_project_stall_after_sets_the_silent_window", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].StallAfter = config.Duration(2 * stallAfter)
+		h := newHarness(t, cfg)
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, background())
+		h.advance(2*stallAfter - time.Second)
+		if got := h.run(run.ID); got.Budget.Stalls != 0 {
+			t.Fatalf("run before 2 stall_after = %s with %d stalls, want none", got.State, got.Budget.Stalls)
+		}
+		h.advance(time.Second)
+		if got := h.run(run.ID); got.Budget.Stalls != 1 {
+			t.Errorf("run after 2 stall_after has %d stalls, want 1", got.Budget.Stalls)
 		}
 	})
 
@@ -295,7 +316,7 @@ func TestStallSparesOwnBackgroundWork(t *testing.T) {
 		h.start()
 		run := h.startOwner("a1")
 		h.send(run.Worker.Agent, background())
-		h.advance(stallAfter)
+		h.advance(stallAfter / 2)
 		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventWorking})
 		h.advance(stallAfter)
 		if got := h.run(run.ID); got.State != model.RunStalled || got.Budget.Stalls != 1 {

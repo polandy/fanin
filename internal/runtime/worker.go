@@ -122,7 +122,8 @@ const (
 	RunEventDialog         RunEventType = "dialog"
 	RunEventStalled        RunEventType = RunEventType(model.RunStalled)
 	RunEventAnsweredInPane RunEventType = "answered_in_pane"
-	// RunEventBackground says the idle agent is held by its own live background work, once per hold (AW-29).
+	// RunEventBackground says the idle agent is held by its own live background work: once at the start of the hold
+	// and again, with Grew, whenever the pane output changes (AW-29).
 	RunEventBackground RunEventType = "background"
 	// RunEventUnreachable is the last event when the runtime cannot be read or driven; Err says why.
 	RunEventUnreachable RunEventType = "unreachable"
@@ -160,6 +161,8 @@ type RunEvent struct {
 	// LastWords (input box and footer dropped) and Tail are set on RunEventIdle and RunEventStalled.
 	LastWords string
 	Tail      string
+	// Grew is set on RunEventBackground when the pane output changed since the last look (AW-29).
+	Grew bool
 	// BGFooter is set on RunEventIdle when a live background footer outlasted the adapter's hold (SCENARIOS AW-11).
 	BGFooter bool
 	// Unsent is set on RunEventIdle and RunEventStalled while fanin's text sits unsent in the input box (AW-48).
