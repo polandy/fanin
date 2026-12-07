@@ -255,9 +255,9 @@ func (r *idleRig) checkWaits() {
 	}
 }
 
-// see SCENARIOS SQ-23
+// see SCENARIOS SQ-27
 func TestIdlePassWritesNothing(t *testing.T) {
-	t.Run("SQ-23_a_pass_over_an_unchanged_state_writes_nothing", func(t *testing.T) {
+	t.Run("SQ-27_a_pass_over_an_unchanged_state_writes_nothing", func(t *testing.T) {
 		r := idleFixture(t)
 		r.fixedPoint()
 		r.checkWaits()
@@ -271,9 +271,9 @@ func TestIdlePassWritesNothing(t *testing.T) {
 	})
 }
 
-// see SCENARIOS SQ-24
+// see SCENARIOS SQ-28
 func TestIdlePassBoundedOverTime(t *testing.T) {
-	t.Run("SQ-24_an_idle_hour_writes_only_the_listed_periodic_writes", func(t *testing.T) {
+	t.Run("SQ-28_an_idle_hour_writes_only_the_listed_periodic_writes", func(t *testing.T) {
 		r := idleFixture(t)
 		r.fixedPoint()
 		r.wc.Mark(t, r.st)

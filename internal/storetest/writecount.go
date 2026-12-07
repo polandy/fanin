@@ -17,7 +17,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// WriteCount counts the write transactions, changed rows, events and Changed signal of a store (SCENARIOS SQ-22).
+// WriteCount counts the write transactions, changed rows, events and Changed signal of a store (SCENARIOS SQ-26).
 type WriteCount struct {
 	db *sql.DB
 

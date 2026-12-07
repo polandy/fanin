@@ -69,9 +69,9 @@ func TestFaults(t *testing.T) {
 	})
 }
 
-// see SCENARIOS SQ-22
+// see SCENARIOS SQ-26
 func TestWriteCount(t *testing.T) {
-	t.Run("SQ-22_counts_the_transactions_rows_events_and_signal_of_a_write", func(t *testing.T) {
+	t.Run("SQ-26_counts_the_transactions_rows_events_and_signal_of_a_write", func(t *testing.T) {
 		clk := clock.NewManual(time.Unix(0, 0))
 		path := storetest.Path(t)
 		wc := storetest.NewWriteCount(t, path)

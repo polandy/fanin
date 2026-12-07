@@ -239,3 +239,34 @@ func (findingBroken) FindingCounts(context.Context) ([]store.FindingCount, error
 func newRecorder() *httptest.ResponseRecorder { return httptest.NewRecorder() }
 
 func newGet() *http.Request { return httptest.NewRequest(http.MethodGet, "/metrics", nil) }
+
+// TestMetricsSuppressedSQ22: see SCENARIOS SQ-22. fanin_events_suppressed_total counts the events the store's write
+// budget dropped per type, with a zero series for every other observation type.
+func TestMetricsSuppressedSQ22(t *testing.T) {
+	st := openStore(t)
+	const extra = 7
+	transition(t, st, func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: projAlpha, Title: "t", Shape: model.ShapePR}); err != nil {
+			return err
+		}
+		for range model.ObservationEventLimit + extra {
+			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventQueueWaiting, Project: projAlpha, TaskID: "t1",
+				Detail: "x", Attrs: model.Attrs{model.AttrKind: string(model.AllWaitKinds[0])}}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	rec := httptest.NewRecorder()
+	metrics.Handler(st, nil, metrics.WithSuppressed(st.SuppressedCounts)).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	for _, want := range []string{"# TYPE fanin_events_suppressed_total counter",
+		`fanin_events_suppressed_total{type="queue_waiting"} 7`, `fanin_events_suppressed_total{type="progress"} 0`} {
+		if !hasLine(body, want) {
+			t.Errorf("metrics lack %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, `fanin_events_suppressed_total{type="task_state"}`) {
+		t.Error("metrics list task_state as suppressed; want only observation types")
+	}
+}

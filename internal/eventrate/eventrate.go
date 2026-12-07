@@ -19,8 +19,11 @@ import (
 // Interval is how often Run evaluates the rates.
 const Interval = time.Minute
 
-// notifyState is the dedup state of a notice; the key names the type.
-const notifyState = "rate-exceeded"
+// NoteState is the dedup state of the alarm; NoteKey names the type.
+const NoteState = "rate-exceeded"
+
+// NoteKey is the dedup key of the alarm on event type typ, shared with the store's write budget (SCENARIOS SQ-23).
+func NoteKey(typ model.EventType) string { return "event-rate/" + string(typ) }
 
 // Source is the part of the store a Watcher reads and writes.
 type Source interface {
@@ -102,7 +105,7 @@ func (w *Watcher) alarm(ctx context.Context, r store.EventRate, since time.Time,
 	}
 	detail := fmt.Sprintf("%s: %d events in %s (limit %d); %s", r.Type, r.Count, window, w.cfg.MaxPerType, src)
 	note := notify.Note{Project: top.Project, TaskID: top.TaskID, Text: "event rate exceeded: " + detail,
-		Priority: notify.PriorityHigh, Key: "event-rate/" + string(r.Type), State: notifyState}
+		Priority: notify.PriorityHigh, Key: NoteKey(r.Type), State: NoteState}
 	if err := w.out.Notify(ctx, note); err != nil {
 		w.log.ErrorContext(ctx, "eventrate: notice failed", "type", r.Type, "project", top.Project, "task_id", top.TaskID, "err", err)
 	}
