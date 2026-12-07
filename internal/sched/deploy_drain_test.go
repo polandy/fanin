@@ -12,13 +12,15 @@ import (
 // deployDrainSpan is how long the drains of these tests last.
 const deployDrainSpan = 2 * time.Hour
 
-// startDeployDrain starts a deploy drain of deployDrainSpan at the clock's now.
+// startDeployDrain starts a deploy drain of deployDrainSpan at the clock's now and waits until a loop step that
+// began after it has seen it.
 func (h *harness) startDeployDrain() {
 	h.t.Helper()
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.StartDeployDrain(ctx, deployDrainSpan)
 		return err
 	})
+	h.quiet()
 }
 
 // see SCENARIOS DP-18
