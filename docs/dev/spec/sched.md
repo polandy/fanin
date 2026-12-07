@@ -286,8 +286,8 @@ Any message the runtime reports unsent (`ErrNotSubmitted`) gets one more Enter, 
 An idle or stalled worker whose tail shows fanin's text left in the input box gets one Enter per watch and keeps
 its run before any ladder step; a failed Enter or text still there takes the ladder (AW-44). The runtime's
 `Unsent` flag or a paste placeholder in the tail says so (AW-48). A worker that stopped without a result and is
-blocked anyway (`message not submitted` or `no status`) records `resume` on its `task_state`, so the owner question
-recommends resume, never cancel (AW-48).
+blocked anyway with unsent input (`message not submitted`) records `resume` on its `task_state`, so the owner
+question recommends resume, never cancel (AW-48).
 
 - **Stall (AW-10).** The first stall of a run gets one `nudge-stall` (`StallNudges`). The next stall hands the run
   over to a fresh run ([handover](handover.md)), or moves the task to `needs_owner` once it has used
@@ -303,7 +303,7 @@ recommends resume, never cancel (AW-48).
   4. The task moves to `needs_owner` with `blocked <agent>: no status; unpushed: <commits|none|unknown>; tail:
      <last words>`. Its timers are disarmed, and the pane stays open.
      The question recommends `resume` when the task has a PR, commits are unpushed or unknown, or the tail shows unsent
-     input, else `cancel` (AW-48).
+     input, else `cancel` (AW-49).
 
   A run that ends without `fanin_report` or `result.json` takes the same path: its worker goes idle unreported.
 - **Tail (AW-12).** Each `idle` or quiet `stalled` event stores its `Tail` on the run (`Tx.SetRunTail`), and the
