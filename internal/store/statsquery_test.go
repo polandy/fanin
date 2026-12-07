@@ -120,3 +120,26 @@ func TestStatsDataUnreadableSF19(t *testing.T) {
 		})
 	}
 }
+
+// TestStatsDataInterventionsOA52 covers SCENARIOS OA-52: StatsData reads the owner_intervened events of the window.
+func TestStatsDataInterventionsOA52(t *testing.T) {
+	ctx := context.Background()
+	s, clk := newStore(t)
+	createTasks(t, s, "t1")
+	for _, kind := range []string{model.InterventionTaskResume, model.InterventionHoldAdd} {
+		clk.Advance(time.Minute)
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventOwnerIntervened, Project: project, TaskID: "t1",
+				Attrs: model.Attrs{model.AttrKind: kind}})
+			return err
+		})
+	}
+	got, err := s.StatsData(ctx, t0.Add(time.Minute), t0.Add(2*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []stats.InterventionRow{{TaskID: "t1", Project: project, Kind: model.InterventionHoldAdd, At: t0.Add(2 * time.Minute)}}
+	if d := cmp.Diff(want, got.Interventions); d != "" {
+		t.Errorf("interventions (-want +got):\n%s", d)
+	}
+}

@@ -69,6 +69,7 @@ fanin hold lift h1             # lift a hold after the cause is fixed
 fanin hold add ci --project alpha --fix t5 --reason "CI job timeout"  # main is red, no ci hold: t5 fixes it
 fanin hold fix h1 t7           # the ci hold h1 waits for t7's merge, an existing task, instead of its fix task
 fanin stats rebuild            # re-derive the metrics facts from the event log and the ledger; prints the counts
+fanin stats breakdown          # owner interventions per project; --by kind, --range 24h, --project P, --metric M
 fanin pause alpha              # stop alpha before its next worker; stays stopped until resume
 fanin resume alpha             # let alpha start workers again
 fanin verify init alpha        # queue the one-time setup task that writes alpha's verify skill; prints its ID
@@ -744,6 +745,10 @@ itself once per day. Event pruning, once enabled, never deletes an event the sta
 The owner reads the numbers through `GET /api/v1/stats/summary`, `series`, `breakdown` and `tasks` with
 `range=today|1h|12h|24h|2d|7d|30d` (rolling windows ending now, UTC). `GET /api/v1/stats/health` shows whether the
 facts are behind the event log, out of date or missing prices; `fanin stats rebuild` fixes stale facts.
+Each owner workaround (hold add, lift or fix, task resume, cancel with a replacement, scope --add, expedite, an answer
+that is not the recommended option) is logged as an `owner_intervened` event with a kind key; the metric
+`owner_interventions` counts them, and `fanin stats breakdown --by kind` (or `--by project`) shows how often each
+workaround was needed. Answers and steps by fanin itself are not counted.
 Details: `docs/dev/spec/stats.md`.
 
 ## Worktrees and logs

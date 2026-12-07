@@ -49,8 +49,10 @@ func (s *Service) CancelWith(ctx context.Context, id, replacement model.TaskID, 
 	var asked []askedQuestion
 	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		var err error
-		asked, err = cancelTx(ctx, tx, id, replacement, reason, cascade)
-		return err
+		if asked, err = cancelTx(ctx, tx, id, replacement, reason, cascade); err != nil || replacement == "" {
+			return err
+		}
+		return interveneTask(ctx, tx, id, model.InterventionTaskCancelReplace)
 	})
 	if err != nil {
 		return fmt.Errorf("owner: cancel task %q: %w", id, err)
