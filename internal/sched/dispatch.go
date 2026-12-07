@@ -93,8 +93,7 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 			boolOrder(b.OwnerTask)-boolOrder(a.OwnerTask),
 			boolOrder(overlap[a.ID])-boolOrder(overlap[b.ID]), laneOrder(a, b))
 	})
-	var ceiling model.TaskID
-	queue := laneQueue{s: s}
+	ceiling, queue := model.TaskID(""), laneQueue{s: s}
 	for _, t := range ready {
 		if _, ok := s.picking[t.ID]; ok {
 			continue
