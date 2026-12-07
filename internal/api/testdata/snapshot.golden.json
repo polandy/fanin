@@ -141,6 +141,7 @@
   "questions": [
     {
       "id": "q1",
+      "state": "open",
       "task_id": "t2",
       "run_id": "",
       "project": "beta",

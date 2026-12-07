@@ -115,7 +115,7 @@ func TestReconcile(t *testing.T) {
 		r.report(run, donePR)
 		r.until(func() bool { return r.loopOf("a1").Gate != nil })
 		r.tx(func(ctx context.Context, tx *store.Tx) error {
-			return tx.CreateRun(ctx, model.Run{ID: RunID("a1", 2), TaskID: "a1", Number: 2, Slot: run.Slot,
+			return tx.CreateRun(ctx, model.Run{ID: RunID("a1", 2), TaskID: "a1", Number: 2,
 				Branch: run.Branch, Token: "t2", State: model.RunReported})
 		})
 		r.disarmTimers("a1", gateTimer)

@@ -1103,6 +1103,18 @@ func TestScopeRoute(t *testing.T) {
 	})
 }
 
+// see SCENARIOS SC-17
+func TestQuestionDTOState(t *testing.T) {
+	open := model.OwnerQuestion{ID: "q1"}
+	if got := questionDTO(open).State; got != wire.QuestionOpen {
+		t.Errorf("state of an open question = %q, want %q", got, wire.QuestionOpen)
+	}
+	closed := model.OwnerQuestion{ID: "q2", Answer: model.ScopeWiden, AnsweredBy: model.AnsweredByFanin}
+	if got := questionDTO(closed).State; got != wire.QuestionAnswered {
+		t.Errorf("state of a closed question = %q, want %q", got, wire.QuestionAnswered)
+	}
+}
+
 // see SCENARIOS DP-17, DP-19
 func TestDeployDrainRoute(t *testing.T) {
 	ctx := context.Background()
