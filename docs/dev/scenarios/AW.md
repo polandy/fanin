@@ -261,8 +261,11 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   nudge, however long the hold lasts. Output that stays silent for the project's `stall_after` stalls the run and
   climbs the ladder; the detail names it: `stalled: no heartbeat for <stall_after>; background work held it, its
   pane output did not change for <d>`. The worker timeout still spares a hold for `BGFooterMax` (180 min) without
-  output growth. Once the worker works again or the footer is gone, the stall path runs as before. A project whose
-  commands stay silent for long sets a larger `stall_after` in its project file.
+  output growth. A stall the timer spares for live background work (growing output, a lease, a working child
+  process) writes one progress event with the reason (`stall spared: bg`, `stall spared: <signal>`), so the stuck
+  budget, WD-13 and the progress invariant count it as progress. That event does not move the stall clock: silent
+  output still stalls one `stall_after` after the spare. Once the worker works again or the footer is gone, the stall path runs as before. A
+  project whose commands stay silent for long sets a larger `stall_after` in its project file.
 - Source: workers blocked as stalled while their own `--repeat-each` runs went on; rollovers over 7 days
   (11x `stalled: bg-shell`, 6x `no heartbeat 30m`) in a project whose e2e runs take over 30 min. Test:
   `internal/sched/timer_test.go`, `internal/runtime/herdr/observe_test.go`,

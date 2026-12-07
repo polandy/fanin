@@ -589,3 +589,17 @@
   for tokens, "within noise" under 5% and "too few runs" when `too_little_data` is set, and the project mix. Without a
   marker it says so; a failed read stays inside the card and the rest of the page shows.
 - Source: the metrics dashboard mockup. Test: `scripts/render/stats.test.js`. Mark: CHANGES (metrics M12).
+
+**UI-R25**
+- The web UI opens with the splash of [web-splash](../spec/web-splash.md): a `position: fixed` overlay (`#splash`, states
+  only through `data-phase` wait, settle, done) over the app, which renders below it into its final layout. A snapshot
+  within 120 ms shows no splash; later it closes (620 ms outro, ended after 1200 ms at the latest even without
+  `animationend`) and shows the amber merge dot. A snapshot that hangs 3000 ms hands over to `main[aria-busy]` with
+  "Loading the snapshot…"; a snapshot error ends the splash at once, so the first-load notice shows; a click, tap or key
+  ends it in the same tick. Under `prefers-reduced-motion` the splash is a static logo with the dot and the caption, no
+  animation and no outro. The overlay uses the tokens `--bg`, `--mark` and `--brand-amber` in light and dark, makes no
+  request of its own, breaks no content security policy, and shifts no layout (CLS 0 from the snapshot to done). Without
+  `app.js` a CSS fuse hides it after 4 s. It exists once per page load.
+- Source: owner's choice P1 of 2026-12-03. Test: `scripts/render/splash-controller.test.js` (every transition with a manual
+  clock), `scripts/render/splash.test.js` (the end frame in light, dark and on the phone with pixel reads, reduced motion,
+  CLS, fuse). Mark: CHANGES (new).

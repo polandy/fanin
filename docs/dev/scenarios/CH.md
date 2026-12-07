@@ -102,7 +102,8 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Given: a gating task with a red verdict that needs a fix nudge, and no free slot.
 - Then: the task stays in `gating` and its gate is read again; no queued new task takes the slot that frees first, the
   returning task does, and it goes `running`. A fix-lane task returns through the extra slot. The wait appends one
-  `slot_wait_started` event, not one per re-poll (SF-29).
+  `slot_wait_started` event with the reason `ready task skipped: no slot` and logs `ready task skipped` once
+  (`reason_class` `self`, event `a slot frees`) for WD-13/WD-14, not once per re-poll (SF-29).
 - Source: owner decision 2026-12-03. Test: `internal/sched/slots_gating_test.go`. Mark: CHANGES (ADR-0004).
 
 **CH-11**
