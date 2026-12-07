@@ -38,7 +38,7 @@ func (s *Store) StatsData(ctx context.Context, from, to time.Time) (stats.Data, 
 	if d.CI, err = scanAll(rows, scanCIRow); err != nil {
 		return stats.Data{}, fmt.Errorf("store: read the CI runs: %w", err)
 	}
-	rows, err = s.db.QueryContext(ctx, `SELECT task_id, project, COALESCE(json_extract(attrs, '$.kind'), ''), at FROM events
+	rows, err = s.db.QueryContext(ctx, `SELECT task_id, project, COALESCE(CASE WHEN json_valid(attrs) THEN json_extract(attrs, '$.kind') END, ''), at FROM events
 		WHERE type = ? AND at > ? AND at <= ? ORDER BY seq`, string(model.EventOwnerIntervened), toDB(from), toDB(to))
 	if err != nil {
 		return stats.Data{}, fmt.Errorf("store: read the owner interventions: %w", err)
@@ -46,8 +46,9 @@ func (s *Store) StatsData(ctx context.Context, from, to time.Time) (stats.Data, 
 	if d.Interventions, err = scanAll(rows, scanInterventionRow); err != nil {
 		return stats.Data{}, fmt.Errorf("store: read the owner interventions: %w", err)
 	}
-	rows, err = s.db.QueryContext(ctx, `SELECT task_id, project, type, json_extract(attrs, '$.arbiter_agreed'), at FROM events
-		WHERE (type = ? AND json_extract(attrs, '$.arbiter') = ? OR type = ? AND json_extract(attrs, '$.arbiter_agreed') IS NOT NULL)
+	rows, err = s.db.QueryContext(ctx, `SELECT task_id, project, type, CASE WHEN json_valid(attrs) THEN json_extract(attrs, '$.arbiter_agreed') END, at FROM events
+		WHERE CASE WHEN json_valid(attrs) THEN (type = ? AND json_extract(attrs, '$.arbiter') = ?
+			OR type = ? AND json_extract(attrs, '$.arbiter_agreed') IS NOT NULL) ELSE 0 END
 		AND at > ? AND at <= ? ORDER BY seq`, string(model.EventQuestionAsked), model.AttrTrue,
 		string(model.EventQuestionAnswered), toDB(from), toDB(to))
 	if err != nil {

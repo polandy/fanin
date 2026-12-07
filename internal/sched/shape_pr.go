@@ -190,6 +190,8 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 	}
 	if res.Verdict == gate.Red {
 		v.Red = res.Failed
+		res.RedKey = s.redKey(ctx, p, run, v.PR, res)
+		v.Cause = res.RedKey
 		repeated, parked, err := s.repeatRed(ctx, p, run, v.PR, res)
 		if err != nil {
 			return err

@@ -420,3 +420,48 @@ const (
 	laterLabel = "later"
 	nowLabel   = "now"
 )
+
+// TestInvalidEventAttrsDoNotBlockAnswers: an events row whose attrs are not JSON (empty, legacy text) must not
+// abort the json_extract lookups behind answering a question and behind the stats arbiter read.
+func TestInvalidEventAttrsDoNotBlockAnswers(t *testing.T) {
+	for _, bad := range []string{"", "not json", "{broken"} {
+		t.Run("attrs_"+bad, func(t *testing.T) {
+			s, _ := newStore(t)
+			ctx := context.Background()
+			createTasks(t, s, "t1")
+			for _, typ := range []model.EventType{model.EventQuestionAsked, model.EventQuestionAnswered, model.EventOwnerIntervened, model.EventReviewResult} {
+				if _, err := s.db.ExecContext(ctx, `INSERT INTO events (type, project, task_id, run_id, at, detail, from_state,
+					to_state, actor, attrs) VALUES (?, ?, 't1', '', ?, '', '', '', '', ?)`, string(typ), project, toDB(t0), bad); err != nil {
+					t.Fatal(err)
+				}
+			}
+			q := question("t1")
+			q.Arbiter = true
+			var id string
+			mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+				var err error
+				id, err = tx.AskQuestion(ctx, q)
+				return err
+			})
+			mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+				return tx.AnswerQuestion(ctx, id, nowLabel, model.AnsweredByOwner)
+			})
+			var agreed string
+			if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(json_extract(attrs, '$.arbiter_agreed'), '') FROM events
+				WHERE type = ? AND json_valid(attrs) AND json_extract(attrs, '$.arbiter_agreed') IS NOT NULL`,
+				string(model.EventQuestionAnswered)).Scan(&agreed); err != nil {
+				t.Fatal(err)
+			}
+			if agreed != "true" {
+				t.Errorf("arbiter_agreed = %q, want \"true\": the arbiter flag was not read", agreed)
+			}
+			got, err := s.StatsData(ctx, t0.Add(-time.Hour), t0.Add(time.Hour))
+			if err != nil {
+				t.Fatalf("StatsData with invalid attrs: %v", err)
+			}
+			if len(got.Arbiter) == 0 {
+				t.Errorf("arbiter rows empty, want the arbiter question and its answer")
+			}
+		})
+	}
+}

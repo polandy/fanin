@@ -1173,6 +1173,95 @@ paths:
           $ref: '#/components/responses/Error400'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/stats/markers:
+    get:
+      summary: List the change markers
+      description: >-
+        The release, config and manual markers the before/after compare is made around, oldest first; all of them, or those inside `range` (SCENARIOS SF-38).
+      operationId: get_stats_markers
+      x-fanin-auth: read
+      parameters:
+        - name: range
+          in: query
+          required: false
+          description: 'today, 1h, 12h, 24h, 2d, 7d or 30d: only the markers inside that rolling window; without it all markers up to now. Any other value is a 400.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsMarkers'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '500':
+          $ref: '#/components/responses/Error500'
+    post:
+      summary: Set a change marker
+      description: >-
+        Sets a marker for the before/after compare; fanind sets release and config markers itself. The kind defaults to manual and the time to now; an unknown kind, an empty or over-long label or a bad time is a 400 (SCENARIOS SF-38).
+      operationId: post_stats_markers
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatsMarkerRequest'
+      responses:
+        '201':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsMarker'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/stats/compare:
+    get:
+      summary: Every stats metric before and after a marker
+      description: >-
+        Each metric over two windows of equal length that meet at the marker, with the samples of both sides, a too_little_data flag below the configured minimum sample and the project mix of both sides. A marker younger than the window shrinks both sides to its age; a marker that has not yet passed is a 400 (SCENARIOS SF-39).
+      operationId: get_stats_compare
+      x-fanin-auth: read
+      parameters:
+        - name: marker
+          in: query
+          required: true
+          description: 'The ID of a marker from GET /api/v1/stats/markers; an unknown one is a 404, a non-number a 400.'
+          schema:
+            type: integer
+        - name: window
+          in: query
+          required: false
+          description: '1h, 12h, 24h, 2d, 7d or 30d: the length of each side. Default 7d; any other value is a 400.'
+          schema:
+            type: string
+        - name: project
+          in: query
+          required: false
+          description: 'Narrow to one project; empty is all projects.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsCompare'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/stats/breakdown:
     get:
       summary: One stats metric per project, host or model
@@ -3492,7 +3581,7 @@ components:
       type: object
       description: >-
         StatsSeries is one measure per hour (ranges up to 2d) or per UTC day (SCENARIOS SF-20).
-      required: [metric, unit, range, project, bucket, from, to, points]
+      required: [metric, unit, range, project, bucket, from, to, points, markers]
       properties:
         metric:
           type: string
@@ -3515,6 +3604,140 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StatsPoint'
+        markers:
+          type: array
+          description: 'Markers are the change markers inside the window, oldest first (SCENARIOS SF-38).'
+          items:
+            $ref: '#/components/schemas/StatsMarker'
+    StatsMarker:
+      type: object
+      description: >-
+        StatsMarker is a change marker: a release, a behaviour config change or a manual note (SCENARIOS SF-38).
+      required: [id, at, kind, label]
+      properties:
+        id:
+          type: integer
+          format: int64
+        at:
+          type: string
+          format: date-time
+        kind:
+          type: string
+          description: 'Kind is release, config or manual.'
+        label:
+          type: string
+    StatsMarkers:
+      type: object
+      description: >-
+        StatsMarkers is the answer of GET /api/v1/stats/markers, oldest first.
+      required: [markers]
+      properties:
+        markers:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsMarker'
+    StatsMarkerRequest:
+      type: object
+      description: >-
+        StatsMarkerRequest is the body of POST /api/v1/stats/markers; the time is RFC 3339 and defaults to now, the kind to manual.
+      required: [at, kind, label]
+      properties:
+        at:
+          type: string
+        kind:
+          type: string
+        label:
+          type: string
+    StatsCompareWindow:
+      type: object
+      description: >-
+        StatsCompareWindow is one side of a compare: the span (from, to].
+      required: [from, to]
+      properties:
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+    StatsCompareSide:
+      type: object
+      description: >-
+        StatsCompareSide is a measure on one side of a marker.
+      required: [value, samples, usd_eq]
+      properties:
+        value:
+          type: number
+          nullable: true
+        samples:
+          type: integer
+        usd_eq:
+          type: number
+          nullable: true
+    StatsCompareMetric:
+      type: object
+      description: >-
+        StatsCompareMetric is a measure before and after the marker (SCENARIOS SF-39).
+      required: [metric, unit, lower_is_better, before, after, change, too_little_data]
+      properties:
+        metric:
+          type: string
+        unit:
+          type: string
+        lower_is_better:
+          type: boolean
+        before:
+          $ref: '#/components/schemas/StatsCompareSide'
+        after:
+          $ref: '#/components/schemas/StatsCompareSide'
+        change:
+          type: number
+          nullable: true
+          description: 'Change is (after - before) / |before|; null when a side is too small or before is 0.'
+        too_little_data:
+          type: boolean
+    StatsCompareProject:
+      type: object
+      description: >-
+        StatsCompareProject is how many tasks of a project finished on each side: the project mix.
+      required: [project, before, after]
+      properties:
+        project:
+          type: string
+        before:
+          type: integer
+        after:
+          type: integer
+    StatsCompare:
+      type: object
+      description: >-
+        StatsCompare is every measure before and after a marker over two windows of equal length.
+      required: [marker, window, span_seconds, project, min_sample, before, after, metrics, projects]
+      properties:
+        marker:
+          $ref: '#/components/schemas/StatsMarker'
+        window:
+          type: string
+          description: 'Window is the requested span; span_seconds is the span used, shorter for a marker younger than the window.'
+        span_seconds:
+          type: integer
+          format: int64
+        project:
+          type: string
+        min_sample:
+          type: integer
+        before:
+          $ref: '#/components/schemas/StatsCompareWindow'
+        after:
+          $ref: '#/components/schemas/StatsCompareWindow'
+        metrics:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsCompareMetric'
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsCompareProject'
     StatsGroup:
       type: object
       description: >-
