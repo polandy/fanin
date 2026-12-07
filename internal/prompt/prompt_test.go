@@ -169,6 +169,22 @@ func TestPrompt(t *testing.T) {
 		}
 	})
 
+	t.Run("AF-4_the_analysis_prompts_ask_for_one_file_result_and_no_repo_output", func(t *testing.T) {
+		for _, n := range []Name{WorkerAnalyze, WorkerGiteaAnalyze} {
+			out := mustRender(t, n, vars)
+			for _, want := range []string{"`file`", "HTML", "DONE FILE"} {
+				if !strings.Contains(out, want) {
+					t.Errorf("%s: %q missing", n, want)
+				}
+			}
+			for _, stale := range []string{"DONE PR", "open a PR"} {
+				if strings.Contains(out, stale) {
+					t.Errorf("%s: still asks for a repo result: %q", n, stale)
+				}
+			}
+		}
+	})
+
 	t.Run("SP-7_parts_included_once", func(t *testing.T) {
 		herdr := "run `herdr`"
 		for n, want := range map[Name]int{Worker: 1, WorkerAnalyze: 1, WorkerOC: 0, WorkerGitea: 1, WorkerGiteaAnalyze: 1} {

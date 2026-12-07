@@ -260,7 +260,7 @@ func (s *Server) serveEvidenceFile(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", ct)
 	h.Set("Content-Disposition", dispositionOf(path.Base(listed)))
-	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("X-Content-Type-Options", noSniff)
 	h.Set("Content-Security-Policy", "sandbox")
 	h.Set("Cache-Control", "private, no-store")
 	http.ServeContent(w, r, "", st.ModTime(), f)

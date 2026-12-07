@@ -229,7 +229,7 @@ func TestVF38ServesAListedFile(t *testing.T) {
 	}
 	for k, want := range map[string]string{
 		"Content-Type":            "image/png",
-		"X-Content-Type-Options":  "nosniff",
+		"X-Content-Type-Options":  noSniff,
 		"Content-Security-Policy": "sandbox",
 		"Content-Disposition":     `inline; filename=shot.png`,
 	} {
