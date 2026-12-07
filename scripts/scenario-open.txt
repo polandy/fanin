@@ -10,10 +10,7 @@ QL-8	no nightly result reader yet
 QL-9	no automatic quality tasks yet
 QL-10	no ladder placement in proposals yet
 QL-11	the gate does not run quality.mirror yet
-TU-1	no fanin tui yet (TUI PR 1)
-TU-2	no fanin tui yet (TUI PR 1)
 TU-3	no fanin tui yet (TUI PR 5)
-TU-4	no fanin tui yet (TUI PR 1)
 TU-5	no fanin tui yet (TUI PR 2)
 TU-6	no fanin tui yet (TUI PR 2)
 TU-7	no fanin tui yet (TUI PR 2)
@@ -30,11 +27,8 @@ TU-17	no fanin tui yet (TUI PR 5)
 TU-18	no fanin tui yet (TUI PR 6)
 TU-19	no fanin tui yet (TUI PR 7)
 TU-20	no fanin tui yet (TUI PR 8)
-TU-21	no fanin tui yet (TUI PR 1)
 TU-22	no fanin tui yet (TUI PR 9)
 TU-23	no fanin tui yet (TUI PR 9)
-TU-24	no fanin tui yet (TUI PR 1)
-TU-25	no fanin tui yet (TUI PR 1)
 TU-26	no fanin tui yet (TUI PR 11)
 TU-27	no fanin tui yet (TUI PR 11)
 TU-28	no fanin tui yet (TUI PR 11)
