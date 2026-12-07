@@ -88,6 +88,8 @@ One file per area under `scenarios/`, named by the ID prefix. Each file starts w
 - [`CI`](scenarios/CI.md): 45. CI run statistics
 - [`SF`](scenarios/SF.md): 36. Stats facts
 - [`MS`](scenarios/MS.md): 47. Milestones
+- [`IM`](scenarios/IM.md): 48. Input modules
+- [`VB`](scenarios/VB.md): 49. deps module
 
 ## Adding a scenario
 
