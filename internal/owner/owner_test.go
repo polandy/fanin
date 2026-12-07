@@ -364,7 +364,7 @@ func TestAnsweredInPane(t *testing.T) {
 	t.Run("SC-17_a_blocked_run_keeps_its_scope_question_open", func(t *testing.T) {
 		e := newEnv(t)
 		id, err := e.svc.Ask(context.Background(), model.OwnerQuestion{TaskID: taskID, RunID: runID,
-			Kind: model.QuestionScope, Question: "alpha: may I touch the docs?", WidenPaths: []string{"docs/"},
+			Kind: model.QuestionScope, Question: "alpha: may I touch the docs?", WidenPaths: []string{docsDir},
 			Options: []model.Option{{Label: model.ScopeWiden}, {Label: model.ScopeLeave}}})
 		if err != nil {
 			t.Fatal(err)

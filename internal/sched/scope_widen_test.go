@@ -21,6 +21,7 @@ import (
 const (
 	scopeDir   = "internal/scope/"
 	readmeFile = "README.md"
+	pushRefusedText = "push refused: outside allowed_paths"
 )
 
 var (
@@ -389,7 +390,7 @@ func (r *mergeRig) pushRefused(files []string) model.Run {
 	r.start()
 	run := r.startScoped("a1", widenBase)
 	r.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision,
-		Text: "push refused: outside allowed_paths", WidenPaths: files})
+		Text: pushRefusedText, WidenPaths: files})
 	return run
 }
 
@@ -670,7 +671,7 @@ func TestScopeBlockedBeforeWidening(t *testing.T) {
 		r.start()
 		run := r.startScoped("a1", append(slices.Clone(widenBase), plainFiles...))
 		r.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision,
-			Text: "push refused: outside allowed_paths", WidenPaths: plainFiles})
+			Text: pushRefusedText, WidenPaths: plainFiles})
 		if got := r.nudgedWith(run, 1); !strings.Contains(got, readmeFile) {
 			t.Errorf("nudge = %q, want it to name %s", got, readmeFile)
 		}
