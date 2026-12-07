@@ -92,9 +92,10 @@ const rangeParams = (range, project) => (project ? { range, project } : { range 
 
 // STATS_BREAKDOWNS are the splits the full view reads beside the summary: the name in the answer, metric and by.
 const STATS_BREAKDOWNS = [
-  ['hosts', 'slot_utilisation', 'host'], ['models', 'tokens', 'model'], ['red', 'ci_red_ratio', 'project'], ['breakdown', 'merged', 'project'],
+  ['hosts', 'slot_utilisation', 'host'], ['models', 'tokens', 'model'], ['red', 'ci_red_ratio', 'project'],
   ['arbiterRulings', 'arbiter_rulings', 'project'], ['arbiterAnswered', 'arbiter_answered', 'project'],
   ['arbiterAgreed', 'arbiter_agreed', 'project'], ['arbiterAgreement', 'arbiter_agreement', 'project'],
+  ['breakdown', 'merged', 'project'],
 ];
 
 // cachedRead answers the cached read of key from cache and starts read() when there is none or it is old; the old
