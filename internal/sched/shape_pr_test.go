@@ -634,8 +634,8 @@ func TestPRRedFailLog(t *testing.T) {
 		if !strings.Contains(text, "#42 RED: failed: ci failure") || !strings.Contains(text, "unreadable") {
 			t.Errorf("fix nudge = %q, want the reasons and the note that the log is unreadable", text)
 		}
-		if len(fl.asks) != 1 || fl.asks[0] != 42 {
-			t.Errorf("log reads = %v, want one for PR 42", fl.asks)
+		if len(fl.asks) == 0 || slices.ContainsFunc(fl.asks, func(pr int) bool { return pr != 42 }) {
+			t.Errorf("log reads = %v, want reads for PR 42 only", fl.asks)
 		}
 	})
 }

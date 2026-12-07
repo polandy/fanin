@@ -38,7 +38,7 @@ func (s *Scheduler) repeatRed(ctx context.Context, p config.Project, run model.R
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	if again {
 		return true, true, s.askRepeatedRed(ctx, p, run, pr, fmt.Sprintf("%s#%d %s%s", GateErrorDetail, pr, RepeatRedAsk,
-			key))
+			key), false)
 	}
 	if s.d.BaseCI == nil {
 		return true, true, s.askOwner(ctx, p, run, fmt.Sprintf("%s#%d: cannot compare %s with %s: no base CI",
