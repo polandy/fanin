@@ -177,6 +177,8 @@ One row per task and activity kind in `leases` marks background work in flight (
   hold, and a `ci` hold unless `task` is its `FixTask` (SCENARIOS MG-4, MG-8, MG-9).
 - `DispatchHold(ctx, project, task)` returns the oldest hold that stops a fresh worker for `task`: every `stop`
   hold, and a `ci` hold unless `task` is its fix task (SCENARIOS MG-8, MG-9).
+  `DispatchHoldThrough(…, ciThrough)` skips every `ci` hold when set, for an expedited fix-lane task (MG-8).
+- `LastTaskEvent(ctx, task, type)` reads a task's newest event of a type; none is `ErrNotFound`.
 - `LiftHold` lifts one hold by ID; the project's other holds stay.
 - `Tx.SetHoldReason` rewrites the reason of an active hold, as a failed post-merge hook does with its last output
   line (SCENARIOS MG-4); it writes no event.
