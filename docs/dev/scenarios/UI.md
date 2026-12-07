@@ -533,3 +533,15 @@
   1440x900, 1024x768 and 390x844.
 - Source: the owner's task fanin-655 and the revisions of 2026-12-05 and 2026-12-06. Test:
   `scripts/render/owner-actions.test.js`. Mark: CHANGES (new).
+
+**UI-R23**
+- The web UI has a "New task" form (`#new`; the link "New task" in the header, behind "⋯" on the phone) that queues a task
+  through `POST /api/v1/tasks` without the CLI: project (the snapshot's projects), shape (`pr` sends `task`, `analyze`,
+  `plan`), the task text, priority (`normal` or `high`) and optional after-ids (a field with the snapshot's task ids as
+  suggestions; Enter or a comma makes a chip). The page holds no token (UI-R06): the request carries the session cookie,
+  which the queue route takes as the owner. A success shows "Task <id> queued" and opens `#task/<id>`. A refusal stays
+  on the form with every input kept and shows the API's message at the field it names: an unknown project at the
+  project, an `after` id that is no task at the after field, a missing text at the text; any other refusal sits at the
+  submit button. Every control is at least 44 px high on the phone and nothing scrolls sideways at 390 px.
+- Source: the owner's task fanin-430 (needs the queue token tier of fanin-289). Test: `scripts/render/newtask.test.js`.
+  Mark: CHANGES (new).
