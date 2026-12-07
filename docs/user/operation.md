@@ -73,6 +73,7 @@ fanin stats rebuild            # re-derive the metrics facts from the event log 
 fanin stats report             # weekly report from the stats API: metrics against targets and the previous window; --range, --project
 fanin stats breakdown          # owner interventions per project; --by kind, --range 24h, --project P, --metric M
 fanin pause alpha              # stop alpha before its next worker; stays stopped until resume
+fanin pause alpha --for 2h     # same, and resume by itself after 2 hours
 fanin resume alpha             # let alpha start workers again
 fanin verify init alpha        # queue the one-time setup task that writes alpha's verify skill; prints its ID
 fanin config reload            # load the config directory again; prints what changed and when it takes effect
@@ -353,6 +354,12 @@ task's question (for example `retry gate`).
 `fanin pause <project>` keeps the project from starting its next worker, once; workers already running finish.
 `fanin resume <project>` clears it. Once the pause has stopped the project it stays stopped until you resume it,
 also across a `fanind` restart.
+
+`fanin pause <project> --for 2h` (any Go duration: `90m`, `36h`) pauses with an expiry: the scheduler resumes the
+project at that time and records `project_resumed` with the detail `auto`. A manual `fanin resume` clears the
+expiry, and a `fanind` restart keeps it; an expiry that passed while `fanind` was down resumes the project on start.
+A pause without `--for` has no end. `fanin status` shows `project paused (since T, resume_at T)` in the `open:`
+list, and the web view shows how long the pause has lasted and when it resumes.
 
 ## Verify init
 

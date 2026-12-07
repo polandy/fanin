@@ -288,3 +288,34 @@ func TestPauseExpiry(t *testing.T) {
 		}
 	})
 }
+
+func TestPauseExpiryFailures(t *testing.T) {
+	t.Run("FP-13_invalid_requests_are_refused", func(t *testing.T) {
+		s, _ := newStore(t)
+		for name, fn := range map[string]func(ctx context.Context, tx *Tx) error{
+			"span_zero": func(ctx context.Context, tx *Tx) error { _, err := tx.RequestPauseFor(ctx, project, 0); return err },
+			"span_negative": func(ctx context.Context, tx *Tx) error {
+				_, err := tx.RequestPauseFor(ctx, project, -time.Hour)
+				return err
+			},
+			"empty_project":      func(ctx context.Context, tx *Tx) error { _, err := tx.RequestPauseFor(ctx, "", time.Hour); return err },
+			"auto_empty_project": func(ctx context.Context, tx *Tx) error { return tx.AutoResume(ctx, "") },
+		} {
+			if err := s.Transition(context.Background(), fn); !errors.Is(err, ErrInvalid) {
+				t.Errorf("%s = %v, want ErrInvalid", name, err)
+			}
+		}
+	})
+	t.Run("FP-13_FP-16_unreadable_store_is_an_error", func(t *testing.T) {
+		s, _ := newStore(t)
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Pauses(context.Background()); err == nil {
+			t.Error("Pauses on a closed store = nil, want an error")
+		}
+		if _, err := s.DuePauses(context.Background(), t0); err == nil {
+			t.Error("DuePauses on a closed store = nil, want an error")
+		}
+	})
+}

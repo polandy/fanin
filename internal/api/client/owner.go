@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
 )
@@ -137,6 +138,14 @@ func (c *Client) AddCIHold(ctx context.Context, project, fix, reason string) (wi
 // Pause calls POST /api/v1/projects/{p}/pause.
 func (c *Client) Pause(ctx context.Context, project string) (wire.Ack, error) {
 	return c.command(ctx, "/api/v1/projects/"+url.PathEscape(project)+"/pause")
+}
+
+// PauseFor calls POST /api/v1/projects/{p}/pause with a deadline: the project resumes by itself after span
+// (SCENARIOS FP-13).
+func (c *Client) PauseFor(ctx context.Context, project string, span time.Duration) (wire.Ack, error) {
+	var ack wire.Ack
+	err := c.Post(ctx, "/api/v1/projects/"+url.PathEscape(project)+"/pause", wire.PauseRequest{For: span.String()}, &ack)
+	return ack, err
 }
 
 // Resume calls POST /api/v1/projects/{p}/resume.

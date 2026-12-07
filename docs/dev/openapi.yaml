@@ -1487,6 +1487,12 @@ paths:
           description: Project name.
           schema:
             type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PauseRequest'
       responses:
         '200':
           description: ok
@@ -2275,6 +2281,14 @@ components:
           type: integer
         total_tokens:
           type: integer
+    PauseRequest:
+      type: object
+      description: >-
+        PauseRequest is the optional body of POST /api/v1/projects/{p}/pause: For is a Go duration after which the
+        project resumes by itself (SCENARIOS FP-13); no body or an empty For pauses with no end.
+      properties:
+        for:
+          type: string
     CIHoldRequest:
       type: object
       description: >-
@@ -2778,6 +2792,13 @@ components:
         paused:
           type: boolean
           description: 'Paused is true while a pause is requested or in force, until the project is resumed.'
+        paused_since:
+          type: string
+          format: date-time
+          description: 'PausedSince is when the pause was requested and ResumeAt when it ends by itself; both are absent while the project is not paused, ResumeAt also for a pause without an end (SCENARIOS FP-16).'
+        resume_at:
+          type: string
+          format: date-time
         color:
           type: string
           description: 'Color is the effective palette name; ColorSource says whether it is derived or an override.'

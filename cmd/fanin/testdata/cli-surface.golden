@@ -49,6 +49,7 @@ cmd_milestone.go runMilestoneOne: --reason string
 cmd_milestone.go runTaskMilestone: --milestone string
 cmd_milestone.go runTaskMilestone: --none bool
 cmd_milestone.go runTaskMilestone: --size string
+cmd_pause.go runPause: --for duration
 cmd_report.go runReport: --branch string
 cmd_report.go runReport: --dir string
 cmd_report.go runReport: --issue int

@@ -66,7 +66,7 @@ tags C-STORE and C-LOCK.
 | `holds` | `id` | `model.Hold`; `lifted_at = 0` while active; `base_sha` (0025) is the base head a ci hold opened for, `Store.LastCIBase` reads the newest, `Tx.SetHoldFix` re-points a ci hold (MG-8) |
 | `timers` | `id` | project, task, kind, `due_at`; `disarmed_at = 0` while armed |
 | `owner_questions` | `id` | `model.OwnerQuestion`; `retryable` (0055) is 1 when a retry can clear the cause (set from the `retryable` attr of the `task_state` that asked; 0 fails closed); `widen_paths` (0040) is the JSON list a `scope` question widens the task by; `options` is JSON, `kind` and `allow_text` (0002), `answered_at = 0` while open; `task_revision` (0008) the task's revision when it was asked; `answered_by` (0021) who closed it: `owner`, `pane` or `fanin`, empty for rows answered before; `SetRunState` to a terminal state closes the run's open `tool` questions with `worker ended: run <id> is <state>` (`store.RunEndedAnswer`), answered by `fanin` |
-| `project_pauses` | `project` | pause flag, `requested_at` (0002); `consumed_at` (0011) once a worker start consumed it (see Pause) |
+| `project_pauses` | `project` | pause flag, `requested_at` (0002); `consumed_at` (0011) once a worker start consumed it (see Pause); `resume_at` (0059) is the deadline of a pause with an expiry, NULL for none (FP-13) |
 | `suspect_tests` | `rowid`, index (`project`, `test`, `reported_at`) | `model.SuspectTest` (0015): one row per `verify_red_outside_diff` report, `fix_task` the fix task it queued or empty; `Tx.AddSuspectTest` appends the `suspect_test` event (BR-2) |
 | `suspect_waits` | (`task_id`, `test`), index (`project`, `test`) | a task paused on a suspect test until its fix task merges (0026): `waited_at`; `Tx.AddSuspectWait` appends `suspect_wait`, `SuspectWaiters` and `DropSuspectWait` read and clear it (BR-6) |
 | `leases` | (`task_id`, `kind`) | an activity lease of a task (0019, see Leases): project, `kind` (`model.LeaseKind`), `token`, `subject`, `taken_at`, `expires_at` |
@@ -118,7 +118,7 @@ transaction appends. Each `Tx` write appends its event in the same transaction:
 | `SetHold` / `LiftHold` | `hold_set` / `hold_lifted` |
 | `AskQuestion` (validated) / `AnswerQuestion` (with `model.AnsweredBy`) | `question_asked` / `question_answered` |
 | `CloseTaskQuestions(task, kind, answer)` (fanin's own close of every open question of a kind, none is fine) | `question_answered` per question |
-| `RequestPause` / `Resume` / `ConsumePause` | `project_paused` / `project_resumed` / `pause_consumed` |
+| `RequestPause` / `RequestPauseUntil` / `RequestPauseFor` / `Resume` / `AutoResume` / `ConsumePause` | `project_paused` / `project_resumed` (detail `resumed`, or `auto` from `AutoResume`) / `pause_consumed`; `DuePauses(now)` lists the pauses whose `resume_at` passed, `Pauses` all of them (FP-13, FP-16) |
 | `AppendEvent` | any other event type, such as `notified` and `notify_failed`; a `task_state` needs both known states, any other type none; attrs must pass `model.Attrs.Validate` for the type (`ErrInvalid`) |
 
 Every task write bumps `tasks.revision`. `Tx.SetTaskStateAt(ctx, id, rev, to, detail)` writes only when the task

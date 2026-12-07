@@ -41,6 +41,11 @@ func (s *Scheduler) nextWake(ctx context.Context) (<-chan time.Time, error) {
 	if at := s.nextObserveWake(); !at.IsZero() && (next.IsZero() || at.Before(next)) {
 		next = at
 	}
+	end, err := s.nextPauseEnd(ctx)
+	if err != nil {
+		return nil, err
+	}
+	next = earliest(next, end)
 	next = earliest(next, s.stallWake)
 	next = earliest(next, s.drainUntil)
 	next = earliest(next, s.retentionAt)
