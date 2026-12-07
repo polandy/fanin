@@ -746,7 +746,9 @@ merge goes through a standing ci hold then (`Store.MergeHoldThrough`); a `merge`
 
 A PR the gate reads as not open (`closed`) is read once through `CIFixes.Merged`: merged outside fanind, the task
 ends `done` with `merged outside fanind: #<n>` (a `merged` event, the ci hold it fixed lifted, no post-merge hook);
-unmerged or unreadable, it goes to the owner as before.
+unmerged or unreadable, it goes to the owner as before. A failed PR hygiene reads the PR the same way (PH-8) and, when
+it is merged, ends the task through the merge path: the same `merged outside fanind: #<n>` record, with the PR head
+as `head`, and the post-merge hook runs once.
 
 An unreadable base CI is never a verdict. Before a merge it goes to the owner as `ERROR #<n>: CI of <base>
 unreadable: <cause>`; on the timer it is logged and the owner gets one note per hold until a read succeeds again.

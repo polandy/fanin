@@ -242,7 +242,7 @@ within 30 s. A PENDING read after the wait has run out opens the next wait.
 
 An invalid target is final at once with `forge.ErrInvalidRequest`.
 
-## PR hygiene (SCENARIOS PH-1 to PH-7)
+## PR hygiene (SCENARIOS PH-1 to PH-8)
 
 `internal/hygiene` and `sched.PRHygiene` run on every reported PR head after the head check and before the scope
 check and the gate, so no review or nudge is spent on what needs no judgement and no LLM is called:
@@ -263,7 +263,9 @@ check and the gate, so no review or nudge is spent on what needs no judgement an
 
 A repair that moved the head or the title makes the scheduler read the PR again, so scope and gate see the new
 head. A failed title, fetch, merge (not a conflict) or push is `hygiene.ErrTitle`, `ErrGit` or
-`ErrPush` (a push refused twice); the scheduler asks the owner once (`PR hygiene #n: …`) and gates nothing.
+`ErrPush` (a push refused twice); the scheduler reads the PR once more: merged (the owner's squash merge deleted the
+branch), it ends the task through the merge path with `merged outside fanind: #<n>` and runs the post-merge hook
+(PH-8); otherwise it asks the owner once (`PR hygiene #n: …`) and gates nothing.
 
 ## A failed review keeps a driver (OC-39)
 
