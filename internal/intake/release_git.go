@@ -142,3 +142,12 @@ func noMatch(err error) bool {
 	var exit *runtime.ExitError
 	return errors.As(err, &exit) && exit.Code == gitNoMatch
 }
+
+// TrackedFiles lists the files git tracks in p's clone (git ls-files), repo-relative.
+func (g GitProbe) TrackedFiles(ctx context.Context, p config.Project) ([]string, error) {
+	out, err := g.git(ctx, p, "ls-files", "-z")
+	if err != nil {
+		return nil, err
+	}
+	return strings.FieldsFunc(out, func(r rune) bool { return r == 0 }), nil
+}
