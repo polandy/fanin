@@ -1,0 +1,12 @@
+
+✻ Crunched for 1s · done 2:59 PM
+
+──────────────────────────────────────────────────────────────────────────────────────────── fanin · repro tmux · f706 ─
+❯ Your PR conflicts with the base branch: #428 RED: CONFLICTING; failed: integration failure. Merge `origin/main` into
+  your branch (`git fetch origin && git merge origin/main`), resolve the conflicts, fix anything else it names in the
+  same round and run the tests; never force-push without `--force-with-lease`. Push, then call the MCP tool
+  `fanin_report` once with `done_pr` and this PR's number (or r
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  fanin fanin706-repro-run-1 · context 13%
+  ⏵⏵ auto mode on (shift+tab to cycle)
+

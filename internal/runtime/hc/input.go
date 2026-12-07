@@ -27,7 +27,7 @@ func (r *Runtime) Prompt(ctx context.Context, h runtime.RunHandle, text string) 
 	if err != nil {
 		return err
 	}
-	return r.confirm(ctx, h, out)
+	return r.confirm(ctx, h, out, text)
 }
 
 // deliver sends text and returns hc's answer; read says the caller just read the screen, so the first send needs
@@ -42,6 +42,7 @@ func (r *Runtime) deliver(ctx context.Context, h runtime.RunHandle, text string,
 		}
 		out, err := r.hc(ctx, "send", "--json", h.Pane, text)
 		if err == nil {
+			r.noteSent(h, text)
 			r.notePrompt(h)
 			return out, nil
 		}
@@ -55,9 +56,9 @@ func (r *Runtime) deliver(ctx context.Context, h runtime.RunHandle, text string,
 }
 
 // confirm checks that the sent text left the input box; text still in it gets Enter only, up to UnsentEnters times,
-// never a second send (HC-22).
-func (r *Runtime) confirm(ctx context.Context, h runtime.RunHandle, sent []byte) error {
-	status := answerStatus(sent)
+// never a second send (HC-22, HC-23).
+func (r *Runtime) confirm(ctx context.Context, h runtime.RunHandle, answer []byte, sent string) error {
+	status := answerStatus(answer)
 	for enters := 0; ; enters++ {
 		if enters > 0 {
 			if err := r.wait(ctx, r.cfg.WorkCheckInterval); err != nil {
@@ -69,7 +70,7 @@ func (r *Runtime) confirm(ctx context.Context, h runtime.RunHandle, sent []byte)
 			return fmt.Errorf("%w: prompt to %s of task %s sent, but the input box of terminal %s is unreadable: %w",
 				runtime.ErrNotSubmitted, h.Agent, h.TaskID, h.Pane, err)
 		}
-		if !screen.UnsentInput(text) {
+		if !screen.Unsent(text, sent) {
 			return nil
 		}
 		if enters == r.cfg.UnsentEnters {

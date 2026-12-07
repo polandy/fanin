@@ -254,7 +254,7 @@ A project with a render check gets no carried review for a base merge.
 ```yaml
 verify_run:
   skill: verify-web         # directory under .claude/skills/ on the base branch
-  required_for: ["web/**"]  # globs of changed files that need a run; default ["**"]
+  required_for: ["web/**"]  # globs of changed files that need a run (the gate then waits for fanin/verify); default ["**"]
   host: local               # default local; a remote host fails the load
   timeout: 30m              # default 30m
   model: opus               # default: the worker's model

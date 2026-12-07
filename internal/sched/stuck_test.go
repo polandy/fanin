@@ -309,9 +309,10 @@ func (h *harness) checkReleased(id model.TaskID) {
 	}
 }
 
-// wantRecommended is the index a stuck question recommends: cancel when no retry can help (OA-25), else the first.
+// wantRecommended is the index a stuck question recommends: cancel when no retry can help (OA-25), else the first;
+// a block tagged resume (AW-48) recommends resume.
 func (h *harness) wantRecommended(q model.OwnerQuestion) int {
-	if q.Retryable || len(q.Options) == 0 {
+	if q.Retryable || len(q.Options) == 0 || h.lastStateAttrs(q.TaskID)[model.AttrResume] == model.AttrTrue {
 		return 0
 	}
 	if first := q.Options[0].Label; first != owner.StuckResume && first != owner.StuckRetryGate {

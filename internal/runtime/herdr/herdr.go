@@ -120,13 +120,16 @@ type Runtime struct {
 	// prompted is when fanin last sent each agent input, keyed by host and agent; inputs counts those inputs.
 	prompted map[string]time.Time
 	inputs   map[string]int
+	// sent is the text fanin last pasted into each agent, keyed like prompted (AW-48).
+	sent map[string]string
 }
 
 var _ runtime.WorkerRuntime = (*Runtime)(nil)
 
 // New returns a herdr runtime.
 func New(runner runtime.Runner, clk clock.Clock, logger *slog.Logger, cfg Config) *Runtime {
-	return &Runtime{runner: runner, clock: clk, logger: logger, cfg: cfg, prompted: map[string]time.Time{}, inputs: map[string]int{}}
+	return &Runtime{runner: runner, clock: clk, logger: logger, cfg: cfg, prompted: map[string]time.Time{}, inputs: map[string]int{},
+		sent: map[string]string{}}
 }
 
 // Start finds or creates the project's workspace, opens a tab, starts claude and sends the prompt (SCENARIOS SP-1..SP-6).

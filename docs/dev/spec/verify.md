@@ -52,11 +52,17 @@ filled in (VF-4). Go: `config.Project.VerifyRun` (`*config.VerifyRun`); the defa
 - **Bootstrap exemption.** A PR whose changed files all lie under `.claude/skills/verify-*/` is not verified: the
   skill it changes is the one that would verify it. The status is success with the description `bootstrap` (VF-9).
 - **Status.** The status context is `fanin/verify`, set by the verdict. A `pending` status at run start is not built yet (VF-10).
-- **Gate.** `fanin/verify` is a required context for a project with `verify_run`. A missing status holds the gate
-  with cause `no_verify`, a red or pending one with cause `verify` (VF-10). The review does not wait for it.
+- **Gate.** `fanin/verify` is a required context for a PR of a project with `verify_run` whose diff matches
+  `required_for` (`gate.Target.VerifyRequired`). The stage sits between CI and the review: CI first, then verify,
+  then the review rule. A missing or pending status holds the gate with cause `no_verify`, a red one with cause `verify`
+  (VF-10). `fanin/verify` never counts as a CI check. A project without `verify_run` gates as before (VF-31).
+- **Scheduler.** A `no_verify` head that fanin has not verified starts the verify run in the background under a
+  `verify` lease, outside the worker slots, one per task (VF-30). A run that fails to end is tried again after
+  `gate.RetryInterval`; the third failure on one head asks the owner. A `verify` RED nudges the worker with
+  `nudge-verify` (the findings and the evidence directory) and counts as a fix round (VF-11).
 - **Result.** The agent writes `verify.json` with a verdict: `pass` (status success `pass`), `fail` (the head is
   broken: status failure `fail: see evidence in fanin`, the worker is nudged with the findings and the evidence path,
-  VF-11) or `skill_broken` (the skill itself failed, not the head: no nudge, the owner is asked, VF-12; the intended status is error, which the runner does not post yet). A
+  VF-11) or `skill_broken` (the skill itself failed, not the head: no nudge; the owner is asked once and one maintenance task (PR shape, owner task, title naming the skill and the feature, `allowed_paths` the skill directory) is queued unless one is open, VF-12; the intended status is error, which the runner does not post yet). A
   run killed at `timeout` is `fail` with that reason. A run that ends with an unreadable `verify.json` or manifest is
   an error, never a verdict, and posts nothing.
 

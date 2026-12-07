@@ -293,7 +293,7 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 		}
 		s.nudgedReview[run.ID] = reviewNudged{key: key}
 		return s.nudgeRed(ctx, p, cur, prompt.NudgeReview, prompt.Vars{Hint: hint}, nil, func(b *model.Budget) { b.ReviewNudges++ })
-	case gate.CauseConflict, gate.CauseCI:
+	case gate.CauseConflict, gate.CauseCI, gate.CauseVerify:
 	case gate.CauseOwner:
 		s.bindReady(run.TaskID, res.Head)
 		return s.blockAnalysis(ctx, p, run, why)
@@ -321,6 +321,10 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 			}
 		}
 		name = prompt.NudgeConflict
+	}
+	if res.Cause == gate.CauseVerify {
+		name = prompt.NudgeVerify
+		why = s.verifyHint(run.TaskID, res, why)
 	}
 	if waits, err := s.awaitSlot(ctx, p, run); waits || err != nil {
 		return err

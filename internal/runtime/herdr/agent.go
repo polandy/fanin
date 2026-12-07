@@ -85,6 +85,7 @@ func (r *Runtime) paste(ctx context.Context, h runtime.RunHandle, text string) e
 	if _, err := r.herdr(ctx, h.Host, "agent", "prompt", h.Agent, text); err != nil {
 		return fmt.Errorf("%w: prompt to %s (pane %s) failed: %w", runtime.ErrPromptRefused, h.Agent, h.Pane, err)
 	}
+	r.noteSent(h, text)
 	r.notePrompt(h)
 	return nil
 }
@@ -130,6 +131,20 @@ func (r *Runtime) notePrompt(h runtime.RunHandle) {
 	defer r.mu.Unlock()
 	r.prompted[promptKey(h)] = r.clock.Now()
 	r.inputs[promptKey(h)]++
+}
+
+// noteSent records text as the last text fanin pasted into h's agent.
+func (r *Runtime) noteSent(h runtime.RunHandle, text string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.sent[promptKey(h)] = text
+}
+
+// lastSent is the text fanin last pasted into h's agent, or "" when none since fanind started.
+func (r *Runtime) lastSent(h runtime.RunHandle) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.sent[promptKey(h)]
 }
 
 // inputCount is how many inputs fanin has sent h's agent.
