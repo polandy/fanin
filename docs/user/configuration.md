@@ -378,6 +378,8 @@ Project-only keys (not allowed under `defaults`):
 | `post_merge_hook` | string | none | command run after a merge, under the project lock |
 | `pre_go_check` | string | none | command whose output goes with a ready PR before the owner's go |
 | `verify` | list | none | the fast checks a worker runs with `fanin_verify`: each entry has `name`, `run` (a `sh -c` command in the run's worktree) and optional `heavy: true`, which runs it only while no other heavy step runs on the same host |
+| `pr_title_pattern` | regexp | none | the PR title must match it; fanind checks the title on each reported head and nudges the worker with the correction before the gate, no fix round counted (PH-9, PH-10) |
+| `commit_trailers` | list of keys | none | trailer keys (`Spec`, ...) that at least one commit of the PR must each carry; checked like `pr_title_pattern`. Both rules are named in the worker prompt; after 3 nudges on one task the head is gated anyway (PH-12, PH-13) |
 | `todo_file` | relative path | `TODO.md` | the checklist the picker reads: `- [ ] <ID> <title>` per open item, `- [x]` when done (PK-9) |
 | `worktree_dir` | absolute path | checkout's parent | where fanind creates each run's worktree (SP-12) |
 | `instructions` | string | none | standing rules appended to every worker prompt, at most 16 KiB; not with `instructions_file` (WI-1) |

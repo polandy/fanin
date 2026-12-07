@@ -10,6 +10,7 @@ import (
 const (
 	rulePattern = `^feat: .+ \(#\d+\)$`
 	goodTitle   = "feat: add the widget (#42)"
+	refsKey     = "Refs:"
 )
 
 // TestCheck covers SCENARIOS PH-10 to PH-11: the configured title pattern and commit trailers.
@@ -26,9 +27,9 @@ func TestCheck(t *testing.T) {
 		{"PH-11_good_title_and_trailers", p, goodTitle, both, nil},
 		{"PH-10_bad_title_names_pattern_and_title", p, "feat: add the widget", both,
 			[]string{rulePattern, "feat: add the widget"}},
-		{"PH-10_missing_trailer_is_named", p, goodTitle, []string{"feat: one\n\nSpec: PH-10"}, []string{"Refs:"}},
+		{"PH-10_missing_trailer_is_named", p, goodTitle, []string{"feat: one\n\nSpec: PH-10"}, []string{refsKey}},
 		{"PH-10_trailer_key_is_case_insensitive", p, goodTitle, []string{"a\n\nspec: x\nrefs: y"}, nil},
-		{"PH-10_a_subject_line_is_no_trailer", p, goodTitle, []string{"Spec: x", "Refs: y"}, []string{"Spec:", "Refs:"}},
+		{"PH-10_a_subject_line_is_no_trailer", p, goodTitle, []string{"Spec: x", "Refs: y"}, []string{"Spec:", refsKey}},
 		{"PH-11_no_rules_no_violations", config.Project{}, "anything", nil, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -48,7 +49,7 @@ func TestCheck(t *testing.T) {
 func TestDescribe(t *testing.T) {
 	t.Run("PH-13_names_both_rules_for_the_worker_prompt", func(t *testing.T) {
 		got := Describe(config.Project{PRTitlePattern: rulePattern, CommitTrailers: []string{"Spec", "Refs"}})
-		for _, w := range []string{rulePattern, "Spec:", "Refs:"} {
+		for _, w := range []string{rulePattern, "Spec:", refsKey} {
 			if !strings.Contains(got, w) {
 				t.Errorf("Describe = %q, lacks %q", got, w)
 			}

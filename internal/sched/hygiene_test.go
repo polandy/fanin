@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -245,7 +246,7 @@ func TestPRRuleNudge(t *testing.T) {
 		for range RuleNudges {
 			reps = append(reps, bad)
 		}
-		r := prRig(t, mergeConfig(), greenPR())
+		r := prRig(t, mergeConfig(), slices.Repeat([]forge.PR{greenPR()}, 2*RuleNudges+2)...)
 		r.hygiene = &fakeHygiene{reps: reps, rep: bad}
 		r.start()
 		run := r.startPR("a1", "")

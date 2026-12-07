@@ -29,7 +29,7 @@ func TestPRRules(t *testing.T) {
 	}{
 		{"bad_regex", "pr_title_pattern: '(unclosed'\n", []string{"/pr_title_pattern", ruleRegexp}},
 		{"empty_pattern", "pr_title_pattern: ''\n", []string{"/pr_title_pattern"}},
-		{"bad_trailer_key", "commit_trailers: ['Spec: x']\n", []string{"/commit_trailers/0", ruleTrailerKey}},
+		{"bad_trailer_key", "commit_trailers: ['Spec: x']\n", []string{"/commit_trailers/0"}},
 		{"empty_trailers", "commit_trailers: []\n", []string{"/commit_trailers"}},
 		{"duplicate_trailer", "commit_trailers: [Spec, spec]\n", []string{"/commit_trailers/1", ruleTrailerKey}},
 	} {

@@ -92,6 +92,29 @@ func (c Config) checkSelfDeploy(path string) error {
 	return nil
 }
 
+// TrailerKeyRe is what a commit trailer key looks like.
+var TrailerKeyRe = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
+
+// checkPRRules checks that pr_title_pattern compiles and commit_trailers are distinct trailer tokens.
+func checkPRRules(path string, p Project) error {
+	if p.PRTitlePattern != "" {
+		if _, err := regexp.Compile(p.PRTitlePattern); err != nil {
+			return refErr(path, "/pr_title_pattern", p.PRTitlePattern, ruleRegexp,
+				"not a regular expression ("+err.Error()+")", "fix the expression")
+		}
+	}
+	seen := map[string]bool{}
+	for i, k := range p.CommitTrailers {
+		low := strings.ToLower(k)
+		if !TrailerKeyRe.MatchString(k) || seen[low] {
+			return refErr(path, pointer("/commit_trailers", fmt.Sprint(i)), k, ruleTrailerKey,
+				"no trailer key, or listed twice", "use letters, digits and dashes, such as Spec, once each")
+		}
+		seen[low] = true
+	}
+	return nil
+}
+
 // checkProject checks the references of one project; a value may also come from defaults in fanin.yaml.
 func (c Config) checkProject(path string, p Project) error {
 	if p.Instructions != "" && p.InstructionsFile != "" {
@@ -105,6 +128,9 @@ func (c Config) checkProject(path string, p Project) error {
 	if n := len(p.Instructions); n > MaxInstructionsBytes {
 		return fmt.Errorf("%w: %s: at /instructions: %d bytes (rule %s); keep it under %d bytes or move it to instructions_file",
 			ErrInvalid, path, n, ruleInstructionsSize, MaxInstructionsBytes)
+	}
+	if err := checkPRRules(path, p); err != nil {
+		return err
 	}
 	if _, ok := c.Hosts[p.Host]; !ok && p.Host != HostLocal {
 		return refErr(path, "/host", p.Host, ruleHostKnown, "neither "+HostLocal+" nor a host of "+fileHosts,
