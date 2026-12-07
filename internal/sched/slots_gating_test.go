@@ -290,8 +290,8 @@ func TestSlotWaitStartedOnce(t *testing.T) {
 		if got := r.events("a1", model.EventSlotWaitStarted); len(got) != 1 {
 			t.Errorf("slot_wait_started events = %d (%v), want 1 across three polls", len(got), got)
 		}
-		if got := r.lastDetail("a1"); !strings.Contains(got, "ready task skipped: no slot") {
-			t.Errorf("a1 last detail = %q, want the reason %q", got, "ready task skipped: no slot")
+		if got := r.events("a1", model.EventSlotWaitStarted); len(got) != 1 || !strings.Contains(got[0], "ready task skipped: no slot") {
+			t.Errorf("slot_wait_started details = %v, want the reason %q", got, "ready task skipped: no slot")
 		}
 		if n := strings.Count(r.logs.String(), "sched: ready task skipped"); n != 1 {
 			t.Errorf("ready task skipped log lines = %d, want 1 per wait:\n%s", n, r.logs)
