@@ -167,13 +167,9 @@ func (s *Scheduler) afterScan(ctx context.Context, p config.Project, h runtime.R
 	if screen.UnsentInput(ev.Tail) {
 		cause, keep = MessageNotSubmitted, true
 	}
-	task, err := s.d.Store.Task(ctx, run.TaskID)
+	attrs, err := s.keepWorkAttrs(ctx, run.TaskID, keep)
 	if err != nil {
-		return fmt.Errorf("sched: read task %s for its stuck question: %w", run.TaskID, err)
-	}
-	var attrs model.Attrs
-	if keep || task.PR != 0 {
-		attrs = model.Attrs{model.AttrResume: model.AttrTrue}
+		return err
 	}
 	detail := fmt.Sprintf("%s%s: %s; unpushed: %s; tail: %s", BlockedDetail, run.Worker.Agent, cause, unpushed,
 		model.CapField(ev.LastWords))
