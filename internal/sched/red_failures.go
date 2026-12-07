@@ -41,8 +41,10 @@ func (s *Scheduler) ciDigest(ctx context.Context, p config.Project, run model.Ru
 // askRepeatedRed asks the owner about a red that fix rounds did not clear, lead first: a failed diagnosis run is
 // named, the failing tests and first assertion lines ride along, and a test failure inside the task's paths
 // recommends resume instead of cancel; the detail is capped at model.FieldCap, assertions cut first, and the
-// question is never auto-answered (SCENARIOS GH-53).
-func (s *Scheduler) askRepeatedRed(ctx context.Context, p config.Project, run model.Run, pr int, lead string) error {
+// question is never auto-answered; resume recommends resume whatever the log says, as the breaker's ask does
+// (SCENARIOS GH-33, GH-53).
+func (s *Scheduler) askRepeatedRed(ctx context.Context, p config.Project, run model.Run, pr int, lead string,
+	resume bool) error {
 	task, err := s.d.Store.Task(ctx, run.TaskID)
 	if err != nil {
 		return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
@@ -63,7 +65,7 @@ func (s *Scheduler) askRepeatedRed(ctx context.Context, p config.Project, run mo
 		parts = append(parts, AssertLead+strings.Join(lines[:min(len(lines), ownerAsserts)], " | "))
 	}
 	var attrs model.Attrs
-	if ownTestFailure(d, task.AllowedPaths) {
+	if resume || ownTestFailure(d, task.AllowedPaths) {
 		attrs = model.Attrs{model.AttrResume: model.AttrTrue}
 	}
 	return s.askOwnerAttrs(ctx, p, run, attrs, fixedDetail(model.CapField(strings.Join(parts, "; "))))
