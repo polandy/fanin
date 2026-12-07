@@ -64,7 +64,7 @@ func TestParkedUnparkWithOlderQuestion(t *testing.T) {
 			t.Fatal(err)
 		}
 		e.parkFix(t, model.TaskPaused)
-		if _, err := e.svc.Answer(ctx, taskID, "1", Ref{}); err != nil {
+		if _, err := e.svc.Answer(ctx, taskID, "1", Ref{QuestionID: e.open(t).ID}); err != nil {
 			t.Fatal(err)
 		}
 		if got := e.state(t); got != model.TaskQueued {

@@ -28,7 +28,7 @@ function snapshotOf(two) {
   return snap;
 }
 
-const STALE = { status: 409, body: H.apiError('stale', 'stale: question qq0 is not its newest open one qq1; answer that one') };
+const STALE = { status: 409, body: H.apiError('stale', 'stale: question qq0 is no longer open; read its open questions again') };
 
 async function stubDaemon() {
   const flags = { two: false, refuse: false };
@@ -146,8 +146,7 @@ test('UI-14 the detail drawer', async (t) => {
       await H.openNeeds(page);
       const card = page.locator('#review .rcard');
       await card.waitFor();
-      assert.strictEqual(await card.locator('button.opt').count(), 0, 'the older question offers no answer');
-      assert.match(await card.innerText(), /Superseded/);
+      assert.ok(await card.locator('button.opt').count() > 0, 'the older question offers its own answer');
       daemon.state.two = false;
       await page.locator('#review .rnext').click();
       await card.locator('button', { hasText: 'postgres' }).waitFor();
@@ -156,20 +155,21 @@ test('UI-14 the detail drawer', async (t) => {
       await refreshed;
       const err = card.locator('.qerr');
       await err.waitFor();
-      assert.match(await err.innerText(), /not its newest open one/);
+      assert.match(await err.innerText(), /no longer open/);
       assert.ok(await err.isVisible(), 'the refusal survives the refresh that follows');
       await err.locator('.dismiss').click();
       await err.waitFor({ state: 'detached' });
     } finally { daemon.state.refuse = false; daemon.state.two = false; await context.close(); }
   });
 
-  await t.test('OA-31 the drawer answers the newest open question of a task', async () => {
+  await t.test('OA-53 the drawer offers every open question of a task', async () => {
     daemon.state.two = true;
     const { context, page } = await open(browser, daemon.base);
     try {
       await pick(page, 'ask');
       await page.locator('#drawer .now').waitFor();
       assert.match(await page.locator('#drawer .now').innerText(), /Which store\?/);
+      assert.ok(await page.locator('#drawer .now button.opt').count() > 2, 'both questions have their options');
     } finally { daemon.state.two = false; await context.close(); }
   });
 

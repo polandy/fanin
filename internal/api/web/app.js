@@ -115,7 +115,12 @@ export function confirmed(msg) {
 // retry sends the same answer again and is null for a refusal that sending again cannot change.
 const answerErrors = new Map();
 
-// newestQuestion is the task's open question the API accepts an answer for (SCENARIOS OA-31).
+// openQuestions is every open question of the task, newest first; each takes its own answer (SCENARIOS OA-53).
+export function openQuestions(taskId) {
+  return snap.questions.filter((q) => q.task_id === taskId).sort((a, b) => Date.parse(b.asked_at) - Date.parse(a.asked_at));
+}
+
+// newestQuestion is the task's newest open question, the one its row and phone card show.
 export function newestQuestion(taskId) {
   let newest = null;
   for (const q of snap.questions) {
@@ -124,7 +129,7 @@ export function newestQuestion(taskId) {
   return newest;
 }
 
-// questionNote is the text under a question: the server's refusal of its answer, or that a newer question took over.
+// questionNote is the text under a question: the server's refusal of its answer.
 export function questionNote(q) {
   const notes = [];
   const err = answerErrors.get(q.id);
@@ -134,17 +139,6 @@ export function questionNote(q) {
       el('button', { type: 'button', class: 'dismiss', onclick: () => { answerErrors.delete(q.id); render(); } }, 'Dismiss')));
   }
   return notes;
-}
-
-// superseded reports whether a newer open question of the task takes the answer instead of q.
-export function superseded(q) {
-  const newest = newestQuestion(q.task_id);
-  return newest !== null && newest.id !== q.id;
-}
-
-// supersededNote replaces the answer controls of a question that is not the task's newest open one.
-export function supersededNote() {
-  return el('p', { class: 'muted superseded' }, 'Superseded: a newer question of this task waits. Answer that one; this closes with it.');
 }
 
 // loadWho asks the daemon who this tab is signed in as; a failed read leaves who as it was.

@@ -404,7 +404,7 @@ func TestParkedCeiling(t *testing.T) {
 		h.sql(`UPDATE tasks SET state = 'paused' WHERE id = 'f1'`)
 		h.start()
 		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
-		if _, err := svc.Answer(h.t.Context(), fixID, "2", owner.Ref{}); err != nil {
+		if _, err := svc.Answer(h.t.Context(), fixID, "2", owner.Ref{QuestionID: h.parkedQuestions()[0].ID}); err != nil {
 			t.Fatal(err)
 		}
 		h.settle()
@@ -425,7 +425,7 @@ func TestParkedCeiling(t *testing.T) {
 		h.sql(`UPDATE tasks SET state = 'paused' WHERE id = 'f1'`)
 		h.start()
 		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
-		if _, err := svc.Answer(h.t.Context(), fixID, "1", owner.Ref{}); err != nil {
+		if _, err := svc.Answer(h.t.Context(), fixID, "1", owner.Ref{QuestionID: h.parkedQuestions()[0].ID}); err != nil {
 			t.Fatal(err)
 		}
 		h.until(h.runIn(RunID(fixID, 1), model.RunWorking))
