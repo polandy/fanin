@@ -16,7 +16,10 @@ import (
 const SlotRepoll = 30 * time.Second
 
 // slotWaitDetail is the detail of a slot_wait_started event.
-const slotWaitDetail = "gate return waits for a slot"
+const slotWaitDetail = "ready task skipped: no slot (gate return waits for a slot)"
+
+// slotWaitEvent is what a waiting gate return waits for, for the skip log WD-13 and WD-14 read.
+const slotWaitEvent = "a slot frees"
 
 // slotWait is a gate return that waits for a free slot; woken is set once its gate poll was armed for a freed one.
 type slotWait struct {
@@ -76,6 +79,8 @@ func (s *Scheduler) slotWaitStarted(ctx context.Context, p config.Project, run m
 	if err != nil {
 		return fmt.Errorf("sched: record the slot wait of %s: %w", run.TaskID, err)
 	}
+	s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: ready task skipped", "reason", slotWaitDetail,
+		"reason_class", string(model.ReasonSelf), "event", slotWaitEvent, "live", true)
 	return nil
 }
 
