@@ -88,6 +88,21 @@ func TestAskRun(t *testing.T) {
 			t.Errorf("task state %s, want still %s", got, model.TaskQueued)
 		}
 	})
+	t.Run("SP-31_a_question_of_a_replaced_run_is_refused_and_filed_nowhere", func(t *testing.T) {
+		e := newEnv(t)
+		err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateRun(ctx, model.Run{ID: "r2", TaskID: taskID, Number: 2})
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.svc.AskRun(context.Background(), toolQuestion(false)); !errors.Is(err, ErrStaleRun) {
+			t.Fatalf("AskRun of the replaced run = %v, want ErrStaleRun", err)
+		}
+		if qs := e.openOf(t, taskID); len(qs) != 0 {
+			t.Errorf("open questions of %s = %v, want none", taskID, qs)
+		}
+	})
 	t.Run("invalid_question_writes_nothing", func(t *testing.T) {
 		e := newEnv(t)
 		q := toolQuestion(false)
