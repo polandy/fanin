@@ -142,3 +142,24 @@
 - Then: every type of `model.AllEventTypes` is in `model.EventClasses` as state or observation, a daemon type is
   state, and a type missing from the table counts as an observation; a new type in neither class fails the test.
 - Source: owner task fanin-735 (2026-12-07). Test: `internal/model/event_test.go`. Mark: CHANGES (new).
+
+**SQ-26**
+- `storetest.WriteCount` counts what a store wrote between `Mark` and `Since`: the write transactions by op (through
+  `store.WithWriteHook`), the inserted, updated and deleted rows per table, the appended events per type, and
+  whether `Changed()` fired. A fresh `Mark` counts nothing.
+- Source: `docs/dev/spec/store.md`. Test: `internal/storetest/storetest_test.go`. Mark: CHANGES (new).
+
+**SQ-27**
+- A scheduler pass over an unchanged state writes nothing. Four projects whose queued tasks wait for a predecessor,
+  slots, the fix lane, an open question, an active PR, a hold and a pause, with running and gating tasks and an
+  armed timer of every kind, run to a fixed point; five more full passes with the clock frozen append no event,
+  change no row, commit no write transaction and fire no `Changed()`. A failing pass names the event types, tables
+  and ops it wrote.
+- Source: `docs/dev/spec/store.md`. Test: `internal/sched/idle_pass_test.go`. Mark: CHANGES (new).
+
+**SQ-28**
+- An idle hour over the SQ-27 fixture, the clock advanced a minute per pass, writes only the allow-listed periodic
+  writes, each with its count: per project and `BaseWatchEvery` one base watch re-arm (a new timer row that disarms
+  the old one) and one take and release of the project lock. Past that list it stays within a named bound of events
+  and rows per task and hour (zero today); a failure names what it wrote beyond the list.
+- Source: `docs/dev/spec/store.md`. Test: `internal/sched/idle_pass_test.go`. Mark: CHANGES (new).
