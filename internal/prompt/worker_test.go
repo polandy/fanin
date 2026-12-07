@@ -175,3 +175,32 @@ func TestWorkerMirror(t *testing.T) {
 		}
 	})
 }
+
+func TestPRRulesInPrompt(t *testing.T) {
+	t.Run("PH-13_the_worker_prompt_carries_the_rules_when_set", func(t *testing.T) {
+		v := vars
+		v.PRRules = "PR title must match ^feat: .+$"
+		out, err := RenderWorker(Facts{Explicit: true}, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out, PRRulesHeading+"\n"+v.PRRules) {
+			t.Errorf("prompt lacks the PR rules block")
+		}
+	})
+	t.Run("PH-13_no_rules_no_block", func(t *testing.T) {
+		out, err := RenderWorker(Facts{Explicit: true}, vars)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(out, PRRulesHeading) {
+			t.Errorf("prompt has a PR rules block without rules")
+		}
+	})
+	t.Run("PH-10_the_hygiene_nudge_renders_the_correction", func(t *testing.T) {
+		out, err := Render(NudgeHygiene, Vars{Hint: "set the title", Base: "main"})
+		if err != nil || !strings.Contains(out, "set the title") {
+			t.Errorf("Render = %q, %v, want the hint", out, err)
+		}
+	})
+}
