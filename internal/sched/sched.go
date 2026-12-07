@@ -211,6 +211,8 @@ type Scheduler struct {
 	reviewFails  map[model.TaskID]reviewFails
 	nudgedReview map[model.RunID]reviewNudged
 	descReview   map[model.TaskID]string // OC-30
+	// accepting is the head whose owner-accepted fanin/review status is being posted, per task (SCENARIOS OC-50).
+	accepting map[model.TaskID]string
 	// catchingUp marks the tasks whose branch is being caught up with the base before its review (SCENARIOS OC-21).
 	catchingUp map[model.TaskID]bool
 	// reviewDrain is the lease token of each task's cancelled review whose late result has not come back (GH-47).
@@ -272,7 +274,7 @@ func New(d Deps) (*Scheduler, error) {
 		inflight: map[string]leased{}, unreported: map[string]leased{},
 		hookResults: map[model.TaskID]string{}, reviewed: map[model.TaskID]string{},
 		verified: map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{},
-		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, descReview: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, reviewDrain: map[model.TaskID]string{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
+		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, descReview: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, reviewDrain: map[model.TaskID]string{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
 		ciReading: map[string]bool{}, ciUnread: map[string]bool{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{},
 		baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
 		cursors: map[string]int64{}, savedCursors: map[string]int64{}, eventFails: map[int64]int{},

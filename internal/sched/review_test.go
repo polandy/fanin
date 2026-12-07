@@ -54,6 +54,9 @@ type fakeReviewer struct {
 	cancelled chan struct{}
 	// cleared holds, per Clear call, the number of reviews run before it.
 	cleared []int
+	// accepts are the heads whose review an owner acceptance passed; acceptErr fails every Accept.
+	accepts   []string
+	acceptErr error
 }
 
 func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run, pr int,

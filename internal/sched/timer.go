@@ -92,6 +92,9 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 	case model.EventQuestionAsked:
 		return s.scopeAsked(ctx, p, ev)
 	case model.EventQuestionAnswered:
+		if err := s.blockerAnswered(ctx, p, ev); err != nil {
+			return err
+		}
 		s.reask(ctx, ev.TaskID)
 		return s.scopeAnswered(ctx, p, ev)
 	case model.EventGateRetried:

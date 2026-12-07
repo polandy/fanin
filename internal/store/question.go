@@ -84,7 +84,7 @@ func (t *Tx) AnswerQuestion(ctx context.Context, id, answer string, by model.Ans
 	agrees := answersRecommendation(q, answer)
 	attrs := model.Attrs{model.AttrKind: string(q.Kind.Class()), model.AttrAnsweredBy: string(by.Answerer())}
 	if by == model.AnsweredByOwner {
-		arbiter, err := t.askedFromArbiter(ctx, id)
+		arbiter, err := t.AskedFromArbiter(ctx, id)
 		if err != nil {
 			return err
 		}
@@ -105,8 +105,8 @@ func (t *Tx) AnswerQuestion(ctx context.Context, id, answer string, by model.Ans
 	return err
 }
 
-// askedFromArbiter reports whether the question_asked event of question id carries the arbiter attr.
-func (t *Tx) askedFromArbiter(ctx context.Context, id string) (bool, error) {
+// AskedFromArbiter reports whether the question_asked event of question id carries the arbiter attr.
+func (t *Tx) AskedFromArbiter(ctx context.Context, id string) (bool, error) {
 	var n int
 	err := t.tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM events WHERE type = ?
 		AND CASE WHEN json_valid(attrs) THEN json_extract(attrs, '$.question') = ? AND json_extract(attrs, '$.arbiter') = ? END`,
@@ -206,6 +206,16 @@ func (t *Tx) OpenTaskQuestion(ctx context.Context, task model.TaskID) (model.Own
 	q, err := scanQuestion(t.tx.QueryRowContext(ctx, openTaskQuestion, string(task)))
 	if err != nil {
 		return model.OwnerQuestion{}, notFound(err, "open question of task", string(task))
+	}
+	return q, nil
+}
+
+// LastAnsweredQuestion reads the newest answered question of a task inside the transaction; none is ErrNotFound.
+func (t *Tx) LastAnsweredQuestion(ctx context.Context, task model.TaskID) (model.OwnerQuestion, error) {
+	q, err := scanQuestion(t.tx.QueryRowContext(ctx, `SELECT `+questionColumns+` FROM owner_questions
+		WHERE task_id = ? AND answered_at != 0 ORDER BY answered_at DESC, rowid DESC LIMIT 1`, string(task)))
+	if err != nil {
+		return model.OwnerQuestion{}, notFound(err, "answered question of task", string(task))
 	}
 	return q, nil
 }

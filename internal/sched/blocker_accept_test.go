@@ -1,0 +1,186 @@
+package sched
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/arbiter"
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/runtime"
+)
+
+var errStatusDown = errors.New("forge: post status: 502 bad gateway")
+
+func (r *fakeReviewer) Accept(_ context.Context, _ config.Project, pr int, head string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.acceptErr != nil {
+		return r.acceptErr
+	}
+	if pr != prNumber {
+		return errors.New("accept a PR fanin does not gate")
+	}
+	r.accepts = append(r.accepts, head)
+	r.f.answer(greenAt(head))
+	return nil
+}
+
+func (r *fakeReviewer) accepted() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.accepts...)
+}
+
+// stateTrail lists the states the task_state events of task id moved it to, oldest first.
+func (r *mergeRig) stateTrail(id model.TaskID) []model.TaskState {
+	r.t.Helper()
+	evs, err := r.st.Events(r.t.Context(), id)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	var out []model.TaskState
+	for _, ev := range evs {
+		if ev.Type == model.EventTaskState {
+			out = append(out, ev.To)
+		}
+	}
+	return out
+}
+
+// statusOf is the ledger status of blocker id on PR pr.
+func (r *mergeRig) statusOf(pr int, id string) model.BlockerStatus {
+	r.t.Helper()
+	for _, b := range r.ledgerOf(pr) {
+		if b.ID == id {
+			return b.Status
+		}
+	}
+	r.t.Fatalf("no blocker %s in the ledger of #%d", id, pr)
+	return ""
+}
+
+// decisionPark plays one review round whose owner-decision blocker B1 parks the PR on head h1.
+func decisionPark(t *testing.T) (*mergeRig, *fakeReviewer, model.Run) {
+	t.Helper()
+	r, rv := blockerRig(t, []model.Blocker{openBlocker("B1", model.BlockerOwnerDecision)})
+	r.withOwner()
+	r.start()
+	run := r.startPR("a1", "")
+	r.report(run, donePR)
+	r.until(r.taskIn("a1", model.TaskPaused))
+	return r, rv, run
+}
+
+// see SCENARIOS OC-50
+func TestBlockerOwnerAccept(t *testing.T) {
+	t.Run("OC-50_an_accept_whose_review_status_cannot_be_posted_goes_to_the_owner_with_the_error", func(t *testing.T) {
+		r, rv, _ := decisionPark(t)
+		rv.mu.Lock()
+		rv.acceptErr = errStatusDown
+		rv.mu.Unlock()
+		answer(t, r.questions.(*owner.Service), "a1", r.openQuestion("a1"), "2")
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		if d := r.lastDetail("a1"); !strings.HasPrefix(d, GateErrorDetail) || !strings.Contains(d, errStatusDown.Error()) {
+			t.Errorf("task detail = %q, want the gate error with %q", d, errStatusDown)
+		}
+		if got := r.statusOf(prNumber, "B1"); got != model.BlockerAccepted {
+			t.Errorf("B1 = %s, want %s", got, model.BlockerAccepted)
+		}
+		r.noMerge()
+	})
+
+	t.Run("OC-50_an_accepted_owner_decision_ends_the_dispute_and_the_gate_goes_on_without_a_second_review", func(t *testing.T) {
+		r, rv, run := decisionPark(t)
+		if got := r.run(run.ID).State; got != model.RunReported {
+			t.Errorf("parked run = %s, want it kept %s", got, model.RunReported)
+		}
+		answer(t, r.questions.(*owner.Service), "a1", r.openQuestion("a1"), "2")
+		r.until(r.taskIn("a1", model.TaskDone))
+		r.drained()
+		if got := r.statusOf(prNumber, "B1"); got != model.BlockerAccepted {
+			t.Errorf("B1 = %s, want %s", got, model.BlockerAccepted)
+		}
+		want := []model.TaskState{model.TaskRunning, model.TaskGating, model.TaskPaused, model.TaskRunning,
+			model.TaskGating, model.TaskPostMerge, model.TaskDone}
+		if d := cmp.Diff(want, r.stateTrail("a1")); d != "" {
+			t.Errorf("state trail (-want +got):\n%s", d)
+		}
+		if d := cmp.Diff([]string{"h1"}, rv.reviewed()); d != "" {
+			t.Errorf("reviewed heads (-want +got):\n%s", d)
+		}
+		if d := cmp.Diff([]string{"h1"}, rv.accepted()); d != "" {
+			t.Errorf("accepted heads (-want +got):\n%s", d)
+		}
+		if got := r.events("a1", model.EventArbiterRuled); len(got) != 0 {
+			t.Errorf("arbiter_ruled = %q, want none", got)
+		}
+		if got := r.events("a1", model.EventQuestionAsked); len(got) != 1 {
+			t.Errorf("questions asked = %q, want only the blocker question", got)
+		}
+	})
+
+	t.Run("OC-50_fix_it_in_this_PR_sends_the_worker_back_to_the_blocker", func(t *testing.T) {
+		r, rv, run := decisionPark(t)
+		answer(t, r.questions.(*owner.Service), "a1", r.openQuestion("a1"), "1")
+		if got := r.nudgedWith(run, 1); !strings.Contains(got, "B1") {
+			t.Errorf("nudge = %q, want the blocker B1", got)
+		}
+		r.until(r.runIn(run.ID, model.RunWorking))
+		if got := r.statusOf(prNumber, "B1"); got != model.BlockerOpen {
+			t.Errorf("B1 = %s, want %s", got, model.BlockerOpen)
+		}
+		if got := rv.accepted(); len(got) != 0 {
+			t.Errorf("accepted heads = %q, want none", got)
+		}
+	})
+
+	t.Run("OC-50_an_answer_after_the_worker_is_gone_ends_its_run_and_queues_the_task", func(t *testing.T) {
+		r, _, run := decisionPark(t)
+		r.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventGone})
+		r.closeFeed(run.Worker.Agent)
+		answer(t, r.questions.(*owner.Service), "a1", r.openQuestion("a1"), "2")
+		r.until(r.hasEvent("a1", model.EventTaskResumed))
+		if got := r.run(run.ID).State; !got.Terminal() {
+			t.Errorf("gone run = %s, want it ended", got)
+		}
+		if got := r.statusOf(prNumber, "B1"); got != model.BlockerAccepted {
+			t.Errorf("B1 = %s, want %s", got, model.BlockerAccepted)
+		}
+		if got := r.events("a1", model.EventGateRetried); len(got) != 0 {
+			t.Errorf("gate_retried = %q, want none for a gone worker", got)
+		}
+	})
+
+	t.Run("OC-50_an_accepted_arbiter_park_is_not_sent_to_the_arbiter_again", func(t *testing.T) {
+		ar := &fakeArbiter{rulings: []arbiter.Result{ruled(false,
+			arbiter.Ruling{ID: "B1", Verdict: arbiter.VerdictOwnerDecision, Reason: "naming is taste"})}}
+		r := arbiterRig(t, "decide", ar, []model.Blocker{openBlocker("B1", model.BlockerMustFix)})
+		rv := r.reviewer.(*fakeReviewer)
+		r.withOwner()
+		r.start()
+		run := r.startPR("a1", "")
+		r.stall(run)
+		r.until(r.taskIn("a1", model.TaskPaused))
+		answer(t, r.questions.(*owner.Service), "a1", r.openQuestion("a1"), "2")
+		r.until(r.taskIn("a1", model.TaskDone))
+		r.drained()
+		if got := r.statusOf(prNumber, "B1"); got != model.BlockerAccepted {
+			t.Errorf("B1 = %s, want %s", got, model.BlockerAccepted)
+		}
+		if got := r.events("a1", model.EventArbiterRuled); len(got) != 1 {
+			t.Errorf("arbiter_ruled = %q, want only the ruling that parked", got)
+		}
+		if d := cmp.Diff([]string{"h1", "h2", "h3"}, rv.reviewed()); d != "" {
+			t.Errorf("reviewed heads (-want +got):\n%s", d)
+		}
+		if d := cmp.Diff([]string{"h3"}, rv.accepted()); d != "" {
+			t.Errorf("accepted heads (-want +got):\n%s", d)
+		}
+	})
+}
