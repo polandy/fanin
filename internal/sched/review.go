@@ -49,6 +49,8 @@ type PRReviewer interface {
 	Review(ctx context.Context, p config.Project, run model.Run, pr int, head, since string) (ReviewOutcome, error)
 	// Clear removes the worktree a review of PR pr cut off by a stop left (SCENARIOS RP-22).
 	Clear(ctx context.Context, p config.Project, pr int) error
+	// Accept posts fanin/review success on head of PR pr for the owner's acceptance of its blockers (SCENARIOS OC-50).
+	Accept(ctx context.Context, p config.Project, pr int, head string) error
 }
 
 // ReviewOutcome is a posted review: the head it reviewed, its verdict and the findings of its comment.

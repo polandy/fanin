@@ -8,6 +8,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime"
@@ -94,6 +95,28 @@ func (r *reviews) Clear(ctx context.Context, p config.Project, pr int) error {
 	wt := review.Worktree(p.Path, pr)
 	if err := r.rm.Release(ctx, p, model.ResourceReviewWorktree, wt); err != nil {
 		return fmt.Errorf("fanind: clear the review worktree of PR #%d of project %s: %w", pr, p.Name, err)
+	}
+	return nil
+}
+
+// Accept posts fanin/review success on head of PR pr of p for the owner's acceptance of its blockers, without a
+// review run (SCENARIOS OC-50).
+func (r *reviews) Accept(ctx context.Context, p config.Project, pr int, head string) error {
+	client, kind, err := r.forges.res.For(p.Name)
+	if err != nil {
+		return fmt.Errorf("fanind: forge of project %s for the acceptance on PR #%d: %w", p.Name, pr, err)
+	}
+	f, ok := client.(review.Forge)
+	if kind != forge.KindGitHub || !ok {
+		return fmt.Errorf("%w: project %s is on a %s forge; post %s on PR #%d by hand", forge.ErrInvalidRequest,
+			p.Name, kind, gate.ReviewContext, pr)
+	}
+	repo, err := r.forges.repo(ctx, p)
+	if err != nil {
+		return fmt.Errorf("fanind: repo of project %s for the acceptance on PR #%d: %w", p.Name, pr, err)
+	}
+	if err := review.Accept(ctx, f, repo, head); err != nil {
+		return fmt.Errorf("fanind: accept PR #%d of project %s: %w", pr, p.Name, err)
 	}
 	return nil
 }

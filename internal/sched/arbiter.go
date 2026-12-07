@@ -163,7 +163,7 @@ func (s *Scheduler) arbiterAnswered(ctx context.Context, p config.Project, run m
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	switch {
 	case len(ap.Ask) > 0 || rung == arbiter.RungPark && call.escalated && len(open) > 0:
-		_, err := s.toOwnerWith(ctx, p, run, model.TaskPaused, nil, func(ctx context.Context, tx *store.Tx) (string, error) {
+		return s.parkKeeping(ctx, p, run, func(ctx context.Context, tx *store.Tx) (string, error) {
 			if err := save(ctx, tx, " -> park"); err != nil {
 				return "", err
 			}
@@ -172,7 +172,6 @@ func (s *Scheduler) arbiterAnswered(ctx context.Context, p config.Project, run m
 				Options: blockerOptions, Recommended: recommendation(ap.Ask)})
 			return ArbiterParkedDetail + openIDs(ap.Ledger), err
 		})
-		return err
 	case rung == arbiter.RungPark:
 		log.InfoContext(ctx, "sched: arbiter ruled", "pr", call.pr, "detail", detail)
 		return s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error { return save(ctx, tx, "") })
