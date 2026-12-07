@@ -449,3 +449,15 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Then: fanin does not answer it and arms no timer for it: the lift or the fix merge moves the task on. Other due
   questions are answered as usual. An unreadable wait table is an error, never an answer.
 - Source: owner task fanin-608 (2026-12-06). Test: `internal/sched/auto_answer_test.go`. Mark: CHANGES.
+
+**OA-51**
+- Given: a `needs_owner` task (or `paused`, `failed`) whose last open question closes without a state change, or
+  a `needs_owner` PR task whose live latest run reports `done_pr` with a PR after the move to the owner, also after
+  a daemon restart.
+- Then: a stopped task always has an open owner question. A closed last question is asked again at once as a
+  `stuck` question with the current reason and options; the reconciliation pass (WD-8) asks too, even while another
+  repair of the task waits out its backoff. A fresh `done_pr` moves the task back to `running`, closes its stuck
+  question and gates the PR (OC-19); a result older than the move is not taken again. The scheduler test harness
+  flags a stopped task without an open question after every step.
+- Source: owner task fanin-685 (fanin-680 sat in `needs_owner` for hours without a question). Test:
+  `internal/sched/owner_invariant_test.go`, `internal/sched/shape_oc_test.go`. Mark: CHANGES.
