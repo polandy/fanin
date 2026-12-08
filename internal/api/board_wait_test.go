@@ -11,7 +11,7 @@ import (
 // TestBoardWaitKind covers the planned and stuck waits of the board (SCENARIOS BR-10).
 func TestBoardWaitKind(t *testing.T) {
 	cases := []struct {
-		name, id string
+		name, id  string
 		inWaiting bool
 		kind, on  string
 	}{
