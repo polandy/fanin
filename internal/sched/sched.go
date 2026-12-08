@@ -337,7 +337,8 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		}
 	}
 	s.askAllStuck(ctx)
-	for {
+	// A stop wins over any work picked alongside it: no step runs on a cancelled ctx.
+	for ctx.Err() == nil {
 		changed, resumed := s.d.Store.Changed(), s.armDrainStart()
 		s.step(ctx)
 		if err := s.flushLoop(ctx); err != nil {
@@ -369,18 +370,15 @@ func (s *Scheduler) Run(ctx context.Context) error {
 			s.reconcileAt = time.Time{}
 		case posted = <-s.done:
 		}
-		// A stop wins over a case select picked alongside it: no work runs on a cancelled ctx.
-		if ctx.Err() != nil {
-			s.unwatchAll()
-			return nil
-		}
-		if draining {
+		if ctx.Err() == nil && draining {
 			s.stopAndDrain(ctx)
 		}
-		if posted != nil {
+		if ctx.Err() == nil && posted != nil {
 			s.timed(ctx, phasePosted, func() { posted(ctx) })
 		}
 	}
+	s.unwatchAll()
+	return nil
 }
 
 // fail logs a failed step and holds the loop for RetryAfter; a stop by ctx is not logged.

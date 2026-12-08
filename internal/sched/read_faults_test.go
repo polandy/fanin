@@ -68,7 +68,6 @@ func (f *storeFault) arm(at int64) {
 	f.armed.Store(true)
 }
 
-
 // faultPass arms f at the given read, lets a reconcile pass run and disarms f; it returns the loop reads it saw.
 func (h *harness) faultPass(f *storeFault, at int64) int64 {
 	h.t.Helper()
