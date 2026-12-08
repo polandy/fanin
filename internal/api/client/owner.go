@@ -79,10 +79,18 @@ func (c *Client) ReleaseTask(ctx context.Context, task, dropAfter, reason string
 	return ack, err
 }
 
-// SetPriority calls POST /api/v1/tasks/{id}/priority with high or normal (SCENARIOS OA-20).
+// SetPriority calls POST /api/v1/tasks/{id}/priority with high, normal or low (SCENARIOS OA-20, CH-42).
 func (c *Client) SetPriority(ctx context.Context, task, priority string) (wire.Ack, error) {
 	var ack wire.Ack
 	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/priority", wire.PriorityRequest{Priority: priority}, &ack)
+	return ack, err
+}
+
+// MoveInQueue calls POST /api/v1/tasks/{id}/move; place is before, after, top or bottom and ref the other task of a
+// before or after move (SCENARIOS OA-55).
+func (c *Client) MoveInQueue(ctx context.Context, task, place, ref string) (wire.Ack, error) {
+	var ack wire.Ack
+	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/move", wire.MoveRequest{Place: place, Ref: ref}, &ack)
 	return ack, err
 }
 

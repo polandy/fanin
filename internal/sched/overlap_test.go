@@ -144,7 +144,7 @@ func TestOverlapRanking(t *testing.T) {
 		h := overlapSetup(t, &fakeChanges{files: []string{changedFile}})
 		fix := scoped(ownerTask("f1"), "internal/sched/")
 		fix.FixLane = true
-		h.addTogether(fix, scoped(ownerTask("b2"), "docs/"))
+		h.addTogether(scoped(ownerTask("b2"), "docs/"), fix)
 		if ids := h.startedAfter(3); !slices.Contains(ids, "f1") {
 			t.Errorf("start order = %v, want the fix lane task f1 started", ids)
 		}

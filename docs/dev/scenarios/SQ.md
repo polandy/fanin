@@ -163,3 +163,33 @@
   the old one) and one take and release of the project lock. Past that list it stays within a named bound of events
   and rows per task and hour (zero today); a failure names what it wrote beyond the list.
 - Source: `docs/dev/spec/store.md`. Test: `internal/sched/idle_pass_test.go`. Mark: CHANGES (new).
+
+**SQ-29**
+- Given: a database file that does not exist yet, and one that exists from an older build.
+- Then: the new file is created with `auto_vacuum = INCREMENTAL`, and the writer sets `journal_size_limit` to
+  `store.JournalSizeLimit` (64 MB). An existing file keeps mode 0 until the owner runs a `VACUUM`; a pass vacuums
+  nothing in it.
+- Source: owner task fanin-738 (2026-12-08). Test: `internal/store/maintain_test.go`. Mark: CHANGES (new).
+
+**SQ-30**
+- Given: a read transaction held on another connection while the writer commits.
+- Then: `Store.Maintain` runs `wal_checkpoint(TRUNCATE)` on its own connection and reports `Busy` without an error
+  and without blocking the store's writes; once the reader ends, the next pass leaves the `-wal` file at size 0.
+- Source: owner task fanin-738 (2026-12-08). Test: `internal/store/maintain_test.go`. Mark: CHANGES (new).
+
+**SQ-31**
+- Given: a database in incremental mode whose freelist is above `store.VacuumFreelistMin`.
+- Then: a pass runs `incremental_vacuum` for at most `store.VacuumPageCap` pages and reports the pages freed; a freelist
+  at or below the threshold is left alone.
+- Source: owner task fanin-738 (2026-12-08). Test: `internal/store/maintain_test.go`. Mark: CHANGES (new).
+
+**SQ-32**
+- Then: the daily retention pass ends with `Store.Maintain` and logs one line with `wal_before`, `wal_after` and
+  `pages_freed`. A busy checkpoint or a failure is logged and the pass runs again after `RetentionRetry`; it fails no
+  step.
+- Source: owner task fanin-738 (2026-12-08). Test: `internal/sched/telemetry_test.go`. Mark: CHANGES (new).
+
+**SQ-33**
+- Then: `fanin doctor` names the database's `auto_vacuum` mode in its store-events row, and for mode 0 says to run a
+  `VACUUM` once.
+- Source: owner task fanin-738 (2026-12-08). Test: `internal/doctor/doctor_test.go`. Mark: CHANGES (new).
