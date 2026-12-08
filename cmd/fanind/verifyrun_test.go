@@ -22,8 +22,8 @@ func TestVerifyRunsWithoutVerifyRunIsAnError(t *testing.T) {
 	}
 }
 
-// see SCENARIOS VF-47
-func TestVF47RetryOnTheSameHeadGetsAFreshEvidenceDir(t *testing.T) {
+// see SCENARIOS VF-49
+func TestVF49RetryOnTheSameHeadGetsAFreshEvidenceDir(t *testing.T) {
 	v := &verifyRuns{runsDir: t.TempDir()}
 	first, err := v.attemptDir("r-1")
 	if err != nil {

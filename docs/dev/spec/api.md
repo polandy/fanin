@@ -260,7 +260,7 @@ below the store directory (`Config.RunsDir`; without it both
 routes answer 500); [verify](verify.md#evidence) defines the layout.
 
 - `GET /api/v1/tasks/{id}/evidence` is `wire.EvidenceList`: `task_id`, `current_head` (the task's latest gate verdict
-  head) and `runs`, one entry per verify attempt, newest run and attempt first (VF-47). Each `wire.EvidenceRun` has
+  head) and `runs`, one entry per verify attempt, newest run and attempt first (VF-49). Each `wire.EvidenceRun` has
   `run`, `number`, `attempt` (omitted for 0), `head` (from the manifest), `verdict`
   and `reasons` (from `verify.json`), `stale` (the head is not the current head; false without a current head),
   `files` and `error`. A file has `name`, `kind`, `feature`, `bytes`, `sha256`, `content_type` and `url`. A run

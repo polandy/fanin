@@ -100,9 +100,9 @@ filled in (VF-4). Go: `config.Project.VerifyRun` (`*config.VerifyRun`); the defa
 
 Each attempt gets its own fresh directory, `runs/<run>/evidence/<n>/` (`verify.NewAttempt`, n = 1, 2, ... claimed
 with an exclusive mkdir), so a retry after a failure, a `skill_broken` question or the owner's "retry gate" never
-meets an earlier verdict (VF-47). A `verify.json` or `evidence.json` already in the directory is `ErrStale`, a guard
+meets an earlier verdict (VF-49). A `verify.json` or `evidence.json` already in the directory is `ErrStale`, a guard
 against a fanin bug: the scheduler logs `VerifyStale`, counts no attempt, asks nobody, sets no hold and runs a fresh
-attempt on the next gate tick (VF-48).
+attempt on the next gate tick (VF-50).
 
 ## Evidence
 
@@ -118,7 +118,7 @@ runs/<run>/evidence/<n>/
 ```
 
 The manifest is written last and atomically, so a half-written directory has none. fanind serves every attempt's
-directory read-only under the run's page (VF-13, VF-47); evidence written straight into `runs/<run>/evidence/` before
+directory read-only under the run's page (VF-13, VF-49); evidence written straight into `runs/<run>/evidence/` before
 attempts existed is served as attempt 0. The `fanin/verify` status links `Request.EvidenceURL`, which fanind leaves
 empty while it knows no public address. Files outside the directory or
 absent from the manifest are not served. The reaper removes it with the run directory (SW-4).

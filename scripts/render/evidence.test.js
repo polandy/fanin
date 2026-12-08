@@ -34,7 +34,7 @@ test('VF-40 the task page shows the evidence panel and the verify stage', async 
       const panel = page.locator('.tp-evidence');
       await panel.locator('pre.ev-term').filter({ hasText: 'error: 500' }).waitFor();
       const runs = await panel.locator('.ev-run').evaluateAll((n) => n.map((x) => x.dataset.run + '/' + x.dataset.attempt));
-      assert.deepStrictEqual(runs, ['r2/2', 'r2/1', 'r1/0'], 'VF-47 each attempt is its own entry, newest first');
+      assert.deepStrictEqual(runs, ['r2/2', 'r2/1', 'r1/0'], 'VF-49 each attempt is its own entry, newest first');
       assert.match(await panel.locator('.ev-run[data-attempt="1"]').innerText(), /run 2, attempt 1/);
       assert.match(await panel.locator('.ev-badge').first().innerText(), /verify failed/);
       assert.match(await panel.innerText(), /login button does not respond/);

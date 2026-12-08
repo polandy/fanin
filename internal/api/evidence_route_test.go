@@ -165,8 +165,8 @@ func TestVF37EvidenceListPerRunAndHead(t *testing.T) {
 	}
 }
 
-// see SCENARIOS VF-47: each verify attempt of a run is listed and served from its own directory, newest first.
-func TestVF47EvidenceListsEveryAttempt(t *testing.T) {
+// see SCENARIOS VF-49: each verify attempt of a run is listed and served from its own directory, newest first.
+func TestVF49EvidenceListsEveryAttempt(t *testing.T) {
 	e := newEvEnv(t, evHeadNew)
 	e.put(t, "r2", "1/"+evLog, []byte("helper missing\n"))
 	e.manifestAt(t, "r2", "1", evHeadNew, "skill_broken", []string{"helper missing"}, evLog)

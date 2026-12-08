@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -169,6 +170,31 @@ func TestSetHoldReason(t *testing.T) {
 			}
 		}
 	})
+}
+
+// see SCENARIOS VF-48
+func TestHoldReasonKeepsALongCause(t *testing.T) {
+	cases := []struct {
+		name   string
+		reason string
+		want   int
+	}{
+		{"VF-48_a_reason_past_the_field_cap_is_kept_whole", strings.Repeat("r", model.FieldCap+600), model.FieldCap + 600},
+		{"VF-48_a_reason_past_the_hold_cap_is_cut_to_it", strings.Repeat("r", model.HoldReasonCap+10), model.HoldReasonCap},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s, _ := newStore(t)
+			setHold(t, s, model.Hold{Project: project, Kind: model.HoldStop, Reason: c.reason})
+			holds, err := s.Holds(context.Background(), project)
+			if err != nil || len(holds) != 1 {
+				t.Fatalf("Holds = %+v %v, want one", holds, err)
+			}
+			if got := len(holds[0].Reason); got != c.want {
+				t.Errorf("reason has %d characters, want %d", got, c.want)
+			}
+		})
+	}
 }
 
 func TestHoldFailures(t *testing.T) {

@@ -131,7 +131,7 @@ func (s *Scheduler) verifyEnded(ctx context.Context, p config.Project, run model
 
 // verifyFailed counts a failed verify run on head: the gate retries it after gate.RetryInterval, and the
 // VerifyAttempts-th failure on one head asks the owner instead (SCENARIOS VF-30); a permission denial asks at once
-// (VF-46). A stale evidence directory is fanin's fault: it counts nothing and holds nothing (VF-48).
+// (VF-46). A stale evidence directory is fanin's fault: it counts nothing and holds nothing (VF-50).
 func (s *Scheduler) verifyFailed(ctx context.Context, p config.Project, run model.Run, pr int, head string,
 	cause error) error {
 	log := s.logFor(p.Name, run.TaskID, run.ID)

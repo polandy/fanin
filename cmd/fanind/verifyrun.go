@@ -71,7 +71,7 @@ func (v *verifyRuns) Verify(ctx context.Context, p config.Project, run model.Run
 		Evidence: dir}, nil
 }
 
-// attemptDir creates the evidence directory of the next verify attempt of run (SCENARIOS VF-47).
+// attemptDir creates the evidence directory of the next verify attempt of run (SCENARIOS VF-49).
 func (v *verifyRuns) attemptDir(run model.RunID) (string, error) {
 	dir, err := verify.NewAttempt(filepath.Join(v.runsDir, string(run), evidenceDir))
 	if err != nil {

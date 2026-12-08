@@ -388,9 +388,9 @@ func TestVerifyAttempts(t *testing.T) {
 	})
 }
 
-// see SCENARIOS VF-48
+// see SCENARIOS VF-50
 func TestVerifyStaleEvidenceIsFaninsFault(t *testing.T) {
-	t.Run("VF-48_a_stale_evidence_dir_counts_no_attempt_and_sets_no_hold", func(t *testing.T) {
+	t.Run("VF-50_a_stale_evidence_dir_counts_no_attempt_and_sets_no_hold", func(t *testing.T) {
 		r, v, _ := verifyRig(t, noVerifyPR(headFirst))
 		stale := fmt.Errorf("%w: runs/r/evidence/1 holds a verify.json already", verify.ErrStale)
 		v.errs = []error{stale, stale, stale}
