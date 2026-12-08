@@ -89,6 +89,16 @@ echo "package store" > "$tmp/w/internal/store/s.go"
 expect pass "coverage skips a package without code" bash -c "cd '$tmp/w' && '$PWD/scripts/check-coverage.sh' '$tmp/cover.out' 90 internal/hook"
 expect fail "coverage rejects a package with code but no tests" bash -c "cd '$tmp/w' && '$PWD/scripts/check-coverage.sh' '$tmp/cover.out' 90 internal/store"
 
+# check-coverage-stable
+sed 's/a.go:3.1,4.2 2 0/a.go:3.1,4.2 2 3/' "$tmp/cover.out" > "$tmp/cover2.out"
+sed 's/b.go:1.1,2.2 5 0/b.go:1.1,2.2 5 7/' "$tmp/cover.out" > "$tmp/cover3.out"
+expect pass "coverage-stable accepts the same profile twice" scripts/check-coverage-stable.sh "$tmp/cover.out" "$tmp/cover.out" internal/gate
+expect fail "coverage-stable rejects a block covered in one run only" scripts/check-coverage-stable.sh "$tmp/cover.out" "$tmp/cover2.out" internal/gate
+expect pass "coverage-stable ignores another package's blocks" scripts/check-coverage-stable.sh "$tmp/cover.out" "$tmp/cover3.out" internal/gate
+expect fail "coverage-stable rejects the same count over other blocks" bash -c "sed 's/a.go:3.1,4.2 2 0/a.go:3.1,4.2 8 1/; s/a.go:1.1,2.2 8 1/a.go:1.1,2.2 8 0/' '$tmp/cover.out' > '$tmp/cover4.out' && scripts/check-coverage-stable.sh '$tmp/cover.out' '$tmp/cover4.out' internal/gate"
+expect error "coverage-stable errors on a missing profile" scripts/check-coverage-stable.sh "$tmp/cover.out" "$tmp/none.out" internal/gate
+expect error "coverage-stable errors on a package without statements" scripts/check-coverage-stable.sh "$tmp/cover.out" "$tmp/cover.out" internal/hook
+
 # check-docs-links
 expect pass "docs-links accepts links outside docs/dev" scripts/check-docs-links.sh scripts/testdata/docs-good
 expect fail "docs-links rejects a link into docs/dev" scripts/check-docs-links.sh scripts/testdata/docs-bad
