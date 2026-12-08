@@ -76,6 +76,9 @@ func renderBoard(b wire.BoardProject) string {
 	}
 	section("done this run", b.Done.Count, taskLines(b.Done.Newest))
 	section("next", len(b.Next), taskLines(b.Next))
+	if len(b.Queue) > 0 {
+		section("start order", len(b.Queue), queueLines(b.Queue))
+	}
 	section("waiting for owner", len(b.Waiting), taskLines(b.Waiting))
 	var ready []string
 	for _, r := range b.Ready {
@@ -198,4 +201,17 @@ func renderTokens(totals []wire.TokenTotal, project string) string {
 		sb.WriteString("\n")
 	}
 	return sb.String()
+}
+
+// queueLines renders the board's start order: position, task, priority, rank and why it waits (SCENARIOS CH-42).
+func queueLines(queue []wire.QueueTask) []string {
+	var out []string
+	for _, t := range queue {
+		line := fmt.Sprintf("%d. %s %s (%s, rank %d)", t.Position, t.ID, t.Title, t.Priority, t.Rank)
+		if t.Reason != "" {
+			line += ": " + t.Reason
+		}
+		out = append(out, line)
+	}
+	return out
 }

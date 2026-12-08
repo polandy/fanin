@@ -44,13 +44,14 @@ func runTaskExpedite(ctx context.Context, g Globals, out cli.Output, args []stri
 // runTaskPriority sets the priority of a queued task (SCENARIOS OA-20).
 func runTaskPriority(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	if len(args) != 2 {
-		return cli.Usagef("task priority needs a task and a priority: fanin task priority <task> %s|%s",
-			model.PriorityHigh, model.PriorityNormal)
+		return cli.Usagef("task priority needs a task and a priority: fanin task priority <task> %s|%s|%s",
+			model.PriorityHigh, model.PriorityNormal, model.PriorityLow)
 	}
 	id := args[0]
 	p, err := model.ParsePriority(args[1])
 	if err != nil {
-		return cli.Usagef("task priority %s: %v; use %s or %s", id, err, model.PriorityHigh, model.PriorityNormal)
+		return cli.Usagef("task priority %s: %v; use %s, %s or %s", id, err, model.PriorityHigh, model.PriorityNormal,
+			model.PriorityLow)
 	}
 	c, err := daemonClient(g, "task priority")
 	if err != nil {

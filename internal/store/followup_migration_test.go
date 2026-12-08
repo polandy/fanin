@@ -38,20 +38,10 @@ func TestFollowUpOwnerTaskMigration(t *testing.T) {
 		t.Fatalf("open before the migration: %v", err)
 	}
 	parent := model.Task{ID: "t1", Project: cursorAlpha, Title: buildTitle, Shape: model.ShapePR}
-	var follow model.TaskID
-	if err := old.Transition(ctx, func(ctx context.Context, tx *Tx) error {
-		if err := tx.CreateTask(ctx, parent); err != nil {
-			return err
-		}
-		ids, err := tx.SaveBlockers(ctx, parent, 7, nil, []model.Blocker{
-			blocker("B2", model.BlockerFollowUp, model.BlockerOpen)}, model.BlockerProgress{})
-		if err != nil {
-			return err
-		}
-		follow = ids[0]
-		_, err = tx.tx.ExecContext(ctx, `UPDATE tasks SET owner_task = 0 WHERE id = ?`, string(follow))
-		return err
-	}); err != nil {
+	follow := model.TaskID("t2")
+	insertPreRankTask(t, old, string(parent.ID), parent.Project, "", false, t0)
+	insertPreRankTask(t, old, string(follow), parent.Project, "Raised by the review of PR #7 ...", false, t0)
+	if _, err := old.db.ExecContext(ctx, `UPDATE tasks SET title = 'follow-up: B2' WHERE id = ?`, string(follow)); err != nil {
 		t.Fatal(err)
 	}
 	if err := old.Close(); err != nil {

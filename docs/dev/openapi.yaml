@@ -783,6 +783,41 @@ paths:
           $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/move:
+    post:
+      summary: Move a queued or paused task within its project's queue
+      operationId: post_tasks_id_move
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MoveRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/tasks/{id}/scope:
     post:
       summary: Add globs to a live task's allowed_paths and post fanin/scope again on its PR head
@@ -2186,7 +2221,7 @@ components:
       type: object
       description: >-
         BoardProject is the board of one project (SCENARIOS ST-2).
-      required: [project, done, next, waiting, ready, holds, decisions, running, gating, failed, backlog]
+      required: [project, done, next, queue, waiting, ready, holds, decisions, running, gating, failed, backlog]
       properties:
         project:
           type: string
@@ -2198,6 +2233,11 @@ components:
           items:
             $ref: '#/components/schemas/BoardTask'
           description: 'Next are the queued tasks that have not started.'
+        queue:
+          type: array
+          items:
+            $ref: '#/components/schemas/QueueTask'
+          description: 'Queue lists the first five queued tasks in dispatch order, each with its position, rank and wait reason (SCENARIOS CH-42).'
         waiting:
           type: array
           items:
@@ -2236,6 +2276,26 @@ components:
           items:
             $ref: '#/components/schemas/BoardTask'
           description: 'Backlog are the ideas that wait for a promote; the scheduler never picks them and they carry no reason (SCENARIOS CH-16).'
+    QueueTask:
+      type: object
+      description: >-
+        QueueTask is a queued task at its place in the project's dispatch order (SCENARIOS CH-42).
+      required: [id, title, priority, position, rank]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        priority:
+          type: string
+        position:
+          type: integer
+          description: 'Position counts from 1 across the project''s queued tasks.'
+        rank:
+          type: integer
+        reason:
+          type: string
+          description: 'Reason says why the task cannot start yet; empty when it can.'
     BoardReady:
       type: object
       description: >-
@@ -2829,10 +2889,22 @@ components:
     PriorityRequest:
       type: object
       description: >-
-        PriorityRequest is the body of POST /api/v1/tasks/{id}/priority: high or normal (SCENARIOS OA-20).
+        PriorityRequest is the body of POST /api/v1/tasks/{id}/priority: high, normal or low (SCENARIOS OA-20).
       required: [priority]
       properties:
         priority:
+          type: string
+    MoveRequest:
+      type: object
+      description: >-
+        MoveRequest is the body of POST /api/v1/tasks/{id}/move: where the task goes in its project's queue; Ref names the
+        other task of a before or after move (SCENARIOS OA-55).
+      required: [place]
+      properties:
+        place:
+          type: string
+          description: 'Place is before, after, top or bottom.'
+        ref:
           type: string
     ScopeRequest:
       type: object
@@ -3239,7 +3311,7 @@ components:
       type: object
       description: >-
         Task is one task of a project.
-      required: [id, project, title, prompt, shape, state, owner_task, priority, after, model, revision, created_at, updated_at, stage]
+      required: [id, project, title, prompt, shape, state, owner_task, priority, rank, after, model, revision, created_at, updated_at, stage]
       properties:
         id:
           type: string
@@ -3258,7 +3330,10 @@ components:
           type: boolean
         priority:
           type: string
-          description: 'Priority is high or normal (SCENARIOS CH-6).'
+          description: 'Priority is high, normal or low (SCENARIOS CH-6, CH-42).'
+        rank:
+          type: integer
+          description: 'Rank orders the tasks of a project within a priority; lower starts first (SCENARIOS CH-42).'
         after:
           type: array
           items:
@@ -3280,6 +3355,9 @@ components:
         fix_lane:
           type: boolean
           description: 'FixLane marks a task of the fix lane (SCENARIOS CH-8).'
+        fix_lane_seq:
+          type: integer
+          description: 'FixLaneSeq is the task''s place in the fix lane''s queue; 0 outside the lane (SCENARIOS CH-21).'
         duplicate_of:
           type: string
           description: 'DuplicateOf names the open lane task whose cause this queued task shares; it stays out of the lane (CH-39).'

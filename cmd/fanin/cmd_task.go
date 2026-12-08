@@ -28,8 +28,10 @@ const (
 	taskRelease  = "release"
 	taskPriority = "priority"
 	taskExpedite = "expedite"
-	taskPromote  = "promote"
-	taskDrop     = "drop"
+	// taskMove puts a queued task elsewhere in its project's queue (SCENARIOS OA-55).
+	taskMove    = "move"
+	taskPromote = "promote"
+	taskDrop    = "drop"
 	// taskScope widens a live task's allowed_paths (SCENARIOS SC-3).
 	taskScope = "scope"
 	// taskSupersede points a failed or canceled task at its replacement (SCENARIOS OA-48).
@@ -40,15 +42,15 @@ func init() {
 	register(Command{
 		Name: "task",
 		Summary: "queue, list, cancel, supersede, resume, release and prioritize tasks: " +
-			"task add|list|import|cancel|supersede|resume|release|priority|expedite|promote|drop|scope|milestone (--project, --task, --analyze or --plan, --reason)",
+			"task add|list|import|cancel|supersede|resume|release|priority|move|expedite|promote|drop|scope|milestone (--project, --task, --analyze or --plan, --reason)",
 		Run: runTask,
 	})
 }
 
 func runTask(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	if len(args) == 0 {
-		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s", taskAdd, taskList,
-			taskImport, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskExpedite, taskPromote,
+		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s", taskAdd, taskList,
+			taskImport, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskMove, taskExpedite, taskPromote,
 			taskDrop, taskScope, taskMilestone)
 	}
 	switch args[0] {
@@ -69,6 +71,8 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 		return runTaskRelease(ctx, g, out, args[1:])
 	case taskPriority:
 		return runTaskPriority(ctx, g, out, args[1:])
+	case taskMove:
+		return runTaskMove(ctx, g, out, args[1:])
 	case taskExpedite:
 		return runTaskExpedite(ctx, g, out, args[1:])
 	case taskPromote:
@@ -81,9 +85,9 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 	case taskDrop:
 		return runTaskReason(ctx, g, out, args[1:], taskDrop, "why the idea is dropped", (*client.Client).DropTask)
 	}
-	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s or %s", args[0],
-		taskAdd, taskList, taskImport, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskExpedite,
-		taskPromote, taskDrop, taskScope, taskMilestone)
+	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s or %s", args[0],
+		taskAdd, taskList, taskImport, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskMove,
+		taskExpedite, taskPromote, taskDrop, taskScope, taskMilestone)
 }
 
 // reasonCall is an owner command on one task that takes the owner's reason.
@@ -237,7 +241,7 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 	fs.Var(&allow, "allow", `repo-relative path or glob the task may change (repeatable); escape a literal bracket as \[id\]`)
 	branch := fs.String("branch", "", "pushed branch the task continues instead of a new one")
 	pr := fs.Int("pr", 0, "open PR of that branch; needs --branch, makes the task high priority by default")
-	priority := fs.String("priority", "", "high or normal (default normal); a high task starts first")
+	priority := fs.String("priority", "", "high, normal or low (default normal); a high task starts first, a low one last")
 	var labels listFlag
 	fs.Var(&labels, "label", "task label for the project's model rules (repeatable)")
 	upgrade := fs.Bool("upgrade", false, "ask for the project's upgrade model")
@@ -310,7 +314,7 @@ func runTaskList(ctx context.Context, g Globals, out cli.Output, args []string) 
 		if t.AfterError != "" {
 			line += "\tafter unresolved: " + t.AfterError
 		}
-		if t.Priority == string(model.PriorityHigh) {
+		if t.Priority != "" && t.Priority != string(model.PriorityNormal) {
 			line += "\tpriority " + t.Priority
 		}
 		if t.ModelRule != "" {

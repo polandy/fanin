@@ -122,7 +122,8 @@ func (r TaskRequest) CheckFlags() error {
 	case r.PR < 0:
 		return invalidf("pr %d; a PR number is above 0", r.PR)
 	case r.Priority != "" && !slices.Contains(model.AllPriorities, r.Priority):
-		return invalidf("priority %q is unknown; use %s or %s", r.Priority, model.PriorityHigh, model.PriorityNormal)
+		return invalidf("priority %q is unknown; use %s, %s or %s", r.Priority, model.PriorityHigh,
+			model.PriorityNormal, model.PriorityLow)
 	case r.Size != "" && !slices.Contains(model.AllSizes, r.Size):
 		return invalidf("size %q is unknown; use %s, %s or %s", r.Size, model.SizeS, model.SizeM, model.SizeL)
 	case r.Backlog && (r.Branch != "" || r.PR != 0 || r.FixFor != ""):
