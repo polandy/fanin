@@ -19,8 +19,11 @@ const prefixStar = ":*"
 // toolPattern is the tool name of a rule: a Claude Code tool or an MCP tool.
 var toolPattern = regexp.MustCompile(`^(mcp__[A-Za-z0-9_-]+|[A-Z][A-Za-z0-9_]*)$`)
 
+// bashTool is Claude Code's shell tool.
+const bashTool = "Bash"
+
 // blanketTools are the tools whose rule must name a command or path; an entry for all of them approves anything.
-var blanketTools = []string{"Bash", "Edit", "Write", "MultiEdit", "NotebookEdit"}
+var blanketTools = []string{bashTool, "Edit", "Write", "MultiEdit", "NotebookEdit"}
 
 // blanketSpecs are the specifiers that match every command or path.
 var blanketSpecs = []string{"*", "**", prefixStar, "/**", "**/*", "/*"}
@@ -75,7 +78,7 @@ func (r Rule) Match(tool, input string) bool {
 	if input == "" {
 		return false
 	}
-	if tool == "Bash" {
+	if tool == bashTool {
 		if strings.ContainsAny(input, bashUnsafe) || hasDotDot(input) {
 			return false
 		}

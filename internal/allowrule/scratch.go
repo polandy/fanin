@@ -17,7 +17,7 @@ var scratchCalls = []*regexp.Regexp{
 
 // Scratch reports whether a Bash command is one of the fixed scratch forms. A .. path segment never is.
 func Scratch(tool, input string) bool {
-	if tool != "Bash" || hasDotDot(input) {
+	if tool != bashTool || hasDotDot(input) {
 		return false
 	}
 	for _, re := range scratchCalls {
