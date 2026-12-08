@@ -334,8 +334,8 @@ by searching the source.
 `scripts/render/stats.test.js` (UI-R20): the nav, the route and title, range and project in the URL, the headline, throughput and flow, loading, empty and error states, the phone Today section at 390x844 and 820x1180, contrast in light and dark.
 `scripts/render/stats-drill.test.js` (UI-R21): the five cards and their breakdowns, the health lines, every number a drill link, the drawer (rows, sum, focus, Escape, close), host and empty, loading and error states, an unknown measure, the drill page at 390x844 and 820x1180, contrast in light and dark.
 `scripts/render/hosts.test.js` (UI-23): two hosts, an unreachable one, capacity 0, no workers, no hosts (tab hidden, empty state).
-`scripts/render/splash-controller.test.js` (UI-R25, `make ui-unit`): the splash state machine with a manual clock.
-`scripts/render/splash.test.js` (UI-R25): the end frame in light, dark and on the phone read pixel by pixel, reduced motion, held and failed snapshot, skip, CLS 0, the real CSP, the fuse.
+`scripts/render/splash-controller.test.js` (UI-R25, `make ui-unit`): the splash state machine and its frames with a manual clock; the P2 scene's end frame against the brand mark, the wait loop, the outro under the cap.
+`scripts/render/splash.test.js` (UI-R25): the wait frame, the end frame equal to the static logo pixel for pixel in light and dark, the phone, reduced motion, the outro under 1200 ms, held and failed snapshot, skip, CLS 0, the real CSP, the fuse.
 `scripts/render/helpers.js`: the shared snapshot builders, stub daemon and fixture helpers of the browser tests.
 `scripts/render/app-errors.test.js`: a refused command (stale, 409, 503 through the fixture switch; a network error),
 a first load that fails, a notice, a read error and a draft that survive a refresh, and a dropped event stream (UI-R05).

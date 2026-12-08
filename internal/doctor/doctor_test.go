@@ -498,3 +498,19 @@ func TestStoreEventsOB26(t *testing.T) {
 		}
 	}
 }
+
+// TestStoreAutoVacuumSQ33 see SCENARIOS SQ-33: the store-events row reports the auto_vacuum mode.
+func TestStoreAutoVacuumSQ33(t *testing.T) {
+	dir := writeConfig(t, nil)
+	st, err := store.Open(context.Background(), filepath.Join(dir, "fanin.db"), clock.Real{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got := find(t, run(t, dir, healthy(), env), doctor.CheckStoreEvents, "")
+	if !strings.Contains(got.Detail, "auto_vacuum incremental") {
+		t.Errorf("store-events = %q; want the auto_vacuum mode", got.Detail)
+	}
+}

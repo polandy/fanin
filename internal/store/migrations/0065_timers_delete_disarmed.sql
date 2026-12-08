@@ -1,4 +1,4 @@
--- A disarmed timer is deleted instead of kept (SCENARIOS SQ-29): drop the disarmed rows and the column that marked them.
+-- A disarmed timer is deleted instead of kept (SCENARIOS SQ-34): drop the disarmed rows and the column that marked them.
 
 DELETE FROM timers WHERE disarmed_at <> 0;
 DROP INDEX timers_due;

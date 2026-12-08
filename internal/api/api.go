@@ -30,9 +30,6 @@ const MaxBodyBytes = 1 << 20
 // ErrNoOwnerToken is returned by New when no owner token is configured.
 var ErrNoOwnerToken = errors.New("api: no owner token")
 
-// webhookHeaderPrefixes mark forge webhook deliveries; a webhook authenticates with its own signature on its own route.
-var webhookHeaderPrefixes = []string{"x-github-", "x-gitea-", "x-gogs-", "x-gitlab-", "x-hub-signature"}
-
 // Source is what the API reads: the store, or a fake in tests.
 type Source interface {
 	OpenTasks(ctx context.Context) ([]model.Task, error)
@@ -194,6 +191,7 @@ type Owner interface {
 	ResumeTask(ctx context.Context, task model.TaskID, reason string) error
 	ReleaseTask(ctx context.Context, task, drop model.TaskID, reason string) error
 	SetPriority(ctx context.Context, task model.TaskID, p model.Priority) error
+	MoveTask(ctx context.Context, task model.TaskID, place model.Placement, ref model.TaskID) error
 	ExpediteMatched(ctx context.Context, task model.TaskID, reason string, force bool) (model.FixMatch, error)
 	WidenScope(ctx context.Context, task model.TaskID, globs []string, reason string) error
 	Drop(ctx context.Context, task model.TaskID, reason string) error
@@ -332,18 +330,6 @@ func (s *Server) guard(auth Auth, next http.Handler) http.Handler {
 		r.Body = http.MaxBytesReader(w, r.Body, MaxBodyBytes)
 		next.ServeHTTP(w, r)
 	})
-}
-
-func hasWebhookHeader(h http.Header) bool {
-	for name := range h {
-		lower := strings.ToLower(name)
-		for _, p := range webhookHeaderPrefixes {
-			if strings.HasPrefix(lower, p) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // WriteJSON writes v as the JSON body with status.

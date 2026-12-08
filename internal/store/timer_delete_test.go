@@ -9,7 +9,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 )
 
-const timerDeleteMigration = "0064"
+const timerDeleteMigration = "0065"
 
 func timerRows(t *testing.T, s *Store) int {
 	t.Helper()
@@ -20,7 +20,7 @@ func timerRows(t *testing.T, s *Store) int {
 	return n
 }
 
-// see SCENARIOS SQ-29: a disarmed timer, fired or dropped, leaves no row; the armed ones stay.
+// see SCENARIOS SQ-34: a disarmed timer, fired or dropped, leaves no row; the armed ones stay.
 func TestSQ29DisarmDeletesTheRow(t *testing.T) {
 	s, _ := newStore(t)
 	ctx := context.Background()
@@ -51,7 +51,7 @@ func TestSQ29DisarmDeletesTheRow(t *testing.T) {
 	}
 }
 
-// see SCENARIOS SQ-29: a delete that fails rolls the whole state change back.
+// see SCENARIOS SQ-34: a delete that fails rolls the whole state change back.
 func TestSQ29FailedDisarmRollsBack(t *testing.T) {
 	s, _ := newStore(t)
 	ctx := context.Background()
@@ -80,7 +80,7 @@ func TestSQ29FailedDisarmRollsBack(t *testing.T) {
 	}
 }
 
-// see SCENARIOS SQ-29: the migration deletes the disarmed rows and keeps the armed ones.
+// see SCENARIOS SQ-34: the migration deletes the disarmed rows and keeps the armed ones.
 func TestSQ29MigrationDeletesDisarmedTimers(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "fanin.db")
 	ctx := context.Background()
