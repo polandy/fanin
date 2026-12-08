@@ -31,8 +31,9 @@ An unreadable store or token is an error, never a verdict (fail closed): the hoo
 ## Scratch work
 
 The worker prompt (`parts/worker-scratch.md`) tells a worker never to chain `rm` or `cd`, to extract archives into
-`mktemp -d -p <scratchpad>` and never to `rm -rf`. `sched.ScratchAllow` is added to every run's `permissions.allow`:
-`mktemp -d -p` and `unzip -d` inside `/tmp/claude-*/scratchpad`. Nothing that deletes is allowed.
+`mktemp -d -p <scratchpad>` and never to `rm -rf`. `Decide` approves exactly `mktemp -d -p <scratchpad>` and `unzip [-q] -d <scratchpad dir> <file>.zip`
+(`allowrule.Scratch`, a fixed regexp per form, a `..` word never matches). They are not in `permissions.allow`: Claude
+matches that list itself and its `*` spans `..`. Nothing that deletes is approved.
 
 ## Matching
 

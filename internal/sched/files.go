@@ -78,13 +78,6 @@ var deniedClaude = []string{
 	"Edit(**/poetry.lock)", "Edit(**/uv.lock)", "Edit(**/Gemfile.lock)",
 }
 
-// ScratchAllow are the narrow, safe scratch forms every Claude worker may run without a dialog (SCENARIOS PM-7):
-// a temp directory and an extraction into the scratchpad. Nothing that deletes.
-var ScratchAllow = []string{
-	"Bash(mktemp -d -p /tmp/claude-*/scratchpad)", "Bash(mktemp -d -p /tmp/claude-*/scratchpad/*)",
-	"Bash(unzip -q -d /tmp/claude-*/scratchpad/* *)", "Bash(unzip -d /tmp/claude-*/scratchpad/* *)",
-}
-
 // deniedOpencode are the same commands as opencode bash patterns, plus the owner MCP server's tools.
 var deniedOpencode = []string{"fanin answer*", "fanin task*", "gh pr merge*", "gh api *statuses*"}
 
@@ -190,7 +183,7 @@ func (f Files) Prepare(_ context.Context, p config.Project, run model.Run) (RunP
 	}
 	line := fmt.Sprintf("%s %s %s", shellQuote(cmd), WorkerUsageArg, shellQuote(paths.MCPConfig))
 	settings := claudeSettings{StatusLine: statusLine{Type: StatusLineType, Command: line},
-		Hooks: map[string][]hookGroup{}, Permissions: permissions{Allow: slices.Concat(ScratchAllow, p.Permissions.Allow), Deny: deniedClaude}}
+		Hooks: map[string][]hookGroup{}, Permissions: permissions{Allow: slices.Clone(p.Permissions.Allow), Deny: deniedClaude}}
 	for _, h := range hookSignals {
 		hook := fmt.Sprintf("%s %s %s %s", shellQuote(cmd), WorkerHookArg, h.signal, shellQuote(paths.MCPConfig))
 		timeout := HookTimeoutSec

@@ -64,7 +64,7 @@ func Parse(s string) (Rule, error) {
 }
 
 // Match reports whether the call of tool with input (its command or path) is approved by the rule. A Bash command
-// with shell operators or a .. path segment, and a path with a .. segment, are never approved by a pattern.
+// or path with a .. segment, and a Bash command with shell operators, is never approved by a pattern.
 func (r Rule) Match(tool, input string) bool {
 	if tool != r.Tool {
 		return false
@@ -76,16 +76,26 @@ func (r Rule) Match(tool, input string) bool {
 		return false
 	}
 	if tool == "Bash" {
-		if strings.ContainsAny(input, bashUnsafe) || slices.Contains(strings.Split(input, "/"), "..") {
+		if strings.ContainsAny(input, bashUnsafe) || hasDotDot(input) {
 			return false
 		}
-	} else if slices.Contains(strings.Split(input, "/"), "..") {
+	} else if hasDotDot(input) {
 		return false
 	}
 	if prefix, ok := strings.CutSuffix(r.Spec, prefixStar); ok {
 		return input == prefix || strings.HasPrefix(input, prefix+" ")
 	}
 	return glob(r.Spec, input)
+}
+
+// hasDotDot reports a .. segment in any space-separated word of input.
+func hasDotDot(input string) bool {
+	for _, word := range strings.Fields(input) {
+		if slices.Contains(strings.Split(word, "/"), "..") {
+			return true
+		}
+	}
+	return false
 }
 
 // glob matches s against pattern, where * matches any run of characters.
