@@ -1,6 +1,6 @@
 import { review, reviewActed } from './pipeline-review.js';
 import { confirmButton, plural } from './confirm.js';
-import { el, post, snap } from './app.js';
+import { confirmed, el, notice, post, snap } from './app.js';
 import { editOpen } from './taskedit.js';
 // The owner actions: one function per action, each with its request, its confirmation (confirm.js) and its message.
 // Every view builds its buttons here, so an action looks and sends the same everywhere.
@@ -107,6 +107,45 @@ export function actionProjectMenu(project, paused) {
 
 export function actionConfirmDecision(id) {
   return el('button', { type: 'button', 'data-act': true, onclick: () => post('/decisions/' + encodeURIComponent(id) + '/confirm') }, 'Confirm');
+}
+
+// listNames joins names as "a", "a and b" or "a, b and c".
+const listNames = (names) => (names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1]);
+
+// acceptSummary says what a batch confirm did; a decision resolved meanwhile or one that failed is named, never hidden.
+export function acceptSummary(r) {
+  const parts = [plural(r.confirmed, 'decision', 'decisions') + ' accepted'];
+  if (r.resolved) parts.push(r.resolved + ' already resolved');
+  if (r.not_found) parts.push(r.not_found + ' unknown');
+  if (r.failed) parts.push(r.failed + ' failed');
+  return parts.join(', ');
+}
+
+// acceptSheet asks once for the decisions shown when the button was pressed and sends exactly their ids.
+function acceptSheet(shown) {
+  const ids = shown.map((d) => d.id);
+  const names = listNames([...new Set(shown.map((d) => d.project))]);
+  const dlg = el('dialog', { class: 'acceptsheet', 'aria-labelledby': 'accept-title' });
+  const close = () => dlg.close();
+  const go = el('button', { type: 'button', class: 'accept-go', 'data-act': true, onclick: async () => {
+    go.disabled = true;
+    await post('/decisions/confirm', { ids }, null, { onOk: (r) => {
+      confirmed(acceptSummary(r));
+      if (r && r.failed) notice(plural(r.failed, 'decision', 'decisions') + ' could not be accepted and stay open. Check the daemon log, then accept again.');
+    } });
+    close();
+  } }, 'Accept ' + ids.length);
+  dlg.append(el('p', { id: 'accept-title', class: 'accept-q' }, 'Accept ' + plural(ids.length, 'decision', 'decisions') + ' in ' + names + '?'),
+    el('p', { class: 'muted' }, 'Each stays open to overturn afterwards.'),
+    el('div', { class: 'sheet-acts' }, el('button', { type: 'button', class: 'accept-cancel', onclick: close }, 'Cancel'), go));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
+// actionAcceptAll is the "Accept all (n)" button above the open decisions; the list it was built from is what it sends.
+export function actionAcceptAll(shown) {
+  return el('button', { type: 'button', class: 'accept-all', 'data-act': true, onclick: () => acceptSheet(shown) }, 'Accept all (' + shown.length + ')');
 }
 
 export function actionOverturn(id, text) {

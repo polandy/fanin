@@ -6,7 +6,7 @@ import { renderNeeds, reviewDispose, reviewView } from './pipeline-review.js';
 import { nowView, renderSplit } from './now.js';
 import { MS_PER_SECOND, drafts, pruneDrafts, setDraft } from './confirm.js';
 import { renderShell } from './shell.js';
-import { actionConfirmDecision, actionOverturn } from './actions.js';
+import { actionAcceptAll, actionConfirmDecision, actionOverturn } from './actions.js';
 import { renderTask, tpEntry, tpScroll, tpSettle } from './taskpage.js';
 import { NO_PROJECTS, timeEl } from './times.js';
 import { themeInit } from './theme.js';
@@ -95,7 +95,7 @@ export function el(tag, attrs, ...children) {
 }
 
 // notice shows an action message: it stays until dismissed or the next action succeeds; '' clears it.
-function notice(msg) {
+export function notice(msg) {
   const n = document.getElementById('notice');
   n.replaceChildren(msg || '');
   if (msg) n.append(' ', el('button', { type: 'button', class: 'dismiss', onclick: () => notice('') }, 'Dismiss'));
@@ -627,6 +627,8 @@ function renderDecisions() {
   const out = [
     el('h2', { class: 'now-h dtitle' }, 'Decisions ', el('span', { class: 'badge' }, String(openDecisions(snap)))),
     el('section', { class: 'dsec open' }, el('h3', {}, 'Open (' + openDecisions(snap) + ')'),
+      opened.length ? el('div', { class: 'dbulk' }, actionAcceptAll(opened),
+        el('p', { class: 'muted' }, 'Accepts the routine decisions workers took themselves, exactly the ones listed here. Owner questions (worker dialogs, go, cancel, permission, paused tasks) are not part of it: answer them one by one.')) : null,
       opened.length ? opened.map(decisionCard) : el('p', { class: 'muted' }, 'No open decisions. A worker records one here when it decides a question itself.')),
   ];
   if (reviewed.length) out.push(el('details', { class: 'dsec reviewed', open: reviewedOpen, ontoggle: (ev) => { reviewedOpen = ev.target.open; } }, el('summary', {}, 'Reviewed (' + reviewed.length + ')'), reviewed.map(decisionCard)));

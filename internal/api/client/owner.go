@@ -268,6 +268,13 @@ func (c *Client) ConfirmDecision(ctx context.Context, id string) (wire.Ack, erro
 	return c.command(ctx, "/api/v1/decisions/"+url.PathEscape(id)+"/confirm")
 }
 
+// ConfirmDecisions calls POST /api/v1/decisions/confirm with the ids of the decisions the owner saw.
+func (c *Client) ConfirmDecisions(ctx context.Context, ids []string) (wire.ConfirmDecisionsResult, error) {
+	var res wire.ConfirmDecisionsResult
+	err := c.Post(ctx, "/api/v1/decisions/confirm", wire.ConfirmDecisionsRequest{IDs: ids}, &res)
+	return res, err
+}
+
 // OverturnDecision calls POST /api/v1/decisions/{id}/overturn with the owner's correction.
 func (c *Client) OverturnDecision(ctx context.Context, id, text string) (wire.Ack, error) {
 	var ack wire.Ack
