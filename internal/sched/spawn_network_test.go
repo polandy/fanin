@@ -48,7 +48,10 @@ func TestSpawnNetworkRetry(t *testing.T) {
 		h.addTask(ownerTask("a1"))
 		var waits []time.Duration
 		for range 3 {
-			h.until(func() bool { _, ok := h.timers("a1")[TimerSpawnRetry]; return ok && h.task("a1").State == model.TaskQueued })
+			h.until(func() bool {
+				_, ok := h.timers("a1")[TimerSpawnRetry]
+				return ok && h.task("a1").State == model.TaskQueued
+			})
 			waits = append(waits, h.timers("a1")[TimerSpawnRetry].Sub(h.clk.Now()))
 			h.nextSpawnRetry()
 		}
