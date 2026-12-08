@@ -2382,6 +2382,12 @@ components:
         reason_class:
           type: string
           description: 'ReasonClass says who clears a queued task''s wait: "self" (an event inside fanin) or "owner" (SCENARIOS WD-14).'
+        wait_kind:
+          type: string
+          description: 'WaitKind is set on a blocked task: "planned" (ends by itself) or "stuck" (nothing drives it) (SCENARIOS BR-9, BR-10).'
+        wait_on:
+          type: string
+          description: 'WaitOn names the PR or task a blocked task waits behind, such as "PR #7 of a1", "a6" or "failed a13".'
         priority:
           type: string
           description: 'Priority is set on a high task only (SCENARIOS CH-6).'
@@ -3663,11 +3669,14 @@ components:
       type: object
       description: >-
         Waiting is the reason one queued task waits (SCENARIOS UI-R15).
-      required: [kind, short, text]
+      required: [kind, wait_kind, short, text]
       properties:
         kind:
           type: string
           description: 'Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question, fix_lane or duplicate.'
+        wait_kind:
+          type: string
+          description: 'WaitKind is "planned" (ends by itself) or "stuck" (nothing drives it) (SCENARIOS BR-9).'
         short:
           type: string
           description: 'Short is the line of a row; Text is the full sentence of the detail.'

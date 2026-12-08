@@ -62,3 +62,19 @@ A blocked result names one reason class; `fanind` applies its policy ([sched](sp
   `parked after <id>: <text>`); no owner question, so cancel is never recommended. With no open predecessor named
   (it is done, or none is named) the report asks the owner as BR-3 says.
 - Source: owner task fanin-721 (2026-12-07). Test: `internal/sched/blocked_test.go`. Mark: CHANGES (new).
+
+**BR-9**
+- Given: a queued task waits for a reason (`model.WaitKind`: PR limit, parked ceiling, paused project, hold, busy slots,
+  predecessor, owner question, fix lane, duplicate).
+- Then: the reason has exactly one wait class: `planned` (PR limit with a driver, open after-task, fix lane, slot) or
+  `stuck` (no driver, predecessor failed or canceled, open owner question, hold, pause, parked ceiling, duplicate).
+  A reason without a mapping fails the table test over every reason.
+- Source: arch review E09, owner task fanin-491. Test: `internal/model/wait_class_test.go`. Mark: CHANGES (new).
+
+**BR-10**
+- Given: the board lists a blocked task.
+- Then: it carries `wait_kind` (`planned` or `stuck`) and `wait_on`, the PR or task it waits behind (`PR #7 of a1`,
+  `a6`, `failed a13`); a task that is not blocked carries neither. `fanin overview` prints the blocked tasks in a
+  `waiting as planned (n)` and a `stuck (n)` group.
+- Source: arch review E09, owner task fanin-491. Test: `internal/api/board_wait_test.go`,
+  `cmd/fanin/cmd_overview_test.go`. Mark: CHANGES (new).

@@ -31,7 +31,9 @@ const waitsForAnswer = "waits for your answer"
 
 // Waiting is the reason one queued task waits: a kind, a short line for a row and the full text for the detail.
 type Waiting struct {
-	Kind  WaitKind
+	Kind WaitKind
+	// Class is planned or stuck; WaitingOf fills it from Kind where the constructor did not.
+	Class WaitClass
 	Short string
 	Text  string
 	// Root is the task a chain member finally waits for; empty for the other kinds.
@@ -64,10 +66,14 @@ func WaitingOf(t Task, in WaitInput) (Waiting, bool) {
 	if t.State != TaskQueued {
 		return Waiting{}, false
 	}
-	if w, ok := waitingOnChain(t, in); ok {
-		return w, true
+	w, ok := waitingOnChain(t, in)
+	if !ok {
+		w, ok = ownWaiting(t, in)
 	}
-	return ownWaiting(t, in)
+	if ok && w.Class == "" {
+		w.Class = w.Kind.Class()
+	}
+	return w, ok
 }
 
 // ownWaiting is WaitingOf without the predecessors.
@@ -102,7 +108,7 @@ func skipWaiting(sk Skip, in WaitInput) Waiting {
 		if in.ActiveLimit > 1 {
 			limit = fmt.Sprintf("at most %d open PRs per project", in.ActiveLimit)
 		}
-		return Waiting{Kind: WaitActivePR, Short: "waits on PR " + sk.Wait.Label(),
+		return Waiting{Kind: WaitActivePR, Class: sk.WaitClass(), Short: "waits on PR " + sk.Wait.Label(),
 			Text: fmt.Sprintf("waits on open PR %s: %s", sk.Wait.Label(), limit)}
 	case SkipFixLane:
 		return Waiting{Kind: WaitFixLane, Short: "fix lane full", Text: sk.Detail}
@@ -131,20 +137,24 @@ func waitingOnChain(t Task, in WaitInput) (Waiting, bool) {
 		root, seen[next] = next, true
 	}
 	var why string
+	class := WaitPlanned
 	rt, open := in.Open[root]
 	switch {
 	case !open:
-		why = "is canceled"
+		why, class = "is canceled", WaitStuck
 	case rt.State == TaskQueued:
 		if w, ok := ownWaiting(rt, in); ok {
-			why = w.Text
+			why, class = w.Text, cmp.Or(w.Class, w.Kind.Class())
 		} else {
 			why = "is queued"
 		}
 	default:
 		why = stateWord(rt.State)
+		if !driven(rt) {
+			class = WaitStuck
+		}
 	}
-	return Waiting{Kind: WaitPredecessor, Root: root, Short: "after " + string(root),
+	return Waiting{Kind: WaitPredecessor, Class: class, Root: root, Short: "after " + string(root),
 		Text: fmt.Sprintf("waits for %s, which %s", root, why)}, true
 }
 
