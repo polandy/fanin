@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -67,6 +68,8 @@ func TestUnreadableStoreBranches(t *testing.T) {
 		taskQuery   = "FROM tasks WHERE id"
 		tasksQuery  = "FROM tasks WHERE project"
 		timersQuery = "FROM timers"
+		qsQuery     = "FROM owner_questions"
+		dupsQuery   = "WHERE duplicate_of"
 	)
 	for _, c := range []struct {
 		name  string
@@ -88,6 +91,15 @@ func TestUnreadableStoreBranches(t *testing.T) {
 		{"holds_fail_the_fix_lane_pick", addLaneTask, holdsQuery, 0,
 			func(h *harness, ctx context.Context) error { _, _, err := h.s.fixLaneTask(ctx, h.alpha()); return err },
 			"read the holds"},
+		{"armed_timers_fail_a_hold_set_event", nil, timersQuery, 0,
+			storeEvent(model.Event{Type: model.EventHoldSet, Project: projAlpha, TaskID: "a1"}), "read the armed timers"},
+		{"questions_fail_a_question_answered_event", nil, qsQuery, 0,
+			storeEvent(model.Event{Type: model.EventQuestionAnswered, Project: projAlpha, TaskID: "a1", RunID: RunID("a1", 1)}),
+			"read the questions of a1"},
+		{"duplicates_fail_a_merged_event", nil, dupsQuery, 0,
+			storeEvent(model.Event{Type: model.EventMerged, Project: projAlpha, TaskID: "a1"}), errStoreFault.Error()},
+		{"nothing_but_a_duplicate_of_a_task_without_runs_notes_no_worker", addDuplicate, "", 0,
+			storeEvent(model.Event{Type: model.EventFixDuplicate, Project: projAlpha, TaskID: "d2"}), ""},
 	} {
 		t.Run("WD-8_unreadable_"+c.name, func(t *testing.T) {
 			h, q := queryFaulted(t)
@@ -96,11 +108,24 @@ func TestUnreadableStoreBranches(t *testing.T) {
 			}
 			h.quiet()
 			err := h.failedOn(q, c.match, c.skip, func(ctx context.Context) error { return c.step(h, ctx) })
-			if err == nil || !strings.Contains(err.Error(), c.want) {
+			if c.want == "" && err != nil || c.want != "" && (!errors.Is(err, errStoreFault) || !strings.Contains(err.Error(), c.want)) {
 				t.Errorf("step = %v, want an error containing %q", err, c.want)
 			}
 		})
 	}
+}
+
+// storeEvent is the step that applies ev on the loop.
+func storeEvent(ev model.Event) func(*harness, context.Context) error {
+	return func(h *harness, ctx context.Context) error { return h.s.onStoreEvent(ctx, ev) }
+}
+
+// addDuplicate queues d1 and its duplicate d2 behind a hold that keeps both from dispatch.
+func addDuplicate(h *harness) {
+	h.setHold(model.HoldStop, "")
+	h.addTask(ownerTask("d1"))
+	h.addTask(ownerTask("d2"))
+	h.sql(`UPDATE tasks SET duplicate_of = 'd1' WHERE id = 'd2'`)
 }
 
 // addLaneTask queues fix-lane task l1 behind a hold that keeps it from dispatch.
