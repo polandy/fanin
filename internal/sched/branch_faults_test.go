@@ -104,6 +104,12 @@ func TestUnreadableStoreBranches(t *testing.T) {
 			func(h *harness, ctx context.Context) error {
 				return h.s.hookEnded(ctx, mergeJob{p: h.alpha(), run: model.Run{ID: RunID("a1", 1), TaskID: "a1"}, pr: 7})
 			}, "read the holds"},
+		{"tasks_fail_the_clash_read", nil, tasksQuery, 0,
+			func(h *harness, ctx context.Context) error { _, err := h.s.clashRead(ctx, h.alpha(), 7); return err },
+			"read the tasks of"},
+		{"task_fails_the_live_run_read", nil, taskQuery, 0,
+			func(h *harness, ctx context.Context) error { _, _, err := h.s.liveRun(ctx, "a1", RunID("a1", 1)); return err },
+			"read task a1"},
 		{"armed_timers_fail_a_hold_set_event", nil, timersQuery, 0,
 			storeEvent(model.Event{Type: model.EventHoldSet, Project: projAlpha, TaskID: "a1"}), "read the armed timers"},
 		{"questions_fail_a_question_answered_event", nil, qsQuery, 0,
