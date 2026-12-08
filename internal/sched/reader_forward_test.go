@@ -32,7 +32,7 @@ func seriesGateTarget(t *testing.T) gate.Target {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return gate.Target{Kind: forge.KindGitHub, Repo: "o/r", Number: 7, Base: "main", Series: series,
+	return gate.Target{Kind: forge.KindGitHub, Repo: "o/r", Number: 7, Base: baseMain, Series: series,
 		Now: time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)}
 }
 

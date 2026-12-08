@@ -13,11 +13,17 @@ import (
 	"github.com/polandy/fanin/internal/runtime"
 )
 
-var errDNS = fmt.Errorf("prepare: %w", &runtime.ExitError{Argv: []string{"git", "-C", "/r", "fetch", "--quiet", "origin", "main"},
-	Code: 128, StderrTail: "ssh: Could not resolve hostname github.com: Temporary failure in name resolution"})
+// fetchCmd is the git subcommand the network failure is judged on.
+const fetchCmd = "fetch"
 
-var errAuth = fmt.Errorf("prepare: %w", &runtime.ExitError{Argv: []string{"git", "-C", "/r", "fetch", "--quiet", "origin", "main"},
-	Code: 128, StderrTail: "git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository."})
+// prepFetchArgv is the fetch of the worktree preparation.
+var prepFetchArgv = []string{gitBin, "-C", pathAlpha, fetchCmd, "--quiet", "origin", baseMain}
+
+var errDNS = fmt.Errorf("prepare: %w", &runtime.ExitError{Argv: prepFetchArgv, Code: 128,
+	StderrTail: "ssh: Could not resolve hostname github.com: Temporary failure in name resolution"})
+
+var errAuth = fmt.Errorf("prepare: %w", &runtime.ExitError{Argv: prepFetchArgv, Code: 128,
+	StderrTail: "git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository."})
 
 // netConfig is testConfig with the network outage bound of the spawn retry.
 func netConfig() config.Config {
