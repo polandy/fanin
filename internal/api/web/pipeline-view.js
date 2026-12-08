@@ -29,15 +29,25 @@ const pipeQueued = foldSet('queued');
 const pipeBacklog = foldSet('backlog');
 const pipeIdle = foldSet('idle');
 
-// slotsText says "slots full" when every slot is taken, else "n of m slots".
-function slotsText(used, max) {
+// slotsText says "slots full" when every slot is taken, else "n of m slots"; running fix-lane tasks pass the limit and are
+// counted apart ("1 of 1 slots · 1 fix"), so they do not read as an overrun.
+function slotsText(used, max, fix) {
+  if (fix > 0) return used - fix + ' of ' + max + ' slots · ' + fix + ' fix';
   return max > 0 && used === max ? 'slots full' : used + ' of ' + max + ' slots';
+}
+
+// fixRunning counts the project's running fix-lane tasks, at most the slots in use.
+function fixRunning(info, used) {
+  const n = snap.tasks.filter((t) => t.project === info.name && t.fix_lane && t.state === 'running').length;
+  return Math.min(n, used);
 }
 
 // slotsLabel is slotsText; over capacity it takes the warning color and the daemon's reason as its tooltip (D9).
 export function slotsLabel(info, cls) {
-  const over = !!info.slots_note;
-  return el('span', { class: cls + (over ? ' over' : ''), title: over ? info.slots_note : '' }, slotsText(info.slots_used || 0, info.max_parallel || 0));
+  const used = info.slots_used || 0;
+  const fix = fixRunning(info, used);
+  const over = !!info.slots_note && used - fix > (info.max_parallel || 0);
+  return el('span', { class: cls + (over ? ' over' : ''), title: info.slots_note || '' }, slotsText(used, info.max_parallel || 0, fix));
 }
 
 // prsText is "PRs 4/4" (plus "· N parked"); empty when the project has no active PR limit.
