@@ -463,6 +463,21 @@ func TestParkedCeiling(t *testing.T) {
 			t.Errorf("parked questions = %d, want none after Unpark", n)
 		}
 	})
+
+	t.Run("CH-8_a_parked_question_without_an_answer_is_no_keep_waiting", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.seedOpenPR("a1", model.TaskPaused)
+		h.seedFix("a1")
+		h.sql(`UPDATE tasks SET state = 'paused' WHERE id = 'f1'`)
+		h.start()
+		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
+		kept := true
+		h.onLoop(func(ctx context.Context) { kept = h.s.keptWaiting(ctx, fixID, []model.Task{h.task(fixID)}) })
+		if kept {
+			t.Error("keptWaiting = true for an open question, want false")
+		}
+	})
 }
 
 func TestFixLane(t *testing.T) {
