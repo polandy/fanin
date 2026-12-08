@@ -307,8 +307,10 @@ func TestVF7FreshRunPostsPassOnTheHead(t *testing.T) {
 			claude = a
 		}
 	}
-	wantClaude := []string{claudeBin, "-p", "--output-format", "json", "--model", vModel, "--allowedTools",
-		strings.Join(verify.AllowedTools, ",")}
+	wantClaude := []string{claudeBin, "-p", "--output-format", "json", "--model", vModel,
+		"--permission-mode", headless.PermissionAcceptEdits, "--add-dir", r.req.Evidence,
+		"--allowedTools", strings.Join(verify.Tools(vSkill, r.wt()), ","),
+		"--disallowedTools", strings.Join(verify.DeniedTools, ",")}
 	if diff := cmp.Diff(wantClaude, claude); diff != "" {
 		t.Errorf("claude argv (-want +got):\n%s", diff)
 	}
@@ -322,11 +324,87 @@ func TestVF7FreshRunPostsPassOnTheHead(t *testing.T) {
 }
 
 func TestVerifyAllowedToolsAreNarrow(t *testing.T) {
-	for _, tool := range verify.AllowedTools {
+	for _, tool := range verify.Tools(vSkill, "/wt") {
 		if tool == "Bash" || strings.Contains(tool, "sudo") || strings.Contains(tool, "gh pr merge") {
-			t.Errorf("AllowedTools has broad entry %q", tool)
+			t.Errorf("Tools has broad entry %q", tool)
 		}
 	}
+	for _, ban := range []string{"Bash(rm:*)", "Bash(gh:*)", "Bash(sudo:*)", "Bash(kill:*)", "Bash(git push:*)",
+		"Bash(git commit:*)"} {
+		if !slices.Contains(verify.DeniedTools, ban) {
+			t.Errorf("DeniedTools = %q, want it to hold %q", verify.DeniedTools, ban)
+		}
+	}
+}
+
+// see SCENARIOS VF-45
+func TestVerifyRunMayRunItsSkillHelpers(t *testing.T) {
+	t.Run("VF-45_the_skill's_helper_scripts_are_allowed_by_bash_and_directly", func(t *testing.T) {
+		tools := verify.Tools(vSkill, "/wt")
+		for _, want := range []string{"Bash(bash .claude/skills/verify-web/*)", "Bash(.claude/skills/verify-web/*)",
+			"Bash(./.claude/skills/verify-web/*)", "Bash(bash /wt/.claude/skills/verify-web/*)",
+			"Bash(/wt/.claude/skills/verify-web/*)"} {
+			if !slices.Contains(tools, want) {
+				t.Errorf("Tools = %q, want it to hold %q", tools, want)
+			}
+		}
+		for _, base := range verify.AllowedTools {
+			if !slices.Contains(tools, base) {
+				t.Errorf("Tools lacks the base rule %q", base)
+			}
+		}
+	})
+}
+
+// see SCENARIOS VF-46
+func TestVerifyPermissionDenialIsFaninsError(t *testing.T) {
+	const helper = "bash .claude/skills/verify-web/scripts/start.sh"
+	denied := `{"is_error":false,"result":"helper blocked","permission_denials":[{"tool_name":"Bash",` +
+		`"tool_input":{"command":"` + helper + `"}}]}`
+	approval := `{"is_error":false,"result":"` + helper + `: This command requires approval"}`
+	brokenWhy := `{"verdict":"skill_broken","reasons":["` + helper + `: This command requires approval"]}`
+	brokenPlain := `{"verdict":"skill_broken","reasons":["start.sh failed"]}`
+	cases := []struct {
+		name, verdict, answer string
+	}{
+		{"VF-46_skill_broken_with_requires_approval_in_its_reasons", brokenWhy, vOKJSON},
+		{"VF-46_skill_broken_with_a_permission_denial_in_the_answer", brokenPlain, denied},
+		{"VF-46_no_verdict_and_requires_approval_in_the_answer", "", approval},
+		{"VF-46_an_error_answer_that_names_requires_approval", "",
+			`{"is_error":true,"result":"` + helper + `: This command requires approval"}`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := newRig(t)
+			r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
+				r.writeRun(c.verdict, "")
+				return runtime.Result{Stdout: []byte(c.answer)}, nil
+			}
+			res, err := r.verify()
+			if !errors.Is(err, verify.ErrPermissionDenied) {
+				t.Fatalf("err = %v, want ErrPermissionDenied", err)
+			}
+			if res.Verdict == verify.VerdictSkillBroken {
+				t.Errorf("verdict = %q, a denial must not blame the skill", res.Verdict)
+			}
+			if !strings.Contains(err.Error(), "fanin") || !strings.Contains(err.Error(), "start.sh") {
+				t.Errorf("err = %v, want it to name fanin's config and the denied call", err)
+			}
+			r.assertNoStatus()
+			r.assertWorktreeGone()
+		})
+	}
+	t.Run("VF-46_a_run_that_passed_despite_a_denial_keeps_its_verdict", func(t *testing.T) {
+		r := newRig(t)
+		r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
+			r.writeRun(vPassJSON, r.manifest(entry{vShot, vKindShot, vFeature}))
+			return runtime.Result{Stdout: []byte(denied)}, nil
+		}
+		res, err := r.verify()
+		if err != nil || res.Verdict != verify.VerdictPass {
+			t.Fatalf("verify = %+v, %v; want pass", res, err)
+		}
+	})
 }
 
 func TestVerifyPromptNamesSkillFeaturesAndEvidence(t *testing.T) {

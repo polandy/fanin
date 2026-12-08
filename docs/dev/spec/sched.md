@@ -398,6 +398,10 @@ nothing drives, a predecessor that is canceled, failed, parked or itself stuck).
   `suspect_tests` (event `suspect_test`). When it is the `SuspectRepeats` (2) naming since the test's last fix
   task and no fix task of it is live, one fix task is queued: shape PR, priority high, title
   `fix(test): red outside the diff: <key>`, the prompt names the reporting tasks and says a go test timeout's hung test is the one under `running tests:`, not the goroutines parked in `t.Parallel()`. A PR task with fewer than
+  Exception (BR-11): when another open task of the project (queued, running, gating or paused) names the key in
+  its title or text, no fix task is queued. The reporting task waits on the key (`suspect_wait`) and a
+  `suspect_test` event with the detail `no fix task queued: open task <id> already names <key>` is recorded; that
+  task is the key's `fix_task`, so the waiter resumes when it merges (BR-6). A done or canceled task does not count.
   `VerifyRedNudges` (1) `nudge-verify-red` goes back to `working` with its stall and timeout timers and gets
   `nudge-verify-red` (finish, open the PR, the forge CI decides). The next such report of the task, or one from
   an analysis task, pauses it with `paused <agent>: verify red outside the diff: <key>: <text>` and records

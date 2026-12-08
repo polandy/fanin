@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -382,6 +383,38 @@ func TestVerifyAttempts(t *testing.T) {
 		r.until(func() bool { return r.verifyAsks()() == 1 })
 		if logs := r.logs.String(); !strings.Contains(logs, errVerify.Error()) {
 			t.Errorf("log lacks %q:\n%s", errVerify, logs)
+		}
+		r.noMerge()
+	})
+}
+
+// see SCENARIOS VF-46
+func TestVerifyPermissionDenied(t *testing.T) {
+	t.Run("VF-46_a_permission_denial_asks_the_owner_at_once_as_fanin's_config_error_not_the_skill", func(t *testing.T) {
+		r, v, _ := verifyRig(t, noVerifyPR(headFirst))
+		v.errs = []error{fmt.Errorf("%w: bash start.sh", verify.ErrPermissionDenied)}
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		r.quiet()
+		if diff := cmp.Diff([]string{headFirst}, v.verified()); diff != "" {
+			t.Errorf("verified heads (-want +got):\n%s", diff)
+		}
+		if n := r.askedAbout("a1", "fanin config error"); n != 1 {
+			t.Errorf("owner asked %d times about a fanin config error, want once", n)
+		}
+		if n := r.askedAbout("a1", "verify skill"); n != 0 {
+			t.Errorf("owner asked %d times about the verify skill, want none", n)
+		}
+		tasks, err := r.st.ProjectTasks(t.Context(), projAlpha)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, task := range tasks {
+			if slices.Contains(task.Labels, model.LabelVerifyMaintain) {
+				t.Errorf("maintenance task %s queued for a permission denial", task.ID)
+			}
 		}
 		r.noMerge()
 	})

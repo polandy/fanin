@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -23,6 +24,8 @@ const (
 	VerifyCapped = "sched: fanin verify failed on every attempt, the owner gets the task"
 	// VerifySkillBroken is logged when a verify run ended skill_broken: a maintenance task is queued, the owner asked.
 	VerifySkillBroken = "sched: the verify skill is broken, the owner is asked"
+	// VerifyDenied is logged when a verify run was refused a call: fanin's config, not the skill; the owner is asked.
+	VerifyDenied = "sched: fanin verify was refused a call by its permissions, the owner is asked"
 	// VerifyAttempts caps the failed verify runs on one head; the last one hands the task to the owner.
 	VerifyAttempts = 3
 	// verifyMaintainTitle is the title of the task that repairs a verify skill; the skill and the feature follow.
@@ -125,10 +128,17 @@ func (s *Scheduler) verifyEnded(ctx context.Context, p config.Project, run model
 }
 
 // verifyFailed counts a failed verify run on head: the gate retries it after gate.RetryInterval, and the
-// VerifyAttempts-th failure on one head asks the owner instead (SCENARIOS VF-30).
+// VerifyAttempts-th failure on one head asks the owner instead (SCENARIOS VF-30); a permission denial asks at once
+// (VF-46).
 func (s *Scheduler) verifyFailed(ctx context.Context, p config.Project, run model.Run, pr int, head string,
 	cause error) error {
 	log := s.logFor(p.Name, run.TaskID, run.ID)
+	if errors.Is(cause, verify.ErrPermissionDenied) {
+		delete(s.verifyFails, run.TaskID)
+		log.ErrorContext(ctx, VerifyDenied, "pr", pr, "head", head, "err", cause)
+		return s.gateBroken(ctx, p, run, pr, fmt.Sprintf("fanin config error: fanin's verify run of head %s was refused "+
+			"a call it needs, so no retry helps: %v", head, cause))
+	}
 	f := s.verifyFails[run.TaskID]
 	if f.head != head {
 		f = verifyFails{head: head}
