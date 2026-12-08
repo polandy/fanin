@@ -2,7 +2,7 @@ import { Pipeline, stateColor, stateLabel } from './pipeline.js';
 import { pipePhone } from './pipeline-phone.js';
 import { review } from './pipeline-review.js';
 import { answerUI, confirmDisarm } from './confirm.js';
-import { actionAnswer, actionCancel, actionDo, actionGo, actionLift, actionMenu, actionRelease, actionResumeTask, reasonField } from './actions.js';
+import { actionAnswer, actionCancel, actionDo, actionEdit, actionGo, actionLift, actionMenu, actionRelease, actionResumeTask, reasonField } from './actions.js';
 import { tpOpen } from './taskpage.js';
 import { el, main, openQuestions, questionNote, route, snap, snapIndex } from './app.js';
 // The pipeline view's detail drawer (docs/dev/mockups/pipeline/concept.md "Detail panel"): a fixed overlay that never
@@ -131,6 +131,7 @@ export function pipeNow(t, ps) {
   const run = snapIndex().lastRunByTask.get(t.id);
   const parts = [];
   const acts = [];
+  const more = [];
   const dz = [];
   if (qs.length) {
     for (const q of qs) {
@@ -153,7 +154,7 @@ export function pipeNow(t, ps) {
     parts.push(reason.node);
     acts.push(actionResumeTask(t, reason.value));
     if (t.state === 'failed') {
-      dz.push(actionMenu('more:' + t.id, 'More actions', [actionCancel(t)]));
+      more.push(actionCancel(t));
     }
   } else if (t.state === 'needs_owner') {
     parts.push(el('p', {}, el('b', {}, 'Asks you,'), ' but no open question is in the snapshot. It refreshes with the next event.'));
@@ -164,7 +165,7 @@ export function pipeNow(t, ps) {
     const [first, ...rest] = t.attention.dead.map((a) => actionRelease(t, a, reason.value));
     parts.push(el('p', {}, el('b', {}, 'Waits for a task that will not finish.'), ' ' + t.attention.dead.map((a) => a + ' (' + ((byId.get(a) || {}).state || 'gone') + ')').join(', ') + '.'), reason.node);
     acts.push(first);
-    if (rest.length) dz.push(actionMenu('more:' + t.id, 'More actions', rest));
+    more.push(...rest);
   } else if (ps === 'blocked') {
     const waits = t.after.filter((a) => byId.has(a)).map((a) => a + ' (' + byId.get(a).state + ')');
     parts.push(el('p', {}, el('b', {}, 'Blocked.'), ' Waits for ' + waits.join(', ') + '.'));
@@ -182,6 +183,8 @@ export function pipeNow(t, ps) {
     parts.push(el('p', { class: 'warn-text' }, el('b', {}, h.kind + ' hold: '), h.reason));
     acts.push(actionLift(h));
   }
+  if (t.editable) (acts.length ? more : acts).push(actionEdit(t));
+  if (more.length) dz.push(actionMenu('more:' + t.id, 'More actions', more));
   return el('section', { class: 'now why' }, el('h3', {}, 'Now'), ...parts, acts.length ? el('div', { class: 'acts' }, acts) : null,
     dz.length ? el('div', { class: 'dz' }, dz) : null);
 }

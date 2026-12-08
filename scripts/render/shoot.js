@@ -25,6 +25,8 @@ const VIEWS = [
   { name: 'now', hash: '#now', ready: '.now', viewports: PHONE_VIEWPORTS },
   { name: 'decisions', hash: '#decisions' },
   { name: 'task', hash: '#task/fanin-cutover-2' },
+  // A queued task that never started: the Edit action and its edit history (SCENARIOS IN-13).
+  { name: 'task-edit', hash: '#task/fanin-cutover-3', ready: '.tp-edits' },
   { name: 'hosts', hash: '#hosts' },
   // No approved mockup has the stats view: it gets the dark shots without a mockup beside them (UI-R20).
   { name: 'stats', hash: '#stats', ready: '.stats-kpi', dark: true },

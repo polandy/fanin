@@ -388,6 +388,49 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
+    patch:
+      summary: Edit a queued task that never started
+      description: >-
+        Changes the text, title, model, priority or waits of a queued or backlog task without a run, in one
+        transaction that checks it never started; an absent field keeps its value. The intake checks run on the new
+        values. Every edit is a task_edited event and keeps the replaced values in the task's edits. A started or
+        ended task answers 409 and names the replacement path. The queue token edits only the tasks it queued
+        (SCENARIOS IN-7 to IN-12).
+      operationId: patch_tasks_id
+      x-fanin-auth: queue
+      security:
+        - ownerToken: []
+        - queueToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task ID.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditTaskRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EditedTask'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/tasks/{id}/result:
     get:
       summary: The result file of a finished analysis task
@@ -3411,12 +3454,15 @@ components:
         attention:
           $ref: '#/components/schemas/Attention'
           description: 'Attention says why the task needs the owner or is stuck; nil when it moves on its own (SCENARIOS UI-R13).'
+        editable:
+          type: boolean
+          description: 'Editable marks a queued or backlog task without a run: PATCH /api/v1/tasks/{id} may change it (SCENARIOS IN-7).'
     TaskDetail:
       type: object
       description: >-
         TaskDetail is one task with its runs, questions, verdicts and events, oldest first (GET
         /api/v1/tasks/{id}).
-      required: [task, runs, questions, verdicts, events]
+      required: [task, runs, questions, verdicts, events, edits]
       properties:
         task:
           $ref: '#/components/schemas/Task'
@@ -3436,6 +3482,84 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Event'
+        edits:
+          type: array
+          description: Edits are the edits of the task before its first run, oldest first, each with the values it replaced (IN-7).
+          items:
+            $ref: '#/components/schemas/TaskEdit'
+    TaskEdit:
+      type: object
+      description: >-
+        TaskEdit is one edit of a never-started task: who made it, the fields it changed and their values before it
+        (SCENARIOS IN-7).
+      required: [seq, at, actor, fields, before]
+      properties:
+        seq:
+          type: integer
+          format: int64
+        at:
+          type: string
+          format: date-time
+        actor:
+          type: string
+        fields:
+          type: array
+          items:
+            type: string
+        before:
+          $ref: '#/components/schemas/EditText'
+    EditText:
+      type: object
+      description: 'EditText is the editable part of a task: text, title, model, priority and waits (SCENARIOS IN-7).'
+      required: [title, text, model, priority, after]
+      properties:
+        title:
+          type: string
+        text:
+          type: string
+        model:
+          type: string
+        priority:
+          type: string
+        after:
+          type: array
+          items:
+            type: string
+    EditedTask:
+      type: object
+      description: >-
+        EditedTask is the answer of PATCH /api/v1/tasks/{id}: the task as written, the fields the edit changed (none
+        when it changed nothing) and the intake warnings on its text (SCENARIOS IN-7, IN-10).
+      required: [task, fields, warnings]
+      properties:
+        task:
+          $ref: '#/components/schemas/Task'
+        fields:
+          type: array
+          items:
+            type: string
+        warnings:
+          type: array
+          items:
+            type: string
+    EditTaskRequest:
+      type: object
+      description: >-
+        EditTaskRequest is the body of PATCH /api/v1/tasks/{id}: the fields to change; an absent one keeps its value
+        (SCENARIOS IN-7).
+      properties:
+        task:
+          type: string
+        title:
+          type: string
+        model:
+          type: string
+        priority:
+          type: string
+        after:
+          type: array
+          items:
+            type: string
     TaskMilestoneRequest:
       type: object
       description: >-

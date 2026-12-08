@@ -85,6 +85,9 @@ type Deps struct {
 	Notify notify.Notifier
 	// Gates reads the gate of an analysis PR; nil leaves the PR unread for the owner's go.
 	Gates PRGates
+	// BeforeSpawn, when set, is called after a spawn read its task and before it writes the run: the sync point of
+	// a test that races an edit against the spawn (SCENARIOS IN-9).
+	BeforeSpawn func(id model.TaskID)
 	// Waiting, when set, is called each time the loop is about to block.
 	Waiting func()
 	// Beat, when set, is called after each completed loop iteration and feeds the service manager's watchdog (WD-12).

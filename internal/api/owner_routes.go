@@ -56,6 +56,8 @@ const (
 	shapeCIHold   = `{"fix": "<task id>", "reason": "<text>"}`
 
 	shapeVerifyInit = `{"app": "<name>"} or no body`
+	shapeEditTask   = `{"task": "<text>", "title": "<text>", "model": "<model>", "priority": "high|normal|low", ` +
+		`"after": ["<task id>"]}, every field optional`
 )
 
 func init() { RegisterBuiltin(registerOwner) }

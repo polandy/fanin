@@ -86,6 +86,14 @@ func (c *Client) SetPriority(ctx context.Context, task, priority string) (wire.A
 	return ack, err
 }
 
+// EditTask calls PATCH /api/v1/tasks/{id} with the fields to change of a queued task that never started
+// (SCENARIOS IN-7).
+func (c *Client) EditTask(ctx context.Context, task string, req wire.EditTaskRequest) (wire.EditedTask, error) {
+	var out wire.EditedTask
+	err := c.do(ctx, http.MethodPatch, "/api/v1/tasks/"+url.PathEscape(task), req, &out)
+	return out, err
+}
+
 // MoveInQueue calls POST /api/v1/tasks/{id}/move; place is before, after, top or bottom and ref the other task of a
 // before or after move (SCENARIOS OA-55).
 func (c *Client) MoveInQueue(ctx context.Context, task, place, ref string) (wire.Ack, error) {
