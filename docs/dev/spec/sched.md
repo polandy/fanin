@@ -343,7 +343,8 @@ AW-14):
 
 A spent budget on a live latest run hands the run over. A run that is gating returns its task to running. Once
 the task has used `max_runs_per_task` runs, it moves to `paused` with `paused <agent>: <reason>; <n> of <m> runs
-used` instead. A full context alone first compacts a Claude run in place (AW-37). The format, the saved work and
+used` instead (past the limit: `<m> of <m> runs used, <k> extra granted by the owner`, AW-53); its work is saved
+and pushed after the stop and the stuck question offers `open pr` (AW-51, AW-52). A full context alone first compacts a Claude run in place (AW-37). The format, the saved work and
 the fallbacks are in the [handover spec](handover.md).
 
 A run that has reported (`reported`) is not checked: its result is in and goes through its shape's rules, so a

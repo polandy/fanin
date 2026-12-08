@@ -162,7 +162,13 @@ const (
 	// EventSuppressed records that the store's write budget dropped events of one limited type and task; its attrs
 	// carry suppressed_type and dropped (SCENARIOS SQ-23).
 	EventSuppressed EventType = "event_suppressed"
+	// EventWorkSaved records what fanind saved and read of a paused run's branch after its worker stopped; its attr
+	// commits counts the commits past the base, absent when unreadable (SCENARIOS AW-51).
+	EventWorkSaved EventType = "work_saved"
 )
+
+// ResumeShip is the kind of a task_resumed whose next run only ships the branch as a PR (SCENARIOS AW-52).
+const ResumeShip = "ship"
 
 // OutageStep is one step of a forge CI outage (SCENARIOS GH-56).
 type OutageStep string
@@ -228,7 +234,7 @@ var AllEventTypes = []EventType{
 	EventForgeRateLimited, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
 	EventClashDetected, EventFixDuplicate, EventHoldPassed, EventPlanRequeued,
 	EventOwnerIntervened, EventNothingOffTopic, EventDrainEnded, EventRateExceeded, EventForgeOutage,
-	EventSuppressed, EventTaskEdited,
+	EventSuppressed, EventTaskEdited, EventWorkSaved,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).
@@ -288,7 +294,7 @@ var EventClasses = map[EventType]EventClass{
 	EventQueueWaiting: EventClassObservation, EventClashDetected: EventClassState, EventFixDuplicate: EventClassState,
 	EventHoldPassed: EventClassState, EventPlanRequeued: EventClassState, EventOwnerIntervened: EventClassState,
 	EventNothingOffTopic: EventClassState, EventDrainEnded: EventClassState, EventRateExceeded: EventClassState,
-	EventForgeOutage: EventClassState, EventSuppressed: EventClassState,
+	EventForgeOutage: EventClassState, EventSuppressed: EventClassState, EventWorkSaved: EventClassState,
 }
 
 // Class returns the class of t; a type missing from EventClasses is an observation.

@@ -79,12 +79,13 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 		return fmt.Errorf("sched: read the runs of %s: %w", run.TaskID, err)
 	}
 	if limit := p.Budgets.MaxRunsPerTask; len(runs) >= limit {
-		prefix := BlockedDetail
+		prefix, attrs := BlockedDetail, model.Attrs(nil)
 		if fallback == model.TaskPaused {
-			prefix = PausedDetail
+			prefix, attrs = PausedDetail, model.Attrs{model.AttrReason: string(why)}
 		}
-		return s.toOwner(ctx, p, run, fallback, fmt.Sprintf("%s%s: %s; %d of %d runs used", prefix,
-			run.Worker.Agent, reason, len(runs), limit))
+		_, err := s.toOwnerWith(ctx, p, run, fallback, attrs, fixedDetail(fmt.Sprintf("%s%s: %s; %s", prefix,
+			run.Worker.Agent, reason, runsUsed(len(runs), limit))))
+		return err
 	}
 	if lead, ok, err := s.runaway(ctx, run.TaskID); err != nil || ok {
 		if err != nil {
@@ -353,45 +354,4 @@ func (s *Scheduler) holderOf(ctx context.Context, p config.Project, self model.T
 		}
 	}
 	return model.Task{}, nil
-}
-
-// ResumedReason is the handover reason of a queued task with earlier runs that no resume names (SCENARIOS OA-11).
-const ResumedReason = "resumed"
-
-// continued is the continuation of a queued task with earlier runs: its last run and that run's handover.
-type continued struct {
-	ok       bool
-	last     model.Run
-	handover prompt.Handover
-}
-
-// continuation reads whether a queued task continues its last run; the reason is the latest task_resumed detail.
-func (s *Scheduler) continuation(ctx context.Context, p config.Project, task model.Task) (continued, error) {
-	runs, err := s.d.Store.Runs(ctx, task.ID)
-	if err != nil || len(runs) == 0 || task.Shape == model.ShapePlan {
-		if err != nil {
-			err = fmt.Errorf("sched: read the runs of %s: %w", task.ID, err)
-		}
-		return continued{}, err
-	}
-	evs, err := s.d.Store.Events(ctx, task.ID)
-	if err != nil {
-		return continued{}, fmt.Errorf("sched: read the events of %s: %w", task.ID, err)
-	}
-	reason := ResumedReason
-	for _, ev := range evs {
-		if ev.Type == model.EventTaskResumed || ev.Type == model.EventAutoResumed {
-			reason = cmp.Or(ev.Detail, ResumedReason)
-		}
-	}
-	last := runs[len(runs)-1]
-	ho, err := s.handover(ctx, last, reason)
-	if err != nil {
-		return continued{}, err
-	}
-	if pr := reportedPROf(task, last); pr != 0 && resumedOwnFailure(evs) {
-		ho.Failures = s.ciDigest(ctx, p, last, pr).Render(digest.MaxBytes)
-	}
-	s.logFor(p.Name, task.ID, last.ID).InfoContext(ctx, "sched: continuing the last run", "reason", reason)
-	return continued{ok: true, last: last, handover: ho}, nil
 }

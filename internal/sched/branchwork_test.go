@@ -17,6 +17,7 @@ func TestGitBranchWork(t *testing.T) {
 	p := testConfig().Projects[0]
 	git := func(args ...string) []string { return append([]string{gitBin, "-C", treeA1}, args...) }
 	status := git("status", "--porcelain")
+	unpushed := git("rev-list", "--count", "HEAD", "--not", "--remotes=origin")
 
 	t.Run("AW-36_uncommitted_work_is_committed_and_pushed_to_the_run_branch", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
@@ -26,7 +27,7 @@ func TestGitBranchWork(t *testing.T) {
 		r.Expect(git("rev-parse", "--short", "HEAD"), testutil.Reply{Stdout: "def5678\n"})
 		r.Expect(git("push", "--no-verify", "origin", "HEAD:refs/heads/feat/a1"), testutil.Reply{})
 		got, err := GitBranchWork{Runner: r}.Save(t.Context(), p, treeA1, branchA1, "wip: run 1")
-		if err != nil || got != "def5678" {
+		if err != nil || got != wipHash {
 			t.Errorf("Save = %q, %v; want def5678", got, err)
 		}
 	})
@@ -34,9 +35,30 @@ func TestGitBranchWork(t *testing.T) {
 	t.Run("AW-36_a_clean_tree_commits_nothing", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(status, testutil.Reply{})
+		r.Expect(unpushed, testutil.Reply{Stdout: "0\n"})
 		got, err := GitBranchWork{Runner: r}.Save(t.Context(), p, treeA1, branchA1, "wip: run 1")
 		if err != nil || got != "" {
 			t.Errorf("Save = %q, %v; want nothing saved", got, err)
+		}
+	})
+
+	t.Run("AW-51_a_clean_tree_with_unpushed_commits_pushes_them", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(status, testutil.Reply{})
+		r.Expect(unpushed, testutil.Reply{Stdout: "5\n"})
+		r.Expect(git("push", "--no-verify", "origin", "HEAD:refs/heads/feat/a1"), testutil.Reply{})
+		got, err := GitBranchWork{Runner: r}.Save(t.Context(), p, treeA1, branchA1, "wip: run 1")
+		if err != nil || got != "" {
+			t.Errorf("Save = %q, %v; want the commits pushed and no new commit", got, err)
+		}
+	})
+
+	t.Run("AW-51_an_unreadable_unpushed_count_is_an_error", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(status, testutil.Reply{})
+		r.Expect(unpushed, testutil.Reply{Stdout: "x\n"})
+		if _, err := (GitBranchWork{Runner: r}).Save(t.Context(), p, treeA1, branchA1, "wip: run 1"); err == nil {
+			t.Error("Save = nil, want an error for a garbled count")
 		}
 	})
 
@@ -88,7 +110,7 @@ func TestGitBranchWork(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := BranchLog{Commits: []string{"def5678 wip: run 1", "abc1234 parse the header"},
+		want := BranchLog{Commits: []string{"def5678 wip: run 1", commitParse},
 			Stat: " parse.go | 3 ++-\n 1 file changed"}
 		if d := cmp.Diff(want, got); d != "" {
 			t.Errorf("log (-want +got):\n%s", d)
