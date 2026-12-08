@@ -245,7 +245,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
   the ledger and the arbiter's acceptance tests, on the upgrade model where there is one; the second splits the
   task when the arbiter rated the parts independent (all but the first open blocker become follow-up tasks) and
   hands over again; any other case parks the PR and asks the owner with the concrete point. No rung starts a run past
-  `max_runs_per_task`; that parks instead.
+  `max_runs_per_task`; that parks instead. The fresh run's report is gated even when the old run's re-gate is still
+  in flight: the read it asked for runs for the newest run once that turn ends.
 - Source: the same task. Test: `internal/arbiter/arbiter_test.go`, `internal/sched/arbiter_test.go`. Mark: CHANGES.
 
 **OC-34**

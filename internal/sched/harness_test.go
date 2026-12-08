@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -158,13 +159,15 @@ type harness struct {
 	files  RunFiles
 	skills Provisioner
 	// beatFn feeds Deps.Beat; stats is the loop's counters.
-	beatFn  func()
-	stats   *metrics.Loop
-	logs    *syncBuffer
-	s       *Scheduler
-	cancel  context.CancelFunc
-	waiting chan struct{}
-	done    chan error
+	beatFn func()
+	stats  *metrics.Loop
+	logs   *syncBuffer
+	s      *Scheduler
+	cancel context.CancelFunc
+	// cancelOnLoop posts cancel to the loop, so it runs between two steps.
+	cancelOnLoop func()
+	waiting      chan struct{}
+	done         chan error
 	// cursor is the loop's event cursor at its latest wait.
 	cursor atomic.Int64
 	// idle says the loop had no activity in flight and no unread event at its latest wait; an unreadable store is not idle.
@@ -183,6 +186,12 @@ type harness struct {
 	maxSteps int
 	// waits counts the loop's waits, each after its progress check.
 	waits atomic.Int64
+	// inWait is set while the loop runs the harness's own wait hook, whose store reads are no step's.
+	inWait atomic.Bool
+	// lastChanged is the store's change signal at the loop's previous wait; the loop's own.
+	lastChanged <-chan struct{}
+	// parks says the loop's latest wait followed a step without a store write and saw no background work, so it parks.
+	parks atomic.Bool
 	// last is the loop's state at its latest wait, for until's give-up.
 	last atomic.Pointer[loopState]
 	// snap is the store state at the loop's previous wait.
@@ -241,8 +250,10 @@ func newHarness(t *testing.T, cfg config.Config) *harness {
 // start runs a fresh scheduler and returns once its first step is done.
 func (h *harness) start() {
 	h.t.Helper()
-	ctx, cancel := context.WithCancel(h.t.Context())
+	// Not t.Context: that ends before the cleanups, wherever the loop is; stop ends it between steps.
+	ctx, cancel := context.WithCancel(context.WithoutCancel(h.t.Context()))
 	h.cancel, h.waiting, h.done = cancel, make(chan struct{}), make(chan error, 1)
+	h.cancelOnLoop = func() { go h.s.post(ctx, func(context.Context) { cancel() }) }
 	var trees Worktrees
 	if h.wt != nil {
 		trees = h.wt
@@ -260,6 +271,10 @@ func (h *harness) start() {
 		Unpushed: h.up, Busy: h.busy, Notify: h.nt, Gates: h.gates, Merger: h.merger, Cleaner: h.cleaner, Hook: post, BaseCI: h.baseCI, Outages: h.outages, CIFixes: h.ciFixes, FailLog: h.failLog, ReviewText: h.reviewText, PreGo: h.preGo, Branches: h.branches, PRs: h.prs,
 		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Verifier: h.verifier, Arbiter: h.arbiter, Scopes: h.scopes, Clashes: h.clashes, BaseSync: h.baseSync, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees, Skills: h.skills, Beat: h.beatFn, BeforeSpawn: h.beforeSpawn, Stats: h.stats, Drain: h.drainSw, Reap: h.reap,
 		Log: slog.New(slog.NewTextHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})), Waiting: func() {
+			h.inWait.Store(true)
+			changed := h.st.Changed()
+			h.parks.Store(changed == h.lastChanged && h.s.background.Load() == 0)
+			h.lastChanged = changed
 			h.cursor.Store(h.s.cursor)
 			seq, err := h.st.LastEventSeq(ctx)
 			h.idle.Store(err == nil && seq == h.s.cursor && len(h.s.inflight) == 0)
@@ -267,6 +282,7 @@ func (h *harness) start() {
 			h.last.Store(&loopState{now: h.clk.Now(), pass: h.s.reconcileAt, retry: h.s.retryAt, held: maps.Clone(h.s.errHold),
 				armed: armed(), cursor: h.s.cursor, seq: seq, inflight: len(h.s.inflight)})
 			h.checkProgress(ctx)
+			h.inWait.Store(false)
 			if h.onWait != nil {
 				h.onWait()
 			}
@@ -279,7 +295,7 @@ func (h *harness) start() {
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	h.s = s
+	h.s, h.lastChanged = s, h.st.Changed()
 	go func() { h.done <- runOnLoop(h.t, func() error { return h.s.Run(ctx) }) }()
 	h.settle()
 }
@@ -290,14 +306,58 @@ func (h *harness) stop() {
 	if h.cancel == nil {
 		return
 	}
-	h.cancel()
-	if err := <-h.done; err != nil {
+	// The steps after the test's last check never had the progress check: ctx ended with the test.
+	defer h.unchecked.Store(h.unchecked.Swap(true))
+	if err := h.endLoop(); err != nil {
 		h.t.Errorf("Run after cancel = %v, want nil", err)
 	}
 	releaseHeld(h.t)
 	h.drain()
 	h.cancel = nil
 }
+
+// endLoop cancels the loop's ctx on the loop, between two steps, and returns what Run returned.
+func (h *harness) endLoop() error {
+	h.cancelOnLoop()
+	for {
+		select {
+		case <-h.waiting:
+		case err := <-h.done:
+			h.cancel()
+			return err
+		}
+	}
+}
+
+// untilOff waits until cond holds, letting the loop run whatever background goroutines post meanwhile; for a cond
+// a goroutine's end makes true, which no loop wait signals since its count drops after its last post.
+func (h *harness) untilOff(cond func() bool) {
+	for !cond() {
+		select {
+		case <-h.waiting:
+		default:
+			goruntime.Gosched()
+		}
+	}
+}
+
+// noBackground waits until no counted goroutine is left and the loop parks: the step after the last post wrote
+// nothing and started nothing, so no step runs until the test moves the store, the clock or the loop.
+func (h *harness) noBackground() {
+	h.t.Helper()
+	for range parkSteps {
+		h.untilOff(func() bool { return h.s.background.Load() == 0 })
+		h.onLoop(func(context.Context) {})
+		if h.parks.Load() {
+			return
+		}
+	}
+	h.t.Fatalf("%s: the loop still writes or starts work after %d empty steps; loop at its latest wait: %s",
+		h.t.Name(), parkSteps, h.last.Load())
+}
+
+// parkSteps bounds the empty steps noBackground gives the loop to park.
+const parkSteps = 1000
 
 // settle waits until the loop is about to block once more; under a crash it unwinds to the driver (crash_test.go).
 func (h *harness) settle() {
@@ -431,13 +491,20 @@ func (h *harness) advance(d time.Duration) {
 // signal for an absence assertion.
 func (h *harness) quiet() {
 	h.t.Helper()
+	seq := h.marker()
+	h.until(func() bool { return h.cursor.Load() >= seq })
+}
+
+// marker appends a marker event and returns its seq.
+func (h *harness) marker() int64 {
+	h.t.Helper()
 	var seq int64
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
 		var err error
 		seq, err = tx.AppendEvent(ctx, model.Event{Type: model.EventNotified, Project: projAlpha, Detail: "marker"})
 		return err
 	})
-	h.until(func() bool { return h.cursor.Load() >= seq })
+	return seq
 }
 
 func (h *harness) tx(fn func(ctx context.Context, tx *store.Tx) error) {
