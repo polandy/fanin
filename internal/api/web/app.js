@@ -13,7 +13,7 @@ import { themeInit } from './theme.js';
 import { renderHosts } from './hosts.js';
 import { renderStats } from './stats.js';
 import { renderNewTask } from './newtask.js';
-import { createSplash, realClock } from './splash.js';
+import { createPainter, createSplash, realClock } from './splash.js';
 
 export const API = '/api/v1';
 const LOGIN_PATH = '/auth/login';
@@ -643,7 +643,8 @@ themeInit();
 // The skip link focuses the content; following its href would change the route.
 document.getElementById('skip').addEventListener('click', (ev) => { ev.preventDefault(); main.focus(); });
 loadWho();
-const splash = createSplash({ root: document.getElementById('splash'), main, clock: realClock, reducedMotion: matchMedia(REDUCED_MOTION) });
+const splashRoot = document.getElementById('splash');
+const splash = createSplash({ root: splashRoot, main, clock: realClock, reducedMotion: matchMedia(REDUCED_MOTION), paint: createPainter(splashRoot) });
 splash.start();
 document.addEventListener('click', splash.skip);
 document.addEventListener('keydown', splash.skip);
