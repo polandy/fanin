@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -122,6 +123,18 @@ func TestHeadGate(t *testing.T) {
 		r.gateStarts(3)
 		r.until(r.taskIn("a1", model.TaskDone))
 		r.wantGateStarts(3)
+	})
+
+	t.Run("GH-40_a_new_head_on_a_held_gating_task_starts_no_turn", func(t *testing.T) {
+		r, _ := pushedRig(t)
+		r.f.answer(headed(pendingPR(), "head2"))
+		r.headSeen(projAlpha, headBranch)
+		r.gateStarts(2)
+		r.until(func() bool { return r.loopOf("a1").Gate != nil })
+		r.onLoop(func(context.Context) { r.s.held["a1"] = mergeJob{} })
+		r.f.answer(headed(greenPR(), "head3"))
+		r.headSeen(projAlpha, headBranch)
+		r.wantGateStarts(2)
 	})
 
 	t.Run("GH-41_done_pr_after_the_head_gate_starts_no_second_turn", func(t *testing.T) {
