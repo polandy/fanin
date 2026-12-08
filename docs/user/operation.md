@@ -792,7 +792,7 @@ session is told its branch, base and open PR.
   project's token totals per task shape, model and phase (pick, plan, review, implementation, fix rounds, nudges)
   with cached input apart and a billing-weighted figure (cache creation 1.25, cache read 0.1, output 5). A usage
   reading that never came shows as `MISSING`, never as zero tokens. `GET /api/v1/snapshot` carries the same as `tokens`.
-- `fanin doctor` checks config, store (its `store-events` row shows the database size and the events of the last hour
+- `fanin doctor` checks config, store (its `store-events` row shows the database size, free pages, WAL, rows per big table and the events of the last hour
   per type, so a runaway writer shows up there), herdr, the forge login and the `fanin/review` branch protection per project,
   and the systemd unit. Per project it also checks that the picker, worker and reviewer model exist for their
   runtime (`models`; an opencode reviewer must be listed by `opencode models`) and, once the project has a
@@ -810,6 +810,20 @@ session is told its branch, base and open PR.
   `cancel`. It prints a table and exits 1 when any row says `FAIL`. A `skip` row is a check that cannot
   run on this host. No token is printed.
 - Every log line about a task carries `project`, `task_id` and `run_id`.
+
+## Database size
+
+fanind measures the database every minute and lists `fanin_db_bytes`, `fanin_db_wal_bytes`, `fanin_db_free_bytes`
+and `fanin_db_rows{table}` in `/metrics`. When the file, the WAL or the growth per day passes its `store_budget`,
+you get one notice (again at most once a day) and `GET /api/v1/health` answers `degraded` with the number. What to do:
+
+1. Run `fanin doctor`: its `store-events` row prints the file, free pages, WAL, rows per big table (and bytes per
+   table where the build allows) and the events of the last hour per type. The table or event type that dominates
+   is the writer to look for; a type far above the others usually comes with an `event-rate` notice.
+2. A big WAL with a normal file means a long-running reader that keeps the WAL from being checkpointed: find and stop it (an open `sqlite3`
+   shell or a stuck backup), or restart `fanind`. A file with many free bytes only needs `VACUUM` in a maintenance window, not more space.
+3. Fix the writer, then see the number fall back under the budget; health turns `ok` at the next sample. If the
+   data is simply bigger now, raise `store_budget` and restart `fanind`.
 
 ## Metrics facts
 

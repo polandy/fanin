@@ -16,6 +16,11 @@ func registerHealth(r *Registry) {
 			if f := s.cfg.ForgeTokens; f != nil {
 				h.ForgeTokens = f()
 			}
+			if f := s.cfg.StoreProblems; f != nil {
+				if p := f(); len(p) > 0 {
+					h.Status, h.Problems = wire.StatusDegraded, p
+				}
+			}
 			WriteJSON(w, http.StatusOK, h)
 		})
 	}, Auth: AuthPublic})

@@ -173,10 +173,26 @@ func Write(ctx context.Context, w *bytes.Buffer, src Source, opts ...Option) err
 	if o.suppressed != nil {
 		writeSuppressed(w, o.suppressed())
 	}
+	if o.dbSize != nil {
+		if size, ok := o.dbSize(); ok {
+			writeDBSize(w, size)
+		}
+	}
 	if o.facts != nil {
 		return writeFacts(ctx, w, o.facts, o)
 	}
 	return nil
+}
+
+// writeDBSize renders the database file, WAL and free bytes and the rows of each big table.
+func writeDBSize(w *bytes.Buffer, size store.Size) {
+	loopGauge(w, "fanin_db_bytes", "Size of the database file.", size.FileBytes())
+	loopGauge(w, "fanin_db_wal_bytes", "Size of the database write-ahead log.", size.WALBytes)
+	loopGauge(w, "fanin_db_free_bytes", "Bytes of the database file the free list holds.", size.FreeBytes())
+	fmt.Fprint(w, "# HELP fanin_db_rows Rows of a big table, read as its highest rowid.\n# TYPE fanin_db_rows gauge\n")
+	for _, table := range slices.Sorted(maps.Keys(size.Rows)) {
+		fmt.Fprintf(w, "fanin_db_rows{table=%q} %d\n", table, size.Rows[table])
+	}
 }
 
 // writeSuppressed renders the events the store's write budget dropped, one series per observation type.

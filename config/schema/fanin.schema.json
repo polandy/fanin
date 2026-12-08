@@ -193,6 +193,16 @@
         "window": {"description": "the sliding window the events are counted in", "$ref": "settings.schema.json#/$defs/duration", "default": "10m"}
       }
     },
+    "store_budget": {
+      "description": "the alarm on a growing database: one owner notice and a degraded health once the file, the WAL or the growth per day passes its budget",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "size_mb": {"description": "database file size in MiB", "type": "integer", "minimum": 1, "default": 500},
+        "wal_mb": {"description": "write-ahead log size in MiB", "type": "integer", "minimum": 1, "default": 64},
+        "growth_per_day_mb": {"description": "growth of file and WAL per day in MiB, extrapolated from the last 24 hours", "type": "integer", "minimum": 1, "default": 50}
+      }
+    },
     "stats": {
       "description": "targets the stats API judges the measures against, and when a measure counts as regressed",
       "type": "object",

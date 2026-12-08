@@ -492,6 +492,11 @@ func TestStoreEventsOB26(t *testing.T) {
 	if got.Status != doctor.OK || !strings.Contains(got.Detail, "progress 3") || !strings.Contains(got.Detail, "db ") {
 		t.Errorf("store-events = %s %q; want ok naming the db size and progress 3 in the last hour", got.Status, got.Detail)
 	}
+	for _, want := range []string{"free ", "wal ", "rows events "} {
+		if !strings.Contains(got.Detail, want) {
+			t.Errorf("store-events = %q; want it to name %q (SCENARIOS OB-27)", got.Detail, want)
+		}
+	}
 }
 
 // TestStoreAutoVacuumSQ33 see SCENARIOS SQ-33: the store-events row reports the auto_vacuum mode.

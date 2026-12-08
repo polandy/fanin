@@ -53,7 +53,8 @@ type Store struct {
 	reader *sql.DB
 	cache  *cacheConnector
 	// maint is the connection the WAL checkpoint runs on, so a reader it waits for never holds db.
-	maint  *sql.DB
+	maint *sql.DB
+	// path is the database file.
 	path   string
 	limits openLimits
 	clock  clock.Clock
