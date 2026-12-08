@@ -210,3 +210,9 @@
   state change it rides in back. Migration 0065 deletes the disarmed rows an older store still holds and drops the
   `disarmed_at` column.
 - Source: owner task fanin-741 (2026-12-08). Test: `internal/store/timer_delete_test.go`. Mark: CHANGES (new).
+
+**SQ-36**
+- A scheduler pass reads a project's tasks once and their runs in one batched read, not one read of the runs per
+  task and per caller. The queries of a liveness read stay the same whatever the number of tasks, so the `-race`
+  run of `internal/sched` stays within its 120 s budget.
+- Source: red main CI, `internal/sched` timeout (2026-12-08). Test: `internal/sched/read_once_test.go`. Mark: CHANGES (new).

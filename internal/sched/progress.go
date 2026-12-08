@@ -162,13 +162,14 @@ func (s *Scheduler) readProgress(ctx context.Context) (progress, error) {
 	if pr.tasks, err = s.d.Store.OpenTasks(ctx); err != nil {
 		return pr, fmt.Errorf("sched: reconcile: read the open tasks: %w", err)
 	}
+	var ids []model.TaskID
 	for _, t := range pr.tasks {
-		if _, ok := s.project(t.Project); !ok {
-			continue
+		if _, ok := s.project(t.Project); ok {
+			ids = append(ids, t.ID)
 		}
-		if pr.runs[t.ID], err = s.d.Store.Runs(ctx, t.ID); err != nil {
-			return pr, fmt.Errorf("sched: reconcile: read the runs of %s: %w", t.ID, err)
-		}
+	}
+	if pr.runs, err = s.d.Store.RunsOf(ctx, ids); err != nil {
+		return pr, fmt.Errorf("sched: reconcile: read the runs of %d tasks: %w", len(ids), err)
 	}
 	armed, err := s.d.Store.ArmedTimers(ctx)
 	if err != nil {
