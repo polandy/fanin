@@ -4,10 +4,16 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 // followUpID is the task ID the fake queues.
@@ -184,3 +190,141 @@ func TestDecisionReview(t *testing.T) {
 		}
 	})
 }
+
+// decideMore stores another open decision on task t1 and returns its ID.
+func (e *env) decideMore(t *testing.T, question string) string {
+	t.Helper()
+	var id string
+	if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+		var err error
+		id, err = tx.AddDecision(ctx, model.Decision{TaskID: taskID, RunID: runID, Question: question,
+			Options: []model.Option{{Label: "a"}, {Label: "b"}}, Chosen: 0, Why: "simplest"})
+		return err
+	}); err != nil {
+		t.Fatalf("AddDecision: %v", err)
+	}
+	return id
+}
+
+func outcomes(rs []DecisionResult) map[string]DecisionOutcome {
+	out := map[string]DecisionOutcome{}
+	for _, r := range rs {
+		out[r.ID] = r.Outcome
+	}
+	return out
+}
+
+func TestConfirmDecisions(t *testing.T) {
+	ctx := context.Background()
+	t.Run("OA-56_a_mixed_batch_names_each_outcome", func(t *testing.T) {
+		e := newEnv(t)
+		open, resolved := e.decide(t), e.decideMore(t, "second?")
+		if err := e.svc.ConfirmDecision(ctx, resolved); err != nil {
+			t.Fatal(err)
+		}
+		rs, err := e.svc.ConfirmDecisions(ctx, []string{open, resolved, "nope"})
+		if err != nil {
+			t.Fatalf("ConfirmDecisions: %v", err)
+		}
+		want := map[string]DecisionOutcome{open: DecisionConfirmedNow, resolved: DecisionAlreadyResolved, "nope": DecisionUnknown}
+		if diff := cmp.Diff(want, outcomes(rs)); diff != "" {
+			t.Errorf("outcomes mismatch (-want +got):\n%s", diff)
+		}
+		if len(rs) != 3 || rs[0].ID != open || rs[1].ID != resolved || rs[2].ID != "nope" {
+			t.Errorf("results = %+v, want the request order", rs)
+		}
+		if d := e.decision(t, open); d.State != model.DecisionConfirmed {
+			t.Errorf("open decision state = %s, want confirmed", d.State)
+		}
+	})
+	t.Run("OA-56_logs_one_decision_reviewed_per_confirmed_decision_and_none_for_the_rest", func(t *testing.T) {
+		e := newEnv(t)
+		a, b := e.decide(t), e.decideMore(t, "second?")
+		if err := e.svc.ConfirmDecision(ctx, b); err != nil {
+			t.Fatal(err)
+		}
+		before := e.reviewed(t)
+		if _, err := e.svc.ConfirmDecisions(ctx, []string{a, b, "nope"}); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.reviewed(t) - before; got != 1 {
+			t.Errorf("decision_reviewed added = %d, want 1 (only the open one)", got)
+		}
+	})
+	t.Run("OA-56_a_decision_that_arrived_after_the_list_is_not_confirmed", func(t *testing.T) {
+		e := newEnv(t)
+		shown := e.decide(t)
+		late := e.decideMore(t, "arrived later?")
+		if _, err := e.svc.ConfirmDecisions(ctx, []string{shown}); err != nil {
+			t.Fatal(err)
+		}
+		if d := e.decision(t, late); d.State != model.DecisionOpen {
+			t.Errorf("late decision state = %s, want it still open", d.State)
+		}
+	})
+	t.Run("OA-56_an_empty_list_is_refused", func(t *testing.T) {
+		e := newEnv(t)
+		if _, err := e.svc.ConfirmDecisions(ctx, nil); !errors.Is(err, ErrInvalidAnswer) {
+			t.Errorf("err = %v, want ErrInvalidAnswer", err)
+		}
+	})
+	t.Run("OA-56_a_store_error_mid_batch_is_reported_per_decision_and_never_hides_the_rest", func(t *testing.T) {
+		var failNow atomic.Bool
+		path := storetest.Path(t)
+		hook := func(_ int, _ string) error {
+			if failNow.Swap(false) {
+				return errDisk
+			}
+			return nil
+		}
+		st := storetest.OpenFile(t, path, clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)), hook)
+		if err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateTask(ctx, model.Task{ID: taskID, Project: proj, Title: "build", Shape: model.ShapePR})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		ids := make([]string, 3)
+		for i := range ids {
+			if err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+				var err error
+				ids[i], err = tx.AddDecision(ctx, model.Decision{TaskID: taskID, RunID: runID, Question: "q?",
+					Options: []model.Option{{Label: "a"}, {Label: "b"}}, Chosen: 0, Why: "w"})
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		svc := New(st, &fakeDeliverer{}, nil)
+		failNow.Store(true)
+		// the hook fails the next write: the first confirm
+		rs, err := svc.ConfirmDecisions(ctx, ids)
+		if err != nil {
+			t.Fatalf("ConfirmDecisions: %v", err)
+		}
+		if len(rs) != 3 || rs[0].Outcome != DecisionFailed || !errors.Is(rs[0].Err, errDisk) ||
+			rs[1].Outcome != DecisionConfirmedNow || rs[2].Outcome != DecisionConfirmedNow {
+			t.Fatalf("results = %+v, want failed (disk full), confirmed, confirmed", rs)
+		}
+		if d, err := st.Decision(ctx, ids[0]); err != nil || d.State != model.DecisionOpen {
+			t.Errorf("failed decision = %+v, %v; want it still open", d, err)
+		}
+	})
+}
+
+// reviewed counts the decision_reviewed events of the store.
+func (e *env) reviewed(t *testing.T) int {
+	t.Helper()
+	evs, err := e.st.Events(context.Background(), taskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, ev := range evs {
+		if ev.Type == model.EventDecisionReviewed {
+			n++
+		}
+	}
+	return n
+}
+
+var errDisk = errors.New("disk full")

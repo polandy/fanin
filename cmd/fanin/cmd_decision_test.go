@@ -94,6 +94,53 @@ func TestDecisionCommand(t *testing.T) {
 	})
 }
 
+func TestDecisionConfirmAll(t *testing.T) {
+	t.Run("OA-56_all_confirms_every_open_decision_and_says_how_many", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		a, b := addDecision(t, st), addDecision(t, st)
+		code, out, errOut := ownerRun(t, url, decisionCmd, "confirm", "--all")
+		if code != cli.ExitOK || !strings.Contains(out, a+": confirmed") || !strings.Contains(out, b+": confirmed") ||
+			!strings.Contains(out, "2 confirmed") {
+			t.Fatalf("confirm --all = %d, %q, %q; want both confirmed and a summary", code, out, errOut)
+		}
+		if _, out, _ := ownerRun(t, url, decisionCmd, "list", "--open"); out != decisionListEmpty+"\n" {
+			t.Errorf("open list after confirm --all = %q, want none", out)
+		}
+	})
+	t.Run("OA-56_all_with_a_project_leaves_the_other_projects_open", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		id := addDecision(t, st)
+		code, out, errOut := ownerRun(t, url, decisionCmd, "confirm", "--all", "--project", "no-such-project")
+		if code != cli.ExitOK || !strings.Contains(out, "no open decisions") {
+			t.Fatalf("confirm --all --project = %d, %q, %q; want nothing to confirm", code, out, errOut)
+		}
+		d, err := st.Decision(context.Background(), id)
+		if err != nil || d.State != model.DecisionOpen {
+			t.Errorf("decision = %+v, %v; want it still open", d, err)
+		}
+		if code, out, errOut := ownerRun(t, url, decisionCmd, "confirm", "--all", "--project", projAlpha); code != cli.ExitOK ||
+			!strings.Contains(out, id+": confirmed") {
+			t.Errorf("confirm --all --project %s = %d, %q, %q; want it confirmed", projAlpha, code, out, errOut)
+		}
+	})
+	t.Run("OA-56_all_with_nothing_open_is_not_an_error", func(t *testing.T) {
+		_, _, url := startOwnerDaemon(t)
+		if code, out, _ := ownerRun(t, url, decisionCmd, "confirm", "--all"); code != cli.ExitOK || !strings.Contains(out, "no open decisions") {
+			t.Errorf("confirm --all = %d, %q; want ok and no open decisions", code, out)
+		}
+	})
+	t.Run("OA-56_all_and_an_id_or_project_without_all_is_a_usage_error", func(t *testing.T) {
+		_, _, url := startOwnerDaemon(t)
+		for _, args := range [][]string{
+			{decisionCmd, "confirm", "--all", "d1"}, {decisionCmd, "confirm", "--project", projAlpha}, {decisionCmd, "confirm", "d1", "--project", projAlpha},
+		} {
+			if code, _, errOut := ownerRun(t, url, args...); code != cli.ExitUsage {
+				t.Errorf("%v = %d, %q; want a usage error", args, code, errOut)
+			}
+		}
+	})
+}
+
 func TestRenderDecisions(t *testing.T) {
 	ds := []wire.Decision{
 		{ID: "d1", TaskID: "a1", Project: projAlpha, Question: "parse or read?", State: string(model.DecisionOpen), Chosen: 2,
