@@ -184,7 +184,7 @@ func (s *Scheduler) verifyRed(ctx context.Context, p config.Project, task model.
 	return s.nudgeWith(ctx, p, run, prompt.NudgeVerifyRed, prompt.Vars{Hint: key}, nil, nil)
 }
 
-// queueSuspectFix creates key's fix task, with digestText of the failed log when one is at hand, on the SuspectRepeats-th naming without a live one; it returns its ID or empty. An open lane task that fixes the same test or file is returned instead of a second task (SCENARIOS CH-39); causeKey is the digest cause key or "".
+// queueSuspectFix creates key's fix task, with digestText of the failed log when one is at hand, on the SuspectRepeats-th naming without a live one; it returns its ID or empty. An open task naming the test, or a lane task that fixes the same test or file is returned instead of a second task (SCENARIOS CH-39); causeKey is the digest cause key or "".
 func queueSuspectFix(ctx context.Context, tx *store.Tx, p config.Project, run model.Run,
 	key, digestText, causeKey string) (model.TaskID, error) {
 	rows, err := tx.SuspectTests(ctx, p.Name, key)
@@ -218,6 +218,12 @@ func queueSuspectFix(ctx context.Context, tx *store.Tx, p config.Project, run mo
 	if !slices.Contains(tasks, string(run.TaskID)) {
 		tasks = append(tasks, string(run.TaskID))
 	}
+	if open, err := openNamingTask(ctx, tx, p.Name, run.TaskID, key); err != nil || open != "" {
+		if err != nil {
+			return "", err
+		}
+		return open, linkNamingTask(ctx, tx, p.Name, run, key, open)
+	}
 	cause := model.CauseOfText("", key).WithTests(key)
 	cause.Key = causeKey
 	if m, dup, err := tx.LaneMatch(ctx, p.Name, "", cause); err != nil || dup {
@@ -241,6 +247,37 @@ func queueSuspectFix(ctx context.Context, tx *store.Tx, p config.Project, run mo
 		return "", err
 	}
 	return id, nil
+}
+
+// openNamingTask returns an open task of project other than except whose title or text names test, or "".
+func openNamingTask(ctx context.Context, tx *store.Tx, project string, except model.TaskID,
+	test string) (model.TaskID, error) {
+	tasks, err := tx.ProjectTasks(ctx, project)
+	if err != nil {
+		return "", err
+	}
+	for _, o := range tasks {
+		switch o.State {
+		case model.TaskQueued, model.TaskRunning, model.TaskGating, model.TaskPaused:
+		default:
+			continue
+		}
+		if o.ID != except && (strings.Contains(o.Title, test) || strings.Contains(o.Prompt, test)) {
+			return o.ID, nil
+		}
+	}
+	return "", nil
+}
+
+// linkNamingTask makes the reporting task wait on open and records the event that names it.
+func linkNamingTask(ctx context.Context, tx *store.Tx, project string, run model.Run, test string,
+	open model.TaskID) error {
+	if err := tx.AddSuspectWait(ctx, project, test, run.TaskID); err != nil {
+		return err
+	}
+	_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventSuspectTest, Project: project, TaskID: run.TaskID,
+		RunID: run.ID, Detail: fmt.Sprintf(SuspectFixExistsDetail, open, test)})
+	return err
 }
 
 // parkOnPredecessor queues a task again with an after edge on the open predecessors its text names, when it

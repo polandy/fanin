@@ -69,7 +69,7 @@ One file per area under `scenarios/`, named by the ID prefix. Each file starts w
 - [`HL`](scenarios/HL.md): 26. Health
 - [`UI`](scenarios/UI.md): 30. Web UI render check
 - [`UP`](scenarios/UP.md): 28. Upgrade and build version
-- [`BR`](scenarios/BR.md): 29. Blocked reasons
+- [`BR`](scenarios/BR.md): 30. Blocked reasons
 - [`PH`](scenarios/PH.md): 30. PR hygiene
 - [`HC`](scenarios/HC.md): 31. hc runtime
 - [`SQ`](scenarios/SQ.md): 32. Store

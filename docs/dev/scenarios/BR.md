@@ -55,6 +55,14 @@ A blocked result names one reason class; `fanind` applies its policy ([sched](sp
 - Source: owner addition 2026-12-02. Test: `internal/sched/blocked_test.go`, `internal/store/suspect_test.go`.
   Mark: CHANGES (new).
 
+**BR-11**
+- Given: a task names a test red outside its diff (the second naming, BR-2) and another open task (queued, running,
+  gating or paused) of the project names the test path in its title or text.
+- Then: fanind queues no fix task. The reporting task waits on the open task as in BR-6 (`suspect_wait`) and a
+  `suspect_test` event says `no fix task queued: open task <id> already names <test>`. A done or canceled task
+  naming the test does not suppress the fix task.
+- Source: owner task fanin-778 (2026-12-08). Test: `internal/sched/blocked_test.go`. Mark: CHANGES (new).
+
 **BR-8**
 - Given: a task reports `blocked` with `predecessor not on main` in its text, and its text (or the report) names a task
   of the project that is still open and not yet in its `after`.
