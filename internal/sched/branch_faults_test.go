@@ -37,14 +37,13 @@ func (q *queryFault) set(match string, skip int) {
 	q.match, q.skip = match, skip
 }
 
-// queryFaulted is a started harness on testConfig whose store fails the queries its fault is set to.
+// queryFaulted is a harness on testConfig, not started yet, whose store fails the queries its fault is set to.
 func queryFaulted(t *testing.T) (*harness, *queryFault) {
 	h := newHarness(t, testConfig())
 	q := &queryFault{}
 	h.storeOpts = append(h.storeOpts, store.WithReadHook(q.read))
 	h.reopen()
 	h.unchecked.Store(true)
-	h.start()
 	return h, q
 }
 
@@ -91,6 +90,16 @@ func TestUnreadableStoreBranches(t *testing.T) {
 		{"holds_fail_the_fix_lane_pick", addLaneTask, holdsQuery, 0,
 			func(h *harness, ctx context.Context) error { _, _, err := h.s.fixLaneTask(ctx, h.alpha()); return err },
 			"read the holds"},
+		{"task_fails_the_fix_lane_holders", addLaneTask, taskQuery, 0,
+			func(h *harness, ctx context.Context) error { _, _, err := h.s.fixLaneTask(ctx, h.alpha()); return err },
+			errStoreFault.Error()},
+		{"tasks_fail_a_fill", withOwner, tasksQuery, 0,
+			func(h *harness, ctx context.Context) error { return h.s.fill(ctx, h.alpha()) }, errStoreFault.Error()},
+		{"open_questions_fail_the_next_auto_answer", withOwner, qsQuery, 0,
+			func(h *harness, ctx context.Context) error { _, err := h.s.nextAutoAnswer(ctx); return err },
+			"read the open questions"},
+		{"task_fails_a_task_state_event", nil, taskQuery, 0,
+			storeEvent(model.Event{Type: model.EventTaskState, Project: projAlpha, TaskID: "a1"}), "read task a1"},
 		{"armed_timers_fail_a_hold_set_event", nil, timersQuery, 0,
 			storeEvent(model.Event{Type: model.EventHoldSet, Project: projAlpha, TaskID: "a1"}), "read the armed timers"},
 		{"questions_fail_a_question_answered_event", nil, qsQuery, 0,
@@ -106,6 +115,7 @@ func TestUnreadableStoreBranches(t *testing.T) {
 			if c.setup != nil {
 				c.setup(h)
 			}
+			h.start()
 			h.quiet()
 			err := h.failedOn(q, c.match, c.skip, func(ctx context.Context) error { return c.step(h, ctx) })
 			if c.want == "" && err != nil || c.want != "" && (!errors.Is(err, errStoreFault) || !strings.Contains(err.Error(), c.want)) {
@@ -114,6 +124,8 @@ func TestUnreadableStoreBranches(t *testing.T) {
 		})
 	}
 }
+
+func withOwner(h *harness) { h.withOwner() }
 
 // storeEvent is the step that applies ev on the loop.
 func storeEvent(ev model.Event) func(*harness, context.Context) error {
