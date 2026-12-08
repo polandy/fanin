@@ -238,8 +238,8 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 			if err == nil && !step.Final && tap.ok {
 				err = s.reviewEarly(ctx, p, run, target, tap.pr)
 			}
-			if err == nil && again && !step.Final {
-				err = s.gateTurn(ctx, p, run, pr)
+			if err == nil && again {
+				err = s.readAgain(ctx, p, run, pr, step.Final)
 			}
 			if err != nil {
 				// A failed step keeps the wait so the reconciler reads the gate again.
@@ -251,6 +251,22 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 		})
 	})
 	return nil
+}
+
+// readAgain serves a gate read asked for while run's was in flight: the newest run's when a fresh run superseded run,
+// else run's own unless its step was final.
+func (s *Scheduler) readAgain(ctx context.Context, p config.Project, run model.Run, pr int, final bool) error {
+	runs, err := s.d.Store.Runs(ctx, run.TaskID)
+	if err != nil {
+		return fmt.Errorf("sched: read the runs of %s: %w", run.TaskID, err)
+	}
+	if next, npr, ok := gatedPR(runs); ok && next.ID != run.ID {
+		return s.gateAgain(ctx, p, next, npr)
+	}
+	if final {
+		return nil
+	}
+	return s.gateTurn(ctx, p, run, pr)
 }
 
 // gateAgain reads the gate of pr again while the task still gates and its own merge is not in flight.

@@ -353,21 +353,31 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		}
 		s.observeGates()
 		s.signalIdle()
+		var posted func(context.Context)
+		draining := false
 		select {
 		case <-ctx.Done():
-			s.unwatchAll()
-			return nil
 		case <-changed:
 		case <-wake:
 		case <-resumed:
 		case <-s.drainStart:
-			s.stopAndDrain(ctx)
+			draining = true
 		case <-s.drainStop:
-			s.stopAndDrain(ctx)
+			draining = true
 		case <-s.d.Reap.C():
 			s.reconcileAt = time.Time{}
-		case fn := <-s.done:
-			s.timed(ctx, phasePosted, func() { fn(ctx) })
+		case posted = <-s.done:
+		}
+		// A stop wins over a case select picked alongside it: no work runs on a cancelled ctx.
+		if ctx.Err() != nil {
+			s.unwatchAll()
+			return nil
+		}
+		if draining {
+			s.stopAndDrain(ctx)
+		}
+		if posted != nil {
+			s.timed(ctx, phasePosted, func() { posted(ctx) })
 		}
 	}
 }

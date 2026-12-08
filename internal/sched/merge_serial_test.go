@@ -370,6 +370,14 @@ func (r *mergeRig) ghostLock() {
 	}
 }
 
+// releaseGhost frees the ghost lock without a clock jump, so no reconcile pass runs alongside the woken merge.
+func (r *mergeRig) releaseGhost() {
+	r.t.Helper()
+	if err := r.st.ReleaseLock(r.t.Context(), projAlpha, "gone"); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
 func (r *mergeRig) holds() []model.Hold {
 	r.t.Helper()
 	hs, err := r.st.Holds(r.t.Context(), projAlpha)

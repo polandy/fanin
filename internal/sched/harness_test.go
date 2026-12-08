@@ -156,13 +156,15 @@ type harness struct {
 	files  RunFiles
 	skills Provisioner
 	// beatFn feeds Deps.Beat; stats is the loop's counters.
-	beatFn  func()
-	stats   *metrics.Loop
-	logs    *syncBuffer
-	s       *Scheduler
-	cancel  context.CancelFunc
-	waiting chan struct{}
-	done    chan error
+	beatFn func()
+	stats  *metrics.Loop
+	logs   *syncBuffer
+	s      *Scheduler
+	cancel context.CancelFunc
+	// cancelOnLoop posts cancel to the loop, so it runs between two steps.
+	cancelOnLoop func()
+	waiting      chan struct{}
+	done         chan error
 	// cursor is the loop's event cursor at its latest wait.
 	cursor atomic.Int64
 	// idle says the loop had no activity in flight and no unread event at its latest wait; an unreadable store is not idle.
@@ -238,8 +240,10 @@ func newHarness(t *testing.T, cfg config.Config) *harness {
 // start runs a fresh scheduler and returns once its first step is done.
 func (h *harness) start() {
 	h.t.Helper()
-	ctx, cancel := context.WithCancel(h.t.Context())
+	// Not t.Context: that ends before the cleanups, wherever the loop is; stop ends it between steps.
+	ctx, cancel := context.WithCancel(context.WithoutCancel(h.t.Context()))
 	h.cancel, h.waiting, h.done = cancel, make(chan struct{}), make(chan error, 1)
+	h.cancelOnLoop = func() { go h.s.post(ctx, func(context.Context) { cancel() }) }
 	var trees Worktrees
 	if h.wt != nil {
 		trees = h.wt
@@ -287,13 +291,27 @@ func (h *harness) stop() {
 	if h.cancel == nil {
 		return
 	}
-	h.cancel()
-	if err := <-h.done; err != nil {
+	// The steps after the test's last check never had the progress check: ctx ended with the test.
+	defer h.unchecked.Store(h.unchecked.Swap(true))
+	if err := h.endLoop(); err != nil {
 		h.t.Errorf("Run after cancel = %v, want nil", err)
 	}
 	releaseHeld(h.t)
 	h.drain()
 	h.cancel = nil
+}
+
+// endLoop cancels the loop's ctx on the loop, between two steps, and returns what Run returned.
+func (h *harness) endLoop() error {
+	h.cancelOnLoop()
+	for {
+		select {
+		case <-h.waiting:
+		case err := <-h.done:
+			h.cancel()
+			return err
+		}
+	}
 }
 
 // settle waits until the loop is about to block once more; under a crash it unwinds to the driver (crash_test.go).

@@ -870,7 +870,7 @@ func TestPRRed(t *testing.T) {
 		r.ghostLock()
 		r.report(run, donePR)
 		r.await(r.waits)
-		r.advance(lockLease)
+		r.releaseGhost()
 		text := r.nudgedWith(run, 1)
 		if !strings.Contains(text, "CONFLICTING") {
 			t.Errorf("nudge = %q, want the conflict", text)

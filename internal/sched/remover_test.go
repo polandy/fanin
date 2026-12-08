@@ -160,7 +160,8 @@ func TestMergeReleasesThroughReaper(t *testing.T) {
 			rm := r.wt.removedAll()
 			return slices.Contains(rm, removerFixDir) && slices.Contains(rm, removerBranch)
 		}
-		r.until(got)
+		// The cleanup closes the resources after the removals, in the same background goroutine.
+		r.until(func() bool { return got() && r.s.background.Load() == 0 })
 		if diff := cmp.Diff([]string{removerBranch}, f.deleted); diff != "" {
 			t.Errorf("remote branches deleted (-want +got):\n%s", diff)
 		}
