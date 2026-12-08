@@ -530,6 +530,15 @@ its drain other than a finished deploy (a ready timeout, a failed build); if the
 processes are not killed with it, and `TimeoutStopSec=45min` leaves room for `drain_timeout`; see
 [Install](install.md#stopping-drains).
 
+### A loop that panics
+
+A panic in one of fanind's long-lived loops (the scheduler, the watchdog ticker, the result watch, self-deploy,
+the intake webhooks and cron, the notification queue and relay, the event-rate and database-size watches, the
+stats updater, the shadow import, the SIGHUP reload) stops `fanind`: the log names the loop, the panic and its
+stack (`fanind: loop panicked; stopping fanind`), `GET /api/v1/health` answers `degraded` with `<loop> loop is not
+running: ...` while it drains, and `fanind` exits 1 so the service manager restarts it. A scheduler that ends on a
+store error stops it the same way. Report the panic with its stack; the restart only gets the work moving again.
+
 ### Draining for a deploy with an expiry
 
 `fanin deploy drain --for 2h` holds new work back for a deploy without stopping what runs: for the given time
