@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -211,9 +212,9 @@ func TestRunParentCancelIsNotATimeout(t *testing.T) {
 func TestRunPassesPermissionsAndReadsDenials(t *testing.T) {
 	t.Run("VF-45_added_dirs_permission_mode_and_denied_tools_reach_claude", func(t *testing.T) {
 		rr := testutil.NewRecordingRunner(t)
-		rr.Expect([]string{"claude", "-p", "--output-format", "json", "--model", model,
-			"--permission-mode", headless.PermissionAcceptEdits, "--add-dir", "/ev", "--add-dir", "/more",
-			"--allowedTools", tools, "--disallowedTools", "Bash(rm:*),Bash(gh:*)"}, testutil.Reply{Stdout: okJSON})
+		rr.Expect(append(slices.Clone(wantArgv[:6]), "--permission-mode", headless.PermissionAcceptEdits,
+			"--add-dir", "/ev", "--add-dir", "/more", "--allowedTools", tools, "--disallowedTools",
+			"Bash(rm:*),Bash(gh:*)"), testutil.Reply{Stdout: okJSON})
 		s := spec()
 		s.PermissionMode = headless.PermissionAcceptEdits
 		s.AddDirs = []string{"/ev", "/more"}

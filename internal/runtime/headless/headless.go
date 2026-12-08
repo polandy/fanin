@@ -15,6 +15,9 @@ import (
 // Command is the claude binary, resolved on PATH.
 const Command = "claude"
 
+// PermissionAcceptEdits lets the run edit files and run filesystem commands in its working directories unasked.
+const PermissionAcceptEdits = "acceptEdits"
+
 // ErrTimeout is returned when the process ran past Spec.Timeout and was killed.
 var ErrTimeout = errors.New("headless: run timed out")
 
@@ -26,7 +29,13 @@ type Spec struct {
 	Dir string
 	// AllowedTools are claude's tool rules; empty allows none beyond claude's defaults.
 	AllowedTools []string
-	Timeout      time.Duration
+	// DisallowedTools are claude's deny rules; they win over AllowedTools.
+	DisallowedTools []string
+	// AddDirs are working directories besides Dir the tools may read and write.
+	AddDirs []string
+	// PermissionMode is claude's --permission-mode; empty keeps claude's default.
+	PermissionMode string
+	Timeout        time.Duration
 	// Env entries (KEY=value) are added to the process environment.
 	Env []string
 }
@@ -44,10 +53,19 @@ type Usage struct {
 // Total is every token of the run.
 func (u Usage) Total() int { return u.Input + u.Output + u.CacheCreation + u.CacheRead }
 
+// Denial is a tool call claude refused for lack of a permission rule.
+type Denial struct {
+	Tool string
+	// Command is the Bash command; empty for other tools.
+	Command string
+}
+
 // Result is the final answer of a run and what it cost.
 type Result struct {
 	Output string
 	Usage  Usage
+	// Denials are the tool calls refused during the run.
+	Denials []Denial
 }
 
 // Runtime starts headless runs through a runtime.Runner, which enforces Spec.Timeout.
@@ -70,6 +88,12 @@ type claudeAnswer struct {
 		CacheCreation int `json:"cache_creation_input_tokens"`
 		CacheRead     int `json:"cache_read_input_tokens"`
 	} `json:"usage"`
+	Denials []struct {
+		Tool  string `json:"tool_name"`
+		Input struct {
+			Command string `json:"command"`
+		} `json:"tool_input"`
+	} `json:"permission_denials"`
 }
 
 func (s Spec) validate() error {
@@ -86,8 +110,17 @@ func (s Spec) validate() error {
 
 func (s Spec) argv() []string {
 	argv := []string{Command, "-p", "--output-format", "json", "--model", s.Model}
+	if s.PermissionMode != "" {
+		argv = append(argv, "--permission-mode", s.PermissionMode)
+	}
+	for _, d := range s.AddDirs {
+		argv = append(argv, "--add-dir", d)
+	}
 	if len(s.AllowedTools) > 0 {
 		argv = append(argv, "--allowedTools", strings.Join(s.AllowedTools, ","))
+	}
+	if len(s.DisallowedTools) > 0 {
+		argv = append(argv, "--disallowedTools", strings.Join(s.DisallowedTools, ","))
 	}
 	return argv
 }
@@ -115,9 +148,12 @@ func parse(stdout []byte) (Result, error) {
 	if a.IsError || a.Result == "" {
 		return Result{}, fmt.Errorf("%w: claude -p reported an error or an empty result: %s", runtime.ErrOddAnswer, runtime.Tail(stdout))
 	}
-	u := a.Usage
-	if u == nil {
-		return Result{Output: a.Result, Usage: Usage{Missing: true}}, nil
+	res := Result{Output: a.Result, Usage: Usage{Missing: true}}
+	for _, d := range a.Denials {
+		res.Denials = append(res.Denials, Denial{Tool: d.Tool, Command: d.Input.Command})
 	}
-	return Result{Output: a.Result, Usage: Usage{Input: u.Input, Output: u.Output, CacheCreation: u.CacheCreation, CacheRead: u.CacheRead}}, nil
+	if u := a.Usage; u != nil {
+		res.Usage = Usage{Input: u.Input, Output: u.Output, CacheCreation: u.CacheCreation, CacheRead: u.CacheRead}
+	}
+	return res, nil
 }

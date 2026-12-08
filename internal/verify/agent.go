@@ -51,15 +51,6 @@ const (
 	reasonTimeoutTemplate = "the run was killed after %s without ending"
 )
 
-// AllowedTools are what the verify run may use: read the repo, save evidence, run the skill and the build and
-// drive tools it names. No git writes, no gh, no sudo, no kill.
-var AllowedTools = []string{
-	"Read", "Grep", "Glob", "Skill", "Write",
-	"Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)",
-	"Bash(make:*)", "Bash(go:*)", "Bash(npm:*)", "Bash(npx:*)", "Bash(node:*)", "Bash(curl:*)",
-	"Bash(sha256sum:*)", "Bash(mkdir:*)", "Bash(ls:*)", "Bash(cat:*)", "Bash(sleep:*)",
-}
-
 // The sentinels of a verify run that gives no verdict; match them with errors.Is.
 var (
 	// ErrUnreadable is a PR head, verdict file or evidence manifest fanin cannot read a verdict from.
@@ -284,7 +275,8 @@ func (v *Verifier) agent(ctx context.Context, req Request, pr forge.PR, wt strin
 	}
 	defer func() { err = errors.Join(err, v.cleanup(ctx, req.Evidence)) }()
 	out, err := v.rt.Run(ctx, headless.Spec{Model: v.cfg.Model, Prompt: v.prompt(req, pr, res.Features), Dir: wt,
-		AllowedTools: AllowedTools, Timeout: v.cfg.Timeout, Env: []string{LFSSkipEnv}})
+		AllowedTools: Tools(v.cfg.Skill, wt), DisallowedTools: DeniedTools, AddDirs: []string{req.Evidence},
+		PermissionMode: headless.PermissionAcceptEdits, Timeout: v.cfg.Timeout, Env: []string{LFSSkipEnv}})
 	switch {
 	case errors.Is(err, headless.ErrTimeout):
 		res.Verdict = VerdictFail
@@ -295,6 +287,9 @@ func (v *Verifier) agent(ctx context.Context, req Request, pr forge.PR, wt strin
 	}
 	res.Usage = out.Usage
 	d, err := readVerdict(req.Evidence)
+	if denied := deniedCalls(out, d.Reasons); denied != "" && (err != nil || d.Verdict == VerdictSkillBroken) {
+		return res, permissionError(req, denied, err)
+	}
 	if err != nil {
 		return res, err
 	}
@@ -312,6 +307,9 @@ func (v *Verifier) agent(ctx context.Context, req Request, pr forge.PR, wt strin
 }
 
 func runError(req Request, err error) error {
+	if strings.Contains(err.Error(), approvalMarker) {
+		return permissionError(req, err.Error(), nil)
+	}
 	var exit *runtime.ExitError
 	if errors.As(err, &exit) && strings.Contains(exit.StderrTail, sudoMarker) {
 		return fmt.Errorf("%w: verify of %s#%d: verify runs have no password; remove the sudo call from the verify "+
