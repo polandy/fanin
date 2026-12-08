@@ -26,7 +26,7 @@ function stub() {
       return { id, status: 'confirmed' };
     });
     const n = (s) => results.filter((r) => r.status === s).length;
-    return { status: 200, body: { results, confirmed: n('confirmed'), resolved: n('resolved'), not_found: n('not_found'), failed: n('failed') } };
+    return { status: 200, body: { results, confirmed: n('confirmed'), resolved: n('resolved'), not_found: n('not_found'), failed: n('error') } };
   };
   const command = (entry) => (entry.url === '/api/v1/decisions/confirm' ? confirmAll(entry) : null);
   return { state, snapshot: () => H.snapshotOf({ projects: ['fanin', 'honeycomb'], worker_decisions: state.decisions }), command };
@@ -83,7 +83,7 @@ test('OA-57 Cancel sends nothing; a resolved or failed item is named in the summ
     await page.locator('dialog.acceptsheet .accept-cancel').click();
     await page.locator('dialog.acceptsheet').waitFor({ state: 'detached' });
     assert.strictEqual(daemon.posts.length, 0);
-    s.state.answer = { 'd-2': 'resolved', 'd-3': 'failed' };
+    s.state.answer = { 'd-2': 'resolved', 'd-3': 'error' };
     await page.locator('#main button.accept-all').click();
     await page.locator('dialog.acceptsheet .accept-go').click();
     await page.waitForFunction(() => document.querySelectorAll('#main .dsec.open .dcard').length === 2);

@@ -65,7 +65,7 @@ const (
 	DecisionConfirmedNow    DecisionOutcome = "confirmed"
 	DecisionAlreadyResolved DecisionOutcome = "resolved"
 	DecisionUnknown         DecisionOutcome = "not_found"
-	DecisionFailed          DecisionOutcome = "failed"
+	DecisionFailed          DecisionOutcome = "error"
 )
 
 // DecisionResult is the outcome of one id of a batch confirm; Err is set unless it was confirmed.

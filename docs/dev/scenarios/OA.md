@@ -510,8 +510,8 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Given: open, resolved and unknown decision ids sent together to `ConfirmDecisions`, `POST /api/v1/decisions/confirm`
   (owner token) or `fanin decision confirm --all [--project P]`.
 - Then: exactly the named open decisions are confirmed, one `decision_reviewed` each and none for the rest; the answer
-  has one item per id in request order, `confirmed`, `resolved` (409 per item), `not_found` or `failed`, plus counts. A
-  decision recorded after the list is never confirmed. A store error on one decision is that item's `failed` (it stays
+  has one item per id in request order, `confirmed`, `resolved` (409 per item), `not_found` or `error`, plus counts. A
+  decision recorded after the list is never confirmed. A store error on one decision is that item's `error` (it stays
   open) and the others still go through; the CLI exits 1 then. An empty list or body is 400, a missing token 401; the
   CLI with nothing open says so and exits 0.
 - Source: owner task fanin-773 (2026-12-08). Test: `internal/owner/decision_test.go`,

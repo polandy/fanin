@@ -171,7 +171,7 @@ paths:
       summary: Confirm the open worker decisions the owner saw, in one step
       description: >-
         Confirms exactly the decisions named in ids, each as a single confirm (one decision_reviewed event each). One
-        result per id in request order: confirmed, resolved (already confirmed or overturned), not_found or failed
+        result per id in request order: confirmed, resolved (already confirmed or overturned), not_found or error
         (the write failed and the decision stays open). The request is 200 whatever the items' statuses; a decision
         recorded after the owner's list is not touched.
       operationId: post_decisions_confirm
@@ -3082,7 +3082,7 @@ components:
           type: string
         status:
           type: string
-          enum: [confirmed, resolved, not_found, failed]
+          enum: [confirmed, resolved, not_found, error]
         detail:
           type: string
     ConfirmDecisionsResult:

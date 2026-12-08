@@ -38,7 +38,7 @@ const (
 	DecisionConfirmed = "confirmed"
 	DecisionResolved  = "resolved"
 	DecisionNotFound  = "not_found"
-	DecisionFailed    = "failed"
+	DecisionFailed    = "error"
 )
 
 // ConfirmDecisionsRequest is the body of POST /api/v1/decisions/confirm: the ids of the decisions the owner saw.
