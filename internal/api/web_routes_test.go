@@ -108,7 +108,7 @@ func TestUIAnswerEqualsCLIAnswer(t *testing.T) {
 	}
 }
 
-// see SCENARIOS UI-12, UI-13, UI-14, UI-15, UI-16, UI-23, UI-R11: every module of the page is served as JavaScript;
+// see SCENARIOS UI-12, UI-13, UI-14, UI-15, UI-16, UI-23, UI-28, UI-R11: every module of the page is served as JavaScript;
 // scripts/render/app-requests.test.js checks in a browser that they load and resolve their imports.
 func TestUI13_PipelineViewIsServed(t *testing.T) {
 	e := newEnv(t)
