@@ -251,7 +251,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
 **OC-34**
 - Given: a worker report with a line `<id>: disputed: <reason>` for an open blocking blocker.
 - Then: the arbiter rules before any stall, with the report as the worker's position. A ruling that confirms the
-  blocker updates its acceptance test and the same worker goes on; the task takes at most three rulings on disputes.
+  blocker updates its acceptance test and the same worker goes on; the task takes at most three rulings on disputes. A review that lands before the worker's
+  report (no result yet) counts as no dispute and never panics; the next review round sees the report's dispute.
 - Source: the same task. Test: `internal/arbiter/arbiter_test.go`, `internal/sched/arbiter_test.go`. Mark: CHANGES.
 
 **OC-35**
