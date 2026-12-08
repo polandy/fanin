@@ -451,13 +451,20 @@ func (h *harness) advance(d time.Duration) {
 // signal for an absence assertion.
 func (h *harness) quiet() {
 	h.t.Helper()
+	seq := h.marker()
+	h.until(func() bool { return h.cursor.Load() >= seq })
+}
+
+// marker appends a marker event and returns its seq.
+func (h *harness) marker() int64 {
+	h.t.Helper()
 	var seq int64
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
 		var err error
 		seq, err = tx.AppendEvent(ctx, model.Event{Type: model.EventNotified, Project: projAlpha, Detail: "marker"})
 		return err
 	})
-	h.until(func() bool { return h.cursor.Load() >= seq })
+	return seq
 }
 
 func (h *harness) tx(fn func(ctx context.Context, tx *store.Tx) error) {

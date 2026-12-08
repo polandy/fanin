@@ -28,6 +28,8 @@ type storeFault struct {
 	skip func() bool
 	// wholePass keeps f armed past the loop's next wait until its fault fired.
 	wholePass bool
+	// past reports that the loop handled the step under test; until then a wait keeps f armed.
+	past func() bool
 }
 
 // onLoop counts a call of the harness's loop while armed and fails the at-th.
@@ -121,7 +123,7 @@ func (h *harness) retryFaults(f *storeFault) {
 			if d := due.Sub(h.clk.Now()); d > 0 {
 				h.clk.Advance(d)
 			}
-		} else if !f.wholePass {
+		} else if !f.wholePass && (f.past == nil || f.past()) {
 			f.armed.Store(false)
 		}
 	}
@@ -251,29 +253,79 @@ var faultResults = []model.Result{
 	{Kind: model.ResultIssue, Issue: 12},
 	{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "which base?"},
 	{Kind: model.ResultBlocked, Reason: model.ReasonVerifyRedOutsideDiff, Test: "internal/x/x_test.go:3", Text: "red"},
+	{Kind: model.ResultBlocked, Reason: model.ReasonNeedsSecret, Text: "which token?"},
+	{Kind: model.ResultBlocked, Reason: model.ReasonEnvBroken, Text: "no go toolchain"},
 }
 
-// resultUnder reports res for a fresh owner run with f armed at at, retries the failed step and returns the task's
-// state and the loop's store calls while armed.
-func resultUnder(t *testing.T, opt func(*storeFault) store.Option, res model.Result, at int64) (model.TaskState, int64) {
-	t.Helper()
+// faultRig builds a harness whose loop is not started yet and returns it with the call that starts the run a1.
+type faultRig func(t *testing.T) (*harness, func() model.Run)
+
+// ownerRig is the plain harness with owner task a1.
+func ownerRig(t *testing.T) (*harness, func() model.Run) {
 	h := newHarness(t, testConfig())
+	return h, func() model.Run { return h.startOwner("a1") }
+}
+
+// mergeFaultRig is the merge rig, whose green PR of a1 gates and merges.
+func mergeFaultRig(t *testing.T) (*harness, func() model.Run) {
+	r := prRig(t, mergeConfig())
+	return r.harness, func() model.Run { return r.startPR("a1", "") }
+}
+
+// settlePasses bounds the reconcile periods a faulted report gets to reach the end it reaches without a fault.
+const settlePasses = 24
+
+// resultUnder reports res for a fresh run of rig with f armed at at, retries the failed step and returns the task's
+// state, once it is want (an empty want: terminal) or after settlePasses periods, and the loop's store calls while armed.
+func resultUnder(t *testing.T, rig faultRig, opt func(*storeFault) store.Option, res model.Result, at int64,
+	want model.TaskState) (model.TaskState, int64) {
+	t.Helper()
+	h, begin := rig(t)
 	f := &storeFault{t: t, skip: h.inWait.Load}
 	h.storeOpts = append(h.storeOpts, opt(f))
 	h.reopen()
 	h.start()
-	run := h.startOwner("a1")
+	run := begin()
 	h.quiet()
+	h.noBackground()
 	h.unchecked.Store(true)
 	h.retryFaults(f)
+	before := h.marker()
+	f.past = func() bool { return h.cursor.Load() > before }
 	f.arm(at)
 	h.report(run, res)
 	h.until(func() bool { return !f.armed.Load() })
 	h.quiet()
 	h.advance(ReconcileEvery)
+	h.advance(ReconcileEvery)
 	state := h.task("a1").State
+	for i := 0; (want == "" && !state.Terminal() || want != "" && state != want) && i < settlePasses; i++ {
+		h.advance(ReconcileEvery)
+		state = h.task("a1").State
+	}
 	h.stop()
 	return state, f.calls.Load()
+}
+
+// ownerResults pairs each of faultResults with the plain owner rig.
+func ownerResults() []struct {
+	name string
+	rig  faultRig
+	res  model.Result
+} {
+	var out []struct {
+		name string
+		rig  faultRig
+		res  model.Result
+	}
+	for _, res := range faultResults {
+		out = append(out, struct {
+			name string
+			rig  faultRig
+			res  model.Result
+		}{string(res.Kind) + string(res.Reason), ownerRig, res})
+	}
+	return out
 }
 
 // see SCENARIOS WD-8
@@ -285,14 +337,19 @@ func TestResultFaultSweep(t *testing.T) {
 		{"unreadable_read", func(f *storeFault) store.Option { return store.WithReadHook(f.read) }},
 		{"unwritable_write", func(f *storeFault) store.Option { return store.WithWriteHook(f.write) }},
 	} {
-		for _, res := range faultResults {
-			t.Run("WD-8_each_"+c.name+"_of_a_"+string(res.Kind)+string(res.Reason)+"_report_is_retried", func(t *testing.T) {
-				want, total := resultUnder(t, c.opt, res, 0)
+		for _, rc := range append([]struct {
+			name string
+			rig  faultRig
+			res  model.Result
+		}{{"merged_done_pr", mergeFaultRig, donePR}}, ownerResults()...) {
+			res := rc.res
+			t.Run("WD-8_each_"+c.name+"_of_a_"+rc.name+"_report_is_retried", func(t *testing.T) {
+				want, total := resultUnder(t, rc.rig, c.opt, res, 0, "")
 				if total == 0 {
 					t.Fatal("handling the report made no store call")
 				}
 				for at := int64(1); at <= total; at++ {
-					if got, _ := resultUnder(t, c.opt, res, at); got != want {
+					if got, _ := resultUnder(t, rc.rig, c.opt, res, at, want); got != want {
 						t.Errorf("fault at store call %d of %d: task ends %s, want %s as without a fault", at, total, got, want)
 					}
 				}
