@@ -76,7 +76,7 @@ One file per area under `scenarios/`, named by the ID prefix. Each file starts w
 - [`MC`](scenarios/MC.md): 33. Model choice per task
 - [`GD`](scenarios/GD.md): 34. Worker hooks
 - [`SW`](scenarios/SW.md): 35. Worktree and log sweep
-- [`VF`](scenarios/VF.md): 38. Verify run
+- [`VF`](scenarios/VF.md): 36. Verify run
 - [`QL`](scenarios/QL.md): 37. Quality ladder
 - [`PM`](scenarios/PM.md): 38. Permission allowlist
 - [`AC`](scenarios/AC.md): 39. API contract
