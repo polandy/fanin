@@ -93,3 +93,24 @@ These scenarios cover herdr, gh and ssh errors and the scripts' strictness.
   names them in its `open:` list and the web view shows how long the pause has lasted and when it resumes.
 - Source: owner request 2026-12-07. Test: `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`.
   Mark: CHANGES (new).
+
+**FP-17**
+- Given: a step of the scheduler loop panics (here the watchdog beat after a pass).
+- Then: the panic is recovered into an error that names it, the log names the loop, the panic and its stack, the
+  stop path drains fanind and `run` ends with that error, so `fanind` exits 1 and the service manager restarts it.
+  Before, `safego.Go` only logged the panic: the API and health stayed up and nothing was spawned, gated or merged.
+- Source: owner task fanin-764 (2026-12-08; every project sat idle for about 6 h). Test: `cmd/fanind/sched_test.go`,
+  `cmd/fanind/loops_test.go`, `internal/safego/safego_test.go`. Mark: CHANGES (new).
+
+**FP-18**
+- Given: a long-lived loop of fanind has died on a panic or an error.
+- Then: until the process exits, `GET /api/v1/health` answers `degraded` and names it in `problems` (`scheduler
+  loop is not running: ...`), next to any store problem. A loop that ends cleanly at a stop names nothing.
+- Source: owner task fanin-764. Test: `cmd/fanind/loops_test.go`, `internal/api/api_test.go`. Mark: CHANGES (new).
+
+**FP-19**
+- Every long-lived loop that `cmd/fanind` starts (scheduler, watchdog ticker, result watch, self-deploy, intake
+  webhooks and cron, ntfy queue and relay, event rate, database size, stats, shadow import, SIGHUP reload) runs
+  through the same guard as FP-17 and FP-18: a panic stops fanind, none restarts in place. Short-lived goroutines
+  (the HTTP serve and shutdown timer, per-run observers, notify posts) keep `safego.Go`.
+- Source: owner task fanin-764. Test: `cmd/fanind/loops_test.go`. Mark: CHANGES (new).

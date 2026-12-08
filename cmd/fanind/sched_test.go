@@ -29,6 +29,7 @@ import (
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/sched"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/watchdog"
 )
 
 // idleWorkers is a runtime that starts nothing and a picker that finds nothing.
@@ -167,6 +168,28 @@ func TestDaemonSched(t *testing.T) {
 			t.Errorf("run = %v, want %v", err, errSchedStopped)
 		}
 	})
+}
+
+// see SCENARIOS FP-17: a panic in a scheduler step ends run with an error naming the panic, after the stop path
+// drained the daemon, and the log carries the stack.
+func TestSchedPanicStopsFanind(t *testing.T) {
+	env := map[string]string{tokenEnv: token, watchdog.EnvSocket: "/run/notify", watchdog.EnvUsec: "180000000"}
+	logs := &lockedBuffer{}
+	d := deps{getenv: func(k string) string { return env[k] }, logOut: logs, clock: clock.NewManual(t0),
+		probe: freeLocks{}, ready: func(string) {},
+		notifySend: func(string, string) error { panic("beat exploded") },
+		workers: func(config.Config, *slog.Logger) (runtime.WorkerRuntime, sched.Picker) {
+			return idleWorkers{}, idleWorkers{}
+		}}
+	err := run(t.Context(), []string{flagConfig, faninConfig(t)}, d)
+	if !errors.Is(err, errLoopPanic) || !errors.Is(err, safego.ErrPanic) || !strings.Contains(err.Error(), "beat exploded") {
+		t.Errorf("run = %v, want errLoopPanic naming the panic", err)
+	}
+	for _, want := range []string{"loop=" + loopScheduler, "stack=", "draining before the stop"} {
+		if !strings.Contains(logs.String(), want) {
+			t.Errorf("logs miss %q:\n%s", want, logs)
+		}
+	}
 }
 
 // seedLiveRun stores a working run of a beta task whose timers are missing, so a resume must arm them.
