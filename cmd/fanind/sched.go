@@ -23,7 +23,6 @@ import (
 	"github.com/polandy/fanin/internal/runtime/headless"
 	"github.com/polandy/fanin/internal/runtime/herdr"
 	"github.com/polandy/fanin/internal/runtime/opencode"
-	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/sched"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/worktree"
@@ -32,7 +31,7 @@ import (
 // startSched runs the scheduler and its owner delivery for loop: fanin projects; its error stops fanind (AW-9, OA-1).
 // The returned parts are what a config reload hands the new config to; without a loop: fanin project there is
 // no scheduler and parts.sched is nil (CR-10).
-func startSched(ctx context.Context, cancel context.CancelCauseFunc, live *config.Live, st *store.Store,
+func startSched(ctx context.Context, live *config.Live, st *store.Store,
 	notifier notify.Notifier, svc *owner.Service, ms sched.Milestones, loop *metrics.Loop, log *slog.Logger,
 	d deps) (reloadParts, func(), error) {
 	cfg := live.Current()
@@ -41,7 +40,7 @@ func startSched(ctx context.Context, cancel context.CancelCauseFunc, live *confi
 		return reloadParts{}, nil, err
 	}
 	if len(fanin(cfg)) == 0 {
-		return reloadParts{}, tickWatchdog(ctx, feeder, warn, log), nil
+		return reloadParts{}, tickWatchdog(ctx, feeder, warn, d.loops), nil
 	}
 	sd, fg, err := schedDepsForges(cfg, st, notifier, log, d)
 	if err != nil {
@@ -62,12 +61,11 @@ func startSched(ctx context.Context, cancel context.CancelCauseFunc, live *confi
 	}
 	// The loop outlives the stop signal: it drains and ends on its own (SCENARIOS RP-17).
 	loopCtx, stop := context.WithCancel(context.WithoutCancel(ctx))
-	done := make(chan struct{})
-	safego.Go(loopCtx, log, func(c context.Context) {
-		defer close(done)
+	done := d.loops.GoErr(loopCtx, loopScheduler, func(c context.Context) error {
 		if err := s.Run(c); err != nil {
-			cancel(fmt.Errorf("%w: %w; fix the store, then start fanind again", errSchedStopped, err))
+			return fmt.Errorf("%w: %w; fix the store, then start fanind again", errSchedStopped, err)
 		}
+		return nil
 	})
 	log.Info("fanind: scheduler running", "projects", s.Projects())
 	return reloadParts{sched: s, forges: fg, loopDone: done}, func() {

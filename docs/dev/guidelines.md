@@ -109,7 +109,7 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
   struct.
 - The root context comes from `signal.NotifyContext` in `main`. A failure caused by shutdown (`ctx.Err() != nil`)
   is never recorded as a task failure.
-- Every goroutine starts through a `safego.Go` helper that recovers and logs panics.
+- Every goroutine starts through a `safego.Go` helper that recovers and logs panics. A long-lived loop of `cmd/fanind` starts through `loops.Go`, which turns a panic into a stop of fanind (FP-17 to FP-19).
 - Shared state is guarded by the store (one writer, transactions), not by ad-hoc mutexes across packages.
 
 ### Logging

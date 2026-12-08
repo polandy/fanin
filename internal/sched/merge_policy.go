@@ -4,8 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"regexp"
-	"strings"
+	"path"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/gate"
@@ -84,11 +83,22 @@ func autoPaths(p config.Project, files []string) bool {
 // MockupLabel marks a task whose PR is a mockup that the owner approves before it merges (SCENARIOS MG-13).
 const MockupLabel = "design"
 
-// releasePattern matches a Conventional Commit title whose type or scope is release.
-var releasePattern = regexp.MustCompile(`(?i)^(release(\([^)]*\))?|[a-z]+\(release\))!?:`)
+// ReleasePleaseBranch is the glob of the head branch of a release-please PR.
+const ReleasePleaseBranch = "release-please--branches--*"
 
-// IsReleaseTitle reports whether a PR title is a release PR's: a Conventional Commit with type or scope release.
-func IsReleaseTitle(title string) bool { return releasePattern.MatchString(strings.TrimSpace(title)) }
+// IsReleaseBranch reports whether a PR head branch is a release PR's: the release-please branch or a glob of
+// p's merge.release_branches.
+func IsReleaseBranch(p config.Project, branch string) bool {
+	if branch == "" {
+		return false
+	}
+	for _, g := range append([]string{ReleasePleaseBranch}, p.Merge.ReleaseBranches...) {
+		if ok, err := path.Match(g, branch); err == nil && ok {
+			return true
+		}
+	}
+	return false
+}
 
 // mergeRule says whether a final verdict v merges without the owner and the note of its verdict; ok is false for
 // a verdict that never merges.

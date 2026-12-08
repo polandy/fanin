@@ -2,6 +2,7 @@ package safego_test
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 	"sync"
@@ -63,5 +64,21 @@ func TestGoRunsFnWithContext(t *testing.T) {
 	safego.Go(ctx, slog.Default(), func(ctx context.Context) { done <- ctx.Value(key{}) })
 	if got := <-done; got != "v" {
 		t.Errorf("ctx value = %v, want v", got)
+	}
+}
+
+// see SCENARIOS FP-17: Call turns a panic into an error that names the value and carries the stack.
+func TestCallReturnsPanicAsError(t *testing.T) {
+	err := safego.Call(t.Context(), func(context.Context) error { panic("boom") })
+	var pe *safego.PanicError
+	if !errors.Is(err, safego.ErrPanic) || !errors.As(err, &pe) {
+		t.Fatalf("err = %v, want a *PanicError matching ErrPanic", err)
+	}
+	if !strings.Contains(err.Error(), "boom") || !strings.Contains(string(pe.Stack), "safego_test") {
+		t.Errorf("err = %q, stack:\n%s; want the value and the panicking frame", err, pe.Stack)
+	}
+	want := errors.New("plain")
+	if err := safego.Call(t.Context(), func(context.Context) error { return want }); !errors.Is(err, want) {
+		t.Errorf("err = %v, want fn's own error %v", err, want)
 	}
 }

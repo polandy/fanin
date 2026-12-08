@@ -23,7 +23,7 @@ func TestStatsUpdater(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		t.Cleanup(cancel)
 		updated := make(chan struct{}, 8)
-		if err := startStats(ctx, st, clk, slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)),
+		if err := startStats(ctx, st, clk, slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), quietLoops(t),
 			func() { updated <- struct{}{} }); err != nil {
 			t.Fatalf("startStats = %v", err)
 		}
@@ -49,7 +49,7 @@ func TestStatsUpdater(t *testing.T) {
 		if err := st.Close(); err != nil {
 			t.Fatal(err)
 		}
-		if err := startStats(context.Background(), st, clk, slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), nil); err == nil {
+		if err := startStats(context.Background(), st, clk, slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), quietLoops(t), nil); err == nil {
 			t.Error("startStats on a closed store = nil, want an error")
 		}
 	})
@@ -63,7 +63,7 @@ func TestStatsUpdatesCoalesce(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		t.Cleanup(cancel)
 		updated := make(chan struct{}, 64)
-		if err := startStats(ctx, st, clk, slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)),
+		if err := startStats(ctx, st, clk, slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), quietLoops(t),
 			func() { updated <- struct{}{} }); err != nil {
 			t.Fatalf("startStats = %v", err)
 		}

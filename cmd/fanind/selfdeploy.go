@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 
 	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/selfdeploy"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/version"
@@ -27,11 +26,7 @@ func startSelfDeploy(ctx context.Context, cfg config.Config, st *store.Store, lo
 		return func() {}
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	done := make(chan struct{})
-	safego.Go(ctx, log, func(c context.Context) {
-		defer close(done)
-		dep.Run(c)
-	})
+	done := d.loops.Go(ctx, loopSelfDeploy, dep.Run)
 	log.Info("fanind: self-deploy running", "project", sd.Project, "commit", version.CommitID())
 	return func() {
 		cancel()

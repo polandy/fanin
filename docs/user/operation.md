@@ -287,7 +287,7 @@ scheduler's rules are in the model and sched specs of the fanin repository.
   the task is `paused`; a closed PR or a timeout goes to `needs_owner`. A project merges on GREEN without
   your go: CI (on Gitea with `quality.mirror`, fanind's own run of the mirror on the PR head), a ready review for
   the head and, for a diff that needs one, a passed verify on that head. Four things still wait for `fanin go <task>`: a release PR (a
-  Conventional Commit title with type or scope `release`), a PR that loosens a `quality.guard_paths` file (RED,
+  head branch `release-please--branches--*` or `merge.release_branches`, not its title), a PR that loosens a `quality.guard_paths` file (RED,
   cause `owner`), a PR that changes a path the repo's `gate.owner_paths_file` lists, or that list itself (RED,
   cause `owner`; a missing list holds every PR), and every PR of a project with `merge.policy: go`. A Gitea project without `quality.mirror`
   keeps its old rule: docs-only merges, code changes or no CI wait for your go. The gate and sched specs have the
@@ -529,6 +529,15 @@ its drain other than a finished deploy (a ready timeout, a failed build); if the
 ``run `fanin drain --cancel` by hand`` and keeps the original exit code. Under systemd the unit's `KillMode=mixed` sends SIGTERM to `fanind` alone, so its review and hook
 processes are not killed with it, and `TimeoutStopSec=45min` leaves room for `drain_timeout`; see
 [Install](install.md#stopping-drains).
+
+### A loop that panics
+
+A panic in one of fanind's long-lived loops (the scheduler, the watchdog ticker, the result watch, self-deploy,
+the intake webhooks and cron, the notification queue and relay, the event-rate and database-size watches, the
+stats updater, the shadow import, the SIGHUP reload) stops `fanind`: the log names the loop, the panic and its
+stack (`fanind: loop panicked; stopping fanind`), `GET /api/v1/health` answers `degraded` with `<loop> loop is not
+running: ...` while it drains, and `fanind` exits 1 so the service manager restarts it. A scheduler that ends on a
+store error stops it the same way. Report the panic with its stack; the restart only gets the work moving again.
 
 ### Draining for a deploy with an expiry
 
