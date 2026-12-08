@@ -49,7 +49,7 @@ func setWaiting(snap *wire.Snapshot, f waitFacts) {
 			Slots: p.SlotsUsed, MaxParallel: p.MaxParallel, ActiveLimit: cmp.Or(p.MaxActivePRs, model.DefaultMaxActivePRs)}
 		w, waits := model.WaitingOf(t, in)
 		if waits {
-			snap.Tasks[i].Waiting = &wire.Waiting{Kind: string(w.Kind), Short: w.Short, Text: w.Text, Root: string(w.Root)}
+			snap.Tasks[i].Waiting = &wire.Waiting{Kind: string(w.Kind), WaitKind: string(w.Class), Short: w.Short, Text: w.Text, Root: string(w.Root)}
 		}
 		if !openAfterOf(t, done) {
 			if waits {

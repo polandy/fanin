@@ -368,6 +368,13 @@ An analysis task (`fanin task add --analyze`) ends by the result its run reports
   (see Merge). A red PR goes to the owner as blocked; an unreadable gate as `ERROR #<n>: <cause>`.
 - Any other kind (`done`, `pushed`) goes to the owner as blocked: an analysis ends with one of the four above.
 
+### Planned and stuck waits (BR-9, BR-10)
+
+Each wait kind (`model.WaitKind`) has one class in `model.waitKindClass`: `planned` (active PR with a driver, slots busy,
+fix lane, open predecessor) or `stuck` (parked ceiling, paused project, hold, owner question, duplicate, an active PR
+nothing drives, a predecessor that is canceled, failed, parked or itself stuck). The board sets `wait_kind` and
+`wait_on` on each blocked task; a table test fails on a kind without a class.
+
 ### Blocked reasons (BR-1 to BR-8)
 
 `fanind` applies the policy of the reported class, in Go (`sched.blocked`); the worker only names it:

@@ -6,8 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 let queuedWhy, waitCounts, whyText;
 test.before(async () => {
-  ({ queuedWhy, waitCounts } = await import('../../internal/api/web/pipeline.js'));
-  ({ whyText } = await import('../../internal/api/web/pipeline-view.js'));
+  ({ queuedWhy, waitCounts, whyText } = await import('../../internal/api/web/pipeline.js'));
 });
 
 const wait = (kind, wait_kind) => ({ waiting: { kind, wait_kind } });

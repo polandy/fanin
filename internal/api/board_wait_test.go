@@ -11,11 +11,12 @@ import (
 // TestBoardWaitKind covers the planned and stuck waits of the board (SCENARIOS BR-10).
 func TestBoardWaitKind(t *testing.T) {
 	cases := []struct {
-		name, id, section string
-		kind, on          string
+		name, id string
+		inWaiting bool
+		kind, on  string
 	}{
-		{"BR-10_a_task_behind_an_open_after_task_is_planned", "n1", "next", string(model.WaitPlanned), "anchor"},
-		{"BR-10_a_task_behind_a_failed_task_is_stuck", "s1", "waiting", string(model.WaitStuck), "failed f1"},
+		{"BR-10_a_task_behind_an_open_after_task_is_planned", "n1", false, string(model.WaitPlanned), "anchor"},
+		{"BR-10_a_task_behind_a_failed_task_is_stuck", "s1", true, string(model.WaitStuck), "failed f1"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -23,12 +24,12 @@ func TestBoardWaitKind(t *testing.T) {
 			fillBoard(t, e)
 			b := boardOf(t, snapshot(t, e), projAlpha)
 			list := b.Next
-			if c.section == "waiting" {
+			if c.inWaiting {
 				list = b.Waiting
 			}
 			i := slices.IndexFunc(list, func(x wire.BoardTask) bool { return x.ID == c.id })
 			if i < 0 {
-				t.Fatalf("%s has no %s: %+v", c.section, c.id, list)
+				t.Fatalf("%s is not on the board: next %+v, waiting %+v", c.id, b.Next, b.Waiting)
 			}
 			if got := list[i]; got.WaitKind != c.kind || got.WaitOn != c.on {
 				t.Errorf("%s = wait_kind %q wait_on %q, want %q and %q", c.id, got.WaitKind, got.WaitOn, c.kind, c.on)

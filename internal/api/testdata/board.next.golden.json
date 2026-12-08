@@ -13,7 +13,9 @@
       "state": "queued",
       "shape": "pr",
       "updated_at": "2026-03-04T06:19:07Z",
-      "blocked": true
+      "blocked": true,
+      "wait_kind": "planned",
+      "wait_on": "anchor"
     }
   ],
   "gamma": []

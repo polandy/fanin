@@ -58,18 +58,58 @@ const WHY_MAX_GROUPS = 3;
 // whyLabel words a cause key for the fold reason line and the group heads of the open queue.
 export const whyLabel = (key) => WHY_LABELS[key] || key.replaceAll('_', ' ');
 
+const WAIT_PLANNED = 'planned';
+const WAIT_STUCK = 'stuck';
+const WAIT_MIXED = 'mixed';
+
+// waitKindOf is the wait_kind of a task's wait ("planned" or "stuck"); '' for a ready task or a wait without one.
+const waitKindOf = (t) => (t.waiting && (t.waiting.wait_kind === WAIT_PLANNED || t.waiting.wait_kind === WAIT_STUCK) ? t.waiting.wait_kind : '');
+
+// waitCounts counts the planned and the stuck waits of the tasks (SCENARIOS UI-27).
+export function waitCounts(tasks) {
+  const c = { [WAIT_PLANNED]: 0, [WAIT_STUCK]: 0 };
+  for (const t of tasks) {
+    const k = waitKindOf(t);
+    if (k) c[k]++;
+  }
+  return c;
+}
+
+// groupWaitKind is the one wait_kind of a group's counts, or "mixed" when both occur; '' when none does.
+function groupWaitKind(c) {
+  if (c[WAIT_PLANNED] && c[WAIT_STUCK]) return WAIT_MIXED;
+  return c[WAIT_PLANNED] ? WAIT_PLANNED : c[WAIT_STUCK] ? WAIT_STUCK : '';
+}
+
 // queuedWhy counts the tasks by cause, largest first; beyond WHY_MAX_GROUPS the smallest are summed as "other".
+// Each group carries its planned and stuck counts and its waitKind.
 export function queuedWhy(tasks) {
-  const counts = new Map();
+  const byKey = new Map();
   for (const t of tasks) {
     const key = t.waiting && t.waiting.kind ? t.waiting.kind : WHY_READY;
-    counts.set(key, (counts.get(key) || 0) + 1);
+    if (!byKey.has(key)) byKey.set(key, []);
+    byKey.get(key).push(t);
   }
-  const groups = [...counts].map(([key, count]) => ({ key, count, label: whyLabel(key) }))
+  const group = (key, ts, label) => {
+    const waits = waitCounts(ts);
+    return { key, count: ts.length, label, waits, waitKind: groupWaitKind(waits) };
+  };
+  const groups = [...byKey].map(([key, ts]) => group(key, ts, whyLabel(key)))
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
   if (groups.length <= WHY_MAX_GROUPS) return groups;
-  const rest = groups.slice(WHY_MAX_GROUPS - 1).reduce((s, g) => s + g.count, 0);
-  return [...groups.slice(0, WHY_MAX_GROUPS - 1), { key: WHY_OTHER, label: WHY_OTHER, count: rest }];
+  const rest = groups.slice(WHY_MAX_GROUPS - 1);
+  const waits = { [WAIT_PLANNED]: rest.reduce((s, g) => s + g.waits[WAIT_PLANNED], 0), [WAIT_STUCK]: rest.reduce((s, g) => s + g.waits[WAIT_STUCK], 0) };
+  return [...groups.slice(0, WHY_MAX_GROUPS - 1),
+    { key: WHY_OTHER, label: WHY_OTHER, count: rest.reduce((s, g) => s + g.count, 0), waits, waitKind: groupWaitKind(waits) }];
+}
+
+// whyText is the fold's second line: "48 wait on PR limit · 52 in chains".
+// With planned or stuck waits it adds the two counts: "... | 3 planned · 2 stuck" (SCENARIOS UI-27).
+export function whyText(why) {
+  const text = why.map((g) => g.count + ' ' + g.label).join(' · ');
+  const sum = (k) => why.reduce((s, g) => s + ((g.waits && g.waits[k]) || 0), 0);
+  const counts = ['planned', 'stuck'].filter((k) => sum(k)).map((k) => sum(k) + ' ' + k);
+  return counts.length ? text + ' | ' + counts.join(' · ') : text;
 }
 
 export const Pipeline = (() => {
@@ -108,6 +148,7 @@ export const Pipeline = (() => {
   const QINDENT = 12;
   const QUEUE_ORDER = [WHY_READY, 'active_pr', 'predecessor'];
   const CHAIN_CAUSE = 'predecessor';
+  const WAIT_KIND_ORDER = ['', WAIT_PLANNED, WAIT_STUCK];
 
   // stageOf is the column the daemon put the task in (task.stage); the browser only reads it.
   const stageOf = (task) => task.stage || STAGES[0];
@@ -267,19 +308,21 @@ export const Pipeline = (() => {
     return out;
   }
 
-  // queueGroups splits the queued tasks by waiting cause in QUEUE_ORDER; the chains group is in chain order.
+  // queueGroups splits the queued tasks by wait_kind (ready, planned, stuck), then by waiting cause in QUEUE_ORDER; the chains group is in chain order.
   function queueGroups(queued) {
     const byAge = [...queued].sort((a, b) => (Date.parse(a.created_at) || 0) - (Date.parse(b.created_at) || 0) || a.id.localeCompare(b.id));
     const byKey = new Map();
     for (const t of byAge) {
       const key = t.waiting && t.waiting.kind ? t.waiting.kind : WHY_READY;
-      if (!byKey.has(key)) byKey.set(key, []);
-      byKey.get(key).push(t);
+      const id = waitKindOf(t) + '|' + key;
+      if (!byKey.has(id)) byKey.set(id, { key, waitKind: waitKindOf(t), tasks: [] });
+      byKey.get(id).tasks.push(t);
     }
     const rank = (k) => (QUEUE_ORDER.includes(k) ? QUEUE_ORDER.indexOf(k) : QUEUE_ORDER.length);
-    return [...byKey].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b)).map(([key, tasks]) => {
+    const kindRank = (k) => WAIT_KIND_ORDER.indexOf(k);
+    return [...byKey.values()].sort((a, b) => kindRank(a.waitKind) - kindRank(b.waitKind) || rank(a.key) - rank(b.key) || a.key.localeCompare(b.key)).map(({ key, waitKind, tasks }) => {
       const rows = key === CHAIN_CAUSE ? chainOrder(tasks) : tasks.map((t) => ({ t, depth: 0 }));
-      return { key, label: whyLabel(key), count: rows.length, ids: rows.map((r) => r.t.id), rows };
+      return { key, waitKind, label: whyLabel(key), count: rows.length, ids: rows.map((r) => r.t.id), rows };
     });
   }
 

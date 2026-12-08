@@ -1,5 +1,5 @@
 import { actionProjectMenu } from './actions.js';
-import { Pipeline, stateColor, stateLabel } from './pipeline.js';
+import { Pipeline, stateColor, stateLabel, whyText } from './pipeline.js';
 import { pipePhone, renderPipelinePhone } from './pipeline-phone.js';
 import { pipeReveal, pipeSel, pipeSelect, setPipeOnSelect, setPipeTasks } from './pipeline-drawer.js';
 import { needsItems } from './pipeline-review.js';
@@ -57,11 +57,8 @@ export function milestoneChip(project, cls) {
 export const prsFull = (info) => !!info.max_active_prs && (info.active_prs || 0) >= info.max_active_prs;
 const PRS_FULL_TITLE = 'PR limit reached: queued tasks wait until a PR merges';
 
-// whyText is the fold's second line: "48 wait on PR limit · 52 in chains".
-export const whyText = (why) => why.map((g) => g.count + ' ' + g.label).join(' · ');
-
 function foldLabel(n) {
-  return n.count + ' queued tasks hidden' + (n.why.length ? ': ' + n.why.map((g) => g.count + ' ' + g.label).join(', ') : '') + '. Show';
+  return n.count + ' queued tasks hidden' + (n.why.length ? ': ' + whyText(n.why).replaceAll(' · ', ', ') : '') + '. Show';
 }
 
 function pipeSvg(tag, attrs) {
@@ -102,7 +99,7 @@ function pipeQueue(q, rows, byId) {
   const at = (x, y, w) => 'left:' + (x - q.x) + 'px;top:' + (y - q.y) + 'px;width:' + w + 'px';
   const kids = [];
   for (const g of q.groups) {
-    kids.push(el('div', { class: 'qhead', style: at(q.x, g.y, q.w) }, capital(g.label) + ' · ' + g.count));
+    kids.push(el('div', { class: 'qhead', style: at(q.x, g.y, q.w) }, capital(g.label) + ' · ' + g.count + (g.waitKind ? ' · ' + g.waitKind : '')));
     for (const id of g.ids) {
       const n = rows.get(id);
       const t = n.task;
