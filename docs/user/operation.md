@@ -65,6 +65,7 @@ fanin answer t1 --question q1 --revision 4 2  # only if q1 is still t1's open qu
 fanin go t1                    # give the go for a task in its gates
 fanin decision list --open     # routine decisions workers took that you have not reviewed yet
 fanin decision confirm d1      # accept the worker's decision
+fanin decision confirm --all [--project alpha]  # accept every open decision (of one project): exactly those listed when it ran
 fanin decision overturn d1 --text "use a table"  # correct it: sent to the running worker, else queued as a follow-up task
 fanin hold lift h1             # lift a hold after the cause is fixed
 fanin hold add ci --project alpha --fix t5 --reason "CI job timeout"  # main is red, no ci hold: t5 fixes it

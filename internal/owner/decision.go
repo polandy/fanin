@@ -57,6 +57,50 @@ func (s *Service) ConfirmDecision(ctx context.Context, id string) error {
 	return nil
 }
 
+// DecisionOutcome is what a batch confirm did with one decision.
+type DecisionOutcome string
+
+// The outcomes of one decision in ConfirmDecisions.
+const (
+	DecisionConfirmedNow    DecisionOutcome = "confirmed"
+	DecisionAlreadyResolved DecisionOutcome = "resolved"
+	DecisionUnknown         DecisionOutcome = "not_found"
+	DecisionFailed          DecisionOutcome = "error"
+)
+
+// DecisionResult is the outcome of one id of a batch confirm; Err is set unless it was confirmed.
+type DecisionResult struct {
+	ID      string
+	Outcome DecisionOutcome
+	Err     error
+}
+
+// ConfirmDecisions confirms exactly the decisions in ids, one transaction each, and returns one result per id in
+// request order: a resolved or unknown id or a failed write is that item's outcome, never the batch's failure, and
+// a decision recorded after the owner's list is never touched. An empty list is ErrInvalidAnswer (SCENARIOS OA-56).
+func (s *Service) ConfirmDecisions(ctx context.Context, ids []string) ([]DecisionResult, error) {
+	if len(ids) == 0 {
+		return nil, fmt.Errorf("%w: no decision ids to confirm; pass the ids of the decisions the owner saw", ErrInvalidAnswer)
+	}
+	out := make([]DecisionResult, 0, len(ids))
+	for _, id := range ids {
+		err := s.ConfirmDecision(ctx, id)
+		r := DecisionResult{ID: id, Outcome: DecisionConfirmedNow, Err: err}
+		switch {
+		case err == nil:
+		case errors.Is(err, ErrDecisionResolved):
+			r.Outcome = DecisionAlreadyResolved
+		case errors.Is(err, store.ErrNotFound):
+			r.Outcome = DecisionUnknown
+		default:
+			r.Outcome = DecisionFailed
+			s.log.ErrorContext(ctx, "owner: batch confirm of a decision failed", "decision_id", id, "err", err)
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
 // Overturn is where an overturned decision's correction went.
 type Overturn struct {
 	// FollowUp is the queued task; empty when the correction went to the running worker.
