@@ -17,6 +17,11 @@ func (s *Store) Ready(ctx context.Context, project string) ([]model.Task, error)
 	if err != nil {
 		return nil, err
 	}
+	return s.ReadyOf(ctx, tasks)
+}
+
+// ReadyOf is Ready over tasks a caller already read as one project's tasks.
+func (s *Store) ReadyOf(ctx context.Context, tasks []model.Task) ([]model.Task, error) {
 	byID := make(map[model.TaskID]model.Task, len(tasks))
 	for _, t := range tasks {
 		byID[t.ID] = t
