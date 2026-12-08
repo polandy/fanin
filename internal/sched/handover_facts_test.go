@@ -113,8 +113,8 @@ var handoverTriggers = []struct {
 func factsHarness(t *testing.T) (*harness, *fakeBranchWork) {
 	t.Helper()
 	h := newHarness(t, testConfig())
-	bw := &fakeBranchWork{rt: h.rt, saved: "def5678",
-		log: BranchLog{Commits: []string{"abc1234 parse the header"}, Stat: " parse.go | 3 ++-"}}
+	bw := &fakeBranchWork{rt: h.rt, saved: wipHash,
+		log: BranchLog{Commits: []string{commitParse}, Stat: " parse.go | 3 ++-"}}
 	h.branches = bw
 	h.prs = &fakePRViews{pr: forge.PR{Number: 7, State: forge.StateOpen, HeadSHA: "abc1234deadbeef",
 		Checks: []forge.Check{{Name: "ci", State: forge.CheckFailure},
@@ -156,7 +156,7 @@ func TestHandoverFacts(t *testing.T) {
 			got := h.startSpec(AgentName("a1", 2)).Prompt
 			for _, want := range []string{
 				"Run 1 of this task ended: " + tc.reason,
-				"- " + savedNote("def5678", branchA1),
+				"- " + savedNote(wipHash, branchA1),
 				"### Commits\n\n- abc1234 parse the header\n\n```text\n parse.go | 3 ++-\n```",
 				"### Pull request\n\n- PR #7: OPEN, head abc1234\n- ci: failure\n- " + gate.ReviewContext + ": failure",
 				"### Review findings\n\n```text\nBlockers\n- parse.go:3 drops the error\n```",
