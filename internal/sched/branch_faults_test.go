@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -37,9 +38,9 @@ func (q *queryFault) set(match string, skip int) {
 	q.match, q.skip = match, skip
 }
 
-// queryFaulted is a harness on testConfig, not started yet, whose store fails the queries its fault is set to.
-func queryFaulted(t *testing.T) (*harness, *queryFault) {
-	h := newHarness(t, testConfig())
+// queryFaulted is a harness on cfg, not started yet, whose store fails the queries its fault is set to.
+func queryFaulted(t *testing.T, cfg config.Config) (*harness, *queryFault) {
+	h := newHarness(t, cfg)
 	q := &queryFault{}
 	h.storeOpts = append(h.storeOpts, store.WithReadHook(q.read))
 	h.reopen()
@@ -125,7 +126,7 @@ func TestUnreadableStoreBranches(t *testing.T) {
 			storeEvent(model.Event{Type: model.EventFixDuplicate, Project: projAlpha, TaskID: "d2"}), ""},
 	} {
 		t.Run("WD-8_unreadable_"+c.name, func(t *testing.T) {
-			h, q := queryFaulted(t)
+			h, q := queryFaulted(t, testConfig())
 			if c.setup != nil {
 				c.setup(h)
 			}
@@ -254,5 +255,28 @@ func TestUnwritableStoreBranches(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "close the parked question of l1") {
 			t.Errorf("watchFixPark = %v, want the close to fail", err)
 		}
+	})
+}
+
+// see SCENARIOS WD-8, OA-23
+func TestUnreadableAutoAnswer(t *testing.T) {
+	t.Run("WD-8_unreadable_suspect_waits_fail_the_due_auto_answer_and_it_is_retried", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
+		cfg.Projects[0].AutoAnswer = true
+		cfg.Projects[0].AutoAnswerGrace = config.Duration(autoGrace)
+		h, q := queryFaulted(t, cfg)
+		h.withOwner()
+		h.start()
+		h.retryableQuestion(ownerTask("a1"))
+		q.set("SELECT test FROM suspect_waits WHERE task_id", 0)
+		h.clk.Advance(autoGrace)
+		h.until(h.logged("auto answer question"))
+		if got := h.questionsOf("a1"); got != 1 {
+			t.Fatalf("open questions = %d, want the question kept while its waits are unreadable", got)
+		}
+		q.set("", 0)
+		h.clk.Advance(RetryAfter)
+		h.until(func() bool { return h.questionsOf("a1") == 0 })
 	})
 }
