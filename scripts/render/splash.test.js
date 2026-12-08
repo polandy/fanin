@@ -12,6 +12,10 @@ const DESKTOP = { width: 1280, height: 700 };
 const OUT = path.join(__dirname, '../../render');
 const FUSE_MS = 4000;
 const SHOW_MS = 120;
+const OUTRO_MS = 800;
+const OUTRO_MAX_MS = 1200;
+const WAIT_MS = 1500;
+const FRAME_MS = 16;
 const COLORS = {
   light: { mark: 'rgb(18, 20, 26)', amber: 'rgb(232, 147, 12)' },
   dark: { mark: 'rgb(236, 238, 242)', amber: 'rgb(255, 176, 32)' },
@@ -27,6 +31,8 @@ const probes = () => {
   window.__splash = { phases: [], waiters: {} };
   document.addEventListener('fanin:splash', (e) => {
     window.__splash.phases.push(e.detail.phase);
+    // the overlay fade runs on the real timeline; held here, the test's clock alone moves the outro
+    if (e.detail.phase === 'settle') e.target.getAnimations().forEach((a) => a.pause());
     (window.__splash.waiters[e.detail.phase] || []).forEach((r) => r());
   });
   window.__reached = (p) => (window.__splash.phases.includes(p) ? Promise.resolve() : new Promise((r) => { (window.__splash.waiters[p] = window.__splash.waiters[p] || []).push(r); }));
@@ -85,18 +91,68 @@ async function pixelAt(context, png, x, y) {
 
 const centerOf = (page, sel) => page.locator(sel).first().evaluate((n) => { const r = n.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }; });
 
-// endFrame holds back the snapshot past SHOW_MS, delivers it, finishes every settle animation but the overlay's fade
-// and returns the screenshot of that closed mark with the dot.
-async function endFrame(o, name) {
+// paused stops the page's fake clock in wait, so only runFor moves the controller and its frames.
+async function paused(o) {
   await o.page.locator('#splash[data-phase="wait"]').waitFor();
+  await o.page.clock.pauseAt(await o.page.evaluate(() => Date.now() + 1));
+}
+
+// endFrame holds back the snapshot past SHOW_MS, delivers it, runs the morph to its end on the fake clock, finishes the
+// caption fade (one frame more: the frames fall on the frame grid) and returns the screenshot of that end frame before the overlay fades.
+async function endFrame(o, name) {
+  await paused(o);
   await o.page.clock.runFor(SHOW_MS + 80);
   o.release();
   await o.page.waitForSelector('#main > *');
   assert.strictEqual(await phaseOf(o.page), 'settle');
+  await o.page.clock.runFor(OUTRO_MS + FRAME_MS);
   await o.page.evaluate(() => document.getAnimations().filter((a) => a.effect.target.id !== 'splash').forEach((a) => a.finish()));
   fs.mkdirSync(OUT, { recursive: true });
   return o.page.screenshot({ path: path.join(OUT, name) });
 }
+
+// diffPixels counts the pixels that differ between two pngs of the same size, in a blank page of the context.
+async function diffPixels(context, a, b) {
+  const page = await context.newPage();
+  try {
+    return await page.evaluate(async ([x, y]) => {
+      const data = async (b64) => {
+        const img = new Image();
+        img.src = 'data:image/png;base64,' + b64;
+        await img.decode();
+        const c = document.createElement('canvas');
+        c.width = img.width; c.height = img.height;
+        const g = c.getContext('2d');
+        g.drawImage(img, 0, 0);
+        return g.getImageData(0, 0, c.width, c.height).data;
+      };
+      const [da, db] = [await data(x), await data(y)];
+      if (da.length !== db.length) return -1;
+      let n = 0;
+      for (let i = 0; i < da.length; i += 4) if (da[i] !== db[i] || da[i + 1] !== db[i + 1] || da[i + 2] !== db[i + 2]) n++;
+      return n;
+    }, [a.toString('base64'), b.toString('base64')]);
+  } finally { await page.close(); }
+}
+
+// lockup is the box around the wedges, the dot and the wordmark.
+const lockup = (page) => page.evaluate(() => {
+  const rs = [...document.querySelectorAll('#splash .w, #splash .dot, #splash .wm')].map((n) => n.getBoundingClientRect());
+  const x = Math.floor(Math.min(...rs.map((r) => r.left))) - 2;
+  const y = Math.floor(Math.min(...rs.map((r) => r.top))) - 2;
+  return { x, y, width: Math.ceil(Math.max(...rs.map((r) => r.right))) + 2 - x, height: Math.ceil(Math.max(...rs.map((r) => r.bottom))) + 2 - y };
+});
+
+// markAttrs are the attributes that make the mark and the wordmark.
+const markAttrs = (page) => page.evaluate(() => {
+  const q = (s) => document.querySelector('#splash ' + s);
+  return {
+    wedges: [...document.querySelectorAll('#splash .w')].map((n) => n.getAttribute('d')),
+    hole: q('.hole').getAttribute('r'),
+    dot: q('.dot').getAttribute('r'),
+    word: [q('.wm').getAttribute('x'), q('.wm').getAttribute('y'), getComputedStyle(q('.wm')).opacity],
+  };
+});
 
 async function assertMarkPixels(o, png, scheme) {
   const dot = await centerOf(o.page, '#splash .dot');
@@ -108,19 +164,71 @@ async function assertMarkPixels(o, png, scheme) {
   assert.ok(IDENTITY.includes(await style(o.page, '#splash .dot', 'transform')), 'the dot rests at scale 1');
 }
 
-test('UI-R25 the end frame in light and dark: closed mark, amber dot, the overlay in the app colour', async (t) => {
+test('UI-R25 the end frame in light and dark is the static mark: amber dot, the overlay in the app colour, done within 1200 ms', async (t) => {
+  const daemon = await H.startDaemon();
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); await daemon.close(); });
+  for (const scheme of ['light', 'dark']) {
+    const still = await open(browser, daemon, { scheme, reduced: true });
+    await still.page.locator('#splash[data-phase="wait"]').waitFor();
+    const box = await lockup(still.page);
+    const stillPng = await still.page.screenshot({ clip: box });
+    const stillAttrs = await markAttrs(still.page);
+    still.release();
+    await still.context.close();
+
+    const o = await open(browser, daemon, { scheme });
+    const png = await endFrame(o, `splash-end-${scheme}.png`);
+    await assertMarkPixels(o, png, scheme);
+    assert.deepStrictEqual(await markAttrs(o.page), stillAttrs, 'the end frame draws the markup of the static logo');
+    assert.deepStrictEqual(await lockup(o.page), box);
+    assert.strictEqual(await diffPixels(o.context, await o.page.screenshot({ clip: box }), stillPng), 0, `${scheme}: the end frame equals the static mark pixel for pixel`);
+    assert.strictEqual(await style(o.page, '#splash .pipe', 'opacity'), '1');
+    assert.deepStrictEqual(await o.page.evaluate(() => [...document.querySelectorAll('#splash .pipe > *')].map((n) => n.getAttribute('opacity')).filter((v) => v !== '0')), [], 'labels, rings and gate are gone');
+    assert.strictEqual(await style(o.page, '#splash .cap', 'opacity'), '0', 'the caption has faded');
+    assert.strictEqual(await style(o.page, '#splash', 'backgroundColor'), await style(o.page, 'body', 'backgroundColor'), 'no colour jump to the app');
+    assert.strictEqual(await style(o.page, '#splash', 'position'), 'fixed');
+    const fade = await o.page.evaluate(() => document.getElementById('splash').getAnimations().map((a) => a.effect.getComputedTiming()).map((c) => ({ delay: c.delay, end: c.endTime })));
+    assert.deepStrictEqual(fade, [{ delay: OUTRO_MS, end: OUTRO_MS + 220 }], 'the overlay fades after the outro');
+    assert.ok(fade[0].end <= OUTRO_MAX_MS, 'the outro stays under 1200 ms');
+    await o.page.clock.runFor(OUTRO_MAX_MS - OUTRO_MS - FRAME_MS);
+    await o.page.evaluate(() => window.__reached('done'));
+    assert.strictEqual(await style(o.page, '#splash', 'display'), 'none');
+    assert.deepStrictEqual(o.errors, []);
+    await o.context.close();
+  }
+});
+
+test('UI-R25 the wait phase: queue, slots, gate and main with workers under way, no wedge, no wordmark', async (t) => {
   const daemon = await H.startDaemon();
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); await daemon.close(); });
   for (const scheme of ['light', 'dark']) {
     const o = await open(browser, daemon, { scheme });
-    const png = await endFrame(o, `splash-end-${scheme}.png`);
-    await assertMarkPixels(o, png, scheme);
-    assert.strictEqual(await style(o.page, '#splash', 'backgroundColor'), await style(o.page, 'body', 'backgroundColor'), 'no colour jump to the app');
-    assert.strictEqual(await style(o.page, '#splash', 'position'), 'fixed');
-    await o.page.evaluate(() => window.__reached('done'));
-    assert.strictEqual(await style(o.page, '#splash', 'display'), 'none');
-    assert.deepStrictEqual(o.errors, []);
+    await paused(o);
+    await o.page.clock.runFor(WAIT_MS);
+    await o.page.evaluate(() => document.getAnimations().filter((a) => a.effect.target.id !== 'splash').forEach((a) => a.finish()));
+    fs.mkdirSync(OUT, { recursive: true });
+    await o.page.screenshot({ path: path.join(OUT, `splash-wait-${scheme}.png`) });
+    const f = await o.page.evaluate(() => {
+      const q = (s) => document.querySelector('#splash ' + s);
+      return {
+        labels: [...document.querySelectorAll('#splash .lab')].map((n) => n.textContent),
+        workers: [...document.querySelectorAll('#splash .worker')].filter((n) => Number(n.getAttribute('r')) > 0).length,
+        hole: q('.hole').getAttribute('r'),
+        word: q('.wm').getAttribute('opacity'),
+        stage: getComputedStyle(q('.stage')).opacity,
+        bar: q('.w2').getBBox().height,
+      };
+    });
+    assert.deepStrictEqual(f.labels, ['QUEUE', 'SLOTS', 'GATE', 'MAIN']);
+    assert.ok(f.workers > 0, 'a worker is under way');
+    assert.strictEqual(f.hole, '0');
+    assert.strictEqual(f.word, '0');
+    assert.strictEqual(f.stage, '1');
+    assert.ok(Math.abs(f.bar - 6.4) < 0.01, 'a slot is a thin bar, not a wedge: ' + f.bar);
+    assert.strictEqual(await phaseOf(o.page), 'wait');
+    o.release();
     await o.context.close();
   }
 });
@@ -132,13 +240,15 @@ test('UI-R25 the end frame on the phone', async (t) => {
   const o = await open(browser, daemon, { viewport: PHONE });
   const png = await endFrame(o, 'splash-end-phone.png');
   await assertMarkPixels(o, png, 'light');
-  const mark = await centerOf(o.page, '#splash .mk');
+  const mark = await centerOf(o.page, '#splash .w2');
   const word = await centerOf(o.page, '#splash .wm');
-  assert.ok(mark.y < word.y, 'on a phone the mark stands above the wordmark');
+  const art = await o.page.locator('#splash .art').evaluate((n) => n.getBoundingClientRect().toJSON());
+  assert.ok(mark.x < word.x, 'the mark stands left of the wordmark');
+  assert.ok(art.left >= 0 && art.right <= PHONE.width, 'the stage fits the phone');
   await o.context.close();
 });
 
-test('UI-R25 reduced motion: a static logo with the dot and the caption, gone on the snapshot', async (t) => {
+test('UI-R25 reduced motion: the static logo with the dot and the caption, no pipeline, gone on the snapshot', async (t) => {
   const daemon = await H.startDaemon();
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); await daemon.close(); });
@@ -150,6 +260,8 @@ test('UI-R25 reduced motion: a static logo with the dot and the caption, gone on
     const png = await o.page.screenshot({ path: path.join(OUT, `splash-reduce-${scheme}.png`) });
     await assertMarkPixels(o, png, scheme);
     assert.strictEqual(await style(o.page, '#splash .cap', 'opacity'), '1');
+    assert.strictEqual(await o.page.locator('#splash .pipe > *, #splash .worker').count(), 0, 'no pipeline is drawn');
+    assert.strictEqual(await style(o.page, '#splash .stage', 'opacity'), '1');
     assert.match(await o.page.locator('#splash .cap').innerText(), /Loading the snapshot/);
     o.release();
     await o.page.evaluate(() => window.__reached('done'));
