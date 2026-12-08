@@ -32,7 +32,7 @@ const (
 	// HandoverErrors is how many of the latest errors a handover lists.
 	HandoverErrors = 5
 	// HandoverTailLines is how many lines of the spent run's tail a handover keeps.
-	HandoverTailLines = 40
+	HandoverTailLines = model.RunTailLines
 )
 
 // RolledOverDetail leads the detail of a run that was replaced by a fresh one.

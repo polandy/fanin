@@ -197,7 +197,7 @@ type Run struct {
 	EndedAt   time.Time `json:"ended_at,omitzero"`
 	// Tail is the worker's pane tail at its latest stop; only a task read carries it, never the snapshot.
 	Tail string `json:"tail,omitempty"`
-	// TailTruncated says the task read kept only the newest part of the tail.
+	// TailTruncated says the tail is only the newest part: the task read cut it, or the run ended and kept its last lines.
 	TailTruncated bool `json:"tail_truncated,omitempty"`
 }
 

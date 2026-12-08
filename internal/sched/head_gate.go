@@ -19,14 +19,14 @@ const HeadUnreadableLog = "sched: PR head unreadable, no gate started"
 const HeadDetail = "PR head moved"
 
 // headState is what the loop keeps of PR heads: gated is the head of each task's last gate start, moving a head
-// move whose gate is on its way, polls a head read in flight.
+// move whose gate is on its way, polls a head read in flight, again a push that came during one.
 type headState struct {
 	gated, moving map[model.TaskID]string
-	polls         map[model.TaskID]bool
+	polls, again  map[model.TaskID]bool
 }
 
 func newHeadState() headState {
-	return headState{gated: map[model.TaskID]string{}, moving: map[model.TaskID]string{}, polls: map[model.TaskID]bool{}}
+	return headState{gated: map[model.TaskID]string{}, moving: map[model.TaskID]string{}, polls: map[model.TaskID]bool{}, again: map[model.TaskID]bool{}}
 }
 
 // headAt is the detail of a gate_started event: the PR and the head the turn starts on.
@@ -106,9 +106,14 @@ func headTarget(t model.Task, runs []model.Run) (model.Run, int, bool) {
 }
 
 // readHead reads the PR head in the background and hands it to headSeen; an unreadable head is logged and starts
-// nothing (SCENARIOS GH-42). A task with a gate read in flight is read by the next pass.
+// nothing (SCENARIOS GH-42). A push during a read in flight is read again once it ends; a task with a gate turn in
+// flight is read by the next pass.
 func (s *Scheduler) readHead(ctx context.Context, p config.Project, id model.TaskID, run model.Run, pr int) {
-	if s.d.Gates == nil || s.heads.polls[id] || s.busy[id] != turnIdle {
+	if s.d.Gates == nil || s.busy[id] != turnIdle {
+		return
+	}
+	if s.heads.polls[id] {
+		s.heads.again[id] = true
 		return
 	}
 	log := s.logFor(p.Name, id, run.ID)
@@ -122,8 +127,13 @@ func (s *Scheduler) readHead(ctx context.Context, p config.Project, id model.Tas
 		head, err := r.PR(ctx, target.Repo, target.Number)
 		s.post(ctx, func(ctx context.Context) {
 			delete(s.heads.polls, id)
+			again := s.heads.again[id]
+			delete(s.heads.again, id)
 			if ctx.Err() != nil {
 				return
+			}
+			if again {
+				defer s.readHead(ctx, p, id, run, pr)
 			}
 			if err != nil {
 				log.ErrorContext(ctx, HeadUnreadableLog, "pr", pr, "err", err)

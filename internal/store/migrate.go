@@ -66,36 +66,36 @@ func loadMigrations(fsys fs.FS) ([]migration, error) {
 }
 
 // migrate applies every migration above the stored version, each in its own transaction. Before it migrates an
-// existing schema it calls before; an error there applies nothing.
-func migrate(ctx context.Context, db *sql.DB, fsys fs.FS, before func(from, to int) error) error {
+// existing schema it calls before; an error there applies nothing. It returns the version the schema had before and the one it has now.
+func migrate(ctx context.Context, db *sql.DB, fsys fs.FS, before func(from, to int) error) (from, to int, err error) {
 	ms, err := loadMigrations(fsys)
 	if err != nil {
-		return err
+		return 0, 0, err
 	}
 	if _, err := db.ExecContext(ctx,
 		`CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL) STRICT`,
 	); err != nil {
-		return fmt.Errorf("%w: create schema_migrations: %w", ErrMigration, err)
+		return 0, 0, fmt.Errorf("%w: create schema_migrations: %w", ErrMigration, err)
 	}
 	var current int
 	if err := db.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&current); err != nil {
-		return fmt.Errorf("%w: read schema version: %w", ErrMigration, err)
+		return 0, 0, fmt.Errorf("%w: read schema version: %w", ErrMigration, err)
 	}
 	if current > len(ms) {
-		return fmt.Errorf("%w: database schema version %d is newer than this build knows (%d); upgrade fanin",
+		return 0, 0, fmt.Errorf("%w: database schema version %d is newer than this build knows (%d); upgrade fanin",
 			ErrMigration, current, len(ms))
 	}
 	if current > 0 && current < len(ms) {
 		if err := before(current, len(ms)); err != nil {
-			return fmt.Errorf("%w: back up before migrating %d to %d: %w", ErrMigration, current, len(ms), err)
+			return 0, 0, fmt.Errorf("%w: back up before migrating %d to %d: %w", ErrMigration, current, len(ms), err)
 		}
 	}
 	for _, m := range ms[current:] {
 		if err := apply(ctx, db, m); err != nil {
-			return err
+			return 0, 0, err
 		}
 	}
-	return nil
+	return current, len(ms), nil
 }
 
 func apply(ctx context.Context, db *sql.DB, m migration) error {
