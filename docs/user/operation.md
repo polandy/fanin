@@ -918,6 +918,18 @@ read-only and refuses a schema that is not the one its own build expects:
 
 Install `fanin` and `fanind` from the same build, so a rollback of the binaries never meets a schema it refuses.
 
+## Storage maintenance
+
+The daily retention pass of `fanind` ends by truncating the `-wal` file and, in a database with `auto_vacuum =
+INCREMENTAL`, giving up to 2000 freed pages back to the file system per pass. It logs one line `sched: storage
+maintained` with `wal_before`, `wal_after` and `pages_freed`. A reader that holds the WAL makes it log
+`sched: wal checkpoint busy, retrying` and run again after an hour.
+
+A database created by an older build has `auto_vacuum` mode 0: freed pages stay in the file. `fanin doctor` shows the
+mode in its `store-events` row. To switch it once, stop `fanind`, back up, then run
+`sqlite3 /var/lib/fanin/fanin.db 'PRAGMA auto_vacuum = INCREMENTAL; VACUUM;'` and start `fanind` again; the `VACUUM`
+needs free disk space of about the database size and takes a while on a large file.
+
 ## Backup and restore
 
 The store is one SQLite file in WAL mode. Never copy it with `cp` while `fanind` runs: the copy can miss the
