@@ -72,13 +72,15 @@ func pushedStepRig(t *testing.T) (*mergeRig, func() model.Run) {
 	}
 }
 
-// pendingStepRig is a PR rig whose reported PR has pending checks, so a1 stays gating.
+// pendingStepRig is a PR rig whose reported PR has pending checks and whose gate waits for them, so a1 stays gating.
 func pendingStepRig(t *testing.T) (*mergeRig, func() model.Run) {
-	r := prRig(t, mergeConfig(), pendingPR())
+	cfg := mergeConfig()
+	cfg.Projects[0].Gate = gateConfig().Projects[0].Gate
+	r := prRig(t, cfg, pendingPR())
 	return r, func() model.Run {
 		run := r.startPR("a1", "")
 		r.report(run, donePR)
-		r.until(r.taskIn("a1", model.TaskGating))
+		r.until(func() bool { return r.loopOf("a1").Gate != nil })
 		return r.run(run.ID)
 	}
 }
