@@ -2,6 +2,7 @@ package sched
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/polandy/fanin/internal/config"
@@ -65,6 +66,29 @@ func TestSettingsAllowlist(t *testing.T) {
 			t.Errorf("allow = %q, want none", none.Permissions.Allow)
 		}
 	})
+}
+
+// TestScratchNotNative covers PM-7: Claude matches settings entries itself and a * spans .., so the scratch forms are
+// approved by fanind (allowrule.Scratch), never written to permissions.allow.
+func TestScratchNotNative(t *testing.T) {
+	run := model.Run{ID: "d1-run-7", Token: testToken}
+	paths, err := Files{Dir: t.TempDir(), DaemonURL: testDaemonURL}.Prepare(t.Context(), config.Project{}, run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Permissions struct {
+			Allow []string `json:"allow"`
+		} `json:"permissions"`
+	}
+	readJSONFile(t, paths.Settings, &got)
+	for _, e := range got.Permissions.Allow {
+		for _, word := range []string{"unzip", "mktemp", "rm "} {
+			if strings.Contains(e, word) {
+				t.Errorf("settings allow %q holds %q; Claude would match it without the .. guard", e, word)
+			}
+		}
+	}
 }
 
 // testDaemonURL is a daemon address no test dials.

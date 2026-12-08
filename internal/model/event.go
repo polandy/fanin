@@ -105,6 +105,9 @@ const (
 	// EventPermissionApproved records a permission prompt the project's allowlist approved; its detail is the tool and
 	// its command or path (SCENARIOS PM-3).
 	EventPermissionApproved EventType = "permission_approved"
+	// EventPermissionAsked records a permission prompt the allowlist did not cover, which became an owner question; its
+	// detail is the tool and its command or path (SCENARIOS PM-8). Counting it per task gives the dialog rate.
+	EventPermissionAsked EventType = "permission_asked"
 	// EventNothingOffTopic records a nothing result whose reason names none of the task's subject words; its detail
 	// names the subject (SCENARIOS OC-46).
 	EventNothingOffTopic EventType = "nothing_off_topic"
@@ -228,7 +231,7 @@ var AllEventTypes = []EventType{
 	EventTaskPrioritized, EventTaskMoved, EventTaskExpedited, EventGateRetried, EventTaskMarkedDone, EventReviewPosted, EventReviewFailed,
 	EventReviewTimedOut, EventReconciled, EventReconcileLoop, EventSuspectTest, EventSuspectWait, EventWorkerStopped,
 	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered, EventAutoRefused,
-	EventPermissionApproved, EventReviewFinding, EventConfigReloaded, EventReviewResult, EventWorkerDecided,
+	EventPermissionApproved, EventPermissionAsked, EventReviewFinding, EventConfigReloaded, EventReviewResult, EventWorkerDecided,
 	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened, EventCapacityChanged, EventResourceKept,
 	EventDrainStarted, EventActivityCut, EventMilestoneState, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,
 	EventForgeRateLimited, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
@@ -283,7 +286,7 @@ var EventClasses = map[EventType]EventClass{
 	EventReconcileLoop: EventClassState, EventSuspectTest: EventClassState, EventSuspectWait: EventClassState,
 	EventWorkerStopped: EventClassState, EventQuarantined: EventClassState, EventLateResult: EventClassState,
 	EventPickFallback: EventClassState, EventAutoAnswered: EventClassState, EventAutoRefused: EventClassState,
-	EventPermissionApproved: EventClassObservation, EventReviewFinding: EventClassState,
+	EventPermissionApproved: EventClassObservation, EventPermissionAsked: EventClassState, EventReviewFinding: EventClassState,
 	EventConfigReloaded: EventClassState, EventReviewResult: EventClassState, EventWorkerDecided: EventClassState,
 	EventDecisionReviewed: EventClassState, EventArbiterRuled: EventClassState, EventScopeWidened: EventClassState,
 	EventCapacityChanged: EventClassState, EventResourceKept: EventClassState, EventDrainStarted: EventClassState,

@@ -10,6 +10,8 @@ You are a worker started by an orchestrator. Repository: {{REPO}}. It may config
 {{INCLUDE:hard-limits-hosts}}
 - Keep comments in code and config short: one line at most, only where something non-obvious would be missed. Rationale and cross-references go in the README, ADR or docs, not in comments.
 
+{{INCLUDE:worker-scratch}}
+
 {{INCLUDE:owner-input}}
 
 Task hint from the orchestrator (may be empty): {{HINT}}
