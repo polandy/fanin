@@ -6,7 +6,6 @@ import (
 	"log/slog"
 
 	"github.com/polandy/fanin/internal/notify"
-	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -21,7 +20,7 @@ func startNtfy(ctx context.Context, n notify.Notifier, st *store.Store, log *slo
 	if err != nil {
 		return fmt.Errorf("fanind: start the owner event relay: %w", err)
 	}
-	safego.Go(ctx, log, q.Run)
-	safego.Go(ctx, log, r.Run)
+	d.loops.Go(ctx, loopNtfyQueue, q.Run)
+	d.loops.Go(ctx, loopNtfyRelay, r.Run)
 	return nil
 }

@@ -106,9 +106,9 @@ func TestHandoverReadsVerifyAttrs(t *testing.T) {
 }
 
 // TestHandoverKeepsItsTail: the handover carries the last lines of the run's tail although the ended run keeps
-// only those lines (SCENARIOS SQ-29).
+// only those lines (SCENARIOS SQ-34).
 func TestHandoverKeepsItsTail(t *testing.T) {
-	t.Run("SQ-29_the_next_prompt_carries_the_tail_lines_the_ended_run_kept", func(t *testing.T) {
+	t.Run("SQ-34_the_next_prompt_carries_the_tail_lines_the_ended_run_kept", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
 		run := h.startOwner("a1")

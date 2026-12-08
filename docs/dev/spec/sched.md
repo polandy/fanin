@@ -476,7 +476,7 @@ Auto-merge is the default (MG-13): a project merges on GREEN without the owner. 
 newer than the head and no guard loosening (QL-6); the verify stage joins it once enabled (VF-10). A Gitea project
 with `quality.mirror` gets plain `GREEN` from the mirror run on its head (GT-11), so it takes the GitHub row;
 without `quality.mirror` the Gitea rows `GREEN code` and `NOCI` stay ready for the go. The owner's go stays for
-three cases: a release PR (`IsReleaseTitle`: a Conventional Commit title with type or scope `release`; the verdict
+three cases: a release PR (`IsReleaseBranch`: the run's head branch matches `release-please--branches--*` or `merge.release_branches`, never the title; the verdict
 reads `ready #<n>: …; release PR, the owner's go merges`, also under `merge.auto_paths`), a guard loosening (RED,
 cause `owner`) and a project with `merge.policy: go`.
 

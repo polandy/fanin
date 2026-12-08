@@ -13,7 +13,7 @@ import { themeInit } from './theme.js';
 import { renderHosts } from './hosts.js';
 import { renderStats } from './stats.js';
 import { renderNewTask } from './newtask.js';
-import { createSplash, realClock } from './splash.js';
+import { createPainter, createSplash, realClock } from './splash.js';
 
 export const API = '/api/v1';
 const LOGIN_PATH = '/auth/login';
@@ -446,7 +446,7 @@ export const EVENT_TYPES = [
   'gate_verdict', 'gate_started', 'question_asked', 'question_answered', 'permission_approved', 'hold_set', 'hold_lifted', 'hook_started',
   'hook_finished', 'hook_failed', 'worker_nudged', 'pr_opened', 'merged', 'merge_held', 'owner_go',
   'project_paused', 'project_resumed', 'pause_consumed', 'notified', 'notify_failed', 'task_cancelled',
-  'task_resumed', 'auto_resumed', 'task_released', 'task_superseded', 'task_prioritized', 'worker_decided', 'decision_reviewed', 'task_expedited', 'fix_duplicate', 'hold_passed', 'scope_widened', 'clash_detected', 'gate_retried', 'task_marked_done', 'review_posted', 'review_result', 'review_finding', 'review_failed', 'arbiter_ruled', 'capacity_changed',
+  'task_resumed', 'auto_resumed', 'task_released', 'task_superseded', 'task_prioritized', 'task_moved', 'worker_decided', 'decision_reviewed', 'task_expedited', 'fix_duplicate', 'hold_passed', 'scope_widened', 'clash_detected', 'gate_retried', 'task_marked_done', 'review_posted', 'review_result', 'review_finding', 'review_failed', 'arbiter_ruled', 'capacity_changed',
   'review_timed_out', 'reconciled', 'reconcile_loop', 'suspect_test', 'suspect_wait', 'worker_stopped', 'late_result',
   'event_quarantined', 'resource_kept',
   'pick_fallback', 'auto_answered', 'auto_refused', 'config_reloaded', 'drain_started', 'drain_ended', 'activity_cut', 'milestone_state', 'breaker_opened', 'merge_retried', 'forge_rate_limited',
@@ -643,7 +643,8 @@ themeInit();
 // The skip link focuses the content; following its href would change the route.
 document.getElementById('skip').addEventListener('click', (ev) => { ev.preventDefault(); main.focus(); });
 loadWho();
-const splash = createSplash({ root: document.getElementById('splash'), main, clock: realClock, reducedMotion: matchMedia(REDUCED_MOTION) });
+const splashRoot = document.getElementById('splash');
+const splash = createSplash({ root: splashRoot, main, clock: realClock, reducedMotion: matchMedia(REDUCED_MOTION), paint: createPainter(splashRoot) });
 splash.start();
 document.addEventListener('click', splash.skip);
 document.addEventListener('keydown', splash.skip);

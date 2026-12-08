@@ -26,7 +26,7 @@ A module has four parts; only one reads the outside, only one writes it.
 - **Action:** one of `None`, `Task(TaskRequest)`, `AutoMerge`, `Comment`, `Collect(bucket)`, `Owner(question)`. The
   module runner executes it, not the module. `Reason` becomes the event detail.
 
-The runner (one per module and project) lives in the intake loop list of `cmd/fanind`, under `safego.Go` with the
+The runner (one per module and project) lives in the intake loop list of `cmd/fanind`, under `loops.Go` (a panic stops fanind, FP-17) with the
 injected clock: timer `module:<name>` due → Observe → per item Decide → execute the action → write `module_items` →
 re-arm the timer.
 

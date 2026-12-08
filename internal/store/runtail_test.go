@@ -41,10 +41,10 @@ func startRun(t *testing.T, s *Store, task model.TaskID, tail string) model.RunI
 	return id
 }
 
-// TestRunTailRetention: SQ-29, the pane tail is kept whole only while the run lives.
+// TestRunTailRetention: SQ-34, the pane tail is kept whole only while the run lives.
 func TestRunTailRetention(t *testing.T) {
 	ctx := context.Background()
-	t.Run("SQ-29_a_live_run_keeps_the_full_tail", func(t *testing.T) {
+	t.Run("SQ-34_a_live_run_keeps_the_full_tail", func(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, "t1")
 		id := startRun(t, s, "t1", screen(200))
@@ -52,7 +52,7 @@ func TestRunTailRetention(t *testing.T) {
 			t.Errorf("live tail has %d bytes, want the full %d", len(got), len(screen(200)))
 		}
 	})
-	t.Run("SQ-29_an_ended_run_keeps_the_last_lines", func(t *testing.T) {
+	t.Run("SQ-34_an_ended_run_keeps_the_last_lines", func(t *testing.T) {
 		for _, to := range []model.RunState{model.RunTimedOut, model.RunFailed, model.RunRolledOver, model.RunCanceled} {
 			s, _ := newStore(t)
 			createTasks(t, s, "t1")
@@ -65,7 +65,7 @@ func TestRunTailRetention(t *testing.T) {
 			}
 		}
 	})
-	t.Run("SQ-29_a_late_tail_of_an_ended_run_is_trimmed", func(t *testing.T) {
+	t.Run("SQ-34_a_late_tail_of_an_ended_run_is_trimmed", func(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, "t1")
 		id := startRun(t, s, "t1", "x")
@@ -75,7 +75,7 @@ func TestRunTailRetention(t *testing.T) {
 			t.Errorf("late tail has %d lines, want %d", strings.Count(got, "\n")+1, model.RunTailLines)
 		}
 	})
-	t.Run("SQ-29_the_run_read_in_the_ending_transaction_still_has_the_full_tail", func(t *testing.T) {
+	t.Run("SQ-34_the_run_read_in_the_ending_transaction_still_has_the_full_tail", func(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, "t1")
 		id := startRun(t, s, "t1", screen(200))
@@ -88,7 +88,7 @@ func TestRunTailRetention(t *testing.T) {
 			t.Errorf("handover lines %q differ from the kept tail", got)
 		}
 	})
-	t.Run("SQ-29_a_failing_trim_rolls_back_the_state_change", func(t *testing.T) {
+	t.Run("SQ-34_a_failing_trim_rolls_back_the_state_change", func(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, "t1")
 		id := startRun(t, s, "t1", screen(200))
@@ -107,7 +107,7 @@ func TestRunTailRetention(t *testing.T) {
 			t.Errorf("run after the failure = %v, %d bytes of tail, %v; want working with the full tail", r.State, len(r.Tail), err)
 		}
 	})
-	t.Run("SQ-29_a_hint_is_capped_on_write", func(t *testing.T) {
+	t.Run("SQ-34_a_hint_is_capped_on_write", func(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, "t1")
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
@@ -121,12 +121,12 @@ func TestRunTailRetention(t *testing.T) {
 	})
 }
 
-// TestTrimEndedTailsMigration: SQ-29, the upgrade trims old ended runs in batches and leaves the rest.
+// TestTrimEndedTailsMigration: SQ-34, the upgrade trims old ended runs in batches and leaves the rest.
 func TestTrimEndedTailsMigration(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "fanin.db")
 	clk := clock.NewManual(t0)
-	old, err := open(ctx, path, clk, migrationsBefore(t, "0063"))
+	old, err := open(ctx, path, clk, migrationsBefore(t, "0064"))
 	if err != nil {
 		t.Fatal(err)
 	}

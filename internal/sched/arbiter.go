@@ -51,7 +51,11 @@ func (s *Scheduler) arbitrate(ctx context.Context, p config.Project, run model.R
 	if err != nil {
 		return fmt.Errorf("sched: read the blocker ledger of %s#%d: %w", p.Name, call.pr, err)
 	}
-	in := arbiter.Input{Task: cmp.Or(task.Prompt, task.Title), Base: p.Base, Head: run.Branch, Ledger: list, Claim: run.Result.Text}
+	var claim string
+	if run.Result != nil {
+		claim = run.Result.Text
+	}
+	in := arbiter.Input{Task: cmp.Or(task.Prompt, task.Title), Base: p.Base, Head: run.Branch, Ledger: list, Claim: claim}
 	l, actx, err := s.takeLease(ctx, p, run.TaskID, model.LeaseReview, arbiterSubject, func(ctx context.Context) error {
 		t, err := s.d.Store.Task(ctx, run.TaskID)
 		if err != nil {
@@ -271,9 +275,9 @@ func arbiterQuestion(project string, pr int, ap arbiter.Applied, open []model.Bl
 }
 
 // disputed reports whether the worker disputes an open blocking blocker of the ledger and the task may still take
-// a ruling on it.
+// a ruling on it. A run without a report has disputed nothing yet; the next round reads the report.
 func (s *Scheduler) disputed(ctx context.Context, run model.Run, l []model.Blocker) (bool, error) {
-	if s.d.Arbiter == nil || len(arbiter.Disputed(run.Result.Text, l)) == 0 {
+	if s.d.Arbiter == nil || run.Result == nil || len(arbiter.Disputed(run.Result.Text, l)) == 0 {
 		return false, nil
 	}
 	n, err := s.arbiterRulings(ctx, run.TaskID)

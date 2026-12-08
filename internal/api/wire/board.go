@@ -65,9 +65,23 @@ type BoardProject struct {
 	Gating []BoardGate `json:"gating"`
 	// Failed counts the failed tasks and lists the newest few with their reason (SCENARIOS UI-8).
 	Failed BoardFailed `json:"failed"`
+	// Queue are the next few queued tasks in dispatch order (SCENARIOS CH-42).
+	Queue []QueueTask `json:"queue"`
 	// Backlog are the ideas that wait for a promote; the scheduler never picks them and they carry no reason
 	// (SCENARIOS CH-16).
 	Backlog []BoardTask `json:"backlog"`
+}
+
+// QueueTask is a queued task at its place in the project's dispatch order (SCENARIOS CH-42).
+type QueueTask struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Priority string `json:"priority"`
+	// Position counts from 1 across the project's queued tasks.
+	Position int   `json:"position"`
+	Rank     int64 `json:"rank"`
+	// Reason says why the task cannot start yet; empty when it can.
+	Reason string `json:"reason,omitempty"`
 }
 
 // BoardRun is a running task with its latest run; the run fields are empty while no run exists.

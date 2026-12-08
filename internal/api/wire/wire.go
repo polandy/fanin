@@ -84,9 +84,11 @@ type Task struct {
 	Shape     string `json:"shape"`
 	State     string `json:"state"`
 	OwnerTask bool   `json:"owner_task"`
-	// Priority is high or normal (SCENARIOS CH-6).
-	Priority string   `json:"priority"`
-	After    []string `json:"after"`
+	// Priority is high, normal or low (SCENARIOS CH-6, CH-42).
+	Priority string `json:"priority"`
+	// Rank orders the tasks of a project within a priority; lower starts first (SCENARIOS CH-42).
+	Rank  int64    `json:"rank"`
+	After []string `json:"after"`
 	// AfterError marks After as the raw waits because their superseded_by chains could not be resolved; empty when
 	// they resolved (SCENARIOS CH-17).
 	AfterError string `json:"after_error,omitempty"`
@@ -98,6 +100,8 @@ type Task struct {
 	Upgrade   bool     `json:"upgrade,omitempty"`
 	// FixLane marks a task of the fix lane (SCENARIOS CH-8).
 	FixLane bool `json:"fix_lane,omitempty"`
+	// FixLaneSeq is the task's place in the fix lane's queue; 0 outside the lane (SCENARIOS CH-21).
+	FixLaneSeq int64 `json:"fix_lane_seq,omitempty"`
 	// DuplicateOf names the open lane task whose cause this queued task shares; it stays out of the lane (CH-39).
 	DuplicateOf string `json:"duplicate_of,omitempty"`
 	// Milestone is the milestone the task belongs to and Size its size class; empty when unset (SCENARIOS MS-4).

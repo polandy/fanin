@@ -10,7 +10,7 @@ import (
 
 const (
 	// tailTrimMigration is the schema version after which Open trims the tails of ended runs once.
-	tailTrimMigration = 63
+	tailTrimMigration = 64
 	// tailTrimAge is how long a run must have ended for the migration to trim its tail.
 	tailTrimAge = 24 * time.Hour
 	// tailTrimBatch is how many runs one transaction of the migration trims.
@@ -18,7 +18,7 @@ const (
 )
 
 // trimEndedTails cuts the tail of every run that ended over tailTrimAge ago to model.RunTailLines lines, in batches
-// of tailTrimBatch runs per transaction (SCENARIOS SQ-29).
+// of tailTrimBatch runs per transaction (SCENARIOS SQ-34).
 func (s *Store) trimEndedTails(ctx context.Context) error {
 	cutoff := toDB(s.clock.Now().Add(-tailTrimAge))
 	var after string

@@ -32,7 +32,11 @@ func (d *doctor) storeEvents(st *store.Store, _ string) Result {
 	if err != nil {
 		return Result{Check: CheckStoreEvents, Status: Fail, Detail: d.scrub(err.Error())}
 	}
-	parts := []string{"db " + humanBytes(size.FileBytes()), "free " + humanBytes(size.FreeBytes()), "wal " + humanBytes(size.WALBytes), "rows"}
+	mode, err := st.AutoVacuum(ctx)
+	if err != nil {
+		return Result{Check: CheckStoreEvents, Status: Fail, Detail: d.scrub(err.Error())}
+	}
+	parts := []string{"db " + humanBytes(size.FileBytes()), autoVacuumLabel(mode), "free " + humanBytes(size.FreeBytes()), "wal " + humanBytes(size.WALBytes), "rows"}
 	for _, table := range store.SizeTables {
 		parts = append(parts, fmt.Sprintf("%s %d", table, size.Rows[table]))
 	}
@@ -67,4 +71,15 @@ func humanBytes(n int64) string {
 		exp++
 	}
 	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGT"[exp])
+}
+
+// autoVacuumLabel names the auto_vacuum mode; mode 0 says how to get the pages back.
+func autoVacuumLabel(mode int) string {
+	switch mode {
+	case store.AutoVacuumIncremental:
+		return "auto_vacuum incremental"
+	case store.AutoVacuumNone:
+		return "auto_vacuum none (stop fanind and run VACUUM once, see docs/user/operation.md)"
+	}
+	return fmt.Sprintf("auto_vacuum mode %d", mode)
 }

@@ -51,10 +51,13 @@ type Store struct {
 	db *sql.DB
 	// reader is a query-only connection the stats update derives on, so it never holds db (SCENARIOS SF-35).
 	reader *sql.DB
+	cache  *cacheConnector
+	// maint is the connection the WAL checkpoint runs on, so a reader it waits for never holds db.
+	maint *sql.DB
 	// path is the database file.
-	path  string
-	cache *cacheConnector
-	clock clock.Clock
+	path   string
+	limits openLimits
+	clock  clock.Clock
 	// readOnly is set by ReadOnly; Backup reads it.
 	readOnly bool
 	// cost answers the aliases and prices the ledger books with; nil is an empty table.
@@ -80,6 +83,7 @@ type openConfig struct {
 	readOnly  bool
 	cost      func() model.CostTable
 	writeHook func(n int, op string) error
+	limits    openLimits
 }
 
 // WithoutSync stops SQLite from fsyncing each commit; for tests, a crash may lose the file.
@@ -125,8 +129,10 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 	for _, o := range opts {
 		o(&cfg)
 	}
-	dsn := fmt.Sprintf("file:%s?_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"+
-		"&_txlock=immediate", path, BusyTimeout.Milliseconds())
+	// auto_vacuum comes first: it only takes effect on a database that has no pages yet.
+	dsn := fmt.Sprintf("file:%s?_pragma=auto_vacuum(%d)&_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)"+
+		"&_pragma=journal_size_limit(%d)&_pragma=foreign_keys(1)&_txlock=immediate",
+		path, AutoVacuumIncremental, BusyTimeout.Milliseconds(), JournalSizeLimit)
 	if cfg.readOnly {
 		dsn = fmt.Sprintf("file:%s?mode=ro&_pragma=busy_timeout(%d)&_pragma=foreign_keys(1)&_pragma=query_only(1)",
 			path, BusyTimeout.Milliseconds())
@@ -152,7 +158,24 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 		reader = sql.OpenDB(rc)
 		reader.SetMaxOpenConns(1)
 	}
-	s := &Store{path: path, db: db, reader: reader, cache: cache, clock: clk, readOnly: cfg.readOnly, cost: cfg.cost, writeHook: cfg.writeHook, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}, budget: newEventBudget()}
+	if cfg.limits == (openLimits{}) {
+		cfg.limits = openLimits{vacuumCap: VacuumPageCap, vacuumMin: VacuumFreelistMin, checkpointBusy: BusyTimeout.Milliseconds(), walMin: WALCheckpointMin}
+	}
+	maint := db
+	if !cfg.readOnly {
+		mdsn := fmt.Sprintf("file:%s?_pragma=busy_timeout(%d)&_pragma=journal_size_limit(%d)",
+			path, cfg.limits.checkpointBusy, JournalSizeLimit)
+		if cfg.unsynced {
+			mdsn += "&_pragma=synchronous(OFF)"
+		}
+		mc, err := sqlite.NewConnector(mdsn)
+		if err != nil {
+			return nil, errors.Join(fmt.Errorf("store: open the maintenance connection of %s: %w", path, err), reader.Close(), db.Close())
+		}
+		maint = sql.OpenDB(mc)
+		maint.SetMaxOpenConns(1)
+	}
+	s := &Store{db: db, maint: maint, path: path, limits: cfg.limits, reader: reader, cache: cache, clock: clk, readOnly: cfg.readOnly, cost: cfg.cost, writeHook: cfg.writeHook, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}, budget: newEventBudget()}
 	if err := s.init(ctx, path, migrations, cfg.readOnly); err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
@@ -196,6 +219,9 @@ func (s *Store) Close() error {
 	var rerr error
 	if s.reader != s.db {
 		rerr = s.reader.Close()
+	}
+	if s.maint != s.db {
+		rerr = errors.Join(rerr, s.maint.Close())
 	}
 	if err := errors.Join(s.db.Close(), rerr); err != nil {
 		return fmt.Errorf("store: close: %w", err)

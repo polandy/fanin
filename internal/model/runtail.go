@@ -8,7 +8,7 @@ import (
 const (
 	// RunTailLines is how many lines of its pane tail a run keeps once it ended; a handover carries the same lines.
 	RunTailLines = 40
-	// RunHintCap is the most bytes of a task hint a run row stores (SCENARIOS SQ-29).
+	// RunHintCap is the most bytes of a task hint a run row stores (SCENARIOS SQ-34).
 	RunHintCap = 8 * 1024
 )
 

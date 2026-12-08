@@ -304,7 +304,7 @@ func TestTaskReadFailsClosedOnAnUnreadableStore(t *testing.T) {
 	}
 }
 
-// TestTaskReadMarksATrimmedTail: an ended run with the kept number of lines is marked, a live run is not (SQ-29).
+// TestTaskReadMarksATrimmedTail: an ended run with the kept number of lines is marked, a live run is not (SQ-34).
 func TestTaskReadMarksATrimmedTail(t *testing.T) {
 	lines := strings.TrimSuffix(strings.Repeat("l\n", model.RunTailLines), "\n")
 	for _, tc := range []struct {
@@ -312,9 +312,9 @@ func TestTaskReadMarksATrimmedTail(t *testing.T) {
 		run  model.Run
 		want bool
 	}{
-		{"SQ-29_ended_at_the_limit", model.Run{State: model.RunSucceeded, Tail: lines}, true},
-		{"SQ-29_ended_below_the_limit", model.Run{State: model.RunSucceeded, Tail: "l\nl"}, false},
-		{"SQ-29_live_at_the_limit", model.Run{State: model.RunWorking, Tail: lines}, false},
+		{"SQ-34_ended_at_the_limit", model.Run{State: model.RunSucceeded, Tail: lines}, true},
+		{"SQ-34_ended_below_the_limit", model.Run{State: model.RunSucceeded, Tail: "l\nl"}, false},
+		{"SQ-34_live_at_the_limit", model.Run{State: model.RunWorking, Tail: lines}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := trimmedTail(tc.run); got != tc.want {

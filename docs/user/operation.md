@@ -95,6 +95,7 @@ fanin task resume t1 --reason "budget raised"                       # queue a pa
 fanin task release t2 --reason "t1 is obsolete"                     # drop t2's waits on failed or canceled tasks
 fanin task release t2 --drop-after t1                               # drop only the wait on t1
 fanin task priority t3 high                                         # let queued t3 overtake the normal tasks
+fanin task move t3 --before t1                                      # put queued t3 in front of t1 in its project
 fanin task expedite t3 --reason "unblocks the release"              # start t3 now through the fix lane
 fanin task scope t3 --add docs/dev/ --add "cmd/**"                  # widen t3's allowed_paths
 fanin task add --backlog --project alpha --task "try a faster index" # file an idea; it is never picked
@@ -154,12 +155,20 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
 - `task release` lets a queued task run that waits (`--after`) on a failed or canceled task: those waits are
   dropped, waits on other tasks stay. `--drop-after <id>` drops only that wait; a live or unrelated task there is
   refused. A task with no such wait is refused.
-- A task's priority is `high` or `normal` (the default; `high` for a task added with `--pr`). When a slot is free,
-  fanind starts the ready tasks of the project high first, then tasks that continue an open PR (`--pr`), then owner
-  tasks, then the oldest, so a taken-over PR merges before new work conflicts with it; a task with `--after` still
-  waits until its waits are done.
+- A task's priority is `high`, `normal` (the default; `high` for a task added with `--pr`) or `low`. When a slot is
+  free, fanind starts the ready tasks of the project by priority, then tasks that continue an open PR (`--pr`), then
+  owner tasks, then by rank, so a taken-over PR merges before new work conflicts with it; a task with `--after` still
+  waits until its waits are done. Priority and rank only order the queue; they never bypass `max_parallel`, the PR
+  limits or a hold.
+- Rank is the owner's queue order within a project: a new task goes last, and `task move <task> --before <t2> |
+  --after <t2> | --top | --bottom` (owner token needed) moves a queued or paused task among the queued and paused
+  tasks of its project. Ranks are spaced 1024 apart; a move takes the midpoint, and when no gap is left fanind
+  renumbers the project in one transaction. A running or finished task, another project's task or a missing token is
+  refused. fanind logs `task_moved`. The board and `fanin overview` list the next 5 queued tasks of each project in
+  start order with priority, position and, for a task that waits, why ("waits on t1"); `--after` waits are not
+  changed by a move.
   `task priority` changes it on a queued task only; a running or finished task is refused. A plan's tasks take the
-  plan task's priority. `task list` and `fanin overview` mark the high tasks.
+  plan task's priority. `task list` and `fanin overview` mark the high and low tasks.
 - `task scope <task> --add GLOB...` (repeatable, `--reason` optional, owner token needed) adds globs to a live task's
   `allowed_paths`, up to 20 in all: past 20, fanind folds exact files of one directory into globs (`x.go` + `x_test.go` → `x*.go`, then `dir/*.ext`), never over a guard path, workflow or `scripts/check-*`, and refuses only what still does not fit. An invalid glob or a finished task is refused. A scope question the new list covers closes and its task resumes by itself. fanind logs `scope_widened` and posts
   `fanin/scope` again on the PR head, so a PR that was red for files outside the scope turns green without a new
@@ -287,7 +296,7 @@ scheduler's rules are in the model and sched specs of the fanin repository.
   the task is `paused`; a closed PR or a timeout goes to `needs_owner`. A project merges on GREEN without
   your go: CI (on Gitea with `quality.mirror`, fanind's own run of the mirror on the PR head), a ready review for
   the head and, for a diff that needs one, a passed verify on that head. Four things still wait for `fanin go <task>`: a release PR (a
-  Conventional Commit title with type or scope `release`), a PR that loosens a `quality.guard_paths` file (RED,
+  head branch `release-please--branches--*` or `merge.release_branches`, not its title), a PR that loosens a `quality.guard_paths` file (RED,
   cause `owner`), a PR that changes a path the repo's `gate.owner_paths_file` lists, or that list itself (RED,
   cause `owner`; a missing list holds every PR), and every PR of a project with `merge.policy: go`. A Gitea project without `quality.mirror`
   keeps its old rule: docs-only merges, code changes or no CI wait for your go. The gate and sched specs have the
@@ -529,6 +538,15 @@ its drain other than a finished deploy (a ready timeout, a failed build); if the
 ``run `fanin drain --cancel` by hand`` and keeps the original exit code. Under systemd the unit's `KillMode=mixed` sends SIGTERM to `fanind` alone, so its review and hook
 processes are not killed with it, and `TimeoutStopSec=45min` leaves room for `drain_timeout`; see
 [Install](install.md#stopping-drains).
+
+### A loop that panics
+
+A panic in one of fanind's long-lived loops (the scheduler, the watchdog ticker, the result watch, self-deploy,
+the intake webhooks and cron, the notification queue and relay, the event-rate and database-size watches, the
+stats updater, the shadow import, the SIGHUP reload) stops `fanind`: the log names the loop, the panic and its
+stack (`fanind: loop panicked; stopping fanind`), `GET /api/v1/health` answers `degraded` with `<loop> loop is not
+running: ...` while it drains, and `fanind` exits 1 so the service manager restarts it. A scheduler that ends on a
+store error stops it the same way. Report the panic with its stack; the restart only gets the work moving again.
 
 ### Draining for a deploy with an expiry
 
@@ -899,6 +917,18 @@ read-only and refuses a schema that is not the one its own build expects:
 - Newer schema (`upgrade fanin and fanind together`): the CLI is older than the database. Upgrade `fanin`.
 
 Install `fanin` and `fanind` from the same build, so a rollback of the binaries never meets a schema it refuses.
+
+## Storage maintenance
+
+The daily retention pass of `fanind` ends by truncating the `-wal` file and, in a database with `auto_vacuum =
+INCREMENTAL`, giving up to 2000 freed pages back to the file system per pass. It logs one line `sched: storage
+maintained` with `wal_before`, `wal_after` and `pages_freed`. A reader that holds the WAL makes it log
+`sched: wal checkpoint busy, retrying` and run again after an hour.
+
+A database created by an older build has `auto_vacuum` mode 0: freed pages stay in the file. `fanin doctor` shows the
+mode in its `store-events` row. To switch it once, stop `fanind`, back up, then run
+`sqlite3 /var/lib/fanin/fanin.db 'PRAGMA auto_vacuum = INCREMENTAL; VACUUM;'` and start `fanind` again; the `VACUUM`
+needs free disk space of about the database size and takes a while on a large file.
 
 ## Backup and restore
 

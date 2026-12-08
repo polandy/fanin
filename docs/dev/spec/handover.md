@@ -143,7 +143,7 @@ verify step `<step>`: <fail|timeout>
 - **Last errors** are the newest `HandoverErrors` (5) `run_state` details of the task that start with `stalled: `,
   `spawn failed `, `worker timeout: `, `rolled over: ` or `nudge to `, oldest first.
 - **Tail** is the last `HandoverTailLines` (40) lines of the tail stored on the run (AW-12). The run is read before it ends, because ending a run trims its stored
-  tail to the same lines (SQ-29). Its code fence is longer
+  tail to the same lines (SQ-34). Its code fence is longer
   than any backtick run in the tail, so the tail cannot close it.
 
 The fresh run takes over the slot, the hint and the branch, and gets a new number, agent, token and budget. The

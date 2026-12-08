@@ -356,6 +356,31 @@ func TestArbiterDispute(t *testing.T) {
 	})
 }
 
+// see SCENARIOS OC-34
+func TestArbiterDisputeBeforeReport(t *testing.T) {
+	t.Run("OC-34_a_review_landing_before_the_report_is_no_dispute_and_the_next_round_sees_it", func(t *testing.T) {
+		ar := &fakeArbiter{rulings: []arbiter.Result{ruled(false, confirm("B1"))}}
+		r := arbiterRig(t, "recommend", ar, []model.Blocker{openBlocker("B1", model.BlockerMustFix)})
+		r.start()
+		run := r.startPR("a1", "")
+		var err error
+		r.onLoop(func(ctx context.Context) {
+			out := ReviewOutcome{Head: "h1", Verdict: model.ReviewNotReady,
+				Blockers: []model.Blocker{openBlocker("B1", model.BlockerMustFix)}}
+			err = r.s.reviewPosted(ctx, r.alpha(), run, 42, out)
+		})
+		if err != nil {
+			t.Fatalf("reviewPosted: %v", err)
+		}
+		if n := len(ar.asked()); n != 0 {
+			t.Fatalf("arbiter runs = %d, want none without a reported dispute", n)
+		}
+		r.f.answer(noReviewPR("h2"))
+		r.report(run, model.Result{Kind: model.ResultDonePR, PR: 42, Text: "B1: disputed: the rule does not apply"})
+		r.until(r.hasEvent("a1", model.EventArbiterRuled))
+	})
+}
+
 // see SCENARIOS OC-37
 func TestArbiterFailsClosed(t *testing.T) {
 	t.Run("OC-37_an_arbiter_that_fails_leaves_the_escalation_to_the_owner", func(t *testing.T) {
