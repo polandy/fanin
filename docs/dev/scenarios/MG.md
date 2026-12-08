@@ -173,7 +173,8 @@ These scenarios cover how merges are serialised and what happens after one.
 - Given: a project with the default `merge.policy` (`auto`, also when the key is absent).
 - Then: it merges on GREEN without the owner's go: CI, a ready review newer than the head and no guard loosening
   (and a passed verify on a head that needs one, VF-10). A Gitea project with `quality.mirror` takes the same path (GT-11).
-- The owner's go stays for: (a) a release PR, a Conventional Commit title with type or scope `release`: the
+- The owner's go stays for: (a) a release PR, told by its head branch (`release-please--branches--*` or `merge.release_branches`), never by its
+  title (a worker PR titled `chore(release): …` merges on GREEN): the
   verdict is `ready #<pr>: …; release PR, the owner's go merges`, `merge.auto_paths` does not release it;
   (b) a guard loosening (QL-6, RED cause `owner`, shown as ready for go, MG-15); (c) `merge.policy: go` (MG-12).
 - Source: owner decision Q-26. Test: `internal/sched/merge_release_test.go`, `internal/sched/merge_policy_test.go`,
