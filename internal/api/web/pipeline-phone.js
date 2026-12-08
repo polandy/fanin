@@ -1,6 +1,6 @@
 import { actionProjectMenu } from './actions.js';
-import { PHONE_MAX_W, SPLIT_MIN_W, Pipeline, queuedWhy, stateColor, stateLabel } from './pipeline.js';
-import { foldSet, milestoneChip, pipeSub, prsFull, prsText, slotsLabel, whyText } from './pipeline-view.js';
+import { PHONE_MAX_W, SPLIT_MIN_W, Pipeline, queuedWhy, stateColor, stateLabel, whyText } from './pipeline.js';
+import { foldSet, milestoneChip, pipeSub, prsFull, prsText, slotsLabel } from './pipeline-view.js';
 import { pipeSel, pipeSelect, setPipeTasks } from './pipeline-drawer.js';
 import { reviewOpenAt } from './pipeline-review.js';
 import { pauseText } from './times.js';

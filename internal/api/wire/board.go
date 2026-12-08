@@ -18,6 +18,10 @@ type BoardTask struct {
 	Reason string `json:"reason,omitempty"`
 	// ReasonClass says who clears a queued task's wait: "self" (an event inside fanin) or "owner" (SCENARIOS WD-14).
 	ReasonClass string `json:"reason_class,omitempty"`
+	// WaitKind is set on a blocked task: "planned" (ends by itself) or "stuck" (nothing drives it) (SCENARIOS BR-9, BR-10).
+	WaitKind string `json:"wait_kind,omitempty"`
+	// WaitOn names the PR or task a blocked task waits behind, such as "PR #7 of a1", "a6" or "failed a13".
+	WaitOn string `json:"wait_on,omitempty"`
 	// Priority is set on a high task only (SCENARIOS CH-6).
 	Priority string `json:"priority,omitempty"`
 	// FixLane is set on a task of the fix lane, such as an expedited one (SCENARIOS CH-8, OA-32).

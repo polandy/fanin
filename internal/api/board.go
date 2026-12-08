@@ -102,8 +102,14 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 			b.Decisions = append(b.Decisions, bt)
 		case t.State == string(model.TaskQueued):
 			bt.Blocked = slices.ContainsFunc(t.After, func(id string) bool { return open[id] != "" })
+			if bt.Blocked {
+				bt.WaitKind, bt.WaitOn = string(model.WaitPlanned), strings.Join(openWaits(t.After, open), ", ")
+				if t.Waiting != nil && t.Waiting.WaitKind != "" {
+					bt.WaitKind = t.Waiting.WaitKind
+				}
+			}
 			if dead := deadWaits(t.After, open, isDone); len(dead) > 0 {
-				bt.Blocked = true
+				bt.Blocked, bt.WaitKind, bt.WaitOn = true, string(model.WaitStuck), strings.Join(dead, ", ")
 				bt.Reason = waitsOnPrefix + strings.Join(dead, ", ")
 				b.Waiting = append(b.Waiting, bt)
 				queued[t.Project] = append(queued[t.Project], queueEntry{t, bt.Reason})
@@ -111,6 +117,7 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 			}
 			if sk, ok := capped[t.ID]; ok {
 				bt.Blocked, bt.Reason, bt.ReasonClass = true, sk.Detail, string(sk.Class)
+				bt.WaitKind, bt.WaitOn = string(sk.WaitClass()), skipWaitOn(sk)
 			}
 			b.Next = append(b.Next, bt)
 			reason := bt.Reason
@@ -178,6 +185,14 @@ func addFailed(ctx context.Context, src Source, b *wire.BoardProject, bt wire.Bo
 func runningDTO(bt wire.BoardTask, t wire.Task, run wire.Run) wire.BoardRun {
 	return wire.BoardRun{ID: bt.ID, Title: bt.Title, Shape: bt.Shape, UpdatedAt: bt.UpdatedAt, Priority: bt.Priority, FixLane: bt.FixLane,
 		PR: t.PR, RunID: run.ID, Slot: run.Slot, Host: run.Host, StartedAt: run.StartedAt}
+}
+
+// skipWaitOn names the PR a skip waits behind; empty for the skips that wait on no PR.
+func skipWaitOn(sk model.Skip) string {
+	if sk.Kind == model.SkipActivePR {
+		return "PR " + sk.Wait.Label()
+	}
+	return ""
 }
 
 // waitsOnPrefix starts the reason of a queued task stranded behind a failed or canceled one (SCENARIOS OA-14).

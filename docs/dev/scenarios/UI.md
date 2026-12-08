@@ -614,3 +614,10 @@
   opens, so the polled snapshot holds no task text.
 - Source: owner's task fanin-651. Test: `internal/api/snapshot_bound_test.go` (`TestUIR26SnapshotDropsPrompts`),
   `scripts/render/taskpage.test.js` (the folded task text). Mark: CHANGES (new).
+
+**UI-27**
+- Given: queued tasks wait, some as planned and some stuck (`waiting.wait_kind`, BR-9).
+- Then: the queued fold line and the open queue show two counts, `n planned` and `n stuck`; the queue groups name their
+  `wait_kind`, planned groups before stuck ones. The render fixture has both.
+- Source: arch review E09, owner task fanin-491. Test: `scripts/render/waitclass.test.js`,
+  `internal/api/renderfixture/fixture_test.go` (`TestUI27_FixtureShowsPlannedAndStuckWaits`). Mark: CHANGES (new).
