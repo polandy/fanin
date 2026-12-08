@@ -290,13 +290,30 @@ load with the key, the value and the fix. `fanin config effective <project>` sho
 The key is separate from `verify`, the list of fast steps behind `fanin_verify`.
 
 What a verify skill may run: the run reads the repo, writes and edits files in the worktree and in its evidence
-directory (`runs/<run>/evidence/`, added as a working directory), runs its own helper scripts below
-`.claude/skills/<skill>/` (`bash .claude/skills/<skill>/scripts/start.sh` or the script directly), the git read
-commands (`status`, `diff`, `log`, `show`), and `make`, `go`, `npm`, `npx`, `node`, `curl`, `sha256sum`, `mkdir`,
-`ls`, `cat` and `sleep`. It may never run `rm`, `gh`, `sudo`, `kill`/`pkill` or a git write. Put any other tool
-the skill needs inside a helper script. A call outside these rules is fanin's config error, not the skill's: the
-task goes to `needs_owner` at once with the refused call and a stop hold on the project, and no maintenance task is
-queued.
+directory (`runs/<run>/evidence/`, added as a working directory), runs its own helper scripts at any depth below
+`.claude/skills/<skill>/`, the git read commands (`status`, `diff`, `log`, `show`), and `make`, `go`, `npm`, `npx`,
+`node`, `curl`, `sha256sum`, `mkdir`, `ls`, `cat` and `sleep`. It may never run `rm`, `gh`, `sudo`, `kill`/`pkill`
+or a git write. Put any other tool the skill needs inside a helper script.
+
+The run starts in the worktree with `EVIDENCE_DIR` set to its evidence directory. Helper calls a skill may use:
+
+| Form | Example |
+| --- | --- |
+| relative, through bash | `bash .claude/skills/<skill>/helpers/start.sh` |
+| relative, direct | `.claude/skills/<skill>/helpers/sub/drive.sh login` |
+| absolute, either way | `bash <worktree>/.claude/skills/<skill>/helpers/start.sh` |
+| after a `cd` into the worktree | `cd <worktree> && bash .claude/skills/<skill>/helpers/start.sh` |
+| piped into an allowed tool | `.claude/skills/<skill>/helpers/start.sh 2>&1 \| cat` |
+| redirect into the evidence directory | `... > <evidence dir>/start.log 2>&1`, by absolute path |
+
+Refused, whatever follows: a `VAR=value` prefix (`EVIDENCE_DIR=... bash ...`), `export`, a `cd` outside the worktree,
+a redirect through a variable (`> $EVIDENCE_DIR/x`), another skill's helpers, and any banned command in a compound
+call (`cd <worktree> && git push`). Helpers take `EVIDENCE_DIR` and any other setting from the environment or their
+arguments.
+
+A call outside these rules is fanin's config error, not the skill's: the task goes to `needs_owner` at once with the
+refused call (each call kept up to 500 characters in the stop hold's reason, which `fanin status` lists under `open:`) and a stop hold on
+the project, and no maintenance task is queued.
 
 ## Explore
 

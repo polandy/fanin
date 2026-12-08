@@ -30,6 +30,7 @@ const (
 	worktreePrefix = "fanin-verify-"
 	skillsDir      = ".claude/skills"
 	featuresDir    = "features"
+	helpersDir     = "helpers"
 	lockPrefix     = "verify:"
 	holderPrefix   = "verify-"
 	sudoMarker     = "a password is required"
@@ -276,7 +277,8 @@ func (v *Verifier) agent(ctx context.Context, req Request, pr forge.PR, wt strin
 	defer func() { err = errors.Join(err, v.cleanup(ctx, req.Evidence)) }()
 	out, err := v.rt.Run(ctx, headless.Spec{Model: v.cfg.Model, Prompt: v.prompt(req, pr, res.Features), Dir: wt,
 		AllowedTools: Tools(v.cfg.Skill, wt), DisallowedTools: DeniedTools, AddDirs: []string{req.Evidence},
-		PermissionMode: headless.PermissionAcceptEdits, Timeout: v.cfg.Timeout, Env: []string{LFSSkipEnv}})
+		PermissionMode: headless.PermissionAcceptEdits, Timeout: v.cfg.Timeout,
+		Env: []string{LFSSkipEnv, EvidenceEnv + "=" + req.Evidence}})
 	switch {
 	case errors.Is(err, headless.ErrTimeout):
 		res.Verdict = VerdictFail
@@ -369,6 +371,11 @@ func (v *Verifier) prompt(req Request, pr forge.PR, features []string) string {
 	fmt.Fprintf(&b, "/%s\n\n", v.cfg.Skill)
 	fmt.Fprintf(&b, "fanin rules for this run: verify only. The current directory is head %s of branch %s, checked out "+
 		"detached. Drive these features: %s.\n", pr.HeadSHA, pr.HeadBranch, strings.Join(features, ", "))
+	fmt.Fprintf(&b, "Your current directory is already the worktree: call the skill's helpers by relative path "+
+		"without cd, as `bash %s/<helper>` or `%s/<helper>`. %s is set to the evidence directory already: use no "+
+		"VAR=value prefix and no export, and write a redirect to an absolute path below it, never via $%s.\n",
+		filepath.Join(skillsDir, v.cfg.Skill, helpersDir), filepath.Join(skillsDir, v.cfg.Skill, helpersDir),
+		EvidenceEnv, EvidenceEnv)
 	fmt.Fprintf(&b, "Save evidence below %s (one directory per feature). When done, write %s there, then %s last:\n",
 		req.Evidence, VerdictFile, ManifestFile)
 	fmt.Fprintf(&b, "- %s: {\"verdict\":\"pass|fail|skill_broken\",\"reasons\":[...]}; fail means the head is broken, "+

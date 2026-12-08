@@ -28,7 +28,7 @@ func (t *Tx) SetHold(ctx context.Context, hold model.Hold) (string, error) {
 	}
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO holds (id, project, kind, reason, fix_task, created_at, lifted_at,
 		base_sha) VALUES (?, ?, ?, ?, ?, ?, 0, ?)`, hold.ID, hold.Project, string(hold.Kind),
-		model.CapField(hold.Reason), string(hold.FixTask), toDB(t.now), hold.BaseSHA); err != nil {
+		model.CapText(hold.Reason, model.HoldReasonCap), string(hold.FixTask), toDB(t.now), hold.BaseSHA); err != nil {
 		return "", fmt.Errorf("store: set %s hold of project %q: %w", hold.Kind, hold.Project, err)
 	}
 	if err := t.markFixLane(ctx, hold.Kind, hold.FixTask); err != nil {
@@ -127,7 +127,7 @@ func (s *Store) LastCIBase(ctx context.Context, project string) (string, error) 
 // SetHoldReason rewrites the reason of one active hold, as a failed post-merge hook does (see SCENARIOS MG-4).
 func (t *Tx) SetHoldReason(ctx context.Context, id, reason string) error {
 	res, err := t.tx.ExecContext(ctx, `UPDATE holds SET reason = ? WHERE id = ? AND lifted_at = 0`,
-		model.CapField(reason), id)
+		model.CapText(reason, model.HoldReasonCap), id)
 	if err != nil {
 		return fmt.Errorf("store: set the reason of hold %q: %w", id, err)
 	}
