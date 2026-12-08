@@ -167,6 +167,6 @@
 **SQ-29**
 - A timer that is disarmed, after it fired or because it is no longer wanted, leaves no row in `timers`; only armed
   timers are stored, so `ArmedTimers` and `DueTimers` read the same rows as before. A delete that fails rolls the
-  state change it rides in back. Migration 0063 deletes the disarmed rows an older store still holds and drops the
+  state change it rides in back. Migration 0064 deletes the disarmed rows an older store still holds and drops the
   `disarmed_at` column.
 - Source: owner task fanin-741 (2026-12-08). Test: `internal/store/timer_delete_test.go`. Mark: CHANGES (new).

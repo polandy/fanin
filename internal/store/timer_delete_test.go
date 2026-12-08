@@ -9,7 +9,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 )
 
-const timerDeleteMigration = "0063"
+const timerDeleteMigration = "0064"
 
 func timerRows(t *testing.T, s *Store) int {
 	t.Helper()
