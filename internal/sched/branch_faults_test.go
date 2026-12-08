@@ -152,3 +152,40 @@ func TestPureBranches(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS WD-10
+func TestMovedOnBranches(t *testing.T) {
+	t.Run("WD-10_a_stream_end_of_a_replaced_watch_changes_nothing", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.onLoop(func(context.Context) { h.s.observeEnded(&watch{run: run}) })
+		if got := h.run(run.ID).State; got != model.RunWorking {
+			t.Errorf("run = %s, want working", got)
+		}
+	})
+	t.Run("WD-10_a_head_retry_of_a_task_that_moved_on_only_drops_its_timer", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		var err error
+		h.onLoop(func(ctx context.Context) {
+			err = h.s.fireHeadRetry(ctx, h.alpha(), store.Timer{TaskID: "a1", Kind: TimerHeadRetry},
+				model.Task{ID: "a1", State: model.TaskQueued}, nil)
+		})
+		if err != nil {
+			t.Errorf("fireHeadRetry = %v, want nil", err)
+		}
+	})
+	t.Run("WD-10_a_PR_without_a_stored_description_has_no_changed_description", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.prs = &livePR{title: titleBefore}
+		r.start()
+		var changed bool
+		r.onLoop(func(ctx context.Context) {
+			changed = r.s.descriptionChanged(ctx, r.alpha(), model.Run{TaskID: "a1"}, 7)
+		})
+		if changed {
+			t.Error("descriptionChanged = true, want false without a stored description")
+		}
+	})
+}
