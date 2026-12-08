@@ -69,6 +69,7 @@ func TestUnreadableStoreBranches(t *testing.T) {
 		timersQuery = "FROM timers"
 		qsQuery     = "FROM owner_questions"
 		dupsQuery   = "WHERE duplicate_of"
+		readTaskA1  = "read task a1"
 	)
 	for _, c := range []struct {
 		name  string
@@ -81,7 +82,7 @@ func TestUnreadableStoreBranches(t *testing.T) {
 		{"armed_timers_fail_arming_the_ci_holds", nil, timersQuery, 0,
 			func(h *harness, ctx context.Context) error { return h.s.armCIHolds(ctx, projAlpha) }, "read the armed timers"},
 		{"task_fails_its_reconcile", nil, taskQuery, 0,
-			func(h *harness, ctx context.Context) error { return h.s.reconcile(ctx, "a1") }, "read task a1"},
+			func(h *harness, ctx context.Context) error { return h.s.reconcile(ctx, "a1") }, readTaskA1},
 		{"runs_fail_a_cancel", nil, runsQuery, 0,
 			func(h *harness, ctx context.Context) error { return h.s.cancelled(ctx, h.alpha(), "a1") }, "runs of cancelled task a1"},
 		{"ready_tasks_fail_the_fix_lane_pick", addLaneTask, tasksQuery, 1,
@@ -99,7 +100,7 @@ func TestUnreadableStoreBranches(t *testing.T) {
 			func(h *harness, ctx context.Context) error { _, err := h.s.nextAutoAnswer(ctx); return err },
 			"read the open questions"},
 		{"task_fails_a_task_state_event", nil, taskQuery, 0,
-			storeEvent(model.Event{Type: model.EventTaskState, Project: projAlpha, TaskID: "a1"}), "read task a1"},
+			storeEvent(model.Event{Type: model.EventTaskState, Project: projAlpha, TaskID: "a1"}), readTaskA1},
 		{"holds_fail_a_hook_end_without_a_result_file", nil, holdsQuery, 0,
 			func(h *harness, ctx context.Context) error {
 				return h.s.hookEnded(ctx, mergeJob{p: h.alpha(), run: model.Run{ID: RunID("a1", 1), TaskID: "a1"}, pr: 7})
@@ -112,7 +113,7 @@ func TestUnreadableStoreBranches(t *testing.T) {
 				_, _, err := h.s.liveRun(ctx, "a1", RunID("a1", 1))
 				return err
 			},
-			"read task a1"},
+			readTaskA1},
 		{"armed_timers_fail_a_hold_set_event", nil, timersQuery, 0,
 			storeEvent(model.Event{Type: model.EventHoldSet, Project: projAlpha, TaskID: "a1"}), "read the armed timers"},
 		{"questions_fail_a_question_answered_event", nil, qsQuery, 0,

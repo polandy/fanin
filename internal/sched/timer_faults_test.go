@@ -35,8 +35,8 @@ func TestTimerFaultSweep(t *testing.T) {
 		name string
 		opt  func(*storeFault) store.Option
 	}{
-		{"unreadable_read", func(f *storeFault) store.Option { return store.WithReadHook(f.read) }},
-		{"unwritable_write", func(f *storeFault) store.Option { return store.WithWriteHook(f.write) }},
+		{faultRead, func(f *storeFault) store.Option { return store.WithReadHook(f.read) }},
+		{faultWrite, func(f *storeFault) store.Option { return store.WithWriteHook(f.write) }},
 	} {
 		for _, tc := range []struct {
 			name string

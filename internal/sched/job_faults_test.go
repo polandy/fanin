@@ -68,8 +68,8 @@ func TestJobFaultSweep(t *testing.T) {
 		name string
 		opt  func(*storeFault) store.Option
 	}{
-		{"unreadable_read", func(f *storeFault) store.Option { f.jobs, f.wholePass = true, true; return store.WithReadHook(f.read) }},
-		{"unwritable_write", func(f *storeFault) store.Option {
+		{faultRead, func(f *storeFault) store.Option { f.jobs, f.wholePass = true, true; return store.WithReadHook(f.read) }},
+		{faultWrite, func(f *storeFault) store.Option {
 			f.jobs, f.wholePass = true, true
 			return store.WithWriteHook(f.write)
 		}},

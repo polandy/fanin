@@ -12,6 +12,13 @@ import (
 )
 
 // errStoreFault is the store read or write a storeFault fails.
+// Fault sweep variants and the branch of the swept results.
+const (
+	faultRead   = "unreadable_read"
+	faultWrite  = "unwritable_write"
+	fixBranchA1 = "fix/a1"
+)
+
 var errStoreFault = errors.New("injected store fault")
 
 // storeFault fails the at-th store read or write the harness's loop makes while armed; calls off the loop pass.
@@ -212,8 +219,8 @@ func TestStoreFaultSweep(t *testing.T) {
 		name string
 		opt  func(*storeFault) store.Option
 	}{
-		{"unreadable_read", func(f *storeFault) store.Option { return store.WithReadHook(f.read) }},
-		{"unwritable_write", func(f *storeFault) store.Option { return store.WithWriteHook(f.write) }},
+		{faultRead, func(f *storeFault) store.Option { return store.WithReadHook(f.read) }},
+		{faultWrite, func(f *storeFault) store.Option { return store.WithWriteHook(f.write) }},
 	} {
 		t.Run("WD-8_each_"+c.name+"_of_an_event_step_is_retried_to_the_fixed_point", func(t *testing.T) {
 			f := &storeFault{t: t}
@@ -235,9 +242,9 @@ func TestStoreFaultSweep(t *testing.T) {
 
 // faultResults are the results a working owner run reports, one per shape the loop handles on report.
 var faultResults = []model.Result{
-	{Kind: model.ResultDonePR, PR: 7, Branch: "fix/a1"},
-	{Kind: model.ResultPushed, Branch: "fix/a1"},
-	{Kind: model.ResultCommitted, Branch: "fix/a1"},
+	{Kind: model.ResultDonePR, PR: 7, Branch: fixBranchA1},
+	{Kind: model.ResultPushed, Branch: fixBranchA1},
+	{Kind: model.ResultCommitted, Branch: fixBranchA1},
 	{Kind: model.ResultNothing, Text: "nothing to do"},
 	{Kind: model.ResultIssue, Issue: 12},
 	{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "which base?"},
@@ -344,8 +351,8 @@ func TestResultFaultSweep(t *testing.T) {
 		name string
 		opt  func(*storeFault) store.Option
 	}{
-		{"unreadable_read", func(f *storeFault) store.Option { return store.WithReadHook(f.read) }},
-		{"unwritable_write", func(f *storeFault) store.Option { return store.WithWriteHook(f.write) }},
+		{faultRead, func(f *storeFault) store.Option { return store.WithReadHook(f.read) }},
+		{faultWrite, func(f *storeFault) store.Option { return store.WithWriteHook(f.write) }},
 	} {
 		for _, rc := range append([]struct {
 			name string
