@@ -58,6 +58,7 @@ func (s *Scheduler) started(ctx context.Context, p config.Project, run model.Run
 		s.spawnFailed(ctx, p, run, err)
 		return
 	}
+	delete(s.netDown, run.TaskID)
 	run.Worker = model.Worker{Host: run.Worker.Host, Agent: h.Agent, Workspace: h.Workspace, Tab: h.Tab, Pane: h.Pane,
 		Runtime: h.Runtime}
 	now := s.d.Clock.Now()
@@ -97,6 +98,11 @@ func (s *Scheduler) spawnFailed(ctx context.Context, p config.Project, run model
 	if runtime.IsRefLockError(cause) && s.requeueLocked(ctx, p, run, cause) {
 		return
 	}
+	network := runtime.IsNetworkError(cause)
+	if network && s.retryNetwork(ctx, p, run, cause) {
+		return
+	}
+	delete(s.netDown, run.TaskID)
 	detail := fmt.Sprintf("%s%s: %v", SpawnFailedDetail, run.Worker.Agent, cause)
 	s.logFor(p.Name, run.TaskID, run.ID).ErrorContext(ctx, "sched: spawn failed", "agent", run.Worker.Agent,
 		"err", cause)
@@ -107,7 +113,7 @@ func (s *Scheduler) spawnFailed(ctx context.Context, p config.Project, run model
 		if err := tx.SetRunState(ctx, run.ID, model.RunFailed, detail); err != nil {
 			return err
 		}
-		return tx.SetTaskState(ctx, run.TaskID, model.TaskFailed, detail)
+		return tx.SetTaskStateRetryable(ctx, run.TaskID, model.TaskFailed, detail, network)
 	})
 	if err != nil {
 		s.fail(ctx, fmt.Errorf("sched: record the failed spawn of %s: %w", run.ID, err))

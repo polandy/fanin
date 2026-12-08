@@ -90,6 +90,10 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 	if err != nil {
 		return model.Task{}, false, err
 	}
+	backoff, err := s.backingOff(ctx, p.Name)
+	if err != nil {
+		return model.Task{}, false, err
+	}
 	overlap := s.overlapping(ctx, p, ready, open, fixes)
 	slices.SortStableFunc(ready, func(a, b model.Task) int {
 		return cmp.Or(model.CompareHead(a, b), boolOrder(overlap[a.ID])-boolOrder(overlap[b.ID]), model.CompareLane(a, b),
@@ -97,7 +101,7 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 	})
 	var ceiling model.TaskID
 	for _, t := range ready {
-		if _, ok := s.picking[t.ID]; ok {
+		if _, ok := s.picking[t.ID]; ok || backoff[t.ID] {
 			continue
 		}
 		if adm := model.Admit(t, open, limits(p), fixes[t.ID]); !adm.Admit {

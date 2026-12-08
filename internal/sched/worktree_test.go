@@ -18,7 +18,7 @@ import (
 	"github.com/polandy/fanin/internal/worktree"
 )
 
-var errRefLock = fmt.Errorf("prepare: %w", &runtime.ExitError{Argv: []string{"git", "fetch"}, Code: 1,
+var errRefLock = fmt.Errorf("prepare: %w", &runtime.ExitError{Argv: []string{gitBin, fetchCmd}, Code: 1,
 	StderrTail: "error: cannot lock ref 'refs/remotes/origin/main': is at a but expected b"})
 
 var errWorktree = errors.New("fatal: no space left on device")
