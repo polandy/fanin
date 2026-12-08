@@ -664,3 +664,25 @@ func TestHealthStoreDegradedOB28(t *testing.T) {
 		t.Errorf("health = %+v, want ok with no problems", got)
 	}
 }
+
+// see SCENARIOS FP-18: a dead loop makes health degraded and names it next to the store problems.
+func TestHealthDeadLoopFP18(t *testing.T) {
+	reg := NewRegistry()
+	RegisterBuiltins(reg)
+	h, err := New(Config{Source: nil, OwnerToken: ownerToken, Clock: clock.NewManual(t0), Registry: reg,
+		StoreProblems: func() []string { return []string{"wal over budget"} },
+		LoopProblems:  func() []string { return []string{"scheduler loop is not running: panic: boom"} }})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/health", nil))
+	var got wire.Health
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode %s: %v", rec.Body.String(), err)
+	}
+	want := []string{"scheduler loop is not running: panic: boom", "wal over budget"}
+	if got.Status != wire.StatusDegraded || !slices.Equal(got.Problems, want) {
+		t.Errorf("health = %+v, want degraded with %q", got, want)
+	}
+}
