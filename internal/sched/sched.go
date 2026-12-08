@@ -350,6 +350,7 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		wake, err := s.nextWake(ctx)
 		if err != nil {
 			s.fail(ctx, err)
+			wake = s.d.Clock.At(s.retryAt)
 		}
 		s.observeGates()
 		s.signalIdle()
