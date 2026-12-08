@@ -315,3 +315,31 @@ func (s *Scheduler) kindTimers(ctx context.Context, task model.TaskID, kinds []s
 	}
 	return out, nil
 }
+
+// readAgain serves a gate read asked for while run's was in flight: the newest run's when a fresh run superseded run,
+// else run's own unless its step was final.
+func (s *Scheduler) readAgain(ctx context.Context, p config.Project, run model.Run, pr int, final bool) error {
+	runs, err := s.d.Store.Runs(ctx, run.TaskID)
+	if err != nil {
+		return fmt.Errorf("sched: read the runs of %s: %w", run.TaskID, err)
+	}
+	if next, npr, ok := gatedPR(runs); ok && next.ID != run.ID {
+		return s.gateAgain(ctx, p, next, npr)
+	}
+	if final {
+		return nil
+	}
+	return s.gateTurn(ctx, p, run, pr)
+}
+
+// gateAgain reads the gate of pr again while the task still gates and its own merge is not in flight.
+func (s *Scheduler) gateAgain(ctx context.Context, p config.Project, run model.Run, pr int) error {
+	task, err := s.d.Store.Task(ctx, run.TaskID)
+	if err != nil {
+		return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
+	}
+	if task.State != model.TaskGating || s.inFlight(run.TaskID, model.LeaseMerge) {
+		return nil
+	}
+	return s.gateTurn(ctx, p, run, pr)
+}
