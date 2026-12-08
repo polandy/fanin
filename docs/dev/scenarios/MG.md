@@ -304,6 +304,7 @@ These scenarios cover how merges are serialised and what happens after one.
     (fanin-609); the watch queues no task of its own.
   - The next tick sees the active hold and opens no second one; the existing lift path lifts it and nudges the live
     workers to merge `origin/<base>`.
+  - A tick while the project's base read is still in flight re-arms the timer and starts no second read.
 - Source: owner task fanin-644 (duty 5). Test: `internal/sched/base_watch_test.go`. Mark: NEW.
 
 **MG-25**

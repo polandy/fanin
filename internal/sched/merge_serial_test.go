@@ -176,10 +176,19 @@ type fakeBaseCI struct {
 	answers []forge.BranchHead
 	err     error
 	reads   int
+	// started gets a value as a read begins and release, when set, holds each read until it is closed.
+	started chan struct{}
+	release chan struct{}
 }
 
 func (f *fakeBaseCI) BaseChecks(context.Context, config.Project) (forge.BranchHead, error) {
 	offLoop("BaseCI.BaseChecks")
+	if f.started != nil {
+		f.started <- struct{}{}
+	}
+	if f.release != nil {
+		<-f.release
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reads++

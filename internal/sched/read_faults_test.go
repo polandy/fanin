@@ -94,29 +94,37 @@ func faultedIdle(t *testing.T, f *storeFault, opt store.Option) *idleRig {
 	r := idleFixture(t, opt)
 	f.next, f.skip = r.wc.Hook, r.inWait.Load
 	r.fixedPoint()
-	wait := r.onWait
-	r.onWait = func() {
-		wait()
+	r.retryFaults(f)
+	r.unchecked.Store(true)
+	return r
+}
+
+// retryFaults makes the loop's waits disarm f: after its fault they move the clock past each pending retry and hold;
+// without wholePass f disarms at every wait.
+func (h *harness) retryFaults(f *storeFault) {
+	wait := h.onWait
+	h.onWait = func() {
+		if wait != nil {
+			wait()
+		}
 		if !f.armed.Load() {
 			return
 		}
 		if f.fired.Load() {
 			f.armed.Store(false)
-			due := r.s.retryAt
-			for _, at := range r.s.errHold {
+			due := h.s.retryAt
+			for _, at := range h.s.errHold {
 				if at.After(due) {
 					due = at
 				}
 			}
-			if d := due.Sub(r.clk.Now()); d > 0 {
-				r.clk.Advance(d)
+			if d := due.Sub(h.clk.Now()); d > 0 {
+				h.clk.Advance(d)
 			}
 		} else if !f.wholePass {
 			f.armed.Store(false)
 		}
 	}
-	r.unchecked.Store(true)
-	return r
 }
 
 // eventStep appends faultEvents, lets the step that reads them run under f armed at at, and waits until the loop
@@ -151,7 +159,7 @@ func faultEvents() []model.Event {
 	types := []model.EventType{model.EventProgress, model.EventFixDuplicate, model.EventOwnerGo, model.EventHoldSet,
 		model.EventHoldLifted, model.EventTaskCancelled, model.EventMerged, model.EventTaskResumed, model.EventScopeWidened,
 		model.EventQuestionAsked, model.EventQuestionAnswered, model.EventGateRetried, model.EventResultReported,
-		model.EventTokenUsage}
+		model.EventTokenUsage, model.EventTaskState, model.EventRunState}
 	tasks := []struct {
 		project string
 		id      model.TaskID
@@ -159,7 +167,11 @@ func faultEvents() []model.Event {
 	var out []model.Event
 	for _, tk := range tasks {
 		for _, typ := range types {
-			out = append(out, model.Event{Type: typ, Project: tk.project, TaskID: tk.id, RunID: RunID(tk.id, 1)})
+			ev := model.Event{Type: typ, Project: tk.project, TaskID: tk.id, RunID: RunID(tk.id, 1)}
+			if typ == model.EventTaskState {
+				ev.From, ev.To = model.TaskQueued, model.TaskRunning
+			}
+			out = append(out, ev)
 		}
 	}
 	return out
@@ -227,5 +239,64 @@ func TestStoreFaultSweep(t *testing.T) {
 			r.unchecked.Store(false)
 			r.fixedPoint()
 		})
+	}
+}
+
+// faultResults are the results a working owner run reports, one per shape the loop handles on report.
+var faultResults = []model.Result{
+	{Kind: model.ResultDonePR, PR: 7, Branch: "fix/a1"},
+	{Kind: model.ResultPushed, Branch: "fix/a1"},
+	{Kind: model.ResultCommitted, Branch: "fix/a1"},
+	{Kind: model.ResultNothing, Text: "nothing to do"},
+	{Kind: model.ResultIssue, Issue: 12},
+	{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "which base?"},
+	{Kind: model.ResultBlocked, Reason: model.ReasonVerifyRedOutsideDiff, Test: "internal/x/x_test.go:3", Text: "red"},
+}
+
+// resultUnder reports res for a fresh owner run with f armed at at, retries the failed step and returns the task's
+// state and the loop's store calls while armed.
+func resultUnder(t *testing.T, opt func(*storeFault) store.Option, res model.Result, at int64) (model.TaskState, int64) {
+	t.Helper()
+	h := newHarness(t, testConfig())
+	f := &storeFault{t: t, skip: h.inWait.Load}
+	h.storeOpts = append(h.storeOpts, opt(f))
+	h.reopen()
+	h.start()
+	run := h.startOwner("a1")
+	h.quiet()
+	h.unchecked.Store(true)
+	h.retryFaults(f)
+	f.arm(at)
+	h.report(run, res)
+	h.until(func() bool { return !f.armed.Load() })
+	h.quiet()
+	h.advance(ReconcileEvery)
+	state := h.task("a1").State
+	h.stop()
+	return state, f.calls.Load()
+}
+
+// see SCENARIOS WD-8
+func TestResultFaultSweep(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		opt  func(*storeFault) store.Option
+	}{
+		{"unreadable_read", func(f *storeFault) store.Option { return store.WithReadHook(f.read) }},
+		{"unwritable_write", func(f *storeFault) store.Option { return store.WithWriteHook(f.write) }},
+	} {
+		for _, res := range faultResults {
+			t.Run("WD-8_each_"+c.name+"_of_a_"+string(res.Kind)+string(res.Reason)+"_report_is_retried", func(t *testing.T) {
+				want, total := resultUnder(t, c.opt, res, 0)
+				if total == 0 {
+					t.Fatal("handling the report made no store call")
+				}
+				for at := int64(1); at <= total; at++ {
+					if got, _ := resultUnder(t, c.opt, res, at); got != want {
+						t.Errorf("fault at store call %d of %d: task ends %s, want %s as without a fault", at, total, got, want)
+					}
+				}
+			})
+		}
 	}
 }
