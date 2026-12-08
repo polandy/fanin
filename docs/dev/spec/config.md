@@ -285,3 +285,9 @@ and carry the origins by JSON pointer under `origins`. An unknown project is a u
 
 `make schema-check` (part of `make ci`) runs `go run ./internal/config/cmd/schemacheck config/examples`, which
 loads each directory it is given and exits 1 on the first error.
+
+## store_budget
+
+`store_budget` in `fanin.yaml` (not under `store`, which is the database path) sets the budgets of the database size
+alarm ([observability](observability.md#database-size-budget-scenarios-ob-27-to-ob-29), OB-28): `size_mb` (default
+500), `wal_mb` (default 64) and `growth_per_day_mb` (default 50), each an integer of at least 1. Restart class.

@@ -6,6 +6,9 @@ import "time"
 // StatusOK is the status of a healthy fanind.
 const StatusOK = "ok"
 
+// StatusDegraded is the status of a fanind that runs but reports problems, such as a database over its budget.
+const StatusDegraded = "degraded"
+
 // StatusUnchanged is the answer to a worker report identical to the run's last recorded result (SCENARIOS WD-18).
 const StatusUnchanged = "unchanged"
 
@@ -58,6 +61,8 @@ type Health struct {
 	Commit string `json:"commit"`
 	// ForgeTokens says per forge, by name, whether its token_env is set; the value never leaves the daemon.
 	ForgeTokens []ForgeToken `json:"forge_tokens,omitempty"`
+	// Problems says why Status is degraded.
+	Problems []string `json:"problems,omitempty"`
 }
 
 // ForgeToken is whether the daemon holds the token of one forge.

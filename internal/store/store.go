@@ -51,8 +51,10 @@ type Store struct {
 	db *sql.DB
 	// reader is a query-only connection the stats update derives on, so it never holds db (SCENARIOS SF-35).
 	reader *sql.DB
-	cache  *cacheConnector
-	clock  clock.Clock
+	// path is the database file.
+	path  string
+	cache *cacheConnector
+	clock clock.Clock
 	// readOnly is set by ReadOnly; Backup reads it.
 	readOnly bool
 	// cost answers the aliases and prices the ledger books with; nil is an empty table.
@@ -150,7 +152,7 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 		reader = sql.OpenDB(rc)
 		reader.SetMaxOpenConns(1)
 	}
-	s := &Store{db: db, reader: reader, cache: cache, clock: clk, readOnly: cfg.readOnly, cost: cfg.cost, writeHook: cfg.writeHook, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}, budget: newEventBudget()}
+	s := &Store{path: path, db: db, reader: reader, cache: cache, clock: clk, readOnly: cfg.readOnly, cost: cfg.cost, writeHook: cfg.writeHook, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}, budget: newEventBudget()}
 	if err := s.init(ctx, path, migrations, cfg.readOnly); err != nil {
 		return nil, errors.Join(err, s.Close())
 	}

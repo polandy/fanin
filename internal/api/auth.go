@@ -10,6 +10,8 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+const bearerPrefix = "Bearer "
+
 // credential is how a request proved who it is.
 type credential int
 

@@ -242,6 +242,7 @@ type faninFile struct {
 	TelemetryRetention Duration    `yaml:"telemetry_retention"`
 	SelfDeploy         *SelfDeploy `yaml:"self_deploy"`
 	EventRate          EventRate   `yaml:"event_rate"`
+	StoreBudget        StoreBudget `yaml:"store_budget"`
 }
 
 type hostsFile struct {
@@ -271,6 +272,9 @@ func (t tree) build() (Config, error) {
 		TelemetryRetention: cmp.Or(f.TelemetryRetention, Duration(model.DefaultTelemetryRetention)),
 		EventRate: EventRate{MaxPerType: cmp.Or(f.EventRate.MaxPerType, DefaultEventRateMax),
 			Window: cmp.Or(f.EventRate.Window, Duration(DefaultEventRateWindow))},
+		StoreBudget: StoreBudget{SizeMB: cmp.Or(f.StoreBudget.SizeMB, DefaultStoreSizeMB),
+			WALMB:          cmp.Or(f.StoreBudget.WALMB, DefaultStoreWALMB),
+			GrowthPerDayMB: cmp.Or(f.StoreBudget.GrowthPerDayMB, DefaultStoreGrowthDayMB)},
 		Hosts: map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
 	for i := range cfg.Prices {
 		cfg.Prices[i].From = strings.TrimSuffix(cfg.Prices[i].From, yamlMidnight)

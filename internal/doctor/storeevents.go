@@ -3,7 +3,6 @@ package doctor
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -19,16 +18,31 @@ const shownTypes = 8
 
 // storeEvents builds the store-events row: the size of the database with its journal and the events of the last
 // hour per type.
-func (d *doctor) storeEvents(st *store.Store, path string) Result {
-	size, err := dbSize(path)
+func (d *doctor) storeEvents(st *store.Store, _ string) Result {
+	ctx := context.Background()
+	size, err := st.Size(ctx)
 	if err != nil {
 		return Result{Check: CheckStoreEvents, Status: Fail, Detail: d.scrub(err.Error())}
 	}
-	rates, err := st.EventRates(context.Background(), clock.Real{}.Now().Add(-eventsWindow))
+	rates, err := st.EventRates(ctx, clock.Real{}.Now().Add(-eventsWindow))
 	if err != nil {
 		return Result{Check: CheckStoreEvents, Status: Fail, Detail: d.scrub(err.Error())}
 	}
-	parts := []string{"db " + humanBytes(size), "last hour:"}
+	tableBytes, hasBytes, err := st.TableBytes(ctx)
+	if err != nil {
+		return Result{Check: CheckStoreEvents, Status: Fail, Detail: d.scrub(err.Error())}
+	}
+	parts := []string{"db " + humanBytes(size.FileBytes()), "free " + humanBytes(size.FreeBytes()), "wal " + humanBytes(size.WALBytes), "rows"}
+	for _, table := range store.SizeTables {
+		parts = append(parts, fmt.Sprintf("%s %d", table, size.Rows[table]))
+	}
+	if hasBytes {
+		parts = append(parts, "bytes")
+		for _, table := range store.SizeTables {
+			parts = append(parts, table+" "+humanBytes(tableBytes[table]))
+		}
+	}
+	parts = append(parts, "last hour:")
 	if len(rates) == 0 {
 		parts = append(parts, "no events")
 	}
@@ -40,19 +54,6 @@ func (d *doctor) storeEvents(st *store.Store, path string) Result {
 		parts = append(parts, fmt.Sprintf("%s %d", r.Type, r.Count))
 	}
 	return Result{Check: CheckStoreEvents, Status: OK, Detail: strings.Join(parts, " ")}
-}
-
-// dbSize adds the database file and its write-ahead log; a missing log is no error.
-func dbSize(path string) (int64, error) {
-	fi, err := os.Stat(path)
-	if err != nil {
-		return 0, fmt.Errorf("size of %s: %w", path, err)
-	}
-	size := fi.Size()
-	if wal, err := os.Stat(path + "-wal"); err == nil {
-		size += wal.Size()
-	}
-	return size, nil
 }
 
 func humanBytes(n int64) string {

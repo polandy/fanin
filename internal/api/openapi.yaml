@@ -2628,6 +2628,11 @@ components:
           items:
             $ref: '#/components/schemas/ForgeToken'
           description: 'ForgeTokens says per forge, by name, whether its token_env is set; the value never leaves the daemon.'
+        problems:
+          type: array
+          items:
+            type: string
+          description: 'Problems says why Status is degraded.'
     Hold:
       type: object
       description: >-
