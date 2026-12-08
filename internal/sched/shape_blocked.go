@@ -20,6 +20,8 @@ const (
 	SuspectRepeats = 2
 	// VerifyRedNudges is how many verify_red_outside_diff reports of one task get a nudge; the next pauses it (BR-5).
 	VerifyRedNudges = 1
+	// SuspectFixExistsDetail is the suspect_test detail of a naming that an open task naming the test already covers.
+	SuspectFixExistsDetail = "no fix task queued: open task %s already names %s"
 	// SuspectFixTitle leads the title of the fix task a suspect test queues.
 	SuspectFixTitle = "fix(test): red outside the diff: "
 	// RestartResumeDetail leads the task_resumed detail of a task whose env_broken block fell in a daemon restart (BR-7).

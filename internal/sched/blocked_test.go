@@ -452,3 +452,51 @@ func TestBlockedOpenPredecessor(t *testing.T) {
 		r.until(r.taskIn("a1", model.TaskNeedsOwner))
 	})
 }
+
+// openNaming seeds a task of the given state whose title and text name suspectPath.
+func (h *harness) openNaming(id model.TaskID, state model.TaskState) {
+	h.t.Helper()
+	task := model.Task{ID: id, Shape: model.ShapePR, Title: "fix(test): stabilise " + suspectPath,
+		Prompt: "make " + suspectPath + " deterministic", OwnerTask: true}
+	h.addTask(task)
+	h.sql(`UPDATE tasks SET state = '` + string(state) + `' WHERE id = '` + string(id) + `'`)
+}
+
+func TestSuspectFixSkipsOpenNamingTask(t *testing.T) {
+	name := func(t *testing.T, existing model.TaskState) *mergeRig {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.start()
+		r.openNaming("x1", existing)
+		a1 := r.startPR("a1", "")
+		a2 := r.startPR("a2", "")
+		r.report(a1, verifyRed("12"))
+		r.nudgedWith(a1, 1)
+		r.report(a2, verifyRed("40"))
+		r.nudgedWith(a2, 1)
+		return r
+	}
+	for _, state := range []model.TaskState{model.TaskQueued, model.TaskRunning, model.TaskGating, model.TaskPaused} {
+		t.Run("BR-2_an_open_"+string(state)+"_task_naming_the_test_suppresses_the_fix_task", func(t *testing.T) {
+			r := name(t, state)
+			if got := r.fixTasks(); len(got) != 0 {
+				t.Errorf("fix tasks = %v, want none", got)
+			}
+			want := []string{suspectPath, fmt.Sprintf(SuspectFixExistsDetail, "x1", suspectPath)}
+			if got := r.events("a2", model.EventSuspectTest); !slices.Equal(got, want) {
+				t.Errorf("suspect_test events of a2 = %q, want %q", got, want)
+			}
+			if got := r.events("a2", model.EventSuspectWait); !slices.Equal(got, []string{suspectPath}) {
+				t.Errorf("suspect_wait events of a2 = %q, want one for %s", got, suspectPath)
+			}
+		})
+	}
+	for _, state := range []model.TaskState{model.TaskDone, model.TaskCanceled} {
+		t.Run("BR-2_a_"+string(state)+"_task_naming_the_test_does_not_suppress_the_fix_task", func(t *testing.T) {
+			r := name(t, state)
+			if got := r.fixTasks(); len(got) != 1 {
+				t.Errorf("fix tasks = %v, want one", got)
+			}
+		})
+	}
+}
