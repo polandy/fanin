@@ -104,6 +104,20 @@ func TestHeadGate(t *testing.T) {
 		r.wantGateStarts(2)
 	})
 
+	t.Run("GH-40_a_push_during_a_head_read_in_flight_is_read_again", func(t *testing.T) {
+		r, _ := pushedRig(t)
+		before := r.f.prReads()
+		r.f.mu.Lock()
+		r.advance(ReconcileEvery)
+		r.headSeen(projAlpha, headBranch)
+		r.f.mu.Unlock()
+		r.until(func() bool { return r.f.prReads()-before >= 2 })
+		r.quiet()
+		if got := r.f.prReads() - before; got != 2 {
+			t.Errorf("forge reads = %d, want 2: the poll and the read of the push that came during it", got)
+		}
+	})
+
 	t.Run("GH-40_a_push_of_another_branch_starts_nothing", func(t *testing.T) {
 		r, _ := pushedRig(t)
 		r.f.answer(headed(pendingPR(), "head2"))
