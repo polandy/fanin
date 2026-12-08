@@ -188,6 +188,7 @@ Settings, in a project file or under `defaults`:
 | `merge.policy` | `auto` \| `go` | `auto` | `auto` merges a green PR without the owner except a release PR (MG-13) and a guard loosening (QL-6); `go` turns every verdict that would merge on its own into a ready verdict for the owner's go (MG-12) |
 | `merge.auto_paths` | list of globs | none | under `go`, a PR whose changed files all match merges without the go; each entry is checked like `allowed_paths` (rule `glob-valid`) (MG-12) |
 | `merge.trailers` | list of strings | none | `Key: Value` lines (schema pattern `^[A-Za-z0-9-]+: \S.*$`) that end every squash commit body (MG-6) |
+| `merge.release_branches` | list of globs | none | head branches of release PRs besides `release-please--branches--*`; such a PR waits for the go (MG-13) |
 | `merge.head_only_checks` | list of strings | none | check names that judge only the head commit; a base red on these alone opens no ci hold and does not hold a merge (MG-8) |
 | `gate.github.watch_timeout` | duration | `30m` | length of one wait on pending checks, read every 30 s (GH-7) |
 | `gate.github.settle` | duration | `20s` | pause before the re-read once pending checks settled |

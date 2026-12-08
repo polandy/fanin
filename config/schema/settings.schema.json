@@ -130,6 +130,7 @@
             "conflict_runs": {"description": "fresh runs that merge the base into a PR the forge refuses to merge as not mergeable; after the last the owner is asked (MG-23)", "type": "integer", "minimum": 0, "maximum": 10, "default": 2},
             "auto_paths": {"description": "under policy go, a PR whose changed files all match these globs merges without the go (MG-12)", "type": "array", "items": {"type": "string"}},
             "trailers": {"description": "Key: Value lines that end every squash commit body (MG-6)", "type": "array", "items": {"type": "string", "pattern": "^[A-Za-z0-9-]+: \\S.*$"}},
+            "release_branches": {"description": "head-branch globs of release PRs besides release-please--branches--*; they wait for the owner's go (MG-13)", "type": "array", "items": {"type": "string"}},
             "head_only_checks": {"description": "checks that judge only the head commit; a base red on these alone holds no merge and opens no ci hold (MG-8)", "type": "array", "items": {"type": "string"}}
           }
         },
