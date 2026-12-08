@@ -55,7 +55,7 @@ func TestTimerFaultSweep(t *testing.T) {
 				if total == 0 {
 					t.Fatal("the timer made no store call")
 				}
-				for at := int64(1); at <= total; at++ {
+				for at := int64(1); at <= total; at += faultStride(total) {
 					if got := actUnder(t, tc.rig, c.opt, act, at, want).state; got != want {
 						t.Errorf("fault at store call %d of %d: task ends %s, want %s as without a fault", at, total, got, want)
 					}

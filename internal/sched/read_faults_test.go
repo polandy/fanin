@@ -21,6 +21,21 @@ const (
 
 var errStoreFault = errors.New("injected store fault")
 
+// faultRaceStride is the least step between the fault points a sweep visits under -race, which slows a sweep tenfold.
+const faultRaceStride = 16
+
+// faultRaceCases is the step between the report shapes the result sweep visits under -race.
+const faultRaceCases = 4
+
+// faultStride is the step between the fault points of a sweep over total store calls: each one; under -race the
+// first and one past the middle, at least faultRaceStride apart.
+func faultStride(total int64) int64 {
+	if raceDetector {
+		return max(faultRaceStride, total/2+1)
+	}
+	return 1
+}
+
 // storeFault fails the at-th store read or write the harness's loop makes while armed; calls off the loop pass.
 type storeFault struct {
 	t     *testing.T
@@ -195,7 +210,7 @@ func TestStoreFaultSweep(t *testing.T) {
 		if total == 0 {
 			t.Fatal("a reconcile pass read nothing from the store")
 		}
-		for at := int64(1); at <= total; at++ {
+		for at := int64(1); at <= total; at += faultStride(total) {
 			h.faultPass(f, at)
 		}
 		h.unchecked.Store(false)
@@ -210,7 +225,7 @@ func TestStoreFaultSweep(t *testing.T) {
 		r := faultedIdle(t, f, store.WithReadHook(f.read))
 		r.idleStep(f, 0)
 		total := f.calls.Load()
-		for at := int64(1); at <= total; at++ {
+		for at := int64(1); at <= total; at += faultStride(total) {
 			r.idleStep(f, at)
 		}
 		r.pass() // a fault can leave a run unwatched for the next pass to repair
@@ -233,7 +248,7 @@ func TestStoreFaultSweep(t *testing.T) {
 			if total == 0 {
 				t.Fatal("the event step made no store call")
 			}
-			for at := int64(1); at <= total; at++ {
+			for at := int64(1); at <= total; at += faultStride(total) {
 				r.eventStep(f, at)
 			}
 			r.pass() // a fault can leave a run unwatched for the next pass to repair
@@ -357,13 +372,16 @@ func TestResultFaultSweep(t *testing.T) {
 		{faultRead, func(f *storeFault) store.Option { return store.WithReadHook(f.read) }},
 		{faultWrite, func(f *storeFault) store.Option { return store.WithWriteHook(f.write) }},
 	} {
-		for _, rc := range append([]struct {
+		for i, rc := range append([]struct {
 			name string
 			rig  faultRig
 			res  model.Result
 		}{{"merged_done_pr", mergeFaultRig, donePR}, {"widened_done_pr", widenFaultRig, donePR}, {"reviewed_done_pr", reviewFaultRig, donePR},
 			{"arbitrated_done_pr", arbiterFaultRig, donePR}},
 			ownerResults()...) {
+			if raceDetector && i%faultRaceCases != 0 {
+				continue
+			}
 			res := rc.res
 			t.Run("WD-8_each_"+c.name+"_of_a_"+rc.name+"_report_is_retried", func(t *testing.T) {
 				base := resultUnder(t, rc.rig, c.opt, res, 0, "")
@@ -371,7 +389,7 @@ func TestResultFaultSweep(t *testing.T) {
 				if total == 0 {
 					t.Fatal("handling the report made no store call")
 				}
-				for at := int64(1); at <= total; at++ {
+				for at := int64(1); at <= total; at += faultStride(total) {
 					if got := resultUnder(t, rc.rig, c.opt, res, at, want).state; got != want {
 						t.Errorf("fault at store call %d of %d: task ends %s, want %s as without a fault", at, total, got, want)
 					}

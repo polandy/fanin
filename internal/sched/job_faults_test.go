@@ -84,7 +84,7 @@ func TestJobFaultSweep(t *testing.T) {
 				if total == 0 {
 					t.Fatal("the task made no store call off the loop")
 				}
-				for at := int64(1); at <= total; at++ {
+				for at := int64(1); at <= total; at += faultStride(total) {
 					// a lost hook end keeps the merge hold for the owner: the deploy state is unknown (fail closed)
 					if got := resultUnder(t, rc.rig, c.opt, donePR, at, want); got.state != want && !got.held {
 						t.Errorf("fault at job store call %d of %d: task ends %s with no hold, want %s as without a fault",
