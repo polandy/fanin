@@ -177,10 +177,14 @@ func (s *Scheduler) headSeen(ctx context.Context, p config.Project, id model.Tas
 		return nil
 	}
 	s.heads.moving[id] = sha
-	if run, err = s.headReport(ctx, p, run); err != nil {
-		return err
+	if run, err = s.headReport(ctx, p, run); err == nil {
+		err = s.headRead(ctx, p, run, pr, head)
 	}
-	return s.headRead(ctx, p, run, pr, head)
+	if err != nil {
+		// A failed start is no start: the next read of this head gates it.
+		delete(s.heads.moving, id)
+	}
+	return err
 }
 
 // headReport moves the working run whose PR head moved to reported, as a done_pr report would, and disarms its

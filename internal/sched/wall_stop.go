@@ -41,6 +41,9 @@ func runsUsed(n, limit int) string {
 // A run without a worktree or branch work closes plainly.
 func (s *Scheduler) closeSaving(ctx context.Context, p config.Project, run model.Run) {
 	task, err := s.d.Store.Task(ctx, run.TaskID)
+	if err != nil {
+		s.logFor(p.Name, run.TaskID, run.ID).ErrorContext(ctx, "sched: read the task of a paused run; its pane closes without saving its work", "err", err)
+	}
 	tree, hasTree := treeOf(p, task, run.Hint)
 	if err != nil || !hasTree || s.d.Branches == nil || s.closing[run.ID] {
 		s.closePane(ctx, p, run)
