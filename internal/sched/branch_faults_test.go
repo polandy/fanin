@@ -100,6 +100,10 @@ func TestUnreadableStoreBranches(t *testing.T) {
 			"read the open questions"},
 		{"task_fails_a_task_state_event", nil, taskQuery, 0,
 			storeEvent(model.Event{Type: model.EventTaskState, Project: projAlpha, TaskID: "a1"}), "read task a1"},
+		{"holds_fail_a_hook_end_without_a_result_file", nil, holdsQuery, 0,
+			func(h *harness, ctx context.Context) error {
+				return h.s.hookEnded(ctx, mergeJob{p: h.alpha(), run: model.Run{ID: RunID("a1", 1), TaskID: "a1"}, pr: 7})
+			}, "read the holds"},
 		{"armed_timers_fail_a_hold_set_event", nil, timersQuery, 0,
 			storeEvent(model.Event{Type: model.EventHoldSet, Project: projAlpha, TaskID: "a1"}), "read the armed timers"},
 		{"questions_fail_a_question_answered_event", nil, qsQuery, 0,
