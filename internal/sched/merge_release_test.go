@@ -13,6 +13,8 @@ import (
 
 const releasePRTitle = "chore(release): v1.2.0"
 
+const relBranch = "rel/0.7"
+
 // releaseRig is a policy rig whose PR heads the release-please branch.
 func releaseRig(t *testing.T, policy string, autoPaths []string) *mergeRig {
 	t.Helper()
@@ -35,8 +37,8 @@ func TestIsReleaseBranch(t *testing.T) {
 		{"chore/250-make-the-release-green", nil, false},
 		{"feat/release-notes", nil, false},
 		{"", nil, false},
-		{"rel/0.7", []string{"rel/*"}, true},
-		{"rel/0.7", nil, false},
+		{relBranch, []string{"rel/*"}, true},
+		{relBranch, nil, false},
 	} {
 		t.Run("MG-13_"+tc.branch, func(t *testing.T) {
 			p := config.Project{Merge: config.Merge{ReleaseBranches: tc.extra}}
@@ -81,6 +83,22 @@ func TestAutoMergeExceptions(t *testing.T) {
 		r.readyPR()
 		if diff := cmp.Diff([]string{ready}, r.verdicts(1)); diff != "" {
 			t.Errorf("verdicts (-want +got):\n%s", diff)
+		}
+		r.noMerge()
+	})
+	t.Run("MG-13_a_configured_release_branch_waits_for_the_go", func(t *testing.T) {
+		cfg := mergeConfig()
+		cfg.Projects[0].Merge.ReleaseBranches = []string{"rel/*"}
+		r := prRig(t, cfg)
+		r.f.files = []string{codeFile}
+		r.gates = &fakeGates{forge: r.f, kind: forge.KindGitHub}
+		pr := greenPR()
+		pr.HeadBranch = relBranch
+		r.f.prs = []forge.PR{pr}
+		r.start()
+		r.readyPR()
+		if got := r.verdicts(1); len(got) != 1 || !strings.HasSuffix(got[0], ReleaseNote) {
+			t.Errorf("verdicts = %q; want one ending in %q", got, ReleaseNote)
 		}
 		r.noMerge()
 	})
