@@ -163,3 +163,10 @@
   the old one) and one take and release of the project lock. Past that list it stays within a named bound of events
   and rows per task and hour (zero today); a failure names what it wrote beyond the list.
 - Source: `docs/dev/spec/store.md`. Test: `internal/sched/idle_pass_test.go`. Mark: CHANGES (new).
+
+**SQ-29**
+- A timer that is disarmed, after it fired or because it is no longer wanted, leaves no row in `timers`; only armed
+  timers are stored, so `ArmedTimers` and `DueTimers` read the same rows as before. A delete that fails rolls the
+  state change it rides in back. Migration 0063 deletes the disarmed rows an older store still holds and drops the
+  `disarmed_at` column.
+- Source: owner task fanin-741 (2026-12-08). Test: `internal/store/timer_delete_test.go`. Mark: CHANGES (new).
