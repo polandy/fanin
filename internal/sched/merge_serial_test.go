@@ -470,6 +470,30 @@ func TestMerge(t *testing.T) {
 		}
 	})
 
+	t.Run("MG-19_a_re-gate_that_finds_a_draft_merges_nothing_and_gates_again", func(t *testing.T) {
+		draft := greenPR()
+		draft.Draft = true
+		r := newMergeRig(t, mergeConfig())
+		r.f.prs = []forge.PR{greenPR(), greenPR(), draft, draft}
+		release := r.blockHook()
+		r.start()
+		r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
+		r.goMerge("a1")
+		r.await(r.hr.in)
+		r.goMerge("a2")
+		r.await(r.waits)
+		reads := r.f.prReads()
+		release()
+		r.until(func() bool { return r.f.prReads() >= reads+2 })
+		r.quiet()
+		if got := r.log.all(); slices.Contains(got, merged43) {
+			t.Fatalf("merges = %v, want no merge of the draft #43", got)
+		}
+		if got := r.task("a2").State; got != model.TaskGating {
+			t.Errorf("a2 = %s, want gating", got)
+		}
+	})
+
 	t.Run("MG-2_a_red_re-gate_nudges_instead_of_merging_and_the_next_green_merges", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.f.prs = []forge.PR{greenPR(), greenPR(), redPR(), greenPR()}
