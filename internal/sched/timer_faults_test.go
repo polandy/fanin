@@ -31,14 +31,14 @@ func lastRunConfig() config.Config {
 
 // see SCENARIOS WD-8
 func TestTimerFaultSweep(t *testing.T) {
-	for _, c := range []struct {
+	for i, c := range []struct {
 		name string
 		opt  func(*storeFault) store.Option
 	}{
 		{faultRead, func(f *storeFault) store.Option { return store.WithReadHook(f.read) }},
 		{faultWrite, func(f *storeFault) store.Option { return store.WithWriteHook(f.write) }},
 	} {
-		for _, tc := range []struct {
+		for j, tc := range []struct {
 			name string
 			rig  faultRig
 			wait time.Duration
@@ -48,6 +48,9 @@ func TestTimerFaultSweep(t *testing.T) {
 			{"last_run_timeout", silentRig(lastRunConfig, stallAfter), workerTimeout - stallAfter},
 			{"wall_handover", silentRig(wallConfig, 0), wallMax},
 		} {
+			if racedOut(i + j) {
+				continue
+			}
 			act := func(h *harness, _ model.Run) { h.advance(tc.wait) }
 			t.Run("WD-8_each_"+c.name+"_of_a_"+tc.name+"_is_retried", func(t *testing.T) {
 				base := actUnder(t, tc.rig, c.opt, act, 0, "")

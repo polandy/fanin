@@ -292,8 +292,8 @@ Notes on the targets:
   fresh database from one migrated template file instead of migrating per test, as `sched`'s harness does. Budget:
   every package at most half its run's timeout on a CI runner; the liveness property runs six fixed seeds. The
   store fault sweeps of `sched` (WD-8) fail every store call of a step, one fresh rig each, only without `-race`
-  (the `coverage` run); under `-race` a sweep visits two fault points per case and the result sweep every fourth
-  report shape (`faultStride`, `faultRaceCases`).
+  (the `coverage` run); under `-race` a sweep visits two fault points per case, and the result, step and timer
+  sweeps every fourth case (`faultStride`, `racedOut`).
 - **Test-time warning.** `test-shuffle`, `coverage` and `integration` run through `scripts/check-test-time.sh`,
   which prints a GitHub `::warning` (and a job-summary line) for each package past 75% of the run's timeout
   (`SHUFFLE_TIMEOUT` 120s, `COVERAGE_TIMEOUT` 300s, `INTEGRATION_TIMEOUT` 120s). It never fails the job: a

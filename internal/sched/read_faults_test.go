@@ -26,8 +26,11 @@ var errStoreFault = errors.New("injected store fault")
 // faultRaceStride is the least step between the fault points a sweep visits under -race, which slows a sweep tenfold.
 const faultRaceStride = 16
 
-// faultRaceCases is the step between the report shapes the result sweep visits under -race.
+// faultRaceCases is the step between the cases the result, step and timer sweeps visit under -race.
 const faultRaceCases = 4
+
+// racedOut reports whether a sweep leaves its i-th case to the run without -race.
+func racedOut(i int) bool { return raceDetector && i%faultRaceCases != 0 }
 
 // faultStride is the step between the fault points of a sweep over total store calls: each one; under -race the
 // first and one past the middle, at least faultRaceStride apart.
@@ -381,7 +384,7 @@ func TestResultFaultSweep(t *testing.T) {
 		}{{"merged_done_pr", mergeFaultRig, donePR}, {"widened_done_pr", widenFaultRig, donePR}, {"reviewed_done_pr", reviewFaultRig, donePR},
 			{"arbitrated_done_pr", arbiterFaultRig, donePR}},
 			ownerResults()...) {
-			if raceDetector && i%faultRaceCases != 0 {
+			if racedOut(i) {
 				continue
 			}
 			res := rc.res
