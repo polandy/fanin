@@ -270,3 +270,25 @@ func TestMetricsSuppressedSQ22(t *testing.T) {
 		t.Error("metrics list task_state as suppressed; want only observation types")
 	}
 }
+
+// see SCENARIOS OB-27: the size gauges and the row counts per table.
+func TestDBSizeMetricsOB27(t *testing.T) {
+	st := openStore(t)
+	size := store.Size{PageSize: 4096, PageCount: 10, FreelistCount: 3, WALBytes: 777, Rows: map[string]int64{"events": 42, "tasks": 2}}
+	rec := httptest.NewRecorder()
+	metrics.Handler(st, nil, metrics.WithDBSize(func() (store.Size, bool) { return size, true })).
+		ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	for _, want := range []string{"fanin_db_bytes 40960", "fanin_db_wal_bytes 777", "fanin_db_free_bytes 12288",
+		`fanin_db_rows{table="events"} 42`, `fanin_db_rows{table="tasks"} 2`} {
+		if !hasLine(body, want) {
+			t.Errorf("metrics lack %q:\n%s", want, body)
+		}
+	}
+	rec = httptest.NewRecorder()
+	metrics.Handler(st, nil, metrics.WithDBSize(func() (store.Size, bool) { return store.Size{}, false })).
+		ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if strings.Contains(rec.Body.String(), "fanin_db_bytes") {
+		t.Error("metrics show a size before the first sample; want none")
+	}
+}

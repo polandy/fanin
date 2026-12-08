@@ -59,6 +59,10 @@ telemetry_retention: 336h           # optional; how long heartbeats and headless
 event_rate:                         # optional; the alarm on a runaway event writer
   max_per_type: 1000                # events of one type per window that raise one owner notice (default 1000)
   window: 10m                       # the sliding window (default 10m)
+store_budget:                       # optional; the database size alarm
+  size_mb: 500                      # database file budget in MiB (default 500)
+  wal_mb: 64                        # WAL budget in MiB (default 64)
+  growth_per_day_mb: 50             # growth of file and WAL per day in MiB (default 50)
 defaults:                           # project settings every project inherits
   review_skill: /pr-review
 metrics:                            # optional
@@ -85,6 +89,12 @@ Besides this alarm, the store cuts the writer off by itself, with no key to set:
 type (such as `progress` or `queue_waiting`) for one task within a minute, it drops the rest, records one
 `event_suppressed` per type, task and minute, and sends the same notice. Events that carry state, such as
 `task_state`, `merged` or a hold, are never dropped.
+
+`store_budget` watches the size of the database (the key sits beside `store`, which stays the path). Every minute
+fanind measures the file, the WAL and the growth per day; one passing its budget raises one notice through the
+notify channel and makes `GET /api/v1/health` answer `degraded` with the number. The notice repeats at most once a
+day. Each value is a whole number of MiB, at least 1. Restart `fanind` after a change. What to do on the alarm:
+[Database size](operation.md#database-size).
 
 `drain_timeout` (default `40m`) bounds how long a stop of `fanind` waits for its reviews, gate reads, hooks and
 verify runs in flight before it cuts them (see [Stopping and draining](operation.md#stopping-and-draining)). It

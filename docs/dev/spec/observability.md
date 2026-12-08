@@ -175,6 +175,25 @@ The alarm only reports; the store's event write budget cuts the writer off (see
 from the scheduler, high priority with the key `event-rate/<suppressed type>` and the same dedup state, so a burst
 the watcher already reported is not reported twice.
 
+## Database size budget (scenarios OB-27 to OB-29)
+
+The database once grew from 50 MB to 1.6 GB, its WAL past 400 MB, unnoticed. `internal/dbsize` samples
+`Store.Size` every minute on the injected clock, on the store's reader connection: `PRAGMA page_size`, `page_count`,
+`freelist_count`, the WAL file size and `MAX(rowid)` of `events`, `timers`, `runs`, `ci_runs`, `telemetry` and
+`tasks` (an index-less b-tree end read; a test asserts no plan scans a table). `Store.TableBytes` reads `dbstat`
+per table, but it walks every page, so only `fanin doctor` calls it, and only when the driver build has the module.
+
+The sample feeds `fanin_db_bytes`, `fanin_db_wal_bytes`, `fanin_db_free_bytes` and `fanin_db_rows{table}` (absent
+until the first sample). Three budgets, set in `store_budget` ([config](config.md#store_budget)): the file, the
+WAL, and the growth of file plus WAL per day. Growth is extrapolated from the oldest sample within 24 hours, once
+the samples span ten minutes, so a runaway shows within hours.
+
+A crossed budget raises one high-priority owner notice (key `db-size/<size|wal|growth>`) and `GET /api/v1/health`
+answers `status: degraded` with `problems` naming the number and the budget. The notice repeats at most once a
+day while the budget stays crossed; it comes again at once after the number fell back under and crossed again. A
+failing `Size` is logged, listed as a problem in health, raises no budget notice and never stops the sampler or the
+scheduler.
+
 ## Telemetry and liveness (scenarios OB-15 to OB-17)
 
 Heartbeats, hook tool-call beats and headless token readings go to the `telemetry` table, not the event log
