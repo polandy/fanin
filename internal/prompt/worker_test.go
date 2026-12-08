@@ -204,3 +204,17 @@ func TestPRRulesInPrompt(t *testing.T) {
 		}
 	})
 }
+
+// TestScratchRule covers PM-7: every worker prompt carries the scratch rule.
+func TestScratchRule(t *testing.T) {
+	for _, n := range []Name{Worker, WorkerGitea} {
+		t.Run("PM-7_"+string(n)+"_prompt_names_the_scratch_rule", func(t *testing.T) {
+			out := mustRender(t, n, vars)
+			for _, want := range []string{"never chain `rm` or `cd`", "mktemp -d", "Never `rm -rf`"} {
+				if !strings.Contains(out, want) {
+					t.Errorf("%s prompt lacks %q", n, want)
+				}
+			}
+		})
+	}
+}

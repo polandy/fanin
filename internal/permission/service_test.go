@@ -147,6 +147,28 @@ func TestDecide(t *testing.T) {
 			t.Errorf("an owner approval is recorded by the question, not as %s: %+v", model.EventPermissionApproved, got)
 		}
 	})
+	t.Run("PM-8_unlisted_prompt_records_one_permission_asked_event", func(t *testing.T) {
+		e := newEnv(t, "Bash(git status*)")
+		ch := e.decideAsync(t, bash("rm -rf build"))
+		q := e.waitQuestion(t)
+		if evs := e.events(t, model.EventPermissionAsked); len(evs) != 1 || evs[0].Detail != "Bash: rm -rf build" ||
+			evs[0].TaskID != taskID || evs[0].RunID != runID {
+			t.Errorf("permission_asked events = %+v, want one for %q", evs, "Bash: rm -rf build")
+		}
+		if _, err := e.owner.Answer(t.Context(), taskID, "2", owner.Ref{QuestionID: q.ID}); err != nil {
+			t.Fatalf("Answer: %v", err)
+		}
+		<-ch
+	})
+	t.Run("PM-8_allowlisted_prompt_records_no_permission_asked_event", func(t *testing.T) {
+		e := newEnv(t, "Bash(git status*)")
+		if _, err := e.svc.Decide(t.Context(), runID, testToken, bash("git status -s")); err != nil {
+			t.Fatal(err)
+		}
+		if evs := e.events(t, model.EventPermissionAsked); len(evs) != 0 {
+			t.Errorf("permission_asked events = %+v, want none", evs)
+		}
+	})
 	t.Run("PM-4_owner_deny_is_a_deny_with_a_reason", func(t *testing.T) {
 		e := newEnv(t)
 		ch := e.decideAsync(t, faninmcp.Hook{Event: faninmcp.HookPermission, Tool: "Write", Input: "/etc/hosts"})
