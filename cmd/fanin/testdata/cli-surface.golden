@@ -94,6 +94,12 @@ cmd_task.go runTaskRelease: --drop-after string
 cmd_task.go runTaskRelease: --reason string
 cmd_task.go runTaskSupersede: --reason string
 cmd_task.go taskFlags: --project string
+cmd_task_edit.go runTaskEdit: --after value
+cmd_task_edit.go runTaskEdit: --model string
+cmd_task_edit.go runTaskEdit: --priority string
+cmd_task_edit.go runTaskEdit: --task string
+cmd_task_edit.go runTaskEdit: --task-file string
+cmd_task_edit.go runTaskEdit: --title string
 cmd_task_expedite.go runTaskExpedite: --force bool
 cmd_task_expedite.go runTaskExpedite: --reason string
 cmd_task_scope.go runTaskScope: --add value
