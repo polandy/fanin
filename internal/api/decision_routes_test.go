@@ -125,21 +125,24 @@ func TestDecisionRoutes(t *testing.T) {
 	})
 }
 
+// unknownDecision is an ID no decision has.
+const unknownDecision = "no-such-decision"
+
 // TestConfirmDecisionsRoute covers SCENARIOS OA-56: POST /api/v1/decisions/confirm with the ids the owner saw.
 func TestConfirmDecisionsRoute(t *testing.T) {
 	ctx := context.Background()
 	t.Run("OA-56_a_mixed_batch_answers_200_with_one_result_per_id", func(t *testing.T) {
 		c, _, id := newDecisionServer(t, nil)
-		if _, err := c.ConfirmDecision(ctx, "nope"); err == nil {
+		if _, err := c.ConfirmDecision(ctx, unknownDecision); err == nil {
 			t.Fatal("unknown id confirmed")
 		}
-		res, err := c.ConfirmDecisions(ctx, []string{id, "nope", id})
+		res, err := c.ConfirmDecisions(ctx, []string{id, unknownDecision, id})
 		if err != nil {
 			t.Fatalf("ConfirmDecisions: %v", err)
 		}
 		want := []wire.DecisionResult{
 			{ID: id, Status: wire.DecisionConfirmed},
-			{ID: "nope", Status: wire.DecisionNotFound},
+			{ID: unknownDecision, Status: wire.DecisionNotFound},
 			{ID: id, Status: wire.DecisionResolved},
 		}
 		if diff := cmp.Diff(want, stripDetail(res.Results)); diff != "" {
@@ -163,7 +166,7 @@ func TestConfirmDecisionsRoute(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer resp.Body.Close()
+		t.Cleanup(func() { _ = resp.Body.Close() })
 		if resp.StatusCode != http.StatusBadRequest {
 			t.Errorf("malformed body status = %d, want 400", resp.StatusCode)
 		}
@@ -174,7 +177,7 @@ func TestConfirmDecisionsRoute(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer resp.Body.Close()
+		t.Cleanup(func() { _ = resp.Body.Close() })
 		if resp.StatusCode != http.StatusUnauthorized {
 			t.Errorf("status without a token = %d, want 401", resp.StatusCode)
 		}
@@ -236,5 +239,21 @@ func TestDecideRoute(t *testing.T) {
 		}
 		_, err = c.Decide(ctx, in)
 		wantWorkerError(t, err, http.StatusInternalServerError, wire.CodeInternal)
+	})
+}
+
+// TestWebShipsAcceptAll checks the embedded web tree carries the Accept all action (SCENARIOS OA-57); the browser
+// test is scripts/render/accept-all.test.js.
+func TestWebShipsAcceptAll(t *testing.T) {
+	t.Run("OA-57_the_embedded_actions_post_the_shown_ids_to_the_batch_route", func(t *testing.T) {
+		b, err := webFS.ReadFile("web/actions.js")
+		if err != nil {
+			t.Fatalf("read embedded web/actions.js: %v", err)
+		}
+		for _, want := range []string{"Accept all (", "'/decisions/confirm'", "{ ids }"} {
+			if !strings.Contains(string(b), want) {
+				t.Errorf("embedded web/actions.js lacks %q", want)
+			}
+		}
 	})
 }

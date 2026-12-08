@@ -442,6 +442,17 @@ input, textarea, select { font-size: max(16px, 1rem); }
 .dq { font-weight: 600; }
 .dchose .pill { color: var(--fg); background: var(--line); }
 .dreview button { text-align: center; }
+.dbulk { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; margin: 0 0 .6rem; }
+.dbulk p { margin: 0; flex: 1 1 18rem; font-size: var(--fs-sec); }
+.acceptsheet { margin: auto; padding: 16px; max-width: min(28rem, calc(100vw - 32px)); color: var(--fg); background: var(--overlay); border: 1px solid var(--line); border-radius: 12px; }
+.acceptsheet::backdrop { background: rgba(10, 12, 16, .4); }
+.acceptsheet .accept-q { margin: 0 0 .4rem; font-weight: 600; }
+.acceptsheet .sheet-acts { display: flex; gap: 8px; margin-top: 12px; }
+.acceptsheet .sheet-acts button { flex: 1; text-align: center; }
+@media (max-width: 1099px) {
+  .acceptsheet { margin: auto 0 0; max-width: none; width: 100%; border-width: 1px 0 0; border-radius: 16px 16px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .acceptsheet .sheet-acts button { min-height: var(--target-main); }
+}
 @media (max-width: 600px) {
   .dreview { flex-direction: column; }
 }

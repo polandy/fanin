@@ -222,15 +222,15 @@ func TestConfirmDecisions(t *testing.T) {
 		if err := e.svc.ConfirmDecision(ctx, resolved); err != nil {
 			t.Fatal(err)
 		}
-		rs, err := e.svc.ConfirmDecisions(ctx, []string{open, resolved, "nope"})
+		rs, err := e.svc.ConfirmDecisions(ctx, []string{open, resolved, unknown})
 		if err != nil {
 			t.Fatalf("ConfirmDecisions: %v", err)
 		}
-		want := map[string]DecisionOutcome{open: DecisionConfirmedNow, resolved: DecisionAlreadyResolved, "nope": DecisionUnknown}
+		want := map[string]DecisionOutcome{open: DecisionConfirmedNow, resolved: DecisionAlreadyResolved, unknown: DecisionUnknown}
 		if diff := cmp.Diff(want, outcomes(rs)); diff != "" {
 			t.Errorf("outcomes mismatch (-want +got):\n%s", diff)
 		}
-		if len(rs) != 3 || rs[0].ID != open || rs[1].ID != resolved || rs[2].ID != "nope" {
+		if len(rs) != 3 || rs[0].ID != open || rs[1].ID != resolved || rs[2].ID != unknown {
 			t.Errorf("results = %+v, want the request order", rs)
 		}
 		if d := e.decision(t, open); d.State != model.DecisionConfirmed {
@@ -244,7 +244,7 @@ func TestConfirmDecisions(t *testing.T) {
 			t.Fatal(err)
 		}
 		before := e.reviewed(t)
-		if _, err := e.svc.ConfirmDecisions(ctx, []string{a, b, "nope"}); err != nil {
+		if _, err := e.svc.ConfirmDecisions(ctx, []string{a, b, unknown}); err != nil {
 			t.Fatal(err)
 		}
 		if got := e.reviewed(t) - before; got != 1 {

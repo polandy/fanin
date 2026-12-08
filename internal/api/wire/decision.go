@@ -32,3 +32,33 @@ type Decisions struct {
 type OverturnRequest struct {
 	Text string `json:"text"`
 }
+
+// The status of one decision in a ConfirmDecisionsResult.
+const (
+	DecisionConfirmed = "confirmed"
+	DecisionResolved  = "resolved"
+	DecisionNotFound  = "not_found"
+	DecisionFailed    = "failed"
+)
+
+// ConfirmDecisionsRequest is the body of POST /api/v1/decisions/confirm: the ids of the decisions the owner saw.
+type ConfirmDecisionsRequest struct {
+	IDs []string `json:"ids"`
+}
+
+// DecisionResult is what the batch confirm did with one id; Detail says why unless it was confirmed.
+type DecisionResult struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+	Detail string `json:"detail,omitempty"`
+}
+
+// ConfirmDecisionsResult is the answer to a batch confirm: one result per requested id in request order, and the
+// count of each status. A resolved, unknown or failed decision does not fail the request.
+type ConfirmDecisionsResult struct {
+	Results   []DecisionResult `json:"results"`
+	Confirmed int              `json:"confirmed"`
+	Resolved  int              `json:"resolved"`
+	NotFound  int              `json:"not_found"`
+	Failed    int              `json:"failed"`
+}

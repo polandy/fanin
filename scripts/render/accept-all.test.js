@@ -49,7 +49,7 @@ for (const [name, viewport] of [['desktop', DESKTOP], ['phone', PHONE]]) {
       await sheet.locator('.accept-go').click();
       await page.waitForFunction(() => document.querySelectorAll('#main .dsec.open .dcard').length === 0);
       assert.deepStrictEqual(daemon.posts.map((p) => [p.url, p.body]), [['/api/v1/decisions/confirm', { ids: ['d-1', 'd-2', 'd-3'] }]]);
-      assert.strictEqual(await page.locator('dialog.acceptsheet').count(), 0);
+      await page.locator('dialog.acceptsheet').waitFor({ state: 'detached' });
       assert.match(await page.locator(DONE).innerText(), /^3 decisions accepted$/);
       assert.strictEqual(await page.locator('#main button.accept-all').count(), 0);
       assert.strictEqual(await page.locator(viewport === PHONE.viewport ? '#tab-decisions .badge' : '#nav-decisions .badge').count(), 0, 'the badge drops with the list');
@@ -81,7 +81,7 @@ test('OA-57 Cancel sends nothing; a resolved or failed item is named in the summ
   await H.withPage(browser, daemon.base, { hash: '#decisions', ready: '#main .dcard', ...DESKTOP }, async ({ page }) => {
     await page.locator('#main button.accept-all').click();
     await page.locator('dialog.acceptsheet .accept-cancel').click();
-    assert.strictEqual(await page.locator('dialog.acceptsheet').count(), 0);
+    await page.locator('dialog.acceptsheet').waitFor({ state: 'detached' });
     assert.strictEqual(daemon.posts.length, 0);
     s.state.answer = { 'd-2': 'resolved', 'd-3': 'failed' };
     await page.locator('#main button.accept-all').click();
