@@ -166,6 +166,35 @@ paths:
                 $ref: '#/components/schemas/Decisions'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/decisions/confirm:
+    post:
+      summary: Confirm the open worker decisions the owner saw, in one step
+      description: >-
+        Confirms exactly the decisions named in ids, each as a single confirm (one decision_reviewed event each). One
+        result per id in request order: confirmed, resolved (already confirmed or overturned), not_found or error
+        (the write failed and the decision stays open). The request is 200 whatever the items' statuses; a decision
+        recorded after the owner's list is not touched.
+      operationId: post_decisions_confirm
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmDecisionsRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfirmDecisionsResult'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/decisions/{id}/confirm:
     post:
       summary: Confirm an open worker decision
@@ -3033,6 +3062,48 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Decision'
+    ConfirmDecisionsRequest:
+      type: object
+      description: >-
+        ConfirmDecisionsRequest is the body of POST /api/v1/decisions/confirm: the ids of the decisions the owner saw.
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
+    DecisionResult:
+      type: object
+      description: >-
+        DecisionResult is what the batch confirm did with one id; Detail says why unless it was confirmed.
+      required: [id, status]
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum: [confirmed, resolved, not_found, error]
+        detail:
+          type: string
+    ConfirmDecisionsResult:
+      type: object
+      description: >-
+        ConfirmDecisionsResult is the answer to a batch confirm: one result per requested id in request order, and the
+        count of each status. A resolved, unknown or failed decision does not fail the request.
+      required: [results, confirmed, resolved, not_found, failed]
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/DecisionResult'
+        confirmed:
+          type: integer
+        resolved:
+          type: integer
+        not_found:
+          type: integer
+        failed:
+          type: integer
     OverturnRequest:
       type: object
       description: >-

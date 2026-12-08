@@ -16,6 +16,9 @@ import (
 // shapeOverturn is the body of the overturn command.
 const shapeOverturn = `{"text": "<the correction>"}`
 
+// shapeConfirmDecisions is the body of the batch confirm.
+const shapeConfirmDecisions = `{"ids": ["<decision id>", ...]}`
+
 // Details of the decision commands' Ack.
 const (
 	detailConfirmed  = "confirmed"
@@ -34,6 +37,8 @@ type DecisionReview interface {
 	// RecentDecisions returns the newest limit decisions and every open one, with the count of all.
 	RecentDecisions(ctx context.Context, limit int) ([]model.Decision, int, error)
 	ConfirmDecision(ctx context.Context, id string) error
+	// ConfirmDecisions confirms exactly the decisions in ids and reports each one's outcome.
+	ConfirmDecisions(ctx context.Context, ids []string) ([]owner.DecisionResult, error)
 	OverturnDecision(ctx context.Context, id, text string) (owner.Overturn, error)
 }
 
@@ -103,6 +108,26 @@ func registerDecisions(r *Registry) {
 			})
 		}})
 	}
+	r.Add(Route{Pattern: "POST /api/v1/decisions/confirm", Handler: func(s *Server) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if s.cfg.Decisions == nil {
+				WriteError(w, http.StatusInternalServerError, wire.CodeInternal,
+					"fanind runs without the decision review; build api.Config with Decisions")
+				return
+			}
+			var req wire.ConfirmDecisionsRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				writeOwnerError(s, w, r, &bodyError{shape: shapeConfirmDecisions, err: err})
+				return
+			}
+			rs, err := s.cfg.Decisions.ConfirmDecisions(r.Context(), req.IDs)
+			if err != nil {
+				writeOwnerError(s, w, r, err)
+				return
+			}
+			WriteJSON(w, http.StatusOK, confirmDecisionsDTO(rs))
+		})
+	}})
 	review("POST /api/v1/decisions/{id}/confirm", func(s *Server, r *http.Request) (wire.Ack, error) {
 		return wire.Ack{Detail: detailConfirmed}, s.cfg.Decisions.ConfirmDecision(r.Context(), r.PathValue("id"))
 	})
@@ -123,6 +148,32 @@ func overturnDecision(s *Server, r *http.Request) (wire.Ack, error) {
 		return wire.Ack{Detail: detailFollowUp + string(res.FollowUp)}, nil
 	}
 	return wire.Ack{Detail: detailOverturned}, nil
+}
+
+// confirmDecisionsDTO counts the outcomes of a batch confirm next to the per-id results.
+func confirmDecisionsDTO(rs []owner.DecisionResult) wire.ConfirmDecisionsResult {
+	out := wire.ConfirmDecisionsResult{Results: make([]wire.DecisionResult, 0, len(rs))}
+	for _, r := range rs {
+		item := wire.DecisionResult{ID: r.ID, Status: wire.DecisionConfirmed}
+		switch r.Outcome {
+		case owner.DecisionConfirmedNow:
+			out.Confirmed++
+		case owner.DecisionAlreadyResolved:
+			item.Status = wire.DecisionResolved
+			out.Resolved++
+		case owner.DecisionUnknown:
+			item.Status = wire.DecisionNotFound
+			out.NotFound++
+		default:
+			item.Status = wire.DecisionFailed
+			out.Failed++
+		}
+		if r.Err != nil {
+			item.Detail = r.Err.Error()
+		}
+		out.Results = append(out.Results, item)
+	}
+	return out
 }
 
 func decisionDTO(d model.Decision) wire.Decision {
