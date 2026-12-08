@@ -19,14 +19,16 @@ const HeadUnreadableLog = "sched: PR head unreadable, no gate started"
 const HeadDetail = "PR head moved"
 
 // headState is what the loop keeps of PR heads: gated is the head of each task's last gate start, moving a head
-// move whose gate is on its way, polls a head read in flight, again a push that came during one.
+// move whose gate is on its way, polls a head read in flight, again a push that came during one, owed a run a
+// head move reported whose gate start failed.
 type headState struct {
-	gated, moving map[model.TaskID]string
-	polls, again  map[model.TaskID]bool
+	gated, moving      map[model.TaskID]string
+	polls, again, owed map[model.TaskID]bool
 }
 
 func newHeadState() headState {
-	return headState{gated: map[model.TaskID]string{}, moving: map[model.TaskID]string{}, polls: map[model.TaskID]bool{}, again: map[model.TaskID]bool{}}
+	return headState{gated: map[model.TaskID]string{}, moving: map[model.TaskID]string{}, polls: map[model.TaskID]bool{},
+		again: map[model.TaskID]bool{}, owed: map[model.TaskID]bool{}}
 }
 
 // headAt is the detail of a gate_started event: the PR and the head the turn starts on.
@@ -66,7 +68,7 @@ func (s *Scheduler) pushed(ctx context.Context, project, branch string) {
 			s.fail(ctx, fmt.Errorf("sched: push of %s: read the runs of %s: %w", branch, t.ID, err))
 			return
 		}
-		run, pr, ok := headTarget(t, runs)
+		run, pr, ok := headTarget(t, runs, s.heads.owed[t.ID])
 		if ok && (run.Branch == branch || t.Branch == branch) {
 			s.readHead(ctx, p, t.ID, run, pr)
 		}
@@ -80,15 +82,15 @@ func (s *Scheduler) pollHeads(ctx context.Context, pr progress) {
 		if !ok {
 			continue
 		}
-		if run, n, ok := headTarget(t, pr.runs[t.ID]); ok {
+		if run, n, ok := headTarget(t, pr.runs[t.ID], s.heads.owed[t.ID]); ok {
 			s.readHead(ctx, p, t.ID, run, n)
 		}
 	}
 }
 
 // headTarget is the run and PR whose head task t follows: a gating task, or a running one whose PR is known and
-// whose latest run works or was reported by a head move.
-func headTarget(t model.Task, runs []model.Run) (model.Run, int, bool) {
+// whose latest run works or was reported by a head move; owed says a head move reported it and its gate start failed.
+func headTarget(t model.Task, runs []model.Run, owed bool) (model.Run, int, bool) {
 	if t.Shape != model.ShapePR || (t.State != model.TaskRunning && t.State != model.TaskGating) {
 		return model.Run{}, 0, false
 	}
@@ -100,7 +102,7 @@ func headTarget(t model.Task, runs []model.Run) (model.Run, int, bool) {
 	case model.RunWorking, model.RunStalled:
 		return run, pr, true
 	case model.RunReported:
-		return run, pr, run.Result == nil
+		return run, pr, run.Result == nil || owed
 	}
 	return model.Run{}, 0, false
 }
@@ -157,7 +159,7 @@ func (s *Scheduler) headSeen(ctx context.Context, p config.Project, id model.Tas
 	if err != nil {
 		return fmt.Errorf("sched: read the runs of %s: %w", id, err)
 	}
-	run, n, ok := headTarget(task, runs)
+	run, n, ok := headTarget(task, runs, s.heads.owed[id])
 	sha := head.HeadSHA
 	if !ok || n != pr || sha == "" || sha == s.heads.gated[id] {
 		return nil
@@ -181,8 +183,9 @@ func (s *Scheduler) headSeen(ctx context.Context, p config.Project, id model.Tas
 		err = s.headRead(ctx, p, run, pr, head)
 	}
 	if err != nil {
-		// A failed start is no start: the next read of this head gates it.
+		// A failed start is no start: the next read of this head gates it, also when the run is reported by now.
 		delete(s.heads.moving, id)
+		s.heads.owed[id] = run.State == model.RunReported
 	}
 	return err
 }
@@ -270,6 +273,7 @@ func (s *Scheduler) startGate(ctx context.Context, p config.Project, run model.R
 		s.heads.gated[id] = sha
 	}
 	delete(s.heads.moving, id)
+	delete(s.heads.owed, id)
 	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.SetTaskState(ctx, id, model.TaskGating, GatingDetail+"#"+strconv.Itoa(pr)); err != nil {
 			return err
