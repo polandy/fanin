@@ -44,7 +44,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 **GH-7**
 - Given: PENDING.
 - Then: wait with `gh pr checks --watch` (at most 1800 s, 20 s settle), up to 12 waits, then
-  `RED: still … after 12 waits`. Network failures of the watch do not use up a wait (at most 6).
+  `RED: still … after 12 waits`. Network failures of the watch use up no wait (GH-57).
 - Source: `loop.sh:206-219`. Test: `loop.sh#1,#35`. Mark: CHANGES.
   fanin polls through `timers` every 30 s within each wait; the limits become config.
 
@@ -494,3 +494,15 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Source: owner task fanin-733 (a GitHub Actions outage set a stop hold the owner had to lift by hand). Test:
   `internal/forge/health_test.go`, `internal/forge/github/workflows_test.go`, `internal/gate/outage_test.go`,
   `internal/sched/outage_test.go`, `cmd/fanind/outage_test.go`. Mark: NEW.
+
+**GH-57**
+- Given: a gating task whose forge reads fail with a network failure (`forge.ErrNetwork`: connection refused, DNS,
+  timeout, 5xx), before or during a wait on pending checks.
+- Then: the failure is transient. The task stays gating; the gate reads again on `gate_retry` with backoff from 60 s,
+  doubling, capped at 10 min, and the failures use up neither a wait (GH-7) nor a read error (GH-6). The first good
+  read clears the outage and the gate goes on to its real verdict, with no question. An outage that lasts
+  `gate.network_outage` (default 2 h) from its first failure ends the gate `gate unreachable` and asks the owner once,
+  a retryable question with `retry gate` recommended. A read refused as `forge.ErrAuth` or `forge.ErrNotFound` asks at
+  once.
+- Source: owner task fanin-760 (honeycomb-260: a short api.github.com outage sent a healthy PR to needs_owner with
+  `cancel` recommended). Test: `internal/gate/wait_test.go`, `internal/sched/network_outage_test.go`. Mark: NEW.

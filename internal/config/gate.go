@@ -38,6 +38,8 @@ type Gate struct {
 	// OwnerPathsFile is the repo file, read from the base branch, listing the paths whose change needs the owner's go
 	// (QL-16).
 	OwnerPathsFile string `yaml:"owner_paths_file,omitempty"`
+	// NetworkOutage bounds how long the gate waits out a forge network outage before it asks the owner (GH-57).
+	NetworkOutage Duration `yaml:"network_outage"`
 }
 
 // GitHubGate are the pending-check limits of a GitHub gate (GH-7).
@@ -47,9 +49,8 @@ type GitHubGate struct {
 	// AdvisoryWait bounds how long a pending check outside RequiredChecks holds the gate.
 	AdvisoryWait Duration `yaml:"advisory_wait"`
 	// RequiredWait bounds how long a required check absent on the head holds the gate before it never started.
-	RequiredWait     Duration `yaml:"required_wait"`
-	MaxWaits         int      `yaml:"max_waits"`
-	MaxWatchFailures int      `yaml:"max_watch_failures"`
+	RequiredWait Duration `yaml:"required_wait"`
+	MaxWaits     int      `yaml:"max_waits"`
 	// StatusURL is the forge's public Statuspage components endpoint a forge CI outage polls (GH-56).
 	StatusURL string `yaml:"status_url"`
 	// StatusComponent is the component of StatusURL that says whether CI runs.

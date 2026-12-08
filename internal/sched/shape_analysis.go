@@ -295,7 +295,7 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 	case step.Err == nil && s.reviewable(run.TaskID, step.Result):
 		return s.catchUpThenReview(ctx, p, run, task, pr, step.Result.Head)
 	case step.Err != nil:
-		return s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+step.Err.Error())
+		return s.askOwnerErr(ctx, p, run, step.Err, GateErrorDetail+ref+": "+step.Err.Error())
 	case task.Shape == model.ShapePR:
 		return s.gatedPR(ctx, p, run, task, greenVerdict(target, step.Result), step.Result, files, filesErr)
 	case step.Result.Cause == gate.CauseUnposted:

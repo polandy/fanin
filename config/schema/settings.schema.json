@@ -157,13 +157,13 @@
                 "advisory_wait": {"description": "longest wait on a pending check that required_checks does not list", "$ref": "#/$defs/duration", "default": "20m"},
                 "required_wait": {"description": "longest wait on a required check that has not started on the head", "$ref": "#/$defs/duration", "default": "15m"},
                 "max_waits": {"description": "pending waits before RED", "type": "integer", "minimum": 1, "default": 12},
-                "max_watch_failures": {"description": "failed waits that do not use up a wait", "type": "integer", "minimum": 0, "default": 6},
                 "status_url": {"description": "the forge's public Statuspage components endpoint, polled during a forge CI outage (GH-56)", "type": "string", "pattern": "^https?://", "default": "https://www.githubstatus.com/api/v2/components.json"},
                 "status_component": {"description": "the component of status_url whose status says whether CI runs (GH-56)", "type": "string", "minLength": 1, "default": "Actions"},
                 "status_interval": {"description": "how often a forge CI outage polls status_url (GH-56)", "$ref": "#/$defs/duration", "default": "5m"}
               }
             },
             "required_checks": {"description": "check names every PR head must post; one that never starts ends the gate RED", "type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+            "network_outage": {"description": "longest forge network outage (refused, DNS, timeout, 5xx) the gate waits out with capped backoff before it asks the owner (GH-57)", "$ref": "#/$defs/duration", "default": "2h"},
             "review_parallel": {"description": "GitHub: start the review of a head with its gate turn, in parallel with CI; false reviews only after green CI (GH-44, GH-48)", "type": "boolean", "default": true},
             "owner_paths_file": {"description": "repo-relative file, read from the base branch, listing the globs whose change needs the owner's go; a change to the file itself needs it too (QL-16)", "type": "string", "minLength": 1, "pattern": "^(?:[^/\\\\.][^/\\\\]*|\\.[^/\\\\.][^/\\\\]*|\\.\\.[^/\\\\]+)(?:/(?:[^/\\\\.][^/\\\\]*|\\.[^/\\\\.][^/\\\\]*|\\.\\.[^/\\\\]+))*$"},
             "gitea": {
