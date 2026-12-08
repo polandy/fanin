@@ -290,7 +290,7 @@ load with the key, the value and the fix. `fanin config effective <project>` sho
 The key is separate from `verify`, the list of fast steps behind `fanin_verify`.
 
 What a verify skill may run: the run reads the repo, writes and edits files in the worktree and in its evidence
-directory (`runs/<run>/evidence/`, added as a working directory), runs its own helper scripts below
+directory (`runs/<run>/evidence/<attempt>/`, added as a working directory), runs its own helper scripts below
 `.claude/skills/<skill>/` (`bash .claude/skills/<skill>/scripts/start.sh` or the script directly), the git read
 commands (`status`, `diff`, `log`, `show`), and `make`, `go`, `npm`, `npx`, `node`, `curl`, `sha256sum`, `mkdir`,
 `ls`, `cat` and `sleep`. It may never run `rm`, `gh`, `sudo`, `kill`/`pkill` or a git write. Put any other tool

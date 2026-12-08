@@ -301,7 +301,9 @@ scheduler's rules are in the model and sched specs of the fanin repository.
   a `fanin/verify` verdict when the PR changes a file matching the project's `verify_run.required_for`, a
   `fanin/review` verdict on the PR head and a mergeable PR, in that order. fanind runs the verify itself, in the
   background and outside the worker slots; a run that cannot end is tried again, and the third failure on one head
-  asks you. A failed verify sends the worker a verify nudge with the findings and the evidence directory, and it counts
+  asks you. Each attempt writes its own directory, so a retry (also your "retry gate") never trips over an earlier
+  verdict; should fanind ever find an attempt directory already used, that is fanin's bug: it logs the error, counts
+  no attempt, sets no hold and tries again on the next gate tick. A failed verify sends the worker a verify nudge with the findings and the evidence directory, and it counts
   as a fix round. A verify that ends `skill_broken` (the skill failed, not the head) nudges nobody: fanind queues one
   maintenance task for the skill and asks you once. A verify the run's permissions refused a call (see
   [Verify run](configuration.md#verify-run)) is fanin's config error, not the skill's: it is not retried, the task
@@ -645,10 +647,13 @@ page updates live. A refused command stays on screen, at the question or in the 
 ### Verify evidence
 
 The task page has an Evidence section when the task has verify runs: the verdict, the reasons, the features the verify
-drove, its screenshots and terminal captures and its side effects, newest head first. "This verify is older than the
-head" means the PR moved on after that run. The stage bar shows `verify` between running and gating. The same data is
-`GET /api/v1/tasks/<id>/evidence`; the files are served only when the run's manifest lists them. The forge sees only
-the status `fanin/verify` with a short line and a link; screenshots and captures stay in fanin.
+drove, its screenshots and terminal captures and its side effects, newest head first, one entry per verify attempt
+("run 2, attempt 3"). Each attempt keeps its evidence on the control host in `<store dir>/runs/<run>/evidence/<n>/`
+(n = 1, 2, ...); fanind never reuses or deletes an earlier attempt's directory, so every attempt stays listed and
+served. Evidence from before attempts sits directly in `runs/<run>/evidence/` and is shown without an attempt. "This
+verify is older than the head" means the PR moved on after that run. The stage bar shows `verify` between running and
+gating. The same data is `GET /api/v1/tasks/<id>/evidence`; the files are served only when the attempt's manifest
+lists them. The forge sees only the status `fanin/verify` with a short line; screenshots and captures stay in fanin.
 
 ### Web sign-in
 

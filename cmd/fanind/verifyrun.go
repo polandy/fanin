@@ -14,7 +14,7 @@ import (
 	"github.com/polandy/fanin/internal/verify"
 )
 
-// evidenceDir is the directory of a run's verify evidence below its run directory.
+// evidenceDir is the directory of a run's verify evidence below its run directory; each attempt has its own below it.
 const evidenceDir = "evidence"
 
 // verifyRuns is the scheduler's verify seam: verify.Verifier with the project's verify_run settings (SCENARIOS VF-10).
@@ -71,7 +71,11 @@ func (v *verifyRuns) Verify(ctx context.Context, p config.Project, run model.Run
 		Evidence: dir}, nil
 }
 
-// attemptDir is the evidence directory of the next verify attempt of run.
+// attemptDir creates the evidence directory of the next verify attempt of run (SCENARIOS VF-47).
 func (v *verifyRuns) attemptDir(run model.RunID) (string, error) {
-	return filepath.Join(v.runsDir, string(run), evidenceDir), nil
+	dir, err := verify.NewAttempt(filepath.Join(v.runsDir, string(run), evidenceDir))
+	if err != nil {
+		return "", fmt.Errorf("fanind: verify attempt of run %s: %w", run, err)
+	}
+	return dir, nil
 }
