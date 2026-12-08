@@ -279,6 +279,7 @@ func newMergeRig(t *testing.T, cfg config.Config) *mergeRig {
 
 // greenHeads reads the heads of every green gate verdict recorded for pr.
 func (r *mergeRig) greenHeads(pr int) []string {
+	defer inFake()()
 	evs, err := r.st.EventsAfter(context.Background(), 0, 1<<20)
 	if err != nil {
 		return []string{"unreadable: " + err.Error()}

@@ -1,0 +1,90 @@
+package sched
+
+import (
+	"bytes"
+	"regexp"
+	"runtime"
+	"strconv"
+	"sync"
+	"testing"
+
+	"github.com/polandy/fanin/internal/store"
+)
+
+// createdIn is the trailer of a goroutine stack that names the goroutine that started it.
+var createdIn = regexp.MustCompile(`created by .* in goroutine ([0-9]+)\n`)
+
+// fakeGoroutines holds the goroutines inside a fake's own store read, which no fault counts.
+var fakeGoroutines sync.Map
+
+// inFake marks the current goroutine as inside a fake until the returned func runs.
+func inFake() func() {
+	id := goroutineID()
+	fakeGoroutines.Store(id, true)
+	return func() { fakeGoroutines.Delete(id) }
+}
+
+// counts reports whether the current goroutine makes the calls f counts: the loop's own, or with jobs a goroutine
+// the loop started.
+func (f *storeFault) counts() bool {
+	id := goroutineID()
+	if _, ok := fakeGoroutines.Load(id); ok {
+		return false
+	}
+	if f.jobs {
+		id = parentID()
+	}
+	v, ok := loopGoroutines.Load(id)
+	return ok && v == errorReporter(f.t)
+}
+
+// parentID is the ID of the goroutine that started the current one, 0 for none.
+func parentID() uint64 {
+	buf := make([]byte, 1<<14)
+	for {
+		n := runtime.Stack(buf, false)
+		if n < len(buf) {
+			buf = buf[:n]
+			break
+		}
+		buf = make([]byte, 2*len(buf))
+	}
+	m := createdIn.FindAllSubmatch(append(bytes.TrimSpace(buf), '\n'), -1)
+	if len(m) == 0 {
+		return 0
+	}
+	id, err := strconv.ParseUint(string(m[len(m)-1][1]), 10, 64)
+	if err != nil {
+		panic("sched test: unreadable goroutine trailer: " + err.Error())
+	}
+	return id
+}
+
+// see SCENARIOS WD-8
+func TestJobFaultSweep(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		opt  func(*storeFault) store.Option
+	}{
+		{"unreadable_read", func(f *storeFault) store.Option { f.jobs, f.wholePass = true, true; return store.WithReadHook(f.read) }},
+		{"unwritable_write", func(f *storeFault) store.Option {
+			f.jobs, f.wholePass = true, true
+			return store.WithWriteHook(f.write)
+		}},
+	} {
+		t.Run("WD-8_each_"+c.name+"_of_a_merge_job_is_retried", func(t *testing.T) {
+			base := resultUnder(t, mergeFaultRig, c.opt, donePR, 0, "")
+			want, total := base.state, base.calls
+			if total == 0 {
+				t.Fatal("the merge made no store call off the loop")
+			}
+			for at := int64(1); at <= total; at++ {
+				// a lost hook end keeps the merge hold for the owner: the deploy state is unknown (fail closed)
+				if got := resultUnder(t, mergeFaultRig, c.opt, donePR, at, want); got.state != want && !got.held {
+					t.Errorf("fault at job store call %d of %d: task ends %s with no hold, want %s as without a fault",
+						at, total, got.state, want)
+				}
+			}
+		})
+	}
+}

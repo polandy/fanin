@@ -30,6 +30,8 @@ type storeFault struct {
 	wholePass bool
 	// past reports that the loop handled the step under test; until then a wait keeps f armed.
 	past func() bool
+	// jobs counts the calls of the loop's background jobs instead of the loop's own.
+	jobs bool
 }
 
 // onLoop counts a call of the harness's loop while armed and fails the at-th.
@@ -37,7 +39,7 @@ func (f *storeFault) onLoop() error {
 	if !f.armed.Load() || (f.skip != nil && f.skip()) {
 		return nil
 	}
-	if v, ok := loopGoroutines.Load(goroutineID()); !ok || v != errorReporter(f.t) {
+	if !f.counts() {
 		return nil
 	}
 	if f.calls.Add(1) == f.at.Load() {
@@ -109,7 +111,7 @@ func (h *harness) retryFaults(f *storeFault) {
 		if wait != nil {
 			wait()
 		}
-		if !f.armed.Load() {
+		if !f.fired.Load() && !f.armed.Load() {
 			return
 		}
 		if f.fired.Load() {
@@ -257,6 +259,13 @@ var faultResults = []model.Result{
 	{Kind: model.ResultBlocked, Reason: model.ReasonEnvBroken, Text: "no go toolchain"},
 }
 
+// faultEnd is how a run under a fault ended: the task's state, the store calls counted and whether a hold is open.
+type faultEnd struct {
+	state model.TaskState
+	calls int64
+	held  bool
+}
+
 // faultRig builds a harness whose loop is not started yet and returns it with the call that starts the run a1.
 type faultRig func(t *testing.T) (*harness, func() model.Run)
 
@@ -278,7 +287,7 @@ const settlePasses = 24
 // resultUnder reports res for a fresh run of rig with f armed at at, retries the failed step and returns the task's
 // state, once it is want (an empty want: terminal) or after settlePasses periods, and the loop's store calls while armed.
 func resultUnder(t *testing.T, rig faultRig, opt func(*storeFault) store.Option, res model.Result, at int64,
-	want model.TaskState) (model.TaskState, int64) {
+	want model.TaskState) faultEnd {
 	t.Helper()
 	h, begin := rig(t)
 	f := &storeFault{t: t, skip: h.inWait.Load}
@@ -294,7 +303,9 @@ func resultUnder(t *testing.T, rig faultRig, opt func(*storeFault) store.Option,
 	f.past = func() bool { return h.cursor.Load() > before }
 	f.arm(at)
 	h.report(run, res)
-	h.until(func() bool { return !f.armed.Load() })
+	if !f.jobs {
+		h.until(func() bool { return !f.armed.Load() })
+	}
 	h.quiet()
 	h.advance(ReconcileEvery)
 	h.advance(ReconcileEvery)
@@ -303,8 +314,13 @@ func resultUnder(t *testing.T, rig faultRig, opt func(*storeFault) store.Option,
 		h.advance(ReconcileEvery)
 		state = h.task("a1").State
 	}
+	f.armed.Store(false)
+	holds, err := h.st.Holds(context.Background(), projAlpha)
+	if err != nil {
+		t.Fatalf("read the holds of %s: %v", projAlpha, err)
+	}
 	h.stop()
-	return state, f.calls.Load()
+	return faultEnd{state: state, calls: f.calls.Load(), held: len(holds) > 0}
 }
 
 // ownerResults pairs each of faultResults with the plain owner rig.
@@ -344,12 +360,13 @@ func TestResultFaultSweep(t *testing.T) {
 		}{{"merged_done_pr", mergeFaultRig, donePR}}, ownerResults()...) {
 			res := rc.res
 			t.Run("WD-8_each_"+c.name+"_of_a_"+rc.name+"_report_is_retried", func(t *testing.T) {
-				want, total := resultUnder(t, rc.rig, c.opt, res, 0, "")
+				base := resultUnder(t, rc.rig, c.opt, res, 0, "")
+				want, total := base.state, base.calls
 				if total == 0 {
 					t.Fatal("handling the report made no store call")
 				}
 				for at := int64(1); at <= total; at++ {
-					if got, _ := resultUnder(t, rc.rig, c.opt, res, at, want); got != want {
+					if got := resultUnder(t, rc.rig, c.opt, res, at, want).state; got != want {
 						t.Errorf("fault at store call %d of %d: task ends %s, want %s as without a fault", at, total, got, want)
 					}
 				}
