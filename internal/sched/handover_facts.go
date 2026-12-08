@@ -18,19 +18,28 @@ import (
 // saveWork commits and pushes the uncommitted work of the spent run, stopped before, and notes it as open
 // (SCENARIOS AW-36); a failed save is noted and logged and never holds the handover.
 func (s *Scheduler) saveWork(ctx context.Context, p config.Project, run model.Run, tree string, ho *prompt.Handover) {
-	if s.d.Branches == nil {
-		ho.Open = append(ho.Open, fmt.Sprintf(openUnsaved, ErrNoBranchWork))
-		return
-	}
-	hash, err := s.d.Branches.Save(ctx, p, tree, ho.Branch, fmt.Sprintf(wipMessage, run.Number))
+	hash, err := s.saveBranch(ctx, p, run, tree, ho.Branch)
 	switch {
 	case err != nil:
-		s.logFor(p.Name, run.TaskID, run.ID).ErrorContext(ctx, "sched: cannot save the spent run's work",
-			"worktree", tree, "branch", ho.Branch, "err", err)
 		ho.Open = append(ho.Open, fmt.Sprintf(openUnsaved, err))
 	case hash != "":
 		ho.Open = append(ho.Open, savedNote(hash, ho.Branch))
 	}
+}
+
+// saveBranch commits the uncommitted work of the stopped run in tree and pushes its commits to branch; it returns
+// the new commit, and a failed save is logged.
+func (s *Scheduler) saveBranch(ctx context.Context, p config.Project, run model.Run, tree, branch string) (string,
+	error) {
+	if s.d.Branches == nil {
+		return "", ErrNoBranchWork
+	}
+	hash, err := s.d.Branches.Save(ctx, p, tree, branch, fmt.Sprintf(wipMessage, run.Number))
+	if err != nil {
+		s.logFor(p.Name, run.TaskID, run.ID).ErrorContext(ctx, "sched: cannot save the spent run's work",
+			"worktree", tree, "branch", branch, "err", err)
+	}
+	return hash, err
 }
 
 // branchFacts reads the branch's commits, the PR with its checks and a red review's text into ho (SCENARIOS

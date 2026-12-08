@@ -248,9 +248,9 @@ func nudgePhase(name prompt.Name, roundsBefore, roundsAfter int) (model.Phase, s
 	return model.PhaseNudge, string(name)
 }
 
-// toOwner moves the run's task to state with detail and disarms its timers; a pause also ends the run canceled and
-// closes its pane, so the slot is free (AW-16), else the worker's pane stays open. A move to needs_owner asks the
-// owner's stuck question in the same transaction (OA-16).
+// toOwner moves the run's task to state with detail and disarms its timers; a pause also ends the run canceled,
+// closes its pane, so the slot is free (AW-16), and saves its work (AW-51), else the worker's pane stays open. A
+// move to needs_owner asks the owner's stuck question in the same transaction (OA-16).
 func (s *Scheduler) toOwner(ctx context.Context, p config.Project, run model.Run, state model.TaskState,
 	detail string) error {
 	_, err := s.toOwnerWith(ctx, p, run, state, nil, fixedDetail(detail))
@@ -310,7 +310,7 @@ func (s *Scheduler) moveToOwner(ctx context.Context, p config.Project, run model
 	}
 	s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: "+detail, "agent", run.Worker.Agent)
 	if state == model.TaskPaused && !keep && run.Worker.Pane != "" {
-		s.closePane(ctx, p, run)
+		s.closeSaving(ctx, p, run)
 	}
 	return detail, nil
 }
