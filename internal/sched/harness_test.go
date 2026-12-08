@@ -138,10 +138,12 @@ type harness struct {
 	verifier PRVerifier
 	arbiter  Arbiter
 	scopes   ScopeChecks
-	clashes  ClashChecks
-	baseSync BaseSync
-	hygiene  PRHygiene
-	outages  ForgeOutages
+	// beforeSpawn is the spawn's sync point (SCENARIOS IN-9).
+	beforeSpawn func(id model.TaskID)
+	clashes     ClashChecks
+	baseSync    BaseSync
+	hygiene     PRHygiene
+	outages     ForgeOutages
 	// questions takes the workers' dialogs and pane answers.
 	questions Questions
 	// hookRun, when set, runs the post-merge hook through a real hook.Hook on the current store.
@@ -256,7 +258,7 @@ func (h *harness) start() {
 	}
 	s, err := New(Deps{Config: h.cfg, Store: h.st, Runtime: h.rt, Picker: h.pk, Planner: h.planner, Files: h.files, Clock: clk,
 		Unpushed: h.up, Busy: h.busy, Notify: h.nt, Gates: h.gates, Merger: h.merger, Cleaner: h.cleaner, Hook: post, BaseCI: h.baseCI, Outages: h.outages, CIFixes: h.ciFixes, FailLog: h.failLog, ReviewText: h.reviewText, PreGo: h.preGo, Branches: h.branches, PRs: h.prs,
-		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Verifier: h.verifier, Arbiter: h.arbiter, Scopes: h.scopes, Clashes: h.clashes, BaseSync: h.baseSync, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees, Skills: h.skills, Beat: h.beatFn, Stats: h.stats, Drain: h.drainSw, Reap: h.reap,
+		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Verifier: h.verifier, Arbiter: h.arbiter, Scopes: h.scopes, Clashes: h.clashes, BaseSync: h.baseSync, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees, Skills: h.skills, Beat: h.beatFn, BeforeSpawn: h.beforeSpawn, Stats: h.stats, Drain: h.drainSw, Reap: h.reap,
 		Log: slog.New(slog.NewTextHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})), Waiting: func() {
 			h.cursor.Store(h.s.cursor)
 			seq, err := h.st.LastEventSeq(ctx)

@@ -37,6 +37,8 @@ const (
 
 	argPriority  = "priority"
 	priorityHigh = "high"
+	argAfter     = "after"
+	argText      = "text"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files")
@@ -263,6 +265,7 @@ func TestOA27OwnerToolsAreClassified(t *testing.T) {
 			ToolPriority:  {false, false, true},
 			ToolTaskAdd:   {false, false, false},
 			ToolSupersede: {false, false, true},
+			ToolTaskEdit:  {false, false, true},
 		}
 		cs := connect(t, client.New("http://127.0.0.1:1", "", nil), "http://127.0.0.1:1")
 		res, err := cs.ListTools(context.Background(), nil)
@@ -310,7 +313,7 @@ func TestOA28UnknownArgumentIsInvalidParamsWithoutSideEffects(t *testing.T) {
 		url := rec.start(t)
 		cs := connect(t, client.New(url, "tok", nil), url)
 		for _, tool := range []string{ToolQuestions, ToolAnswer, ToolGo, ToolStatus, ToolResume, ToolRelease, ToolPriority,
-			ToolTaskAdd, ToolTaskList, ToolCancel, ToolSupersede} {
+			ToolTaskAdd, ToolTaskList, ToolCancel, ToolSupersede, ToolTaskEdit} {
 			t.Run(tool, func(t *testing.T) {
 				_, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tool,
 					Arguments: map[string]any{argTask: "a1", argBogus: 1, argConfirm: true}})
@@ -343,7 +346,7 @@ func TestOA30TaskAddPassesTheRequestAndAnswersTheTask(t *testing.T) {
 	t.Cleanup(srv.Close)
 	cs := connect(t, client.New(srv.URL, "tok", nil), srv.URL)
 	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolTaskAdd, Arguments: map[string]any{
-		argProject: projectAlpha, argTask: fixIt, "priority": priorityHigh, "after": []string{"t1"}, "fix_for": "t1", "replaces": "t0"}})
+		argProject: projectAlpha, argTask: fixIt, "priority": priorityHigh, argAfter: []string{"t1"}, "fix_for": "t1", "replaces": "t0"}})
 	if err != nil || res.IsError {
 		t.Fatalf("CallTool = %v %q", err, resultText(res))
 	}
@@ -358,6 +361,42 @@ func TestOA30TaskAddPassesTheRequestAndAnswersTheTask(t *testing.T) {
 			if err != nil || !res.IsError || !strings.Contains(resultText(res), "needs project and one of") {
 				t.Errorf("%v: %v %q; want the missing-argument error", args, err, resultText(res))
 			}
+		}
+	})
+}
+
+// see SCENARIOS IN-7
+func TestIN7TaskEditSendsOnlyTheGivenFields(t *testing.T) {
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPatch || r.URL.Path != "/api/v1/tasks/t1" {
+			http.Error(w, r.Method+" "+r.URL.Path, http.StatusNotFound)
+			return
+		}
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(wire.EditedTask{Task: wire.Task{ID: "t1"}, Fields: []string{argText, argAfter}})
+	}))
+	t.Cleanup(srv.Close)
+	cs := connect(t, client.New(srv.URL, "tok", nil), srv.URL)
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolTaskEdit, Arguments: map[string]any{
+		argTask: "t1", argText: fixIt, argAfter: []string{}}})
+	if err != nil || res.IsError {
+		t.Fatalf("CallTool = %v %q", err, resultText(res))
+	}
+	want := map[string]any{argTask: fixIt, argAfter: []any{}}
+	if d := cmp.Diff(want, got); d != "" || !strings.Contains(resultText(res), `"after"`) {
+		t.Errorf("request (-want +got):\n%s\ntext %q; want the changed fields", d, resultText(res))
+	}
+	t.Run("missing_task_calls_no_daemon", func(t *testing.T) {
+		cs := connect(t, client.New("http://127.0.0.1:1", "", nil), "http://127.0.0.1:1")
+		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolTaskEdit,
+			Arguments: map[string]any{argTask: "", argText: fixIt}})
+		if err != nil || !res.IsError || !strings.Contains(resultText(res), "needs task") {
+			t.Errorf("%v %q; want the missing-argument error", err, resultText(res))
 		}
 	})
 }
