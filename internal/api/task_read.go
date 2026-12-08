@@ -101,6 +101,7 @@ func buildTaskDetail(ctx context.Context, s *Server, id model.TaskID) (wire.Task
 		dto := runDTO(run, t, s.cfg.Kinds)
 		dto.Nudges = nudges[run.ID]
 		dto.Tail, dto.TailTruncated = capTail(run.Tail)
+		dto.TailTruncated = dto.TailTruncated || trimmedTail(run)
 		d.Runs = append(d.Runs, dto)
 	}
 	for _, q := range questions {
@@ -116,6 +117,11 @@ func buildTaskDetail(ctx context.Context, s *Server, id model.TaskID) (wire.Task
 		}
 	}
 	return d, nil
+}
+
+// trimmedTail says an ended run's tail is at the line limit the store trims it to, so older lines may be gone.
+func trimmedTail(run model.Run) bool {
+	return run.State.Terminal() && strings.Count(run.Tail, "\n")+1 >= model.RunTailLines
 }
 
 // capTail keeps the newest MaxTailBytes of tail, from a line start when the kept part has one.
