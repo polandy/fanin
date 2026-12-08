@@ -30,8 +30,6 @@ const MaxBodyBytes = 1 << 20
 // ErrNoOwnerToken is returned by New when no owner token is configured.
 var ErrNoOwnerToken = errors.New("api: no owner token")
 
-const bearerPrefix = "Bearer "
-
 // Source is what the API reads: the store, or a fake in tests.
 type Source interface {
 	OpenTasks(ctx context.Context) ([]model.Task, error)
@@ -152,8 +150,9 @@ type Config struct {
 	Webhooks Webhooks
 	// Metrics serves GET /metrics; without it the route answers 500.
 	Metrics http.Handler
-	// ForgeTokens reports per forge whether its token is set; without it the health answer lists none.
-	ForgeTokens func() []wire.ForgeToken
+	// ForgeTokens says per forge whether its token is set, StoreProblems which database budgets are passed (OB-28); nil: none.
+	ForgeTokens   func() []wire.ForgeToken
+	StoreProblems func() []string
 	// RunsDir holds one directory per run; the evidence routes read runs/<run>/evidence below it. Without it they answer 500.
 	RunsDir string
 	// StateDir holds the self-deploy record; without it the snapshot carries none.

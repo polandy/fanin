@@ -133,6 +133,8 @@ type Config struct {
 	TelemetryRetention Duration // how long telemetry rows stay before the daily pass sums them (OB-17)
 	// EventRate is the alarm on a runaway event writer (SCENARIOS OB-25).
 	EventRate EventRate
+	// StoreBudget is the alarm on a growing database (SCENARIOS OB-28).
+	StoreBudget StoreBudget
 	// SelfDeploy triggers the deploy of fanind's own project after a merge; nil leaves it off (DP-8).
 	SelfDeploy *SelfDeploy
 	// lines maps each file (relative to Dir) to the line of every key in it, for the effective config.

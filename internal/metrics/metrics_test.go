@@ -239,3 +239,56 @@ func (findingBroken) FindingCounts(context.Context) ([]store.FindingCount, error
 func newRecorder() *httptest.ResponseRecorder { return httptest.NewRecorder() }
 
 func newGet() *http.Request { return httptest.NewRequest(http.MethodGet, "/metrics", nil) }
+
+// TestMetricsSuppressedSQ22: see SCENARIOS SQ-22. fanin_events_suppressed_total counts the events the store's write
+// budget dropped per type, with a zero series for every other observation type.
+func TestMetricsSuppressedSQ22(t *testing.T) {
+	st := openStore(t)
+	const extra = 7
+	transition(t, st, func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: projAlpha, Title: "t", Shape: model.ShapePR}); err != nil {
+			return err
+		}
+		for range model.ObservationEventLimit + extra {
+			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventQueueWaiting, Project: projAlpha, TaskID: "t1",
+				Detail: "x", Attrs: model.Attrs{model.AttrKind: string(model.AllWaitKinds[0])}}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	rec := httptest.NewRecorder()
+	metrics.Handler(st, nil, metrics.WithSuppressed(st.SuppressedCounts)).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	for _, want := range []string{"# TYPE fanin_events_suppressed_total counter",
+		`fanin_events_suppressed_total{type="queue_waiting"} 7`, `fanin_events_suppressed_total{type="progress"} 0`} {
+		if !hasLine(body, want) {
+			t.Errorf("metrics lack %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, `fanin_events_suppressed_total{type="task_state"}`) {
+		t.Error("metrics list task_state as suppressed; want only observation types")
+	}
+}
+
+// see SCENARIOS OB-27: the size gauges and the row counts per table.
+func TestDBSizeMetricsOB27(t *testing.T) {
+	st := openStore(t)
+	size := store.Size{PageSize: 4096, PageCount: 10, FreelistCount: 3, WALBytes: 777, Rows: map[string]int64{"events": 42, "tasks": 2}}
+	rec := httptest.NewRecorder()
+	metrics.Handler(st, nil, metrics.WithDBSize(func() (store.Size, bool) { return size, true })).
+		ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	for _, want := range []string{"fanin_db_bytes 40960", "fanin_db_wal_bytes 777", "fanin_db_free_bytes 12288",
+		`fanin_db_rows{table="events"} 42`, `fanin_db_rows{table="tasks"} 2`} {
+		if !hasLine(body, want) {
+			t.Errorf("metrics lack %q:\n%s", want, body)
+		}
+	}
+	rec = httptest.NewRecorder()
+	metrics.Handler(st, nil, metrics.WithDBSize(func() (store.Size, bool) { return store.Size{}, false })).
+		ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if strings.Contains(rec.Body.String(), "fanin_db_bytes") {
+		t.Error("metrics show a size before the first sample; want none")
+	}
+}

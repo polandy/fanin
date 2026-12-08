@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // Loop holds the numbers only the scheduler loop knows. The loop sets them, a scrape reads them; every method
@@ -171,9 +173,16 @@ func (l *Loop) OldestGate() (time.Time, bool) {
 type Option func(*options)
 
 type options struct {
-	loop  *Loop
-	clk   clock.Clock
-	facts FactsSource
+	loop       *Loop
+	clk        clock.Clock
+	facts      FactsSource
+	suppressed func() map[model.EventType]int64
+	dbSize     func() (store.Size, bool)
+}
+
+// WithSuppressed adds fanin_events_suppressed_total, read from counts at each scrape (SCENARIOS SQ-22).
+func WithSuppressed(counts func() map[model.EventType]int64) Option {
+	return func(o *options) { o.suppressed = counts }
 }
 
 // WithLoop adds the loop's numbers; clk dates the age of the oldest gate episode.
@@ -189,3 +198,6 @@ func (o options) age() int64 {
 	}
 	return max(0, int64(o.clk.Now().Sub(since)/time.Second))
 }
+
+// WithDBSize adds the database size gauges; size answers the newest sample, ok false before the first one.
+func WithDBSize(size func() (store.Size, bool)) Option { return func(o *options) { o.dbSize = size } }
