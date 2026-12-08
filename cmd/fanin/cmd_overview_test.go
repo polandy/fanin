@@ -25,7 +25,7 @@ func overviewSnapshot() wire.Snapshot {
 		return wire.BoardTask{ID: id, Title: title, State: state, Shape: "pr", UpdatedAt: overviewT0}
 	}
 	blocked := task("a7", "after the next", string(model.TaskQueued))
-	blocked.Blocked = true
+	blocked.Blocked, blocked.WaitKind, blocked.WaitOn = true, string(model.WaitPlanned), "a6"
 	high := task("a6", "the next one", string(model.TaskQueued))
 	high.Priority = string(model.PriorityHigh)
 	asking := task("a8", "pick a model", string(model.TaskNeedsOwner))
@@ -36,6 +36,7 @@ func overviewSnapshot() wire.Snapshot {
 	failed.Reason = "spawn failed: invalid_agent_name"
 	stranded := task("a14", "after the failed one", string(model.TaskQueued))
 	stranded.Blocked, stranded.Reason = true, "waits on failed a13"
+	stranded.WaitKind, stranded.WaitOn = string(model.WaitStuck), "failed a13"
 	return wire.Snapshot{
 		Projects: []string{projAlpha, projGamma},
 		Board: []wire.BoardProject{
@@ -94,6 +95,25 @@ func TestOverview(t *testing.T) {
 		}
 		if diff := cmp.Diff(string(want), out); diff != "" {
 			t.Errorf("overview (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("BR-10_two_counts_and_groups_split_planned_from_stuck_waits", func(t *testing.T) {
+		url := serveSnapshot(t, overviewSnapshot())
+		code, out, _ := runArgs(t, defaultRegistry, map[string]string{envURL: url}, "overview", projAlpha)
+		for _, want := range []string{"waiting as planned (1):", "a7 after the next: behind a6",
+			"stuck (1):", "a14 after the failed one: behind failed a13"} {
+			if code != 0 || !strings.Contains(out, want) {
+				t.Errorf("overview = %d %q, want a line with %q", code, out, want)
+			}
+		}
+	})
+
+	t.Run("BR-10_a_board_without_blocked_tasks_prints_no_wait_groups", func(t *testing.T) {
+		url := serveSnapshot(t, overviewSnapshot())
+		code, out, _ := runArgs(t, defaultRegistry, map[string]string{envURL: url}, "overview", projGamma)
+		if code != 0 || strings.Contains(out, "planned") || strings.Contains(out, "stuck") {
+			t.Errorf("overview = %d %q, want no planned or stuck group", code, out)
 		}
 	})
 
