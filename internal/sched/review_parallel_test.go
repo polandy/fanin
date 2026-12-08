@@ -17,7 +17,7 @@ import (
 func parallelConfig(parallel bool) config.Config {
 	cfg := mergeConfig()
 	cfg.Projects[0].Gate = config.Gate{GitHub: config.GitHubGate{WatchTimeout: config.Duration(30 * time.Minute),
-		MaxWaits: 12, MaxWatchFailures: 1}, ReviewParallel: parallel}
+		MaxWaits: 12}, ReviewParallel: parallel}
 	return cfg
 }
 

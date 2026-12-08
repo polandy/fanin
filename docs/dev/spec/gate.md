@@ -262,7 +262,7 @@ timer is due; every turn counts.
 |---|---|---|---|
 | Read failed | `gate_retry`, 60 s, doubling (60 s, 2, 4, 8 min) | 5 failed reads in a row | `gate unreachable` (`gate.ErrUnreachable`), no verdict, nobody nudged |
 | GitHub PENDING | `gate_wait` every 30 s (`gate.WatchInterval`) within a wait of `watch_timeout` | `max_waits` | RED `still <reason> after <n> waits`; with `Result.Unposted` and nothing running RED `unposted` `required check <name> never started on <sha>` after `required_wait` (GH-25); with a check running, `required check <name> never posted after <n> waits` (`required checks <a>, <b> …` for more) |
-| Network failure after a GitHub wait | `gate_retry`, 60 s, uses up no wait | `max_watch_failures` | `gate unreachable` |
+| Forge network failure (refused, DNS, timeout, 5xx; `forge.ErrNetwork`) | `gate_retry`, 60 s, doubling, capped at 10 min (`gate.NetworkBackoffMax`); uses up no wait and no read error | `gate.network_outage` since the first failure in a row | `gate unreachable`, a retryable question with `retry gate` recommended (GH-57) |
 | GitHub verdict after a wait | `gate_settle`, `settle`, once | | the next read is final |
 | Gitea `no checks` | `gate_poll`, `poll_interval` | `noci_after_polls` | `NOCI` |
 | Gitea other PENDING | `gate_poll`, `poll_interval` | `max_polls` | RED `still <reason> after <n> polls`; with `Result.Unposted` RED `unposted` `required check <name> never posted after <n> polls` |
@@ -271,7 +271,8 @@ A GitHub wait is a watch: the first PENDING read opens a wait of `watch_timeout`
 `gate.WatchInterval` inside it, so checks that turn green, or a mergeable state GitHub has just computed, are read
 within 30 s. A PENDING read after the wait has run out opens the next wait.
 
-An invalid target is final at once with `forge.ErrInvalidRequest`.
+An invalid target is final at once with `forge.ErrInvalidRequest`; a read refused as `forge.ErrAuth` or
+`forge.ErrNotFound` is final at once with that error, since no retry can help (GH-57).
 
 ## PR hygiene (SCENARIOS PH-1 to PH-13)
 
