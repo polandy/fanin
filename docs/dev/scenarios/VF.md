@@ -246,3 +246,16 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Then: it is `ErrPermissionDenied`, a fanin config error naming the denied call: no status, no maintenance task, no
   retry; the owner is asked once with a stop hold on the project. A run that still ended pass or fail keeps its verdict.
 - Source: owner task fanin-793. Test: `internal/verify/agent_test.go`, `internal/sched/verify_test.go`. Mark: CHANGES (new).
+
+**VF-47**
+- Given: a verify run whose first attempt wrote `verify.json` (a failure, a `skill_broken` question, the owner's
+  "retry gate") and a retry on the same head.
+- Then: each attempt writes `runs/<run>/evidence/<n>/` (n = 1, 2, ...), a fresh directory; an earlier attempt's
+  evidence is never reused or deleted and stays listed and served (`?attempt=<n>` on the file URL).
+- Source: owner task fanin-794. Test: `cmd/fanind/verifyrun_test.go`, `internal/api/evidence_route_test.go`. Mark: CHANGES (new).
+
+**VF-48**
+- Given: a verify run that ends `ErrStale` (its evidence directory already held a verdict or manifest).
+- Then: it is fanin's fault, not the gate's: one error line, no count toward the VF-30 attempts, no owner question,
+  no stop hold; the next gate tick runs a fresh attempt.
+- Source: owner task fanin-794. Test: `internal/sched/verify_test.go`. Mark: CHANGES (new).

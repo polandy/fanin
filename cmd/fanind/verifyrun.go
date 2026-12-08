@@ -57,7 +57,10 @@ func (v *verifyRuns) Verify(ctx context.Context, p config.Project, run model.Run
 		return sched.VerifyOutcome{}, fmt.Errorf("fanind: repo of project %s for the verify of PR #%d: %w", p.Name, pr, err)
 	}
 	cfg := verify.Config{Skill: p.VerifyRun.Skill, Model: p.VerifyRun.Model, Timeout: p.VerifyRun.Timeout.Std()}
-	dir := filepath.Join(v.runsDir, string(run.ID), evidenceDir)
+	dir, err := v.attemptDir(run.ID)
+	if err != nil {
+		return sched.VerifyOutcome{}, err
+	}
 	res, err := verify.NewVerifier(v.rt, v.runner, f, v.events, v.locks, cfg).Verify(ctx, verify.Request{
 		Project: p.Name, TaskID: run.TaskID, RunID: run.ID, Repo: repo, Number: pr, Head: head, Dir: p.Path,
 		Evidence: dir})
@@ -66,4 +69,9 @@ func (v *verifyRuns) Verify(ctx context.Context, p config.Project, run model.Run
 	}
 	return sched.VerifyOutcome{Head: res.HeadSHA, Verdict: res.Verdict, Reasons: res.Reasons, Features: res.Features,
 		Evidence: dir}, nil
+}
+
+// attemptDir is the evidence directory of the next verify attempt of run.
+func (v *verifyRuns) attemptDir(run model.RunID) (string, error) {
+	return filepath.Join(v.runsDir, string(run), evidenceDir), nil
 }

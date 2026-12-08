@@ -26,6 +26,8 @@ const (
 	VerifySkillBroken = "sched: the verify skill is broken, the owner is asked"
 	// VerifyDenied is logged when a verify run was refused a call: fanin's config, not the skill; the owner is asked.
 	VerifyDenied = "sched: fanin verify was refused a call by its permissions, the owner is asked"
+	// VerifyStale is logged when a verify run found its evidence directory used: a fanin fault, counted nowhere.
+	VerifyStale = "sched: fanin verify found a used evidence directory, a fanin fault; the next gate tick runs it again"
 	// VerifyAttempts caps the failed verify runs on one head; the last one hands the task to the owner.
 	VerifyAttempts = 3
 	// verifyMaintainTitle is the title of the task that repairs a verify skill; the skill and the feature follow.
