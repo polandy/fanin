@@ -159,12 +159,16 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 		reader.SetMaxOpenConns(1)
 	}
 	if cfg.limits == (openLimits{}) {
-		cfg.limits = openLimits{vacuumCap: VacuumPageCap, vacuumMin: VacuumFreelistMin, checkpointBusy: BusyTimeout.Milliseconds()}
+		cfg.limits = openLimits{vacuumCap: VacuumPageCap, vacuumMin: VacuumFreelistMin, checkpointBusy: BusyTimeout.Milliseconds(), walMin: WALCheckpointMin}
 	}
 	maint := db
 	if !cfg.readOnly {
-		mc, err := sqlite.NewConnector(fmt.Sprintf("file:%s?_pragma=busy_timeout(%d)&_pragma=journal_size_limit(%d)",
-			path, cfg.limits.checkpointBusy, JournalSizeLimit))
+		mdsn := fmt.Sprintf("file:%s?_pragma=busy_timeout(%d)&_pragma=journal_size_limit(%d)",
+			path, cfg.limits.checkpointBusy, JournalSizeLimit)
+		if cfg.unsynced {
+			mdsn += "&_pragma=synchronous(OFF)"
+		}
+		mc, err := sqlite.NewConnector(mdsn)
 		if err != nil {
 			return nil, errors.Join(fmt.Errorf("store: open the maintenance connection of %s: %w", path, err), reader.Close(), db.Close())
 		}

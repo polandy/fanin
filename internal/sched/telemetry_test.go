@@ -246,6 +246,8 @@ func TestStorageMaintenancePass(t *testing.T) {
 		if err := rtx.QueryRowContext(t.Context(), "SELECT count(*) FROM events").Scan(&n); err != nil {
 			t.Fatal(err)
 		}
+		h.sql("CREATE TABLE junk(b BLOB)")
+		h.sql("WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM c WHERE i < 600) INSERT INTO junk SELECT randomblob(4000) FROM c")
 		h.quiet()
 		passes := strings.Count(h.logs.String(), storageMaintained)
 		h.advance(RetentionEvery)

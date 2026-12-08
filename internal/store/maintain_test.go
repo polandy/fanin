@@ -34,7 +34,7 @@ func openLimited(t *testing.T, pageCap, min int64) (*Store, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "fanin.db")
 	seedFresh(t, path)
-	s, err := Open(t.Context(), path, clock.NewManual(t0), WithMaintenanceLimits(pageCap, min, 0))
+	s, err := Open(t.Context(), path, clock.NewManual(t0), WithMaintenanceLimits(pageCap, min, 0, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestStoragePragmas(t *testing.T) {
 		if err := old.Close(); err != nil {
 			t.Fatal(err)
 		}
-		s, err := Open(t.Context(), path, clock.NewManual(t0), WithMaintenanceLimits(5, 0, 0))
+		s, err := Open(t.Context(), path, clock.NewManual(t0), WithMaintenanceLimits(5, 0, 0, 0))
 		if err != nil {
 			t.Fatal(err)
 		}

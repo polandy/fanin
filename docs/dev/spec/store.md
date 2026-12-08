@@ -256,7 +256,8 @@ the audit trail for every reader. A separate table that wakes nothing, with dail
 event log to what decisions read; per-beat detail older than `telemetry_retention` is gone, cost history stays in
 the `token_usage` ledger.
 Storage maintenance (SQ-29 to SQ-32): the retention pass ends with `Store.Maintain`, outside any `Transition`. It
-runs `PRAGMA wal_checkpoint(TRUNCATE)` on its own connection (busy timeout `BusyTimeout`), so a reader it waits for
+runs `PRAGMA wal_checkpoint(TRUNCATE)` on its own connection (busy timeout `BusyTimeout`) once the WAL is
+`WALCheckpointMin` (1 MiB) or larger, since SQLite's automatic checkpoint keeps a smaller one in check, so a reader it waits for
 never holds the store's connection; a busy answer is `Maintenance.Busy`, not an error. Under a constant writer and
 overlapping readers no checkpoint completes and SQLite never shrinks the WAL by itself, which let it grow past 400 MB.
 In incremental mode a freelist above `VacuumFreelistMin` pages is cut by `incremental_vacuum(VacuumPageCap)`; the cap

@@ -221,7 +221,7 @@ func newHarness(t *testing.T, cfg config.Config) *harness {
 		t.Fatal(err)
 	}
 	st, err := store.Open(t.Context(), path, clk, store.WithoutSync(),
-		store.WithMaintenanceLimits(store.VacuumPageCap, store.VacuumFreelistMin, 0))
+		store.WithMaintenanceLimits(store.VacuumPageCap, store.VacuumFreelistMin, 0, store.WALCheckpointMin))
 	if err != nil {
 		t.Fatal(err)
 	}

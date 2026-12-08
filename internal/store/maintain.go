@@ -14,6 +14,8 @@ const (
 	VacuumPageCap = 2000
 	// VacuumFreelistMin is the freelist length above which a pass runs incremental_vacuum.
 	VacuumFreelistMin = 1000
+	// WALCheckpointMin is the WAL size below which a pass leaves the checkpoint to SQLite's automatic one, in bytes.
+	WALCheckpointMin = 1 << 20
 )
 
 // The values of PRAGMA auto_vacuum.
@@ -41,13 +43,14 @@ type Maintenance struct {
 type openLimits struct {
 	vacuumCap, vacuumMin int64
 	checkpointBusy       int64
+	walMin               int64
 }
 
-// WithMaintenanceLimits sets the page cap and the freelist threshold of Maintain and the busy timeout of its
-// checkpoint in milliseconds; for tests.
-func WithMaintenanceLimits(pageCap, freelistMin, checkpointBusyMS int64) Option {
+// WithMaintenanceLimits sets the page cap and the freelist threshold of Maintain, the busy timeout of its
+// checkpoint in milliseconds and the WAL size below which it skips the checkpoint; for tests.
+func WithMaintenanceLimits(pageCap, freelistMin, checkpointBusyMS, walMin int64) Option {
 	return func(c *openConfig) {
-		c.limits = openLimits{vacuumCap: pageCap, vacuumMin: freelistMin, checkpointBusy: checkpointBusyMS}
+		c.limits = openLimits{vacuumCap: pageCap, vacuumMin: freelistMin, checkpointBusy: checkpointBusyMS, walMin: walMin}
 	}
 }
 
@@ -60,12 +63,15 @@ func (s *Store) Maintain(ctx context.Context) (Maintenance, error) {
 		return m, fmt.Errorf("%w: maintenance on a read-only store", ErrInvalid)
 	}
 	m.WALBefore = fileSize(s.path + walSuffix)
-	var busy, logFrames, checkpointed int64
-	if err := s.maint.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &logFrames, &checkpointed); err != nil {
-		return m, fmt.Errorf("store: checkpoint the WAL of %s: %w", s.path, err)
+	m.WALAfter = m.WALBefore
+	if m.WALBefore >= s.limits.walMin {
+		var busy, logFrames, checkpointed int64
+		if err := s.maint.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &logFrames, &checkpointed); err != nil {
+			return m, fmt.Errorf("store: checkpoint the WAL of %s: %w", s.path, err)
+		}
+		m.Busy = busy != 0
+		m.WALAfter = fileSize(s.path + walSuffix)
 	}
-	m.Busy = busy != 0
-	m.WALAfter = fileSize(s.path + walSuffix)
 	mode, err := s.pragmaInt(ctx, "auto_vacuum")
 	if err != nil {
 		return m, err
