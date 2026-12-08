@@ -14,7 +14,7 @@
       "shape": "pr",
       "updated_at": "2026-03-04T06:19:07Z",
       "blocked": true,
-      "wait_kind": "planned",
+      "wait_kind": "stuck",
       "wait_on": "anchor"
     }
   ],

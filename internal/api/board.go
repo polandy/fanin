@@ -104,6 +104,9 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 			bt.Blocked = slices.ContainsFunc(t.After, func(id string) bool { return open[id] != "" })
 			if bt.Blocked {
 				bt.WaitKind, bt.WaitOn = string(model.WaitPlanned), strings.Join(openWaits(t.After, open), ", ")
+				if t.Waiting != nil && t.Waiting.WaitKind != "" {
+					bt.WaitKind = t.Waiting.WaitKind
+				}
 			}
 			if dead := deadWaits(t.After, open, isDone); len(dead) > 0 {
 				bt.Blocked, bt.WaitKind, bt.WaitOn = true, string(model.WaitStuck), strings.Join(dead, ", ")
