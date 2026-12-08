@@ -153,9 +153,10 @@ type Config struct {
 	Webhooks Webhooks
 	// Metrics serves GET /metrics; without it the route answers 500.
 	Metrics http.Handler
-	// ForgeTokens says per forge whether its token is set, StoreProblems which database budgets are passed (OB-28); nil: none.
+	// Health: per forge whether its token is set, the database budgets passed (OB-28), the dead loops (FP-18); nil: none.
 	ForgeTokens   func() []wire.ForgeToken
 	StoreProblems func() []string
+	LoopProblems  func() []string
 	// RunsDir holds one directory per run; the evidence routes read runs/<run>/evidence below it. Without it they answer 500.
 	RunsDir string
 	// StateDir holds the self-deploy record; without it the snapshot carries none.

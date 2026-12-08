@@ -16,10 +16,13 @@ func registerHealth(r *Registry) {
 			if f := s.cfg.ForgeTokens; f != nil {
 				h.ForgeTokens = f()
 			}
-			if f := s.cfg.StoreProblems; f != nil {
-				if p := f(); len(p) > 0 {
-					h.Status, h.Problems = wire.StatusDegraded, p
+			for _, f := range []func() []string{s.cfg.LoopProblems, s.cfg.StoreProblems} {
+				if f != nil {
+					h.Problems = append(h.Problems, f()...)
 				}
+			}
+			if len(h.Problems) > 0 {
+				h.Status = wire.StatusDegraded
 			}
 			WriteJSON(w, http.StatusOK, h)
 		})
