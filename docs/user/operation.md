@@ -427,7 +427,7 @@ review makes the task needs-owner with an `ERROR` naming the cause.
 
 A Claude worker's routine prompts (a tool, a command pattern, a path) are answered by the project's
 `permissions.allow` list, which fanind writes into the run's settings. fanind also approves a covered prompt itself
-and records a `permission_approved` event with the exact call. A prompt that no entry covers is never approved
+and records a `permission_approved` event with the exact call. fanind also lets every worker make a scratch directory and unzip into its scratchpad without a dialog. Each prompt no entry covers records a `permission_asked` event, so the dialogs per task are countable. A prompt that no entry covers is never approved
 automatically: it becomes an owner question of kind `permission` that shows the exact command or path, and the worker
 waits. Answer `Allow` to approve it once; any other answer denies it and tells the worker. Allow nothing you have not read.
 The question closes by itself when the run ends. Commands with `;`, `&`, `|`, redirects, substitution or a newline

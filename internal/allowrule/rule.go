@@ -64,7 +64,7 @@ func Parse(s string) (Rule, error) {
 }
 
 // Match reports whether the call of tool with input (its command or path) is approved by the rule. A Bash command
-// with shell operators and a path with a .. segment are never approved by a pattern.
+// with shell operators or a .. path segment, and a path with a .. segment, are never approved by a pattern.
 func (r Rule) Match(tool, input string) bool {
 	if tool != r.Tool {
 		return false
@@ -76,7 +76,7 @@ func (r Rule) Match(tool, input string) bool {
 		return false
 	}
 	if tool == "Bash" {
-		if strings.ContainsAny(input, bashUnsafe) {
+		if strings.ContainsAny(input, bashUnsafe) || slices.Contains(strings.Split(input, "/"), "..") {
 			return false
 		}
 	} else if slices.Contains(strings.Split(input, "/"), "..") {

@@ -35,3 +35,13 @@ A project's `permissions.allow` goes into the run's settings; a prompt it does n
 - Given: Claude Code's PermissionRequest hook input and fanind's answer.
 - Then: the hook command parses tool and input, and prints an allow or deny decision; with no verdict it prints nothing.
 - Source: issue #170. Test: `pkg/faninmcp/hook_test.go`. Mark: CHANGES (new).
+
+**PM-7**
+- Given: a Claude worker's prompt and settings.
+- Then: the prompt carries the scratch rule (no `rm`/`cd` chains, extract into `mktemp -d`, never `rm -rf`); `settings.json` allows only `mktemp -d -p` and `unzip -d` inside `/tmp/claude-*/scratchpad`. `rm -rf`, a chain and a `..` path outside it match no entry.
+- Source: issue #777. Test: `internal/prompt/worker_test.go`, `internal/sched/permissions_test.go`, `internal/allowrule/rule_test.go`. Mark: CHANGES (new).
+
+**PM-8**
+- Given: a permission prompt that no entry covers.
+- Then: fanind records a `permission_asked` event (the call as detail) for the task before it asks the owner, so the dialogs per task are countable.
+- Source: issue #777. Test: `internal/permission/service_test.go`. Mark: CHANGES (new).

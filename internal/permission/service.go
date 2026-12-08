@@ -99,6 +99,14 @@ func (s *Service) Decide(ctx context.Context, id model.RunID, token string, h fa
 		log.InfoContext(ctx, "permission: approved by the allowlist", "tool", h.Tool)
 		return faninmcp.HookAnswer{Allow: true}, nil
 	}
+	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventPermissionAsked, Project: task.Project,
+			TaskID: task.ID, RunID: id, Detail: model.CapField(call)})
+		return err
+	})
+	if err != nil {
+		return faninmcp.HookAnswer{}, fmt.Errorf("permission: record the dialog for %s of run %q: %w", call, id, err)
+	}
 	q := model.OwnerQuestion{TaskID: task.ID, RunID: id, Kind: model.QuestionPermission, Question: question(task, h),
 		Options: []model.Option{
 			{Label: LabelAllow, Description: "the worker runs it this once"},
