@@ -83,6 +83,7 @@ type openConfig struct {
 	readOnly  bool
 	cost      func() model.CostTable
 	writeHook func(n int, op string) error
+	readHook  func(query string) error
 	limits    openLimits
 }
 
@@ -94,6 +95,12 @@ func WithoutSync() Option { return func(c *openConfig) { c.unsynced = true } }
 // only (internal/storetest); fanind never sets it.
 func WithWriteHook(hook func(n int, op string) error) Option {
 	return func(c *openConfig) { c.writeHook = hook }
+}
+
+// WithReadHook calls hook before each query of the store's writer connection, with the query text; a non-nil error
+// fails that query and is returned to the caller. For tests only; fanind never sets it.
+func WithReadHook(hook func(query string) error) Option {
+	return func(c *openConfig) { c.readHook = hook }
 }
 
 // Queries counts the read queries the store has run; a test reads it before and after a call to bound the call's queries.
@@ -144,7 +151,7 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 	if err != nil {
 		return nil, fmt.Errorf("store: open %s: %w", path, err)
 	}
-	cache := &cacheConnector{Connector: base}
+	cache := &cacheConnector{Connector: base, readHook: cfg.readHook}
 	db := sql.OpenDB(cache)
 	// One connection: the store is the only writer, and SQLite serialises writers anyway.
 	db.SetMaxOpenConns(1)

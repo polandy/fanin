@@ -183,6 +183,8 @@ type harness struct {
 	maxSteps int
 	// waits counts the loop's waits, each after its progress check.
 	waits atomic.Int64
+	// inWait is set while the loop runs the harness's own wait hook, whose store reads are no step's.
+	inWait atomic.Bool
 	// last is the loop's state at its latest wait, for until's give-up.
 	last atomic.Pointer[loopState]
 	// snap is the store state at the loop's previous wait.
@@ -262,6 +264,7 @@ func (h *harness) start() {
 		Unpushed: h.up, Busy: h.busy, Notify: h.nt, Gates: h.gates, Merger: h.merger, Cleaner: h.cleaner, Hook: post, BaseCI: h.baseCI, Outages: h.outages, CIFixes: h.ciFixes, FailLog: h.failLog, ReviewText: h.reviewText, PreGo: h.preGo, Branches: h.branches, PRs: h.prs,
 		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Verifier: h.verifier, Arbiter: h.arbiter, Scopes: h.scopes, Clashes: h.clashes, BaseSync: h.baseSync, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees, Skills: h.skills, Beat: h.beatFn, Stats: h.stats, Drain: h.drainSw, Reap: h.reap,
 		Log: slog.New(slog.NewTextHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})), Waiting: func() {
+			h.inWait.Store(true)
 			h.cursor.Store(h.s.cursor)
 			seq, err := h.st.LastEventSeq(ctx)
 			h.idle.Store(err == nil && seq == h.s.cursor && len(h.s.inflight) == 0)
@@ -269,6 +272,7 @@ func (h *harness) start() {
 			h.last.Store(&loopState{now: h.clk.Now(), pass: h.s.reconcileAt, retry: h.s.retryAt, held: maps.Clone(h.s.errHold),
 				armed: armed(), cursor: h.s.cursor, seq: seq, inflight: len(h.s.inflight)})
 			h.checkProgress(ctx)
+			h.inWait.Store(false)
 			if h.onWait != nil {
 				h.onWait()
 			}

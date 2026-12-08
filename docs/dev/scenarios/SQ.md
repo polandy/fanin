@@ -71,7 +71,8 @@
 **SQ-14**
 - The test-only option `WithWriteHook` calls its hook before each write transaction commits, with the running write
   count and the op (the store method; a transition lists its event types). An error from the hook rolls the whole
-  transaction back and is returned to the caller.
+  transaction back and is returned to the caller. The test-only option `WithReadHook` calls its hook before each
+  query of the writer connection, with the query text; an error from it fails that read and is returned.
 - Source: `docs/dev/spec/store.md`. Test: `internal/store/writehook_test.go`. Mark: CHANGES (new).
 
 **SQ-15**
@@ -81,7 +82,7 @@
 
 **SQ-16**
 - No non-test source outside the store and `storetest` names `WithWriteHook` or imports `storetest`, so fanind
-  never opens its store with a write hook.
+  never opens its store with a write hook. The same holds for `WithReadHook`.
 - Source: `docs/dev/spec/store.md`. Test: `internal/store/nohook_test.go`. Mark: CHANGES (new).
 
 **SQ-17**
