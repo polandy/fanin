@@ -114,7 +114,7 @@ const InstructionsHeading = "Standing rules of this project:"
 const (
 	templateDir = "templates"
 	partsDir    = "parts"
-	maxIncludes = 16
+	maxIncludes = 24
 )
 
 var (
