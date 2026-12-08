@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/polandy/fanin/internal/arbiter"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -105,4 +106,17 @@ func widenFaultRig(t *testing.T) (*harness, func() model.Run) {
 func reviewFaultRig(t *testing.T) (*harness, func() model.Run) {
 	r, _ := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
 	return r.harness, func() model.Run { return r.startPR("a1", "") }
+}
+
+// arbiterFaultRig is an arbiter rig two stuck rounds in; the swept report escalates the ledger to the arbiter.
+func arbiterFaultRig(t *testing.T) (*harness, func() model.Run) {
+	ar := &fakeArbiter{rulings: []arbiter.Result{ruled(false, confirm("B1"))}}
+	r := arbiterRig(t, "recommend", ar, []model.Blocker{openBlocker("B1", model.BlockerMustFix)})
+	return r.harness, func() model.Run {
+		run := r.startPR("a1", "")
+		r.blockerRound(run, 1)
+		r.blockerRound(run, 2)
+		r.f.answer(noReviewPR("h3"))
+		return run
+	}
 }

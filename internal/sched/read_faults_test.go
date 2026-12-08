@@ -276,6 +276,13 @@ const settlePasses = 24
 func resultUnder(t *testing.T, rig faultRig, opt func(*storeFault) store.Option, res model.Result, at int64,
 	want model.TaskState) faultEnd {
 	t.Helper()
+	return actUnder(t, rig, opt, func(h *harness, run model.Run) { h.report(run, res) }, at, want)
+}
+
+// actUnder is resultUnder with act in place of the report.
+func actUnder(t *testing.T, rig faultRig, opt func(*storeFault) store.Option, act func(*harness, model.Run), at int64,
+	want model.TaskState) faultEnd {
+	t.Helper()
 	h, begin := rig(t)
 	f := &storeFault{t: t, skip: h.inWait.Load}
 	h.storeOpts = append(h.storeOpts, opt(f))
@@ -289,7 +296,7 @@ func resultUnder(t *testing.T, rig faultRig, opt func(*storeFault) store.Option,
 	before := h.marker()
 	f.past = func() bool { return h.cursor.Load() > before }
 	f.arm(at)
-	h.report(run, res)
+	act(h, run)
 	if !f.jobs {
 		h.until(func() bool { return !f.armed.Load() })
 	}
@@ -344,7 +351,9 @@ func TestResultFaultSweep(t *testing.T) {
 			name string
 			rig  faultRig
 			res  model.Result
-		}{{"merged_done_pr", mergeFaultRig, donePR}}, ownerResults()...) {
+		}{{"merged_done_pr", mergeFaultRig, donePR}, {"widened_done_pr", widenFaultRig, donePR}, {"reviewed_done_pr", reviewFaultRig, donePR},
+			{"arbitrated_done_pr", arbiterFaultRig, donePR}},
+			ownerResults()...) {
 			res := rc.res
 			t.Run("WD-8_each_"+c.name+"_of_a_"+rc.name+"_report_is_retried", func(t *testing.T) {
 				base := resultUnder(t, rc.rig, c.opt, res, 0, "")
