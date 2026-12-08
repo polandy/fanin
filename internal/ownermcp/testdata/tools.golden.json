@@ -382,6 +382,69 @@
       "destructiveHint": false,
       "idempotentHint": true,
       "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Edit a queued task"
+    },
+    "description": "Edit the text, title, model, priority or waits of a queued task that never started; the id and queue place stay. A started task is refused: queue a replacement instead. Answers with the task, the changed fields and the intake warnings.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "description": "the task ids it waits on; an empty list drops all waits",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "model": {
+          "description": "the new owner model",
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "priority": {
+          "description": "high, normal or low",
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "task": {
+          "description": "task id of a queued task that never started",
+          "type": "string"
+        },
+        "text": {
+          "description": "the new task text",
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "title": {
+          "description": "the new title",
+          "type": [
+            "null",
+            "string"
+          ]
+        }
+      },
+      "required": [
+        "task"
+      ],
+      "type": "object"
+    },
+    "name": "fanin_task_edit",
+    "title": "Edit a queued task"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
       "readOnlyHint": true,
       "title": "Open tasks"
     },

@@ -30,6 +30,7 @@ const (
 	ToolTaskList  = "fanin_task_list"
 	ToolCancel    = "fanin_cancel"
 	ToolSupersede = "fanin_supersede"
+	ToolTaskEdit  = "fanin_task_edit"
 )
 
 // ServerName is the implementation name the server announces.
@@ -174,6 +175,10 @@ func New(c *client.Client, baseURL, version string) *mcp.Server {
 		Name:        ToolSupersede,
 		Description: "Point a failed or canceled task at the task that replaces it; every wait on the old task follows the new one.",
 	}, "Supersede a task", false, true), s.supersede)
+	mcp.AddTool(srv, faninmcp.WriteTool(&mcp.Tool{
+		Name:        ToolTaskEdit,
+		Description: "Edit the text, title, model, priority or waits of a queued task that never started; the id and queue place stay. A started task is refused: queue a replacement instead. Answers with the task, the changed fields and the intake warnings.",
+	}, "Edit a queued task", false, true), s.taskEdit)
 	return srv
 }
 

@@ -128,6 +128,16 @@ func (s *source) Events(_ context.Context, task model.TaskID) ([]model.Event, er
 	return out, nil
 }
 
+func (s *source) TaskEdits(_ context.Context, task model.TaskID) ([]model.TaskEdit, error) {
+	var out []model.TaskEdit
+	for _, e := range s.f.Edits {
+		if e.TaskID == task {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
 func (s *source) NudgeCounts(_ context.Context, task model.TaskID) (map[model.RunID]map[string]int, error) {
 	out := map[model.RunID]map[string]int{}
 	for _, e := range s.f.Events {

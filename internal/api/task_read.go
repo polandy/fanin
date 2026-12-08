@@ -84,9 +84,17 @@ func buildTaskDetail(ctx context.Context, s *Server, id model.TaskID) (wire.Task
 	if err != nil {
 		return wire.TaskDetail{}, fmt.Errorf("read events of task %q: %w", id, err)
 	}
+	edits, err := src.TaskEdits(ctx, id)
+	if err != nil {
+		return wire.TaskDetail{}, fmt.Errorf("read the edits of task %q: %w", id, err)
+	}
 	d := wire.TaskDetail{Task: taskDTO(t), Runs: make([]wire.Run, 0, len(runs)),
 		Questions: make([]wire.Question, 0, len(questions)), Verdicts: []wire.Event{},
-		Events: make([]wire.Event, 0, len(events))}
+		Events: make([]wire.Event, 0, len(events)), Edits: make([]wire.TaskEdit, 0, len(edits))}
+	d.Task.Editable = model.EditableState(t.State) && len(runs) == 0
+	for _, e := range edits {
+		d.Edits = append(d.Edits, editDTO(e))
+	}
 	d.Task.Title = wholeTitle(d.Task.Title, t.Prompt)
 	s.resolveAfter(ctx, t, &d.Task)
 	if _, err := s.withVerdict(ctx, t, &d.Task); err != nil {
@@ -146,4 +154,15 @@ func wholeTitle(title, prompt string) string {
 		return line
 	}
 	return title
+}
+
+// editDTO is the wire form of edit e.
+func editDTO(e model.TaskEdit) wire.TaskEdit {
+	after := make([]string, 0, len(e.Before.After))
+	for _, id := range e.Before.After {
+		after = append(after, string(id))
+	}
+	return wire.TaskEdit{Seq: e.Seq, At: e.At, Actor: e.Actor, Fields: e.Fields, Before: wire.EditText{
+		Title: e.Before.Title, Text: e.Before.Prompt, Model: e.Before.Model, Priority: string(e.Before.Priority),
+		After: after}}
 }

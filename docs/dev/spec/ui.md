@@ -211,7 +211,7 @@ The stats view (`stats.js`), built on [stats](stats.md).
 ## Owner actions on the task page and the lane head (SCENARIOS UI-R22)
 
 The task page and the drawer show at most one primary action button (resume of a failed or paused task, release of a dead
-wait); every other valid action (cancel, further releases) sits behind one "More actions" menu (`actionMenu` in
+wait, Edit of a task that never started); every other valid action (cancel, further releases) sits behind one "More actions" menu (`actionMenu` in
 `actions.js`). Resume and release carry the optional field "Reason (logged)"; an empty field sends no reason. Project pause
 and resume sit behind the "⋯" button at the end of the lane head (`actionProjectMenu`; on the phone at the top of the
 card's expanded part). A refused command shows the API's message in the notice. Pipeline nodes and Now rows carry no buttons.
@@ -261,6 +261,20 @@ queued" and opens `#task/<id>`. A refusal keeps every input and shows the API's 
 the project, an intake message by its first word: `after`, `no task text`, `priority`); any other refusal shows above
 the submit button. The form state outlives a live repaint.
 
+## Edit a queued task (SCENARIOS IN-13)
+
+A task with `editable` (queued or backlog, no run yet) shows an "Edit" button in the Now box of its page and in the
+pipeline drawer; it is the primary action there, else it sits behind "More actions". In the drawer it opens the task
+page with the editor (`taskedit.js` `editOpen`). The editor holds the text, title, model, priority and the waits
+(task ids, separated by spaces or commas). "Preview" shows each changed field before and after, the text as a line
+diff (`+`, `-`); "Save" sends `PATCH /api/v1/tasks/{id}` with only the changed fields, "Back to edit" and "Close"
+send nothing. A refusal (a started task: 409 naming `--replacement`; an intake rule: 400) keeps every input and
+shows the API's message in the editor. After a save the page reloads the task and shows the intake warnings above
+the Now box until the next edit. A task that started meanwhile shows the replacement path instead of the editor. The
+editor state outlives a live repaint. "Edits (n)" under the task text lists the edits newest first with time, actor,
+the changed fields and, folded, the values before the edit. Phone and desktop share the layout; the editor never
+scrolls the page sideways.
+
 ## Live updates
 
 After the first snapshot the page opens `GET /api/v1/events?after=<last_seq>` and re-reads the snapshot (debounced)
@@ -294,7 +308,7 @@ CI renders every view from fixture data, so the review sees pictures of the page
 - **Shooter.** `scripts/render/shoot.js` (Playwright, version pinned in `package.json` with a lockfile) opens each
   view with the fixture token and writes `render/<view>-<viewport>.png` for 1280, 390, 360, 320 px and landscape
   844x390 (a phone layout; `#pipeline` only at 1280): `now` (phone), `decisions`,
-  `task` (`#task/fanin-cutover-2`), `hosts` and `stats` (`#stats`; no mockup, but a dark shot), `stats-drill` (`#stats/cycle_time_p50`, light and dark). A view listed in `scripts/render/compare.txt` also gets
+  `task` (`#task/fanin-cutover-2`), `hosts` and `stats` (`#stats`; no mockup, but a dark shot), `stats-drill` (`#stats/cycle_time_p50`, light and dark), `task-edit` (`#task/fanin-cutover-3` with its edit history, IN-13). A view listed in `scripts/render/compare.txt` also gets
   `<view>-dark-<viewport>.png` (dark colour scheme) and `mock-<view>-<viewport>.png` (1280 and 390 only), the approved mockup
   ([fanin-ui-v3.html](../mockups/fanin-ui-v3.html)) at the same hash. The list holds at most three views, so the
   artifact stays within the 20 files of the review's default.

@@ -680,6 +680,20 @@ details.more > .menu button { min-height: var(--target); text-align: left; }
 .nt-chip { display: inline-flex; align-items: center; gap: var(--sp-1); padding-left: var(--sp-3); border: 1px solid var(--line); border-radius: 999px; overflow-wrap: anywhere; }
 .nt-chip button { min-width: var(--target); min-height: var(--target); background: none; border: 0; color: inherit; font-size: var(--fs-title); cursor: pointer; }
 .newtask button.send { align-self: flex-start; padding: 0 var(--sp-5); }
+.te { margin-top: .6rem; display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+.te .newtask { max-width: none; }
+.te .acts { display: flex; flex-wrap: wrap; gap: var(--target-gap, 6px); }
+.te .acts button { min-height: var(--target); padding: 0 var(--sp-4); }
+.te-change h4 { margin: 0 0 var(--sp-1); font-size: var(--fs-meta); }
+.te-change p { margin: 0; overflow-wrap: anywhere; }
+.te-diff { margin: 0; padding: var(--sp-2); white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-sec); border: 1px solid var(--line); border-radius: var(--r-1); }
+.te-diff .ins, .te-change ins { background: var(--s-done-bg); color: var(--s-done); text-decoration: none; }
+.te-diff .del, .te-change del { background: var(--s-failed-bg); color: var(--s-failed); }
+.te-warn p { margin: .3rem 0; }
+.tp-edits { margin-top: .6rem; }
+.tp-edits summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.te-before { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); margin: var(--sp-2) 0; }
+.te-before dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 1099px) { .newtask button.send { align-self: stretch; } }
 
 /* evidence panel of the task page */

@@ -1,6 +1,7 @@
 import { review, reviewActed } from './pipeline-review.js';
 import { confirmButton, plural } from './confirm.js';
 import { confirmed, el, notice, post, snap } from './app.js';
+import { editOpen } from './taskedit.js';
 // The owner actions: one function per action, each with its request, its confirmation (confirm.js) and its message.
 // Every view builds its buttons here, so an action looks and sends the same everywhere.
 
@@ -66,6 +67,11 @@ const withReason = (body, reason) => (reason && reason() ? { ...body, reason: re
 
 export function actionResumeTask(t, reason) {
   return el('button', { class: 'resume', 'data-act': true, onclick: () => actionDo('resumed', () => post(taskPath(t, 'resume'), withReason({}, reason))) }, 'Resume');
+}
+
+// actionEdit opens the editor of a queued task that never started on its page (SCENARIOS IN-13).
+export function actionEdit(t) {
+  return el('button', { type: 'button', class: 'edit', 'data-act': true, onclick: () => editOpen(t.id) }, 'Edit');
 }
 
 export function actionCancel(t) {

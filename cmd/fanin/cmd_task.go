@@ -42,15 +42,15 @@ func init() {
 	register(Command{
 		Name: "task",
 		Summary: "queue, list, cancel, supersede, resume, release and prioritize tasks: " +
-			"task add|list|import|cancel|supersede|resume|release|priority|move|expedite|promote|drop|scope|milestone (--project, --task, --analyze or --plan, --reason)",
+			"task add|list|import|edit|cancel|supersede|resume|release|priority|move|expedite|promote|drop|scope|milestone (--project, --task, --analyze or --plan, --reason)",
 		Run: runTask,
 	})
 }
 
 func runTask(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	if len(args) == 0 {
-		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s", taskAdd, taskList,
-			taskImport, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskMove, taskExpedite, taskPromote,
+		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s", taskAdd, taskList,
+			taskImport, taskEdit, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskMove, taskExpedite, taskPromote,
 			taskDrop, taskScope, taskMilestone)
 	}
 	switch args[0] {
@@ -60,6 +60,8 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 		return runTaskList(ctx, g, out, args[1:])
 	case taskImport:
 		return runTaskImport(ctx, g, out, args[1:])
+	case taskEdit:
+		return runTaskEdit(ctx, g, out, args[1:])
 	case taskCancel:
 		return runTaskCancel(ctx, g, out, args[1:])
 	case taskSupersede:
@@ -85,8 +87,8 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 	case taskDrop:
 		return runTaskReason(ctx, g, out, args[1:], taskDrop, "why the idea is dropped", (*client.Client).DropTask)
 	}
-	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s or %s", args[0],
-		taskAdd, taskList, taskImport, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskMove,
+	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s or %s", args[0],
+		taskAdd, taskList, taskImport, taskEdit, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskMove,
 		taskExpedite, taskPromote, taskDrop, taskScope, taskMilestone)
 }
 

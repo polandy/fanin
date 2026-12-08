@@ -230,12 +230,13 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
       streams.add(res);
       res.fanTask = q.get('task') || '';
       res.on('close', () => streams.delete(res));
-    } else if (req.method === 'POST') {
+    } else if (req.method === 'POST' || req.method === 'PATCH') {
       let body = '';
       req.on('data', (c) => { body += c; });
       req.on('end', () => {
         const entry = { url: req.url, body: body ? JSON.parse(body) : null };
         Object.defineProperty(entry, 'auth', { value: req.headers.authorization || '' }); // not enumerable: tests compare {url, body}
+        Object.defineProperty(entry, 'method', { value: req.method });
         posts.push(entry);
         const answer = !state.signedIn && req.url.startsWith('/api/v1/') ? { status: 401, body: unauthorized } : state.command ? state.command(entry) : null;
         if (answer && answer.raw !== undefined) { res.writeHead(answer.status, { 'Content-Type': 'text/html' }); res.end(answer.raw); return; }
