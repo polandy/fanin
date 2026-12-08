@@ -8,8 +8,9 @@ description: Verify a fanin change end to end. Builds fanind and fanin from the 
 Surface: the `fanin` CLI and the fanind web UI. No TUI exists, so there is no TUI feature. Features are in `features/`;
 drive the ones whose `paths` match the diff, or all of them.
 
-Set `EVIDENCE_DIR` to a new directory you own; every helper takes it from the environment. Commands below run from the
-checkout root.
+Every helper takes `EVIDENCE_DIR` from the environment. fanin's verify run sets it already: there, call the helpers
+by relative path from the checkout root, without `cd`, a `VAR=value` prefix or `export`. By hand, set it to a new
+directory you own first:
 
 ```
 export EVIDENCE_DIR=$(mktemp -d /tmp/verify-fanin-evidence.XXXXXX)

@@ -72,6 +72,9 @@ starts from an empty data directory (a new temp dir the run owns), never from yo
 database, and reaches a usable state including migrations and seed data. Record the PID of every process the run
 starts, one per line, into `$EVIDENCE_DIR/pids.txt`. Two runs must not share a port or data dir; when the app cannot
 run beside another instance, say so and refuse to drive a shared one.
+Helpers live under `.claude/skills/<skill>/helpers/` and read `EVIDENCE_DIR` from the environment, which fanin's
+verify run sets; call them from the checkout root by relative path, without `cd`, a `VAR=value` prefix or `export`
+(the run's permission rules refuse those).
 
 ### Doctor
 
