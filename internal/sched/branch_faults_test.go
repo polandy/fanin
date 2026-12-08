@@ -12,9 +12,11 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// queryFault fails the store queries that contain match, after the first skip of them, while set.
+// queryFault fails the store queries that contain match, after the first skip of them and a query containing after.
 type queryFault struct {
 	mu    sync.Mutex
+	after string
+	seen  bool
 	match string
 	skip  int
 }
@@ -22,6 +24,10 @@ type queryFault struct {
 func (q *queryFault) read(query string) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
+	if q.after != "" && !q.seen {
+		q.seen = strings.Contains(query, q.after)
+		return nil
+	}
 	if q.match == "" || !strings.Contains(query, q.match) {
 		return nil
 	}
@@ -32,10 +38,12 @@ func (q *queryFault) read(query string) error {
 	return errStoreFault
 }
 
-func (q *queryFault) set(match string, skip int) {
+func (q *queryFault) set(match string, skip int) { q.setAfter("", match, skip) }
+
+func (q *queryFault) setAfter(after, match string, skip int) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.match, q.skip = match, skip
+	q.after, q.seen, q.match, q.skip = after, false, match, skip
 }
 
 // queryFaulted is a harness on cfg, not started yet, whose store fails the queries its fault is set to.
@@ -258,8 +266,27 @@ func TestUnwritableStoreBranches(t *testing.T) {
 	})
 }
 
-// see SCENARIOS WD-8, OA-23
-func TestUnreadableAutoAnswer(t *testing.T) {
+// see SCENARIOS WD-3, WD-8, OA-23
+func TestUnreadableLoopSteps(t *testing.T) {
+	t.Run("WD-3_an_unreadable_task_on_the_last_timeout_keeps_the_run_and_is_retried", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
+		h, q := queryFaulted(t, cfg)
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, idle())
+		h.quiet()
+		// The task read after the timed-out run closes its questions is the one inside the timeout's transaction.
+		q.setAfter("WHERE run_id = ? AND answered_at = 0", "FROM tasks WHERE id", 0)
+		h.clk.Advance(workerTimeout)
+		h.until(h.logged(stepFailed))
+		if got := h.run(run.ID).State; got == model.RunTimedOut {
+			t.Fatalf("run = %s, want it live while its task is unreadable", got)
+		}
+		q.set("", 0)
+		h.clk.Advance(RetryAfter)
+		h.until(h.taskIn("a1", model.TaskFailed))
+	})
 	t.Run("WD-8_unreadable_suspect_waits_fail_the_due_auto_answer_and_it_is_retried", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
