@@ -4,7 +4,7 @@
   "description": "Renders the web UI views from the fixture fanind for the render check (docs/dev/spec/ui.md).",
   "scripts": {
     "test": "node --test pipeline.test.js queued-why.test.js waitclass.test.js viewports.test.js modules.test.js splash-controller.test.js",
-    "test:ui": "node --test --test-concurrency=1 install.test.js queue.test.js selfcheck.test.js a11y.test.js confirm.test.js drawer.test.js review.test.js phone.test.js now.test.js needs.test.js ownerview.test.js actions.test.js auth.test.js app-errors.test.js app-requests.test.js waiting.test.js taskpage.test.js freshness.test.js drafts.test.js decisions.test.js accept-all.test.js redgate.test.js typescale.test.js pr-capacity.test.js tablet.test.js stubs.test.js insight.test.js hosts.test.js stats.test.js stats-drill.test.js eventflow.test.js owner-actions.test.js newtask.test.js evidence.test.js splash.test.js",
+    "test:ui": "node --test --test-concurrency=1 install.test.js queue.test.js selfcheck.test.js a11y.test.js confirm.test.js drawer.test.js review.test.js phone.test.js phone-card.test.js now.test.js needs.test.js ownerview.test.js actions.test.js auth.test.js app-errors.test.js app-requests.test.js waiting.test.js taskpage.test.js freshness.test.js drafts.test.js decisions.test.js accept-all.test.js redgate.test.js typescale.test.js pr-capacity.test.js tablet.test.js stubs.test.js insight.test.js hosts.test.js stats.test.js stats-drill.test.js eventflow.test.js owner-actions.test.js newtask.test.js evidence.test.js splash.test.js",
     "shoot": "node shoot.js"
   },
   "dependencies": {

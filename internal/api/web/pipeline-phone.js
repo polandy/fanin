@@ -76,7 +76,7 @@ function phoneRow(t, byId, pos) {
   if (t.id === pipeSel) cls.push('sel');
   const color = 'var(--s-' + stateColor(ps) + ')';
   return el('div', { class: cls.join(' '), 'data-id': t.id, style: '--dc:' + color },
-    el('span', { class: 'rail' }, el('i', { class: t.state === 'running' || t.state === 'post_merge' ? 'live' : '' })),
+    el('span', { class: 'rail' }, el('i', { class: t.state === 'running' || t.state === 'post_merge' ? 'run' : '' })),
     el('span', { class: 'mb' },
       el('span', { class: 'mt' }, t.title || t.id),
       el('span', { class: 'ms' },

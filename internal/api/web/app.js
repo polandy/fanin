@@ -607,7 +607,7 @@ function renderDecisionCount() {
       a.removeAttribute('aria-label');
       continue;
     }
-    if (badge) badge.textContent = String(n); else a.querySelector('.dlabel').after(' ', el('span', { class: 'badge', 'aria-hidden': 'true' }, String(n)));
+    if (badge) badge.textContent = String(n); else a.querySelector('.dlabel').append(' ', el('span', { class: 'badge', 'aria-hidden': 'true' }, String(n)));
     a.setAttribute('aria-label', 'Decisions, ' + n + ' open');
   }
 }
