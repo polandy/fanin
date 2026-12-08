@@ -303,7 +303,9 @@ scheduler's rules are in the model and sched specs of the fanin repository.
   background and outside the worker slots; a run that cannot end is tried again, and the third failure on one head
   asks you. A failed verify sends the worker a verify nudge with the findings and the evidence directory, and it counts
   as a fix round. A verify that ends `skill_broken` (the skill failed, not the head) nudges nobody: fanind queues one
-  maintenance task for the skill and asks you once. A red verdict sends the worker a
+  maintenance task for the skill and asks you once. A verify the run's permissions refused a call (see
+  [Verify run](configuration.md#verify-run)) is fanin's config error, not the skill's: it is not retried, the task
+  goes to `needs_owner` with the refused call and the project gets a stop hold until you lift it. A red verdict sends the worker a
   fix, review, verify or conflict nudge within its budgets and the task returns to `running`. Once the budget is spent
   the task is `paused`; a closed PR or a timeout goes to `needs_owner`. A project merges on GREEN without
   your go: CI (on Gitea with `quality.mirror`, fanind's own run of the mirror on the PR head), a ready review for

@@ -82,9 +82,15 @@ filled in (VF-4). Go: `config.Project.VerifyRun` (`*config.VerifyRun`); the defa
 4. Provision `create-verify-skill`, load the feature map of `.claude/skills/<skill>/features`, read the PR files
    and call `featuremap.Select`. `Skip` and `Exempt` post success with the description `docs only` or `bootstrap`
    and start no agent (VF-9).
-5. Run `claude -p` headless in the worktree with the skill, the selected features, `verify_run.timeout` and
-   `verify.AllowedTools` (reads, `Write`, the git read commands and the build and drive tools; no `gh`, no sudo, no
-   kill). A sudo password prompt is `ErrSudoPassword`. Never the implementing run.
+5. Run `claude -p` headless in the worktree with the skill, the selected features, `verify_run.timeout`,
+   `--permission-mode acceptEdits`, the evidence directory as `--add-dir`, `verify.Tools` (`verify.AllowedTools`:
+   reads, `Write`, the git read commands and the build and drive tools; plus the skill's helpers,
+   `bash .claude/skills/<skill>/*` and the scripts run directly, relative and absolute) and `verify.DeniedTools` as
+   `--disallowedTools` (no `rm`, `gh`, sudo, kill or git writes; VF-45). A sudo password prompt is `ErrSudoPassword`.
+   A run that ends `skill_broken` or without a verdict while a call was denied (the answer's `permission_denials`, or
+   "requires approval" in the answer or the reasons) is `ErrPermissionDenied`: fanin's config error, never
+   `skill_broken`; the scheduler asks the owner at once through the broken-gate path, without retries (VF-46). Never
+   the implementing run.
 6. Parse `verify.json` and `evidence.json` strictly (unknown fields, trailing data, an unknown verdict or kind, a
    manifest for another head, a path that leaves the directory, a size or sha256 that differs, a feature that was
    not selected, a pass without evidence are all `ErrUnreadable`).
