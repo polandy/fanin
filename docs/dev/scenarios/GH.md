@@ -351,8 +351,9 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Then: the push is only a trigger: fanind reads the head from the forge (never the payload sha) for each open PR
   task of the webhook's project whose run branch is the pushed one, and starts one gate turn for the new head; the
   reconcile pass on that head starts none, so the task has exactly one `gate_started` per head. A new head on a
-  gating task starts a fresh gate turn on it once no gate turn or merge is in flight. Tag pushes and branch
-  deletions are ignored.
+  gating task starts a fresh gate turn on it once no gate turn or merge is in flight. A push that comes while
+  a head read of the task is in flight is read again when that read ends, so it is never lost. Tag pushes and
+  branch deletions are ignored.
 - Source: owner addition 2026-12-05 (#460, #560). Test: `internal/sched/head_gate_test.go`,
   `internal/intake/push_test.go`. Mark: CHANGES.
 
