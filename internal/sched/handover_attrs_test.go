@@ -104,3 +104,32 @@ func TestHandoverReadsVerifyAttrs(t *testing.T) {
 		}
 	})
 }
+
+// TestHandoverKeepsItsTail: the handover carries the last lines of the run's tail although the ended run keeps
+// only those lines (SCENARIOS SQ-34).
+func TestHandoverKeepsItsTail(t *testing.T) {
+	t.Run("SQ-34_the_next_prompt_carries_the_tail_lines_the_ended_run_kept", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		lines := make([]string, 100)
+		for i := range lines {
+			lines[i] = fmt.Sprintf("pane-line-%03d", i+1)
+		}
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetRunTail(ctx, run.ID, strings.Join(lines, "\n"))
+		})
+		h.spend(run.ID, model.Budget{BillableTokens: 3_000_000})
+		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
+		prompt := h.startSpec(AgentName("a1", 2)).Prompt
+		if !strings.Contains(prompt, lines[99]) || !strings.Contains(prompt, lines[100-HandoverTailLines]) ||
+			strings.Contains(prompt, lines[100-HandoverTailLines-1]) {
+			t.Errorf("next prompt does not carry exactly the last %d tail lines:\n%s", HandoverTailLines, prompt)
+		}
+		got := h.run(run.ID)
+		if got.State != model.RunRolledOver || strings.Count(got.Tail, "\n")+1 != HandoverTailLines {
+			t.Errorf("ended run = %v with %d tail lines; want rolled_over with %d", got.State,
+				strings.Count(got.Tail, "\n")+1, HandoverTailLines)
+		}
+	})
+}

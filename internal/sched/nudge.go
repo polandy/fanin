@@ -341,16 +341,7 @@ func (s *Scheduler) lastWords(run model.Run) string {
 }
 
 // lastLines is the last n non-empty lines of text.
-func lastLines(text string, n int) string {
-	var out []string
-	lines := strings.Split(text, "\n")
-	for i := len(lines) - 1; i >= 0 && len(out) < n; i-- {
-		if strings.TrimSpace(lines[i]) != "" {
-			out = append([]string{lines[i]}, out...)
-		}
-	}
-	return strings.Join(out, "\n")
-}
+func lastLines(text string, n int) string { return model.LastLines(text, n) }
 
 // secureNudge is the NUDGE_SECURE wording of the run's task: a PR task is asked to push and carry on (GH-19).
 func (s *Scheduler) secureNudge(ctx context.Context, p config.Project, run model.Run) (prompt.Name, error) {
