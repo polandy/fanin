@@ -69,7 +69,8 @@ func TestHeadMoves(t *testing.T) {
 		skip int
 	}{
 		{"WD-8_an_unreadable_task_fails_the_head_poll_and_the_next_pass_gates_the_head", 0},
-		{"WD-8_an_unreadable_task_after_the_run_was_reported_fails_the_poll_and_the_next_pass_gates_the_head", 1},
+		{"WD-8_an_unreadable_task_on_the_claim_read_fails_the_head_poll_and_the_next_pass_gates_the_head", 1},
+		{"WD-8_an_unreadable_task_on_the_adoption_fails_the_head_poll_and_the_next_pass_gates_the_head", 2},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r, q, _ := headFaulted(t)
