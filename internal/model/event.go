@@ -47,6 +47,8 @@ const (
 	// EventTaskSuperseded records the replacement of a failed or canceled task by another (SCENARIOS OA-48).
 	EventTaskSuperseded  EventType = "task_superseded"
 	EventTaskPrioritized EventType = "task_prioritized"
+	// EventTaskEdited records an edit of a never-started task; the detail names the changed fields (SCENARIOS IN-7).
+	EventTaskEdited EventType = "task_edited"
 	// EventTaskMoved records the owner's move of a task in its project's queue; the detail names the placement (OA-55).
 	EventTaskMoved EventType = "task_moved"
 	// EventTaskExpedited records the owner's expedite of a task into the fix lane (SCENARIOS OA-32).
@@ -235,7 +237,7 @@ var AllEventTypes = []EventType{
 	EventForgeRateLimited, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
 	EventClashDetected, EventFixDuplicate, EventHoldPassed, EventPlanRequeued,
 	EventOwnerIntervened, EventNothingOffTopic, EventDrainEnded, EventRateExceeded, EventForgeOutage,
-	EventSuppressed, EventWorkSaved,
+	EventSuppressed, EventTaskEdited, EventWorkSaved,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).
@@ -278,8 +280,8 @@ var EventClasses = map[EventType]EventClass{
 	EventNotified: EventClassObservation, EventNotifyFailed: EventClassObservation, EventTaskCancelled: EventClassState,
 	EventTaskResumed: EventClassState, EventTaskReleased: EventClassState, EventTaskSuperseded: EventClassState,
 	EventAutoResumed: EventClassState, EventTaskPrioritized: EventClassState, EventTaskMoved: EventClassState,
-	EventTaskExpedited: EventClassState,
-	EventGateRetried:   EventClassState, EventTaskMarkedDone: EventClassState, EventReviewPosted: EventClassState,
+	EventTaskExpedited: EventClassState, EventTaskEdited: EventClassState,
+	EventGateRetried: EventClassState, EventTaskMarkedDone: EventClassState, EventReviewPosted: EventClassState,
 	EventReviewFailed: EventClassState, EventReviewTimedOut: EventClassState, EventReconciled: EventClassObservation,
 	EventReconcileLoop: EventClassState, EventSuspectTest: EventClassState, EventSuspectWait: EventClassState,
 	EventWorkerStopped: EventClassState, EventQuarantined: EventClassState, EventLateResult: EventClassState,

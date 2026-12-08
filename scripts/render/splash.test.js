@@ -94,7 +94,15 @@ const centerOf = (page, sel) => page.locator(sel).first().evaluate((n) => { cons
 // paused stops the page's fake clock in wait, so only runFor moves the controller and its frames.
 async function paused(o) {
   await o.page.locator('#splash[data-phase="wait"]').waitFor();
-  await o.page.clock.pauseAt(await o.page.evaluate(() => Date.now() + 1));
+  // The clock ticks until it is paused: a slow runner can pass the target between the read and pauseAt, so read again.
+  for (let i = 0; ; i++) {
+    try {
+      await o.page.clock.pauseAt(await o.page.evaluate(() => Date.now() + 1));
+      return;
+    } catch (err) {
+      if (i >= 4 || !/fast-forward to the past/.test(err.message)) throw err;
+    }
+  }
 }
 
 // endFrame holds back the snapshot past SHOW_MS, delivers it, runs the morph to its end on the fake clock, finishes the

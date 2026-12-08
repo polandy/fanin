@@ -210,6 +210,7 @@ func (s *Server) taskSection(ctx context.Context, snap *wire.Snapshot, f snapFac
 			idx.open[t.Project] = append(idx.open[t.Project], o)
 		}
 		idx.started[t.ID] = len(runs) > 0
+		snap.Tasks[len(snap.Tasks)-1].Editable = model.EditableState(t.State) && len(runs) == 0
 		if n := len(runs); n > 0 && model.HoldsSlot(t, runs[n-1]) {
 			idx.slots[t.Project]++
 		}

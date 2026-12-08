@@ -3616,5 +3616,26 @@
     "Unreachable": 0
    }
   ]
- }
+ },
+ "edits": [
+  {
+   "Seq": 1,
+   "TaskID": "fanin-cutover-3",
+   "At": "2026-11-28T06:02:00Z",
+   "Actor": "owner",
+   "Fields": [
+    "text",
+    "title"
+   ],
+   "Before": {
+    "Title": "post_merge_fail per project",
+    "Prompt": "post_merge_fail per project.",
+    "Model": "sonnet",
+    "Priority": "normal",
+    "After": [
+     "fanin-cutover-2"
+    ]
+   }
+  }
+ ]
 }

@@ -129,6 +129,8 @@ type Task struct {
 	Stage string `json:"stage"`
 	// Attention says why the task needs the owner or is stuck; nil when it moves on its own (SCENARIOS UI-R13).
 	Attention *Attention `json:"attention,omitempty"`
+	// Editable marks a queued or backlog task without a run: PATCH /api/v1/tasks/{id} may change it (SCENARIOS IN-7).
+	Editable bool `json:"editable,omitempty"`
 }
 
 // VerdictUnparsed is the state of a gate verdict whose stored detail could not be read; its summary is the raw
@@ -388,6 +390,8 @@ type TaskDetail struct {
 	Questions []Question `json:"questions"`
 	Verdicts  []Event    `json:"verdicts"`
 	Events    []Event    `json:"events"`
+	// Edits are the edits of the task before its first run, oldest first, each with the values it replaced (IN-7).
+	Edits []TaskEdit `json:"edits"`
 }
 
 // Tasks is the answer of GET /api/v1/tasks.

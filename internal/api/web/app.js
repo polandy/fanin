@@ -202,7 +202,7 @@ async function replayPending() {
   let p = null;
   try { p = JSON.parse(takeLocal(PENDING_KEY)); } catch (e) { return; }
   if (!p || Date.now() - p.at > PENDING_MAX_AGE_MS) return;
-  await post(p.path, p.body, p.errorKey);
+  await post(p.path, p.body, p.errorKey, p.method ? { method: p.method } : {});
 }
 
 async function signOut() {
@@ -227,7 +227,8 @@ export async function readError(resp) {
 }
 
 // post calls a command endpoint exactly like the CLI client; a failure is shown, never swallowed. hooks.onOk gets the
-// parsed answer; hooks.onFail({status, code, msg}) shows a refusal itself instead of the notice bar.
+// parsed answer; hooks.onFail({status, code, msg}) shows a refusal itself instead of the notice bar; hooks.method
+// sends a PATCH instead of a POST.
 export async function post(path, body, errorKey, hooks = {}) {
   const fail = (msg, retryable, status = 0, code = '') => {
     if (hooks.onFail) hooks.onFail({ status, code, msg });
@@ -237,7 +238,8 @@ export async function post(path, body, errorKey, hooks = {}) {
     } else notice(msg);
   };
   if (frozenReason) { fail(frozenReason, false); return false; }
-  const init = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) };
+  const method = hooks.method || 'POST';
+  const init = { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) };
   let resp;
   try {
     resp = await fetch(API + path, init);
@@ -256,7 +258,7 @@ export async function post(path, body, errorKey, hooks = {}) {
   }
   if (resp.status === 401) {
     await loadWho(true);
-    if (signIn({ path, body: body || {}, errorKey })) return false;
+    if (signIn({ path, body: body || {}, errorKey, ...(hooks.method ? { method } : {}) })) return false;
   }
   const { code, msg } = await readError(resp);
   fail(errorKey || hooks.onFail ? msg : 'Not done: ' + msg, resp.status >= 500, resp.status, code);
@@ -446,7 +448,7 @@ export const EVENT_TYPES = [
   'gate_verdict', 'gate_started', 'question_asked', 'question_answered', 'permission_approved', 'permission_asked', 'hold_set', 'hold_lifted', 'hook_started',
   'hook_finished', 'hook_failed', 'worker_nudged', 'pr_opened', 'merged', 'merge_held', 'owner_go',
   'project_paused', 'project_resumed', 'pause_consumed', 'notified', 'notify_failed', 'task_cancelled',
-  'task_resumed', 'auto_resumed', 'task_released', 'task_superseded', 'task_prioritized', 'task_moved', 'worker_decided', 'decision_reviewed', 'task_expedited', 'fix_duplicate', 'hold_passed', 'scope_widened', 'clash_detected', 'gate_retried', 'task_marked_done', 'review_posted', 'review_result', 'review_finding', 'review_failed', 'arbiter_ruled', 'capacity_changed',
+  'task_resumed', 'auto_resumed', 'task_released', 'task_superseded', 'task_prioritized', 'task_edited', 'task_moved', 'worker_decided', 'decision_reviewed', 'task_expedited', 'fix_duplicate', 'hold_passed', 'scope_widened', 'clash_detected', 'gate_retried', 'task_marked_done', 'review_posted', 'review_result', 'review_finding', 'review_failed', 'arbiter_ruled', 'capacity_changed',
   'review_timed_out', 'reconciled', 'reconcile_loop', 'suspect_test', 'suspect_wait', 'worker_stopped', 'late_result',
   'event_quarantined', 'resource_kept',
   'pick_fallback', 'auto_answered', 'auto_refused', 'config_reloaded', 'drain_started', 'drain_ended', 'activity_cut', 'milestone_state', 'breaker_opened', 'merge_retried', 'forge_rate_limited',

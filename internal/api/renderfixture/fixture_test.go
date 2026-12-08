@@ -586,3 +586,23 @@ func TestVF40_FixtureEvidenceListIsEmptyNot500(t *testing.T) {
 		t.Errorf("evidence status = %d, runs = %d, want 200 and none", code, len(list.Runs))
 	}
 }
+
+// see SCENARIOS IN-13: the fixture serves an editable queued task with its edit history, so the browser test and the
+// shooter render the Edit action and the history against the real API.
+func TestIN13_FixtureServesAnEditableTaskWithEdits(t *testing.T) {
+	fx := loadTestFixture(t)
+	h, err := fx.Handler(Token)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	var d wire.TaskDetail
+	if code := get(t, srv, "/api/v1/tasks/fanin-cutover-3", &d); code != http.StatusOK {
+		t.Fatalf("task status = %d, want 200", code)
+	}
+	if !d.Task.Editable || len(d.Edits) != 1 || d.Edits[0].Actor != model.ActorOwner || d.Edits[0].Before.Text == "" {
+		t.Errorf("task = editable %v, edits %+v; want an editable task with one owner edit that keeps the old text",
+			d.Task.Editable, d.Edits)
+	}
+}

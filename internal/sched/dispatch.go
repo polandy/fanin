@@ -261,10 +261,14 @@ func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.T
 		s.end(ctx, task, err.Error(), true)
 		return nil //nolint:nilerr // a refused task is ended failed, not a failed step
 	}
+	s.beforeSpawn(task.ID)
 	var run model.Run
 	var superseded []model.Run
 	paused := false
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		if err := unedited(ctx, tx, task); err != nil {
+			return err
+		}
 		if paused, err = tx.ConsumePause(ctx, p.Name); err != nil || paused {
 			return err
 		}
@@ -288,6 +292,9 @@ func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.T
 		}
 		return tx.CreateRun(ctx, run)
 	})
+	if editedSinceRead(ctx, log, err) {
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("sched: spawn task %s: %w", task.ID, err)
 	}
