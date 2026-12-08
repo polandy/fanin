@@ -20,6 +20,8 @@ type Merge struct {
 	AutoPaths []string `yaml:"auto_paths,omitempty"`
 	// Trailers are "Key: Value" lines that end every squash commit body fanind writes (MG-6).
 	Trailers []string `yaml:"trailers,omitempty"`
+	// ReleaseBranches are head-branch globs of release PRs besides release-please's; they wait for the go (MG-13).
+	ReleaseBranches []string `yaml:"release_branches,omitempty"`
 	// HeadOnlyChecks are check names that judge only the head commit, so only the next merge can turn them green; a
 	// base red on these alone holds no merge (MG-8).
 	HeadOnlyChecks []string `yaml:"head_only_checks,omitempty"`

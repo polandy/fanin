@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"maps"
+	pathpkg "path"
 	"regexp"
 	"slices"
 	"strings"
@@ -159,6 +160,12 @@ func (c Config) checkProject(path string, p Project) error {
 		if err := scope.Validate([]string{g}); err != nil {
 			return refErr(path, pointer("/merge/auto_paths", fmt.Sprint(i)), g, ruleGlob, "no valid glob ("+err.Error()+")",
 				"give a repo-relative path or glob such as docs/")
+		}
+	}
+	for i, g := range p.Merge.ReleaseBranches {
+		if _, err := pathpkg.Match(g, ""); err != nil {
+			return refErr(path, pointer("/merge/release_branches", fmt.Sprint(i)), g, ruleGlob, "no valid glob ("+err.Error()+")",
+				"give a branch glob such as release/*")
 		}
 	}
 	if err := checkVerifyRun(path, p); err != nil {
