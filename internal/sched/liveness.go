@@ -69,12 +69,16 @@ func (s *Scheduler) liveness(ctx context.Context, p config.Project) error {
 func (s *Scheduler) livenessInput(ctx context.Context, p config.Project) (in model.LivenessInput,
 	stalled []model.OwnerQuestion, err error) {
 	in.Limits = limits(p)
-	load, err := s.load(ctx, p)
+	v, err := s.view(ctx, p)
+	if err != nil {
+		return in, nil, err
+	}
+	load, err := s.loadOf(ctx, p, v)
 	if err != nil {
 		return in, nil, err
 	}
 	in.Busy = load.busy
-	ready, err := s.d.Store.Ready(ctx, p.Name)
+	ready, err := s.d.Store.ReadyOf(ctx, v.tasks)
 	if err != nil {
 		return in, nil, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
 	}
@@ -83,12 +87,10 @@ func (s *Scheduler) livenessInput(ctx context.Context, p config.Project) (in mod
 			in.Ready = append(in.Ready, t)
 		}
 	}
-	if in.Open, err = s.openPRs(ctx, p); err != nil {
+	if in.Open, err = s.openPRsOf(ctx, p, v); err != nil {
 		return in, nil, err
 	}
-	if in.FixLane, err = s.fixLane(ctx, p); err != nil {
-		return in, nil, err
-	}
+	in.FixLane = fixLaneOf(v.tasks)
 	in.LaneSlots = laneSlots(p)
 	if in.LaneHolders, err = s.laneHolders(ctx, p, in.FixLane, ""); err != nil {
 		return in, nil, err
@@ -96,9 +98,7 @@ func (s *Scheduler) livenessInput(ctx context.Context, p config.Project) (in mod
 	if in.Holds, err = s.d.Store.Holds(ctx, p.Name); err != nil {
 		return in, nil, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
 	}
-	if in.Tasks, err = s.d.Store.ProjectTasks(ctx, p.Name); err != nil {
-		return in, nil, fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
-	}
+	in.Tasks = v.tasks
 	timers, err := s.d.Store.ArmedTimers(ctx)
 	if err != nil {
 		return in, nil, fmt.Errorf("sched: read the armed timers: %w", err)
