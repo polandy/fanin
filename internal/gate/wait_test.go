@@ -76,7 +76,7 @@ func TestGateUnreachable(t *testing.T) {
 		if step.Result.Verdict != "" {
 			t.Errorf("unreachable gate gave verdict %q; nobody may be nudged", step.Result.Verdict)
 		}
-		want := []string{"gate_retry+1m0s", "gate_retry+2m0s", "gate_retry+4m0s", "gate_retry+8m0s"}
+		want := []string{retry1m, retry2m, "gate_retry+4m0s", "gate_retry+8m0s"}
 		if diff := cmp.Diff(want, kinds(armed)); diff != "" {
 			t.Errorf("timers (-want +got):\n%s", diff)
 		}
@@ -93,7 +93,7 @@ func TestGateUnreachable(t *testing.T) {
 		if step.Err != nil || step.Result.Verdict != gate.Green {
 			t.Fatalf("final step %+v, want GREEN", step)
 		}
-		if diff := cmp.Diff([]string{"gate_retry+1m0s"}, kinds(armed)); diff != "" {
+		if diff := cmp.Diff([]string{retry1m}, kinds(armed)); diff != "" {
 			t.Errorf("timers (-want +got):\n%s", diff)
 		}
 	})
@@ -158,7 +158,7 @@ func TestGitHubWaits(t *testing.T) {
 		if step.Result.Verdict != gate.Green || f.prCalls != 4 || step.State.Waits != 1 {
 			t.Fatalf("final %+v after %d reads, want GREEN after 4 reads in 1 wait", step.Result, f.prCalls)
 		}
-		want := []string{waitTimer, waitTimer, "gate_settle+20s"}
+		want := []string{waitTimer, waitTimer, settleTimer}
 		if diff := cmp.Diff(want, kinds(armed)); diff != "" {
 			t.Errorf("timers (-want +got):\n%s", diff)
 		}
@@ -171,7 +171,7 @@ func TestGitHubWaits(t *testing.T) {
 		if step.Result.Verdict != gate.Green || step.State.Waits != 1 {
 			t.Fatalf("final %+v state %+v, want GREEN within 1 wait", step.Result, step.State)
 		}
-		want := []string{waitTimer, waitTimer, waitTimer, "gate_settle+20s"}
+		want := []string{waitTimer, waitTimer, waitTimer, settleTimer}
 		if diff := cmp.Diff(want, kinds(armed)); diff != "" {
 			t.Errorf("timers (-want +got):\n%s", diff)
 		}
@@ -204,8 +204,8 @@ func TestGitHubWaits(t *testing.T) {
 		if step.Err != nil || step.Result.Verdict != gate.Green || step.State.Waits != 1 {
 			t.Fatalf("final %+v state %+v err %v, want GREEN after 1 wait", step.Result, step.State, step.Err)
 		}
-		want := []string{waitTimer, "gate_retry+1m0s", "gate_retry+2m0s", "gate_retry+4m0s", "gate_retry+8m0s",
-			"gate_retry+10m0s", "gate_retry+10m0s", "gate_retry+10m0s", "gate_retry+10m0s", "gate_settle+20s"}
+		want := []string{waitTimer, retry1m, retry2m, "gate_retry+4m0s", "gate_retry+8m0s",
+			retryCapped, retryCapped, retryCapped, retryCapped, settleTimer}
 		if diff := cmp.Diff(want, kinds(armed)); diff != "" {
 			t.Errorf("timers (-want +got):\n%s", diff)
 		}
@@ -248,7 +248,7 @@ func TestGitHubWaits(t *testing.T) {
 		if !errors.Is(step.Err, gate.ErrUnreachable) {
 			t.Fatalf("final err = %v, want gate unreachable", step.Err)
 		}
-		want := []string{"gate_retry+1m0s", "gate_retry+2m0s", "gate_retry+2m0s"}
+		want := []string{retry1m, retry2m, retry2m}
 		if diff := cmp.Diff(want, kinds(armed)); diff != "" {
 			t.Errorf("timers (-want +got):\n%s", diff)
 		}

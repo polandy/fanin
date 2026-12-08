@@ -42,16 +42,22 @@ func (r *mergeRig) gatingOn(err error) {
 	r.advance(gate.WatchInterval)
 }
 
-// nextRetry waits for a gate_retry timer due after now and moves the clock to it.
-func (r *mergeRig) nextRetry() {
+// nextRetry waits for a gate_retry timer due after now and moves the clock to it; it reports false when the task
+// left gating instead.
+func (r *mergeRig) nextRetry() bool {
 	r.t.Helper()
 	var due time.Time
+	gating := true
 	r.until(func() bool {
 		d, ok := r.timers("a1")[gate.TimerRetry]
-		due = d
-		return ok && d.After(r.clk.Now())
+		due, gating = d, r.task("a1").State == model.TaskGating
+		return !gating || ok && d.After(r.clk.Now())
 	})
+	if !gating {
+		return false
+	}
 	r.advance(due.Sub(r.clk.Now()))
+	return true
 }
 
 // see SCENARIOS GH-57
@@ -62,13 +68,14 @@ func TestForgeNetworkOutage(t *testing.T) {
 		r.start()
 		r.gatingOn(forge.ErrNetwork)
 		for range gate.MaxReadErrors + 3 {
-			r.nextRetry()
-			if got := r.task("a1").State; got != model.TaskGating {
-				t.Fatalf("task state = %s during the outage, want %s", got, model.TaskGating)
+			if !r.nextRetry() {
+				t.Fatalf("task state = %s during the outage, want %s", r.task("a1").State, model.TaskGating)
 			}
 		}
 		r.f.answer(greenPR())
-		r.nextRetry()
+		if !r.nextRetry() {
+			t.Fatalf("task state = %s before the forge answered, want %s", r.task("a1").State, model.TaskGating)
+		}
 		r.advance(20 * time.Second)
 		r.until(r.taskIn("a1", model.TaskDone))
 		if diff := cmp.Diff([]string{merged42, hooked42}, r.log.all()); diff != "" {
@@ -89,10 +96,9 @@ func TestForgeNetworkOutage(t *testing.T) {
 		r.gatingOn(forge.ErrNetwork)
 		began := r.clk.Now()
 		for range 100 {
-			if r.task("a1").State != model.TaskGating {
+			if !r.nextRetry() {
 				break
 			}
-			r.nextRetry()
 		}
 		r.until(r.taskIn("a1", model.TaskNeedsOwner))
 		if got := r.clk.Now().Sub(began); got != outageBound {

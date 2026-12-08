@@ -24,6 +24,11 @@ const (
 
 	waitTimer = "gate_wait+30s"
 	pollTimer = "gate_poll+1m0s"
+
+	retry1m     = "gate_retry+1m0s"
+	retry2m     = "gate_retry+2m0s"
+	retryCapped = "gate_retry+10m0s"
+	settleTimer = "gate_settle+20s"
 )
 
 var start = time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
