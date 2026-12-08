@@ -352,7 +352,7 @@ func TestArbiterLadder(t *testing.T) {
 		release()
 		r.onLoopUntil(func() bool { return r.s.busy["a1"] != turnAgain })
 		nudges := func() int { return len(r.rt.sent(run2.Worker.Agent)) }
-		r.until(func() bool { return nudges() > 0 || r.idle.Load() && r.s.background.Load() == 0 })
+		r.untilOff(func() bool { return nudges() > 0 || r.idle.Load() && r.s.background.Load() == 0 })
 		if n := nudges(); n != 1 {
 			t.Errorf("nudges of the fresh run = %d, want 1: its report is gated once the old re-gate ends", n)
 		}

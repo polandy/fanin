@@ -3,7 +3,6 @@ package sched
 import (
 	"context"
 	"errors"
-	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -69,17 +68,6 @@ func (f *storeFault) arm(at int64) {
 	f.armed.Store(true)
 }
 
-// noBackground waits until no counted goroutine is left, letting the loop run whatever they post meanwhile; a
-// goroutine's count drops after its last post, so the loop's waits alone do not see it.
-func (h *harness) noBackground() {
-	for h.s.background.Load() != 0 {
-		select {
-		case <-h.waiting:
-		default:
-			runtime.Gosched()
-		}
-	}
-}
 
 // faultPass arms f at the given read, lets a reconcile pass run and disarms f; it returns the loop reads it saw.
 func (h *harness) faultPass(f *storeFault, at int64) int64 {

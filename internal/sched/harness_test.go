@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -318,6 +319,21 @@ func (h *harness) endLoop() error {
 		}
 	}
 }
+
+// untilOff waits until cond holds, letting the loop run whatever background goroutines post meanwhile; for a cond
+// a goroutine's end makes true, which no loop wait signals since its count drops after its last post.
+func (h *harness) untilOff(cond func() bool) {
+	for !cond() {
+		select {
+		case <-h.waiting:
+		default:
+			goruntime.Gosched()
+		}
+	}
+}
+
+// noBackground waits until no counted goroutine is left.
+func (h *harness) noBackground() { h.untilOff(func() bool { return h.s.background.Load() == 0 }) }
 
 // settle waits until the loop is about to block once more; under a crash it unwinds to the driver (crash_test.go).
 func (h *harness) settle() {

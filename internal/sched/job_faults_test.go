@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -72,19 +73,36 @@ func TestJobFaultSweep(t *testing.T) {
 			return store.WithWriteHook(f.write)
 		}},
 	} {
-		t.Run("WD-8_each_"+c.name+"_of_a_merge_job_is_retried", func(t *testing.T) {
-			base := resultUnder(t, mergeFaultRig, c.opt, donePR, 0, "")
-			want, total := base.state, base.calls
-			if total == 0 {
-				t.Fatal("the merge made no store call off the loop")
-			}
-			for at := int64(1); at <= total; at++ {
-				// a lost hook end keeps the merge hold for the owner: the deploy state is unknown (fail closed)
-				if got := resultUnder(t, mergeFaultRig, c.opt, donePR, at, want); got.state != want && !got.held {
-					t.Errorf("fault at job store call %d of %d: task ends %s with no hold, want %s as without a fault",
-						at, total, got.state, want)
+		for _, rc := range []struct {
+			name string
+			rig  faultRig
+		}{{"merge", mergeFaultRig}, {"scope_widen", widenFaultRig}, {"review", reviewFaultRig}} {
+			t.Run("WD-8_each_"+c.name+"_of_a_"+rc.name+"_job_is_retried", func(t *testing.T) {
+				base := resultUnder(t, rc.rig, c.opt, donePR, 0, "")
+				want, total := base.state, base.calls
+				if total == 0 {
+					t.Fatal("the task made no store call off the loop")
 				}
-			}
-		})
+				for at := int64(1); at <= total; at++ {
+					// a lost hook end keeps the merge hold for the owner: the deploy state is unknown (fail closed)
+					if got := resultUnder(t, rc.rig, c.opt, donePR, at, want); got.state != want && !got.held {
+						t.Errorf("fault at job store call %d of %d: task ends %s with no hold, want %s as without a fault",
+							at, total, got.state, want)
+					}
+				}
+			})
+		}
 	}
+}
+
+// widenFaultRig is a widen rig whose PR lists files outside the task's allowed paths, all widenable.
+func widenFaultRig(t *testing.T) (*harness, func() model.Run) {
+	r, _ := widenRig(t, widenConfig(), plainFiles)
+	return r.harness, func() model.Run { return r.startScoped("a1", widenBase) }
+}
+
+// reviewFaultRig is a review rig whose PR gets a ready review on its first head.
+func reviewFaultRig(t *testing.T) (*harness, func() model.Run) {
+	r, _ := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
+	return r.harness, func() model.Run { return r.startPR("a1", "") }
 }
