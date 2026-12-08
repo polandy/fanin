@@ -2,7 +2,11 @@
 // questions, plus the state machines that guard task and run transitions. See docs/dev/spec/model.md.
 package model
 
-import "time"
+import (
+	"cmp"
+	"slices"
+	"time"
+)
 
 // LabelVerifyInit marks the setup task of `fanin verify init`: its run gets create-verify-skill provisioned.
 const LabelVerifyInit = "verify-init"
@@ -31,17 +35,85 @@ var AllShapes = []Shape{ShapePR, ShapeAnalysis, ShapeDecision, ShapePlan}
 // ParseShape reads a stored shape; an unknown value is ErrUnknownValue.
 func ParseShape(s string) (Shape, error) { return parse("shape", s, AllShapes) }
 
-// Priority ranks ready tasks for dispatch; a high task starts before a normal one (see SCENARIOS CH-6).
+// Priority ranks ready tasks for dispatch: high before normal before low (see SCENARIOS CH-6, CH-42).
 type Priority string
 
 // Task priorities.
 const (
 	PriorityHigh   Priority = "high"
 	PriorityNormal Priority = "normal"
+	PriorityLow    Priority = "low"
 )
 
-// AllPriorities lists every Priority.
-var AllPriorities = []Priority{PriorityHigh, PriorityNormal}
+// AllPriorities lists every Priority, the first dispatched first.
+var AllPriorities = []Priority{PriorityHigh, PriorityNormal, PriorityLow}
+
+// PriorityOrder is the dispatch order of p: 0 for the first priority; an unknown one sorts last.
+func PriorityOrder(p Priority) int {
+	if i := slices.Index(AllPriorities, p); i >= 0 {
+		return i
+	}
+	return len(AllPriorities)
+}
+
+// RankGap is the spacing of task ranks within a project; a move takes the midpoint of a gap (SCENARIOS CH-42).
+const RankGap int64 = 1024
+
+// Placement says where the owner moves a task in its project's queue (SCENARIOS OA-55).
+type Placement string
+
+// Placements of a task move.
+const (
+	PlaceBefore Placement = "before"
+	PlaceAfter  Placement = "after"
+	PlaceTop    Placement = "top"
+	PlaceBottom Placement = "bottom"
+)
+
+// AllPlacements lists every Placement.
+var AllPlacements = []Placement{PlaceBefore, PlaceAfter, PlaceTop, PlaceBottom}
+
+// ParsePlacement reads a placement; an unknown value is ErrUnknownValue.
+func ParsePlacement(s string) (Placement, error) { return parse("placement", s, AllPlacements) }
+
+// NeedsRef is true for a placement relative to another task.
+func (p Placement) NeedsRef() bool { return p == PlaceBefore || p == PlaceAfter }
+
+// CompareRank orders two tasks by rank, ties by task ID, so duplicate ranks stay deterministic.
+func CompareRank(a, b Task) int {
+	return cmp.Or(cmp.Compare(a.Rank, b.Rank), cmp.Compare(a.ID, b.ID))
+}
+
+// CompareHead orders two ready tasks by the keys the scheduler applies first: priority, a task that continues an
+// open PR, milestone work, an owner task (SCENARIOS CH-6, CH-7, MS-4, CH-42).
+func CompareHead(a, b Task) int {
+	return cmp.Or(cmp.Compare(PriorityOrder(a.Priority), PriorityOrder(b.Priority)),
+		cmp.Compare(boolInt(b.PR != 0), boolInt(a.PR != 0)),
+		cmp.Compare(boolInt(b.Milestone != ""), boolInt(a.Milestone != "")),
+		cmp.Compare(boolInt(b.OwnerTask), boolInt(a.OwnerTask)))
+}
+
+// CompareLane orders two fix-lane tasks by their place in the lane's queue; any other pair ties (CH-21).
+func CompareLane(a, b Task) int {
+	if a.FixLaneSeq == 0 || b.FixLaneSeq == 0 {
+		return 0
+	}
+	return cmp.Compare(a.FixLaneSeq, b.FixLaneSeq)
+}
+
+// CompareQueue orders two ready tasks as the scheduler dispatches them, except that it cannot see the overlap with
+// an active PR, which the scheduler ranks between CompareHead and CompareLane: CompareHead, CompareLane, CompareRank
+// (SCENARIOS CH-42).
+func CompareQueue(a, b Task) int {
+	return cmp.Or(CompareHead(a, b), CompareLane(a, b), CompareRank(a, b))
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
 
 // ParsePriority reads a stored priority; an unknown value is ErrUnknownValue.
 func ParsePriority(s string) (Priority, error) { return parse("priority", s, AllPriorities) }
@@ -87,6 +159,8 @@ type Task struct {
 	OwnerTask bool
 	// Priority ranks the task among the ready ones; the store reads an unset one as normal.
 	Priority Priority
+	// Rank orders the tasks of one project within a priority; the store sets it and a move changes it (CH-42).
+	Rank int64
 	// After lists the tasks that must be done before this one is dispatched; a failed or canceled one stands for
 	// the end of its superseded_by chain (see SCENARIOS CH-17).
 	After []TaskID
