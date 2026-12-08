@@ -232,3 +232,17 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Then: a `feature-map` row warns for each feature file whose `paths` match no file on the base branch (a stale
   map); a map that cannot be read or parsed is a FAIL; a project without `verify_run` has no row.
 - Source: issue #176. Test: `internal/doctor/verifyrun_test.go`. Mark: CHANGES (new).
+
+**VF-45**
+- Given: a verify run of a project whose skill drives the app through its own helper scripts.
+- Then: the headless run gets the evidence directory as `--add-dir`, `--permission-mode acceptEdits`, allowed rules for
+  `bash .claude/skills/<skill>/*` and for running those scripts directly (relative and absolute), and the bans as
+  `--disallowedTools` (`rm`, `gh`, `sudo`, `kill`, git writes); the answer's `permission_denials` are read.
+- Source: owner task fanin-793. Test: `internal/verify/agent_test.go`, `internal/runtime/headless/headless_test.go`. Mark: CHANGES (new).
+
+**VF-46**
+- Given: a verify run that ends `skill_broken` or without a verdict while a call was denied (a `permission_denials`
+  entry or "requires approval" in the answer or the reasons).
+- Then: it is `ErrPermissionDenied`, a fanin config error naming the denied call: no status, no maintenance task, no
+  retry; the owner is asked once with a stop hold on the project. A run that still ended pass or fail keeps its verdict.
+- Source: owner task fanin-793. Test: `internal/verify/agent_test.go`, `internal/sched/verify_test.go`. Mark: CHANGES (new).
