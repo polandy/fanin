@@ -33,7 +33,8 @@ type BranchLog struct {
 // BranchWork saves a spent run's work and reads its branch for the handover; GitBranchWork is the real one
 // (SCENARIOS AW-35, AW-36).
 type BranchWork interface {
-	// Save commits the uncommitted work in tree and pushes it to branch; it returns the commit, "" for a clean tree.
+	// Save commits the uncommitted work in tree and pushes its unpushed commits to branch; it returns the new
+	// commit, "" for a clean tree.
 	Save(ctx context.Context, p config.Project, tree, branch, message string) (string, error)
 	// Log reads the commits of tree's HEAD past the project's base and their diff stat.
 	Log(ctx context.Context, p config.Project, tree string) (BranchLog, error)
@@ -63,14 +64,18 @@ func (g GitBranchWork) git(ctx context.Context, tree string, args ...string) (st
 	return string(res.Stdout), nil
 }
 
-// Save commits everything uncommitted in tree, hooks skipped, and pushes HEAD to branch without force.
+// Save commits everything uncommitted in tree, hooks skipped, and pushes HEAD to branch without force; a clean
+// tree pushes only when HEAD holds commits no origin ref has (SCENARIOS AW-51).
 func (g GitBranchWork) Save(ctx context.Context, _ config.Project, tree, branch, message string) (string, error) {
 	if branch == "" {
 		return "", fmt.Errorf("%w: save the work in %s", ErrNoBranch, tree)
 	}
 	status, err := g.git(ctx, tree, "status", "--porcelain")
-	if err != nil || strings.TrimSpace(status) == "" {
+	if err != nil {
 		return "", err
+	}
+	if strings.TrimSpace(status) == "" {
+		return "", g.pushUnpushed(ctx, tree, branch)
 	}
 	for _, args := range [][]string{{"add", "-A"}, {"commit", "--no-verify", "-m", message}} {
 		if _, err := g.git(ctx, tree, args...); err != nil {
@@ -85,6 +90,23 @@ func (g GitBranchWork) Save(ctx context.Context, _ config.Project, tree, branch,
 		return "", err
 	}
 	return strings.TrimSpace(head), nil
+}
+
+// pushUnpushed pushes HEAD to branch when it holds commits that no origin ref has.
+func (g GitBranchWork) pushUnpushed(ctx context.Context, tree, branch string) error {
+	out, err := g.git(ctx, tree, "rev-list", "--count", "HEAD", "--not", "--remotes=origin")
+	if err != nil {
+		return err
+	}
+	n, convErr := strconv.Atoi(strings.TrimSpace(out))
+	if convErr != nil {
+		return fmt.Errorf("sched: git rev-list --count in %s answered %q, want a number", tree, out)
+	}
+	if n == 0 {
+		return nil
+	}
+	_, err = g.git(ctx, tree, "push", "--no-verify", "origin", "HEAD:refs/heads/"+branch)
+	return err
 }
 
 // Log lists the newest MaxHandoverCommits commits of HEAD past origin's base and the diff stat against it.
