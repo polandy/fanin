@@ -203,3 +203,10 @@
   ago and leaves live and recent runs whole. The task read sets `tail_truncated` for an ended run at the line limit.
 - Source: owner task fanin-740 (2026-12-08). Test: `internal/store/runtail_test.go`,
   `internal/sched/handover_attrs_test.go`, `internal/api/task_read_test.go`. Mark: CHANGES (new).
+
+**SQ-35**
+- A timer that is disarmed, after it fired or because it is no longer wanted, leaves no row in `timers`; only armed
+  timers are stored, so `ArmedTimers` and `DueTimers` read the same rows as before. A delete that fails rolls the
+  state change it rides in back. Migration 0065 deletes the disarmed rows an older store still holds and drops the
+  `disarmed_at` column.
+- Source: owner task fanin-741 (2026-12-08). Test: `internal/store/timer_delete_test.go`. Mark: CHANGES (new).

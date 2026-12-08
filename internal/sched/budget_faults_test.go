@@ -65,7 +65,7 @@ func TestLadderFaults(t *testing.T) {
 		h.start()
 		run := h.startOwner("a1")
 		h.fault("timers", "INSERT")
-		h.fault("timers", "UPDATE")
+		h.fault("timers", "DELETE")
 		h.push(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventIdle, BGFooter: true})
 		h.until(h.logged("await the footer of run " + string(run.ID)))
 		if got := h.run(run.ID).Budget.FooterWaits; got != 0 {
