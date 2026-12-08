@@ -211,3 +211,44 @@ func TestMovedOnBranches(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS WD-3, CH-8
+func TestUnwritableStoreBranches(t *testing.T) {
+	t.Run("WD-3_an_unwritable_task_failure_on_the_last_timeout_keeps_the_run_and_is_retried", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
+		h := newHarness(t, cfg)
+		h.unchecked.Store(true)
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, idle())
+		h.fault("tasks", "UPDATE")
+		h.clk.Advance(workerTimeout)
+		h.until(h.logged(stepFailed))
+		if got := h.run(run.ID).State; got == model.RunTimedOut {
+			t.Fatalf("run = %s, want it live while the store refuses the write", got)
+		}
+		h.clearFault("tasks", "UPDATE")
+		h.clk.Advance(RetryAfter)
+		h.until(h.taskIn("a1", model.TaskFailed))
+	})
+	t.Run("CH-8_an_unwritable_close_of_a_parked_question_is_an_error", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		addLaneTask(h)
+		h.sql(`UPDATE tasks SET state = 'paused' WHERE id = 'l1'`)
+		h.unchecked.Store(true)
+		h.start()
+		var err error
+		h.onLoop(func(ctx context.Context) { err = h.s.watchFixPark(ctx, h.alpha()) })
+		if err != nil || len(h.openQuestions()) == 0 {
+			t.Fatalf("watchFixPark = %v with questions %v, want the parked fix asked about", err, h.openQuestions())
+		}
+		h.sql(`UPDATE tasks SET state = 'queued' WHERE id = 'l1'`)
+		h.fault("owner_questions", "UPDATE")
+		h.onLoop(func(ctx context.Context) { err = h.s.watchFixPark(ctx, h.alpha()) })
+		if err == nil || !strings.Contains(err.Error(), "close the parked question of l1") {
+			t.Errorf("watchFixPark = %v, want the close to fail", err)
+		}
+	})
+}
