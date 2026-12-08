@@ -181,7 +181,7 @@ func TestStepFaultSweep(t *testing.T) {
 			return r.s.closedPR(ctx, r.alpha(), a.run, prNumber, "closed")
 		}},
 		{"spent_review_nudges", fullStepRig, func(r *mergeRig, ctx context.Context, a swept) error {
-			return r.s.nudgesSpent(ctx, r.alpha(), a.run, prNumber, "paused", ReviewNudges)
+			return r.s.nudgesSpent(ctx, r.alpha(), a.run, prNumber, string(model.TaskPaused), ReviewNudges)
 		}},
 		{"a_green_PR_that_needs_the_go", fullStepRig, func(r *mergeRig, ctx context.Context, a swept) error {
 			res := gate.Result{Verdict: gate.Red, Cause: gate.CauseOwner, Head: headFirst}
