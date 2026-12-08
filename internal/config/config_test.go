@@ -373,6 +373,8 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 			[]string{"/merge/policy"}},
 		{"MG-12_auto_path_outside_the_repo", map[string]string{alpha: alphaYAML + "merge:\n  auto_paths: [../x]\n"},
 			alpha, []string{"/merge/auto_paths/0", `"../x"`, ruleGlob}},
+		{"MG-13_release_branch_bad_glob", map[string]string{alpha: alphaYAML + "merge:\n  release_branches: [\"rel/[\"]\n"},
+			alpha, []string{"/merge/release_branches/0", ruleGlob}},
 		{"MG-12_auto_path_bad_glob", map[string]string{alpha: alphaYAML + "merge:\n  auto_paths: [\"docs/[\"]\n"},
 			alpha, []string{"/merge/auto_paths/0", ruleGlob}},
 		{"MG-6_merge_trailer_without_a_key", map[string]string{alpha: alphaYAML + "merge:\n  trailers: [\"no colon\"]\n"},

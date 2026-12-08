@@ -228,7 +228,7 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 	if !ok {
 		return s.blockAnalysis(ctx, p, run, ref+" "+res.String())
 	}
-	if auto && (IsReleaseTitle(res.Title) || model.MilestoneRole(task) == model.LabelMilestoneRelease) {
+	if auto && (IsReleaseBranch(p, run.Branch) || model.MilestoneRole(task) == model.LabelMilestoneRelease) {
 		auto, note = false, ReleaseNote
 	}
 	if p.Merge.Policy == config.MergePolicyGo {
