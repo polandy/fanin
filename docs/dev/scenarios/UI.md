@@ -621,3 +621,13 @@
   `wait_kind`, planned groups before stuck ones. The render fixture has both.
 - Source: arch review E09, owner task fanin-491. Test: `scripts/render/waitclass.test.js`,
   `internal/api/renderfixture/fixture_test.go` (`TestUI27_FixtureShowsPlannedAndStuckWaits`). Mark: CHANGES (new).
+
+**UI-28**
+- Given: a phone (390 px, both themes) with the Projects card of a project open: two running tasks, one of them a fix-lane
+  task, and a ci hold; badges on the Now and Decisions tabs.
+- Then: the status mark of a running row keeps its 14 px size (the global `.live` header style no longer reaches it), the
+  title, meta line, pill and button of a row overlap no other part of the row and stay inside it, the page has no horizontal
+  overflow and the action row is as high as its button. In the tab bar every tab's icon and label share the same top and
+  line whether or not it carries a badge or is active; the badge sits on the icon's corner without moving either. The
+  slots label counts running fix-lane tasks apart: `1 of 1 slots · 1 fix`, never `2 of 1 slots`.
+- Source: owner's task fanin-772 (phone report of 2026-12-08). Test: `scripts/render/phone-card.test.js`. Mark: CHANGES (new).
