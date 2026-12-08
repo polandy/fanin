@@ -39,6 +39,8 @@ func runStuckCommand(ctx context.Context, tx *store.Tx, q model.OwnerQuestion, d
 		return nil, retryGateTx(ctx, tx, q.TaskID, reason)
 	case StuckMarkDone:
 		return nil, markDoneTx(ctx, tx, q.TaskID, reason)
+	case StuckShip:
+		return nil, resumeAs(ctx, tx, q.TaskID, ShipReason, model.Attrs{model.AttrKind: model.ResumeShip})
 	case StuckRequeueCIFix:
 		return nil, resumeTx(ctx, tx, q.TaskID, cmp.Or(d.Typed, reason))
 	case StuckRedirect:

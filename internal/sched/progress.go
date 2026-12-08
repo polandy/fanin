@@ -246,7 +246,7 @@ func (s *Scheduler) gapsOf(t model.Task, runs []model.Run, timers []store.Timer,
 	g.noRun = t.State == model.TaskRunning && !picking && (!live || s.paneGone(g.run.ID))
 	g.postMerge = t.State == model.TaskPostMerge && !leased && !s.prReading[t.ID]
 	g.mergeErr = s.mergeErr[t.ID] && !g.noGate && s.idleGating(t, kept, leased)
-	g.unasked = !asked && (t.State == model.TaskQueued || slices.Contains(stopStates, t.State))
+	g.unasked = !asked && !s.saving[t.ID] && (t.State == model.TaskQueued || slices.Contains(stopStates, t.State))
 	return g
 }
 

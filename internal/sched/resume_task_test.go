@@ -83,7 +83,7 @@ func TestResumeTask(t *testing.T) {
 		}
 		h.spend(next, model.Budget{BillableTokens: 3_000_001})
 		h.until(h.taskIn("a1", model.TaskPaused))
-		want := "paused a1-2: token budget spent: 3000001 of 3000000 billable-weighted tokens (budgets.max_tokens_per_run); 2 of 1 runs used"
+		want := "paused a1-2: token budget spent: 3000001 of 3000000 billable-weighted tokens (budgets.max_tokens_per_run); 1 of 1 runs used, 1 extra granted by the owner"
 		if got := h.lastTaskDetail("a1"); got != want {
 			t.Errorf("task detail = %q, want %q", got, want)
 		}
