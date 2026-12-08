@@ -12,6 +12,9 @@ import (
 // FieldCap is the most characters a free-text result field keeps (see SCENARIOS AW-2).
 const FieldCap = 400
 
+// HoldReasonCap is the most characters a hold reason keeps: room for a verify run's refused calls (SCENARIOS VF-48).
+const HoldReasonCap = 2000
+
 // MaxWidenPaths is the most widen_paths a blocked result carries (see SCENARIOS SC-9).
 const MaxWidenPaths = 20
 
@@ -207,10 +210,13 @@ func validIssueURL(s string) error {
 }
 
 // CapField joins every whitespace run of s into one space, trims it and cuts it to FieldCap characters.
-func CapField(s string) string {
+func CapField(s string) string { return CapText(s, FieldCap) }
+
+// CapText joins every whitespace run of s into one space, trims it and cuts it to n characters.
+func CapText(s string, n int) string {
 	s = strings.Join(strings.Fields(s), " ")
-	if r := []rune(s); len(r) > FieldCap {
-		s = string(r[:FieldCap])
+	if r := []rune(s); len(r) > n {
+		s = string(r[:n])
 	}
 	return s
 }

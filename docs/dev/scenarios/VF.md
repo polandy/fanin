@@ -246,3 +246,19 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Then: it is `ErrPermissionDenied`, a fanin config error naming the denied call: no status, no maintenance task, no
   retry; the owner is asked once with a stop hold on the project. A run that still ended pass or fail keeps its verdict.
 - Source: owner task fanin-793. Test: `internal/verify/agent_test.go`, `internal/sched/verify_test.go`. Mark: CHANGES (new).
+
+**VF-47**
+- Given: a verify run whose skill calls its helpers below `.claude/skills/<skill>/` (any depth), with or without a
+  leading `cd <worktree> &&`, by relative or absolute path, through `bash` or directly.
+- Then: claude's Bash rule check (compound commands split, `cd` into the worktree read-only, `*` across `/`) allows
+  every such call and still refuses `cd <worktree> && git push` and the other bans. claude never allows a call past a
+  `VAR=value` prefix or an `export`, so fanin sets `EVIDENCE_DIR` to the evidence directory in the run's environment,
+  and the prompt says: the directory is already the worktree, helpers by relative path without cd, no assignment or
+  export, absolute evidence paths in redirects.
+- Source: owner task fanin-795. Test: `internal/verify/permissions_test.go`. Mark: CHANGES (new).
+
+**VF-48**
+- Given: a verify run refused a call.
+- Then: the error, the stop hold's reason and the log keep each refused call whole up to 500 characters; a hold
+  reason keeps up to 2000 characters (other free-text fields stay at 400).
+- Source: owner task fanin-795. Test: `internal/verify/permissions_test.go`, `internal/store/hold_test.go`. Mark: CHANGES (new).
