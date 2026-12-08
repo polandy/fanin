@@ -551,7 +551,7 @@ func TestPRReviewNudgeOnce(t *testing.T) {
 		if got := r.run(run.ID).Budget.ReviewNudges; got != 1 {
 			t.Errorf("review nudges counted = %d, want 1", got)
 		}
-		r.f.answer(headed(reviewRedPR(), "head2"))
+		r.f.answer(headed(reviewRedPR(), headSecond))
 		r.advance(ReviewRepoll)
 		r.nudgedWith(run, 2)
 		if got := r.run(run.ID).Budget.ReviewNudges; got != 2 {

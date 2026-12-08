@@ -32,12 +32,12 @@ func TestHeadMoves(t *testing.T) {
 		var err error
 		r.onLoop(func(ctx context.Context) {
 			delete(r.s.heads.gated, "a1")
-			err = r.s.headSeen(ctx, r.alpha(), "a1", prNumber, headed(pendingPR(), "head2"))
+			err = r.s.headSeen(ctx, r.alpha(), "a1", prNumber, headed(pendingPR(), headSecond))
 		})
 		if err != nil {
 			t.Fatalf("headSeen = %v, want nil", err)
 		}
-		if got := r.loopOf("a1").GatedHead; got != "head2" {
+		if got := r.loopOf("a1").GatedHead; got != headSecond {
 			t.Errorf("gated head = %q, want head2", got)
 		}
 		r.wantGateStarts(1)
@@ -48,11 +48,11 @@ func TestHeadMoves(t *testing.T) {
 
 	t.Run("GH-40_a_head_seen_twice_before_its_gate_starts_reports_the_run_once", func(t *testing.T) {
 		r, run := pushedRig(t)
-		r.f.answer(headed(pendingPR(), "head2"))
+		r.f.answer(headed(pendingPR(), headSecond))
 		var first, second error
 		r.onLoop(func(ctx context.Context) {
-			first = r.s.headSeen(ctx, r.alpha(), "a1", prNumber, headed(pendingPR(), "head2"))
-			second = r.s.headSeen(ctx, r.alpha(), "a1", prNumber, headed(pendingPR(), "head2"))
+			first = r.s.headSeen(ctx, r.alpha(), "a1", prNumber, headed(pendingPR(), headSecond))
+			second = r.s.headSeen(ctx, r.alpha(), "a1", prNumber, headed(pendingPR(), headSecond))
 		})
 		if first != nil || second != nil {
 			t.Fatalf("headSeen = %v, then %v, want nil twice", first, second)
@@ -74,7 +74,7 @@ func TestHeadMoves(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r, q, _ := headFaulted(t)
-			r.f.answer(headed(pendingPR(), "head2"))
+			r.f.answer(headed(pendingPR(), headSecond))
 			r.noBackground()
 			held, release := r.f.holdRead(func(forge.PR) bool { return true })
 			r.headSeen(projAlpha, headBranch)

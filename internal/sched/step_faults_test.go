@@ -159,10 +159,10 @@ func TestStepFaultSweep(t *testing.T) {
 				model.Finding{Rule: "wrap-errors", Layer: model.LayerCheck, Path: "a.go", Severity: model.SeverityMajor})
 		}},
 		{"an_arbiter_start", fullStepRig, func(r *mergeRig, ctx context.Context, a swept) error {
-			return r.s.arbitrate(ctx, r.alpha(), a.run, arbiterCall{pr: prNumber, why: "stuck", escalated: true})
+			return r.s.arbitrate(ctx, r.alpha(), a.run, arbiterCall{pr: prNumber, why: whyStuck, escalated: true})
 		}},
 		{"an_arbiter_answer", fullStepRig, func(r *mergeRig, ctx context.Context, a swept) error {
-			return r.s.arbiterAnswered(ctx, r.alpha(), a.run, a.task, arbiterCall{pr: prNumber, why: "stuck", escalated: true},
+			return r.s.arbiterAnswered(ctx, r.alpha(), a.run, a.task, arbiterCall{pr: prNumber, why: whyStuck, escalated: true},
 				ruled(false, confirm("B1")))
 		}},
 		{"a_scope_widening", fullStepRig, func(r *mergeRig, ctx context.Context, a swept) error {
@@ -172,7 +172,7 @@ func TestStepFaultSweep(t *testing.T) {
 			return r.s.repostScope(ctx, r.alpha(), "a1")
 		}},
 		{"an_owner_question", fullStepRig, func(r *mergeRig, ctx context.Context, a swept) error {
-			return r.s.askOwner(ctx, r.alpha(), a.run, "stuck")
+			return r.s.askOwner(ctx, r.alpha(), a.run, whyStuck)
 		}},
 		{"a_handover", fullStepRig, func(r *mergeRig, ctx context.Context, a swept) error {
 			return r.s.handOver(ctx, r.alpha(), a.run, "context full", model.RolloverContextFull, model.TaskFailed)

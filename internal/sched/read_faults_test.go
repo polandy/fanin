@@ -17,6 +17,8 @@ const (
 	faultRead   = "unreadable_read"
 	faultWrite  = "unwritable_write"
 	fixBranchA1 = "fix/a1"
+	headSecond  = "head2"
+	whyStuck    = "stuck"
 )
 
 var errStoreFault = errors.New("injected store fault")
