@@ -33,7 +33,7 @@ func handle(project string, run model.Run) runtime.RunHandle {
 
 // ownTimer reports whether the scheduler arms and fires timers of kind.
 func ownTimer(kind string) bool {
-	return kind == TimerStall || kind == TimerTimeout || kind == TimerAwait || kind == TimerCIHold || kind == TimerBaseWatch || kind == TimerHeadRetry || kind == TimerAutoResume || kind == TimerForgeOutage || gateTimer(kind)
+	return kind == TimerStall || kind == TimerTimeout || kind == TimerAwait || kind == TimerCIHold || kind == TimerBaseWatch || kind == TimerHeadRetry || kind == TimerAutoResume || kind == TimerForgeOutage || kind == TimerSpawnRetry || gateTimer(kind)
 }
 
 // hasAnyPrefix reports whether s starts with one of prefixes.

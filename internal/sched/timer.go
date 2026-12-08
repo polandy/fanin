@@ -308,7 +308,8 @@ func (s *Scheduler) rearm(ctx context.Context, t store.Timer, due time.Time,
 	})
 }
 
-// taskTimers returns the armed timers of task's runs; the ci hold timer belongs to the hold.
+// taskTimers returns the armed timers of task's runs; the ci hold timer belongs to the hold, the auto resume and
+// spawn retry timers to the queued task.
 func (s *Scheduler) taskTimers(ctx context.Context, task model.TaskID) ([]store.Timer, error) {
 	all, err := s.d.Store.ArmedTimers(ctx)
 	if err != nil {
@@ -316,7 +317,7 @@ func (s *Scheduler) taskTimers(ctx context.Context, task model.TaskID) ([]store.
 	}
 	var out []store.Timer
 	for _, t := range all {
-		if t.TaskID == task && t.Kind != TimerCIHold && t.Kind != TimerAutoResume {
+		if t.TaskID == task && t.Kind != TimerCIHold && t.Kind != TimerAutoResume && t.Kind != TimerSpawnRetry {
 			out = append(out, t)
 		}
 	}

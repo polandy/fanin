@@ -138,7 +138,7 @@ func (f *forgeFake) DeleteBranch(_ context.Context, _ config.Project, b string) 
 func (r *mergeRig) withMergeCleanup() *forgeFake {
 	r.t.Helper()
 	rr := testutil.NewRecordingRunner(r.t)
-	rr.Expect([]string{"git", "-C", r.alphaPath(), "remote", "prune", "origin"}, testutil.Reply{})
+	rr.Expect([]string{gitBin, "-C", r.alphaPath(), "remote", "prune", "origin"}, testutil.Reply{})
 	f := &forgeFake{}
 	r.cleaner = cleanup.New(rr, f, Remover{Trees: r.wt, Store: r.st})
 	registerRes(r.t, r.st, model.ResourceWorktree, removerFixDir, "a1")

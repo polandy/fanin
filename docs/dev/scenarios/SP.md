@@ -219,3 +219,15 @@ These scenarios cover starting a worker and handing it its prompt.
   - The store refuses a run on a slot a live run holds (`ErrRunLive`).
   - A question of a run that ended or that a newer run replaced is refused (`ErrStaleRun`) and filed nowhere.
 - Test: `internal/sched/one_run_test.go`, `internal/store/run_live_test.go`, `internal/owner/tool_test.go`. Mark: NEW.
+
+**SP-32**
+- Given: a spawn whose `git fetch` of the worktree preparation fails on the network (DNS, connection refused or
+  timed out, network unreachable, git's net timeout).
+- Then:
+  - The run ends failed (`git network down: ...`) and the task stays queued; it is dispatched again after a backoff
+    of 60 s doubling, capped at 10 min (`spawn_retry` timer). No question is asked and the stuck budget is not spent.
+  - The first fetch that works spawns the worker as usual.
+  - An outage that lasts `gate.network_outage` (default `2h`, the gate's bound) fails the spawn as SP-8 does: one
+    stuck question, `resume` recommended.
+  - Any other git error (auth, missing ref, conflict) fails the spawn at once.
+- Test: `internal/sched/spawn_network_test.go`, `internal/runtime/gitnet_test.go`. Mark: NEW.
