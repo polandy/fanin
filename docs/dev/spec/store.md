@@ -67,7 +67,7 @@ tags C-STORE and C-LOCK.
 | `events` | `seq` (autoincrement) | the append-only `model.Event` log; `task_id` is empty for project events; `from_state` and `to_state` (0018) are the states a `task_state` event moves its task between, empty on every other event and on rows written before; `actor` (0029) is who ran the command that appended it, empty for events the daemon appends itself; `attrs` (0030) the typed attributes of the event as sorted-key JSON, empty for none (SCENARIOS EA-1, `model.Attrs`) |
 | `project_locks` | `project` | holder, `acquired_at`, `expires_at` |
 | `holds` | `id` | `model.Hold`; `lifted_at = 0` while active; `base_sha` (0025) is the base head a ci hold opened for, `Store.LastCIBase` reads the newest, `Tx.SetHoldFix` re-points a ci hold (MG-8) |
-| `timers` | `id` | project, task, kind, `due_at`; `disarmed_at = 0` while armed |
+| `timers` | `id` | project, task, kind, `due_at`; armed timers only: `Tx.DisarmTimer` deletes the row (0065, SQ-35) |
 | `owner_questions` | `id` | `model.OwnerQuestion`; `retryable` (0055) is 1 when a retry can clear the cause (set from the `retryable` attr of the `task_state` that asked; 0 fails closed); `widen_paths` (0040) is the JSON list a `scope` question widens the task by; `options` is JSON, `kind` and `allow_text` (0002), `answered_at = 0` while open; `task_revision` (0008) the task's revision when it was asked; `answered_by` (0021) who closed it: `owner`, `pane` or `fanin`, empty for rows answered before; `SetRunState` to a terminal state closes the run's open `tool` questions with `worker ended: run <id> is <state>` (`store.RunEndedAnswer`), answered by `fanin` |
 | `project_pauses` | `project` | pause flag, `requested_at` (0002); `consumed_at` (0011) once a worker start consumed it (see Pause); `resume_at` (0060) is the deadline of a pause with an expiry, NULL for none (FP-13) |
 | `suspect_tests` | `rowid`, index (`project`, `test`, `reported_at`) | `model.SuspectTest` (0015): one row per `verify_red_outside_diff` report, `fix_task` the fix task it queued or empty; `Tx.AddSuspectTest` appends the `suspect_test` event (BR-2) |
@@ -233,7 +233,7 @@ A restart opens the same file and reads:
 
 ## Retention
 
-The store keeps everything but telemetry. Tasks, runs, events, lifted holds, disarmed timers and answered
+The store keeps everything but telemetry. Tasks, runs, events, lifted holds and answered
 questions are never deleted or rewritten, events only through `PruneEvents` below the stats watermark (SF-17): the
 event log is the audit trail that status, overview and the per-project Markdown log are rendered from. Rows are
 small, so one file holds years of history; the event write budget (see Transactions) keeps a runaway writer of
@@ -270,7 +270,8 @@ last `model.RunTailLines` (40) non-blank lines in the same transaction, so a fai
 boundary. The handover reads the run before its transition and takes the same 40 lines, so trim and handover agree.
 Migration 0064 is a marker: `Open` trims the tails of runs that ended over a day ago once after the upgrade, in
 transactions of 200 runs. The run's earlier screens are not kept elsewhere.
-Three tables are working state, not history: a `project_locks` row is deleted on release, a `task_loop` row is
+Four tables are working state, not history: a `timers` row is deleted when its timer is disarmed (SQ-35; no reader
+needs a disarmed timer, the event log records what a timer caused), a `project_locks` row is deleted on release, a `task_loop` row is
 replaced on every change and deleted once the loop holds nothing for its task, and an `event_cursors` row is
 replaced as its project's events are applied.
 

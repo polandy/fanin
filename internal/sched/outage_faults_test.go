@@ -122,6 +122,7 @@ const (
 	tableEvents = "events"
 	sqlInsert   = "INSERT"
 	sqlUpdate   = "UPDATE"
+	sqlDelete   = "DELETE"
 )
 
 // see SCENARIOS GH-56
@@ -153,7 +154,7 @@ func TestForgeOutageStoreFaults(t *testing.T) {
 			func(ctx context.Context, s *Scheduler, _ store.Timer) error {
 				return s.outageOver(ctx, p, "a1", headFirst, startupFailed.StartupFailed)
 			}},
-		{"GH-56_a_failed_poll_disarm_is_an_error_never_a_lifted_hold", tableTimers, sqlUpdate, false,
+		{"GH-56_a_failed_poll_disarm_is_an_error_never_a_lifted_hold", tableTimers, sqlDelete, false,
 			func(ctx context.Context, s *Scheduler, _ store.Timer) error {
 				return s.outageOver(ctx, p, "a1", headFirst, startupFailed.StartupFailed)
 			}},
