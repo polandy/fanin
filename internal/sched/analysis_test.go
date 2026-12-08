@@ -376,7 +376,7 @@ func TestAnalysisResults(t *testing.T) {
 func gateConfig() config.Config {
 	cfg := testConfig()
 	cfg.Projects[0].Gate = config.Gate{GitHub: config.GitHubGate{WatchTimeout: config.Duration(30 * time.Minute),
-		MaxWaits: 1, MaxWatchFailures: 1}}
+		MaxWaits: 1}}
 	return cfg
 }
 
@@ -459,7 +459,7 @@ func TestAnalysisPR(t *testing.T) {
 
 	t.Run("GH-11_an_unreachable_forge_is_an_error_never_a_verdict", func(t *testing.T) {
 		h := newHarness(t, testConfig())
-		h.gates = &fakeGates{forge: &fakeForge{errs: []error{forge.ErrNetwork}}}
+		h.gates = &fakeGates{forge: &fakeForge{errs: []error{forge.ErrUnreadable}}}
 		h.start()
 		run := h.startAnalysis("a1")
 		h.report(run, model.Result{Kind: model.ResultDonePR, PR: prNumber})

@@ -194,26 +194,71 @@ func TestGitHubWaits(t *testing.T) {
 			t.Fatalf("final %+v with timers %v, want GREEN and no timer", step.Result, kinds(armed))
 		}
 	})
-	t.Run("GH-7_network_failures_use_no_wait_at_most_6", func(t *testing.T) {
+	t.Run("GH-57_network_failures_while_waiting_use_no_wait_and_back_off_capped", func(t *testing.T) {
+		reads := []read{{pr: running}}
+		for range 8 {
+			reads = append(reads, read{err: forge.ErrNetwork})
+		}
+		f := &fakeForge{reads: append(reads, read{pr: openPR()})}
+		step, armed := drive(t, f, limits(), githubTarget())
+		if step.Err != nil || step.Result.Verdict != gate.Green || step.State.Waits != 1 {
+			t.Fatalf("final %+v state %+v err %v, want GREEN after 1 wait", step.Result, step.State, step.Err)
+		}
+		want := []string{waitTimer, "gate_retry+1m0s", "gate_retry+2m0s", "gate_retry+4m0s", "gate_retry+8m0s",
+			"gate_retry+10m0s", "gate_retry+10m0s", "gate_retry+10m0s", "gate_retry+10m0s", "gate_settle+20s"}
+		if diff := cmp.Diff(want, kinds(armed)); diff != "" {
+			t.Errorf("timers (-want +got):\n%s", diff)
+		}
+		if step.State.NetworkFailures != 0 || !step.State.OutageSince.IsZero() {
+			t.Errorf("state %+v, want the outage cleared by the good read", step.State)
+		}
+	})
+	t.Run("GH-57_network_failures_before_any_wait_keep_gating_past_the_read_errors", func(t *testing.T) {
+		var reads []read
+		for range gate.MaxReadErrors + 3 {
+			reads = append(reads, read{err: forge.ErrNetwork})
+		}
+		f := &fakeForge{reads: append(reads, read{pr: openPR()})}
+		step, armed := drive(t, f, limits(), githubTarget())
+		if step.Err != nil || step.Result.Verdict != gate.Green {
+			t.Fatalf("final %+v err %v, want GREEN", step.Result, step.Err)
+		}
+		if len(armed) != gate.MaxReadErrors+3 {
+			t.Errorf("timers = %v, want one retry per network failure", kinds(armed))
+		}
+	})
+	t.Run("GH-57_an_outage_past_the_bound_is_unreachable_at_the_bound", func(t *testing.T) {
 		f := &fakeForge{reads: []read{{pr: running}, {err: forge.ErrNetwork}}}
 		step, armed := drive(t, f, limits(), githubTarget())
 		if !errors.Is(step.Err, gate.ErrUnreachable) || !errors.Is(step.Err, forge.ErrNetwork) {
 			t.Fatalf("final err = %v, want gate unreachable wrapping forge.ErrNetwork", step.Err)
 		}
-		want := append([]string{waitTimer}, repeat(6, "gate_retry+1m0s")...)
+		outage := armed[len(armed)-1].DueAt.Sub(armed[0].DueAt)
+		if outage != 2*time.Hour {
+			t.Errorf("last read %s after the first failure, want the 2h bound", outage)
+		}
+		if step.State.Waits != 1 {
+			t.Errorf("state %+v, want 1 wait", step.State)
+		}
+	})
+	t.Run("GH-57_the_bound_comes_from_config", func(t *testing.T) {
+		lim := limits()
+		lim.NetworkOutage = config.Duration(5 * time.Minute)
+		step, armed := drive(t, failing(forge.ErrNetwork), lim, githubTarget())
+		if !errors.Is(step.Err, gate.ErrUnreachable) {
+			t.Fatalf("final err = %v, want gate unreachable", step.Err)
+		}
+		want := []string{"gate_retry+1m0s", "gate_retry+2m0s", "gate_retry+2m0s"}
 		if diff := cmp.Diff(want, kinds(armed)); diff != "" {
 			t.Errorf("timers (-want +got):\n%s", diff)
 		}
-		if step.State.Waits != 1 || step.State.WatchFailures != 7 {
-			t.Errorf("state %+v, want 1 wait and 7 watch failures", step.State)
-		}
 	})
-	t.Run("GH-7_network_failures_between_waits_do_not_end_the_wait", func(t *testing.T) {
-		f := &fakeForge{reads: []read{{pr: running}, {err: forge.ErrNetwork}, {err: forge.ErrNetwork},
-			{err: forge.ErrNetwork}, {pr: openPR()}}}
-		step, _ := drive(t, f, limits(), githubTarget())
-		if step.Result.Verdict != gate.Green || step.State.Waits != 1 || step.State.WatchFailures != 3 {
-			t.Fatalf("final %+v state %+v, want GREEN after 1 wait and 3 watch failures", step.Result, step.State)
+	t.Run("GH-57_an_auth_or_not_found_error_is_final_at_once", func(t *testing.T) {
+		for _, cause := range []error{forge.ErrAuth, forge.ErrNotFound} {
+			step, armed := drive(t, failing(cause), limits(), githubTarget())
+			if !errors.Is(step.Err, cause) || errors.Is(step.Err, gate.ErrUnreachable) || len(armed) != 0 {
+				t.Errorf("%v: final err = %v after %v, want the cause at once and no timer", cause, step.Err, kinds(armed))
+			}
 		}
 	})
 	t.Run("GH-7_limits_come_from_config", func(t *testing.T) {
