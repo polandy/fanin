@@ -96,6 +96,7 @@ fanin task resume t1 --reason "budget raised"                       # queue a pa
 fanin task release t2 --reason "t1 is obsolete"                     # drop t2's waits on failed or canceled tasks
 fanin task release t2 --drop-after t1                               # drop only the wait on t1
 fanin task priority t3 high                                         # let queued t3 overtake the normal tasks
+fanin task edit t3 --task-file t3.md --priority high              # change queued t3 before its first run starts
 fanin task move t3 --before t1                                      # put queued t3 in front of t1 in its project
 fanin task expedite t3 --reason "unblocks the release"              # start t3 now through the fix lane
 fanin task scope t3 --add docs/dev/ --add "cmd/**"                  # widen t3's allowed_paths
@@ -173,6 +174,13 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   changed by a move.
   `task priority` changes it on a queued task only; a running or finished task is refused. A plan's tasks take the
   plan task's priority. `task list` and `fanin overview` mark the high and low tasks.
+- `task edit <task>` changes the text (`--task` or `--task-file`), `--title`, `--model`, `--priority` or the waits
+  (`--after`, repeatable; `--after ""` drops them) of a queued or backlog task as long as its first run has not
+  started. The id, project and queue place stay; only the flags given change. The intake checks run again (model,
+  waits that exist and close no cycle), and a text under eight words is saved with a warning. A task that started
+  is refused: queue a replacement and `task cancel <task> --replacement <new>`. fanind logs `task_edited` with the
+  changed fields and keeps the old values; the task page lists them under "Edits" and has an Edit button with a
+  preview of the change. The queue token edits only the tasks it queued.
 - `task scope <task> --add GLOB...` (repeatable, `--reason` optional, owner token needed) adds globs to a live task's
   `allowed_paths`, up to 20 in all: past 20, fanind folds exact files of one directory into globs (`x.go` + `x_test.go` → `x*.go`, then `dir/*.ext`), never over a guard path, workflow or `scripts/check-*`, and refuses only what still does not fit. An invalid glob or a finished task is refused. A scope question the new list covers closes and its task resumes by itself. fanind logs `scope_widened` and posts
   `fanin/scope` again on the PR head, so a PR that was red for files outside the scope turns green without a new
@@ -710,6 +718,7 @@ in the session's MCP config with `FANIN_URL` and `FANIN_TOKEN` in its environmen
 - `fanin_task_list` (optional `project`): the open tasks as JSON, same as `fanin task list`.
 - `fanin_resume` and `fanin_release` (`task`, optional `reason`; release also `drop_after`): same as `fanin task resume` and `fanin task release`.
 - `fanin_priority` (`task`, `priority`): same as `fanin task priority`.
+- `fanin_task_edit` (`task`, optional `text`, `title`, `model`, `priority`, `after`): same as `fanin task edit`.
 - `fanin_status` (optional `project`): tasks, runs, questions, holds, locks and the newest events, as JSON.
 
 Every tool announces a title and the hints `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`, so a

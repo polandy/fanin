@@ -35,3 +35,51 @@ Webhooks, cron and the release webhook queue the same `intake.TaskRequest` as th
   With the edge given, a done predecessor or another project's task, the task is queued.
 - Source: owner task fanin-721 (2026-12-07; TUI slices queued without `after` started at once and asked the owner).
   Test: `internal/intake/intake_test.go`, `internal/model/predecessor_test.go`. Mark: CHANGES (new).
+
+**IN-7**
+- Given: a queued task that has no run yet.
+- Then: `PATCH /api/v1/tasks/{id}`, `fanin task edit`, the owner MCP tool `fanin_task_edit` or the web UI change
+  its text, title, model, priority or waits; the id, project and queue rank stay, and only the given fields change.
+  Each edit writes one `task_edited` event (actor, changed fields) and one `task_edits` row with the values before;
+  the task read lists them as `edits`.
+- Source: owner task fanin-774 (2026-12-08). Test: `internal/intake/edit_test.go`, `internal/api/task_edit_test.go`,
+  `cmd/fanin/cmd_task_edit_test.go`, `internal/ownermcp/ownermcp_test.go`. Mark: CHANGES (new).
+
+**IN-8**
+- Given: a task whose first run has started, or one that is not queued or backlog.
+- Then: the edit is 409 `conflict` naming the replacement path (`task cancel --replacement`); nothing changes. An
+  unknown task is 404.
+- Source: owner task fanin-774. Test: `internal/intake/edit_test.go`, `internal/api/task_edit_test.go`,
+  `cmd/fanin/cmd_task_edit_test.go`. Mark: CHANGES (new).
+
+**IN-9**
+- Given: an edit and a spawn of the same task at once.
+- Then: either the spawn commits first and the edit is refused (the run has the old text), or the edit commits first
+  and the spawn writes nothing; the next pass starts the run on the new text. Never a run on replaced text.
+- Source: owner task fanin-774. Test: `internal/sched/edit_race_test.go`. Mark: CHANGES (new).
+
+**IN-10**
+- Given: an edit with an unknown model or priority, an empty text or title, a wait on an unknown task, on another
+  project's task, on itself, or one that closes a wait cycle.
+- Then: 400 naming the field; nothing changes. A text under eight words is saved with a warning in the answer.
+- Source: owner task fanin-774. Test: `internal/intake/edit_test.go`, `internal/api/task_edit_test.go`,
+  `cmd/fanin/cmd_task_edit_test.go`. Mark: CHANGES (new).
+
+**IN-11**
+- Given: the queue token edits a task it did not queue.
+- Then: 403 `forbidden`; nothing changes. Its own tasks it edits; the owner edits every task.
+- Source: owner task fanin-774. Test: `internal/intake/edit_test.go`, `internal/api/task_edit_test.go`.
+  Mark: CHANGES (new).
+
+**IN-12**
+- Given: the store fails while it writes an edit.
+- Then: the edit is an error; the task keeps its old values and revision, and no history row is written.
+- Source: owner task fanin-774. Test: `internal/intake/edit_test.go`. Mark: CHANGES (new).
+
+**IN-13**
+- Given: the task page of an editable task on a phone (390 px) or a desktop (1280 px).
+- Then: Edit opens the editor; Preview shows the changed fields and a line diff of the text; Save sends only the
+  changed fields. A refusal keeps the input and shows the API's message. The page lists the edit history; a started
+  task has no Edit. Nothing scrolls sideways.
+- Source: owner task fanin-774. Test: `scripts/render/taskedit.test.js`,
+  `internal/api/renderfixture/fixture_test.go`. Mark: CHANGES (new).
