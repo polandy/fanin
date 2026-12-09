@@ -296,7 +296,7 @@ func (v *Verifier) agent(ctx context.Context, req Request, pr forge.PR, wt strin
 	if err != nil {
 		return res, err
 	}
-	if res.Files, err = readManifest(slog.Default().With("repo", req.Repo, "pr", req.Number), req.Evidence, pr.HeadSHA, res.Features, d.Verdict); err != nil {
+	if res.Files, err = readManifest(slog.Default().With("project", req.Repo), req.Evidence, pr.HeadSHA, res.Features, d.Verdict); err != nil {
 		return res, err
 	}
 	res.Verdict, res.Reasons = d.Verdict, d.Reasons

@@ -125,9 +125,6 @@ func readManifest(log *slog.Logger, dir, head string, allowed []string, verdict 
 		return nil, unreadable(dir, ManifestFile, fmt.Errorf("head %q, run is for %q", m.Head, head),
 			"write the head the run was given")
 	}
-	if verdict == VerdictPass && len(m.Files) == 0 {
-		return nil, unreadable(dir, ManifestFile, errors.New("a pass lists no evidence"), "save and list evidence of the run")
-	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, unreadable(dir, ManifestFile, err, "check the evidence directory")
@@ -148,6 +145,9 @@ func readManifest(log *slog.Logger, dir, head string, allowed []string, verdict 
 		}
 		seen[f.Name] = true
 		files = append(files, f)
+	}
+	if verdict == VerdictPass && len(files) == 0 {
+		return nil, unreadable(dir, ManifestFile, errors.New("a pass lists no evidence"), "save and list evidence of the run")
 	}
 	return files, nil
 }

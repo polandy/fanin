@@ -547,6 +547,9 @@ func TestVerifyUnreadableVerdictPostsNothing(t *testing.T) {
 			}
 			return m
 		}},
+		{"pass listing only fanin files", vPassJSON, false, func(r *rig) string {
+			return r.manifest(entry{verify.PidsFile, vKindTerm, vFeature})
+		}},
 		{"reserved name behind a traversal", vPassJSON, false, func(r *rig) string {
 			return strings.Replace(good(r), vShot, "../pids.txt", 1)
 		}},
