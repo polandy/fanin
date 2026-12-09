@@ -148,6 +148,7 @@ func TestHeadGate(t *testing.T) {
 		r.onLoop(func(context.Context) { r.s.held["a1"] = mergeJob{} })
 		r.f.answer(headed(greenPR(), "head3"))
 		r.headSeen(projAlpha, headBranch)
+		r.noBackground()
 		r.wantGateStarts(2)
 	})
 

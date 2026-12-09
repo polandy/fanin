@@ -222,6 +222,26 @@ func TestClashFinishedRun(t *testing.T) {
 	})
 }
 
+func TestClashNotDelivered(t *testing.T) {
+	t.Run("CH-35_a_note_for_a_run_that_is_neither_live_nor_reported_is_logged_and_not_delivered", func(t *testing.T) {
+		r, runs := clashRig(t, newFakeClashes())
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetRunState(ctx, runs[1].ID, model.RunCanceled, "gone")
+		})
+		var err error
+		r.onLoop(func(ctx context.Context) { err = r.s.clashNudge(ctx, r.alpha(), "a2", clashNote{}) })
+		if err != nil {
+			t.Fatalf("clashNudge = %v, want nil", err)
+		}
+		if !r.logged("clash note not delivered")() {
+			t.Errorf("log lacks the not-delivered warning")
+		}
+		if got := r.rt.sent(runs[1].Worker.Agent); len(got) != 0 {
+			t.Errorf("notes = %d, want none", len(got))
+		}
+	})
+}
+
 func TestClashMergeBackstop(t *testing.T) {
 	t.Run("CH-37_a_merge_that_would_clash_goes_red_and_merges_nothing", func(t *testing.T) {
 		fc := newFakeClashes()
