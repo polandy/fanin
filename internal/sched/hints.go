@@ -24,10 +24,11 @@ func (s *Scheduler) failLog(ctx context.Context, p config.Project, run model.Run
 		return digest.Unreadable(err).Render(digest.MaxBytes)
 	}
 	d := digest.Parse(raw)
-	if err := s.recordFailingTests(ctx, p, run, d); err != nil {
+	notes, err := s.recordFailingTests(ctx, p, run, d)
+	if err != nil {
 		log.WarnContext(ctx, "sched: failing tests not recorded as suspects", "pr", pr, "err", err)
 	}
-	return d.Render(digest.MaxBytes)
+	return notes + d.Render(digest.MaxBytes)
 }
 
 // baseFailLog reads the failed run of the red base head sha into a digest; it is empty when the forge cannot read
@@ -70,13 +71,13 @@ func (s *Scheduler) ciFixTask(ctx context.Context, p config.Project, title, sha 
 
 // recordFailingTests reports each failing test of d once per task to the suspect-test table, which queues a fix
 // task carrying the digest when unrelated tasks name the same test (BR-2, GH-21).
-func (s *Scheduler) recordFailingTests(ctx context.Context, p config.Project, run model.Run, d digest.Digest) error {
+func (s *Scheduler) recordFailingTests(ctx context.Context, p config.Project, run model.Run, d digest.Digest) (string, error) {
 	tests := d.Tests()
 	if len(tests) == 0 {
-		return nil
+		return "", nil
 	}
 	text := d.Render(digest.MaxBytes)
-	return s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	return "", s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		for _, test := range tests {
 			key := model.SuspectKey(test)
 			rows, err := tx.SuspectTests(ctx, p.Name, key)

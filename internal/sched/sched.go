@@ -117,6 +117,8 @@ type Deps struct {
 	CIFixes CIFixes
 	// FailLog reads the failed CI step's log for the fix nudge; nil nudges with the check names alone (SCENARIOS GH-9).
 	FailLog FailLogs
+	// MainTests reads a suspect test's result on the base head before a fix task is queued; nil queues as before.
+	MainTests MainTests
 	// ReviewText reads the review comment for the review nudge; nil nudges with the gate's reasons (SCENARIOS GH-10).
 	ReviewText ReviewTexts
 	// Branches saves a spent run's work and reads its branch for the handover; nil saves nothing and leaves the
