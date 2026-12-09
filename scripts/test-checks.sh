@@ -295,4 +295,20 @@ expect fail "claude-shared check rejects a source that differs from upstream" en
 expect pass "claude-shared check accepts a source equal to upstream" env CLAUDE_SHARED_UPSTREAM=$cs/source scripts/claude-shared.sh check $cs/source $cs/overlay $cs/good
 expect pass "claude-shared check passes on the repo tree" scripts/claude-shared.sh check shared/claude .claude/overlay .claude
 
+# test-shards
+sh=./scripts/testdata/shards
+expect pass "test-shards check accepts a package split in two" scripts/test-shards.sh check $sh 2
+expect pass "test-shards check accepts more shards than tests" scripts/test-shards.sh check $sh 8
+expect error "test-shards check errors on zero shards" scripts/test-shards.sh check $sh 0
+expect error "test-shards check errors on a directory without Go files" scripts/test-shards.sh check ./scripts/testdata 2
+[ "$(scripts/test-shards.sh regex $sh 2 0)" = '^(TestA|TestC|TestE)$' ] && r=pass || r=fail
+expect pass "test-shards regex takes every second test" test "$r" = pass
+mkdir -p "$tmp/bin"
+cat > "$tmp/bin/go" <<'FAKE'
+#!/bin/sh
+if [ "$3" = ".*" ]; then printf 'TestA\nTestB\nok  x 0s\n'; else printf 'TestA\nok  x 0s\n'; fi
+FAKE
+chmod +x "$tmp/bin/go"
+expect fail "test-shards check rejects shards that miss a test" env PATH="$tmp/bin:$PATH" scripts/test-shards.sh check $sh 1
+
 [ "$failures" -eq 0 ]
