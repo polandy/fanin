@@ -300,7 +300,7 @@ sh=./scripts/testdata/shards
 expect pass "test-shards check accepts a package split in two" scripts/test-shards.sh check $sh 2
 expect pass "test-shards check accepts more shards than tests" scripts/test-shards.sh check $sh 8
 expect error "test-shards check errors on zero shards" scripts/test-shards.sh check $sh 0
-expect error "test-shards check errors on a package without tests" scripts/test-shards.sh check ./scripts/testdata/sleeps 2
+expect error "test-shards check errors on a directory without Go files" scripts/test-shards.sh check ./scripts/testdata 2
 [ "$(scripts/test-shards.sh regex $sh 2 0)" = '^(TestA|TestC|TestE)$' ] && r=pass || r=fail
 expect pass "test-shards regex takes every second test" test "$r" = pass
 mkdir -p "$tmp/bin"
