@@ -70,14 +70,18 @@ func (s *Scheduler) ciFixTask(ctx context.Context, p config.Project, title, sha 
 }
 
 // recordFailingTests reports each failing test of d once per task to the suspect-test table, which queues a fix
-// task carrying the digest when unrelated tasks name the same test (BR-2, GH-21).
+// task carrying the digest when unrelated tasks name the same test (BR-2, GH-21). A test that passes on main is the
+// branch's own red: it is not recorded, no task is queued and the returned note for the fix nudge says so (GH-58).
 func (s *Scheduler) recordFailingTests(ctx context.Context, p config.Project, run model.Run, d digest.Digest) (string, error) {
 	tests := d.Tests()
 	if len(tests) == 0 {
 		return "", nil
 	}
 	text := d.Render(digest.MaxBytes)
-	return "", s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	mains := s.mainResults(ctx, p, run, tests)
+	var notes strings.Builder
+	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		notes.Reset()
 		for _, test := range tests {
 			key := model.SuspectKey(test)
 			rows, err := tx.SuspectTests(ctx, p.Name, key)
@@ -87,9 +91,22 @@ func (s *Scheduler) recordFailingTests(ctx context.Context, p config.Project, ru
 			if slices.ContainsFunc(rows, func(r model.SuspectTest) bool { return r.TaskID == run.TaskID }) {
 				continue
 			}
+			main, known := mains[key]
+			if known && main.Passed {
+				fmt.Fprintf(&notes, MainGreenNote+"\n\n", key, main.Head)
+				if err := suspectEvent(ctx, tx, p, run, fmt.Sprintf(MainGreenDetail, key, main.Head)); err != nil {
+					return err
+				}
+				continue
+			}
 			fix, err := queueSuspectFix(ctx, tx, p, run, key, text, d.Cause().Key())
 			if err != nil {
 				return err
+			}
+			if known && fix != "" {
+				if err := suspectEvent(ctx, tx, p, run, fmt.Sprintf(MainRedDetail, key, main.Head)); err != nil {
+					return err
+				}
 			}
 			if err := tx.AddSuspectTest(ctx, model.SuspectTest{Project: p.Name, Test: key, TaskID: run.TaskID,
 				RunID: run.ID, FixTask: fix}); err != nil {
@@ -98,6 +115,39 @@ func (s *Scheduler) recordFailingTests(ctx context.Context, p config.Project, ru
 		}
 		return nil
 	})
+	if err != nil {
+		return "", err
+	}
+	return notes.String(), nil
+}
+
+// mainResults reads each test's result on main, keyed by SuspectKey; a test whose result cannot be read is left out
+// and warned about, so it queues as before.
+func (s *Scheduler) mainResults(ctx context.Context, p config.Project, run model.Run, tests []string) map[string]MainTest {
+	if s.d.MainTests == nil {
+		return nil
+	}
+	out := make(map[string]MainTest, len(tests))
+	for _, test := range tests {
+		key := model.SuspectKey(test)
+		if _, done := out[key]; done {
+			continue
+		}
+		res, err := s.d.MainTests.TestOnMain(ctx, p, key)
+		if err != nil {
+			s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, MainUnreadDetail, "test", key, "err", err)
+			continue
+		}
+		out[key] = res
+	}
+	return out
+}
+
+// suspectEvent appends a suspect_test event of run's task with detail.
+func suspectEvent(ctx context.Context, tx *store.Tx, p config.Project, run model.Run, detail string) error {
+	_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventSuspectTest, Project: p.Name, TaskID: run.TaskID,
+		RunID: run.ID, Detail: detail})
+	return err
 }
 
 // alsoReview is the review comment's text for a RED that names a review besides its cause, else "" (GH-17).

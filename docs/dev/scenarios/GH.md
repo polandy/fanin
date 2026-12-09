@@ -508,3 +508,17 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   once.
 - Source: owner task fanin-760 (honeycomb-260: a short api.github.com outage sent a healthy PR to needs_owner with
   `cancel` recommended). Test: `internal/gate/wait_test.go`, `internal/sched/network_outage_test.go`. Mark: NEW.
+
+**GH-58**
+- Given: a RED from CI whose failed log names a failing test that would be recorded as a suspect (GH-21), and the
+  base branch's CI (`Deps.MainTests`: the base head's checks, and its failed log when one is red).
+- Then: before a "red outside the diff" fix task can be queued, the test is read on the base head. It passes on main
+  (every check green, or the failed log does not name it): the red belongs to the branch. The test is not recorded,
+  no fix task is queued, and the fix nudge names the test and says it passes on main, so the cause is in the branch's
+  own diff even when the test file is not; the `suspect_test` event carries the main head
+  (`no fix task queued: <test> passes on main at <sha>; ...`). It fails on main too: the fix task queues as before
+  under the same duplicate guard and the event says `<test> fails on main at <sha> as well`. A result that cannot be
+  read (forge error, pending check, unreadable log) queues as before and logs `result of the suspect test on main unreadable`
+  with the cause.
+- Source: owner task fanin-787 (2026-12-08: a branch red in `TestNoStateLiteralsOutsideModel` queued a fix task whose
+  worker found main green). Test: `internal/sched/main_tests_test.go`. Mark: CHANGES (GH-21).
