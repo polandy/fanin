@@ -303,7 +303,7 @@ Notes on the targets:
   (in `ci-checks`) fails unless the shards run every top-level test exactly once. The timeout stays 120s
   per `go test` invocation, so each shard has its own 120s and a sharded package may take up to 4x120s in total.
   That is a deliberate loosening of the per-package budget: 120s still catches one hung or slow shard, and
-  shuffle never mixes tests across shards. Owner decision pending (PR 501).
+  shuffle never mixes tests across shards. The owner accepted this on 2026-12-09 (PR 501).
 - **Test-time warning.** `test-shuffle`, `coverage` and `integration` run through `scripts/check-test-time.sh`,
   which prints a GitHub `::warning` (and a job-summary line) for each package past 75% of the run's timeout
   (`SHUFFLE_TIMEOUT` 120s, `COVERAGE_TIMEOUT` 300s, `INTEGRATION_TIMEOUT` 120s). It never fails the job: a
