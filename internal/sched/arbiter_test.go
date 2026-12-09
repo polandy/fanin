@@ -12,6 +12,7 @@ import (
 
 	"github.com/polandy/fanin/internal/arbiter"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -25,9 +26,18 @@ type fakeArbiter struct {
 	rulings []arbiter.Result
 	err     error
 	inputs  []arbiter.Input
+	// wait, when set, holds every ruling until it is closed.
+	wait chan struct{}
 }
 
-func (a *fakeArbiter) Rule(_ context.Context, _ config.Project, _ model.Run, in arbiter.Input) (arbiter.Result, error) {
+func (a *fakeArbiter) Rule(ctx context.Context, _ config.Project, _ model.Run, in arbiter.Input) (arbiter.Result, error) {
+	if a.wait != nil {
+		select {
+		case <-a.wait:
+		case <-ctx.Done():
+			return arbiter.Result{}, ctx.Err()
+		}
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.inputs = append(a.inputs, in)
@@ -316,6 +326,35 @@ func TestArbiterLadder(t *testing.T) {
 		r.until(r.taskIn("a1", model.TaskPaused))
 		if n := len(r.queuedFollowUps()); n != 0 {
 			t.Errorf("follow-ups = %d, want none without a split", n)
+		}
+	})
+
+	t.Run("OC-33_the_fresh_run_is_gated_while_the_old_run's_re-gate_is_still_in_flight", func(t *testing.T) {
+		ar := &fakeArbiter{rulings: []arbiter.Result{ruled(false, confirm("B1"), confirm("B2"), confirm("B3"))},
+			wait: make(chan struct{})}
+		r := arbiterRig(t, "recommend", ar, stuck3())
+		r.start()
+		run := r.startPR("a1", "")
+		r.blockerRound(run, 1)
+		r.blockerRound(run, 2)
+		held, release := r.f.holdRead(func(pr forge.PR) bool {
+			return pr.HeadSHA == "h3" && len(pr.Checks) > 1 && pr.Checks[1].State == forge.CheckFailure
+		})
+		r.f.answer(noReviewPR("h3"))
+		r.report(run, donePR)
+		r.await(held)
+		close(ar.wait)
+		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
+		run2 := r.run(RunID("a1", 2))
+		r.f.answer(noReviewPR("h4"))
+		r.report(run2, donePR)
+		r.onLoopUntil(func() bool { return r.s.busy["a1"] == turnAgain })
+		release()
+		r.onLoopUntil(func() bool { return r.s.busy["a1"] != turnAgain })
+		nudges := func() int { return len(r.rt.sent(run2.Worker.Agent)) }
+		r.untilOff(func() bool { return nudges() > 0 || r.idle.Load() && r.s.background.Load() == 0 })
+		if n := nudges(); n != 1 {
+			t.Errorf("nudges of the fresh run = %d, want 1: its report is gated once the old re-gate ends", n)
 		}
 	})
 

@@ -133,7 +133,8 @@ Questions are ordered by insertion (`rowid`), so two asked at the same instant k
 Tests inject faults with `store.WithWriteHook(func(n int, op string) error)`: the hook runs before each write
 commits, with the running write count and the op (the store method; `Transition` lists its event types), and an
 error from it rolls the write back and is returned (SQ-14). `storetest.FailAt` and `storetest.CrashAt` build such
-hooks (SQ-15). fanind never sets one (SQ-16).
+hooks (SQ-15). `store.WithReadHook(func(query string) error)` runs before each query of the writer connection, and
+an error from it fails that read (SQ-14). fanind never sets either (SQ-16).
 
 ### Event write budget (SCENARIOS SQ-22 to SQ-25)
 

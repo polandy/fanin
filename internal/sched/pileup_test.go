@@ -332,6 +332,30 @@ func TestParkedCeiling(t *testing.T) {
 		}
 	})
 
+	t.Run("CH-8_a_failing_ceiling_question_fails_the_step_and_is_asked_again_later", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		nf := &noteFault{Questions: h.withOwner()}
+		h.questions = nf
+		h.seedOpenPR("a1", model.TaskPaused)
+		h.seedOpenPR("a3", model.TaskFailed)
+		h.addTask(ownerTask("a2"))
+		h.start()
+		h.ownAsked("a1", "a3")
+		nf.ask.Store(true)
+		h.unchecked.Store(true)
+		h.sqlOnLoop(`UPDATE owner_questions SET answered_at = 1, answer = 'closed' WHERE task_id IN ('a1', 'a3')`)
+		h.marker()
+		h.until(func() bool {
+			return strings.Contains(h.logs.String(), "ask the owner about the parked PRs of "+projAlpha)
+		})
+		if qs := h.parkedQuestions(); len(qs) != 0 {
+			t.Errorf("parked questions = %+v, want none: the ask failed", qs)
+		}
+		nf.ask.Store(false)
+		h.clk.Advance(RetryAfter)
+		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
+	})
+
 	t.Run("CH-8_an_unreadable_question_store_fails_the_ceiling_pass", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
@@ -437,6 +461,21 @@ func TestParkedCeiling(t *testing.T) {
 		h.until(h.runIn(RunID(fixID, 1), model.RunWorking))
 		if n := len(h.parkedQuestions()); n != 0 {
 			t.Errorf("parked questions = %d, want none after Unpark", n)
+		}
+	})
+
+	t.Run("CH-8_a_parked_question_without_an_answer_is_no_keep_waiting", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.seedOpenPR("a1", model.TaskPaused)
+		h.seedFix("a1")
+		h.sql(`UPDATE tasks SET state = 'paused' WHERE id = 'f1'`)
+		h.start()
+		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
+		kept := true
+		h.onLoop(func(ctx context.Context) { kept = h.s.keptWaiting(ctx, fixID, []model.Task{h.task(fixID)}) })
+		if kept {
+			t.Error("keptWaiting = true for an open question, want false")
 		}
 	})
 }

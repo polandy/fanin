@@ -238,8 +238,8 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 			if err == nil && !step.Final && tap.ok {
 				err = s.reviewEarly(ctx, p, run, target, tap.pr)
 			}
-			if err == nil && again && !step.Final {
-				err = s.gateTurn(ctx, p, run, pr)
+			if err == nil && again {
+				err = s.readAgain(ctx, p, run, pr, step.Final)
 			}
 			if err != nil {
 				// A failed step keeps the wait so the reconciler reads the gate again.
@@ -251,18 +251,6 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 		})
 	})
 	return nil
-}
-
-// gateAgain reads the gate of pr again while the task still gates and its own merge is not in flight.
-func (s *Scheduler) gateAgain(ctx context.Context, p config.Project, run model.Run, pr int) error {
-	task, err := s.d.Store.Task(ctx, run.TaskID)
-	if err != nil {
-		return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
-	}
-	if task.State != model.TaskGating || s.inFlight(run.TaskID, model.LeaseMerge) {
-		return nil
-	}
-	return s.gateTurn(ctx, p, run, pr)
 }
 
 // gated applies one gate step on target: a head without a review gets fanin's review, a PR task goes on in gatedPR,

@@ -146,7 +146,7 @@ func TestReconcile(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
 		h.start()
-		h.addTask(model.Task{ID: "a1", Title: "stuck"})
+		h.addTask(model.Task{ID: "a1", Title: whyStuck})
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
 			if err := tx.SetTaskState(ctx, "a1", model.TaskRunning, "spawn"); err != nil {
 				return err
@@ -257,7 +257,7 @@ func TestReconcile(t *testing.T) {
 		h.unchecked.Store(true)
 		h.withOwner()
 		h.start()
-		h.addTask(model.Task{ID: "a1", Title: "stuck"})
+		h.addTask(model.Task{ID: "a1", Title: whyStuck})
 		h.fault("owner_questions", "INSERT")
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
 			if err := tx.SetTaskState(ctx, "a1", model.TaskRunning, "spawn"); err != nil {
