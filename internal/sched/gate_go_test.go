@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/polandy/fanin/internal/gate"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -313,5 +314,51 @@ func TestUnparsedVerdictRegates(t *testing.T) {
 		})
 		h.start()
 		h.until(func() bool { return f.prReads() >= 1 })
+	})
+}
+
+// see SCENARIOS MG-16
+func TestGreenVerdictOfOldHead(t *testing.T) {
+	t.Run("MG-16_a_gate_running_on_a_newer_head_is_not_a_stale_green_verdict_stuck", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].LoopStallAfter = config.Duration(stallLimit)
+		h := newHarness(t, cfg)
+		h.seedOpenPR("a1", model.TaskGating)
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			v := model.GateVerdict{State: model.VerdictGreen, PR: heldPR, Head: "headA", Summary: "GREEN", At: h.clk.Now()}
+			detail, err := v.Detail()
+			if err != nil {
+				return err
+			}
+			_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: projAlpha, TaskID: "a1",
+				Detail: detail})
+			return err
+		})
+		s := &Scheduler{d: Deps{Store: h.st, Clock: h.clk, Owner: h.withOwner(), Log: slog.New(slog.DiscardHandler)},
+			busy: map[model.TaskID]turnState{}, held: map[model.TaskID]mergeJob{}, slotWaits: map[model.TaskID]*slotWait{},
+			gates: map[model.TaskID]gate.State{}, heads: newHeadState()}
+		// The head moved to B and its gate is waiting on pending checks.
+		s.heads.gated["a1"] = "headB"
+		s.gates["a1"] = gate.State{Waits: 1}
+		h.clk.Advance(2 * stallLimit)
+		p := cfg.Projects[0]
+		if err := s.watchGated(t.Context(), p); err != nil {
+			t.Fatal(err)
+		}
+		if _, waits := s.gates["a1"]; !waits {
+			t.Fatal("gate wait of head B is gone, want it recorded")
+		}
+		if n := len(h.gatedQuestions()); n != 0 {
+			t.Errorf("gated questions = %d, want none while head B's gate runs", n)
+		}
+		// Without a gate wait the stale green verdict of head A is still a stuck task only on head A.
+		delete(s.gates, "a1")
+		s.heads.gated["a1"] = "headA"
+		if err := s.watchGated(t.Context(), p); err != nil {
+			t.Fatal(err)
+		}
+		if n := len(h.gatedQuestions()); n != 1 {
+			t.Errorf("gated questions = %d, want one for the stuck green head A", n)
+		}
 	})
 }
