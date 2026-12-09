@@ -262,3 +262,11 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Then: the error, the stop hold's reason and the log keep each refused call whole up to 500 characters; a hold
   reason keeps up to 2000 characters (other free-text fields stay at 400).
 - Source: owner task fanin-795. Test: `internal/verify/permissions_test.go`, `internal/store/hold_test.go`. Mark: CHANGES (new).
+
+**VF-51**
+- Given: two PRs of one project at the gate; the second one's verify finds the project's verify lock
+  (`verify:<project>`) held by the first one's run, on every attempt.
+- Then: `ErrRunBusy` is no verify result: one info line, no count toward the VF-30 attempts, no owner question, no
+  stop hold. The task waits; the end of the project's running verify re-gates it at once, the `gate_retry` armed
+  before the run (60 s) is the fallback for a lock held outside this scheduler.
+- Source: owner task fanin-796. Test: `internal/sched/verify_test.go`. Mark: CHANGES (new).
