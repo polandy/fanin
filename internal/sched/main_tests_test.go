@@ -131,6 +131,8 @@ func TestCIMainTests(t *testing.T) {
 		{name: "GH-58_a_red_log_naming_other_tests_passes_it", head: head(forge.CheckFailure),
 			log:  strings.ReplaceAll(log, "TestShared", "TestOther"),
 			want: MainTest{Head: "h1", Passed: true}},
+		{name: "GH-58_a_red_log_naming_no_test_is_unknown", head: head(forge.CheckFailure),
+			log: "test\tBuild\t2026-12-01T10:00:00Z cannot find package\n", wantErr: ErrMainUnknown},
 		{name: "GH-58_a_pending_check_is_unknown", head: head(forge.CheckPending), wantErr: ErrMainUnknown},
 		{name: "GH-58_an_unreadable_log_is_an_error", head: head(forge.CheckFailure), logErr: errors.New("gone"),
 			wantErr: errors.New("gone")},
