@@ -28,7 +28,7 @@ type MainTests interface {
 }
 
 // CIMainTests answers from the base head's CI: all checks green means the test passes; a red check passes the test
-// unless its failed log names it.
+// unless its failed log names it; a red log that names no test is unknown.
 type CIMainTests struct {
 	CI   BaseCI
 	Logs BaseFailLogs
@@ -57,7 +57,12 @@ func (c CIMainTests) TestOnMain(ctx context.Context, p config.Project, test stri
 	if err != nil {
 		return MainTest{}, fmt.Errorf("sched: read the failed log of %s on %s: %w", head.SHA, p.Name, err)
 	}
-	for _, name := range digest.Parse(raw).Tests() {
+	names := digest.Parse(raw).Tests()
+	if len(names) == 0 {
+		return MainTest{}, fmt.Errorf("%w: %s on %s is red and its log names no test; read the run by hand", ErrMainUnknown,
+			head.SHA, p.Base)
+	}
+	for _, name := range names {
 		if name == test || strings.HasSuffix(name, "."+test) || strings.HasSuffix(name, "/"+test) {
 			return MainTest{Head: head.SHA}, nil
 		}

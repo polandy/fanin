@@ -513,7 +513,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Given: a RED from CI whose failed log names a failing test that would be recorded as a suspect (GH-21), and the
   base branch's CI (`Deps.MainTests`: the base head's checks, and its failed log when one is red).
 - Then: before a "red outside the diff" fix task can be queued, the test is read on the base head. It passes on main
-  (every check green, or the failed log does not name it): the red belongs to the branch. The test is not recorded,
+  (every check green, or the failed log names other tests; a red log naming none is unknown): the red belongs to the branch. The test is not recorded,
   no fix task is queued, and the fix nudge names the test and says it passes on main, so the cause is in the branch's
   own diff even when the test file is not; the `suspect_test` event carries the main head
   (`no fix task queued: <test> passes on main at <sha>; ...`). It fails on main too: the fix task queues as before
