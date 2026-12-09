@@ -44,6 +44,7 @@ const (
 	vFeature     = "login"
 	vShot        = "login/shot.png"
 	vKindShot    = "screenshot"
+	vKindTerm    = "terminal"
 	gitBin       = "git"
 	vPassJSON    = `{"verdict":"pass","reasons":["x"]}`
 	sigTerm      = "-TERM"
@@ -421,7 +422,7 @@ func TestVerifyPromptNamesSkillFeaturesAndEvidence(t *testing.T) {
 	if _, err := r.verify(); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"/" + vSkill, vHead, vFeature, r.req.Evidence, "verify.json", "evidence.json", "pids.txt"} {
+	for _, want := range []string{"/" + vSkill, vHead, vFeature, r.req.Evidence, verify.VerdictFile, verify.ManifestFile, verify.PidsFile, "never list pids.txt, verify.json or evidence.json"} {
 		if !strings.Contains(stdin, want) {
 			t.Errorf("prompt lacks %q:\n%s", want, stdin)
 		}
@@ -472,7 +473,7 @@ func TestVerifyFailPostsGenericFailure(t *testing.T) {
 	r := newRig(t)
 	r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
 		r.writeRun(`{"verdict":"fail","reasons":["login button dead at /srv/work/x token=abc123"]}`,
-			r.manifest(entry{"login/t.txt", "terminal", vFeature}))
+			r.manifest(entry{"login/t.txt", vKindTerm, vFeature}))
 		return runtime.Result{Stdout: []byte(vOKJSON)}, nil
 	}
 	res, err := r.verify()
@@ -546,8 +547,11 @@ func TestVerifyUnreadableVerdictPostsNothing(t *testing.T) {
 			}
 			return m
 		}},
-		{"manifest names itself", vPassJSON, false, func(r *rig) string {
-			return strings.Replace(good(r), vShot, "verify.json", 1)
+		{"pass listing only fanin files", vPassJSON, false, func(r *rig) string {
+			return r.manifest(entry{verify.PidsFile, vKindTerm, vFeature})
+		}},
+		{"reserved name behind a traversal", vPassJSON, false, func(r *rig) string {
+			return strings.Replace(good(r), vShot, "../pids.txt", 1)
 		}},
 	}
 	for _, c := range cases {
@@ -572,6 +576,38 @@ func TestVerifyUnreadableVerdictPostsNothing(t *testing.T) {
 			r.assertWorktreeGone()
 			r.assertLockFreed()
 		})
+	}
+}
+
+// see SCENARIOS VF-52
+func TestVF52_ManifestListingFaninsOwnFilesKeepsThePassVerdict(t *testing.T) {
+	r := newRig(t)
+	r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
+		man := r.manifest(entry{vShot, vKindShot, vFeature}, entry{verify.PidsFile, vKindTerm, vFeature},
+			entry{verify.VerdictFile, vKindTerm, vFeature}, entry{verify.ManifestFile, vKindTerm, vFeature})
+		r.writeRun(vPassJSON, man)
+		r.write(verify.PidsFile, "")
+		return runtime.Result{Stdout: []byte(vOKJSON)}, nil
+	}
+	res, err := r.verify()
+	if err != nil || res.Verdict != verify.VerdictPass {
+		t.Fatalf("verify = %+v, %v; want pass", res, err)
+	}
+	if len(res.Files) != 1 || res.Files[0].Name != vShot {
+		t.Errorf("files = %+v, want only %q", res.Files, vShot)
+	}
+}
+
+// see SCENARIOS VF-52
+func TestVF52_OutsidePathErrorSaysSoAndStaysUnreadable(t *testing.T) {
+	r := newRig(t)
+	r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
+		r.writeRun(vPassJSON, r.manifest(entry{vShot, vKindShot, vFeature}, entry{"../x", vKindShot, vFeature}))
+		return runtime.Result{Stdout: []byte(vOKJSON)}, nil
+	}
+	_, err := r.verify()
+	if !errors.Is(err, verify.ErrUnreadable) || !strings.Contains(err.Error(), "outside the evidence directory") {
+		t.Fatalf("err = %v, want ErrUnreadable saying the path is outside the evidence directory", err)
 	}
 }
 
@@ -854,7 +890,7 @@ func TestVerifyPostedTextPassesTheRedactionFilter(t *testing.T) {
 	r := newRig(t)
 	r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
 		r.writeRun(`{"verdict":"fail","reasons":["token=ghp_aaaaaaaaaaaaaaaaaaaaaaaa at /srv/work/secret"]}`,
-			r.manifest(entry{"login/t.txt", "terminal", vFeature}))
+			r.manifest(entry{"login/t.txt", vKindTerm, vFeature}))
 		return runtime.Result{Stdout: []byte(vOKJSON)}, nil
 	}
 	if _, err := r.verify(); err != nil {

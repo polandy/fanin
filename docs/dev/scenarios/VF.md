@@ -283,3 +283,11 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   stop hold. The task waits; the end of the project's running verify re-gates it at once, the `gate_retry` armed
   before the run (60 s) is the fallback for a lock held outside this scheduler.
 - Source: owner task fanin-796. Test: `internal/sched/verify_test.go`. Mark: CHANGES (new).
+
+**VF-52**
+- Given: a verify run wrote a valid `pass` and an `evidence.json` that also lists `pids.txt`, `verify.json` or
+  `evidence.json`; or one that lists a path outside the evidence directory (`../x`).
+- Then: the fanin files are skipped (one debug line each), the rest is checked strictly and the verdict stands; the
+  outside path is `ErrUnreadable` and the message says the path is outside the evidence directory. The prompt says to
+  list only saved evidence files, never those three.
+- Source: owner task fanin-798. Test: `internal/verify/agent_test.go`. Mark: CHANGES (new).

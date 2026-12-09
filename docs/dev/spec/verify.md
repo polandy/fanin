@@ -96,7 +96,8 @@ filled in (VF-4). Go: `config.Project.VerifyRun` (`*config.VerifyRun`); the defa
    the implementing run.
 6. Parse `verify.json` and `evidence.json` strictly (unknown fields, trailing data, an unknown verdict or kind, a
    manifest for another head, a path that leaves the directory, a size or sha256 that differs, a feature that was
-   not selected, a pass without evidence are all `ErrUnreadable`).
+   not selected, a pass without evidence are all `ErrUnreadable`). A manifest entry that names `verify.json`,
+   `evidence.json` or `pids.txt` is skipped (debug log), never an error (VF-52).
 7. Post `fanin/verify` (`gate.VerifyContext`) on the head with `Request.EvidenceURL` as the link. The description is
    generic and goes through `forge.Redact` and the default scrubber. A post failure is an error.
 8. Book the tokens as a `verify` token usage (phase constant `verify.PhaseVerify`).

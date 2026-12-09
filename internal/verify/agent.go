@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -295,7 +296,7 @@ func (v *Verifier) agent(ctx context.Context, req Request, pr forge.PR, wt strin
 	if err != nil {
 		return res, err
 	}
-	if res.Files, err = readManifest(req.Evidence, pr.HeadSHA, res.Features, d.Verdict); err != nil {
+	if res.Files, err = readManifest(slog.Default().With("project", req.Repo), req.Evidence, pr.HeadSHA, res.Features, d.Verdict); err != nil {
 		return res, err
 	}
 	res.Verdict, res.Reasons = d.Verdict, d.Reasons
@@ -382,7 +383,7 @@ func (v *Verifier) prompt(req Request, pr forge.PR, features []string) string {
 		"skill_broken means the skill failed, not the head.\n", VerdictFile)
 	fmt.Fprintf(&b, "- %s: {\"head\":\"%s\",\"files\":[{\"name\":\"<path below the directory>\","+
 		"\"kind\":\"screenshot|terminal|side-effect\",\"feature\":\"<feature>\",\"bytes\":N,\"sha256\":\"<hex>\"}]}; "+
-		"list every evidence file, not these two.\n", ManifestFile, pr.HeadSHA)
+		"list only the evidence files you saved; never list %s, %s or %s.\n", ManifestFile, pr.HeadSHA, PidsFile, VerdictFile, ManifestFile)
 	fmt.Fprintf(&b, "Append the PID of every process you start to %s, one per line; fanin stops those groups when you "+
 		"end. Never delete evidence. No commits, no pushes, no sudo.\n", filepath.Join(req.Evidence, PidsFile))
 	return b.String()

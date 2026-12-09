@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -24,6 +25,9 @@ const (
 	// PidsFile lists the process IDs the run started, one per line.
 	PidsFile = "pids.txt"
 )
+
+// reservedFiles are fanin's own files; a manifest may list them, they are skipped.
+var reservedFiles = []string{VerdictFile, ManifestFile, PidsFile}
 
 // Verdict is the outcome of a verify run.
 type Verdict string
@@ -106,8 +110,9 @@ func readVerdict(dir string) (verdictDoc, error) {
 }
 
 // readManifest parses evidence.json and checks every listed file against its size and hash. The manifest must be for
-// head, name only features in allowed (when it has any), and a passing run must list evidence.
-func readManifest(dir, head string, allowed []string, verdict Verdict) (files []EvidenceFile, err error) {
+// head, name only features in allowed (when it has any), and a passing run must list evidence. Entries naming fanin's own
+// files are skipped and logged at debug.
+func readManifest(log *slog.Logger, dir, head string, allowed []string, verdict Verdict) (files []EvidenceFile, err error) {
 	data, err := os.ReadFile(filepath.Join(dir, ManifestFile))
 	if err != nil {
 		return nil, unreadable(dir, ManifestFile, err, "the skill must write it last")
@@ -120,16 +125,18 @@ func readManifest(dir, head string, allowed []string, verdict Verdict) (files []
 		return nil, unreadable(dir, ManifestFile, fmt.Errorf("head %q, run is for %q", m.Head, head),
 			"write the head the run was given")
 	}
-	if verdict == VerdictPass && len(m.Files) == 0 {
-		return nil, unreadable(dir, ManifestFile, errors.New("a pass lists no evidence"), "save and list evidence of the run")
-	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, unreadable(dir, ManifestFile, err, "check the evidence directory")
 	}
 	defer func() { err = errors.Join(err, root.Close()) }()
 	seen := map[string]bool{}
+	files = make([]EvidenceFile, 0, len(m.Files))
 	for _, f := range m.Files {
+		if slices.Contains(reservedFiles, f.Name) {
+			log.Debug("verify: manifest lists a fanin file, skipped", "file", f.Name, "dir", dir)
+			continue
+		}
 		if err := checkFile(root, f, allowed); err != nil {
 			return nil, unreadable(dir, ManifestFile, err, "list only files the run saved, with their real size and hash")
 		}
@@ -137,14 +144,18 @@ func readManifest(dir, head string, allowed []string, verdict Verdict) (files []
 			return nil, unreadable(dir, ManifestFile, fmt.Errorf("file %q listed twice", f.Name), "list each file once")
 		}
 		seen[f.Name] = true
+		files = append(files, f)
 	}
-	return m.Files, nil
+	if verdict == VerdictPass && len(files) == 0 {
+		return nil, unreadable(dir, ManifestFile, errors.New("a pass lists no evidence"), "save and list evidence of the run")
+	}
+	return files, nil
 }
 
 func checkFile(root *os.Root, f EvidenceFile, allowed []string) error {
 	switch {
-	case !filepath.IsLocal(f.Name) || slices.Contains([]string{VerdictFile, ManifestFile, PidsFile}, f.Name):
-		return fmt.Errorf("file name %q is not a path inside the evidence directory", f.Name)
+	case !filepath.IsLocal(f.Name):
+		return fmt.Errorf("file name %q is outside the evidence directory; list a path below it", f.Name)
 	case f.Kind != KindScreenshot && f.Kind != KindTerminal && f.Kind != KindSideEffect:
 		return fmt.Errorf("file %q has kind %q, want screenshot, terminal or side-effect", f.Name, f.Kind)
 	case f.Feature == "" || (len(allowed) > 0 && !slices.Contains(allowed, f.Feature)):
