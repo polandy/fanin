@@ -79,6 +79,7 @@ const rows = (page) => page.evaluate(() => [...document.querySelectorAll('#main 
   color: r.querySelector('.stats-dot').style.getPropertyValue('--pc'),
 })));
 
+const readsOf = (daemon, route) => daemon.statsReads.filter((r) => r.route === route);
 const lastRead = (daemon, route) => [...daemon.statsReads].reverse().find((r) => r.route === route);
 
 test('UI-R20 the main nav: Pipeline, Decisions, Stats, Hosts and Needs you; Hosts hidden without host data', async (t) => {
@@ -119,7 +120,8 @@ test('UI-R20 range and project live in the URL, replace the history entry and na
     await page.locator('.stats-tp-row[data-project=q]').waitFor();
     assert.strictEqual(await page.evaluate(() => history.length), depth, 'a filter click adds no history entry');
     assert.deepStrictEqual(lastRead(daemon, 'summary').params, { range: '7d', project: 'q' });
-    assert.deepStrictEqual(lastRead(daemon, 'breakdown').params, { metric: 'merged', by: 'project', range: '7d', project: 'q' });
+    assert.deepStrictEqual(readsOf(daemon, 'breakdown').filter((r) => r.params.metric === 'merged').at(-1).params,
+      { metric: 'merged', by: 'project', range: '7d', project: 'q' }, 'the breakdowns load concurrently: pick the merged read');
     assert.deepStrictEqual((await rows(page)).map((r) => r.project), ['q'], 'the project filter narrows the throughput rows');
     await page.locator('.stats-projects button', { hasText: 'All projects' }).click();
     await page.waitForFunction(() => location.hash === '#stats?range=7d');
