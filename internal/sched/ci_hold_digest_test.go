@@ -97,7 +97,7 @@ func TestSuspectFixDigest(t *testing.T) {
 	a1, a2 := r.startPR("a1", ""), r.startPR("a2", "")
 	d := digest.Parse(timeoutLog(t))
 	for _, run := range []model.Run{a1, a2} {
-		if err := r.s.recordFailingTests(t.Context(), r.cfg.Projects[0], run, d); err != nil {
+		if _, err := r.s.recordFailingTests(t.Context(), r.cfg.Projects[0], run, d); err != nil {
 			t.Fatal(err)
 		}
 	}

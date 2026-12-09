@@ -667,13 +667,13 @@ func TestPRRedSuspectFeed(t *testing.T) {
 			t.Fatalf("fix tasks after one task = %v, want none", got)
 		}
 		// a second report of the same task is not a second naming
-		if err := r.s.recordFailingTests(t.Context(), r.cfg.Projects[0], a1, digest.Parse(log)); err != nil {
+		if _, err := r.s.recordFailingTests(t.Context(), r.cfg.Projects[0], a1, digest.Parse(log)); err != nil {
 			t.Fatal(err)
 		}
 		if got := r.fixTasks(); len(got) != 0 {
 			t.Fatalf("fix tasks after the same task named it twice = %v, want none", got)
 		}
-		if err := r.s.recordFailingTests(t.Context(), r.cfg.Projects[0], a2, digest.Parse(log)); err != nil {
+		if _, err := r.s.recordFailingTests(t.Context(), r.cfg.Projects[0], a2, digest.Parse(log)); err != nil {
 			t.Fatal(err)
 		}
 		fixes := r.fixTasks()
