@@ -26,6 +26,8 @@ const (
 	VerifySkillBroken = "sched: the verify skill is broken, the owner is asked"
 	// VerifyDenied is logged when a verify run was refused a call: fanin's config, not the skill; the owner is asked.
 	VerifyDenied = "sched: fanin verify was refused a call by its permissions, the owner is asked"
+	// VerifyBusy is logged when a verify run found the project's verify lock held: no result; the task waits for it.
+	VerifyBusy = "sched: fanin verify found the project's verify lock held, it runs once the lock is free"
 	// VerifyStale is logged when a verify run found its evidence directory used: a fanin fault, counted nowhere.
 	VerifyStale = "sched: fanin verify found a used evidence directory, a fanin fault; the next gate tick runs it again"
 	// VerifyAttempts caps the failed verify runs on one head; the last one hands the task to the owner.
@@ -98,7 +100,14 @@ func (s *Scheduler) verify(ctx context.Context, p config.Project, run model.Run,
 		out, err := s.d.Verifier.Verify(ctx, p, run, pr, head)
 		// The loop ctx, not the lease's: a cancelled run still hands its lease back.
 		s.post(lctx, func(ctx context.Context) {
-			if ctx.Err() != nil || !s.endLease(ctx, l) || s.gone(ctx, run.TaskID) {
+			if ctx.Err() != nil {
+				return
+			}
+			ended := s.endLease(ctx, l)
+			if !errors.Is(err, verify.ErrRunBusy) {
+				s.wakeVerifyWaits(ctx, p, run.TaskID)
+			}
+			if !ended || s.gone(ctx, run.TaskID) {
 				return
 			}
 			if err != nil {
@@ -119,6 +128,7 @@ func (s *Scheduler) verify(ctx context.Context, p config.Project, run model.Run,
 // asks the owner instead, and nudges nobody.
 func (s *Scheduler) verifyEnded(ctx context.Context, p config.Project, run model.Run, pr int, out VerifyOutcome) error {
 	delete(s.verifyFails, run.TaskID)
+	delete(s.verifyWaits, run.TaskID)
 	s.verified[run.TaskID] = out.Head
 	s.verifyOut[run.TaskID] = out
 	s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, VerifyPosted, "pr", pr, "head", out.Head,
@@ -131,19 +141,19 @@ func (s *Scheduler) verifyEnded(ctx context.Context, p config.Project, run model
 
 // verifyFailed counts a failed verify run on head: the gate retries it after gate.RetryInterval, and the
 // VerifyAttempts-th failure on one head asks the owner instead (SCENARIOS VF-30); a permission denial asks at once
-// (VF-46). A stale evidence directory is fanin's fault: it counts nothing and holds nothing (VF-50).
+// (VF-46). A run that judged no head is no attempt (verifyNoResult).
 func (s *Scheduler) verifyFailed(ctx context.Context, p config.Project, run model.Run, pr int, head string,
 	cause error) error {
 	log := s.logFor(p.Name, run.TaskID, run.ID)
+	if verifyNoResult(cause) {
+		return s.verifyDeferred(ctx, p, run, pr, head, cause)
+	}
+	delete(s.verifyWaits, run.TaskID)
 	if errors.Is(cause, verify.ErrPermissionDenied) {
 		delete(s.verifyFails, run.TaskID)
 		log.ErrorContext(ctx, VerifyDenied, "pr", pr, "head", head, "err", cause)
 		return s.gateBroken(ctx, p, run, pr, fmt.Sprintf("fanin config error: fanin's verify run of head %s was refused "+
 			"a call it needs, so no retry helps: %v", head, cause))
-	}
-	if errors.Is(cause, verify.ErrStale) {
-		log.ErrorContext(ctx, VerifyStale, "pr", pr, "head", head, "err", cause)
-		return s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now().Add(gate.RetryInterval))
 	}
 	f := s.verifyFails[run.TaskID]
 	if f.head != head {
@@ -159,6 +169,47 @@ func (s *Scheduler) verifyFailed(ctx context.Context, p config.Project, run mode
 	delete(s.verifyFails, run.TaskID)
 	return s.gateBroken(ctx, p, run, pr, fmt.Sprintf("fanin verify of head %s failed %d of %d times; verify it "+
 		"by hand or post %s on the head: %v", head, f.n, VerifyAttempts, gate.VerifyContext, cause))
+}
+
+// verifyNoResult reports whether cause ended a verify run before it judged the head: fanin's own state, never a
+// verify outcome, so it counts toward no VerifyAttempts and sets no hold (SCENARIOS VF-50, VF-51).
+func verifyNoResult(cause error) bool {
+	return errors.Is(cause, verify.ErrRunBusy) || errors.Is(cause, verify.ErrStale)
+}
+
+// verifyDeferred parks a verify run that judged no head: a held project lock waits for the project's running verify to
+// end, the gate_retry armed before the run being the fallback for a lock held outside this scheduler (SCENARIOS VF-51);
+// a used evidence directory is fanin's fault and the gate runs it again after gate.RetryInterval (SCENARIOS VF-50).
+func (s *Scheduler) verifyDeferred(ctx context.Context, p config.Project, run model.Run, pr int, head string,
+	cause error) error {
+	log := s.logFor(p.Name, run.TaskID, run.ID)
+	if errors.Is(cause, verify.ErrRunBusy) {
+		log.InfoContext(ctx, VerifyBusy, "pr", pr, "head", head, "err", cause)
+		s.verifyWaits[run.TaskID] = p.Name
+		return nil
+	}
+	delete(s.verifyWaits, run.TaskID)
+	log.ErrorContext(ctx, VerifyStale, "pr", pr, "head", head, "err", cause)
+	return s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now().Add(gate.RetryInterval))
+}
+
+// wakeVerifyWaits re-gates at once every task of p whose verify waits for the project's verify lock, which the run of
+// task done just gave back.
+func (s *Scheduler) wakeVerifyWaits(ctx context.Context, p config.Project, done model.TaskID) {
+	var ids []model.TaskID
+	for id, project := range s.verifyWaits {
+		if project == p.Name && id != done {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		delete(s.verifyWaits, id)
+		if err := s.armRegate(ctx, p, id, s.d.Clock.Now()); err != nil {
+			s.fail(ctx, err)
+			return
+		}
+	}
 }
 
 // skillBroken queues the one maintenance task of a verify skill that failed, not the head, and asks the owner; the
