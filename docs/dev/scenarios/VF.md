@@ -275,3 +275,11 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Then: it is fanin's fault, not the gate's: one error line, no count toward the VF-30 attempts, no owner question,
   no stop hold; the next gate tick runs a fresh attempt.
 - Source: owner task fanin-794. Test: `internal/sched/verify_test.go`. Mark: CHANGES (new).
+
+**VF-51**
+- Given: two PRs of one project at the gate; the second one's verify finds the project's verify lock
+  (`verify:<project>`) held by the first one's run, on every attempt.
+- Then: `ErrRunBusy` is no verify result: one info line, no count toward the VF-30 attempts, no owner question, no
+  stop hold. The task waits; the end of the project's running verify re-gates it at once, the `gate_retry` armed
+  before the run (60 s) is the fallback for a lock held outside this scheduler.
+- Source: owner task fanin-796. Test: `internal/sched/verify_test.go`. Mark: CHANGES (new).

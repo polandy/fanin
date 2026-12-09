@@ -234,6 +234,8 @@ type Scheduler struct {
 	verified    map[model.TaskID]string
 	verifyFails map[model.TaskID]verifyFails
 	verifyOut   map[model.TaskID]VerifyOutcome
+	// verifyWaits is the project of each task whose verify found the project's verify lock held (SCENARIOS VF-51).
+	verifyWaits map[model.TaskID]string
 	// repairs counts the reconcile repairs per task and reason, quiet is the last event of each task the loop itself
 	// caused in escalating (SCENARIOS WD-11).
 	repairs map[model.TaskID][]store.Repair
@@ -285,6 +287,7 @@ func New(d Deps) (*Scheduler, error) {
 		inflight: map[string]leased{}, unreported: map[string]leased{},
 		hookResults: map[model.TaskID]string{}, reviewed: map[model.TaskID]string{},
 		verified: map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{},
+		verifyWaits: map[model.TaskID]string{},
 		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, descReview: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, reviewDrain: map[model.TaskID]string{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
 		ciReading: map[string]bool{}, ciUnread: map[string]bool{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{},
 		baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
