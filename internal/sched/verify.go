@@ -26,6 +26,8 @@ const (
 	VerifySkillBroken = "sched: the verify skill is broken, the owner is asked"
 	// VerifyDenied is logged when a verify run was refused a call: fanin's config, not the skill; the owner is asked.
 	VerifyDenied = "sched: fanin verify was refused a call by its permissions, the owner is asked"
+	// VerifyStale is logged when a verify run found its evidence directory used: a fanin fault, counted nowhere.
+	VerifyStale = "sched: fanin verify found a used evidence directory, a fanin fault; the next gate tick runs it again"
 	// VerifyAttempts caps the failed verify runs on one head; the last one hands the task to the owner.
 	VerifyAttempts = 3
 	// verifyMaintainTitle is the title of the task that repairs a verify skill; the skill and the feature follow.
@@ -129,7 +131,7 @@ func (s *Scheduler) verifyEnded(ctx context.Context, p config.Project, run model
 
 // verifyFailed counts a failed verify run on head: the gate retries it after gate.RetryInterval, and the
 // VerifyAttempts-th failure on one head asks the owner instead (SCENARIOS VF-30); a permission denial asks at once
-// (VF-46).
+// (VF-46). A stale evidence directory is fanin's fault: it counts nothing and holds nothing (VF-50).
 func (s *Scheduler) verifyFailed(ctx context.Context, p config.Project, run model.Run, pr int, head string,
 	cause error) error {
 	log := s.logFor(p.Name, run.TaskID, run.ID)
@@ -138,6 +140,10 @@ func (s *Scheduler) verifyFailed(ctx context.Context, p config.Project, run mode
 		log.ErrorContext(ctx, VerifyDenied, "pr", pr, "head", head, "err", cause)
 		return s.gateBroken(ctx, p, run, pr, fmt.Sprintf("fanin config error: fanin's verify run of head %s was refused "+
 			"a call it needs, so no retry helps: %v", head, cause))
+	}
+	if errors.Is(cause, verify.ErrStale) {
+		log.ErrorContext(ctx, VerifyStale, "pr", pr, "head", head, "err", cause)
+		return s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now().Add(gate.RetryInterval))
 	}
 	f := s.verifyFails[run.TaskID]
 	if f.head != head {

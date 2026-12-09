@@ -80,10 +80,10 @@ function run(r) {
   const [color, label] = EV_BADGES[r.verdict] || ['queued', 'verdict unknown'];
   const byFeature = new Map();
   for (const f of r.files) byFeature.set(f.feature, [...(byFeature.get(f.feature) || []), f]);
-  return el('div', { class: 'ev-run', 'data-run': r.run },
+  return el('div', { class: 'ev-run', 'data-run': r.run, 'data-attempt': String(r.attempt || 0) },
     el('div', { class: 'row' },
       el('span', { class: 'pill ev-badge', 'data-verdict': r.verdict, style: '--sc:var(--s-' + color + ');--sb:var(--s-' + color + '-bg)' }, label),
-      el('strong', {}, 'run ' + r.number), el('span', { class: 'tid', title: r.head }, 'head ' + shortHead(r.head))),
+      el('strong', {}, 'run ' + r.number + (r.attempt ? ', attempt ' + r.attempt : '')), el('span', { class: 'tid', title: r.head }, 'head ' + shortHead(r.head))),
     r.stale ? el('p', { class: 'muted ev-stale' }, 'This verify is older than the head: it ran on ' + shortHead(r.head) + ', the PR is now at a newer head.') : null,
     r.error ? el('p', { class: 'qerr', role: 'alert' }, r.error) : null,
     r.reasons.length ? el('ul', { class: 'plain ev-reasons' }, r.reasons.map((x) => el('li', {}, x))) : null,

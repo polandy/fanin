@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -81,6 +82,12 @@ func (e *evEnv) put(t *testing.T, run, name string, data []byte) {
 // manifest writes evidence.json and verify.json of run listing names (sizes are not checked by the API).
 func (e *evEnv) manifest(t *testing.T, run, head, verdict string, reasons []string, names ...string) {
 	t.Helper()
+	e.manifestAt(t, run, "", head, verdict, reasons, names...)
+}
+
+// manifestAt is manifest in the directory dir below run's evidence directory; "" is the directory itself.
+func (e *evEnv) manifestAt(t *testing.T, run, dir, head, verdict string, reasons []string, names ...string) {
+	t.Helper()
 	type file struct {
 		Name    string `json:"name"`
 		Kind    string `json:"kind"`
@@ -104,8 +111,8 @@ func (e *evEnv) manifest(t *testing.T, run, head, verdict string, reasons []stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.put(t, run, "evidence.json", m)
-	e.put(t, run, "verify.json", v)
+	e.put(t, run, path.Join(dir, "evidence.json"), m)
+	e.put(t, run, path.Join(dir, "verify.json"), v)
 }
 
 func (e *evEnv) full(t *testing.T) {
@@ -155,6 +162,44 @@ func TestVF37EvidenceListPerRunAndHead(t *testing.T) {
 		ContentType: "image/png", URL: "/api/v1/tasks/ev1/evidence/r2/login%2Fshot.png"}
 	if d := cmp.Diff(want, r2.Files[0]); d != "" {
 		t.Errorf("file (-want +got):\n%s", d)
+	}
+}
+
+// see SCENARIOS VF-49: each verify attempt of a run is listed and served from its own directory, newest first.
+func TestVF49EvidenceListsEveryAttempt(t *testing.T) {
+	e := newEvEnv(t, evHeadNew)
+	e.put(t, "r2", "1/"+evLog, []byte("helper missing\n"))
+	e.manifestAt(t, "r2", "1", evHeadNew, "skill_broken", []string{"helper missing"}, evLog)
+	e.put(t, "r2", "2/"+evShot, evPNG)
+	e.manifestAt(t, "r2", "2", evHeadNew, "pass", nil, evShot)
+	l := evidenceList(t, e)
+	if len(l.Runs) != 2 {
+		t.Fatalf("runs = %+v, want both attempts of r2", l.Runs)
+	}
+	second, first := l.Runs[0], l.Runs[1]
+	if second.Run != "r2" || second.Attempt != 2 || second.Verdict != "pass" || len(second.Files) != 1 {
+		t.Errorf("newest attempt = %+v, want r2 attempt 2 pass", second)
+	}
+	if first.Run != "r2" || first.Attempt != 1 || first.Verdict != "skill_broken" || len(first.Files) != 1 {
+		t.Errorf("older attempt = %+v, want r2 attempt 1 skill_broken", first)
+	}
+	if want := "/api/v1/tasks/ev1/evidence/r2/login%2Fshot.png?attempt=2"; second.Files[0].URL != want {
+		t.Errorf("url = %q, want %q", second.Files[0].URL, want)
+	}
+	for _, c := range []struct {
+		url  string
+		body string
+	}{{second.Files[0].URL, string(evPNG)}, {first.Files[0].URL, "helper missing\n"}} {
+		resp := e.get(t, c.url)
+		if resp.StatusCode != http.StatusOK || string(resp.Body) != c.body {
+			t.Errorf("GET %s = %d %q, want 200 %q", c.url, resp.StatusCode, resp.Body, c.body)
+		}
+	}
+	for _, bad := range []string{"0x1", "-1", "9", "..", "1%2F.."} {
+		resp := e.get(t, "/api/v1/tasks/ev1/evidence/r2/login%2Fshot.png?attempt="+bad)
+		if resp.StatusCode != http.StatusNotFound && resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("attempt %q = %d, want 404 or 400", bad, resp.StatusCode)
+		}
 	}
 }
 

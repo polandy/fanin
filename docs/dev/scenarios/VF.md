@@ -262,3 +262,16 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Then: the error, the stop hold's reason and the log keep each refused call whole up to 500 characters; a hold
   reason keeps up to 2000 characters (other free-text fields stay at 400).
 - Source: owner task fanin-795. Test: `internal/verify/permissions_test.go`, `internal/store/hold_test.go`. Mark: CHANGES (new).
+
+**VF-49**
+- Given: a verify run whose first attempt wrote `verify.json` (a failure, a `skill_broken` question, the owner's
+  "retry gate") and a retry on the same head.
+- Then: each attempt writes `runs/<run>/evidence/<n>/` (n = 1, 2, ...), a fresh directory; an earlier attempt's
+  evidence is never reused or deleted and stays listed and served (`?attempt=<n>` on the file URL).
+- Source: owner task fanin-794. Test: `cmd/fanind/verifyrun_test.go`, `internal/api/evidence_route_test.go`. Mark: CHANGES (new).
+
+**VF-50**
+- Given: a verify run that ends `ErrStale` (its evidence directory already held a verdict or manifest).
+- Then: it is fanin's fault, not the gate's: one error line, no count toward the VF-30 attempts, no owner question,
+  no stop hold; the next gate tick runs a fresh attempt.
+- Source: owner task fanin-794. Test: `internal/sched/verify_test.go`. Mark: CHANGES (new).

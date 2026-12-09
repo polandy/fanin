@@ -12,9 +12,10 @@ const file = (run, name, kind, feature, type) => ({ name, kind, feature, bytes: 
 const list = {
   task_id: 'ev1', current_head: 'bbbbbbb2222',
   runs: [
-    { run: 'r2', number: 2, head: 'bbbbbbb2222', verdict: 'fail', reasons: ['login button does not respond'], stale: false, files: [
+    { run: 'r2', number: 2, attempt: 2, head: 'bbbbbbb2222', verdict: 'fail', reasons: ['login button does not respond'], stale: false, files: [
       file('r2', 'login/shot.png', 'screenshot', 'login', 'image/png'), file('r2', 'login/term.txt', 'terminal', 'login', 'text/plain'),
       file('r2', 'login/db.json', 'side-effect', 'login', 'application/json')] },
+    { run: 'r2', number: 2, attempt: 1, head: 'bbbbbbb2222', verdict: 'skill_broken', reasons: ['helper missing'], stale: false, files: [] },
     { run: 'r1', number: 1, head: 'aaaaaaa1111', verdict: 'pass', reasons: [], stale: true, files: [] },
   ],
 };
@@ -32,8 +33,9 @@ test('VF-40 the task page shows the evidence panel and the verify stage', async 
     try {
       const panel = page.locator('.tp-evidence');
       await panel.locator('pre.ev-term').filter({ hasText: 'error: 500' }).waitFor();
-      const runs = await panel.locator('.ev-run').evaluateAll((n) => n.map((x) => x.dataset.run));
-      assert.deepStrictEqual(runs, ['r2', 'r1']);
+      const runs = await panel.locator('.ev-run').evaluateAll((n) => n.map((x) => x.dataset.run + '/' + x.dataset.attempt));
+      assert.deepStrictEqual(runs, ['r2/2', 'r2/1', 'r1/0'], 'VF-49 each attempt is its own entry, newest first');
+      assert.match(await panel.locator('.ev-run[data-attempt="1"]').innerText(), /run 2, attempt 1/);
       assert.match(await panel.locator('.ev-badge').first().innerText(), /verify failed/);
       assert.match(await panel.innerText(), /login button does not respond/);
       assert.match(await panel.innerText(), /Features driven: login/);
