@@ -389,6 +389,46 @@ func TestVerifyAttempts(t *testing.T) {
 	})
 }
 
+// see SCENARIOS VF-50
+func TestVerifyStaleEvidenceIsFaninsFault(t *testing.T) {
+	t.Run("VF-50_a_stale_evidence_dir_counts_no_attempt_and_sets_no_hold", func(t *testing.T) {
+		r, v, _ := verifyRig(t, noVerifyPR(headFirst))
+		stale := fmt.Errorf("%w: runs/r/evidence/1 holds a verify.json already", verify.ErrStale)
+		v.errs = []error{stale, stale, stale}
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		ended := func() int {
+			l := r.logs.String()
+			return strings.Count(l, VerifyStale) + strings.Count(l, VerifyFailed) + strings.Count(l, VerifyCapped)
+		}
+		for n := 1; n <= VerifyAttempts; n++ {
+			r.until(func() bool { return ended() == n })
+			r.advance(gate.RetryInterval)
+		}
+		r.quiet()
+		if n := strings.Count(r.logs.String(), VerifyStale); n != VerifyAttempts {
+			t.Errorf("%d %q lines, want %d", n, VerifyStale, VerifyAttempts)
+		}
+		if got := r.task("a1").State; got != model.TaskGating {
+			t.Errorf("task state = %s, want %s", got, model.TaskGating)
+		}
+		if n := strings.Count(r.logs.String(), VerifyFailed) + strings.Count(r.logs.String(), VerifyCapped); n != 0 {
+			t.Errorf("%d stale runs counted as failed verify attempts, want none", n)
+		}
+		if n := r.askedAbout("a1", "fanin verify of head"); n != 0 {
+			t.Errorf("owner asked %d times, want none", n)
+		}
+		hs, err := r.st.Holds(t.Context(), projAlpha)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(hs) != 0 {
+			t.Errorf("holds = %+v, want none", hs)
+		}
+	})
+}
+
 // see SCENARIOS VF-46
 func TestVerifyPermissionDenied(t *testing.T) {
 	t.Run("VF-46_a_permission_denial_asks_the_owner_at_once_as_fanin's_config_error_not_the_skill", func(t *testing.T) {

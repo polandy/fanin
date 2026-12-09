@@ -101,14 +101,18 @@ filled in (VF-4). Go: `config.Project.VerifyRun` (`*config.VerifyRun`); the defa
    generic and goes through `forge.Redact` and the default scrubber. A post failure is an error.
 8. Book the tokens as a `verify` token usage (phase constant `verify.PhaseVerify`).
 
-The evidence directory must be fresh: a `verify.json` or `evidence.json` already there is `ErrStale`.
+Each attempt gets its own fresh directory, `runs/<run>/evidence/<n>/` (`verify.NewAttempt`, n = 1, 2, ... claimed
+with an exclusive mkdir), so a retry after a failure, a `skill_broken` question or the owner's "retry gate" never
+meets an earlier verdict (VF-49). A `verify.json` or `evidence.json` already in the directory is `ErrStale`, a guard
+against a fanin bug: the scheduler logs `VerifyStale`, counts no attempt, asks nobody, sets no hold and runs a fresh
+attempt on the next gate tick (VF-50).
 
 ## Evidence
 
-The run writes below `runs/<run>/evidence/`:
+Each attempt writes below `runs/<run>/evidence/<n>/`; earlier attempts stay as they are:
 
 ```
-runs/<run>/evidence/
+runs/<run>/evidence/<n>/
   verify.json        {"verdict": "pass|fail|skill_broken", "reasons": [...]}
   evidence.json      manifest: {"head", "files": [one entry per file: name, kind screenshot|terminal|side-effect,
                      feature, bytes, sha256]}
@@ -116,8 +120,10 @@ runs/<run>/evidence/
   <feature>/…        screenshots, logs, transcripts the skill saves
 ```
 
-The manifest is written last and atomically, so a half-written directory has none. fanind serves the directory
-read-only under the run's page and links it from the `fanin/verify` status (VF-13). Files outside the directory or
+The manifest is written last and atomically, so a half-written directory has none. fanind serves every attempt's
+directory read-only under the run's page (VF-13, VF-49); evidence written straight into `runs/<run>/evidence/` before
+attempts existed is served as attempt 0. The `fanin/verify` status links `Request.EvidenceURL`, which fanind leaves
+empty while it knows no public address. Files outside the directory or
 absent from the manifest are not served. The reaper removes it with the run directory (SW-4).
 
 ## Cleanup

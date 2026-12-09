@@ -15,6 +15,8 @@ type EvidenceFile struct {
 type EvidenceRun struct {
 	Run    string `json:"run"`
 	Number int    `json:"number"`
+	// Attempt is the verify attempt of the run, runs/<run>/evidence/<attempt>/; 0 is evidence from before attempts.
+	Attempt int `json:"attempt,omitempty"`
 	// Head is the PR head the run verified.
 	Head    string   `json:"head"`
 	Verdict string   `json:"verdict"`

@@ -255,17 +255,20 @@ fix lane, the slots), never in a client.
 
 ## Verify evidence (SCENARIOS VF-37, VF-38)
 
-Owner auth only. fanind reads `runs/<run>/evidence/` below the store directory (`Config.RunsDir`; without it both
+Owner auth only. fanind reads `runs/<run>/evidence/<attempt>/` (and the legacy `runs/<run>/evidence/`, attempt 0)
+below the store directory (`Config.RunsDir`; without it both
 routes answer 500); [verify](verify.md#evidence) defines the layout.
 
 - `GET /api/v1/tasks/{id}/evidence` is `wire.EvidenceList`: `task_id`, `current_head` (the task's latest gate verdict
-  head) and `runs`, newest first. Each `wire.EvidenceRun` has `run`, `number`, `head` (from the manifest), `verdict`
+  head) and `runs`, one entry per verify attempt, newest run and attempt first (VF-49). Each `wire.EvidenceRun` has
+  `run`, `number`, `attempt` (omitted for 0), `head` (from the manifest), `verdict`
   and `reasons` (from `verify.json`), `stale` (the head is not the current head; false without a current head),
   `files` and `error`. A file has `name`, `kind`, `feature`, `bytes`, `sha256`, `content_type` and `url`. A run
   without a manifest is left out; an unreadable manifest or `verify.json` keeps the run with `error` naming it.
   An unknown task is 404.
 - `GET /api/v1/tasks/{id}/evidence/{run}/{name}` serves one file. `name` is one path segment, so send a `/` in it as
-  `%2F`. The run must belong to the task; the name is looked up in the manifest by exact match and is never joined
+  `%2F`. `?attempt=<n>` names the attempt (the list's `url` carries it); without it the legacy directory is read, a
+  value that is no attempt number is 400 and a missing attempt 404. The run must belong to the task; the name is looked up in the manifest by exact match and is never joined
   from the request. A name the manifest does not list, a local-path escape or a symlink is 404; an extension outside
   png, jpg, jpeg, txt, log and json is 415; a file over `MaxEvidenceFileBytes` (8 MiB) is 413 `too_large`. The file
   is read through `os.Root`, so no symlink leaves the run directory. The answer carries `Content-Disposition: inline`,

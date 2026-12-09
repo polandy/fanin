@@ -528,8 +528,9 @@ paths:
     get:
       summary: The evidence of a task's verify runs
       description: >-
-        One entry per verify run that wrote a manifest (runs/<run>/evidence/evidence.json), newest run first, with the
-        head it verified, its verdict and reasons and the files it listed. A run without a manifest is not listed.
+        One entry per verify attempt that wrote a manifest (runs/<run>/evidence/<attempt>/evidence.json; attempt 0 is
+        runs/<run>/evidence/evidence.json from before attempts), newest run and attempt first, with the head it
+        verified, its verdict and reasons and the files it listed. An attempt without a manifest is not listed.
       operationId: get_tasks_id_evidence
       x-fanin-auth: read
       parameters:
@@ -580,6 +581,13 @@ paths:
           description: File name as the manifest lists it.
           schema:
             type: string
+        - name: attempt
+          in: query
+          required: false
+          description: Verify attempt of the run, from 1; absent is the evidence from before attempts.
+          schema:
+            type: integer
+            minimum: 1
       responses:
         '200':
           description: the file
@@ -2586,6 +2594,8 @@ components:
         run:
           type: string
         number:
+          type: integer
+        attempt:
           type: integer
         head:
           type: string

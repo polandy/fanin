@@ -152,6 +152,7 @@ func TestHeadGate(t *testing.T) {
 		reads := r.f.prReads()
 		r.headSeen(projAlpha, headBranch)
 		r.until(func() bool { return r.f.prReads() > reads })
+		r.noBackground()
 		r.wantGateStarts(2)
 	})
 

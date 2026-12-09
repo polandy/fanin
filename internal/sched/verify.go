@@ -28,6 +28,8 @@ const (
 	VerifyDenied = "sched: fanin verify was refused a call by its permissions, the owner is asked"
 	// VerifyBusy is logged when a verify run found the project's verify lock held: no result; the task waits for it.
 	VerifyBusy = "sched: fanin verify found the project's verify lock held, it runs once the lock is free"
+	// VerifyStale is logged when a verify run found its evidence directory used: a fanin fault, counted nowhere.
+	VerifyStale = "sched: fanin verify found a used evidence directory, a fanin fault; the next gate tick runs it again"
 	// VerifyAttempts caps the failed verify runs on one head; the last one hands the task to the owner.
 	VerifyAttempts = 3
 	// verifyMaintainTitle is the title of the task that repairs a verify skill; the skill and the feature follow.
@@ -170,18 +172,25 @@ func (s *Scheduler) verifyFailed(ctx context.Context, p config.Project, run mode
 }
 
 // verifyNoResult reports whether cause ended a verify run before it judged the head: fanin's own state, never a
-// verify outcome, so it counts toward no VerifyAttempts and sets no hold (SCENARIOS VF-51).
+// verify outcome, so it counts toward no VerifyAttempts and sets no hold (SCENARIOS VF-50, VF-51).
 func verifyNoResult(cause error) bool {
-	return errors.Is(cause, verify.ErrRunBusy)
+	return errors.Is(cause, verify.ErrRunBusy) || errors.Is(cause, verify.ErrStale)
 }
 
 // verifyDeferred parks a verify run that judged no head: a held project lock waits for the project's running verify to
-// end; the gate_retry armed before the run is the fallback for a lock held outside this scheduler (SCENARIOS VF-51).
+// end, the gate_retry armed before the run being the fallback for a lock held outside this scheduler (SCENARIOS VF-51);
+// a used evidence directory is fanin's fault and the gate runs it again after gate.RetryInterval (SCENARIOS VF-50).
 func (s *Scheduler) verifyDeferred(ctx context.Context, p config.Project, run model.Run, pr int, head string,
 	cause error) error {
-	s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, VerifyBusy, "pr", pr, "head", head, "err", cause)
-	s.verifyWaits[run.TaskID] = p.Name
-	return nil
+	log := s.logFor(p.Name, run.TaskID, run.ID)
+	if errors.Is(cause, verify.ErrRunBusy) {
+		log.InfoContext(ctx, VerifyBusy, "pr", pr, "head", head, "err", cause)
+		s.verifyWaits[run.TaskID] = p.Name
+		return nil
+	}
+	delete(s.verifyWaits, run.TaskID)
+	log.ErrorContext(ctx, VerifyStale, "pr", pr, "head", head, "err", cause)
+	return s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now().Add(gate.RetryInterval))
 }
 
 // wakeVerifyWaits re-gates at once every task of p whose verify waits for the project's verify lock, which the run of
