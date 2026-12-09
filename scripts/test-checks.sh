@@ -304,7 +304,10 @@ expect error "test-shards check errors on a directory without Go files" scripts/
 [ "$(scripts/test-shards.sh regex $sh 2 0)" = '^(TestA|TestC|TestE)$' ] && r=pass || r=fail
 expect pass "test-shards regex takes every second test" test "$r" = pass
 mkdir -p "$tmp/bin"
-printf '#!/bin/sh\nif [ "$3" = ".*" ]; then printf "TestA\\nTestB\\nok  x 0s\\n"; else printf "TestA\\nok  x 0s\\n"; fi\n' > "$tmp/bin/go"
+cat > "$tmp/bin/go" <<'FAKE'
+#!/bin/sh
+if [ "$3" = ".*" ]; then printf 'TestA\nTestB\nok  x 0s\n'; else printf 'TestA\nok  x 0s\n'; fi
+FAKE
 chmod +x "$tmp/bin/go"
 expect fail "test-shards check rejects shards that miss a test" env PATH="$tmp/bin:$PATH" scripts/test-shards.sh check $sh 1
 
