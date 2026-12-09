@@ -202,6 +202,8 @@ These scenarios cover how merges are serialised and what happens after one.
   check, armed timer, worker turn or open owner question.
 - Then: after `loop_stall_after` this stuck state is logged as an error and raised as one `gated` owner question
   naming the PR; it is asked again only after that question closed. A task inside the limit asks nothing.
+- A verdict for an older head is stale: a gate wait, verify or review in progress on a newer head is not stuck, so
+  the alarm and the question stay away until that head's gate ends.
 - Source: incident 2026-12-04 (fanin-386, PR #223). Test: `internal/sched/gate_go_test.go`. Mark: NEW.
 
 **MG-17**
