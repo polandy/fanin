@@ -145,9 +145,13 @@ func TestHeadGate(t *testing.T) {
 		r.headSeen(projAlpha, headBranch)
 		r.gateStarts(2)
 		r.until(func() bool { return r.loopOf("a1").Gate != nil })
+		// The push is read only by an idle task, so the held check is what refuses the turn.
+		r.onLoopUntil(func() bool { return r.s.busy["a1"] == turnIdle })
 		r.onLoop(func(context.Context) { r.s.held["a1"] = mergeJob{} })
 		r.f.answer(headed(greenPR(), "head3"))
+		reads := r.f.prReads()
 		r.headSeen(projAlpha, headBranch)
+		r.until(func() bool { return r.f.prReads() > reads })
 		r.wantGateStarts(2)
 	})
 
