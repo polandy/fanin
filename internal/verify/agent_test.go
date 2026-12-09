@@ -44,6 +44,7 @@ const (
 	vFeature     = "login"
 	vShot        = "login/shot.png"
 	vKindShot    = "screenshot"
+	vKindTerm    = "terminal"
 	gitBin       = "git"
 	vPassJSON    = `{"verdict":"pass","reasons":["x"]}`
 	sigTerm      = "-TERM"
@@ -421,7 +422,7 @@ func TestVerifyPromptNamesSkillFeaturesAndEvidence(t *testing.T) {
 	if _, err := r.verify(); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"/" + vSkill, vHead, vFeature, r.req.Evidence, "verify.json", "evidence.json", "pids.txt", "never list pids.txt, verify.json or evidence.json"} {
+	for _, want := range []string{"/" + vSkill, vHead, vFeature, r.req.Evidence, verify.VerdictFile, verify.ManifestFile, verify.PidsFile, "never list pids.txt, verify.json or evidence.json"} {
 		if !strings.Contains(stdin, want) {
 			t.Errorf("prompt lacks %q:\n%s", want, stdin)
 		}
@@ -472,7 +473,7 @@ func TestVerifyFailPostsGenericFailure(t *testing.T) {
 	r := newRig(t)
 	r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
 		r.writeRun(`{"verdict":"fail","reasons":["login button dead at /srv/work/x token=abc123"]}`,
-			r.manifest(entry{"login/t.txt", "terminal", vFeature}))
+			r.manifest(entry{"login/t.txt", vKindTerm, vFeature}))
 		return runtime.Result{Stdout: []byte(vOKJSON)}, nil
 	}
 	res, err := r.verify()
@@ -579,10 +580,10 @@ func TestVerifyUnreadableVerdictPostsNothing(t *testing.T) {
 func TestVF52_ManifestListingFaninsOwnFilesKeepsThePassVerdict(t *testing.T) {
 	r := newRig(t)
 	r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
-		man := r.manifest(entry{vShot, vKindShot, vFeature}, entry{"pids.txt", "terminal", vFeature},
-			entry{"verify.json", "terminal", vFeature}, entry{"evidence.json", "terminal", vFeature})
+		man := r.manifest(entry{vShot, vKindShot, vFeature}, entry{verify.PidsFile, vKindTerm, vFeature},
+			entry{verify.VerdictFile, vKindTerm, vFeature}, entry{verify.ManifestFile, vKindTerm, vFeature})
 		r.writeRun(vPassJSON, man)
-		r.write("pids.txt", "")
+		r.write(verify.PidsFile, "")
 		return runtime.Result{Stdout: []byte(vOKJSON)}, nil
 	}
 	res, err := r.verify()
@@ -886,7 +887,7 @@ func TestVerifyPostedTextPassesTheRedactionFilter(t *testing.T) {
 	r := newRig(t)
 	r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
 		r.writeRun(`{"verdict":"fail","reasons":["token=ghp_aaaaaaaaaaaaaaaaaaaaaaaa at /srv/work/secret"]}`,
-			r.manifest(entry{"login/t.txt", "terminal", vFeature}))
+			r.manifest(entry{"login/t.txt", vKindTerm, vFeature}))
 		return runtime.Result{Stdout: []byte(vOKJSON)}, nil
 	}
 	if _, err := r.verify(); err != nil {
