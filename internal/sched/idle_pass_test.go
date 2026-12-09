@@ -83,7 +83,7 @@ type idleRig struct {
 }
 
 // idleFixture starts the scheduler on four projects with a queued task per wait kind and a timer of every kind.
-func idleFixture(t *testing.T) *idleRig {
+func idleFixture(t *testing.T, opts ...store.Option) *idleRig {
 	t.Helper()
 	cfg := testConfig()
 	base := cfg.Projects[0]
@@ -97,7 +97,7 @@ func idleFixture(t *testing.T) *idleRig {
 	cfg.Projects = []config.Project{base, gamma, delta, epsilon}
 	h := newHarness(t, cfg)
 	r := &idleRig{harness: h, wc: storetest.NewWriteCount(t, h.path)}
-	h.storeOpts = []store.Option{store.WithWriteHook(r.wc.Hook)}
+	h.storeOpts = append([]store.Option{store.WithWriteHook(r.wc.Hook)}, opts...)
 	h.reopen()
 	h.onWait = func() {
 		changed := h.st.Changed()

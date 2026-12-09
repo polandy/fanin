@@ -346,7 +346,8 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		}
 	}
 	s.askAllStuck(ctx)
-	for {
+	// A stop wins over any work picked alongside it: no step runs on a cancelled ctx.
+	for ctx.Err() == nil {
 		changed, resumed := s.d.Store.Changed(), s.armDrainStart()
 		s.step(ctx)
 		if err := s.flushLoop(ctx); err != nil {
@@ -359,41 +360,32 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		wake, err := s.nextWake(ctx)
 		if err != nil {
 			s.fail(ctx, err)
+			wake = s.d.Clock.At(s.retryAt)
 		}
 		s.observeGates()
 		s.signalIdle()
+		var posted func(context.Context)
+		draining := false
 		select {
 		case <-ctx.Done():
-			s.unwatchAll()
-			return nil
 		case <-changed:
 		case <-wake:
 		case <-resumed:
 		case <-s.drainStart:
-			s.stopAndDrain(ctx)
+			draining = true
 		case <-s.drainStop:
-			s.stopAndDrain(ctx)
+			draining = true
 		case <-s.d.Reap.C():
 			s.reconcileAt = time.Time{}
-		case fn := <-s.done:
-			s.timed(ctx, phasePosted, func() { fn(ctx) })
+		case posted = <-s.done:
+		}
+		if ctx.Err() == nil && draining {
+			s.stopAndDrain(ctx)
+		}
+		if ctx.Err() == nil && posted != nil {
+			s.timed(ctx, phasePosted, func() { posted(ctx) })
 		}
 	}
-}
-
-// fail logs a failed step and holds the loop for RetryAfter; a stop by ctx is not logged.
-func (s *Scheduler) fail(ctx context.Context, err error) {
-	s.failWith(ctx, s.d.Log, err)
-}
-
-func (s *Scheduler) failWith(ctx context.Context, log *slog.Logger, err error) {
-	if ctx.Err() != nil {
-		return
-	}
-	// The retry is due before the line is out: a reader of the line sees it armed.
-	s.retryAt = s.reconcileBy(s.d.Clock.Now().Add(RetryAfter))
-	if errors.Is(err, drain.ErrDraining) {
-		return
-	}
-	log.ErrorContext(ctx, "sched: step failed, retrying", "err", err, "retry_in", RetryAfter)
+	s.unwatchAll()
+	return nil
 }

@@ -176,10 +176,19 @@ type fakeBaseCI struct {
 	answers []forge.BranchHead
 	err     error
 	reads   int
+	// started gets a value as a read begins and release, when set, holds each read until it is closed.
+	started chan struct{}
+	release chan struct{}
 }
 
 func (f *fakeBaseCI) BaseChecks(context.Context, config.Project) (forge.BranchHead, error) {
 	offLoop("BaseCI.BaseChecks")
+	if f.started != nil {
+		f.started <- struct{}{}
+	}
+	if f.release != nil {
+		<-f.release
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reads++
@@ -270,6 +279,7 @@ func newMergeRig(t *testing.T, cfg config.Config) *mergeRig {
 
 // greenHeads reads the heads of every green gate verdict recorded for pr.
 func (r *mergeRig) greenHeads(pr int) []string {
+	defer inFake()()
 	evs, err := r.st.EventsAfter(context.Background(), 0, 1<<20)
 	if err != nil {
 		return []string{"unreadable: " + err.Error()}
@@ -370,6 +380,14 @@ func (r *mergeRig) ghostLock() {
 	}
 }
 
+// releaseGhost frees the ghost lock without a clock jump, so no reconcile pass runs alongside the woken merge.
+func (r *mergeRig) releaseGhost() {
+	r.t.Helper()
+	if err := r.st.ReleaseLock(r.t.Context(), projAlpha, "gone"); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
 func (r *mergeRig) holds() []model.Hold {
 	r.t.Helper()
 	hs, err := r.st.Holds(r.t.Context(), projAlpha)
@@ -449,6 +467,30 @@ func TestMerge(t *testing.T) {
 		}
 		if got := r.f.prReads(); got != reads+1 {
 			t.Errorf("PR reads = %d, want %d: one re-gate after the wait", got, reads+1)
+		}
+	})
+
+	t.Run("MG-19_a_re-gate_that_finds_a_draft_merges_nothing_and_gates_again", func(t *testing.T) {
+		draft := greenPR()
+		draft.Draft = true
+		r := newMergeRig(t, mergeConfig())
+		r.f.prs = []forge.PR{greenPR(), greenPR(), draft, draft}
+		release := r.blockHook()
+		r.start()
+		r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
+		r.goMerge("a1")
+		r.await(r.hr.in)
+		r.goMerge("a2")
+		r.await(r.waits)
+		reads := r.f.prReads()
+		release()
+		r.until(func() bool { return r.f.prReads() >= reads+2 })
+		r.quiet()
+		if got := r.log.all(); slices.Contains(got, merged43) {
+			t.Fatalf("merges = %v, want no merge of the draft #43", got)
+		}
+		if got := r.task("a2").State; got != model.TaskGating {
+			t.Errorf("a2 = %s, want gating", got)
 		}
 	})
 

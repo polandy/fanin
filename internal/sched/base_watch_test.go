@@ -72,6 +72,25 @@ func TestBaseWatchOpensCIHold(t *testing.T) {
 	})
 }
 
+// see SCENARIOS MG-24
+func TestBaseWatchOneReadAtATime(t *testing.T) {
+	base := &fakeBaseCI{answers: []forge.BranchHead{redBase()}, started: make(chan struct{}, 1), release: make(chan struct{})}
+	r := watchRig(t, base, nil)
+	r.start()
+	r.clk.Advance(BaseWatchEvery)
+	<-base.started
+	r.advance(BaseWatchEvery)
+	close(base.release)
+	r.until(r.loggedN(BaseWatchDoneLog, 1))
+	r.quiet()
+	if len(base.started) != 0 {
+		t.Error("a tick while the base read was in flight started a second read")
+	}
+	if n := r.ciHoldsSet(); n != 1 {
+		t.Errorf("hold_set events = %d, want 1", n)
+	}
+}
+
 func TestBaseWatchOpensNoHold(t *testing.T) {
 	headOnly := func(c *config.Config) { c.Projects[0].Merge.HeadOnlyChecks = []string{checkTrailer} }
 	for _, tc := range []struct {

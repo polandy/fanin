@@ -170,6 +170,7 @@ func (s *Scheduler) reconcile(ctx context.Context, id model.TaskID) error {
 		delete(s.goHead, id)
 		delete(s.heads.gated, id)
 		delete(s.heads.moving, id)
+		delete(s.heads.owed, id)
 	}
 	timers, err := s.taskTimers(ctx, id)
 	if err != nil || len(timers) == 0 {

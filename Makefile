@@ -4,9 +4,11 @@ GO_PKGS := $(patsubst %,./%/...,$(GO_DIRS))
 COVERAGE_MIN ?= 90
 COVERAGE_HEADROOM ?= 1.0
 COVERAGE_PKGS := internal/gate internal/sched internal/store internal/hook
+# Packages whose covered statements must not move between two runs (coverage-stable).
+COVERAGE_STABLE_PKGS := internal/sched
 COVERAGE_EXISTING := $(sort $(patsubst %/,%,$(dir $(wildcard $(addsuffix /*.go,$(COVERAGE_PKGS))))))
 
-.PHONY: ci fast ci-static ci-test ci-coverage ci-lint ci-checks check-ratchet build vet test test-shuffle coverage integration fmt-check shell-check script-test check-no-sleeps \
+.PHONY: ci fast ci-static ci-test ci-coverage ci-lint ci-checks check-ratchet build vet test test-shuffle coverage coverage-stable integration fmt-check shell-check script-test check-no-sleeps \
 	check-file-size docs-check skills-check claude-shared-check private-check private-check-history scenario-check vendor-check lint vuln schema-check workflow-lint api-breaking \
 	ui-unit ci-ui
 
@@ -64,7 +66,15 @@ test-shuffle:
 coverage:
 	@if [ -z "$(COVERAGE_EXISTING)" ]; then echo "coverage: no gated package exists yet, skipped"; exit 0; fi; \
 	scripts/check-test-time.sh $(COVERAGE_TIMEOUT) $(TEST_TIME_WARN) go test -count=1 -timeout=$(COVERAGE_TIMEOUT)s -coverprofile=cover.out $(patsubst %,./%/...,$(COVERAGE_EXISTING)) && \
-	COVERAGE_HEADROOM=$(COVERAGE_HEADROOM) scripts/check-coverage.sh cover.out $(COVERAGE_MIN) $(COVERAGE_PKGS)
+	COVERAGE_HEADROOM=$(COVERAGE_HEADROOM) scripts/check-coverage.sh cover.out $(COVERAGE_MIN) $(COVERAGE_PKGS) && \
+	$(MAKE) --no-print-directory coverage-stable
+
+# Profiles each package of COVERAGE_STABLE_PKGS once more, shuffled, and fails when it covers other statements than cover.out.
+coverage-stable:
+	@out=$$(mktemp) && trap 'rm -f "$$out"' EXIT && for pkg in $(COVERAGE_STABLE_PKGS); do \
+	  scripts/check-test-time.sh $(COVERAGE_TIMEOUT) $(TEST_TIME_WARN) go test -count=1 -shuffle=on -timeout=$(COVERAGE_TIMEOUT)s -coverprofile="$$out" "./$$pkg/" && \
+	  scripts/check-coverage-stable.sh cover.out "$$out" "$$pkg" || exit 1; \
+	done
 
 # Real-process tests against fake herdr, gh, claude and git on PATH, in the packages that have them.
 INTEGRATION_PKGS = $(sort $(patsubst %/,./%,$(dir $(shell grep -rl --include='*_test.go' '^//go:build integration' $(GO_DIRS)))))

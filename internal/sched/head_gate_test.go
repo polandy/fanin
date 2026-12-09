@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -61,7 +62,7 @@ func (r *mergeRig) wantGateStarts(n int) {
 func TestHeadGate(t *testing.T) {
 	t.Run("GH-39_a_push_without_a_report_starts_the_gate_within_one_reconcile_pass", func(t *testing.T) {
 		r, run := pushedRig(t)
-		r.f.answer(headed(greenPR(), "head2"))
+		r.f.answer(headed(greenPR(), headSecond))
 		r.advance(ReconcileEvery)
 		r.gateStarts(2)
 		r.until(r.taskIn("a1", model.TaskDone))
@@ -76,11 +77,11 @@ func TestHeadGate(t *testing.T) {
 
 	t.Run("GH-39_the_gate_start_records_the_gated_head", func(t *testing.T) {
 		r, _ := pushedRig(t)
-		r.f.answer(headed(pendingPR(), "head2"))
+		r.f.answer(headed(pendingPR(), headSecond))
 		r.advance(ReconcileEvery)
 		r.gateStarts(2)
 		r.until(func() bool { return r.loopOf("a1").Gate != nil })
-		if got := r.loopOf("a1").GatedHead; got != "head2" {
+		if got := r.loopOf("a1").GatedHead; got != headSecond {
 			t.Errorf("gated head = %q, want head2", got)
 		}
 	})
@@ -96,7 +97,7 @@ func TestHeadGate(t *testing.T) {
 
 	t.Run("GH-40_webhook_and_reconcile_on_the_same_head_start_one_gate_turn", func(t *testing.T) {
 		r, _ := pushedRig(t)
-		r.f.answer(headed(pendingPR(), "head2"))
+		r.f.answer(headed(pendingPR(), headSecond))
 		r.headSeen(projAlpha, headBranch)
 		r.gateStarts(2)
 		r.advance(ReconcileEvery)
@@ -120,14 +121,14 @@ func TestHeadGate(t *testing.T) {
 
 	t.Run("GH-40_a_push_of_another_branch_starts_nothing", func(t *testing.T) {
 		r, _ := pushedRig(t)
-		r.f.answer(headed(pendingPR(), "head2"))
+		r.f.answer(headed(pendingPR(), headSecond))
 		r.headSeen(projAlpha, "feat/other")
 		r.wantGateStarts(1)
 	})
 
 	t.Run("GH-40_a_new_head_on_a_gating_task_starts_a_new_gate_turn", func(t *testing.T) {
 		r, _ := pushedRig(t)
-		r.f.answer(headed(pendingPR(), "head2"))
+		r.f.answer(headed(pendingPR(), headSecond))
 		r.headSeen(projAlpha, headBranch)
 		r.gateStarts(2)
 		r.until(func() bool { return r.loopOf("a1").Gate != nil })
@@ -138,9 +139,21 @@ func TestHeadGate(t *testing.T) {
 		r.wantGateStarts(3)
 	})
 
+	t.Run("GH-40_a_new_head_on_a_held_gating_task_starts_no_turn", func(t *testing.T) {
+		r, _ := pushedRig(t)
+		r.f.answer(headed(pendingPR(), headSecond))
+		r.headSeen(projAlpha, headBranch)
+		r.gateStarts(2)
+		r.until(func() bool { return r.loopOf("a1").Gate != nil })
+		r.onLoop(func(context.Context) { r.s.held["a1"] = mergeJob{} })
+		r.f.answer(headed(greenPR(), "head3"))
+		r.headSeen(projAlpha, headBranch)
+		r.wantGateStarts(2)
+	})
+
 	t.Run("GH-41_done_pr_after_the_head_gate_starts_no_second_turn", func(t *testing.T) {
 		r, run := pushedRig(t)
-		r.f.answer(headed(pendingPR(), "head2"))
+		r.f.answer(headed(pendingPR(), headSecond))
 		r.advance(ReconcileEvery)
 		r.gateStarts(2)
 		r.until(func() bool { return r.loopOf("a1").Gate != nil })
@@ -192,12 +205,12 @@ func TestHeadGate(t *testing.T) {
 
 	t.Run("GH-43_gated_head_survives_a_restart_and_no_turn_starts_twice", func(t *testing.T) {
 		r, _ := pushedRig(t)
-		r.f.answer(headed(pendingPR(), "head2"))
+		r.f.answer(headed(pendingPR(), headSecond))
 		r.advance(ReconcileEvery)
 		r.gateStarts(2)
 		r.until(func() bool { return r.loopOf("a1").Gate != nil })
 		r.restart()
-		if got := r.loopOf("a1").GatedHead; got != "head2" {
+		if got := r.loopOf("a1").GatedHead; got != headSecond {
 			t.Errorf("gated head after restart = %q, want head2", got)
 		}
 		r.advance(ReconcileEvery)

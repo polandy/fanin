@@ -343,8 +343,10 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   without any report.
 - Then: the next reconcile pass reads the PR head; a head other than the task's `gated_head` starts a gate turn on
   it, as if `done_pr` had come: the run goes to `reported`, the task to `gating`, and one `gate_started` event and
-  the new `gated_head` are written in one transaction. A head equal to `gated_head` starts nothing.
-- Source: owner addition 2026-12-05 (#460, #560). Test: `internal/sched/head_gate_test.go`. Mark: CHANGES.
+  the new `gated_head` are written in one transaction. A head equal to `gated_head` starts nothing. A gate start
+  that fails on the store, before or after the run went to `reported`, starts nothing; the next pass gates the head.
+- Source: owner addition 2026-12-05 (#460, #560). Test: `internal/sched/head_gate_test.go`,
+  `internal/sched/head_faults_test.go`. Mark: CHANGES.
 
 **GH-40**
 - Given: a forge webhook delivers a `push` of a branch, and the reconcile pass then reads the same head.
