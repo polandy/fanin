@@ -300,8 +300,10 @@ Notes on the targets:
   `owner`) in one `go test`, then each of those in `SHUFFLE_SHARDS` (4) separate `go test -run` invocations, each
   with its own 120s `SHUFFLE_TIMEOUT` and time warning. `scripts/test-shards.sh regex` takes every n-th top-level
   test of the sorted `go test -list` output, so a new test lands in a shard without an edit. `check-test-shards`
-  (in `ci-checks`) fails unless the shards run every top-level test exactly once. The timeout stays 120s; a
-  slow package is sharded or made cheaper, never given more time.
+  (in `ci-checks`) fails unless the shards run every top-level test exactly once. The timeout stays 120s
+  per `go test` invocation, so each shard has its own 120s and a sharded package may take up to 4x120s in total.
+  That is a deliberate loosening of the per-package budget: 120s still catches one hung or slow shard, and
+  shuffle never mixes tests across shards. Owner decision pending (PR 501).
 - **Test-time warning.** `test-shuffle`, `coverage` and `integration` run through `scripts/check-test-time.sh`,
   which prints a GitHub `::warning` (and a job-summary line) for each package past 75% of the run's timeout
   (`SHUFFLE_TIMEOUT` 120s, `COVERAGE_TIMEOUT` 300s, `INTEGRATION_TIMEOUT` 120s). It never fails the job: a
