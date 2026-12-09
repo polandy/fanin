@@ -331,11 +331,16 @@ func actUnder(t *testing.T, rig faultRig, opt func(*storeFault) store.Option, ac
 		h.until(func() bool { return !f.armed.Load() })
 	}
 	h.quiet()
-	h.advance(ReconcileEvery)
-	h.advance(ReconcileEvery)
+	// A period only counts once the loop's background jobs ended, so a starved job cannot burn the passes.
+	settle := func() {
+		h.untilOff(func() bool { return h.s.background.Load() == 0 })
+		h.advance(ReconcileEvery)
+	}
+	settle()
+	settle()
 	state := h.task("a1").State
 	for i := 0; (want == "" && !state.Terminal() || want != "" && state != want) && i < settlePasses; i++ {
-		h.advance(ReconcileEvery)
+		settle()
 		state = h.task("a1").State
 	}
 	f.armed.Store(false)
