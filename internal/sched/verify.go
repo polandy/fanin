@@ -26,6 +26,8 @@ const (
 	VerifySkillBroken = "sched: the verify skill is broken, the owner is asked"
 	// VerifyDenied is logged when a verify run was refused a call: fanin's config, not the skill; the owner is asked.
 	VerifyDenied = "sched: fanin verify was refused a call by its permissions, the owner is asked"
+	// VerifyBusy is logged when a verify run found the project's verify lock held: no result; the task waits for it.
+	VerifyBusy = "sched: fanin verify found the project's verify lock held, it runs once the lock is free"
 	// VerifyAttempts caps the failed verify runs on one head; the last one hands the task to the owner.
 	VerifyAttempts = 3
 	// verifyMaintainTitle is the title of the task that repairs a verify skill; the skill and the feature follow.
@@ -96,7 +98,14 @@ func (s *Scheduler) verify(ctx context.Context, p config.Project, run model.Run,
 		out, err := s.d.Verifier.Verify(ctx, p, run, pr, head)
 		// The loop ctx, not the lease's: a cancelled run still hands its lease back.
 		s.post(lctx, func(ctx context.Context) {
-			if ctx.Err() != nil || !s.endLease(ctx, l) || s.gone(ctx, run.TaskID) {
+			if ctx.Err() != nil {
+				return
+			}
+			ended := s.endLease(ctx, l)
+			if !errors.Is(err, verify.ErrRunBusy) {
+				s.wakeVerifyWaits(ctx, p, run.TaskID)
+			}
+			if !ended || s.gone(ctx, run.TaskID) {
 				return
 			}
 			if err != nil {
@@ -117,6 +126,7 @@ func (s *Scheduler) verify(ctx context.Context, p config.Project, run model.Run,
 // asks the owner instead, and nudges nobody.
 func (s *Scheduler) verifyEnded(ctx context.Context, p config.Project, run model.Run, pr int, out VerifyOutcome) error {
 	delete(s.verifyFails, run.TaskID)
+	delete(s.verifyWaits, run.TaskID)
 	s.verified[run.TaskID] = out.Head
 	s.verifyOut[run.TaskID] = out
 	s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, VerifyPosted, "pr", pr, "head", out.Head,
@@ -129,10 +139,14 @@ func (s *Scheduler) verifyEnded(ctx context.Context, p config.Project, run model
 
 // verifyFailed counts a failed verify run on head: the gate retries it after gate.RetryInterval, and the
 // VerifyAttempts-th failure on one head asks the owner instead (SCENARIOS VF-30); a permission denial asks at once
-// (VF-46).
+// (VF-46). A run that judged no head is no attempt (verifyNoResult).
 func (s *Scheduler) verifyFailed(ctx context.Context, p config.Project, run model.Run, pr int, head string,
 	cause error) error {
 	log := s.logFor(p.Name, run.TaskID, run.ID)
+	if verifyNoResult(cause) {
+		return s.verifyDeferred(ctx, p, run, pr, head, cause)
+	}
+	delete(s.verifyWaits, run.TaskID)
 	if errors.Is(cause, verify.ErrPermissionDenied) {
 		delete(s.verifyFails, run.TaskID)
 		log.ErrorContext(ctx, VerifyDenied, "pr", pr, "head", head, "err", cause)
@@ -153,6 +167,40 @@ func (s *Scheduler) verifyFailed(ctx context.Context, p config.Project, run mode
 	delete(s.verifyFails, run.TaskID)
 	return s.gateBroken(ctx, p, run, pr, fmt.Sprintf("fanin verify of head %s failed %d of %d times; verify it "+
 		"by hand or post %s on the head: %v", head, f.n, VerifyAttempts, gate.VerifyContext, cause))
+}
+
+// verifyNoResult reports whether cause ended a verify run before it judged the head: fanin's own state, never a
+// verify outcome, so it counts toward no VerifyAttempts and sets no hold (SCENARIOS VF-51).
+func verifyNoResult(cause error) bool {
+	return errors.Is(cause, verify.ErrRunBusy)
+}
+
+// verifyDeferred parks a verify run that judged no head: a held project lock waits for the project's running verify to
+// end; the gate_retry armed before the run is the fallback for a lock held outside this scheduler (SCENARIOS VF-51).
+func (s *Scheduler) verifyDeferred(ctx context.Context, p config.Project, run model.Run, pr int, head string,
+	cause error) error {
+	s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, VerifyBusy, "pr", pr, "head", head, "err", cause)
+	s.verifyWaits[run.TaskID] = p.Name
+	return nil
+}
+
+// wakeVerifyWaits re-gates at once every task of p whose verify waits for the project's verify lock, which the run of
+// task done just gave back.
+func (s *Scheduler) wakeVerifyWaits(ctx context.Context, p config.Project, done model.TaskID) {
+	var ids []model.TaskID
+	for id, project := range s.verifyWaits {
+		if project == p.Name && id != done {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		delete(s.verifyWaits, id)
+		if err := s.armRegate(ctx, p, id, s.d.Clock.Now()); err != nil {
+			s.fail(ctx, err)
+			return
+		}
+	}
 }
 
 // skillBroken queues the one maintenance task of a verify skill that failed, not the head, and asks the owner; the

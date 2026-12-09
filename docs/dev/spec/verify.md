@@ -61,7 +61,10 @@ filled in (VF-4). Go: `config.Project.VerifyRun` (`*config.VerifyRun`); the defa
   (VF-10). `fanin/verify` never counts as a CI check. A project without `verify_run` gates as before (VF-31).
 - **Scheduler.** A `no_verify` head that fanin has not verified starts the verify run in the background under a
   `verify` lease, outside the worker slots, one per task (VF-30). A run that fails to end is tried again after
-  `gate.RetryInterval`; the third failure on one head asks the owner. A `verify` RED nudges the worker with
+  `gate.RetryInterval`; the third failure on one head asks the owner. Only a run that judged the head counts: an
+  `ErrRunBusy` (another task's run holds `verify:<project>`) logs `VerifyBusy`, counts no attempt, sets no hold and
+  waits; the end of the project's running verify re-gates the waiting tasks at once, the `gate_retry` armed before the
+  run is the fallback (VF-51). A `verify` RED nudges the worker with
   `nudge-verify` (the findings and the evidence directory) and counts as a fix round (VF-11).
 - **Result.** The agent writes `verify.json` with a verdict: `pass` (status success `pass`), `fail` (the head is
   broken: status failure `fail: see evidence in fanin`, the worker is nudged with the findings and the evidence path,
