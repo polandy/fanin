@@ -34,6 +34,8 @@ type watch struct {
 	// activity is the newest runtime sign of work; bgSince is when own background work began to hold the worker.
 	activity time.Time
 	bgSince  time.Time
+	// verifyAwaited is set when a stop waited on the run's verify; the next judged stop reads its outcome (AW-56).
+	verifyAwaited bool
 	// dialogAt is when the newest dialog event arrived.
 	dialogAt time.Time
 	// owed is the newest dialog or pane answer not yet handed to the owner channel.
