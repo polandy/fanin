@@ -209,20 +209,15 @@ type reviewResult struct {
 }
 
 // reviewEnd records how a review run ended, its review_result and its findings, each as a review_finding event,
-// and, unless due is zero, arms the gate read at due, in one transaction. The round is the review_result count
-// of the task plus one.
+// and, unless due is zero, arms the gate read at due, in one transaction. The round is the task's stored review
+// round count plus one.
 func (s *Scheduler) reviewEnd(ctx context.Context, p config.Project, run model.Run, typ model.EventType,
 	detail string, due time.Time, res reviewResult, findings ...model.Finding) error {
-	evs, err := s.d.Store.Events(ctx, run.TaskID)
+	f, err := s.d.Store.DecisionFacts(ctx, run.TaskID)
 	if err != nil {
-		return fmt.Errorf("sched: read the events of %s: %w", run.TaskID, err)
+		return fmt.Errorf("sched: read the facts of %s: %w", run.TaskID, err)
 	}
-	round := 1
-	for _, ev := range evs {
-		if ev.Type == model.EventReviewResult {
-			round++
-		}
-	}
+	round := f.ReviewRounds + 1
 	err = s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if _, err := tx.AppendEvent(ctx, model.Event{Type: typ, Project: p.Name, TaskID: run.TaskID, RunID: run.ID,
 			Detail: detail}); err != nil {

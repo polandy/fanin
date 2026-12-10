@@ -544,3 +544,14 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Given: a PR task whose worker was nudged and pushes a fix without any report.
 - Then: the head trigger (GH-39) gates the new head; no `result_reported` event is written for the fix round.
 - Source: arch review E01. Test: `internal/sched/head_gate_test.go`. Mark: NEW.
+
+**GH-62**
+- Given: a task whose gate verdict, nudges and review rounds are recorded, then its event log is gone.
+- Then: the stall check's verdict, the nudge counts and the next review round come from `task_loop` as before.
+- Source: arch review E14. Test: `internal/sched/loopfacts_test.go`. Mark: NEW.
+
+**GH-63**
+- Given: a task without a `task_loop` row.
+- Then: the latest verdict, the nudge count, the late PR check and the review end are errors wrapping
+  `store.ErrNotFound`, never a default decision; no review event is written.
+- Source: arch review E14. Test: `internal/sched/loopfacts_test.go`. Mark: NEW.
