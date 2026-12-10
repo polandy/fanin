@@ -43,7 +43,7 @@ func verifyInitTask(id model.TaskID) model.Task {
 }
 
 func TestVerifyInitProvisioning(t *testing.T) {
-	t.Run("VF-24_the_setup_run_gets_the_skill_in_its_worktree_before_the_start", func(t *testing.T) {
+	t.Run("VF-24_VF-53_the_setup_run_gets_the_skills_in_its_worktree_before_the_start", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.skills = &fakeSkills{}
 		h.start()

@@ -265,8 +265,8 @@ func TestVF28OriginalsVendoredAndProvenanceNamesThem(t *testing.T) {
 	}
 }
 
-// see SCENARIOS VF-31: the embedded formal text holds the six rule groups.
-func TestVF31CreateFormalVerificationTextHoldsRuleGroups(t *testing.T) {
+// see SCENARIOS VF-53: the embedded formal text holds the six rule groups.
+func TestVF53CreateFormalVerificationTextHoldsRuleGroups(t *testing.T) {
 	b, err := skills.Text(skills.CreateFormalVerification)
 	if err != nil {
 		t.Fatal(err)
@@ -290,12 +290,12 @@ func TestVF31CreateFormalVerificationTextHoldsRuleGroups(t *testing.T) {
 		"4 update the model":               "update the model for an intended change",
 		"5 prove the skill":                "PROVE the generated skill before hand-off",
 		"5 scratch change is caught":       "a scratch change that breaks the property in the real code must be caught",
-		"5 then dropped":                   "then drop it",
+		"5 then dropped":                   "Then drop it",
 		"5 evidence on the PR":             "Attach the evidence to the PR",
 		"6 findings stay findings":         "Findings stay findings",
 		"6 counterexample steps":           "counterexample as a short step sequence in code terms",
-		"6 never weaken":                   "never weaken the property or the model to pass",
-		"6 no product change":              "no product-code change unless asked",
+		"6 never weaken":                   "Never weaken the property or the model to pass",
+		"6 no product change":              "No product-code change unless asked",
 		"6 honest scope":                   "Honest scope",
 		"6 every element points to code":   "every model element points to code a reviewer can open",
 	} {
@@ -307,8 +307,8 @@ func TestVF31CreateFormalVerificationTextHoldsRuleGroups(t *testing.T) {
 	}
 }
 
-// see SCENARIOS VF-31: Provision writes the formal skill and excludes it from git.
-func TestVF31ProvisionFormalVerificationSkill(t *testing.T) {
+// see SCENARIOS VF-53: Provision writes the formal skill and excludes it from git.
+func TestVF53ProvisionFormalVerificationSkill(t *testing.T) {
 	wt, excl := t.TempDir(), filepath.Join(t.TempDir(), "exclude")
 	rr := rtest.NewRecordingRunner(t)
 	excludeCall(rr, wt, excl)
@@ -327,8 +327,8 @@ func TestVF31ProvisionFormalVerificationSkill(t *testing.T) {
 	}
 }
 
-// see SCENARIOS VF-31: a failed write of the formal skill matches ErrProvision and names the path.
-func TestVF31ProvisionFormalVerificationFailure(t *testing.T) {
+// see SCENARIOS VF-53: a failed write of the formal skill matches ErrProvision and names the path.
+func TestVF53ProvisionFormalVerificationFailure(t *testing.T) {
 	wt := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(wt, nil, 0o644); err != nil {
 		t.Fatal(err)
