@@ -571,7 +571,8 @@ read or a gate read in flight is read by the next pass.
 - an empty `gated_head` (a task gated before the column existed) takes the head read without a turn.
 
 `gated_head` is set in the transaction of the `gate_started` event, survives a restart with the loop state and is
-dropped when the task ends. A `done_pr` that comes after a head-triggered turn starts no second turn: the task is
+dropped when the task ends. This trigger is how a fix push after a nudge is gated again: the nudges ask for no
+report (GH-60). A `done_pr` that comes after a head-triggered turn starts no second turn: the task is
 already `gating` and its gate timers stay armed (GH-41).
 
 ## Review run (OC-3, concept D5)
@@ -1295,7 +1296,7 @@ the open tasks of scheduled projects and re-derives each task from the store and
 - A pending pause does not stop a handover; the fresh run continues the task.
 - The CI hold counts every check on the base head as required; fanin reads no branch protection.
 - AP-32b: the forge's auto-merge and the wait for `MERGED`, the go as the commit status `fanin/owner-go`,
-  remote git through the host runner (FP-4). Until then a green PR merges through `Deps.Merger`, and without one it stays gating.
+  remote git through the host runner (FP-4). Until then a green PR merges through `Deps.Merger` ([ADR-0014](../adr/0014-fanin-merges-green-prs-itself.md)), and without one it stays gating.
 - After a merge the pane closes, then `Deps.Cleaner` (`internal/cleanup`) deletes the PR's head branch on the forge,
   removes the worktree that has it checked out, prunes, deletes the local branch and prunes the remote (MG-7). A
   branch, worktree or pane that is already gone counts as done; any other failed step is logged as `CleanupFailed`
