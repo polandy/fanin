@@ -89,6 +89,9 @@ func (t *Tx) AppendEvent(ctx context.Context, ev model.Event) (int64, error) {
 	if err != nil {
 		return 0, fmt.Errorf("store: append event %q of task %q: %w", ev.Type, ev.TaskID, err)
 	}
+	if err := t.noteFact(ctx, ev, seq); err != nil {
+		return 0, err
+	}
 	return seq, nil
 }
 
@@ -134,6 +137,9 @@ func (t *Tx) CreateTask(ctx context.Context, task model.Task) error {
 		string(task.SupersededBy), boolToDB(task.FixLane), string(task.Milestone), string(task.Size),
 		model.RankGap, task.Project); err != nil {
 		return fmt.Errorf("store: create task %q: %w", task.ID, err)
+	}
+	if err := t.createFacts(ctx, task.ID); err != nil {
+		return err
 	}
 	_, err = t.AppendEvent(ctx, model.Event{
 		Type: model.EventTaskCreated, Project: task.Project, TaskID: task.ID, Detail: task.Title,

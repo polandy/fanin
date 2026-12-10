@@ -169,21 +169,18 @@ func (s *Scheduler) headMovedOn(id model.TaskID, v model.GateVerdict) bool {
 
 // latestVerdict returns the newest gate verdict of task id; ok is false when it has none.
 func (s *Scheduler) latestVerdict(ctx context.Context, id model.TaskID) (v model.GateVerdict, ok bool, err error) {
-	evs, err := s.d.Store.Events(ctx, id)
+	f, err := s.d.Store.DecisionFacts(ctx, id)
 	if err != nil {
-		return v, false, fmt.Errorf("sched: read the events of %s: %w", id, err)
+		return v, false, fmt.Errorf("sched: read the facts of %s: %w", id, err)
 	}
-	for i := len(evs) - 1; i >= 0; i-- {
-		if evs[i].Type != model.EventGateVerdict {
-			continue
-		}
-		v, err = model.ParseGateVerdict(evs[i].Detail, evs[i].At)
-		if err != nil {
-			return v, false, fmt.Errorf("sched: read the gate verdict of %s: %w", id, err)
-		}
-		return v, true, nil
+	if !f.HasVerdict() {
+		return v, false, nil
 	}
-	return v, false, nil
+	v, err = model.ParseGateVerdict(f.VerdictDetail, f.VerdictAt)
+	if err != nil {
+		return v, false, fmt.Errorf("sched: read the gate verdict of %s: %w", id, err)
+	}
+	return v, true, nil
 }
 
 // retryFixHeld starts again the held merge of task id, the fix task a ci hold now names, with a re-gate: its own

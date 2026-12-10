@@ -1,0 +1,234 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/model"
+)
+
+const (
+	loopFactsMigration = "0069_task_loop_facts.sql"
+	// unknownTask is a task ID no test creates.
+	unknownTask model.TaskID = "no-such-task"
+)
+
+// factEvents is a task history that sets every fact more than once, in an order where only the newest counts.
+func factEvents(id model.TaskID) []model.Event {
+	ev := func(typ model.EventType, run model.RunID, detail string, at time.Duration) model.Event {
+		return model.Event{Type: typ, Project: project, TaskID: id, RunID: run, Detail: detail, At: t0.Add(at)}
+	}
+	moved := ev(model.EventTaskState, "", string(model.TaskRunning), 4*time.Second)
+	moved.From, moved.To = model.TaskQueued, model.TaskRunning
+	review := func(at time.Duration) model.Event {
+		e := ev(model.EventReviewResult, "r1", "#7 head abc", at)
+		e.Attrs = model.Attrs{model.AttrVerdict: string(model.ReviewReady), model.AttrRound: "1", model.AttrHead: shaABC}
+		return e
+	}
+	return []model.Event{
+		ev(model.EventGateVerdict, "", "green #7: first", time.Second),
+		ev(model.EventWorkerNudged, "r1", "pushed", 2*time.Second),
+		review(3 * time.Second),
+		ev(model.EventResultReported, "r1", "done_pr #7", 3*time.Second),
+		moved,
+		ev(model.EventResultReported, "r2", "done_pr #7", 5*time.Second),
+		ev(model.EventWorkerNudged, "r2", "pushed", 6*time.Second),
+		ev(model.EventWorkerNudged, "r2", "conflict", 7*time.Second),
+		ev(model.EventGateVerdict, "", "green #7: second", 8*time.Second),
+		review(9 * time.Second),
+		ev(model.EventResultReported, "r2", "done_pr #7", 10*time.Second),
+		ev(model.EventProgress, "r2", "after the facts", 11*time.Second),
+	}
+}
+
+// factsFromEvents derives the facts of task id from its event log, the way the scheduler read them before task_loop
+// kept them: the oracle the stored facts must match.
+func factsFromEvents(t *testing.T, s *Store, id model.TaskID) DecisionFacts {
+	t.Helper()
+	evs, err := s.Events(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := DecisionFacts{TaskID: id}
+	var moved int64
+	reported := map[model.RunID]int64{}
+	for _, e := range evs {
+		switch e.Type {
+		case model.EventGateVerdict:
+			f.VerdictSeq, f.VerdictDetail, f.VerdictAt = e.Seq, e.Detail, e.At
+		case model.EventReviewResult:
+			f.ReviewRounds++
+		case model.EventWorkerNudged:
+			if f.Nudges == nil {
+				f.Nudges = map[string]int{}
+			}
+			f.Nudges[e.Detail]++
+		case model.EventTaskState:
+			moved = e.Seq
+		case model.EventResultReported:
+			reported[e.RunID] = e.Seq
+		}
+	}
+	for _, e := range evs {
+		if e.Type == model.EventResultReported && reported[e.RunID] == e.Seq && e.Seq > moved {
+			f.Reported = append(f.Reported, e.RunID)
+		}
+	}
+	return f
+}
+
+func decisionFacts(t *testing.T, s *Store, id model.TaskID) DecisionFacts {
+	t.Helper()
+	got, err := s.DecisionFacts(context.Background(), id)
+	if err != nil {
+		t.Fatalf("DecisionFacts(%s): %v", id, err)
+	}
+	return got
+}
+
+func TestDecisionFacts(t *testing.T) {
+	ctx := context.Background()
+	t.Run("RP-29_the_facts_follow_their_events_and_survive_a_drop_and_a_reopen", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "fanin.db")
+		s := openStore(t, path, clock.NewManual(t0))
+		createTasks(t, s, holderA, holderB)
+		if diff := cmp.Diff(DecisionFacts{TaskID: holderB}, decisionFacts(t, s, holderB)); diff != "" {
+			t.Errorf("DecisionFacts of a new task (-want +got):\n%s", diff)
+		}
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			for _, ev := range factEvents(holderA) {
+				if _, err := tx.AppendEvent(ctx, ev); err != nil {
+					return err
+				}
+			}
+			return tx.SetLoopState(ctx, LoopState{TaskID: holderA, Merging: true})
+		})
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.DropLoopState(ctx, holderA) })
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		s = openStore(t, path, clock.NewManual(t0))
+		want := factsFromEvents(t, s, holderA)
+		if want.VerdictDetail != "green #7: second" || want.ReviewRounds != 2 || len(want.Reported) != 1 {
+			t.Fatalf("the fixture lost its facts: %+v", want)
+		}
+		if diff := cmp.Diff(want, decisionFacts(t, s, holderA)); diff != "" {
+			t.Errorf("DecisionFacts after a drop and a reopen (-want +got):\n%s", diff)
+		}
+		if got := loopStates(t, s); len(got) != 0 {
+			t.Errorf("LoopStates = %+v, want none: a facts-only row is no loop state", got)
+		}
+	})
+	t.Run("RP-30_the_migration_backfills_the_facts_from_the_events", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "fanin.db")
+		old, err := open(ctx, path, clock.NewManual(t0), migrationsBefore(t, loopFactsMigration))
+		if err != nil {
+			t.Fatalf("open before the migration: %v", err)
+		}
+		insertPreRankTask(t, old, string(holderA), project, "", false, t0)
+		insertPreRankTask(t, old, string(holderB), project, "", false, t0)
+		for _, ev := range factEvents(holderA) {
+			if _, err := old.db.ExecContext(ctx, `INSERT INTO events (type, project, task_id, run_id, at, detail,
+				from_state, to_state) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, string(ev.Type), ev.Project, string(ev.TaskID),
+				string(ev.RunID), toDB(ev.At), ev.Detail, string(ev.From), string(ev.To)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := old.db.ExecContext(ctx, `INSERT INTO task_loop (task_id, merging, updated_at) VALUES (?, 1, ?)`,
+			string(holderB), toDB(t0)); err != nil {
+			t.Fatal(err)
+		}
+		if err := old.Close(); err != nil {
+			t.Fatal(err)
+		}
+		s, err := open(ctx, path, clock.NewManual(t0), migrationFS)
+		if err != nil {
+			t.Fatalf("open with the migration: %v", err)
+		}
+		closeOnCleanup(t, s)
+		for _, id := range []model.TaskID{holderA, holderB} {
+			if diff := cmp.Diff(factsFromEvents(t, s, id), decisionFacts(t, s, id)); diff != "" {
+				t.Errorf("DecisionFacts(%s) after the backfill (-want +got):\n%s", id, diff)
+			}
+		}
+		want := []LoopState{{TaskID: holderB, Merging: true, UpdatedAt: t0}}
+		if diff := cmp.Diff(want, loopStates(t, s)); diff != "" {
+			t.Errorf("LoopStates after the backfill (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("RP-31_failure_paths", func(t *testing.T) {
+		s, _ := newStore(t)
+		createTasks(t, s, holderA, holderB)
+		if got, err := s.DecisionFacts(ctx, unknownTask); err != nil || !cmp.Equal(got, DecisionFacts{TaskID: unknownTask}) {
+			t.Errorf("DecisionFacts of an unknown task = %+v %v, want none, as its event log has none", got, err)
+		}
+		if _, err := s.db.ExecContext(ctx, `DELETE FROM task_loop WHERE task_id = ?`, string(holderA)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.DecisionFacts(ctx, holderA); !errors.Is(err, ErrNotFound) {
+			t.Errorf("DecisionFacts without a task_loop row = %v, want ErrNotFound", err)
+		}
+		for _, col := range []string{"nudges", "reported_runs"} {
+			if _, err := s.db.ExecContext(ctx, `UPDATE task_loop SET `+col+` = '{' WHERE task_id = ?`,
+				string(holderB)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.DecisionFacts(ctx, holderB); !errors.Is(err, ErrCorrupt) {
+				t.Errorf("DecisionFacts with a broken %s = %v, want ErrCorrupt", col, err)
+			}
+			if _, err := s.db.ExecContext(ctx, `UPDATE task_loop SET `+col+` = '' WHERE task_id = ?`,
+				string(holderB)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := s.db.ExecContext(ctx, `UPDATE task_loop SET nudges = '{' WHERE task_id = ?`,
+			string(holderB)); err != nil {
+			t.Fatal(err)
+		}
+		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventWorkerNudged, Project: project, TaskID: holderB,
+				Detail: "pushed"})
+			return err
+		})
+		if !errors.Is(err, ErrCorrupt) {
+			t.Errorf("a nudge onto a broken nudges column = %v, want ErrCorrupt", err)
+		}
+		if _, err := s.db.ExecContext(ctx, `UPDATE task_loop SET nudges = '', reported_runs = '[' WHERE task_id = ?`,
+			string(holderB)); err != nil {
+			t.Fatal(err)
+		}
+		err = s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventResultReported, Project: project,
+				TaskID: holderB, RunID: "r1", Detail: "done_pr #7"})
+			return err
+		})
+		if !errors.Is(err, ErrCorrupt) {
+			t.Errorf("a report onto a broken reported_runs column = %v, want ErrCorrupt", err)
+		}
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			if err := tx.DropLoopState(ctx, holderA); err != nil {
+				return err
+			}
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventWorkerNudged, Project: project,
+				TaskID: holderA, Detail: "pushed"})
+			return err
+		})
+		if _, err := s.DecisionFacts(ctx, holderA); !errors.Is(err, ErrNotFound) {
+			t.Errorf("DecisionFacts after a drop and a nudge without a row = %v, want ErrNotFound: neither creates it", err)
+		}
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range []model.TaskID{holderB, unknownTask} {
+			if _, err := s.DecisionFacts(ctx, id); err == nil || errors.Is(err, ErrNotFound) {
+				t.Errorf("DecisionFacts(%s) on a closed store = %v, want a read error", id, err)
+			}
+		}
+	})
+}

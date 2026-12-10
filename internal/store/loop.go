@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -71,9 +73,9 @@ func (t *Tx) SetLoopState(ctx context.Context, l LoopState) error {
 		return fmt.Errorf("store: write the loop state of task %s: %w", l.TaskID, err)
 	}
 	_, err = t.tx.ExecContext(ctx, `INSERT INTO task_loop (task_id, gate_state, gate_phase, review_head, held,
-		go_stands, merging, ready_head, go_head, gated_head, review_fail_head, review_fails, repairs, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (task_id) DO UPDATE SET gate_state = excluded.gate_state, gate_phase = excluded.gate_phase,
+		go_stands, merging, ready_head, go_head, gated_head, review_fail_head, review_fails, repairs, updated_at, has_loop)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+		ON CONFLICT (task_id) DO UPDATE SET has_loop = 1, gate_state = excluded.gate_state, gate_phase = excluded.gate_phase,
 		review_head = excluded.review_head, held = excluded.held, go_stands = excluded.go_stands,
 		merging = excluded.merging, ready_head = excluded.ready_head, go_head = excluded.go_head,
 		gated_head = excluded.gated_head,
@@ -87,9 +89,24 @@ func (t *Tx) SetLoopState(ctx context.Context, l LoopState) error {
 	return nil
 }
 
-// DropLoopState deletes the loop state of task; a task without one is fine.
+// DropLoopState deletes the loop state of task and keeps its facts in a fresh row; a task without one is fine.
 func (t *Tx) DropLoopState(ctx context.Context, task model.TaskID) error {
-	if _, err := t.tx.ExecContext(ctx, `DELETE FROM task_loop WHERE task_id = ?`, task); err != nil {
+	var (
+		seq, at, rounds      int64
+		detail, nudges, runs string
+	)
+	err := t.tx.QueryRowContext(ctx, `DELETE FROM task_loop WHERE task_id = ?
+		RETURNING verdict_seq, verdict_detail, verdict_at, review_rounds, nudges, reported_runs`, task).Scan(
+		&seq, &detail, &at, &rounds, &nudges, &runs)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err == nil {
+		_, err = t.tx.ExecContext(ctx, `INSERT INTO task_loop (task_id, updated_at, verdict_seq, verdict_detail,
+			verdict_at, review_rounds, nudges, reported_runs) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			task, toDB(t.now), seq, detail, at, rounds, nudges, runs)
+	}
+	if err != nil {
 		return fmt.Errorf("store: drop the loop state of task %s: %w", task, err)
 	}
 	return nil
@@ -98,7 +115,8 @@ func (t *Tx) DropLoopState(ctx context.Context, task model.TaskID) error {
 // LoopStates returns every stored loop state, by task ID; a gate state that is not JSON is ErrCorrupt.
 func (s *Store) LoopStates(ctx context.Context) ([]LoopState, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT task_id, gate_state, gate_phase, review_head, held, go_stands,
-		merging, ready_head, go_head, gated_head, review_fail_head, review_fails, repairs, updated_at FROM task_loop ORDER BY task_id`)
+		merging, ready_head, go_head, gated_head, review_fail_head, review_fails, repairs, updated_at FROM task_loop
+		WHERE has_loop = 1 ORDER BY task_id`)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the loop states: %w", err)
 	}
