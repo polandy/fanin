@@ -43,6 +43,15 @@ func (s *Scheduler) arbiterRules(id model.TaskID) bool {
 	return false
 }
 
+// acceptedOrArbiter reports whether a red review needs no nudge: the owner accepted it, or the arbiter still rules on it.
+func (s *Scheduler) acceptedOrArbiter(ctx context.Context, p config.Project, run model.Run, pr int,
+	res gate.Result) (bool, error) {
+	if done, err := s.acceptedReview(ctx, p, run, pr, res); done || err != nil {
+		return done, err
+	}
+	return s.awaitArbiter(ctx, p, run, pr)
+}
+
 // awaitArbiter holds the nudge while the arbiter of the task rules: it keeps the task gating and reads its PR again
 // later, since the ruling decides whether the worker is sent back (SCENARIOS OC-50).
 func (s *Scheduler) awaitArbiter(ctx context.Context, p config.Project, run model.Run, pr int) (held bool, err error) {
