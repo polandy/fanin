@@ -1,4 +1,4 @@
-package stats
+package model
 
 import (
 	"slices"
@@ -6,17 +6,15 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
-
-	"github.com/polandy/fanin/internal/model"
 )
 
 var awT0 = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 
 // awLog builds a hand-written event log; minutes count from awT0.
-type awLog struct{ evs []model.Event }
+type awLog struct{ evs []Event }
 
-func (l *awLog) add(min int, typ model.EventType, project string, task model.TaskID, mod func(*model.Event)) {
-	e := model.Event{Seq: int64(len(l.evs) + 1), Type: typ, Project: project, TaskID: task,
+func (l *awLog) add(min int, typ EventType, project string, task TaskID, mod func(*Event)) {
+	e := Event{Seq: int64(len(l.evs) + 1), Type: typ, Project: project, TaskID: task,
 		At: awT0.Add(time.Duration(min) * time.Minute)}
 	if mod != nil {
 		mod(&e)
@@ -24,45 +22,45 @@ func (l *awLog) add(min int, typ model.EventType, project string, task model.Tas
 	l.evs = append(l.evs, e)
 }
 
-func (l *awLog) created(min int, project string, task model.TaskID) {
-	l.add(min, model.EventTaskCreated, project, task, nil)
+func (l *awLog) created(min int, project string, task TaskID) {
+	l.add(min, EventTaskCreated, project, task, nil)
 }
 
-func (l *awLog) state(min int, project string, task model.TaskID, from, to model.TaskState) {
-	l.add(min, model.EventTaskState, project, task, func(e *model.Event) { e.From, e.To = from, to })
+func (l *awLog) state(min int, project string, task TaskID, from, to TaskState) {
+	l.add(min, EventTaskState, project, task, func(e *Event) { e.From, e.To = from, to })
 }
 
-func (l *awLog) green(min int, project string, task model.TaskID) {
-	l.add(min, model.EventGateVerdict, project, task, func(e *model.Event) {
-		e.Attrs = model.Attrs{model.AttrVerdict: string(model.VerdictGreen)}
+func (l *awLog) green(min int, project string, task TaskID) {
+	l.add(min, EventGateVerdict, project, task, func(e *Event) {
+		e.Attrs = Attrs{AttrVerdict: string(VerdictGreen)}
 	})
 }
 
-func (l *awLog) merged(min int, project string, task model.TaskID) {
-	l.add(min, model.EventMerged, project, task, nil)
-	l.state(min, project, task, model.TaskPostMerge, model.TaskDone)
+func (l *awLog) merged(min int, project string, task TaskID) {
+	l.add(min, EventMerged, project, task, nil)
+	l.state(min, project, task, TaskPostMerge, TaskDone)
 }
 
 // parent logs a parent task that is gating from minute 1, green at green and merged at merge.
-func (l *awLog) parent(project string, task model.TaskID, green, merge int) {
+func (l *awLog) parent(project string, task TaskID, green, merge int) {
 	l.created(0, project, task)
-	l.state(0, project, task, model.TaskQueued, model.TaskRunning)
-	l.state(1, project, task, model.TaskRunning, model.TaskGating)
+	l.state(0, project, task, TaskQueued, TaskRunning)
+	l.state(1, project, task, TaskRunning, TaskGating)
 	l.green(green, project, task)
 	l.merged(merge, project, task)
 }
 
 // events is the log in time order with its sequence numbers renumbered, as the store appends it.
-func (l *awLog) events() []model.Event {
+func (l *awLog) events() []Event {
 	out := slices.Clone(l.evs)
-	slices.SortStableFunc(out, func(a, b model.Event) int { return a.At.Compare(b.At) })
+	slices.SortStableFunc(out, func(a, b Event) int { return a.At.Compare(b.At) })
 	for i := range out {
 		out[i].Seq = int64(i + 1)
 	}
 	return out
 }
 
-func edge(project string, child, parent model.TaskID) AfterEdge {
+func edge(project string, child, parent TaskID) AfterEdge {
 	return AfterEdge{Project: project, Child: child, Parent: parent}
 }
 
@@ -93,7 +91,7 @@ func TestAfterWindowsSF42(t *testing.T) {
 			name: "SF-42_parent_head_changed_after_green",
 			build: func(l *awLog) {
 				l.parent("p", "a", 10, 40)
-				l.add(20, model.EventRunStarted, "p", "a", nil)
+				l.add(20, EventRunStarted, "p", "a", nil)
 				l.created(2, "p", "b")
 			},
 			edges: []AfterEdge{edge("p", "b", "a")},
@@ -106,8 +104,8 @@ func TestAfterWindowsSF42(t *testing.T) {
 			name: "SF-42_new_review_after_green_changes_the_head",
 			build: func(l *awLog) {
 				l.parent("p", "a", 10, 40)
-				l.add(20, model.EventReviewResult, "p", "a", func(e *model.Event) {
-					e.Attrs = model.Attrs{model.AttrVerdict: string(model.ReviewReady), model.AttrHead: "h2"}
+				l.add(20, EventReviewResult, "p", "a", func(e *Event) {
+					e.Attrs = Attrs{AttrVerdict: string(ReviewReady), AttrHead: "h2"}
 				})
 				l.created(2, "p", "b")
 			},
@@ -182,9 +180,9 @@ func TestAfterWindowsSF42(t *testing.T) {
 			name: "SF-42_parent_merged_outside_fanin_has_no_window",
 			build: func(l *awLog) {
 				l.created(0, "p", "a")
-				l.state(0, "p", "a", model.TaskQueued, model.TaskRunning)
+				l.state(0, "p", "a", TaskQueued, TaskRunning)
 				l.created(2, "p", "b")
-				l.state(30, "p", "a", model.TaskRunning, model.TaskDone)
+				l.state(30, "p", "a", TaskRunning, TaskDone)
 			},
 			edges: []AfterEdge{edge("p", "b", "a")},
 			limit: 1,

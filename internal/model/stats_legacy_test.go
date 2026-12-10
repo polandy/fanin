@@ -1,15 +1,13 @@
-package stats
+package model
 
 import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-
-	"github.com/polandy/fanin/internal/model"
 )
 
-func legacyNudge(min int, detail string) model.Event {
-	return ev(min, model.EventWorkerNudged, func(e *model.Event) { e.Detail = detail })
+func legacyNudge(min int, detail string) Event {
+	return ev(min, EventWorkerNudged, func(e *Event) { e.Detail = detail })
 }
 
 // TestLegacyParser covers SCENARIOS SF-4.
@@ -23,7 +21,7 @@ func TestLegacyParser(t *testing.T) {
 			"diagnosis": "diagnosis", "something else": KindUnknown,
 		}
 		for detail, kind := range tests {
-			got, _ := Derive(Input{Task: tid, Events: []model.Event{legacyNudge(1, detail)}})
+			got, _ := Derive(Input{Task: tid, Events: []Event{legacyNudge(1, detail)}})
 			if diff := cmp.Diff(map[string]int{kind: 1}, got.Nudges); diff != "" {
 				t.Errorf("detail %q (-want +got):\n%s", detail, diff)
 			}
@@ -34,20 +32,20 @@ func TestLegacyParser(t *testing.T) {
 	})
 	t.Run("SF-4_attrs_win_over_detail", func(t *testing.T) {
 		e := legacyNudge(1, "nudge-fix")
-		e.Attrs = model.Attrs{model.AttrKind: string(model.NudgeKindReview)}
-		got, _ := Derive(Input{Task: tid, Events: []model.Event{e}})
+		e.Attrs = Attrs{AttrKind: string(NudgeKindReview)}
+		got, _ := Derive(Input{Task: tid, Events: []Event{e}})
 		if diff := cmp.Diff(map[string]int{kindReview: 1}, got.Nudges); diff != "" || got.Legacy {
 			t.Errorf("nudges %v, legacy %v; want review only, not legacy", got.Nudges, got.Legacy)
 		}
 	})
 	t.Run("SF-4_questions", func(t *testing.T) {
-		got, _ := Derive(Input{Task: tid, Events: []model.Event{
-			ev(1, model.EventQuestionAsked, func(e *model.Event) {
+		got, _ := Derive(Input{Task: tid, Events: []Event{
+			ev(1, EventQuestionAsked, func(e *Event) {
 				e.Detail = "Project alpha is deadlocked: 2 ready task(s), nothing runs"
 			}),
-			ev(2, model.EventQuestionAnswered, func(e *model.Event) { e.Detail = "owner answer for t1: go" }),
-			ev(3, model.EventQuestionAsked, func(e *model.Event) { e.Detail = "which database?" }),
-			ev(8, model.EventQuestionAnswered, func(e *model.Event) { e.Detail = "owner answer for t1-1: sqlite" }),
+			ev(2, EventQuestionAnswered, func(e *Event) { e.Detail = "owner answer for t1: go" }),
+			ev(3, EventQuestionAsked, func(e *Event) { e.Detail = "which database?" }),
+			ev(8, EventQuestionAnswered, func(e *Event) { e.Detail = "owner answer for t1-1: sqlite" }),
 		}})
 		if got.RealQuestions != 1 || got.ArtefactQuestions != 1 || got.OwnerWaitSeconds != 5*60 || !got.Legacy {
 			t.Errorf("real %d, artefact %d, wait %ds, legacy %v; want 1, 1, 300, true", got.RealQuestions,
@@ -55,24 +53,24 @@ func TestLegacyParser(t *testing.T) {
 		}
 	})
 	t.Run("SF-4_review_events_without_result", func(t *testing.T) {
-		posted := func(min int, d string) model.Event {
-			return ev(min, model.EventReviewPosted, func(e *model.Event) { e.Detail = d })
+		posted := func(min int, d string) Event {
+			return ev(min, EventReviewPosted, func(e *Event) { e.Detail = d })
 		}
-		got, _ := Derive(Input{Task: tid, Events: []model.Event{
+		got, _ := Derive(Input{Task: tid, Events: []Event{
 			posted(1, "#4 head abc: not ready"),
-			ev(2, model.EventReviewFailed, nil),
+			ev(2, EventReviewFailed, nil),
 			posted(3, "#4 head def: ready"),
 		}})
-		if got.Reviews != 2 || got.FirstReview != model.ReviewNotReady || !got.Legacy {
+		if got.Reviews != 2 || got.FirstReview != ReviewNotReady || !got.Legacy {
 			t.Errorf("reviews %d, first %q, legacy %v; want 2, not_ready, true", got.Reviews, got.FirstReview, got.Legacy)
 		}
 	})
 	t.Run("SF-4_review_result_present_ignores_posted", func(t *testing.T) {
-		got, _ := Derive(Input{Task: tid, Events: []model.Event{
-			ev(1, model.EventReviewPosted, func(e *model.Event) { e.Detail = "#4 head abc: not ready" }),
-			review(1, model.ReviewReady),
+		got, _ := Derive(Input{Task: tid, Events: []Event{
+			ev(1, EventReviewPosted, func(e *Event) { e.Detail = "#4 head abc: not ready" }),
+			review(1, ReviewReady),
 		}})
-		if got.Reviews != 1 || got.FirstReview != model.ReviewReady || got.Legacy {
+		if got.Reviews != 1 || got.FirstReview != ReviewReady || got.Legacy {
 			t.Errorf("reviews %d, first %q, legacy %v; want 1, ready, false", got.Reviews, got.FirstReview, got.Legacy)
 		}
 	})

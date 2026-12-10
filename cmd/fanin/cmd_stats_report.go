@@ -11,7 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/api/client"
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/cli"
-	"github.com/polandy/fanin/internal/stats"
+	"github.com/polandy/fanin/internal/model"
 )
 
 // The report action and its layout (SCENARIOS SF-37).
@@ -42,7 +42,7 @@ var reportGapHints = map[string]string{
 func runStatsReport(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	fs := flag.NewFlagSet(statsCmd+" "+statsReport, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	rng := fs.String("range", string(stats.DefaultRange), "rolling window the report covers")
+	rng := fs.String("range", string(model.DefaultRange), "rolling window the report covers")
 	project := fs.String("project", "", "narrow the report to one project")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
 		return cli.Usagef("%s", statsReportUsage)
@@ -65,11 +65,11 @@ func buildStatsReport(ctx context.Context, c *client.Client, rng, project string
 	if err != nil {
 		return "", err
 	}
-	merged, err := c.StatsBreakdown(ctx, string(stats.MeasureMerged), reportByProject, rng, project)
+	merged, err := c.StatsBreakdown(ctx, string(model.MeasureMerged), reportByProject, rng, project)
 	if err != nil {
 		return "", err
 	}
-	models, err := c.StatsBreakdown(ctx, string(stats.MeasureTokens), reportByModel, rng, project)
+	models, err := c.StatsBreakdown(ctx, string(model.MeasureTokens), reportByModel, rng, project)
 	if err != nil {
 		return "", err
 	}
@@ -152,10 +152,10 @@ func sleLine(s wire.StatsSLE) string {
 	if s.Met != nil {
 		verdict = map[bool]string{true: "met", false: "missed"}[*s.Met]
 	}
-	line := fmt.Sprintf("Cycle time SLE: %s %s against %s, %s", p, fmtValue(string(stats.UnitSeconds), s.ObservedSeconds, nil),
-		fmtValue(string(stats.UnitSeconds), s.TargetSeconds, nil), verdict)
+	line := fmt.Sprintf("Cycle time SLE: %s %s against %s, %s", p, fmtValue(string(model.UnitSeconds), s.ObservedSeconds, nil),
+		fmtValue(string(model.UnitSeconds), s.TargetSeconds, nil), verdict)
 	if s.WithinTarget != nil {
-		line += fmt.Sprintf("; %s of %d merged within the target", fmtValue(string(stats.UnitRatio), s.WithinTarget, nil), s.Samples)
+		line += fmt.Sprintf("; %s of %d merged within the target", fmtValue(string(model.UnitRatio), s.WithinTarget, nil), s.Samples)
 	}
 	return line
 }
@@ -178,17 +178,17 @@ func fmtValue(unit string, v, usd *float64) string {
 	if v == nil {
 		return reportNone
 	}
-	switch stats.Unit(unit) {
-	case stats.UnitSeconds:
+	switch model.Unit(unit) {
+	case model.UnitSeconds:
 		return fmtDuration(*v)
-	case stats.UnitRatio:
+	case model.UnitRatio:
 		return fmt.Sprintf("%.0f%%", *v*reportPercent)
-	case stats.UnitTokens:
+	case model.UnitTokens:
 		if usd != nil {
 			return fmt.Sprintf("$%.2f (%s)", *usd, fmtTokens(*v))
 		}
 		return fmtTokens(*v)
-	case stats.UnitSlots:
+	case model.UnitSlots:
 		return fmt.Sprintf("%.1f", *v)
 	default:
 		return fmt.Sprintf("%.0f", *v)

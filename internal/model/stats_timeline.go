@@ -1,10 +1,8 @@
-package stats
+package model
 
 import (
 	"strings"
 	"time"
-
-	"github.com/polandy/fanin/internal/model"
 )
 
 // timeline follows one task's state and runs through its events (SCENARIOS SF-30 to SF-32): the time in running and
@@ -12,22 +10,22 @@ import (
 // Only closed stretches count, so the same events always give the same numbers.
 type timeline struct {
 	fixLane  bool
-	state    model.TaskState
+	state    TaskState
 	stateAt  time.Time
 	waitAt   time.Time
 	kind     string
 	kindAt   time.Time
-	latest   model.RunID
-	runState map[model.RunID]model.RunState
-	runClass map[model.RunID]SlotClass
-	openRun  model.RunID
+	latest   RunID
+	runState map[RunID]RunState
+	runClass map[RunID]SlotClass
+	openRun  RunID
 	open     *SlotSpan
-	spans    map[model.RunID][]SlotSpan
+	spans    map[RunID][]SlotSpan
 }
 
 func newTimeline(fixLane bool) *timeline {
-	return &timeline{fixLane: fixLane, runState: map[model.RunID]model.RunState{},
-		runClass: map[model.RunID]SlotClass{}, spans: map[model.RunID][]SlotSpan{}}
+	return &timeline{fixLane: fixLane, runState: map[RunID]RunState{},
+		runClass: map[RunID]SlotClass{}, spans: map[RunID][]SlotSpan{}}
 }
 
 func seconds(from, to time.Time) int64 {
@@ -40,18 +38,18 @@ func seconds(from, to time.Time) int64 {
 // created puts a new task in the queue.
 func (tl *timeline) created(at time.Time) {
 	if tl.state == "" {
-		tl.state, tl.stateAt, tl.kindAt = model.TaskQueued, at, at
+		tl.state, tl.stateAt, tl.kindAt = TaskQueued, at, at
 	}
 }
 
 // taskState closes the stretch of the old state and any slot wait, then enters ev.To.
-func (tl *timeline) taskState(f *TaskFacts, ev model.Event) {
+func (tl *timeline) taskState(f *TaskFacts, ev Event) {
 	switch tl.state {
-	case model.TaskRunning:
+	case TaskRunning:
 		f.WorkingSeconds += seconds(tl.stateAt, ev.At)
-	case model.TaskGating:
+	case TaskGating:
 		f.GatingSeconds += seconds(tl.stateAt, ev.At)
-	case model.TaskQueued:
+	case TaskQueued:
 		tl.closeKind(f, ev.At)
 	}
 	if !tl.waitAt.IsZero() {
@@ -59,27 +57,27 @@ func (tl *timeline) taskState(f *TaskFacts, ev model.Event) {
 		tl.waitAt = time.Time{}
 	}
 	tl.state, tl.stateAt = ev.To, ev.At
-	if ev.To == model.TaskQueued {
+	if ev.To == TaskQueued {
 		tl.kindAt = ev.At
 	}
-	tl.hold(ev.At, ev.From == model.TaskGating)
+	tl.hold(ev.At, ev.From == TaskGating)
 }
 
 // slotWait opens a wait of a gating task; a repeat while it is open (after a restart) changes nothing.
 func (tl *timeline) slotWait(f *TaskFacts, at time.Time) {
-	if tl.state == model.TaskGating && tl.waitAt.IsZero() {
+	if tl.state == TaskGating && tl.waitAt.IsZero() {
 		tl.waitAt = at
 		f.SlotWaits++
 	}
 }
 
 // queueWaiting switches the wait kind; the kind stays across a requeue until the next event names another.
-func (tl *timeline) queueWaiting(f *TaskFacts, ev model.Event) {
-	k := ev.Attrs[model.AttrKind]
+func (tl *timeline) queueWaiting(f *TaskFacts, ev Event) {
+	k := ev.Attrs[AttrKind]
 	if k == tl.kind {
 		return
 	}
-	if tl.state == model.TaskQueued {
+	if tl.state == TaskQueued {
 		tl.closeKind(f, ev.At)
 		tl.kindAt = ev.At
 	}
@@ -97,23 +95,23 @@ func (tl *timeline) closeKind(f *TaskFacts, at time.Time) {
 }
 
 // runStarted makes ev's run the task's latest; the run before it holds no slot any more.
-func (tl *timeline) runStarted(ev model.Event) {
+func (tl *timeline) runStarted(ev Event) {
 	tl.closeSpan(ev.At)
 	tl.latest = ev.RunID
-	tl.runState[ev.RunID] = model.RunStarting
+	tl.runState[ev.RunID] = RunStarting
 	tl.hold(ev.At, false)
 }
 
 // runMoved moves a run; an event without the state attr is read from its default "from -> to" detail.
-func (tl *timeline) runMoved(f *TaskFacts, ev model.Event) {
-	to, err := model.ParseRunState(ev.Attrs[model.AttrRunState])
+func (tl *timeline) runMoved(f *TaskFacts, ev Event) {
+	to, err := ParseRunState(ev.Attrs[AttrRunState])
 	if err != nil {
 		f.Legacy = true
 		_, after, ok := strings.Cut(ev.Detail, " -> ")
 		if !ok {
 			return
 		}
-		if to, err = model.ParseRunState(after); err != nil {
+		if to, err = ParseRunState(after); err != nil {
 			return
 		}
 	}
@@ -123,11 +121,11 @@ func (tl *timeline) runMoved(f *TaskFacts, ev model.Event) {
 	}
 }
 
-// hold opens or closes the span of the latest run as model.HoldsSlot says. A span opened by a return from gating is
+// hold opens or closes the span of the latest run as HoldsSlot says. A span opened by a return from gating is
 // a gate return; a span opened otherwise keeps the class of the run's last span.
 func (tl *timeline) hold(at time.Time, fromGating bool) {
-	holds := tl.latest != "" && tl.state != "" && tl.state != model.TaskQueued && tl.state != model.TaskBacklog &&
-		!tl.state.Terminal() && model.HoldsSlot(model.Task{State: tl.state}, model.Run{State: tl.runState[tl.latest]})
+	holds := tl.latest != "" && tl.state != "" && tl.state != TaskQueued && tl.state != TaskBacklog &&
+		!tl.state.Terminal() && HoldsSlot(Task{State: tl.state}, Run{State: tl.runState[tl.latest]})
 	switch {
 	case holds && tl.open == nil:
 		class := tl.runClass[tl.latest]

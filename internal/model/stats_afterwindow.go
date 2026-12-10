@@ -1,4 +1,4 @@
-package stats
+package model
 
 import (
 	"cmp"
@@ -8,8 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/polandy/fanin/internal/model"
 )
 
 // DefaultAfterSince is how far back the after-window report looks when the caller names no span.
@@ -47,8 +45,8 @@ const (
 // AfterEdge is one after-edge: Child waits for Parent.
 type AfterEdge struct {
 	Project string
-	Child   model.TaskID
-	Parent  model.TaskID
+	Child   TaskID
+	Parent  TaskID
 }
 
 // AfterWindowInput is what AfterWindows reads: every after-edge of the projects, their events in append order and
@@ -57,15 +55,15 @@ type AfterWindowInput struct {
 	// Since leaves out the edges whose parent merged before it.
 	Since       time.Time
 	Edges       []AfterEdge
-	Events      []model.Event
+	Events      []Event
 	ActiveLimit map[string]int
 }
 
 // AfterEdgeRow is the overlap window of one after-edge: from the parent's first green gate verdict to its merge.
 type AfterEdgeRow struct {
 	Project  string
-	Child    model.TaskID
-	Parent   model.TaskID
+	Child    TaskID
+	Parent   TaskID
 	Status   AfterEdgeStatus
 	GreenAt  time.Time
 	MergedAt time.Time
@@ -97,25 +95,25 @@ type AfterWindowSum struct {
 // taskLog is what the event log says about one task.
 type taskLog struct {
 	created   time.Time
-	initial   model.TaskState
-	merged    *model.Event
+	initial   TaskState
+	merged    *Event
 	doneAt    time.Time
-	events    []model.Event
+	events    []Event
 	hasCreate bool
 }
 
 // AfterWindows computes the overlap window of every after-edge whose parent ended after the child existed, and the
 // sums per project, from the event log alone (SCENARIOS SF-42). Rows keep the order of the edges.
 func AfterWindows(in AfterWindowInput) ([]AfterEdgeRow, []AfterWindowSum) {
-	tasks := map[model.TaskID]*taskLog{}
-	byProject := map[string][]model.Event{}
-	log := func(id model.TaskID) *taskLog {
+	tasks := map[TaskID]*taskLog{}
+	byProject := map[string][]Event{}
+	log := func(id TaskID) *taskLog {
 		if tasks[id] == nil {
-			tasks[id] = &taskLog{initial: model.TaskQueued}
+			tasks[id] = &taskLog{initial: TaskQueued}
 		}
 		return tasks[id]
 	}
-	seenState := map[model.TaskID]bool{}
+	seenState := map[TaskID]bool{}
 	for _, ev := range in.Events {
 		if ev.TaskID == "" {
 			continue
@@ -124,24 +122,24 @@ func AfterWindows(in AfterWindowInput) ([]AfterEdgeRow, []AfterWindowSum) {
 		tl := log(ev.TaskID)
 		tl.events = append(tl.events, ev)
 		switch ev.Type {
-		case model.EventTaskCreated:
+		case EventTaskCreated:
 			tl.created, tl.hasCreate = ev.At, true
-		case model.EventTaskState:
+		case EventTaskState:
 			if !seenState[ev.TaskID] {
 				seenState[ev.TaskID] = true
 				tl.initial = ev.From
 			}
-			if ev.To == model.TaskDone && tl.doneAt.IsZero() {
+			if ev.To == TaskDone && tl.doneAt.IsZero() {
 				tl.doneAt = ev.At
 			}
-		case model.EventMerged:
+		case EventMerged:
 			if tl.merged == nil {
 				e := ev
 				tl.merged = &e
 			}
 		}
 	}
-	parents := map[model.TaskID][]model.TaskID{}
+	parents := map[TaskID][]TaskID{}
 	for _, e := range in.Edges {
 		parents[e.Child] = append(parents[e.Child], e.Parent)
 	}
@@ -155,7 +153,7 @@ func AfterWindows(in AfterWindowInput) ([]AfterEdgeRow, []AfterWindowSum) {
 }
 
 // afterRow computes the row of e; false when the parent did not end after the child existed or before Since.
-func afterRow(e AfterEdge, tasks map[model.TaskID]*taskLog, evs []model.Event, parents map[model.TaskID][]model.TaskID,
+func afterRow(e AfterEdge, tasks map[TaskID]*taskLog, evs []Event, parents map[TaskID][]TaskID,
 	in AfterWindowInput) (AfterEdgeRow, bool) {
 	child, parent := tasks[e.Child], tasks[e.Parent]
 	if child == nil || parent == nil || !child.hasCreate {
@@ -184,20 +182,20 @@ func afterRow(e AfterEdge, tasks map[model.TaskID]*taskLog, evs []model.Event, p
 	row.Status, row.GreenAt = AfterEdgeMerged, green.At
 	row.WindowSeconds = int64(row.MergedAt.Sub(row.GreenAt) / time.Second)
 	row.HeadChanged = headChanged(parent.events, green.Seq, *parent.merged)
-	limit := cmp.Or(in.ActiveLimit[e.Project], model.DefaultMaxActivePRs)
+	limit := cmp.Or(in.ActiveLimit[e.Project], DefaultMaxActivePRs)
 	cov := coverWindow(evs, e, row.GreenAt, row.MergedAt, limit, parents)
 	row.CoveredSeconds, row.OtherReady, row.LaneFree = cov.seconds, cov.otherReady, cov.laneFree
 	return row, true
 }
 
 // firstGreen is the first green gate verdict of a task before the event with sequence number before.
-func firstGreen(evs []model.Event, before int64) *model.Event {
+func firstGreen(evs []Event, before int64) *Event {
 	for i := range evs {
 		ev := evs[i]
 		if ev.Seq >= before {
 			return nil
 		}
-		if ev.Type == model.EventGateVerdict && ev.Attrs[model.AttrVerdict] == string(model.VerdictGreen) {
+		if ev.Type == EventGateVerdict && ev.Attrs[AttrVerdict] == string(VerdictGreen) {
 			return &ev
 		}
 	}
@@ -206,22 +204,22 @@ func firstGreen(evs []model.Event, before int64) *model.Event {
 
 // headChanged says whether the parent's head moved between its green verdict and its merge: a new run, a red verdict
 // or a new review after the verdict, or a merged head that differs from the head last reviewed before it.
-func headChanged(evs []model.Event, greenSeq int64, merged model.Event) bool {
+func headChanged(evs []Event, greenSeq int64, merged Event) bool {
 	var reviewed string
 	for _, ev := range evs {
 		switch {
 		case ev.Seq >= merged.Seq:
 		case ev.Seq < greenSeq:
-			if ev.Type == model.EventReviewResult {
-				reviewed = ev.Attrs[model.AttrHead]
+			if ev.Type == EventReviewResult {
+				reviewed = ev.Attrs[AttrHead]
 			}
 			continue
-		case ev.Type == model.EventRunStarted, ev.Type == model.EventReviewResult,
-			ev.Type == model.EventGateVerdict && ev.Attrs[model.AttrVerdict] == string(model.VerdictRed):
+		case ev.Type == EventRunStarted, ev.Type == EventReviewResult,
+			ev.Type == EventGateVerdict && ev.Attrs[AttrVerdict] == string(VerdictRed):
 			return true
 		}
 	}
-	head := merged.Attrs[model.AttrHead]
+	head := merged.Attrs[AttrHead]
 	return reviewed != "" && head != "" && reviewed != head
 }
 
@@ -233,12 +231,12 @@ type coverage struct {
 
 // coverWindow replays the project's events and adds up the time inside (from, to) in which a task other than the edge's
 // two was ready or fewer tasks than limit held a PR lane.
-func coverWindow(evs []model.Event, e AfterEdge, from, to time.Time, limit int,
-	parents map[model.TaskID][]model.TaskID) coverage {
-	state := map[model.TaskID]model.TaskState{}
-	initial := map[model.TaskID]model.TaskState{}
+func coverWindow(evs []Event, e AfterEdge, from, to time.Time, limit int,
+	parents map[TaskID][]TaskID) coverage {
+	state := map[TaskID]TaskState{}
+	initial := map[TaskID]TaskState{}
 	for _, ev := range evs {
-		if ev.Type == model.EventTaskState {
+		if ev.Type == EventTaskState {
 			if _, ok := initial[ev.TaskID]; !ok {
 				initial[ev.TaskID] = ev.From
 			}
@@ -261,13 +259,13 @@ func coverWindow(evs []model.Event, e AfterEdge, from, to time.Time, limit int,
 		flush(ev.At)
 		segStart = ev.At
 		switch ev.Type {
-		case model.EventTaskCreated:
+		case EventTaskCreated:
 			st, ok := initial[ev.TaskID]
 			if !ok {
-				st = model.TaskQueued
+				st = TaskQueued
 			}
 			state[ev.TaskID] = st
-		case model.EventTaskState:
+		case EventTaskState:
 			state[ev.TaskID] = ev.To
 		}
 	}
@@ -276,14 +274,14 @@ func coverWindow(evs []model.Event, e AfterEdge, from, to time.Time, limit int,
 }
 
 // readyOther says whether a queued task besides the edge's two has every task it waits for done.
-func readyOther(state map[model.TaskID]model.TaskState, e AfterEdge, parents map[model.TaskID][]model.TaskID) bool {
+func readyOther(state map[TaskID]TaskState, e AfterEdge, parents map[TaskID][]TaskID) bool {
 	for id, st := range state {
-		if st != model.TaskQueued || id == e.Child || id == e.Parent {
+		if st != TaskQueued || id == e.Child || id == e.Parent {
 			continue
 		}
 		free := true
 		for _, p := range parents[id] {
-			free = free && state[p] == model.TaskDone
+			free = free && state[p] == TaskDone
 		}
 		if free {
 			return true
@@ -293,10 +291,10 @@ func readyOther(state map[model.TaskID]model.TaskState, e AfterEdge, parents map
 }
 
 // laneOpen says whether fewer tasks than limit are running or gating.
-func laneOpen(state map[model.TaskID]model.TaskState, limit int) bool {
+func laneOpen(state map[TaskID]TaskState, limit int) bool {
 	active := 0
 	for _, st := range state {
-		if st == model.TaskRunning || st == model.TaskGating {
+		if st == TaskRunning || st == TaskGating {
 			active++
 		}
 	}

@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/stats"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -35,7 +34,7 @@ var (
 var questionKinds = []model.QuestionClass{model.QuestionReal, model.QuestionArtefact}
 
 // outcomes are the finished outcomes fanin_tasks_finished_total lists per project.
-var outcomes = []stats.Outcome{stats.OutcomeMerged, stats.OutcomeDone, stats.OutcomeFailed, stats.OutcomeCanceled}
+var outcomes = []model.Outcome{model.OutcomeMerged, model.OutcomeDone, model.OutcomeFailed, model.OutcomeCanceled}
 
 // runPhases are the phases a run's tokens are booked in.
 var runPhases = []model.Phase{model.PhaseImplementation, model.PhaseFix, model.PhaseNudge}
@@ -68,7 +67,7 @@ func writeFacts(ctx context.Context, w *bytes.Buffer, src FactsSource, o options
 	finished, firstReviews := map[string]map[string]int{}, map[string]int{}
 	nudges, questions := map[string]int{}, map[string]int{}
 	for _, t := range d.Tasks {
-		if t.Outcome != stats.OutcomeOpen {
+		if t.Outcome != model.OutcomeOpen {
 			bump(finished, t.Project, string(t.Outcome))
 		}
 		if t.FirstReview != "" {
@@ -79,7 +78,7 @@ func writeFacts(ctx context.Context, w *bytes.Buffer, src FactsSource, o options
 		}
 		questions[string(model.QuestionReal)] += t.RealQuestions
 		questions[string(model.QuestionArtefact)] += t.ArtefactQuestions
-		if t.Outcome != stats.OutcomeMerged {
+		if t.Outcome != model.OutcomeMerged {
 			continue
 		}
 		merged[t.Project] = max(merged[t.Project], t.FinishedAt.Unix())

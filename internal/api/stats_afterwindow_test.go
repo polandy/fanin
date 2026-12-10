@@ -12,18 +12,17 @@ import (
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/stats"
 )
 
 // fakeAfterReader answers a fixed input and records what it was asked for.
 type fakeAfterReader struct {
-	in      stats.AfterWindowInput
+	in      model.AfterWindowInput
 	err     error
 	project string
 	since   time.Time
 }
 
-func (f *fakeAfterReader) AfterWindowData(_ context.Context, project string, since time.Time) (stats.AfterWindowInput, error) {
+func (f *fakeAfterReader) AfterWindowData(_ context.Context, project string, since time.Time) (model.AfterWindowInput, error) {
 	f.project, f.since = project, since
 	return f.in, f.err
 }
@@ -43,8 +42,8 @@ func awFixture() *fakeAfterReader {
 	ev := func(seq int64, typ model.EventType, task model.TaskID, m int, from, to model.TaskState, attrs model.Attrs) model.Event {
 		return model.Event{Seq: seq, Type: typ, Project: projAlpha, TaskID: task, At: at(m), From: from, To: to, Attrs: attrs}
 	}
-	return &fakeAfterReader{in: stats.AfterWindowInput{
-		Edges: []stats.AfterEdge{{Project: projAlpha, Child: "b", Parent: "a"}},
+	return &fakeAfterReader{in: model.AfterWindowInput{
+		Edges: []model.AfterEdge{{Project: projAlpha, Child: "b", Parent: "a"}},
 		Events: []model.Event{
 			ev(1, model.EventTaskCreated, "a", 0, "", "", nil),
 			ev(2, model.EventTaskState, "a", 1, model.TaskQueued, model.TaskGating, nil),
@@ -70,7 +69,7 @@ func TestStatsAfterWindowsSF42(t *testing.T) {
 			t.Errorf("reader asked for %q since %v, want %s since %v", f.project, f.since, projAlpha, t0.Add(-48*time.Hour))
 		}
 		want := wire.StatsAfterWindows{Since: t0.Add(-48 * time.Hour), To: t0, Project: projAlpha,
-			Edges: []wire.StatsAfterWindowEdge{{Project: projAlpha, Child: "b", Parent: "a", Status: string(stats.AfterEdgeMerged), GreenAt: &green,
+			Edges: []wire.StatsAfterWindowEdge{{Project: projAlpha, Child: "b", Parent: "a", Status: string(model.AfterEdgeMerged), GreenAt: &green,
 				MergedAt: &merged, WindowSeconds: 1800}},
 			Projects: []wire.StatsAfterWindowProject{{Project: projAlpha, Edges: 1, Windows: 1, GrossSeconds: 1800,
 				UncoveredSeconds: 1800, UnchangedGrossSeconds: 1800, UnchangedUncoveredSeconds: 1800}}}
