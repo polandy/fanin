@@ -10,13 +10,12 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/stats"
 )
 
 // RecordCapacity appends a capacity_changed event for every host in hosts whose slots or reachability differ from
 // its last event, in one transaction, and returns how many it appended (SCENARIOS SF-12). A host never recorded
 // counts as changed.
-func (s *Store) RecordCapacity(ctx context.Context, hosts []stats.HostCapacity) (int, error) {
+func (s *Store) RecordCapacity(ctx context.Context, hosts []model.HostCapacity) (int, error) {
 	for _, h := range hosts {
 		if h.Host == "" || h.Slots < 0 {
 			return 0, fmt.Errorf("%w: capacity of host %q with %d slots; give a host name and 0 or more slots", ErrInvalid, h.Host, h.Slots)
@@ -50,20 +49,20 @@ func (s *Store) RecordCapacity(ctx context.Context, hosts []stats.HostCapacity) 
 }
 
 // lastCapacity is the state each host was last recorded in.
-func lastCapacity(ctx context.Context, tx *Tx) (map[string]stats.HostCapacity, error) {
+func lastCapacity(ctx context.Context, tx *Tx) (map[string]model.HostCapacity, error) {
 	changes, err := capacityChanges(ctx, tx.tx, 0)
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]stats.HostCapacity{}
+	out := map[string]model.HostCapacity{}
 	for _, c := range changes {
-		out[c.Host] = stats.HostCapacity{Host: c.Host, Slots: c.Slots, Reachable: c.Reachable}
+		out[c.Host] = model.HostCapacity{Host: c.Host, Slots: c.Slots, Reachable: c.Reachable}
 	}
 	return out, nil
 }
 
 // capacityChanges reads the capacity_changed events up to upTo (all when 0) in log order.
-func capacityChanges(ctx context.Context, q querier, upTo int64) ([]stats.CapacityChange, error) {
+func capacityChanges(ctx context.Context, q querier, upTo int64) ([]model.CapacityChange, error) {
 	if upTo == 0 {
 		upTo = 1<<63 - 1
 	}
@@ -76,13 +75,13 @@ func capacityChanges(ctx context.Context, q querier, upTo int64) ([]stats.Capaci
 	if err != nil {
 		return nil, fmt.Errorf("store: read the capacity events: %w", err)
 	}
-	out := make([]stats.CapacityChange, 0, len(evs))
+	out := make([]model.CapacityChange, 0, len(evs))
 	for _, ev := range evs {
 		slots, err := strconv.Atoi(ev.Attrs[model.AttrSlots])
 		if err != nil {
 			return nil, corrupt("event", fmt.Sprint(ev.Seq), err)
 		}
-		out = append(out, stats.CapacityChange{Host: ev.Attrs[model.AttrHost], At: ev.At, Slots: slots,
+		out = append(out, model.CapacityChange{Host: ev.Attrs[model.AttrHost], At: ev.At, Slots: slots,
 			Reachable: ev.Attrs[model.AttrReachable] == strconv.FormatBool(true)})
 	}
 	return out, nil
@@ -91,8 +90,8 @@ func capacityChanges(ctx context.Context, q querier, upTo int64) ([]stats.Capaci
 // slotPlan is the slot_hourly and slot_class_hourly rows from the hour from up to the horizon.
 type slotPlan struct {
 	from, horizon time.Time
-	hours         []stats.SlotHour
-	classes       []stats.ClassHour
+	hours         []model.SlotHour
+	classes       []model.ClassHour
 }
 
 // planSlots recomputes the slot hours from the first hour a change since seq can touch up to the time of the last
@@ -112,7 +111,7 @@ func planSlots(ctx context.Context, q querier, p *statsPlan, seq int64) (*slotPl
 	if err != nil {
 		return nil, err
 	}
-	stats.SortChanges(changes)
+	model.SortChanges(changes)
 	written := p.written()
 	since := horizon
 	if seq == 0 {
@@ -148,16 +147,16 @@ func planSlots(ctx context.Context, q querier, p *statsPlan, seq int64) (*slotPl
 	if err != nil {
 		return nil, err
 	}
-	var onHost []stats.RunSpan
-	classes := make([]stats.ClassSpan, 0, len(held))
+	var onHost []model.RunSpan
+	classes := make([]model.ClassSpan, 0, len(held))
 	for _, h := range held {
 		if h.host != "" {
-			onHost = append(onHost, stats.RunSpan{Host: h.host, Start: h.Start, End: h.End})
+			onHost = append(onHost, model.RunSpan{Host: h.host, Start: h.Start, End: h.End})
 		}
 		classes = append(classes, h.ClassSpan)
 	}
-	return &slotPlan{from: hourStart, horizon: horizon, hours: stats.SlotHours(changes, onHost, live, hourStart, horizon),
-		classes: stats.ClassHours(classes, hourStart, horizon)}, nil
+	return &slotPlan{from: hourStart, horizon: horizon, hours: model.SlotHours(changes, onHost, live, hourStart, horizon),
+		classes: model.ClassHours(classes, hourStart, horizon)}, nil
 }
 
 // firstRunStart is the earliest run start of a task, from d when the plan replaces its rows; 0 when none started.
@@ -224,11 +223,11 @@ func endsFrom(end, from int64) bool { return end == 0 || end >= from }
 
 // runSpans reads the runs that end at or after from, or have not ended, with the runs of written in place of
 // their stored rows.
-func runSpans(ctx context.Context, q querier, from time.Time, written map[model.TaskID]*derivedTask) ([]stats.RunSpan, error) {
+func runSpans(ctx context.Context, q querier, from time.Time, written map[model.TaskID]*derivedTask) ([]model.RunSpan, error) {
 	type row struct {
 		at   spanAt
 		task model.TaskID
-		span stats.RunSpan
+		span model.RunSpan
 	}
 	rows, err := q.QueryContext(ctx, `SELECT task_id, run_id, host, started_at, ended_at FROM run_facts WHERE host != ''
 		AND started_at > 0 AND (ended_at = 0 OR ended_at >= ?) ORDER BY started_at, run_id`, toDB(from))
@@ -256,13 +255,13 @@ func runSpans(ctx context.Context, q querier, from time.Time, written map[model.
 		for _, rf := range d.runs {
 			st, en := toDB(rf.StartedAt), toDB(rf.EndedAt)
 			if rf.Host != "" && st > 0 && endsFrom(en, toDB(from)) {
-				all = append(all, row{at: spanAt{st, string(rf.RunID)}, span: stats.RunSpan{Host: rf.Host,
+				all = append(all, row{at: spanAt{st, string(rf.RunID)}, span: model.RunSpan{Host: rf.Host,
 					Start: fromDB(st), End: fromDB(en)}})
 			}
 		}
 	}
 	slices.SortStableFunc(all, func(a, b row) int { return a.at.compare(b.at) })
-	out := make([]stats.RunSpan, len(all))
+	out := make([]model.RunSpan, len(all))
 	for i, r := range all {
 		out[i] = r.span
 	}
@@ -271,7 +270,7 @@ func runSpans(ctx context.Context, q querier, from time.Time, written map[model.
 
 // heldSpan is a slot span with the host it was held on.
 type heldSpan struct {
-	stats.ClassSpan
+	model.ClassSpan
 	host string
 }
 
@@ -298,7 +297,7 @@ func heldSpans(ctx context.Context, q querier, from time.Time, written map[model
 			return r, err
 		}
 		r.task = model.TaskID(task)
-		r.span.Class, r.span.Start, r.span.End = stats.SlotClass(class), fromDB(r.at.start), fromDB(en)
+		r.span.Class, r.span.Start, r.span.End = model.SlotClass(class), fromDB(r.at.start), fromDB(en)
 		return r, nil
 	})
 	if err != nil {
@@ -333,38 +332,38 @@ func heldSpans(ctx context.Context, q querier, from time.Time, written map[model
 
 // SlotClassHourly returns the held slot-seconds of the hours from the hour of from up to to, by hour, project and
 // class (SCENARIOS SF-33).
-func (s *Store) SlotClassHourly(ctx context.Context, from, to time.Time) ([]stats.ClassHour, error) {
+func (s *Store) SlotClassHourly(ctx context.Context, from, to time.Time) ([]model.ClassHour, error) {
 	return slotClassHourly(ctx, s.db, `hour >= ? AND hour < ?`, toDB(from.Truncate(time.Hour)), toDB(to))
 }
 
 // slotClassHourly reads the slot class hours that match where, in hour, project and class order.
-func slotClassHourly(ctx context.Context, q querier, where string, args ...any) ([]stats.ClassHour, error) {
+func slotClassHourly(ctx context.Context, q querier, where string, args ...any) ([]model.ClassHour, error) {
 	rows, err := q.QueryContext(ctx, `SELECT hour, project, class, busy_seconds FROM slot_class_hourly
 		WHERE `+where+` ORDER BY hour, project, class`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the slot class hours: %w", err)
 	}
-	return scanAll(rows, func(sc scanner) (stats.ClassHour, error) {
+	return scanAll(rows, func(sc scanner) (model.ClassHour, error) {
 		var (
-			r     stats.ClassHour
+			r     model.ClassHour
 			h     int64
 			class string
 		)
 		err := sc.Scan(&h, &r.Project, &class, &r.Busy)
-		r.Hour, r.Class = fromDB(h), stats.SlotClass(class)
+		r.Hour, r.Class = fromDB(h), model.SlotClass(class)
 		return r, err
 	})
 }
 
 // SlotHourly returns the slot occupancy of the hours from the hour of from up to to, by hour and host.
-func (s *Store) SlotHourly(ctx context.Context, from, to time.Time) ([]stats.SlotHour, error) {
+func (s *Store) SlotHourly(ctx context.Context, from, to time.Time) ([]model.SlotHour, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT hour, host, busy_seconds, available_seconds, unreachable_seconds,
 		peak_workers FROM slot_hourly WHERE hour >= ? AND hour < ? ORDER BY hour, host`, toDB(from.Truncate(time.Hour)), toDB(to))
 	if err != nil {
 		return nil, fmt.Errorf("store: read the slot hours: %w", err)
 	}
-	return scanAll(rows, func(sc scanner) (stats.SlotHour, error) {
-		var r stats.SlotHour
+	return scanAll(rows, func(sc scanner) (model.SlotHour, error) {
+		var r model.SlotHour
 		var h int64
 		err := sc.Scan(&h, &r.Host, &r.Busy, &r.Available, &r.Unreachable, &r.Peak)
 		r.Hour = fromDB(h)

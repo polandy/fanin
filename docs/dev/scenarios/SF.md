@@ -1,24 +1,24 @@
 ## 46. Stats facts
 
 **SF-1**
-- `stats.Derive` turns one task's events, its runs and its ledger rows into one `task_facts` row and one `run_facts`
+- `model.Derive` turns one task's events, its runs and its ledger rows into one `task_facts` row and one `run_facts`
   row per run, and reads no clock. `task_facts`: project, `created_at`, `first_started_at`, `first_gating_at`,
   `finished_at`, `outcome`, runs, nudges by kind, reviews, `first_review` verdict, real and artefact questions,
   `owner_wait_seconds` (real questions only, each answered question paired with the oldest open one), red gate
   verdicts, billable tokens, nudge-phase tokens, `usd_eq` and `zero_touch`.
-- Source: —. Test: `internal/stats/derive_test.go`. Mark: CHANGES (metrics M03).
+- Source: —. Test: `internal/model/stats_derive_test.go`. Mark: CHANGES (metrics M03).
 
 **SF-2**
 - A task ends `merged` (a `merged` event; `finished_at` is its time), `done` (state done without a merge), `failed`,
   `canceled`, or stays open with `finished_at` unset. A reopened task takes its last state. `zero_touch` is a merged
   task with no `worker_nudged`, no real question and exactly one run; artefact questions do not count.
-- Source: —. Test: `internal/stats/derive_test.go`. Mark: CHANGES (metrics M03).
+- Source: —. Test: `internal/model/stats_derive_test.go`. Mark: CHANGES (metrics M03).
 
 **SF-3**
 - `run_facts` carries host, normalised model (the one with the most billable tokens), start, end, run state and the
   billable tokens by phase (`implementation`, `fix`, `nudge`). `usd_eq` is the row sum and `null` when a ledger row
   of the run is unpriced, never 0.
-- Source: —. Test: `internal/stats/derive_test.go`. Mark: CHANGES (metrics M03).
+- Source: —. Test: `internal/model/stats_derive_test.go`. Mark: CHANGES (metrics M03).
 
 **SF-4**
 - Events written before `attrs` carry their reason in `detail`. The legacy parser reads a `worker_nudged` detail
@@ -26,13 +26,13 @@
   `real`, and a `review_posted`, `review_failed` or `review_timed_out` without a `review_result` as a review
   verdict. A fact row built from any parsed event has `legacy` set; attrs always win over the parser; an unknown
   nudge detail counts under `unknown`.
-- Source: —. Test: `internal/stats/legacy_test.go`. Mark: CHANGES (metrics M03).
+- Source: —. Test: `internal/model/stats_legacy_test.go`. Mark: CHANGES (metrics M03).
 
 **SF-5**
 - `UpdateStats` re-derives every task with an event after the watermark `last_seq`, and every task whose ledger rows
   changed since (marked in `stats_dirty`, as worker tokens are booked without an event), and moves the watermark to the
   last event read, in one write transaction (derived beforehand on a read snapshot, SF-35); it rebuilds instead (SF-6) when the stored `facts_version` differs from
-  `stats.FactsVersion`: the facts and the watermark commit together or not at all. A run that
+  `model.FactsVersion`: the facts and the watermark commit together or not at all. A run that
   stopped between an event and the watermark derives the same rows again. An unreadable event is an error and
   leaves facts and watermark as they were.
 - Source: —. Test: `internal/store/stats_test.go`. Mark: CHANGES (metrics M03).
@@ -40,7 +40,7 @@
 **SF-6**
 - `RebuildStats` recomputes the facts of every task that has events from the event log and the ledger and gives the
   same rows as the incremental update; facts of a task whose events are gone are kept. A stored
-  `facts_version` that differs from `stats.FactsVersion` (every database before the first update) makes
+  `facts_version` that differs from `model.FactsVersion` (every database before the first update) makes
   `UpdateStats` rebuild; at the current version it only updates.
 - Source: —. Test: `internal/store/stats_test.go`. Mark: CHANGES (metrics M03).
 
@@ -60,12 +60,12 @@
 - Source: —. Test: `internal/model/attrs_test.go`, `internal/model/event_test.go`. Mark: CHANGES (metrics M04).
 
 **SF-10**
-- `stats.SlotHours` gives busy, available and unreachable slot-seconds per hour and host, from the capacity timeline
+- `model.SlotHours` gives busy, available and unreachable slot-seconds per hour and host, from the capacity timeline
   and the run spans: a run over an hour boundary splits between the hours, a capacity change in the middle of an hour
   weights each part by its time, a capacity from before the window carries in, an open run lasts to the horizon and a
   host without a capacity event has no available time. Time in which a host is unreachable counts as available and
   is also listed as unreachable.
-- Source: —. Test: `internal/stats/slots_test.go`. Mark: CHANGES (metrics M04).
+- Source: —. Test: `internal/model/stats_slots_test.go`. Mark: CHANGES (metrics M04).
 
 **SF-11**
 - `UpdateStats` writes `slot_hourly` from the `capacity_changed` events and `run_facts`, up to the time of the last
@@ -82,12 +82,12 @@
   Mark: CHANGES (metrics M04).
 
 **SF-13**
-- `stats.Rollup` sums task facts, ledger rows and slot hours into hourly rows `(hour, project, metric, dimension, sum,
+- `model.Rollup` sums task facts, ledger rows and slot hours into hourly rows `(hour, project, metric, dimension, sum,
   count)`: `finished` by outcome, `zero_touch` (zero-touch merges over merges), `nudges` by kind, `questions` by class,
   `red_gates`, `tokens` by model (billable) and the slot metrics by host (`slot_busy`, `slot_available`,
   `slot_unreachable`, project empty). A task counts in the hour it finished and open tasks count nowhere; tokens and
   slot seconds count in the hour they were booked. It is pure: the same input gives the same rows.
-- Source: —. Test: `internal/stats/rollup_test.go`. Mark: CHANGES (metrics M06).
+- Source: —. Test: `internal/model/stats_rollup_test.go`. Mark: CHANGES (metrics M06).
 
 **SF-14**
 - `UpdateStats` writes `stats_hourly` in the transaction of the facts, from the hour a change can touch (the creation
@@ -110,7 +110,7 @@
 **SF-17**
 - `Store.PruneEvents(before)` (event retention, UI-R09) deletes only events at or below the stats watermark, only
   of tasks whose facts are final and older than `before` and whose events all lie below the watermark, never a
-  `capacity_changed` event, and nothing while the stored facts version differs from `stats.FactsVersion`. A rebuild
+  `capacity_changed` event, and nothing while the stored facts version differs from `model.FactsVersion`. A rebuild
   after pruning keeps the facts of the pruned tasks.
 - Source: —. Test: `internal/store/rollup_test.go`. Mark: CHANGES (metrics M06).
 
@@ -119,7 +119,7 @@
   `today` starts at 00:00 UTC and an empty range is `7d`. A merge exactly at `from` counts in the window before, one
   exactly at now in this one. An unknown range, metric, `by` or `bucket` is a 400 that names the parameter and the
   valid values, and the store is not read.
-- Source: —. Test: `internal/stats/query_test.go`, `internal/store/statsquery_test.go`,
+- Source: —. Test: `internal/model/stats_query_test.go`, `internal/store/statsquery_test.go`,
   `internal/api/stats_query_route_test.go`. Mark: CHANGES (metrics M07).
 
 **SF-19**
@@ -128,26 +128,26 @@
   real owner questions, red CI ratio and slot utilisation, each with samples, coverage and, beside tokens, the USD
   list-price equivalent (null when a row is unpriced). A ratio, percentile or mean without samples is null, a count
   is 0. An unreadable store is a 500, never an empty answer. Responses match the OpenAPI schemas.
-- Source: —. Test: `internal/stats/query_test.go`, `internal/api/stats_query_route_test.go`. Mark: CHANGES
+- Source: —. Test: `internal/model/stats_query_test.go`, `internal/api/stats_query_route_test.go`. Mark: CHANGES
   (metrics M07).
 
 **SF-20**
 - `GET /api/v1/stats/series` answers one metric per hour for ranges up to `2d` and `today`, per UTC day for `7d`
   and `30d`. Buckets are UTC-aligned, the first one clipped to the window, and the counts add up to the summary's.
-- Source: —. Test: `internal/stats/query_test.go`, `internal/api/stats_query_route_test.go`. Mark: CHANGES
+- Source: —. Test: `internal/model/stats_query_test.go`, `internal/api/stats_query_route_test.go`. Mark: CHANGES
   (metrics M07).
 
 **SF-21**
 - `GET /api/v1/stats/breakdown` splits a metric by `project` (every metric but slot utilisation, any range), `host`
   (slot utilisation) or `model` (tokens), sorted by key. A project with finished tasks but no merge shows merged 0.
-- Source: —. Test: `internal/stats/query_test.go`, `internal/api/stats_query_route_test.go`. Mark: CHANGES
+- Source: —. Test: `internal/model/stats_query_test.go`, `internal/api/stats_query_route_test.go`. Mark: CHANGES
   (metrics M07).
 
 **SF-22**
 - `GET /api/v1/stats/tasks` lists the tasks behind a metric, worst first, with their page link (`/#/task/<id>`);
   their samples add up to the metric's. `bucket` (the RFC 3339 start of a series bucket) narrows it to that bucket.
   Ledger rows without a task form one row without an ID; slot utilisation has no drill-down (400).
-- Source: —. Test: `internal/stats/query_test.go`, `internal/api/stats_query_route_test.go`. Mark: CHANGES
+- Source: —. Test: `internal/model/stats_query_test.go`, `internal/api/stats_query_route_test.go`. Mark: CHANGES
   (metrics M07).
 
 **SF-23**
@@ -158,11 +158,11 @@
   (metrics M07).
 
 **SF-24**
-- `stats.DefaultTargets` holds the owner's initial targets (2026-12-02): cycle p50 at most 45 min, p85 at most 2 h,
+- `model.DefaultTargets` holds the owner's initial targets (2026-12-02): cycle p50 at most 45 min, p85 at most 2 h,
   first-review ready ratio at least 0.60, zero-touch ratio at least 0.40, tokens per merge at most 1.5M, red CI ratio
   at most 0.10, slot utilisation 0.35 to 0.80; regression: 20 % worse than the previous window with at least 20
   samples.
-- Source: —. Test: `internal/stats/targets_test.go`. Mark: CHANGES (metrics M08).
+- Source: —. Test: `internal/model/stats_targets_test.go`. Mark: CHANGES (metrics M08).
 
 **SF-25**
 - `Targets.Assess` gives a measure a status: `too_little_data` when the value is missing or has fewer samples than
@@ -170,13 +170,13 @@
   direction by more than `relative` against the previous window (which also needs `min_sample` samples), else `ok`.
   A value exactly on the target or exactly at the threshold is not a miss and not a regression. A measure without a
   target is judged by regression alone; slot utilisation has a band and no regression direction.
-- Source: —. Test: `internal/stats/targets_test.go`. Mark: CHANGES (metrics M08).
+- Source: —. Test: `internal/model/stats_targets_test.go`. Mark: CHANGES (metrics M08).
 
 **SF-26**
 - The service level expectation of cycle time p85: `Targets.SLE` answers the target, the observed p85, the share of
   merged tasks of the window that merged within the target, the sample count and whether the expectation is met
   (observed p85 at most the target). Without a p85 target or without samples `met` is null.
-- Source: —. Test: `internal/stats/targets_test.go`. Mark: CHANGES (metrics M08).
+- Source: —. Test: `internal/model/stats_targets_test.go`. Mark: CHANGES (metrics M08).
 
 **SF-27**
 - `fanin.yaml` takes `stats.targets.<measure>` as `{min, max}` (cycle times as durations such as `45m`, the others as
@@ -194,19 +194,19 @@
   The wait ends at the task's next state change (running, a park, a cancel); its seconds add to
   `return_slot_wait_seconds` and the wait to `slot_waits`. A repeat inside an open wait (after a restart) counts once;
   a task that never waits has zero.
-- Source: —. Test: `internal/sched/slots_gating_test.go`, `internal/stats/derive_test.go`. Mark: CHANGES (#620).
+- Source: —. Test: `internal/sched/slots_gating_test.go`, `internal/model/stats_derive_test.go`. Mark: CHANGES (#620).
 
 **SF-30**
 - The facts of a task carry its seconds in `running` (`working_seconds`) and in `gating` (`gating_seconds`), its
   queued seconds from creation to the first run start (`queued_seconds`) and, when merged, the seconds from its first
   `done_pr` report to the merge (`pr_open_seconds`). Only closed stretches count, so the same events give the same facts.
-- Source: —. Test: `internal/stats/derive_test.go`. Mark: CHANGES (#620).
+- Source: —. Test: `internal/model/stats_derive_test.go`. Mark: CHANGES (#620).
 
 **SF-31**
 - The scheduler appends `queue_waiting` (attr `kind`, a wait kind) when the dominant reason a queued task waits
   changes, paused projects included; the same kind again appends nothing. The derivation sums each queued stretch into
   `queued_by_kind` under the kind last named; a repeat of the same kind changes nothing.
-- Source: —. Test: `internal/sched/queue_wait_test.go`, `internal/stats/derive_test.go`. Mark: CHANGES (#620).
+- Source: —. Test: `internal/sched/queue_wait_test.go`, `internal/model/stats_derive_test.go`. Mark: CHANGES (#620).
 
 **SF-32**
 - A run holds a slot exactly as `model.HoldsSlot` says, from the task and run states of the log (run states from the
@@ -214,20 +214,20 @@
   task, `gate_return` when it opens on a return from gating, else the run's earlier class, else `fresh`. Busy time of
   `slot_hourly` is held time, so a run in `gating` or waiting on the owner adds none; `peak_workers` is the most live
   runs of a host at once in the hour. A rebuild gives the same rows and facts as the incremental update.
-- Source: —. Test: `internal/stats/derive_test.go`, `internal/stats/slots_test.go`, `internal/store/slots_test.go`.
+- Source: —. Test: `internal/model/stats_derive_test.go`, `internal/model/stats_slots_test.go`, `internal/store/slots_test.go`.
   Mark: CHANGES (#620).
 
 **SF-33**
 - `slot_class_hourly(hour, project, class, busy_seconds)` holds the held slot-seconds per project and class; the
   rollup sums them as `slot_held` with the class as dimension, and compaction deletes them with `slot_hourly`.
-- Source: —. Test: `internal/stats/slots_test.go`, `internal/stats/rollup_test.go`. Mark: CHANGES (#620).
+- Source: —. Test: `internal/model/stats_slots_test.go`, `internal/model/stats_rollup_test.go`. Mark: CHANGES (#620).
 
 **SF-34**
 - The stats API answers `return_slot_wait_p50`/`p85` (tasks that waited), `pr_open_time_p50`/`p85` (merged tasks
   with a PR), `queued_wait` (mean queued seconds of started tasks, `by=kind` the mean per kind), `conflict_nudges_per_merge`,
   `slot_occupancy` (mean slots held, `by=project` or `class`) and `peak_workers` (`by=host`). A metric without a sample
   is null, not 0; the project filter narrows all but `peak_workers`.
-- Source: —. Test: `internal/stats/query_test.go`, `internal/api/stats_query_route_test.go`. Mark: CHANGES (#620).
+- Source: —. Test: `internal/model/stats_query_test.go`, `internal/api/stats_query_route_test.go`. Mark: CHANGES (#620).
 
 **SF-35**
 - `UpdateStats` and `RebuildStats` derive on a query-only connection in one read snapshot and take the write
@@ -259,13 +259,13 @@
   is refused); `GET /api/v1/stats/markers` lists them oldest first, `GET /api/v1/stats/series` carries those in its
   range. The compare windows have equal length and meet at the marker; a young marker shrinks both; a marker at or
   after now has no after side.
-- Source: —. Test: `internal/stats/marker_test.go`, `internal/store/statsmarkers_test.go`, `internal/api/stats_marker_route_test.go`. Mark: CHANGES (metrics M12).
+- Source: —. Test: `internal/model/stats_marker_test.go`, `internal/store/statsmarkers_test.go`, `internal/api/stats_marker_route_test.go`. Mark: CHANGES (metrics M12).
 
 **SF-39**
 - `GET /api/v1/stats/compare?marker=&window=` answers each measure before and after the marker with the sample sizes,
   the change, `too_little_data` below the minimum sample on either side, and the project mix. A bad window is a 400,
   an unknown marker a 404.
-- Source: —. Test: `internal/stats/marker_test.go`, `internal/api/stats_marker_route_test.go`. Mark: CHANGES (metrics M12).
+- Source: —. Test: `internal/model/stats_marker_test.go`, `internal/api/stats_marker_route_test.go`. Mark: CHANGES (metrics M12).
 
 **SF-40**
 - fanind records a release marker at start for a new version and commit, and none when the newest release marker
@@ -284,4 +284,4 @@
   free PR lane existed in the window; per project the gross window, the part not covered by other ready work, and
   both over the parents whose head did not change. A parent merged outside fanin or without a green verdict has no
   window; a multi-parent child has a row per parent; an unreadable event row is an error, never a zero.
-- Source: —. Test: `internal/stats/afterwindow_test.go`, `internal/store/afterwindow_test.go`, `internal/api/stats_afterwindow_test.go`, `cmd/fanin/cmd_stats_afterwindows_test.go`. Mark: CHANGES (metrics M12).
+- Source: —. Test: `internal/model/stats_afterwindow_test.go`, `internal/store/afterwindow_test.go`, `internal/api/stats_afterwindow_test.go`, `cmd/fanin/cmd_stats_afterwindows_test.go`. Mark: CHANGES (metrics M12).

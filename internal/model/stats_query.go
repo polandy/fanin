@@ -1,12 +1,10 @@
-package stats
+package model
 
 import (
 	"fmt"
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/polandy/fanin/internal/model"
 )
 
 // Measure is a figure of the stats API.
@@ -145,7 +143,7 @@ func ParseDimension(m Measure, s string) (Dimension, error) {
 
 // TokenRow is one ledger row as the queries read it.
 type TokenRow struct {
-	TaskID         model.TaskID
+	TaskID         TaskID
 	Project, Model string
 	At             time.Time
 	Billable       int64
@@ -155,7 +153,7 @@ type TokenRow struct {
 
 // CIRow is one stored PR check run.
 type CIRow struct {
-	TaskID  model.TaskID
+	TaskID  TaskID
 	Project string
 	At      time.Time
 	Red     bool
@@ -163,7 +161,7 @@ type CIRow struct {
 
 // InterventionRow is one owner_intervened event.
 type InterventionRow struct {
-	TaskID  model.TaskID
+	TaskID  TaskID
 	Project string
 	Kind    string
 	At      time.Time
@@ -300,7 +298,7 @@ var taskDefs = map[Measure]taskDef{
 	MeasureCycleP85: {include: isMerged, sample: cycle, agg: aggP85},
 	MeasureLeadP50:  {include: isMerged, sample: lead, agg: aggP50},
 	MeasureFirstReview: {include: func(f TaskFacts) bool { return f.FirstReview.Valid() },
-		sample: func(f TaskFacts) (float64, bool) { return flag(f.FirstReview == model.ReviewReady), true }, agg: aggMean},
+		sample: func(f TaskFacts) (float64, bool) { return flag(f.FirstReview == ReviewReady), true }, agg: aggMean},
 	MeasureZeroTouch: {include: isMerged, sample: func(f TaskFacts) (float64, bool) { return flag(f.ZeroTouch), true },
 		agg: aggMean},
 	MeasureRunsPerMerge: {include: isMerged, sample: func(f TaskFacts) (float64, bool) { return float64(f.Runs), true },
@@ -316,7 +314,7 @@ var taskDefs = map[Measure]taskDef{
 	MeasureQueuedWait: {include: hasStarted,
 		sample: func(f TaskFacts) (float64, bool) { return float64(f.QueuedSeconds), true }, agg: aggMean},
 	MeasureConflictNudges: {include: isMerged,
-		sample: func(f TaskFacts) (float64, bool) { return float64(f.Nudges[string(model.NudgeKindConflict)]), true },
+		sample: func(f TaskFacts) (float64, bool) { return float64(f.Nudges[string(NudgeKindConflict)]), true },
 		agg:    aggMean},
 }
 

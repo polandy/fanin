@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/stats"
 )
 
 const eventColumns = `seq, type, project, task_id, run_id, at, detail, from_state, to_state, actor, attrs`
@@ -31,7 +30,7 @@ func (s *Store) StatsState(ctx context.Context) (lastSeq int64, version int, err
 }
 
 // UpdateStats re-derives the facts of every task with an event after the watermark and moves the watermark
-// (SCENARIOS SF-5). A facts version other than stats.FactsVersion rebuilds all facts instead. It derives on a
+// (SCENARIOS SF-5). A facts version other than model.FactsVersion rebuilds all facts instead. It derives on a
 // read snapshot and writes the rows in one short transaction, so it never holds the write connection while it
 // derives (SF-35).
 func (s *Store) UpdateStats(ctx context.Context) (StatsResult, error) {
@@ -66,8 +65,8 @@ func usdFromDB(v sql.NullFloat64) *float64 {
 }
 
 // statsInput reads the fix-lane mark, the events up to upTo, the runs and the ledger rows of one task.
-func statsInput(ctx context.Context, q querier, id model.TaskID, upTo int64) (stats.Input, error) {
-	in := stats.Input{Task: id}
+func statsInput(ctx context.Context, q querier, id model.TaskID, upTo int64) (model.Input, error) {
+	in := model.Input{Task: id}
 	var fixLane int64
 	err := q.QueryRowContext(ctx, `SELECT fix_lane FROM tasks WHERE id = ?`, string(id)).Scan(&fixLane)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -91,7 +90,7 @@ func statsInput(ctx context.Context, q querier, id model.TaskID, upTo int64) (st
 		return in, fmt.Errorf("store: read the runs of task %q: %w", id, err)
 	}
 	for _, r := range runs {
-		in.Runs = append(in.Runs, stats.RunInfo{ID: r.ID, Host: r.Worker.Host, State: r.State, StartedAt: r.StartedAt,
+		in.Runs = append(in.Runs, model.RunInfo{ID: r.ID, Host: r.Worker.Host, State: r.State, StartedAt: r.StartedAt,
 			EndedAt: r.EndedAt})
 	}
 	rows, err = q.QueryContext(ctx, ledgerRowSQL+` WHERE task_id = ? ORDER BY id`, string(id))
@@ -103,7 +102,7 @@ func statsInput(ctx context.Context, q querier, id model.TaskID, upTo int64) (st
 		return in, fmt.Errorf("store: read the ledger of task %q: %w", id, err)
 	}
 	for _, r := range ledger {
-		in.Ledger = append(in.Ledger, stats.LedgerRow{RunID: model.RunID(r.runID), Phase: r.phase, Model: r.model,
+		in.Ledger = append(in.Ledger, model.LedgerRow{RunID: model.RunID(r.runID), Phase: r.phase, Model: r.model,
 			Count: r.count, USD: usdFromDB(r.usd)})
 	}
 	return in, nil
@@ -114,9 +113,9 @@ const taskFactsSQL = `SELECT task_id, project, created_at, first_started_at, fir
 	nudge_tokens, usd_eq, zero_touch, legacy, facts_version, working_seconds, gating_seconds, return_slot_wait_seconds,
 	slot_waits, queued_seconds, queued_by_kind, pr_opened_at, pr_open_seconds FROM task_facts`
 
-func scanTaskFacts(sc scanner) (stats.TaskFacts, error) {
+func scanTaskFacts(sc scanner) (model.TaskFacts, error) {
 	var (
-		f                                  stats.TaskFacts
+		f                                  model.TaskFacts
 		id, outcome, nudges, review, kinds string
 		created, started, gating, finished int64
 		prOpened                           int64
@@ -127,19 +126,19 @@ func scanTaskFacts(sc scanner) (stats.TaskFacts, error) {
 		&review, &f.RealQuestions, &f.ArtefactQuestions, &f.OwnerWaitSeconds, &f.RedGates, &f.BillableTokens,
 		&f.NudgeTokens, &usd, &zero, &legacy, &f.Version, &f.WorkingSeconds, &f.GatingSeconds, &f.ReturnSlotWaitSeconds,
 		&f.SlotWaits, &f.QueuedSeconds, &kinds, &prOpened, &f.PROpenSeconds); err != nil {
-		return stats.TaskFacts{}, err
+		return model.TaskFacts{}, err
 	}
-	f.TaskID, f.Outcome, f.FirstReview = model.TaskID(id), stats.Outcome(outcome), model.ReviewVerdict(review)
+	f.TaskID, f.Outcome, f.FirstReview = model.TaskID(id), model.Outcome(outcome), model.ReviewVerdict(review)
 	f.CreatedAt, f.FirstStartedAt, f.FirstGatingAt, f.FinishedAt = fromDB(created), fromDB(started), fromDB(gating),
 		fromDB(finished)
 	if err := json.Unmarshal([]byte(nudges), &f.Nudges); err != nil {
-		return stats.TaskFacts{}, corrupt("task_facts", id, err)
+		return model.TaskFacts{}, corrupt("task_facts", id, err)
 	}
 	if len(f.Nudges) == 0 {
 		f.Nudges = nil
 	}
 	if err := json.Unmarshal([]byte(kinds), &f.QueuedByKind); err != nil {
-		return stats.TaskFacts{}, corrupt("task_facts", id, err)
+		return model.TaskFacts{}, corrupt("task_facts", id, err)
 	}
 	if len(f.QueuedByKind) == 0 {
 		f.QueuedByKind = nil
@@ -150,19 +149,19 @@ func scanTaskFacts(sc scanner) (stats.TaskFacts, error) {
 }
 
 // TaskFacts returns the facts of one task; false when there are none.
-func (s *Store) TaskFacts(ctx context.Context, id model.TaskID) (stats.TaskFacts, bool, error) {
+func (s *Store) TaskFacts(ctx context.Context, id model.TaskID) (model.TaskFacts, bool, error) {
 	f, err := scanTaskFacts(s.db.QueryRowContext(ctx, taskFactsSQL+` WHERE task_id = ?`, string(id)))
 	if errors.Is(err, sql.ErrNoRows) {
-		return stats.TaskFacts{}, false, nil
+		return model.TaskFacts{}, false, nil
 	}
 	if err != nil {
-		return stats.TaskFacts{}, false, fmt.Errorf("store: read the facts of task %q: %w", id, err)
+		return model.TaskFacts{}, false, fmt.Errorf("store: read the facts of task %q: %w", id, err)
 	}
 	return f, true, nil
 }
 
 // RunFacts returns the run facts of one task in run order.
-func (s *Store) RunFacts(ctx context.Context, task model.TaskID) ([]stats.RunFacts, error) {
+func (s *Store) RunFacts(ctx context.Context, task model.TaskID) ([]model.RunFacts, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT run_id, task_id, project, host, model, started_at, ended_at, state,
 		implementation_tokens, fix_tokens, nudge_tokens, billable_tokens, usd_eq, facts_version FROM run_facts
 		WHERE task_id = ? ORDER BY started_at, run_id`, string(task))
@@ -172,9 +171,9 @@ func (s *Store) RunFacts(ctx context.Context, task model.TaskID) ([]stats.RunFac
 	return scanAll(rows, scanRunFacts)
 }
 
-func scanRunFacts(sc scanner) (stats.RunFacts, error) {
+func scanRunFacts(sc scanner) (model.RunFacts, error) {
 	var (
-		r              stats.RunFacts
+		r              model.RunFacts
 		id, tk, state  string
 		started, ended int64
 		usd            sql.NullFloat64

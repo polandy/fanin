@@ -1,11 +1,9 @@
 // Package stats derives the per-task and per-run fact rows of the metrics layer from the event log and the token
 // ledger (SCENARIOS SF-1 to SF-4). It reads no clock and no store: the same input gives the same rows.
-package stats
+package model
 
 import (
 	"time"
-
-	"github.com/polandy/fanin/internal/model"
 )
 
 // FactsVersion is the version of the derivation; a stored version below it makes the facts be rebuilt at start.
@@ -21,16 +19,16 @@ type Outcome string
 const (
 	OutcomeOpen     Outcome = ""
 	OutcomeMerged   Outcome = "merged"
-	OutcomeDone     Outcome = Outcome(model.TaskDone)
-	OutcomeFailed   Outcome = Outcome(model.TaskFailed)
-	OutcomeCanceled Outcome = Outcome(model.TaskCanceled)
+	OutcomeDone     Outcome = Outcome(TaskDone)
+	OutcomeFailed   Outcome = Outcome(TaskFailed)
+	OutcomeCanceled Outcome = Outcome(TaskCanceled)
 )
 
 // Input is everything Derive reads about one task.
 type Input struct {
-	Task model.TaskID
+	Task TaskID
 	// Events are the task's events in sequence order.
-	Events []model.Event
+	Events []Event
 	// Runs are the task's runs; they give the host and the final state, which no event carries.
 	Runs []RunInfo
 	// Ledger are the token_usage rows of the task, with and without a run.
@@ -55,7 +53,7 @@ const (
 // AllSlotClasses lists every SlotClass.
 var AllSlotClasses = []SlotClass{ClassFresh, ClassGateReturn, ClassFixLane}
 
-// SlotSpan is a time a run held a slot (model.HoldsSlot); a zero End means it still does.
+// SlotSpan is a time a run held a slot (HoldsSlot); a zero End means it still does.
 type SlotSpan struct {
 	Class      SlotClass
 	Start, End time.Time
@@ -63,25 +61,25 @@ type SlotSpan struct {
 
 // RunInfo is the part of a run row the facts need.
 type RunInfo struct {
-	ID                 model.RunID
+	ID                 RunID
 	Host               string
-	State              model.RunState
+	State              RunState
 	StartedAt, EndedAt time.Time
 }
 
 // LedgerRow is one token_usage row.
 type LedgerRow struct {
-	RunID model.RunID
-	Phase model.Phase
+	RunID RunID
+	Phase Phase
 	Model string
-	Count model.TokenCount
+	Count TokenCount
 	// USD is the list-price equivalent; nil when the model had no price.
 	USD *float64
 }
 
 // TaskFacts is the derived row of one task.
 type TaskFacts struct {
-	TaskID  model.TaskID
+	TaskID  TaskID
 	Project string
 	// CreatedAt, FirstStartedAt, FirstGatingAt and FinishedAt are zero while unset.
 	CreatedAt, FirstStartedAt, FirstGatingAt, FinishedAt time.Time
@@ -91,7 +89,7 @@ type TaskFacts struct {
 	Nudges map[string]int
 	// Reviews counts the reviews that gave a verdict of ready or not_ready.
 	Reviews     int
-	FirstReview model.ReviewVerdict
+	FirstReview ReviewVerdict
 	// RealQuestions and ArtefactQuestions count the questions asked by class.
 	RealQuestions, ArtefactQuestions int
 	// OwnerWaitSeconds is the time real questions waited for an answer.
@@ -122,11 +120,11 @@ type TaskFacts struct {
 
 // RunFacts is the derived row of one run.
 type RunFacts struct {
-	RunID                      model.RunID
-	TaskID                     model.TaskID
+	RunID                      RunID
+	TaskID                     TaskID
 	Project, Host, Model       string
 	StartedAt, EndedAt         time.Time
-	State                      model.RunState
+	State                      RunState
 	Implementation, Fix, Nudge int64
 	BillableTokens             int64
 	USDEq                      *float64

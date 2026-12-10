@@ -41,7 +41,7 @@ func storeAllow(t *testing.T) []string {
 	return rule.Allow
 }
 
-// TestQL21StoreAllowListStaysStrict: QL-21.
+// TestQL21StoreAllowListStaysStrict: see SCENARIOS QL-21.
 func TestQL21StoreAllowListStaysStrict(t *testing.T) {
 	want := []string{
 		"$gostd",
@@ -55,7 +55,7 @@ func TestQL21StoreAllowListStaysStrict(t *testing.T) {
 	}
 }
 
-// TestQL22StatsPackageIsGone: QL-22.
+// TestQL22StatsPackageIsGone: see SCENARIOS QL-22.
 func TestQL22StatsPackageIsGone(t *testing.T) {
 	if _, err := os.Stat(statsDir); !os.IsNotExist(err) {
 		t.Errorf("%s still exists (err %v): derivation code lives in internal/model", statsDir, err)

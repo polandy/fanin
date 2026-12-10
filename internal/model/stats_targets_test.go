@@ -1,12 +1,10 @@
-package stats
+package model
 
 import (
 	"testing"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
-
-	"github.com/polandy/fanin/internal/model"
 )
 
 func val(v float64, samples int) Value { return Value{Value: &v, Samples: samples} }
@@ -91,7 +89,7 @@ func TestAssess(t *testing.T) {
 
 func TestSLE(t *testing.T) {
 	merged := func(id string, cycle time.Duration) TaskFacts {
-		return TaskFacts{TaskID: model.TaskID(id), Outcome: OutcomeMerged, FirstStartedAt: ago(cycle + time.Hour),
+		return TaskFacts{TaskID: TaskID(id), Outcome: OutcomeMerged, FirstStartedAt: ago(cycle + time.Hour),
 			FinishedAt: ago(time.Hour)}
 	}
 	sc := Window{From: ago(24 * time.Hour), To: queryNow}.Whole()
