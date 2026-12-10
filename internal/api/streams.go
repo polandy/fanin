@@ -48,7 +48,11 @@ func (s *Server) stream(next http.Handler) http.Handler {
 			<-s.slots
 			s.cfg.Streams.Closed()
 		}()
-		next.ServeHTTP(&deadlineWriter{ResponseWriter: w, clk: s.cfg.DeadlineClock, timeout: s.cfg.StreamWriteTimeout}, r)
+		dw := &deadlineWriter{ResponseWriter: w, clk: s.cfg.DeadlineClock, timeout: s.cfg.StreamWriteTimeout}
+		next.ServeHTTP(dw, r)
+		if err := dw.end(); err != nil {
+			s.cfg.Logger.Debug("stream end", "path", r.URL.Path, "err", err)
+		}
 	})
 }
 
@@ -81,6 +85,21 @@ func (d *deadlineWriter) FlushError() error {
 		return err
 	}
 	return http.NewResponseController(d.ResponseWriter).Flush()
+}
+
+// end flushes what the handler left under a deadline, then clears the deadline so a reused connection has none.
+func (d *deadlineWriter) end() error {
+	ferr := d.FlushError()
+	if errors.Is(ferr, http.ErrNotSupported) {
+		ferr = nil
+	}
+	cerr := http.NewResponseController(d.ResponseWriter).SetWriteDeadline(time.Time{})
+	if errors.Is(cerr, http.ErrNotSupported) {
+		cerr = nil
+	} else if cerr != nil {
+		cerr = fmt.Errorf("clear the stream write deadline: %w", cerr)
+	}
+	return errors.Join(ferr, cerr)
 }
 
 // Flush is FlushError for callers that only know http.Flusher.
