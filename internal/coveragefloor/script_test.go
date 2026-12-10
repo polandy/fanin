@@ -44,25 +44,18 @@ func run(t *testing.T, floors string) (int, string) {
 	return -1, ""
 }
 
-func TestCheckCoverageScript(t *testing.T) {
-	tests := []struct {
-		name   string
-		floors string
-		code   int
-		want   []string
-		absent []string
-	}{
-		{"QL-17_at_floor_passes", "internal/gate 80.0\n", 0, []string{"internal/gate 80.0%"}, []string{"raise"}},
-		{"QL-17_below_floor_fails", "internal/gate 80.1\n", 1, []string{"internal/gate", "below its floor 80.1%"}, nil},
-		{"QL-18_missing_package_line_fails", "internal/store 50.0\n", 1, []string{"internal/store", "no statements"}, nil},
-		{"QL-19_well_above_prints_raise_hint", "internal/gate 70.0\n", 0, []string{"raise the floor", "internal/gate"}, nil},
-		{"QL-19_exactly_one_above_prints_no_hint", "internal/gate 79.0\n", 0, nil, []string{"raise"}},
-		{"QL-17_one_failing_package_fails_all", "internal/gate 80.0\ninternal/sched 100.1\n", 1, []string{"internal/sched"}, nil},
-		{"QL-17_malformed_floor_line_is_an_error", "internal/gate eighty\n", 2, []string{"eighty"}, nil},
-		{"QL-17_comments_and_blank_lines_are_skipped", "# floors\n\ninternal/gate 80.0\n", 0, nil, nil},
-	}
+type scriptCase struct {
+	name   string
+	floors string
+	code   int
+	want   []string
+	absent []string
+}
+
+func runCases(t *testing.T, id string, tests []scriptCase) {
+	t.Helper()
 	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(id+"_"+tc.name, func(t *testing.T) {
 			code, out := run(t, tc.floors)
 			if code != tc.code {
 				t.Fatalf("exit = %d, want %d; output:\n%s", code, tc.code, out)
@@ -79,6 +72,35 @@ func TestCheckCoverageScript(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestFloorFails(t *testing.T) {
+	t.Run("QL-17_below_floor", func(t *testing.T) {
+		runCases(t, "x", []scriptCase{
+			{"at_floor_passes", "internal/gate 80.0\n", 0, []string{"internal/gate 80.0%"}, []string{"raise"}},
+			{"below_floor_fails", "internal/gate 80.1\n", 1, []string{"internal/gate", "below its floor 80.1%"}, nil},
+			{"one_failing_package_fails_all", "internal/gate 80.0\ninternal/sched 100.1\n", 1, []string{"internal/sched"}, nil},
+			{"malformed_floor_line_is_an_error", "internal/gate eighty\n", 2, []string{"eighty"}, nil},
+			{"comments_and_blank_lines_are_skipped", "# floors\n\ninternal/gate 80.0\n", 0, nil, nil},
+		})
+	})
+}
+
+func TestMissingPackageLine(t *testing.T) {
+	t.Run("QL-18_missing_package_line_fails", func(t *testing.T) {
+		runCases(t, "x", []scriptCase{
+			{"no_statements", "internal/store 50.0\n", 1, []string{"internal/store", "no statements"}, nil},
+		})
+	})
+}
+
+func TestRaiseHint(t *testing.T) {
+	t.Run("QL-19_well_above_prints_hint", func(t *testing.T) {
+		runCases(t, "x", []scriptCase{
+			{"two_above", "internal/gate 70.0\n", 0, []string{"raise the floor", "internal/gate"}, nil},
+			{"exactly_one_above_no_hint", "internal/gate 79.0\n", 0, nil, []string{"raise"}},
+		})
+	})
 }
 
 func TestCoverageFloorFile(t *testing.T) {
