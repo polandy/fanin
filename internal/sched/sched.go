@@ -94,6 +94,8 @@ type Deps struct {
 	Beat func()
 	// Stats, when set, receives the loop's stall numbers for /metrics (OB-11).
 	Stats *metrics.Loop
+	// Timings, when set, receives the loop's duration histograms and store row counts (SCENARIOS OB-31 to OB-36).
+	Timings *metrics.Timings
 	// Drain is fanind's drain switch; nil never drains (SCENARIOS RP-16).
 	Drain *drain.State
 	// Reap asks for a reaper pass at once (SCENARIOS SW-16); nil has none.
@@ -356,7 +358,7 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	// A stop wins over any work picked alongside it: no step runs on a cancelled ctx.
 	for ctx.Err() == nil {
 		changed, resumed := s.d.Store.Changed(), s.armDrainStart()
-		s.step(ctx)
+		s.timedStep(ctx)
 		if err := s.flushLoop(ctx); err != nil {
 			s.fail(ctx, err)
 		}
