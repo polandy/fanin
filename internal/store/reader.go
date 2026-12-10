@@ -57,6 +57,8 @@ type Reader interface {
 	Pauses(ctx context.Context) ([]Pause, error)
 	// Leases returns the daemon-owned activities in flight, oldest first (SCENARIOS DP-6).
 	Leases(ctx context.Context) ([]Lease, error)
+	// ArmedTimers returns every armed timer by due time (SCENARIOS BR-12).
+	ArmedTimers(ctx context.Context) ([]Timer, error)
 	// DeployDrain reads the deploy drain; on is false when none holds (SCENARIOS DP-19).
 	DeployDrain(ctx context.Context) (d DeployDrain, on bool, err error)
 	// RunsOf reads the runs of all the tasks by number in one read; a task without runs is absent.
