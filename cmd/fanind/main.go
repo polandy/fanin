@@ -268,11 +268,13 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
+	streams := &metrics.Streams{}
 	h, err := api.New(api.Config{Source: st, OwnerToken: token, QueueToken: queueToken, Clock: d.clock, Logger: log, Registry: reg,
 		Projects: projectsOf(live), Kinds: runKinds(live), ProjectInfo: projectInfo(live), Placement: placementOf(live), Fleet: fleet.New(fleet.Deps{Config: live, Runner: runnerOf(d), Clock: d.clock, Managed: managedAgents(st), Log: log}), Owner: svc, Intake: in, Milestones: ms,
 		VerifyInit: vinit, Webhooks: hooks, Reports: reports, Reload: reloadCommand{svc: reloader},
 		Verify: verifier, Ask: asker, Decide: decider, Decisions: svc, Stats: statsRebuilder{st: st},
-		StatsRead: st, AfterWindows: st, StatsMarkers: st, StatsTargets: statsTargetsOf(live), Metrics: metrics.Gate(prometheusOn(live), metrics.Handler(st, log, metrics.WithLoop(loop, d.clock), metrics.WithFacts(st), metrics.WithSuppressed(st.SuppressedCounts), metrics.WithDBSize(sizeWatch.Last))), ForgeTokens: forgeTokens(cfg, d.getenv), StoreProblems: sizeWatch.Problems, LoopProblems: d.loops.Problems,
+		StatsRead: st, AfterWindows: st, StatsMarkers: st, StatsTargets: statsTargetsOf(live), Metrics: metrics.Gate(prometheusOn(live), metrics.Handler(st, log, metrics.WithLoop(loop, d.clock), metrics.WithFacts(st), metrics.WithSuppressed(st.SuppressedCounts), metrics.WithDBSize(sizeWatch.Last), metrics.WithStreams(streams))), ForgeTokens: forgeTokens(cfg, d.getenv), StoreProblems: sizeWatch.Problems, LoopProblems: d.loops.Problems,
+		MaxStreams: cfg.API.MaxStreams, StreamWriteTimeout: cfg.API.StreamWriteTimeout.Std(), DeadlineClock: d.clock, Streams: streams,
 		PRLinks: prLinks(live), TrustedProxy: proxy, OIDC: oidc, Drain: d.drain, Reap: d.reap, ForgeLimits: parts.forges.rateLimits,
 		RunsDir: filepath.Join(filepath.Dir(cfg.Store), RunsDir), StateDir: filepath.Join(filepath.Dir(cfg.Store), StateDir)})
 	if err != nil {

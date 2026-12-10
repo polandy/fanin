@@ -295,6 +295,19 @@ routes answer 500); [verify](verify.md#evidence) defines the layout.
   hash. `http.Server.IdleTimeout` is `cmd/fanind` `IdleTimeout` (2 min). (UI-R08)
 - An idle stream gets `: keepalive` every `api.KeepAliveEvery` (25 s, from the injected clock).
 
+### Stream bounds (SCENARIOS AC-10..AC-12)
+
+- The SSE routes (`/api/v1/events`, `/api/v1/tasks/{id}/events`) and `GET /api/v1/wait` share one counting semaphore
+  of `api.max_streams` slots (default 32), taken after the token check. Over the cap the answer is 503 `busy` with
+  `Retry-After: 5` and a message naming `api.max_streams`. `fanin_api_streams_open` is the slots held,
+  `fanin_api_streams_refused_total` the refusals ([observability](observability.md)).
+- Before every write and flush the handler's writer sets
+  `http.NewResponseController(w).SetWriteDeadline(now + api.stream_write_timeout)` (default 30 s). `now` comes from
+  `Config.DeadlineClock`: fanind passes its clock; nil means `clock.Real`, as the connection compares the deadline
+  to the wall clock. A writer without deadlines (`http.ErrNotSupported`, a test recorder) is written without one.
+- A failed write, flush or deadline ends the handler; it gives its slot back on return, so a client that stops
+  reading holds a goroutine and the store at most one `stream_write_timeout`.
+
 ## Contract
 
 `docs/dev/openapi.yaml` (OpenAPI 3.0) is the contract of `/api/v1`: every route with its security scheme, request body,

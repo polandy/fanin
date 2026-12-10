@@ -135,6 +135,8 @@ type Config struct {
 	EventRate EventRate
 	// StoreBudget is the alarm on a growing database (SCENARIOS OB-28).
 	StoreBudget StoreBudget
+	// API bounds the SSE streams and waits (SCENARIOS AC-10, AC-11).
+	API API
 	// SelfDeploy triggers the deploy of fanind's own project after a merge; nil leaves it off (DP-8).
 	SelfDeploy *SelfDeploy
 	// lines maps each file (relative to Dir) to the line of every key in it, for the effective config.
