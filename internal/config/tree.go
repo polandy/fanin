@@ -70,6 +70,8 @@ const (
 	ruleGlob       = "glob-valid"
 	// ruleVerifyHost is a verify_run.host that is not the local host.
 	ruleVerifyHost = "verify-host-local"
+	// rulePreGoHost is a pre_go_check_host or pre_go_check_timeout without a pre_go_check.
+	rulePreGoHost = "pre-go-host-needs-check"
 	// ruleAllowRule is a permissions.allow entry that is no valid, non-blanket rule.
 	ruleAllowRule = "allow-rule"
 	// ruleProxyCIDR is a trusted_proxy cidr that does not parse or trusts every address.

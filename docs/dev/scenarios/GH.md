@@ -127,16 +127,15 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Given: a worker of a PR task whose PR is known (the run reported `done_pr` before, or the task names `pr`)
   reports `pushed`, e.g. after it pushed review fixes to that PR.
 - Then: the report is stored as `done_pr` for that PR and gated again; a `pushed` without a known PR keeps GH-16.
-  The red-PR nudges (`nudge-fix`, `nudge-review`, `nudge-conflict`, `nudge-regate`) ask for `done_pr` with this
-  PR's number.
+  The red-PR nudges ask for no report (GH-59).
 - Source: the journal (a task was blocked as pushed without a PR after a review nudge). Test:
-  `internal/report/report_test.go`, `internal/prompt/prompt_test.go`. Mark: CHANGES.
+  `internal/report/report_test.go`. Mark: CHANGES (GH-59).
 
 **GH-20**
 - Given: a gate that cannot reach a verdict: fanin's review failed on every attempt on one head, or a required
   status check nobody posts (GitHub `EXPECTED`) keeps the PR pending past the wait limit.
 - Then: the forge reads an `EXPECTED` status as a pending check marked expected; the wait limit ends RED with cause
-  `unposted`, `required check <name> never posted after <n> waits` (GitHub, nothing running: `never started on <sha>` after `required_wait`, GH-25; runs that ended in `startup_failure` are a forge outage instead, GH-56). The scheduler sets one `stop` hold on the
+  `unposted`, `required check <name> never posted after <n> waits` (GitHub, nothing running: `never started on <sha>` after `required_wait` is scoped to its PR instead, GH-59; runs that ended in `startup_failure` are a forge outage instead, GH-56). The scheduler sets one `stop` hold on the
   project (or reuses the active one) and moves the task to `needs_owner` with one question that names the cause
   and `fanin hold lift <id>`. No fresh worker of that project starts, not even one the one-open-PR cap lets through;
   other projects go on; more ticks ask no second question and set no second hold. The lift starts the project's
@@ -225,8 +224,8 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Then: the gate reads the required checks of the base branch (rulesets and branch protection, next to
   `gate.required_checks`; cached per project for 10 minutes; an unreadable answer is a gate error, never "none"). A
   required check absent on the head is PENDING `required checks not started`, never GREEN. After
-  `gate.github.required_wait` (default 15 m) without a run the gate ends RED `unposted` with `required check <name>
-  never started on <sha>` (`required checks <a>, <b> …` for more), which holds the project like GH-20. A merge the
+  `gate.github.required_wait` (default 15 m) without a run the gate ends RED `never_started` with `required check
+  <name> never started on <sha>` (`required checks <a>, <b> …` for more), which holds only that PR (GH-59). A merge the
   base branch policy refuses (`the base branch policy prohibits the merge`, `forge.ErrMergePolicy`) reads the gate
   again instead of going to `needs_owner`; a second refusal of the same head with the gate green asks the owner.
 - Source: owner addition 2026-12-04 (#211, head 6e3bbbb: GREEN, then `gh pr merge` refused by the base branch
@@ -522,3 +521,26 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   with the cause.
 - Source: owner task fanin-787 (2026-12-08: a branch red in `TestNoStateLiteralsOutsideModel` queued a fix task whose
   worker found main green). Test: `internal/sched/main_tests_test.go`. Mark: CHANGES (GH-21).
+
+**GH-59**
+- Given: a GitHub PR head on which a required check is absent after `gate.github.required_wait` while every workflow
+  run of the head has completed (none queued or in progress, none in `startup_failure`).
+- Then: the gate compares the head with the base. A head behind the base (a branch older than a CI change that
+  added the check) ends RED `behind` (`required check <name> never started on <sha>; the head is <n> commits behind
+  <base>: merge <base> into the branch and push`): the worker gets that hint as a fix nudge from the fix budget, and
+  no hold is set. A head current with the base ends RED `never_started`: the task goes to `needs_owner` with the
+  reason, no `stop` hold is set and the project's other tasks start and merge. An unreadable run list or base compare
+  is a gate error retried like any unreadable read, never a verdict.
+- Source: owner task fanin-442 (2026-12-10, follow-up to #434: a project stop hold for one old branch that lacked a
+  new CI workflow). Test: `internal/gate/required_test.go`, `internal/sched/never_started_test.go`. Mark: CHANGES
+  (GH-20, GH-27).
+
+**GH-60**
+- Given: a red PR nudge (`nudge-fix`, `nudge-review`, `nudge-verify`, `nudge-conflict`, `nudge-regate`) rendered for a worker.
+- Then: it asks only to push the fix to the PR branch; it never mentions `done_pr` or `fanin_report`.
+- Source: arch review E01. Test: `internal/prompt/prompt_test.go`. Mark: CHANGES (GH-18).
+
+**GH-61**
+- Given: a PR task whose worker was nudged and pushes a fix without any report.
+- Then: the head trigger (GH-39) gates the new head; no `result_reported` event is written for the fix round.
+- Source: arch review E01. Test: `internal/sched/head_gate_test.go`. Mark: NEW.

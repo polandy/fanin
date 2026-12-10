@@ -45,6 +45,8 @@ func (r *mergeRig) repairCount(id model.TaskID, reason string) int {
 func TestReconcileLoop(t *testing.T) {
 	t.Run("WD-8_an_unwritable_repair_record_of_a_stranded_gate_fails_the_step_and_is_retried", func(t *testing.T) {
 		r := strandedGate(t)
+		r.settled()
+		r.quiet()
 		r.unchecked.Store(true)
 		r.disarmTimers("a1", gateTimer)
 		r.fault("events", "INSERT")

@@ -1,7 +1,7 @@
 # Gate spec
 
 `internal/gate` reads a PR from its forge and answers GREEN, PENDING or RED with reasons, or an error. It decides
-nudges, readies and waits, never the merge: the forge's branch protection merges (concept D4). An unreadable
+nudges, readies and waits, never the merge: fanin merges through `Deps.Merger` ([ADR-0014](../adr/0014-fanin-merges-green-prs-itself.md)). An unreadable
 answer is an error wrapping `gate.ErrUnreadable`, never a verdict (SCENARIOS FP-6).
 
 ## Reads
@@ -70,9 +70,12 @@ On GitHub the required checks are also read from the forge (SCENARIOS GH-27): `f
 checks of the base branch's rulesets (`rules/branches/<b>`) and branch protection
 (`branches/<b>/protection/required_status_checks`; a 404 there is no protection). `forges.For` puts them after
 `gate.required_checks` in `Target.Required`, cached per project and base for 10 minutes. A failing read fails the
-gate read like any unreadable answer. A required check not started while nothing else runs ends RED `unposted`
+gate read like any unreadable answer. A required check not started while nothing else runs ends RED `never_started`
 after `gate.github.required_wait` (default 15 m), not after `max_waits`: `required check <name> never started on
-<sha>`, with `Result.Head` set; the pending result carries the head for it. While a workflow run of the head is
+<sha>`, with `Result.Head` set; the pending result carries the head for it. At that point the watcher compares the
+head with the base (`forge.BaseSync.BaseAhead`): a head that lacks base commits, such as a branch older than a CI
+change, ends RED `behind` instead (`…; the head is <n> commits behind <base>: merge <base> into the branch and
+push`). A reader without the compare or a compare that fails is an unreadable read, retried like one (GH-59). While a workflow run of the head is
 queued or in progress (`forge.RunReader`, `gh run list --commit`), `required_wait` does not apply, whatever
 the run's last update (GH-29). When nothing runs and runs of the head ended in `startup_failure`
 (`RunState.StartupFailed`), the forge could not start them: the read ends RED `forge_outage` at once (`forge CI
@@ -210,10 +213,30 @@ replacement (a wait cycle) rolls the transaction back and the scope question sta
 Every RED carries its cause (`gate.Cause`): `closed` (not open, or another base), `conflict`, `ci` (failed
 checks; on Gitea any other RED), `no_verify` and `verify` (the verify stage after CI, VF-10), `no_review` (a GitHub head without any review, every other check green), `review`
 (none with a verdict, or a failed one), `timeout` (a wait or poll limit) or `unposted` (a GitHub wait limit
-reached while a required check was never posted, GH-20) or `series` (MG-30) or `forge_outage` (runs of the head ended in `startup_failure`, GH-56). A conflict wins over failed checks. The scheduler picks the nudge by it.
+reached while a required check was never posted, GH-20) or `never_started` and `behind` (a required check absent
+after `required_wait` with nothing running, on a current head or one behind the base, GH-59) or `series` (MG-30) or `forge_outage` (runs of the head ended in `startup_failure`, GH-56). A conflict wins over failed checks. The scheduler picks the nudge by it.
 `Result.Also` lists the causes the reasons name besides `Cause`, in the order `conflict`, `ci`, `review`
 (GH-17); `Cause` is the first of them. A RED with one cause has none. A `ci` RED with no other cause whose failed
 checks are all named by the project's active ci hold parks the task on that hold instead of a nudge (GH-49).
+
+## Pre-go check on another host (SCENARIOS GT-13)
+
+`pre_go_check_host` (an ssh destination from the project file, never hard-coded) moves the pre-go check
+(`hook.PreGo`, see [sched](sched.md#pre-go-check-gt-8)) off the daemon host: no fetch and no worktree, one call
+`ssh -o BatchMode=yes -o ConnectTimeout=15 <host> <pre_go_check> '<branch>' '<head sha>'` through `runtime.Runner`, with
+no extra environment, so no secret reaches the command line. The timeout is `pre_go_check_timeout`, else
+`hook.PreGoTimeout` (30m); the `pre_go` lease follows it. The causes stay apart, none of them merges and each asks the owner
+(fail closed):
+
+| Cause | Error | Detected by |
+| --- | --- | --- |
+| host unreachable | `ErrPreGoUnreachable` | ssh exit 255; the message carries the ssh error |
+| timeout | `ErrPreGoTimeout` | `runtime.ErrTimeout`; the message names the limit |
+| check failed | `ErrPreGoFailed` | any other non-zero exit; the message carries the exit code and the last 3 output lines |
+| stale | `ErrPreGoStale` | the stdout line `FANIN_HEAD=<sha>` is missing or not the PR head the scheduler passed |
+
+The `FANIN_HEAD=` line is removed from the output that ends the ready line. A PR head that changed while the check
+ran is gated again, so a result for an older head never stands. `fanin doctor` row `pre-go-host` runs `ssh <host> true`.
 
 ## Never merge a stale head (SCENARIOS MG-29, MG-30)
 
@@ -261,7 +284,7 @@ timer is due; every turn counts.
 | Case | Timer | Limit | Then |
 |---|---|---|---|
 | Read failed | `gate_retry`, 60 s, doubling (60 s, 2, 4, 8 min) | 5 failed reads in a row | `gate unreachable` (`gate.ErrUnreachable`), no verdict, nobody nudged |
-| GitHub PENDING | `gate_wait` every 30 s (`gate.WatchInterval`) within a wait of `watch_timeout` | `max_waits` | RED `still <reason> after <n> waits`; with `Result.Unposted` and nothing running RED `unposted` `required check <name> never started on <sha>` after `required_wait` (GH-25); with a check running, `required check <name> never posted after <n> waits` (`required checks <a>, <b> …` for more) |
+| GitHub PENDING | `gate_wait` every 30 s (`gate.WatchInterval`) within a wait of `watch_timeout` | `max_waits` | RED `still <reason> after <n> waits`; with `Result.Unposted` and nothing running RED `never_started` `required check <name> never started on <sha>` after `required_wait`, RED `behind` when the head lacks base commits (GH-59); with a check running, `required check <name> never posted after <n> waits` (`required checks <a>, <b> …` for more) |
 | Forge network failure (refused, DNS, timeout, 5xx; `forge.ErrNetwork`) | `gate_retry`, 60 s, doubling, capped at 10 min (`gate.NetworkBackoffMax`); uses up no wait and no read error | `gate.network_outage` since the first failure in a row | `gate unreachable`, a retryable question with `retry gate` recommended (GH-57) |
 | GitHub verdict after a wait | `gate_settle`, `settle`, once | | the next read is final |
 | Gitea `no checks` | `gate_poll`, `poll_interval` | `noci_after_polls` | `NOCI` |

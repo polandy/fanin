@@ -340,25 +340,27 @@ func TestReportPushedWithKnownPR(t *testing.T) {
 			},
 			want: pushed},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			e := newEnv(t)
-			if tc.task.ID != "" {
-				e = newEnvTask(t, tc.task)
-			}
-			tc.setup(t, e)
-			if err := e.svc.Report(context.Background(), "r2", curToken, pushed); err != nil {
-				t.Fatalf("Report pushed: %v", err)
-			}
-			if diff := cmp.Diff(&tc.want, e.result(t, "r2")); diff != "" {
-				t.Errorf("result (-want +got):\n%s", diff)
-			}
-			evs := e.events(t, model.EventResultReported)
-			if got := evs[len(evs)-1].Detail; got != string(tc.want.Kind) {
-				t.Errorf("result_reported = %q, want %q", got, tc.want.Kind)
-			}
-		})
-	}
+	t.Run("GH-18_pushed_is_done_pr_for_a_known_PR", func(t *testing.T) {
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				e := newEnv(t)
+				if tc.task.ID != "" {
+					e = newEnvTask(t, tc.task)
+				}
+				tc.setup(t, e)
+				if err := e.svc.Report(context.Background(), "r2", curToken, pushed); err != nil {
+					t.Fatalf("Report pushed: %v", err)
+				}
+				if diff := cmp.Diff(&tc.want, e.result(t, "r2")); diff != "" {
+					t.Errorf("result (-want +got):\n%s", diff)
+				}
+				evs := e.events(t, model.EventResultReported)
+				if got := evs[len(evs)-1].Detail; got != string(tc.want.Kind) {
+					t.Errorf("result_reported = %q, want %q", got, tc.want.Kind)
+				}
+			})
+		}
+	})
 }
 
 func TestReportAnalysisKinds(t *testing.T) {

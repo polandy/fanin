@@ -76,6 +76,22 @@ func TestSpawnNetworkRetry(t *testing.T) {
 		}
 	})
 
+	t.Run("SP-32_a_dispatch_pass_during_the_backoff_leaves_the_task_queued", func(t *testing.T) {
+		h := newHarness(t, netConfig())
+		h.wt.errs = []error{errDNS}
+		h.start()
+		h.addTask(ownerTask("a1"))
+		h.until(func() bool {
+			_, ok := h.timers("a1")[TimerSpawnRetry]
+			return ok && h.task("a1").State == model.TaskQueued
+		})
+		h.addTask(ownerTask("a2"))
+		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
+		if got := h.task("a1").State; got != model.TaskQueued {
+			t.Errorf("a1 = %s, want %s while its spawn_retry timer is armed", got, model.TaskQueued)
+		}
+	})
+
 	t.Run("SP-32_an_outage_past_the_bound_asks_once_with_resume_recommended", func(t *testing.T) {
 		h := newHarness(t, netConfig())
 		h.withOwner()
