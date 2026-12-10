@@ -124,6 +124,21 @@ func TestConfigEffective(t *testing.T) {
 		}
 	})
 
+	// see SCENARIOS CH-44
+	t.Run("CH-44_validate_fails_on_a_timing_violation_naming_both_keys_and_the_fix", func(t *testing.T) {
+		dir := writeConfig(t, map[string]string{
+			"fanin.yaml":        "listen: 127.0.0.1:7420\nstore: fanin.db\nowner_token_env: FANIN_OWNER_TOKEN\n",
+			"forges.yaml":       "forges:\n  github:\n    kind: github\n    token_env: GH_TOKEN\n",
+			"worker-kinds.yaml": "kinds:\n  claude:\n    runtime: herdr\n",
+			"projects/a.yaml":   "path: /path/to/a\nhost: local\nforge: github\nstall_after: 50m\n",
+		})
+		code, stdout, stderr := runArgs(t, defaultRegistry, nil, cmdConfig, subValidate, dir)
+		out := stdout + stderr
+		if code == cli.ExitOK || !strings.Contains(out, "stall_after") || !strings.Contains(out, "worker_timeout") || !strings.Contains(out, "fix") {
+			t.Fatalf("code=%d out=%q, want a failure naming stall_after, worker_timeout and the fix", code, out)
+		}
+	})
+
 	t.Run("ST-4_usage_errors", func(t *testing.T) {
 		for _, args := range [][]string{
 			{cmdConfig}, {cmdConfig, "bogus"}, {cmdConfig, subValidate}, {cmdConfig, subEffective, projAlpha},
