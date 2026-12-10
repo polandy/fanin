@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -352,7 +353,7 @@ func TestReportRouteTakesTheAttachmentLimit(t *testing.T) {
 	if status, ack := e.postReport(t, string(body)); status != http.StatusOK {
 		t.Fatalf("status = %d (%+v), want 200 for %d files of %d bytes", status, ack, model.MaxAttachments, model.MaxResultFileBytes)
 	}
-	over := append(in.Attachments[:0:0], in.Attachments...)
+	over := slices.Clone(in.Attachments)
 	over[0].Content = bytes.Repeat([]byte{1}, MaxReportBodyBytes)
 	in.Attachments = over
 	if body, err = json.Marshal(in); err != nil {
