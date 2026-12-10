@@ -43,14 +43,14 @@ func verifyInitTask(id model.TaskID) model.Task {
 }
 
 func TestVerifyInitProvisioning(t *testing.T) {
-	t.Run("VF-24_the_setup_run_gets_the_skill_in_its_worktree_before_the_start", func(t *testing.T) {
+	t.Run("VF-24_VF-53_the_setup_run_gets_the_skills_in_its_worktree_before_the_start", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.skills = &fakeSkills{}
 		h.start()
 		h.addTask(verifyInitTask("a1"))
 		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
 		spec := h.startSpec(AgentName("a1", 1))
-		want := []string{spec.Worktree + " " + skills.CreateVerify}
+		want := []string{spec.Worktree + " " + skills.CreateVerify + "," + skills.CreateFormalVerification}
 		if diff := cmp.Diff(want, h.skills.(*fakeSkills).provisioned()); diff != "" {
 			t.Errorf("provisioned (-want +got):\n%s", diff)
 		}

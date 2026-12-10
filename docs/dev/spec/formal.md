@@ -140,3 +140,11 @@ within a bounded number of ticks.
 ## Coverage gaps today
 
 Only the config key is built. Open: FV-3 to FV-11 (parsers, runner, gate cause, task, guards).
+
+## Create skill
+
+fanin embeds `create-formal-verification-skill` (`internal/skills/create-formal-verification-skill/SKILL.md`,
+`go:embed`) and the scheduler provisions it next to `create-verify-skill` into the worktree of each `verify-init` run.
+It tells a worker to pick the strongest target, let the question pick the tool, verify the property once, generate
+`.claude/skills/formal-verify-<area>/` in the layout above and prove it with a scratch break that is caught and
+dropped (VF-53).

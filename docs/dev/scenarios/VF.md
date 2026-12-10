@@ -291,3 +291,12 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   outside path is `ErrUnreadable` and the message says the path is outside the evidence directory. The prompt says to
   list only saved evidence files, never those three.
 - Source: owner task fanin-798. Test: `internal/verify/agent_test.go`. Mark: CHANGES (new).
+
+**VF-53**
+- Given: the embedded `create-formal-verification-skill`, and a `verify-init` run.
+- Then: its text holds the six rule groups (strongest target; the question picks the tool; verify once in the real
+  repo; generate `formal-verify-<area>/` with SKILL.md and coverage.md in the format of `spec/formal.md`; prove it
+  with a scratch break that is caught and dropped, evidence on the PR; findings stay findings, honest scope, every
+  model element points to code). `Provision` writes it atomically and excludes it like the verify skills, a failure
+  matches `ErrProvision`, and the scheduler provisions it next to `create-verify-skill` in a `verify-init` run.
+- Source: issue #178. Test: `internal/skills/skills_test.go`, `internal/sched/verifyinit_test.go`. Mark: CHANGES (new).
