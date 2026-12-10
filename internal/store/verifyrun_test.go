@@ -14,7 +14,10 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-const vuHead3 = "head3"
+const (
+	vuHead3 = "head3"
+	vuHead2 = "head2"
+)
 
 func vuRun(t *testing.T, n int, evidence string, features ...model.FeatureResult) model.VerifyRun {
 	t.Helper()
@@ -94,7 +97,7 @@ func TestVU5VerifyRunListsNewestFirstAndBounded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if diff := cmp.Diff([]string{"head6", "head5", "head4", vuHead3, "head2", "head1"}, heads(all)); diff != "" {
+	if diff := cmp.Diff([]string{"head6", "head5", "head4", vuHead3, vuHead2, "head1"}, heads(all)); diff != "" {
 		t.Errorf("by project (-want +got):\n%s", diff)
 	}
 	for n := 7; n < model.VerifyRunsMax+10; n++ {

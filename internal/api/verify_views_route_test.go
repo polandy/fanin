@@ -26,6 +26,10 @@ import (
 
 const (
 	vvTask    = "t1"
+	vvLogin   = "login"
+	vvLoginGo = "web/login.go"
+	vvCapTxt  = "cap.txt"
+	vvPlain   = "text/plain; charset=utf-8"
 	vvLoginMD = "## User path\nOpen the page, log in.\n\n## Gotchas\n- needs a seeded user\n"
 )
 
@@ -38,8 +42,7 @@ type vvEnv struct {
 func newVVEnv(t *testing.T, withVerify bool) *vvEnv {
 	t.Helper()
 	g := viewtest.NewGit()
-	var e *env
-	e = newEnvConfig(t, func(c *Config) {
+	e := newEnvConfig(t, func(c *Config) {
 		vcfg := viewtest.Config(t.TempDir(), withVerify)
 		vcfg.Projects = append(vcfg.Projects, config.Project{Name: projGamma, Base: viewtest.Base, Path: t.TempDir()})
 		svc, err := verifyview.New(verifyview.Deps{Config: vcfg, Runner: g, Reader: c.Source})
@@ -55,8 +58,8 @@ func newVVEnv(t *testing.T, withVerify bool) *vvEnv {
 }
 
 func (e *vvEnv) baseMap() {
-	e.git.Base([]string{"web/login.go", "web/billing.go", "tools/x.go"}, map[string]string{
-		"login.md":   viewtest.Feature("login", []string{"web/login.go"}, vvLoginMD),
+	e.git.Base([]string{vvLoginGo, "web/billing.go", "tools/x.go"}, map[string]string{
+		"login.md":   viewtest.Feature("login", []string{vvLoginGo}, vvLoginMD),
 		"billing.md": viewtest.Feature("billing", []string{"web/billing.go"}, ""),
 	})
 }
@@ -127,7 +130,7 @@ func vvEvidence(t *testing.T, kinds map[string]verify.Kind, data map[string]stri
 			t.Fatal(err)
 		}
 		sum := sha256.Sum256([]byte(body))
-		files = append(files, verify.EvidenceFile{Name: name, Kind: kinds[name], Feature: "login", Bytes: int64(len(body)),
+		files = append(files, verify.EvidenceFile{Name: name, Kind: kinds[name], Feature: vvLogin, Bytes: int64(len(body)),
 			SHA256: hex.EncodeToString(sum[:])})
 	}
 	m, err := json.Marshal(map[string]any{"head": "h1", "files": files})
@@ -181,18 +184,18 @@ func TestVerifyTaskViewGoldenVU12(t *testing.T) {
 	t.Run("verified_with_evidence", func(t *testing.T) {
 		e := newVVEnv(t, true)
 		e.baseMap()
-		dir := vvEvidence(t, map[string]verify.Kind{"cap.txt": verify.KindTerminal, "shot.png": verify.KindScreenshot},
-			map[string]string{"cap.txt": "ok", "shot.png": "png"})
+		dir := vvEvidence(t, map[string]verify.Kind{vvCapTxt: verify.KindTerminal, "shot.png": verify.KindScreenshot},
+			map[string]string{vvCapTxt: "ok", "shot.png": "png"})
 		e.record(t, model.VerifyRun{RunID: "r1", Head: "h1", Verdict: model.VerifyPass, EvidenceDir: dir,
 			Features: []model.FeatureResult{vvFeat("login", model.FeaturePass)}})
-		e.diff("h1", "web/login.go\n")
+		e.diff("h1", vvLoginGo+"\n")
 		golden(t, "verify.task.verified", e.get(t, "/api/v1/tasks/t1/verify", http.StatusOK))
 	})
 	t.Run("skill_broken", func(t *testing.T) {
 		e := newVVEnv(t, true)
 		e.baseMap()
 		e.record(t, model.VerifyRun{RunID: "r1", Head: "h1", Verdict: model.VerifySkillBroken})
-		e.diff("h1", "web/login.go\n")
+		e.diff("h1", vvLoginGo+"\n")
 		golden(t, "verify.task.skill_broken", e.get(t, "/api/v1/tasks/t1/verify", http.StatusOK))
 	})
 	t.Run("bootstrap", func(t *testing.T) {
@@ -212,17 +215,17 @@ func TestVerifyTaskViewGoldenVU12(t *testing.T) {
 		e.baseMap()
 		e.record(t, model.VerifyRun{RunID: "r1", Head: "h1", Verdict: model.VerifyPass,
 			EvidenceDir: filepath.Join(t.TempDir(), "gone", "1"), Features: []model.FeatureResult{vvFeat("login", model.FeaturePass)}})
-		e.diff("h1", "web/login.go\n")
+		e.diff("h1", vvLoginGo+"\n")
 		golden(t, "verify.task.swept", e.get(t, "/api/v1/tasks/t1/verify", http.StatusOK))
 	})
 	t.Run("map_source_head", func(t *testing.T) {
 		e := newVVEnv(t, true)
 		e.baseMap()
-		e.git.Tree("h1", []string{"web/login.go"}, map[string]string{
-			"login.md": viewtest.Feature("login", []string{"web/login.go"}, vvLoginMD)})
+		e.git.Tree("h1", []string{vvLoginGo}, map[string]string{
+			"login.md": viewtest.Feature("login", []string{vvLoginGo}, vvLoginMD)})
 		e.record(t, model.VerifyRun{RunID: "r1", Head: "h1", Verdict: model.VerifyFail,
 			Features: []model.FeatureResult{vvFeat("login", model.FeatureFail)}})
-		e.diff("h1", "web/login.go\n"+viewtest.FeatureDir()+"/login.md\n")
+		e.diff("h1", vvLoginGo+"\n"+viewtest.FeatureDir()+"/login.md\n")
 		golden(t, "verify.task.map_head", e.get(t, "/api/v1/tasks/t1/verify", http.StatusOK))
 	})
 	t.Run("unknown_task_and_bad_id", func(t *testing.T) {

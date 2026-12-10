@@ -11,15 +11,20 @@ import (
 	"github.com/polandy/fanin/internal/verify"
 )
 
+const (
+	vvCapSh = "cap.sh"
+	vvPNG   = "image/png"
+)
+
 const vvEvidencePath = "/api/v1/verify/runs/r1/evidence/"
 
 // vvEvidenceEnv records run r1 with a terminal capture and a screenshot and returns the evidence directory.
 func vvEvidenceEnv(t *testing.T) (*vvEnv, string) {
 	t.Helper()
 	e := newVVEnv(t, true)
-	dir := vvEvidence(t, map[string]verify.Kind{"cap.txt": verify.KindTerminal, "shot.png": verify.KindScreenshot,
-		"page.html": verify.KindSideEffect, "cap.sh": verify.KindTerminal},
-		map[string]string{"cap.txt": "<b>ok</b>", "shot.png": "png-bytes", "page.html": "<script>1</script>", "cap.sh": "echo"})
+	dir := vvEvidence(t, map[string]verify.Kind{vvCapTxt: verify.KindTerminal, "shot.png": verify.KindScreenshot,
+		"page.html": verify.KindSideEffect, vvCapSh: verify.KindTerminal},
+		map[string]string{vvCapTxt: "<b>ok</b>", "shot.png": "png-bytes", "page.html": "<script>1</script>", vvCapSh: "echo"})
 	e.record(t, model.VerifyRun{RunID: "r1", Head: "h1", Verdict: model.VerifyPass, EvidenceDir: dir})
 	return e, dir
 }
@@ -28,9 +33,9 @@ func vvEvidenceEnv(t *testing.T) (*vvEnv, string) {
 func TestVerifyEvidenceServesListedFilesVU14(t *testing.T) {
 	e, _ := vvEvidenceEnv(t)
 	for _, tc := range []struct{ name, ct, body string }{
-		{"cap.txt", "text/plain; charset=utf-8", "<b>ok</b>"},
-		{"cap.sh", "text/plain; charset=utf-8", "echo"},
-		{"shot.png", "image/png", "png-bytes"},
+		{vvCapTxt, vvPlain, "<b>ok</b>"},
+		{vvCapSh, vvPlain, "echo"},
+		{"shot.png", vvPNG, "png-bytes"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			resp := e.do(t, http.MethodGet, vvEvidencePath+tc.name+"?attempt=1", ownerToken, nil)
@@ -46,12 +51,12 @@ func TestVerifyEvidenceServesListedFilesVU14(t *testing.T) {
 		})
 	}
 	t.Run("without_attempt_picks_the_newest", func(t *testing.T) {
-		if resp := e.do(t, http.MethodGet, vvEvidencePath+"cap.txt", ownerToken, nil); resp.StatusCode != http.StatusOK {
+		if resp := e.do(t, http.MethodGet, vvEvidencePath+vvCapTxt, ownerToken, nil); resp.StatusCode != http.StatusOK {
 			t.Errorf("status = %d, want 200", resp.StatusCode)
 		}
 	})
 	t.Run("needs_the_read_token", func(t *testing.T) {
-		if resp := e.do(t, http.MethodGet, vvEvidencePath+"cap.txt", "", nil); resp.StatusCode != http.StatusUnauthorized {
+		if resp := e.do(t, http.MethodGet, vvEvidencePath+vvCapTxt, "", nil); resp.StatusCode != http.StatusUnauthorized {
 			t.Errorf("status = %d, want 401", resp.StatusCode)
 		}
 	})
@@ -86,10 +91,10 @@ func TestVerifyEvidenceRefusalsVU15(t *testing.T) {
 		})
 	}
 	t.Run("sha256_mismatch", func(t *testing.T) {
-		if err := os.WriteFile(filepath.Join(dir, "cap.txt"), []byte("<b>no</b>"), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, vvCapTxt), []byte("<b>no</b>"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		resp := e.do(t, http.MethodGet, vvEvidencePath+"cap.txt", ownerToken, nil)
+		resp := e.do(t, http.MethodGet, vvEvidencePath+vvCapTxt, ownerToken, nil)
 		if resp.StatusCode != http.StatusInternalServerError || strings.Contains(string(resp.Body), "<b>no</b>") {
 			t.Errorf("status = %d body %q, want 500 without the changed content", resp.StatusCode, resp.Body)
 		}
@@ -127,7 +132,7 @@ func TestVerifyEvidenceRefusalsVU15(t *testing.T) {
 		if err := os.Rename(dir, dir+".swept"); err != nil {
 			t.Fatal(err)
 		}
-		resp := e.do(t, http.MethodGet, vvEvidencePath+"cap.txt", ownerToken, nil)
+		resp := e.do(t, http.MethodGet, vvEvidencePath+vvCapTxt, ownerToken, nil)
 		if resp.StatusCode != http.StatusNotFound || !strings.Contains(string(resp.Body), "evidence swept") {
 			t.Errorf("status = %d body %s, want 404 evidence swept", resp.StatusCode, resp.Body)
 		}

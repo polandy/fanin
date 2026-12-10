@@ -20,6 +20,11 @@ import (
 
 var t0 = time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
 
+const (
+	loginGo = "web/login.go"
+	loginMD = "login.md"
+)
+
 const featureBody = "Intro.\n\n## User path\nOpen the page, log in.\n\n## Gotchas\n- needs a seeded user\n- slow first load\n\n" +
 	"## Sub-features\n- reset\n- remember me\n"
 
@@ -102,8 +107,8 @@ func newRig(t *testing.T, withVerify bool) *rig {
 
 // baseMap scripts a base with two features and one unmapped code file.
 func (r *rig) baseMap() {
-	r.git.Base([]string{"web/login.go", "web/billing.go", "tools/x.go", "README.md"}, map[string]string{
-		"login.md":   viewtest.Feature("login", []string{"web/login.go"}, featureBody),
+	r.git.Base([]string{loginGo, "web/billing.go", "tools/x.go", "README.md"}, map[string]string{
+		loginMD:      viewtest.Feature("login", []string{loginGo}, featureBody),
 		"billing.md": viewtest.Feature("billing", []string{"web/billing.go"}, ""),
 	})
 }
@@ -156,7 +161,7 @@ func TestVU10UnmappedIsCapped(t *testing.T) {
 	for i := range wire.VerifyUnmappedShown + 5 {
 		files = append(files, fmt.Sprintf("misc/f%04d.go", i))
 	}
-	r.git.Base(files, map[string]string{"login.md": viewtest.Feature("login", []string{"web/**"}, "")})
+	r.git.Base(files, map[string]string{loginMD: viewtest.Feature("login", []string{"web/**"}, "")})
 	got, err := r.svc.Project(context.Background(), viewtest.Project)
 	if err != nil {
 		t.Fatal(err)
@@ -229,7 +234,7 @@ func TestVU12TaskView(t *testing.T) {
 		dir := evidenceDir(t, map[string]string{"cap.txt": "hello"},
 			`{"head":"h1","files":[{"name":"cap.txt","kind":"terminal","feature":"login","bytes":5,"sha256":"x"}]}`)
 		r.rd.runs = []model.VerifyRun{vrun(1, model.VerifyPass, dir, feat("login", model.FeaturePass))}
-		r.git.Out["diff --name-only "+viewtest.BaseSHA+"...h1"] = "web/login.go\n"
+		r.git.Out["diff --name-only "+viewtest.BaseSHA+"...h1"] = loginGo + "\n"
 		got, err := r.svc.Task(ctx, "t1")
 		if err != nil {
 			t.Fatal(err)
@@ -245,7 +250,7 @@ func TestVU12TaskView(t *testing.T) {
 		}
 		wantURL := "/api/v1/verify/runs/r1/evidence/cap.txt?attempt=1"
 		if len(got.Evidence.Files) != 1 || got.Evidence.Files[0].URL != wantURL ||
-			got.Evidence.Files[0].ContentType != "text/plain; charset=utf-8" {
+			got.Evidence.Files[0].ContentType != textPlain {
 			t.Errorf("evidence = %+v, want url %s", got.Evidence, wantURL)
 		}
 	})
@@ -268,8 +273,8 @@ func TestVU12TaskView(t *testing.T) {
 	t.Run("map_source_is_head_when_the_diff_changes_a_feature_file", func(t *testing.T) {
 		r := newRig(t, true)
 		r.baseMap()
-		r.git.Tree("h1", []string{"web/login.go", "web/new.go"}, map[string]string{
-			"login.md": viewtest.Feature("login", []string{"web/login.go", "web/new.go"}, ""),
+		r.git.Tree("h1", []string{loginGo, "web/new.go"}, map[string]string{
+			loginMD: viewtest.Feature("login", []string{loginGo, "web/new.go"}, ""),
 		})
 		r.rd.runs = []model.VerifyRun{vrun(1, model.VerifyFail, "", feat("login", model.FeatureFail))}
 		r.git.Out["diff --name-only "+viewtest.BaseSHA+"...h1"] = "web/new.go\n" + viewtest.FeatureDir() + "/login.md\n"
@@ -285,7 +290,7 @@ func TestVU12TaskView(t *testing.T) {
 		r := newRig(t, true)
 		r.baseMap()
 		r.rd.runs = []model.VerifyRun{vrun(1, model.VerifySkillBroken, "")}
-		r.git.Out["diff --name-only "+viewtest.BaseSHA+"...h1"] = "web/login.go\n"
+		r.git.Out["diff --name-only "+viewtest.BaseSHA+"...h1"] = loginGo + "\n"
 		got, err := r.svc.Task(ctx, "t1")
 		if err != nil || got.Verdict != "skill_broken" || len(got.Driven) != 0 {
 			t.Errorf("Task = %+v, %v; want skill_broken with nothing driven", got, err)
@@ -295,7 +300,7 @@ func TestVU12TaskView(t *testing.T) {
 		r := newRig(t, true)
 		r.baseMap()
 		r.rd.runs = []model.VerifyRun{vrun(1, model.VerifyPass, filepath.Join(t.TempDir(), "gone"))}
-		r.git.Out["diff --name-only "+viewtest.BaseSHA+"...h1"] = "web/login.go\n"
+		r.git.Out["diff --name-only "+viewtest.BaseSHA+"...h1"] = loginGo + "\n"
 		got, err := r.svc.Task(ctx, "t1")
 		if err != nil || !got.Evidence.Swept || len(got.Evidence.Files) != 0 {
 			t.Errorf("Task = %+v, %v; want swept evidence", got, err)
@@ -422,8 +427,8 @@ func TestVU18TreeCachedPerBaseSHA(t *testing.T) {
 	if n := r.git.Calls(ls); n != 1 {
 		t.Errorf("ls-tree ran %d times for one base commit, want 1", n)
 	}
-	r.git.Tree("b2b2b2", []string{"web/login.go"}, map[string]string{
-		"login.md": viewtest.Feature("login", []string{"web/login.go"}, ""),
+	r.git.Tree("b2b2b2", []string{loginGo}, map[string]string{
+		loginMD: viewtest.Feature("login", []string{loginGo}, ""),
 	})
 	r.git.Out["rev-parse --verify origin/main"] = "b2b2b2\n"
 	got, err := r.svc.Project(ctx, viewtest.Project)
@@ -477,8 +482,8 @@ func TestVU14ContentType(t *testing.T) {
 		want string
 		ok   bool
 	}{
-		{verify.KindTerminal, "cap.html", "text/plain; charset=utf-8", true},
-		{verify.KindTerminal, "cap", "text/plain; charset=utf-8", true},
+		{verify.KindTerminal, "cap.html", textPlain, true},
+		{verify.KindTerminal, "cap", textPlain, true},
 		{verify.KindScreenshot, "a.PNG", "image/png", true},
 		{verify.KindSideEffect, "out.json", "application/json", true},
 		{verify.KindSideEffect, "page.html", "", false},
