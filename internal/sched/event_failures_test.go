@@ -140,6 +140,7 @@ func TestPersistedEventFailures(t *testing.T) {
 	t.Run("RP-32_five_crashes_while_applying_an_event_quarantine_it_after_the_restart", func(t *testing.T) {
 		h, run := crashLoop(t, EventAttempts)
 		h.until(h.hasEvent(run.TaskID, model.EventQuarantined))
+		h.quiet()
 		if got := h.run(run.ID).State; got != model.RunStalled {
 			t.Errorf("run = %s, want stalled: the quarantined event is skipped, not applied", got)
 		}

@@ -63,14 +63,14 @@ func TestEventFailures(t *testing.T) {
 		}
 	})
 
-	t.Run("RP-33_clear_drops_the_row_in_both_forms", func(t *testing.T) {
+	t.Run("RP-33_cursor_save_and_clear_drop_the_row", func(t *testing.T) {
 		s := openStore(t, filepath.Join(t.TempDir(), "fanin.db"), clock.NewManual(t0))
 		for _, seq := range []int64{1, 2} {
 			if _, err := s.BumpEventAttempt(ctx, cursorAlpha, seq); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if err := s.ClearEventFailure(ctx, 1); err != nil {
+		if err := s.SaveEventCursors(ctx, map[string]int64{cursorAlpha: 1}); err != nil {
 			t.Fatal(err)
 		}
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.ClearEventFailure(ctx, 2) })
@@ -104,8 +104,8 @@ func TestEventFailures(t *testing.T) {
 		if err := s.RecordEventError(ctx, 1, "x"); err == nil {
 			t.Error("RecordEventError on a closed store = nil, want an error")
 		}
-		if err := s.ClearEventFailure(ctx, 1); err == nil {
-			t.Error("ClearEventFailure on a closed store = nil, want an error")
+		if err := s.SaveEventCursors(ctx, map[string]int64{cursorAlpha: 1}); err == nil {
+			t.Error("SaveEventCursors on a closed store = nil, want an error")
 		}
 		if err := s.ReleaseEventAttempt(ctx, 1); err == nil {
 			t.Error("ReleaseEventAttempt on a closed store = nil, want an error")

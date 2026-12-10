@@ -52,7 +52,7 @@ timer) is repaired then, not at the next `ReconcileEvery` (RP-15). Only an unrea
 - **Persisted attempts (RP-32..34).** The count lives in `event_failures` (`seq`, `project`, `attempts`,
   `last_error`), not in memory. Before it applies an event the scheduler commits `attempts + 1` in its own
   transaction (no signal), so a crash during the apply counts; if that write fails the step fails and the event is
-  not applied. A successful apply deletes the row (a failed delete only logs: the applied event must not run again); a failure stores its error. At the `EventAttempts`-th failure,
+  not applied. The save of the project cursor past an applied event deletes its row in the same transaction (no write of its own per event); a failure stores its error. At the `EventAttempts`-th failure,
   or on a start that finds more than `EventAttempts` attempts counted (every earlier one crashed), the event is
   quarantined and its row deleted in the same transaction. A stop by ctx or a drain hold gives its counted attempt
   back (RP-35): such an event never failed, so neither a hold retried every step nor a graceful shutdown consumes

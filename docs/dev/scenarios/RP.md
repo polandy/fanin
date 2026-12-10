@@ -225,7 +225,7 @@ again, no second worker is started, no second run exists.
 
 **RP-33**
 - Given: an event whose apply crashed fewer than `EventAttempts` times, then succeeds.
-- Then: its `event_failures` row is deleted after the apply and no `event_quarantined` event is written.
+- Then: its `event_failures` row is deleted with the save of the cursor past it and no `event_quarantined` event is written.
 - Source: arch review E38. Test: `internal/sched/event_failures_test.go`, `internal/store/eventfailures_test.go`. Mark: NEW.
 
 **RP-34**

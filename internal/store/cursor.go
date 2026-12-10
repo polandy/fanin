@@ -30,6 +30,9 @@ func (s *Store) SaveEventCursors(ctx context.Context, cursors map[string]int64) 
 			if err := t.SetEventCursor(ctx, project, seq); err != nil {
 				return err
 			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM event_failures WHERE project = ? AND seq <= ?`, project, seq); err != nil {
+				return fmt.Errorf("store: drop the failure counts of project %s up to event %d: %w", project, seq, err)
+			}
 		}
 		return nil
 	})
