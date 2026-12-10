@@ -4,10 +4,12 @@ GO_PKGS := $(patsubst %,./%/...,$(GO_DIRS))
 COVERAGE_MIN ?= 90
 COVERAGE_HEADROOM ?= 1.0
 COVERAGE_PKGS := internal/gate internal/sched internal/store internal/hook
+# Packages whose covered statements must not move between two runs (coverage-stable).
+COVERAGE_STABLE_PKGS := internal/sched
 COVERAGE_EXISTING := $(sort $(patsubst %/,%,$(dir $(wildcard $(addsuffix /*.go,$(COVERAGE_PKGS))))))
 
-.PHONY: ci fast ci-static ci-test ci-coverage ci-lint ci-checks check-ratchet build vet test test-shuffle coverage integration fmt-check shell-check script-test check-no-sleeps \
-	check-file-size docs-check skills-check claude-shared-check private-check private-check-history scenario-check vendor-check lint vuln schema-check workflow-lint api-breaking gen gen-check \
+.PHONY: ci fast ci-static ci-test ci-coverage ci-lint ci-checks check-ratchet build vet test test-shuffle check-test-shards coverage coverage-stable integration fmt-check shell-check script-test check-no-sleeps \
+	check-file-size docs-check skills-check claude-shared-check private-check private-check-history scenario-check vendor-check lint vuln schema-check workflow-lint api-breaking \
 	ui-unit ci-ui
 
 # The local CI mirror: green before every push.
@@ -18,8 +20,8 @@ fast: fmt-check vet lint
 ci-lint: fast
 ci-test: build test test-shuffle
 ci-coverage: coverage
-ci-checks: shell-check workflow-lint script-test ui-unit check-no-sleeps check-file-size docs-check skills-check claude-shared-check vendor-check \
-	check-ratchet vuln schema-check private-check private-check-history scenario-check api-breaking gen-check
+ci-checks: shell-check workflow-lint script-test ui-unit check-no-sleeps check-test-shards check-file-size docs-check skills-check claude-shared-check vendor-check \
+	check-ratchet vuln schema-check private-check private-check-history scenario-check api-breaking gen gen-check
 ci: fast ci-checks ci-test ci-coverage
 
 vendor-check:
@@ -57,14 +59,36 @@ INTEGRATION_TIMEOUT ?= 120
 test:
 	go test -race -count=1 $(RACE_GCFLAGS) $(GO_PKGS)
 
+# The shuffle run shards the packages in SHARDED_PKGS by test name, each shard under its own SHUFFLE_TIMEOUT.
+SHARDED_PKGS := ./internal/sched ./internal/owner
+SHUFFLE_SHARDS ?= 4
+SHUFFLE_PKGS = $(shell go list $(GO_PKGS) | grep -vxF "$$(go list $(SHARDED_PKGS))")
+
 test-shuffle:
-	scripts/check-test-time.sh $(SHUFFLE_TIMEOUT) $(TEST_TIME_WARN) go test -race -count=1 $(RACE_GCFLAGS) -shuffle=on -timeout=$(SHUFFLE_TIMEOUT)s $(GO_PKGS)
+	scripts/check-test-time.sh $(SHUFFLE_TIMEOUT) $(TEST_TIME_WARN) go test -race -count=1 $(RACE_GCFLAGS) -shuffle=on -timeout=$(SHUFFLE_TIMEOUT)s $(SHUFFLE_PKGS)
+	@for pkg in $(SHARDED_PKGS); do for i in $$(seq 0 $$(($(SHUFFLE_SHARDS) - 1))); do \
+	  echo "shard $$((i + 1))/$(SHUFFLE_SHARDS) of $$pkg"; \
+	  scripts/check-test-time.sh $(SHUFFLE_TIMEOUT) $(TEST_TIME_WARN) go test -race -count=1 $(RACE_GCFLAGS) -shuffle=on -timeout=$(SHUFFLE_TIMEOUT)s \
+	    -run "$$(scripts/test-shards.sh regex $$pkg $(SHUFFLE_SHARDS) $$i)" $$pkg || exit 1; \
+	done; done
+
+# Every test of each sharded package runs in exactly one shard.
+check-test-shards:
+	@for pkg in $(SHARDED_PKGS); do scripts/test-shards.sh check $$pkg $(SHUFFLE_SHARDS) || exit 1; done
 
 # Profiles only the gated packages: cover mode fails on packages without tests (no covdata tool).
 coverage:
 	@if [ -z "$(COVERAGE_EXISTING)" ]; then echo "coverage: no gated package exists yet, skipped"; exit 0; fi; \
 	scripts/check-test-time.sh $(COVERAGE_TIMEOUT) $(TEST_TIME_WARN) go test -count=1 -timeout=$(COVERAGE_TIMEOUT)s -coverprofile=cover.out $(patsubst %,./%/...,$(COVERAGE_EXISTING)) && \
-	COVERAGE_HEADROOM=$(COVERAGE_HEADROOM) scripts/check-coverage.sh cover.out $(COVERAGE_MIN) $(COVERAGE_PKGS)
+	COVERAGE_HEADROOM=$(COVERAGE_HEADROOM) scripts/check-coverage.sh cover.out $(COVERAGE_MIN) $(COVERAGE_PKGS) && \
+	$(MAKE) --no-print-directory coverage-stable
+
+# Profiles each package of COVERAGE_STABLE_PKGS once more, shuffled, and fails when it covers other statements than cover.out.
+coverage-stable:
+	@out=$$(mktemp) && trap 'rm -f "$$out"' EXIT && for pkg in $(COVERAGE_STABLE_PKGS); do \
+	  scripts/check-test-time.sh $(COVERAGE_TIMEOUT) $(TEST_TIME_WARN) go test -count=1 -shuffle=on -timeout=$(COVERAGE_TIMEOUT)s -coverprofile="$$out" "./$$pkg/" && \
+	  scripts/check-coverage-stable.sh cover.out "$$out" "$$pkg" || exit 1; \
+	done
 
 # Real-process tests against fake herdr, gh, claude and git on PATH, in the packages that have them.
 INTEGRATION_PKGS = $(sort $(patsubst %/,./%,$(dir $(shell grep -rl --include='*_test.go' '^//go:build integration' $(GO_DIRS)))))

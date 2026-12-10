@@ -138,7 +138,7 @@ func (f *forgeFake) DeleteBranch(_ context.Context, _ config.Project, b string) 
 func (r *mergeRig) withMergeCleanup() *forgeFake {
 	r.t.Helper()
 	rr := testutil.NewRecordingRunner(r.t)
-	rr.Expect([]string{"git", "-C", r.alphaPath(), "remote", "prune", "origin"}, testutil.Reply{})
+	rr.Expect([]string{gitBin, "-C", r.alphaPath(), "remote", "prune", "origin"}, testutil.Reply{})
 	f := &forgeFake{}
 	r.cleaner = cleanup.New(rr, f, Remover{Trees: r.wt, Store: r.st})
 	registerRes(r.t, r.st, model.ResourceWorktree, removerFixDir, "a1")
@@ -160,7 +160,8 @@ func TestMergeReleasesThroughReaper(t *testing.T) {
 			rm := r.wt.removedAll()
 			return slices.Contains(rm, removerFixDir) && slices.Contains(rm, removerBranch)
 		}
-		r.until(got)
+		// The cleanup closes the resources after the removals, in the same background goroutine.
+		r.untilOff(func() bool { return got() && r.s.background.Load() == 0 })
 		if diff := cmp.Diff([]string{removerBranch}, f.deleted); diff != "" {
 			t.Errorf("remote branches deleted (-want +got):\n%s", diff)
 		}

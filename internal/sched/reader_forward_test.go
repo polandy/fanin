@@ -1,0 +1,64 @@
+package sched
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/polandy/fanin/internal/clash"
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
+)
+
+// seriesFake is a forge that offers the base compare and the added-path read on top of fakeForge.
+type seriesFake struct {
+	*fakeForge
+	compared int
+}
+
+func (f *seriesFake) BaseAhead(context.Context, string, string, string) (forge.BaseDiff, error) {
+	f.compared++
+	return forge.BaseDiff{}, nil
+}
+
+func (f *seriesFake) UpdateBranch(context.Context, string, int, string) error { return nil }
+
+func (f *seriesFake) AddedFiles(context.Context, string, int) ([]string, error) { return nil, nil }
+
+func seriesGateTarget(t *testing.T) gate.Target {
+	t.Helper()
+	series, err := clash.ParseSeries([]string{`migrations/(\d{4})_`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return gate.Target{Kind: forge.KindGitHub, Repo: "o/r", Number: 7, Base: baseMain, Series: series,
+		Now: time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)}
+}
+
+func TestGateReaderWrappersKeepOptionalForgeInterfaces(t *testing.T) {
+	pr := forge.PR{Repo: "o/r", Number: 7, State: forge.StateOpen, Mergeable: forge.MergeableYes, HeadSHA: "abc", BaseBranch: "main",
+		Checks: []forge.Check{{Name: "ci", State: forge.CheckPending}}}
+	wrappers := map[string]func(gate.Reader) gate.Reader{
+		"ciTap":      func(r gate.Reader) gate.Reader { return &ciTap{Reader: r} },
+		"headReader": func(r gate.Reader) gate.Reader { return &headReader{Reader: r} },
+	}
+	for name, wrap := range wrappers {
+		t.Run("MG-30_a_gate_read_through_"+name+"_compares_the_head_with_the_base", func(t *testing.T) {
+			f := &seriesFake{fakeForge: &fakeForge{prs: []forge.PR{pr}}}
+			if _, err := gate.Read(t.Context(), wrap(f), seriesGateTarget(t)); err != nil {
+				t.Fatalf("Read: %v", err)
+			}
+			if f.compared != 1 {
+				t.Errorf("compares = %d, want 1", f.compared)
+			}
+		})
+		t.Run("MG-30_"+name+"_over_a_forge_without_the_compare_is_unreadable", func(t *testing.T) {
+			f := &fakeForge{prs: []forge.PR{pr}}
+			_, err := gate.Read(t.Context(), wrap(f), seriesGateTarget(t))
+			if !errors.Is(err, gate.ErrUnreadable) {
+				t.Errorf("Read err = %v, want ErrUnreadable", err)
+			}
+		})
+	}
+}

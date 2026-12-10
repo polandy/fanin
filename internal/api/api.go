@@ -30,13 +30,6 @@ const MaxBodyBytes = 1 << 20
 // ErrNoOwnerToken is returned by New when no owner token is configured.
 var ErrNoOwnerToken = errors.New("api: no owner token")
 
-const (
-	bearerPrefix = "Bearer "
-)
-
-// webhookHeaderPrefixes mark forge webhook deliveries; a webhook authenticates with its own signature on its own route.
-var webhookHeaderPrefixes = []string{"x-github-", "x-gitea-", "x-gogs-", "x-gitlab-", "x-hub-signature"}
-
 // Source is what the API reads: the store, or a fake in tests.
 type Source interface {
 	OpenTasks(ctx context.Context) ([]model.Task, error)
@@ -50,11 +43,18 @@ type Source interface {
 	TaskQuestions(ctx context.Context, task model.TaskID) ([]model.OwnerQuestion, error)
 	// TaskFile reads the result file of a task; a task without one is store.ErrNotFound.
 	TaskFile(ctx context.Context, id model.TaskID) (model.TaskFile, error)
-	DoneTasks(ctx context.Context) ([]model.Task, error)
+	// DoneSince returns the newest limit done tasks finished since, oldest first, and how many done ones it leaves out.
+	DoneSince(ctx context.Context, since time.Time, limit int) ([]model.Task, int, error)
+	// DoneIDsOf returns the tasks of ids that are done, in one read.
+	DoneIDsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]bool, error)
+	// LatestVerdictsOf returns the newest gate verdict event of each task of ids in one read; a task without one is absent.
+	LatestVerdictsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]model.Event, error)
 	AllHolds(ctx context.Context) ([]model.Hold, error)
 	Locks(ctx context.Context) ([]model.Lock, error)
 	LatestEvents(ctx context.Context) ([]model.Event, error)
 	Events(ctx context.Context, task model.TaskID) ([]model.Event, error)
+	// TaskEdits reads the edits of a never-started task, oldest first (SCENARIOS IN-7).
+	TaskEdits(ctx context.Context, task model.TaskID) ([]model.TaskEdit, error)
 	// NudgeCounts counts the worker_nudged events of each run of task by nudge template.
 	NudgeCounts(ctx context.Context, task model.TaskID) (map[model.RunID]map[string]int, error)
 	// TokenTotals sums the token ledger per project, task shape, model and phase.
@@ -124,6 +124,8 @@ type Config struct {
 	Stats StatsRebuilder
 	// StatsRead reads the stats the GET /api/v1/stats routes compute; without it they answer 500.
 	StatsRead StatsReader
+	// AfterWindows reads the after-edges and events of GET /api/v1/stats/after-windows; without it the route answers 500.
+	AfterWindows AfterWindowReader
 	// StatsMarkers keeps the change markers of the stats compare; without it the marker routes and the compare answer 500.
 	StatsMarkers StatsMarkers
 	// StatsTargets answers the live stats targets; nil means stats.DefaultTargets.
@@ -150,8 +152,10 @@ type Config struct {
 	Webhooks Webhooks
 	// Metrics serves GET /metrics; without it the route answers 500.
 	Metrics http.Handler
-	// ForgeTokens reports per forge whether its token is set; without it the health answer lists none.
-	ForgeTokens func() []wire.ForgeToken
+	// Health: per forge whether its token is set, the database budgets passed (OB-28), the dead loops (FP-18); nil: none.
+	ForgeTokens   func() []wire.ForgeToken
+	StoreProblems func() []string
+	LoopProblems  func() []string
 	// RunsDir holds one directory per run; the evidence routes read runs/<run>/evidence below it. Without it they answer 500.
 	RunsDir string
 	// StateDir holds the self-deploy record; without it the snapshot carries none.
@@ -189,6 +193,7 @@ type Owner interface {
 	ResumeTask(ctx context.Context, task model.TaskID, reason string) error
 	ReleaseTask(ctx context.Context, task, drop model.TaskID, reason string) error
 	SetPriority(ctx context.Context, task model.TaskID, p model.Priority) error
+	MoveTask(ctx context.Context, task model.TaskID, place model.Placement, ref model.TaskID) error
 	ExpediteMatched(ctx context.Context, task model.TaskID, reason string, force bool) (model.FixMatch, error)
 	WidenScope(ctx context.Context, task model.TaskID, globs []string, reason string) error
 	Drop(ctx context.Context, task model.TaskID, reason string) error
@@ -327,18 +332,6 @@ func (s *Server) guard(auth Auth, next http.Handler) http.Handler {
 		r.Body = http.MaxBytesReader(w, r.Body, MaxBodyBytes)
 		next.ServeHTTP(w, r)
 	})
-}
-
-func hasWebhookHeader(h http.Header) bool {
-	for name := range h {
-		lower := strings.ToLower(name)
-		for _, p := range webhookHeaderPrefixes {
-			if strings.HasPrefix(lower, p) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // WriteJSON writes v as the JSON body with status.

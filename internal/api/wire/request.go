@@ -41,9 +41,27 @@ type ReleaseRequest struct {
 	DropAfter string `json:"drop_after,omitempty"`
 }
 
-// PriorityRequest is the body of POST /api/v1/tasks/{id}/priority: high or normal (SCENARIOS OA-20).
+// PriorityRequest is the body of POST /api/v1/tasks/{id}/priority: high, normal or low (SCENARIOS OA-20, CH-42).
 type PriorityRequest struct {
 	Priority string `json:"priority"`
+}
+
+// EditTaskRequest is the body of PATCH /api/v1/tasks/{id}: the fields to change; an absent one keeps its value
+// (SCENARIOS IN-7).
+type EditTaskRequest struct {
+	Task     *string   `json:"task,omitempty"`
+	Title    *string   `json:"title,omitempty"`
+	Model    *string   `json:"model,omitempty"`
+	Priority *string   `json:"priority,omitempty"`
+	After    *[]string `json:"after,omitempty"`
+}
+
+// MoveRequest is the body of POST /api/v1/tasks/{id}/move: where the task goes in its project's queue; Ref names the
+// other task of a before or after move (SCENARIOS OA-55).
+type MoveRequest struct {
+	// Place is before, after, top or bottom.
+	Place string `json:"place"`
+	Ref   string `json:"ref,omitempty"`
 }
 
 // ScopeRequest is the body of POST /api/v1/tasks/{id}/scope: the globs to add to the task's allowed_paths (SCENARIOS

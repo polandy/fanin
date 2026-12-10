@@ -55,8 +55,14 @@ var (
 	ErrNoDeliverer = errors.New("owner: no deliverer")
 	// ErrNotResumable is a resume of a task that is not paused, needs_owner, failed or running on a never-started run.
 	ErrNotResumable = errors.New("owner: task cannot be resumed")
-	// ErrInvalidPriority is a priority change to a value that is not high or normal.
+	// ErrInvalidPriority is a priority change to a value that is not high, normal or low.
 	ErrInvalidPriority = errors.New("owner: invalid priority")
+	// ErrNotMovable is a queue move of a task, or onto a reference, that is neither queued nor paused (OA-55).
+	ErrNotMovable = errors.New("owner: task is not in the queue")
+	// ErrCrossProject is a queue move onto a task of another project (OA-55).
+	ErrCrossProject = errors.New("owner: tasks of two projects")
+	// ErrInvalidPlacement is a queue move with an unknown placement or the wrong reference (OA-55).
+	ErrInvalidPlacement = errors.New("owner: invalid placement")
 	// ErrNotQueued is a priority change on a task that is not queued.
 	ErrNotQueued = errors.New("owner: task is not queued")
 	// ErrNotStranded is a release of a task that waits on no failed or canceled task.
@@ -271,6 +277,13 @@ func (s *Service) AnsweredInPane(ctx context.Context, run model.RunID) (int, err
 		open, err := tx.OpenRunQuestions(ctx, run)
 		if err != nil {
 			return err
+		}
+		cur, err := tx.Run(ctx, run)
+		if err != nil {
+			return err
+		}
+		if cur.Result != nil && cur.Result.Kind == model.ResultBlocked {
+			open = slices.DeleteFunc(open, func(q model.OwnerQuestion) bool { return q.Kind == model.QuestionScope })
 		}
 		for _, q := range open {
 			if err := tx.AnswerQuestion(ctx, q.ID, AnsweredInPaneAnswer, model.AnsweredByPane); err != nil {

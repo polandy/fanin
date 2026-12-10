@@ -16,6 +16,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/api/client"
+	"github.com/polandy/fanin/internal/clash"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
@@ -28,6 +29,7 @@ import (
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/sched"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/watchdog"
 )
 
 // idleWorkers is a runtime that starts nothing and a picker that finds nothing.
@@ -168,6 +170,28 @@ func TestDaemonSched(t *testing.T) {
 	})
 }
 
+// see SCENARIOS FP-17: a panic in a scheduler step ends run with an error naming the panic, after the stop path
+// drained the daemon, and the log carries the stack.
+func TestSchedPanicStopsFanind(t *testing.T) {
+	env := map[string]string{tokenEnv: token, watchdog.EnvSocket: "/run/notify", watchdog.EnvUsec: "180000000"}
+	logs := &lockedBuffer{}
+	d := deps{getenv: func(k string) string { return env[k] }, logOut: logs, clock: clock.NewManual(t0),
+		probe: freeLocks{}, ready: func(string) {},
+		notifySend: func(string, string) error { panic("beat exploded") },
+		workers: func(config.Config, *slog.Logger) (runtime.WorkerRuntime, sched.Picker) {
+			return idleWorkers{}, idleWorkers{}
+		}}
+	err := run(t.Context(), []string{flagConfig, faninConfig(t)}, d)
+	if !errors.Is(err, errLoopPanic) || !errors.Is(err, safego.ErrPanic) || !strings.Contains(err.Error(), "beat exploded") {
+		t.Errorf("run = %v, want errLoopPanic naming the panic", err)
+	}
+	for _, want := range []string{"loop=" + loopScheduler, "stack=", "draining before the stop"} {
+		if !strings.Contains(logs.String(), want) {
+			t.Errorf("logs miss %q:\n%s", want, logs)
+		}
+	}
+}
+
 // seedLiveRun stores a working run of a beta task whose timers are missing, so a resume must arm them.
 func seedLiveRun(t *testing.T, path string) {
 	t.Helper()
@@ -219,7 +243,9 @@ const (
 var (
 	originArgv = []string{gitBin, "-C", "/path/to/" + projectBeta, gitRemote, gitGetURL, gitOrigin}
 	viewArgv   = []string{"gh", "pr", "view", "7", ghRepoFlag, ghRepo, ghJSONFlag, ghViewFields}
-	baseArgv   = []string{"gh", ghAPI, "graphql", "-f", "query=" + github.BranchChecksQuery, "-f", "owner=acme",
+	// compareArgv compares the head of ghView with main for the series guard (SCENARIOS MG-30).
+	compareArgv = []string{"gh", ghAPI, "repos/" + ghRepo + "/compare/abc123...main"}
+	baseArgv    = []string{"gh", ghAPI, "graphql", "-f", "query=" + github.BranchChecksQuery, "-f", "owner=acme",
 		"-f", "name=beta", "-f", "ref=refs/heads/main"}
 	rulesArgv      = []string{"gh", ghAPI, "repos/" + ghRepo + "/rules/branches/main"}
 	protectionArgv = []string{"gh", ghAPI, "repos/" + ghRepo + "/branches/main/protection/required_status_checks"}
@@ -282,13 +308,22 @@ func TestDaemonForges(t *testing.T) {
 			r.Expect(originArgv, origin)
 			expectUnprotected(r)
 			r.Expect(viewArgv, testutil.Reply{Stdout: ghView(tc.conclusion)})
+			if tc.want == gate.Green {
+				r.Expect(compareArgv, testutil.Reply{Stdout: `{"ahead_by":0,"files":[]}`})
+			}
 			reader, target, err := f.For(t.Context(), betaOf(t, cfg), ghPRNumber)
 			if err != nil {
 				t.Fatal(err)
 			}
+			if len(target.Series) != len(clash.DefaultSeries) {
+				t.Errorf("target series = %d, want the %d default ones (SCENARIOS MG-30)", len(target.Series),
+					len(clash.DefaultSeries))
+			}
+			got := target
+			got.Series = nil
 			want := gate.Target{Kind: forge.KindGitHub, Repo: ghRepo, Number: ghPRNumber, Base: baseBranch,
 				Now: time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)}
-			if diff := cmp.Diff(want, target); diff != "" {
+			if diff := cmp.Diff(want, got); diff != "" {
 				t.Errorf("target (-want +got):\n%s", diff)
 			}
 			res, err := gate.Read(t.Context(), reader, target)

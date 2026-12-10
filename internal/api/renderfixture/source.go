@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/model"
@@ -41,7 +42,37 @@ func (s *source) TaskQuestions(_ context.Context, task model.TaskID) ([]model.Ow
 	return out, nil
 }
 
-func (s *source) DoneTasks(context.Context) ([]model.Task, error) { return slices.Clone(s.f.Done), nil }
+// DoneSince lists every done task of the fixture: its dates are fixed, so no window applies.
+func (s *source) DoneSince(context.Context, time.Time, int) ([]model.Task, int, error) {
+	return slices.Clone(s.f.Done), 0, nil
+}
+
+func (s *source) DoneIDsOf(_ context.Context, ids []model.TaskID) (map[model.TaskID]bool, error) {
+	out := map[model.TaskID]bool{}
+	for _, t := range s.f.Done {
+		if slices.Contains(ids, t.ID) {
+			out[t.ID] = true
+		}
+	}
+	return out, nil
+}
+
+func (s *source) LatestVerdictsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]model.Event, error) {
+	out := map[model.TaskID]model.Event{}
+	for _, id := range ids {
+		evs, err := s.Events(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		for _, ev := range slices.Backward(evs) {
+			if ev.Type == model.EventGateVerdict {
+				out[id] = ev
+				break
+			}
+		}
+	}
+	return out, nil
+}
 
 func (s *source) Runs(_ context.Context, task model.TaskID) ([]model.Run, error) {
 	var out []model.Run
@@ -90,6 +121,16 @@ func (s *source) LatestEvents(context.Context) ([]model.Event, error) {
 func (s *source) Events(_ context.Context, task model.TaskID) ([]model.Event, error) {
 	var out []model.Event
 	for _, e := range s.f.Events {
+		if e.TaskID == task {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+func (s *source) TaskEdits(_ context.Context, task model.TaskID) ([]model.TaskEdit, error) {
+	var out []model.TaskEdit
+	for _, e := range s.f.Edits {
 		if e.TaskID == task {
 			out = append(out, e)
 		}

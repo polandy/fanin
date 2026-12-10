@@ -13,21 +13,24 @@ import (
 // boardDoneShown is how many of the newest done tasks the Erledigt section lists.
 const boardDoneShown = 4
 
+// boardQueueShown is how many queued tasks the board's queue lists per project (SCENARIOS CH-42).
+const boardQueueShown = 5
+
 // boardFailedShown is how many of the newest failed tasks the failed list shows (SCENARIOS UI-8).
 const boardFailedShown = 4
 
-// buildBoard derives the ST-2 sections and UI-7, UI-8 stages of each project in snap.Projects from snap and done;
+// buildBoard derives the ST-2 sections and UI-7, UI-8 stages of each project in snap.Projects from snap, the done tasks of the window and the ids of every done task an open one waits on;
 // unparsed holds the waiting reason of each task whose gate verdict could not be read, capped that of each queued
 // task behind its project's open PR (SCENARIOS CH-8).
-func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []model.Task,
+func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []model.Task, doneIDs map[model.TaskID]bool,
 	unparsed map[string]string, capped map[string]model.Skip) ([]wire.BoardProject, error) {
 	open := map[string]string{}
 	for _, t := range snap.Tasks {
 		open[t.ID] = t.State
 	}
-	isDone := map[string]bool{}
-	for _, t := range done {
-		isDone[string(t.ID)] = true
+	isDone := make(map[string]bool, len(doneIDs))
+	for id := range doneIDs {
+		isDone[string(id)] = true
 	}
 	question := map[string]string{}
 	for _, q := range snap.Questions {
@@ -44,13 +47,14 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 		out = append(out, wire.BoardProject{Project: p, Done: wire.BoardDone{Newest: []wire.BoardTask{}},
 			Next: []wire.BoardTask{}, Waiting: []wire.BoardTask{}, Ready: []wire.BoardReady{}, Holds: []wire.Hold{},
 			Decisions: []wire.BoardTask{}, Running: []wire.BoardRun{}, Gating: []wire.BoardGate{},
-			Failed: wire.BoardFailed{Newest: []wire.BoardTask{}}, Backlog: []wire.BoardTask{}})
+			Failed: wire.BoardFailed{Newest: []wire.BoardTask{}}, Backlog: []wire.BoardTask{}, Queue: []wire.QueueTask{}})
 	}
 	for i := range out {
 		byProject[out[i].Project] = &out[i]
 	}
 	// The batch of a project starts when its oldest open task was created; snap.Tasks is oldest first.
 	start := map[string]wire.Task{}
+	queued := map[string][]queueEntry{}
 	for _, t := range snap.Tasks {
 		b := byProject[t.Project]
 		if _, ok := start[t.Project]; !ok {
@@ -98,16 +102,31 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 			b.Decisions = append(b.Decisions, bt)
 		case t.State == string(model.TaskQueued):
 			bt.Blocked = slices.ContainsFunc(t.After, func(id string) bool { return open[id] != "" })
+			if bt.Blocked {
+				bt.WaitKind, bt.WaitOn = string(model.WaitPlanned), strings.Join(openWaits(t.After, open), ", ")
+				if t.Waiting != nil && t.Waiting.WaitKind != "" {
+					bt.WaitKind = t.Waiting.WaitKind
+				}
+			}
 			if dead := deadWaits(t.After, open, isDone); len(dead) > 0 {
-				bt.Blocked = true
+				bt.Blocked, bt.WaitKind, bt.WaitOn = true, string(model.WaitStuck), strings.Join(dead, ", ")
 				bt.Reason = waitsOnPrefix + strings.Join(dead, ", ")
 				b.Waiting = append(b.Waiting, bt)
+				queued[t.Project] = append(queued[t.Project], queueEntry{t, bt.Reason})
 				continue
 			}
 			if sk, ok := capped[t.ID]; ok {
 				bt.Blocked, bt.Reason, bt.ReasonClass = true, sk.Detail, string(sk.Class)
+				bt.WaitKind, bt.WaitOn = string(sk.WaitClass()), skipWaitOn(sk)
 			}
 			b.Next = append(b.Next, bt)
+			reason := bt.Reason
+			if reason == "" {
+				if open := openWaits(t.After, open); len(open) > 0 {
+					reason = waitsOnPrefix + strings.Join(open, ", ")
+				}
+			}
+			queued[t.Project] = append(queued[t.Project], queueEntry{t, reason})
 		case t.State == string(model.TaskRunning):
 			b.Running = append(b.Running, runningDTO(bt, t, latest[t.ID]))
 		case gating:
@@ -126,6 +145,9 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 			b.Done.Newest = append(b.Done.Newest, wire.BoardTask{ID: string(t.ID), Title: t.Title,
 				State: string(t.State), Shape: string(t.Shape), UpdatedAt: t.UpdatedAt})
 		}
+	}
+	for i := range out {
+		out[i].Queue = queueTop(queued[out[i].Project])
 	}
 	for i := range out {
 		f := &out[i].Failed
@@ -163,6 +185,14 @@ func addFailed(ctx context.Context, src Source, b *wire.BoardProject, bt wire.Bo
 func runningDTO(bt wire.BoardTask, t wire.Task, run wire.Run) wire.BoardRun {
 	return wire.BoardRun{ID: bt.ID, Title: bt.Title, Shape: bt.Shape, UpdatedAt: bt.UpdatedAt, Priority: bt.Priority, FixLane: bt.FixLane,
 		PR: t.PR, RunID: run.ID, Slot: run.Slot, Host: run.Host, StartedAt: run.StartedAt}
+}
+
+// skipWaitOn names the PR a skip waits behind; empty for the skips that wait on no PR.
+func skipWaitOn(sk model.Skip) string {
+	if sk.Kind == model.SkipActivePR {
+		return "PR " + sk.Wait.Label()
+	}
+	return ""
 }
 
 // waitsOnPrefix starts the reason of a queued task stranded behind a failed or canceled one (SCENARIOS OA-14).
@@ -275,4 +305,31 @@ func hostsDTO(hosts []wire.Host) []wire.Host {
 		out = append(out, h)
 	}
 	return out
+}
+
+// queueEntry is a queued task of a project with the reason it cannot start yet.
+type queueEntry struct {
+	task   wire.Task
+	reason string
+}
+
+// queueTop lists the first boardQueueShown entries in dispatch order (SCENARIOS CH-42); Position counts from 1.
+func queueTop(entries []queueEntry) []wire.QueueTask {
+	key := func(e queueEntry) model.Task {
+		return model.Task{ID: model.TaskID(e.task.ID), Priority: model.Priority(e.task.Priority), PR: e.task.PR,
+			Milestone: model.MilestoneID(e.task.Milestone), OwnerTask: e.task.OwnerTask, FixLaneSeq: e.task.FixLaneSeq,
+			Rank: e.task.Rank}
+	}
+	slices.SortStableFunc(entries, func(a, b queueEntry) int { return model.CompareQueue(key(a), key(b)) })
+	out := make([]wire.QueueTask, 0, min(len(entries), boardQueueShown))
+	for i, e := range entries[:min(len(entries), boardQueueShown)] {
+		out = append(out, wire.QueueTask{ID: e.task.ID, Title: e.task.Title, Priority: e.task.Priority, Position: i + 1,
+			Rank: e.task.Rank, Reason: e.reason})
+	}
+	return out
+}
+
+// openWaits names each wait in after that is still open.
+func openWaits(after []string, open map[string]string) []string {
+	return slices.DeleteFunc(slices.Clone(after), func(id string) bool { return open[id] == "" })
 }

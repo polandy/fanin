@@ -3,7 +3,7 @@
 Status: implemented in `internal/intake`, `internal/api/task_routes.go`, `internal/api/webhook_routes.go`,
 `cmd/fanin/cmd_task.go` and `cmd/fanind/intake.go`. Direction: [concept](../concept.md), Intake. Every source
 produces the same `intake.TaskRequest`: the CLI, the signed webhooks, cron and release deploys
-(`triggers.yaml`, see [config](config.md#triggersyaml)). Scenarios: IN-1 to IN-5, DR-1, DR-2, PL-1.
+(`triggers.yaml`, see [config](config.md#triggersyaml)). Scenarios: IN-1 to IN-13, DR-1, DR-2, PL-1.
 
 ## TaskRequest
 
@@ -37,6 +37,30 @@ the text, cut at 80 runes.
   through it (PL-4).
 
 The API maps these to 400, 404 and 409; `fanin task add` turns a 400 into a usage error (exit 2).
+
+## Edit a queued task (SCENARIOS IN-7..IN-13)
+
+`Service.Edit(id, EditRequest)` changes the text, title, model, priority or waits (`after`) of a task that is
+`queued` or `backlog` and has no run yet. The id, project, shape, scope and queue rank stay; a new priority or new
+waits re-sort the task like `task priority` does. An absent field keeps its value. An edited text also replaces the
+title when the title was the one derived from the old text; an own title stays.
+
+- One transaction reads the task, checks the editor and that the task never started (`Tx.Started`: no run row), runs
+  the checks of `Enqueue` on the new values (model of the worker kind, priority, `after` ids exist in the project,
+  the named-predecessor rule) plus a wait-cycle check, and writes the new values, one `task_edits` row with the
+  values before the edit and one `task_edited` event (detail `edited: <fields>`, the actor of the token). An edit
+  that changes nothing writes nothing.
+- A started task, or one in any other state, is `ErrNotEditable` (409) naming the replacement path: queue a
+  replacement and `task cancel --replacement` (IN-8).
+- Race with a spawn (IN-9): the scheduler's spawn transaction checks that the task's editable fields still equal
+  the ones it read (`unedited`); after an edit it writes nothing and the next pass spawns the new text. So a spawn
+  either commits first (the edit is refused, the run has the old text) or the run gets the new text.
+- A text under `ThinWords` (8) words is saved with a warning; the answer carries it in `warnings` (IN-10). The thin
+  check runs on edits only.
+- The queue token edits only tasks whose `task_created` event it wrote; any other is `ErrNotYours` (403, IN-11). The
+  owner edits every task.
+- A store error leaves the old values and no history row (IN-12).
+- `Store.TaskEdits(id)` lists the edits oldest first; the task read shows them as `edits`.
 
 ## Chain files
 
@@ -109,3 +133,6 @@ is lost, and the sender's redelivery starts it again.
 `fanin task add --project P (--task TEXT | --analyze TEXT | --plan TEXT) [--model M] [--worker K] [--after ID]... [--allow PATH]... [--branch B [--pr N]] [--priority high|normal]` prints the new
 ID. An `--allow` bracket segment that matches no file tracked in the project's clone (`git ls-files`, local
 hosts only) is refused with the escaped form `\[id\]` (SC-13). `fanin task list [--project P]` lists the open tasks. `fanin task import FILE --project P` as above.
+`fanin task edit <task> [--task TEXT | --task-file PATH] [--title T] [--model M] [--priority high|normal|low]
+[--after ID]...` sends only the flags given (`--after ""` drops every wait), prints the changed fields and each
+warning; a refusal is exit 1 with the API's message, a missing field to change a usage error.

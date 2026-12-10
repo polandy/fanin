@@ -67,11 +67,6 @@ type PRGates interface {
 	For(ctx context.Context, p config.Project, pr int) (gate.Reader, gate.Target, error)
 }
 
-// gateTimer reports whether kind is a timer the gate arms.
-func gateTimer(kind string) bool {
-	return kind == gate.TimerRetry || kind == gate.TimerWait || kind == gate.TimerSettle || kind == gate.TimerPoll
-}
-
 // finishAnalysis ends a running analysis task by its reported result (SCENARIOS FP-3); other tasks are left alone.
 func (s *Scheduler) finishAnalysis(ctx context.Context, p config.Project, ev model.Event) error {
 	task, err := s.d.Store.Task(ctx, ev.TaskID)
@@ -243,8 +238,8 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 			if err == nil && !step.Final && tap.ok {
 				err = s.reviewEarly(ctx, p, run, target, tap.pr)
 			}
-			if err == nil && again && !step.Final {
-				err = s.gateTurn(ctx, p, run, pr)
+			if err == nil && again {
+				err = s.readAgain(ctx, p, run, pr, step.Final)
 			}
 			if err != nil {
 				// A failed step keeps the wait so the reconciler reads the gate again.
@@ -256,18 +251,6 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 		})
 	})
 	return nil
-}
-
-// gateAgain reads the gate of pr again while the task still gates and its own merge is not in flight.
-func (s *Scheduler) gateAgain(ctx context.Context, p config.Project, run model.Run, pr int) error {
-	task, err := s.d.Store.Task(ctx, run.TaskID)
-	if err != nil {
-		return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
-	}
-	if task.State != model.TaskGating || s.inFlight(run.TaskID, model.LeaseMerge) {
-		return nil
-	}
-	return s.gateTurn(ctx, p, run, pr)
 }
 
 // gated applies one gate step on target: a head without a review gets fanin's review, a PR task goes on in gatedPR,
@@ -300,11 +283,13 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 	case step.Err == nil && s.reviewable(run.TaskID, step.Result):
 		return s.catchUpThenReview(ctx, p, run, task, pr, step.Result.Head)
 	case step.Err != nil:
-		return s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+step.Err.Error())
+		return s.askOwnerErr(ctx, p, run, step.Err, GateErrorDetail+ref+": "+step.Err.Error())
 	case task.Shape == model.ShapePR:
 		return s.gatedPR(ctx, p, run, task, greenVerdict(target, step.Result), step.Result, files, filesErr)
 	case step.Result.Cause == gate.CauseUnposted:
 		return s.gateBroken(ctx, p, run, pr, strings.Join(step.Result.Reasons, "; "))
+	case step.Result.Cause == gate.CauseOutage:
+		return s.forgeOutage(ctx, p, run, pr, step.Result)
 	case !step.Result.Verdict.IsGreen():
 		return s.blockAnalysis(ctx, p, run, ref+" "+step.Result.String())
 	}

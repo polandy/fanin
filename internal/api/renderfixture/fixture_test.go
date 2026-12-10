@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -170,6 +171,39 @@ func TestUI7_FixtureCoversEveryStage(t *testing.T) {
 		wire.GateStageMerging, "done section", "failed section"} {
 		if got[stage] == 0 {
 			t.Errorf("stage %q is empty in the fixture board: %v", stage, got)
+		}
+	}
+}
+
+// see SCENARIOS UI-27: the fixture has a planned and a stuck wait, on the tasks and on the board.
+func TestUI27_FixtureShowsPlannedAndStuckWaits(t *testing.T) {
+	fx := loadTestFixture(t)
+	h, err := fx.Handler(Token)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	var snap wire.Snapshot
+	if code := get(t, srv, "/api/v1/snapshot", &snap); code != http.StatusOK {
+		t.Fatalf("snapshot status = %d, want 200", code)
+	}
+	onTasks, onBoard := map[string]int{}, map[string]int{}
+	for _, task := range snap.Tasks {
+		if task.Waiting != nil {
+			onTasks[task.Waiting.WaitKind]++
+		}
+	}
+	for _, b := range snap.Board {
+		for _, x := range append(slices.Clone(b.Next), b.Waiting...) {
+			if x.Blocked {
+				onBoard[x.WaitKind]++
+			}
+		}
+	}
+	for _, c := range []model.WaitClass{model.WaitPlanned, model.WaitStuck} {
+		if onTasks[string(c)] == 0 || onBoard[string(c)] == 0 {
+			t.Errorf("no %s wait in the fixture: tasks %v, board %v", c, onTasks, onBoard)
 		}
 	}
 }
@@ -550,5 +584,25 @@ func TestVF40_FixtureEvidenceListIsEmptyNot500(t *testing.T) {
 	var list wire.EvidenceList
 	if code := get(t, srv, "/api/v1/tasks/"+snap.Tasks[0].ID+"/evidence", &list); code != http.StatusOK || len(list.Runs) != 0 {
 		t.Errorf("evidence status = %d, runs = %d, want 200 and none", code, len(list.Runs))
+	}
+}
+
+// see SCENARIOS IN-13: the fixture serves an editable queued task with its edit history, so the browser test and the
+// shooter render the Edit action and the history against the real API.
+func TestIN13_FixtureServesAnEditableTaskWithEdits(t *testing.T) {
+	fx := loadTestFixture(t)
+	h, err := fx.Handler(Token)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	var d wire.TaskDetail
+	if code := get(t, srv, "/api/v1/tasks/fanin-cutover-3", &d); code != http.StatusOK {
+		t.Fatalf("task status = %d, want 200", code)
+	}
+	if !d.Task.Editable || len(d.Edits) != 1 || d.Edits[0].Actor != model.ActorOwner || d.Edits[0].Before.Text == "" {
+		t.Errorf("task = editable %v, edits %+v; want an editable task with one owner edit that keeps the old text",
+			d.Task.Editable, d.Edits)
 	}
 }

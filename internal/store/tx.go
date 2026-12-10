@@ -23,6 +23,10 @@ type Tx struct {
 	written []string
 	// quiet marks a Quiet transaction: it signals no change and appends no event.
 	quiet bool
+	// budget is the store's write budget; staged and dropped are this transaction's changes to it, applied on commit.
+	budget  *eventBudget
+	staged  map[budgetKey]budgetState
+	dropped map[model.EventType]int64
 }
 
 // Now is the time the transaction stamps on its rows and events.
@@ -33,31 +37,18 @@ func (t *Tx) Now() time.Time { return t.now }
 func (s *Store) Transition(ctx context.Context, fn func(ctx context.Context, tx *Tx) error) error {
 	var t *Tx
 	err := s.inTx(ctx, func() string { return t.op() }, func(tx *sql.Tx) error {
-		t = &Tx{tx: tx, now: s.clock.Now(), actor: model.ActorFrom(ctx), cost: s.costTable()}
+		t = &Tx{tx: tx, now: s.clock.Now(), actor: model.ActorFrom(ctx), cost: s.costTable(), budget: s.budget}
 		return fn(ctx, t)
 	})
 	if err == nil {
+		s.budget.apply(t.now, t.staged, t.dropped)
 		s.signalChanged()
 	}
 	return err
 }
 
-// Changed returns a channel that is closed after the next committed Transition. Take it before reading, then
-// wait on it, so a commit in between is never missed.
-func (s *Store) Changed() <-chan struct{} {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.changed
-}
-
-func (s *Store) signalChanged() {
-	s.mu.Lock()
-	close(s.changed)
-	s.changed = make(chan struct{})
-	s.mu.Unlock()
-}
-
-// AppendEvent appends ev, stamped with the transaction time when At is zero, and returns its sequence number.
+// AppendEvent appends ev, stamped with the transaction time when At is zero, and returns its sequence number. An
+// observation over the write budget is not appended and returns 0 with no error (SCENARIOS SQ-22).
 func (t *Tx) AppendEvent(ctx context.Context, ev model.Event) (int64, error) {
 	if t.quiet {
 		return 0, fmt.Errorf("%w: event %q in a quiet transaction; append it through Transition", ErrInvalid, ev.Type)
@@ -80,6 +71,9 @@ func (t *Tx) AppendEvent(ctx context.Context, ev model.Event) (int64, error) {
 	attrs, err := ev.Attrs.Encode(ev.Type)
 	if err != nil {
 		return 0, fmt.Errorf("%w: event of task %q: %w", ErrInvalid, ev.TaskID, err)
+	}
+	if ok, err := t.admit(ctx, ev); !ok || err != nil {
+		return 0, err
 	}
 	res, err := t.tx.ExecContext(ctx, `INSERT INTO events (type, project, task_id, run_id, at, detail, from_state,
 		to_state, actor, attrs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, string(ev.Type), ev.Project, string(ev.TaskID),
@@ -128,12 +122,14 @@ func (t *Tx) CreateTask(ctx context.Context, task model.Task) error {
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO tasks (id, project, title, prompt, shape, state, owner_task,
 		after_ids, owner_model, project_model, picked_model, created_at, updated_at, worker_kind,
 		allowed_paths, branch, pr, priority, labels, upgrade, chosen_model, model_rule, fix_lane,
-		superseded_by, fix_lane_seq, milestone, size) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? THEN (SELECT COALESCE(MAX(fix_lane_seq), 0) + 1 FROM tasks) ELSE 0 END, ?, ?)`,
+		superseded_by, fix_lane_seq, milestone, size, rank) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? THEN (SELECT COALESCE(MAX(fix_lane_seq), 0) + 1 FROM tasks) ELSE 0 END, ?, ?,
+		(SELECT COALESCE(MAX(rank), 0) + ? FROM tasks WHERE project = ?))`,
 		string(task.ID), task.Project, task.Title, task.Prompt, string(task.Shape), string(task.State),
 		boolToDB(task.OwnerTask), string(after), task.OwnerModel, task.ProjectModel, task.PickedModel,
 		toDB(t.now), toDB(t.now), task.WorkerKind, string(allowed), task.Branch, task.PR,
 		string(task.Priority), string(labels), boolToDB(task.Upgrade), task.ChosenModel, task.ModelRule, boolToDB(task.FixLane),
-		string(task.SupersededBy), boolToDB(task.FixLane), string(task.Milestone), string(task.Size)); err != nil {
+		string(task.SupersededBy), boolToDB(task.FixLane), string(task.Milestone), string(task.Size),
+		model.RankGap, task.Project); err != nil {
 		return fmt.Errorf("store: create task %q: %w", task.ID, err)
 	}
 	_, err = t.AppendEvent(ctx, model.Event{
@@ -226,6 +222,9 @@ func (t *Tx) CreateRun(ctx context.Context, run model.Run) error {
 	if err != nil {
 		return err
 	}
+	if err := t.requireNoLiveRun(ctx, task.Project, run); err != nil {
+		return err
+	}
 	if run.StartedAt.IsZero() {
 		run.StartedAt = t.now
 	}
@@ -238,7 +237,7 @@ func (t *Tx) CreateRun(ctx context.Context, run model.Run) error {
 		string(run.ID), string(run.TaskID), run.Number, run.Slot, run.Branch, string(run.Token), b.FixRounds,
 		b.ReviewNudges, b.Stalls, b.InputTokens, b.OutputTokens, b.TotalTokens, string(run.State),
 		toDB(run.StartedAt), w.Host, w.Agent, w.Workspace, w.Tab, w.Pane, b.ContextPct, b.FooterWaits,
-		b.ContinueNudges, b.SecureNudges, run.Hint, run.Tail, b.SeenInput, b.SeenOutput, w.Runtime, b.BillableTokens,
+		b.ContinueNudges, b.SecureNudges, model.CapHint(run.Hint), run.Tail, b.SeenInput, b.SeenOutput, w.Runtime, b.BillableTokens,
 		b.Compactions, b.Compacting); err != nil {
 		return fmt.Errorf("store: create run %q of task %q: %w", run.ID, run.TaskID, err)
 	}
@@ -273,6 +272,10 @@ func (t *Tx) SetRunStateAttrs(ctx context.Context, id model.RunID, to model.RunS
 		return fmt.Errorf("store: set state of run %q: %w", id, err)
 	}
 	if to.Terminal() {
+		if _, err := t.tx.ExecContext(ctx, `UPDATE runs SET tail = ? WHERE id = ?`,
+			model.LastLines(run.Tail, model.RunTailLines), string(id)); err != nil {
+			return fmt.Errorf("store: trim the tail of run %q: %w", id, err)
+		}
 		if err := t.closeRunToolQuestions(ctx, id, to); err != nil {
 			return err
 		}

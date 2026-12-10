@@ -11,22 +11,22 @@ import (
 )
 
 // readGitea reads a Gitea PR and its files. Unreadable statuses or files are PENDING, never GREEN; an unreadable
-// PR is an error (see SCENARIOS GT-6).
-func readGitea(ctx context.Context, r Reader, t Target) (Result, error) {
+// PR is an error (see SCENARIOS GT-6). The head is empty when the PR was not read.
+func readGitea(ctx context.Context, r Reader, t Target) (Result, string, error) {
 	pr, err := r.PR(ctx, t.Repo, t.Number)
 	if errors.Is(err, forge.ErrChecksUnreadable) {
-		return pending(WaitChecksUnreadable), nil
+		return pending(WaitChecksUnreadable), "", nil
 	}
 	if err != nil {
-		return Result{}, fmt.Errorf("%w: PR %s#%d: %w", ErrUnreadable, t.Repo, t.Number, err)
+		return Result{}, "", fmt.Errorf("%w: PR %s#%d: %w", ErrUnreadable, t.Repo, t.Number, err)
 	}
 	res := Gitea(pr, t)
 	if res.Verdict != Green {
-		return res, nil
+		return res, pr.HeadSHA, nil
 	}
 	files, err := r.Files(ctx, t.Repo, t.Number)
 	if err != nil {
-		return pending(WaitFilesUnreadable), nil //nolint:nilerr // unreadable files are PENDING (SCENARIOS GT-6)
+		return pending(WaitFilesUnreadable), pr.HeadSHA, nil //nolint:nilerr // unreadable files are PENDING (SCENARIOS GT-6)
 	}
 	if DocsOnly(files) {
 		res = green(GreenDocs, pr.Title, pr.HeadSHA)
@@ -34,7 +34,7 @@ func readGitea(ctx context.Context, r Reader, t Target) (Result, error) {
 		res = green(GreenCode, pr.Title, pr.HeadSHA)
 	}
 	res.Draft = pr.Draft
-	return res, nil
+	return res, pr.HeadSHA, nil
 }
 
 // Gitea returns the verdict of a Gitea PR aimed at t.Base, all RED reasons together (see SCENARIOS GT-3 to GT-5).

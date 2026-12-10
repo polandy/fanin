@@ -21,6 +21,8 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
   - Time comes from an injected clock, and completion from a signal (a channel, a fake's callback).
   - A loop that a test advances concurrently arms a computed due time with `Clock.At(due)`, not
     `After(due.Sub(Now()))`: an `Advance` between the two reads moves the deadline, and the wake never fires.
+  - A new write the scheduler makes on every pass or timer joins `internal/sched/idle_pass_test.go` (SCENARIOS
+    SQ-27, SQ-28): an idle pass writes nothing, and a periodic write goes on its allow-list with its count.
   - An absence assertion needs a positive signal next to it ("X happened, and Y did not"). Prove the test can
     fail.
   - A wait on a signal from a real daemon (integration tests) ends before the go test timeout, on a context
@@ -107,7 +109,7 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
   struct.
 - The root context comes from `signal.NotifyContext` in `main`. A failure caused by shutdown (`ctx.Err() != nil`)
   is never recorded as a task failure.
-- Every goroutine starts through a `safego.Go` helper that recovers and logs panics.
+- Every goroutine starts through a `safego.Go` helper that recovers and logs panics. A long-lived loop of `cmd/fanind` starts through `loops.Go`, which turns a panic into a stop of fanind (FP-17 to FP-19).
 - Shared state is guarded by the store (one writer, transactions), not by ad-hoc mutexes across packages.
 
 ### Logging
@@ -266,7 +268,8 @@ check-no-sleeps: ; ! grep -rnE 'time\.Sleep|time\.After\(' --include='*_test.go'
 check-file-size: ; scripts/check-file-size.sh 400 scripts/file-size-exceptions.txt
 vendor-check:    ; go mod tidy && go mod vendor && git diff --exit-code -- go.mod go.sum vendor
 test:            ; go test -race -coverprofile=cover.out $(GO_PKGS)
-test-shuffle:    ; scripts/check-test-time.sh 120 75 go test -race -count=1 -shuffle=on -timeout=120s $(GO_PKGS)
+test-shuffle:    ; scripts/check-test-time.sh 120 75 go test -race -count=1 -shuffle=on -timeout=120s $(SHUFFLE_PKGS)   # then SHARDED_PKGS in shards
+check-test-shards: ; for p in $(SHARDED_PKGS); do scripts/test-shards.sh check $$p $(SHUFFLE_SHARDS); done
 coverage:        ; scripts/check-coverage.sh cover.out 90 internal/gate internal/sched internal/store internal/hook
 lint:            ; golangci-lint config verify && golangci-lint run
 vuln:            ; govulncheck $(GO_PKGS)
@@ -288,7 +291,19 @@ Notes on the targets:
   index instead (SQ-21). `modernc.org/libc` stays instrumented: it synchronises goroutines itself, and without its
   happens-before edges the detector reported false races in `encoding/json`'s type cache. `store` tests seed each
   fresh database from one migrated template file instead of migrating per test, as `sched`'s harness does. Budget:
-  every package at most half its run's timeout on a CI runner; the liveness property runs six fixed seeds.
+  every package at most half its run's timeout on a CI runner; the liveness property runs six fixed seeds. The
+  store fault sweeps of `sched` (WD-8) fail every store call of a step, one fresh rig each, only without `-race`
+  (the `coverage` run); under `-race` a sweep visits two fault points per case, and the result, step and timer
+  sweeps every fourth case (`faultStride`, `racedOut`).
+- **Sharded shuffle run.** A CI runner varies 1.5 to 2x in speed for the same code, and `sched` and `owner` ran
+  within 10% of the 120s timeout on a slow one. `test-shuffle` runs every package but `SHARDED_PKGS` (`sched`,
+  `owner`) in one `go test`, then each of those in `SHUFFLE_SHARDS` (4) separate `go test -run` invocations, each
+  with its own 120s `SHUFFLE_TIMEOUT` and time warning. `scripts/test-shards.sh regex` takes every n-th top-level
+  test of the sorted `go test -list` output, so a new test lands in a shard without an edit. `check-test-shards`
+  (in `ci-checks`) fails unless the shards run every top-level test exactly once. The timeout stays 120s
+  per `go test` invocation, so each shard has its own 120s and a sharded package may take up to 4x120s in total.
+  That is a deliberate loosening of the per-package budget: 120s still catches one hung or slow shard, and
+  shuffle never mixes tests across shards. The owner accepted this on 2026-12-09 (PR 501).
 - **Test-time warning.** `test-shuffle`, `coverage` and `integration` run through `scripts/check-test-time.sh`,
   which prints a GitHub `::warning` (and a job-summary line) for each package past 75% of the run's timeout
   (`SHUFFLE_TIMEOUT` 120s, `COVERAGE_TIMEOUT` 300s, `INTEGRATION_TIMEOUT` 120s). It never fails the job: a

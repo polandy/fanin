@@ -36,6 +36,8 @@ cmd_answer.go runAnswer: --text string
 cmd_backup.go runBackup: --dir string
 cmd_backup.go runBackup: --keep int
 cmd_config.go decl: --json literal
+cmd_decision.go runDecisionConfirmAll: --all bool
+cmd_decision.go runDecisionConfirmAll: --project string
 cmd_decision.go runDecisionList: --open bool
 cmd_decision.go runDecisionOverturn: --text string
 cmd_deploy_drain.go runDeployDrain: --for duration
@@ -60,6 +62,8 @@ cmd_report.go runReport: --pr int
 cmd_report.go runReport: --reason string
 cmd_report.go runReport: --test string
 cmd_report.go runReport: --text string
+cmd_stats.go runStatsAfterWindows: --project string
+cmd_stats.go runStatsAfterWindows: --since string
 cmd_stats.go runStatsBreakdown: --by string
 cmd_stats.go runStatsBreakdown: --metric string
 cmd_stats.go runStatsBreakdown: --project string
@@ -92,6 +96,12 @@ cmd_task.go runTaskRelease: --drop-after string
 cmd_task.go runTaskRelease: --reason string
 cmd_task.go runTaskSupersede: --reason string
 cmd_task.go taskFlags: --project string
+cmd_task_edit.go runTaskEdit: --after value
+cmd_task_edit.go runTaskEdit: --model string
+cmd_task_edit.go runTaskEdit: --priority string
+cmd_task_edit.go runTaskEdit: --task string
+cmd_task_edit.go runTaskEdit: --task-file string
+cmd_task_edit.go runTaskEdit: --title string
 cmd_task_expedite.go runTaskExpedite: --force bool
 cmd_task_expedite.go runTaskExpedite: --reason string
 cmd_task_scope.go runTaskScope: --add value

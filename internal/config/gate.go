@@ -20,6 +20,8 @@ type Merge struct {
 	AutoPaths []string `yaml:"auto_paths,omitempty"`
 	// Trailers are "Key: Value" lines that end every squash commit body fanind writes (MG-6).
 	Trailers []string `yaml:"trailers,omitempty"`
+	// ReleaseBranches are head-branch globs of release PRs besides release-please's; they wait for the go (MG-13).
+	ReleaseBranches []string `yaml:"release_branches,omitempty"`
 	// HeadOnlyChecks are check names that judge only the head commit, so only the next merge can turn them green; a
 	// base red on these alone holds no merge (MG-8).
 	HeadOnlyChecks []string `yaml:"head_only_checks,omitempty"`
@@ -36,6 +38,8 @@ type Gate struct {
 	// OwnerPathsFile is the repo file, read from the base branch, listing the paths whose change needs the owner's go
 	// (QL-16).
 	OwnerPathsFile string `yaml:"owner_paths_file,omitempty"`
+	// NetworkOutage bounds how long the gate waits out a forge network outage before it asks the owner (GH-57).
+	NetworkOutage Duration `yaml:"network_outage"`
 }
 
 // GitHubGate are the pending-check limits of a GitHub gate (GH-7).
@@ -45,9 +49,14 @@ type GitHubGate struct {
 	// AdvisoryWait bounds how long a pending check outside RequiredChecks holds the gate.
 	AdvisoryWait Duration `yaml:"advisory_wait"`
 	// RequiredWait bounds how long a required check absent on the head holds the gate before it never started.
-	RequiredWait     Duration `yaml:"required_wait"`
-	MaxWaits         int      `yaml:"max_waits"`
-	MaxWatchFailures int      `yaml:"max_watch_failures"`
+	RequiredWait Duration `yaml:"required_wait"`
+	MaxWaits     int      `yaml:"max_waits"`
+	// StatusURL is the forge's public Statuspage components endpoint a forge CI outage polls (GH-56).
+	StatusURL string `yaml:"status_url"`
+	// StatusComponent is the component of StatusURL that says whether CI runs.
+	StatusComponent string `yaml:"status_component"`
+	// StatusInterval is how often a forge CI outage polls StatusURL.
+	StatusInterval Duration `yaml:"status_interval"`
 }
 
 // GiteaGate are the poll limits of a Gitea gate (GT-4).

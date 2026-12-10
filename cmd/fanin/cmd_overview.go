@@ -76,7 +76,15 @@ func renderBoard(b wire.BoardProject) string {
 	}
 	section("done this run", b.Done.Count, taskLines(b.Done.Newest))
 	section("next", len(b.Next), taskLines(b.Next))
+	if len(b.Queue) > 0 {
+		section("start order", len(b.Queue), queueLines(b.Queue))
+	}
 	section("waiting for owner", len(b.Waiting), taskLines(b.Waiting))
+	planned, stuck := waitLines(slices.Concat(b.Next, b.Waiting))
+	if len(planned)+len(stuck) > 0 {
+		section("waiting as "+string(model.WaitPlanned), len(planned), planned)
+		section(string(model.WaitStuck), len(stuck), stuck)
+	}
 	var ready []string
 	for _, r := range b.Ready {
 		ready = append(ready, fmt.Sprintf("#%d %s %s: %s", r.PR, r.ID, r.Title, r.Verdict))
@@ -100,6 +108,29 @@ func renderBoard(b wire.BoardProject) string {
 		section(string(model.TaskBacklog), len(ideas), taskLines(ideas))
 	}
 	return sb.String()
+}
+
+// waitLines lists the blocked tasks by wait class, each with what it waits behind (SCENARIOS BR-10). A blocked task
+// without a wait kind counts as stuck: nothing says it ends by itself.
+func waitLines(tasks []wire.BoardTask) (planned, stuck []string) {
+	for _, t := range tasks {
+		if !t.Blocked {
+			continue
+		}
+		line := t.ID + " " + t.Title
+		switch {
+		case t.WaitOn != "":
+			line += ": behind " + t.WaitOn
+		case t.Reason != "":
+			line += ": " + t.Reason
+		}
+		if t.WaitKind == string(model.WaitPlanned) {
+			planned = append(planned, line)
+		} else {
+			stuck = append(stuck, line)
+		}
+	}
+	return planned, stuck
 }
 
 // renderDecisions renders the project's open worker decisions with the commands that review them (SCENARIOS OA-42).
@@ -198,4 +229,17 @@ func renderTokens(totals []wire.TokenTotal, project string) string {
 		sb.WriteString("\n")
 	}
 	return sb.String()
+}
+
+// queueLines renders the board's start order: position, task, priority, rank and why it waits (SCENARIOS CH-42).
+func queueLines(queue []wire.QueueTask) []string {
+	var out []string
+	for _, t := range queue {
+		line := fmt.Sprintf("%d. %s %s (%s, rank %d)", t.Position, t.ID, t.Title, t.Priority, t.Rank)
+		if t.Reason != "" {
+			line += ": " + t.Reason
+		}
+		out = append(out, line)
+	}
+	return out
 }

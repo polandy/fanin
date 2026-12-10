@@ -74,7 +74,9 @@ gate read like any unreadable answer. A required check not started while nothing
 after `gate.github.required_wait` (default 15 m), not after `max_waits`: `required check <name> never started on
 <sha>`, with `Result.Head` set; the pending result carries the head for it. While a workflow run of the head is
 queued or in progress (`forge.RunReader`, `gh run list --commit`), `required_wait` does not apply, whatever
-the run's last update (GH-29). A merge refused with
+the run's last update (GH-29). When nothing runs and runs of the head ended in `startup_failure`
+(`RunState.StartupFailed`), the forge could not start them: the read ends RED `forge_outage` at once (`forge CI
+outage: workflow run <id> ended in startup_failure on <sha>`, `Result.Head` set), never `unposted` (GH-56). A merge refused with
 `forge.ErrMergePolicy` re-reads the gate once for that head; a second refusal on a green gate asks the owner.
 
 ## Gitea verdicts (SCENARIOS GT-3 to GT-6)
@@ -208,10 +210,16 @@ replacement (a wait cycle) rolls the transaction back and the scope question sta
 Every RED carries its cause (`gate.Cause`): `closed` (not open, or another base), `conflict`, `ci` (failed
 checks; on Gitea any other RED), `no_verify` and `verify` (the verify stage after CI, VF-10), `no_review` (a GitHub head without any review, every other check green), `review`
 (none with a verdict, or a failed one), `timeout` (a wait or poll limit) or `unposted` (a GitHub wait limit
-reached while a required check was never posted, GH-20). A conflict wins over failed checks. The scheduler picks the nudge by it.
+reached while a required check was never posted, GH-20) or `series` (MG-30) or `forge_outage` (runs of the head ended in `startup_failure`, GH-56). A conflict wins over failed checks. The scheduler picks the nudge by it.
 `Result.Also` lists the causes the reasons name besides `Cause`, in the order `conflict`, `ci`, `review`
 (GH-17); `Cause` is the first of them. A RED with one cause has none. A `ci` RED with no other cause whose failed
 checks are all named by the project's active ci hold parks the task on that hold instead of a nudge (GH-49).
+
+## Never merge a stale head (SCENARIOS MG-29, MG-30)
+
+fanin never merges a head that lacks the current base: it updates the branch and gates the new head again (CI and a
+newer review), and a PR adding a series number (`clash_series`) the base took since the branch point is RED `series`
+before CI: "renumber X after merging main".
 
 ## Owner paths (SCENARIOS QL-16)
 
@@ -254,7 +262,7 @@ timer is due; every turn counts.
 |---|---|---|---|
 | Read failed | `gate_retry`, 60 s, doubling (60 s, 2, 4, 8 min) | 5 failed reads in a row | `gate unreachable` (`gate.ErrUnreachable`), no verdict, nobody nudged |
 | GitHub PENDING | `gate_wait` every 30 s (`gate.WatchInterval`) within a wait of `watch_timeout` | `max_waits` | RED `still <reason> after <n> waits`; with `Result.Unposted` and nothing running RED `unposted` `required check <name> never started on <sha>` after `required_wait` (GH-25); with a check running, `required check <name> never posted after <n> waits` (`required checks <a>, <b> …` for more) |
-| Network failure after a GitHub wait | `gate_retry`, 60 s, uses up no wait | `max_watch_failures` | `gate unreachable` |
+| Forge network failure (refused, DNS, timeout, 5xx; `forge.ErrNetwork`) | `gate_retry`, 60 s, doubling, capped at 10 min (`gate.NetworkBackoffMax`); uses up no wait and no read error | `gate.network_outage` since the first failure in a row | `gate unreachable`, a retryable question with `retry gate` recommended (GH-57) |
 | GitHub verdict after a wait | `gate_settle`, `settle`, once | | the next read is final |
 | Gitea `no checks` | `gate_poll`, `poll_interval` | `noci_after_polls` | `NOCI` |
 | Gitea other PENDING | `gate_poll`, `poll_interval` | `max_polls` | RED `still <reason> after <n> polls`; with `Result.Unposted` RED `unposted` `required check <name> never posted after <n> polls` |
@@ -263,7 +271,8 @@ A GitHub wait is a watch: the first PENDING read opens a wait of `watch_timeout`
 `gate.WatchInterval` inside it, so checks that turn green, or a mergeable state GitHub has just computed, are read
 within 30 s. A PENDING read after the wait has run out opens the next wait.
 
-An invalid target is final at once with `forge.ErrInvalidRequest`.
+An invalid target is final at once with `forge.ErrInvalidRequest`; a read refused as `forge.ErrAuth` or
+`forge.ErrNotFound` is final at once with that error, since no retry can help (GH-57).
 
 ## PR hygiene (SCENARIOS PH-1 to PH-13)
 

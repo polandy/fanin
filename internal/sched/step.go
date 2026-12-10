@@ -2,7 +2,11 @@ package sched
 
 import (
 	"context"
+	"errors"
+	"log/slog"
 	"time"
+
+	"github.com/polandy/fanin/internal/drain"
 )
 
 // step reads new store events, fires due timers and fills free slots; it writes nothing when nothing changed.
@@ -82,4 +86,21 @@ func (s *Scheduler) timed(ctx context.Context, phase string, fn func()) {
 	if took := s.d.Clock.Now().Sub(start); took >= SlowStep {
 		s.logFor("", "", "").WarnContext(ctx, slowStep, "phase", phase, "took", took)
 	}
+}
+
+// fail logs a failed step and holds the loop for RetryAfter; a stop by ctx is not logged.
+func (s *Scheduler) fail(ctx context.Context, err error) {
+	s.failWith(ctx, s.d.Log, err)
+}
+
+func (s *Scheduler) failWith(ctx context.Context, log *slog.Logger, err error) {
+	if ctx.Err() != nil {
+		return
+	}
+	// The retry is due before the line is out: a reader of the line sees it armed.
+	s.retryAt = s.reconcileBy(s.d.Clock.Now().Add(RetryAfter))
+	if errors.Is(err, drain.ErrDraining) {
+		return
+	}
+	log.ErrorContext(ctx, "sched: step failed, retrying", "err", err, "retry_in", RetryAfter)
 }

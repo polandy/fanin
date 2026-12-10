@@ -6,14 +6,14 @@ import { renderNeeds, reviewDispose, reviewView } from './pipeline-review.js';
 import { nowView, renderSplit } from './now.js';
 import { MS_PER_SECOND, drafts, pruneDrafts, setDraft } from './confirm.js';
 import { renderShell } from './shell.js';
-import { actionConfirmDecision, actionOverturn } from './actions.js';
+import { actionAcceptAll, actionConfirmDecision, actionOverturn } from './actions.js';
 import { renderTask, tpEntry, tpScroll, tpSettle } from './taskpage.js';
 import { NO_PROJECTS, timeEl } from './times.js';
 import { themeInit } from './theme.js';
 import { renderHosts } from './hosts.js';
 import { renderStats } from './stats.js';
 import { renderNewTask } from './newtask.js';
-import { createSplash, realClock } from './splash.js';
+import { createPainter, createSplash, realClock } from './splash.js';
 
 export const API = '/api/v1';
 const LOGIN_PATH = '/auth/login';
@@ -95,7 +95,7 @@ export function el(tag, attrs, ...children) {
 }
 
 // notice shows an action message: it stays until dismissed or the next action succeeds; '' clears it.
-function notice(msg) {
+export function notice(msg) {
   const n = document.getElementById('notice');
   n.replaceChildren(msg || '');
   if (msg) n.append(' ', el('button', { type: 'button', class: 'dismiss', onclick: () => notice('') }, 'Dismiss'));
@@ -202,7 +202,7 @@ async function replayPending() {
   let p = null;
   try { p = JSON.parse(takeLocal(PENDING_KEY)); } catch (e) { return; }
   if (!p || Date.now() - p.at > PENDING_MAX_AGE_MS) return;
-  await post(p.path, p.body, p.errorKey);
+  await post(p.path, p.body, p.errorKey, p.method ? { method: p.method } : {});
 }
 
 async function signOut() {
@@ -227,7 +227,8 @@ export async function readError(resp) {
 }
 
 // post calls a command endpoint exactly like the CLI client; a failure is shown, never swallowed. hooks.onOk gets the
-// parsed answer; hooks.onFail({status, code, msg}) shows a refusal itself instead of the notice bar.
+// parsed answer; hooks.onFail({status, code, msg}) shows a refusal itself instead of the notice bar; hooks.method
+// sends a PATCH instead of a POST.
 export async function post(path, body, errorKey, hooks = {}) {
   const fail = (msg, retryable, status = 0, code = '') => {
     if (hooks.onFail) hooks.onFail({ status, code, msg });
@@ -237,7 +238,8 @@ export async function post(path, body, errorKey, hooks = {}) {
     } else notice(msg);
   };
   if (frozenReason) { fail(frozenReason, false); return false; }
-  const init = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) };
+  const method = hooks.method || 'POST';
+  const init = { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) };
   let resp;
   try {
     resp = await fetch(API + path, init);
@@ -256,7 +258,7 @@ export async function post(path, body, errorKey, hooks = {}) {
   }
   if (resp.status === 401) {
     await loadWho(true);
-    if (signIn({ path, body: body || {}, errorKey })) return false;
+    if (signIn({ path, body: body || {}, errorKey, ...(hooks.method ? { method } : {}) })) return false;
   }
   const { code, msg } = await readError(resp);
   fail(errorKey || hooks.onFail ? msg : 'Not done: ' + msg, resp.status >= 500, resp.status, code);
@@ -443,15 +445,15 @@ export function streamStatus(state) {
 // EVENT_TYPES lists every event type the server names on the wire.
 export const EVENT_TYPES = [
   'task_created', 'task_state', 'run_started', 'run_state', 'progress', 'token_usage', 'result_reported',
-  'gate_verdict', 'gate_started', 'question_asked', 'question_answered', 'permission_approved', 'hold_set', 'hold_lifted', 'hook_started',
+  'gate_verdict', 'gate_started', 'question_asked', 'question_answered', 'permission_approved', 'permission_asked', 'hold_set', 'hold_lifted', 'hook_started',
   'hook_finished', 'hook_failed', 'worker_nudged', 'pr_opened', 'merged', 'merge_held', 'owner_go',
   'project_paused', 'project_resumed', 'pause_consumed', 'notified', 'notify_failed', 'task_cancelled',
-  'task_resumed', 'auto_resumed', 'task_released', 'task_superseded', 'task_prioritized', 'worker_decided', 'decision_reviewed', 'task_expedited', 'fix_duplicate', 'hold_passed', 'scope_widened', 'clash_detected', 'gate_retried', 'task_marked_done', 'review_posted', 'review_result', 'review_finding', 'review_failed', 'arbiter_ruled', 'capacity_changed',
+  'task_resumed', 'auto_resumed', 'task_released', 'task_superseded', 'task_prioritized', 'task_edited', 'task_moved', 'worker_decided', 'decision_reviewed', 'task_expedited', 'fix_duplicate', 'hold_passed', 'scope_widened', 'clash_detected', 'gate_retried', 'task_marked_done', 'review_posted', 'review_result', 'review_finding', 'review_failed', 'arbiter_ruled', 'capacity_changed',
   'review_timed_out', 'reconciled', 'reconcile_loop', 'suspect_test', 'suspect_wait', 'worker_stopped', 'late_result',
   'event_quarantined', 'resource_kept',
   'pick_fallback', 'auto_answered', 'auto_refused', 'config_reloaded', 'drain_started', 'drain_ended', 'activity_cut', 'milestone_state', 'breaker_opened', 'merge_retried', 'forge_rate_limited',
   'plan_requeued', 'deploy_waiting', 'deploy_started', 'deploy_failed', 'deployed', 'slot_wait_started', 'queue_waiting',
-  'owner_intervened', 'nothing_off_topic',
+  'owner_intervened', 'nothing_off_topic', 'event_rate_exceeded', 'forge_outage', 'event_suppressed', 'work_saved',
 ];
 
 // defaultView is Now on a phone, the pipeline elsewhere.
@@ -607,7 +609,7 @@ function renderDecisionCount() {
       a.removeAttribute('aria-label');
       continue;
     }
-    if (badge) badge.textContent = String(n); else a.querySelector('.dlabel').after(' ', el('span', { class: 'badge', 'aria-hidden': 'true' }, String(n)));
+    if (badge) badge.textContent = String(n); else a.querySelector('.dlabel').append(' ', el('span', { class: 'badge', 'aria-hidden': 'true' }, String(n)));
     a.setAttribute('aria-label', 'Decisions, ' + n + ' open');
   }
 }
@@ -625,6 +627,8 @@ function renderDecisions() {
   const out = [
     el('h2', { class: 'now-h dtitle' }, 'Decisions ', el('span', { class: 'badge' }, String(openDecisions(snap)))),
     el('section', { class: 'dsec open' }, el('h3', {}, 'Open (' + openDecisions(snap) + ')'),
+      opened.length ? el('div', { class: 'dbulk' }, actionAcceptAll(opened),
+        el('p', { class: 'muted' }, 'Accepts the routine decisions workers took themselves, exactly the ones listed here. Owner questions (worker dialogs, go, cancel, permission, paused tasks) are not part of it: answer them one by one.')) : null,
       opened.length ? opened.map(decisionCard) : el('p', { class: 'muted' }, 'No open decisions. A worker records one here when it decides a question itself.')),
   ];
   if (reviewed.length) out.push(el('details', { class: 'dsec reviewed', open: reviewedOpen, ontoggle: (ev) => { reviewedOpen = ev.target.open; } }, el('summary', {}, 'Reviewed (' + reviewed.length + ')'), reviewed.map(decisionCard)));
@@ -643,7 +647,8 @@ themeInit();
 // The skip link focuses the content; following its href would change the route.
 document.getElementById('skip').addEventListener('click', (ev) => { ev.preventDefault(); main.focus(); });
 loadWho();
-const splash = createSplash({ root: document.getElementById('splash'), main, clock: realClock, reducedMotion: matchMedia(REDUCED_MOTION) });
+const splashRoot = document.getElementById('splash');
+const splash = createSplash({ root: splashRoot, main, clock: realClock, reducedMotion: matchMedia(REDUCED_MOTION), paint: createPainter(splashRoot) });
 splash.start();
 document.addEventListener('click', splash.skip);
 document.addEventListener('keydown', splash.skip);

@@ -71,6 +71,7 @@ func (s *Scheduler) drop(ctx context.Context, p config.Project, id model.TaskID,
 	delete(s.verified, id)
 	delete(s.verifyFails, id)
 	delete(s.verifyOut, id)
+	delete(s.verifyWaits, id)
 	delete(s.gates, id)
 	if run != nil {
 		if stop := s.spawning[run.ID]; stop != nil {

@@ -65,12 +65,14 @@ fanin answer t1 --question q1 --revision 4 2  # only if q1 is still t1's open qu
 fanin go t1                    # give the go for a task in its gates
 fanin decision list --open     # routine decisions workers took that you have not reviewed yet
 fanin decision confirm d1      # accept the worker's decision
+fanin decision confirm --all [--project alpha]  # accept every open decision (of one project): exactly those listed when it ran
 fanin decision overturn d1 --text "use a table"  # correct it: sent to the running worker, else queued as a follow-up task
 fanin hold lift h1             # lift a hold after the cause is fixed
 fanin hold add ci --project alpha --fix t5 --reason "CI job timeout"  # main is red, no ci hold: t5 fixes it
 fanin hold fix h1 t7           # the ci hold h1 waits for t7's merge, an existing task, instead of its fix task
 fanin stats rebuild            # re-derive the metrics facts from the event log and the ledger; prints the counts
 fanin stats report             # weekly report from the stats API: metrics against targets and the previous window; --range, --project
+fanin stats after-windows      # overlap windows of after-edges, from the event log; --project P, --since 14d
 fanin stats breakdown          # owner interventions per project; --by kind, --range 24h, --project P, --metric M
 fanin pause alpha              # stop alpha before its next worker; stays stopped until resume
 fanin pause alpha --for 2h     # same, and resume by itself after 2 hours
@@ -94,6 +96,8 @@ fanin task resume t1 --reason "budget raised"                       # queue a pa
 fanin task release t2 --reason "t1 is obsolete"                     # drop t2's waits on failed or canceled tasks
 fanin task release t2 --drop-after t1                               # drop only the wait on t1
 fanin task priority t3 high                                         # let queued t3 overtake the normal tasks
+fanin task edit t3 --task-file t3.md --priority high              # change queued t3 before its first run starts
+fanin task move t3 --before t1                                      # put queued t3 in front of t1 in its project
 fanin task expedite t3 --reason "unblocks the release"              # start t3 now through the fix lane
 fanin task scope t3 --add docs/dev/ --add "cmd/**"                  # widen t3's allowed_paths
 fanin task add --backlog --project alpha --task "try a faster index" # file an idea; it is never picked
@@ -115,7 +119,10 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   it is not). A red PR that goes back to its worker waits for a free slot and starts before queued new work. While
   the active limit is full, the overview and the board list the other tasks under Next with
   `waits (active PR #<n> of <task>)`. A parked PR does not block new work until the parked limit is reached; then
-  no ordinary task starts and the waiting tasks show `parked PRs at the ceiling`. You get one question only for a
+  no ordinary task starts and the waiting tasks show `parked PRs at the ceiling`. The board and `fanin overview` tell a task that waits as planned (behind PR #n under `max_active_prs`, behind its
+  after-task, a fix lane or a slot: it ends by itself) from a stuck one (no driver, a failed or canceled
+  predecessor, an open question, a hold, a pause): `fanin overview` lists them in a `waiting as planned (n)` and a
+  `stuck (n)` group, each naming the PR or task it waits behind, and the web queue shows the same two counts. You get one question only for a
   parked PR that waits for you and has no open question of its own, naming it and why it is parked; a PR held by a
   hold or red outside its diff unparks without you. Only PRs that wait for you count toward `max_parked_prs`: a PR
   waiting on a hold or a fix is named in the reason (`not counted, waiting on a hold or fix`) but never fills the
@@ -123,7 +130,7 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   `--after` counts like any other task. Merge or cancel the task to free its PR.
 - The fix lane starts regardless of both limits and `max_parallel`, up to `fix_lane_slots` running tasks per project
   (default 2); a lane task that parks (paused, needs-owner, failed, or gating behind a hold that stops its merge) frees its slot, and the fix task of an active ci hold always starts, on one extra slot past the lane's if need be; a lane task that waits for a slot says which lane tasks hold them: the fix task of a ci hold, the
-  suspect fix fanind queues, and `fanin task add --project <p> --task "..." --fix-for <task|pr|hold>`. With a task
+  suspect fix fanind queues (not for a test that passes on main: then the red is the branch's own and its worker is nudged instead), and `fanin task add --project <p> --task "..." --fix-for <task|pr|hold>`. With a task
   or PR, that task waits until the fix merges and is then queued again once. If a fix-lane task parks, you get a
   question naming the chain it blocks. If main's CI goes red on its own, fanind opens the ci hold itself within 5
   minutes (see Holds and pauses); `fanin hold add ci --project <p> --fix <task>` opens one by hand at once.
@@ -153,12 +160,27 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
 - `task release` lets a queued task run that waits (`--after`) on a failed or canceled task: those waits are
   dropped, waits on other tasks stay. `--drop-after <id>` drops only that wait; a live or unrelated task there is
   refused. A task with no such wait is refused.
-- A task's priority is `high` or `normal` (the default; `high` for a task added with `--pr`). When a slot is free,
-  fanind starts the ready tasks of the project high first, then tasks that continue an open PR (`--pr`), then owner
-  tasks, then the oldest, so a taken-over PR merges before new work conflicts with it; a task with `--after` still
-  waits until its waits are done.
+- A task's priority is `high`, `normal` (the default; `high` for a task added with `--pr`) or `low`. When a slot is
+  free, fanind starts the ready tasks of the project by priority, then tasks that continue an open PR (`--pr`), then
+  owner tasks, then by rank, so a taken-over PR merges before new work conflicts with it; a task with `--after` still
+  waits until its waits are done. Priority and rank only order the queue; they never bypass `max_parallel`, the PR
+  limits or a hold.
+- Rank is the owner's queue order within a project: a new task goes last, and `task move <task> --before <t2> |
+  --after <t2> | --top | --bottom` (owner token needed) moves a queued or paused task among the queued and paused
+  tasks of its project. Ranks are spaced 1024 apart; a move takes the midpoint, and when no gap is left fanind
+  renumbers the project in one transaction. A running or finished task, another project's task or a missing token is
+  refused. fanind logs `task_moved`. The board and `fanin overview` list the next 5 queued tasks of each project in
+  start order with priority, position and, for a task that waits, why ("waits on t1"); `--after` waits are not
+  changed by a move.
   `task priority` changes it on a queued task only; a running or finished task is refused. A plan's tasks take the
-  plan task's priority. `task list` and `fanin overview` mark the high tasks.
+  plan task's priority. `task list` and `fanin overview` mark the high and low tasks.
+- `task edit <task>` changes the text (`--task` or `--task-file`), `--title`, `--model`, `--priority` or the waits
+  (`--after`, repeatable; `--after ""` drops them) of a queued or backlog task as long as its first run has not
+  started. The id, project and queue place stay; only the flags given change. The intake checks run again (model,
+  waits that exist and close no cycle), and a text under eight words is saved with a warning. A task that started
+  is refused: queue a replacement and `task cancel <task> --replacement <new>`. fanind logs `task_edited` with the
+  changed fields and keeps the old values; the task page lists them under "Edits" and has an Edit button with a
+  preview of the change. The queue token edits only the tasks it queued.
 - `task scope <task> --add GLOB...` (repeatable, `--reason` optional, owner token needed) adds globs to a live task's
   `allowed_paths`, up to 20 in all: past 20, fanind folds exact files of one directory into globs (`x.go` + `x_test.go` → `x*.go`, then `dir/*.ext`), never over a guard path, workflow or `scripts/check-*`, and refuses only what still does not fit. An invalid glob or a finished task is refused. A scope question the new list covers closes and its task resumes by itself. fanind logs `scope_widened` and posts
   `fanin/scope` again on the PR head, so a PR that was red for files outside the scope turns green without a new
@@ -279,14 +301,19 @@ scheduler's rules are in the model and sched specs of the fanin repository.
   a `fanin/verify` verdict when the PR changes a file matching the project's `verify_run.required_for`, a
   `fanin/review` verdict on the PR head and a mergeable PR, in that order. fanind runs the verify itself, in the
   background and outside the worker slots; a run that cannot end is tried again, and the third failure on one head
-  asks you. A failed verify sends the worker a verify nudge with the findings and the evidence directory, and it counts
+  asks you. Verify runs of one project go one at a time: a PR whose verify finds another PR's run going waits for
+  it and counts no failure. Each attempt writes its own directory, so a retry (also your "retry gate") never trips over an earlier
+  verdict; should fanind ever find an attempt directory already used, that is fanin's bug: it logs the error, counts
+  no attempt, sets no hold and tries again on the next gate tick. A failed verify sends the worker a verify nudge with the findings and the evidence directory, and it counts
   as a fix round. A verify that ends `skill_broken` (the skill failed, not the head) nudges nobody: fanind queues one
-  maintenance task for the skill and asks you once. A red verdict sends the worker a
+  maintenance task for the skill and asks you once. A verify the run's permissions refused a call (see
+  [Verify run](configuration.md#verify-run)) is fanin's config error, not the skill's: it is not retried, the task
+  goes to `needs_owner` with the refused call and the project gets a stop hold until you lift it. A red verdict sends the worker a
   fix, review, verify or conflict nudge within its budgets and the task returns to `running`. Once the budget is spent
   the task is `paused`; a closed PR or a timeout goes to `needs_owner`. A project merges on GREEN without
   your go: CI (on Gitea with `quality.mirror`, fanind's own run of the mirror on the PR head), a ready review for
   the head and, for a diff that needs one, a passed verify on that head. Four things still wait for `fanin go <task>`: a release PR (a
-  Conventional Commit title with type or scope `release`), a PR that loosens a `quality.guard_paths` file (RED,
+  head branch `release-please--branches--*` or `merge.release_branches`, not its title), a PR that loosens a `quality.guard_paths` file (RED,
   cause `owner`), a PR that changes a path the repo's `gate.owner_paths_file` lists, or that list itself (RED,
   cause `owner`; a missing list holds every PR), and every PR of a project with `merge.policy: go`. A Gitea project without `quality.mirror`
   keeps its old rule: docs-only merges, code changes or no CI wait for your go. The gate and sched specs have the
@@ -351,6 +378,17 @@ no CI produces). fanind starts no new worker of that project and merges nothing 
 you once about the task. Post the review or fix the required checks, then `fanin hold lift <id>`, and answer the
 task's question (for example `retry gate`).
 
+A `merge` hold `forge CI outage #<n>: …` comes from GitHub failing to start the PR's workflow runs (they ended in
+`startup_failure`). Workers keep starting; only merges wait. fanind polls the forge's status page
+(`gate.github.status_url`, every `gate.github.status_interval`) and, once it reports the component operational,
+reruns the failed runs once and lifts the hold by itself. If the runs fail to start again after that rerun, the gate
+counts as broken and you get the `stop` hold above. The `forge_outage` events of the task trace each step.
+
+When a task pauses at `max_runs_per_task`, fanind saves and pushes the stopped run's work the same way, then asks.
+If the branch has commits past the base, the question recommends `open pr`: one more short run that only merges
+the base, runs the CI mirror, pushes and opens the PR, listing what is unfinished. Runs past the limit that you
+granted by resuming show as `1 of 1 runs used, 1 extra granted by the owner`.
+
 `fanin pause <project>` keeps the project from starting its next worker, once; workers already running finish.
 `fanin resume <project>` clears it. Once the pause has stopped the project it stays stopped until you resume it,
 also across a `fanind` restart.
@@ -408,7 +446,7 @@ review makes the task needs-owner with an `ERROR` naming the cause.
 
 A Claude worker's routine prompts (a tool, a command pattern, a path) are answered by the project's
 `permissions.allow` list, which fanind writes into the run's settings. fanind also approves a covered prompt itself
-and records a `permission_approved` event with the exact call. A prompt that no entry covers is never approved
+and records a `permission_approved` event with the exact call. fanind also approves, for every worker, making a temp directory and unzipping a `.zip` into its scratchpad. Each prompt no entry covers records a `permission_asked` event, so the dialogs per task are countable. A prompt that no entry covers is never approved
 automatically: it becomes an owner question of kind `permission` that shows the exact command or path, and the worker
 waits. Answer `Allow` to approve it once; any other answer denies it and tells the worker. Allow nothing you have not read.
 The question closes by itself when the run ends. Commands with `;`, `&`, `|`, redirects, substitution or a newline
@@ -523,6 +561,15 @@ its drain other than a finished deploy (a ready timeout, a failed build); if the
 processes are not killed with it, and `TimeoutStopSec=45min` leaves room for `drain_timeout`; see
 [Install](install.md#stopping-drains).
 
+### A loop that panics
+
+A panic in one of fanind's long-lived loops (the scheduler, the watchdog ticker, the result watch, self-deploy,
+the intake webhooks and cron, the notification queue and relay, the event-rate and database-size watches, the
+stats updater, the shadow import, the SIGHUP reload) stops `fanind`: the log names the loop, the panic and its
+stack (`fanind: loop panicked; stopping fanind`), `GET /api/v1/health` answers `degraded` with `<loop> loop is not
+running: ...` while it drains, and `fanind` exits 1 so the service manager restarts it. A scheduler that ends on a
+store error stops it the same way. Report the panic with its stack; the restart only gets the work moving again.
+
 ### Draining for a deploy with an expiry
 
 `fanin deploy drain --for 2h` holds new work back for a deploy without stopping what runs: for the given time
@@ -601,10 +648,13 @@ page updates live. A refused command stays on screen, at the question or in the 
 ### Verify evidence
 
 The task page has an Evidence section when the task has verify runs: the verdict, the reasons, the features the verify
-drove, its screenshots and terminal captures and its side effects, newest head first. "This verify is older than the
-head" means the PR moved on after that run. The stage bar shows `verify` between running and gating. The same data is
-`GET /api/v1/tasks/<id>/evidence`; the files are served only when the run's manifest lists them. The forge sees only
-the status `fanin/verify` with a short line and a link; screenshots and captures stay in fanin.
+drove, its screenshots and terminal captures and its side effects, newest head first, one entry per verify attempt
+("run 2, attempt 3"). Each attempt keeps its evidence on the control host in `<store dir>/runs/<run>/evidence/<n>/`
+(n = 1, 2, ...); fanind never reuses or deletes an earlier attempt's directory, so every attempt stays listed and
+served. Evidence from before attempts sits directly in `runs/<run>/evidence/` and is shown without an attempt. "This
+verify is older than the head" means the PR moved on after that run. The stage bar shows `verify` between running and
+gating. The same data is `GET /api/v1/tasks/<id>/evidence`; the files are served only when the attempt's manifest
+lists them. The forge sees only the status `fanin/verify` with a short line; screenshots and captures stay in fanin.
 
 ### Web sign-in
 
@@ -676,6 +726,7 @@ in the session's MCP config with `FANIN_URL` and `FANIN_TOKEN` in its environmen
 - `fanin_task_list` (optional `project`): the open tasks as JSON, same as `fanin task list`.
 - `fanin_resume` and `fanin_release` (`task`, optional `reason`; release also `drop_after`): same as `fanin task resume` and `fanin task release`.
 - `fanin_priority` (`task`, `priority`): same as `fanin task priority`.
+- `fanin_task_edit` (`task`, optional `text`, `title`, `model`, `priority`, `after`): same as `fanin task edit`.
 - `fanin_status` (optional `project`): tasks, runs, questions, holds, locks and the newest events, as JSON.
 
 Every tool announces a title and the hints `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`, so a
@@ -785,7 +836,8 @@ session is told its branch, base and open PR.
   project's token totals per task shape, model and phase (pick, plan, review, implementation, fix rounds, nudges)
   with cached input apart and a billing-weighted figure (cache creation 1.25, cache read 0.1, output 5). A usage
   reading that never came shows as `MISSING`, never as zero tokens. `GET /api/v1/snapshot` carries the same as `tokens`.
-- `fanin doctor` checks config, store, herdr, the forge login and the `fanin/review` branch protection per project,
+- `fanin doctor` checks config, store (its `store-events` row shows the database size, free pages, WAL, rows per big table and the events of the last hour
+  per type, so a runaway writer shows up there), herdr, the forge login and the `fanin/review` branch protection per project,
   and the systemd unit. Per project it also checks that the picker, worker and reviewer model exist for their
   runtime (`models`; an opencode reviewer must be listed by `opencode models`) and, once the project has a
   `render` review check, that the reviewer takes image input (`review-image`; only `review_kind: claude`
@@ -802,6 +854,20 @@ session is told its branch, base and open PR.
   `cancel`. It prints a table and exits 1 when any row says `FAIL`. A `skip` row is a check that cannot
   run on this host. No token is printed.
 - Every log line about a task carries `project`, `task_id` and `run_id`.
+
+## Database size
+
+fanind measures the database every minute and lists `fanin_db_bytes`, `fanin_db_wal_bytes`, `fanin_db_free_bytes`
+and `fanin_db_rows{table}` in `/metrics`. When the file, the WAL or the growth per day passes its `store_budget`,
+you get one notice (again at most once a day) and `GET /api/v1/health` answers `degraded` with the number. What to do:
+
+1. Run `fanin doctor`: its `store-events` row prints the file, free pages, WAL, rows per big table (and bytes per
+   table where the build allows) and the events of the last hour per type. The table or event type that dominates
+   is the writer to look for; a type far above the others usually comes with an `event-rate` notice.
+2. A big WAL with a normal file means a long-running reader that keeps the WAL from being checkpointed: find and stop it (an open `sqlite3`
+   shell or a stuck backup), or restart `fanind`. A file with many free bytes only needs `VACUUM` in a maintenance window, not more space.
+3. Fix the writer, then see the number fall back under the budget; health turns `ok` at the next sample. If the
+   data is simply bigger now, raise `store_budget` and restart `fanind`.
 
 ## Metrics facts
 
@@ -830,6 +896,17 @@ How often the owner follows the arbiter (duty 10: switching it from `recommend` 
 Stats view's Arbiter card and per project through `arbiter_rulings` (questions raised from an arbiter ruling),
 `arbiter_answered`, `arbiter_agreed` and `arbiter_agreement` (agreed over answered): `fanin stats breakdown --metric
 arbiter_agreement`. Only the owner's own answers count; fanin never switches the arbiter setting from these numbers.
+Whether stacking a dependant on its parent's branch would pay shows in the overlap windows of the after-edges:
+`fanin stats after-windows [--project p] [--since 14d]` (or `GET /api/v1/stats/after-windows`, `project` and `since`
+as whole days or hours, default 14d). It is read from the event log and the tasks' `after` lists; nothing is stored.
+For every edge whose parent merged after the child existed, it prints the seconds from the parent's first green gate
+verdict to its merge (the window), whether the parent's head changed after that verdict (a new run, a red verdict or a
+new review), and whether the project had another ready task or a free PR lane in the window (a PR lane is free while
+fewer tasks than `max_active_prs` run or gate). Per project it sums the gross window, the part not covered by other
+ready work, and both again over the parents whose head did not change. A parent merged outside fanin, or merged
+with no green verdict, is listed without a window and left out of the sums; a multi-parent child has one row per
+parent. Events older than 30 days before `--since` are not read, and pruned events leave their edges out. An event
+row fanind cannot read fails the report; it never counts as zero.
 Details: `docs/dev/spec/stats.md`.
 
 ## Worktrees and logs
@@ -867,6 +944,18 @@ read-only and refuses a schema that is not the one its own build expects:
 
 Install `fanin` and `fanind` from the same build, so a rollback of the binaries never meets a schema it refuses.
 
+## Storage maintenance
+
+The daily retention pass of `fanind` ends by truncating the `-wal` file and, in a database with `auto_vacuum =
+INCREMENTAL`, giving up to 2000 freed pages back to the file system per pass. It logs one line `sched: storage
+maintained` with `wal_before`, `wal_after` and `pages_freed`. A reader that holds the WAL makes it log
+`sched: wal checkpoint busy, retrying` and run again after an hour.
+
+A database created by an older build has `auto_vacuum` mode 0: freed pages stay in the file. `fanin doctor` shows the
+mode in its `store-events` row. To switch it once, stop `fanind`, back up, then run
+`sqlite3 /var/lib/fanin/fanin.db 'PRAGMA auto_vacuum = INCREMENTAL; VACUUM;'` and start `fanind` again; the `VACUUM`
+needs free disk space of about the database size and takes a while on a large file.
+
 ## Backup and restore
 
 The store is one SQLite file in WAL mode. Never copy it with `cp` while `fanind` runs: the copy can miss the
@@ -903,3 +992,12 @@ sudo systemctl start fanind
 Remove the `-wal` and `-shm` files: they belong to the replaced database, and SQLite would apply the old WAL to the
 restored file. Everything written after the backup's time is lost. A `.pre-*.bak` holds the older schema, so restore it only together with the `fanind` build that
 matches it.
+
+## What an ended run keeps of its pane
+
+While a run lives, fanind stores the worker's last pane output in full. When the run ends, it keeps only the last 40
+non-blank lines (the same lines a handover carries), and the task view marks that tail with `tail_truncated`. The
+first start after an upgrade trims the tails of runs that ended over a day ago. The run directory keeps no
+transcript of the pane (it holds `mcp.json`, results and review files, and is removed after 7 days), so the screens
+before those last lines are gone for a post-mortem; the worker's own Claude Code session log stays where Claude Code
+wrote it. The `hint` of a run is capped at 8 KiB when it is stored.

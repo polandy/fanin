@@ -452,3 +452,91 @@ func TestBlockedOpenPredecessor(t *testing.T) {
 		r.until(r.taskIn("a1", model.TaskNeedsOwner))
 	})
 }
+
+// openNaming seeds a task of the given state whose title and text name suspectPath; a running one is started for
+// real, any other non-terminal state is set directly.
+func (h *harness) openNaming(id model.TaskID, state model.TaskState) {
+	h.t.Helper()
+	task := model.Task{ID: id, Shape: model.ShapePR, Title: "fix(test): stabilise " + suspectPath,
+		Prompt: "make " + suspectPath + " deterministic", OwnerTask: true}
+	if state.Terminal() {
+		task.State = state
+	}
+	h.addTask(task)
+	if state != model.TaskRunning && !state.Terminal() && state != model.TaskQueued {
+		h.sql(`UPDATE tasks SET state = '` + string(state) + `' WHERE id = '` + string(id) + `'`)
+	}
+}
+
+func TestSuspectFixSkipsOpenNamingTask(t *testing.T) {
+	name := func(t *testing.T, existing model.TaskState) *mergeRig {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.start()
+		r.openNaming("x1", existing)
+		if existing == model.TaskRunning {
+			r.until(r.runIn(RunID("x1", 1), model.RunWorking))
+		}
+		a1 := r.startPR("a1", "")
+		a2 := r.startPR("a2", "")
+		r.report(a1, verifyRed("12"))
+		r.nudgedWith(a1, 1)
+		r.report(a2, verifyRed("40"))
+		r.nudgedWith(a2, 1)
+		return r
+	}
+	for _, state := range []model.TaskState{model.TaskQueued, model.TaskRunning} {
+		t.Run("BR-11_an_open_"+string(state)+"_task_naming_the_test_suppresses_the_fix_task", func(t *testing.T) {
+			r := name(t, state)
+			if got := r.fixTasks(); len(got) != 0 {
+				t.Errorf("fix tasks = %v, want none", got)
+			}
+			want := []string{fmt.Sprintf(SuspectFixExistsDetail, "x1", suspectPath), suspectPath}
+			if got := r.events("a2", model.EventSuspectTest); !slices.Equal(got, want) {
+				t.Errorf("suspect_test events of a2 = %q, want %q", got, want)
+			}
+			if got := r.events("a2", model.EventSuspectWait); !slices.Equal(got, []string{suspectPath}) {
+				t.Errorf("suspect_wait events of a2 = %q, want one for %s", got, suspectPath)
+			}
+		})
+	}
+	for _, state := range []model.TaskState{model.TaskDone, model.TaskCanceled} {
+		t.Run("BR-11_a_"+string(state)+"_task_naming_the_test_does_not_suppress_the_fix_task", func(t *testing.T) {
+			r := name(t, state)
+			if got := r.fixTasks(); len(got) != 1 {
+				t.Errorf("fix tasks = %v, want one", got)
+			}
+		})
+	}
+}
+
+func TestOpenNamingTaskStates(t *testing.T) {
+	states := []model.TaskState{model.TaskBacklog, model.TaskQueued, model.TaskRunning, model.TaskGating,
+		model.TaskPostMerge, model.TaskNeedsOwner, model.TaskPaused, model.TaskDone, model.TaskFailed,
+		model.TaskCanceled}
+	open := map[model.TaskState]bool{model.TaskQueued: true, model.TaskRunning: true, model.TaskGating: true,
+		model.TaskPaused: true}
+	for _, state := range states {
+		t.Run("BR-11_"+string(state), func(t *testing.T) {
+			h := newHarness(t, mergeConfig())
+			h.addTask(model.Task{ID: "x1", Title: "stabilise " + suspectPath, OwnerTask: true})
+			h.addTask(model.Task{ID: "x2", Title: "unrelated", Prompt: "no path", OwnerTask: true})
+			h.sql(`UPDATE tasks SET state = '` + string(state) + `' WHERE id IN ('x1', 'x2')`)
+			var got, self model.TaskID
+			h.tx(func(ctx context.Context, tx *store.Tx) error {
+				var err error
+				if got, err = openNamingTask(ctx, tx, projAlpha, "a1", suspectPath); err != nil {
+					return err
+				}
+				self, err = openNamingTask(ctx, tx, projAlpha, "x1", suspectPath)
+				return err
+			})
+			if want := open[state]; (got == "x1") != want || (got != "" && got != "x1") {
+				t.Errorf("state %s: openNamingTask = %q, want x1 only when open (%v)", state, got, want)
+			}
+			if self != "" {
+				t.Errorf("state %s: the reporting task matched itself: %q", state, self)
+			}
+		})
+	}
+}

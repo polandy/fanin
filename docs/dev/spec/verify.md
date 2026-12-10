@@ -61,7 +61,10 @@ filled in (VF-4). Go: `config.Project.VerifyRun` (`*config.VerifyRun`); the defa
   (VF-10). `fanin/verify` never counts as a CI check. A project without `verify_run` gates as before (VF-31).
 - **Scheduler.** A `no_verify` head that fanin has not verified starts the verify run in the background under a
   `verify` lease, outside the worker slots, one per task (VF-30). A run that fails to end is tried again after
-  `gate.RetryInterval`; the third failure on one head asks the owner. A `verify` RED nudges the worker with
+  `gate.RetryInterval`; the third failure on one head asks the owner. Only a run that judged the head counts: an
+  `ErrRunBusy` (another task's run holds `verify:<project>`) logs `VerifyBusy`, counts no attempt, sets no hold and
+  waits; the end of the project's running verify re-gates the waiting tasks at once, the `gate_retry` armed before the
+  run is the fallback (VF-51). A `verify` RED nudges the worker with
   `nudge-verify` (the findings and the evidence directory) and counts as a fix round (VF-11).
 - **Result.** The agent writes `verify.json` with a verdict: `pass` (status success `pass`), `fail` (the head is
   broken: status failure `fail: see evidence in fanin`, the worker is nudged with the findings and the evidence path,
@@ -82,24 +85,35 @@ filled in (VF-4). Go: `config.Project.VerifyRun` (`*config.VerifyRun`); the defa
 4. Provision `create-verify-skill`, load the feature map of `.claude/skills/<skill>/features`, read the PR files
    and call `featuremap.Select`. `Skip` and `Exempt` post success with the description `docs only` or `bootstrap`
    and start no agent (VF-9).
-5. Run `claude -p` headless in the worktree with the skill, the selected features, `verify_run.timeout` and
-   `verify.AllowedTools` (reads, `Write`, the git read commands and the build and drive tools; no `gh`, no sudo, no
-   kill). A sudo password prompt is `ErrSudoPassword`. Never the implementing run.
+5. Run `claude -p` headless in the worktree with the skill, the selected features, `verify_run.timeout`,
+   `--permission-mode acceptEdits`, the evidence directory as `--add-dir`, `verify.Tools` (`verify.AllowedTools`:
+   reads, `Write`, the git read commands and the build and drive tools; plus the skill's helpers,
+   `bash .claude/skills/<skill>/*` and the scripts run directly, relative and absolute) and `verify.DeniedTools` as
+   `--disallowedTools` (no `rm`, `gh`, sudo, kill or git writes; VF-45). A sudo password prompt is `ErrSudoPassword`.
+   A run that ends `skill_broken` or without a verdict while a call was denied (the answer's `permission_denials`, or
+   "requires approval" in the answer or the reasons) is `ErrPermissionDenied`: fanin's config error, never
+   `skill_broken`; the scheduler asks the owner at once through the broken-gate path, without retries (VF-46). Never
+   the implementing run.
 6. Parse `verify.json` and `evidence.json` strictly (unknown fields, trailing data, an unknown verdict or kind, a
    manifest for another head, a path that leaves the directory, a size or sha256 that differs, a feature that was
-   not selected, a pass without evidence are all `ErrUnreadable`).
+   not selected, a pass without evidence are all `ErrUnreadable`). A manifest entry that names `verify.json`,
+   `evidence.json` or `pids.txt` is skipped (debug log), never an error (VF-52).
 7. Post `fanin/verify` (`gate.VerifyContext`) on the head with `Request.EvidenceURL` as the link. The description is
    generic and goes through `forge.Redact` and the default scrubber. A post failure is an error.
 8. Book the tokens as a `verify` token usage (phase constant `verify.PhaseVerify`).
 
-The evidence directory must be fresh: a `verify.json` or `evidence.json` already there is `ErrStale`.
+Each attempt gets its own fresh directory, `runs/<run>/evidence/<n>/` (`verify.NewAttempt`, n = 1, 2, ... claimed
+with an exclusive mkdir), so a retry after a failure, a `skill_broken` question or the owner's "retry gate" never
+meets an earlier verdict (VF-49). A `verify.json` or `evidence.json` already in the directory is `ErrStale`, a guard
+against a fanin bug: the scheduler logs `VerifyStale`, counts no attempt, asks nobody, sets no hold and runs a fresh
+attempt on the next gate tick (VF-50).
 
 ## Evidence
 
-The run writes below `runs/<run>/evidence/`:
+Each attempt writes below `runs/<run>/evidence/<n>/`; earlier attempts stay as they are:
 
 ```
-runs/<run>/evidence/
+runs/<run>/evidence/<n>/
   verify.json        {"verdict": "pass|fail|skill_broken", "reasons": [...]}
   evidence.json      manifest: {"head", "files": [one entry per file: name, kind screenshot|terminal|side-effect,
                      feature, bytes, sha256]}
@@ -107,8 +121,10 @@ runs/<run>/evidence/
   <feature>/…        screenshots, logs, transcripts the skill saves
 ```
 
-The manifest is written last and atomically, so a half-written directory has none. fanind serves the directory
-read-only under the run's page and links it from the `fanin/verify` status (VF-13). Files outside the directory or
+The manifest is written last and atomically, so a half-written directory has none. fanind serves every attempt's
+directory read-only under the run's page (VF-13, VF-49); evidence written straight into `runs/<run>/evidence/` before
+attempts existed is served as attempt 0. The `fanin/verify` status links `Request.EvidenceURL`, which fanind leaves
+empty while it knows no public address. Files outside the directory or
 absent from the manifest are not served. The reaper removes it with the run directory (SW-4).
 
 ## Cleanup

@@ -22,8 +22,10 @@ import (
 	"github.com/polandy/fanin/internal/ask"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/dbsize"
 	"github.com/polandy/fanin/internal/decide"
 	"github.com/polandy/fanin/internal/drain"
+	"github.com/polandy/fanin/internal/eventrate"
 	"github.com/polandy/fanin/internal/fleet"
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/metrics"
@@ -92,6 +94,8 @@ type deps struct {
 	drain *drain.State
 	// reap asks the scheduler for a reaper pass; serveDaemon sets it (SCENARIOS SW-16).
 	reap *sched.ReapTrigger
+	// loops starts the long-lived loops whose panic stops fanind; serveDaemon sets it (SCENARIOS FP-17 to FP-19).
+	loops *loops
 }
 
 // RunsDir is the directory next to the store that holds the per-run files (MCP config).
@@ -123,13 +127,13 @@ func run(ctx context.Context, args []string, d deps) error {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	err := serveDaemon(ctx, cancel, args, d)
-	if cause := context.Cause(ctx); errors.Is(cause, errSchedStopped) {
+	if cause := context.Cause(ctx); errors.Is(cause, errSchedStopped) || errors.Is(cause, errLoopPanic) {
 		return cause
 	}
 	return err
 }
 
-// serveDaemon is run with the cancel that the scheduler calls with its error.
+// serveDaemon is run with the cancel that a stopped scheduler or a panicking loop calls with its error.
 func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []string, d deps) error {
 	fs := flag.NewFlagSet("fanind", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -150,6 +154,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	d.secrets = childSecrets(cfg)
 	d.drain = drain.New()
 	d.reap = sched.NewReapTrigger()
+	d.loops = newLoops(cancel, log)
 	token := d.getenv(cfg.OwnerTokenEnv)
 	if token == "" {
 		return fmt.Errorf("%w: $%s is empty; export the owner token there (owner_token_env in fanin.yaml of %s)",
@@ -177,7 +182,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err := recordRelease(ctx, st, version.Version, version.CommitID(), log); err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
-	if err := startStats(ctx, st, d.clock, log, nil); err != nil {
+	if err := startStats(ctx, st, d.clock, log, d.loops, nil); err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
 	host, err := os.Hostname()
@@ -192,6 +197,9 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err := startNtfy(ctx, notifier, st, log, d); err != nil {
 		return err
 	}
+	d.loops.Go(ctx, loopEventRate, eventrate.New(st, notifier, d.clock, cfg.EventRate, log).Run)
+	sizeWatch := dbsize.New(st, notifier, d.clock, cfg.StoreBudget, log)
+	d.loops.Go(ctx, loopDBSize, sizeWatch.Run)
 	svc := owner.New(st, owner.NoDeliverer{}, log)
 	svc.SetNotifier(notifier)
 	svc.SetGuardPaths(func(project string) []string {
@@ -203,13 +211,13 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	ms := milestone.New(live, st, svc, d.clock)
 	svc.SetMilestones(ms)
 	loop := &metrics.Loop{}
-	parts, stopSched, err := startSched(ctx, cancel, live, st, notifier, svc, ms, loop, log, d)
+	parts, stopSched, err := startSched(ctx, live, st, notifier, svc, ms, loop, log, d)
 	if err != nil {
 		return fmt.Errorf("fanind: %w; fix the project files or forges.yaml of %s", err, *cfgPath)
 	}
 	defer stopSched()
 	reloader := newReloader(cfg.Dir, live, st, parts, log)
-	defer startHangups(ctx, d.hangups, reloader, log)()
+	defer startHangups(ctx, d.hangups, reloader, log, d.loops)()
 	if *shadowDir != "" {
 		stop, err := startShadow(ctx, *shadowDir, cfg, st, log, d)
 		if err != nil {
@@ -264,7 +272,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		Projects: projectsOf(live), Kinds: runKinds(live), ProjectInfo: projectInfo(live), Placement: placementOf(live), Fleet: fleet.New(fleet.Deps{Config: live, Runner: runnerOf(d), Clock: d.clock, Managed: managedAgents(st), Log: log}), Owner: svc, Intake: in, Milestones: ms,
 		VerifyInit: vinit, Webhooks: hooks, Reports: reports, Reload: reloadCommand{svc: reloader},
 		Verify: verifier, Ask: asker, Decide: decider, Decisions: svc, Stats: statsRebuilder{st: st},
-		StatsRead: st, StatsMarkers: st, StatsTargets: statsTargetsOf(live), Metrics: metrics.Gate(prometheusOn(live), metrics.Handler(st, log, metrics.WithLoop(loop, d.clock), metrics.WithFacts(st))), ForgeTokens: forgeTokens(cfg, d.getenv),
+		StatsRead: st, AfterWindows: st, StatsMarkers: st, StatsTargets: statsTargetsOf(live), Metrics: metrics.Gate(prometheusOn(live), metrics.Handler(st, log, metrics.WithLoop(loop, d.clock), metrics.WithFacts(st), metrics.WithSuppressed(st.SuppressedCounts), metrics.WithDBSize(sizeWatch.Last))), ForgeTokens: forgeTokens(cfg, d.getenv), StoreProblems: sizeWatch.Problems, LoopProblems: d.loops.Problems,
 		PRLinks: prLinks(live), TrustedProxy: proxy, OIDC: oidc, Drain: d.drain, Reap: d.reap, ForgeLimits: parts.forges.rateLimits,
 		RunsDir: filepath.Join(filepath.Dir(cfg.Store), RunsDir), StateDir: filepath.Join(filepath.Dir(cfg.Store), StateDir)})
 	if err != nil {
@@ -330,11 +338,7 @@ func startShadow(ctx context.Context, dir string, cfg config.Config, st *store.S
 		return nil, fmt.Errorf("fanind: first shadow import: %w; fix the state directory or drop --shadow", err)
 	}
 	loopCtx, cancel := context.WithCancel(ctx)
-	done := make(chan struct{})
-	safego.Go(loopCtx, log, func(c context.Context) {
-		defer close(done)
-		im.Run(c)
-	})
+	done := d.loops.Go(loopCtx, loopShadow, im.Run)
 	log.Info("fanind: shadow import running", "dir", dir, "interval", shadow.Interval)
 	return func() {
 		cancel()

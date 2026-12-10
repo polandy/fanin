@@ -42,6 +42,10 @@ const (
 	StuckRequeueCIFix = "requeue fix"
 	// StuckRedirect resumes a runaway task with the owner's text for its next run (AW-40).
 	StuckRedirect = "redirect"
+	// StuckShip resumes a task paused at its run limit for one run that only ships its branch as a PR (AW-52).
+	StuckShip = "open pr"
+	// ShipReason is the reason the task_resumed of a StuckShip answer records.
+	ShipReason = "open a PR with the current state"
 	// MergeConflictMarker leads the detail of a task whose merge the forge kept refusing as not mergeable: resume, not retry gate, helps.
 	MergeConflictMarker = "merge conflict persists: "
 	// MissingScopeMarker leads the detail of a task whose merge the forge refused for a missing token scope: the work is fine, the owner merges it and marks it done (MG-27).
@@ -153,41 +157,6 @@ func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Deli
 	return note, nil
 }
 
-func resumeTx(ctx context.Context, tx *store.Tx, id model.TaskID, reason string) error {
-	task, err := tx.Task(ctx, id)
-	if err != nil {
-		return err
-	}
-	if !slices.Contains([]model.TaskState{model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed}, task.State) &&
-		!neverStarted(ctx, tx, task) {
-		return fmt.Errorf("%w: task %q is %s; resume takes a %s, %s or %s task, or a running one whose run never started",
-			ErrNotResumable, id, task.State, model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed)
-	}
-	detail := withReason(ResumeDetail, reason)
-	var runID model.RunID
-	run, err := tx.LatestRun(ctx, id)
-	switch {
-	case err == nil:
-		if !run.State.Terminal() {
-			runID = run.ID
-		}
-	case !errors.Is(err, store.ErrNotFound):
-		return err
-	}
-	if err := cancelRun(ctx, tx, id, detail); err != nil {
-		return err
-	}
-	if err := closeQuestions(ctx, tx, id, detail); err != nil {
-		return err
-	}
-	if err := tx.SetTaskState(ctx, id, model.TaskQueued, detail); err != nil {
-		return err
-	}
-	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventTaskResumed, Project: task.Project, TaskID: id,
-		RunID: runID, Detail: detail})
-	return err
-}
-
 // neverStarted reports whether task is running on a run that is starting and has no pane, so no worker exists.
 func neverStarted(ctx context.Context, tx *store.Tx, task model.Task) bool {
 	if task.State != model.TaskRunning {
@@ -264,6 +233,13 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 		}
 		facts := stuckFacts{waiters: waiters}
 		labels, rec := []string{StuckResume}, StuckResume
+		ship, shipRec, err := shipOffer(ctx, tx, task, ev)
+		if err != nil {
+			return q, false, err
+		}
+		if ship {
+			labels = []string{StuckShip, StuckResume}
+		}
 		if task.State == model.TaskNeedsOwner {
 			run, err := tx.LatestRun(ctx, task.ID)
 			if err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -291,11 +267,21 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 				labels = append(labels, StuckReleaseDependents)
 			}
 		}
+		keep := waiters > 0
+		if !keep {
+			if keep, err = acceptedBlocker(ctx, tx, task.ID); err != nil {
+				return q, false, err
+			}
+		}
 		switch {
+		case ship:
+			rec = shipRec // facts of the branch the stopped run left (AW-52)
 		case resume && task.State == model.TaskNeedsOwner:
 			rec = StuckResume // the task's own failing tests, handed to the resumed run (GH-53)
 		case strings.Contains(q.Question, MissingScopeMarker):
 			rec = StuckMarkDone // the PR is fine; only the token cannot merge it
+		case !q.Retryable && keep:
+			// open tasks wait on it, or the owner just accepted its blockers: resume, never cancel (OA-54)
 		case !q.Retryable:
 			rec = StuckCancel // a plain retry or resume ends the same way
 		}
@@ -364,3 +350,16 @@ const (
 	MockupChanges = "request changes"
 	MockupReject  = "reject"
 )
+
+// acceptedBlocker reports whether the newest answered question of task is a blocker question the owner accepted.
+func acceptedBlocker(ctx context.Context, tx *store.Tx, task model.TaskID) (bool, error) {
+	q, err := tx.LastAnsweredQuestion(ctx, task)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return q.Kind == model.QuestionBlocker && q.AnsweredBy == model.AnsweredByOwner && q.Answer == model.BlockerAccept,
+		nil
+}

@@ -46,7 +46,9 @@ type Fixture struct {
 	Holds       []model.Hold          `json:"holds"`
 	Locks       []model.Lock          `json:"locks"`
 	Events      []model.Event         `json:"events"`
-	Hosts       []wire.Host           `json:"hosts"`
+	// Edits are the edits of the never-started tasks the task page shows (SCENARIOS IN-7).
+	Edits []model.TaskEdit `json:"edits"`
+	Hosts []wire.Host      `json:"hosts"`
 	// Stats is what the stats routes read (Go field names); each read keeps the rows of its window.
 	Stats stats.Data `json:"stats"`
 	// Markers are the change markers the stats routes list; each read keeps the markers of its window.

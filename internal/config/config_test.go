@@ -229,9 +229,10 @@ func TestLoad(t *testing.T) {
 			t.Errorf("beta defaults = %+v", beta)
 		}
 		gh := GitHubGate{WatchTimeout: Duration(30 * time.Minute), Settle: Duration(20 * time.Second), AdvisoryWait: Duration(20 * time.Minute), RequiredWait: Duration(15 * time.Minute), MaxWaits: 12,
-			MaxWatchFailures: 6}
+			StatusURL: "https://www.githubstatus.com/api/v2/components.json", StatusComponent: "Actions",
+			StatusInterval: Duration(5 * time.Minute)}
 		gt := GiteaGate{PollInterval: Duration(time.Minute), NociAfterPolls: 5, MaxPolls: 40}
-		if diff := cmp.Diff(Gate{GitHub: gh, Gitea: gt, ReviewParallel: true}, beta.Gate); diff != "" {
+		if diff := cmp.Diff(Gate{GitHub: gh, Gitea: gt, ReviewParallel: true, NetworkOutage: Duration(2 * time.Hour)}, beta.Gate); diff != "" {
 			t.Errorf("gate (-want +got):\n%s", diff)
 		}
 		if beta.ReviewKind != ReviewKindClaude {
@@ -372,6 +373,8 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 			[]string{"/merge/policy"}},
 		{"MG-12_auto_path_outside_the_repo", map[string]string{alpha: alphaYAML + "merge:\n  auto_paths: [../x]\n"},
 			alpha, []string{"/merge/auto_paths/0", `"../x"`, ruleGlob}},
+		{"MG-13_release_branch_bad_glob", map[string]string{alpha: alphaYAML + "merge:\n  release_branches: [\"rel/[\"]\n"},
+			alpha, []string{"/merge/release_branches/0", ruleGlob}},
 		{"MG-12_auto_path_bad_glob", map[string]string{alpha: alphaYAML + "merge:\n  auto_paths: [\"docs/[\"]\n"},
 			alpha, []string{"/merge/auto_paths/0", ruleGlob}},
 		{"MG-6_merge_trailer_without_a_key", map[string]string{alpha: alphaYAML + "merge:\n  trailers: [\"no colon\"]\n"},

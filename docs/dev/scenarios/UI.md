@@ -591,15 +591,43 @@
 - Source: the metrics dashboard mockup. Test: `scripts/render/stats.test.js`. Mark: CHANGES (metrics M12).
 
 **UI-R25**
-- The web UI opens with the splash of [web-splash](../spec/web-splash.md): a `position: fixed` overlay (`#splash`, states
-  only through `data-phase` wait, settle, done) over the app, which renders below it into its final layout. A snapshot
-  within 120 ms shows no splash; later it closes (620 ms outro, ended after 1200 ms at the latest even without
-  `animationend`) and shows the amber merge dot. A snapshot that hangs 3000 ms hands over to `main[aria-busy]` with
-  "Loading the snapshot…"; a snapshot error ends the splash at once, so the first-load notice shows; a click, tap or key
-  ends it in the same tick. Under `prefers-reduced-motion` the splash is a static logo with the dot and the caption, no
-  animation and no outro. The overlay uses the tokens `--bg`, `--mark` and `--brand-amber` in light and dark, makes no
-  request of its own, breaks no content security policy, and shifts no layout (CLS 0 from the snapshot to done). Without
-  `app.js` a CSS fuse hides it after 4 s. It exists once per page load.
-- Source: owner's choice P1 of 2026-12-03. Test: `scripts/render/splash-controller.test.js` (every transition with a manual
-  clock), `scripts/render/splash.test.js` (the end frame in light, dark and on the phone with pixel reads, reduced motion,
-  CLS, fuse). Mark: CHANGES (new).
+- The web UI opens with the splash P2 "Pipeline" of [web-splash](../spec/web-splash.md): a `position: fixed` overlay
+  (`#splash`, states only through `data-phase` wait, settle, done) over the app, which renders below it into its final
+  layout. In wait, queue rings feed workers through three slot bars to the gate and into the amber main dot, with the
+  labels QUEUE, SLOTS, GATE, MAIN and the caption "Loading the snapshot…"; it loops until the snapshot. A snapshot
+  within 120 ms shows no splash; later the snapshot starts the morph: the slot bars widen into the wedges, the gate
+  becomes the cut-out, the workers pop into the dot, then the wordmark fades in. The end frame is the static logo; the
+  outro (800 ms plus the 220 ms fade) ends after 1200 ms at the latest even without `animationend`. A snapshot that hangs
+  3000 ms hands over to `main[aria-busy]` with "Loading the snapshot…"; a snapshot error ends the splash at once, so the
+  first-load notice shows; a click, tap or key ends it in the same tick. Under `prefers-reduced-motion` the splash is
+  the static logo with the dot and the caption, no animation and no outro. The overlay uses the tokens `--bg`,
+  `--muted`, `--mark` and `--brand-amber` in light and dark, makes no request of its own, breaks no content security
+  policy, and shifts no layout (CLS 0 from the snapshot to done). Without `app.js` a CSS fuse hides it after 4 s. It
+  exists once per page load.
+- Source: owner's choice P1 of 2026-12-03, replaced by P2 "Pipeline" on 2026-12-07. Test:
+  `scripts/render/splash-controller.test.js` (every transition and the frames with a manual clock, the end frame against
+  the brand mark), `scripts/render/splash.test.js` (wait frame, end frame equal to the static logo in light and dark,
+  phone, reduced motion, outro cap, CLS, fuse). Mark: CHANGES.
+
+**UI-R26**
+- The snapshot's tasks carry an empty `prompt`; the task page reads the text from `GET /api/v1/tasks/{id}` when it
+  opens, so the polled snapshot holds no task text.
+- Source: owner's task fanin-651. Test: `internal/api/snapshot_bound_test.go` (`TestUIR26SnapshotDropsPrompts`),
+  `scripts/render/taskpage.test.js` (the folded task text). Mark: CHANGES (new).
+
+**UI-27**
+- Given: queued tasks wait, some as planned and some stuck (`waiting.wait_kind`, BR-9).
+- Then: the queued fold line and the open queue show two counts, `n planned` and `n stuck`; the queue groups name their
+  `wait_kind`, planned groups before stuck ones. The render fixture has both.
+- Source: arch review E09, owner task fanin-491. Test: `scripts/render/waitclass.test.js`,
+  `internal/api/renderfixture/fixture_test.go` (`TestUI27_FixtureShowsPlannedAndStuckWaits`). Mark: CHANGES (new).
+
+**UI-28**
+- Given: a phone (390 px, both themes) with the Projects card of a project open: two running tasks, one of them a fix-lane
+  task, and a ci hold; badges on the Now and Decisions tabs.
+- Then: the status mark of a running row keeps its 14 px size (the global `.live` header style no longer reaches it), the
+  title, meta line, pill and button of a row overlap no other part of the row and stay inside it, the page has no horizontal
+  overflow and the action row is as high as its button. In the tab bar every tab's icon and label share the same top and
+  line whether or not it carries a badge or is active; the badge sits on the icon's corner without moving either. The
+  slots label counts running fix-lane tasks apart: `1 of 1 slots · 1 fix`, never `2 of 1 slots`.
+- Source: owner's task fanin-772 (phone report of 2026-12-08). Test: `scripts/render/phone-card.test.js`. Mark: CHANGES (new).

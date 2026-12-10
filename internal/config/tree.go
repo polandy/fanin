@@ -63,6 +63,8 @@ const (
 	ruleModelOptIn  = "model-opt-in"
 	ruleRetired     = "retired-key"
 	ruleRegexp      = "regexp-compiles"
+	// keyFormalVerify holds a project's formal verification block, whose defaults come from the schema.
+	keyFormalVerify = "formal_verify"
 	// ruleTrailerKey is a commit_trailers entry that is no trailer token or repeats an earlier one.
 	ruleTrailerKey = "trailer-key"
 	ruleGlob       = "glob-valid"
@@ -239,6 +241,8 @@ type faninFile struct {
 	// TelemetryRetention zero means model.DefaultTelemetryRetention.
 	TelemetryRetention Duration    `yaml:"telemetry_retention"`
 	SelfDeploy         *SelfDeploy `yaml:"self_deploy"`
+	EventRate          EventRate   `yaml:"event_rate"`
+	StoreBudget        StoreBudget `yaml:"store_budget"`
 }
 
 type hostsFile struct {
@@ -266,7 +270,12 @@ func (t tree) build() (Config, error) {
 	cfg := Config{Dir: t.dir, lines: t.keyLines(), Listen: f.Listen, Store: f.Store, Log: f.Log, OwnerTokenEnv: f.OwnerTokenEnv, QueueTokenEnv: f.QueueTokenEnv, Notify: f.Notify, Redaction: f.Redaction,
 		Models: f.Models, Prices: f.Prices, Stats: f.Stats, Metrics: f.Metrics, TrustedProxy: f.TrustedProxy, OIDC: f.OIDC,
 		TelemetryRetention: cmp.Or(f.TelemetryRetention, Duration(model.DefaultTelemetryRetention)),
-		Hosts:              map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
+		EventRate: EventRate{MaxPerType: cmp.Or(f.EventRate.MaxPerType, DefaultEventRateMax),
+			Window: cmp.Or(f.EventRate.Window, Duration(DefaultEventRateWindow))},
+		StoreBudget: StoreBudget{SizeMB: cmp.Or(f.StoreBudget.SizeMB, DefaultStoreSizeMB),
+			WALMB:          cmp.Or(f.StoreBudget.WALMB, DefaultStoreWALMB),
+			GrowthPerDayMB: cmp.Or(f.StoreBudget.GrowthPerDayMB, DefaultStoreGrowthDayMB)},
+		Hosts: map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
 	for i := range cfg.Prices {
 		cfg.Prices[i].From = strings.TrimSuffix(cfg.Prices[i].From, yamlMidnight)
 	}
@@ -320,6 +329,9 @@ func (t tree) build() (Config, error) {
 			return Config{}, err
 		}
 		if m, err = withVerifyRunDefaults(m); err != nil {
+			return Config{}, err
+		}
+		if m, err = withFormalVerifyDefaults(m); err != nil {
 			return Config{}, err
 		}
 		if m, err = withExploreDefaults(m); err != nil {

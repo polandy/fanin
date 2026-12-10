@@ -139,8 +139,12 @@ func (s *Scheduler) closeStale(ctx context.Context, task model.Task) {
 	}
 }
 
-// askStuck asks Owner about task, logging a failure.
+// askStuck asks Owner about task, logging a failure; a task whose stopped run still saves its work is asked once the
+// work_saved is recorded (SCENARIOS AW-51).
 func (s *Scheduler) askStuck(ctx context.Context, task model.Task) {
+	if s.saving[task.ID] {
+		return
+	}
 	asked, err := s.d.Owner.AskStuck(ctx, task.ID)
 	log := s.logFor(task.Project, task.ID, "")
 	if err != nil {

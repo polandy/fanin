@@ -55,12 +55,15 @@ settings:
       advisory_wait: 20m0s # default
       required_wait: 15m0s # default
       max_waits: 12 # default
-      max_watch_failures: 6 # default
+      status_url: https://www.githubstatus.com/api/v2/components.json # default
+      status_component: Actions # default
+      status_interval: 5m0s # default
     gitea:
       poll_interval: 1m0s # default
       noci_after_polls: 5 # default
       max_polls: 20 # projects/beta.yaml:10
     review_parallel: true # default
+    network_outage: 2h0m0s # default
   oc_merge: manual # projects/beta.yaml:6
   loop: bash # default
   stop_requires_base: overlap # default
@@ -71,6 +74,8 @@ settings:
   pre_go_check: /path/to/repo/scripts/dry-activate.sh # projects/beta.yaml:7
   verify_timeout: 15m0s # default
   push_verify_timeout: 45m0s # default
+  formal_verify:
+    timeout: 20m0s # default
   permissions:
     allow: # default
       - Read

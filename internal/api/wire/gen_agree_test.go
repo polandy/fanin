@@ -56,7 +56,7 @@ func agree(t *testing.T, path string, w, g reflect.Type) {
 }
 
 // TestWireMatchesGenerated: every wire type has a generated model of the same name with the same JSON properties,
-// nested ones included (SCENARIOS AC-6).
+// nested ones included (SCENARIOS AC-10).
 func TestWireMatchesGenerated(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -136,7 +136,7 @@ func TestWireMatchesGenerated(t *testing.T) {
 		{"WhoAmI", wire.WhoAmI{}, gen.WhoAmI{}},
 		{"Worker", wire.Worker{}, gen.Worker{}},
 	} {
-		t.Run("AC-6 "+c.name, func(t *testing.T) {
+		t.Run("AC-10 "+c.name, func(t *testing.T) {
 			agree(t, c.name, reflect.TypeOf(c.wire), reflect.TypeOf(c.gen))
 		})
 	}

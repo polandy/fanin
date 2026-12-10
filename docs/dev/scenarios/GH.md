@@ -44,7 +44,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 **GH-7**
 - Given: PENDING.
 - Then: wait with `gh pr checks --watch` (at most 1800 s, 20 s settle), up to 12 waits, then
-  `RED: still … after 12 waits`. Network failures of the watch do not use up a wait (at most 6).
+  `RED: still … after 12 waits`. Network failures of the watch use up no wait (GH-57).
 - Source: `loop.sh:206-219`. Test: `loop.sh#1,#35`. Mark: CHANGES.
   fanin polls through `timers` every 30 s within each wait; the limits become config.
 
@@ -136,7 +136,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Given: a gate that cannot reach a verdict: fanin's review failed on every attempt on one head, or a required
   status check nobody posts (GitHub `EXPECTED`) keeps the PR pending past the wait limit.
 - Then: the forge reads an `EXPECTED` status as a pending check marked expected; the wait limit ends RED with cause
-  `unposted`, `required check <name> never posted after <n> waits` (GitHub, nothing running: `never started on <sha>` after `required_wait`, GH-25). The scheduler sets one `stop` hold on the
+  `unposted`, `required check <name> never posted after <n> waits` (GitHub, nothing running: `never started on <sha>` after `required_wait`, GH-25; runs that ended in `startup_failure` are a forge outage instead, GH-56). The scheduler sets one `stop` hold on the
   project (or reuses the active one) and moves the task to `needs_owner` with one question that names the cause
   and `fanin hold lift <id>`. No fresh worker of that project starts, not even one the one-open-PR cap lets through;
   other projects go on; more ticks ask no second question and set no second hold. The lift starts the project's
@@ -343,16 +343,19 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   without any report.
 - Then: the next reconcile pass reads the PR head; a head other than the task's `gated_head` starts a gate turn on
   it, as if `done_pr` had come: the run goes to `reported`, the task to `gating`, and one `gate_started` event and
-  the new `gated_head` are written in one transaction. A head equal to `gated_head` starts nothing.
-- Source: owner addition 2026-12-05 (#460, #560). Test: `internal/sched/head_gate_test.go`. Mark: CHANGES.
+  the new `gated_head` are written in one transaction. A head equal to `gated_head` starts nothing. A gate start
+  that fails on the store, before or after the run went to `reported`, starts nothing; the next pass gates the head.
+- Source: owner addition 2026-12-05 (#460, #560). Test: `internal/sched/head_gate_test.go`,
+  `internal/sched/head_faults_test.go`. Mark: CHANGES.
 
 **GH-40**
 - Given: a forge webhook delivers a `push` of a branch, and the reconcile pass then reads the same head.
 - Then: the push is only a trigger: fanind reads the head from the forge (never the payload sha) for each open PR
   task of the webhook's project whose run branch is the pushed one, and starts one gate turn for the new head; the
   reconcile pass on that head starts none, so the task has exactly one `gate_started` per head. A new head on a
-  gating task starts a fresh gate turn on it once no gate turn or merge is in flight. Tag pushes and branch
-  deletions are ignored.
+  gating task starts a fresh gate turn on it once no gate turn or merge is in flight. A push that comes while
+  a head read of the task is in flight is read again when that read ends, so it is never lost. Tag pushes and
+  branch deletions are ignored.
 - Source: owner addition 2026-12-05 (#460, #560). Test: `internal/sched/head_gate_test.go`,
   `internal/intake/push_test.go`. Mark: CHANGES.
 
@@ -477,3 +480,45 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   failure. The "check that gh is authenticated" hint appears only on an error that points at auth (`ErrAuth`).
 - Source: owner task fanin-722. Test: `internal/forge/github/required_test.go`, `internal/sched/ask_retryable_test.go`.
   Mark: NEW.
+
+**GH-56**
+- Given: a GitHub PR head whose required checks never started because its workflow runs ended in `startup_failure`
+  (a forge CI outage), with nothing else running on the head.
+- Then: the gate ends RED with cause `forge_outage` (`forge CI outage: workflow run <id> ended in startup_failure on
+  <sha>`) instead of `unposted`. The scheduler sets one `merge` hold on the project (workers keep starting), asks the
+  owner nothing, and polls the forge's public status page (`gate.github.status_url`, component
+  `gate.github.status_component`) every `gate.github.status_interval` (default 5 m). Not operational or unreadable
+  keeps the hold and polls again. Operational reruns the head's failed runs once, lifts the hold and reads the gate
+  afresh. A `startup_failure` on the same head after that one rerun is a broken gate: the `stop` hold and the owner
+  question of GH-20. Each step is a `forge_outage` event (`held`, `degraded`, `rerun`, `lifted`, `persisted`). Without
+  a status reader the outage is a broken gate. A task that leaves gating during the outage (a cancel) leaves no
+  merge hold: the reconciliation pass lifts it.
+- Source: owner task fanin-733 (a GitHub Actions outage set a stop hold the owner had to lift by hand). Test:
+  `internal/forge/health_test.go`, `internal/forge/github/workflows_test.go`, `internal/gate/outage_test.go`,
+  `internal/sched/outage_test.go`, `cmd/fanind/outage_test.go`. Mark: NEW.
+
+**GH-57**
+- Given: a gating task whose forge reads fail with a network failure (`forge.ErrNetwork`: connection refused, DNS,
+  timeout, 5xx), before or during a wait on pending checks.
+- Then: the failure is transient. The task stays gating; the gate reads again on `gate_retry` with backoff from 60 s,
+  doubling, capped at 10 min, and the failures use up neither a wait (GH-7) nor a read error (GH-6). The first good
+  read clears the outage and the gate goes on to its real verdict, with no question. An outage that lasts
+  `gate.network_outage` (default 2 h) from its first failure ends the gate `gate unreachable` and asks the owner once,
+  a retryable question with `retry gate` recommended. A read refused as `forge.ErrAuth` or `forge.ErrNotFound` asks at
+  once.
+- Source: owner task fanin-760 (honeycomb-260: a short api.github.com outage sent a healthy PR to needs_owner with
+  `cancel` recommended). Test: `internal/gate/wait_test.go`, `internal/sched/network_outage_test.go`. Mark: NEW.
+
+**GH-58**
+- Given: a RED from CI whose failed log names a failing test that would be recorded as a suspect (GH-21), and the
+  base branch's CI (`Deps.MainTests`: the base head's checks, and its failed log when one is red).
+- Then: before a "red outside the diff" fix task can be queued, the test is read on the base head. It passes on main
+  (every check green, or the failed log names other tests; a red log naming none is unknown): the red belongs to the branch. The test is not recorded,
+  no fix task is queued, and the fix nudge names the test and says it passes on main, so the cause is in the branch's
+  own diff even when the test file is not; the `suspect_test` event carries the main head
+  (`no fix task queued: <test> passes on main at <sha>; ...`). It fails on main too: the fix task queues as before
+  under the same duplicate guard and the event says `<test> fails on main at <sha> as well`. A result that cannot be
+  read (forge error, pending check, unreadable log) queues as before and logs `result of the suspect test on main unreadable`
+  with the cause.
+- Source: owner task fanin-787 (2026-12-08: a branch red in `TestNoStateLiteralsOutsideModel` queued a fix task whose
+  worker found main green). Test: `internal/sched/main_tests_test.go`. Mark: CHANGES (GH-21).

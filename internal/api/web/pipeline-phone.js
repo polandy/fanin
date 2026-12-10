@@ -1,6 +1,6 @@
 import { actionProjectMenu } from './actions.js';
-import { PHONE_MAX_W, SPLIT_MIN_W, Pipeline, queuedWhy, stateColor, stateLabel } from './pipeline.js';
-import { foldSet, milestoneChip, pipeSub, prsFull, prsText, slotsLabel, whyText } from './pipeline-view.js';
+import { PHONE_MAX_W, SPLIT_MIN_W, Pipeline, queuedWhy, stateColor, stateLabel, whyText } from './pipeline.js';
+import { foldSet, milestoneChip, pipeSub, prsFull, prsText, slotsLabel } from './pipeline-view.js';
 import { pipeSel, pipeSelect, setPipeTasks } from './pipeline-drawer.js';
 import { reviewOpenAt } from './pipeline-review.js';
 import { pauseText } from './times.js';
@@ -76,7 +76,7 @@ function phoneRow(t, byId, pos) {
   if (t.id === pipeSel) cls.push('sel');
   const color = 'var(--s-' + stateColor(ps) + ')';
   return el('div', { class: cls.join(' '), 'data-id': t.id, style: '--dc:' + color },
-    el('span', { class: 'rail' }, el('i', { class: t.state === 'running' || t.state === 'post_merge' ? 'live' : '' })),
+    el('span', { class: 'rail' }, el('i', { class: t.state === 'running' || t.state === 'post_merge' ? 'run' : '' })),
     el('span', { class: 'mb' },
       el('span', { class: 'mt' }, t.title || t.id),
       el('span', { class: 'ms' },

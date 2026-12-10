@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/clock"
-	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -21,7 +20,7 @@ const (
 // startStats brings the metrics facts up to the event log, then keeps them there: after committed transitions, at
 // most one update per statsMinInterval, no timer while nothing commits (SF-8, SF-36). onUpdate, if not nil, runs
 // after each update.
-func startStats(ctx context.Context, st *store.Store, clk clock.Clock, log *slog.Logger, onUpdate func()) error {
+func startStats(ctx context.Context, st *store.Store, clk clock.Clock, log *slog.Logger, lp *loops, onUpdate func()) error {
 	var last time.Time
 	update := func(c context.Context) error {
 		last = clk.Now()
@@ -44,7 +43,7 @@ func startStats(ctx context.Context, st *store.Store, clk clock.Clock, log *slog
 	if err := update(ctx); err != nil {
 		return err
 	}
-	safego.Go(ctx, log, func(c context.Context) {
+	lp.Go(ctx, loopStats, func(c context.Context) {
 		for {
 			select {
 			case <-c.Done():

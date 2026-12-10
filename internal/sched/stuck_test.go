@@ -318,10 +318,23 @@ func (h *harness) wantRecommended(q model.OwnerQuestion) int {
 	if first := q.Options[0].Label; first != owner.StuckResume && first != owner.StuckRetryGate {
 		return 0
 	}
+	if h.waitedOn(q.TaskID) {
+		return 0 // OA-54
+	}
 	for i, o := range q.Options {
 		if o.Label == owner.StuckCancel {
 			return i
 		}
 	}
 	return 0
+}
+
+// waitedOn reports whether an open task waits on task id.
+func (h *harness) waitedOn(id model.TaskID) bool {
+	h.t.Helper()
+	tasks, err := h.st.ProjectTasks(h.t.Context(), projAlpha)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return slices.ContainsFunc(tasks, func(t model.Task) bool { return !t.State.Terminal() && slices.Contains(t.After, id) })
 }

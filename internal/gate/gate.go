@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/polandy/fanin/internal/clash"
 	"github.com/polandy/fanin/internal/forge"
 )
 
@@ -84,6 +85,11 @@ const (
 	CauseOwner Cause = "owner"
 	// CauseUnposted is a PR whose required checks nobody posted within the wait limits (SCENARIOS GH-20).
 	CauseUnposted Cause = "unposted"
+	// CauseOutage is a head whose checks never started because its workflow runs ended in startup_failure: a forge
+	// CI outage, not a broken gate (SCENARIOS GH-56).
+	CauseOutage Cause = "forge_outage"
+	// CauseSeries is a PR that adds a series number the base took since the branch point (SCENARIOS MG-30).
+	CauseSeries Cause = "series"
 )
 
 // ReviewContext is the commit status the review run posts on the PR head (concept D5).
@@ -206,11 +212,16 @@ type Target struct {
 	VerifyRequired bool
 	// ReviewParallel makes a not-ready review on the head RED while CI still runs (SCENARIOS GH-46).
 	ReviewParallel bool
+	// Series are the numbered series a PR must not share with what Base added since the branch point (MG-30).
+	Series []clash.Series
 }
 
 // Read reads t once and returns its verdict; a read that fails is an error wrapping ErrUnreadable.
 func Read(ctx context.Context, r Reader, t Target) (Result, error) {
-	res, err := read(ctx, r, t)
+	res, head, err := read(ctx, r, t)
+	if err == nil && res.Verdict != Red && head != "" && len(t.Series) > 0 {
+		res, err = seriesGuard(ctx, r, t, res, head)
+	}
 	if err != nil || !res.Verdict.IsGreen() || (len(t.GuardPaths) == 0 && t.OwnerPathsFile == "") || t.GuardGo {
 		return res, err
 	}
@@ -229,35 +240,38 @@ func Read(ctx context.Context, r Reader, t Target) (Result, error) {
 	return guard(ctx, r, t, files, res)
 }
 
-func read(ctx context.Context, r Reader, t Target) (Result, error) {
+func read(ctx context.Context, r Reader, t Target) (Result, string, error) {
 	if t.Repo == "" || t.Number <= 0 {
-		return Result{}, fmt.Errorf("%w: gate of repo %q PR %d; pass the repo and a PR number above 0",
+		return Result{}, "", fmt.Errorf("%w: gate of repo %q PR %d; pass the repo and a PR number above 0",
 			forge.ErrInvalidRequest, t.Repo, t.Number)
 	}
 	switch t.Kind {
 	case forge.KindGitHub:
 		pr, err := r.PR(ctx, t.Repo, t.Number)
 		if err != nil {
-			return Result{}, fmt.Errorf("%w: PR %s#%d: %w", ErrUnreadable, t.Repo, t.Number, err)
+			return Result{}, "", fmt.Errorf("%w: PR %s#%d: %w", ErrUnreadable, t.Repo, t.Number, err)
 		}
 		res := GitHub(pr, t)
-		if res.Wait == WaitRequired && len(res.Unposted) > 0 {
+		if (res.Wait == WaitRequired && len(res.Unposted) > 0) || res.Wait == WaitNoChecks {
 			if rr, ok := r.(forge.RunReader); ok {
 				runs, err := rr.Runs(ctx, t.Repo, pr.HeadSHA)
 				if err != nil {
-					return Result{}, fmt.Errorf("%w: runs of %s on %s: %w", ErrUnreadable, t.Repo, pr.HeadSHA, err)
+					return Result{}, "", fmt.Errorf("%w: runs of %s on %s: %w", ErrUnreadable, t.Repo, pr.HeadSHA, err)
 				}
 				res.Runs = runs
 			}
+			if !res.Runs.Active && len(res.Runs.StartupFailed) > 0 {
+				res = outage(pr.HeadSHA, res.Runs.StartupFailed)
+			}
 		}
-		return res, nil
+		return res, pr.HeadSHA, nil
 	case forge.KindGitea:
 		if t.Mirror != nil {
 			return readGiteaMirror(ctx, r, t)
 		}
 		return readGitea(ctx, r, t)
 	default:
-		return Result{}, fmt.Errorf("%w: forge kind %q of %s; use one of %v", forge.ErrInvalidRequest, t.Kind,
+		return Result{}, "", fmt.Errorf("%w: forge kind %q of %s; use one of %v", forge.ErrInvalidRequest, t.Kind,
 			t.Repo, forge.AllKinds)
 	}
 }

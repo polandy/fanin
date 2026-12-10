@@ -25,6 +25,9 @@ func (t *Tx) SetTaskBranch(ctx context.Context, id model.TaskID, branch string) 
 
 // SetRunTail stores the worker's pane tail at its latest stop; it appends no event (SCENARIOS AW-12).
 func (t *Tx) SetRunTail(ctx context.Context, id model.RunID, tail string) error {
+	if run, err := readRun(ctx, t.tx, id); err == nil && run.State.Terminal() {
+		tail = model.LastLines(tail, model.RunTailLines)
+	}
 	return t.setRun(ctx, id, "tail", `UPDATE runs SET tail = ? WHERE id = ?`, tail, string(id))
 }
 

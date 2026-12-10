@@ -36,6 +36,8 @@ const (
 	TimerBaseWatch = "base_watch"
 	// TimerAutoResume queues a task whose worker could not be reached for a fresh run (SCENARIOS AW-50).
 	TimerAutoResume = "auto_resume"
+	// TimerSpawnRetry holds a queued task whose spawn met a network outage until its backoff ends (SCENARIOS SP-32).
+	TimerSpawnRetry = "spawn_retry"
 )
 
 // BGFooterMax is how long a worker's own background-shell footer spares it from the timeout (SCENARIOS WD-2).
@@ -83,6 +85,9 @@ type Deps struct {
 	Notify notify.Notifier
 	// Gates reads the gate of an analysis PR; nil leaves the PR unread for the owner's go.
 	Gates PRGates
+	// BeforeSpawn, when set, is called after a spawn read its task and before it writes the run: the sync point of
+	// a test that races an edit against the spawn (SCENARIOS IN-9).
+	BeforeSpawn func(id model.TaskID)
 	// Waiting, when set, is called each time the loop is about to block.
 	Waiting func()
 	// Beat, when set, is called after each completed loop iteration and feeds the service manager's watchdog (WD-12).
@@ -104,11 +109,16 @@ type Deps struct {
 	PreGo PreGoCheck
 	// BaseCI reads the base branch's checks before a merge; nil skips the CI hold rule (SCENARIOS MG-8).
 	BaseCI BaseCI
+	// Outages reads the forge's status and reruns runs a forge CI outage kept from starting; nil makes such an
+	// outage a broken gate (SCENARIOS GH-56).
+	Outages ForgeOutages
 	// CIFixes adopts an existing fix PR when a ci hold opens and sees a fix PR merged by someone else; nil does neither
 	// (SCENARIOS MG-8).
 	CIFixes CIFixes
 	// FailLog reads the failed CI step's log for the fix nudge; nil nudges with the check names alone (SCENARIOS GH-9).
 	FailLog FailLogs
+	// MainTests reads a suspect test's result on the base head before a fix task is queued; nil queues as before.
+	MainTests MainTests
 	// ReviewText reads the review comment for the review nudge; nil nudges with the gate's reasons (SCENARIOS GH-10).
 	ReviewText ReviewTexts
 	// Branches saves a spent run's work and reads its branch for the handover; nil saves nothing and leaves the
@@ -127,6 +137,8 @@ type Deps struct {
 	// Scopes posts fanin/scope on each reported PR head before its gate; nil posts none (SCENARIOS SC-2).
 	Scopes  ScopeChecks
 	Clashes ClashChecks // reads what open PRs add, posts fanin/clash; nil is off (SCENARIOS CH-30)
+	// BaseSync updates a branch whose head lacks the base instead of merging it; nil is off (SCENARIOS MG-29).
+	BaseSync BaseSync
 	// Hygiene fixes a bad PR title and merges a behind base before the scope check and the gate; nil skips it
 	// (SCENARIOS PH-1 to PH-4).
 	Hygiene PRHygiene
@@ -158,6 +170,8 @@ type Scheduler struct {
 	spawning map[model.RunID]context.CancelFunc
 	// closing holds the runs whose worker close is in flight.
 	closing map[model.RunID]bool
+	// saving holds the tasks whose paused run's work is being saved; their stuck question waits for it.
+	saving map[model.TaskID]bool
 	// picking holds the slot of each task whose picker or planner runs.
 	picking map[model.TaskID]reservation
 	// changed caches the changed files of each active PR, read off the loop (SCENARIOS CH-25, CH-41).
@@ -173,6 +187,8 @@ type Scheduler struct {
 	gates map[model.TaskID]gate.State
 	// headReads counts the failed reads of each task's reported PR head (SCENARIOS GH-28).
 	headReads map[model.TaskID]int
+	// netDown tracks the spawn network outage of each task (SCENARIOS SP-32).
+	netDown map[model.TaskID]netOutage
 	// filesReads counts the failed changed-files reads of each gating task (SCENARIOS GH-29).
 	filesReads map[model.TaskID]int
 	busy       map[model.TaskID]turnState
@@ -206,6 +222,8 @@ type Scheduler struct {
 	reviewFails  map[model.TaskID]reviewFails
 	nudgedReview map[model.RunID]reviewNudged
 	descReview   map[model.TaskID]string // OC-30
+	// accepting is the head whose owner-accepted fanin/review status is being posted, per task (SCENARIOS OC-50).
+	accepting map[model.TaskID]string
 	// catchingUp marks the tasks whose branch is being caught up with the base before its review (SCENARIOS OC-21).
 	catchingUp map[model.TaskID]bool
 	// reviewDrain is the lease token of each task's cancelled review whose late result has not come back (GH-47).
@@ -216,6 +234,8 @@ type Scheduler struct {
 	verified    map[model.TaskID]string
 	verifyFails map[model.TaskID]verifyFails
 	verifyOut   map[model.TaskID]VerifyOutcome
+	// verifyWaits is the project of each task whose verify found the project's verify lock held (SCENARIOS VF-51).
+	verifyWaits map[model.TaskID]string
 	// repairs counts the reconcile repairs per task and reason, quiet is the last event of each task the loop itself
 	// caused in escalating (SCENARIOS WD-11).
 	repairs map[model.TaskID][]store.Repair
@@ -225,6 +245,8 @@ type Scheduler struct {
 	// ciReading marks a ci hold whose base read runs off the loop, ciUnread one whose last read failed.
 	ciReading map[string]bool
 	ciUnread  map[string]bool
+	// outageReading marks a task whose forge outage status poll runs off the loop (SCENARIOS GH-56).
+	outageReading map[model.TaskID]bool
 	// baseReading marks a project whose base watch reads off the loop, baseUnread one whose last watch read failed.
 	baseReading map[string]bool
 	baseUnread  map[string]bool
@@ -256,17 +278,18 @@ type Scheduler struct {
 
 // New returns a scheduler of the projects with loop: fanin; each must run on fanind's own host.
 func New(d Deps) (*Scheduler, error) {
-	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, picking: map[model.TaskID]reservation{}, changed: map[prKey]prFiles{},
+	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, saving: map[model.TaskID]bool{}, picking: map[model.TaskID]reservation{}, changed: map[prKey]prFiles{},
 		stopped: map[string]bool{}, done: make(chan func(context.Context)), drainStart: d.Drain.Started(), drainStop: d.Drain.Stopping(),
-		gates: map[model.TaskID]gate.State{}, headReads: map[model.TaskID]int{}, filesReads: map[model.TaskID]int{}, busy: map[model.TaskID]turnState{},
+		gates: map[model.TaskID]gate.State{}, headReads: map[model.TaskID]int{}, netDown: map[model.TaskID]netOutage{}, filesReads: map[model.TaskID]int{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{}, slotWaits: map[model.TaskID]*slotWait{},
 		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{}, heads: newHeadState(), policyRefused: map[model.TaskID]string{}, scopeChecked: map[model.TaskID]bool{},
 		mergeErr: map[model.TaskID]bool{}, prReading: map[model.TaskID]bool{},
 		inflight: map[string]leased{}, unreported: map[string]leased{},
 		hookResults: map[model.TaskID]string{}, reviewed: map[model.TaskID]string{},
 		verified: map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{},
-		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, descReview: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, reviewDrain: map[model.TaskID]string{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
-		ciReading: map[string]bool{}, ciUnread: map[string]bool{}, baseReading: map[string]bool{},
+		verifyWaits: map[model.TaskID]string{},
+		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, descReview: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, reviewDrain: map[model.TaskID]string{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
+		ciReading: map[string]bool{}, ciUnread: map[string]bool{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{},
 		baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
 		cursors: map[string]int64{}, savedCursors: map[string]int64{}, eventFails: map[int64]int{},
 		errHold: map[string]time.Time{}, stalled: map[string]bool{}, deadlocked: map[string]bool{}, gateSince: map[model.TaskID]time.Time{}}
@@ -328,7 +351,8 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		}
 	}
 	s.askAllStuck(ctx)
-	for {
+	// A stop wins over any work picked alongside it: no step runs on a cancelled ctx.
+	for ctx.Err() == nil {
 		changed, resumed := s.d.Store.Changed(), s.armDrainStart()
 		s.step(ctx)
 		if err := s.flushLoop(ctx); err != nil {
@@ -341,41 +365,32 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		wake, err := s.nextWake(ctx)
 		if err != nil {
 			s.fail(ctx, err)
+			wake = s.d.Clock.At(s.retryAt)
 		}
 		s.observeGates()
 		s.signalIdle()
+		var posted func(context.Context)
+		draining := false
 		select {
 		case <-ctx.Done():
-			s.unwatchAll()
-			return nil
 		case <-changed:
 		case <-wake:
 		case <-resumed:
 		case <-s.drainStart:
-			s.stopAndDrain(ctx)
+			draining = true
 		case <-s.drainStop:
-			s.stopAndDrain(ctx)
+			draining = true
 		case <-s.d.Reap.C():
 			s.reconcileAt = time.Time{}
-		case fn := <-s.done:
-			s.timed(ctx, phasePosted, func() { fn(ctx) })
+		case posted = <-s.done:
+		}
+		if ctx.Err() == nil && draining {
+			s.stopAndDrain(ctx)
+		}
+		if ctx.Err() == nil && posted != nil {
+			s.timed(ctx, phasePosted, func() { posted(ctx) })
 		}
 	}
-}
-
-// fail logs a failed step and holds the loop for RetryAfter; a stop by ctx is not logged.
-func (s *Scheduler) fail(ctx context.Context, err error) {
-	s.failWith(ctx, s.d.Log, err)
-}
-
-func (s *Scheduler) failWith(ctx context.Context, log *slog.Logger, err error) {
-	if ctx.Err() != nil {
-		return
-	}
-	// The retry is due before the line is out: a reader of the line sees it armed.
-	s.retryAt = s.reconcileBy(s.d.Clock.Now().Add(RetryAfter))
-	if errors.Is(err, drain.ErrDraining) {
-		return
-	}
-	log.ErrorContext(ctx, "sched: step failed, retrying", "err", err, "retry_in", RetryAfter)
+	s.unwatchAll()
+	return nil
 }

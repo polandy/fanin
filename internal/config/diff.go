@@ -40,6 +40,8 @@ var topLevel = []struct {
 	{"trusted_proxy", ClassRestart, func(c Config) any { return c.TrustedProxy }},
 	{"oidc", ClassRestart, func(c Config) any { return c.OIDC }},
 	{"drain_timeout", ClassRestart, func(c Config) any { return c.DrainTimeout }},
+	{"event_rate", ClassRestart, func(c Config) any { return c.EventRate }},
+	{"store_budget", ClassRestart, func(c Config) any { return c.StoreBudget }},
 	{"self_deploy", ClassRestart, func(c Config) any { return c.SelfDeploy }},
 	{"models", ClassLive, func(c Config) any { return c.Models }},
 	{"prices", ClassLive, func(c Config) any { return c.Prices }},
@@ -70,7 +72,7 @@ var projectClasses = map[string]Class{
 	"worker_max_wall": ClassNextRun, "unknown_status_limit": ClassNextRun, "oc_merge": ClassNextRun,
 	"post_merge_hook": ClassNextRun, "post_merge_fail": ClassNextRun, "stop_requires_base": ClassNextRun, "post_merge_hook_timeout": ClassNextRun,
 	"pre_go_check": ClassNextRun, "verify": ClassNextRun, "verify_timeout": ClassNextRun,
-	"push_verify_timeout": ClassNextRun, "verify_run": ClassNextRun, "explore": ClassNextRun, "todo_file": ClassNextRun,
+	"push_verify_timeout": ClassNextRun, "verify_run": ClassNextRun, "explore": ClassNextRun, "formal_verify": ClassNextRun, "todo_file": ClassNextRun,
 	"worktree_dir": ClassNextRun, "roles": ClassNextRun, "model_rules": ClassNextRun, "instructions": ClassNextRun,
 	"instructions_file": ClassNextRun, "review_checks": ClassNextRun, "review_skip_paths": ClassNextRun,
 }

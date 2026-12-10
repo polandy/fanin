@@ -12,6 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/polandy/fanin/internal/api/wire"
@@ -26,8 +27,14 @@ const MaxEvidenceFileBytes = 8 << 20
 // maxEvidenceDocBytes caps evidence.json and verify.json when read.
 const maxEvidenceDocBytes = 1 << 20
 
-// evidenceDirName is the evidence directory inside a run directory.
+// evidenceDirName is the evidence directory inside a run directory; each verify attempt has its own below it.
 const evidenceDirName = "evidence"
+
+// legacyAttempt is evidence written at the top of the evidence directory, from before attempts.
+const legacyAttempt = 0
+
+// attemptParam is the query parameter of the file route that names the attempt; without it the legacy one.
+const attemptParam = "attempt"
 
 // evidenceTypes is the content-type allow-list by file extension; any other extension is never served.
 var evidenceTypes = map[string]string{
@@ -99,16 +106,36 @@ func (s *Server) serveEvidenceList(w http.ResponseWriter, r *http.Request) {
 		out.CurrentHead = dto.GateVerdict.Head
 	}
 	for _, run := range slices.Backward(runs) {
-		er, found := s.evidenceRun(t.ID, run, out.CurrentHead)
-		if found {
-			out.Runs = append(out.Runs, er)
+		for _, attempt := range slices.Backward(s.evidenceAttempts(run.ID)) {
+			if er, found := s.evidenceRun(t.ID, run, attempt, out.CurrentHead); found {
+				out.Runs = append(out.Runs, er)
+			}
 		}
 	}
 	WriteJSON(w, http.StatusOK, out)
 }
 
-// openEvidence opens the evidence directory of run below RunsDir; neither level may leave RunsDir.
-func (s *Server) openEvidence(run model.RunID) (*os.Root, error) {
+// evidenceAttempts are the attempts of run that may hold evidence, ascending; 0 is evidence from before attempts.
+func (s *Server) evidenceAttempts(run model.RunID) []int {
+	root, err := s.openEvidence(run, legacyAttempt)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = root.Close() }()
+	dir, err := root.Open(".")
+	if err != nil {
+		return nil
+	}
+	defer dir.Close()
+	names, err := dir.Readdirnames(-1)
+	if err != nil {
+		return nil
+	}
+	return append([]int{legacyAttempt}, verify.AttemptNumbers(names)...)
+}
+
+// openEvidence opens the evidence directory of attempt of run below RunsDir; no level may leave RunsDir.
+func (s *Server) openEvidence(run model.RunID, attempt int) (*os.Root, error) {
 	if !filepath.IsLocal(string(run)) {
 		return nil, fmt.Errorf("run id %q is no directory name", run)
 	}
@@ -117,9 +144,13 @@ func (s *Server) openEvidence(run model.RunID) (*os.Root, error) {
 		return nil, fmt.Errorf("open the runs directory: %w", err)
 	}
 	defer func() { _ = runs.Close() }()
-	root, err := runs.OpenRoot(filepath.Join(string(run), evidenceDirName))
+	dir := filepath.Join(string(run), evidenceDirName)
+	if attempt != legacyAttempt {
+		dir = filepath.Join(dir, strconv.Itoa(attempt))
+	}
+	root, err := runs.OpenRoot(dir)
 	if err != nil {
-		return nil, fmt.Errorf("open the evidence of run %q: %w", run, err)
+		return nil, fmt.Errorf("open the evidence of run %q attempt %d: %w", run, attempt, err)
 	}
 	return root, nil
 }
@@ -153,9 +184,10 @@ type evidenceVerdict struct {
 
 // evidenceRun reads the manifest and verdict of run; found is false for a run without a manifest (no verify ran,
 // or it has not ended yet), and an unreadable one comes back with Error set.
-func (s *Server) evidenceRun(task model.TaskID, run model.Run, current string) (wire.EvidenceRun, bool) {
-	er := wire.EvidenceRun{Run: string(run.ID), Number: run.Number, Reasons: []string{}, Files: []wire.EvidenceFile{}}
-	root, err := s.openEvidence(run.ID)
+func (s *Server) evidenceRun(task model.TaskID, run model.Run, attempt int, current string) (wire.EvidenceRun, bool) {
+	er := wire.EvidenceRun{Run: string(run.ID), Number: run.Number, Attempt: attempt, Reasons: []string{},
+		Files: []wire.EvidenceFile{}}
+	root, err := s.openEvidence(run.ID, attempt)
 	if err != nil {
 		return er, false
 	}
@@ -184,6 +216,9 @@ func (s *Server) evidenceRun(task model.TaskID, run model.Run, current string) (
 			wf.ContentType = ct
 			wf.URL = "/api/v1/tasks/" + url.PathEscape(string(task)) + "/evidence/" + url.PathEscape(string(run.ID)) +
 				"/" + url.PathEscape(f.Name)
+			if attempt != legacyAttempt {
+				wf.URL += "?" + url.Values{attemptParam: {strconv.Itoa(attempt)}}.Encode()
+			}
 		}
 		er.Files = append(er.Files, wf)
 	}
@@ -213,10 +248,20 @@ func (s *Server) serveEvidenceFile(w http.ResponseWriter, r *http.Request) {
 			fmt.Sprintf("task %q has no run %q; GET /api/v1/tasks/%s/evidence lists its runs", t.ID, run, t.ID))
 		return
 	}
-	root, err := s.openEvidence(model.RunID(run))
+	attempt := legacyAttempt
+	if q := r.URL.Query().Get(attemptParam); q != "" {
+		n, ok := verify.AttemptNumber(q)
+		if !ok {
+			WriteError(w, http.StatusBadRequest, wire.CodeBadRequest,
+				fmt.Sprintf("attempt %q is no attempt number; use the url the evidence list gives", q))
+			return
+		}
+		attempt = n
+	}
+	root, err := s.openEvidence(model.RunID(run), attempt)
 	if err != nil {
 		WriteError(w, http.StatusNotFound, wire.CodeNotFound,
-			fmt.Sprintf("run %q has no evidence: %v", run, err))
+			fmt.Sprintf("run %q attempt %d has no evidence: %v", run, attempt, err))
 		return
 	}
 	defer func() { _ = root.Close() }()

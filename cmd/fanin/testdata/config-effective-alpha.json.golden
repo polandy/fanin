@@ -57,15 +57,19 @@
     "/settings/fallback": "projects/alpha.yaml:5",
     "/settings/fix_lane_slots": "default",
     "/settings/forge": "projects/alpha.yaml:3",
+    "/settings/formal_verify/timeout": "default",
     "/settings/gate/gitea/max_polls": "default",
     "/settings/gate/gitea/noci_after_polls": "default",
     "/settings/gate/gitea/poll_interval": "default",
     "/settings/gate/github/advisory_wait": "default",
     "/settings/gate/github/max_waits": "default",
-    "/settings/gate/github/max_watch_failures": "default",
     "/settings/gate/github/required_wait": "default",
     "/settings/gate/github/settle": "default",
+    "/settings/gate/github/status_component": "default",
+    "/settings/gate/github/status_interval": "default",
+    "/settings/gate/github/status_url": "default",
     "/settings/gate/github/watch_timeout": "default",
+    "/settings/gate/network_outage": "default",
     "/settings/gate/review_parallel": "default",
     "/settings/hook/retry": "default",
     "/settings/host": "projects/alpha.yaml:2",
@@ -122,6 +126,9 @@
     "fallback": "opencode",
     "fix_lane_slots": 2,
     "forge": "github",
+    "formal_verify": {
+      "timeout": "20m0s"
+    },
     "gate": {
       "gitea": {
         "max_polls": 40,
@@ -131,11 +138,14 @@
       "github": {
         "advisory_wait": "20m0s",
         "max_waits": 12,
-        "max_watch_failures": 6,
         "required_wait": "15m0s",
         "settle": "20s",
+        "status_component": "Actions",
+        "status_interval": "5m0s",
+        "status_url": "https://www.githubstatus.com/api/v2/components.json",
         "watch_timeout": "30m0s"
       },
+      "network_outage": "2h0m0s",
       "review_parallel": true
     },
     "hook": {

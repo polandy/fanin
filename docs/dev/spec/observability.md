@@ -30,6 +30,7 @@ event. A store error is a 500 with the cause; the endpoint never answers with pa
 | `fanin_stalled_projects` | gauge | | projects the loop raised as stalled (ready task, no worker, no event for `loop_stall_after`) that have not recovered (WD-13) |
 | `fanin_stall_alarms_total` | counter | | stalled project loops raised to the owner; counted in the process, so it restarts at 0 (WD-13) |
 | `fanin_adapter_errors_total` | counter | `adapter` (`hook`, `notify`), `project` | `hook_failed`, `notify_failed` events |
+| `fanin_events_suppressed_total` | counter | `type` | events the store's write budget dropped, every observation type listed; counted in the process, so it restarts at 0 (SQ-22) |
 
 Without any task the series carry `project=""` and the value 0. `GET /metrics` is off by default (`metrics.prometheus.enabled`, live; 404 when off, OB-21) and needs no token, like the
 snapshot; bind `listen` to a trusted interface. A scrape token follows once UI-R06 lands.
@@ -146,6 +147,7 @@ per shape, model and phase; a missing reading is flagged) and its worker tokens 
 |---|---|---|
 | `config` | | `config.Load`; an invalid config fails every dependent row |
 | `store` | | the file exists and opens with its migrations |
+| `store-events` | | the database size (file plus WAL) and the events of the last hour per type, most frequent first (OB-26) |
 | `herdr` | | `herdr workspace list`; `skip` when no worker kind runs in herdr |
 | `forge-auth` | project | `gh auth status`, or an authenticated `GET /api/v1/user` on a Gitea forge |
 | `branch-protection` | project | the base branch requires `fanin/review` (`gh api`, or Gitea's `branch_protections`) |
@@ -156,6 +158,41 @@ per shape, model and phase; a missing reading is flagged) and its worker tokens 
 Every call goes through `runtime.Runner`. The Gitea token goes to `curl` on stdin, never into argv. Every detail is
 scrubbed of the configured token values and of anything that looks like a credential. A project on a remote host
 is a `skip` with its reason: run `fanin doctor` there.
+
+## Event rate alarm (scenarios OB-25, OB-26)
+
+A runaway writer once appended 8.6M identical `queue_waiting` events in 22 hours. `internal/eventrate` evaluates the
+log every minute on the injected clock: `store.EventRates` counts the events of the window per type (a bisection over
+the sequence number finds the window start, the `events_type` index counts), so no state is lost on a restart. A type
+with more than `event_rate.max_per_type` events (default 1000) in `event_rate.window` (default 10m) raises one owner
+notice (high priority, key `event-rate/<type>`) naming the type, the count and the top project and task, and appends
+one `event_rate_exceeded` event (no project, detail the same text). The type is noticed again only after its count
+fell back to the threshold or below. An unreadable count is an error in the log, never a verdict. `fanin doctor`
+shows the same per-type counts for the last hour next to the database size.
+
+The alarm only reports; the store's event write budget cuts the writer off (see
+[store](store.md#event-write-budget-scenarios-sq-22-to-sq-25)). Each `event_suppressed` raises the same owner notice
+from the scheduler, high priority with the key `event-rate/<suppressed type>` and the same dedup state, so a burst
+the watcher already reported is not reported twice.
+
+## Database size budget (scenarios OB-27 to OB-29)
+
+The database once grew from 50 MB to 1.6 GB, its WAL past 400 MB, unnoticed. `internal/dbsize` samples
+`Store.Size` every minute on the injected clock, on the store's reader connection: `PRAGMA page_size`, `page_count`,
+`freelist_count`, the WAL file size and `MAX(rowid)` of `events`, `timers`, `runs`, `ci_runs`, `telemetry` and
+`tasks` (an index-less b-tree end read; a test asserts no plan scans a table). `Store.TableBytes` reads `dbstat`
+per table, but it walks every page, so only `fanin doctor` calls it, and only when the driver build has the module.
+
+The sample feeds `fanin_db_bytes`, `fanin_db_wal_bytes`, `fanin_db_free_bytes` and `fanin_db_rows{table}` (absent
+until the first sample). Three budgets, set in `store_budget` ([config](config.md#store_budget)): the file, the
+WAL, and the growth of file plus WAL per day. Growth is extrapolated from the oldest sample within 24 hours, once
+the samples span ten minutes, so a runaway shows within hours.
+
+A crossed budget raises one high-priority owner notice (key `db-size/<size|wal|growth>`) and `GET /api/v1/health`
+answers `status: degraded` with `problems` naming the number and the budget. The notice repeats at most once a
+day while the budget stays crossed; it comes again at once after the number fell back under and crossed again. A
+failing `Size` is logged, listed as a problem in health, raises no budget notice and never stops the sampler or the
+scheduler.
 
 ## Telemetry and liveness (scenarios OB-15 to OB-17)
 

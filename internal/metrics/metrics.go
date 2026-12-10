@@ -7,7 +7,9 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 	"sort"
 
 	"github.com/polandy/fanin/internal/model"
@@ -168,10 +170,48 @@ func Write(ctx context.Context, w *bytes.Buffer, src Source, opts ...Option) err
 		"# TYPE fanin_nudges_avoided_total counter\nfanin_nudges_avoided_total %d\n", o.loop.NudgesAvoided())
 	fmt.Fprintf(w, "# HELP fanin_reconcile_deferrals_total Reconciliation passes that waited for unread store events.\n"+
 		"# TYPE fanin_reconcile_deferrals_total counter\nfanin_reconcile_deferrals_total %d\n", o.loop.ReconcileDeferrals())
+	if o.suppressed != nil {
+		writeSuppressed(w, o.suppressed())
+	}
+	if o.dbSize != nil {
+		if size, ok := o.dbSize(); ok {
+			writeDBSize(w, size)
+		}
+	}
 	if o.facts != nil {
 		return writeFacts(ctx, w, o.facts, o)
 	}
 	return nil
+}
+
+// writeDBSize renders the database file, WAL and free bytes and the rows of each big table.
+func writeDBSize(w *bytes.Buffer, size store.Size) {
+	loopGauge(w, "fanin_db_bytes", "Size of the database file.", size.FileBytes())
+	loopGauge(w, "fanin_db_wal_bytes", "Size of the database write-ahead log.", size.WALBytes)
+	loopGauge(w, "fanin_db_free_bytes", "Bytes of the database file the free list holds.", size.FreeBytes())
+	fmt.Fprint(w, "# HELP fanin_db_rows Rows of a big table, read as its highest rowid.\n# TYPE fanin_db_rows gauge\n")
+	for _, table := range slices.Sorted(maps.Keys(size.Rows)) {
+		fmt.Fprintf(w, "fanin_db_rows{table=%q} %d\n", table, size.Rows[table])
+	}
+}
+
+// writeSuppressed renders the events the store's write budget dropped, one series per observation type.
+func writeSuppressed(w *bytes.Buffer, counts map[model.EventType]int64) {
+	set := map[model.EventType]bool{}
+	for typ, class := range model.EventClasses {
+		if class == model.EventClassObservation {
+			set[typ] = true
+		}
+	}
+	for typ := range counts {
+		set[typ] = true
+	}
+	types := slices.Sorted(maps.Keys(set))
+	fmt.Fprint(w, "# HELP fanin_events_suppressed_total Events the store's write budget dropped, per event type.\n"+
+		"# TYPE fanin_events_suppressed_total counter\n")
+	for _, typ := range types {
+		fmt.Fprintf(w, "fanin_events_suppressed_total{type=%q} %d\n", typ, counts[typ])
+	}
 }
 
 func loopGauge(w *bytes.Buffer, name, help string, n int64) {

@@ -173,7 +173,8 @@ These scenarios cover how merges are serialised and what happens after one.
 - Given: a project with the default `merge.policy` (`auto`, also when the key is absent).
 - Then: it merges on GREEN without the owner's go: CI, a ready review newer than the head and no guard loosening
   (and a passed verify on a head that needs one, VF-10). A Gitea project with `quality.mirror` takes the same path (GT-11).
-- The owner's go stays for: (a) a release PR, a Conventional Commit title with type or scope `release`: the
+- The owner's go stays for: (a) a release PR, told by its head branch (`release-please--branches--*` or `merge.release_branches`), never by its
+  title (a worker PR titled `chore(release): …` merges on GREEN): the
   verdict is `ready #<pr>: …; release PR, the owner's go merges`, `merge.auto_paths` does not release it;
   (b) a guard loosening (QL-6, RED cause `owner`, shown as ready for go, MG-15); (c) `merge.policy: go` (MG-12).
 - Source: owner decision Q-26. Test: `internal/sched/merge_release_test.go`, `internal/sched/merge_policy_test.go`,
@@ -201,6 +202,8 @@ These scenarios cover how merges are serialised and what happens after one.
   check, armed timer, worker turn or open owner question.
 - Then: after `loop_stall_after` this stuck state is logged as an error and raised as one `gated` owner question
   naming the PR; it is asked again only after that question closed. A task inside the limit asks nothing.
+- A verdict for an older head is stale: a gate wait, verify or review in progress on a newer head is not stuck, so
+  the alarm and the question stay away until that head's gate ends.
 - Source: incident 2026-12-04 (fanin-386, PR #223). Test: `internal/sched/gate_go_test.go`. Mark: NEW.
 
 **MG-17**
@@ -303,6 +306,7 @@ These scenarios cover how merges are serialised and what happens after one.
     (fanin-609); the watch queues no task of its own.
   - The next tick sees the active hold and opens no second one; the existing lift path lifts it and nudges the live
     workers to merge `origin/<base>`.
+  - A tick while the project's base read is still in flight re-arms the timer and starts no second read.
 - Source: owner task fanin-644 (duty 5). Test: `internal/sched/base_watch_test.go`. Mark: NEW.
 
 **MG-25**
@@ -331,3 +335,21 @@ These scenarios cover how merges are serialised and what happens after one.
 - Then: at the task's first gate read the owner gets one note naming the files, the missing scope and the fix. A token
   with the scope, one that reports none, or a PR outside the workflows gets no note.
 - Source: owner task fanin-715. Test: `internal/sched/token_scope_test.go`. Mark: NEW.
+
+**MG-29**
+- Given: a green PR with the go whose head lacks commits of the current base (forge compare `head...base` ahead by
+  more than 0).
+- Then: fanin never merges that head. It updates the branch on the forge (GitHub `update-branch` bound to the head,
+  Gitea `pulls/{n}/update`), drops the go and gates the new head again: CI and a review newer than it. A compare that
+  cannot be read merges nothing and asks the owner; a head that contains the base merges without an update.
+- Source: owner task fanin-728 (two PRs each green on their own head both added migration 0061). Test:
+  `internal/sched/stale_head_test.go`, `internal/forge/github/basesync_test.go`,
+  `internal/forge/gitea/basesync_test.go`. Mark: NEW.
+
+**MG-30**
+- Given: a PR that adds a file numbered in a `clash_series` series (default `adr/NNNN-` and `migrations/NNNN_`) whose
+  number a file the base added since the branch point already has.
+- Then: the gate is RED with cause `series` before CI ends, reason `<path> takes number N of series S, which <base>
+  already has as <path>; renumber <path> after merging <base>`, and the worker gets a fix nudge. An unreadable compare
+  is an error, never a verdict; distinct numbers keep the verdict.
+- Source: owner task fanin-728. Test: `internal/gate/series_test.go`. Mark: NEW.

@@ -19,14 +19,16 @@ const HeadUnreadableLog = "sched: PR head unreadable, no gate started"
 const HeadDetail = "PR head moved"
 
 // headState is what the loop keeps of PR heads: gated is the head of each task's last gate start, moving a head
-// move whose gate is on its way, polls a head read in flight.
+// move whose gate is on its way, polls a head read in flight, again a push that came during one, owed a run a
+// head move reported whose gate start failed.
 type headState struct {
-	gated, moving map[model.TaskID]string
-	polls         map[model.TaskID]bool
+	gated, moving      map[model.TaskID]string
+	polls, again, owed map[model.TaskID]bool
 }
 
 func newHeadState() headState {
-	return headState{gated: map[model.TaskID]string{}, moving: map[model.TaskID]string{}, polls: map[model.TaskID]bool{}}
+	return headState{gated: map[model.TaskID]string{}, moving: map[model.TaskID]string{}, polls: map[model.TaskID]bool{},
+		again: map[model.TaskID]bool{}, owed: map[model.TaskID]bool{}}
 }
 
 // headAt is the detail of a gate_started event: the PR and the head the turn starts on.
@@ -66,7 +68,7 @@ func (s *Scheduler) pushed(ctx context.Context, project, branch string) {
 			s.fail(ctx, fmt.Errorf("sched: push of %s: read the runs of %s: %w", branch, t.ID, err))
 			return
 		}
-		run, pr, ok := headTarget(t, runs)
+		run, pr, ok := headTarget(t, runs, s.heads.owed[t.ID])
 		if ok && (run.Branch == branch || t.Branch == branch) {
 			s.readHead(ctx, p, t.ID, run, pr)
 		}
@@ -80,15 +82,15 @@ func (s *Scheduler) pollHeads(ctx context.Context, pr progress) {
 		if !ok {
 			continue
 		}
-		if run, n, ok := headTarget(t, pr.runs[t.ID]); ok {
+		if run, n, ok := headTarget(t, pr.runs[t.ID], s.heads.owed[t.ID]); ok {
 			s.readHead(ctx, p, t.ID, run, n)
 		}
 	}
 }
 
 // headTarget is the run and PR whose head task t follows: a gating task, or a running one whose PR is known and
-// whose latest run works or was reported by a head move.
-func headTarget(t model.Task, runs []model.Run) (model.Run, int, bool) {
+// whose latest run works or was reported by a head move; owed says a head move reported it and its gate start failed.
+func headTarget(t model.Task, runs []model.Run, owed bool) (model.Run, int, bool) {
 	if t.Shape != model.ShapePR || (t.State != model.TaskRunning && t.State != model.TaskGating) {
 		return model.Run{}, 0, false
 	}
@@ -100,15 +102,20 @@ func headTarget(t model.Task, runs []model.Run) (model.Run, int, bool) {
 	case model.RunWorking, model.RunStalled:
 		return run, pr, true
 	case model.RunReported:
-		return run, pr, run.Result == nil
+		return run, pr, run.Result == nil || owed
 	}
 	return model.Run{}, 0, false
 }
 
 // readHead reads the PR head in the background and hands it to headSeen; an unreadable head is logged and starts
-// nothing (SCENARIOS GH-42). A task with a gate read in flight is read by the next pass.
+// nothing (SCENARIOS GH-42). A push during a read in flight is read again once it ends; a task with a gate turn in
+// flight is read by the next pass.
 func (s *Scheduler) readHead(ctx context.Context, p config.Project, id model.TaskID, run model.Run, pr int) {
-	if s.d.Gates == nil || s.heads.polls[id] || s.busy[id] != turnIdle {
+	if s.d.Gates == nil || s.busy[id] != turnIdle {
+		return
+	}
+	if s.heads.polls[id] {
+		s.heads.again[id] = true
 		return
 	}
 	log := s.logFor(p.Name, id, run.ID)
@@ -122,8 +129,13 @@ func (s *Scheduler) readHead(ctx context.Context, p config.Project, id model.Tas
 		head, err := r.PR(ctx, target.Repo, target.Number)
 		s.post(ctx, func(ctx context.Context) {
 			delete(s.heads.polls, id)
+			again := s.heads.again[id]
+			delete(s.heads.again, id)
 			if ctx.Err() != nil {
 				return
+			}
+			if again {
+				defer s.readHead(ctx, p, id, run, pr)
 			}
 			if err != nil {
 				log.ErrorContext(ctx, HeadUnreadableLog, "pr", pr, "err", err)
@@ -147,7 +159,7 @@ func (s *Scheduler) headSeen(ctx context.Context, p config.Project, id model.Tas
 	if err != nil {
 		return fmt.Errorf("sched: read the runs of %s: %w", id, err)
 	}
-	run, n, ok := headTarget(task, runs)
+	run, n, ok := headTarget(task, runs, s.heads.owed[id])
 	sha := head.HeadSHA
 	if !ok || n != pr || sha == "" || sha == s.heads.gated[id] {
 		return nil
@@ -167,10 +179,15 @@ func (s *Scheduler) headSeen(ctx context.Context, p config.Project, id model.Tas
 		return nil
 	}
 	s.heads.moving[id] = sha
-	if run, err = s.headReport(ctx, p, run); err != nil {
-		return err
+	if run, err = s.headReport(ctx, p, run); err == nil {
+		err = s.headRead(ctx, p, run, pr, head)
 	}
-	return s.headRead(ctx, p, run, pr, head)
+	if err != nil {
+		// A failed start is no start: the next read of this head gates it, also when the run is reported by now.
+		delete(s.heads.moving, id)
+		s.heads.owed[id] = run.State == model.RunReported
+	}
+	return err
 }
 
 // headReport moves the working run whose PR head moved to reported, as a done_pr report would, and disarms its
@@ -256,6 +273,7 @@ func (s *Scheduler) startGate(ctx context.Context, p config.Project, run model.R
 		s.heads.gated[id] = sha
 	}
 	delete(s.heads.moving, id)
+	delete(s.heads.owed, id)
 	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.SetTaskState(ctx, id, model.TaskGating, GatingDetail+"#"+strconv.Itoa(pr)); err != nil {
 			return err
@@ -304,4 +322,32 @@ func (s *Scheduler) kindTimers(ctx context.Context, task model.TaskID, kinds []s
 		}
 	}
 	return out, nil
+}
+
+// readAgain serves a gate read asked for while run's was in flight: the newest run's when a fresh run superseded run,
+// else run's own unless its step was final.
+func (s *Scheduler) readAgain(ctx context.Context, p config.Project, run model.Run, pr int, final bool) error {
+	runs, err := s.d.Store.Runs(ctx, run.TaskID)
+	if err != nil {
+		return fmt.Errorf("sched: read the runs of %s: %w", run.TaskID, err)
+	}
+	if next, npr, ok := gatedPR(runs); ok && next.ID != run.ID {
+		return s.gateAgain(ctx, p, next, npr)
+	}
+	if final {
+		return nil
+	}
+	return s.gateTurn(ctx, p, run, pr)
+}
+
+// gateAgain reads the gate of pr again while the task still gates and its own merge is not in flight.
+func (s *Scheduler) gateAgain(ctx context.Context, p config.Project, run model.Run, pr int) error {
+	task, err := s.d.Store.Task(ctx, run.TaskID)
+	if err != nil {
+		return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
+	}
+	if task.State != model.TaskGating || s.inFlight(run.TaskID, model.LeaseMerge) {
+		return nil
+	}
+	return s.gateTurn(ctx, p, run, pr)
 }

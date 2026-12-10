@@ -185,8 +185,8 @@ func (s *Scheduler) driveNoRun(ctx context.Context, p config.Project, t model.Ta
 		last = runs[len(runs)-1]
 	}
 	if limit := p.Budgets.MaxRunsPerTask; len(runs) >= limit && last.ID != "" {
-		return s.toOwner(ctx, p, last, model.TaskNeedsOwner, fmt.Sprintf("%s%s: %s; %d of %d runs used", BlockedDetail,
-			last.Worker.Agent, ReconcileNoRun, len(runs), limit))
+		return s.toOwner(ctx, p, last, model.TaskNeedsOwner, fmt.Sprintf("%s%s: %s; %s", BlockedDetail,
+			last.Worker.Agent, ReconcileNoRun, runsUsed(len(runs), limit)))
 	}
 	return s.recordReconciled(ctx, p, t.ID, last.ID, ReconcileNoRun, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.SetTaskState(ctx, t.ID, model.TaskQueued, ReconcileNoRun); err != nil {

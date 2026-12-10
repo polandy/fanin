@@ -1,0 +1,1 @@
+Scratch work never needs a permission dialog: never chain `rm` or `cd` with other commands (no `&&`, `;`, `|`). Extract archives into a fresh `mktemp -d -p <scratchpad>` directory with `unzip -q -d <that dir> <zip>`. Never `rm -rf` anything: leave scratch files alone, the scratchpad is cleaned with the session.

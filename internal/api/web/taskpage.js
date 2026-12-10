@@ -4,6 +4,7 @@ import { renderNeeds } from './pipeline-review.js';
 import { evidencePanel, evidenceRead, verifyStageState } from './evidence.js';
 import { API, EVENT_TYPES, RETRY_MS, defaultView, el, needSignIn, newestQuestion, snap, snapIndex, streamStatus, taskLink } from './app.js';
 import { captureState, restoreState } from './shell.js';
+import { editHistory, editPanel } from './taskedit.js';
 // The task page (docs/dev/spec/ui.md "Task page"): one task from GET /api/v1/tasks/{id}, open or done. On a phone a row
 // opens it as the route #task/<id>; the desktop keeps the side panel.
 
@@ -156,10 +157,12 @@ function tpBody(d, ev) {
       d.task.result_url ? el('a', { href: d.task.result_url, target: '_blank', rel: 'noopener' }, 'Result') : null]))),
     open ? pipeStages(t, verifyStageState(ev)) : null,
     tpNow(d, open),
+    editPanel(d, () => tpLoad(document.getElementById('taskpage'), d.task.id)),
     ...tpActivity(d),
     evidencePanel(ev),
     el('details', { class: 'tp-prompt' }, el('summary', {}, 'Task text'), el('div', { class: 'tp-text' }, d.task.prompt)),
-    ...tpRuns(d)];
+    editHistory(d),
+    ...tpRuns(d)].filter((n) => n != null);
 }
 
 // tpPaint fills the page from the last read; a half-typed answer lives in the draft store.
@@ -238,7 +241,7 @@ export function tpScroll(r) {
 }
 
 // Events that change a run or a question: the task is read again, others are appended.
-const TP_RELOAD_TYPES = ['run_started', 'run_state', 'result_reported', 'question_asked', 'question_answered', 'task_state'];
+const TP_RELOAD_TYPES = ['run_started', 'run_state', 'result_reported', 'question_asked', 'question_answered', 'task_state', 'task_edited'];
 let tpStream = null;
 let tpStreamId = '';
 let tpStreamFailures = 0;

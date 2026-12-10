@@ -36,12 +36,14 @@ const (
 
 // The checks, by name.
 const (
-	CheckConfig     = "config"
-	CheckStore      = "store"
-	CheckHerdr      = "herdr"
-	CheckForgeAuth  = "forge-auth"
-	CheckProtection = "branch-protection"
-	CheckSystemd    = "systemd"
+	CheckConfig = "config"
+	CheckStore  = "store"
+	// CheckStoreEvents names the database size and the events of the last hour per type (OB-26).
+	CheckStoreEvents = "store-events"
+	CheckHerdr       = "herdr"
+	CheckForgeAuth   = "forge-auth"
+	CheckProtection  = "branch-protection"
+	CheckSystemd     = "systemd"
 	// CheckModels checks the picker, worker and reviewer model of a project against their runtimes (RL-2).
 	CheckModels = "models"
 	// CheckReviewImage checks that the reviewer of a project with a render check takes images (RL-3).
@@ -193,11 +195,13 @@ func (d *doctor) store() {
 		d.add(CheckStore, "", fmt.Errorf("open %s: %w", path, err))
 		return
 	}
+	events := d.storeEvents(st, path)
 	if err := st.Close(); err != nil {
 		d.add(CheckStore, "", fmt.Errorf("close %s: %w", path, err))
 		return
 	}
 	d.add(CheckStore, "", nil, path)
+	d.res = append(d.res, events)
 }
 
 func (d *doctor) herdr(ctx context.Context) {

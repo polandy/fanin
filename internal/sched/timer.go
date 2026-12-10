@@ -92,6 +92,9 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 	case model.EventQuestionAsked:
 		return s.scopeAsked(ctx, p, ev)
 	case model.EventQuestionAnswered:
+		if err := s.blockerAnswered(ctx, p, ev); err != nil {
+			return err
+		}
 		s.reask(ctx, ev.TaskID)
 		return s.scopeAnswered(ctx, p, ev)
 	case model.EventGateRetried:
@@ -99,6 +102,8 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 			return err
 		}
 		return s.finishPR(ctx, p, ev)
+	case model.EventSuppressed:
+		s.suppressedAlarm(ctx, p, ev)
 	}
 	return nil
 }
@@ -161,10 +166,12 @@ func (s *Scheduler) reconcile(ctx context.Context, id model.TaskID) error {
 		delete(s.verified, id)
 		delete(s.verifyFails, id)
 		delete(s.verifyOut, id)
+		delete(s.verifyWaits, id)
 		delete(s.readyHead, id)
 		delete(s.goHead, id)
 		delete(s.heads.gated, id)
 		delete(s.heads.moving, id)
+		delete(s.heads.owed, id)
 	}
 	timers, err := s.taskTimers(ctx, id)
 	if err != nil || len(timers) == 0 {
@@ -303,7 +310,8 @@ func (s *Scheduler) rearm(ctx context.Context, t store.Timer, due time.Time,
 	})
 }
 
-// taskTimers returns the armed timers of task's runs; the ci hold timer belongs to the hold.
+// taskTimers returns the armed timers of task's runs; the ci hold timer belongs to the hold, the auto resume and
+// spawn retry timers to the queued task.
 func (s *Scheduler) taskTimers(ctx context.Context, task model.TaskID) ([]store.Timer, error) {
 	all, err := s.d.Store.ArmedTimers(ctx)
 	if err != nil {
@@ -311,7 +319,7 @@ func (s *Scheduler) taskTimers(ctx context.Context, task model.TaskID) ([]store.
 	}
 	var out []store.Timer
 	for _, t := range all {
-		if t.TaskID == task && t.Kind != TimerCIHold && t.Kind != TimerAutoResume {
+		if t.TaskID == task && t.Kind != TimerCIHold && t.Kind != TimerAutoResume && t.Kind != TimerSpawnRetry {
 			out = append(out, t)
 		}
 	}

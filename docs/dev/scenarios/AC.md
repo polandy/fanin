@@ -53,14 +53,43 @@ against the merge base with `origin/main` is `make api-breaking`, tested by `scr
 - Source: issue #289. Test: `internal/api/queue_token_test.go`, `internal/config/effective_test.go`,
   `internal/doctor/doctor_test.go`. Mark: CHANGES (new).
 
-**AC-6**
+**AC-10**
 - Given: every exported type of `internal/api/wire` and the models `oapi-codegen` generated from the spec.
 - Then: each has a generated model of the same name with the same JSON properties, nested structs included; a field
   added to one side only fails the test.
 - Source: issue #289. Test: `internal/api/wire/gen_agree_test.go`. Mark: CHANGES (new).
 
-**AC-7**
+**AC-11**
 - Given: `internal/api/gen` and a spec edited without `make gen`.
 - Then: `make gen-check` (part of `make ci`) regenerates the client into a scratch file, passes on the committed one
   and exits 1 with a diff when the spec changed.
 - Source: issue #289. Test: `scripts/test-checks.sh`, `internal/api/gen/gen_integration_test.go`. Mark: CHANGES (new).
+
+**AC-6**
+- Given: done tasks finished before, inside and (more than `DoneLimit` = 200) beyond the window of `done_since`
+  (default 7 days; a Go duration such as `72h`).
+- Then: `GET /api/v1/snapshot` shapes `merged_today` and the board's Erledigt counts from the newest 200 done tasks
+  inside the window only and says how many done tasks it left out in `done_omitted`. A queued task waiting on a task
+  done before the window still counts that wait as met. A `done_since` that is no positive duration is a 400.
+- Source: owner's task fanin-651 (arch review E16). Test: `internal/api/snapshot_bound_test.go`
+  (`TestAC6SnapshotDoneWindow`, `TestAC6StoreDoneSinceLimit`). Mark: CHANGES (new).
+
+**AC-7**
+- Given: a snapshot read with 1 open task and with 50 open tasks, each with a run.
+- Then: the SQL queries of the snapshot are the same number: runs, nudge counts and gate verdicts of the open tasks
+  are one `IN (...)` query each, never one per task. A wait on a superseded task is still read per wait.
+- Source: owner's task fanin-651. Test: `internal/api/snapshot_bound_test.go` (`TestAC7SnapshotQueryCount`, counted
+  by `store.Queries`). Mark: CHANGES (new).
+
+**AC-8**
+- Given: the store fails reading any one section of the snapshot (done tasks, runs, verdicts, token totals, worker
+  decisions).
+- Then: the snapshot is a 500 naming the cause and carries no partial body.
+- Source: owner's task fanin-651. Test: `internal/api/snapshot_bound_test.go` (`TestAC8SnapshotFailsWhole`).
+  Mark: CHANGES (new).
+
+**AC-9**
+- Given: more than `DecisionLimit` = 50 recorded worker decisions, the oldest still open.
+- Then: `worker_decisions` holds the newest 50 and every open decision, and `worker_decisions_total` counts all.
+- Source: owner's task fanin-651. Test: `internal/api/snapshot_bound_test.go` (`TestAC9SnapshotDecisionCap`).
+  Mark: CHANGES (new).

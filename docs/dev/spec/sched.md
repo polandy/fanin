@@ -1,7 +1,7 @@
 # Scheduler spec
 
 Status: implemented in `internal/sched` and wired into `cmd/fanind` for every project with `loop: fanin`.
-Direction: [concept](../concept.md) D1, C-LOOP, C-SLOTS and C-BUDGET. Scenarios: PK-3 to PK-6, SP-8, SP-10, SP-11,
+Direction: [concept](../concept.md) D1, C-LOOP, C-SLOTS and C-BUDGET. Scenarios: PK-3 to PK-6, SP-8, SP-32, SP-10, SP-11,
 LN-1 to LN-6, CH-6 to CH-8, WD-1 to WD-3, WD-5, WD-10, WD-11, FP-3, FP-6, AW-10 to AW-13, GH-11, GH-12, GH-20, MG-1 to MG-5, MG-8.
 
 `fanind` is the event loop. The owner session only answers. The bash orchestrator keeps every project with
@@ -58,7 +58,10 @@ live run of a task that waits on the owner (`needs_owner` or `paused`) keeps its
 slot, so a blocked task never starves the queue (AW-30); a run the owner resumes counts again, even past
 `max_parallel`. So does the run of a task in `gating` or `post_merge` (or with a merge in flight): the worker is
 idle while CI, review and merge run, so it takes no slot and the next queued task starts (CH-9). A new run starts
-once fewer than `max_parallel` count and gets the lowest number no live run or picker has.
+once fewer than `max_parallel` count and gets the lowest number no live run or picker has. The live run of a queued
+or ended task counts against no slot but keeps its number until its worker is closed, so no other run takes it. A task
+has one live run: a start cancels the task's earlier live runs and closes their workers, and the store refuses a run
+on a slot another live run of the project holds (SP-31). An unreadable run is an error, never a free slot.
 
 A gate return (`gating` to `running`: a fix, review, conflict or regate nudge, or a diagnosis run) is a start and
 needs a free slot (CH-10). Without one, `redPR` leaves the task in `gating`, remembers it in `awaitSlot` and arms a
@@ -200,6 +203,8 @@ forge that is not GitHub or of a shape other than PR (SP-9). An opencode spec ca
 project's base. A started worker that cannot be
 recorded is logged as having unknown status and keeps its slot: no second worker is started.
 
+A `git fetch` that fails on the network while preparing the worktree (`runtime.IsNetworkError`: DNS, refused, timed out, unreachable, git's net timeout) ends the run failed (`git network down: ...`) and keeps the task queued behind a `spawn_retry` timer: 60 s doubling, capped at `gate.NetworkBackoffMax`, no stuck budget spent. After `gate.network_outage` the spawn fails as SP-8 with a retryable stuck question, `resume` recommended; other git errors fail at once (SP-32). The outage start is kept in memory, so a restart begins the bound again.
+
 ## Timers (WD-1, WD-2, WD-3, WD-5, WD-10, WD-11, FP-6)
 
 The timers are store rows armed on the injected clock, so they survive a restart. The newest sign of work is the
@@ -338,7 +343,8 @@ AW-14):
 
 A spent budget on a live latest run hands the run over. A run that is gating returns its task to running. Once
 the task has used `max_runs_per_task` runs, it moves to `paused` with `paused <agent>: <reason>; <n> of <m> runs
-used` instead. A full context alone first compacts a Claude run in place (AW-37). The format, the saved work and
+used` instead (past the limit: `<m> of <m> runs used, <k> extra granted by the owner`, AW-53); its work is saved
+and pushed after the stop and the stuck question offers `open pr` (AW-51, AW-52). A full context alone first compacts a Claude run in place (AW-37). The format, the saved work and
 the fallbacks are in the [handover spec](handover.md).
 
 A run that has reported (`reported`) is not checked: its result is in and goes through its shape's rules, so a
@@ -365,6 +371,13 @@ An analysis task (`fanin task add --analyze`) ends by the result its run reports
   (see Merge). A red PR goes to the owner as blocked; an unreadable gate as `ERROR #<n>: <cause>`.
 - Any other kind (`done`, `pushed`) goes to the owner as blocked: an analysis ends with one of the four above.
 
+### Planned and stuck waits (BR-9, BR-10)
+
+Each wait kind (`model.WaitKind`) has one class in `model.waitKindClass`: `planned` (active PR with a driver, slots busy,
+fix lane, open predecessor) or `stuck` (parked ceiling, paused project, hold, owner question, duplicate, an active PR
+nothing drives, a predecessor that is canceled, failed, parked or itself stuck). The board sets `wait_kind` and
+`wait_on` on each blocked task; a table test fails on a kind without a class.
+
 ### Blocked reasons (BR-1 to BR-8)
 
 `fanind` applies the policy of the reported class, in Go (`sched.blocked`); the worker only names it:
@@ -385,6 +398,10 @@ An analysis task (`fanin task add --analyze`) ends by the result its run reports
   `suspect_tests` (event `suspect_test`). When it is the `SuspectRepeats` (2) naming since the test's last fix
   task and no fix task of it is live, one fix task is queued: shape PR, priority high, title
   `fix(test): red outside the diff: <key>`, the prompt names the reporting tasks and says a go test timeout's hung test is the one under `running tests:`, not the goroutines parked in `t.Parallel()`. A PR task with fewer than
+  Exception (BR-11): when another open task of the project (queued, running, gating or paused) names the key in
+  its title or text, no fix task is queued. The reporting task waits on the key (`suspect_wait`) and a
+  `suspect_test` event with the detail `no fix task queued: open task <id> already names <key>` is recorded; that
+  task is the key's `fix_task`, so the waiter resumes when it merges (BR-6). A done or canceled task does not count.
   `VerifyRedNudges` (1) `nudge-verify-red` goes back to `working` with its stall and timeout timers and gets
   `nudge-verify-red` (finish, open the PR, the forge CI decides). The next such report of the task, or one from
   an analysis task, pauses it with `paused <agent>: verify red outside the diff: <key>: <text>` and records
@@ -459,20 +476,21 @@ an analysis. A final answer decides:
 | Gitea `NOCI` | `ready #<n>: …; no CI, the owner's go merges` |
 | opencode `GREEN` | auto with `(opencode, auto)`; with `oc_merge: manual` ready with `oc_merge manual, …` |
 | RED, CI, only on the checks of an active ci hold | parked on the hold before any nudge (`parkOnHold`, GH-49): no nudge, no fix round, no diagnosis; see Parked on a ci hold |
-| RED, CI | `nudge-fix` with the digest (≤ 4 KB, GH-21) of the failed CI log from `Deps.FailLog`; its failing tests also go to the suspect-test table, and a suspect fix task's prompt carries the same digest; a go test timeout (GH-38) puts the hung tests in the digest's headline; the fix round counts against `fix_rounds_per_run` |
+| RED, CI | `nudge-fix` with the digest (≤ 4 KB, GH-21) of the failed CI log from `Deps.FailLog`; its failing tests also go to the suspect-test table, each first read on the base head through `Deps.MainTests` (`CIMainTests`: green checks or a failed log that does not name it mean it passes; a pass skips the table and the fix task, prefixes the digest with a passes-on-main note and logs a `suspect_test` event with the head; an unreadable result queues as before and is warned about, GH-58), and a suspect fix task's prompt carries the same digest; a go test timeout (GH-38) puts the hung tests in the digest's headline; the fix round counts against `fix_rounds_per_run` |
 | RED, conflict | one `nudge-conflict`, from the same fix budget; a further conflict is read again first: one that is gone, or a branch that already holds the base head, is gated again after `ReviewRepoll` (CF-5, CF-6), a confirmed one nudges again, never a pause for the owner (CF-2) |
-| RED, no verify | fanin's verify of the head in the background (`LeaseVerify`, see verify.md), up to `VerifyAttempts` failed runs per head; without `Deps.Verifier`, as RED (VF-10, VF-30) |
+| RED, no verify | fanin's verify of the head in the background (`LeaseVerify`, see verify.md), up to `VerifyAttempts` failed runs per head (a held project verify lock waits and counts none, VF-51); without `Deps.Verifier`, as RED (VF-10, VF-30) |
 | RED, verify | `nudge-verify` with the findings and the evidence directory, from the fix budget; a `skill_broken` run nudges nobody: one maintenance task, the owner asked once (VF-11, VF-12) |
 | RED, no review | fanin's review of the head (see Review run); without `Deps.Reviewer`, as RED, review |
 | RED, review | `nudge-review` with the newest review comment's text (whole, Blockers first, then Findings, from `Deps.ReviewText`; the gate's reasons when it is unreadable), up to 3 per run (`review_nudges`, not the fix budget); the next pauses the task, its detail listing the open blockers |
 | RED, closed or timed out | blocked to the owner |
 | RED, unposted | broken gate: the project stops (see Broken gate) |
+| RED, forge outage | merges of the project held until the forge reports operational (see Forge CI outage) |
 
 Auto-merge is the default (MG-13): a project merges on GREEN without the owner. GREEN already means CI, a ready review
 newer than the head and no guard loosening (QL-6); the verify stage joins it once enabled (VF-10). A Gitea project
 with `quality.mirror` gets plain `GREEN` from the mirror run on its head (GT-11), so it takes the GitHub row;
 without `quality.mirror` the Gitea rows `GREEN code` and `NOCI` stay ready for the go. The owner's go stays for
-three cases: a release PR (`IsReleaseTitle`: a Conventional Commit title with type or scope `release`; the verdict
+three cases: a release PR (`IsReleaseBranch`: the run's head branch matches `release-please--branches--*` or `merge.release_branches`, never the title; the verdict
 reads `ready #<n>: …; release PR, the owner's go merges`, also under `merge.auto_paths`), a guard loosening (RED,
 cause `owner`) and a project with `merge.policy: go`.
 
@@ -617,6 +635,18 @@ it stays `needs_owner`, so no later tick asks again. The hold stops every fresh 
 the ones the PR limits (CH-8) let through, and its merges, like a `stop_all` hook hold (MG-9); other
 projects go on. Running workers go on. `fanin hold lift <id>` lifts it: the held merges start again and the next
 step fills the free slots; the task itself waits for the owner's answer to its question.
+
+## Forge CI outage (GH-56)
+
+A RED `forge_outage` (the head's runs ended in `startup_failure`) is the forge's fault, not the gate's. With
+`Deps.Outages` set, the scheduler sets one `merge` hold on the project (reason `forge CI outage #<n>: <cause>`, or
+reuses the active one), asks the owner nothing, arms the task's `forge_outage` timer at `gate.github.status_interval`
+and logs `forge_outage` `held`. Workers keep starting. Each firing reads the status page off the loop
+(`gate.github.status_url`, component `gate.github.status_component`): not operational or unreadable logs `degraded`
+and polls again. Operational reruns the head's `startup_failure` runs once (`gh run rerun`), logs `rerun`, lifts the
+hold, disarms the timer, logs `lifted` and reads the gate afresh. A `startup_failure` on the head already rerun logs
+`persisted` and is a broken gate (GH-20). Without `Deps.Outages` the outage is a broken gate at once. The
+reconciliation pass lifts an outage hold that no gating task polls for any more (the task was cancelled).
 
 ## Opencode delivery (OC-1, OC-2, OC-6, OC-18, OC-19, CF-4)
 
@@ -822,7 +852,7 @@ Without `Deps.BaseCI` nothing is read, the timer only re-arms and no hold is lif
 ## Clashes (CH-30 to CH-37)
 
 Parallel tasks of one project must not add the same path or the same number of a numbered series (`clash_series`,
-default `adr/(\d{4})-`; see [config](config.md)). `internal/clash` is the pure check; `ClashChecks` (`Deps.Clashes`,
+default `adr/(\d{4})-` and `migrations/(\d{4})_`; see [config](config.md)). `internal/clash` is the pure check; `ClashChecks` (`Deps.Clashes`,
 nil turns the check off) reads what each open PR adds (`forge.AddedFiles`, so a file a PR only modifies never
 counts), the files of `origin/<base>`, and posts `fanin/clash`.
 
@@ -1117,7 +1147,7 @@ drains and then ends `Run`.
 
 ### Deploy drain (DP-17 to DP-19)
 
-`fanin deploy drain --for` stores one `deploy_drain` row (start, deadline; migration 0061) through `owner.DeployDrain`
+`fanin deploy drain --for` stores one `deploy_drain` row (start, deadline; migration 0062) through `owner.DeployDrain`
 and appends `drain_started`. `syncDeployDrain` reads it at the start of each loop step, after the timers: at the
 deadline it appends `drain_ended` (`expired`) and clears `deployDrainUntil`; an unreadable row fails the step. While
 `deployDrainUntil` is set the step skips `resumeExpired` (FP-13), `dispatch` and `autoAnswerDue`, and `nextWake`

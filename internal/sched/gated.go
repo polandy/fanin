@@ -106,7 +106,7 @@ func (s *Scheduler) watchGated(ctx context.Context, p config.Project) error {
 		if err != nil {
 			return err
 		}
-		if !ok || v.State != model.VerdictGreen || v.Ready {
+		if !ok || v.State != model.VerdictGreen || v.Ready || s.headMovedOn(t.ID, v) {
 			continue
 		}
 		due := v.At.Add(grace)
@@ -140,21 +140,31 @@ func (s *Scheduler) regateUnparsed(ctx context.Context, p config.Project, t mode
 	return s.gateTurn(ctx, p, run, pr)
 }
 
-// waitsOnSomething says whether gating task id has a worker turn, held merge, lease, timer or slot wait that will
+// waitsOnSomething says whether gating task id has a worker turn, held merge, lease, gate wait, timer or slot wait that will
 // move it on its own.
 func (s *Scheduler) waitsOnSomething(ctx context.Context, id model.TaskID, armed map[model.TaskID]bool) bool {
 	if s.busy[id] != turnIdle || armed[id] || s.slotWaits[id] != nil {
 		return true
 	}
+	if _, gating := s.gates[id]; gating {
+		return true
+	}
 	if _, held := s.held[id]; held {
 		return true
 	}
-	for _, k := range []model.LeaseKind{model.LeaseMerge, model.LeasePreGo} {
+	for _, k := range []model.LeaseKind{model.LeaseMerge, model.LeasePreGo, model.LeaseVerify, model.LeaseReview} {
 		if has, err := s.hasLease(ctx, id, k); err != nil || has {
 			return true
 		}
 	}
 	return false
+}
+
+// headMovedOn says whether the PR head of task id is no longer the one v is for: v is stale and the gate of the
+// newer head, not v, decides what waits.
+func (s *Scheduler) headMovedOn(id model.TaskID, v model.GateVerdict) bool {
+	cur := s.heads.gated[id]
+	return cur != "" && v.Head != "" && cur != v.Head
 }
 
 // latestVerdict returns the newest gate verdict of task id; ok is false when it has none.

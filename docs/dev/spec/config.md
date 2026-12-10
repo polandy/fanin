@@ -121,6 +121,7 @@ Project-only keys (not allowed under `defaults`):
 | `post_merge_hook` | string | none | command run after a merge, under the project lock |
 | `pre_go_check` | string | none | command whose output goes with a ready PR before the owner's go |
 | `verify` | list | none | the fast checks a worker runs with `fanin_verify`: each entry has `name`, `run` (a `sh -c` command in the run's worktree) and optional `heavy: true`, which runs it only while no other heavy step runs on the same host ([worker contract](worker-contract.md#verify), AW-17, AW-19) |
+| `formal_verify` | map | `{timeout: 20m}` | the formal verification run: `timeout` (`20m`, positive); a project key only, never under `defaults`, an unknown key is an error ([formal spec](formal.md), FV-1, FV-2) |
 | `verify_run` | map | none | opt-in fresh verify agent per PR head: `skill` (required), `required_for` (globs, `["**"]`), `host` (`local` only), `timeout` (`30m`), `model` ([verify spec](verify.md), VF-1 to VF-4); not the `verify` step list |
 | `explore` | map | none | opt-in scheduled exploration run: `tool` (`bombadil`), `launch` and `cleanup` (required; a list or a string split on whitespace), `specs` (`[]`), `schedule` (daily `M H * * *`, `0 2 * * *`), `time_limit` (`20m`, at most `max_time_limit`, which is `2h` and at most 24h), `launch_timeout`, `deny_urls`, `confirm`, `keep_days`, `keep_bytes` ([explore spec](explore.md), EX-1); never under `defaults` |
 | `quality` | map | none | quality ladder: `mirror` (required), `preset`, `report`, `api_paths`, `guard_paths`, `promote_after` (`2`), `nightly`, `auto_task_limit` (`3`) ([quality spec](quality.md), QL-1 to QL-3) |
@@ -131,7 +132,7 @@ Project-only keys (not allowed under `defaults`):
 | `instructions` | string | none | standing rules appended to every worker prompt, at most 16 KiB; not with `instructions_file` (WI-1) |
 | `instructions_file` | relative path | none | file of the checkout whose text is appended to every worker prompt; missing, empty, over 16 KiB or linked out of the checkout fails the task (WI-3, WI-4) |
 | `review_checks` | list | none | extra review evidence; kind `render` attaches CI screenshots ([review spec](review.md), OC-10) |
-| `clash_series` | list of regexes | `adr/(\d{4})-` | numbered series with one capture group for the number; two open PRs that add the same number in a series clash ([sched spec](sched.md), CH-31) |
+| `clash_series` | list of regexes | `adr/(\d{4})-`, `migrations/(\d{4})_` | numbered series with one capture group for the number; two open PRs that add the same number in a series clash ([sched spec](sched.md), CH-31) |
 | `review_skip_paths` | list of patterns | none | a PR whose files all match is ready without a review run ([review spec](review.md), OC-17) |
 | `color` | palette name | derived from the name | the project's colour in every view: `blue`, `amber`, `violet`, `teal`, `rose`, `green`, `orange` or `cyan`; without it `internal/palette` derives `PALETTE[fnv1a32(name) % 8]` (UI-4, UI-5) |
 
@@ -187,16 +188,20 @@ Settings, in a project file or under `defaults`:
 | `merge.policy` | `auto` \| `go` | `auto` | `auto` merges a green PR without the owner except a release PR (MG-13) and a guard loosening (QL-6); `go` turns every verdict that would merge on its own into a ready verdict for the owner's go (MG-12) |
 | `merge.auto_paths` | list of globs | none | under `go`, a PR whose changed files all match merges without the go; each entry is checked like `allowed_paths` (rule `glob-valid`) (MG-12) |
 | `merge.trailers` | list of strings | none | `Key: Value` lines (schema pattern `^[A-Za-z0-9-]+: \S.*$`) that end every squash commit body (MG-6) |
+| `merge.release_branches` | list of globs | none | head branches of release PRs besides `release-please--branches--*`; such a PR waits for the go (MG-13) |
 | `merge.head_only_checks` | list of strings | none | check names that judge only the head commit; a base red on these alone opens no ci hold and does not hold a merge (MG-8) |
 | `gate.github.watch_timeout` | duration | `30m` | length of one wait on pending checks, read every 30 s (GH-7) |
 | `gate.github.settle` | duration | `20s` | pause before the re-read once pending checks settled |
 | `gate.github.advisory_wait` | duration | `20m` | wait on a pending check outside `gate.required_checks`, then the gate goes on and notes it (GH-23) |
 | `gate.github.required_wait` | duration | `15m` | longest wait on a required check that has not started on the head, then the gate ends RED `unposted` (`required check <name> never started on <sha>`); never ends while a workflow run of the head is queued or in progress (GH-29); required checks are `gate.required_checks` plus those the base branch's protection and rulesets require (GH-27) |
 | `gate.github.max_waits` | integer ≥ 1 | `12` | pending waits before RED; see [`gate.md`](gate.md) |
-| `gate.github.max_watch_failures` | integer ≥ 0 | `6` | failed waits that do not use up a wait |
+| `gate.github.status_url` | URL | `https://www.githubstatus.com/api/v2/components.json` | Statuspage components endpoint polled during a forge CI outage (runs ended in `startup_failure`); unreadable keeps the merge hold (GH-56) |
+| `gate.github.status_component` | string | `Actions` | component of `status_url` that must report `operational` before the failed runs are rerun once and the merge hold lifts (GH-56) |
+| `gate.github.status_interval` | duration | `5m` | how often the status page is polled during a forge CI outage (GH-56) |
 | `gate.gitea.poll_interval` | duration | `60s` | (GT-4) |
 | `gate.gitea.noci_after_polls` | integer ≥ 1 | `5` | polls without a status before `NOCI` |
 | `gate.gitea.max_polls` | integer ≥ 1 | `40` | polls of running checks before RED |
+| `gate.network_outage` | duration | `2h` | longest forge network outage (refused, DNS, timeout, 5xx) the gate waits out with backoff capped at 10 min, using up no wait; then one retryable owner question with `retry gate` recommended (GH-57). Also bounds a worktree-preparation `git fetch` network outage before a spawn (SP-32) |
 | `gate.required_checks` | list of names | none | checks a PR head must post; a missing one is pending, then RED `unposted` (GH-22) |
 | `gate.review_parallel` | bool | `true` | GitHub: the review of a head starts with its gate turn, in parallel with CI; green needs both on the same head; `false` reviews only after green CI (GH-44 to GH-48) |
 
@@ -248,7 +253,7 @@ Key classes (`internal/config/diff.go`; `TestDiffClassifiesEveryProjectKey` keep
 | Class | Keys | Why |
 |---|---|---|
 | live: in effect at the reload | `models`, `prices`, `hosts`, `worker_kinds`; a project added or removed; per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `fix_lane_slots`, `budgets`, `clash_series`, `merge`, `loop_stall_after`, `scope_auto_widen`, `auto_answer`, `auto_answer_grace`, `gate`, `quality`, `permissions`, `color` | read from the current config on every scheduler step, API call or hook call; nothing is copied at start. A lowered limit stops no worker (CR-6), a raised one starts queued tasks on the next step (CR-7) |
-| next run: in effect for runs started after the reload | per project `worker_kind`, `worker_runtime`, `fallback`, `model`, the `review_*` keys, `stall_after`, `worker_timeout`, `worker_max_wall`, `unknown_status_limit`, `oc_merge`, `post_merge_*`, `pre_go_check`, `verify`, `verify_timeout`, `push_verify_timeout`, `verify_run`, `explore`, `todo_file`, `worktree_dir`, `roles`, `model_rules`, `instructions`, `instructions_file`, `review_checks`, `review_skip_paths` | copied into the run (its prompt, worker, timers, worktree) when it starts; a live run keeps what it started with |
+| next run: in effect for runs started after the reload | per project `worker_kind`, `worker_runtime`, `fallback`, `model`, the `review_*` keys, `stall_after`, `worker_timeout`, `worker_max_wall`, `unknown_status_limit`, `oc_merge`, `post_merge_*`, `pre_go_check`, `verify`, `verify_timeout`, `push_verify_timeout`, `verify_run`, `explore`, `formal_verify`, `todo_file`, `worktree_dir`, `roles`, `model_rules`, `instructions`, `instructions_file`, `review_checks`, `review_skip_paths` | copied into the run (its prompt, worker, timers, worktree) when it starts; a live run keeps what it started with |
 | restart only: kept at the old value, named in the answer | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `notify`, `redaction`, `trusted_proxy`, `self_deploy`, `forges`, `picker`, `triggers`; per project `path`, `host`, `forge`, `base`, `loop` | they shape what is built once at start: the listener, the store, the logger, the forge clients and their tokens, the trusted proxy, the self-deploy trigger, the picker, the webhook and cron loops, each project's checkout and the scheduler's project set |
 
 A project enters or leaves the scheduler only while it has no task past `queued` (CR-5, CR-8); the forge of a new
@@ -281,3 +286,9 @@ and carry the origins by JSON pointer under `origins`. An unknown project is a u
 
 `make schema-check` (part of `make ci`) runs `go run ./internal/config/cmd/schemacheck config/examples`, which
 loads each directory it is given and exits 1 on the first error.
+
+## store_budget
+
+`store_budget` in `fanin.yaml` (not under `store`, which is the database path) sets the budgets of the database size
+alarm ([observability](observability.md#database-size-budget-scenarios-ob-27-to-ob-29), OB-28): `size_mb` (default
+500), `wal_mb` (default 64) and `growth_per_day_mb` (default 50), each an integer of at least 1. Restart class.

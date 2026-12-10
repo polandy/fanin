@@ -59,7 +59,8 @@ func (s *Scheduler) armBaseWatch(ctx context.Context, project string) error {
 	return nil
 }
 
-// firerOf is the handler of a due timer of kind: the ci hold and the base watch have their own.
+// firerOf is the handler of a due timer of kind: the ci hold, the base watch, the auto resume and the forge outage
+// poll have their own.
 func (s *Scheduler) firerOf(kind string) func(context.Context, config.Project, store.Timer) error {
 	switch kind {
 	case TimerCIHold:
@@ -68,6 +69,10 @@ func (s *Scheduler) firerOf(kind string) func(context.Context, config.Project, s
 		return s.fireBaseWatch
 	case TimerAutoResume:
 		return s.fireAutoResume
+	case TimerForgeOutage:
+		return s.fireForgeOutage
+	case TimerSpawnRetry:
+		return s.fireSpawnRetry
 	}
 	return s.fire
 }

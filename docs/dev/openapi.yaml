@@ -53,10 +53,18 @@ paths:
       summary: Everything open right now
       description: >-
         The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304
-        and no body.
+        and no body. Done tasks are bounded: only those finished within `done_since` and at most 200; done_omitted
+        counts the rest. Task prompts are left empty (read GET /api/v1/tasks/{id}), and worker_decisions holds the
+        newest 50 decisions plus every open one.
       operationId: get_snapshot
       x-fanin-auth: read
       parameters:
+        - name: done_since
+          in: query
+          required: false
+          description: 'How far back done tasks count, a positive Go duration such as 72h; default 168h (7 days).'
+          schema:
+            type: string
         - name: If-None-Match
           in: header
           required: false
@@ -75,6 +83,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Snapshot'
+        '400':
+          $ref: '#/components/responses/Error400'
         '304':
           description: The client's snapshot is current; no body.
         '500':
@@ -154,6 +164,35 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Decisions'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/decisions/confirm:
+    post:
+      summary: Confirm the open worker decisions the owner saw, in one step
+      description: >-
+        Confirms exactly the decisions named in ids, each as a single confirm (one decision_reviewed event each). One
+        result per id in request order: confirmed, resolved (already confirmed or overturned), not_found or error
+        (the write failed and the decision stays open). The request is 200 whatever the items' statuses; a decision
+        recorded after the owner's list is not touched.
+      operationId: post_decisions_confirm
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmDecisionsRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfirmDecisionsResult'
+        '400':
+          $ref: '#/components/responses/Error400'
         '500':
           $ref: '#/components/responses/Error500'
   /api/v1/decisions/{id}/confirm:
@@ -378,6 +417,49 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
+    patch:
+      summary: Edit a queued task that never started
+      description: >-
+        Changes the text, title, model, priority or waits of a queued or backlog task without a run, in one
+        transaction that checks it never started; an absent field keeps its value. The intake checks run on the new
+        values. Every edit is a task_edited event and keeps the replaced values in the task's edits. A started or
+        ended task answers 409 and names the replacement path. The queue token edits only the tasks it queued
+        (SCENARIOS IN-7 to IN-12).
+      operationId: patch_tasks_id
+      x-fanin-auth: queue
+      security:
+        - ownerToken: []
+        - queueToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task ID.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditTaskRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EditedTask'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/tasks/{id}/result:
     get:
       summary: The result file of a finished analysis task
@@ -446,8 +528,9 @@ paths:
     get:
       summary: The evidence of a task's verify runs
       description: >-
-        One entry per verify run that wrote a manifest (runs/<run>/evidence/evidence.json), newest run first, with the
-        head it verified, its verdict and reasons and the files it listed. A run without a manifest is not listed.
+        One entry per verify attempt that wrote a manifest (runs/<run>/evidence/<attempt>/evidence.json; attempt 0 is
+        runs/<run>/evidence/evidence.json from before attempts), newest run and attempt first, with the head it
+        verified, its verdict and reasons and the files it listed. An attempt without a manifest is not listed.
       operationId: get_tasks_id_evidence
       x-fanin-auth: read
       parameters:
@@ -498,6 +581,13 @@ paths:
           description: File name as the manifest lists it.
           schema:
             type: string
+        - name: attempt
+          in: query
+          required: false
+          description: Verify attempt of the run, from 1; absent is the evidence from before attempts.
+          schema:
+            type: integer
+            minimum: 1
       responses:
         '200':
           description: the file
@@ -758,6 +848,41 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PriorityRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/move:
+    post:
+      summary: Move a queued or paused task within its project's queue
+      operationId: post_tasks_id_move
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MoveRequest'
       responses:
         '200':
           description: ok
@@ -1403,6 +1528,37 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/StatsHealth'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/stats/after-windows:
+    get:
+      summary: Overlap windows of after-edges
+      description: >-
+        For every after-edge whose parent merged after the child existed: the seconds from the parent's first green gate verdict to its merge, whether the parent's head changed after that verdict and whether another ready task or a free PR lane existed in the window, plus the sums per project. Computed from the event log, nothing is stored; an unreadable event row is a 500, never a zero (SCENARIOS SF-42).
+      operationId: get_stats_after_windows
+      x-fanin-auth: read
+      parameters:
+        - name: project
+          in: query
+          required: false
+          description: 'Narrow to one project; empty is all projects.'
+          schema:
+            type: string
+        - name: since
+          in: query
+          required: false
+          description: 'Only edges whose parent merged within this span: a whole number of days or hours, such as 14d or 36h. Default 14d; any other value is a 400.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsAfterWindows'
         '400':
           $ref: '#/components/responses/Error400'
         '500':
@@ -2145,7 +2301,7 @@ components:
       type: object
       description: >-
         BoardProject is the board of one project (SCENARIOS ST-2).
-      required: [project, done, next, waiting, ready, holds, decisions, running, gating, failed, backlog]
+      required: [project, done, next, queue, waiting, ready, holds, decisions, running, gating, failed, backlog]
       properties:
         project:
           type: string
@@ -2157,6 +2313,11 @@ components:
           items:
             $ref: '#/components/schemas/BoardTask'
           description: 'Next are the queued tasks that have not started.'
+        queue:
+          type: array
+          items:
+            $ref: '#/components/schemas/QueueTask'
+          description: 'Queue lists the first five queued tasks in dispatch order, each with its position, rank and wait reason (SCENARIOS CH-42).'
         waiting:
           type: array
           items:
@@ -2195,6 +2356,26 @@ components:
           items:
             $ref: '#/components/schemas/BoardTask'
           description: 'Backlog are the ideas that wait for a promote; the scheduler never picks them and they carry no reason (SCENARIOS CH-16).'
+    QueueTask:
+      type: object
+      description: >-
+        QueueTask is a queued task at its place in the project's dispatch order (SCENARIOS CH-42).
+      required: [id, title, priority, position, rank]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        priority:
+          type: string
+        position:
+          type: integer
+          description: 'Position counts from 1 across the project''s queued tasks.'
+        rank:
+          type: integer
+        reason:
+          type: string
+          description: 'Reason says why the task cannot start yet; empty when it can.'
     BoardReady:
       type: object
       description: >-
@@ -2281,6 +2462,12 @@ components:
         reason_class:
           type: string
           description: 'ReasonClass says who clears a queued task''s wait: "self" (an event inside fanin) or "owner" (SCENARIOS WD-14).'
+        wait_kind:
+          type: string
+          description: 'WaitKind is set on a blocked task: "planned" (ends by itself) or "stuck" (nothing drives it) (SCENARIOS BR-9, BR-10).'
+        wait_on:
+          type: string
+          description: 'WaitOn names the PR or task a blocked task waits behind, such as "PR #7 of a1", "a6" or "failed a13".'
         priority:
           type: string
           description: 'Priority is set on a high task only (SCENARIOS CH-6).'
@@ -2407,6 +2594,8 @@ components:
         run:
           type: string
         number:
+          type: integer
+        attempt:
           type: integer
         head:
           type: string
@@ -2587,6 +2776,11 @@ components:
           items:
             $ref: '#/components/schemas/ForgeToken'
           description: 'ForgeTokens says per forge, by name, whether its token_env is set; the value never leaves the daemon.'
+        problems:
+          type: array
+          items:
+            type: string
+          description: 'Problems says why Status is degraded.'
     Hold:
       type: object
       description: >-
@@ -2783,10 +2977,22 @@ components:
     PriorityRequest:
       type: object
       description: >-
-        PriorityRequest is the body of POST /api/v1/tasks/{id}/priority: high or normal (SCENARIOS OA-20).
+        PriorityRequest is the body of POST /api/v1/tasks/{id}/priority: high, normal or low (SCENARIOS OA-20).
       required: [priority]
       properties:
         priority:
+          type: string
+    MoveRequest:
+      type: object
+      description: >-
+        MoveRequest is the body of POST /api/v1/tasks/{id}/move: where the task goes in its project's queue; Ref names the
+        other task of a before or after move (SCENARIOS OA-55).
+      required: [place]
+      properties:
+        place:
+          type: string
+          description: 'Place is before, after, top or bottom.'
+        ref:
           type: string
     ScopeRequest:
       type: object
@@ -2909,6 +3115,48 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Decision'
+    ConfirmDecisionsRequest:
+      type: object
+      description: >-
+        ConfirmDecisionsRequest is the body of POST /api/v1/decisions/confirm: the ids of the decisions the owner saw.
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
+    DecisionResult:
+      type: object
+      description: >-
+        DecisionResult is what the batch confirm did with one id; Detail says why unless it was confirmed.
+      required: [id, status]
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum: [confirmed, resolved, not_found, error]
+        detail:
+          type: string
+    ConfirmDecisionsResult:
+      type: object
+      description: >-
+        ConfirmDecisionsResult is the answer to a batch confirm: one result per requested id in request order, and the
+        count of each status. A resolved, unknown or failed decision does not fail the request.
+      required: [results, confirmed, resolved, not_found, failed]
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/DecisionResult'
+        confirmed:
+          type: integer
+        resolved:
+          type: integer
+        not_found:
+          type: integer
+        failed:
+          type: integer
     OverturnRequest:
       type: object
       description: >-
@@ -2921,9 +3169,11 @@ components:
       type: object
       description: >-
         Question is an owner question; it is open while AnsweredAt is zero.
-      required: [id, task_id, run_id, project, kind, allow_text, question, options, recommended, task_revision, asked_at]
+      required: [id, state, task_id, run_id, project, kind, allow_text, question, options, recommended, task_revision, asked_at]
       properties:
         id:
+          type: string
+        state:
           type: string
         task_id:
           type: string
@@ -3068,7 +3318,7 @@ components:
           description: 'Tail is the worker''s pane tail at its latest stop; only a task read carries it, never the snapshot.'
         tail_truncated:
           type: boolean
-          description: 'TailTruncated says the task read kept only the newest part of the tail.'
+          description: 'TailTruncated says the tail is only the newest part: the task read cut it, or the run ended and kept its last lines.'
     Snapshot:
       type: object
       description: >-
@@ -3076,7 +3326,7 @@ components:
         projects in config order, then any other project the store names, sorted. Latest holds the newest event
         of each project. LastSeq is the newest event the snapshot already reflects; open the event stream with
         after=LastSeq to see only later changes.
-      required: [version, commit, projects, tasks, runs, questions, holds, locks, latest, worker_decisions, merged_today, board, hosts, tokens, task_tokens, project_info, leases, milestones, drain, forge_limits, last_seq]
+      required: [version, commit, projects, tasks, runs, questions, holds, locks, latest, worker_decisions, worker_decisions_total, done_omitted, merged_today, board, hosts, tokens, task_tokens, project_info, leases, milestones, drain, forge_limits, last_seq]
       properties:
         version:
           type: string
@@ -3112,6 +3362,12 @@ components:
           description: 'WorkerDecisions are the routine decisions workers took, open, confirmed and overturned, oldest first (SCENARIOS OA-42).'
           items:
             $ref: '#/components/schemas/Decision'
+        worker_decisions_total:
+          type: integer
+          description: 'WorkerDecisionsTotal counts every recorded decision; worker_decisions lists the newest 50 and every open one.'
+        done_omitted:
+          type: integer
+          description: 'DoneOmitted counts the done tasks left out: finished before done_since or beyond the cap of 200.'
         locks:
           type: array
           items:
@@ -3185,7 +3441,7 @@ components:
       type: object
       description: >-
         Task is one task of a project.
-      required: [id, project, title, prompt, shape, state, owner_task, priority, after, model, revision, created_at, updated_at, stage]
+      required: [id, project, title, prompt, shape, state, owner_task, priority, rank, after, model, revision, created_at, updated_at, stage]
       properties:
         id:
           type: string
@@ -3195,6 +3451,7 @@ components:
           type: string
         prompt:
           type: string
+          description: 'The task text; the snapshot leaves it empty, GET /api/v1/tasks/{id} carries it.'
         shape:
           type: string
         state:
@@ -3203,7 +3460,10 @@ components:
           type: boolean
         priority:
           type: string
-          description: 'Priority is high or normal (SCENARIOS CH-6).'
+          description: 'Priority is high, normal or low (SCENARIOS CH-6, CH-42).'
+        rank:
+          type: integer
+          description: 'Rank orders the tasks of a project within a priority; lower starts first (SCENARIOS CH-42).'
         after:
           type: array
           items:
@@ -3225,6 +3485,9 @@ components:
         fix_lane:
           type: boolean
           description: 'FixLane marks a task of the fix lane (SCENARIOS CH-8).'
+        fix_lane_seq:
+          type: integer
+          description: 'FixLaneSeq is the task''s place in the fix lane''s queue; 0 outside the lane (SCENARIOS CH-21).'
         duplicate_of:
           type: string
           description: 'DuplicateOf names the open lane task whose cause this queued task shares; it stays out of the lane (CH-39).'
@@ -3272,12 +3535,15 @@ components:
         attention:
           $ref: '#/components/schemas/Attention'
           description: 'Attention says why the task needs the owner or is stuck; nil when it moves on its own (SCENARIOS UI-R13).'
+        editable:
+          type: boolean
+          description: 'Editable marks a queued or backlog task without a run: PATCH /api/v1/tasks/{id} may change it (SCENARIOS IN-7).'
     TaskDetail:
       type: object
       description: >-
         TaskDetail is one task with its runs, questions, verdicts and events, oldest first (GET
         /api/v1/tasks/{id}).
-      required: [task, runs, questions, verdicts, events]
+      required: [task, runs, questions, verdicts, events, edits]
       properties:
         task:
           $ref: '#/components/schemas/Task'
@@ -3297,6 +3563,84 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Event'
+        edits:
+          type: array
+          description: Edits are the edits of the task before its first run, oldest first, each with the values it replaced (IN-7).
+          items:
+            $ref: '#/components/schemas/TaskEdit'
+    TaskEdit:
+      type: object
+      description: >-
+        TaskEdit is one edit of a never-started task: who made it, the fields it changed and their values before it
+        (SCENARIOS IN-7).
+      required: [seq, at, actor, fields, before]
+      properties:
+        seq:
+          type: integer
+          format: int64
+        at:
+          type: string
+          format: date-time
+        actor:
+          type: string
+        fields:
+          type: array
+          items:
+            type: string
+        before:
+          $ref: '#/components/schemas/EditText'
+    EditText:
+      type: object
+      description: 'EditText is the editable part of a task: text, title, model, priority and waits (SCENARIOS IN-7).'
+      required: [title, text, model, priority, after]
+      properties:
+        title:
+          type: string
+        text:
+          type: string
+        model:
+          type: string
+        priority:
+          type: string
+        after:
+          type: array
+          items:
+            type: string
+    EditedTask:
+      type: object
+      description: >-
+        EditedTask is the answer of PATCH /api/v1/tasks/{id}: the task as written, the fields the edit changed (none
+        when it changed nothing) and the intake warnings on its text (SCENARIOS IN-7, IN-10).
+      required: [task, fields, warnings]
+      properties:
+        task:
+          $ref: '#/components/schemas/Task'
+        fields:
+          type: array
+          items:
+            type: string
+        warnings:
+          type: array
+          items:
+            type: string
+    EditTaskRequest:
+      type: object
+      description: >-
+        EditTaskRequest is the body of PATCH /api/v1/tasks/{id}: the fields to change; an absent one keeps its value
+        (SCENARIOS IN-7).
+      properties:
+        task:
+          type: string
+        title:
+          type: string
+        model:
+          type: string
+        priority:
+          type: string
+        after:
+          type: array
+          items:
+            type: string
     TaskMilestoneRequest:
       type: object
       description: >-
@@ -3530,11 +3874,14 @@ components:
       type: object
       description: >-
         Waiting is the reason one queued task waits (SCENARIOS UI-R15).
-      required: [kind, short, text]
+      required: [kind, wait_kind, short, text]
       properties:
         kind:
           type: string
           description: 'Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question, fix_lane or duplicate.'
+        wait_kind:
+          type: string
+          description: 'WaitKind is "planned" (ends by itself) or "stuck" (nothing drives it) (SCENARIOS BR-9).'
         short:
           type: string
           description: 'Short is the line of a row; Text is the full sentence of the detail.'
@@ -3952,6 +4299,85 @@ components:
           description: 'Kind is stale_facts, events_behind, legacy_facts, unpriced_tokens or no_capacity.'
         count:
           type: integer
+    StatsAfterWindowEdge:
+      type: object
+      description: >-
+        StatsAfterWindowEdge is the overlap window of one after-edge: the time from the parent's first green gate verdict to its merge (SCENARIOS SF-42).
+      required: [project, child, parent, status, window_seconds, covered_seconds, head_changed, other_ready, lane_free]
+      properties:
+        project:
+          type: string
+        child:
+          type: string
+        parent:
+          type: string
+        status:
+          type: string
+          description: 'Status is merged, outside (the parent merged outside fanin) or no_green (merged with no green verdict); only a merged edge has a window.'
+        green_at:
+          type: string
+          format: date-time
+        merged_at:
+          type: string
+          format: date-time
+        window_seconds:
+          type: integer
+          description: 'WindowSeconds is the window; CoveredSeconds the part of it in which another task was ready or a PR lane was free.'
+        covered_seconds:
+          type: integer
+        head_changed:
+          type: boolean
+          description: 'HeadChanged says the parent''s head moved after the green verdict.'
+        other_ready:
+          type: boolean
+          description: 'OtherReady and LaneFree say another ready task or a free PR lane existed at some time in the window.'
+        lane_free:
+          type: boolean
+    StatsAfterWindowProject:
+      type: object
+      description: >-
+        StatsAfterWindowProject adds up the edges of a project.
+      required: [project, edges, windows, gross_seconds, uncovered_seconds, unchanged_gross_seconds, unchanged_uncovered_seconds]
+      properties:
+        project:
+          type: string
+        edges:
+          type: integer
+          description: 'Edges counts every row; Windows those with a window.'
+        windows:
+          type: integer
+        gross_seconds:
+          type: integer
+          description: 'GrossSeconds is the sum of the windows, UncoveredSeconds the part no other ready work covered.'
+        uncovered_seconds:
+          type: integer
+        unchanged_gross_seconds:
+          type: integer
+          description: 'The same two sums over the parents whose head did not change after the green verdict.'
+        unchanged_uncovered_seconds:
+          type: integer
+    StatsAfterWindows:
+      type: object
+      description: >-
+        StatsAfterWindows is the answer of GET /api/v1/stats/after-windows: the edges whose parent ended after the child existed and the sums per project.
+      required: [since, to, edges, projects]
+      properties:
+        since:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        project:
+          type: string
+        edges:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsAfterWindowEdge'
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsAfterWindowProject'
     StatsHealth:
       type: object
       description: >-

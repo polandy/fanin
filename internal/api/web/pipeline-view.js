@@ -1,5 +1,5 @@
 import { actionProjectMenu } from './actions.js';
-import { Pipeline, stateColor, stateLabel } from './pipeline.js';
+import { Pipeline, stateColor, stateLabel, whyText } from './pipeline.js';
 import { pipePhone, renderPipelinePhone } from './pipeline-phone.js';
 import { pipeReveal, pipeSel, pipeSelect, setPipeOnSelect, setPipeTasks } from './pipeline-drawer.js';
 import { needsItems } from './pipeline-review.js';
@@ -29,15 +29,25 @@ const pipeQueued = foldSet('queued');
 const pipeBacklog = foldSet('backlog');
 const pipeIdle = foldSet('idle');
 
-// slotsText says "slots full" when every slot is taken, else "n of m slots".
-function slotsText(used, max) {
+// slotsText says "slots full" when every slot is taken, else "n of m slots"; running fix-lane tasks pass the limit and are
+// counted apart ("1 of 1 slots · 1 fix"), so they do not read as an overrun.
+function slotsText(used, max, fix) {
+  if (fix > 0) return used - fix + ' of ' + max + ' slots · ' + fix + ' fix';
   return max > 0 && used === max ? 'slots full' : used + ' of ' + max + ' slots';
+}
+
+// fixRunning counts the project's running fix-lane tasks, at most the slots in use.
+function fixRunning(info, used) {
+  const n = snap.tasks.filter((t) => t.project === info.name && t.fix_lane && t.state === 'running').length;
+  return Math.min(n, used);
 }
 
 // slotsLabel is slotsText; over capacity it takes the warning color and the daemon's reason as its tooltip (D9).
 export function slotsLabel(info, cls) {
-  const over = !!info.slots_note;
-  return el('span', { class: cls + (over ? ' over' : ''), title: over ? info.slots_note : '' }, slotsText(info.slots_used || 0, info.max_parallel || 0));
+  const used = info.slots_used || 0;
+  const fix = fixRunning(info, used);
+  const over = !!info.slots_note && used - fix > (info.max_parallel || 0);
+  return el('span', { class: cls + (over ? ' over' : ''), title: info.slots_note || '' }, slotsText(used, info.max_parallel || 0, fix));
 }
 
 // prsText is "PRs 4/4" (plus "· N parked"); empty when the project has no active PR limit.
@@ -57,11 +67,8 @@ export function milestoneChip(project, cls) {
 export const prsFull = (info) => !!info.max_active_prs && (info.active_prs || 0) >= info.max_active_prs;
 const PRS_FULL_TITLE = 'PR limit reached: queued tasks wait until a PR merges';
 
-// whyText is the fold's second line: "48 wait on PR limit · 52 in chains".
-export const whyText = (why) => why.map((g) => g.count + ' ' + g.label).join(' · ');
-
 function foldLabel(n) {
-  return n.count + ' queued tasks hidden' + (n.why.length ? ': ' + n.why.map((g) => g.count + ' ' + g.label).join(', ') : '') + '. Show';
+  return n.count + ' queued tasks hidden' + (n.why.length ? ': ' + whyText(n.why).replaceAll(' · ', ', ') : '') + '. Show';
 }
 
 function pipeSvg(tag, attrs) {
@@ -102,7 +109,7 @@ function pipeQueue(q, rows, byId) {
   const at = (x, y, w) => 'left:' + (x - q.x) + 'px;top:' + (y - q.y) + 'px;width:' + w + 'px';
   const kids = [];
   for (const g of q.groups) {
-    kids.push(el('div', { class: 'qhead', style: at(q.x, g.y, q.w) }, capital(g.label) + ' · ' + g.count));
+    kids.push(el('div', { class: 'qhead', style: at(q.x, g.y, q.w) }, capital(g.label) + ' · ' + g.count + (g.waitKind ? ' · ' + g.waitKind : '')));
     for (const id of g.ids) {
       const n = rows.get(id);
       const t = n.task;

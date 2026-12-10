@@ -228,7 +228,7 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 	if !ok {
 		return s.blockAnalysis(ctx, p, run, ref+" "+res.String())
 	}
-	if auto && (IsReleaseTitle(res.Title) || model.MilestoneRole(task) == model.LabelMilestoneRelease) {
+	if auto && (IsReleaseBranch(p, run.Branch) || model.MilestoneRole(task) == model.LabelMilestoneRelease) {
 		auto, note = false, ReleaseNote
 	}
 	if p.Merge.Policy == config.MergePolicyGo {
@@ -283,6 +283,9 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 			delete(s.reviewed, run.TaskID)
 			return s.review(ctx, p, run, pr, res.Head)
 		}
+		if done, err := s.acceptedReview(ctx, p, run, pr, res); done || err != nil {
+			return err
+		}
 		if cur.Budget.ReviewNudges >= ReviewNudges {
 			return s.nudgesSpent(ctx, p, run, pr, paused, cur.Budget.ReviewNudges)
 		}
@@ -296,12 +299,14 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 		}
 		s.nudgedReview[run.ID] = reviewNudged{key: key}
 		return s.nudgeRed(ctx, p, cur, prompt.NudgeReview, prompt.Vars{Hint: hint}, nil, func(b *model.Budget) { b.ReviewNudges++ })
-	case gate.CauseConflict, gate.CauseCI, gate.CauseVerify:
+	case gate.CauseConflict, gate.CauseCI, gate.CauseVerify, gate.CauseSeries:
 	case gate.CauseOwner:
 		s.bindReady(run.TaskID, res.Head)
 		return s.blockAnalysis(ctx, p, run, why)
 	case gate.CauseUnposted:
 		return s.gateBroken(ctx, p, run, pr, strings.Join(res.Reasons, "; "))
+	case gate.CauseOutage:
+		return s.forgeOutage(ctx, p, run, pr, res)
 	default:
 		return s.blockAnalysis(ctx, p, run, why)
 	}

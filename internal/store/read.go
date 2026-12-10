@@ -13,7 +13,7 @@ import (
 
 const taskColumns = `id, project, title, prompt, shape, state, owner_task, after_ids, owner_model, project_model,
 	picked_model, created_at, updated_at, worker_kind, allowed_paths, revision, branch, pr, priority,
-	labels, upgrade, chosen_model, model_rule, fix_lane, superseded_by, fix_lane_seq, milestone, size, duplicate_of`
+	labels, upgrade, chosen_model, model_rule, fix_lane, superseded_by, fix_lane_seq, milestone, size, duplicate_of, rank`
 
 const runColumns = `id, task_id, number, slot, branch, token, fix_rounds, review_nudges, stalls, input_tokens,
 	output_tokens, total_tokens, state, result, started_at, ended_at, host, agent, workspace, tab, pane, context_pct,
@@ -37,7 +37,7 @@ func scanTask(sc scanner) (model.Task, error) {
 	if err := sc.Scan(&id, &t.Project, &t.Title, &t.Prompt, &shape, &state, &ownerTask, &after, &t.OwnerModel,
 		&t.ProjectModel, &t.PickedModel, &created, &upd, &t.WorkerKind,
 		&allowed, &t.Revision, &t.Branch, &t.PR, &priority,
-		&labels, &upgrade, &t.ChosenModel, &t.ModelRule, &fixLane, &supersededBy, &t.FixLaneSeq, &milestone, &size, &duplicateOf); err != nil {
+		&labels, &upgrade, &t.ChosenModel, &t.ModelRule, &fixLane, &supersededBy, &t.FixLaneSeq, &milestone, &size, &duplicateOf, &t.Rank); err != nil {
 		return model.Task{}, err
 	}
 	t.ID, t.SupersededBy = model.TaskID(id), model.TaskID(supersededBy)
@@ -332,14 +332,4 @@ func (s *Store) Projects(ctx context.Context) ([]string, error) {
 		var p string
 		return p, sc.Scan(&p)
 	})
-}
-
-// DoneTasks returns every task in state done, the least recently updated first.
-func (s *Store) DoneTasks(ctx context.Context) ([]model.Task, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+taskColumns+` FROM tasks WHERE state = ?
-		ORDER BY updated_at, id`, string(model.TaskDone))
-	if err != nil {
-		return nil, fmt.Errorf("store: read done tasks: %w", err)
-	}
-	return scanAll(rows, scanTask)
 }

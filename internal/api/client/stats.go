@@ -28,6 +28,25 @@ func (c *Client) StatsSummary(ctx context.Context, rng, project string) (wire.St
 	return s, err
 }
 
+// StatsAfterWindows calls GET /api/v1/stats/after-windows: the overlap windows of the after-edges for one project when
+// project is set; an empty since takes the daemon's default of 14d (SCENARIOS SF-42).
+func (c *Client) StatsAfterWindows(ctx context.Context, project, since string) (wire.StatsAfterWindows, error) {
+	v := url.Values{}
+	if project != "" {
+		v.Set("project", project)
+	}
+	if since != "" {
+		v.Set("since", since)
+	}
+	path := "/api/v1/stats/after-windows"
+	if len(v) > 0 {
+		path += "?" + v.Encode()
+	}
+	var a wire.StatsAfterWindows
+	err := c.do(ctx, http.MethodGet, path, nil, &a)
+	return a, err
+}
+
 // StatsHealth calls GET /api/v1/stats/health: how far the stats reach and what they miss.
 func (c *Client) StatsHealth(ctx context.Context) (wire.StatsHealth, error) {
 	var h wire.StatsHealth

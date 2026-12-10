@@ -551,7 +551,7 @@ func TestPRReviewNudgeOnce(t *testing.T) {
 		if got := r.run(run.ID).Budget.ReviewNudges; got != 1 {
 			t.Errorf("review nudges counted = %d, want 1", got)
 		}
-		r.f.answer(headed(reviewRedPR(), "head2"))
+		r.f.answer(headed(reviewRedPR(), headSecond))
 		r.advance(ReviewRepoll)
 		r.nudgedWith(run, 2)
 		if got := r.run(run.ID).Budget.ReviewNudges; got != 2 {
@@ -667,13 +667,13 @@ func TestPRRedSuspectFeed(t *testing.T) {
 			t.Fatalf("fix tasks after one task = %v, want none", got)
 		}
 		// a second report of the same task is not a second naming
-		if err := r.s.recordFailingTests(t.Context(), r.cfg.Projects[0], a1, digest.Parse(log)); err != nil {
+		if _, err := r.s.recordFailingTests(t.Context(), r.cfg.Projects[0], a1, digest.Parse(log)); err != nil {
 			t.Fatal(err)
 		}
 		if got := r.fixTasks(); len(got) != 0 {
 			t.Fatalf("fix tasks after the same task named it twice = %v, want none", got)
 		}
-		if err := r.s.recordFailingTests(t.Context(), r.cfg.Projects[0], a2, digest.Parse(log)); err != nil {
+		if _, err := r.s.recordFailingTests(t.Context(), r.cfg.Projects[0], a2, digest.Parse(log)); err != nil {
 			t.Fatal(err)
 		}
 		fixes := r.fixTasks()
@@ -870,7 +870,7 @@ func TestPRRed(t *testing.T) {
 		r.ghostLock()
 		r.report(run, donePR)
 		r.await(r.waits)
-		r.advance(lockLease)
+		r.releaseGhost()
 		text := r.nudgedWith(run, 1)
 		if !strings.Contains(text, "CONFLICTING") {
 			t.Errorf("nudge = %q, want the conflict", text)

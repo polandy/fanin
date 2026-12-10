@@ -210,8 +210,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
 
 **OC-29**
 - Given: a review round with an open owner-decision blocker.
-- Then: the task is paused, which ends its run and counts as a parked PR, and the owner gets one question of kind
-  `blocker` naming the blocker with the options fix and accept. The project keeps running.
+- Then: the task is paused and counts as a parked PR; its run stays `reported` with its pane and watch, so the
+  owner's answer gates the same PR again (OC-50). The owner gets one question of kind `blocker` naming the blocker
+  with the options `Fix it in this PR` and `Accept as it is`. The project keeps running.
 - Source: the same concept. Test: `internal/sched/review_blockers_test.go`. Mark: CHANGES.
 
 **OC-30**
@@ -244,13 +245,15 @@ These scenarios cover sandboxed opencode workers and the PR review.
   the ledger and the arbiter's acceptance tests, on the upgrade model where there is one; the second splits the
   task when the arbiter rated the parts independent (all but the first open blocker become follow-up tasks) and
   hands over again; any other case parks the PR and asks the owner with the concrete point. No rung starts a run past
-  `max_runs_per_task`; that parks instead.
+  `max_runs_per_task`; that parks instead. The fresh run's report is gated even when the old run's re-gate is still
+  in flight: the read it asked for runs for the newest run once that turn ends.
 - Source: the same task. Test: `internal/arbiter/arbiter_test.go`, `internal/sched/arbiter_test.go`. Mark: CHANGES.
 
 **OC-34**
 - Given: a worker report with a line `<id>: disputed: <reason>` for an open blocking blocker.
 - Then: the arbiter rules before any stall, with the report as the worker's position. A ruling that confirms the
-  blocker updates its acceptance test and the same worker goes on; the task takes at most three rulings on disputes.
+  blocker updates its acceptance test and the same worker goes on; the task takes at most three rulings on disputes. A review that lands before the worker's
+  report (no result yet) counts as no dispute and never panics; the next review round sees the report's dispute.
 - Source: the same task. Test: `internal/arbiter/arbiter_test.go`, `internal/sched/arbiter_test.go`. Mark: CHANGES.
 
 **OC-35**
@@ -261,8 +264,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
 
 **OC-36**
 - Given: the arbiter ruled `owner-decision` on a blocker, or a downgrade under `recommend`.
-- Then: the task is paused and the owner gets one `blocker` question with the blocker, the arbiter's reason and
-  acceptance test, and its recommendation (accept for downgrades, else fix).
+- Then: the task is paused as in OC-29 (the run is kept) and the owner gets one `blocker` question with the
+  blocker, the arbiter's reason and acceptance test, and its recommendation (accept for downgrades, else fix). The
+  answer ends the dispute as in OC-50; the arbiter never rules on an accepted blocker again.
 - Source: the same task. Test: `internal/sched/arbiter_test.go`. Mark: CHANGES.
 
 **OC-37**
@@ -369,3 +373,25 @@ These scenarios cover sandboxed opencode workers and the PR review.
   `review_failed` whose detail names the block and the schema path (`review of … after 2 tries: … breaks the review
   schema: …`), counted toward `ReviewAttempts`.
 - Source: the same task. Test: `internal/review/bounded_test.go`. Mark: CHANGES.
+
+
+**OC-50**
+- Given: a task parked on a `blocker` question (OC-29, OC-36), and the owner answers it.
+- Then: in one transaction with the answer's handling the task leaves `paused`:
+  - `Accept as it is` marks the parked blockers `accepted` in the ledger (the open owner-decision blockers; after an
+    arbiter's park every open blocker) and resets the stall count. `accepted` is sticky: a later review that reports
+    the blocker open does not reopen, escalate or count it, and the ledger the reviewer sees leaves it out.
+  - Any answer moves the task to `running` with `gate_retried` on the kept run, so the same PR is gated again; a run
+    whose pane is gone ends and the task is queued (`task_resumed`).
+  - On the same head no second review runs: when the red review is fanin's own on that head, no blocker stands and
+    one is accepted, fanin posts `fanin/review` success ("ready: the owner accepted the open blockers as they are, no
+    new review") and gates again; the merge goes on. A new head gets a fresh review, whose ledger note carries the
+    acceptance as a waiver.
+  - `Fix it in this PR` keeps the blockers open and nudges the worker with the checklist, which lists the open
+    owner-decision blockers too.
+  - The task is never routed to the arbiter for an accepted blocker, and no stuck question follows (OA-54).
+  - A status post that fails is an error, never a verdict: the task goes to `needs_owner` with the gate error
+    detail naming the head; the acceptance stays recorded and nothing merges.
+- Source: owner task fanin-729 (an accepted blocker parked the task on the arbiter's ruling). Test:
+  `internal/sched/blocker_accept_test.go`, `internal/ledger/ledger_test.go`, `internal/review/accept_test.go`,
+  `internal/review/blockers_test.go`, `cmd/fanind/review_test.go`. Mark: CHANGES.

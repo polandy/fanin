@@ -158,7 +158,7 @@ func runLivenessProperty(t *testing.T, seed uint64) {
 		switch rng.IntN(7) {
 		case 0:
 			task, state := id("p"), states[rng.IntN(len(states))]
-			h.onLoop(func(context.Context) { h.seedOpenPR(task, state) })
+			h.onLoop(func(context.Context) { h.seedOpenPRAt(task, state, 0) })
 			events = append(events, fmt.Sprintf("seed %s %s", task, state))
 		case 1:
 			task := id("q")

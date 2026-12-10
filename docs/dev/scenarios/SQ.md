@@ -71,7 +71,8 @@
 **SQ-14**
 - The test-only option `WithWriteHook` calls its hook before each write transaction commits, with the running write
   count and the op (the store method; a transition lists its event types). An error from the hook rolls the whole
-  transaction back and is returned to the caller.
+  transaction back and is returned to the caller. The test-only option `WithReadHook` calls its hook before each
+  query of the writer connection, with the query text; an error from it fails that read and is returned.
 - Source: `docs/dev/spec/store.md`. Test: `internal/store/writehook_test.go`. Mark: CHANGES (new).
 
 **SQ-15**
@@ -81,7 +82,7 @@
 
 **SQ-16**
 - No non-test source outside the store and `storetest` names `WithWriteHook` or imports `storetest`, so fanind
-  never opens its store with a write hook.
+  never opens its store with a write hook. The same holds for `WithReadHook`.
 - Source: `docs/dev/spec/store.md`. Test: `internal/store/nohook_test.go`. Mark: CHANGES (new).
 
 **SQ-17**
@@ -114,3 +115,105 @@
   `AllHolds`, `OpenQuestions`, `Leases`, and the `Tx` forms) walk an index in their `ORDER BY` order: none of their
   query plans sorts in a temp B-tree.
 - Source: `docs/dev/spec/store.md`. Test: `internal/store/ordered_reads_test.go`. Mark: CHANGES (new).
+
+**SQ-22**
+- Given: a writer appending the same observation event (same type and task) 10 000 times in one clock second, each in
+  its own transaction with a row write.
+- Then: the log holds `model.ObservationEventLimit` (120) of them and one `event_suppressed`; every row write
+  commits; `fanin_events_suppressed_total{type}` counts the drops. Each task has its own budget, and the window
+  slides on the injected clock.
+- Source: owner task fanin-735 (2026-12-07). Test: `internal/store/eventbudget_test.go`,
+  `internal/metrics/metrics_test.go`. Mark: CHANGES (new).
+
+**SQ-23**
+- Then: an observation over the budget appends one `event_suppressed` per (type, task) and window, with attrs
+  `suppressed_type` and `dropped` (the drops since the previous one); it raises the event-rate owner notice
+  (key `event-rate/<type>`). An `event_suppressed` that fails rolls its transaction back: no row write commits and
+  the budget is as before.
+- Source: owner task fanin-735 (2026-12-07). Test: `internal/store/eventbudget_test.go`,
+  `internal/sched/suppressed_test.go`. Mark: CHANGES (new).
+
+**SQ-24**
+- Then: a state-carrying event (`task_state`, `run_state`, `merged`, `question_*`, `hold_*`, daemon types) is never
+  suppressed at any rate.
+- Source: owner task fanin-735 (2026-12-07). Test: `internal/store/eventbudget_test.go`, `internal/model/event_test.go`.
+  Mark: CHANGES (new).
+
+**SQ-25**
+- Then: every type of `model.AllEventTypes` is in `model.EventClasses` as state or observation, a daemon type is
+  state, and a type missing from the table counts as an observation; a new type in neither class fails the test.
+- Source: owner task fanin-735 (2026-12-07). Test: `internal/model/event_test.go`. Mark: CHANGES (new).
+
+**SQ-26**
+- `storetest.WriteCount` counts what a store wrote between `Mark` and `Since`: the write transactions by op (through
+  `store.WithWriteHook`), the inserted, updated and deleted rows per table, the appended events per type, and
+  whether `Changed()` fired. A fresh `Mark` counts nothing.
+- Source: `docs/dev/spec/store.md`. Test: `internal/storetest/storetest_test.go`. Mark: CHANGES (new).
+
+**SQ-27**
+- A scheduler pass over an unchanged state writes nothing. Four projects whose queued tasks wait for a predecessor,
+  slots, the fix lane, an open question, an active PR, a hold and a pause, with running and gating tasks and an
+  armed timer of every kind, run to a fixed point; five more full passes with the clock frozen append no event,
+  change no row, commit no write transaction and fire no `Changed()`. A failing pass names the event types, tables
+  and ops it wrote.
+- Source: `docs/dev/spec/store.md`. Test: `internal/sched/idle_pass_test.go`. Mark: CHANGES (new).
+
+**SQ-28**
+- An idle hour over the SQ-27 fixture, the clock advanced a minute per pass, writes only the allow-listed periodic
+  writes, each with its count: per project and `BaseWatchEvery` one base watch re-arm (a new timer row that disarms
+  the old one) and one take and release of the project lock. Past that list it stays within a named bound of events
+  and rows per task and hour (zero today); a failure names what it wrote beyond the list.
+- Source: `docs/dev/spec/store.md`. Test: `internal/sched/idle_pass_test.go`. Mark: CHANGES (new).
+
+**SQ-29**
+- Given: a database file that does not exist yet, and one that exists from an older build.
+- Then: the new file is created with `auto_vacuum = INCREMENTAL`, and the writer sets `journal_size_limit` to
+  `store.JournalSizeLimit` (64 MB). An existing file keeps mode 0 until the owner runs a `VACUUM`; a pass vacuums
+  nothing in it.
+- Source: owner task fanin-738 (2026-12-08). Test: `internal/store/maintain_test.go`. Mark: CHANGES (new).
+
+**SQ-30**
+- Given: a read transaction held on another connection while the writer commits.
+- Then: `Store.Maintain` runs `wal_checkpoint(TRUNCATE)` on its own connection and reports `Busy` without an error
+  and without blocking the store's writes; once the reader ends, the next pass leaves the `-wal` file at size 0.
+- Source: owner task fanin-738 (2026-12-08). Test: `internal/store/maintain_test.go`. Mark: CHANGES (new).
+
+**SQ-31**
+- Given: a database in incremental mode whose freelist is above `store.VacuumFreelistMin`.
+- Then: a pass runs `incremental_vacuum` for at most `store.VacuumPageCap` pages and reports the pages freed; a freelist
+  at or below the threshold is left alone.
+- Source: owner task fanin-738 (2026-12-08). Test: `internal/store/maintain_test.go`. Mark: CHANGES (new).
+
+**SQ-32**
+- Then: the daily retention pass ends with `Store.Maintain` and logs one line with `wal_before`, `wal_after` and
+  `pages_freed`. A busy checkpoint or a failure is logged and the pass runs again after `RetentionRetry`; it fails no
+  step.
+- Source: owner task fanin-738 (2026-12-08). Test: `internal/sched/telemetry_test.go`. Mark: CHANGES (new).
+
+**SQ-33**
+- Then: `fanin doctor` names the database's `auto_vacuum` mode in its store-events row, and for mode 0 says to run a
+  `VACUUM` once.
+- Source: owner task fanin-738 (2026-12-08). Test: `internal/doctor/doctor_test.go`. Mark: CHANGES (new).
+
+**SQ-34**
+- A run's pane tail is kept whole only while the run lives. A transition into a terminal state replaces the tail by
+  its last `model.RunTailLines` (40, the handover's `HandoverTailLines`) non-blank lines in the same transaction; a
+  failing trim rolls the state change back. A handover read before the transition still carries its lines. A late
+  `SetRunTail` of an ended run is trimmed too. `CreateRun` caps the hint at `model.RunHintCap` (8 KiB). Migration
+  0064 trims, once after the upgrade and in batches of `tailTrimBatch` runs, the tails of runs that ended over a day
+  ago and leaves live and recent runs whole. The task read sets `tail_truncated` for an ended run at the line limit.
+- Source: owner task fanin-740 (2026-12-08). Test: `internal/store/runtail_test.go`,
+  `internal/sched/handover_attrs_test.go`, `internal/api/task_read_test.go`. Mark: CHANGES (new).
+
+**SQ-35**
+- A timer that is disarmed, after it fired or because it is no longer wanted, leaves no row in `timers`; only armed
+  timers are stored, so `ArmedTimers` and `DueTimers` read the same rows as before. A delete that fails rolls the
+  state change it rides in back. Migration 0065 deletes the disarmed rows an older store still holds and drops the
+  `disarmed_at` column.
+- Source: owner task fanin-741 (2026-12-08). Test: `internal/store/timer_delete_test.go`. Mark: CHANGES (new).
+
+**SQ-36**
+- A scheduler pass reads a project's tasks once and their runs in one batched read, not one read of the runs per
+  task and per caller. The queries of a liveness read stay the same whatever the number of tasks, so the `-race`
+  run of `internal/sched` stays within its 120 s budget.
+- Source: red main CI, `internal/sched` timeout (2026-12-08). Test: `internal/sched/read_once_test.go`. Mark: CHANGES (new).

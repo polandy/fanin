@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -16,6 +17,7 @@ import (
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
+	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/verify"
 )
 
@@ -387,6 +389,78 @@ func TestVerifyAttempts(t *testing.T) {
 	})
 }
 
+// see SCENARIOS VF-50
+func TestVerifyStaleEvidenceIsFaninsFault(t *testing.T) {
+	t.Run("VF-50_a_stale_evidence_dir_counts_no_attempt_and_sets_no_hold", func(t *testing.T) {
+		r, v, _ := verifyRig(t, noVerifyPR(headFirst))
+		stale := fmt.Errorf("%w: runs/r/evidence/1 holds a verify.json already", verify.ErrStale)
+		v.errs = []error{stale, stale, stale}
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		ended := func() int {
+			l := r.logs.String()
+			return strings.Count(l, VerifyStale) + strings.Count(l, VerifyFailed) + strings.Count(l, VerifyCapped)
+		}
+		for n := 1; n <= VerifyAttempts; n++ {
+			r.until(func() bool { return ended() == n })
+			r.advance(gate.RetryInterval)
+		}
+		r.quiet()
+		if n := strings.Count(r.logs.String(), VerifyStale); n != VerifyAttempts {
+			t.Errorf("%d %q lines, want %d", n, VerifyStale, VerifyAttempts)
+		}
+		if got := r.task("a1").State; got != model.TaskGating {
+			t.Errorf("task state = %s, want %s", got, model.TaskGating)
+		}
+		if n := strings.Count(r.logs.String(), VerifyFailed) + strings.Count(r.logs.String(), VerifyCapped); n != 0 {
+			t.Errorf("%d stale runs counted as failed verify attempts, want none", n)
+		}
+		if n := r.askedAbout("a1", "fanin verify of head"); n != 0 {
+			t.Errorf("owner asked %d times, want none", n)
+		}
+		hs, err := r.st.Holds(t.Context(), projAlpha)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(hs) != 0 {
+			t.Errorf("holds = %+v, want none", hs)
+		}
+	})
+}
+
+// see SCENARIOS VF-46
+func TestVerifyPermissionDenied(t *testing.T) {
+	t.Run("VF-46_a_permission_denial_asks_the_owner_at_once_as_fanin's_config_error_not_the_skill", func(t *testing.T) {
+		r, v, _ := verifyRig(t, noVerifyPR(headFirst))
+		v.errs = []error{fmt.Errorf("%w: bash start.sh", verify.ErrPermissionDenied)}
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		r.quiet()
+		if diff := cmp.Diff([]string{headFirst}, v.verified()); diff != "" {
+			t.Errorf("verified heads (-want +got):\n%s", diff)
+		}
+		if n := r.askedAbout("a1", "fanin config error"); n != 1 {
+			t.Errorf("owner asked %d times about a fanin config error, want once", n)
+		}
+		if n := r.askedAbout("a1", "verify skill"); n != 0 {
+			t.Errorf("owner asked %d times about the verify skill, want none", n)
+		}
+		tasks, err := r.st.ProjectTasks(t.Context(), projAlpha)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, task := range tasks {
+			if slices.Contains(task.Labels, model.LabelVerifyMaintain) {
+				t.Errorf("maintenance task %s queued for a permission denial", task.ID)
+			}
+		}
+		r.noMerge()
+	})
+}
+
 // see SCENARIOS VF-31
 func TestVerifyAbsentIsUnchanged(t *testing.T) {
 	t.Run("VF-31_a_project_without_verify_merges_as_before_and_runs_no_verify", func(t *testing.T) {
@@ -417,6 +491,117 @@ func TestVerifyAbsentIsUnchanged(t *testing.T) {
 		r.until(r.taskIn("a1", model.TaskDone))
 		if n := r.events("a1", model.EventWorkerNudged); len(n) != 0 {
 			t.Errorf("nudges = %q, want none", n)
+		}
+	})
+}
+
+// lockVerifier is a verifier that holds the project's verify lock as the real one does: a run of another PR while
+// the lock is held ends ErrRunBusy, and the run of PR holdPR keeps the lock until release closes. A pass answers the
+// forge with the posted status.
+type lockVerifier struct {
+	mu      sync.Mutex
+	f       *fakeForge
+	prs     map[int]forge.PR
+	holdPR  int
+	holder  int
+	busy    map[int]int
+	ran     []int
+	held    chan struct{}
+	release chan struct{}
+}
+
+func (v *lockVerifier) Verify(ctx context.Context, p config.Project, _ model.Run, pr int, head string) (VerifyOutcome, error) {
+	v.mu.Lock()
+	if v.holder != 0 {
+		v.busy[pr]++
+		v.mu.Unlock()
+		return VerifyOutcome{}, fmt.Errorf("%w: project %q: %w; verify again once it ends", verify.ErrRunBusy, p.Name,
+			store.ErrLockHeld)
+	}
+	v.holder = pr
+	v.mu.Unlock()
+	if pr == v.holdPR {
+		v.held <- struct{}{}
+		select {
+		case <-v.release:
+		case <-ctx.Done():
+		}
+	}
+	v.mu.Lock()
+	v.holder = 0
+	v.ran = append(v.ran, pr)
+	v.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return VerifyOutcome{}, err
+	}
+	v.f.answerFor(withVerify(v.prs[pr], forge.CheckSuccess))
+	return VerifyOutcome{Head: head, Verdict: verify.VerdictPass}, nil
+}
+
+func (v *lockVerifier) busyOn(pr int) int {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.busy[pr]
+}
+
+func (v *lockVerifier) runs() []int {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return slices.Clone(v.ran)
+}
+
+// see SCENARIOS VF-51
+func TestVerifyLockHeldWaits(t *testing.T) {
+	t.Run("VF-51_a_verify_that_finds_the_project_lock_held_waits_and_counts_no_attempt", func(t *testing.T) {
+		const first, second = 51, 52
+		r, _, _ := verifyRig(t, noVerifyPR(headFirst))
+		v := &lockVerifier{f: r.f, prs: map[int]forge.PR{}, holdPR: first, busy: map[int]int{}, held: make(chan struct{}, 1),
+			release: make(chan struct{})}
+		r.verifier = v
+		release := sync.OnceFunc(func() { close(v.release) })
+		t.Cleanup(release)
+		for _, n := range []int{first, second} {
+			pr := noVerifyPR(fmt.Sprintf("head%d", n))
+			pr.Number, pr.HeadBranch = n, fmt.Sprintf("feat/verify-%d", n)
+			r.f.answerFor(pr)
+			v.prs[n] = pr
+		}
+		r.start()
+		a1, a2 := r.startPR("a1", ""), r.startPR("a2", "")
+		r.report(a1, model.Result{Kind: model.ResultDonePR, PR: first})
+		r.await(v.held)
+		r.report(a2, model.Result{Kind: model.ResultDonePR, PR: second})
+		verifying := func() bool {
+			ls, err := r.st.Leases(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			return slices.ContainsFunc(ls, func(l store.Lease) bool { return l.TaskID == "a2" && l.Kind == model.LeaseVerify })
+		}
+		for n := 1; n <= VerifyAttempts; n++ {
+			r.until(func() bool { return v.busyOn(second) == n && !verifying() })
+			if n < VerifyAttempts {
+				r.advance(gate.RetryInterval)
+			}
+		}
+		r.quiet()
+		if hs := r.holds(); len(hs) != 0 {
+			t.Fatalf("holds after %d busy attempts = %+v, want none", VerifyAttempts, hs)
+		}
+		if n := strings.Count(r.logs.String(), VerifyFailed) + strings.Count(r.logs.String(), VerifyCapped); n != 0 {
+			t.Errorf("%d busy attempts counted as failed verify runs, want none", n)
+		}
+		if n := r.askedAbout("a2", "fanin verify of head"); n != 0 {
+			t.Errorf("owner asked %d times, want none", n)
+		}
+		release()
+		r.until(func() bool { return slices.Contains(v.runs(), second) })
+		r.quiet()
+		if diff := cmp.Diff([]int{first, second}, v.runs()); diff != "" {
+			t.Errorf("verify runs (-want +got):\n%s", diff)
+		}
+		if hs := r.holds(); len(hs) != 0 {
+			t.Errorf("holds after the verify of #%d = %+v, want none", second, hs)
 		}
 	})
 }

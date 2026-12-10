@@ -444,3 +444,25 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   loses the timer. A second such failure of the same task arms nothing and asks the owner as before. A spent fix
   budget, a spawn failure and an identity block never arm it.
 - Source: owner addition 2026-12-07 (fanin-381). Test: `internal/sched/auto_resume_test.go`. Mark: NEW.
+
+**AW-51**
+- Given: a run stops at its wall time (or another spent budget) and the task is paused at `max_runs_per_task`; the
+  worktree has local commits, uncommitted changes, or both, and the push may fail.
+- Then: after the stop, fanind saves the work like a handover (AW-36): uncommitted changes as the `chore(wip)`
+  commit, and unpushed local commits are pushed even on a clean tree. `work_saved` names what was saved or the
+  failed push (logged, never holding the pause), and the stuck question is asked only after it.
+- Source: owner addition 2026-12-08 (fanin-776; runs 3 and 4 paused at the limit without saving). Test:
+  `internal/sched/wall_stop_test.go`, `internal/sched/branchwork_test.go`. Mark: NEW.
+
+**AW-52**
+- Given: a task paused at `max_runs_per_task` after its work was saved (AW-51).
+- Then: the stuck question offers `open pr` (open a PR with the current state) besides `resume` and `cancel`. It
+  recommends `open pr` when the branch has commits past the base, `cancel` when it has none, and `resume` when the
+  branch is unreadable. `open pr` starts one more run whose only job is to merge the base, run the CI mirror, push
+  and open the PR, listing what is unfinished in its body.
+- Source: owner addition 2026-12-08 (fanin-776). Test: `internal/sched/wall_stop_test.go`. Mark: NEW.
+
+**AW-53**
+- Given: the owner resumed a task past `max_runs_per_task` and the extra run pauses again.
+- Then: the detail reads `<m> of <m> runs used, <k> extra granted by the owner`, never `<n> of <m>` with `n > m`.
+- Source: owner addition 2026-12-08 (fanin-776). Test: `internal/sched/wall_stop_test.go`. Mark: NEW.

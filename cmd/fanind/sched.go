@@ -23,7 +23,6 @@ import (
 	"github.com/polandy/fanin/internal/runtime/headless"
 	"github.com/polandy/fanin/internal/runtime/herdr"
 	"github.com/polandy/fanin/internal/runtime/opencode"
-	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/sched"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/worktree"
@@ -32,7 +31,7 @@ import (
 // startSched runs the scheduler and its owner delivery for loop: fanin projects; its error stops fanind (AW-9, OA-1).
 // The returned parts are what a config reload hands the new config to; without a loop: fanin project there is
 // no scheduler and parts.sched is nil (CR-10).
-func startSched(ctx context.Context, cancel context.CancelCauseFunc, live *config.Live, st *store.Store,
+func startSched(ctx context.Context, live *config.Live, st *store.Store,
 	notifier notify.Notifier, svc *owner.Service, ms sched.Milestones, loop *metrics.Loop, log *slog.Logger,
 	d deps) (reloadParts, func(), error) {
 	cfg := live.Current()
@@ -41,7 +40,7 @@ func startSched(ctx context.Context, cancel context.CancelCauseFunc, live *confi
 		return reloadParts{}, nil, err
 	}
 	if len(fanin(cfg)) == 0 {
-		return reloadParts{}, tickWatchdog(ctx, feeder, warn, log), nil
+		return reloadParts{}, tickWatchdog(ctx, feeder, warn, d.loops), nil
 	}
 	sd, fg, err := schedDepsForges(cfg, st, notifier, log, d)
 	if err != nil {
@@ -62,12 +61,11 @@ func startSched(ctx context.Context, cancel context.CancelCauseFunc, live *confi
 	}
 	// The loop outlives the stop signal: it drains and ends on its own (SCENARIOS RP-17).
 	loopCtx, stop := context.WithCancel(context.WithoutCancel(ctx))
-	done := make(chan struct{})
-	safego.Go(loopCtx, log, func(c context.Context) {
-		defer close(done)
+	done := d.loops.GoErr(loopCtx, loopScheduler, func(c context.Context) error {
 		if err := s.Run(c); err != nil {
-			cancel(fmt.Errorf("%w: %w; fix the store, then start fanind again", errSchedStopped, err))
+			return fmt.Errorf("%w: %w; fix the store, then start fanind again", errSchedStopped, err)
 		}
+		return nil
 	})
 	log.Info("fanind: scheduler running", "projects", s.Projects())
 	return reloadParts{sched: s, forges: fg, loopDone: done}, func() {
@@ -114,7 +112,7 @@ func schedDepsForges(cfg config.Config, st *store.Store, notifier notify.Notifie
 	trees := worktree.New(runner)
 	rm := sched.Remover{Trees: trees, Store: st}
 	return sched.Deps{Config: cfg, Store: st, Runtime: rt, Picker: pk, Clock: d.clock, Log: log,
-		Unpushed: sched.GitUnpushed{Runner: exec.Runner{Secrets: d.secrets}}, Notify: notifier, Gates: fg, BaseCI: fg, CIFixes: fg, FailLog: fg, ReviewText: fg,
+		Unpushed: sched.GitUnpushed{Runner: exec.Runner{Secrets: d.secrets}}, Notify: notifier, Gates: fg, BaseCI: fg, CIFixes: fg, FailLog: fg, MainTests: sched.CIMainTests{CI: fg, Logs: fg}, ReviewText: fg,
 		Merger: fg, Cleaner: cleanup.New(runner, fg, rm), Hook: hook.New(st, runner, d.clock, log), PreGo: hook.NewPreGo(runner), StateDir: state,
 		Drain: d.drain, Worktrees: trees, Reap: d.reap, Skills: skillProvisioner{runner: runner}, Branches: sched.GitBranchWork{Runner: runner}, PRs: fg,
 		Reviewer:  newReviews(fg, runner, d.clock, log, st, rm),
@@ -123,7 +121,9 @@ func schedDepsForges(cfg config.Config, st *store.Store, notifier notify.Notifie
 		OCDeliver: ocDelivery{forges: fg, cfg: cfg.Forges, runner: runner},
 		OCReview:  ocReviews{forges: fg, runner: runner},
 		Scopes:    fg,
+		Outages:   fg,
 		Clashes:   fg,
+		BaseSync:  fg,
 		Hygiene:   fg,
 		Planner:   plan.New(headless.New(exec.Runner{Clock: d.clock, Secrets: d.secrets}), 0),
 		Files:     sched.Files{Dir: filepath.Join(filepath.Dir(cfg.Store), RunsDir), DaemonURL: "http://" + cfg.Listen}}, fg, nil

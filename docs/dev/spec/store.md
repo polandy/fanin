@@ -18,6 +18,9 @@ tags C-STORE and C-LOCK.
 - The reads the scheduler repeats every step have an index in their `ORDER BY` order (0050, SQ-21), so SQLite walks
   the index instead of sorting into a temp B-tree, which allocates every row (`docs/dev/guidelines.md`, Race-run
   speed). A new per-step read with an `ORDER BY` gets such an index and joins `TestOrderedReads`.
+- The writer sets `journal_size_limit` to `store.JournalSizeLimit` (64 MB), so a checkpoint that completes cuts the
+  WAL file back. A database created by this build gets `auto_vacuum = INCREMENTAL`; an existing file keeps mode 0
+  until the owner runs a `VACUUM` once (SQ-29). `Store.AutoVacuum` reports the mode, `fanin doctor` shows it (SQ-33).
 - Times are stored as Unix nanoseconds in UTC; `0` means unset. They come from the injected `clock.Clock`, never
   from the wall clock.
 
@@ -60,11 +63,11 @@ tags C-STORE and C-LOCK.
 | Table | Key | Holds |
 |---|---|---|
 | `tasks` | `id` | `model.Task`; `after_ids` is a JSON array, `worker_kind` (0003) the owner's worker kind or empty; `revision` (0008) counts the row's writes; `branch` and `pr` (0010) are the branch and PR the task continues, empty and 0 for none; `priority` (0014) is `high` or `normal` (CH-6); `labels` (JSON array) and `upgrade` (0024) feed the model rules, `chosen_model` and `model_rule` (0024) are the model a run started with and the rule that chose it (MC-5) |
-| `runs` | `id`, unique (`task_id`, `number`) | `model.Run` with its budget columns; `result` is the JSON report or empty; host, agent, workspace, tab and pane (0004, `Tx.SetRunWorker`); `context_pct`, the ladder counts `footer_waits`, `continue_nudges`, `secure_nudges`, the `hint` and the pane `tail` (0005); `seen_input`, `seen_output`, the last counted status-line snapshot (0006); `runtime`, the terminal runtime the run started in, empty for herdr (0020, HC-17); `billable_tokens`, `compactions`, `compacting` (0028, AW-37, AW-38) |
+| `runs` | `id`, unique (`task_id`, `number`) | `model.Run` with its budget columns; `result` is the JSON report or empty; host, agent, workspace, tab and pane (0004, `Tx.SetRunWorker`); `context_pct`, the ladder counts `footer_waits`, `continue_nudges`, `secure_nudges`, the `hint` and the pane `tail` (0005); `seen_input`, `seen_output`, the last counted status-line snapshot (0006); `runtime`, the terminal runtime the run started in, empty for herdr (0020, HC-17); `billable_tokens`, `compactions`, `compacting` (0028, AW-37, AW-38); the `tail` is whole only while the run lives and the `hint` is capped at `model.RunHintCap` (SQ-34, see Retention) |
 | `events` | `seq` (autoincrement) | the append-only `model.Event` log; `task_id` is empty for project events; `from_state` and `to_state` (0018) are the states a `task_state` event moves its task between, empty on every other event and on rows written before; `actor` (0029) is who ran the command that appended it, empty for events the daemon appends itself; `attrs` (0030) the typed attributes of the event as sorted-key JSON, empty for none (SCENARIOS EA-1, `model.Attrs`) |
 | `project_locks` | `project` | holder, `acquired_at`, `expires_at` |
 | `holds` | `id` | `model.Hold`; `lifted_at = 0` while active; `base_sha` (0025) is the base head a ci hold opened for, `Store.LastCIBase` reads the newest, `Tx.SetHoldFix` re-points a ci hold (MG-8) |
-| `timers` | `id` | project, task, kind, `due_at`; `disarmed_at = 0` while armed |
+| `timers` | `id` | project, task, kind, `due_at`; armed timers only: `Tx.DisarmTimer` deletes the row (0065, SQ-35) |
 | `owner_questions` | `id` | `model.OwnerQuestion`; `retryable` (0055) is 1 when a retry can clear the cause (set from the `retryable` attr of the `task_state` that asked; 0 fails closed); `widen_paths` (0040) is the JSON list a `scope` question widens the task by; `options` is JSON, `kind` and `allow_text` (0002), `answered_at = 0` while open; `task_revision` (0008) the task's revision when it was asked; `answered_by` (0021) who closed it: `owner`, `pane` or `fanin`, empty for rows answered before; `SetRunState` to a terminal state closes the run's open `tool` questions with `worker ended: run <id> is <state>` (`store.RunEndedAnswer`), answered by `fanin` |
 | `project_pauses` | `project` | pause flag, `requested_at` (0002); `consumed_at` (0011) once a worker start consumed it (see Pause); `resume_at` (0060) is the deadline of a pause with an expiry, NULL for none (FP-13) |
 | `suspect_tests` | `rowid`, index (`project`, `test`, `reported_at`) | `model.SuspectTest` (0015): one row per `verify_red_outside_diff` report, `fix_task` the fix task it queued or empty; `Tx.AddSuspectTest` appends the `suspect_test` event (BR-2) |
@@ -96,6 +99,7 @@ out of `internal/notify` and `internal/sched` (SCENARIOS EA-10, EA-12). A malfor
 | `question_answered` | `kind`, `answered_by` |
 | `hold_set`, `hold_lifted` | `hold_kind` (`merge`, `ci`, `stop`), `hold_id`, `reason` when there is one (EA-8) |
 | `progress` | of a verify run: `verify_step` (the step it starts) or `verify_outcome` (`pass`, `fail`, `timeout`, `busy`) (EA-9); the handover reads them, the verify service does not write them yet |
+| `event_suppressed` | `suppressed_type` (the dropped type), `dropped` (the drops since the previous `event_suppressed` of the type and task) (SQ-23) |
 
 Enum columns hold the lowercase `internal/model` constants. Reading a value that `model.Parse*` does not know, or
 JSON that does not decode, is `store.ErrCorrupt`, never a state.
@@ -129,7 +133,29 @@ Questions are ordered by insertion (`rowid`), so two asked at the same instant k
 Tests inject faults with `store.WithWriteHook(func(n int, op string) error)`: the hook runs before each write
 commits, with the running write count and the op (the store method; `Transition` lists its event types), and an
 error from it rolls the write back and is returned (SQ-14). `storetest.FailAt` and `storetest.CrashAt` build such
-hooks (SQ-15). fanind never sets one (SQ-16).
+hooks (SQ-15). `store.WithReadHook(func(query string) error)` runs before each query of the writer connection, and
+an error from it fails that read (SQ-14). fanind never sets either (SQ-16).
+
+### Event write budget (SCENARIOS SQ-22 to SQ-25)
+
+`AppendEvent` charges each event to a budget per (type, project, task) before it inserts it. `model.EventClasses`,
+next to `model.AllEventTypes`, puts every type in one class: `state` types (`task_state`, `run_state`, `merged`,
+`question_*`, `hold_*`, every daemon type, `event_suppressed` itself and every type a decision reads) are never
+dropped; `observation` types (`progress`, `queue_waiting`, `gate_started`, `reconciled`, `worker_nudged`, `notified`,
+`notify_failed`, `permission_approved`, `forge_rate_limited`, and any type missing from the table) get
+`model.ObservationEventLimit` (120) appends per sliding `model.EventBudgetWindow` (1m) on the injected clock. A test
+fails when a type of `AllEventTypes` is in neither class or a daemon type is an observation.
+
+An observation over the budget is not inserted: `AppendEvent` returns seq 0 and no error, so the transaction commits
+its row writes as usual. The first drop of a key appends one `event_suppressed` (attrs `suppressed_type` and
+`dropped`, the drops since the key's previous `event_suppressed`) and opens a quiet window of `EventBudgetWindow`;
+later drops in it only count, and the next drop after it appends the next `event_suppressed` with their sum. The
+`event_suppressed` is part of the transaction: its failure rolls back every row like any other write. The budget is
+in memory: a `Tx` stages its changes and `Transition` applies them only after the commit, so a rolled-back
+transaction charges nothing; a restart starts every budget empty. Idle keys are swept once per window. The scheduler
+raises the event-rate alarm for each `event_suppressed` (see [observability](observability.md#event-rate-alarm-scenarios-ob-25-ob-26)).
+Why: a scheduler bug appended one identical event hundreds of times per second for a day, 13M rows and 99.7 % of the
+log; the rate alarm told the owner but nothing stopped the writer.
 
 `Tx.Run`, `Tx.LatestRun` (the task's run with the highest number) and `Tx.Task` read inside the transaction, so a
 check and the write it guards see the same rows. `ArmTimer` and `DisarmTimer` write no event; they ride in the transaction of the state change they belong to.
@@ -208,10 +234,11 @@ A restart opens the same file and reads:
 
 ## Retention
 
-The store keeps everything but telemetry. Tasks, runs, events, lifted holds, disarmed timers and answered
+The store keeps everything but telemetry. Tasks, runs, events, lifted holds and answered
 questions are never deleted or rewritten, events only through `PruneEvents` below the stats watermark (SF-17): the
 event log is the audit trail that status, overview and the per-project Markdown log are rendered from. Rows are
-small, so one file holds years of history. Archiving or pruning them, if it is ever needed, is a separate decision
+small, so one file holds years of history; the event write budget (see Transactions) keeps a runaway writer of
+observation events from filling it. Archiving or pruning them, if it is ever needed, is a separate decision
 with its own ADR and runs as an explicit owner command.
 
 Telemetry is the exception (arch review E06, SCENARIOS SQ-17 to SQ-20). `telemetry(id, at, project, task_id, run_id, kind,
@@ -229,7 +256,23 @@ them after a few hours. Keeping them as events forever keeps that growth; deleti
 the audit trail for every reader. A separate table that wakes nothing, with daily sums past the window, keeps the
 event log to what decisions read; per-beat detail older than `telemetry_retention` is gone, cost history stays in
 the `token_usage` ledger.
-Three tables are working state, not history: a `project_locks` row is deleted on release, a `task_loop` row is
+Storage maintenance (SQ-29 to SQ-32): the retention pass ends with `Store.Maintain`, outside any `Transition`. It
+runs `PRAGMA wal_checkpoint(TRUNCATE)` on its own connection (busy timeout `BusyTimeout`) once the WAL is
+`WALCheckpointMin` (1 MiB) or larger, since SQLite's automatic checkpoint keeps a smaller one in check, so a reader it waits for
+never holds the store's connection; a busy answer is `Maintenance.Busy`, not an error. Under a constant writer and
+overlapping readers no checkpoint completes and SQLite never shrinks the WAL by itself, which let it grow past 400 MB.
+In incremental mode a freelist above `VacuumFreelistMin` pages is cut by `incremental_vacuum(VacuumPageCap)`; the cap
+keeps the write lock short. The scheduler logs one line per pass (`wal_before`, `wal_after`, `pages_freed`) and runs a
+busy or failed pass again after `RetentionRetry`.
+The pane `tail` of a run is the exception among runs columns (SQ-34). It was the largest grower after the event log
+(about 13 KB per run) and nothing reads it weeks later. `SetRunStateAttrs` into a terminal state replaces it by its
+last `model.RunTailLines` (40) non-blank lines in the same transaction, so a failing trim rolls the state change back;
+`SetRunTail` of an ended run trims likewise, and `CreateRun` cuts the `hint` to `model.RunHintCap` (8 KiB) at a rune
+boundary. The handover reads the run before its transition and takes the same 40 lines, so trim and handover agree.
+Migration 0064 is a marker: `Open` trims the tails of runs that ended over a day ago once after the upgrade, in
+transactions of 200 runs. The run's earlier screens are not kept elsewhere.
+Four tables are working state, not history: a `timers` row is deleted when its timer is disarmed (SQ-35; no reader
+needs a disarmed timer, the event log records what a timer caused), a `project_locks` row is deleted on release, a `task_loop` row is
 replaced on every change and deleted once the loop holds nothing for its task, and an `event_cursors` row is
 replaced as its project's events are applied.
 

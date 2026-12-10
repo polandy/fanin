@@ -65,6 +65,7 @@ func TestMatch(t *testing.T) {
 		{"PM-5_redirect_is_never_approved", "Bash(echo*)", toolBash, "echo x > /etc/y", false},
 		{"PM-5_newline_is_never_approved", ruleGitStatus, toolBash, "git status\nrm x", false},
 		{"PM-5_path_dotdot_is_never_approved", ruleEditWork, toolEdit, "/work/../etc/x", false},
+		{"PM-5_bash_dotdot_segment_is_never_approved", "Bash(unzip -d /tmp/s/*)", toolBash, "unzip -d /tmp/s/../etc", false},
 		{"PM-5_specific_rule_without_input", ruleGitStatus, toolBash, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

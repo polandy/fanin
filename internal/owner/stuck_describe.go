@@ -33,6 +33,8 @@ const (
 	DescRequeueCIFix = "Queue the CI fix task again with your hint"
 	// DescRedirect describes StuckRedirect.
 	DescRedirect = "Resume it with your text as the instruction for the next run"
+	// DescShip describes StuckShip.
+	DescShip = "Start one short run that merges the base, runs the CI mirror, pushes and opens a PR listing what is unfinished"
 )
 
 // stuckDescriptions maps each stuck option label to its description template.
@@ -47,6 +49,7 @@ var stuckDescriptions = map[string]string{
 	StuckLiftCIHold:        DescLiftCIHold,
 	StuckRequeueCIFix:      DescRequeueCIFix,
 	StuckRedirect:          DescRedirect,
+	StuckShip:              DescShip,
 }
 
 // stuckFacts are the counts and IDs the option descriptions of one stuck question name.

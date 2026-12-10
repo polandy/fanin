@@ -163,3 +163,46 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
   takes `SlowStep` (5 s, on the injected clock) or longer.
 - Then: `sched: slow loop step` is logged at warn with `phase` and `took`; a faster phase logs nothing.
 - Source: owner task fanin-692 (2026-12-07). Test: `internal/sched/step_test.go`. Mark: CHANGES (new).
+
+**OB-25**
+- Given: `event_rate.max_per_type` (default 1000, at least 1) and `event_rate.window` (default 10m), evaluated every
+  minute on the injected clock.
+- Then: a type with more events in the window than the limit raises one owner notice (type, count, top project and
+  task) and one `event_rate_exceeded` event; a sustained burst stays one; the type is noticed again only after its
+  count fell back to the limit or below; each type has its own alarm; under the limit nothing is raised. An unreadable
+  count is an error, never a verdict. A bad or unknown `event_rate` key is a config error.
+- Source: owner task fanin-724 (2026-12-07). Test: `internal/eventrate/eventrate_test.go`, `internal/store/eventrate_test.go`,
+  `internal/config/eventrate_test.go`. Mark: CHANGES (new).
+
+**OB-26**
+- Given: a store with events from the last hour and older ones.
+- Then: `fanin doctor` prints a `store-events` row with the database size and the events of the last hour per type,
+  most frequent first; older events are left out.
+- Source: owner task fanin-724 (2026-12-07). Test: `internal/doctor/doctor_test.go`. Mark: CHANGES (new).
+
+**OB-27**
+- Given: a database with rows in `events`, `timers`, `runs`, `ci_runs`, `telemetry` and `tasks`.
+- Then: `Store.Size` returns the page size, page count, free page count, the WAL file size and the highest rowid of
+  each of those tables on the reader connection; its row queries plan no scan of a table. `Store.TableBytes` adds
+  bytes per table from `dbstat`, or none when the build lacks it. `GET /metrics` lists `fanin_db_bytes`,
+  `fanin_db_wal_bytes`, `fanin_db_free_bytes` and `fanin_db_rows{table}` once a sample exists, and `fanin doctor`
+  prints the same numbers in its `store-events` row.
+- Source: owner task fanin-737 (2026-12-08). Test: `internal/store/size_test.go`, `internal/metrics/metrics_test.go`,
+  `internal/doctor/doctor_test.go`. Mark: CHANGES (new).
+
+**OB-28**
+- Given: `store_budget.size_mb` (default 500), `wal_mb` (default 64) and `growth_per_day_mb` (default 50), sampled
+  every minute on the injected clock.
+- Then: a crossed budget raises one owner notice naming the number and the budget and makes `GET /api/v1/health`
+  `degraded` with `problems`; still crossed an hour later it raises none; back under and crossed again it raises one
+  more; still crossed a day after the last notice it raises one more. Growth is the change since the oldest sample of
+  the last 24 hours scaled to a day, judged once the samples span ten minutes. A bad or unknown `store_budget` key
+  is a config error.
+- Source: owner task fanin-737 (2026-12-08). Test: `internal/dbsize/dbsize_test.go`, `internal/config/storebudget_test.go`,
+  `internal/api/api_test.go`. Mark: CHANGES (new).
+
+**OB-29**
+- Given: `Store.Size` fails.
+- Then: the failure is logged, health is `degraded` naming the unreadable size, no budget notice is raised, the
+  sampler tries again at the next tick and the scheduler keeps running; a size that reads again clears the problem.
+- Source: owner task fanin-737 (2026-12-08). Test: `internal/dbsize/dbsize_test.go`. Mark: CHANGES (new).

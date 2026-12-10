@@ -141,7 +141,7 @@ func TestBlockerFollowUp(t *testing.T) {
 
 // see SCENARIOS OC-29
 func TestBlockerOwnerDecision(t *testing.T) {
-	t.Run("OC-29_an_owner_decision_parks_the_PR_with_one_question_with_options", func(t *testing.T) {
+	t.Run("OC-29_an_owner_decision_parks_the_PR_with_one_question_with_options_and_keeps_the_run", func(t *testing.T) {
 		r, _ := blockerRig(t, []model.Blocker{openBlocker("B1", model.BlockerOwnerDecision)})
 		r.start()
 		run := r.startPR("a1", "")
@@ -163,7 +163,7 @@ func TestBlockerOwnerDecision(t *testing.T) {
 		if got := model.ClassOf(r.task("a1").State, false); got != model.ClassParked {
 			t.Errorf("task class = %v, want parked", got)
 		}
-		if diff := cmp.Diff(model.RunCanceled, r.run(run.ID).State); diff != "" {
+		if diff := cmp.Diff(model.RunReported, r.run(run.ID).State); diff != "" {
 			t.Errorf("run state (-want +got):\n%s", diff)
 		}
 	})

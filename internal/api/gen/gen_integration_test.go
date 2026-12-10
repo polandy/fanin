@@ -12,8 +12,8 @@ import (
 	"github.com/polandy/fanin/internal/runtime/exec"
 )
 
-// see SCENARIOS AC-7: gen-check passes on the repo and fails on a spec edited without make gen; scripts/test-checks.sh runs both.
-func TestAC7GenCheckFailsOnStaleClient(t *testing.T) {
+// see SCENARIOS AC-11: gen-check passes on the repo and fails on a spec edited without make gen; scripts/test-checks.sh runs both.
+func TestAC11GenCheckFailsOnStaleClient(t *testing.T) {
 	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
 	if err != nil {
 		t.Fatal(err)
@@ -25,9 +25,9 @@ func TestAC7GenCheckFailsOnStaleClient(t *testing.T) {
 		t.Fatalf("scripts/test-checks.sh failed: %v\n%s%s", err, res.Stdout, res.Stderr)
 	}
 	for _, line := range strings.Split(string(res.Stdout), "\n") {
-		if strings.Contains(line, "AC-7 gen-check rejects") {
+		if strings.Contains(line, "AC-11 gen-check rejects") {
 			return
 		}
 	}
-	t.Fatalf("scripts/test-checks.sh ran no AC-7 case:\n%s", res.Stdout)
+	t.Fatalf("scripts/test-checks.sh ran no AC-11 case:\n%s", res.Stdout)
 }

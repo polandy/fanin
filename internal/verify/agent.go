@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -30,6 +31,7 @@ const (
 	worktreePrefix = "fanin-verify-"
 	skillsDir      = ".claude/skills"
 	featuresDir    = "features"
+	helpersDir     = "helpers"
 	lockPrefix     = "verify:"
 	holderPrefix   = "verify-"
 	sudoMarker     = "a password is required"
@@ -50,15 +52,6 @@ const (
 	DescriptionBootstrap  = "bootstrap"
 	reasonTimeoutTemplate = "the run was killed after %s without ending"
 )
-
-// AllowedTools are what the verify run may use: read the repo, save evidence, run the skill and the build and
-// drive tools it names. No git writes, no gh, no sudo, no kill.
-var AllowedTools = []string{
-	"Read", "Grep", "Glob", "Skill", "Write",
-	"Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)",
-	"Bash(make:*)", "Bash(go:*)", "Bash(npm:*)", "Bash(npx:*)", "Bash(node:*)", "Bash(curl:*)",
-	"Bash(sha256sum:*)", "Bash(mkdir:*)", "Bash(ls:*)", "Bash(cat:*)", "Bash(sleep:*)",
-}
 
 // The sentinels of a verify run that gives no verdict; match them with errors.Is.
 var (
@@ -284,7 +277,9 @@ func (v *Verifier) agent(ctx context.Context, req Request, pr forge.PR, wt strin
 	}
 	defer func() { err = errors.Join(err, v.cleanup(ctx, req.Evidence)) }()
 	out, err := v.rt.Run(ctx, headless.Spec{Model: v.cfg.Model, Prompt: v.prompt(req, pr, res.Features), Dir: wt,
-		AllowedTools: AllowedTools, Timeout: v.cfg.Timeout, Env: []string{LFSSkipEnv}})
+		AllowedTools: Tools(v.cfg.Skill, wt), DisallowedTools: DeniedTools, AddDirs: []string{req.Evidence},
+		PermissionMode: headless.PermissionAcceptEdits, Timeout: v.cfg.Timeout,
+		Env: []string{LFSSkipEnv, EvidenceEnv + "=" + req.Evidence}})
 	switch {
 	case errors.Is(err, headless.ErrTimeout):
 		res.Verdict = VerdictFail
@@ -295,10 +290,13 @@ func (v *Verifier) agent(ctx context.Context, req Request, pr forge.PR, wt strin
 	}
 	res.Usage = out.Usage
 	d, err := readVerdict(req.Evidence)
+	if denied := deniedCalls(out, d.Reasons); denied != "" && (err != nil || d.Verdict == VerdictSkillBroken) {
+		return res, permissionError(req, denied, err)
+	}
 	if err != nil {
 		return res, err
 	}
-	if res.Files, err = readManifest(req.Evidence, pr.HeadSHA, res.Features, d.Verdict); err != nil {
+	if res.Files, err = readManifest(slog.Default().With("project", req.Repo), req.Evidence, pr.HeadSHA, res.Features, d.Verdict); err != nil {
 		return res, err
 	}
 	res.Verdict, res.Reasons = d.Verdict, d.Reasons
@@ -312,6 +310,9 @@ func (v *Verifier) agent(ctx context.Context, req Request, pr forge.PR, wt strin
 }
 
 func runError(req Request, err error) error {
+	if strings.Contains(err.Error(), approvalMarker) {
+		return permissionError(req, err.Error(), nil)
+	}
 	var exit *runtime.ExitError
 	if errors.As(err, &exit) && strings.Contains(exit.StderrTail, sudoMarker) {
 		return fmt.Errorf("%w: verify of %s#%d: verify runs have no password; remove the sudo call from the verify "+
@@ -371,13 +372,18 @@ func (v *Verifier) prompt(req Request, pr forge.PR, features []string) string {
 	fmt.Fprintf(&b, "/%s\n\n", v.cfg.Skill)
 	fmt.Fprintf(&b, "fanin rules for this run: verify only. The current directory is head %s of branch %s, checked out "+
 		"detached. Drive these features: %s.\n", pr.HeadSHA, pr.HeadBranch, strings.Join(features, ", "))
+	fmt.Fprintf(&b, "Your current directory is already the worktree: call the skill's helpers by relative path "+
+		"without cd, as `bash %s/<helper>` or `%s/<helper>`. %s is set to the evidence directory already: use no "+
+		"VAR=value prefix and no export, and write a redirect to an absolute path below it, never via $%s.\n",
+		filepath.Join(skillsDir, v.cfg.Skill, helpersDir), filepath.Join(skillsDir, v.cfg.Skill, helpersDir),
+		EvidenceEnv, EvidenceEnv)
 	fmt.Fprintf(&b, "Save evidence below %s (one directory per feature). When done, write %s there, then %s last:\n",
 		req.Evidence, VerdictFile, ManifestFile)
 	fmt.Fprintf(&b, "- %s: {\"verdict\":\"pass|fail|skill_broken\",\"reasons\":[...]}; fail means the head is broken, "+
 		"skill_broken means the skill failed, not the head.\n", VerdictFile)
 	fmt.Fprintf(&b, "- %s: {\"head\":\"%s\",\"files\":[{\"name\":\"<path below the directory>\","+
 		"\"kind\":\"screenshot|terminal|side-effect\",\"feature\":\"<feature>\",\"bytes\":N,\"sha256\":\"<hex>\"}]}; "+
-		"list every evidence file, not these two.\n", ManifestFile, pr.HeadSHA)
+		"list only the evidence files you saved; never list %s, %s or %s.\n", ManifestFile, pr.HeadSHA, PidsFile, VerdictFile, ManifestFile)
 	fmt.Fprintf(&b, "Append the PID of every process you start to %s, one per line; fanin stops those groups when you "+
 		"end. Never delete evidence. No commits, no pushes, no sudo.\n", filepath.Join(req.Evidence, PidsFile))
 	return b.String()

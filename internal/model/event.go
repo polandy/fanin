@@ -47,6 +47,10 @@ const (
 	// EventTaskSuperseded records the replacement of a failed or canceled task by another (SCENARIOS OA-48).
 	EventTaskSuperseded  EventType = "task_superseded"
 	EventTaskPrioritized EventType = "task_prioritized"
+	// EventTaskEdited records an edit of a never-started task; the detail names the changed fields (SCENARIOS IN-7).
+	EventTaskEdited EventType = "task_edited"
+	// EventTaskMoved records the owner's move of a task in its project's queue; the detail names the placement (OA-55).
+	EventTaskMoved EventType = "task_moved"
 	// EventTaskExpedited records the owner's expedite of a task into the fix lane (SCENARIOS OA-32).
 	EventTaskExpedited EventType = "task_expedited"
 	// EventFixDuplicate records a fix task held out of the fix lane because an open lane task fixes the same cause
@@ -101,6 +105,9 @@ const (
 	// EventPermissionApproved records a permission prompt the project's allowlist approved; its detail is the tool and
 	// its command or path (SCENARIOS PM-3).
 	EventPermissionApproved EventType = "permission_approved"
+	// EventPermissionAsked records a permission prompt the allowlist did not cover, which became an owner question; its
+	// detail is the tool and its command or path (SCENARIOS PM-8). Counting it per task gives the dialog rate.
+	EventPermissionAsked EventType = "permission_asked"
 	// EventNothingOffTopic records a nothing result whose reason names none of the task's subject words; its detail
 	// names the subject (SCENARIOS OC-46).
 	EventNothingOffTopic EventType = "nothing_off_topic"
@@ -150,12 +157,49 @@ const (
 	// EventQueueWaiting records the dominant reason a queued task waits when it changes; its attr kind is a WaitKind
 	// (SCENARIOS SF-31).
 	EventQueueWaiting EventType = "queue_waiting"
+	// EventRateExceeded records that one event type passed the configured rate, so it has no project; its detail
+	// names the type, the count and the top source (SCENARIOS OB-25).
+	EventRateExceeded EventType = "event_rate_exceeded"
+	// EventForgeOutage records one step of a forge CI outage; its attr outage_step is an OutageStep (SCENARIOS GH-56).
+	EventForgeOutage EventType = "forge_outage"
+	// EventSuppressed records that the store's write budget dropped events of one limited type and task; its attrs
+	// carry suppressed_type and dropped (SCENARIOS SQ-23).
+	EventSuppressed EventType = "event_suppressed"
+	// EventWorkSaved records what fanind saved and read of a paused run's branch after its worker stopped; its attr
+	// commits counts the commits past the base, absent when unreadable (SCENARIOS AW-51).
+	EventWorkSaved EventType = "work_saved"
 )
+
+// ResumeShip is the kind of a task_resumed whose next run only ships the branch as a PR (SCENARIOS AW-52).
+const ResumeShip = "ship"
+
+// OutageStep is one step of a forge CI outage (SCENARIOS GH-56).
+type OutageStep string
+
+// AttrOutageStep is the OutageStep of a forge_outage.
+const AttrOutageStep = "outage_step"
+
+// The steps of a forge CI outage.
+const (
+	// OutageHeld is the merge hold the outage set.
+	OutageHeld OutageStep = "held"
+	// OutageDegraded is a status poll that did not report operational, or could not be read.
+	OutageDegraded OutageStep = "degraded"
+	// OutageRerun is the one rerun of the failed runs once the forge reported operational.
+	OutageRerun OutageStep = "rerun"
+	// OutageLifted is the merge hold lifted after the rerun.
+	OutageLifted OutageStep = "lifted"
+	// OutagePersisted is a startup_failure after the rerun: a broken gate for the owner.
+	OutagePersisted OutageStep = "persisted"
+)
+
+// AllOutageSteps lists every OutageStep.
+var AllOutageSteps = []OutageStep{OutageHeld, OutageDegraded, OutageRerun, OutageLifted, OutagePersisted}
 
 // Daemon reports whether t is an event of fanind itself, one with no project (SCENARIOS CR-1).
 func (t EventType) Daemon() bool {
 	return t == EventConfigReloaded || t == EventCapacityChanged || t == EventDrainStarted ||
-		t == EventDrainEnded
+		t == EventDrainEnded || t == EventRateExceeded
 }
 
 // The details of a progress event that a worker's agent hooks sent (SCENARIOS AW-21, AW-22).
@@ -184,15 +228,84 @@ var AllEventTypes = []EventType{
 	EventHookStarted, EventHookFinished, EventHookFailed, EventWorkerNudged, EventPROpened, EventMerged,
 	EventMergeHeld, EventOwnerGo, EventProjectPaused, EventProjectResumed, EventPauseConsumed,
 	EventNotified, EventNotifyFailed, EventTaskCancelled, EventTaskResumed, EventTaskReleased, EventTaskSuperseded, EventAutoResumed,
-	EventTaskPrioritized, EventTaskExpedited, EventGateRetried, EventTaskMarkedDone, EventReviewPosted, EventReviewFailed,
+	EventTaskPrioritized, EventTaskMoved, EventTaskExpedited, EventGateRetried, EventTaskMarkedDone, EventReviewPosted, EventReviewFailed,
 	EventReviewTimedOut, EventReconciled, EventReconcileLoop, EventSuspectTest, EventSuspectWait, EventWorkerStopped,
 	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered, EventAutoRefused,
-	EventPermissionApproved, EventReviewFinding, EventConfigReloaded, EventReviewResult, EventWorkerDecided,
+	EventPermissionApproved, EventPermissionAsked, EventReviewFinding, EventConfigReloaded, EventReviewResult, EventWorkerDecided,
 	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened, EventCapacityChanged, EventResourceKept,
 	EventDrainStarted, EventActivityCut, EventMilestoneState, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,
 	EventForgeRateLimited, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
 	EventClashDetected, EventFixDuplicate, EventHoldPassed, EventPlanRequeued,
-	EventOwnerIntervened, EventNothingOffTopic, EventDrainEnded,
+	EventOwnerIntervened, EventNothingOffTopic, EventDrainEnded, EventRateExceeded, EventForgeOutage,
+	EventSuppressed, EventTaskEdited, EventWorkSaved,
+}
+
+// The attrs of an event_suppressed (SCENARIOS SQ-23).
+const (
+	// AttrSuppressedType is the event type an event_suppressed dropped.
+	AttrSuppressedType = "suppressed_type"
+	// AttrDropped is how many events an event_suppressed counts as dropped since the one before for its type and task.
+	AttrDropped = "dropped"
+)
+
+// EventClass is how the store's write budget treats an event type (SCENARIOS SQ-22, SQ-24).
+type EventClass string
+
+// The event classes.
+const (
+	// EventClassState carries state a decision reads; the store never drops it.
+	EventClassState EventClass = "state"
+	// EventClassObservation records an observation; the store drops it over the budget.
+	EventClassObservation EventClass = "observation"
+)
+
+// The write budget of the observation class, per event type, project and task (SCENARIOS SQ-22).
+const (
+	// ObservationEventLimit is how many events of one observation type and task the store appends per window.
+	ObservationEventLimit = 120
+	// EventBudgetWindow is the sliding window of the budget, on the injected clock.
+	EventBudgetWindow = time.Minute
+)
+
+// EventClasses classifies every event type of AllEventTypes (SCENARIOS SQ-25).
+var EventClasses = map[EventType]EventClass{
+	EventTaskCreated: EventClassState, EventTaskState: EventClassState, EventRunStarted: EventClassState,
+	EventRunState: EventClassState, EventProgress: EventClassObservation, EventTokenUsage: EventClassState,
+	EventResultReported: EventClassState, EventGateVerdict: EventClassState, EventGateStarted: EventClassObservation,
+	EventQuestionAsked: EventClassState, EventQuestionAnswered: EventClassState, EventHoldSet: EventClassState,
+	EventHoldLifted: EventClassState, EventHookStarted: EventClassState, EventHookFinished: EventClassState,
+	EventHookFailed: EventClassState, EventWorkerNudged: EventClassObservation, EventPROpened: EventClassState,
+	EventMerged: EventClassState, EventMergeHeld: EventClassState, EventOwnerGo: EventClassState,
+	EventProjectPaused: EventClassState, EventProjectResumed: EventClassState, EventPauseConsumed: EventClassState,
+	EventNotified: EventClassObservation, EventNotifyFailed: EventClassObservation, EventTaskCancelled: EventClassState,
+	EventTaskResumed: EventClassState, EventTaskReleased: EventClassState, EventTaskSuperseded: EventClassState,
+	EventAutoResumed: EventClassState, EventTaskPrioritized: EventClassState, EventTaskMoved: EventClassState,
+	EventTaskExpedited: EventClassState, EventTaskEdited: EventClassState,
+	EventGateRetried: EventClassState, EventTaskMarkedDone: EventClassState, EventReviewPosted: EventClassState,
+	EventReviewFailed: EventClassState, EventReviewTimedOut: EventClassState, EventReconciled: EventClassObservation,
+	EventReconcileLoop: EventClassState, EventSuspectTest: EventClassState, EventSuspectWait: EventClassState,
+	EventWorkerStopped: EventClassState, EventQuarantined: EventClassState, EventLateResult: EventClassState,
+	EventPickFallback: EventClassState, EventAutoAnswered: EventClassState, EventAutoRefused: EventClassState,
+	EventPermissionApproved: EventClassObservation, EventPermissionAsked: EventClassState, EventReviewFinding: EventClassState,
+	EventConfigReloaded: EventClassState, EventReviewResult: EventClassState, EventWorkerDecided: EventClassState,
+	EventDecisionReviewed: EventClassState, EventArbiterRuled: EventClassState, EventScopeWidened: EventClassState,
+	EventCapacityChanged: EventClassState, EventResourceKept: EventClassState, EventDrainStarted: EventClassState,
+	EventActivityCut: EventClassState, EventMilestoneState: EventClassState, EventBreakerOpened: EventClassState,
+	EventMergeRetried: EventClassState, EventDeployWaiting: EventClassState,
+	EventForgeRateLimited: EventClassObservation, EventDeployStarted: EventClassState,
+	EventDeployFailed: EventClassState, EventDeployed: EventClassState, EventSlotWaitStarted: EventClassState,
+	EventQueueWaiting: EventClassObservation, EventClashDetected: EventClassState, EventFixDuplicate: EventClassState,
+	EventHoldPassed: EventClassState, EventPlanRequeued: EventClassState, EventOwnerIntervened: EventClassState,
+	EventNothingOffTopic: EventClassState, EventDrainEnded: EventClassState, EventRateExceeded: EventClassState,
+	EventForgeOutage: EventClassState, EventSuppressed: EventClassState, EventWorkSaved: EventClassState,
+}
+
+// Class returns the class of t; a type missing from EventClasses is an observation.
+func (t EventType) Class() EventClass {
+	if c, ok := EventClasses[t]; ok {
+		return c
+	}
+	return EventClassObservation
 }
 
 // ParseEventType reads a stored event type; an unknown value is ErrUnknownValue.

@@ -95,12 +95,28 @@ func (c *Client) ReleaseTask(ctx context.Context, task, dropAfter, reason string
 		})
 }
 
-// SetPriority calls POST /api/v1/tasks/{id}/priority with high or normal (SCENARIOS OA-20).
+// SetPriority calls POST /api/v1/tasks/{id}/priority with high, normal or low (SCENARIOS OA-20, CH-42).
 func (c *Client) SetPriority(ctx context.Context, task, priority string) (wire.Ack, error) {
 	return ack("POST /api/v1/tasks/{id}/priority", wire.PriorityRequest{Priority: priority},
 		func(ct string, b io.Reader) (*http.Response, error) {
 			return c.gen.PostTasksIdPriorityWithBody(ctx, task, ct, b)
 		})
+}
+
+// EditTask calls PATCH /api/v1/tasks/{id} with the fields to change of a queued task that never started
+// (SCENARIOS IN-7).
+func (c *Client) EditTask(ctx context.Context, task string, req wire.EditTaskRequest) (wire.EditedTask, error) {
+	var out wire.EditedTask
+	err := c.do(ctx, http.MethodPatch, "/api/v1/tasks/"+url.PathEscape(task), req, &out)
+	return out, err
+}
+
+// MoveInQueue calls POST /api/v1/tasks/{id}/move; place is before, after, top or bottom and ref the other task of a
+// before or after move (SCENARIOS OA-55).
+func (c *Client) MoveInQueue(ctx context.Context, task, place, ref string) (wire.Ack, error) {
+	var ack wire.Ack
+	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/move", wire.MoveRequest{Place: place, Ref: ref}, &ack)
+	return ack, err
 }
 
 // WidenScope calls POST /api/v1/tasks/{id}/scope with the globs to add to allowed_paths (SCENARIOS SC-3).
@@ -265,6 +281,13 @@ func (c *Client) Decisions(ctx context.Context, openOnly bool) (wire.Decisions, 
 // ConfirmDecision calls POST /api/v1/decisions/{id}/confirm.
 func (c *Client) ConfirmDecision(ctx context.Context, id string) (wire.Ack, error) {
 	return bare("POST /api/v1/decisions/{id}/confirm", func() (*http.Response, error) { return c.gen.PostDecisionsIdConfirm(ctx, id) })
+}
+
+// ConfirmDecisions calls POST /api/v1/decisions/confirm with the ids of the decisions the owner saw.
+func (c *Client) ConfirmDecisions(ctx context.Context, ids []string) (wire.ConfirmDecisionsResult, error) {
+	var res wire.ConfirmDecisionsResult
+	err := c.Post(ctx, "/api/v1/decisions/confirm", wire.ConfirmDecisionsRequest{IDs: ids}, &res)
+	return res, err
 }
 
 // OverturnDecision calls POST /api/v1/decisions/{id}/overturn with the owner's correction.

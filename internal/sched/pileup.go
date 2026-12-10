@@ -14,24 +14,28 @@ import (
 // openPRs returns the PRs the project's started, unmerged tasks hold, each with its class and, for a parked one,
 // its reason and unpark trigger (SCENARIOS CH-8).
 func (s *Scheduler) openPRs(ctx context.Context, p config.Project) ([]model.OpenPR, error) {
-	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)
+	v, err := s.view(ctx, p)
 	if err != nil {
-		return nil, fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
+		return nil, err
 	}
+	return s.openPRsOf(ctx, p, v)
+}
+
+// openPRsOf is openPRs over a view read just before.
+func (s *Scheduler) openPRsOf(ctx context.Context, p config.Project, v projectView) ([]model.OpenPR, error) {
 	var open []model.OpenPR
-	for _, t := range tasks {
+	for _, t := range v.tasks {
 		if t.State.Terminal() || t.State == model.TaskPostMerge {
 			continue
 		}
-		runs, err := s.d.Store.Runs(ctx, t.ID)
-		if err != nil {
-			return nil, fmt.Errorf("sched: read the runs of %s: %w", t.ID, err)
-		}
-		o, ok := model.HeldPR(t, runs)
+		o, ok := model.HeldPR(t, v.runs[t.ID])
 		if !ok {
 			continue
 		}
-		var hold model.Hold
+		var (
+			hold model.Hold
+			err  error
+		)
 		held := false
 		if t.State == model.TaskGating {
 			if hold, held, err = s.d.Store.MergeHold(ctx, p.Name, t.ID); err != nil {
@@ -92,13 +96,18 @@ func (s *Scheduler) fixLane(ctx context.Context, p config.Project) (map[model.Ta
 	if err != nil {
 		return nil, fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
 	}
+	return fixLaneOf(tasks), nil
+}
+
+// fixLaneOf is fixLane over tasks read just before.
+func fixLaneOf(tasks []model.Task) map[model.TaskID]bool {
 	fixes := map[model.TaskID]bool{}
 	for _, t := range tasks {
 		if t.FixLane && !t.State.Terminal() {
 			fixes[t.ID] = true
 		}
 	}
-	return fixes, nil
+	return fixes
 }
 
 // holdFixExtraSlots is the physical slots past max_parallel + fix_lane_slots that the fix task of an active ci hold may take.
@@ -265,12 +274,4 @@ func (s *Scheduler) fixLaneTask(ctx context.Context, p config.Project) (model.Ta
 		}
 	}
 	return model.Task{}, false, nil
-}
-
-// laneOrder orders two fix-lane tasks by their place in the lane's queue; any other pair ties (CH-21).
-func laneOrder(a, b model.Task) int {
-	if a.FixLaneSeq == 0 || b.FixLaneSeq == 0 {
-		return 0
-	}
-	return cmp.Compare(a.FixLaneSeq, b.FixLaneSeq)
 }

@@ -33,6 +33,10 @@ func (f *fakeIntake) Enqueue(_ context.Context, r intake.TaskRequest) (model.Tas
 		OwnerTask: true, After: r.After, AllowedPaths: r.AllowedPaths, Priority: r.Priority}, nil
 }
 
+func (f *fakeIntake) Edit(context.Context, model.TaskID, intake.EditRequest) (intake.Edited, error) {
+	return intake.Edited{}, f.err
+}
+
 func startTaskAPI(t *testing.T, in Intake) (*store.Store, *client.Client) {
 	t.Helper()
 	st := storetest.Open(t, clock.NewManual(t0))

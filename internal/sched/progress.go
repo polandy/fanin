@@ -123,6 +123,9 @@ func (s *Scheduler) reconcileAll(ctx context.Context) error {
 	if err := s.closeUnneeded(ctx, pr.questions); err != nil {
 		return err
 	}
+	if err := s.liftOrphanOutages(ctx, pr); err != nil {
+		return err
+	}
 	s.pollHeads(ctx, pr)
 	s.d.Stats.SetNoDriver(s.driverless)
 	s.reap(ctx)
@@ -159,20 +162,21 @@ func (s *Scheduler) readProgress(ctx context.Context) (progress, error) {
 	if pr.tasks, err = s.d.Store.OpenTasks(ctx); err != nil {
 		return pr, fmt.Errorf("sched: reconcile: read the open tasks: %w", err)
 	}
+	var ids []model.TaskID
 	for _, t := range pr.tasks {
-		if _, ok := s.project(t.Project); !ok {
-			continue
+		if _, ok := s.project(t.Project); ok {
+			ids = append(ids, t.ID)
 		}
-		if pr.runs[t.ID], err = s.d.Store.Runs(ctx, t.ID); err != nil {
-			return pr, fmt.Errorf("sched: reconcile: read the runs of %s: %w", t.ID, err)
-		}
+	}
+	if pr.runs, err = s.d.Store.RunsOf(ctx, ids); err != nil {
+		return pr, fmt.Errorf("sched: reconcile: read the runs of %d tasks: %w", len(ids), err)
 	}
 	armed, err := s.d.Store.ArmedTimers(ctx)
 	if err != nil {
 		return pr, fmt.Errorf("sched: reconcile: read the armed timers: %w", err)
 	}
 	for _, t := range armed {
-		if t.Kind != TimerCIHold && t.Kind != TimerBaseWatch && t.Kind != TimerAutoResume && ownTimer(t.Kind) {
+		if t.Kind != TimerCIHold && t.Kind != TimerBaseWatch && t.Kind != TimerAutoResume && t.Kind != TimerSpawnRetry && ownTimer(t.Kind) {
 			pr.timers[t.TaskID] = append(pr.timers[t.TaskID], t)
 		}
 	}
@@ -242,7 +246,7 @@ func (s *Scheduler) gapsOf(t model.Task, runs []model.Run, timers []store.Timer,
 	g.noRun = t.State == model.TaskRunning && !picking && (!live || s.paneGone(g.run.ID))
 	g.postMerge = t.State == model.TaskPostMerge && !leased && !s.prReading[t.ID]
 	g.mergeErr = s.mergeErr[t.ID] && !g.noGate && s.idleGating(t, kept, leased)
-	g.unasked = !asked && (t.State == model.TaskQueued || slices.Contains(stopStates, t.State))
+	g.unasked = !asked && !s.saving[t.ID] && (t.State == model.TaskQueued || slices.Contains(stopStates, t.State))
 	return g
 }
 

@@ -232,3 +232,62 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Then: a `feature-map` row warns for each feature file whose `paths` match no file on the base branch (a stale
   map); a map that cannot be read or parsed is a FAIL; a project without `verify_run` has no row.
 - Source: issue #176. Test: `internal/doctor/verifyrun_test.go`. Mark: CHANGES (new).
+
+**VF-45**
+- Given: a verify run of a project whose skill drives the app through its own helper scripts.
+- Then: the headless run gets the evidence directory as `--add-dir`, `--permission-mode acceptEdits`, allowed rules for
+  `bash .claude/skills/<skill>/*` and for running those scripts directly (relative and absolute), and the bans as
+  `--disallowedTools` (`rm`, `gh`, `sudo`, `kill`, git writes); the answer's `permission_denials` are read.
+- Source: owner task fanin-793. Test: `internal/verify/agent_test.go`, `internal/runtime/headless/headless_test.go`. Mark: CHANGES (new).
+
+**VF-46**
+- Given: a verify run that ends `skill_broken` or without a verdict while a call was denied (a `permission_denials`
+  entry or "requires approval" in the answer or the reasons).
+- Then: it is `ErrPermissionDenied`, a fanin config error naming the denied call: no status, no maintenance task, no
+  retry; the owner is asked once with a stop hold on the project. A run that still ended pass or fail keeps its verdict.
+- Source: owner task fanin-793. Test: `internal/verify/agent_test.go`, `internal/sched/verify_test.go`. Mark: CHANGES (new).
+
+**VF-47**
+- Given: a verify run whose skill calls its helpers below `.claude/skills/<skill>/` (any depth), with or without a
+  leading `cd <worktree> &&`, by relative or absolute path, through `bash` or directly.
+- Then: claude's Bash rule check (compound commands split, `cd` into the worktree read-only, `*` across `/`) allows
+  every such call and still refuses `cd <worktree> && git push` and the other bans. claude never allows a call past a
+  `VAR=value` prefix or an `export`, so fanin sets `EVIDENCE_DIR` to the evidence directory in the run's environment,
+  and the prompt says: the directory is already the worktree, helpers by relative path without cd, no assignment or
+  export, absolute evidence paths in redirects.
+- Source: owner task fanin-795. Test: `internal/verify/permissions_test.go`. Mark: CHANGES (new).
+
+**VF-48**
+- Given: a verify run refused a call.
+- Then: the error, the stop hold's reason and the log keep each refused call whole up to 500 characters; a hold
+  reason keeps up to 2000 characters (other free-text fields stay at 400).
+- Source: owner task fanin-795. Test: `internal/verify/permissions_test.go`, `internal/store/hold_test.go`. Mark: CHANGES (new).
+
+**VF-49**
+- Given: a verify run whose first attempt wrote `verify.json` (a failure, a `skill_broken` question, the owner's
+  "retry gate") and a retry on the same head.
+- Then: each attempt writes `runs/<run>/evidence/<n>/` (n = 1, 2, ...), a fresh directory; an earlier attempt's
+  evidence is never reused or deleted and stays listed and served (`?attempt=<n>` on the file URL).
+- Source: owner task fanin-794. Test: `cmd/fanind/verifyrun_test.go`, `internal/api/evidence_route_test.go`. Mark: CHANGES (new).
+
+**VF-50**
+- Given: a verify run that ends `ErrStale` (its evidence directory already held a verdict or manifest).
+- Then: it is fanin's fault, not the gate's: one error line, no count toward the VF-30 attempts, no owner question,
+  no stop hold; the next gate tick runs a fresh attempt.
+- Source: owner task fanin-794. Test: `internal/sched/verify_test.go`. Mark: CHANGES (new).
+
+**VF-51**
+- Given: two PRs of one project at the gate; the second one's verify finds the project's verify lock
+  (`verify:<project>`) held by the first one's run, on every attempt.
+- Then: `ErrRunBusy` is no verify result: one info line, no count toward the VF-30 attempts, no owner question, no
+  stop hold. The task waits; the end of the project's running verify re-gates it at once, the `gate_retry` armed
+  before the run (60 s) is the fallback for a lock held outside this scheduler.
+- Source: owner task fanin-796. Test: `internal/sched/verify_test.go`. Mark: CHANGES (new).
+
+**VF-52**
+- Given: a verify run wrote a valid `pass` and an `evidence.json` that also lists `pids.txt`, `verify.json` or
+  `evidence.json`; or one that lists a path outside the evidence directory (`../x`).
+- Then: the fanin files are skipped (one debug line each), the rest is checked strictly and the verdict stands; the
+  outside path is `ErrUnreadable` and the message says the path is outside the evidence directory. The prompt says to
+  list only saved evidence files, never those three.
+- Source: owner task fanin-798. Test: `internal/verify/agent_test.go`. Mark: CHANGES (new).

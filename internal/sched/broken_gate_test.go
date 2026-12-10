@@ -20,7 +20,7 @@ const unpostedCheck = "deploy"
 func brokenGateConfig() config.Config {
 	cfg := mergeConfig()
 	cfg.Projects[0].Gate = config.Gate{GitHub: config.GitHubGate{WatchTimeout: config.Duration(30 * time.Minute),
-		MaxWaits: 1, MaxWatchFailures: 1, RequiredWait: config.Duration(15 * time.Minute)}}
+		MaxWaits: 1, RequiredWait: config.Duration(15 * time.Minute)}}
 	gamma := cfg.Projects[0]
 	gamma.Name, gamma.Path = projGamma, pathGamma
 	cfg.Projects = append(cfg.Projects, gamma)

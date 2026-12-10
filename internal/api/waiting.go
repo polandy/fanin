@@ -7,11 +7,11 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// waitFacts is what setWaiting reads besides the snapshot: the open tasks, the done ones, the pile-up and hold
+// waitFacts is what setWaiting reads besides the snapshot: the open tasks, the ids of the done ones they wait on, the pile-up and hold
 // skips of the queued tasks, the open questions and the tasks that have a run.
 type waitFacts struct {
 	tasks     []model.Task
-	done      []model.Task
+	done      map[model.TaskID]bool
 	skips     map[string]model.Skip
 	questions []model.OwnerQuestion
 	started   map[model.TaskID]bool
@@ -24,10 +24,7 @@ func setWaiting(snap *wire.Snapshot, f waitFacts) {
 	for _, t := range f.tasks {
 		open[t.ID] = t
 	}
-	done := make(map[model.TaskID]bool, len(f.done))
-	for _, t := range f.done {
-		done[t.ID] = true
-	}
+	done := f.done
 	asked := map[model.TaskID]bool{}
 	for _, q := range f.questions {
 		asked[model.TaskID(q.TaskID)] = true
@@ -52,7 +49,7 @@ func setWaiting(snap *wire.Snapshot, f waitFacts) {
 			Slots: p.SlotsUsed, MaxParallel: p.MaxParallel, ActiveLimit: cmp.Or(p.MaxActivePRs, model.DefaultMaxActivePRs)}
 		w, waits := model.WaitingOf(t, in)
 		if waits {
-			snap.Tasks[i].Waiting = &wire.Waiting{Kind: string(w.Kind), Short: w.Short, Text: w.Text, Root: string(w.Root)}
+			snap.Tasks[i].Waiting = &wire.Waiting{Kind: string(w.Kind), WaitKind: string(w.Class), Short: w.Short, Text: w.Text, Root: string(w.Root)}
 		}
 		if !openAfterOf(t, done) {
 			if waits {

@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
+
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/forge/github"
 	"github.com/polandy/fanin/internal/runtime/testutil"
@@ -153,15 +155,26 @@ func TestFailedLog(t *testing.T) {
 var _ forge.FailLogs = (*github.Client)(nil)
 
 func TestRuns(t *testing.T) {
-	argv := []string{"gh", verbRun, verbList, flagRepo, repo, flagCommit, headSHA, flagLimit, "20", flagJSON, "status,updatedAt"}
+	argv := []string{"gh", verbRun, verbList, flagRepo, repo, flagCommit, headSHA, flagLimit, "20", flagJSON, "status,updatedAt,conclusion,databaseId"}
 	t.Run("GH-29_a_queued_run_is_active_and_the_newest_update_counts", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(argv, testutil.Reply{Stdout: `[{"status":"completed","updatedAt":"2026-11-25T10:05:00Z"},` +
 			`{"status":"queued","updatedAt":"2026-11-25T10:00:00Z"}]`})
 		got, err := c.Runs(context.Background(), repo, headSHA)
 		want := forge.RunState{Active: true, LastActivity: start.Add(5 * time.Minute)}
-		if err != nil || got != want {
-			t.Fatalf("Runs = %+v, %v; want %+v", got, err, want)
+		if diff := cmp.Diff(want, got); err != nil || diff != "" {
+			t.Fatalf("Runs (-want +got):\n%s err %v", diff, err)
+		}
+	})
+	t.Run("GH-56_completed_runs_that_ended_in_startup_failure_are_named", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(argv, testutil.Reply{Stdout: `[{"status":"completed","conclusion":"startup_failure","databaseId":7,` +
+			`"updatedAt":"2026-11-25T10:00:00Z"},{"status":"completed","conclusion":"failure","databaseId":8,` +
+			`"updatedAt":"2026-11-25T10:00:00Z"}]`})
+		got, err := c.Runs(context.Background(), repo, headSHA)
+		want := forge.RunState{LastActivity: start, StartupFailed: []int64{7}}
+		if diff := cmp.Diff(want, got); err != nil || diff != "" {
+			t.Fatalf("Runs (-want +got):\n%s err %v", diff, err)
 		}
 	})
 	t.Run("GH-29_only_completed_runs_are_not_active", func(t *testing.T) {
@@ -189,4 +202,22 @@ func TestRuns(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRerun(t *testing.T) {
+	argv := []string{"gh", verbRun, "rerun", "4711", flagRepo, repo}
+	t.Run("GH-56_a_startup_failure_run_is_rerun_whole", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(argv, testutil.Reply{})
+		if err := c.Rerun(context.Background(), repo, runID); err != nil {
+			t.Fatalf("Rerun: %v", err)
+		}
+	})
+	t.Run("GH-56_a_failed_rerun_is_an_error", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(argv, testutil.Reply{ExitCode: 1, Stderr: netStderr})
+		if err := c.Rerun(context.Background(), repo, runID); !errors.Is(err, forge.ErrNetwork) {
+			t.Fatalf("Rerun err = %v; want forge.ErrNetwork", err)
+		}
+	})
 }

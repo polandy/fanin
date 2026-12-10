@@ -46,6 +46,7 @@ func TestStalledLoop(t *testing.T) {
 		h := stalledRig(t)
 		h.clk.Advance(stallLimit)
 		h.until(func() bool { return len(h.stallQuestions()) == 1 })
+		h.quiet()
 		q := h.stallQuestions()[0]
 		if q.TaskID != "a2" || q.Project != projAlpha || !strings.Contains(q.Question, "a1") ||
 			!strings.Contains(q.Question, "#7") || q.Recommended < 0 || q.Recommended >= len(q.Options) {

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/polandy/fanin/internal/clash"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
@@ -47,6 +48,9 @@ func (f *forges) For(ctx context.Context, p config.Project, pr int) (gate.Reader
 	}
 	if p.Quality != nil {
 		t.GuardPaths = p.Quality.GuardPaths
+	}
+	if t.Series, err = clash.ParseSeries(p.ClashSeries); err != nil {
+		return nil, gate.Target{}, err
 	}
 	if kind == forge.KindGitea {
 		t.Mirror = f.mirrors.For(p)

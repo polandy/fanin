@@ -249,7 +249,7 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Then: the question stays open for the owner, no answer and no `auto_answered` event is recorded, and the
   scheduler does not offer it again; the refusal is logged, and for a non-retryable question `auto_refused` is
   recorded once. The recommendation of a non-retryable question is `cancel`, never `resume` or `retry gate`, so a
-  task is never run again with the same input. A routine retryable question in the same pass is still answered.
+  task is never run again with the same input; OA-54 names the two exceptions, which recommend `resume`. A routine retryable question in the same pass is still answered.
   Every `askOwner` site sets the flag (a table test over the sites asserts it).
 - Source: owner addition 2026-12-02, extended by the owner 2026-12-06. Test: `internal/owner/auto_test.go`,
   `internal/sched/auto_answer_test.go`, `internal/sched/ask_retryable_test.go`. Mark: CHANGES.
@@ -481,3 +481,46 @@ These scenarios cover how owner answers reach workers and what the owner session
   another open question as a side effect. With exactly one open question the answer needs no ID, as before.
 - Source: owner, a Deny for a permission prompt landed as "Changes needed" on a mockup approval. Test:
   `internal/owner/answer_multi_test.go` (`TestOA53...`), `internal/api/owner_routes_test.go`. Mark: CHANGES.
+
+**OA-54**
+- Given: a `stuck` question whose cause no retry helps (`Retryable` false), for a task that open tasks wait on
+  (`after`, also through another waiter), or for a task whose newest answered question is a `blocker` question the
+  owner answered `Accept as it is`.
+- Then: the question recommends `resume` (or `retry gate` where OA-13 offers it), never `cancel`: canceling would
+  strand the waiters, and the owner has just ruled the PR acceptable. The question stays non-retryable, so the auto
+  answer (OA-25) still leaves it to the owner. Without waiters and without such an answer the recommendation stays
+  `cancel`.
+- Source: owner task fanin-729 (a mockup with a review blocker the owner accepted was parked and the stuck question
+  recommended `cancel` although four open tasks waited on it). Test: `internal/owner/stuck_test.go`
+  (`TestStuckRecommendation`), `internal/sched/stuck_test.go`. Mark: CHANGES.
+
+**OA-55**
+- Given: queued or paused tasks of one project.
+- Then: `fanin task move <task> --before <t2> | --after <t2> | --top | --bottom` (CLI, `POST /api/v1/tasks/{id}/move`,
+  owner token needed) sets the task's rank to the midpoint between its new neighbours among the project's queued and
+  paused tasks, and logs `task_moved` (detail `moved by the owner: before t2`). When no gap is left, the project's
+  ranks are renumbered `RankGap` apart in one store transaction; a write error mid-renumber leaves the old order
+  intact. An unknown task or reference is 404, a task or reference that is not queued or paused and a move across
+  projects are 409, a missing or unknown placement and a move relative to itself are 400, a missing token is 401.
+  Dependencies (`--after`) are not touched.
+- Source: owner task fanin-402 (2026-12-07). Test: `internal/owner/move_test.go`, `internal/store/rank_test.go`,
+  `internal/api/move_route_test.go`, `cmd/fanin/cmd_task_move_test.go`. Mark: CHANGES (new).
+
+**OA-56**
+- Given: open, resolved and unknown decision ids sent together to `ConfirmDecisions`, `POST /api/v1/decisions/confirm`
+  (owner token) or `fanin decision confirm --all [--project P]`.
+- Then: exactly the named open decisions are confirmed, one `decision_reviewed` each and none for the rest; the answer
+  has one item per id in request order, `confirmed`, `resolved` (409 per item), `not_found` or `error`, plus counts. A
+  decision recorded after the list is never confirmed. A store error on one decision is that item's `error` (it stays
+  open) and the others still go through; the CLI exits 1 then. An empty list or body is 400, a missing token 401; the
+  CLI with nothing open says so and exits 0.
+- Source: owner task fanin-773 (2026-12-08). Test: `internal/owner/decision_test.go`,
+  `internal/api/decision_routes_test.go`, `cmd/fanin/cmd_decision_test.go`. Mark: CHANGES (new).
+
+**OA-57**
+- Given: open worker decisions in the Decisions view, on the desktop and on the phone.
+- Then: "Accept all (n)" above the list, with the line that owner questions stay one by one, opens a confirmation that
+  states the count and the projects; Accept sends exactly the ids shown when the button was pressed, a decision that
+  arrives meanwhile stays open, Cancel sends nothing. The list empties, the badge drops and a toast names the
+  confirmed, already resolved and failed counts; a failed one is also shown as a notice.
+- Source: owner task fanin-773 (2026-12-08). Test: `scripts/render/accept-all.test.js`. Mark: CHANGES (new).

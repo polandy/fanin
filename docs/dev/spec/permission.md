@@ -1,7 +1,7 @@
 # Permission allowlist
 
 A worker's permission prompts are answered by a per-project allowlist; every other prompt is an owner question
-(SCENARIOS PM-1 to PM-6). Approval stays the owner's: nothing outside the list is approved on its own.
+(SCENARIOS PM-1 to PM-8). Approval stays the owner's: nothing outside the list is approved on its own.
 
 ## Config
 
@@ -21,17 +21,24 @@ calls it does not, and those that the allowlist missed.
 `report.Service.Hook` routes the `permission` signal to `permission.Service.Decide`:
 
 1. A call that an entry covers (`allowrule.Rule.Match`) is approved and logged as `permission_approved` (`Tool: input`).
-2. Any other call asks one owner question of kind `permission` (options Allow, Deny; Deny recommended) with the exact
+2. Any other call first records `permission_asked` (`Tool: input`; one per dialog, so the rate per task is countable), then asks one owner question of kind `permission` (options Allow, Deny; Deny recommended) with the exact
    command or path, and waits. The same call asked twice waits on the open question.
 3. `Allow` approves; any other answer denies with a reason. If fanin or the pane closes the question (the run ended),
    the hook answers nothing and the worker's own dialog decides.
 
 An unreadable store or token is an error, never a verdict (fail closed): the hook exits 1 and Claude shows its dialog.
 
+## Scratch work
+
+The worker prompt (`parts/worker-scratch.md`) tells a worker never to chain `rm` or `cd`, to extract archives into
+`mktemp -d -p <scratchpad>` and never to `rm -rf`. `Decide` approves exactly `mktemp -d -p <scratchpad>` and `unzip [-q] -d <scratchpad dir> <file>.zip`
+(`allowrule.Scratch`, a fixed regexp per form, a `..` word never matches). They are not in `permissions.allow`: Claude
+matches that list itself and its `*` spans `..`. Nothing that deletes is approved.
+
 ## Matching
 
 Same words as Claude's rules, stricter. A Bash pattern never matches a command with `;&|<>$`, a backtick, a newline,
-parentheses or braces, so a chain cannot hide behind an allowed prefix. A path with a `..` segment never matches.
+parentheses or braces, so a chain cannot hide behind an allowed prefix. A Bash command or path with a `..` segment never matches.
 `Bash(x:*)` is a word-boundary prefix; otherwise `*` matches any run of characters.
 
 ## Not covered

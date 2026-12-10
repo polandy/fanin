@@ -192,3 +192,9 @@ again, no second worker is started, no second run exists.
   - Each retry is a `merge_retried` event with `attempt` and `reason=store_error` and counts in
     `fanin_merge_retries_total{reason}`; after the last attempt the merge is a failed step as before (WD-25).
 - Source: arch review E04. Test: `internal/sched/merge_retry_test.go`. Mark: NEW.
+
+**RP-28**
+- Given: fanind stops (ctx cancelled) while the loop runs a posted answer, a drain or a step.
+- Then: `Run` returns nil before its next step; no step, flush or wake runs on the cancelled ctx, so a stop never
+  turns into failed store calls.
+- Source: fanin-758 (coverage that moved between runs). Test: `internal/sched/stop_test.go`. Mark: NEW.

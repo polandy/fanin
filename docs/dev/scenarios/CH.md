@@ -38,7 +38,7 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   CI-hold-on-foreign-red rule.
 
 **CH-6**
-- Given: a task has a priority, `high` or `normal` (the default): `fanin task add --priority high`, the
+- Given: a task has a priority, `high`, `normal` (the default) or `low` (CH-42): `fanin task add --priority high`, the
   `priority` field of `POST /api/v1/tasks`. The tasks a plan queues take the plan task's priority.
 - Then: the scheduler starts the ready tasks of a project high first, then owner tasks, then the oldest. A task
   with `--after` stays queued until its waits are done, whatever its priority. An unknown priority is refused
@@ -245,8 +245,8 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Source: owner addition 2026-12-06. Test: `internal/clash/clash_test.go`. Mark: CHANGES (new).
 
 **CH-31**
-- Given: a project with `clash_series`, regexes with one capture group for the number (default `adr/(\d{4})-`), and
-  two open PRs that add files with the same number in one series.
+- Given: a project with `clash_series`, regexes with one capture group for the number (default `adr/(\d{4})-` and
+  `migrations/(\d{4})_`), and two open PRs that add files with the same number in one series.
 - Then: that is a clash; different numbers are none. A pattern without exactly one capture group or that does not
   compile is a config error naming the key and the pattern.
 - Source: owner addition 2026-12-06 (two ADRs with number 0007). Test: `internal/clash/clash_test.go`.
@@ -337,3 +337,17 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   overlapping task. A PR that is no longer active drops its entry.
 - Source: owner task fanin-692 (2026-12-07; a hung `gh pr view` blocked the loop for minutes and `fanin config
   reload` with it). Test: `internal/sched/overlap_test.go`. Mark: CHANGES (new).
+
+**CH-42**
+- Given: tasks of one project with priority `high`, `normal` or `low` and a `tasks.rank`, a sparse integer within the
+  project. A new task gets the project's highest rank plus `model.RankGap` (1024); migration 0063 gives the existing
+  tasks ranks in their old order (oldest first, spaced by the gap).
+- Then: the ready tasks of a project start by priority (high, normal, low), then tasks that continue an open PR,
+  then the existing milestone, owner-task, overlap and fix-lane keys, then rank, then task ID, so duplicate ranks
+  resolve by ID. Priority and rank only order the queue: `max_parallel`, the PR limits and holds still apply, and a
+  task with `--after` stays queued until its waits are done whatever its rank. The board and the snapshot list per
+  project the first 5 queued tasks in this order (`board[].queue`; one comparator, `model.CompareHead`, `CompareLane`,
+  `CompareRank`, serves both, but the board cannot see the overlap with an active PR that the scheduler ranks after the owner-task key) with priority, 1-based position, rank and, for a
+  task that cannot start, its reason ("waits on X").
+- Source: owner task fanin-402 (2026-12-07). Test: `internal/sched/rank_test.go`, `internal/store/rank_test.go`,
+  `internal/api/move_route_test.go`. Mark: CHANGES (new).

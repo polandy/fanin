@@ -92,6 +92,16 @@ echo "package store" > "$tmp/w/internal/store/s.go"
 expect pass "coverage skips a package without code" bash -c "cd '$tmp/w' && '$PWD/scripts/check-coverage.sh' '$tmp/cover.out' 90 internal/hook"
 expect fail "coverage rejects a package with code but no tests" bash -c "cd '$tmp/w' && '$PWD/scripts/check-coverage.sh' '$tmp/cover.out' 90 internal/store"
 
+# check-coverage-stable
+sed 's/a.go:3.1,4.2 2 0/a.go:3.1,4.2 2 3/' "$tmp/cover.out" > "$tmp/cover2.out"
+sed 's/b.go:1.1,2.2 5 0/b.go:1.1,2.2 5 7/' "$tmp/cover.out" > "$tmp/cover3.out"
+expect pass "coverage-stable accepts the same profile twice" scripts/check-coverage-stable.sh "$tmp/cover.out" "$tmp/cover.out" internal/gate
+expect fail "coverage-stable rejects a block covered in one run only" scripts/check-coverage-stable.sh "$tmp/cover.out" "$tmp/cover2.out" internal/gate
+expect pass "coverage-stable ignores another package's blocks" scripts/check-coverage-stable.sh "$tmp/cover.out" "$tmp/cover3.out" internal/gate
+expect fail "coverage-stable rejects the same count over other blocks" bash -c "sed 's/a.go:3.1,4.2 2 0/a.go:3.1,4.2 8 1/; s/a.go:1.1,2.2 8 1/a.go:1.1,2.2 8 0/' '$tmp/cover.out' > '$tmp/cover4.out' && scripts/check-coverage-stable.sh '$tmp/cover.out' '$tmp/cover4.out' internal/gate"
+expect error "coverage-stable errors on a missing profile" scripts/check-coverage-stable.sh "$tmp/cover.out" "$tmp/none.out" internal/gate
+expect error "coverage-stable errors on a package without statements" scripts/check-coverage-stable.sh "$tmp/cover.out" "$tmp/cover.out" internal/hook
+
 # check-docs-links
 expect pass "docs-links accepts links outside docs/dev" scripts/check-docs-links.sh scripts/testdata/docs-good
 expect fail "docs-links rejects a link into docs/dev" scripts/check-docs-links.sh scripts/testdata/docs-bad
@@ -159,10 +169,10 @@ tpcheck() { SKILLS_ALLOWLIST=$allow SKILLS_THIRD_PARTY=$1 scripts/check-skills.s
 expect pass "skills intake accepts a vendored original at a full sha with a licence" tpcheck "$tmp/tp-good"
 expect fail "skills intake rejects a vendored original without a licence" tpcheck "$tmp/tp-nolic"
 expect fail "skills intake rejects a vendored original under a short sha" tpcheck "$tmp/tp-short"
-# check-gen (AC-7): the committed client follows the spec; a spec edit without make gen fails.
-expect pass "AC-7 gen-check passes on the repo tree" scripts/check-gen.sh
+# check-gen (AC-11): the committed client follows the spec; a spec edit without make gen fails.
+expect pass "AC-11 gen-check passes on the repo tree" scripts/check-gen.sh
 sed 's|^  /api/v1/health:|  /api/v1/gen-probe:\n    get:\n      operationId: getGenProbe\n      x-fanin-auth: public\n      responses:\n        "200": {description: ok}\n&|' docs/dev/openapi.yaml > "$tmp/spec-edited.yaml"
-expect fail "AC-7 gen-check rejects a spec edited without make gen" scripts/check-gen.sh "$tmp/spec-edited.yaml"
+expect fail "AC-11 gen-check rejects a spec edited without make gen" scripts/check-gen.sh "$tmp/spec-edited.yaml"
 # check-api-breaking: a throwaway repo whose base commit holds the spec; each case rewrites it in the work tree.
 root=$PWD
 api="$tmp/api"
@@ -291,5 +301,21 @@ printf 'x\n' >> "$tmp/cs-up/settings.base.json"
 expect fail "claude-shared check rejects a source that differs from upstream" env CLAUDE_SHARED_UPSTREAM="$tmp/cs-up" scripts/claude-shared.sh check $cs/source $cs/overlay $cs/good
 expect pass "claude-shared check accepts a source equal to upstream" env CLAUDE_SHARED_UPSTREAM=$cs/source scripts/claude-shared.sh check $cs/source $cs/overlay $cs/good
 expect pass "claude-shared check passes on the repo tree" scripts/claude-shared.sh check shared/claude .claude/overlay .claude
+
+# test-shards
+sh=./scripts/testdata/shards
+expect pass "test-shards check accepts a package split in two" scripts/test-shards.sh check $sh 2
+expect pass "test-shards check accepts more shards than tests" scripts/test-shards.sh check $sh 8
+expect error "test-shards check errors on zero shards" scripts/test-shards.sh check $sh 0
+expect error "test-shards check errors on a directory without Go files" scripts/test-shards.sh check ./scripts/testdata 2
+[ "$(scripts/test-shards.sh regex $sh 2 0)" = '^(TestA|TestC|TestE)$' ] && r=pass || r=fail
+expect pass "test-shards regex takes every second test" test "$r" = pass
+mkdir -p "$tmp/bin"
+cat > "$tmp/bin/go" <<'FAKE'
+#!/bin/sh
+if [ "$3" = ".*" ]; then printf 'TestA\nTestB\nok  x 0s\n'; else printf 'TestA\nok  x 0s\n'; fi
+FAKE
+chmod +x "$tmp/bin/go"
+expect fail "test-shards check rejects shards that miss a test" env PATH="$tmp/bin:$PATH" scripts/test-shards.sh check $sh 1
 
 [ "$failures" -eq 0 ]

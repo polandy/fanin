@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 )
@@ -32,7 +33,7 @@ func handle(project string, run model.Run) runtime.RunHandle {
 
 // ownTimer reports whether the scheduler arms and fires timers of kind.
 func ownTimer(kind string) bool {
-	return kind == TimerStall || kind == TimerTimeout || kind == TimerAwait || kind == TimerCIHold || kind == TimerBaseWatch || kind == TimerHeadRetry || kind == TimerAutoResume || gateTimer(kind)
+	return kind == TimerStall || kind == TimerTimeout || kind == TimerAwait || kind == TimerCIHold || kind == TimerBaseWatch || kind == TimerHeadRetry || kind == TimerAutoResume || kind == TimerForgeOutage || kind == TimerSpawnRetry || gateTimer(kind)
 }
 
 // hasAnyPrefix reports whether s starts with one of prefixes.
@@ -43,4 +44,10 @@ func hasAnyPrefix(s string, prefixes []string) bool {
 		}
 	}
 	return false
+}
+
+// gateTimer reports whether kind is a timer the gate arms.
+func gateTimer(kind string) bool {
+	return kind == gate.TimerRetry || kind == gate.TimerWait || kind == gate.TimerSettle || kind == gate.TimerPoll ||
+		kind == TimerForgeOutage
 }

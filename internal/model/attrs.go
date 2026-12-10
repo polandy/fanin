@@ -20,7 +20,7 @@ type Attrs map[string]string
 const (
 	// AttrVerdict is the verdict of a gate_verdict (green or red) or a review_result.
 	AttrVerdict = "verdict"
-	// AttrReason is the reason of a red gate_verdict, a stall or a rollover.
+	// AttrReason is the reason of a red gate_verdict, a stall, a rollover or a task_state paused at its run limit.
 	AttrReason = "reason"
 	// AttrRound is the review round of a review_result, counted from 1.
 	AttrRound = "round"
@@ -79,6 +79,8 @@ const (
 	AttrSinceMergeS = "since_merge_s"
 	// AttrAttempt is the attempt of a merge_retried, counted from 1.
 	AttrAttempt = "attempt"
+	// AttrCommits is how many commits past the base a work_saved found.
+	AttrCommits = "commits"
 )
 
 // AttrTrue is the value of a flag attr.
@@ -239,35 +241,6 @@ func (b AnsweredBy) Answerer() Answerer {
 	return AnswererAuto
 }
 
-// DeployWait is what a self-deploy waits on (SCENARIOS DP-9).
-type DeployWait string
-
-// The self-deploy waits.
-const (
-	WaitNone      DeployWait = "none"
-	WaitMerge     DeployWait = "merge"
-	WaitPostMerge DeployWait = "post_merge"
-	WaitActivity  DeployWait = "activity"
-	WaitSpawn     DeployWait = "spawn"
-	// WaitBuild is a drain with nothing in flight: the deploy builds and restarts.
-	WaitBuild DeployWait = "build"
-	WaitRetry DeployWait = "retry"
-)
-
-// AllDeployWaits lists every DeployWait.
-var AllDeployWaits = []DeployWait{WaitNone, WaitMerge, WaitPostMerge, WaitActivity, WaitSpawn, WaitBuild, WaitRetry}
-
-// DeployFailure says why a self-deploy failed (SCENARIOS DP-10, DP-11).
-type DeployFailure string
-
-// The self-deploy failures.
-const (
-	// FailCommand is a deploy command that failed to run.
-	FailCommand DeployFailure = "command"
-	// FailNotRestarted is a deploy that ended or stayed blocked without restarting fanind.
-	FailNotRestarted DeployFailure = "not_restarted"
-)
-
 // attrSpec is what one attrs key accepts: a fixed list of values, or any positive integer, or any non-empty text.
 type attrSpec struct {
 	values  []string
@@ -317,17 +290,19 @@ var (
 var attrSchema = map[EventType]map[string]attrSpec{
 	EventGateVerdict: {AttrVerdict: verdictSpec, AttrReason: valueSet(AllGateReasons),
 		AttrReady: {values: []string{AttrTrue}}, AttrPR: {integer: true}, AttrSummary: {}},
-	EventHoldSet:         holdSpec,
-	EventHoldLifted:      holdSpec,
-	EventProgress:        {AttrVerifyStep: {}, AttrVerifyOutcome: {}},
-	EventReviewResult:    {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}},
-	EventMerged:          {AttrHead: {}},
-	EventWorkerNudged:    {AttrKind: valueSet(AllNudgeKinds)},
-	EventRunState:        {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates)},
-	EventTaskState:       {AttrRetryable: {values: []string{AttrTrue}}, AttrResume: {values: []string{AttrTrue}}},
-	EventQueueWaiting:    {AttrKind: valueSet(AllWaitKinds)},
+	EventHoldSet:      holdSpec,
+	EventHoldLifted:   holdSpec,
+	EventProgress:     {AttrVerifyStep: {}, AttrVerifyOutcome: {}},
+	EventReviewResult: {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}},
+	EventMerged:       {AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}},
+	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds)},
+	EventRunState:     {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates)},
+	EventTaskState: {AttrRetryable: {values: []string{AttrTrue}}, AttrResume: {values: []string{AttrTrue}},
+		AttrReason: valueSet(AllRolloverReasons)},
+	EventQueueWaiting: {AttrKind: valueSet(AllWaitKinds)}, EventSuppressed: {AttrSuppressedType: {}, AttrDropped: {integer: true}},
 	EventOwnerIntervened: {AttrKind: {values: AllInterventionKinds}},
-	EventMergeRetried:    {AttrAttempt: {integer: true}, AttrReason: valueSet(AllMergeRetryReasons)},
+	EventWorkSaved:       {AttrCommits: countSpec}, EventTaskResumed: {AttrKind: {values: []string{ResumeShip}}},
+	EventMergeRetried: {AttrAttempt: {integer: true}, AttrReason: valueSet(AllMergeRetryReasons)},
 	EventCapacityChanged: {AttrHost: {}, AttrSlots: {integer: true, zero: true},
 		AttrReachable: {values: []string{"true", "false"}}},
 	EventMilestoneState: {AttrMilestone: {}, AttrMilestoneState: valueSet(AllMilestoneStates)},
