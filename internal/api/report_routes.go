@@ -34,9 +34,17 @@ type Reports interface {
 
 func init() { RegisterBuiltin(registerReport) }
 
+// reportBodyLimit gives the report route, the only one with attachments, its larger cap.
+func reportBodyLimit(pattern string) int64 {
+	if pattern == "POST /api/v1/runs/{id}/report" {
+		return MaxReportBodyBytes
+	}
+	return 0
+}
+
 func registerReport(r *Registry) {
 	answer := func(pattern string, fn func(s *Server, r *http.Request, token string) (any, error)) {
-		r.Add(Route{Pattern: pattern, Auth: AuthRun, Handler: func(s *Server) http.Handler {
+		r.Add(Route{Pattern: pattern, Auth: AuthRun, MaxBody: reportBodyLimit(pattern), Handler: func(s *Server) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if s.cfg.Reports == nil {
 					WriteError(w, http.StatusInternalServerError, wire.CodeInternal,
@@ -144,7 +152,7 @@ func writeReportError(s *Server, w http.ResponseWriter, r *http.Request, err err
 	switch {
 	case errors.As(err, &tooLarge):
 		WriteError(w, http.StatusRequestEntityTooLarge, wire.CodeTooLarge,
-			fmt.Sprintf("the body is over %d bytes; send a shorter report", MaxBodyBytes))
+			fmt.Sprintf("the body is over %d bytes; send a shorter report", tooLarge.Limit))
 	case errors.As(err, &badBody), errors.Is(err, model.ErrInvalidResult), errors.Is(err, model.ErrUnknownValue),
 		errors.Is(err, model.ErrInvalidUsage), errors.Is(err, report.ErrCommitRefused):
 		WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())

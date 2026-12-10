@@ -63,6 +63,9 @@ store_budget:                       # optional; the database size alarm
   size_mb: 500                      # database file budget in MiB (default 500)
   wal_mb: 64                        # WAL budget in MiB (default 64)
   growth_per_day_mb: 50             # growth of file and WAL per day in MiB (default 50)
+api:                                # optional; bounds of the event streams and waits
+  max_streams: 32                   # SSE streams and fanin wait calls open at once (default 32)
+  stream_write_timeout: 30s         # a client that takes no data this long is cut off (default 30s)
 defaults:                           # project settings every project inherits
   review_skill: /pr-review
 metrics:                            # optional
@@ -95,6 +98,13 @@ fanind measures the file, the WAL and the growth per day; one passing its budget
 notify channel and makes `GET /api/v1/health` answer `degraded` with the number. The notice repeats at most once a
 day. Each value is a whole number of MiB, at least 1. Restart `fanind` after a change. What to do on the alarm:
 [Database size](operation.md#database-size).
+
+`api` bounds the long-lived connections of the API: the event streams of the web UI and `fanin events`, and the
+long polls of `fanin wait`. At most `max_streams` (default 32, at least 1) are open at once; the next one gets 503
+with `Retry-After: 5` and a message naming `api.max_streams`, and `fanin wait` retries it. Each write to such a
+connection must finish within `stream_write_timeout` (default `30s`), so a client that stops reading is cut off and
+frees its slot. `/metrics` shows `fanin_api_streams_open` and `fanin_api_streams_refused_total`. Restart `fanind`
+after a change.
 
 `drain_timeout` (default `40m`) bounds how long a stop of `fanind` waits for its reviews, gate reads, hooks and
 verify runs in flight before it cuts them (see [Stopping and draining](operation.md#stopping-and-draining)). It
@@ -664,7 +674,7 @@ config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model
 |---|---|
 | at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `budgets`, `merge`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `scope_auto_widen`, `gate`, `quality`, `permissions`, `color` |
 | for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_run`, `explore`), `todo_file`, `worktree_dir`, `instructions` |
-| after a restart only | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `drain_timeout`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml`, `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
+| after a restart only | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `drain_timeout`, `api`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml`, `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
 
 A raised `max_parallel` starts queued tasks on the next scheduler step. A lowered one stops no running worker;
 no new one starts until the running ones are below the new limit. A restart-only key keeps its old value and the

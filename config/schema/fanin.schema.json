@@ -193,6 +193,15 @@
         "window": {"description": "the sliding window the events are counted in", "$ref": "settings.schema.json#/$defs/duration", "default": "10m"}
       }
     },
+    "api": {
+      "description": "the bounds of the SSE streams and long-poll waits of the HTTP API",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_streams": {"description": "open SSE streams and waits together; the next one gets 503 with Retry-After", "type": "integer", "minimum": 1, "default": 32},
+        "stream_write_timeout": {"description": "the write deadline of each write to a stream", "$ref": "settings.schema.json#/$defs/duration", "default": "30s"}
+      }
+    },
     "store_budget": {
       "description": "the alarm on a growing database: one owner notice and a degraded health once the file, the WAL or the growth per day passes its budget",
       "type": "object",

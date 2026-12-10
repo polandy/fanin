@@ -255,3 +255,11 @@ func (s *source) VerifyRunsByFeature(context.Context, string, string, int) ([]mo
 func (s *source) VerifyRunsByRun(context.Context, model.RunID, int) ([]model.VerifyRun, error) {
 	return nil, nil
 }
+
+func (s *source) TaskAttachments(context.Context, model.TaskID) ([]model.TaskAttachment, error) {
+	return nil, nil
+}
+
+func (s *source) TaskAttachment(_ context.Context, id model.TaskID, name string) (model.TaskAttachment, error) {
+	return model.TaskAttachment{}, fmt.Errorf("%w: attachment %q of task %q", store.ErrNotFound, name, id)
+}
