@@ -85,7 +85,7 @@ func TestAdmit(t *testing.T) {
 			if got.Admit != c.admit || got.Ceiling != c.ceiling {
 				t.Errorf("Admit = %+v, want admit %v ceiling %v", got, c.admit, c.ceiling)
 			}
-			if !got.Admit && !got.Ceiling && got.Wait != act {
+			if !got.Admit && !got.Ceiling && !cmp.Equal(got.Wait, act) {
 				t.Errorf("Wait = %+v, want %+v", got.Wait, act)
 			}
 		})
@@ -132,5 +132,73 @@ func TestClassOf(t *testing.T) {
 				t.Errorf("ClassOf(%s, %v) = %s, want %s", c.state, c.held, got, c.want)
 			}
 		})
+	}
+}
+
+// apart is a stand-in for scope.Disjoint: two non-empty scopes are apart when they share no entry.
+func apart(a, b []string) bool {
+	if len(a) == 0 || len(b) == 0 {
+		return false
+	}
+	for _, p := range a {
+		for _, q := range b {
+			if p == q {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// see SCENARIOS PK-12
+func TestAdmitDisjoint(t *testing.T) {
+	const webDir = "web/"
+	web := OpenPR{Task: "a1", PR: 7, Class: ClassActive, Paths: []string{webDir}}
+	docs := OpenPR{Task: "a3", PR: 8, Class: ClassActive, Paths: []string{"docs/"}}
+	bare := OpenPR{Task: "a4", PR: 9, Class: ClassActive}
+	task := func(paths ...string) Task { return Task{ID: "a2", Shape: ShapePR, AllowedPaths: paths} }
+	lim := Limits{Active: 1, Parked: 2, Disjoint: 3, Apart: apart}
+	cases := []struct {
+		name  string
+		task  Task
+		prs   []OpenPR
+		lim   Limits
+		admit bool
+		wait  OpenPR
+	}{
+		{"PK-12_a_disjoint_scope_is_admitted_past_max_active_prs", task("internal/"), []OpenPR{web}, lim, true, OpenPR{}},
+		{"PK-12_disjoint_from_every_active_pr_is_admitted", task("internal/"), []OpenPR{web, docs}, lim, true, OpenPR{}},
+		{"PK-12_an_overlapping_scope_waits_behind_the_overlapping_pr", task("docs/"), []OpenPR{web, docs}, lim, false, docs},
+		{"PK-12_a_task_without_allowed_paths_waits", task(), []OpenPR{web}, lim, false, web},
+		{"PK-12_an_active_pr_without_allowed_paths_makes_the_task_wait", task("internal/"), []OpenPR{web, bare}, lim, false, bare},
+		{"PK-12_at_max_active_prs_disjoint_the_task_waits", task("internal/"), []OpenPR{web, docs},
+			Limits{Active: 1, Parked: 2, Disjoint: 2, Apart: apart}, false, web},
+		{"PK-12_disjoint_off_keeps_max_active_prs", task("internal/"), []OpenPR{web},
+			Limits{Active: 1, Parked: 2, Disjoint: 1, Apart: apart}, false, web},
+		{"PK-12_no_disjoint_check_fails_closed", task("internal/"), []OpenPR{web},
+			Limits{Active: 1, Parked: 2, Disjoint: 3}, false, web},
+		{"PK-12_the_parked_ceiling_still_holds", task("internal/"),
+			[]OpenPR{web, {Task: "a5", PR: 10, Class: ClassParked, Unpark: UnparkOwner}, {Task: "a6", PR: 11, Class: ClassParked, Unpark: UnparkOwner}},
+			lim, false, OpenPR{}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := Admit(c.task, c.prs, c.lim, false)
+			if got.Admit != c.admit {
+				t.Errorf("Admit = %+v, want admit %v", got, c.admit)
+			}
+			if diff := cmp.Diff(c.wait, got.Wait); diff != "" {
+				t.Errorf("Wait (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+// see SCENARIOS PK-12: an active PR carries its task's allowed_paths for the disjoint check.
+func TestHeldPRCarriesPaths(t *testing.T) {
+	paths := []string{"site/"}
+	got, ok := HeldPR(Task{ID: "a1", State: TaskRunning, PR: 41, AllowedPaths: paths}, []Run{{}})
+	if diff := cmp.Diff(OpenPR{Task: "a1", PR: 41, Paths: paths}, got); diff != "" || !ok {
+		t.Errorf("PK-12 HeldPR = %v (-want +got):\n%s", ok, diff)
 	}
 }

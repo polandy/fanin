@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/store"
@@ -596,6 +597,80 @@ func TestParkedQuestionNeedsAPausedTask(t *testing.T) {
 		err := h.s.askFixPark(h.t.Context(), h.alpha(), fix)
 		if err == nil || !strings.Contains(err.Error(), string(fixID)) {
 			t.Errorf("askFixPark = %v, want an error naming %s", err, fixID)
+		}
+	})
+}
+
+// see SCENARIOS PK-12
+func TestDisjointActivePRs(t *testing.T) {
+	disjoint := func() config.Config {
+		cfg := testConfig()
+		cfg.Projects[0].MaxActivePRsDisjoint = 2
+		return cfg
+	}
+	scoped := func(id model.TaskID, paths ...string) model.Task {
+		task := ownerTask(id)
+		task.AllowedPaths = paths
+		return task
+	}
+	setPaths := func(h *harness, id model.TaskID, paths string) {
+		h.sql(fmt.Sprintf(`UPDATE tasks SET allowed_paths = '%s' WHERE id = '%s'`, paths, id))
+	}
+
+	t.Run("PK-12_a_task_with_a_disjoint_scope_opens_a_second_active_pr", func(t *testing.T) {
+		h := newHarness(t, disjoint())
+		h.seedOpenPR("a1", model.TaskGating)
+		setPaths(h, "a1", `["web/"]`)
+		h.addTask(scoped("a2", "internal/"))
+		h.start()
+		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
+	})
+
+	for name, c := range map[string]struct{ held, paths string }{
+		"an_overlapping_scope":  {`["internal/"]`, "internal/sched/"},
+		"an_unscoped_active_pr": {`[]`, "internal/"},
+		"an_unscoped_task":      {`["web/"]`, ""},
+	} {
+		t.Run("PK-12_"+name+"_waits", func(t *testing.T) {
+			h := newHarness(t, disjoint())
+			h.seedOpenPR("a1", model.TaskGating)
+			setPaths(h, "a1", c.held)
+			task := ownerTask("a2")
+			if c.paths != "" {
+				task.AllowedPaths = []string{c.paths}
+			}
+			h.addTask(task)
+			h.start()
+			h.quiet()
+			if runs := h.runs("a2"); len(runs) != 0 {
+				t.Errorf("a2 runs = %d, want none while a1 holds PR #%d with %s", len(runs), heldPR, c.held)
+			}
+		})
+	}
+
+	t.Run("PK-12_at_max_active_prs_disjoint_a_disjoint_task_waits", func(t *testing.T) {
+		h := newHarness(t, disjoint())
+		h.seedOpenPRAt("a1", model.TaskGating, 0)
+		setPaths(h, "a1", `["web/"]`)
+		h.seedOpenPRAt("a3", model.TaskGating, 0)
+		setPaths(h, "a3", `["docs/"]`)
+		h.addTask(scoped("a2", "internal/"))
+		h.start()
+		h.quiet()
+		if runs := h.runs("a2"); len(runs) != 0 {
+			t.Errorf("a2 runs = %d, want none at max_active_prs_disjoint 2", len(runs))
+		}
+	})
+
+	t.Run("PK-12_off_by_default_a_disjoint_task_waits", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.seedOpenPR("a1", model.TaskGating)
+		setPaths(h, "a1", `["web/"]`)
+		h.addTask(scoped("a2", "internal/"))
+		h.start()
+		h.quiet()
+		if runs := h.runs("a2"); len(runs) != 0 {
+			t.Errorf("a2 runs = %d, want none while max_active_prs_disjoint is unset", len(runs))
 		}
 	})
 }
