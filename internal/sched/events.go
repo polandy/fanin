@@ -117,9 +117,11 @@ func (s *Scheduler) applyEvent(ctx context.Context, ev model.Event) error {
 		return nil
 	}
 	if ctx.Err() != nil {
+		s.releaseAttempt(ctx, ev)
 		return err
 	}
 	if errors.Is(err, drain.ErrDraining) {
+		s.releaseAttempt(ctx, ev)
 		s.holdProject(ctx, ev.Project, s.d.Log, err)
 		return err
 	}
@@ -131,6 +133,14 @@ func (s *Scheduler) applyEvent(ctx context.Context, ev model.Event) error {
 	}
 	s.holdProject(ctx, ev.Project, s.logFor(ev.Project, ev.TaskID, ev.RunID), err)
 	return err
+}
+
+// releaseAttempt gives back the attempt of ev that a stop or a drain hold cut short: it is no failure. A failed
+// release only logs and leaves the attempt counted.
+func (s *Scheduler) releaseAttempt(ctx context.Context, ev model.Event) {
+	if err := s.d.Store.ReleaseEventAttempt(context.WithoutCancel(ctx), ev.Seq); err != nil {
+		s.logFor(ev.Project, ev.TaskID, ev.RunID).WarnContext(ctx, "sched: release event attempt", "seq", ev.Seq, "err", err)
+	}
 }
 
 // quarantineHeld quarantines ev; when that fails the project is held with the failure instead.

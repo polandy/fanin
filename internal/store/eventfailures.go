@@ -37,6 +37,22 @@ func (s *Store) RecordEventError(ctx context.Context, seq int64, cause string) e
 	return nil
 }
 
+// ReleaseEventAttempt gives back one attempt counted for event seq that never ran to a verdict, as a stop or a drain
+// hold leaves it (SCENARIOS RP-35). The row goes with its last attempt.
+func (s *Store) ReleaseEventAttempt(ctx context.Context, seq int64) error {
+	err := s.inTx(ctx, named("ReleaseEventAttempt"), func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE event_failures SET attempts = attempts - 1 WHERE seq = ?`, seq); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `DELETE FROM event_failures WHERE seq = ? AND attempts <= 0`, seq)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("store: release an attempt of event %d: %w", seq, err)
+	}
+	return nil
+}
+
 // ClearEventFailure drops the attempt count of event seq once it is applied (SCENARIOS RP-33).
 func (s *Store) ClearEventFailure(ctx context.Context, seq int64) error {
 	err := s.inTx(ctx, named("ClearEventFailure"), func(tx *sql.Tx) error {
@@ -55,28 +71,4 @@ func (t *Tx) ClearEventFailure(ctx context.Context, seq int64) error {
 		return fmt.Errorf("store: clear the failures of event %d: %w", seq, err)
 	}
 	return nil
-}
-
-// EventFailures returns the attempts counted for each event seq.
-func (s *Store) EventFailures(ctx context.Context) (map[int64]int, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT seq, attempts FROM event_failures`)
-	if err != nil {
-		return nil, fmt.Errorf("store: read the event failures: %w", err)
-	}
-	type row struct {
-		seq int64
-		n   int
-	}
-	all, err := scanAll(rows, func(r scanner) (row, error) {
-		var x row
-		return x, r.Scan(&x.seq, &x.n)
-	})
-	if err != nil {
-		return nil, fmt.Errorf("store: read the event failures: %w", err)
-	}
-	out := make(map[int64]int, len(all))
-	for _, x := range all {
-		out[x.seq] = x.n
-	}
-	return out, nil
 }
