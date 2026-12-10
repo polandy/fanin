@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/polandy/fanin/internal/clock"
+
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/forge"
@@ -37,14 +39,15 @@ func blockedNoStatus(agent string) string {
 func TestStoredResultIsGated(t *testing.T) {
 	t.Run("AW-57_a_stop_with_a_stored_result_is_gated_not_blocked", func(t *testing.T) {
 		r, run := fixRound(t)
+		before := len(r.rt.sent(run.Worker.Agent))
 		r.f.answer(movedPR())
 		r.send(run.Worker.Agent, idle())
-		r.verdicts(3)
+		r.verdicts(2)
 		if got := r.task("a1").State; got == model.TaskNeedsOwner {
 			t.Errorf("task = %s, want it gated again", got)
 		}
-		if got := r.rt.sent(run.Worker.Agent); len(got) != 0 {
-			t.Errorf("prompts = %q, want none for a reported run", got)
+		if got := len(r.rt.sent(run.Worker.Agent)); got != before {
+			t.Errorf("prompts = %d, want %d: a reported run gets no nudge", got, before)
 		}
 	})
 
@@ -58,7 +61,7 @@ func TestStoredResultIsGated(t *testing.T) {
 		r.send(run.Worker.Agent, idle())
 		end()
 		r.advance(FooterWait(r.cfg.Projects[0]))
-		r.verdicts(3)
+		r.verdicts(2)
 		if got := r.task("a1").State; got == model.TaskNeedsOwner {
 			t.Errorf("task = %s, want it gated again", got)
 		}
@@ -66,16 +69,17 @@ func TestStoredResultIsGated(t *testing.T) {
 
 	t.Run("AW-57_a_stored_result_then_two_stop_hooks_is_gated", func(t *testing.T) {
 		r, run := fixRound(t)
+		before := len(r.rt.sent(run.Worker.Agent))
 		r.f.answer(movedPR())
 		r.send(run.Worker.Agent, idle())
-		r.verdicts(3)
+		r.verdicts(2)
 		r.send(run.Worker.Agent, idle())
 		r.quiet()
 		if got := r.task("a1").State; got == model.TaskNeedsOwner {
 			t.Errorf("task = %s after the second stop, want it left gated", got)
 		}
-		if got := r.rt.sent(run.Worker.Agent); len(got) != 0 {
-			t.Errorf("prompts = %q, want none for a reported run", got)
+		if got := len(r.rt.sent(run.Worker.Agent)); got != before {
+			t.Errorf("prompts = %d, want %d: a reported run gets no nudge", got, before)
 		}
 	})
 
@@ -93,7 +97,7 @@ func TestStoredResultIsGated(t *testing.T) {
 		})
 		r.f.answer(movedPR())
 		r.restartWith(func(*fakeRuntime) {})
-		r.verdicts(3)
+		r.verdicts(2)
 		if got := r.task("a1").State; got == model.TaskNeedsOwner {
 			t.Errorf("task = %s, want it gated again after the start", got)
 		}
@@ -108,6 +112,16 @@ func TestStoredResultIsGated(t *testing.T) {
 		h.quiet()
 		if got := h.task("a1").State; got != model.TaskNeedsOwner {
 			t.Errorf("task = %s, want %s", got, model.TaskNeedsOwner)
+		}
+	})
+}
+
+func TestResumeBlockedFails(t *testing.T) {
+	t.Run("AW-57_an_unreadable_store_fails_the_recovery", func(t *testing.T) {
+		clk := clock.NewManual(epoch)
+		s := loopSched(t, closedStore(t, clk), clk)
+		if err := s.resumeBlocked(t.Context(), mergeConfig().Projects[0], model.Task{ID: "a1"}); err == nil {
+			t.Error("resumeBlocked on a closed store = nil, want an error")
 		}
 	})
 }

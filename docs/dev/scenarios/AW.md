@@ -484,3 +484,15 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   newest verify outcome is `pass`, `NUDGE_CONTINUE` is skipped and the unpushed scan sends the worker to push
   (`NUDGE_SECURE`) without an owner question. A stop with no verify in flight takes AW-11 as before.
 - Source: owner addition 2026-12-10 (fanin-478 run 2). Test: `internal/sched/verify_stop_test.go`. Mark: NEW.
+
+**AW-57**
+- Given: a live run (`working`/`stalled`) that holds a stored result no `result_reported` event delivered, for
+  example a fix round whose repeated `done_pr` was `unchanged` (WD-18), and a worker that stops (idle), also while
+  its Stop hook runs or twice in a row.
+- Then: the stop is not judged. The run is taken as reported and its PR is gated like any reported run: no nudge,
+  no `needs_owner`. A stop of a run without a stored result takes AW-11 as before.
+- Given: fanind starts with a `needs_owner` task blocked as `no status` whose live latest run holds a `done_pr`.
+- Then: the task goes back to `running` (`result stored, gated: #<pr>`), the stuck question closes and the PR is
+  gated, without a new worker. Without a stored result the task stays blocked.
+- Source: incident 2026-12-10 (fanin-844, fanin-846, fanin-845 run 1 blocked after a fix round). Test:
+  `internal/sched/stored_result_test.go`. Mark: NEW.
