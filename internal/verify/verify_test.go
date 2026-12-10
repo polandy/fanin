@@ -388,6 +388,14 @@ func TestVerifyMirror(t *testing.T) {
 // scopeDiff is the git call that lists the branch's changed paths against its merge base with the base branch.
 var scopeDiff = []string{"git", "diff", "--name-only", "--no-renames", "-z", "origin/main...HEAD"}
 
+// scopePatch is the git call that reads the hunks of the paths outside the scope.
+func scopePatch(paths ...string) []string {
+	return append([]string{"git", "diff", "--no-renames", "-U0", "origin/main...HEAD", "--"}, paths...)
+}
+
+const importPatch = "diff --git a/cmd/z.go b/cmd/z.go\n--- a/cmd/z.go\n+++ b/cmd/z.go\n@@ -3 +3 @@\n" +
+	"-\t\"example.com/m/internal/old\"\n+\t\"example.com/m/internal/a\"\n"
+
 func scopedService(t *testing.T, r runtime.Runner, runs *fakeRuns, steps ...config.VerifyStep) *Service {
 	t.Helper()
 	p := project(projAlpha, config.HostLocal, steps...)
@@ -410,6 +418,7 @@ func TestVerifyScopeGD10(t *testing.T) {
 	t.Run("GD-10_path_outside_fails_and_is_named_before_any_step", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(scopeDiff, testutil.Reply{Stdout: "internal/a/x.go\x00docs/y.md\x00cmd/z.go\x00"})
+		r.Expect(scopePatch("docs/y.md", "cmd/z.go"), testutil.Reply{})
 		got, err := scopedService(t, r, scopedRuns("internal/a/"), lint).Run(ctx, "r1", testToken)
 		if err != nil {
 			t.Fatalf("Run: %v", err)
@@ -425,13 +434,24 @@ func TestVerifyScopeGD10(t *testing.T) {
 		if strings.Contains(got.Text(), "internal/a/x.go") {
 			t.Errorf("text %q names a path inside the scope", got.Text())
 		}
-		if n := len(r.Calls()); n != 1 {
-			t.Errorf("%d commands ran, want only the diff", n)
+		if n := len(r.Calls()); n != 2 {
+			t.Errorf("%d commands ran, want only the two diffs", n)
+		}
+	})
+	t.Run("SC-18_import_follow_up_is_inside_the_scope", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(scopeDiff, testutil.Reply{Stdout: "internal/a/x.go\x00cmd/z.go\x00"})
+		r.Expect(scopePatch("cmd/z.go"), testutil.Reply{Stdout: importPatch})
+		r.Expect(sh("make lint"), testutil.Reply{})
+		got, err := scopedService(t, r, scopedRuns("internal/a/", "internal/old/"), lint).Run(ctx, "r1", testToken)
+		if err != nil || got.Outcome != faninmcp.OutcomePass {
+			t.Fatalf("Run = %+v, %v, want pass", got, err)
 		}
 	})
 	t.Run("GD-10_widened_scope_lets_the_same_diff_through", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(scopeDiff, testutil.Reply{Stdout: "internal/a/x.go\x00docs/y.md\x00"})
+		r.Expect(scopePatch("docs/y.md"), testutil.Reply{})
 		r.Expect(scopeDiff, testutil.Reply{Stdout: "internal/a/x.go\x00docs/y.md\x00"})
 		r.Expect(sh("make lint"), testutil.Reply{})
 		runs := scopedRuns("internal/a/")
@@ -458,6 +478,7 @@ func TestVerifyScopeGD10(t *testing.T) {
 	t.Run("GD-10_project_without_steps_is_still_scope_checked", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(scopeDiff, testutil.Reply{Stdout: "docs/y.md\x00"})
+		r.Expect(scopePatch("docs/y.md"), testutil.Reply{})
 		got, err := scopedService(t, r, scopedRuns("cmd/")).Run(ctx, "r1", testToken)
 		if err != nil || got.Outcome != faninmcp.OutcomeFail {
 			t.Fatalf("Run = %+v, %v, want fail", got, err)
@@ -489,6 +510,9 @@ func TestScopeFixtureGD10(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			r := testutil.NewRecordingRunner(t)
 			r.Expect(scopeDiff, testutil.Reply{Stdout: strings.Join(tc.files, "\x00") + "\x00"})
+			if out := scope.Outside(tc.paths, tc.files); len(out) > 0 {
+				r.Expect(scopePatch(out...), testutil.Reply{})
+			}
 			got, err := scopedService(t, r, scopedRuns(tc.paths...)).Run(context.Background(), "r1", testToken)
 			if err != nil {
 				t.Fatalf("Run: %v", err)

@@ -155,6 +155,11 @@ check is `fanin/scope` is PENDING `no checks` (Gitea: on the way to `NOCI`).
 against `allowed_paths` with the same functions before the push ([guard](guard.md), SCENARIOS GD-10), so the gate
 posts `fanin/scope` red only for what the guard could not see.
 
+`scope.ImportFollowUps` (SC-18) takes a file outside the scope as in scope when its diff holds only import lines and
+qualifier renames and every changed import points into the scope (the package moved between two in-scope
+directories). `fanin/scope` then reads the PR's patches and succeeds with `import follow-up: <files>` in its
+description; the push guard reads `git diff -U0` of the outside paths. Any other changed line keeps the file red.
+
 `scope.Merge` is the one merge of every widening: over `scope.MaxPaths` entries it runs `scope.Compact` (SC-10):
 exact files of one directory sharing a basename prefix (up to the first `_` or `.`) and extension become
 `dir/prefix*.ext`, then those sharing an extension become `dir/*.ext`, each glob at the place of its first file.

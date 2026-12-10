@@ -201,13 +201,35 @@ func Post(ctx context.Context, f Forge, repo string, number int, head string, pa
 		}
 		st.Description = DescriptionInside
 		if out := Outside(paths, files); len(out) > 0 {
-			st.State, st.Description = forge.StatusFailure, cut(DescriptionOutside+strings.Join(out, ", "))
+			follow, err := followUps(ctx, f, repo, number, paths, out)
+			if err != nil {
+				return "", err
+			}
+			if out = slices.DeleteFunc(out, func(o string) bool { return slices.Contains(follow, o) }); len(out) > 0 {
+				st.State, st.Description = forge.StatusFailure, cut(DescriptionOutside+strings.Join(out, ", "))
+			} else {
+				st.Description = cut(DescriptionInside + "; " + DescriptionFollowUp + strings.Join(follow, ", "))
+			}
 		}
 	}
 	if err := f.PostStatus(ctx, st); err != nil {
 		return "", fmt.Errorf("scope: post %s on %s@%s: %w", Context, repo, head, err)
 	}
 	return st.State, nil
+}
+
+// followUps lists the files of out that are import follow-ups; a forge without patches has none, an unreadable
+// diff is an error (fail closed).
+func followUps(ctx context.Context, f Forge, repo string, number int, paths, out []string) ([]string, error) {
+	pf, ok := f.(forge.Patches)
+	if !ok {
+		return nil, nil
+	}
+	patches, err := pf.Patches(ctx, repo, number)
+	if err != nil {
+		return nil, fmt.Errorf("scope: read the diff of %s#%d: %w", repo, number, err)
+	}
+	return ImportFollowUps(paths, out, patches), nil
 }
 
 // cut shortens s to MaxDescription runes.
