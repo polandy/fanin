@@ -25,8 +25,8 @@ and the merge handled by a daemon instead of by whoever has a terminal open.
 
 - **One task, one worker, one PR.** Every task gets a fresh agent in an isolated worktree and ends as a single
   pull request you can review.
-- **The forge decides what merges.** Branch protection and required checks gate the PR; fanin's own review is
-  one more required check (`fanin/review`). A green PR merges on its own, except releases, changes that loosen a
+- **The forge gates, fanin merges.** Branch protection and required checks gate the PR; fanin's own review is
+  one more required check (`fanin/review`). fanin squash-merges a green PR itself ([ADR-0014](docs/dev/adr/0014-fanin-merges-green-prs-itself.md); this repository's own PRs wait for the owner's go), except releases, changes that loosen a
   quality guard and projects you set to `merge.policy: go`: those wait for your `fanin go`.
 - **You are asked only when it is yours to decide.** Questions come with options and a recommendation, and can be
   answered from the CLI, an agent session (MCP) or the web UI. A push note can tell you one is open.
