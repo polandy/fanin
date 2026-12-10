@@ -178,6 +178,7 @@ type options struct {
 	facts      FactsSource
 	suppressed func() map[model.EventType]int64
 	dbSize     func() (store.Size, bool)
+	streams    *Streams
 }
 
 // WithSuppressed adds fanin_events_suppressed_total, read from counts at each scrape (SCENARIOS SQ-22).

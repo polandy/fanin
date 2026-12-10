@@ -68,6 +68,8 @@ secret-name rule is not repeated, since it may be a pasted token.
 | `trusted_proxy.user_header` | header name | none | required with `cidrs`; the header the proxy sets to the user |
 | `trusted_proxy.secret_header` | header name | none | set together with `secret_env`; a fixed header the proxy adds with a shared secret (PA-6) |
 | `trusted_proxy.secret_env` | env var name | none | set together with `secret_header`; the variable holding the secret, empty at start is a `fanind` error |
+| `api.max_streams` | integer ≥ 1 | `32` | SSE streams and waits open at once; the next one gets 503 with `Retry-After: 5`, see [api](api.md#stream-bounds-scenarios-ac-10ac-12); restart-only |
+| `api.stream_write_timeout` | duration | `30s` | write deadline of each write to an SSE stream or wait; restart-only |
 | `self_deploy.project` | project name | none | fanind's own project; a merge of it triggers `command` ([daemon](daemon.md#self-deploy-trigger-internalselfdeploy-scenarios-dp-8-to-dp-12)); an unknown project is refused (`project-known`) |
 | `self_deploy.command` | string, required with `project` | none | run through `sh -c` in the state directory with `FANIN_STATE_DIR`; must detach the deploy |
 | `self_deploy.retry_after` | duration > 0 | `20m` | the wait after a failed deploy before the next trigger |

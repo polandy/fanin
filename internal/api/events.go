@@ -24,19 +24,19 @@ func init() { RegisterBuiltin(registerEvents) }
 
 func registerEvents(r *Registry) {
 	r.Add(Route{Pattern: "GET /api/v1/events", Handler: func(s *Server) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		return s.stream(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			streamEvents(s, w, r, model.TaskID(r.URL.Query().Get("task")))
-		})
+		}))
 	}})
 	r.Add(Route{Pattern: "GET /api/v1/tasks/{id}/events", Handler: func(s *Server) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		return s.stream(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			id := r.PathValue("id")
 			if msg := checkTaskID(id); msg != "" {
 				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, msg)
 				return
 			}
 			streamEvents(s, w, r, model.TaskID(id))
-		})
+		}))
 	}})
 }
 
@@ -86,8 +86,7 @@ func streamEvents(s *Server, w http.ResponseWriter, r *http.Request, task model.
 		WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
 		return
 	}
-	flusher, ok := w.(http.Flusher)
-	if !ok {
+	if _, ok := w.(http.Flusher); !ok {
 		WriteError(w, http.StatusInternalServerError, wire.CodeInternal, "the connection cannot stream; serve the API over net/http")
 		return
 	}
@@ -103,7 +102,9 @@ func streamEvents(s *Server, w http.ResponseWriter, r *http.Request, task model.
 	w.Header().Set("Content-Type", contentTypeSSE)
 	w.Header().Set("Cache-Control", "no-cache")
 	w.WriteHeader(http.StatusOK)
-	flusher.Flush()
+	if flush(w) != nil {
+		return
+	}
 	for sent := 0; ; {
 		events, err := read(last, min(eventBatch, limit-sent))
 		if err != nil {
@@ -120,8 +121,8 @@ func streamEvents(s *Server, w http.ResponseWriter, r *http.Request, task model.
 			last = ev.Seq
 		}
 		sent += len(events)
-		if len(events) > 0 {
-			flusher.Flush()
+		if len(events) > 0 && flush(w) != nil {
+			return
 		}
 		if sent == limit {
 			more, err := read(last, 1)
@@ -132,8 +133,9 @@ func streamEvents(s *Server, w http.ResponseWriter, r *http.Request, task model.
 				return
 			}
 			if len(more) > 0 {
-				writePage(w, last)
-				flusher.Flush()
+				if writePage(w, last) == nil {
+					_ = flush(w) // the stream ends either way
+				}
 				return
 			}
 			sent = 0
@@ -147,10 +149,9 @@ func streamEvents(s *Server, w http.ResponseWriter, r *http.Request, task model.
 		case <-changed:
 			changed = src.Changed()
 		case <-keepAlive:
-			if _, err := fmt.Fprint(w, ": keepalive\n\n"); err != nil {
+			if _, err := fmt.Fprint(w, ": keepalive\n\n"); err != nil || flush(w) != nil {
 				return
 			}
-			flusher.Flush()
 			keepAlive = s.Clock().After(KeepAliveEvery)
 		}
 	}
@@ -169,10 +170,19 @@ func writeEvent(w http.ResponseWriter, ev model.Event) error {
 }
 
 // writePage ends a replay: the next cursor, and a retry hint so an EventSource reconnects at once.
-func writePage(w http.ResponseWriter, next int64) {
-	data, _ := json.Marshal(wire.EventPage{Next: next})
-	_, _ = fmt.Fprintf(w, "retry: 100\nid: %d\nevent: %s\ndata: %s\n\n", next, wire.EventPageType, data)
+func writePage(w http.ResponseWriter, next int64) error {
+	data, err := json.Marshal(wire.EventPage{Next: next})
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(w, "retry: 100\nid: %d\nevent: %s\ndata: %s\n\n", next, wire.EventPageType, data); err != nil {
+		return fmt.Errorf("write page event %d: %w", next, err)
+	}
+	return nil
 }
+
+// flush sends the buffered stream; an error is a connection that stopped taking writes (SCENARIOS AC-12).
+func flush(w http.ResponseWriter) error { return http.NewResponseController(w).Flush() }
 
 // checkTaskIDOptional is checkTaskID for ?task=, where empty means every task.
 func checkTaskIDOptional(task model.TaskID) string {

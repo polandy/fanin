@@ -17,6 +17,7 @@ import (
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/drain"
+	"github.com/polandy/fanin/internal/metrics"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/stats"
@@ -130,6 +131,14 @@ type Config struct {
 	Drain *drain.State
 	// Reap asks the scheduler for a reaper pass; nil answers POST /api/v1/reap with 500 (SCENARIOS SW-16).
 	Reap Reaper
+	// MaxStreams caps the open SSE streams and waits together; zero means DefaultMaxStreams (SCENARIOS AC-10).
+	MaxStreams int
+	// StreamWriteTimeout bounds each stream write; zero means DefaultStreamWriteTimeout (SCENARIOS AC-11).
+	StreamWriteTimeout time.Duration
+	// DeadlineClock sets the stream write deadlines, which the connection compares to the wall clock; nil means clock.Real.
+	DeadlineClock clock.Clock
+	// Streams counts the open and refused streams for /metrics; nil counts nothing.
+	Streams *metrics.Streams
 }
 
 // Owner is the owner channel the command endpoints call (internal/owner).
@@ -172,6 +181,8 @@ type Server struct {
 	// seen is when a snapshot last read each host reachable.
 	seenMu sync.Mutex
 	seen   map[string]time.Time
+	// slots holds one token per open stream, at most MaxStreams.
+	slots chan struct{}
 }
 
 // Source returns the read side of the store.
@@ -223,8 +234,9 @@ func New(cfg Config) (http.Handler, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
+	streamDefaults(&cfg)
 	s := &Server{cfg: cfg, sessionKey: sessionKey(cfg.OwnerToken), tokenHash: sha256.Sum256([]byte(cfg.OwnerToken)), unparsed: map[int64]bool{},
-		seen: map[string]time.Time{}, oidc: oc}
+		seen: map[string]time.Time{}, oidc: oc, slots: make(chan struct{}, cfg.MaxStreams)}
 	s.queueSet = cfg.QueueToken != ""
 	s.queueHash = sha256.Sum256([]byte(cfg.QueueToken))
 	mux := http.NewServeMux()

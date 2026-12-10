@@ -245,6 +245,7 @@ type faninFile struct {
 	SelfDeploy         *SelfDeploy `yaml:"self_deploy"`
 	EventRate          EventRate   `yaml:"event_rate"`
 	StoreBudget        StoreBudget `yaml:"store_budget"`
+	API                API         `yaml:"api"`
 }
 
 type hostsFile struct {
@@ -277,6 +278,8 @@ func (t tree) build() (Config, error) {
 		StoreBudget: StoreBudget{SizeMB: cmp.Or(f.StoreBudget.SizeMB, DefaultStoreSizeMB),
 			WALMB:          cmp.Or(f.StoreBudget.WALMB, DefaultStoreWALMB),
 			GrowthPerDayMB: cmp.Or(f.StoreBudget.GrowthPerDayMB, DefaultStoreGrowthDayMB)},
+		API: API{MaxStreams: cmp.Or(f.API.MaxStreams, DefaultAPIMaxStreams),
+			StreamWriteTimeout: cmp.Or(f.API.StreamWriteTimeout, Duration(DefaultAPIStreamWriteTimeout))},
 		Hosts: map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
 	for i := range cfg.Prices {
 		cfg.Prices[i].From = strings.TrimSuffix(cfg.Prices[i].From, yamlMidnight)
