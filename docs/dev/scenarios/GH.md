@@ -536,7 +536,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   (GH-20, GH-27).
 
 **GH-60**
-- Given: a red PR nudge (`nudge-fix`, `nudge-review`, `nudge-conflict`, `nudge-regate`) rendered for a worker.
+- Given: a red PR nudge (`nudge-fix`, `nudge-review`, `nudge-verify`, `nudge-conflict`, `nudge-regate`) rendered for a worker.
 - Then: it asks only to push the fix to the PR branch; it never mentions `done_pr` or `fanin_report`.
 - Source: arch review E01. Test: `internal/prompt/prompt_test.go`. Mark: CHANGES (GH-18).
 

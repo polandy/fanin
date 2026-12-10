@@ -195,7 +195,7 @@ func TestPrompt(t *testing.T) {
 	})
 
 	t.Run("GH-60_a_red_PR_nudge_asks_only_for_a_push_and_no_report", func(t *testing.T) {
-		for _, n := range []Name{NudgeFix, NudgeReview, NudgeConflict, NudgeRegate} {
+		for _, n := range []Name{NudgeFix, NudgeReview, NudgeVerify, NudgeConflict, NudgeRegate} {
 			out := mustRender(t, n, vars)
 			for _, banned := range []string{"done_pr", "fanin_report", "fanin report"} {
 				if strings.Contains(out, banned) {
