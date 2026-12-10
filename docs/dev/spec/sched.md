@@ -164,6 +164,8 @@ comes first: it keeps even the tasks the limits let through.
 
 ## Spawn
 
+A Claude worker starts with `--permission-mode auto` and the run's deny list and hooks ([ADR-0019](../adr/0019-workers-in-permission-mode-auto.md)).
+
 One transaction writes the run row in state `starting`:
 
 - ID `<task>-run-<n>`;
@@ -696,7 +698,7 @@ fanind wires `OCPush` on the project's forge as `Deps.OCDeliver` and `review.Ope
 
 The owner's go (`owner_go`) on a gating task whose latest run reported `done_pr` merges it, when `Deps.Merger` is
 set. `Deps.Merger` needs `Deps.Hook` and `Deps.StateDir`, else `New` returns `ErrMergeDeps`. One merge per project
-runs at a time:
+runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)):
 
 - The merge takes the project lock (`store.AcquireLock`, holder the task ID, lease `merge.lock_lease`) and renews it
   every half lease. A held lock is waited for up to `merge.lock_wait`; a longer wait goes to the owner as
@@ -917,7 +919,7 @@ failed wait was resumed) closes with `no longer stuck: <task> is <state>`; a `do
 every open question. On start the loop runs `CloseStale` once for every task of its projects with an open question
 (OA-18).
 
-Each step also calls `Questions.AutoAnswer` for the open `stuck` questions of projects with `auto_answer` on whose
+Each step also (decision: [ADR-0018](../adr/0018-automatic-owner-answers-and-workers-never-ask.md)) calls `Questions.AutoAnswer` for the open `stuck` questions of projects with `auto_answer` on whose
 `auto_answer_grace` has passed since they were asked (OA-23); the loop wakes at the earliest such time. An
 `owner.ErrAutoRefused` leaves the question to the owner and the loop does not offer it again until it restarts
 (OA-25); a question that is not `Retryable` is refused before its grace period ends and logs `auto_refused` once.
@@ -934,6 +936,8 @@ A `gate_retried` event (the owner's `retry gate`, OA-17) gates the reported run'
 pane of the run it ended, as `task_resumed` does.
 
 ## Reconciliation (WD-8)
+
+The decision: [ADR-0016](../adr/0016-activity-leases-and-the-reconcile-pass.md).
 
 The reactor is edge-triggered: a lost event or a cut-off turn can leave an open task with nothing that moves it.
 A level-triggered pass guards against that: it runs at the first step and every `ReconcileEvery` (60 s, on the
@@ -1091,6 +1095,8 @@ reload and the scheduler never disagree about the config. On the loop:
 
 ## Restart (SP-10, SP-11, SP-18, SP-20)
 
+The decision to resume from store rows: [ADR-0017](../adr/0017-restart-resumption-from-store-rows.md).
+
 `Run` first resumes every non-ended latest run of a scheduled project:
 
 - A run with a stored agent and pane is observed again with its stored handle. Its missing timers are armed again
@@ -1166,6 +1172,8 @@ review, merge) and running workers are untouched, unlike the in-memory drain abo
 state is in the store, so a restart keeps it; it never changes `fanin deploy ready`.
 
 ### Activity leases (WD-9)
+
+Why leases and a level-triggered pass: [ADR-0016](../adr/0016-activity-leases-and-the-reconcile-pass.md).
 
 Every background activity holds a row in the store's `leases` table while it runs, one per task and kind:
 `gate_read` (a gate turn), `review` (fanin's review run), `pre_go` (the pre-go check), `pick` (the picker), `plan`
@@ -1311,6 +1319,9 @@ the open tasks of scheduled projects and re-derives each task from the store and
 
 ## Open
 
+- The permission mode is not set where the spawn writes the run's settings (`internal/sched/files.go` only writes the
+  deny list, the allowlist and the hooks): the herdr and hc adapters pass `--permission-mode auto` on the command
+  line ([ADR-0019](../adr/0019-workers-in-permission-mode-auto.md)).
 - The MCP config path of a remote worker and a forge seam for the picker request.
 - The sandbox review takes its model from `review_model` only; the LLM policy's `cloud-fallback` model is not
   read by fanind yet.
