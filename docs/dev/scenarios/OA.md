@@ -524,3 +524,10 @@ These scenarios cover how owner answers reach workers and what the owner session
   arrives meanwhile stays open, Cancel sends nothing. The list empties, the badge drops and a toast names the
   confirmed, already resolved and failed counts; a failed one is also shown as a notice.
 - Source: owner task fanin-773 (2026-12-08). Test: `scripts/render/accept-all.test.js`. Mark: CHANGES (new).
+
+**OA-58**
+- Given: a review `blocker` question (`allow_text` true) and, for the unpark case, a `parked` question of the same task.
+- Then: `answer --question <id> --text NOTE <n>` on any non-stuck question that allows text picks option n and stores
+  `<label>: NOTE`; an option number out of range is refused and the question stays open. Answering the `parked`
+  question (Unpark) resumes the task but leaves an open `blocker` question open until the owner answers it.
+- Source: owner task fanin-802 (2026-12-10). Test: `internal/owner/blocker_text_test.go`. Mark: CHANGES (new).

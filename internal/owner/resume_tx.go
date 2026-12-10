@@ -17,6 +17,12 @@ func resumeTx(ctx context.Context, tx *store.Tx, id model.TaskID, reason string)
 
 // resumeAs is resumeTx whose task_resumed carries attrs.
 func resumeAs(ctx context.Context, tx *store.Tx, id model.TaskID, reason string, attrs model.Attrs) error {
+	return resumeKeeping(ctx, tx, id, reason, attrs)
+}
+
+// resumeKeeping is resumeAs that leaves open the questions of the kinds keep.
+func resumeKeeping(ctx context.Context, tx *store.Tx, id model.TaskID, reason string, attrs model.Attrs,
+	keep ...model.QuestionKind) error {
 	task, err := tx.Task(ctx, id)
 	if err != nil {
 		return err
@@ -40,7 +46,7 @@ func resumeAs(ctx context.Context, tx *store.Tx, id model.TaskID, reason string,
 	if err := cancelRun(ctx, tx, id, detail); err != nil {
 		return err
 	}
-	if err := closeQuestions(ctx, tx, id, detail); err != nil {
+	if err := closeQuestionsExcept(ctx, tx, id, detail, keep...); err != nil {
 		return err
 	}
 	if err := tx.SetTaskState(ctx, id, model.TaskQueued, detail); err != nil {

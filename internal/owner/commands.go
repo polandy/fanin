@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
@@ -48,18 +49,24 @@ func cancelRun(ctx context.Context, tx *store.Tx, id model.TaskID, reason string
 
 // closeQuestions answers each open question of the task with answer, so they leave the owner's list.
 func closeQuestions(ctx context.Context, tx *store.Tx, id model.TaskID, answer string) error {
-	for {
-		q, err := tx.OpenTaskQuestion(ctx, id)
-		if errors.Is(err, store.ErrNotFound) {
-			return nil
-		}
-		if err != nil {
-			return err
+	return closeQuestionsExcept(ctx, tx, id, answer)
+}
+
+// closeQuestionsExcept is closeQuestions that leaves open the questions of the kinds keep.
+func closeQuestionsExcept(ctx context.Context, tx *store.Tx, id model.TaskID, answer string, keep ...model.QuestionKind) error {
+	open, err := tx.OpenTaskQuestions(ctx, id)
+	if err != nil {
+		return err
+	}
+	for _, q := range open {
+		if slices.Contains(keep, q.Kind) {
+			continue
 		}
 		if err := tx.AnswerQuestion(ctx, q.ID, answer, model.AnsweredByFanin); err != nil {
 			return err
 		}
 	}
+	return nil
 }
 
 // LiftHold lifts one active hold (see SCENARIOS MG-4).
