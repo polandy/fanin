@@ -78,6 +78,22 @@ func TestGitBranchWork(t *testing.T) {
 		}
 	})
 
+	t.Run("VF-57_a_path_git_does_not_track_is_untracked_and_an_unreadable_git_is_an_error", func(t *testing.T) {
+		for _, tc := range []struct {
+			out     string
+			err     error
+			want    bool
+			wantErr bool
+		}{{"internal/a/a_test.go\n", nil, true, false}, {"", nil, false, false}, {"", errors.New("not a repo"), false, true}} {
+			r := testutil.NewRecordingRunner(t)
+			r.Expect(git("ls-files", "--", "internal/a/a_test.go"), testutil.Reply{Stdout: tc.out, Err: tc.err})
+			got, err := GitBranchWork{Runner: r}.Tracked(t.Context(), treeA1, "internal/a/a_test.go")
+			if got != tc.want || (err != nil) != tc.wantErr {
+				t.Errorf("Tracked(%q, %v) = %v, %v; want %v, error %v", tc.out, tc.err, got, err, tc.want, tc.wantErr)
+			}
+		}
+	})
+
 	t.Run("AW-36_a_failed_push_is_an_error", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(status, testutil.Reply{Stdout: " M parse.go\n"})

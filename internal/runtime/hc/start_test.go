@@ -53,6 +53,24 @@ func TestStartRefusesBadSpecs(t *testing.T) {
 	}
 }
 
+// see SCENARIOS VF-19: a run with a skill dir hands it to claude as --add-dir.
+func TestStartSkillDir(t *testing.T) {
+	f := newFixture(t)
+	s := spec
+	s.SkillDir = "/wt-skills"
+	n := len(runArgv) - 3
+	argv := append(append(append([]string(nil), runArgv[:n]...), "--add-dir", s.SkillDir), runArgv[n:]...)
+	f.runner.Expect(argv, testutil.Reply{Stdout: runAnswer})
+	done := f.startAsync(s)
+	l := f.ready(t)
+	l.lines <- snapshot(1, "live", "")
+	l.lines <- heartbeat(1)
+	l.lines <- statusLine(2, root("working"), noRecords)
+	if res := <-done; res.err != nil {
+		t.Fatalf("Start: %v", res.err)
+	}
+}
+
 func TestStartReady(t *testing.T) {
 	for _, state := range []string{"working", "blocked"} {
 		t.Run("HC-3_first_root_"+state+"_ends_start", func(t *testing.T) {

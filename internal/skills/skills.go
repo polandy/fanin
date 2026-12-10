@@ -1,19 +1,16 @@
-// Package skills embeds the Claude skills fanin hands to its runs and provisions them into a worktree
+// Package skills embeds the Claude skills fanin hands to its runs and provisions them beside a worktree
 // (docs/dev/spec/verify.md, "Skill provisioning").
 package skills
 
 import (
-	"context"
 	"embed"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/polandy/fanin/internal/atomicfile"
-	"github.com/polandy/fanin/internal/runtime"
 )
 
 // The names of the embedded skills.
@@ -27,11 +24,11 @@ const (
 )
 
 const (
-	skillsRel  = ".claude/skills"
-	skillFile  = "SKILL.md"
-	excludeRel = "info/exclude"
-	dirPerm    = 0o755
-	filePerm   = 0o644
+	skillsRel = ".claude/skills"
+	skillFile = "SKILL.md"
+	dirSuffix = "-skills"
+	dirPerm   = 0o755
+	filePerm  = 0o644
 )
 
 //go:embed create-verify-skill/SKILL.md maintain-verify-skill/SKILL.md create-formal-verification-skill/SKILL.md
@@ -52,70 +49,29 @@ func Text(name string) ([]byte, error) {
 	return fs.ReadFile(embedded, name+"/"+skillFile)
 }
 
-// Provision writes the named skills under <worktree>/.claude/skills/ and adds them to the repository's
-// info/exclude so they never show in git status or land in a PR. Existing files are replaced atomically.
-func Provision(ctx context.Context, r runtime.Runner, worktree string, names ...string) error {
-	excl, err := excludePath(ctx, r, worktree)
-	if err != nil {
-		return err
-	}
+// Dir is the skills directory of a worktree: a sibling of it, so no tool that globs the worktree sees the skills.
+// It holds .claude/skills/<name>/SKILL.md and goes to claude as --add-dir.
+func Dir(worktree string) string {
+	return filepath.Clean(worktree) + dirSuffix
+}
+
+// Provision writes the named skills under Dir(worktree)/.claude/skills/ and returns Dir(worktree). Nothing is written
+// into the worktree. Existing files are replaced atomically.
+func Provision(worktree string, names ...string) (string, error) {
+	root := Dir(worktree)
 	for _, name := range names {
 		text, err := Text(name)
 		if err != nil {
-			return fmt.Errorf("%w: %s: %w", ErrProvision, filepath.Join(worktree, skillsRel, name), err)
+			return "", fmt.Errorf("%w: %s: %w", ErrProvision, filepath.Join(root, skillsRel, name), err)
 		}
-		dir := filepath.Join(worktree, skillsRel, name)
+		dir := filepath.Join(root, skillsRel, name)
 		if err := os.MkdirAll(dir, dirPerm); err != nil {
-			return fmt.Errorf("%w: %s: %w; make the worktree writable", ErrProvision, dir, err)
+			return "", fmt.Errorf("%w: %s: %w; make %s writable", ErrProvision, dir, err, filepath.Dir(root))
 		}
 		path := filepath.Join(dir, skillFile)
 		if err := atomicfile.Write(path, text, filePerm); err != nil {
-			return fmt.Errorf("%w: %s: %w", ErrProvision, path, err)
-		}
-		if err := exclude(excl, "/"+skillsRel+"/"+name+"/"); err != nil {
-			return err
+			return "", fmt.Errorf("%w: %s: %w", ErrProvision, path, err)
 		}
 	}
-	return nil
-}
-
-// excludePath asks git for the exclude file of the worktree's repository (a linked worktree shares the main one).
-func excludePath(ctx context.Context, r runtime.Runner, worktree string) (string, error) {
-	res, err := r.Run(ctx, runtime.Cmd{
-		Argv:    []string{"git", "rev-parse", "--path-format=absolute", "--git-path", excludeRel},
-		Dir:     worktree,
-		Timeout: runtime.GitTimeout,
-	})
-	if err != nil {
-		return "", fmt.Errorf("%w: %s: git cannot name its exclude file: %w; run it in a git worktree", ErrProvision, worktree, err)
-	}
-	p := strings.TrimSpace(string(res.Stdout))
-	if p == "" {
-		return "", fmt.Errorf("%w: %s: git named no exclude file; run it in a git worktree", ErrProvision, worktree)
-	}
-	return p, nil
-}
-
-// exclude appends pattern to the exclude file unless a line already holds it.
-func exclude(path, pattern string) error {
-	old, err := os.ReadFile(path)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("%w: %s: %w", ErrProvision, path, err)
-	}
-	for _, line := range strings.Split(string(old), "\n") {
-		if line == pattern {
-			return nil
-		}
-	}
-	data := string(old)
-	if data != "" && !strings.HasSuffix(data, "\n") {
-		data += "\n"
-	}
-	if err := os.MkdirAll(filepath.Dir(path), dirPerm); err != nil {
-		return fmt.Errorf("%w: %s: %w", ErrProvision, path, err)
-	}
-	if err := atomicfile.Write(path, []byte(data+pattern+"\n"), filePerm); err != nil {
-		return fmt.Errorf("%w: %s: %w", ErrProvision, path, err)
-	}
-	return nil
+	return root, nil
 }

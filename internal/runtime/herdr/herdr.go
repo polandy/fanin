@@ -284,6 +284,9 @@ func (r *Runtime) startArgv(spec runtime.RunSpec, pane string) []string {
 	if spec.Settings != "" {
 		argv = append(argv, "--settings", spec.Settings)
 	}
+	if spec.SkillDir != "" {
+		argv = append(argv, "--add-dir", spec.SkillDir)
+	}
 	if spec.Model != "" {
 		argv = append(argv, "--model", spec.Model)
 	}

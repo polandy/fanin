@@ -182,19 +182,20 @@ run (VF-14) is not built yet. The runner never deletes evidence.
 ## Skill provisioning
 
 fanin embeds `create-verify-skill` (`internal/skills/create-verify-skill/SKILL.md`, `go:embed`) and
-provisions it into a run's worktree with `skills.Provision(ctx, runner, worktree, names...)`. The setup run (the run
+provisions it beside a run's worktree with `skills.Provision(worktree, names...)`. The setup run (the run
 that writes a project's verify skill) and the verify run call it before the agent starts.
 
-- **Mechanism, tested 2026-12-03 with `claude -p` 2.1.310.** Both ways work: a skill in the worktree under
-  `.claude/skills/<name>/SKILL.md` and a `--plugin-dir` plugin (`fanintest:verify-plug`); in both the `Skill` tool
-  found the skill and ran its text. fanin uses the worktree directory: it is where a project's own
-  `verify_run.skill` lives (`.claude/skills/<skill>/`), so one lookup path serves both, and no extra flag or plugin
-  manifest is needed.
-- **Never in a PR.** `Provision` adds `/.claude/skills/<name>/` to the repository's `info/exclude`
-  (`git rev-parse --git-path info/exclude`, which for a linked worktree is the shared main one), once, keeping the
-  lines already there. `git status` stays clean and the skill never lands in a PR (VF-19).
-- **Writes.** The skill file and the exclude file are written atomically (`internal/atomicfile`); git runs only
-  through `runtime.Runner`.
+- **Mechanism, tested 2026-12-03 with `claude -p` 2.1.310 and again for `--add-dir` on 2026-12-10.** The `Skill` tool
+  finds a skill under `.claude/skills/<name>/SKILL.md` in the worktree, in a `--plugin-dir` plugin and in the
+  `.claude/skills/` of a `--add-dir` directory. fanin uses the last: `Provision` writes
+  `<worktree>-skills/.claude/skills/<name>/SKILL.md` (`skills.Dir(worktree)`) and returns that directory, and the run
+  gets it as `--add-dir` (`runtime.RunSpec.SkillDir` for herdr and hc, `headless.Spec.AddDirs` for the verify run). The
+  skill names stay the same and no plugin manifest is needed.
+- **Never in the worktree.** Nothing is written into the worktree or the repository's `info/exclude`, so no project
+  tool that globs the tree (markdownlint `**/*.md`, a line-length check) can see a provisioned skill, and it never
+  lands in a PR (VF-19). The verify run removes its directory with its worktree; a task run's directory stays
+  beside its worktree (a few kilobytes) and is rewritten by the next run. A project's own `verify_run.skill` still lives in the worktree.
+- **Writes.** The skill file is written atomically (`internal/atomicfile`).
 - **Failure.** Any failure is an error matching `skills.ErrProvision`, naming the path and the cause, and the run
   does not start (VF-20).
 

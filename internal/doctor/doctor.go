@@ -85,6 +85,8 @@ type Deps struct {
 	Runner    runtime.Runner
 	// FindInPath resolves a program in the dirs of a PATH value; nil means the executables on disk.
 	FindInPath func(name, path string) (string, error)
+	// Cgroups reads /proc/<pid>/cgroup; nil means the real /proc.
+	Cgroups CgroupReader
 }
 
 // Result is one row of the table.
@@ -148,6 +150,7 @@ func Run(ctx context.Context, d Deps) []Result {
 	dr.queueToken()
 	dr.herdr(ctx)
 	dr.daemonPath(ctx)
+	dr.serviceCgroup(ctx)
 	for _, p := range cfg.Projects {
 		dr.forgeAuth(ctx, p)
 		dr.tokenScope(ctx, p)

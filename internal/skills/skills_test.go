@@ -1,15 +1,13 @@
 package skills_test
 
 import (
-	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/polandy/fanin/internal/runtime"
-	rtest "github.com/polandy/fanin/internal/runtime/testutil"
 	"github.com/polandy/fanin/internal/skills"
 )
 
@@ -58,113 +56,80 @@ func TestTextUnknownSkill(t *testing.T) {
 	}
 }
 
-var excludeArgv = []string{"git", "rev-parse", "--path-format=absolute", "--git-path", "info/exclude"}
-
-func excludeCall(rr *rtest.RecordingRunner, wt, out string) {
-	rr.Expect(excludeArgv, rtest.Reply{Stdout: out + "\n"})
-	_ = wt
-}
-
-// see SCENARIOS VF-19: Provision writes the skill and excludes it once, however often it runs.
-func TestVF19ProvisionWritesSkillAndExcludesIt(t *testing.T) {
-	wt, excl := t.TempDir(), filepath.Join(t.TempDir(), "info", "exclude")
-	rr := rtest.NewRecordingRunner(t)
-	excludeCall(rr, wt, excl)
-	excludeCall(rr, wt, excl)
+// see SCENARIOS VF-19: Provision writes the skill beside the worktree, never into it, however often it runs.
+func TestVF19ProvisionWritesSkillBesideTheWorktree(t *testing.T) {
+	wt := filepath.Join(t.TempDir(), "wt")
+	if err := os.Mkdir(wt, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var dir string
 	for range 2 {
-		if err := skills.Provision(context.Background(), rr, wt, skills.CreateVerify); err != nil {
+		var err error
+		if dir, err = skills.Provision(wt, skills.CreateVerify); err != nil {
 			t.Fatal(err)
 		}
 	}
-	rr.Done()
+	if dir != skills.Dir(wt) || filepath.Dir(dir) != filepath.Dir(wt) {
+		t.Fatalf("dir = %q, want a sibling of %q", dir, wt)
+	}
 	want, _ := skills.Text(skills.CreateVerify)
-	got, err := os.ReadFile(filepath.Join(wt, ".claude/skills/create-verify-skill/SKILL.md"))
+	got, err := os.ReadFile(filepath.Join(dir, ".claude/skills/create-verify-skill/SKILL.md"))
 	if err != nil || string(got) != string(want) {
 		t.Fatalf("skill file: err=%v, matches=%v", err, string(got) == string(want))
 	}
-	ex, _ := os.ReadFile(excl)
-	if string(ex) != "/.claude/skills/create-verify-skill/\n" {
-		t.Errorf("exclude = %q", ex)
+	if ents, err := os.ReadDir(wt); err != nil || len(ents) != 0 {
+		t.Errorf("worktree = %v (err %v), want empty", ents, err)
 	}
 }
 
-// see SCENARIOS VF-19: an existing exclude file keeps its lines.
-func TestVF19ProvisionKeepsExistingExcludeLines(t *testing.T) {
-	wt, excl := t.TempDir(), filepath.Join(t.TempDir(), "exclude")
-	if err := os.WriteFile(excl, []byte("*.log"), 0o644); err != nil {
+// see SCENARIOS VF-19: a markdownlint-style glob over the worktree finds no provisioned skill file.
+func TestVF19ProvisionedSkillIsInvisibleToAProjectGlob(t *testing.T) {
+	wt := filepath.Join(t.TempDir(), "wt")
+	if err := os.MkdirAll(filepath.Join(wt, "docs"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	rr := rtest.NewRecordingRunner(t)
-	excludeCall(rr, wt, excl)
-	if err := skills.Provision(context.Background(), rr, wt, skills.CreateVerify); err != nil {
+	if err := os.WriteFile(filepath.Join(wt, "docs", "a.md"), []byte("# a\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	ex, _ := os.ReadFile(excl)
-	if string(ex) != "*.log\n/.claude/skills/create-verify-skill/\n" {
-		t.Errorf("exclude = %q", ex)
+	if _, err := skills.Provision(wt, skills.CreateVerify, skills.MaintainVerify, skills.CreateFormalVerification); err != nil {
+		t.Fatal(err)
+	}
+	var found []string
+	err := filepath.WalkDir(wt, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(path, ".md") {
+			found = append(found, path)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) != 1 || filepath.Base(found[0]) != "a.md" {
+		t.Errorf("**/*.md in the worktree = %v, want only docs/a.md", found)
 	}
 }
 
 // see SCENARIOS VF-20: every provision failure is an error naming the path and the cause.
 func TestVF20ProvisionFailures(t *testing.T) {
-	t.Run("git cannot name the exclude file", func(t *testing.T) {
-		wt := t.TempDir()
-		cause := errors.New("not a git repository")
-		rr := rtest.NewRecordingRunner(t)
-		rr.Expect(excludeArgv, rtest.Reply{Err: cause})
-		err := skills.Provision(context.Background(), rr, wt, skills.CreateVerify)
-		if !errors.Is(err, skills.ErrProvision) || !errors.Is(err, cause) || !strings.Contains(err.Error(), wt) {
-			t.Fatalf("err = %v", err)
-		}
-	})
-	t.Run("git answers nothing", func(t *testing.T) {
-		wt := t.TempDir()
-		rr := rtest.NewRecordingRunner(t)
-		rr.Expect(excludeArgv, rtest.Reply{})
-		err := skills.Provision(context.Background(), rr, wt, skills.CreateVerify)
-		if !errors.Is(err, skills.ErrProvision) || !strings.Contains(err.Error(), wt) {
-			t.Fatalf("err = %v", err)
-		}
-	})
-	t.Run("worktree is not writable", func(t *testing.T) {
-		wt := filepath.Join(t.TempDir(), "file")
-		if err := os.WriteFile(wt, nil, 0o644); err != nil {
-			t.Fatal(err)
-		}
-		rr := rtest.NewRecordingRunner(t)
-		excludeCall(rr, wt, filepath.Join(t.TempDir(), "exclude"))
-		err := skills.Provision(context.Background(), rr, wt, skills.CreateVerify)
-		want := filepath.Join(wt, ".claude/skills/create-verify-skill")
-		if !errors.Is(err, skills.ErrProvision) || !errors.Is(err, os.ErrExist) && !strings.Contains(err.Error(), "not a directory") || !strings.Contains(err.Error(), want) {
-			t.Fatalf("err = %v, want path %s", err, want)
-		}
-	})
-	t.Run("exclude file unwritable", func(t *testing.T) {
-		wt := t.TempDir()
+	t.Run("parent is not writable", func(t *testing.T) {
 		blocker := filepath.Join(t.TempDir(), "file")
 		if err := os.WriteFile(blocker, nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		excl := filepath.Join(blocker, "exclude")
-		rr := rtest.NewRecordingRunner(t)
-		excludeCall(rr, wt, excl)
-		err := skills.Provision(context.Background(), rr, wt, skills.CreateVerify)
-		if !errors.Is(err, skills.ErrProvision) || !strings.Contains(err.Error(), excl) {
-			t.Fatalf("err = %v", err)
+		wt := filepath.Join(blocker, "wt")
+		_, err := skills.Provision(wt, skills.CreateVerify)
+		want := filepath.Join(skills.Dir(wt), ".claude/skills/create-verify-skill")
+		if !errors.Is(err, skills.ErrProvision) || !strings.Contains(err.Error(), want) {
+			t.Fatalf("err = %v, want path %s", err, want)
 		}
 	})
 	t.Run("unknown skill", func(t *testing.T) {
-		wt := t.TempDir()
-		rr := rtest.NewRecordingRunner(t)
-		excludeCall(rr, wt, filepath.Join(t.TempDir(), "exclude"))
-		err := skills.Provision(context.Background(), rr, wt, "nope")
+		_, err := skills.Provision(filepath.Join(t.TempDir(), "wt"), "nope")
 		if !errors.Is(err, skills.ErrUnknown) || !errors.Is(err, skills.ErrProvision) {
 			t.Fatalf("err = %v", err)
 		}
 	})
 }
-
-var _ runtime.Runner = (*rtest.RecordingRunner)(nil)
 
 // see SCENARIOS VF-25: the create skill runs as a task, covers each surface and files a fix task for a broken tree.
 func TestVF25CreateVerifyIsATaskNotAnInterview(t *testing.T) {
@@ -228,14 +193,13 @@ func TestVF26MaintainVerifyText(t *testing.T) {
 
 // see SCENARIOS VF-27: Provision writes the maintain skill like the create skill.
 func TestVF27ProvisionMaintainVerify(t *testing.T) {
-	wt, excl := t.TempDir(), filepath.Join(t.TempDir(), "exclude")
-	rr := rtest.NewRecordingRunner(t)
-	excludeCall(rr, wt, excl)
-	if err := skills.Provision(context.Background(), rr, wt, skills.MaintainVerify); err != nil {
+	wt := filepath.Join(t.TempDir(), "wt")
+	dir, err := skills.Provision(wt, skills.MaintainVerify)
+	if err != nil {
 		t.Fatal(err)
 	}
 	want, _ := skills.Text(skills.MaintainVerify)
-	got, err := os.ReadFile(filepath.Join(wt, ".claude/skills/maintain-verify-skill/SKILL.md"))
+	got, err := os.ReadFile(filepath.Join(dir, ".claude/skills/maintain-verify-skill/SKILL.md"))
 	if err != nil || string(got) != string(want) {
 		t.Fatalf("skill file: err=%v, matches=%v", err, string(got) == string(want))
 	}
@@ -307,36 +271,29 @@ func TestVF53CreateFormalVerificationTextHoldsRuleGroups(t *testing.T) {
 	}
 }
 
-// see SCENARIOS VF-53: Provision writes the formal skill and excludes it from git.
+// see SCENARIOS VF-53: Provision writes the formal skill beside the worktree.
 func TestVF53ProvisionFormalVerificationSkill(t *testing.T) {
-	wt, excl := t.TempDir(), filepath.Join(t.TempDir(), "exclude")
-	rr := rtest.NewRecordingRunner(t)
-	excludeCall(rr, wt, excl)
-	if err := skills.Provision(context.Background(), rr, wt, skills.CreateVerify, skills.CreateFormalVerification); err != nil {
+	wt := filepath.Join(t.TempDir(), "wt")
+	dir, err := skills.Provision(wt, skills.CreateVerify, skills.CreateFormalVerification)
+	if err != nil {
 		t.Fatal(err)
 	}
-	rr.Done()
 	want, _ := skills.Text(skills.CreateFormalVerification)
-	got, err := os.ReadFile(filepath.Join(wt, ".claude/skills/create-formal-verification-skill/SKILL.md"))
+	got, err := os.ReadFile(filepath.Join(dir, ".claude/skills/create-formal-verification-skill/SKILL.md"))
 	if err != nil || string(got) != string(want) {
 		t.Fatalf("skill file: err=%v, matches=%v", err, string(got) == string(want))
-	}
-	ex, _ := os.ReadFile(excl)
-	if string(ex) != "/.claude/skills/create-verify-skill/\n/.claude/skills/create-formal-verification-skill/\n" {
-		t.Errorf("exclude = %q", ex)
 	}
 }
 
 // see SCENARIOS VF-53: a failed write of the formal skill matches ErrProvision and names the path.
 func TestVF53ProvisionFormalVerificationFailure(t *testing.T) {
-	wt := filepath.Join(t.TempDir(), "file")
-	if err := os.WriteFile(wt, nil, 0o644); err != nil {
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	rr := rtest.NewRecordingRunner(t)
-	excludeCall(rr, wt, filepath.Join(t.TempDir(), "exclude"))
-	err := skills.Provision(context.Background(), rr, wt, skills.CreateFormalVerification)
-	want := filepath.Join(wt, ".claude/skills/create-formal-verification-skill")
+	wt := filepath.Join(blocker, "wt")
+	_, err := skills.Provision(wt, skills.CreateFormalVerification)
+	want := filepath.Join(skills.Dir(wt), ".claude/skills/create-formal-verification-skill")
 	if !errors.Is(err, skills.ErrProvision) || !strings.Contains(err.Error(), want) {
 		t.Fatalf("err = %v, want path %s", err, want)
 	}
