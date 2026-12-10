@@ -14,6 +14,7 @@ const (
 	hunkPrefix = "@@"
 	noEOLMark  = `\`
 	probeFile  = "_.go"
+	goExt      = ".go"
 	marker     = "\x00."
 )
 
@@ -31,7 +32,7 @@ func ImportFollowUps(paths, outside []string, patches []forge.FilePatch) []strin
 	}
 	var out []string
 	for _, f := range outside {
-		if pureImportRewrite(paths, byPath[f]) {
+		if strings.HasSuffix(f, goExt) && pureImportRewrite(paths, byPath[f]) {
 			out = append(out, f)
 		}
 	}

@@ -43,11 +43,16 @@ func TestImportFollowUpsSC18(t *testing.T) {
 		{"added logic line", patch("-\t"+oldStats, "+\t"+newModel, "+\tdoMore()"), nil},
 		{"import of out-of-scope package", patch("-\t"+oldStats, "+\t"+otherPkg), nil},
 		{"qualifier rename without import change", patch("-\tv := stats.Count(a)", "+\tv := model.Count(a)"), nil},
+		{"non-go file", forge.FilePatch{Path: "docs/x.md", Patch: patch("-\t"+oldStats, "+\t"+newModel).Patch}, nil},
 		{"no hunks", forge.FilePatch{Path: callerFile}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := scope.ImportFollowUps(importScope, []string{callerFile}, []forge.FilePatch{tt.patch})
+			file := tt.patch.Path
+			if file == "" {
+				file = callerFile
+			}
+			got := scope.ImportFollowUps(importScope, []string{file}, []forge.FilePatch{tt.patch})
 			if diff := cmp.Diff(tt.want, got); diff != "" {
 				t.Fatalf("ImportFollowUps -want +got:\n%s", diff)
 			}

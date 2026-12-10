@@ -448,6 +448,22 @@ func TestVerifyScopeGD10(t *testing.T) {
 			t.Fatalf("Run = %+v, %v, want pass", got, err)
 		}
 	})
+	t.Run("SC-18_unreadable_patch_diff_is_an_error_not_a_verdict", func(t *testing.T) {
+		for name, reply := range map[string]testutil.Reply{
+			"git fails":      {Stderr: "fatal: bad revision", ExitCode: 128},
+			"no diff header": {Stdout: "garbage\n"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				r := testutil.NewRecordingRunner(t)
+				r.Expect(scopeDiff, testutil.Reply{Stdout: "internal/a/x.go\x00cmd/z.go\x00"})
+				r.Expect(scopePatch("cmd/z.go"), reply)
+				got, err := scopedService(t, r, scopedRuns("internal/a/"), lint).Run(ctx, "r1", testToken)
+				if err == nil {
+					t.Fatalf("Run = %+v, want an error", got)
+				}
+			})
+		}
+	})
 	t.Run("GD-10_widened_scope_lets_the_same_diff_through", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(scopeDiff, testutil.Reply{Stdout: "internal/a/x.go\x00docs/y.md\x00"})
