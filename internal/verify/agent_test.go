@@ -42,6 +42,7 @@ const (
 	claudeBin    = "claude"
 	killBin      = "kill"
 	vFeature     = "login"
+	vBase        = "b45e0000b45e0000b45e0000b45e0000b45e0000"
 	vShot        = "login/shot.png"
 	vKindShot    = "screenshot"
 	vKindTerm    = "terminal"
@@ -83,6 +84,8 @@ func (f *fakeRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, 
 	switch {
 	case cmd.Argv[0] == claudeBin:
 		return f.claude(cmd)
+	case key == "rev-parse" && slices.Contains(cmd.Argv, "--verify"):
+		return runtime.Result{Stdout: []byte(vBase + "\n")}, nil
 	case key == "rev-parse":
 		return runtime.Result{Stdout: []byte(filepath.Join(f.dir, "exclude") + "\n")}, nil
 	case key == "worktree" && cmd.Argv[4] == "add":
@@ -140,7 +143,19 @@ func (f *vForge) PostStatus(_ context.Context, st forge.Status) error {
 	return nil
 }
 
-type vEvents struct{ got []model.TokenUsage }
+type vEvents struct {
+	got    []model.TokenUsage
+	rows   []model.VerifyRun
+	rowErr error
+}
+
+func (e *vEvents) RecordVerifyRun(_ context.Context, r model.VerifyRun) error {
+	if e.rowErr != nil {
+		return e.rowErr
+	}
+	e.rows = append(e.rows, r)
+	return nil
+}
 
 func (e *vEvents) RecordUsage(_ context.Context, u model.TokenUsage) error {
 	e.got = append(e.got, u)
@@ -315,7 +330,7 @@ func TestVF7FreshRunPostsPassOnTheHead(t *testing.T) {
 	if diff := cmp.Diff(wantClaude, claude); diff != "" {
 		t.Errorf("claude argv (-want +got):\n%s", diff)
 	}
-	if !r.runner.has(gitBin, "-C", r.req.Dir, "fetch", "-q", "origin", vBranch) ||
+	if !r.runner.has(gitBin, "-C", r.req.Dir, "fetch", "-q", "origin", vBranch, "main") ||
 		!r.runner.has(gitBin, "-C", r.req.Dir, "worktree", "add", "-q", "--detach", r.wt(), vHead) {
 		t.Errorf("fetch and detached add missing: %q", argv)
 	}
