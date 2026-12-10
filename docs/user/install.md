@@ -100,6 +100,16 @@ Claude workers run in the herdr server of the user that owns it, so `fanind` mus
 a keyring login under systemd; put the GitHub token into the `EnvironmentFile` under the forge's `token_env`, and
 fanin hands it to gh as `GH_TOKEN`.
 
+### hc and herdr outside the unit
+
+Workers survive a `fanind` stop or restart only when hc and herdr run outside the unit's cgroup. Run them as their
+own user service (or a login session), never started by `fanind`'s unit: with a `KillMode` that kills the control
+group, a stop would take the workers with it. For example `systemd-run --user --unit=herdr herdr server`.
+
+Check it: `systemctl status fanind` must not list the `hc` or `herdr` server, and `systemctl --user status` shows
+them under their own unit. `fanin doctor` does the same in its `service-cgroup` row: FAIL when a server sits in
+`fanind.service`, warn when none is found.
+
 ### Stopping drains
 
 A stop of the unit drains `fanind` (see [Stopping and draining](operation.md#stopping-and-draining)). Two settings
