@@ -222,4 +222,27 @@ func TestBlockerOwnerAccept(t *testing.T) {
 		answer(t, r.questions.(*owner.Service), "a1", r.openQuestion("a1"), "2")
 		r.until(r.taskIn("a1", model.TaskDone))
 	})
+
+	t.Run("OC-50_a_late_paused_event_asks_no_stuck_question_for_a_park_the_owner_already_answered", func(t *testing.T) {
+		r, _, _ := decisionPark(t)
+		parked, err := r.st.LastTaskEvent(t.Context(), "a1", model.EventTaskState)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var asked []model.OwnerQuestion
+		r.onLoop(func(ctx context.Context) {
+			answer(t, r.questions.(*owner.Service), "a1", r.openQuestion("a1"), "2")
+			if err = r.s.onStoreEvent(ctx, parked); err != nil {
+				return
+			}
+			asked, err = r.st.TaskQuestions(ctx, "a1")
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(asked) != 1 {
+			t.Errorf("questions = %d, want only the blocker question: its answer is handled next", len(asked))
+		}
+		r.until(r.taskIn("a1", model.TaskDone))
+	})
 }
