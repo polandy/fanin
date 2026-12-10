@@ -164,7 +164,7 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
   const posts = [];
   const statsReads = [];
   const logins = [];
-  const state = { snapshot, command, whoami, stats, whoamiCalls: 0, details: {}, events: {}, evidence: {}, taskReads: [], snapshotReads: [], streamReqs: [], snapshotStatus: 200, eventsStatus: 200, signedIn: true, loginSignsIn: true, logouts: 0 };
+  const state = { snapshot, command, whoami, stats, whoamiCalls: 0, details: {}, events: {}, evidence: {}, verify: { tasks: {}, projects: {}, history: {} }, taskReads: [], snapshotReads: [], streamReqs: [], snapshotStatus: 200, eventsStatus: 200, signedIn: true, loginSignsIn: true, logouts: 0 };
   const streams = new Set();
   const sockets = new Set();
   const json = (res, status, v) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(v)); };
@@ -194,6 +194,17 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
         res.writeHead(200, { 'Content-Type': 'application/json', ETag: tag });
         res.end(body);
       }
+    } else if (req.method === 'GET' && /^\/api\/v1\/(tasks\/[^/]+|projects\/[^/]+(\/features\/[^/]+)?)\/verify/.test(req.url.split('?')[0])) {
+      // state.verify.{tasks,projects,history} hold the view bodies by task id, project and "project/feature"; no entry is a 404.
+      const parts = req.url.split('?')[0].split('/').slice(3).map(decodeURIComponent);
+      const body = parts[0] === 'tasks' ? state.verify.tasks[parts[1]]
+        : parts.length === 3 ? state.verify.projects[parts[1]] : state.verify.history[parts[1] + '/' + parts[4]];
+      if (body) json(res, 200, body); else json(res, 404, apiError('not_found', 'no such verify view'));
+    } else if (req.method === 'GET' && req.url.startsWith('/api/v1/verify/runs/')) {
+      // a verify evidence file: a 1x1 png, or the text in state.evidence.texts[name].
+      const name = decodeURIComponent(req.url.split('?')[0].split('/').pop());
+      if (name.endsWith('.png')) { res.writeHead(200, { 'Content-Type': 'image/png' }); res.end(PIXEL); }
+      else { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end((state.evidence.texts || {})[name] || ''); }
     } else if (req.method === 'GET' && /^\/api\/v1\/tasks\/[^/]+\/evidence/.test(req.url)) {
       // state.evidence[id] is the list; a file is a 1x1 png, or the text in state.evidence.texts[name].
       const [, id, rest] = /^\/api\/v1\/tasks\/([^/]+)\/evidence\/?(.*)$/.exec(req.url.split('?')[0]);

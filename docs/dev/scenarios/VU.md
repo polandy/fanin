@@ -96,3 +96,53 @@ Per-feature verify results and the `verify_runs` record ([spec](../spec/verify.m
 - Given: several rows of one run and rows of another.
 - Then: `Store.VerifyRunsByRun` returns the run's rows newest first; an empty run is `ErrInvalid`.
 - Source: owner task fanin-177. Test: `internal/store/verifyrun_test.go`. Mark: CHANGES (new).
+
+**VU-20**
+- Given: the embedded web tree.
+- Then: `/ui/verify.js` is served as JavaScript, `/ui/verify.css` as CSS, and `index.html` links the stylesheet.
+- Source: owner task fanin-177. Test: `internal/api/web_routes_test.go`. Mark: CHANGES (new).
+
+**VU-21**
+- Given: every `.js` file of the web tree.
+- Then: none uses `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write` or `createContextualFragment`; text is always set as text.
+- Source: owner task fanin-177. Test: `internal/api/web_routes_test.go`. Mark: CHANGES (new).
+
+**VU-22**
+- Given: a board project with a `verify` summary.
+- Then: its lane head (desktop) and expanded card (phone) carry a link to `#verify/<project>` reading "verify N failing" or the last verdict.
+- Source: owner task fanin-177. Test: `scripts/render/verify.test.js`. Mark: CHANGES (new).
+
+**VU-23**
+- Given: `#verify/<project>` of a configured project.
+- Then: KPIs, the feature tree with fold state, a skill_broken banner, the coverage gaps and no command button; all text is set as text.
+- Source: owner task fanin-177. Test: `scripts/render/verify.test.js`. Mark: CHANGES (new).
+
+**VU-24**
+- Given: a project without `verify_run`, or an unknown project.
+- Then: the unconfigured empty state, or the API's "unknown project" message.
+- Source: owner task fanin-177. Test: `scripts/render/verify.test.js`. Mark: CHANGES (new).
+
+**VU-25**
+- Given: `#task/<id>` of a task with a verify run.
+- Then: a verify block with verdict, driven features, reasons, lazy screenshots with alt text, terminal captures in a `<pre>` and side-effect files as a table.
+- Source: owner task fanin-177. Test: `scripts/render/verify.test.js`. Mark: CHANGES (new).
+
+**VU-26**
+- Given: a task whose evidence was swept, a bootstrap run, or a skill_broken verdict.
+- Then: the block shows the "evidence swept" box, the bootstrap-exempt pill, or the skill_broken banner.
+- Source: owner task fanin-177. Test: `scripts/render/verify.test.js`. Mark: CHANGES (new).
+
+**VU-27**
+- Given: `#verify/<project>/<feature>` with several runs and a regression.
+- Then: a strip with the oldest run left, the regression outlined and a run list newest first linking to `#task/<id>`.
+- Source: owner task fanin-177. Test: `scripts/render/verify.test.js`. Mark: CHANGES (new).
+
+**VU-28**
+- Given: a feature history whose newest run is skill_broken.
+- Then: the history says the skill, not the head, failed.
+- Source: owner task fanin-177. Test: `scripts/render/verify.test.js`. Mark: CHANGES (new).
+
+**VU-29**
+- Given: an open verify view and a new `snapshot.last_seq`.
+- Then: the view reads its data again and repaints.
+- Source: owner task fanin-177. Test: `scripts/render/verify.test.js`. Mark: CHANGES (new).

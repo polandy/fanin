@@ -13,6 +13,7 @@ import { themeInit } from './theme.js';
 import { renderHosts } from './hosts.js';
 import { renderStats } from './stats.js';
 import { renderNewTask } from './newtask.js';
+import { renderVerify } from './verify.js';
 import { createPainter, createSplash, realClock } from './splash.js';
 
 export const API = '/api/v1';
@@ -32,6 +33,8 @@ const REDIRECTS = ['inbox', 'board'];
 const ROUTE_ECHO_MAX = 40;
 // TASK_ROUTES are the hash prefixes of a task page; notifications use the second (internal/notify taskPath).
 const TASK_ROUTES = ['task/', '/task/'];
+// VERIFY_ROUTE is the hash prefix of the verify views: verify/<project> and verify/<project>/<feature>.
+const VERIFY_ROUTE = 'verify/';
 // RETRY_MS is the backoff of a failed snapshot read and of a closed event stream; the last step repeats.
 export const RETRY_MS = [1000, 2000, 5000, 10000];
 // STALE_MS is how long the view may go without data, with the stream down or the read failing, before actions wait.
@@ -41,7 +44,7 @@ const DONE_MS = 4000;
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
 // VIEW_TITLE names each view in the document title; a task page uses the task's title.
-const VIEW_TITLE = { now: 'Now', projects: 'Projects', pipeline: 'Pipeline', decisions: 'Decisions', stats: 'Stats', hosts: 'Hosts', needs: 'Needs you', new: 'New task' };
+const VIEW_TITLE = { now: 'Now', projects: 'Projects', pipeline: 'Pipeline', decisions: 'Decisions', stats: 'Stats', hosts: 'Hosts', needs: 'Needs you', new: 'New task', verify: 'Verify' };
 const APP_TITLE = 'fanin';
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 // DONE_TEXT is the brief confirmation of a command, by the last segment of its path.
@@ -476,12 +479,16 @@ const viewPart = (h) => {
 };
 
 // isKnownRoute is true for a view, a retired view or a task page.
-const isKnownRoute = (h) => VIEWS.includes(viewPart(h)) || REDIRECTS.includes(h) || TASK_ROUTES.some((p) => h.startsWith(p));
+const isKnownRoute = (h) => VIEWS.includes(viewPart(h)) || REDIRECTS.includes(h) || TASK_ROUTES.some((p) => h.startsWith(p)) || h.startsWith(VERIFY_ROUTE);
 
 export function route() {
   const h = location.hash.replace(/^#/, '');
   for (const prefix of TASK_ROUTES) {
     if (h.startsWith(prefix)) return { view: 'task', id: decodeURIComponent(h.slice(prefix.length)) };
+  }
+  if (h.startsWith(VERIFY_ROUTE)) {
+    const [project, feature] = h.slice(VERIFY_ROUTE.length).split('/').map(decodeURIComponent);
+    return { view: 'verify', project, feature };
   }
   return { view: viewFor(h) };
 }
@@ -527,7 +534,7 @@ export function render() {
   const r = route();
   if (r.view !== 'needs') reviewDispose();
   const split = pipeSplit() && ['now', 'task'].includes(r.view);
-  const tab = (r.view === 'needs' && pipePhone()) || split ? 'now' : r.view;
+  const tab = r.view === 'verify' ? 'pipeline' : (r.view === 'needs' && pipePhone()) || split ? 'now' : r.view;
   for (const a of document.querySelectorAll('nav a')) {
     a.classList.toggle('active', a.dataset.view === tab);
     if (a.dataset.view === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -538,7 +545,7 @@ export function render() {
   main.classList.toggle('split-main', split);
   renderDecisionCount();
   for (const id of ['tab-hosts', 'nav-hosts']) document.getElementById(id).hidden = snap.hosts.length === 0;
-  const views = { now: nowView, projects: renderProjects, pipeline: renderProjects, decisions: renderDecisions, stats: renderStats, hosts: renderHosts, needs: reviewView, new: renderNewTask, task: split ? renderSplit : renderTask };
+  const views = { now: nowView, projects: renderProjects, pipeline: renderProjects, decisions: renderDecisions, stats: renderStats, hosts: renderHosts, needs: reviewView, new: renderNewTask, task: split ? renderSplit : renderTask, verify: renderVerify };
   renderShell(r.view === 'task' ? 'task/' + r.id : location.hash, () => {
     main.replaceChildren(...views[r.view](r));
     tpScroll(r);
