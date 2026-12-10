@@ -87,3 +87,21 @@ fanind repairs in Go what needs no judgement before any review or nudge; no LLM 
   without them gets no block.
 - Source: owner task fanin-354 (2026-12-07). Test: `internal/hygiene/rules_test.go`, `internal/prompt/worker_test.go`.
   Mark: CHANGES (new).
+
+**PH-14**
+- Given: PR hygiene of a reported head fails with a forge network-class error (`forge.ErrNetwork`: connection error,
+  timeout, GraphQL "Something went wrong", HTTP 5xx).
+- Then: no question. The head is read again behind a `head_retry` timer with the gate's backoff (1 minute, doubling,
+  capped at `gate.NetworkBackoffMax`); the task keeps its state and spends no fix round, nudge or stuck budget. The
+  first success gates the head as before.
+- Source: owner task fanin-791 (2026-12-08). Test: `internal/sched/hygiene_test.go`. Mark: CHANGES (new).
+
+**PH-15**
+- Given: the network failure of PH-14 lasts `gate.network_outage` (default 2 h) from its first failure.
+- Then: exactly one `PR hygiene #<n>: …` question, retryable, with `retry gate` recommended.
+- Source: owner task fanin-791 (2026-12-08). Test: `internal/sched/hygiene_test.go`. Mark: CHANGES (new).
+
+**PH-16**
+- Given: PR hygiene fails with an auth error, a missing PR or any other error that is not network-class.
+- Then: one question at once, as PH-4; no retry timer.
+- Source: owner task fanin-791 (2026-12-08). Test: `internal/sched/hygiene_test.go`. Mark: CHANGES (new).

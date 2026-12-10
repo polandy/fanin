@@ -54,6 +54,7 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 			if outside {
 				err = s.mergedOutsideHook(ctx, p, run, pr)
 			} else if err == nil {
+				delete(s.hygieneDown, run.TaskID)
 				log.InfoContext(ctx, "sched: PR hygiene done", "pr", pr, "title", rep.Title, "merged", rep.Merged,
 					"conflict", rep.Conflict)
 				var nudged bool
@@ -62,8 +63,10 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 				}
 			} else if deferred, derr := s.deferRateLimit(ctx, p, run, ref, err); deferred {
 				err = derr
+			} else if retried, rerr := s.retryHygieneOutage(ctx, p, run, ref, err); retried || rerr != nil {
+				err = rerr
 			} else {
-				err = s.askOwner(ctx, p, run, HygieneFailedDetail+ref+": "+err.Error())
+				err = s.askOwnerErr(ctx, p, run, err, HygieneFailedDetail+ref+": "+err.Error())
 			}
 			if err != nil {
 				s.fail(ctx, fmt.Errorf("sched: tidy the head of %s of %s: %w", ref, run.TaskID, err))
