@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 	"slices"
 
@@ -26,6 +27,11 @@ var ErrNoSkills = errors.New("sched: no skill provisioner")
 // agent; skills.Provision is the real one.
 type Provisioner interface {
 	Provision(ctx context.Context, worktree string, names ...string) (string, error)
+}
+
+// LegacySkills removes the skill copies older fanin versions left in a worktree; skills.RemoveLegacy is the real one.
+type LegacySkills interface {
+	RemoveLegacy(ctx context.Context, log *slog.Logger, worktree string) error
 }
 
 // What a handover carries over from the task's earlier runs (spec: docs/dev/spec/handover.md).
@@ -252,6 +258,7 @@ func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Tas
 		defer cancel()
 		err := s.prepareTree(sctx, p, spec)
 		if err == nil {
+			s.removeLegacySkills(sctx, log, spec)
 			spec.SkillDir, err = s.provisionSkills(sctx, task, spec)
 		}
 		if err != nil {
@@ -290,6 +297,18 @@ func (s *Scheduler) provisionSkills(ctx context.Context, task model.Task, spec r
 		return "", fmt.Errorf("sched: provision %v for task %s: %w", names, task.ID, err)
 	}
 	return dir, nil
+}
+
+// removeLegacySkills clears fanin's old in-worktree skill copies from a run's worktree; a failure is logged and the
+// run starts anyway (SCENARIOS VF-58).
+func (s *Scheduler) removeLegacySkills(ctx context.Context, log *slog.Logger, spec runtime.RunSpec) {
+	if s.d.Legacy == nil || spec.Branch == "" {
+		return
+	}
+	if err := s.d.Legacy.RemoveLegacy(ctx, log, spec.Worktree); err != nil {
+		log.WarnContext(ctx, "sched: legacy skill cleanup failed; the run starts anyway", "worktree", spec.Worktree,
+			"error", err)
+	}
 }
 
 // prepareTree creates or reuses the worktree of a spec with a branch (SCENARIOS SP-12).
