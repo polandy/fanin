@@ -251,3 +251,11 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
   raises `fanin_store_row_errors_total` and is logged; a closed store answers an error.
 - Source: owner task fanin-476 (2026-12-10). Test: `internal/store/observer_test.go`, `internal/metrics/timings_test.go`,
   `internal/sched/timings_test.go`. Mark: CHANGES (new).
+
+**OB-37**
+- Given: tasks in several projects and states, each with the time it entered its state (`state_since`: set by a
+  state change only, never by a priority, rank or text edit; a task from before the column reads its creation time).
+- Then: `fanin_task_state_age_seconds{project,state}` is the age at scrape time, on the injected clock, of the oldest
+  task in that state, 0 without one; done and canceled have no series. The snapshot's tasks carry `state_since`.
+- Source: owner task fanin-536. Test: `internal/metrics/state_age_test.go`, `internal/store/state_since_test.go`,
+  `internal/api/snapshot_state_since_test.go`. Mark: CHANGES (new).
