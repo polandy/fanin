@@ -63,6 +63,8 @@ type StatsRegression struct {
 type Stats struct {
 	Targets    StatsTargets    `yaml:"targets"`
 	Regression StatsRegression `yaml:"regression"`
+	// SonnetMaxDiffLines is stats.sonnet_max_diff_lines; nil keeps the default.
+	SonnetMaxDiffLines *int `yaml:"sonnet_max_diff_lines"`
 }
 
 func (t StatsTargets) byMeasure() map[model.Measure]Bound {
@@ -88,6 +90,9 @@ func (c Config) StatsTargets() model.Targets {
 	}
 	if v := c.Stats.Regression.MinSample; v != nil {
 		out.Regression.MinSample = *v
+	}
+	if v := c.Stats.SonnetMaxDiffLines; v != nil {
+		out.SonnetMaxDiffLines = *v
 	}
 	return out
 }

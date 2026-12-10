@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/cli"
 )
 
@@ -28,6 +29,12 @@ const statsReportMerged = `{"metric":"merged","unit":"count","by":"project","ran
 
 const statsReportModels = `{"metric":"tokens","unit":"tokens","by":"model","range":"7d","project":"","from":"2026-11-25T12:00:00Z","to":"2026-12-02T12:00:00Z",
 "groups":[{"key":"claude-opus","value":2500000,"samples":10,"coverage":1,"usd_eq":40},{"key":"claude-sonnet","value":900,"samples":2,"coverage":1,"usd_eq":null}]}`
+
+const statsReportTokenUse = `{"range":"7d","from":"2026-11-25T12:00:00Z","to":"2026-12-02T12:00:00Z","project":"","sonnet_max_diff_lines":150,
+"all":{"key":"","merged":12,"with_tokens":10,"total":2500900,"p50":120000,"p90":900000},
+"projects":[{"key":"alpha","merged":8,"with_tokens":8,"total":2000000,"p50":150000,"p90":900000},{"key":"beta","merged":4,"with_tokens":2,"total":500900,"p50":null,"p90":null}],
+"models":[{"key":"claude-opus","merged":10,"with_tokens":10,"total":2500000,"p50":120000,"p90":900000},{"key":"unknown","merged":2,"with_tokens":0,"total":0,"p50":null,"p90":null}],
+"candidates":[{"task_id":"fanin-7","project":"alpha","model":"claude-opus","diff_lines":42,"tokens":88000}]}`
 
 const statsReportHealth = `{"last_seq":10,"event_seq":12,"behind":2,"facts_version":3,"want_version":3,
 "compacted_to":"0001-01-01T00:00:00Z","slot_horizon":"0001-01-01T00:00:00Z","from":"2026-11-02T12:00:00Z","to":"2026-12-02T12:00:00Z",
@@ -52,6 +59,17 @@ Tokens per model
   claude-opus    $40.00 (2.50M)
   claude-sonnet  900
 
+Tokens per merged PR
+  Group              PRs  With tokens  Total   p50     p90
+  all                12   10           2.50M   120.0k  900.0k
+  project alpha      8    8            2.00M   150.0k  900.0k
+  project beta       4    2            500.9k  -       -
+  model claude-opus  10   10           2.50M   120.0k  900.0k
+  model unknown      2    0            0       -       -
+
+Likely solvable by sonnet (opus, no fix round, diff <= 150 lines)
+  fanin-7  alpha  claude-opus  42 lines  88.0k
+
 Data gaps: events_behind 2 (the facts lag the event log; fanin stats rebuild re-derives them)
 `
 
@@ -67,6 +85,8 @@ func statsReportServer(t *testing.T, seen *[]string) string {
 			_, _ = w.Write([]byte(statsReportSummary))
 		case r.URL.Path == "/api/v1/stats/health":
 			_, _ = w.Write([]byte(statsReportHealth))
+		case r.URL.Path == "/api/v1/stats/token-use":
+			_, _ = w.Write([]byte(statsReportTokenUse))
 		case r.URL.Path == statsBreakdownPath && r.URL.Query().Get("metric") == "merged":
 			_, _ = w.Write([]byte(statsReportMerged))
 		case r.URL.Path == statsBreakdownPath && r.URL.Query().Get("metric") == "tokens":
@@ -79,7 +99,7 @@ func statsReportServer(t *testing.T, seen *[]string) string {
 	return srv.URL
 }
 
-// TestStatsReport covers SCENARIOS SF-37: fanin stats report prints the weekly report from the stats API.
+// TestStatsReport covers SCENARIOS SF-37 and SF-45: fanin stats report prints the weekly report from the stats API.
 func TestStatsReport(t *testing.T) {
 	run := func(url string, args ...string) (int, string, string) {
 		return runArgs(t, defaultRegistry, map[string]string{envURL: url, envToken: statusToken},
@@ -136,4 +156,23 @@ func TestStatsReport(t *testing.T) {
 			}
 		}
 	})
+}
+
+// see SCENARIOS SF-45
+func TestWriteTokenUseProject(t *testing.T) {
+	use := wire.StatsTokenUse{Projects: []wire.StatsTokenGroup{{Key: "proj-a"}}, Models: []wire.StatsTokenGroup{{Key: "claude-opus"}}}
+	for _, withProjects := range []bool{true, false} {
+		var b strings.Builder
+		writeTokenUse(&b, use, withProjects)
+		out := b.String()
+		if got := strings.Contains(out, "project proj-a"); got != withProjects {
+			t.Errorf("SF-45 withProjects=%v: project row present = %v in %q", withProjects, got, out)
+		}
+		if !strings.Contains(out, "model claude-opus") {
+			t.Errorf("SF-45 withProjects=%v: no model row in %q", withProjects, out)
+		}
+		if !strings.Contains(out, "Likely solvable by sonnet") || !strings.Contains(out, "  -\n") {
+			t.Errorf("SF-45 withProjects=%v: no empty candidate list in %q", withProjects, out)
+		}
+	}
 }

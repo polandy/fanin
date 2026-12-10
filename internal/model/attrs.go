@@ -81,6 +81,8 @@ const (
 	AttrAttempt = "attempt"
 	// AttrCommits is how many commits past the base a work_saved found.
 	AttrCommits = "commits"
+	// AttrDiffLines is the changed lines (added plus removed) of a merged PR's diff.
+	AttrDiffLines = "diff_lines"
 )
 
 // AttrTrue is the value of a flag attr.
@@ -294,7 +296,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventHoldLifted:   holdSpec,
 	EventProgress:     {AttrVerifyStep: {}, AttrVerifyOutcome: {}},
 	EventReviewResult: {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}},
-	EventMerged:       {AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}},
+	EventMerged:       {AttrHead: {}, AttrDiffLines: countSpec}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}},
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds)},
 	EventRunState:     {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates)},
 	EventTaskState: {AttrRetryable: {values: []string{AttrTrue}}, AttrResume: {values: []string{AttrTrue}},

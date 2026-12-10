@@ -1640,6 +1640,37 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/stats/token-use:
+    get:
+      summary: Token use per merged PR
+      description: >-
+        The billable tokens of the merged tasks in the range (all runs of a task, retries included) in total, per project and per main model, with the median and p90 per task, and the merged opus tasks with no fix round and a diff of at most stats.sonnet_max_diff_lines changed lines as sonnet candidates (SCENARIOS SF-44).
+      operationId: get_stats_token_use
+      x-fanin-auth: read
+      parameters:
+        - name: range
+          in: query
+          required: false
+          description: 'today, 1h, 12h, 24h, 2d, 7d or 30d: a rolling window (from, now]; today starts at 00:00 UTC. Default 7d; any other value is a 400.'
+          schema:
+            type: string
+        - name: project
+          in: query
+          required: false
+          description: 'Narrow to one project; empty is all projects.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsTokenUse'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/stats/breakdown:
     get:
       summary: One stats metric per project, host or model
@@ -4730,6 +4761,79 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StatsGroup'
+    StatsTokenGroup:
+      type: object
+      description: >-
+        StatsTokenGroup is the token use of the merged tasks of one project or model; the key is empty for all of them.
+      required: [key, merged, with_tokens, total, p50, p90]
+      properties:
+        key:
+          type: string
+        merged:
+          type: integer
+          description: 'Merged counts the merged tasks, WithTokens those with token data; the figures use only those.'
+        with_tokens:
+          type: integer
+        total:
+          type: integer
+          format: int64
+          description: 'Total is the billable tokens of all runs of the tasks; P50 and P90 are per task, null without a sample.'
+        p50:
+          type: number
+          nullable: true
+        p90:
+          type: number
+          nullable: true
+    StatsSonnetCandidate:
+      type: object
+      description: >-
+        StatsSonnetCandidate is a merged opus task with no fix round and a small diff.
+      required: [task_id, project, model, diff_lines, tokens]
+      properties:
+        task_id:
+          type: string
+        project:
+          type: string
+        model:
+          type: string
+        diff_lines:
+          type: integer
+        tokens:
+          type: integer
+          format: int64
+    StatsTokenUse:
+      type: object
+      description: >-
+        StatsTokenUse is the token use per merged PR over a range (SCENARIOS SF-44).
+      required: [range, from, to, project, all, projects, models, sonnet_max_diff_lines, candidates]
+      properties:
+        range:
+          type: string
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        project:
+          type: string
+        all:
+          $ref: '#/components/schemas/StatsTokenGroup'
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsTokenGroup'
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsTokenGroup'
+        sonnet_max_diff_lines:
+          type: integer
+          description: 'SonnetMaxDiffLines is the configured diff size up to which an opus task is a candidate.'
+        candidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsSonnetCandidate'
     StatsTask:
       type: object
       description: >-

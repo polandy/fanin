@@ -19,9 +19,15 @@ import (
 func (s *Scheduler) afterMerge(ctx context.Context, j mergeJob, fixFor, head string) mergeEnd {
 	detail := j.mergedDetail()
 	j.mergedHead = head
-	var attrs model.Attrs
+	attrs := model.Attrs{}
 	if j.mergedHead != "" {
-		attrs = model.Attrs{model.AttrHead: j.mergedHead}
+		attrs[model.AttrHead] = j.mergedHead
+	}
+	if n, ok := s.diffLines(ctx, j); ok {
+		attrs[model.AttrDiffLines] = strconv.Itoa(n)
+	}
+	if len(attrs) == 0 {
+		attrs = nil
 	}
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMerged, Project: j.p.Name,

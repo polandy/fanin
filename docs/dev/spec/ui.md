@@ -101,7 +101,8 @@ The stats view (`stats.js`), built on [stats](stats.md).
   label, value, target and status. **Utilisation**: slot utilisation and one row per host (busy share, bar on a 0–100%
   scale). **Quality**: first review ready, red CI on PRs and red CI by project (a project above the target has a red
   bar). **Cost**: tokens and tokens per merged PR with the USD equivalent at list price, and tokens by model with USD.
-  **Autonomy**: zero-touch merges, real owner questions, runs per merged PR. **Health** (`health`, not drillable):
+  **Autonomy**: zero-touch merges, real owner questions, runs per merged PR. **Token use per merged PR** (`token-use`, SF-44): PRs, total, median and p90 tokens for all, per project and per model, and the
+  merged opus tasks that look solvable by sonnet, each linking to its task. **Health** (`health`, not drillable):
   "Up to date" or "Catching up", a facts-version mismatch, one line per gap (`events_behind`, `unpriced_tokens`,
   `stale_facts`, `legacy_facts`, `no_capacity`, with its count) or "Nothing limits these numbers", and the 30-day
   coverage of each measure below 100%. Breakdown rows sort by value, largest first.

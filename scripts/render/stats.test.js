@@ -282,3 +282,43 @@ test('UI-R24 the compare card without a marker says so, and a failed read stays 
     assert.ok(await page.locator('.stats-kpi').count() > 0, 'the rest of the page still shows');
   });
 });
+
+const group = (key, merged, with_tokens, total, p50, p90) => ({ key, merged, with_tokens, total, p50, p90 });
+const tokenUse = (over = {}) => ({
+  range: '24h', project: '', from: H.at(-86400), to: H.at(0), sonnet_max_diff_lines: 150,
+  all: group('', 3, 2, 1500000, 400000, 1100000),
+  projects: [group('p', 2, 2, 1500000, 400000, 1100000), group('q', 1, 0, 0, null, null)],
+  models: [group('claude-opus-5-5', 2, 2, 1500000, 400000, 1100000), group('unknown', 1, 0, 0, null, null)],
+  candidates: [{ task_id: 'a1', project: 'p', model: 'claude-opus-5-5', diff_lines: 42, tokens: 400000 }],
+  ...over,
+});
+
+test('UI-R21 the Stats view lists the token use per merged PR and the sonnet candidates', async (t) => {
+  const { daemon, browser } = await setup(t, { stats: (route, params) => (route === 'token-use' ? tokenUse() : fullStats(route, params)) });
+  await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-tokenuse .stats-tu-row', ...DESKTOP }, async ({ page, errors }) => {
+    const rows = await page.locator('.stats-tokenuse .stats-tu-row').evaluateAll((els) => els.map((e) => [...e.children].map((c) => c.textContent.trim())));
+    assert.deepStrictEqual(rows, [
+      ['all', '3', '1.5M', '400k', '1.1M'],
+      ['p', '2', '1.5M', '400k', '1.1M'],
+      ['q', '1', '0', '–', '–'],
+      ['claude-opus-5-5', '2', '1.5M', '400k', '1.1M'],
+      ['unknown', '1', '0', '–', '–'],
+    ]);
+    const cands = await page.locator('.stats-tokenuse .stats-tu-candidate').allInnerTexts();
+    assert.strictEqual(cands.length, 1);
+    assert.match(cands[0].replace(/\s+/g, ' '), /a1 p claude-opus-5-5 42 lines 400k/);
+    assert.match(await page.locator('.stats-tokenuse').innerText(), /150 lines/);
+    assert.deepStrictEqual(lastRead(daemon, 'token-use').params, { range: '24h' });
+    assert.deepStrictEqual(errors, []);
+  });
+});
+
+test('UI-R21 without token data or candidates the card says so', async (t) => {
+  const { daemon, browser } = await setup(t, { stats: (route, params) => (route === 'token-use'
+    ? tokenUse({ all: group('', 0, 0, 0, null, null), projects: [], models: [], candidates: [] }) : fullStats(route, params)) });
+  await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-tokenuse', ...DESKTOP }, async ({ page, errors }) => {
+    assert.strictEqual(await page.locator('.stats-tokenuse .stats-tu-candidate').count(), 0);
+    assert.match(await page.locator('.stats-tokenuse').innerText(), /No candidate/);
+    assert.deepStrictEqual(errors, []);
+  });
+});

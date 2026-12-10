@@ -96,7 +96,7 @@ fanin hold lift h1             # lift a hold after the cause is fixed
 fanin hold add ci --project alpha --fix t5 --reason "CI job timeout"  # main is red, no ci hold: t5 fixes it
 fanin hold fix h1 t7           # the ci hold h1 waits for t7's merge, an existing task, instead of its fix task
 fanin stats rebuild            # re-derive the metrics facts from the event log and the ledger; prints the counts
-fanin stats report             # weekly report from the stats API: metrics against targets and the previous window; --range, --project
+fanin stats report             # weekly report from the stats API: metrics against targets and the previous window, tokens per merged PR and sonnet candidates; --range, --project
 fanin stats after-windows      # overlap windows of after-edges, from the event log; --project P, --since 14d
 fanin stats breakdown          # owner interventions per project; --by kind, --range 24h, --project P, --metric M
 fanin pause alpha              # stop alpha before its next worker; stays stopped until resume

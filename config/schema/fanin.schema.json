@@ -230,6 +230,7 @@
             "slot_utilisation": {"$ref": "#/$defs/ratioTarget"}
           }
         },
+        "sonnet_max_diff_lines": {"description": "an opus task with no fix round and a merged diff of at most this many changed lines is flagged as likely solvable by sonnet (default 150)", "type": "integer", "minimum": 0},
         "regression": {
           "type": "object",
           "additionalProperties": false,

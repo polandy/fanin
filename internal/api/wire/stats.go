@@ -264,3 +264,38 @@ type StatsAfterWindows struct {
 	Edges    []StatsAfterWindowEdge    `json:"edges"`
 	Projects []StatsAfterWindowProject `json:"projects"`
 }
+
+// StatsTokenGroup is the token use of the merged tasks of one project or model; the key is empty for all of them.
+type StatsTokenGroup struct {
+	Key string `json:"key"`
+	// Merged counts the merged tasks, WithTokens those with token data; the figures use only those.
+	Merged     int `json:"merged"`
+	WithTokens int `json:"with_tokens"`
+	// Total is the billable tokens of all runs of the tasks; P50 and P90 are per task, null without a sample.
+	Total int64    `json:"total"`
+	P50   *float64 `json:"p50"`
+	P90   *float64 `json:"p90"`
+}
+
+// StatsSonnetCandidate is a merged opus task with no fix round and a small diff.
+type StatsSonnetCandidate struct {
+	TaskID    string `json:"task_id"`
+	Project   string `json:"project"`
+	Model     string `json:"model"`
+	DiffLines int    `json:"diff_lines"`
+	Tokens    int64  `json:"tokens"`
+}
+
+// StatsTokenUse is the token use per merged PR over a range (SCENARIOS SF-44).
+type StatsTokenUse struct {
+	Range    string            `json:"range"`
+	From     time.Time         `json:"from"`
+	To       time.Time         `json:"to"`
+	Project  string            `json:"project"`
+	All      StatsTokenGroup   `json:"all"`
+	Projects []StatsTokenGroup `json:"projects"`
+	Models   []StatsTokenGroup `json:"models"`
+	// SonnetMaxDiffLines is the configured diff size up to which an opus task is a candidate.
+	SonnetMaxDiffLines int                    `json:"sonnet_max_diff_lines"`
+	Candidates         []StatsSonnetCandidate `json:"candidates"`
+}

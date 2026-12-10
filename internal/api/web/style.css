@@ -737,3 +737,8 @@ main[aria-busy="true"]::after { content: "Loading the snapshot…"; color: var(-
 }
 @keyframes spFade { to { opacity: 0; } }
 @keyframes spRise { from { opacity: 0; transform: translateY(4px); } }
+.stats-tu-head, .stats-tu-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, minmax(0, 3.25rem)); gap: var(--sp-1); }
+.stats-tu { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); }
+.stats-tu-row > span:not(:first-child), .stats-tu-head > span:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.stats-tu-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stats-tu-candidate { display: flex; flex-wrap: wrap; gap: var(--sp-2); font-variant-numeric: tabular-nums; }

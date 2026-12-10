@@ -22,6 +22,8 @@ type Regression struct {
 type Targets struct {
 	Bounds     map[Measure]Bound
 	Regression Regression
+	// SonnetMaxDiffLines is the largest diff an opus task may have and still be flagged as a sonnet candidate.
+	SonnetMaxDiffLines int
 }
 
 // The owner's initial targets (2026-12-02), to revisit after four weeks.
@@ -53,7 +55,8 @@ func DefaultTargets() Targets {
 			MeasureCIRed:           max(defaultCIRed),
 			MeasureSlotUtilisation: {Min: &lo, Max: &hi},
 		},
-		Regression: Regression{Relative: defaultRegressRel, MinSample: defaultRegressMinSz},
+		Regression:         Regression{Relative: defaultRegressRel, MinSample: defaultRegressMinSz},
+		SonnetMaxDiffLines: DefaultSonnetMaxDiffLines,
 	}
 }
 

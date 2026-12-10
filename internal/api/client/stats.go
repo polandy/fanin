@@ -67,3 +67,11 @@ func statsQuery(v url.Values, rng, project string) string {
 	}
 	return "?" + v.Encode()
 }
+
+// StatsTokenUse calls GET /api/v1/stats/token-use: the tokens per merged PR over range and project, with the sonnet
+// candidates (SCENARIOS SF-44).
+func (c *Client) StatsTokenUse(ctx context.Context, rng, project string) (wire.StatsTokenUse, error) {
+	var t wire.StatsTokenUse
+	err := c.do(ctx, http.MethodGet, "/api/v1/stats/token-use"+statsQuery(url.Values{}, rng, project), nil, &t)
+	return t, err
+}

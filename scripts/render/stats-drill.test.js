@@ -70,11 +70,11 @@ const drillRows = (page) => page.evaluate(() => [...document.querySelectorAll('.
   text: r.innerText.replace(/\s+/g, ' ').trim(),
 })));
 
-test('UI-R21 the five cards: utilisation, quality, cost, autonomy and health from the summary, breakdowns and health', async (t) => {
+test('UI-R21 the cards: utilisation, quality, cost, autonomy, token use and health from the summary, breakdowns and health', async (t) => {
   const { daemon, browser } = await setup(t);
   await H.withPage(browser, daemon.base, { hash: '#stats?range=7d', ready: '.stats-health .stats-gap', ...DESKTOP }, async ({ page, errors }) => {
     const titles = await page.locator('.stats-more > section h2').allInnerTexts();
-    assert.deepStrictEqual(titles, ['Utilisation', 'Quality', 'Cost', 'Autonomy', 'Arbiter', 'Health']);
+    assert.deepStrictEqual(titles, ['Utilisation', 'Quality', 'Cost', 'Autonomy', 'Arbiter', 'Token use per merged PR', 'Health']);
 
     const util = page.locator('.stats-util');
     assert.match(await text(util.locator('.stats-stat[data-metric=slot_utilisation]')), /Slot utilisation 61% Target 35–80%/);

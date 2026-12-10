@@ -103,6 +103,7 @@ const STATS_BREAKDOWNS = [
   ['arbiterAgreed', 'arbiter_agreed', 'project'], ['arbiterAgreement', 'arbiter_agreement', 'project'],
   ['breakdown', 'merged', 'project'],
 ];
+const STATS_TOKEN_USE = 'token-use';
 
 // cachedRead answers the cached read of key from cache and starts read() when there is none or it is old; the old
 // answer stays while a newer read runs, a failure clears it. A finished read paints again.
@@ -132,8 +133,10 @@ function statsLoad(range, project, full) {
       statsRead('summary', p),
       full ? statsRead('health', p) : null,
       ...(full ? STATS_BREAKDOWNS : []).map(([, metric, by]) => statsRead('breakdown', { metric, by, ...p })),
+      full ? statsRead(STATS_TOKEN_USE, p) : null,
     ]);
-    return { summary, health, ...Object.fromEntries(splits.map((b, i) => [STATS_BREAKDOWNS[i][0], b])) };
+    const tokenUse = splits.pop();
+    return { summary, health, tokenUse, ...Object.fromEntries(splits.map((b, i) => [STATS_BREAKDOWNS[i][0], b])) };
   });
 }
 
@@ -365,6 +368,27 @@ function arbiterRows(d) {
 }
 
 // moreCards are the cards below throughput and flow: utilisation, quality, cost, autonomy and health.
+const fmtSample = (v) => (v == null ? NO_SAMPLE : fmtTokens(v));
+
+// tokenUseCard is the tokens per merged PR by project and model with the opus tasks sonnet may have solved (SCENARIOS SF-46).
+function tokenUseCard(u, f) {
+  if (!u) return null;
+  const row = (g) => el('li', { class: 'stats-tu-row', 'data-key': g.key },
+    el('span', { class: 'stats-tu-name' }, g.key || 'all'), el('span', {}, String(g.merged)), el('span', {}, fmtTokens(g.total)),
+    el('span', {}, fmtSample(g.p50)), el('span', {}, fmtSample(g.p90)));
+  const groups = [u.all, ...(f.project ? [] : u.projects || []), ...(u.models || [])];
+  const cands = u.candidates || [];
+  return statsCard('stats-tokenuse', 'Token use per merged PR', 'Billable tokens over all runs of a merged task: PRs, total, median and p90.',
+    el('div', { class: 'stats-tu-head muted', 'aria-hidden': 'true' }, ['', 'PRs', 'Total', 'p50', 'p90'].map((h) => el('span', {}, h))),
+    el('ul', { class: 'stats-tu' }, groups.map(row)),
+    subhead('Likely solvable by sonnet'),
+    el('p', { class: 'muted' }, 'Opus, no fix round, diff of at most ' + u.sonnet_max_diff_lines + ' lines.'),
+    cands.length ? el('ul', { class: 'stats-tu' }, cands.map((c) => el('li', { class: 'stats-tu-candidate' },
+      el('a', { href: '#task/' + encodeURIComponent(c.task_id) }, c.task_id), el('span', {}, c.project), el('span', {}, c.model),
+      el('span', {}, c.diff_lines + ' lines'), el('span', {}, fmtTokens(c.tokens)))))
+      : el('p', { class: 'muted' }, 'No candidate in this range.'));
+}
+
 function moreCards(d, f) {
   const s = d.summary;
   const red = metricOf(s, 'ci_red_ratio');
@@ -381,6 +405,7 @@ function moreCards(d, f) {
       statLine('zero_touch_ratio', s, f), statLine('real_questions', s, f), statLine('runs_per_merge', s, f)),
     statsCard('stats-arbiter-card', 'Arbiter', 'How often the owner follows the arbiter: answers that matched its recommendation.',
       arbiterRows(d)),
+    tokenUseCard(d.tokenUse, f),
     healthCard(d.health || {}));
 }
 
