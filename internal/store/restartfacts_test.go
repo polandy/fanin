@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	restartFactsMigration = "0070_restart_facts.sql"
+	restartFactsMigration = "0071_restart_facts.sql"
 	// factRunA and factRunB are the runs of the restart fact fixture; factRunA ended before factRunB started.
 	factRunA model.RunID = "fa-1"
 	factRunB model.RunID = "fa-2"
@@ -182,7 +182,7 @@ func createFactRuns(t *testing.T, s *Store, id model.TaskID) {
 	})
 }
 
-// restartPart keeps the facts migration 0070 added; the ones before it came from migration 0069.
+// restartPart keeps the facts migration 0071 added; the ones before it came from migration 0069.
 func restartPart(f DecisionFacts) DecisionFacts {
 	f.VerdictSeq, f.VerdictDetail, f.VerdictAt, f.ReviewRounds, f.Nudges, f.Reported = 0, "", time.Time{}, 0, nil, nil
 	return f
@@ -259,7 +259,7 @@ func TestRestartFacts(t *testing.T) {
 			t.Fatalf("open with the migration: %v", err)
 		}
 		closeOnCleanup(t, s)
-		// The raw events skipped the facts of migration 0069, which ran before them; 0070 backfills only its own.
+		// The raw events skipped the facts of migration 0069, which ran before them; 0071 backfills only its own.
 		checkRestartFacts(t, s, holderA, restartPart)
 		if diff := cmp.Diff(restartFactsFromEvents(t, s, holderB), decisionFacts(t, s, holderB)); diff != "" {
 			t.Errorf("DecisionFacts(%s) without events (-want +got):\n%s", holderB, diff)

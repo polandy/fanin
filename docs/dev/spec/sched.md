@@ -1260,7 +1260,7 @@ their run facts in the run's `runs` row (`store.RunDecisionFacts`):
 | the newest `store.RunErrorsKept` (5) run errors (`run_errors`, JSON) | `run_state` with a `model.RunErrorDetails` prefix | the handover's last errors |
 | per run: the newest result and run state (`result_seq`, `state_seq`) and the newest progress detail (`progress`) | `result_reported`, `run_state`, `progress` | `resumeResult`, the handover's state |
 
-Migration 0070 backfilled them once from the events; a restart on backfilled columns resumes as before (RP-33).
+Migration 0071 backfilled them once from the events; a restart on backfilled columns resumes as before (RP-33).
 A progress event whose verify attrs are invalid is refused with `model.ErrInvalidAttrs` (EA-11). A run without a
 row is `store.ErrNotFound`.
 

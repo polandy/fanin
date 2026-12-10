@@ -226,7 +226,7 @@ again, no second worker is started, no second run exists.
 - Source: arch review E14. Test: `internal/store/restartfacts_test.go`. Mark: NEW.
 
 **RP-33**
-- Given: a store from before migration 0070 with a task's and its runs' events.
+- Given: a store from before migration 0071 with a task's and its runs' events.
 - Then: the migration backfills those facts from the events once, so a restart resumes exactly as before; a task
   without events keeps empty facts.
 - Source: arch review E14. Test: `internal/store/restartfacts_test.go`. Mark: NEW.
