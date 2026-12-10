@@ -484,6 +484,8 @@ an analysis. A final answer decides:
 | RED, review | `nudge-review` with the newest review comment's text (whole, Blockers first, then Findings, from `Deps.ReviewText`; the gate's reasons when it is unreadable), up to 3 per run (`review_nudges`, not the fix budget); the next pauses the task, its detail listing the open blockers |
 | RED, closed or timed out | blocked to the owner |
 | RED, unposted | broken gate: the project stops (see Broken gate) |
+| RED, behind | `nudge-fix` whose hint asks to merge the base and push, from the fix budget; no hold (GH-59) |
+| RED, never started | blocked to the owner for this PR only, like a timeout: `needs_owner`, no hold, the project's other tasks go on (GH-59) |
 | RED, forge outage | merges of the project held until the forge reports operational (see Forge CI outage) |
 
 Auto-merge is the default (MG-13): a project merges on GREEN without the owner. GREEN already means CI, a ready review
@@ -622,7 +624,8 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
 
 A gate that cannot reach a verdict stops its project instead of freeing the slot for the next task. Two causes
 count: the review run failed on every attempt on one head (`ReviewAttempts`), and a required check nobody posts
-(RED `unposted`, see [`gate.md`](gate.md)), for a PR or an analysis task. In one transaction the scheduler:
+while a run of the head was active (RED `unposted`, see [`gate.md`](gate.md); one that never started with nothing
+running is RED `never_started` or `behind`, scoped to its PR, GH-59), for a PR or an analysis task. In one transaction the scheduler:
 
 - sets a `stop` hold on the project with reason `broken gate #<n>: <cause>`, or reuses the project's active
   `stop` hold, so a second broken gate sets no second hold;
