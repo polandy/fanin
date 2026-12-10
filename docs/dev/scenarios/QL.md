@@ -105,3 +105,26 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Source: task fanin-636. Test: `internal/gate/owner_paths_test.go`, `internal/sched/gate_go_test.go`,
   `internal/forge/github/read_test.go`, `internal/forge/gitea/read_test.go`, `internal/config/config_test.go`,
   `cmd/fanind/required_test.go`. Mark: CHANGES (new).
+
+**QL-17**
+- Given: a cover profile and `quality/coverage.txt` (`<pkg> <percent>` lines).
+- Then: `scripts/check-coverage.sh` passes a package at or above its floor and fails one below it, naming the package,
+  its measure and the floor; a malformed floor line or missing floors file is a usage error, never a pass.
+- Source: arch review E39. Test: `internal/coveragefloor/script_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**QL-18**
+- Given: a floor line for a package that has code but no statements in the profile.
+- Then: the script fails and tells to add tests (fail closed); a package without code yet is skipped.
+- Source: arch review E39. Test: `internal/coveragefloor/script_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**QL-19**
+- Given: a package more than 1.0 point above its floor.
+- Then: the script prints a hint to raise the floor and still passes; floors only rise
+  ([guidelines](guidelines.md)).
+- Source: arch review E39. Test: `internal/coveragefloor/script_test.go`. Mark: CHANGES (new).
+
+**QL-20**
+- Given: `quality/coverage.txt`.
+- Then: it holds a floor for gate, sched, store, hook, permission, report, owner, review and watchdog; `make coverage`
+  reads its packages from it.
+- Source: arch review E39. Test: `internal/coveragefloor/script_test.go`. Mark: CHANGES (new).

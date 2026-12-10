@@ -78,16 +78,21 @@ example.com/m/internal/gate/a.go:1.1,2.2 8 1
 example.com/m/internal/gate/a.go:3.1,4.2 2 0
 example.com/m/internal/sched/b.go:1.1,2.2 5 0
 PROFILE
-expect pass "coverage accepts 80% at threshold 80" scripts/check-coverage.sh "$tmp/cover.out" 80 internal/gate
-expect fail "coverage rejects 80% at threshold 90" scripts/check-coverage.sh "$tmp/cover.out" 90 internal/gate
-expect fail "coverage rejects an uncovered package" scripts/check-coverage.sh "$tmp/cover.out" 90 internal/sched
-expect pass "coverage accepts 80% at threshold 90 with 10 points headroom" env COVERAGE_HEADROOM=10 scripts/check-coverage.sh "$tmp/cover.out" 90 internal/gate
-expect fail "coverage rejects 80% at threshold 90 with 5 points headroom" env COVERAGE_HEADROOM=5 scripts/check-coverage.sh "$tmp/cover.out" 90 internal/gate
-expect error "coverage errors on a non-numeric headroom" env COVERAGE_HEADROOM=x scripts/check-coverage.sh "$tmp/cover.out" 90 internal/gate
+printf 'internal/gate 80.0\n' > "$tmp/floors-ok.txt"
+printf 'internal/gate 80.1\n' > "$tmp/floors-high.txt"
+printf 'internal/sched 50.0\n' > "$tmp/floors-uncovered.txt"
+printf 'internal/gate eighty\n' > "$tmp/floors-bad.txt"
+printf 'internal/hook 90.0\n' > "$tmp/floors-nocode.txt"
+printf 'internal/store 90.0\n' > "$tmp/floors-notests.txt"
+expect pass "coverage accepts 80% at floor 80.0" scripts/check-coverage.sh "$tmp/cover.out" "$tmp/floors-ok.txt"
+expect fail "coverage rejects 80% at floor 80.1" scripts/check-coverage.sh "$tmp/cover.out" "$tmp/floors-high.txt"
+expect fail "coverage rejects an uncovered package" scripts/check-coverage.sh "$tmp/cover.out" "$tmp/floors-uncovered.txt"
+expect error "coverage errors on a malformed floor line" scripts/check-coverage.sh "$tmp/cover.out" "$tmp/floors-bad.txt"
+expect error "coverage errors on a missing floor file" scripts/check-coverage.sh "$tmp/cover.out" "$tmp/no-floors.txt"
 mkdir -p "$tmp/w/internal/store"
 echo "package store" > "$tmp/w/internal/store/s.go"
-expect pass "coverage skips a package without code" bash -c "cd '$tmp/w' && '$PWD/scripts/check-coverage.sh' '$tmp/cover.out' 90 internal/hook"
-expect fail "coverage rejects a package with code but no tests" bash -c "cd '$tmp/w' && '$PWD/scripts/check-coverage.sh' '$tmp/cover.out' 90 internal/store"
+expect pass "coverage skips a package without code" bash -c "cd '$tmp/w' && '$PWD/scripts/check-coverage.sh' '$tmp/cover.out' '$tmp/floors-nocode.txt'"
+expect fail "coverage rejects a package with code but no tests" bash -c "cd '$tmp/w' && '$PWD/scripts/check-coverage.sh' '$tmp/cover.out' '$tmp/floors-notests.txt'"
 
 # check-coverage-stable
 sed 's/a.go:3.1,4.2 2 0/a.go:3.1,4.2 2 3/' "$tmp/cover.out" > "$tmp/cover2.out"
