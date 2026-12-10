@@ -87,7 +87,7 @@ func (s *Service) answerParked(ctx context.Context, q model.OwnerQuestion, d Del
 		if !task.FixLane || !slices.Contains(parkedStates, task.State) {
 			return nil
 		}
-		return resumeTx(ctx, tx, q.TaskID, StuckAnswerReason+q.ID)
+		return resumeKeeping(ctx, tx, q.TaskID, StuckAnswerReason+q.ID, nil, model.QuestionBlocker)
 	})
 	if err != nil {
 		return "", fmt.Errorf("owner: answer parked question %q of task %q: %w", q.ID, q.TaskID, err)
