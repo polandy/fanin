@@ -121,7 +121,7 @@ type OwnerQuestion struct {
 	RunID   RunID
 	Project string
 	Kind    QuestionKind
-	// AllowText lets the owner answer with free text instead of an option number; never for a dialog.
+	// AllowText lets the owner answer with free text instead of an option number; a dialog sets it when the worker offers "Other".
 	AllowText bool
 	// Question stands on its own: the project, what is asked and why.
 	Question string
@@ -149,9 +149,6 @@ type OwnerQuestion struct {
 func (q OwnerQuestion) Validate() error {
 	if _, err := ParseQuestionKind(string(q.Kind)); err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidQuestion, err)
-	}
-	if q.Kind == QuestionDialog && q.AllowText {
-		return fmt.Errorf("%w: a dialog takes only an option number; clear AllowText", ErrInvalidQuestion)
 	}
 	if strings.TrimSpace(q.Question) == "" {
 		return fmt.Errorf("%w: empty question; state what the owner decides", ErrInvalidQuestion)

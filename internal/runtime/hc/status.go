@@ -3,6 +3,7 @@ package hc
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -52,7 +53,7 @@ func (o *observer) blocked(ctx context.Context, rec record) error {
 	}
 	ev := runtime.RunEvent{Type: runtime.RunEventDialog, Dialog: limit(rec.Msg)}
 	if rec.Kind == BlockQuestion {
-		ev.Options = questionOptions(rec.Msg)
+		ev.Options, ev.AllowText = questionOptions(rec.Msg)
 	} else {
 		text, err := o.read(ctx)
 		if err != nil {
@@ -80,17 +81,30 @@ func limit(s string) string {
 	return s
 }
 
-// questionOptions are the labels after a question's last question mark, e.g. "(Red · Green)".
-func questionOptions(msg string) []string {
-	i := strings.LastIndex(msg, "?")
-	if i < 0 {
-		return nil
+// otherWord is the worker's offer of free text in a question.
+var otherWord = regexp.MustCompile(`\bOther\b`)
+
+// questionOptions are the labels in the closing "(Red · Green)" group of a question's msg, or after its last question
+// mark when it has no group; the text before them stays the question. allowText reports an offer of "Other".
+func questionOptions(msg string) (opts []string, allowText bool) {
+	msg = strings.TrimSpace(msg)
+	rest := ""
+	if strings.HasSuffix(msg, ")") {
+		if i := strings.LastIndex(msg, "("); i >= 0 {
+			rest = msg[i+1 : len(msg)-1]
+		}
+	} else if i := strings.LastIndex(msg, "?"); i >= 0 {
+		rest = msg[i+1:]
 	}
-	rest := strings.Trim(msg[i+1:], " ()")
+	rest = strings.TrimSpace(rest)
 	if rest == "" {
-		return nil
+		return nil, false
 	}
-	return strings.Split(rest, optionSep)
+	opts = strings.Split(rest, optionSep)
+	if len(opts) < 2 {
+		return nil, false
+	}
+	return opts, otherWord.MatchString(msg[:len(msg)-len(rest)])
 }
 
 // settle reads a done claude's screen: Enter on fanin's unsent input, a hold on a live footer, else idle.

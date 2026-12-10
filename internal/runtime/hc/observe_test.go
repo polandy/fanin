@@ -20,6 +20,7 @@ const (
 	question  = "answer: Which colour do you prefer? (Red · Green · Blue)"
 	permitMsg = "approve Bash: rm -rf build"
 	beat      = 15 * time.Second
+	optYes    = "Yes"
 )
 
 func screen(body, input, foot string) string {
@@ -199,11 +200,44 @@ func TestObserveDialogs(t *testing.T) {
 		}
 		w.send(statusLine(w.next(), blockedRoot("question", question), noRecords))
 		w.send(statusLine(w.next(), blockedRoot("question", "answer: Ship it? (Yes · No)"), noRecords))
-		if ev := w.expect(t, runtime.RunEventDialog)[0]; !cmp.Equal(ev.Options, []string{"Yes", "No"}) {
+		if ev := w.expect(t, runtime.RunEventDialog)[0]; !cmp.Equal(ev.Options, []string{optYes, "No"}) {
 			t.Errorf("second dialog options = %q", ev.Options)
 		}
 		if calls := f.runner.Calls(); len(calls) != 0 {
 			t.Errorf("calls = %v, want no screen read", calls)
+		}
+	})
+	t.Run("HC-10_question_text_stays_out_of_the_option_labels", func(t *testing.T) {
+		cases := []struct {
+			name, msg string
+			opts      []string
+			allowText bool
+		}{
+			{"observed_other_sentence_in_question",
+				"answer: which folder does the scope gate allow? Pick one, or type the exact path under Other. (eslint-rules/ · build/ · scripts/lint-rules/)",
+				[]string{"eslint-rules/", "build/", "scripts/lint-rules/"}, true},
+			{"plain_multi_option", "answer: Which colour? (Red · Green · Blue)", []string{"Red", "Green", "Blue"}, false},
+			{"two_questions_marks", "answer: Ship it? Sure? (Yes · No)", []string{optYes, "No"}, false},
+			{"parens_in_the_question", "answer: Which (old) tool? Pick one. (npm · pnpm)", []string{"npm", "pnpm"}, false},
+			{"no_option_group_is_unparsable", "answer: Which folder? Pick one, or type the path.", nil, false},
+			{"no_question_mark_is_unparsable", "answer: free text only", nil, false},
+		}
+		for _, c := range cases {
+			t.Run(c.name, func(t *testing.T) {
+				f := newFixture(t)
+				w := f.observe(t)
+				w.send(snapshot(w.next(), "live", blockedRoot("question", c.msg)))
+				ev := w.expect(t, runtime.RunEventDialog)[0]
+				if ev.Dialog != c.msg {
+					t.Errorf("dialog = %q, want the full msg %q", ev.Dialog, c.msg)
+				}
+				if diff := cmp.Diff(c.opts, ev.Options); diff != "" {
+					t.Errorf("options (-want +got):\n%s", diff)
+				}
+				if ev.AllowText != c.allowText {
+					t.Errorf("AllowText = %v, want %v", ev.AllowText, c.allowText)
+				}
+			})
 		}
 	})
 	t.Run("HC-11_permission_takes_options_from_the_screen", func(t *testing.T) {

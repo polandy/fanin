@@ -102,7 +102,7 @@ func (s *Scheduler) payOwner(ctx context.Context, w *watch) error {
 	case runtime.RunEventDialog:
 		if len(ev.Options) > 0 {
 			_, err = s.d.Owner.AskDialog(ctx, owner.Dialog{TaskID: w.run.TaskID, RunID: w.run.ID, Text: ev.Dialog,
-				Options: ev.Options})
+				Options: ev.Options, AllowText: ev.AllowText})
 		}
 		if len(ev.Options) == 0 || errors.Is(err, model.ErrInvalidQuestion) {
 			err = nil

@@ -76,7 +76,7 @@ func TestOwnerQuestionValidate(t *testing.T) {
 		{"recommendation_out_of_range", model.OwnerQuestion{Kind: tk, Question: "Q?", Options: opts("a", "b"), Recommended: 2}, false},
 		{"dialog", model.OwnerQuestion{Kind: model.QuestionDialog, Question: "Q?", Options: opts("a", "b")}, true},
 		{"dialog_with_text", model.OwnerQuestion{Kind: model.QuestionDialog, AllowText: true, Question: "Q?",
-			Options: opts("a", "b")}, false},
+			Options: opts("a", "b")}, true},
 		{"no_kind", model.OwnerQuestion{Question: "Q?", Options: opts("a", "b")}, false},
 		{"negative_recommendation", model.OwnerQuestion{Kind: tk, Question: "Q?", Options: opts("a", "b"), Recommended: -1}, false},
 	}

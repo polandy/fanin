@@ -160,6 +160,8 @@ type RunEvent struct {
 	Dialog string
 	// Options are the dialog's option labels in order, without their numbers; none when unreadable.
 	Options []string
+	// AllowText is set on RunEventDialog when the worker offers free text ("Other") besides the options.
+	AllowText bool
 	// LastWords (input box and footer dropped) and Tail are set on RunEventIdle and RunEventStalled.
 	LastWords string
 	Tail      string
