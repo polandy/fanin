@@ -11,7 +11,7 @@ import (
 // the file is re-read on every call and its surrounding whitespace is dropped.
 func TestForgeTokenCR13(t *testing.T) {
 	env := func(k string) string { return map[string]string{"GH_TOKEN": "from-env"}[k] }
-	files := map[string]string{"/run/secrets/gh": "from-file\n"}
+	files := map[string]string{ghTokenPath: "from-file\n"}
 	read := func(p string) ([]byte, error) {
 		if b, ok := files[p]; ok {
 			return []byte(b), nil
@@ -19,14 +19,14 @@ func TestForgeTokenCR13(t *testing.T) {
 		return nil, os.ErrNotExist
 	}
 	t.Run("CR-13_token_file_is_read_and_trimmed", func(t *testing.T) {
-		got, err := Forge{TokenFile: "/run/secrets/gh"}.Token(env, read)
+		got, err := Forge{TokenFile: ghTokenPath}.Token(env, read)
 		if err != nil || got != "from-file" {
 			t.Errorf("Token = %q, %v; want from-file", got, err)
 		}
 	})
 	t.Run("CR-13_a_changed_file_gives_the_new_token", func(t *testing.T) {
-		files["/run/secrets/gh"] = "rotated\n"
-		got, err := Forge{TokenFile: "/run/secrets/gh"}.Token(env, read)
+		files[ghTokenPath] = "rotated\n"
+		got, err := Forge{TokenFile: ghTokenPath}.Token(env, read)
 		if err != nil || got != "rotated" {
 			t.Errorf("Token = %q, %v; want rotated", got, err)
 		}
@@ -51,6 +51,9 @@ func TestForgeTokenCR13(t *testing.T) {
 		}
 	})
 }
+
+// ghTokenPath is the token_file of the tests.
+const ghTokenPath = "/run/secrets/gh"
 
 // giteaForge keeps the base tree's beta project resolvable.
 const giteaForge = "  gitea:\n    kind: gitea\n    url: https://git.example.com\n    token_env: GITEA_TOKEN\n"

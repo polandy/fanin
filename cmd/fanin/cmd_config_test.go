@@ -24,6 +24,9 @@ const (
 	subValidate  = "validate"
 	cmdConfig    = "config"
 	subEffective = "effective"
+
+	forgesConfigFile = "forges.yaml"
+	kindsConfigFile  = "worker-kinds.yaml"
 )
 
 func writeConfig(t *testing.T, files map[string]string) string {
@@ -127,10 +130,10 @@ func TestConfigEffective(t *testing.T) {
 	// see SCENARIOS CH-44
 	t.Run("CH-44_validate_fails_on_a_timing_violation_naming_both_keys_and_the_fix", func(t *testing.T) {
 		dir := writeConfig(t, map[string]string{
-			"fanin.yaml":        "listen: 127.0.0.1:7420\nstore: fanin.db\nowner_token_env: FANIN_OWNER_TOKEN\n",
-			"forges.yaml":       "forges:\n  github:\n    kind: github\n    token_env: GH_TOKEN\n",
-			"worker-kinds.yaml": "kinds:\n  claude:\n    runtime: herdr\n",
-			"projects/a.yaml":   "path: /path/to/a\nhost: local\nforge: github\nbase: main\nmax_parallel: 1\nstall_after: 50m\n",
+			mainConfigFile:    "listen: 127.0.0.1:7421\nstore: timing.db\nowner_token_env: FANIN_OWNER_TOKEN\n",
+			forgesConfigFile:  "forges:\n  github:\n    kind: github\n    token_file: /run/secrets/gh\n",
+			kindsConfigFile:   "kinds:\n  claude:\n    runtime: herdr\n    models: [sonnet]\n",
+			"projects/a.yaml": "path: /path/to/a\nhost: local\nforge: github\nbase: main\nmax_parallel: 1\nstall_after: 50m\n",
 		})
 		code, stdout, stderr := runArgs(t, defaultRegistry, nil, cmdConfig, subValidate, dir)
 		out := stdout + stderr

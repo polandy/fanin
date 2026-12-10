@@ -11,12 +11,16 @@ import (
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
-const tokenFilePath = "/run/secrets/gitea"
+const (
+	tokenFilePath = "/run/secrets/gitea"
+	teaForge      = "tea"
+	oldToken      = "old"
+)
 
 func tokenFileConfig() config.Config {
 	return config.Config{
-		Projects: []config.Project{{Name: "p", Loop: config.LoopFanin, Forge: "tea"}},
-		Forges:   map[string]config.Forge{"tea": {Kind: config.ForgeGitea, URL: "https://git.example.com", TokenFile: tokenFilePath}},
+		Projects: []config.Project{{Name: "p", Loop: config.LoopFanin, Forge: teaForge}},
+		Forges:   map[string]config.Forge{teaForge: {Kind: config.ForgeGitea, URL: "https://git.example.com", TokenFile: tokenFilePath}},
 	}
 }
 
@@ -43,25 +47,25 @@ func newTokenFileForges(t *testing.T, fs fileSystem) *forges {
 
 func TestForgeTokenFileReload(t *testing.T) {
 	t.Run("CR-13_a_changed_token_file_is_picked_up_on_reload", func(t *testing.T) {
-		fs := fileSystem{tokenFilePath: "old\n"}
+		fs := fileSystem{tokenFilePath: oldToken + "\n"}
 		f := newTokenFileForges(t, fs)
-		if got := f.tokens["tea"].Reveal(); got != "old" {
+		if got := f.tokens[teaForge].Reveal(); got != oldToken {
 			t.Fatalf("start token = %q, want old", got)
 		}
 		fs[tokenFilePath] = "rotated\n"
 		if err := f.Check(tokenFileConfig()); err != nil {
 			t.Fatal(err)
 		}
-		if got := f.tokens["tea"].Reveal(); got != "old" {
+		if got := f.tokens[teaForge].Reveal(); got != oldToken {
 			t.Errorf("token after Check = %q, want old until Apply", got)
 		}
 		f.Apply(tokenFileConfig())
-		if got := f.tokens["tea"].Reveal(); got != "rotated" {
+		if got := f.tokens[teaForge].Reveal(); got != "rotated" {
 			t.Errorf("token after Apply = %q, want rotated", got)
 		}
 	})
 	t.Run("CR-14_an_unreadable_token_file_fails_the_check_and_keeps_the_token", func(t *testing.T) {
-		fs := fileSystem{tokenFilePath: "old"}
+		fs := fileSystem{tokenFilePath: oldToken}
 		f := newTokenFileForges(t, fs)
 		delete(fs, tokenFilePath)
 		err := f.Check(tokenFileConfig())
@@ -69,7 +73,7 @@ func TestForgeTokenFileReload(t *testing.T) {
 			t.Fatalf("Check = %v, want config.ErrTokenFile", err)
 		}
 		f.Apply(tokenFileConfig())
-		if got := f.tokens["tea"].Reveal(); got != "old" {
+		if got := f.tokens[teaForge].Reveal(); got != oldToken {
 			t.Errorf("token = %q, want the running old one", got)
 		}
 	})
