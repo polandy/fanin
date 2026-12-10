@@ -47,7 +47,7 @@ async function loadText(url) {
   fillText(url, text);
 }
 
-function terminal(f) {
+export function terminal(f) {
   if (!f.url || !f.content_type.startsWith('text/')) return fileLink(f);
   if (!texts.has(f.url)) { texts.set(f.url, null); loadText(f.url); }
   const cached = texts.get(f.url);
@@ -55,7 +55,7 @@ function terminal(f) {
     el('pre', { class: 'ev-term', 'data-src': f.url, tabindex: '0' }, cached == null ? 'Loading…' : cached));
 }
 
-function fileLink(f) {
+export function fileLink(f) {
   return f.url ? el('a', { href: f.url, target: '_blank', rel: 'noopener' }, f.name) : el('span', {}, f.name + ' (not served)');
 }
 

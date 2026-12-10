@@ -13,19 +13,21 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+const jsType = "text/javascript"
+
 func TestWebUIIsServed(t *testing.T) {
 	const pngType = "image/png"
 	e := newEnv(t)
 	for path, wantType := range map[string]string{
 		uiPath:          "text/html",
-		"/ui/app.js":    "text/javascript",
+		"/ui/app.js":    jsType,
 		"/ui/style.css": "text/css",
 		// UI-R14c: the install files; no service worker, so nothing else is cached
 		"/ui/manifest.webmanifest": "application/manifest+json",
 		"/ui/icon-192.png":         pngType,
 		"/ui/icon-512.png":         pngType,
 		"/ui/apple-touch-icon.png": pngType,
-		"/ui/theme-init.js":        "text/javascript",
+		"/ui/theme-init.js":        jsType,
 	} {
 		resp := e.do(t, http.MethodGet, path, "", nil)
 		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), wantType) {
@@ -66,10 +68,12 @@ func TestWebUIHasNoGoFiles(t *testing.T) {
 	}
 }
 
+// see SCENARIOS VU-20: the verify views' files are served with their type.
+// see SCENARIOS VU-22, VU-23, VU-24, VU-25, VU-26, VU-27, VU-28, VU-29: checked in a browser by scripts/render/verify.test.js.
 // TestVU20_VerifyViewsAreServed checks the files of the verify views are served with their type.
 func TestVU20_VerifyViewsAreServed(t *testing.T) {
 	e := newEnv(t)
-	for path, wantType := range map[string]string{"/ui/verify.js": "text/javascript", "/ui/verify.css": "text/css"} {
+	for path, wantType := range map[string]string{"/ui/verify.js": jsType, "/ui/verify.css": "text/css"} {
 		resp := e.do(t, http.MethodGet, path, "", nil)
 		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), wantType) || len(resp.Body) == 0 {
 			t.Errorf("GET %s = %d %q (%d bytes), want 200 %s with a body", path, resp.StatusCode, resp.Header.Get("Content-Type"), len(resp.Body), wantType)
@@ -81,6 +85,7 @@ func TestVU20_VerifyViewsAreServed(t *testing.T) {
 	}
 }
 
+// see SCENARIOS VU-21: no HTML sink in the web tree.
 // TestVU21_WebTreeNeverUsesHTMLSinks keeps every script of the web tree from turning text into markup: result,
 // reason and file text come from workers, so it is always set as text.
 func TestVU21_WebTreeNeverUsesHTMLSinks(t *testing.T) {

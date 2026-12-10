@@ -5,6 +5,7 @@ import { pipeSel, pipeSelect, setPipeTasks } from './pipeline-drawer.js';
 import { reviewOpenAt } from './pipeline-review.js';
 import { pauseText } from './times.js';
 import { el, newestQuestion, render, snap } from './app.js';
+import { vfChip } from './verify.js';
 // The pipeline view on a phone (docs/dev/mockups/pipeline/concept.md "Mobile"): one collapsible card per project
 // instead of the graph. A row opens the same detail as a bottom sheet (pipeline-drawer.js).
 
@@ -160,7 +161,7 @@ function phoneCard(project, ctx) {
     slotsLabel(info, 'slotlbl'), prsLabel(info), el('span', { class: 'chev' + (isOpen ? ' open' : '') }, '›')), sum);
   const card = el('section', { class: 'card mproj' + (isOpen ? ' open' : ''), 'data-project': project }, head);
   if (!isOpen) return card;
-  card.append(...phoneBanners(project, info), el('div', { class: 'acts mproj-acts' }, actionProjectMenu(project, !!info.paused)));
+  card.append(...phoneBanners(project, info), el('div', { class: 'acts mproj-acts' }, actionProjectMenu(project, !!info.paused), vfChip(project, 'chip')));
   const showQueued = phoneQueuedOpen.has(project);
   const showBacklog = phoneBacklogOpen.has(project);
   const shown = (t) => phoneBucket(t, byId) === 'backlog' ? showBacklog : showQueued || phoneBucket(t, byId) !== 'queued';

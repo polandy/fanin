@@ -6,6 +6,7 @@ import { needsItems } from './pipeline-review.js';
 import { pauseText, timeEl } from './times.js';
 import { insightFit, renderInsight } from './insight.js';
 import { el, render, snap, snapIndex } from './app.js';
+import { vfChip } from './verify.js';
 // The pipeline view: draws Pipeline.layout of the snapshot (docs/dev/mockups/pipeline/concept.md); pipeline-drawer.js opens a node.
 
 const PIPE_SVG_NS = 'http://www.w3.org/2000/svg';
@@ -168,6 +169,8 @@ function pipeLaneHead(lane) {
   }
   const ms = milestoneChip(lane.project, 'chip');
   if (ms) chips.push(ms);
+  const vf = vfChip(lane.project, 'chip');
+  if (vf) chips.push(vf);
   if (info.host) chips.push(el('span', { class: 'chip' }, info.host));
   if (info.worker_kind) chips.push(el('span', { class: 'chip' }, info.worker_kind));
   for (const l of snap.locks.filter((x) => x.project === lane.project)) {

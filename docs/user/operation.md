@@ -670,6 +670,10 @@ verify is older than the head" means the PR moved on after that run. The stage b
 gating. The same data is `GET /api/v1/tasks/<id>/evidence`; the files are served only when the attempt's manifest
 lists them. The forge sees only the status `fanin/verify` with a short line; screenshots and captures stay in fanin.
 
+### Verify views
+
+A project with a `verify_run` block shows a "verify" chip on its board lane (the failing feature count, else the last verdict). It opens `#verify/<project>`: counts, the feature tree with each feature's last verdict, the paths no feature covers and a banner when the verify skill is broken. A feature opens `#verify/<project>/<feature>`, its run history with regressions marked; a run links to its task. The task page shows a verify block above the evidence: verdict, features driven, reasons, screenshots, terminal captures and side-effect files. A project without `verify_run` says so; evidence the retention sweep removed says "evidence swept". The views are read-only and update by themselves.
+
 ### Web sign-in
 
 Every read and every command needs the owner, except `GET /api/v1/health`. The UI signs in through your OIDC
