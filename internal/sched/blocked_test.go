@@ -128,6 +128,32 @@ func TestBlockedEnvBrokenDaemonRestart(t *testing.T) {
 	})
 }
 
+// untrackedBranches answers that git tracks no path: a red outside the diff names fanin's own file.
+type untrackedBranches struct{ fakeBranchWork }
+
+func (*untrackedBranches) Tracked(context.Context, string, string) (bool, error) { return false, nil }
+
+func TestBlockedVerifyRedUntracked(t *testing.T) {
+	t.Run("VF-57_an_untracked_path_queues_no_project_task_however_often_it_is_named", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.branches = &untrackedBranches{}
+		r.withOwner()
+		r.start()
+		a1 := r.startPR("a1", "")
+		a2 := r.startPR("a2", "")
+		r.report(a1, verifyRed("12"))
+		r.nudgedWith(a1, 1)
+		r.report(a2, verifyRed("40"))
+		r.nudgedWith(a2, 1)
+		if got := r.fixTasks(); len(got) != 0 {
+			t.Errorf("fix tasks = %v, want none for a path git does not track", got)
+		}
+		if got := r.events("a1", model.EventSuspectTest); len(got) != 0 {
+			t.Errorf("suspect_test events = %q, want none", got)
+		}
+	})
+}
+
 func TestBlockedVerifyRed(t *testing.T) {
 	t.Run("BR-2_a_first_naming_records_the_test_and_nudges_the_worker_to_open_the_PR", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
