@@ -101,12 +101,16 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 
 **VF-19**
 - Given: a run's worktree.
-- Then: `skills.Provision` writes the skill atomically under `.claude/skills/` and excludes it through
-  `info/exclude`, once and keeping existing lines; it never appears in `git status`.
-- Source: issue #176. Test: `internal/skills/skills_test.go`, `internal/skills/skills_integration_test.go`. Mark: CHANGES (new).
+- Then: `skills.Provision` writes the skill atomically under `<worktree>-skills/.claude/skills/`, a sibling of the
+  worktree, and returns that directory; nothing is written into the worktree, so no project tool that globs it (a
+  markdownlint `**/*.md`) sees the skill and `git status` stays clean. The run's claude gets the directory as
+  `--add-dir` (herdr, hc, the headless verify run).
+- Source: issue #176, owner task fanin-841. Test: `internal/skills/skills_test.go`,
+  `internal/skills/skills_integration_test.go`, `internal/runtime/herdr/start_test.go`,
+  `internal/runtime/hc/start_test.go`, `internal/verify/agent_test.go`. Mark: CHANGES (new).
 
 **VF-20**
-- Given: git cannot name its exclude file, or the skill or exclude file cannot be written, or the skill is unknown.
+- Given: the skills directory cannot be written, or the skill is unknown.
 - Then: `Provision` returns an error matching `ErrProvision` that names the path and the cause.
 - Source: issue #176. Test: `internal/skills/skills_test.go`. Mark: CHANGES (new).
 
@@ -322,3 +326,12 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   error at once. The prompt lists the allowed calls from `verify.Tools` and says: one command per call, no pipe into a
   tool outside the list, Read instead of cat/head/tail, `EVIDENCE_DIR` is set, never echo it.
 - Source: owner task fanin-839 (honeycomb#773). Test: `internal/verify/agent_test.go`. Mark: CHANGES (new).
+
+**VF-57**
+- Given: a worker reports `verify_red_outside_diff` naming a path that git does not track in its worktree (a file
+  fanin or the machine put there, not a project test).
+- Then: no suspect test and no `fix(test): red outside the diff` project task is recorded, however often the path is
+  named; the path is named as fanin's own file, the worker is nudged once and a repeat pauses the task for the owner.
+  `sched.GitBranchWork.Tracked` answers by `git ls-files -- <path>`; an unreadable git is an error, never a verdict.
+- Source: owner task fanin-841 (honeycomb-342). Test: `internal/sched/blocked_test.go`,
+  `internal/sched/branchwork_test.go`. Mark: CHANGES (new).

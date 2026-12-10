@@ -50,6 +50,11 @@ type BaseContainers interface {
 	ContainsBase(ctx context.Context, p config.Project, tree, branch string) (bool, error)
 }
 
+// TrackedFiles tells whether git tracks a path in a worktree; an optional part of a BranchWork.
+type TrackedFiles interface {
+	Tracked(ctx context.Context, tree, path string) (bool, error)
+}
+
 // GitBranchWork runs git in the run's worktree, through the runner.
 type GitBranchWork struct {
 	Runner runtime.Runner
@@ -145,4 +150,13 @@ func (g GitBranchWork) ContainsBase(ctx context.Context, p config.Project, tree,
 		return false, fmt.Errorf("sched: git rev-list --count in %s answered %q, want a number", tree, out)
 	}
 	return n == 0, nil
+}
+
+// Tracked reports whether git tracks path in tree; a path git excludes or does not know is not tracked.
+func (g GitBranchWork) Tracked(ctx context.Context, tree, path string) (bool, error) {
+	out, err := g.git(ctx, tree, "ls-files", "--", path)
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(out) != "", nil
 }

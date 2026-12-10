@@ -22,6 +22,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/headless"
+	"github.com/polandy/fanin/internal/skills"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/verify"
 	"github.com/polandy/fanin/internal/verify/featuremap"
@@ -90,8 +91,6 @@ func (f *fakeRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, 
 		return f.claude(cmd)
 	case key == "rev-parse-base":
 		return runtime.Result{Stdout: []byte(vBase + "\n")}, nil
-	case key == "rev-parse":
-		return runtime.Result{Stdout: []byte(filepath.Join(f.dir, "exclude") + "\n")}, nil
 	case key == "worktree" && cmd.Argv[4] == "add":
 		wt := cmd.Argv[len(cmd.Argv)-2]
 		feat := filepath.Join(wt, ".claude", "skills", vSkill, "features")
@@ -328,7 +327,7 @@ func TestVF7FreshRunPostsPassOnTheHead(t *testing.T) {
 		}
 	}
 	wantClaude := []string{claudeBin, "-p", "--output-format", "json", "--model", vModel,
-		"--permission-mode", headless.PermissionAcceptEdits, "--add-dir", r.req.Evidence,
+		"--permission-mode", headless.PermissionAcceptEdits, "--add-dir", r.req.Evidence, "--add-dir", skills.Dir(r.wt()),
 		"--allowedTools", strings.Join(verify.Tools(vSkill, r.wt()), ","),
 		"--disallowedTools", strings.Join(verify.DeniedTools, ",")}
 	if diff := cmp.Diff(wantClaude, claude); diff != "" {
@@ -668,7 +667,14 @@ func TestWorktreeRemovedOnEveryError(t *testing.T) {
 		setup func(r *rig)
 		want  error
 	}{
-		{"provision fails", func(r *rig) { r.runner.failOn["rev-parse"] = errForge }, errForge},
+		{"provision fails", func(r *rig) {
+			if err := os.MkdirAll(filepath.Dir(r.wt()), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(skills.Dir(r.wt()), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}, skills.ErrProvision},
 		{"files unreadable", func(r *rig) { r.forge.filesErr = errForge }, errForge},
 		{"forge post fails", func(r *rig) { r.forge.postErr = errForge }, errForge},
 		{"claude fails", func(r *rig) {

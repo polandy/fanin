@@ -82,6 +82,9 @@ func runArgv(s runtime.RunSpec) []string {
 	if s.Settings != "" {
 		argv = append(argv, "--settings", s.Settings)
 	}
+	if s.SkillDir != "" {
+		argv = append(argv, "--add-dir", s.SkillDir)
+	}
 	if s.Model != "" {
 		argv = append(argv, "--model", s.Model)
 	}
