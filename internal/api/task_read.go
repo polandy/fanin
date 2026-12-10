@@ -105,6 +105,13 @@ func buildTaskDetail(ctx context.Context, s *Server, id model.TaskID) (wire.Task
 	} else if !errors.Is(err, store.ErrNotFound) {
 		return wire.TaskDetail{}, fmt.Errorf("read the result file of task %q: %w", id, err)
 	}
+	atts, err := src.TaskAttachments(ctx, id)
+	if err != nil {
+		return wire.TaskDetail{}, fmt.Errorf("read the attachments of task %q: %w", id, err)
+	}
+	for _, a := range atts {
+		d.Task.Attachments = append(d.Task.Attachments, wire.Attachment{Name: a.Name, URL: model.AttachmentPath(id, a.Name)})
+	}
 	for _, run := range runs {
 		dto := runDTO(run, t, s.cfg.Kinds)
 		dto.Nudges = nudges[run.ID]

@@ -175,6 +175,38 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "attachments": {
+          "description": "done_pr, pushed and committed only: up to 10 html or image files (a mockup) fanind shows read-only under the task",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "content": {
+                "description": "the bytes of the file; the MCP tool fills it from file, result.json carries it inline",
+                "items": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "file": {
+                "description": "path of the file, .html (self-contained), .png, .jpg, .gif or .webp",
+                "type": "string"
+              }
+            },
+            "required": [
+              "file"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
         "branch": {
           "description": "branch name; required for pushed and committed",
           "type": "string"

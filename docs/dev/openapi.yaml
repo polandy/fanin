@@ -488,6 +488,45 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/files/{name}:
+    get:
+      summary: A file a PR task reported
+      description: >-
+        An `.html` page or a `.png`, `.jpg`, `.gif` or `.webp` image a PR report attached, served read-only with its own
+        content type, `nosniff`, `no-store` and the content security policy of the result file: no script, no network,
+        sandboxed (SCENARIOS AF-5).
+      operationId: get_tasks_id_files_name
+      x-fanin-auth: read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task ID.
+          schema:
+            type: string
+        - name: name
+          in: path
+          required: true
+          description: File name as listed in the task's `attachments`.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            text/html:
+              schema:
+                type: string
+            image/*:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/tasks/{id}/events:
     get:
       summary: Server-sent event stream of one task
@@ -3526,6 +3565,11 @@ components:
         result_url:
           type: string
           description: 'ResultURL is the route that serves the task''s result file; empty when the task has none (SCENARIOS AF-1).'
+        attachments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Attachment'
+          description: 'Attachments are the html and image files a PR run reported, served read-only (SCENARIOS AF-5).'
         waiting:
           $ref: '#/components/schemas/Waiting'
           description: 'Waiting is why a queued task does not start; nil when nothing holds it back (SCENARIOS UI-R15).'
@@ -3870,6 +3914,18 @@ components:
         merged_at:
           type: string
           format: date-time
+    Attachment:
+      type: object
+      description: >-
+        Attachment is a file a PR run reported, served at URL.
+      required: [name, url]
+      properties:
+        name:
+          type: string
+          description: 'Name is the file name.'
+        url:
+          type: string
+          description: 'URL is the route that serves the file.'
     Waiting:
       type: object
       description: >-

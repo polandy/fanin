@@ -93,7 +93,7 @@ func FromWire(r faninmcp.Report) (model.Result, error) {
 	if err != nil {
 		return model.Result{}, fmt.Errorf("report: %w", err)
 	}
-	return model.Result{Kind: kind, PR: r.PR, Branch: r.Branch, Issue: r.Issue, IssueURL: r.IssueURL,
+	return model.Result{Kind: kind, Attachments: attachmentsFromWire(r.Attachments), PR: r.PR, Branch: r.Branch, Issue: r.Issue, IssueURL: r.IssueURL,
 		File: r.File, Content: r.Content, Text: r.Text, Reason: model.BlockedReason(r.Reason), Test: r.Test,
 		WidenPaths: r.WidenPaths}, nil
 }
