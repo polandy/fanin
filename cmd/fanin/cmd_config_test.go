@@ -130,7 +130,7 @@ func TestConfigEffective(t *testing.T) {
 			"fanin.yaml":        "listen: 127.0.0.1:7420\nstore: fanin.db\nowner_token_env: FANIN_OWNER_TOKEN\n",
 			"forges.yaml":       "forges:\n  github:\n    kind: github\n    token_env: GH_TOKEN\n",
 			"worker-kinds.yaml": "kinds:\n  claude:\n    runtime: herdr\n",
-			"projects/a.yaml":   "path: /path/to/a\nhost: local\nforge: github\nstall_after: 50m\n",
+			"projects/a.yaml":   "path: /path/to/a\nhost: local\nforge: github\nbase: main\nmax_parallel: 1\nstall_after: 50m\n",
 		})
 		code, stdout, stderr := runArgs(t, defaultRegistry, nil, cmdConfig, subValidate, dir)
 		out := stdout + stderr

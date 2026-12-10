@@ -36,6 +36,12 @@ type forges struct {
 	// projects is the forge name of each loop: fanin project the resolver serves; a reload replaces it.
 	projects map[string]string
 	required requiredCache
+	// tokens is the token of each forge with a client; Apply replaces the ones read from a token_file (CR-13).
+	tokens map[string]forge.Secret
+	// readFile reads a token_file.
+	readFile func(string) ([]byte, error)
+	// pending are the token_file values Check read, applied by Apply.
+	pending map[string]string
 	// mirrors runs the CI mirror of Gitea projects on PR heads (SCENARIOS GT-11).
 	mirrors *mirrorRuns
 }
@@ -53,7 +59,7 @@ var (
 
 // newForges builds a client for each forge a loop: fanin project names; a Gitea forge without its token is an
 // error wrapping forge.ErrNoSecret, a GitHub forge without one leaves gh on its own login.
-func newForges(cfg config.Config, runner runtime.Runner, getenv func(string) string, clk clock.Clock,
+func newForges(cfg config.Config, runner runtime.Runner, getenv func(string) string, readFile func(string) ([]byte, error), clk clock.Clock,
 	log *slog.Logger, opts ...github.Option) (*forges, error) {
 	named := map[string]forge.Named{}
 	scrub, err := newScrubber(cfg.Redaction)
@@ -61,6 +67,7 @@ func newForges(cfg config.Config, runner runtime.Runner, getenv func(string) str
 		return nil, err
 	}
 	projects := map[string]string{}
+	tokens := map[string]forge.Secret{}
 	lookup := func(k string) (string, bool) { v := getenv(k); return v, v != "" }
 	for _, p := range cfg.Projects {
 		if p.Loop != config.LoopFanin {
@@ -74,15 +81,22 @@ func newForges(cfg config.Config, runner runtime.Runner, getenv func(string) str
 		if !ok {
 			continue
 		}
+		value, err := f.Token(getenv, readFile)
+		if err != nil {
+			return nil, fmt.Errorf("forge %q of project %s: %w", p.Forge, p.Name, err)
+		}
+		token := forge.NewSecret(value)
+		tokens[p.Forge] = token
 		switch forge.Kind(f.Kind) {
 		case forge.KindGitHub:
 			named[p.Forge] = forge.Named{Kind: forge.KindGitHub, Client: github.New(runner, clk, log, append([]github.Option{
-				github.WithScrubber(scrub), github.WithToken(forge.NewSecret(getenv(f.TokenEnv))),
+				github.WithScrubber(scrub), github.WithToken(token),
 			}, opts...)...)}
 		case forge.KindGitea:
-			token, err := forge.SecretFromEnv(f.TokenEnv, lookup)
-			if err != nil {
-				return nil, fmt.Errorf("forge %q of project %s: %w", p.Forge, p.Name, err)
+			if f.TokenFile == "" {
+				if _, err := forge.SecretFromEnv(f.TokenEnv, lookup); err != nil {
+					return nil, fmt.Errorf("forge %q of project %s: %w", p.Forge, p.Name, err)
+				}
 			}
 			c, err := gitea.New(&http.Client{Timeout: GiteaTimeout}, f.URL, token, log, gitea.WithScrubber(scrub))
 			if err != nil {
@@ -95,7 +109,7 @@ func newForges(cfg config.Config, runner runtime.Runner, getenv func(string) str
 	if err != nil {
 		return nil, fmt.Errorf("fix forges.yaml: %w", err)
 	}
-	return &forges{res: res, runner: runner, clock: clk, log: log, projects: projects,
+	return &forges{res: res, runner: runner, clock: clk, log: log, projects: projects, tokens: tokens, readFile: readFile,
 		mirrors: newMirrorRuns(runner, log)}, nil
 }
 
@@ -114,13 +128,40 @@ func faninForges(cfg config.Config) map[string]string {
 // CR-8). It already lets the resolver serve the added projects next to the old ones, so the scheduler never asks
 // for a project the resolver does not know; Apply drops the removed ones.
 func (f *forges) Check(next config.Config) error {
+	pending, err := f.readTokenFiles(next)
+	if err != nil {
+		return err
+	}
+	f.pending = pending
 	union := maps.Clone(f.projects)
 	maps.Copy(union, faninForges(next))
 	return f.res.SetProjects(union)
 }
 
+// readTokenFiles re-reads the token_file of every forge with a client; one that cannot be read refuses the reload
+// and the running tokens stay (SCENARIOS CR-13, CR-14).
+func (f *forges) readTokenFiles(next config.Config) (map[string]string, error) {
+	out := map[string]string{}
+	for name := range f.tokens {
+		fg := next.Forges[name]
+		if fg.TokenFile == "" {
+			continue
+		}
+		token, err := fg.Token(nil, f.readFile)
+		if err != nil {
+			return nil, fmt.Errorf("forge %q: %w", name, err)
+		}
+		out[name] = token
+	}
+	return out, nil
+}
+
 // Apply narrows the resolver to the projects of next; Check made every forge of it known.
 func (f *forges) Apply(next config.Config) {
+	for name, token := range f.pending {
+		f.tokens[name].Replace(token)
+	}
+	f.pending = nil
 	f.projects = faninForges(next)
 	if err := f.res.SetProjects(f.projects); err != nil {
 		f.log.Error("forges: project set after the reload", "err", err)

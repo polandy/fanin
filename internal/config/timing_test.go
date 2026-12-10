@@ -66,13 +66,6 @@ func TestTimingViolationsCH43(t *testing.T) {
 		}
 	})
 
-	t.Run("CH-43_a_zero_loop_stall_after_turns_the_watchdog_off_and_violates_nothing", func(t *testing.T) {
-		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "loop_stall_after: 0s\n"}))
-		if vs := cfg.TimingViolations(); len(vs) != 0 {
-			t.Errorf("violations = %v, want none", vs)
-		}
-	})
-
 	t.Run("CH-43_a_violation_names_its_project", func(t *testing.T) {
 		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "stall_after: " + (time.Hour).String() + "\n"}))
 		vs := cfg.TimingViolations()

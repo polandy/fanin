@@ -8,7 +8,7 @@ import (
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/testutil"
+	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
 const tokenFilePath = "/run/secrets/gitea"

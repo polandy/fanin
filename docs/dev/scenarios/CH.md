@@ -358,7 +358,7 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   `push_verify_timeout`, `drain_timeout` below a project's `review_timeout` or not below the unit's
   `TimeoutStopSec`.
 - Then: `Config.TimingViolations` reports each as one violation that names the project, both keys with their values
-  and the fix; the defaults, and `loop_stall_after: 0s` (watchdog off), violate nothing. The list is in the
+  and the fix; the defaults violate nothing, and a key at zero (off) breaks no relation. The list is in the
   [config spec](../spec/config.md#timing-relations).
 - Source: owner task fanin-504 (arch review E28). Test: `internal/config/timing_test.go`. Mark: CHANGES (new).
 
