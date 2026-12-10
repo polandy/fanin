@@ -7,9 +7,9 @@ import (
 
 	"github.com/polandy/fanin/internal/api"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/reload"
 	"github.com/polandy/fanin/internal/sched"
-	"github.com/polandy/fanin/internal/stats"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -77,8 +77,8 @@ func projectsOf(src config.Source) func() []string {
 }
 
 // statsTargetsOf answers the current config's stats targets, so a live reload changes what the stats API judges.
-func statsTargetsOf(src config.Source) func() stats.Targets {
-	return func() stats.Targets { return src.Current().StatsTargets() }
+func statsTargetsOf(src config.Source) func() model.Targets {
+	return func() model.Targets { return src.Current().StatsTargets() }
 }
 
 // prometheusOn answers whether the current config serves GET /metrics, so a live reload switches it.

@@ -16,7 +16,6 @@ import (
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/palette"
-	"github.com/polandy/fanin/internal/stats"
 )
 
 const fixturePath = "../testdata/render/fixture.json"
@@ -545,9 +544,9 @@ func TestUIR21_FixtureServesDrill(t *testing.T) {
 // see SCENARIOS UI-R20: the fixture serves the stats marker list from its marker rows, narrowed to the asked window.
 func TestUIR20_FixtureServesStatsMarkers(t *testing.T) {
 	fx := loadTestFixture(t)
-	fx.Markers = []stats.Marker{
-		{ID: 1, At: fx.Now.Add(-2 * time.Hour), Kind: stats.MarkerRelease, Label: "v1.2.0"},
-		{ID: 2, At: fx.Now.Add(-48 * time.Hour), Kind: stats.MarkerManual, Label: "older"},
+	fx.Markers = []model.Marker{
+		{ID: 1, At: fx.Now.Add(-2 * time.Hour), Kind: model.MarkerRelease, Label: "v1.2.0"},
+		{ID: 2, At: fx.Now.Add(-48 * time.Hour), Kind: model.MarkerManual, Label: "older"},
 	}
 	h, err := fx.Handler(Token)
 	if err != nil {

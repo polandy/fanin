@@ -188,13 +188,6 @@ type Host struct {
 	Observe bool   `yaml:"observe,omitempty"`
 }
 
-// Forge is a code forge; TokenEnv names the variable that holds its token.
-type Forge struct {
-	Kind     string `yaml:"kind"`
-	URL      string `yaml:"url,omitempty"`
-	TokenEnv string `yaml:"token_env"`
-}
-
 // WorkerKind is one way to run a worker; a kind without Models takes no model.
 type WorkerKind struct {
 	Runtime      string   `yaml:"runtime"`

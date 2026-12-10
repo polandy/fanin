@@ -92,7 +92,13 @@ and may not be listed.
 |---|---|---|---|
 | `forges.<name>.kind` | `github` \| `gitea` | required | |
 | `forges.<name>.url` | `http(s)://…` | none | required for `gitea` |
-| `forges.<name>.token_env` | secret name | required | variable that holds the forge token |
+| `forges.<name>.token_env` | secret name | one of the two | variable that holds the forge token, read once at start |
+| `forges.<name>.token_file` | absolute path | one of the two | file that holds the forge token; read at start and again on every reload (CR-13) |
+
+Exactly one of `token_env` and `token_file` (CR-15). A process cannot change its own environment, so a rotated
+token reaches a running `fanind` only through the file. `config.Forge.Token` returns the trimmed file content; a
+file that is unreadable or empty is `config.ErrTokenFile` (CR-14). The forge clients share one `forge.Secret` per
+forge, so `Secret.Replace` reaches every copy.
 
 ## worker-kinds.yaml
 
@@ -243,7 +249,9 @@ one-shot commands pass the value. A reload (`internal/reload`, SCENARIOS CR-1 to
    a truncated file, a missing `fanin.yaml`) is `reload.ErrConfig`: nothing is applied, no event is written (CR-2, CR-3).
 2. `config.Diff(old, next)` lists every changed key with its class (table below). Restart-only keys are copied back
    from the old config (`config.KeepRestartOnly`) and reported as kept (CR-4); the reload never half-applies.
-3. The consumers check the config before anyone takes it: without a scheduler a `loop: fanin` project is refused
+3. The consumers check the config before anyone takes it: the forge hook re-reads the `token_file` of every forge
+   with a client and refuses the reload naming the path when one is unreadable or empty (CR-14; the old tokens
+   stay, the new ones replace them only in `Apply`, CR-13); without a scheduler a `loop: fanin` project is refused
    naming the restart (CR-10); the forge resolver refuses a project whose forge has no client (clients are built at
    start). Then the scheduler takes it on its loop (`Scheduler.Reconfigure`, [sched](sched.md#reconfigure-cr-5-to-cr-8))
    or refuses it as `sched.ErrLiveTasks`. Every refusal is `reload.ErrRefused` and leaves the old config everywhere.
@@ -252,13 +260,14 @@ one-shot commands pass the value. A reload (`internal/reload`, SCENARIOS CR-1 to
    `live: projects.beta.max_parallel; next run: projects.beta.model; kept until restart: listen` or `no changes`.
    A reload applied but not recorded is `reload.ErrUnrecorded` (500).
 
-Key classes (`internal/config/diff.go`; `TestDiffClassifiesEveryProjectKey` keeps every project key classified):
+Key classes (`internal/config/diff.go`; `TestDiffClassifiesEveryProjectKey` keeps every project key classified; `TestDiffClassifiesEveryTopLevelKey` does the same
+for the top-level keys and fails on a class that names no key, CR-12):
 
 | Class | Keys | Why |
 |---|---|---|
 | live: in effect at the reload | `models`, `prices`, `hosts`, `worker_kinds`; a project added or removed; per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `fix_lane_slots`, `budgets`, `clash_series`, `merge`, `loop_stall_after`, `scope_auto_widen`, `auto_answer`, `auto_answer_grace`, `gate`, `quality`, `permissions`, `color` | read from the current config on every scheduler step, API call or hook call; nothing is copied at start. A lowered limit stops no worker (CR-6), a raised one starts queued tasks on the next step (CR-7) |
 | next run: in effect for runs started after the reload | per project `worker_kind`, `worker_runtime`, `fallback`, `model`, the `review_*` keys, `stall_after`, `worker_timeout`, `worker_max_wall`, `unknown_status_limit`, `oc_merge`, `post_merge_*`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_timeout`, `push_verify_timeout`, `verify_run`, `explore`, `formal_verify`, `todo_file`, `worktree_dir`, `roles`, `model_rules`, `instructions`, `instructions_file`, `review_checks`, `review_skip_paths` | copied into the run (its prompt, worker, timers, worktree) when it starts; a live run keeps what it started with |
-| restart only: kept at the old value, named in the answer | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `notify`, `redaction`, `trusted_proxy`, `self_deploy`, `forges`, `picker`, `triggers`; per project `path`, `host`, `forge`, `base`, `loop` | they shape what is built once at start: the listener, the store, the logger, the forge clients and their tokens, the trusted proxy, the self-deploy trigger, the picker, the webhook and cron loops, each project's checkout and the scheduler's project set |
+| restart only: kept at the old value, named in the answer | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `notify`, `redaction`, `trusted_proxy`, `self_deploy`, `forges` (a `token_file` is the exception: its content is re-read at each reload), `picker`, `triggers`; per project `path`, `host`, `forge`, `base`, `loop` | they shape what is built once at start: the listener, the store, the logger, the forge clients and their tokens, the trusted proxy, the self-deploy trigger, the picker, the webhook and cron loops, each project's checkout and the scheduler's project set |
 
 A project enters or leaves the scheduler only while it has no task past `queued` (CR-5, CR-8); the forge of a new
 `loop: fanin` project must already have a client, so a new forge needs a restart. A project on a remote host
@@ -296,3 +305,23 @@ loads each directory it is given and exits 1 on the first error.
 `store_budget` in `fanin.yaml` (not under `store`, which is the database path) sets the budgets of the database size
 alarm ([observability](observability.md#database-size-budget-scenarios-ob-27-to-ob-29), OB-28): `size_mb` (default
 500), `wal_mb` (default 64) and `growth_per_day_mb` (default 50), each an integer of at least 1. Restart class.
+
+## Timing relations
+
+`Config.TimingViolations` (`internal/config/timing.go`) checks every relation below in one place; `fanin config
+validate` prints each broken one as an error naming the project, both keys with their values and the fix, and exits
+1 (CH-43, CH-44). `config.Load` does not refuse them, so a running config is never made invalid by a relation added
+later; `drain_timeout` against the unit's stop timeout is also a load rule (`drain-timeout`). A key at zero is off
+and breaks no relation.
+
+| Relation | Why |
+|---|---|
+| `stall_after` < `worker_timeout` | a run is called stalled before it is ended |
+| `worker_timeout` ≤ `worker_max_wall` | the timeout can still end a run before the hand-over to a fresh one |
+| `loop_stall_after` ≥ `stall_after` | the watchdog does not ask the owner before a stalled run is detected |
+| `verify_timeout` ≤ `push_verify_timeout` | one verify step fits in the push guard hook that runs all steps |
+| `drain_timeout` ≥ `review_timeout` (each project) | a stop does not cut a review that was still within its limit |
+| `drain_timeout` < `TimeoutStopSec` (`config.StopTimeout`, 45m) | systemd does not kill `fanind` mid-drain |
+
+Not a key, so not checked: the lease of a background activity is its own limit plus `sched.LeaseSlack` (10m,
+WD-9), derived in code, and there is no reconcile interval key.

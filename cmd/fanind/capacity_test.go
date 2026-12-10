@@ -6,7 +6,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/stats"
+	"github.com/polandy/fanin/internal/model"
 )
 
 // TestCapacityOfSF12: see SCENARIOS SF-12. a host's slots are the max_parallel of its projects; local comes first, a host without
@@ -21,7 +21,7 @@ func TestCapacityOfSF12(t *testing.T) {
 			{Name: "c", Host: hostNUC, MaxParallel: 3},
 		},
 	}
-	want := []stats.HostCapacity{
+	want := []model.HostCapacity{
 		{Host: config.HostLocal, Slots: 1, Reachable: true},
 		{Host: hostBox, Slots: 0, Reachable: true},
 		{Host: hostNUC, Slots: 5, Reachable: true},

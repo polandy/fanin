@@ -187,7 +187,7 @@ func TestDaemonMerger(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		t.Cleanup(r.Done)
 		clk := &signalClock{Manual: clock.NewManual(t0), waits: make(chan time.Duration, 1)}
-		f, err := newForges(cfg, r, func(string) string { return "" }, clk, slog.New(slog.DiscardHandler))
+		f, err := newForges(cfg, r, func(string) string { return "" }, os.ReadFile, clk, slog.New(slog.DiscardHandler))
 		if err != nil {
 			t.Fatal(err)
 		}

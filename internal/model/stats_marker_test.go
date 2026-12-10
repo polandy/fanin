@@ -1,4 +1,4 @@
-package stats
+package model
 
 import (
 	"errors"
@@ -6,8 +6,6 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
-
-	"github.com/polandy/fanin/internal/model"
 )
 
 // TestCompareWindowsSF38: see SCENARIOS SF-38. Both windows have the same length and meet at the marker; a marker
@@ -86,7 +84,7 @@ func TestCompareSF39(t *testing.T) {
 	}
 	var d Data
 	add := func(id, project string, finished time.Time, cycle time.Duration) {
-		d.Tasks = append(d.Tasks, TaskFacts{TaskID: model.TaskID(id), Project: project, Outcome: OutcomeMerged,
+		d.Tasks = append(d.Tasks, TaskFacts{TaskID: TaskID(id), Project: project, Outcome: OutcomeMerged,
 			FirstStartedAt: finished.Add(-cycle), FinishedAt: finished, Runs: 1})
 	}
 	add("b1", projA, at.Add(-time.Hour), 60*time.Minute)

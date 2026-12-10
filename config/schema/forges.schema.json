@@ -11,11 +11,13 @@
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["kind", "token_env"],
+        "oneOf": [{"required": ["token_env"]}, {"required": ["token_file"]}],
+        "required": ["kind"],
         "properties": {
           "kind": {"enum": ["github", "gitea"]},
           "url": {"description": "base URL; required for gitea", "type": "string", "pattern": "^https?://"},
-          "token_env": {"description": "environment variable that holds the forge token", "$ref": "secret.schema.json"}
+          "token_env": {"description": "environment variable that holds the forge token", "$ref": "secret.schema.json"},
+          "token_file": {"description": "absolute path of a file that holds the forge token; fanind re-reads it on every config reload, so a rotated token needs no restart; use instead of token_env", "type": "string", "pattern": "^/"}
         },
         "if": {"properties": {"kind": {"const": "gitea"}}},
         "then": {"required": ["url"]}

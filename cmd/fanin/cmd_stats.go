@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/cli"
-	"github.com/polandy/fanin/internal/stats"
+	"github.com/polandy/fanin/internal/model"
 )
 
 // The stats command and its actions.
@@ -67,8 +67,8 @@ func runStatsRebuild(ctx context.Context, g Globals, out cli.Output) error {
 func runStatsBreakdown(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	fs := flag.NewFlagSet("stats breakdown", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	metric := fs.String("metric", string(stats.MeasureOwnerInterventions), "the measure to break down")
-	by := fs.String("by", string(stats.DimProject), "the dimension to group by")
+	metric := fs.String("metric", string(model.MeasureOwnerInterventions), "the measure to break down")
+	by := fs.String("by", string(model.DimProject), "the dimension to group by")
 	rng := fs.String("range", "", "the window, e.g. 24h or 7d (default 7d)")
 	project := fs.String("project", "", "only this project")
 	if err := fs.Parse(args); err != nil {
@@ -127,7 +127,7 @@ func runStatsAfterWindows(ctx context.Context, g Globals, out cli.Output, args [
 			secs(p.UnchangedGrossSeconds), secs(p.UnchangedUncoveredSeconds))
 	}
 	for _, e := range a.Edges {
-		if e.Status != string(stats.AfterEdgeMerged) {
+		if e.Status != string(model.AfterEdgeMerged) {
 			out.Printf("  %s: %s after %s, %s\n", e.Project, e.Child, e.Parent, e.Status)
 			continue
 		}
