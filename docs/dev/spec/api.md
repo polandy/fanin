@@ -169,7 +169,7 @@ and web UI read a project's facts and colour instead of each deriving them (UI-6
 |---|---|---|
 | `name` | the project name | never |
 | `slots_used`, `active_prs`, `parked_prs` | the store: runs in `starting`, `working` or `stalled` of tasks that are not waiting on the owner, gating or in post_merge; PRs by class (CH-12) | never |
-| `state_budgets` | `worker_max_wall` (running) and `review_timeout` (gating, post_merge), in seconds; absent when none is set | the UI marks a task `over` its budget (UI-R27); a task's `state_since` is when it entered its state (OB-30) |
+| `state_budgets` | `worker_max_wall` (running) and `review_timeout` (gating, post_merge), in seconds; absent when none is set | the UI marks a task `over` its budget (UI-R27); a task's `state_since` is when it entered its state (OB-37) |
 | `host`, `forge`, `worker_kind`, `max_parallel` | `projects/<name>.yaml` with defaults applied | `error` is set |
 | `runtime` | `runtime` of `worker_kind` in `worker-kinds.yaml` | the kind has no entry, or `error` is set |
 | `paused` | a row in `project_pauses`: a pause requested, or one a worker start consumed, until `project_resumed` | never; `false` when not paused |
@@ -253,6 +253,25 @@ fix lane, the slots), never in a client.
   a repo (old lines, no gate reader) or no `PRLinks` leaves it empty. The UI never builds forge URLs itself.
 - `wire.Event.detail` of a `gate_verdict` event (stream, `wait`, `latest`) is `GateVerdict.Line()`, the text it had
   before UI-11; a detail that does not parse is passed on as it is.
+
+## Verify read views (SCENARIOS VU-10 to VU-18)
+
+Read auth, read-only; [verify](verify.md#read-views) defines the rules. Each answers `configured: false` with a
+`message` for a project without `verify_run`, 404 for an unknown project, task or feature, and 500 when git, the skill
+or the store cannot be read (and without `Config.VerifyViews`).
+
+- `GET /api/v1/projects/{p}/verify` is `wire.VerifyProject`: `skill`, `base`, `base_sha`, `features` (each
+  `wire.VerifyFeature`: `name`, `file`, `paths`, `sub_features`, `user_path`, `gotchas`, `last` with verdict, head, run
+  and date or null), `gaps` (`never_verified`, `unmapped` at most 200, `unmapped_total`) and `last_run`.
+- `GET /api/v1/tasks/{id}/verify` is `wire.VerifyTask`: `state` (`never_verified` or `verified`), the newest `run`,
+  `pr`, `head`, `verdict`, `mode`, `map_source`, `touched`, `driven`, `reasons` and `evidence` (`swept`, `files`).
+- `GET /api/v1/projects/{p}/verify/features/{name}/history?limit=N` is `wire.VerifyHistory`: the newest N runs (default
+  20, 1 to 200, else 400) each with `regression`, and `regression` of the newest driven run.
+- `GET /api/v1/verify/runs/{run}/evidence/{name}` serves one manifest-listed file, `?attempt=<n>` names the attempt
+  (the task view's `url` carries it). Traversal, an unlisted file or a symlink is 404, a removed directory 404
+  "evidence swept", a size or sha256 mismatch 500, a type outside the allow-list 415. `Content-Type` follows the kind
+  (`text/plain` for a terminal capture) with `X-Content-Type-Options: nosniff`.
+- `snapshot.board[].verify` is `wire.BoardVerify` (`failing` features, `last` run); absent without `verify_run`.
 
 ## Verify evidence (SCENARIOS VF-37, VF-38)
 

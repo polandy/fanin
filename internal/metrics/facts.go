@@ -290,12 +290,12 @@ func histogram(w *bytes.Buffer, name, help, label string, values []string, bucke
 }
 
 func histogramSeries(w *bytes.Buffer, name, label, value string, buckets []float64, samples []sample) {
-	prefix, suffix := "", ""
+	prefix := ""
 	if label != "" {
-		prefix, suffix = fmt.Sprintf("%s=%q,", label, value), fmt.Sprintf("{%s=%q}", label, value)
+		prefix = fmt.Sprintf("%s=%q,", label, value)
 	}
 	var sum float64
-	counts := make([]int, len(buckets))
+	counts := make([]int64, len(buckets))
 	for _, s := range samples {
 		sum += s.seconds
 		for i, le := range buckets {
@@ -304,11 +304,7 @@ func histogramSeries(w *bytes.Buffer, name, label, value string, buckets []float
 			}
 		}
 	}
-	for i, le := range buckets {
-		fmt.Fprintf(w, "%s_bucket{%sle=%q} %d\n", name, prefix, strconv.FormatFloat(le, 'g', -1, 64), counts[i])
-	}
-	fmt.Fprintf(w, "%s_bucket{%sle=\"+Inf\"} %d\n%s_sum%s %s\n%s_count%s %d\n", name, prefix, len(samples),
-		name, suffix, strconv.FormatFloat(sum, 'g', -1, 64), name, suffix, len(samples))
+	writeSeries(w, name, prefix, buckets, counts, sum, int64(len(samples)))
 }
 
 // span is the seconds from a to b; ok is false when either is unset or b is before a.

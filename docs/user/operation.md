@@ -51,6 +51,31 @@ running daemon. Each project line shows:
 
 A daemon that cannot be reached is an error (exit 1), never an empty status.
 
+## fanin why
+
+```sh
+fanin why t1    # task t1 waits for the owner's answer to question q3.
+```
+
+`fanin why <task>` prints in one sentence what holds a task, from `GET /api/v1/tasks/{id}/why` (read token), which
+answers `{reason_code, sentence, since}`. The first reason that applies wins:
+
+1. `terminal`: the task is done or canceled.
+2. `owner_question`: an open question waits for your answer; `owner_action`: the task is in the backlog, paused,
+   needs-owner or failed with no open question.
+3. `hold`: a hold of the project, named with its kind and reason.
+4. `project_paused`: the project is paused.
+5. `after_tasks`: its after-tasks, resolved through `superseded_by`, are not done.
+6. `pr_limit`: it waits behind the project's open PR #n of task Y.
+7. `no_slot`: every worker slot is busy.
+8. `worker_running`: its worker runs; `lease`: fanind runs a lease (kind, since) for it.
+9. `gate`: it waits for CI, review, your go or a re-gate, on PR #n at head abc1234.
+10. `timer`: an armed timer and its next fire time; `ready`: nothing holds a queued task, the next tick starts it.
+11. `no_driver`: nothing moves it. That is a bug: fanind logs it as an error with the `task_id`.
+
+An unknown task answers 404 (exit 1); a store that cannot be read answers 500, never a guessed reason. The owner MCP
+tool `fanin_why` (`task`) answers the same JSON.
+
 ## Owner commands
 
 All of them need `--daemon-url` (or `$FANIN_URL`) and the owner token (`--token` or `$FANIN_TOKEN`); each prints
@@ -78,6 +103,8 @@ fanin pause alpha              # stop alpha before its next worker; stays stoppe
 fanin pause alpha --for 2h     # same, and resume by itself after 2 hours
 fanin resume alpha             # let alpha start workers again
 fanin verify init alpha        # queue the one-time setup task that writes alpha's verify skill; prints its ID
+fanin verify status alpha      # one line per feature of alpha: verdict, short head, age, history strip (oldest first, p pass, f fail, . none), REGRESSION marker; then gap counts. No project: all
+fanin verify show a12          # task a12's newest verify run: touched and driven features, verdict, reasons, evidence (kind, name, URL); both take --json (the API's wire types)
 fanin config reload            # load the config directory again; prints what changed and when it takes effect
 fanin wait --owner             # block until something needs the owner; prints one event
 fanin task add --project alpha --task "fix the build" --model opus   # queue an owner task; prints its ID
@@ -643,6 +670,15 @@ file of more than 2 MiB or without an `.html` or `.md` extension is refused when
 a file fanind holds no copy of, or opens a PR or an issue, the task goes to `needs_owner` and is never `done`. Work
 the analysis recommends is a recommendation in the file; you turn it into tasks (`fanin task add`).
 
+### Mockups and other files of a PR task
+
+A PR task that produces a mockup (a self-contained HTML page, screenshots) attaches the files to its `done_pr` report
+(`attachments`: up to 10 `.html`, `.png`, `.jpg`, `.gif` or `.webp` files of at most 2 MiB each). fanind stores them
+with the task and serves them read-only at `GET /api/v1/tasks/<id>/files/<name>` under the same safe headers as an
+analysis result (no script, no network, sandboxed); the task page lists them. The question `approve mockup <name>?`
+names every file's URL, so you open the mockup from the question. A file that is not allowed, too big or too many is
+refused when the worker reports.
+
 ## Web UI
 
 Open `http://<listen address>/ui/` in a browser. A task page is `#task/<id>`; the push note links to it. The desktop opens on the pipeline view, the phone on Now. "Needs you (n)" is the one counter of what waits for you: open questions (answer with one click; a task with several open questions shows each with its own buttons, and answering one leaves the others open), PRs ready for go, failed runs, dead waits, holds and paused projects. It opens a review mode that walks them one at a time. Now orders everything by state: Needs you, Running, Being fixed, Merged today, Projects; an empty section says why it is empty in one line, and the tiles at the top jump to a section. The pipeline view draws every task as a node in the columns Queued, Needs you, Running, Gating, Merging and Done, one lane per project, with a detail drawer per task; a project whose running tasks exceed its limit shows its slots in the warning colour. Decisions lists the routine decisions workers took, each with Confirm and Overturn; on a phone it is the end of Projects. The Hosts tab lists every machine of the setup: this host first (named `local`, with its hostname), then each host of `hosts.yaml`, with the agents `hc ls` shows there and the slots in use. Workers of unfinished runs are "managed", every other agent is an owner session; a host marked "observe only" (`observe: true` in `hosts.yaml`) is shown but never runs workers. A host that cannot be reached shows the error and its last-seen time while the rest of the page and the scheduler carry on; each host is asked with a 5 s limit and its answer is reused for 10 s. The hosts Times read as "3 h ago"; hover for the exact time. An address the UI does not know shows a short hint and lands on the start view. The theme button (the header on a desktop, the ⋯ menu on a phone) switches between the system scheme, dark and light and is remembered in the browser. The UI has a web manifest and icons, so "Add to Home Screen" opens it as an app without browser bars; there is no service worker and no offline mode.
@@ -733,6 +769,7 @@ in the session's MCP config with `FANIN_URL` and `FANIN_TOKEN` in its environmen
 - `fanin_priority` (`task`, `priority`): same as `fanin task priority`.
 - `fanin_task_edit` (`task`, optional `text`, `title`, `model`, `priority`, `after`): same as `fanin task edit`.
 - `fanin_status` (optional `project`): tasks, runs, questions, holds, locks and the newest events, as JSON.
+- `fanin_why` (`task`): what holds the task, as `reason_code`, `sentence` and `since`; same as `fanin why`.
 
 Every tool announces a title and the hints `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`, so a
 client can ask before a destructive call. An argument a tool does not know is refused with the JSON-RPC error -32602
@@ -843,7 +880,7 @@ session is told its branch, base and open PR.
   reading that never came shows as `MISSING`, never as zero tokens. `GET /api/v1/snapshot` carries the same as `tokens`.
 - `fanin doctor` checks config, store (its `store-events` row shows the database size, free pages, WAL, rows per big table and the events of the last hour
   per type, so a runaway writer shows up there), herdr, the forge login and the `fanin/review` branch protection per project,
-  and the systemd unit. Per project it also checks that the picker, worker and reviewer model exist for their
+  and the systemd unit. The `gh` checks get the forge's `token_env` value as `GH_TOKEN` and nothing else from your shell; with that variable unset `forge-auth` warns by its name and `gh` uses its own login. Per project it also checks that the picker, worker and reviewer model exist for their
   runtime (`models`; an opencode reviewer must be listed by `opencode models`) and, once the project has a
   `render` review check, that the reviewer takes image input (`review-image`; only `review_kind: claude`
   qualifies). A project on `worker_runtime: hc` gets an `hc` row: hc 0.1.22 or newer, and a host hc knows

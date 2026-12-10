@@ -488,6 +488,74 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/why:
+    get:
+      summary: Name in one sentence what holds a task
+      description: >-
+        The first reason that applies, as a constant code: terminal, owner_question, owner_action, hold,
+        project_paused, after_tasks, pr_limit, no_slot, worker_running, lease, gate, timer, ready, and no_driver, which
+        is a bug and is logged. An unreadable store answers 500, never a guessed reason (SCENARIOS BR-12, BR-13, ST-7).
+      operationId: get_tasks_id_why
+      x-fanin-auth: read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task ID.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Why'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/files/{name}:
+    get:
+      summary: A file a PR task reported
+      description: >-
+        An `.html` page or a `.png`, `.jpg`, `.gif` or `.webp` image a PR report attached, served read-only with its own
+        content type, `nosniff`, `no-store` and the content security policy of the result file: no script, no network,
+        sandboxed (SCENARIOS AF-5).
+      operationId: get_tasks_id_files_name
+      x-fanin-auth: read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task ID.
+          schema:
+            type: string
+        - name: name
+          in: path
+          required: true
+          description: File name as listed in the task's `attachments`.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            text/html:
+              schema:
+                type: string
+            image/*:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/tasks/{id}/events:
     get:
       summary: Server-sent event stream of one task
@@ -614,6 +682,163 @@ paths:
           $ref: '#/components/responses/Error413'
         '415':
           description: The file's extension is not on the content-type allow-list.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/projects/{p}/verify:
+    get:
+      summary: The verify feature map of a project with results and coverage gaps
+      description: >-
+        The features of the verify skill on the base branch (name, paths, sub-features, user path, gotchas), each with
+        its newest driven result, and the coverage gaps: features never verified and code files of the base branch
+        that no feature covers. A project without verify_run answers 200 with `configured` false and a message. An
+        unreadable git, skill or store is a 500, never an empty list.
+      operationId: get_projects_p_verify
+      x-fanin-auth: read
+      parameters:
+        - name: p
+          in: path
+          required: true
+          description: Project name.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifyProject'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/projects/{p}/verify/features/{name}/history:
+    get:
+      summary: The recent verify runs of one feature
+      description: >-
+        Newest run first, with the regression flag: a fail whose next older driven result is a pass.
+      operationId: get_projects_p_verify_features_name_history
+      x-fanin-auth: read
+      parameters:
+        - name: p
+          in: path
+          required: true
+          description: Project name.
+          schema:
+            type: string
+        - name: name
+          in: path
+          required: true
+          description: Feature name.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: How many runs, 1 to 200; default 20.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifyHistory'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/verify:
+    get:
+      summary: The verify result of a task's newest verify run
+      description: >-
+        The features the diff touched, the features the run drove, the verdict and reasons, the manifest entries with
+        their evidence URLs and the source of the feature map (`head` when the diff changed a feature file, else
+        `base`). A task without a run is `never_verified`; a project without verify_run answers `configured` false.
+      operationId: get_tasks_id_verify
+      x-fanin-auth: read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task ID.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifyTask'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/verify/runs/{run}/evidence/{name...}:
+    get:
+      summary: One evidence file of a verify run
+      description: >-
+        Serves a file the run's manifest lists, after checking its size and sha256 against the manifest. A terminal
+        capture is `text/plain`; the answer carries `X-Content-Type-Options: nosniff` and `Content-Security-Policy:
+        sandbox`. A directory the reaper removed answers 404 "evidence swept".
+      operationId: get_verify_runs_run_evidence_name
+      x-fanin-auth: read
+      parameters:
+        - name: run
+          in: path
+          required: true
+          description: Run ID.
+          schema:
+            type: string
+        - name: name
+          in: path
+          required: true
+          description: File name as the manifest lists it; slashes stay slashes.
+          schema:
+            type: string
+        - name: attempt
+          in: query
+          required: false
+          description: Verify attempt of the run, from 1; absent is the newest with evidence.
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: the file
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            text/plain:
+              schema:
+                type: string
+            application/json:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/Error404'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          description: The file's type is not served.
           content:
             application/json:
               schema:
@@ -2356,6 +2581,240 @@ components:
           items:
             $ref: '#/components/schemas/BoardTask'
           description: 'Backlog are the ideas that wait for a promote; the scheduler never picks them and they carry no reason (SCENARIOS CH-16).'
+        verify:
+          $ref: '#/components/schemas/BoardVerify'
+          description: 'Verify is the project verify summary; absent without verify_run.'
+    VerifyResult:
+      type: object
+      description: >-
+        VerifyResult is the newest driven result of a feature.
+      required: [verdict, head, run, at]
+      properties:
+        verdict:
+          type: string
+        head:
+          type: string
+        run:
+          type: string
+        at:
+          type: string
+          format: date-time
+    VerifyFeature:
+      type: object
+      description: >-
+        VerifyFeature is one feature of the map with its newest result; last is null for a feature never verified.
+      required: [name, file, paths, sub_features, user_path, gotchas, last]
+      properties:
+        name:
+          type: string
+        file:
+          type: string
+        paths:
+          type: array
+          items:
+            type: string
+        sub_features:
+          type: array
+          items:
+            type: string
+        user_path:
+          type: string
+        gotchas:
+          type: array
+          items:
+            type: string
+        last:
+          $ref: '#/components/schemas/VerifyResult'
+          nullable: true
+    VerifyGaps:
+      type: object
+      description: >-
+        VerifyGaps are the coverage gaps of a feature map.
+      required: [never_verified, unmapped, unmapped_total]
+      properties:
+        never_verified:
+          type: array
+          items:
+            type: string
+        unmapped:
+          type: array
+          items:
+            type: string
+        unmapped_total:
+          type: integer
+    VerifyRunInfo:
+      type: object
+      description: >-
+        VerifyRunInfo is a project's newest verify run.
+      required: [run, task, pr, head, verdict, at]
+      properties:
+        run:
+          type: string
+        task:
+          type: string
+        pr:
+          type: integer
+        head:
+          type: string
+        verdict:
+          type: string
+        at:
+          type: string
+          format: date-time
+    VerifyProject:
+      type: object
+      description: >-
+        VerifyProject is the verify view of a project; a project without verify_run has configured false and a message.
+      required: [project, configured]
+      properties:
+        project:
+          type: string
+        configured:
+          type: boolean
+        message:
+          type: string
+        skill:
+          type: string
+        base:
+          type: string
+        base_sha:
+          type: string
+        features:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerifyFeature'
+        gaps:
+          $ref: '#/components/schemas/VerifyGaps'
+        last_run:
+          $ref: '#/components/schemas/VerifyRunInfo'
+    VerifyFeatureResult:
+      type: object
+      description: >-
+        VerifyFeatureResult is one driven feature of a run.
+      required: [name, verdict, reasons]
+      properties:
+        name:
+          type: string
+        verdict:
+          type: string
+        reasons:
+          type: array
+          items:
+            type: string
+    VerifyEvidence:
+      type: object
+      description: >-
+        VerifyEvidence is the evidence of a run, or swept when its directory is gone.
+      required: [swept, files]
+      properties:
+        swept:
+          type: boolean
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceFile'
+        error:
+          type: string
+    VerifyTask:
+      type: object
+      description: >-
+        VerifyTask is the verify view of a task's newest verify run.
+      required: [task_id, project, configured, reasons, touched, driven, evidence]
+      properties:
+        task_id:
+          type: string
+        project:
+          type: string
+        configured:
+          type: boolean
+        message:
+          type: string
+        state:
+          type: string
+        mode:
+          type: string
+        run:
+          type: string
+        pr:
+          type: integer
+        head:
+          type: string
+        base_sha:
+          type: string
+        map_source:
+          type: string
+        at:
+          type: string
+          format: date-time
+        verdict:
+          type: string
+        reasons:
+          type: array
+          items:
+            type: string
+        touched:
+          type: array
+          items:
+            type: string
+        driven:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerifyFeatureResult'
+        evidence:
+          $ref: '#/components/schemas/VerifyEvidence'
+    VerifyHistoryRun:
+      type: object
+      description: >-
+        VerifyHistoryRun is one run in a feature's history.
+      required: [run, task, head, verdict, reasons, at, regression]
+      properties:
+        run:
+          type: string
+        task:
+          type: string
+        head:
+          type: string
+        verdict:
+          type: string
+        reasons:
+          type: array
+          items:
+            type: string
+        at:
+          type: string
+          format: date-time
+        regression:
+          type: boolean
+    VerifyHistory:
+      type: object
+      description: >-
+        VerifyHistory is a feature's recent runs, newest first.
+      required: [project, feature, configured, regression, runs]
+      properties:
+        project:
+          type: string
+        feature:
+          type: string
+        configured:
+          type: boolean
+        message:
+          type: string
+        regression:
+          type: boolean
+        runs:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerifyHistoryRun'
+    BoardVerify:
+      type: object
+      description: >-
+        BoardVerify is a project's verify summary on the board.
+      required: [failing]
+      properties:
+        failing:
+          type: integer
+        last:
+          $ref: '#/components/schemas/VerifyRunInfo'
     QueueTask:
       type: object
       description: >-
@@ -3525,7 +3984,7 @@ components:
         state_since:
           type: string
           format: date-time
-          description: 'StateSince is when the task entered its current state; a write that keeps the state leaves it (SCENARIOS OB-30).'
+          description: 'StateSince is when the task entered its current state; a write that keeps the state leaves it (SCENARIOS OB-37).'
         gate_verdict:
           $ref: '#/components/schemas/GateVerdict'
           description: 'GateVerdict is the task''s latest gate verdict; nil when the gate has not answered (SCENARIOS UI-11).'
@@ -3535,6 +3994,11 @@ components:
         result_url:
           type: string
           description: 'ResultURL is the route that serves the task''s result file; empty when the task has none (SCENARIOS AF-1).'
+        attachments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Attachment'
+          description: 'Attachments are the html and image files a PR run reported, served read-only (SCENARIOS AF-5).'
         waiting:
           $ref: '#/components/schemas/Waiting'
           description: 'Waiting is why a queued task does not start; nil when nothing holds it back (SCENARIOS UI-R15).'
@@ -3879,6 +4343,18 @@ components:
         merged_at:
           type: string
           format: date-time
+    Attachment:
+      type: object
+      description: >-
+        Attachment is a file a PR run reported, served at URL.
+      required: [name, url]
+      properties:
+        name:
+          type: string
+          description: 'Name is the file name.'
+        url:
+          type: string
+          description: 'URL is the route that serves the file.'
     Waiting:
       type: object
       description: >-
@@ -3899,6 +4375,22 @@ components:
         root:
           type: string
           description: 'Root is the task a chain member finally waits for; empty for the other kinds.'
+    Why:
+      type: object
+      description: >-
+        Why names in one sentence what holds a task, for fanin why (SCENARIOS BR-12, ST-7).
+      required: [reason_code, sentence, since]
+      properties:
+        reason_code:
+          type: string
+          enum: [terminal, owner_question, owner_action, hold, project_paused, after_tasks, pr_limit, no_slot,
+            worker_running, lease, gate, timer, ready, no_driver]
+        sentence:
+          type: string
+        since:
+          type: string
+          format: date-time
+          description: 'Since is when the reason began.'
     Worker:
       type: object
       description: >-

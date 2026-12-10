@@ -75,6 +75,8 @@ type Store struct {
 	writes    atomic.Int64
 	// budget is the write budget of the observation events (SCENARIOS SQ-22).
 	budget *eventBudget
+	// observe receives the write waits and the states tasks leave; nil observes nothing (SCENARIOS OB-33, OB-35).
+	observe atomic.Pointer[Observer]
 }
 
 // Option tunes how Open sets up the database.
@@ -260,10 +262,12 @@ type querier interface {
 
 // inTx runs fn in one write transaction and commits it when fn returns nil; op names the write for the write hook.
 func (s *Store) inTx(ctx context.Context, op func() string, fn func(tx *sql.Tx) error) error {
+	asked := s.clock.Now()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("store: begin: %w", err)
 	}
+	s.observer().StoreWait(s.clock.Now().Sub(asked))
 	err = fn(tx)
 	if err == nil {
 		err = s.beforeWrite(op())

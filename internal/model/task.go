@@ -199,7 +199,7 @@ type Task struct {
 	Revision  int64
 	CreatedAt time.Time
 	UpdatedAt time.Time
-	// StateSince is when the task entered its current state; only a state change moves it (see SCENARIOS OB-30).
+	// StateSince is when the task entered its current state; only a state change moves it (see SCENARIOS OB-37).
 	StateSince time.Time
 }
 

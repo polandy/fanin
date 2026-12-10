@@ -1,0 +1,11 @@
+task t1 (alpha)
+verdict: fail (mode run, run r6, PR #7, head 2222222, 1d ago, map from base)
+touched: login, billing
+driven:
+  login: fail
+    - 500 on submit
+  billing: pass
+reasons:
+  - login form rejects a valid password
+evidence:
+  swept: the evidence directory was removed

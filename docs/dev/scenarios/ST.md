@@ -52,3 +52,10 @@ These read-only views move to the snapshot API and the UI.
   the reason; `fanin status` counts `failed` and `stranded`. A stranded task is not counted as next work.
 - Source: incident 2026-11-29 (stuck tasks invisible). Test: `internal/api/board_test.go`,
   `cmd/fanin/cmd_overview_test.go`, `cmd/fanin/cmd_status_test.go`. Mark: CHANGES.
+
+**ST-7**
+- Given: `GET /api/v1/tasks/{id}/why` (read tier), `fanin why <task>` or the owner MCP tool `fanin_why`.
+- Then: the route answers `{reason_code, sentence, since}` (BR-12); the CLI prints the sentence, the tool answers the
+  JSON. An unknown task is 404 and a CLI error; an unreadable store is 500, never a guessed reason.
+- Source: arch review E26, owner task fanin-483. Test: `internal/api/why_route_test.go`, `cmd/fanin/cmd_why_test.go`,
+  `internal/ownermcp/ownermcp_test.go`. Mark: CHANGES (new).

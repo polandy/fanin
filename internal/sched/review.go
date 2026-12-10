@@ -109,7 +109,9 @@ func (s *Scheduler) review(ctx context.Context, p config.Project, run model.Run,
 	log.InfoContext(ctx, "sched: fanin review started", "pr", pr, "head", head, "since", since)
 	lctx := ctx
 	s.goCounted(actx, log, func(ctx context.Context) {
+		began := s.d.Clock.Now()
 		out, err := s.d.Reviewer.Review(ctx, p, run, pr, head, since)
+		s.d.Timings.Review(s.d.Clock.Now().Sub(began))
 		if err == nil {
 			s.writeReviewResult(ctx, p, result, run, pr, out)
 		}

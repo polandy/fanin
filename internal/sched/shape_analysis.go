@@ -275,6 +275,7 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 		}
 		return nil
 	}
+	s.observeCIWait(ctx, p.Name, run)
 	delete(s.gates, run.TaskID)
 	s.clashScan(ctx, p, run, pr, step.Err == nil)
 	switch {

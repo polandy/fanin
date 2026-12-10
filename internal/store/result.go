@@ -51,6 +51,9 @@ func (t *Tx) setResult(ctx context.Context, id model.RunID, res model.Result, ty
 		if err := t.putTaskFile(ctx, run, res); err != nil {
 			return err
 		}
+		if err := t.putAttachments(ctx, run, res); err != nil {
+			return err
+		}
 	}
 	_, err = t.AppendEvent(ctx, model.Event{
 		Type: typ, Project: project, TaskID: run.TaskID, RunID: id, Detail: string(res.Kind),

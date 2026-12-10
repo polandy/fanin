@@ -28,6 +28,14 @@ import (
 // MaxBodyBytes caps the body of a command request.
 const MaxBodyBytes = 1 << 20
 
+// MaxReportBodyBytes caps a worker report: every attachment as base64 in JSON, plus room for the other fields.
+const MaxReportBodyBytes = model.MaxAttachments*(model.MaxResultFileBytes+2)/3*4 + MaxBodyBytes
+
+// bodyLimit returns the body cap of the route.
+func (rt Route) bodyLimit() int64 {
+	return max(rt.MaxBody, MaxBodyBytes)
+}
+
 // ErrNoOwnerToken is returned by New when no owner token is configured.
 var ErrNoOwnerToken = errors.New("api: no owner token")
 
@@ -105,6 +113,8 @@ type Config struct {
 	Milestones Milestones
 	// VerifyInit queues a project's verify setup task; without it POST /api/v1/projects/{p}/verify/init answers 500.
 	VerifyInit VerifyInit
+	// VerifyViews builds the verify read views; without it the verify GET routes answer 500 and the board has no summary.
+	VerifyViews VerifyViews
 	// Webhooks checks and maps signed deliveries; without it every webhook name is unknown.
 	Webhooks Webhooks
 	// Metrics serves GET /metrics; without it the route answers 500.
@@ -252,7 +262,7 @@ func New(cfg Config) (http.Handler, error) {
 		switch {
 		case rt.Auth == AuthPublic:
 		case isCommand(rt.Pattern):
-			h = s.guard(rt.Auth, h)
+			h = s.guard(rt.Auth, rt.bodyLimit(), h)
 		default:
 			h = s.readGuard(h)
 		}
@@ -271,10 +281,10 @@ func isCommand(pattern string) bool {
 }
 
 // guard checks the token auth asks for, refuses webhook deliveries outside AuthWebhook and caps the body.
-func (s *Server) guard(auth Auth, next http.Handler) http.Handler {
+func (s *Server) guard(auth Auth, limit int64, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if auth == AuthWebhook {
-			r.Body = http.MaxBytesReader(w, r.Body, MaxBodyBytes)
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -297,7 +307,7 @@ func (s *Server) guard(auth Auth, next http.Handler) http.Handler {
 				"a webhook delivery cannot call a command endpoint; send webhooks to their own intake route")
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, MaxBodyBytes)
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next.ServeHTTP(w, r)
 	})
 }

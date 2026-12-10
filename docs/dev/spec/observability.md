@@ -28,7 +28,7 @@ event. A store error is a 500 with the cause; the endpoint never answers with pa
 | `fanin_reconcile_deferrals_total` | counter | | reconciliation passes that were due while store events were unread and waited, at most `ReconcileMaxDefer` (WD-8); counted in the process, so it restarts at 0 |
 | `fanin_api_streams_open` | gauge | | SSE streams and waits of the API holding a slot of `api.max_streams` (AC-10) |
 | `fanin_api_streams_refused_total` | counter | | SSE streams and waits refused with 503 over `api.max_streams` (AC-10); counted in the process, so it restarts at 0 |
-| `fanin_task_state_age_seconds` | gauge | `project`, `state` | age at scrape time of the oldest open task in the state (`tasks.state_since`, moved by a state change only), 0 without one; no series for done and canceled (OB-30) |
+| `fanin_task_state_age_seconds` | gauge | `project`, `state` | age at scrape time of the oldest open task in the state (`tasks.state_since`, moved by a state change only), 0 without one; no series for done and canceled (OB-37) |
 | `fanin_oldest_gate_episode_seconds` | gauge | | age at scrape time of the oldest open gate episode, 0 without one (OB-11) |
 | `fanin_stalled_projects` | gauge | | projects the loop raised as stalled (ready task, no worker, no event for `loop_stall_after`) that have not recovered (WD-13) |
 | `fanin_stall_alarms_total` | counter | | stalled project loops raised to the owner; counted in the process, so it restarts at 0 (WD-13) |
@@ -197,6 +197,41 @@ answers `status: degraded` with `problems` naming the number and the budget. The
 day while the budget stays crossed; it comes again at once after the number fell back under and crossed again. A
 failing `Size` is logged, listed as a problem in health, raises no budget notice and never stops the sampler or the
 scheduler.
+
+## Duration histograms (scenarios OB-37 to OB-36)
+
+`internal/metrics.Timings` holds histograms fanind observes in the process on the injected clock; like the other
+in-process counters they restart at 0 with the daemon. Every histogram is listed at zero before its first
+observation; the bucket bounds are the `*Buckets` variables in `internal/metrics/timings.go` (seconds, rounds for
+fix rounds). The type is a small hand-written histogram, no client library.
+
+| Metric | Type | Labels | Observed |
+|---|---|---|---|
+| `fanin_gate_ci_wait_seconds` | histogram | | at a gate's final read: the time since the task's last `gate_started` (OB-31) |
+| `fanin_review_seconds` | histogram | | around each fanin review run (OB-31) |
+| `fanin_gate_fix_rounds` | histogram | | at each merge, fanin's or an outside one: the fix rounds summed over the task's runs (OB-32) |
+| `fanin_time_to_merge_seconds` | histogram | | at each merge: the time since the task was created (OB-32) |
+| `fanin_task_state_seconds` | histogram | `state` | after the commit of each task transition: the time the task spent in the state it leaves, since its last `task_state` event into it, else since it was created; every state listed; a rolled-back transition observes nothing (OB-33) |
+| `fanin_loop_step_seconds` | histogram | | around each scheduler loop step (OB-34) |
+| `fanin_store_wait_seconds` | histogram | | in each store transaction: the time to get the one write connection (OB-35) |
+| `fanin_store_rows` | gauge | `table` | `COUNT(*)` of `tasks`, `events`, `telemetry` and `runs` on the reader connection at the end of each reconciliation pass; absent until the first sample (OB-36) |
+| `fanin_store_row_errors_total` | counter | | row counts that failed; the gauge keeps the last sample (OB-36) |
+
+`fanin_store_rows` is the exact count, next to `fanin_db_rows` (the highest rowid, which overstates after pruning).
+
+### Reading the ADR-0004 hours
+
+[ADR-0004](../adr/0004-active-and-parked-pr-limits.md) weighs the hours tasks spend gating against the hours they
+spend running. `fanin_task_state_seconds` observes a stay when it ends, so the hours of a window are
+
+```promql
+increase(fanin_task_state_seconds_sum{state="gating"}[7d]) / 3600
+increase(fanin_task_state_seconds_sum{state="running"}[7d]) / 3600
+```
+
+summed over all tasks; a stay still open at the window end counts in the window it ends in. `_count` is the number
+of stays, and `histogram_quantile` over `_bucket` gives the typical one. The 2026-12-03 amendment's numbers came
+from the event log; the histogram gives the same reading live.
 
 ## Telemetry and liveness (scenarios OB-15 to OB-17)
 

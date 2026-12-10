@@ -95,7 +95,7 @@ type Task struct {
 	Revision  int64     `json:"revision"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
-	// StateSince is when the task entered its current state; a write that keeps the state leaves it (SCENARIOS OB-30).
+	// StateSince is when the task entered its current state; a write that keeps the state leaves it (SCENARIOS OB-37).
 	StateSince time.Time `json:"state_since"`
 	// GateVerdict is the task's latest gate verdict; nil when the gate has not answered (SCENARIOS UI-11).
 	GateVerdict *GateVerdict `json:"gate_verdict,omitempty"`
@@ -103,6 +103,8 @@ type Task struct {
 	PRURL string `json:"pr_url,omitempty"`
 	// ResultURL is the route that serves the task's result file; empty when the task has none (SCENARIOS AF-1).
 	ResultURL string `json:"result_url,omitempty"`
+	// Attachments are the files a PR run reported, served read-only (SCENARIOS AF-5).
+	Attachments []Attachment `json:"attachments,omitempty"`
 	// Waiting is why a queued task does not start; nil when nothing holds it back (SCENARIOS UI-R15).
 	Waiting *Waiting `json:"waiting,omitempty"`
 	// Stage is the pipeline stage of the task (SCENARIOS UI-R13).
@@ -375,9 +377,4 @@ type TaskDetail struct {
 	Events    []Event    `json:"events"`
 	// Edits are the edits of the task before its first run, oldest first, each with the values it replaced (IN-7).
 	Edits []TaskEdit `json:"edits"`
-}
-
-// Tasks is the answer of GET /api/v1/tasks.
-type Tasks struct {
-	Tasks []Task `json:"tasks"`
 }

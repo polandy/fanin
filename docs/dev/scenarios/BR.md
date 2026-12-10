@@ -86,3 +86,22 @@ A blocked result names one reason class; `fanind` applies its policy ([sched](sp
   `waiting as planned (n)` and a `stuck (n)` group.
 - Source: arch review E09, owner task fanin-491. Test: `internal/api/board_wait_test.go`,
   `cmd/fanin/cmd_overview_test.go`. Mark: CHANGES (new).
+
+**BR-12**
+- Given: the owner asks why a task does not move (`fanin why <task>`, `GET /api/v1/tasks/{id}/why`, `fanin_why`).
+- Then: `api.WhyOf` names the first reason that applies, in this order, each a constant code: `terminal` (done or
+  canceled); `owner_question` (an open question, named); `owner_action` (paused, needs_owner, failed or backlog with
+  no open question); `hold` (named, with kind and reason: a ci or stop hold holds a queued task, any hold a gating
+  one); `project_paused` (queued); `after_tasks` (the open after-tasks, resolved through `superseded_by`, or a
+  duplicate); `pr_limit` (behind PR #n of task Y, or the parked ceiling); `no_slot` (busy slots or the fix lane);
+  `worker_running` (a starting, working or stalled run); `lease` (kind and since); `gate` (waiting for CI, review,
+  the owner's go or a re-gate, on the head); `timer` (the next fire time); `ready` (queued, nothing holds it: the next
+  tick starts it); `no_driver`. A queued task's wait comes from `model.WaitingOf` (BR-9); every wait kind maps to a
+  code. The answer is one sentence with the time the reason holds since.
+- Source: arch review E26, owner task fanin-483. Test: `internal/api/why_test.go`. Mark: CHANGES (new).
+
+**BR-13**
+- Given: `fanin why` finds no reason for a task that is not terminal.
+- Then: it answers `no_driver` ("no driver ... this is a bug") and logs an error with `task_id`, `project` and the
+  state; it never guesses another reason.
+- Source: arch review E26, owner task fanin-483. Test: `internal/api/why_route_test.go`. Mark: CHANGES (new).

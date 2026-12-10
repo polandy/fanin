@@ -461,5 +461,30 @@
     },
     "name": "fanin_task_list",
     "title": "Open tasks"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Why a task does not move"
+    },
+    "description": "Name in one sentence what holds a task: reason_code, sentence and since, as JSON.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "task": {
+          "description": "task id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task"
+      ],
+      "type": "object"
+    },
+    "name": "fanin_why",
+    "title": "Why a task does not move"
   }
 ]

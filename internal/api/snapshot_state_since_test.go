@@ -9,9 +9,9 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// see SCENARIOS OB-30
+// see SCENARIOS OB-37
 func TestSnapshotStateSince(t *testing.T) {
-	t.Run("OB-30_the_snapshot_task_carries_state_since", func(t *testing.T) {
+	t.Run("OB-37_the_snapshot_task_carries_state_since", func(t *testing.T) {
 		e := newEnv(t)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 			return tx.CreateTask(ctx, model.Task{ID: "a1", Project: projAlpha, Title: "t", Shape: model.ShapePR})

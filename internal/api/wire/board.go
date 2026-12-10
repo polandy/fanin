@@ -74,6 +74,8 @@ type BoardProject struct {
 	// Backlog are the ideas that wait for a promote; the scheduler never picks them and they carry no reason
 	// (SCENARIOS CH-16).
 	Backlog []BoardTask `json:"backlog"`
+	// Verify is the project's verify summary; nil without verify_run.
+	Verify *BoardVerify `json:"verify,omitempty"`
 }
 
 // QueueTask is a queued task at its place in the project's dispatch order (SCENARIOS CH-42).

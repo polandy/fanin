@@ -202,6 +202,9 @@ func (s *source) NudgeCountsOf(ctx context.Context, ids []model.TaskID) (map[mod
 // Leases answers none: the fixture renders no activity in flight.
 func (s *source) Leases(context.Context) ([]store.Lease, error) { return nil, nil }
 
+// ArmedTimers answers none: the fixture renders no armed timer.
+func (s *source) ArmedTimers(context.Context) ([]store.Timer, error) { return nil, nil }
+
 func (s *source) LastEventSeq(context.Context) (int64, error) {
 	if len(s.f.Events) == 0 {
 		return 0, nil
@@ -237,4 +240,29 @@ func (s *source) DeployDrain(context.Context) (store.DeployDrain, bool, error) {
 
 func (s *source) TaskFile(_ context.Context, id model.TaskID) (model.TaskFile, error) {
 	return model.TaskFile{}, fmt.Errorf("%w: result file of task %q", store.ErrNotFound, id)
+}
+
+// The fixture records no verify runs.
+func (s *source) VerifyRunsByProject(context.Context, string, int) ([]model.VerifyRun, error) {
+	return nil, nil
+}
+
+func (s *source) VerifyRunsByTask(context.Context, model.TaskID, int) ([]model.VerifyRun, error) {
+	return nil, nil
+}
+
+func (s *source) VerifyRunsByFeature(context.Context, string, string, int) ([]model.VerifyRun, error) {
+	return nil, nil
+}
+
+func (s *source) VerifyRunsByRun(context.Context, model.RunID, int) ([]model.VerifyRun, error) {
+	return nil, nil
+}
+
+func (s *source) TaskAttachments(context.Context, model.TaskID) ([]model.TaskAttachment, error) {
+	return nil, nil
+}
+
+func (s *source) TaskAttachment(_ context.Context, id model.TaskID, name string) (model.TaskAttachment, error) {
+	return model.TaskAttachment{}, fmt.Errorf("%w: attachment %q of task %q", store.ErrNotFound, name, id)
 }

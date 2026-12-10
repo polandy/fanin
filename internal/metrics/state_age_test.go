@@ -11,9 +11,9 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// see SCENARIOS OB-30
+// see SCENARIOS OB-37
 func TestTaskStateAge(t *testing.T) {
-	t.Run("OB-30_max_age_per_project_and_state_at_scrape_time", func(t *testing.T) {
+	t.Run("OB-37_max_age_per_project_and_state_at_scrape_time", func(t *testing.T) {
 		st := openStore(t) // stamps every write 2026-03-04T05:06:07Z
 		transition(t, st, func(ctx context.Context, tx *store.Tx) error {
 			return tx.CreateTask(ctx, model.Task{ID: "a1", Project: projAlpha, Title: "t", Shape: model.ShapePR})

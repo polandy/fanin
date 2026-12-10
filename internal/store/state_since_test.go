@@ -8,9 +8,9 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// see SCENARIOS OB-30
+// see SCENARIOS OB-37
 func TestTaskStateSince(t *testing.T) {
-	t.Run("OB-30_state_since_moves_with_the_state_only", func(t *testing.T) {
+	t.Run("OB-37_state_since_moves_with_the_state_only", func(t *testing.T) {
 		s, clk := newStore(t)
 		ctx := context.Background()
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.CreateTask(ctx, task("t1")) })
@@ -38,7 +38,7 @@ func TestTaskStateSince(t *testing.T) {
 		}
 	})
 
-	t.Run("OB-30_the_oldest_state_since_per_project_and_state", func(t *testing.T) {
+	t.Run("OB-37_the_oldest_state_since_per_project_and_state", func(t *testing.T) {
 		s, clk := newStore(t)
 		ctx := context.Background()
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {

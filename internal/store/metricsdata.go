@@ -33,7 +33,7 @@ type MetricsData struct {
 	SlotBusySeconds map[string]int64
 	// OldestQueued is when the oldest queued task was created; zero without one.
 	OldestQueued time.Time
-	// StateSince lists, per project and open state, since when its longest-waiting task has been in it (OB-30).
+	// StateSince lists, per project and open state, since when its longest-waiting task has been in it (OB-37).
 	StateSince []StateSince
 	// RollupAt is the time the slot hours are computed up to; zero before the first update.
 	RollupAt time.Time

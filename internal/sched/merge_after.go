@@ -38,6 +38,7 @@ func (s *Scheduler) afterMerge(ctx context.Context, j mergeJob, fixFor, head str
 	if err != nil {
 		return mergeEnd{err: fmt.Errorf("record the merge of %s: %w", j.run.TaskID, err), retry: retryRecord, head: head}
 	}
+	s.observeMerge(ctx, j.p.Name, j.run)
 	var lift string
 	if fixFor != "" {
 		if lift, err = s.ciFixed(ctx, j, fixFor); err != nil {
@@ -178,5 +179,6 @@ func (s *Scheduler) mergedOutside(ctx context.Context, p config.Project, run mod
 	if err != nil {
 		return fmt.Errorf("record the outside merge of %s: %w", run.TaskID, err)
 	}
+	s.observeMerge(ctx, p.Name, run)
 	return s.mergeDone(ctx, j, detail)
 }

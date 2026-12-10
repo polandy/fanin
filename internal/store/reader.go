@@ -23,12 +23,24 @@ type Reader interface {
 	TaskQuestions(ctx context.Context, task model.TaskID) ([]model.OwnerQuestion, error)
 	// TaskFile reads the result file of a task; a task without one is ErrNotFound.
 	TaskFile(ctx context.Context, id model.TaskID) (model.TaskFile, error)
+	// TaskAttachments lists the attachments of a task by name, without bodies.
+	TaskAttachments(ctx context.Context, id model.TaskID) ([]model.TaskAttachment, error)
+	// TaskAttachment reads one attachment of a task; a missing one is ErrNotFound.
+	TaskAttachment(ctx context.Context, id model.TaskID, name string) (model.TaskAttachment, error)
 	// DoneSince returns the newest limit done tasks finished since, oldest first, and how many done ones it leaves out.
 	DoneSince(ctx context.Context, since time.Time, limit int) ([]model.Task, int, error)
 	// DoneIDsOf returns the tasks of ids that are done, in one read.
 	DoneIDsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]bool, error)
 	// LatestVerdictsOf returns the newest gate verdict event of each task of ids in one read; a task without one is absent.
 	LatestVerdictsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]model.Event, error)
+	// VerifyRunsByProject returns the newest verify runs of a project, at most limit.
+	VerifyRunsByProject(ctx context.Context, project string, limit int) ([]model.VerifyRun, error)
+	// VerifyRunsByTask returns the newest verify runs of a task, at most limit.
+	VerifyRunsByTask(ctx context.Context, task model.TaskID, limit int) ([]model.VerifyRun, error)
+	// VerifyRunsByFeature returns the newest verify runs of a project that report feature, at most limit.
+	VerifyRunsByFeature(ctx context.Context, project, feature string, limit int) ([]model.VerifyRun, error)
+	// VerifyRunsByRun returns the rows of one run, newest first, at most limit.
+	VerifyRunsByRun(ctx context.Context, run model.RunID, limit int) ([]model.VerifyRun, error)
 	AllHolds(ctx context.Context) ([]model.Hold, error)
 	Locks(ctx context.Context) ([]model.Lock, error)
 	LatestEvents(ctx context.Context) ([]model.Event, error)
@@ -45,6 +57,8 @@ type Reader interface {
 	Pauses(ctx context.Context) ([]Pause, error)
 	// Leases returns the daemon-owned activities in flight, oldest first (SCENARIOS DP-6).
 	Leases(ctx context.Context) ([]Lease, error)
+	// ArmedTimers returns every armed timer by due time (SCENARIOS BR-12).
+	ArmedTimers(ctx context.Context) ([]Timer, error)
 	// DeployDrain reads the deploy drain; on is false when none holds (SCENARIOS DP-19).
 	DeployDrain(ctx context.Context) (d DeployDrain, on bool, err error)
 	// RunsOf reads the runs of all the tasks by number in one read; a task without runs is absent.
