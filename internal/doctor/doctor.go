@@ -82,7 +82,9 @@ const CallTimeout = 20 * time.Second
 type Deps struct {
 	ConfigDir string
 	Getenv    func(string) string
-	Runner    runtime.Runner
+	// ReadFile reads a forge's token_file; nil means os.ReadFile.
+	ReadFile func(string) ([]byte, error)
+	Runner   runtime.Runner
 	// FindInPath resolves a program in the dirs of a PATH value; nil means the executables on disk.
 	FindInPath func(name, path string) (string, error)
 	// Cgroups reads /proc/<pid>/cgroup; nil means the real /proc.
@@ -132,7 +134,7 @@ func Run(ctx context.Context, d Deps) []Result {
 	dr.cfg = cfg
 	dr.add(CheckConfig, "", nil, "valid, "+fmt.Sprint(len(cfg.Projects))+" projects")
 	for _, f := range cfg.Forges {
-		if v := d.Getenv(f.TokenEnv); v != "" {
+		if v, _ := d.forgeToken(f); v != "" {
 			dr.secrets = append(dr.secrets, v)
 		}
 	}
@@ -246,7 +248,7 @@ func (d *doctor) forgeAuth(ctx context.Context, p config.Project) {
 	switch f.Kind {
 	case config.ForgeGitHub:
 		_, err = d.gh(ctx, f, "auth", "status")
-		if d.Getenv(f.TokenEnv) == "" {
+		if v, _ := d.forgeToken(f); v == "" {
 			d.ghFallback(p, f, err)
 			return
 		}
@@ -319,7 +321,10 @@ func (d *doctor) giteaContexts(ctx context.Context, f config.Forge, repo, base s
 
 // gitea GETs path with the forge token; curl reads its config, token included, from stdin so it stays out of argv.
 func (d *doctor) gitea(ctx context.Context, f config.Forge, path string) ([]byte, error) {
-	token := d.Getenv(f.TokenEnv)
+	token, err := d.forgeToken(f)
+	if err != nil {
+		return nil, err
+	}
 	if token == "" {
 		return nil, fmt.Errorf("$%s is empty; export the forge token there (token_env in forges.yaml)", f.TokenEnv)
 	}
@@ -355,8 +360,9 @@ func ParseRepo(remote string) (string, error) {
 // gh runs gh with the forge's token as GH_TOKEN, the one variable the runner's allowlist lets through; an unset
 // token_env leaves gh on its own login.
 func (d *doctor) gh(ctx context.Context, f config.Forge, args ...string) ([]byte, error) {
+	token, _ := d.forgeToken(f) // unreadable: gh stays on its own login and the auth check reports it
 	cmd := github.Authed(runtime.Cmd{Argv: append([]string{github.Program}, args...), Timeout: CallTimeout},
-		forge.NewSecret(d.Getenv(f.TokenEnv)))
+		forge.NewSecret(token))
 	res, err := d.Runner.Run(ctx, cmd)
 	if err != nil {
 		return res.Stdout, fmt.Errorf("%s: %w", github.Program, err)
@@ -380,4 +386,12 @@ func (d *doctor) run(ctx context.Context, stdin []byte, argv ...string) ([]byte,
 		return res.Stdout, fmt.Errorf("%s: %w", argv[0], err)
 	}
 	return res.Stdout, nil
+}
+
+// forgeToken is the forge's token from token_file or token_env.
+func (d Deps) forgeToken(f config.Forge) (string, error) {
+	if d.ReadFile == nil {
+		return f.Token(d.Getenv, os.ReadFile)
+	}
+	return f.Token(d.Getenv, d.ReadFile)
 }

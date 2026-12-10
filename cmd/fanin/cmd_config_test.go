@@ -24,6 +24,9 @@ const (
 	subValidate  = "validate"
 	cmdConfig    = "config"
 	subEffective = "effective"
+
+	forgesConfigFile = "forges.yaml"
+	kindsConfigFile  = "worker-kinds.yaml"
 )
 
 func writeConfig(t *testing.T, files map[string]string) string {
@@ -121,6 +124,21 @@ func TestConfigEffective(t *testing.T) {
 		if code != cli.ExitOK || !strings.Contains(stdout, "warning: project ") ||
 			!strings.Contains(stdout, "max_active_prs (1) is not greater than max_parallel") {
 			t.Fatalf("code=%d stdout=%q, want exit 0 with the warning", code, stdout)
+		}
+	})
+
+	// see SCENARIOS CH-44
+	t.Run("CH-44_validate_fails_on_a_timing_violation_naming_both_keys_and_the_fix", func(t *testing.T) {
+		dir := writeConfig(t, map[string]string{
+			mainConfigFile:    "listen: 127.0.0.1:7421\nstore: timing.db\nowner_token_env: FANIN_OWNER_TOKEN\n",
+			forgesConfigFile:  "forges:\n  github:\n    kind: github\n    token_file: /run/secrets/gh\n",
+			kindsConfigFile:   "kinds:\n  claude:\n    runtime: herdr\n    models: [sonnet]\n",
+			"projects/a.yaml": "path: /path/to/a\nhost: local\nforge: github\nbase: main\nmax_parallel: 1\nstall_after: 50m\n",
+		})
+		code, stdout, stderr := runArgs(t, defaultRegistry, nil, cmdConfig, subValidate, dir)
+		out := stdout + stderr
+		if code == cli.ExitOK || !strings.Contains(out, "stall_after") || !strings.Contains(out, "worker_timeout") || !strings.Contains(out, "fix") {
+			t.Fatalf("code=%d out=%q, want a failure naming stall_after, worker_timeout and the fix", code, out)
 		}
 	})
 

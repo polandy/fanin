@@ -202,8 +202,25 @@ forges:
 ```
 
 For a project with `loop: fanin`, fanind reads its PRs and the checks of its base branch through this forge. A
-GitHub forge goes through `gh`, which owns its login. A Gitea or Forgejo forge needs its `token_env` set, or fanind
-refuses to start. The repo is the `origin` remote of the project's checkout, so point `origin` at the forge.
+GitHub forge goes through `gh`, which owns its login. A Gitea or Forgejo forge needs its token, or fanind refuses
+to start.
+
+A forge names its token one of two ways, never both: `token_env` (a variable, read once when `fanind` starts) or
+`token_file` (an absolute path to a file that holds the token; leading and trailing whitespace is dropped).
+The environment of a running process cannot change, so a rotated `token_env` token needs a restart. A `token_file`
+is read again on every `fanin config reload`: write the new token into the file, then reload. A file that is
+missing, unreadable or empty refuses the reload, naming the path, and `fanind` keeps the token it runs with; at
+start it refuses to run. Keep the file outside every checkout and worktree, readable only by the user of `fanind`
+(mode `0600`). Changing the path itself (`token_file` to another file, or to `token_env`) still needs a restart.
+
+```yaml
+forges:
+  gitea:
+    kind: gitea
+    url: https://git.example.com
+    token_file: /var/lib/fanind/secrets/gitea-token
+```
+ The repo is the `origin` remote of the project's checkout, so point `origin` at the forge.
 On the owner's go, fanind squash-merges the PR through the same forge with the subject `<title> (#n)` and a body of
 a short summary of the PR description (checklists, test plan and setup sections left out) followed by
 `merge.trailers` and the trailers (`Spec-Unchanged`, `Co-Authored-By`, `Refs`) of the PR commits and of a trailer
@@ -674,7 +691,7 @@ config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model
 |---|---|
 | at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `budgets`, `merge`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `scope_auto_widen`, `gate`, `quality`, `permissions`, `color` |
 | for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_run`, `explore`), `todo_file`, `worktree_dir`, `instructions` |
-| after a restart only | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `drain_timeout`, `api`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml`, `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
+| after a restart only | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `drain_timeout`, `api`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml` (except that a `token_file` is read again at each reload), `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
 
 A raised `max_parallel` starts queued tasks on the next scheduler step. A lowered one stops no running worker;
 no new one starts until the running ones are below the new limit. A restart-only key keeps its old value and the
@@ -694,6 +711,10 @@ If the scheduler is busy and does not take the new config within 30 seconds, the
 
 `fanin config validate [DIR]` loads the directory (`DIR`, else `--config`, else `$FANIN_CONFIG`) and prints
 `ok` with the project count. An invalid config exits 1 and names the file, the key path, the rule and the fix.
+It also checks that the timing keys agree with each other and exits 1 with one line per broken relation, naming
+both keys and the fix: `stall_after` below `worker_timeout`, `worker_timeout` at most `worker_max_wall`,
+`loop_stall_after` at least `stall_after`, `verify_timeout` at most `push_verify_timeout`, and `drain_timeout` at
+least each project's `review_timeout` and below the unit's `TimeoutStopSec` (45m).
 
 `fanin config effective [--json] <project>` prints what `fanind` would use for one project: the daemon
 settings, the project settings with every default applied, its host, its forge and its worker kind. Each value

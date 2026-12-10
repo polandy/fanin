@@ -351,3 +351,18 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   task that cannot start, its reason ("waits on X").
 - Source: owner task fanin-402 (2026-12-07). Test: `internal/sched/rank_test.go`, `internal/store/rank_test.go`,
   `internal/api/move_route_test.go`. Mark: CHANGES (new).
+
+**CH-43**
+- Given: timing keys that contradict each other: `stall_after` not below `worker_timeout`, `worker_timeout` above
+  `worker_max_wall`, a non-zero `loop_stall_after` below `stall_after`, `verify_timeout` above
+  `push_verify_timeout`, `drain_timeout` below a project's `review_timeout` or not below the unit's
+  `TimeoutStopSec`.
+- Then: `Config.TimingViolations` reports each as one violation that names the project, both keys with their values
+  and the fix; the defaults violate nothing, and a key at zero (off) breaks no relation. The list is in the
+  [config spec](../spec/config.md#timing-relations).
+- Source: owner task fanin-504 (arch review E28). Test: `internal/config/timing_test.go`. Mark: CHANGES (new).
+
+**CH-44**
+- Given: a config with a timing violation (CH-43).
+- Then: `fanin config validate` prints each violation and exits non-zero; the warnings of CH-12 stay warnings.
+- Source: owner task fanin-504. Test: `cmd/fanin/cmd_config_test.go`. Mark: CHANGES (new).

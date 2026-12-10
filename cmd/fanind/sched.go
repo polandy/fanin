@@ -98,7 +98,7 @@ func schedDepsForges(cfg config.Config, st *store.Store, notifier notify.Notifie
 		runner = exec.Runner{Secrets: d.secrets}
 		forgeOpts = append(forgeOpts, github.WithBudgetWatch())
 	}
-	fg, err := newForges(cfg, runner, d.getenv, d.clock, log, forgeOpts...)
+	fg, err := newForges(cfg, runner, d.getenv, os.ReadFile, d.clock, log, forgeOpts...)
 	if err != nil {
 		return sched.Deps{}, nil, err
 	}

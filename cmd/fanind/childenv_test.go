@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"os"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -53,7 +54,7 @@ func TestForgeToken(t *testing.T) {
 	t.Run("SP-24_the_GitHub_client_passes_its_token_env_to_gh", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		t.Cleanup(r.Done)
-		f, err := newForges(cfg, r, func(k string) string { return env[k] }, clock.NewManual(t0), slog.New(slog.DiscardHandler))
+		f, err := newForges(cfg, r, func(k string) string { return env[k] }, os.ReadFile, clock.NewManual(t0), slog.New(slog.DiscardHandler))
 		if err != nil {
 			t.Fatal(err)
 		}
