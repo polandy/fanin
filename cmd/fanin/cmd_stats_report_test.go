@@ -160,12 +160,12 @@ func TestStatsReport(t *testing.T) {
 
 // see SCENARIOS SF-45
 func TestWriteTokenUseProject(t *testing.T) {
-	use := wire.StatsTokenUse{Projects: []wire.StatsTokenGroup{{Key: "alpha"}}, Models: []wire.StatsTokenGroup{{Key: "claude-opus"}}}
+	use := wire.StatsTokenUse{Projects: []wire.StatsTokenGroup{{Key: "proj-a"}}, Models: []wire.StatsTokenGroup{{Key: "claude-opus"}}}
 	for _, withProjects := range []bool{true, false} {
 		var b strings.Builder
 		writeTokenUse(&b, use, withProjects)
 		out := b.String()
-		if got := strings.Contains(out, "project alpha"); got != withProjects {
+		if got := strings.Contains(out, "project proj-a"); got != withProjects {
 			t.Errorf("SF-45 withProjects=%v: project row present = %v in %q", withProjects, got, out)
 		}
 		if !strings.Contains(out, "model claude-opus") {

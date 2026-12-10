@@ -11,6 +11,13 @@ import (
 
 // TestRebuildTokenUse covers SCENARIOS SF-43: a task with several runs on mixed models and a task without token
 // data keep the same facts after a rebuild, and the query sums the runs.
+const (
+	tuRun1  = "t1-1"
+	tuRun2  = "t1-2"
+	tuRun3  = "t2-1"
+	tuLabel = "impl"
+)
+
 func TestRebuildTokenUse(t *testing.T) {
 	ctx := context.Background()
 	s, clk := newStore(t)
@@ -22,8 +29,8 @@ func TestRebuildTokenUse(t *testing.T) {
 				return err
 			}
 		}
-		for _, r := range []model.Run{{ID: "t1-1", TaskID: "t1", Number: 1}, {ID: "t1-2", TaskID: "t1", Number: 2},
-			{ID: "t2-1", TaskID: "t2", Number: 1}} {
+		for _, r := range []model.Run{{ID: tuRun1, TaskID: "t1", Number: 1}, {ID: tuRun2, TaskID: "t1", Number: 2},
+			{ID: tuRun3, TaskID: "t2", Number: 1}} {
 			r.Worker = model.Worker{Host: "h1"}
 			if err := tx.CreateRun(ctx, r); err != nil {
 				return err
@@ -38,11 +45,11 @@ func TestRebuildTokenUse(t *testing.T) {
 			Model string
 			Input int64
 		}{
-			{RunID: "t1-1", Model: "claude-opus-5-5", Input: 1000},
-			{RunID: "t1-2", Model: "claude-sonnet-5-5", Input: 200},
+			{RunID: tuRun1, Model: "claude-opus-5-5", Input: 1000},
+			{RunID: tuRun2, Model: "claude-sonnet-5-5", Input: 200},
 		} {
 			if err := tx.AddTokenUsage(ctx, model.TokenUsage{Project: project, TaskID: "t1", RunID: u.RunID, Model: u.Model,
-				Phase: model.PhaseImplementation, Label: "impl", TokenCount: model.TokenCount{Input: u.Input}}); err != nil {
+				Phase: model.PhaseImplementation, Label: tuLabel, TokenCount: model.TokenCount{Input: u.Input}}); err != nil {
 				return err
 			}
 		}
