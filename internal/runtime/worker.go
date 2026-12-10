@@ -80,6 +80,8 @@ type RunSpec struct {
 	Kind string
 	// Base is the project's base branch; the opencode sandbox clone is synced to it.
 	Base string
+	// SkillDir, when set, is a directory with .claude/skills/ outside the worktree; claude gets it as --add-dir.
+	SkillDir string
 	// PathDir, when set, goes first on the pane's PATH before the agent starts.
 	PathDir string
 	// Runtime is the terminal runtime to start in, RuntimeHerdr or RuntimeHC; empty is RuntimeHerdr.

@@ -22,12 +22,15 @@ type fakeSkills struct {
 	err error
 }
 
-func (f *fakeSkills) Provision(_ context.Context, worktree string, names ...string) error {
+func (f *fakeSkills) Provision(_ context.Context, worktree string, names ...string) (string, error) {
 	offLoop("Skills.Provision")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.got = append(f.got, worktree+" "+strings.Join(names, ","))
-	return f.err
+	if f.err != nil {
+		return "", f.err
+	}
+	return worktree + "-skills", nil
 }
 
 func (f *fakeSkills) provisioned() []string {
@@ -53,6 +56,9 @@ func TestVerifyInitProvisioning(t *testing.T) {
 		want := []string{spec.Worktree + " " + skills.CreateVerify + "," + skills.CreateFormalVerification}
 		if diff := cmp.Diff(want, h.skills.(*fakeSkills).provisioned()); diff != "" {
 			t.Errorf("provisioned (-want +got):\n%s", diff)
+		}
+		if spec.SkillDir != spec.Worktree+"-skills" {
+			t.Errorf("SkillDir = %q, want the directory beside %q", spec.SkillDir, spec.Worktree)
 		}
 	})
 

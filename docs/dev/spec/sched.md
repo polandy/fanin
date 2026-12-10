@@ -404,6 +404,10 @@ nothing drives, a predecessor that is canceled, failed, parked or itself stuck).
 - `env_broken` in a daemon restart (BR-7): when fanind recorded a `drain_started` at or after the run's start, the
   first such block of a task is not paused: the run ends canceled and the task is queued again with a
   `task_resumed` event (`resumed: env_broken during a daemon restart: ...`). The second pauses as above.
+- `verify_red_outside_diff` naming a path git does not track in the run's worktree (`TrackedFiles.Tracked`,
+  `git ls-files`; a file fanin or the machine put there, VF-57): no suspect test and no fix task. The path is named as
+  fanin's own file in the log and the nudge; a PR task is nudged once (`nudge-verify-red`), a repeat pauses it with
+  `paused <agent>: red path is untracked, fanin's own file, not a project test: <path>: <text>`.
 - `verify_red_outside_diff`: the test's key (`model.SuspectKey`, the path without `:<line>`) is recorded in
   `suspect_tests` (event `suspect_test`). When it is the `SuspectRepeats` (2) naming since the test's last fix
   task and no fix task of it is live, one fix task is queued: shape PR, priority high, title
