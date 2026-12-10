@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -37,6 +38,43 @@ func (f *fakeSkills) provisioned() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]string(nil), f.got...)
+}
+
+// fakeLegacy records each cleanup's worktree; err fails it.
+type fakeLegacy struct {
+	mu  sync.Mutex
+	got []string
+	err error
+}
+
+func (f *fakeLegacy) RemoveLegacy(_ context.Context, _ *slog.Logger, worktree string) error {
+	offLoop("Legacy.RemoveLegacy")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.got = append(f.got, worktree)
+	return f.err
+}
+
+func TestLegacySkillCleanup(t *testing.T) {
+	for name, err := range map[string]error{
+		"VF-58_a_resumed_run_has_its_legacy_skill_copies_removed_before_the_start": nil,
+		"VF-58_a_failed_cleanup_does_not_stop_the_run":                             errors.New("boom"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, testConfig())
+			f := &fakeLegacy{err: err}
+			h.legacy = f
+			h.start()
+			h.addTask(ownerTask("a1"))
+			h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+			spec := h.startSpec(AgentName("a1", 1))
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if diff := cmp.Diff([]string{spec.Worktree}, f.got); diff != "" {
+				t.Errorf("cleaned (-want +got):\n%s", diff)
+			}
+		})
+	}
 }
 
 func verifyInitTask(id model.TaskID) model.Task {

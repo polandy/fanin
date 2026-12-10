@@ -335,3 +335,13 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   `sched.GitBranchWork.Tracked` answers by `git ls-files -- <path>`; an unreadable git is an error, never a verdict.
 - Source: owner task fanin-841 (honeycomb-342). Test: `internal/sched/blocked_test.go`,
   `internal/sched/branchwork_test.go`. Mark: CHANGES (new).
+
+**VF-58**
+- Given: a worktree provisioned before skills moved beside it, holding `.claude/skills/<name>/` of an embedded skill
+  (untracked, git-excluded), and a run spawned or resumed in it.
+- Then: before the start `skills.RemoveLegacy` removes the copy when git does not track it and its only file is the
+  embedded `SKILL.md`; a tracked or edited same-name skill stays and is logged. fanin's `/.claude/skills/<name>/` lines
+  leave the repository's `info/exclude` once (the line of an edited, untracked copy stays); a second run changes
+  nothing. An unreadable git answer is an error; the scheduler logs it and starts the run anyway.
+- Source: owner task fanin-844 (honeycomb-341). Test: `internal/skills/legacy_test.go`,
+  `internal/sched/verifyinit_test.go`. Mark: CHANGES (new).
