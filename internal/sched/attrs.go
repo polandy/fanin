@@ -54,8 +54,10 @@ func gateReason(c gate.Cause) (model.GateReason, error) {
 		return model.ReasonConflict, nil
 	case gate.CauseClosed:
 		return model.ReasonClosed, nil
-	case gate.CauseTimeout, gate.CauseUnposted, gate.CauseOutage:
+	case gate.CauseTimeout, gate.CauseUnposted, gate.CauseNeverStarted, gate.CauseOutage:
 		return model.ReasonChecksPending, nil
+	case gate.CauseBehind:
+		return model.ReasonBehind, nil
 	case gate.CauseReview, gate.CauseNoReview:
 		return model.ReasonReviewNotReady, nil
 	case gate.CauseOwner:

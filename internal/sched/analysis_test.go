@@ -80,6 +80,8 @@ type fakeForge struct {
 	scopes forge.TokenScopeInfo
 	// runs is the workflow run state Runs answers for every head.
 	runs forge.RunState
+	// behind is how many base commits BaseAhead says every head lacks.
+	behind int
 	// holdOn, when set, holds the first read whose answer it matches: held is signalled, then hold is awaited.
 	holdOn func(forge.PR) bool
 	held   chan struct{}
@@ -99,6 +101,18 @@ func (f *fakeForge) Runs(context.Context, string, string) (forge.RunState, error
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.runs, nil
+}
+
+func (f *fakeForge) BaseAhead(context.Context, string, string, string) (forge.BaseDiff, error) {
+	offLoop("Forge.BaseAhead")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return forge.BaseDiff{Commits: f.behind}, nil
+}
+
+func (f *fakeForge) UpdateBranch(context.Context, string, int, string) error {
+	offLoop("Forge.UpdateBranch")
+	return nil
 }
 
 // setRuns answers every later Runs read with st.
