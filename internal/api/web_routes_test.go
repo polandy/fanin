@@ -66,6 +66,45 @@ func TestWebUIHasNoGoFiles(t *testing.T) {
 	}
 }
 
+// TestVU20_VerifyViewsAreServed checks the files of the verify views are served with their type.
+func TestVU20_VerifyViewsAreServed(t *testing.T) {
+	e := newEnv(t)
+	for path, wantType := range map[string]string{"/ui/verify.js": "text/javascript", "/ui/verify.css": "text/css"} {
+		resp := e.do(t, http.MethodGet, path, "", nil)
+		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), wantType) || len(resp.Body) == 0 {
+			t.Errorf("GET %s = %d %q (%d bytes), want 200 %s with a body", path, resp.StatusCode, resp.Header.Get("Content-Type"), len(resp.Body), wantType)
+		}
+	}
+	page := e.do(t, http.MethodGet, uiPath, "", nil)
+	if !strings.Contains(string(page.Body), `href="verify.css"`) {
+		t.Errorf("index.html does not link verify.css; the verify views would be unstyled")
+	}
+}
+
+// TestVU21_WebTreeNeverUsesHTMLSinks keeps every script of the web tree from turning text into markup: result,
+// reason and file text come from workers, so it is always set as text.
+func TestVU21_WebTreeNeverUsesHTMLSinks(t *testing.T) {
+	sinks := []string{"innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "createContextualFragment"}
+	err := fs.WalkDir(webFS, ".", func(path string, _ fs.DirEntry, err error) error {
+		if err != nil || !strings.HasSuffix(path, ".js") {
+			return err
+		}
+		body, err := fs.ReadFile(webFS, path)
+		if err != nil {
+			return err
+		}
+		for _, sink := range sinks {
+			if strings.Contains(string(body), sink) {
+				t.Errorf("web/%s uses %s; set text with textContent or el(), never markup", path, sink)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk web tree: %v", err)
+	}
+}
+
 // TestUIAnswerEqualsCLIAnswer posts the exact request app.js sends and compares the logged event with the CLI's
 // (see SCENARIOS ST-2, OA-1).
 func TestUIAnswerEqualsCLIAnswer(t *testing.T) {
@@ -112,7 +151,7 @@ func TestUIAnswerEqualsCLIAnswer(t *testing.T) {
 // scripts/render/app-requests.test.js checks in a browser that they load and resolve their imports.
 func TestUI13_PipelineViewIsServed(t *testing.T) {
 	e := newEnv(t)
-	for _, path := range []string{"/ui/pipeline.js", "/ui/pipeline-view.js", "/ui/pipeline-phone.js", "/ui/pipeline-drawer.js", "/ui/pipeline-review.js", "/ui/confirm.js", "/ui/now.js", "/ui/actions.js", "/ui/taskpage.js", "/ui/hosts.js", "/ui/evidence.js", "/ui/app.js"} {
+	for _, path := range []string{"/ui/pipeline.js", "/ui/pipeline-view.js", "/ui/pipeline-phone.js", "/ui/pipeline-drawer.js", "/ui/pipeline-review.js", "/ui/confirm.js", "/ui/now.js", "/ui/actions.js", "/ui/taskpage.js", "/ui/hosts.js", "/ui/evidence.js", "/ui/verify.js", "/ui/app.js"} {
 		resp := e.do(t, http.MethodGet, path, "", nil)
 		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/javascript") || len(resp.Body) == 0 {
 			t.Errorf("GET %s = %d %q (%d bytes), want 200 text/javascript with a body", path, resp.StatusCode, resp.Header.Get("Content-Type"), len(resp.Body))
