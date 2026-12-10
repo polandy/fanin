@@ -274,7 +274,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		VerifyInit: vinit, Webhooks: hooks, Reports: reports, Reload: reloadCommand{svc: reloader},
 		Verify: verifier, Ask: asker, Decide: decider, Decisions: svc, Stats: statsRebuilder{st: st},
 		StatsRead: st, AfterWindows: st, StatsMarkers: st, StatsTargets: statsTargetsOf(live), Metrics: metrics.Gate(prometheusOn(live), metrics.Handler(st, log, metrics.WithLoop(loop, d.clock), metrics.WithFacts(st), metrics.WithSuppressed(st.SuppressedCounts), metrics.WithDBSize(sizeWatch.Last), metrics.WithStreams(streams))), ForgeTokens: forgeTokens(cfg, d.getenv), StoreProblems: sizeWatch.Problems, LoopProblems: d.loops.Problems,
-		MaxStreams: cfg.API.MaxStreams, StreamWriteTimeout: cfg.API.StreamWriteTimeout.Std(), DeadlineClock: d.clock, Streams: streams,
+		MaxStreams: cfg.API.MaxStreams, StreamWriteTimeout: cfg.API.StreamWriteTimeout.Std(), Streams: streams,
 		PRLinks: prLinks(live), TrustedProxy: proxy, OIDC: oidc, Drain: d.drain, Reap: d.reap, ForgeLimits: parts.forges.rateLimits,
 		RunsDir: filepath.Join(filepath.Dir(cfg.Store), RunsDir), StateDir: filepath.Join(filepath.Dir(cfg.Store), StateDir)})
 	if err != nil {

@@ -303,8 +303,8 @@ routes answer 500); [verify](verify.md#evidence) defines the layout.
   `fanin_api_streams_refused_total` the refusals ([observability](observability.md)).
 - Before every write and flush the handler's writer sets
   `http.NewResponseController(w).SetWriteDeadline(now + api.stream_write_timeout)` (default 30 s). `now` comes from
-  `Config.DeadlineClock`: fanind passes its clock; nil means `clock.Real`, as the connection compares the deadline
-  to the wall clock. A writer without deadlines (`http.ErrNotSupported`, a test recorder) is written without one.
+  `Config.DeadlineClock`: nil, as in fanind, means `clock.Real`, since the connection compares the deadline to the
+  wall clock; tests pass a manual clock with a recorded writer. A writer without deadlines (`http.ErrNotSupported`, a test recorder) is written without one.
 - When the handler returns, the stream flushes what is left under a deadline, then clears it (zero time), so a
   reused keep-alive connection carries no stale deadline into its next response.
 - A failed write, flush or deadline ends the handler; it gives its slot back on return, so a client that stops
