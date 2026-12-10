@@ -10,10 +10,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
-	"strconv"
 	"strings"
 
+	"github.com/polandy/fanin/internal/api/gen"
 	"github.com/polandy/fanin/internal/api/wire"
 )
 
@@ -34,6 +33,7 @@ type Client struct {
 	base  string
 	token string
 	hc    *http.Client
+	gen   *gen.Client
 }
 
 // New returns a client for the API at baseURL. token is the owner token for command calls; hc may be nil.
@@ -41,20 +41,81 @@ func New(baseURL, token string, hc *http.Client) *Client {
 	if hc == nil {
 		hc = http.DefaultClient
 	}
-	return &Client{base: strings.TrimSuffix(baseURL, "/"), token: token, hc: hc}
+	c := &Client{base: strings.TrimSuffix(baseURL, "/"), token: token, hc: hc}
+	c.gen = &gen.Client{Server: c.base + "/", Client: hc, RequestEditors: []gen.RequestEditorFn{c.authorize}}
+	return c
+}
+
+// authorize adds the owner token to a request the generated client built.
+func (c *Client) authorize(_ context.Context, req *http.Request) error {
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	return nil
+}
+
+// call runs a generated call for op ("GET /api/v1/health") and decodes its answer into out (nil to ignore it); a non-2xx
+// answer is the API's error.
+func call(op string, out any, do func() (*http.Response, error)) error {
+	resp, err := do()
+	if err != nil {
+		return fmt.Errorf("api: %s: %w", op, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode/100 != 2 {
+		return readError(resp)
+	}
+	if out == nil {
+		return nil
+	}
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		return fmt.Errorf("api: decode answer of %s: %w", op, err)
+	}
+	return nil
+}
+
+// sendJSON encodes body and hands it to a generated WithBody call; the answer goes through call.
+func sendJSON(op string, body, out any, send func(contentType string, body io.Reader) (*http.Response, error)) error {
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return fmt.Errorf("api: encode body of %s: %w", op, err)
+	}
+	return call(op, out, func() (*http.Response, error) { return send(contentJSON, bytes.NewReader(raw)) })
+}
+
+// contentJSON is the content type of every request body.
+const contentJSON = "application/json"
+
+// omitEmptyQuery drops the query parameters whose value is empty, so the daemon applies its default.
+func omitEmptyQuery(_ context.Context, req *http.Request) error {
+	q := req.URL.Query()
+	for k, v := range q {
+		if len(v) == 1 && v[0] == "" {
+			q.Del(k)
+		}
+	}
+	req.URL.RawQuery = q.Encode()
+	return nil
+}
+
+func strPtr(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 // Health calls GET /api/v1/health.
 func (c *Client) Health(ctx context.Context) (wire.Health, error) {
 	var h wire.Health
-	err := c.do(ctx, http.MethodGet, "/api/v1/health", nil, &h)
+	err := call("GET /api/v1/health", &h, func() (*http.Response, error) { return c.gen.GetHealth(ctx) })
 	return h, err
 }
 
 // Snapshot calls GET /api/v1/snapshot.
 func (c *Client) Snapshot(ctx context.Context) (wire.Snapshot, error) {
 	var s wire.Snapshot
-	err := c.do(ctx, http.MethodGet, "/api/v1/snapshot", nil, &s)
+	err := call("GET /api/v1/snapshot", &s, func() (*http.Response, error) { return c.gen.GetSnapshot(ctx, nil) })
 	return s, err
 }
 
@@ -132,14 +193,11 @@ func (c *Client) Events(ctx context.Context, after int64, ready func(), fn func(
 
 // eventPage reads one stream; next is the cursor of the following page, 0 when the stream ended without one.
 func (c *Client) eventPage(ctx context.Context, after int64, ready func(), fn func(wire.Event) error) (next int64, err error) {
-	path := "/api/v1/events?after=" + url.QueryEscape(strconv.FormatInt(after, 10))
-	req, err := c.request(ctx, http.MethodGet, path, nil)
+	const op = "GET /api/v1/events"
+	cursor := int(after)
+	resp, err := c.gen.GetEvents(ctx, &gen.GetEventsParams{After: &cursor})
 	if err != nil {
-		return 0, err
-	}
-	resp, err := c.hc.Do(req)
-	if err != nil {
-		return 0, fmt.Errorf("api: GET %s: %w", path, err)
+		return 0, fmt.Errorf("api: %s?after=%d: %w", op, after, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode/100 != 2 {

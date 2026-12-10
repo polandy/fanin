@@ -327,6 +327,16 @@ test; extend `validate` first.
 body, out)` for the typed calls other strands add. `Task(ctx, id)` reads one task. Owner calls: `Answer`, `Go`, `LiftHold`, `Pause`, `Resume`,
 `Questions` and `Wait(ctx, owner, after)` (`client.FromNow` for only new events). A failed call is a `*client.Error` (`errors.As`).
 
+`internal/api/client` is the thin hand-written wrapper over `internal/api/gen`, the client `oapi-codegen` generates from
+`docs/dev/openapi.yaml` ([ADR-0012](../adr/0012-openapi-spec-first.md)). The wrapper keeps the method names, the
+`internal/api/wire` request and answer types and `*client.Error`; the generated client builds each URL (path escaping,
+query) and sends it, the wrapper adds the bearer token, encodes the body and decodes the answer or the error format.
+`Post` stays for calls without a typed method. `make gen` rewrites `internal/api/gen` (`go tool oapi-codegen`, vendored,
+config in `internal/api/gen/oapi-codegen.yaml`; client and models only, no server). `make gen-check`, part of
+`make ci`, fails when the committed code differs from a fresh generation, so a spec edit without `make gen` is red
+(AC-11). `internal/api/wire/gen_agree_test.go` fails when a wire type and its generated model differ in a JSON
+property (AC-10); a new endpoint is spec first: edit the YAML, `make gen`, then the wrapper method.
+
 ## Tests
 
 `internal/api/api_test.go` (httptest, real SQLite): POST without a token 401 and with it 200; a webhook-shaped call
