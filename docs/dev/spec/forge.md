@@ -1,7 +1,7 @@
 # Forge spec
 
-`internal/forge` is the seam to a code forge (concept D4): fanin opens PRs, sets the merge intent, posts commit
-statuses and watches; the forge's branch protection decides green and the forge merges. `internal/forge/github`
+`internal/forge` is the seam to a code forge ([ADR-0014](../adr/0014-fanin-merges-green-prs-itself.md)): fanin opens PRs, posts commit
+statuses and watches; the forge's branch protection is a gate, and fanin merges through `Deps.Merger`. `internal/forge/github`
 implements it over `gh` and `gh api`, called through `runtime.Runner`. `gh` owns the authentication, so fanin
 never reads or stores a GitHub token. `internal/forge/gitea` implements it for Gitea and Forgejo over the REST API
 with `net/http` (see Gitea below).
