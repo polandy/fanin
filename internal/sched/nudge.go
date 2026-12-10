@@ -111,6 +111,9 @@ func (s *Scheduler) silentStop(ctx context.Context, p config.Project, w *watch, 
 	if err != nil || !ok || run.State == model.RunReported {
 		return err
 	}
+	if taken, err := s.takeStored(ctx, p, run); err != nil || taken {
+		return err
+	}
 	log.InfoContext(ctx, "sched: worker stopped without a result", "agent", run.Worker.Agent,
 		"last_words", ev.LastWords)
 	if slices.Contains(s.d.Drain.Verifying(), string(run.ID)) {

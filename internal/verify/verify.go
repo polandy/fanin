@@ -7,12 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/hook"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
@@ -153,11 +155,37 @@ func (s *Service) scope(ctx context.Context, p config.Project, task model.Task, 
 	if len(out) == 0 {
 		return pass, nil
 	}
+	follow, err := s.importFollowUps(ctx, p, tree, task.AllowedPaths, out)
+	if err != nil {
+		return faninmcp.VerifyResult{}, err
+	}
+	if out = slices.DeleteFunc(out, func(o string) bool { return slices.Contains(follow, o) }); len(out) == 0 {
+		return pass, nil
+	}
 	return faninmcp.VerifyResult{Outcome: faninmcp.OutcomeFail, Step: StepScope,
 		Detail: fmt.Sprintf("changed paths outside allowed_paths: %d", len(out)),
 		Log: "outside allowed_paths " + strings.Join(task.AllowedPaths, ", ") + ":\n" + strings.Join(out, "\n") +
 			"\nRevert the change to each path (a rename or deletion counts by both paths), or report blocked with " +
 			"reason needs_decision and widen_paths naming the paths; fanind then widens the scope or asks the owner."}, nil
+}
+
+// importFollowUps lists the files of out whose diff only rewrites imports of in-scope packages (SCENARIOS SC-18).
+func (s *Service) importFollowUps(ctx context.Context, p config.Project, tree string, allowed, out []string) (
+	[]string, error) {
+	argv := append([]string{gitProgram, "diff", "--no-renames", "-U0", remote + "/" + p.Base + "...HEAD", "--"}, out...)
+	res, err := s.d.Runner.Run(ctx, runtime.Cmd{Argv: argv, Dir: tree, Timeout: scopeDiffTimeout})
+	if err != nil {
+		return nil, fmt.Errorf("verify: project %q: read the diff of the paths outside allowed_paths: %w; "+
+			"fetch the base branch and try again", p.Name, err)
+	}
+	if strings.TrimSpace(string(res.Stdout)) == "" {
+		return nil, nil
+	}
+	patches, err := forge.SplitDiff(string(res.Stdout))
+	if err != nil {
+		return nil, fmt.Errorf("verify: project %q: %w", p.Name, err)
+	}
+	return scope.ImportFollowUps(allowed, out, patches), nil
 }
 
 // step runs one step, under the host lease when it is heavy.

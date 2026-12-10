@@ -328,6 +328,11 @@ question recommends resume, never cancel (AW-48).
      input, else `cancel` (AW-49).
 
   A run that ends without `fanin_report` or `result.json` takes the same path: its worker goes idle unreported.
+- **Stored result (AW-57).** A live run can hold a result no `result_reported` event delivered: a fix round keeps
+  the first `done_pr`, and the worker's repeat is `unchanged` (WD-18). Before step 1 the idle path re-reads the run; a `working` or `stalled` run with a stored `done_pr` is taken as reported
+  (`reported`, then the PR gate) and gets no nudge. On start, a `needs_owner` task blocked as `no status` whose live
+  latest run holds a `done_pr` goes back to `running` (`result stored, gated: #<pr>`), its stuck question is closed
+  and the result is gated.
 - **Tail (AW-12).** Each `idle` or quiet `stalled` event stores its `Tail` on the run (`Tx.SetRunTail`), and the
   last words are logged. `GitUnpushed` runs `git -C <path> log refs/heads/<branch> --not --remotes` through the
   runner, so the scan covers only this run's branch. The branch is stored from the run's first report that names
