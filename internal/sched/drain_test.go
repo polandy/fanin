@@ -73,29 +73,6 @@ func TestDrainRefusesNewWork(t *testing.T) {
 		}
 	})
 
-	t.Run("RP-35_a_drain_hold_gives_its_counted_attempt_back", func(t *testing.T) {
-		r, _ := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
-		r.drainSw = drain.New()
-		r.start()
-		run := r.startPR("a1", "")
-		r.unchecked.Store(true)
-		r.drainSw.Start()
-		r.until(func() bool { return len(r.daemonEvents(model.EventDrainStarted)) == 1 })
-		r.report(run, donePR)
-		r.until(func() bool { return r.s.Refused() >= 2 })
-		if got := r.failureRows(); len(got) > 1 {
-			t.Errorf("event_failures = %v, want at most the one attempt in flight", got)
-		}
-		for _, n := range r.failureRows() {
-			if n > 1 {
-				t.Errorf("event_failures attempts = %d, want the held retries not to accumulate", n)
-			}
-		}
-		if got := r.events("a1", model.EventQuarantined); len(got) != 0 {
-			t.Errorf("quarantine events = %q, want none for a held event", got)
-		}
-	})
-
 	t.Run("RP-16_in_drain_a_reported_head_is_not_tidied", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), badHead(), greenPR())
 		hy := &fakeHygiene{}

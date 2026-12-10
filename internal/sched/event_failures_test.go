@@ -2,6 +2,7 @@ package sched
 
 import (
 	"database/sql"
+	"errors"
 	"sync"
 	"testing"
 
@@ -107,7 +108,34 @@ func crashLoop(t *testing.T, n int) (*harness, model.Run) {
 	return h, run
 }
 
-// see SCENARIOS RP-32, RP-33, RP-34
+// stopAfterBump is a write hook that stops the scheduler's ctx at the first write after the attempt counter and
+// refuses that write, as a shutdown that cuts the apply short.
+func (h *harness) stopAfterBump() (hook func(int, string) error, stopped func() bool) {
+	var mu sync.Mutex
+	armed, done := false, false
+	hook = func(_ int, op string) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if op == opBumpEventAttempt {
+			armed = true
+			return nil
+		}
+		if armed && !done {
+			done = true
+			h.cancel()
+			return errors.New("stopped mid-apply")
+		}
+		return nil
+	}
+	stopped = func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return done
+	}
+	return hook, stopped
+}
+
+// see SCENARIOS RP-32, RP-33, RP-34, RP-35
 func TestPersistedEventFailures(t *testing.T) {
 	t.Run("RP-32_five_crashes_while_applying_an_event_quarantine_it_after_the_restart", func(t *testing.T) {
 		h, run := crashLoop(t, EventAttempts)
@@ -145,5 +173,23 @@ func TestPersistedEventFailures(t *testing.T) {
 		}
 		h.clk.Advance(RetryAfter)
 		h.until(h.runIn(run.ID, model.RunWorking))
+	})
+
+	t.Run("RP-35_a_stop_by_ctx_while_applying_gives_the_counted_attempt_back", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.stall(run)
+		hook, stopped := h.stopAfterBump()
+		h.crashedApply(store.WithWriteHook(hook))
+		h.appendEvents(progressOf(projAlpha, run.TaskID, run.ID))
+		err := <-h.done
+		h.done <- err // the cleanup of the harness reads it
+		if !stopped() {
+			t.Fatalf("Run ended = %v before the apply was cut short", err)
+		}
+		if got := h.failureRows(); len(got) != 0 {
+			t.Errorf("event_failures = %v, want the attempt of the stopped apply given back", got)
+		}
 	})
 }

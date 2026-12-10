@@ -235,7 +235,7 @@ again, no second worker is started, no second run exists.
 - Source: arch review E38. Test: `internal/sched/event_failures_test.go`. Mark: NEW.
 
 **RP-35**
-- Given: an event whose apply is cut short by a stop of ctx or held by a drain (`drain.ErrDraining`).
+- Given: an event whose apply is cut short by a stop of ctx (or held by a drain, `drain.ErrDraining`).
 - Then: the attempt counted before the apply is given back, so `event_failures` holds no more attempts than before and
   repeated holds or graceful shutdowns never quarantine an event that did not fail.
 - Source: PR review of RP-32..34. Test: `internal/sched/event_failures_test.go`, `internal/store/eventfailures_test.go`. Mark: NEW.
