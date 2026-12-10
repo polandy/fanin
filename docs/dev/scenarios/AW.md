@@ -476,3 +476,11 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Given: a live run that reported `done_pr` for PR #n and reports `done_pr` for another PR.
 - Then: handled as before: a new `result_reported` event and the usual PR rules.
 - Source: arch review E01. Test: `internal/report/unchanged_test.go`. Mark: NEW.
+
+**AW-56**
+- Given: a worker that stops (idle) while its own `fanin_verify` (the Stop hook) is in flight.
+- Then: the stop is not judged. No nudge, no stall nudge and no `needs_owner`; the wait is re-armed every
+  `FooterWait` without spending a footer wait. Once the verify settles, the ladder of AW-11 runs; when the run's
+  newest verify outcome is `pass`, `NUDGE_CONTINUE` is skipped and the unpushed scan sends the worker to push
+  (`NUDGE_SECURE`) without an owner question. A stop with no verify in flight takes AW-11 as before.
+- Source: owner addition 2026-12-10 (fanin-478 run 2). Test: `internal/sched/verify_stop_test.go`. Mark: NEW.
