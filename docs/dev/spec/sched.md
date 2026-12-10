@@ -1232,6 +1232,22 @@ again, which finds the hold again. The row holds:
 - a held merge with its `merge_held` detail, a standing go, and `merging` while a merge is in flight;
 - under `merge.policy: go`, the head of the ready verdict (`ready_head`) and the head the go was for (`go_head`).
 
+### Decision facts (RP-29 to RP-31, GH-62, GH-63)
+
+The gate and review steps read no event log: the facts they decide on live in the task's `task_loop` row
+(`store.DecisionFacts`), which `Tx.AppendEvent` updates in the transaction of the event each comes from, so a
+pruned or long log changes no decision:
+
+| Fact | From | Read by |
+|---|---|---|
+| the newest gate verdict (`verdict_seq`, `verdict_detail`, `verdict_at`) | `gate_verdict` | `latestVerdict`, the stall check (MG-16) |
+| the review round count (`review_rounds`) | `review_result` | `reviewEnd`: the next round is the count plus one |
+| the nudges per template name (`nudges`) | `worker_nudged` | `nudgesOf`, every nudge cap |
+| the runs that reported since the task's last move (`reported_runs`, cleared by `task_state`) | `result_reported` | `takeLatePR` (OC-19, OA-51) |
+
+An unknown task has no facts, as its log has no events. A known task without a row is an error wrapping
+`store.ErrNotFound`, never a default decision (GH-63): no verdict, nudge count, round or late PR is guessed.
+
 A stop by ctx writes nothing, so the row keeps what was in flight. After the run resume, `Run` loads the rows of
 the open tasks of scheduled projects and re-derives each task from the store and the forge:
 
