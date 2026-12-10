@@ -31,19 +31,10 @@ func (c *Client) StatsSummary(ctx context.Context, rng, project string) (wire.St
 // StatsAfterWindows calls GET /api/v1/stats/after-windows: the overlap windows of the after-edges for one project when
 // project is set; an empty since takes the daemon's default of 14d (SCENARIOS SF-42).
 func (c *Client) StatsAfterWindows(ctx context.Context, project, since string) (wire.StatsAfterWindows, error) {
-	v := url.Values{}
-	if project != "" {
-		v.Set("project", project)
-	}
-	if since != "" {
-		v.Set("since", since)
-	}
-	path := "/api/v1/stats/after-windows"
-	if len(v) > 0 {
-		path += "?" + v.Encode()
-	}
 	var a wire.StatsAfterWindows
-	err := c.do(ctx, http.MethodGet, path, nil, &a)
+	err := call("GET /api/v1/stats/after-windows", &a, func() (*http.Response, error) {
+		return c.gen.GetStatsAfterWindows(ctx, &gen.GetStatsAfterWindowsParams{Project: strPtr(project), Since: strPtr(since)})
+	})
 	return a, err
 }
 

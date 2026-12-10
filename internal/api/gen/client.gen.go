@@ -17,6 +17,30 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for DecisionResultStatus.
+const (
+	DecisionResultStatusConfirmed DecisionResultStatus = "confirmed"
+	DecisionResultStatusError     DecisionResultStatus = "error"
+	DecisionResultStatusNotFound  DecisionResultStatus = "not_found"
+	DecisionResultStatusResolved  DecisionResultStatus = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the DecisionResultStatus enum.
+func (e DecisionResultStatus) Valid() bool {
+	switch e {
+	case DecisionResultStatusConfirmed:
+		return true
+	case DecisionResultStatusError:
+		return true
+	case DecisionResultStatusNotFound:
+		return true
+	case DecisionResultStatusResolved:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PostRunsIdReportJSONBodyKind.
 const (
 	Blocked   PostRunsIdReportJSONBodyKind = "blocked"
@@ -160,6 +184,9 @@ type BoardProject struct {
 	Next    []BoardTask `json:"next"`
 	Project string      `json:"project"`
 
+	// Queue Queue lists the first five queued tasks in dispatch order, each with its position, rank and wait reason (SCENARIOS CH-42).
+	Queue []QueueTask `json:"queue"`
+
 	// Ready Ready are the gating tasks whose latest gate verdict says the PR is ready for the owner's go.
 	Ready []BoardReady `json:"ready"`
 
@@ -230,6 +257,12 @@ type BoardTask struct {
 	State       string    `json:"state"`
 	Title       string    `json:"title"`
 	UpdatedAt   time.Time `json:"updated_at"`
+
+	// WaitKind WaitKind is set on a blocked task: "planned" (ends by itself) or "stuck" (nothing drives it) (SCENARIOS BR-9, BR-10).
+	WaitKind *string `json:"wait_kind,omitempty"`
+
+	// WaitOn WaitOn names the PR or task a blocked task waits behind, such as "PR #7 of a1", "a6" or "failed a13".
+	WaitOn *string `json:"wait_on,omitempty"`
 }
 
 // Budget Budget is the usage of one run.
@@ -255,6 +288,20 @@ type CancelRequest struct {
 	Replacement *string `json:"replacement,omitempty"`
 }
 
+// ConfirmDecisionsRequest ConfirmDecisionsRequest is the body of POST /api/v1/decisions/confirm: the ids of the decisions the owner saw.
+type ConfirmDecisionsRequest struct {
+	Ids []string `json:"ids"`
+}
+
+// ConfirmDecisionsResult ConfirmDecisionsResult is the answer to a batch confirm: one result per requested id in request order, and the count of each status. A resolved, unknown or failed decision does not fail the request.
+type ConfirmDecisionsResult struct {
+	Confirmed int              `json:"confirmed"`
+	Failed    int              `json:"failed"`
+	NotFound  int              `json:"not_found"`
+	Resolved  int              `json:"resolved"`
+	Results   []DecisionResult `json:"results"`
+}
+
 // Decision Decision is a routine question a worker decided itself; Chosen is the 1-based option it took and State is open, confirmed or overturned.
 type Decision struct {
 	Chosen    int       `json:"chosen"`
@@ -275,6 +322,16 @@ type Decision struct {
 	Text       *string    `json:"text,omitempty"`
 	Why        string     `json:"why"`
 }
+
+// DecisionResult DecisionResult is what the batch confirm did with one id; Detail says why unless it was confirmed.
+type DecisionResult struct {
+	Detail *string              `json:"detail,omitempty"`
+	Id     string               `json:"id"`
+	Status DecisionResultStatus `json:"status"`
+}
+
+// DecisionResultStatus defines model for DecisionResult.Status.
+type DecisionResultStatus string
 
 // Decisions Decisions is the body of GET /api/v1/decisions: important ones first, each group oldest first.
 type Decisions struct {
@@ -312,6 +369,33 @@ type Drain struct {
 
 	// Verifying Verifying are the runs whose fanin_verify runs in fanind, sorted.
 	Verifying []string `json:"verifying"`
+}
+
+// EditTaskRequest EditTaskRequest is the body of PATCH /api/v1/tasks/{id}: the fields to change; an absent one keeps its value (SCENARIOS IN-7).
+type EditTaskRequest struct {
+	After    *[]string `json:"after,omitempty"`
+	Model    *string   `json:"model,omitempty"`
+	Priority *string   `json:"priority,omitempty"`
+	Task     *string   `json:"task,omitempty"`
+	Title    *string   `json:"title,omitempty"`
+}
+
+// EditText EditText is the editable part of a task: text, title, model, priority and waits (SCENARIOS IN-7).
+type EditText struct {
+	After    []string `json:"after"`
+	Model    string   `json:"model"`
+	Priority string   `json:"priority"`
+	Text     string   `json:"text"`
+	Title    string   `json:"title"`
+}
+
+// EditedTask EditedTask is the answer of PATCH /api/v1/tasks/{id}: the task as written, the fields the edit changed (none when it changed nothing) and the intake warnings on its text (SCENARIOS IN-7, IN-10).
+type EditedTask struct {
+	Fields []string `json:"fields"`
+
+	// Task Task is one task of a project.
+	Task     Task     `json:"task"`
+	Warnings []string `json:"warnings"`
 }
 
 // Error Error is the body of every non-2xx answer, wrapped as {"error": {...}}.
@@ -364,6 +448,7 @@ type EvidenceList struct {
 
 // EvidenceRun EvidenceRun is the evidence of one verify run for one PR head.
 type EvidenceRun struct {
+	Attempt *int           `json:"attempt,omitempty"`
 	Error   *string        `json:"error,omitempty"`
 	Files   []EvidenceFile `json:"files"`
 	Head    string         `json:"head"`
@@ -417,7 +502,10 @@ type Health struct {
 
 	// ForgeTokens ForgeTokens says per forge, by name, whether its token_env is set; the value never leaves the daemon.
 	ForgeTokens *[]ForgeToken `json:"forge_tokens,omitempty"`
-	Status      string        `json:"status"`
+
+	// Problems Problems says why Status is degraded.
+	Problems *[]string `json:"problems,omitempty"`
+	Status   string    `json:"status"`
 
 	// Version Version is the build version of the running fanind.
 	Version string `json:"version"`
@@ -536,6 +624,13 @@ type Milestones struct {
 	Milestones []Milestone `json:"milestones"`
 }
 
+// MoveRequest MoveRequest is the body of POST /api/v1/tasks/{id}/move: where the task goes in its project's queue; Ref names the other task of a before or after move (SCENARIOS OA-55).
+type MoveRequest struct {
+	// Place Place is before, after, top or bottom.
+	Place string  `json:"place"`
+	Ref   *string `json:"ref,omitempty"`
+}
+
 // Option Option is one choice of an owner question.
 type Option struct {
 	Description string `json:"description"`
@@ -562,7 +657,7 @@ type PendingTask struct {
 	Task     string   `json:"task"`
 }
 
-// PriorityRequest PriorityRequest is the body of POST /api/v1/tasks/{id}/priority: high or normal (SCENARIOS OA-20).
+// PriorityRequest PriorityRequest is the body of POST /api/v1/tasks/{id}/priority: high, normal or low (SCENARIOS OA-20).
 type PriorityRequest struct {
 	Priority string `json:"priority"`
 }
@@ -625,6 +720,7 @@ type Question struct {
 	// Recommended Recommended is the number of the recommended option, counted from 1 like an answer's option number.
 	Recommended int    `json:"recommended"`
 	RunId       string `json:"run_id"`
+	State       string `json:"state"`
 	TaskId      string `json:"task_id"`
 
 	// TaskRevision TaskRevision is the task's revision when the question was asked; an answer names it.
@@ -637,6 +733,20 @@ type Question struct {
 // Questions Questions is the answer of GET /api/v1/questions: the open owner questions, oldest first.
 type Questions struct {
 	Questions []Question `json:"questions"`
+}
+
+// QueueTask QueueTask is a queued task at its place in the project's dispatch order (SCENARIOS CH-42).
+type QueueTask struct {
+	Id string `json:"id"`
+
+	// Position Position counts from 1 across the project's queued tasks.
+	Position int    `json:"position"`
+	Priority string `json:"priority"`
+	Rank     int    `json:"rank"`
+
+	// Reason Reason says why the task cannot start yet; empty when it can.
+	Reason *string `json:"reason,omitempty"`
+	Title  string  `json:"title"`
 }
 
 // ReasonRequest ReasonRequest is the body of POST /api/v1/tasks/{id}/resume and /release, where it is optional, and of /expedite, where the reason is required, and of /promote and /drop, where it is optional (SCENARIOS OA-11, OA-12, OA-32, CH-14).
@@ -696,7 +806,7 @@ type Run struct {
 	// Tail Tail is the worker's pane tail at its latest stop; only a task read carries it, never the snapshot.
 	Tail *string `json:"tail,omitempty"`
 
-	// TailTruncated TailTruncated says the task read kept only the newest part of the tail.
+	// TailTruncated TailTruncated says the tail is only the newest part: the task read cut it, or the run ended and kept its last lines.
 	TailTruncated *bool  `json:"tail_truncated,omitempty"`
 	TaskId        string `json:"task_id"`
 }
@@ -717,6 +827,9 @@ type Snapshot struct {
 
 	// Deploy Deploy is the running commit next to the newest merged one.
 	Deploy *Deploy `json:"deploy,omitempty"`
+
+	// DoneOmitted DoneOmitted counts the done tasks left out: finished before done_since or beyond the cap of 200.
+	DoneOmitted int `json:"done_omitted"`
 
 	// Drain Drain is fanind's drain state.
 	Drain Drain `json:"drain"`
@@ -758,6 +871,57 @@ type Snapshot struct {
 
 	// WorkerDecisions WorkerDecisions are the routine decisions workers took, open, confirmed and overturned, oldest first (SCENARIOS OA-42).
 	WorkerDecisions []Decision `json:"worker_decisions"`
+
+	// WorkerDecisionsTotal WorkerDecisionsTotal counts every recorded decision; worker_decisions lists the newest 50 and every open one.
+	WorkerDecisionsTotal int `json:"worker_decisions_total"`
+}
+
+// StatsAfterWindowEdge StatsAfterWindowEdge is the overlap window of one after-edge: the time from the parent's first green gate verdict to its merge (SCENARIOS SF-42).
+type StatsAfterWindowEdge struct {
+	Child          string     `json:"child"`
+	CoveredSeconds int        `json:"covered_seconds"`
+	GreenAt        *time.Time `json:"green_at,omitempty"`
+
+	// HeadChanged HeadChanged says the parent's head moved after the green verdict.
+	HeadChanged bool       `json:"head_changed"`
+	LaneFree    bool       `json:"lane_free"`
+	MergedAt    *time.Time `json:"merged_at,omitempty"`
+
+	// OtherReady OtherReady and LaneFree say another ready task or a free PR lane existed at some time in the window.
+	OtherReady bool   `json:"other_ready"`
+	Parent     string `json:"parent"`
+	Project    string `json:"project"`
+
+	// Status Status is merged, outside (the parent merged outside fanin) or no_green (merged with no green verdict); only a merged edge has a window.
+	Status string `json:"status"`
+
+	// WindowSeconds WindowSeconds is the window; CoveredSeconds the part of it in which another task was ready or a PR lane was free.
+	WindowSeconds int `json:"window_seconds"`
+}
+
+// StatsAfterWindowProject StatsAfterWindowProject adds up the edges of a project.
+type StatsAfterWindowProject struct {
+	// Edges Edges counts every row; Windows those with a window.
+	Edges int `json:"edges"`
+
+	// GrossSeconds GrossSeconds is the sum of the windows, UncoveredSeconds the part no other ready work covered.
+	GrossSeconds int    `json:"gross_seconds"`
+	Project      string `json:"project"`
+
+	// UnchangedGrossSeconds The same two sums over the parents whose head did not change after the green verdict.
+	UnchangedGrossSeconds     int `json:"unchanged_gross_seconds"`
+	UnchangedUncoveredSeconds int `json:"unchanged_uncovered_seconds"`
+	UncoveredSeconds          int `json:"uncovered_seconds"`
+	Windows                   int `json:"windows"`
+}
+
+// StatsAfterWindows StatsAfterWindows is the answer of GET /api/v1/stats/after-windows: the edges whose parent ended after the child existed and the sums per project.
+type StatsAfterWindows struct {
+	Edges    []StatsAfterWindowEdge    `json:"edges"`
+	Project  *string                   `json:"project,omitempty"`
+	Projects []StatsAfterWindowProject `json:"projects"`
+	Since    time.Time                 `json:"since"`
+	To       time.Time                 `json:"to"`
 }
 
 // StatsBreakdown StatsBreakdown is one measure split by a dimension, groups sorted by key (SCENARIOS SF-21).
@@ -1028,8 +1192,14 @@ type Task struct {
 	// DuplicateOf DuplicateOf names the open lane task whose cause this queued task shares; it stays out of the lane (CH-39).
 	DuplicateOf *string `json:"duplicate_of,omitempty"`
 
+	// Editable Editable marks a queued or backlog task without a run: PATCH /api/v1/tasks/{id} may change it (SCENARIOS IN-7).
+	Editable *bool `json:"editable,omitempty"`
+
 	// FixLane FixLane marks a task of the fix lane (SCENARIOS CH-8).
 	FixLane *bool `json:"fix_lane,omitempty"`
+
+	// FixLaneSeq FixLaneSeq is the task's place in the fix lane's queue; 0 outside the lane (SCENARIOS CH-21).
+	FixLaneSeq *int `json:"fix_lane_seq,omitempty"`
 
 	// GateVerdict GateVerdict is a gate's structured answer for one PR head (SCENARIOS UI-11).
 	GateVerdict *GateVerdict `json:"gate_verdict,omitempty"`
@@ -1048,10 +1218,15 @@ type Task struct {
 	// PrUrl PRURL links the verdict's PR on its forge; empty when the forge has no base URL.
 	PrUrl *string `json:"pr_url,omitempty"`
 
-	// Priority Priority is high or normal (SCENARIOS CH-6).
+	// Priority Priority is high, normal or low (SCENARIOS CH-6, CH-42).
 	Priority string `json:"priority"`
 	Project  string `json:"project"`
-	Prompt   string `json:"prompt"`
+
+	// Prompt The task text; the snapshot leaves it empty, GET /api/v1/tasks/{id} carries it.
+	Prompt string `json:"prompt"`
+
+	// Rank Rank orders the tasks of a project within a priority; lower starts first (SCENARIOS CH-42).
+	Rank int `json:"rank"`
 
 	// ResultUrl ResultURL is the route that serves the task's result file; empty when the task has none (SCENARIOS AF-1).
 	ResultUrl *string `json:"result_url,omitempty"`
@@ -1075,6 +1250,8 @@ type Task struct {
 
 // TaskDetail TaskDetail is one task with its runs, questions, verdicts and events, oldest first (GET /api/v1/tasks/{id}).
 type TaskDetail struct {
+	// Edits Edits are the edits of the task before its first run, oldest first, each with the values it replaced (IN-7).
+	Edits     []TaskEdit `json:"edits"`
 	Events    []Event    `json:"events"`
 	Questions []Question `json:"questions"`
 	Runs      []Run      `json:"runs"`
@@ -1082,6 +1259,17 @@ type TaskDetail struct {
 	// Task Task is one task of a project.
 	Task     Task    `json:"task"`
 	Verdicts []Event `json:"verdicts"`
+}
+
+// TaskEdit TaskEdit is one edit of a never-started task: who made it, the fields it changed and their values before it (SCENARIOS IN-7).
+type TaskEdit struct {
+	Actor string    `json:"actor"`
+	At    time.Time `json:"at"`
+
+	// Before EditText is the editable part of a task: text, title, model, priority and waits (SCENARIOS IN-7).
+	Before EditText `json:"before"`
+	Fields []string `json:"fields"`
+	Seq    int64    `json:"seq"`
 }
 
 // TaskMilestoneRequest TaskMilestoneRequest is the body of POST /api/v1/tasks/{id}/milestone: Milestone moves the task ("" moves it out, absent leaves it) and Size sets its size class ("" leaves it).
@@ -1199,6 +1387,9 @@ type Waiting struct {
 	// Short Short is the line of a row; Text is the full sentence of the detail.
 	Short string `json:"short"`
 	Text  string `json:"text"`
+
+	// WaitKind WaitKind is "planned" (ends by itself) or "stuck" (nothing drives it) (SCENARIOS BR-9).
+	WaitKind string `json:"wait_kind"`
 }
 
 // WebhookResult WebhookResult is the answer of POST /api/v1/webhooks/{name}.
@@ -1354,8 +1545,20 @@ type PostRunsIdVerifyJSONBody = map[string]any
 
 // GetSnapshotParams defines parameters for GetSnapshot.
 type GetSnapshotParams struct {
+	// DoneSince How far back done tasks count, a positive Go duration such as 72h; default 168h (7 days).
+	DoneSince *string `form:"done_since,omitempty" json:"done_since,omitempty"`
+
 	// IfNoneMatch The ETag of the snapshot the client holds.
 	IfNoneMatch *string `json:"If-None-Match,omitempty"`
+}
+
+// GetStatsAfterWindowsParams defines parameters for GetStatsAfterWindows.
+type GetStatsAfterWindowsParams struct {
+	// Project Narrow to one project; empty is all projects.
+	Project *string `form:"project,omitempty" json:"project,omitempty"`
+
+	// Since Only edges whose parent merged within this span: a whole number of days or hours, such as 14d or 36h. Default 14d; any other value is a 400.
+	Since *string `form:"since,omitempty" json:"since,omitempty"`
 }
 
 // GetStatsBreakdownParams defines parameters for GetStatsBreakdown.
@@ -1451,6 +1654,12 @@ type GetTasksIdEventsParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// GetTasksIdEvidenceRunNameParams defines parameters for GetTasksIdEvidenceRunName.
+type GetTasksIdEvidenceRunNameParams struct {
+	// Attempt Verify attempt of the run, from 1; absent is the evidence from before attempts.
+	Attempt *int `form:"attempt,omitempty" json:"attempt,omitempty"`
+}
+
 // GetWaitParams defines parameters for GetWait.
 type GetWaitParams struct {
 	// After Event sequence to read after.
@@ -1459,6 +1668,9 @@ type GetWaitParams struct {
 	// Owner Only events that need the owner.
 	Owner *bool `form:"owner,omitempty" json:"owner,omitempty"`
 }
+
+// PostDecisionsConfirmJSONRequestBody defines body for PostDecisionsConfirm for application/json ContentType.
+type PostDecisionsConfirmJSONRequestBody = ConfirmDecisionsRequest
 
 // PostDecisionsIdOverturnJSONRequestBody defines body for PostDecisionsIdOverturn for application/json ContentType.
 type PostDecisionsIdOverturnJSONRequestBody = OverturnRequest
@@ -1514,6 +1726,9 @@ type PostStatsMarkersJSONRequestBody = StatsMarkerRequest
 // PostTasksJSONRequestBody defines body for PostTasks for application/json ContentType.
 type PostTasksJSONRequestBody = TaskRequest
 
+// PatchTasksIdJSONRequestBody defines body for PatchTasksId for application/json ContentType.
+type PatchTasksIdJSONRequestBody = EditTaskRequest
+
 // PostTasksIdAnswerJSONRequestBody defines body for PostTasksIdAnswer for application/json ContentType.
 type PostTasksIdAnswerJSONRequestBody = AnswerRequest
 
@@ -1528,6 +1743,9 @@ type PostTasksIdExpediteJSONRequestBody = ReasonRequest
 
 // PostTasksIdMilestoneJSONRequestBody defines body for PostTasksIdMilestone for application/json ContentType.
 type PostTasksIdMilestoneJSONRequestBody = TaskMilestoneRequest
+
+// PostTasksIdMoveJSONRequestBody defines body for PostTasksIdMove for application/json ContentType.
+type PostTasksIdMoveJSONRequestBody = MoveRequest
 
 // PostTasksIdPriorityJSONRequestBody defines body for PostTasksIdPriority for application/json ContentType.
 type PostTasksIdPriorityJSONRequestBody = PriorityRequest
@@ -1632,6 +1850,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /api/v1/decisions (the `GetDecisions` operationId).
 	GetDecisions(ctx context.Context, params *GetDecisionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostDecisionsConfirmWithBody Confirm the open worker decisions the owner saw, in one step
+	//
+	// Confirms exactly the decisions named in ids, each as a single confirm (one decision_reviewed event each). One result per id in request order: confirmed, resolved (already confirmed or overturned), not_found or error (the write failed and the decision stays open). The request is 200 whatever the items' statuses; a decision recorded after the owner's list is not touched.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/decisions/confirm (the `PostDecisionsConfirm` operationId).
+	PostDecisionsConfirmWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostDecisionsConfirm Confirm the open worker decisions the owner saw, in one step
+	//
+	// Confirms exactly the decisions named in ids, each as a single confirm (one decision_reviewed event each). One result per id in request order: confirmed, resolved (already confirmed or overturned), not_found or error (the write failed and the decision stays open). The request is 200 whatever the items' statuses; a decision recorded after the owner's list is not touched.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/decisions/confirm (the `PostDecisionsConfirm` operationId).
+	PostDecisionsConfirm(ctx context.Context, body PostDecisionsConfirmJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostDecisionsIdConfirm Confirm an open worker decision
 	//
@@ -1957,10 +2193,17 @@ type ClientInterface interface {
 
 	// GetSnapshot Everything open right now
 	//
-	// The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304 and no body.
+	// The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304 and no body. Done tasks are bounded: only those finished within `done_since` and at most 200; done_omitted counts the rest. Task prompts are left empty (read GET /api/v1/tasks/{id}), and worker_decisions holds the newest 50 decisions plus every open one.
 	//
 	// Corresponds with GET /api/v1/snapshot (the `GetSnapshot` operationId).
 	GetSnapshot(ctx context.Context, params *GetSnapshotParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetStatsAfterWindows Overlap windows of after-edges
+	//
+	// For every after-edge whose parent merged after the child existed: the seconds from the parent's first green gate verdict to its merge, whether the parent's head changed after that verdict and whether another ready task or a free PR lane existed in the window, plus the sums per project. Computed from the event log, nothing is stored; an unreadable event row is a 500, never a zero (SCENARIOS SF-42).
+	//
+	// Corresponds with GET /api/v1/stats/after-windows (the `GetStatsAfterWindows` operationId).
+	GetStatsAfterWindows(ctx context.Context, params *GetStatsAfterWindowsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetStatsBreakdown One stats metric per project, host or model
 	//
@@ -2060,6 +2303,24 @@ type ClientInterface interface {
 	// Corresponds with GET /api/v1/tasks/{id} (the `GetTasksId` operationId).
 	GetTasksId(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// PatchTasksIdWithBody Edit a queued task that never started
+	//
+	// Changes the text, title, model, priority or waits of a queued or backlog task without a run, in one transaction that checks it never started; an absent field keeps its value. The intake checks run on the new values. Every edit is a task_edited event and keeps the replaced values in the task's edits. A started or ended task answers 409 and names the replacement path. The queue token edits only the tasks it queued (SCENARIOS IN-7 to IN-12).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /api/v1/tasks/{id} (the `PatchTasksId` operationId).
+	PatchTasksIdWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PatchTasksId Edit a queued task that never started
+	//
+	// Changes the text, title, model, priority or waits of a queued or backlog task without a run, in one transaction that checks it never started; an absent field keeps its value. The intake checks run on the new values. Every edit is a task_edited event and keeps the replaced values in the task's edits. A started or ended task answers 409 and names the replacement path. The queue token edits only the tasks it queued (SCENARIOS IN-7 to IN-12).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /api/v1/tasks/{id} (the `PatchTasksId` operationId).
+	PatchTasksId(ctx context.Context, id string, body PatchTasksIdJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// PostTasksIdAnswerWithBody Answer the open owner question
 	//
 	// Takes any type of body and a specified content type.
@@ -2111,7 +2372,7 @@ type ClientInterface interface {
 
 	// GetTasksIdEvidence The evidence of a task's verify runs
 	//
-	// One entry per verify run that wrote a manifest (runs/<run>/evidence/evidence.json), newest run first, with the head it verified, its verdict and reasons and the files it listed. A run without a manifest is not listed.
+	// One entry per verify attempt that wrote a manifest (runs/<run>/evidence/<attempt>/evidence.json; attempt 0 is runs/<run>/evidence/evidence.json from before attempts), newest run and attempt first, with the head it verified, its verdict and reasons and the files it listed. An attempt without a manifest is not listed.
 	//
 	// Corresponds with GET /api/v1/tasks/{id}/evidence (the `GetTasksIdEvidence` operationId).
 	GetTasksIdEvidence(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2121,7 +2382,7 @@ type ClientInterface interface {
 	// Serves a file the run's manifest lists, never a path built from the request. The type is one of png, jpg, txt, log and json, the size is capped, and the answer carries `Content-Disposition`, `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox`. `name` may hold slashes; send them escaped (`login%2Fshot.png`).
 	//
 	// Corresponds with GET /api/v1/tasks/{id}/evidence/{run}/{name} (the `GetTasksIdEvidenceRunName` operationId).
-	GetTasksIdEvidenceRunName(ctx context.Context, id string, run string, name string, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetTasksIdEvidenceRunName(ctx context.Context, id string, run string, name string, params *GetTasksIdEvidenceRunNameParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostTasksIdExpediteWithBody Start a queued or paused task at once through the fix lane
 	//
@@ -2155,6 +2416,20 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/v1/tasks/{id}/milestone (the `PostTasksIdMilestone` operationId).
 	PostTasksIdMilestone(ctx context.Context, id string, body PostTasksIdMilestoneJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostTasksIdMoveWithBody Move a queued or paused task within its project's queue
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/tasks/{id}/move (the `PostTasksIdMove` operationId).
+	PostTasksIdMoveWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostTasksIdMove Move a queued or paused task within its project's queue
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/tasks/{id}/move (the `PostTasksIdMove` operationId).
+	PostTasksIdMove(ctx context.Context, id string, body PostTasksIdMoveJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostTasksIdPriorityWithBody Set the priority of a queued task
 	//
@@ -2291,6 +2566,44 @@ func (c *Client) PostConfigReload(ctx context.Context, reqEditors ...RequestEdit
 // Corresponds with GET /api/v1/decisions (the `GetDecisions` operationId).
 func (c *Client) GetDecisions(ctx context.Context, params *GetDecisionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetDecisionsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostDecisionsConfirmWithBody Confirm the open worker decisions the owner saw, in one step
+//
+// Confirms exactly the decisions named in ids, each as a single confirm (one decision_reviewed event each). One result per id in request order: confirmed, resolved (already confirmed or overturned), not_found or error (the write failed and the decision stays open). The request is 200 whatever the items' statuses; a decision recorded after the owner's list is not touched.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/decisions/confirm (the `PostDecisionsConfirm` operationId).
+func (c *Client) PostDecisionsConfirmWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostDecisionsConfirmRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostDecisionsConfirm Confirm the open worker decisions the owner saw, in one step
+//
+// Confirms exactly the decisions named in ids, each as a single confirm (one decision_reviewed event each). One result per id in request order: confirmed, resolved (already confirmed or overturned), not_found or error (the write failed and the decision stays open). The request is 200 whatever the items' statuses; a decision recorded after the owner's list is not touched.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/decisions/confirm (the `PostDecisionsConfirm` operationId).
+func (c *Client) PostDecisionsConfirm(ctx context.Context, body PostDecisionsConfirmJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostDecisionsConfirmRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3065,11 +3378,28 @@ func (c *Client) PostRunsIdVerify(ctx context.Context, id string, body PostRunsI
 
 // GetSnapshot Everything open right now
 //
-// The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304 and no body.
+// The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304 and no body. Done tasks are bounded: only those finished within `done_since` and at most 200; done_omitted counts the rest. Task prompts are left empty (read GET /api/v1/tasks/{id}), and worker_decisions holds the newest 50 decisions plus every open one.
 //
 // Corresponds with GET /api/v1/snapshot (the `GetSnapshot` operationId).
 func (c *Client) GetSnapshot(ctx context.Context, params *GetSnapshotParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetSnapshotRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetStatsAfterWindows Overlap windows of after-edges
+//
+// For every after-edge whose parent merged after the child existed: the seconds from the parent's first green gate verdict to its merge, whether the parent's head changed after that verdict and whether another ready task or a free PR lane existed in the window, plus the sums per project. Computed from the event log, nothing is stored; an unreadable event row is a 500, never a zero (SCENARIOS SF-42).
+//
+// Corresponds with GET /api/v1/stats/after-windows (the `GetStatsAfterWindows` operationId).
+func (c *Client) GetStatsAfterWindows(ctx context.Context, params *GetStatsAfterWindowsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetStatsAfterWindowsRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -3318,6 +3648,44 @@ func (c *Client) GetTasksId(ctx context.Context, id string, reqEditors ...Reques
 	return c.Client.Do(req)
 }
 
+// PatchTasksIdWithBody Edit a queued task that never started
+//
+// Changes the text, title, model, priority or waits of a queued or backlog task without a run, in one transaction that checks it never started; an absent field keeps its value. The intake checks run on the new values. Every edit is a task_edited event and keeps the replaced values in the task's edits. A started or ended task answers 409 and names the replacement path. The queue token edits only the tasks it queued (SCENARIOS IN-7 to IN-12).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /api/v1/tasks/{id} (the `PatchTasksId` operationId).
+func (c *Client) PatchTasksIdWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPatchTasksIdRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PatchTasksId Edit a queued task that never started
+//
+// Changes the text, title, model, priority or waits of a queued or backlog task without a run, in one transaction that checks it never started; an absent field keeps its value. The intake checks run on the new values. Every edit is a task_edited event and keeps the replaced values in the task's edits. A started or ended task answers 409 and names the replacement path. The queue token edits only the tasks it queued (SCENARIOS IN-7 to IN-12).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /api/v1/tasks/{id} (the `PatchTasksId` operationId).
+func (c *Client) PatchTasksId(ctx context.Context, id string, body PatchTasksIdJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPatchTasksIdRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // PostTasksIdAnswerWithBody Answer the open owner question
 //
 // Takes any type of body and a specified content type.
@@ -3439,7 +3807,7 @@ func (c *Client) GetTasksIdEvents(ctx context.Context, id string, params *GetTas
 
 // GetTasksIdEvidence The evidence of a task's verify runs
 //
-// One entry per verify run that wrote a manifest (runs/<run>/evidence/evidence.json), newest run first, with the head it verified, its verdict and reasons and the files it listed. A run without a manifest is not listed.
+// One entry per verify attempt that wrote a manifest (runs/<run>/evidence/<attempt>/evidence.json; attempt 0 is runs/<run>/evidence/evidence.json from before attempts), newest run and attempt first, with the head it verified, its verdict and reasons and the files it listed. An attempt without a manifest is not listed.
 //
 // Corresponds with GET /api/v1/tasks/{id}/evidence (the `GetTasksIdEvidence` operationId).
 func (c *Client) GetTasksIdEvidence(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -3459,8 +3827,8 @@ func (c *Client) GetTasksIdEvidence(ctx context.Context, id string, reqEditors .
 // Serves a file the run's manifest lists, never a path built from the request. The type is one of png, jpg, txt, log and json, the size is capped, and the answer carries `Content-Disposition`, `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox`. `name` may hold slashes; send them escaped (`login%2Fshot.png`).
 //
 // Corresponds with GET /api/v1/tasks/{id}/evidence/{run}/{name} (the `GetTasksIdEvidenceRunName` operationId).
-func (c *Client) GetTasksIdEvidenceRunName(ctx context.Context, id string, run string, name string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetTasksIdEvidenceRunNameRequest(c.Server, id, run, name)
+func (c *Client) GetTasksIdEvidenceRunName(ctx context.Context, id string, run string, name string, params *GetTasksIdEvidenceRunNameParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTasksIdEvidenceRunNameRequest(c.Server, id, run, name, params)
 	if err != nil {
 		return nil, err
 	}
@@ -3544,6 +3912,40 @@ func (c *Client) PostTasksIdMilestoneWithBody(ctx context.Context, id string, co
 // Corresponds with POST /api/v1/tasks/{id}/milestone (the `PostTasksIdMilestone` operationId).
 func (c *Client) PostTasksIdMilestone(ctx context.Context, id string, body PostTasksIdMilestoneJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostTasksIdMilestoneRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostTasksIdMoveWithBody Move a queued or paused task within its project's queue
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/tasks/{id}/move (the `PostTasksIdMove` operationId).
+func (c *Client) PostTasksIdMoveWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostTasksIdMoveRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostTasksIdMove Move a queued or paused task within its project's queue
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/tasks/{id}/move (the `PostTasksIdMove` operationId).
+func (c *Client) PostTasksIdMove(ctx context.Context, id string, body PostTasksIdMoveJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostTasksIdMoveRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3903,6 +4305,46 @@ func NewGetDecisionsRequest(server string, params *GetDecisionsParams) (*http.Re
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewPostDecisionsConfirmRequest calls the generic PostDecisionsConfirm builder with application/json body
+func NewPostDecisionsConfirmRequest(server string, body PostDecisionsConfirmJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostDecisionsConfirmRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPostDecisionsConfirmRequestWithBody constructs an http.Request for the PostDecisionsConfirm method, with any body, and a specified content type
+func NewPostDecisionsConfirmRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/decisions/confirm"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -5094,6 +5536,33 @@ func NewGetSnapshotRequest(server string, params *GetSnapshotParams) (*http.Requ
 		return nil, err
 	}
 
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.DoneSince != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "done_since", *params.DoneSince, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
@@ -5112,6 +5581,72 @@ func NewGetSnapshotRequest(server string, params *GetSnapshotParams) (*http.Requ
 			req.Header.Set("If-None-Match", headerParam0)
 		}
 
+	}
+
+	return req, nil
+}
+
+// NewGetStatsAfterWindowsRequest constructs an http.Request for the GetStatsAfterWindows method
+func NewGetStatsAfterWindowsRequest(server string, params *GetStatsAfterWindowsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/stats/after-windows"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Project != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Since != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "since", *params.Since, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
 	}
 
 	return req, nil
@@ -5814,6 +6349,53 @@ func NewGetTasksIdRequest(server string, id string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewPatchTasksIdRequest calls the generic PatchTasksId builder with application/json body
+func NewPatchTasksIdRequest(server string, id string, body PatchTasksIdJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPatchTasksIdRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewPatchTasksIdRequestWithBody constructs an http.Request for the PatchTasksId method, with any body, and a specified content type
+func NewPatchTasksIdRequestWithBody(server string, id string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/tasks/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewPostTasksIdAnswerRequest calls the generic PostTasksIdAnswer builder with application/json body
 func NewPostTasksIdAnswerRequest(server string, id string, body PostTasksIdAnswerJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -6063,7 +6645,7 @@ func NewGetTasksIdEvidenceRequest(server string, id string) (*http.Request, erro
 }
 
 // NewGetTasksIdEvidenceRunNameRequest constructs an http.Request for the GetTasksIdEvidenceRunName method
-func NewGetTasksIdEvidenceRunNameRequest(server string, id string, run string, name string) (*http.Request, error) {
+func NewGetTasksIdEvidenceRunNameRequest(server string, id string, run string, name string, params *GetTasksIdEvidenceRunNameParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -6100,6 +6682,33 @@ func NewGetTasksIdEvidenceRunNameRequest(server string, id string, run string, n
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Attempt != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "attempt", *params.Attempt, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -6219,6 +6828,53 @@ func NewPostTasksIdMilestoneRequestWithBody(server string, id string, contentTyp
 	}
 
 	operationPath := "/api/v1/tasks/" + pathParam0 + "/milestone"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewPostTasksIdMoveRequest calls the generic PostTasksIdMove builder with application/json body
+func NewPostTasksIdMoveRequest(server string, id string, body PostTasksIdMoveJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostTasksIdMoveRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewPostTasksIdMoveRequestWithBody constructs an http.Request for the PostTasksIdMove method, with any body, and a specified content type
+func NewPostTasksIdMoveRequestWithBody(server string, id string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/tasks/" + pathParam0 + "/move"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -6741,6 +7397,24 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/v1/decisions (the `GetDecisions` operationId).
 	GetDecisionsWithResponse(ctx context.Context, params *GetDecisionsParams, reqEditors ...RequestEditorFn) (*GetDecisionsResponse, error)
 
+	// PostDecisionsConfirmWithBodyWithResponse Confirm the open worker decisions the owner saw, in one step
+	//
+	// Confirms exactly the decisions named in ids, each as a single confirm (one decision_reviewed event each). One result per id in request order: confirmed, resolved (already confirmed or overturned), not_found or error (the write failed and the decision stays open). The request is 200 whatever the items' statuses; a decision recorded after the owner's list is not touched.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/decisions/confirm (the `PostDecisionsConfirm` operationId).
+	PostDecisionsConfirmWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostDecisionsConfirmResponse, error)
+
+	// PostDecisionsConfirmWithResponse Confirm the open worker decisions the owner saw, in one step
+	//
+	// Confirms exactly the decisions named in ids, each as a single confirm (one decision_reviewed event each). One result per id in request order: confirmed, resolved (already confirmed or overturned), not_found or error (the write failed and the decision stays open). The request is 200 whatever the items' statuses; a decision recorded after the owner's list is not touched.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/decisions/confirm (the `PostDecisionsConfirm` operationId).
+	PostDecisionsConfirmWithResponse(ctx context.Context, body PostDecisionsConfirmJSONRequestBody, reqEditors ...RequestEditorFn) (*PostDecisionsConfirmResponse, error)
+
 	// PostDecisionsIdConfirmWithResponse Confirm an open worker decision
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -7089,12 +7763,21 @@ type ClientWithResponsesInterface interface {
 
 	// GetSnapshotWithResponse Everything open right now
 	//
-	// The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304 and no body.
+	// The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304 and no body. Done tasks are bounded: only those finished within `done_since` and at most 200; done_omitted counts the rest. Task prompts are left empty (read GET /api/v1/tasks/{id}), and worker_decisions holds the newest 50 decisions plus every open one.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /api/v1/snapshot (the `GetSnapshot` operationId).
 	GetSnapshotWithResponse(ctx context.Context, params *GetSnapshotParams, reqEditors ...RequestEditorFn) (*GetSnapshotResponse, error)
+
+	// GetStatsAfterWindowsWithResponse Overlap windows of after-edges
+	//
+	// For every after-edge whose parent merged after the child existed: the seconds from the parent's first green gate verdict to its merge, whether the parent's head changed after that verdict and whether another ready task or a free PR lane existed in the window, plus the sums per project. Computed from the event log, nothing is stored; an unreadable event row is a 500, never a zero (SCENARIOS SF-42).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/stats/after-windows (the `GetStatsAfterWindows` operationId).
+	GetStatsAfterWindowsWithResponse(ctx context.Context, params *GetStatsAfterWindowsParams, reqEditors ...RequestEditorFn) (*GetStatsAfterWindowsResponse, error)
 
 	// GetStatsBreakdownWithResponse One stats metric per project, host or model
 	//
@@ -7214,6 +7897,24 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/v1/tasks/{id} (the `GetTasksId` operationId).
 	GetTasksIdWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetTasksIdResponse, error)
 
+	// PatchTasksIdWithBodyWithResponse Edit a queued task that never started
+	//
+	// Changes the text, title, model, priority or waits of a queued or backlog task without a run, in one transaction that checks it never started; an absent field keeps its value. The intake checks run on the new values. Every edit is a task_edited event and keeps the replaced values in the task's edits. A started or ended task answers 409 and names the replacement path. The queue token edits only the tasks it queued (SCENARIOS IN-7 to IN-12).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /api/v1/tasks/{id} (the `PatchTasksId` operationId).
+	PatchTasksIdWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PatchTasksIdResponse, error)
+
+	// PatchTasksIdWithResponse Edit a queued task that never started
+	//
+	// Changes the text, title, model, priority or waits of a queued or backlog task without a run, in one transaction that checks it never started; an absent field keeps its value. The intake checks run on the new values. Every edit is a task_edited event and keeps the replaced values in the task's edits. A started or ended task answers 409 and names the replacement path. The queue token edits only the tasks it queued (SCENARIOS IN-7 to IN-12).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /api/v1/tasks/{id} (the `PatchTasksId` operationId).
+	PatchTasksIdWithResponse(ctx context.Context, id string, body PatchTasksIdJSONRequestBody, reqEditors ...RequestEditorFn) (*PatchTasksIdResponse, error)
+
 	// PostTasksIdAnswerWithBodyWithResponse Answer the open owner question
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -7267,7 +7968,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetTasksIdEvidenceWithResponse The evidence of a task's verify runs
 	//
-	// One entry per verify run that wrote a manifest (runs/<run>/evidence/evidence.json), newest run first, with the head it verified, its verdict and reasons and the files it listed. A run without a manifest is not listed.
+	// One entry per verify attempt that wrote a manifest (runs/<run>/evidence/<attempt>/evidence.json; attempt 0 is runs/<run>/evidence/evidence.json from before attempts), newest run and attempt first, with the head it verified, its verdict and reasons and the files it listed. An attempt without a manifest is not listed.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -7281,7 +7982,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /api/v1/tasks/{id}/evidence/{run}/{name} (the `GetTasksIdEvidenceRunName` operationId).
-	GetTasksIdEvidenceRunNameWithResponse(ctx context.Context, id string, run string, name string, reqEditors ...RequestEditorFn) (*GetTasksIdEvidenceRunNameResponse, error)
+	GetTasksIdEvidenceRunNameWithResponse(ctx context.Context, id string, run string, name string, params *GetTasksIdEvidenceRunNameParams, reqEditors ...RequestEditorFn) (*GetTasksIdEvidenceRunNameResponse, error)
 
 	// PostTasksIdExpediteWithBodyWithResponse Start a queued or paused task at once through the fix lane
 	//
@@ -7317,6 +8018,20 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/tasks/{id}/milestone (the `PostTasksIdMilestone` operationId).
 	PostTasksIdMilestoneWithResponse(ctx context.Context, id string, body PostTasksIdMilestoneJSONRequestBody, reqEditors ...RequestEditorFn) (*PostTasksIdMilestoneResponse, error)
+
+	// PostTasksIdMoveWithBodyWithResponse Move a queued or paused task within its project's queue
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/tasks/{id}/move (the `PostTasksIdMove` operationId).
+	PostTasksIdMoveWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostTasksIdMoveResponse, error)
+
+	// PostTasksIdMoveWithResponse Move a queued or paused task within its project's queue
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/tasks/{id}/move (the `PostTasksIdMove` operationId).
+	PostTasksIdMoveWithResponse(ctx context.Context, id string, body PostTasksIdMoveJSONRequestBody, reqEditors ...RequestEditorFn) (*PostTasksIdMoveResponse, error)
 
 	// PostTasksIdPriorityWithBodyWithResponse Set the priority of a queued task
 	//
@@ -7543,6 +8258,61 @@ func (r GetDecisionsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetDecisionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PostDecisionsConfirmResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ConfirmDecisionsResult
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostDecisionsConfirmResponse) GetJSON200() *ConfirmDecisionsResult {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r PostDecisionsConfirmResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r PostDecisionsConfirmResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r PostDecisionsConfirmResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostDecisionsConfirmResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostDecisionsConfirmResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostDecisionsConfirmResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -9342,6 +10112,8 @@ type GetSnapshotResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *Snapshot
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
 	// JSON500 the response for an HTTP 500 `application/json` response
 	JSON500 *Error500
 	// Headers200 the parsed response headers for an HTTP 200 response
@@ -9351,6 +10123,11 @@ type GetSnapshotResponse struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r GetSnapshotResponse) GetJSON200() *Snapshot {
 	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetSnapshotResponse) GetJSON400() *Error400 {
+	return r.JSON400
 }
 
 // GetJSON500 returns the response for an HTTP 500 `application/json` response
@@ -9381,6 +10158,61 @@ func (r GetSnapshotResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetSnapshotResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetStatsAfterWindowsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *StatsAfterWindows
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetStatsAfterWindowsResponse) GetJSON200() *StatsAfterWindows {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetStatsAfterWindowsResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetStatsAfterWindowsResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetStatsAfterWindowsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetStatsAfterWindowsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetStatsAfterWindowsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetStatsAfterWindowsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -10061,6 +10893,82 @@ func (r GetTasksIdResponse) ContentType() string {
 	return ""
 }
 
+type PatchTasksIdResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EditedTask
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Error403
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error409
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PatchTasksIdResponse) GetJSON200() *EditedTask {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r PatchTasksIdResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r PatchTasksIdResponse) GetJSON403() *Error403 {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r PatchTasksIdResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r PatchTasksIdResponse) GetJSON409() *Error409 {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r PatchTasksIdResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r PatchTasksIdResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PatchTasksIdResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PatchTasksIdResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PatchTasksIdResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type PostTasksIdAnswerResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -10655,6 +11563,75 @@ func (r PostTasksIdMilestoneResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PostTasksIdMilestoneResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PostTasksIdMoveResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Ack
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error409
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostTasksIdMoveResponse) GetJSON200() *Ack {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r PostTasksIdMoveResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r PostTasksIdMoveResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r PostTasksIdMoveResponse) GetJSON409() *Error409 {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r PostTasksIdMoveResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r PostTasksIdMoveResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostTasksIdMoveResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostTasksIdMoveResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostTasksIdMoveResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -11344,6 +12321,36 @@ func (c *ClientWithResponses) GetDecisionsWithResponse(ctx context.Context, para
 	return ParseGetDecisionsResponse(rsp)
 }
 
+// PostDecisionsConfirmWithBodyWithResponse Confirm the open worker decisions the owner saw, in one step
+//
+// Confirms exactly the decisions named in ids, each as a single confirm (one decision_reviewed event each). One result per id in request order: confirmed, resolved (already confirmed or overturned), not_found or error (the write failed and the decision stays open). The request is 200 whatever the items' statuses; a decision recorded after the owner's list is not touched.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/decisions/confirm (the `PostDecisionsConfirm` operationId).
+func (c *ClientWithResponses) PostDecisionsConfirmWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostDecisionsConfirmResponse, error) {
+	rsp, err := c.PostDecisionsConfirmWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostDecisionsConfirmResponse(rsp)
+}
+
+// PostDecisionsConfirmWithResponse Confirm the open worker decisions the owner saw, in one step
+//
+// Confirms exactly the decisions named in ids, each as a single confirm (one decision_reviewed event each). One result per id in request order: confirmed, resolved (already confirmed or overturned), not_found or error (the write failed and the decision stays open). The request is 200 whatever the items' statuses; a decision recorded after the owner's list is not touched.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/decisions/confirm (the `PostDecisionsConfirm` operationId).
+func (c *ClientWithResponses) PostDecisionsConfirmWithResponse(ctx context.Context, body PostDecisionsConfirmJSONRequestBody, reqEditors ...RequestEditorFn) (*PostDecisionsConfirmResponse, error) {
+	rsp, err := c.PostDecisionsConfirm(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostDecisionsConfirmResponse(rsp)
+}
+
 // PostDecisionsIdConfirmWithResponse Confirm an open worker decision
 //
 // Returns a wrapper object for the known response body format(s).
@@ -11956,7 +12963,7 @@ func (c *ClientWithResponses) PostRunsIdVerifyWithResponse(ctx context.Context, 
 
 // GetSnapshotWithResponse Everything open right now
 //
-// The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304 and no body.
+// The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304 and no body. Done tasks are bounded: only those finished within `done_since` and at most 200; done_omitted counts the rest. Task prompts are left empty (read GET /api/v1/tasks/{id}), and worker_decisions holds the newest 50 decisions plus every open one.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -11967,6 +12974,21 @@ func (c *ClientWithResponses) GetSnapshotWithResponse(ctx context.Context, param
 		return nil, err
 	}
 	return ParseGetSnapshotResponse(rsp)
+}
+
+// GetStatsAfterWindowsWithResponse Overlap windows of after-edges
+//
+// For every after-edge whose parent merged after the child existed: the seconds from the parent's first green gate verdict to its merge, whether the parent's head changed after that verdict and whether another ready task or a free PR lane existed in the window, plus the sums per project. Computed from the event log, nothing is stored; an unreadable event row is a 500, never a zero (SCENARIOS SF-42).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/stats/after-windows (the `GetStatsAfterWindows` operationId).
+func (c *ClientWithResponses) GetStatsAfterWindowsWithResponse(ctx context.Context, params *GetStatsAfterWindowsParams, reqEditors ...RequestEditorFn) (*GetStatsAfterWindowsResponse, error) {
+	rsp, err := c.GetStatsAfterWindows(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetStatsAfterWindowsResponse(rsp)
 }
 
 // GetStatsBreakdownWithResponse One stats metric per project, host or model
@@ -12171,6 +13193,36 @@ func (c *ClientWithResponses) GetTasksIdWithResponse(ctx context.Context, id str
 	return ParseGetTasksIdResponse(rsp)
 }
 
+// PatchTasksIdWithBodyWithResponse Edit a queued task that never started
+//
+// Changes the text, title, model, priority or waits of a queued or backlog task without a run, in one transaction that checks it never started; an absent field keeps its value. The intake checks run on the new values. Every edit is a task_edited event and keeps the replaced values in the task's edits. A started or ended task answers 409 and names the replacement path. The queue token edits only the tasks it queued (SCENARIOS IN-7 to IN-12).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /api/v1/tasks/{id} (the `PatchTasksId` operationId).
+func (c *ClientWithResponses) PatchTasksIdWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PatchTasksIdResponse, error) {
+	rsp, err := c.PatchTasksIdWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePatchTasksIdResponse(rsp)
+}
+
+// PatchTasksIdWithResponse Edit a queued task that never started
+//
+// Changes the text, title, model, priority or waits of a queued or backlog task without a run, in one transaction that checks it never started; an absent field keeps its value. The intake checks run on the new values. Every edit is a task_edited event and keeps the replaced values in the task's edits. A started or ended task answers 409 and names the replacement path. The queue token edits only the tasks it queued (SCENARIOS IN-7 to IN-12).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /api/v1/tasks/{id} (the `PatchTasksId` operationId).
+func (c *ClientWithResponses) PatchTasksIdWithResponse(ctx context.Context, id string, body PatchTasksIdJSONRequestBody, reqEditors ...RequestEditorFn) (*PatchTasksIdResponse, error) {
+	rsp, err := c.PatchTasksId(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePatchTasksIdResponse(rsp)
+}
+
 // PostTasksIdAnswerWithBodyWithResponse Answer the open owner question
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -12266,7 +13318,7 @@ func (c *ClientWithResponses) GetTasksIdEventsWithResponse(ctx context.Context, 
 
 // GetTasksIdEvidenceWithResponse The evidence of a task's verify runs
 //
-// One entry per verify run that wrote a manifest (runs/<run>/evidence/evidence.json), newest run first, with the head it verified, its verdict and reasons and the files it listed. A run without a manifest is not listed.
+// One entry per verify attempt that wrote a manifest (runs/<run>/evidence/<attempt>/evidence.json; attempt 0 is runs/<run>/evidence/evidence.json from before attempts), newest run and attempt first, with the head it verified, its verdict and reasons and the files it listed. An attempt without a manifest is not listed.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -12286,8 +13338,8 @@ func (c *ClientWithResponses) GetTasksIdEvidenceWithResponse(ctx context.Context
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /api/v1/tasks/{id}/evidence/{run}/{name} (the `GetTasksIdEvidenceRunName` operationId).
-func (c *ClientWithResponses) GetTasksIdEvidenceRunNameWithResponse(ctx context.Context, id string, run string, name string, reqEditors ...RequestEditorFn) (*GetTasksIdEvidenceRunNameResponse, error) {
-	rsp, err := c.GetTasksIdEvidenceRunName(ctx, id, run, name, reqEditors...)
+func (c *ClientWithResponses) GetTasksIdEvidenceRunNameWithResponse(ctx context.Context, id string, run string, name string, params *GetTasksIdEvidenceRunNameParams, reqEditors ...RequestEditorFn) (*GetTasksIdEvidenceRunNameResponse, error) {
+	rsp, err := c.GetTasksIdEvidenceRunName(ctx, id, run, name, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -12357,6 +13409,32 @@ func (c *ClientWithResponses) PostTasksIdMilestoneWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParsePostTasksIdMilestoneResponse(rsp)
+}
+
+// PostTasksIdMoveWithBodyWithResponse Move a queued or paused task within its project's queue
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/tasks/{id}/move (the `PostTasksIdMove` operationId).
+func (c *ClientWithResponses) PostTasksIdMoveWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostTasksIdMoveResponse, error) {
+	rsp, err := c.PostTasksIdMoveWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostTasksIdMoveResponse(rsp)
+}
+
+// PostTasksIdMoveWithResponse Move a queued or paused task within its project's queue
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/tasks/{id}/move (the `PostTasksIdMove` operationId).
+func (c *ClientWithResponses) PostTasksIdMoveWithResponse(ctx context.Context, id string, body PostTasksIdMoveJSONRequestBody, reqEditors ...RequestEditorFn) (*PostTasksIdMoveResponse, error) {
+	rsp, err := c.PostTasksIdMove(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostTasksIdMoveResponse(rsp)
 }
 
 // PostTasksIdPriorityWithBodyWithResponse Set the priority of a queued task
@@ -12642,6 +13720,46 @@ func ParseGetDecisionsResponse(rsp *http.Response) (*GetDecisionsResponse, error
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePostDecisionsConfirmResponse parses an HTTP response from a PostDecisionsConfirmWithResponse call
+func ParsePostDecisionsConfirmResponse(rsp *http.Response) (*PostDecisionsConfirmResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostDecisionsConfirmResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ConfirmDecisionsResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Error500
@@ -14029,6 +15147,13 @@ func ParseGetSnapshotResponse(rsp *http.Response) (*GetSnapshotResponse, error) 
 	case rsp.StatusCode == 304:
 		break // No content-type
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Error500
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -14049,6 +15174,46 @@ func ParseGetSnapshotResponse(rsp *http.Response) (*GetSnapshotResponse, error) 
 			headers.ETag = &value
 		}
 		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetStatsAfterWindowsResponse parses an HTTP response from a GetStatsAfterWindowsWithResponse call
+func ParseGetStatsAfterWindowsResponse(rsp *http.Response) (*GetStatsAfterWindowsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetStatsAfterWindowsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest StatsAfterWindows
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
 	}
 
 	return response, nil
@@ -14548,6 +15713,67 @@ func ParseGetTasksIdResponse(rsp *http.Response) (*GetTasksIdResponse, error) {
 	return response, nil
 }
 
+// ParsePatchTasksIdResponse parses an HTTP response from a PatchTasksIdWithResponse call
+func ParsePatchTasksIdResponse(rsp *http.Response) (*PatchTasksIdResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PatchTasksIdResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EditedTask
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error403
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error409
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParsePostTasksIdAnswerResponse parses an HTTP response from a PostTasksIdAnswerWithResponse call
 func ParsePostTasksIdAnswerResponse(rsp *http.Response) (*PostTasksIdAnswerResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -14971,6 +16197,60 @@ func ParsePostTasksIdMilestoneResponse(rsp *http.Response) (*PostTasksIdMileston
 	}
 
 	response := &PostTasksIdMilestoneResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Ack
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error409
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePostTasksIdMoveResponse parses an HTTP response from a PostTasksIdMoveWithResponse call
+func ParsePostTasksIdMoveResponse(rsp *http.Response) (*PostTasksIdMoveResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostTasksIdMoveResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
