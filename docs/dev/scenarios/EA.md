@@ -55,19 +55,20 @@
 - A `progress` event of a verify run carries `verify_step` (the step it starts) or `verify_outcome` (`pass`, `fail`,
   `timeout` or `busy`). The handover reads the failing step from them; a reworded `detail`, or a step named like an
   outcome, does not change the result. Until the verify service writes them, every verify note takes the legacy parse.
-- Source: —. Test: `internal/sched/handover_attrs_test.go`. Mark: CHANGES (read typed attrs).
+  The store folds them into the task's verify facts when it appends the event (SCENARIOS RP-32).
+- Source: —. Test: `internal/store/restartfacts_test.go`, `internal/sched/handover_attrs_test.go`. Mark: CHANGES (read typed attrs).
 
 **EA-10**
 - An event written before attrs (no attrs at all) goes through one fallback parse per reader, in a function named
   `legacy…`: the ready note, the hold note and the verify progress. Those functions are the only place that parses a
   `detail`.
-- Source: —. Test: `internal/notify/relay_attrs_test.go`, `internal/sched/handover_attrs_test.go`. Mark: CHANGES (read typed attrs).
+- Source: —. Test: `internal/notify/relay_attrs_test.go`, `internal/store/restartfacts_test.go`. Mark: CHANGES (read typed attrs).
 
 **EA-11**
 - A malformed attr is an error that wraps `model.ErrInvalidAttrs`, never a zero value: a `pr` that is not a whole
   number of 1 or more, a hold without `hold_kind` or `hold_id`, a `hold_kind` or `verify_outcome` outside its list,
-  or a progress event with both a step and an outcome.
-- Source: —. Test: `internal/notify/relay_attrs_test.go`, `internal/sched/handover_attrs_test.go`, `internal/store/hold_test.go`. Mark: CHANGES (read typed attrs).
+  or a progress event with both a step and an outcome; the store refuses to append such a progress event.
+- Source: —. Test: `internal/notify/relay_attrs_test.go`, `internal/store/restartfacts_test.go`, `internal/store/hold_test.go`. Mark: CHANGES (read typed attrs).
 
 **EA-12**
 - No `strings.Cut`, `Split` or `Fields`, and no `fmt.Sscanf`, takes a field named `Detail` in `internal/notify` or

@@ -216,3 +216,36 @@ again, no second worker is started, no second run exists.
 - Given: an unknown task, a known task without a `task_loop` row, or one whose `nudges` or `reported_runs` JSON is broken.
 - Then: the unknown task has no facts (its log has no events); the others are `ErrNotFound` or `ErrCorrupt`; an event onto a broken fact fails its transaction.
 - Source: arch review E14. Test: `internal/store/loopfacts_test.go`. Mark: NEW.
+
+**RP-32**
+- Given: a task whose events set its timer, handover and restart facts (newest result or gate retry, newest owner go,
+  merged head and post-merge hook state, verify step and last failed step, newest run errors) and its runs' facts
+  (newest result, run state and progress), then a loop state drop and a fanind restart.
+- Then: `Store.DecisionFacts` and `Store.RunDecisionFacts` answer the facts the event log gives, from the `task_loop` and
+  `runs` rows.
+- Source: arch review E14. Test: `internal/store/restartfacts_test.go`. Mark: NEW.
+
+**RP-33**
+- Given: a store from before migration 0070 with a task's and its runs' events.
+- Then: the migration backfills those facts from the events once, so a restart resumes exactly as before; a task
+  without events keeps empty facts.
+- Source: arch review E14. Test: `internal/store/restartfacts_test.go`. Mark: NEW.
+
+**RP-34**
+- Given: an unknown run, a task without a `task_loop` row, a broken `run_errors` JSON, or a verify progress event with
+  both a step and an outcome or an unknown outcome.
+- Then: `ErrNotFound`, `ErrNotFound`, `ErrCorrupt` (an error onto it fails its transaction), and the append fails
+  with `model.ErrInvalidAttrs`; never a default fact.
+- Source: arch review E14. Test: `internal/store/restartfacts_test.go`. Mark: NEW.
+
+**RP-35**
+- Given: a task's facts are stored and its event log is gone.
+- Then: the gate-read cut-off, the go while down, the result resume, the post-merge hook resume and the handover
+  decide from `task_loop` and `runs`; none reads `Store.Events`.
+- Source: arch review E14. Test: `internal/sched/restartfacts_test.go`. Mark: NEW.
+
+**RP-36**
+- Given: a task without a `task_loop` row.
+- Then: the gate-read cut-off, the go while down, the post-merge hook resume and the handover fail with
+  `store.ErrNotFound`, never a default decision.
+- Source: arch review E14. Test: `internal/sched/restartfacts_test.go`. Mark: NEW.
