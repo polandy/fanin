@@ -40,11 +40,13 @@ func (s *Scheduler) fireHeadRetry(ctx context.Context, p config.Project, t store
 	}
 	if task.State != model.TaskRunning || len(runs) == 0 {
 		delete(s.headReads, t.TaskID)
+		delete(s.hygieneDown, t.TaskID)
 		return nil
 	}
 	run := runs[len(runs)-1]
 	if run.State != model.RunReported || run.Result == nil || run.Result.Kind != model.ResultDonePR {
 		delete(s.headReads, t.TaskID)
+		delete(s.hygieneDown, t.TaskID)
 		return nil
 	}
 	return s.checkHead(ctx, p, run, run.Result.PR)
