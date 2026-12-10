@@ -1,4 +1,4 @@
-package stats
+package model
 
 import (
 	"errors"
@@ -6,18 +6,16 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
-
-	"github.com/polandy/fanin/internal/model"
 )
 
 func interventionData() Data {
 	return Data{Interventions: []InterventionRow{
-		{TaskID: "a1", Project: projA, Kind: model.InterventionTaskResume, At: ago(time.Hour)},
-		{TaskID: "a1", Project: projA, Kind: model.InterventionTaskResume, At: ago(2 * time.Hour)},
-		{TaskID: "a2", Project: projA, Kind: model.InterventionHoldAdd, At: ago(90 * time.Minute)},
-		{TaskID: "b1", Project: projB, Kind: model.InterventionTaskResume, At: ago(30 * time.Minute)},
-		{TaskID: "b1", Project: projB, Kind: model.InterventionTaskExpedite, At: ago(20 * time.Minute)},
-		{TaskID: "old", Project: projB, Kind: model.InterventionHoldLift, At: ago(3 * Day)},
+		{TaskID: "a1", Project: projA, Kind: InterventionTaskResume, At: ago(time.Hour)},
+		{TaskID: "a1", Project: projA, Kind: InterventionTaskResume, At: ago(2 * time.Hour)},
+		{TaskID: "a2", Project: projA, Kind: InterventionHoldAdd, At: ago(90 * time.Minute)},
+		{TaskID: "b1", Project: projB, Kind: InterventionTaskResume, At: ago(30 * time.Minute)},
+		{TaskID: "b1", Project: projB, Kind: InterventionTaskExpedite, At: ago(20 * time.Minute)},
+		{TaskID: "old", Project: projB, Kind: InterventionHoldLift, At: ago(3 * Day)},
 	}}
 }
 
@@ -43,8 +41,8 @@ func TestOwnerInterventionsOA52(t *testing.T) {
 	for _, g := range Breakdown(MeasureOwnerInterventions, DimKind, d, w) {
 		got[g.Key] = f64(g.Value.Value)
 	}
-	want := map[string]string{model.InterventionTaskResume: "3", model.InterventionHoldAdd: "1",
-		model.InterventionTaskExpedite: "1"}
+	want := map[string]string{InterventionTaskResume: "3", InterventionHoldAdd: "1",
+		InterventionTaskExpedite: "1"}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("by kind (-want +got):\n%s", diff)
 	}

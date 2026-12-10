@@ -1,4 +1,4 @@
-package stats
+package model
 
 import (
 	"errors"
@@ -8,8 +8,6 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
-
-	"github.com/polandy/fanin/internal/model"
 )
 
 // queryNow is not on an hour, so rolling windows start mid-bucket.
@@ -27,7 +25,7 @@ const (
 func ago(d time.Duration) time.Time { return queryNow.Add(-d) }
 
 func mergedAt(id, project string, at time.Time) TaskFacts {
-	return TaskFacts{TaskID: model.TaskID(id), Project: project, Outcome: OutcomeMerged, FinishedAt: at, Runs: 1}
+	return TaskFacts{TaskID: TaskID(id), Project: project, Outcome: OutcomeMerged, FinishedAt: at, Runs: 1}
 }
 
 // queryData: two merges of alpha, a cancel of beta, ledger rows, CI runs and slot hours within the last 2 hours.
@@ -36,14 +34,14 @@ func queryData() Data {
 		Tasks: []TaskFacts{
 			{TaskID: "a1", Project: projA, Outcome: OutcomeMerged, CreatedAt: ago(3 * time.Hour),
 				FirstStartedAt: ago(2 * time.Hour), FinishedAt: ago(time.Hour), Runs: 1, ZeroTouch: true,
-				FirstReview: model.ReviewReady, BillableTokens: 1000, USDEq: usd(1)},
+				FirstReview: ReviewReady, BillableTokens: 1000, USDEq: usd(1)},
 			{TaskID: "a2", Project: projA, Outcome: OutcomeMerged, CreatedAt: ago(6 * time.Hour),
 				FirstStartedAt: ago(5 * time.Hour), FinishedAt: ago(2 * time.Hour), Runs: 2,
-				FirstReview: model.ReviewNotReady, BillableTokens: 3000, RealQuestions: 2},
+				FirstReview: ReviewNotReady, BillableTokens: 3000, RealQuestions: 2},
 			{TaskID: "a3", Project: projA, Outcome: OutcomeMerged, FinishedAt: ago(90 * time.Minute), Runs: 1,
 				BillableTokens: 2000, USDEq: usd(2)},
 			{TaskID: "b1", Project: projB, Outcome: OutcomeCanceled, FinishedAt: ago(30 * time.Minute),
-				FirstReview: model.ReviewNotReady, RealQuestions: 1},
+				FirstReview: ReviewNotReady, RealQuestions: 1},
 		},
 		Tokens: []TokenRow{
 			{TaskID: "a1", Project: projA, Model: modelO, At: ago(time.Hour), Billable: 1000, USD: usd(1)},
@@ -310,21 +308,21 @@ func TestDrillSF22(t *testing.T) {
 			}
 		})
 	}
-	ids := func(m Measure) []model.TaskID {
+	ids := func(m Measure) []TaskID {
 		rows, _ := Drill(m, d, w.Whole())
-		var out []model.TaskID
+		var out []TaskID
 		for _, r := range rows {
 			out = append(out, r.TaskID)
 		}
 		return out
 	}
-	if diff := cmp.Diff([]model.TaskID{"a2", "a1"}, ids(MeasureCycleP85)); diff != "" {
+	if diff := cmp.Diff([]TaskID{"a2", "a1"}, ids(MeasureCycleP85)); diff != "" {
 		t.Errorf("cycle time drill-down, slowest first (-want +got):\n%s", diff)
 	}
-	if diff := cmp.Diff([]model.TaskID{"a2", "a3", "a1"}, ids(MeasureZeroTouch)); diff != "" {
+	if diff := cmp.Diff([]TaskID{"a2", "a3", "a1"}, ids(MeasureZeroTouch)); diff != "" {
 		t.Errorf("zero-touch drill-down, misses first (-want +got):\n%s", diff)
 	}
-	if diff := cmp.Diff([]model.TaskID{"a2", "a1", "b1", ""}, ids(MeasureTokens)); diff != "" {
+	if diff := cmp.Diff([]TaskID{"a2", "a1", "b1", ""}, ids(MeasureTokens)); diff != "" {
 		t.Errorf("tokens drill-down, biggest first, unbound rows as one (-want +got):\n%s", diff)
 	}
 	bucket, _ := Drill(MeasureMerged, d, w.In(time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), time.Hour))
@@ -337,16 +335,16 @@ func TestDrillSF22(t *testing.T) {
 // slot hours by class and host hours with a peak, within the last 3 hours.
 func slotData() Data {
 	h9, h10 := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
-	conflict := string(model.NudgeKindConflict)
+	conflict := string(NudgeKindConflict)
 	return Data{
 		Tasks: []TaskFacts{
 			{TaskID: "a1", Project: projA, Outcome: OutcomeMerged, FinishedAt: ago(time.Hour), FirstStartedAt: ago(2 * time.Hour),
 				FirstGatingAt: ago(90 * time.Minute), SlotWaits: 1, ReturnSlotWaitSeconds: 300, PROpenedAt: ago(80 * time.Minute),
 				PROpenSeconds: 1200, QueuedSeconds: 600, Nudges: map[string]int{conflict: 2},
-				QueuedByKind: map[string]int64{string(model.WaitSlotsBusy): 600}},
+				QueuedByKind: map[string]int64{string(WaitSlotsBusy): 600}},
 			{TaskID: "a2", Project: projA, Outcome: OutcomeMerged, FinishedAt: ago(2 * time.Hour), FirstStartedAt: ago(3 * time.Hour),
 				FirstGatingAt: ago(150 * time.Minute), QueuedSeconds: 60,
-				QueuedByKind: map[string]int64{string(model.WaitSlotsBusy): 20, string(model.WaitPredecessor): 40}},
+				QueuedByKind: map[string]int64{string(WaitSlotsBusy): 20, string(WaitPredecessor): 40}},
 			{TaskID: "b1", Project: projB, Outcome: OutcomeMerged, FinishedAt: ago(30 * time.Minute), FirstStartedAt: ago(time.Hour),
 				FirstGatingAt: ago(50 * time.Minute), SlotWaits: 2, ReturnSlotWaitSeconds: 900, PROpenedAt: ago(45 * time.Minute),
 				PROpenSeconds: 900, QueuedSeconds: 0},

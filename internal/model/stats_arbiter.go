@@ -1,9 +1,7 @@
-package stats
+package model
 
 import (
 	"time"
-
-	"github.com/polandy/fanin/internal/model"
 )
 
 // ArbiterOutcome is what an arbiter row records.
@@ -21,7 +19,7 @@ const (
 
 // ArbiterRow is one arbiter question raised or one owner answer to it.
 type ArbiterRow struct {
-	TaskID  model.TaskID
+	TaskID  TaskID
 	Project string
 	Outcome ArbiterOutcome
 	At      time.Time

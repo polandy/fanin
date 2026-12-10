@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/stats"
 )
 
 // refreshStats derives a plan on the reader, then writes it unless the watermark moved meanwhile (ErrStatsMoved).
@@ -75,8 +74,8 @@ type statsPlan struct {
 // derivedTask is the facts of one task; keep is set when they are past retention and the stored rows stay.
 type derivedTask struct {
 	id   model.TaskID
-	tf   stats.TaskFacts
-	runs []stats.RunFacts
+	tf   model.TaskFacts
+	runs []model.RunFacts
 	keep bool
 }
 
@@ -108,7 +107,7 @@ func (s *Store) planStats(ctx context.Context, now time.Time, rebuild bool) (p *
 		return nil, err
 	}
 	seq := p.mark.last
-	if rebuild || p.mark.version != stats.FactsVersion {
+	if rebuild || p.mark.version != model.FactsVersion {
 		seq = 0
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(seq), 0) FROM events`).Scan(&p.newLast); err != nil {
@@ -174,7 +173,7 @@ func writeStats(ctx context.Context, tx *sql.Tx, now time.Time, p *statsPlan) er
 		return fmt.Errorf("store: clear the tasks marked for the stats update: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE stats_state SET last_seq = ?, facts_version = ? WHERE id = 1`, p.newLast,
-		stats.FactsVersion); err != nil {
+		model.FactsVersion); err != nil {
 		return fmt.Errorf("store: move the stats watermark to %d: %w", p.newLast, err)
 	}
 	return nil
@@ -186,9 +185,9 @@ func deriveTask(ctx context.Context, q querier, now time.Time, id model.TaskID, 
 	if err != nil {
 		return derivedTask{}, err
 	}
-	tf, rfs := stats.Derive(in)
-	tf.Version = stats.FactsVersion
-	keep := !tf.FinishedAt.IsZero() && tf.FinishedAt.Before(now.Add(-stats.FactsRetention))
+	tf, rfs := model.Derive(in)
+	tf.Version = model.FactsVersion
+	keep := !tf.FinishedAt.IsZero() && tf.FinishedAt.Before(now.Add(-model.FactsRetention))
 	return derivedTask{id: id, tf: tf, runs: rfs, keep: keep}, nil
 }
 
@@ -227,7 +226,7 @@ func writeTaskFacts(ctx context.Context, tx *sql.Tx, d derivedTask) error {
 			ended_at, state, implementation_tokens, fix_tokens, nudge_tokens, billable_tokens, usd_eq, facts_version)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			string(r.RunID), string(r.TaskID), r.Project, r.Host, r.Model, toDB(r.StartedAt), toDB(r.EndedAt),
-			string(r.State), r.Implementation, r.Fix, r.Nudge, r.BillableTokens, usdToDB(r.USDEq), stats.FactsVersion); err != nil {
+			string(r.State), r.Implementation, r.Fix, r.Nudge, r.BillableTokens, usdToDB(r.USDEq), model.FactsVersion); err != nil {
 			return fmt.Errorf("store: write the run facts of %q: %w", r.RunID, err)
 		}
 		for _, sp := range r.Spans {
@@ -243,7 +242,7 @@ func writeTaskFacts(ctx context.Context, tx *sql.Tx, d derivedTask) error {
 }
 
 // storedFacts is tf as a read of its task_facts row gives it back.
-func storedFacts(tf stats.TaskFacts) stats.TaskFacts {
+func storedFacts(tf model.TaskFacts) model.TaskFacts {
 	tf.CreatedAt, tf.FirstStartedAt = fromDB(toDB(tf.CreatedAt)), fromDB(toDB(tf.FirstStartedAt))
 	tf.FirstGatingAt, tf.FinishedAt = fromDB(toDB(tf.FirstGatingAt)), fromDB(toDB(tf.FinishedAt))
 	tf.PROpenedAt, tf.USDEq = fromDB(toDB(tf.PROpenedAt)), usdFromDB(usdToDB(tf.USDEq))

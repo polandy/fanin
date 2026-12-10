@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/stats"
 )
 
 // AfterWindowLookback is how far before since the after-window read looks for the events of a task that was created
@@ -21,16 +20,16 @@ var afterWindowTypes = []model.EventType{model.EventTaskCreated, model.EventTask
 
 // AfterWindowData reads the after-edges and the events AfterWindows computes the overlap windows from, for one project
 // or for all when project is empty (SCENARIOS SF-42). A row it cannot read fails the read.
-func (s *Store) AfterWindowData(ctx context.Context, project string, since time.Time) (stats.AfterWindowInput, error) {
-	in := stats.AfterWindowInput{Since: since}
+func (s *Store) AfterWindowData(ctx context.Context, project string, since time.Time) (model.AfterWindowInput, error) {
+	in := model.AfterWindowInput{Since: since}
 	rows, err := s.db.QueryContext(ctx, `SELECT id, project, after_ids FROM tasks
 		WHERE after_ids != '[]' AND (? = '' OR project = ?) ORDER BY project, id`, project, project)
 	if err != nil {
-		return stats.AfterWindowInput{}, fmt.Errorf("store: read the after-edges: %w", err)
+		return model.AfterWindowInput{}, fmt.Errorf("store: read the after-edges: %w", err)
 	}
 	lists, err := scanAll(rows, scanAfterEdges)
 	if err != nil {
-		return stats.AfterWindowInput{}, fmt.Errorf("store: read the after-edges: %w", err)
+		return model.AfterWindowInput{}, fmt.Errorf("store: read the after-edges: %w", err)
 	}
 	for _, l := range lists {
 		in.Edges = append(in.Edges, l...)
@@ -44,16 +43,16 @@ func (s *Store) AfterWindowData(ctx context.Context, project string, since time.
 	rows, err = s.db.QueryContext(ctx, `SELECT `+eventColumns+` FROM events WHERE at > ? AND (? = '' OR project = ?)
 		AND type IN (`+strings.Join(marks, ", ")+`) ORDER BY seq`, args...)
 	if err != nil {
-		return stats.AfterWindowInput{}, fmt.Errorf("store: read the events of the after-edges: %w", err)
+		return model.AfterWindowInput{}, fmt.Errorf("store: read the events of the after-edges: %w", err)
 	}
 	if in.Events, err = scanAll(rows, scanEvent); err != nil {
-		return stats.AfterWindowInput{}, fmt.Errorf("store: read the events of the after-edges: %w", err)
+		return model.AfterWindowInput{}, fmt.Errorf("store: read the events of the after-edges: %w", err)
 	}
 	return in, nil
 }
 
 // scanAfterEdges reads one task row into its after-edges.
-func scanAfterEdges(sc scanner) ([]stats.AfterEdge, error) {
+func scanAfterEdges(sc scanner) ([]model.AfterEdge, error) {
 	var id, project, after string
 	if err := sc.Scan(&id, &project, &after); err != nil {
 		return nil, err
@@ -62,9 +61,9 @@ func scanAfterEdges(sc scanner) ([]stats.AfterEdge, error) {
 	if err := json.Unmarshal([]byte(after), &parents); err != nil {
 		return nil, corrupt("task after list", id, err)
 	}
-	edges := make([]stats.AfterEdge, 0, len(parents))
+	edges := make([]model.AfterEdge, 0, len(parents))
 	for _, p := range parents {
-		edges = append(edges, stats.AfterEdge{Project: project, Child: model.TaskID(id), Parent: p})
+		edges = append(edges, model.AfterEdge{Project: project, Child: model.TaskID(id), Parent: p})
 	}
 	return edges, nil
 }

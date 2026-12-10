@@ -280,8 +280,8 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 			rec = StuckResume // the task's own failing tests, handed to the resumed run (GH-53)
 		case strings.Contains(q.Question, MissingScopeMarker):
 			rec = StuckMarkDone // the PR is fine; only the token cannot merge it
-		case !q.Retryable && keep:
-			// open tasks wait on it, or the owner just accepted its blockers: resume, never cancel (OA-54)
+		case !q.Retryable && (keep || task.FixLane):
+			// open tasks wait on it, the owner just accepted its blockers, or it is a fix-lane task: never cancel (OA-54, OA-59)
 		case !q.Retryable:
 			rec = StuckCancel // a plain retry or resume ends the same way
 		}

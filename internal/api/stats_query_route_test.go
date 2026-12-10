@@ -13,7 +13,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/api/wire"
-	"github.com/polandy/fanin/internal/stats"
+	"github.com/polandy/fanin/internal/model"
 )
 
 // Stats routes and parameters the tests call.
@@ -34,18 +34,18 @@ const (
 
 // fakeStatsReader answers from fixed data and records the windows it was asked for.
 type fakeStatsReader struct {
-	data    stats.Data
-	wm      stats.Watermark
+	data    model.Data
+	wm      model.Watermark
 	err     error
 	windows [][2]time.Time
 }
 
-func (f *fakeStatsReader) StatsData(_ context.Context, from, to time.Time) (stats.Data, error) {
+func (f *fakeStatsReader) StatsData(_ context.Context, from, to time.Time) (model.Data, error) {
 	f.windows = append(f.windows, [2]time.Time{from, to})
 	return f.data, f.err
 }
 
-func (f *fakeStatsReader) StatsWatermark(context.Context) (stats.Watermark, error) {
+func (f *fakeStatsReader) StatsWatermark(context.Context) (model.Watermark, error) {
 	return f.wm, f.err
 }
 
@@ -53,21 +53,21 @@ func (f *fakeStatsReader) StatsWatermark(context.Context) (stats.Watermark, erro
 func statsFixture() *fakeStatsReader {
 	quarter := 0.25
 	return &fakeStatsReader{
-		data: stats.Data{
-			Tasks: []stats.TaskFacts{
-				{TaskID: "edge", Project: projAlpha, Outcome: stats.OutcomeMerged, FinishedAt: t0.Add(-time.Hour), Runs: 1,
-					Version: stats.FactsVersion},
-				{TaskID: fastTask, Project: projAlpha, Outcome: stats.OutcomeMerged, FirstStartedAt: t0.Add(-50 * time.Minute),
-					FinishedAt: t0.Add(-30 * time.Minute), Runs: 1, ZeroTouch: true, Version: stats.FactsVersion},
-				{TaskID: "dropped", Project: projBeta, Outcome: stats.OutcomeCanceled, FinishedAt: t0.Add(-10 * time.Minute),
-					Version: stats.FactsVersion, Legacy: true},
+		data: model.Data{
+			Tasks: []model.TaskFacts{
+				{TaskID: "edge", Project: projAlpha, Outcome: model.OutcomeMerged, FinishedAt: t0.Add(-time.Hour), Runs: 1,
+					Version: model.FactsVersion},
+				{TaskID: fastTask, Project: projAlpha, Outcome: model.OutcomeMerged, FirstStartedAt: t0.Add(-50 * time.Minute),
+					FinishedAt: t0.Add(-30 * time.Minute), Runs: 1, ZeroTouch: true, Version: model.FactsVersion},
+				{TaskID: "dropped", Project: projBeta, Outcome: model.OutcomeCanceled, FinishedAt: t0.Add(-10 * time.Minute),
+					Version: model.FactsVersion, Legacy: true},
 			},
-			Tokens: []stats.TokenRow{
+			Tokens: []model.TokenRow{
 				{TaskID: fastTask, Project: projAlpha, Model: statsModel, At: t0.Add(-40 * time.Minute), Billable: 900, USD: &quarter},
 				{Project: projBeta, Model: statsModel, At: t0.Add(-5 * time.Minute), Billable: 100},
 			},
 		},
-		wm: stats.Watermark{LastSeq: 7, EventSeq: 9, FactsVersion: stats.FactsVersion},
+		wm: model.Watermark{LastSeq: 7, EventSeq: 9, FactsVersion: model.FactsVersion},
 	}
 }
 
@@ -90,7 +90,7 @@ func statsEnv(t *testing.T, f *fakeStatsReader) *env {
 	})
 }
 
-func metricOf(t *testing.T, s wire.StatsSummary, m stats.Measure) wire.StatsMetric {
+func metricOf(t *testing.T, s wire.StatsSummary, m model.Measure) wire.StatsMetric {
 	t.Helper()
 	for _, x := range s.Metrics {
 		if x.Metric == string(m) {
@@ -111,7 +111,7 @@ func num(v *float64) any {
 // TestStatsSummarySF18: see SCENARIOS SF-18. Every range reads (previous start, now] once and answers the current
 // and previous value; the merge at the window start counts only before.
 func TestStatsSummarySF18(t *testing.T) {
-	for _, r := range stats.Ranges {
+	for _, r := range model.Ranges {
 		t.Run("SF-18_"+string(r), func(t *testing.T) {
 			f := statsFixture()
 			e := statsEnv(t, f)
@@ -123,13 +123,13 @@ func TestStatsSummarySF18(t *testing.T) {
 			if diff := cmp.Diff([][2]time.Time{{w.Previous().From, t0}}, f.windows); diff != "" {
 				t.Errorf("read windows (-want +got):\n%s", diff)
 			}
-			if !got.From.Equal(w.From) || !got.To.Equal(t0) || len(got.Metrics) != len(stats.Measures) {
+			if !got.From.Equal(w.From) || !got.To.Equal(t0) || len(got.Metrics) != len(model.Measures) {
 				t.Errorf("summary %v..%v with %d metrics; want %v..%v with %d", got.From, got.To, len(got.Metrics),
-					w.From, t0, len(stats.Measures))
+					w.From, t0, len(model.Measures))
 			}
-			merged := metricOf(t, got, stats.MeasureMerged)
+			merged := metricOf(t, got, model.MeasureMerged)
 			want := []any{2.0, 0.0}
-			if r == stats.Range1h {
+			if r == model.Range1h {
 				want = []any{1.0, 1.0}
 			}
 			if diff := cmp.Diff(want, []any{num(merged.Value), num(merged.Previous)}); diff != "" {
@@ -139,11 +139,11 @@ func TestStatsSummarySF18(t *testing.T) {
 	}
 	t.Run("SF-18_project_filter", func(t *testing.T) {
 		var got wire.StatsSummary
-		statsGet(t, statsEnv(t, statsFixture()), routeSummary, url.Values{paramRange: {string(stats.Range24h)}, paramProject: {projBeta}}, &got)
-		tok := metricOf(t, got, stats.MeasureTokens)
-		if num(metricOf(t, got, stats.MeasureMerged).Value) != 0.0 || num(tok.Value) != 100.0 || tok.USDEq != nil {
+		statsGet(t, statsEnv(t, statsFixture()), routeSummary, url.Values{paramRange: {string(model.Range24h)}, paramProject: {projBeta}}, &got)
+		tok := metricOf(t, got, model.MeasureTokens)
+		if num(metricOf(t, got, model.MeasureMerged).Value) != 0.0 || num(tok.Value) != 100.0 || tok.USDEq != nil {
 			t.Errorf("beta summary: merged %v, tokens %v usd %v; want 0, 100, null",
-				num(metricOf(t, got, stats.MeasureMerged).Value), num(tok.Value), num(tok.USDEq))
+				num(metricOf(t, got, model.MeasureMerged).Value), num(tok.Value), num(tok.USDEq))
 		}
 	})
 }
@@ -157,15 +157,15 @@ func TestStatsBadParamsSF18(t *testing.T) {
 		want        string
 	}{
 		{"unknown_range", routeSummary, url.Values{paramRange: {"3d"}}, "range: stats: unknown range \"3d\"; use one of today, 1h"},
-		{"unknown_range_series", routeSeries, url.Values{paramRange: {"week"}, paramMetric: {string(stats.MeasureMerged)}}, "unknown range"},
+		{"unknown_range_series", routeSeries, url.Values{paramRange: {"week"}, paramMetric: {string(model.MeasureMerged)}}, "unknown range"},
 		{"unknown_metric", "series", url.Values{paramMetric: {"velocity"}}, "metric: stats: unknown metric"},
 		{"missing_metric", routeTasks, nil, "metric: stats: unknown metric"},
-		{"unknown_by", routeBreakdown, url.Values{paramMetric: {string(stats.MeasureMerged)}, paramBy: {"host"}}, "by: stats: unsupported breakdown"},
-		{"bucket_off_grid", routeTasks, url.Values{paramMetric: {string(stats.MeasureMerged)}, paramRange: {string(stats.Range24h)}, paramBucket: {"2026-03-04T04:30:00Z"}},
+		{"unknown_by", routeBreakdown, url.Values{paramMetric: {string(model.MeasureMerged)}, paramBy: {"host"}}, "by: stats: unsupported breakdown"},
+		{"bucket_off_grid", routeTasks, url.Values{paramMetric: {string(model.MeasureMerged)}, paramRange: {string(model.Range24h)}, paramBucket: {"2026-03-04T04:30:00Z"}},
 			"bucket: stats: bucket outside the range"},
-		{"bucket_outside", routeTasks, url.Values{paramMetric: {string(stats.MeasureMerged)}, paramRange: {string(stats.Range1h)}, paramBucket: {"2026-03-03T04:00:00Z"}},
+		{"bucket_outside", routeTasks, url.Values{paramMetric: {string(model.MeasureMerged)}, paramRange: {string(model.Range1h)}, paramBucket: {"2026-03-03T04:00:00Z"}},
 			"bucket: stats: bucket outside the range"},
-		{"bucket_not_a_time", routeTasks, url.Values{paramMetric: {string(stats.MeasureMerged)}, paramBucket: {"yesterday"}}, "RFC 3339"},
+		{"bucket_not_a_time", routeTasks, url.Values{paramMetric: {string(model.MeasureMerged)}, paramBucket: {"yesterday"}}, "RFC 3339"},
 	} {
 		t.Run("SF-18_"+tc.name, func(t *testing.T) {
 			f := statsFixture()
@@ -193,7 +193,7 @@ func TestStatsBadParamsSF18(t *testing.T) {
 // an empty answer.
 func TestStatsStoreFailsSF19(t *testing.T) {
 	for _, route := range []string{routeSummary, routeSeries, routeBreakdown, routeTasks, routeHealth} {
-		q := url.Values{paramMetric: {string(stats.MeasureMerged)}, paramBy: {"project"}}
+		q := url.Values{paramMetric: {string(model.MeasureMerged)}, paramBy: {"project"}}
 		t.Run("SF-19_store_error_"+route, func(t *testing.T) {
 			f := statsFixture()
 			f.err = errors.New("disk I/O error")
@@ -214,15 +214,15 @@ func TestStatsStoreFailsSF19(t *testing.T) {
 // TestStatsSeriesSF20: see SCENARIOS SF-20. Hour buckets up to 2d, day buckets above, the merge in its bucket.
 func TestStatsSeriesSF20(t *testing.T) {
 	for _, tc := range []struct {
-		rng    stats.Range
+		rng    model.Range
 		bucket string
 		points int
 		merges float64
-	}{{stats.Range1h, stats.BucketHour, 2, 1}, {stats.Range2d, stats.BucketHour, 49, 2}, {stats.Range7d, stats.BucketDay, 8, 2},
-		{stats.RangeToday, stats.BucketHour, 6, 2}} {
+	}{{model.Range1h, model.BucketHour, 2, 1}, {model.Range2d, model.BucketHour, 49, 2}, {model.Range7d, model.BucketDay, 8, 2},
+		{model.RangeToday, model.BucketHour, 6, 2}} {
 		t.Run("SF-20_"+string(tc.rng), func(t *testing.T) {
 			var got wire.StatsSeries
-			statsGet(t, statsEnv(t, statsFixture()), routeSeries, url.Values{paramMetric: {string(stats.MeasureMerged)}, paramRange: {string(tc.rng)}}, &got)
+			statsGet(t, statsEnv(t, statsFixture()), routeSeries, url.Values{paramMetric: {string(model.MeasureMerged)}, paramRange: {string(tc.rng)}}, &got)
 			var total float64
 			for _, p := range got.Points {
 				total += *p.Value
@@ -237,17 +237,17 @@ func TestStatsSeriesSF20(t *testing.T) {
 
 // TestStatsBreakdownSF21: see SCENARIOS SF-21. Merged per project for every range, a project without merges at 0.
 func TestStatsBreakdownSF21(t *testing.T) {
-	for _, r := range stats.Ranges {
+	for _, r := range model.Ranges {
 		t.Run("SF-21_"+string(r), func(t *testing.T) {
 			var got wire.StatsBreakdown
 			statsGet(t, statsEnv(t, statsFixture()), routeBreakdown,
-				url.Values{paramMetric: {string(stats.MeasureMerged)}, paramBy: {"project"}, paramRange: {string(r)}}, &got)
+				url.Values{paramMetric: {string(model.MeasureMerged)}, paramBy: {"project"}, paramRange: {string(r)}}, &got)
 			keys := map[string]any{}
 			for _, g := range got.Groups {
 				keys[g.Key] = num(g.Value)
 			}
 			want := map[string]any{projAlpha: 2.0, projBeta: 0.0}
-			if r == stats.Range1h {
+			if r == model.Range1h {
 				want[projAlpha] = 1.0
 			}
 			if diff := cmp.Diff(want, keys); diff != "" {
@@ -262,7 +262,7 @@ func TestStatsBreakdownSF21(t *testing.T) {
 func TestStatsTasksSF22(t *testing.T) {
 	e := statsEnv(t, statsFixture())
 	var all wire.StatsTasks
-	statsGet(t, e, routeTasks, url.Values{paramMetric: {"tokens"}, paramRange: {string(stats.Range1h)}}, &all)
+	statsGet(t, e, routeTasks, url.Values{paramMetric: {"tokens"}, paramRange: {string(model.Range1h)}}, &all)
 	quarter := 0.25
 	want := []wire.StatsTask{
 		{TaskID: fastTask, Project: projAlpha, URL: "/#/task/fast", Value: ptrF(900), Samples: 1, USDEq: &quarter},
@@ -273,7 +273,7 @@ func TestStatsTasksSF22(t *testing.T) {
 	}
 	var bucket wire.StatsTasks
 	start := t0.Add(-time.Hour).Truncate(time.Hour)
-	statsGet(t, e, routeTasks, url.Values{paramMetric: {string(stats.MeasureMerged)}, paramRange: {string(stats.Range1h)}, paramBucket: {start.Format(time.RFC3339)}}, &bucket)
+	statsGet(t, e, routeTasks, url.Values{paramMetric: {string(model.MeasureMerged)}, paramRange: {string(model.Range1h)}, paramBucket: {start.Format(time.RFC3339)}}, &bucket)
 	if len(bucket.Tasks) != 1 || bucket.Tasks[0].TaskID != fastTask || !bucket.From.Equal(t0.Add(-time.Hour)) ||
 		!bucket.To.Equal(start.Add(time.Hour)) {
 		t.Errorf("bucket drill-down = %+v; want fast in the clipped first hour", bucket)
@@ -288,12 +288,12 @@ func TestStatsHealthSF23(t *testing.T) {
 	f := statsFixture()
 	var got wire.StatsHealth
 	statsGet(t, statsEnv(t, f), routeHealth, nil, &got)
-	if diff := cmp.Diff([][2]time.Time{{t0.Add(-30 * stats.Day), t0}}, f.windows); diff != "" {
+	if diff := cmp.Diff([][2]time.Time{{t0.Add(-30 * model.Day), t0}}, f.windows); diff != "" {
 		t.Errorf("read windows (-want +got):\n%s", diff)
 	}
 	gaps := []wire.StatsGap{{Kind: "events_behind", Count: 2}, {Kind: "legacy_facts", Count: 1},
 		{Kind: "unpriced_tokens", Count: 1}}
-	if diff := cmp.Diff(gaps, got.Gaps); diff != "" || got.Behind != 2 || len(got.Coverage) != len(stats.Measures) {
+	if diff := cmp.Diff(gaps, got.Gaps); diff != "" || got.Behind != 2 || len(got.Coverage) != len(model.Measures) {
 		t.Errorf("health behind %d, %d coverage rows, gaps (-want +got):\n%s", got.Behind, len(got.Coverage), diff)
 	}
 }
@@ -306,10 +306,10 @@ func TestStatsResponsesMatchSchemasSF19(t *testing.T) {
 		route, schema string
 		q             url.Values
 	}{
-		{routeSummary, "StatsSummary", url.Values{paramRange: {string(stats.Range24h)}}},
-		{routeSeries, "StatsSeries", url.Values{paramMetric: {"tokens_per_merge"}, paramRange: {string(stats.RangeToday)}}},
+		{routeSummary, "StatsSummary", url.Values{paramRange: {string(model.Range24h)}}},
+		{routeSeries, "StatsSeries", url.Values{paramMetric: {"tokens_per_merge"}, paramRange: {string(model.RangeToday)}}},
 		{routeBreakdown, "StatsBreakdown", url.Values{paramMetric: {"tokens"}, paramBy: {"model"}}},
-		{routeTasks, "StatsTasks", url.Values{paramMetric: {"cycle_time_p85"}, paramRange: {string(stats.Range30d)}}},
+		{routeTasks, "StatsTasks", url.Values{paramMetric: {"cycle_time_p85"}, paramRange: {string(model.Range30d)}}},
 		{routeHealth, "StatsHealth", nil},
 	} {
 		t.Run(tc.schema, func(t *testing.T) {
@@ -328,14 +328,14 @@ func TestStatsResponsesMatchSchemasSF19(t *testing.T) {
 // TestStatsSummarySF28: see SCENARIOS SF-28. Targets, status and the service level expectation come from the
 // configured targets; without any the defaults apply.
 func TestStatsSummarySF28(t *testing.T) {
-	summary := func(t *testing.T, targets func() stats.Targets) wire.StatsSummary {
+	summary := func(t *testing.T, targets func() model.Targets) wire.StatsSummary {
 		t.Helper()
 		e := newEnvConfig(t, func(c *Config) {
 			c.StatsRead = statsFixture()
 			c.StatsTargets = targets
 		})
 		var got wire.StatsSummary
-		if resp := statsGet(t, e, routeSummary, url.Values{paramRange: {string(stats.Range24h)}}, &got); resp.StatusCode != http.StatusOK {
+		if resp := statsGet(t, e, routeSummary, url.Values{paramRange: {string(model.Range24h)}}, &got); resp.StatusCode != http.StatusOK {
 			t.Fatalf("summary = %d %s", resp.StatusCode, resp.Body)
 		}
 		return got
@@ -343,12 +343,12 @@ func TestStatsSummarySF28(t *testing.T) {
 
 	t.Run("SF-28_defaults_without_a_provider_and_too_little_data", func(t *testing.T) {
 		got := summary(t, nil)
-		cycle := metricOf(t, got, stats.MeasureCycleP50)
+		cycle := metricOf(t, got, model.MeasureCycleP50)
 		if num(cycle.TargetMax) != 2700.0 || cycle.TargetMin != nil ||
-			cycle.Status != string(stats.StatusTooLittleData) || cycle.Regressed {
+			cycle.Status != string(model.StatusTooLittleData) || cycle.Regressed {
 			t.Errorf("cycle p50 = %+v", cycle)
 		}
-		if merged := metricOf(t, got, stats.MeasureMerged); merged.TargetMax != nil || merged.TargetMin != nil {
+		if merged := metricOf(t, got, model.MeasureMerged); merged.TargetMax != nil || merged.TargetMin != nil {
 			t.Errorf("merged target = %v..%v, want none", num(merged.TargetMin), num(merged.TargetMax))
 		}
 		if got.SLE.TargetSeconds == nil || *got.SLE.TargetSeconds != 7200 || got.SLE.Percentile != 0.85 {
@@ -357,15 +357,15 @@ func TestStatsSummarySF28(t *testing.T) {
 	})
 
 	t.Run("SF-28_configured_targets_judge_the_window", func(t *testing.T) {
-		got := summary(t, func() stats.Targets {
-			tg := stats.DefaultTargets()
+		got := summary(t, func() model.Targets {
+			tg := model.DefaultTargets()
 			tg.Regression.MinSample = 1
 			ten := 600.0
-			tg.Bounds[stats.MeasureCycleP50] = stats.Bound{Max: &ten}
+			tg.Bounds[model.MeasureCycleP50] = model.Bound{Max: &ten}
 			return tg
 		})
-		cycle := metricOf(t, got, stats.MeasureCycleP50)
-		if cycle.Status != string(stats.StatusMissed) || num(cycle.TargetMax) != 600.0 {
+		cycle := metricOf(t, got, model.MeasureCycleP50)
+		if cycle.Status != string(model.StatusMissed) || num(cycle.TargetMax) != 600.0 {
 			t.Errorf("cycle p50 status %q target max %v, want missed over 600", cycle.Status, num(cycle.TargetMax))
 		}
 		if got.SLE.Met == nil || !*got.SLE.Met || num(got.SLE.ObservedSeconds) != 1200.0 || got.SLE.Samples != 1 {
@@ -385,9 +385,9 @@ func slotFixture() *fakeStatsReader {
 	fast.QueuedSeconds, fast.QueuedByKind = 60, map[string]int64{"slots_busy": 60}
 	fast.Nudges = map[string]int{"conflict": 2}
 	hour := t0.Truncate(time.Hour).Add(-time.Hour)
-	f.data.Classes = []stats.ClassHour{
-		{Hour: hour, Project: projAlpha, Class: stats.ClassFresh, Busy: 1800},
-		{Hour: hour, Project: projBeta, Class: stats.ClassGateReturn, Busy: 1800},
+	f.data.Classes = []model.ClassHour{
+		{Hour: hour, Project: projAlpha, Class: model.ClassFresh, Busy: 1800},
+		{Hour: hour, Project: projBeta, Class: model.ClassGateReturn, Busy: 1800},
 	}
 	return f
 }
@@ -395,12 +395,12 @@ func slotFixture() *fakeStatsReader {
 // TestStatsSlotMetricsSF34: see SCENARIOS SF-34. The summary answers the slot and wait metrics, null without a
 // sample; the project filter narrows them and the class and kind breakdowns split them.
 func TestStatsSlotMetricsSF34(t *testing.T) {
-	newMetrics := []stats.Measure{stats.MeasureReturnWaitP50, stats.MeasureReturnWaitP85, stats.MeasurePROpenP50,
-		stats.MeasurePROpenP85, stats.MeasureQueuedWait, stats.MeasureConflictNudges, stats.MeasureSlotOccupancy,
-		stats.MeasurePeakWorkers}
+	newMetrics := []model.Measure{model.MeasureReturnWaitP50, model.MeasureReturnWaitP85, model.MeasurePROpenP50,
+		model.MeasurePROpenP85, model.MeasureQueuedWait, model.MeasureConflictNudges, model.MeasureSlotOccupancy,
+		model.MeasurePeakWorkers}
 	summary := func(t *testing.T, f *fakeStatsReader, project string) map[string]any {
 		t.Helper()
-		q := url.Values{paramRange: {string(stats.Range24h)}}
+		q := url.Values{paramRange: {string(model.Range24h)}}
 		if project != "" {
 			q.Set(paramProject, project)
 		}
@@ -440,18 +440,18 @@ func TestStatsSlotMetricsSF34(t *testing.T) {
 		}
 	})
 	for _, tc := range []struct {
-		m    stats.Measure
+		m    model.Measure
 		by   string
 		want map[string]any
 	}{
-		{stats.MeasureSlotOccupancy, "class", map[string]any{"fresh": 1800.0 / 86400, "gate_return": 1800.0 / 86400}},
-		{stats.MeasureSlotOccupancy, paramProject, map[string]any{projAlpha: 1800.0 / 86400, projBeta: 1800.0 / 86400}},
-		{stats.MeasureQueuedWait, byKind, map[string]any{"slots_busy": 60.0}},
+		{model.MeasureSlotOccupancy, "class", map[string]any{"fresh": 1800.0 / 86400, "gate_return": 1800.0 / 86400}},
+		{model.MeasureSlotOccupancy, paramProject, map[string]any{projAlpha: 1800.0 / 86400, projBeta: 1800.0 / 86400}},
+		{model.MeasureQueuedWait, byKind, map[string]any{"slots_busy": 60.0}},
 	} {
 		t.Run("SF-34_"+string(tc.m)+"_by_"+tc.by, func(t *testing.T) {
 			var got wire.StatsBreakdown
 			resp := statsGet(t, statsEnv(t, slotFixture()), routeBreakdown, url.Values{paramMetric: {string(tc.m)},
-				paramBy: {tc.by}, paramRange: {string(stats.Range24h)}}, &got)
+				paramBy: {tc.by}, paramRange: {string(model.Range24h)}}, &got)
 			if resp.StatusCode != http.StatusOK {
 				t.Fatalf("breakdown = %d %s", resp.StatusCode, resp.Body)
 			}
