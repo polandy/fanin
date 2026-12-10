@@ -1271,6 +1271,7 @@ their run facts in the run's `runs` row (`store.RunDecisionFacts`):
 | the running and the last failed verify step (`verify_step`, `failed_step`, `failed_outcome`; cleared by a pass) | verify `progress` notes | the handover's last failing step |
 | the newest `store.RunErrorsKept` (5) run errors (`run_errors`, JSON) | `run_state` with a `model.RunErrorDetails` prefix | the handover's last errors |
 | per run: the newest result and run state (`result_seq`, `state_seq`) and the newest progress detail (`progress`) | `result_reported`, `run_state`, `progress` | `resumeResult`, the handover's state |
+| per run: the newest verify outcome (`verify_outcome`) | verify `progress` notes | `verifyPassed`, the Stop judge (AW-56) |
 
 Migration 0071 backfilled them once from the events; a restart on backfilled columns resumes as before (RP-33).
 A progress event whose verify attrs are invalid is refused with `model.ErrInvalidAttrs` (EA-11). A run without a

@@ -13,6 +13,7 @@ ALTER TABLE task_loop ADD COLUMN run_errors TEXT NOT NULL DEFAULT '';
 ALTER TABLE runs ADD COLUMN result_seq INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE runs ADD COLUMN state_seq INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE runs ADD COLUMN progress TEXT NOT NULL DEFAULT '';
+ALTER TABLE runs ADD COLUMN verify_outcome TEXT NOT NULL DEFAULT '';
 
 UPDATE task_loop SET
     asked_seq = COALESCE((SELECT MAX(seq) FROM events e WHERE e.task_id = task_loop.task_id
@@ -40,8 +41,8 @@ DROP TABLE merged_last;
 
 -- Each verify note: a step or an outcome, from the attrs or, without attrs, from the legacy "verify: " detail.
 CREATE TEMP TABLE verify_notes AS
-SELECT seq, task_id, step, outcome FROM (
-    SELECT seq, task_id,
+SELECT seq, task_id, run_id, step, outcome FROM (
+    SELECT seq, task_id, run_id,
         CASE WHEN attrs <> '' THEN json_extract(attrs, '$.verify_step')
             WHEN detail GLOB 'verify: *' AND substr(detail, 9) NOT IN ('pass', 'fail', 'timeout', 'busy')
             THEN substr(detail, 9) END AS step,
@@ -73,6 +74,10 @@ UPDATE task_loop SET
 WHERE task_id IN (SELECT task_id FROM verify_ends WHERE outcome IN ('fail', 'timeout'));
 
 DROP TABLE verify_ends;
+
+UPDATE runs SET verify_outcome = COALESCE((SELECT v.outcome FROM verify_notes v
+    WHERE v.run_id = runs.id AND v.outcome IS NOT NULL ORDER BY v.seq DESC LIMIT 1), '');
+
 DROP TABLE verify_notes;
 
 UPDATE task_loop SET run_errors = (SELECT json_group_array(json_object('run', run_id, 'detail', detail)) FROM (

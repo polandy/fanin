@@ -11,7 +11,6 @@ import (
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
-	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 // The steps of the nudge ladder, counted per run (SCENARIOS AW-10, AW-11).
@@ -150,21 +149,11 @@ func (s *Scheduler) silentStop(ctx context.Context, p config.Project, w *watch, 
 // verifyPassed reports whether the newest verify note of run is a pass: the worker's Stop hook found it green, so
 // only an unpushed head is left to do (AW-56).
 func (s *Scheduler) verifyPassed(ctx context.Context, run model.Run) (bool, error) {
-	evs, err := s.d.Store.Events(ctx, run.TaskID)
+	f, err := s.d.Store.RunDecisionFacts(ctx, run.ID)
 	if err != nil {
-		return false, fmt.Errorf("sched: read the events of %s: %w", run.TaskID, err)
+		return false, fmt.Errorf("sched: read the verify outcome of %s: %w", run.ID, err)
 	}
-	var last faninmcp.Outcome
-	for _, ev := range evs {
-		u, isVerify, err := verifyProgress(ev)
-		if err != nil {
-			return false, fmt.Errorf("sched: read the verify progress of %s: %w", run.TaskID, err)
-		}
-		if isVerify && ev.RunID == run.ID && u.outcome != "" {
-			last = u.outcome
-		}
-	}
-	return last == faninmcp.OutcomePass, nil
+	return f.VerifyOutcome == model.VerifyOutcomePass, nil
 }
 
 // afterScan sends NUDGE_SECURE once while commits are unpushed or unknown, else asks the owner (AW-11, AW-12, AW-49).

@@ -28,13 +28,15 @@ type RunDecisionFacts struct {
 	ResultSeq, StateSeq int64
 	// Progress is the detail of the run's newest progress event.
 	Progress string
+	// VerifyOutcome is the outcome of the run's newest verify note that has one; empty when none.
+	VerifyOutcome model.VerifyOutcome
 }
 
 // RunDecisionFacts returns the facts of run id; an unknown run is ErrNotFound (SCENARIOS RP-34).
 func (s *Store) RunDecisionFacts(ctx context.Context, id model.RunID) (RunDecisionFacts, error) {
 	f := RunDecisionFacts{RunID: id}
-	err := s.db.QueryRowContext(ctx, `SELECT result_seq, state_seq, progress FROM runs WHERE id = ?`, id).Scan(
-		&f.ResultSeq, &f.StateSeq, &f.Progress)
+	err := s.db.QueryRowContext(ctx, `SELECT result_seq, state_seq, progress, verify_outcome FROM runs
+		WHERE id = ?`, id).Scan(&f.ResultSeq, &f.StateSeq, &f.Progress, &f.VerifyOutcome)
 	if errors.Is(err, sql.ErrNoRows) {
 		return f, fmt.Errorf("%w: run %s has no facts; read the run ID from Store.Runs", ErrNotFound, id)
 	}
@@ -83,7 +85,15 @@ func (t *Tx) noteRestartFact(ctx context.Context, ev model.Event, seq int64) err
 	case model.EventRunState:
 		_, err = t.tx.ExecContext(ctx, `UPDATE runs SET state_seq = ? WHERE id = ?`, seq, ev.RunID)
 	case model.EventProgress:
-		_, err = t.tx.ExecContext(ctx, `UPDATE runs SET progress = ? WHERE id = ?`, ev.Detail, ev.RunID)
+		if _, err = t.tx.ExecContext(ctx, `UPDATE runs SET progress = ? WHERE id = ?`, ev.Detail, ev.RunID); err != nil {
+			return err
+		}
+		u, ok, err := verifyProgress(ev)
+		if err != nil || !ok || u.outcome == "" {
+			return err
+		}
+		_, err = t.tx.ExecContext(ctx, `UPDATE runs SET verify_outcome = ? WHERE id = ?`, string(u.outcome), ev.RunID)
+		return err
 	}
 	return err
 }

@@ -71,7 +71,7 @@ tags C-STORE and C-LOCK.
 | Table | Key | Holds |
 |---|---|---|
 | `tasks` | `id` | `model.Task`; `after_ids` is a JSON array, `worker_kind` (0003) the owner's worker kind or empty; `revision` (0008) counts the row's writes; `branch` and `pr` (0010) are the branch and PR the task continues, empty and 0 for none; `priority` (0014) is `high` or `normal` (CH-6); `labels` (JSON array) and `upgrade` (0024) feed the model rules, `chosen_model` and `model_rule` (0024) are the model a run started with and the rule that chose it (MC-5) |
-| `runs` | `id`, unique (`task_id`, `number`) | `model.Run` with its budget columns; `result` is the JSON report or empty; host, agent, workspace, tab and pane (0004, `Tx.SetRunWorker`); `context_pct`, the ladder counts `footer_waits`, `continue_nudges`, `secure_nudges`, the `hint` and the pane `tail` (0005); `seen_input`, `seen_output`, the last counted status-line snapshot (0006); `runtime`, the terminal runtime the run started in, empty for herdr (0020, HC-17); `billable_tokens`, `compactions`, `compacting` (0028, AW-37, AW-38); the `tail` is whole only while the run lives and the `hint` is capped at `model.RunHintCap` (SQ-34, see Retention); the run facts (0071, RP-32): `result_seq` and `state_seq` (its newest `result_reported` and `run_state`), `progress` (its newest `progress` detail), written by `Tx.AppendEvent` |
+| `runs` | `id`, unique (`task_id`, `number`) | `model.Run` with its budget columns; `result` is the JSON report or empty; host, agent, workspace, tab and pane (0004, `Tx.SetRunWorker`); `context_pct`, the ladder counts `footer_waits`, `continue_nudges`, `secure_nudges`, the `hint` and the pane `tail` (0005); `seen_input`, `seen_output`, the last counted status-line snapshot (0006); `runtime`, the terminal runtime the run started in, empty for herdr (0020, HC-17); `billable_tokens`, `compactions`, `compacting` (0028, AW-37, AW-38); the `tail` is whole only while the run lives and the `hint` is capped at `model.RunHintCap` (SQ-34, see Retention); the run facts (0071, RP-32): `result_seq` and `state_seq` (its newest `result_reported` and `run_state`), `progress` (its newest `progress` detail), `verify_outcome` (its newest verify note's outcome, AW-56), written by `Tx.AppendEvent` |
 | `events` | `seq` (autoincrement) | the append-only `model.Event` log; `task_id` is empty for project events; `from_state` and `to_state` (0018) are the states a `task_state` event moves its task between, empty on every other event and on rows written before; `actor` (0029) is who ran the command that appended it, empty for events the daemon appends itself; `attrs` (0030) the typed attributes of the event as sorted-key JSON, empty for none (SCENARIOS EA-1, `model.Attrs`) |
 | `project_locks` | `project` | holder, `acquired_at`, `expires_at` |
 | `holds` | `id` | `model.Hold`; `lifted_at = 0` while active; `base_sha` (0025) is the base head a ci hold opened for, `Store.LastCIBase` reads the newest, `Tx.SetHoldFix` re-points a ci hold (MG-8) |
@@ -107,7 +107,7 @@ out of `internal/notify` and `internal/sched` (SCENARIOS EA-10, EA-12). A malfor
 | `question_asked` | `kind` |
 | `question_answered` | `kind`, `answered_by` |
 | `hold_set`, `hold_lifted` | `hold_kind` (`merge`, `ci`, `stop`), `hold_id`, `reason` when there is one (EA-8) |
-| `progress` | of a verify run: `verify_step` (the step it starts) or `verify_outcome` (`pass`, `fail`, `timeout`, `busy`) (EA-9); the handover reads them, the verify service does not write them yet |
+| `progress` | of a verify run: `verify_step` (the step it starts) or `verify_outcome` (`pass`, `fail`, `timeout`, `busy`) (EA-9); the handover and the Stop judge (AW-56) read them, the verify service does not write them yet |
 | `event_suppressed` | `suppressed_type` (the dropped type), `dropped` (the drops since the previous `event_suppressed` of the type and task) (SQ-23) |
 
 Enum columns hold the lowercase `internal/model` constants. Reading a value that `model.Parse*` does not know, or
@@ -236,8 +236,8 @@ A restart opens the same file and reads:
 - `DecisionFacts(ctx, id)`: the decision facts of a task from its `task_loop` row (see sched.md, Decision facts);
   an unknown task has none, a known task without a row is `ErrNotFound`, a broken `nudges`, `reported_runs` or `run_errors` is
   `ErrCorrupt`, and an event onto a broken one fails its transaction.
-- `RunDecisionFacts(ctx, id)`: the run facts of a run from its `runs` row (0071): `result_seq`, `state_seq` and
-  `progress`; an unknown run is `ErrNotFound`.
+- `RunDecisionFacts(ctx, id)`: the run facts of a run from its `runs` row (0071): `result_seq`, `state_seq`,
+  `progress` and `verify_outcome`; an unknown run is `ErrNotFound`.
 - `LoopStates(ctx)`: the `task_loop` rows with `has_loop` set, which the scheduler writes with `Tx.SetLoopState` (an upsert) and
   `Tx.DropLoopState` whenever its state of a task changes (SCENARIOS SP-18). A `gate_state` that is not JSON is
   `ErrCorrupt`. Neither write appends an event: the rows are the loop's bookkeeping, not history.
