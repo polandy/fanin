@@ -109,11 +109,10 @@ func (s *Scheduler) applyEvent(ctx context.Context, ev model.Event) error {
 	}
 	err = s.onStoreEvent(ctx, ev)
 	if err == nil {
-		if err = s.d.Store.ClearEventFailure(ctx, ev.Seq); err != nil {
-			if ctx.Err() == nil {
-				s.holdProject(ctx, ev.Project, s.logFor(ev.Project, ev.TaskID, ev.RunID), err)
-			}
-			return err
+		// An applied event must not be applied again: a stale row is harmless, so a failed delete only logs.
+		if cerr := s.d.Store.ClearEventFailure(ctx, ev.Seq); cerr != nil && ctx.Err() == nil {
+			s.logFor(ev.Project, ev.TaskID, ev.RunID).WarnContext(ctx, "sched: clear event failure", "seq", ev.Seq,
+				"err", cerr)
 		}
 		return nil
 	}
