@@ -192,4 +192,19 @@ func TestPersistedEventFailures(t *testing.T) {
 			t.Errorf("event_failures = %v, want the attempt of the stopped apply given back", got)
 		}
 	})
+
+	t.Run("RP-35_a_stop_of_an_idle_loop_counts_no_attempt", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		h.until(func() bool { return true })
+		h.cancel()
+		err := <-h.done
+		h.done <- err // the cleanup of the harness reads it
+		if err != nil {
+			t.Errorf("Run after the stop = %v, want nil", err)
+		}
+		if got := h.failureRows(); len(got) != 0 {
+			t.Errorf("event_failures = %v, want none", got)
+		}
+	})
 }
