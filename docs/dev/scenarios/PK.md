@@ -70,3 +70,18 @@ These scenarios cover how the next task is chosen and with which model.
 - Then: the model picker (PK-1, PK-2) answers instead; the pick is logged, the task gets a `pick_fallback` event and
   `fanin_pick_fallbacks_total` counts it, also when the model's run fails.
 - Source: new (C-PICK). Test: `PK-11`. Mark: CHANGES (C-PICK).
+
+**PK-12**
+- Given: a project at `max_active_prs` active PRs with `max_active_prs_disjoint` above it, and a ready ordinary task.
+- Then: the task starts while the project has fewer than `max_active_prs_disjoint` active PRs and its
+  `allowed_paths` are disjoint (SC-18) from those of every active PR's task. It waits behind the first overlapping
+  active PR when a scope overlaps or either side has no `allowed_paths`, and behind the first active PR at
+  `max_active_prs_disjoint`. The parked ceiling, the fix lane and the serial merge with re-gate stay as they are.
+- Source: owner task fanin-489 (arch review E09, ADR-0004). Test: `internal/model/pileup_test.go`,
+  `internal/sched/pileup_test.go`. Mark: CHANGES (C-LOOP).
+
+**PK-13**
+- Given: a project file.
+- Then: without `max_active_prs_disjoint` it reads as `max_active_prs` (off); a value below `max_active_prs` or below
+  1 is refused at load and by `fanin config validate`, naming the key, both values and the fix.
+- Source: owner task fanin-489. Test: `internal/config/disjoint_test.go`. Mark: CHANGES (C-CONFIG).

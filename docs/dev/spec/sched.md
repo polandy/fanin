@@ -107,6 +107,13 @@ trigger is the owner; the others are named in the reason (`not counted, waiting 
 raise the ceiling, nor do they count for the ceiling question or the liveness check (CH-38); let through are the
 holder itself, a task that continues that PR (same `pr` or `branch`), a plan task and the fix lane. A chain task (`after`) has no
 exemption. An unreadable task, run, hold or suspect row fails the step and spawns nothing.
+Past `max_active_prs`, up to `max_active_prs_disjoint` (unset: `max_active_prs`, so off), `model.Admit` admits an
+ordinary task whose `allowed_paths` are disjoint from those of every active PR's task (PK-12, ADR-0004 amendment
+2026-12-10). Each `OpenPR` carries its task's `allowed_paths`; `limits` hands `Admit` `scope.Disjoint` (SC-18),
+which is conservative: a pair of globs that could match one path overlaps, and a task or PR without
+`allowed_paths` overlaps everything. A refused task waits behind the first overlapping active PR, or the first
+active PR at `max_active_prs_disjoint`. The merges stay serial with re-gate (MG): two disjoint PRs still merge one at
+a time.
 
 The fix lane (`fixLane`) is the fix task of a ci hold plus every open task with `tasks.fix_lane` set: the suspect
 fix of `queueSuspectFix` and a task added with `--fix-for`. It takes the extra slots (`fix_lane_slots` past

@@ -131,3 +131,10 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   already covers nudges the worker on instead of raising the stuck question. `GET /api/v1/tasks/{id}` and the
   question lists carry `state` (`open` or `answered`) on every question.
 - Source: owner task fanin-726. Test: `internal/sched/scope_widen_test.go`, `internal/api/owner_routes_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-18**
+- `scope.Disjoint(a, b)` is true only when no path can match an entry of `a` and an entry of `b`, read as `Match`
+  reads them: a trailing `/` holds everything below, `*`, `?` and `[..]` stay in one segment, a `**` segment spans
+  any number of directories. It is conservative: two wildcard segments count as overlapping unless their literal
+  prefixes or suffixes differ, and an empty list overlaps everything.
+- Source: owner task fanin-489 (arch review E09). Test: `internal/scope/disjoint_test.go`. Mark: CHANGES (C-LOOP).

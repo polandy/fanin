@@ -148,7 +148,9 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   and `max_parked_prs` parked ones (default 2: paused, needs-owner, failed, or gating with its merge held). The PR
   limit is apart from the slots (`max_parallel`): a task in gating takes no slot, so the next queued task starts
   while CI and review run, as long as `max_active_prs` is above `max_parallel` (`fanin config validate` warns when
-  it is not). A red PR that goes back to its worker waits for a free slot and starts before queued new work. While
+  it is not). With `max_active_prs_disjoint` set above it, a task whose `allowed_paths` share no possible file with
+  any active PR's starts past `max_active_prs`; the PRs still merge one at a time. A red PR that goes back to its
+  worker waits for a free slot and starts before queued new work. While
   the active limit is full, the overview and the board list the other tasks under Next with
   `waits (active PR #<n> of <task>)`. A parked PR does not block new work until the parked limit is reached; then
   no ordinary task starts and the waiting tasks show `parked PRs at the ceiling`. The board and `fanin overview` tell a task that waits as planned (behind PR #n under `max_active_prs`, behind its

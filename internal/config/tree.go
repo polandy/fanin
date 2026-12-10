@@ -72,6 +72,8 @@ const (
 	ruleVerifyHost = "verify-host-local"
 	// rulePreGoHost is a pre_go_check_host or pre_go_check_timeout without a pre_go_check.
 	rulePreGoHost = "pre-go-host-needs-check"
+	// ruleDisjointLimit is a max_active_prs_disjoint below max_active_prs (PK-13).
+	ruleDisjointLimit = "disjoint-at-least-active"
 	// ruleAllowRule is a permissions.allow entry that is no valid, non-blanket rule.
 	ruleAllowRule = "allow-rule"
 	// ruleProxyCIDR is a trusted_proxy cidr that does not parse or trusts every address.
@@ -351,6 +353,7 @@ func (t tree) build() (Config, error) {
 			return Config{}, err
 		}
 		p.Name = projectName(d.path)
+		p.MaxActivePRsDisjoint = cmp.Or(p.MaxActivePRsDisjoint, p.MaxActivePRs)
 		p.applyRoles()
 		cfg.Projects = append(cfg.Projects, p)
 	}
