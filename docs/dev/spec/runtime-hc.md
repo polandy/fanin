@@ -127,7 +127,7 @@ Only the root record decides the state; child records (subagents) only hold an i
 | Root record | Event | Carries |
 |---|---|---|
 | `working` (from any state) | `working`, once per change | |
-| `blocked`, `kind=question` | `dialog` | `Dialog` = `msg` cut to 400 runes; `Options` = the labels after the question mark, split on ` · ` (HC-10) |
+| `blocked`, `kind=question` | `dialog` | `Dialog` = `msg` cut to 400 runes; `Options` = the labels of the closing `(A · B)` group, split on ` · `, or after the last question mark when there is no group; the sentence before them stays in `Dialog`; `AllowText` when that sentence offers "Other" (HC-10) |
 | `blocked`, `kind=permission` or `auth` | `dialog` | `Dialog` = `msg`; `Options` from a screen read (see Screen reads); none found is `DialogUnreadable` (HC-11) |
 | `blocked`, same `kind` and `msg` again | none | a repeat is not a new dialog |
 | `blocked` -> `working`, and fanin sent no prompt, key or Enter since the block | `answered_in_pane` (WA-3) | |
@@ -264,7 +264,7 @@ In [`scenarios/HC.md`](../scenarios/HC.md), with their tests:
 | HC-7 | `hc send` refused as `blocked` is `ErrPromptRefused`; no call ever carries `--force` |
 | HC-8 | a failed send is not resent by the adapter |
 | HC-9 | root `working`, `blocked` and `done` map to `working`, `dialog` and `idle`; a repeat makes no event |
-| HC-10 | a question block takes `Dialog` and `Options` from `msg` without a screen read |
+| HC-10 | a question block takes `Dialog`, `Options` and `AllowText` from `msg` without a screen read; the question sentence never lands in an option label |
 | HC-11 | a permission block takes `Options` from the screen; none found is `DialogUnreadable` |
 | HC-12 | `title` lines keep a working run from a `quiet` stall; heartbeats do not |
 | HC-13 | a root `done` with a live shell footer sends no `idle` until the hold ends; the `idle` carries `BGFooter` |

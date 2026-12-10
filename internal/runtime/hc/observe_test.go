@@ -20,6 +20,7 @@ const (
 	question  = "answer: Which colour do you prefer? (Red · Green · Blue)"
 	permitMsg = "approve Bash: rm -rf build"
 	beat      = 15 * time.Second
+	optYes    = "Yes"
 )
 
 func screen(body, input, foot string) string {
@@ -199,7 +200,7 @@ func TestObserveDialogs(t *testing.T) {
 		}
 		w.send(statusLine(w.next(), blockedRoot("question", question), noRecords))
 		w.send(statusLine(w.next(), blockedRoot("question", "answer: Ship it? (Yes · No)"), noRecords))
-		if ev := w.expect(t, runtime.RunEventDialog)[0]; !cmp.Equal(ev.Options, []string{"Yes", "No"}) {
+		if ev := w.expect(t, runtime.RunEventDialog)[0]; !cmp.Equal(ev.Options, []string{optYes, "No"}) {
 			t.Errorf("second dialog options = %q", ev.Options)
 		}
 		if calls := f.runner.Calls(); len(calls) != 0 {
@@ -216,7 +217,7 @@ func TestObserveDialogs(t *testing.T) {
 				"answer: which folder does the scope gate allow? Pick one, or type the exact path under Other. (eslint-rules/ · build/ · scripts/lint-rules/)",
 				[]string{"eslint-rules/", "build/", "scripts/lint-rules/"}, true},
 			{"plain_multi_option", "answer: Which colour? (Red · Green · Blue)", []string{"Red", "Green", "Blue"}, false},
-			{"two_questions_marks", "answer: Ship it? Sure? (Yes · No)", []string{"Yes", "No"}, false},
+			{"two_questions_marks", "answer: Ship it? Sure? (Yes · No)", []string{optYes, "No"}, false},
 			{"parens_in_the_question", "answer: Which (old) tool? Pick one. (npm · pnpm)", []string{"npm", "pnpm"}, false},
 			{"no_option_group_is_unparsable", "answer: Which folder? Pick one, or type the path.", nil, false},
 			{"no_question_mark_is_unparsable", "answer: free text only", nil, false},
