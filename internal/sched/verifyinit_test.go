@@ -50,7 +50,7 @@ func TestVerifyInitProvisioning(t *testing.T) {
 		h.addTask(verifyInitTask("a1"))
 		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
 		spec := h.startSpec(AgentName("a1", 1))
-		want := []string{spec.Worktree + " " + skills.CreateVerify}
+		want := []string{spec.Worktree + " " + skills.CreateVerify + "," + skills.CreateFormalVerification}
 		if diff := cmp.Diff(want, h.skills.(*fakeSkills).provisioned()); diff != "" {
 			t.Errorf("provisioned (-want +got):\n%s", diff)
 		}
