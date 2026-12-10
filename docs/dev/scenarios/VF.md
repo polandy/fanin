@@ -244,7 +244,7 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Given: a verify run that ends `skill_broken` or without a verdict while a call was denied (a `permission_denials`
   entry or "requires approval" in the answer or the reasons).
 - Then: it is `ErrPermissionDenied`, a fanin config error naming the denied call: no status, no maintenance task, no
-  retry; the owner is asked once with a stop hold on the project. A run that still ended pass or fail keeps its verdict.
+  retry (except VF-56's one retry of a call outside the rules); the owner is asked once with a stop hold on the project. A run that still ended pass or fail keeps its verdict.
 - Source: owner task fanin-793. Test: `internal/verify/agent_test.go`, `internal/sched/verify_test.go`. Mark: CHANGES (new).
 
 **VF-47**
@@ -313,3 +313,12 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Then: `fanin verify show <task>` prints touched, driven, verdict, reasons and the evidence list (kind, name, URL);
   a swept run says so; never verified says so; `--json` prints the `wire.VerifyTask`.
 - Source: issue #177. Test: `cmd/fanin/cmd_verify_view_test.go`. Mark: CHANGES (new).
+
+**VF-56**
+- Given: a verify run refused a Bash call that no `verify.Tools` rule allows (a part such as `echo` or `| tail`), and
+  that ended without a verdict or `skill_broken`.
+- Then: fanin runs the verify once more, its prompt naming the call ("do not call X; it is refused"); a pass or fail
+  then stands, with no hold. A second refusal, or a refused `AllowedTools` entry or skill helper, is VF-46's config
+  error at once. The prompt lists the allowed calls from `verify.Tools` and says: one command per call, no pipe into a
+  tool outside the list, Read instead of cat/head/tail, `EVIDENCE_DIR` is set, never echo it.
+- Source: owner task fanin-839 (honeycomb#773). Test: `internal/verify/agent_test.go`. Mark: CHANGES (new).

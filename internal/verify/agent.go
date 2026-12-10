@@ -284,7 +284,29 @@ func (v *Verifier) agent(ctx context.Context, req Request, pr forge.PR, wt strin
 		return res, fmt.Errorf("verify: evidence dir %s: %w; make it writable", req.Evidence, err)
 	}
 	defer func() { err = errors.Join(err, v.cleanup(ctx, req.Evidence)) }()
-	out, err := v.rt.Run(ctx, headless.Spec{Model: v.cfg.Model, Prompt: v.prompt(req, pr, res.Features), Dir: wt,
+	var refused []string
+	var usage headless.Usage
+	for {
+		res, mistakes, err := v.attempt(ctx, req, pr, wt, res, refused)
+		usage = addUsage(usage, res.Usage)
+		res.Usage = usage
+		if len(mistakes) == 0 || len(refused) > 0 {
+			return res, err
+		}
+		// The first refusal of a call outside fanin's rules is the run's mistake: run again once, naming it.
+		refused = mistakes
+		for _, name := range []string{VerdictFile, ManifestFile} {
+			if rerr := os.Remove(filepath.Join(req.Evidence, name)); rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
+				return res, fmt.Errorf("verify: clear %s before the retry: %w", name, rerr)
+			}
+		}
+	}
+}
+
+// attempt is one claude run and the verdict it left. mistakes are the calls the run made outside the rules and were
+// refused, set only when the run ended without a verdict for that reason and no error is raised yet.
+func (v *Verifier) attempt(ctx context.Context, req Request, pr forge.PR, wt string, res Result, refused []string) (_ Result, mistakes []string, err error) {
+	out, err := v.rt.Run(ctx, headless.Spec{Model: v.cfg.Model, Prompt: v.prompt(req, pr, wt, res.Features, refused), Dir: wt,
 		AllowedTools: Tools(v.cfg.Skill, wt), DisallowedTools: DeniedTools, AddDirs: []string{req.Evidence},
 		PermissionMode: headless.PermissionAcceptEdits, Timeout: v.cfg.Timeout,
 		Env: []string{LFSSkipEnv, EvidenceEnv + "=" + req.Evidence}})
@@ -292,29 +314,32 @@ func (v *Verifier) agent(ctx context.Context, req Request, pr forge.PR, wt strin
 	case errors.Is(err, headless.ErrTimeout):
 		res.Verdict = VerdictFail
 		res.Reasons = []string{fmt.Sprintf(reasonTimeoutTemplate, v.cfg.Timeout)}
-		return res, v.finish(ctx, req, pr, res, req.Evidence, forge.StatusFailure, DescriptionFail)
+		return res, nil, v.finish(ctx, req, pr, res, req.Evidence, forge.StatusFailure, DescriptionFail)
 	case err != nil:
-		return res, runError(req, err)
+		return res, nil, runError(req, err)
 	}
 	res.Usage = out.Usage
 	d, err := readVerdict(req.Evidence, res.Features)
 	if denied := deniedCalls(out, d.Reasons); denied != "" && (err != nil || d.Verdict == VerdictSkillBroken) {
-		return res, permissionError(req, denied, err)
+		if calls := runMistakes(out, v.cfg.Skill, wt); len(calls) > 0 && len(refused) == 0 {
+			return res, calls, nil
+		}
+		return res, nil, permissionError(req, denied, err)
 	}
 	if err != nil {
-		return res, err
+		return res, nil, err
 	}
 	if res.Files, err = readManifest(slog.Default().With("project", req.Repo), req.Evidence, pr.HeadSHA, res.Features, d.Verdict); err != nil {
-		return res, err
+		return res, nil, err
 	}
 	res.Verdict, res.Reasons, res.FeatureResults = d.Verdict, d.Reasons, d.Features
 	switch d.Verdict {
 	case VerdictPass:
-		return res, v.finish(ctx, req, pr, res, req.Evidence, forge.StatusSuccess, DescriptionPass)
+		return res, nil, v.finish(ctx, req, pr, res, req.Evidence, forge.StatusSuccess, DescriptionPass)
 	case VerdictFail:
-		return res, v.finish(ctx, req, pr, res, req.Evidence, forge.StatusFailure, DescriptionFail)
+		return res, nil, v.finish(ctx, req, pr, res, req.Evidence, forge.StatusFailure, DescriptionFail)
 	}
-	return res, v.record(ctx, req, pr, res, req.Evidence)
+	return res, nil, v.record(ctx, req, pr, res, req.Evidence)
 }
 
 func runError(req Request, err error) error {
@@ -372,29 +397,4 @@ func (v *Verifier) recordUsage(ctx context.Context, req Request, u headless.Usag
 		return fmt.Errorf("verify: record the usage of %s#%d: %w", req.Repo, req.Number, err)
 	}
 	return nil
-}
-
-// prompt is the run's prompt: the skill, then fanin's rules for the run.
-func (v *Verifier) prompt(req Request, pr forge.PR, features []string) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "/%s\n\n", v.cfg.Skill)
-	fmt.Fprintf(&b, "fanin rules for this run: verify only. The current directory is head %s of branch %s, checked out "+
-		"detached. Drive these features: %s.\n", pr.HeadSHA, pr.HeadBranch, strings.Join(features, ", "))
-	fmt.Fprintf(&b, "Your current directory is already the worktree: call the skill's helpers by relative path "+
-		"without cd, as `bash %s/<helper>` or `%s/<helper>`. %s is set to the evidence directory already: use no "+
-		"VAR=value prefix and no export, and write a redirect to an absolute path below it, never via $%s.\n",
-		filepath.Join(skillsDir, v.cfg.Skill, helpersDir), filepath.Join(skillsDir, v.cfg.Skill, helpersDir),
-		EvidenceEnv, EvidenceEnv)
-	fmt.Fprintf(&b, "Save evidence below %s (one directory per feature). When done, write %s there, then %s last:\n",
-		req.Evidence, VerdictFile, ManifestFile)
-	fmt.Fprintf(&b, "- %s: {\"verdict\":\"pass|fail|skill_broken\",\"reasons\":[...],\"features\":[{\"name\":\"<feature>\","+
-		"\"verdict\":\"pass|fail|skipped\",\"reasons\":[...]}]}; fail means the head is broken, skill_broken means the "+
-		"skill failed, not the head. List each feature above once; pass needs no failed feature, fail at least one "+
-		"(with reasons).\n", VerdictFile)
-	fmt.Fprintf(&b, "- %s: {\"head\":\"%s\",\"files\":[{\"name\":\"<path below the directory>\","+
-		"\"kind\":\"screenshot|terminal|side-effect\",\"feature\":\"<feature>\",\"bytes\":N,\"sha256\":\"<hex>\"}]}; "+
-		"list only the evidence files you saved; never list %s, %s or %s.\n", ManifestFile, pr.HeadSHA, PidsFile, VerdictFile, ManifestFile)
-	fmt.Fprintf(&b, "Append the PID of every process you start to %s, one per line; fanin stops those groups when you "+
-		"end. Never delete evidence. No commits, no pushes, no sudo.\n", filepath.Join(req.Evidence, PidsFile))
-	return b.String()
 }
