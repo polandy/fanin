@@ -33,6 +33,28 @@ func reviewKey(head, text string) string {
 	return head + ":" + hex.EncodeToString(sum[:])
 }
 
+// arbiterRules reports whether the arbiter of task id is ruling in this process.
+func (s *Scheduler) arbiterRules(id model.TaskID) bool {
+	for _, a := range s.inflight {
+		if l := a.lease; l.TaskID == id && l.Kind == model.LeaseReview && l.Subject == arbiterSubject {
+			return true
+		}
+	}
+	return false
+}
+
+// awaitArbiter keeps the task gating and reads its PR again later: the ruling decides whether the worker is sent
+// back, so the review is not nudged meanwhile (SCENARIOS OC-50).
+func (s *Scheduler) awaitArbiter(ctx context.Context, p config.Project, run model.Run, pr int) error {
+	s.gates[run.TaskID] = gate.State{}
+	_, err := storeTimers{s.d.Store}.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: run.TaskID, Kind: gate.TimerPoll,
+		DueAt: s.d.Clock.Now().Add(ReviewRepoll)})
+	if err != nil {
+		return fmt.Errorf("sched: read #%d of %s again: %w", pr, run.TaskID, err)
+	}
+	return nil
+}
+
 // repoll keeps the task gating and reads its PR again later: the review it nudged on this head is not nudged
 // twice. After ReviewRepolls reads without news the task pauses with detail.
 func (s *Scheduler) repoll(ctx context.Context, p config.Project, run model.Run, pr int, detail string) error {

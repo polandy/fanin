@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -10,9 +11,11 @@ import (
 
 	"github.com/polandy/fanin/internal/arbiter"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/store"
 )
 
 var errStatusDown = errors.New("forge: post status: 502 bad gateway")
@@ -198,14 +201,16 @@ func TestBlockerOwnerAccept(t *testing.T) {
 		before := nudges()
 		r.f.answer(noReviewPR("h3"))
 		r.report(run, donePR)
-		held := func() bool {
-			ok, err := r.st.HasLease(r.t.Context(), "a1", model.LeaseReview)
+		polling := func() bool {
+			timers, err := r.st.ArmedTimers(r.t.Context())
 			if err != nil {
 				t.Fatal(err)
 			}
-			return ok
+			return slices.ContainsFunc(timers, func(tm store.Timer) bool {
+				return tm.TaskID == "a1" && tm.Kind == gate.TimerPoll
+			})
 		}
-		r.untilOff(func() bool { return nudges() > before || held() && r.idle.Load() })
+		r.untilOff(func() bool { return nudges() > before || polling() })
 		if n := nudges(); n != before {
 			t.Fatalf("nudges = %d, want the %d of the rounds before: the arbiter's ruling decides the third", n, before)
 		}
