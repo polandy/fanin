@@ -212,13 +212,17 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 	}
 	delete(s.slotWaits, run.TaskID)
 	s.bindReady(run.TaskID, res.Head)
-	if mockup := mockupOf(task, run, v.PR); mockup != "" {
+	atts, err := s.runAttachments(ctx, run)
+	if err != nil {
+		return err
+	}
+	if mockup := mockupOf(task, run, v.PR, atts); mockup != "" {
 		approved, err := s.mockupApproved(ctx, run)
 		if err != nil {
 			return err
 		}
 		if !approved {
-			return s.askMockup(ctx, p, run, mockup)
+			return s.askMockup(ctx, p, run, mockup, atts)
 		}
 	}
 	if res.Draft {

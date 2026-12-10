@@ -238,3 +238,11 @@ func (s *source) DeployDrain(context.Context) (store.DeployDrain, bool, error) {
 func (s *source) TaskFile(_ context.Context, id model.TaskID) (model.TaskFile, error) {
 	return model.TaskFile{}, fmt.Errorf("%w: result file of task %q", store.ErrNotFound, id)
 }
+
+func (s *source) TaskAttachments(context.Context, model.TaskID) ([]model.TaskAttachment, error) {
+	return nil, nil
+}
+
+func (s *source) TaskAttachment(_ context.Context, id model.TaskID, name string) (model.TaskAttachment, error) {
+	return model.TaskAttachment{}, fmt.Errorf("%w: attachment %q of task %q", store.ErrNotFound, name, id)
+}

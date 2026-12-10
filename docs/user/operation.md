@@ -638,6 +638,15 @@ file of more than 2 MiB or without an `.html` or `.md` extension is refused when
 a file fanind holds no copy of, or opens a PR or an issue, the task goes to `needs_owner` and is never `done`. Work
 the analysis recommends is a recommendation in the file; you turn it into tasks (`fanin task add`).
 
+### Mockups and other files of a PR task
+
+A PR task that produces a mockup (a self-contained HTML page, screenshots) attaches the files to its `done_pr` report
+(`attachments`: up to 10 `.html`, `.png`, `.jpg`, `.gif` or `.webp` files of at most 2 MiB each). fanind stores them
+with the task and serves them read-only at `GET /api/v1/tasks/<id>/files/<name>` under the same safe headers as an
+analysis result (no script, no network, sandboxed); the task page lists them. The question `approve mockup <name>?`
+names every file's URL, so you open the mockup from the question. A file that is not allowed, too big or too many is
+refused when the worker reports.
+
 ## Web UI
 
 Open `http://<listen address>/ui/` in a browser. A task page is `#task/<id>`; the push note links to it. The desktop opens on the pipeline view, the phone on Now. "Needs you (n)" is the one counter of what waits for you: open questions (answer with one click; a task with several open questions shows each with its own buttons, and answering one leaves the others open), PRs ready for go, failed runs, dead waits, holds and paused projects. It opens a review mode that walks them one at a time. Now orders everything by state: Needs you, Running, Being fixed, Merged today, Projects; an empty section says why it is empty in one line, and the tiles at the top jump to a section. The pipeline view draws every task as a node in the columns Queued, Needs you, Running, Gating, Merging and Done, one lane per project, with a detail drawer per task; a project whose running tasks exceed its limit shows its slots in the warning colour. Decisions lists the routine decisions workers took, each with Confirm and Overturn; on a phone it is the end of Projects. The Hosts tab lists every machine of the setup: this host first (named `local`, with its hostname), then each host of `hosts.yaml`, with the agents `hc ls` shows there and the slots in use. Workers of unfinished runs are "managed", every other agent is an owner session; a host marked "observe only" (`observe: true` in `hosts.yaml`) is shown but never runs workers. A host that cannot be reached shows the error and its last-seen time while the rest of the page and the scheduler carry on; each host is asked with a 5 s limit and its answer is reused for 10 s. The hosts Times read as "3 h ago"; hover for the exact time. An address the UI does not know shows a short hint and lands on the start view. The theme button (the header on a desktop, the ⋯ menu on a phone) switches between the system scheme, dark and light and is remembered in the browser. The UI has a web manifest and icons, so "Add to Home Screen" opens it as an app without browser bars; there is no service worker and no offline mode.

@@ -109,6 +109,22 @@ func (c *Client) Report(ctx context.Context, r Report) error {
 		}
 		r.File, r.Content = filepath.Base(r.File), string(data)
 	}
+	if len(r.Attachments) > 0 {
+		as := make([]Attachment, len(r.Attachments))
+		for i, a := range r.Attachments {
+			if a.Content == nil {
+				data, err := os.ReadFile(a.File)
+				if err != nil {
+					return fmt.Errorf("%w: %w; name the path of an existing .html or image file in attachments",
+						ErrResultFile, err)
+				}
+				a.Content = data
+			}
+			a.File = filepath.Base(a.File)
+			as[i] = a
+		}
+		r.Attachments = as
+	}
 	return c.post(ctx, ReportPath(c.run), r, nil)
 }
 

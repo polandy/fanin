@@ -100,6 +100,8 @@ func TestResultRoute(t *testing.T) {
 const (
 	attachPath = "/api/v1/tasks/t1/files/mock.html"
 	pngPath    = "/api/v1/tasks/t1/files/shot.png"
+
+	attachPNGType = "image/png"
 )
 
 var pngBytes = []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a}
@@ -143,8 +145,8 @@ func TestAttachmentRoute(t *testing.T) {
 		if resp.StatusCode != http.StatusOK || string(resp.Body) != string(pngBytes) {
 			t.Fatalf("GET %s = %d %q, want 200 and the png", pngPath, resp.StatusCode, resp.Body)
 		}
-		if got := resp.Header.Get("Content-Type"); got != "image/png" {
-			t.Errorf("Content-Type = %q, want image/png", got)
+		if got := resp.Header.Get("Content-Type"); got != attachPNGType {
+			t.Errorf("Content-Type = %q, want %q", got, attachPNGType)
 		}
 		if csp := resp.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "sandbox") || !strings.Contains(csp, resultCSPIn) {
 			t.Errorf("Content-Security-Policy = %q, want a sandbox with default-src 'none'", csp)

@@ -43,6 +43,10 @@ type Source interface {
 	TaskQuestions(ctx context.Context, task model.TaskID) ([]model.OwnerQuestion, error)
 	// TaskFile reads the result file of a task; a task without one is store.ErrNotFound.
 	TaskFile(ctx context.Context, id model.TaskID) (model.TaskFile, error)
+	// TaskAttachments lists the attachments of a task by name, without bodies.
+	TaskAttachments(ctx context.Context, id model.TaskID) ([]model.TaskAttachment, error)
+	// TaskAttachment reads one attachment of a task; a missing one is store.ErrNotFound.
+	TaskAttachment(ctx context.Context, id model.TaskID, name string) (model.TaskAttachment, error)
 	// DoneSince returns the newest limit done tasks finished since, oldest first, and how many done ones it leaves out.
 	DoneSince(ctx context.Context, since time.Time, limit int) ([]model.Task, int, error)
 	// DoneIDsOf returns the tasks of ids that are done, in one read.

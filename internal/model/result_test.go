@@ -180,7 +180,9 @@ func TestResultFile(t *testing.T) {
 }
 
 func TestResultAttachments(t *testing.T) {
-	att := func(name string, size int) model.Attachment { return model.Attachment{Name: name, Data: make([]byte, size)} }
+	att := func(name string, size int) model.Attachment {
+		return model.Attachment{Name: name, Data: make([]byte, size)}
+	}
 	many := make([]model.Attachment, model.MaxAttachments+1)
 	for i := range many {
 		many[i] = att(fmt.Sprintf("p%d.png", i), 1)
