@@ -469,7 +469,7 @@ These scenarios cover how owner answers reach workers and what the owner session
   none. The stats measure `owner_interventions` counts them, broken down by project or kind, in the stats API and in
   `fanin stats breakdown`.
 - Source: owner task fanin-644. Test: `internal/owner/intervention_test.go`, `internal/store/question_test.go`, `internal/store/statsquery_test.go`,
-  `internal/stats/interventions_test.go`, `internal/api/stats_interventions_test.go`, `cmd/fanin/cmd_stats_test.go`.
+  `internal/model/stats_interventions_test.go`, `internal/api/stats_interventions_test.go`, `cmd/fanin/cmd_stats_test.go`.
   Mark: CHANGES.
 
 **OA-53**

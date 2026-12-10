@@ -19,7 +19,6 @@ import (
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/stats"
 )
 
 // Token is the owner token of the fixture server; it opens nothing but the fixture.
@@ -50,9 +49,9 @@ type Fixture struct {
 	Edits []model.TaskEdit `json:"edits"`
 	Hosts []wire.Host      `json:"hosts"`
 	// Stats is what the stats routes read (Go field names); each read keeps the rows of its window.
-	Stats stats.Data `json:"stats"`
+	Stats model.Data `json:"stats"`
 	// Markers are the change markers the stats routes list; each read keeps the markers of its window.
-	Markers []stats.Marker `json:"markers"`
+	Markers []model.Marker `json:"markers"`
 	clock   *clock.Manual
 }
 
