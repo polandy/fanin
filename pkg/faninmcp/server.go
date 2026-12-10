@@ -38,7 +38,7 @@ func NewServer(c *Client, version string) (*mcp.Server, error) {
 		Name: ToolReport,
 		Description: "Report this run's result to fanin once the work is done or cannot go on. Each kind needs one " +
 			"field: done_pr a pr number, pushed and committed a branch, issue an issue number, nothing and " +
-			"blocked a text, file the path of an .html or .md result file (an analysis's only result). Report again after a fix round; the newest report counts.",
+			"blocked a text, file the path of an .html or .md result file (an analysis's only result). Report done_pr once, when the PR exists; later pushes to it need no report.",
 		InputSchema: reportSchema,
 	}, "Report the run result", false, true), func(ctx context.Context, _ *mcp.CallToolRequest, in Report) (*mcp.CallToolResult, any, error) {
 		if err := c.Report(ctx, in); err != nil {

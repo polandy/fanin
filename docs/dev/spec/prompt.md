@@ -41,7 +41,8 @@ The nudges (`prompt.Nudges`) are templates of their own: `nudge-stall` (no progr
 rebase), `nudge-pushed` (HINT, the pushed branch; open the PR and report `done_pr`, GH-16), `nudge-late` (HINT, the branch an earlier run reported late; continue from it, WD-10), `nudge-clash` (HINT, the clash note: other task and PR, path or number, next free number; renumber and report again, CH-32), `nudge-ci-fixed`
 (BASE, the base branch is green again; merge it in), `nudge-hygiene` (HINT, the broken `pr_title_pattern` or `commit_trailers` rule with its correction; PH-10), `nudge-scope-widened` (HINT, the files fanind added to a blocked task's `allowed_paths`; finish and report, SC-8) and `nudge-verify-red` (HINT, the suspect test; BASE; finish
 and open the PR, the forge CI decides, BR-2). The red-PR nudges (`nudge-fix`, `nudge-review`, `nudge-verify`,
-`nudge-conflict`, `nudge-regate`) ask for `done_pr` with this PR's number (GH-18).
+`nudge-conflict`, `nudge-regate`) ask only to push the fix to the PR branch and never mention `done_pr` or `fanin_report`: the head trigger gates the
+new head (GH-59, GH-60). The worker prompt says to report `done_pr` once, when the PR exists.
 
 The worker templates put the task hint line last before the status-line part, so the hint is the last thing a worker reads before the format line.
 
