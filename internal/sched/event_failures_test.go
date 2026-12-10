@@ -135,9 +135,9 @@ func (h *harness) stopAfterBump() (hook func(int, string) error, stopped func() 
 	return hook, stopped
 }
 
-// see SCENARIOS RP-32, RP-33, RP-34, RP-35
+// see SCENARIOS RP-37, RP-38, RP-39, RP-40
 func TestPersistedEventFailures(t *testing.T) {
-	t.Run("RP-32_five_crashes_while_applying_an_event_quarantine_it_after_the_restart", func(t *testing.T) {
+	t.Run("RP-37_five_crashes_while_applying_an_event_quarantine_it_after_the_restart", func(t *testing.T) {
 		h, run := crashLoop(t, EventAttempts)
 		h.until(h.hasEvent(run.TaskID, model.EventQuarantined))
 		h.quiet()
@@ -149,7 +149,7 @@ func TestPersistedEventFailures(t *testing.T) {
 		}
 	})
 
-	t.Run("RP-33_successful_apply_after_crashes_removes_the_row", func(t *testing.T) {
+	t.Run("RP-38_successful_apply_after_crashes_removes_the_row", func(t *testing.T) {
 		h, run := crashLoop(t, EventAttempts-2)
 		h.until(h.runIn(run.ID, model.RunWorking))
 		h.quiet()
@@ -161,7 +161,7 @@ func TestPersistedEventFailures(t *testing.T) {
 		}
 	})
 
-	t.Run("RP-34_store_error_counting_the_attempt_stops_the_step_without_applying", func(t *testing.T) {
+	t.Run("RP-39_store_error_counting_the_attempt_stops_the_step_without_applying", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
 		run := h.startOwner("a1")
@@ -176,7 +176,7 @@ func TestPersistedEventFailures(t *testing.T) {
 		h.until(h.runIn(run.ID, model.RunWorking))
 	})
 
-	t.Run("RP-35_a_stop_by_ctx_while_applying_gives_the_counted_attempt_back", func(t *testing.T) {
+	t.Run("RP-40_a_stop_by_ctx_while_applying_gives_the_counted_attempt_back", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
 		run := h.startOwner("a1")
@@ -194,7 +194,7 @@ func TestPersistedEventFailures(t *testing.T) {
 		}
 	})
 
-	t.Run("RP-35_a_stop_of_an_idle_loop_counts_no_attempt", func(t *testing.T) {
+	t.Run("RP-40_a_stop_of_an_idle_loop_counts_no_attempt", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
 		h.until(func() bool { return true })

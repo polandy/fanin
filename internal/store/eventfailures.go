@@ -6,7 +6,7 @@ import (
 )
 
 // BumpEventAttempt counts one more attempt to apply the event seq of project in its own committed transaction,
-// before the scheduler applies it, and returns the attempts so far including this one (SCENARIOS RP-32). It sends
+// before the scheduler applies it, and returns the attempts so far including this one (SCENARIOS RP-37). It sends
 // no change signal: the scheduler's own write must not wake it.
 func (s *Store) BumpEventAttempt(ctx context.Context, project string, seq int64) (int, error) {
 	if project == "" || seq <= 0 {
@@ -25,7 +25,7 @@ func (s *Store) BumpEventAttempt(ctx context.Context, project string, seq int64)
 	return attempts, nil
 }
 
-// RecordEventError stores why the last attempt at event seq failed (SCENARIOS RP-32).
+// RecordEventError stores why the last attempt at event seq failed (SCENARIOS RP-37).
 func (s *Store) RecordEventError(ctx context.Context, seq int64, cause string) error {
 	_, err := s.exec(ctx, "RecordEventError", `UPDATE event_failures SET last_error = ? WHERE seq = ?`, cause, seq)
 	if err != nil {
@@ -35,7 +35,7 @@ func (s *Store) RecordEventError(ctx context.Context, seq int64, cause string) e
 }
 
 // ReleaseEventAttempt gives back one attempt counted for event seq that never ran to a verdict, as a stop or a drain
-// hold leaves it (SCENARIOS RP-35). The row goes with its last attempt.
+// hold leaves it (SCENARIOS RP-40). The row goes with its last attempt.
 func (s *Store) ReleaseEventAttempt(ctx context.Context, seq int64) error {
 	_, err := s.exec(ctx, "ReleaseEventAttempt", `UPDATE event_failures SET attempts = attempts - 1 WHERE seq = ?`, seq)
 	if err == nil {

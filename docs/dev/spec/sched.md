@@ -49,13 +49,13 @@ timer) is repaired then, not at the next `ReconcileEvery` (RP-15). Only an unrea
   `event_quarantined` event naming its seq, type, run and error is written with the project's cursor past it, the
   owner gets the same text as a note (`notified` or `notify_failed`), and `sched: event quarantined` is logged.
   The project's later events then move. A stop by ctx counts no failure.
-- **Persisted attempts (RP-32..34).** The count lives in `event_failures` (`seq`, `project`, `attempts`,
+- **Persisted attempts (RP-37..39).** The count lives in `event_failures` (`seq`, `project`, `attempts`,
   `last_error`), not in memory. Before it applies an event the scheduler commits `attempts + 1` in its own
   transaction (no signal), so a crash during the apply counts; if that write fails the step fails and the event is
   not applied. The save of the project cursor past an applied event deletes its row in the same transaction (no write of its own per event); a failure stores its error. At the `EventAttempts`-th failure,
   or on a start that finds more than `EventAttempts` attempts counted (every earlier one crashed), the event is
   quarantined and its row deleted in the same transaction. A stop by ctx or a drain hold gives its counted attempt
-  back (RP-35): such an event never failed, so neither a hold retried every step nor a graceful shutdown consumes
+  back (RP-40): such an event never failed, so neither a hold retried every step nor a graceful shutdown consumes
   quarantine attempts.
 
 ## Slots (C-SLOTS)
@@ -1273,6 +1273,23 @@ pruned or long log changes no decision:
 An unknown task has no facts, as its log has no events. A known task without a row is an error wrapping
 `store.ErrNotFound`, never a default decision (GH-63): no verdict, nudge count, round or late PR is guessed.
 
+The handover and the restart read no event log either (RP-32 to RP-36). Their task facts live in the same row,
+their run facts in the run's `runs` row (`store.RunDecisionFacts`):
+
+| Fact | From | Read by |
+|---|---|---|
+| the newest result or gate retry (`asked_seq`) | `result_reported`, `gate_retried` | `readCutOff`: a gate read cut off when it is newer than `verdict_seq` |
+| the newest go (`go_seq`) | `owner_go` | `goWhileDown`: applied when newer than `verdict_seq` and not past the event cursor (MG-12) |
+| the merged head, the hook starts since it and the last hook event with its detail (`merged_head`, `hook_starts`, `hook_status`, `hook_detail`; reset by `merged`) | `merged`, `hook_started`, `hook_finished`, `hook_failed` | `resumePostMerge` (RP-24, RP-26) |
+| the running and the last failed verify step (`verify_step`, `failed_step`, `failed_outcome`; cleared by a pass) | verify `progress` notes | the handover's last failing step |
+| the newest `store.RunErrorsKept` (5) run errors (`run_errors`, JSON) | `run_state` with a `model.RunErrorDetails` prefix | the handover's last errors |
+| per run: the newest result and run state (`result_seq`, `state_seq`) and the newest progress detail (`progress`) | `result_reported`, `run_state`, `progress` | `resumeResult`, the handover's state |
+| per run: the newest verify outcome (`verify_outcome`) | verify `progress` notes | `verifyPassed`, the Stop judge (AW-56) |
+
+Migration 0071 backfilled them once from the events; a restart on backfilled columns resumes as before (RP-33).
+A progress event whose verify attrs are invalid is refused with `model.ErrInvalidAttrs` (EA-11). A run without a
+row is `store.ErrNotFound`.
+
 A stop by ctx writes nothing, so the row keeps what was in flight. After the run resume, `Run` loads the rows of
 the open tasks of scheduled projects and re-derives each task from the store and the forge:
 
@@ -1295,7 +1312,7 @@ the open tasks of scheduled projects and re-derives each task from the store and
   clears the review worktree and runs the review again at once; a head whose review was posted is not reviewed
   again. The failed runs counted on the head stay counted, so the cap hands the
   task to the owner on the same run as without the restart.
-- `post_merge`: the task's events after its last `merged` decide. A `hook_finished` ends the task `merged #<n>`,
+- `post_merge`: the hook facts since the task's last `merged` decide. A `hook_finished` ends the task `merged #<n>`,
   a `hook_failed` ends it `ERROR #<n>: <hook_failed detail>`. A `hook_started` without an end applies the hook's result file
   once when it has one (RP-24). Without one it is a hook cut off by the stop. With `hook.retry` true (the default),
   one `hook_started` since the `merged` and the merged head recorded on the `merged` event, the stale merge lock is

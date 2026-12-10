@@ -355,7 +355,7 @@ func TestCrashOrder(t *testing.T) {
 					continue
 				}
 				for _, mode := range replayModes {
-					// RP-34 covers a failed counter write; its fault replay only adds run time
+					// RP-39 covers a failed counter write; its fault replay only adds run time
 					if mode.name == "fault" && writes[n-1] == "BumpEventAttempt" {
 						continue
 					}

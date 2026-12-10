@@ -218,24 +218,57 @@ again, no second worker is started, no second run exists.
 - Source: arch review E14. Test: `internal/store/loopfacts_test.go`. Mark: NEW.
 
 **RP-32**
+- Given: a task whose events set its timer, handover and restart facts (newest result or gate retry, newest owner go,
+  merged head and post-merge hook state, verify step and last failed step, newest run errors) and its runs' facts
+  (newest result, run state, progress and verify outcome), then a loop state drop and a fanind restart.
+- Then: `Store.DecisionFacts` and `Store.RunDecisionFacts` answer the facts the event log gives, from the `task_loop` and
+  `runs` rows.
+- Source: arch review E14. Test: `internal/store/restartfacts_test.go`. Mark: NEW.
+
+**RP-33**
+- Given: a store from before migration 0071 with a task's and its runs' events.
+- Then: the migration backfills those facts from the events once, so a restart resumes exactly as before; a task
+  without events keeps empty facts.
+- Source: arch review E14. Test: `internal/store/restartfacts_test.go`. Mark: NEW.
+
+**RP-34**
+- Given: an unknown run, a task without a `task_loop` row, a broken `run_errors` JSON, or a verify progress event with
+  both a step and an outcome or an unknown outcome.
+- Then: `ErrNotFound`, `ErrNotFound`, `ErrCorrupt` (an error onto it fails its transaction), and the append fails
+  with `model.ErrInvalidAttrs`; never a default fact.
+- Source: arch review E14. Test: `internal/store/restartfacts_test.go`. Mark: NEW.
+
+**RP-35**
+- Given: a task's facts are stored and its event log is gone.
+- Then: the gate-read cut-off, the go while down, the result resume, the post-merge hook resume and the handover
+  decide from `task_loop` and `runs`; none reads `Store.Events`.
+- Source: arch review E14. Test: `internal/sched/restartfacts_test.go`. Mark: NEW.
+
+**RP-36**
+- Given: a task without a `task_loop` row.
+- Then: the gate-read cut-off, the go while down, the post-merge hook resume and the handover fail with
+  `store.ErrNotFound`, never a default decision.
+- Source: arch review E14. Test: `internal/sched/restartfacts_test.go`. Mark: NEW.
+
+**RP-37**
 - Given: a stalled run and its progress event, applied by a fanind that crashes while applying it, five times.
 - Then: each start counted its attempt in `event_failures` before the apply, so the sixth start quarantines the event
   (`event_quarantined`) without applying it, deletes the row and moves the cursor past it; the in-memory counter is gone.
 - Source: arch review E38. Test: `internal/sched/event_failures_test.go`, `internal/store/eventfailures_test.go`. Mark: NEW.
 
-**RP-33**
+**RP-38**
 - Given: an event whose apply crashed fewer than `EventAttempts` times, then succeeds.
 - Then: its `event_failures` row is deleted with the save of the cursor past it and no `event_quarantined` event is written.
 - Source: arch review E38. Test: `internal/sched/event_failures_test.go`, `internal/store/eventfailures_test.go`. Mark: NEW.
 
-**RP-34**
+**RP-39**
 - Given: the store refuses the write that counts an event's attempt.
 - Then: the step fails and holds the project without applying the event (no apply without a counted attempt); once the
   store writes again, the event is applied.
 - Source: arch review E38. Test: `internal/sched/event_failures_test.go`. Mark: NEW.
 
-**RP-35**
+**RP-40**
 - Given: an event whose apply is cut short by a stop of ctx (or held by a drain, `drain.ErrDraining`).
 - Then: the attempt counted before the apply is given back, so `event_failures` holds no more attempts than before and
   repeated holds or graceful shutdowns never quarantine an event that did not fail.
-- Source: PR review of RP-32..34. Test: `internal/sched/event_failures_test.go`, `internal/store/eventfailures_test.go`. Mark: NEW.
+- Source: PR review of RP-37..34. Test: `internal/sched/event_failures_test.go`, `internal/store/eventfailures_test.go`. Mark: NEW.

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
@@ -91,20 +92,19 @@ func (t *Tx) SetLoopState(ctx context.Context, l LoopState) error {
 
 // DropLoopState deletes the loop state of task and keeps its facts in a fresh row; a task without one is fine.
 func (t *Tx) DropLoopState(ctx context.Context, task model.TaskID) error {
-	var (
-		seq, at, rounds      int64
-		detail, nudges, runs string
-	)
-	err := t.tx.QueryRowContext(ctx, `DELETE FROM task_loop WHERE task_id = ?
-		RETURNING verdict_seq, verdict_detail, verdict_at, review_rounds, nudges, reported_runs`, task).Scan(
-		&seq, &detail, &at, &rounds, &nudges, &runs)
+	vals := make([]any, len(factColumns))
+	ptrs := make([]any, len(factColumns))
+	for i := range vals {
+		ptrs[i] = &vals[i]
+	}
+	cols := strings.Join(factColumns, ", ")
+	err := t.tx.QueryRowContext(ctx, `DELETE FROM task_loop WHERE task_id = ? RETURNING `+cols, task).Scan(ptrs...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err == nil {
-		_, err = t.tx.ExecContext(ctx, `INSERT INTO task_loop (task_id, updated_at, verdict_seq, verdict_detail,
-			verdict_at, review_rounds, nudges, reported_runs) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			task, toDB(t.now), seq, detail, at, rounds, nudges, runs)
+		_, err = t.tx.ExecContext(ctx, `INSERT INTO task_loop (task_id, updated_at, `+cols+`) VALUES (?, ?`+
+			strings.Repeat(", ?", len(factColumns))+`)`, append([]any{task, toDB(t.now)}, vals...)...)
 	}
 	if err != nil {
 		return fmt.Errorf("store: drop the loop state of task %s: %w", task, err)

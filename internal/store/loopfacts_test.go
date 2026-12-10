@@ -118,7 +118,7 @@ func TestDecisionFacts(t *testing.T) {
 		if want.VerdictDetail != "green #7: second" || want.ReviewRounds != 2 || len(want.Reported) != 1 {
 			t.Fatalf("the fixture lost its facts: %+v", want)
 		}
-		if diff := cmp.Diff(want, decisionFacts(t, s, holderA)); diff != "" {
+		if diff := cmp.Diff(restartFactsFromEvents(t, s, holderA), decisionFacts(t, s, holderA)); diff != "" {
 			t.Errorf("DecisionFacts after a drop and a reopen (-want +got):\n%s", diff)
 		}
 		if got := loopStates(t, s); len(got) != 0 {
@@ -153,7 +153,7 @@ func TestDecisionFacts(t *testing.T) {
 		}
 		closeOnCleanup(t, s)
 		for _, id := range []model.TaskID{holderA, holderB} {
-			if diff := cmp.Diff(factsFromEvents(t, s, id), decisionFacts(t, s, id)); diff != "" {
+			if diff := cmp.Diff(restartFactsFromEvents(t, s, id), decisionFacts(t, s, id)); diff != "" {
 				t.Errorf("DecisionFacts(%s) after the backfill (-want +got):\n%s", id, diff)
 			}
 		}
