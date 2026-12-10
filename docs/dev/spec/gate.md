@@ -1,7 +1,7 @@
 # Gate spec
 
 `internal/gate` reads a PR from its forge and answers GREEN, PENDING or RED with reasons, or an error. It decides
-nudges, readies and waits, never the merge: the forge's branch protection merges (concept D4). An unreadable
+nudges, readies and waits, never the merge: fanin merges through `Deps.Merger` ([ADR-0014](../adr/0014-fanin-merges-green-prs-itself.md)). An unreadable
 answer is an error wrapping `gate.ErrUnreadable`, never a verdict (SCENARIOS FP-6).
 
 ## Reads

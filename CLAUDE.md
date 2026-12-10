@@ -13,7 +13,8 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
 - `make ci` is green before every push (a worker's push hook runs the verify steps and denies a red push).
   The review is fanind's, on each green PR head, by a fresh agent. Before the first push the author may run
   `/pr-review local diff, no PR yet`; the skill forks into its own context, so it is never an inline review.
-- Merge only on the owner's explicit go for that PR: squash, hand-written Conventional Commit subject
+- This repository's own PRs merge only on the owner's explicit go; the product merges green PRs by itself
+  (ADR-0014). Merge: squash, hand-written Conventional Commit subject
   (feat|fix|docs|chore|refactor|test|ci), no attribution lines.
 - Specs and ADRs ship with their code. ADRs only for a real tradeoff: `docs/dev/adr/NNNN-slug.md`
   (check the next free number on origin/main).
