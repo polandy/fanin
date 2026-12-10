@@ -291,6 +291,9 @@ func (s *Server) projectSection(ctx context.Context, snap *wire.Snapshot, f snap
 	if err != nil {
 		return err
 	}
+	if err := s.boardVerify(ctx, snap.Board); err != nil {
+		return err
+	}
 	for i := range snap.ProjectInfo {
 		snap.ProjectInfo[i].SlotsNote = slotsNote(snap.ProjectInfo[i], snap.Tasks)
 	}

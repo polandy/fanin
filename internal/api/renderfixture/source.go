@@ -238,3 +238,20 @@ func (s *source) DeployDrain(context.Context) (store.DeployDrain, bool, error) {
 func (s *source) TaskFile(_ context.Context, id model.TaskID) (model.TaskFile, error) {
 	return model.TaskFile{}, fmt.Errorf("%w: result file of task %q", store.ErrNotFound, id)
 }
+
+// The fixture records no verify runs.
+func (s *source) VerifyRunsByProject(context.Context, string, int) ([]model.VerifyRun, error) {
+	return nil, nil
+}
+
+func (s *source) VerifyRunsByTask(context.Context, model.TaskID, int) ([]model.VerifyRun, error) {
+	return nil, nil
+}
+
+func (s *source) VerifyRunsByFeature(context.Context, string, string, int) ([]model.VerifyRun, error) {
+	return nil, nil
+}
+
+func (s *source) VerifyRunsByRun(context.Context, model.RunID, int) ([]model.VerifyRun, error) {
+	return nil, nil
+}
