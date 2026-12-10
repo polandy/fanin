@@ -195,6 +195,12 @@ that writes a project's verify skill) and the verify run call it before the agen
   tool that globs the tree (markdownlint `**/*.md`, a line-length check) can see a provisioned skill, and it never
   lands in a PR (VF-19). The verify run removes its directory with its worktree; a task run's directory stays
   beside its worktree (a few kilobytes) and is rewritten by the next run. A project's own `verify_run.skill` still lives in the worktree.
+- **Legacy copies (VF-58).** Worktrees provisioned before #542 hold `.claude/skills/<name>/` (git-excluded). Before each
+  start of a run with a worktree the scheduler calls `skills.RemoveLegacy`: for each embedded skill name it removes the
+  directory only when git does not track it and it holds just the embedded `SKILL.md`; a tracked or edited one is kept
+  and logged. It then drops fanin's `/.claude/skills/<name>/` lines from the repository's `info/exclude` (found with
+  `git rev-parse --git-path info/exclude`), keeping the line of an edited untracked copy. A failure is logged and the
+  run starts anyway.
 - **Writes.** The skill file is written atomically (`internal/atomicfile`).
 - **Failure.** Any failure is an error matching `skills.ErrProvision`, naming the path and the cause, and the run
   does not start (VF-20).

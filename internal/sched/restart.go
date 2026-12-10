@@ -213,6 +213,8 @@ func (s *Scheduler) resumeLoop(ctx context.Context, tasks []model.Task, armed []
 		switch t.State {
 		case model.TaskRunning:
 			err = s.resumeResult(ctx, p, t)
+		case model.TaskNeedsOwner:
+			err = s.resumeBlocked(ctx, p, t)
 		case model.TaskGating:
 			err = s.resumeGating(ctx, p, t, l, armed)
 		case model.TaskPostMerge:

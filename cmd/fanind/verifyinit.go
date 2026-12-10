@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/intake"
@@ -45,4 +46,9 @@ type skillProvisioner struct{ runner runtime.Runner }
 
 func (p skillProvisioner) Provision(_ context.Context, worktree string, names ...string) (string, error) {
 	return skills.Provision(worktree, names...)
+}
+
+// RemoveLegacy clears fanin's old in-worktree skill copies through the runner (VF-58).
+func (p skillProvisioner) RemoveLegacy(ctx context.Context, log *slog.Logger, worktree string) error {
+	return skills.RemoveLegacy(ctx, p.runner, log, worktree)
 }
