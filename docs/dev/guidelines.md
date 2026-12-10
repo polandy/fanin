@@ -147,9 +147,11 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
   hand next to the code (`fake_test.go`, shared fakes in `internal/<pkg>/testutil`).
 - Table-driven tests with `t.Run(name, …)`. Test names cite their scenario: `TestGate/GH-2_review_older_than_head`.
 - `go test -race` in the mirror, plus a plain `-count=1 -shuffle=on` pass.
-- Coverage: no global gate. `internal/gate`, `internal/sched`, `internal/store` and `internal/hook` must be at
-  least 90 % lines (see Conflicts 9). `make coverage` allows `COVERAGE_HEADROOM` (1.0 point, in the Makefile) below
-  that, so a run that measures 89.3 to 89.9 % does not turn a PR red; a package under 89 % fails.
+- Coverage: no global gate. Each gated package has its own floor in `quality/coverage.txt` (`<pkg> <percent>`
+  lines): gate, sched, store, hook, permission, report, owner, review and watchdog. A floor is the value `make
+  coverage` measured, truncated to one decimal. A package below its floor fails; one more than 1.0 point above it
+  prints a hint to raise the floor (no failure). Floors only rise: a PR may raise a line, never lower one, and a new
+  gated package starts at its measured value.
 
 ### Lint
 
@@ -182,7 +184,7 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
 | 6 | Open-PR limit: 1 (JIT-Pack), 1 per session (glissando), 2 (Stella) | One open feature PR per worker; the orchestrator's slot count bounds the total |
 | 7 | Spec-only PRs and "ADR before" (framehive, honeycomb) vs same PR / ADR only for a tradeoff (skipper, JIT-Pack) | Specs and ADRs ship with their code. Exception: step-0 style design docs in `docs/dev/` may land alone because they are inputs, not decisions on code |
 | 8 | File size: 300 / 350 / 400 / 800 with a ratchet / none | Soft cap of 400 lines per `.go` file (tests excluded), checked by `scripts/check-file-size.sh` with a shrinking exception list |
-| 9 | Coverage: 95/90 (honeycomb), 75/90 (JIT-Pack), ≥90 + mutation (framehive), none (skipper, glissando) | No global gate; ≥90 % lines for gate, sched, store and hook, enforced in the mirror. Mutation testing is not adopted for now |
+| 9 | Coverage: 95/90 (honeycomb), 75/90 (JIT-Pack), ≥90 + mutation (framehive), none (skipper, glissando) | No global gate; per-package floors in `quality/coverage.txt` (measured values), enforced in the mirror. Mutation testing is not adopted for now |
 | 10 | Docs: `docs/user` + `docs/dev` (5 repos) vs flat `docs/` + `dev-docs/` (JIT-Pack); ADR naming `NNNN-slug` vs `ADR-NNN_Title` vs a decision log | `docs/user` + `docs/dev`, ADRs at `docs/dev/adr/NNNN-slug.md` (owner global rule) |
 | 11 | Trailers judged per commit (framehive) vs per PR (honeycomb) | No spec trailers. The PR body names the scenario IDs it covers; a check fails on an unknown ID |
 | 12 | Mocks: none (glissando, JIT-Pack) vs framework mocks allowed (honeycomb PHP) | Hand-written fakes only |
@@ -270,7 +272,7 @@ vendor-check:    ; go mod tidy && go mod vendor && git diff --exit-code -- go.mo
 test:            ; go test -race -coverprofile=cover.out $(GO_PKGS)
 test-shuffle:    ; scripts/check-test-time.sh 120 75 go test -race -count=1 -shuffle=on -timeout=120s $(SHUFFLE_PKGS)   # then SHARDED_PKGS in shards
 check-test-shards: ; for p in $(SHARDED_PKGS); do scripts/test-shards.sh check $$p $(SHUFFLE_SHARDS); done
-coverage:        ; scripts/check-coverage.sh cover.out 90 internal/gate internal/sched internal/store internal/hook
+coverage:        ; scripts/check-coverage.sh cover.out quality/coverage.txt
 lint:            ; golangci-lint config verify && golangci-lint run
 vuln:            ; govulncheck $(GO_PKGS)
 schema-check:    ; go run ./internal/config/cmd/schemacheck config/examples   # every example config validates
