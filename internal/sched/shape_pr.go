@@ -286,8 +286,8 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 		if done, err := s.acceptedReview(ctx, p, run, pr, res); done || err != nil {
 			return err
 		}
-		if s.arbiterRules(run.TaskID) {
-			return s.awaitArbiter(ctx, p, run, pr)
+		if held, err := s.awaitArbiter(ctx, p, run, pr); held || err != nil {
+			return err
 		}
 		if cur.Budget.ReviewNudges >= ReviewNudges {
 			return s.nudgesSpent(ctx, p, run, pr, paused, cur.Budget.ReviewNudges)
