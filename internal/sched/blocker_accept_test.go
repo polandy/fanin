@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -10,12 +11,17 @@ import (
 
 	"github.com/polandy/fanin/internal/arbiter"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/store"
 )
 
 var errStatusDown = errors.New("forge: post status: 502 bad gateway")
+
+// tasteReason is the reason of an arbiter ruling that sends a blocker to the owner.
+const tasteReason = "naming is taste"
 
 func (r *fakeReviewer) Accept(_ context.Context, _ config.Project, pr int, head string) error {
 	r.mu.Lock()
@@ -159,7 +165,7 @@ func TestBlockerOwnerAccept(t *testing.T) {
 
 	t.Run("OC-50_an_accepted_arbiter_park_is_not_sent_to_the_arbiter_again", func(t *testing.T) {
 		ar := &fakeArbiter{rulings: []arbiter.Result{ruled(false,
-			arbiter.Ruling{ID: "B1", Verdict: arbiter.VerdictOwnerDecision, Reason: "naming is taste"})}}
+			arbiter.Ruling{ID: "B1", Verdict: arbiter.VerdictOwnerDecision, Reason: tasteReason})}}
 		r := arbiterRig(t, "decide", ar, []model.Blocker{openBlocker("B1", model.BlockerMustFix)})
 		rv := r.reviewer.(*fakeReviewer)
 		r.withOwner()
@@ -182,5 +188,64 @@ func TestBlockerOwnerAccept(t *testing.T) {
 		if d := cmp.Diff([]string{"h3"}, rv.accepted()); d != "" {
 			t.Errorf("accepted heads (-want +got):\n%s", d)
 		}
+	})
+
+	t.Run("OC-50_a_review_in_dispute_is_not_nudged_while_the_arbiter_rules_so_the_park_keeps_a_reported_run", func(t *testing.T) {
+		ar := &fakeArbiter{rulings: []arbiter.Result{ruled(false,
+			arbiter.Ruling{ID: "B1", Verdict: arbiter.VerdictOwnerDecision, Reason: tasteReason})},
+			wait: make(chan struct{})}
+		r := arbiterRig(t, "decide", ar, []model.Blocker{openBlocker("B1", model.BlockerMustFix)})
+		r.withOwner()
+		r.start()
+		run := r.startPR("a1", "")
+		r.blockerRound(run, 1)
+		r.blockerRound(run, 2)
+		nudges := func() int { return len(r.rt.sent(run.Worker.Agent)) }
+		before := nudges()
+		r.f.answer(noReviewPR("h3"))
+		r.report(run, donePR)
+		polling := func() bool {
+			timers, err := r.st.ArmedTimers(r.t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			return slices.ContainsFunc(timers, func(tm store.Timer) bool {
+				return tm.TaskID == "a1" && tm.Kind == gate.TimerPoll
+			})
+		}
+		r.untilOff(func() bool { return nudges() > before || polling() })
+		if n := nudges(); n != before {
+			t.Fatalf("nudges = %d, want the %d of the rounds before: the arbiter's ruling decides the third", n, before)
+		}
+		close(ar.wait)
+		r.until(r.taskIn("a1", model.TaskPaused))
+		if got := r.run(run.ID).State; got != model.RunReported {
+			t.Errorf("parked run = %s, want it kept %s", got, model.RunReported)
+		}
+		answer(t, r.questions.(*owner.Service), "a1", r.openQuestion("a1"), "2")
+		r.until(r.taskIn("a1", model.TaskDone))
+	})
+
+	t.Run("OC-50_a_late_paused_event_asks_no_stuck_question_for_a_park_the_owner_already_answered", func(t *testing.T) {
+		r, _, _ := decisionPark(t)
+		parked, err := r.st.LastTaskEvent(t.Context(), "a1", model.EventTaskState)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var asked []model.OwnerQuestion
+		r.onLoop(func(ctx context.Context) {
+			answer(t, r.questions.(*owner.Service), "a1", r.openQuestion("a1"), "2")
+			if err = r.s.onStoreEvent(ctx, parked); err != nil {
+				return
+			}
+			asked, err = r.st.TaskQuestions(ctx, "a1")
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(asked) != 1 {
+			t.Errorf("questions = %d, want only the blocker question: its answer is handled next", len(asked))
+		}
+		r.until(r.taskIn("a1", model.TaskDone))
 	})
 }
