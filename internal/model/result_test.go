@@ -2,6 +2,7 @@ package model_test
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -171,6 +172,37 @@ func TestResultFile(t *testing.T) {
 		{"file_on_another_kind", model.Result{Kind: model.ResultNothing, Text: "x", File: htmlName}, false},
 	} {
 		t.Run("AF-1_"+c.name, func(t *testing.T) {
+			if err := c.res.Normalize().Validate(); (err == nil) != c.ok {
+				t.Errorf("Validate = %v, want ok=%v", err, c.ok)
+			}
+		})
+	}
+}
+
+func TestResultAttachments(t *testing.T) {
+	att := func(name string, size int) model.Attachment { return model.Attachment{Name: name, Data: make([]byte, size)} }
+	many := make([]model.Attachment, model.MaxAttachments+1)
+	for i := range many {
+		many[i] = att(fmt.Sprintf("p%d.png", i), 1)
+	}
+	pr := func(a ...model.Attachment) model.Result {
+		return model.Result{Kind: model.ResultDonePR, PR: 1, Attachments: a}
+	}
+	for _, c := range []struct {
+		name string
+		res  model.Result
+		ok   bool
+	}{
+		{"html_and_png", pr(att("mock.html", 3), att("shot.png", 3)), true},
+		{"on_pushed", model.Result{Kind: model.ResultPushed, Branch: "b", Attachments: []model.Attachment{att("a.html", 1)}}, true},
+		{"too_big", pr(att("mock.html", model.MaxResultFileBytes+1)), false},
+		{"too_many", pr(many...), false},
+		{"unknown_extension", pr(att("a.pdf", 1)), false},
+		{"path_in_name", pr(att("../a.html", 1)), false},
+		{"duplicate", pr(att("a.html", 1), att("a.html", 1)), false},
+		{"on_nothing", model.Result{Kind: model.ResultNothing, Text: "x", Attachments: []model.Attachment{att("a.html", 1)}}, false},
+	} {
+		t.Run("AF-5_"+c.name, func(t *testing.T) {
 			if err := c.res.Normalize().Validate(); (err == nil) != c.ok {
 				t.Errorf("Validate = %v, want ok=%v", err, c.ok)
 			}
