@@ -38,57 +38,9 @@ func (rt Route) bodyLimit() int64 {
 // ErrNoOwnerToken is returned by New when no owner token is configured.
 var ErrNoOwnerToken = errors.New("api: no owner token")
 
-// Source is what the API reads: the store, or a fake in tests.
+// Source is what the GET routes, the snapshot and the event stream read: the store's Reader, or a fake in tests.
 type Source interface {
-	OpenTasks(ctx context.Context) ([]model.Task, error)
-	// Task reads one task in any state; a missing one is store.ErrNotFound.
-	Task(ctx context.Context, id model.TaskID) (model.Task, error)
-	Runs(ctx context.Context, task model.TaskID) ([]model.Run, error)
-	OpenQuestions(ctx context.Context) ([]model.OwnerQuestion, error)
-	// Question reads one owner question, open or closed; a missing one is store.ErrNotFound.
-	Question(ctx context.Context, id string) (model.OwnerQuestion, error)
-	// TaskQuestions returns every question of a task, open or answered, oldest first.
-	TaskQuestions(ctx context.Context, task model.TaskID) ([]model.OwnerQuestion, error)
-	// TaskFile reads the result file of a task; a task without one is store.ErrNotFound.
-	TaskFile(ctx context.Context, id model.TaskID) (model.TaskFile, error)
-	// TaskAttachments lists the attachments of a task by name, without bodies.
-	TaskAttachments(ctx context.Context, id model.TaskID) ([]model.TaskAttachment, error)
-	// TaskAttachment reads one attachment of a task; a missing one is store.ErrNotFound.
-	TaskAttachment(ctx context.Context, id model.TaskID, name string) (model.TaskAttachment, error)
-	// DoneSince returns the newest limit done tasks finished since, oldest first, and how many done ones it leaves out.
-	DoneSince(ctx context.Context, since time.Time, limit int) ([]model.Task, int, error)
-	// DoneIDsOf returns the tasks of ids that are done, in one read.
-	DoneIDsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]bool, error)
-	// LatestVerdictsOf returns the newest gate verdict event of each task of ids in one read; a task without one is absent.
-	LatestVerdictsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]model.Event, error)
-	AllHolds(ctx context.Context) ([]model.Hold, error)
-	Locks(ctx context.Context) ([]model.Lock, error)
-	LatestEvents(ctx context.Context) ([]model.Event, error)
-	Events(ctx context.Context, task model.TaskID) ([]model.Event, error)
-	// TaskEdits reads the edits of a never-started task, oldest first (SCENARIOS IN-7).
-	TaskEdits(ctx context.Context, task model.TaskID) ([]model.TaskEdit, error)
-	// NudgeCounts counts the worker_nudged events of each run of task by nudge template.
-	NudgeCounts(ctx context.Context, task model.TaskID) (map[model.RunID]map[string]int, error)
-	// TokenTotals sums the token ledger per project, task shape, model and phase.
-	TokenTotals(ctx context.Context) ([]model.TokenTotal, error)
-	// TaskTokens returns the newest tasks' tokens per model with their quality record, at most limit of them.
-	TaskTokens(ctx context.Context, limit int) ([]model.TaskTokens, error)
-	// Pauses lists the projects with a pause requested or in force, with their start and deadline (SCENARIOS UI-6, FP-16).
-	Pauses(ctx context.Context) ([]store.Pause, error)
-	// Leases returns the daemon-owned activities in flight, oldest first (SCENARIOS DP-6).
-	Leases(ctx context.Context) ([]store.Lease, error)
-	// DeployDrain reads the deploy drain; on is false when none holds (SCENARIOS DP-19).
-	DeployDrain(ctx context.Context) (d store.DeployDrain, on bool, err error)
-	// RunsOf reads the runs of all the tasks by number in one read; a task without runs is absent.
-	RunsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID][]model.Run, error)
-	// NudgeCountsOf is NudgeCounts for all the tasks in one read, keyed by run.
-	NudgeCountsOf(ctx context.Context, ids []model.TaskID) (map[model.RunID]map[string]int, error)
-	EventsAfter(ctx context.Context, seq int64, limit int) ([]model.Event, error)
-	// TaskEventsAfter is EventsAfter for the events of one task.
-	TaskEventsAfter(ctx context.Context, task model.TaskID, seq int64, limit int) ([]model.Event, error)
-	LastEventSeq(ctx context.Context) (int64, error)
-	// Changed returns a channel closed after the next committed change.
-	Changed() <-chan struct{}
+	store.Reader
 }
 
 // Fleet lists the worker hosts and their agents. A host it cannot read comes back with Warning set; an error means

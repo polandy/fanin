@@ -64,4 +64,17 @@ func TestTaskAttachments(t *testing.T) {
 			t.Errorf("TaskAttachments = %+v, %v; want none", names, err)
 		}
 	})
+
+	t.Run("AF-5_a_closed_store_is_an_error_not_an_empty_list", func(t *testing.T) {
+		s := fileRig(t)
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if names, err := s.TaskAttachments(ctx, "t1"); err == nil {
+			t.Errorf("TaskAttachments = %+v, nil; want an error", names)
+		}
+		if _, err := s.TaskAttachment(ctx, "t1", mockHTML); err == nil || errors.Is(err, ErrNotFound) {
+			t.Errorf("TaskAttachment err = %v, want a read error, not ErrNotFound", err)
+		}
+	})
 }
