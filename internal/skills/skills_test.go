@@ -264,3 +264,80 @@ func TestVF28OriginalsVendoredAndProvenanceNamesThem(t *testing.T) {
 		}
 	}
 }
+
+// see SCENARIOS VF-53: the embedded formal text holds the six rule groups.
+func TestVF53CreateFormalVerificationTextHoldsRuleGroups(t *testing.T) {
+	b, err := skills.Text(skills.CreateFormalVerification)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Join(strings.Fields(string(b)), " ")
+	for name, rule := range map[string]string{
+		"1 target: where a bug costs most": "where a bug costs most and tests reach least",
+		"1 target: concurrency":            "concurrency, retries, state machines, parsers, locks",
+		"2 tool: question picks it":        "The question picks the tool",
+		"2 tool: tla by default":           "TLA+/TLC model checking for event ordering",
+		"2 tool: code verifier":            "code-level verifier",
+		"2 tool: proof":                    "a proof where bounds are not enough",
+		"2 tool: generated input":          "generated-input testing of the real code",
+		"3 verify once in the real repo":   "Verify the property once in the real repo",
+		"4 output dir":                     ".claude/skills/formal-verify-<area>/",
+		"4 coverage format":                "docs/dev/spec/formal.md",
+		"4 coverage file":                  "coverage.md",
+		"4 detect a touched change":        "how to detect a touched verified change",
+		"4 one pinned command":             "ONE command with a pinned tool version",
+		"4 real bug vs modeling error":     "real bug or a modeling error",
+		"4 update the model":               "update the model for an intended change",
+		"5 prove the skill":                "PROVE the generated skill before hand-off",
+		"5 scratch change is caught":       "a scratch change that breaks the property in the real code must be caught",
+		"5 then dropped":                   "Then drop it",
+		"5 evidence on the PR":             "Attach the evidence to the PR",
+		"6 findings stay findings":         "Findings stay findings",
+		"6 counterexample steps":           "counterexample as a short step sequence in code terms",
+		"6 never weaken":                   "Never weaken the property or the model to pass",
+		"6 no product change":              "No product-code change unless asked",
+		"6 honest scope":                   "Honest scope",
+		"6 every element points to code":   "every model element points to code a reviewer can open",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if !strings.Contains(text, rule) {
+				t.Errorf("rule %q missing", rule)
+			}
+		})
+	}
+}
+
+// see SCENARIOS VF-53: Provision writes the formal skill and excludes it from git.
+func TestVF53ProvisionFormalVerificationSkill(t *testing.T) {
+	wt, excl := t.TempDir(), filepath.Join(t.TempDir(), "exclude")
+	rr := rtest.NewRecordingRunner(t)
+	excludeCall(rr, wt, excl)
+	if err := skills.Provision(context.Background(), rr, wt, skills.CreateVerify, skills.CreateFormalVerification); err != nil {
+		t.Fatal(err)
+	}
+	rr.Done()
+	want, _ := skills.Text(skills.CreateFormalVerification)
+	got, err := os.ReadFile(filepath.Join(wt, ".claude/skills/create-formal-verification-skill/SKILL.md"))
+	if err != nil || string(got) != string(want) {
+		t.Fatalf("skill file: err=%v, matches=%v", err, string(got) == string(want))
+	}
+	ex, _ := os.ReadFile(excl)
+	if string(ex) != "/.claude/skills/create-verify-skill/\n/.claude/skills/create-formal-verification-skill/\n" {
+		t.Errorf("exclude = %q", ex)
+	}
+}
+
+// see SCENARIOS VF-53: a failed write of the formal skill matches ErrProvision and names the path.
+func TestVF53ProvisionFormalVerificationFailure(t *testing.T) {
+	wt := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(wt, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rr := rtest.NewRecordingRunner(t)
+	excludeCall(rr, wt, filepath.Join(t.TempDir(), "exclude"))
+	err := skills.Provision(context.Background(), rr, wt, skills.CreateFormalVerification)
+	want := filepath.Join(wt, ".claude/skills/create-formal-verification-skill")
+	if !errors.Is(err, skills.ErrProvision) || !strings.Contains(err.Error(), want) {
+		t.Fatalf("err = %v, want path %s", err, want)
+	}
+}
