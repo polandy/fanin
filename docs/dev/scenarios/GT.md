@@ -84,3 +84,15 @@ These scenarios cover `gitea-gate.sh`, `gitea-pr.sh` and the dry-activate step.
   verdict, and is not remembered. A PR that is closed, aims at another base or conflicts is RED without a mirror
   run. An unreadable PR runs none.
 - Source: owner decision Q-26. Test: `internal/gate/mirror_test.go`, `cmd/fanind/mirror_test.go`. Mark: CHANGES (new).
+
+**GT-13**
+- Given: a project with `pre_go_check` and `pre_go_check_host`, and a PR waiting for the owner's go.
+- Then: fanind runs the check on the host over `ssh` (no local worktree) as `<pre_go_check> '<branch>' '<head sha>'`,
+  bounded by `pre_go_check_timeout` (default 30m). It records the exit code and the last lines of the output like the
+  local check. An unreachable host (ssh exit 255), a timeout and a non-zero exit are three distinct errors
+  (`ErrPreGoUnreachable`, `ErrPreGoTimeout`, `ErrPreGoFailed`), each asks the owner and never merges. The check must
+  print `FANIN_HEAD=<sha>` of the commit it checked; a missing line or another sha than the PR head is
+  `ErrPreGoStale`, the result is dropped and the owner is asked. No secret goes on the command line.
+- `fanin doctor` row `pre-go-host`: ok when `ssh <host> true` answers without a prompt; FAIL with the ssh error otherwise.
+- Source: owner task fanin-432. Test: `TestPreGoRemote` in `internal/hook` and `internal/sched`,
+  `TestDoctorPreGoHostGT13`, `internal/config` `GT-13_*`. Mark: CHANGES (new).

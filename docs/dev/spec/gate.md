@@ -215,6 +215,25 @@ reached while a required check was never posted, GH-20) or `series` (MG-30) or `
 (GH-17); `Cause` is the first of them. A RED with one cause has none. A `ci` RED with no other cause whose failed
 checks are all named by the project's active ci hold parks the task on that hold instead of a nudge (GH-49).
 
+## Pre-go check on another host (SCENARIOS GT-13)
+
+`pre_go_check_host` (an ssh destination from the project file, never hard-coded) moves the pre-go check
+(`hook.PreGo`, see [sched](sched.md#pre-go-check-gt-8)) off the daemon host: no fetch and no worktree, one call
+`ssh -o BatchMode=yes -o ConnectTimeout=15 <host> <pre_go_check> '<branch>' '<head sha>'` through `runtime.Runner`, with
+no extra environment, so no secret reaches the command line. The timeout is `pre_go_check_timeout`, else
+`hook.PreGoTimeout` (30m); the `pre_go` lease follows it. The causes stay apart, none of them merges and each asks the owner
+(fail closed):
+
+| Cause | Error | Detected by |
+| --- | --- | --- |
+| host unreachable | `ErrPreGoUnreachable` | ssh exit 255; the message carries the ssh error |
+| timeout | `ErrPreGoTimeout` | `runtime.ErrTimeout`; the message names the limit |
+| check failed | `ErrPreGoFailed` | any other non-zero exit; the message carries the exit code and the last 3 output lines |
+| stale | `ErrPreGoStale` | the stdout line `FANIN_HEAD=<sha>` is missing or not the PR head the scheduler passed |
+
+The `FANIN_HEAD=` line is removed from the output that ends the ready line. A PR head that changed while the check
+ran is gated again, so a result for an older head never stands. `fanin doctor` row `pre-go-host` runs `ssh <host> true`.
+
 ## Never merge a stale head (SCENARIOS MG-29, MG-30)
 
 fanin never merges a head that lacks the current base: it updates the branch and gates the new head again (CI and a
