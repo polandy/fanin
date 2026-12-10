@@ -14,6 +14,14 @@ import (
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/model"
+)
+
+const (
+	featBilling = "billing"
+	featLogin   = "login"
+	featSearch  = "search"
+	headLogin   = "2222222bbbb"
 )
 
 var viewT0 = time.Date(2026, 3, 4, 12, 0, 0, 0, time.UTC)
@@ -23,12 +31,12 @@ func viewProject() wire.VerifyProject {
 	return wire.VerifyProject{
 		Project: projAlpha, Configured: true, Skill: "verify-web", Base: "main", BaseSHA: "abc1234def",
 		Features: []wire.VerifyFeature{
-			{Name: "billing", Last: &wire.VerifyResult{Verdict: "pass", Head: "1111111aaaa", Run: "r3", At: at(3 * time.Hour)}},
-			{Name: "login", Last: &wire.VerifyResult{Verdict: "fail", Head: "2222222bbbb", Run: "r6", At: at(26 * time.Hour)}},
-			{Name: "search"},
+			{Name: featBilling, Last: &wire.VerifyResult{Verdict: string(model.VerifyPass), Head: "1111111aaaa", Run: "r3", At: at(3 * time.Hour)}},
+			{Name: featLogin, Last: &wire.VerifyResult{Verdict: string(model.VerifyFail), Head: headLogin, Run: "r6", At: at(26 * time.Hour)}},
+			{Name: featSearch},
 		},
-		Gaps:    &wire.VerifyGaps{NeverVerified: []string{"search"}, Unmapped: []string{"a.go", "b.go"}, UnmappedTotal: 2},
-		LastRun: &wire.VerifyRunInfo{Run: "r6", Task: "t1", PR: 7, Head: "2222222bbbb", Verdict: "fail", At: at(26 * time.Hour)},
+		Gaps:    &wire.VerifyGaps{NeverVerified: []string{featSearch}, Unmapped: []string{"a.go", "b.go"}, UnmappedTotal: 2},
+		LastRun: &wire.VerifyRunInfo{Run: "r6", Task: "t1", PR: 7, Head: headLogin, Verdict: string(model.VerifyFail), At: at(26 * time.Hour)},
 	}
 }
 
@@ -51,16 +59,16 @@ func viewTask(state string) wire.VerifyTask {
 	}
 	return wire.VerifyTask{
 		TaskID: "t1", Project: projAlpha, Configured: true, State: wire.VerifyStateVerified, Mode: wire.VerifyModeRun,
-		Run: "r6", PR: 7, Head: "2222222bbbb", MapSource: wire.VerifyMapBase, At: viewT0.Add(-26 * time.Hour), Verdict: "fail",
+		Run: "r6", PR: 7, Head: headLogin, MapSource: wire.VerifyMapBase, At: viewT0.Add(-26 * time.Hour), Verdict: string(model.VerifyFail),
 		Reasons: []string{"login form rejects a valid password"},
-		Touched: []string{"login", "billing"},
+		Touched: []string{featLogin, featBilling},
 		Driven: []wire.VerifyFeatureResult{
-			{Name: "login", Verdict: "fail", Reasons: []string{"500 on submit"}},
-			{Name: "billing", Verdict: "pass", Reasons: []string{}},
+			{Name: featLogin, Verdict: string(model.VerifyFail), Reasons: []string{"500 on submit"}},
+			{Name: featBilling, Verdict: string(model.VerifyPass), Reasons: []string{}},
 		},
 		Evidence: wire.VerifyEvidence{Files: []wire.EvidenceFile{
-			{Name: "login/shot.png", Kind: "screenshot", Feature: "login", URL: "/api/v1/verify/runs/r6/evidence/login/shot.png"},
-			{Name: "cli.txt", Kind: "terminal", Feature: "billing", URL: "/api/v1/verify/runs/r6/evidence/cli.txt"},
+			{Name: "login/shot.png", Kind: "screenshot", Feature: featLogin, URL: "/api/v1/verify/runs/r6/evidence/login/shot.png"},
+			{Name: "cli.txt", Kind: "terminal", Feature: featBilling, URL: "/api/v1/verify/runs/r6/evidence/cli.txt"},
 		}},
 	}
 }
@@ -81,8 +89,8 @@ func serveVerify(t *testing.T) string {
 		write(w, viewProject())
 	})
 	hist := map[string]wire.VerifyHistory{
-		"billing": viewHistory("billing", false, "pass", "pass"),
-		"login":   viewHistory("login", true, "pass", "pass", "fail"),
+		featBilling: viewHistory(featBilling, false, string(model.VerifyPass), string(model.VerifyPass)),
+		featLogin:   viewHistory(featLogin, true, string(model.VerifyPass), string(model.VerifyPass), string(model.VerifyFail)),
 	}
 	mux.HandleFunc("GET /api/v1/projects/{p}/verify/features/{name}/history", func(w http.ResponseWriter, r *http.Request) {
 		h, ok := hist[r.PathValue("name")]
@@ -90,6 +98,9 @@ func serveVerify(t *testing.T) string {
 			t.Errorf("history of %q with limit %q", r.PathValue("name"), r.URL.Query().Get("limit"))
 		}
 		write(w, h)
+	})
+	mux.HandleFunc("GET /api/v1/snapshot", func(w http.ResponseWriter, _ *http.Request) {
+		write(w, wire.Snapshot{Projects: []string{projAlpha, projGamma}})
 	})
 	mux.HandleFunc("GET /api/v1/tasks/{id}/verify", func(w http.ResponseWriter, r *http.Request) {
 		switch r.PathValue("id") {
@@ -158,15 +169,21 @@ func TestVF54VerifyStatus(t *testing.T) {
 		if diff := cmp.Diff(viewProject(), got.VerifyProject); diff != "" {
 			t.Errorf("project (-want +got):\n%s", diff)
 		}
-		if diff := cmp.Diff(viewHistory("login", true, "pass", "pass", "fail"), got.History["login"]); diff != "" {
+		if diff := cmp.Diff(viewHistory(featLogin, true, string(model.VerifyPass), string(model.VerifyPass), string(model.VerifyFail)), got.History[featLogin]); diff != "" {
 			t.Errorf("history (-want +got):\n%s", diff)
 		}
-		if _, ok := got.History["search"]; ok {
+		if _, ok := got.History[featSearch]; ok {
 			t.Errorf("a never-verified feature has no history call")
 		}
 	})
+	t.Run("no project reads every project", func(t *testing.T) {
+		code, out, _ := runVerifyView(t, "status")
+		if code != 0 || !strings.Contains(out, featBilling) || !strings.Contains(out, wire.VerifyNotConfigured) {
+			t.Errorf("exit %d, stdout %q", code, out)
+		}
+	})
 	t.Run("usage", func(t *testing.T) {
-		if code, _, _ := runVerifyView(t, "status"); code != 2 {
+		if code, _, _ := runVerifyView(t, "status", projAlpha, projGamma); code != 2 {
 			t.Errorf("exit %d, want usage", code)
 		}
 	})

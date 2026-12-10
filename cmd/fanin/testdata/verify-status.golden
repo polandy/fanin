@@ -1,0 +1,5 @@
+alpha (base main @ abc1234)
+billing  pass    1111111   3h  ....pp
+login    fail    2222222   1d  ...ppf  REGRESSION
+search   never   -          -  ......
+gaps: 1 never verified, 2 unmapped files
