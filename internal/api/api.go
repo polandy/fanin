@@ -113,6 +113,8 @@ type Config struct {
 	Milestones Milestones
 	// VerifyInit queues a project's verify setup task; without it POST /api/v1/projects/{p}/verify/init answers 500.
 	VerifyInit VerifyInit
+	// VerifyViews builds the verify read views; without it the verify GET routes answer 500 and the board has no summary.
+	VerifyViews VerifyViews
 	// Webhooks checks and maps signed deliveries; without it every webhook name is unknown.
 	Webhooks Webhooks
 	// Metrics serves GET /metrics; without it the route answers 500.

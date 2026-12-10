@@ -123,6 +123,35 @@ error and posts nothing (VU-7); a failed post leaves the row, a record of what t
 stored too; a docs-only or bootstrap head is stored as a `pass` without features or evidence dir (VU-9). An unreadable
 `verify.json` or manifest stores nothing. The row is a record only: the feature map never reads it.
 
+## Read views
+
+The read API shows the feature map and the runs of the record ([api](api.md#verify-read-views-scenarios-vu-10-to-vu-18)).
+`internal/verifyview` builds the views; git runs through `runtime.Runner` in the project's checkout, never in a worker
+worktree.
+
+- **Map.** The feature files are `.claude/skills/<verify_run.skill>/features/*.md` at `origin/<base>`, read with
+  `git ls-tree` and `git show` into `featuremap.Load`. No feature file, or an invalid one, is an error (the API
+  answers 500), never an empty map. A feature's detail comes from the `## User path` (text), `## Gotchas` and
+  `## Sub-features` (`- ` bullets) sections of its body, matched case-insensitively; a missing section is empty.
+- **Last result.** A feature's result is the newest pass or fail among the project's last 200 runs; a skipped result
+  was not driven and does not count. A feature without one is in `gaps.never_verified`.
+- **Gaps.** `gaps.unmapped` is `featuremap.Unmapped` over `git ls-tree -r --name-only` of the base commit (docs and
+  `verify-*` skill files never count), cut at 200 files with `unmapped_total` counting all. The tree is cached per
+  project by base commit (VU-18).
+- **Task view.** Of the task's newest row: the diff is `git diff --name-only <base_sha>...<head>`; `featuremap.Select`
+  gives the mode (`run`, `docs_only`, `bootstrap`) and the touched features. The map is the head's when the diff
+  changes a feature file (`map_source` `head`), else the base's. Reasons and manifest entries come from the evidence
+  directory; a removed one is `evidence.swept`. A task without a row is `never_verified`.
+- **History and regression.** A run is a regression when the feature failed in it and the next older driven result
+  of the feature passed. A skipped result is never one and is passed over when looking for the older result.
+- **Not configured.** A project without `verify_run` answers `configured: false` with a message, not an empty view.
+- **Failures.** An unreadable git, skill, store or evidence file is an error and a 5xx, never a verdict or an empty
+  list (VU-16).
+- **Evidence files.** Served only from the run's manifest by exact name: no path outside the attempt directory (read
+  through `os.Root`), size and sha256 checked against the manifest (a mismatch is 500). The type comes from the kind:
+  `text/plain` for a terminal capture, else png, jpg, txt, log and json by extension; the answer carries
+  `nosniff`, a sandbox CSP and `no-store` (VU-14, VU-15).
+
 ## Evidence
 
 Each attempt writes below `runs/<run>/evidence/<n>/`; earlier attempts stay as they are:

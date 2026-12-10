@@ -57,6 +57,15 @@ func (s *Store) VerifyRunsByFeature(ctx context.Context, project, feature string
 		WHERE json_extract(value, '$.name') = ?)`, project, feature)
 }
 
+// VerifyRunsByRun returns the rows of one run, newest first, at most limit (capped at model.VerifyRunsMax); a run has
+// one row per verify attempt.
+func (s *Store) VerifyRunsByRun(ctx context.Context, run model.RunID, limit int) ([]model.VerifyRun, error) {
+	if run == "" {
+		return nil, fmt.Errorf("%w: verify runs by run need a run id", ErrInvalid)
+	}
+	return s.verifyRuns(ctx, limit, `run_id = ?`, string(run))
+}
+
 func (s *Store) verifyRuns(ctx context.Context, limit int, where string, args ...any) ([]model.VerifyRun, error) {
 	if limit <= 0 {
 		return nil, fmt.Errorf("%w: verify run limit is %d; ask for at least 1", ErrInvalid, limit)
