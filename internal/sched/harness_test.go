@@ -162,9 +162,11 @@ type harness struct {
 	// beatFn feeds Deps.Beat; stats is the loop's counters.
 	beatFn func()
 	stats  *metrics.Loop
-	logs   *syncBuffer
-	s      *Scheduler
-	cancel context.CancelFunc
+	// timings receives the loop's duration histograms (SCENARIOS OB-31 to OB-36).
+	timings *metrics.Timings
+	logs    *syncBuffer
+	s       *Scheduler
+	cancel  context.CancelFunc
 	// cancelOnLoop posts cancel to the loop, so it runs between two steps.
 	cancelOnLoop func()
 	waiting      chan struct{}
@@ -238,7 +240,7 @@ func newHarness(t *testing.T, cfg config.Config) *harness {
 		t.Fatal(err)
 	}
 	h := &harness{t: t, cfg: cfg, path: path, st: st, clk: clk, rt: newFakeRuntime(), wt: &fakeWorktrees{}, pk: &fakePicker{},
-		up: &fakeUnpushed{}, nt: &fakeNotifier{}, files: Files{Dir: t.TempDir(), DaemonURL: "http://127.0.0.1:1"}, logs: &syncBuffer{}, stats: &metrics.Loop{}, seen: map[string]bool{}}
+		up: &fakeUnpushed{}, nt: &fakeNotifier{}, files: Files{Dir: t.TempDir(), DaemonURL: "http://127.0.0.1:1"}, logs: &syncBuffer{}, stats: &metrics.Loop{}, timings: metrics.NewTimings(), seen: map[string]bool{}}
 	t.Cleanup(func() {
 		h.stop()
 		if err := h.st.Close(); err != nil {
@@ -270,7 +272,7 @@ func (h *harness) start() {
 	}
 	s, err := New(Deps{Config: h.cfg, Store: h.st, Runtime: h.rt, Picker: h.pk, Planner: h.planner, Files: h.files, Clock: clk,
 		Unpushed: h.up, Busy: h.busy, Notify: h.nt, Gates: h.gates, Merger: h.merger, Cleaner: h.cleaner, Hook: post, BaseCI: h.baseCI, Outages: h.outages, CIFixes: h.ciFixes, FailLog: h.failLog, MainTests: h.mainTests, ReviewText: h.reviewText, PreGo: h.preGo, Branches: h.branches, PRs: h.prs,
-		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Verifier: h.verifier, Arbiter: h.arbiter, Scopes: h.scopes, Clashes: h.clashes, BaseSync: h.baseSync, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees, Skills: h.skills, Beat: h.beatFn, BeforeSpawn: h.beforeSpawn, Stats: h.stats, Drain: h.drainSw, Reap: h.reap,
+		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Verifier: h.verifier, Arbiter: h.arbiter, Scopes: h.scopes, Clashes: h.clashes, BaseSync: h.baseSync, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees, Skills: h.skills, Beat: h.beatFn, BeforeSpawn: h.beforeSpawn, Stats: h.stats, Timings: h.timings, Drain: h.drainSw, Reap: h.reap,
 		Log: slog.New(slog.NewTextHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})), Waiting: func() {
 			h.inWait.Store(true)
 			changed := h.st.Changed()

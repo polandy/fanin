@@ -206,3 +206,48 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
 - Then: the failure is logged, health is `degraded` naming the unreadable size, no budget notice is raised, the
   sampler tries again at the next tick and the scheduler keeps running; a size that reads again clears the problem.
 - Source: owner task fanin-737 (2026-12-08). Test: `internal/dbsize/dbsize_test.go`. Mark: CHANGES (new).
+
+**OB-30**
+- Given: `metrics.Timings` with one observation per histogram on the injected clock.
+- Then: `GET /metrics` lists `fanin_gate_ci_wait_seconds`, `fanin_review_seconds`, `fanin_gate_fix_rounds`,
+  `fanin_time_to_merge_seconds`, `fanin_task_state_seconds{state}`, `fanin_loop_step_seconds` and
+  `fanin_store_wait_seconds` as histograms; the observation lands in its bucket and not the one below, `_sum` and
+  `_count` follow, a second observation adds to the same series. Without timings every histogram and every task state
+  is listed at 0. The whole scrape parses as Prometheus text.
+- Source: owner task fanin-476 (2026-12-10). Test: `internal/metrics/timings_test.go`. Mark: CHANGES (new).
+
+**OB-31**
+- Given: a PR whose CI is pending for 20 minutes after its gate started, and a fanin review that runs 150 s.
+- Then: the final gate read observes 1200 s in `fanin_gate_ci_wait_seconds` (from the task's last `gate_started`),
+  and the review observes 150 s in `fanin_review_seconds`.
+- Source: owner task fanin-476 (2026-12-10). Test: `internal/sched/timings_test.go`. Mark: CHANGES (new).
+
+**OB-32**
+- Given: a task merged two hours after it was created, or after two fix rounds.
+- Then: the merge observes the time from `task_created` to the merge in `fanin_time_to_merge_seconds` and the fix
+  rounds summed over the task's runs in `fanin_gate_fix_rounds`, once per merge.
+- Source: owner task fanin-476 (2026-12-10). Test: `internal/sched/timings_test.go`. Mark: CHANGES (new).
+
+**OB-33**
+- Given: a task moved queued, running, gating, running, gating on the manual clock.
+- Then: each committed transition observes the time spent in the state it leaves (since its last `task_state` event,
+  else since it was created), so a state entered twice is observed twice; a rolled-back transition observes nothing.
+- Source: owner task fanin-476 (2026-12-10). Test: `internal/store/observer_test.go`. Mark: CHANGES (new).
+
+**OB-34**
+- Given: a loop step whose spawn takes 2 s on the clock.
+- Then: every loop step observes its duration in `fanin_loop_step_seconds`; that step lands between 1 s and 5 s.
+- Source: owner task fanin-476 (2026-12-10). Test: `internal/sched/timings_test.go`. Mark: CHANGES (new).
+
+**OB-35**
+- Given: a clock that moves 3 ms between two reads.
+- Then: each store transaction observes its wait for the write connection, 3 ms, in `fanin_store_wait_seconds`.
+- Source: owner task fanin-476 (2026-12-10). Test: `internal/store/observer_test.go`. Mark: CHANGES (new).
+
+**OB-36**
+- Given: the reconcile tick, and a store whose row count fails.
+- Then: `Store.RowCounts` counts the rows of `tasks`, `events`, `telemetry` and `runs` on the reader connection; the
+  tick sets `fanin_store_rows{table}` (absent before the first sample). A failed count keeps the previous values,
+  raises `fanin_store_row_errors_total` and is logged; a closed store answers an error.
+- Source: owner task fanin-476 (2026-12-10). Test: `internal/store/observer_test.go`, `internal/metrics/timings_test.go`,
+  `internal/sched/timings_test.go`. Mark: CHANGES (new).
