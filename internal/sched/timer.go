@@ -360,8 +360,9 @@ func FooterWait(p config.Project) time.Duration {
 	return p.StallAfter.Std() / (MaxFooterWaits + 1)
 }
 
-// awaitFooter counts one more wait (when count) for a live background footer or a verify in flight and looks again one FooterWait later; a wait
-// already armed looks again by itself, so the status read after a restart counts no second one (RP-2).
+// awaitFooter counts one more wait when count is set and looks again one FooterWait later; a wait already
+// armed looks again by itself, so the status read after a restart counts no second one (RP-2). A verify in
+// flight is awaited the same way, uncounted (AW-56).
 func (s *Scheduler) awaitFooter(ctx context.Context, p config.Project, run model.Run, count bool) error {
 	timers, err := s.taskTimers(ctx, run.TaskID)
 	if err != nil {

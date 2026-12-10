@@ -115,11 +115,15 @@ func (s *Scheduler) silentStop(ctx context.Context, p config.Project, w *watch, 
 	log.InfoContext(ctx, "sched: worker stopped without a result", "agent", run.Worker.Agent,
 		"last_words", ev.LastWords)
 	if slices.Contains(s.d.Drain.Verifying(), string(run.ID)) {
+		w.verifyAwaited = true
 		return s.awaitFooter(ctx, p, run, false)
 	}
-	passed, err := s.verifyPassed(ctx, run)
-	if err != nil {
-		return err
+	passed := false
+	if w.verifyAwaited {
+		w.verifyAwaited = false
+		if passed, err = s.verifyPassed(ctx, run); err != nil {
+			return err
+		}
 	}
 	b := run.Budget
 	switch {
