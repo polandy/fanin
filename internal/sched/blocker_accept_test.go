@@ -183,4 +183,38 @@ func TestBlockerOwnerAccept(t *testing.T) {
 			t.Errorf("accepted heads (-want +got):\n%s", d)
 		}
 	})
+
+	t.Run("OC-50_a_review_in_dispute_is_not_nudged_while_the_arbiter_rules_so_the_park_keeps_a_reported_run", func(t *testing.T) {
+		ar := &fakeArbiter{rulings: []arbiter.Result{ruled(false,
+			arbiter.Ruling{ID: "B1", Verdict: arbiter.VerdictOwnerDecision, Reason: "naming is taste"})},
+			wait: make(chan struct{})}
+		r := arbiterRig(t, "decide", ar, []model.Blocker{openBlocker("B1", model.BlockerMustFix)})
+		r.withOwner()
+		r.start()
+		run := r.startPR("a1", "")
+		r.blockerRound(run, 1)
+		r.blockerRound(run, 2)
+		nudges := func() int { return len(r.rt.sent(run.Worker.Agent)) }
+		before := nudges()
+		r.f.answer(noReviewPR("h3"))
+		r.report(run, donePR)
+		held := func() bool {
+			ok, err := r.st.HasLease(r.t.Context(), "a1", model.LeaseReview)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return ok
+		}
+		r.untilOff(func() bool { return nudges() > before || held() && r.idle.Load() })
+		if n := nudges(); n != before {
+			t.Fatalf("nudges = %d, want the %d of the rounds before: the arbiter's ruling decides the third", n, before)
+		}
+		close(ar.wait)
+		r.until(r.taskIn("a1", model.TaskPaused))
+		if got := r.run(run.ID).State; got != model.RunReported {
+			t.Errorf("parked run = %s, want it kept %s", got, model.RunReported)
+		}
+		answer(t, r.questions.(*owner.Service), "a1", r.openQuestion("a1"), "2")
+		r.until(r.taskIn("a1", model.TaskDone))
+	})
 }
