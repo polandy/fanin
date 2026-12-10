@@ -93,11 +93,7 @@ func FromWire(r faninmcp.Report) (model.Result, error) {
 	if err != nil {
 		return model.Result{}, fmt.Errorf("report: %w", err)
 	}
-	var as []model.Attachment
-	for _, a := range r.Attachments {
-		as = append(as, model.Attachment{Name: a.File, Data: a.Content})
-	}
-	return model.Result{Kind: kind, Attachments: as, PR: r.PR, Branch: r.Branch, Issue: r.Issue, IssueURL: r.IssueURL,
+	return model.Result{Kind: kind, Attachments: attachmentsFromWire(r.Attachments), PR: r.PR, Branch: r.Branch, Issue: r.Issue, IssueURL: r.IssueURL,
 		File: r.File, Content: r.Content, Text: r.Text, Reason: model.BlockedReason(r.Reason), Test: r.Test,
 		WidenPaths: r.WidenPaths}, nil
 }
