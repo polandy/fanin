@@ -20,6 +20,9 @@ import (
 
 var errStatusDown = errors.New("forge: post status: 502 bad gateway")
 
+// tasteReason is the reason of an arbiter ruling that sends a blocker to the owner.
+const tasteReason = "naming is taste"
+
 func (r *fakeReviewer) Accept(_ context.Context, _ config.Project, pr int, head string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -162,7 +165,7 @@ func TestBlockerOwnerAccept(t *testing.T) {
 
 	t.Run("OC-50_an_accepted_arbiter_park_is_not_sent_to_the_arbiter_again", func(t *testing.T) {
 		ar := &fakeArbiter{rulings: []arbiter.Result{ruled(false,
-			arbiter.Ruling{ID: "B1", Verdict: arbiter.VerdictOwnerDecision, Reason: "naming is taste"})}}
+			arbiter.Ruling{ID: "B1", Verdict: arbiter.VerdictOwnerDecision, Reason: tasteReason})}}
 		r := arbiterRig(t, "decide", ar, []model.Blocker{openBlocker("B1", model.BlockerMustFix)})
 		rv := r.reviewer.(*fakeReviewer)
 		r.withOwner()
@@ -189,7 +192,7 @@ func TestBlockerOwnerAccept(t *testing.T) {
 
 	t.Run("OC-50_a_review_in_dispute_is_not_nudged_while_the_arbiter_rules_so_the_park_keeps_a_reported_run", func(t *testing.T) {
 		ar := &fakeArbiter{rulings: []arbiter.Result{ruled(false,
-			arbiter.Ruling{ID: "B1", Verdict: arbiter.VerdictOwnerDecision, Reason: "naming is taste"})},
+			arbiter.Ruling{ID: "B1", Verdict: arbiter.VerdictOwnerDecision, Reason: tasteReason})},
 			wait: make(chan struct{})}
 		r := arbiterRig(t, "decide", ar, []model.Blocker{openBlocker("B1", model.BlockerMustFix)})
 		r.withOwner()
