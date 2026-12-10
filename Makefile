@@ -1,9 +1,8 @@
 GO_DIRS := $(wildcard cmd internal pkg)
 GO_PKGS := $(patsubst %,./%/...,$(GO_DIRS))
-# Threshold in percent and the points a package may measure below it (CI runs measured 89.3-89.9 against 90).
-COVERAGE_MIN ?= 90
-COVERAGE_HEADROOM ?= 1.0
-COVERAGE_PKGS := internal/gate internal/sched internal/store internal/hook
+# Per-package floors; scripts/check-coverage.sh fails a package below its line.
+COVERAGE_FLOORS := quality/coverage.txt
+COVERAGE_PKGS := $(shell awk '$$1 !~ /^#/ && NF { print $$1 }' $(COVERAGE_FLOORS))
 # Packages whose covered statements must not move between two runs (coverage-stable).
 COVERAGE_STABLE_PKGS := internal/sched
 COVERAGE_EXISTING := $(sort $(patsubst %/,%,$(dir $(wildcard $(addsuffix /*.go,$(COVERAGE_PKGS))))))
@@ -80,7 +79,7 @@ check-test-shards:
 coverage:
 	@if [ -z "$(COVERAGE_EXISTING)" ]; then echo "coverage: no gated package exists yet, skipped"; exit 0; fi; \
 	scripts/check-test-time.sh $(COVERAGE_TIMEOUT) $(TEST_TIME_WARN) go test -count=1 -timeout=$(COVERAGE_TIMEOUT)s -coverprofile=cover.out $(patsubst %,./%/...,$(COVERAGE_EXISTING)) && \
-	COVERAGE_HEADROOM=$(COVERAGE_HEADROOM) scripts/check-coverage.sh cover.out $(COVERAGE_MIN) $(COVERAGE_PKGS) && \
+	scripts/check-coverage.sh cover.out $(COVERAGE_FLOORS) && \
 	$(MAKE) --no-print-directory coverage-stable
 
 # Profiles each package of COVERAGE_STABLE_PKGS once more, shuffled, and fails when it covers other statements than cover.out.
