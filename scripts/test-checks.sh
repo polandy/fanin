@@ -88,7 +88,7 @@ expect pass "coverage accepts 80% at floor 80.0" scripts/check-coverage.sh "$tmp
 expect fail "coverage rejects 80% at floor 80.1" scripts/check-coverage.sh "$tmp/cover.out" "$tmp/floors-high.txt"
 expect fail "coverage rejects an uncovered package" scripts/check-coverage.sh "$tmp/cover.out" "$tmp/floors-uncovered.txt"
 expect error "coverage errors on a malformed floor line" scripts/check-coverage.sh "$tmp/cover.out" "$tmp/floors-bad.txt"
-expect error "coverage errors on a missing floor file" scripts/check-coverage.sh "$tmp/cover.out" "$tmp/none.txt"
+expect error "coverage errors on a missing floor file" scripts/check-coverage.sh "$tmp/cover.out" "$tmp/no-floors.txt"
 mkdir -p "$tmp/w/internal/store"
 echo "package store" > "$tmp/w/internal/store/s.go"
 expect pass "coverage skips a package without code" bash -c "cd '$tmp/w' && '$PWD/scripts/check-coverage.sh' '$tmp/cover.out' '$tmp/floors-nocode.txt'"

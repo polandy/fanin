@@ -1,0 +1,10 @@
+# Per-package statement-coverage floors, read by scripts/check-coverage.sh. Floors only rise.
+internal/gate 98.0
+internal/sched 90.6
+internal/store 89.0
+internal/hook 92.2
+internal/permission 82.2
+internal/report 91.2
+internal/owner 80.2
+internal/review 91.2
+internal/watchdog 70.2

@@ -30,7 +30,8 @@ func run(t *testing.T, floors string) (int, string) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	cmd := exec.Command("bash", "../../scripts/check-coverage.sh", prof, fl)
+	cmd := exec.Command("bash", "scripts/check-coverage.sh", prof, fl)
+	cmd.Dir = "../.."
 	cmd.Stdout, cmd.Stderr = &out, &out
 	err := cmd.Run()
 	if err == nil {
