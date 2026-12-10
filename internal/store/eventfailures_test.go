@@ -72,4 +72,23 @@ func TestEventFailures(t *testing.T) {
 			t.Errorf("BumpEventAttempt of seq 0 = %v, want ErrInvalid", err)
 		}
 	})
+
+	t.Run("RP-34_closed_store_fails_every_call", func(t *testing.T) {
+		s := openStore(t, filepath.Join(t.TempDir(), "fanin.db"), clock.NewManual(t0))
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.BumpEventAttempt(ctx, cursorAlpha, 1); err == nil {
+			t.Error("BumpEventAttempt on a closed store = nil, want an error")
+		}
+		if err := s.RecordEventError(ctx, 1, "x"); err == nil {
+			t.Error("RecordEventError on a closed store = nil, want an error")
+		}
+		if err := s.ClearEventFailure(ctx, 1); err == nil {
+			t.Error("ClearEventFailure on a closed store = nil, want an error")
+		}
+		if _, err := s.EventFailures(ctx); err == nil {
+			t.Error("EventFailures on a closed store = nil, want an error")
+		}
+	})
 }
