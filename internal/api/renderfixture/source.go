@@ -202,6 +202,9 @@ func (s *source) NudgeCountsOf(ctx context.Context, ids []model.TaskID) (map[mod
 // Leases answers none: the fixture renders no activity in flight.
 func (s *source) Leases(context.Context) ([]store.Lease, error) { return nil, nil }
 
+// ArmedTimers answers none: the fixture renders no armed timer.
+func (s *source) ArmedTimers(context.Context) ([]store.Timer, error) { return nil, nil }
+
 func (s *source) LastEventSeq(context.Context) (int64, error) {
 	if len(s.f.Events) == 0 {
 		return 0, nil

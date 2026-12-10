@@ -1,0 +1,246 @@
+package api
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/polandy/fanin/internal/model"
+)
+
+// WhyCode names what holds a task, for fanin why (SCENARIOS BR-12).
+type WhyCode string
+
+// The reason codes, in the order WhyOf tries them.
+const (
+	WhyTerminal      WhyCode = "terminal"
+	WhyOwnerQuestion WhyCode = "owner_question"
+	WhyOwnerAction   WhyCode = "owner_action"
+	WhyHold          WhyCode = "hold"
+	WhyProjectPaused WhyCode = "project_paused"
+	WhyAfterTasks    WhyCode = "after_tasks"
+	WhyPRLimit       WhyCode = "pr_limit"
+	WhyNoSlot        WhyCode = "no_slot"
+	WhyWorkerRunning WhyCode = "worker_running"
+	WhyLease         WhyCode = "lease"
+	WhyGate          WhyCode = "gate"
+	WhyTimer         WhyCode = "timer"
+	WhyReady         WhyCode = "ready"
+	// WhyNoDriver means no reason was found; that is a bug (SCENARIOS BR-13).
+	WhyNoDriver WhyCode = "no_driver"
+)
+
+// AllWhyCodes lists every WhyCode in precedence order.
+var AllWhyCodes = []WhyCode{WhyTerminal, WhyOwnerQuestion, WhyOwnerAction, WhyHold, WhyProjectPaused, WhyAfterTasks,
+	WhyPRLimit, WhyNoSlot, WhyWorkerRunning, WhyLease, WhyGate, WhyTimer, WhyReady, WhyNoDriver}
+
+// waitWhy is the reason code each wait kind of a queued task shows as.
+var waitWhy = map[model.WaitKind]WhyCode{
+	model.WaitActivePR:      WhyPRLimit,
+	model.WaitParkedCeiling: WhyPRLimit,
+	model.WaitProjectPaused: WhyProjectPaused,
+	model.WaitHold:          WhyHold,
+	model.WaitSlotsBusy:     WhyNoSlot,
+	model.WaitPredecessor:   WhyAfterTasks,
+	model.WaitOwnerQuestion: WhyOwnerQuestion,
+	model.WaitFixLane:       WhyNoSlot,
+	model.WaitDuplicate:     WhyAfterTasks,
+}
+
+// shortHead is how many characters of a head commit a reason shows.
+const shortHead = 7
+
+// LeaseInFlight is a lease in flight for the task.
+type LeaseInFlight struct {
+	Kind    model.LeaseKind
+	Subject string
+	TakenAt time.Time
+}
+
+// ArmedTimer is an armed timer of the task.
+type ArmedTimer struct {
+	Kind      string
+	DueAt     time.Time
+	CreatedAt time.Time
+}
+
+// WhyInput is what WhyOf reads about one task.
+type WhyInput struct {
+	Task model.Task
+	// Question is the task's oldest open owner question; nil for none.
+	Question *model.OwnerQuestion
+	// Holds are the project's active holds, oldest first.
+	Holds []model.Hold
+	// Paused is true while the project is paused, since PausedSince.
+	Paused      bool
+	PausedSince time.Time
+	// model.Waiting is model.WaitingOf for a queued task; nil when nothing holds it there.
+	Waiting *model.Waiting
+	// AfterOpen are the task's after-tasks that are not done, resolved through superseded_by.
+	AfterOpen []model.TaskID
+	Runs      []model.Run
+	Leases    []LeaseInFlight
+	// Verdict is the task's newest gate verdict; nil for none.
+	Verdict *model.GateVerdict
+	// Timers are the task's armed timers, by due time.
+	Timers []ArmedTimer
+}
+
+// Why is the one reason that holds a task.
+type Why struct {
+	Code     WhyCode
+	Sentence string
+	Since    time.Time
+}
+
+// WhyOf names the first reason in AllWhyCodes order that holds in.Task (SCENARIOS BR-12).
+func WhyOf(in WhyInput) Why {
+	t := in.Task
+	if t.State.Terminal() {
+		return newWhy(WhyTerminal, t.UpdatedAt, "task %s is %s, a terminal state: nothing moves it any more", t.ID, t.State)
+	}
+	if q := in.Question; q != nil {
+		return newWhy(WhyOwnerQuestion, q.AskedAt, "task %s waits for the owner's answer to question %s", t.ID, q.ID)
+	}
+	if w, ok := ownerAction(t); ok {
+		return w
+	}
+	if h, ok := holdOf(t, in.Holds); ok {
+		w := newWhy(WhyHold, h.CreatedAt, "task %s is held by the %s hold %s of project %s", t.ID, h.Kind, h.ID, t.Project)
+		if h.Reason != "" {
+			w.Sentence = strings.TrimSuffix(w.Sentence, ".") + ": " + sentenceBody(h.Reason) + "."
+		}
+		return w
+	}
+	if t.State == model.TaskQueued && in.Paused {
+		return newWhy(WhyProjectPaused, in.PausedSince, "project %s is paused, so task %s does not start", t.Project, t.ID)
+	}
+	if w, ok := waitingWhy(in); ok {
+		return w
+	}
+	return driverWhy(in)
+}
+
+// driverWhy names what drives a task no owner, hold, pause or wait stops.
+func driverWhy(in WhyInput) Why {
+	t := in.Task
+	if i := slices.IndexFunc(in.Runs, func(r model.Run) bool {
+		return r.State == model.RunStarting || r.State == model.RunWorking || r.State == model.RunStalled
+	}); i >= 0 {
+		r := in.Runs[i]
+		return newWhy(WhyWorkerRunning, r.StartedAt, "run %s of task %s is %s, so its worker drives it", r.ID, t.ID, r.State)
+	}
+	if len(in.Leases) > 0 {
+		l := in.Leases[0]
+		on := ""
+		if l.Subject != "" {
+			on = " on " + l.Subject
+		}
+		return newWhy(WhyLease, l.TakenAt, "fanind runs %s%s for task %s since %s", l.Kind, on, t.ID,
+			l.TakenAt.UTC().Format(time.RFC3339))
+	}
+	if t.State == model.TaskGating {
+		return gateWhy(t, in.Verdict)
+	}
+	if len(in.Timers) > 0 {
+		tm := in.Timers[0]
+		return newWhy(WhyTimer, tm.CreatedAt, "task %s waits for its %s timer, which fires at %s", t.ID, tm.Kind,
+			tm.DueAt.UTC().Format(time.RFC3339))
+	}
+	if t.State == model.TaskQueued {
+		return newWhy(WhyReady, t.UpdatedAt, "nothing holds task %s, so the next tick starts it", t.ID)
+	}
+	return newWhy(WhyNoDriver, t.UpdatedAt, "task %s is %s with no driver: nothing moves it, and that is a bug", t.ID,
+		t.State)
+}
+
+// ownerAction is the reason of a task parked for the owner without an open question.
+func ownerAction(t model.Task) (Why, bool) {
+	var what string
+	switch t.State {
+	case model.TaskBacklog:
+		what = "is in the backlog until the owner promotes it"
+	case model.TaskPaused:
+		what = "is paused until the owner resumes it"
+	case model.TaskNeedsOwner:
+		what = "needs the owner, with no open question"
+	case model.TaskFailed:
+		what = "failed and waits for the owner to resume or supersede it"
+	default:
+		return Why{}, false
+	}
+	return newWhy(WhyOwnerAction, t.UpdatedAt, "task %s %s", t.ID, what), true
+}
+
+// holdOf is the oldest hold that stops t: a ci or stop hold stops a fresh worker, any hold a merge.
+func holdOf(t model.Task, holds []model.Hold) (model.Hold, bool) {
+	for _, h := range holds {
+		if h.Project != t.Project {
+			continue
+		}
+		switch t.State {
+		case model.TaskQueued:
+			if h.Kind == model.HoldCI || h.Kind == model.HoldStop {
+				return h, true
+			}
+		case model.TaskGating:
+			return h, true
+		}
+	}
+	return model.Hold{}, false
+}
+
+// waitingWhy turns the wait of a queued task into its reason.
+func waitingWhy(in WhyInput) (Why, bool) {
+	t, w := in.Task, in.Waiting
+	if t.State != model.TaskQueued || w == nil {
+		return Why{}, false
+	}
+	code, ok := waitWhy[w.Kind]
+	if !ok {
+		return Why{}, false
+	}
+	body := sentenceBody(w.Text)
+	if code == WhyAfterTasks && len(in.AfterOpen) > 0 {
+		ids := make([]string, len(in.AfterOpen))
+		for i, id := range in.AfterOpen {
+			ids[i] = string(id)
+		}
+		return newWhy(code, t.UpdatedAt, "task %s waits for its after-tasks %s: %s", t.ID, strings.Join(ids, ", "), body),
+			true
+	}
+	return newWhy(code, t.UpdatedAt, "task %s %s", t.ID, body), true
+}
+
+// gateWhy names the gate phase a gating task waits in.
+func gateWhy(t model.Task, v *model.GateVerdict) Why {
+	if v == nil {
+		return newWhy(WhyGate, t.UpdatedAt, "task %s is gating and waits for its first gate read", t.ID)
+	}
+	head := v.Head
+	if len(head) > shortHead {
+		head = head[:shortHead]
+	}
+	var phase string
+	switch {
+	case v.State == model.VerdictPending:
+		phase = "CI"
+	case v.State == model.VerdictRed:
+		phase = "a fix and a re-gate"
+	case v.Ready:
+		phase = "the owner's go"
+	default:
+		phase = "review and merge"
+	}
+	return newWhy(WhyGate, v.At, "task %s waits for %s on PR #%d at head %s", t.ID, phase, v.PR, head)
+}
+
+// sentenceBody makes text fit inside one sentence: no trailing period and no sentence break.
+func sentenceBody(text string) string {
+	return strings.ReplaceAll(strings.TrimRight(strings.TrimSpace(text), "."), ". ", "; ")
+}
+
+func newWhy(code WhyCode, since time.Time, format string, a ...any) Why {
+	return Why{Code: code, Since: since, Sentence: fmt.Sprintf(format, a...) + "."}
+}

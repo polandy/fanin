@@ -281,3 +281,10 @@ func (c *Client) OverturnDecision(ctx context.Context, id, text string) (wire.Ac
 	err := c.Post(ctx, "/api/v1/decisions/"+url.PathEscape(id)+"/overturn", wire.OverturnRequest{Text: text}, &ack)
 	return ack, err
 }
+
+// Why calls GET /api/v1/tasks/{id}/why (SCENARIOS ST-7).
+func (c *Client) Why(ctx context.Context, task string) (wire.Why, error) {
+	var w wire.Why
+	err := c.do(ctx, http.MethodGet, "/api/v1/tasks/"+url.PathEscape(task)+"/why", nil, &w)
+	return w, err
+}
