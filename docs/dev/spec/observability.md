@@ -198,7 +198,7 @@ day while the budget stays crossed; it comes again at once after the number fell
 failing `Size` is logged, listed as a problem in health, raises no budget notice and never stops the sampler or the
 scheduler.
 
-## Duration histograms (scenarios OB-37 to OB-36)
+## Duration histograms (scenarios OB-30 to OB-36)
 
 `internal/metrics.Timings` holds histograms fanind observes in the process on the injected clock; like the other
 in-process counters they restart at 0 with the daemon. Every histogram is listed at zero before its first
