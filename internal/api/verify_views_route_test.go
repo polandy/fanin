@@ -29,6 +29,7 @@ const (
 	vvLogin   = "login"
 	vvLoginGo = "web/login.go"
 	vvCapTxt  = "cap.txt"
+	vvShot    = "shot.png"
 	vvPlain   = "text/plain; charset=utf-8"
 	vvLoginMD = "## User path\nOpen the page, log in.\n\n## Gotchas\n- needs a seeded user\n"
 )
@@ -184,8 +185,8 @@ func TestVerifyTaskViewGoldenVU12(t *testing.T) {
 	t.Run("verified_with_evidence", func(t *testing.T) {
 		e := newVVEnv(t, true)
 		e.baseMap()
-		dir := vvEvidence(t, map[string]verify.Kind{vvCapTxt: verify.KindTerminal, "shot.png": verify.KindScreenshot},
-			map[string]string{vvCapTxt: "ok", "shot.png": "png"})
+		dir := vvEvidence(t, map[string]verify.Kind{vvCapTxt: verify.KindTerminal, vvShot: verify.KindScreenshot},
+			map[string]string{vvCapTxt: "ok", vvShot: "png"})
 		e.record(t, model.VerifyRun{RunID: "r1", Head: "h1", Verdict: model.VerifyPass, EvidenceDir: dir,
 			Features: []model.FeatureResult{vvFeat("login", model.FeaturePass)}})
 		e.diff("h1", vvLoginGo+"\n")

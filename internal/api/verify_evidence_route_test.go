@@ -22,9 +22,9 @@ const vvEvidencePath = "/api/v1/verify/runs/r1/evidence/"
 func vvEvidenceEnv(t *testing.T) (*vvEnv, string) {
 	t.Helper()
 	e := newVVEnv(t, true)
-	dir := vvEvidence(t, map[string]verify.Kind{vvCapTxt: verify.KindTerminal, "shot.png": verify.KindScreenshot,
+	dir := vvEvidence(t, map[string]verify.Kind{vvCapTxt: verify.KindTerminal, vvShot: verify.KindScreenshot,
 		"page.html": verify.KindSideEffect, vvCapSh: verify.KindTerminal},
-		map[string]string{vvCapTxt: "<b>ok</b>", "shot.png": "png-bytes", "page.html": "<script>1</script>", vvCapSh: "echo"})
+		map[string]string{vvCapTxt: "<b>ok</b>", vvShot: "png-bytes", "page.html": "<script>1</script>", vvCapSh: "echo"})
 	e.record(t, model.VerifyRun{RunID: "r1", Head: "h1", Verdict: model.VerifyPass, EvidenceDir: dir})
 	return e, dir
 }
@@ -35,7 +35,7 @@ func TestVerifyEvidenceServesListedFilesVU14(t *testing.T) {
 	for _, tc := range []struct{ name, ct, body string }{
 		{vvCapTxt, vvPlain, "<b>ok</b>"},
 		{vvCapSh, vvPlain, "echo"},
-		{"shot.png", vvPNG, "png-bytes"},
+		{vvShot, vvPNG, "png-bytes"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			resp := e.do(t, http.MethodGet, vvEvidencePath+tc.name+"?attempt=1", ownerToken, nil)
@@ -100,10 +100,10 @@ func TestVerifyEvidenceRefusalsVU15(t *testing.T) {
 		}
 	})
 	t.Run("size_mismatch", func(t *testing.T) {
-		if err := os.WriteFile(filepath.Join(dir, "shot.png"), []byte("png-bytes-and-more"), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, vvShot), []byte("png-bytes-and-more"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if resp := e.do(t, http.MethodGet, vvEvidencePath+"shot.png", ownerToken, nil); resp.StatusCode != http.StatusInternalServerError {
+		if resp := e.do(t, http.MethodGet, vvEvidencePath+vvShot, ownerToken, nil); resp.StatusCode != http.StatusInternalServerError {
 			t.Errorf("status = %d, want 500", resp.StatusCode)
 		}
 	})
@@ -113,13 +113,13 @@ func TestVerifyEvidenceRefusalsVU15(t *testing.T) {
 		}
 	})
 	t.Run("symlink_out_of_the_directory", func(t *testing.T) {
-		if err := os.Remove(filepath.Join(dir, "shot.png")); err != nil {
+		if err := os.Remove(filepath.Join(dir, vvShot)); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Symlink(filepath.Join(filepath.Dir(dir), "outside.txt"), filepath.Join(dir, "shot.png")); err != nil {
+		if err := os.Symlink(filepath.Join(filepath.Dir(dir), "outside.txt"), filepath.Join(dir, vvShot)); err != nil {
 			t.Fatal(err)
 		}
-		if resp := e.do(t, http.MethodGet, vvEvidencePath+"shot.png", ownerToken, nil); resp.StatusCode != http.StatusNotFound {
+		if resp := e.do(t, http.MethodGet, vvEvidencePath+vvShot, ownerToken, nil); resp.StatusCode != http.StatusNotFound {
 			t.Errorf("status = %d, want 404", resp.StatusCode)
 		}
 	})
