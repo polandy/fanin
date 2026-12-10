@@ -43,6 +43,6 @@ func runnerOf(d deps) runtime.Runner {
 // skillProvisioner provisions embedded skills into a run's worktree through its runner (VF-24).
 type skillProvisioner struct{ runner runtime.Runner }
 
-func (p skillProvisioner) Provision(ctx context.Context, worktree string, names ...string) error {
-	return skills.Provision(ctx, p.runner, worktree, names...)
+func (p skillProvisioner) Provision(_ context.Context, worktree string, names ...string) (string, error) {
+	return skills.Provision(worktree, names...)
 }

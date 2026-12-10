@@ -22,9 +22,10 @@ import (
 // ErrNoSkills is a verify-init run spawned without Deps.Skills; it fails closed (SCENARIOS VF-24).
 var ErrNoSkills = errors.New("sched: no skill provisioner")
 
-// Provisioner writes the named embedded skills into a run's worktree; skills.Provision is the real one.
+// Provisioner writes the named embedded skills beside a run's worktree and returns the directory to hand to the
+// agent; skills.Provision is the real one.
 type Provisioner interface {
-	Provision(ctx context.Context, worktree string, names ...string) error
+	Provision(ctx context.Context, worktree string, names ...string) (string, error)
 }
 
 // What a handover carries over from the task's earlier runs (spec: docs/dev/spec/handover.md).
@@ -251,7 +252,7 @@ func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Tas
 		defer cancel()
 		err := s.prepareTree(sctx, p, spec)
 		if err == nil {
-			err = s.provisionSkills(sctx, task, spec)
+			spec.SkillDir, err = s.provisionSkills(sctx, task, spec)
 		}
 		if err != nil {
 			s.post(ctx, func(ctx context.Context) { s.started(ctx, p, run, runtime.RunHandle{}, err) })
@@ -274,19 +275,21 @@ func verifySkills(task model.Task) []string {
 	return nil
 }
 
-// provisionSkills puts the verify skill a task's labels call for into its worktree (SCENARIOS VF-24, VF-27).
-func (s *Scheduler) provisionSkills(ctx context.Context, task model.Task, spec runtime.RunSpec) error {
+// provisionSkills writes the verify skill a task's labels call for beside its worktree and returns that directory, or
+// "" when no skill is called for (SCENARIOS VF-24, VF-27).
+func (s *Scheduler) provisionSkills(ctx context.Context, task model.Task, spec runtime.RunSpec) (string, error) {
 	names := verifySkills(task)
 	if len(names) == 0 {
-		return nil
+		return "", nil
 	}
 	if s.d.Skills == nil {
-		return fmt.Errorf("%w: task %s needs %v in %s; wire Deps.Skills", ErrNoSkills, task.ID, names, spec.Worktree)
+		return "", fmt.Errorf("%w: task %s needs %v in %s; wire Deps.Skills", ErrNoSkills, task.ID, names, spec.Worktree)
 	}
-	if err := s.d.Skills.Provision(ctx, spec.Worktree, names...); err != nil {
-		return fmt.Errorf("sched: provision %v for task %s: %w", names, task.ID, err)
+	dir, err := s.d.Skills.Provision(ctx, spec.Worktree, names...)
+	if err != nil {
+		return "", fmt.Errorf("sched: provision %v for task %s: %w", names, task.ID, err)
 	}
-	return nil
+	return dir, nil
 }
 
 // prepareTree creates or reuses the worktree of a spec with a branch (SCENARIOS SP-12).

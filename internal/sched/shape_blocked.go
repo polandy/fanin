@@ -36,6 +36,8 @@ const (
 	ParkedDetail = "parked after "
 	// verifyRedDetail names the cause of a task paused on a suspect test.
 	verifyRedDetail = "verify red outside the diff: "
+	// faninFileDetail names the cause of a task paused on a red path git does not track.
+	faninFileDetail = "red path is untracked, fanin's own file, not a project test: "
 	// FixMergedDetail is the task_resumed detail of a task paused on a suspect test whose fix task merged.
 	FixMergedDetail = "resumed: fix task %s merged, %s was red outside the diff"
 )
@@ -152,6 +154,13 @@ func (s *Scheduler) verifyRed(ctx context.Context, p config.Project, task model.
 		return err
 	}
 	nudge := task.Shape == model.ShapePR && n < VerifyRedNudges
+	own, err := s.untracked(ctx, p, task, run, key)
+	if err != nil {
+		return err
+	}
+	if own {
+		return s.faninFileRed(ctx, p, run, key, res.Text, nudge)
+	}
 	var fix model.TaskID
 	now := s.d.Clock.Now()
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
@@ -182,6 +191,48 @@ func (s *Scheduler) verifyRed(ctx context.Context, p config.Project, task model.
 	}
 	run.State = model.RunWorking
 	return s.nudgeWith(ctx, p, run, prompt.NudgeVerifyRed, prompt.Vars{Hint: key}, nil, nil)
+}
+
+// untracked reports whether git does not track path in the run's worktree: a file fanin or the machine put there, never
+// a project test. Without a worktree or a TrackedFiles branch work the path counts as the project's (SCENARIOS VF-57).
+func (s *Scheduler) untracked(ctx context.Context, p config.Project, task model.Task, run model.Run,
+	path string) (bool, error) {
+	tf, ok := s.d.Branches.(TrackedFiles)
+	if !ok {
+		return false, nil
+	}
+	tree, has := treeOf(p, task, run.Hint)
+	if !has {
+		return false, nil
+	}
+	tracked, err := tf.Tracked(ctx, tree.Path, path)
+	if err != nil {
+		return false, fmt.Errorf("sched: is %s tracked in %s: %w", path, tree.Path, err)
+	}
+	return !tracked, nil
+}
+
+// faninFileRed handles a verify_red_outside_diff naming a path git does not track: no suspect test and no project
+// fix task, the path is named as fanin's own file; the worker is nudged once, then the owner is told.
+func (s *Scheduler) faninFileRed(ctx context.Context, p config.Project, run model.Run, path, text string,
+	nudge bool) error {
+	s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: red path is untracked, fanin's own file; no project task",
+		"path", path)
+	if !nudge {
+		detail := PausedDetail + run.Worker.Agent + ": " + faninFileDetail + path + ": " + text
+		return s.toOwner(ctx, p, run, model.TaskPaused, detail)
+	}
+	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.SetRunState(ctx, run.ID, model.RunWorking, string(prompt.NudgeVerifyRed)); err != nil {
+			return err
+		}
+		return armTimers(ctx, tx, p, run.TaskID, s.d.Clock.Now(), TimerStall, TimerTimeout)
+	})
+	if err != nil {
+		return fmt.Errorf("sched: nudge %s past untracked %s: %w", run.TaskID, path, err)
+	}
+	run.State = model.RunWorking
+	return s.nudgeWith(ctx, p, run, prompt.NudgeVerifyRed, prompt.Vars{Hint: path}, nil, nil)
 }
 
 // queueSuspectFix creates key's fix task, with digestText of the failed log when one is at hand, on the SuspectRepeats-th naming without a live one; it returns its ID or empty. An open task naming the test, or a lane task that fixes the same test or file is returned instead of a second task (SCENARIOS CH-39); causeKey is the digest cause key or "".

@@ -232,7 +232,7 @@ func (v *Verifier) inWorktree(ctx context.Context, req Request, pr forge.PR) (Re
 	}
 	res, err := v.drive(ctx, req, pr, wt, base)
 	// Removal runs even when ctx is cancelled, so a shutdown leaves no worktree behind.
-	return res, errors.Join(err, v.git(context.WithoutCancel(ctx), req.Dir, nil, "worktree", "remove", "--force", wt))
+	return res, errors.Join(err, v.removeTree(context.WithoutCancel(ctx), req.Dir, wt))
 }
 
 func (v *Verifier) git(ctx context.Context, dir string, env []string, args ...string) error {
@@ -246,7 +246,7 @@ func (v *Verifier) git(ctx context.Context, dir string, env []string, args ...st
 // drive provisions the skill, selects the features and either posts a no-run success or runs the agent.
 func (v *Verifier) drive(ctx context.Context, req Request, pr forge.PR, wt, base string) (Result, error) {
 	res := Result{HeadSHA: pr.HeadSHA, BaseSHA: base}
-	if err := skills.Provision(ctx, v.runner, wt, skills.CreateVerify); err != nil {
+	if _, err := skills.Provision(wt, skills.CreateVerify); err != nil {
 		return res, err
 	}
 	dir := filepath.Join(skillsDir, v.cfg.Skill, featuresDir)
@@ -307,7 +307,7 @@ func (v *Verifier) agent(ctx context.Context, req Request, pr forge.PR, wt strin
 // refused, set only when the run ended without a verdict for that reason and no error is raised yet.
 func (v *Verifier) attempt(ctx context.Context, req Request, pr forge.PR, wt string, res Result, refused []string) (_ Result, mistakes []string, err error) {
 	out, err := v.rt.Run(ctx, headless.Spec{Model: v.cfg.Model, Prompt: v.prompt(req, pr, wt, res.Features, refused), Dir: wt,
-		AllowedTools: Tools(v.cfg.Skill, wt), DisallowedTools: DeniedTools, AddDirs: []string{req.Evidence},
+		AllowedTools: Tools(v.cfg.Skill, wt), DisallowedTools: DeniedTools, AddDirs: []string{req.Evidence, skills.Dir(wt)},
 		PermissionMode: headless.PermissionAcceptEdits, Timeout: v.cfg.Timeout,
 		Env: []string{LFSSkipEnv, EvidenceEnv + "=" + req.Evidence}})
 	switch {
