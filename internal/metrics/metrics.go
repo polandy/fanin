@@ -170,6 +170,9 @@ func Write(ctx context.Context, w *bytes.Buffer, src Source, opts ...Option) err
 		"# TYPE fanin_nudges_avoided_total counter\nfanin_nudges_avoided_total %d\n", o.loop.NudgesAvoided())
 	fmt.Fprintf(w, "# HELP fanin_reconcile_deferrals_total Reconciliation passes that waited for unread store events.\n"+
 		"# TYPE fanin_reconcile_deferrals_total counter\nfanin_reconcile_deferrals_total %d\n", o.loop.ReconcileDeferrals())
+	loopGauge(w, "fanin_api_streams_open", "SSE streams and waits of the API holding a slot.", o.streams.Open())
+	fmt.Fprintf(w, "# HELP fanin_api_streams_refused_total SSE streams and waits refused over api.max_streams.\n"+
+		"# TYPE fanin_api_streams_refused_total counter\nfanin_api_streams_refused_total %d\n", o.streams.RefusedTotal())
 	if o.suppressed != nil {
 		writeSuppressed(w, o.suppressed())
 	}

@@ -108,6 +108,21 @@ meets an earlier verdict (VF-49). A `verify.json` or `evidence.json` already in 
 against a fanin bug: the scheduler logs `VerifyStale`, counts no attempt, asks nobody, sets no hold and runs a fresh
 attempt on the next gate tick (VF-50).
 
+## Per-feature results and the run record
+
+`verify.json` may carry a `features` list, one entry per selected feature:
+`{"name", "verdict": "pass|fail|skipped", "reasons": [...]}` (VU-1). The strict parser rejects, as `ErrUnreadable`, a
+feature outside the selected set, a feature listed twice, an unknown verdict or field, a failed feature without reasons
+and a run verdict that disagrees with the list: `pass` with a failed feature, `fail` with none (VU-2, VU-3).
+`skill_broken` takes any list. A `verify.json` without the list is valid and records no features.
+
+The Verifier stores one `verify_runs` row per run (`store.RecordVerifyRun`, [store](store.md)) with the project, task,
+run, PR, head, the base branch's head it fetched (`git rev-parse --verify origin/<base>`), verdict, feature results and
+evidence directory. It writes the row before the `fanin/verify` post, so a run that cannot store its row returns the
+error and posts nothing (VU-7); a failed post leaves the row, a record of what the run found. A `skill_broken` run is
+stored too; a docs-only or bootstrap head is stored as a `pass` without features or evidence dir (VU-9). An unreadable
+`verify.json` or manifest stores nothing. The row is a record only: the feature map never reads it.
+
 ## Evidence
 
 Each attempt writes below `runs/<run>/evidence/<n>/`; earlier attempts stay as they are:

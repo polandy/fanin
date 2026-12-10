@@ -81,3 +81,28 @@ against the merge base with `origin/main` is `make api-breaking`, tested by `scr
 - Then: `worker_decisions` holds the newest 50 and every open decision, and `worker_decisions_total` counts all.
 - Source: owner's task fanin-651. Test: `internal/api/snapshot_bound_test.go` (`TestAC9SnapshotDecisionCap`).
   Mark: CHANGES (new).
+
+**AC-10**
+- Given: `api.max_streams` (default 32) SSE streams and long-poll waits open at once.
+- Then: the next `GET /api/v1/events`, `/api/v1/tasks/{id}/events` or `/api/v1/wait` answers 503 `busy` with
+  `Retry-After: 5` and a message naming `api.max_streams`; `fanin_api_streams_open` shows the open streams and
+  `fanin_api_streams_refused_total` counts the refusals. A `max_streams` below 1 or an unknown `api` key is a config
+  error.
+- Source: owner's task fanin-468 (arch review E17). Test: `internal/api/stream_bound_test.go` (`TestAC10StreamCap`),
+  `internal/metrics/streams_test.go`, `internal/config/api_test.go`. Mark: CHANGES (new).
+
+**AC-11**
+- Given: an SSE stream or a wait that writes events, a page event, a keepalive or its answer.
+- Then: every write and flush follows a write deadline of the deadline clock's now (the wall clock in fanind, a
+  manual clock in tests) plus `api.stream_write_timeout` (default `30s`), so a client that stops reading cannot hold
+  the stream past it. When the stream ends it flushes under that deadline, then clears it (zero time), so a reused
+  keep-alive connection carries no stale deadline. A writer without deadlines (a test recorder) is still served.
+- Source: owner's task fanin-468. Test: `internal/api/stream_bound_test.go` (`TestAC11EveryStreamWriteHasADeadline`,
+  `TestAC11WriterWithoutDeadlineStillServed`), `internal/config/api_test.go`. Mark: CHANGES (new).
+
+**AC-12**
+- Given: a stream or a wait whose write fails, at `api.max_streams` = 1.
+- Then: the handler returns at once and gives its slot back: the next stream is served, not refused, and
+  `fanin_api_streams_open` is back to 0.
+- Source: owner's task fanin-468. Test: `internal/api/stream_bound_test.go`
+  (`TestAC12FailedWriteEndsTheStreamAndFreesTheSlot`). Mark: CHANGES (new).
