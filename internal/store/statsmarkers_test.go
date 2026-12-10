@@ -8,7 +8,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
-	"github.com/polandy/fanin/internal/stats"
+	"github.com/polandy/fanin/internal/model"
 )
 
 const (
@@ -21,7 +21,7 @@ const (
 func TestStatsMarkersSF38(t *testing.T) {
 	ctx := context.Background()
 	s, clk := newStore(t)
-	first, err := s.AddStatsMarker(ctx, stats.Marker{Kind: stats.MarkerManual, Label: "soft task cap"})
+	first, err := s.AddStatsMarker(ctx, model.Marker{Kind: model.MarkerManual, Label: "soft task cap"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +29,7 @@ func TestStatsMarkersSF38(t *testing.T) {
 		t.Errorf("first = %+v; want At %v and an ID", first, t0)
 	}
 	clk.Advance(time.Hour)
-	second, err := s.AddStatsMarker(ctx, stats.Marker{Kind: stats.MarkerConfig, Label: "max_parallel", At: t0.Add(30 * time.Minute)})
+	second, err := s.AddStatsMarker(ctx, model.Marker{Kind: model.MarkerConfig, Label: "max_parallel", At: t0.Add(30 * time.Minute)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func TestStatsMarkersSF38(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if diff := cmp.Diff([]stats.Marker{first, second}, all); diff != "" {
+	if diff := cmp.Diff([]model.Marker{first, second}, all); diff != "" {
 		t.Errorf("markers (-want +got):\n%s", diff)
 	}
 	inRange, err := s.StatsMarkers(ctx, t0, t0.Add(time.Hour))
@@ -51,7 +51,7 @@ func TestStatsMarkersSF38(t *testing.T) {
 	if _, err := s.StatsMarker(ctx, 999); !errors.Is(err, ErrNotFound) {
 		t.Errorf("unknown ID err = %v; want ErrNotFound", err)
 	}
-	for _, bad := range []stats.Marker{{Kind: "deploy", Label: "x"}, {Kind: stats.MarkerManual, Label: " "}} {
+	for _, bad := range []model.Marker{{Kind: "deploy", Label: "x"}, {Kind: model.MarkerManual, Label: " "}} {
 		if _, err := s.AddStatsMarker(ctx, bad); !errors.Is(err, ErrInvalid) {
 			t.Errorf("AddStatsMarker(%+v) err = %v; want ErrInvalid", bad, err)
 		}
@@ -78,7 +78,7 @@ func TestEnsureReleaseMarkerSF40(t *testing.T) {
 		t.Fatalf("markers = %+v, %v; want 3", ms, err)
 	}
 	for _, m := range ms {
-		if m.Kind != stats.MarkerRelease {
+		if m.Kind != model.MarkerRelease {
 			t.Errorf("marker %+v: kind = %q; want release", m, m.Kind)
 		}
 	}

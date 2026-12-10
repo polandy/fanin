@@ -8,13 +8,13 @@ import (
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/stats"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
 
 // capacityOf lists the slots of every host the config names, local first: the sum of max_parallel of the projects
 // placed there. fanind has no reachability probe, so every host is recorded as reachable.
-func capacityOf(cfg config.Config) []stats.HostCapacity {
+func capacityOf(cfg config.Config) []model.HostCapacity {
 	slots := map[string]int{config.HostLocal: 0}
 	for name := range cfg.Hosts {
 		slots[name] = 0
@@ -35,9 +35,9 @@ func capacityOf(cfg config.Config) []stats.HostCapacity {
 		}
 		return strings.Compare(a, b)
 	})
-	out := make([]stats.HostCapacity, 0, len(hosts))
+	out := make([]model.HostCapacity, 0, len(hosts))
 	for _, h := range hosts {
-		out = append(out, stats.HostCapacity{Host: h, Slots: slots[h], Reachable: true})
+		out = append(out, model.HostCapacity{Host: h, Slots: slots[h], Reachable: true})
 	}
 	return out
 }

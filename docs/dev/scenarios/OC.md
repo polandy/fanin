@@ -326,7 +326,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Given: arbiter questions and owner answers inside the stats window.
 - Then: per project `arbiter_rulings`, `arbiter_answered`, `arbiter_agreed` count them and `arbiter_agreement` is
   agreed over answered (no value without an answer); rows outside the window are not counted.
-- Source: the same task. Test: `internal/stats/arbiter_test.go`, `internal/store/arbiter_answer_test.go`.
+- Source: the same task. Test: `internal/model/stats_arbiter_test.go`, `internal/store/arbiter_answer_test.go`.
   Mark: CHANGES.
 
 **OC-44**

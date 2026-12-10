@@ -1,4 +1,4 @@
-package stats
+package model
 
 import (
 	"fmt"
@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/polandy/fanin/internal/model"
 )
 
 // Point is the value of one series bucket.
@@ -159,7 +157,7 @@ func (m Measure) feeds(p Data) bool {
 
 // Contribution is one task behind a value: the measure over that task alone and the samples it adds.
 type Contribution struct {
-	TaskID  model.TaskID
+	TaskID  TaskID
 	Project string
 	Value
 }
@@ -175,7 +173,7 @@ func Drill(m Measure, d Data, sc Scope) ([]Contribution, error) {
 		return nil, fmt.Errorf("%w: %s is per hour; use breakdown by=project or by=class", ErrNoDrill, m)
 	}
 	type key struct {
-		id      model.TaskID
+		id      TaskID
 		project string
 	}
 	parts := map[key]*Data{}

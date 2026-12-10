@@ -128,3 +128,16 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Then: it holds a floor for gate, sched, store, hook, permission, report, owner, review and watchdog; `make coverage`
   reads its packages from it.
 - Source: arch review E39. Test: `internal/coveragefloor/script_test.go`. Mark: CHANGES (new).
+
+**QL-21**
+- Given: `.golangci.yml`, the depguard `store` rule.
+- Then: its allow list is exactly `$gostd`, `internal/model`, `internal/clock` and the SQLite driver; it never
+  grows for a pure function the store needs at write time, which lives in `internal/model`
+  ([guidelines](guidelines.md)).
+- Source: arch review E36. Test: `internal/model/layering_test.go`. Mark: CHANGES (new).
+
+**QL-22**
+- Given: `internal/stats` as a package.
+- Then: it does not exist; the derivation code the store calls (`Derive`, `Rollup`, `AfterWindows`, the stats
+  types) lives in `internal/model` and behaves as before: the moved tests stay green.
+- Source: arch review E36. Test: `internal/model/layering_test.go`. Mark: CHANGES (new).

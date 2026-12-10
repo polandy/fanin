@@ -15,7 +15,6 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/metrics"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/stats"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -35,14 +34,14 @@ func sampleData() store.MetricsData {
 	min := func(n int) time.Time { return t0.Add(time.Duration(n) * time.Minute) }
 	usd := 1.5
 	return store.MetricsData{
-		Tasks: []stats.TaskFacts{
+		Tasks: []model.TaskFacts{
 			{TaskID: "a1", Project: projAlpha, CreatedAt: min(0), FirstStartedAt: min(10), FirstGatingAt: min(40), FinishedAt: min(70),
-				Outcome: stats.OutcomeMerged, Nudges: map[string]int{"review": 2}, FirstReview: model.ReviewReady,
+				Outcome: model.OutcomeMerged, Nudges: map[string]int{"review": 2}, FirstReview: model.ReviewReady,
 				RealQuestions: 1, ArtefactQuestions: 3},
-			{TaskID: "a2", Project: projAlpha, CreatedAt: min(0), Outcome: stats.OutcomeFailed, FirstReview: model.ReviewNotReady},
+			{TaskID: "a2", Project: projAlpha, CreatedAt: min(0), Outcome: model.OutcomeFailed, FirstReview: model.ReviewNotReady},
 			{TaskID: "a3", Project: projAlpha, CreatedAt: min(0)},
 		},
-		Runs: []stats.RunFacts{
+		Runs: []model.RunFacts{
 			{RunID: "r1", TaskID: "a1", Project: projAlpha, Host: "h1", Model: "claude-opus-5-5", Implementation: 100, Fix: 20,
 				Nudge: 5, BillableTokens: 125, USDEq: &usd},
 			{RunID: "r2", TaskID: "a2", Project: projAlpha, Host: "h1", BillableTokens: 7},

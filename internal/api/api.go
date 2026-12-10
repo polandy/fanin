@@ -20,7 +20,6 @@ import (
 	"github.com/polandy/fanin/internal/metrics"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
-	"github.com/polandy/fanin/internal/stats"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
@@ -93,8 +92,8 @@ type Config struct {
 	AfterWindows AfterWindowReader
 	// StatsMarkers keeps the change markers of the stats compare; without it the marker routes and the compare answer 500.
 	StatsMarkers StatsMarkers
-	// StatsTargets answers the live stats targets; nil means stats.DefaultTargets.
-	StatsTargets func() stats.Targets
+	// StatsTargets answers the live stats targets; nil means model.DefaultTargets.
+	StatsTargets func() model.Targets
 	// Verify runs a run's verify tier; without it POST /api/v1/runs/{id}/verify answers 500 and runs nothing.
 	Verify Verifier
 	// Ask asks the owner a run's question; without it POST /api/v1/runs/{id}/ask answers 500 and asks nothing.

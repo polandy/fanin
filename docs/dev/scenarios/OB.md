@@ -150,7 +150,7 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
   oldest queued, last merge). Labels are low-cardinality: never a task, run or PR. A facts error is a 500, never
   a partial answer.
 - Source: `docs/dev/spec/observability.md`. Test: `internal/metrics/facts_test.go`, `internal/store/metricsdata_test.go`,
-  `internal/stats/derive_test.go`. Mark: CHANGES (metrics M09).
+  `internal/model/stats_derive_test.go`. Mark: CHANGES (metrics M09).
 
 **OB-23**
 - Given: a daemon restarted over the same database.

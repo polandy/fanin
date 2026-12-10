@@ -18,7 +18,7 @@ const apiError = (code, message) => ({ error: { code, message } });
 
 const at = (n = 0) => new Date(T0 + n * 1000).toISOString();
 
-// STATS_MEASURES are the measures of a stats summary in the daemon's order (internal/stats/query.go).
+// STATS_MEASURES are the measures of a stats summary in the daemon's order (internal/model/stats_query.go).
 const STATS_MEASURES = [
   ['merged', 'count'], ['cycle_time_p50', 'seconds'], ['cycle_time_p85', 'seconds'], ['lead_time_p50', 'seconds'],
   ['first_review_ready_ratio', 'ratio'], ['zero_touch_ratio', 'ratio'], ['runs_per_merge', 'count'], ['tokens_per_merge', 'tokens'],
