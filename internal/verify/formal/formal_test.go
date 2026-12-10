@@ -20,6 +20,7 @@ const (
 	areaGate = "gate"
 	gateGlob = "internal/gate/**"
 	gitDiff  = "diff"
+	gitRev   = "rev-parse"
 )
 
 func block(extra string) string {
@@ -167,15 +168,15 @@ func TestStalenessFV6(t *testing.T) {
 		wantErr    error
 		wantReason string
 	}{
-		{"FV-6 covered file changed", map[string]call{"rev-parse": ok, gitDiff: {out: srcFile + "\nREADME.md\n"}}, headSHA,
+		{"FV-6 covered file changed", map[string]call{gitRev: ok, gitDiff: {out: srcFile + "\nREADME.md\n"}}, headSHA,
 			Verdict{Stale: true, Files: []string{srcFile}}, nil, "changed"},
-		{"FV-6 only other files changed", map[string]call{"rev-parse": ok, gitDiff: {out: "README.md\n"}}, headSHA, Verdict{}, nil, ""},
-		{"FV-6 nothing changed", map[string]call{"rev-parse": ok, gitDiff: {}}, headSHA, Verdict{}, nil, ""},
-		{"FV-6 unknown sync commit is stale", map[string]call{"rev-parse": {err: exit(1)}}, headSHA,
+		{"FV-6 only other files changed", map[string]call{gitRev: ok, gitDiff: {out: "README.md\n"}}, headSHA, Verdict{}, nil, ""},
+		{"FV-6 nothing changed", map[string]call{gitRev: ok, gitDiff: {}}, headSHA, Verdict{}, nil, ""},
+		{"FV-6 unknown sync commit is stale", map[string]call{gitRev: {err: exit(1)}}, headSHA,
 			Verdict{Stale: true}, nil, "sync_commit"},
-		{"FV-7 git missing is an error", map[string]call{"rev-parse": {err: errors.New("no git")}}, headSHA, Verdict{}, ErrGit, ""},
-		{"FV-7 not a repo is an error", map[string]call{"rev-parse": {err: exit(128)}}, headSHA, Verdict{}, ErrGit, ""},
-		{"FV-7 diff fails", map[string]call{"rev-parse": ok, gitDiff: {err: exit(128)}}, headSHA, Verdict{}, ErrGit, ""},
+		{"FV-7 git missing is an error", map[string]call{gitRev: {err: errors.New("no git")}}, headSHA, Verdict{}, ErrGit, ""},
+		{"FV-7 not a repo is an error", map[string]call{gitRev: {err: exit(128)}}, headSHA, Verdict{}, ErrGit, ""},
+		{"FV-7 diff fails", map[string]call{gitRev: ok, gitDiff: {err: exit(128)}}, headSHA, Verdict{}, ErrGit, ""},
 		{"FV-7 bad head ref", map[string]call{}, "--all", Verdict{}, ErrGit, ""},
 	}
 	for _, tt := range tests {
