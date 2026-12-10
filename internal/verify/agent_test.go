@@ -945,3 +945,108 @@ func TestVF39ForgeNeverReceivesEvidence(t *testing.T) {
 		}
 	}
 }
+
+// see SCENARIOS VF-56
+func TestVF56_RefusedCallOutsideTheAllowlistIsRetriedOnce(t *testing.T) {
+	const mistake = "echo $EVIDENCE_DIR"
+	refused := func(cmd string) string {
+		return `{"is_error":false,"result":"blocked","permission_denials":[{"tool_name":"Bash",` +
+			`"tool_input":{"command":"` + cmd + `"}}]}`
+	}
+	t.Run("VF-56_refused_echo_then_pass_ends_green_after_one_retry", func(t *testing.T) {
+		r := newRig(t)
+		var prompts []string
+		r.runner.claude = func(c runtime.Cmd) (runtime.Result, error) {
+			prompts = append(prompts, string(c.Stdin))
+			if len(prompts) == 1 {
+				r.writeRun(`{"verdict":"skill_broken","reasons":["blocked"]}`, "")
+				return runtime.Result{Stdout: []byte(refused(mistake))}, nil
+			}
+			r.writeRun(vPassJSON, r.manifest(entry{vShot, vKindShot, vFeature}))
+			return runtime.Result{Stdout: []byte(vOKJSON)}, nil
+		}
+		res, err := r.verify()
+		if err != nil || res.Verdict != verify.VerdictPass {
+			t.Fatalf("verify = %+v, %v; want pass", res, err)
+		}
+		if len(prompts) != 2 {
+			t.Fatalf("claude ran %d times, want 2", len(prompts))
+		}
+		if !strings.Contains(prompts[1], "do not call "+mistake+"; it is refused") {
+			t.Errorf("retry prompt does not name the refused call:\n%s", prompts[1])
+		}
+		if strings.Contains(prompts[0], "do not call") {
+			t.Errorf("first prompt names a refused call:\n%s", prompts[0])
+		}
+	})
+	t.Run("VF-56_a_pipe_into_a_tool_outside_the_list_is_the_runs_mistake", func(t *testing.T) {
+		r := newRig(t)
+		runs := 0
+		r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
+			runs++
+			if runs == 1 {
+				r.writeRun("", "")
+				return runtime.Result{Stdout: []byte(refused("bash .claude/skills/verify-web/helpers/start.sh 2>&1 | tail -20"))}, nil
+			}
+			r.writeRun(vPassJSON, r.manifest(entry{vShot, vKindShot, vFeature}))
+			return runtime.Result{Stdout: []byte(vOKJSON)}, nil
+		}
+		if res, err := r.verify(); err != nil || res.Verdict != verify.VerdictPass || runs != 2 {
+			t.Fatalf("verify = %+v, %v after %d runs; want pass after 2", res, err, runs)
+		}
+	})
+	t.Run("VF-56_a_second_refusal_is_the_config_error", func(t *testing.T) {
+		r := newRig(t)
+		runs := 0
+		r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
+			runs++
+			r.writeRun(`{"verdict":"skill_broken","reasons":["blocked"]}`, "")
+			return runtime.Result{Stdout: []byte(refused(mistake))}, nil
+		}
+		if _, err := r.verify(); !errors.Is(err, verify.ErrPermissionDenied) || runs != 2 {
+			t.Fatalf("err = %v after %d runs, want ErrPermissionDenied after 2", err, runs)
+		}
+		r.assertNoStatus()
+	})
+	for _, c := range []struct{ name, cmd string }{
+		{"a_skill_helper", "bash .claude/skills/verify-web/helpers/start.sh"},
+		{"an_allowed_tools_entry", "make test"},
+	} {
+		t.Run("VF-56_refused_"+c.name+"_stays_a_config_error_at_once", func(t *testing.T) {
+			r := newRig(t)
+			runs := 0
+			r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
+				runs++
+				r.writeRun(`{"verdict":"skill_broken","reasons":["blocked"]}`, "")
+				return runtime.Result{Stdout: []byte(refused(c.cmd))}, nil
+			}
+			if _, err := r.verify(); !errors.Is(err, verify.ErrPermissionDenied) || runs != 1 {
+				t.Fatalf("err = %v after %d runs, want ErrPermissionDenied after 1", err, runs)
+			}
+		})
+	}
+}
+
+// see SCENARIOS VF-56
+func TestVF56_PromptNamesTheAllowedCallsFromVerifyTools(t *testing.T) {
+	r := newRig(t)
+	var stdin string
+	inner := r.runner.claude
+	r.runner.claude = func(c runtime.Cmd) (runtime.Result, error) {
+		stdin = string(c.Stdin)
+		return inner(c)
+	}
+	if _, err := r.verify(); err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range verify.Tools(vSkill, r.wt()) {
+		if !strings.Contains(stdin, tool) {
+			t.Errorf("prompt lacks the allowed call %q:\n%s", tool, stdin)
+		}
+	}
+	for _, want := range []string{"one command per call", "Read", "never echo"} {
+		if !strings.Contains(stdin, want) {
+			t.Errorf("prompt lacks %q:\n%s", want, stdin)
+		}
+	}
+}
