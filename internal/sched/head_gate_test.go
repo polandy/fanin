@@ -95,7 +95,7 @@ func TestHeadGate(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-60_a_fix_push_after_a_nudge_gates_again_without_a_report", func(t *testing.T) {
+	t.Run("GH-61_a_fix_push_after_a_nudge_gates_again_without_a_report", func(t *testing.T) {
 		r, _ := pushedRig(t)
 		before := len(r.events("a1", model.EventResultReported))
 		r.f.answer(headed(greenPR(), headSecond))

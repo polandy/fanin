@@ -42,7 +42,7 @@ rebase), `nudge-pushed` (HINT, the pushed branch; open the PR and report `done_p
 (BASE, the base branch is green again; merge it in), `nudge-hygiene` (HINT, the broken `pr_title_pattern` or `commit_trailers` rule with its correction; PH-10), `nudge-scope-widened` (HINT, the files fanind added to a blocked task's `allowed_paths`; finish and report, SC-8) and `nudge-verify-red` (HINT, the suspect test; BASE; finish
 and open the PR, the forge CI decides, BR-2). The red-PR nudges (`nudge-fix`, `nudge-review`, `nudge-verify`,
 `nudge-conflict`, `nudge-regate`) ask only to push the fix to the PR branch and never mention `done_pr` or `fanin_report`: the head trigger gates the
-new head (GH-59, GH-60). The worker prompt says to report `done_pr` once, when the PR exists.
+new head (GH-60, GH-61). The worker prompt says to report `done_pr` once, when the PR exists.
 
 The worker templates put the task hint line last before the status-line part, so the hint is the last thing a worker reads before the format line.
 

@@ -76,7 +76,7 @@ herdr starts therefore never inherits the owner token or a forge token from fani
   violation is taken as already recorded and is 200 `unchanged` too (WD-20). A different result is handled as
   before (WD-15, WD-19). A store error while checking is a 5xx, never `unchanged` (WD-21).
 - `done_pr` is a one-time report: report it once, when the PR exists; later pushes to it need no report (the red-PR
-  nudges ask only for a push, GH-59). A live run that already reported `done_pr` for PR #n and reports #n again
+  nudges ask only for a push, GH-60). A live run that already reported `done_pr` for PR #n and reports #n again
   gets 200 `{"status":"unchanged"}` whatever its `text`, with no event (AW-54); another PR number is handled as
   before (AW-55).
 - A worker that does answer review blockers in the `text` of a `done_pr` (one line per blocker, led by the blocker's ID: `<id>: done in <sha>` or `<id>: disputed: <reason>`) is read by the next review (OC-24); the review nudge no longer asks for it.
