@@ -285,3 +285,31 @@
   both over the parents whose head did not change. A parent merged outside fanin or without a green verdict has no
   window; a multi-parent child has a row per parent; an unreadable event row is an error, never a zero.
 - Source: —. Test: `internal/model/stats_afterwindow_test.go`, `internal/store/afterwindow_test.go`, `internal/api/stats_afterwindow_test.go`, `cmd/fanin/cmd_stats_afterwindows_test.go`. Mark: CHANGES (metrics M12).
+
+**SF-43**
+- The facts hold, per task, the billable tokens of all runs (retries included), the main model (the one with the most
+  billable tokens over the task's runs, `""` without token data), the fix rounds (fix, review and verify_red nudges)
+  and the changed lines of the PR (`diff_lines`, `DiffUnknown` when unknown). The scheduler records the lines on the
+  `merged` event from the forge's patches; an unreadable diff is logged and left out, never a failed merge. The facts
+  are the same after `fanin stats rebuild`, for a task with several runs on mixed models and for one without tokens.
+- Source: —. Test: `internal/model/stats_tokenuse_test.go`, `internal/store/stats_tokenuse_test.go`, `internal/sched/diff_size_test.go`, `cmd/fanind/diffsize_test.go`. Mark: CHANGES (fanin-602).
+
+**SF-44**
+- `GET /api/v1/stats/token-use?range=&project=` answers, over the tasks merged in the window, the total, the median and
+  the p90 of tokens per merged PR for all, per project and per model (nearest-rank over the tasks with token data; a
+  task without any counts as merged and gives no sample), and lists the merged opus tasks with zero fix rounds and a
+  diff of at most `stats.sonnet_max_diff_lines` lines (default 150) as likely solvable by sonnet, most tokens first. A
+  task of unknown diff size or without a model is never flagged. A negative threshold is a config error; a bad range is
+  a 400.
+- Source: —. Test: `internal/model/stats_tokenuse_test.go`, `internal/api/stats_tokenuse_route_test.go`, `internal/config/stats_test.go`. Mark: CHANGES (fanin-602).
+
+**SF-45**
+- `fanin stats report` adds "Tokens per merged PR" (PRs, with tokens, total, p50, p90 for all, per project unless one
+  project is chosen, and per model) and "Likely solvable by sonnet" from `GET /api/v1/stats/token-use`, computing nothing
+  itself.
+- Source: —. Test: `cmd/fanin/cmd_stats_report_test.go`. Mark: CHANGES (fanin-602).
+
+**SF-46**
+- The Stats view has a "Token use per merged PR" card with the same rows and the sonnet candidates, each linking to its
+  task; without a candidate it says so.
+- Source: —. Test: `scripts/render/stats.test.js`. Mark: CHANGES (fanin-602).

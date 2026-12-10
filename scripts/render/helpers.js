@@ -155,6 +155,8 @@ const emptyStats = (route, params) => ({
   breakdown: () => statsBreakdown({}, params.range, params.metric, params.by),
   tasks: () => statsTasks(params.metric, [], params.range),
   health: () => statsHealth(),
+  'token-use': () => ({ range: params.range, project: '', from: at(-86400), to: at(0), sonnet_max_diff_lines: 150,
+    all: { key: '', merged: 0, with_tokens: 0, total: 0, p50: null, p90: null }, projects: [], models: [], candidates: [] }),
   markers: () => ({ markers: [] }),
 }[route] || (() => statsSummary(params.range || '7d', {}, params.project || '')))();
 

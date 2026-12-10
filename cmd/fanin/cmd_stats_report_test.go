@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/cli"
 )
 
@@ -59,12 +60,12 @@ Tokens per model
   claude-sonnet  900
 
 Tokens per merged PR
-  Group                PRs  With tokens  Total   p50     p90
-  all                  12   10           2.50M   120.0k  900.0k
-  project alpha        8    8            2.00M   150.0k  900.0k
-  project beta         4    2            500.9k  -       -
-  model claude-opus    10   10           2.50M   120.0k  900.0k
-  model unknown        2    0            0       -       -
+  Group              PRs  With tokens  Total   p50     p90
+  all                12   10           2.50M   120.0k  900.0k
+  project alpha      8    8            2.00M   150.0k  900.0k
+  project beta       4    2            500.9k  -       -
+  model claude-opus  10   10           2.50M   120.0k  900.0k
+  model unknown      2    0            0       -       -
 
 Likely solvable by sonnet (opus, no fix round, diff <= 150 lines)
   fanin-7  alpha  claude-opus  42 lines  88.0k
@@ -118,12 +119,6 @@ func TestStatsReport(t *testing.T) {
 			t.Fatalf("a second run differs:\n%s", cmp.Diff(out, again))
 		}
 	})
-	t.Run("SF-45_a_project_report_leaves_out_the_project_rows", func(t *testing.T) {
-		_, out, _ := run(statsReportServer(t, nil), "--project", "alpha")
-		if strings.Contains(out, "  project alpha ") || !strings.Contains(out, "  model claude-opus ") {
-			t.Errorf("report = %q, want model rows and no project rows", out)
-		}
-	})
 	t.Run("SF-37_passes_range_and_project_to_the_api", func(t *testing.T) {
 		var seen []string
 		code, _, errOut := run(statsReportServer(t, &seen), "--range", "30d", "--project", "alpha")
@@ -161,4 +156,23 @@ func TestStatsReport(t *testing.T) {
 			}
 		}
 	})
+}
+
+// see SCENARIOS SF-45
+func TestWriteTokenUseProject(t *testing.T) {
+	use := wire.StatsTokenUse{Projects: []wire.StatsTokenGroup{{Key: "alpha"}}, Models: []wire.StatsTokenGroup{{Key: "claude-opus"}}}
+	for _, withProjects := range []bool{true, false} {
+		var b strings.Builder
+		writeTokenUse(&b, use, withProjects)
+		out := b.String()
+		if got := strings.Contains(out, "project alpha"); got != withProjects {
+			t.Errorf("SF-45 withProjects=%v: project row present = %v in %q", withProjects, got, out)
+		}
+		if !strings.Contains(out, "model claude-opus") {
+			t.Errorf("SF-45 withProjects=%v: no model row in %q", withProjects, out)
+		}
+		if !strings.Contains(out, "Likely solvable by sonnet") || !strings.Contains(out, "  -\n") {
+			t.Errorf("SF-45 withProjects=%v: no empty candidate list in %q", withProjects, out)
+		}
+	}
 }

@@ -3,6 +3,7 @@ package model
 import (
 	"maps"
 	"slices"
+	"strconv"
 	"time"
 )
 
@@ -15,7 +16,7 @@ type openQuestion struct {
 // Derive computes the facts of one task and of each of its runs from in. Events without attrs are read through
 // the legacy parser and mark the task's facts legacy.
 func Derive(in Input) (TaskFacts, []RunFacts) {
-	f := TaskFacts{TaskID: in.Task, Nudges: map[string]int{}, Version: FactsVersion}
+	f := TaskFacts{TaskID: in.Task, Nudges: map[string]int{}, DiffLines: DiffUnknown, Version: FactsVersion}
 	var (
 		state     TaskState
 		stateAt   time.Time
@@ -59,6 +60,9 @@ func Derive(in Input) (TaskFacts, []RunFacts) {
 			}
 		case EventMerged:
 			mergedAt = ev.At
+			if n, err := strconv.Atoi(ev.Attrs[AttrDiffLines]); err == nil && n >= 0 {
+				f.DiffLines = n
+			}
 		case EventWorkerNudged:
 			kind := ev.Attrs[AttrKind]
 			if kind == "" {
@@ -100,6 +104,9 @@ func Derive(in Input) (TaskFacts, []RunFacts) {
 	}
 	tl.finish(in.Runs)
 	f.ZeroTouch = f.Outcome == OutcomeMerged && len(f.Nudges) == 0 && f.RealQuestions == 0 && f.Runs == 1
+	for _, k := range FixNudgeKinds {
+		f.FixRounds += f.Nudges[string(k)]
+	}
 	if len(f.Nudges) == 0 {
 		f.Nudges = nil
 	}
@@ -206,6 +213,7 @@ func (f *TaskFacts) tokens(in Input) []RunFacts {
 		}
 	}
 	f.BillableTokens = total.Billable()
+	f.Model = runModel(in.Ledger)
 	if priced {
 		f.USDEq = &usd
 	}
@@ -214,6 +222,24 @@ func (f *TaskFacts) tokens(in Input) []RunFacts {
 		runs = append(runs, runFacts(f.Project, in.Task, ri, in.Ledger))
 	}
 	return runs
+}
+
+// runModel is the model with the most billable tokens among the ledger rows booked to a run; ties go to the
+// first name in order.
+func runModel(ledger []LedgerRow) string {
+	byModel := map[string]int64{}
+	for _, row := range ledger {
+		if row.RunID != "" {
+			byModel[row.Model] += row.Count.Billable()
+		}
+	}
+	best := ""
+	for _, m := range slices.Sorted(maps.Keys(byModel)) {
+		if best == "" || byModel[m] > byModel[best] {
+			best = m
+		}
+	}
+	return best
 }
 
 func runFacts(project string, task TaskID, ri RunInfo, ledger []LedgerRow) RunFacts {

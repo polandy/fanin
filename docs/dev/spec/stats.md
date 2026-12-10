@@ -18,6 +18,11 @@ events, its run rows and its ledger rows; it reads no clock and no store.
 - Tokens: billable tokens of all ledger rows of the task (cache write 1.25, cache read 0.1, output 5), the nudge
   phase on its own, and `usd_eq`, which is NULL when any row has no price. A run's model is the one with the most
   billable tokens in that run.
+- Token use (SF-43): the task's `model` is the one with the most billable tokens over its runs (ties: the first name
+  alphabetically; `""` without token data), `fix_rounds` the fix, review and verify_red nudges, `diff_lines` the changed
+  lines of the merged PR from the `diff_lines` attr of the `merged` event (`DiffUnknown` = -1 when absent or
+  unreadable). The scheduler reads the lines from the forge's patches after the merge; a failed read leaves the attr
+  out and never fails the merge. The facts version is 5, so a database from before rebuilds at its first start.
 
 ## Watermark and update
 
@@ -166,6 +171,16 @@ none. `health` reports the watermark against the newest event, the facts version
 `legacy_facts`, `unpriced_tokens`, `no_capacity`). Bad parameters are a 400 naming the valid values; an unreadable
 store is a 500. Change markers and the before/after compare build on these routes, see below.
 
+## Token use per merged PR (SF-44)
+
+`GET /api/v1/stats/token-use?range=&project=` (`model.ComputeTokenUse`) sums the billable tokens of every run of the
+tasks merged in the window (retries included): `all`, `projects` and `models` each carry the merged count, the count
+with token data, the total and the nearest-rank median and p90 per task. A task is grouped under its main model
+(`unknown` without one). `candidates` are merged tasks whose model is an opus, with `fix_rounds` 0 and a known
+`diff_lines` of at most `stats.sonnet_max_diff_lines` (default 150, `model.DefaultSonnetMaxDiffLines`), most tokens
+first; `sonnet_max_diff_lines` in the answer is the threshold used. Token use is cost data, not a judgement: nothing
+switches a model from it.
+
 ## Change markers and compare (metrics M12)
 
 `stats_markers` (migration 0057) keeps `at`, `kind` (`release`, `config`, `manual`), `label` and a `ref`; it has no
@@ -186,7 +201,7 @@ answers 201. `GET /api/v1/stats/series` carries the markers of its range in `mar
   project on each side.
 
 `fanin stats report [--range 7d] [--project p]` (M13, SF-38) is the weekly report: a plain-text rendering of
-`summary`, `breakdown` (merged by project, tokens by model) and `health`, with no computation of its own, so a fixed
+`summary`, `breakdown` (merged by project, tokens by model), `token-use` and `health`, with no computation of its own, so a fixed
 set of API answers gives the same bytes. It replaces the separate weekly report (fanin-269).
 
 ## Targets, regression and the service level expectation (metrics M08)

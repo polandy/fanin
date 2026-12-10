@@ -55,6 +55,7 @@ stats:                              # optional; what the stats API judges agains
     ci_red_ratio: {max: 0.10}
     slot_utilisation: {min: 0.35, max: 0.80}
   regression: {relative: 0.20, min_sample: 20}
+  sonnet_max_diff_lines: 150        # an opus task with no fix round and at most this many changed lines is "likely solvable by sonnet"
 telemetry_retention: 336h           # optional; how long heartbeats and headless token readings stay (default 14 days)
 event_rate:                         # optional; the alarm on a runaway event writer
   max_per_type: 1000                # events of one type per window that raise one owner notice (default 1000)
@@ -76,7 +77,9 @@ metrics:                            # optional
 `stats` sets the targets and the regression rule the stats summary judges each figure by; the values shown are the
 defaults and the key is live. A figure is `missed` outside its target, `regressed` when it got more than `relative`
 worse than the window before, and `too_little_data` below `min_sample` samples. A bad value, an unknown measure or a
-`min` above its `max` is an error.
+`min` above its `max` is an error. `sonnet_max_diff_lines` (default 150, at least 0) is the diff size up to which a
+merged opus task without a fix round is listed as likely solvable by sonnet in the token use figures of the stats view
+and the weekly report; a task whose diff size is unknown is never listed.
 
 `telemetry_retention` is how long fanind keeps heartbeats, hook beats and headless token readings row by row. Once
 a day older rows are summed per day (heartbeats per run, tokens per project and model) and deleted. Events, the

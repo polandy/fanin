@@ -51,13 +51,25 @@ func TestStatsConfig(t *testing.T) {
 		}
 	})
 
+	t.Run("SF-44_sonnet_threshold", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(map[string]string{fileFanin: faninYAML + "stats:\n  sonnet_max_diff_lines: 60\n"}))
+		if got := cfg.StatsTargets().SonnetMaxDiffLines; got != 60 {
+			t.Errorf("threshold = %d, want 60", got)
+		}
+		cfg, _ = mustLoad(t, baseTree())
+		if got := cfg.StatsTargets().SonnetMaxDiffLines; got != model.DefaultSonnetMaxDiffLines {
+			t.Errorf("default threshold = %d, want %d", got, model.DefaultSonnetMaxDiffLines)
+		}
+	})
+
 	for name, yml := range map[string]string{
-		"unknown_measure":  "stats:\n  targets:\n    colour: {max: 1}\n",
-		"unknown_bound":    "stats:\n  targets:\n    cycle_time_p50: {top: 1}\n",
-		"bad_duration":     "stats:\n  targets:\n    cycle_time_p50: {max: soon}\n",
-		"min_above_max":    "stats:\n  targets:\n    slot_utilisation: {min: 0.9, max: 0.5}\n",
-		"negative_sample":  "stats:\n  regression: {min_sample: -1}\n",
-		"negative_percent": "stats:\n  regression: {relative: -0.1}\n",
+		"negative_sonnet_threshold": "stats:\n  sonnet_max_diff_lines: -1\n",
+		"unknown_measure":           "stats:\n  targets:\n    colour: {max: 1}\n",
+		"unknown_bound":             "stats:\n  targets:\n    cycle_time_p50: {top: 1}\n",
+		"bad_duration":              "stats:\n  targets:\n    cycle_time_p50: {max: soon}\n",
+		"min_above_max":             "stats:\n  targets:\n    slot_utilisation: {min: 0.9, max: 0.5}\n",
+		"negative_sample":           "stats:\n  regression: {min_sample: -1}\n",
+		"negative_percent":          "stats:\n  regression: {relative: -0.1}\n",
 	} {
 		t.Run("SF-27_rejects_"+name, func(t *testing.T) {
 			_, err := Load(writeTree(t, with(map[string]string{fileFanin: faninYAML + yml})))

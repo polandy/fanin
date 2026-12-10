@@ -111,7 +111,7 @@ func statsInput(ctx context.Context, q querier, id model.TaskID, upTo int64) (mo
 const taskFactsSQL = `SELECT task_id, project, created_at, first_started_at, first_gating_at, finished_at, outcome, runs,
 	nudges, reviews, first_review, real_questions, artefact_questions, owner_wait_seconds, red_gates, billable_tokens,
 	nudge_tokens, usd_eq, zero_touch, legacy, facts_version, working_seconds, gating_seconds, return_slot_wait_seconds,
-	slot_waits, queued_seconds, queued_by_kind, pr_opened_at, pr_open_seconds FROM task_facts`
+	slot_waits, queued_seconds, queued_by_kind, pr_opened_at, pr_open_seconds, model, fix_rounds, diff_lines FROM task_facts`
 
 func scanTaskFacts(sc scanner) (model.TaskFacts, error) {
 	var (
@@ -125,7 +125,8 @@ func scanTaskFacts(sc scanner) (model.TaskFacts, error) {
 	if err := sc.Scan(&id, &f.Project, &created, &started, &gating, &finished, &outcome, &f.Runs, &nudges, &f.Reviews,
 		&review, &f.RealQuestions, &f.ArtefactQuestions, &f.OwnerWaitSeconds, &f.RedGates, &f.BillableTokens,
 		&f.NudgeTokens, &usd, &zero, &legacy, &f.Version, &f.WorkingSeconds, &f.GatingSeconds, &f.ReturnSlotWaitSeconds,
-		&f.SlotWaits, &f.QueuedSeconds, &kinds, &prOpened, &f.PROpenSeconds); err != nil {
+		&f.SlotWaits, &f.QueuedSeconds, &kinds, &prOpened, &f.PROpenSeconds, &f.Model, &f.FixRounds,
+		&f.DiffLines); err != nil {
 		return model.TaskFacts{}, err
 	}
 	f.TaskID, f.Outcome, f.FirstReview = model.TaskID(id), model.Outcome(outcome), model.ReviewVerdict(review)

@@ -26,6 +26,9 @@ const (
 	reportMega       = 1e6
 	reportKilo       = 1e3
 	reportPercent    = 100
+	reportUseAll     = "all"
+	reportUseProject = "project "
+	reportUseModel   = "model "
 )
 
 const statsReportUsage = "stats report takes only --range and --project: fanin stats report [--range 7d] [--project name]"
@@ -73,14 +76,18 @@ func buildStatsReport(ctx context.Context, c *client.Client, rng, project string
 	if err != nil {
 		return "", err
 	}
+	use, err := c.StatsTokenUse(ctx, rng, project)
+	if err != nil {
+		return "", err
+	}
 	health, err := c.StatsHealth(ctx)
 	if err != nil {
 		return "", err
 	}
-	return renderStatsReport(sum, merged, models, health), nil
+	return renderStatsReport(sum, merged, models, use, health), nil
 }
 
-func renderStatsReport(sum wire.StatsSummary, merged, models wire.StatsBreakdown, health wire.StatsHealth) string {
+func renderStatsReport(sum wire.StatsSummary, merged, models wire.StatsBreakdown, use wire.StatsTokenUse, health wire.StatsHealth) string {
 	var b strings.Builder
 	scope := reportAllProject
 	if sum.Project != "" {
@@ -101,8 +108,47 @@ func renderStatsReport(sum wire.StatsSummary, merged, models wire.StatsBreakdown
 	}
 	b.WriteString("\nTokens per model\n")
 	writeGroups(&b, models)
+	writeTokenUse(&b, use, sum.Project == "")
 	b.WriteString("\n" + gapsLine(health.Gaps) + "\n")
 	return b.String()
+}
+
+// writeTokenUse renders the token use per merged PR and the sonnet candidates (SCENARIOS SF-45).
+func writeTokenUse(b *strings.Builder, use wire.StatsTokenUse, withProjects bool) {
+	rows := [][]string{{"Group", "PRs", "With tokens", "Total", "p50", "p90"}}
+	add := func(label string, g wire.StatsTokenGroup) {
+		rows = append(rows, []string{label, fmt.Sprint(g.Merged), fmt.Sprint(g.WithTokens), fmtTokens(float64(g.Total)),
+			fmtTokenSample(g.P50), fmtTokenSample(g.P90)})
+	}
+	add(reportUseAll, use.All)
+	if withProjects {
+		for _, g := range use.Projects {
+			add(reportUseProject+g.Key, g)
+		}
+	}
+	for _, g := range use.Models {
+		add(reportUseModel+g.Key, g)
+	}
+	b.WriteString("\nTokens per merged PR\n" + table(rows, "  "))
+	fmt.Fprintf(b, "\nLikely solvable by sonnet (opus, no fix round, diff <= %d lines)\n", use.SonnetMaxDiffLines)
+	if len(use.Candidates) == 0 {
+		b.WriteString("  " + reportNone + "\n")
+		return
+	}
+	var cands [][]string
+	for _, c := range use.Candidates {
+		cands = append(cands, []string{c.TaskID, c.Project, c.Model, fmt.Sprintf("%d lines", c.DiffLines),
+			fmtTokens(float64(c.Tokens))})
+	}
+	b.WriteString(table(cands, "  "))
+}
+
+// fmtTokenSample renders a per-PR token figure; none without a sample.
+func fmtTokenSample(v *float64) string {
+	if v == nil {
+		return reportNone
+	}
+	return fmtTokens(*v)
 }
 
 func writeGroups(b *strings.Builder, bd wire.StatsBreakdown) {
