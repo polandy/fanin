@@ -1,9 +1,11 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -333,4 +335,30 @@ func TestReportUnchangedRoute(t *testing.T) {
 			t.Errorf("report = %d %+v, want a 5xx", code, ack)
 		}
 	})
+}
+
+// TestReportRouteTakesTheAttachmentLimit covers SCENARIOS AF-5: a report of the most files of the largest size passes the body cap.
+func TestReportRouteTakesTheAttachmentLimit(t *testing.T) {
+	e := newReportEnv(t, true)
+	in := faninmcp.Report{Kind: faninmcp.KindDonePR, PR: 42}
+	for i := range model.MaxAttachments {
+		in.Attachments = append(in.Attachments, faninmcp.Attachment{
+			File: fmt.Sprintf("shot%d.png", i), Content: bytes.Repeat([]byte{byte(i)}, model.MaxResultFileBytes)})
+	}
+	body, err := json.Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status, ack := e.postReport(t, string(body)); status != http.StatusOK {
+		t.Fatalf("status = %d (%+v), want 200 for %d files of %d bytes", status, ack, model.MaxAttachments, model.MaxResultFileBytes)
+	}
+	over := append(in.Attachments[:0:0], in.Attachments...)
+	over[0].Content = bytes.Repeat([]byte{1}, MaxReportBodyBytes)
+	in.Attachments = over
+	if body, err = json.Marshal(in); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := e.postReport(t, string(body)); status != http.StatusRequestEntityTooLarge {
+		t.Errorf("status = %d, want 413 for a body over %d bytes", status, MaxReportBodyBytes)
+	}
 }
