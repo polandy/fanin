@@ -3057,6 +3057,11 @@ components:
           description: 'Color is the effective palette name; ColorSource says whether it is derived or an override.'
         color_source:
           type: string
+        state_budgets:
+          type: object
+          additionalProperties:
+            type: integer
+          description: 'StateBudgets maps a task state to the seconds the project allows it before the UI marks its age as over budget; a state without an entry has no budget (SCENARIOS UI-R27).'
         error:
           type: string
           description: 'Error says why the project''s config could not be read.'
@@ -3441,7 +3446,7 @@ components:
       type: object
       description: >-
         Task is one task of a project.
-      required: [id, project, title, prompt, shape, state, owner_task, priority, rank, after, model, revision, created_at, updated_at, stage]
+      required: [id, project, title, prompt, shape, state, owner_task, priority, rank, after, model, revision, created_at, updated_at, state_since, stage]
       properties:
         id:
           type: string
@@ -3517,6 +3522,10 @@ components:
         updated_at:
           type: string
           format: date-time
+        state_since:
+          type: string
+          format: date-time
+          description: 'StateSince is when the task entered its current state; a write that keeps the state leaves it (SCENARIOS OB-30).'
         gate_verdict:
           $ref: '#/components/schemas/GateVerdict'
           description: 'GateVerdict is the task''s latest gate verdict; nil when the gate has not answered (SCENARIOS UI-11).'

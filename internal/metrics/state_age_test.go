@@ -29,18 +29,20 @@ func TestTaskStateAge(t *testing.T) {
 		})
 		clk := clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC).Add(90 * time.Second))
 		body := scrapeWith(t, st, metrics.WithFacts(st), metrics.WithLoop(&metrics.Loop{}, clk))
-		state := func(s string) string { return `fanin_task_state_age_seconds{project="alpha",state="` + s + `"} ` }
-		for _, want := range []string{state("queued") + "90", state("running") + "0", state("gating") + "0"} {
+		state := func(s model.TaskState) string {
+			return `fanin_task_state_age_seconds{project="alpha",state="` + string(s) + `"} `
+		}
+		for _, want := range []string{state(model.TaskQueued) + "90", state(model.TaskRunning) + "0", state(model.TaskGating) + "0"} {
 			if !hasLine(body, want) {
 				t.Errorf("metrics lack %q:\n%s", want, body)
 			}
 		}
-		if hasLine(body, state("done")+"0") || hasLine(body, state("canceled")+"0") {
+		if hasLine(body, state(model.TaskDone)+"0") || hasLine(body, state(model.TaskCanceled)+"0") {
 			t.Errorf("a finished state has no age:\n%s", body)
 		}
 		clk.Advance(time.Hour)
 		body = scrapeWith(t, st, metrics.WithFacts(st), metrics.WithLoop(&metrics.Loop{}, clk))
-		if want := state("queued") + "3690"; !hasLine(body, want) {
+		if want := state(model.TaskQueued) + "3690"; !hasLine(body, want) {
 			t.Errorf("an hour later metrics lack %q:\n%s", want, body)
 		}
 	})

@@ -170,6 +170,7 @@ func writeFacts(ctx context.Context, w *bytes.Buffer, src FactsSource, o options
 	since, _ := o.loop.OldestGate()
 	gaugeRows(w, "fanin_oldest_gate_episode_timestamp_seconds", "Unix time the oldest open gate episode began, 0 without one.",
 		func(emit emitFn) { emit("", unix(since)) })
+	writeStateAge(w, d, projects, o)
 	gaugeRows(w, "fanin_stats_rollup_last_success_timestamp_seconds",
 		"Unix time of the last event the stats rollup reached, 0 before its first update.",
 		func(emit emitFn) { emit("", unix(d.RollupAt)) })
@@ -350,6 +351,9 @@ func factProjects(d store.MetricsData) []string {
 	for _, r := range d.Runs {
 		set[r.Project] = true
 	}
+	for _, r := range d.StateSince {
+		set[r.Project] = true
+	}
 	for _, g := range [][]store.Count{d.Reviews, d.CIRuns, d.CIFlakes, d.CIReverts} {
 		for _, c := range g {
 			set[c.Project] = true
@@ -360,4 +364,25 @@ func factProjects(d store.MetricsData) []string {
 		out = append(out, "")
 	}
 	return out
+}
+
+// writeStateAge renders the longest time a task of each project has been in each open state, at scrape time.
+func writeStateAge(w *bytes.Buffer, d store.MetricsData, projects []string, o options) {
+	age := map[string]int64{}
+	for _, r := range d.StateSince {
+		if o.clk != nil {
+			age[r.Project+"\x00"+r.State] = max(0, int64(o.clk.Now().Sub(r.Since)/time.Second))
+		}
+	}
+	gaugeRows(w, "fanin_task_state_age_seconds", "Seconds the longest-waiting task of a project has been in its state.",
+		func(emit emitFn) {
+			for _, p := range projects {
+				for _, s := range model.AllTaskStates {
+					if s == model.TaskDone || s == model.TaskCanceled {
+						continue
+					}
+					emit(fmt.Sprintf("project=%q,state=%q", p, s), age[p+"\x00"+string(s)])
+				}
+			}
+		})
 }

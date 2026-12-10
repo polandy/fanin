@@ -3,7 +3,7 @@ import { Pipeline, stateColor, stateLabel, whyText } from './pipeline.js';
 import { pipePhone, renderPipelinePhone } from './pipeline-phone.js';
 import { pipeReveal, pipeSel, pipeSelect, setPipeOnSelect, setPipeTasks } from './pipeline-drawer.js';
 import { needsItems } from './pipeline-review.js';
-import { pauseText, timeEl } from './times.js';
+import { pauseText, stateAge, timeEl } from './times.js';
 import { insightFit, renderInsight } from './insight.js';
 import { el, render, snap, snapIndex } from './app.js';
 // The pipeline view: draws Pipeline.layout of the snapshot (docs/dev/mockups/pipeline/concept.md); pipeline-drawer.js opens a node.
@@ -148,7 +148,10 @@ function pipeNode(n, byId, doneTop) {
     el('span', { class: 'pill', style: '--sc:var(--s-' + stateColor(ps) + ');--sb:var(--s-' + stateColor(ps) + '-bg)' }, stateLabel(ps)),
     t.pr ? el('span', { class: 'tid' }, '#' + t.pr) : null);
   const kids = [top, el('div', { class: 'ti', title: t.title }, t.title || t.id, el('span', { class: 'sr-only' }, pipeName(t, ps, blocks)))];
-  if (n.col !== 'done') kids.push(el('div', { class: 'sub' }, pipeSub(t, ps, byId, blocks)));
+  if (n.col !== 'done') {
+    const age = t.state === 'queued' || t.state === 'backlog' ? null : stateAge(t);
+    kids.push(el('div', { class: 'sub' }, pipeSub(t, ps, byId, blocks), age ? ' · ' : null, age));
+  }
   const node = el('a', { class: cls.join(' '), style, 'data-id': t.id, href: '#task/' + encodeURIComponent(t.id),
     onclick: pipeClick(t.id) }, kids);
   if (blocks && owned) node.append(el('span', { class: 'ring', title: 'blocks ' + blocks + ' open tasks', 'aria-hidden': 'true' }, blocks));

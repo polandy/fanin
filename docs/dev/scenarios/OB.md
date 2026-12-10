@@ -206,3 +206,11 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
 - Then: the failure is logged, health is `degraded` naming the unreadable size, no budget notice is raised, the
   sampler tries again at the next tick and the scheduler keeps running; a size that reads again clears the problem.
 - Source: owner task fanin-737 (2026-12-08). Test: `internal/dbsize/dbsize_test.go`. Mark: CHANGES (new).
+
+**OB-30**
+- Given: tasks in several projects and states, each with the time it entered its state (`state_since`: set by a
+  state change only, never by a priority, rank or text edit; a task from before the column reads its creation time).
+- Then: `fanin_task_state_age_seconds{project,state}` is the age at scrape time, on the injected clock, of the oldest
+  task in that state, 0 without one; done and canceled have no series. The snapshot's tasks carry `state_since`.
+- Source: owner task fanin-536. Test: `internal/metrics/state_age_test.go`, `internal/store/state_since_test.go`,
+  `internal/api/snapshot_state_since_test.go`. Mark: CHANGES (new).

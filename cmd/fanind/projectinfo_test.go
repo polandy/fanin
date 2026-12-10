@@ -9,6 +9,7 @@ import (
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/palette"
 )
 
@@ -42,7 +43,8 @@ func TestUI6_ProjectInfo(t *testing.T) {
 		{"derived colour", projPlain, wire.ProjectInfo{Host: hostNUC, Forge: forgeGitHub, WorkerKind: kindClaude,
 			Runtime: config.RuntimeHerdr, MaxParallel: 2, Color: palette.Derived(projPlain),
 			ColorSource: wire.ColorDerived,
-			StateBudgets: map[string]int64{"running": 5400, "gating": 1800, "post_merge": 1800}}, nil},
+			StateBudgets: map[string]int64{string(model.TaskRunning): 5400, string(model.TaskGating): 1800,
+				string(model.TaskPostMerge): 1800}}, nil},
 		{"override colour", projOverride, wire.ProjectInfo{Host: config.HostLocal, Forge: forgeGitHub,
 			WorkerKind: kindOC, Runtime: runtimeNoTTY, MaxParallel: 1, Color: palette.Teal,
 			ColorSource: wire.ColorOverride}, nil},

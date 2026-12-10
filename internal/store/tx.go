@@ -162,8 +162,8 @@ func (t *Tx) setTaskState(ctx context.Context, task model.Task, rev int64, to mo
 	if err := task.State.CanTransition(to); err != nil {
 		return fmt.Errorf("store: task %q: %w", id, err)
 	}
-	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET state = ?, updated_at = ?, revision = revision + 1
-		WHERE id = ?`, string(to), toDB(t.now), string(id)); err != nil {
+	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET state = ?, updated_at = ?, state_since = ?,
+		revision = revision + 1 WHERE id = ?`, string(to), toDB(t.now), toDB(t.now), string(id)); err != nil {
 		return fmt.Errorf("store: set state of task %q: %w", id, err)
 	}
 	if to == model.TaskDone || to == model.TaskCanceled {

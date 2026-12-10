@@ -33,8 +33,16 @@ type MetricsData struct {
 	SlotBusySeconds map[string]int64
 	// OldestQueued is when the oldest queued task was created; zero without one.
 	OldestQueued time.Time
+	// StateSince lists, per project and open state, since when its longest-waiting task has been in it (OB-30).
+	StateSince []StateSince
 	// RollupAt is the time the slot hours are computed up to; zero before the first update.
 	RollupAt time.Time
+}
+
+// StateSince is the oldest state_since among a project's open tasks in one state.
+type StateSince struct {
+	Project, State string
+	Since          time.Time
 }
 
 // MetricsData reads the derived rows of the metrics endpoint.
@@ -70,6 +78,20 @@ func (s *Store) MetricsData(ctx context.Context) (MetricsData, error) {
 	}
 	if err := s.slotMetrics(ctx, &d); err != nil {
 		return d, err
+	}
+	ages, err := s.db.QueryContext(ctx, `SELECT project, state, MIN(COALESCE(NULLIF(state_since, 0), created_at)) FROM tasks WHERE state NOT IN (?, ?)
+		GROUP BY project, state ORDER BY project, state`, string(model.TaskDone), string(model.TaskCanceled))
+	if err != nil {
+		return d, fmt.Errorf("store: read the state ages for the metrics: %w", err)
+	}
+	if d.StateSince, err = scanAll(ages, func(sc scanner) (StateSince, error) {
+		var r StateSince
+		var at int64
+		err := sc.Scan(&r.Project, &r.State, &at)
+		r.Since = fromDB(at)
+		return r, err
+	}); err != nil {
+		return d, fmt.Errorf("store: read the state ages for the metrics: %w", err)
 	}
 	var oldest, horizon int64
 	err = s.db.QueryRowContext(ctx, `SELECT COALESCE(MIN(created_at), 0),

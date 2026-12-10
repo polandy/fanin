@@ -117,6 +117,8 @@ type Task struct {
 	Revision  int64     `json:"revision"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// StateSince is when the task entered its current state; a write that keeps the state leaves it (SCENARIOS OB-30).
+	StateSince time.Time `json:"state_since"`
 	// GateVerdict is the task's latest gate verdict; nil when the gate has not answered (SCENARIOS UI-11).
 	GateVerdict *GateVerdict `json:"gate_verdict,omitempty"`
 	// PRURL links the verdict's PR on its forge; empty when the forge has no base URL.
@@ -339,6 +341,9 @@ type ProjectInfo struct {
 	// Color is the effective palette name; ColorSource says whether it is derived or an override.
 	Color       string `json:"color"`
 	ColorSource string `json:"color_source"`
+	// StateBudgets maps a task state to the seconds the project allows it before the UI marks its age as over budget;
+	// a state without an entry has no budget (SCENARIOS UI-R27).
+	StateBudgets map[string]int64 `json:"state_budgets,omitempty"`
 	// Error says why the project's config could not be read.
 	Error string `json:"error,omitempty"`
 	// WhyNothing is the one line why nothing starts: the project has ready tasks but no worker (SCENARIOS UI-R15).

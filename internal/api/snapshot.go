@@ -128,7 +128,7 @@ func taskDTO(t model.Task) wire.Task {
 	return wire.Task{
 		ID: string(t.ID), Project: t.Project, Title: t.Title, Prompt: t.Prompt, Shape: string(t.Shape),
 		State: string(t.State), OwnerTask: t.OwnerTask, Priority: string(t.Priority), Rank: t.Rank, After: after, Model: t.Model(), ModelRule: t.ModelRule, Labels: t.Labels,
-		Upgrade: t.Upgrade, FixLane: t.FixLane, FixLaneSeq: t.FixLaneSeq, DuplicateOf: string(t.DuplicateOf), Milestone: string(t.Milestone), Size: string(t.Size), Worker: t.WorkerKind, AllowedPaths: t.AllowedPaths, Branch: t.Branch, PR: t.PR, Revision: t.Revision, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt,
+		Upgrade: t.Upgrade, FixLane: t.FixLane, FixLaneSeq: t.FixLaneSeq, DuplicateOf: string(t.DuplicateOf), Milestone: string(t.Milestone), Size: string(t.Size), Worker: t.WorkerKind, AllowedPaths: t.AllowedPaths, Branch: t.Branch, PR: t.PR, Revision: t.Revision, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, StateSince: t.StateSince,
 	}
 }
 
