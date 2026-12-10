@@ -198,7 +198,7 @@ func (f *Fixture) Handler(token string) (http.Handler, error) {
 	}
 	h, err := api.New(api.Config{Source: f.Source(), RunsDir: runsDir, OwnerToken: token, Clock: f.clock, Registry: reg,
 		Projects: func() []string { return f.Projects }, Kinds: f.Kind, ProjectInfo: f.Project, Fleet: fleet(f.Hosts),
-		Placement: f.placement, StatsRead: statsReader{f}, StatsMarkers: markerReader{f}, VerifyViews: verifyViews{}})
+		Placement: f.placement, StatsRead: statsReader{f}, StatsMarkers: markerReader{f}})
 	if err != nil {
 		return nil, fmt.Errorf("renderfixture: build server: %w", err)
 	}

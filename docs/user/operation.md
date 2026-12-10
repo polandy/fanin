@@ -51,6 +51,31 @@ running daemon. Each project line shows:
 
 A daemon that cannot be reached is an error (exit 1), never an empty status.
 
+## fanin why
+
+```sh
+fanin why t1    # task t1 waits for the owner's answer to question q3.
+```
+
+`fanin why <task>` prints in one sentence what holds a task, from `GET /api/v1/tasks/{id}/why` (read token), which
+answers `{reason_code, sentence, since}`. The first reason that applies wins:
+
+1. `terminal`: the task is done or canceled.
+2. `owner_question`: an open question waits for your answer; `owner_action`: the task is in the backlog, paused,
+   needs-owner or failed with no open question.
+3. `hold`: a hold of the project, named with its kind and reason.
+4. `project_paused`: the project is paused.
+5. `after_tasks`: its after-tasks, resolved through `superseded_by`, are not done.
+6. `pr_limit`: it waits behind the project's open PR #n of task Y.
+7. `no_slot`: every worker slot is busy.
+8. `worker_running`: its worker runs; `lease`: fanind runs a lease (kind, since) for it.
+9. `gate`: it waits for CI, review, your go or a re-gate, on PR #n at head abc1234.
+10. `timer`: an armed timer and its next fire time; `ready`: nothing holds a queued task, the next tick starts it.
+11. `no_driver`: nothing moves it. That is a bug: fanind logs it as an error with the `task_id`.
+
+An unknown task answers 404 (exit 1); a store that cannot be read answers 500, never a guessed reason. The owner MCP
+tool `fanin_why` (`task`) answers the same JSON.
+
 ## Owner commands
 
 All of them need `--daemon-url` (or `$FANIN_URL`) and the owner token (`--token` or `$FANIN_TOKEN`); each prints
@@ -78,6 +103,8 @@ fanin pause alpha              # stop alpha before its next worker; stays stoppe
 fanin pause alpha --for 2h     # same, and resume by itself after 2 hours
 fanin resume alpha             # let alpha start workers again
 fanin verify init alpha        # queue the one-time setup task that writes alpha's verify skill; prints its ID
+fanin verify status alpha      # one line per feature of alpha: verdict, short head, age, history strip (oldest first, p pass, f fail, . none), REGRESSION marker; then gap counts. No project: all
+fanin verify show a12          # task a12's newest verify run: touched and driven features, verdict, reasons, evidence (kind, name, URL); both take --json (the API's wire types)
 fanin config reload            # load the config directory again; prints what changed and when it takes effect
 fanin wait --owner             # block until something needs the owner; prints one event
 fanin task add --project alpha --task "fix the build" --model opus   # queue an owner task; prints its ID
@@ -746,6 +773,7 @@ in the session's MCP config with `FANIN_URL` and `FANIN_TOKEN` in its environmen
 - `fanin_priority` (`task`, `priority`): same as `fanin task priority`.
 - `fanin_task_edit` (`task`, optional `text`, `title`, `model`, `priority`, `after`): same as `fanin task edit`.
 - `fanin_status` (optional `project`): tasks, runs, questions, holds, locks and the newest events, as JSON.
+- `fanin_why` (`task`): what holds the task, as `reason_code`, `sentence` and `since`; same as `fanin why`.
 
 Every tool announces a title and the hints `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`, so a
 client can ask before a destructive call. An argument a tool does not know is refused with the JSON-RPC error -32602

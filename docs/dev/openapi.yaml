@@ -488,6 +488,35 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/why:
+    get:
+      summary: Name in one sentence what holds a task
+      description: >-
+        The first reason that applies, as a constant code: terminal, owner_question, owner_action, hold,
+        project_paused, after_tasks, pr_limit, no_slot, worker_running, lease, gate, timer, ready, and no_driver, which
+        is a bug and is logged. An unreadable store answers 500, never a guessed reason (SCENARIOS BR-12, BR-13, ST-7).
+      operationId: get_tasks_id_why
+      x-fanin-auth: read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task ID.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Why'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/tasks/{id}/files/{name}:
     get:
       summary: A file a PR task reported
@@ -4337,6 +4366,22 @@ components:
         root:
           type: string
           description: 'Root is the task a chain member finally waits for; empty for the other kinds.'
+    Why:
+      type: object
+      description: >-
+        Why names in one sentence what holds a task, for fanin why (SCENARIOS BR-12, ST-7).
+      required: [reason_code, sentence, since]
+      properties:
+        reason_code:
+          type: string
+          enum: [terminal, owner_question, owner_action, hold, project_paused, after_tasks, pr_limit, no_slot,
+            worker_running, lease, gate, timer, ready, no_driver]
+        sentence:
+          type: string
+        since:
+          type: string
+          format: date-time
+          description: 'Since is when the reason began.'
     Worker:
       type: object
       description: >-
