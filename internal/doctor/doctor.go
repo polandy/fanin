@@ -360,8 +360,9 @@ func ParseRepo(remote string) (string, error) {
 // gh runs gh with the forge's token as GH_TOKEN, the one variable the runner's allowlist lets through; an unset
 // token_env leaves gh on its own login.
 func (d *doctor) gh(ctx context.Context, f config.Forge, args ...string) ([]byte, error) {
+	token, _ := d.forgeToken(f) // unreadable: gh stays on its own login and the auth check reports it
 	cmd := github.Authed(runtime.Cmd{Argv: append([]string{github.Program}, args...), Timeout: CallTimeout},
-		forge.NewSecret(tokenOrEmpty(d.forgeToken(f))))
+		forge.NewSecret(token))
 	res, err := d.Runner.Run(ctx, cmd)
 	if err != nil {
 		return res.Stdout, fmt.Errorf("%s: %w", github.Program, err)
@@ -385,4 +386,12 @@ func (d *doctor) run(ctx context.Context, stdin []byte, argv ...string) ([]byte,
 		return res.Stdout, fmt.Errorf("%s: %w", argv[0], err)
 	}
 	return res.Stdout, nil
+}
+
+// forgeToken is the forge's token from token_file or token_env.
+func (d Deps) forgeToken(f config.Forge) (string, error) {
+	if d.ReadFile == nil {
+		return f.Token(d.Getenv, os.ReadFile)
+	}
+	return f.Token(d.Getenv, d.ReadFile)
 }
