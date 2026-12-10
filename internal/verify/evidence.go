@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/polandy/fanin/internal/model"
 )
 
 // The files the run writes in its evidence directory next to the evidence itself.
@@ -30,16 +32,16 @@ const (
 var reservedFiles = []string{VerdictFile, ManifestFile, PidsFile}
 
 // Verdict is the outcome of a verify run.
-type Verdict string
+type Verdict = model.VerifyVerdict
 
 // The verdicts a run reports.
 const (
 	// VerdictPass is a head that works.
-	VerdictPass Verdict = "pass"
+	VerdictPass = model.VerifyPass
 	// VerdictFail is a head that is broken, or a run that timed out.
-	VerdictFail Verdict = "fail"
+	VerdictFail = model.VerifyFail
 	// VerdictSkillBroken is a skill that failed, not the head.
-	VerdictSkillBroken Verdict = "skill_broken"
+	VerdictSkillBroken = model.VerifySkillBroken
 )
 
 // Kind is what an evidence file shows.
@@ -62,8 +64,9 @@ type EvidenceFile struct {
 }
 
 type verdictDoc struct {
-	Verdict Verdict  `json:"verdict"`
-	Reasons []string `json:"reasons"`
+	Verdict  Verdict               `json:"verdict"`
+	Reasons  []string              `json:"reasons"`
+	Features []model.FeatureResult `json:"features,omitempty"`
 }
 
 type manifestDoc struct {
@@ -88,8 +91,9 @@ func unreadable(dir, name string, cause error, fix string) error {
 	return fmt.Errorf("%w: %s: %w; %s", ErrUnreadable, filepath.Join(dir, name), cause, fix)
 }
 
-// readVerdict parses verify.json; a verdict other than pass needs at least one reason.
-func readVerdict(dir string) (verdictDoc, error) {
+// readVerdict parses verify.json; a verdict other than pass needs at least one reason. Each feature result must name
+// a feature in selected, once, and the run verdict must agree with the results (VU-1 to VU-3).
+func readVerdict(dir string, selected []string) (verdictDoc, error) {
 	data, err := os.ReadFile(filepath.Join(dir, VerdictFile))
 	if err != nil {
 		return verdictDoc{}, unreadable(dir, VerdictFile, err, "the skill must write it before it ends")
@@ -106,7 +110,41 @@ func readVerdict(dir string) (verdictDoc, error) {
 		return verdictDoc{}, unreadable(dir, VerdictFile, fmt.Errorf("verdict %q has no reasons", d.Verdict),
 			"name why the head failed or the skill broke")
 	}
+	if err := checkFeatures(d, selected); err != nil {
+		return verdictDoc{}, unreadable(dir, VerdictFile, err,
+			`list each selected feature once as {"name","verdict":"pass|fail|skipped","reasons"}; a pass has no failed feature, a fail has one`)
+	}
 	return d, nil
+}
+
+// checkFeatures validates the per-feature results of d against the selected features and the run verdict.
+func checkFeatures(d verdictDoc, selected []string) error {
+	seen := map[string]bool{}
+	failed := 0
+	for _, f := range d.Features {
+		switch {
+		case !slices.Contains(selected, f.Name):
+			return fmt.Errorf("feature %q was not selected, want one of %v", f.Name, selected)
+		case seen[f.Name]:
+			return fmt.Errorf("feature %q listed twice", f.Name)
+		case !f.Verdict.Valid():
+			return fmt.Errorf("feature %q has verdict %q", f.Name, f.Verdict)
+		case f.Verdict == model.FeatureFail && len(f.Reasons) == 0:
+			return fmt.Errorf("feature %q failed without a reason", f.Name)
+		}
+		seen[f.Name] = true
+		if f.Verdict == model.FeatureFail {
+			failed++
+		}
+	}
+	switch {
+	case len(d.Features) == 0:
+	case d.Verdict == VerdictPass && failed > 0:
+		return fmt.Errorf("verdict pass, but %d feature(s) failed", failed)
+	case d.Verdict == VerdictFail && failed == 0:
+		return errors.New("verdict fail, but no feature failed")
+	}
+	return nil
 }
 
 // readManifest parses evidence.json and checks every listed file against its size and hash. The manifest must be for
