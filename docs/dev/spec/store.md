@@ -12,6 +12,14 @@ tags C-STORE and C-LOCK.
   memory), and a path with `?` or `#`.
 - The store holds one connection; `fanind` is the only writer. Inside `Transition`, read and write through the
   `Tx` only: a `Store` method called there waits for the connection the transaction holds.
+- API reads run on a pool of their own (SQ-37 to SQ-39). After migrating, `Open` opens the same file a second
+  time as a `ReadOnly()` store (`mode=ro`, `query_only`) with up to `store.ReadPoolConns` (4) connections; an
+  error there fails `Open` and closes the rest, and `Close` closes the pool with the store. `Store.Reader` answers
+  it as a `store.Reader`, the read methods the API needs plus `Changed`, which follows the write store's commits.
+  `fanind` hands it to `api.Config.Source`, so the GET routes, the snapshot and the event stream never wait for the
+  scheduler's write connection and the other way round: WAL lets a read transaction stay open while a write
+  commits. The Reader's value has no write method, and a raw write on the pool fails read-only. Commands and the
+  scheduler keep the write store. A `ReadOnly()` store opened on its own (the CLI) uses the same pool size.
 - Each connection keeps one prepared statement per query text, up to `maxCachedStmts` (256), and finalizes them on
   close (SQ-1): parsing the SQL was half the CPU of a query. A query run again while its earlier rows are open, a
   multi-statement exec and queries past the bound are prepared for that run only.
