@@ -28,7 +28,7 @@ func (d *doctor) tokenScope(ctx context.Context, p config.Project) {
 	if len(files) == 0 {
 		return
 	}
-	out, err := d.run(ctx, nil, "gh", "api", "-i", "user")
+	out, err := d.gh(ctx, d.cfg.Forges[p.Forge], "api", "-i", "user")
 	if err != nil {
 		d.add(CheckTokenScope, p.Name, fmt.Errorf("read the scopes of the %s token: %w", p.Forge, err))
 		return

@@ -16,6 +16,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/forge/github"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/herdr"
@@ -241,7 +242,11 @@ func (d *doctor) forgeAuth(ctx context.Context, p config.Project) {
 	var err error
 	switch f.Kind {
 	case config.ForgeGitHub:
-		_, err = d.run(ctx, nil, "gh", "auth", "status")
+		_, err = d.gh(ctx, f, "auth", "status")
+		if d.Getenv(f.TokenEnv) == "" {
+			d.ghFallback(p, f, err)
+			return
+		}
 	case config.ForgeGitea:
 		_, err = d.gitea(ctx, f, "/api/v1/user")
 	default:
@@ -265,7 +270,7 @@ func (d *doctor) protection(ctx context.Context, p config.Project) {
 	var contexts []string
 	switch f.Kind {
 	case config.ForgeGitHub:
-		contexts, err = d.githubContexts(ctx, repo, p.Base)
+		contexts, err = d.githubContexts(ctx, f, repo, p.Base)
 	case config.ForgeGitea:
 		contexts, err = d.giteaContexts(ctx, f, repo, p.Base)
 	default:
@@ -282,8 +287,8 @@ func (d *doctor) protection(ctx context.Context, p config.Project) {
 	}
 }
 
-func (d *doctor) githubContexts(ctx context.Context, repo, base string) ([]string, error) {
-	out, err := d.run(ctx, nil, "gh", "api", "repos/"+repo+"/branches/"+base+"/protection/required_status_checks",
+func (d *doctor) githubContexts(ctx context.Context, f config.Forge, repo, base string) ([]string, error) {
+	out, err := d.gh(ctx, f, "api", "repos/"+repo+"/branches/"+base+"/protection/required_status_checks",
 		"--jq", ".contexts")
 	if err != nil {
 		return nil, fmt.Errorf("read the branch protection of %s@%s: %w", repo, base, err)
@@ -342,6 +347,28 @@ func ParseRepo(remote string) (string, error) {
 		return "", fmt.Errorf("remote %q has no owner/name; set origin to the forge URL of the repo", forge.Redact(remote))
 	}
 	return strings.Join(parts[len(parts)-2:], "/"), nil
+}
+
+// gh runs gh with the forge's token as GH_TOKEN, the one variable the runner's allowlist lets through; an unset
+// token_env leaves gh on its own login.
+func (d *doctor) gh(ctx context.Context, f config.Forge, args ...string) ([]byte, error) {
+	cmd := github.Authed(runtime.Cmd{Argv: append([]string{github.Program}, args...), Timeout: CallTimeout},
+		forge.NewSecret(d.Getenv(f.TokenEnv)))
+	res, err := d.Runner.Run(ctx, cmd)
+	if err != nil {
+		return res.Stdout, fmt.Errorf("%s: %w", github.Program, err)
+	}
+	return res.Stdout, nil
+}
+
+// ghFallback records the forge-auth row of a forge whose token_env is unset: gh used its own login.
+func (d *doctor) ghFallback(p config.Project, f config.Forge, err error) {
+	note := fmt.Sprintf("$%s is unset; gh falls back to its own login, not the token fanind uses", f.TokenEnv)
+	if err != nil {
+		d.add(CheckForgeAuth, p.Name, fmt.Errorf("%w (%s)", err, note))
+		return
+	}
+	d.warn(CheckForgeAuth, p.Name, p.Forge+" accepts gh's login, but "+note)
 }
 
 func (d *doctor) run(ctx context.Context, stdin []byte, argv ...string) ([]byte, error) {
