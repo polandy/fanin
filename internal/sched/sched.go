@@ -141,6 +141,8 @@ type Deps struct {
 	Clashes ClashChecks // reads what open PRs add, posts fanin/clash; nil is off (SCENARIOS CH-30)
 	// BaseSync updates a branch whose head lacks the base instead of merging it; nil is off (SCENARIOS MG-29).
 	BaseSync BaseSync
+	// DiffSizes sizes each merged PR for the token-use facts; nil records none (SCENARIOS SF-43).
+	DiffSizes DiffSizes
 	// Hygiene fixes a bad PR title and merges a behind base before the scope check and the gate; nil skips it
 	// (SCENARIOS PH-1 to PH-4).
 	Hygiene PRHygiene
