@@ -76,6 +76,7 @@
     "/settings/loop": "default",
     "/settings/loop_stall_after": "default",
     "/settings/max_active_prs": "default",
+    "/settings/max_active_prs_disjoint": "default",
     "/settings/max_parallel": "projects/alpha.yaml:7",
     "/settings/max_parked_prs": "default",
     "/settings/merge/conflict_runs": "default",
@@ -155,6 +156,7 @@
     "loop": "bash",
     "loop_stall_after": "30m0s",
     "max_active_prs": 1,
+    "max_active_prs_disjoint": 1,
     "max_parallel": 2,
     "max_parked_prs": 2,
     "merge": {

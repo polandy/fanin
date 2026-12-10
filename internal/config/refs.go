@@ -168,6 +168,10 @@ func (c Config) checkProject(path string, p Project) error {
 				"give a branch glob such as release/*")
 		}
 	}
+	if p.MaxActivePRsDisjoint < p.MaxActivePRs {
+		return refErr(path, "/max_active_prs_disjoint", fmt.Sprint(p.MaxActivePRsDisjoint), ruleDisjointLimit,
+			fmt.Sprintf("below max_active_prs (%d)", p.MaxActivePRs), "raise it to at least max_active_prs or drop the key")
+	}
 	if err := checkPreGo(path, p); err != nil {
 		return err
 	}

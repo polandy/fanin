@@ -229,15 +229,16 @@ type Project struct {
 	ArbiterModel  string   `yaml:"arbiter_model"`
 	ReviewTimeout Duration `yaml:"review_timeout"`
 	MaxParallel   int      `yaml:"max_parallel"`
-	// MaxActivePRs and MaxParkedPRs limit the unmerged PRs that run or wait on a trigger (CH-8); FixLaneSlots caps its fix lane (CH-19).
-	MaxActivePRs  int      `yaml:"max_active_prs"`
-	MaxParkedPRs  int      `yaml:"max_parked_prs"`
-	FixLaneSlots  int      `yaml:"fix_lane_slots"`
-	Budgets       Budgets  `yaml:"budgets"`
-	Merge         Merge    `yaml:"merge"`
-	StallAfter    Duration `yaml:"stall_after"`
-	WorkerTimeout Duration `yaml:"worker_timeout"`
-	WorkerMaxWall Duration `yaml:"worker_max_wall"`
+	// MaxActivePRs, MaxParkedPRs and MaxActivePRsDisjoint limit the unmerged PRs (CH-8, PK-12); FixLaneSlots caps the fix lane (CH-19).
+	MaxActivePRs         int      `yaml:"max_active_prs"`
+	MaxParkedPRs         int      `yaml:"max_parked_prs"`
+	MaxActivePRsDisjoint int      `yaml:"max_active_prs_disjoint"`
+	FixLaneSlots         int      `yaml:"fix_lane_slots"`
+	Budgets              Budgets  `yaml:"budgets"`
+	Merge                Merge    `yaml:"merge"`
+	StallAfter           Duration `yaml:"stall_after"`
+	WorkerTimeout        Duration `yaml:"worker_timeout"`
+	WorkerMaxWall        Duration `yaml:"worker_max_wall"`
 	// UnknownStatusLimit is how long a worker status may stay unknown before the owner is asked (SCENARIOS WD-11).
 	UnknownStatusLimit Duration `yaml:"unknown_status_limit"`
 	// LoopStallAfter is how long a project with ready tasks and no worker may see no event before the owner is asked

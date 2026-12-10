@@ -42,6 +42,8 @@ type OpenPR struct {
 	PR     int
 	Branch string
 	Class  PRClass
+	// Paths are the task's allowed_paths, for the disjoint check of max_active_prs_disjoint (SCENARIOS PK-12).
+	Paths []string
 	// Reason and Unpark say why a parked PR waits and what unparks it; both are empty for an active one.
 	Reason string
 	Unpark Unpark
@@ -69,14 +71,14 @@ func HeldPR(t Task, runs []Run) (OpenPR, bool) {
 	}
 	for i := len(runs) - 1; i >= 0; i-- {
 		if r := runs[i].Result; r != nil && r.Kind == ResultDonePR && r.PR > 0 {
-			return OpenPR{Task: t.ID, PR: r.PR, Branch: cmp.Or(runs[i].Branch, r.Branch)}, true
+			return OpenPR{Task: t.ID, PR: r.PR, Branch: cmp.Or(runs[i].Branch, r.Branch), Paths: t.AllowedPaths}, true
 		}
 	}
 	if t.PR > 0 {
-		return OpenPR{Task: t.ID, PR: t.PR, Branch: t.Branch}, true
+		return OpenPR{Task: t.ID, PR: t.PR, Branch: t.Branch, Paths: t.AllowedPaths}, true
 	}
 	if len(t.After) > 0 {
-		return OpenPR{Task: t.ID}, true
+		return OpenPR{Task: t.ID, Paths: t.AllowedPaths}, true
 	}
 	return OpenPR{}, false
 }
@@ -109,6 +111,9 @@ const (
 type Limits struct {
 	// Active is max_active_prs and Parked is max_parked_prs.
 	Active, Parked int
+	// Disjoint is max_active_prs_disjoint; Apart tells two allowed_paths lists apart, and nil never does (PK-12).
+	Disjoint int
+	Apart    func(a, b []string) bool
 }
 
 // Admission is the verdict of Admit.
@@ -149,25 +154,21 @@ func prLabels(prs []OpenPR) string {
 // Admit decides whether ready task t may start (SCENARIOS CH-8). A fix-lane task, a plan task and a task that
 // continues a held PR (its own, or one it names by PR or branch) start whatever the counts. A high task passes the
 // parked ceiling but not the active limit. Any other task needs fewer active PRs than limits.Active and fewer parked
-// ones than limits.Parked; the active limit is checked first. Only a PR the owner unparks counts as parked; one that
+// ones than limits.Parked; the active limit is checked first. Below limits.Disjoint a task whose allowed_paths are
+// apart from those of every active PR passes the active limit (SCENARIOS PK-12). Only a PR the owner unparks counts as parked; one that
 // waits on a hold or a fix is named in the reason but never raises the ceiling (SCENARIOS CH-38).
 func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
 	if fixLane || t.FixLane || t.Shape == ShapePlan {
 		return Admission{Admit: true}
 	}
-	var active int
-	var parked, waiting []OpenPR
-	var first OpenPR
+	var parked, waiting, active []OpenPR
 	for _, o := range prs {
 		if o.Task == t.ID || (t.PR > 0 && t.PR == o.PR) || (t.Branch != "" && t.Branch == o.Branch) {
 			return Admission{Admit: true}
 		}
 		switch o.Class {
 		case ClassActive:
-			if active == 0 {
-				first = o
-			}
-			active++
+			active = append(active, o)
 		case ClassParked:
 			if o.Unpark == UnparkOwner {
 				parked = append(parked, o)
@@ -176,13 +177,32 @@ func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
 			}
 		}
 	}
-	switch {
-	case active >= limits.Active:
-		return Admission{Wait: first}
-	case len(parked) >= limits.Parked && t.Priority != PriorityHigh:
+	if len(active) >= limits.Active {
+		if wait, ok := disjointWait(t, active, limits); ok {
+			return Admission{Wait: wait}
+		}
+	}
+	if len(parked) >= limits.Parked && t.Priority != PriorityHigh {
 		return Admission{Ceiling: true, Parked: parked, Waiting: waiting}
 	}
 	return Admission{Admit: true}
+}
+
+// disjointWait returns the active PR t waits behind at the active limit: none when t is below limits.Disjoint and
+// apart from every active PR, else the first overlapping one, else the first.
+func disjointWait(t Task, active []OpenPR, limits Limits) (OpenPR, bool) {
+	if len(active) < limits.Disjoint && limits.Apart != nil {
+		for _, o := range active {
+			if !limits.Apart(t.AllowedPaths, o.Paths) {
+				return o, true
+			}
+		}
+		return OpenPR{}, false
+	}
+	if len(active) == 0 {
+		return OpenPR{}, true
+	}
+	return active[0], true
 }
 
 // HoldsSlot reports whether run r of task t counts against max_parallel (SCENARIOS CH-9, AW-30): the worker must be

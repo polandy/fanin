@@ -9,6 +9,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/scope"
 )
 
 // openPRs returns the PRs the project's started, unmerged tasks hold, each with its class and, for a parked one,
@@ -72,9 +73,10 @@ func (s *Scheduler) parkOf(ctx context.Context, t model.Task, hold model.Hold, h
 	return string(t.State), model.UnparkOwner, nil
 }
 
-// limits are the project's PR limits.
+// limits are the project's PR limits; an unset max_active_prs_disjoint is max_active_prs (SCENARIOS PK-12).
 func limits(p config.Project) model.Limits {
-	return model.Limits{Active: p.MaxActivePRs, Parked: p.MaxParkedPRs}
+	return model.Limits{Active: p.MaxActivePRs, Parked: p.MaxParkedPRs,
+		Disjoint: max(p.MaxActivePRsDisjoint, p.MaxActivePRs), Apart: scope.Disjoint}
 }
 
 // admit decides whether task may start; an unreadable store admits nothing (SCENARIOS CH-8).

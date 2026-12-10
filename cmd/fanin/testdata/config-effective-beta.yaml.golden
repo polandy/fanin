@@ -28,6 +28,7 @@ settings:
   max_parallel: 1 # projects/beta.yaml:5
   max_active_prs: 1 # default
   max_parked_prs: 2 # default
+  max_active_prs_disjoint: 1 # default
   fix_lane_slots: 2 # default
   budgets:
     fix_rounds_per_run: 2 # default

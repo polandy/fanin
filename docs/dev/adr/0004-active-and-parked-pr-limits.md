@@ -44,3 +44,15 @@ idle and the queue waited. The limits now bound different things:
 - A gate return (`gating` to `running`) needs a free slot like any start. It waits for one, and while it waits no
   queued new task takes the slot it will use, so a red PR never starves behind new work. The fix lane keeps its
   extra slot.
+
+## Amendment 2026-12-10: more active PRs for disjoint scopes
+
+With `max_active_prs: 1` every further task waited behind one PR, even when the two touched no common file (arch
+review E09). A project may now set `max_active_prs_disjoint` (default: `max_active_prs`, so off; never below it):
+
+- Past `max_active_prs` and below `max_active_prs_disjoint`, an ordinary task starts only when its `allowed_paths`
+  are disjoint from those of every active PR's task (`scope.Disjoint`, SC-18). The check is conservative: any glob
+  pair that could match a common path overlaps, and a task or PR without `allowed_paths` overlaps everything.
+- The parked ceiling, the fix lane and the serial merge with re-gate stay: two disjoint PRs still merge one at a
+  time, each re-gated on the new base.
+- The scope is the declared one, not the PR's diff; a PR outside its scope is already red on `fanin/scope` (SC-1).
