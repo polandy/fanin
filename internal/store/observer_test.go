@@ -14,12 +14,6 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// stateLeft is one TaskStateLeft call of a recordingObserver.
-type stateLeft struct {
-	State model.TaskState
-	For   time.Duration
-}
-
 type recordingObserver struct {
 	mu    sync.Mutex
 	waits []time.Duration
@@ -142,7 +136,7 @@ func TestRowCountsOB36(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, "t1", "t2")
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-			return tx.CreateRun(ctx, model.Run{ID: "r1", TaskID: "t1", Number: 1, Branch: "feat/x"})
+			return tx.CreateRun(ctx, model.Run{ID: "r1", TaskID: "t1", Number: 1, Branch: "feat/rows"})
 		})
 		var events int64
 		for _, id := range []model.TaskID{"t1", "t2"} {
@@ -156,7 +150,8 @@ func TestRowCountsOB36(t *testing.T) {
 		if err != nil {
 			t.Fatalf("RowCounts: %v", err)
 		}
-		want := map[string]int64{"tasks": 2, "events": events, "telemetry": 0, "runs": 1}
+		// RowCountTables is tasks, events, telemetry, runs.
+		want := map[string]int64{RowCountTables[0]: 2, RowCountTables[1]: events, RowCountTables[2]: 0, RowCountTables[3]: 1}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("RowCounts (-want +got):\n%s", diff)
 		}
