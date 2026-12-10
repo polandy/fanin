@@ -308,37 +308,25 @@ func (s *Scheduler) releaseStale(ctx context.Context, p config.Project, id model
 	return nil
 }
 
-// resumePostMerge ends a merged task by what its hook recorded; a hook that never started runs now, one a stop
-// cut off counts as failed and keeps its hold.
+// resumePostMerge ends a merged task by what its hook recorded in the task's facts; a hook that never started runs
+// now, one a stop cut off counts as failed and keeps its hold.
 func (s *Scheduler) resumePostMerge(ctx context.Context, p config.Project, t model.Task) error {
 	j, ok, err := s.lastPR(ctx, p, t)
 	if err != nil || !ok {
 		return err
 	}
-	evs, err := s.d.Store.Events(ctx, t.ID)
+	f, err := s.d.Store.DecisionFacts(ctx, t.ID)
 	if err != nil {
-		return fmt.Errorf("read the events: %w", err)
+		return fmt.Errorf("read the facts: %w", err)
 	}
-	var started, ended *model.Event
-	for i, ev := range evs {
-		switch ev.Type {
-		case model.EventMerged:
-			started, ended = nil, nil
-			j.mergedHead, j.hookStarts = ev.Attrs[model.AttrHead], 0
-		case model.EventHookStarted:
-			started, ended = &evs[i], nil
-			j.hookStarts++
-		case model.EventHookFinished, model.EventHookFailed:
-			ended = &evs[i]
-		}
-	}
+	j.mergedHead, j.hookStarts = f.MergedHead, f.HookStarts
 	merged := MergedDetail + j.ref()
 	switch {
-	case ended != nil && ended.Type == model.EventHookFailed:
-		return s.mergeDone(ctx, j, MergeErrorDetail+j.ref()+": "+ended.Detail)
-	case ended != nil:
+	case f.HookStatus == model.EventHookFailed:
+		return s.mergeDone(ctx, j, MergeErrorDetail+j.ref()+": "+f.HookDetail)
+	case f.HookStatus == model.EventHookFinished:
 		return s.mergeDone(ctx, j, merged)
-	case started != nil:
+	case f.HookStatus == model.EventHookStarted:
 		return s.hookEnded(ctx, j)
 	case p.PostMergeHook == "":
 		return s.mergeDone(ctx, j, merged)

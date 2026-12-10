@@ -6,8 +6,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
+
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/verify"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
@@ -61,6 +64,22 @@ func TestHandoverKeepsItsTail(t *testing.T) {
 		if got.State != model.RunRolledOver || strings.Count(got.Tail, "\n")+1 != HandoverTailLines {
 			t.Errorf("ended run = %v with %d tail lines; want rolled_over with %d", got.State,
 				strings.Count(got.Tail, "\n")+1, HandoverTailLines)
+		}
+	})
+}
+
+func TestVerifyPrefixMatchesTheStoreFold(t *testing.T) {
+	t.Run("EA-9_the_store_folds_the_prefix_verify_writes", func(t *testing.T) {
+		if model.VerifyProgressPrefix != verify.ProgressPrefix {
+			t.Errorf("model.VerifyProgressPrefix = %q, verify.ProgressPrefix = %q; keep them equal",
+				model.VerifyProgressPrefix, verify.ProgressPrefix)
+		}
+		var outcomes []faninmcp.Outcome
+		for _, o := range model.VerifyOutcomes {
+			outcomes = append(outcomes, faninmcp.Outcome(o))
+		}
+		if diff := cmp.Diff(faninmcp.Outcomes, outcomes); diff != "" {
+			t.Errorf("model.VerifyOutcomes differ from faninmcp.Outcomes; keep them equal (-faninmcp +model):\n%s", diff)
 		}
 	})
 }

@@ -30,13 +30,13 @@ type Provisioner interface {
 // What a handover carries over from the task's earlier runs (spec: docs/dev/spec/handover.md).
 const (
 	// HandoverErrors is how many of the latest errors a handover lists.
-	HandoverErrors = 5
+	HandoverErrors = store.RunErrorsKept
 	// HandoverTailLines is how many lines of the spent run's tail a handover keeps.
 	HandoverTailLines = model.RunTailLines
 )
 
 // RolledOverDetail leads the detail of a run that was replaced by a fresh one.
-const RolledOverDetail = "rolled over: "
+const RolledOverDetail = model.DetailRolledOver
 
 // The notes a handover lists as open.
 const (
@@ -60,9 +60,6 @@ const (
 
 // savedNote is the open note of a spent run's work that fanind committed as hash and pushed to branch.
 func savedNote(hash, branch string) string { return fmt.Sprintf(openSaved, hash, branch) }
-
-// errorDetails lead the run_state details a handover lists as errors.
-var errorDetails = []string{StalledDetail, SpawnFailedDetail, TimeoutDetail, RolledOverDetail, NudgeFailedDetail}
 
 // handOver replaces a spent run by a fresh run in the same slot that carries the handover in its prompt; once the
 // task has used max_runs_per_task runs, the task moves to fallback instead and the worker stays open.
@@ -185,33 +182,24 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 	return nil
 }
 
-// handover gathers what run leaves its follow-up run.
+// handover gathers what run leaves its follow-up run from the facts of its task and of run (SCENARIOS RP-35).
 func (s *Scheduler) handover(ctx context.Context, run model.Run, reason string) (prompt.Handover, error) {
-	evs, err := s.d.Store.Events(ctx, run.TaskID)
+	f, err := s.d.Store.DecisionFacts(ctx, run.TaskID)
 	if err != nil {
-		return prompt.Handover{}, fmt.Errorf("sched: read the events of %s: %w", run.TaskID, err)
+		return prompt.Handover{}, fmt.Errorf("sched: read the facts of %s: %w", run.TaskID, err)
 	}
-	h := prompt.Handover{FromRun: run.Number, Reason: reason, Branch: run.Branch,
+	rf, err := s.d.Store.RunDecisionFacts(ctx, run.ID)
+	if err != nil {
+		return prompt.Handover{}, fmt.Errorf("sched: read the facts of %s: %w", run.ID, err)
+	}
+	h := prompt.Handover{FromRun: run.Number, Reason: reason, Branch: run.Branch, State: rf.Progress,
 		Tail: lastLines(run.Tail, HandoverTailLines)}
-	var step string
-	for _, ev := range evs {
-		u, isVerify, err := verifyProgress(ev)
-		if err != nil {
-			return prompt.Handover{}, fmt.Errorf("sched: read the verify progress of %s: %w", run.TaskID, err)
-		}
-		switch {
-		case isVerify:
-			step, h.FailedStep = verifyStep(u, step, h.FailedStep)
-			if ev.RunID == run.ID {
-				h.State = ev.Detail
-			}
-		case ev.RunID == run.ID && ev.Type == model.EventProgress:
-			h.State = ev.Detail
-		case ev.Type == model.EventRunState && hasAnyPrefix(ev.Detail, errorDetails):
-			h.Errors = append(h.Errors, fmt.Sprintf("run %s: %s", ev.RunID, ev.Detail))
-		}
+	if f.FailedOutcome != "" {
+		h.FailedStep = fmt.Sprintf(failedStep, f.FailedStep, f.FailedOutcome)
 	}
-	h.Errors = h.Errors[max(0, len(h.Errors)-HandoverErrors):]
+	for _, e := range f.RunErrors {
+		h.Errors = append(h.Errors, fmt.Sprintf("run %s: %s", e.Run, e.Detail))
+	}
 	if res := run.Result; res != nil {
 		if h.State == "" {
 			h.State = fmt.Sprintf("Last report: %s %s", res.Kind, res.Text)

@@ -27,8 +27,8 @@ const (
 const (
 	BlockedDetail     = "blocked "
 	PausedDetail      = "paused "
-	NudgeFailedDetail = "nudge to "
-	StalledDetail     = "stalled: "
+	NudgeFailedDetail = model.DetailNudgeFailed
+	StalledDetail     = model.DetailStalled
 	// MessageNotSubmitted names the cause of a message fanind typed into a pane that stayed unsent.
 	MessageNotSubmitted = "message not submitted"
 	// NoStatus names the cause of a worker that stopped without a result.

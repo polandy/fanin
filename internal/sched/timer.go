@@ -27,7 +27,7 @@ const (
 )
 
 // TimeoutDetail leads the detail of a run the worker_timeout timer ended (SCENARIOS WD-1).
-const TimeoutDetail = "worker timeout: no heartbeat or result for "
+const TimeoutDetail = model.DetailTimeout
 
 // onStoreEvent applies one store event of a scheduled project.
 func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
