@@ -58,12 +58,20 @@ func (h *harness) failureRows() map[int64]int {
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	defer db.Close()
+	defer func() {
+		if err := db.Close(); err != nil {
+			h.t.Error(err)
+		}
+	}()
 	rows, err := db.QueryContext(h.t.Context(), `SELECT seq, attempts FROM event_failures`)
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	defer rows.Close()
+	defer func() {
+		if err := rows.Close(); err != nil {
+			h.t.Error(err)
+		}
+	}()
 	out := map[int64]int{}
 	for rows.Next() {
 		var seq int64

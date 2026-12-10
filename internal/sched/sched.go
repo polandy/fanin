@@ -164,10 +164,9 @@ type Scheduler struct {
 	cursor       int64
 	cursors      map[string]int64
 	savedCursors map[string]int64
-	// eventFails counts each store event's failed handler runs; errHold is each project a failed step holds until.
-	eventFails map[int64]int
-	errHold    map[string]time.Time
-	watched    map[model.RunID]*watch
+	// errHold is each project a failed step holds until.
+	errHold map[string]time.Time
+	watched map[model.RunID]*watch
 	// spawning holds the cancel of each run's worker start in flight.
 	spawning map[model.RunID]context.CancelFunc
 	// closing holds the runs whose worker close is in flight.
@@ -295,7 +294,7 @@ func New(d Deps) (*Scheduler, error) {
 		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, descReview: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, reviewDrain: map[model.TaskID]string{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
 		ciReading: map[string]bool{}, ciUnread: map[string]bool{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{},
 		baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
-		cursors: map[string]int64{}, savedCursors: map[string]int64{}, eventFails: map[int64]int{},
+		cursors: map[string]int64{}, savedCursors: map[string]int64{},
 		errHold: map[string]time.Time{}, stalled: map[string]bool{}, deadlocked: map[string]bool{}, gateSince: map[model.TaskID]time.Time{}}
 	if err := checkMergeDeps(d); err != nil {
 		return nil, err

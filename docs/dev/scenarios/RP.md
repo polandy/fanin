@@ -216,3 +216,20 @@ again, no second worker is started, no second run exists.
 - Given: an unknown task, a known task without a `task_loop` row, or one whose `nudges` or `reported_runs` JSON is broken.
 - Then: the unknown task has no facts (its log has no events); the others are `ErrNotFound` or `ErrCorrupt`; an event onto a broken fact fails its transaction.
 - Source: arch review E14. Test: `internal/store/loopfacts_test.go`. Mark: NEW.
+
+**RP-32**
+- Given: a stalled run and its progress event, applied by a fanind that crashes while applying it, five times.
+- Then: each start counted its attempt in `event_failures` before the apply, so the sixth start quarantines the event
+  (`event_quarantined`) without applying it, deletes the row and moves the cursor past it; the in-memory counter is gone.
+- Source: arch review E38. Test: `internal/sched/event_failures_test.go`, `internal/store/eventfailures_test.go`. Mark: NEW.
+
+**RP-33**
+- Given: an event whose apply crashed fewer than `EventAttempts` times, then succeeds.
+- Then: its `event_failures` row is deleted after the apply and no `event_quarantined` event is written.
+- Source: arch review E38. Test: `internal/sched/event_failures_test.go`, `internal/store/eventfailures_test.go`. Mark: NEW.
+
+**RP-34**
+- Given: the store refuses the write that counts an event's attempt.
+- Then: the step fails and holds the project without applying the event (no apply without a counted attempt); once the
+  store writes again, the event is applied.
+- Source: arch review E38. Test: `internal/sched/event_failures_test.go`. Mark: NEW.
