@@ -3,16 +3,12 @@ package sched
 import (
 	"context"
 	"fmt"
-	"slices"
-	"strings"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
-	"github.com/polandy/fanin/internal/verify"
-	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 // saveWork commits and pushes the uncommitted work of the spent run, stopped before, and notes it as open
@@ -104,63 +100,4 @@ func (s *Scheduler) launchHandedOver(ctx context.Context, p config.Project, task
 		return
 	}
 	s.launch(ctx, p, task, next, spec)
-}
-
-// verifyUpdate is one verify progress note: the step a run starts or the outcome it ends in.
-type verifyUpdate struct {
-	step    string
-	outcome faninmcp.Outcome
-}
-
-// verifyProgress reads the verify note of a progress event from its attrs; ok is false for any other event.
-func verifyProgress(ev model.Event) (verifyUpdate, bool, error) {
-	if ev.Type != model.EventProgress {
-		return verifyUpdate{}, false, nil
-	}
-	if len(ev.Attrs) == 0 {
-		note, ok := legacyVerifyProgress(ev.Detail)
-		if !ok {
-			return verifyUpdate{}, false, nil
-		}
-		if o := faninmcp.Outcome(note); slices.Contains(faninmcp.Outcomes, o) {
-			return verifyUpdate{outcome: o}, true, nil
-		}
-		return verifyUpdate{step: note}, true, nil
-	}
-	step, hasStep := ev.Attrs[model.AttrVerifyStep]
-	outcome, hasOutcome := ev.Attrs[model.AttrVerifyOutcome]
-	switch {
-	case hasStep && hasOutcome:
-		return verifyUpdate{}, false, fmt.Errorf("%w: progress event has both %s %q and %s %q; use one",
-			model.ErrInvalidAttrs, model.AttrVerifyStep, step, model.AttrVerifyOutcome, outcome)
-	case hasStep:
-		return verifyUpdate{step: step}, true, nil
-	case hasOutcome:
-		o := faninmcp.Outcome(outcome)
-		if !slices.Contains(faninmcp.Outcomes, o) {
-			return verifyUpdate{}, false, fmt.Errorf("%w: progress event has %s %q; use one of %v",
-				model.ErrInvalidAttrs, model.AttrVerifyOutcome, outcome, faninmcp.Outcomes)
-		}
-		return verifyUpdate{outcome: o}, true, nil
-	}
-	return verifyUpdate{}, false, nil
-}
-
-// legacyVerifyProgress reads the note of a verify progress detail written before attrs.
-func legacyVerifyProgress(detail string) (string, bool) {
-	return strings.CutPrefix(detail, verify.ProgressPrefix)
-}
-
-// verifyStep folds one verify progress note into the running step and the last failed one: a pass clears the
-// failure, a fail or timeout names the step it ended (SCENARIOS AW-35).
-func verifyStep(u verifyUpdate, step, failed string) (string, string) {
-	switch u.outcome {
-	case faninmcp.OutcomePass:
-		return "", ""
-	case faninmcp.OutcomeFail, faninmcp.OutcomeTimeout:
-		return "", fmt.Sprintf(failedStep, step, u.outcome)
-	case faninmcp.OutcomeBusy:
-		return "", failed
-	}
-	return u.step, failed
 }

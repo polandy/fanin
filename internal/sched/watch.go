@@ -47,7 +47,7 @@ type watch struct {
 }
 
 // SpawnFailedDetail leads the detail of a run whose worker did not start.
-const SpawnFailedDetail = "spawn failed "
+const SpawnFailedDetail = model.DetailSpawnFailed
 
 // started records the live worker and arms its timers, or fails the run; the pane of a run cancelled meanwhile
 // is closed, and a stop by ctx changes nothing.

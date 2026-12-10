@@ -26,6 +26,21 @@ type DecisionFacts struct {
 	Nudges map[string]int
 	// Reported lists the runs with a result_reported event after the last task_state one, by their last report.
 	Reported []model.RunID
+	// AskedSeq is the newest result_reported or gate_retried event; GoSeq the newest owner_go one; 0 when none.
+	AskedSeq, GoSeq int64
+	// MergedHead is the head of the newest merged event; HookStarts counts the hook_started events after it and
+	// HookStatus and HookDetail are the newest hook_started, hook_finished or hook_failed event after it.
+	MergedHead string
+	HookStarts int
+	HookStatus model.EventType
+	HookDetail string
+	// VerifyStep is the verify step running since the last outcome; FailedStep and FailedOutcome are the step the
+	// newest fail or timeout ended, cleared by a pass (SCENARIOS AW-35).
+	VerifyStep    string
+	FailedStep    string
+	FailedOutcome model.VerifyOutcome
+	// RunErrors are the newest RunErrorsKept run_state events with a model.RunErrorDetails detail, oldest first.
+	RunErrors []RunError
 }
 
 // HasVerdict reports whether the task has a gate verdict.
@@ -37,16 +52,19 @@ func (f DecisionFacts) ReportedSinceMove(run model.RunID) bool {
 }
 
 // DecisionFacts returns the facts of task id; an unknown task has none, a known one without a task_loop row is
-// ErrNotFound and a broken JSON column ErrCorrupt (SCENARIOS RP-31).
+// ErrNotFound and a broken JSON column ErrCorrupt (SCENARIOS RP-31, RP-34).
 func (s *Store) DecisionFacts(ctx context.Context, id model.TaskID) (DecisionFacts, error) {
 	f := DecisionFacts{TaskID: id}
 	var (
-		at           int64
-		nudges, runs string
+		at                   int64
+		nudges, runs, errs   string
+		hookStatus, failedOn string
 	)
 	err := s.db.QueryRowContext(ctx, `SELECT verdict_seq, verdict_detail, verdict_at, review_rounds, nudges,
-		reported_runs FROM task_loop WHERE task_id = ?`, id).Scan(&f.VerdictSeq, &f.VerdictDetail, &at,
-		&f.ReviewRounds, &nudges, &runs)
+		reported_runs, asked_seq, go_seq, merged_head, hook_starts, hook_status, hook_detail, verify_step, failed_step,
+		failed_outcome, run_errors FROM task_loop WHERE task_id = ?`, id).Scan(&f.VerdictSeq, &f.VerdictDetail, &at,
+		&f.ReviewRounds, &nudges, &runs, &f.AskedSeq, &f.GoSeq, &f.MergedHead, &f.HookStarts, &hookStatus,
+		&f.HookDetail, &f.VerifyStep, &f.FailedStep, &failedOn, &errs)
 	if errors.Is(err, sql.ErrNoRows) {
 		var n int
 		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tasks WHERE id = ?`, id).Scan(&n); err != nil {
@@ -61,11 +79,15 @@ func (s *Store) DecisionFacts(ctx context.Context, id model.TaskID) (DecisionFac
 		return f, fmt.Errorf("store: read the facts of task %s: %w", id, err)
 	}
 	f.VerdictAt = fromDB(at)
+	f.HookStatus, f.FailedOutcome = model.EventType(hookStatus), model.VerifyOutcome(failedOn)
 	if f.Nudges, err = decodeFact[map[string]int](nudges); err != nil {
 		return f, fmt.Errorf("%w: nudges of task %s: %w", ErrCorrupt, id, err)
 	}
 	if f.Reported, err = decodeFact[[]model.RunID](runs); err != nil {
 		return f, fmt.Errorf("%w: reported runs of task %s: %w", ErrCorrupt, id, err)
+	}
+	if f.RunErrors, err = decodeFact[[]RunError](errs); err != nil {
+		return f, fmt.Errorf("%w: run errors of task %s: %w", ErrCorrupt, id, err)
 	}
 	return f, nil
 }
@@ -109,6 +131,9 @@ func (t *Tx) noteFact(ctx context.Context, ev model.Event, seq int64) error {
 			runs = append(slices.DeleteFunc(runs, func(r model.RunID) bool { return r == ev.RunID }), ev.RunID)
 			return encodeFact(runs, err)
 		})
+	}
+	if err == nil {
+		err = t.noteRestartFact(ctx, ev, seq)
 	}
 	if err != nil {
 		return fmt.Errorf("store: note the %s fact of task %s: %w", ev.Type, ev.TaskID, err)
@@ -156,3 +181,8 @@ func encodeFact(v any, err error) (string, error) {
 	}
 	return string(b), nil
 }
+
+// factColumns are the task_loop columns that hold facts, kept when the loop state is dropped.
+var factColumns = []string{"verdict_seq", "verdict_detail", "verdict_at", "review_rounds", "nudges", "reported_runs",
+	"asked_seq", "go_seq", "merged_head", "hook_starts", "hook_status", "hook_detail", "verify_step", "failed_step",
+	"failed_outcome", "run_errors"}
