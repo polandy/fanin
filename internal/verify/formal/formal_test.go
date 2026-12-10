@@ -91,8 +91,8 @@ func TestLoadFV3(t *testing.T) {
 	}
 }
 
-// TestLoadUnreadableFV7 (see SCENARIOS FV-7): an unreadable coverage file is an error, not an empty answer.
-func TestLoadUnreadableFV7(t *testing.T) {
+// TestLoadUnreadableFV3 (see SCENARIOS FV-3): an unreadable coverage file is an error, not an empty answer.
+func TestLoadUnreadableFV3(t *testing.T) {
 	fsys := fstest.MapFS{covPath: {Data: []byte("x"), Mode: 0}}
 	bad := badFS{fsys}
 	if _, err := Load(bad); !errors.Is(err, ErrUnreadable) {
@@ -107,8 +107,8 @@ type badFS struct{ fstest.MapFS }
 
 func (b badFS) ReadFile(string) ([]byte, error) { return nil, errors.New("denied") }
 
-// TestSelectFV6 (see SCENARIOS FV-6): areas whose files globs match a changed file.
-func TestSelectFV6(t *testing.T) {
+// TestSelectFV3 (see SCENARIOS FV-3): areas whose files globs match a changed file.
+func TestSelectFV3(t *testing.T) {
 	gate := Record{Area: areaGate, Property: "a", Files: []string{gateGlob}}
 	gate2 := Record{Area: areaGate, Property: "b", Files: []string{srcFile}}
 	store := Record{Area: "store", Property: "c", Files: []string{"internal/store/*.go"}}
@@ -118,11 +118,11 @@ func TestSelectFV6(t *testing.T) {
 		changed []string
 		want    []Record
 	}{
-		{"FV-6 glob match", []string{"internal/gate/x/y.go"}, []Record{gate}},
-		{"FV-6 exact and glob", []string{srcFile}, []Record{gate, gate2}},
-		{"FV-6 two areas", []string{srcFile, "internal/store/s.go"}, []Record{gate, gate2, store}},
-		{"FV-6 no match", []string{"README.md", "internal/store/sub/s.go"}, nil},
-		{"FV-6 no files", nil, nil},
+		{"FV-3 glob match", []string{"internal/gate/x/y.go"}, []Record{gate}},
+		{"FV-3 exact and glob", []string{srcFile}, []Record{gate, gate2}},
+		{"FV-3 two areas", []string{srcFile, "internal/store/s.go"}, []Record{gate, gate2, store}},
+		{"FV-3 no match", []string{"README.md", "internal/store/sub/s.go"}, nil},
+		{"FV-3 no files", nil, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -156,8 +156,8 @@ func (f *fakeRunner) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, er
 
 func exit(code int) error { return &runtime.ExitError{Code: code} }
 
-// TestStalenessFV6 (see SCENARIOS FV-6): stale when covered files changed past sync_commit.
-func TestStalenessFV6(t *testing.T) {
+// TestStalenessFV3 (see SCENARIOS FV-3): stale when covered files changed past sync_commit.
+func TestStalenessFV3(t *testing.T) {
 	rec := Record{Area: areaGate, Property: "p1", Files: []string{gateGlob}, SyncCommit: syncSHA, Repo: "/repo"}
 	ok := call{out: syncSHA + "\n"}
 	tests := []struct {
@@ -168,16 +168,16 @@ func TestStalenessFV6(t *testing.T) {
 		wantErr    error
 		wantReason string
 	}{
-		{"FV-6 covered file changed", map[string]call{gitRev: ok, gitDiff: {out: srcFile + "\nREADME.md\n"}}, headSHA,
+		{"FV-3 covered file changed", map[string]call{gitRev: ok, gitDiff: {out: srcFile + "\nREADME.md\n"}}, headSHA,
 			Verdict{Stale: true, Files: []string{srcFile}}, nil, "changed"},
-		{"FV-6 only other files changed", map[string]call{gitRev: ok, gitDiff: {out: "README.md\n"}}, headSHA, Verdict{}, nil, ""},
-		{"FV-6 nothing changed", map[string]call{gitRev: ok, gitDiff: {}}, headSHA, Verdict{}, nil, ""},
-		{"FV-6 unknown sync commit is stale", map[string]call{gitRev: {err: exit(1)}}, headSHA,
+		{"FV-3 only other files changed", map[string]call{gitRev: ok, gitDiff: {out: "README.md\n"}}, headSHA, Verdict{}, nil, ""},
+		{"FV-3 nothing changed", map[string]call{gitRev: ok, gitDiff: {}}, headSHA, Verdict{}, nil, ""},
+		{"FV-3 unknown sync commit is stale", map[string]call{gitRev: {err: exit(1)}}, headSHA,
 			Verdict{Stale: true}, nil, "sync_commit"},
-		{"FV-7 git missing is an error", map[string]call{gitRev: {err: errors.New("no git")}}, headSHA, Verdict{}, ErrGit, ""},
-		{"FV-7 not a repo is an error", map[string]call{gitRev: {err: exit(128)}}, headSHA, Verdict{}, ErrGit, ""},
-		{"FV-7 diff fails", map[string]call{gitRev: ok, gitDiff: {err: exit(128)}}, headSHA, Verdict{}, ErrGit, ""},
-		{"FV-7 bad head ref", map[string]call{}, "--all", Verdict{}, ErrGit, ""},
+		{"FV-3 git missing is an error", map[string]call{gitRev: {err: errors.New("no git")}}, headSHA, Verdict{}, ErrGit, ""},
+		{"FV-3 not a repo is an error", map[string]call{gitRev: {err: exit(128)}}, headSHA, Verdict{}, ErrGit, ""},
+		{"FV-3 diff fails", map[string]call{gitRev: ok, gitDiff: {err: exit(128)}}, headSHA, Verdict{}, ErrGit, ""},
+		{"FV-3 bad head ref", map[string]call{}, "--all", Verdict{}, ErrGit, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

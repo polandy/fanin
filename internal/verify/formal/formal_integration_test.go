@@ -52,8 +52,8 @@ func commit(t *testing.T, dir, file string) string {
 	return git(t, dir, "rev-parse", "HEAD")
 }
 
-// TestStalenessRealGitFV6 (see SCENARIOS FV-6): the same verdicts against a real repository.
-func TestStalenessRealGitFV6(t *testing.T) {
+// TestStalenessRealGitFV3 (see SCENARIOS FV-3): the same verdicts against a real repository.
+func TestStalenessRealGitFV3(t *testing.T) {
 	dir := t.TempDir()
 	git(t, dir, "init", "-q")
 	sync := commit(t, dir, "internal/gate/gate.go")

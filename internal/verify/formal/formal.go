@@ -1,5 +1,5 @@
 // Package formal reads the coverage records of the formal-verification skills and decides which areas a diff
-// touches and whether a record is stale (docs/dev/spec/formal.md, SCENARIOS FV-3, FV-6, FV-7).
+// touches and whether a record is stale (docs/dev/spec/formal.md, SCENARIOS FV-3).
 package formal
 
 import (
