@@ -123,7 +123,7 @@ type Task struct {
 	PRURL string `json:"pr_url,omitempty"`
 	// ResultURL is the route that serves the task's result file; empty when the task has none (SCENARIOS AF-1).
 	ResultURL string `json:"result_url,omitempty"`
-	// Attachments are the html and image files a PR run reported, served read-only (SCENARIOS AF-5).
+	// Attachments are the files a PR run reported, served read-only (SCENARIOS AF-5).
 	Attachments []Attachment `json:"attachments,omitempty"`
 	// Waiting is why a queued task does not start; nil when nothing holds it back (SCENARIOS UI-R15).
 	Waiting *Waiting `json:"waiting,omitempty"`
@@ -394,15 +394,4 @@ type TaskDetail struct {
 	Events    []Event    `json:"events"`
 	// Edits are the edits of the task before its first run, oldest first, each with the values it replaced (IN-7).
 	Edits []TaskEdit `json:"edits"`
-}
-
-// Tasks is the answer of GET /api/v1/tasks.
-type Tasks struct {
-	Tasks []Task `json:"tasks"`
-}
-
-// Attachment is a file a PR run reported, served at URL.
-type Attachment struct {
-	Name string `json:"name"`
-	URL  string `json:"url"`
 }

@@ -19,23 +19,40 @@ const mockupExt = ".html"
 
 // mockupOf names the mockup a PR run delivers: the first .html path in its result text, else its first html
 // attachment, else the PR of a task marked design; "" when the run has no mockup.
-func mockupOf(task model.Task, run model.Run, pr int, atts []model.TaskAttachment) string {
+func (s *Scheduler) mockupOf(ctx context.Context, task model.Task, run model.Run, pr int) (string, []model.TaskAttachment, error) {
+	atts, err := s.runAttachments(ctx, run)
+	if err != nil {
+		return "", nil, err
+	}
 	if run.Result != nil {
 		for _, f := range strings.Fields(run.Result.Text) {
 			if f = strings.Trim(f, `.,;:()"'`+"`"); strings.HasSuffix(f, mockupExt) {
-				return f
+				return f, atts, nil
 			}
 		}
 	}
 	for _, a := range atts {
 		if model.IsHTML(a.Name) {
-			return a.Name
+			return a.Name, atts, nil
 		}
 	}
 	if slices.Contains(task.Labels, MockupLabel) {
-		return "#" + strconv.Itoa(pr)
+		return "#" + strconv.Itoa(pr), atts, nil
 	}
-	return ""
+	return "", atts, nil
+}
+
+// mockupGate asks the owner to approve the run's mockup unless they already did; asked says the question is open.
+func (s *Scheduler) mockupGate(ctx context.Context, p config.Project, task model.Task, run model.Run, pr int) (bool, error) {
+	mockup, atts, err := s.mockupOf(ctx, task, run, pr)
+	if err != nil || mockup == "" {
+		return false, err
+	}
+	approved, err := s.mockupApproved(ctx, run)
+	if err != nil || approved {
+		return false, err
+	}
+	return true, s.askMockup(ctx, p, run, mockup, atts)
 }
 
 // runAttachments returns the attachments the run reported.
