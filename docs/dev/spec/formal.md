@@ -99,6 +99,52 @@ A project key only, never under `defaults`; an unknown key is an error naming th
 defaults even when absent, and `config effective` prints it. Go: `config.Project.FormalVerify`; the defaults come
 from `project.schema.json`.
 
+## Targets
+
+The first target is the gate loop (area `gate-loop`, the reconcile loop around `fireGate`): it is the loop that has
+already misbehaved in production, and a bounded model of it needs no more than a timer, a run and a worker.
+
+### Gate loop liveness
+
+Property `gate_loop_liveness`:
+
+```
+gating => eventually (gate read or state change or open question)
+```
+
+While a run is `gating`, every fair execution reaches a gate read, a state change of the run, or an open owner
+question. A reconcile pass that does none of the three and runs again is a violation, however often it runs.
+
+- Fairness: weak fairness of the timer (`WF(Tick)`): a continuously enabled tick fires eventually. No fairness on
+  the worker, the forge or the owner; they may stay silent.
+- Environment: a worker reports 0..2 results per run (none, one, or a second that replaces the first). Results may
+  arrive at any point, including between two ticks and during `gating`.
+- Bounds: one run, at most 2 results, a tick bound large enough to repeat any state once; the pass holds only inside
+  them.
+- Files and functions: cited per element through `files` and `functions` as for every property (the reconcile pass
+  and `fireGate`).
+
+### Counterexample fixture
+
+The observed loop is the fixture the model must reject, kept as a named trace beside `coverage.md`; a model that
+passes it is wrong (`model_error`):
+
+1. The worker reports a result; the run records `done_pr` and enters `gating`.
+2. A second result arrives and overwrites `done_pr`.
+3. `fireGate` finds nothing to do for the new `done_pr` and is a no-op: no gate read, no state change, no question.
+4. The reconcile pass runs again on the next tick, finds the run still `gating` and repeats step 3, unbounded.
+
+The fix the model must accept: a pass in `gating` either reads the gate, changes the run's state or opens a question
+within a bounded number of ticks.
+
 ## Coverage gaps today
 
 Only the config key is built. Open: FV-3 to FV-11 (parsers, runner, gate cause, task, guards).
+
+## Create skill
+
+fanin embeds `create-formal-verification-skill` (`internal/skills/create-formal-verification-skill/SKILL.md`,
+`go:embed`) and the scheduler provisions it next to `create-verify-skill` into the worktree of each `verify-init` run.
+It tells a worker to pick the strongest target, let the question pick the tool, verify the property once, generate
+`.claude/skills/formal-verify-<area>/` in the layout above and prove it with a scratch break that is caught and
+dropped (VF-53).

@@ -22,6 +22,8 @@ const (
 	CreateVerify = "create-verify-skill"
 	// MaintainVerify keeps a project's verify skill and feature map honest.
 	MaintainVerify = "maintain-verify-skill"
+	// CreateFormalVerification writes a project's formal-verify skill for one area.
+	CreateFormalVerification = "create-formal-verification-skill"
 )
 
 const (
@@ -32,7 +34,7 @@ const (
 	filePerm   = 0o644
 )
 
-//go:embed create-verify-skill/SKILL.md maintain-verify-skill/SKILL.md
+//go:embed create-verify-skill/SKILL.md maintain-verify-skill/SKILL.md create-formal-verification-skill/SKILL.md
 var embedded embed.FS
 
 // ErrProvision is matched by every error Provision returns.
@@ -43,8 +45,9 @@ var ErrUnknown = errors.New("skills: unknown skill")
 
 // Text returns the embedded SKILL.md of the named skill.
 func Text(name string) ([]byte, error) {
-	if name != CreateVerify && name != MaintainVerify {
-		return nil, fmt.Errorf("%w %q; use %q or %q", ErrUnknown, name, CreateVerify, MaintainVerify)
+	if name != CreateVerify && name != MaintainVerify && name != CreateFormalVerification {
+		return nil, fmt.Errorf("%w %q; use %q, %q or %q", ErrUnknown, name, CreateVerify, MaintainVerify,
+			CreateFormalVerification)
 	}
 	return fs.ReadFile(embedded, name+"/"+skillFile)
 }
