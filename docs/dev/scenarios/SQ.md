@@ -217,3 +217,22 @@
   task and per caller. The queries of a liveness read stay the same whatever the number of tasks, so the `-race`
   run of `internal/sched` stays within its 120 s budget.
 - Source: red main CI, `internal/sched` timeout (2026-12-08). Test: `internal/sched/read_once_test.go`. Mark: CHANGES (new).
+
+**SQ-37**
+- API reads run on a pool of their own. `Store.Reader` answers a `store.Reader` that reads through a second,
+  read-only connection pool on the same file (`mode=ro`, `query_only`, `store.ReadPoolConns` = 4 connections);
+  fanind hands it to the API for the GET routes, the snapshot and the event stream, while commands and the
+  scheduler keep the write connection. A read transaction held open on the pool does not block a write: the write
+  commits while the read is still open, a second read on the pool sees it, the held read keeps its snapshot, and the
+  Reader's `Changed` fires on the write store's commit.
+- Source: owner task fanin-474, arch review E15 (2026-12-10). Test: `internal/store/readpool_test.go`. Mark: CHANGES (new).
+
+**SQ-38**
+- Nothing writes through a Reader: its value has no write method, and a raw write on the read pool fails because the
+  pool is read-only; the stored row stays as it was.
+- Source: owner task fanin-474 (2026-12-10). Test: `internal/store/readpool_test.go`. Mark: CHANGES (new).
+
+**SQ-39**
+- The read pool opens and closes with the store: an error opening it fails `Open` and closes what was opened, a
+  read-only open of a missing file fails without creating it, and a read on the Reader after `Close` fails.
+- Source: owner task fanin-474 (2026-12-10). Test: `internal/store/readpool_test.go`. Mark: CHANGES (new).
