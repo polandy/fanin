@@ -631,3 +631,13 @@
   line whether or not it carries a badge or is active; the badge sits on the icon's corner without moving either. The
   slots label counts running fix-lane tasks apart: `1 of 1 slots · 1 fix`, never `2 of 1 slots`.
 - Source: owner's task fanin-772 (phone report of 2026-12-08). Test: `scripts/render/phone-card.test.js`. Mark: CHANGES (new).
+
+**UI-R27**
+- Given: a running task past its project's budget (`project_info[].state_budgets`: `worker_max_wall` for running,
+  `review_timeout` for gating and post_merge) and one within it.
+- Then: the age in the task's state shows as a relative time with the absolute time in its `title`: in the sub line
+  of a pipeline node after ` · `, in the detail of a Running and Being fixed row on Now, and as `In this state since`
+  in the Now box of the drawer and the task page. Past the budget it reads `over 3h` in the warn colour; the node
+  gets no red and no ring for it. A queued node shows no age; the task page does.
+- Source: owner task fanin-536 (2026-12-05 revision). Test: `scripts/render/stateage.test.js` (1440x900 and 390x844).
+  Mark: CHANGES (new).

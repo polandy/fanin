@@ -28,6 +28,7 @@ event. A store error is a 500 with the cause; the endpoint never answers with pa
 | `fanin_reconcile_deferrals_total` | counter | | reconciliation passes that were due while store events were unread and waited, at most `ReconcileMaxDefer` (WD-8); counted in the process, so it restarts at 0 |
 | `fanin_api_streams_open` | gauge | | SSE streams and waits of the API holding a slot of `api.max_streams` (AC-10) |
 | `fanin_api_streams_refused_total` | counter | | SSE streams and waits refused with 503 over `api.max_streams` (AC-10); counted in the process, so it restarts at 0 |
+| `fanin_task_state_age_seconds` | gauge | `project`, `state` | age at scrape time of the oldest open task in the state (`tasks.state_since`, moved by a state change only), 0 without one; no series for done and canceled (OB-37) |
 | `fanin_oldest_gate_episode_seconds` | gauge | | age at scrape time of the oldest open gate episode, 0 without one (OB-11) |
 | `fanin_stalled_projects` | gauge | | projects the loop raised as stalled (ready task, no worker, no event for `loop_stall_after`) that have not recovered (WD-13) |
 | `fanin_stall_alarms_total` | counter | | stalled project loops raised to the owner; counted in the process, so it restarts at 0 (WD-13) |

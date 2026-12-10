@@ -35,6 +35,7 @@ func TestTaskRoundTripAndStateEvents(t *testing.T) {
 	want := in
 	want.State, want.CreatedAt, want.UpdatedAt = model.TaskRunning, t0, t0.Add(time.Minute)
 	want.Revision, want.Rank = model.FirstRevision+1, model.RankGap
+	want.StateSince = t0.Add(time.Minute)
 	if d := cmp.Diff(want, got); d != "" {
 		t.Errorf("task (-want +got):\n%s", d)
 	}
