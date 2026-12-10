@@ -121,3 +121,11 @@ The hc adapter (`docs/dev/spec/runtime-hc.md`). Fake hc in tests; the integratio
 - Then: the confirm step of HC-22 sees fanin's paste and presses Enter until the box is empty; a terminal that never
   takes it is `ErrNotSubmitted`. A suggestion gets no Enter (AW-48).
 - Source: fanin-706. Test: `internal/runtime/hc/input_test.go`. Mark: NEW.
+
+**HC-24**
+- `fanin doctor` has a `service-cgroup` row for `herdr`, and for `hc` when a project runs on hc: it finds the server
+  PIDs with `pgrep -x`, reads `/proc/<pid>/cgroup` through a reader and FAILs when a PID sits in the cgroup of
+  `fanind.service`, naming the PID and the fix (run it as its own user service, then restart it); a stop of the unit
+  would kill the workers otherwise.
+- No process found is `warn`. An unreadable cgroup file or a PID that is no number is FAIL naming it, never ok.
+- Source: arch review E42. Test: `internal/doctor/cgroup_test.go`. Mark: NEW.
