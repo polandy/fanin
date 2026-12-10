@@ -24,6 +24,7 @@ commands:
   verify
   version
   wait
+  why
   worker-hook
   worker-mcp
   worker-usage
