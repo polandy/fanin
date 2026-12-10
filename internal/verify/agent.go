@@ -78,9 +78,10 @@ type Forge interface {
 	PostStatus(ctx context.Context, st forge.Status) error
 }
 
-// Events records what a verify run cost.
+// Events records what a verify run cost and the run itself.
 type Events interface {
 	RecordUsage(ctx context.Context, u model.TokenUsage) error
+	RecordVerifyRun(ctx context.Context, r model.VerifyRun) error
 }
 
 // Locks is the store's project lock.
@@ -122,8 +123,11 @@ type Result struct {
 	Reasons []string
 	// Features are the features the run was given.
 	Features []string
-	Files    []EvidenceFile
-	Usage    headless.Usage
+	// FeatureResults are the per-feature results the run reported, if any; BaseSHA is the base head it fetched.
+	FeatureResults []model.FeatureResult
+	BaseSHA        string
+	Files          []EvidenceFile
+	Usage          headless.Usage
 }
 
 // Verifier runs verify agents through a headless runtime and git through a runtime.Runner.
@@ -215,14 +219,18 @@ func (v *Verifier) readHead(ctx context.Context, req Request) (forge.PR, error) 
 
 // inWorktree fetches, checks the head out detached, drives it and removes the worktree on every exit.
 func (v *Verifier) inWorktree(ctx context.Context, req Request, pr forge.PR) (Result, error) {
-	if err := v.git(ctx, req.Dir, nil, "fetch", "-q", remote, pr.HeadBranch); err != nil {
+	if err := v.git(ctx, req.Dir, nil, "fetch", "-q", remote, pr.HeadBranch, pr.BaseBranch); err != nil {
+		return Result{}, err
+	}
+	base, err := v.baseSHA(ctx, req.Dir, pr.BaseBranch)
+	if err != nil {
 		return Result{}, err
 	}
 	wt := Worktree(req.Dir, req.Number)
 	if err := v.git(ctx, req.Dir, []string{LFSSkipEnv}, "worktree", "add", "-q", "--detach", wt, pr.HeadSHA); err != nil {
 		return Result{}, fmt.Errorf("%w; a stale worktree goes with git -C %s worktree remove --force %s", err, req.Dir, wt)
 	}
-	res, err := v.drive(ctx, req, pr, wt)
+	res, err := v.drive(ctx, req, pr, wt, base)
 	// Removal runs even when ctx is cancelled, so a shutdown leaves no worktree behind.
 	return res, errors.Join(err, v.git(context.WithoutCancel(ctx), req.Dir, nil, "worktree", "remove", "--force", wt))
 }
@@ -236,8 +244,8 @@ func (v *Verifier) git(ctx context.Context, dir string, env []string, args ...st
 }
 
 // drive provisions the skill, selects the features and either posts a no-run success or runs the agent.
-func (v *Verifier) drive(ctx context.Context, req Request, pr forge.PR, wt string) (Result, error) {
-	res := Result{HeadSHA: pr.HeadSHA}
+func (v *Verifier) drive(ctx context.Context, req Request, pr forge.PR, wt, base string) (Result, error) {
+	res := Result{HeadSHA: pr.HeadSHA, BaseSHA: base}
 	if err := skills.Provision(ctx, v.runner, wt, skills.CreateVerify); err != nil {
 		return res, err
 	}
@@ -254,9 +262,9 @@ func (v *Verifier) drive(ctx context.Context, req Request, pr forge.PR, wt strin
 	res.Mode, res.Verdict = sel.Mode, VerdictPass
 	switch sel.Mode {
 	case featuremap.Skip:
-		return res, v.post(ctx, req, pr, forge.StatusSuccess, DescriptionDocsOnly)
+		return res, v.finish(ctx, req, pr, res, "", forge.StatusSuccess, DescriptionDocsOnly)
 	case featuremap.Exempt:
-		return res, v.post(ctx, req, pr, forge.StatusSuccess, DescriptionBootstrap)
+		return res, v.finish(ctx, req, pr, res, "", forge.StatusSuccess, DescriptionBootstrap)
 	}
 	for _, f := range sel.Features {
 		res.Features = append(res.Features, f.Name)
@@ -284,12 +292,12 @@ func (v *Verifier) agent(ctx context.Context, req Request, pr forge.PR, wt strin
 	case errors.Is(err, headless.ErrTimeout):
 		res.Verdict = VerdictFail
 		res.Reasons = []string{fmt.Sprintf(reasonTimeoutTemplate, v.cfg.Timeout)}
-		return res, v.post(ctx, req, pr, forge.StatusFailure, DescriptionFail)
+		return res, v.finish(ctx, req, pr, res, req.Evidence, forge.StatusFailure, DescriptionFail)
 	case err != nil:
 		return res, runError(req, err)
 	}
 	res.Usage = out.Usage
-	d, err := readVerdict(req.Evidence)
+	d, err := readVerdict(req.Evidence, res.Features)
 	if denied := deniedCalls(out, d.Reasons); denied != "" && (err != nil || d.Verdict == VerdictSkillBroken) {
 		return res, permissionError(req, denied, err)
 	}
@@ -299,14 +307,14 @@ func (v *Verifier) agent(ctx context.Context, req Request, pr forge.PR, wt strin
 	if res.Files, err = readManifest(slog.Default().With("project", req.Repo), req.Evidence, pr.HeadSHA, res.Features, d.Verdict); err != nil {
 		return res, err
 	}
-	res.Verdict, res.Reasons = d.Verdict, d.Reasons
+	res.Verdict, res.Reasons, res.FeatureResults = d.Verdict, d.Reasons, d.Features
 	switch d.Verdict {
 	case VerdictPass:
-		return res, v.post(ctx, req, pr, forge.StatusSuccess, DescriptionPass)
+		return res, v.finish(ctx, req, pr, res, req.Evidence, forge.StatusSuccess, DescriptionPass)
 	case VerdictFail:
-		return res, v.post(ctx, req, pr, forge.StatusFailure, DescriptionFail)
+		return res, v.finish(ctx, req, pr, res, req.Evidence, forge.StatusFailure, DescriptionFail)
 	}
-	return res, nil
+	return res, v.record(ctx, req, pr, res, req.Evidence)
 }
 
 func runError(req Request, err error) error {
@@ -379,8 +387,10 @@ func (v *Verifier) prompt(req Request, pr forge.PR, features []string) string {
 		EvidenceEnv, EvidenceEnv)
 	fmt.Fprintf(&b, "Save evidence below %s (one directory per feature). When done, write %s there, then %s last:\n",
 		req.Evidence, VerdictFile, ManifestFile)
-	fmt.Fprintf(&b, "- %s: {\"verdict\":\"pass|fail|skill_broken\",\"reasons\":[...]}; fail means the head is broken, "+
-		"skill_broken means the skill failed, not the head.\n", VerdictFile)
+	fmt.Fprintf(&b, "- %s: {\"verdict\":\"pass|fail|skill_broken\",\"reasons\":[...],\"features\":[{\"name\":\"<feature>\","+
+		"\"verdict\":\"pass|fail|skipped\",\"reasons\":[...]}]}; fail means the head is broken, skill_broken means the "+
+		"skill failed, not the head. List each feature above once; pass needs no failed feature, fail at least one "+
+		"(with reasons).\n", VerdictFile)
 	fmt.Fprintf(&b, "- %s: {\"head\":\"%s\",\"files\":[{\"name\":\"<path below the directory>\","+
 		"\"kind\":\"screenshot|terminal|side-effect\",\"feature\":\"<feature>\",\"bytes\":N,\"sha256\":\"<hex>\"}]}; "+
 		"list only the evidence files you saved; never list %s, %s or %s.\n", ManifestFile, pr.HeadSHA, PidsFile, VerdictFile, ManifestFile)
