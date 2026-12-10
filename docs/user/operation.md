@@ -112,6 +112,11 @@ fanin milestone show alpha-m1                                       # the report
 fanin milestone close alpha-m1 --reason "goal dropped"             # close it and write the retrospective
 ```
 
+- `fanin wait` survives a restart of fanind (a deploy): a dropped connection or a 5xx reconnects with the same
+  `--after` cursor after a backoff that doubles from 500ms up to 10s, so a follower gets the next event once. It
+  ends only with an event, a 4xx (such as a wrong token), Ctrl-C, or a refused connection before fanind was ever
+  reached (a wrong `FANIN_URL`).
+
 - A project has at most `max_active_prs` active PRs (default 1: running, gating or queued for their own resume)
   and `max_parked_prs` parked ones (default 2: paused, needs-owner, failed, or gating with its merge held). The PR
   limit is apart from the slots (`max_parallel`): a task in gating takes no slot, so the next queued task starts
