@@ -249,15 +249,19 @@ func TestClashMergeBackstop(t *testing.T) {
 		fc.set(prNumber, adrEarly)
 		fc.set(prSecond, adrLater)
 		r.goMerge("a2")
+		var failed clashPost
+		r.until(func() bool {
+			for _, p := range fc.statuses() {
+				if p.state == forge.StatusFailure {
+					failed = p
+					return true
+				}
+			}
+			return false
+		})
 		got := r.handedOver()
 		if !strings.Contains(got, "#42") || !strings.Contains(got, "0007") {
 			t.Errorf("next run prompt = %q, want the clash note", got)
-		}
-		var failed clashPost
-		for _, p := range fc.statuses() {
-			if p.state == forge.StatusFailure {
-				failed = p
-			}
 		}
 		if failed.pr != prSecond || failed.head == "" || !strings.Contains(failed.desc, "#42") {
 			t.Errorf("clash status = %+v, want a failure on #43 naming #42", failed)
