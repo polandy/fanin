@@ -174,14 +174,14 @@ func TestQuestionAllowText(t *testing.T) {
 	if err != nil || !got.AllowText {
 		t.Errorf("Question = %+v %v, want AllowText", got, err)
 	}
-	bad := question("t1")
-	bad.Kind, bad.AllowText = model.QuestionDialog, true
+	dialog := question("t1")
+	dialog.Kind, dialog.AllowText = model.QuestionDialog, true
 	err = s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
-		_, err := tx.AskQuestion(ctx, bad)
+		_, err := tx.AskQuestion(ctx, dialog)
 		return err
 	})
-	if !errors.Is(err, model.ErrInvalidQuestion) {
-		t.Errorf("AskQuestion of a dialog with free text = %v, want ErrInvalidQuestion", err)
+	if err != nil {
+		t.Errorf("AskQuestion of a dialog with free text = %v, want nil", err)
 	}
 }
 

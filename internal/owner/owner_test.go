@@ -243,6 +243,18 @@ func TestAskDialog(t *testing.T) {
 			t.Errorf("task state %s, want %s", got, model.TaskNeedsOwner)
 		}
 	})
+	t.Run("AW-9_a_dialog_with_other_takes_free_text", func(t *testing.T) {
+		e := newEnv(t)
+		_, err := e.svc.AskDialog(context.Background(), Dialog{TaskID: taskID, RunID: runID,
+			Text: gitPush, Options: yesNo(), AllowText: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		open, err := e.st.OpenQuestions(context.Background())
+		if err != nil || len(open) != 1 || !open[0].AllowText {
+			t.Errorf("open questions %+v %v, want one dialog row with AllowText", open, err)
+		}
+	})
 	t.Run("AW-9_unreadable_dialog_says_so", func(t *testing.T) {
 		e := newEnv(t)
 		id, err := e.svc.AskDialog(context.Background(), Dialog{TaskID: taskID, RunID: runID, Text: " ",
