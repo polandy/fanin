@@ -249,3 +249,26 @@ again, no second worker is started, no second run exists.
 - Then: the gate-read cut-off, the go while down, the post-merge hook resume and the handover fail with
   `store.ErrNotFound`, never a default decision.
 - Source: arch review E14. Test: `internal/sched/restartfacts_test.go`. Mark: NEW.
+
+**RP-37**
+- Given: a stalled run and its progress event, applied by a fanind that crashes while applying it, five times.
+- Then: each start counted its attempt in `event_failures` before the apply, so the sixth start quarantines the event
+  (`event_quarantined`) without applying it, deletes the row and moves the cursor past it; the in-memory counter is gone.
+- Source: arch review E38. Test: `internal/sched/event_failures_test.go`, `internal/store/eventfailures_test.go`. Mark: NEW.
+
+**RP-38**
+- Given: an event whose apply crashed fewer than `EventAttempts` times, then succeeds.
+- Then: its `event_failures` row is deleted with the save of the cursor past it and no `event_quarantined` event is written.
+- Source: arch review E38. Test: `internal/sched/event_failures_test.go`, `internal/store/eventfailures_test.go`. Mark: NEW.
+
+**RP-39**
+- Given: the store refuses the write that counts an event's attempt.
+- Then: the step fails and holds the project without applying the event (no apply without a counted attempt); once the
+  store writes again, the event is applied.
+- Source: arch review E38. Test: `internal/sched/event_failures_test.go`. Mark: NEW.
+
+**RP-40**
+- Given: an event whose apply is cut short by a stop of ctx (or held by a drain, `drain.ErrDraining`).
+- Then: the attempt counted before the apply is given back, so `event_failures` holds no more attempts than before and
+  repeated holds or graceful shutdowns never quarantine an event that did not fail.
+- Source: PR review of RP-37..34. Test: `internal/sched/event_failures_test.go`, `internal/store/eventfailures_test.go`. Mark: NEW.

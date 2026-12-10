@@ -93,49 +93,81 @@ func (s *Scheduler) readEvents(ctx context.Context) error {
 	return s.checkBudgets(ctx)
 }
 
-// applyEvent applies ev. A failure holds ev's project; the EventAttempts-th failure quarantines ev instead.
+// applyEvent applies ev. The attempt is counted in the store before the apply, so a crash during it counts. A
+// failure holds ev's project; the EventAttempts-th failure quarantines ev instead.
 func (s *Scheduler) applyEvent(ctx context.Context, ev model.Event) error {
-	err := s.onStoreEvent(ctx, ev)
+	attempts, err := s.d.Store.BumpEventAttempt(ctx, ev.Project, ev.Seq)
+	if err != nil {
+		if ctx.Err() == nil {
+			s.holdProject(ctx, ev.Project, s.logFor(ev.Project, ev.TaskID, ev.RunID), err)
+		}
+		return err
+	}
+	if attempts > EventAttempts {
+		return s.quarantineHeld(ctx, ev, attempts, fmt.Errorf("sched: event %d crashed or failed %d times in a row", ev.Seq,
+			attempts-1))
+	}
+	err = s.onStoreEvent(ctx, ev)
 	if err == nil {
-		delete(s.eventFails, ev.Seq)
 		return nil
 	}
 	if ctx.Err() != nil {
+		s.releaseAttempt(ctx, ev)
 		return err
 	}
 	if errors.Is(err, drain.ErrDraining) {
+		s.releaseAttempt(ctx, ev)
 		s.holdProject(ctx, ev.Project, s.d.Log, err)
 		return err
 	}
-	s.eventFails[ev.Seq]++
-	if s.eventFails[ev.Seq] >= EventAttempts {
-		qerr := s.quarantine(ctx, ev, err)
-		if qerr == nil {
-			return nil
-		}
-		err = qerr
+	if rerr := s.d.Store.RecordEventError(ctx, ev.Seq, err.Error()); rerr != nil {
+		err = errors.Join(err, rerr)
+	}
+	if attempts >= EventAttempts {
+		return s.quarantineHeld(ctx, ev, attempts, err)
 	}
 	s.holdProject(ctx, ev.Project, s.logFor(ev.Project, ev.TaskID, ev.RunID), err)
 	return err
 }
 
+// releaseAttempt gives back the attempt of ev that a stop or a drain hold cut short: it is no failure. A failed
+// release only logs and leaves the attempt counted.
+func (s *Scheduler) releaseAttempt(ctx context.Context, ev model.Event) {
+	if err := s.d.Store.ReleaseEventAttempt(context.WithoutCancel(ctx), ev.Seq); err != nil {
+		s.logFor(ev.Project, ev.TaskID, ev.RunID).WarnContext(ctx, "sched: release event attempt", "seq", ev.Seq, "err", err)
+	}
+}
+
+// quarantineHeld quarantines ev; when that fails the project is held with the failure instead.
+func (s *Scheduler) quarantineHeld(ctx context.Context, ev model.Event, attempts int, cause error) error {
+	qerr := s.quarantine(ctx, ev, attempts, cause)
+	if qerr == nil {
+		return nil
+	}
+	if ctx.Err() == nil {
+		s.holdProject(ctx, ev.Project, s.logFor(ev.Project, ev.TaskID, ev.RunID), qerr)
+	}
+	return qerr
+}
+
 // quarantine records ev as skipped together with its project's cursor past it and tells the owner (SCENARIOS
 // FP-11).
-func (s *Scheduler) quarantine(ctx context.Context, ev model.Event, cause error) error {
+func (s *Scheduler) quarantine(ctx context.Context, ev model.Event, attempts int, cause error) error {
 	detail := fmt.Sprintf("event %d %s of run %q quarantined after %d failed attempts, skipped: %v", ev.Seq, ev.Type,
-		ev.RunID, s.eventFails[ev.Seq], cause)
+		ev.RunID, attempts, cause)
 	prev := s.cursors[ev.Project]
 	s.cursors[ev.Project] = ev.Seq
 	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventQuarantined, Project: ev.Project,
-			TaskID: ev.TaskID, Detail: detail})
-		return err
+		if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventQuarantined, Project: ev.Project,
+			TaskID: ev.TaskID, Detail: detail}); err != nil {
+			return err
+		}
+		return tx.ClearEventFailure(ctx, ev.Seq)
 	})
 	if err != nil {
 		s.cursors[ev.Project] = prev
 		return fmt.Errorf("sched: quarantine event %d: %w", ev.Seq, err)
 	}
-	delete(s.eventFails, ev.Seq)
 	log := s.logFor(ev.Project, ev.TaskID, ev.RunID)
 	log.ErrorContext(ctx, QuarantineLog, "seq", ev.Seq, "type", ev.Type, "err", cause)
 	note := notify.Note{Project: ev.Project, TaskID: ev.TaskID, Text: detail}

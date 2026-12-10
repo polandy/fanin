@@ -49,6 +49,14 @@ timer) is repaired then, not at the next `ReconcileEvery` (RP-15). Only an unrea
   `event_quarantined` event naming its seq, type, run and error is written with the project's cursor past it, the
   owner gets the same text as a note (`notified` or `notify_failed`), and `sched: event quarantined` is logged.
   The project's later events then move. A stop by ctx counts no failure.
+- **Persisted attempts (RP-37..39).** The count lives in `event_failures` (`seq`, `project`, `attempts`,
+  `last_error`), not in memory. Before it applies an event the scheduler commits `attempts + 1` in its own
+  transaction (no signal), so a crash during the apply counts; if that write fails the step fails and the event is
+  not applied. The save of the project cursor past an applied event deletes its row in the same transaction (no write of its own per event); a failure stores its error. At the `EventAttempts`-th failure,
+  or on a start that finds more than `EventAttempts` attempts counted (every earlier one crashed), the event is
+  quarantined and its row deleted in the same transaction. A stop by ctx or a drain hold gives its counted attempt
+  back (RP-40): such an event never failed, so neither a hold retried every step nor a graceful shutdown consumes
+  quarantine attempts.
 
 ## Slots (C-SLOTS)
 
