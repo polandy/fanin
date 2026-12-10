@@ -260,6 +260,10 @@ type Project struct {
 	// Hook is the post-merge hook's contract block (SCENARIOS MG-21, RP-26).
 	Hook       Hook   `yaml:"hook"`
 	PreGoCheck string `yaml:"pre_go_check,omitempty"`
+	// PreGoCheckHost is the ssh destination that runs the pre_go_check instead of this host (SCENARIOS GT-13).
+	PreGoCheckHost string `yaml:"pre_go_check_host,omitempty"`
+	// PreGoCheckTimeout kills a pre_go_check past it; zero means the default of 30m (GT-13).
+	PreGoCheckTimeout Duration `yaml:"pre_go_check_timeout,omitempty"`
 	// Verify is the fast tier the fanin_verify tool runs in a run's worktree (SCENARIOS AW-17).
 	Verify []VerifyStep `yaml:"verify,omitempty"`
 	// VerifyTimeout bounds each verify step and a heavy step's wait for the host lease (AW-18, AW-19).

@@ -53,7 +53,7 @@ func leaseTerm(p config.Project, kind model.LeaseKind) time.Duration {
 			own = p.VerifyRun.Timeout.Std()
 		}
 	case model.LeasePreGo:
-		own = hook.PreGoTimeout
+		own = cmp.Or(p.PreGoCheckTimeout.Std(), hook.PreGoTimeout)
 	case model.LeasePick:
 		own = pick.DefaultTimeout
 	case model.LeasePlan:

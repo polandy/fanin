@@ -168,6 +168,9 @@ func (c Config) checkProject(path string, p Project) error {
 				"give a branch glob such as release/*")
 		}
 	}
+	if err := checkPreGo(path, p); err != nil {
+		return err
+	}
 	if err := checkVerifyRun(path, p); err != nil {
 		return err
 	}
@@ -210,6 +213,22 @@ func checkRuntimeKind(path string, p Project) error {
 
 func refErr(path, ptr, value, rule, what, fix string) error {
 	return fmt.Errorf("%w: %s: at %s: %q is %s (rule %s); %s", ErrInvalid, path, ptr, value, what, rule, fix)
+}
+
+// checkPreGo refuses a pre_go_check host or timeout that has no pre_go_check to apply to.
+func checkPreGo(path string, p Project) error {
+	if p.PreGoCheck != "" {
+		return nil
+	}
+	if p.PreGoCheckHost != "" {
+		return refErr(path, "/pre_go_check_host", p.PreGoCheckHost, rulePreGoHost, "set without a pre_go_check",
+			"set pre_go_check to the command to run there or drop the key")
+	}
+	if p.PreGoCheckTimeout != 0 {
+		return refErr(path, "/pre_go_check_timeout", p.PreGoCheckTimeout.Std().String(), rulePreGoHost,
+			"set without a pre_go_check", "set pre_go_check or drop the key")
+	}
+	return nil
 }
 
 // checkVerifyRun refuses a verify_run on a remote host and a required_for entry that is no valid glob.

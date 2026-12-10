@@ -60,6 +60,8 @@ const (
 	CheckFeatureMap = "feature-map"
 	// CheckVerifyHost checks that a project's verify host is local with a checkout (VF-6).
 	CheckVerifyHost = "verify-host"
+	// CheckPreGoHost checks that a project's pre_go_check_host answers over ssh (GT-13).
+	CheckPreGoHost = "pre-go-host"
 	// CheckNotify checks the ntfy owner notifier; unconfigured it is skipped as off (OA-39).
 	CheckNotify = "notify"
 	// CheckQueueToken checks that the variable queue_token_env names is set; unconfigured it is skipped as off.
@@ -153,6 +155,7 @@ func Run(ctx context.Context, d Deps) []Result {
 		dr.hc(ctx, p)
 		dr.jobTimeouts(p)
 		dr.verifyRun(ctx, p)
+		dr.preGoHost(ctx, p)
 	}
 	dr.systemd(ctx)
 	return dr.res
