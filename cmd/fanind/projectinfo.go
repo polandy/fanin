@@ -3,10 +3,12 @@ package main
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/polandy/fanin/internal/api"
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
 )
 
 // errProjectNotConfigured is a project the store names but the config no longer has.
@@ -26,7 +28,17 @@ func projectInfo(src config.Source) api.ProjectResolver {
 		if err != nil {
 			return wire.ProjectInfo{}, fmt.Errorf("project %q: %w", name, err)
 		}
-		return wire.ProjectInfo{Host: p.Host, Forge: p.Forge, WorkerKind: p.WorkerKind,
+		var budgets map[string]int64
+		for state, d := range map[model.TaskState]config.Duration{model.TaskRunning: p.WorkerMaxWall,
+			model.TaskGating: p.ReviewTimeout, model.TaskPostMerge: p.ReviewTimeout} {
+			if d.Std() > 0 {
+				if budgets == nil {
+					budgets = map[string]int64{}
+				}
+				budgets[string(state)] = int64(d.Std() / time.Second)
+			}
+		}
+		return wire.ProjectInfo{StateBudgets: budgets, Host: p.Host, Forge: p.Forge, WorkerKind: p.WorkerKind,
 			Runtime: cfg.WorkerKinds[p.WorkerKind].Runtime, MaxParallel: p.MaxParallel, MaxActivePRs: p.MaxActivePRs, MaxParkedPRs: p.MaxParkedPRs, Color: color,
 			ColorSource: source}, nil
 	}

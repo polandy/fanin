@@ -169,6 +169,7 @@ and web UI read a project's facts and colour instead of each deriving them (UI-6
 |---|---|---|
 | `name` | the project name | never |
 | `slots_used`, `active_prs`, `parked_prs` | the store: runs in `starting`, `working` or `stalled` of tasks that are not waiting on the owner, gating or in post_merge; PRs by class (CH-12) | never |
+| `state_budgets` | `worker_max_wall` (running) and `review_timeout` (gating, post_merge), in seconds; absent when none is set | the UI marks a task `over` its budget (UI-R27); a task's `state_since` is when it entered its state (OB-37) |
 | `host`, `forge`, `worker_kind`, `max_parallel` | `projects/<name>.yaml` with defaults applied | `error` is set |
 | `runtime` | `runtime` of `worker_kind` in `worker-kinds.yaml` | the kind has no entry, or `error` is set |
 | `paused` | a row in `project_pauses`: a pause requested, or one a worker start consumed, until `project_resumed` | never; `false` when not paused |

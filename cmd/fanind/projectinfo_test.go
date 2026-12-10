@@ -3,11 +3,13 @@ package main
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/palette"
 )
 
@@ -24,7 +26,8 @@ const (
 func TestUI6_ProjectInfo(t *testing.T) {
 	cfg := config.Config{
 		Projects: []config.Project{
-			{Name: projPlain, Host: hostNUC, Forge: forgeGitHub, WorkerKind: kindClaude, MaxParallel: 2},
+			{Name: projPlain, Host: hostNUC, Forge: forgeGitHub, WorkerKind: kindClaude, MaxParallel: 2,
+				WorkerMaxWall: config.Duration(90 * time.Minute), ReviewTimeout: config.Duration(30 * time.Minute)},
 			{Name: projOverride, Host: config.HostLocal, Forge: forgeGitHub, WorkerKind: kindOC, MaxParallel: 1,
 				Color: palette.Teal},
 			{Name: projBadColor, Host: hostNUC, Forge: forgeGitHub, WorkerKind: kindMystery, Color: "Teal"},
@@ -39,7 +42,9 @@ func TestUI6_ProjectInfo(t *testing.T) {
 	}{
 		{"derived colour", projPlain, wire.ProjectInfo{Host: hostNUC, Forge: forgeGitHub, WorkerKind: kindClaude,
 			Runtime: config.RuntimeHerdr, MaxParallel: 2, Color: palette.Derived(projPlain),
-			ColorSource: wire.ColorDerived}, nil},
+			ColorSource: wire.ColorDerived,
+			StateBudgets: map[string]int64{string(model.TaskRunning): 5400, string(model.TaskGating): 1800,
+				string(model.TaskPostMerge): 1800}}, nil},
 		{"override colour", projOverride, wire.ProjectInfo{Host: config.HostLocal, Forge: forgeGitHub,
 			WorkerKind: kindOC, Runtime: runtimeNoTTY, MaxParallel: 1, Color: palette.Teal,
 			ColorSource: wire.ColorOverride}, nil},
