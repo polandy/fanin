@@ -299,7 +299,7 @@
   the p90 of tokens per merged PR for all, per project and per model (nearest-rank over the tasks with token data; a
   task without any counts as merged and gives no sample), and lists the merged opus tasks with zero fix rounds and a
   diff of at most `stats.sonnet_max_diff_lines` lines (default 150) as likely solvable by sonnet, most tokens first. A
-  task of unknown diff size or without a model is never flagged. A negative threshold is a config error; a bad range is
+  task of unknown diff size or without a model is never flagged. The Stats view shows the same in a card (UI-R21). A negative threshold is a config error; a bad range is
   a 400.
 - Source: —. Test: `internal/model/stats_tokenuse_test.go`, `internal/api/stats_tokenuse_route_test.go`, `internal/config/stats_test.go`. Mark: CHANGES (fanin-602).
 
@@ -308,8 +308,3 @@
   project is chosen, and per model) and "Likely solvable by sonnet" from `GET /api/v1/stats/token-use`, computing nothing
   itself.
 - Source: —. Test: `cmd/fanin/cmd_stats_report_test.go`. Mark: CHANGES (fanin-602).
-
-**SF-46**
-- The Stats view has a "Token use per merged PR" card with the same rows and the sonnet candidates, each linking to its
-  task; without a candidate it says so.
-- Source: —. Test: `scripts/render/stats.test.js`. Mark: CHANGES (fanin-602).

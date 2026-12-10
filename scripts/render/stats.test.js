@@ -293,7 +293,7 @@ const tokenUse = (over = {}) => ({
   ...over,
 });
 
-test('SF-46 the Stats view lists the token use per merged PR and the sonnet candidates', async (t) => {
+test('UI-R21 the Stats view lists the token use per merged PR and the sonnet candidates', async (t) => {
   const { daemon, browser } = await setup(t, { stats: (route, params) => (route === 'token-use' ? tokenUse() : fullStats(route, params)) });
   await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-tokenuse .stats-tu-row', ...DESKTOP }, async ({ page, errors }) => {
     const rows = await page.locator('.stats-tokenuse .stats-tu-row').evaluateAll((els) => els.map((e) => [...e.children].map((c) => c.textContent.trim())));
@@ -313,7 +313,7 @@ test('SF-46 the Stats view lists the token use per merged PR and the sonnet cand
   });
 });
 
-test('SF-46 without token data or candidates the card says so', async (t) => {
+test('UI-R21 without token data or candidates the card says so', async (t) => {
   const { daemon, browser } = await setup(t, { stats: (route, params) => (route === 'token-use'
     ? tokenUse({ all: group('', 0, 0, 0, null, null), projects: [], models: [], candidates: [] }) : fullStats(route, params)) });
   await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-tokenuse', ...DESKTOP }, async ({ page, errors }) => {
