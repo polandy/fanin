@@ -2,7 +2,7 @@ GO_DIRS := $(wildcard cmd internal pkg)
 GO_PKGS := $(patsubst %,./%/...,$(GO_DIRS))
 # Per-package floors; scripts/check-coverage.sh fails a package below its line.
 COVERAGE_FLOORS := quality/coverage.txt
-COVERAGE_PKGS := $(shell awk '!/^\#/ && NF { print $$1 }' $(COVERAGE_FLOORS))
+COVERAGE_PKGS := $(shell awk '$$1 !~ /^#/ && NF { print $$1 }' $(COVERAGE_FLOORS))
 # Packages whose covered statements must not move between two runs (coverage-stable).
 COVERAGE_STABLE_PKGS := internal/sched
 COVERAGE_EXISTING := $(sort $(patsubst %/,%,$(dir $(wildcard $(addsuffix /*.go,$(COVERAGE_PKGS))))))

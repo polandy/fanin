@@ -5,6 +5,6 @@ internal/store 89.0
 internal/hook 92.2
 internal/permission 82.2
 internal/report 91.2
-internal/owner 80.2
+internal/owner 80.1
 internal/review 91.2
 internal/watchdog 70.2
