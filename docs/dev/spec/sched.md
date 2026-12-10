@@ -571,7 +571,8 @@ read or a gate read in flight is read by the next pass.
 - an empty `gated_head` (a task gated before the column existed) takes the head read without a turn.
 
 `gated_head` is set in the transaction of the `gate_started` event, survives a restart with the loop state and is
-dropped when the task ends. A `done_pr` that comes after a head-triggered turn starts no second turn: the task is
+dropped when the task ends. This trigger is how a fix push after a nudge is gated again: the nudges ask for no
+report (GH-60). A `done_pr` that comes after a head-triggered turn starts no second turn: the task is
 already `gating` and its gate timers stay armed (GH-41).
 
 ## Review run (OC-3, concept D5)
