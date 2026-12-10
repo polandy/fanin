@@ -256,14 +256,14 @@ func TestArbiterAuthority(t *testing.T) {
 func TestArbiterOwnerDecision(t *testing.T) {
 	t.Run("OC-36_an_owner_decision_ruling_parks_the_PR_with_the_concrete_point", func(t *testing.T) {
 		ar := &fakeArbiter{rulings: []arbiter.Result{ruled(false,
-			arbiter.Ruling{ID: "B1", Verdict: arbiter.VerdictOwnerDecision, Reason: "naming is taste"})}}
+			arbiter.Ruling{ID: "B1", Verdict: arbiter.VerdictOwnerDecision, Reason: tasteReason})}}
 		r := arbiterRig(t, "decide", ar, []model.Blocker{openBlocker("B1", model.BlockerMustFix)})
 		r.start()
 		run := r.startPR("a1", "")
 		r.stall(run)
 		r.until(r.taskIn("a1", model.TaskPaused))
 		q := r.openQuestion("a1")
-		if !strings.Contains(q.Question, "B1") || !strings.Contains(q.Question, "naming is taste") {
+		if !strings.Contains(q.Question, "B1") || !strings.Contains(q.Question, tasteReason) {
 			t.Errorf("question = %q, want the blocker and the arbiter's reason", q.Question)
 		}
 		if d := r.lastDetail("a1"); !strings.Contains(d, ArbiterParkedDetail) {

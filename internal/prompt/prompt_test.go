@@ -194,11 +194,16 @@ func TestPrompt(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-18_a_red_PR_nudge_asks_for_done_pr_with_the_PR_number", func(t *testing.T) {
-		want := "`fanin_report` once with `done_pr` and this PR's number"
-		for _, n := range []Name{NudgeFix, NudgeReview, NudgeConflict, NudgeRegate} {
-			if out := mustRender(t, n, vars); !strings.Contains(out, want) {
-				t.Errorf("%s = %q, want it to contain %q", n, out, want)
+	t.Run("GH-60_a_red_PR_nudge_asks_only_for_a_push_and_no_report", func(t *testing.T) {
+		for _, n := range []Name{NudgeFix, NudgeReview, NudgeVerify, NudgeConflict, NudgeRegate} {
+			out := mustRender(t, n, vars)
+			for _, banned := range []string{"done_pr", "fanin_report", "fanin report"} {
+				if strings.Contains(out, banned) {
+					t.Errorf("%s = %q, must not mention %q", n, out, banned)
+				}
+			}
+			if !strings.Contains(out, "Push") && !strings.Contains(out, "push") {
+				t.Errorf("%s = %q, want it to ask for a push", n, out)
 			}
 		}
 	})

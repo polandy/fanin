@@ -466,3 +466,13 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Given: the owner resumed a task past `max_runs_per_task` and the extra run pauses again.
 - Then: the detail reads `<m> of <m> runs used, <k> extra granted by the owner`, never `<n> of <m>` with `n > m`.
 - Source: owner addition 2026-12-08 (fanin-776). Test: `internal/sched/wall_stop_test.go`. Mark: NEW.
+
+**AW-54**
+- Given: a live run that reported `done_pr` for PR #n and reports `done_pr` for #n again (any `text`).
+- Then: HTTP 200 `{"status":"unchanged"}`, no event and no state change; `done_pr` is a one-time report.
+- Source: arch review E01. Test: `internal/report/unchanged_test.go`. Mark: CHANGES (WD-18).
+
+**AW-55**
+- Given: a live run that reported `done_pr` for PR #n and reports `done_pr` for another PR.
+- Then: handled as before: a new `result_reported` event and the usual PR rules.
+- Source: arch review E01. Test: `internal/report/unchanged_test.go`. Mark: NEW.

@@ -52,3 +52,10 @@ These scenarios cover how the owner session learns that a worker settled.
 **WA-6**
 - A watcher still listing holds its lock without having written its set. The lock is not inherited by the waits.
 - Source: `watch-agents.sh`. Test: `watch-agents.sh`. Mark: CHANGES (C-LOCK).
+
+**WA-8**
+- Given: `fanin wait` is blocked and fanind drops the connection (a restart for a deploy) or answers 5xx.
+- Then: the wait reconnects with the same `--after` cursor after a doubling backoff (500ms up to 10s), so the next
+  event is returned once. A refused connection is retried once fanind was reached; a first refused one is an error.
+  A 4xx (such as a 401) ends the wait at once, and so does the end of the context, during a backoff too.
+- Source: owner addition 2026-12-10 (fanin-437). Test: `internal/api/client/wait_test.go`. Mark: CHANGES (C-LOOP)

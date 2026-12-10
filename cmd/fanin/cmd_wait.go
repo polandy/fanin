@@ -9,7 +9,11 @@ import (
 	"github.com/polandy/fanin/internal/api/client"
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/cli"
+	"github.com/polandy/fanin/internal/clock"
 )
+
+// waitClock times the reconnect backoff of wait; tests replace it.
+var waitClock clock.Clock = clock.Real{}
 
 func init() {
 	register(Command{
@@ -34,7 +38,7 @@ func runWait(ctx context.Context, g Globals, out cli.Output, args []string) erro
 	if err != nil {
 		return err
 	}
-	ev, err := c.Wait(ctx, *owner, *after)
+	ev, err := c.WaitReconnect(ctx, waitClock, *owner, *after)
 	if err != nil {
 		return fmt.Errorf("wait: %w", err)
 	}

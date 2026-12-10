@@ -105,6 +105,13 @@ func (w *Watcher) Turn(ctx context.Context, timers Timers, st State) (Step, erro
 	t.AdvisoryDone = !st.AdvisorySince.IsZero() && !t.Now.Before(st.AdvisorySince.Add(w.limits.GitHub.AdvisoryWait.Std()))
 	res, err := Read(ctx, w.reader, t)
 	step := w.next(st, res, err)
+	if step.Final && step.Err == nil && step.Result.Cause == CauseNeverStarted {
+		if res, err := w.behindBase(ctx, step.Result); err != nil {
+			step = w.readFailed(st, err)
+		} else {
+			step.Result = res
+		}
+	}
 	if step.Final {
 		return step, nil
 	}
@@ -218,14 +225,14 @@ func waitedOut(res Result, n int, unit string) Result {
 		strings.Join(res.Unposted, ", "), n, unit))
 }
 
-// neverStarted is the RED hold of a head on which a required check did not start within required_wait (GH-25).
+// neverStarted is the RED of a head on which a required check did not start within required_wait (GH-27, GH-59).
 func neverStarted(res Result) Result {
 	noun := "check"
 	if len(res.Unposted) > 1 {
 		noun = "checks"
 	}
-	out := red(CauseUnposted, fmt.Sprintf("required %s %s never started on %s", noun, strings.Join(res.Unposted, ", "),
-		res.Head))
+	out := red(CauseNeverStarted, fmt.Sprintf("required %s %s never started on %s", noun,
+		strings.Join(res.Unposted, ", "), res.Head))
 	out.Head = res.Head
 	return out
 }

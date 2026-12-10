@@ -53,7 +53,16 @@ type fakeForge struct {
 	// runs, when set, answers the workflow run state of the head; runsErr fails it.
 	runs    *forge.RunState
 	runsErr error
+	// behind is how many base commits the head lacks; baseErr fails the compare.
+	behind  int
+	baseErr error
 }
+
+func (f *fakeForge) BaseAhead(context.Context, string, string, string) (forge.BaseDiff, error) {
+	return forge.BaseDiff{Commits: f.behind}, f.baseErr
+}
+
+func (f *fakeForge) UpdateBranch(context.Context, string, int, string) error { return nil }
 
 func (f *fakeForge) Runs(context.Context, string, string) (forge.RunState, error) {
 	if f.runs == nil {

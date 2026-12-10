@@ -61,12 +61,12 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 		if err := s.reconcile(ctx, ev.TaskID); err != nil {
 			return err
 		}
-		s.onStuck(ctx, ev.TaskID)
+		s.onStuckAt(ctx, ev.TaskID, ev.Seq)
 		return s.laneFailed(ctx, p, ev)
 	case model.EventFixDuplicate:
 		return s.noteDuplicate(ctx, p, ev)
 	case model.EventTaskCreated:
-		s.onStuck(ctx, ev.TaskID)
+		s.onStuckAt(ctx, ev.TaskID, ev.Seq)
 	case model.EventProjectResumed:
 		delete(s.stopped, ev.Project)
 	case model.EventOwnerGo:

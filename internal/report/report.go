@@ -101,7 +101,8 @@ func FromWire(r faninmcp.Report) (model.Result, error) {
 // Report stores res as the run's result and appends result_reported; a timed-out or handed-over run keeps it as a
 // late result (WD-10); pushed on a PR task whose PR is known is stored as done_pr for that PR (GH-18). A further
 // result on a reported run is a late result only and fails with ErrResultStands (WD-15). A result identical to the
-// run's recorded one, or a late result of a kind already recorded, writes nothing and fails with ErrUnchanged (WD-18, WD-20).
+// run's recorded one, a done_pr for the PR the run already reported, or a late result of a kind already recorded, writes
+// nothing and fails with ErrUnchanged (WD-18, WD-20, AW-54).
 func (s *Service) Report(ctx context.Context, id model.RunID, token string, res model.Result) error {
 	var stands error
 	res = normalized(res)
@@ -132,6 +133,10 @@ func (s *Service) Report(ctx context.Context, id model.RunID, token string, res 
 			stands = fmt.Errorf("%w: run %q (task %q) already reported %s; the first result stands and your %s is "+
 				"kept as a late result, stop this worker", ErrResultStands, id, run.TaskID, run.Result.Kind, res.Kind)
 			return s.lateOfReported(ctx, tx, run, res)
+		}
+		if res.Kind == model.ResultDonePR && run.Result != nil && run.Result.Kind == model.ResultDonePR &&
+			run.Result.PR == res.PR {
+			return unchanged(nil, id)
 		}
 		if res.Kind == model.ResultCommitted && s.commits != nil {
 			if err := s.refuseCommit(ctx, tx, run); err != nil {

@@ -77,10 +77,11 @@ func TestUnchangedReport(t *testing.T) {
 	})
 	t.Run("WD-18_a_live_run_sent_back_to_work_reports_the_same_result_again", func(t *testing.T) {
 		e := newEnv(t)
-		if err := e.svc.Report(ctx, "r2", curToken, donePR); err != nil {
+		pushed := model.Result{Kind: model.ResultPushed, Branch: "feat/x"}
+		if err := e.svc.Report(ctx, "r2", curToken, pushed); err != nil {
 			t.Fatalf("first Report = %v", err)
 		}
-		if err := e.svc.Report(ctx, "r2", curToken, donePR); err != nil {
+		if err := e.svc.Report(ctx, "r2", curToken, pushed); err != nil {
 			t.Fatalf("second Report = %v, want it taken as a fresh report of a working run", err)
 		}
 	})
@@ -146,6 +147,43 @@ func TestUnchangedReport(t *testing.T) {
 		}
 		if strings.Contains(err.Error(), "unchanged") {
 			t.Errorf("error %q reads like unchanged", err)
+		}
+	})
+}
+
+// TestDonePROnce covers SCENARIOS AW-54 and AW-55: done_pr is a one-time report.
+func TestDonePROnce(t *testing.T) {
+	ctx := context.Background()
+	donePR := model.Result{Kind: model.ResultDonePR, PR: 42}
+	t.Run("AW-54_the_same_PR_again_from_a_working_run_is_unchanged_and_writes_no_event", func(t *testing.T) {
+		e := newEnv(t)
+		if err := e.svc.Report(ctx, "r2", curToken, donePR); err != nil {
+			t.Fatalf("first Report = %v", err)
+		}
+		before := e.eventCount(t)
+		again := donePR
+		again.Text = "a-1: done in abc123"
+		if err := e.svc.Report(ctx, "r2", curToken, again); !errors.Is(err, ErrUnchanged) {
+			t.Fatalf("repeated Report = %v, want ErrUnchanged", err)
+		}
+		if got := e.eventCount(t); got != before {
+			t.Errorf("events = %d, want %d: a repeat writes none", got, before)
+		}
+		if got := e.events(t, model.EventResultReported); len(got) != 1 {
+			t.Errorf("result_reported events = %d, want 1", len(got))
+		}
+	})
+	t.Run("AW-55_another_PR_from_a_working_run_is_handled_as_before", func(t *testing.T) {
+		e := newEnv(t)
+		if err := e.svc.Report(ctx, "r2", curToken, donePR); err != nil {
+			t.Fatalf("first Report = %v", err)
+		}
+		other := model.Result{Kind: model.ResultDonePR, PR: 43}
+		if err := e.svc.Report(ctx, "r2", curToken, other); err != nil {
+			t.Fatalf("Report of another PR = %v, want it recorded", err)
+		}
+		if got := e.events(t, model.EventResultReported); len(got) != 2 {
+			t.Errorf("result_reported events = %d, want 2", len(got))
 		}
 	})
 }

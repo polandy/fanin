@@ -138,7 +138,7 @@ func TestGitHubWaits(t *testing.T) {
 	t.Run("GH-20_a_required_check_never_posted_is_red_unposted_after_the_waits", func(t *testing.T) {
 		pr := pendingPR(check("ci", forge.CheckSuccess, 0), expected("deploy"), review(forge.CheckSuccess, 1, ""))
 		step, _ := drive(t, answer(pr), limits(), githubTarget())
-		want := redFor(gate.CauseUnposted, "required check deploy never started on "+headSHA)
+		want := redFor(gate.CauseNeverStarted, "required check deploy never started on "+headSHA)
 		want.Head = headSHA
 		if diff := cmp.Diff(want, step.Result); diff != "" || step.Err != nil {
 			t.Fatalf("final (-want +got):\n%s err %v", diff, step.Err)

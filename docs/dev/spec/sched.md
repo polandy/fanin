@@ -484,6 +484,8 @@ an analysis. A final answer decides:
 | RED, review | `nudge-review` with the newest review comment's text (whole, Blockers first, then Findings, from `Deps.ReviewText`; the gate's reasons when it is unreadable), up to 3 per run (`review_nudges`, not the fix budget); the next pauses the task, its detail listing the open blockers |
 | RED, closed or timed out | blocked to the owner |
 | RED, unposted | broken gate: the project stops (see Broken gate) |
+| RED, behind | `nudge-fix` whose hint asks to merge the base and push, from the fix budget; no hold (GH-59) |
+| RED, never started | blocked to the owner for this PR only, like a timeout: `needs_owner`, no hold, the project's other tasks go on (GH-59) |
 | RED, forge outage | merges of the project held until the forge reports operational (see Forge CI outage) |
 
 Auto-merge is the default (MG-13): a project merges on GREEN without the owner. GREEN already means CI, a ready review
@@ -569,7 +571,8 @@ read or a gate read in flight is read by the next pass.
 - an empty `gated_head` (a task gated before the column existed) takes the head read without a turn.
 
 `gated_head` is set in the transaction of the `gate_started` event, survives a restart with the loop state and is
-dropped when the task ends. A `done_pr` that comes after a head-triggered turn starts no second turn: the task is
+dropped when the task ends. This trigger is how a fix push after a nudge is gated again: the nudges ask for no
+report (GH-60). A `done_pr` that comes after a head-triggered turn starts no second turn: the task is
 already `gating` and its gate timers stay armed (GH-41).
 
 ## Review run (OC-3, concept D5)
@@ -622,7 +625,8 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
 
 A gate that cannot reach a verdict stops its project instead of freeing the slot for the next task. Two causes
 count: the review run failed on every attempt on one head (`ReviewAttempts`), and a required check nobody posts
-(RED `unposted`, see [`gate.md`](gate.md)), for a PR or an analysis task. In one transaction the scheduler:
+while a run of the head was active (RED `unposted`, see [`gate.md`](gate.md); one that never started with nothing
+running is RED `never_started` or `behind`, scoped to its PR, GH-59), for a PR or an analysis task. In one transaction the scheduler:
 
 - sets a `stop` hold on the project with reason `broken gate #<n>: <cause>`, or reuses the project's active
   `stop` hold, so a second broken gate sets no second hold;
@@ -760,7 +764,7 @@ command there with `FANIN_PROJECT`, `FANIN_PR`, `FANIN_BASE`, `FANIN_BRANCH` and
 is removed. The check runs off the loop under a `pre_go` lease (see Activity leases); the lease marks the task and
 a go that arrives meanwhile is kept as the standing go and merges after the verdict. Its stdout (lines joined with `; `, at most 600 runes) ends the ready
 detail. A failed check, a fetch or worktree error, a missing `Deps.PreGo` or an empty run branch goes to the owner as
-`pre-go check #<n>: ...` and never merges (FP-6). User interface: `docs/user/pre-go-check.md`.
+`pre-go check #<n>: ...` and never merges (FP-6). With `pre_go_check_host` the check runs over ssh instead (GT-13, see [gate](gate.md#pre-go-check-on-another-host-scenarios-gt-13)). User interface: `docs/user/pre-go-check.md`.
 
 ### CI hold (MG-8)
 
