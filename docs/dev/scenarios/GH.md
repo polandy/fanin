@@ -127,10 +127,9 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Given: a worker of a PR task whose PR is known (the run reported `done_pr` before, or the task names `pr`)
   reports `pushed`, e.g. after it pushed review fixes to that PR.
 - Then: the report is stored as `done_pr` for that PR and gated again; a `pushed` without a known PR keeps GH-16.
-  The red-PR nudges (`nudge-fix`, `nudge-review`, `nudge-conflict`, `nudge-regate`) ask for `done_pr` with this
-  PR's number.
+  The red-PR nudges ask for no report (GH-59).
 - Source: the journal (a task was blocked as pushed without a PR after a review nudge). Test:
-  `internal/report/report_test.go`, `internal/prompt/prompt_test.go`. Mark: CHANGES.
+  `internal/report/report_test.go`. Mark: CHANGES (GH-59).
 
 **GH-20**
 - Given: a gate that cannot reach a verdict: fanin's review failed on every attempt on one head, or a required
@@ -522,3 +521,13 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   with the cause.
 - Source: owner task fanin-787 (2026-12-08: a branch red in `TestNoStateLiteralsOutsideModel` queued a fix task whose
   worker found main green). Test: `internal/sched/main_tests_test.go`. Mark: CHANGES (GH-21).
+
+**GH-59**
+- Given: a red PR nudge (`nudge-fix`, `nudge-review`, `nudge-conflict`, `nudge-regate`) rendered for a worker.
+- Then: it asks only to push the fix to the PR branch; it never mentions `done_pr` or `fanin_report`.
+- Source: arch review E01. Test: `internal/prompt/prompt_test.go`. Mark: CHANGES (GH-18).
+
+**GH-60**
+- Given: a PR task whose worker was nudged and pushes a fix without any report.
+- Then: the head trigger (GH-39) gates the new head; no `result_reported` event is written for the fix round.
+- Source: arch review E01. Test: `internal/sched/head_gate_test.go`. Mark: NEW.

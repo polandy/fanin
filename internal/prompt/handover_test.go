@@ -14,6 +14,9 @@ func TestNudges(t *testing.T) {
 			if strings.Contains(out, "{{") {
 				t.Errorf("%s: placeholder left in %q", n, out)
 			}
+			if n == NudgeFix || n == NudgeReview || n == NudgeConflict || n == NudgeRegate {
+				continue
+			}
 			if !strings.Contains(out, "fanin_report") {
 				t.Errorf("%s: lacks fanin_report: %q", n, out)
 			}
