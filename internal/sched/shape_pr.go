@@ -283,7 +283,7 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 			delete(s.reviewed, run.TaskID)
 			return s.review(ctx, p, run, pr, res.Head)
 		}
-		if done, err := s.acceptedReview(ctx, p, run, pr, res); done || err != nil {
+		if done, err := s.acceptedOrArbiter(ctx, p, run, pr, res); done || err != nil {
 			return err
 		}
 		if cur.Budget.ReviewNudges >= ReviewNudges {

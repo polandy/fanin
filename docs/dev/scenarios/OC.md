@@ -392,6 +392,10 @@ These scenarios cover sandboxed opencode workers and the PR review.
   - The task is never routed to the arbiter for an accepted blocker, and no stuck question follows (OA-54).
   - A status post that fails is an error, never a verdict: the task goes to `needs_owner` with the gate error
     detail naming the head; the acceptance stays recorded and nothing merges.
+  - While the arbiter of the task rules in this process, a red review is not nudged: the gate polls the PR again
+    later, so the arbiter's park keeps the reported run the answer gates again.
+  - A `task_state` or `task_created` event handled after a question of its task was answered asks no stuck question:
+    the check shares the transaction of the ask, and the answer's own event handles the task.
 - Source: owner task fanin-729 (an accepted blocker parked the task on the arbiter's ruling). Test:
   `internal/sched/blocker_accept_test.go`, `internal/ledger/ledger_test.go`, `internal/review/accept_test.go`,
   `internal/review/blockers_test.go`, `cmd/fanind/review_test.go`. Mark: CHANGES.
