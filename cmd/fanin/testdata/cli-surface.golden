@@ -110,6 +110,7 @@ cmd_tui.go runTUI: --ascii bool
 cmd_tui.go runTUI: --project string
 cmd_tui.go runTUI: --view string
 cmd_verify.go runVerify: --app string
+cmd_verify.go verifyArgs: --json bool
 cmd_wait.go runWait: --after int64
 cmd_wait.go runWait: --owner bool
 main.go run: --config string

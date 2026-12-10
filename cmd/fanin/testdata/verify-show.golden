@@ -1,0 +1,12 @@
+task t1 (alpha)
+verdict: fail (mode run, run r6, PR #7, head 2222222, 1d ago, map from base)
+touched: login, billing
+driven:
+  login: fail
+    - 500 on submit
+  billing: pass
+reasons:
+  - login form rejects a valid password
+evidence:
+  screenshot login/shot.png  /api/v1/verify/runs/r6/evidence/login/shot.png
+  terminal   cli.txt  /api/v1/verify/runs/r6/evidence/cli.txt
