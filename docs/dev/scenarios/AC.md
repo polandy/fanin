@@ -94,8 +94,9 @@ against the merge base with `origin/main` is `make api-breaking`, tested by `scr
 **AC-11**
 - Given: an SSE stream or a wait that writes events, a page event, a keepalive or its answer.
 - Then: every write and flush follows a write deadline of the injected clock's now plus `api.stream_write_timeout`
-  (default `30s`), so a client that stops reading cannot hold the stream past it. A writer without deadlines (a test
-  recorder) is still served.
+  (default `30s`), so a client that stops reading cannot hold the stream past it. When the stream ends it flushes
+  under that deadline, then clears it (zero time), so a reused keep-alive connection carries no stale deadline. A
+  writer without deadlines (a test recorder) is still served.
 - Source: owner's task fanin-468. Test: `internal/api/stream_bound_test.go` (`TestAC11EveryStreamWriteHasADeadline`,
   `TestAC11WriterWithoutDeadlineStillServed`), `internal/config/api_test.go`. Mark: CHANGES (new).
 

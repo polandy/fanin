@@ -90,7 +90,7 @@ func streamHandler(t *testing.T, set func(*Config)) (http.Handler, *clock.Manual
 }
 
 // AC-11: every write and flush of the event stream and of the long-poll wait follows a write deadline of
-// now + api.stream_write_timeout.
+// now + api.stream_write_timeout, and the stream clears the deadline when it ends.
 func TestAC11EveryStreamWriteHasADeadline(t *testing.T) {
 	for _, c := range []struct {
 		name    string
@@ -122,7 +122,11 @@ func TestAC11EveryStreamWriteHasADeadline(t *testing.T) {
 			if writes == 0 {
 				t.Fatalf("ops = %v, want at least one write", w.ops)
 			}
-			for _, d := range w.deadlines {
+			last := len(w.deadlines) - 1
+			if last < 0 || !w.deadlines[last].IsZero() || w.ops[len(w.ops)-1] != opDeadline {
+				t.Fatalf("ops = %v, deadlines = %v: want a cleared deadline last", w.ops, w.deadlines)
+			}
+			for _, d := range w.deadlines[:last] {
 				if want := clk.Now().Add(c.want); !d.Equal(want) {
 					t.Errorf("deadline = %v, want now + %v = %v", d, c.want, want)
 				}
