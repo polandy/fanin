@@ -28,6 +28,8 @@ func fixRound(t *testing.T) (*mergeRig, model.Run) {
 	if run.Result == nil || run.State.Terminal() {
 		t.Fatalf("run = %s result %v, want a live run holding its result", run.State, run.Result)
 	}
+	// the red-gate fix prompt is sent in the background; count it before a test takes its baseline
+	r.until(func() bool { return len(r.rt.sent(run.Worker.Agent)) > 0 })
 	return r, run
 }
 
