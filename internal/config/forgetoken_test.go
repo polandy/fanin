@@ -70,6 +70,7 @@ func TestForgeTokenSourceCR15(t *testing.T) {
 		{"CR-15_neither_is_refused", "forges:\n  github:\n    kind: github\n", false},
 		{"CR-15_a_relative_token_file_is_refused", "forges:\n  github:\n    kind: github\n    token_file: gh.token\n", false},
 	}
+	// see SCENARIOS CR-15
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := writeTree(t, with(map[string]string{fileForges: tc.forges + giteaForge}))
