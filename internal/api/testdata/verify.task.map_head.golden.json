@@ -1,0 +1,30 @@
+{
+  "at": "2026-03-04T05:07:07Z",
+  "base_sha": "b1b1b1",
+  "configured": true,
+  "driven": [
+    {
+      "name": "login",
+      "reasons": [
+        "login fail"
+      ],
+      "verdict": "fail"
+    }
+  ],
+  "evidence": {
+    "files": [],
+    "swept": false
+  },
+  "head": "h1",
+  "map_source": "head",
+  "mode": "run",
+  "project": "alpha",
+  "reasons": [],
+  "run": "r1",
+  "state": "verified",
+  "task_id": "t1",
+  "touched": [
+    "login"
+  ],
+  "verdict": "fail"
+}

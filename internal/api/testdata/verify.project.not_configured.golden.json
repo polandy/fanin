@@ -1,0 +1,5 @@
+{
+  "configured": false,
+  "message": "not configured: the project has no verify_run block; add one to its project file",
+  "project": "alpha"
+}

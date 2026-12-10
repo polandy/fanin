@@ -174,3 +174,25 @@ func TestVU8VerifyRunFailurePaths(t *testing.T) {
 		t.Error("write into a missing table succeeded, want an error")
 	}
 }
+
+// see SCENARIOS VU-19: the rows of one run read newest first; another run's rows stay out.
+func TestVU19VerifyRunsByRun(t *testing.T) {
+	s, clk := newStore(t)
+	ctx := context.Background()
+	record(t, s, clk, vuRun(t, 1, ""))
+	first := vuRun(t, 2, "")
+	record(t, s, clk, first)
+	second := first
+	second.Head = "head2b"
+	record(t, s, clk, second)
+	got, err := s.VerifyRunsByRun(ctx, "r-2", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Head != "head2b" || got[1].Head != "head2" {
+		t.Fatalf("rows = %+v, want the two rows of r-2, newest first", got)
+	}
+	if _, err := s.VerifyRunsByRun(ctx, "", 10); !errors.Is(err, ErrInvalid) {
+		t.Errorf("empty run err = %v, want ErrInvalid", err)
+	}
+}
