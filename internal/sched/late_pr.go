@@ -18,20 +18,11 @@ func (s *Scheduler) takeLatePR(ctx context.Context, p config.Project, task model
 	if ev.Type != model.EventResultReported || run.Result.Kind != model.ResultDonePR || run.Result.PR <= 0 {
 		return false, nil
 	}
-	evs, err := s.d.Store.Events(ctx, task.ID)
+	f, err := s.d.Store.DecisionFacts(ctx, task.ID)
 	if err != nil {
-		return false, fmt.Errorf("sched: read the events of task %s: %w", task.ID, err)
+		return false, fmt.Errorf("sched: read the facts of task %s: %w", task.ID, err)
 	}
-	var moved, reported int64
-	for _, e := range evs {
-		switch {
-		case e.Type == model.EventTaskState:
-			moved = e.Seq
-		case e.Type == model.EventResultReported && e.RunID == run.ID:
-			reported = e.Seq
-		}
-	}
-	if reported <= moved {
+	if !f.ReportedSinceMove(run.ID) {
 		return false, nil
 	}
 	taken := false

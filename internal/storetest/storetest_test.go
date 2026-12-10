@@ -88,7 +88,7 @@ func TestWriteCount(t *testing.T) {
 		}
 		got := wc.Since(t)
 		want := storetest.Writes{Ops: map[string]int{"Transition(task_created)": 1},
-			Rows: map[string]int{"events": 1, "tasks": 1}, Events: map[model.EventType]int{model.EventTaskCreated: 1},
+			Rows: map[string]int{"events": 1, "task_loop": 1, "tasks": 1}, Events: map[model.EventType]int{model.EventTaskCreated: 1},
 			Signalled: true}
 		if d := cmp.Diff(want, got); d != "" {
 			t.Errorf("Since (-want +got):\n%s", d)

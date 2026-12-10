@@ -198,3 +198,21 @@ again, no second worker is started, no second run exists.
 - Then: `Run` returns nil before its next step; no step, flush or wake runs on the cancelled ctx, so a stop never
   turns into failed store calls.
 - Source: fanin-758 (coverage that moved between runs). Test: `internal/sched/stop_test.go`. Mark: NEW.
+
+**RP-29**
+- Given: a task whose events set its decision facts (newest gate verdict, review rounds, nudges per name, runs that
+  reported since the last move), then a loop state drop and a fanind restart.
+- Then: `Store.DecisionFacts` answers the facts the event log gives, from the `task_loop` row; the facts-only row is no
+  loop state.
+- Source: arch review E14. Test: `internal/store/loopfacts_test.go`. Mark: NEW.
+
+**RP-30**
+- Given: a store from before migration 0069 with a running task's events and loop state.
+- Then: the migration backfills the facts of every task from its events, so they match what the event log gives
+  (the fixture DB), and the loop state rows stay as they were.
+- Source: arch review E14. Test: `internal/store/loopfacts_test.go`. Mark: NEW.
+
+**RP-31**
+- Given: an unknown task, a known task without a `task_loop` row, or one whose `nudges` or `reported_runs` JSON is broken.
+- Then: the unknown task has no facts (its log has no events); the others are `ErrNotFound` or `ErrCorrupt`; an event onto a broken fact fails its transaction.
+- Source: arch review E14. Test: `internal/store/loopfacts_test.go`. Mark: NEW.
