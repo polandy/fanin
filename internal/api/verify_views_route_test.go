@@ -6,9 +6,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -126,7 +128,8 @@ func vvEvidence(t *testing.T, kinds map[string]verify.Kind, data map[string]stri
 		t.Fatal(err)
 	}
 	var files []verify.EvidenceFile
-	for name, body := range data {
+	for _, name := range slices.Sorted(maps.Keys(data)) {
+		body := data[name]
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}

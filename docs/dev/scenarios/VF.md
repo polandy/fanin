@@ -300,3 +300,16 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   model element points to code). `Provision` writes it atomically and excludes it like the verify skills, a failure
   matches `ErrProvision`, and the scheduler provisions it next to `create-verify-skill` in a `verify-init` run.
 - Source: issue #178. Test: `internal/skills/skills_test.go`, `internal/sched/verifyinit_test.go`. Mark: CHANGES (new).
+
+**VF-54**
+- Given: a project with a regression (newest run fail after a pass), a pass, a never-verified feature and gaps.
+- Then: `fanin verify status [project]` prints one line per feature (verdict, short head, age, history strip like
+  `..pp.f` oldest first, `REGRESSION` marker) and a gaps line; a project without `verify_run` prints its message;
+  `--json` prints the project and the histories as the API's wire types.
+- Source: issue #177. Test: `cmd/fanin/cmd_verify_view_test.go`. Mark: CHANGES (new).
+
+**VF-55**
+- Given: a task with a verify run, one never verified, one whose evidence directory was swept.
+- Then: `fanin verify show <task>` prints touched, driven, verdict, reasons and the evidence list (kind, name, URL);
+  a swept run says so; never verified says so; `--json` prints the `wire.VerifyTask`.
+- Source: issue #177. Test: `cmd/fanin/cmd_verify_view_test.go`. Mark: CHANGES (new).
