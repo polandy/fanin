@@ -131,3 +131,12 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   already covers nudges the worker on instead of raising the stuck question. `GET /api/v1/tasks/{id}` and the
   question lists carry `state` (`open` or `answered`) on every question.
 - Source: owner task fanin-726. Test: `internal/sched/scope_widen_test.go`, `internal/api/owner_routes_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-18**
+- A file outside `allowed_paths` whose diff holds only import lines and qualifier renames (`stats.X` to `model.X`),
+  every changed import pointing to a package inside `allowed_paths`, counts as in scope: `fanin/scope` and the push
+  guard (GD-10) let it through, and the scope detail lists it as `import follow-up: <files>`. An import rewrite
+  with any other changed line, an import of a package outside the scope, or a diff that cannot be read stays red
+  (an unreadable diff is an error, never a verdict).
+- Source: owner task fanin-846. Test: `internal/scope/imports_test.go`, `internal/verify/verify_test.go`.
+  Mark: CHANGES (C-LOOP).
