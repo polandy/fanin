@@ -28,7 +28,7 @@ func (r *rig) runWith(verdict string) {
 	}
 }
 
-// VU-1: the per-feature results are parsed, returned and stored with the run.
+// see SCENARIOS VU-1: the per-feature results are parsed, returned and stored with the run.
 func TestVU1PerFeatureResultsParsedAndRecorded(t *testing.T) {
 	r := newRig(t)
 	r.runWith(vuVerdict("fail", vuFailFeature))
@@ -40,7 +40,7 @@ func TestVU1PerFeatureResultsParsedAndRecorded(t *testing.T) {
 	if diff := cmp.Diff(want, res.FeatureResults); diff != "" {
 		t.Errorf("Result.FeatureResults (-want +got):\n%s", diff)
 	}
-	wantRow := model.VerifyRun{Project: vProject, TaskID: "t-1", RunID: vRun, PR: vNumber, Head: vHead, BaseSHA: vBase,
+	wantRow := model.VerifyRun{Project: vProject, TaskID: vTask, RunID: vRun, PR: vNumber, Head: vHead, BaseSHA: vBase,
 		Verdict: model.VerifyFail, Features: want, EvidenceDir: r.req.Evidence}
 	if diff := cmp.Diff([]model.VerifyRun{wantRow}, r.events.rows); diff != "" {
 		t.Errorf("recorded rows (-want +got):\n%s", diff)
@@ -50,7 +50,7 @@ func TestVU1PerFeatureResultsParsedAndRecorded(t *testing.T) {
 	}
 }
 
-// VU-1: a pass with passing and skipped features is recorded too; a verify.json without the list stays valid.
+// see SCENARIOS VU-1: a pass with passing and skipped features is recorded too; a verify.json without the list stays valid.
 func TestVU1PassAndLegacyVerdictRecorded(t *testing.T) {
 	for name, verdict := range map[string]string{
 		"pass with a feature": vuVerdict("pass", vuPassFeature),
@@ -69,7 +69,7 @@ func TestVU1PassAndLegacyVerdictRecorded(t *testing.T) {
 	}
 }
 
-// VU-2: the run verdict must agree with the feature results; a mismatch is unreadable, posts nothing, stores nothing.
+// see SCENARIOS VU-2: the run verdict must agree with the feature results; a mismatch is unreadable, posts nothing, stores nothing.
 func TestVU2MismatchedVerdictRejected(t *testing.T) {
 	for name, verdict := range map[string]string{
 		"pass with a failed feature":  vuVerdict("pass", vuFailFeature),
@@ -89,7 +89,7 @@ func TestVU2MismatchedVerdictRejected(t *testing.T) {
 	}
 }
 
-// VU-3: a feature outside the selected set, a repeated one, an unknown verdict or a failure without reasons is unreadable.
+// see SCENARIOS VU-3: a feature outside the selected set, a repeated one, an unknown verdict or a failure without reasons is unreadable.
 func TestVU3InvalidFeatureResultsRejected(t *testing.T) {
 	for name, feats := range map[string]string{
 		"not selected":    `{"name":"billing","verdict":"pass","reasons":[]}`,
@@ -113,7 +113,7 @@ func TestVU3InvalidFeatureResultsRejected(t *testing.T) {
 	}
 }
 
-// VU-3: an unreadable verify.json stores no row.
+// see SCENARIOS VU-3: an unreadable verify.json stores no row.
 func TestVU3UnreadableVerifyJSONStoresNothing(t *testing.T) {
 	r := newRig(t)
 	r.runWith(`{"verdict":`)
@@ -125,7 +125,7 @@ func TestVU3UnreadableVerifyJSONStoresNothing(t *testing.T) {
 	}
 }
 
-// VU-7: a run that cannot write its row is an error and posts no verdict.
+// see SCENARIOS VU-7: a run that cannot write its row is an error and posts no verdict.
 func TestVU7RowWriteFailurePostsNothing(t *testing.T) {
 	r := newRig(t)
 	errDisk := errors.New("disk full")
@@ -140,7 +140,7 @@ func TestVU7RowWriteFailurePostsNothing(t *testing.T) {
 	r.assertLockFreed()
 }
 
-// VU-9: a head that needs no run (docs only) is recorded as a pass without features or evidence directory.
+// see SCENARIOS VU-9: a head that needs no run (docs only) is recorded as a pass without features or evidence directory.
 func TestVU9DocsOnlyRecorded(t *testing.T) {
 	r := newRig(t)
 	r.forge.files = []string{"docs/a.md"}
@@ -153,4 +153,17 @@ func TestVU9DocsOnlyRecorded(t *testing.T) {
 	if got := r.events.rows[0]; got.Verdict != model.VerifyPass || len(got.Features) != 0 || got.EvidenceDir != "" {
 		t.Errorf("row = %+v, want a pass with no features and no evidence dir", got)
 	}
+}
+
+// see SCENARIOS VU-7: a base branch that cannot be resolved is an error before any worktree, status or row.
+func TestVU7UnreadableBaseStopsTheRun(t *testing.T) {
+	r := newRig(t)
+	r.runner.failOn["rev-parse-base"] = errForge
+	if _, err := r.verify(); !errors.Is(err, errForge) {
+		t.Fatalf("err = %v, want the git error", err)
+	}
+	if len(r.forge.statuses) != 0 || len(r.events.rows) != 0 {
+		t.Errorf("statuses %+v, rows %+v: want none", r.forge.statuses, r.events.rows)
+	}
+	r.assertLockFreed()
 }

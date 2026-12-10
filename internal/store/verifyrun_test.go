@@ -14,6 +14,8 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+const vuHead3 = "head3"
+
 func vuRun(t *testing.T, n int, evidence string, features ...model.FeatureResult) model.VerifyRun {
 	t.Helper()
 	return model.VerifyRun{Project: project, TaskID: "a1", RunID: model.RunID(fmt.Sprintf("r-%d", n)), PR: 7,
@@ -33,7 +35,7 @@ func record(t *testing.T, s *Store, clk interface{ Advance(time.Duration) }, r m
 	}
 }
 
-// VU-4: a stored run reads back whole by project, by task and by feature.
+// see SCENARIOS VU-4: a stored run reads back whole by project, by task and by feature.
 func TestVU4VerifyRunRoundTrip(t *testing.T) {
 	s, clk := newStore(t)
 	ctx := context.Background()
@@ -67,7 +69,7 @@ func TestVU4VerifyRunRoundTrip(t *testing.T) {
 	}
 }
 
-// VU-5: lists are newest first and bounded; a limit above the cap is cut to it.
+// see SCENARIOS VU-5: lists are newest first and bounded; a limit above the cap is cut to it.
 func TestVU5VerifyRunListsNewestFirstAndBounded(t *testing.T) {
 	s, clk := newStore(t)
 	ctx := context.Background()
@@ -85,14 +87,14 @@ func TestVU5VerifyRunListsNewestFirstAndBounded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if diff := cmp.Diff([]string{"head5", "head4", "head3"}, heads(got)); diff != "" {
+	if diff := cmp.Diff([]string{"head5", "head4", vuHead3}, heads(got)); diff != "" {
 		t.Errorf("by feature, limit 3 (-want +got):\n%s", diff)
 	}
 	all, err := s.VerifyRunsByProject(ctx, project, model.VerifyRunsMax+50)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if diff := cmp.Diff([]string{"head6", "head5", "head4", "head3", "head2", "head1"}, heads(all)); diff != "" {
+	if diff := cmp.Diff([]string{"head6", "head5", "head4", vuHead3, "head2", "head1"}, heads(all)); diff != "" {
 		t.Errorf("by project (-want +got):\n%s", diff)
 	}
 	for n := 7; n < model.VerifyRunsMax+10; n++ {
@@ -107,7 +109,7 @@ func TestVU5VerifyRunListsNewestFirstAndBounded(t *testing.T) {
 	}
 }
 
-// VU-6: a row whose evidence directory is gone is flagged when read; the row stays.
+// see SCENARIOS VU-6: a row whose evidence directory is gone is flagged when read; the row stays.
 func TestVU6EvidenceGoneFlaggedAtRead(t *testing.T) {
 	s, clk := newStore(t)
 	ctx := context.Background()
@@ -132,18 +134,18 @@ func TestVU6EvidenceGoneFlaggedAtRead(t *testing.T) {
 	for _, r := range got {
 		gone[r.Head] = r.EvidenceGone
 	}
-	if diff := cmp.Diff(map[string]bool{"head1": true, "head2": false, "head3": false}, gone); diff != "" {
+	if diff := cmp.Diff(map[string]bool{"head1": true, "head2": false, vuHead3: false}, gone); diff != "" {
 		t.Errorf("EvidenceGone (-want +got):\n%s", diff)
 	}
 }
 
-// VU-8: an incomplete row or a bad limit is ErrInvalid; a failed write is an error and stores nothing.
+// see SCENARIOS VU-8: an incomplete row or a bad limit is ErrInvalid; a failed write is an error and stores nothing.
 func TestVU8VerifyRunFailurePaths(t *testing.T) {
 	s, clk := newStore(t)
 	ctx := context.Background()
 	good := vuRun(t, 1, "")
 	for name, mut := range map[string]func(*model.VerifyRun){
-		"no project":      func(r *model.VerifyRun) { r.Project = "" },
+		"no project name": func(r *model.VerifyRun) { r.Project = "" },
 		"no run":          func(r *model.VerifyRun) { r.RunID = "" },
 		"no head":         func(r *model.VerifyRun) { r.Head = "" },
 		"bad verdict":     func(r *model.VerifyRun) { r.Verdict = "maybe" },

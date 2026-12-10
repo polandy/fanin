@@ -42,6 +42,7 @@ const (
 	claudeBin    = "claude"
 	killBin      = "kill"
 	vFeature     = "login"
+	vTask        = "t-1"
 	vBase        = "b45e0000b45e0000b45e0000b45e0000b45e0000"
 	vShot        = "login/shot.png"
 	vKindShot    = "screenshot"
@@ -78,13 +79,16 @@ func (f *fakeRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, 
 			key = cmd.Argv[3]
 		}
 	}
+	if key == "rev-parse" && slices.Contains(cmd.Argv, "--verify") {
+		key = "rev-parse-base"
+	}
 	if err := f.failOn[key]; err != nil {
 		return runtime.Result{}, err
 	}
 	switch {
 	case cmd.Argv[0] == claudeBin:
 		return f.claude(cmd)
-	case key == "rev-parse" && slices.Contains(cmd.Argv, "--verify"):
+	case key == "rev-parse-base":
 		return runtime.Result{Stdout: []byte(vBase + "\n")}, nil
 	case key == "rev-parse":
 		return runtime.Result{Stdout: []byte(filepath.Join(f.dir, "exclude") + "\n")}, nil
@@ -199,7 +203,7 @@ func newRig(t *testing.T) *rig {
 		files: []string{"web/app.js"},
 	}, events: &vEvents{}, locks: &vLocks{}}
 	r.runner = &fakeRunner{t: t, dir: dir, failOn: map[string]error{}}
-	r.req = verify.Request{Project: vProject, TaskID: "t-1", RunID: vRun, Repo: vRepo, Number: vNumber, Head: vHead,
+	r.req = verify.Request{Project: vProject, TaskID: vTask, RunID: vRun, Repo: vRepo, Number: vNumber, Head: vHead,
 		Dir: filepath.Join(dir, "repo"), Evidence: filepath.Join(dir, "runs", string(vRun), "evidence"),
 		EvidenceURL: "https://fanin.example/runs/r-9/evidence"}
 	r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
@@ -894,7 +898,7 @@ func TestVerifyBooksTokenUsage(t *testing.T) {
 	if _, err := r.verify(); err != nil {
 		t.Fatal(err)
 	}
-	want := []model.TokenUsage{{Project: vProject, TaskID: "t-1", RunID: vRun, Model: vModel, Phase: verify.PhaseVerify,
+	want := []model.TokenUsage{{Project: vProject, TaskID: vTask, RunID: vRun, Model: vModel, Phase: verify.PhaseVerify,
 		Label: "verify of acme/widget#42", TokenCount: model.TokenCount{Input: 100, CacheCreation: 3, CacheRead: 7, Output: 20}}}
 	if diff := cmp.Diff(want, r.events.got); diff != "" {
 		t.Errorf("usage (-want +got):\n%s", diff)

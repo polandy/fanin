@@ -157,6 +157,11 @@ func (e storeEvents) RecordUsage(ctx context.Context, u model.TokenUsage) error 
 	})
 }
 
+// RecordVerifyRun stores the record of one verify run.
+func (e storeEvents) RecordVerifyRun(ctx context.Context, r model.VerifyRun) error {
+	return e.st.RecordVerifyRun(ctx, r)
+}
+
 // RegisterResource records a review worktree before its creation.
 func (e storeEvents) RegisterResource(ctx context.Context, r model.Resource) error {
 	return e.st.RegisterResource(ctx, r)
