@@ -1,0 +1,55 @@
+{
+  "base": "main",
+  "base_sha": "b1b1b1",
+  "configured": true,
+  "features": [
+    {
+      "file": ".claude/skills/verify-app/features/billing.md",
+      "gotchas": [],
+      "last": null,
+      "name": "billing",
+      "paths": [
+        "web/billing.go"
+      ],
+      "sub_features": [],
+      "user_path": ""
+    },
+    {
+      "file": ".claude/skills/verify-app/features/login.md",
+      "gotchas": [
+        "needs a seeded user"
+      ],
+      "last": {
+        "at": "2026-03-04T05:08:07Z",
+        "head": "h2",
+        "run": "r2",
+        "verdict": "fail"
+      },
+      "name": "login",
+      "paths": [
+        "web/login.go"
+      ],
+      "sub_features": [],
+      "user_path": "Open the page, log in."
+    }
+  ],
+  "gaps": {
+    "never_verified": [
+      "billing"
+    ],
+    "unmapped": [
+      "tools/x.go"
+    ],
+    "unmapped_total": 1
+  },
+  "last_run": {
+    "at": "2026-03-04T05:08:07Z",
+    "head": "h2",
+    "pr": 0,
+    "run": "r2",
+    "task": "t1",
+    "verdict": "fail"
+  },
+  "project": "alpha",
+  "skill": "verify-app"
+}

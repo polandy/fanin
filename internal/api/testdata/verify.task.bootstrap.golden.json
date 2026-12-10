@@ -1,0 +1,20 @@
+{
+  "at": "2026-03-04T05:07:07Z",
+  "base_sha": "b1b1b1",
+  "configured": true,
+  "driven": [],
+  "evidence": {
+    "files": [],
+    "swept": false
+  },
+  "head": "h1",
+  "map_source": "base",
+  "mode": "bootstrap",
+  "project": "alpha",
+  "reasons": [],
+  "run": "r1",
+  "state": "verified",
+  "task_id": "t1",
+  "touched": [],
+  "verdict": "pass"
+}

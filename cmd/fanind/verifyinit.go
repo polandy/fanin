@@ -11,11 +11,21 @@ import (
 	"github.com/polandy/fanin/internal/skills"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/verifyinit"
+	"github.com/polandy/fanin/internal/verifyview"
 )
 
 // newVerifyInit builds the verify-init service on d's runner (VF-21).
 func newVerifyInit(cfg config.Source, st *store.Store, d deps, in *intake.Service) (*verifyinit.Service, error) {
 	v, err := verifyinit.New(verifyinit.Deps{Config: cfg, Store: st, Runner: runnerOf(d), Intake: in})
+	if err != nil {
+		return nil, fmt.Errorf("fanind: %w", err)
+	}
+	return v, nil
+}
+
+// newVerifyViews builds the verify read views on the store's read pool and d's runner.
+func newVerifyViews(cfg config.Source, st *store.Store, d deps) (*verifyview.Service, error) {
+	v, err := verifyview.New(verifyview.Deps{Config: cfg, Runner: runnerOf(d), Reader: st.Reader()})
 	if err != nil {
 		return nil, fmt.Errorf("fanind: %w", err)
 	}
