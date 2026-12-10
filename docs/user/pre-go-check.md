@@ -52,5 +52,30 @@ gives
 ready #42: GREEN code <title>; <gate note>; dry-activate: firewall: no port or firewall rule changes; would: restart nginx
 ```
 
-An empty output leaves the ready line as it is. There is no timeout beyond the daemon's own shutdown, so keep the
-check quick.
+An empty output leaves the ready line as it is. A check is killed after `pre_go_check_timeout` (default 30m) and
+counts as failed.
+
+## On another host
+
+Some checks only run on one machine, for example a system activation dry run on the target host. Set
+`pre_go_check_host` to an ssh destination (a name from your `~/.ssh/config` or `user@host`) and fanind runs the check
+there instead of in a local worktree:
+
+```
+ssh -o BatchMode=yes -o ConnectTimeout=15 <host> <pre_go_check> '<branch>' '<head sha>'
+```
+
+The check gets the PR's branch and its head SHA as arguments and no environment from fanind; it fetches the branch
+itself. Log in with a key or agent: ssh never asks for a password (`BatchMode`), and no secret is put on the command
+line. The check must print `FANIN_HEAD=<sha>` with the commit it checked; fanind drops that line from the ready line.
+
+Four causes, each asks you and never merges:
+
+| Cause | Meaning | Fix |
+| --- | --- | --- |
+| unreachable | ssh exited 255: no connection or login | fix the host or key; `fanin doctor` row `pre-go-host` probes it |
+| timeout | past `pre_go_check_timeout` | speed up the check or raise the timeout |
+| failed | any other non-zero exit; the question has the exit code and the last 3 lines | fix the check or the PR |
+| stale | no `FANIN_HEAD=` line, or another sha than the PR head | check out the given SHA, not the branch tip |
+
+Do not let the check itself exit 255, ssh uses that code for a connection error.

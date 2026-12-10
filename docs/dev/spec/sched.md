@@ -763,7 +763,7 @@ command there with `FANIN_PROJECT`, `FANIN_PR`, `FANIN_BASE`, `FANIN_BRANCH` and
 is removed. The check runs off the loop under a `pre_go` lease (see Activity leases); the lease marks the task and
 a go that arrives meanwhile is kept as the standing go and merges after the verdict. Its stdout (lines joined with `; `, at most 600 runes) ends the ready
 detail. A failed check, a fetch or worktree error, a missing `Deps.PreGo` or an empty run branch goes to the owner as
-`pre-go check #<n>: ...` and never merges (FP-6). User interface: `docs/user/pre-go-check.md`.
+`pre-go check #<n>: ...` and never merges (FP-6). With `pre_go_check_host` the check runs over ssh instead (GT-13, see [gate](gate.md#pre-go-check-on-another-host-scenarios-gt-13)). User interface: `docs/user/pre-go-check.md`.
 
 ### CI hold (MG-8)
 

@@ -152,6 +152,7 @@ per shape, model and phase; a missing reading is flagged) and its worker tokens 
 | `forge-auth` | project | `gh auth status`, or an authenticated `GET /api/v1/user` on a Gitea forge |
 | `branch-protection` | project | the base branch requires `fanin/review` (`gh api`, or Gitea's `branch_protections`) |
 | `verify-skill` | project | with `verify_run`: `.claude/skills/<skill>` exists on `origin/<base>` (VF-5) |
+| `pre-go-host` | project | with `pre_go_check_host`: `ssh <host> true` answers without a prompt (GT-13) |
 | `verify-host` | project | with `verify_run`: the host is `local` and the checkout is a directory (VF-6) |
 | `systemd` | `fanind` | `systemctl is-active fanind` is `active` |
 
