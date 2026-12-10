@@ -2,6 +2,7 @@ import { Pipeline, stateColor, stateLabel } from './pipeline.js';
 import { pipeNow, pipeStages, pipeTasks, setPipeTasks } from './pipeline-drawer.js';
 import { renderNeeds } from './pipeline-review.js';
 import { evidencePanel, evidenceRead, verifyStageState } from './evidence.js';
+import { verifyBlock, verifyRead } from './verifytask.js';
 import { API, EVENT_TYPES, RETRY_MS, defaultView, el, needSignIn, newestQuestion, snap, snapIndex, streamStatus, taskLink } from './app.js';
 import { captureState, restoreState } from './shell.js';
 import { editHistory, editPanel } from './taskedit.js';
@@ -145,7 +146,7 @@ function tpBack(ev) {
 }
 
 // tpBody is the page of task read d; ev is its evidence read, {list} or {error}.
-function tpBody(d, ev) {
+function tpBody(d, ev, vf) {
   const open = snapIndex().taskById.get(d.task.id);
   if (open) setPipeTasks(Pipeline.layout(snap).byId);
   const t = open || d.task;
@@ -160,6 +161,7 @@ function tpBody(d, ev) {
     tpNow(d, open),
     editPanel(d, () => tpLoad(document.getElementById('taskpage'), d.task.id)),
     ...tpActivity(d),
+    verifyBlock(vf),
     evidencePanel(ev),
     el('details', { class: 'tp-prompt' }, el('summary', {}, 'Task text'), el('div', { class: 'tp-text' }, d.task.prompt)),
     editHistory(d),
@@ -172,7 +174,7 @@ function tpPaint(root, id) {
   if (!e) root.replaceChildren(el('p', { class: 'muted' }, 'Loading the task…'));
   else if (e.missing) root.replaceChildren(el('p', { class: 'tp-missing' }, 'unknown task id: ' + id + '. The id is wrong, or the task never existed.'));
   else if (e.error) root.replaceChildren(el('p', { class: 'tp-missing qerr', role: 'alert' }, 'The task could not be read: ' + e.error));
-  else root.replaceChildren(...tpBody(e.detail, e.evidence));
+  else root.replaceChildren(...tpBody(e.detail, e.evidence, e.verify));
   if (e) root.setAttribute('data-ready', '');
   renderNeeds();
   tpFocusHead();
@@ -203,7 +205,7 @@ async function tpLoad(root, id) {
     if (resp.status === 404) entry = { id, missing: true };
     else if (!resp.ok) entry = { id, error: resp.status + ' ' + resp.statusText };
     else entry = { id, detail: await resp.json() };
-    if (entry.detail) entry.evidence = await evidenceRead(id);
+    if (entry.detail) [entry.evidence, entry.verify] = await Promise.all([evidenceRead(id), verifyRead(id)]);
   } catch (e) {
     entry = { id, error: e.message };
   }
