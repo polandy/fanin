@@ -189,6 +189,8 @@ type Scheduler struct {
 	headReads map[model.TaskID]int
 	// netDown tracks the spawn network outage of each task (SCENARIOS SP-32).
 	netDown map[model.TaskID]netOutage
+	// hygieneDown tracks the forge network outage a task's PR hygiene met (SCENARIOS PH-14).
+	hygieneDown map[model.TaskID]netOutage
 	// filesReads counts the failed changed-files reads of each gating task (SCENARIOS GH-29).
 	filesReads map[model.TaskID]int
 	busy       map[model.TaskID]turnState
@@ -280,7 +282,7 @@ type Scheduler struct {
 func New(d Deps) (*Scheduler, error) {
 	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, saving: map[model.TaskID]bool{}, picking: map[model.TaskID]reservation{}, changed: map[prKey]prFiles{},
 		stopped: map[string]bool{}, done: make(chan func(context.Context)), drainStart: d.Drain.Started(), drainStop: d.Drain.Stopping(),
-		gates: map[model.TaskID]gate.State{}, headReads: map[model.TaskID]int{}, netDown: map[model.TaskID]netOutage{}, filesReads: map[model.TaskID]int{}, busy: map[model.TaskID]turnState{},
+		gates: map[model.TaskID]gate.State{}, headReads: map[model.TaskID]int{}, netDown: map[model.TaskID]netOutage{}, hygieneDown: map[model.TaskID]netOutage{}, filesReads: map[model.TaskID]int{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{}, slotWaits: map[model.TaskID]*slotWait{},
 		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{}, heads: newHeadState(), policyRefused: map[model.TaskID]string{}, scopeChecked: map[model.TaskID]bool{},
 		mergeErr: map[model.TaskID]bool{}, prReading: map[model.TaskID]bool{},

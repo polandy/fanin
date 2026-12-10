@@ -3,10 +3,12 @@ package sched
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
@@ -14,6 +16,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/hygiene"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/prompt"
 )
 
@@ -255,5 +258,113 @@ func TestPRRuleNudge(t *testing.T) {
 		}
 		r.report(run, donePR)
 		r.until(r.taskIn("a1", model.TaskDone))
+	})
+}
+
+var errForgeNet = fmt.Errorf("%w: gh pr view: exit 1: GraphQL: Something went wrong while executing your query",
+	forge.ErrNetwork)
+
+// nextHeadRetry moves the clock to the armed head_retry timer of a1 and returns the wait it covered.
+func (r *mergeRig) nextHeadRetry() time.Duration {
+	r.t.Helper()
+	var due time.Time
+	r.until(func() bool {
+		d, ok := r.timers("a1")[TimerHeadRetry]
+		due = d
+		return ok && d.After(r.clk.Now())
+	})
+	wait := due.Sub(r.clk.Now())
+	r.advance(wait)
+	return wait
+}
+
+func TestPRHygieneForgeOutage(t *testing.T) {
+	cfg := func() config.Config {
+		c := mergeConfig()
+		c.Projects[0].Gate.NetworkOutage = config.Duration(2 * time.Hour)
+		return c
+	}
+
+	t.Run("PH-14_a_transient_forge_failure_retries_with_backoff_and_gates_without_a_question", func(t *testing.T) {
+		r := prRig(t, cfg(), greenPR())
+		hy := &fakeHygiene{errs: []error{errForgeNet, errForgeNet, errForgeNet}}
+		r.hygiene = hy
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		var waits []time.Duration
+		for range 3 {
+			waits = append(waits, r.nextHeadRetry())
+		}
+		r.until(r.taskIn("a1", model.TaskDone))
+		if want := []time.Duration{time.Minute, 2 * time.Minute, 4 * time.Minute}; !slices.Equal(waits, want) {
+			t.Errorf("backoff = %v, want %v", waits, want)
+		}
+		if v := r.events("a1", model.EventGateVerdict); len(v) == 0 {
+			t.Error("gate verdicts = none, want the gate to have finished")
+		}
+		if n := r.questionsOf("a1"); n != 0 {
+			t.Errorf("open questions = %d, want none", n)
+		}
+		if got := r.run(run.ID).Budget.FixRounds; got != 0 {
+			t.Errorf("fix rounds = %d, want 0", got)
+		}
+		if got := len(hy.tidied()); got != 4 {
+			t.Errorf("tidy calls = %d, want 4", got)
+		}
+	})
+
+	t.Run("PH-15_an_outage_past_the_bound_asks_once_with_retry_gate_recommended", func(t *testing.T) {
+		r := prRig(t, cfg(), greenPR())
+		r.hygiene = &fakeHygiene{err: errForgeNet}
+		r.withOwner()
+		r.start()
+		run := r.startPR("a1", "")
+		began := r.clk.Now()
+		r.report(run, donePR)
+		for range 100 {
+			r.until(func() bool {
+				_, ok := r.timers("a1")[TimerHeadRetry]
+				return ok || r.task("a1").State == model.TaskNeedsOwner
+			})
+			if r.task("a1").State == model.TaskNeedsOwner {
+				break
+			}
+			r.nextHeadRetry()
+		}
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		if got := r.clk.Now().Sub(began); got != 2*time.Hour {
+			t.Errorf("asked %s into the outage, want at the 2h bound", got)
+		}
+		q := r.stuckQuestion("a1")
+		if got := q.Options[q.Recommended].Label; got != owner.StuckRetryGate {
+			t.Errorf("recommended %q, want %q", got, owner.StuckRetryGate)
+		}
+		if got := r.lastDetail("a1"); !strings.HasPrefix(got, HygieneFailedDetail+"#42: ") {
+			t.Errorf("task detail = %q, want the hygiene failure", got)
+		}
+		if n := r.questionsOf("a1"); n != 1 {
+			t.Errorf("open questions = %d, want exactly one", n)
+		}
+	})
+
+	t.Run("PH-16_an_auth_error_asks_at_once_without_a_retry", func(t *testing.T) {
+		r := prRig(t, cfg(), greenPR())
+		hy := &fakeHygiene{err: fmt.Errorf("%w: gh pr view: exit 1: HTTP 401", forge.ErrAuth)}
+		r.hygiene = hy
+		r.withOwner()
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		if _, ok := r.timers("a1")[TimerHeadRetry]; ok {
+			t.Error("head_retry armed, want none for an auth error")
+		}
+		if got := len(hy.tidied()); got != 1 {
+			t.Errorf("tidy calls = %d, want 1", got)
+		}
+		if n := r.questionsOf("a1"); n != 1 {
+			t.Errorf("open questions = %d, want 1", n)
+		}
 	})
 }
