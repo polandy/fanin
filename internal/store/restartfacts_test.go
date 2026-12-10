@@ -156,6 +156,9 @@ func runFactsFromEvents(t *testing.T, s *Store, task model.TaskID, id model.RunI
 			f.StateSeq = e.Seq
 		case e.Type == model.EventProgress:
 			f.Progress = e.Detail
+			if _, o, ok := oracleVerify(e); ok && o != "" {
+				f.VerifyOutcome = o
+			}
 		}
 	}
 	return f
@@ -227,7 +230,8 @@ func TestRestartFacts(t *testing.T) {
 				len(want.RunErrors) != RunErrorsKept || want.GoSeq <= want.VerdictSeq || want.AskedSeq <= want.VerdictSeq {
 				t.Fatalf("the fixture lost its facts: %+v", want)
 			}
-			if got := runFactsFromEvents(t, s, holderA, factRunA); got.Progress != "tests green" || got.ResultSeq == 0 {
+			if got := runFactsFromEvents(t, s, holderA, factRunA); got.Progress != "tests green" || got.ResultSeq == 0 ||
+				got.VerifyOutcome != model.VerifyOutcomeFail {
 				t.Fatalf("the fixture lost the facts of %s: %+v", factRunA, got)
 			}
 			checkRestartFacts(t, s, holderA, func(f DecisionFacts) DecisionFacts { return f })

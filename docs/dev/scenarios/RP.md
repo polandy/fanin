@@ -220,7 +220,7 @@ again, no second worker is started, no second run exists.
 **RP-32**
 - Given: a task whose events set its timer, handover and restart facts (newest result or gate retry, newest owner go,
   merged head and post-merge hook state, verify step and last failed step, newest run errors) and its runs' facts
-  (newest result, run state and progress), then a loop state drop and a fanind restart.
+  (newest result, run state, progress and verify outcome), then a loop state drop and a fanind restart.
 - Then: `Store.DecisionFacts` and `Store.RunDecisionFacts` answer the facts the event log gives, from the `task_loop` and
   `runs` rows.
 - Source: arch review E14. Test: `internal/store/restartfacts_test.go`. Mark: NEW.
