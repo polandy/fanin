@@ -163,9 +163,7 @@ skill, write `.claude/skills/verify-<app>/`, prove it with one real end-to-end r
 PR body and leave app code alone (VF-21). It refuses, naming the fix, a project without `verify_run`, an `--app` that
 differs from `verify_run.skill`, a skill dir already on `origin/<base>`, a paused project and an unreadable git
 (VF-22). The scheduler provisions `create-verify-skill` into the worktree of each run of a `verify-init` task
-after the worktree is prepared (`sched.Deps.Skills`); a failed or missing provisioner fails the spawn (VF-24). The same run also gets
-`create-formal-verification-skill` (embedded like the create skill; [formal](formal.md)), which a worker may follow to
-write a `formal-verify-<area>` skill (VF-53).
+after the worktree is prepared (`sched.Deps.Skills`); a failed or missing provisioner fails the spawn (VF-24).
 
 ### The skill
 
