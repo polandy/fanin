@@ -93,6 +93,7 @@ One file per area under `scenarios/`, named by the ID prefix. Each file starts w
 - [`EX`](scenarios/EX.md): 50. Explore
 - [`AF`](scenarios/AF.md): 51. Analysis file result
 - [`FV`](scenarios/FV.md): 52. Formal verification
+- [`VU`](scenarios/VU.md): 53. Verify run record
 
 ## Adding a scenario
 
