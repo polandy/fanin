@@ -24,7 +24,7 @@ func factEvents(id model.TaskID) []model.Event {
 	ev := func(typ model.EventType, run model.RunID, detail string, at time.Duration) model.Event {
 		return model.Event{Type: typ, Project: project, TaskID: id, RunID: run, Detail: detail, At: t0.Add(at)}
 	}
-	moved := ev(model.EventTaskState, "", "running", 4*time.Second)
+	moved := ev(model.EventTaskState, "", string(model.TaskRunning), 4*time.Second)
 	moved.From, moved.To = model.TaskQueued, model.TaskRunning
 	review := func(at time.Duration) model.Event {
 		e := ev(model.EventReviewResult, "r1", "#7 head abc", at)
