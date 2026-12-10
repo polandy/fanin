@@ -82,4 +82,18 @@ func TestSilentStopDuringVerify(t *testing.T) {
 		run := h.startOwner("a1")
 		h.silentStop(run)
 	})
+
+	t.Run("AW-56_an_old_pass_without_a_verify_in_flight_gets_the_continue_nudge", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.drainSw = drain.New()
+		h.up.commits = []string{"d3565f5e add the parser"}
+		h.start()
+		run := h.startOwner("a1")
+		h.verifyPassed(run)
+		h.send(run.Worker.Agent, idle())
+		got := h.nudged(run.Worker.Agent, 1)
+		if want := []string{nudgeText(t, prompt.NudgeContinue)}; !cmp.Equal(got, want) {
+			t.Errorf("prompts = %q, want the continue nudge first", got)
+		}
+	})
 }
