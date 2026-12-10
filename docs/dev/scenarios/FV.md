@@ -12,7 +12,7 @@ Formal verification runs ([spec](../spec/formal.md), [ADR-0013](../adr/0013-form
 
 **FV-3**
 - `coverage.md` frontmatter is strict. Every key (`property`, `statement`, `harm`, `tool`, `tool_version`, `command`, `bounds`, `assumptions`, `files`, `functions`, `sync_commit`) is required; an unknown key, an unknown `tool` or a missing key is an error naming the key and the file.
-- Source: issue #178. Test: —. Mark: CHANGES (formal).
+- Source: issue #178. Test: `TestLoadFV3`, `TestLoadUnreadableFV3`, `TestSelectFV3`, `TestStalenessFV3`.
 
 **FV-4**
 - The `formal` section of `result.json` is strict. Outcomes are `pass|violation|model_error|stale|skill_broken`; an unknown outcome or field, or a `violation` without a `counterexample` list, is unreadable.

@@ -1,6 +1,7 @@
 # Formal verification
 
-Status: design only; only the `formal_verify` config key is built (FV-1, FV-2). Decision:
+Status: design only; built are the `formal_verify` config key (FV-1, FV-2) and the `coverage.md` parser with
+area selection and staleness (`internal/verify/formal`, FV-3). Decision:
 [ADR-0013](../adr/0013-formal-verification-skills.md). Scenarios: FV-1 to FV-11
 ([`scenarios/FV.md`](../scenarios/FV.md)); the unbuilt ones are open marks in `scripts/scenario-open.txt`.
 
