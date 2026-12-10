@@ -1296,7 +1296,7 @@ the open tasks of scheduled projects and re-derives each task from the store and
 - A pending pause does not stop a handover; the fresh run continues the task.
 - The CI hold counts every check on the base head as required; fanin reads no branch protection.
 - AP-32b: the forge's auto-merge and the wait for `MERGED`, the go as the commit status `fanin/owner-go`,
-  remote git through the host runner (FP-4). Until then a green PR merges through `Deps.Merger`, and without one it stays gating.
+  remote git through the host runner (FP-4). Until then a green PR merges through `Deps.Merger` ([ADR-0014](../adr/0014-fanin-merges-green-prs-itself.md)), and without one it stays gating.
 - After a merge the pane closes, then `Deps.Cleaner` (`internal/cleanup`) deletes the PR's head branch on the forge,
   removes the worktree that has it checked out, prunes, deletes the local branch and prunes the remote (MG-7). A
   branch, worktree or pane that is already gone counts as done; any other failed step is logged as `CleanupFailed`
