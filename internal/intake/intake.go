@@ -22,9 +22,6 @@ import (
 // KindOpencode is the name of the worker kind that runs in the opencode sandbox (see SCENARIOS SP-9).
 const KindOpencode = "opencode"
 
-// maxTitleRunes caps the title taken from the first line of a task text.
-const maxTitleRunes = 80
-
 // The intake errors; the API maps them to status codes.
 var (
 	// ErrInvalid is a request that breaks a rule; nothing was queued.
@@ -351,10 +348,7 @@ func defaultPriority(pr int) model.Priority {
 
 func title(text string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
-	if r := []rune(line); len(r) > maxTitleRunes {
-		return string(r[:maxTitleRunes])
-	}
-	return line
+	return cutTitle(line)
 }
 
 // refuseDuplicateFix refuses a CI fix task of a base and checks that an open task of the project already fixes, so

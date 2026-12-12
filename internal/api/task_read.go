@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -154,10 +155,13 @@ func capTail(tail string) (string, bool) {
 	return cut, true
 }
 
-// wholeTitle is the first line of prompt when intake cut title from it, else title; the detail never shows a cut title.
+// wholeTitle is the first line of prompt when intake cut title from it (with or without a trailing intake.TitleEllipsis), else title; the detail never shows a cut title.
 func wholeTitle(title, prompt string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(prompt), "\n")
-	if title != "" && strings.HasPrefix(line, title) {
+	if title == "" {
+		return title
+	}
+	if head := strings.TrimSuffix(title, intake.TitleEllipsis); head != "" && strings.HasPrefix(line, head) {
 		return line
 	}
 	return title
