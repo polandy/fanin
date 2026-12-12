@@ -18,6 +18,12 @@ type SuspectTest struct {
 	At      time.Time
 }
 
+// HoldCheckKey leads the suspect key of a base check a ci hold names, to tell it from a test.
+const HoldCheckKey = "check:"
+
+// HoldParkedFix is the part of a hold-parked task's detail that names the hold's fix task; the argument is its ID.
+const HoldParkedFix = "until fix %s merges"
+
 // CIFixPrefix leads the title of a task that fixes a red base branch: "fix red CI on <base>: <checks>".
 const CIFixPrefix = "fix red CI on "
 
