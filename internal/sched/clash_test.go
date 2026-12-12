@@ -32,6 +32,8 @@ type fakeClashes struct {
 	base  []string
 	posts []clashPost
 	reads map[int]int
+	// fail is the error AddedFiles answers when set.
+	fail error
 }
 
 type clashPost struct {
@@ -49,7 +51,7 @@ func (f *fakeClashes) AddedFiles(_ context.Context, _ config.Project, pr int) ([
 		f.reads = map[int]int{}
 	}
 	f.reads[pr]++
-	return f.added[pr], nil
+	return f.added[pr], f.fail
 }
 
 func (f *fakeClashes) BaseFiles(context.Context, config.Project) ([]string, error) {
@@ -370,6 +372,51 @@ func TestClashResumeOf(t *testing.T) {
 		done := model.Event{Type: model.EventClashDetected, Detail: ClashResumedDetail + "x"}
 		if !clashWaiting([]model.Event{park}) || clashWaiting([]model.Event{park, done}) || clashWaiting(nil) {
 			t.Error("clashWaiting does not follow the park and resume events")
+		}
+	})
+}
+
+func TestClashResumeUnreadable(t *testing.T) {
+	t.Run("CH-45_an_unreadable_listing_is_logged_and_resumes_nothing", func(t *testing.T) {
+		fc := newFakeClashes(migBase)
+		r, runs := clashRig(t, fc)
+		fc.mu.Lock()
+		fc.fail = errors.New("forge down")
+		fc.mu.Unlock()
+		r.onLoop(func(ctx context.Context) { r.s.clashResumeScan(ctx, r.alpha()) })
+		r.until(r.logged("clash wait check failed"))
+		if got := r.rt.sent(runs[1].Worker.Agent); len(got) != 0 {
+			t.Errorf("notes = %q, want none", got)
+		}
+	})
+}
+
+func TestClashResumeTell(t *testing.T) {
+	t.Run("CH-45_a_task_that_does_not_wait_gets_no_resume_event", func(t *testing.T) {
+		r, _ := clashRig(t, newFakeClashes())
+		var err error
+		r.onLoop(func(ctx context.Context) { err = r.s.clashResumeTell(ctx, r.alpha(), clashResume{task: "a2"}) })
+		r.quiet()
+		if err != nil || len(r.events("a2", model.EventClashDetected)) != 0 {
+			t.Errorf("err = %v, clash events = %q, want none", err, r.events("a2", model.EventClashDetected))
+		}
+	})
+	t.Run("CH-45_a_free_number_ends_the_wait_without_a_note", func(t *testing.T) {
+		r, runs := clashRig(t, newFakeClashes())
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMergeHeld, Project: projAlpha, TaskID: "a2",
+				Detail: fmt.Sprintf(ClashWaitDetail, "x") + "PR #42"})
+			return err
+		})
+		var err error
+		r.onLoop(func(ctx context.Context) { err = r.s.clashResumeTell(ctx, r.alpha(), clashResume{task: "a2"}) })
+		r.quiet()
+		if got := r.events("a2", model.EventClashDetected); err != nil || len(got) != 1 ||
+			!strings.HasPrefix(got[0], ClashResumedDetail) {
+			t.Errorf("err = %v, clash events = %q, want one resume event", err, got)
+		}
+		if got := r.rt.sent(runs[1].Worker.Agent); len(got) != 0 {
+			t.Errorf("notes = %q, want none", got)
 		}
 	})
 }
