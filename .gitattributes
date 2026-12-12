@@ -1,0 +1,4 @@
+# Append-only lists: parallel PRs that each add a line merge without a conflict (scripts/check-union-lists.sh).
+docs/dev/scenarios.md merge=union
+scripts/scenario-open.txt merge=union
+scripts/scenario-exceptions.txt merge=union
