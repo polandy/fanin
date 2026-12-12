@@ -362,7 +362,7 @@ scheduler's rules are in the model and sched specs of the fanin repository.
   it reported the same test red outside its diff twice. Read the reason in `fanin status`, fix the cause, then
   `fanin task resume <task>`. A task paused on a test red outside its diff resumes on its own once the fix task
   of that test merges. A PR red only on the checks a ci hold names is paused on that hold
-  (`parked on ci hold …`) without a fix round; when the hold lifts its worker gates the PR again, or, if the worker
+  (`parked on ci hold …`) without a fix round and without a question to you; when the hold lifts its worker gates the PR again, or, if the worker
   is gone, the task is queued again.
 - `needs_owner`: the task waits for an answer from you. This is also where `blocked <agent>: <text>` lands, when a
   worker reports `blocked` with `needs_decision` or `needs_secret`, a PR is closed, or a gate times out. Answer it

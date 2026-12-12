@@ -9,11 +9,13 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+const holdReason = "base red"
+
 func TestSetHoldFixRepointsParked(t *testing.T) {
 	t.Run("GH-73_a_new_fix_task_renames_the_parked_message_and_takes_over_the_waits", func(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, fixTask, "fix2", "w1", "w2")
-		id := setHold(t, s, model.Hold{Project: project, Kind: model.HoldCI, Reason: "base red", FixTask: fixTask})
+		id := setHold(t, s, model.Hold{Project: project, Kind: model.HoldCI, Reason: holdReason, FixTask: fixTask})
 		key := model.HoldCheckKey + "build"
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 			if err := tx.AddSuspectWait(ctx, project, key, "w2"); err != nil {
@@ -49,7 +51,7 @@ func TestSetHoldFixRepointsParked(t *testing.T) {
 	t.Run("GH-73_a_waiter_that_moved_on_keeps_its_message_and_the_same_fix_task_changes_nothing", func(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, fixTask, "fix2", "w1")
-		id := setHold(t, s, model.Hold{Project: project, Kind: model.HoldCI, Reason: "base red", FixTask: fixTask})
+		id := setHold(t, s, model.Hold{Project: project, Kind: model.HoldCI, Reason: holdReason, FixTask: fixTask})
 		key := model.HoldCheckKey + "build"
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 			if err := tx.AddSuspectTest(ctx, model.SuspectTest{Project: project, Test: key, TaskID: "w1",
@@ -78,7 +80,7 @@ func TestSetHoldFixRepointsParked(t *testing.T) {
 	t.Run("GH-73_an_unreadable_parked_message_fails_the_fix_change", func(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, fixTask, "fix2", "w1")
-		id := setHold(t, s, model.Hold{Project: project, Kind: model.HoldCI, Reason: "base red", FixTask: fixTask})
+		id := setHold(t, s, model.Hold{Project: project, Kind: model.HoldCI, Reason: holdReason, FixTask: fixTask})
 		key := model.HoldCheckKey + "build"
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 			if err := tx.AddSuspectTest(ctx, model.SuspectTest{Project: project, Test: key, TaskID: "w1",

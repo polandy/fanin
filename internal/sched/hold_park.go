@@ -16,9 +16,9 @@ import (
 // The park of a PR whose only red is the red base a ci hold stands on (SCENARIOS GH-49, GH-50).
 const (
 	// HoldCheckKey leads the suspect key of a base check a ci hold names, to tell it from a test.
-	HoldCheckKey = "check:"
+	HoldCheckKey = model.HoldCheckKey
 	// HoldParkedDetail is the task detail of a PR parked on ci hold %s until fix %s merges, red only on checks %s.
-	HoldParkedDetail = "parked on ci hold %s until fix %s merges or the base is green: red only on %s"
+	HoldParkedDetail = "parked on ci hold %s " + model.HoldParkedFix + " or the base is green: red only on %s"
 	// HoldRegateDetail is the task detail of a hold-parked PR whose worker is gated again once the hold is gone.
 	HoldRegateDetail = "the ci hold is gone: the PR is gated again after a catch-up of the base"
 	// HoldRequeueDetail is the detail of a hold-parked task queued again once the hold is gone, its worker gone.
