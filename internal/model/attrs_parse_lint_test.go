@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -13,7 +14,7 @@ import (
 // ParseGateVerdict over a Detail (SCENARIOS EA-15).
 func TestNoVerdictDetailParsing(t *testing.T) {
 	t.Run("EA-15_readers_use_GateVerdictOf_not_ParseGateVerdict", func(t *testing.T) {
-		for _, dir := range []string{"../sched", "../api", "../notify", "../../cmd/fanin", "../../cmd/fanind"} {
+		for _, dir := range append(slices.Clone(detailLintDirs), "../notify", "../../cmd/fanin", "../../cmd/fanind") {
 			files, err := filepath.Glob(filepath.Join(dir, "*.go"))
 			if err != nil {
 				t.Fatal(err)
