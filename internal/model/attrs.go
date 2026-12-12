@@ -32,6 +32,10 @@ const (
 	AttrRetryable = "retryable"
 	// AttrResume marks a task_state into an owner wait whose recommended answer is resume; its value is AttrTrue.
 	AttrResume = "resume"
+	// AttrAdoptBranch is the head branch of a PR the task's run reported that is not the task's own; it marks the owner wait that offers to adopt it.
+	AttrAdoptBranch = "adopt_branch"
+	// AttrAdoptPR is the number of that PR.
+	AttrAdoptPR = "adopt_pr"
 	// AttrQuestion is the ID of the question a question_asked event opened.
 	AttrQuestion = "question"
 	// AttrTaskRevision is the task revision a question_asked event was raised at.
@@ -300,7 +304,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds)},
 	EventRunState:     {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates)},
 	EventTaskState: {AttrRetryable: {values: []string{AttrTrue}}, AttrResume: {values: []string{AttrTrue}},
-		AttrReason: valueSet(AllRolloverReasons)},
+		AttrReason: valueSet(AllRolloverReasons), AttrAdoptBranch: {}, AttrAdoptPR: {integer: true}},
 	EventQueueWaiting: {AttrKind: valueSet(AllWaitKinds)}, EventSuppressed: {AttrSuppressedType: {}, AttrDropped: {integer: true}},
 	EventOwnerIntervened: {AttrKind: {values: AllInterventionKinds}},
 	EventWorkSaved:       {AttrCommits: countSpec}, EventTaskResumed: {AttrKind: {values: []string{ResumeShip}}},

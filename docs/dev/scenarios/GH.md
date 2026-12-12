@@ -616,3 +616,12 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Then: the latest verdict, the nudge count, the late PR check and the review end are errors wrapping
   `store.ErrNotFound`, never a default decision; no review event is written.
 - Source: arch review E14. Test: `internal/sched/loopfacts_test.go`. Mark: NEW.
+
+**GH-64**
+- Given: a task's run reports a PR whose head is not the task's own branch or PR (GH-15) and is no other task's, a
+  PR the task did not name.
+- Then: the task is `needs_owner` with a non-retryable `stuck` question: `adopt branch <head>` (recommended; the task's
+  branch and PR and the run's branch become the PR's, the PR is gated again), `close PR, keep branch` (the task is
+  queued again on its own branch; the owner closes the PR) and `cancel`; never `retry gate`. fanin never auto-answers
+  it. The worker prompt states that the PR comes from the task's branch.
+- Source: owner task fanin-372 (follow-up to fanin-301 and fanin-331). Test: `internal/sched/shape_pr_test.go`. Mark: NEW.
