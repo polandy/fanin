@@ -110,6 +110,7 @@ func buildTaskDetail(ctx context.Context, s *Server, id model.TaskID) (wire.Task
 	if _, err := s.withVerdict(ctx, t, &d.Task); err != nil {
 		return wire.TaskDetail{}, err
 	}
+	s.withForgeLinks(ctx, t, verdicts, &d.Task)
 	if _, err := src.TaskFile(ctx, id); err == nil {
 		d.Task.ResultURL = model.ResultPath(id)
 	} else if !errors.Is(err, store.ErrNotFound) {

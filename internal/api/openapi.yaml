@@ -3189,6 +3189,20 @@ components:
         until:
           type: string
           format: date-time
+    ForgeLinks:
+      type: object
+      description: >-
+        ForgeLinks are the URL prefixes of one repository on its forge; a reference's URL is the prefix plus the PR number, commit SHA, branch name or CI run id (SCENARIOS UI-29).
+      required: [pr, commit, branch, run]
+      properties:
+        pr:
+          type: string
+        commit:
+          type: string
+        branch:
+          type: string
+        run:
+          type: string
     ModelLimit:
       type: object
       description: >-
@@ -4147,6 +4161,14 @@ components:
         pr_url:
           type: string
           description: 'PRURL links the verdict''s PR on its forge; empty when the forge has no base URL.'
+        forge_links:
+          $ref: '#/components/schemas/ForgeLinks'
+          description: 'ForgeLinks are the URL bases of the project''s forge for this task''s PR, commits, branch and CI runs; set only by the task read and only when the forge has a URL (SCENARIOS UI-29).'
+        known_shas:
+          type: array
+          items:
+            type: string
+          description: 'KnownSHAs are the commits the task''s gate verdicts name, oldest first; set only by the task read.'
         result_url:
           type: string
           description: 'ResultURL is the route that serves the task''s result file; empty when the task has none (SCENARIOS AF-1).'

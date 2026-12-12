@@ -200,19 +200,20 @@ func TestClashNumber(t *testing.T) {
 		}
 	})
 
-	t.Run("CH-34_a_clash_seen_again_is_one_event_and_one_note", func(t *testing.T) {
+	t.Run("CH-34_CH-46_a_clash_seen_again_is_one_event_and_a_repeat_report_gets_one_more_note", func(t *testing.T) {
 		fc := newFakeClashes()
 		r, _, second := lateRig(t, fc, true, [2]string{adrEarly, adrLater})
 		r.until(r.told(second.Worker.Agent, "0008"))
 		before := fc.readCount(prNumber)
 		r.report(second, model.Result{Kind: model.ResultDonePR, PR: prSecond})
 		r.until(func() bool { return fc.readCount(prNumber) > before })
+		r.until(func() bool { return len(r.rt.sent(second.Worker.Agent)) == 2 })
 		r.quiet()
 		if got := r.events("a2", model.EventClashDetected); len(got) != 1 {
 			t.Errorf("clash events = %q, want one for the pair and slot", got)
 		}
-		if got := r.rt.sent(second.Worker.Agent); len(got) != 1 {
-			t.Errorf("notes = %d, want one", len(got))
+		if got := r.rt.sent(second.Worker.Agent); len(got) != 2 {
+			t.Errorf("notes = %d, want the first and the one for the repeat report", len(got))
 		}
 	})
 }
