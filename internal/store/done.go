@@ -56,6 +56,12 @@ func (s *Store) DoneIDsOf(ctx context.Context, ids []model.TaskID) (map[model.Ta
 
 // LatestVerdictsOf returns the newest gate_verdict event of each task of ids, in one read; a task without one is absent.
 func (s *Store) LatestVerdictsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]model.Event, error) {
+	return s.LatestEventsOf(ctx, model.EventGateVerdict, ids)
+}
+
+// LatestEventsOf returns the newest event of type typ of each task of ids, in one read; a task without one is absent.
+func (s *Store) LatestEventsOf(ctx context.Context, typ model.EventType, ids []model.TaskID) (map[model.TaskID]model.Event,
+	error) {
 	out := map[model.TaskID]model.Event{}
 	if len(ids) == 0 {
 		return out, nil
@@ -63,9 +69,9 @@ func (s *Store) LatestVerdictsOf(ctx context.Context, ids []model.TaskID) (map[m
 	marks, args := taskMarks(ids)
 	rows, err := s.db.QueryContext(ctx, `SELECT `+eventColumns+` FROM events WHERE seq IN (
 		SELECT MAX(seq) FROM events WHERE type = ? AND task_id IN (`+marks+`) GROUP BY task_id)`,
-		append([]any{string(model.EventGateVerdict)}, args...)...)
+		append([]any{string(typ)}, args...)...)
 	if err != nil {
-		return nil, fmt.Errorf("store: read the gate verdicts of %d tasks: %w", len(ids), err)
+		return nil, fmt.Errorf("store: read the %s events of %d tasks: %w", typ, len(ids), err)
 	}
 	evs, err := scanAll(rows, scanEvent)
 	if err != nil {

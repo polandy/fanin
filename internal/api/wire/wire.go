@@ -73,8 +73,7 @@ type Task struct {
 	// Rank orders the tasks of a project within a priority; lower starts first (SCENARIOS CH-42).
 	Rank  int64    `json:"rank"`
 	After []string `json:"after"`
-	// AfterError marks After as the raw waits because their superseded_by chains could not be resolved; empty when
-	// they resolved (SCENARIOS CH-17).
+	// AfterError marks After as the raw waits when their superseded_by chains did not resolve (SCENARIOS CH-17).
 	AfterError string `json:"after_error,omitempty"`
 	Model      string `json:"model"`
 	// ModelRule is the rule that chose Model (owner, flag, label:x, path:glob, shape:x, project, picked, default);
@@ -107,6 +106,8 @@ type Task struct {
 	StateSince time.Time `json:"state_since"`
 	// GateVerdict is the task's latest gate verdict; nil when the gate has not answered (SCENARIOS UI-11).
 	GateVerdict *GateVerdict `json:"gate_verdict,omitempty"`
+	// Triage is the class of the task's latest failure triage; empty before one (SCENARIOS TR-6).
+	Triage string `json:"triage,omitempty"`
 	// PRURL links the verdict's PR on its forge; empty when the forge has no base URL.
 	PRURL string `json:"pr_url,omitempty"`
 	// ResultURL is the route that serves the task's result file; empty when the task has none (SCENARIOS AF-1).
@@ -276,8 +277,7 @@ type Snapshot struct {
 	Holds     []Hold     `json:"holds"`
 	Locks     []Lock     `json:"locks"`
 	Latest    []Event    `json:"latest"`
-	// WorkerDecisions are the routine decisions workers took, open, confirmed and overturned, oldest first
-	// (SCENARIOS OA-42).
+	// WorkerDecisions are the routine decisions workers took, in any state, oldest first (SCENARIOS OA-42).
 	WorkerDecisions []Decision `json:"worker_decisions"`
 	// WorkerDecisionsTotal counts every recorded decision; WorkerDecisions lists the newest few and every open one.
 	WorkerDecisionsTotal int `json:"worker_decisions_total"`

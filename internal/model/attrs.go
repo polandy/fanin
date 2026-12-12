@@ -34,6 +34,8 @@ const (
 	AttrRetryable = "retryable"
 	// AttrResume marks a task_state into an owner wait whose recommended answer is resume; its value is AttrTrue.
 	AttrResume = "resume"
+	// AttrTriageClass is the class of a triaged event (SCENARIOS TR-6).
+	AttrTriageClass = "triage_class"
 	// AttrAdoptBranch is the head branch of a PR the task's run reported that is not the task's own; it marks the owner wait that offers to adopt it.
 	AttrAdoptBranch = "adopt_branch"
 	// AttrAdoptPR is the number of that PR.
@@ -303,6 +305,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventHoldLifted:   holdSpec,
 	EventProgress:     {AttrVerifyStep: {}, AttrVerifyOutcome: {}},
 	EventReviewResult: {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}},
+	EventTriaged:      {AttrTriageClass: valueSet(AllTriageClasses), AttrHead: {}},
 	EventMerged:       {AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}},
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds), AttrEffort: {}},
 	EventRunState:     {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates)},
