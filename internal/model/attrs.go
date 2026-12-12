@@ -89,20 +89,6 @@ const (
 	AttrAttempt = "attempt"
 	// AttrCommits is how many commits past the base a work_saved found.
 	AttrCommits = "commits"
-	// AttrGate is the forge kind that read the PR of a gate_verdict, or GateNone; it marks the attrs-first shape.
-	AttrGate = "gate"
-	// AttrRepo is the repo of the PR of a gate_verdict.
-	AttrRepo = "repo"
-	// AttrRed is the JSON list of failed checks of a red gate_verdict.
-	AttrRed = "red"
-	// AttrCause is the red-cause key of a gate_verdict.
-	AttrCause = "cause"
-	// AttrRepeat marks the gate_verdict that decided a repeated red check; its value is AttrTrue.
-	AttrRepeat = "repeat"
-	// AttrReviewer is the review context that passed a gate_verdict.
-	AttrReviewer = "reviewer"
-	// AttrRunFrom is the state a run_state event moves its run from.
-	AttrRunFrom = "from_state"
 	// AttrNote is the clash note a clash_detected event carries for the next run of its task.
 	AttrNote = "note"
 )
