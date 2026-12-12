@@ -18,7 +18,10 @@ import (
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
-const verifyLint = "lint"
+const (
+	verifyLint = "lint"
+	verifyFail = "verify: fail"
+)
 
 // TestHandoverReadsVerifyAttrs: the next prompt names the failed step from attrs even when the detail is reworded
 // (SCENARIOS EA-9).
@@ -142,7 +145,7 @@ func TestHandoverReadsLegacyVerifyEvents(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
 		run := h.startOwner("a1")
-		for _, d := range []string{"verify: lint", "verify: test", "verify: fail"} {
+		for _, d := range []string{"verify: lint", verifyTest, verifyFail} {
 			h.tx(func(ctx context.Context, tx *store.Tx) error {
 				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventProgress, Project: projAlpha, TaskID: "a1",
 					RunID: run.ID, Detail: d})
