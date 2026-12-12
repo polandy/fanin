@@ -2,7 +2,6 @@ package sched
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -89,9 +88,6 @@ func (s *Scheduler) quotaLimited(ctx context.Context, project string, id model.T
 	if until.After(s.quota.notified) {
 		s.quota.notified = until
 	}
-	if id == "" {
-		return until, nil
-	}
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventModelQuotaLimited, Project: project, TaskID: id,
 			RunID: runID, Detail: detail})
@@ -110,17 +106,15 @@ func (s *Scheduler) holdsOnQuota(w *watch, ev runtime.RunEvent) bool {
 	return ev.Quota != "" || active
 }
 
-// holdOnQuota keeps the run live through the backoff: the tail is stored, no ladder step is taken, and the run
-// is resumed at the reset by its quota_resume timer (SCENARIOS GH-65).
+// holdOnQuota keeps the run live through the backoff once holdsOnQuota said so: the tail is stored, no ladder step
+// is taken, and the run is resumed at the reset by its quota_resume timer (SCENARIOS GH-65).
 func (s *Scheduler) holdOnQuota(ctx context.Context, p config.Project, w *watch, ev runtime.RunEvent) error {
-	until, active := s.quotaUntil()
+	until, _ := s.quotaUntil()
 	if ev.Quota != "" {
 		var err error
 		if until, err = s.quotaLimited(ctx, p.Name, w.run.TaskID, w.run.ID, ev.Quota); err != nil {
 			return err
 		}
-	} else if !active {
-		return nil
 	}
 	return s.holdRun(ctx, p, w.run, ev.Tail, until)
 }
@@ -273,22 +267,15 @@ func (s *Scheduler) quotaWall(id model.RunID) time.Duration {
 // quotaAgent handles a review, verify or arbiter run that failed on the usage limit: the backoff opens or extends,
 // and the gate is read again at the reset; it reports whether cause was the limit (SCENARIOS GH-68).
 func (s *Scheduler) quotaAgent(ctx context.Context, p config.Project, run model.Run, cause error) (bool, error) {
-	if !errors.Is(cause, quota.ErrLimited) {
+	notice, ok := quota.NoticeOf(cause)
+	if !ok {
 		return false, nil
 	}
-	until, err := s.quotaLimited(ctx, p.Name, run.TaskID, run.ID, quotaNotice(cause))
+	until, err := s.quotaLimited(ctx, p.Name, run.TaskID, run.ID, notice)
 	if err != nil {
 		return true, err
 	}
 	return true, s.armRegate(ctx, p, run.TaskID, until)
-}
-
-// quotaNotice is the usage-limit notice in err, or its text when it carries none.
-func quotaNotice(err error) string {
-	if n, ok := quota.NoticeOf(err); ok {
-		return n
-	}
-	return err.Error()
 }
 
 // quotaDefersAgent arms a re-gate at the reset instead of starting a review, verify or arbiter run while the

@@ -168,8 +168,8 @@ func (s *Scheduler) reviewFailed(ctx context.Context, p config.Project, run mode
 		return s.reviewEnd(ctx, p, run, model.EventReviewFailed, detail, s.d.Clock.Now().Add(gate.WatchInterval),
 			reviewResult{})
 	}
-	if errors.Is(cause, quota.ErrLimited) {
-		until, err := s.quotaLimited(ctx, p.Name, run.TaskID, run.ID, quotaNotice(cause))
+	if notice, ok := quota.NoticeOf(cause); ok {
+		until, err := s.quotaLimited(ctx, p.Name, run.TaskID, run.ID, notice)
 		if err != nil {
 			return err
 		}
