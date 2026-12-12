@@ -1,6 +1,8 @@
 package sched
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/polandy/fanin/internal/model"
@@ -57,5 +59,62 @@ func TestClashResumedHold(t *testing.T) {
 		gates := len(r.events("a2", model.EventGateVerdict))
 		r.report(run, model.Result{Kind: model.ResultDonePR, PR: prSecond})
 		r.until(func() bool { return len(r.events("a2", model.EventGateVerdict)) > gates })
+	})
+	t.Run("CH-46_an_unreadable_listing_lets_the_gate_go_on", func(t *testing.T) {
+		fc := newFakeClashes()
+		r, run, _ := pausedOnClash(t, fc)
+		fc.mu.Lock()
+		fc.fail = errors.New("forge down")
+		fc.mu.Unlock()
+		gates := len(r.events("a2", model.EventGateVerdict))
+		r.report(run, model.Result{Kind: model.ResultDonePR, PR: prSecond})
+		r.until(r.logged("clash hold check failed"))
+		r.until(func() bool { return len(r.events("a2", model.EventGateVerdict)) > gates })
+	})
+	t.Run("CH-46_the_clash_nudges_end_in_a_handover", func(t *testing.T) {
+		r, run, _ := pausedOnClash(t, newFakeClashes())
+		for i := 0; i < ClashNudges; i++ {
+			nudges := len(r.events("a2", model.EventWorkerNudged))
+			r.report(run, model.Result{Kind: model.ResultDonePR, PR: prSecond})
+			r.until(func() bool {
+				return len(r.events("a2", model.EventWorkerNudged)) > nudges || r.taskIn("a2", model.TaskPaused)()
+			})
+			run = r.run(run.ID)
+			if r.taskIn("a2", model.TaskPaused)() {
+				break
+			}
+		}
+		r.report(run, model.Result{Kind: model.ResultDonePR, PR: prSecond})
+		r.until(r.taskIn("a2", model.TaskPaused))
+	})
+}
+
+func TestClashNoteOf(t *testing.T) {
+	note := model.Event{Type: model.EventClashDetected, Detail: "42/43/x", Attrs: model.Attrs{model.AttrNote: "renumber"}}
+	over := model.Event{Type: model.EventClashDetected, Detail: ClashResumedDetail + "x"}
+	if got := clashNoteOf([]model.Event{note, over}); got != "renumber" {
+		t.Errorf("note = %q, want the clash note past the resume event", got)
+	}
+	if got := clashNoteOf(nil); got != "" {
+		t.Errorf("note = %q, want none", got)
+	}
+}
+
+func TestClashTellSeen(t *testing.T) {
+	t.Run("CH-34_a_clash_already_told_is_not_told_again_unless_forced", func(t *testing.T) {
+		r, _, _ := pausedOnClash(t, newFakeClashes(adrBase))
+		fc := r.clashes.(*fakeClashes)
+		fc.set(prNumber, adrEarly)
+		fc.set(prSecond, adrLater)
+		notes, err := r.s.clashRead(t.Context(), r.alpha(), prSecond)
+		if err != nil || len(notes) == 0 {
+			t.Fatalf("clashRead = %v, %v, want the clash", notes, err)
+		}
+		nudges := len(r.events("a2", model.EventWorkerNudged))
+		r.onLoop(func(ctx context.Context) { err = r.s.clashTell(ctx, r.alpha(), notes, false) })
+		r.quiet()
+		if err != nil || len(r.events("a2", model.EventWorkerNudged)) != nudges {
+			t.Errorf("err = %v, nudges = %d, want no new nudge for a seen clash", err, len(r.events("a2", model.EventWorkerNudged)))
+		}
 	})
 }

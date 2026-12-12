@@ -379,3 +379,13 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   series outside `clash_gapless` keeps CH-32: the later PR renumbers at once to the next free number.
 - Source: owner task fanin-826 (fanin-536 / PR #527 renumbered past PR #519 to a number the store refuses).
   Test: `internal/sched/clash_test.go`. Mark: CHANGES (new).
+
+**CH-46**
+- Given: a task whose clash (CH-35) paused it on a spent run budget, and the owner resumed it.
+- Then: the next run's prompt lists the recorded clash note (the PR it clashes with and the free number) as an open
+  item. A `done_pr` or `pushed` of a task with a recorded clash is read against the open PRs first: while the PR
+  still adds the clashing file, fanind sends `nudge-clash` again at once, starts no gate and waits for no CI. After
+  `ClashNudges` (3) nudges the run is handed over as in CH-36. A renumbered file, a clash that is gone (the earlier
+  PR merged or closed) or an unreadable listing lets the report go on to the gate (the backstop of CH-45 still holds).
+- Source: owner task fanin-822 (fanin-433 / PR #519 paused twice by the same clash). Test:
+  `internal/sched/clash_hold_test.go`. Mark: CHANGES (new).

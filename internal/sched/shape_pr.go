@@ -67,7 +67,7 @@ func (s *Scheduler) finishPR(ctx context.Context, p config.Project, ev model.Eve
 	res := *run.Result
 	switch res.Kind {
 	case model.ResultDonePR:
-		return s.checkHead(ctx, p, run, res.PR)
+		return s.clashHold(ctx, p, task, run, res.PR, func(cur model.Run) error { return s.checkHead(ctx, p, cur, res.PR) })
 	case model.ResultCommitted:
 		return s.committed(ctx, p, task, run, res)
 	case model.ResultIssue:
@@ -80,11 +80,21 @@ func (s *Scheduler) finishPR(ctx context.Context, p config.Project, ev model.Eve
 	case model.ResultBlocked:
 		return s.blocked(ctx, p, task, run, res)
 	case model.ResultPushed:
-		if ok, err := s.pushedNudge(ctx, p, task, run, res); err != nil || ok {
-			return err
+		if task.PR > 0 {
+			return s.clashHold(ctx, p, task, run, task.PR, func(cur model.Run) error { return s.pushedReport(ctx, p, task, cur) })
 		}
+		return s.pushedReport(ctx, p, task, run)
 	}
 	return s.blockAnalysis(ctx, p, run, fmt.Sprintf("reported %s without a PR; a PR task ends with %s", res.Kind,
+		model.ResultDonePR))
+}
+
+// pushedReport nudges a pushed report, else blocks it: a PR task ends with a PR.
+func (s *Scheduler) pushedReport(ctx context.Context, p config.Project, task model.Task, run model.Run) error {
+	if ok, err := s.pushedNudge(ctx, p, task, run, *run.Result); err != nil || ok {
+		return err
+	}
+	return s.blockAnalysis(ctx, p, run, fmt.Sprintf("reported %s without a PR; a PR task ends with %s", run.Result.Kind,
 		model.ResultDonePR))
 }
 

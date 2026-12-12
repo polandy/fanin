@@ -89,7 +89,9 @@ func (s *Scheduler) finishAnalysis(ctx context.Context, p config.Project, ev mod
 		return s.finishFile(ctx, p, run, res)
 	case model.ResultDonePR:
 		s.flagViolation(p, run, res)
-		return s.startGate(ctx, p, run, res.PR, nil)
+		return s.clashHold(ctx, p, task, run, res.PR, func(cur model.Run) error {
+			return s.startGate(ctx, p, cur, res.PR, nil)
+		})
 	case model.ResultIssue:
 		return s.blockAnalysis(ctx, p, run, fmt.Sprintf("%s%s; an analysis ends in a file result (kind %s), never in a "+
 			"repo or a tracker", AnalysisViolationDetail, res.Kind, model.ResultFile))
