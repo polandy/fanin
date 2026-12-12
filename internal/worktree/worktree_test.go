@@ -69,6 +69,11 @@ const noRemote = "could not read from remote"
 
 func git(args ...string) []string { return append([]string{gitProgram, "-C", repoPath}, args...) }
 
+const (
+	sameSHA  = "abc\n"
+	otherSHA = "def\n"
+)
+
 func listing(entries ...[2]string) string {
 	out := "worktree " + repoPath + "\nHEAD aaa\nbranch refs/heads/main\n\n"
 	for _, e := range entries {
@@ -182,10 +187,10 @@ func TestPrepareAdopt(t *testing.T) {
 			wantErr: ErrGit},
 		{name: "SP-17_a_local_branch_equal_to_origin_is_checked_out_at_the_path",
 			script: []step{{list, testutil.Reply{Stdout: listing()}}, {show, ok}, {remote, ok}, {fetch, ok},
-				{local, testutil.Reply{Stdout: "abc\n"}}, {origin, testutil.Reply{Stdout: "abc\n"}}, {checkout, ok}}},
+				{local, testutil.Reply{Stdout: sameSHA}}, {origin, testutil.Reply{Stdout: sameSHA}}, {checkout, ok}}},
 		{name: "SP-17_a_local_branch_that_diverges_from_origin_is_refused",
 			script: []step{{list, testutil.Reply{Stdout: listing()}}, {show, ok}, {remote, ok}, {fetch, ok},
-				{local, testutil.Reply{Stdout: "abc\n"}}, {origin, testutil.Reply{Stdout: "def\n"}}},
+				{local, testutil.Reply{Stdout: sameSHA}}, {origin, testutil.Reply{Stdout: otherSHA}}},
 			wantErr: ErrBranchExists},
 		{name: "SP-17_a_local_branch_with_the_branch_gone_from_origin_is_refused",
 			script: []step{{list, testutil.Reply{Stdout: listing()}}, {show, ok},
@@ -197,7 +202,7 @@ func TestPrepareAdopt(t *testing.T) {
 			wantErr: ErrGit},
 		{name: "SP-17_a_refused_checkout_of_the_local_branch_fails",
 			script: []step{{list, testutil.Reply{Stdout: listing()}}, {show, ok}, {remote, ok}, {fetch, ok},
-				{local, testutil.Reply{Stdout: "abc\n"}}, {origin, testutil.Reply{Stdout: "abc\n"}},
+				{local, testutil.Reply{Stdout: sameSHA}}, {origin, testutil.Reply{Stdout: sameSHA}},
 				{checkout, testutil.Reply{ExitCode: 128}}},
 			wantErr: ErrGit},
 	}
