@@ -298,8 +298,7 @@ type Project struct {
 	CommitTrailers []string `yaml:"commit_trailers,omitempty"`
 	// ReviewChecks is the extra evidence the review of each head gets (SCENARIOS OC-10).
 	ReviewChecks []ReviewCheck `yaml:"review_checks,omitempty"`
-	// ClashSeries are numbered series two open PRs may not number alike; ClashGapless are those whose later PR waits
-	// for the earlier ones instead of a gap number (CH-31, CH-45).
+	// ClashSeries are numbered series; ClashGapless those whose later PR waits, not a gap number (CH-31, CH-45).
 	ClashSeries  []string `yaml:"clash_series,omitempty"`
 	ClashGapless []string `yaml:"clash_gapless,omitempty"`
 	// ReviewSkipPaths are the low-risk path patterns whose PRs get no review run (SCENARIOS OC-17).
