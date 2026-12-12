@@ -298,8 +298,7 @@ func printWarnings(out cli.Output, id string, ws []wire.IntakeWarning) {
 
 // taskError maps a refused request to a usage error; the daemon queued nothing.
 func taskError(what string, err error) error {
-	var ce *client.Error
-	if errors.As(err, &ce) && ce.Status == http.StatusBadRequest {
+	if ce := (*client.Error)(nil); errors.As(err, &ce) && ce.Status == http.StatusBadRequest {
 		return cli.Usagef("%s: %s", what, ce.Message)
 	}
 	return fmt.Errorf("%s: %w", what, err)
@@ -348,15 +347,14 @@ type importer struct {
 }
 
 func (i importer) Enqueue(ctx context.Context, r intake.TaskRequest) (model.Task, error) {
-	after := make([]string, 0, len(r.After))
-	for _, id := range r.After {
-		after = append(after, string(id))
+	after := make([]string, len(r.After))
+	for n, id := range r.After {
+		after[n] = string(id)
 	}
 	t, err := i.c.AddTask(ctx, wire.TaskRequest{ID: string(r.ID), Project: r.Project, Task: r.Task, Model: r.Model,
 		After: after, Replaces: r.Replaces})
 	printWarnings(i.out, string(r.ID), t.Warnings)
-	var ce *client.Error
-	if errors.As(err, &ce) && ce.Status == http.StatusConflict {
+	if ce := (*client.Error)(nil); errors.As(err, &ce) && ce.Status == http.StatusConflict {
 		return model.Task{}, fmt.Errorf("%w: %s", intake.ErrExists, ce.Message)
 	}
 	return model.Task{}, err
