@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/polandy/fanin/internal/model"
 )
@@ -111,6 +112,9 @@ func (t *Tx) SetHoldFix(ctx context.Context, id string, task model.TaskID) error
 		return fmt.Errorf("store: set the fix task of hold %q: %w", id, err)
 	}
 	if err := t.markFixLane(ctx, hold.Kind, task); err != nil {
+		return err
+	}
+	if err := t.repointParked(ctx, hold, task); err != nil {
 		return err
 	}
 	_, err = t.AppendEvent(ctx, model.Event{Type: model.EventHoldSet, Project: hold.Project, TaskID: task,
@@ -253,4 +257,47 @@ func (s *Store) firstHold(ctx context.Context, project string, blocks func(model
 		}
 	}
 	return model.Hold{}, false, nil
+}
+
+// repointParked moves the base-check waits of tasks parked on hold from its old fix task to task and rewrites their
+// parked detail to name it (SCENARIOS GH-73).
+func (t *Tx) repointParked(ctx context.Context, hold model.Hold, task model.TaskID) error {
+	if hold.FixTask == "" || hold.FixTask == task {
+		return nil
+	}
+	rows, err := t.tx.QueryContext(ctx, `SELECT DISTINCT w.task_id FROM suspect_waits w JOIN suspect_tests s
+		ON s.project = w.project AND s.test = w.test JOIN tasks k ON k.id = w.task_id AND k.state = ?
+		WHERE s.project = ? AND s.fix_task = ? AND s.test LIKE ?
+		ORDER BY w.task_id`, string(model.TaskPaused), hold.Project, string(hold.FixTask), model.HoldCheckKey+"%")
+	if err != nil {
+		return fmt.Errorf("store: read the tasks parked on hold %q: %w", hold.ID, err)
+	}
+	parked, err := scanAll(rows, func(row scanner) (model.TaskID, error) {
+		var id string
+		err := row.Scan(&id)
+		return model.TaskID(id), err
+	})
+	if err != nil {
+		return err
+	}
+	if _, err := t.tx.ExecContext(ctx, `UPDATE suspect_tests SET fix_task = ? WHERE project = ? AND fix_task = ?
+		AND test LIKE ?`, string(task), hold.Project, string(hold.FixTask), model.HoldCheckKey+"%"); err != nil {
+		return fmt.Errorf("store: point the parked tasks of hold %q at fix task %q: %w", hold.ID, task, err)
+	}
+	oldPart, newPart := fmt.Sprintf(model.HoldParkedFix, hold.FixTask), fmt.Sprintf(model.HoldParkedFix, task)
+	for _, id := range parked {
+		ev, err := t.LastTaskEvent(ctx, id, model.EventTaskState)
+		if errors.Is(err, ErrNotFound) || (err == nil && !strings.Contains(ev.Detail, oldPart)) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("store: read the parked message of task %q: %w", id, err)
+		}
+		if _, err := t.AppendEvent(ctx, model.Event{Type: model.EventTaskState, Project: hold.Project, TaskID: id,
+			Detail: strings.Replace(ev.Detail, oldPart, newPart, 1), From: model.TaskPaused, To: model.TaskPaused,
+			Attrs: ev.Attrs}); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -253,7 +253,12 @@ fix lane, the slots), never in a client.
 - `pr_url` comes from `Config.PRLinks(project, repo, pr)`. fanind builds it from `forges.yaml` with
   `forge.PRURL`: `<url>/<repo>/pull/<n>` for GitHub (`url` defaults to `https://github.com`) and
   `<url>/<repo>/pulls/<n>` for Gitea. A forge without a base URL, an unknown project or forge, a verdict without
-  a repo (old lines, no gate reader) or no `PRLinks` leaves it empty. The UI never builds forge URLs itself.
+  a repo (old lines, no gate reader) or no `PRLinks` leaves it empty.
+- The task read (`GET /api/v1/tasks/{id}`) also carries `forge_links` and `known_shas` (UI-29): `forge_links` holds the
+  prefixes `pr`, `commit`, `branch` and `run` built by `forge.NewLinks` (GitHub `pull/`, `tree/`; Gitea `pulls/`,
+  `src/branch/`; both `commit/` and `actions/runs/`), from `Config.ForgeLinks(project, repo)`; the repo is the newest
+  verdict's, else read once from the checkout's `origin`. `known_shas` are the heads of the task's verdicts. A project
+  without a forge URL or repo has neither. The UI only appends a value to a prefix.
 - `wire.Event.detail` of a `gate_verdict` event (stream, `wait`, `latest`) is `GateVerdict.Line()`, the text it had
   before UI-11; a detail that does not parse is passed on as it is.
 
