@@ -8,6 +8,12 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+const (
+	lineGate  = "github"
+	lineReady = "ready #7: ok"
+	lineFrom  = "working"
+)
+
 const lineHead = "0123456789abcdef0123456789abcdef01234567"
 
 func verdictEvent(t *testing.T, v model.GateVerdict) model.Event {
@@ -22,7 +28,7 @@ func verdictEvent(t *testing.T, v model.GateVerdict) model.Event {
 // TestGateVerdictAttrs: a gate_verdict keeps its fields in attrs and only the summary in detail (SCENARIOS EA-15).
 func TestGateVerdictAttrs(t *testing.T) {
 	t.Run("EA-15_a_new_verdict_round_trips_through_attrs_with_the_summary_as_detail", func(t *testing.T) {
-		v := model.GateVerdict{Gate: "github", State: model.VerdictRed, PR: 42, Repo: "o/r", Head: lineHead,
+		v := model.GateVerdict{Gate: lineGate, State: model.VerdictRed, PR: 42, Repo: "o/r", Head: lineHead,
 			Red: []string{"build", "lint"}, Cause: "build:step", Reason: model.ReasonCIRed, Repeat: true,
 			Summary: "CI red: build, lint", Reviewer: "fanin/review", At: verdictAt}
 		ev := verdictEvent(t, v)
@@ -38,7 +44,7 @@ func TestGateVerdictAttrs(t *testing.T) {
 		}
 		if got.Line() != v.Line() || got.Head != v.Head || got.Cause != v.Cause || !got.Repeat ||
 			strings.Join(got.Red, ",") != "build,lint" || got.Repo != "o/r" || got.Reviewer != v.Reviewer ||
-			got.Reason != v.Reason || got.Gate != "github" || !got.At.Equal(v.At) {
+			got.Reason != v.Reason || got.Gate != lineGate || !got.At.Equal(v.At) {
 			t.Errorf("GateVerdictOf = %+v, want %+v", got, v)
 		}
 		if line := model.EventLine(ev); line != "red #42: CI red: build, lint" {
@@ -55,7 +61,7 @@ func TestGateVerdictAttrs(t *testing.T) {
 	})
 
 	t.Run("EA-15_an_old_verdict_row_still_renders", func(t *testing.T) {
-		v := model.GateVerdict{Gate: "github", State: model.VerdictGreen, Ready: true, PR: 7, Summary: "ok", At: verdictAt}
+		v := model.GateVerdict{Gate: lineGate, State: model.VerdictGreen, Ready: true, PR: 7, Summary: "ok", At: verdictAt}
 		record, err := v.Detail()
 		if err != nil {
 			t.Fatal(err)
@@ -64,13 +70,13 @@ func TestGateVerdictAttrs(t *testing.T) {
 			"record": {Type: model.EventGateVerdict, Detail: record,
 				Attrs: model.Attrs{model.AttrVerdict: "green", model.AttrReady: model.AttrTrue, model.AttrPR: "7",
 					model.AttrSummary: "ok"}, At: verdictAt},
-			"line": {Type: model.EventGateVerdict, Detail: "ready #7: ok", At: verdictAt},
+			"line": {Type: model.EventGateVerdict, Detail: lineReady, At: verdictAt},
 		} {
 			got, err := model.GateVerdictOf(ev)
-			if err != nil || got.Line() != "ready #7: ok" {
-				t.Errorf("%s: GateVerdictOf = %q, %v; want %q", name, got.Line(), err, "ready #7: ok")
+			if err != nil || got.Line() != lineReady {
+				t.Errorf("%s: GateVerdictOf = %q, %v; want %q", name, got.Line(), err, lineReady)
 			}
-			if line := model.EventLine(ev); line != "ready #7: ok" {
+			if line := model.EventLine(ev); line != lineReady {
 				t.Errorf("%s: EventLine = %q", name, line)
 			}
 		}
@@ -78,9 +84,9 @@ func TestGateVerdictAttrs(t *testing.T) {
 
 	t.Run("EA-15_a_malformed_attr_is_invalid_attrs", func(t *testing.T) {
 		for name, attrs := range map[string]model.Attrs{
-			"pr_not_a_number": {model.AttrGate: "github", model.AttrPR: "seven"},
-			"red_not_json":    {model.AttrGate: "github", model.AttrPR: "7", model.AttrRed: "build"},
-			"unknown_key":     {model.AttrGate: "github", model.AttrPR: "7", "bogus": "x"},
+			"pr_not_a_number": {model.AttrGate: lineGate, model.AttrPR: "seven"},
+			"red_not_json":    {model.AttrGate: lineGate, model.AttrPR: "7", model.AttrRed: "build"},
+			"unknown_key":     {model.AttrGate: lineGate, model.AttrPR: "7", "bogus": "x"},
 		} {
 			if _, err := model.GateVerdictOf(model.Event{Type: model.EventGateVerdict, Detail: "s", Attrs: attrs}); !errors.Is(err, model.ErrInvalidAttrs) {
 				t.Errorf("%s: err = %v; want ErrInvalidAttrs", name, err)
@@ -117,11 +123,11 @@ func TestEventLines(t *testing.T) {
 			want string
 		}{
 			"new": {model.Event{Type: model.EventRunState,
-				Attrs: model.Attrs{model.AttrRunState: "reported", model.AttrRunFrom: "working"}}, "working -> reported"},
-			"old": {model.Event{Type: model.EventRunState, Detail: "working -> reported",
-				Attrs: model.Attrs{model.AttrRunState: "reported"}}, "working -> reported"},
+				Attrs: model.Attrs{model.AttrRunState: "reported", model.AttrRunFrom: lineFrom}}, lineFrom + " -> reported"},
+			"old": {model.Event{Type: model.EventRunState, Detail: lineFrom + " -> reported",
+				Attrs: model.Attrs{model.AttrRunState: "reported"}}, lineFrom + " -> reported"},
 			"text": {model.Event{Type: model.EventRunState, Detail: "pane quiet",
-				Attrs: model.Attrs{model.AttrRunState: "stalled", model.AttrRunFrom: "working"}}, "pane quiet"},
+				Attrs: model.Attrs{model.AttrRunState: "stalled", model.AttrRunFrom: lineFrom}}, "pane quiet"},
 		} {
 			if got := model.EventLine(tc.ev); got != tc.want {
 				t.Errorf("%s: EventLine = %q, want %q", name, got, tc.want)
