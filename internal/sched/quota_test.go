@@ -497,7 +497,7 @@ func TestQuotaHoldsTheAwait(t *testing.T) {
 		h.start()
 		run := h.startOwner("a1")
 		agent := run.Worker.Agent
-		h.send(agent, runtime.RunEvent{Type: runtime.RunEventIdle, BGFooter: true, LastWords: "watching CI"})
+		h.send(agent, footerIdle())
 		due := h.timers("a1")[TimerAwait]
 		if due.IsZero() {
 			t.Fatalf("timers = %v, want an await", h.timers("a1"))
