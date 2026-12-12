@@ -942,6 +942,11 @@ How often the owner follows the arbiter (duty 10: switching it from `recommend` 
 Stats view's Arbiter card and per project through `arbiter_rulings` (questions raised from an arbiter ruling),
 `arbiter_answered`, `arbiter_agreed` and `arbiter_agreement` (agreed over answered): `fanin stats breakdown --metric
 arbiter_agreement`. Only the owner's own answers count; fanin never switches the arbiter setting from these numbers.
+Every red gate verdict gets a cause key (`lint`, `test`, `coverage`, `scope`, `commit-order`, `screenshots`, `e2e`,
+`conflict`, `review`, `verify`, `infra`, `other`); `fanin stats breakdown --metric red_causes --by kind` shows which
+causes keep coming back, `--by project` where. The most frequent ones of the last `lessons.window` (default 7 days)
+reach every new PR worker and every fix nudge as a short checklist, one shipped rule per cause (see
+[configuration](configuration.md) `lessons`); `infra` reds are counted but never put on it.
 Whether stacking a dependant on its parent's branch would pay shows in the overlap windows of the after-edges:
 `fanin stats after-windows [--project p] [--since 14d]` (or `GET /api/v1/stats/after-windows`, `project` and `since`
 as whole days or hours, default 14d). It is read from the event log and the tasks' `after` lists; nothing is stored.

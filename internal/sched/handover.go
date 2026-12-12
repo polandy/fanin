@@ -113,7 +113,7 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 		task = diagnosisTask(task)
 	}
 	ho.Open = append(ho.Open, o.notes...)
-	if _, _, err := s.spec(p, task, run.Hint, "", ho.Markdown()); err != nil {
+	if _, _, err := s.spec(ctx, p, task, run.Hint, "", ho.Markdown()); err != nil {
 		return err
 	}
 	timers, err := s.taskTimers(ctx, run.TaskID)

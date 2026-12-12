@@ -59,6 +59,27 @@ A missing template or part is `ErrTemplate` (wrapping `fs.ErrNotExist`); the ren
 include left in. The output ends with one newline. A non-empty `Handover` (`Handover.Markdown()`) is appended
 after one blank line, as it is: nothing in it is expanded.
 
+## Lessons
+
+Every red gate verdict is classified into a stable cause key (`model.ClassifyRed`, SCENARIOS RC-1) and stored as the
+`red_cause` attr of its `gate_verdict` event; an older verdict gets its key derived on read (`model.RedCauseOf`).
+The keys are `lint`, `test`, `coverage`, `scope`, `commit-order`, `screenshots`, `e2e`, `conflict`, `review`,
+`verify`, `infra` (a red the worker cannot prevent: runner or network failure, cancelled run, rate limit, checks
+that never started) and `other`.
+
+For a PR task's worker prompt and for `nudge-fix`, the scheduler counts the project's red verdicts over
+`lessons.window` ([config](config.md)), ranks the causes by count, then key, and keeps the first
+`lessons.max` that are lessons (`model.RedCause.Lesson`): `infra` and `other` never are (RC-2, RC-4). Each line comes from
+`templates/lessons/<cause>.md` or the project's `lessons.lines.<cause>`: one imperative rule, one clause of why and
+the command where one exists, no task ids, PR numbers or dates (RC-3). The verdict text and the CI log only pick the
+key; neither is ever rendered by this section (RC-4).
+
+`Vars.Lessons` renders one section after the PR rules block: `Recent red causes in this project — check before
+done_pr:` (`nudge-fix`: `— check before you push:`, since red-PR nudges never name `done_pr`), then
+`- <cause> (red <n>x): <rule>` per cause. It is capped at `MaxLessons` (8) lines, `MaxLessonLine` (200) runes per
+rule and `MaxLessonsBytes` (1600) bytes; no lessons, `lessons.max: 0` or an unreadable store render no section
+(RC-5). Golden files `testdata/worker-lessons.golden.md` and `testdata/nudge-fix-lessons.golden.md` pin it.
+
 ## Report instruction
 
 The bash status-line part becomes the `status-line` part: before finishing, call the MCP tool

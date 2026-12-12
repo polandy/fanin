@@ -65,3 +65,13 @@ type GiteaGate struct {
 	NociAfterPolls int      `yaml:"noci_after_polls"`
 	MaxPolls       int      `yaml:"max_polls"`
 }
+
+// Lessons is a project's checklist of recent red causes (SCENARIOS RC-2, RC-3).
+type Lessons struct {
+	// Window is how far back the red gate verdicts are counted.
+	Window Duration `yaml:"window"`
+	// Max is the most causes the checklist names; 0 turns it off.
+	Max int `yaml:"max"`
+	// Lines are the project's own rule per cause key, in place of the shipped line.
+	Lines map[string]string `yaml:"lines,omitempty"`
+}

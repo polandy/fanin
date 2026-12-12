@@ -255,7 +255,7 @@ func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.T
 		}
 		doc = ho.Markdown()
 	}
-	spec, choice, err := s.spec(p, task, hint, picked, doc)
+	spec, choice, err := s.spec(ctx, p, task, hint, picked, doc)
 	if err != nil {
 		log.ErrorContext(ctx, "sched: task refused", "err", err)
 		s.end(ctx, task, err.Error(), true)
@@ -310,7 +310,7 @@ func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.T
 
 // spec builds the run spec of task without the run's ID, agent and MCP config; a follow-up run's prompt ends
 // with its handover.
-func (s *Scheduler) spec(p config.Project, task model.Task, hint, picked, handover string) (runtime.RunSpec,
+func (s *Scheduler) spec(ctx context.Context, p config.Project, task model.Task, hint, picked, handover string) (runtime.RunSpec,
 	config.ModelChoice, error) {
 	kind := cmp.Or(task.WorkerKind, p.WorkerKind)
 	if wk, ok := s.d.Config.WorkerKinds[kind]; !ok || wk.Runtime != config.RuntimeHerdr {
@@ -342,7 +342,8 @@ func (s *Scheduler) spec(p config.Project, task model.Task, hint, picked, handov
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}
 	vars := prompt.Vars{Repo: p.Path, Base: p.Base, Hint: hint, Worktree: spec.Worktree, Branch: spec.Branch, PR: task.PR,
-		Instructions: rules, PRRules: hygiene.Describe(p), Handover: handover, NonRoutine: faninmcp.NonRoutineText()}
+		Instructions: rules, PRRules: hygiene.Describe(p), Handover: handover, NonRoutine: faninmcp.NonRoutineText(),
+		Lessons: s.taskLessons(ctx, p, task)}
 	if p.Quality != nil {
 		vars.Mirror = p.Quality.Mirror
 	}

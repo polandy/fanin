@@ -243,7 +243,7 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 	return s.ready(ctx, p, run, v)
 }
 
-// redVerdict records the red gate result res of v's PR as a gate_verdict with its reason (SCENARIOS EA-3).
+// redVerdict records the red gate result res of v's PR as a gate_verdict with its reason and cause (SCENARIOS EA-3, RC-1).
 func (s *Scheduler) redVerdict(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
 	res gate.Result) error {
 	reason, err := gateReason(res.Cause)
@@ -255,8 +255,9 @@ func (s *Scheduler) redVerdict(ctx context.Context, p config.Project, run model.
 	if err != nil {
 		return fmt.Errorf("sched: %w", err)
 	}
+	cause := model.ClassifyRed(reason, v.Red, v.Cause+"\n"+v.Summary)
 	return s.recordVerdict(ctx, p, run, v, detail, model.Attrs{model.AttrVerdict: string(model.VerdictRed),
-		model.AttrReason: string(reason)})
+		model.AttrReason: string(reason), model.AttrRedCause: string(cause)})
 }
 
 // redPR sends the worker back with a fix, conflict or review nudge while its budget lasts; a closed PR or a gate
@@ -351,6 +352,9 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 		logTail = func(ctx context.Context) string { return s.failLog(ctx, p, run, pr) }
 	}
 	v := prompt.Vars{Hint: why, Review: s.alsoReview(ctx, p, run, pr, res)}
+	if name == prompt.NudgeFix {
+		v.Lessons = s.lessons(ctx, p)
+	}
 	return s.nudgeRed(ctx, p, cur, name, v, logTail, func(b *model.Budget) { b.FixRounds++ })
 }
 
