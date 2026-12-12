@@ -113,6 +113,8 @@ fanin task add --project alpha --plan "split the store by table"     # plan it f
 fanin task add --project alpha --task "fix the crash" --priority high  # starts before the queued normal tasks
 fanin task add --project alpha --task "rework the gate" --label risky --upgrade  # input of the project's model_rules
 fanin task list --project alpha  # open tasks, with their `after` dependencies
+fanin task list --state done --project alpha  # finished tasks, newest first; also failed or canceled
+fanin task events t1                                                # every event of t1, oldest first
 fanin task import batch.chain --project alpha                        # queue a chain file
 fanin task cancel t1 --reason "merged outside fanind"                # end a stale task for good
 fanin task cancel t1 --cascade                                    # cancel what waits on t1 too
