@@ -103,6 +103,7 @@ func (s *Scheduler) laneCancelled(ctx context.Context, p config.Project, id mode
 	if err := s.settleDuplicates(ctx, p, id, false); err != nil {
 		return err
 	}
+	s.clashResumeScan(ctx, p)
 	return s.fixCancelled(ctx, p, id)
 }
 
@@ -111,6 +112,7 @@ func (s *Scheduler) laneMerged(ctx context.Context, p config.Project, ev model.E
 	if err := s.settleDuplicates(ctx, p, ev.TaskID, true); err != nil {
 		return err
 	}
+	s.clashResumeScan(ctx, p)
 	return s.resumeFixWaiters(ctx, ev.Project, ev.TaskID)
 }
 
@@ -119,5 +121,6 @@ func (s *Scheduler) laneFailed(ctx context.Context, p config.Project, ev model.E
 	if ev.To != model.TaskFailed {
 		return nil
 	}
+	s.clashResumeScan(ctx, p)
 	return s.settleDuplicates(ctx, p, ev.TaskID, false)
 }

@@ -293,6 +293,9 @@ type Project struct {
 	// ClashSeries are the numbered series (regexes with one capture group for the number) whose sequence number two
 	// open PRs may not both add; none means the defaults adr/NNNN- and migrations/NNNN_ (SCENARIOS CH-31, MG-30).
 	ClashSeries []string `yaml:"clash_series,omitempty"`
+	// ClashGapless are the clash_series patterns whose numbers must stay gapless: the later PR of a clash waits for the
+	// earlier open ones to merge or close and renumbers to main's next number; none means migrations/NNNN_ (SCENARIOS CH-45).
+	ClashGapless []string `yaml:"clash_gapless,omitempty"`
 	// ReviewSkipPaths are the low-risk path patterns whose PRs get no review run (SCENARIOS OC-17).
 	ReviewSkipPaths []string `yaml:"review_skip_paths,omitempty"`
 	// Permissions is what fanind approves of a worker's permission prompts (SCENARIOS PM-1).

@@ -2,6 +2,7 @@ package clash
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -119,4 +120,34 @@ func TestClashKeyAndNext(t *testing.T) {
 	if got := NextFree(adr, Slot{Path: "p.go"}, taken); got != "" {
 		t.Errorf("NextFree of a path clash = %q, want empty", got)
 	}
+}
+
+func TestBlockers(t *testing.T) {
+	t.Run("CH-45_a_gapless_series_blocks_on_every_earlier_PR_that_adds_to_it", func(t *testing.T) {
+		series, err := ParseSeries(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		series = MarkGapless(series, nil)
+		pat := DefaultGapless[0]
+		if !Gapless(series, pat) || Gapless(series, DefaultSeries[0]) {
+			t.Fatalf("gapless = migrations %v, adr %v, want true and false", Gapless(series, pat), Gapless(series, DefaultSeries[0]))
+		}
+		entries := []Entry{
+			{Task: "c", PR: 9, Added: []string{"migrations/0070_c.sql"}},
+			{Task: "a", PR: 3, Added: []string{"migrations/0068_a.sql"}},
+			{Task: "n", PR: 4, Added: []string{"docs/x.md"}},
+			{Task: "b", PR: 5, Added: []string{"migrations/0068_b.sql"}},
+		}
+		var got []int
+		for _, e := range Blockers(series, pat, entries, 9) {
+			got = append(got, e.PR)
+		}
+		if want := []int{3, 5}; !slices.Equal(got, want) {
+			t.Errorf("blockers of #9 = %v, want %v", got, want)
+		}
+		if got := Blockers(series, pat, entries, 3); len(got) != 0 {
+			t.Errorf("blockers of the earliest PR = %v, want none", got)
+		}
+	})
 }
