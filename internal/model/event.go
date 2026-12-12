@@ -67,6 +67,9 @@ const (
 	// EventBreakerOpened records the red-cause breaker: a diagnosis run or a pause for a cause that came back
 	// (SCENARIOS GH-33).
 	EventBreakerOpened EventType = "breaker_opened"
+	// EventTriaged records the triage of a run that failed its fix rounds; the class is the triage_class attr
+	// (SCENARIOS TR-6).
+	EventTriaged EventType = "triaged"
 	// EventClashDetected records a clash between the yielding task's PR and an earlier one; the detail is the clash
 	// key (SCENARIOS CH-34).
 	EventClashDetected EventType = "clash_detected"
@@ -237,7 +240,7 @@ var AllEventTypes = []EventType{
 	EventForgeRateLimited, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
 	EventClashDetected, EventFixDuplicate, EventHoldPassed, EventPlanRequeued,
 	EventOwnerIntervened, EventNothingOffTopic, EventDrainEnded, EventRateExceeded, EventForgeOutage,
-	EventSuppressed, EventTaskEdited, EventWorkSaved,
+	EventSuppressed, EventTaskEdited, EventWorkSaved, EventTriaged,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).
@@ -298,6 +301,7 @@ var EventClasses = map[EventType]EventClass{
 	EventHoldPassed: EventClassState, EventPlanRequeued: EventClassState, EventOwnerIntervened: EventClassState,
 	EventNothingOffTopic: EventClassState, EventDrainEnded: EventClassState, EventRateExceeded: EventClassState,
 	EventForgeOutage: EventClassState, EventSuppressed: EventClassState, EventWorkSaved: EventClassState,
+	EventTriaged: EventClassState,
 }
 
 // Class returns the class of t; a type missing from EventClasses is an observation.

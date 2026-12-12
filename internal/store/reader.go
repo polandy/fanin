@@ -39,6 +39,8 @@ type Reader interface {
 	DoneIDsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]bool, error)
 	// LatestVerdictsOf returns the newest gate verdict event of each task of ids in one read; a task without one is absent.
 	LatestVerdictsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]model.Event, error)
+	// LatestEventsOf returns the newest event of type typ of each task of ids in one read; a task without one is absent.
+	LatestEventsOf(ctx context.Context, typ model.EventType, ids []model.TaskID) (map[model.TaskID]model.Event, error)
 	// VerifyRunsByProject returns the newest verify runs of a project, at most limit.
 	VerifyRunsByProject(ctx context.Context, project string, limit int) ([]model.VerifyRun, error)
 	// VerifyRunsByTask returns the newest verify runs of a task, at most limit.

@@ -99,6 +99,8 @@ type Task struct {
 	StateSince time.Time `json:"state_since"`
 	// GateVerdict is the task's latest gate verdict; nil when the gate has not answered (SCENARIOS UI-11).
 	GateVerdict *GateVerdict `json:"gate_verdict,omitempty"`
+	// Triage is the class of the task's latest failure triage; empty before one (SCENARIOS TR-6).
+	Triage string `json:"triage,omitempty"`
 	// PRURL links the verdict's PR on its forge; empty when the forge has no base URL.
 	PRURL string `json:"pr_url,omitempty"`
 	// ResultURL is the route that serves the task's result file; empty when the task has none (SCENARIOS AF-1).

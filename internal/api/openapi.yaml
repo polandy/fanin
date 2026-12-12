@@ -4082,6 +4082,9 @@ components:
         gate_verdict:
           $ref: '#/components/schemas/GateVerdict'
           description: 'GateVerdict is the task''s latest gate verdict; nil when the gate has not answered (SCENARIOS UI-11).'
+        triage:
+          type: string
+          description: 'Triage is the class of the task''s latest failure triage; empty before one (SCENARIOS TR-6).'
         pr_url:
           type: string
           description: 'PRURL links the verdict''s PR on its forge; empty when the forge has no base URL.'

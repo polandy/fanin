@@ -114,8 +114,10 @@ type Deps struct {
 	// Outages reads the forge's status and reruns runs a forge CI outage kept from starting; nil makes such an
 	// outage a broken gate (SCENARIOS GH-56).
 	Outages ForgeOutages
-	// CIFixes adopts an existing fix PR when a ci hold opens and sees a fix PR merged by someone else; nil does neither
-	// (SCENARIOS MG-8).
+	// Triage and CIRerun triage a repeat failure and rerun a flaky CI red; nil keeps today's path (TR-1, TR-3).
+	Triage  Triager
+	CIRerun CIReruns
+	// CIFixes adopts an existing fix PR when a ci hold opens and sees one merged by others; nil does neither (MG-8).
 	CIFixes CIFixes
 	// FailLog reads the failed CI step's log for the fix nudge; nil nudges with the check names alone (SCENARIOS GH-9).
 	FailLog FailLogs
@@ -141,8 +143,7 @@ type Deps struct {
 	Clashes ClashChecks // reads what open PRs add, posts fanin/clash; nil is off (SCENARIOS CH-30)
 	// BaseSync updates a branch whose head lacks the base instead of merging it; nil is off (SCENARIOS MG-29).
 	BaseSync BaseSync
-	// Hygiene fixes a bad PR title and merges a behind base before the scope check and the gate; nil skips it
-	// (SCENARIOS PH-1 to PH-4).
+	// Hygiene fixes a bad PR title and merges a behind base before the scope check and gate; nil skips it (PH-1..4).
 	Hygiene PRHygiene
 	// Owner takes the workers' dialogs and pane answers; nil leaves a dialog to the timeout's spare (AW-9, WA-3).
 	Owner Questions

@@ -566,6 +566,27 @@ task's last `RunawayRepeats` (2) runs: the first worker question of a run (`tool
 A redirect queues the task with the text as its `task_resumed` reason, which the next handover carries; runs up to the
 one the question names no longer count.
 
+### Failure triage
+
+Failure triage (TR-1 to TR-6; idea adopted from herdr-spec-kit's triage skill): a CI or verify red that would end in
+a failure handover (the run used `DiagnosisAfterFixRounds` fix rounds, its next fix round spends
+`fix_rounds_per_run`, or its red cause repeats as in GH-33) first gets one triage of the run, when `Deps.Triage` is
+set. The triage is a headless run (`internal/triage`) on the picker model (`roles.picker.model`, else
+`picker.model`) in the project directory, read-only (`Read`, `Glob`, `Grep`), capped at `triage.MaxTurns` (8) turns
+and `triage.DefaultTimeout` (5 min), under a `triage` lease. Its prompt carries the task text, the red and the red
+cause key (failing step and first error). Its last line must be `TRIAGE <class>: <diagnosis>`; its tokens are fix
+usage labelled `triage`. While it runs, a red of the task waits for it; a run is triaged once.
+
+| Class | What follows |
+|---|---|
+| `brief`, `environment` | No new run: `needs_owner` with `blocked <agent>: triage <class>: <diagnosis>; evidence: <cause>; recommended: <fix>, then resume`; the stuck question recommends `resume`. |
+| `flaky` | `CIReruns.RerunFailed` reruns the failed jobs of the head's failed workflow runs once, off the loop, and the gate reads again after `TriageRerunWait` (1 min). A green rerun is a flake mark of the CI statistics (`fanin_ci_flakes_total`). A red on the same head records `capability` and takes today's path. A verify red, no rerunner or a refused rerun is `capability`. |
+| `capability` | Today's path (diagnosis run, breaker, fix nudge or `fix_budget` rollover). A handover of the run carries `Triage (capability): <diagnosis>` as an open item, and its reason starts with `triage capability: `. |
+| `failed` | A failed or timed-out run, junk, an unknown class or a lease an earlier fanind left: today's path, unchanged. Never a pass. |
+
+Each outcome appends a `triaged` event of the run with the class in `triage_class`, the red head in `head` and the
+diagnosis as detail; the snapshot's and task read's `task.triage` is the latest class.
+
 A ready PR waits gating for the owner's go. A red re-gate under the merge (see Merge) takes the same nudges; the
 go stands, so a ready PR after the fix merges without a new go; a conflict there is CF-3. A re-gate that finds a
 head without a review that fanin has not reviewed starts fanin's review as the gate turn does and nudges nobody;
@@ -1204,10 +1225,10 @@ Why leases and a level-triggered pass: [ADR-0016](../adr/0016-activity-leases-an
 
 Every background activity holds a row in the store's `leases` table while it runs, one per task and kind:
 `gate_read` (a gate turn), `review` (fanin's review run), `pre_go` (the pre-go check), `pick` (the picker), `plan`
-(a plan run) and `merge` (a merge with its hook). There is no in-memory flag for a review, pre-go check or merge in
+(a plan run), `merge` (a merge with its hook) and `triage` (a failure triage, TR-1). There is no in-memory flag for a review, pre-go check or merge in
 flight; the lease is the flag, and a second activity of the same kind waits for it to end. A lease expires after
 the activity's own limit plus `LeaseSlack` (10 min): the review timeout (`review_timeout`, default 30 min),
-`hook.PreGoTimeout`, `pick.DefaultTimeout`, `plan.DefaultTimeout`, the merge's `merge.lock_wait` plus its
+`hook.PreGoTimeout`, `pick.DefaultTimeout`, `plan.DefaultTimeout`, `triage.DefaultTimeout`, the merge's `merge.lock_wait` plus its
 `post_merge_hook_timeout` (default 30 min), and `LeaseSlack` alone for a gate read.
 
 The activity runs under a ctx that ends with its lease. When it returns, the loop ends the lease by its token
