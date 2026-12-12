@@ -52,21 +52,23 @@ func TestGateVerdictAttrs(t *testing.T) {
 		name   string
 		pr     forge.PR
 		reason model.GateReason
+		cause  model.RedCause
 		nudge  model.NudgeKind
 	}{
-		{"EA-3_red_CI_is_a_red_verdict_with_reason_ci_red_and_a_fix_nudge", redPR(), model.ReasonCIRed,
-			model.NudgeKindFix},
-		{"EA-3_a_conflict_is_a_red_verdict_with_reason_conflict_and_a_conflict_nudge", conflictPR(),
-			model.ReasonConflict, model.NudgeKindConflict},
-		{"EA-3_a_red_review_is_a_red_verdict_with_reason_review_not_ready_and_a_review_nudge", reviewRedPR(),
-			model.ReasonReviewNotReady, model.NudgeKindReview},
+		{"EA-3_RC-1_red_CI_is_a_red_verdict_with_reason_ci_red_and_a_fix_nudge", redPR(), model.ReasonCIRed,
+			model.RedOther, model.NudgeKindFix},
+		{"EA-3_RC-1_a_conflict_is_a_red_verdict_with_reason_conflict_and_a_conflict_nudge", conflictPR(),
+			model.ReasonConflict, model.RedConflict, model.NudgeKindConflict},
+		{"EA-3_RC-1_a_red_review_is_a_red_verdict_with_reason_review_not_ready_and_a_review_nudge", reviewRedPR(),
+			model.ReasonReviewNotReady, model.RedReview, model.NudgeKindReview},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := prRig(t, mergeConfig(), tc.pr)
 			r.start()
 			run := r.startPR("a1", "")
 			r.redRound(run, 1)
-			want := model.Attrs{model.AttrVerdict: string(model.VerdictRed), model.AttrReason: string(tc.reason)}
+			want := model.Attrs{model.AttrVerdict: string(model.VerdictRed), model.AttrReason: string(tc.reason),
+				model.AttrRedCause: string(tc.cause)}
 			if diff := cmp.Diff([]model.Attrs{want}, r.attrs("a1", model.EventGateVerdict)); diff != "" {
 				t.Errorf("gate_verdict attrs (-want +got):\n%s", diff)
 			}

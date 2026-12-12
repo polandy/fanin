@@ -192,7 +192,7 @@ func TestComputeSF19(t *testing.T) {
 		for _, m := range Measures {
 			v := Compute(m, Data{}, w.Whole())
 			want := noValue
-			if m == MeasureMerged || m == MeasureTokens || m == MeasureRealQuestions || m == MeasureOwnerInterventions ||
+			if m == MeasureMerged || m == MeasureTokens || m == MeasureRealQuestions || m == MeasureOwnerInterventions || m == MeasureRedCauses ||
 				m == MeasureArbiterRulings || m == MeasureArbiterAnswered || m == MeasureArbiterAgreed {
 				want = "0"
 			}
