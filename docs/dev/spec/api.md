@@ -103,6 +103,7 @@ none of the existing ones.
 | `POST /api/v1/runs/{id}/decide` | run token; body `faninmcp.Decide`, answer `faninmcp.DecideAnswer`; 400 invalid or not routine, 409 for a high-impact task, see [worker contract](worker-contract.md#decide) (SCENARIOS OA-40, OA-41) |
 | `GET /api/v1/wait?owner=&after=` | one `wire.Event`, see [owner](owner.md) |
 | `GET /api/v1/tasks?project=` | `wire.Tasks`: the open tasks, optionally of one project |
+| `GET /api/v1/tasks?state=&limit=&cursor=` | `wire.Tasks`: a page of the task history, see [Paged history](#paged-history) (AC-13) |
 | `GET /api/v1/tasks/{id}` | `wire.TaskDetail`: one task, open or closed, see [Task read](#task-read) (UI-10) |
 | `POST /api/v1/tasks` | body `wire.TaskRequest`; 201 `wire.Task`. 400 for a request that breaks an intake rule, 404 unknown project, 409 task ID exists, see [intake](intake.md) |
 | `PATCH /api/v1/tasks/{id}` | queue tier; body `wire.EditTaskRequest` (`task`, `title`, `model`, `priority`, `after`; an absent field keeps its value); `wire.EditedTask` (`task`, `fields`, `warnings`). 400 for a value that breaks an intake rule or a wait cycle, 403 `forbidden` for the queue token on a task it did not queue, 404 unknown, 409 `conflict` when the task is not queued or backlog or has a run, see [intake](intake.md#edit-a-queued-task-scenarios-in-7in-13) (SCENARIOS IN-7..IN-11) |
@@ -214,8 +215,10 @@ and their workers; the daemon adds the load from the config and the store, so no
 | `task` | `wire.Task` |
 | `runs` | every run by number, as in the snapshot plus `tail`, the worker's pane tail at its latest stop |
 | `questions` | every question of the task, oldest first, open or answered; an answered one carries `answer`, `answered_at` and `answered_by` (`owner`, `pane` for an answer typed in the worker's pane, `fanin` for a close fanin made itself; empty for rows answered before migration 0021) |
-| `verdicts` | the task's `gate_verdict` events, oldest first |
-| `events` | the task's whole event log, oldest first |
+| `verdicts` | every `gate_verdict` event of the task, oldest first |
+| `events` | the newest `wire.DetailEvents` (50) events of the task, oldest first (AC-14) |
+| `events_truncated` | true when older events were left out |
+| `events_next_cursor` | the cursor of `GET /api/v1/tasks/{id}/events` after the newest event shown; absent when the task has none |
 | `edits` | every edit of the task, oldest first: `seq`, `at`, `actor`, `fields` and `before` (`title`, `text`, `model`, `priority`, `after`) (IN-7) |
 
 - The snapshot never carries `tail` (size). The task read keeps the last `api.MaxTailBytes` (16 KiB) of each tail,
@@ -294,6 +297,29 @@ routes answer 500); [verify](verify.md#evidence) defines the layout.
   is read through `os.Root`, so no symlink leaves the run directory. The answer carries `Content-Disposition: inline`,
   `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox`.
 - The forge never gets evidence: the `fanin/verify` status has the generic description and a link to fanin (VF-39).
+
+- Behaviour change (fanin-509): `events` held the whole log before; a long-lived task's read grew without bound. A
+  client that needs older events pages them with `GET /api/v1/tasks/{id}/events` from the start.
+
+## Paged history
+
+The history reads page with a keyset cursor (SCENARIOS AC-13..AC-17):
+
+- `GET /api/v1/tasks?state=done|failed|canceled[&project=P]` lists the tasks in that state newest first by
+  `(finished_at, id)`, where `finished_at` is when the task entered the state (`state_since`, index
+  `tasks_state_finished`). Without `state` the route lists the open tasks, unpaged, as before.
+- `GET /api/v1/tasks/{id}/events` with `Accept: application/json` (and not `text/event-stream`) answers
+  `wire.TaskEvents`, the task's events oldest first by `seq`. Any other `Accept` keeps the event stream below; the
+  JSON page takes no stream slot. An unknown task is a 404.
+- `limit` defaults to `wire.ListPageSize` (50); one over `wire.ListPageMax` (200) is clamped, and the answer says so
+  in `limit` and `notice`. `next_cursor` is set while more rows follow; pass it back unchanged as `cursor`. A cursor
+  is base64url JSON of the last row's position (`(finished_at, id)` or `seq`) and its listing; it is opaque to
+  clients.
+- A malformed `state`, `limit` (no number, below 1) or `cursor` (no base64, no cursor, one of the other listing),
+  and `limit` or `cursor` on `GET /api/v1/tasks` without `state`, are a 400 `bad_request` naming the parameter. An
+  unreadable store is a 500 `internal`, never a short page.
+- The CLI pages through both: `fanin task list --state done [--project P] [--limit N]` and
+  `fanin task events <id> [--limit N]` follow `next_cursor` with pages of `--limit` rows and print every row.
 
 ## Event stream
 

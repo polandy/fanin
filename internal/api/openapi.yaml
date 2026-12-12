@@ -345,7 +345,12 @@ paths:
           $ref: '#/components/responses/Error500'
   /api/v1/tasks:
     get:
-      summary: Open tasks
+      summary: Open tasks, or a page of the ended ones
+      description: >-
+        Without state the open tasks, unpaged. With state a page of the tasks in that ended state, newest first by
+        (finished_at, id), at most limit of them; next_cursor continues it (SCENARIOS AC-13, AC-15). A malformed
+        state, limit or cursor, or limit or cursor without state, is a 400 naming the parameter; a limit over 200 is
+        clamped and said in limit and notice.
       operationId: get_tasks
       x-fanin-auth: read
       parameters:
@@ -355,6 +360,26 @@ paths:
           description: Only the tasks of this project.
           schema:
             type: string
+        - name: state
+          in: query
+          required: false
+          description: List the history of this ended state instead of the open tasks.
+          schema:
+            type: string
+            enum: [done, failed, canceled]
+        - name: limit
+          in: query
+          required: false
+          description: Tasks per page with state; default 50, clamped to 200.
+          schema:
+            type: integer
+            minimum: 1
+        - name: cursor
+          in: query
+          required: false
+          description: The opaque next_cursor of the previous page.
+          schema:
+            type: string
       responses:
         '200':
           description: ok
@@ -362,6 +387,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Tasks'
+        '400':
+          $ref: '#/components/responses/Error400'
         '500':
           $ref: '#/components/responses/Error500'
     post:
@@ -558,9 +585,12 @@ paths:
           $ref: '#/components/responses/Error500'
   /api/v1/tasks/{id}/events:
     get:
-      summary: Server-sent event stream of one task
+      summary: Server-sent event stream of one task, or a JSON page of its events
       description: >-
         The event stream of GET /api/v1/events limited to this task; `after`, Last-Event-ID and `limit` work the same.
+        With `Accept: application/json` (and not text/event-stream) it answers a JSON page of the task's events
+        instead, oldest first by seq: `limit` defaults to 50 and is clamped to 200, `cursor` is the opaque
+        next_cursor of the previous page, `after` is ignored; it takes no stream slot (SCENARIOS AC-14 to AC-16).
       operationId: get_tasks_id_events
       x-fanin-auth: read
       parameters:
@@ -579,10 +609,18 @@ paths:
         - name: limit
           in: query
           required: false
-          description: Events one replay sends before the page event; default 500, at most 2000.
+          description: >-
+            Events one replay sends before the page event; default 500, at most 2000. For the JSON page: events per
+            page, default 50, clamped to 200.
           schema:
             type: integer
             minimum: 1
+        - name: cursor
+          in: query
+          required: false
+          description: JSON page only; the opaque next_cursor of the previous page.
+          schema:
+            type: string
       responses:
         '200':
           description: ok
@@ -590,8 +628,15 @@ paths:
             text/event-stream:
               schema:
                 type: string
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskEvents'
         '400':
           $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/tasks/{id}/evidence:
     get:
       summary: The evidence of a task's verify runs
@@ -4014,8 +4059,8 @@ components:
     TaskDetail:
       type: object
       description: >-
-        TaskDetail is one task with its runs, questions, verdicts and events, oldest first (GET
-        /api/v1/tasks/{id}).
+        TaskDetail is one task with its runs, questions, every gate verdict and its newest 50 events, oldest first
+        (GET /api/v1/tasks/{id}).
       required: [task, runs, questions, verdicts, events, edits]
       properties:
         task:
@@ -4034,8 +4079,17 @@ components:
             $ref: '#/components/schemas/Event'
         events:
           type: array
+          description: >-
+            The newest 50 events of the task, oldest first (AC-14). Before fanin-509 this held every event; page
+            older ones with GET /api/v1/tasks/{id}/events.
           items:
             $ref: '#/components/schemas/Event'
+        events_truncated:
+          type: boolean
+          description: Older events were left out; GET /api/v1/tasks/{id}/events pages them.
+        events_next_cursor:
+          type: string
+          description: Continues the event page after the newest event shown; absent when the task has none.
         edits:
           type: array
           description: Edits are the edits of the task before its first run, oldest first, each with the values it replaced (IN-7).
@@ -4224,13 +4278,42 @@ components:
     Tasks:
       type: object
       description: >-
-        Tasks is the answer of GET /api/v1/tasks.
+        Tasks is the answer of GET /api/v1/tasks: the open tasks, or with state a page of the ended ones (AC-13).
       required: [tasks]
       properties:
         tasks:
           type: array
           items:
             $ref: '#/components/schemas/Task'
+        next_cursor:
+          type: string
+          description: Continues a history page; absent on the last page and for the open tasks.
+        limit:
+          type: integer
+          description: The page size served, after clamping; absent for the open tasks.
+        notice:
+          type: string
+          description: Says why the page size differs from the asked one.
+    TaskEvents:
+      type: object
+      description: >-
+        TaskEvents is the JSON answer of GET /api/v1/tasks/{id}/events: a page of the task's events, oldest first
+        (AC-14).
+      required: [events, limit]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+        next_cursor:
+          type: string
+          description: Continues after the last event of the page; absent on the last page.
+        limit:
+          type: integer
+          description: The page size served, after clamping.
+        notice:
+          type: string
+          description: Says why the page size differs from the asked one.
     TokenTotal:
       type: object
       description: >-

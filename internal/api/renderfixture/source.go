@@ -128,6 +128,39 @@ func (s *source) Events(_ context.Context, task model.TaskID) ([]model.Event, er
 	return out, nil
 }
 
+// EndedTasks pages the fixture's ended tasks of q.State, newest first by (state_since, id).
+func (s *source) EndedTasks(_ context.Context, q store.EndedTasksQuery) ([]model.Task, error) {
+	var out []model.Task
+	for _, t := range slices.Concat(s.f.Tasks, s.f.Done) {
+		if t.State != q.State || (q.Project != "" && t.Project != q.Project) {
+			continue
+		}
+		if b := q.Before; b != nil && !t.StateSince.Before(b.FinishedAt) && (!t.StateSince.Equal(b.FinishedAt) || t.ID >= b.ID) {
+			continue
+		}
+		out = append(out, t)
+	}
+	slices.SortFunc(out, func(a, b model.Task) int {
+		if c := b.StateSince.Compare(a.StateSince); c != 0 {
+			return c
+		}
+		return strings.Compare(string(b.ID), string(a.ID))
+	})
+	return out[:min(len(out), q.Limit)], nil
+}
+
+// LastTaskEvents returns the newest limit events of task, in append order.
+func (s *source) LastTaskEvents(ctx context.Context, task model.TaskID, limit int) ([]model.Event, error) {
+	all, err := s.Events(ctx, task)
+	return all[max(0, len(all)-limit):], err
+}
+
+// TaskEventsOfType returns the events of type typ of task, in append order.
+func (s *source) TaskEventsOfType(ctx context.Context, task model.TaskID, typ model.EventType) ([]model.Event, error) {
+	all, err := s.Events(ctx, task)
+	return slices.DeleteFunc(all, func(e model.Event) bool { return e.Type != typ }), err
+}
+
 func (s *source) TaskEdits(_ context.Context, task model.TaskID) ([]model.TaskEdit, error) {
 	var out []model.TaskEdit
 	for _, e := range s.f.Edits {
