@@ -245,9 +245,9 @@ type Scheduler struct {
 	quiet   map[model.TaskID]int64
 	// saved is the loop state of each task as last written to the store (SCENARIOS SP-18).
 	saved map[model.TaskID]store.LoopState
-	// ciReading marks a ci hold whose base read runs off the loop, ciUnread one whose last read failed.
-	ciReading map[string]bool
-	ciUnread  map[string]bool
+	// ciReading marks a ci hold whose base read runs off the loop, ciUnread one whose last read failed, releaseReading
+	// a project whose release PR read runs off the loop (MG-31).
+	ciReading, ciUnread, releaseReading map[string]bool
 	// outageReading marks a task whose forge outage status poll runs off the loop (SCENARIOS GH-56).
 	outageReading map[model.TaskID]bool
 	// baseReading marks a project whose base watch reads off the loop, baseUnread one whose last watch read failed.
@@ -292,7 +292,7 @@ func New(d Deps) (*Scheduler, error) {
 		verified: map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{},
 		verifyWaits: map[model.TaskID]string{},
 		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, descReview: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, reviewDrain: map[model.TaskID]string{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
-		ciReading: map[string]bool{}, ciUnread: map[string]bool{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{},
+		ciReading: map[string]bool{}, ciUnread: map[string]bool{}, releaseReading: map[string]bool{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{},
 		baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
 		cursors: map[string]int64{}, savedCursors: map[string]int64{},
 		errHold: map[string]time.Time{}, stalled: map[string]bool{}, deadlocked: map[string]bool{}, gateSince: map[model.TaskID]time.Time{}}
@@ -346,7 +346,7 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		return err
 	}
 	for _, p := range s.projects {
-		if err := s.armCIHolds(ctx, p.Name); err != nil {
+		if err := s.armHolds(ctx, p.Name); err != nil {
 			return err
 		}
 		if err := s.armBaseWatch(ctx, p.Name); err != nil {
