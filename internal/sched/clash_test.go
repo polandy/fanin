@@ -232,6 +232,21 @@ func TestClashFinishedRun(t *testing.T) {
 	})
 }
 
+func TestClashScanUnreadable(t *testing.T) {
+	t.Run("CH-32_an_unreadable_listing_at_gate_time_is_logged_and_tells_nobody", func(t *testing.T) {
+		fc := newFakeClashes(adrBase)
+		fc.fail = errors.New("forge down")
+		r := newMergeRig(t, mergeConfig())
+		r.clashes = fc
+		r.start()
+		r.report(r.startAnalysis("a1"), model.Result{Kind: model.ResultDonePR, PR: prNumber})
+		r.until(r.logged("sched: clash check failed"))
+		if got := r.events("a1", model.EventClashDetected); len(got) != 0 {
+			t.Errorf("clash events = %q, want none", got)
+		}
+	})
+}
+
 func TestClashNotDelivered(t *testing.T) {
 	t.Run("CH-35_a_note_for_a_run_that_is_neither_live_nor_reported_is_logged_and_not_delivered", func(t *testing.T) {
 		r, runs := clashRig(t, newFakeClashes())
