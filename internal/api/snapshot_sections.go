@@ -82,6 +82,10 @@ func newSnapshot(s *Server, seq int64) wire.Snapshot {
 	if s.cfg.ForgeLimits != nil {
 		snap.ForgeLimits = append(snap.ForgeLimits, s.cfg.ForgeLimits()...)
 	}
+	snap.ModelLimits = []wire.ModelLimit{}
+	if s.cfg.ModelLimits != nil {
+		snap.ModelLimits = append(snap.ModelLimits, s.cfg.ModelLimits()...)
+	}
 	return snap
 }
 

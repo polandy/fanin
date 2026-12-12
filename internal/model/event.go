@@ -145,6 +145,9 @@ const (
 	// EventForgeRateLimited records a gate step deferred until a forge rate limit lifts; its detail names the wait
 	// (SCENARIOS GH-35).
 	EventForgeRateLimited EventType = "forge_rate_limited"
+	// EventModelQuotaLimited records a run held or an agent deferred until the model's usage limit lifts; its detail
+	// names the reset (SCENARIOS GH-65).
+	EventModelQuotaLimited EventType = "model_quota_limited"
 	// EventDeployWaiting records why the self-deploy waits; its attr reason is a DeployWait, its detail the
 	// blockers (SCENARIOS DP-9).
 	EventDeployWaiting EventType = "deploy_waiting"
@@ -237,7 +240,7 @@ var AllEventTypes = []EventType{
 	EventPermissionApproved, EventPermissionAsked, EventReviewFinding, EventConfigReloaded, EventReviewResult, EventWorkerDecided,
 	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened, EventCapacityChanged, EventResourceKept,
 	EventDrainStarted, EventActivityCut, EventMilestoneState, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,
-	EventForgeRateLimited, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
+	EventForgeRateLimited, EventModelQuotaLimited, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
 	EventClashDetected, EventFixDuplicate, EventHoldPassed, EventPlanRequeued,
 	EventOwnerIntervened, EventNothingOffTopic, EventDrainEnded, EventRateExceeded, EventForgeOutage,
 	EventSuppressed, EventTaskEdited, EventWorkSaved, EventTriaged,
@@ -295,7 +298,7 @@ var EventClasses = map[EventType]EventClass{
 	EventCapacityChanged: EventClassState, EventResourceKept: EventClassState, EventDrainStarted: EventClassState,
 	EventActivityCut: EventClassState, EventMilestoneState: EventClassState, EventBreakerOpened: EventClassState,
 	EventMergeRetried: EventClassState, EventDeployWaiting: EventClassState,
-	EventForgeRateLimited: EventClassObservation, EventDeployStarted: EventClassState,
+	EventForgeRateLimited: EventClassObservation, EventModelQuotaLimited: EventClassObservation, EventDeployStarted: EventClassState,
 	EventDeployFailed: EventClassState, EventDeployed: EventClassState, EventSlotWaitStarted: EventClassState,
 	EventQueueWaiting: EventClassObservation, EventClashDetected: EventClassState, EventFixDuplicate: EventClassState,
 	EventHoldPassed: EventClassState, EventPlanRequeued: EventClassState, EventOwnerIntervened: EventClassState,

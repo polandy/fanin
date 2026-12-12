@@ -154,6 +154,8 @@ func Write(ctx context.Context, w *bytes.Buffer, src Source, opts ...Option) err
 	loopGauge(w, "fanin_tasks_without_driver", "Open tasks the last reconciliation pass found without a driver.", int64(o.loop.NoDriver()))
 	loopGauge(w, "fanin_oldest_gate_episode_seconds", "Age of the oldest open gate episode.", o.age())
 	loopGauge(w, "fanin_stalled_projects", "Projects with ready tasks, no worker and no event for loop_stall_after.", int64(o.loop.Stalled()))
+	fmt.Fprintf(w, "# HELP fanin_model_quota_limited_total Model quota backoffs opened on a usage-limit notice.\n"+
+		"# TYPE fanin_model_quota_limited_total counter\nfanin_model_quota_limited_total %d\n", o.loop.QuotaLimits())
 	fmt.Fprintf(w, "# HELP fanin_stall_alarms_total Stalled project loops raised to the owner.\n"+
 		"# TYPE fanin_stall_alarms_total counter\nfanin_stall_alarms_total %d\n", o.loop.StallAlarms())
 	fmt.Fprint(w, "# HELP fanin_reconcile_loops_total Reconcile repairs that kept failing and went to the owner, per reason.\n"+

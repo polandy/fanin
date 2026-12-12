@@ -159,6 +159,9 @@ func (s *Scheduler) reconcile(ctx context.Context, id model.TaskID) error {
 	}
 	for _, r := range runs {
 		s.unwatch(r.ID)
+		delete(s.quota.since, r.ID)
+		delete(s.quota.owed, r.ID)
+		delete(s.quota.wall, r.ID)
 	}
 	delete(s.gates, id)
 	if task.State.Terminal() {
@@ -228,6 +231,14 @@ func (s *Scheduler) fire(ctx context.Context, p config.Project, t store.Timer) e
 		return s.rearm(ctx, t, time.Time{}, nil)
 	}
 	run := runs[len(runs)-1]
+	if until, active := s.quotaUntil(); active && t.Kind != TimerAwait {
+		if err := s.holdRun(ctx, p, run, "", until); err != nil {
+			return err
+		}
+	}
+	if held, err := s.quotaHeldTimer(ctx, p, t, run); err != nil || held {
+		return err
+	}
 	if t.Kind == TimerAwait {
 		w := s.watched[run.ID]
 		if w != nil && !w.seen {

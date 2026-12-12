@@ -75,6 +75,8 @@ func (s *Scheduler) firerOf(kind string) func(context.Context, config.Project, s
 		return s.fireForgeOutage
 	case TimerSpawnRetry:
 		return s.fireSpawnRetry
+	case TimerQuotaResume:
+		return s.fireQuotaResume
 	}
 	return s.fire
 }
