@@ -331,7 +331,7 @@ func TestSpawnHeldBranch(t *testing.T) {
 	const hint = "fix: earlier work"
 	continued := model.Task{ID: "alpha-8", Title: "finish it", Prompt: "finish the old PR", OwnerTask: true,
 		Branch: "fix/3-earlier-work", PR: 41}
-	for _, state := range []model.TaskState{model.TaskDone, model.TaskCanceled} {
+	for _, state := range []model.TaskState{model.TaskDone, model.TaskCanceled, model.TaskFailed} {
 		t.Run("SP-19_a_worktree_left_by_a_"+string(state)+"_task_is_released_and_the_spawn_goes_on", func(t *testing.T) {
 			h := newHarness(t, testConfig())
 			h.wt.held = h.seedEarlier(state, hint)
@@ -369,7 +369,7 @@ func TestSpawnHeldBranch(t *testing.T) {
 			}
 		})
 	}
-	for _, state := range []model.TaskState{model.TaskPaused, model.TaskFailed} {
+	for _, state := range []model.TaskState{model.TaskPaused, model.TaskRunning} {
 		t.Run("SP-19_a_worktree_of_a_"+string(state)+"_task_is_never_released", func(t *testing.T) {
 			h := newHarness(t, testConfig())
 			h.wt.held = h.seedEarlier(state, hint)
@@ -378,6 +378,9 @@ func TestSpawnHeldBranch(t *testing.T) {
 			h.until(h.taskIn("alpha-8", model.TaskFailed))
 			if got := h.wt.releasedTrees(); len(got) != 0 {
 				t.Errorf("released = %v, want none", got)
+			}
+			if got := h.events("alpha-8", model.EventTaskState); !strings.Contains(got[len(got)-1], "alpha-3") {
+				t.Errorf("task detail = %q, want it to name the holder task alpha-3", got[len(got)-1])
 			}
 		})
 	}

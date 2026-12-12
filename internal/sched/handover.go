@@ -323,16 +323,20 @@ func (s *Scheduler) prepareTree(ctx context.Context, p config.Project, spec runt
 	return nil
 }
 
-// releaseHeld frees a branch held by the worktree of another done or canceled task of p; a holder that is live,
-// failed (it may be requeued) or no task's keeps heldErr (SCENARIOS SP-19).
+// releaseHeld frees a branch held by the worktree of another done, canceled or failed task of p; a live holder or no
+// task's keeps heldErr (SCENARIOS SP-19).
 func (s *Scheduler) releaseHeld(ctx context.Context, p config.Project, spec runtime.RunSpec,
 	held *worktree.HeldError, heldErr error) (bool, error) {
 	holder, err := s.holderOf(ctx, p, spec.TaskID, held.Holder)
 	if err != nil {
 		return false, err
 	}
-	if holder.ID == "" || (holder.State != model.TaskDone && holder.State != model.TaskCanceled) {
+	switch {
+	case holder.ID == "":
 		return false, heldErr
+	case holder.State != model.TaskDone && holder.State != model.TaskCanceled && holder.State != model.TaskFailed:
+		return false, fmt.Errorf("%w; task %s (%s) still owns that worktree: finish, cancel or fail it first", heldErr,
+			holder.ID, holder.State)
 	}
 	if err := s.d.Worktrees.Release(ctx, p, held.Holder, held.Branch); err != nil {
 		return false, fmt.Errorf("sched: release worktree %s of %s task %s for branch %s: %w", held.Holder,
