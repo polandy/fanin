@@ -366,3 +366,16 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Given: a config with a timing violation (CH-43).
 - Then: `fanin config validate` prints each violation and exits non-zero; the warnings of CH-12 stay warnings.
 - Source: owner task fanin-504. Test: `cmd/fanin/cmd_config_test.go`. Mark: CHANGES (new).
+
+**CH-45**
+- Given: a series in `clash_gapless` (default `migrations/(\d{4})_`, which the store checks for gaps), two open PRs
+  that add the same number in it, and the later PR's task, working or reported.
+- Then: the later task does not renumber past an unmerged PR. fanind records one `clash_detected` event and one
+  `merge_held` event (`clash wait: renumbering <slot> waits for PR #<n> of task <id> to merge or close`), tells the
+  worker nothing, asks no owner question, and posts `fanin/clash` failure as in CH-37. When every earlier open PR of
+  the series has merged, closed or failed, fanind appends `clash_detected` (`clash wait over: ...`) and tells the task
+  `merge main and renumber to <main's next number>` as in CH-35 or CH-36 (no note when its number is free). Waiting
+  tasks go in PR-open order: a PR waits for every earlier open PR that adds to the series, a waiting one included. A
+  series outside `clash_gapless` keeps CH-32: the later PR renumbers at once to the next free number.
+- Source: owner task fanin-826 (fanin-536 / PR #527 renumbered past PR #519 to a number the store refuses).
+  Test: `internal/sched/clash_test.go`. Mark: CHANGES (new).
