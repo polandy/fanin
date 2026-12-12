@@ -147,14 +147,13 @@ type GateVerdict struct {
 
 // Budget is the usage of one run.
 type Budget struct {
-	FixRounds    int   `json:"fix_rounds"`
-	ReviewNudges int   `json:"review_nudges"`
-	Stalls       int   `json:"stalls"`
-	InputTokens  int64 `json:"input_tokens"`
-	OutputTokens int64 `json:"output_tokens"`
-	TotalTokens  int64 `json:"total_tokens"`
-	// Effort is the reasoning effort the run was raised to, empty before the step.
-	Effort string `json:"effort,omitempty"`
+	FixRounds    int    `json:"fix_rounds"`
+	ReviewNudges int    `json:"review_nudges"`
+	Stalls       int    `json:"stalls"`
+	InputTokens  int64  `json:"input_tokens"`
+	OutputTokens int64  `json:"output_tokens"`
+	TotalTokens  int64  `json:"total_tokens"`
+	Effort       string `json:"effort,omitempty"` // raised reasoning effort, empty before the step
 }
 
 // Result is the last report of a run.
