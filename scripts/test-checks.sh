@@ -60,7 +60,7 @@ expect error "ratchet errors on a missing baseline" scripts/check-ratchet.sh "$t
 mkdir -p "$tmp/union"
 printf '# header\n# header\nA-1\treason\nA-2\treason\n' > "$tmp/union/good.txt"
 printf 'A-1\treason\nA-2\treason\nA-1\treason\n' > "$tmp/union/dup.txt"
-printf '# Areas\n\n- [`PK`](a.md): 1\n- [`SP`](b.md): 2\n\n- [`PK`](a.md): 1\n' > "$tmp/union/dup.md"
+printf '# Areas\n\n- [PK](a.md): 1\n- [SP](b.md): 2\n\n- [PK](a.md): 1\n' > "$tmp/union/dup.md"
 expect pass "union-lists accepts unique entries and repeated comments" scripts/check-union-lists.sh "$tmp/union/good.txt"
 expect fail "union-lists rejects a duplicated entry line" scripts/check-union-lists.sh "$tmp/union/dup.txt"
 expect fail "union-lists rejects a duplicated list item in a markdown file" scripts/check-union-lists.sh "$tmp/union/dup.md"
