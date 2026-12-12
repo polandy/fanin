@@ -182,14 +182,15 @@ Then, in the background:
 3. `WorkerRuntime.Start` starts the worker there.
 
 A task with `branch` continues that pushed branch (SP-17): its tree has the usual path but `Adopt` set, so `Prepare`
-checks out `origin/<branch>` (after `ls-remote` proves it exists) instead of branching from the base.
+checks out `origin/<branch>` (after `ls-remote` proves it exists) instead of branching from the base. A local branch
+without a worktree that equals `origin/<branch>` is checked out at the path as is; a diverging one is `ErrBranchExists`.
 
 When another worktree has the branch checked out, `Prepare` returns `*worktree.HeldError` (an `ErrInUse`) naming
 that holder (SP-19). The scheduler looks for the task of the project, other than the spawning one, with a run whose
-worktree is the holder. Only a `done` or `canceled` holder is released: `Worktrees.Release` refuses a dirty tree
+worktree is the holder. Only a `done`, `canceled` or `failed` holder is released: `Worktrees.Release` refuses a dirty tree
 (`ErrDirty`) or one whose `HEAD` `origin/<branch>` lacks after a fetch (`ErrUnpushed`), else removes the tree and
-deletes the local branch, and `Prepare` runs once more. A `failed` holder may be requeued and keeps its tree, as do
-a live one and a path no task has; the spawn then fails on the original `ErrInUse`. A refused release, a git failure
+deletes the local branch, and `Prepare` runs once more. A live holder keeps its tree, as does a path no task has; the spawn then fails on the original `ErrInUse`, naming
+the holder task and its state. A refused release, a git failure
 or an unreadable store fails the spawn with that cause.
 
 The worktree is `<dir>/<repo>-<slug>` on branch `<type>/<slug>`. `<dir>` is the project's `worktree_dir`, else the
