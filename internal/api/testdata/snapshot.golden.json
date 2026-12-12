@@ -628,7 +628,8 @@
       "forge_outage",
       "event_suppressed",
       "task_edited",
-      "work_saved"
+      "work_saved",
+      "triaged"
     ],
     "refresh_types": [
       "task_created",
@@ -713,7 +714,8 @@
       "forge_outage",
       "event_suppressed",
       "task_edited",
-      "work_saved"
+      "work_saved",
+      "triaged"
     ]
   },
   "last_seq": 13
