@@ -12,6 +12,7 @@ const (
 	lineGate  = "github"
 	lineReady = "ready #7: ok"
 	lineFrom  = "working"
+	lineRepo  = "o/r"
 )
 
 const lineHead = "0123456789abcdef0123456789abcdef01234567"
@@ -28,7 +29,7 @@ func verdictEvent(t *testing.T, v model.GateVerdict) model.Event {
 // TestGateVerdictAttrs: a gate_verdict keeps its fields in attrs and only the summary in detail (SCENARIOS EA-15).
 func TestGateVerdictAttrs(t *testing.T) {
 	t.Run("EA-15_a_new_verdict_round_trips_through_attrs_with_the_summary_as_detail", func(t *testing.T) {
-		v := model.GateVerdict{Gate: lineGate, State: model.VerdictRed, PR: 42, Repo: "o/r", Head: lineHead,
+		v := model.GateVerdict{Gate: lineGate, State: model.VerdictRed, PR: 42, Repo: lineRepo, Head: lineHead,
 			Red: []string{"build", "lint"}, Cause: "build:step", Reason: model.ReasonCIRed, Repeat: true,
 			Summary: "CI red: build, lint", Reviewer: "fanin/review", At: verdictAt}
 		ev := verdictEvent(t, v)
@@ -43,7 +44,7 @@ func TestGateVerdictAttrs(t *testing.T) {
 			t.Fatalf("GateVerdictOf: %v", err)
 		}
 		if got.Line() != v.Line() || got.Head != v.Head || got.Cause != v.Cause || !got.Repeat ||
-			strings.Join(got.Red, ",") != "build,lint" || got.Repo != "o/r" || got.Reviewer != v.Reviewer ||
+			strings.Join(got.Red, ",") != "build,lint" || got.Repo != lineRepo || got.Reviewer != v.Reviewer ||
 			got.Reason != v.Reason || got.Gate != lineGate || !got.At.Equal(v.At) {
 			t.Errorf("GateVerdictOf = %+v, want %+v", got, v)
 		}
