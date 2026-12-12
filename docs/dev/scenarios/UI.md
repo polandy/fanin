@@ -372,7 +372,9 @@
   `review_open` (summary has "review: not ready" or "no review for head", "review has no verdict"; reason "Review not ready yet: the reviewer
   or the worker continues"), `conflict` ("CONFLICTING"; "Merge conflict: the worker rebases") `ci_red` (summary has
   "failed: "; "CI red: the worker fixes it") or `gate_red` (anything else, e.g. a timeout; "Gate red: the worker looks
-  into it"); none is the owner's. One label table (`Pipeline.RED_KINDS`) gives the pill
+  into it"); none is the owner's. The verdict carries its gate `reason` (`ci_red`, `conflict`, `review_not_ready`,
+  else `gate_red`, so a closed PR or a wrong base is never CI red); only a verdict recorded without a reason is read
+  by its summary (`TestUIR13RedGateKindFromReason`). One label table (`Pipeline.RED_KINDS`) gives the pill
   "review open", "conflict" or "CI red" on the node, the Now row and the task page; only the checks-failure task shows
   "CI red", and a pill never cuts in a commit hash (UI-R13 tests: `attention_test.go` `TestUIR13RedGateKind`,
   `scripts/render/pipeline.test.js`, `redgate.test.js`, `now.test.js`, `taskpage.test.js`).
