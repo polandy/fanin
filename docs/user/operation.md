@@ -362,12 +362,17 @@ scheduler's rules are in the model and sched specs of the fanin repository.
   it reported the same test red outside its diff twice. Read the reason in `fanin status`, fix the cause, then
   `fanin task resume <task>`. A task paused on a test red outside its diff resumes on its own once the fix task
   of that test merges. A PR red only on the checks a ci hold names is paused on that hold
-  (`parked on ci hold …`) without a fix round; when the hold lifts its worker gates the PR again, or, if the worker
+  (`parked on ci hold …`) without a fix round and without a question to you; when the hold lifts its worker gates the PR again, or, if the worker
   is gone, the task is queued again.
 - `needs_owner`: the task waits for an answer from you. This is also where `blocked <agent>: <text>` lands, when a
   worker reports `blocked` with `needs_decision` or `needs_secret`, a PR is closed, or a gate times out. Answer it
   and the task goes on or ends. A test red outside the worker's diff asks nothing: the PR is opened, the test is
   recorded, and its second naming queues a high-priority task `fix(test): red outside the diff: <test>`.
+  A run whose fix rounds keep its PR red is first triaged by a short read-only picker-model run: a wrong or vague
+  task text (`triage brief: …`) or a broken environment (`triage environment: …`) lands here with the diagnosis,
+  the failing step and the fix it recommends; fix the cause, then answer `resume`. A flaky CI red is rerun once,
+  and the run is rolled over as before only when the model could not do the task (`triage capability`) or the
+  triage gave no answer. The task's `triage` field in the API names the latest class.
 - `failed`: the run ended in an error, such as a nudge that could not be delivered. The reason is on the task;
   fix the cause, then `fanin task resume <task>`.
 - `canceled`: you ended the task with `fanin task cancel`. This is terminal.

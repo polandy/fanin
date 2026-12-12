@@ -84,7 +84,8 @@
     "forge_outage",
     "event_suppressed",
     "task_edited",
-    "work_saved"
+    "work_saved",
+    "triaged"
   ],
   "heartbeat_event": "heartbeat",
   "heartbeat_ms": 25000,
@@ -171,6 +172,7 @@
     "forge_outage",
     "event_suppressed",
     "task_edited",
-    "work_saved"
+    "work_saved",
+    "triaged"
   ]
 }

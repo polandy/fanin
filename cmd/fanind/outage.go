@@ -45,3 +45,34 @@ func (f *forges) Rerun(ctx context.Context, p config.Project, head string) ([]in
 	}
 	return st.StartupFailed, nil
 }
+
+// RerunFailed reruns the failed jobs of the failed runs on head of p's repo and returns their ids; a head without a
+// failed run is an error, so a flaky triage never counts a rerun that did not happen (SCENARIOS TR-3).
+func (f *forges) RerunFailed(ctx context.Context, p config.Project, head string) ([]int64, error) {
+	client, _, err := f.res.For(p.Name)
+	if err != nil {
+		return nil, err
+	}
+	rr, ok := client.(forge.RunReader)
+	re, canRerun := client.(forge.FailedRerunner)
+	if !ok || !canRerun {
+		return nil, fmt.Errorf("%w: forge %q of %s cannot rerun failed jobs", forge.ErrInvalidRequest, p.Forge, p.Name)
+	}
+	repo, err := f.repo(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	st, err := rr.Runs(ctx, repo, head)
+	if err != nil {
+		return nil, err
+	}
+	if len(st.Failed) == 0 {
+		return nil, fmt.Errorf("%w: no failed run on %s in %s to rerun", forge.ErrNotFound, head, repo)
+	}
+	for _, id := range st.Failed {
+		if err := re.RerunFailed(ctx, repo, id); err != nil {
+			return nil, err
+		}
+	}
+	return st.Failed, nil
+}

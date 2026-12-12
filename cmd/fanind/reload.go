@@ -90,3 +90,11 @@ func prometheusOn(src config.Source) func() bool {
 func placementOf(src config.Source) func() []api.ProjectPlacement {
 	return func() []api.ProjectPlacement { return placement(src.Current()) }
 }
+
+// queuesOf is the API's queue source: the scheduler's published queues, nil without a scheduler.
+func queuesOf(s *sched.Scheduler) func() []model.ProjectQueue {
+	if s == nil {
+		return nil
+	}
+	return s.Queues
+}

@@ -24,6 +24,11 @@
             "type": "array", "minItems": 1, "uniqueItems": true,
             "items": {"type": "string", "minLength": 1}
           },
+          "effort_ladder": {
+            "description": "reasoning levels, low to high; a run's first red gate raises its effort to the second level in the same session",
+            "type": "array", "minItems": 2, "uniqueItems": true,
+            "items": {"type": "string", "minLength": 1}
+          },
           "default_model": {"description": "model when neither owner, project nor picker names one", "type": "string", "minLength": 1}
         },
         "dependentRequired": {"default_model": ["models"], "opt_in_models": ["models"]}

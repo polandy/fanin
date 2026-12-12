@@ -481,6 +481,8 @@ test outside them, the red is the PR's own and the normal fix round runs; an unr
 `holdPark` records, per check, a suspect test `check:<name>` fixed by the hold's fix task and a suspect wait, and
 pauses the task with `parked on ci hold <id> until fix <task> merges or the base is green: red only on <checks>`.
 Its timers disarm; the run stays `reported` and the worker stays open, so the park spends no budget.
+No stuck question is asked about such a task (GH-72): the hold names its lift. `fanin hold fix <id> <task>` moves the
+waits to the new fix task and rewrites the parked message to name it (GH-73).
 
 When the hold is lifted (`hold_lifted`, by the fix merge or a green base) or its fix task merges, `resumeFixWaiters`
 drops every wait on the fix's keys and moves each still paused waiter on once: a waiter whose latest run reported
@@ -583,7 +585,9 @@ text when a review is among them and the failed CI log's digest when CI is. It c
 The gate names the cause of a RED (`gate.Result.Cause`). A nudge moves the run back to `working` and the task to
 `running` with the verdict as detail, arms the stall and timeout timers again and sends the gate's reasons as
 `HINT`. A fix round past `fix_rounds_per_run` hands the run over, or pauses the task once `max_runs_per_task` runs
-are used (see Budgets). A paused review reads `paused <agent>: #<n> RED <reasons>; review nudges
+are used (see Budgets). With an `effort_ladder` on the worker kind, the run's first red first sends `/effort <ladder[1]>`
+to the warm session (a `worker_nudged` event `kind=effort`, ledger label `fix-N/<level>`, AW-58); a red after that hands the run
+over at once. A paused review reads `paused <agent>: #<n> RED <reasons>; review nudges
 spent: 3 of 3`; a conflict pauses only through the spent fix budget.
 
 A review nudge opens with one checklist of every open blocking blocker (must-fix, critical, description) of the PR's
@@ -611,6 +615,27 @@ task's last `RunawayRepeats` (2) runs: the first worker question of a run (`tool
 `runaway: ...` and the owner gets one stuck question naming the lead with `cancel` and `redirect` (free text, required).
 A redirect queues the task with the text as its `task_resumed` reason, which the next handover carries; runs up to the
 one the question names no longer count.
+
+### Failure triage
+
+Failure triage (TR-1 to TR-6; idea adopted from herdr-spec-kit's triage skill): a CI or verify red that would end in
+a failure handover (the run used `DiagnosisAfterFixRounds` fix rounds, its next fix round spends
+`fix_rounds_per_run`, or its red cause repeats as in GH-33) first gets one triage of the run, when `Deps.Triage` is
+set. The triage is a headless run (`internal/triage`) on the picker model (`roles.picker.model`, else
+`picker.model`) in the project directory, read-only (`Read`, `Glob`, `Grep`), capped at `triage.MaxTurns` (8) turns
+and `triage.DefaultTimeout` (5 min), under a `triage` lease. Its prompt carries the task text, the red and the red
+cause key (failing step and first error). Its last line must be `TRIAGE <class>: <diagnosis>`; its tokens are fix
+usage labelled `triage`. While it runs, a red of the task waits for it; a run is triaged once.
+
+| Class | What follows |
+|---|---|
+| `brief`, `environment` | No new run: `needs_owner` with `blocked <agent>: triage <class>: <diagnosis>; evidence: <cause>; recommended: <fix>, then resume`; the stuck question recommends `resume`. |
+| `flaky` | `CIReruns.RerunFailed` reruns the failed jobs of the head's failed workflow runs once, off the loop, and the gate reads again after `TriageRerunWait` (1 min). A green rerun is a flake mark of the CI statistics (`fanin_ci_flakes_total`). A red on the same head records `capability` and takes today's path. A verify red, no rerunner or a refused rerun is `capability`. |
+| `capability` | Today's path (diagnosis run, breaker, fix nudge or `fix_budget` rollover). A handover of the run carries `Triage (capability): <diagnosis>` as an open item, and its reason starts with `triage capability: `. The breaker then compares the red with the one before the triaged head, as without the triage. |
+| `failed` | A failed or timed-out run, junk, an unknown class or a lease an earlier fanind left: today's path, unchanged. Never a pass. |
+
+Each outcome appends a `triaged` event of the run with the class in `triage_class`, the red head in `head` and the
+diagnosis as detail; the snapshot's and task read's `task.triage` is the latest class.
 
 A ready PR waits gating for the owner's go. A red re-gate under the merge (see Merge) takes the same nudges; the
 go stands, so a ready PR after the fix merges without a new go; a conflict there is CF-3. A re-gate that finds a
@@ -934,7 +959,7 @@ hold whose PR is `MERGED` or `CLOSED`. A failed read is logged (`ReleaseUnreadLo
 disarms once no release hold stands. A fanind merge lifts the hold of its PR at once (`laneMerged`,
 `releaseMerged`). Every lift goes through hold_lifted, so `retryHeld` restarts the held merges with a re-gate.
 
-## Clashes (CH-30 to CH-37, CH-45)
+## Clashes (CH-30 to CH-37, CH-45, CH-46)
 
 Parallel tasks of one project must not add the same path or the same number of a numbered series (`clash_series`,
 default `adr/(\d{4})-` and `migrations/(\d{4})_`; see [config](config.md)). `internal/clash` is the pure check; `ClashChecks` (`Deps.Clashes`,
@@ -967,6 +992,14 @@ reason and without an owner question; `clashBackstop` still posts `fanin/clash` 
 `merge_held` of the task is a clash wait with no `clash_detected` `ClashResumedDetail` after it). A task with no earlier
 open PR left in its series gets that event and, when its number is not main's next free one, the note
 `merge main and renumber to <n>` through the CH-35 and CH-36 delivery.
+
+### Resumed clash (CH-46)
+
+`recordClash` stores the note in the `clash_detected` event (`note` attr); `continuation` lists the latest one as an
+open item of the resumed run's handover. `clashHold` sits in front of the gate for `done_pr` (PR and analysis shapes)
+and `pushed`: for a task with a recorded clash it reads `clashRead` in the background and, while the PR still yields,
+sets the run working and sends `nudge-clash` (`ClashNudges` at most, then `clashNudgeText` hands over). Otherwise
+`release` runs the original path.
 
 ## Resume and release (OA-11, OA-12)
 
@@ -1262,10 +1295,10 @@ Why leases and a level-triggered pass: [ADR-0016](../adr/0016-activity-leases-an
 
 Every background activity holds a row in the store's `leases` table while it runs, one per task and kind:
 `gate_read` (a gate turn), `review` (fanin's review run), `pre_go` (the pre-go check), `pick` (the picker), `plan`
-(a plan run) and `merge` (a merge with its hook). There is no in-memory flag for a review, pre-go check or merge in
+(a plan run), `merge` (a merge with its hook) and `triage` (a failure triage, TR-1). There is no in-memory flag for a review, pre-go check or merge in
 flight; the lease is the flag, and a second activity of the same kind waits for it to end. A lease expires after
 the activity's own limit plus `LeaseSlack` (10 min): the review timeout (`review_timeout`, default 30 min),
-`hook.PreGoTimeout`, `pick.DefaultTimeout`, `plan.DefaultTimeout`, the merge's `merge.lock_wait` plus its
+`hook.PreGoTimeout`, `pick.DefaultTimeout`, `plan.DefaultTimeout`, `triage.DefaultTimeout`, the merge's `merge.lock_wait` plus its
 `post_merge_hook_timeout` (default 30 min), and `LeaseSlack` alone for a gate read.
 
 The activity runs under a ctx that ends with its lease. When it returns, the loop ends the lease by its token

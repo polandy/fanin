@@ -200,19 +200,20 @@ func TestClashNumber(t *testing.T) {
 		}
 	})
 
-	t.Run("CH-34_a_clash_seen_again_is_one_event_and_one_note", func(t *testing.T) {
+	t.Run("CH-34_CH-46_a_clash_seen_again_is_one_event_and_a_repeat_report_gets_one_more_note", func(t *testing.T) {
 		fc := newFakeClashes()
 		r, _, second := lateRig(t, fc, true, [2]string{adrEarly, adrLater})
 		r.until(r.told(second.Worker.Agent, "0008"))
 		before := fc.readCount(prNumber)
 		r.report(second, model.Result{Kind: model.ResultDonePR, PR: prSecond})
 		r.until(func() bool { return fc.readCount(prNumber) > before })
+		r.until(func() bool { return len(r.rt.sent(second.Worker.Agent)) == 2 })
 		r.quiet()
 		if got := r.events("a2", model.EventClashDetected); len(got) != 1 {
 			t.Errorf("clash events = %q, want one for the pair and slot", got)
 		}
-		if got := r.rt.sent(second.Worker.Agent); len(got) != 1 {
-			t.Errorf("notes = %d, want one", len(got))
+		if got := r.rt.sent(second.Worker.Agent); len(got) != 2 {
+			t.Errorf("notes = %d, want the first and the one for the repeat report", len(got))
 		}
 	})
 }
@@ -380,6 +381,21 @@ func TestClashResumeOf(t *testing.T) {
 	})
 }
 
+func TestClashScanUnreadable(t *testing.T) {
+	t.Run("CH-31_an_unreadable_listing_is_logged_and_tells_nobody", func(t *testing.T) {
+		fc := newFakeClashes()
+		r, runs := clashRig(t, fc)
+		fc.mu.Lock()
+		fc.fail = errors.New("forge down")
+		fc.mu.Unlock()
+		r.onLoop(func(ctx context.Context) { r.s.clashScan(ctx, r.alpha(), runs[0], prNumber, true) })
+		r.until(r.logged("clash check failed"))
+		if got := r.rt.sent(runs[1].Worker.Agent); len(got) != 0 {
+			t.Errorf("notes = %q, want none", got)
+		}
+	})
+}
+
 func TestClashResumeUnreadable(t *testing.T) {
 	t.Run("CH-45_an_unreadable_listing_is_logged_and_resumes_nothing", func(t *testing.T) {
 		fc := newFakeClashes(migBase)
@@ -523,6 +539,28 @@ func TestClashParkWriteFails(t *testing.T) {
 		}
 		if got := r.events("a2", model.EventMergeHeld); len(got) != 0 {
 			t.Errorf("merge_held events = %q, want none", got)
+		}
+	})
+}
+
+func TestClashParkTwice(t *testing.T) {
+	t.Run("CH-45_a_task_already_parked_appends_no_second_park_event", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		r.clashes = newFakeClashes()
+		r.start()
+		r.quiet()
+		park := model.Event{Type: model.EventMergeHeld, Detail: fmt.Sprintf(ClashWaitDetail, "x") + "PR #42"}
+		var err error
+		before := r.marker()
+		r.onLoop(func(ctx context.Context) {
+			err = r.s.clashPark(ctx, r.alpha(), "a2", clashNote{}, []model.Event{park})
+		})
+		r.quiet()
+		if err != nil {
+			t.Errorf("clashPark of a parked task = %v, want nil", err)
+		}
+		if got := r.marker(); got != before+2 {
+			t.Errorf("event seq after the parked call = %d, want %d: only the two markers, no park event", got, before+2)
 		}
 	})
 }

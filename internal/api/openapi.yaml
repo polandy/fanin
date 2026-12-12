@@ -130,6 +130,22 @@ paths:
           $ref: '#/components/responses/Error400'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/queue:
+    get:
+      summary: Each project's queue in pick order
+      description: >-
+        Per project the queued tasks in the order the scheduler's picker tries them (fix lane, priority, open PR, milestone, owner task, overlap with an active PR, rank, id), each with its 1-based position and why it waits: blocked by a task, slots full, project paused, held, or waiting for the owner's answer. A task that waits on an after has position 0 and follows the ready ones. Published by the scheduler's own pass, so the view cannot disagree with it (SCENARIOS CH-47).
+      operationId: get_queue
+      x-fanin-auth: read
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueView'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/questions:
     get:
       summary: Open owner questions
@@ -3033,6 +3049,9 @@ components:
           type: integer
         total_tokens:
           type: integer
+        effort:
+          type: string
+          description: 'Effort is the reasoning effort the run was raised to, empty before the step (SCENARIOS AW-58).'
     PauseRequest:
       type: object
       description: >-
@@ -3189,6 +3208,20 @@ components:
         until:
           type: string
           format: date-time
+    ForgeLinks:
+      type: object
+      description: >-
+        ForgeLinks are the URL prefixes of one repository on its forge; a reference's URL is the prefix plus the PR number, commit SHA, branch name or CI run id (SCENARIOS UI-29).
+      required: [pr, commit, branch, run]
+      properties:
+        pr:
+          type: string
+        commit:
+          type: string
+        branch:
+          type: string
+        run:
+          type: string
     ModelLimit:
       type: object
       description: >-
@@ -4141,9 +4174,20 @@ components:
         gate_verdict:
           $ref: '#/components/schemas/GateVerdict'
           description: 'GateVerdict is the task''s latest gate verdict; nil when the gate has not answered (SCENARIOS UI-11).'
+        triage:
+          type: string
+          description: 'Triage is the class of the task''s latest failure triage; empty before one (SCENARIOS TR-6).'
         pr_url:
           type: string
           description: 'PRURL links the verdict''s PR on its forge; empty when the forge has no base URL.'
+        forge_links:
+          $ref: '#/components/schemas/ForgeLinks'
+          description: 'ForgeLinks are the URL bases of the project''s forge for this task''s PR, commits, branch and CI runs; set only by the task read and only when the forge has a URL (SCENARIOS UI-29).'
+        known_shas:
+          type: array
+          items:
+            type: string
+          description: 'KnownSHAs are the commits the task''s gate verdicts name, oldest first; set only by the task read.'
         result_url:
           type: string
           description: 'ResultURL is the route that serves the task''s result file; empty when the task has none (SCENARIOS AF-1).'
@@ -5048,6 +5092,72 @@ components:
           description: 'The same two sums over the parents whose head did not change after the green verdict.'
         unchanged_uncovered_seconds:
           type: integer
+    QueueView:
+      type: object
+      description: >-
+        QueueView is the answer of GET /api/v1/queue: each project's queued tasks as the scheduler's picker orders them.
+      required: [projects]
+      properties:
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectQueue'
+    ProjectQueue:
+      type: object
+      required: [project, paused, slots, max_parallel, entries]
+      properties:
+        project:
+          type: string
+        paused:
+          type: boolean
+        slots:
+          type: integer
+        max_parallel:
+          type: integer
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/QueueEntry'
+    QueueEntry:
+      type: object
+      required: [id, title, priority, rank, position]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        priority:
+          type: string
+        rank:
+          type: integer
+          format: int64
+        fix_lane:
+          type: boolean
+        position:
+          type: integer
+          description: 1-based pick position among the ready tasks; 0 for a task that waits on an after.
+        overlap:
+          type: boolean
+        after:
+          type: array
+          items:
+            type: string
+        wait:
+          $ref: '#/components/schemas/QueueWait'
+    QueueWait:
+      type: object
+      required: [kind, class, short, text]
+      properties:
+        kind:
+          type: string
+        class:
+          type: string
+        blocked_by:
+          type: string
+        short:
+          type: string
+        text:
+          type: string
     StatsAfterWindows:
       type: object
       description: >-

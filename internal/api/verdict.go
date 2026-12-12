@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -19,19 +20,61 @@ const (
 // PRLinker returns the web link of PR pr in repo of project; empty when the project's forge has no base URL.
 type PRLinker func(project, repo string, pr int) string
 
-// withVerdict sets dto's gate verdict and PR link from the latest gate_verdict event of task t. An unreadable
-// verdict is marked unparsed and logged once; unparsed is then its waiting reason, else empty (SCENARIOS UI-11).
+// ForgeLinker returns the web links of project's repository; repo is the one a gate verdict named, empty when none did.
+// A project without a forge URL gets the zero forge.Links.
+type ForgeLinker func(ctx context.Context, project, repo string) forge.Links
+
+// withForgeLinks sets the forge link bases and the commits of task t from its gate verdicts (SCENARIOS UI-29).
+func (s *Server) withForgeLinks(ctx context.Context, t model.Task, verdicts []model.Event, dto *wire.Task) {
+	if s.cfg.ForgeLinks == nil {
+		return
+	}
+	var repo string
+	for _, e := range verdicts {
+		v, err := model.ParseGateVerdict(e.Detail, e.At)
+		if err != nil {
+			continue
+		}
+		if v.Repo != "" {
+			repo = v.Repo
+		}
+		if v.Head != "" && !slices.Contains(dto.KnownSHAs, v.Head) {
+			dto.KnownSHAs = append(dto.KnownSHAs, v.Head)
+		}
+	}
+	l := s.cfg.ForgeLinks(ctx, t.Project, repo)
+	if !l.Valid() {
+		dto.KnownSHAs = nil
+		return
+	}
+	dto.ForgeLinks = &wire.ForgeLinks{PR: l.PRBase(), Commit: l.CommitBase(), Branch: l.BranchBase(), Run: l.RunBase()}
+}
+
+// withVerdict sets dto's triage class (TR-6), gate verdict and PR link from the latest events of task t. An
+// unreadable verdict is marked unparsed and logged once; unparsed is then its waiting reason, else empty (SCENARIOS
+// UI-11).
 func (s *Server) withVerdict(ctx context.Context, t model.Task, dto *wire.Task) (unparsed string, err error) {
 	events, err := s.Source().Events(ctx, t.ID)
 	if err != nil {
 		return "", fmt.Errorf("read events of task %q: %w", t.ID, err)
 	}
+	dto.Triage = latestTriage(events)
 	for _, e := range slices.Backward(events) {
 		if e.Type == model.EventGateVerdict {
 			return s.applyVerdict(ctx, t, dto, e), nil
 		}
 	}
 	return "", nil
+}
+
+// latestTriage is the class of the newest triaged event of events; empty without one (SCENARIOS TR-6).
+func latestTriage(events []model.Event) string {
+	for _, e := range slices.Backward(events) {
+		if e.Type == model.EventTriaged {
+			return e.Attrs[model.AttrTriageClass]
+		}
+	}
+	return ""
 }
 
 // applyVerdict sets the gate verdict e on dto; a verdict that cannot be parsed shows as unparsed and its reason is returned.

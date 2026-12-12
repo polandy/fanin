@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -36,7 +37,9 @@ type Spec struct {
 	AddDirs []string
 	// PermissionMode is claude's --permission-mode; empty keeps claude's default.
 	PermissionMode string
-	Timeout        time.Duration
+	// MaxTurns caps the agentic turns of the run (--max-turns); 0 leaves claude's default.
+	MaxTurns int
+	Timeout  time.Duration
 	// Env entries (KEY=value) are added to the process environment.
 	Env []string
 }
@@ -111,6 +114,9 @@ func (s Spec) validate() error {
 
 func (s Spec) argv() []string {
 	argv := []string{Command, "-p", "--output-format", "json", "--model", s.Model}
+	if s.MaxTurns > 0 {
+		argv = append(argv, "--max-turns", strconv.Itoa(s.MaxTurns))
+	}
 	if s.PermissionMode != "" {
 		argv = append(argv, "--permission-mode", s.PermissionMode)
 	}

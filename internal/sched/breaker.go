@@ -94,7 +94,7 @@ func (s *Scheduler) breaker(ctx context.Context, p config.Project, run model.Run
 	if err != nil {
 		return false, fmt.Errorf("sched: read the events of %s: %w", run.TaskID, err)
 	}
-	if !sameAsLastRed(evs, key, res.Head) {
+	if !sameAsLastRed(triagedRed(evs, run.ID, res.Head), key, res.Head) {
 		return false, nil
 	}
 	opened := slices.ContainsFunc(evs, func(ev model.Event) bool {
