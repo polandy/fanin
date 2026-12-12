@@ -153,15 +153,15 @@ func (c *Client) eventPage(ctx context.Context, after int64, ready func(), fn fu
 		ready()
 	}
 	sc := bufio.NewScanner(resp.Body)
-	page := false
+	page, beat := false, false
 	for sc.Scan() {
 		line := sc.Text()
 		if typ, ok := strings.CutPrefix(line, "event: "); ok {
-			page = typ == wire.EventPageType
+			page, beat = typ == wire.EventPageType, typ == wire.HeartbeatType
 			continue
 		}
 		data, ok := strings.CutPrefix(line, "data: ")
-		if !ok {
+		if !ok || beat {
 			continue
 		}
 		if page {

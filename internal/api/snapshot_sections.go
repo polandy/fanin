@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
@@ -75,7 +76,8 @@ func newSnapshot(s *Server, seq int64) wire.Snapshot {
 		Locks: []wire.Lock{}, Latest: []wire.Event{}, Board: []wire.BoardProject{}, Hosts: []wire.Host{},
 		MergedToday: []wire.MergedTask{}, Tokens: []wire.TokenTotal{}, ProjectInfo: []wire.ProjectInfo{}, LastSeq: seq,
 		Leases: []wire.Lease{}, Milestones: []wire.Milestone{}, WorkerDecisions: []wire.Decision{},
-		Drain: wire.Drain{Draining: s.cfg.Drain.On(), Verifying: s.cfg.Drain.Verifying()},
+		Drain:  wire.Drain{Draining: s.cfg.Drain.On(), Verifying: s.cfg.Drain.Verifying()},
+		Stream: streamInfo(),
 	}
 	snap.ForgeLimits = []wire.ForgeLimit{}
 	if s.cfg.ForgeLimits != nil {
@@ -317,4 +319,20 @@ func (s *Server) hostSection(ctx context.Context, snap *wire.Snapshot, idx taskI
 	}
 	snap.Hosts = s.hostLoad(hostsDTO(hosts), idx.used, s.Clock().Now())
 	return nil
+}
+
+// QuietEventTypes change nothing a client reads the snapshot again for; every other type is a refresh type (AC-19).
+var QuietEventTypes = []model.EventType{model.EventProgress, model.EventTokenUsage}
+
+// streamInfo names the stream's heartbeat, its event types and those that change the snapshot (SCENARIOS AC-19).
+func streamInfo() wire.Stream {
+	out := wire.Stream{HeartbeatMS: KeepAliveEvery.Milliseconds(), HeartbeatEvent: wire.HeartbeatType,
+		EventTypes: make([]string, 0, len(model.AllEventTypes)), RefreshTypes: make([]string, 0, len(model.AllEventTypes))}
+	for _, t := range model.AllEventTypes {
+		out.EventTypes = append(out.EventTypes, string(t))
+		if !slices.Contains(QuietEventTypes, t) {
+			out.RefreshTypes = append(out.RefreshTypes, string(t))
+		}
+	}
+	return out
 }

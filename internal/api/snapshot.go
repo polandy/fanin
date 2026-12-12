@@ -5,9 +5,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
+	"os"
 	"slices"
+	"strconv"
+	"sync"
 	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
@@ -34,35 +39,117 @@ func registerSnapshot(r *Registry) {
 				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
 				return
 			}
-			snap, err := buildSnapshot(s, r, seq, window)
-			if err != nil {
-				s.Logger().ErrorContext(r.Context(), "api: snapshot", "err", err)
-				WriteError(w, http.StatusInternalServerError, wire.CodeInternal,
-					"the store could not be read: "+err.Error())
+			key := snapKey{seq: seq, writes: s.Source().WriteCount(), gen: s.configGeneration(), window: window, live: s.liveState()}
+			entry, ok := s.snap.get(key, s.Clock().Now())
+			if !ok {
+				if entry, err = s.buildEntry(r, key); err != nil {
+					s.Logger().ErrorContext(r.Context(), "api: snapshot", "err", err)
+					WriteError(w, http.StatusInternalServerError, wire.CodeInternal, err.Error())
+					return
+				}
+			}
+			if matchesETag(r, entry.tag) {
+				writeNotModified(w, entry.tag)
 				return
 			}
-			body, err := json.Marshal(snap)
-			if err != nil {
-				WriteError(w, http.StatusInternalServerError, wire.CodeInternal, "encode the snapshot: "+err.Error())
-				return
-			}
-			tag := snapshotETag(body)
-			if matchesETag(r, tag) {
-				writeNotModified(w, tag)
-				return
-			}
-			w.Header().Set("ETag", tag)
+			w.Header().Set("ETag", entry.tag)
 			w.Header().Set("Cache-Control", "no-cache")
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write(append(body, '\n'))
+			_, _ = w.Write(entry.body)
 		})
 	}})
 }
 
-// snapshotETag names the encoded snapshot, so any change a client could see, event or not, changes the tag.
-func snapshotETag(body []byte) string {
+// SnapshotCacheMaxAge bounds how long a built snapshot answers for its event sequence: what changes without an
+// event (drain, limits, hosts, the clock) shows after at most this long (SCENARIOS AC-18).
+const SnapshotCacheMaxAge = 10 * time.Second
+
+// snapKey is what a built snapshot answers for: the last event, the store's write count, the config generation,
+// the done window and the daemon's in-memory state.
+type snapKey struct {
+	seq    int64
+	writes uint64
+	gen    uint64
+	window time.Duration
+	live   string
+}
+
+// snapEntry is one built snapshot: its encoded body, ETag and build time.
+type snapEntry struct {
+	key   snapKey
+	tag   string
+	body  []byte
+	built time.Time
+}
+
+// snapCache holds the last built snapshot, one entry.
+type snapCache struct {
+	mu    sync.Mutex
+	entry *snapEntry
+}
+
+// get is the entry for key while it is younger than SnapshotCacheMaxAge at now.
+func (c *snapCache) get(key snapKey, now time.Time) (snapEntry, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entry == nil || c.entry.key != key || now.Sub(c.entry.built) >= SnapshotCacheMaxAge {
+		return snapEntry{}, false
+	}
+	return *c.entry, true
+}
+
+func (c *snapCache) put(e snapEntry) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.entry = &e
+}
+
+func (s *Server) configGeneration() uint64 {
+	if s.cfg.ConfigGeneration == nil {
+		return 0
+	}
+	return s.cfg.ConfigGeneration()
+}
+
+// liveState is what changes without a store write: the drain, verify runs and forge and model limits from memory,
+// and the self-deploy record file; an unreadable record names its error, so the build reports it.
+func (s *Server) liveState() string {
+	snap := newSnapshot(s, 0)
+	var record []byte
+	if s.cfg.StateDir != "" {
+		var err error
+		if record, err = os.ReadFile(deploy.Path(s.cfg.StateDir)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			record = []byte(err.Error())
+		}
+	}
+	b, err := json.Marshal([]any{snap.Drain, snap.ForgeLimits, snap.ModelLimits, record})
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+// buildEntry builds and encodes the snapshot for key and caches it; a failed build caches nothing.
+func (s *Server) buildEntry(r *http.Request, key snapKey) (snapEntry, error) {
+	now := s.Clock().Now()
+	snap, err := buildSnapshot(s, r, key.seq, key.window)
+	if err != nil {
+		return snapEntry{}, fmt.Errorf("the store could not be read: %w", err)
+	}
+	body, err := json.Marshal(snap)
+	if err != nil {
+		return snapEntry{}, fmt.Errorf("encode the snapshot: %w", err)
+	}
+	e := snapEntry{key: key, tag: snapshotETag(key, body), body: append(body, '\n'), built: now}
+	s.snap.put(e)
+	return e, nil
+}
+
+// snapshotETag names the sequence and config generation the snapshot was built for, and its body, so a change
+// without an event still changes the tag (SCENARIOS AC-18).
+func snapshotETag(key snapKey, body []byte) string {
 	sum := sha256.Sum256(body)
-	return `"` + hex.EncodeToString(sum[:etagBytes]) + `"`
+	return `"` + strconv.FormatInt(key.seq, 10) + "-" + strconv.FormatUint(key.gen, 10) + "-" + hex.EncodeToString(sum[:etagBytes]) + `"`
 }
 
 func buildSnapshot(s *Server, r *http.Request, seq int64, window time.Duration) (wire.Snapshot, error) {

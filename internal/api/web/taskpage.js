@@ -3,7 +3,7 @@ import { pipeNow, pipeStages, pipeTasks, setPipeTasks } from './pipeline-drawer.
 import { renderNeeds } from './pipeline-review.js';
 import { evidencePanel, evidenceRead, verifyStageState } from './evidence.js';
 import { verifyBlock, verifyRead } from './verifytask.js';
-import { API, EVENT_TYPES, RETRY_MS, defaultView, el, needSignIn, newestQuestion, snap, snapIndex, streamStatus, taskLink } from './app.js';
+import { API, RETRY_MS, defaultView, el, needSignIn, newestQuestion, snap, snapIndex, streamStatus, taskLink } from './app.js';
 import { captureState, restoreState } from './shell.js';
 import { editHistory, editPanel } from './taskedit.js';
 // The task page (docs/dev/spec/ui.md "Task page"): one task from GET /api/v1/tasks/{id}, open or done. On a phone a row
@@ -304,7 +304,8 @@ function tpConnect() {
     streamStatus('reconnecting');
     if (es.readyState === EventSource.CLOSED) tpStreamTimer = setTimeout(tpConnect, RETRY_MS[Math.min(tpStreamFailures++, RETRY_MS.length - 1)]);
   };
-  for (const type of EVENT_TYPES) es.addEventListener(type, (m) => tpOnEvent(id, m));
+  // The snapshot names every event type the stream sends (UI-R28).
+  for (const type of snap && snap.stream ? snap.stream.event_types : []) es.addEventListener(type, (m) => tpOnEvent(id, m));
 }
 
 // tpOnEvent appends one streamed event to the page, or re-reads the task when it changes a run.
