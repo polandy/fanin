@@ -374,7 +374,12 @@ type TaskDetail struct {
 	Runs      []Run      `json:"runs"`
 	Questions []Question `json:"questions"`
 	Verdicts  []Event    `json:"verdicts"`
-	Events    []Event    `json:"events"`
+	// Events are the newest DetailEvents events of the task, oldest first (AC-14).
+	Events []Event `json:"events"`
+	// EventsTruncated says older events were left out; GET /api/v1/tasks/{id}/events pages them.
+	EventsTruncated bool `json:"events_truncated,omitempty"`
+	// EventsNextCursor continues the event page after the newest event shown; empty when the task has none.
+	EventsNextCursor string `json:"events_next_cursor,omitempty"`
 	// Edits are the edits of the task before its first run, oldest first, each with the values it replaced (IN-7).
 	Edits []TaskEdit `json:"edits"`
 }
