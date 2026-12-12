@@ -211,10 +211,14 @@ func TestForgeOutage(t *testing.T) {
 		r.f.answerFor(second)
 		run := r.startPR("a2", "")
 		r.report(run, model.Result{Kind: model.ResultDonePR, PR: second.Number})
-		// Each loop step of a2's head read and gate read waits on the clock.
-		for i := 0; i < 10 && !cmp.Equal([]model.OutageStep{model.OutageHeld}, r.outageSteps("a2")); i++ {
-			r.advance(time.Minute)
-		}
+		// Each loop step of a2's head read and gate read waits on the clock: advance it per step until the hold shows.
+		r.until(func() bool {
+			if cmp.Equal([]model.OutageStep{model.OutageHeld}, r.outageSteps("a2")) {
+				return true
+			}
+			r.clk.Advance(time.Minute)
+			return false
+		})
 		if diff := cmp.Diff([]model.OutageStep{model.OutageHeld}, r.outageSteps("a2")); diff != "" {
 			t.Fatalf("outage steps of a2 (-want +got):\n%s", diff)
 		}
