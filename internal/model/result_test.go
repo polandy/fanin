@@ -2,6 +2,7 @@ package model_test
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -9,6 +10,9 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/polandy/fanin/internal/model"
 )
+
+// docA is a plain file a push was refused on.
+const docA = "docs/a.md"
 
 func TestResultNormalize(t *testing.T) {
 	t.Run("AW-2_long_blocked_question_is_one_line_cut_to_400", func(t *testing.T) {
@@ -31,6 +35,12 @@ func TestResultNormalize(t *testing.T) {
 		in := model.Result{Kind: model.ResultNothing, Text: "  no open task \n"}
 		if got := in.Normalize(); got.Text != "no open task" {
 			t.Errorf("got %q", got.Text)
+		}
+	})
+	t.Run("SC-9_widen_paths_trimmed_and_blanks_dropped", func(t *testing.T) {
+		in := model.Result{Kind: model.ResultBlocked, WidenPaths: []string{" docs/a.md\n", "", "  "}}
+		if d := cmp.Diff([]string{docA}, in.Normalize().WidenPaths); d != "" {
+			t.Errorf("widen paths (-want +got):\n%s", d)
 		}
 	})
 	t.Run("branch_capped_too", func(t *testing.T) {
@@ -79,6 +89,12 @@ func TestResultValidate(t *testing.T) {
 			Text: "x"}, false},
 		{"BR-1_test_on_another_reason", model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision,
 			Test: "a_test.go", Text: "x"}, false},
+		{"SC-9_blocked_with_widen_paths", model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision,
+			Text: "push refused", WidenPaths: []string{docA}}, true},
+		{"SC-9_widen_paths_on_another_kind", model.Result{Kind: model.ResultNothing, Text: "x",
+			WidenPaths: []string{docA}}, false},
+		{"SC-9_too_many_widen_paths", model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision,
+			Text: "x", WidenPaths: make([]string, model.MaxWidenPaths+1)}, false},
 		{"unknown_kind", model.Result{Kind: "done"}, false},
 	}
 	for _, tt := range tests {
@@ -122,5 +138,76 @@ func TestCapField(t *testing.T) {
 	}
 	if diff := cmp.Diff(strings.Repeat("x", model.FieldCap), model.CapField(strings.Repeat("x", 1000))); diff != "" {
 		t.Errorf("cap (-want +got):\n%s", diff)
+	}
+}
+
+func TestResultSame(t *testing.T) {
+	a := model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "x",
+		WidenPaths: []string{docA}}
+	b := a
+	b.WidenPaths = []string{"docs/b.md"}
+	if !a.Same(a) {
+		t.Error("a result is not the same as itself")
+	}
+	if a.Same(b) {
+		t.Error("SC-9 results with other widen paths are the same")
+	}
+}
+
+// htmlName is a valid result file name.
+const htmlName = "a.html"
+
+func TestResultFile(t *testing.T) {
+	big := strings.Repeat("x", model.MaxResultFileBytes+1)
+	for _, c := range []struct {
+		name string
+		res  model.Result
+		ok   bool
+	}{
+		{"html", model.Result{Kind: model.ResultFile, File: htmlName, Content: "<p>"}, true},
+		{"markdown", model.Result{Kind: model.ResultFile, File: "a.md", Content: "# a"}, true},
+		{"unknown_extension", model.Result{Kind: model.ResultFile, File: "a.pdf", Content: "x"}, false},
+		{"no_name", model.Result{Kind: model.ResultFile, Content: "x"}, false},
+		{"too_big", model.Result{Kind: model.ResultFile, File: htmlName, Content: big}, false},
+		{"file_on_another_kind", model.Result{Kind: model.ResultNothing, Text: "x", File: htmlName}, false},
+	} {
+		t.Run("AF-1_"+c.name, func(t *testing.T) {
+			if err := c.res.Normalize().Validate(); (err == nil) != c.ok {
+				t.Errorf("Validate = %v, want ok=%v", err, c.ok)
+			}
+		})
+	}
+}
+
+func TestResultAttachments(t *testing.T) {
+	att := func(name string, size int) model.Attachment {
+		return model.Attachment{Name: name, Data: make([]byte, size)}
+	}
+	many := make([]model.Attachment, model.MaxAttachments+1)
+	for i := range many {
+		many[i] = att(fmt.Sprintf("p%d.png", i), 1)
+	}
+	pr := func(a ...model.Attachment) model.Result {
+		return model.Result{Kind: model.ResultDonePR, PR: 1, Attachments: a}
+	}
+	for _, c := range []struct {
+		name string
+		res  model.Result
+		ok   bool
+	}{
+		{"html_and_png", pr(att("mock.html", 3), att("shot.png", 3)), true},
+		{"on_pushed", model.Result{Kind: model.ResultPushed, Branch: "b", Attachments: []model.Attachment{att("a.html", 1)}}, true},
+		{"too_big", pr(att("mock.html", model.MaxResultFileBytes+1)), false},
+		{"too_many", pr(many...), false},
+		{"unknown_extension", pr(att("a.pdf", 1)), false},
+		{"path_in_name", pr(att("../a.html", 1)), false},
+		{"duplicate", pr(att("a.html", 1), att("a.html", 1)), false},
+		{"on_nothing", model.Result{Kind: model.ResultNothing, Text: "x", Attachments: []model.Attachment{att("a.html", 1)}}, false},
+	} {
+		t.Run("AF-5_"+c.name, func(t *testing.T) {
+			if err := c.res.Normalize().Validate(); (err == nil) != c.ok {
+				t.Errorf("Validate = %v, want ok=%v", err, c.ok)
+			}
+		})
 	}
 }

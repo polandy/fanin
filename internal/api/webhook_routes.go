@@ -23,6 +23,7 @@ var webhookStatus = map[intake.Outcome]int{
 	intake.OutcomeDuplicate: http.StatusOK,
 	intake.OutcomeIgnored:   http.StatusOK,
 	intake.OutcomeDeploying: http.StatusAccepted,
+	intake.OutcomeHeadSeen:  http.StatusAccepted,
 }
 
 func registerWebhooks(r *Registry) {

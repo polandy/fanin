@@ -1,0 +1,1 @@
+The verify run of your PR failed: {{HINT}}. Reproduce the failure, fix the cause in this one round, on the same branch; do not open a new PR and do not touch the verify skill. Push the fix to the PR branch and end with your status line; no report is needed. fanin gates the PR again and runs the verify on the new head.

@@ -72,6 +72,9 @@ starts from an empty data directory (a new temp dir the run owns), never from yo
 database, and reaches a usable state including migrations and seed data. Record the PID of every process the run
 starts, one per line, into `$EVIDENCE_DIR/pids.txt`. Two runs must not share a port or data dir; when the app cannot
 run beside another instance, say so and refuse to drive a shared one.
+Helpers live under `.claude/skills/<skill>/helpers/` and read `EVIDENCE_DIR` from the environment, which fanin's
+verify run sets; call them from the checkout root by relative path, without `cd`, a `VAR=value` prefix or `export`
+(the run's permission rules refuse those).
 
 ### Doctor
 
@@ -98,7 +101,7 @@ For every action capture three things: the action itself (command, request, clic
 resulting state (screenshot, response body, file or row as the user would see it) and the side effects (logs, files
 written, messages sent, processes started). Save them below `$EVIDENCE_DIR/<feature>/` with names that say what they
 show. Evidence is read by a person who was not there: a claim without a file is not evidence. Write the verdict and
-the manifest as the run prompt names them (`verify.json`, then `evidence.json` last).
+the manifest as the run prompt names them (`verify.json`, with a result per feature, then `evidence.json` last).
 
 ### Cleanup
 

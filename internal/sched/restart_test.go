@@ -358,6 +358,63 @@ func TestRestart(t *testing.T) {
 		}
 	})
 
+	t.Run("SP-18_a_stored_gate_without_a_phase_or_a_timer_is_read_again", func(t *testing.T) {
+		// Every stored combination without a gate timer leaves the resume with a gate turn started (the
+		// invariant), but the idle combination: no phase, no gate state, no go waits for the owner's go.
+		type combo struct {
+			phase        string
+			gate, stands bool
+		}
+		var cases []struct {
+			name string
+			loop func(store.LoopState) store.LoopState
+		}
+		for _, c := range []combo{{"", true, false}, {"", true, true}, {"", false, true}, {loopReading, false, false},
+			{loopReading, true, false}, {loopReading, true, true}, {loopChecking, false, false},
+			{loopChecking, true, false}, {loopChecking, false, true}, {loopChecking, true, true}} {
+			cases = append(cases, struct {
+				name string
+				loop func(store.LoopState) store.LoopState
+			}{fmt.Sprintf("phase %q, gate state %t, go %t, no timer", c.phase, c.gate, c.stands),
+				func(l store.LoopState) store.LoopState {
+					l.Phase, l.GoStands = c.phase, c.stands
+					if !c.gate {
+						l.Gate = nil
+					}
+					return l
+				}})
+		}
+		for _, c := range cases {
+			t.Run(c.name, func(t *testing.T) {
+				cfg := mergeConfig()
+				cfg.Projects[0].Gate = gateConfig().Projects[0].Gate
+				r := prRig(t, cfg, pendingPR())
+				r.start()
+				run := r.startPR("a1", "")
+				r.report(run, donePR)
+				r.until(func() bool { return r.loopOf("a1").Gate != nil })
+				r.stop()
+				l := c.loop(r.loopOf("a1"))
+				armed, err := r.st.ArmedTimers(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				r.tx(func(ctx context.Context, tx *store.Tx) error {
+					for _, tm := range armed {
+						if tm.TaskID == "a1" && gateTimer(tm.Kind) {
+							if err := tx.DisarmTimer(ctx, tm.ID); err != nil {
+								return err
+							}
+						}
+					}
+					return tx.SetLoopState(ctx, l)
+				})
+				r.restartWith(func(*fakeRuntime) {})
+				r.until(func() bool { return strings.Contains(r.logs.String(), `msg="sched: gate resumed"`) })
+			})
+		}
+	})
+
 	t.Run("SP-18_a_result_reported_while_fanind_is_down_is_taken_on_the_start", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.start()

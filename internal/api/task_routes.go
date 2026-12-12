@@ -15,9 +15,10 @@ import (
 
 func init() { RegisterBuiltin(registerTasks) }
 
-// Intake queues task requests (internal/intake).
+// Intake queues task requests and edits the queued tasks that never started (internal/intake).
 type Intake interface {
 	Enqueue(ctx context.Context, r intake.TaskRequest) (model.Task, error)
+	Edit(ctx context.Context, id model.TaskID, r intake.EditRequest) (intake.Edited, error)
 }
 
 // VerifyInit queues the verify setup task of a project (internal/verifyinit).
@@ -57,7 +58,7 @@ func registerTasks(r *Registry) {
 			WriteJSON(w, http.StatusCreated, taskDTO(t))
 		})
 	}})
-	r.Add(Route{Pattern: "POST /api/v1/tasks", StartsWork: true, Handler: func(s *Server) http.Handler {
+	r.Add(Route{Pattern: "POST /api/v1/tasks", Auth: AuthQueue, StartsWork: true, Handler: func(s *Server) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if s.cfg.Intake == nil {
 				WriteError(w, http.StatusInternalServerError, wire.CodeInternal,
@@ -83,8 +84,8 @@ func registerTasks(r *Registry) {
 				ID: model.TaskID(req.ID), Project: req.Project, Task: req.Task, Analyze: req.Analyze, Plan: req.Plan,
 				Model: req.Model, Worker: req.Worker, After: after, AllowedPaths: req.AllowedPaths,
 				Branch: req.Branch, PR: req.PR, Priority: model.Priority(req.Priority), Labels: req.Labels,
-				Upgrade: req.Upgrade, FixFor: req.FixFor, Backlog: req.Backlog, Replaces: req.Replaces,
-				Milestone: model.MilestoneID(req.Milestone), Size: model.Size(req.Size),
+				Upgrade: req.Upgrade, FixFor: req.FixFor, Force: req.Force, Backlog: req.Backlog, Replaces: req.Replaces,
+				Milestone: model.MilestoneID(req.Milestone), Size: model.Size(req.Size), Check: true,
 			})
 			if err != nil {
 				writeTaskError(s, w, r, err)
@@ -93,8 +94,53 @@ func registerTasks(r *Registry) {
 			WriteJSON(w, http.StatusCreated, taskDTO(t))
 		})
 	}})
+	r.Add(Route{Pattern: "PATCH /api/v1/tasks/{id}", Auth: AuthQueue, Handler: func(s *Server) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if s.cfg.Intake == nil {
+				WriteError(w, http.StatusInternalServerError, wire.CodeInternal,
+					"fanind runs without intake; build api.Config with Intake")
+				return
+			}
+			id := r.PathValue("id")
+			if msg := checkTaskID(id); msg != "" {
+				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, msg)
+				return
+			}
+			var req wire.EditTaskRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				var tooLarge *http.MaxBytesError
+				if errors.As(err, &tooLarge) {
+					writeTaskError(s, w, r, err)
+					return
+				}
+				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest,
+					"the body is no task edit JSON, expected "+shapeEditTask+": "+err.Error())
+				return
+			}
+			ed, err := s.cfg.Intake.Edit(r.Context(), model.TaskID(id), editRequest(req))
+			if err != nil {
+				writeTaskError(s, w, r, err)
+				return
+			}
+			dto := taskDTO(ed.Task)
+			dto.Editable = true
+			s.resolveAfter(r.Context(), ed.Task, &dto)
+			WriteJSON(w, http.StatusOK, wire.EditedTask{Task: dto, Fields: nonNilStrings(ed.Fields),
+				Warnings: nonNilStrings(ed.Warnings)})
+		})
+	}})
 	r.Add(Route{Pattern: "GET /api/v1/tasks", Handler: func(s *Server) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			q := r.URL.Query()
+			if q.Has(paramState) {
+				serveTaskHistory(s, w, r)
+				return
+			}
+			if q.Has(paramLimit) || q.Has(paramCursor) {
+				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, "limit and cursor page the history; add "+
+					paramState+"=done, failed or canceled")
+				return
+			}
 			ts, err := s.Source().OpenTasks(r.Context())
 			if err != nil {
 				writeOwnerError(s, w, r, err)
@@ -130,7 +176,36 @@ func writeTaskError(s *Server, w http.ResponseWriter, r *http.Request, err error
 		WriteError(w, http.StatusConflict, wire.CodeConflict, err.Error())
 	case errors.Is(err, intake.ErrInvalid):
 		WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
+	case errors.Is(err, intake.ErrNotEditable):
+		WriteError(w, http.StatusConflict, wire.CodeConflict, err.Error())
+	case errors.Is(err, intake.ErrNotYours):
+		WriteError(w, http.StatusForbidden, wire.CodeForbidden, err.Error())
 	default:
 		writeOwnerError(s, w, r, err)
 	}
+}
+
+// editRequest is the intake form of an edit body; an absent field stays nil.
+func editRequest(req wire.EditTaskRequest) intake.EditRequest {
+	out := intake.EditRequest{Task: req.Task, Title: req.Title, Model: req.Model}
+	if req.Priority != nil {
+		p := model.Priority(*req.Priority)
+		out.Priority = &p
+	}
+	if req.After != nil {
+		after := make([]model.TaskID, 0, len(*req.After))
+		for _, id := range *req.After {
+			after = append(after, model.TaskID(id))
+		}
+		out.After = &after
+	}
+	return out
+}
+
+// nonNilStrings returns s, or an empty list for nil, so the JSON answer carries [] and never null.
+func nonNilStrings(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
 }

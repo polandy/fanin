@@ -26,7 +26,8 @@ func (s *Scheduler) ready(ctx context.Context, p config.Project, run model.Run, 
 		return nil
 	}
 	req := hook.PreGoRequest{Project: p.Name, PR: v.PR, Path: p.Path, Base: p.Base, Branch: run.Branch,
-		Command: p.PreGoCheck, Dir: s.d.StateDir}
+		Command: p.PreGoCheck, Dir: s.d.StateDir, Host: p.PreGoCheckHost, Head: v.Head,
+		Timeout: p.PreGoCheckTimeout.Std()}
 	orig := v
 	l, actx, err := s.takeLease(ctx, p, run.TaskID, model.LeasePreGo, ref, func(ctx context.Context) error {
 		return s.preGoExpired(ctx, p, run, orig)

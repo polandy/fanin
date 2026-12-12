@@ -275,7 +275,7 @@ func (d *Deployer) append(ctx context.Context, typ model.EventType, attrs model.
 	return nil
 }
 
-// phases reads what is in flight from the store: a lock counts while it has not expired and its holder is an open
+// phases reads what is in flight from the store and the pending merged tasks from the record: a lock counts while it has not expired and its holder is an open
 // task or one of their unfinished runs.
 func (d *Deployer) phases(ctx context.Context, now time.Time) (deploy.Phases, error) {
 	p := deploy.Phases{Verifying: d.d.Drain.Verifying()}
@@ -299,6 +299,21 @@ func (d *Deployer) phases(ctx context.Context, now time.Time) (deploy.Phases, er
 			}
 			if r.State == model.RunStarting {
 				p.Starting = append(p.Starting, deploy.Run{ID: string(r.ID), TaskID: string(t.ID)})
+			}
+		}
+	}
+	rec, err := deploy.Read(d.d.StateDir)
+	if err != nil {
+		return p, fmt.Errorf("selfdeploy: %w", err)
+	}
+	for _, pt := range rec.Pending {
+		runs, err := d.d.Store.Runs(ctx, model.TaskID(pt.Task))
+		if err != nil {
+			return p, fmt.Errorf("selfdeploy: %w", err)
+		}
+		for _, r := range runs {
+			if !r.State.Terminal() {
+				p.Undeployed = append(p.Undeployed, deploy.Run{ID: string(r.ID), TaskID: pt.Task})
 			}
 		}
 	}

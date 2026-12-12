@@ -131,11 +131,7 @@ func (s *Scheduler) raiseStall(ctx context.Context, p config.Project, ready []mo
 	s.logFor(p.Name, "", "").ErrorContext(ctx, "sched: project loop stalled", "ready", len(ready),
 		"quiet", quiet.Round(time.Minute))
 	if s.d.Owner != nil {
-		q := model.OwnerQuestion{ID: rand.Text(), TaskID: ready[0].ID, Project: p.Name, Kind: model.QuestionStalled,
-			Question: stalledText(p.Name, quiet, skips),
-			Options: []model.Option{{Label: stalledAct, Description: skips[0].action},
-				{Label: stalledKeep, Description: stalledKeepHint}},
-			Recommended: 1}
+		q := stalledQuestion(p.Name, ready[0].ID, stalledText(p.Name, quiet, skips), skips[0].action, stalledKeepHint)
 		if _, err := s.d.Owner.AskNote(ctx, q); err != nil {
 			return fmt.Errorf("sched: ask the owner about the stalled project %s: %w", p.Name, err)
 		}
@@ -143,6 +139,16 @@ func (s *Scheduler) raiseStall(ctx context.Context, p config.Project, ready []mo
 	s.stalled[p.Name] = true
 	s.d.Stats.StallAlarm()
 	return nil
+}
+
+// recommendAct is the index of the act option, the first of every act-or-keep question: their text recommends it.
+const recommendAct = 0
+
+// stalledQuestion builds a stalled-loop question; its text recommends the act option, so that option is recommended.
+func stalledQuestion(project string, task model.TaskID, text, action, keepHint string) model.OwnerQuestion {
+	return model.OwnerQuestion{ID: rand.Text(), TaskID: task, Project: project, Kind: model.QuestionStalled,
+		Question: text, Options: []model.Option{{Label: stalledAct, Description: action},
+			{Label: stalledKeep, Description: keepHint}}, Recommended: recommendAct}
 }
 
 // skipOf says why the dispatcher leaves ready task t alone, in the order nextTask checks.

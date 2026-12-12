@@ -5,7 +5,7 @@ import { pipeSplit } from './pipeline-phone.js';
 import { renderTask } from './taskpage.js';
 import { REVIEW_KIND_LABEL, needsItems, reviewOpen, reviewOpenAt } from './pipeline-review.js';
 import { ageText } from './confirm.js';
-import { NO_PROJECTS, timeEl } from './times.js';
+import { NO_PROJECTS, stateAge, timeEl } from './times.js';
 import { statsToday } from './stats.js';
 import { el, render, snap } from './app.js';
 // The phone start page 'Now' (docs/dev/spec/ui.md "Now"): the work ordered by state, not by project. The daemon staged
@@ -55,11 +55,17 @@ function nowRow({ id, sel, project, title, state, tone, detail, onclick }) {
   return el('li', { class: 'now-row' + (on ? ' sel' : ''), 'data-id': id }, onclick ? el('button', { type: 'button', onclick, 'aria-current': on ? 'true' : null }, body) : body);
 }
 
-// nowDuration is how long the task's latest run has been going.
+// nowDuration is how long the task's latest run has been going, then how long it has been in its state.
 function nowDuration(t) {
   const runs = snap.runs.filter((r) => r.task_id === t.id);
-  if (!runs.length) return '';
-  return ageText(runs.reduce((a, b) => (b.number > a.number ? b : a)).started_at);
+  const run = runs.length ? ageText(runs.reduce((a, b) => (b.number > a.number ? b : a)).started_at) : '';
+  return nowWithAge(run, t);
+}
+
+// nowWithAge is detail followed by the task's age in its state.
+function nowWithAge(detail, t) {
+  const age = stateAge(t);
+  return age ? [detail, detail ? ' · ' : null, age] : detail;
 }
 
 // nowRows draws a section's rows; beside a task page (sel given) a Needs-you row with a task selects it instead of the review.
@@ -75,7 +81,7 @@ function nowRows(key, g, sel) {
   }
   if (key === 'watch') {
     return g.watch.map((t) => nowRow({ id: t.id, sel, project: t.project, title: t.title || t.id, state: NOW_ATTENTION_WORD[t.attention.kind] || t.attention.kind,
-      tone: 'watch', detail: t.attention.reason, onclick: open(t) }));
+      tone: 'watch', detail: nowWithAge(t.attention.reason, t), onclick: open(t) }));
   }
   const byNewest = [...g.merged].sort((a, b) => new Date(b.merged_at) - new Date(a.merged_at));
   const shown = nowMergedOpen ? byNewest : byNewest.slice(0, NOW_MERGED_SHOWN);

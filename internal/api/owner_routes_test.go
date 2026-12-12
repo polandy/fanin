@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/polandy/fanin/internal/api/client"
 	"github.com/polandy/fanin/internal/api/wire"
@@ -120,6 +121,7 @@ func wantAPIError(t *testing.T, err error, status int, code string) {
 
 // typedTable is the text the OA-21 tests type into a dialog.
 const typedTable = "a table"
+const titleFix = "fix"
 
 func TestAnswerRoute(t *testing.T) {
 	ctx := context.Background()
@@ -251,7 +253,7 @@ func TestAnswerRoute(t *testing.T) {
 			t.Errorf("sent %v; want nothing sent or recorded", e.del.got)
 		}
 	})
-	t.Run("OA-31_two_open_questions_only_the_newest_takes_an_answer", func(t *testing.T) {
+	t.Run("OA-31_OA-53_two_open_questions_need_a_question_id", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 			for _, q := range []model.OwnerQuestion{
@@ -268,16 +270,17 @@ func TestAnswerRoute(t *testing.T) {
 		if err != nil || len(qs.Questions) != 2 {
 			t.Fatalf("Questions = %+v %v, want both open", qs, err)
 		}
-		_, err = e.c.Answer(ctx, "t1", wire.AnswerRequest{Answer: "1", QuestionID: "perm"})
-		wantAPIError(t, err, http.StatusConflict, wire.CodeStale)
-		if !strings.Contains(err.Error(), "newest open") || len(e.del.got) != 0 {
-			t.Errorf("error %q, deliveries %v; want the newest-open message and nothing sent", err, e.del.got)
+		_, err = e.c.Answer(ctx, "t1", wire.AnswerRequest{Answer: "1"})
+		wantAPIError(t, err, http.StatusConflict, wire.CodeConflict)
+		if !strings.Contains(err.Error(), "--question") || !strings.Contains(err.Error(), "perm") ||
+			!strings.Contains(err.Error(), "dlg") || len(e.del.got) != 0 {
+			t.Errorf("error %q, deliveries %v; want both questions and --question named, nothing sent", err, e.del.got)
 		}
-		if _, err := e.c.Answer(ctx, "t1", wire.AnswerRequest{Answer: "1", QuestionID: "dlg"}); err != nil {
-			t.Fatalf("answer to the newest question: %v", err)
+		if _, err := e.c.Answer(ctx, "t1", wire.AnswerRequest{Answer: "1", QuestionID: "perm"}); err != nil {
+			t.Fatalf("answer to the named older question: %v", err)
 		}
-		if qs, err := e.c.Questions(ctx); err != nil || len(qs.Questions) != 0 {
-			t.Errorf("after the dialog Questions = %+v %v, want none left open", qs, err)
+		if qs, err := e.c.Questions(ctx); err != nil || len(qs.Questions) != 1 || qs.Questions[0].ID != "dlg" {
+			t.Errorf("after the permission answer Questions = %+v %v, want only dlg open", qs, err)
 		}
 	})
 	t.Run("needs_the_owner_token", func(t *testing.T) {
@@ -338,7 +341,7 @@ func TestCancelRoute(t *testing.T) {
 	t.Run("OA-22_cancel_moves_the_waits_to_the_replacement", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-			if err := tx.CreateTask(ctx, model.Task{ID: "t2", Project: projAlpha, Title: "waits on t1", Shape: model.ShapePR,
+			if err := tx.CreateTask(ctx, model.Task{ID: "t2", Project: projAlpha, Title: waitsTitle, Shape: model.ShapePR,
 				After: []model.TaskID{"t1"}}); err != nil {
 				return err
 			}
@@ -350,6 +353,20 @@ func TestCancelRoute(t *testing.T) {
 		task, err := e.st.Task(ctx, "t2")
 		if err != nil || !slices.Equal(task.After, []model.TaskID{"t3"}) {
 			t.Errorf("t2 after = %v %v, want [t3]", task.After, err)
+		}
+	})
+	t.Run("OA-22_cascade_cancels_the_dependents", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateTask(ctx, model.Task{ID: "t2", Project: projAlpha, Title: "waits on t1", Shape: model.ShapePR,
+				After: []model.TaskID{"t1"}})
+		})
+		if _, err := e.c.CancelWith(ctx, "t1", "", "obsolete", true); err != nil {
+			t.Fatal(err)
+		}
+		task, err := e.st.Task(ctx, "t2")
+		if err != nil || task.State != model.TaskCanceled {
+			t.Errorf("t2 = %v %v, want %s", task.State, err, model.TaskCanceled)
 		}
 	})
 	t.Run("OA-22_a_replacement_that_closes_a_cycle_is_a_conflict", func(t *testing.T) {
@@ -606,6 +623,34 @@ func TestCIHoldRoute(t *testing.T) {
 	})
 }
 
+// see SCENARIOS MG-31
+func TestReleaseHoldRoute(t *testing.T) {
+	ctx := context.Background()
+	e := newOwnerEnv(t)
+	t.Run("MG-31_opens_a_release_hold_on_the_PR", func(t *testing.T) {
+		ack, err := e.c.AddReleaseHold(ctx, projAlpha, 7, "release v1.2.0")
+		if err != nil || !strings.HasPrefix(ack.Detail, detailReleaseHold) {
+			t.Fatalf("AddReleaseHold = %+v %v, want a detail starting %q", ack, err, detailReleaseHold)
+		}
+		holds, err := e.st.AllHolds(ctx)
+		if err != nil || len(holds) != 1 || holds[0].Kind != model.HoldRelease || holds[0].PR != 7 {
+			t.Errorf("holds = %+v %v, want one release hold on PR 7", holds, err)
+		}
+	})
+	t.Run("MG-31_a_second_hold_on_the_same_PR_is_a_bad_request", func(t *testing.T) {
+		_, err := e.c.AddReleaseHold(ctx, projAlpha, 7, "")
+		wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
+	})
+	t.Run("MG-31_no_PR_is_a_bad_request", func(t *testing.T) {
+		_, err := e.c.AddReleaseHold(ctx, projAlpha, 0, "")
+		wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
+	})
+	t.Run("MG-31_unknown_project_is_not_found", func(t *testing.T) {
+		_, err := e.c.AddReleaseHold(ctx, "nope", 8, "")
+		wantAPIError(t, err, http.StatusNotFound, wire.CodeNotFound)
+	})
+}
+
 func TestHoldFixRoute(t *testing.T) {
 	ctx := context.Background()
 	e := newOwnerEnv(t)
@@ -662,6 +707,42 @@ func TestPauseRoutes(t *testing.T) {
 		})
 		if p, err := e.st.Paused(ctx, projAlpha); !consumed || err != nil || p {
 			t.Errorf("consumed=%v paused=%v %v; want the flag consumed", consumed, p, err)
+		}
+	})
+	t.Run("FP-16_pause_for_stores_resume_at_and_the_snapshot_shows_it", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		if _, err := e.c.PauseFor(ctx, projAlpha, 2*time.Hour); err != nil {
+			t.Fatalf("PauseFor: %v", err)
+		}
+		snap, err := e.c.Snapshot(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		info := projectInfoOf(t, snap, projAlpha)
+		if info.ResumeAt == nil || !info.ResumeAt.Equal(t0.Add(2*time.Hour)) || info.PausedSince == nil || !info.PausedSince.Equal(t0) {
+			t.Errorf("paused_since/resume_at = %v/%v, want %v/%v", info.PausedSince, info.ResumeAt, t0, t0.Add(2*time.Hour))
+		}
+		if _, err := e.c.Pause(ctx, projGamma); err != nil {
+			t.Fatal(err)
+		}
+		snap, err = e.c.Snapshot(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info := projectInfoOf(t, snap, projGamma); info.ResumeAt != nil || info.PausedSince == nil {
+			t.Errorf("pause without --for: paused_since/resume_at = %v/%v, want a start and no end", info.PausedSince, info.ResumeAt)
+		}
+	})
+	t.Run("FP-13_pause_for_refuses_a_bad_duration", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		for _, span := range []time.Duration{0, -time.Hour} {
+			err := e.c.Post(ctx, "/api/v1/projects/"+projAlpha+"/pause", wire.PauseRequest{For: span.String()}, &wire.Ack{})
+			wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
+		}
+		err := e.c.Post(ctx, "/api/v1/projects/"+projAlpha+"/pause", wire.PauseRequest{For: "soon"}, &wire.Ack{})
+		wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
+		if p, err := e.st.Paused(ctx, projAlpha); err != nil || p {
+			t.Errorf("paused after refused requests = %v %v, want false", p, err)
 		}
 	})
 	t.Run("resume", func(t *testing.T) {
@@ -765,6 +846,46 @@ func TestWaitRoute(t *testing.T) {
 			t.Errorf("Wait = %+v %v, want the one question_asked of t1", r.ev, r.err)
 		}
 	})
+	t.Run("WA-7_wait_owner_skips_a_question_closed_before_delivery", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		seq, err := e.st.LastEventSeq(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.ask(t, model.QuestionDialog, false)
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			return tx.AnswerQuestion(ctx, "q1", "later", model.AnsweredByFanin)
+		})
+		got := startWait(context.Background(), e.c, true, seq)
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{ID: "q2", TaskID: "t1", RunID: "r1",
+				Kind: model.QuestionDialog, Question: "alpha: still open?",
+				Options: []model.Option{{Label: "go"}, {Label: "later"}}})
+			return err
+		})
+		r := <-got
+		if r.err != nil || r.ev.Type != string(model.EventQuestionAsked) || r.ev.Detail != "alpha: still open?" {
+			t.Errorf("Wait = %+v %v, want the open question q2 and not the closed q1", r.ev, r.err)
+		}
+	})
+	t.Run("WA-7_an_open_question_is_delivered_once", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		seq, err := e.st.LastEventSeq(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.ask(t, model.QuestionDialog, false)
+		first := <-startWait(context.Background(), e.c, true, seq)
+		if first.err != nil || first.ev.Type != string(model.EventQuestionAsked) {
+			t.Fatalf("Wait = %+v %v, want the open question", first.ev, first.err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		again := startWait(ctx, e.c, true, first.ev.Seq)
+		cancel()
+		if r := <-again; !errors.Is(r.err, context.Canceled) {
+			t.Errorf("Wait after the delivered event = %+v %v, want no second event", r.ev, r.err)
+		}
+	})
 	t.Run("WA-2_wait_without_owner_returns_the_next_event", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		r := <-startWait(context.Background(), e.c, false, 0)
@@ -808,7 +929,7 @@ func TestSetPriorityRoute(t *testing.T) {
 	ctx := context.Background()
 	queued := func(t *testing.T, e *ownerEnv) {
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-			return tx.CreateTask(ctx, model.Task{ID: "t2", Project: projAlpha, Title: "fix", Shape: model.ShapePR})
+			return tx.CreateTask(ctx, model.Task{ID: "t2", Project: projAlpha, Title: titleFix, Shape: model.ShapePR})
 		})
 	}
 	t.Run("OA-20_priority_high_on_a_queued_task", func(t *testing.T) {
@@ -867,14 +988,14 @@ func TestExpediteRoute(t *testing.T) {
 	const why = "unblocks the release"
 	task := func(t *testing.T, e *ownerEnv, id model.TaskID, lane bool) {
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-			return tx.CreateTask(ctx, model.Task{ID: id, Project: projAlpha, Title: "fix", Prompt: "fix it",
+			return tx.CreateTask(ctx, model.Task{ID: id, Project: projAlpha, Title: titleFix, Prompt: "fix it",
 				Shape: model.ShapePR, OwnerTask: lane, FixLane: lane})
 		})
 	}
 	t.Run("OA-32_expedite_puts_a_queued_task_in_the_fix_lane", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		task(t, e, "t2", false)
-		ack, err := e.c.ExpediteTask(ctx, "t2", why)
+		ack, err := e.c.ExpediteTask(ctx, "t2", why, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -889,16 +1010,45 @@ func TestExpediteRoute(t *testing.T) {
 			t.Errorf("task_expedited events %+v, want one for t2 with the reason", evs)
 		}
 	})
+	t.Run("CH-39_expedite_naming_an_open_lane_tasks_file_answers_the_match_and_force_enters", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			for _, id := range []model.TaskID{"t2", "t3"} {
+				if err := tx.CreateTask(ctx, model.Task{ID: id, Project: projAlpha, Title: titleFix, Shape: model.ShapePR,
+					Prompt: "fix pkg/x/x_test.go", OwnerTask: true}); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if _, err := e.c.ExpediteTask(ctx, "t2", why, false); err != nil {
+			t.Fatal(err)
+		}
+		ack, err := e.c.ExpediteTask(ctx, "t3", why, false)
+		if err != nil || !strings.Contains(ack.Detail, "duplicate of fix task t2") {
+			t.Fatalf("ack = %+v, %v; want the match with t2", ack, err)
+		}
+		if got, err := e.st.Task(ctx, "t3"); err != nil || got.FixLane || got.DuplicateOf != "t2" {
+			t.Errorf("t3 = lane %v duplicate_of %q %v, want a duplicate of t2", got.FixLane, got.DuplicateOf, err)
+		}
+		ack, err = e.c.ExpediteTask(ctx, "t3", why, true)
+		if err != nil || ack.Detail != detailExpedited {
+			t.Fatalf("forced ack = %+v, %v; want %q", ack, err, detailExpedited)
+		}
+		if got, err := e.st.Task(ctx, "t3"); err != nil || !got.FixLane || got.DuplicateOf != "" {
+			t.Errorf("t3 = lane %v duplicate_of %q %v, want the lane", got.FixLane, got.DuplicateOf, err)
+		}
+	})
 	t.Run("OA-32_expedite_of_a_running_task_is_a_conflict", func(t *testing.T) {
 		e := newOwnerEnv(t)
-		_, err := e.c.ExpediteTask(ctx, "t1", why)
+		_, err := e.c.ExpediteTask(ctx, "t1", why, false)
 		wantAPIError(t, err, http.StatusConflict, wire.CodeConflict)
 	})
 	t.Run("CH-21_expedite_with_a_busy_lane_queues_instead_of_a_conflict", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		task(t, e, "t2", false)
 		task(t, e, "t3", true)
-		if _, err := e.c.ExpediteTask(ctx, "t2", why); err != nil {
+		if _, err := e.c.ExpediteTask(ctx, "t2", why, false); err != nil {
 			t.Fatalf("expedite = %v, want it queued", err)
 		}
 		if got, err := e.st.Task(ctx, "t2"); err != nil || !got.FixLane {
@@ -908,18 +1058,18 @@ func TestExpediteRoute(t *testing.T) {
 	t.Run("OA-32_expedite_without_a_reason_is_a_bad_request", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		task(t, e, "t2", false)
-		_, err := e.c.ExpediteTask(ctx, "t2", "")
+		_, err := e.c.ExpediteTask(ctx, "t2", "", false)
 		wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
 	})
 	t.Run("OA-32_expedite_of_an_unknown_task", func(t *testing.T) {
 		e := newOwnerEnv(t)
-		_, err := e.c.ExpediteTask(ctx, "nope", why)
+		_, err := e.c.ExpediteTask(ctx, "nope", why, false)
 		wantAPIError(t, err, http.StatusNotFound, wire.CodeNotFound)
 	})
 	t.Run("OA-32_expedite_needs_the_owner_token", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		task(t, e, "t2", false)
-		_, err := client.New(e.url, "", nil).ExpediteTask(ctx, "t2", why)
+		_, err := client.New(e.url, "", nil).ExpediteTask(ctx, "t2", why, false)
 		wantAPIError(t, err, http.StatusUnauthorized, wire.CodeUnauthorized)
 		if got, err := e.st.Task(ctx, "t2"); err != nil || got.FixLane {
 			t.Errorf("t2 = lane %v %v, want it unchanged", got.FixLane, err)
@@ -978,5 +1128,57 @@ func TestScopeRoute(t *testing.T) {
 		e := newOwnerEnv(t)
 		_, err := client.New(e.url, "", nil).WidenScope(ctx, "t1", []string{scopeDocs}, "")
 		wantAPIError(t, err, http.StatusUnauthorized, wire.CodeUnauthorized)
+	})
+}
+
+// see SCENARIOS SC-17
+func TestQuestionDTOState(t *testing.T) {
+	open := model.OwnerQuestion{ID: "q1"}
+	if got := questionDTO(open).State; got != wire.QuestionOpen {
+		t.Errorf("state of an open question = %q, want %q", got, wire.QuestionOpen)
+	}
+	closed := model.OwnerQuestion{ID: "q2", Answer: model.ScopeWiden, AnsweredBy: model.AnsweredByFanin}
+	if got := questionDTO(closed).State; got != wire.QuestionAnswered {
+		t.Errorf("state of a closed question = %q, want %q", got, wire.QuestionAnswered)
+	}
+}
+
+// see SCENARIOS DP-17, DP-19
+func TestDeployDrainRoute(t *testing.T) {
+	ctx := context.Background()
+	t.Run("DP-19_the_drain_is_stored_and_the_snapshot_shows_since_and_until", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		if _, err := e.c.DeployDrain(ctx, 2*time.Hour); err != nil {
+			t.Fatalf("DeployDrain: %v", err)
+		}
+		d, on, err := e.st.DeployDrain(ctx)
+		if err != nil || !on || !d.Until.Equal(t0.Add(2*time.Hour)) {
+			t.Fatalf("stored drain = %+v %v %v, want one until %v", d, on, err, t0.Add(2*time.Hour))
+		}
+		snap, err := e.c.Snapshot(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := snap.Drain.Deploy
+		if got == nil || !got.Since.Equal(t0) || !got.Until.Equal(t0.Add(2*time.Hour)) {
+			t.Errorf("snapshot drain.deploy = %+v, want %v to %v", got, t0, t0.Add(2*time.Hour))
+		}
+	})
+	t.Run("DP-19_a_snapshot_without_a_drain_has_no_deploy_field", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		snap, err := e.c.Snapshot(ctx)
+		if err != nil || snap.Drain.Deploy != nil {
+			t.Errorf("snapshot drain.deploy = %+v %v, want none", snap.Drain.Deploy, err)
+		}
+	})
+	t.Run("DP-19_a_bad_duration_is_refused", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		for _, span := range []string{"0s", "-1h", "soon", ""} {
+			err := e.c.Post(ctx, "/api/v1/deploy/drain", wire.DeployDrainRequest{For: span}, &wire.Ack{})
+			wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
+		}
+		if _, on, err := e.st.DeployDrain(ctx); err != nil || on {
+			t.Errorf("drain after refused requests = %v %v, want off", on, err)
+		}
 	})
 }

@@ -13,7 +13,8 @@ import (
 
 const taskColumns = `id, project, title, prompt, shape, state, owner_task, after_ids, owner_model, project_model,
 	picked_model, created_at, updated_at, worker_kind, allowed_paths, revision, branch, pr, priority,
-	labels, upgrade, chosen_model, model_rule, fix_lane, superseded_by, fix_lane_seq, milestone, size`
+	labels, upgrade, chosen_model, model_rule, fix_lane, superseded_by, fix_lane_seq, milestone, size, duplicate_of, rank,
+	COALESCE(NULLIF(state_since, 0), created_at), intake_warnings`
 
 const runColumns = `id, task_id, number, slot, branch, token, fix_rounds, review_nudges, stalls, input_tokens,
 	output_tokens, total_tokens, state, result, started_at, ended_at, host, agent, workspace, tab, pane, context_pct,
@@ -28,18 +29,22 @@ func scanTask(sc scanner) (model.Task, error) {
 		id, shape, state, after string
 		supersededBy            string
 		milestone, size         string
+		duplicateOf             string
 		allowed, priority       string
 		labels                  string
 		ownerTask, created, upd int64
 		upgrade, fixLane        int64
+		stateSince              int64
+		warnings                string
 	)
 	if err := sc.Scan(&id, &t.Project, &t.Title, &t.Prompt, &shape, &state, &ownerTask, &after, &t.OwnerModel,
 		&t.ProjectModel, &t.PickedModel, &created, &upd, &t.WorkerKind,
 		&allowed, &t.Revision, &t.Branch, &t.PR, &priority,
-		&labels, &upgrade, &t.ChosenModel, &t.ModelRule, &fixLane, &supersededBy, &t.FixLaneSeq, &milestone, &size); err != nil {
+		&labels, &upgrade, &t.ChosenModel, &t.ModelRule, &fixLane, &supersededBy, &t.FixLaneSeq, &milestone, &size, &duplicateOf, &t.Rank, &stateSince, &warnings); err != nil {
 		return model.Task{}, err
 	}
 	t.ID, t.SupersededBy = model.TaskID(id), model.TaskID(supersededBy)
+	t.DuplicateOf = model.TaskID(duplicateOf)
 	var err error
 	if t.Shape, err = model.ParseShape(shape); err != nil {
 		return model.Task{}, corrupt("task", id, err)
@@ -74,10 +79,16 @@ func scanTask(sc scanner) (model.Task, error) {
 		}
 	}
 	t.Milestone = model.MilestoneID(milestone)
+	if err := json.Unmarshal([]byte(warnings), &t.Warnings); err != nil {
+		return model.Task{}, corrupt("task", id, err)
+	}
+	if len(t.Warnings) == 0 {
+		t.Warnings = nil
+	}
 	t.Upgrade = upgrade != 0
 	t.FixLane = fixLane != 0
 	t.OwnerTask = ownerTask != 0
-	t.CreatedAt, t.UpdatedAt = fromDB(created), fromDB(upd)
+	t.CreatedAt, t.UpdatedAt, t.StateSince = fromDB(created), fromDB(upd), fromDB(stateSince)
 	return t, nil
 }
 
@@ -258,6 +269,17 @@ func (s *Store) EventsAfter(ctx context.Context, seq int64, limit int) ([]model.
 	return scanAll(rows, scanEvent)
 }
 
+// LastTaskEvent returns the newest event of type typ of task; none is ErrNotFound.
+func (s *Store) LastTaskEvent(ctx context.Context, task model.TaskID, typ model.EventType) (model.Event, error) {
+	ev, err := scanEvent(s.db.QueryRowContext(ctx, `SELECT seq, type, project, task_id, run_id, at, detail, from_state,
+		to_state, actor, attrs FROM events WHERE task_id = ? AND type = ? ORDER BY seq DESC LIMIT 1`, string(task),
+		string(typ)))
+	if err != nil {
+		return model.Event{}, notFound(err, "event "+string(typ)+" of task", string(task))
+	}
+	return ev, nil
+}
+
 // LastProjectEvent returns the newest event of type typ of project; none is ErrNotFound.
 func (s *Store) LastProjectEvent(ctx context.Context, project string, typ model.EventType) (model.Event, error) {
 	ev, err := scanEvent(s.db.QueryRowContext(ctx, `SELECT seq, type, project, task_id, run_id, at, detail, from_state,
@@ -319,14 +341,4 @@ func (s *Store) Projects(ctx context.Context) ([]string, error) {
 		var p string
 		return p, sc.Scan(&p)
 	})
-}
-
-// DoneTasks returns every task in state done, the least recently updated first.
-func (s *Store) DoneTasks(ctx context.Context) ([]model.Task, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+taskColumns+` FROM tasks WHERE state = ?
-		ORDER BY updated_at, id`, string(model.TaskDone))
-	if err != nil {
-		return nil, fmt.Errorf("store: read done tasks: %w", err)
-	}
-	return scanAll(rows, scanTask)
 }

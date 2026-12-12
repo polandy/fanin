@@ -22,6 +22,8 @@ const (
 	MergedDetail = "merged "
 	// MergeErrorDetail leads the detail of a merge that went to the owner.
 	MergeErrorDetail = "ERROR "
+	// ConflictRunDetail leads the detail of the fresh run a not-mergeable merge starts.
+	ConflictRunDetail = "merge conflict, new run: "
 	// MergeHeldNote is the middle of a merge a hold paused.
 	MergeHeldNote = ": merge held "
 	// RegateDetail leads the detail of a task whose re-gate under the lock was red.
@@ -79,6 +81,11 @@ type FailLogs interface {
 	FailedLog(ctx context.Context, p config.Project, pr int) (string, error)
 }
 
+// BaseFailLogs is what a FailLogs may also offer: the failed log of a commit, such as the red head of the base branch.
+type BaseFailLogs interface {
+	FailedLogOn(ctx context.Context, p config.Project, sha string) (string, error)
+}
+
 // ReviewTexts reads the text of the latest review comment of PR pr of a project, whole, Blockers first.
 type ReviewTexts interface {
 	ReviewText(ctx context.Context, p config.Project, pr int) (string, error)
@@ -103,6 +110,8 @@ type mergeEnd struct {
 	head string
 	// clashed are the clashes the merge would land: the worker renumbers and the standing go merges its next green.
 	clashed []clashNote
+	// conflict is a merge the forge refused as not mergeable: a fresh run merges the base in, owner is the detail if the owner is asked (MG-23).
+	conflict bool
 	// owner moves the task to needs_owner with this detail.
 	owner string
 	// merged ends the merged task done with this detail.
@@ -271,19 +280,21 @@ func (s *Scheduler) mergeLocked(ctx context.Context, j mergeJob, regate bool) me
 	if head == "" {
 		return mergeEnd{owner: fmt.Sprintf("%s%s: %v", MergeErrorDetail, j.ref(), forge.ErrNoHead)}
 	}
-	if end, stop := s.clashBackstop(ctx, j, head); stop {
+	if end, stop := s.preMerge(ctx, j, head); stop {
 		return end
 	}
 	err = s.d.Merger.Merge(ctx, j.p, j.pr, head)
 	if errors.Is(err, forge.ErrHeadMoved) {
 		return mergeEnd{moved: true}
 	}
-	owner := fmt.Sprintf("%s%s: merge failed: %v", MergeErrorDetail, j.ref(), err)
+	detail := mergeFailDetail(j, err)
 	switch {
 	case errors.Is(err, forge.ErrMergePolicy):
-		return mergeEnd{policy: true, head: head, owner: owner}
+		return mergeEnd{policy: true, head: head, owner: detail}
+	case errors.Is(err, forge.ErrNotMergeable):
+		return mergeEnd{conflict: true, owner: detail}
 	case err != nil:
-		return mergeEnd{owner: owner}
+		return mergeEnd{owner: detail}
 	}
 	return s.afterMerge(ctx, j, fixFor, head)
 }
@@ -330,6 +341,8 @@ func (s *Scheduler) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 	case len(end.clashed) > 0:
 		s.goAgain[j.run.TaskID] = true
 		err = s.clashTell(ctx, j.p, end.clashed, true)
+	case end.red != nil && (s.verifiable(j.run.TaskID, *end.red) || s.reviewable(j.run.TaskID, *end.red)):
+		err = s.goBackground(ctx, j, *end.red)
 	case end.red != nil && j.shape == model.ShapePR:
 		s.goAgain[j.run.TaskID] = true
 		err = s.redPR(ctx, j.p, j.run, j.pr, *end.red)
@@ -347,6 +360,9 @@ func (s *Scheduler) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 	case end.moved:
 		delete(s.goHead, j.run.TaskID)
 		err = s.gateTurn(ctx, j.p, j.run, j.pr)
+	case end.conflict:
+		delete(s.policyRefused, j.run.TaskID)
+		err = s.conflictRun(ctx, j, end.owner)
 	case end.merged != "":
 		delete(s.policyRefused, j.run.TaskID)
 		err = s.mergeDone(ctx, j, end.merged)
@@ -362,7 +378,7 @@ func (s *Scheduler) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 
 // heldStill retries a held merge whose hold was lifted before the loop recorded it as held.
 func (s *Scheduler) heldStill(ctx context.Context, j mergeJob) error {
-	_, held, err := s.d.Store.MergeHold(ctx, j.p.Name, j.run.TaskID)
+	_, held, err := s.d.Store.MergeHold(ctx, j.p.Name, j.run.TaskID, j.pr)
 	if err != nil || held {
 		return err
 	}

@@ -231,6 +231,20 @@ func TestReviewDelta(t *testing.T) {
 			t.Errorf("err = %v, want ErrUnreadable", err)
 		}
 	})
+	t.Run("OC-50_a_blocker_the_owner_accepted_is_left_out_of_the_ledger_the_reviewer_sees", func(t *testing.T) {
+		r := req()
+		accepted := wantMustFix
+		accepted.ID, accepted.Status = "B9", model.BlockerAccepted
+		r.Ledger = []model.Blocker{wantMustFix, accepted}
+		_, rr, err := runReview(t, r, withBlockers("["+doneJSON+"]", "Ready"))
+		if err != nil {
+			t.Fatalf("Review: %v", err)
+		}
+		if prompt := string(rr.Calls()[3].Stdin); !strings.Contains(prompt, `"id":"B1"`) ||
+			strings.Contains(prompt, `"id":"B9"`) {
+			t.Errorf("prompt = %q, want B1 and not the accepted B9", prompt)
+		}
+	})
 	t.Run("OC-24_without_a_ledger_there_is_no_delta_note", func(t *testing.T) {
 		_, rr, err := runReview(t, request(), withBlockers("["+mustFixJSON+"]", "Not ready"))
 		if err != nil {

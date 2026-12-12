@@ -12,6 +12,10 @@ alpha
     a9 paused for a while [paused]: paused a9-1: token budget spent
     a13 spawn it [failed]: spawn failed: invalid_agent_name
     a14 after the failed one [blocked]: waits on failed a13
+  waiting as planned (1):
+    a7 after the next: behind a6
+  stuck (1):
+    a14 after the failed one: behind failed a13
   ready for go (1):
     #17 a12 ship the report: GREEN ship the report; changes code
   holds (2):

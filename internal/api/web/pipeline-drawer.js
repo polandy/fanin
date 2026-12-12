@@ -2,14 +2,15 @@ import { Pipeline, stateColor, stateLabel } from './pipeline.js';
 import { pipePhone } from './pipeline-phone.js';
 import { review } from './pipeline-review.js';
 import { answerUI, confirmDisarm } from './confirm.js';
-import { actionAnswer, actionCancel, actionDo, actionGo, actionLift, actionResumeTask } from './actions.js';
+import { actionAnswer, actionCancel, actionDo, actionEdit, actionGo, actionLift, actionMenu, actionRelease, actionResumeTask, reasonField } from './actions.js';
 import { tpOpen } from './taskpage.js';
-import { el, main, newestQuestion, questionNote, route, snap, snapIndex, superseded, supersededNote } from './app.js';
+import { stateAge } from './times.js';
+import { el, main, openQuestions, questionNote, route, snap, snapIndex } from './app.js';
 // The pipeline view's detail drawer (docs/dev/mockups/pipeline/concept.md "Detail panel"): a fixed overlay that never
 // reflows the graph. The owner actions are the actions.js POSTs.
 
 const DRAWER_PAD = 16;
-const DRAWER_STAGES = ['queued', 'running', 'gating', 'merging', 'done'];
+const DRAWER_STAGES = ['queued', 'running', 'verify', 'gating', 'merging', 'done'];
 
 // PIPE_DRAWER_VIEWS are the views whose rows open the drawer.
 const PIPE_DRAWER_VIEWS = ['pipeline', 'projects', 'now'];
@@ -20,6 +21,10 @@ export let pipeTasks = new Map();
 
 // setPipeTasks is the one writer of pipeTasks, the tasks by id the views last drew.
 export function setPipeTasks(m) { pipeTasks = m; }
+
+// pipeOnSelect runs after each selection change; the pipeline view draws the selected compact row's edges with it.
+let pipeOnSelect = () => {};
+export function setPipeOnSelect(fn) { pipeOnSelect = fn; }
 
 export const pipeReduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -45,7 +50,7 @@ function pipeFocus(target) {
 // pipeFocusNode gives focus back to the node of id, or to the main content when the node is gone or not shown.
 function pipeFocusNode(id) {
   const sel = '[data-id="' + CSS.escape(id) + '"]';
-  const node = document.querySelector('.node' + sel + ', .mrow' + sel + ' .mgo');
+  const node = document.querySelector('.node' + sel + ', .qrow' + sel + ', .mrow' + sel + ' .mgo');
   pipeFocus(node && node.getClientRects().length ? node : main);
 }
 
@@ -68,11 +73,11 @@ function pipeClose() {
 }
 
 // pipeReveal scrolls by the smallest amount that uncovers the node: the page for the viewport, the graph for the drawer.
-function pipeReveal(id) {
+export function pipeReveal(id) {
   const pipe = document.getElementById('pipe');
   const drawer = document.getElementById('drawer');
-  const node = pipe && pipe.querySelector('.node[data-id="' + CSS.escape(id) + '"]');
-  if (!node) return;
+  const node = pipe && pipe.querySelector('.node[data-id="' + CSS.escape(id) + '"], .qrow[data-id="' + CSS.escape(id) + '"]');
+  if (!node || !drawer) return;
   const behavior = pipeReduceMotion() ? 'auto' : 'smooth';
   const pr = pipe.getBoundingClientRect();
   const nr = node.getBoundingClientRect();
@@ -95,13 +100,12 @@ function pipeHolds(t) {
 
 // pipeNextQuestion opens the sheet on the next open question of another task, or closes it when none is left.
 function pipeNextQuestion(doneTask) {
-  const next = snap.questions.find((q) => q.task_id !== doneTask && !superseded(q));
+  const next = snap.questions.find((q) => q.task_id !== doneTask);
   if (next) pipeSelect(next.task_id); else pipeClose();
 }
 
 // pipeQuestion is {parts, acts}: the question with its options, and on touch the Send button for the footer.
 export function pipeQuestion(q) {
-  if (superseded(q)) return { parts: [el('p', { class: 'qtext' }, q.question), supersededNote()], acts: [] };
   const ui = answerUI(q, async (text) => {
     const ok = await actionDo('answered', () => actionAnswer(q, text));
     if (ok && !review && pipePhone() && pipeSel === q.task_id) pipeNextQuestion(q.task_id);
@@ -124,15 +128,18 @@ function pipeVerdict(t) {
 // pipeNow is the box that differs by state: what the task waits for and what the owner can do about it.
 export function pipeNow(t, ps) {
   const byId = pipeTasks;
-  const q = newestQuestion(t.id);
+  const qs = openQuestions(t.id);
   const run = snapIndex().lastRunByTask.get(t.id);
   const parts = [];
   const acts = [];
+  const more = [];
   const dz = [];
-  if (q) {
-    const ui = pipeQuestion(q);
-    parts.push(...ui.parts);
-    acts.push(...ui.acts);
+  if (qs.length) {
+    for (const q of qs) {
+      const ui = pipeQuestion(q);
+      parts.push(...ui.parts);
+      acts.push(...ui.acts);
+    }
   } else if (ps === 'ready') {
     parts.push(el('p', {}, el('b', {}, 'Ready for your go.'), ' The gate is done; the PR waits for you.'), ...pipeVerdict(t));
     acts.push(actionGo(t));
@@ -144,14 +151,22 @@ export function pipeNow(t, ps) {
     const why = run && run.result && (run.result.text || run.result.reason);
     parts.push(el('p', {}, el('b', {}, t.state === 'failed' ? 'The run failed.' : 'The task is paused.'),
       run ? ' Run ' + run.number + ' ended ' + run.state.replace('_', ' ') + '.' : ''), why ? el('pre', {}, why) : null);
-    acts.push(actionResumeTask(t));
+    const reason = reasonField();
+    parts.push(reason.node);
+    acts.push(actionResumeTask(t, reason.value));
     if (t.state === 'failed') {
-      dz.push(actionCancel(t));
+      more.push(actionCancel(t));
     }
   } else if (t.state === 'needs_owner') {
     parts.push(el('p', {}, el('b', {}, 'Asks you,'), ' but no open question is in the snapshot. It refreshes with the next event.'));
   } else if (t.state === 'queued' && t.waiting) {
     parts.push(el('p', { class: 'waiting', 'data-kind': t.waiting.kind }, el('b', {}, ps === 'blocked' ? 'Blocked. ' : 'Queued. '), t.waiting.text + '.'));
+  } else if (t.attention && t.attention.kind === 'dead_wait' && t.attention.dead && t.attention.dead.length) {
+    const reason = reasonField();
+    const [first, ...rest] = t.attention.dead.map((a) => actionRelease(t, a, reason.value));
+    parts.push(el('p', {}, el('b', {}, 'Waits for a task that will not finish.'), ' ' + t.attention.dead.map((a) => a + ' (' + ((byId.get(a) || {}).state || 'gone') + ')').join(', ') + '.'), reason.node);
+    acts.push(first);
+    more.push(...rest);
   } else if (ps === 'blocked') {
     const waits = t.after.filter((a) => byId.has(a)).map((a) => a + ' (' + byId.get(a).state + ')');
     parts.push(el('p', {}, el('b', {}, 'Blocked.'), ' Waits for ' + waits.join(', ') + '.'));
@@ -169,7 +184,11 @@ export function pipeNow(t, ps) {
     parts.push(el('p', { class: 'warn-text' }, el('b', {}, h.kind + ' hold: '), h.reason));
     acts.push(actionLift(h));
   }
-  return el('section', { class: 'now why' }, el('h3', {}, 'Now'), ...parts, acts.length ? el('div', { class: 'acts' }, acts) : null,
+  if (t.editable) (acts.length ? more : acts).push(actionEdit(t));
+  if (more.length) dz.push(actionMenu('more:' + t.id, 'More actions', more));
+  const since = stateAge(t);
+  const when = since ? el('dl', { class: 'facts' }, el('dt', {}, 'In this state since'), el('dd', {}, since)) : null;
+  return el('section', { class: 'now why' }, el('h3', {}, 'Now'), ...parts, when, acts.length ? el('div', { class: 'acts' }, acts) : null,
     dz.length ? el('div', { class: 'dz' }, dz) : null);
 }
 
@@ -184,11 +203,16 @@ function drawerStage(t) {
 }
 
 // pipeStages is the stage bar; pause, failure or a wait for the owner is a warning marker of its own, not a stage.
-export function pipeStages(t) {
+// verify is the verdict of the task's newest verify run ('' without evidence): it ticks on a pass, turns red on a
+// failure or a broken skill, and is dimmed once the task is past running without one.
+export function pipeStages(t, verify = '') {
   const at = DRAWER_STAGES.indexOf(drawerStage(t));
   const stuck = Pipeline.stageOf(t) === 'owner';
-  const bar = el('div', { class: 'stages', 'aria-label': 'stage' }, DRAWER_STAGES.map((s, i) => el('div',
-    { class: i === at ? (stuck ? 'on stuck' : 'on') : (i < at ? 'past' : '') }, s)));
+  const bar = el('div', { class: 'stages', 'aria-label': 'stage' }, DRAWER_STAGES.map((s, i) => {
+    if (s === 'verify' && verify) return el('div', { class: verify === 'pass' ? 'past' : 'fail', 'data-verify': verify }, s);
+    if (s === 'verify' && i < at) return el('div', { class: 'skip', title: 'no verify run' }, s);
+    return el('div', { class: i === at ? (stuck ? 'on stuck' : 'on') : (i < at ? 'past' : '') }, s);
+  }));
   if (!stuck) return bar;
   const why = t.attention ? t.attention.reason : t.state;
   return el('div', {}, bar, el('p', { class: 'stage-warn' }, '⚠ ' + t.state.replace(/_/g, ' ') + ': ' + why));
@@ -202,29 +226,50 @@ export function renderDrawer() {
   const t = pipeSel && pipeTasks.get(pipeSel);
   if (pipeSel && !t) { pipeClose(); return; }
   if (pipe) pipe.classList.toggle('with-drawer', !!t);
-  for (const n of document.querySelectorAll('.node.sel, .mrow.sel')) n.classList.toggle('sel', n.dataset.id === pipeSel);
-  const node = t && document.querySelector('.node[data-id="' + CSS.escape(pipeSel) + '"], .mrow[data-id="' + CSS.escape(pipeSel) + '"]');
+  for (const n of document.querySelectorAll('.node.sel, .qrow.sel, .mrow.sel')) n.classList.toggle('sel', n.dataset.id === pipeSel);
+  const node = t && document.querySelector(['.node', '.qrow', '.mrow'].map((c) => c + '[data-id="' + CSS.escape(pipeSel) + '"]').join(', '));
   if (node) node.classList.add('sel');
+  pipeOnSelect();
   const fresh = pipeShow(drawer, !!t);
   document.documentElement.classList.toggle('drawer-open', !!t && !pipePhone());
   if (!t) { drawer.replaceChildren(); return; }
   const had = drawer.contains(document.activeElement);
+  const keep = had && drawerKeep(drawer);
   const ps = Pipeline.pillState(t, pipeTasks);
-  const chips = [t.shape, t.model && t.model_rule ? t.model + ' (' + t.model_rule + ')' : t.model, t.priority === 'high' ? 'high priority' : '', t.pr ? 'PR #' + t.pr : '', t.branch].filter(Boolean);
+  const chips = [t.shape, t.model && t.model_rule ? t.model + ' (' + t.model_rule + ')' : t.model, t.priority === 'high' ? 'high priority' : '', t.branch].filter(Boolean);
+  const id = t.id + (t.revision ? ' · rev ' + t.revision : '');
   drawer.replaceChildren(
     el('div', { class: 'dh' },
       el('div', { class: 'handle' }),
-      el('button', { class: 'dclose', 'aria-label': 'Close the detail', onclick: pipeClose }, '×'),
+      el('span', { class: 'tid', title: t.id }, id),
+      el('button', { class: 'dclose', 'aria-label': 'Close task details', onclick: pipeClose }, '×'),
       el('h2', { id: 'drawer-title', tabindex: '-1' }, t.title || t.id),
-      el('div', { class: 'dmetaline' },
+      el('div', { class: 'chips' },
         el('span', { class: 'pill', style: '--sc:var(--s-' + stateColor(ps) + ');--sb:var(--s-' + stateColor(ps) + '-bg)' }, stateLabel(ps)),
-        el('span', { class: 'tid' }, t.id + (t.revision ? ' · rev ' + t.revision : ''))),
-      el('div', { class: 'chips' }, chips.map((c) => el('span', { class: 'chip' }, c)), el('a', { href: '#task/' + encodeURIComponent(t.id) }, 'task page'))),
+        el('span', { class: 'chip' }, t.project),
+        t.pr ? (t.pr_url ? el('a', { class: 'chip', href: t.pr_url, target: '_blank', rel: 'noopener' }, 'PR #' + t.pr) : el('span', { class: 'chip' }, 'PR #' + t.pr)) : null,
+        chips.map((c) => el('span', { class: 'chip' }, c)), el('a', { href: '#task/' + encodeURIComponent(t.id) }, 'task page'))),
     el('div', { class: 'body' }, pipeStages(t), pipeNow(t, ps)));
   // On a phone the primary actions leave the Now box and stay pinned at the bottom of the sheet.
   const acts = pipePhone() && drawer.querySelector('.now .acts');
   if (acts) { acts.className = 'sheet-acts'; drawer.append(acts); }
+  if (keep) drawerRestore(drawer, keep);
   if (fresh || (had && !drawer.contains(document.activeElement))) pipeFocus(document.getElementById('drawer-title'));
+}
+
+// drawerKeep notes the scroll position and the child-index path of the focused element, so a live re-render restores both.
+function drawerKeep(drawer) {
+  const path = [];
+  for (let n = document.activeElement; n && n !== drawer; n = n.parentElement) path.unshift(Array.prototype.indexOf.call(n.parentElement.children, n));
+  return { path, tag: document.activeElement.tagName, top: drawer.scrollTop };
+}
+
+// drawerRestore puts the scroll back and focuses the element at the same path when it is still the same kind.
+function drawerRestore(drawer, keep) {
+  drawer.scrollTop = keep.top;
+  let n = drawer;
+  for (const i of keep.path) n = n && n.children[i];
+  if (n && n.tagName === keep.tag) pipeFocus(n);
 }
 
 // pipeShow opens the drawer dialog beside the graph on the desktop and as a modal sheet on the phone; it reports
@@ -233,6 +278,7 @@ function pipeShow(drawer, open) {
   const modal = pipePhone();
   if (drawer.open && (!open || drawer.matches(':modal') !== modal)) drawer.close();
   if (!open || drawer.open) return false;
+  drawer.setAttribute('aria-modal', modal ? 'true' : 'false');
   if (modal) drawer.showModal(); else drawer.show();
   return true;
 }

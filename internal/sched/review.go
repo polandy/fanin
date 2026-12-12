@@ -5,12 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
-	"github.com/polandy/fanin/internal/hygiene"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime/headless"
@@ -25,7 +26,7 @@ const (
 	ReviewFailed = "sched: fanin review failed, the next gate tick runs it again"
 	// ReviewTimedOut is logged when fanin's review of a PR head ran past review_timeout; it counts as failed.
 	ReviewTimedOut = "sched: fanin review timed out, the next gate tick runs it again"
-	// ReviewWaits is logged when the head moved or its checks are not all done; no attempt is counted.
+	// ReviewWaits is logged when the head moved since the gate read it; no attempt is counted.
 	ReviewWaits = "sched: fanin review waits for the head's checks"
 	// ReviewCatchUp is logged when the base was merged into the branch before its review; the review waits for CI.
 	ReviewCatchUp = "sched: fanin review waits, the base was merged into the branch"
@@ -33,6 +34,10 @@ const (
 	ReviewCatchUpConflict = "sched: fanin review waits, the base does not merge into the branch"
 	// ReviewCapped is logged when the ReviewAttempts-th review run on one head fails; the owner gets the task.
 	ReviewCapped = "sched: fanin review failed on every attempt, the owner gets the task"
+	// ReviewCancelled is logged when a new head or a nudge back to work cancels a running review (GH-45, GH-47).
+	ReviewCancelled = "sched: fanin review cancelled, its head is no longer gated"
+	// GoReviews is logged when an owner go's re-gate finds a head without a review and starts fanin's review.
+	GoReviews = "sched: go re-gate starts the fanin review"
 	// ReviewAttempts caps the failed review runs on one head; the last one hands the task to the owner.
 	ReviewAttempts = 3
 )
@@ -44,6 +49,8 @@ type PRReviewer interface {
 	Review(ctx context.Context, p config.Project, run model.Run, pr int, head, since string) (ReviewOutcome, error)
 	// Clear removes the worktree a review of PR pr cut off by a stop left (SCENARIOS RP-22).
 	Clear(ctx context.Context, p config.Project, pr int) error
+	// Accept posts fanin/review success on head of PR pr for the owner's acceptance of its blockers (SCENARIOS OC-50).
+	Accept(ctx context.Context, p config.Project, pr int, head string) error
 }
 
 // ReviewOutcome is a posted review: the head it reviewed, its verdict and the findings of its comment.
@@ -76,6 +83,9 @@ func (s *Scheduler) review(ctx context.Context, p config.Project, run model.Run,
 	if reviewing, err := s.hasLease(ctx, run.TaskID, model.LeaseReview); err != nil || reviewing {
 		return err
 	}
+	if s.reviewDrain[run.TaskID] != "" {
+		return nil
+	}
 	// A re-gate armed up front starts the review again after a restart; one that fires mid-run starts nothing.
 	if err := s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now().Add(gate.RetryInterval)); err != nil {
 		return err
@@ -97,13 +107,24 @@ func (s *Scheduler) review(ctx context.Context, p config.Project, run model.Run,
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	since := s.reviewed[run.TaskID]
 	log.InfoContext(ctx, "sched: fanin review started", "pr", pr, "head", head, "since", since)
+	lctx := ctx
 	s.goCounted(actx, log, func(ctx context.Context) {
+		began := s.d.Clock.Now()
 		out, err := s.d.Reviewer.Review(ctx, p, run, pr, head, since)
+		s.d.Timings.Review(s.d.Clock.Now().Sub(began))
 		if err == nil {
 			s.writeReviewResult(ctx, p, result, run, pr, out)
 		}
-		s.post(ctx, func(ctx context.Context) {
+		// The loop ctx, not the lease's: a cancelled review still hands its lease back (GH-47).
+		s.post(lctx, func(ctx context.Context) {
+			drained := s.reviewDrain[run.TaskID] == l.Token
+			if drained {
+				delete(s.reviewDrain, run.TaskID)
+			}
 			if ctx.Err() != nil || !s.endLease(ctx, l) || s.gone(ctx, run.TaskID) {
+				if drained && ctx.Err() == nil {
+					s.reviewDrained(ctx, p, run.TaskID)
+				}
 				return
 			}
 			if err != nil {
@@ -188,20 +209,15 @@ type reviewResult struct {
 }
 
 // reviewEnd records how a review run ended, its review_result and its findings, each as a review_finding event,
-// and, unless due is zero, arms the gate read at due, in one transaction. The round is the review_result count
-// of the task plus one.
+// and, unless due is zero, arms the gate read at due, in one transaction. The round is the task's stored review
+// round count plus one.
 func (s *Scheduler) reviewEnd(ctx context.Context, p config.Project, run model.Run, typ model.EventType,
 	detail string, due time.Time, res reviewResult, findings ...model.Finding) error {
-	evs, err := s.d.Store.Events(ctx, run.TaskID)
+	f, err := s.d.Store.DecisionFacts(ctx, run.TaskID)
 	if err != nil {
-		return fmt.Errorf("sched: read the events of %s: %w", run.TaskID, err)
+		return fmt.Errorf("sched: read the facts of %s: %w", run.TaskID, err)
 	}
-	round := 1
-	for _, ev := range evs {
-		if ev.Type == model.EventReviewResult {
-			round++
-		}
-	}
+	round := f.ReviewRounds + 1
 	err = s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if _, err := tx.AppendEvent(ctx, model.Event{Type: typ, Project: p.Name, TaskID: run.TaskID, RunID: run.ID,
 			Detail: detail}); err != nil {
@@ -267,56 +283,60 @@ func (s *Scheduler) armRegate(ctx context.Context, p config.Project, id model.Ta
 	return nil
 }
 
-// catchUpThenReview merges the base into the branch when it is behind, in the background, before the review: a
-// merge is a new head whose CI must finish first, so the review waits for it and reviews the merged head once
-// (SCENARIOS OC-21). Without Hygiene the review starts at once.
-func (s *Scheduler) catchUpThenReview(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
-	head string) error {
-	if s.d.Hygiene == nil || s.d.Gates == nil {
-		return s.review(ctx, p, run, pr, head)
-	}
-	if s.catchingUp[run.TaskID] {
+// reviewEarly starts the review of head with a gate turn that waits for CI, when the project reviews in parallel
+// and the head has no review yet (SCENARIOS GH-44).
+func (s *Scheduler) reviewEarly(ctx context.Context, p config.Project, run model.Run, target gate.Target,
+	pr forge.PR) error {
+	id := run.TaskID
+	if !p.Gate.ReviewParallel || s.d.Reviewer == nil || target.Kind != forge.KindGitHub || pr.HeadSHA == "" ||
+		s.reviewed[id] == pr.HeadSHA || s.reviewDrain[id] != "" || hasReview(pr) {
 		return nil
 	}
-	if reviewing, err := s.hasLease(ctx, run.TaskID, model.LeaseReview); err != nil || reviewing {
-		return err
-	}
-	ref := "#" + strconv.Itoa(pr)
-	r, target, err := s.d.Gates.For(ctx, p, pr)
+	task, err := s.d.Store.Task(ctx, id)
 	if err != nil {
-		return s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+err.Error())
+		return fmt.Errorf("sched: read task %s: %w", id, err)
 	}
-	s.catchingUp[run.TaskID] = true
-	log := s.logFor(p.Name, run.TaskID, run.ID)
-	s.goCounted(ctx, log, func(ctx context.Context) {
-		cur, err := r.PR(ctx, target.Repo, target.Number)
-		var rep hygiene.Report
-		if err == nil {
-			rep, err = s.d.Hygiene.Tidy(ctx, p, task, cur)
+	if task.State != model.TaskGating {
+		return nil
+	}
+	return s.catchUpThenReview(ctx, p, run, task, target.Number, pr.HeadSHA)
+}
+
+// hasReview reports whether pr carries a fanin/review status on its head.
+func hasReview(pr forge.PR) bool {
+	return slices.ContainsFunc(pr.Checks, func(c forge.Check) bool { return c.Name == gate.ReviewContext && !c.Expected })
+}
+
+// endReviews cancels each running review of task id on a head other than keep, "" for all, when the project
+// reviews in parallel; its late result is dropped by its lease token (SCENARIOS GH-45, GH-47).
+func (s *Scheduler) endReviews(ctx context.Context, p config.Project, id model.TaskID, keep string) error {
+	if !p.Gate.ReviewParallel {
+		return nil
+	}
+	for token, a := range s.inflight {
+		l := a.lease
+		if l.TaskID != id || l.Kind != model.LeaseReview || (keep != "" && l.Subject == keep) {
+			continue
 		}
-		s.post(ctx, func(ctx context.Context) {
-			delete(s.catchingUp, run.TaskID)
-			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {
-				return
-			}
-			switch {
-			case err != nil:
-				err = s.askOwner(ctx, p, run, HygieneFailedDetail+ref+": "+err.Error())
-			case rep.Merged:
-				log.InfoContext(ctx, ReviewCatchUp, "pr", pr, "head", head)
-				err = s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now())
-			case rep.Conflict:
-				log.InfoContext(ctx, ReviewCatchUpConflict, "pr", pr, "head", head)
-				err = s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now().Add(gate.WatchInterval))
-			case cur.HeadSHA != head:
-				err = s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now())
-			default:
-				err = s.review(ctx, p, run, pr, head)
-			}
-			if err != nil {
-				s.fail(ctx, fmt.Errorf("sched: catch up the branch of %s before its review: %w", run.TaskID, err))
-			}
-		})
-	})
+		if _, err := s.d.Store.EndLease(ctx, l); err != nil {
+			return fmt.Errorf("sched: end the review lease of task %s: %w", id, err)
+		}
+		a.cancel()
+		delete(s.inflight, token)
+		s.reviewDrain[id] = token
+		s.logFor(p.Name, id, "").InfoContext(ctx, ReviewCancelled, "head", l.Subject)
+	}
 	return nil
+}
+
+// reviewDrained reads the gate of a gating task again once its cancelled review came back, so the review of its
+// current head starts.
+func (s *Scheduler) reviewDrained(ctx context.Context, p config.Project, id model.TaskID) {
+	task, err := s.d.Store.Task(ctx, id)
+	if err == nil && task.State == model.TaskGating {
+		err = s.armRegate(ctx, p, id, s.d.Clock.Now())
+	}
+	if err != nil {
+		s.fail(ctx, fmt.Errorf("sched: gate task %s after its cancelled review: %w", id, err))
+	}
 }

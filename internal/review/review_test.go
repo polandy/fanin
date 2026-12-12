@@ -604,9 +604,6 @@ func TestReviewNotSettled(t *testing.T) {
 		want string
 	}{
 		{"OC-13_a_moved_head_reviews_nothing", newSHA, nil, "head " + headSHA},
-		{"OC-13_a_pending_check_reviews_nothing", headSHA, ci(forge.CheckPending), "render is pending"},
-		{"OC-13_no_CI_check_reviews_nothing", headSHA,
-			[]forge.Check{{Name: scope.Context, State: forge.CheckSuccess, UpdatedAt: start}}, "no CI check"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -641,6 +638,45 @@ func TestReviewNotSettled(t *testing.T) {
 		_, err := newSetup(testutil.NewRecordingRunner(t), newForge()).reviewer().Review(context.Background(), req)
 		if !errors.Is(err, runtime.ErrInvalidSpec) {
 			t.Errorf("err = %v, want ErrInvalidSpec", err)
+		}
+	})
+}
+
+// see SCENARIOS OC-40
+func TestReviewParallel(t *testing.T) {
+	pendingCI := []forge.Check{{Name: "ci", State: forge.CheckPending, UpdatedAt: start}}
+	tests := []struct {
+		name string
+		ci   []forge.Check
+	}{
+		{"OC-40_a_pending_check_is_reviewed", pendingCI},
+		{"OC-40_a_head_without_CI_is_reviewed", []forge.Check{{Name: scope.Context, State: forge.CheckSuccess, UpdatedAt: start}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rr := testutil.NewRecordingRunner(t)
+			scriptOK(rr, testutil.Reply{Stdout: okJSON})
+			f := newForge(nil, []forge.Comment{comment(9, readyBody)})
+			f.ci = tc.ci
+			if _, err := newSetup(rr, f).reviewer().Review(context.Background(), request()); err != nil {
+				t.Fatalf("Review: %v", err)
+			}
+			rr.Done()
+		})
+	}
+	t.Run("OC-40_a_moved_head_is_still_refused", func(t *testing.T) {
+		rr := testutil.NewRecordingRunner(t)
+		f := newForge(nil, []forge.Comment{comment(9, readyBody)})
+		f.ci = pendingCI
+		req := request()
+		req.Head = newSHA
+		_, err := newSetup(rr, f).reviewer().Review(context.Background(), req)
+		if !errors.Is(err, review.ErrNotSettled) {
+			t.Errorf("err = %v, want ErrNotSettled", err)
+		}
+		rr.Done()
+		if len(rr.Calls()) != 0 || len(f.posted()) != 0 {
+			t.Errorf("calls %v, statuses %+v; want none on a moved head", rr.Calls(), f.posted())
 		}
 	})
 }

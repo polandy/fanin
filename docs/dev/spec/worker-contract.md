@@ -45,14 +45,18 @@ herdr starts therefore never inherits the owner token or a forge token from fani
 
 | Field | Type | Rule |
 |---|---|---|
-| `kind` | string | required; one of `done_pr`, `pushed`, `committed`, `issue`, `nothing`, `blocked` |
+| `kind` | string | required; one of `done_pr`, `pushed`, `committed`, `issue`, `nothing`, `blocked`, `file` |
 | `pr` | integer | required for `done_pr` (SCENARIOS GH-14) |
 | `branch` | string | required for `pushed` and `committed`; one line, at most 400 characters; `committed` is for opencode workers only: any other kind gets a 400 telling it to keep working, push, open the PR and report `done_pr` (OC-18) |
 | `issue` | integer | required for `issue` |
 | `issue_url` | string | optional; absolute `http(s)` with a host, no whitespace, at most 400 characters; never cut, refused instead |
+| `file` | string | required for `file`, refused on any other kind; the path of the result file, `.html` or `.md`; the MCP tool reads it and sends its base name in `file` and its body in `content` (at most 2 MiB, `model.MaxResultFileBytes`); fanind stores the body with the task, not in the run's result (SCENARIOS AF-1) |
+| `content` | string | the body of `file`; `result.json` carries it inline, the MCP tool fills it from the path |
+| `attachments` | array | `done_pr`, `pushed` and `committed` only: up to 10 objects `{file, content}` of `.html`, `.png`, `.jpg`, `.gif` or `.webp` files, at most 2 MiB each (`model.MaxAttachments`, `model.MaxResultFileBytes`); the MCP tool reads each `file` path and sends its base name with the bytes in `content` (base64); fanind stores them with the task and serves them read-only (SCENARIOS AF-5); the report route takes a body of `api.MaxReportBodyBytes`, every other route 1 MiB |
 | `text` | string | required for `nothing` and `blocked`; one line, at most 400 characters (SCENARIOS AW-2) |
 | `reason` | string | required for `blocked`, refused on any other kind; one of `verify_red_outside_diff`, `needs_secret`, `needs_decision`, `env_broken` (SCENARIOS BR-1) |
 | `test` | string | required for `verify_red_outside_diff`, refused otherwise; the red test's repo path, `:<line>` optional; capped like `text` |
+| `widen_paths` | string array | optional on `blocked`, refused otherwise; at most 20 (`model.MaxWidenPaths`); the exact files outside `allowed_paths` a push was refused on, each capped like `text`; fanind weighs them with its widening rule (SCENARIOS SC-9) |
 
 - `branch` and `text` are normalised before they are stored: every whitespace run becomes one space, then they are
   cut to `faninmcp.TextCap` (400, equal to `model.FieldCap`). A cap never refuses a report.
@@ -72,7 +76,11 @@ herdr starts therefore never inherits the owner token or a forge token from fani
   most once per run and kind, enforced by a unique index on `events (run_id, detail)` for that type; the
   violation is taken as already recorded and is 200 `unchanged` too (WD-20). A different result is handled as
   before (WD-15, WD-19). A store error while checking is a 5xx, never `unchanged` (WD-21).
-- The review nudge asks the worker to answer each blocker in the `text` of its `done_pr`, one line per blocker, led by the blocker's ID: `<id>: done in <sha>` or `<id>: disputed: <reason>`. The next review reads these lines as the worker's answers per blocker (OC-24).
+- `done_pr` is a one-time report: report it once, when the PR exists; later pushes to it need no report (the red-PR
+  nudges ask only for a push, GH-60). A live run that already reported `done_pr` for PR #n and reports #n again
+  gets 200 `{"status":"unchanged"}` whatever its `text`, with no event (AW-54); another PR number is handled as
+  before (AW-55).
+- A worker that does answer review blockers in the `text` of a `done_pr` (one line per blocker, led by the blocker's ID: `<id>: done in <sha>` or `<id>: disputed: <reason>`) is read by the next review (OC-24); the review nudge no longer asks for it.
 - `fanin_progress` takes an optional `text`, capped the same way, and appends a `progress` event (detail
   `heartbeat` when empty).
 
@@ -281,7 +289,7 @@ The fallback file is `result.json` in the run directory: one JSON object with th
 - `resultwatch.Watch(ctx, clock, dir, every)` reads the file now and then every `every` (default 5 s) on the
   injected clock, until it appears or ctx ends.
 - `fanin report <kind> --dir <run dir>` (`cmd/fanin/cmd_report.go`) writes it with `internal/atomicfile` after the
-  same per-kind check as the routes (`model.Result.Validate`; `--reason` and `--test` for `blocked`); invalid is exit 2 and no file. Without `--dir` it
+  same per-kind check as the routes (`model.Result.Validate`; `--reason`, `--test` and repeated `--widen-path` for `blocked`); invalid is exit 2 and no file. Without `--dir` it
   sends the report like `fanin_report` does. The old bash path reads it first:
   [old-path-result](../runbooks/old-path-result.md).
 - A file that exists but cannot be read or parsed (half written, not one object, an unknown field, no token, no

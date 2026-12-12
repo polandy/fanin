@@ -70,6 +70,24 @@ func TestMockupApproval(t *testing.T) {
 		}
 		r.noMerge()
 	})
+	t.Run("AF-5_a_mockup_question_links_the_files_the_run_reported", func(t *testing.T) {
+		r := newMockupRig(t)
+		run := r.startPR("a1", "")
+		r.report(run, model.Result{Kind: model.ResultDonePR, PR: prNumber, Attachments: []model.Attachment{
+			{Name: "board.html", Data: []byte("<p>board</p>")}, {Name: "board.png", Data: []byte{0x89, 'P'}}}})
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		qs := r.openQuestions()
+		if len(qs) != 1 || qs[0].Kind != model.QuestionMockup {
+			t.Fatalf("open questions = %+v, want one %s question", qs, model.QuestionMockup)
+		}
+		for _, want := range []string{"approve mockup board.html?", model.AttachmentPath("a1", "board.html"),
+			model.AttachmentPath("a1", "board.png")} {
+			if !strings.Contains(qs[0].Question, want) {
+				t.Errorf("question = %q, want it to contain %q", qs[0].Question, want)
+			}
+		}
+		r.noMerge()
+	})
 	t.Run("MG-13_approve_merges", func(t *testing.T) {
 		r := newMockupRig(t)
 		_, q := r.mockupAsked()

@@ -122,7 +122,7 @@ func TestRun(t *testing.T) {
 		}
 		want := []runtime.Cmd{{Argv: []string{Shell, ShellFlag, command}, Dir: stateDir, Timeout: DefaultTimeout,
 			Env: []string{EnvProject + "=" + project, EnvPR + "=42", EnvMergeSHA + "=" + mergeSHA,
-				EnvHookRunID + "=" + runID, EnvHookAttempt + "=1"}}}
+				EnvHookRunID + "=" + runID, EnvTaskID + "=" + string(task), EnvHookAttempt + "=1"}}}
 		if diff := cmp.Diff(want, r.cmds()); diff != "" {
 			t.Errorf("runner calls (-want +got):\n%s", diff)
 		}

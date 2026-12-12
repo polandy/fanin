@@ -64,6 +64,9 @@ func (c *Client) Post(ctx context.Context, path string, body, out any) error {
 	return c.do(ctx, http.MethodPost, path, body, out)
 }
 
+// contentTypeJSON is the media type of the API's bodies; as Accept it asks GET /tasks/{id}/events for its JSON page.
+const contentTypeJSON = "application/json"
+
 func (c *Client) do(ctx context.Context, method, path string, body, out any) error {
 	var rd io.Reader
 	if body != nil {
@@ -77,6 +80,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 	if err != nil {
 		return err
 	}
+	req.Header.Set("Accept", contentTypeJSON)
 	resp, err := c.hc.Do(req)
 	if err != nil {
 		return fmt.Errorf("api: %s %s: %w", method, path, err)
@@ -103,7 +107,7 @@ func (c *Client) request(ctx context.Context, method, path string, body io.Reade
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
 	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", contentTypeJSON)
 	}
 	return req, nil
 }

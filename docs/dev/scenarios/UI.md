@@ -21,7 +21,10 @@
 - A project's derived colour is `PALETTE[fnv1a32(name) % 8]` over the UTF-8 bytes of its name, with the palette
   `blue`, `amber`, `violet`, `teal`, `rose`, `green`, `orange`, `cyan` in that order. It depends only on the name,
   so it is the same on every start and in every view; `color` in `projects/<name>.yaml` overrides it.
-- Source: —. Test: `internal/palette/palette_test.go`, `internal/config/config_test.go`. Mark: CHANGES (new).
+- Derived colours do not collide while the palette suffices: configured colours count as taken, then projects in
+  name order get their hashed colour if free, else the next free one in palette order; with more projects than
+  colours the repeats are spread evenly. The result depends only on the set of projects and the config.
+- Source: —. Test: `internal/palette/palette_test.go`, `internal/config/config_test.go`, `cmd/fanind/projectinfo_test.go`. Mark: CHANGES (new).
 
 **UI-5**
 - A `color` override must be one of the eight palette names, lower case. Any other value, an empty one or another
@@ -159,11 +162,16 @@
 - Source: the owner-approved web UI review of 2026-12-02 (C1 part 1, A5, E6). Test: `internal/api/security_headers_test.go`.
   Mark: CHANGES (new).
 
+**UI-R04b**
+- The drawer head is a grid: row 1 the task id (one line, ellipsis, full id as tooltip) and the 44x44 px close button
+  "Close task details" at the top right, row 2 the title, row 3 the chips (state pill, project, PR link). The drawer
+  takes focus on open, Esc closes it and returns focus to the opener, a live re-render keeps the focused control and the
+  drawer scroll, the selected node is not covered, and the width is 400 px from 1200 px and 360 px below.
+- Source: the UX review of 2026-12-05. Test: `scripts/render/drawer.test.js`. Mark: CHANGES (new).
+
 **UI-R04**
 - Layout fixes. The sticky rule applies to the page header only (`body > header`), so the drawer head is no second
-  banner. The drawer head lays out explicitly: the title on the full first line, the meta line below it (state pill at the
-  start, then the task id), the 44x44 px close button at the top right; an id of 30 characters stays on one line with an
-  ellipsis. A dependency between two tasks of one column is drawn vertically from the top of the waiting node to the
+  banner. The drawer head layout is UI-R04b. A dependency between two tasks of one column is drawn vertically from the top of the waiting node to the
   bottom of its predecessor (`Pipeline.edgePath`, the layout hands over `sameCol`). Render checks: no edge ends outside
   its node, a folded queue draws none to a hidden task, and no more than three edge ends lie within 8 px of one point.
 - Source: the owner-approved web UI review of 2026-12-02 (D3, D2) and the UX review of 2026-12-05. Test:
@@ -325,6 +333,19 @@
   `scripts/render/pipeline.test.js` (`agoLabel`). Mark: CHANGES (new).
 
 **UI-R19**
+- The open worker decisions are counted where the owner looks. `openDecisions(snap)` (the worker decisions in state
+  `open`) feeds the desktop nav link, the phone Decisions tab and the heading of `#decisions`. With a count above zero
+  the nav link reads "Decisions" and a `.badge` (`aria-hidden`) with the count, and carries `aria-label="Decisions, N
+  open"`; at zero there is no badge element and no aria-label. A live snapshot changes the badge in place: the nav node
+  and its focus stay. On a phone (1099 px and below) the tab bar is Now, Projects, Decisions, Hosts (only with host
+  data), never more than 5 tabs; the Decisions tab (`#decisions`) has the same badge, and `#projects` holds no
+  decision cards. Every tab is at least 44 px high and 64 px wide at 390 px with four tabs, its label one line of at
+  least 12 px, and the tab bar does not overflow. The badge text has at least 4.5:1 contrast in the light and the dark
+  scheme.
+- Source: the owner's task fanin-522 of 2026-12-06. Test: `scripts/render/decisions.test.js` (1440x900, 390x844 and
+  820x1180, contrast computed in both schemes), `scripts/render/phone.test.js`. Mark: CHANGES (new).
+
+**UI-R19**
 - The desktop pipeline (from 1100 px) has an insight strip between the header and the canvas: `<section class="insight"
   aria-label="Summary">`, one row 44 px high, gap 8 px, outside the canvas so it neither scrolls sideways nor zooms.
   Its buttons, in this order: "<n> need you" (owner tone, opens the review like the header button), "<n> being fixed"
@@ -351,7 +372,9 @@
   `review_open` (summary has "review: not ready" or "no review for head", "review has no verdict"; reason "Review not ready yet: the reviewer
   or the worker continues"), `conflict` ("CONFLICTING"; "Merge conflict: the worker rebases") `ci_red` (summary has
   "failed: "; "CI red: the worker fixes it") or `gate_red` (anything else, e.g. a timeout; "Gate red: the worker looks
-  into it"); none is the owner's. One label table (`Pipeline.RED_KINDS`) gives the pill
+  into it"); none is the owner's. The verdict carries its gate `reason` (`ci_red`, `conflict`, `review_not_ready`,
+  else `gate_red`, so a closed PR or a wrong base is never CI red); only a verdict recorded without a reason is read
+  by its summary (`TestUIR13RedGateKindFromReason`). One label table (`Pipeline.RED_KINDS`) gives the pill
   "review open", "conflict" or "CI red" on the node, the Now row and the task page; only the checks-failure task shows
   "CI red", and a pill never cuts in a commit hash (UI-R13 tests: `attention_test.go` `TestUIR13RedGateKind`,
   `scripts/render/pipeline.test.js`, `redgate.test.js`, `now.test.js`, `taskpage.test.js`).
@@ -391,13 +414,14 @@
   queued column of a lane with more than five queued tasks folds into one `+n queued · show` stub; the column head still
   counts them. A lane of a project without open work is one compact row (name, last merge) that expands on click; the
   fold states are remembered. The pipeline is not zoomed (UI-R14b): when it is wider than the page it scrolls sideways under a
-  fixed lane head; node text is at least 12 px. Phone: a chain folds into one row (`Chain · n tasks · next: <title>`) that a tap
+  fixed lane head; node text is at least 12 px. A column without a node or fold in any lane collapses to a 56 px stub
+  with a rotated title (with Needs you and Merging empty the graph is 942 px) and expands with its first node. Phone: a chain folds into one row (`Chain · n tasks · next: <title>`) that a tap
   opens; slots read `n of m slots` or `slots full`; the summary counts `running` and `in gate` apart and names one
   state word and one icon per state; a waiting row shows its reason (UI-R15). The render check runs a large fixture
   (8 projects, about 120 open tasks in one) with a height budget: at 1440x900 every lane head is on the first screen,
   at 390 px the page stays within its budget.
 - Source: the owner-approved web UI review of 2026-12-02 (D1, D4, E4 option c) and phone review (M3, M23, M4), owner
-  addition 2026-12-05. Test: `scripts/render/pipeline.test.js`, `scripts/render/phone.test.js`,
+  addition 2026-12-05. Test: `scripts/render/pipeline.test.js`, `scripts/render/stubs.test.js`, `scripts/render/phone.test.js`,
   `scripts/render/shoot.js` (`pipeline-large`, `pipeline-phone-large`), `internal/api/renderfixture/fixture_test.go`.
   Mark: CHANGES (new).
 
@@ -415,7 +439,7 @@
 **UI-R10**
 - The task page loads the task through `GET /api/v1/tasks/{id}`, not the snapshot, so a done or canceled task shows its
   title, "merged 10:41", the PR link, its runs and its history; an id the daemon does not know says "unknown task id".
-  The read carries the whole title (not the 80-character cut of the list) and the gate verdict with the PR link. On a
+  The read carries the whole title (not the 80-rune cut of the list, which ends at a word boundary with "…") and the gate verdict with the PR link. On a
   phone a row opens the page as route `#task/<id>`: the system back gesture returns to the list at its scroll position;
   back from a deep link lands on the start page. The sheet stays as the desktop side panel; it keeps its scroll to itself
   and locks the page behind it. The page starts with the stage bar and the Now box ("Running for 38 min · run 1",
@@ -453,6 +477,29 @@
   The render check shoots `hosts` at 1280, 390 and 320 px in light and dark.
 - Source: the owner-approved phone review of 2026-12-02 (M2, E-M7) and the hosts mockup (`#hosts`). Test:
   `scripts/render/hosts.test.js`. Mark: CHANGES (new).
+
+**UI-24**
+- Extends UI-9. fanind wires a real fleet: `snapshot.hosts` always lists the built-in `local` host first (`local`
+  true, `label` the daemon's hostname), then every `hosts.yaml` host by name (`observe` true for an observe-only one).
+  Each host lists its agents from `hc ls --json` (remote hosts through `hc exec --on <host>`): a terminal with a
+  status is an agent; one that is the agent of an unfinished run is a managed worker with that run's project and task,
+  any other is an owner session, and `blocked` means waiting on the owner. An empty `hosts.yaml` still shows `local`
+  with its running runs.
+- Source: owner request 2026-12-06 (the Hosts tab was always empty). Test: `internal/fleet/fleet_test.go`,
+  `cmd/fanind/fleet_test.go`. Mark: CHANGES (new).
+
+**UI-25**
+- Extends UI-24. A host that cannot be read (ssh down, hc missing, an answer that is no terminal list) shows with
+  `warning` set to the error, no workers and `reachable` false; the snapshot and the scheduler are served as usual.
+  Each host read is bounded by a 5 s timeout, and a host's answer, a failure too, is reused for 10 s so a snapshot
+  never asks a host twice inside that time.
+- Source: owner request 2026-12-06. Test: `internal/fleet/fleet_test.go`. Mark: CHANGES (new).
+
+**UI-26**
+- Extends UI-23. The hosts view shows the local host first with its hostname and a "this host" mark, and an
+  observe-only host with an "observe only" mark, its owner sessions and the line "Observed only: no worker is placed
+  on this host."
+- Source: owner request 2026-12-06. Test: `scripts/render/hosts.test.js`. Mark: CHANGES (new).
 
 **UI-R08**
 - Event flow and snapshot cost. `GET /api/v1/events` takes `?task=<id>` (also `GET /api/v1/tasks/{id}/events`) and
@@ -502,4 +549,100 @@
   dark. The render check shoots `stats-drill` in light and dark.
 - Source: the owner's task fanin-538 (M11, stats view part 2; fanin-285) and the metrics dashboard mockup. Test:
   `scripts/render/stats-drill.test.js`, `internal/api/renderfixture/fixture_test.go` (`TestUIR21_FixtureServesDrill`).
+  Mark: CHANGES (new).
+
+**UI-R23**
+- The open queue of a lane with more than five queued tasks is a block of compact rows below the lane's graph rows on
+  the desktop pipeline, grouped by waiting cause: ready, wait on PR limit, in chains, then other kinds alphabetically;
+  each group has a head row with label and count, the labels shared with the fold's reason line. A row is 28 px high
+  (`QROW_H`): task id, then title, no pill. Rows fill 340 px columns top to bottom, then left to right, as many as the
+  visible width holds; within "in chains" a task follows its predecessor, indented per depth up to 3. No edge touches
+  a compact row until it is selected; then its edges are drawn and the drawer opens. Tab runs from the fold through
+  the rows by group, column, row. Five or fewer queued tasks keep their full nodes; the phone layout is unchanged. With
+  the large fixture open at 1440x900 the page stays under 2400 px.
+- Source: the owner's task fanin-524 (2026-12-06). Test: `scripts/render/pipeline.test.js` (`UI-R23 …`),
+  `scripts/render/queue.test.js`. Mark: CHANGES (new).
+
+**UI-R22**
+- Resume, release and project pause or resume are buttons of the web UI, each one function of `actions.js`. The task page
+  and the drawer show at most one primary button (resume for a failed or paused task, release for a dead wait); the
+  other valid actions (cancel of a failed task, further releases) sit behind one "More actions" menu, at least 44 px
+  high on touch. Resume and release carry the optional field "Reason (logged)"; an empty field sends no reason. No
+  button sits on a pipeline node or a Now row. A task in a state without the action shows no button for it. A refused
+  command (409) shows the API's message. Pause and resume of a project sit behind the "⋯" button at the end of the
+  lane head (on the phone at the top of the project card's expanded part); the lane head stays on one line at
+  1440x900, 1024x768 and 390x844.
+- Source: the owner's task fanin-655 and the revisions of 2026-12-05 and 2026-12-06. Test:
+  `scripts/render/owner-actions.test.js`. Mark: CHANGES (new).
+
+**UI-R23**
+- The web UI has a "New task" form (`#new`; the link "New task" in the header, behind "⋯" on the phone) that queues a task
+  through `POST /api/v1/tasks` without the CLI: project (the snapshot's projects), shape (`pr` sends `task`, `analyze`,
+  `plan`), the task text, priority (`normal` or `high`) and optional after-ids (a field with the snapshot's task ids as
+  suggestions; Enter or a comma makes a chip). The page holds no token (UI-R06): the request carries the session cookie,
+  which the queue route takes as the owner. A success shows "Task <id> queued" and opens `#task/<id>`. A refusal stays
+  on the form with every input kept and shows the API's message at the field it names: an unknown project at the
+  project, an `after` id that is no task at the after field, a missing text at the text; any other refusal sits at the
+  submit button. Every control is at least 44 px high on the phone and nothing scrolls sideways at 390 px.
+- Source: the owner's task fanin-430 (needs the queue token tier of fanin-289). Test: `scripts/render/newtask.test.js`.
+  Mark: CHANGES (new).
+
+**UI-R24**
+- Below the Stats cards, "Compare before and after a change" reads `GET /api/v1/stats/markers` and `compare` for the
+  newest marker (a select picks another, a second one the window, default 7d). It shows the pills "N h before" and
+  "N h after" and a Metric | Before | After | Change grid with the sample size (`n=`) on each side, the USD equivalent
+  for tokens, "within noise" under 5% and "too few runs" when `too_little_data` is set, and the project mix. Without a
+  marker it says so; a failed read stays inside the card and the rest of the page shows.
+- Source: the metrics dashboard mockup. Test: `scripts/render/stats.test.js`. Mark: CHANGES (metrics M12).
+
+**UI-R25**
+- The web UI opens with the splash P2 "Pipeline" of [web-splash](../spec/web-splash.md): a `position: fixed` overlay
+  (`#splash`, states only through `data-phase` wait, settle, done) over the app, which renders below it into its final
+  layout. In wait, queue rings feed workers through three slot bars to the gate and into the amber main dot, with the
+  labels QUEUE, SLOTS, GATE, MAIN and the caption "Loading the snapshot…"; it loops until the snapshot. A snapshot
+  within 120 ms shows no splash; later the snapshot starts the morph: the slot bars widen into the wedges, the gate
+  becomes the cut-out, the workers pop into the dot, then the wordmark fades in. The end frame is the static logo; the
+  outro (800 ms plus the 220 ms fade) ends after 1200 ms at the latest even without `animationend`. A snapshot that hangs
+  3000 ms hands over to `main[aria-busy]` with "Loading the snapshot…"; a snapshot error ends the splash at once, so the
+  first-load notice shows; a click, tap or key ends it in the same tick. Under `prefers-reduced-motion` the splash is
+  the static logo with the dot and the caption, no animation and no outro. The overlay uses the tokens `--bg`,
+  `--muted`, `--mark` and `--brand-amber` in light and dark, makes no request of its own, breaks no content security
+  policy, and shifts no layout (CLS 0 from the snapshot to done). Without `app.js` a CSS fuse hides it after 4 s. It
+  exists once per page load.
+- Source: owner's choice P1 of 2026-12-03, replaced by P2 "Pipeline" on 2026-12-07. Test:
+  `scripts/render/splash-controller.test.js` (every transition and the frames with a manual clock, the end frame against
+  the brand mark), `scripts/render/splash.test.js` (wait frame, end frame equal to the static logo in light and dark,
+  phone, reduced motion, outro cap, CLS, fuse). Mark: CHANGES.
+
+**UI-R26**
+- The snapshot's tasks carry an empty `prompt`; the task page reads the text from `GET /api/v1/tasks/{id}` when it
+  opens, so the polled snapshot holds no task text.
+- Source: owner's task fanin-651. Test: `internal/api/snapshot_bound_test.go` (`TestUIR26SnapshotDropsPrompts`),
+  `scripts/render/taskpage.test.js` (the folded task text). Mark: CHANGES (new).
+
+**UI-27**
+- Given: queued tasks wait, some as planned and some stuck (`waiting.wait_kind`, BR-9).
+- Then: the queued fold line and the open queue show two counts, `n planned` and `n stuck`; the queue groups name their
+  `wait_kind`, planned groups before stuck ones. The render fixture has both.
+- Source: arch review E09, owner task fanin-491. Test: `scripts/render/waitclass.test.js`,
+  `internal/api/renderfixture/fixture_test.go` (`TestUI27_FixtureShowsPlannedAndStuckWaits`). Mark: CHANGES (new).
+
+**UI-28**
+- Given: a phone (390 px, both themes) with the Projects card of a project open: two running tasks, one of them a fix-lane
+  task, and a ci hold; badges on the Now and Decisions tabs.
+- Then: the status mark of a running row keeps its 14 px size (the global `.live` header style no longer reaches it), the
+  title, meta line, pill and button of a row overlap no other part of the row and stay inside it, the page has no horizontal
+  overflow and the action row is as high as its button. In the tab bar every tab's icon and label share the same top and
+  line whether or not it carries a badge or is active; the badge sits on the icon's corner without moving either. The
+  slots label counts running fix-lane tasks apart: `1 of 1 slots · 1 fix`, never `2 of 1 slots`.
+- Source: owner's task fanin-772 (phone report of 2026-12-08). Test: `scripts/render/phone-card.test.js`. Mark: CHANGES (new).
+
+**UI-R27**
+- Given: a running task past its project's budget (`project_info[].state_budgets`: `worker_max_wall` for running,
+  `review_timeout` for gating and post_merge) and one within it.
+- Then: the age in the task's state shows as a relative time with the absolute time in its `title`: in the sub line
+  of a pipeline node after ` · `, in the detail of a Running and Being fixed row on Now, and as `In this state since`
+  in the Now box of the drawer and the task page. Past the budget it reads `over 3h` in the warn colour; the node
+  gets no red and no ring for it. A queued node shows no age; the task page does.
+- Source: owner task fanin-536 (2026-12-05 revision). Test: `scripts/render/stateage.test.js` (1440x900 and 390x844).
   Mark: CHANGES (new).

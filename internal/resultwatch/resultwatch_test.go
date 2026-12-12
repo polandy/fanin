@@ -116,7 +116,7 @@ func TestUnreadableResultFile(t *testing.T) {
 			dir := t.TempDir()
 			tc.setup(t, dir)
 			f, err := Watch(context.Background(), clock.NewManual(time.Unix(0, 0)), dir, time.Second)
-			if !errors.Is(err, ErrUnreadable) || f != (faninmcp.ResultFile{}) {
+			if !errors.Is(err, ErrUnreadable) || !cmp.Equal(f, faninmcp.ResultFile{}) {
 				t.Errorf("Watch = %+v, %v; want no result and ErrUnreadable", f, err)
 			}
 		})

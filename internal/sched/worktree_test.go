@@ -18,7 +18,7 @@ import (
 	"github.com/polandy/fanin/internal/worktree"
 )
 
-var errRefLock = fmt.Errorf("prepare: %w", &runtime.ExitError{Argv: []string{"git", "fetch"}, Code: 1,
+var errRefLock = fmt.Errorf("prepare: %w", &runtime.ExitError{Argv: []string{gitBin, fetchCmd}, Code: 1,
 	StderrTail: "error: cannot lock ref 'refs/remotes/origin/main': is at a but expected b"})
 
 var errWorktree = errors.New("fatal: no space left on device")
@@ -44,6 +44,7 @@ type fakeWorktrees struct {
 var errCheckedOut = errors.New("error: cannot delete branch checked out at a worktree")
 
 func (f *fakeWorktrees) Prepare(_ context.Context, _ config.Project, t worktree.Tree) error {
+	offLoop("Worktrees.Prepare")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.trees = append(f.trees, t)
@@ -59,6 +60,7 @@ func (f *fakeWorktrees) Prepare(_ context.Context, _ config.Project, t worktree.
 }
 
 func (f *fakeWorktrees) Release(_ context.Context, _ config.Project, path, _ string) error {
+	offLoop("Worktrees.Release")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.released = append(f.released, path)
@@ -79,6 +81,7 @@ func (f *fakeWorktrees) reap(what string) error {
 }
 
 func (f *fakeWorktrees) Remove(_ context.Context, _ config.Project, path string) error {
+	offLoop("Worktrees.Remove")
 	if f.isDirty() {
 		return fmt.Errorf("%w: %s has uncommitted files", worktree.ErrDirty, path)
 	}
@@ -86,10 +89,12 @@ func (f *fakeWorktrees) Remove(_ context.Context, _ config.Project, path string)
 }
 
 func (f *fakeWorktrees) RemoveDetached(_ context.Context, _ config.Project, path string) error {
+	offLoop("Worktrees.RemoveDetached")
 	return f.reap(path)
 }
 
 func (f *fakeWorktrees) DeleteBranch(_ context.Context, _ config.Project, branch string) error {
+	offLoop("Worktrees.DeleteBranch")
 	if f.isDirty() {
 		return errCheckedOut
 	}
@@ -326,7 +331,7 @@ func TestSpawnHeldBranch(t *testing.T) {
 	const hint = "fix: earlier work"
 	continued := model.Task{ID: "alpha-8", Title: "finish it", Prompt: "finish the old PR", OwnerTask: true,
 		Branch: "fix/3-earlier-work", PR: 41}
-	for _, state := range []model.TaskState{model.TaskDone, model.TaskCanceled} {
+	for _, state := range []model.TaskState{model.TaskDone, model.TaskCanceled, model.TaskFailed} {
 		t.Run("SP-19_a_worktree_left_by_a_"+string(state)+"_task_is_released_and_the_spawn_goes_on", func(t *testing.T) {
 			h := newHarness(t, testConfig())
 			h.wt.held = h.seedEarlier(state, hint)
@@ -364,7 +369,7 @@ func TestSpawnHeldBranch(t *testing.T) {
 			}
 		})
 	}
-	for _, state := range []model.TaskState{model.TaskPaused, model.TaskFailed} {
+	for _, state := range []model.TaskState{model.TaskPaused, model.TaskRunning} {
 		t.Run("SP-19_a_worktree_of_a_"+string(state)+"_task_is_never_released", func(t *testing.T) {
 			h := newHarness(t, testConfig())
 			h.wt.held = h.seedEarlier(state, hint)
@@ -373,6 +378,9 @@ func TestSpawnHeldBranch(t *testing.T) {
 			h.until(h.taskIn("alpha-8", model.TaskFailed))
 			if got := h.wt.releasedTrees(); len(got) != 0 {
 				t.Errorf("released = %v, want none", got)
+			}
+			if got := h.events("alpha-8", model.EventTaskState); !strings.Contains(got[len(got)-1], "alpha-3") {
+				t.Errorf("task detail = %q, want it to name the holder task alpha-3", got[len(got)-1])
 			}
 		})
 	}

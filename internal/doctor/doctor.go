@@ -16,6 +16,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/forge/github"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/herdr"
@@ -36,12 +37,14 @@ const (
 
 // The checks, by name.
 const (
-	CheckConfig     = "config"
-	CheckStore      = "store"
-	CheckHerdr      = "herdr"
-	CheckForgeAuth  = "forge-auth"
-	CheckProtection = "branch-protection"
-	CheckSystemd    = "systemd"
+	CheckConfig = "config"
+	CheckStore  = "store"
+	// CheckStoreEvents names the database size and the events of the last hour per type (OB-26).
+	CheckStoreEvents = "store-events"
+	CheckHerdr       = "herdr"
+	CheckForgeAuth   = "forge-auth"
+	CheckProtection  = "branch-protection"
+	CheckSystemd     = "systemd"
 	// CheckModels checks the picker, worker and reviewer model of a project against their runtimes (RL-2).
 	CheckModels = "models"
 	// CheckReviewImage checks that the reviewer of a project with a render check takes images (RL-3).
@@ -54,10 +57,16 @@ const (
 	CheckJobTimeouts = "job-timeouts"
 	// CheckVerifySkill checks that a project's verify skill dir is on the base branch (VF-5).
 	CheckVerifySkill = "verify-skill"
+	// CheckFeatureMap warns about a feature file that matches no file of the repo and fails an unreadable map (VF-44).
+	CheckFeatureMap = "feature-map"
 	// CheckVerifyHost checks that a project's verify host is local with a checkout (VF-6).
 	CheckVerifyHost = "verify-host"
+	// CheckPreGoHost checks that a project's pre_go_check_host answers over ssh (GT-13).
+	CheckPreGoHost = "pre-go-host"
 	// CheckNotify checks the ntfy owner notifier; unconfigured it is skipped as off (OA-39).
 	CheckNotify = "notify"
+	// CheckQueueToken checks that the variable queue_token_env names is set; unconfigured it is skipped as off.
+	CheckQueueToken = "queue-token"
 )
 
 // Unit is the systemd unit of the daemon.
@@ -73,9 +82,13 @@ const CallTimeout = 20 * time.Second
 type Deps struct {
 	ConfigDir string
 	Getenv    func(string) string
-	Runner    runtime.Runner
+	// ReadFile reads a forge's token_file; nil means os.ReadFile.
+	ReadFile func(string) ([]byte, error)
+	Runner   runtime.Runner
 	// FindInPath resolves a program in the dirs of a PATH value; nil means the executables on disk.
 	FindInPath func(name, path string) (string, error)
+	// Cgroups reads /proc/<pid>/cgroup; nil means the real /proc.
+	Cgroups CgroupReader
 }
 
 // Result is one row of the table.
@@ -121,11 +134,14 @@ func Run(ctx context.Context, d Deps) []Result {
 	dr.cfg = cfg
 	dr.add(CheckConfig, "", nil, "valid, "+fmt.Sprint(len(cfg.Projects))+" projects")
 	for _, f := range cfg.Forges {
-		if v := d.Getenv(f.TokenEnv); v != "" {
+		if v, _ := d.forgeToken(f); v != "" {
 			dr.secrets = append(dr.secrets, v)
 		}
 	}
 	if v := d.Getenv(cfg.OwnerTokenEnv); v != "" {
+		dr.secrets = append(dr.secrets, v)
+	}
+	if v := d.Getenv(cfg.QueueTokenEnv); cfg.QueueTokenEnv != "" && v != "" {
 		dr.secrets = append(dr.secrets, v)
 	}
 	if v := d.Getenv(cfg.Notify.NtfyTokenEnv); cfg.Notify.NtfyTokenEnv != "" && v != "" {
@@ -133,15 +149,19 @@ func Run(ctx context.Context, d Deps) []Result {
 	}
 	dr.store()
 	dr.notify()
+	dr.queueToken()
 	dr.herdr(ctx)
 	dr.daemonPath(ctx)
+	dr.serviceCgroup(ctx)
 	for _, p := range cfg.Projects {
 		dr.forgeAuth(ctx, p)
+		dr.tokenScope(ctx, p)
 		dr.protection(ctx, p)
 		dr.models(ctx, p)
 		dr.hc(ctx, p)
 		dr.jobTimeouts(p)
 		dr.verifyRun(ctx, p)
+		dr.preGoHost(ctx, p)
 	}
 	dr.systemd(ctx)
 	return dr.res
@@ -184,11 +204,13 @@ func (d *doctor) store() {
 		d.add(CheckStore, "", fmt.Errorf("open %s: %w", path, err))
 		return
 	}
+	events := d.storeEvents(st, path)
 	if err := st.Close(); err != nil {
 		d.add(CheckStore, "", fmt.Errorf("close %s: %w", path, err))
 		return
 	}
 	d.add(CheckStore, "", nil, path)
+	d.res = append(d.res, events)
 }
 
 func (d *doctor) herdr(ctx context.Context) {
@@ -225,7 +247,11 @@ func (d *doctor) forgeAuth(ctx context.Context, p config.Project) {
 	var err error
 	switch f.Kind {
 	case config.ForgeGitHub:
-		_, err = d.run(ctx, nil, "gh", "auth", "status")
+		_, err = d.gh(ctx, f, "auth", "status")
+		if v, _ := d.forgeToken(f); v == "" {
+			d.ghFallback(p, f, err)
+			return
+		}
 	case config.ForgeGitea:
 		_, err = d.gitea(ctx, f, "/api/v1/user")
 	default:
@@ -249,7 +275,7 @@ func (d *doctor) protection(ctx context.Context, p config.Project) {
 	var contexts []string
 	switch f.Kind {
 	case config.ForgeGitHub:
-		contexts, err = d.githubContexts(ctx, repo, p.Base)
+		contexts, err = d.githubContexts(ctx, f, repo, p.Base)
 	case config.ForgeGitea:
 		contexts, err = d.giteaContexts(ctx, f, repo, p.Base)
 	default:
@@ -266,8 +292,8 @@ func (d *doctor) protection(ctx context.Context, p config.Project) {
 	}
 }
 
-func (d *doctor) githubContexts(ctx context.Context, repo, base string) ([]string, error) {
-	out, err := d.run(ctx, nil, "gh", "api", "repos/"+repo+"/branches/"+base+"/protection/required_status_checks",
+func (d *doctor) githubContexts(ctx context.Context, f config.Forge, repo, base string) ([]string, error) {
+	out, err := d.gh(ctx, f, "api", "repos/"+repo+"/branches/"+base+"/protection/required_status_checks",
 		"--jq", ".contexts")
 	if err != nil {
 		return nil, fmt.Errorf("read the branch protection of %s@%s: %w", repo, base, err)
@@ -295,7 +321,10 @@ func (d *doctor) giteaContexts(ctx context.Context, f config.Forge, repo, base s
 
 // gitea GETs path with the forge token; curl reads its config, token included, from stdin so it stays out of argv.
 func (d *doctor) gitea(ctx context.Context, f config.Forge, path string) ([]byte, error) {
-	token := d.Getenv(f.TokenEnv)
+	token, err := d.forgeToken(f)
+	if err != nil {
+		return nil, err
+	}
 	if token == "" {
 		return nil, fmt.Errorf("$%s is empty; export the forge token there (token_env in forges.yaml)", f.TokenEnv)
 	}
@@ -328,10 +357,41 @@ func ParseRepo(remote string) (string, error) {
 	return strings.Join(parts[len(parts)-2:], "/"), nil
 }
 
+// gh runs gh with the forge's token as GH_TOKEN, the one variable the runner's allowlist lets through; an unset
+// token_env leaves gh on its own login.
+func (d *doctor) gh(ctx context.Context, f config.Forge, args ...string) ([]byte, error) {
+	token, _ := d.forgeToken(f) // unreadable: gh stays on its own login and the auth check reports it
+	cmd := github.Authed(runtime.Cmd{Argv: append([]string{github.Program}, args...), Timeout: CallTimeout},
+		forge.NewSecret(token))
+	res, err := d.Runner.Run(ctx, cmd)
+	if err != nil {
+		return res.Stdout, fmt.Errorf("%s: %w", github.Program, err)
+	}
+	return res.Stdout, nil
+}
+
+// ghFallback records the forge-auth row of a forge whose token_env is unset: gh used its own login.
+func (d *doctor) ghFallback(p config.Project, f config.Forge, err error) {
+	note := fmt.Sprintf("$%s is unset; gh falls back to its own login, not the token fanind uses", f.TokenEnv)
+	if err != nil {
+		d.add(CheckForgeAuth, p.Name, fmt.Errorf("%w (%s)", err, note))
+		return
+	}
+	d.warn(CheckForgeAuth, p.Name, p.Forge+" accepts gh's login, but "+note)
+}
+
 func (d *doctor) run(ctx context.Context, stdin []byte, argv ...string) ([]byte, error) {
 	res, err := d.Runner.Run(ctx, runtime.Cmd{Argv: argv, Stdin: stdin, Timeout: CallTimeout})
 	if err != nil {
 		return res.Stdout, fmt.Errorf("%s: %w", argv[0], err)
 	}
 	return res.Stdout, nil
+}
+
+// forgeToken is the forge's token from token_file or token_env.
+func (d Deps) forgeToken(f config.Forge) (string, error) {
+	if d.ReadFile == nil {
+		return f.Token(d.Getenv, os.ReadFile)
+	}
+	return f.Token(d.Getenv, d.ReadFile)
 }

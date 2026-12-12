@@ -19,8 +19,15 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
   commit**, before the fix.
 - **Deterministic.** No `time.Sleep` and no wall-clock or polling waits in tests.
   - Time comes from an injected clock, and completion from a signal (a channel, a fake's callback).
+  - A loop that a test advances concurrently arms a computed due time with `Clock.At(due)`, not
+    `After(due.Sub(Now()))`: an `Advance` between the two reads moves the deadline, and the wake never fires.
+  - A new write the scheduler makes on every pass or timer joins `internal/sched/idle_pass_test.go` (SCENARIOS
+    SQ-27, SQ-28): an idle pass writes nothing, and a periodic write goes on its allow-list with its count.
   - An absence assertion needs a positive signal next to it ("X happened, and Y did not"). Prove the test can
     fail.
+  - A wait on a signal from a real daemon (integration tests) ends before the go test timeout, on a context
+    with its deadline from `t.Deadline()`, and fails with the daemon's log, its state and all goroutines
+    (`await` in `cmd/fanind/analysis_integration_test.go`). A hang must name its cause in the CI log.
 - **Failure paths are required** for safety-critical code: gate, merge, lock, hold, store, owner answers, and
   every external call. "Unreadable" must never turn into a verdict (SCENARIOS FP-6).
 
@@ -84,6 +91,8 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
 
 - Foundation packages `model`, `clock`, `safego`, `atomicfile`, `palette`, `forge` (the package itself, not `forge/github` or `forge/gitea`), `version`, `digest` and `prompt` import no other fanin package.
 - `store` imports only `model` and `clock` (plus the SQLite driver).
+  A pure function the store needs at write time (derivation, rollup) lives in `internal/model`; the store's allow list
+  does not grow (QL-21).
 - `runtime` and its adapters (`runtime/...`) import only `clock`, `model`, `safego` and `atomicfile` (and each other): nothing else from fanin.
 - `sched` is the top of the stack: only code under `cmd/` imports it.
 - `pkg/faninmcp` imports nothing from `internal/`.
@@ -102,7 +111,7 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
   struct.
 - The root context comes from `signal.NotifyContext` in `main`. A failure caused by shutdown (`ctx.Err() != nil`)
   is never recorded as a task failure.
-- Every goroutine starts through a `safego.Go` helper that recovers and logs panics.
+- Every goroutine starts through a `safego.Go` helper that recovers and logs panics. A long-lived loop of `cmd/fanind` starts through `loops.Go`, which turns a panic into a stop of fanind (FP-17 to FP-19).
 - Shared state is guarded by the store (one writer, transactions), not by ad-hoc mutexes across packages.
 
 ### Logging
@@ -140,9 +149,11 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
   hand next to the code (`fake_test.go`, shared fakes in `internal/<pkg>/testutil`).
 - Table-driven tests with `t.Run(name, …)`. Test names cite their scenario: `TestGate/GH-2_review_older_than_head`.
 - `go test -race` in the mirror, plus a plain `-count=1 -shuffle=on` pass.
-- Coverage: no global gate. `internal/gate`, `internal/sched`, `internal/store` and `internal/hook` must be at
-  least 90 % lines (see Conflicts 9). `make coverage` allows `COVERAGE_HEADROOM` (1.0 point, in the Makefile) below
-  that, so a run that measures 89.3 to 89.9 % does not turn a PR red; a package under 89 % fails.
+- Coverage: no global gate. Each gated package has its own floor in `quality/coverage.txt` (`<pkg> <percent>`
+  lines): gate, sched, store, hook, permission, report, owner, review and watchdog. A floor is the value `make
+  coverage` measured, truncated to one decimal. A package below its floor fails; one more than 1.0 point above it
+  prints a hint to raise the floor (no failure). Floors only rise: a PR may raise a line, never lower one, and a new
+  gated package starts at its measured value.
 
 ### Lint
 
@@ -175,7 +186,7 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
 | 6 | Open-PR limit: 1 (JIT-Pack), 1 per session (glissando), 2 (Stella) | One open feature PR per worker; the orchestrator's slot count bounds the total |
 | 7 | Spec-only PRs and "ADR before" (framehive, honeycomb) vs same PR / ADR only for a tradeoff (skipper, JIT-Pack) | Specs and ADRs ship with their code. Exception: step-0 style design docs in `docs/dev/` may land alone because they are inputs, not decisions on code |
 | 8 | File size: 300 / 350 / 400 / 800 with a ratchet / none | Soft cap of 400 lines per `.go` file (tests excluded), checked by `scripts/check-file-size.sh` with a shrinking exception list |
-| 9 | Coverage: 95/90 (honeycomb), 75/90 (JIT-Pack), ≥90 + mutation (framehive), none (skipper, glissando) | No global gate; ≥90 % lines for gate, sched, store and hook, enforced in the mirror. Mutation testing is not adopted for now |
+| 9 | Coverage: 95/90 (honeycomb), 75/90 (JIT-Pack), ≥90 + mutation (framehive), none (skipper, glissando) | No global gate; per-package floors in `quality/coverage.txt` (measured values), enforced in the mirror. Mutation testing is not adopted for now |
 | 10 | Docs: `docs/user` + `docs/dev` (5 repos) vs flat `docs/` + `dev-docs/` (JIT-Pack); ADR naming `NNNN-slug` vs `ADR-NNN_Title` vs a decision log | `docs/user` + `docs/dev`, ADRs at `docs/dev/adr/NNNN-slug.md` (owner global rule) |
 | 11 | Trailers judged per commit (framehive) vs per PR (honeycomb) | No spec trailers. The PR body names the scenario IDs it covers; a check fails on an unknown ID |
 | 12 | Mocks: none (glissando, JIT-Pack) vs framework mocks allowed (honeycomb PHP) | Hand-written fakes only |
@@ -207,6 +218,7 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
 - Specs and ADRs ship with their code. ADRs only for a real tradeoff: `docs/dev/adr/NNNN-slug.md`
   (check the next free number on origin/main).
 - Docs: `docs/user/` (install, operation, configuration) and `docs/dev/` only.
+- Append-only lists (`docs/dev/scenarios.md`, `scripts/scenario-open.txt`, `scripts/scenario-exceptions.txt`) use `merge=union` in `.gitattributes`, so parallel PRs that each add a line don't conflict; `make union-lists-check` fails on a duplicated entry. Add a file there only if nothing but appending matters.
 
 ## Code
 
@@ -261,8 +273,9 @@ check-no-sleeps: ; ! grep -rnE 'time\.Sleep|time\.After\(' --include='*_test.go'
 check-file-size: ; scripts/check-file-size.sh 400 scripts/file-size-exceptions.txt
 vendor-check:    ; go mod tidy && go mod vendor && git diff --exit-code -- go.mod go.sum vendor
 test:            ; go test -race -coverprofile=cover.out $(GO_PKGS)
-test-shuffle:    ; scripts/check-test-time.sh 120 75 go test -race -count=1 -shuffle=on -timeout=120s $(GO_PKGS)
-coverage:        ; scripts/check-coverage.sh cover.out 90 internal/gate internal/sched internal/store internal/hook
+test-shuffle:    ; scripts/check-test-time.sh 120 75 go test -race -count=1 -shuffle=on -timeout=120s $(SHUFFLE_PKGS)   # then SHARDED_PKGS in shards
+check-test-shards: ; for p in $(SHARDED_PKGS); do scripts/test-shards.sh check $$p $(SHUFFLE_SHARDS); done
+coverage:        ; scripts/check-coverage.sh cover.out quality/coverage.txt
 lint:            ; golangci-lint config verify && golangci-lint run
 vuln:            ; govulncheck $(GO_PKGS)
 schema-check:    ; go run ./internal/config/cmd/schemacheck config/examples   # every example config validates
@@ -278,12 +291,27 @@ Notes on the targets:
   keeps both, and a race in it still fails the run. Every `malloc` of the vendored SQLite goes through one
   process-wide mutex in `modernc.org/libc`, so a package's SQLite work runs one call at a time however many tests
   run in parallel; instrumenting the transpiled C made each call under that lock several times slower (`sched`
-  75s, now 33s). `modernc.org/libc` stays instrumented: it synchronises goroutines itself, and without its
+  took up to 80s on a CI runner, ~40s with that and the indexes below). A query whose `ORDER BY` has no index
+  sorts its rows in a temp B-tree, one `malloc` per row under that lock, so the scheduler's per-step reads walk an
+  index instead (SQ-21). `modernc.org/libc` stays instrumented: it synchronises goroutines itself, and without its
   happens-before edges the detector reported false races in `encoding/json`'s type cache. `store` tests seed each
   fresh database from one migrated template file instead of migrating per test, as `sched`'s harness does. Budget:
-  every package at most half the 120s timeout on a CI runner; the liveness property runs six fixed seeds.
-- **Test-time warning.** `test-shuffle` runs through `scripts/check-test-time.sh`, which prints a GitHub
-  `::warning` (and a job-summary line) for each package past 75% of the 120s timeout. It never fails the job: a
+  every package at most half its run's timeout on a CI runner; the liveness property runs six fixed seeds. The
+  store fault sweeps of `sched` (WD-8) fail every store call of a step, one fresh rig each, only without `-race`
+  (the `coverage` run); under `-race` a sweep visits two fault points per case, and the result, step and timer
+  sweeps every fourth case (`faultStride`, `racedOut`).
+- **Sharded shuffle run.** A CI runner varies 1.5 to 2x in speed for the same code, and `sched` and `owner` ran
+  within 10% of the 120s timeout on a slow one. `test-shuffle` runs every package but `SHARDED_PKGS` (`sched`,
+  `owner`) in one `go test`, then each of those in `SHUFFLE_SHARDS` (4) separate `go test -run` invocations, each
+  with its own 120s `SHUFFLE_TIMEOUT` and time warning. `scripts/test-shards.sh regex` takes every n-th top-level
+  test of the sorted `go test -list` output, so a new test lands in a shard without an edit. `check-test-shards`
+  (in `ci-checks`) fails unless the shards run every top-level test exactly once. The timeout stays 120s
+  per `go test` invocation, so each shard has its own 120s and a sharded package may take up to 4x120s in total.
+  That is a deliberate loosening of the per-package budget: 120s still catches one hung or slow shard, and
+  shuffle never mixes tests across shards. The owner accepted this on 2026-12-09 (PR 501).
+- **Test-time warning.** `test-shuffle`, `coverage` and `integration` run through `scripts/check-test-time.sh`,
+  which prints a GitHub `::warning` (and a job-summary line) for each package past 75% of the run's timeout
+  (`SHUFFLE_TIMEOUT` 120s, `COVERAGE_TIMEOUT` 300s, `INTEGRATION_TIMEOUT` 120s). It never fails the job: a
   timing threshold would be a flaky check. A package that warns gets its tests made cheaper before it turns red.
 - **`check-no-sleeps`.** It allows `time.After` only inside the clock package (an exclusion in the script).
 - **`scenario-check`.** `cmd/scenariocheck` is blocking. It reads the `**XX-n**` IDs of `scenarios/*.md` and looks for
@@ -294,7 +322,9 @@ Notes on the targets:
   reason, for an undefined ID, for an ID that has a test, or for an ID that is also an exception fails, so the
   line is removed in the PR that adds the test. `scripts/scenario-exceptions.txt` has the same format for retired
   or out-of-repo behaviour that never gets a test here.
-- **Integration.** `make integration` runs the `-tags integration` tests; GitHub CI runs it as its own step.
+- **Integration.** `make integration` runs the `-tags integration` tests, only in the packages that have a
+  `//go:build integration` test file (the others run under `-race` in `test` and, when gated, in `coverage`);
+  GitHub CI runs it as its own step.
   `internal/testutil/fakebin` builds a per-test PATH of script fakes (`herdr`, `gh`, `claude`, `git`): each logs
   its argv and working directory and answers only scripted argv (`On`); any other argv exits 97 and fails the
   test. A fake marks its record done once it is whole, so `Calls` skips a call that is still logging or was

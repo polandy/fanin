@@ -17,7 +17,7 @@ import (
 // afterMerge records the merge of head, lifts the ci hold the task fixed and runs the hook; the PR counts as merged
 // whatever the hook does (SCENARIOS MG-4).
 func (s *Scheduler) afterMerge(ctx context.Context, j mergeJob, fixFor, head string) mergeEnd {
-	detail := MergedDetail + j.ref()
+	detail := j.mergedDetail()
 	j.mergedHead = head
 	var attrs model.Attrs
 	if j.mergedHead != "" {
@@ -38,6 +38,7 @@ func (s *Scheduler) afterMerge(ctx context.Context, j mergeJob, fixFor, head str
 	if err != nil {
 		return mergeEnd{err: fmt.Errorf("record the merge of %s: %w", j.run.TaskID, err), retry: retryRecord, head: head}
 	}
+	s.observeMerge(ctx, j.p.Name, j.run)
 	var lift string
 	if fixFor != "" {
 		if lift, err = s.ciFixed(ctx, j, fixFor); err != nil {
@@ -49,7 +50,7 @@ func (s *Scheduler) afterMerge(ctx context.Context, j mergeJob, fixFor, head str
 
 // runHook runs the post-merge hook of a recorded merge; lift names the ci hold the merge lifted.
 func (s *Scheduler) runHook(ctx context.Context, j mergeJob, lift string) mergeEnd {
-	detail := MergedDetail + j.ref()
+	detail := j.mergedDetail()
 	kind, stopped := hookHold(j.p)
 	err := s.d.Hook.Run(ctx, hook.Request{Project: j.p.Name, Task: j.run.TaskID, PR: j.pr, Command: j.p.PostMergeHook,
 		Dir: s.d.StateDir, Hold: kind, Timeout: j.p.PostMergeHookTimeout.Std(), Result: s.hookResultPath(j),
@@ -178,5 +179,6 @@ func (s *Scheduler) mergedOutside(ctx context.Context, p config.Project, run mod
 	if err != nil {
 		return fmt.Errorf("record the outside merge of %s: %w", run.TaskID, err)
 	}
+	s.observeMerge(ctx, p.Name, run)
 	return s.mergeDone(ctx, j, detail)
 }

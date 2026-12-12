@@ -1,0 +1,48 @@
+test	phpunit	2026-12-07T09:00:00Z PHPUnit 10.5.2 by Sebastian Bergmann and contributors.
+test	phpunit	2026-12-07T09:00:00Z 
+test	phpunit	2026-12-07T09:00:00Z ..F.F.F
+test	phpunit	2026-12-07T09:00:00Z 
+test	phpunit	2026-12-07T09:00:00Z There were 3 failures:
+test	phpunit	2026-12-07T09:00:00Z 
+test	phpunit	2026-12-07T09:00:00Z 1) Tests\Unit\CliTest::testUsage
+test	phpunit	2026-12-07T09:00:00Z Failed asserting that two strings are identical.
+test	phpunit	2026-12-07T09:00:00Z --- Expected
+test	phpunit	2026-12-07T09:00:00Z +++ Actual
+test	phpunit	2026-12-07T09:00:00Z @@ @@
+test	phpunit	2026-12-07T09:00:00Z -'Usage: honeycomb [options]'
+test	phpunit	2026-12-07T09:00:00Z +'usage: honeycomb [options]'
+test	phpunit	2026-12-07T09:00:00Z 
+test	phpunit	2026-12-07T09:00:00Z tests/Unit/CliTest.php:42
+test	phpunit	2026-12-07T09:00:00Z 
+test	phpunit	2026-12-07T09:00:00Z 2) Tests\Unit\CliTest::testUsageHelp
+test	phpunit	2026-12-07T09:00:00Z Failed asserting that two strings are identical.
+test	phpunit	2026-12-07T09:00:00Z --- Expected
+test	phpunit	2026-12-07T09:00:00Z +++ Actual
+test	phpunit	2026-12-07T09:00:00Z @@ @@
+test	phpunit	2026-12-07T09:00:00Z -'Usage: honeycomb help'
+test	phpunit	2026-12-07T09:00:00Z +'usage: honeycomb help'
+test	phpunit	2026-12-07T09:00:00Z 
+test	phpunit	2026-12-07T09:00:00Z tests/Unit/CliTest.php:51
+test	phpunit	2026-12-07T09:00:00Z 
+test	phpunit	2026-12-07T09:00:00Z 3) Tests\Unit\CliTest::testUsageError with data set #0
+test	phpunit	2026-12-07T09:00:00Z Failed asserting that 'usage: x' contains "Usage:".
+test	phpunit	2026-12-07T09:00:00Z 
+test	phpunit	2026-12-07T09:00:00Z tests/Unit/CliTest.php:60
+test	phpunit	2026-12-07T09:00:00Z 
+test	phpunit	2026-12-07T09:00:00Z FAILURES!
+test	phpunit	2026-12-07T09:00:00Z Tests: 120, Assertions: 300, Failures: 3.
+test	phpunit	2026-12-07T09:00:00Z Generating code coverage report line 1
+test	phpunit	2026-12-07T09:00:00Z Generating code coverage report line 2
+test	phpunit	2026-12-07T09:00:00Z Generating code coverage report line 3
+test	phpunit	2026-12-07T09:00:00Z Generating code coverage report line 4
+test	phpunit	2026-12-07T09:00:00Z Generating code coverage report line 5
+test	phpunit	2026-12-07T09:00:00Z Generating code coverage report line 6
+test	phpunit	2026-12-07T09:00:00Z Generating code coverage report line 7
+test	phpunit	2026-12-07T09:00:00Z Generating code coverage report line 8
+test	phpunit	2026-12-07T09:00:00Z Generating code coverage report line 9
+test	phpunit	2026-12-07T09:00:00Z Generating code coverage report line 10
+test	phpunit	2026-12-07T09:00:00Z Generating code coverage report line 11
+test	phpunit	2026-12-07T09:00:00Z Generating code coverage report line 12
+test	phpunit	2026-12-07T09:00:00Z Generating code coverage report line 13
+test	phpunit	2026-12-07T09:00:00Z Generating code coverage report line 14
+test	phpunit	2026-12-07T09:00:00Z ##[error]Process completed with exit code 1.

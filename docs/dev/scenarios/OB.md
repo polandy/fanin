@@ -135,3 +135,127 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
 - Then: once a day the scheduler prunes telemetry older than the limit into daily sums (SQ-15). A failing pass logs
   `telemetry retention failed`, keeps every row, fails no step and runs again an hour later.
 - Source: `docs/user/configuration.md`. Test: `internal/sched/telemetry_test.go`. Mark: CHANGES (new).
+
+**OB-21**
+- Given: the config key `metrics.prometheus.enabled` (default false, live-reloadable).
+- Then: off, `GET /metrics` answers 404; on, it serves the text format. An unknown key under `metrics` is a config
+  error.
+- Source: `docs/user/configuration.md`. Test: `internal/config/metrics_test.go`, `internal/metrics/facts_test.go`.
+  Mark: CHANGES (metrics M09).
+
+**OB-22**
+- Given: stored task, run and CI facts, capacity events and review events.
+- Then: a scrape adds histograms (cycle and stage times, owner-question wait), counters (finished tasks, reviews,
+  CI runs, flakes, reverts, nudges, owner questions, billable tokens, USD-eq) and gauges (slots busy and capacity,
+  oldest queued, last merge). Labels are low-cardinality: never a task, run or PR. A facts error is a 500, never
+  a partial answer.
+- Source: `docs/dev/spec/observability.md`. Test: `internal/metrics/facts_test.go`, `internal/store/metricsdata_test.go`,
+  `internal/model/stats_derive_test.go`. Mark: CHANGES (metrics M09).
+
+**OB-23**
+- Given: a daemon restarted over the same database.
+- Then: the facts-derived counters and histograms read the same as before the restart, as they are computed from
+  the store at scrape time. Retention that deletes old facts lowers them.
+- Source: `docs/dev/spec/observability.md`. Test: `internal/metrics/facts_test.go`. Mark: CHANGES (metrics M09).
+
+**OB-24**
+- Given: one phase of a scheduler loop step (events, timers, dispatch, reconciliation, a posted result, ...) that
+  takes `SlowStep` (5 s, on the injected clock) or longer.
+- Then: `sched: slow loop step` is logged at warn with `phase` and `took`; a faster phase logs nothing.
+- Source: owner task fanin-692 (2026-12-07). Test: `internal/sched/step_test.go`. Mark: CHANGES (new).
+
+**OB-25**
+- Given: `event_rate.max_per_type` (default 1000, at least 1) and `event_rate.window` (default 10m), evaluated every
+  minute on the injected clock.
+- Then: a type with more events in the window than the limit raises one owner notice (type, count, top project and
+  task) and one `event_rate_exceeded` event; a sustained burst stays one; the type is noticed again only after its
+  count fell back to the limit or below; each type has its own alarm; under the limit nothing is raised. An unreadable
+  count is an error, never a verdict. A bad or unknown `event_rate` key is a config error.
+- Source: owner task fanin-724 (2026-12-07). Test: `internal/eventrate/eventrate_test.go`, `internal/store/eventrate_test.go`,
+  `internal/config/eventrate_test.go`. Mark: CHANGES (new).
+
+**OB-26**
+- Given: a store with events from the last hour and older ones.
+- Then: `fanin doctor` prints a `store-events` row with the database size and the events of the last hour per type,
+  most frequent first; older events are left out.
+- Source: owner task fanin-724 (2026-12-07). Test: `internal/doctor/doctor_test.go`. Mark: CHANGES (new).
+
+**OB-27**
+- Given: a database with rows in `events`, `timers`, `runs`, `ci_runs`, `telemetry` and `tasks`.
+- Then: `Store.Size` returns the page size, page count, free page count, the WAL file size and the highest rowid of
+  each of those tables on the reader connection; its row queries plan no scan of a table. `Store.TableBytes` adds
+  bytes per table from `dbstat`, or none when the build lacks it. `GET /metrics` lists `fanin_db_bytes`,
+  `fanin_db_wal_bytes`, `fanin_db_free_bytes` and `fanin_db_rows{table}` once a sample exists, and `fanin doctor`
+  prints the same numbers in its `store-events` row.
+- Source: owner task fanin-737 (2026-12-08). Test: `internal/store/size_test.go`, `internal/metrics/metrics_test.go`,
+  `internal/doctor/doctor_test.go`. Mark: CHANGES (new).
+
+**OB-28**
+- Given: `store_budget.size_mb` (default 500), `wal_mb` (default 64) and `growth_per_day_mb` (default 50), sampled
+  every minute on the injected clock.
+- Then: a crossed budget raises one owner notice naming the number and the budget and makes `GET /api/v1/health`
+  `degraded` with `problems`; still crossed an hour later it raises none; back under and crossed again it raises one
+  more; still crossed a day after the last notice it raises one more. Growth is the change since the oldest sample of
+  the last 24 hours scaled to a day, judged once the samples span ten minutes. A bad or unknown `store_budget` key
+  is a config error.
+- Source: owner task fanin-737 (2026-12-08). Test: `internal/dbsize/dbsize_test.go`, `internal/config/storebudget_test.go`,
+  `internal/api/api_test.go`. Mark: CHANGES (new).
+
+**OB-29**
+- Given: `Store.Size` fails.
+- Then: the failure is logged, health is `degraded` naming the unreadable size, no budget notice is raised, the
+  sampler tries again at the next tick and the scheduler keeps running; a size that reads again clears the problem.
+- Source: owner task fanin-737 (2026-12-08). Test: `internal/dbsize/dbsize_test.go`. Mark: CHANGES (new).
+
+**OB-30**
+- Given: `metrics.Timings` with one observation per histogram on the injected clock.
+- Then: `GET /metrics` lists `fanin_gate_ci_wait_seconds`, `fanin_review_seconds`, `fanin_gate_fix_rounds`,
+  `fanin_time_to_merge_seconds`, `fanin_task_state_seconds{state}`, `fanin_loop_step_seconds` and
+  `fanin_store_wait_seconds` as histograms; the observation lands in its bucket and not the one below, `_sum` and
+  `_count` follow, a second observation adds to the same series. Without timings every histogram and every task state
+  is listed at 0. The whole scrape parses as Prometheus text.
+- Source: owner task fanin-476 (2026-12-10). Test: `internal/metrics/timings_test.go`. Mark: CHANGES (new).
+
+**OB-31**
+- Given: a PR whose CI is pending for 20 minutes after its gate started, and a fanin review that runs 150 s.
+- Then: the final gate read observes 1200 s in `fanin_gate_ci_wait_seconds` (from the task's last `gate_started`),
+  and the review observes 150 s in `fanin_review_seconds`.
+- Source: owner task fanin-476 (2026-12-10). Test: `internal/sched/timings_test.go`. Mark: CHANGES (new).
+
+**OB-32**
+- Given: a task merged two hours after it was created, or after two fix rounds.
+- Then: the merge observes the time from `task_created` to the merge in `fanin_time_to_merge_seconds` and the fix
+  rounds summed over the task's runs in `fanin_gate_fix_rounds`, once per merge.
+- Source: owner task fanin-476 (2026-12-10). Test: `internal/sched/timings_test.go`. Mark: CHANGES (new).
+
+**OB-33**
+- Given: a task moved queued, running, gating, running, gating on the manual clock.
+- Then: each committed transition observes the time spent in the state it leaves (since its last `task_state` event,
+  else since it was created), so a state entered twice is observed twice; a rolled-back transition observes nothing.
+- Source: owner task fanin-476 (2026-12-10). Test: `internal/store/observer_test.go`. Mark: CHANGES (new).
+
+**OB-34**
+- Given: a loop step whose spawn takes 2 s on the clock.
+- Then: every loop step observes its duration in `fanin_loop_step_seconds`; that step lands between 1 s and 5 s.
+- Source: owner task fanin-476 (2026-12-10). Test: `internal/sched/timings_test.go`. Mark: CHANGES (new).
+
+**OB-35**
+- Given: a clock that moves 3 ms between two reads.
+- Then: each store transaction observes its wait for the write connection, 3 ms, in `fanin_store_wait_seconds`.
+- Source: owner task fanin-476 (2026-12-10). Test: `internal/store/observer_test.go`. Mark: CHANGES (new).
+
+**OB-36**
+- Given: the reconcile tick, and a store whose row count fails.
+- Then: `Store.RowCounts` counts the rows of `tasks`, `events`, `telemetry` and `runs` on the reader connection; the
+  tick sets `fanin_store_rows{table}` (absent before the first sample). A failed count keeps the previous values,
+  raises `fanin_store_row_errors_total` and is logged; a closed store answers an error.
+- Source: owner task fanin-476 (2026-12-10). Test: `internal/store/observer_test.go`, `internal/metrics/timings_test.go`,
+  `internal/sched/timings_test.go`. Mark: CHANGES (new).
+
+**OB-37**
+- Given: tasks in several projects and states, each with the time it entered its state (`state_since`: set by a
+  state change only, never by a priority, rank or text edit; a task from before the column reads its creation time).
+- Then: `fanin_task_state_age_seconds{project,state}` is the age at scrape time, on the injected clock, of the oldest
+  task in that state, 0 without one; done and canceled have no series. The snapshot's tasks carry `state_since`.
+- Source: owner task fanin-536. Test: `internal/metrics/state_age_test.go`, `internal/store/state_since_test.go`,
+  `internal/api/snapshot_state_since_test.go`. Mark: CHANGES (new).

@@ -34,7 +34,7 @@ func TestVerifyTool(t *testing.T) {
 		}
 	})
 	t.Run("AW-17_unreadable_answer_is_a_tool_error", func(t *testing.T) {
-		srv := httptest.NewServer(&fakeDaemon{status: http.StatusOK, body: `{"status":"ok"}`})
+		srv := httptest.NewServer(&fakeDaemon{status: http.StatusOK, body: okBody})
 		t.Cleanup(srv.Close)
 		if text, isErr := call(t, connect(t, newClient(t, srv.URL)), ToolVerify, map[string]any{}); !isErr {
 			t.Errorf("text = %q, want a tool error for an answer without outcome", text)

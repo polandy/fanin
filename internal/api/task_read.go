@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -61,7 +62,7 @@ func checkTaskID(id string) string {
 	return ""
 }
 
-// buildTaskDetail reads task id with its runs, questions and events; a task the store lacks is store.ErrNotFound.
+// buildTaskDetail reads task id with its runs, questions, verdicts and newest events; a task the store lacks is store.ErrNotFound.
 func buildTaskDetail(ctx context.Context, s *Server, id model.TaskID) (wire.TaskDetail, error) {
 	src := s.Source()
 	t, err := src.Task(ctx, id)
@@ -80,22 +81,52 @@ func buildTaskDetail(ctx context.Context, s *Server, id model.TaskID) (wire.Task
 	if err != nil {
 		return wire.TaskDetail{}, fmt.Errorf("read questions of task %q: %w", id, err)
 	}
-	events, err := src.Events(ctx, id)
+	events, err := src.LastTaskEvents(ctx, id, wire.DetailEvents+1)
 	if err != nil {
 		return wire.TaskDetail{}, fmt.Errorf("read events of task %q: %w", id, err)
 	}
+	truncated := len(events) > wire.DetailEvents
+	if truncated {
+		events = events[1:]
+	}
+	verdicts, err := src.TaskEventsOfType(ctx, id, model.EventGateVerdict)
+	if err != nil {
+		return wire.TaskDetail{}, fmt.Errorf("read the gate verdicts of task %q: %w", id, err)
+	}
+	edits, err := src.TaskEdits(ctx, id)
+	if err != nil {
+		return wire.TaskDetail{}, fmt.Errorf("read the edits of task %q: %w", id, err)
+	}
 	d := wire.TaskDetail{Task: taskDTO(t), Runs: make([]wire.Run, 0, len(runs)),
-		Questions: make([]wire.Question, 0, len(questions)), Verdicts: []wire.Event{},
-		Events: make([]wire.Event, 0, len(events))}
+		Questions: make([]wire.Question, 0, len(questions)), Verdicts: make([]wire.Event, 0, len(verdicts)),
+		Events: make([]wire.Event, 0, len(events)), Edits: make([]wire.TaskEdit, 0, len(edits)),
+		EventsTruncated: truncated}
+	d.Task.Editable = model.EditableState(t.State) && len(runs) == 0
+	for _, e := range edits {
+		d.Edits = append(d.Edits, editDTO(e))
+	}
 	d.Task.Title = wholeTitle(d.Task.Title, t.Prompt)
 	s.resolveAfter(ctx, t, &d.Task)
 	if _, err := s.withVerdict(ctx, t, &d.Task); err != nil {
 		return wire.TaskDetail{}, err
 	}
+	if _, err := src.TaskFile(ctx, id); err == nil {
+		d.Task.ResultURL = model.ResultPath(id)
+	} else if !errors.Is(err, store.ErrNotFound) {
+		return wire.TaskDetail{}, fmt.Errorf("read the result file of task %q: %w", id, err)
+	}
+	atts, err := src.TaskAttachments(ctx, id)
+	if err != nil {
+		return wire.TaskDetail{}, fmt.Errorf("read the attachments of task %q: %w", id, err)
+	}
+	for _, a := range atts {
+		d.Task.Attachments = append(d.Task.Attachments, wire.Attachment{Name: a.Name, URL: model.AttachmentPath(id, a.Name)})
+	}
 	for _, run := range runs {
 		dto := runDTO(run, t, s.cfg.Kinds)
 		dto.Nudges = nudges[run.ID]
 		dto.Tail, dto.TailTruncated = capTail(run.Tail)
+		dto.TailTruncated = dto.TailTruncated || trimmedTail(run)
 		d.Runs = append(d.Runs, dto)
 	}
 	for _, q := range questions {
@@ -104,13 +135,20 @@ func buildTaskDetail(ctx context.Context, s *Server, id model.TaskID) (wire.Task
 		d.Questions = append(d.Questions, dto)
 	}
 	for _, ev := range events {
-		dto := eventDTO(ev)
-		d.Events = append(d.Events, dto)
-		if ev.Type == model.EventGateVerdict {
-			d.Verdicts = append(d.Verdicts, dto)
-		}
+		d.Events = append(d.Events, eventDTO(ev))
+	}
+	if len(events) > 0 {
+		d.EventsNextCursor = eventsCursor(events[len(events)-1].Seq)
+	}
+	for _, ev := range verdicts {
+		d.Verdicts = append(d.Verdicts, eventDTO(ev))
 	}
 	return d, nil
+}
+
+// trimmedTail says an ended run's tail is at the line limit the store trims it to, so older lines may be gone.
+func trimmedTail(run model.Run) bool {
+	return run.State.Terminal() && strings.Count(run.Tail, "\n")+1 >= model.RunTailLines
 }
 
 // capTail keeps the newest MaxTailBytes of tail, from a line start when the kept part has one.
@@ -128,11 +166,25 @@ func capTail(tail string) (string, bool) {
 	return cut, true
 }
 
-// wholeTitle is the first line of prompt when intake cut title from it, else title; the detail never shows a cut title.
+// wholeTitle is the first line of prompt when intake cut title from it (with or without a trailing intake.TitleEllipsis), else title; the detail never shows a cut title.
 func wholeTitle(title, prompt string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(prompt), "\n")
-	if title != "" && strings.HasPrefix(line, title) {
+	if title == "" {
+		return title
+	}
+	if head := strings.TrimSuffix(title, intake.TitleEllipsis); head != "" && strings.HasPrefix(line, head) {
 		return line
 	}
 	return title
+}
+
+// editDTO is the wire form of edit e.
+func editDTO(e model.TaskEdit) wire.TaskEdit {
+	after := make([]string, 0, len(e.Before.After))
+	for _, id := range e.Before.After {
+		after = append(after, string(id))
+	}
+	return wire.TaskEdit{Seq: e.Seq, At: e.At, Actor: e.Actor, Fields: e.Fields, Before: wire.EditText{
+		Title: e.Before.Title, Text: e.Before.Prompt, Model: e.Before.Model, Priority: string(e.Before.Priority),
+		After: after}}
 }

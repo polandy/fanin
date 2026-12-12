@@ -2,8 +2,11 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
@@ -29,6 +32,8 @@ type LoopState struct {
 	ReadyHead string
 	// GoHead is the PR head the owner's go was given for; only that head merges on it.
 	GoHead string
+	// GatedHead is the PR head of the last gate turn started for the task.
+	GatedHead string
 	// ReviewFails counts the failed fanin review runs on ReviewFailHead.
 	ReviewFailHead string
 	ReviewFails    int
@@ -69,24 +74,39 @@ func (t *Tx) SetLoopState(ctx context.Context, l LoopState) error {
 		return fmt.Errorf("store: write the loop state of task %s: %w", l.TaskID, err)
 	}
 	_, err = t.tx.ExecContext(ctx, `INSERT INTO task_loop (task_id, gate_state, gate_phase, review_head, held,
-		go_stands, merging, ready_head, go_head, review_fail_head, review_fails, repairs, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (task_id) DO UPDATE SET gate_state = excluded.gate_state, gate_phase = excluded.gate_phase,
+		go_stands, merging, ready_head, go_head, gated_head, review_fail_head, review_fails, repairs, updated_at, has_loop)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+		ON CONFLICT (task_id) DO UPDATE SET has_loop = 1, gate_state = excluded.gate_state, gate_phase = excluded.gate_phase,
 		review_head = excluded.review_head, held = excluded.held, go_stands = excluded.go_stands,
 		merging = excluded.merging, ready_head = excluded.ready_head, go_head = excluded.go_head,
+		gated_head = excluded.gated_head,
 		review_fail_head = excluded.review_fail_head, review_fails = excluded.review_fails,
 		repairs = excluded.repairs, updated_at = excluded.updated_at`,
 		l.TaskID, string(l.Gate), l.Phase, l.ReviewHead, model.CapField(l.Held), boolDB(l.GoStands), boolDB(l.Merging),
-		l.ReadyHead, l.GoHead, l.ReviewFailHead, l.ReviewFails, repairs, toDB(t.now))
+		l.ReadyHead, l.GoHead, l.GatedHead, l.ReviewFailHead, l.ReviewFails, repairs, toDB(t.now))
 	if err != nil {
 		return fmt.Errorf("store: write the loop state of task %s: %w", l.TaskID, err)
 	}
 	return nil
 }
 
-// DropLoopState deletes the loop state of task; a task without one is fine.
+// DropLoopState deletes the loop state of task and keeps its facts in a fresh row; a task without one is fine.
 func (t *Tx) DropLoopState(ctx context.Context, task model.TaskID) error {
-	if _, err := t.tx.ExecContext(ctx, `DELETE FROM task_loop WHERE task_id = ?`, task); err != nil {
+	vals := make([]any, len(factColumns))
+	ptrs := make([]any, len(factColumns))
+	for i := range vals {
+		ptrs[i] = &vals[i]
+	}
+	cols := strings.Join(factColumns, ", ")
+	err := t.tx.QueryRowContext(ctx, `DELETE FROM task_loop WHERE task_id = ? RETURNING `+cols, task).Scan(ptrs...)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err == nil {
+		_, err = t.tx.ExecContext(ctx, `INSERT INTO task_loop (task_id, updated_at, `+cols+`) VALUES (?, ?`+
+			strings.Repeat(", ?", len(factColumns))+`)`, append([]any{task, toDB(t.now)}, vals...)...)
+	}
+	if err != nil {
 		return fmt.Errorf("store: drop the loop state of task %s: %w", task, err)
 	}
 	return nil
@@ -95,7 +115,8 @@ func (t *Tx) DropLoopState(ctx context.Context, task model.TaskID) error {
 // LoopStates returns every stored loop state, by task ID; a gate state that is not JSON is ErrCorrupt.
 func (s *Store) LoopStates(ctx context.Context) ([]LoopState, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT task_id, gate_state, gate_phase, review_head, held, go_stands,
-		merging, ready_head, go_head, review_fail_head, review_fails, repairs, updated_at FROM task_loop ORDER BY task_id`)
+		merging, ready_head, go_head, gated_head, review_fail_head, review_fails, repairs, updated_at FROM task_loop
+		WHERE has_loop = 1 ORDER BY task_id`)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the loop states: %w", err)
 	}
@@ -107,7 +128,7 @@ func (s *Store) LoopStates(ctx context.Context) ([]LoopState, error) {
 			updated       int64
 		)
 		if err := r.Scan(&l.TaskID, &gate, &l.Phase, &l.ReviewHead, &l.Held, &goes, &merging, &l.ReadyHead, &l.GoHead,
-			&l.ReviewFailHead, &l.ReviewFails, &repairs, &updated); err != nil {
+			&l.GatedHead, &l.ReviewFailHead, &l.ReviewFails, &repairs, &updated); err != nil {
 			return l, err
 		}
 		if gate != "" {

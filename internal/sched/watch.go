@@ -34,16 +34,20 @@ type watch struct {
 	// activity is the newest runtime sign of work; bgSince is when own background work began to hold the worker.
 	activity time.Time
 	bgSince  time.Time
+	// verifyAwaited is set when a stop waited on the run's verify; the next judged stop reads its outcome (AW-56).
+	verifyAwaited bool
 	// dialogAt is when the newest dialog event arrived.
 	dialogAt time.Time
 	// owed is the newest dialog or pane answer not yet handed to the owner channel.
 	owed *runtime.RunEvent
 	// hooked is set by the first heartbeat of the worker's agent hooks; the pane's quiet stall is then ignored.
 	hooked bool
+	// submitted is set once unsent input got the scheduler's Enter, until the worker works again (AW-44).
+	submitted bool
 }
 
 // SpawnFailedDetail leads the detail of a run whose worker did not start.
-const SpawnFailedDetail = "spawn failed "
+const SpawnFailedDetail = model.DetailSpawnFailed
 
 // started records the live worker and arms its timers, or fails the run; the pane of a run cancelled meanwhile
 // is closed, and a stop by ctx changes nothing.
@@ -56,6 +60,7 @@ func (s *Scheduler) started(ctx context.Context, p config.Project, run model.Run
 		s.spawnFailed(ctx, p, run, err)
 		return
 	}
+	delete(s.netDown, run.TaskID)
 	run.Worker = model.Worker{Host: run.Worker.Host, Agent: h.Agent, Workspace: h.Workspace, Tab: h.Tab, Pane: h.Pane,
 		Runtime: h.Runtime}
 	now := s.d.Clock.Now()
@@ -95,6 +100,11 @@ func (s *Scheduler) spawnFailed(ctx context.Context, p config.Project, run model
 	if runtime.IsRefLockError(cause) && s.requeueLocked(ctx, p, run, cause) {
 		return
 	}
+	network := runtime.IsNetworkError(cause)
+	if network && s.retryNetwork(ctx, p, run, cause) {
+		return
+	}
+	delete(s.netDown, run.TaskID)
 	detail := fmt.Sprintf("%s%s: %v", SpawnFailedDetail, run.Worker.Agent, cause)
 	s.logFor(p.Name, run.TaskID, run.ID).ErrorContext(ctx, "sched: spawn failed", "agent", run.Worker.Agent,
 		"err", cause)
@@ -105,7 +115,7 @@ func (s *Scheduler) spawnFailed(ctx context.Context, p config.Project, run model
 		if err := tx.SetRunState(ctx, run.ID, model.RunFailed, detail); err != nil {
 			return err
 		}
-		return tx.SetTaskState(ctx, run.TaskID, model.TaskFailed, detail)
+		return tx.SetTaskStateRetryable(ctx, run.TaskID, model.TaskFailed, detail, network)
 	})
 	if err != nil {
 		s.fail(ctx, fmt.Errorf("sched: record the failed spawn of %s: %w", run.ID, err))
@@ -186,7 +196,7 @@ func (s *Scheduler) onRunEvent(ctx context.Context, w *watch, ev runtime.RunEven
 	switch ev.Type {
 	case runtime.RunEventWorking, runtime.RunEventAnsweredInPane:
 		w.found()
-		w.activity, w.bgSince = now, time.Time{}
+		w.activity, w.bgSince, w.submitted = now, time.Time{}, false
 		err = s.moveRun(ctx, w.run.ID, model.RunStalled, model.RunWorking, string(ev.Type), nil)
 		if ev.Type == runtime.RunEventAnsweredInPane {
 			w.owed = &ev
@@ -200,6 +210,9 @@ func (s *Scheduler) onRunEvent(ctx context.Context, w *watch, ev runtime.RunEven
 		w.found()
 		if w.bgSince.IsZero() {
 			w.bgSince = now
+		}
+		if ev.Grew {
+			w.activity = now
 		}
 	case runtime.RunEventStalled:
 		w.found()
@@ -229,13 +242,22 @@ func (s *Scheduler) onRunEvent(ctx context.Context, w *watch, ev runtime.RunEven
 			why = model.StallUnsentInput
 		}
 		if p, ok := s.project(w.project); ok {
-			err = s.stall(ctx, p, w.run.ID, StalledDetail+string(ev.Reason), why, ev.Tail)
+			id := w.run.ID
+			stall := func(ctx context.Context) error {
+				return s.stall(ctx, p, id, StalledDetail+string(ev.Reason), why, ev.Tail)
+			}
+			if !s.submitUnsent(ctx, p, w, ev, stall) {
+				err = stall(ctx)
+			}
 		}
 	case runtime.RunEventIdle:
 		w.found()
 		w.bgSince = time.Time{}
 		if p, ok := s.project(w.project); ok {
-			err = s.silentStop(ctx, p, w, ev)
+			stop := func(ctx context.Context) error { return s.silentStop(ctx, p, w, ev) }
+			if !s.submitUnsent(ctx, p, w, ev, stop) {
+				err = stop(ctx)
+			}
 		}
 	case runtime.RunEventUnreachable:
 		s.lose(w)

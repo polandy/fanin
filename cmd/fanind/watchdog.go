@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/watchdog"
 )
 
@@ -20,13 +19,9 @@ func newFeeder(log *slog.Logger, d deps) (*watchdog.Feeder, func(error), error) 
 }
 
 // tickWatchdog feeds from a ticker for a daemon without a scheduler loop; the returned func stops it.
-func tickWatchdog(ctx context.Context, f *watchdog.Feeder, warn func(error), log *slog.Logger) func() {
+func tickWatchdog(ctx context.Context, f *watchdog.Feeder, warn func(error), lp *loops) func() {
 	ctx, stop := context.WithCancel(ctx)
-	done := make(chan struct{})
-	safego.Go(ctx, log, func(c context.Context) {
-		defer close(done)
-		f.Run(c, warn)
-	})
+	done := lp.Go(ctx, loopWatchdog, func(c context.Context) { f.Run(c, warn) })
 	return func() {
 		stop()
 		<-done

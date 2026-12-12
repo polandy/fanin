@@ -1,7 +1,6 @@
 package sched
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -11,7 +10,6 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
-	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/store"
@@ -31,7 +29,7 @@ const (
 	OCManualNote = "oc_merge manual, the owner's go merges"
 	// NoCINote ends the verdict of a Gitea PR without any check.
 	NoCINote = "no CI, the owner's go merges"
-	// LatePRDetail leads the detail of a needs_owner task that takes a PR its worker reported after the ERROR.
+	// LatePRDetail leads the detail of a needs_owner task that takes a PR its worker reported after the move.
 	LatePRDetail = "PR reported after the question, gated: "
 	// PreGoFailedDetail leads the question of a PR whose pre_go_check failed or could not run.
 	PreGoFailedDetail = "pre-go check "
@@ -75,6 +73,9 @@ func (s *Scheduler) finishPR(ctx context.Context, p config.Project, ev model.Eve
 	case model.ResultIssue:
 		return s.closeAnalysis(ctx, p, run, AnalysisIssueDetail+issueRef(res))
 	case model.ResultNothing:
+		if err := s.flagOffTopicNothing(ctx, p, task, run, res.Text); err != nil {
+			return err
+		}
 		return s.nothingReported(ctx, p, run, res.Text)
 	case model.ResultBlocked:
 		return s.blocked(ctx, p, task, run, res)
@@ -95,7 +96,7 @@ func (s *Scheduler) checkHead(ctx context.Context, p config.Project, run model.R
 	ref := "#" + strconv.Itoa(pr)
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
-		return s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+err.Error())
+		return s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
@@ -125,11 +126,14 @@ func (s *Scheduler) headRead(ctx context.Context, p config.Project, run model.Ru
 	if err != nil || task.State != model.TaskRunning {
 		return err
 	}
-	why, err := s.headClaim(ctx, p, run, task, pr, head.HeadBranch)
-	if err != nil || why != "" {
-		if err != nil {
-			return err
-		}
+	why, foreign, err := s.headClaim(ctx, p, run, task, pr, head.HeadBranch)
+	if err != nil {
+		return err
+	}
+	if foreign {
+		return s.askForeignHead(ctx, p, run, pr, head.HeadBranch, why)
+	}
+	if why != "" {
 		return s.blockAnalysis(ctx, p, run, why)
 	}
 	if err := s.adoptHead(ctx, p, run, task, head.HeadBranch); err != nil {
@@ -140,43 +144,6 @@ func (s *Scheduler) headRead(ctx context.Context, p config.Project, run model.Ru
 		return s.hygieneHead(ctx, p, run, task, pr, head)
 	}
 	return s.scopeOrGate(ctx, p, run, task, pr, head)
-}
-
-// headClaim names why the PR may not be gated for run, or "" when its head may be adopted as the run's branch. A task that
-// continues a branch or PR accepts only that one (SCENARIOS GH-15).
-func (s *Scheduler) headClaim(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
-	head string) (string, error) {
-	ref := "#" + strconv.Itoa(pr)
-	switch {
-	case head == "" || head == p.Base:
-		return fmt.Sprintf("%s heads the base branch %s; push a feature branch and open the PR from it", ref, p.Base),
-			nil
-	case task.PR != 0 && task.PR != pr:
-		return fmt.Sprintf("%s is not the task's PR #%d", ref, task.PR), nil
-	case task.Branch != "" && task.Branch != head:
-		return fmt.Sprintf("%s heads %s, not the task's branch %s", ref, head, task.Branch), nil
-	}
-	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)
-	if err != nil {
-		return "", fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
-	}
-	for _, t := range tasks {
-		if t.ID == run.TaskID || t.State.Terminal() {
-			continue
-		}
-		runs, err := s.d.Store.Runs(ctx, t.ID)
-		if err != nil {
-			return "", fmt.Errorf("sched: read the runs of %s: %w", t.ID, err)
-		}
-		if len(runs) == 0 {
-			continue
-		}
-		last := runs[len(runs)-1]
-		if last.Branch == head || (last.Result != nil && last.Result.Kind == model.ResultDonePR && last.Result.PR == pr) {
-			return fmt.Sprintf("%s is claimed by task %s", ref, t.ID), nil
-		}
-	}
-	return "", nil
 }
 
 // gatedPR applies a final gate answer res of a PR task: green merges or waits for the go, red nudges or stops. v is
@@ -192,6 +159,8 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 	}
 	if res.Verdict == gate.Red {
 		v.Red = res.Failed
+		res.RedKey = s.redKey(ctx, p, run, v.PR, res)
+		v.Cause = res.RedKey
 		repeated, parked, err := s.repeatRed(ctx, p, run, v.PR, res)
 		if err != nil {
 			return err
@@ -209,14 +178,8 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 	}
 	delete(s.slotWaits, run.TaskID)
 	s.bindReady(run.TaskID, res.Head)
-	if mockup := mockupOf(task, run, v.PR); mockup != "" {
-		approved, err := s.mockupApproved(ctx, run)
-		if err != nil {
-			return err
-		}
-		if !approved {
-			return s.askMockup(ctx, p, run, mockup)
-		}
+	if asked, err := s.mockupGate(ctx, p, task, run, v.PR); asked || err != nil {
+		return err
 	}
 	if res.Draft {
 		return s.awaitGo(ctx, p, run, v, res, res.String()+"; "+DraftNote)
@@ -225,7 +188,7 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 	if !ok {
 		return s.blockAnalysis(ctx, p, run, ref+" "+res.String())
 	}
-	if auto && (IsReleaseTitle(res.Title) || model.MilestoneRole(task) == model.LabelMilestoneRelease) {
+	if auto && (IsReleaseBranch(p, run.Branch) || model.MilestoneRole(task) == model.LabelMilestoneRelease) {
 		auto, note = false, ReleaseNote
 	}
 	if p.Merge.Policy == config.MergePolicyGo {
@@ -253,35 +216,13 @@ func (s *Scheduler) redVerdict(ctx context.Context, p config.Project, run model.
 	if err != nil {
 		return err
 	}
-	v.State, v.Summary, v.At = model.VerdictRed, res.String(), s.d.Clock.Now()
+	v.State, v.Summary, v.At, v.Reason = model.VerdictRed, res.String(), s.d.Clock.Now(), reason
 	detail, err := v.Detail()
 	if err != nil {
 		return fmt.Errorf("sched: %w", err)
 	}
 	return s.recordVerdict(ctx, p, run, v, detail, model.Attrs{model.AttrVerdict: string(model.VerdictRed),
 		model.AttrReason: string(reason)})
-}
-
-// mergeRule says whether a final verdict v merges without the owner and the note of its verdict; ok is false for
-// a verdict that never merges.
-func mergeRule(p config.Project, task model.Task, v gate.Verdict) (auto bool, note string, ok bool) {
-	switch v {
-	case gate.GreenDocs:
-		return true, DocsAutoNote, true
-	case gate.GreenCode:
-		return false, GateCodeNote, true
-	case gate.NoCI:
-		return false, NoCINote, true
-	case gate.Green:
-		if cmp.Or(task.WorkerKind, p.WorkerKind) != intake.KindOpencode {
-			return true, AutoNote, true
-		}
-		if p.OCMerge == config.OCMergeManual {
-			return false, OCManualNote, true
-		}
-		return true, OCAutoNote, true
-	}
-	return false, "", false
 }
 
 // redPR sends the worker back with a fix, conflict or review nudge while its budget lasts; a closed PR or a gate
@@ -302,6 +243,9 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 			delete(s.reviewed, run.TaskID)
 			return s.review(ctx, p, run, pr, res.Head)
 		}
+		if done, err := s.acceptedOrArbiter(ctx, p, run, pr, res); done || err != nil {
+			return err
+		}
 		if cur.Budget.ReviewNudges >= ReviewNudges {
 			return s.nudgesSpent(ctx, p, run, pr, paused, cur.Budget.ReviewNudges)
 		}
@@ -315,14 +259,19 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 		}
 		s.nudgedReview[run.ID] = reviewNudged{key: key}
 		return s.nudgeRed(ctx, p, cur, prompt.NudgeReview, prompt.Vars{Hint: hint}, nil, func(b *model.Budget) { b.ReviewNudges++ })
-	case gate.CauseConflict, gate.CauseCI:
+	case gate.CauseConflict, gate.CauseCI, gate.CauseVerify, gate.CauseSeries, gate.CauseBehind:
 	case gate.CauseOwner:
 		s.bindReady(run.TaskID, res.Head)
 		return s.blockAnalysis(ctx, p, run, why)
 	case gate.CauseUnposted:
 		return s.gateBroken(ctx, p, run, pr, strings.Join(res.Reasons, "; "))
+	case gate.CauseOutage:
+		return s.forgeOutage(ctx, p, run, pr, res)
 	default:
 		return s.blockAnalysis(ctx, p, run, why)
+	}
+	if parked, err := s.parkOnHold(ctx, p, cur, pr, res); parked || err != nil {
+		return err
 	}
 	name := prompt.NudgeFix
 	if res.Cause == gate.CauseConflict {
@@ -333,13 +282,17 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 		if n >= ConflictNudges {
 			stale, err := s.staleConflict(ctx, p, run, pr)
 			if err != nil {
-				return s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+err.Error())
+				return s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
 			}
 			if stale {
 				return s.repoll(ctx, p, run, pr, paused+"; conflict not confirmed")
 			}
 		}
 		name = prompt.NudgeConflict
+	}
+	if res.Cause == gate.CauseVerify {
+		name = prompt.NudgeVerify
+		why = s.verifyHint(run.TaskID, res, why)
 	}
 	if waits, err := s.awaitSlot(ctx, p, run); waits || err != nil {
 		return err
@@ -377,16 +330,25 @@ func (s *Scheduler) nudgeRed(ctx context.Context, p config.Project, run model.Ru
 	return s.nudgeWith(ctx, p, run, name, v, failLog, count)
 }
 
-// backToWork moves the run to working and its task to running with the loop state and arms the stall and timeout
+// backToWork moves the run to working and its task to running (when it is not) with the loop state and arms the stall and timeout
 // timers again.
 func (s *Scheduler) backToWork(ctx context.Context, p config.Project, run model.Run, detail string) error {
+	if err := s.endReviews(ctx, p, run.TaskID, ""); err != nil {
+		return err
+	}
 	now := s.d.Clock.Now()
 	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.SetRunState(ctx, run.ID, model.RunWorking, detail); err != nil {
 			return err
 		}
-		if err := tx.SetTaskState(ctx, run.TaskID, model.TaskRunning, detail); err != nil {
+		task, err := tx.Task(ctx, run.TaskID)
+		if err != nil {
 			return err
+		}
+		if task.State != model.TaskRunning {
+			if err := tx.SetTaskState(ctx, run.TaskID, model.TaskRunning, detail); err != nil {
+				return err
+			}
 		}
 		return armTimers(ctx, tx, p, run.TaskID, now, TimerStall, TimerTimeout)
 	})

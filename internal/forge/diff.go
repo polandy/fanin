@@ -25,6 +25,26 @@ type AddedFiles interface {
 	AddedFiles(ctx context.Context, repo string, number int) ([]string, error)
 }
 
+// StatusAdded is the forge's file status of a path a diff adds.
+const StatusAdded = "added"
+
+// BaseDiff is what a base branch has beyond its merge base with a PR head.
+type BaseDiff struct {
+	// Commits counts the base commits the head lacks; 0 means the head contains the base.
+	Commits int
+	// Added lists the paths those commits add.
+	Added []string
+}
+
+// BaseSync is what a forge offers to compare a PR head with its base branch and to bring the branch up to date
+// (SCENARIOS MG-29, MG-30).
+type BaseSync interface {
+	// BaseAhead reads what base has beyond its merge base with head.
+	BaseAhead(ctx context.Context, repo, base, head string) (BaseDiff, error)
+	// UpdateBranch merges the base into the branch of PR number on the forge, bound to head where the forge can.
+	UpdateBranch(ctx context.Context, repo string, number int, head string) error
+}
+
 const (
 	diffHeader  = "diff --git "
 	hunkMark    = "@@"

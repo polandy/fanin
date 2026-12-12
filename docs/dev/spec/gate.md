@@ -1,7 +1,7 @@
 # Gate spec
 
 `internal/gate` reads a PR from its forge and answers GREEN, PENDING or RED with reasons, or an error. It decides
-nudges, readies and waits, never the merge: the forge's branch protection merges (concept D4). An unreadable
+nudges, readies and waits, never the merge: fanin merges through `Deps.Merger` ([ADR-0014](../adr/0014-fanin-merges-green-prs-itself.md)). An unreadable
 answer is an error wrapping `gate.ErrUnreadable`, never a verdict (SCENARIOS FP-6).
 
 ## Reads
@@ -21,10 +21,13 @@ its description carries the review's reasons. Every other check is CI. The first
 | PR not open | RED `PR is MERGED, not OPEN` |
 | `CONFLICTING` | RED `CONFLICTING`, failed checks and review reasons appended |
 | A failed or cancelled check (any state but success, skipped or pending) | RED `failed: …`, review reasons appended |
-| A check pending | PENDING `checks running` (review findings wait until CI settles); `Result.Unposted` names the required checks nobody posted yet; `Result.Pending` names every pending check, in the reason and the log |
+| `Target.ReviewParallel` and a review on the head with a verdict that is not ready | RED `review: not ready: <description>`, cause `review`, while CI still runs (GH-46) |
+| A check pending | PENDING `checks running` (without `Target.ReviewParallel` review findings wait until CI settles); `Result.Unposted` names the required checks nobody posted yet; `Result.Pending` names every pending check, in the reason and the log |
 | A pending check outside `gate.required_checks` | PENDING `advisory checks pending` for `gate.github.advisory_wait` from its first sighting (no `max_waits` used), then the verdict as if it were absent, with `Result.Advisory` as a note (GH-23); without `required_checks` every check is required |
 | No CI check | PENDING `no checks` |
 | Mergeable not `MERGEABLE` | PENDING `mergeable UNKNOWN` |
+| `Target.VerifyRequired`, CI green, no `fanin/verify` status on the head (or a pending one) | RED `no verify for head <sha>` or `verify has no verdict`, cause `no_verify`, `Result.Head` the head (VF-10) |
+| `Target.VerifyRequired`, newest `fanin/verify` not success | RED `verify: failed[: <description>]`, cause `verify`; it comes before the review rule (VF-10) |
 | No review on the head | RED `no review for head <sha>`, cause `no_review`, `Result.Head` the head |
 | Review pending or skipped | RED `review has no verdict` |
 | Review failed | RED `review: not ready: <description>` |
@@ -34,7 +37,7 @@ A GREEN GitHub verdict names the review that passed: `Result.Reviewer` is `fanin
 none.
 
 Review reasons are appended only for a review on the head without a ready verdict; a head without a review adds
-none, as fanin reviews a head only once its checks are green. So one RED names everything a worker must fix on
+none: a missing review is no reason while CI still runs or failed. So one RED names everything a worker must fix on
 that head (GH-17). A PR that cannot be read (GH-5), including a review status without a readable time, is an
 error.
 
@@ -43,7 +46,7 @@ A required status nobody posted yet (GitHub's `EXPECTED`, which has no time) is 
 `Result.Unposted`. An expected `fanin/review` is no review.
 
 Several runs of one check (workflow and name) on the head are reduced to one first (GH-24, GH-25, GH-26): the run
-that started last counts (`forge.Check.StartedAt`), so a cancelled run superseded by a newer run, pending or finished, is ignored and
+that completed last counts (`forge.Check.UpdatedAt`; a run in progress competes by `forge.Check.StartedAt`, GH-27), so a cancelled run superseded by a newer run, pending or finished, is ignored and
 a cancelled run that is the latest on the head stays failed (a timeout or a manual cancel). Runs of an older head
 are not in the rollup of the head and never count. A run without a start time (a queued one, a commit status) falls
 back to: a cancelled run is dropped when another run exists, an unfinished run beats a finished one, then the
@@ -67,11 +70,16 @@ On GitHub the required checks are also read from the forge (SCENARIOS GH-27): `f
 checks of the base branch's rulesets (`rules/branches/<b>`) and branch protection
 (`branches/<b>/protection/required_status_checks`; a 404 there is no protection). `forges.For` puts them after
 `gate.required_checks` in `Target.Required`, cached per project and base for 10 minutes. A failing read fails the
-gate read like any unreadable answer. A required check not started while nothing else runs ends RED `unposted`
+gate read like any unreadable answer. A required check not started while nothing else runs ends RED `never_started`
 after `gate.github.required_wait` (default 15 m), not after `max_waits`: `required check <name> never started on
-<sha>`, with `Result.Head` set; the pending result carries the head for it. While a workflow run of the head is
+<sha>`, with `Result.Head` set; the pending result carries the head for it. At that point the watcher compares the
+head with the base (`forge.BaseSync.BaseAhead`): a head that lacks base commits, such as a branch older than a CI
+change, ends RED `behind` instead (`…; the head is <n> commits behind <base>: merge <base> into the branch and
+push`). A reader without the compare or a compare that fails is an unreadable read, retried like one (GH-59). While a workflow run of the head is
 queued or in progress (`forge.RunReader`, `gh run list --commit`), `required_wait` does not apply, whatever
-the run's last update (GH-29). A merge refused with
+the run's last update (GH-29). When nothing runs and runs of the head ended in `startup_failure`
+(`RunState.StartupFailed`), the forge could not start them: the read ends RED `forge_outage` at once (`forge CI
+outage: workflow run <id> ended in startup_failure on <sha>`, `Result.Head` set), never `unposted` (GH-56). A merge refused with
 `forge.ErrMergePolicy` re-reads the gate once for that head; a second refusal on a green gate asks the owner.
 
 ## Gitea verdicts (SCENARIOS GT-3 to GT-6)
@@ -121,7 +129,15 @@ head and reviewer stay empty, `at` is the event's time, and the state is `green`
 note. Anything else is an error wrapping `model.ErrMalformedVerdict`, never a verdict: JSON that does not decode
 or names an unknown field, a state outside the three, a PR below 1, or a line without a PR number.
 
-## Task scope (SCENARIOS SC-1, SC-2, SC-3)
+## Gate start (SCENARIOS GH-39 to GH-43)
+
+Each gate turn the scheduler starts appends one `gate_started` event, detail `#<n> at <head>`, in the transaction
+that moves the task to `gating`; the task's loop state keeps that head as `gated_head` (`task_loop.gated_head`). A
+turn starts on a `done_pr` report or on a new PR head without one (see [sched](sched.md#pr-head-trigger-gh-39-to-gh-43)).
+A head equal to `gated_head` starts no turn, so a webhook and a reconcile pass that see the same head give one
+`gate_started`. A head that cannot be read starts nothing and records no verdict.
+
+## Task scope (SCENARIOS SC-1 to SC-16)
 
 `internal/scope` owns a task's `allowed_paths`. `scope.Validate` takes at most `scope.MaxPaths` (20) entries, each
 repo-relative: none empty, absolute, with a drive prefix, a backslash, a `..` segment, a control character or a
@@ -139,19 +155,122 @@ check is `fanin/scope` is PENDING `no checks` (Gitea: on the way to `NOCI`).
 against `allowed_paths` with the same functions before the push ([guard](guard.md), SCENARIOS GD-10), so the gate
 posts `fanin/scope` red only for what the guard could not see.
 
+`scope.ImportFollowUps` (SC-18) takes a file outside the scope as in scope when its diff holds only import lines and
+qualifier renames and every changed import points into the scope (the package moved between two in-scope
+directories). `fanin/scope` then reads the PR's patches and succeeds with `import follow-up: <files>` in its
+description; the push guard reads `git diff -U0` of the outside paths. Any other changed line keeps the file red.
+
+`scope.Merge` is the one merge of every widening: over `scope.MaxPaths` entries it runs `scope.Compact` (SC-10):
+exact files of one directory sharing a basename prefix (up to the first `_` or `.`) and extension become
+`dir/prefix*.ext`, then those sharing an extension become `dir/*.ext`, each glob at the place of its first file.
+A glob that could reach a `quality.guard_paths` file, a workflow directory (`scope.WorkflowDirs`) or
+`scope.CIGuardPaths` is not made; globs and directories already in the list stay. A list still over the cap is
+`scope.ErrInvalid`. `sched.widenOrAsk` checks `scope.Merge` before offering `Widen allowed_paths`: when it would
+fail, it raises the stuck question `sched.ScopeOverflowText` instead (SC-11).
+
 A live task's scope widens through `owner.WidenScope` ([owner](owner.md)). Its `scope_widened` event makes the
-scheduler (`sched.repostScope`) post `fanin/scope` again with the new list on the PR head of the task's latest
-`done_pr` result, whatever state the run is in; the gate starts at the worker's next report. A failed post goes to the
-owner like any scope post.
+scheduler (`sched.repostScope`) post `fanin/scope` again with the new list on the current head of the PR the task
+holds: the newest run that reported a PR, whatever its state and whatever a later run reported, else the task's
+own PR; without one it posts nothing (SC-7). When the task is running and its latest run reported `done_pr` on that
+PR, the gate starts from that head with the new status; otherwise it starts at the worker's next report. A failed
+post goes to the owner like any scope post.
+
+### fanind widens on its own (SCENARIOS SC-4 to SC-8)
+
+`scope.CheckWiden` is the one rule. It passes only when `projects.<p>.scope_auto_widen` is on (default true), every
+path is an exact file (no glob character, no trailing `/`), none matches `quality.guard_paths` or a forge workflow
+directory (`scope.WorkflowDirs`), none lies in another open task's `allowed_paths`, the task's self-widened files
+stay at most `scope.MaxSelfWidened` (10, summed over the task's life in `scope_self_widened`) and `allowed_paths`
+stays at most `scope.MaxPaths` after `scope.Merge` compacted it (SC-10). Otherwise it returns the first rule that failed (`scope.Refusal`).
+`owner.AutoWidenTx` applies it: on a pass it widens like `fanin task scope --add` (`scope_widened`, actor
+`fanind`), counts the files and records one decision with `decided_by: fanind`.
+
+It runs at four entries:
+
+- The head check: when `fanin/scope` posts red and the PR's files leave the scope, `sched.widenOrAsk` takes the
+  outside files instead of the gate. A pass is reposted and gated as above, no worker run and no question.
+- A worker's scope question (`question_asked` of kind `scope`): a pass answers it `Widen allowed_paths` by fanind.
+- A `blocked` report while the files of the PR the task holds leave the scope: a pass nudges the worker on with
+  `nudge-scope-widened`, in place of the stuck question.
+- A `blocked` report whose `widen_paths` name files outside the scope (a push the verify scope step refused, with or
+  without a PR): those files go to `sched.widenOrAsk` first, a pass nudges the worker on as above (SC-9).
+
+A refusal raises one scope question (`sched.ScopeAskText`) with the files as `widen_paths` and the rule in the text;
+a worker's own question stays open for the owner. `Widen allowed_paths` widens and reposts as above, so the gate
+goes on without a second question. `Leave as is` changes nothing: a `done_pr` run is gated with `fanin/scope` red
+and nudged, a `blocked` run goes to the stuck question.
+
+A refusal for another open task's scope (`scope.RefusedOtherTask`) first tries `sched.replaceOwned` (SC-14). It acts
+only when every file lies in the `allowed_paths` of other open tasks of the project, none is a guarded path
+(`quality.guard_paths`, `scope.WorkflowDirs`, the `Edit(...)` globs of the worker deny list `sched.deniedClaude`) and
+the task is a `pr` task with no PR, no pushed branch (no `branch`/`pr` on the task, no run result `pushed`,
+`done_pr` or with a PR), no `high` priority and none of the labels `release`, `secrets`, `deletion`, `deploy`.
+Then one transaction queues the replacement through `intake.Queue` (the task's prompt plus a line naming the owning
+tasks, `after` them, `allowed_paths` the task's list merged with the files, model, worker, priority, labels and
+milestone carried over), records a decision by `fanind`, answers the open scope question by `fanin` and cancels
+the task with `owner.CancelReplacedTx` and reason `scope owned by <tasks>`, so `superseded_by` and the dependents
+move to the replacement as in OA-49 and the reaper ends the worker. A rule that fails, an intake refusal or a bad
+replacement (a wait cycle) rolls the transaction back and the scope question stays with the owner as above
+(SC-15); a store error rolls back the replacement, the cancel and the answer together and is an error (SC-16).
 
 ## Causes
 
 Every RED carries its cause (`gate.Cause`): `closed` (not open, or another base), `conflict`, `ci` (failed
-checks; on Gitea any other RED), `no_review` (a GitHub head without any review, every other check green), `review`
+checks; on Gitea any other RED), `no_verify` and `verify` (the verify stage after CI, VF-10), `no_review` (a GitHub head without any review, every other check green), `review`
 (none with a verdict, or a failed one), `timeout` (a wait or poll limit) or `unposted` (a GitHub wait limit
-reached while a required check was never posted, GH-20). A conflict wins over failed checks. The scheduler picks the nudge by it.
+reached while a required check was never posted, GH-20) or `never_started` and `behind` (a required check absent
+after `required_wait` with nothing running, on a current head or one behind the base, GH-59) or `series` (MG-30) or `forge_outage` (runs of the head ended in `startup_failure`, GH-56). A conflict wins over failed checks. The scheduler picks the nudge by it.
 `Result.Also` lists the causes the reasons name besides `Cause`, in the order `conflict`, `ci`, `review`
-(GH-17); `Cause` is the first of them. A RED with one cause has none.
+(GH-17); `Cause` is the first of them. A RED with one cause has none. A `ci` RED with no other cause whose failed
+checks are all named by the project's active ci hold parks the task on that hold instead of a nudge (GH-49).
+
+## Pre-go check on another host (SCENARIOS GT-13)
+
+`pre_go_check_host` (an ssh destination from the project file, never hard-coded) moves the pre-go check
+(`hook.PreGo`, see [sched](sched.md#pre-go-check-gt-8)) off the daemon host: no fetch and no worktree, one call
+`ssh -o BatchMode=yes -o ConnectTimeout=15 <host> <pre_go_check> '<branch>' '<head sha>'` through `runtime.Runner`, with
+no extra environment, so no secret reaches the command line. The timeout is `pre_go_check_timeout`, else
+`hook.PreGoTimeout` (30m); the `pre_go` lease follows it. The causes stay apart, none of them merges and each asks the owner
+(fail closed):
+
+| Cause | Error | Detected by |
+| --- | --- | --- |
+| host unreachable | `ErrPreGoUnreachable` | ssh exit 255; the message carries the ssh error |
+| timeout | `ErrPreGoTimeout` | `runtime.ErrTimeout`; the message names the limit |
+| check failed | `ErrPreGoFailed` | any other non-zero exit; the message carries the exit code and the last 3 output lines |
+| stale | `ErrPreGoStale` | the stdout line `FANIN_HEAD=<sha>` is missing or not the PR head the scheduler passed |
+
+The `FANIN_HEAD=` line is removed from the output that ends the ready line. A PR head that changed while the check
+ran is gated again, so a result for an older head never stands. `fanin doctor` row `pre-go-host` runs `ssh <host> true`.
+
+## Never merge a stale head (SCENARIOS MG-29, MG-30)
+
+fanin never merges a head that lacks the current base: it updates the branch and gates the new head again (CI and a
+newer review), and a PR adding a series number (`clash_series`) the base took since the branch point is RED `series`
+before CI: "renumber X after merging main".
+
+## Owner paths (SCENARIOS QL-16)
+
+`gate.owner_paths_file` names a file in the project's repo that lists the paths whose change needs the owner's go,
+whatever the diff does: one glob per line in `allowed_paths` syntax (`dir/` holds everything below it, `*` stays
+in one directory, `**` spans any), blank lines and lines starting with `#` ignored. It ships with the code, so a
+change to the guard code and to its list are reviewed together.
+
+After every other check is green and no go is bound to the head, `gate.Read` lists the PR's files once and reads
+the list from the base branch (`forge.FileReader`), never from the PR head, so a PR cannot drop its own entry.
+The list file always counts as listed: editing it needs the go too. A match is RED with cause `owner` (event
+reason `guarded_path`), reasons `changes owner paths: <files>` and `gate.OwnerPathsNeedGo`; the scheduler treats
+it like a loosening guarded diff (QL-6): ready for go with one owner question (MG-15), and the go on that head
+merges it. The owner-path check runs before the `quality.guard_paths` loosening check and spares its diff read
+when it already holds the PR.
+
+Fail closed: a list missing on the base, an entry `allowed_paths` would refuse (absolute, `..`, a malformed glob)
+or a forge without `FileReader` is the same RED with the cause as its first reason. A file list or list read that
+fails (network, auth) is an error wrapping `ErrUnreadable`, retried like any unreadable gate, never a pass.
+
+fanin's own list is [`.fanin/owner-paths`](../../../.fanin/owner-paths): scope checks and widening, the gate and its
+verdicts, quality guards, owner-only actions and their authorisation, merge policy, hold handling, the hooks that
+deny pushes, and the config code and schema that switch any of these.
 
 ## Docs-only (SCENARIOS GH-12)
 
@@ -170,8 +289,8 @@ timer is due; every turn counts.
 | Case | Timer | Limit | Then |
 |---|---|---|---|
 | Read failed | `gate_retry`, 60 s, doubling (60 s, 2, 4, 8 min) | 5 failed reads in a row | `gate unreachable` (`gate.ErrUnreachable`), no verdict, nobody nudged |
-| GitHub PENDING | `gate_wait` every 30 s (`gate.WatchInterval`) within a wait of `watch_timeout` | `max_waits` | RED `still <reason> after <n> waits`; with `Result.Unposted` and nothing running RED `unposted` `required check <name> never started on <sha>` after `required_wait` (GH-25); with a check running, `required check <name> never posted after <n> waits` (`required checks <a>, <b> …` for more) |
-| Network failure after a GitHub wait | `gate_retry`, 60 s, uses up no wait | `max_watch_failures` | `gate unreachable` |
+| GitHub PENDING | `gate_wait` every 30 s (`gate.WatchInterval`) within a wait of `watch_timeout` | `max_waits` | RED `still <reason> after <n> waits`; with `Result.Unposted` and nothing running RED `never_started` `required check <name> never started on <sha>` after `required_wait`, RED `behind` when the head lacks base commits (GH-59); with a check running, `required check <name> never posted after <n> waits` (`required checks <a>, <b> …` for more) |
+| Forge network failure (refused, DNS, timeout, 5xx; `forge.ErrNetwork`) | `gate_retry`, 60 s, doubling, capped at 10 min (`gate.NetworkBackoffMax`); uses up no wait and no read error | `gate.network_outage` since the first failure in a row | `gate unreachable`, a retryable question with `retry gate` recommended (GH-57) |
 | GitHub verdict after a wait | `gate_settle`, `settle`, once | | the next read is final |
 | Gitea `no checks` | `gate_poll`, `poll_interval` | `noci_after_polls` | `NOCI` |
 | Gitea other PENDING | `gate_poll`, `poll_interval` | `max_polls` | RED `still <reason> after <n> polls`; with `Result.Unposted` RED `unposted` `required check <name> never posted after <n> polls` |
@@ -180,9 +299,10 @@ A GitHub wait is a watch: the first PENDING read opens a wait of `watch_timeout`
 `gate.WatchInterval` inside it, so checks that turn green, or a mergeable state GitHub has just computed, are read
 within 30 s. A PENDING read after the wait has run out opens the next wait.
 
-An invalid target is final at once with `forge.ErrInvalidRequest`.
+An invalid target is final at once with `forge.ErrInvalidRequest`; a read refused as `forge.ErrAuth` or
+`forge.ErrNotFound` is final at once with that error, since no retry can help (GH-57).
 
-## PR hygiene (SCENARIOS PH-1 to PH-7)
+## PR hygiene (SCENARIOS PH-1 to PH-13)
 
 `internal/hygiene` and `sched.PRHygiene` run on every reported PR head after the head check and before the scope
 check and the gate, so no review or nudge is spent on what needs no judgement and no LLM is called:
@@ -198,12 +318,19 @@ check and the gate, so no review or nudge is spent on what needs no judgement an
   before it is an error (PH-7). A branch without a worktree (an opencode sandbox) is skipped. A conflict, with the
   remote head or the base, is aborted and left to the gate, which reads `CONFLICTING` and sends the conflict nudge
   (CF-1, CF-2, CF-5, CF-6); this is the only repair that ends in a worker nudge.
+- **Project rules.** With `pr_title_pattern` or `commit_trailers` set, `hygiene.Check` runs on the head after the
+  repairs (the commits come from `Forge.Commits`; a key counts when any commit carries it as a trailer). A broken rule
+  is `Report.Violations`: the scheduler sends one `nudge-hygiene` with the exact corrections, sets the task back to
+  running and gates nothing; the nudge counts no fix round (PH-10). After `sched.RuleNudges` such nudges on a task the
+  head is gated (PH-12). Unreadable commits are `hygiene.ErrCommits`, handled like any hygiene failure.
 - **Scope and required checks** stay Go too: `fanin/scope` is posted next (SC-2) and the gate holds a head without
   any CI check PENDING `no checks`, never green.
 
 A repair that moved the head or the title makes the scheduler read the PR again, so scope and gate see the new
 head. A failed title, fetch, merge (not a conflict) or push is `hygiene.ErrTitle`, `ErrGit` or
-`ErrPush` (a push refused twice); the scheduler asks the owner once (`PR hygiene #n: …`) and gates nothing.
+`ErrPush` (a push refused twice); the scheduler reads the PR once more: merged (the owner's squash merge deleted the
+branch), it ends the task through the merge path with `merged outside fanind: #<n>` and runs the post-merge hook
+(PH-8); otherwise it asks the owner once (`PR hygiene #n: …`) and gates nothing.
 
 ## A failed review keeps a driver (OC-39)
 

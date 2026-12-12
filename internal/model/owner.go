@@ -79,6 +79,9 @@ const QuestionMilestone QuestionKind = "milestone"
 // ScopeWiden is the label of the option of a scope question that widens allowed_paths by the question's paths.
 const ScopeWiden = "Widen allowed_paths"
 
+// ScopeLeave is the label of the option of fanind's scope question that leaves allowed_paths as it is (SCENARIOS SC-6).
+const ScopeLeave = "Leave as is"
+
 // ParkedKeep is the label of the option of a parked question that leaves the task and the project as they are.
 const ParkedKeep = "Keep waiting"
 
@@ -125,6 +128,11 @@ type OwnerQuestion struct {
 	Options  []Option
 	// WidenPaths are the globs the worker names on a scope question; the ScopeWiden option adds them.
 	WidenPaths []string
+	// Retryable says a retry can clear the cause the question is about (a transient forge read); fanin auto-answers
+	// only such a question, and never recommends a plain retry or resume for another.
+	Retryable bool
+	// Arbiter marks a question raised from an arbiter ruling; only its events carry it, no column stores it.
+	Arbiter bool
 	// Recommended is the index into Options of the asker's recommendation.
 	Recommended int
 	// TaskRevision is the task's revision when the question was asked; an answer names it (see SCENARIOS OA-9).

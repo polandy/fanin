@@ -69,6 +69,10 @@ func parseTyped(q model.OwnerQuestion, raw, text string) (Delivery, error) {
 		if raw == "" && q.AllowText {
 			return Delivery{Question: q, Mode: DeliverPrompt, Text: text}, nil
 		}
+		if n, err := strconv.Atoi(raw); q.AllowText && err == nil && n >= 1 && n <= len(q.Options) &&
+			q.Kind != model.QuestionStuck {
+			return Delivery{Question: q, Mode: DeliverPrompt, Option: n, Text: q.Options[n-1].Label, Typed: text}, nil
+		}
 		if q.Kind == model.QuestionStuck {
 			return parseStuckNote(q, raw, text)
 		}

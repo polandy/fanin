@@ -261,11 +261,18 @@ func (f failingReads) TaskQuestions(ctx context.Context, id model.TaskID) ([]mod
 	return f.Store.TaskQuestions(ctx, id)
 }
 
-func (f failingReads) Events(ctx context.Context, id model.TaskID) ([]model.Event, error) {
+func (f failingReads) LastTaskEvents(ctx context.Context, id model.TaskID, limit int) ([]model.Event, error) {
 	if f.failAt == "events" {
 		return nil, errStore
 	}
-	return f.Store.Events(ctx, id)
+	return f.Store.LastTaskEvents(ctx, id, limit)
+}
+
+func (f failingReads) TaskEventsOfType(ctx context.Context, id model.TaskID, typ model.EventType) ([]model.Event, error) {
+	if f.failAt == "verdicts" {
+		return nil, errStore
+	}
+	return f.Store.TaskEventsOfType(ctx, id, typ)
 }
 
 func (f failingReads) NudgeCounts(ctx context.Context, id model.TaskID) (map[model.RunID]map[string]int, error) {
@@ -279,7 +286,7 @@ func (f failingReads) NudgeCounts(ctx context.Context, id model.TaskID) (map[mod
 func TestTaskReadFailsClosedOnAnUnreadableStore(t *testing.T) {
 	e := newEnv(t)
 	fillTaskRead(t, e, "tail")
-	for _, at := range []string{"task", "runs", "questions", "events", "nudges"} {
+	for _, at := range []string{"task", "runs", "questions", "events", "verdicts", "nudges"} {
 		t.Run(at, func(t *testing.T) {
 			c := serveSource(t, failingReads{Store: e.st, failAt: at})
 			_, err := c.Task(context.Background(), "t1")
@@ -299,6 +306,26 @@ func TestTaskReadFailsClosedOnAnUnreadableStore(t *testing.T) {
 			var body map[string]json.RawMessage
 			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || len(body) != 1 || body["error"] == nil {
 				t.Errorf("body = %s, %v; want only the error, no part of the task", rec.Body.String(), err)
+			}
+		})
+	}
+}
+
+// TestTaskReadMarksATrimmedTail: an ended run with the kept number of lines is marked, a live run is not (SQ-34).
+func TestTaskReadMarksATrimmedTail(t *testing.T) {
+	lines := strings.TrimSuffix(strings.Repeat("l\n", model.RunTailLines), "\n")
+	for _, tc := range []struct {
+		name string
+		run  model.Run
+		want bool
+	}{
+		{"SQ-34_ended_at_the_limit", model.Run{State: model.RunSucceeded, Tail: lines}, true},
+		{"SQ-34_ended_below_the_limit", model.Run{State: model.RunSucceeded, Tail: "l\nl"}, false},
+		{"SQ-34_live_at_the_limit", model.Run{State: model.RunWorking, Tail: lines}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := trimmedTail(tc.run); got != tc.want {
+				t.Errorf("trimmedTail = %v, want %v", got, tc.want)
 			}
 		})
 	}

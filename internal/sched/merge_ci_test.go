@@ -105,10 +105,11 @@ func TestCIHoldRecheck(t *testing.T) {
 		r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.LiftHold(ctx, h.ID) })
 		r.advance(CIHoldRecheck)
 		r.until(func() bool { _, ok := r.timers("f1")[TimerCIHold]; return !ok })
+		r.until(r.loggedN(BaseWatchDoneLog, 1))
 		base.mu.Lock()
 		defer base.mu.Unlock()
-		if base.reads != 0 {
-			t.Errorf("base reads = %d, want none after the hold is gone", base.reads)
+		if base.reads != 1 {
+			t.Errorf("base reads = %d, want only the base watch's (MG-24), none for the hold that is gone", base.reads)
 		}
 	})
 	t.Run("MG-8_a_green_base_before_a_held_merge_lifts_the_hold_keeps_the_running_fix_in_the_lane_and_nudges_the_others", func(t *testing.T) {

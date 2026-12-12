@@ -46,6 +46,7 @@ type savedWork struct {
 }
 
 func (f *fakeBranchWork) Save(_ context.Context, _ config.Project, tree, branch, message string) (string, error) {
+	offLoop("BranchWork.Save")
 	stopped := f.rt.stops()
 	if f.during != nil {
 		f.during()
@@ -57,6 +58,7 @@ func (f *fakeBranchWork) Save(_ context.Context, _ config.Project, tree, branch,
 }
 
 func (f *fakeBranchWork) Log(context.Context, config.Project, string) (BranchLog, error) {
+	offLoop("BranchWork.Log")
 	return f.log, f.logErr
 }
 
@@ -73,6 +75,7 @@ type fakePRViews struct {
 }
 
 func (f *fakePRViews) PRView(context.Context, config.Project, int) (forge.PR, error) {
+	offLoop("PRViews.PRView")
 	return f.pr, f.err
 }
 
@@ -82,7 +85,7 @@ var handoverTriggers = []struct {
 	reason string
 	spend  func(h *harness, run model.Run)
 }{
-	{"tokens", "token budget spent: 3000000 of 3000000 billable-weighted tokens", func(h *harness, run model.Run) {
+	{"tokens", "token budget spent: 3000000 of 3000000 billable-weighted tokens (budgets.max_tokens_per_run)", func(h *harness, run model.Run) {
 		h.spend(run.ID, model.Budget{BillableTokens: 3_000_000})
 	}},
 	{"context", "context 80% full, roll-over at 75%", func(h *harness, run model.Run) {
@@ -110,8 +113,8 @@ var handoverTriggers = []struct {
 func factsHarness(t *testing.T) (*harness, *fakeBranchWork) {
 	t.Helper()
 	h := newHarness(t, testConfig())
-	bw := &fakeBranchWork{rt: h.rt, saved: "def5678",
-		log: BranchLog{Commits: []string{"abc1234 parse the header"}, Stat: " parse.go | 3 ++-"}}
+	bw := &fakeBranchWork{rt: h.rt, saved: wipHash,
+		log: BranchLog{Commits: []string{commitParse}, Stat: " parse.go | 3 ++-"}}
 	h.branches = bw
 	h.prs = &fakePRViews{pr: forge.PR{Number: 7, State: forge.StateOpen, HeadSHA: "abc1234deadbeef",
 		Checks: []forge.Check{{Name: "ci", State: forge.CheckFailure},
@@ -131,7 +134,7 @@ func TestHandoverFacts(t *testing.T) {
 			h.until(h.runIn(RunID("a1", 1), model.RunWorking))
 			run := h.run(RunID("a1", 1))
 			h.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunBranch(ctx, run.ID, branchA1) })
-			for _, d := range []string{"verify: lint", verifyTest, "verify: fail"} {
+			for _, d := range []string{"verify: lint", verifyTest, verifyFail} {
 				h.tx(func(ctx context.Context, tx *store.Tx) error {
 					_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventProgress, Project: projAlpha,
 						TaskID: "a1", RunID: run.ID, Detail: d})
@@ -153,7 +156,7 @@ func TestHandoverFacts(t *testing.T) {
 			got := h.startSpec(AgentName("a1", 2)).Prompt
 			for _, want := range []string{
 				"Run 1 of this task ended: " + tc.reason,
-				"- " + savedNote("def5678", branchA1),
+				"- " + savedNote(wipHash, branchA1),
 				"### Commits\n\n- abc1234 parse the header\n\n```text\n parse.go | 3 ++-\n```",
 				"### Pull request\n\n- PR #7: OPEN, head abc1234\n- ci: failure\n- " + gate.ReviewContext + ": failure",
 				"### Review findings\n\n```text\nBlockers\n- parse.go:3 drops the error\n```",
@@ -216,7 +219,7 @@ func TestHandoverFacts(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
 		run := h.startOwner("a1")
-		for _, d := range []string{verifyTest, "verify: fail", verifyTest, "verify: pass"} {
+		for _, d := range []string{verifyTest, verifyFail, verifyTest, "verify: pass"} {
 			h.tx(func(ctx context.Context, tx *store.Tx) error {
 				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventProgress, Project: projAlpha,
 					TaskID: "a1", RunID: run.ID, Detail: d})

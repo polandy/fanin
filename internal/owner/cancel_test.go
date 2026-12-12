@@ -123,47 +123,29 @@ func TestCancelReplacement(t *testing.T) {
 // cmpEmpty treats a nil and an empty after list as equal.
 var cmpEmpty = cmp.Comparer(func(a, b []model.TaskID) bool { return len(a) == 0 && len(b) == 0 || cmp.Equal(a, b) })
 
+// releasedDecisions returns the open decision records of task id.
+func (e *env) releasedDecisions(t *testing.T, id model.TaskID) []model.Decision {
+	t.Helper()
+	ds, err := e.st.Decisions(context.Background(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []model.Decision
+	for _, d := range ds {
+		if d.TaskID == id {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
 func TestCancelDeadDependency(t *testing.T) {
-	t.Run("OA-22_a_dependent_is_asked_at_once_with_release_recommended", func(t *testing.T) {
+	t.Run("OA-22_a_dependent_drops_the_wait_at_once_with_one_decision_and_no_question", func(t *testing.T) {
 		e := newEnv(t)
 		fn := &fakeNotifier{}
 		e.svc.SetNotifier(fn)
 		e.dependent(t)
 		if err := e.svc.Cancel(context.Background(), taskID, "", cancelWhy); err != nil {
-			t.Fatal(err)
-		}
-		qs := e.openOf(t, nextID)
-		if len(qs) != 1 {
-			t.Fatalf("open questions of t2 = %v, want one", qs)
-		}
-		q := qs[0]
-		if q.Kind != model.QuestionStuck || q.Question != "t2 waits on canceled t1" {
-			t.Errorf("question = %+v, want the stuck question on the canceled wait", q)
-		}
-		if d := cmp.Diff([]string{StuckRelease, StuckCancel}, labelsOf(q)); d != "" {
-			t.Errorf("options (-want +got):\n%s", d)
-		}
-		if got := q.Options[q.Recommended].Label; got != StuckRelease {
-			t.Errorf("recommended = %q, want %q", got, StuckRelease)
-		}
-		if len(fn.got) != 1 || fn.got[0].TaskID != nextID {
-			t.Errorf("notes = %+v, want one about t2", fn.got)
-		}
-		evs, err := e.st.Events(context.Background(), taskID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if last := evs[len(evs)-1]; last.Type != model.EventTaskCancelled {
-			t.Errorf("last event of t1 = %s, want %s", last.Type, model.EventTaskCancelled)
-		}
-	})
-	t.Run("OA-22_the_answer_release_closes_the_question_and_drops_the_wait", func(t *testing.T) {
-		e := newEnv(t)
-		e.dependent(t)
-		if err := e.svc.Cancel(context.Background(), taskID, "", cancelWhy); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := e.svc.Answer(context.Background(), nextID, "1", Ref{}); err != nil {
 			t.Fatal(err)
 		}
 		if qs := e.openOf(t, nextID); len(qs) != 0 {
@@ -172,8 +154,112 @@ func TestCancelDeadDependency(t *testing.T) {
 		if got := e.task(t, nextID).After; len(got) != 0 {
 			t.Errorf("t2 after = %v, want none", got)
 		}
+		if got := e.task(t, nextID).State; got != model.TaskQueued {
+			t.Errorf("t2 state = %s, want queued", got)
+		}
+		ds := e.releasedDecisions(t, nextID)
+		if len(ds) != 1 {
+			t.Fatalf("decisions of t2 = %+v, want one", ds)
+		}
+		if got := ds[0].Options[ds[0].Chosen].Label; got != StuckRelease || ds[0].Why != ReleaseDecisionWhy {
+			t.Errorf("decision = %+v, want chosen %q why %q", ds[0], StuckRelease, ReleaseDecisionWhy)
+		}
+		if evs := e.events(t, model.EventTaskReleased); len(evs) != 1 {
+			t.Errorf("task_released events = %v, want one", evs)
+		}
+		if len(fn.got) != 0 {
+			t.Errorf("notes = %+v, want none", fn.got)
+		}
 	})
-	t.Run("OA-22_cancelling_the_dependent_closes_its_question", func(t *testing.T) {
+	t.Run("OA-22_a_dependent_that_still_waits_on_a_failed_task_is_asked", func(t *testing.T) {
+		e := newEnv(t)
+		e.dependent(t)
+		e.twin(t, "t3", "other")
+		if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.SetTaskAfter(ctx, nextID, []model.TaskID{taskID, "t3"}); err != nil {
+				return err
+			}
+			if err := tx.SetTaskState(ctx, "t3", model.TaskRunning, ""); err != nil {
+				return err
+			}
+			return tx.SetTaskState(ctx, "t3", model.TaskFailed, "boom")
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.svc.Cancel(context.Background(), taskID, "", cancelWhy); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.task(t, nextID).After; len(got) != 1 || got[0] != "t3" {
+			t.Errorf("t2 after = %v, want [t3]", got)
+		}
+		if qs := e.openOf(t, nextID); len(qs) != 1 {
+			t.Errorf("open questions of t2 = %v, want the one on failed t3", qs)
+		}
+	})
+	t.Run("OA-22_cancel_cascade_cancels_the_dependents_recursively", func(t *testing.T) {
+		e := newEnv(t)
+		e.queue(t, map[model.TaskID][]model.TaskID{"t2": {taskID}, "t3": {"t2"}, "t4": nil})
+		if err := e.svc.CancelCascade(context.Background(), taskID, cancelWhy); err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range []model.TaskID{"t2", "t3"} {
+			if got := e.task(t, id).State; got != model.TaskCanceled {
+				t.Errorf("%s state = %s, want canceled", id, got)
+			}
+			if qs := e.openOf(t, id); len(qs) != 0 {
+				t.Errorf("open questions of %s = %v, want none", id, qs)
+			}
+			if ds := e.releasedDecisions(t, id); len(ds) != 0 {
+				t.Errorf("decisions of %s = %v, want none", id, ds)
+			}
+		}
+		if got := e.task(t, "t4").State; got != model.TaskQueued {
+			t.Errorf("t4 state = %s, want queued", got)
+		}
+	})
+	t.Run("OA-22_cancel_without_cascade_leaves_the_dependents_of_a_dependent_alone", func(t *testing.T) {
+		e := newEnv(t)
+		e.queue(t, map[model.TaskID][]model.TaskID{"t2": {taskID}, "t3": {"t2"}})
+		if err := e.svc.Cancel(context.Background(), taskID, "", cancelWhy); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.task(t, "t2").State; got != model.TaskQueued {
+			t.Errorf("t2 state = %s, want queued", got)
+		}
+	})
+	t.Run("OA-22_cascade_with_a_replacement_is_refused", func(t *testing.T) {
+		e := newEnv(t)
+		e.queue(t, map[model.TaskID][]model.TaskID{"t2": {taskID}, replID: nil})
+		if err := e.svc.CancelWith(context.Background(), taskID, replID, cancelWhy, true); !errors.Is(err, ErrBadReplacement) {
+			t.Errorf("err = %v, want ErrBadReplacement", err)
+		}
+	})
+	t.Run("OA-22_the_stuck_sweep_releases_a_wait_on_a_canceled_task_once", func(t *testing.T) {
+		e := newEnv(t)
+		e.dependent(t)
+		if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.SetTaskState(ctx, taskID, model.TaskCanceled, cancelWhy); err != nil {
+				return err
+			}
+			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: nextID, Kind: model.QuestionStuck,
+				Question: "t2 waits on canceled t1", Options: []model.Option{{Label: StuckRelease}, {Label: StuckCancel}}})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			if _, err := e.svc.AskStuck(context.Background(), nextID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if qs := e.openOf(t, nextID); len(qs) != 0 {
+			t.Errorf("open questions of t2 = %v, want none", qs)
+		}
+		if ds := e.releasedDecisions(t, nextID); len(ds) != 1 {
+			t.Errorf("decisions of t2 = %+v, want exactly one", ds)
+		}
+	})
+	t.Run("OA-22_cancelling_the_dependent_after_the_release_works", func(t *testing.T) {
 		e := newEnv(t)
 		e.dependent(t)
 		if err := e.svc.Cancel(context.Background(), taskID, "", cancelWhy); err != nil {
@@ -181,26 +267,6 @@ func TestCancelDeadDependency(t *testing.T) {
 		}
 		if err := e.svc.Cancel(context.Background(), nextID, "", cancelWhy); err != nil {
 			t.Fatal(err)
-		}
-		if qs := e.openOf(t, nextID); len(qs) != 0 {
-			t.Errorf("open questions of t2 = %v, want none", qs)
-		}
-	})
-	t.Run("OA-22_a_dependent_with_an_open_question_gets_no_second_one", func(t *testing.T) {
-		e := newEnv(t)
-		e.dependent(t)
-		if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
-			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: nextID, Kind: model.QuestionPlan,
-				Question: "which?", Options: []model.Option{{Label: "a"}, {Label: "b"}}})
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
-		if err := e.svc.Cancel(context.Background(), taskID, "", cancelWhy); err != nil {
-			t.Fatal(err)
-		}
-		if qs := e.openOf(t, nextID); len(qs) != 1 || qs[0].Kind != model.QuestionPlan {
-			t.Errorf("open questions of t2 = %+v, want only the plan question", qs)
 		}
 	})
 }
@@ -222,14 +288,14 @@ func TestCancelNeverGuessesTheReplacement(t *testing.T) {
 		if err := e.svc.Cancel(context.Background(), taskID, "", cancelWhy); err != nil {
 			t.Fatal(err)
 		}
-		if d := cmp.Diff([]model.TaskID{taskID}, e.task(t, nextID).After); d != "" {
-			t.Errorf("after of t2 (-want +got):\n%s", d)
+		if got := e.task(t, nextID).After; len(got) != 0 {
+			t.Errorf("after of t2 = %v, want the wait on t1 dropped, not moved to the same-title twin", got)
 		}
 		if got := e.task(t, taskID).SupersededBy; got != "" {
 			t.Errorf("t1 superseded_by = %q, want none without an explicit replacement", got)
 		}
-		if qs := e.openOf(t, nextID); len(qs) != 1 {
-			t.Errorf("open questions of t2 = %v, want one", qs)
+		if qs := e.openOf(t, nextID); len(qs) != 0 {
+			t.Errorf("open questions of t2 = %v, want none", qs)
 		}
 		if d := cmp.Diff([]string{cancelWhy}, e.events(t, model.EventTaskCancelled)); d != "" {
 			t.Errorf("task_cancelled events (-want +got):\n%s", d)

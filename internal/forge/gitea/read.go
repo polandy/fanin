@@ -297,3 +297,21 @@ func (c *Client) BranchChecks(ctx context.Context, repo, branch string) (forge.B
 	}
 	return forge.BranchHead{SHA: sha, Checks: checks}, nil
 }
+
+// File reads path at ref through the raw file route.
+func (c *Client) File(ctx context.Context, repo, ref, file string) ([]byte, error) {
+	base, err := repoPath(repo)
+	if err != nil {
+		return nil, err
+	}
+	if ref == "" || file == "" {
+		return nil, fmt.Errorf("%w: file %q of %s at ref %q; pass a ref and a path", forge.ErrInvalidRequest, file,
+			repo, ref)
+	}
+	var body string
+	if err := c.do(ctx, call{method: http.MethodGet, path: base + "/raw/" + refPath(file),
+		query: url.Values{"ref": {ref}}, text: &body}); err != nil {
+		return nil, fmt.Errorf("file %s of %s at %s: %w", file, repo, ref, err)
+	}
+	return []byte(body), nil
+}

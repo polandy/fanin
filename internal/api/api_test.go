@@ -633,3 +633,56 @@ func TestSnapshotFailsClosedOnAnUnreadableStore(t *testing.T) {
 		t.Errorf("body = %s, %v; want code %q", rec.Body.String(), err, wire.CodeInternal)
 	}
 }
+
+// see SCENARIOS OB-28: a store over its budget makes health degraded and names the number.
+func TestHealthStoreDegradedOB28(t *testing.T) {
+	problems := []string{"database file 600.0 MiB is over the 500.0 MiB budget"}
+	get := func(f func() []string) wire.Health {
+		reg := NewRegistry()
+		RegisterBuiltins(reg)
+		h, err := New(Config{Source: nil, OwnerToken: ownerToken, Clock: clock.NewManual(t0), Registry: reg, StoreProblems: f})
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+		srv := httptest.NewServer(h)
+		t.Cleanup(srv.Close)
+		resp, err := http.Get(srv.URL + "/api/v1/health")
+		if err != nil {
+			t.Fatalf("GET health: %v", err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		var got wire.Health
+		if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		return got
+	}
+	if got := get(func() []string { return problems }); got.Status != wire.StatusDegraded || len(got.Problems) != 1 || got.Problems[0] != problems[0] {
+		t.Errorf("health = %+v, want degraded naming the budget", got)
+	}
+	if got := get(func() []string { return nil }); got.Status != wire.StatusOK || len(got.Problems) != 0 {
+		t.Errorf("health = %+v, want ok with no problems", got)
+	}
+}
+
+// see SCENARIOS FP-18: a dead loop makes health degraded and names it next to the store problems.
+func TestHealthDeadLoopFP18(t *testing.T) {
+	reg := NewRegistry()
+	RegisterBuiltins(reg)
+	h, err := New(Config{Source: nil, OwnerToken: ownerToken, Clock: clock.NewManual(t0), Registry: reg,
+		StoreProblems: func() []string { return []string{"wal over budget"} },
+		LoopProblems:  func() []string { return []string{"scheduler loop is not running: panic: boom"} }})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/health", nil))
+	var got wire.Health
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode %s: %v", rec.Body.String(), err)
+	}
+	want := []string{"scheduler loop is not running: panic: boom", "wal over budget"}
+	if got.Status != wire.StatusDegraded || !slices.Equal(got.Problems, want) {
+		t.Errorf("health = %+v, want degraded with %q", got, want)
+	}
+}

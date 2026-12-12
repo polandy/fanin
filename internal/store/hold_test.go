@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -28,6 +29,7 @@ func liftHold(t *testing.T, s *Store, id string) {
 
 type holdCheck struct {
 	merge, dispatch string // ID of the blocking hold, "" when free
+	pr              int    // the PR of the task whose merge is asked about
 }
 
 func checkHolds(t *testing.T, s *Store, task model.TaskID, want holdCheck) {
@@ -37,7 +39,9 @@ func checkHolds(t *testing.T, s *Store, task model.TaskID, want holdCheck) {
 		what string
 		fn   func(context.Context, string, model.TaskID) (model.Hold, bool, error)
 		want string
-	}{{"MergeHold", s.MergeHold, want.merge}, {"DispatchHold", s.DispatchHold, want.dispatch}} {
+	}{{"MergeHold", func(ctx context.Context, p string, t model.TaskID) (model.Hold, bool, error) {
+		return s.MergeHold(ctx, p, t, want.pr)
+	}, want.merge}, {"DispatchHold", s.DispatchHold, want.dispatch}} {
 		h, ok, err := c.fn(ctx, project, task)
 		if err != nil {
 			t.Fatalf("%s(%s): %v", c.what, task, err)
@@ -61,7 +65,7 @@ func TestHolds(t *testing.T) {
 		for _, task := range []model.TaskID{"t1", "t2"} {
 			checkHolds(t, s, task, holdCheck{merge: id})
 		}
-		other, ok, err := s.MergeHold(context.Background(), projectB, "t1")
+		other, ok, err := s.MergeHold(context.Background(), projectB, "t1", 0)
 		if err != nil || ok {
 			t.Errorf("MergeHold of another project = %q %v %v, want none", other.ID, ok, err)
 		}
@@ -91,6 +95,20 @@ func TestHolds(t *testing.T) {
 		if d := cmp.Diff([]model.EventType{model.EventHoldSet}, eventTypes(t, s, fixTask)); d != "" {
 			t.Errorf("fix task events (-want +got):\n%s", d)
 		}
+	})
+
+	t.Run("MG-31_release_hold_stops_every_merge_but_its_own_PR_and_no_worker", func(t *testing.T) {
+		s, _ := newStore(t)
+		id := setHold(t, s, model.Hold{Project: project, Kind: model.HoldRelease, Reason: "v1.2.0", PR: 7})
+		checkHolds(t, s, "t1", holdCheck{merge: id, pr: 42})
+		checkHolds(t, s, "t1", holdCheck{merge: id})
+		checkHolds(t, s, "rel", holdCheck{pr: 7})
+		holds, err := s.Holds(context.Background(), project)
+		if err != nil || len(holds) != 1 || holds[0].PR != 7 {
+			t.Errorf("Holds = %+v %v, want the release hold on PR 7", holds, err)
+		}
+		liftHold(t, s, id)
+		checkHolds(t, s, "t1", holdCheck{pr: 42})
 	})
 
 	t.Run("MG-4 MG-8 holds are lifted one by one", func(t *testing.T) {
@@ -171,6 +189,31 @@ func TestSetHoldReason(t *testing.T) {
 	})
 }
 
+// see SCENARIOS VF-48
+func TestHoldReasonKeepsALongCause(t *testing.T) {
+	cases := []struct {
+		name   string
+		reason string
+		want   int
+	}{
+		{"VF-48_a_reason_past_the_field_cap_is_kept_whole", strings.Repeat("r", model.FieldCap+600), model.FieldCap + 600},
+		{"VF-48_a_reason_past_the_hold_cap_is_cut_to_it", strings.Repeat("r", model.HoldReasonCap+10), model.HoldReasonCap},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s, _ := newStore(t)
+			setHold(t, s, model.Hold{Project: project, Kind: model.HoldStop, Reason: c.reason})
+			holds, err := s.Holds(context.Background(), project)
+			if err != nil || len(holds) != 1 {
+				t.Fatalf("Holds = %+v %v, want one", holds, err)
+			}
+			if got := len(holds[0].Reason); got != c.want {
+				t.Errorf("reason has %d characters, want %d", got, c.want)
+			}
+		})
+	}
+}
+
 func TestHoldFailures(t *testing.T) {
 	s, _ := newStore(t)
 	id := setHold(t, s, model.Hold{ID: "h1", Project: project, Kind: model.HoldMerge})
@@ -188,6 +231,9 @@ func TestHoldFailures(t *testing.T) {
 		}, ErrInvalid},
 		{"ci without fix task", func(ctx context.Context, tx *Tx) error {
 			return second(tx.SetHold(ctx, model.Hold{Project: project, Kind: model.HoldCI}))
+		}, ErrInvalid},
+		{"release without PR", func(ctx context.Context, tx *Tx) error {
+			return second(tx.SetHold(ctx, model.Hold{Project: project, Kind: model.HoldRelease}))
 		}, ErrInvalid},
 		{caseDup, func(ctx context.Context, tx *Tx) error {
 			return second(tx.SetHold(ctx, model.Hold{ID: "h1", Project: project, Kind: model.HoldMerge}))
@@ -359,6 +405,51 @@ func TestHoldEventAttrs(t *testing.T) {
 		})
 		if !errors.Is(err, model.ErrInvalidAttrs) || !errors.Is(err, ErrInvalid) {
 			t.Errorf("AppendEvent err = %v, want ErrInvalid wrapping model.ErrInvalidAttrs", err)
+		}
+	})
+}
+
+func TestDispatchHoldThrough(t *testing.T) {
+	t.Run("MG-8_ci_through_skips_every_ci_hold_but_never_a_stop_hold", func(t *testing.T) {
+		s, _ := newStore(t)
+		ctx := context.Background()
+		setHold(t, s, model.Hold{Project: project, Kind: model.HoldCI, FixTask: fixTask})
+		if h, ok, err := s.DispatchHoldThrough(ctx, project, "t1", false); err != nil || !ok || h.Kind != model.HoldCI {
+			t.Errorf("DispatchHoldThrough(false) = %+v %v %v, want the ci hold", h, ok, err)
+		}
+		if h, ok, err := s.DispatchHoldThrough(ctx, project, "t1", true); err != nil || ok {
+			t.Errorf("DispatchHoldThrough(true) = %+v %v %v, want no hold", h, ok, err)
+		}
+		stop := setHold(t, s, model.Hold{Project: project, Kind: model.HoldStop, Reason: hookFailed})
+		if h, ok, err := s.DispatchHoldThrough(ctx, project, "t1", true); err != nil || !ok || h.ID != stop {
+			t.Errorf("DispatchHoldThrough(true) = %+v %v %v, want the stop hold %s", h, ok, err, stop)
+		}
+	})
+}
+
+func TestLastTaskEvent(t *testing.T) {
+	t.Run("MG-8_reads_the_newest_event_of_a_type_and_none_is_not_found", func(t *testing.T) {
+		s, _ := newStore(t)
+		ctx := context.Background()
+		createTasks(t, s, "t1")
+		if _, err := s.LastTaskEvent(ctx, "t1", model.EventTaskExpedited); !errors.Is(err, ErrNotFound) {
+			t.Errorf("LastTaskEvent with none = %v, want ErrNotFound", err)
+		}
+		for _, d := range []string{"older", "newer"} {
+			mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskExpedited, Project: project, TaskID: "t1",
+					Detail: d})
+				return err
+			})
+		}
+		if ev, err := s.LastTaskEvent(ctx, "t1", model.EventTaskExpedited); err != nil || ev.Detail != "newer" {
+			t.Errorf("LastTaskEvent = %+v %v, want the newer", ev, err)
+		}
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.LastTaskEvent(ctx, "t1", model.EventTaskExpedited); err == nil || errors.Is(err, ErrNotFound) {
+			t.Errorf("LastTaskEvent on a closed store = %v, want a read error", err)
 		}
 	})
 }

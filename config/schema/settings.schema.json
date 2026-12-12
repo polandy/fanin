@@ -87,9 +87,10 @@
         "unknown_status_limit": {"description": "a worker whose status stays unreadable this long opens an owner question; no run is ended on it (WD-11)", "$ref": "#/$defs/duration", "default": "30m"},
         "max_active_prs": {"description": "a project has at most this many active PRs (running, gating or queued for their own resume); a further ordinary task waits, a fix-lane task does not (CH-8)", "type": "integer", "minimum": 1, "default": 1},
         "max_parked_prs": {"description": "a project has at most this many parked PRs (paused, needs_owner, failed or merge-held); at the ceiling no ordinary task starts and the owner is asked (CH-8)", "type": "integer", "minimum": 0, "default": 2},
-        "fix_lint_lines": {"description": "a fix nudge for a red lint check carries at most this many findings (one per rule and message); the rest is a count (GH-38)", "type": "integer", "minimum": 1, "default": 60},
+        "fix_lint_lines": {"description": "a fix nudge for a red lint check carries at most this many findings (one per rule and message); the rest is a count (GH-65)", "type": "integer", "minimum": 1, "default": 60},
         "fix_lane_slots": {"description": "a project runs at most this many fix-lane tasks at once, past max_parallel; a parked one frees its slot and an expedite beyond it waits in lane order (CH-19)", "type": "integer", "minimum": 1, "default": 2},
         "loop_stall_after": {"description": "a project with ready tasks, no worker and no event for this long logs why each task was skipped and opens one owner question (WD-13)", "$ref": "#/$defs/duration", "default": "30m"},
+        "scope_auto_widen": {"description": "fanind adds exact files outside a task's allowed_paths on its own, logs a decision and asks the owner only for a glob, a guard path, a workflow file, a file another open task holds or past 10 such files per task (SC-4, SC-5)", "type": "boolean", "default": true},
         "auto_answer": {"description": "fanind answers a routine stuck question (resume, retry gate) with its own recommendation once auto_answer_grace has passed; never a cancel, release, mark done, high-priority or high-impact task (OA-23, OA-25)", "type": "boolean", "default": true},
         "auto_answer_grace": {"description": "how long a routine stuck question waits for the owner before fanind answers it (OA-23)", "$ref": "#/$defs/duration", "default": "5m"},
         "stop_requires_base": {"description": "a run with an open PR may not stop behind the base: always refuses every behind branch, overlap only when the forge reports the PR conflicting or the base's new commits touch a file the PR changes (GD-9)", "enum": ["always", "overlap"], "default": "overlap"},
@@ -127,9 +128,21 @@
             "lock_lease": {"description": "lease of the merge lock, renewed while held; a dead holder frees it after this (MG-3)", "$ref": "#/$defs/duration", "default": "10m"},
             "policy": {"description": "auto merges a green PR; go leaves it ready until the owner's go (MG-12)", "enum": ["auto", "go"], "default": "auto"},
             "retry_attempts": {"description": "retries, after 1, 2 and 4 min and doubling, of a pre-go check or merge whose lease expired and of a store error in the merge; after the last the owner is asked (MG-22, RP-27)", "type": "integer", "minimum": 0, "maximum": 10, "default": 3},
+            "conflict_runs": {"description": "fresh runs that merge the base into a PR the forge refuses to merge as not mergeable; after the last the owner is asked (MG-23)", "type": "integer", "minimum": 0, "maximum": 10, "default": 2},
             "auto_paths": {"description": "under policy go, a PR whose changed files all match these globs merges without the go (MG-12)", "type": "array", "items": {"type": "string"}},
             "trailers": {"description": "Key: Value lines that end every squash commit body (MG-6)", "type": "array", "items": {"type": "string", "pattern": "^[A-Za-z0-9-]+: \\S.*$"}},
+            "release_branches": {"description": "head-branch globs of release PRs besides release-please--branches--*; they wait for the owner's go (MG-13)", "type": "array", "items": {"type": "string"}},
+            "release_freeze": {"description": "auto opens a release hold on the owner's go for a release PR: every other merge of the project waits until that PR is merged or closed (MG-31)", "enum": ["off", "auto"], "default": "off"},
             "head_only_checks": {"description": "checks that judge only the head commit; a base red on these alone holds no merge and opens no ci hold (MG-8)", "type": "array", "items": {"type": "string"}}
+          }
+        },
+        "intake": {
+          "description": "thin-task checks of owner intake: no allowed_paths, a short text, no line naming tests, none naming docs, no Recommended model line (IN-14, IN-15)",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "min_text_chars": {"description": "a task text shorter than this draws a warning; 0 turns the length check off", "type": "integer", "minimum": 0, "default": 600},
+            "strict": {"description": "any finding refuses the task with the list instead of queueing it with warnings", "type": "boolean", "default": false}
           }
         },
         "budgets": {
@@ -155,10 +168,15 @@
                 "advisory_wait": {"description": "longest wait on a pending check that required_checks does not list", "$ref": "#/$defs/duration", "default": "20m"},
                 "required_wait": {"description": "longest wait on a required check that has not started on the head", "$ref": "#/$defs/duration", "default": "15m"},
                 "max_waits": {"description": "pending waits before RED", "type": "integer", "minimum": 1, "default": 12},
-                "max_watch_failures": {"description": "failed waits that do not use up a wait", "type": "integer", "minimum": 0, "default": 6}
+                "status_url": {"description": "the forge's public Statuspage components endpoint, polled during a forge CI outage (GH-56)", "type": "string", "pattern": "^https?://", "default": "https://www.githubstatus.com/api/v2/components.json"},
+                "status_component": {"description": "the component of status_url whose status says whether CI runs (GH-56)", "type": "string", "minLength": 1, "default": "Actions"},
+                "status_interval": {"description": "how often a forge CI outage polls status_url (GH-56)", "$ref": "#/$defs/duration", "default": "5m"}
               }
             },
             "required_checks": {"description": "check names every PR head must post; one that never starts ends the gate RED", "type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+            "network_outage": {"description": "longest forge network outage (refused, DNS, timeout, 5xx) the gate waits out with capped backoff before it asks the owner (GH-57)", "$ref": "#/$defs/duration", "default": "2h"},
+            "review_parallel": {"description": "GitHub: start the review of a head with its gate turn, in parallel with CI; false reviews only after green CI (GH-44, GH-48)", "type": "boolean", "default": true},
+            "owner_paths_file": {"description": "repo-relative file, read from the base branch, listing the globs whose change needs the owner's go; a change to the file itself needs it too (QL-16)", "type": "string", "minLength": 1, "pattern": "^(?:[^/\\\\.][^/\\\\]*|\\.[^/\\\\.][^/\\\\]*|\\.\\.[^/\\\\]+)(?:/(?:[^/\\\\.][^/\\\\]*|\\.[^/\\\\.][^/\\\\]*|\\.\\.[^/\\\\]+))*$"},
             "gitea": {
               "type": "object",
               "additionalProperties": false,

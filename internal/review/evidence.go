@@ -65,6 +65,9 @@ func (r *Reviewer) collect(ctx context.Context, req Request, pr forge.PR, wt str
 		return evidence{}, err
 	}
 	writeFiles(&b, files)
+	if err := r.writeFeatureMap(ctx, &b, req, wt); err != nil {
+		return evidence{}, err
+	}
 	writeWaivers(&b, req.Waivers)
 	writeClaim(&b, req.Claim)
 	return evidence{text: b.String(), files: files}, nil

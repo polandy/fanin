@@ -202,6 +202,22 @@
    "UpdatedAt": "2026-11-28T11:57:00Z"
   },
   {
+   "ID": "nixos-restic-7",
+   "Project": "nixos-server",
+   "Title": "Restic restore drill after the canceled retention change",
+   "Prompt": "Restic restore drill.",
+   "Shape": "pr",
+   "State": "queued",
+   "OwnerTask": false,
+   "After": ["nixos-restic-5"],
+   "OwnerModel": "sonnet",
+   "Revision": 3,
+   "PR": 0,
+   "Branch": "",
+   "CreatedAt": "2026-11-28T10:05:00Z",
+   "UpdatedAt": "2026-11-28T10:05:00Z"
+  },
+  {
    "ID": "nixos-restic-6",
    "Project": "nixos-server",
    "Title": "Restic prune schedule and alerting",
@@ -3600,5 +3616,26 @@
     "Unreachable": 0
    }
   ]
- }
+ },
+ "edits": [
+  {
+   "Seq": 1,
+   "TaskID": "fanin-cutover-3",
+   "At": "2026-11-28T06:02:00Z",
+   "Actor": "owner",
+   "Fields": [
+    "text",
+    "title"
+   ],
+   "Before": {
+    "Title": "post_merge_fail per project",
+    "Prompt": "post_merge_fail per project.",
+    "Model": "sonnet",
+    "Priority": "normal",
+    "After": [
+     "fanin-cutover-2"
+    ]
+   }
+  }
+ ]
 }

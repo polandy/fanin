@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -68,6 +69,10 @@ func TestBlockerLedger(t *testing.T) {
 		task, err := s.Task(ctx, ids[0])
 		if err != nil || task.State != model.TaskQueued || task.Project != cursorAlpha || task.Shape != model.ShapePR {
 			t.Fatalf("Task = %+v, %v; want a queued PR task of the project", task, err)
+		}
+		// OC-45: it spawns with its own prompt, never through the todo picker.
+		if !task.OwnerTask || !strings.HasPrefix(task.Prompt, task.Title) {
+			t.Errorf("Task = %+v; want an owner task whose prompt starts with its title", task)
 		}
 	})
 	t.Run("OC-28_a_failed_save_leaves_neither_ledger_nor_task", func(t *testing.T) {

@@ -98,6 +98,8 @@ A failed screen read, resend or key during Start is an error, not a skipped step
   unreadable answer is `ErrUnreachable`. hc wants a read of the screen before each send, so Prompt reads first
   (`hc read`); a send that fails without a kind is retried once after a fresh read, and a second failure is
   `ErrUnreachable` (HC-8, HC-20). `not_found` on the read or the send also wraps `ErrTerminalGone` (HC-21).
+  After the send Prompt reads the input box: text still there gets Enter only, at most `UnsentEnters` times
+  `WorkCheckInterval` apart, and text left after that is `ErrNotSubmitted` naming task, terminal and status (HC-22).
 - **Press** is `hc keys <addr> <key>`. hc lets keys through to a blocked terminal, which is the point: an owner's
   option number answers the dialog (OA-1). `finished` and `not_found` are `ErrPromptRefused`; `invalid_params` is
   `ErrInvalidSpec`; `unavailable` is `ErrUnreachable`.
@@ -171,7 +173,9 @@ incomplete. That is enough for the dialog and the footer; `Tail` takes what came
   judged by what came before it, never by when the reader happened to wake.
 - **Unsent input (AW-8).** On Observe's start, the snapshot is the first sample; after each input fanin sends, the
   next heartbeat reads the screen of an idle root. Text left in the input box gets `hc keys enter` up to
-  `UnsentEnters` times, then one `stalled` event with reason `unsent-input`, as in the herdr adapter.
+  `UnsentEnters` times, then one `stalled` event with reason `unsent-input` and `Unsent` set, as in the herdr
+  adapter. Fanin's text is a paste placeholder or the start of the text fanin last sent that terminal; claude's
+  titled box and the no-break space after `❯` are read as such, a grey suggestion is not (AW-48, HC-23).
 - **Liveness (HC-15).** No line, heartbeat included, for `HeartbeatMiss` (45 s), or the stream process ending
   while `ctx` lives, re-opens the stream up to `ReadRetries` times, `ReadRetryInterval` apart. The fresh snapshot
   is compared with the last known root record, so a change made while the stream was down still produces its
@@ -223,7 +227,7 @@ Each error wraps the `*runtime.ExitError` where there is one and names the agent
 | `StallSlices` | 3 | AW-4 |
 | `BGShellWindow` | 20 min | AW-5 |
 | `MaxBGWaits` | 50 slices | AW-3 |
-| `UnsentEnters` | 2 Enters per fanin input | AW-8 |
+| `UnsentEnters` | 2 Enters per fanin input | AW-8, HC-22 |
 | `SubmitGrace` | 120 s after an Enter | AW-8 |
 
 ## Config
@@ -270,6 +274,8 @@ In [`scenarios/HC.md`](../scenarios/HC.md), with their tests:
 | HC-17 | `worker_runtime` picks the runtime per project, herdr by default; a run keeps the runtime it started in |
 | HC-18 | `fanin doctor` checks hc's version and host for each project on hc, and resolves tools on the fanind unit's PATH |
 | HC-19 | a missing `hc` executable fails the start at once, never retried |
+| HC-22 | a message left in the input box gets Enter only; still unsent after `UnsentEnters` is `ErrNotSubmitted` |
+| HC-23 | the confirm step reads claude's titled box with a no-break space; a suggestion gets no Enter |
 
 ## Not yet
 

@@ -120,11 +120,11 @@ func prompt(project, app string) string {
 
 Set up the verify skill of project %s, once.
 
-1. Run the skill %s: it is provisioned in this worktree under %s/%s/ (never commit that directory).
+1. Run the skill %s: it is provisioned outside this worktree and loaded for you (there is nothing of it to commit).
 2. Generate %s as it describes.
 3. Prove it with one real end-to-end run of the app, following the new skill.
 4. Attach the evidence summary of that run to the PR body.
 
 Scope: only %s. Do not touch app code, tests, config or docs outside it; the PR changes nothing else.`,
-		skillPrefix, app, project, project, skills.CreateVerify, skillsRel, skills.CreateVerify, dir, dir)
+		skillPrefix, app, project, project, skills.CreateVerify, dir, dir)
 }

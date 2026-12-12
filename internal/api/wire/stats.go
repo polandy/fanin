@@ -5,7 +5,7 @@ import "time"
 // StatsMetric is one measure over a range with the same span before it (SCENARIOS SF-19).
 type StatsMetric struct {
 	Metric string `json:"metric"`
-	// Unit is count, seconds, ratio or tokens.
+	// Unit is count, seconds, ratio, tokens or slots (mean slots held).
 	Unit string `json:"unit"`
 	// Value is null when the range has no sample for a ratio, percentile or mean.
 	Value    *float64 `json:"value"`
@@ -69,6 +69,8 @@ type StatsSeries struct {
 	From   time.Time    `json:"from"`
 	To     time.Time    `json:"to"`
 	Points []StatsPoint `json:"points"`
+	// Markers are the change markers inside the window, oldest first (SCENARIOS SF-38).
+	Markers []StatsMarker `json:"markers"`
 }
 
 // StatsGroup is one measure for one project, host or model.
@@ -146,4 +148,119 @@ type StatsHealth struct {
 	To          time.Time       `json:"to"`
 	Coverage    []StatsCoverage `json:"coverage"`
 	Gaps        []StatsGap      `json:"gaps"`
+}
+
+// StatsMarker is a change marker: a release, a behaviour config change or a manual note (SCENARIOS SF-38).
+type StatsMarker struct {
+	ID int64     `json:"id"`
+	At time.Time `json:"at"`
+	// Kind is release, config or manual.
+	Kind  string `json:"kind"`
+	Label string `json:"label"`
+}
+
+// StatsMarkers is the answer of GET /api/v1/stats/markers, oldest first.
+type StatsMarkers struct {
+	Markers []StatsMarker `json:"markers"`
+}
+
+// StatsMarkerRequest is the body of POST /api/v1/stats/markers; the time is RFC 3339 and defaults to now, the kind to manual.
+type StatsMarkerRequest struct {
+	At    string `json:"at"`
+	Kind  string `json:"kind"`
+	Label string `json:"label"`
+}
+
+// StatsCompareWindow is one side of a compare: the span (from, to].
+type StatsCompareWindow struct {
+	From time.Time `json:"from"`
+	To   time.Time `json:"to"`
+}
+
+// StatsCompareSide is a measure on one side of a marker.
+type StatsCompareSide struct {
+	// Value is null when the side has no sample for a ratio, percentile or mean.
+	Value   *float64 `json:"value"`
+	Samples int      `json:"samples"`
+	// USDEq is the list-price equivalent beside a token measure; null where it is unknown.
+	USDEq *float64 `json:"usd_eq"`
+}
+
+// StatsCompareMetric is a measure before and after the marker (SCENARIOS SF-39).
+type StatsCompareMetric struct {
+	Metric        string           `json:"metric"`
+	Unit          string           `json:"unit"`
+	LowerIsBetter bool             `json:"lower_is_better"`
+	Before        StatsCompareSide `json:"before"`
+	After         StatsCompareSide `json:"after"`
+	// Change is (after - before) / |before|; null when a side is too small or before is 0.
+	Change *float64 `json:"change"`
+	// TooLittleData is set when a side has no value or fewer samples than the configured minimum.
+	TooLittleData bool `json:"too_little_data"`
+}
+
+// StatsCompareProject is how many tasks of a project finished on each side: the project mix.
+type StatsCompareProject struct {
+	Project string `json:"project"`
+	Before  int    `json:"before"`
+	After   int    `json:"after"`
+}
+
+// StatsCompare is every measure before and after a marker over two windows of equal length.
+type StatsCompare struct {
+	Marker StatsMarker `json:"marker"`
+	// Window is the requested span; SpanSeconds is the span used, shorter for a marker younger than the window.
+	Window      string                `json:"window"`
+	SpanSeconds int64                 `json:"span_seconds"`
+	Project     string                `json:"project"`
+	MinSample   int                   `json:"min_sample"`
+	Before      StatsCompareWindow    `json:"before"`
+	After       StatsCompareWindow    `json:"after"`
+	Metrics     []StatsCompareMetric  `json:"metrics"`
+	Projects    []StatsCompareProject `json:"projects"`
+}
+
+// StatsAfterWindowEdge is the overlap window of one after-edge: the time from the parent's first green gate verdict to
+// its merge (SCENARIOS SF-42).
+type StatsAfterWindowEdge struct {
+	Project string `json:"project"`
+	Child   string `json:"child"`
+	Parent  string `json:"parent"`
+	// Status is merged, outside (the parent merged outside fanin) or no_green (merged with no green verdict); only a
+	// merged edge has a window.
+	Status   string     `json:"status"`
+	GreenAt  *time.Time `json:"green_at,omitempty"`
+	MergedAt *time.Time `json:"merged_at,omitempty"`
+	// WindowSeconds is the window; CoveredSeconds the part of it in which another task was ready or a PR lane was free.
+	WindowSeconds  int64 `json:"window_seconds"`
+	CoveredSeconds int64 `json:"covered_seconds"`
+	// HeadChanged says the parent's head moved after the green verdict.
+	HeadChanged bool `json:"head_changed"`
+	// OtherReady and LaneFree say another ready task or a free PR lane existed at some time in the window.
+	OtherReady bool `json:"other_ready"`
+	LaneFree   bool `json:"lane_free"`
+}
+
+// StatsAfterWindowProject adds up the edges of a project.
+type StatsAfterWindowProject struct {
+	Project string `json:"project"`
+	// Edges counts every row; Windows those with a window.
+	Edges   int `json:"edges"`
+	Windows int `json:"windows"`
+	// GrossSeconds is the sum of the windows, UncoveredSeconds the part no other ready work covered.
+	GrossSeconds     int64 `json:"gross_seconds"`
+	UncoveredSeconds int64 `json:"uncovered_seconds"`
+	// The same two sums over the parents whose head did not change after the green verdict.
+	UnchangedGrossSeconds     int64 `json:"unchanged_gross_seconds"`
+	UnchangedUncoveredSeconds int64 `json:"unchanged_uncovered_seconds"`
+}
+
+// StatsAfterWindows is the answer of GET /api/v1/stats/after-windows: the edges whose parent ended after the child
+// existed and the sums per project.
+type StatsAfterWindows struct {
+	Since    time.Time                 `json:"since"`
+	To       time.Time                 `json:"to"`
+	Project  string                    `json:"project,omitempty"`
+	Edges    []StatsAfterWindowEdge    `json:"edges"`
+	Projects []StatsAfterWindowProject `json:"projects"`
 }

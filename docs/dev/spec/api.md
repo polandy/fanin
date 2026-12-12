@@ -12,7 +12,7 @@ client for the CLI). Direction: [concept](../concept.md), owner UI. Rules: [guid
   An unknown path is a JSON 404 too.
 - An unreadable store is a 500 `internal`, never an empty answer.
 - Every route is in `docs/dev/openapi.yaml` with its auth tier in `x-fanin-auth`: `public` (no credentials), `read`
-  (a GET, needs the owner), `owner` or `run` (a command and its token) or `webhook` (signature); see
+  (a GET, needs the owner), `owner`, `queue` or `run` (a command and its token) or `webhook` (signature); see
   [OpenAPI spec](#openapi-spec).
 
 ## Owner token
@@ -25,6 +25,10 @@ client for the CLI). Direction: [concept](../concept.md), owner UI. Rules: [guid
     `X-Gitlab-*`, `X-Hub-Signature*`): 403 `forbidden`. A webhook proves itself by its signature on its own intake
     route, never as the owner.
   - The body is capped at `api.MaxBodyBytes` (1 MiB).
+- A route with `Auth: api.AuthQueue` (only `POST /api/v1/tasks`) takes the queue token (`queue_token_env`, actor `queue`)
+  or anything `AuthOwner` takes. The queue token is compared in constant time and never logged. An unset queue token
+  matches nothing, not even an empty bearer: only the owner token works. The queue token on any other command
+  route, or on a GET, is a wrong token: 401 (SCENARIOS AC-4, AC-5). The webhook-header 403 and the body cap apply.
 - A route with `Auth: api.AuthRun` takes a worker's run token instead: the middleware only requires a non-empty
   bearer, and the handler checks it against the run inside the store transaction (see
   [worker contract](worker-contract.md)). The webhook-header 403 and the body cap apply as above.
@@ -60,7 +64,10 @@ authenticates the user stand in for the owner token on owner routes. A command w
 accepted when both hold:
 
 - the TCP peer (`RemoteAddr`) lies in one of the prefixes; `X-Forwarded-For` and `X-Real-IP` are never read;
-- the configured user header is non-empty after trimming.
+- the configured user header is non-empty after trimming;
+- with `SecretHeader`/`Secret` set (`trusted_proxy.secret_header` + `secret_env`), that header equals the secret
+  (`crypto/subtle.ConstantTimeCompare`). A missing or wrong secret is a 401, logged as `api: trusted proxy secret
+  refused` with the header name and `missing`/`wrong`, never the value (PA-6). `New` refuses one of the two alone.
 
 The rest stays: a wrong bearer token is a 401 even with the header, a browser call whose `Sec-Fetch-Site` is present
 and not `same-origin` is a 403 `forbidden` (no other site can ride the proxy's login), and webhook headers are a 403.
@@ -82,8 +89,8 @@ none of the existing ones.
 
 | Route | Answer |
 |---|---|
-| `GET /api/v1/health` | `wire.Health`: `{"status": "ok", "version", "forge_tokens": [{"forge", "env", "set"}]}`; `set` says whether the forge's `token_env` is non-empty in fanind's environment, never the value (HL-1) |
-| `GET /api/v1/snapshot` | `wire.Snapshot`: open tasks, their runs, open questions, active holds, project locks with `stale`, the newest event per project, the owner board per project (ST-2 sections plus `running`, `gating` with its gate `stage`, and `failed`; UI-7, UI-8) and the hosts ([ui](ui.md)), the projects (config order first, see [daemon](daemon.md)) and `project_info` per project (see below), the token totals `tokens` and the per-task `task_tokens` ([observability](observability.md#price-table-and-per-task-tokens-scenario-ob-9)), the build `version` and `commit`, `deploy` (running, merged and deployed commit, `behind`; DP-2), `leases` (the activity leases in flight: project, task, kind, subject, taken and expiry time) and `drain` (`draining`, the `verifying` runs; DP-6), `milestones` (the planned and open ones, always a list; MS-14), and `last_seq` |
+| `GET /api/v1/health` | `wire.Health`: `{"status": "ok" or "degraded", "version", "problems" (why degraded: a database over its budget, OB-28), "forge_tokens": [{"forge", "env", "set"}]}`; `set` says whether the forge's `token_env` is non-empty in fanind's environment, never the value (HL-1) |
+| `GET /api/v1/snapshot` | `wire.Snapshot`: open tasks, their runs, open questions, active holds, project locks with `stale`, the newest event per project, the owner board per project (ST-2 sections plus `running`, `gating` with its gate `stage`, and `failed`; UI-7, UI-8) and the hosts ([ui](ui.md)), the projects (config order first, see [daemon](daemon.md)) and `project_info` per project (see below), the token totals `tokens` and the per-task `task_tokens` ([observability](observability.md#price-table-and-per-task-tokens-scenario-ob-9)), the build `version` and `commit`, `deploy` (running, merged and deployed commit, `behind`; DP-2; `pending`: the merged tasks no deploy has built, each with its commit and its `live_runs`; DP-16), `leases` (the activity leases in flight: project, task, kind, subject, taken and expiry time) and `drain` (`draining`, the `verifying` runs; DP-6; `deploy` with `since` and `until` while a deploy drain holds, DP-19), `milestones` (the planned and open ones, always a list; MS-14), and `last_seq`. The snapshot is bounded (AC-6..AC-9, UI-R26): done tasks only within `?done_since=` (a Go duration, default 7 days) and at most 200, the rest counted in `done_omitted`; task `prompt` is empty (read `GET /api/v1/tasks/{id}`); `worker_decisions` are the newest 50 plus every open one, `worker_decisions_total` counts all; its queries do not grow with the open tasks |
 | `GET /metrics` | Prometheus text format, needs the owner (a bearer token), see [observability](observability.md); `api.Config.Metrics` supplies the handler, without it the route is a 500 |
 | `GET /ui/` | the embedded web UI, see [ui](ui.md); `GET /` redirects there |
 | `GET /api/v1/events` | server-sent events, see below |
@@ -91,15 +98,18 @@ none of the existing ones.
 | `GET /api/v1/questions` | `wire.Questions`: the open owner questions, oldest first |
 | `GET /api/v1/decisions?open=` | `wire.Decisions`: the worker decisions (only the open ones with `open=true`), oldest first (SCENARIOS OA-42) |
 | `POST /api/v1/decisions/{id}/confirm` | `wire.Ack`; 404 unknown, 409 `conflict` when already resolved (SCENARIOS OA-42, OA-43) |
+| `POST /api/v1/decisions/confirm` | body `wire.ConfirmDecisionsRequest` (`ids`, the decisions the owner saw); `wire.ConfirmDecisionsResult`: one `results` item per id in request order with `status` `confirmed`, `resolved` (already confirmed or overturned, the per-item 409), `not_found` or `error` (the write failed, the decision stays open; `detail` names the cause) and the count of each. Only the named ids are touched, a decision recorded afterwards stays open. One `decision_reviewed` per confirmed decision, as a single confirm. 200 whatever the items' statuses; 400 empty `ids` or a malformed body (SCENARIOS OA-56) |
 | `POST /api/v1/decisions/{id}/overturn` | body `wire.OverturnRequest` (`text`); `wire.Ack` whose detail says whether the correction went to the running worker or names the follow-up task; 400 empty text, 404 unknown, 409 `conflict` when resolved or no follow-up queue, 502 `delivery_failed` (SCENARIOS OA-43, OA-44) |
 | `POST /api/v1/runs/{id}/decide` | run token; body `faninmcp.Decide`, answer `faninmcp.DecideAnswer`; 400 invalid or not routine, 409 for a high-impact task, see [worker contract](worker-contract.md#decide) (SCENARIOS OA-40, OA-41) |
 | `GET /api/v1/wait?owner=&after=` | one `wire.Event`, see [owner](owner.md) |
 | `GET /api/v1/tasks?project=` | `wire.Tasks`: the open tasks, optionally of one project |
+| `GET /api/v1/tasks?state=&limit=&cursor=` | `wire.Tasks`: a page of the task history, see [Paged history](#paged-history) (AC-13) |
 | `GET /api/v1/tasks/{id}` | `wire.TaskDetail`: one task, open or closed, see [Task read](#task-read) (UI-10) |
 | `POST /api/v1/tasks` | body `wire.TaskRequest`; 201 `wire.Task`. 400 for a request that breaks an intake rule, 404 unknown project, 409 task ID exists, see [intake](intake.md) |
-| `POST /api/v1/tasks/{id}/answer` | body `wire.AnswerRequest` (`answer`, optional `question_id` and `revision`); `wire.Ack`. 400 with the options, 404 no open question, 409 `stale` for an answer bound to a closed or older question or a past revision (SCENARIOS OA-9), 502 `delivery_failed` |
+| `PATCH /api/v1/tasks/{id}` | queue tier; body `wire.EditTaskRequest` (`task`, `title`, `model`, `priority`, `after`; an absent field keeps its value); `wire.EditedTask` (`task`, `fields`, `warnings`). 400 for a value that breaks an intake rule or a wait cycle, 403 `forbidden` for the queue token on a task it did not queue, 404 unknown, 409 `conflict` when the task is not queued or backlog or has a run, see [intake](intake.md#edit-a-queued-task-scenarios-in-7in-13) (SCENARIOS IN-7..IN-11) |
+| `POST /api/v1/tasks/{id}/answer` | body `wire.AnswerRequest` (`answer`, optional `question_id` and `revision`); `wire.Ack`. 400 with the options, 404 no open question, 409 `stale` for an answer bound to a closed question or a past revision (SCENARIOS OA-9), 409 `conflict` for an answer without `question_id` when the task has several open questions (OA-53), 502 `delivery_failed` |
 | `POST /api/v1/tasks/{id}/go` | `wire.Ack`; 409 `conflict` when the task is not in `gating` |
-| `POST /api/v1/tasks/{id}/cancel` | optional body `wire.CancelRequest` (`reason`, `replacement`); `wire.Ack`; 409 `conflict` when the task is done, merged or canceled, or the replacement is unknown, dead, of another project or closes a wait cycle (OA-22), 404 when unknown, 400 on a body that is no JSON (SCENARIOS OA-8) |
+| `POST /api/v1/tasks/{id}/cancel` | optional body `wire.CancelRequest` (`reason`, `replacement`, `cascade`); `wire.Ack`; 409 `conflict` when the task is done, merged or canceled, or the replacement is unknown, dead, of another project or closes a wait cycle (OA-22), 404 when unknown, 400 on a body that is no JSON (SCENARIOS OA-8) |
 | `POST /api/v1/tasks/{id}/resume` | optional body `wire.ReasonRequest` (`reason`); `wire.Ack`; 409 `conflict` when the task is not `paused`, `needs_owner` or `failed`, 404 when unknown, 400 on a body that is no JSON (SCENARIOS OA-11) |
 | `POST /api/v1/tasks/{id}/release` | optional body `wire.ReleaseRequest` (`reason`, `drop_after`); `wire.Ack`; 409 `conflict` when the task is not queued, waits on no failed or canceled task, or `drop_after` is not one of them, 404 when unknown, 400 on a body that is no JSON (SCENARIOS OA-12) |
 | `GET /api/v1/milestones?project=` | `wire.Milestones`: every milestone, optionally of one project, with progress and forecast (SCENARIOS MS-14, [milestone](milestone.md)) |
@@ -111,16 +121,20 @@ none of the existing ones.
 | `POST /api/v1/holds/{id}/fix` | body `wire.CIHoldRequest` (only `fix`); `wire.Ack`; 404 for an unknown hold or task, 400 for a bad fix task (SCENARIOS MG-8) |
 | `POST /api/v1/projects/{p}/holds/ci` | body `wire.CIHoldRequest` (`fix`, `reason`); `wire.Ack` whose detail names the new ci hold; 404 for an unknown project or task, 400 for a bad fix task (SCENARIOS MG-8) |
 | `POST /api/v1/projects/{p}/verify/init` | optional body `wire.VerifyInitRequest` (`app`); 201 with the queued `wire.Task`; 409 `conflict` for a refusal (no `verify_run`, app mismatch, skill dir on base, paused project), 404 for an unknown project, 500 without `Config.VerifyInit` (SCENARIOS VF-23) |
-| `POST /api/v1/projects/{p}/pause`, `/resume` | `wire.Ack`; 404 for a project outside the config |
+| `POST /api/v1/projects/{p}/pause`, `/resume` | `wire.Ack`; 404 for a project outside the config; `pause` takes an optional body `wire.PauseRequest` (`for`, a Go duration above zero: the project resumes by itself then, FP-13), 400 for a bad duration |
 | `POST /api/v1/runs/{id}/report`, `/progress`, `/usage` | run token; `wire.Ack`, see [worker contract](worker-contract.md); a report identical to the run's recorded result is 200 with `status` `unchanged` (`wire.StatusUnchanged`) and records nothing (SCENARIOS WD-18) |
 | `POST /api/v1/tasks/{id}/scope` | body `wire.ScopeRequest` (`add`: globs, `reason` optional); `wire.Ack`; 400 on no globs, an invalid glob or a body that is no JSON, 404 when unknown, 409 when the task is finished (SCENARIOS SC-3) |
-| `POST /api/v1/tasks/{id}/priority` | body `wire.PriorityRequest` (`priority`: `high` or `normal`); `wire.Ack`; 409 `conflict` when the task is not queued, 404 when unknown, 400 on an unknown priority or a body that is no JSON (SCENARIOS OA-20) |
+| `POST /api/v1/tasks/{id}/move` | body `wire.MoveRequest` (`place`: `before`, `after`, `top` or `bottom`; `ref` for the first two); `wire.Ack`; 409 `conflict` when the task or `ref` is not queued or paused or lies in another project, 404 when unknown, 400 on a bad placement, a move relative to itself or a body that is no JSON (SCENARIOS OA-55) |
+| `POST /api/v1/tasks/{id}/priority` | body `wire.PriorityRequest` (`priority`: `high`, `normal` or `low`); `wire.Ack`; 409 `conflict` when the task is not queued, 404 when unknown, 400 on an unknown priority or a body that is no JSON (SCENARIOS OA-20) |
 | `POST /api/v1/tasks/{id}/expedite` | body `wire.ReasonRequest` (`reason`, required); `wire.Ack`; 409 `conflict` when the task is not queued or paused (a full lane queues it, CH-21), 404 when unknown, 400 without a reason or on a body that is no JSON (SCENARIOS OA-32) |
+| `POST /api/v1/tasks/{id}/expedite` with `force` | `wire.ReasonRequest.force` enters the lane although an open lane task fixes the same cause; without it a match answers 200 with a `wire.Ack` whose `detail` names the open task (`duplicate of fix task <id>: ...`) and the task stays queued with `duplicate_of` (`wire.Task.duplicate_of`); `wire.TaskRequest.force` does the same for `fix_for` on `POST /api/v1/tasks` (SCENARIOS CH-39) |
 | `POST /api/v1/tasks/{id}/promote` | optional body `wire.ReasonRequest`; `wire.Ack`; moves a backlog task to queued; 409 `conflict` when the task is not in the backlog, 404 when unknown (SCENARIOS CH-14) |
 | `POST /api/v1/tasks/{id}/drop` | optional body `wire.ReasonRequest`; `wire.Ack`; cancels a backlog task; 409 `conflict` when it is not in the backlog, 404 when unknown (SCENARIOS CH-15) |
+| `POST /api/v1/drain/cancel` | `wire.Ack`; ends the drain `POST /api/v1/drain` started, so activities, spawns and the work-starting routes run again; a no-op 200 (`not draining; nothing to cancel`) when fanind does not drain; 409 `conflict` during a stop; 500 without `Config.Drain` (SCENARIOS DP-13) |
+| `POST /api/v1/deploy/drain` | owner; body `wire.DeployDrainRequest` `{for}`; `wire.Ack` `deploy drain until <RFC 3339>`; a stored drain with a deadline: no worker spawn, auto answer or auto resume until it expires; 400 `bad_request` for a duration not above zero (SCENARIOS DP-17, DP-19) |
 | `POST /api/v1/drain` | `wire.Ack`; fanind drains without stopping: no new activity or spawn, and the routes marked `Route.StartsWork` (`POST /api/v1/tasks`, task `go`, `resume`, `promote`, project `resume`, `verify/init`) and `POST /api/v1/runs/{id}/verify` answer 503 `draining` until fanind restarts; a second call is a no-op 200; 500 without `Config.Drain` (SCENARIOS RP-20, DP-7) |
 | `POST /api/v1/config/reload` | `wire.Ack` whose detail lists the changed keys by class; 400 `bad_request` for a config the validator refuses, 409 `conflict` for one the scheduler or a consumer refuses (live tasks, a restart needed), 500 without `Config.Reload` or for a reload applied but not recorded ([config](config.md#runtime-reload), SCENARIOS CR-1 to CR-5, CR-10) |
-| `POST /api/v1/webhooks/{name}` | signature, no token; `wire.WebhookResult` `{outcome, task}`: 201 `queued`, 200 `duplicate` or `ignored`, 202 `deploying`. 401 bad signature (nothing queued), 404 unknown webhook, 400 unreadable payload, 503 `busy` release queue, 413 too large |
+| `POST /api/v1/webhooks/{name}` | signature, no token; `wire.WebhookResult` `{outcome, task}`: 201 `queued`, 200 `duplicate` or `ignored`, 202 `deploying` or `head_seen` (a branch push handed to the scheduler). 401 bad signature (nothing queued), 404 unknown webhook, 400 unreadable payload, 503 `busy` release queue, 413 too large |
 
 The owner routes answer 500 when the server has no `Config.Owner`, the milestone routes when it has no `Config.Milestones`, the decision routes when it has no `Config.Decisions`, `POST /api/v1/runs/{id}/decide` when it has no `Config.Decide`, `POST /api/v1/tasks` when it has no
 `Config.Intake`, the run routes when it has no `Config.Reports`.
@@ -156,9 +170,11 @@ and web UI read a project's facts and colour instead of each deriving them (UI-6
 |---|---|---|
 | `name` | the project name | never |
 | `slots_used`, `active_prs`, `parked_prs` | the store: runs in `starting`, `working` or `stalled` of tasks that are not waiting on the owner, gating or in post_merge; PRs by class (CH-12) | never |
+| `state_budgets` | `worker_max_wall` (running) and `review_timeout` (gating, post_merge), in seconds; absent when none is set | the UI marks a task `over` its budget (UI-R27); a task's `state_since` is when it entered its state (OB-37) |
 | `host`, `forge`, `worker_kind`, `max_parallel` | `projects/<name>.yaml` with defaults applied | `error` is set |
 | `runtime` | `runtime` of `worker_kind` in `worker-kinds.yaml` | the kind has no entry, or `error` is set |
 | `paused` | a row in `project_pauses`: a pause requested, or one a worker start consumed, until `project_resumed` | never; `false` when not paused |
+| `paused_since`, `resume_at` | `requested_at` and `resume_at` of that row; `resume_at` is absent for a pause without an end (FP-16) | absent when not paused |
 | `color` | the `color` override, else `PALETTE[fnv1a32(name) % 8]` (UI-4) | never |
 | `color_source` | `override` when the project file sets `color`, else `derived` | never |
 | `error` | why the project's config could not be read, e.g. it left the config | the config was read |
@@ -199,11 +215,15 @@ and their workers; the daemon adds the load from the config and the store, so no
 | `task` | `wire.Task` |
 | `runs` | every run by number, as in the snapshot plus `tail`, the worker's pane tail at its latest stop |
 | `questions` | every question of the task, oldest first, open or answered; an answered one carries `answer`, `answered_at` and `answered_by` (`owner`, `pane` for an answer typed in the worker's pane, `fanin` for a close fanin made itself; empty for rows answered before migration 0021) |
-| `verdicts` | the task's `gate_verdict` events, oldest first |
-| `events` | the task's whole event log, oldest first |
+| `verdicts` | every `gate_verdict` event of the task, oldest first |
+| `events` | the newest `wire.DetailEvents` (50) events of the task, oldest first (AC-14) |
+| `events_truncated` | true when older events were left out |
+| `events_next_cursor` | the cursor of `GET /api/v1/tasks/{id}/events` after the newest event shown; absent when the task has none |
+| `edits` | every edit of the task, oldest first: `seq`, `at`, `actor`, `fields` and `before` (`title`, `text`, `model`, `priority`, `after`) (IN-7) |
 
 - The snapshot never carries `tail` (size). The task read keeps the last `api.MaxTailBytes` (16 KiB) of each tail,
-  cut at a line start where one is in reach, and sets `tail_truncated`.
+  cut at a line start where one is in reach, and sets `tail_truncated`. An ended run keeps only its last
+  `model.RunTailLines` (40) lines (SQ-34); a terminal run with that many lines also sets `tail_truncated`.
 - An id that is longer than `api.MaxTaskIDBytes` (256), is no valid UTF-8, or holds whitespace or a control
   character is a 400 `bad_request`; an unknown id is a 404 `not_found`.
 - Any unreadable store answer is a 500 `internal` with only the error body, never part of the task.
@@ -212,7 +232,7 @@ and their workers; the daemon adds the load from the config and the store, so no
 ## Waiting reasons (SCENARIOS UI-R15)
 
 `wire.Task.waiting` (omitted when nothing holds the task back) is `{kind, short, text, root?}` for a queued task.
-`kind` is `predecessor`, `owner_question`, `project_paused`, `active_pr`, `parked_ceiling`, `hold`, `fix_lane` or
+`kind` is `predecessor`, `owner_question`, `project_paused`, `active_pr`, `parked_ceiling`, `hold`, `fix_lane`, `duplicate` (CH-39) or
 `slots_busy`, checked in that order. `short` is the line of a row, `text` the full sentence, `root` the task a chain
 member finally waits for (its `text` names the root's own reason). `wire.ProjectInfo.why_nothing` is one line when the
 project has ready tasks, none of them startable and no worker; it is empty otherwise. Both are derived in
@@ -237,6 +257,70 @@ fix lane, the slots), never in a client.
 - `wire.Event.detail` of a `gate_verdict` event (stream, `wait`, `latest`) is `GateVerdict.Line()`, the text it had
   before UI-11; a detail that does not parse is passed on as it is.
 
+## Verify read views (SCENARIOS VU-10 to VU-18)
+
+Read auth, read-only; [verify](verify.md#read-views) defines the rules. Each answers `configured: false` with a
+`message` for a project without `verify_run`, 404 for an unknown project, task or feature, and 500 when git, the skill
+or the store cannot be read (and without `Config.VerifyViews`).
+
+- `GET /api/v1/projects/{p}/verify` is `wire.VerifyProject`: `skill`, `base`, `base_sha`, `features` (each
+  `wire.VerifyFeature`: `name`, `file`, `paths`, `sub_features`, `user_path`, `gotchas`, `last` with verdict, head, run
+  and date or null), `gaps` (`never_verified`, `unmapped` at most 200, `unmapped_total`) and `last_run`.
+- `GET /api/v1/tasks/{id}/verify` is `wire.VerifyTask`: `state` (`never_verified` or `verified`), the newest `run`,
+  `pr`, `head`, `verdict`, `mode`, `map_source`, `touched`, `driven`, `reasons` and `evidence` (`swept`, `files`).
+- `GET /api/v1/projects/{p}/verify/features/{name}/history?limit=N` is `wire.VerifyHistory`: the newest N runs (default
+  20, 1 to 200, else 400) each with `regression`, and `regression` of the newest driven run.
+- `GET /api/v1/verify/runs/{run}/evidence/{name}` serves one manifest-listed file, `?attempt=<n>` names the attempt
+  (the task view's `url` carries it). Traversal, an unlisted file or a symlink is 404, a removed directory 404
+  "evidence swept", a size or sha256 mismatch 500, a type outside the allow-list 415. `Content-Type` follows the kind
+  (`text/plain` for a terminal capture) with `X-Content-Type-Options: nosniff`.
+- `snapshot.board[].verify` is `wire.BoardVerify` (`failing` features, `last` run); absent without `verify_run`.
+
+## Verify evidence (SCENARIOS VF-37, VF-38)
+
+Owner auth only. fanind reads `runs/<run>/evidence/<attempt>/` (and the legacy `runs/<run>/evidence/`, attempt 0)
+below the store directory (`Config.RunsDir`; without it both
+routes answer 500); [verify](verify.md#evidence) defines the layout.
+
+- `GET /api/v1/tasks/{id}/evidence` is `wire.EvidenceList`: `task_id`, `current_head` (the task's latest gate verdict
+  head) and `runs`, one entry per verify attempt, newest run and attempt first (VF-49). Each `wire.EvidenceRun` has
+  `run`, `number`, `attempt` (omitted for 0), `head` (from the manifest), `verdict`
+  and `reasons` (from `verify.json`), `stale` (the head is not the current head; false without a current head),
+  `files` and `error`. A file has `name`, `kind`, `feature`, `bytes`, `sha256`, `content_type` and `url`. A run
+  without a manifest is left out; an unreadable manifest or `verify.json` keeps the run with `error` naming it.
+  An unknown task is 404.
+- `GET /api/v1/tasks/{id}/evidence/{run}/{name}` serves one file. `name` is one path segment, so send a `/` in it as
+  `%2F`. `?attempt=<n>` names the attempt (the list's `url` carries it); without it the legacy directory is read, a
+  value that is no attempt number is 400 and a missing attempt 404. The run must belong to the task; the name is looked up in the manifest by exact match and is never joined
+  from the request. A name the manifest does not list, a local-path escape or a symlink is 404; an extension outside
+  png, jpg, jpeg, txt, log and json is 415; a file over `MaxEvidenceFileBytes` (8 MiB) is 413 `too_large`. The file
+  is read through `os.Root`, so no symlink leaves the run directory. The answer carries `Content-Disposition: inline`,
+  `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox`.
+- The forge never gets evidence: the `fanin/verify` status has the generic description and a link to fanin (VF-39).
+
+- Behaviour change (fanin-509): `events` held the whole log before; a long-lived task's read grew without bound. A
+  client that needs older events pages them with `GET /api/v1/tasks/{id}/events` from the start.
+
+## Paged history
+
+The history reads page with a keyset cursor (SCENARIOS AC-13..AC-17):
+
+- `GET /api/v1/tasks?state=done|failed|canceled[&project=P]` lists the tasks in that state newest first by
+  `(finished_at, id)`, where `finished_at` is when the task entered the state (`state_since`, index
+  `tasks_state_finished`). Without `state` the route lists the open tasks, unpaged, as before.
+- `GET /api/v1/tasks/{id}/events` with `Accept: application/json` (and not `text/event-stream`) answers
+  `wire.TaskEvents`, the task's events oldest first by `seq`. Any other `Accept` keeps the event stream below; the
+  JSON page takes no stream slot. An unknown task is a 404.
+- `limit` defaults to `wire.ListPageSize` (50); one over `wire.ListPageMax` (200) is clamped, and the answer says so
+  in `limit` and `notice`. `next_cursor` is set while more rows follow; pass it back unchanged as `cursor`. A cursor
+  is base64url JSON of the last row's position (`(finished_at, id)` or `seq`) and its listing; it is opaque to
+  clients.
+- A malformed `state`, `limit` (no number, below 1) or `cursor` (no base64, no cursor, one of the other listing),
+  and `limit` or `cursor` on `GET /api/v1/tasks` without `state`, are a 400 `bad_request` naming the parameter. An
+  unreadable store is a 500 `internal`, never a short page.
+- The CLI pages through both: `fanin task list --state done [--project P] [--limit N]` and
+  `fanin task events <id> [--limit N]` follow `next_cursor` with pages of `--limit` rows and print every row.
+
 ## Event stream
 
 - `GET /api/v1/events?after=<seq>` (or the `Last-Event-ID` header; the header wins, as it is the browser's own
@@ -256,6 +340,21 @@ fix lane, the slots), never in a client.
   client accepts it; the event stream never is. Embedded static files carry an `ETag` from the commit and the file
   hash. `http.Server.IdleTimeout` is `cmd/fanind` `IdleTimeout` (2 min). (UI-R08)
 - An idle stream gets `: keepalive` every `api.KeepAliveEvery` (25 s, from the injected clock).
+
+### Stream bounds (SCENARIOS AC-10..AC-12)
+
+- The SSE routes (`/api/v1/events`, `/api/v1/tasks/{id}/events`) and `GET /api/v1/wait` share one counting semaphore
+  of `api.max_streams` slots (default 32), taken after the token check. Over the cap the answer is 503 `busy` with
+  `Retry-After: 5` and a message naming `api.max_streams`. `fanin_api_streams_open` is the slots held,
+  `fanin_api_streams_refused_total` the refusals ([observability](observability.md)).
+- Before every write and flush the handler's writer sets
+  `http.NewResponseController(w).SetWriteDeadline(now + api.stream_write_timeout)` (default 30 s). `now` comes from
+  `Config.DeadlineClock`: nil, as in fanind, means `clock.Real`, since the connection compares the deadline to the
+  wall clock; tests pass a manual clock with a recorded writer. A writer without deadlines (`http.ErrNotSupported`, a test recorder) is written without one.
+- When the handler returns, the stream flushes what is left under a deadline, then clears it (zero time), so a
+  reused keep-alive connection carries no stale deadline into its next response.
+- A failed write, flush or deadline ends the handler; it gives its slot back on return, so a client that stops
+  reading holds a goroutine and the store at most one `stream_write_timeout`.
 
 ## Contract
 

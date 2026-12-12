@@ -72,6 +72,8 @@ It grew out of a bash orchestrator built on loops, pane scraping and a Markdown 
 
 ### D4. The forge merges (variant D)
 
+Superseded by [ADR-0014](adr/0014-fanin-merges-green-prs-itself.md): fanin merges green PRs itself. The text below is history.
+
 fanin does not run merges itself. It combines existing building blocks and stays a thin layer above them:
 
 - **GitHub:** branch protection on the base branch with required checks, auto-merge set on the PR, and a merge
@@ -86,6 +88,8 @@ fanin does not run merges itself. It combines existing building blocks and stays
 - Why: the merge path is the most delicate part of the bash orchestrator. On the forge it becomes configuration
   that the forge enforces for humans and agents alike.
 - The forge interface, the resolver and the GitHub and Gitea clients: [`spec/forge.md`](spec/forge.md).
+- Bot PRs (Dependabot, Renovate) take this path through input modules: the module sets the forge's auto-merge and
+  fanind only observes ([ADR-0011](adr/0011-input-modules.md), [`spec/modules.md`](spec/modules.md)).
 
 ### D5. The review is a required check
 

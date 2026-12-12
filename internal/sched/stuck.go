@@ -2,11 +2,15 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"slices"
+	"time"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/safego"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // stuckAskFailed is logged when the owner cannot be asked about a stuck task; the next start asks again.
@@ -42,6 +46,12 @@ func (s *Scheduler) askAllStuck(ctx context.Context) {
 // ends in it once it is failed or canceled; else it closes their stale stuck questions (SCENARIOS OA-13, OA-14,
 // OA-18, CH-17).
 func (s *Scheduler) onStuck(ctx context.Context, id model.TaskID) {
+	s.onStuckAt(ctx, id, 0)
+}
+
+// onStuckAt is onStuck for the handler of the event with sequence seq: a question of the task answered after seq
+// leaves the task to the answer's own event (SCENARIOS OC-50); zero asks regardless.
+func (s *Scheduler) onStuckAt(ctx context.Context, id model.TaskID, seq int64) {
 	if s.d.Owner == nil {
 		return
 	}
@@ -51,7 +61,7 @@ func (s *Scheduler) onStuck(ctx context.Context, id model.TaskID) {
 		return
 	}
 	if task.State == model.TaskQueued || slices.Contains(stopStates, task.State) {
-		s.askStuck(ctx, task)
+		s.askStuckAt(ctx, task, seq)
 	}
 	s.closeStale(ctx, task)
 	tasks, err := s.d.Store.ProjectTasks(ctx, task.Project)
@@ -75,6 +85,39 @@ func (s *Scheduler) onStuck(ctx context.Context, id model.TaskID) {
 			s.closeStale(ctx, t)
 		}
 	}
+}
+
+// reask asks the owner again about stopped task id whose last question closed without moving it, so a stopped
+// task always has an open question (SCENARIOS OA-51).
+func (s *Scheduler) reask(ctx context.Context, id model.TaskID) {
+	if s.d.Owner == nil || id == "" {
+		return
+	}
+	task, err := s.d.Store.Task(ctx, id)
+	if err != nil {
+		s.d.Log.ErrorContext(ctx, stuckAskFailed, "task_id", id, "err", err)
+		return
+	}
+	if slices.Contains(stopStates, task.State) {
+		s.askStuck(ctx, task)
+	}
+}
+
+// askUnasked asks the owner about stopped or queued task t without an open question; another repair of t that
+// waits never keeps it from the question (SCENARIOS WD-8, OA-51).
+func (s *Scheduler) askUnasked(ctx context.Context, p config.Project, t model.Task, g gaps) error {
+	if s.d.Owner == nil || !g.unasked {
+		return nil
+	}
+	ok, err := s.d.Owner.AskStuck(ctx, t.ID)
+	if err != nil {
+		s.logFor(p.Name, t.ID, "").ErrorContext(ctx, reconcileAskFailed, "err", err)
+		return nil
+	}
+	if !ok {
+		return nil
+	}
+	return s.recordReconciled(ctx, p, t.ID, "", ReconcileNoQuestion, nil)
 }
 
 // waitsOn reports whether a wait of t resolves to task id through superseded_by (SCENARIOS CH-17).
@@ -104,10 +147,41 @@ func (s *Scheduler) closeStale(ctx context.Context, task model.Task) {
 	}
 }
 
-// askStuck asks Owner about task, logging a failure.
+// askStuck asks Owner about task, logging a failure; a task whose stopped run still saves its work is asked once the
+// work_saved is recorded (SCENARIOS AW-51).
 func (s *Scheduler) askStuck(ctx context.Context, task model.Task) {
-	asked, err := s.d.Owner.AskStuck(ctx, task.ID)
+	s.askStuckAt(ctx, task, 0)
+}
+
+// errAnsweredLater aborts a stuck question whose task had a question answered after the event that prompted it.
+var errAnsweredLater = errors.New("sched: a question of the task was answered after the event")
+
+// askStuckAt is askStuck that, with a non-zero seq, asks only while no question of the task was answered after seq;
+// the check shares the transaction of the ask.
+func (s *Scheduler) askStuckAt(ctx context.Context, task model.Task, seq int64) {
+	if s.saving[task.ID] {
+		return
+	}
+	var before func(context.Context, *store.Tx) error
+	if seq != 0 {
+		before = func(ctx context.Context, tx *store.Tx) error {
+			last, err := tx.LastTaskEvent(ctx, task.ID, model.EventQuestionAnswered)
+			switch {
+			case errors.Is(err, store.ErrNotFound):
+				return nil
+			case err != nil:
+				return err
+			case last.Seq > seq:
+				return errAnsweredLater
+			}
+			return nil
+		}
+	}
+	asked, err := s.d.Owner.AskStuckWith(ctx, task.ID, before)
 	log := s.logFor(task.Project, task.ID, "")
+	if errors.Is(err, errAnsweredLater) {
+		return
+	}
 	if err != nil {
 		log.ErrorContext(ctx, stuckAskFailed, "err", err)
 		return
@@ -141,16 +215,31 @@ func (s *Scheduler) closeAllStale(ctx context.Context) {
 
 // post hands fn to the loop goroutine and reports whether it took fn; it gives up when ctx ends first.
 func (s *Scheduler) post(ctx context.Context, fn func(context.Context)) bool {
+	return s.postWithin(ctx, nil, fn) == postTaken
+}
+
+// The outcomes of postWithin.
+const (
+	postTaken = iota
+	postCancelled
+	postExpired
+)
+
+// postWithin is post that also gives up when expire fires first; a nil expire never does.
+func (s *Scheduler) postWithin(ctx context.Context, expire <-chan time.Time, fn func(context.Context)) int {
 	s.background.Add(1)
 	select {
 	case s.done <- func(ctx context.Context) {
 		defer s.background.Add(-1)
 		fn(ctx)
 	}:
-		return true
+		return postTaken
 	case <-ctx.Done():
 		s.background.Add(-1)
-		return false
+		return postCancelled
+	case <-expire:
+		s.background.Add(-1)
+		return postExpired
 	}
 }
 

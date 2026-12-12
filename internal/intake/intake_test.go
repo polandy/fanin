@@ -311,6 +311,8 @@ func TestIntake(t *testing.T) {
 	t.Run("CH-7_a_task_for_an_open_pr_defaults_to_high", testCH7OpenPRDefaultsToHigh)
 	t.Run("CH-8_fix_for_a_task_marks_the_fix_lane_and_waits_the_target", testCH8FixForTask)
 	t.Run("CH-8_fix_for_an_unknown_target_queues_nothing", testCH8FixForUnknown)
+	t.Run("CH-39_fix_for_naming_an_open_lane_tasks_file_is_a_duplicate_until_forced", testCH38FixForDuplicate)
+	t.Run("IN-6_a_text_naming_an_open_task_without_after_is_refused", testIN6NamedOpenPredecessor)
 	t.Run("GH-32_a_second_fix_of_the_same_red_check_is_refused_with_a_pointer", testGH32DuplicateFix)
 }
 
@@ -356,6 +358,29 @@ func testCH8FixForTask(t *testing.T) {
 	plain, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: "other"})
 	if err != nil || plain.FixLane {
 		t.Errorf("plain = %+v, %v; want no fix lane mark", plain, err)
+	}
+}
+
+func testCH38FixForDuplicate(t *testing.T) {
+	svc, _ := newService(t)
+	ctx := context.Background()
+	target, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: "red pr"})
+	if err != nil {
+		t.Fatalf("Enqueue target: %v", err)
+	}
+	first, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: "fix TestHang in pkg/x/x_test.go",
+		FixFor: string(target.ID)})
+	if err != nil || !first.FixLane || first.DuplicateOf != "" {
+		t.Fatalf("first = %+v, %v; want a lane task", first, err)
+	}
+	dup, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: "again pkg/x/x_test.go", FixFor: string(target.ID)})
+	if err != nil || dup.FixLane || dup.DuplicateOf != first.ID {
+		t.Fatalf("dup = %+v, %v; want a duplicate of %s outside the lane", dup, err, first.ID)
+	}
+	forced, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: "and again pkg/x/x_test.go",
+		FixFor: string(target.ID), Force: true})
+	if err != nil || !forced.FixLane || forced.DuplicateOf != "" {
+		t.Errorf("forced = %+v, %v; want a lane task", forced, err)
 	}
 }
 
@@ -423,5 +448,62 @@ func testCH7OpenPRDefaultsToHigh(t *testing.T) {
 				t.Errorf("priority = %q; want %q", got.Priority, tc.want)
 			}
 		})
+	}
+}
+
+// see SCENARIOS SC-13
+func TestEnqueueBracketScopeSC13(t *testing.T) {
+	const file = "src/routes/(app)/contacts/[id]/+page.svelte"
+	cfg := testConfig()
+	cfg.Projects[0].Host = config.HostLocal
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fanin.db"),
+		clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	svc := New(cfg, st).WithTracked(func(context.Context, config.Project) ([]string, error) {
+		return []string{file, "README.md"}, nil
+	})
+	add := func(glob string) error {
+		_, err := svc.Enqueue(context.Background(), TaskRequest{Project: projGH, Task: "fix " + glob, Model: modelOpus,
+			AllowedPaths: []string{glob}})
+		return err
+	}
+	err = add("src/routes/(app)/contacts/[id]/**")
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), `src/routes/(app)/contacts/\[id\]/**`) {
+		t.Fatalf("unescaped: err = %v; want ErrInvalid showing the escaped form", err)
+	}
+	for _, ok := range []string{`src/routes/(app)/contacts/\[id\]/**`, "internal/**", "README.md"} {
+		if err := add(ok); err != nil {
+			t.Errorf("Enqueue(%q) = %v; want nil", ok, err)
+		}
+	}
+}
+
+func testIN6NamedOpenPredecessor(t *testing.T) {
+	svc, st := newService(t)
+	ctx := context.Background()
+	first, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: "feat(tui): skeleton"})
+	if err != nil {
+		t.Fatalf("Enqueue: %v", err)
+	}
+	text := "feat(tui): slice 2\n\nNeeds slice 1 (feat(tui): skeleton) on main."
+	_, err = svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: text})
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), string(first.ID)) || !strings.Contains(err.Error(), "--after") {
+		t.Fatalf("Enqueue without after = %v, want ErrInvalid naming %s and --after", err, first.ID)
+	}
+	if n := len(openTasks(t, st)); n != 1 {
+		t.Errorf("open tasks = %d, want 1: a refused add queues nothing", n)
+	}
+	got, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: text, After: []model.TaskID{first.ID}})
+	if err != nil {
+		t.Fatalf("Enqueue with after: %v", err)
+	}
+	if diff := cmp.Diff([]model.TaskID{first.ID}, got.After); diff != "" {
+		t.Errorf("after mismatch (-want +got):\n%s", diff)
+	}
+	if _, err := svc.Enqueue(ctx, TaskRequest{Project: projGitea, Task: text}); err != nil {
+		t.Errorf("Enqueue in another project = %v, want queued: only the same project's open tasks count", err)
 	}
 }

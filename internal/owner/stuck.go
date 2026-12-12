@@ -21,6 +21,8 @@ const (
 	RetryGateDetail = "gate retried by the owner"
 	// MarkDoneDetail starts the task_marked_done detail and ends the open run; the reason follows (OA-17).
 	MarkDoneDetail = "marked done by the owner"
+	// ReleaseDecisionWhy is the why of the decision record of a wait dropped on a task canceled without replacement.
+	ReleaseDecisionWhy = "predecessor canceled without replacement"
 	// StaleAnswer starts the answer of a stuck question whose task is no longer stuck (OA-18).
 	StaleAnswer = "no longer stuck: "
 )
@@ -32,7 +34,11 @@ const (
 	StuckReleaseDependents = "release dependents"
 	StuckCancel            = "cancel"
 	StuckRetryGate         = "retry gate"
-	StuckMarkDone          = "mark done"
+	// StuckAdoptPrefix leads the label "adopt branch <b>": the task takes over the branch and PR its run reported (GH-64).
+	StuckAdoptPrefix = "adopt branch "
+	// StuckClosePR keeps the task's branch and drops the reported PR; the owner closes it on the forge (GH-64).
+	StuckClosePR  = "close PR, keep branch"
+	StuckMarkDone = "mark done"
 	// StuckKeepCIHold keeps the ci hold of a canceled fix task; StuckLiftCIHold lifts it (MG-8).
 	StuckKeepCIHold = "keep ci hold"
 	StuckLiftCIHold = "lift ci hold"
@@ -40,6 +46,14 @@ const (
 	StuckRequeueCIFix = "requeue fix"
 	// StuckRedirect resumes a runaway task with the owner's text for its next run (AW-40).
 	StuckRedirect = "redirect"
+	// StuckShip resumes a task paused at its run limit for one run that only ships its branch as a PR (AW-52).
+	StuckShip = "open pr"
+	// ShipReason is the reason the task_resumed of a StuckShip answer records.
+	ShipReason = "open a PR with the current state"
+	// MergeConflictMarker leads the detail of a task whose merge the forge kept refusing as not mergeable: resume, not retry gate, helps.
+	MergeConflictMarker = "merge conflict persists: "
+	// MissingScopeMarker leads the detail of a task whose merge the forge refused for a missing token scope: the work is fine, the owner merges it and marks it done (MG-27).
+	MissingScopeMarker = "merge refused, token scope missing: "
 	// StuckAnswerReason is the reason the command of an answered stuck question records, with the question ID.
 	StuckAnswerReason = "owner answered question "
 )
@@ -48,7 +62,10 @@ const (
 // questions close and task_resumed is appended (see SCENARIOS OA-11).
 func (s *Service) ResumeTask(ctx context.Context, id model.TaskID, reason string) error {
 	if err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		return resumeTx(ctx, tx, id, reason)
+		if err := resumeTx(ctx, tx, id, reason); err != nil {
+			return err
+		}
+		return interveneTask(ctx, tx, id, model.InterventionTaskResume)
 	}); err != nil {
 		return fmt.Errorf("owner: resume task %q: %w", id, err)
 	}
@@ -144,41 +161,6 @@ func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Deli
 	return note, nil
 }
 
-func resumeTx(ctx context.Context, tx *store.Tx, id model.TaskID, reason string) error {
-	task, err := tx.Task(ctx, id)
-	if err != nil {
-		return err
-	}
-	if !slices.Contains([]model.TaskState{model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed}, task.State) &&
-		!neverStarted(ctx, tx, task) {
-		return fmt.Errorf("%w: task %q is %s; resume takes a %s, %s or %s task, or a running one whose run never started",
-			ErrNotResumable, id, task.State, model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed)
-	}
-	detail := withReason(ResumeDetail, reason)
-	var runID model.RunID
-	run, err := tx.LatestRun(ctx, id)
-	switch {
-	case err == nil:
-		if !run.State.Terminal() {
-			runID = run.ID
-		}
-	case !errors.Is(err, store.ErrNotFound):
-		return err
-	}
-	if err := cancelRun(ctx, tx, id, detail); err != nil {
-		return err
-	}
-	if err := closeQuestions(ctx, tx, id, detail); err != nil {
-		return err
-	}
-	if err := tx.SetTaskState(ctx, id, model.TaskQueued, detail); err != nil {
-		return err
-	}
-	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventTaskResumed, Project: task.Project, TaskID: id,
-		RunID: runID, Detail: detail})
-	return err
-}
-
 // neverStarted reports whether task is running on a run that is starting and has no pane, so no worker exists.
 func neverStarted(ctx context.Context, tx *store.Tx, task model.Task) bool {
 	if task.State != model.TaskRunning {
@@ -240,9 +222,12 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 	case model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed:
 		q.Question = fmt.Sprintf("%s is %s", task.ID, task.State)
 		ev, err := tx.LastTaskEvent(ctx, task.ID, model.EventTaskState)
+		resume := false
 		switch {
 		case err == nil && ev.Detail != "":
 			q.Question += ": " + ev.Detail
+			q.Retryable = ev.Attrs[model.AttrRetryable] == model.AttrTrue
+			resume = ev.Attrs[model.AttrResume] == model.AttrTrue
 		case err != nil && !errors.Is(err, store.ErrNotFound):
 			return q, false, err
 		}
@@ -252,6 +237,13 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 		}
 		facts := stuckFacts{waiters: waiters}
 		labels, rec := []string{StuckResume}, StuckResume
+		ship, shipRec, err := shipOffer(ctx, tx, task, ev)
+		if err != nil {
+			return q, false, err
+		}
+		if ship {
+			labels = []string{StuckShip, StuckResume}
+		}
 		if task.State == model.TaskNeedsOwner {
 			run, err := tx.LatestRun(ctx, task.ID)
 			if err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -265,7 +257,13 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 					StuckKeepCIHold)
 				return q, true, nil
 			}
-			if reportedPR(run) {
+			if head := ev.Attrs[model.AttrAdoptBranch]; head != "" && reportedPR(run) {
+				facts.adoptPR = run.Result.PR
+				adopt := StuckAdoptPrefix + head
+				q.Options, q.Recommended = facts.options(adopt, adopt, StuckClosePR, StuckCancel)
+				return q, true, nil
+			}
+			if reportedPR(run) && !strings.Contains(q.Question, MergeConflictMarker) {
 				labels, rec = []string{StuckRetryGate, StuckResume}, StuckRetryGate
 			}
 			labels = append(labels, StuckMarkDone)
@@ -278,6 +276,24 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 			if facts.dependents = len(deps); facts.dependents > 0 {
 				labels = append(labels, StuckReleaseDependents)
 			}
+		}
+		keep := waiters > 0
+		if !keep {
+			if keep, err = acceptedBlocker(ctx, tx, task.ID); err != nil {
+				return q, false, err
+			}
+		}
+		switch {
+		case ship:
+			rec = shipRec // facts of the branch the stopped run left (AW-52)
+		case resume && task.State == model.TaskNeedsOwner:
+			rec = StuckResume // the task's own failing tests, handed to the resumed run (GH-53)
+		case strings.Contains(q.Question, MissingScopeMarker):
+			rec = StuckMarkDone // the PR is fine; only the token cannot merge it
+		case !q.Retryable && (keep || task.FixLane):
+			// open tasks wait on it, the owner just accepted its blockers, or it is a fix-lane task: never cancel (OA-54, OA-59)
+		case !q.Retryable:
+			rec = StuckCancel // a plain retry or resume ends the same way
 		}
 		q.Options, q.Recommended = facts.options(rec, append(labels, StuckCancel)...)
 		return q, true, nil
@@ -344,3 +360,16 @@ const (
 	MockupChanges = "request changes"
 	MockupReject  = "reject"
 )
+
+// acceptedBlocker reports whether the newest answered question of task is a blocker question the owner accepted.
+func acceptedBlocker(ctx context.Context, tx *store.Tx, task model.TaskID) (bool, error) {
+	q, err := tx.LastAnsweredQuestion(ctx, task)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return q.Kind == model.QuestionBlocker && q.AnsweredBy == model.AnsweredByOwner && q.Answer == model.BlockerAccept,
+		nil
+}

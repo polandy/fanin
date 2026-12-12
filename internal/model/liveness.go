@@ -164,48 +164,13 @@ func driven(t Task) bool {
 	return false
 }
 
+// ceilingSkip says why t waits at the parked ceiling; only PRs the owner unparks hold it, so it is live once asked
+// (SCENARIOS CH-38).
 func ceilingSkip(in LivenessInput, t Task, adm Admission) Skip {
-	sk := Skip{Task: t.ID, Kind: SkipParkedCeiling, Class: ReasonOwner, Detail: adm.Reason(),
-		Action: "resolve a parked PR: fix what it waits on, or cancel its task"}
-	var events []string
-	var selfLive, ownerLive, selfDead bool
-	for _, o := range in.Open {
-		if o.Class != ClassParked {
-			continue
-		}
-		events = append(events, fmt.Sprintf("unpark of PR %s (%s)", o.Label(), o.Unpark))
-		class, live := unparkLive(in, o)
-		selfLive = selfLive || live && class == ReasonSelf
-		ownerLive = ownerLive || live && class == ReasonOwner
-		selfDead = selfDead || !live && class == ReasonSelf
+	events := make([]string, len(adm.Parked))
+	for i, o := range adm.Parked {
+		events[i] = fmt.Sprintf("unpark of PR %s (%s)", o.Label(), o.Unpark)
 	}
-	switch {
-	case selfLive:
-		sk.Class, sk.Live = ReasonSelf, true
-	case ownerLive:
-		sk.Live = true
-	case selfDead:
-		sk.Class = ReasonSelf
-	}
-	sk.Event = strings.Join(events, ", ")
-	return sk
-}
-
-// unparkLive says who unparks the parked PR o and whether that is driven now.
-func unparkLive(in LivenessInput, o OpenPR) (ReasonClass, bool) {
-	switch o.Unpark {
-	case UnparkHold:
-		for _, h := range in.Holds {
-			if h.Kind == HoldCI {
-				return ReasonSelf, in.CITimers[h.FixTask] || fixDriven(in, h.FixTask)
-			}
-		}
-		return ReasonOwner, in.Asked
-	case UnparkFix:
-		return ReasonSelf, slices.ContainsFunc(in.Tasks, func(t Task) bool { return t.FixLane && driven(t) }) ||
-			slices.ContainsFunc(in.Holds, func(h Hold) bool { return h.Kind == HoldCI && fixDriven(in, h.FixTask) })
-	case UnparkCatchUp:
-		return ReasonSelf, slices.ContainsFunc(in.Open, func(p OpenPR) bool { return p.Class == ClassActive })
-	}
-	return ReasonOwner, in.Asked
+	return Skip{Task: t.ID, Kind: SkipParkedCeiling, Class: ReasonOwner, Detail: adm.Reason(), Live: in.Asked,
+		Event: strings.Join(events, ", "), Action: "resolve a parked PR: fix what it waits on, or cancel its task"}
 }

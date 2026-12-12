@@ -73,6 +73,10 @@ func (r *stuckReviewer) Clear(ctx context.Context, p config.Project, pr int) err
 	return r.next.Clear(ctx, p, pr)
 }
 
+func (r *stuckReviewer) Accept(ctx context.Context, p config.Project, pr int, head string) error {
+	return r.next.Accept(ctx, p, pr, head)
+}
+
 // held maps a test to the channels released returned; the harness of the test closes them after its loop stopped.
 var held sync.Map
 

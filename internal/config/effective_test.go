@@ -77,3 +77,23 @@ func TestLoadErrorNeverEchoesASecret(t *testing.T) {
 		t.Fatalf("Load: %v, want ErrInvalid naming the key but not the value", err)
 	}
 }
+
+// see SCENARIOS AC-5: queue_token_env shows in the effective view as a reference, unset when absent.
+func TestEffectiveQueueToken(t *testing.T) {
+	cfg, _ := mustLoad(t, baseTree())
+	eff, err := cfg.Effective("beta", fakeSecrets{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if eff.Daemon.QueueToken != (SecretRef{}) {
+		t.Errorf("queue token = %+v, want the zero reference without queue_token_env", eff.Daemon.QueueToken)
+	}
+	cfg.QueueTokenEnv = "FANIN_QUEUE_TOKEN"
+	eff, err = cfg.Effective("beta", fakeSecrets{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if eff.Daemon.QueueToken != (SecretRef{Env: "FANIN_QUEUE_TOKEN", Set: true}) {
+		t.Errorf("queue token = %+v, want FANIN_QUEUE_TOKEN set", eff.Daemon.QueueToken)
+	}
+}

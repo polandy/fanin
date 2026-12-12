@@ -30,6 +30,8 @@ type mergeJob struct {
 	// mergedHead is the merged head; hookStarts, hookAttempt and hookHold are a restart's hook retry (MG-21, RP-26).
 	mergedHead, hookHold    string
 	hookStarts, hookAttempt int
+	// outside marks a PR somebody else merged: the record says so, the hook still runs.
+	outside bool
 }
 
 // resumeKind is the part of a merge a restart cut off.
@@ -46,3 +48,11 @@ const (
 )
 
 func (j mergeJob) ref() string { return "#" + strconv.Itoa(j.pr) }
+
+// mergedDetail is the detail of j's recorded merge.
+func (j mergeJob) mergedDetail() string {
+	if j.outside {
+		return MergedOutsideDetail + strconv.Itoa(j.pr)
+	}
+	return MergedDetail + j.ref()
+}

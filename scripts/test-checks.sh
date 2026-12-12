@@ -39,22 +39,42 @@ expect pass "file-size honours the exception list" scripts/check-file-size.sh 40
 expect fail "file-size rejects 401 lines in a directory" scripts/check-file-size.sh 400 "$tmp/none.txt" "$tmp/size401"
 
 # check-ratchet
-base='{"lint":{"revive":2},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4}'
+base='{"lint":{"revive":2},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4,"scenario_open":7}'
 echo "$base" > "$tmp/base.json"
 echo "$base" > "$tmp/same.json"
-echo '{"lint":{"revive":3},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4}' > "$tmp/worse.json"
-echo '{"lint":{"revive":2,"gocritic":1},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4}' > "$tmp/worse-rule.json"
-echo '{"lint":{"revive":2},"nolint":2,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4}' > "$tmp/better.json"
-echo '{"lint":{},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4}' > "$tmp/better-rule.json"
+echo '{"lint":{"revive":3},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4,"scenario_open":7}' > "$tmp/worse.json"
+echo '{"lint":{"revive":2,"gocritic":1},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4,"scenario_open":7}' > "$tmp/worse-rule.json"
+echo '{"lint":{"revive":2},"nolint":2,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4,"scenario_open":7}' > "$tmp/better.json"
+echo '{"lint":{},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4,"scenario_open":7}' > "$tmp/better-rule.json"
 expect pass "ratchet accepts equal numbers" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/same.json"
 expect fail "ratchet rejects a worse number" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/worse.json"
 expect fail "ratchet rejects a new lint rule" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/worse-rule.json"
 expect fail "ratchet rejects a better number with the baseline not lowered" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/better.json"
 expect fail "ratchet rejects a vanished lint rule left in the baseline" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/better-rule.json"
 expect pass "ratchet accepts the lowered baseline" scripts/check-ratchet.sh "$tmp/better.json" "$tmp/better.json"
+echo '{"lint":{"revive":2},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4,"scenario_open":8}' > "$tmp/open-worse.json"
+echo '{"lint":{"revive":2},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4,"scenario_open":6}' > "$tmp/open-better.json"
+expect fail "QL-23 ratchet rejects a raised scenario_open" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/open-worse.json"
+expect fail "QL-23 ratchet rejects a lowered scenario_open left in the baseline" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/open-better.json"
+expect pass "QL-23 ratchet accepts an unchanged scenario_open" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/same.json"
+measure_has_open() { scripts/ratchet-measure.sh | jq -e '.scenario_open | type == "number"'; }
+expect pass "QL-23 ratchet-measure reports scenario_open" measure_has_open
+baseline_open_matches() { [ "$(jq .scenario_open quality/baseline.json)" = "$(grep -cvE '^[[:space:]]*(#|$)' scripts/scenario-open.txt)" ]; }
+expect pass "QL-23 baseline holds the open-scenario count" baseline_open_matches
 echo 'not json' > "$tmp/bad.json"
 expect error "ratchet errors on unreadable numbers" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/bad.json"
 expect error "ratchet errors on a missing baseline" scripts/check-ratchet.sh "$tmp/nope.json" "$tmp/same.json"
+
+# check-union-lists
+mkdir -p "$tmp/union"
+printf '# header\n# header\nA-1\treason\nA-2\treason\n' > "$tmp/union/good.txt"
+printf 'A-1\treason\nA-2\treason\nA-1\treason\n' > "$tmp/union/dup.txt"
+printf '# Areas\n\n- [PK](a.md): 1\n- [SP](b.md): 2\n\n- [PK](a.md): 1\n' > "$tmp/union/dup.md"
+expect pass "union-lists accepts unique entries and repeated comments" scripts/check-union-lists.sh "$tmp/union/good.txt"
+expect fail "union-lists rejects a duplicated entry line" scripts/check-union-lists.sh "$tmp/union/dup.txt"
+expect fail "union-lists rejects a duplicated list item in a markdown file" scripts/check-union-lists.sh "$tmp/union/dup.md"
+expect error "union-lists errors on a missing file" scripts/check-union-lists.sh "$tmp/union/nope.txt"
+expect pass "union-lists passes on the repo's union files" scripts/check-union-lists.sh
 
 # check-test-time
 warned() { # warned <yes|no> <name> <command...>: whether the command's output holds a test-time warning
@@ -78,16 +98,31 @@ example.com/m/internal/gate/a.go:1.1,2.2 8 1
 example.com/m/internal/gate/a.go:3.1,4.2 2 0
 example.com/m/internal/sched/b.go:1.1,2.2 5 0
 PROFILE
-expect pass "coverage accepts 80% at threshold 80" scripts/check-coverage.sh "$tmp/cover.out" 80 internal/gate
-expect fail "coverage rejects 80% at threshold 90" scripts/check-coverage.sh "$tmp/cover.out" 90 internal/gate
-expect fail "coverage rejects an uncovered package" scripts/check-coverage.sh "$tmp/cover.out" 90 internal/sched
-expect pass "coverage accepts 80% at threshold 90 with 10 points headroom" env COVERAGE_HEADROOM=10 scripts/check-coverage.sh "$tmp/cover.out" 90 internal/gate
-expect fail "coverage rejects 80% at threshold 90 with 5 points headroom" env COVERAGE_HEADROOM=5 scripts/check-coverage.sh "$tmp/cover.out" 90 internal/gate
-expect error "coverage errors on a non-numeric headroom" env COVERAGE_HEADROOM=x scripts/check-coverage.sh "$tmp/cover.out" 90 internal/gate
+printf 'internal/gate 80.0\n' > "$tmp/floors-ok.txt"
+printf 'internal/gate 80.1\n' > "$tmp/floors-high.txt"
+printf 'internal/sched 50.0\n' > "$tmp/floors-uncovered.txt"
+printf 'internal/gate eighty\n' > "$tmp/floors-bad.txt"
+printf 'internal/hook 90.0\n' > "$tmp/floors-nocode.txt"
+printf 'internal/store 90.0\n' > "$tmp/floors-notests.txt"
+expect pass "coverage accepts 80% at floor 80.0" scripts/check-coverage.sh "$tmp/cover.out" "$tmp/floors-ok.txt"
+expect fail "coverage rejects 80% at floor 80.1" scripts/check-coverage.sh "$tmp/cover.out" "$tmp/floors-high.txt"
+expect fail "coverage rejects an uncovered package" scripts/check-coverage.sh "$tmp/cover.out" "$tmp/floors-uncovered.txt"
+expect error "coverage errors on a malformed floor line" scripts/check-coverage.sh "$tmp/cover.out" "$tmp/floors-bad.txt"
+expect error "coverage errors on a missing floor file" scripts/check-coverage.sh "$tmp/cover.out" "$tmp/no-floors.txt"
 mkdir -p "$tmp/w/internal/store"
 echo "package store" > "$tmp/w/internal/store/s.go"
-expect pass "coverage skips a package without code" bash -c "cd '$tmp/w' && '$PWD/scripts/check-coverage.sh' '$tmp/cover.out' 90 internal/hook"
-expect fail "coverage rejects a package with code but no tests" bash -c "cd '$tmp/w' && '$PWD/scripts/check-coverage.sh' '$tmp/cover.out' 90 internal/store"
+expect pass "coverage skips a package without code" bash -c "cd '$tmp/w' && '$PWD/scripts/check-coverage.sh' '$tmp/cover.out' '$tmp/floors-nocode.txt'"
+expect fail "coverage rejects a package with code but no tests" bash -c "cd '$tmp/w' && '$PWD/scripts/check-coverage.sh' '$tmp/cover.out' '$tmp/floors-notests.txt'"
+
+# check-coverage-stable
+sed 's/a.go:3.1,4.2 2 0/a.go:3.1,4.2 2 3/' "$tmp/cover.out" > "$tmp/cover2.out"
+sed 's/b.go:1.1,2.2 5 0/b.go:1.1,2.2 5 7/' "$tmp/cover.out" > "$tmp/cover3.out"
+expect pass "coverage-stable accepts the same profile twice" scripts/check-coverage-stable.sh "$tmp/cover.out" "$tmp/cover.out" internal/gate
+expect fail "coverage-stable rejects a block covered in one run only" scripts/check-coverage-stable.sh "$tmp/cover.out" "$tmp/cover2.out" internal/gate
+expect pass "coverage-stable ignores another package's blocks" scripts/check-coverage-stable.sh "$tmp/cover.out" "$tmp/cover3.out" internal/gate
+expect fail "coverage-stable rejects the same count over other blocks" bash -c "sed 's/a.go:3.1,4.2 2 0/a.go:3.1,4.2 8 1/; s/a.go:1.1,2.2 8 1/a.go:1.1,2.2 8 0/' '$tmp/cover.out' > '$tmp/cover4.out' && scripts/check-coverage-stable.sh '$tmp/cover.out' '$tmp/cover4.out' internal/gate"
+expect error "coverage-stable errors on a missing profile" scripts/check-coverage-stable.sh "$tmp/cover.out" "$tmp/none.out" internal/gate
+expect error "coverage-stable errors on a package without statements" scripts/check-coverage-stable.sh "$tmp/cover.out" "$tmp/cover.out" internal/hook
 
 # check-docs-links
 expect pass "docs-links accepts links outside docs/dev" scripts/check-docs-links.sh scripts/testdata/docs-good
@@ -232,6 +267,36 @@ printf 'path %s/%s/y\n' /home bob > "$pd/a.txt"
 expect pass "private-data --staged without --all ignores an unstaged change" pdcheck --staged
 expect fail "private-data --staged --all rejects a tracked change" pdcheck --staged --all
 
+# check-private-data --history: the publishable history (HEAD and origin/*), not other local branches
+ph="$tmp/ph"
+git init -q -b main "$ph"
+phgit() { git -C "$ph" -c user.name=t -c user.email=t@t "$@"; }
+phcheck() { bash -c "cd '$ph' && '$root/scripts/check-private-data.sh' $*"; }
+printf 'clean\n' > "$ph/a.txt"
+phgit add a.txt
+phgit commit -q -m base
+phgit checkout -q -b other
+printf 'path %s/%s/x\n' /home bob > "$ph/b.txt"
+phgit add b.txt
+phgit commit -q -m "feat: private on another local branch"
+phgit checkout -q main
+expect pass "private-data --history ignores a private line on another local branch" phcheck --history
+expect fail "private-data --history --all-refs rejects a private line on another local branch" phcheck --history --all-refs
+phgit merge -q --no-ff other -m "merge other"
+expect fail "private-data --history rejects a private line on HEAD" phcheck --history
+phgit reset -q --hard HEAD~1
+phgit update-ref refs/remotes/origin/pub other
+expect fail "private-data --history rejects a private line on a remote-tracking ref" phcheck --history
+phgit update-ref -d refs/remotes/origin/pub
+printf 'at %s/%s/work/x/x/file:1\n' /home runner > "$ph/c.txt"
+phgit add c.txt
+phgit commit -q -m "test: runner path"
+expect pass "private-data --history allows the GitHub runner work path" phcheck --history
+printf 'at %s/%s/x\n' /home alice > "$ph/d.txt"
+phgit add d.txt
+phgit commit -q -m "test: other home"
+expect fail "private-data --history rejects another home path" phcheck --history
+
 # claude-shared: one source, per-project overlay, drift check
 cs=scripts/testdata/claude-shared
 csrender() { scripts/claude-shared.sh "$@"; }
@@ -254,5 +319,21 @@ printf 'x\n' >> "$tmp/cs-up/settings.base.json"
 expect fail "claude-shared check rejects a source that differs from upstream" env CLAUDE_SHARED_UPSTREAM="$tmp/cs-up" scripts/claude-shared.sh check $cs/source $cs/overlay $cs/good
 expect pass "claude-shared check accepts a source equal to upstream" env CLAUDE_SHARED_UPSTREAM=$cs/source scripts/claude-shared.sh check $cs/source $cs/overlay $cs/good
 expect pass "claude-shared check passes on the repo tree" scripts/claude-shared.sh check shared/claude .claude/overlay .claude
+
+# test-shards
+sh=./scripts/testdata/shards
+expect pass "test-shards check accepts a package split in two" scripts/test-shards.sh check $sh 2
+expect pass "test-shards check accepts more shards than tests" scripts/test-shards.sh check $sh 8
+expect error "test-shards check errors on zero shards" scripts/test-shards.sh check $sh 0
+expect error "test-shards check errors on a directory without Go files" scripts/test-shards.sh check ./scripts/testdata 2
+[ "$(scripts/test-shards.sh regex $sh 2 0)" = '^(TestA|TestC|TestE)$' ] && r=pass || r=fail
+expect pass "test-shards regex takes every second test" test "$r" = pass
+mkdir -p "$tmp/bin"
+cat > "$tmp/bin/go" <<'FAKE'
+#!/bin/sh
+if [ "$3" = ".*" ]; then printf 'TestA\nTestB\nok  x 0s\n'; else printf 'TestA\nok  x 0s\n'; fi
+FAKE
+chmod +x "$tmp/bin/go"
+expect fail "test-shards check rejects shards that miss a test" env PATH="$tmp/bin:$PATH" scripts/test-shards.sh check $sh 1
 
 [ "$failures" -eq 0 ]

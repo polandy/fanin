@@ -26,7 +26,8 @@ finding as JSON) in the transaction of `review_posted` and `/metrics` counts the
 ## Ratchet
 
 `quality/baseline.json` holds one number per check: lint findings per rule, `//nolint` comments, skipped tests
-(`t.Skip*`), and the entries in `scripts/file-size-exceptions.txt` and `scripts/scenario-exceptions.txt`.
+(`t.Skip*`), and the entries in `scripts/file-size-exceptions.txt`, `scripts/scenario-exceptions.txt` and
+`scripts/scenario-open.txt` (`scenario_open`, QL-23).
 `make check-ratchet` (part of `make ci`) measures them with `scripts/ratchet-measure.sh` and
 `scripts/check-ratchet.sh` fails when a number is worse than the baseline, and also when it is better: the same PR
 must lower the baseline, so a gain cannot slip back. Regenerate with `scripts/ratchet-measure.sh > quality/baseline.json`.
@@ -109,6 +110,8 @@ each of its writes (RP-13, RP-14). The hook (`store.WithWriteHook`) is test-only
   added, a check step removed) is not mergeable on a green gate alone: the gate is RED with cause `owner` (event
   reason `guarded_path`), the task goes to the owner, and the owner's go for that PR head releases it. The gate
   reads the PR's diff only when a changed file matches a guard glob, after every other check is green.
+  fanind never adds a `guard_paths` file to a task's `allowed_paths` on its own: such a widening is always the
+  owner's scope question ([gate](gate.md#fanind-widens-on-its-own-scenarios-sc-4-to-sc-8), SC-5).
   Detection is deterministic from the hunks of each guarded file (`internal/loosen`):
   - a number that moved up on a line of the same shape is a baseline up; for a line naming `min`, `cover`, `floor`
     or `fail_under`, down is the loosening;

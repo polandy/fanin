@@ -55,18 +55,28 @@ var (
 	ErrNoDeliverer = errors.New("owner: no deliverer")
 	// ErrNotResumable is a resume of a task that is not paused, needs_owner, failed or running on a never-started run.
 	ErrNotResumable = errors.New("owner: task cannot be resumed")
-	// ErrInvalidPriority is a priority change to a value that is not high or normal.
+	// ErrInvalidPriority is a priority change to a value that is not high, normal or low.
 	ErrInvalidPriority = errors.New("owner: invalid priority")
+	// ErrNotMovable is a queue move of a task, or onto a reference, that is neither queued nor paused (OA-55).
+	ErrNotMovable = errors.New("owner: task is not in the queue")
+	// ErrCrossProject is a queue move onto a task of another project (OA-55).
+	ErrCrossProject = errors.New("owner: tasks of two projects")
+	// ErrInvalidPlacement is a queue move with an unknown placement or the wrong reference (OA-55).
+	ErrInvalidPlacement = errors.New("owner: invalid placement")
 	// ErrNotQueued is a priority change on a task that is not queued.
 	ErrNotQueued = errors.New("owner: task is not queued")
 	// ErrNotStranded is a release of a task that waits on no failed or canceled task.
 	ErrNotStranded = errors.New("owner: task is not stranded")
 	// ErrNotWaiting is a retry gate or mark done on a task that is not needs_owner, or a retry gate without a PR.
 	ErrNotWaiting = errors.New("owner: task is not waiting for the owner")
+	// ErrAmbiguousAnswer is an answer without a question ID to a task with several open questions; nothing was sent.
+	ErrAmbiguousAnswer = errors.New("owner: ambiguous answer")
 	// ErrStaleAnswer is an answer to a question or task revision that is no longer open; nothing was sent.
 	ErrStaleAnswer = errors.New("owner: stale answer")
 	// ErrBadFixTask is a ci hold whose fix task is not an unfinished task of the project.
 	ErrBadFixTask = errors.New("owner: bad ci fix task")
+	// ErrBadReleasePR is a release hold without a PR number above 0, or on a PR another release hold waits for.
+	ErrBadReleasePR = errors.New("owner: bad release PR")
 )
 
 // Ref binds an answer to the question and task revision the owner read; empty fields are not checked (OA-9).
@@ -133,6 +143,8 @@ type Service struct {
 	followUps FollowUps
 	// milestones runs the answers to milestone questions; nil refuses them.
 	milestones MilestoneAnswerer
+	// guardPaths returns a project's quality.guard_paths; nil means none.
+	guardPaths func(project string) []string
 	// answering serialises answers, so one question is never delivered twice.
 	answering sync.Mutex
 }
@@ -198,6 +210,9 @@ func (s *Service) askOnce(ctx context.Context, q model.OwnerQuestion, superseded
 	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		var open []model.OwnerQuestion
 		if q.RunID != "" {
+			if err := requireLiveRun(ctx, tx, q.RunID); err != nil {
+				return err
+			}
 			var err error
 			if open, err = tx.OpenRunQuestions(ctx, q.RunID); err != nil {
 				return err
@@ -265,6 +280,13 @@ func (s *Service) AnsweredInPane(ctx context.Context, run model.RunID) (int, err
 		if err != nil {
 			return err
 		}
+		cur, err := tx.Run(ctx, run)
+		if err != nil {
+			return err
+		}
+		if cur.Result != nil && cur.Result.Kind == model.ResultBlocked {
+			open = slices.DeleteFunc(open, func(q model.OwnerQuestion) bool { return q.Kind == model.QuestionScope })
+		}
 		for _, q := range open {
 			if err := tx.AnswerQuestion(ctx, q.ID, AnsweredInPaneAnswer, model.AnsweredByPane); err != nil {
 				return err
@@ -296,17 +318,13 @@ func (s *Service) AnswerText(ctx context.Context, task model.TaskID, raw, text s
 	if err := s.checkRef(ctx, task, ref); err != nil {
 		return Delivery{}, err
 	}
-	q, err := s.store.OpenTaskQuestion(ctx, task)
+	q, err := s.answeredQuestion(ctx, task, ref)
 	if err != nil {
-		return Delivery{}, fmt.Errorf("owner: answer task %q: %w", task, err)
+		return Delivery{}, err
 	}
 	seen, err := s.store.Task(ctx, task)
 	if err != nil {
 		return Delivery{}, fmt.Errorf("owner: answer task %q: %w", task, err)
-	}
-	if ref.QuestionID != "" && ref.QuestionID != q.ID {
-		return Delivery{}, fmt.Errorf("%w: question %q of task %q is not its newest open one %q; answer that one",
-			ErrStaleAnswer, ref.QuestionID, task, q.ID)
 	}
 	d, err := ParseText(q, raw, text)
 	if err != nil {
@@ -340,15 +358,16 @@ func (s *Service) AnswerText(ctx context.Context, task model.TaskID, raw, text s
 		if err := tx.AnswerQuestion(ctx, q.ID, d.Recorded(), model.AnsweredByOwner); err != nil {
 			return err
 		}
-		if err := closeRunPermissions(ctx, tx, q); err != nil {
-			return err
-		}
+		rev := seen.Revision
 		if q.Kind == model.QuestionScope && d.Text == model.ScopeWiden {
-			if err := widenScopeTx(ctx, tx, task, q.WidenPaths, answeredDetail+" question "+q.ID); err != nil {
+			if rev, err = s.widenAt(ctx, tx, task, q, rev); err != nil {
 				return err
 			}
 		}
-		err := resumeTaskAt(ctx, tx, q, seen.Revision)
+		if open, err := tx.OpenTaskQuestions(ctx, task); err != nil || len(open) > 0 {
+			return err
+		}
+		err := resumeTaskAt(ctx, tx, q, rev)
 		if errors.Is(err, store.ErrStaleRevision) {
 			s.log.WarnContext(ctx, "owner: task moved on during the answer; left as it is", "task_id", task,
 				"run_id", q.RunID, "project", q.Project, "err", err)

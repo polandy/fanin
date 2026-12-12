@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 
 	"github.com/polandy/fanin/internal/config"
@@ -96,10 +97,16 @@ func (s *Scheduler) watchGated(ctx context.Context, p config.Project) error {
 			continue
 		}
 		v, ok, err := s.latestVerdict(ctx, t.ID)
+		if errors.Is(err, model.ErrMalformedVerdict) {
+			if err := s.regateUnparsed(ctx, p, t); err != nil {
+				return err
+			}
+			continue
+		}
 		if err != nil {
 			return err
 		}
-		if !ok || v.State != model.VerdictGreen || v.Ready {
+		if !ok || v.State != model.VerdictGreen || v.Ready || s.headMovedOn(t.ID, v) {
 			continue
 		}
 		due := v.At.Add(grace)
@@ -118,16 +125,34 @@ func (s *Scheduler) watchGated(ctx context.Context, p config.Project) error {
 	return nil
 }
 
-// waitsOnSomething says whether gating task id has a worker turn, held merge, lease, timer or slot wait that will
+// regateUnparsed reads the gate again for gating task t whose latest verdict cannot be parsed; the new verdict
+// replaces it (SCENARIOS GH-51).
+func (s *Scheduler) regateUnparsed(ctx context.Context, p config.Project, t model.Task) error {
+	runs, err := s.d.Store.Runs(ctx, t.ID)
+	if err != nil {
+		return fmt.Errorf("sched: read the runs of %s: %w", t.ID, err)
+	}
+	run, pr, ok := gatedPR(runs)
+	if !ok {
+		return nil
+	}
+	s.logFor(p.Name, t.ID, run.ID).WarnContext(ctx, "sched: gate verdict unparsed, reading the gate again", "pr", pr)
+	return s.gateTurn(ctx, p, run, pr)
+}
+
+// waitsOnSomething says whether gating task id has a worker turn, held merge, lease, gate wait, timer or slot wait that will
 // move it on its own.
 func (s *Scheduler) waitsOnSomething(ctx context.Context, id model.TaskID, armed map[model.TaskID]bool) bool {
 	if s.busy[id] != turnIdle || armed[id] || s.slotWaits[id] != nil {
 		return true
 	}
+	if _, gating := s.gates[id]; gating {
+		return true
+	}
 	if _, held := s.held[id]; held {
 		return true
 	}
-	for _, k := range []model.LeaseKind{model.LeaseMerge, model.LeasePreGo} {
+	for _, k := range []model.LeaseKind{model.LeaseMerge, model.LeasePreGo, model.LeaseVerify, model.LeaseReview} {
 		if has, err := s.hasLease(ctx, id, k); err != nil || has {
 			return true
 		}
@@ -135,23 +160,27 @@ func (s *Scheduler) waitsOnSomething(ctx context.Context, id model.TaskID, armed
 	return false
 }
 
+// headMovedOn says whether the PR head of task id is no longer the one v is for: v is stale and the gate of the
+// newer head, not v, decides what waits.
+func (s *Scheduler) headMovedOn(id model.TaskID, v model.GateVerdict) bool {
+	cur := s.heads.gated[id]
+	return cur != "" && v.Head != "" && cur != v.Head
+}
+
 // latestVerdict returns the newest gate verdict of task id; ok is false when it has none.
 func (s *Scheduler) latestVerdict(ctx context.Context, id model.TaskID) (v model.GateVerdict, ok bool, err error) {
-	evs, err := s.d.Store.Events(ctx, id)
+	f, err := s.d.Store.DecisionFacts(ctx, id)
 	if err != nil {
-		return v, false, fmt.Errorf("sched: read the events of %s: %w", id, err)
+		return v, false, fmt.Errorf("sched: read the facts of %s: %w", id, err)
 	}
-	for i := len(evs) - 1; i >= 0; i-- {
-		if evs[i].Type != model.EventGateVerdict {
-			continue
-		}
-		v, err = model.ParseGateVerdict(evs[i].Detail, evs[i].At)
-		if err != nil {
-			return v, false, fmt.Errorf("sched: read the gate verdict of %s: %w", id, err)
-		}
-		return v, true, nil
+	if !f.HasVerdict() {
+		return v, false, nil
 	}
-	return v, false, nil
+	v, err = model.ParseGateVerdict(f.VerdictDetail, f.VerdictAt)
+	if err != nil {
+		return v, false, fmt.Errorf("sched: read the gate verdict of %s: %w", id, err)
+	}
+	return v, true, nil
 }
 
 // retryFixHeld starts again the held merge of task id, the fix task a ci hold now names, with a re-gate: its own

@@ -84,8 +84,11 @@
           "uniqueItems": true,
           "items": {"type": "string", "minLength": 1}
         },
-        "user_header": {"description": "the request header the proxy sets to the authenticated user, such as Remote-User", "type": "string", "pattern": "^[A-Za-z0-9-]+$"}
-      }
+        "user_header": {"description": "the request header the proxy sets to the authenticated user, such as Remote-User", "type": "string", "pattern": "^[A-Za-z0-9-]+$"},
+        "secret_header": {"description": "a fixed request header the proxy adds with the secret held in secret_env; when set, a command without a token also needs it. Set together with secret_env", "type": "string", "pattern": "^[A-Za-z0-9-]+$"},
+        "secret_env": {"description": "the environment variable that holds the proxy's secret; must be non-empty at start. Set together with secret_header", "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"}
+      },
+      "dependentRequired": {"secret_header": ["secret_env"], "secret_env": ["secret_header"]}
     },
     "oidc": {
       "description": "browser sign-in through an OpenID Connect provider (authorization code flow with PKCE); fanind then sets its own session cookie. Off when absent. The owner token keeps working for the CLI and scripts",
@@ -164,6 +167,7 @@
       }
     },
     "owner_token_env": {"description": "environment variable that holds the owner token", "$ref": "secret.schema.json"},
+    "queue_token_env": {"description": "environment variable that holds the queue token, which only adds tasks", "$ref": "secret.schema.json"},
     "self_deploy": {
       "description": "deploy fanind's own project onto fanind after each merge of it (SCENARIOS DP-8)",
       "type": "object",
@@ -179,6 +183,34 @@
       "description": "how long heartbeats and headless token readings stay before the daily pass rolls them into sums",
       "$ref": "settings.schema.json#/$defs/duration",
       "default": "336h"
+    },
+    "event_rate": {
+      "description": "the alarm on a runaway event writer: one owner notice when one event type passes max_per_type events inside window",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_per_type": {"description": "events of one type per window that raise the alarm", "type": "integer", "minimum": 1, "default": 1000},
+        "window": {"description": "the sliding window the events are counted in", "$ref": "settings.schema.json#/$defs/duration", "default": "10m"}
+      }
+    },
+    "api": {
+      "description": "the bounds of the SSE streams and long-poll waits of the HTTP API",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_streams": {"description": "open SSE streams and waits together; the next one gets 503 with Retry-After", "type": "integer", "minimum": 1, "default": 32},
+        "stream_write_timeout": {"description": "the write deadline of each write to a stream", "$ref": "settings.schema.json#/$defs/duration", "default": "30s"}
+      }
+    },
+    "store_budget": {
+      "description": "the alarm on a growing database: one owner notice and a degraded health once the file, the WAL or the growth per day passes its budget",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "size_mb": {"description": "database file size in MiB", "type": "integer", "minimum": 1, "default": 500},
+        "wal_mb": {"description": "write-ahead log size in MiB", "type": "integer", "minimum": 1, "default": 64},
+        "growth_per_day_mb": {"description": "growth of file and WAL per day in MiB, extrapolated from the last 24 hours", "type": "integer", "minimum": 1, "default": 50}
+      }
     },
     "stats": {
       "description": "targets the stats API judges the measures against, and when a measure counts as regressed",
@@ -204,6 +236,20 @@
           "properties": {
             "relative": {"description": "share a value may get worse than the window before (default 0.2)", "type": "number", "minimum": 0},
             "min_sample": {"description": "samples a value needs to be judged (default 20)", "type": "integer", "minimum": 0}
+          }
+        }
+      }
+    },
+    "metrics": {
+      "description": "the Prometheus endpoint GET /metrics",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "prometheus": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {"description": "serve GET /metrics; without it the route answers 404 (default false)", "type": "boolean", "default": false}
           }
         }
       }

@@ -28,6 +28,7 @@ func TestStart(t *testing.T) {
 		f.runner.Expect(startArgv, testutil.Reply{})
 		f.runner.Expect(promptArgv, testutil.Reply{})
 		f.runner.Expect(getArgv, testutil.Reply{Stdout: working})
+		f.runner.Expect(inputArgv, testutil.Reply{Stdout: sentBox})
 
 		h, waits, err := f.start(t, spec)
 		if err != nil {
@@ -56,6 +57,7 @@ func TestStart(t *testing.T) {
 			"--name", project+" · "+agent), testutil.Reply{})
 		f.runner.Expect(m("agent", "prompt", agent, prompt), testutil.Reply{})
 		f.runner.Expect(m("agent", "get", agent), testutil.Reply{Stdout: working})
+		f.runner.Expect(m("pane", "read", pane, "--lines", "6"), testutil.Reply{Stdout: sentBox})
 
 		h, _, err := f.start(t, s)
 		if err != nil {
@@ -96,6 +98,24 @@ func TestStart(t *testing.T) {
 			"--settings", s.Settings, "--name", session), testutil.Reply{})
 		f.runner.Expect(promptArgv, testutil.Reply{})
 		f.runner.Expect(getArgv, testutil.Reply{Stdout: working})
+		f.runner.Expect(inputArgv, testutil.Reply{Stdout: sentBox})
+
+		if _, _, err := f.start(t, s); err != nil {
+			t.Fatalf("Start: %v", err)
+		}
+	})
+
+	t.Run("VF-19_claude_gets_the_skill_dir_as_add_dir", func(t *testing.T) {
+		f := newFixture(t)
+		f.setup()
+		s := spec
+		s.SkillDir = "/wt-skills"
+		f.runner.Expect(hd("agent", "start", agent, "--pane", pane, "--timeout", "120000", "--kind", "claude", "--",
+			"--permission-mode", "auto", "--strict-mcp-config", "--mcp-config", mcpFile,
+			"--add-dir", s.SkillDir, "--name", session), testutil.Reply{})
+		f.runner.Expect(promptArgv, testutil.Reply{})
+		f.runner.Expect(getArgv, testutil.Reply{Stdout: working})
+		f.runner.Expect(inputArgv, testutil.Reply{Stdout: sentBox})
 
 		if _, _, err := f.start(t, s); err != nil {
 			t.Fatalf("Start: %v", err)
@@ -109,6 +129,7 @@ func TestStart(t *testing.T) {
 		f.runner.Expect(startArgv, testutil.Reply{})
 		f.runner.Expect(promptArgv, testutil.Reply{})
 		f.runner.Expect(getArgv, testutil.Reply{Stdout: working})
+		f.runner.Expect(inputArgv, testutil.Reply{Stdout: sentBox})
 
 		_, waits, err := f.start(t, spec)
 		if err != nil {
@@ -126,6 +147,7 @@ func TestStart(t *testing.T) {
 		f.runner.Expect(getArgv, testutil.Reply{Stdout: idle})
 		f.runner.Expect(promptArgv, testutil.Reply{})
 		f.runner.Expect(getArgv, testutil.Reply{Stdout: working})
+		f.runner.Expect(inputArgv, testutil.Reply{Stdout: sentBox})
 
 		if _, _, err := f.start(t, spec); err != nil {
 			t.Fatalf("Start: %v", err)
@@ -245,6 +267,7 @@ func TestStart(t *testing.T) {
 			f.runner.Expect(enterArgv, testutil.Reply{})
 		}
 		f.runner.Expect(getArgv, testutil.Reply{Stdout: idle})
+		f.runner.Expect(inputArgv, testutil.Reply{Stdout: "❯ do the task\n"})
 		f.runner.Expect(closeArgv, testutil.Reply{})
 
 		_, waits, err := f.start(t, spec)

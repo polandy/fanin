@@ -17,9 +17,9 @@ import (
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/drain"
+	"github.com/polandy/fanin/internal/metrics"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
-	"github.com/polandy/fanin/internal/stats"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
@@ -27,50 +27,20 @@ import (
 // MaxBodyBytes caps the body of a command request.
 const MaxBodyBytes = 1 << 20
 
+// MaxReportBodyBytes caps a worker report: every attachment as base64 in JSON, plus room for the other fields.
+const MaxReportBodyBytes = model.MaxAttachments*(model.MaxResultFileBytes+2)/3*4 + MaxBodyBytes
+
+// bodyLimit returns the body cap of the route.
+func (rt Route) bodyLimit() int64 {
+	return max(rt.MaxBody, MaxBodyBytes)
+}
+
 // ErrNoOwnerToken is returned by New when no owner token is configured.
 var ErrNoOwnerToken = errors.New("api: no owner token")
 
-const (
-	bearerPrefix = "Bearer "
-)
-
-// webhookHeaderPrefixes mark forge webhook deliveries; a webhook authenticates with its own signature on its own route.
-var webhookHeaderPrefixes = []string{"x-github-", "x-gitea-", "x-gogs-", "x-gitlab-", "x-hub-signature"}
-
-// Source is what the API reads: the store, or a fake in tests.
+// Source is what the GET routes, the snapshot and the event stream read: the store's Reader, or a fake in tests.
 type Source interface {
-	OpenTasks(ctx context.Context) ([]model.Task, error)
-	// Task reads one task in any state; a missing one is store.ErrNotFound.
-	Task(ctx context.Context, id model.TaskID) (model.Task, error)
-	Runs(ctx context.Context, task model.TaskID) ([]model.Run, error)
-	OpenQuestions(ctx context.Context) ([]model.OwnerQuestion, error)
-	// TaskQuestions returns every question of a task, open or answered, oldest first.
-	TaskQuestions(ctx context.Context, task model.TaskID) ([]model.OwnerQuestion, error)
-	DoneTasks(ctx context.Context) ([]model.Task, error)
-	AllHolds(ctx context.Context) ([]model.Hold, error)
-	Locks(ctx context.Context) ([]model.Lock, error)
-	LatestEvents(ctx context.Context) ([]model.Event, error)
-	Events(ctx context.Context, task model.TaskID) ([]model.Event, error)
-	// NudgeCounts counts the worker_nudged events of each run of task by nudge template.
-	NudgeCounts(ctx context.Context, task model.TaskID) (map[model.RunID]map[string]int, error)
-	// TokenTotals sums the token ledger per project, task shape, model and phase.
-	TokenTotals(ctx context.Context) ([]model.TokenTotal, error)
-	// TaskTokens returns the newest tasks' tokens per model with their quality record, at most limit of them.
-	TaskTokens(ctx context.Context, limit int) ([]model.TaskTokens, error)
-	// PausedProjects lists the projects with a pause requested or in force (SCENARIOS UI-6).
-	PausedProjects(ctx context.Context) ([]string, error)
-	// Leases returns the daemon-owned activities in flight, oldest first (SCENARIOS DP-6).
-	Leases(ctx context.Context) ([]store.Lease, error)
-	// RunsOf reads the runs of all the tasks by number in one read; a task without runs is absent.
-	RunsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID][]model.Run, error)
-	// NudgeCountsOf is NudgeCounts for all the tasks in one read, keyed by run.
-	NudgeCountsOf(ctx context.Context, ids []model.TaskID) (map[model.RunID]map[string]int, error)
-	EventsAfter(ctx context.Context, seq int64, limit int) ([]model.Event, error)
-	// TaskEventsAfter is EventsAfter for the events of one task.
-	TaskEventsAfter(ctx context.Context, task model.TaskID, seq int64, limit int) ([]model.Event, error)
-	LastEventSeq(ctx context.Context) (int64, error)
-	// Changed returns a channel closed after the next committed change.
-	Changed() <-chan struct{}
+	store.Reader
 }
 
 // Fleet lists the worker hosts and their agents. A host it cannot read comes back with Warning set; an error means
@@ -99,6 +69,8 @@ type Config struct {
 	Source Source
 	// OwnerToken guards every command endpoint; it is never logged.
 	OwnerToken string
+	// QueueToken lets a caller add tasks and nothing else; empty means only the owner token works. Never logged.
+	QueueToken string
 	Clock      clock.Clock
 	Logger     *slog.Logger
 	Registry   *Registry
@@ -116,8 +88,12 @@ type Config struct {
 	Stats StatsRebuilder
 	// StatsRead reads the stats the GET /api/v1/stats routes compute; without it they answer 500.
 	StatsRead StatsReader
-	// StatsTargets answers the live stats targets; nil means stats.DefaultTargets.
-	StatsTargets func() stats.Targets
+	// AfterWindows reads the after-edges and events of GET /api/v1/stats/after-windows; without it the route answers 500.
+	AfterWindows AfterWindowReader
+	// StatsMarkers keeps the change markers of the stats compare; without it the marker routes and the compare answer 500.
+	StatsMarkers StatsMarkers
+	// StatsTargets answers the live stats targets; nil means model.DefaultTargets.
+	StatsTargets func() model.Targets
 	// Verify runs a run's verify tier; without it POST /api/v1/runs/{id}/verify answers 500 and runs nothing.
 	Verify Verifier
 	// Ask asks the owner a run's question; without it POST /api/v1/runs/{id}/ask answers 500 and asks nothing.
@@ -136,12 +112,18 @@ type Config struct {
 	Milestones Milestones
 	// VerifyInit queues a project's verify setup task; without it POST /api/v1/projects/{p}/verify/init answers 500.
 	VerifyInit VerifyInit
+	// VerifyViews builds the verify read views; without it the verify GET routes answer 500 and the board has no summary.
+	VerifyViews VerifyViews
 	// Webhooks checks and maps signed deliveries; without it every webhook name is unknown.
 	Webhooks Webhooks
 	// Metrics serves GET /metrics; without it the route answers 500.
 	Metrics http.Handler
-	// ForgeTokens reports per forge whether its token is set; without it the health answer lists none.
-	ForgeTokens func() []wire.ForgeToken
+	// Health: per forge whether its token is set, the database budgets passed (OB-28), the dead loops (FP-18); nil: none.
+	ForgeTokens   func() []wire.ForgeToken
+	StoreProblems func() []string
+	LoopProblems  func() []string
+	// RunsDir holds one directory per run; the evidence routes read runs/<run>/evidence below it. Without it they answer 500.
+	RunsDir string
 	// StateDir holds the self-deploy record; without it the snapshot carries none.
 	StateDir string
 	// PRLinks links a gate verdict's PR on its forge; without it every pr_url stays empty.
@@ -158,6 +140,14 @@ type Config struct {
 	Drain *drain.State
 	// Reap asks the scheduler for a reaper pass; nil answers POST /api/v1/reap with 500 (SCENARIOS SW-16).
 	Reap Reaper
+	// MaxStreams caps the open SSE streams and waits together; zero means DefaultMaxStreams (SCENARIOS AC-10).
+	MaxStreams int
+	// StreamWriteTimeout bounds each stream write; zero means DefaultStreamWriteTimeout (SCENARIOS AC-11).
+	StreamWriteTimeout time.Duration
+	// DeadlineClock sets the stream write deadlines, which the connection compares to the wall clock; nil means clock.Real.
+	DeadlineClock clock.Clock
+	// Streams counts the open and refused streams for /metrics; nil counts nothing.
+	Streams *metrics.Streams
 }
 
 // Owner is the owner channel the command endpoints call (internal/owner).
@@ -167,14 +157,19 @@ type Owner interface {
 	LiftHold(ctx context.Context, id string) error
 	SetCIHoldFix(ctx context.Context, id string, fix model.TaskID) error
 	AddCIHold(ctx context.Context, project string, fix model.TaskID, reason string) (string, error)
+	AddReleaseHold(ctx context.Context, project string, pr int, reason string) (string, error)
 	Pause(ctx context.Context, project string) (bool, error)
+	PauseFor(ctx context.Context, project string, span time.Duration) (bool, error)
+	DeployDrain(ctx context.Context, span time.Duration) (store.DeployDrain, error)
 	Resume(ctx context.Context, project string) error
 	Cancel(ctx context.Context, task, replacement model.TaskID, reason string) error
+	CancelWith(ctx context.Context, task, replacement model.TaskID, reason string, cascade bool) error
 	Supersede(ctx context.Context, task, by model.TaskID, reason string) error
 	ResumeTask(ctx context.Context, task model.TaskID, reason string) error
 	ReleaseTask(ctx context.Context, task, drop model.TaskID, reason string) error
 	SetPriority(ctx context.Context, task model.TaskID, p model.Priority) error
-	Expedite(ctx context.Context, task model.TaskID, reason string) error
+	MoveTask(ctx context.Context, task model.TaskID, place model.Placement, ref model.TaskID) error
+	ExpediteMatched(ctx context.Context, task model.TaskID, reason string, force bool) (model.FixMatch, error)
 	WidenScope(ctx context.Context, task model.TaskID, globs []string, reason string) error
 	Drop(ctx context.Context, task model.TaskID, reason string) error
 	Promote(ctx context.Context, task model.TaskID, reason string) error
@@ -184,6 +179,9 @@ type Owner interface {
 type Server struct {
 	cfg       Config
 	tokenHash [sha256.Size]byte
+	// queueHash is the hash of the queue token; queueSet is false for an empty one, which never matches.
+	queueHash [sha256.Size]byte
+	queueSet  bool
 	// sessionKey signs the session and sign-in cookies; oidc is nil when sign-in is off.
 	sessionKey []byte
 	oidc       *oidcClient
@@ -193,6 +191,8 @@ type Server struct {
 	// seen is when a snapshot last read each host reachable.
 	seenMu sync.Mutex
 	seen   map[string]time.Time
+	// slots holds one token per open stream, at most MaxStreams.
+	slots chan struct{}
 }
 
 // Source returns the read side of the store.
@@ -244,8 +244,11 @@ func New(cfg Config) (http.Handler, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
+	streamDefaults(&cfg)
 	s := &Server{cfg: cfg, sessionKey: sessionKey(cfg.OwnerToken), tokenHash: sha256.Sum256([]byte(cfg.OwnerToken)), unparsed: map[int64]bool{},
-		seen: map[string]time.Time{}, oidc: oc}
+		seen: map[string]time.Time{}, oidc: oc, slots: make(chan struct{}, cfg.MaxStreams)}
+	s.queueSet = cfg.QueueToken != ""
+	s.queueHash = sha256.Sum256([]byte(cfg.QueueToken))
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, wire.CodeNotFound,
@@ -259,7 +262,7 @@ func New(cfg Config) (http.Handler, error) {
 		switch {
 		case rt.Auth == AuthPublic:
 		case isCommand(rt.Pattern):
-			h = s.guard(rt.Auth, h)
+			h = s.guard(rt.Auth, rt.bodyLimit(), h)
 		default:
 			h = s.readGuard(h)
 		}
@@ -278,10 +281,10 @@ func isCommand(pattern string) bool {
 }
 
 // guard checks the token auth asks for, refuses webhook deliveries outside AuthWebhook and caps the body.
-func (s *Server) guard(auth Auth, next http.Handler) http.Handler {
+func (s *Server) guard(auth Auth, limit int64, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if auth == AuthWebhook {
-			r.Body = http.MaxBytesReader(w, r.Body, MaxBodyBytes)
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -293,7 +296,7 @@ func (s *Server) guard(auth Auth, next http.Handler) http.Handler {
 				return
 			}
 		default:
-			actor := s.ownerActor(w, r, true)
+			actor := s.commandActor(w, r, auth)
 			if actor == "" {
 				return
 			}
@@ -304,21 +307,9 @@ func (s *Server) guard(auth Auth, next http.Handler) http.Handler {
 				"a webhook delivery cannot call a command endpoint; send webhooks to their own intake route")
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, MaxBodyBytes)
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next.ServeHTTP(w, r)
 	})
-}
-
-func hasWebhookHeader(h http.Header) bool {
-	for name := range h {
-		lower := strings.ToLower(name)
-		for _, p := range webhookHeaderPrefixes {
-			if strings.HasPrefix(lower, p) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // WriteJSON writes v as the JSON body with status.
@@ -361,12 +352,15 @@ func WriteError(w http.ResponseWriter, status int, code, message string) {
 const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
 	"connect-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
+// noSniff is the X-Content-Type-Options value that stops content-type sniffing.
+const noSniff = "nosniff"
+
 // securityHeaders sets the content security policy and nosniff on every answer, errors included.
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Content-Security-Policy", contentSecurityPolicy)
-		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Content-Type-Options", noSniff)
 		next.ServeHTTP(w, r)
 	})
 }

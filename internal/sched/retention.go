@@ -16,6 +16,9 @@ const RetentionRetry = time.Hour
 const (
 	telemetryPruned          = "sched: telemetry pruned"
 	telemetryRetentionFailed = "sched: telemetry retention failed"
+	storageMaintained        = "sched: storage maintained"
+	walCheckpointBusy        = "sched: wal checkpoint busy, retrying"
+	storageMaintenanceFailed = "sched: storage maintenance failed"
 )
 
 // pruneTelemetry rolls telemetry older than telemetry_retention into daily sums and deletes it, once per
@@ -40,4 +43,24 @@ func (s *Scheduler) pruneTelemetry(ctx context.Context) {
 	}
 	s.d.Log.InfoContext(ctx, telemetryPruned, "before", before, "rows", n)
 	s.retentionAt = now.Add(RetentionEvery)
+	s.maintainStorage(ctx, now)
+}
+
+// maintainStorage ends the retention pass: it truncates the WAL and gives deleted pages back. A checkpoint a reader
+// blocks, or a failure, is logged and brings the pass forward to RetentionRetry; it fails no step.
+func (s *Scheduler) maintainStorage(ctx context.Context, now time.Time) {
+	m, err := s.d.Store.Maintain(ctx)
+	switch {
+	case err != nil:
+		if ctx.Err() == nil {
+			s.d.Log.ErrorContext(ctx, storageMaintenanceFailed, "err", err)
+		}
+	case m.Busy:
+		s.d.Log.WarnContext(ctx, walCheckpointBusy, "wal_before", m.WALBefore, "wal_after", m.WALAfter, "retry", RetentionRetry)
+	default:
+		s.d.Log.InfoContext(ctx, storageMaintained, "wal_before", m.WALBefore, "wal_after", m.WALAfter,
+			"pages_freed", m.PagesFreed, "freelist", m.Freelist)
+		return
+	}
+	s.retentionAt = now.Add(RetentionRetry)
 }

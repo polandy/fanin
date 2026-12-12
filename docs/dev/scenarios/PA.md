@@ -33,3 +33,12 @@ Behind a reverse proxy that authenticates the user, the web UI runs commands wit
   token of its own; the token prompt is gone (UI-R06 replaced it by the OIDC sign-in).
 - Source: owner order 2026-12-03. Test: `internal/api/proxy_auth_test.go`,
   `scripts/render/app-requests.test.js`. Mark: CHANGES (new).
+
+**PA-6**
+- Given: `trusted_proxy.secret_header` and `secret_env` set.
+- Then: a command without a token is accepted only when peer CIDR, user header and the secret (constant-time compare)
+  all match; a missing or wrong secret, or a secret from a peer outside `cidrs`, is 401 and logged without the value.
+  One of the two keys alone is refused at load and by `api.New`; an empty `secret_env` variable stops `fanind` at
+  start. Owner token, run-token and webhook paths are unchanged.
+- Source: owner order 2026-12-07. Test: `internal/api/proxy_auth_test.go`, `internal/config/proxy_test.go`,
+  `cmd/fanind/proxy_test.go`. Mark: CHANGES (new).

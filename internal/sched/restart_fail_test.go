@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"path/filepath"
 	"testing"
 
 	"github.com/polandy/fanin/internal/clock"
@@ -75,13 +74,7 @@ func TestRestartLoopState(t *testing.T) {
 
 	t.Run("SP-18_an_unreadable_store_fails_the_resume_the_write_and_the_merge_start", func(t *testing.T) {
 		clk := clock.NewManual(epoch)
-		st, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "fanin.db"), clk)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := st.Close(); err != nil {
-			t.Fatal(err)
-		}
+		st := closedStore(t, clk)
 		s := loopSched(t, st, clk)
 		if err := s.resumeLoop(t.Context(), nil, nil); err == nil {
 			t.Error("resumeLoop on a closed store = nil, want an error")

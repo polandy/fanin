@@ -94,3 +94,62 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Then: `/metrics` serves `fanin_review_findings_total{project,rule,layer}` counted from the store; an event detail
   that is not a finding fails the scrape with the cause.
 - Source: issue Q-06. Test: `internal/metrics/metrics_test.go`, `internal/store/count_test.go`. Mark: CHANGES (new).
+
+**QL-16**
+- Given: `gate.owner_paths_file` names a list of globs in the repo (fanin's own: `.fanin/owner-paths`).
+- Then: the gate reads the list from the PR's base branch; a green PR that changes a listed path, or the list file
+  itself, is RED with cause `owner`, a reason naming the matched paths and `changes fanind's guard code; it needs
+  the owner's go for this PR`; the task waits in `gating` as ready for go (MG-15) and the owner's go merges it. A
+  PR outside the list merges as before. A list missing on the base, an invalid entry or a forge that cannot read
+  repo files holds the PR the same way (fail closed); a forge read that fails is an error, never a pass.
+- Source: task fanin-636. Test: `internal/gate/owner_paths_test.go`, `internal/sched/gate_go_test.go`,
+  `internal/forge/github/read_test.go`, `internal/forge/gitea/read_test.go`, `internal/config/config_test.go`,
+  `cmd/fanind/required_test.go`. Mark: CHANGES (new).
+
+**QL-17**
+- Given: a cover profile and `quality/coverage.txt` (`<pkg> <percent>` lines).
+- Then: `scripts/check-coverage.sh` passes a package at or above its floor and fails one below it, naming the package,
+  its measure and the floor; a malformed floor line or missing floors file is a usage error, never a pass.
+- Source: arch review E39. Test: `internal/coveragefloor/script_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**QL-18**
+- Given: a floor line for a package that has code but no statements in the profile.
+- Then: the script fails and tells to add tests (fail closed); a package without code yet is skipped.
+- Source: arch review E39. Test: `internal/coveragefloor/script_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**QL-19**
+- Given: a package more than 1.0 point above its floor.
+- Then: the script prints a hint to raise the floor and still passes; floors only rise
+  ([guidelines](guidelines.md)).
+- Source: arch review E39. Test: `internal/coveragefloor/script_test.go`. Mark: CHANGES (new).
+
+**QL-20**
+- Given: `quality/coverage.txt`.
+- Then: it holds a floor for gate, sched, store, hook, permission, report, owner, review and watchdog; `make coverage`
+  reads its packages from it.
+- Source: arch review E39. Test: `internal/coveragefloor/script_test.go`. Mark: CHANGES (new).
+
+**QL-21**
+- Given: `.golangci.yml`, the depguard `store` rule.
+- Then: its allow list is exactly `$gostd`, `internal/model`, `internal/clock` and the SQLite driver; it never
+  grows for a pure function the store needs at write time, which lives in `internal/model`
+  ([guidelines](guidelines.md)).
+- Source: arch review E36. Test: `internal/model/layering_test.go`. Mark: CHANGES (new).
+
+**QL-22**
+- Given: `internal/stats` as a package.
+- Then: it does not exist; the derivation code the store calls (`Derive`, `Rollup`, `AfterWindows`, the stats
+  types) lives in `internal/model` and behaves as before: the moved tests stay green.
+- Source: arch review E36. Test: `internal/model/layering_test.go`. Mark: CHANGES (new).
+
+**QL-23**
+- Given: `quality/baseline.json`, `scripts/scenario-open.txt`.
+- Then: the baseline holds `scenario_open`, the count of open scenarios; `ratchet-measure.sh` measures it and
+  `check-ratchet.sh` fails when it rises (and when it falls with the baseline not lowered).
+- Source: arch review E40. Test: `internal/scenariocheck/ratchet_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**QL-24**
+- Given: the Test field of every scenario under `docs/dev/scenarios/`.
+- Then: it names a fanin test or `—`, never a test of the retired bash orchestrator (`loop.sh#21`); the Source field
+  keeps the origin.
+- Source: arch review E40. Test: `internal/scenariocheck/ratchet_test.go`. Mark: CHANGES (new).

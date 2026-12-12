@@ -2,8 +2,8 @@ package sched
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
@@ -28,10 +28,14 @@ const (
 const (
 	BlockedDetail     = "blocked "
 	PausedDetail      = "paused "
-	NudgeFailedDetail = "nudge to "
-	StalledDetail     = "stalled: "
-	unpushedNone      = "none"
-	unpushedUnknown   = "unknown"
+	NudgeFailedDetail = model.DetailNudgeFailed
+	StalledDetail     = model.DetailStalled
+	// MessageNotSubmitted names the cause of a message fanind typed into a pane that stayed unsent.
+	MessageNotSubmitted = "message not submitted"
+	// NoStatus names the cause of a worker that stopped without a result.
+	NoStatus        = "no status"
+	unpushedNone    = "none"
+	unpushedUnknown = "unknown"
 )
 
 // markStalled moves a working run to stalled and counts the stall; it reports whether the run moved.
@@ -69,12 +73,12 @@ func (s *Scheduler) stall(ctx context.Context, p config.Project, id model.RunID,
 		s.logFor(p.Name, run.TaskID, id).InfoContext(ctx, "sched: stall spared: run already stalled")
 		return nil
 	}
-	return s.onStall(ctx, p, run)
+	return s.onStall(ctx, p, run, why)
 }
 
 // onStall nudges the first stall of a run; the next one hands the run over, or asks the owner once the task has
 // used max_runs_per_task runs (AW-10).
-func (s *Scheduler) onStall(ctx context.Context, p config.Project, run model.Run) error {
+func (s *Scheduler) onStall(ctx context.Context, p config.Project, run model.Run, why model.StallReason) error {
 	run, ok, err := s.liveRun(ctx, run.TaskID, run.ID)
 	if err != nil || !ok {
 		return err
@@ -84,6 +88,10 @@ func (s *Scheduler) onStall(ctx context.Context, p config.Project, run model.Run
 	}
 	reason := fmt.Sprintf("no progress for %s after the stall nudge; tail: %s", p.StallAfter.Std(),
 		s.lastWords(run))
+	if why == model.StallUnsentInput {
+		reason = fmt.Sprintf("%s: fanin's text stayed in the input box after the Enter retries; tail: %s",
+			MessageNotSubmitted, s.lastWords(run))
+	}
 	return s.handOver(ctx, p, run, reason, model.RolloverStall, model.TaskNeedsOwner)
 }
 
@@ -103,13 +111,27 @@ func (s *Scheduler) silentStop(ctx context.Context, p config.Project, w *watch, 
 	if err != nil || !ok || run.State == model.RunReported {
 		return err
 	}
+	if taken, err := s.takeStored(ctx, p, run); err != nil || taken {
+		return err
+	}
 	log.InfoContext(ctx, "sched: worker stopped without a result", "agent", run.Worker.Agent,
 		"last_words", ev.LastWords)
+	if slices.Contains(s.d.Drain.Verifying(), string(run.ID)) {
+		w.verifyAwaited = true
+		return s.awaitFooter(ctx, p, run, false)
+	}
+	passed := false
+	if w.verifyAwaited {
+		w.verifyAwaited = false
+		if passed, err = s.verifyPassed(ctx, run); err != nil {
+			return err
+		}
+	}
 	b := run.Budget
 	switch {
 	case ev.BGFooter && b.FooterWaits < MaxFooterWaits:
-		return s.awaitFooter(ctx, p, run)
-	case b.ContinueNudges < ContinueNudges:
+		return s.awaitFooter(ctx, p, run, true)
+	case b.ContinueNudges < ContinueNudges && !passed:
 		return s.nudge(ctx, p, run, prompt.NudgeContinue, func(b *model.Budget) { b.ContinueNudges++ })
 	}
 	h := handle(p.Name, run)
@@ -127,8 +149,17 @@ func (s *Scheduler) silentStop(ctx context.Context, p config.Project, w *watch, 
 	return nil
 }
 
-// afterScan sends NUDGE_SECURE once while commits are unpushed or cannot be listed, else asks the owner with the
-// unpushed commits and the tail (AW-11, AW-12).
+// verifyPassed reports whether the newest verify note of run is a pass: the worker's Stop hook found it green, so
+// only an unpushed head is left to do (AW-56).
+func (s *Scheduler) verifyPassed(ctx context.Context, run model.Run) (bool, error) {
+	f, err := s.d.Store.RunDecisionFacts(ctx, run.ID)
+	if err != nil {
+		return false, fmt.Errorf("sched: read the verify outcome of %s: %w", run.ID, err)
+	}
+	return f.VerifyOutcome == model.VerifyOutcomePass, nil
+}
+
+// afterScan sends NUDGE_SECURE once while commits are unpushed or unknown, else asks the owner (AW-11, AW-12, AW-49).
 func (s *Scheduler) afterScan(ctx context.Context, p config.Project, h runtime.RunHandle, ev runtime.RunEvent,
 	commits []string, scanErr error) error {
 	w := s.watched[h.RunID]
@@ -154,9 +185,17 @@ func (s *Scheduler) afterScan(ctx context.Context, p config.Project, h runtime.R
 		}
 		return s.nudge(ctx, p, run, name, func(b *model.Budget) { b.SecureNudges++ })
 	}
-	detail := fmt.Sprintf("%s%s: no status; unpushed: %s; tail: %s", BlockedDetail, run.Worker.Agent, unpushed,
-		model.CapField(ev.LastWords))
-	return s.toOwner(ctx, p, run, model.TaskNeedsOwner, detail)
+	cause, unsent := NoStatus, unsentIn(ev)
+	if unsent {
+		cause = MessageNotSubmitted
+	}
+	attrs, err := s.keepWorkAttrs(ctx, run.TaskID, unsent || unpushed != unpushedNone)
+	if err != nil {
+		return err
+	}
+	_, err = s.toOwnerWith(ctx, p, run, model.TaskNeedsOwner, attrs, fixedDetail(fmt.Sprintf(
+		"%s%s: %s; unpushed: %s; tail: %s", BlockedDetail, run.Worker.Agent, cause, unpushed, model.CapField(ev.LastWords))))
+	return err
 }
 
 // failText is what a logReader reads: the CI log digest and the lint findings; "" leaves a part out.
@@ -219,7 +258,7 @@ func (s *Scheduler) nudgeWith(ctx context.Context, p config.Project, run model.R
 				}
 			}
 		}
-		err := s.d.Runtime.Prompt(ctx, h, text)
+		err := promptSubmitted(ctx, s.d.Runtime, log, h, text)
 		s.post(ctx, func(ctx context.Context) {
 			if err != nil && ctx.Err() == nil {
 				s.nudgeFailed(ctx, p, run, err)
@@ -237,64 +276,31 @@ func nudgePhase(name prompt.Name, roundsBefore, roundsAfter int) (model.Phase, s
 	return model.PhaseNudge, string(name)
 }
 
-// nudgeFailed ends the run and its task failed, or queues the task again when the worker's terminal is gone (HC-11): nothing is awaited after a lost nudge (AW-13).
-func (s *Scheduler) nudgeFailed(ctx context.Context, p config.Project, run model.Run, cause error) {
-	detail := fmt.Sprintf("%s%s failed: %v", NudgeFailedDetail, run.Worker.Agent, cause)
-	gone := errors.Is(cause, runtime.ErrTerminalGone)
-	s.logFor(p.Name, run.TaskID, run.ID).ErrorContext(ctx, "sched: nudge failed", "agent", run.Worker.Agent,
-		"err", cause)
-	timers, err := s.taskTimers(ctx, run.TaskID)
-	if err == nil {
-		err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-			cur, err := tx.Run(ctx, run.ID)
-			if err != nil {
-				return err
-			}
-			if cur.State.CanTransition(model.RunFailed) == nil {
-				if err := tx.SetRunState(ctx, run.ID, model.RunFailed, detail); err != nil {
-					return err
-				}
-			}
-			task, err := tx.Task(ctx, run.TaskID)
-			if err != nil {
-				return err
-			}
-			if gone && task.State.CanTransition(model.TaskQueued) == nil {
-				// The worker is gone, not the task: a new run continues it (HC-11).
-				if err := tx.SetTaskState(ctx, run.TaskID, model.TaskQueued, detail); err != nil {
-					return err
-				}
-				if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskResumed, Project: p.Name,
-					TaskID: run.TaskID, RunID: run.ID, Detail: detail}); err != nil {
-					return err
-				}
-			} else if task.State.CanTransition(model.TaskFailed) == nil {
-				if err := tx.SetTaskState(ctx, run.TaskID, model.TaskFailed, detail); err != nil {
-					return err
-				}
-			}
-			return disarm(ctx, tx, timers)
-		})
-	}
-	if err != nil {
-		s.fail(ctx, fmt.Errorf("sched: record the failed nudge of %s: %w", run.ID, err))
-		return
-	}
-	s.unwatch(run.ID)
-}
-
-// toOwner moves the run's task to state with detail and disarms its timers; a pause also ends the run canceled and
-// closes its pane, so the slot is free (AW-16), else the worker's pane stays open. A move to needs_owner asks the
-// owner's stuck question in the same transaction (OA-16).
+// toOwner moves the run's task to state with detail and disarms its timers; a pause also ends the run canceled,
+// closes its pane, so the slot is free (AW-16), and saves its work (AW-51), else the worker's pane stays open. A
+// move to needs_owner asks the owner's stuck question in the same transaction (OA-16).
 func (s *Scheduler) toOwner(ctx context.Context, p config.Project, run model.Run, state model.TaskState,
 	detail string) error {
-	_, err := s.toOwnerWith(ctx, p, run, state, fixedDetail(detail))
+	_, err := s.toOwnerWith(ctx, p, run, state, nil, fixedDetail(detail))
 	return err
 }
 
 // toOwnerWith is toOwner whose detail build writes first in the move's transaction; it returns that detail.
 func (s *Scheduler) toOwnerWith(ctx context.Context, p config.Project, run model.Run, state model.TaskState,
-	build detailTx) (string, error) {
+	attrs model.Attrs, build detailTx) (string, error) {
+	return s.moveToOwner(ctx, p, run, state, attrs, build, false)
+}
+
+// parkKeeping pauses the run's task like toOwnerWith but keeps the reported run and its pane, so an answer gates
+// the same PR again (SCENARIOS OC-29, OC-50); a paused task holds no slot.
+func (s *Scheduler) parkKeeping(ctx context.Context, p config.Project, run model.Run, build detailTx) error {
+	_, err := s.moveToOwner(ctx, p, run, model.TaskPaused, nil, build, true)
+	return err
+}
+
+// moveToOwner is toOwnerWith; keep leaves a paused task's run and pane alone.
+func (s *Scheduler) moveToOwner(ctx context.Context, p config.Project, run model.Run, state model.TaskState,
+	attrs model.Attrs, build detailTx, keep bool) (string, error) {
 	timers, err := s.taskTimers(ctx, run.TaskID)
 	if err != nil {
 		return "", err
@@ -312,10 +318,10 @@ func (s *Scheduler) toOwnerWith(ctx context.Context, p config.Project, run model
 		if err := task.State.CanTransition(state); err != nil {
 			return err
 		}
-		if err := tx.SetTaskState(ctx, run.TaskID, state, detail); err != nil {
+		if err := tx.SetTaskStateAttrs(ctx, run.TaskID, state, detail, attrs); err != nil {
 			return err
 		}
-		if state == model.TaskPaused {
+		if state == model.TaskPaused && !keep {
 			if err := endRun(ctx, tx, run.ID, detail); err != nil {
 				return err
 			}
@@ -331,8 +337,8 @@ func (s *Scheduler) toOwnerWith(ctx context.Context, p config.Project, run model
 		return "", fmt.Errorf("sched: move task %s to %s: %w", run.TaskID, state, err)
 	}
 	s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: "+detail, "agent", run.Worker.Agent)
-	if state == model.TaskPaused && run.Worker.Pane != "" {
-		s.closePane(ctx, p, run)
+	if state == model.TaskPaused && !keep && run.Worker.Pane != "" {
+		s.closeSaving(ctx, p, run)
 	}
 	return detail, nil
 }
@@ -363,16 +369,7 @@ func (s *Scheduler) lastWords(run model.Run) string {
 }
 
 // lastLines is the last n non-empty lines of text.
-func lastLines(text string, n int) string {
-	var out []string
-	lines := strings.Split(text, "\n")
-	for i := len(lines) - 1; i >= 0 && len(out) < n; i-- {
-		if strings.TrimSpace(lines[i]) != "" {
-			out = append([]string{lines[i]}, out...)
-		}
-	}
-	return strings.Join(out, "\n")
-}
+func lastLines(text string, n int) string { return model.LastLines(text, n) }
 
 // secureNudge is the NUDGE_SECURE wording of the run's task: a PR task is asked to push and carry on (GH-19).
 func (s *Scheduler) secureNudge(ctx context.Context, p config.Project, run model.Run) (prompt.Name, error) {

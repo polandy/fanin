@@ -1,0 +1,41 @@
+{
+  "configured": true,
+  "feature": "login",
+  "project": "alpha",
+  "regression": true,
+  "runs": [
+    {
+      "at": "2026-03-04T05:09:07Z",
+      "head": "h3",
+      "reasons": [
+        "login fail"
+      ],
+      "regression": true,
+      "run": "r3",
+      "task": "t1",
+      "verdict": "fail"
+    },
+    {
+      "at": "2026-03-04T05:08:07Z",
+      "head": "h2",
+      "reasons": [
+        "login pass"
+      ],
+      "regression": false,
+      "run": "r2",
+      "task": "t1",
+      "verdict": "pass"
+    },
+    {
+      "at": "2026-03-04T05:07:07Z",
+      "head": "h1",
+      "reasons": [
+        "login fail"
+      ],
+      "regression": false,
+      "run": "r1",
+      "task": "t1",
+      "verdict": "fail"
+    }
+  ]
+}

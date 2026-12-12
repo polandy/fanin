@@ -90,6 +90,7 @@ func TestQuestionEventAttrs(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _ := newStore(t)
+			var qid string
 			mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 				if err := tx.CreateTask(ctx, task("t1")); err != nil {
 					return err
@@ -99,6 +100,7 @@ func TestQuestionEventAttrs(t *testing.T) {
 				if err != nil {
 					return err
 				}
+				qid = id
 				return tx.AnswerQuestion(ctx, id, "a", tc.by)
 			})
 			evs, err := s.Events(context.Background(), "t1")
@@ -109,7 +111,8 @@ func TestQuestionEventAttrs(t *testing.T) {
 			for _, ev := range evs {
 				got[ev.Type] = ev.Attrs
 			}
-			wantAsked := model.Attrs{model.AttrKind: string(tc.class)}
+			wantAsked := model.Attrs{model.AttrKind: string(tc.class), model.AttrQuestion: qid,
+				model.AttrTaskRevision: "1"}
 			wantAnswered := model.Attrs{model.AttrKind: string(tc.class), model.AttrAnsweredBy: string(tc.answerer)}
 			if diff := cmp.Diff(wantAsked, got[model.EventQuestionAsked]); diff != "" {
 				t.Errorf("question_asked attrs (-want +got):\n%s", diff)

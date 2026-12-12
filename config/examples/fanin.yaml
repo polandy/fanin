@@ -5,6 +5,7 @@ log:
   format: json
   level: info
 owner_token_env: FANIN_OWNER_TOKEN
+queue_token_env: FANIN_QUEUE_TOKEN
 defaults:
   review_skill: /pr-review
   budgets:

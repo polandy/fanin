@@ -8,7 +8,7 @@ adapter. Every herdr call goes through `runtime.Runner`, every wait through the 
 | Method | Does |
 |---|---|
 | `Start(ctx, RunSpec) (RunHandle, error)` | workspace, tab, agent start, prompt; returns once the agent works |
-| `Prompt(ctx, RunHandle, text) error` | sends text; a refusal is an error at once (SP-5, AW-13) |
+| `Prompt(ctx, RunHandle, text) error` | sends text; a refusal is an error at once (SP-5, AW-13); text left in the box gets Enter only, and text still there after `UnsentEnters` Enters is `ErrNotSubmitted` (SP-30) |
 | `Observe(ctx, RunHandle) (<-chan RunEvent, error)` | polls herdr and the pane and streams `RunEvent`s (see Observe) |
 | `Stop(ctx, RunHandle) error` | closes the run's pane, never its tab (FP-7, MG-7); asks `agent get` first: a gone agent, or one in another pane, counts as closed and an unknown status is an error (WD-23) |
 
@@ -19,7 +19,7 @@ are slot names without a lane (C-SLOTS). `RunHandle` names host, agent, workspac
 
 Errors are sentinels in `internal/runtime`, matched with `errors.Is`: `ErrInvalidSpec`, `ErrOddAnswer`,
 `ErrStartFailed`, `ErrAgentTaken`, `ErrTrustDialog`, `ErrPromptRefused`, `ErrNotWorking`, `ErrStatusUnknown`,
-`ErrUnreachable`.
+`ErrUnreachable`, `ErrNotSubmitted`.
 Each wraps herdr's `*runtime.ExitError` where there is one, and names the agent, pane and tab.
 
 ## herdr commands
@@ -48,7 +48,7 @@ herdr reports `working`, `blocked`, `idle` and `done`. The adapter adds `gone` f
 cannot read and `agent list` does not list. A failing or unreadable `agent list`, or an agent that is listed but
 has no readable status, is `ErrStatusUnknown` (SP-11): never a verdict, and never followed by a second start.
 
-## Start (SP-1 to SP-6)
+## Start (SP-1 to SP-6, SP-29)
 
 1. Reuse the workspace labelled with the project, else create it. Open a new tab labelled with the agent.
 2. Wait `ShellPause` (5 s) for the pane's shell, then put the PATH directory first when the spec has one.
@@ -61,9 +61,13 @@ has no readable status, is `ErrStatusUnknown` (SP-11): never a verdict, and neve
      `invalid_agent_name`) is never retried: it is `ErrInvalidSpec` at once (SP-15).
 4. `agent prompt`; a refusal is `ErrPromptRefused` with herdr's reason and the pane (SP-5). A tab or workspace
    answer without its ids is `ErrOddAnswer`, before any start (SP-5).
-5. Up to `WorkChecks` times, every `WorkCheckInterval`: `working` or `blocked` ends the start. Otherwise read 6
-   pane lines; an empty input box (claude: `❯` alone or with its `Try "` hint; opencode: `┃  Ask anything`) gets the prompt again, any other
-   box gets Enter (SP-6). After the last check it is `ErrNotWorking` with the status.
+5. Up to `WorkChecks` times, every `WorkCheckInterval`: `blocked` ends the start, and so does `working` for
+   opencode. Otherwise read 6 pane lines. A claude whose box no longer holds unsent input (`screen.UnsentInput`,
+   e.g. `❯ [Pasted text #1 +36 lines]`) and that herdr calls `working` has taken the prompt: the start ends.
+   Unsent input gets Enter only, never a second paste, even while herdr already calls the agent `working` (SP-29);
+   an empty input box (claude: `❯` alone or with its `Try "` hint; opencode: `┃  Ask anything`) gets the prompt
+   again, any other box gets Enter (SP-6). After the last check it is `ErrNotWorking` with the status; when the
+   prompt still sits in the box it also wraps `ErrPromptRefused` and says so, naming the agent and the pane (SP-29).
 
 A failed pane read, resend or Enter is an error, not a skipped step.
 
@@ -116,7 +120,8 @@ Every event carries herdr's `Status` and the clock time `At`. The channel also c
   confirms the input box is empty; a working sample confirms it as well. Text still in the box gets Enter, at most
   `UnsentEnters` (2) times per input, and no `idle` is sent until the box is empty or `SubmitGrace` (120 s) after
   the last Enter has passed. Text left after the last Enter is one `stalled` event with reason `unsent-input`; the
-  next input fanin sends starts the count again. Text fanin did not send gets no Enter.
+  next input fanin sends starts the count again. Text fanin did not send gets no Enter: fanin's text is a paste
+  placeholder or the start of the text it last pasted to that agent, a grey suggestion is not (AW-48).
 - **Last words (AW-12).** `LastWords` is the last 5 non-empty lines above the input box, so the box and the footer
   are dropped. `Tail` is the whole pane read; the daemon stores it per run.
 

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -18,7 +19,6 @@ import (
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/stats"
 )
 
 // Token is the owner token of the fixture server; it opens nothing but the fixture.
@@ -45,10 +45,14 @@ type Fixture struct {
 	Holds       []model.Hold          `json:"holds"`
 	Locks       []model.Lock          `json:"locks"`
 	Events      []model.Event         `json:"events"`
-	Hosts       []wire.Host           `json:"hosts"`
+	// Edits are the edits of the never-started tasks the task page shows (SCENARIOS IN-7).
+	Edits []model.TaskEdit `json:"edits"`
+	Hosts []wire.Host      `json:"hosts"`
 	// Stats is what the stats routes read (Go field names); each read keeps the rows of its window.
-	Stats stats.Data `json:"stats"`
-	clock *clock.Manual
+	Stats model.Data `json:"stats"`
+	// Markers are the change markers the stats routes list; each read keeps the markers of its window.
+	Markers []model.Marker `json:"markers"`
+	clock   *clock.Manual
 }
 
 // Project is a project's config as the fixture states it: Color is the override, empty for the derived colour.
@@ -104,7 +108,7 @@ func (f *Fixture) validate() error {
 		if !projects[p.Name] {
 			return bad("project_info names project %q, which is not in \"projects\"; add it or drop the entry", p.Name)
 		}
-		if _, _, err := api.ProjectColor(p.Name, p.Color); err != nil {
+		if _, _, err := api.ProjectColor(p.Name, f.colors()); err != nil {
 			return bad("project_info: %v", err)
 		}
 	}
@@ -161,7 +165,7 @@ func (f *Fixture) Project(project string) (wire.ProjectInfo, error) {
 		return wire.ProjectInfo{}, fmt.Errorf("%w: %q", errNoProjectInfo, project)
 	}
 	p := f.ProjectInfo[i]
-	color, source, err := api.ProjectColor(p.Name, p.Color)
+	color, source, err := api.ProjectColor(p.Name, f.colors())
 	if err != nil {
 		return wire.ProjectInfo{}, err
 	}
@@ -187,9 +191,13 @@ func (f *Fixture) Source() api.Source { return &source{f: f, never: make(chan st
 func (f *Fixture) Handler(token string) (http.Handler, error) {
 	reg := api.NewRegistry()
 	api.RegisterBuiltins(reg)
-	h, err := api.New(api.Config{Source: f.Source(), OwnerToken: token, Clock: f.clock, Registry: reg,
+	runsDir, err := os.MkdirTemp("", "fanin-render-runs-")
+	if err != nil {
+		return nil, fmt.Errorf("renderfixture: runs directory: %w", err)
+	}
+	h, err := api.New(api.Config{Source: f.Source(), RunsDir: runsDir, OwnerToken: token, Clock: f.clock, Registry: reg,
 		Projects: func() []string { return f.Projects }, Kinds: f.Kind, ProjectInfo: f.Project, Fleet: fleet(f.Hosts),
-		Placement: f.placement, StatsRead: statsReader{f}})
+		Placement: f.placement, StatsRead: statsReader{f}, StatsMarkers: markerReader{f}, VerifyViews: verifyViews{}})
 	if err != nil {
 		return nil, fmt.Errorf("renderfixture: build server: %w", err)
 	}
@@ -205,4 +213,13 @@ func asOwner(token string, next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// colors is the configured colour of every project_info entry by name, "" for none.
+func (f *Fixture) colors() map[string]string {
+	out := make(map[string]string, len(f.ProjectInfo))
+	for _, p := range f.ProjectInfo {
+		out[p.Name] = p.Color
+	}
+	return out
 }

@@ -23,7 +23,8 @@ func (s *Service) SetPriority(ctx context.Context, id model.TaskID, p model.Prio
 
 func priorityTx(ctx context.Context, tx *store.Tx, id model.TaskID, p model.Priority) error {
 	if _, err := model.ParsePriority(string(p)); err != nil {
-		return fmt.Errorf("%w: %q; use %s or %s", ErrInvalidPriority, p, model.PriorityHigh, model.PriorityNormal)
+		return fmt.Errorf("%w: %q; use %s, %s or %s", ErrInvalidPriority, p, model.PriorityHigh, model.PriorityNormal,
+			model.PriorityLow)
 	}
 	task, err := tx.Task(ctx, id)
 	if err != nil {

@@ -19,6 +19,10 @@ var update = flag.Bool("update", false, "rewrite the golden files")
 
 const fixtureTemplate = "templates/x.md"
 
+// scopeAskSentence is the worker prompt's rule for a file outside the task's scope (SCENARIOS SC-8).
+const scopeAskSentence = "A file outside the task's `allowed_paths` is requested with a `fanin_ask` scope question " +
+	"whose `widen_paths` names the exact files, never with `blocked`."
+
 // The repository path and base branch the tests render with.
 const (
 	testRepo = "/r/repo"
@@ -165,6 +169,22 @@ func TestPrompt(t *testing.T) {
 		}
 	})
 
+	t.Run("AF-4_the_analysis_prompts_ask_for_one_file_result_and_no_repo_output", func(t *testing.T) {
+		for _, n := range []Name{WorkerAnalyze, WorkerGiteaAnalyze} {
+			out := mustRender(t, n, vars)
+			for _, want := range []string{"`file`", "HTML", "DONE FILE"} {
+				if !strings.Contains(out, want) {
+					t.Errorf("%s: %q missing", n, want)
+				}
+			}
+			for _, stale := range []string{"DONE PR", "open a PR"} {
+				if strings.Contains(out, stale) {
+					t.Errorf("%s: still asks for a repo result: %q", n, stale)
+				}
+			}
+		}
+	})
+
 	t.Run("SP-7_parts_included_once", func(t *testing.T) {
 		herdr := "run `herdr`"
 		for n, want := range map[Name]int{Worker: 1, WorkerAnalyze: 1, WorkerOC: 0, WorkerGitea: 1, WorkerGiteaAnalyze: 1} {
@@ -174,11 +194,16 @@ func TestPrompt(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-18_a_red_PR_nudge_asks_for_done_pr_with_the_PR_number", func(t *testing.T) {
-		want := "`fanin_report` once with `done_pr` and this PR's number"
-		for _, n := range []Name{NudgeFix, NudgeReview, NudgeConflict, NudgeRegate} {
-			if out := mustRender(t, n, vars); !strings.Contains(out, want) {
-				t.Errorf("%s = %q, want it to contain %q", n, out, want)
+	t.Run("GH-60_a_red_PR_nudge_asks_only_for_a_push_and_no_report", func(t *testing.T) {
+		for _, n := range []Name{NudgeFix, NudgeReview, NudgeVerify, NudgeConflict, NudgeRegate} {
+			out := mustRender(t, n, vars)
+			for _, banned := range []string{"done_pr", "fanin_report", "fanin report"} {
+				if strings.Contains(out, banned) {
+					t.Errorf("%s = %q, must not mention %q", n, out, banned)
+				}
+			}
+			if !strings.Contains(out, "Push") && !strings.Contains(out, "push") {
+				t.Errorf("%s = %q, want it to ask for a push", n, out)
 			}
 		}
 	})
@@ -240,6 +265,20 @@ func TestWorkerPromptsNameBlockedReasons(t *testing.T) {
 				if !strings.Contains(out, "`"+string(r)+"`") {
 					t.Errorf("%s does not name the blocked reason %s", n, r)
 				}
+			}
+		})
+	}
+}
+
+func TestWorkerPromptsAskForScope(t *testing.T) {
+	for _, n := range Names {
+		out := mustRender(t, n, vars)
+		if !strings.Contains(out, "`fanin_ask`") {
+			continue
+		}
+		t.Run("SC-8_"+string(n), func(t *testing.T) {
+			if !strings.Contains(out, scopeAskSentence) {
+				t.Errorf("%s does not tell the worker to ask a scope question for a file outside the scope", n)
 			}
 		})
 	}

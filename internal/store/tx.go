@@ -23,6 +23,12 @@ type Tx struct {
 	written []string
 	// quiet marks a Quiet transaction: it signals no change and appends no event.
 	quiet bool
+	// budget is the store's write budget; staged and dropped are this transaction's changes to it, applied on commit.
+	budget  *eventBudget
+	staged  map[budgetKey]budgetState
+	dropped map[model.EventType]int64
+	// left lists the states this transaction's transitions leave, observed on commit (SCENARIOS OB-33).
+	left []stateLeft
 }
 
 // Now is the time the transaction stamps on its rows and events.
@@ -33,31 +39,19 @@ func (t *Tx) Now() time.Time { return t.now }
 func (s *Store) Transition(ctx context.Context, fn func(ctx context.Context, tx *Tx) error) error {
 	var t *Tx
 	err := s.inTx(ctx, func() string { return t.op() }, func(tx *sql.Tx) error {
-		t = &Tx{tx: tx, now: s.clock.Now(), actor: model.ActorFrom(ctx), cost: s.costTable()}
+		t = &Tx{tx: tx, now: s.clock.Now(), actor: model.ActorFrom(ctx), cost: s.costTable(), budget: s.budget}
 		return fn(ctx, t)
 	})
 	if err == nil {
+		s.budget.apply(t.now, t.staged, t.dropped)
+		s.observeLeft(t.left)
 		s.signalChanged()
 	}
 	return err
 }
 
-// Changed returns a channel that is closed after the next committed Transition. Take it before reading, then
-// wait on it, so a commit in between is never missed.
-func (s *Store) Changed() <-chan struct{} {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.changed
-}
-
-func (s *Store) signalChanged() {
-	s.mu.Lock()
-	close(s.changed)
-	s.changed = make(chan struct{})
-	s.mu.Unlock()
-}
-
-// AppendEvent appends ev, stamped with the transaction time when At is zero, and returns its sequence number.
+// AppendEvent appends ev, stamped with the transaction time when At is zero, and returns its sequence number. An
+// observation over the write budget is not appended and returns 0 with no error (SCENARIOS SQ-22).
 func (t *Tx) AppendEvent(ctx context.Context, ev model.Event) (int64, error) {
 	if t.quiet {
 		return 0, fmt.Errorf("%w: event %q in a quiet transaction; append it through Transition", ErrInvalid, ev.Type)
@@ -68,7 +62,7 @@ func (t *Tx) AppendEvent(ctx context.Context, ev model.Event) (int64, error) {
 	if ev.Project == "" && !ev.Type.Daemon() {
 		return 0, fmt.Errorf("%w: event %q has no project; set Event.Project", ErrInvalid, ev.Type)
 	}
-	if err := checkEventStates(ev); err != nil {
+	if err := checkEvent(ev); err != nil {
 		return 0, err
 	}
 	if ev.At.IsZero() {
@@ -81,10 +75,12 @@ func (t *Tx) AppendEvent(ctx context.Context, ev model.Event) (int64, error) {
 	if err != nil {
 		return 0, fmt.Errorf("%w: event of task %q: %w", ErrInvalid, ev.TaskID, err)
 	}
+	if ok, err := t.admit(ctx, ev); !ok || err != nil {
+		return 0, err
+	}
 	res, err := t.tx.ExecContext(ctx, `INSERT INTO events (type, project, task_id, run_id, at, detail, from_state,
 		to_state, actor, attrs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, string(ev.Type), ev.Project, string(ev.TaskID),
-		string(ev.RunID), toDB(ev.At), model.CapField(ev.Detail), string(ev.From), string(ev.To),
-		model.CapField(ev.Actor), attrs)
+		string(ev.RunID), toDB(ev.At), storedDetail(ev), string(ev.From), string(ev.To), model.CapField(ev.Actor), attrs)
 	if err != nil {
 		return 0, appendError(ev, err)
 	}
@@ -92,6 +88,9 @@ func (t *Tx) AppendEvent(ctx context.Context, ev model.Event) (int64, error) {
 	seq, err := res.LastInsertId()
 	if err != nil {
 		return 0, fmt.Errorf("store: append event %q of task %q: %w", ev.Type, ev.TaskID, err)
+	}
+	if err := t.noteFact(ctx, ev, seq); err != nil {
+		return 0, err
 	}
 	return seq, nil
 }
@@ -129,13 +128,21 @@ func (t *Tx) CreateTask(ctx context.Context, task model.Task) error {
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO tasks (id, project, title, prompt, shape, state, owner_task,
 		after_ids, owner_model, project_model, picked_model, created_at, updated_at, worker_kind,
 		allowed_paths, branch, pr, priority, labels, upgrade, chosen_model, model_rule, fix_lane,
-		superseded_by, fix_lane_seq, milestone, size) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? THEN (SELECT COALESCE(MAX(fix_lane_seq), 0) + 1 FROM tasks) ELSE 0 END, ?, ?)`,
+		superseded_by, fix_lane_seq, milestone, size, rank) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? THEN (SELECT COALESCE(MAX(fix_lane_seq), 0) + 1 FROM tasks) ELSE 0 END, ?, ?,
+		(SELECT COALESCE(MAX(rank), 0) + ? FROM tasks WHERE project = ?))`,
 		string(task.ID), task.Project, task.Title, task.Prompt, string(task.Shape), string(task.State),
 		boolToDB(task.OwnerTask), string(after), task.OwnerModel, task.ProjectModel, task.PickedModel,
 		toDB(t.now), toDB(t.now), task.WorkerKind, string(allowed), task.Branch, task.PR,
 		string(task.Priority), string(labels), boolToDB(task.Upgrade), task.ChosenModel, task.ModelRule, boolToDB(task.FixLane),
-		string(task.SupersededBy), boolToDB(task.FixLane), string(task.Milestone), string(task.Size)); err != nil {
+		string(task.SupersededBy), boolToDB(task.FixLane), string(task.Milestone), string(task.Size),
+		model.RankGap, task.Project); err != nil {
 		return fmt.Errorf("store: create task %q: %w", task.ID, err)
+	}
+	if err := t.createFacts(ctx, task.ID); err != nil {
+		return err
+	}
+	if err := t.setIntakeWarnings(ctx, task.ID, task.Warnings); err != nil {
+		return err
 	}
 	_, err = t.AppendEvent(ctx, model.Event{
 		Type: model.EventTaskCreated, Project: task.Project, TaskID: task.ID, Detail: task.Title,
@@ -146,11 +153,7 @@ func (t *Tx) CreateTask(ctx context.Context, task model.Task) error {
 // SetTaskState moves a task to state to, if the model allows it, and appends task_state with both states and
 // detail.
 func (t *Tx) SetTaskState(ctx context.Context, id model.TaskID, to model.TaskState, detail string) error {
-	task, err := readTask(ctx, t.tx, id)
-	if err != nil {
-		return err
-	}
-	return t.setTaskState(ctx, task, task.Revision, to, detail)
+	return t.SetTaskStateRetryable(ctx, id, to, detail, false)
 }
 
 // SetTaskStateAt is SetTaskState at revision rev; a task written since is a *StaleRevisionError (OA-10).
@@ -159,10 +162,11 @@ func (t *Tx) SetTaskStateAt(ctx context.Context, id model.TaskID, rev int64, to 
 	if err != nil {
 		return err
 	}
-	return t.setTaskState(ctx, task, rev, to, detail)
+	return t.setTaskState(ctx, task, rev, to, detail, nil)
 }
 
-func (t *Tx) setTaskState(ctx context.Context, task model.Task, rev int64, to model.TaskState, detail string) error {
+func (t *Tx) setTaskState(ctx context.Context, task model.Task, rev int64, to model.TaskState, detail string,
+	attrs model.Attrs) error {
 	id := task.ID
 	if task.Revision != rev {
 		return &StaleRevisionError{Task: id, Expected: rev, Actual: task.Revision}
@@ -170,9 +174,12 @@ func (t *Tx) setTaskState(ctx context.Context, task model.Task, rev int64, to mo
 	if err := task.State.CanTransition(to); err != nil {
 		return fmt.Errorf("store: task %q: %w", id, err)
 	}
-	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET state = ?, updated_at = ?, revision = revision + 1
-		WHERE id = ?`, string(to), toDB(t.now), string(id)); err != nil {
+	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET state = ?, updated_at = ?, state_since = ?,
+		revision = revision + 1 WHERE id = ?`, string(to), toDB(t.now), toDB(t.now), string(id)); err != nil {
 		return fmt.Errorf("store: set state of task %q: %w", id, err)
+	}
+	if err := t.stageLeft(ctx, task); err != nil {
+		return err
 	}
 	if to == model.TaskDone || to == model.TaskCanceled {
 		if err := t.endOpenRuns(ctx, id, to); err != nil {
@@ -184,33 +191,9 @@ func (t *Tx) setTaskState(ctx context.Context, task model.Task, rev int64, to mo
 	}
 	_, err := t.AppendEvent(ctx, model.Event{
 		Type: model.EventTaskState, Project: task.Project, TaskID: id, Detail: detail, From: task.State, To: to,
+		Attrs: attrs,
 	})
 	return err
-}
-
-// Task reads one task inside the transaction.
-func (t *Tx) Task(ctx context.Context, id model.TaskID) (model.Task, error) {
-	return readTask(ctx, t.tx, id)
-}
-
-// ProjectTasks reads the tasks of project inside the transaction, oldest first.
-func (t *Tx) ProjectTasks(ctx context.Context, project string) ([]model.Task, error) {
-	rows, err := t.tx.QueryContext(ctx, `SELECT `+taskColumns+` FROM tasks WHERE project = ?
-		ORDER BY created_at, id`, project)
-	if err != nil {
-		return nil, fmt.Errorf("store: read tasks of project %q: %w", project, err)
-	}
-	return scanAll(rows, scanTask)
-}
-
-// LastTaskEvent reads the newest event of type typ of task id inside the transaction; none is ErrNotFound.
-func (t *Tx) LastTaskEvent(ctx context.Context, id model.TaskID, typ model.EventType) (model.Event, error) {
-	ev, err := scanEvent(t.tx.QueryRowContext(ctx, `SELECT seq, type, project, task_id, run_id, at, detail, from_state, to_state, actor,
-		attrs FROM events WHERE task_id = ? AND type = ? ORDER BY seq DESC LIMIT 1`, string(id), string(typ)))
-	if err != nil {
-		return model.Event{}, notFound(err, "event "+string(typ)+" of task", string(id))
-	}
-	return ev, nil
 }
 
 // CreateRun inserts run (state starting when empty, started now) with its worker and appends run_started.
@@ -229,6 +212,9 @@ func (t *Tx) CreateRun(ctx context.Context, run model.Run) error {
 	if err != nil {
 		return err
 	}
+	if err := t.requireNoLiveRun(ctx, task.Project, run); err != nil {
+		return err
+	}
 	if run.StartedAt.IsZero() {
 		run.StartedAt = t.now
 	}
@@ -241,7 +227,7 @@ func (t *Tx) CreateRun(ctx context.Context, run model.Run) error {
 		string(run.ID), string(run.TaskID), run.Number, run.Slot, run.Branch, string(run.Token), b.FixRounds,
 		b.ReviewNudges, b.Stalls, b.InputTokens, b.OutputTokens, b.TotalTokens, string(run.State),
 		toDB(run.StartedAt), w.Host, w.Agent, w.Workspace, w.Tab, w.Pane, b.ContextPct, b.FooterWaits,
-		b.ContinueNudges, b.SecureNudges, run.Hint, run.Tail, b.SeenInput, b.SeenOutput, w.Runtime, b.BillableTokens,
+		b.ContinueNudges, b.SecureNudges, model.CapHint(run.Hint), run.Tail, b.SeenInput, b.SeenOutput, w.Runtime, b.BillableTokens,
 		b.Compactions, b.Compacting); err != nil {
 		return fmt.Errorf("store: create run %q of task %q: %w", run.ID, run.TaskID, err)
 	}
@@ -276,6 +262,10 @@ func (t *Tx) SetRunStateAttrs(ctx context.Context, id model.RunID, to model.RunS
 		return fmt.Errorf("store: set state of run %q: %w", id, err)
 	}
 	if to.Terminal() {
+		if _, err := t.tx.ExecContext(ctx, `UPDATE runs SET tail = ? WHERE id = ?`,
+			model.LastLines(run.Tail, model.RunTailLines), string(id)); err != nil {
+			return fmt.Errorf("store: trim the tail of run %q: %w", id, err)
+		}
 		if err := t.closeRunToolQuestions(ctx, id, to); err != nil {
 			return err
 		}
@@ -283,6 +273,7 @@ func (t *Tx) SetRunStateAttrs(ctx context.Context, id model.RunID, to model.RunS
 	if detail == "" {
 		detail = fmt.Sprintf("%s -> %s", run.State, to)
 	}
+	attrs = attrs.With(model.AttrRunState, string(to))
 	_, err = t.AppendEvent(ctx, model.Event{
 		Type: model.EventRunState, Project: project, TaskID: run.TaskID, RunID: id, Detail: detail, Attrs: attrs,
 	})

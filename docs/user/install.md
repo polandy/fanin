@@ -100,6 +100,16 @@ Claude workers run in the herdr server of the user that owns it, so `fanind` mus
 a keyring login under systemd; put the GitHub token into the `EnvironmentFile` under the forge's `token_env`, and
 fanin hands it to gh as `GH_TOKEN`.
 
+### hc and herdr outside the unit
+
+Workers survive a `fanind` stop or restart only when hc and herdr run outside the unit's cgroup. Run them as their
+own user service (or a login session), never started by `fanind`'s unit: with a `KillMode` that kills the control
+group, a stop would take the workers with it. For example `systemd-run --user --unit=herdr herdr server`.
+
+Check it: `systemctl status fanind` must not list the `hc` or `herdr` server, and `systemctl --user status` shows
+them under their own unit. `fanin doctor` does the same in its `service-cgroup` row: FAIL when a server sits in
+`fanind.service`, warn when none is found.
+
 ### Stopping drains
 
 A stop of the unit drains `fanind` (see [Stopping and draining](operation.md#stopping-and-draining)). Two settings
@@ -153,7 +163,18 @@ fanind posts it on every PR head it gates, success for a task without a scope. A
 `fanin`, installs `fanin` and `fanind` (each renamed into place from a temp file; the previous ones stay as
 `fanin.prev` and `fanind.prev`), restarts the unit and waits until `GET /api/v1/health` reports the new version. If
 it does not within the timeout, the script puts the previous binaries back, restarts again and exits 1. A failed
-build or an invalid config installs nothing. The daemon need not be idle: a restart changes no task.
+build or an invalid config installs nothing. Two more checks follow a healthy restart, and a failure of either rolls
+back the same way, exits 1 and names the check:
+
+- **PATH check:** the new `fanin doctor` must not fail a `daemon-path` row, that is every tool fanind runs must
+  resolve on the PATH of the unit.
+- **Worker adoption check:** every run that was `starting`, `working`, `stalled` or `reported` before the restart
+  (read from `GET /api/v1/snapshot`) must be live again within the health timeout. A failed or missing run fails
+  the check. With no live run before the restart it prints that it was skipped.
+
+The rollback waits until health reports the previous version. If it does not, the script exits with a message that
+names the unit and tells you to fix it by hand. A good upgrade keeps `fanin.prev` and `fanind.prev` as the rollback
+of the next one. The daemon need not be idle: a restart changes no task.
 
 ```sh
 scripts/upgrade.sh --bin-dir /usr/local/bin --config /etc/fanin --url http://127.0.0.1:7420 \
@@ -192,7 +213,8 @@ A merge to the daemon's own repository leaves the running daemon behind the merg
    fanind may be restarted at any time except while it does work of its own. `fanin deploy ready` names exactly
    those and nothing else, one reason each: a task in `post_merge` (its hook would be cut off), a live project lock
    (a merge is in flight), a run in `starting` (its spawn is in flight; a restart would fail it and spawn the task
-   again), and every review, gate read, pre-go check, picker, plan, post-merge hook and verify run in flight. After
+   again), a run that is not over of a task that merged since the last deploy (its fix is not deployed yet), and
+   every review, gate read, pre-go check, picker, plan, post-merge hook and verify run in flight. After
    `fanin drain` none of these starts anew, so the wait ends. Live workers keep running in their own terminals and
    are adopted after the restart, with their stall and nudge timers, open questions, gates and loop state; a merge
    cut off anyway is checked against the PR before anything merges again, and events recorded while fanind was down
@@ -200,6 +222,9 @@ A merge to the daemon's own repository leaves the running daemon behind the merg
    deploy script of your own therefore waits only on `fanin deploy ready` (exit 0, prints `ready`; otherwise it
    lists the blockers on stderr) and needs no check for live tasks or runs: such a check would wait for hours on
    work the restart does not disturb. `fanin deploy idle` is the former name of the same check.
+   A live run of any other task blocks nothing. The record behind this is the `pending` list in `deploy.json`:
+   `deploy-self.sh record` adds the merged task (from the hook's `FANIN_TASK_ID`), a recorded deploy clears the list,
+   and the snapshot's `deploy.pending` shows it. An unreadable record is an error, never ready.
 3. `fanin status` and `fanin overview` show `deploy: BEHIND head: running <a>, merged <b>` while the daemon runs an
    older commit, and `deploy: running <a> is the merged head` once it caught up. The snapshot's `deploy` object
    carries the same.
@@ -224,7 +249,7 @@ commit stamped (not built by `make build`) logs `self-deploy is off` and trigger
 
 Before the swap `upgrade.sh` builds the commit, validates the config, runs the new `fanin doctor` and, when
 `FANIN_SMOKE` names one executable (a script, no arguments), that spawn smoke check (it gets the new build in
-`FANIN_NEW_BIN_DIR`); any failure installs and restarts nothing. After the restart a missing health version restores
+`FANIN_NEW_BIN_DIR`); any failure installs and restarts nothing. After the restart a missing health version, a failed PATH check or a live run that is not adopted restores
 the previous binaries. `deploy-self.sh` skips a merge, and does not record it as the merged head so `BEHIND` stays
 quiet, that changes none of `FANIN_DEPLOY_PATHS` (default `cmd internal pkg web go.mod go.sum Makefile`) since the
 deployed commit, and runs `FANIN_DEPLOY_EVENT_CMD deployed <commit>` after a deploy to report it.

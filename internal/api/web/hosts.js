@@ -39,9 +39,13 @@ function hostCard(h) {
   const ws = h.workers || [];
   const managed = ws.filter((w) => w.kind === 'managed');
   const owners = ws.filter((w) => w.kind !== 'managed');
-  const head = el('div', { class: 'row' }, el('h2', {}, h.name), h.reachable ? null : el('span', { class: 'warn-text' }, 'stale'));
+  const head = el('div', { class: 'row' }, el('h2', {}, h.name),
+    h.label && h.label !== h.name ? el('span', { class: 'muted host-label' }, h.label) : null,
+    h['local'] ? el('span', { class: 'chip host-local' }, 'this host') : null,
+    h.observe ? el('span', { class: 'chip host-observe' }, 'observe only') : null,
+    h.reachable ? null : el('span', { class: 'warn-text' }, 'stale'));
   const projects = h.projects || [];
-  const body = [...hostLoad(h), el('p', { class: 'muted' }, projects.length ? 'Projects: ' + projects.join(', ') : 'No project is placed on this host.')];
+  const body = [...hostLoad(h), el('p', { class: 'muted' }, projects.length ? 'Projects: ' + projects.join(', ') : h.observe ? 'Observed only: no worker is placed on this host.' : 'No project is placed on this host.')];
   if (!h.reachable) {
     body.push(el('p', { class: 'warn-text' }, 'Warning: ' + (h.warning || 'not reachable')),
       el('p', { class: 'muted' }, 'Last seen: ' + (h.last_seen ? absTime(h.last_seen) : 'never')));

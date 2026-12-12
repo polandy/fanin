@@ -47,6 +47,7 @@ type fakeNotifier struct {
 }
 
 func (f *fakeNotifier) Notify(_ context.Context, n notify.Note) error {
+	offLoop("Notifier.Notify")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.notes = append(f.notes, n)
@@ -71,15 +72,100 @@ type fakeForge struct {
 	filesRead int
 	patches   []forge.FilePatch
 	reads     int
+	// byNum answers a read of its PR numbers before the queue, so several PR tasks hold distinct PRs.
+	byNum map[int]forge.PR
+	// contents are the repo files File answers; a missing one is forge.ErrNotFound.
+	contents map[string]string
+	// scopes are the token scopes TokenScopes answers; the zero value is a token that reports none.
+	scopes forge.TokenScopeInfo
+	// runs is the workflow run state Runs answers for every head.
+	runs forge.RunState
+	// behind is how many base commits BaseAhead says every head lacks.
+	behind int
+	// holdOn, when set, holds the first read whose answer it matches: held is signalled, then hold is awaited.
+	holdOn func(forge.PR) bool
+	held   chan struct{}
+	hold   chan struct{}
+}
+
+// holdRead holds the first later read that answers a PR match accepts; the read signals held and returns on release.
+func (f *fakeForge) holdRead(match func(forge.PR) bool) (held <-chan struct{}, release func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.holdOn, f.held, f.hold = match, make(chan struct{}, 1), make(chan struct{})
+	return f.held, func() { close(f.hold) }
+}
+
+func (f *fakeForge) Runs(context.Context, string, string) (forge.RunState, error) {
+	offLoop("Forge.Runs")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.runs, nil
+}
+
+func (f *fakeForge) BaseAhead(context.Context, string, string, string) (forge.BaseDiff, error) {
+	offLoop("Forge.BaseAhead")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return forge.BaseDiff{Commits: f.behind}, nil
+}
+
+func (f *fakeForge) UpdateBranch(context.Context, string, int, string) error {
+	offLoop("Forge.UpdateBranch")
+	return nil
+}
+
+// setRuns answers every later Runs read with st.
+func (f *fakeForge) setRuns(st forge.RunState) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.runs = st
+}
+
+func (f *fakeForge) TokenScopes(context.Context) (forge.TokenScopeInfo, error) {
+	offLoop("Forge.TokenScopes")
+	return f.scopes, nil
 }
 
 func (f *fakeForge) Patches(context.Context, string, int) ([]forge.FilePatch, error) {
+	offLoop("Forge.Patches")
 	return f.patches, nil
 }
 
-func (f *fakeForge) PR(context.Context, string, int) (forge.PR, error) {
+func (f *fakeForge) File(_ context.Context, _, _, p string) ([]byte, error) {
+	offLoop("Forge.File")
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	body, ok := f.contents[p]
+	if !ok {
+		return nil, forge.ErrNotFound
+	}
+	return []byte(body), nil
+}
+
+func (f *fakeForge) PR(_ context.Context, _ string, n int) (forge.PR, error) {
+	offLoop("Forge.PR")
+	pr, err := f.nextPR(n)
+	f.mu.Lock()
+	match := f.holdOn != nil && f.holdOn(pr)
+	held, hold := f.held, f.hold
+	if match {
+		f.holdOn = nil
+	}
+	f.mu.Unlock()
+	if match {
+		held <- struct{}{}
+		<-hold
+	}
+	return pr, err
+}
+
+func (f *fakeForge) nextPR(n int) (forge.PR, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if pr, ok := f.byNum[n]; ok {
+		return pr, nil
+	}
 	i := min(f.reads, max(len(f.prs), len(f.errs))-1)
 	f.reads++
 	var pr forge.PR
@@ -94,6 +180,7 @@ func (f *fakeForge) PR(context.Context, string, int) (forge.PR, error) {
 }
 
 func (f *fakeForge) Files(context.Context, string, int) ([]string, error) {
+	offLoop("Forge.Files")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.filesRead++
@@ -108,6 +195,16 @@ func (f *fakeForge) answer(prs ...forge.PR) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.prs, f.errs, f.reads = prs, nil, 0
+}
+
+// answerFor answers every later read of PR pr.Number with pr.
+func (f *fakeForge) answerFor(pr forge.PR) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.byNum == nil {
+		f.byNum = map[int]forge.PR{}
+	}
+	f.byNum[pr.Number] = pr
 }
 
 func (f *fakeForge) prReads() int {
@@ -125,9 +222,14 @@ type fakeGates struct {
 	required []string
 	// guard are the gate's quality.guard_paths.
 	guard []string
+	// ownerList is the gate's gate.owner_paths_file.
+	ownerList string
+	// verifyRequired is the gate's VerifyRequired.
+	verifyRequired bool
 }
 
 func (f *fakeGates) For(_ context.Context, _ config.Project, pr int) (gate.Reader, gate.Target, error) {
+	offLoop("Gates.For")
 	if f.err != nil {
 		return nil, gate.Target{}, f.err
 	}
@@ -136,7 +238,7 @@ func (f *fakeGates) For(_ context.Context, _ config.Project, pr int) (gate.Reade
 		kind = forge.KindGitHub
 	}
 	return f.forge, gate.Target{Kind: kind, Repo: repoAlpha, Number: pr, Base: baseMain, Required: f.required,
-		GuardPaths: f.guard}, nil
+		GuardPaths: f.guard, OwnerPathsFile: f.ownerList, VerifyRequired: f.verifyRequired}, nil
 }
 
 // greenPR is an open, mergeable PR whose CI and review passed.
@@ -199,11 +301,6 @@ func TestAnalysisResults(t *testing.T) {
 		res    model.Result
 		detail string
 	}{
-		{"FP-3_issue_closes_the_pane_and_ends_done_analysis_needs_owner_with_url",
-			model.Result{Kind: model.ResultIssue, Issue: issueNum, IssueURL: issueURL},
-			AnalysisIssueDetail + issueURL},
-		{"FP-3_issue_without_url_ends_done_with_the_issue_number",
-			model.Result{Kind: model.ResultIssue, Issue: issueNum}, AnalysisIssueDetail + "#7"},
 		{"FP-3_nothing_closes_the_pane_and_ends_idle",
 			model.Result{Kind: model.ResultNothing, Text: textNoTodo}, IdleDetail + textNoTodo},
 	}
@@ -300,7 +397,7 @@ func TestAnalysisResults(t *testing.T) {
 		h.start()
 		run := h.startAnalysis("a1")
 		h.fault("tasks", "UPDATE")
-		h.report(run, model.Result{Kind: model.ResultIssue, Issue: issueNum, IssueURL: issueURL})
+		h.report(run, model.Result{Kind: model.ResultNothing, Text: textNoTodo})
 		h.until(h.logged(stepFailed))
 		if got := h.task("a1").State; got != model.TaskRunning {
 			t.Errorf("task state after the fault = %s, want %s", got, model.TaskRunning)
@@ -321,7 +418,7 @@ func TestAnalysisResults(t *testing.T) {
 func gateConfig() config.Config {
 	cfg := testConfig()
 	cfg.Projects[0].Gate = config.Gate{GitHub: config.GitHubGate{WatchTimeout: config.Duration(30 * time.Minute),
-		MaxWaits: 1, MaxWatchFailures: 1}}
+		MaxWaits: 1}}
 	return cfg
 }
 
@@ -404,7 +501,7 @@ func TestAnalysisPR(t *testing.T) {
 
 	t.Run("GH-11_an_unreachable_forge_is_an_error_never_a_verdict", func(t *testing.T) {
 		h := newHarness(t, testConfig())
-		h.gates = &fakeGates{forge: &fakeForge{errs: []error{forge.ErrNetwork}}}
+		h.gates = &fakeGates{forge: &fakeForge{errs: []error{forge.ErrUnreadable}}}
 		h.start()
 		run := h.startAnalysis("a1")
 		h.report(run, model.Result{Kind: model.ResultDonePR, PR: prNumber})

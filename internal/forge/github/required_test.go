@@ -3,6 +3,7 @@ package github_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -62,6 +63,47 @@ func TestRequiredChecks(t *testing.T) {
 		r.Expect(mergeArgv, testutil.Reply{ExitCode: 1, Stderr: "X Pull request is not mergeable: the base branch policy prohibits the merge"})
 		if err := c.SquashMerge(context.Background(), squash); !errors.Is(err, forge.ErrMergePolicy) {
 			t.Errorf("err = %v, want ErrMergePolicy", err)
+		}
+	})
+}
+
+// see SCENARIOS GH-55
+func TestRequiredChecksInterrupted(t *testing.T) {
+	t.Run("GH-55_a_read_cancelled_by_shutdown_is_the_contexts_error", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(rulesArgv, testutil.Reply{Hang: true})
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error, 1)
+		go func() { _, err := c.RequiredChecks(ctx, repo, baseBranch); done <- err }()
+		<-r.Hung()
+		cancel()
+		err := <-done
+		if !errors.Is(err, context.Canceled) || errors.Is(err, forge.ErrAuth) || strings.Contains(err.Error(), "gh auth") {
+			t.Errorf("err = %v, want context.Canceled without an auth hint", err)
+		}
+	})
+	t.Run("GH-55_a_signal_killed_gh_is_transient_without_an_auth_hint", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(rulesArgv, testutil.Reply{ExitCode: -1})
+		_, err := c.RequiredChecks(context.Background(), repo, baseBranch)
+		if !forge.Transient(err) || strings.Contains(err.Error(), "gh auth") {
+			t.Errorf("err = %v, want a transient error without an auth hint", err)
+		}
+	})
+	t.Run("GH-55_an_unclassified_failure_has_no_auth_hint", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(rulesArgv, testutil.Reply{ExitCode: 1, Stderr: "gh: something odd"})
+		_, err := c.RequiredChecks(context.Background(), repo, baseBranch)
+		if err == nil || strings.Contains(err.Error(), "gh auth") {
+			t.Errorf("err = %v, want an error without an auth hint", err)
+		}
+	})
+	t.Run("GH-55_an_auth_failure_keeps_the_auth_hint", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(rulesArgv, testutil.Reply{ExitCode: 1, Stderr: "gh: Bad credentials (HTTP 401)"})
+		_, err := c.RequiredChecks(context.Background(), repo, baseBranch)
+		if !errors.Is(err, forge.ErrAuth) || !strings.Contains(err.Error(), "gh auth status") {
+			t.Errorf("err = %v, want ErrAuth with the auth hint", err)
 		}
 	})
 }

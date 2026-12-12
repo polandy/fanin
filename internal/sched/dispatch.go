@@ -4,11 +4,11 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
-	"errors"
 	"fmt"
 	"slices"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/hygiene"
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/pick"
@@ -70,8 +70,8 @@ func (s *Scheduler) fill(ctx context.Context, p config.Project) error {
 	return nil
 }
 
-// nextTask returns the first unblocked ready task: high, then open PR, then milestone work (MS-4), then owner, then
-// one that overlaps no active PR, then oldest (CH-6, CH-7, CH-25). A task
+// nextTask returns the first unblocked ready task: high, normal, then low, then open PR, then milestone work (MS-4),
+// then owner, then one that overlaps no active PR, then the owner's rank, then task ID (CH-6, CH-7, CH-25, CH-42). A task
 // the PR limits refuse waits; the fix lane and a continued PR pass them (CH-8).
 func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
 	ready, err := s.d.Store.Ready(ctx, p.Name)
@@ -86,16 +86,22 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 	if err != nil {
 		return model.Task{}, false, err
 	}
+	laneBusy, err := s.laneBusyCheck(ctx, p, fixes)
+	if err != nil {
+		return model.Task{}, false, err
+	}
+	backoff, err := s.backingOff(ctx, p.Name)
+	if err != nil {
+		return model.Task{}, false, err
+	}
 	overlap := s.overlapping(ctx, p, ready, open, fixes)
 	slices.SortStableFunc(ready, func(a, b model.Task) int {
-		return cmp.Or(boolOrder(b.Priority == model.PriorityHigh)-boolOrder(a.Priority == model.PriorityHigh),
-			boolOrder(b.PR != 0)-boolOrder(a.PR != 0), boolOrder(b.Milestone != "")-boolOrder(a.Milestone != ""),
-			boolOrder(b.OwnerTask)-boolOrder(a.OwnerTask),
-			boolOrder(overlap[a.ID])-boolOrder(overlap[b.ID]), laneOrder(a, b))
+		return cmp.Or(model.CompareHead(a, b), boolOrder(overlap[a.ID])-boolOrder(overlap[b.ID]), model.CompareLane(a, b),
+			model.CompareRank(a, b))
 	})
 	var ceiling model.TaskID
 	for _, t := range ready {
-		if _, ok := s.picking[t.ID]; ok {
+		if _, ok := s.picking[t.ID]; ok || backoff[t.ID] {
 			continue
 		}
 		if adm := model.Admit(t, open, limits(p), fixes[t.ID]); !adm.Admit {
@@ -105,7 +111,7 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 			continue
 		}
 		if fixes[t.ID] {
-			busy, err := s.fixLaneBusy(ctx, p, fixes, t.ID)
+			busy, err := laneBusy(ctx, t.ID)
 			if err != nil {
 				return model.Task{}, false, err
 			}
@@ -113,7 +119,7 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 				continue
 			}
 		}
-		_, held, err := s.d.Store.DispatchHold(ctx, p.Name, t.ID)
+		_, held, err := s.dispatchHold(ctx, p, t)
 		if err != nil {
 			return model.Task{}, false, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
 		}
@@ -122,13 +128,6 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 		}
 	}
 	return model.Task{}, false, s.watchParked(ctx, p, open, ceiling, true)
-}
-
-func boolOrder(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 // begin runs a plan task's planner (PL-3), spawns an owner task at once, and runs the picker first for any other
@@ -197,7 +196,7 @@ func (s *Scheduler) picked(ctx context.Context, p config.Project, id model.TaskI
 	if task.State != model.TaskQueued {
 		return
 	}
-	if h, held, err := s.d.Store.DispatchHold(ctx, p.Name, id); err != nil {
+	if h, held, err := s.dispatchHold(ctx, p, task); err != nil {
 		s.fail(ctx, fmt.Errorf("sched: read the holds of %s before a spawn: %w", p.Name, err))
 		return
 	} else if held {
@@ -262,10 +261,18 @@ func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.T
 		s.end(ctx, task, err.Error(), true)
 		return nil //nolint:nilerr // a refused task is ended failed, not a failed step
 	}
+	s.beforeSpawn(task.ID)
 	var run model.Run
+	var superseded []model.Run
 	paused := false
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		if err := unedited(ctx, tx, task); err != nil {
+			return err
+		}
 		if paused, err = tx.ConsumePause(ctx, p.Name); err != nil || paused {
+			return err
+		}
+		if superseded, err = endLiveRuns(ctx, tx, task.ID); err != nil {
 			return err
 		}
 		n, err := nextRunNumber(ctx, tx, task.ID)
@@ -285,6 +292,9 @@ func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.T
 		}
 		return tx.CreateRun(ctx, run)
 	})
+	if editedSinceRead(ctx, log, err) {
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("sched: spawn task %s: %w", task.ID, err)
 	}
@@ -293,6 +303,7 @@ func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.T
 		log.InfoContext(ctx, "sched: paused before the next worker")
 		return nil
 	}
+	s.closeSuperseded(ctx, p, superseded)
 	s.launch(ctx, p, task, run, spec)
 	return nil
 }
@@ -331,7 +342,7 @@ func (s *Scheduler) spec(p config.Project, task model.Task, hint, picked, handov
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}
 	vars := prompt.Vars{Repo: p.Path, Base: p.Base, Hint: hint, Worktree: spec.Worktree, Branch: spec.Branch, PR: task.PR,
-		Instructions: rules, Handover: handover, NonRoutine: faninmcp.NonRoutineText()}
+		Instructions: rules, PRRules: hygiene.Describe(p), Handover: handover, NonRoutine: faninmcp.NonRoutineText()}
 	if p.Quality != nil {
 		vars.Mirror = p.Quality.Mirror
 	}
@@ -385,16 +396,4 @@ func promptName(kind string, shape model.Shape, forge string) prompt.Name {
 // RunID is the ID of the task's run number n.
 func RunID(task model.TaskID, n int) model.RunID {
 	return model.RunID(fmt.Sprintf("%s-run-%d", task, n))
-}
-
-// nextRunNumber is one past the task's latest run, so a failed run's number is never reused (SP-8).
-func nextRunNumber(ctx context.Context, tx *store.Tx, task model.TaskID) (int, error) {
-	latest, err := tx.LatestRun(ctx, task)
-	if errors.Is(err, store.ErrNotFound) {
-		return 1, nil
-	}
-	if err != nil {
-		return 0, err
-	}
-	return latest.Number + 1, nil
 }

@@ -208,6 +208,9 @@ func (o *observation) idle(ctx context.Context, text string) error {
 	if kind != screen.FooterNone && o.phase != phaseIdle && (o.phase != phaseBG || now.Sub(o.since) < bgHold) {
 		if o.move(ctx, phaseBG, text) {
 			o.emit(ctx, runtime.RunEvent{Type: runtime.RunEventBackground})
+		} else if fp := screen.Fingerprint(text); fp != o.fp {
+			o.fp, o.changed = fp, now
+			o.emit(ctx, runtime.RunEvent{Type: runtime.RunEventBackground, Grew: true})
 		} else if kind == screen.FooterShell {
 			o.stall(ctx, text, o.r.cfg.BGShellWindow, runtime.StallBGShell)
 		}
@@ -230,7 +233,7 @@ func (o *observation) unsent(ctx context.Context, text string) (bool, error) {
 		return false, nil
 	}
 	now := o.r.clock.Now()
-	if !screen.UnsentInput(text) {
+	if !screen.Unsent(text, o.r.lastSent(o.h)) {
 		if o.enters > 0 && now.Sub(o.entered) < o.r.cfg.SubmitGrace {
 			return true, nil
 		}
@@ -247,7 +250,7 @@ func (o *observation) unsent(ctx context.Context, text string) (bool, error) {
 		o.stuck = true
 		o.move(ctx, phaseIdle, text)
 		o.emit(ctx, runtime.RunEvent{Type: runtime.RunEventStalled, Reason: runtime.StallUnsentInput,
-			LastWords: screen.LastWords(text), Tail: text})
+			LastWords: screen.LastWords(text), Tail: text, Unsent: true})
 	}
 	return true, nil
 }

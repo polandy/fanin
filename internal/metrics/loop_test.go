@@ -29,6 +29,7 @@ func TestStallMetrics(t *testing.T) {
 		for _, want := range []string{
 			`fanin_tasks_without_driver 0`,
 			`fanin_nudges_avoided_total 0`,
+			`fanin_reconcile_deferrals_total 0`,
 			`fanin_oldest_gate_episode_seconds 0`,
 			`fanin_reconcile_repairs_total{project=""} 0`,
 			`fanin_late_reports_total{project=""} 0`,

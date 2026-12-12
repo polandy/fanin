@@ -47,6 +47,8 @@ var rootSchemas = map[string]string{
 const (
 	ruleFileKnown = "file-known"
 	ruleHostKnown = "host-known"
+	// ruleHostObserve is a project pinned to an observe-only host.
+	ruleHostObserve = "host-observe-only"
 	// ruleInstructionsSize is the rule a project's instructions text over MaxInstructionsBytes breaks.
 	ruleInstructionsSize = "instructions-size"
 	// ruleInstructionsBoth is the rule a project with instructions and instructions_file breaks.
@@ -61,9 +63,15 @@ const (
 	ruleModelOptIn  = "model-opt-in"
 	ruleRetired     = "retired-key"
 	ruleRegexp      = "regexp-compiles"
-	ruleGlob        = "glob-valid"
+	// keyFormalVerify holds a project's formal verification block, whose defaults come from the schema.
+	keyFormalVerify = "formal_verify"
+	// ruleTrailerKey is a commit_trailers entry that is no trailer token or repeats an earlier one.
+	ruleTrailerKey = "trailer-key"
+	ruleGlob       = "glob-valid"
 	// ruleVerifyHost is a verify_run.host that is not the local host.
 	ruleVerifyHost = "verify-host-local"
+	// rulePreGoHost is a pre_go_check_host or pre_go_check_timeout without a pre_go_check.
+	rulePreGoHost = "pre-go-host-needs-check"
 	// ruleAllowRule is a permissions.allow entry that is no valid, non-blanket rule.
 	ruleAllowRule = "allow-rule"
 	// ruleProxyCIDR is a trusted_proxy cidr that does not parse or trusts every address.
@@ -221,11 +229,13 @@ type faninFile struct {
 	Store         string         `yaml:"store"`
 	Log           Log            `yaml:"log"`
 	OwnerTokenEnv string         `yaml:"owner_token_env"`
+	QueueTokenEnv string         `yaml:"queue_token_env"`
 	Notify        Notify         `yaml:"notify"`
 	Redaction     Redaction      `yaml:"redaction"`
 	Models        Models         `yaml:"models"`
 	Prices        []Price        `yaml:"prices"`
 	Stats         Stats          `yaml:"stats"`
+	Metrics       Metrics        `yaml:"metrics"`
 	Defaults      map[string]any `yaml:"defaults"`
 	TrustedProxy  *TrustedProxy  `yaml:"trusted_proxy"`
 	OIDC          *OIDC          `yaml:"oidc"`
@@ -233,11 +243,15 @@ type faninFile struct {
 	// TelemetryRetention zero means model.DefaultTelemetryRetention.
 	TelemetryRetention Duration    `yaml:"telemetry_retention"`
 	SelfDeploy         *SelfDeploy `yaml:"self_deploy"`
+	EventRate          EventRate   `yaml:"event_rate"`
+	StoreBudget        StoreBudget `yaml:"store_budget"`
+	API                API         `yaml:"api"`
 }
 
 type hostsFile struct {
 	Hosts map[string]struct {
 		Address string `yaml:"address"`
+		Observe bool   `yaml:"observe"`
 	} `yaml:"hosts"`
 }
 
@@ -256,10 +270,17 @@ func (t tree) build() (Config, error) {
 	if err := decodeStrict(t.path(fileFanin), t.root[fileFanin].m, &f); err != nil {
 		return Config{}, err
 	}
-	cfg := Config{Dir: t.dir, lines: t.keyLines(), Listen: f.Listen, Store: f.Store, Log: f.Log, OwnerTokenEnv: f.OwnerTokenEnv, Notify: f.Notify, Redaction: f.Redaction,
-		Models: f.Models, Prices: f.Prices, Stats: f.Stats, TrustedProxy: f.TrustedProxy, OIDC: f.OIDC,
+	cfg := Config{Dir: t.dir, lines: t.keyLines(), Listen: f.Listen, Store: f.Store, Log: f.Log, OwnerTokenEnv: f.OwnerTokenEnv, QueueTokenEnv: f.QueueTokenEnv, Notify: f.Notify, Redaction: f.Redaction,
+		Models: f.Models, Prices: f.Prices, Stats: f.Stats, Metrics: f.Metrics, TrustedProxy: f.TrustedProxy, OIDC: f.OIDC,
 		TelemetryRetention: cmp.Or(f.TelemetryRetention, Duration(model.DefaultTelemetryRetention)),
-		Hosts:              map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
+		EventRate: EventRate{MaxPerType: cmp.Or(f.EventRate.MaxPerType, DefaultEventRateMax),
+			Window: cmp.Or(f.EventRate.Window, Duration(DefaultEventRateWindow))},
+		StoreBudget: StoreBudget{SizeMB: cmp.Or(f.StoreBudget.SizeMB, DefaultStoreSizeMB),
+			WALMB:          cmp.Or(f.StoreBudget.WALMB, DefaultStoreWALMB),
+			GrowthPerDayMB: cmp.Or(f.StoreBudget.GrowthPerDayMB, DefaultStoreGrowthDayMB)},
+		API: API{MaxStreams: cmp.Or(f.API.MaxStreams, DefaultAPIMaxStreams),
+			StreamWriteTimeout: cmp.Or(f.API.StreamWriteTimeout, Duration(DefaultAPIStreamWriteTimeout))},
+		Hosts: map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
 	for i := range cfg.Prices {
 		cfg.Prices[i].From = strings.TrimSuffix(cfg.Prices[i].From, yamlMidnight)
 	}
@@ -297,7 +318,7 @@ func (t tree) build() (Config, error) {
 		}
 	}
 	for name, h := range hosts.Hosts {
-		cfg.Hosts[name] = Host{Name: name, Address: h.Address}
+		cfg.Hosts[name] = Host{Name: name, Address: h.Address, Observe: h.Observe}
 	}
 	maps.Copy(cfg.Forges, forges.Forges)
 	maps.Copy(cfg.WorkerKinds, kinds.Kinds)
@@ -313,6 +334,12 @@ func (t tree) build() (Config, error) {
 			return Config{}, err
 		}
 		if m, err = withVerifyRunDefaults(m); err != nil {
+			return Config{}, err
+		}
+		if m, err = withFormalVerifyDefaults(m); err != nil {
+			return Config{}, err
+		}
+		if m, err = withExploreDefaults(m); err != nil {
 			return Config{}, err
 		}
 		if m, err = withQualityDefaults(m); err != nil {

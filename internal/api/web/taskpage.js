@@ -1,8 +1,11 @@
 import { Pipeline, stateColor, stateLabel } from './pipeline.js';
 import { pipeNow, pipeStages, pipeTasks, setPipeTasks } from './pipeline-drawer.js';
 import { renderNeeds } from './pipeline-review.js';
+import { evidencePanel, evidenceRead, verifyStageState } from './evidence.js';
+import { verifyBlock, verifyRead } from './verifytask.js';
 import { API, EVENT_TYPES, RETRY_MS, defaultView, el, needSignIn, newestQuestion, snap, snapIndex, streamStatus, taskLink } from './app.js';
 import { captureState, restoreState } from './shell.js';
+import { editHistory, editPanel } from './taskedit.js';
 // The task page (docs/dev/spec/ui.md "Task page"): one task from GET /api/v1/tasks/{id}, open or done. On a phone a row
 // opens it as the route #task/<id>; the desktop keeps the side panel.
 
@@ -142,7 +145,16 @@ function tpBack(ev) {
   history.back();
 }
 
-function tpBody(d) {
+// tpBody is the page of task read d; ev is its evidence read, {list} or {error}.
+// tpIntakeWarnings lists the thin-task findings intake recorded for the task (IN-18).
+function tpIntakeWarnings(t) {
+  const ws = t.warnings || [];
+  if (!ws.length) return null;
+  return el('section', { class: 'card tp-intake warn-text', role: 'status' }, el('strong', {}, 'Intake warnings'),
+    el('ul', {}, ws.map((w) => el('li', { 'data-code': w.code }, w.message))));
+}
+
+function tpBody(d, ev, vf) {
   const open = snapIndex().taskById.get(d.task.id);
   if (open) setPipeTasks(Pipeline.layout(snap).byId);
   const t = open || d.task;
@@ -150,12 +162,19 @@ function tpBody(d) {
     el('section', { class: 'card tp-head' },
       el('div', { class: 'row' }, tpPill(t, !!open), el('strong', {}, t.project), el('span', { class: 'tid' }, t.id + (t.revision ? TP_SEP + 'rev ' + t.revision : ''))),
       el('h2', { class: 'tp-title', tabindex: '-1' }, d.task.title || t.id),
-      el('p', { class: 'tp-meta muted' }, ...tpJoin([t.shape, t.model, t.branch, t.pr ? tpPRLink(t, t.pr) : null]))),
-    open ? pipeStages(t) : null,
+      el('p', { class: 'tp-meta muted' }, ...tpJoin([t.shape, t.model, t.branch, t.pr ? tpPRLink(t, t.pr) : null,
+      d.task.result_url ? el('a', { href: d.task.result_url, target: '_blank', rel: 'noopener' }, 'Result') : null,
+      ...(d.task.attachments || []).map((a) => el('a', { href: a.url, target: '_blank', rel: 'noopener' }, a.name))]))),
+    open ? pipeStages(t, verifyStageState(ev)) : null,
     tpNow(d, open),
+    tpIntakeWarnings(d.task),
+    editPanel(d, () => tpLoad(document.getElementById('taskpage'), d.task.id)),
     ...tpActivity(d),
+    verifyBlock(vf),
+    evidencePanel(ev),
     el('details', { class: 'tp-prompt' }, el('summary', {}, 'Task text'), el('div', { class: 'tp-text' }, d.task.prompt)),
-    ...tpRuns(d)];
+    editHistory(d),
+    ...tpRuns(d)].filter((n) => n != null);
 }
 
 // tpPaint fills the page from the last read; a half-typed answer lives in the draft store.
@@ -164,7 +183,7 @@ function tpPaint(root, id) {
   if (!e) root.replaceChildren(el('p', { class: 'muted' }, 'Loading the task…'));
   else if (e.missing) root.replaceChildren(el('p', { class: 'tp-missing' }, 'unknown task id: ' + id + '. The id is wrong, or the task never existed.'));
   else if (e.error) root.replaceChildren(el('p', { class: 'tp-missing qerr', role: 'alert' }, 'The task could not be read: ' + e.error));
-  else root.replaceChildren(...tpBody(e.detail));
+  else root.replaceChildren(...tpBody(e.detail, e.evidence, e.verify));
   if (e) root.setAttribute('data-ready', '');
   renderNeeds();
   tpFocusHead();
@@ -195,6 +214,7 @@ async function tpLoad(root, id) {
     if (resp.status === 404) entry = { id, missing: true };
     else if (!resp.ok) entry = { id, error: resp.status + ' ' + resp.statusText };
     else entry = { id, detail: await resp.json() };
+    if (entry.detail) [entry.evidence, entry.verify] = await Promise.all([evidenceRead(id), verifyRead(id)]);
   } catch (e) {
     entry = { id, error: e.message };
   }
@@ -233,7 +253,7 @@ export function tpScroll(r) {
 }
 
 // Events that change a run or a question: the task is read again, others are appended.
-const TP_RELOAD_TYPES = ['run_started', 'run_state', 'result_reported', 'question_asked', 'question_answered', 'task_state'];
+const TP_RELOAD_TYPES = ['run_started', 'run_state', 'result_reported', 'question_asked', 'question_answered', 'task_state', 'task_edited'];
 let tpStream = null;
 let tpStreamId = '';
 let tpStreamFailures = 0;

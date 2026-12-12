@@ -173,6 +173,8 @@ type renderSetup struct {
 	s   *setup
 	dir string
 	wt  string
+	// parents is set when the review asks for the head's parents, as one without a render check does.
+	parents bool
 	// onAdd runs when git adds the worktree, as the checkout of the head fills it.
 	onAdd func()
 }
@@ -204,6 +206,9 @@ func newRenderSetup(t *testing.T, comments ...[]forge.Comment) *renderSetup {
 // script queues fetch, worktree, the claude replies and the removal; a render check never asks for the parents.
 func (r *renderSetup) script(claude ...testutil.Reply) {
 	r.rr.Expect([]string{gitBin, "-C", r.dir, gitFetch, "-q", gitRemote, headBranch}, testutil.Reply{})
+	if r.parents {
+		r.rr.Expect([]string{gitBin, "-C", r.dir, "rev-list", "--parents", "-n", "1", headSHA}, ownCommit)
+	}
 	r.rr.Expect([]string{gitBin, "-C", r.dir, gitWorktree, "add", "-q", "--detach", r.wt, headSHA}, testutil.Reply{})
 	for _, c := range claude {
 		r.rr.Expect(claudeArgv, c)

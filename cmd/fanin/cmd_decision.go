@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/cli"
@@ -16,9 +17,11 @@ const (
 	decisionList      = "list"
 	decisionConfirm   = "confirm"
 	decisionOverturn  = "overturn"
-	decisionUsage     = "decision needs an action: fanin decision list [--open] | fanin decision confirm <id> | fanin decision overturn <id> --text TEXT"
+	decisionUsage     = "decision needs an action: fanin decision list [--open] | fanin decision confirm <id> | fanin decision confirm --all [--project P] | fanin decision overturn <id> --text TEXT"
 	decisionNoChosen  = "?"
 	decisionListEmpty = "no worker decisions"
+	// decisionNoneOpen is what confirm --all says when nothing is open for the project.
+	decisionNoneOpen = "no open decisions to confirm"
 	// decisionImportant marks a decision the worker flagged for the owner's review first.
 	decisionImportant = "IMPORTANT"
 )
@@ -26,7 +29,7 @@ const (
 func init() {
 	register(Command{
 		Name:    decisionCmd,
-		Summary: "review the routine decisions workers took: decision list [--open] | decision confirm <id> | decision overturn <id> --text TEXT",
+		Summary: "review the routine decisions workers took: decision list [--open] | decision confirm <id|--all [--project P]> | decision overturn <id> --text TEXT",
 		Run:     runDecision,
 	})
 }
@@ -39,8 +42,11 @@ func runDecision(ctx context.Context, g Globals, out cli.Output, args []string) 
 	case decisionList:
 		return runDecisionList(ctx, g, out, args[1:])
 	case decisionConfirm:
+		if len(args) > 1 && strings.HasPrefix(args[1], "-") {
+			return runDecisionConfirmAll(ctx, g, out, args[1:])
+		}
 		if len(args) != 2 {
-			return cli.Usagef("decision confirm needs exactly one decision: %s", decisionUsage)
+			return cli.Usagef("decision confirm needs exactly one decision or --all: %s", decisionUsage)
 		}
 		c, err := daemonClient(g, "decision confirm")
 		if err != nil {
@@ -128,5 +134,54 @@ func runDecisionOverturn(ctx context.Context, g Globals, out cli.Output, args []
 		return fmt.Errorf("decision overturn %s: %w", id, err)
 	}
 	out.Println(id + ": " + ack.Detail)
+	return nil
+}
+
+// runDecisionConfirmAll confirms the open decisions of the project (every project without --project): it reads the
+// open list once and sends exactly those ids, so a decision recorded meanwhile stays open. A failed item exits 1.
+func runDecisionConfirmAll(ctx context.Context, g Globals, out cli.Output, args []string) error {
+	fs := flag.NewFlagSet("decision confirm", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	all := fs.Bool("all", false, "confirm every open decision")
+	project := fs.String("project", "", "only the open decisions of this project")
+	if err := fs.Parse(args); err != nil {
+		return cli.Usagef("%v", err)
+	}
+	if fs.NArg() != 0 || !*all {
+		return cli.Usagef("decision confirm takes one decision, or --all [--project P]: %s", decisionUsage)
+	}
+	c, err := daemonClient(g, "decision confirm")
+	if err != nil {
+		return err
+	}
+	open, err := c.Decisions(ctx, true)
+	if err != nil {
+		return fmt.Errorf("decision confirm --all: %w", err)
+	}
+	var ids []string
+	for _, d := range open.Decisions {
+		if *project == "" || d.Project == *project {
+			ids = append(ids, d.ID)
+		}
+	}
+	if len(ids) == 0 {
+		out.Println(decisionNoneOpen)
+		return nil
+	}
+	res, err := c.ConfirmDecisions(ctx, ids)
+	if err != nil {
+		return fmt.Errorf("decision confirm --all: %w", err)
+	}
+	for _, r := range res.Results {
+		line := r.ID + ": " + r.Status
+		if r.Detail != "" {
+			line += ": " + r.Detail
+		}
+		out.Println(line)
+	}
+	out.Println(fmt.Sprintf("%d confirmed, %d already resolved, %d unknown, %d failed", res.Confirmed, res.Resolved, res.NotFound, res.Failed))
+	if res.Failed > 0 {
+		return fmt.Errorf("decision confirm --all: %d of %d decisions failed; run it again to confirm the rest", res.Failed, len(ids))
+	}
 	return nil
 }

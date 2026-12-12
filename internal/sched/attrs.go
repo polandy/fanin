@@ -14,20 +14,23 @@ var ErrNoNudgeKind = errors.New("sched: nudge without an event kind")
 
 // nudgeKinds is the kind each shipped nudge carries in the attrs of its worker_nudged event (SCENARIOS EA-6).
 var nudgeKinds = map[prompt.Name]model.NudgeKind{
-	prompt.NudgeContinue:  model.NudgeKindContinue,
-	prompt.NudgeSecure:    model.NudgeKindSecure,
-	prompt.NudgeSecurePR:  model.NudgeKindSecure,
-	prompt.NudgeSecured:   model.NudgeKindSecure,
-	prompt.NudgeStall:     model.NudgeKindStall,
-	prompt.NudgeRegate:    model.NudgeKindRegate,
-	prompt.NudgeCIFixed:   model.NudgeKindCIFixed,
-	prompt.NudgeFix:       model.NudgeKindFix,
-	prompt.NudgeReview:    model.NudgeKindReview,
-	prompt.NudgeConflict:  model.NudgeKindConflict,
-	prompt.NudgePushed:    model.NudgeKindPushed,
-	prompt.NudgeLate:      model.NudgeKindLate,
-	prompt.NudgeVerifyRed: model.NudgeKindVerifyRed,
-	prompt.NudgeClash:     model.NudgeKindClash,
+	prompt.NudgeContinue:     model.NudgeKindContinue,
+	prompt.NudgeSecure:       model.NudgeKindSecure,
+	prompt.NudgeSecurePR:     model.NudgeKindSecure,
+	prompt.NudgeSecured:      model.NudgeKindSecure,
+	prompt.NudgeStall:        model.NudgeKindStall,
+	prompt.NudgeRegate:       model.NudgeKindRegate,
+	prompt.NudgeCIFixed:      model.NudgeKindCIFixed,
+	prompt.NudgeFix:          model.NudgeKindFix,
+	prompt.NudgeReview:       model.NudgeKindReview,
+	prompt.NudgeVerify:       model.NudgeKindVerify,
+	prompt.NudgeConflict:     model.NudgeKindConflict,
+	prompt.NudgePushed:       model.NudgeKindPushed,
+	prompt.NudgeLate:         model.NudgeKindLate,
+	prompt.NudgeVerifyRed:    model.NudgeKindVerifyRed,
+	prompt.NudgeClash:        model.NudgeKindClash,
+	prompt.NudgeScopeWidened: model.NudgeKindScope,
+	prompt.NudgeHygiene:      model.NudgeKindHygiene,
 }
 
 // nudgeKind is the kind of nudge name.
@@ -47,16 +50,20 @@ func gateReason(c gate.Cause) (model.GateReason, error) {
 	switch c {
 	case gate.CauseCI:
 		return model.ReasonCIRed, nil
-	case gate.CauseConflict:
+	case gate.CauseConflict, gate.CauseSeries:
 		return model.ReasonConflict, nil
 	case gate.CauseClosed:
 		return model.ReasonClosed, nil
-	case gate.CauseTimeout, gate.CauseUnposted:
+	case gate.CauseTimeout, gate.CauseUnposted, gate.CauseNeverStarted, gate.CauseOutage:
 		return model.ReasonChecksPending, nil
+	case gate.CauseBehind:
+		return model.ReasonBehind, nil
 	case gate.CauseReview, gate.CauseNoReview:
 		return model.ReasonReviewNotReady, nil
 	case gate.CauseOwner:
 		return model.ReasonGuardedPath, nil
+	case gate.CauseVerify, gate.CauseNoVerify:
+		return model.ReasonVerifyFailed, nil
 	}
 	return "", fmt.Errorf("%w: %q; add it to gateReason", ErrNoGateReason, c)
 }

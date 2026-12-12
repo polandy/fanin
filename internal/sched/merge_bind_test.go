@@ -163,5 +163,6 @@ func nociReady(t *testing.T) *mergeRig {
 		r.advance(time.Minute)
 	}
 	r.quiet()
+	r.noBackground()
 	return r
 }

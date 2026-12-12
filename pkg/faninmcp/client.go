@@ -9,8 +9,12 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
+	"time"
 )
 
 // maxErrorBody caps how much of an error answer the client reads.
@@ -18,6 +22,24 @@ const maxErrorBody = 64 << 10
 
 // ErrAnswer is a 2xx answer of the daemon the client cannot read.
 var ErrAnswer = errors.New("faninmcp: unreadable daemon answer")
+
+// ErrUnreachable is a daemon that refused or reset every connection for the whole retry window.
+var ErrUnreachable = errors.New("faninmcp: fanind unreachable")
+
+// The retry of a refused or reset connection: a restart of fanind, e.g. a self-deploy, is waited out.
+const (
+	// RetryBudget is the total wait before the client gives up on an unreachable daemon.
+	RetryBudget = 2 * time.Minute
+	// retryFirst is the first wait; it doubles up to retryMax.
+	retryFirst = time.Second
+	retryMax   = 15 * time.Second
+)
+
+// Timer times the retry waits; fanin's clock.Clock is one.
+type Timer interface {
+	// After returns a channel that receives once d has elapsed.
+	After(d time.Duration) <-chan time.Time
+}
 
 // ErrConfig is a client built without the daemon URL, run ID or run token.
 var ErrConfig = errors.New("faninmcp: incomplete client config")
@@ -49,6 +71,7 @@ type Client struct {
 	run   string
 	token string
 	http  *http.Client
+	timer Timer
 }
 
 // NewClient returns a client for run at baseURL (nil hc: http.DefaultClient); an empty argument is ErrConfig.
@@ -64,11 +87,44 @@ func NewClient(baseURL, run, token string, hc *http.Client) (*Client, error) {
 	return &Client{base: strings.TrimSuffix(baseURL, "/"), run: run, token: token, http: hc}, nil
 }
 
+// WithTimer turns the retry on, timed by t, and returns c; a client without a timer tries once.
+func (c *Client) WithTimer(t Timer) *Client {
+	c.timer = t
+	return c
+}
+
 // BaseURL returns the daemon URL the client calls.
 func (c *Client) BaseURL() string { return c.base }
 
-// Report sends the run's result.
+// ErrResultFile is a result file the worker named that cannot be read.
+var ErrResultFile = errors.New("faninmcp: unreadable result file")
+
+// Report sends the run's result; a file result is read from its path first.
 func (c *Client) Report(ctx context.Context, r Report) error {
+	if r.Kind == KindFile && r.Content == "" {
+		data, err := os.ReadFile(r.File)
+		if err != nil {
+			return fmt.Errorf("%w: %w; write the report to a .html or .md file and name its path in file",
+				ErrResultFile, err)
+		}
+		r.File, r.Content = filepath.Base(r.File), string(data)
+	}
+	if len(r.Attachments) > 0 {
+		as := make([]Attachment, len(r.Attachments))
+		for i, a := range r.Attachments {
+			if a.Content == nil {
+				data, err := os.ReadFile(a.File)
+				if err != nil {
+					return fmt.Errorf("%w: %w; name the path of an existing .html or image file in attachments",
+						ErrResultFile, err)
+				}
+				a.Content = data
+			}
+			a.File = filepath.Base(a.File)
+			as[i] = a
+		}
+		r.Attachments = as
+	}
 	return c.post(ctx, ReportPath(c.run), r, nil)
 }
 
@@ -127,15 +183,9 @@ func (c *Client) post(ctx context.Context, path string, body, out any) error {
 	if err != nil {
 		return fmt.Errorf("faninmcp: encode %s: %w", path, err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, bytes.NewReader(b))
+	resp, err := c.send(ctx, path, b)
 	if err != nil {
-		return fmt.Errorf("faninmcp: build POST %s: %w", path, err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+c.token)
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return fmt.Errorf("faninmcp: POST %s: %w", path, err)
+		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode/100 == 2 {
@@ -165,4 +215,38 @@ func (c *Client) post(ctx context.Context, path string, body, out any) error {
 	}
 	apiErr.Code, apiErr.Message = eb.Error.Code, eb.Error.Message
 	return apiErr
+}
+
+// send posts b, waiting out a refused or reset connection with a doubling backoff for RetryBudget.
+func (c *Client) send(ctx context.Context, path string, b []byte) (*http.Response, error) {
+	var waited time.Duration
+	wait := retryFirst
+	for {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+path, bytes.NewReader(b))
+		if err != nil {
+			return nil, fmt.Errorf("faninmcp: build POST %s: %w", path, err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+c.token)
+		resp, err := c.http.Do(req)
+		if err == nil {
+			return resp, nil
+		}
+		if c.timer == nil || !errors.Is(err, syscall.ECONNREFUSED) && !errors.Is(err, syscall.ECONNRESET) {
+			return nil, fmt.Errorf("faninmcp: POST %s: %w", path, err)
+		}
+		if waited >= RetryBudget {
+			return nil, fmt.Errorf("%w: %s refused or reset every connection for the whole %s window; fanind may be "+
+				"down or restarting for a deploy: retry later, or ask the owner if it stays down: %w",
+				ErrUnreachable, c.base, RetryBudget, err)
+		}
+		d := min(wait, RetryBudget-waited)
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("faninmcp: POST %s: %w (fanind at %s was unreachable: %w)", path, ctx.Err(), c.base, err)
+		case <-c.timer.After(d):
+		}
+		waited += d
+		wait = min(wait*2, retryMax)
+	}
 }

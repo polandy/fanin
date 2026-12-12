@@ -31,8 +31,8 @@ func TestParse(t *testing.T) {
 		wantJobs  []string
 	}{
 		{"go_test_names_the_package_and_skips_subtests", "gotest.log",
-			[]string{"github.com/polandy/fanin/internal/gate.TestGate", "github.com/polandy/fanin/internal/sched.TestSched"},
-			[]string{"test / Run tests", "lint / golangci-lint"}},
+			gotestTests,
+			[]string{testJob, "lint / golangci-lint"}},
 		{"pytest_summary_lines", "pytest.log",
 			[]string{"tests/test_api.py::test_login", "tests/test_api.py::TestX::test_y"}, []string{"e2e / pytest"}},
 		{"playwright_drops_the_line_and_column", "playwright.log",
@@ -89,7 +89,7 @@ func TestParse(t *testing.T) {
 func TestRender(t *testing.T) {
 	t.Run("GH-21_the_digest_names_job_step_tests_and_excerpt", func(t *testing.T) {
 		out := digest.Parse(sample(t, "gotest.log")).Render(digest.MaxBytes)
-		for _, want := range []string{"test / Run tests", "github.com/polandy/fanin/internal/gate.TestGate",
+		for _, want := range []string{testJob, "github.com/polandy/fanin/internal/gate.TestGate",
 			"got red, want green", "lint / golangci-lint"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("digest = %q, want %q", out, want)
@@ -120,10 +120,105 @@ func TestRender(t *testing.T) {
 	})
 }
 
+const testJob = "test / Run tests"
+
+const schedPkg = "github.com/polandy/fanin/internal/sched"
+
 // see SCENARIOS GH-38
+func TestTimeout(t *testing.T) {
+	hung := []string{schedPkg + ".TestHungQueue", schedPkg + ".TestHungStore/sub"}
+
+	t.Run("GH-38_a_go_test_timeout_names_the_running_tests_with_their_package", func(t *testing.T) {
+		d := digest.Parse(sample(t, "timeout.log"))
+		if diff := cmp.Diff(hung, d.Tests()); diff != "" {
+			t.Errorf("tests (-want +got):\n%s", diff)
+		}
+		if len(d.Jobs) != 1 || d.Jobs[0].Kind != digest.KindTimeout {
+			t.Fatalf("jobs = %+v, want one job of kind %q", d.Jobs, digest.KindTimeout)
+		}
+		if got := d.Jobs[0].Hung; len(got) != 2 || got[0].Duration != "9m59s" || got[1].Duration != "9m58s" {
+			t.Errorf("hung = %+v, want both tests with their durations", got)
+		}
+	})
+
+	t.Run("GH-38_the_headline_comes_first_and_the_excerpt_is_the_running_tests_block", func(t *testing.T) {
+		d := digest.Parse(sample(t, "timeout.log"))
+		out := d.Render(digest.MaxBytes)
+		if len(out) > digest.MaxBytes {
+			t.Errorf("digest = %d bytes, want at most %d", len(out), digest.MaxBytes)
+		}
+		first := strings.SplitN(out, "\n", 2)[0]
+		for _, want := range []string{"10m0s", hung[0], "9m59s", hung[1]} {
+			if !strings.Contains(first, want) {
+				t.Errorf("first line = %q, want %q", first, want)
+			}
+		}
+		if !strings.Contains(out, digest.SuspectTimeoutHint) {
+			t.Errorf("digest = %q, want the timeout hint", out)
+		}
+		ex := d.Jobs[0].Excerpt
+		if !strings.Contains(ex, "panic: test timed out after 10m0s") || !strings.Contains(ex, "running tests:") ||
+			strings.Contains(ex, "goroutine") {
+			t.Errorf("excerpt = %q, want the panic line and the running tests only", ex)
+		}
+	})
+
+	t.Run("GH-38_a_fail_log_has_no_timeout_headline", func(t *testing.T) {
+		d := digest.Parse(sample(t, "gotest.log"))
+		if out := d.Render(digest.MaxBytes); strings.Contains(out, digest.SuspectTimeoutHint) || d.Jobs[0].Kind != digest.KindFail {
+			t.Errorf("digest = %q, kind %q, want a plain fail", out, d.Jobs[0].Kind)
+		}
+	})
+
+	t.Run("GH-38_a_tight_bound_still_names_the_hung_tests", func(t *testing.T) {
+		out := digest.Parse(sample(t, "timeout.log")).Render(300)
+		if len(out) > 300 || !strings.Contains(out, "TestHungQueue") {
+			t.Errorf("digest = %q (%d bytes), want the hung test within 300 bytes", out, len(out))
+		}
+	})
+}
+
+// see SCENARIOS GH-38
+func TestCause(t *testing.T) {
+	logOf := func(tests ...string) string {
+		var b strings.Builder
+		for _, n := range tests {
+			b.WriteString("--- FAIL: " + n + " (0.01s)\n")
+		}
+		return b.String() + "FAIL\texample.com/p\t0.1s\n"
+	}
+	key := func(tests ...string) string { return digest.Parse(logOf(tests...)).Cause().Key() }
+
+	t.Run("GH-38_the_key_ignores_the_order_of_the_tests", func(t *testing.T) {
+		if a, b := key("TestA", "TestB"), key("TestB", "TestA"); a != b {
+			t.Errorf("keys %q and %q differ for the same tests", a, b)
+		}
+	})
+	t.Run("GH-38_the_key_differs_for_another_test", func(t *testing.T) {
+		if a, b := key("TestA", "TestB"), key("TestA", "TestC"); a == b {
+			t.Errorf("key %q is equal for different tests", a)
+		}
+	})
+	t.Run("GH-38_the_cause_names_checks_kind_and_sorted_tests", func(t *testing.T) {
+		c := digest.Parse(sample(t, "timeout.log")).Cause()
+		want := digest.Cause{Checks: []string{testJob}, Kind: digest.KindTimeout,
+			Tests: []string{schedPkg + ".TestHungQueue", schedPkg + ".TestHungStore/sub"}}
+		if diff := cmp.Diff(want, c); diff != "" {
+			t.Errorf("cause (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("GH-38_a_timeout_and_a_fail_of_the_same_test_have_different_keys", func(t *testing.T) {
+		timeout := digest.Parse("panic: test timed out after 1m0s\n\trunning tests:\n\t\tTestA (59s)\nFAIL\texample.com/p\t60s\n")
+		if a, b := timeout.Cause().Key(), key("TestA"); a == b {
+			t.Errorf("key %q is equal for a timeout and a fail", a)
+		}
+	})
+}
+
+// see SCENARIOS GH-65
 func TestLint(t *testing.T) {
 	line := func(job, step, msg string) string { return job + "\t" + step + "\t2026-12-01T10:00:00Z " + msg + "\n" }
-	t.Run("GH-38_findings_are_deduplicated_by_rule_and_message", func(t *testing.T) {
+	t.Run("GH-65_findings_are_deduplicated_by_rule_and_message", func(t *testing.T) {
 		log := line("lint", "golangci-lint", "a.go:3:2: use X instead (r1)") +
 			line("lint", "golangci-lint", "b.go:9:1: use X instead (r1)") +
 			line("lint", "golangci-lint", "b.go:10:1: use Z instead (r2)")
@@ -133,7 +228,7 @@ func TestLint(t *testing.T) {
 			t.Errorf("lint (-want +got):\n%s", diff)
 		}
 	})
-	t.Run("GH-38_the_cap_keeps_the_first_findings_and_counts_the_rest", func(t *testing.T) {
+	t.Run("GH-65_the_cap_keeps_the_first_findings_and_counts_the_rest", func(t *testing.T) {
 		var b strings.Builder
 		for i := 0; i < 5; i++ {
 			b.WriteString(line("lint", "golangci-lint", fmt.Sprintf("a.go:%d:1: msg %d (r)", i+1, i)))
@@ -144,13 +239,13 @@ func TestLint(t *testing.T) {
 			t.Errorf("lint (-want +got):\n%s", diff)
 		}
 	})
-	t.Run("GH-38_a_test_job_has_no_lint_findings", func(t *testing.T) {
+	t.Run("GH-65_a_test_job_has_no_lint_findings", func(t *testing.T) {
 		if got := digest.Parse(sample(t, "gotest.log")).Lint(60); !strings.Contains(got, "x.go:3:2: unused variable y (unused)") ||
 			strings.Contains(got, "gate_test.go") {
 			t.Errorf("lint = %q, want only the lint job's finding", got)
 		}
 	})
-	t.Run("GH-38_a_log_without_findings_gives_nothing", func(t *testing.T) {
+	t.Run("GH-65_a_log_without_findings_gives_nothing", func(t *testing.T) {
 		if got := digest.Parse(line("lint", "golangci-lint", "level=error msg=boom")).Lint(60); got != "" {
 			t.Errorf("lint = %q, want empty", got)
 		}

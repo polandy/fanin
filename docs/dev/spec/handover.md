@@ -11,7 +11,7 @@ document below.
 
 | Trigger | Reason in the handover | Fallback after `max_runs_per_task` |
 |---|---|---|
-| `billable_tokens >= max_tokens_per_run` (AW-38) | `token budget spent: <n> of <limit> billable-weighted tokens` | `paused` |
+| `billable_tokens >= max_tokens_per_run` (AW-38) | `token budget spent: <n> of <limit> billable-weighted tokens (budgets.max_tokens_per_run)` | `paused` |
 | `context_pct >= rollover_pct` | `context <n>% full, roll-over at <limit>%` | `paused` |
 | `fix_rounds > fix_rounds_per_run` | `fix budget spent: fix round <n> of <limit>` | `paused` |
 | a working run past `worker_max_wall` (WD-5) | `wall time spent: running for <d>, limit <max>` | `paused` |
@@ -47,8 +47,20 @@ opencode run, or a run that spent tokens or fix rounds as well, hands over as be
 the run like a lost nudge.
 
 When the task already has `max_runs_per_task` runs, no new run starts. The task moves to the fallback state with
-the detail `paused <agent>: <reason>; <n> of <m> runs used` (or `blocked …` for `needs_owner`). A `needs_owner`
-task keeps its worker's pane open; a `paused` one ends its run `canceled` and closes the pane (AW-16).
+the detail `paused <agent>: <reason>; <n> of <m> runs used` (or `blocked …` for `needs_owner`); runs past the
+limit, which the owner granted by resuming, read `<m> of <m> runs used, <k> extra granted by the owner`, never
+`n > m` (AW-53). The `task_state` of a pause carries the rollover reason (`reason` attr). A `needs_owner` task
+keeps its worker's pane open; a `paused` one ends its run `canceled` and closes the pane (AW-16).
+
+A paused run with a worktree keeps its work like a handover (AW-51): after the stop, in the background, fanind
+saves the work (step 1 below) and reads the branch's commits past `origin/<base>`, then appends `work_saved`
+(detail: what was saved and pushed, or the save error, and the commit count; `commits` attr, absent when the
+branch is unreadable) and asks the stuck question in the same transaction. Until then no stuck question is asked
+for the task. For a pause at the run limit, the question offers `open pr` (open a PR with the current state)
+before `resume` and `cancel` (AW-52) and recommends from `work_saved`: commits past the base → `open pr`, none →
+`cancel`, an unreadable branch → `resume`. `open pr` resumes the task (`task_resumed` with the `kind` attr `ship`)
+into one more run whose handover says under Open that its only job is to merge `origin/<base>`, run the CI mirror,
+push and open the PR with the current state, listing what is unfinished in the body.
 
 A task the owner resumed (`fanin task resume`, OA-11) spawns with the handover of its last run and the reason
 `resumed` plus the resume detail.
@@ -91,6 +103,12 @@ not start over.
 - PR #<n>: <state>, head <sha>
 - <check>: <state>
 
+### Failed CI log
+
+```text
+<the digest of the PR's failed CI log>
+```
+
 ### Review findings
 
 ```text
@@ -116,7 +134,7 @@ verify step `<step>`: <fail|timeout>
 ```
 ````
 
-- **State** is the spent run's newest `progress` detail, else its last report.
+- **State** is the spent run's newest `progress` detail (`progress` on its `runs` row), else its last report.
 - **Open** lists the PR of a `done_pr` report, the question of a `blocked` report, and a note on unpushed commits
   once the run got `NUDGE_SECURE`.
 - **Branch** is the run's branch: the one stored on the run, else the branch of its first report, else the
@@ -126,14 +144,18 @@ verify step `<step>`: <fail|timeout>
   `No commit past the base branch.`; a run without a worktree (opencode) has none.
 - **Pull request** is the task's PR with its state, short head and every check. Without a PR it says `No pull
   request recorded.`
+- **Failed CI log** is the GH-21 digest of the PR's failed CI log: failing tests, their assertion lines and the
+  last lines of each step. Only a diagnosis run's handover and the run resumed from a repeated-red question that
+  recommended `resume` carry it (GH-53); every other handover leaves the section out.
 - **Review findings** is the text of the review when its check is red, else `No open review findings.`
 - **Last failing step** is the verify step of the task's last `verify: fail` or `verify: timeout` progress note,
-  cleared by a later `verify: pass`. Without one it says `No failed verify step since the last green one.`
+  cleared by a later `verify: pass` (`failed_step` on its `task_loop` row). Without one it says `No failed verify step since the last green one.`
 - **Worktree** is the path fanind prepared for the task (SP-12), the follow-up run's too. Without one, the section
   tells the worker to find it with `git worktree list`.
 - **Last errors** are the newest `HandoverErrors` (5) `run_state` details of the task that start with `stalled: `,
-  `spawn failed `, `worker timeout: `, `rolled over: ` or `nudge to `, oldest first.
-- **Tail** is the last `HandoverTailLines` (40) lines of the tail stored on the run (AW-12). Its code fence is longer
+  `spawn failed `, `worker timeout: `, `rolled over: ` or `nudge to `, oldest first (`run_errors` on its `task_loop` row).
+- **Tail** is the last `HandoverTailLines` (40) lines of the tail stored on the run (AW-12). The run is read before it ends, because ending a run trims its stored
+  tail to the same lines (SQ-34). Its code fence is longer
   than any backtick run in the tail, so the tail cannot close it.
 
 The fresh run takes over the slot, the hint and the branch, and gets a new number, agent, token and budget. The
@@ -146,7 +168,8 @@ After the stop and before the fresh run starts, in the background (`safego.Go`),
 1. **Save the work** (AW-36). In a run with a prepared worktree, `BranchWork.Save` runs `git status --porcelain`.
    If anything is uncommitted, it runs `git add -A`, `git commit --no-verify -m "chore(wip): save the work of run
    <n> at its handover"` and `git push --no-verify origin HEAD:refs/heads/<branch>`. Open then says `fanind
-   committed the uncommitted work as <hash> and pushed <branch>.` A clean tree adds nothing. A failed save is
+   committed the uncommitted work as <hash> and pushed <branch>.` A clean tree commits nothing, but local commits
+   not on any `origin` ref (`git rev-list --count HEAD --not --remotes=origin`) are pushed the same way (AW-51). A failed save is
    logged and noted under Open (`fanind could not save the work: <err>; it stays uncommitted in the worktree.`);
    it never holds the handover. The commit skips hooks on purpose: it saves work, and the next run makes it green.
 2. **Read the facts** (AW-35). `BranchWork.Log` reads the branch's commits past `origin/<base>` (at most

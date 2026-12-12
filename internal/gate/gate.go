@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/polandy/fanin/internal/clash"
 	"github.com/polandy/fanin/internal/forge"
 )
 
@@ -73,12 +74,22 @@ const (
 	CauseReview Cause = "review"
 	// CauseNoReview is a head without any review, with every other check green; fanin's own review run answers it.
 	CauseNoReview Cause = "no_review"
+	// CauseNoVerify is a head without a fanin/verify verdict, with every CI check green and a verify run required for
+	// its diff; fanin's own verify run answers it.
+	CauseNoVerify Cause = "no_verify"
+	// CauseVerify is a head whose fanin/verify status is not a pass, with every CI check green.
+	CauseVerify Cause = "verify"
 	// CauseTimeout is a PR whose checks stayed pending past the wait limits.
 	CauseTimeout Cause = "timeout"
 	// CauseOwner is a green PR whose diff loosens a guarded file; only the owner's go releases it (SCENARIOS QL-6).
 	CauseOwner Cause = "owner"
 	// CauseUnposted is a PR whose required checks nobody posted within the wait limits (SCENARIOS GH-20).
 	CauseUnposted Cause = "unposted"
+	// CauseOutage is a head whose checks never started because its workflow runs ended in startup_failure: a forge
+	// CI outage, not a broken gate (SCENARIOS GH-56).
+	CauseOutage Cause = "forge_outage"
+	// CauseSeries is a PR that adds a series number the base took since the branch point (SCENARIOS MG-30).
+	CauseSeries Cause = "series"
 )
 
 // ReviewContext is the commit status the review run posts on the PR head (concept D5).
@@ -105,6 +116,9 @@ type Result struct {
 	Head string
 	// Failed names the failed checks of a CauseCI RED; the scheduler sets it, with Head, from the PR it read.
 	Failed []string
+	// RedKey is the red-cause key of a CauseCI RED: Failed with the failing step and first error of each; the
+	// scheduler sets it, and it is empty when the CI log gave none.
+	RedKey string
 	// Reviewer is the review context a green GitHub verdict passed; empty when the gate names none.
 	Reviewer string
 	// Unposted names the required checks nobody posted yet, set for a PENDING verdict (SCENARIOS GH-20, GH-22).
@@ -189,48 +203,75 @@ type Target struct {
 	// Mirror, when set, judges a Gitea PR by the project's CI mirror run on its head instead of the forge's
 	// checks (SCENARIOS GT-11).
 	Mirror Mirror
-	// GuardGo says the owner gave the go for this PR, so a loosening guarded diff no longer holds it.
+	// OwnerPathsFile is the repo file on Base listing the paths whose change needs the owner's go (QL-16).
+	OwnerPathsFile string
+	// GuardGo says the owner gave the go for this PR, so neither a loosening guarded diff nor an owner path holds it.
 	GuardGo bool
+	// VerifyRequired says a fanin/verify verdict is needed for this PR's diff (verify_run.required_for); without it
+	// the gate ignores that status.
+	VerifyRequired bool
+	// ReviewParallel makes a not-ready review on the head RED while CI still runs (SCENARIOS GH-46).
+	ReviewParallel bool
+	// Series are the numbered series a PR must not share with what Base added since the branch point (MG-30).
+	Series []clash.Series
 }
 
 // Read reads t once and returns its verdict; a read that fails is an error wrapping ErrUnreadable.
 func Read(ctx context.Context, r Reader, t Target) (Result, error) {
-	res, err := read(ctx, r, t)
-	if err != nil || !res.Verdict.IsGreen() || len(t.GuardPaths) == 0 || t.GuardGo {
+	res, head, err := read(ctx, r, t)
+	if err == nil && res.Verdict != Red && head != "" && len(t.Series) > 0 {
+		res, err = seriesGuard(ctx, r, t, res, head)
+	}
+	if err != nil || !res.Verdict.IsGreen() || (len(t.GuardPaths) == 0 && t.OwnerPathsFile == "") || t.GuardGo {
 		return res, err
 	}
-	return guard(ctx, r, t, res)
+	files, err := r.Files(ctx, t.Repo, t.Number)
+	if err != nil {
+		return Result{}, fmt.Errorf("%w: files of %s#%d for the guard: %w", ErrUnreadable, t.Repo, t.Number, err)
+	}
+	if t.OwnerPathsFile != "" {
+		if res, err = ownerPaths(ctx, r, t, files, res); err != nil || !res.Verdict.IsGreen() {
+			return res, err
+		}
+	}
+	if len(t.GuardPaths) == 0 {
+		return res, nil
+	}
+	return guard(ctx, r, t, files, res)
 }
 
-func read(ctx context.Context, r Reader, t Target) (Result, error) {
+func read(ctx context.Context, r Reader, t Target) (Result, string, error) {
 	if t.Repo == "" || t.Number <= 0 {
-		return Result{}, fmt.Errorf("%w: gate of repo %q PR %d; pass the repo and a PR number above 0",
+		return Result{}, "", fmt.Errorf("%w: gate of repo %q PR %d; pass the repo and a PR number above 0",
 			forge.ErrInvalidRequest, t.Repo, t.Number)
 	}
 	switch t.Kind {
 	case forge.KindGitHub:
 		pr, err := r.PR(ctx, t.Repo, t.Number)
 		if err != nil {
-			return Result{}, fmt.Errorf("%w: PR %s#%d: %w", ErrUnreadable, t.Repo, t.Number, err)
+			return Result{}, "", fmt.Errorf("%w: PR %s#%d: %w", ErrUnreadable, t.Repo, t.Number, err)
 		}
 		res := GitHub(pr, t)
-		if res.Wait == WaitRequired && len(res.Unposted) > 0 {
+		if (res.Wait == WaitRequired && len(res.Unposted) > 0) || res.Wait == WaitNoChecks {
 			if rr, ok := r.(forge.RunReader); ok {
 				runs, err := rr.Runs(ctx, t.Repo, pr.HeadSHA)
 				if err != nil {
-					return Result{}, fmt.Errorf("%w: runs of %s on %s: %w", ErrUnreadable, t.Repo, pr.HeadSHA, err)
+					return Result{}, "", fmt.Errorf("%w: runs of %s on %s: %w", ErrUnreadable, t.Repo, pr.HeadSHA, err)
 				}
 				res.Runs = runs
 			}
+			if !res.Runs.Active && len(res.Runs.StartupFailed) > 0 {
+				res = outage(pr.HeadSHA, res.Runs.StartupFailed)
+			}
 		}
-		return res, nil
+		return res, pr.HeadSHA, nil
 	case forge.KindGitea:
 		if t.Mirror != nil {
 			return readGiteaMirror(ctx, r, t)
 		}
 		return readGitea(ctx, r, t)
 	default:
-		return Result{}, fmt.Errorf("%w: forge kind %q of %s; use one of %v", forge.ErrInvalidRequest, t.Kind,
+		return Result{}, "", fmt.Errorf("%w: forge kind %q of %s; use one of %v", forge.ErrInvalidRequest, t.Kind,
 			t.Repo, forge.AllKinds)
 	}
 }

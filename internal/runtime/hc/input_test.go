@@ -5,10 +5,12 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/hc"
 	"github.com/polandy/fanin/internal/runtime/testutil"
+	"github.com/polandy/fanin/internal/safego"
 )
 
 // TestPrompt covers a sent, a refused and a failed prompt (see SCENARIOS HC-7, HC-8).
@@ -18,6 +20,7 @@ func TestPrompt(t *testing.T) {
 		f := newFixture(t)
 		f.runner.Expect(readArgv(hc.InputLines), idleRead())
 		f.runner.Expect(sendArgv, testutil.Reply{Stdout: `{"started":true,"status":"working","turn":2}`})
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
 		if err := f.rt.Prompt(ctx, want, prompt); err != nil {
 			t.Fatalf("Prompt: %v", err)
 		}
@@ -66,6 +69,7 @@ func TestPrompt(t *testing.T) {
 		f.runner.Expect(sendArgv, hcErr("unreachable", 1))
 		f.runner.Expect(readArgv(hc.InputLines), idleRead())
 		f.runner.Expect(sendArgv, testutil.Reply{Stdout: sentReply})
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
 		if err := f.rt.Prompt(ctx, want, prompt); err != nil {
 			t.Fatalf("Prompt: %v", err)
 		}
@@ -232,3 +236,144 @@ func TestStop(t *testing.T) {
 }
 
 var _ runtime.WorkerRuntime = (*hc.Runtime)(nil)
+
+// unsentRead is the input box with fanin's paste still in it.
+func unsentRead() testutil.Reply {
+	return testutil.Reply{Stdout: "done\n❯ [Pasted text #1 +21 lines]\n"}
+}
+
+// promptServed runs Prompt, advancing the clock past every wait, and returns the waits and the error.
+func (f *fixture) promptServed() ([]time.Duration, error) {
+	done := make(chan error, 1)
+	safego.Go(context.Background(), logger, func(ctx context.Context) { done <- f.rt.Prompt(ctx, want, prompt) })
+	var waits []time.Duration
+	for {
+		select {
+		case d := <-f.clock.waits:
+			waits = append(waits, d)
+			f.clock.Advance(d)
+		case err := <-done:
+			return waits, err
+		}
+	}
+}
+
+// TestPromptConfirmsSubmit covers a sent text left in the input box (see SCENARIOS HC-22).
+func TestPromptConfirmsSubmit(t *testing.T) {
+	t.Run("HC-22_a_dropped_enter_is_retried_without_a_second_paste", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
+		f.runner.Expect(sendArgv, testutil.Reply{Stdout: idleUnstarted})
+		f.runner.Expect(readArgv(hc.InputLines), unsentRead())
+		f.runner.Expect(enterArgv, testutil.Reply{Stdout: enterWorking})
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
+		waits, err := f.promptServed()
+		if err != nil {
+			t.Fatalf("Prompt: %v", err)
+		}
+		if !slices.Equal(waits, []time.Duration{hc.DefaultWorkCheckInterval}) {
+			t.Errorf("waits = %v, want one check interval", waits)
+		}
+		f.runner.Done()
+		if n := countCalls(f, sendArgv); n != 1 {
+			t.Errorf("sends = %d, want one paste", n)
+		}
+	})
+	t.Run("HC-22_a_terminal_that_never_takes_the_enter_fails_the_send", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
+		f.runner.Expect(sendArgv, testutil.Reply{Stdout: idleUnstarted})
+		f.runner.Expect(readArgv(hc.InputLines), unsentRead())
+		for range hc.DefaultUnsentEnters {
+			f.runner.Expect(enterArgv, testutil.Reply{Stdout: enterIdle})
+			f.runner.Expect(readArgv(hc.InputLines), unsentRead())
+		}
+		_, err := f.promptServed()
+		if !errors.Is(err, runtime.ErrNotSubmitted) {
+			t.Fatalf("Prompt = %v, want ErrNotSubmitted", err)
+		}
+		mustContain(t, err, taskID, addr, "status idle")
+		f.runner.Done()
+		if n := countCalls(f, sendArgv); n != 1 {
+			t.Errorf("sends = %d, want one paste", n)
+		}
+	})
+}
+
+// idleUnstarted is hc send's answer when the worker stayed idle.
+const idleUnstarted = `{"started":false,"status":"idle","turn":1}`
+
+// titledBox is claude's input box as a fanin worker (--name) draws it: a titled border, a no-break space after ❯.
+func titledBox(input string) string {
+	return "⏺ Done.\n\n──────── fanin · fix(runtime): a nudge · fanin-706-1 ─\n❯\u00a0" + input +
+		"\n────────────────\n  fanin fanin-706-run-1 · context 11%\n  ⏵⏵ auto mode on (shift+tab to cycle)\n"
+}
+
+// TestPromptConfirmsTitledBox covers the confirm step on claude's real input box (see SCENARIOS HC-23).
+func TestPromptConfirmsTitledBox(t *testing.T) {
+	pasted := testutil.Reply{Stdout: titledBox("[Pasted text #2 +15 lines]")}
+	idle := testutil.Reply{Stdout: idleUnstarted}
+	t.Run("HC-23_a_collapsed_paste_on_an_idle_worker_gets_enter", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
+		f.runner.Expect(sendArgv, idle)
+		f.runner.Expect(readArgv(hc.InputLines), pasted)
+		f.runner.Expect(enterArgv, testutil.Reply{Stdout: enterWorking})
+		f.runner.Expect(readArgv(hc.InputLines), testutil.Reply{Stdout: titledBox("")})
+		if _, err := f.promptServed(); err != nil {
+			t.Fatalf("Prompt: %v", err)
+		}
+		f.runner.Done()
+	})
+	t.Run("HC-23_the_prompt_inline_in_the_box_gets_enter", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
+		f.runner.Expect(sendArgv, idle)
+		f.runner.Expect(readArgv(hc.InputLines), testutil.Reply{Stdout: titledBox(prompt)})
+		f.runner.Expect(enterArgv, testutil.Reply{Stdout: enterWorking})
+		f.runner.Expect(readArgv(hc.InputLines), testutil.Reply{Stdout: titledBox("")})
+		if _, err := f.promptServed(); err != nil {
+			t.Fatalf("Prompt: %v", err)
+		}
+		f.runner.Done()
+	})
+	t.Run("HC-23_a_terminal_that_never_takes_the_paste_names_the_error", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
+		f.runner.Expect(sendArgv, idle)
+		f.runner.Expect(readArgv(hc.InputLines), pasted)
+		for range hc.DefaultUnsentEnters {
+			f.runner.Expect(enterArgv, testutil.Reply{Stdout: enterIdle})
+			f.runner.Expect(readArgv(hc.InputLines), pasted)
+		}
+		_, err := f.promptServed()
+		if !errors.Is(err, runtime.ErrNotSubmitted) {
+			t.Fatalf("Prompt = %v, want ErrNotSubmitted", err)
+		}
+		mustContain(t, err, taskID, addr, "status idle")
+		f.runner.Done()
+	})
+	t.Run("HC-23_a_grey_suggestion_in_the_box_gets_no_enter", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
+		f.runner.Expect(sendArgv, testutil.Reply{Stdout: sentReply})
+		f.runner.Expect(readArgv(hc.InputLines), testutil.Reply{Stdout: titledBox("yes, write them now")})
+		if _, err := f.promptServed(); err != nil {
+			t.Fatalf("Prompt: %v", err)
+		}
+		f.runner.Done()
+		if n := countCalls(f, enterArgv); n != 0 {
+			t.Errorf("Enters = %d, want none on a suggestion", n)
+		}
+	})
+}
+
+func countCalls(f *fixture, argv []string) int {
+	n := 0
+	for _, c := range f.runner.Calls() {
+		if slices.Equal(c.Argv, argv) {
+			n++
+		}
+	}
+	return n
+}

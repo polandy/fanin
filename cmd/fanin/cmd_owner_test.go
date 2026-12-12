@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/polandy/fanin/internal/api"
 	"github.com/polandy/fanin/internal/cli"
@@ -38,6 +39,12 @@ func (d *cliDeliverer) Deliver(_ context.Context, del owner.Delivery) error {
 
 // startOwnerDaemon serves the API with the owner channel; task a1 of alpha runs in r1 and asks a dialog question.
 func startOwnerDaemon(t *testing.T) (*store.Store, *cliDeliverer, string) {
+	t.Helper()
+	return startOwnerDaemonWith(t, []string{"yes", "no"})
+}
+
+// startOwnerDaemonWith is startOwnerDaemon with the dialog's options given.
+func startOwnerDaemonWith(t *testing.T, options []string) (*store.Store, *cliDeliverer, string) {
 	t.Helper()
 	ctx := context.Background()
 	clk := clock.NewManual(statusT0)
@@ -74,7 +81,7 @@ func startOwnerDaemon(t *testing.T) (*store.Store, *cliDeliverer, string) {
 		t.Fatal(err)
 	}
 	if _, err := svc.AskDialog(ctx, owner.Dialog{TaskID: "a1", RunID: "r1", Text: "Proceed?",
-		Options: []string{"yes", "no"}}); err != nil {
+		Options: options}); err != nil {
 		t.Fatal(err)
 	}
 	return st, del, srv.URL
@@ -105,6 +112,27 @@ func TestAnswerCommand(t *testing.T) {
 		code, _, errOut := ownerRun(t, url, "answer", "a1", "--text", "a table")
 		if code != cli.ExitError || !strings.Contains(errOut, "no free-text option") || len(del.got) != 0 {
 			t.Errorf("exit %d, stderr %q, sent %v; want a refusal and nothing sent", code, errOut, del.got)
+		}
+	})
+	t.Run("OA-21_flags_after_the_positional_answer_are_flags", func(t *testing.T) {
+		_, del, url := startOwnerDaemonWith(t, []string{"yes", "Type something."})
+		code, _, errOut := ownerRun(t, url, "answer", "a1", "2", "--text", "a table")
+		if code != cli.ExitOK || len(del.got) != 1 || del.got[0].Option != 2 || del.got[0].Typed != "a table" {
+			t.Errorf("exit %d, stderr %q, sent %+v; want option 2 with the note", code, errOut, del.got)
+		}
+	})
+	t.Run("OA-21_trailing_text_on_a_plain_option_is_refused_not_misread", func(t *testing.T) {
+		_, del, url := startOwnerDaemon(t)
+		code, _, errOut := ownerRun(t, url, "answer", "a1", "1", "--text", "x")
+		if code != cli.ExitError || !strings.Contains(errOut, "not a free-text option") || len(del.got) != 0 {
+			t.Errorf("exit %d, stderr %q, sent %v; want the option+text refusal and nothing sent", code, errOut, del.got)
+		}
+	})
+	t.Run("OA-1_dashes_inside_a_quoted_answer_stay_free_text", func(t *testing.T) {
+		_, del, url := startOwnerDaemon(t)
+		code, _, errOut := ownerRun(t, url, "answer", "a1", "go --text ahead")
+		if code != cli.ExitError || !strings.Contains(errOut, "no option number") || len(del.got) != 0 {
+			t.Errorf("exit %d, stderr %q, sent %v; want the whole string treated as one free-text answer", code, errOut, del.got)
 		}
 	})
 	t.Run("OA-3_failed_delivery_exits_one", func(t *testing.T) {
@@ -212,6 +240,21 @@ func TestGoHoldPauseCommands(t *testing.T) {
 			t.Error("hold add ci with an unknown task succeeded, want a failure")
 		}
 	})
+	t.Run("MG-31_hold_add_release_opens_a_release_hold_on_the_PR", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		code, out, errOut := ownerRun(t, url, holdCmd, holdAdd, holdRelease, projectFlag, projAlpha, flagPR, "7",
+			flagReason, "release v1.2.0")
+		if code != cli.ExitOK || !strings.HasPrefix(out, projAlpha+": release hold ") {
+			t.Fatalf("hold add release: exit %d, stdout %q, stderr %q", code, out, errOut)
+		}
+		holds, err := st.AllHolds(context.Background())
+		if err != nil || len(holds) != 1 || holds[0].Kind != model.HoldRelease || holds[0].PR != 7 {
+			t.Errorf("holds = %+v %v, want one release hold on PR 7", holds, err)
+		}
+		if code, _, _ := ownerRun(t, url, holdCmd, holdAdd, holdRelease, projectFlag, projAlpha, flagPR, "7"); code == cli.ExitOK {
+			t.Error("a second hold add release on the same PR succeeded, want a failure")
+		}
+	})
 	t.Run("MG-8_hold_fix_points_a_ci_hold_at_an_existing_task", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
@@ -259,8 +302,33 @@ func TestGoHoldPauseCommands(t *testing.T) {
 			t.Errorf("paused = %v %v, want false", p, err)
 		}
 	})
+	// see SCENARIOS FP-13, FP-16
+	t.Run("FP-13_FP-16_pause_for_and_status_shows_resume_at", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		if code, out, errOut := ownerRun(t, url, "pause", projAlpha, "--for", "2h"); code != cli.ExitOK ||
+			!strings.Contains(out, "resumes after 2h0m0s") {
+			t.Fatalf("pause --for: exit %d %q %s", code, out, errOut)
+		}
+		pauses, err := st.Pauses(context.Background())
+		if err != nil || len(pauses) != 1 || pauses[0].ResumeAt.IsZero() {
+			t.Fatalf("pauses = %+v %v, want one with a resume_at", pauses, err)
+		}
+		code, out, errOut := ownerRun(t, url, "status", projAlpha)
+		want := "project paused (since " + pauses[0].RequestedAt.UTC().Format(time.RFC3339) + ", resume_at " +
+			pauses[0].ResumeAt.UTC().Format(time.RFC3339) + ")"
+		if code != cli.ExitOK || !strings.Contains(out, want) {
+			t.Errorf("status: exit %d %q %s, want it to contain %q", code, out, errOut, want)
+		}
+		for _, bad := range []string{"0s", "-1h", "soon"} {
+			if code, _, _ := ownerRun(t, url, "pause", projAlpha, "--for", bad); code != cli.ExitUsage {
+				t.Errorf("pause --for %s: exit %d, want usage", bad, code)
+			}
+		}
+	})
 	t.Run("usage_errors", func(t *testing.T) {
-		for _, args := range [][]string{{"go"}, {holdCmd, "drop", "h1"}, {holdCmd, holdAdd, "merge"}, {holdCmd, holdAdd, "ci", "--project", "alpha"}, {"pause"}, {"resume", "a", "b"},
+		for _, args := range [][]string{{"go"}, {holdCmd, "drop", "h1"}, {holdCmd, holdAdd, "merge"}, {holdCmd, holdAdd, "ci", "--project", "alpha"},
+			{holdCmd, holdAdd, holdRelease, projectFlag, projAlpha}, {holdCmd, holdAdd, holdRelease, flagPR, "7"},
+			{holdCmd, holdAdd, holdRelease, projectFlag, projAlpha, flagPR, "x"}, {"pause"}, {"resume", "a", "b"},
 			{"wait", "--after", "x"}, {"wait", argExtra}, {"go", "a1"}} {
 			if code, _, _ := runArgs(t, defaultRegistry, nil, args...); code != cli.ExitUsage {
 				t.Errorf("%v: exit %d, want %d", args, code, cli.ExitUsage)
@@ -268,6 +336,9 @@ func TestGoHoldPauseCommands(t *testing.T) {
 		}
 	})
 }
+
+// flagPR names the release PR of hold add release.
+const flagPR = "--pr"
 
 func TestTaskCancelCommand(t *testing.T) {
 	t.Run("OA-8_cancel_ends_the_task_with_the_reason", func(t *testing.T) {
@@ -299,6 +370,23 @@ func TestTaskCancelCommand(t *testing.T) {
 		task, err := st.Task(context.Background(), "a2")
 		if err != nil || len(task.After) != 1 || task.After[0] != "a3" {
 			t.Errorf("a2 after = %v %v, want [a3]", task.After, err)
+		}
+	})
+	t.Run("OA-22_cancel_cascade_cancels_the_dependents", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateTask(ctx, model.Task{ID: "a2", Project: projAlpha, Title: "waits on a1", Shape: model.ShapePR,
+				After: []model.TaskID{"a1"}})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		code, out, errOut := ownerRun(t, url, argTask, taskCancel, "a1", "--cascade")
+		if code != cli.ExitOK || !strings.HasPrefix(out, "a1: ") {
+			t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
+		}
+		task, err := st.Task(context.Background(), "a2")
+		if err != nil || task.State != model.TaskCanceled {
+			t.Errorf("a2 = %v %v, want %s", task.State, err, model.TaskCanceled)
 		}
 	})
 	t.Run("OA-8_cancel_of_an_unknown_task_fails", func(t *testing.T) {

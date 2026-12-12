@@ -9,7 +9,6 @@ import (
 	"github.com/polandy/fanin/internal/forge/github"
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/runtime/exec"
-	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -37,14 +36,9 @@ func startIntake(ctx context.Context, cfg config.Config, st *store.Store, svc in
 		c := &intake.Cron{Config: cfg, Store: st, Intake: svc, Clock: d.clock, Log: log}
 		loops = append(loops, c.Run)
 	}
-	dones := make([]chan struct{}, 0, len(loops))
+	dones := make([]<-chan struct{}, 0, len(loops))
 	for _, loop := range loops {
-		done := make(chan struct{})
-		dones = append(dones, done)
-		safego.Go(loopCtx, log, func(c context.Context) {
-			defer close(done)
-			loop(c)
-		})
+		dones = append(dones, d.loops.Go(loopCtx, loopIntake, loop))
 	}
 	log.Info("fanind: intake running", "webhooks", len(cfg.Triggers.Webhooks), "cron", len(cfg.Triggers.Cron),
 		"release", cfg.Triggers.Release != nil)

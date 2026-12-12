@@ -8,6 +8,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime"
@@ -70,9 +71,13 @@ func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, p
 	if err != nil {
 		return sched.ReviewOutcome{}, fmt.Errorf("fanind: blocker ledger of PR #%d of project %s: %w", pr, p.Name, err)
 	}
+	round, err := reviewRound(ctx, r.st, run.TaskID)
+	if err != nil {
+		return sched.ReviewOutcome{}, fmt.Errorf("fanind: review round of %s for PR #%d: %w", run.TaskID, pr, err)
+	}
 	res, err := review.New(r.rt, r.runner, f, r.events, cfg).Review(ctx, review.Request{Project: p.Name,
 		TaskID: run.TaskID, RunID: run.ID, Repo: repo, Number: pr, Head: head, Since: since, Dir: p.Path, Claim: run.Result,
-		Ledger: ledger, Waivers: waivers})
+		Ledger: ledger, Round: round, Waivers: waivers})
 	if err != nil {
 		return sched.ReviewOutcome{}, fmt.Errorf("fanind: review PR #%d of project %s: %w", pr, p.Name, err)
 	}
@@ -94,10 +99,35 @@ func (r *reviews) Clear(ctx context.Context, p config.Project, pr int) error {
 	return nil
 }
 
+// Accept posts fanin/review success on head of PR pr of p for the owner's acceptance of its blockers, without a
+// review run (SCENARIOS OC-50).
+func (r *reviews) Accept(ctx context.Context, p config.Project, pr int, head string) error {
+	client, kind, err := r.forges.res.For(p.Name)
+	if err != nil {
+		return fmt.Errorf("fanind: forge of project %s for the acceptance on PR #%d: %w", p.Name, pr, err)
+	}
+	f, ok := client.(review.Forge)
+	if kind != forge.KindGitHub || !ok {
+		return fmt.Errorf("%w: project %s is on a %s forge; post %s on PR #%d by hand", forge.ErrInvalidRequest,
+			p.Name, kind, gate.ReviewContext, pr)
+	}
+	repo, err := r.forges.repo(ctx, p)
+	if err != nil {
+		return fmt.Errorf("fanind: repo of project %s for the acceptance on PR #%d: %w", p.Name, pr, err)
+	}
+	if err := review.Accept(ctx, f, repo, head); err != nil {
+		return fmt.Errorf("fanind: accept PR #%d of project %s: %w", pr, p.Name, err)
+	}
+	return nil
+}
+
 // reviewConfig maps the project's review settings and review_checks to the review's config.
 func reviewConfig(p config.Project) (review.Config, error) {
 	cfg := review.Config{Skill: p.ReviewSkill, Model: p.ReviewModel, Timeout: p.ReviewTimeout.Std(),
 		SkipPaths: p.ReviewSkipPaths}
+	if p.VerifyRun != nil {
+		cfg.VerifySkill = p.VerifyRun.Skill
+	}
 	for i, c := range p.ReviewChecks {
 		if c.Kind != config.ReviewCheckRender {
 			return review.Config{}, fmt.Errorf("%w: project %s review_checks[%d] has kind %q; use %s",
@@ -125,6 +155,11 @@ func (e storeEvents) RecordUsage(ctx context.Context, u model.TokenUsage) error 
 	return e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		return tx.AddTokenUsage(ctx, u)
 	})
+}
+
+// RecordVerifyRun stores the record of one verify run.
+func (e storeEvents) RecordVerifyRun(ctx context.Context, r model.VerifyRun) error {
+	return e.st.RecordVerifyRun(ctx, r)
 }
 
 // RegisterResource records a review worktree before its creation.
@@ -163,4 +198,22 @@ func prLedger(ctx context.Context, st *store.Store, project string, pr int) ([]m
 	}
 	l, _, err := st.BlockerLedger(ctx, project, pr)
 	return l, err
+}
+
+// reviewRound is the number of the next review of task id: its posted reviews plus one.
+func reviewRound(ctx context.Context, st *store.Store, id model.TaskID) (int, error) {
+	if st == nil {
+		return 0, nil
+	}
+	evs, err := st.Events(ctx, id)
+	if err != nil {
+		return 0, err
+	}
+	round := 1
+	for _, ev := range evs {
+		if ev.Type == model.EventReviewResult && model.ReviewVerdict(ev.Attrs[model.AttrVerdict]) != model.ReviewFailed {
+			round++
+		}
+	}
+	return round, nil
 }

@@ -340,7 +340,7 @@ func (d *orderDriver) result(x, y uint64) string {
 	case model.ResultNothing:
 		res.Text = textNoTodo
 	case model.ResultBlocked:
-		res.Text, res.Reason = "which way?", model.ReasonNeedsDecision
+		res.Text, res.Reason = whichWay, model.ReasonNeedsDecision
 	}
 	err := d.rep.Report(d.r.t.Context(), p.run.ID, string(p.run.Token), res)
 	return fmt.Sprintf("result %s %s: %s", p.run.ID, kind, outcome(err, orderRefusals))

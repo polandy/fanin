@@ -40,8 +40,9 @@ type paneFake struct {
 	reads      int
 	enters     int
 	prompts    int
-	// onEnter runs after each Enter, under the lock.
-	onEnter func(p *paneFake)
+	// onEnter and onPrompt run after each Enter and each prompt, under the lock.
+	onEnter  func(p *paneFake)
+	onPrompt func(p *paneFake)
 }
 
 func (p *paneFake) set(status, text string) {
@@ -97,6 +98,9 @@ func (p *paneFake) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, erro
 		return out(strings.Join(lines[max(0, len(lines)-n):], "")), nil
 	case "agent prompt":
 		p.prompts++
+		if p.onPrompt != nil {
+			p.onPrompt(p)
+		}
 		return out(""), nil
 	case "agent send-keys":
 		p.enters++

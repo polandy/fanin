@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/model"
@@ -41,7 +42,37 @@ func (s *source) TaskQuestions(_ context.Context, task model.TaskID) ([]model.Ow
 	return out, nil
 }
 
-func (s *source) DoneTasks(context.Context) ([]model.Task, error) { return slices.Clone(s.f.Done), nil }
+// DoneSince lists every done task of the fixture: its dates are fixed, so no window applies.
+func (s *source) DoneSince(context.Context, time.Time, int) ([]model.Task, int, error) {
+	return slices.Clone(s.f.Done), 0, nil
+}
+
+func (s *source) DoneIDsOf(_ context.Context, ids []model.TaskID) (map[model.TaskID]bool, error) {
+	out := map[model.TaskID]bool{}
+	for _, t := range s.f.Done {
+		if slices.Contains(ids, t.ID) {
+			out[t.ID] = true
+		}
+	}
+	return out, nil
+}
+
+func (s *source) LatestVerdictsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]model.Event, error) {
+	out := map[model.TaskID]model.Event{}
+	for _, id := range ids {
+		evs, err := s.Events(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		for _, ev := range slices.Backward(evs) {
+			if ev.Type == model.EventGateVerdict {
+				out[id] = ev
+				break
+			}
+		}
+	}
+	return out, nil
+}
 
 func (s *source) Runs(_ context.Context, task model.TaskID) ([]model.Run, error) {
 	var out []model.Run
@@ -56,6 +87,15 @@ func (s *source) Runs(_ context.Context, task model.TaskID) ([]model.Run, error)
 
 func (s *source) OpenQuestions(context.Context) ([]model.OwnerQuestion, error) {
 	return slices.Clone(s.f.Questions), nil
+}
+
+func (s *source) Question(_ context.Context, id string) (model.OwnerQuestion, error) {
+	for _, q := range s.f.Questions {
+		if q.ID == id {
+			return q, nil
+		}
+	}
+	return model.OwnerQuestion{}, fmt.Errorf("%w: question %q is not in the fixture", store.ErrNotFound, id)
 }
 
 func (s *source) AllHolds(context.Context) ([]model.Hold, error) { return slices.Clone(s.f.Holds), nil }
@@ -81,6 +121,49 @@ func (s *source) LatestEvents(context.Context) ([]model.Event, error) {
 func (s *source) Events(_ context.Context, task model.TaskID) ([]model.Event, error) {
 	var out []model.Event
 	for _, e := range s.f.Events {
+		if e.TaskID == task {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+// EndedTasks pages the fixture's ended tasks of q.State, newest first by (state_since, id).
+func (s *source) EndedTasks(_ context.Context, q store.EndedTasksQuery) ([]model.Task, error) {
+	var out []model.Task
+	for _, t := range slices.Concat(s.f.Tasks, s.f.Done) {
+		if t.State != q.State || (q.Project != "" && t.Project != q.Project) {
+			continue
+		}
+		if b := q.Before; b != nil && !t.StateSince.Before(b.FinishedAt) && (!t.StateSince.Equal(b.FinishedAt) || t.ID >= b.ID) {
+			continue
+		}
+		out = append(out, t)
+	}
+	slices.SortFunc(out, func(a, b model.Task) int {
+		if c := b.StateSince.Compare(a.StateSince); c != 0 {
+			return c
+		}
+		return strings.Compare(string(b.ID), string(a.ID))
+	})
+	return out[:min(len(out), q.Limit)], nil
+}
+
+// LastTaskEvents returns the newest limit events of task, in append order.
+func (s *source) LastTaskEvents(ctx context.Context, task model.TaskID, limit int) ([]model.Event, error) {
+	all, err := s.Events(ctx, task)
+	return all[max(0, len(all)-limit):], err
+}
+
+// TaskEventsOfType returns the events of type typ of task, in append order.
+func (s *source) TaskEventsOfType(ctx context.Context, task model.TaskID, typ model.EventType) ([]model.Event, error) {
+	all, err := s.Events(ctx, task)
+	return slices.DeleteFunc(all, func(e model.Event) bool { return e.Type != typ }), err
+}
+
+func (s *source) TaskEdits(_ context.Context, task model.TaskID) ([]model.TaskEdit, error) {
+	var out []model.TaskEdit
+	for _, e := range s.f.Edits {
 		if e.TaskID == task {
 			out = append(out, e)
 		}
@@ -152,6 +235,9 @@ func (s *source) NudgeCountsOf(ctx context.Context, ids []model.TaskID) (map[mod
 // Leases answers none: the fixture renders no activity in flight.
 func (s *source) Leases(context.Context) ([]store.Lease, error) { return nil, nil }
 
+// ArmedTimers answers none: the fixture renders no armed timer.
+func (s *source) ArmedTimers(context.Context) ([]store.Timer, error) { return nil, nil }
+
 func (s *source) LastEventSeq(context.Context) (int64, error) {
 	if len(s.f.Events) == 0 {
 		return 0, nil
@@ -170,12 +256,46 @@ func (s *source) TokenTotals(context.Context) ([]model.TokenTotal, error) { retu
 
 func (s *source) TaskTokens(context.Context, int) ([]model.TaskTokens, error) { return nil, nil }
 
-func (s *source) PausedProjects(context.Context) ([]string, error) {
-	var out []string
+func (s *source) Pauses(context.Context) ([]store.Pause, error) {
+	var out []store.Pause
 	for _, p := range s.f.ProjectInfo {
 		if p.Paused {
-			out = append(out, p.Name)
+			pause := store.Pause{Project: p.Name}
+			out = append(out, pause)
 		}
 	}
 	return out, nil
+}
+
+func (s *source) DeployDrain(context.Context) (store.DeployDrain, bool, error) {
+	return store.DeployDrain{}, false, nil
+}
+
+func (s *source) TaskFile(_ context.Context, id model.TaskID) (model.TaskFile, error) {
+	return model.TaskFile{}, fmt.Errorf("%w: result file of task %q", store.ErrNotFound, id)
+}
+
+// The fixture records no verify runs.
+func (s *source) VerifyRunsByProject(context.Context, string, int) ([]model.VerifyRun, error) {
+	return nil, nil
+}
+
+func (s *source) VerifyRunsByTask(context.Context, model.TaskID, int) ([]model.VerifyRun, error) {
+	return nil, nil
+}
+
+func (s *source) VerifyRunsByFeature(context.Context, string, string, int) ([]model.VerifyRun, error) {
+	return nil, nil
+}
+
+func (s *source) VerifyRunsByRun(context.Context, model.RunID, int) ([]model.VerifyRun, error) {
+	return nil, nil
+}
+
+func (s *source) TaskAttachments(context.Context, model.TaskID) ([]model.TaskAttachment, error) {
+	return nil, nil
+}
+
+func (s *source) TaskAttachment(_ context.Context, id model.TaskID, name string) (model.TaskAttachment, error) {
+	return model.TaskAttachment{}, fmt.Errorf("%w: attachment %q of task %q", store.ErrNotFound, name, id)
 }

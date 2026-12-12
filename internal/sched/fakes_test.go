@@ -46,6 +46,7 @@ func newFakeRuntime() *fakeRuntime {
 }
 
 func (f *fakeRuntime) Start(ctx context.Context, spec runtime.RunSpec) (runtime.RunHandle, error) {
+	offLoop("Runtime.Start")
 	f.mu.Lock()
 	f.specs = append(f.specs, spec)
 	block, hold := f.block, f.hold
@@ -71,6 +72,7 @@ func (f *fakeRuntime) Start(ctx context.Context, spec runtime.RunSpec) (runtime.
 }
 
 func (f *fakeRuntime) Prompt(_ context.Context, h runtime.RunHandle, text string) error {
+	offLoop("Runtime.Prompt")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.blocked[h.Agent] {
@@ -84,6 +86,7 @@ func (f *fakeRuntime) Prompt(_ context.Context, h runtime.RunHandle, text string
 }
 
 func (f *fakeRuntime) Press(_ context.Context, h runtime.RunHandle, key string) error {
+	offLoop("Runtime.Press")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.pressErr != nil {
@@ -94,6 +97,7 @@ func (f *fakeRuntime) Press(_ context.Context, h runtime.RunHandle, key string) 
 }
 
 func (f *fakeRuntime) Type(_ context.Context, h runtime.RunHandle, text string) error {
+	offLoop("Runtime.Type")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.typeErr != nil {
@@ -123,6 +127,7 @@ func (f *fakeRuntime) pressed(agent string) []string {
 }
 
 func (f *fakeRuntime) Stop(_ context.Context, h runtime.RunHandle) error {
+	offLoop("Runtime.Stop")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.stopped = append(f.stopped, h.Agent)
@@ -142,6 +147,7 @@ func (f *fakeRuntime) stops() []string {
 }
 
 func (f *fakeRuntime) Observe(ctx context.Context, h runtime.RunHandle) (<-chan runtime.RunEvent, error) {
+	offLoop("Runtime.Observe")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.observed = append(f.observed, h)
@@ -203,6 +209,7 @@ type fakePicker struct {
 }
 
 func (f *fakePicker) Pick(ctx context.Context, req pick.Request) (pick.Result, error) {
+	offLoop("Picker.Pick")
 	f.mu.Lock()
 	f.reqs = append(f.reqs, req)
 	res, err, block, during := f.res, f.err, f.block, f.during
@@ -232,6 +239,7 @@ type fakeUnpushed struct {
 }
 
 func (f *fakeUnpushed) Unpushed(_ context.Context, _ config.Project, branch string) ([]string, error) {
+	offLoop("Unpushed.Unpushed")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.branches = append(f.branches, branch)
@@ -288,6 +296,7 @@ func (f *fakeBusy) set(sig BusySignal) {
 }
 
 func (f *fakeBusy) Busy(_ context.Context, _ model.Run) (BusySignal, error) {
+	offLoop("Busy.Busy")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.reads++

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -457,4 +458,65 @@ func TestDP12NewRefusesBadDeps(t *testing.T) {
 			}
 		})
 	}
+}
+
+// liveRun creates a run of task id in state.
+func (f *fixture) liveRun(t *testing.T, id string, state model.RunState) {
+	t.Helper()
+	f.do(t, func(ctx context.Context, tx *store.Tx) error {
+		return tx.CreateRun(ctx, model.Run{ID: model.RunID("r-" + id), TaskID: model.TaskID(id), Number: 1, State: state})
+	})
+}
+
+// see SCENARIOS DP-16: while a drained deploy runs, the live run of a merged, undeployed task is a wait that names
+// the run; a live run of a task that is not pending is not; the deploy goes on once the run ended.
+func TestDP16LiveRunOfMergedTaskWaits(t *testing.T) {
+	f := newFixture(t)
+	d := f.deployer(t, running)
+	f.task(t, "t9", model.TaskRunning) // not pending: survives the restart
+	f.liveRun(t, "t9", model.RunWorking)
+	f.merge(t, "t1")
+	f.finish(t, "t1")
+	f.liveRun(t, "t1", model.RunWorking)
+	if err := deploy.MarkMerged(f.dir, newer, "t1"); err != nil {
+		t.Fatal(err)
+	}
+	f.run.Expect(argv, testutil.Reply{})
+	f.tick(t, d)
+	f.drain.Start()
+	f.tick(t, d)
+	f.tick(t, d)
+	evs := wantKinds(t, f, "deploy_started/none", "deploy_waiting/activity")
+	if got, want := evs[1].Detail, "run r-t1 of merged task t1 is still live; its fix is not deployed"; got != want {
+		t.Errorf("waiting detail = %q, want %q", got, want)
+	}
+	f.run.Done()
+
+	f.do(t, func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetRunState(ctx, "r-t1", model.RunFailed, "")
+	})
+	f.clk.Advance(time.Minute)
+	f.tick(t, d)
+	evs = wantKinds(t, f, "deploy_started/none", "deploy_waiting/activity", "deploy_waiting/build")
+	if got := evs[2].Detail; strings.Contains(got, "r-t9") || strings.Contains(got, "r-t1") {
+		t.Errorf("build detail = %q, want no live run", got)
+	}
+}
+
+// see SCENARIOS DP-16: an unreadable deploy record is an error, never a ready phase list.
+func TestDP16UnreadableRecordIsAnError(t *testing.T) {
+	f := newFixture(t)
+	d := f.deployer(t, running)
+	f.merge(t, "t1")
+	f.finish(t, "t1")
+	f.run.Expect(argv, testutil.Reply{})
+	f.tick(t, d)
+	f.drain.Start()
+	if err := os.WriteFile(deploy.Path(f.dir), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Tick(t.Context()); err == nil {
+		t.Fatal("Tick read a corrupt record without error")
+	}
+	wantKinds(t, f, "deploy_started/none")
 }

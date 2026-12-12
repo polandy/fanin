@@ -192,6 +192,11 @@ func touched(files []string, features []Feature) []Feature {
 	return out
 }
 
+// CoversAny reports whether a feature's paths match at least one of files.
+func (f Feature) CoversAny(files []string) bool {
+	return slices.ContainsFunc(files, func(file string) bool { return covers(f, file) })
+}
+
 func covers(ft Feature, file string) bool {
 	return slices.ContainsFunc(ft.Paths, func(p string) bool { return scope.Match(p, file) })
 }

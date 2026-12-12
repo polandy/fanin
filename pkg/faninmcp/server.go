@@ -38,7 +38,7 @@ func NewServer(c *Client, version string) (*mcp.Server, error) {
 		Name: ToolReport,
 		Description: "Report this run's result to fanin once the work is done or cannot go on. Each kind needs one " +
 			"field: done_pr a pr number, pushed and committed a branch, issue an issue number, nothing and " +
-			"blocked a text. Report again after a fix round; the newest report counts.",
+			"blocked a text, file the path of an .html or .md result file (an analysis's only result). Report done_pr once, when the PR exists; later pushes to it need no report.",
 		InputSchema: reportSchema,
 	}, "Report the run result", false, true), func(ctx context.Context, _ *mcp.CallToolRequest, in Report) (*mcp.CallToolResult, any, error) {
 		if err := c.Report(ctx, in); err != nil {
@@ -107,7 +107,7 @@ func fail(tool, baseURL string, err error) *mcp.CallToolResult {
 	var apiErr *Error
 	msg := fmt.Sprintf("%s: %v", tool, err)
 	if !errors.As(err, &apiErr) {
-		msg = fmt.Sprintf("%s: cannot reach fanind at %s: %v; check $%s or write %s in the run directory",
+		msg = fmt.Sprintf("%s: cannot reach fanind at %s: %v; check $%s; fanind restarts for deploys, so wait a minute and call the tool again before you write %s in the run directory",
 			tool, baseURL, err, EnvURL, ResultFileName)
 	}
 	res := text(msg)

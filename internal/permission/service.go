@@ -99,6 +99,14 @@ func (s *Service) Decide(ctx context.Context, id model.RunID, token string, h fa
 		log.InfoContext(ctx, "permission: approved by the allowlist", "tool", h.Tool)
 		return faninmcp.HookAnswer{Allow: true}, nil
 	}
+	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventPermissionAsked, Project: task.Project,
+			TaskID: task.ID, RunID: id, Detail: model.CapField(call)})
+		return err
+	})
+	if err != nil {
+		return faninmcp.HookAnswer{}, fmt.Errorf("permission: record the dialog for %s of run %q: %w", call, id, err)
+	}
 	q := model.OwnerQuestion{TaskID: task.ID, RunID: id, Kind: model.QuestionPermission, Question: question(task, h),
 		Options: []model.Option{
 			{Label: LabelAllow, Description: "the worker runs it this once"},
@@ -128,9 +136,12 @@ func (s *Service) Decide(ctx context.Context, id model.RunID, token string, h fa
 	return faninmcp.HookAnswer{Deny: true, Reason: DeniedReason}, nil
 }
 
-// allowed reports whether an entry of the project's allowlist approves the call; an unknown project or an entry
+// allowed reports whether the fixed scratch forms or an entry of the project's allowlist approve the call; an unknown project or an entry
 // that does not parse approves nothing.
 func (s *Service) allowed(project string, h faninmcp.Hook, log *slog.Logger) bool {
+	if allowrule.Scratch(h.Tool, h.Input) {
+		return true
+	}
 	entries, ok := s.d.Allow(project)
 	if !ok {
 		log.Warn("permission: project is not configured; asking the owner")

@@ -7,9 +7,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/polandy/fanin/internal/clash"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/scope"
 )
 
 // requiredChecksTTL is how long the required checks read from a forge serve a project's gates (SCENARIOS GH-27).
@@ -36,17 +38,43 @@ func (f *forges) For(ctx context.Context, p config.Project, pr int) (gate.Reader
 	if err != nil {
 		return nil, gate.Target{}, err
 	}
-	t := gate.Target{Kind: kind, Repo: repo, Number: pr, Base: p.Base, Now: f.clock.Now()}
+	t := gate.Target{Kind: kind, Repo: repo, Number: pr, Base: p.Base, Now: f.clock.Now(),
+		OwnerPathsFile: p.Gate.OwnerPathsFile}
 	if t.Required, err = f.requiredChecks(ctx, client, p, repo); err != nil {
+		return nil, gate.Target{}, err
+	}
+	if t.VerifyRequired, err = verifyRequired(ctx, client, p, repo, pr); err != nil {
 		return nil, gate.Target{}, err
 	}
 	if p.Quality != nil {
 		t.GuardPaths = p.Quality.GuardPaths
 	}
+	if t.Series, err = clash.ParseSeries(p.ClashSeries); err != nil {
+		return nil, gate.Target{}, err
+	}
 	if kind == forge.KindGitea {
 		t.Mirror = f.mirrors.For(p)
 	}
 	return client, t, nil
+}
+
+// verifyRequired reports whether PR pr changes a file matching p's verify_run.required_for; a project without
+// verify_run never needs one, and an unreadable file list is an error, never a "no".
+func verifyRequired(ctx context.Context, client forge.Forge, p config.Project, repo string, pr int) (bool, error) {
+	if p.VerifyRun == nil {
+		return false, nil
+	}
+	files, err := client.Files(ctx, repo, pr)
+	if err != nil {
+		return false, fmt.Errorf("read the files of %s PR #%d for verify_run.required_for: %w; the gate cannot tell a PR "+
+			"that needs a verify from one that does not", repo, pr, err)
+	}
+	for _, pat := range p.VerifyRun.RequiredFor {
+		if slices.ContainsFunc(files, func(f string) bool { return scope.Match(pat, f) }) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // requiredChecks returns the checks p's gate requires: gate.required_checks first, then those the forge's branch

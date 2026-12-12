@@ -7,7 +7,7 @@ These scenarios cover how a hung loop is detected and killed.
   idle, done or gone.
 - Then: kill the loop's process subtree (found through the lock's `/proc` fd openers), write the `.watchdog`
   mark, and log `watchdog: … hung`.
-- Source: `watchdog.sh`. Test: `watchdog.sh#2,#5,#8`. Mark: CHANGES (C-LOCK).
+- Source: `watchdog.sh`. Test: `internal/sched/faults_test.go`, `internal/sched/timer_test.go`. Mark: CHANGES (C-LOCK).
   fanin has no loop processes. A run without a heartbeat or result for `worker_timeout` is ended by the timer.
   fanin itself is supervised by systemd.
 
@@ -17,17 +17,17 @@ These scenarios cover how a hung loop is detected and killed.
   - A working or blocked worker.
   - A merge lock held by the loop.
   - A worker's own bg footer, up to 180 min.
-- Source: `watchdog.sh`. Test: `watchdog.sh#1,#3,#4,#10`. Mark: PARITY (as run-timeout exceptions).
+- Source: `watchdog.sh`. Test: `internal/sched/timer_test.go`. Mark: PARITY (as run-timeout exceptions).
 
 **WD-3**
 - Given: an unreadable worker status (no jq) or a corrupt event date.
 - Then: the watchdog dies loudly or reports the lane unreadable. It never kills.
-- Source: `watchdog.sh`. Test: `watchdog.sh#6,#6b,#9`. Mark: PARITY (fail closed: an unknown state never ends a
+- Source: `watchdog.sh`. Test: `internal/sched/branch_faults_test.go`, `internal/sched/faults_test.go`, `internal/sched/timer_test.go`. Mark: PARITY (fail closed: an unknown state never ends a
   run).
 
 **WD-4**
 - It works when started by systemd with a bare environment.
-- Test: `watchdog.sh#7`. Mark: PARITY (fanin's unit, `deploy/systemd/fanind.service`).
+- Test: `cmd/fanind/bare_env_test.go`. Mark: PARITY (fanin's unit, `deploy/systemd/fanind.service`).
 
 **WD-5**
 - Given: a run that is still working `worker_max_wall` (90 min) after its start.
@@ -54,15 +54,19 @@ These scenarios cover how a hung loop is detected and killed.
   with the reason. A live run nobody observes is observed again. A working run without its stall or timeout timer
   gets it armed. A gating task without a gate read gets one at once, also when its latest run has no result. A stopped task without a question gets the
   stuck question. A timer or question the task no longer needs is closed. A gating task whose ready verdict waits
-  for the go is left alone. The pass is plain Go over store rows: no LLM call, no nudge. An unreadable store is a
+  for the go is left alone. The pass is plain Go over store rows: no LLM call, no nudge. A pass that is due while store events are unread waits for them, at most `ReconcileMaxDefer` (3 × 60 s); then it runs on rows read again after the events the step already handled, with the same guards (busy turns, leases, armed timers), and logs `sched: reconcile ran after deferral` with the deferred duration; `fanin_reconcile_deferrals_total` counts each deferral. An unreadable store is a
   failed step, repairs nothing, and is retried. The scheduler test harness checks the same invariant after every
   settled step and fails the test when a non-terminal task has no driver, a running task holds a slot without a
   run, or an open question names no open task. It also fails with `timer <kind> fired without progress` when a
   fired timer leaves no event other than `reconciled`, no task state change, no lease start and no question. The
   exceptions are explicit: a stall or worker-timeout timer that only re-arms logs `stall spared` or
   `worker timeout spared`; a timer of an ended run or lifted hold only disarms; an await timer; a ci hold timer
-  that starts a base read; a gate timer while a read or the task's own merge is in flight.
-- Source: —. Test: `internal/sched/progress_test.go`, `internal/sched/invariant_test.go`. Mark: NEW.
+  that starts a base read; a gate timer while a read or the task's own merge is in flight. The loop arms its wake
+  at the absolute due time, so a pass, retry or hold falls due even when the clock moves while the loop arms it.
+  The harness's `until` fails with the test's name and the loop's state at its latest wait after a bounded number
+  of steps, or at once when the loop parks on a wake armed after work that was already due.
+- Source: —; the wake: the WD-25 hang on PR #368. Test: `internal/sched/progress_test.go`,
+  `internal/sched/invariant_test.go`, `internal/sched/wake_test.go`, `internal/clock/clock_test.go`. Mark: NEW.
 
 **WD-9**
 - Given: a gate read, review, pre-go check, pick, plan run or merge that never returns.
@@ -125,7 +129,7 @@ These scenarios cover how a hung loop is detected and killed.
   owner question. When no ready task is startable and no reason is live, the project is deadlocked: in the same
   step it logs each skip with `reason_class`, `event` and `live`, logs `project deadlocked`, opens one `stalled`
   owner question on the oldest ready task naming each reason, its class and event, and a recommended action, and
-  counts it in `fanin_stall_alarms_total`. The open question dedupes and closes once a worker runs or no task is
+  counts it in `fanin_stall_alarms_total`. The open question dedupes (without an owner channel the alarm counts once per deadlock) and closes once a worker runs or no task is
   ready. `loop_stall_after` (WD-13) stays as the backstop. An unreadable store, timer table or question table is an
   error, never a verdict. The board's queued tasks carry `reason_class` (`self` or `owner`) beside `reason`. A
   fixed-seed property test applies random legal events (PRs in every parked state, stop and ci holds, lifts,
@@ -231,3 +235,10 @@ These scenarios cover how a hung loop is detected and killed.
   driver (RP-8), that no open task has one of these gaps unrepaired.
 - Source: spec sched.md "Open" (each case needed the owner). Test: `internal/sched/reconcile_driver_test.go`.
   Mark: NEW.
+
+**WD-26**
+- Given: the scheduler test harness, whose fakes of every adapter (forge, gate, runtime, worktrees, notifier,
+  picker, ...) check the goroutine they run on.
+- Then: an adapter call on the loop goroutine fails the test, unless it is one of the known inline calls listed in
+  `docs/dev/spec/sched.md` "Loop goroutine"; each of those is a follow-up to move off the loop.
+- Source: owner task fanin-692 (2026-12-07). Test: `internal/sched/loopguard_test.go`. Mark: NEW.

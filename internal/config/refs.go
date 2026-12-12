@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"maps"
+	pathpkg "path"
 	"regexp"
 	"slices"
 	"strings"
@@ -92,6 +93,29 @@ func (c Config) checkSelfDeploy(path string) error {
 	return nil
 }
 
+// TrailerKeyRe is what a commit trailer key looks like.
+var TrailerKeyRe = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
+
+// checkPRRules checks that pr_title_pattern compiles and commit_trailers are distinct trailer tokens.
+func checkPRRules(path string, p Project) error {
+	if p.PRTitlePattern != "" {
+		if _, err := regexp.Compile(p.PRTitlePattern); err != nil {
+			return refErr(path, "/pr_title_pattern", p.PRTitlePattern, ruleRegexp,
+				"not a regular expression ("+err.Error()+")", "fix the expression")
+		}
+	}
+	seen := map[string]bool{}
+	for i, k := range p.CommitTrailers {
+		low := strings.ToLower(k)
+		if !TrailerKeyRe.MatchString(k) || seen[low] {
+			return refErr(path, pointer("/commit_trailers", fmt.Sprint(i)), k, ruleTrailerKey,
+				"no trailer key, or listed twice", "use letters, digits and dashes, such as Spec, once each")
+		}
+		seen[low] = true
+	}
+	return nil
+}
+
 // checkProject checks the references of one project; a value may also come from defaults in fanin.yaml.
 func (c Config) checkProject(path string, p Project) error {
 	if p.Instructions != "" && p.InstructionsFile != "" {
@@ -106,9 +130,16 @@ func (c Config) checkProject(path string, p Project) error {
 		return fmt.Errorf("%w: %s: at /instructions: %d bytes (rule %s); keep it under %d bytes or move it to instructions_file",
 			ErrInvalid, path, n, ruleInstructionsSize, MaxInstructionsBytes)
 	}
+	if err := checkPRRules(path, p); err != nil {
+		return err
+	}
 	if _, ok := c.Hosts[p.Host]; !ok && p.Host != HostLocal {
 		return refErr(path, "/host", p.Host, ruleHostKnown, "neither "+HostLocal+" nor a host of "+fileHosts,
 			"add it to "+fileHosts+" or use "+HostLocal)
+	}
+	if c.Hosts[p.Host].Observe {
+		return refErr(path, "/host", p.Host, ruleHostObserve, "an observe-only host of "+fileHosts+", shown in the fleet view only",
+			"use another host or drop observe from "+p.Host)
 	}
 	if _, ok := c.Forges[p.Forge]; !ok {
 		return refErr(path, "/forge", p.Forge, ruleForgeKnown, "not a forge of "+fileForges, "add it to "+fileForges)
@@ -131,7 +162,19 @@ func (c Config) checkProject(path string, p Project) error {
 				"give a repo-relative path or glob such as docs/")
 		}
 	}
+	for i, g := range p.Merge.ReleaseBranches {
+		if _, err := pathpkg.Match(g, ""); err != nil {
+			return refErr(path, pointer("/merge/release_branches", fmt.Sprint(i)), g, ruleGlob, "no valid glob ("+err.Error()+")",
+				"give a branch glob such as release/*")
+		}
+	}
+	if err := checkPreGo(path, p); err != nil {
+		return err
+	}
 	if err := checkVerifyRun(path, p); err != nil {
+		return err
+	}
+	if err := checkExplore(path, p); err != nil {
 		return err
 	}
 	if err := c.checkRoles(path, p, kind); err != nil {
@@ -170,6 +213,22 @@ func checkRuntimeKind(path string, p Project) error {
 
 func refErr(path, ptr, value, rule, what, fix string) error {
 	return fmt.Errorf("%w: %s: at %s: %q is %s (rule %s); %s", ErrInvalid, path, ptr, value, what, rule, fix)
+}
+
+// checkPreGo refuses a pre_go_check host or timeout that has no pre_go_check to apply to.
+func checkPreGo(path string, p Project) error {
+	if p.PreGoCheck != "" {
+		return nil
+	}
+	if p.PreGoCheckHost != "" {
+		return refErr(path, "/pre_go_check_host", p.PreGoCheckHost, rulePreGoHost, "set without a pre_go_check",
+			"set pre_go_check to the command to run there or drop the key")
+	}
+	if p.PreGoCheckTimeout != 0 {
+		return refErr(path, "/pre_go_check_timeout", p.PreGoCheckTimeout.Std().String(), rulePreGoHost,
+			"set without a pre_go_check", "set pre_go_check or drop the key")
+	}
+	return nil
 }
 
 // checkVerifyRun refuses a verify_run on a remote host and a required_for entry that is no valid glob.

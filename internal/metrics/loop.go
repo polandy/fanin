@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // Loop holds the numbers only the scheduler loop knows. The loop sets them, a scrape reads them; every method
@@ -13,6 +15,7 @@ import (
 type Loop struct {
 	noDriver  atomic.Int64
 	avoided   atomic.Int64
+	deferred  atomic.Int64
 	gateSince atomic.Int64
 	stalled   atomic.Int64
 	alarms    atomic.Int64
@@ -112,6 +115,21 @@ func (l *Loop) NoDriver() int {
 	return int(l.noDriver.Load())
 }
 
+// ReconcileDeferred counts a reconciliation pass that waited for unread store events.
+func (l *Loop) ReconcileDeferred() {
+	if l != nil {
+		l.deferred.Add(1)
+	}
+}
+
+// ReconcileDeferrals is the number of deferred passes since the process started.
+func (l *Loop) ReconcileDeferrals() int64 {
+	if l == nil {
+		return 0
+	}
+	return l.deferred.Load()
+}
+
 // NudgeAvoided counts a nudge the loop withheld because the budget was spent.
 func (l *Loop) NudgeAvoided() {
 	if l != nil {
@@ -155,8 +173,18 @@ func (l *Loop) OldestGate() (time.Time, bool) {
 type Option func(*options)
 
 type options struct {
-	loop *Loop
-	clk  clock.Clock
+	loop       *Loop
+	clk        clock.Clock
+	facts      FactsSource
+	suppressed func() map[model.EventType]int64
+	dbSize     func() (store.Size, bool)
+	streams    *Streams
+	timings    *Timings
+}
+
+// WithSuppressed adds fanin_events_suppressed_total, read from counts at each scrape (SCENARIOS SQ-22).
+func WithSuppressed(counts func() map[model.EventType]int64) Option {
+	return func(o *options) { o.suppressed = counts }
 }
 
 // WithLoop adds the loop's numbers; clk dates the age of the oldest gate episode.
@@ -172,3 +200,6 @@ func (o options) age() int64 {
 	}
 	return max(0, int64(o.clk.Now().Sub(since)/time.Second))
 }
+
+// WithDBSize adds the database size gauges; size answers the newest sample, ok false before the first one.
+func WithDBSize(size func() (store.Size, bool)) Option { return func(o *options) { o.dbSize = size } }

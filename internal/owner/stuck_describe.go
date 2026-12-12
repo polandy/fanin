@@ -23,6 +23,10 @@ const (
 	DescCancelUncounted = "Cancel this task; open tasks that wait on it get stuck too"
 	// DescRetryGate describes StuckRetryGate.
 	DescRetryGate = "Run the gate again on the same head"
+	// DescAdopt describes the adopt option with the PR number.
+	DescAdopt = "Make the branch and PR #%d the task's and gate the PR"
+	// DescClosePR describes StuckClosePR with the PR number.
+	DescClosePR = "Drop PR #%d (close it on the forge) and queue the task again on its own branch"
 	// DescMarkDone describes StuckMarkDone.
 	DescMarkDone = "Treat it as done without a merge"
 	// DescKeepCIHold describes StuckKeepCIHold.
@@ -33,6 +37,8 @@ const (
 	DescRequeueCIFix = "Queue the CI fix task again with your hint"
 	// DescRedirect describes StuckRedirect.
 	DescRedirect = "Resume it with your text as the instruction for the next run"
+	// DescShip describes StuckShip.
+	DescShip = "Start one short run that merges the base, runs the CI mirror, pushes and opens a PR listing what is unfinished"
 )
 
 // stuckDescriptions maps each stuck option label to its description template.
@@ -47,6 +53,7 @@ var stuckDescriptions = map[string]string{
 	StuckLiftCIHold:        DescLiftCIHold,
 	StuckRequeueCIFix:      DescRequeueCIFix,
 	StuckRedirect:          DescRedirect,
+	StuckShip:              DescShip,
 }
 
 // stuckFacts are the counts and IDs the option descriptions of one stuck question name.
@@ -54,12 +61,18 @@ type stuckFacts struct {
 	dead       []string
 	dependents int
 	waiters    int
+	adoptPR    int
 }
 
 // describe returns the description of the stuck option label, filled from f.
 func (f stuckFacts) describe(label string) string {
 	tmpl := stuckDescriptions[label]
+	if strings.HasPrefix(label, StuckAdoptPrefix) {
+		return fmt.Sprintf(DescAdopt, f.adoptPR)
+	}
 	switch label {
+	case StuckClosePR:
+		return fmt.Sprintf(DescClosePR, f.adoptPR)
 	case StuckRelease:
 		return fmt.Sprintf(tmpl, strings.Join(f.dead, ", "))
 	case StuckReleaseDependents:

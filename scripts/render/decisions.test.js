@@ -122,3 +122,101 @@ test('UI-R17 without worker decisions the view says so and has no Reviewed secti
     assert.strictEqual(await page.locator('#main details').count(), 0);
   });
 });
+
+// SCENARIOS UI-R19: the open-decision count in the nav, the phone tab bar and the heading.
+const ALL_REVIEWED = () => DECISIONS.map((d) => ({ ...d, state: 'confirmed', resolved_at: '2026-11-29T10:00:00Z' }));
+const WITH_HOST = { name: 'h1', reachable: true, capacity: 2, used: 0, projects: ['fanin'], workers: [] };
+const BADGE_MIN_CONTRAST = 4.5;
+const TAB_MIN_HEIGHT = 44;
+const TAB_MIN_WIDTH = 64;
+const TAB_MIN_FONT = 12;
+
+test('UI-R19 the desktop nav counts the open decisions', async (t) => {
+  let snap = snapshotOf;
+  const daemon = await H.startDaemon({ snapshot: () => snap() });
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); daemon.close(); });
+
+  await t.test('1440x900: the link shows the badge 2 and its aria-label says so', async () => {
+    await H.withPage(browser, daemon.base, { hash: '#pipeline', ...DESKTOP }, async ({ page }) => {
+      const link = page.locator('body > header nav a[data-view="decisions"]');
+      assert.strictEqual(await link.getAttribute('aria-label'), 'Decisions, 2 open');
+      assert.strictEqual((await link.locator('.badge').innerText()).trim(), '2');
+      assert.strictEqual(await link.locator('.badge').getAttribute('aria-hidden'), 'true');
+    });
+  });
+
+  await t.test('1440x900: no badge when every decision is reviewed; a live snapshot updates it without a nav rebuild', async () => {
+    await H.withPage(browser, daemon.base, { hash: '#pipeline', ...DESKTOP }, async ({ page }) => {
+      const link = page.locator('body > header nav a[data-view="decisions"]');
+      await link.focus();
+      await link.evaluate((a) => { a.dataset.mark = 'same'; });
+      snap = () => H.snapshotOf({ projects: ['fanin', 'Stella'], worker_decisions: ALL_REVIEWED() });
+      await page.evaluate(() => window.dispatchEvent(new Event('online')));
+      await page.waitForFunction(() => !document.querySelector('nav a[data-view="decisions"] .badge'));
+      assert.strictEqual(await link.getAttribute('aria-label'), null);
+      assert.strictEqual(await link.getAttribute('data-mark'), 'same', 'the link node is the same one');
+      assert.ok(await link.evaluate((a) => a === document.activeElement), 'the nav keeps its focus');
+      snap = snapshotOf;
+      await page.evaluate(() => window.dispatchEvent(new Event('online')));
+      await page.waitForFunction(() => document.querySelector('nav a[data-view="decisions"] .badge'));
+      assert.strictEqual((await link.locator('.badge').innerText()).trim(), '2');
+    });
+  });
+
+  await t.test('the badge text has at least 4.5:1 contrast in the light and the dark scheme', async () => {
+    for (const colorScheme of ['light', 'dark']) {
+      await H.withPage(browser, daemon.base, { hash: '#pipeline', colorScheme, ...DESKTOP }, async ({ page }) => {
+        const ratio = await H.contrastOf(page, 'body > header nav a[data-view="decisions"] .badge');
+        assert.ok(ratio >= BADGE_MIN_CONTRAST, `${colorScheme}: badge contrast ${ratio.toFixed(2)}`);
+      });
+    }
+  });
+});
+
+for (const [name, viewport] of [['390x844', PHONE], ['820x1180', { viewport: { width: 820, height: 1180 }, hasTouch: true }]]) {
+  test(`UI-R19 ${name}: the phone tab bar has a Decisions tab with the count`, async (t) => {
+    const daemon = await H.startDaemon({ snapshot: () => H.snapshotOf({ projects: ['fanin', 'Stella'], worker_decisions: DECISIONS, hosts: [WITH_HOST] }) });
+    const browser = await chromium.launch();
+    t.after(async () => { await browser.close(); daemon.close(); });
+
+    await t.test('the tab sits after Projects, shows 2 and opens the Open (2) section', async () => {
+      await H.withPage(browser, daemon.base, { hash: '#projects', ...viewport }, async ({ page }) => {
+        const tabs = await page.locator('#tabbar > *').evaluateAll((ns) => ns.filter((n) => n.getClientRects().length).map((n) => n.dataset.view));
+        assert.deepStrictEqual(tabs, ['now', 'projects', 'decisions', 'hosts']);
+        const tab = page.locator('#tabbar a[data-view="decisions"]');
+        assert.strictEqual((await tab.locator('.badge').innerText()).trim(), '2');
+        assert.strictEqual(await tab.getAttribute('aria-label'), 'Decisions, 2 open');
+        assert.strictEqual(await page.locator('#main .dcard').count(), 0, 'Projects holds no decision cards');
+        await tab.tap();
+        await page.waitForFunction(() => location.hash === '#decisions');
+        await page.waitForSelector('#main .dsec.open');
+        assert.strictEqual((await page.locator('#main .dsec.open h3').innerText()).trim(), 'Open (2)');
+        assert.strictEqual(await tab.getAttribute('aria-current'), 'page');
+      });
+    });
+
+    await t.test('every tab is at least 44 px high and 64 px wide, one line of at least 12 px, and nothing overflows', async () => {
+      await H.withPage(browser, daemon.base, { hash: '#projects', ...viewport }, async ({ page }) => {
+        const tabs = await page.locator('#tabbar > *').evaluateAll((ns) => ns.filter((n) => n.getClientRects().length).map((n) => {
+          const r = n.getBoundingClientRect();
+          const label = n.querySelector('.tab-label');
+          const lh = parseFloat(getComputedStyle(label).lineHeight) || parseFloat(getComputedStyle(label).fontSize) * 1.2;
+          return { view: n.dataset.view, h: r.height, w: r.width, font: parseFloat(getComputedStyle(label).fontSize), lines: Math.round(label.getBoundingClientRect().height / lh) };
+        }));
+        assert.strictEqual(tabs.length, 4);
+        for (const x of tabs) assert.ok(x.h >= TAB_MIN_HEIGHT && x.w >= TAB_MIN_WIDTH && x.font >= TAB_MIN_FONT && x.lines === 1, JSON.stringify(x));
+        assert.ok(await page.locator('#tabbar').evaluate((b) => b.scrollWidth <= b.clientWidth), 'the tab bar does not overflow');
+      });
+    });
+
+    await t.test('the badge text has at least 4.5:1 contrast in both schemes', async () => {
+      for (const colorScheme of ['light', 'dark']) {
+        await H.withPage(browser, daemon.base, { hash: '#projects', colorScheme, ...viewport }, async ({ page }) => {
+          const ratio = await H.contrastOf(page, '#tabbar a[data-view="decisions"] .badge');
+          assert.ok(ratio >= BADGE_MIN_CONTRAST, `${colorScheme}: ${ratio.toFixed(2)}`);
+        });
+      }
+    });
+  });
+}

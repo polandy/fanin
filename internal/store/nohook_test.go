@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// The only non-test sources that may name the write hook: its definition and the test helpers.
+// The only non-test sources that may name the store hooks: its definition and the test helpers.
 var writeHookHomes = map[string]bool{"internal/store/store.go": true, "internal/storetest/storetest.go": true}
 
 // see SCENARIOS SQ-16
@@ -30,8 +30,8 @@ func TestNoWriteHookInProduction(t *testing.T) {
 				}
 				src := string(b)
 				if !writeHookHomes[filepath.ToSlash(rel)] &&
-					(strings.Contains(src, "WithWriteHook") || strings.Contains(src, `"github.com/polandy/fanin/internal/storetest"`)) {
-					t.Errorf("%s names the test-only write hook or imports internal/storetest", rel)
+					(strings.Contains(src, "WithWriteHook") || strings.Contains(src, "WithReadHook") || strings.Contains(src, `"github.com/polandy/fanin/internal/storetest"`)) {
+					t.Errorf("%s names a test-only store hook or imports internal/storetest", rel)
 				}
 				return nil
 			})

@@ -40,7 +40,12 @@ func TestHeldPR(t *testing.T) {
 
 func TestAdmit(t *testing.T) {
 	act := OpenPR{Task: "a1", PR: 7, Branch: heldBranch, Class: ClassActive}
-	park := func(id TaskID, pr int) OpenPR { return OpenPR{Task: id, PR: pr, Class: ClassParked} }
+	park := func(id TaskID, pr int) OpenPR {
+		return OpenPR{Task: id, PR: pr, Class: ClassParked, Unpark: UnparkOwner}
+	}
+	waiting := func(id TaskID, pr int, u Unpark) OpenPR {
+		return OpenPR{Task: id, PR: pr, Class: ClassParked, Unpark: u}
+	}
 	lim := Limits{Active: 1, Parked: 2}
 	cases := []struct {
 		name    string
@@ -68,6 +73,10 @@ func TestAdmit(t *testing.T) {
 		{"CH-8_a_chain_task_is_counted_like_any_other", Task{ID: "a2", Shape: ShapePR, After: []TaskID{"a0"}}, []OpenPR{act}, lim, false, false, false},
 		{"CH-8_a_high_task_passes_the_parked_ceiling", Task{ID: "a2", Shape: ShapePR, Priority: PriorityHigh}, []OpenPR{park("a1", 7), park("a3", 8)}, lim, false, true, false},
 		{"CH-8_a_high_task_still_waits_behind_the_active_pr", Task{ID: "a2", Shape: ShapePR, Priority: PriorityHigh}, []OpenPR{act, park("a3", 8), park("a4", 9)}, lim, false, false, false},
+		{"CH-38_prs_waiting_on_a_hold_or_a_fix_never_reach_the_ceiling", Task{ID: "a2", Shape: ShapePR},
+			[]OpenPR{park("a1", 7), waiting("a3", 8, UnparkHold), waiting("a4", 9, UnparkFix), waiting("a5", 10, UnparkFix)}, lim, false, true, false},
+		{"CH-38_owner_parked_prs_still_reach_the_ceiling", Task{ID: "a2", Shape: ShapePR},
+			[]OpenPR{park("a1", 7), waiting("a3", 8, UnparkFix), park("a4", 9)}, lim, false, false, true},
 		{"CH-8_a_plan_starts", Task{ID: "a2", Shape: ShapePlan}, []OpenPR{act}, lim, false, true, false},
 	}
 	for _, c := range cases {
@@ -87,10 +96,22 @@ func TestAdmit(t *testing.T) {
 }
 
 func TestAdmitCeilingNamesParked(t *testing.T) {
-	prs := []OpenPR{{Task: "a1", PR: 7, Class: ClassParked}, {Task: "a3", Class: ClassParked}, {Task: "a4", PR: 9, Class: ClassActive}}
+	prs := []OpenPR{{Task: "a1", PR: 7, Class: ClassParked, Unpark: UnparkOwner}, {Task: "a3", Class: ClassParked, Unpark: UnparkOwner},
+		{Task: "a4", PR: 9, Class: ClassActive}}
 	got := Admit(Task{ID: "a2", Shape: ShapePR}, prs[:2], Limits{Active: 1, Parked: 2}, false)
 	if want := "waits (parked ceiling reached: PR #7 of a1, PR of a3)"; got.Reason() != want {
 		t.Errorf("CH-8 Reason = %q, want %q", got.Reason(), want)
+	}
+}
+
+// see SCENARIOS CH-38: the ceiling reason names the PRs waiting on a hold or a fix apart from the counted ones.
+func TestAdmitCeilingNamesWaiting(t *testing.T) {
+	prs := []OpenPR{{Task: "a1", PR: 7, Class: ClassParked, Unpark: UnparkOwner},
+		{Task: "a3", PR: 8, Class: ClassParked, Unpark: UnparkHold}, {Task: "a4", PR: 9, Class: ClassParked, Unpark: UnparkOwner}}
+	got := Admit(Task{ID: "a2", Shape: ShapePR}, prs, Limits{Active: 1, Parked: 2}, false)
+	want := "waits (parked ceiling reached: PR #7 of a1, PR #9 of a4; not counted, waiting on a hold or fix: PR #8 of a3)"
+	if got.Reason() != want {
+		t.Errorf("CH-38 Reason = %q, want %q", got.Reason(), want)
 	}
 }
 

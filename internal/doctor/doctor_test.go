@@ -11,6 +11,7 @@ import (
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/doctor"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -54,6 +55,7 @@ func (f *fakeRunner) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, er
 func healthy() *fakeRunner {
 	return &fakeRunner{answers: map[string]string{
 		"herdr workspace list":    "[]",
+		cmdPgrepHerdr:             "7\n",
 		"systemctl is-active":     "active\n",
 		"systemctl show fanind":   "Environment=PATH=/unit/bin\n",
 		"git -C /r/alpha remote":  "git@github.com:acme/alpha.git\n",
@@ -110,7 +112,13 @@ func env(name string) string {
 
 func run(t *testing.T, dir string, r runtime.Runner, getenv func(string) string) []doctor.Result {
 	t.Helper()
-	return doctor.Run(context.Background(), doctor.Deps{ConfigDir: dir, Runner: r, Getenv: getenv,
+	return doctor.Run(context.Background(), doctor.Deps{ConfigDir: dir, Runner: r, Getenv: getenv, Cgroups: fakeCgroups{7: cgroupUser},
+		FindInPath: func(name, _ string) (string, error) { return "/unit/bin/" + name, nil }})
+}
+
+func runCgroups(t *testing.T, dir string, r runtime.Runner, c doctor.CgroupReader) []doctor.Result {
+	t.Helper()
+	return doctor.Run(context.Background(), doctor.Deps{ConfigDir: dir, Runner: r, Getenv: env, Cgroups: c,
 		FindInPath: func(name, _ string) (string, error) { return "/unit/bin/" + name, nil }})
 }
 
@@ -129,7 +137,7 @@ func TestDoctor(t *testing.T) {
 	t.Run("OB-3_a_healthy_setup_is_ok_in_every_row", func(t *testing.T) {
 		res := run(t, writeConfig(t, nil), healthy(), env)
 		for _, r := range res {
-			if r.Check == doctor.CheckNotify && r.Status == doctor.Skip {
+			if (r.Check == doctor.CheckNotify || r.Check == doctor.CheckQueueToken) && r.Status == doctor.Skip {
 				continue
 			}
 			if r.Status != doctor.OK {
@@ -368,4 +376,148 @@ func TestNotify(t *testing.T) {
 			t.Errorf("notify = %s %q, want fail naming NTFY_TOKEN", got.Status, got.Detail)
 		}
 	})
+}
+
+// TestQueueToken see SCENARIOS AC-5: unconfigured is off; configured fails only when the variable is empty.
+func TestQueueToken(t *testing.T) {
+	withQueue := func(files map[string]string) { files["fanin.yaml"] += "queue_token_env: FANIN_QUEUE_TOKEN\n" }
+	t.Run("AC-5_unconfigured_is_off", func(t *testing.T) {
+		got := find(t, run(t, writeConfig(t, nil), healthy(), env), doctor.CheckQueueToken, "")
+		if got.Status != doctor.Skip || !strings.Contains(got.Detail, "off") {
+			t.Errorf("queue-token = %s %q, want skip naming off", got.Status, got.Detail)
+		}
+	})
+	t.Run("AC-5_set_is_ok_without_the_value", func(t *testing.T) {
+		getenv := func(name string) string {
+			if name == "FANIN_QUEUE_TOKEN" {
+				return "queue-doctor-secret"
+			}
+			return env(name)
+		}
+		got := find(t, run(t, writeConfig(t, withQueue), healthy(), getenv), doctor.CheckQueueToken, "")
+		if got.Status != doctor.OK || strings.Contains(got.Detail, "queue-doctor-secret") {
+			t.Errorf("queue-token = %s %q, want ok without the token", got.Status, got.Detail)
+		}
+	})
+	t.Run("AC-5_empty_variable_fails", func(t *testing.T) {
+		got := find(t, run(t, writeConfig(t, withQueue), healthy(), env), doctor.CheckQueueToken, "")
+		if got.Status != doctor.Fail || !strings.Contains(got.Detail, "FANIN_QUEUE_TOKEN") {
+			t.Errorf("queue-token = %s %q, want fail naming FANIN_QUEUE_TOKEN", got.Status, got.Detail)
+		}
+	})
+}
+
+// see SCENARIOS GH-54
+func TestTokenScope(t *testing.T) {
+	const scopesCmd = "gh api -i user"
+	rows := func(t *testing.T, workflows bool, scopes string, fail error) []doctor.Result {
+		t.Helper()
+		repo := t.TempDir()
+		if workflows {
+			path := filepath.Join(repo, ciWorkflow)
+			if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte("jobs:\n  t:\n    timeout-minutes: 5\n    runs-on: x\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		dir := writeConfig(t, func(f map[string]string) {
+			f["projects/alpha.yaml"] = "path: " + repo + "\nhost: local\nforge: github\nbase: main\nmax_parallel: 1\n"
+		})
+		r := healthy()
+		r.answers[scopesCmd] = "HTTP/2.0 200 OK\r\n" + scopes + "\r\n\r\n{}"
+		if fail != nil {
+			r.fails = map[string]error{scopesCmd: fail}
+		}
+		return run(t, dir, r, env)
+	}
+	t.Run("GH-54_a_token_without_workflow_fails_for_a_repo_with_workflows_and_names_the_fix", func(t *testing.T) {
+		got := find(t, rows(t, true, "X-Oauth-Scopes: repo, read:org", nil), doctor.CheckTokenScope, projAlpha)
+		if got.Status != doctor.Fail || !strings.Contains(got.Detail, "workflow") || !strings.Contains(got.Detail, "gh auth refresh") {
+			t.Errorf("token-scope = %s %q, want fail naming the workflow scope and the refresh", got.Status, got.Detail)
+		}
+	})
+	t.Run("GH-54_a_token_with_workflow_is_ok", func(t *testing.T) {
+		got := find(t, rows(t, true, "X-Oauth-Scopes: repo, workflow", nil), doctor.CheckTokenScope, projAlpha)
+		if got.Status != doctor.OK {
+			t.Errorf("token-scope = %s %q, want ok", got.Status, got.Detail)
+		}
+	})
+	t.Run("GH-54_a_repo_without_workflows_gets_no_row", func(t *testing.T) {
+		for _, r := range rows(t, false, "X-Oauth-Scopes: repo", nil) {
+			if r.Check == doctor.CheckTokenScope {
+				t.Errorf("row %+v, want none without .github/workflows", r)
+			}
+		}
+	})
+	t.Run("GH-54_a_token_that_reports_no_scopes_is_skipped_not_passed", func(t *testing.T) {
+		got := find(t, rows(t, true, "Content-Type: application/json", nil), doctor.CheckTokenScope, projAlpha)
+		if got.Status != doctor.Skip {
+			t.Errorf("token-scope = %s %q, want skip", got.Status, got.Detail)
+		}
+	})
+	t.Run("GH-54_an_unreadable_scope_call_fails", func(t *testing.T) {
+		got := find(t, rows(t, true, "", errors.New("exit 1")), doctor.CheckTokenScope, projAlpha)
+		if got.Status != doctor.Fail {
+			t.Errorf("token-scope = %s %q, want fail", got.Status, got.Detail)
+		}
+	})
+}
+
+// TestStoreEventsOB26 see SCENARIOS OB-26: the store-events row names the database size and the events of the last
+// hour per type, and leaves older events out.
+func TestStoreEventsOB26(t *testing.T) {
+	dir := writeConfig(t, nil)
+	st, err := store.Open(context.Background(), filepath.Join(dir, "fanin.db"), clock.Real{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	err = st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: projAlpha, Title: "t", Shape: model.ShapePR}); err != nil {
+			return err
+		}
+		for i := range 5 {
+			at := now
+			if i < 2 {
+				at = now.Add(-3 * time.Hour)
+			}
+			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventProgress, Project: projAlpha, TaskID: "t1", At: at, Detail: "x"}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got := find(t, run(t, dir, healthy(), env), doctor.CheckStoreEvents, "")
+	if got.Status != doctor.OK || !strings.Contains(got.Detail, "progress 3") || !strings.Contains(got.Detail, "db ") {
+		t.Errorf("store-events = %s %q; want ok naming the db size and progress 3 in the last hour", got.Status, got.Detail)
+	}
+	for _, want := range []string{"free ", "wal ", "rows events "} {
+		if !strings.Contains(got.Detail, want) {
+			t.Errorf("store-events = %q; want it to name %q (SCENARIOS OB-27)", got.Detail, want)
+		}
+	}
+}
+
+// TestStoreAutoVacuumSQ33 see SCENARIOS SQ-33: the store-events row reports the auto_vacuum mode.
+func TestStoreAutoVacuumSQ33(t *testing.T) {
+	dir := writeConfig(t, nil)
+	st, err := store.Open(context.Background(), filepath.Join(dir, "fanin.db"), clock.Real{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got := find(t, run(t, dir, healthy(), env), doctor.CheckStoreEvents, "")
+	if !strings.Contains(got.Detail, "auto_vacuum incremental") {
+		t.Errorf("store-events = %q; want the auto_vacuum mode", got.Detail)
+	}
 }

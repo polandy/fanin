@@ -28,6 +28,9 @@ func screen(body, input, foot string) string {
 
 var idleScreen = screen(reply, "", footer)
 
+// leftPaste is claude's placeholder for a paste left in the input box.
+const leftPaste = "[Pasted text #1 +3 lines]"
+
 // watch is one Observe under test.
 type watch struct {
 	f        *fixture
@@ -118,6 +121,7 @@ func TestObserveStatus(t *testing.T) {
 		f.runner.Expect(readArgv(hc.ScreenLines), testutil.Reply{Stdout: idleScreen})
 		f.runner.Expect(readArgv(hc.InputLines), idleRead())
 		f.runner.Expect(sendArgv, testutil.Reply{Stdout: sentReply})
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
 		w := f.observe(t)
 		w.send(snapshot(w.next(), "live", workingRun))
 		w.expect(t, runtime.RunEventWorking)

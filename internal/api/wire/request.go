@@ -11,10 +11,12 @@ type AnswerRequest struct {
 }
 
 // CancelRequest is the optional body of POST /api/v1/tasks/{id}/cancel; an empty reason is the default one. A
-// non-empty Replacement takes over the waits on the canceled task (SCENARIOS OA-22).
+// non-empty Replacement takes over the waits on the canceled task; Cascade cancels the tasks that wait on it too
+// and excludes a replacement (SCENARIOS OA-22).
 type CancelRequest struct {
 	Reason      string `json:"reason,omitempty"`
 	Replacement string `json:"replacement,omitempty"`
+	Cascade     bool   `json:"cascade,omitempty"`
 }
 
 // SupersedeRequest is the body of POST /api/v1/tasks/{id}/supersede: By takes over every wait on the failed or
@@ -28,6 +30,8 @@ type SupersedeRequest struct {
 // /expedite, where the reason is required (SCENARIOS OA-11, OA-12, OA-32).
 type ReasonRequest struct {
 	Reason string `json:"reason,omitempty"`
+	// Force makes /expedite enter the fix lane although an open lane task fixes the same cause (SCENARIOS CH-39).
+	Force bool `json:"force,omitempty"`
 }
 
 // ReleaseRequest is the optional body of POST /api/v1/tasks/{id}/release; DropAfter names the one dead wait to
@@ -37,9 +41,27 @@ type ReleaseRequest struct {
 	DropAfter string `json:"drop_after,omitempty"`
 }
 
-// PriorityRequest is the body of POST /api/v1/tasks/{id}/priority: high or normal (SCENARIOS OA-20).
+// PriorityRequest is the body of POST /api/v1/tasks/{id}/priority: high, normal or low (SCENARIOS OA-20, CH-42).
 type PriorityRequest struct {
 	Priority string `json:"priority"`
+}
+
+// EditTaskRequest is the body of PATCH /api/v1/tasks/{id}: the fields to change; an absent one keeps its value
+// (SCENARIOS IN-7).
+type EditTaskRequest struct {
+	Task     *string   `json:"task,omitempty"`
+	Title    *string   `json:"title,omitempty"`
+	Model    *string   `json:"model,omitempty"`
+	Priority *string   `json:"priority,omitempty"`
+	After    *[]string `json:"after,omitempty"`
+}
+
+// MoveRequest is the body of POST /api/v1/tasks/{id}/move: where the task goes in its project's queue; Ref names the
+// other task of a before or after move (SCENARIOS OA-55).
+type MoveRequest struct {
+	// Place is before, after, top or bottom.
+	Place string `json:"place"`
+	Ref   string `json:"ref,omitempty"`
 }
 
 // ScopeRequest is the body of POST /api/v1/tasks/{id}/scope: the globs to add to the task's allowed_paths (SCENARIOS
@@ -47,6 +69,24 @@ type PriorityRequest struct {
 type ScopeRequest struct {
 	Add    []string `json:"add"`
 	Reason string   `json:"reason,omitempty"`
+}
+
+// PauseRequest is the optional body of POST /api/v1/projects/{p}/pause: For is a Go duration after which the
+// project resumes by itself (SCENARIOS FP-13); no body or an empty For pauses with no end.
+type PauseRequest struct {
+	For string `json:"for,omitempty"`
+}
+
+// DeployDrainRequest is the body of POST /api/v1/deploy/drain: For is the Go duration the drain lasts (SCENARIOS DP-19).
+type DeployDrainRequest struct {
+	For string `json:"for"`
+}
+
+// ReleaseHoldRequest is the body of POST /api/v1/projects/{p}/holds/release: the release PR every other merge of
+// the project waits for (SCENARIOS MG-31).
+type ReleaseHoldRequest struct {
+	PR     int    `json:"pr"`
+	Reason string `json:"reason,omitempty"`
 }
 
 // CIHoldRequest is the body of POST /api/v1/projects/{p}/holds/ci: the queued task that fixes a red base (SCENARIOS MG-8).

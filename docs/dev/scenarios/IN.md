@@ -27,3 +27,91 @@ Webhooks, cron and the release webhook queue the same `intake.TaskRequest` as th
 - Release webhook: a published GitHub release starts DR-1 for the webhook's project; any other event or action is
   ignored.
 - Source: `deploy-release.sh`. Test: `internal/intake/webhook_test.go`. Mark: CHANGES (C-LOOP).
+
+**IN-6**
+- Given: a task text (`task add`, `task import`) that says it needs another task ("Needs slice N (<title>) on main",
+  "after <id>"), and that task is open in the same project but not in `--after`.
+- Then: the add is refused with a usage error that names the open task and the `--after` flag; nothing is queued.
+  With the edge given, a done predecessor or another project's task, the task is queued.
+- Source: owner task fanin-721 (2026-12-07; TUI slices queued without `after` started at once and asked the owner).
+  Test: `internal/intake/intake_test.go`, `internal/model/predecessor_test.go`. Mark: CHANGES (new).
+
+**IN-7**
+- Given: a queued task that has no run yet.
+- Then: `PATCH /api/v1/tasks/{id}`, `fanin task edit`, the owner MCP tool `fanin_task_edit` or the web UI change
+  its text, title, model, priority or waits; the id, project and queue rank stay, and only the given fields change.
+  Each edit writes one `task_edited` event (actor, changed fields) and one `task_edits` row with the values before;
+  the task read lists them as `edits`.
+- Source: owner task fanin-774 (2026-12-08). Test: `internal/intake/edit_test.go`, `internal/api/task_edit_test.go`,
+  `cmd/fanin/cmd_task_edit_test.go`, `internal/ownermcp/ownermcp_test.go`. Mark: CHANGES (new).
+
+**IN-8**
+- Given: a task whose first run has started, or one that is not queued or backlog.
+- Then: the edit is 409 `conflict` naming the replacement path (`task cancel --replacement`); nothing changes. An
+  unknown task is 404.
+- Source: owner task fanin-774. Test: `internal/intake/edit_test.go`, `internal/api/task_edit_test.go`,
+  `cmd/fanin/cmd_task_edit_test.go`. Mark: CHANGES (new).
+
+**IN-9**
+- Given: an edit and a spawn of the same task at once.
+- Then: either the spawn commits first and the edit is refused (the run has the old text), or the edit commits first
+  and the spawn writes nothing; the next pass starts the run on the new text. Never a run on replaced text.
+- Source: owner task fanin-774. Test: `internal/sched/edit_race_test.go`. Mark: CHANGES (new).
+
+**IN-10**
+- Given: an edit with an unknown model or priority, an empty text or title, a wait on an unknown task, on another
+  project's task, on itself, or one that closes a wait cycle.
+- Then: 400 naming the field; nothing changes. A text under eight words is saved with a warning in the answer.
+- Source: owner task fanin-774. Test: `internal/intake/edit_test.go`, `internal/api/task_edit_test.go`,
+  `cmd/fanin/cmd_task_edit_test.go`. Mark: CHANGES (new).
+
+**IN-11**
+- Given: the queue token edits a task it did not queue.
+- Then: 403 `forbidden`; nothing changes. Its own tasks it edits; the owner edits every task.
+- Source: owner task fanin-774. Test: `internal/intake/edit_test.go`, `internal/api/task_edit_test.go`.
+  Mark: CHANGES (new).
+
+**IN-12**
+- Given: the store fails while it writes an edit.
+- Then: the edit is an error; the task keeps its old values and revision, and no history row is written.
+- Source: owner task fanin-774. Test: `internal/intake/edit_test.go`. Mark: CHANGES (new).
+
+**IN-13**
+- Given: the task page of an editable task on a phone (390 px) or a desktop (1280 px).
+- Then: Edit opens the editor; Preview shows the changed fields and a line diff of the text; Save sends only the
+  changed fields. A refusal keeps the input and shows the API's message. The page lists the edit history; a started
+  task has no Edit. Nothing scrolls sideways.
+- Source: owner task fanin-774. Test: `scripts/render/taskedit.test.js`,
+  `internal/api/renderfixture/fixture_test.go`. Mark: CHANGES (new).
+
+**IN-14**
+- Given: an owner task added through the API, CLI or chain import with no `allowed_paths`, a text under
+  `intake.min_text_chars`, no line naming tests, no line naming docs, or no "Recommended model" line.
+- Then: each finding alone is one warning with its code (`no_allowed_paths`, `short_text`, `no_tests`, `no_docs`,
+  `no_recommended_model`); the task is queued and stores them. The CLI prints them on stderr. A complete task, an
+  analysis, `min_text_chars: 0` for the length, and a source without the check have none.
+- Source: owner task fanin-564. Test: `internal/intake/thin_test.go`, `cmd/fanin/cmd_task_test.go`.
+  Mark: CHANGES (new).
+
+**IN-15**
+- Given: the project sets `intake.strict: true` and a task has a finding.
+- Then: `ErrInvalid` (400) naming every finding; nothing is queued. Without strict the same task is queued with all
+  its warnings.
+- Source: owner task fanin-564. Test: `internal/intake/thin_test.go`. Mark: CHANGES (new).
+
+**IN-16**
+- Given: `POST /api/v1/tasks` for a task with findings.
+- Then: 201 with the structured `warnings` list (`code`, `message`) on the task; the request runs the check.
+- Source: owner task fanin-564. Test: `internal/api/task_routes_test.go`. Mark: CHANGES (new).
+
+**IN-17**
+- Given: a task with `--fix-for` and thin text.
+- Then: it gets the same warnings as any task, or the refusal under strict.
+- Source: owner task fanin-564. Test: `internal/intake/thin_test.go`. Mark: CHANGES (new).
+
+**IN-18**
+- Given: queued tasks that carry intake warnings.
+- Then: the task read and the web task view list them; the board counts them as `intake_warned` and
+  `fanin overview` prints `intake warnings (n)`.
+- Source: owner task fanin-564. Test: `internal/api/task_routes_test.go`, `cmd/fanin/cmd_overview_test.go`.
+  Mark: CHANGES (new).

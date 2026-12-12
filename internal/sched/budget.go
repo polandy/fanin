@@ -19,6 +19,8 @@ const (
 	CompactCommand = "/compact Keep the task, the branch, the PR, the open steps and the last failures."
 	// CompactDetail is the detail of the worker_nudged event a compaction appends.
 	CompactDetail = "compact"
+	// TokenBudgetKey is the config key whose limit a spent token budget names.
+	TokenBudgetKey = "budgets.max_tokens_per_run"
 )
 
 // spent names the run budget b has used up under lim and its rollover reason, or "" while every one is left
@@ -26,8 +28,8 @@ const (
 func spent(b model.Budget, lim config.Budgets) (string, model.RolloverReason) {
 	switch {
 	case b.BillableTokens >= lim.MaxTokensPerRun:
-		return fmt.Sprintf("token budget spent: %d of %d billable-weighted tokens", b.BillableTokens,
-			lim.MaxTokensPerRun), model.RolloverTokenBudget
+		return fmt.Sprintf("token budget spent: %d of %d billable-weighted tokens (%s)", b.BillableTokens,
+			lim.MaxTokensPerRun, TokenBudgetKey), model.RolloverTokenBudget
 	case b.ContextPct >= lim.RolloverPct:
 		return fmt.Sprintf("context %d%% full, roll-over at %d%%", b.ContextPct, lim.RolloverPct),
 			model.RolloverContextFull
@@ -131,7 +133,7 @@ func (s *Scheduler) compact(ctx context.Context, p config.Project, run model.Run
 		"context_pct", run.Budget.ContextPct)
 	h := handle(p.Name, run)
 	s.goCounted(ctx, log, func(ctx context.Context) {
-		err := s.d.Runtime.Prompt(ctx, h, CompactCommand)
+		err := promptSubmitted(ctx, s.d.Runtime, log, h, CompactCommand)
 		s.post(ctx, func(ctx context.Context) {
 			if err != nil && ctx.Err() == nil {
 				s.nudgeFailed(ctx, p, run, err)

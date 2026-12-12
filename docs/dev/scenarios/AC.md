@@ -38,3 +38,112 @@ against the merge base with `origin/main` is `make api-breaking`, tested by `scr
 - Then: each response body validates against its schema of the spec (kinds, required fields, no unknown property);
   the validator rejects a wrong kind, a missing required field and an unknown property.
 - Source: issue #289. Test: `internal/api/openapi_contract_test.go`. Mark: CHANGES (new).
+
+**AC-4**
+- Given: a configured queue token and every command route of the registry.
+- Then: `POST /api/v1/tasks` (`AuthQueue`) accepts the queue token and the owner token; every other command route
+  answers the queue token, a wrong token and no token with 401 and accepts the owner token.
+- Source: issue #289. Test: `internal/api/queue_token_test.go`. Mark: CHANGES (new).
+
+**AC-5**
+- Given: no queue token configured.
+- Then: an empty, bare or wrong bearer on `POST /api/v1/tasks` is a 401; only the owner token works. `queue_token_env`
+  is a secret name: it is in the effective view as set or unset, doctor warns when it names an unset variable, and
+  no log line holds it.
+- Source: issue #289. Test: `internal/api/queue_token_test.go`, `internal/config/effective_test.go`,
+  `internal/doctor/doctor_test.go`. Mark: CHANGES (new).
+
+**AC-6**
+- Given: done tasks finished before, inside and (more than `DoneLimit` = 200) beyond the window of `done_since`
+  (default 7 days; a Go duration such as `72h`).
+- Then: `GET /api/v1/snapshot` shapes `merged_today` and the board's Erledigt counts from the newest 200 done tasks
+  inside the window only and says how many done tasks it left out in `done_omitted`. A queued task waiting on a task
+  done before the window still counts that wait as met. A `done_since` that is no positive duration is a 400.
+- Source: owner's task fanin-651 (arch review E16). Test: `internal/api/snapshot_bound_test.go`
+  (`TestAC6SnapshotDoneWindow`, `TestAC6StoreDoneSinceLimit`). Mark: CHANGES (new).
+
+**AC-7**
+- Given: a snapshot read with 1 open task and with 50 open tasks, each with a run.
+- Then: the SQL queries of the snapshot are the same number: runs, nudge counts and gate verdicts of the open tasks
+  are one `IN (...)` query each, never one per task. A wait on a superseded task is still read per wait.
+- Source: owner's task fanin-651. Test: `internal/api/snapshot_bound_test.go` (`TestAC7SnapshotQueryCount`, counted
+  by `store.Queries`). Mark: CHANGES (new).
+
+**AC-8**
+- Given: the store fails reading any one section of the snapshot (done tasks, runs, verdicts, token totals, worker
+  decisions).
+- Then: the snapshot is a 500 naming the cause and carries no partial body.
+- Source: owner's task fanin-651. Test: `internal/api/snapshot_bound_test.go` (`TestAC8SnapshotFailsWhole`).
+  Mark: CHANGES (new).
+
+**AC-9**
+- Given: more than `DecisionLimit` = 50 recorded worker decisions, the oldest still open.
+- Then: `worker_decisions` holds the newest 50 and every open decision, and `worker_decisions_total` counts all.
+- Source: owner's task fanin-651. Test: `internal/api/snapshot_bound_test.go` (`TestAC9SnapshotDecisionCap`).
+  Mark: CHANGES (new).
+
+**AC-10**
+- Given: `api.max_streams` (default 32) SSE streams and long-poll waits open at once.
+- Then: the next `GET /api/v1/events`, `/api/v1/tasks/{id}/events` or `/api/v1/wait` answers 503 `busy` with
+  `Retry-After: 5` and a message naming `api.max_streams`; `fanin_api_streams_open` shows the open streams and
+  `fanin_api_streams_refused_total` counts the refusals. A `max_streams` below 1 or an unknown `api` key is a config
+  error.
+- Source: owner's task fanin-468 (arch review E17). Test: `internal/api/stream_bound_test.go` (`TestAC10StreamCap`),
+  `internal/metrics/streams_test.go`, `internal/config/api_test.go`. Mark: CHANGES (new).
+
+**AC-11**
+- Given: an SSE stream or a wait that writes events, a page event, a keepalive or its answer.
+- Then: every write and flush follows a write deadline of the deadline clock's now (the wall clock in fanind, a
+  manual clock in tests) plus `api.stream_write_timeout` (default `30s`), so a client that stops reading cannot hold
+  the stream past it. When the stream ends it flushes under that deadline, then clears it (zero time), so a reused
+  keep-alive connection carries no stale deadline. A writer without deadlines (a test recorder) is still served.
+- Source: owner's task fanin-468. Test: `internal/api/stream_bound_test.go` (`TestAC11EveryStreamWriteHasADeadline`,
+  `TestAC11WriterWithoutDeadlineStillServed`), `internal/config/api_test.go`. Mark: CHANGES (new).
+
+**AC-12**
+- Given: a stream or a wait whose write fails, at `api.max_streams` = 1.
+- Then: the handler returns at once and gives its slot back: the next stream is served, not refused, and
+  `fanin_api_streams_open` is back to 0.
+- Source: owner's task fanin-468. Test: `internal/api/stream_bound_test.go`
+  (`TestAC12FailedWriteEndsTheStreamAndFreesTheSlot`). Mark: CHANGES (new).
+
+**AC-13**
+- Given: ended tasks in `done`, `failed` or `canceled`, some finished in the same instant.
+- Then: `GET /api/v1/tasks?state=<state>[&project=P]&limit=N&cursor=C` lists them newest first by `(finished_at, id)`;
+  `limit` defaults to `ListPageSize` = 50; `next_cursor`, an opaque base64 cursor of the last row's
+  `(finished_at, id)`, is set while more rows follow. Following it from the first page returns every row exactly
+  once. Without `state` the route lists the open tasks as before.
+- Source: owner's task fanin-509 (arch review E32). Test: `internal/api/task_history_test.go`
+  (`TestAC13TaskHistoryPagesNewestFirst`), `internal/store/ended_test.go` (`TestAC13EndedTasksKeyset`).
+  Mark: CHANGES (new).
+
+**AC-14**
+- Given: a task with 120 events, and a request to `GET /api/v1/tasks/{id}/events` with `Accept: application/json`.
+- Then: the answer is a JSON page of the task's events oldest first by `seq`, with the same `limit` and `cursor` rules
+  as AC-13; paging through returns each event exactly once. Without that `Accept` the route stays the event stream.
+  `GET /api/v1/tasks/{id}` carries only the newest `DetailEvents` = 50 events, `events_truncated` when older ones
+  were left out, `events_next_cursor` to continue after the newest shown one, and every gate verdict.
+- Source: owner's task fanin-509. Test: `internal/api/task_history_test.go` (`TestAC14TaskEventsPageOldestFirst`,
+  `TestAC14EventPageIsJSON`), `internal/store/ended_test.go` (`TestAC14LastTaskEvents`). Mark: CHANGES (new).
+
+**AC-15**
+- Given: a paged read with a malformed `cursor` (no base64, no JSON, or a cursor of the other listing), a `limit`
+  that is no number or below 1, a `state` that is not ended, or `limit`/`cursor` on `GET /tasks` without `state`.
+- Then: 400 `bad_request` whose message names the parameter; a `limit` over `ListPageMax` = 200 is clamped to 200,
+  and the answer says so in `limit` and `notice`.
+- Source: owner's task fanin-509. Test: `internal/api/task_history_test.go` (`TestAC15PageParametersAreChecked`).
+  Mark: CHANGES (new).
+
+**AC-16**
+- Given: a store whose paged reads fail.
+- Then: both paged reads answer 500 `internal`, never a short page.
+- Source: owner's task fanin-509. Test: `internal/api/task_history_test.go` (`TestAC16PagedReadsFailClosed`).
+  Mark: CHANGES (new).
+
+**AC-17**
+- Given: `fanin task list --state <ended> [--project P] [--limit N]` and `fanin task events <id> [--limit N]`.
+- Then: each follows `next_cursor` with pages of `--limit` rows until the end and prints every row once: the tasks
+  newest first in the `task list` line format, the events oldest first as `seq`, time, type and detail. An open
+  state, `--limit` without `--state`, a limit below 1 or a wrong argument count is a usage error.
+- Source: owner's task fanin-509. Test: `cmd/fanin/cmd_task_history_test.go` (`TestAC17TaskHistoryCommands`).
+  Mark: CHANGES (new).

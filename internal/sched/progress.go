@@ -56,7 +56,8 @@ type progress struct {
 }
 
 // reconcileAll repairs every open task of a scheduled project that has no driver and closes the timers and
-// questions no task needs, once per ReconcileEvery; it waits while store events are unread (SCENARIOS WD-8).
+// questions no task needs, once per ReconcileEvery; it waits while store events are unread, at most
+// ReconcileMaxDefer, then drains the events read so far and runs (SCENARIOS WD-8).
 func (s *Scheduler) reconcileAll(ctx context.Context) error {
 	now := s.d.Clock.Now()
 	if now.Before(s.reconcileAt) {
@@ -70,9 +71,12 @@ func (s *Scheduler) reconcileAll(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("sched: reconcile: read the event cursor: %w", err)
 	}
-	if seq != s.cursor {
-		return nil
+	if run := seq == s.cursor; !run {
+		if run, pr, err = s.deferReconcile(ctx, now, pr); !run {
+			return err
+		}
 	}
+	s.logDeferral(ctx, now)
 	if err := s.reapWorkers(ctx); err != nil {
 		return err
 	}
@@ -119,8 +123,13 @@ func (s *Scheduler) reconcileAll(ctx context.Context) error {
 	if err := s.closeUnneeded(ctx, pr.questions); err != nil {
 		return err
 	}
+	if err := s.liftOrphanOutages(ctx, pr); err != nil {
+		return err
+	}
+	s.pollHeads(ctx, pr)
 	s.d.Stats.SetNoDriver(s.driverless)
 	s.reap(ctx)
+	s.sampleRows(ctx)
 	s.reconcileAt = now.Add(ReconcileEvery)
 	return nil
 }
@@ -154,20 +163,21 @@ func (s *Scheduler) readProgress(ctx context.Context) (progress, error) {
 	if pr.tasks, err = s.d.Store.OpenTasks(ctx); err != nil {
 		return pr, fmt.Errorf("sched: reconcile: read the open tasks: %w", err)
 	}
+	var ids []model.TaskID
 	for _, t := range pr.tasks {
-		if _, ok := s.project(t.Project); !ok {
-			continue
+		if _, ok := s.project(t.Project); ok {
+			ids = append(ids, t.ID)
 		}
-		if pr.runs[t.ID], err = s.d.Store.Runs(ctx, t.ID); err != nil {
-			return pr, fmt.Errorf("sched: reconcile: read the runs of %s: %w", t.ID, err)
-		}
+	}
+	if pr.runs, err = s.d.Store.RunsOf(ctx, ids); err != nil {
+		return pr, fmt.Errorf("sched: reconcile: read the runs of %d tasks: %w", len(ids), err)
 	}
 	armed, err := s.d.Store.ArmedTimers(ctx)
 	if err != nil {
 		return pr, fmt.Errorf("sched: reconcile: read the armed timers: %w", err)
 	}
 	for _, t := range armed {
-		if t.Kind != TimerCIHold && ownTimer(t.Kind) {
+		if t.Kind != TimerCIHold && t.Kind != TimerBaseWatch && t.Kind != TimerReleaseHold && t.Kind != TimerAutoResume && t.Kind != TimerSpawnRetry && ownTimer(t.Kind) {
 			pr.timers[t.TaskID] = append(pr.timers[t.TaskID], t)
 		}
 	}
@@ -237,7 +247,7 @@ func (s *Scheduler) gapsOf(t model.Task, runs []model.Run, timers []store.Timer,
 	g.noRun = t.State == model.TaskRunning && !picking && (!live || s.paneGone(g.run.ID))
 	g.postMerge = t.State == model.TaskPostMerge && !leased && !s.prReading[t.ID]
 	g.mergeErr = s.mergeErr[t.ID] && !g.noGate && s.idleGating(t, kept, leased)
-	g.unasked = !asked && (t.State == model.TaskQueued || slices.Contains(stopStates, t.State))
+	g.unasked = !asked && !s.saving[t.ID] && (t.State == model.TaskQueued || slices.Contains(stopStates, t.State))
 	return g
 }
 
@@ -265,6 +275,9 @@ func (s *Scheduler) reconcileGaps(ctx context.Context, p config.Project, t model
 		s.driverless++
 	}
 	if err := s.disarmStale(ctx, p, t.ID, g.stale); err != nil {
+		return err
+	}
+	if err := s.askUnasked(ctx, p, t, g); err != nil {
 		return err
 	}
 	if g.unwatched {
@@ -310,18 +323,7 @@ func (s *Scheduler) reconcileGaps(ctx context.Context, p config.Project, t model
 	case g.mergeErr:
 		return s.driveMergeError(ctx, p, t, runs)
 	}
-	if s.d.Owner == nil || !g.unasked {
-		return nil
-	}
-	ok, err := s.d.Owner.AskStuck(ctx, t.ID)
-	if err != nil {
-		s.logFor(p.Name, t.ID, "").ErrorContext(ctx, reconcileAskFailed, "err", err)
-		return nil
-	}
-	if !ok {
-		return nil
-	}
-	return s.recordReconciled(ctx, p, t.ID, "", ReconcileNoQuestion, nil)
+	return nil
 }
 
 // missingRunTimers lists the stall and timeout timers a working or stalled run of a running task lacks.

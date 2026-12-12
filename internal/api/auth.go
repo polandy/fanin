@@ -10,6 +10,8 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+const bearerPrefix = "Bearer "
+
 // credential is how a request proved who it is.
 type credential int
 
@@ -46,6 +48,19 @@ func (s *Server) identify(w http.ResponseWriter, r *http.Request) identity {
 		return identity{actor: user, via: credProxy}
 	}
 	return identity{}
+}
+
+// commandActor returns who a command acts for: the queue token on an AuthQueue route, else the owner.
+func (s *Server) commandActor(w http.ResponseWriter, r *http.Request, auth Auth) string {
+	if auth == AuthQueue && s.queueSet {
+		if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), bearerPrefix); ok && token != "" {
+			sum := sha256.Sum256([]byte(token))
+			if subtle.ConstantTimeCompare(sum[:], s.queueHash[:]) == 1 {
+				return model.ActorQueue
+			}
+		}
+	}
+	return s.ownerActor(w, r, true)
 }
 
 // ownerActor returns who a request acts for. It writes the refusal and returns empty otherwise; a wrong token is
@@ -91,4 +106,20 @@ func (s *Server) readGuard(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r.WithContext(model.WithActor(r.Context(), actor)))
 	})
+}
+
+// webhookHeaderPrefixes mark forge webhook deliveries; a webhook authenticates with its own signature on its own route.
+var webhookHeaderPrefixes = []string{"x-github-", "x-gitea-", "x-gogs-", "x-gitlab-", "x-hub-signature"}
+
+// hasWebhookHeader reports whether h carries a forge webhook delivery header.
+func hasWebhookHeader(h http.Header) bool {
+	for name := range h {
+		lower := strings.ToLower(name)
+		for _, p := range webhookHeaderPrefixes {
+			if strings.HasPrefix(lower, p) {
+				return true
+			}
+		}
+	}
+	return false
 }

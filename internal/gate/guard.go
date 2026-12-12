@@ -9,16 +9,12 @@ import (
 	"github.com/polandy/fanin/internal/scope"
 )
 
-// GuardNeedsGo is the last reason of a RED whose cause is CauseOwner.
+// GuardNeedsGo is the last reason of a RED for a diff that loosens a guarded file.
 const GuardNeedsGo = "loosens a quality guard; it needs the owner's go for this PR"
 
 // guard turns the green res into a RED with CauseOwner when the PR changes a guarded file and the diff loosens it.
-// An unreadable file list or diff is an error wrapping ErrUnreadable, never a pass (SCENARIOS QL-6).
-func guard(ctx context.Context, r Reader, t Target, res Result) (Result, error) {
-	files, err := r.Files(ctx, t.Repo, t.Number)
-	if err != nil {
-		return Result{}, fmt.Errorf("%w: files of %s#%d for the guard: %w", ErrUnreadable, t.Repo, t.Number, err)
-	}
+// An unreadable diff is an error wrapping ErrUnreadable, never a pass (SCENARIOS QL-6).
+func guard(ctx context.Context, r Reader, t Target, files []string, res Result) (Result, error) {
 	if len(scope.Inside(t.GuardPaths, files)) == 0 {
 		return res, nil
 	}

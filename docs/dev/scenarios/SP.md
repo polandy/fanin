@@ -9,33 +9,33 @@ These scenarios cover starting a worker and handing it its prompt.
   - The project's herdr workspace is found or created, and a new tab is created.
   - Claude starts with the worker MCP config and the session name `<label> · <short title> · <agent>`.
   - The prompt is sent and the worker is seen working.
-- Source: `spawn.sh:73-143`. Test: `spawn.sh#1`. Mark: PARITY.
+- Source: `spawn.sh:73-143`. Test: `internal/runtime/hc/start_test.go`, `internal/runtime/herdr/start_integration_test.go`, `internal/runtime/herdr/start_test.go`. Mark: PARITY.
 
 **SP-2**
 - Given: the start fails without an agent appearing.
 - Then: retry up to 8× at 120 s. If every try fails, the last herdr error is in the message and the tab closes
   (SP-16).
-- Source: `spawn.sh:104-122`. Test: `spawn.sh#3,#4`. Mark: CHANGES: bash left the tab open.
+- Source: `spawn.sh:104-122`. Test: `internal/runtime/hc/start_test.go`, `internal/runtime/herdr/start_test.go`. Mark: CHANGES: bash left the tab open.
 
 **SP-3**
 - Given: herdr errors after the agent was created, or an older agent of that name lives elsewhere.
 - Then: no second start and no prompt to the foreign agent.
-- Source: `spawn.sh:104-122`. Test: `spawn.sh#2,#2b`. Mark: PARITY.
+- Source: `spawn.sh:104-122`. Test: `internal/runtime/hc/start_test.go`, `internal/runtime/herdr/start_test.go`. Mark: PARITY.
 
 **SP-4**
 - Given: Claude shows the folder trust dialog at start.
 - Then: the spawn dies at once, naming the pane for the owner.
-- Source: `spawn.sh:~118`. Test: `spawn.sh#5`. Mark: PARITY.
+- Source: `spawn.sh:~118`. Test: `internal/runtime/herdr/start_test.go`. Mark: PARITY.
 
 **SP-5**
 - Given: herdr refuses the prompt, or answers oddly before the start.
 - Then: the spawn fails with the reason and the pane name, and never reports a started worker.
-- Source: `spawn.sh:133-143`. Test: `spawn.sh#6,#7`. Mark: PARITY.
+- Source: `spawn.sh:133-143`. Test: `internal/runtime/herdr/start_test.go`. Mark: PARITY.
 
 **SP-6**
 - Given: the prompt is not taken by the input box.
 - Then: check 10× at 3 s, resend on an empty box, else press Enter.
-- Source: `spawn.sh:133-143`. Test: `spawn.sh#1`. Mark: PARITY (adapter detail).
+- Source: `spawn.sh:133-143`. Test: `internal/runtime/hc/start_test.go`, `internal/runtime/herdr/start_test.go`. Mark: PARITY (adapter detail).
 
 **SP-7**
 - The prompt is `worker[-oc][-gitea][-analyze].md`, with `{{INCLUDE:part}}` and `{{REPO}}/{{BASE}}/{{HINT}}`
@@ -43,13 +43,13 @@ These scenarios cover starting a worker and handing it its prompt.
 - A hint is inserted literally. A missing part fails rather than leaving the include in.
 - The status-line sentence appears once, right before the format line. The worker runs no review of its own,
   neither of its local diff nor of the PR: fanind's `fanin/review` is the one review per head (OC-15).
-- Source: `lib.sh render_prompt`, `prompts/`. Test: `prompts.sh#1-#4`. Mark: CHANGES (C-REPORT).
+- Source: `lib.sh render_prompt`, `prompts/`. Test: `internal/prompt/prompt_test.go`, `internal/prompt/worker_test.go`, `internal/sched/dispatch_test.go`. Mark: CHANGES (C-REPORT).
   Templates move to `internal/prompt`; the status-line part becomes "call `fanin_report`".
 
 **SP-8**
 - Given: a spawn fails.
 - Then: the loop logs `spawn failed <agent>`, ends `ERROR`, and the next spawn skips that number.
-- Source: `loop.sh:450-455`, `next_agent`. Test: `loop.sh#38`. Mark: CHANGES (C-STORE).
+- Source: `loop.sh:450-455`, `next_agent`. Test: `internal/sched/dispatch_test.go`, `internal/sched/faults_test.go`, `internal/sched/timer_test.go`. Mark: CHANGES (C-STORE).
   A failed run is a run row; numbering comes from the store.
 
 **SP-9**
@@ -59,19 +59,19 @@ These scenarios cover starting a worker and handing it its prompt.
   - The sandbox clone is synced to `origin/main`; a dirty clone stops the spawn before any herdr call ("is not
     clean").
   - The shim is put on PATH and the oc prompt is sent.
-- Source: `spawn.sh:58-71`. Test: `spawn-oc.sh#1-#3`. Mark: PARITY.
+- Source: `spawn.sh:58-71`. Test: `internal/intake/intake_test.go`, `internal/runtime/herdr/opencode_test.go`, `internal/runtime/opencode/opencode_test.go`, `internal/sched/shape_oc_test.go`. Mark: PARITY.
 
 **SP-10**
 - Given: the state names a live worker of this project/lane and no `--agent` was given.
 - Then: that worker is resumed, not a second one started. A worker that chain.sh keeps open for the owner is
   skipped, and a fresh one starts beside it.
-- Source: `loop.sh:146-156,398-410`. Test: `loop.sh#36,#36c`. Mark: CHANGES (C-STORE).
+- Source: `loop.sh:146-156,398-410`. Test: `cmd/fanind/sched_test.go`, `internal/sched/faults_test.go`, `internal/sched/resume_test.go`. Mark: CHANGES (C-STORE).
   The live run comes from the store, not from herdr plus log parsing.
 
 **SP-11**
 - Given: herdr cannot say whether the worker lives.
 - Then: `ERROR: status of <agent> unknown …, no second worker started`.
-- Source: `loop.sh:398`. Test: `loop.sh#36`. Mark: PARITY.
+- Source: `loop.sh:398`. Test: `internal/runtime/herdr/start_test.go`, `internal/sched/chain_test.go`, `internal/sched/faults_test.go`, `internal/sched/resume_test.go`. Mark: PARITY.
 
 **SP-12**
 - Given: a Claude worker is spawned for a task.
@@ -116,8 +116,8 @@ These scenarios cover starting a worker and handing it its prompt.
 - Given: a task names `branch` (and optionally `pr`) of a pushed branch to continue.
 - Then: `Worktrees.Prepare` adopts `origin/<branch>` as the run's branch: a worktree that already has it at the
   run's path is reused, else a fresh one checks it out from origin. A branch another worktree has checked out is
-  `ErrInUse` unless SP-19 releases it, a branch origin lacks `ErrBranchMissing`, a local branch without a worktree
-  `ErrBranchExists`; each fails the spawn before the start. `pr` needs `branch`; both are for owner tasks, not on the base branch, not for
+  `ErrInUse` unless SP-19 releases it, a branch origin lacks `ErrBranchMissing`, a local branch without a worktree is checked out at the run's path when it equals
+  `origin/<branch>`, else `ErrBranchExists`; each fails the spawn before the start. `pr` needs `branch`; both are for owner tasks, not on the base branch, not for
   opencode.
 - Source: honeycomb #465 (a handover merged the old branch into a new one and closed the old PR). Test:
   `internal/worktree/worktree_test.go`, `internal/sched/worktree_test.go`, `internal/intake/intake_test.go`.
@@ -132,7 +132,9 @@ These scenarios cover starting a worker and handing it its prompt.
   a review capped before the restart goes to the owner on the same failure as without it; a PR the daemon's own merge left `MERGED` goes to `post_merge`, never to RED; a hook cut
   off by the stop keeps its hold (MG-5) and fails the task's hook. A result reported while fanind was down, or
   whose handling a stop cut off, is taken on the start; so is a first gate read cut off before its phase was
-  stored. Every scenario chain, rebuilt on the same store after each of its steps, ends as it does uninterrupted.
+  stored. Every gating task leaves a restart with an armed gate timer, a hold, a merge in progress, a go or a
+  gate turn started: a stored gate state without a phase or a timer is read again at once. Every scenario
+  chain, rebuilt on the same store after each of its steps, ends as it does uninterrupted.
 - Source: `docs/dev/spec/sched.md` (Restart). Test: `internal/sched/restart_test.go`,
   `internal/sched/chain_test.go`, `internal/store/loop_test.go`. Mark: CHANGES. The bash loop restarted only
   while idle.
@@ -189,3 +191,43 @@ These scenarios cover starting a worker and handing it its prompt.
   a second lock error of the task, or any other git error, fails the spawn as SP-8 does, and the stuck question
   follows.
 - Test: `internal/sched/worktree_test.go`, `internal/runtime/gitlock_test.go`. Mark: NEW.
+
+**SP-29**
+- Given: a claude worker's pasted prompt still sits in its input box (`❯ [Pasted text #1 +36 lines]`) after the
+  prompt's Enter, while herdr calls the agent idle or already working.
+- Then:
+  - Start is not done: each check presses Enter again, never a second paste, until the box no longer holds the
+    prompt; only then does a `working` status end the start.
+  - A box that still holds it at the last check fails the spawn with `ErrPromptRefused` (and `ErrNotWorking`),
+    naming the agent, the pane and the status, so the run never starts as a silent worker that ends in "no status".
+- Test: `internal/runtime/herdr/submit_test.go`. Mark: NEW.
+
+**SP-30**
+- Given: a message sent to a running herdr worker (`Prompt`) whose pasted text stays in the input box.
+- Then: as SP-29 for the start prompt: Prompt presses Enter only, never a second paste, waiting `WorkCheckInterval`
+  after each, until the box is empty. Text still there after `UnsentEnters` Enters is `ErrNotSubmitted` naming the
+  agent, the pane and the status.
+- Test: `internal/runtime/herdr/submit_test.go`. Mark: NEW.
+
+**SP-31**
+- Given: a task whose run is still live when it is started again (queued while its run works), or a run created on a
+  slot a live run still holds.
+- Then:
+  - Starting the run cancels every earlier live run of the task (`superseded by a new run of the task`) and closes
+    its worker, so a task has one live run.
+  - A queued task's live run still holds its slot for the dispatcher, so no other task takes it.
+  - The store refuses a run on a slot a live run holds (`ErrRunLive`).
+  - A question of a run that ended or that a newer run replaced is refused (`ErrStaleRun`) and filed nowhere.
+- Test: `internal/sched/one_run_test.go`, `internal/store/run_live_test.go`, `internal/owner/tool_test.go`. Mark: NEW.
+
+**SP-32**
+- Given: a spawn whose `git fetch` of the worktree preparation fails on the network (DNS, connection refused or
+  timed out, network unreachable, git's net timeout).
+- Then:
+  - The run ends failed (`git network down: ...`) and the task stays queued; it is dispatched again after a backoff
+    of 60 s doubling, capped at 10 min (`spawn_retry` timer). No question is asked and the stuck budget is not spent.
+  - The first fetch that works spawns the worker as usual.
+  - An outage that lasts `gate.network_outage` (default `2h`, the gate's bound) fails the spawn as SP-8 does: one
+    stuck question, `resume` recommended.
+  - Any other git error (auth, missing ref, conflict) fails the spawn at once.
+- Test: `internal/sched/spawn_network_test.go`, `internal/runtime/gitnet_test.go`. Mark: NEW.

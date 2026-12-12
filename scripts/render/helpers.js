@@ -18,11 +18,14 @@ const apiError = (code, message) => ({ error: { code, message } });
 
 const at = (n = 0) => new Date(T0 + n * 1000).toISOString();
 
-// STATS_MEASURES are the measures of a stats summary in the daemon's order (internal/stats/query.go).
+// STATS_MEASURES are the measures of a stats summary in the daemon's order (internal/model/stats_query.go).
 const STATS_MEASURES = [
   ['merged', 'count'], ['cycle_time_p50', 'seconds'], ['cycle_time_p85', 'seconds'], ['lead_time_p50', 'seconds'],
   ['first_review_ready_ratio', 'ratio'], ['zero_touch_ratio', 'ratio'], ['runs_per_merge', 'count'], ['tokens_per_merge', 'tokens'],
   ['tokens', 'tokens'], ['real_questions', 'count'], ['ci_red_ratio', 'ratio'], ['slot_utilisation', 'ratio'],
+  ['return_slot_wait_p50', 'seconds'], ['return_slot_wait_p85', 'seconds'], ['pr_open_time_p50', 'seconds'],
+  ['pr_open_time_p85', 'seconds'], ['queued_wait', 'seconds'], ['conflict_nudges_per_merge', 'count'],
+  ['slot_occupancy', 'slots'], ['peak_workers', 'count'], ['owner_interventions', 'count'],
 ];
 
 // statsSummary is a /stats/summary answer (internal/api/wire StatsSummary); values maps a measure to its value or to
@@ -123,6 +126,19 @@ function snapshotOf(over = {}) {
   });
 }
 
+// largeSnapshot is the large render fixture (internal/api/testdata/render/large.json) as a snapshot; a task with an
+// after waits on its predecessor, the way the daemon words it.
+function largeSnapshot() {
+  const fx = JSON.parse(fs.readFileSync(path.join(__dirname, '../../internal/api/testdata/render/large.json'), 'utf8'));
+  const tasks = fx.tasks.map((t) => task(t.ID, t.Project, t.State, { title: t.Title, after: t.After || [], pr: t.PR || undefined,
+    created_at: t.CreatedAt, updated_at: t.UpdatedAt,
+    waiting: t.State === 'queued' && (t.After || []).length ? { kind: 'predecessor', short: 'after ' + t.After.join(', '), text: '' } : undefined }));
+  const board = fx.projects.map((p) => ({ ...emptyBoard(p), done: { count: fx.done.filter((t) => t.Project === p).length,
+    newest: fx.done.filter((t) => t.Project === p).map((t) => ({ id: t.ID, title: t.Title, state: 'done', updated_at: t.UpdatedAt })) } }));
+  return snapshotOf({ projects: fx.projects, tasks, board,
+    project_info: fx.project_info.map((i) => ({ ...i, paused: false, color: 'blue' })) });
+}
+
 const question = (id, taskId, extra = {}) => ({
   id, task_id: taskId, project: 'p', kind: 'choice', allow_text: false, question: 'Ship it?', recommended: 1,
   options: [{ label: 'yes' }, { label: 'no' }], task_revision: 3, asked_at: at(1), ...extra,
@@ -139,13 +155,16 @@ const emptyStats = (route, params) => ({
   breakdown: () => statsBreakdown({}, params.range, params.metric, params.by),
   tasks: () => statsTasks(params.metric, [], params.range),
   health: () => statsHealth(),
+  markers: () => ({ markers: [] }),
 }[route] || (() => statsSummary(params.range || '7d', {}, params.project || '')))();
+
+const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
 async function startDaemon({ snapshot = snapshotOf, command = null, whoami = null, stats = emptyStats } = {}) {
   const posts = [];
   const statsReads = [];
   const logins = [];
-  const state = { snapshot, command, whoami, stats, whoamiCalls: 0, details: {}, events: {}, taskReads: [], snapshotReads: [], streamReqs: [], snapshotStatus: 200, eventsStatus: 200, signedIn: true, loginSignsIn: true, logouts: 0 };
+  const state = { snapshot, command, whoami, stats, whoamiCalls: 0, details: {}, events: {}, evidence: {}, verify: { tasks: {}, projects: {}, history: {} }, taskReads: [], snapshotReads: [], streamReqs: [], snapshotStatus: 200, eventsStatus: 200, signedIn: true, loginSignsIn: true, logouts: 0 };
   const streams = new Set();
   const sockets = new Set();
   const json = (res, status, v) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(v)); };
@@ -175,6 +194,24 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
         res.writeHead(200, { 'Content-Type': 'application/json', ETag: tag });
         res.end(body);
       }
+    } else if (req.method === 'GET' && /^\/api\/v1\/(tasks\/[^/]+|projects\/[^/]+(\/features\/[^/]+)?)\/verify/.test(req.url.split('?')[0])) {
+      // state.verify.{tasks,projects,history} hold the view bodies by task id, project and "project/feature"; no entry is a 404.
+      const parts = req.url.split('?')[0].split('/').slice(3).map(decodeURIComponent);
+      const body = parts[0] === 'tasks' ? state.verify.tasks[parts[1]]
+        : parts.length === 3 ? state.verify.projects[parts[1]] : state.verify.history[parts[1] + '/' + parts[4]];
+      if (body) json(res, 200, body); else json(res, 404, apiError('not_found', 'no such verify view'));
+    } else if (req.method === 'GET' && req.url.startsWith('/api/v1/verify/runs/')) {
+      // a verify evidence file: a 1x1 png, or the text in state.evidence.texts[name].
+      const name = decodeURIComponent(req.url.split('?')[0].split('/').pop());
+      if (name.endsWith('.png')) { res.writeHead(200, { 'Content-Type': 'image/png' }); res.end(PIXEL); }
+      else { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end((state.evidence.texts || {})[name] || ''); }
+    } else if (req.method === 'GET' && /^\/api\/v1\/tasks\/[^/]+\/evidence/.test(req.url)) {
+      // state.evidence[id] is the list; a file is a 1x1 png, or the text in state.evidence.texts[name].
+      const [, id, rest] = /^\/api\/v1\/tasks\/([^/]+)\/evidence\/?(.*)$/.exec(req.url.split('?')[0]);
+      const list = state.evidence[decodeURIComponent(id)];
+      if (!rest) json(res, 200, list || { task_id: decodeURIComponent(id), current_head: '', runs: [] });
+      else if (rest.endsWith('.png')) { res.writeHead(200, { 'Content-Type': 'image/png' }); res.end(PIXEL); }
+      else { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end((state.evidence.texts || {})[decodeURIComponent(rest.split('/').slice(1).join('/'))] || ''); }
     } else if (req.method === 'GET' && req.url.startsWith('/api/v1/tasks/')) {
       const id = decodeURIComponent(req.url.slice('/api/v1/tasks/'.length).split('?')[0]);
       state.taskReads.push(id);
@@ -204,12 +241,13 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
       streams.add(res);
       res.fanTask = q.get('task') || '';
       res.on('close', () => streams.delete(res));
-    } else if (req.method === 'POST') {
+    } else if (req.method === 'POST' || req.method === 'PATCH') {
       let body = '';
       req.on('data', (c) => { body += c; });
       req.on('end', () => {
         const entry = { url: req.url, body: body ? JSON.parse(body) : null };
         Object.defineProperty(entry, 'auth', { value: req.headers.authorization || '' }); // not enumerable: tests compare {url, body}
+        Object.defineProperty(entry, 'method', { value: req.method });
         posts.push(entry);
         const answer = !state.signedIn && req.url.startsWith('/api/v1/') ? { status: 401, body: unauthorized } : state.command ? state.command(entry) : null;
         if (answer && answer.raw !== undefined) { res.writeHead(answer.status, { 'Content-Type': 'text/html' }); res.end(answer.raw); return; }
@@ -295,5 +333,5 @@ const contrastOf = (page, sel) => page.locator(sel).first().evaluate((n) => {
 
 module.exports = {
   WEB, TYPES, T0, NEXT_ANSWER_PATH, EVENT_TYPES_PATH, CLIENT_HEADER, CLIENT_PARAM,
-  apiError, at, task, redGateTasks, statsSummary, statsBreakdown, statsTasks, statsHealth, emptyStats, question, emptyBoard, snapshotOf, startDaemon, openPage, withPage, openNeeds, reviewTo, fixtureBase, armNextAnswer, contrastOf,
+  apiError, at, task, redGateTasks, statsSummary, statsBreakdown, statsTasks, statsHealth, emptyStats, question, emptyBoard, snapshotOf, largeSnapshot, startDaemon, openPage, withPage, openNeeds, reviewTo, fixtureBase, armNextAnswer, contrastOf,
 };

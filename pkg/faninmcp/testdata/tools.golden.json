@@ -171,12 +171,52 @@
       "readOnlyHint": false,
       "title": "Report the run result"
     },
-    "description": "Report this run's result to fanin once the work is done or cannot go on. Each kind needs one field: done_pr a pr number, pushed and committed a branch, issue an issue number, nothing and blocked a text. Report again after a fix round; the newest report counts.",
+    "description": "Report this run's result to fanin once the work is done or cannot go on. Each kind needs one field: done_pr a pr number, pushed and committed a branch, issue an issue number, nothing and blocked a text, file the path of an .html or .md result file (an analysis's only result). Report done_pr once, when the PR exists; later pushes to it need no report.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "attachments": {
+          "description": "done_pr, pushed and committed only: up to 10 html or image files (a mockup) fanind shows read-only under the task",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "content": {
+                "description": "the bytes of the file; the MCP tool fills it from file, result.json carries it inline",
+                "items": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "file": {
+                "description": "path of the file, .html (self-contained), .png, .jpg, .gif or .webp",
+                "type": "string"
+              }
+            },
+            "required": [
+              "file"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
         "branch": {
           "description": "branch name; required for pushed and committed",
+          "type": "string"
+        },
+        "content": {
+          "description": "the body of the result file; the MCP tool fills it from file, result.json carries it inline",
+          "type": "string"
+        },
+        "file": {
+          "description": "path of the result file, .html (self-contained) or .md; required for file, an analysis's only result",
           "type": "string"
         },
         "issue": {
@@ -188,14 +228,15 @@
           "type": "string"
         },
         "kind": {
-          "description": "the outcome: done_pr, pushed, committed, issue, nothing or blocked",
+          "description": "the outcome: done_pr, pushed, committed, issue, nothing, blocked or file",
           "enum": [
             "done_pr",
             "pushed",
             "committed",
             "issue",
             "nothing",
-            "blocked"
+            "blocked",
+            "file"
           ],
           "type": "string"
         },
@@ -220,6 +261,16 @@
         "text": {
           "description": "reason for nothing, the question or cause for blocked, or a note; one line, at most 400 characters are kept",
           "type": "string"
+        },
+        "widen_paths": {
+          "description": "blocked only: the exact files outside allowed_paths the push guard refused; fanind adds them itself where its rule allows",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
         }
       },
       "required": [

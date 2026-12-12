@@ -91,10 +91,12 @@ func (c Config) origin(e Effective, path []string) string {
 		return c.settingOrigin(e.Name, pointer("", path[1:]...))
 	case "daemon":
 		switch {
-		case path[1] == "owner_token" && last == secSet:
+		case (path[1] == "owner_token" || path[1] == "queue_token") && last == secSet:
 			return originEnv
 		case path[1] == "owner_token":
 			return c.orDefault(fileFanin, "/owner_token_env")
+		case path[1] == "queue_token":
+			return c.orDefault(fileFanin, "/queue_token_env")
 		}
 		return c.orDefault(fileFanin, pointer("", path[1:]...))
 	case "host":

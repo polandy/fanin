@@ -94,7 +94,7 @@ func TestUI6_ProjectInfo(t *testing.T) {
 		if !strings.Contains(got.Error, errProjectConfig.Error()) {
 			t.Errorf("gamma error = %q, want it to name %q", got.Error, errProjectConfig)
 		}
-		want := wire.ProjectInfo{Name: projGamma, Paused: true, Color: palette.Derived(projGamma),
+		want := wire.ProjectInfo{Name: projGamma, Paused: true, PausedSince: got.PausedSince, Color: palette.Derived(projGamma),
 			ColorSource: wire.ColorDerived, Error: got.Error}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("gamma (-want +got):\n%s", diff)
@@ -112,7 +112,7 @@ func TestUI6_ProjectInfo(t *testing.T) {
 // pauseFailingSource reads like the store but cannot read the pause flags.
 type pauseFailingSource struct{ Source }
 
-func (pauseFailingSource) PausedProjects(context.Context) ([]string, error) { return nil, errStore }
+func (pauseFailingSource) Pauses(context.Context) ([]store.Pause, error) { return nil, errStore }
 
 // see SCENARIOS UI-6: an unreadable pause table fails the snapshot closed, never a snapshot that says "not paused".
 func TestUI6_UnreadablePauseFlagsFailTheSnapshot(t *testing.T) {

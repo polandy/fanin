@@ -1,0 +1,11 @@
+#!/bin/sh
+# Fake herdr for verification: answers the calls fanind's herdr runtime makes and logs each one next to itself.
+echo "herdr $*" >> "$(dirname "$0")/herdr-calls.log"
+case "$1 $2" in
+"workspace list") echo '{"result":{"workspaces":[{"label":"demo","workspace_id":"w1"}]}}' ;;
+"tab create") echo '{"result":{"tab":{"tab_id":"t1"},"root_pane":{"pane_id":"p1"}}}' ;;
+"agent get") echo '{"result":{"agent":{"agent_status":"working","pane_id":"p1"}}}' ;;
+"agent list") echo '{"result":{"agents":[]}}' ;;
+"pane read") echo 'esc to interrupt' ;;
+*) echo '{"result":{}}' ;;
+esac

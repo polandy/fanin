@@ -6,23 +6,23 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - One task per line (`model|task`), run as `loop.sh --task` in order with the line's model.
 - `#` and blank lines are skipped but still counted.
 - The file is re-read before every task.
-- Source: `chain.sh`. Test: `chain.sh#1,#4`. Mark: CHANGES.
+- Source: `chain.sh`. Test: `cmd/fanin/cmd_task_test.go`, `internal/intake/intake_test.go`. Mark: CHANGES.
   A chain becomes queued tasks with `after:` dependencies in the store; edits to the file are re-imported.
 
 **CH-2**
 - Given: a non-done task.
 - Then: the chain stops and prints a resume command (`--start n --resume-first`). Nothing after it runs.
-- Source: `chain.sh`. Test: `chain.sh#2,#3`. Mark: CHANGES.
+- Source: `chain.sh`. Test: `internal/store/status_test.go`. Mark: CHANGES.
   Dependent tasks stay queued; the rest of the queue runs.
 
 **CH-3**
 - The `.chain.stop` file ends the chain before the next task and is consumed.
 - Usage errors and a missing file die before any loop runs.
-- Source: `chain.sh`. Test: `chain.sh#5,#6`. Mark: CHANGES (`fanin pause`).
+- Source: `chain.sh`. Test: `cmd/fanin/cmd_owner_test.go`, `internal/api/owner_routes_test.go`, `internal/owner/commands_test.go`, `internal/store/pause_test.go`. Mark: CHANGES (`fanin pause`).
 
 **CH-4**
 - `--lane b`: every loop call carries the lane, and the log lines are tagged.
-- Source: `chain.sh`. Test: `chain.sh#7`. Mark: CHANGES (C-SLOTS).
+- Source: `chain.sh`. Test: —. Mark: CHANGES (C-SLOTS).
 
 **CH-5**
 - The hc-chain templates (`docs/dev/lanes-hc-chain/`) add:
@@ -32,13 +32,13 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   - CI-red-outside-diff, which sets a CI hold and sends one Signal note.
   - `lane.sh` waits on holds and stop files and restarts on a changed tasks file.
   - A lint of the tasks file.
-- Source: `docs/dev/lanes-hc-chain/`. Test: `hc-chain.sh#1-#12`, `hc-lane.sh#1-#14`, `lint-tasks.sh#1-#4`.
+- Source: `docs/dev/lanes-hc-chain/`. Test: —.
   Mark: CHANGES.
   These are the reference for fanin's dependency, park and retry rules (`max_runs_per_task`), and its
   CI-hold-on-foreign-red rule.
 
 **CH-6**
-- Given: a task has a priority, `high` or `normal` (the default): `fanin task add --priority high`, the
+- Given: a task has a priority, `high`, `normal` (the default) or `low` (CH-42): `fanin task add --priority high`, the
   `priority` field of `POST /api/v1/tasks`. The tasks a plan queues take the plan task's priority.
 - Then: the scheduler starts the ready tasks of a project high first, then owner tasks, then the oldest. A task
   with `--after` stays queued until its waits are done, whatever its priority. An unknown priority is refused
@@ -72,11 +72,15 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
     the target is queued again exactly once (BR-6).
   - Each parked PR has a reason and an unpark trigger: a red outside the diff until its fix merges, a hold until it
     is lifted, anything else (conflict after the nudges, budget, environment, decision) until the owner acts.
+  - Only a PR whose unpark trigger is the owner counts toward `max_parked_prs`; one waiting on a hold or a fix is
+    named in the reason but never raises the ceiling (CH-38).
   - At `max_parked_prs` with a ready task refused for it, no ordinary task starts and the refused task waits with
     the ceiling as its reason. The owner gets one question only while a parked PR waits for the owner (not a hold
     or a red outside the diff) and has no open question of its own; it names those PRs and closes once none is left
     or a PR is unparked. A
-    fix-lane task that parks (paused, `needs_owner` or failed) opens a question that names the chain it blocks.
+    fix-lane task that parks (paused, `needs_owner` or failed) opens a question that names the chain it blocks;
+    the task is read again before the ask, so a task resumed meanwhile (gating, queued) gets none, and a pause
+    already asked about is not asked twice.
   - The answer acts: any option but `Keep waiting` queues a parked fix-lane task for a fresh run (like
     `fanin resume`); `Keep waiting` leaves it as it is, and the same question is not asked again until the task
     changes.
@@ -97,7 +101,9 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 **CH-10**
 - Given: a gating task with a red verdict that needs a fix nudge, and no free slot.
 - Then: the task stays in `gating` and its gate is read again; no queued new task takes the slot that frees first, the
-  returning task does, and it goes `running`. A fix-lane task returns through the extra slot.
+  returning task does, and it goes `running`. A fix-lane task returns through the extra slot. The wait appends one
+  `slot_wait_started` event with the reason `ready task skipped: no slot` and logs `ready task skipped` once
+  (`reason_class` `self`, event `a slot frees`) for WD-13/WD-14, not once per re-poll (SF-29).
 - Source: owner decision 2026-12-03. Test: `internal/sched/slots_gating_test.go`. Mark: CHANGES (ADR-0004).
 
 **CH-11**
@@ -202,8 +208,8 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Then: a task whose `allowed_paths` match a changed file of an active PR of the project (the `scope` glob rules) is
   ranked behind the others of its class; it still starts when nothing else of the class is ready. A fix lane task, a
   task that continues a PR (`pr` set) or holds the PR, and a task without `allowed_paths` are never ranked behind.
-  The changed files are read per active PR on the forge and cached per head; an unreadable answer ranks as before
-  and logs a warning.
+  The changed files come from the loop's cache, read per active PR off the loop (CH-41); a missing, stale or
+  unreadable entry ranks as before.
 - Source: owner addition 2026-12-06 (about 18 merge-conflict rounds per two days in the busiest project). Test:
   `internal/sched/overlap_test.go`. Mark: CHANGES.
 
@@ -239,8 +245,8 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Source: owner addition 2026-12-06. Test: `internal/clash/clash_test.go`. Mark: CHANGES (new).
 
 **CH-31**
-- Given: a project with `clash_series`, regexes with one capture group for the number (default `adr/(\d{4})-`), and
-  two open PRs that add files with the same number in one series.
+- Given: a project with `clash_series`, regexes with one capture group for the number (default `adr/(\d{4})-` and
+  `migrations/(\d{4})_`), and two open PRs that add files with the same number in one series.
 - Then: that is a clash; different numbers are none. A pattern without exactly one capture group or that does not
   compile is a config error naming the key and the pattern.
 - Source: owner addition 2026-12-06 (two ADRs with number 0007). Test: `internal/clash/clash_test.go`.
@@ -285,3 +291,78 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   the worker as in CH-35 or CH-36 (the standing go stays), and the standing go merges the next green head. The status is success when
   there is no clash.
 - Source: owner addition 2026-12-06. Test: `internal/sched/clash_test.go`. Mark: CHANGES (new).
+
+**CH-38**
+- Given: a project at or above `max_parked_prs` parked PRs, some of them waiting on a hold or a fix (a ci hold as in
+  GH-49, a merge hold, a red outside the diff).
+- Then: `model.Admit` counts only the PRs whose unpark trigger is the owner against `max_parked_prs`; the others
+  never raise the ceiling, so a new ordinary task starts while they wait. A task refused at the ceiling has the
+  reason `waits (parked ceiling reached: <owner PRs>; not counted, waiting on a hold or fix: <PRs>)`. The ceiling
+  question and the liveness check consider only the owner-parked PRs. A PR parked only on base checks shows the
+  reason `red only on the base: check:<name>` with the trigger `hold_lifted`.
+- Source: owner task fanin-608 (2026-12-06). Test: `internal/model/pileup_test.go`, `internal/model/liveness_test.go`,
+  `internal/sched/hold_park_test.go`. Mark: CHANGES.
+
+**CH-39**
+- Given: an open fix-lane task of the project (a ci-hold or suspect fix of fanind, or an owner task) and a second
+  task that enters the lane (`task expedite`, `task add --fix-for`) or that fanind would create (suspect fix, ci-hold
+  fix) for the same cause: the same digest cause key, a shared test name or a shared repository file path, read
+  literally from the task's text (a check name alone is no match).
+- Then: the second task does not enter the lane. It stays queued with `duplicate_of` the open task, a
+  `fix_duplicate` event names both, its waiting reason (kind `duplicate`) says so, and a live worker of the open
+  task gets its text as a note. fanind creates no second task of its own for the cause; the open task is the fix
+  task. `task expedite --force` and `task add --fix-for ... --force` enter the lane anyway. When the open task
+  merges its duplicates are cancelled and superseded by it; when it fails or is cancelled, the oldest duplicate
+  enters the lane and the rest wait behind it. An unreadable lane task or cause is an error: the task is not marked
+  a duplicate and the command reports it.
+- Source: owner addition 2026-12-06. Test: `internal/sched/lane_dedupe_test.go`, `internal/store/fixcause_test.go`,
+  `internal/model/fixcause_test.go`, `internal/api/owner_routes_test.go`, `internal/intake/intake_test.go`.
+  Mark: CHANGES (new).
+
+**CH-40**
+- Given: a question that names its recommendation in its text: the parked-PR question (ceiling or fix lane), the
+  stalled-loop question, the deadlock question.
+- Then: its `recommended` option is the one the text recommends (the act option, never "Keep waiting"); text and
+  index come from one constant, so they cannot disagree.
+- Source: owner task fanin-643 (2026-12-06). Test: `internal/sched/recommend_test.go`,
+  `internal/sched/pileup_test.go`. Mark: CHANGES (new).
+
+**CH-41**
+- Given: a project with an active PR and ready tasks, while the forge answers slowly, not at all or with an error.
+- Then: the loop never reads a PR's head or changed files itself. The overlap rank (CH-25) reads only the loop's
+  cache; an active PR without a fresh entry (none yet, older than `OverlapFresh` (5 min), or a failed read) ranks
+  without its files, and its read is requested, not awaited: a background read posts the files back, at most once
+  per `OverlapRefresh` (1 min) per PR. A failed read leaves the entry without files and is logged once. The loop
+  keeps taking posts (reloads, results) while a read hangs; once the files arrived, the next fill defers an
+  overlapping task. A PR that is no longer active drops its entry.
+- Source: owner task fanin-692 (2026-12-07; a hung `gh pr view` blocked the loop for minutes and `fanin config
+  reload` with it). Test: `internal/sched/overlap_test.go`. Mark: CHANGES (new).
+
+**CH-42**
+- Given: tasks of one project with priority `high`, `normal` or `low` and a `tasks.rank`, a sparse integer within the
+  project. A new task gets the project's highest rank plus `model.RankGap` (1024); migration 0063 gives the existing
+  tasks ranks in their old order (oldest first, spaced by the gap).
+- Then: the ready tasks of a project start by priority (high, normal, low), then tasks that continue an open PR,
+  then the existing milestone, owner-task, overlap and fix-lane keys, then rank, then task ID, so duplicate ranks
+  resolve by ID. Priority and rank only order the queue: `max_parallel`, the PR limits and holds still apply, and a
+  task with `--after` stays queued until its waits are done whatever its rank. The board and the snapshot list per
+  project the first 5 queued tasks in this order (`board[].queue`; one comparator, `model.CompareHead`, `CompareLane`,
+  `CompareRank`, serves both, but the board cannot see the overlap with an active PR that the scheduler ranks after the owner-task key) with priority, 1-based position, rank and, for a
+  task that cannot start, its reason ("waits on X").
+- Source: owner task fanin-402 (2026-12-07). Test: `internal/sched/rank_test.go`, `internal/store/rank_test.go`,
+  `internal/api/move_route_test.go`. Mark: CHANGES (new).
+
+**CH-43**
+- Given: timing keys that contradict each other: `stall_after` not below `worker_timeout`, `worker_timeout` above
+  `worker_max_wall`, a non-zero `loop_stall_after` below `stall_after`, `verify_timeout` above
+  `push_verify_timeout`, `drain_timeout` below a project's `review_timeout` or not below the unit's
+  `TimeoutStopSec`.
+- Then: `Config.TimingViolations` reports each as one violation that names the project, both keys with their values
+  and the fix; the defaults violate nothing, and a key at zero (off) breaks no relation. The list is in the
+  [config spec](../spec/config.md#timing-relations).
+- Source: owner task fanin-504 (arch review E28). Test: `internal/config/timing_test.go`. Mark: CHANGES (new).
+
+**CH-44**
+- Given: a config with a timing violation (CH-43).
+- Then: `fanin config validate` prints each violation and exits non-zero; the warnings of CH-12 stay warnings.
+- Source: owner task fanin-504. Test: `cmd/fanin/cmd_config_test.go`. Mark: CHANGES (new).

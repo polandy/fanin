@@ -4,11 +4,15 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/hygiene"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // HygieneFailedDetail leads the question of a PR whose title or branch could not be repaired.
@@ -33,11 +37,12 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 	}
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
-		return s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+err.Error())
+		return s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
 		rep, err := s.d.Hygiene.Tidy(ctx, p, task, head)
+		outside := err != nil && s.mergedAfterFail(ctx, r, target)
 		next := head
 		if err == nil && rep.Changed() {
 			next, err = r.PR(ctx, target.Repo, target.Number)
@@ -46,14 +51,22 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {
 				return
 			}
-			if err == nil {
+			if outside {
+				err = s.mergedOutsideHook(ctx, p, run, pr)
+			} else if err == nil {
+				delete(s.hygieneDown, run.TaskID)
 				log.InfoContext(ctx, "sched: PR hygiene done", "pr", pr, "title", rep.Title, "merged", rep.Merged,
 					"conflict", rep.Conflict)
-				err = s.scopeOrGate(ctx, p, run, task, pr, next)
+				var nudged bool
+				if nudged, err = s.ruleNudge(ctx, p, run, rep.Violations); err == nil && !nudged {
+					err = s.scopeOrGate(ctx, p, run, task, pr, next)
+				}
 			} else if deferred, derr := s.deferRateLimit(ctx, p, run, ref, err); deferred {
 				err = derr
+			} else if retried, rerr := s.retryHygieneOutage(ctx, p, run, ref, err); retried || rerr != nil {
+				err = rerr
 			} else {
-				err = s.askOwner(ctx, p, run, HygieneFailedDetail+ref+": "+err.Error())
+				err = s.askOwnerErr(ctx, p, run, err, HygieneFailedDetail+ref+": "+err.Error())
 			}
 			if err != nil {
 				s.fail(ctx, fmt.Errorf("sched: tidy the head of %s of %s: %w", ref, run.TaskID, err))
@@ -63,6 +76,28 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 	return nil
 }
 
+// RuleNudges is how many pr_title_pattern and commit_trailers nudges a task gets; a head still in violation after
+// them is gated and CI judges it (SCENARIOS PH-12).
+const RuleNudges = 3
+
+// ruleNudge sends the worker back with the exact corrections of a broken PR rule instead of gating the head; it
+// counts no fix round (SCENARIOS PH-10). It reports false when nothing is broken or the nudges are used up.
+func (s *Scheduler) ruleNudge(ctx context.Context, p config.Project, run model.Run, violations []string) (bool, error) {
+	if len(violations) == 0 {
+		return false, nil
+	}
+	n, err := s.nudgesOf(ctx, run.TaskID, prompt.NudgeHygiene)
+	if err != nil || n >= RuleNudges {
+		return false, err
+	}
+	cur, err := s.d.Store.Run(ctx, run.ID)
+	if err != nil {
+		return false, fmt.Errorf("sched: read run %s: %w", run.ID, err)
+	}
+	hint := strings.Join(violations, " ")
+	return true, s.nudgeRed(ctx, p, cur, prompt.NudgeHygiene, prompt.Vars{Hint: hint}, nil, nil)
+}
+
 // scopeOrGate posts the scope status when a Scopes is wired, then starts the gate from head.
 func (s *Scheduler) scopeOrGate(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
 	head forge.PR) error {
@@ -70,4 +105,23 @@ func (s *Scheduler) scopeOrGate(ctx context.Context, p config.Project, run model
 		return s.startGate(ctx, p, run, pr, &head)
 	}
 	return s.scopeHead(ctx, p, run, task, pr, head)
+}
+
+// mergedAfterFail reports whether the forge shows the PR merged after a failed repair: the merge deleted the head
+// branch the fetch wanted. An unreadable PR is no verdict, so the failure stands.
+func (s *Scheduler) mergedAfterFail(ctx context.Context, r gate.Reader, target gate.Target) bool {
+	pr, err := r.PR(ctx, target.Repo, target.Number)
+	return err == nil && pr.State == forge.StateMerged
+}
+
+// mergedOutsideHook ends the task of a PR merged outside fanind through the merge path, so the record, the post-merge
+// hook and the clean-up are the ones of fanind's own merge (SCENARIOS PH-8).
+func (s *Scheduler) mergedOutsideHook(ctx context.Context, p config.Project, run model.Run, pr int) error {
+	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetTaskState(ctx, run.TaskID, model.TaskGating, MergedOutsideDetail+strconv.Itoa(pr))
+	})
+	if err != nil {
+		return fmt.Errorf("sched: gate the outside merge of %s: %w", run.TaskID, err)
+	}
+	return s.beginMerge(ctx, mergeJob{p: p, run: run, pr: pr, shape: model.ShapePR, resume: resumeMerge, outside: true})
 }

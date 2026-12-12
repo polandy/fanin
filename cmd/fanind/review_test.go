@@ -135,6 +135,36 @@ func TestDaemonReviewer(t *testing.T) {
 	})
 }
 
+// see SCENARIOS OC-50
+func TestDaemonAccept(t *testing.T) {
+	t.Run("OC-50_an_unreadable_origin_is_an_error_and_posts_nothing", func(t *testing.T) {
+		rv, cfg, r := reviewSeam(t, faninConfig(t), nil)
+		r.Expect(originArgv, testutil.Reply{ExitCode: 128, Stderr: notARepo})
+		if err := rv.Accept(t.Context(), betaOf(t, cfg), ghPRNumber, reviewHead); err == nil {
+			t.Error("Accept = nil, want the unreadable origin")
+		}
+	})
+	acceptArgv := []string{"gh", "api", "--method", "POST", "repos/acme/beta/statuses/" + reviewHead, "-f",
+		"state=success", "-f", "context=fanin/review", "-f", "description=" + review.AcceptText}
+	t.Run("OC-50_a_refused_status_post_is_an_error_naming_the_head", func(t *testing.T) {
+		rv, cfg, r := reviewSeam(t, faninConfig(t), nil)
+		r.Expect(originArgv, origin)
+		r.Expect(acceptArgv, testutil.Reply{ExitCode: 1, Stderr: ghBadGateway})
+		err := rv.Accept(t.Context(), betaOf(t, cfg), ghPRNumber, reviewHead)
+		if err == nil || !strings.Contains(err.Error(), reviewHead) {
+			t.Errorf("Accept = %v, want an error naming the head %s", err, reviewHead)
+		}
+	})
+	t.Run("OC-50_posts_fanin_review_success_on_the_head", func(t *testing.T) {
+		rv, cfg, r := reviewSeam(t, faninConfig(t), nil)
+		r.Expect(originArgv, origin)
+		r.Expect(acceptArgv, testutil.Reply{})
+		if err := rv.Accept(t.Context(), betaOf(t, cfg), ghPRNumber, reviewHead); err != nil {
+			t.Errorf("Accept = %v, want nil", err)
+		}
+	})
+}
+
 // fakeRelease records the resources the reaper's removal is asked to release.
 type fakeRelease struct {
 	kind    model.ResourceKind

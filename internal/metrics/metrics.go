@@ -7,7 +7,9 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 	"sort"
 
 	"github.com/polandy/fanin/internal/model"
@@ -66,6 +68,17 @@ func Handler(src Source, log *slog.Logger, opts ...Option) http.Handler {
 		}
 		w.Header().Set("Content-Type", ContentType)
 		_, _ = w.Write(buf.Bytes())
+	})
+}
+
+// Gate serves h while enabled answers true and a 404 otherwise, so a switched-off endpoint looks absent.
+func Gate(enabled func() bool, h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !enabled() {
+			http.NotFound(w, r)
+			return
+		}
+		h.ServeHTTP(w, r)
 	})
 }
 
@@ -155,7 +168,54 @@ func Write(ctx context.Context, w *bytes.Buffer, src Source, opts ...Option) err
 	}
 	fmt.Fprintf(w, "# HELP fanin_nudges_avoided_total Nudges withheld because a budget (fix rounds, tokens, context, review or conflict nudges) was spent.\n"+
 		"# TYPE fanin_nudges_avoided_total counter\nfanin_nudges_avoided_total %d\n", o.loop.NudgesAvoided())
+	fmt.Fprintf(w, "# HELP fanin_reconcile_deferrals_total Reconciliation passes that waited for unread store events.\n"+
+		"# TYPE fanin_reconcile_deferrals_total counter\nfanin_reconcile_deferrals_total %d\n", o.loop.ReconcileDeferrals())
+	loopGauge(w, "fanin_api_streams_open", "SSE streams and waits of the API holding a slot.", o.streams.Open())
+	fmt.Fprintf(w, "# HELP fanin_api_streams_refused_total SSE streams and waits refused over api.max_streams.\n"+
+		"# TYPE fanin_api_streams_refused_total counter\nfanin_api_streams_refused_total %d\n", o.streams.RefusedTotal())
+	writeTimings(w, o.timings)
+	if o.suppressed != nil {
+		writeSuppressed(w, o.suppressed())
+	}
+	if o.dbSize != nil {
+		if size, ok := o.dbSize(); ok {
+			writeDBSize(w, size)
+		}
+	}
+	if o.facts != nil {
+		return writeFacts(ctx, w, o.facts, o)
+	}
 	return nil
+}
+
+// writeDBSize renders the database file, WAL and free bytes and the rows of each big table.
+func writeDBSize(w *bytes.Buffer, size store.Size) {
+	loopGauge(w, "fanin_db_bytes", "Size of the database file.", size.FileBytes())
+	loopGauge(w, "fanin_db_wal_bytes", "Size of the database write-ahead log.", size.WALBytes)
+	loopGauge(w, "fanin_db_free_bytes", "Bytes of the database file the free list holds.", size.FreeBytes())
+	fmt.Fprint(w, "# HELP fanin_db_rows Rows of a big table, read as its highest rowid.\n# TYPE fanin_db_rows gauge\n")
+	for _, table := range slices.Sorted(maps.Keys(size.Rows)) {
+		fmt.Fprintf(w, "fanin_db_rows{table=%q} %d\n", table, size.Rows[table])
+	}
+}
+
+// writeSuppressed renders the events the store's write budget dropped, one series per observation type.
+func writeSuppressed(w *bytes.Buffer, counts map[model.EventType]int64) {
+	set := map[model.EventType]bool{}
+	for typ, class := range model.EventClasses {
+		if class == model.EventClassObservation {
+			set[typ] = true
+		}
+	}
+	for typ := range counts {
+		set[typ] = true
+	}
+	types := slices.Sorted(maps.Keys(set))
+	fmt.Fprint(w, "# HELP fanin_events_suppressed_total Events the store's write budget dropped, per event type.\n"+
+		"# TYPE fanin_events_suppressed_total counter\n")
+	for _, typ := range types {
+		fmt.Fprintf(w, "fanin_events_suppressed_total{type=%q} %d\n", typ, counts[typ])
+	}
 }
 
 func loopGauge(w *bytes.Buffer, name, help string, n int64) {

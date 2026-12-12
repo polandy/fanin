@@ -20,7 +20,7 @@ type Attrs map[string]string
 const (
 	// AttrVerdict is the verdict of a gate_verdict (green or red) or a review_result.
 	AttrVerdict = "verdict"
-	// AttrReason is the reason of a red gate_verdict, a stall or a rollover.
+	// AttrReason is the reason of a red gate_verdict, a stall, a rollover or a task_state paused at its run limit.
 	AttrReason = "reason"
 	// AttrRound is the review round of a review_result, counted from 1.
 	AttrRound = "round"
@@ -28,8 +28,26 @@ const (
 	AttrHead = "head"
 	// AttrKind is the kind of a nudge or the class of a question.
 	AttrKind = "kind"
+	// AttrRetryable marks a task_state into an owner wait whose cause a retry can clear; its value is AttrTrue.
+	AttrRetryable = "retryable"
+	// AttrResume marks a task_state into an owner wait whose recommended answer is resume; its value is AttrTrue.
+	AttrResume = "resume"
+	// AttrAdoptBranch is the head branch of a PR the task's run reported that is not the task's own; it marks the owner wait that offers to adopt it.
+	AttrAdoptBranch = "adopt_branch"
+	// AttrAdoptPR is the number of that PR.
+	AttrAdoptPR = "adopt_pr"
+	// AttrQuestion is the ID of the question a question_asked event opened.
+	AttrQuestion = "question"
+	// AttrTaskRevision is the task revision a question_asked event was raised at.
+	AttrTaskRevision = "task_revision"
 	// AttrAnsweredBy is who answered a question.
 	AttrAnsweredBy = "answered_by"
+	// AttrArbiter marks a question_asked raised from an arbiter ruling; its value is AttrTrue.
+	AttrArbiter = "arbiter"
+	// AttrArbiterAgreed says whether an owner answer to an arbiter question matched the recommended option.
+	AttrArbiterAgreed = "arbiter_agreed"
+	// AttrRunState is the state a run_state event moves its run to.
+	AttrRunState = "state"
 	// AttrHost is the host of a capacity_changed.
 	AttrHost = "host"
 	// AttrSlots is the slot count of a host in a capacity_changed; zero is allowed.
@@ -65,6 +83,8 @@ const (
 	AttrSinceMergeS = "since_merge_s"
 	// AttrAttempt is the attempt of a merge_retried, counted from 1.
 	AttrAttempt = "attempt"
+	// AttrCommits is how many commits past the base a work_saved found.
+	AttrCommits = "commits"
 )
 
 // AttrTrue is the value of a flag attr.
@@ -84,11 +104,13 @@ const (
 	ReasonClosed GateReason = "closed"
 	// ReasonGuardedPath is a green PR whose diff loosens a quality.guard_paths file (SCENARIOS QL-6).
 	ReasonGuardedPath GateReason = "guarded_path"
+	// ReasonVerifyFailed is a head whose verify run failed or has not posted its status (SCENARIOS VF-10).
+	ReasonVerifyFailed GateReason = "verify_failed"
 )
 
 // AllGateReasons lists every GateReason.
 var AllGateReasons = []GateReason{ReasonCIRed, ReasonReviewNotReady, ReasonBehind, ReasonConflict,
-	ReasonChecksPending, ReasonClosed, ReasonGuardedPath}
+	ReasonChecksPending, ReasonClosed, ReasonGuardedPath, ReasonVerifyFailed}
 
 // ReviewFailed is the verdict of a review_result whose review run failed or timed out.
 const ReviewFailed ReviewVerdict = "failed"
@@ -115,12 +137,14 @@ const (
 	NudgeKindCompact   NudgeKind = "compact"
 	NudgeKindDiagnosis NudgeKind = "diagnosis"
 	NudgeKindClash     NudgeKind = "clash"
+	NudgeKindScope     NudgeKind = "scope"
+	NudgeKindVerify    NudgeKind = "verify"
 )
 
 // AllNudgeKinds lists every NudgeKind.
 var AllNudgeKinds = []NudgeKind{NudgeKindFix, NudgeKindReview, NudgeKindStall, NudgeKindContinue,
 	NudgeKindVerifyRed, NudgeKindConflict, NudgeKindSecure, NudgeKindRegate, NudgeKindCIFixed, NudgeKindPushed,
-	NudgeKindLate, NudgeKindCompact, NudgeKindDiagnosis, NudgeKindClash}
+	NudgeKindLate, NudgeKindCompact, NudgeKindDiagnosis, NudgeKindClash, NudgeKindScope, NudgeKindVerify, NudgeKindHygiene}
 
 // StallReason says why a run moved to stalled.
 type StallReason string
@@ -221,35 +245,6 @@ func (b AnsweredBy) Answerer() Answerer {
 	return AnswererAuto
 }
 
-// DeployWait is what a self-deploy waits on (SCENARIOS DP-9).
-type DeployWait string
-
-// The self-deploy waits.
-const (
-	WaitNone      DeployWait = "none"
-	WaitMerge     DeployWait = "merge"
-	WaitPostMerge DeployWait = "post_merge"
-	WaitActivity  DeployWait = "activity"
-	WaitSpawn     DeployWait = "spawn"
-	// WaitBuild is a drain with nothing in flight: the deploy builds and restarts.
-	WaitBuild DeployWait = "build"
-	WaitRetry DeployWait = "retry"
-)
-
-// AllDeployWaits lists every DeployWait.
-var AllDeployWaits = []DeployWait{WaitNone, WaitMerge, WaitPostMerge, WaitActivity, WaitSpawn, WaitBuild, WaitRetry}
-
-// DeployFailure says why a self-deploy failed (SCENARIOS DP-10, DP-11).
-type DeployFailure string
-
-// The self-deploy failures.
-const (
-	// FailCommand is a deploy command that failed to run.
-	FailCommand DeployFailure = "command"
-	// FailNotRestarted is a deploy that ended or stayed blocked without restarting fanind.
-	FailNotRestarted DeployFailure = "not_restarted"
-)
-
 // attrSpec is what one attrs key accepts: a fixed list of values, or any positive integer, or any non-empty text.
 type attrSpec struct {
 	values  []string
@@ -303,9 +298,14 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventHoldLifted:   holdSpec,
 	EventProgress:     {AttrVerifyStep: {}, AttrVerifyOutcome: {}},
 	EventReviewResult: {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}},
-	EventMerged:       {AttrHead: {}},
+	EventMerged:       {AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}},
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds)},
-	EventRunState:     {AttrReason: {values: runReasonValues}},
+	EventRunState:     {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates)},
+	EventTaskState: {AttrRetryable: {values: []string{AttrTrue}}, AttrResume: {values: []string{AttrTrue}},
+		AttrReason: valueSet(AllRolloverReasons), AttrAdoptBranch: {}, AttrAdoptPR: {integer: true}},
+	EventQueueWaiting: {AttrKind: valueSet(AllWaitKinds)}, EventSuppressed: {AttrSuppressedType: {}, AttrDropped: {integer: true}},
+	EventOwnerIntervened: {AttrKind: {values: AllInterventionKinds}},
+	EventWorkSaved:       {AttrCommits: countSpec}, EventTaskResumed: {AttrKind: {values: []string{ResumeShip}}},
 	EventMergeRetried: {AttrAttempt: {integer: true}, AttrReason: valueSet(AllMergeRetryReasons)},
 	EventCapacityChanged: {AttrHost: {}, AttrSlots: {integer: true, zero: true},
 		AttrReachable: {values: []string{"true", "false"}}},
@@ -315,10 +315,12 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventDeployFailed:   {AttrReason: valueSet([]DeployFailure{FailCommand, FailNotRestarted}), AttrFrom: {}},
 	EventDeployed: {AttrReason: waitSpec, AttrFrom: {}, AttrHead: {}, AttrWaitedS: countSpec,
 		AttrSinceMergeS: countSpec},
-	EventQuestionAsked: {AttrKind: valueSet([]QuestionClass{QuestionReal, QuestionArtefact})},
+	EventQuestionAsked: {AttrKind: valueSet([]QuestionClass{QuestionReal, QuestionArtefact}), AttrQuestion: {},
+		AttrTaskRevision: {integer: true, zero: true}, AttrArbiter: {values: []string{AttrTrue}}},
 	EventQuestionAnswered: {
-		AttrKind:       valueSet([]QuestionClass{QuestionReal, QuestionArtefact}),
-		AttrAnsweredBy: valueSet([]Answerer{AnswererOwner, AnswererOrchestrator, AnswererAuto}),
+		AttrKind:          valueSet([]QuestionClass{QuestionReal, QuestionArtefact}),
+		AttrAnsweredBy:    valueSet([]Answerer{AnswererOwner, AnswererOrchestrator, AnswererAuto}),
+		AttrArbiterAgreed: {values: []string{AttrTrue, "false"}},
 	},
 }
 
@@ -366,4 +368,12 @@ func ParseAttrs(t EventType, raw string) (Attrs, error) {
 		return nil, err
 	}
 	return a, nil
+}
+
+// With returns a copy of a with key set to value; a stays unchanged.
+func (a Attrs) With(key, value string) Attrs {
+	out := make(Attrs, len(a)+1)
+	maps.Copy(out, a)
+	out[key] = value
+	return out
 }

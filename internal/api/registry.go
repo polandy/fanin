@@ -13,6 +13,8 @@ type Auth int
 const (
 	// AuthOwner needs the owner: the owner token, a signed-in session or a trusted proxy user.
 	AuthOwner Auth = iota
+	// AuthQueue needs the queue token or anything AuthOwner accepts; the queue token opens no other route.
+	AuthQueue
 	// AuthRun needs a bearer token that the handler checks against the run in the path.
 	AuthRun
 	// AuthWebhook needs no token: the handler checks the delivery's HMAC signature.
@@ -30,6 +32,8 @@ type Route struct {
 	Auth    Auth
 	// StartsWork marks a command that starts work; in drain it answers 503 (SCENARIOS RP-20).
 	StartsWork bool
+	// MaxBody overrides MaxBodyBytes for this route when it is larger; zero keeps the default.
+	MaxBody int64
 }
 
 // Registry collects the routes of the API. Each file adds its own, so strands never edit one shared list.

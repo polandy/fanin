@@ -131,6 +131,8 @@ type Runtime struct {
 	// prompted is when fanin last sent each terminal input, keyed by address; inputs counts those inputs.
 	prompted map[string]time.Time
 	inputs   map[string]int
+	// sent is the text fanin last pasted into each terminal, keyed by address (AW-48).
+	sent map[string]string
 }
 
 var _ runtime.WorkerRuntime = (*Runtime)(nil)
@@ -138,7 +140,7 @@ var _ runtime.WorkerRuntime = (*Runtime)(nil)
 // New returns an hc runtime.
 func New(runner runtime.Runner, streamer runtime.Streamer, clk clock.Clock, logger *slog.Logger, cfg Config) *Runtime {
 	return &Runtime{runner: runner, streamer: streamer, clock: clk, logger: logger, cfg: cfg, prompted: map[string]time.Time{},
-		inputs: map[string]int{}}
+		inputs: map[string]int{}, sent: map[string]string{}}
 }
 
 // hc runs one hc command and returns its stdout.
@@ -206,6 +208,21 @@ func (r *Runtime) forget(h runtime.RunHandle) {
 	defer r.mu.Unlock()
 	delete(r.prompted, h.Pane)
 	delete(r.inputs, h.Pane)
+	delete(r.sent, h.Pane)
+}
+
+// noteSent records text as the last text fanin pasted into h's terminal.
+func (r *Runtime) noteSent(h runtime.RunHandle, text string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.sent[h.Pane] = text
+}
+
+// lastSent is the text fanin last pasted into h's terminal, or "" when none since fanind started.
+func (r *Runtime) lastSent(h runtime.RunHandle) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.sent[h.Pane]
 }
 
 // promptedSince reports whether fanin sent h's terminal input at or after t.

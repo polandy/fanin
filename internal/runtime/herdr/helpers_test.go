@@ -36,6 +36,8 @@ const (
 	idle       = `{"result":{"agent":{"agent_status":"idle","pane_id":"w1:p9"}}}`
 	noAgents   = `{"result":{"agents":[{"name":"proj-1"}]}}`
 	plainShell = "~/path/to/proj-wt> \n"
+	// sentBox is claude's input box once the prompt left it.
+	sentBox = "──────\n❯ \n──────\n"
 
 	noSuchAgent = "no such agent"
 	noSuchPane  = "no such pane"

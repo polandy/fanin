@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
 )
@@ -30,6 +31,12 @@ func (c *Client) Drain(ctx context.Context) (wire.Ack, error) {
 	return c.command(ctx, "/api/v1/drain")
 }
 
+// DrainCancel calls POST /api/v1/drain/cancel: fanind starts new work again; a no-op when it does not drain
+// (SCENARIOS DP-13).
+func (c *Client) DrainCancel(ctx context.Context) (wire.Ack, error) {
+	return c.command(ctx, "/api/v1/drain/cancel")
+}
+
 // Reap calls POST /api/v1/reap: the scheduler runs one reaper pass now (SCENARIOS SW-16).
 func (c *Client) Reap(ctx context.Context) (wire.Ack, error) {
 	return c.command(ctx, "/api/v1/reap")
@@ -37,9 +44,14 @@ func (c *Client) Reap(ctx context.Context) (wire.Ack, error) {
 
 // Cancel calls POST /api/v1/tasks/{id}/cancel with the owner's reason and an optional replacement task.
 func (c *Client) Cancel(ctx context.Context, task, replacement, reason string) (wire.Ack, error) {
+	return c.CancelWith(ctx, task, replacement, reason, false)
+}
+
+// CancelWith is Cancel with the cascade flag: the tasks that wait on the task end canceled too.
+func (c *Client) CancelWith(ctx context.Context, task, replacement, reason string, cascade bool) (wire.Ack, error) {
 	var ack wire.Ack
 	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/cancel",
-		wire.CancelRequest{Reason: reason, Replacement: replacement}, &ack)
+		wire.CancelRequest{Reason: reason, Replacement: replacement, Cascade: cascade}, &ack)
 	return ack, err
 }
 
@@ -67,10 +79,26 @@ func (c *Client) ReleaseTask(ctx context.Context, task, dropAfter, reason string
 	return ack, err
 }
 
-// SetPriority calls POST /api/v1/tasks/{id}/priority with high or normal (SCENARIOS OA-20).
+// SetPriority calls POST /api/v1/tasks/{id}/priority with high, normal or low (SCENARIOS OA-20, CH-42).
 func (c *Client) SetPriority(ctx context.Context, task, priority string) (wire.Ack, error) {
 	var ack wire.Ack
 	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/priority", wire.PriorityRequest{Priority: priority}, &ack)
+	return ack, err
+}
+
+// EditTask calls PATCH /api/v1/tasks/{id} with the fields to change of a queued task that never started
+// (SCENARIOS IN-7).
+func (c *Client) EditTask(ctx context.Context, task string, req wire.EditTaskRequest) (wire.EditedTask, error) {
+	var out wire.EditedTask
+	err := c.do(ctx, http.MethodPatch, "/api/v1/tasks/"+url.PathEscape(task), req, &out)
+	return out, err
+}
+
+// MoveInQueue calls POST /api/v1/tasks/{id}/move; place is before, after, top or bottom and ref the other task of a
+// before or after move (SCENARIOS OA-55).
+func (c *Client) MoveInQueue(ctx context.Context, task, place, ref string) (wire.Ack, error) {
+	var ack wire.Ack
+	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/move", wire.MoveRequest{Place: place, Ref: ref}, &ack)
 	return ack, err
 }
 
@@ -82,9 +110,10 @@ func (c *Client) WidenScope(ctx context.Context, task string, add []string, reas
 }
 
 // ExpediteTask calls POST /api/v1/tasks/{id}/expedite with the owner's reason (SCENARIOS OA-32).
-func (c *Client) ExpediteTask(ctx context.Context, task, reason string) (wire.Ack, error) {
+func (c *Client) ExpediteTask(ctx context.Context, task, reason string, force bool) (wire.Ack, error) {
 	var ack wire.Ack
-	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/expedite", wire.ReasonRequest{Reason: reason}, &ack)
+	err := c.Post(ctx, "/api/v1/tasks/"+url.PathEscape(task)+"/expedite", wire.ReasonRequest{Reason: reason, Force: force},
+		&ack)
 	return ack, err
 }
 
@@ -122,9 +151,32 @@ func (c *Client) AddCIHold(ctx context.Context, project, fix, reason string) (wi
 	return ack, err
 }
 
+// AddReleaseHold calls POST /api/v1/projects/{p}/holds/release; the ack detail names the new hold (SCENARIOS MG-31).
+func (c *Client) AddReleaseHold(ctx context.Context, project string, pr int, reason string) (wire.Ack, error) {
+	var ack wire.Ack
+	err := c.Post(ctx, "/api/v1/projects/"+url.PathEscape(project)+"/holds/release",
+		wire.ReleaseHoldRequest{PR: pr, Reason: reason}, &ack)
+	return ack, err
+}
+
 // Pause calls POST /api/v1/projects/{p}/pause.
 func (c *Client) Pause(ctx context.Context, project string) (wire.Ack, error) {
 	return c.command(ctx, "/api/v1/projects/"+url.PathEscape(project)+"/pause")
+}
+
+// PauseFor calls POST /api/v1/projects/{p}/pause with a deadline: the project resumes by itself after span
+// (SCENARIOS FP-13).
+func (c *Client) PauseFor(ctx context.Context, project string, span time.Duration) (wire.Ack, error) {
+	var ack wire.Ack
+	err := c.Post(ctx, "/api/v1/projects/"+url.PathEscape(project)+"/pause", wire.PauseRequest{For: span.String()}, &ack)
+	return ack, err
+}
+
+// DeployDrain calls POST /api/v1/deploy/drain: no worker starts for span (SCENARIOS DP-19).
+func (c *Client) DeployDrain(ctx context.Context, span time.Duration) (wire.Ack, error) {
+	var ack wire.Ack
+	err := c.Post(ctx, "/api/v1/deploy/drain", wire.DeployDrainRequest{For: span.String()}, &ack)
+	return ack, err
 }
 
 // Resume calls POST /api/v1/projects/{p}/resume.
@@ -194,6 +246,48 @@ func (c *Client) Tasks(ctx context.Context, project string) (wire.Tasks, error) 
 	return ts, err
 }
 
+// TaskHistoryQuery selects one page of GET /api/v1/tasks?state=; a zero Limit asks for the server's default.
+type TaskHistoryQuery struct {
+	State, Project, Cursor string
+	Limit                  int
+}
+
+// TaskHistory calls GET /api/v1/tasks?state=: one page of ended tasks, newest first (SCENARIOS AC-13).
+func (c *Client) TaskHistory(ctx context.Context, q TaskHistoryQuery) (wire.Tasks, error) {
+	v := url.Values{"state": {q.State}}
+	if q.Project != "" {
+		v.Set("project", q.Project)
+	}
+	pageQuery(v, q.Limit, q.Cursor)
+	var ts wire.Tasks
+	err := c.do(ctx, http.MethodGet, "/api/v1/tasks?"+v.Encode(), nil, &ts)
+	return ts, err
+}
+
+// TaskEvents calls GET /api/v1/tasks/{id}/events as JSON: one page of the task's events, oldest first (SCENARIOS
+// AC-14); a zero limit asks for the server's default.
+func (c *Client) TaskEvents(ctx context.Context, task string, limit int, cursor string) (wire.TaskEvents, error) {
+	v := url.Values{}
+	pageQuery(v, limit, cursor)
+	path := "/api/v1/tasks/" + url.PathEscape(task) + "/events"
+	if len(v) > 0 {
+		path += "?" + v.Encode()
+	}
+	var p wire.TaskEvents
+	err := c.do(ctx, http.MethodGet, path, nil, &p)
+	return p, err
+}
+
+// pageQuery adds limit and cursor to v when set.
+func pageQuery(v url.Values, limit int, cursor string) {
+	if limit != 0 {
+		v.Set("limit", strconv.Itoa(limit))
+	}
+	if cursor != "" {
+		v.Set("cursor", cursor)
+	}
+}
+
 // VerifyInit calls POST /api/v1/projects/{p}/verify/init: the verify setup task of project, for app or, when it is
 // empty, the app of verify_run.skill (SCENARIOS VF-21).
 func (c *Client) VerifyInit(ctx context.Context, project, app string) (wire.Task, error) {
@@ -224,9 +318,23 @@ func (c *Client) ConfirmDecision(ctx context.Context, id string) (wire.Ack, erro
 	return c.command(ctx, "/api/v1/decisions/"+url.PathEscape(id)+"/confirm")
 }
 
+// ConfirmDecisions calls POST /api/v1/decisions/confirm with the ids of the decisions the owner saw.
+func (c *Client) ConfirmDecisions(ctx context.Context, ids []string) (wire.ConfirmDecisionsResult, error) {
+	var res wire.ConfirmDecisionsResult
+	err := c.Post(ctx, "/api/v1/decisions/confirm", wire.ConfirmDecisionsRequest{IDs: ids}, &res)
+	return res, err
+}
+
 // OverturnDecision calls POST /api/v1/decisions/{id}/overturn with the owner's correction.
 func (c *Client) OverturnDecision(ctx context.Context, id, text string) (wire.Ack, error) {
 	var ack wire.Ack
 	err := c.Post(ctx, "/api/v1/decisions/"+url.PathEscape(id)+"/overturn", wire.OverturnRequest{Text: text}, &ack)
 	return ack, err
+}
+
+// Why calls GET /api/v1/tasks/{id}/why (SCENARIOS ST-7).
+func (c *Client) Why(ctx context.Context, task string) (wire.Why, error) {
+	var w wire.Why
+	err := c.do(ctx, http.MethodGet, "/api/v1/tasks/"+url.PathEscape(task)+"/why", nil, &w)
+	return w, err
 }

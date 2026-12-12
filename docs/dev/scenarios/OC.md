@@ -9,11 +9,11 @@ These scenarios cover sandboxed opencode workers and the PR review.
   - It opens the PR once, with the commit subject, and the body names the reviewer.
   - It reuses the open PR on fix commits.
   - It refuses a non-`oc/` branch, a missing remote, a Gitea project, or a branch the clone lacks.
-- Source: `oc-pr.sh`, `loop.sh:481-485`. Test: `oc-pr.sh#1-#6`. Mark: PARITY.
+- Source: `oc-pr.sh`, `loop.sh:481-485`. Test: `internal/sched/oc_push_test.go`, `internal/sched/shape_oc_test.go`. Mark: PARITY.
 
 **OC-2**
 - `COMMITTED` from a Claude worker is an ERROR, once the nudge of OC-22 is used up.
-- Source: `loop.sh:482`. Test: `loop.sh#9`. Mark: PARITY.
+- Source: `loop.sh:482`. Test: `internal/sched/shape_oc_test.go`. Mark: PARITY.
 
 **OC-3**
 - Claude review:
@@ -27,7 +27,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
   - A head that only merges the base into a head with a ready `fanin/review`, without conflicts or own changes,
     gets `fanin/review` ready without a run; CI still gates it. A head with own changes is reviewed. The third failed run on one head
     goes to the owner instead.
-- Source: `review.sh`. Test: `review.sh#1-#4`. Mark: PARITY (ADDENDUM: a headless run with usage accounting).
+- Source: `review.sh`. Test: `cmd/fanind/review_test.go`, `internal/config/config_test.go`, `internal/forge/github/branch_test.go`, `internal/forge/github/read_test.go`, `internal/review/basemerge_test.go`, `internal/review/review_test.go`, `internal/sched/review_test.go`. Mark: PARITY (ADDENDUM: a headless run with usage accounting).
 
 **OC-4**
 - Opencode review:
@@ -35,28 +35,28 @@ These scenarios cover sandboxed opencode workers and the PR review.
   - The diff is capped at 60000 bytes, with a note.
   - The clone must be at the PR head and unchanged after the review, else nothing is posted.
   - Posted with a model footer.
-- Source: `review.sh`. Test: `review.sh#5-#7`. Mark: PARITY.
+- Source: `review.sh`. Test: `internal/forge/github/write_test.go`, `internal/review/opencode_test.go`. Mark: PARITY.
 
 **OC-5**
 - A review without the header or verdict is retried once with a correction note.
 - Accepted: a preamble, fences and reworded verdicts.
 - Failures (no text, no mark, a sudo password prompt naming the sudoers line) give ERROR.
-- Source: `review.sh`. Test: `review.sh#8-#10`. Mark: PARITY.
+- Source: `review.sh`. Test: `internal/review/opencode_test.go`, `internal/review/review_test.go`. Mark: PARITY.
 
 **OC-6**
 - A refused push or a failed review stops with ERROR before the gate.
-- Source: `loop.sh:484-488`. Test: `loop.sh#8`. Mark: PARITY.
+- Source: `loop.sh:484-488`. Test: `internal/review/opencode_test.go`, `internal/sched/shape_oc_test.go`. Mark: PARITY.
 
 **OC-7**
 - Opencode GREEN with `oc-merge: auto`: merged via finish.sh `(opencode, auto)`. Without it: `ready`.
-- Source: `loop.sh:493-499`. Test: `loop.sh#9a`. Mark: CHANGES.
+- Source: `loop.sh:493-499`. Test: `internal/sched/shape_pr_test.go`. Mark: CHANGES.
   The owner decision "GitHub auto-merges on green" makes auto the default for every GitHub worker kind; the
   per-project switch stays in YAML.
 
 **OC-8**
 - Opencode RED: `NUDGE_OC_FIX`. A review RED sends the reviewer's text with it, and the next commit is reviewed
   again. The fix budget is 2.
-- Source: `loop.sh:500-505`. Test: `loop.sh#6,#7,#9b`. Mark: CHANGES (C-BUDGET).
+- Source: `loop.sh:500-505`. Test: `internal/sched/shape_pr_test.go`. Mark: CHANGES (C-BUDGET).
 
 **OC-9**
 - The review prompt has two parts: evidence fanind read itself (the head's checks and, when one failed, the
@@ -92,9 +92,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Source: —. Test: `cmd/fanind/oc_test.go`. Mark: CHANGES (fanind left both unwired).
 
 **OC-13**
-- fanin's review of a head starts only once every check of that head is green: the run reads the PR itself and a
-  moved head or a pending check reviews nothing, counts no failed attempt, and the gate reads
-  the head again.
+- fanin's review runs only on the head the gate read: the run reads the PR itself and a moved head reviews
+  nothing, counts no failed attempt, and the gate reads the head again. When the review starts against CI is the
+  scheduler's order, `gate.review_parallel` (GH-44, GH-48); the run itself waits for no check (OC-39).
 - Source: the journal (reviews of a head whose checks were still running). Test: `internal/review/review_test.go`,
   `internal/sched/review_test.go`. Mark: CHANGES.
 
@@ -138,9 +138,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Source: —. Test: `internal/report/report_test.go`, `cmd/fanind/commitkinds_test.go`. Mark: CHANGES.
 
 **OC-19**
-- Given: a PR task in `needs_owner` whose last move to the owner was an ERROR (OC-2), whose live latest run reports `done_pr` afterwards. A `needs_owner` from any other cause is left to the owner.
+- Given: a PR task in `needs_owner` (an ERROR as in OC-2 or any other cause) whose live latest run reports `done_pr` after the move to the owner, also after a daemon restart. A result older than the move is not taken again.
 - Then: the task moves back to `running`, its stuck question closes and the PR goes to the gate; no fresh run.
-- Source: —. Test: `internal/sched/shape_oc_test.go`. Mark: CHANGES.
+- Source: —; widened by owner task fanin-685 (OA-51). Test: `internal/sched/shape_oc_test.go`, `internal/sched/owner_invariant_test.go`. Mark: CHANGES.
 
 **OC-20**
 - Given: a PR task whose owner answered a question (fanin_ask or pane) that waived a review finding, e.g. the test-first commit order.
@@ -210,8 +210,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
 
 **OC-29**
 - Given: a review round with an open owner-decision blocker.
-- Then: the task is paused, which ends its run and counts as a parked PR, and the owner gets one question of kind
-  `blocker` naming the blocker with the options fix and accept. The project keeps running.
+- Then: the task is paused and counts as a parked PR; its run stays `reported` with its pane and watch, so the
+  owner's answer gates the same PR again (OC-50). The owner gets one question of kind `blocker` naming the blocker
+  with the options `Fix it in this PR` and `Accept as it is`. The project keeps running.
 - Source: the same concept. Test: `internal/sched/review_blockers_test.go`. Mark: CHANGES.
 
 **OC-30**
@@ -244,13 +245,15 @@ These scenarios cover sandboxed opencode workers and the PR review.
   the ledger and the arbiter's acceptance tests, on the upgrade model where there is one; the second splits the
   task when the arbiter rated the parts independent (all but the first open blocker become follow-up tasks) and
   hands over again; any other case parks the PR and asks the owner with the concrete point. No rung starts a run past
-  `max_runs_per_task`; that parks instead.
+  `max_runs_per_task`; that parks instead. The fresh run's report is gated even when the old run's re-gate is still
+  in flight: the read it asked for runs for the newest run once that turn ends.
 - Source: the same task. Test: `internal/arbiter/arbiter_test.go`, `internal/sched/arbiter_test.go`. Mark: CHANGES.
 
 **OC-34**
 - Given: a worker report with a line `<id>: disputed: <reason>` for an open blocking blocker.
 - Then: the arbiter rules before any stall, with the report as the worker's position. A ruling that confirms the
-  blocker updates its acceptance test and the same worker goes on; the task takes at most three rulings on disputes.
+  blocker updates its acceptance test and the same worker goes on; the task takes at most three rulings on disputes. A review that lands before the worker's
+  report (no result yet) counts as no dispute and never panics; the next review round sees the report's dispute.
 - Source: the same task. Test: `internal/arbiter/arbiter_test.go`, `internal/sched/arbiter_test.go`. Mark: CHANGES.
 
 **OC-35**
@@ -261,8 +264,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
 
 **OC-36**
 - Given: the arbiter ruled `owner-decision` on a blocker, or a downgrade under `recommend`.
-- Then: the task is paused and the owner gets one `blocker` question with the blocker, the arbiter's reason and
-  acceptance test, and its recommendation (accept for downgrades, else fix).
+- Then: the task is paused as in OC-29 (the run is kept) and the owner gets one `blocker` question with the
+  blocker, the arbiter's reason and acceptance test, and its recommendation (accept for downgrades, else fix). The
+  answer ends the dispute as in OC-50; the arbiter never rules on an accepted blocker again.
 - Source: the same task. Test: `internal/sched/arbiter_test.go`. Mark: CHANGES.
 
 **OC-37**
@@ -292,3 +296,106 @@ These scenarios cover sandboxed opencode workers and the PR review.
   read from the heading on and the dropped text is logged; one without the heading stays unreadable.
 - Source: task `fix(gate): a failed fanind review neither stalls the gate nor ends in a reconcile loop`.
   Test: `internal/sched/review_failure_test.go`, `internal/review/review_test.go`. Mark: CHANGES.
+
+**OC-40**
+- Given: a review request on the gated head whose checks are still pending or not posted yet, as a parallel
+  review (`gate.review_parallel`, the default) starts it.
+- Then: the review runs on that head without waiting for CI; a head that moved away from the gated one still
+  reviews nothing and counts no attempt (OC-13).
+- Source: arch review E09 (#560). Test: `internal/review/review_test.go`. Mark: CHANGES.
+
+**OC-41**
+- Given: the owner's go on a gating PR whose head has green CI and no `fanin/review` that fanin has not reviewed,
+  as a gate that stalled before its review leaves it.
+- Then: the go's re-gate starts fanin's review of that head (logged `sched: go re-gate starts the fanin review`) and
+  nudges the worker for nothing; the go stands, so a ready review merges without another go and a not ready one
+  nudges its blockers. A review that is there and not ready still nudges as before. The worker is never sent back
+  for a missing review, so no re-report on an unchanged head is kept as a late result.
+- Source: task `fix(sched): an owner go on a green head without fanin/review starts the fanin review`.
+  Test: `internal/sched/go_review_test.go`. Mark: CHANGES.
+
+**OC-42**
+- Given: a question raised from an arbiter ruling (OC-36) and an answer to it.
+- Then: its `question_asked` carries `arbiter=true`; an owner answer carries `arbiter_agreed` (`true` when it is the
+  recommended option, with or without typed text, else `false` and the `owner_intervened` of OA-52). An answer by
+  fanin or the pane and any other question carry none.
+- Source: task `feat(stats): how often the owner follows the arbiter` (duty 10).
+  Test: `internal/store/arbiter_answer_test.go`. Mark: CHANGES.
+
+**OC-43**
+- Given: arbiter questions and owner answers inside the stats window.
+- Then: per project `arbiter_rulings`, `arbiter_answered`, `arbiter_agreed` count them and `arbiter_agreement` is
+  agreed over answered (no value without an answer); rows outside the window are not counted.
+- Source: the same task. Test: `internal/model/stats_arbiter_test.go`, `internal/store/arbiter_answer_test.go`.
+  Mark: CHANGES.
+
+**OC-44**
+- Given: the stats API and the Stats view with arbiter rows.
+- Then: `breakdown` by project and `summary` answer the four measures, and the Stats view shows them per project in
+  its Arbiter card. Nothing writes the `arbiter` setting from them.
+- Source: the same task. Test: `internal/api/stats_arbiter_test.go`. Mark: CHANGES.
+
+**OC-45**
+- Given: a follow-up task a review round queued (OC-28).
+- Then: it is an owner task: it spawns with its own prompt (`follow-up: <summary>`, the PR, the blocker, its
+  evidence and acceptance), no todo picker runs and the worker prompt carries no picked todo item.
+- Source: task `fix(prompt): a follow-up task's worker reports on its own task` (honeycomb-238, honeycomb-239).
+  Test: `internal/store/blockers_test.go`, `internal/store/followup_migration_test.go`,
+  `internal/sched/followup_test.go`. Mark: CHANGES. Migration 0059 makes a follow-up queued before the fix an owner task.
+
+**OC-46**
+- Given: a PR task whose worker reports `nothing` with a reason that names none of the task's subject words (the
+  title of an owner task, else the picked hint).
+- Then: the task still ends idle, and gets a `nothing_off_topic` event naming the subject, plus a warning log. A
+  reason that names a subject word logs neither.
+- Source: the same task. Test: `internal/sched/followup_test.go`. Mark: CHANGES.
+
+**OC-47**
+- Given: a PR whose reviews left open blockers over several rounds, and a review that is not ready.
+- Then: the review nudge opens with one checklist (`- [ ] <id> (<class>): <summary> (evidence …; done when …)`) of every
+  open must-fix, critical or description blocker of the PR's ledger across all rounds, closed ones and follow-ups left out, then the latest review comment. The next
+  review gets the same ledger to set each blocker done or open (OC-24), so earlier findings are confirmed or closed,
+  not found again.
+- Source: task `feat(review): bound review loops`. Test: `internal/sched/review_blockers_test.go`. Mark: CHANGES.
+
+**OC-48**
+- Given: the third or a later posted review of a task.
+- Then: the review prompt asks for blockers only: what does not block goes into the blocker block as class
+  `follow-up`, which fanin queues as a follow-up task (OC-28) and which never makes the review not ready. Reviews one
+  and two are asked as before. The round is the task's posted `review_result` count plus one; a failed review does
+  not count.
+- Source: the same task. Test: `internal/review/bounded_test.go`, `cmd/fanind/review_round_test.go`. Mark: CHANGES.
+
+**OC-49**
+- Given: a review comment whose `fanin-findings` or `fanin-blockers` block breaks `internal/review/review.schema.json`
+  (an unknown key, a missing field, a class, layer, severity or status outside its enum).
+- Then: the review is retried once with the schema error in the correction note; a second failure is a
+  `review_failed` whose detail names the block and the schema path (`review of … after 2 tries: … breaks the review
+  schema: …`), counted toward `ReviewAttempts`.
+- Source: the same task. Test: `internal/review/bounded_test.go`. Mark: CHANGES.
+
+
+**OC-50**
+- Given: a task parked on a `blocker` question (OC-29, OC-36), and the owner answers it.
+- Then: in one transaction with the answer's handling the task leaves `paused`:
+  - `Accept as it is` marks the parked blockers `accepted` in the ledger (the open owner-decision blockers; after an
+    arbiter's park every open blocker) and resets the stall count. `accepted` is sticky: a later review that reports
+    the blocker open does not reopen, escalate or count it, and the ledger the reviewer sees leaves it out.
+  - Any answer moves the task to `running` with `gate_retried` on the kept run, so the same PR is gated again; a run
+    whose pane is gone ends and the task is queued (`task_resumed`).
+  - On the same head no second review runs: when the red review is fanin's own on that head, no blocker stands and
+    one is accepted, fanin posts `fanin/review` success ("ready: the owner accepted the open blockers as they are, no
+    new review") and gates again; the merge goes on. A new head gets a fresh review, whose ledger note carries the
+    acceptance as a waiver.
+  - `Fix it in this PR` keeps the blockers open and nudges the worker with the checklist, which lists the open
+    owner-decision blockers too.
+  - The task is never routed to the arbiter for an accepted blocker, and no stuck question follows (OA-54).
+  - A status post that fails is an error, never a verdict: the task goes to `needs_owner` with the gate error
+    detail naming the head; the acceptance stays recorded and nothing merges.
+  - While the arbiter of the task rules in this process, a red review is not nudged: the gate polls the PR again
+    later, so the arbiter's park keeps the reported run the answer gates again.
+  - A `task_state` or `task_created` event handled after a question of its task was answered asks no stuck question:
+    the check shares the transaction of the ask, and the answer's own event handles the task.
+- Source: owner task fanin-729 (an accepted blocker parked the task on the arbiter's ruling). Test:
+  `internal/sched/blocker_accept_test.go`, `internal/ledger/ledger_test.go`, `internal/review/accept_test.go`,
+  `internal/review/blockers_test.go`, `cmd/fanind/review_test.go`. Mark: CHANGES.

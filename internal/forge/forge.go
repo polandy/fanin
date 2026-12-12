@@ -5,6 +5,7 @@ package forge
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 )
 
@@ -30,6 +31,11 @@ var (
 	ErrMergePolicy = errors.New("forge: base branch policy refuses the merge")
 	// ErrHeadMoved is a merge of a PR whose head is no longer the head the merge was for.
 	ErrHeadMoved = errors.New("forge: PR head moved")
+	// ErrNotMergeable is a merge of a PR that no longer merges cleanly into its base.
+	ErrNotMergeable = errors.New("forge: PR does not merge cleanly")
+	// ErrTokenScope is a call the forge refuses because the token lacks an OAuth scope, such as a merge of a PR
+	// that changes workflow files without the workflow scope: a retry cannot help, the token must be refreshed.
+	ErrTokenScope = errors.New("forge: token scope missing")
 	// ErrNoHead is a merge without the head a green gate passed; it merges nothing.
 	ErrNoHead = errors.New("forge: merge without a gated head")
 )
@@ -189,12 +195,20 @@ type RunState struct {
 	Active bool
 	// LastActivity is the newest update time of any run; zero without runs.
 	LastActivity time.Time
+	// StartupFailed are the ids of the completed runs that ended in startup_failure (see SCENARIOS GH-56).
+	StartupFailed []int64
 }
 
 // RunReader reads the workflow runs of a commit.
 type RunReader interface {
 	// Runs returns the run state of sha. A read that fails is an error, never "no runs".
 	Runs(ctx context.Context, repo, sha string) (RunState, error)
+}
+
+// Rerunner starts a finished workflow run again (see SCENARIOS GH-56).
+type Rerunner interface {
+	// Rerun reruns every job of run id in repo.
+	Rerun(ctx context.Context, repo string, id int64) error
 }
 
 // BranchChecks reads the checks on the head of a branch, such as the base branch before a merge (see SCENARIOS
@@ -208,6 +222,13 @@ type RequiredChecks interface {
 	// RequiredChecks returns the required check names, each once; none for a branch without protection. A read
 	// that fails is an error, never an empty list.
 	RequiredChecks(ctx context.Context, repo, branch string) ([]string, error)
+}
+
+// FileReader reads one file of a repository at a ref, such as a list the gate reads from the base branch (see
+// SCENARIOS QL-16).
+type FileReader interface {
+	// File returns the content of path at ref; ErrNotFound when ref has no such file.
+	File(ctx context.Context, repo, ref, path string) ([]byte, error)
 }
 
 // BranchHead is the head commit of a branch and the checks on it.
@@ -267,4 +288,26 @@ type Artifacts interface {
 // forge-side 5xx. Auth, not found and every unclassified error are permanent.
 func Transient(err error) bool {
 	return errors.Is(err, ErrNetwork)
+}
+
+// ScopeWorkflow is the OAuth scope a GitHub token needs to create or update files under .github/workflows.
+const ScopeWorkflow = "workflow"
+
+// WorkflowDir is the directory whose files need ScopeWorkflow to change.
+const WorkflowDir = ".github/workflows/"
+
+// TokenScopeInfo is the OAuth scopes a token reports; Known is false for a token that reports none, such as a
+// fine-grained token.
+type TokenScopeInfo struct {
+	Known  bool
+	Scopes []string
+}
+
+// Lacks reports whether the token reports its scopes and scope is not among them.
+func (t TokenScopeInfo) Lacks(scope string) bool { return t.Known && !slices.Contains(t.Scopes, scope) }
+
+// TokenScopes reads the OAuth scopes of the forge token.
+type TokenScopes interface {
+	// TokenScopes returns the token's scopes; a read that fails is an error, never an empty list.
+	TokenScopes(ctx context.Context) (TokenScopeInfo, error)
 }

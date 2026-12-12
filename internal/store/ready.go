@@ -10,12 +10,18 @@ import (
 
 // Ready returns the queued tasks of a project whose After tasks are all done, oldest first. A failed or canceled
 // After task stands for the end of its superseded_by chain; a chain without an end fails Ready. A task that is not
-// done holds back only the tasks that name it (see SCENARIOS CH-2, CH-17).
+// done holds back only the tasks that name it; a duplicate of an open lane task is never ready (see SCENARIOS CH-2,
+// CH-17, CH-39).
 func (s *Store) Ready(ctx context.Context, project string) ([]model.Task, error) {
 	tasks, err := s.ProjectTasks(ctx, project)
 	if err != nil {
 		return nil, err
 	}
+	return s.ReadyOf(ctx, tasks)
+}
+
+// ReadyOf is Ready over tasks a caller already read as one project's tasks.
+func (s *Store) ReadyOf(ctx context.Context, tasks []model.Task) ([]model.Task, error) {
 	byID := make(map[model.TaskID]model.Task, len(tasks))
 	for _, t := range tasks {
 		byID[t.ID] = t
@@ -28,7 +34,7 @@ func (s *Store) Ready(ctx context.Context, project string) ([]model.Task, error)
 	}
 	var ready []model.Task
 	for _, t := range tasks {
-		if t.State != model.TaskQueued {
+		if t.State != model.TaskQueued || t.DuplicateOf != "" {
 			continue
 		}
 		free := true

@@ -28,7 +28,7 @@ function snapshotOf(two) {
   return snap;
 }
 
-const STALE = { status: 409, body: H.apiError('stale', 'stale: question qq0 is not its newest open one qq1; answer that one') };
+const STALE = { status: 409, body: H.apiError('stale', 'stale: question qq0 is no longer open; read its open questions again') };
 
 async function stubDaemon() {
   const flags = { two: false, refuse: false };
@@ -146,8 +146,7 @@ test('UI-14 the detail drawer', async (t) => {
       await H.openNeeds(page);
       const card = page.locator('#review .rcard');
       await card.waitFor();
-      assert.strictEqual(await card.locator('button.opt').count(), 0, 'the older question offers no answer');
-      assert.match(await card.innerText(), /Superseded/);
+      assert.ok(await card.locator('button.opt').count() > 0, 'the older question offers its own answer');
       daemon.state.two = false;
       await page.locator('#review .rnext').click();
       await card.locator('button', { hasText: 'postgres' }).waitFor();
@@ -156,20 +155,21 @@ test('UI-14 the detail drawer', async (t) => {
       await refreshed;
       const err = card.locator('.qerr');
       await err.waitFor();
-      assert.match(await err.innerText(), /not its newest open one/);
+      assert.match(await err.innerText(), /no longer open/);
       assert.ok(await err.isVisible(), 'the refusal survives the refresh that follows');
       await err.locator('.dismiss').click();
       await err.waitFor({ state: 'detached' });
     } finally { daemon.state.refuse = false; daemon.state.two = false; await context.close(); }
   });
 
-  await t.test('OA-31 the drawer answers the newest open question of a task', async () => {
+  await t.test('OA-53 the drawer offers every open question of a task', async () => {
     daemon.state.two = true;
     const { context, page } = await open(browser, daemon.base);
     try {
       await pick(page, 'ask');
       await page.locator('#drawer .now').waitFor();
       assert.match(await page.locator('#drawer .now').innerText(), /Which store\?/);
+      assert.ok(await page.locator('#drawer .now button.opt').count() > 2, 'both questions have their options');
     } finally { daemon.state.two = false; await context.close(); }
   });
 
@@ -223,6 +223,7 @@ test('UI-14 the detail drawer', async (t) => {
     try {
       daemon.posts.length = 0;
       await pick(page, 'bad');
+      await page.locator('#drawer .now details.more summary').click();
       const cancel = page.locator('#drawer .now button.danger');
       await cancel.click();
       assert.match(await cancel.innerText(), /Confirm/);
@@ -263,17 +264,87 @@ test('UI-R04 the drawer head layout', async (t) => {
         await page.waitForSelector('#drawer[open] .dclose');
         const m = await page.evaluate(() => {
           const r = (s) => document.querySelector(s).getBoundingClientRect();
-          const tid = document.querySelector('#drawer .tid');
-          return { drawer: r('#drawer'), close: r('#drawer .dclose'), title: r('#drawer h2'), meta: r('#drawer .dmetaline'), pill: r('#drawer .dmetaline .pill'),
-            tidHeight: tid.getBoundingClientRect().height, tidLine: parseFloat(getComputedStyle(tid).lineHeight) || tid.getBoundingClientRect().height,
+          return { drawer: r('#drawer'), close: r('#drawer .dclose'), title: r('#drawer h2'), tid: r('#drawer .tid'), chips: r('#drawer .chips'), pill: r('#drawer .chips .pill'),
+            tidTitle: document.querySelector('#drawer .tid').title, closeLabel: document.querySelector('#drawer .dclose').getAttribute('aria-label'),
             banners: document.querySelectorAll('header, [role="banner"]').length };
         });
         assert.deepStrictEqual([m.close.width, m.close.height], [44, 44]);
-        assert.ok(m.drawer.right - m.close.right < 16 && m.close.top - m.title.top < 8, `close sits at the top right: ${JSON.stringify(m)}`);
-        assert.ok(m.title.bottom <= m.meta.top, 'the meta line is below the title');
-        assert.ok(m.tidHeight <= m.tidLine * 1.5, 'the id stays on one line');
-        assert.ok(m.pill.left - m.meta.left < 1, 'the kind pill starts at the left');
+        assert.ok(m.drawer.right - m.close.right < 16 && m.close.top - m.drawer.top <= 12, `close sits at the top right: ${JSON.stringify(m)}`);
+        assert.ok(m.tid.height <= 20, `the id is one line: ${m.tid.height}`);
+        assert.strictEqual(m.tidTitle, id, 'the full id is the tooltip');
+        assert.strictEqual(m.closeLabel, 'Close task details');
+        assert.ok(m.title.top >= m.tid.bottom, 'the title is below the id');
+        assert.ok(m.chips.top >= m.title.bottom, 'the chips are below the title');
+        assert.ok(m.pill.left - m.chips.left < 1, 'the state pill starts the chips row');
         assert.strictEqual(m.banners, 1, 'one banner landmark');
+      } finally { await context.close(); }
+    });
+  }
+});
+
+// UI-R04b: the drawer takes focus, keeps it across a live re-render and stays clear of the selected node.
+test('UI-R04b the drawer focus, live re-render and reveal', async (t) => {
+  const mk = (title) => H.snapshotOf({
+    tasks: [task('rdy', 'gating', { title: 'Ready one', pr: 7, gate_verdict: { gate: 'github', state: 'green', ready: true, pr: 7, head: 'abc1234def5678', reviewer: 'claude', summary: 'ok' } }),
+      task('ask', 'needs_owner', { title })],
+    project_info: [{ name: 'p', max_parallel: 2, paused: false, color: 'blue' }],
+    questions: [{ id: 'qq1', task_id: 'ask', project: 'p', kind: 'choice', allow_text: false, question: 'Which store?', recommended: 1,
+      options: [{ label: 'sqlite' }, { label: 'postgres' }], task_revision: 3, asked_at: new Date(T0).toISOString() }],
+  });
+  let snap = mk('Ask one');
+  const daemon = await H.startDaemon({ snapshot: () => snap });
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); daemon.close(); });
+  const active = (page) => page.evaluate(() => { const a = document.activeElement; return a.id || a.dataset.id || a.textContent.trim(); });
+
+  await t.test('focus to the title, Tab reaches an option within 5 stops, Escape returns to the node', async () => {
+    const { context, page } = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: { width: 1440, height: 900 } });
+    try {
+      await page.locator('.node[data-id="ask"]').click();
+      await page.waitForSelector('#drawer[open]');
+      assert.strictEqual(await active(page), 'drawer-title');
+      assert.strictEqual(await page.evaluate(() => document.getElementById('drawer').getAttribute('aria-modal')), 'false');
+      let stops = 0;
+      for (; stops < 5; stops++) {
+        await page.keyboard.press('Tab');
+        if (await page.evaluate(() => document.activeElement.closest('#drawer .now') !== null && document.activeElement.matches('button'))) break;
+      }
+      assert.ok(stops < 5, 'an option button is within 5 Tab stops');
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('#drawer', { state: 'hidden' });
+      assert.strictEqual(await active(page), 'ask');
+    } finally { await context.close(); }
+  });
+
+  await t.test('a live re-render keeps focus and the drawer scroll', async () => {
+    snap = mk('Ask one');
+    const { context, page } = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: { width: 1440, height: 300 } });
+    try {
+      await page.locator('.node[data-id="ask"]').click();
+      await page.waitForSelector('#drawer[open] .now button');
+      const label = await page.evaluate(() => { const b = document.querySelector('#drawer .now button'); b.focus(); return b.textContent.trim(); });
+      await page.evaluate(() => { const d = document.getElementById('drawer'); d.scrollTop = 50; });
+      const top = await page.evaluate(() => document.getElementById('drawer').scrollTop);
+      assert.ok(top > 0, 'the drawer scrolls at this height');
+      snap = mk('Ask one, renamed');
+      daemon.push({ seq: 1, type: 'task_state', task_id: 'ask', run_id: '', detail: 'x' });
+      await page.waitForFunction(() => document.getElementById('drawer-title').textContent === 'Ask one, renamed');
+      assert.strictEqual(await active(page), label);
+      assert.strictEqual(await page.evaluate(() => document.getElementById('drawer').scrollTop), top);
+    } finally { await context.close(); }
+  });
+
+  for (const [width, height, drawerWidth] of [[1100, 768, 360], [1440, 900, 400]]) {
+    await t.test(`${width}x${height}: the drawer is ${drawerWidth}px and the selected node is clear of it`, async () => {
+      const { context, page } = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: { width, height } });
+      try {
+        await page.locator('.node[data-id="rdy"]').click();
+        await page.waitForSelector('#drawer[open]');
+        await page.waitForFunction(() => { const n = document.querySelector('.node[data-id="rdy"]').getBoundingClientRect(); return n.right <= document.getElementById('drawer').getBoundingClientRect().left - 16; });
+        const m = await page.evaluate(() => ({ w: document.getElementById('drawer').getBoundingClientRect().width,
+          lane: document.querySelector('.lanehead h2').getBoundingClientRect().left }));
+        assert.strictEqual(m.w, drawerWidth);
+        assert.ok(m.lane >= 0, 'the lane head stays visible');
       } finally { await context.close(); }
     });
   }

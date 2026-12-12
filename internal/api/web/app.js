@@ -6,12 +6,15 @@ import { renderNeeds, reviewDispose, reviewView } from './pipeline-review.js';
 import { nowView, renderSplit } from './now.js';
 import { MS_PER_SECOND, drafts, pruneDrafts, setDraft } from './confirm.js';
 import { renderShell } from './shell.js';
-import { actionConfirmDecision, actionOverturn } from './actions.js';
+import { actionAcceptAll, actionConfirmDecision, actionOverturn } from './actions.js';
 import { renderTask, tpEntry, tpScroll, tpSettle } from './taskpage.js';
 import { NO_PROJECTS, timeEl } from './times.js';
 import { themeInit } from './theme.js';
 import { renderHosts } from './hosts.js';
 import { renderStats } from './stats.js';
+import { renderNewTask } from './newtask.js';
+import { renderVerify } from './verify.js';
+import { createPainter, createSplash, realClock } from './splash.js';
 
 export const API = '/api/v1';
 const LOGIN_PATH = '/auth/login';
@@ -23,13 +26,15 @@ const PENDING_MAX_AGE_MS = 10 * 60 * 1000;
 // SIGNIN_LOOP_MS stops a sign-in that comes back still refused from redirecting again at once.
 const SIGNIN_LOOP_MS = 30 * 1000;
 const REFRESH_DELAY_MS = 200;
-const VIEWS = ['now', 'projects', 'pipeline', 'decisions', 'stats', 'hosts', 'needs'];
+const VIEWS = ['now', 'projects', 'pipeline', 'decisions', 'stats', 'hosts', 'needs', 'new'];
 // REDIRECTS are the retired views and where their bookmarks land.
 const REDIRECTS = ['inbox', 'board'];
 // ROUTE_ECHO_MAX cuts an unknown route to the length the hint repeats.
 const ROUTE_ECHO_MAX = 40;
 // TASK_ROUTES are the hash prefixes of a task page; notifications use the second (internal/notify taskPath).
 const TASK_ROUTES = ['task/', '/task/'];
+// VERIFY_ROUTE is the hash prefix of the verify views: verify/<project> and verify/<project>/<feature>.
+const VERIFY_ROUTE = 'verify/';
 // RETRY_MS is the backoff of a failed snapshot read and of a closed event stream; the last step repeats.
 export const RETRY_MS = [1000, 2000, 5000, 10000];
 // STALE_MS is how long the view may go without data, with the stream down or the read failing, before actions wait.
@@ -39,12 +44,13 @@ const DONE_MS = 4000;
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
 // VIEW_TITLE names each view in the document title; a task page uses the task's title.
-const VIEW_TITLE = { now: 'Now', projects: 'Projects', pipeline: 'Pipeline', decisions: 'Decisions', stats: 'Stats', hosts: 'Hosts', needs: 'Needs you' };
+const VIEW_TITLE = { now: 'Now', projects: 'Projects', pipeline: 'Pipeline', decisions: 'Decisions', stats: 'Stats', hosts: 'Hosts', needs: 'Needs you', new: 'New task', verify: 'Verify' };
 const APP_TITLE = 'fanin';
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 // DONE_TEXT is the brief confirmation of a command, by the last segment of its path.
 const DONE_TEXT = {
-  answer: 'Answer sent', go: 'Go sent', resume: 'Resumed', cancel: 'Task cancelled', release: 'Wait dropped',
-  lift: 'Hold lifted', confirm: 'Decision confirmed', overturn: 'Decision overturned',
+  tasks: 'Task queued', answer: 'Answer sent', go: 'Go sent', resume: 'Resumed', cancel: 'Task cancelled', release: 'Wait dropped',
+  pause: 'Project paused', lift: 'Hold lifted', confirm: 'Decision confirmed', overturn: 'Decision overturned',
 };
 
 export let snap = null;
@@ -92,7 +98,7 @@ export function el(tag, attrs, ...children) {
 }
 
 // notice shows an action message: it stays until dismissed or the next action succeeds; '' clears it.
-function notice(msg) {
+export function notice(msg) {
   const n = document.getElementById('notice');
   n.replaceChildren(msg || '');
   if (msg) n.append(' ', el('button', { type: 'button', class: 'dismiss', onclick: () => notice('') }, 'Dismiss'));
@@ -102,7 +108,7 @@ function notice(msg) {
 let doneTimer = 0;
 
 // confirmed says briefly that an action went through.
-function confirmed(msg) {
+export function confirmed(msg) {
   const n = document.getElementById('done');
   n.textContent = msg;
   n.hidden = false;
@@ -114,7 +120,12 @@ function confirmed(msg) {
 // retry sends the same answer again and is null for a refusal that sending again cannot change.
 const answerErrors = new Map();
 
-// newestQuestion is the task's open question the API accepts an answer for (SCENARIOS OA-31).
+// openQuestions is every open question of the task, newest first; each takes its own answer (SCENARIOS OA-53).
+export function openQuestions(taskId) {
+  return snap.questions.filter((q) => q.task_id === taskId).sort((a, b) => Date.parse(b.asked_at) - Date.parse(a.asked_at));
+}
+
+// newestQuestion is the task's newest open question, the one its row and phone card show.
 export function newestQuestion(taskId) {
   let newest = null;
   for (const q of snap.questions) {
@@ -123,7 +134,7 @@ export function newestQuestion(taskId) {
   return newest;
 }
 
-// questionNote is the text under a question: the server's refusal of its answer, or that a newer question took over.
+// questionNote is the text under a question: the server's refusal of its answer.
 export function questionNote(q) {
   const notes = [];
   const err = answerErrors.get(q.id);
@@ -133,17 +144,6 @@ export function questionNote(q) {
       el('button', { type: 'button', class: 'dismiss', onclick: () => { answerErrors.delete(q.id); render(); } }, 'Dismiss')));
   }
   return notes;
-}
-
-// superseded reports whether a newer open question of the task takes the answer instead of q.
-export function superseded(q) {
-  const newest = newestQuestion(q.task_id);
-  return newest !== null && newest.id !== q.id;
-}
-
-// supersededNote replaces the answer controls of a question that is not the task's newest open one.
-export function supersededNote() {
-  return el('p', { class: 'muted superseded' }, 'Superseded: a newer question of this task waits. Answer that one; this closes with it.');
 }
 
 // loadWho asks the daemon who this tab is signed in as; a failed read leaves who as it was.
@@ -205,7 +205,7 @@ async function replayPending() {
   let p = null;
   try { p = JSON.parse(takeLocal(PENDING_KEY)); } catch (e) { return; }
   if (!p || Date.now() - p.at > PENDING_MAX_AGE_MS) return;
-  await post(p.path, p.body, p.errorKey);
+  await post(p.path, p.body, p.errorKey, p.method ? { method: p.method } : {});
 }
 
 async function signOut() {
@@ -229,16 +229,20 @@ export async function readError(resp) {
   return { code, msg };
 }
 
-// post calls a command endpoint exactly like the CLI client; a failure is shown, never swallowed.
-export async function post(path, body, errorKey) {
-  const fail = (msg, retryable) => {
-    if (errorKey) {
+// post calls a command endpoint exactly like the CLI client; a failure is shown, never swallowed. hooks.onOk gets the
+// parsed answer; hooks.onFail({status, code, msg}) shows a refusal itself instead of the notice bar; hooks.method
+// sends a PATCH instead of a POST.
+export async function post(path, body, errorKey, hooks = {}) {
+  const fail = (msg, retryable, status = 0, code = '') => {
+    if (hooks.onFail) hooks.onFail({ status, code, msg });
+    else if (errorKey) {
       answerErrors.set(errorKey, { msg, retry: retryable ? () => post(path, body, errorKey) : null });
       render();
     } else notice(msg);
   };
   if (frozenReason) { fail(frozenReason, false); return false; }
-  const init = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) };
+  const method = hooks.method || 'POST';
+  const init = { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) };
   let resp;
   try {
     resp = await fetch(API + path, init);
@@ -249,16 +253,18 @@ export async function post(path, body, errorKey) {
   if (resp.ok) {
     notice('');
     answerErrors.delete(errorKey);
+    const data = hooks.onOk ? await resp.json().catch(() => null) : null;
     confirmed(DONE_TEXT[path.split('/').pop()] || 'Done');
     await refresh();
+    if (hooks.onOk) hooks.onOk(data);
     return true;
   }
   if (resp.status === 401) {
     await loadWho(true);
-    if (signIn({ path, body: body || {}, errorKey })) return false;
+    if (signIn({ path, body: body || {}, errorKey, ...(hooks.method ? { method } : {}) })) return false;
   }
   const { code, msg } = await readError(resp);
-  fail(errorKey ? msg : 'Not done: ' + msg, resp.status >= 500);
+  fail(errorKey || hooks.onFail ? msg : 'Not done: ' + msg, resp.status >= 500, resp.status, code);
   if (code === 'stale') await refresh();
   return false;
 }
@@ -293,6 +299,7 @@ export async function refresh() {
     loadFailed(e);
     return;
   }
+  main.removeAttribute('aria-busy');
   const shown = JSON.stringify(next);
   const same = snap !== null && shown === snapShown;
   snap = next;
@@ -314,6 +321,7 @@ export async function refresh() {
 
 // loadFailed schedules the next try on the backoff and connects the event stream without waiting for a snapshot.
 function loadFailed(e) {
+  main.removeAttribute('aria-busy');
   const delay = RETRY_MS[Math.min(loadFailures, RETRY_MS.length - 1)];
   loadFailures++;
   retryAt = Date.now() + delay;
@@ -440,14 +448,15 @@ export function streamStatus(state) {
 // EVENT_TYPES lists every event type the server names on the wire.
 export const EVENT_TYPES = [
   'task_created', 'task_state', 'run_started', 'run_state', 'progress', 'token_usage', 'result_reported',
-  'gate_verdict', 'question_asked', 'question_answered', 'permission_approved', 'hold_set', 'hold_lifted', 'hook_started',
+  'gate_verdict', 'gate_started', 'question_asked', 'question_answered', 'permission_approved', 'permission_asked', 'hold_set', 'hold_lifted', 'hook_started',
   'hook_finished', 'hook_failed', 'worker_nudged', 'pr_opened', 'merged', 'merge_held', 'owner_go',
   'project_paused', 'project_resumed', 'pause_consumed', 'notified', 'notify_failed', 'task_cancelled',
-  'task_resumed', 'task_released', 'task_superseded', 'task_prioritized', 'worker_decided', 'decision_reviewed', 'task_expedited', 'scope_widened', 'clash_detected', 'gate_retried', 'task_marked_done', 'review_posted', 'review_result', 'review_finding', 'review_failed', 'arbiter_ruled', 'capacity_changed',
+  'task_resumed', 'auto_resumed', 'task_released', 'task_superseded', 'task_prioritized', 'task_edited', 'task_moved', 'worker_decided', 'decision_reviewed', 'task_expedited', 'fix_duplicate', 'hold_passed', 'scope_widened', 'clash_detected', 'gate_retried', 'task_marked_done', 'review_posted', 'review_result', 'review_finding', 'review_failed', 'arbiter_ruled', 'capacity_changed',
   'review_timed_out', 'reconciled', 'reconcile_loop', 'suspect_test', 'suspect_wait', 'worker_stopped', 'late_result',
   'event_quarantined', 'resource_kept',
-  'pick_fallback', 'auto_answered', 'config_reloaded', 'drain_started', 'activity_cut', 'milestone_state', 'breaker_opened', 'merge_retried', 'forge_rate_limited',
-  'deploy_waiting', 'deploy_started', 'deploy_failed', 'deployed',
+  'pick_fallback', 'auto_answered', 'auto_refused', 'config_reloaded', 'drain_started', 'drain_ended', 'activity_cut', 'milestone_state', 'breaker_opened', 'merge_retried', 'forge_rate_limited',
+  'plan_requeued', 'deploy_waiting', 'deploy_started', 'deploy_failed', 'deployed', 'slot_wait_started', 'queue_waiting',
+  'owner_intervened', 'nothing_off_topic', 'event_rate_exceeded', 'forge_outage', 'event_suppressed', 'work_saved',
 ];
 
 // defaultView is Now on a phone, the pipeline elsewhere.
@@ -470,12 +479,16 @@ const viewPart = (h) => {
 };
 
 // isKnownRoute is true for a view, a retired view or a task page.
-const isKnownRoute = (h) => VIEWS.includes(viewPart(h)) || REDIRECTS.includes(h) || TASK_ROUTES.some((p) => h.startsWith(p));
+const isKnownRoute = (h) => VIEWS.includes(viewPart(h)) || REDIRECTS.includes(h) || TASK_ROUTES.some((p) => h.startsWith(p)) || h.startsWith(VERIFY_ROUTE);
 
 export function route() {
   const h = location.hash.replace(/^#/, '');
   for (const prefix of TASK_ROUTES) {
     if (h.startsWith(prefix)) return { view: 'task', id: decodeURIComponent(h.slice(prefix.length)) };
+  }
+  if (h.startsWith(VERIFY_ROUTE)) {
+    const [project, feature] = h.slice(VERIFY_ROUTE.length).split('/').map(decodeURIComponent);
+    return { view: 'verify', project, feature };
   }
   return { view: viewFor(h) };
 }
@@ -521,15 +534,18 @@ export function render() {
   const r = route();
   if (r.view !== 'needs') reviewDispose();
   const split = pipeSplit() && ['now', 'task'].includes(r.view);
-  const tab = (r.view === 'needs' && pipePhone()) || split ? 'now' : r.view;
+  const tab = r.view === 'verify' ? 'pipeline' : (r.view === 'needs' && pipePhone()) || split ? 'now' : r.view;
   for (const a of document.querySelectorAll('nav a')) {
     a.classList.toggle('active', a.dataset.view === tab);
     if (a.dataset.view === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
+  const newLink = document.getElementById('new-link');
+  if (r.view === 'new') newLink.setAttribute('aria-current', 'page'); else newLink.removeAttribute('aria-current');
   main.classList.toggle('wide', ['pipeline', 'stats'].includes(r.view));
   main.classList.toggle('split-main', split);
+  renderDecisionCount();
   for (const id of ['tab-hosts', 'nav-hosts']) document.getElementById(id).hidden = snap.hosts.length === 0;
-  const views = { now: nowView, projects: renderProjects, pipeline: renderProjects, decisions: renderDecisions, stats: renderStats, hosts: renderHosts, needs: reviewView, task: split ? renderSplit : renderTask };
+  const views = { now: nowView, projects: renderProjects, pipeline: renderProjects, decisions: renderDecisions, stats: renderStats, hosts: renderHosts, needs: reviewView, new: renderNewTask, task: split ? renderSplit : renderTask, verify: renderVerify };
   renderShell(r.view === 'task' ? 'task/' + r.id : location.hash, () => {
     main.replaceChildren(...views[r.view](r));
     tpScroll(r);
@@ -541,7 +557,8 @@ export function render() {
 }
 
 // DECISION_STATE_COLOR keys each decision state to its pill colour.
-const DECISION_STATE_COLOR = { open: 'owner', confirmed: 'done', overturned: 'paused' };
+const DECISION_OPEN = 'open';
+const DECISION_STATE_COLOR = { [DECISION_OPEN]: 'owner', confirmed: 'done', overturned: 'paused' };
 
 const statePill = (word, color) => el('span', { class: 'pill', style: '--sc:var(--s-' + color + ');--sb:var(--s-' + color + '-bg)' }, word);
 
@@ -574,13 +591,34 @@ function decisionCard(d) {
     el('p', { class: 'dwhy' }, 'Why: ' + d.why),
     d.text ? el('p', { class: 'muted' }, 'Correction: ' + d.text) : null,
     d.follow_up ? el('p', { class: 'muted' }, 'Follow-up: ', taskLink(d.follow_up)) : null,
-    d.state === 'open' ? decisionReview(d) : null);
+    d.state === DECISION_OPEN ? decisionReview(d) : null);
 }
 
-// renderProjects is the pipeline; on a phone the worker decisions follow the project cards.
+// renderProjects is the pipeline; the worker decisions have their own view.
 function renderProjects() {
   const out = renderPipeline();
-  return pipePhone() && (snap.worker_decisions || []).length ? [...out, ...renderDecisions()] : out;
+  return out;
+}
+
+// openDecisions is the number of worker decisions waiting for the owner; the nav, the tab bar and the heading all use it.
+export function openDecisions(s) {
+  return (s.worker_decisions || []).filter((d) => d.state === DECISION_OPEN).length;
+}
+
+// renderDecisionCount puts the open count into the nav link and the tab in place: no badge and no aria-label at zero.
+function renderDecisionCount() {
+  const n = openDecisions(snap);
+  for (const id of ['nav-decisions', 'tab-decisions']) {
+    const a = document.getElementById(id);
+    const badge = a.querySelector('.badge');
+    if (n === 0) {
+      badge?.remove();
+      a.removeAttribute('aria-label');
+      continue;
+    }
+    if (badge) badge.textContent = String(n); else a.querySelector('.dlabel').append(' ', el('span', { class: 'badge', 'aria-hidden': 'true' }, String(n)));
+    a.setAttribute('aria-label', 'Decisions, ' + n + ' open');
+  }
 }
 
 // reviewedOpen keeps the Reviewed fold as the owner left it across live re-renders.
@@ -589,13 +627,15 @@ let reviewedOpen = false;
 // renderDecisions lists the open decisions of every project, important then oldest first, and the reviewed ones folded, newest first.
 function renderDecisions() {
   const ds = snap.worker_decisions || [];
-  const opened = ds.filter((d) => d.state === 'open')
+  const opened = ds.filter((d) => d.state === DECISION_OPEN)
     .sort((a, b) => (b.important === true) - (a.important === true) || Date.parse(a.decided_at) - Date.parse(b.decided_at));
   const resolved = (d) => Date.parse(d.resolved_at || d.decided_at);
-  const reviewed = ds.filter((d) => d.state !== 'open').sort((a, b) => resolved(b) - resolved(a));
+  const reviewed = ds.filter((d) => d.state !== DECISION_OPEN).sort((a, b) => resolved(b) - resolved(a));
   const out = [
-    el('h2', { class: 'now-h dtitle' }, 'Decisions ', el('span', { class: 'badge' }, String(opened.length))),
-    el('section', { class: 'dsec open' }, el('h3', {}, 'Open (' + opened.length + ')'),
+    el('h2', { class: 'now-h dtitle' }, 'Decisions ', el('span', { class: 'badge' }, String(openDecisions(snap)))),
+    el('section', { class: 'dsec open' }, el('h3', {}, 'Open (' + openDecisions(snap) + ')'),
+      opened.length ? el('div', { class: 'dbulk' }, actionAcceptAll(opened),
+        el('p', { class: 'muted' }, 'Accepts the routine decisions workers took themselves, exactly the ones listed here. Owner questions (worker dialogs, go, cancel, permission, paused tasks) are not part of it: answer them one by one.')) : null,
       opened.length ? opened.map(decisionCard) : el('p', { class: 'muted' }, 'No open decisions. A worker records one here when it decides a question itself.')),
   ];
   if (reviewed.length) out.push(el('details', { class: 'dsec reviewed', open: reviewedOpen, ontoggle: (ev) => { reviewedOpen = ev.target.open; } }, el('summary', {}, 'Reviewed (' + reviewed.length + ')'), reviewed.map(decisionCard)));
@@ -614,7 +654,13 @@ themeInit();
 // The skip link focuses the content; following its href would change the route.
 document.getElementById('skip').addEventListener('click', (ev) => { ev.preventDefault(); main.focus(); });
 loadWho();
+const splashRoot = document.getElementById('splash');
+const splash = createSplash({ root: splashRoot, main, clock: realClock, reducedMotion: matchMedia(REDUCED_MOTION), paint: createPainter(splashRoot) });
+splash.start();
+document.addEventListener('click', splash.skip);
+document.addEventListener('keydown', splash.skip);
 refresh().then(async () => {
+  if (snap) splash.snapshot(); else splash.error();
   if (snap) await replayPending();
 });
 

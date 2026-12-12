@@ -3,7 +3,7 @@
 Status: implemented in `internal/intake`, `internal/api/task_routes.go`, `internal/api/webhook_routes.go`,
 `cmd/fanin/cmd_task.go` and `cmd/fanind/intake.go`. Direction: [concept](../concept.md), Intake. Every source
 produces the same `intake.TaskRequest`: the CLI, the signed webhooks, cron and release deploys
-(`triggers.yaml`, see [config](config.md#triggersyaml)). Scenarios: IN-1 to IN-5, DR-1, DR-2, PL-1.
+(`triggers.yaml`, see [config](config.md#triggersyaml)). Scenarios: IN-1 to IN-13, DR-1, DR-2, PL-1.
 
 ## TaskRequest
 
@@ -13,7 +13,9 @@ produces the same `intake.TaskRequest`: the CLI, the signed webhooks, cron and r
 [gate](gate.md#task-scope-scenarios-sc-1-sc-2)) and `Priority` (`high` or `normal`; empty is `high` when `PR` is
 set, else `normal`, SCENARIOS CH-6, CH-7), and an optional `ID`. All three set `OwnerTask`
 (SCENARIOS PK-6), so no picker runs and the project loop ends after the first merge. The title is the first line of
-the text, cut at 80 runes.
+the text. A longer line is cut at the last word boundary within 80 runes (trailing whitespace and `,;:(-` trimmed) and
+ends in "…" (U+2026); with no whitespace in the second half it is cut hard at 79 runes plus "…" (SCENARIOS UI-R10). The
+task detail still carries the whole first line, for a cut title with or without the "…". Stored titles are not migrated.
 
 ## Rules
 
@@ -29,11 +31,61 @@ the text, cut at 80 runes.
 - Opencode (kind named `intake.KindOpencode`) runs only GitHub projects' owner tasks: a Gitea project or an analysis is
   refused (SP-9).
 - `After` tasks must exist in the same project, else `ErrInvalid`.
+- A task text that says it needs another task ("Needs <title> on main", "after <id>"; `model.NamedPredecessors`) and
+  names an open task of the project that `After` lacks is `ErrInvalid`, naming the task and `--after` (IN-6). Import
+  goes through the same check.
 - An explicit `ID` that exists is `ErrExists`; without one the task gets `<project>-<n>` (`Tx.NextTaskID`).
 - `intake.Queue` runs these checks and creates the task in a caller's transaction; an approved plan queues its tasks
   through it (PL-4).
 
 The API maps these to 400, 404 and 409; `fanin task add` turns a 400 into a usage error (exit 2).
+
+## Thin-task check (SCENARIOS IN-14 to IN-18)
+
+`TaskRequest.Check` turns on the thin-task check; the API sets it for `POST /api/v1/tasks`, so `fanin task add`,
+`fanin task import` and the web form take it. Webhooks, cron, release deploys, plans and follow-ups do not. `Queue`
+runs it on an owner task text (an analysis or a plan has none) after `Validate`, with the project's `intake` block
+(`min_text_chars`, default 600, 0 turns the length check off; `strict`, default false). The findings, each a
+`model.IntakeWarning{Code, Message}` with the code a constant of the package:
+
+| Code | Finding |
+|---|---|
+| `no_allowed_paths` | the request has no `allowed_paths` |
+| `short_text` | the text has fewer than `min_text_chars` characters |
+| `no_tests` | no line contains the word test, tests, testing or test-first |
+| `no_docs` | no line contains doc, docs, documentation, readme, spec or adr |
+| `no_recommended_model` | no line contains "Recommended model" |
+
+- Not strict: the task is queued and the findings are stored on it (`tasks.intake_warnings`, JSON), returned as
+  `warnings` by the API and printed by the CLI on stderr, one `warning:` line each (IN-14).
+- Strict: any finding is `ErrInvalid` (400) that names every code and message; nothing is queued (IN-15).
+- A `--fix-for` task takes the same rules (IN-17). The task read and the web task view show the stored
+  `warnings`; `fanin overview` shows `intake warnings (n)` for the project's queued and backlog tasks that carry
+  them (IN-18). An edit keeps the stored warnings; its own thin-text check (IN-10) is separate.
+
+## Edit a queued task (SCENARIOS IN-7..IN-13)
+
+`Service.Edit(id, EditRequest)` changes the text, title, model, priority or waits (`after`) of a task that is
+`queued` or `backlog` and has no run yet. The id, project, shape, scope and queue rank stay; a new priority or new
+waits re-sort the task like `task priority` does. An absent field keeps its value. An edited text also replaces the
+title when the title was the one derived from the old text; an own title stays.
+
+- One transaction reads the task, checks the editor and that the task never started (`Tx.Started`: no run row), runs
+  the checks of `Enqueue` on the new values (model of the worker kind, priority, `after` ids exist in the project,
+  the named-predecessor rule) plus a wait-cycle check, and writes the new values, one `task_edits` row with the
+  values before the edit and one `task_edited` event (detail `edited: <fields>`, the actor of the token). An edit
+  that changes nothing writes nothing.
+- A started task, or one in any other state, is `ErrNotEditable` (409) naming the replacement path: queue a
+  replacement and `task cancel --replacement` (IN-8).
+- Race with a spawn (IN-9): the scheduler's spawn transaction checks that the task's editable fields still equal
+  the ones it read (`unedited`); after an edit it writes nothing and the next pass spawns the new text. So a spawn
+  either commits first (the edit is refused, the run has the old text) or the run gets the new text.
+- A text under `ThinWords` (8) words is saved with a warning; the answer carries it in `warnings` (IN-10). The thin
+  check runs on edits only.
+- The queue token edits only tasks whose `task_created` event it wrote; any other is `ErrNotYours` (403, IN-11). The
+  owner edits every task.
+- A store error leaves the old values and no history row (IN-12).
+- `Store.TaskEdits(id)` lists the edits oldest first; the task read shows them as `edits`.
 
 ## Chain files
 
@@ -61,6 +113,10 @@ secret at start; an unset one is `ErrNoSecret` and `fanind` does not start. A mi
   on an issue (not a pull request) that carries `label` queues task `<project>-issue-<n>` with title, body and URL
   as the text. The label is the owner's gate: only someone who may label issues starts work; the issue text itself
   is untrusted input to the worker.
+  A `push` event to a branch (`refs/heads/…`, not deleted, `after` not all zeros) hands `{project, branch}` to the
+  scheduler (`Webhooks.UseHeads`, `sched.HeadSeen`) and answers 202 `head_seen` (GH-40). The push is only a trigger:
+  the scheduler reads the PR head from the forge, so the payload's SHA is never trusted. Without a scheduler the
+  push is `ignored`; a scheduler that did not take it fails the delivery and the sender redelivers.
 - `alert` (IN-3): a `firing` Alertmanager-style payload queues an analysis `<project>-alert-<hash>`, the hash over
   the group key and the earliest start of the firing alerts, so a repeated notification of the same firing is a
   duplicate.
@@ -100,4 +156,8 @@ is lost, and the sender's redelivery starts it again.
 ## CLI
 
 `fanin task add --project P (--task TEXT | --analyze TEXT | --plan TEXT) [--model M] [--worker K] [--after ID]... [--allow PATH]... [--branch B [--pr N]] [--priority high|normal]` prints the new
-ID. `fanin task list [--project P]` lists the open tasks. `fanin task import FILE --project P` as above.
+ID and, on stderr, each thin-task warning (IN-14). An `--allow` bracket segment that matches no file tracked in the project's clone (`git ls-files`, local
+hosts only) is refused with the escaped form `\[id\]` (SC-13). `fanin task list [--project P]` lists the open tasks. `fanin task import FILE --project P` as above.
+`fanin task edit <task> [--task TEXT | --task-file PATH] [--title T] [--model M] [--priority high|normal|low]
+[--after ID]...` sends only the flags given (`--after ""` drops every wait), prints the changed fields and each
+warning; a refusal is exit 1 with the API's message, a missing field to change a usage error.

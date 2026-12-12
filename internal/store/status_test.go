@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
@@ -81,8 +82,8 @@ func TestStatusReadsFailOnAClosedStore(t *testing.T) {
 	}
 }
 
-// TestDoneTasksListsOnlyDoneOldestUpdateFirst covers the board's Erledigt data (see SCENARIOS ST-2).
-func TestDoneTasksListsOnlyDoneOldestUpdateFirst(t *testing.T) {
+// TestDoneSinceListsOnlyDoneOldestUpdateFirst covers the board's Erledigt data (see SCENARIOS ST-2).
+func TestDoneSinceListsOnlyDoneOldestUpdateFirst(t *testing.T) {
 	s, clk := newStore(t)
 	ctx := context.Background()
 	finish := func(id string) {
@@ -102,22 +103,22 @@ func TestDoneTasksListsOnlyDoneOldestUpdateFirst(t *testing.T) {
 	finish("t2")
 	finish("t1")
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.CreateTask(ctx, task("t3")) })
-	got, err := s.DoneTasks(ctx)
-	if err != nil {
-		t.Fatalf("DoneTasks: %v", err)
+	got, omitted, err := s.DoneSince(ctx, time.Time{}, 10)
+	if err != nil || omitted != 0 {
+		t.Fatalf("DoneSince = omitted %d, %v; want none omitted", omitted, err)
 	}
 	var ids []model.TaskID
 	for _, tk := range got {
 		ids = append(ids, tk.ID)
 	}
 	if diff := cmp.Diff([]model.TaskID{"t2", "t1"}, ids); diff != "" {
-		t.Errorf("DoneTasks ids (-want +got):\n%s", diff)
+		t.Errorf("DoneSince ids (-want +got):\n%s", diff)
 	}
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.DoneTasks(ctx); err == nil {
-		t.Error("DoneTasks on a closed store: nil error, want the read error")
+	if _, _, err := s.DoneSince(ctx, time.Time{}, 10); err == nil {
+		t.Error("DoneSince on a closed store: nil error, want the read error")
 	}
 }
 

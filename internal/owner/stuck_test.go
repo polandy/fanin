@@ -28,7 +28,7 @@ func (e *env) to(t *testing.T, detail string, states ...model.TaskState) {
 			if i == len(states)-1 {
 				d = detail
 			}
-			if err := tx.SetTaskState(ctx, taskID, s, d); err != nil {
+			if err := tx.SetTaskStateRetryable(ctx, taskID, s, d, e.retryable); err != nil {
 				return err
 			}
 		}
@@ -327,15 +327,15 @@ func TestAskStuck(t *testing.T) {
 			t.Errorf("AskStuck = %v %v, want not asked", asked, err)
 		}
 	})
-	t.Run("OA-14_a_dependent_of_a_canceled_task_is_asked_to_release", func(t *testing.T) {
+	t.Run("OA-14_a_dependent_of_a_failed_task_is_asked_to_release", func(t *testing.T) {
 		e := newEnv(t)
 		e.dependent(t)
-		e.to(t, "", model.TaskCanceled)
+		e.to(t, "", model.TaskFailed)
 		if asked, err := e.svc.AskStuck(context.Background(), nextID); err != nil || !asked {
 			t.Fatalf("AskStuck = %v %v, want asked", asked, err)
 		}
 		qs := e.openOf(t, nextID)
-		if len(qs) != 1 || qs[0].Question != "t2 waits on canceled t1" {
+		if len(qs) != 1 || qs[0].Question != "t2 waits on failed t1" {
 			t.Fatalf("questions = %+v", qs)
 		}
 		if d := cmp.Diff([]string{StuckRelease, StuckCancel}, labelsOf(qs[0])); d != "" {
@@ -596,7 +596,7 @@ func (e *env) ciNothing(t *testing.T) (string, string) {
 		t.Fatal(err)
 	}
 	asked, err := e.svc.AskStuckWith(context.Background(), taskID, func(ctx context.Context, tx *store.Tx) error {
-		return tx.SetTaskState(ctx, taskID, model.TaskNeedsOwner, "ci fix found no code defect, hold stays")
+		return tx.SetTaskStateRetryable(ctx, taskID, model.TaskNeedsOwner, "ci fix found no code defect, hold stays", e.retryable)
 	})
 	if err != nil || !asked {
 		t.Fatalf("AskStuckWith = %v %v, want asked", asked, err)
@@ -711,7 +711,7 @@ func TestStuckCIFixNothing(t *testing.T) {
 func (e *env) setState(t *testing.T, id model.TaskID, state model.TaskState) {
 	t.Helper()
 	if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
-		return tx.SetTaskState(ctx, id, state, "")
+		return tx.SetTaskStateRetryable(ctx, id, state, "", e.retryable)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -760,4 +760,89 @@ func TestAnswerStuckNote(t *testing.T) {
 			})
 		}
 	})
+}
+
+// recommendedOf asks t1's stuck question and returns the label of its recommended option.
+func (e *env) recommendedOf(t *testing.T) string {
+	t.Helper()
+	if asked, err := e.svc.AskStuck(context.Background(), taskID); err != nil || !asked {
+		t.Fatalf("AskStuck = %v %v, want asked", asked, err)
+	}
+	qs := e.openOf(t, taskID)
+	if len(qs) != 1 || qs[0].Kind != model.QuestionStuck {
+		t.Fatalf("open questions = %+v, want one stuck question", qs)
+	}
+	return qs[0].Options[qs[0].Recommended].Label
+}
+
+// see SCENARIOS OA-54
+func TestStuckRecommendation(t *testing.T) {
+	const parked = "parked on the arbiter's ruling: B1"
+	t.Run("OA-54_a_task_nothing_waits_on_and_no_retry_helps_recommends_cancel", func(t *testing.T) {
+		e := newEnv(t)
+		e.retryable = false
+		e.to(t, parked, model.TaskPaused)
+		if got := e.recommendedOf(t); got != StuckCancel {
+			t.Errorf("recommended = %q, want %q", got, StuckCancel)
+		}
+	})
+	t.Run("OA-54_a_task_open_tasks_wait_on_recommends_resume_not_cancel", func(t *testing.T) {
+		e := newEnv(t)
+		e.retryable = false
+		e.dependent(t)
+		e.to(t, parked, model.TaskPaused)
+		if got := e.recommendedOf(t); got != StuckResume {
+			t.Errorf("recommended = %q, want %q", got, StuckResume)
+		}
+	})
+	t.Run("OA-54_right_after_the_owner_accepted_a_blocker_recommends_resume_not_cancel", func(t *testing.T) {
+		e := newEnv(t)
+		e.retryable = false
+		e.to(t, parked, model.TaskPaused)
+		var id string
+		if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			var err error
+			id, err = tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: taskID, RunID: runID,
+				Kind: model.QuestionBlocker, AllowText: true, Question: "alpha: the review of PR #42 needs your decision",
+				Options: []model.Option{{Label: model.BlockerFix}, {Label: model.BlockerAccept}}})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.svc.Answer(context.Background(), taskID, "2", Ref{QuestionID: id}); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.recommendedOf(t); got != StuckResume {
+			t.Errorf("recommended = %q, want %q", got, StuckResume)
+		}
+	})
+}
+
+// see SCENARIOS OA-59
+func TestStuckFixLaneRecommendation(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		pr   bool
+		want string
+	}{
+		{"OA-59_a_stuck_fix_lane_task_with_a_PR_recommends_retry_gate_not_cancel", true, StuckRetryGate},
+		{"OA-59_a_stuck_fix_lane_task_without_a_PR_recommends_resume_not_cancel", false, StuckResume},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.retryable = false
+			if tc.pr {
+				e.reportPR(t)
+			}
+			e.to(t, "parked on the arbiter's ruling: B1", model.TaskNeedsOwner)
+			if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+				return tx.SetTaskFixLane(ctx, taskID, false)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if got := e.recommendedOf(t); got != tc.want {
+				t.Errorf("recommended = %q, want %q", got, tc.want)
+			}
+		})
+	}
 }

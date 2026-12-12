@@ -76,6 +76,21 @@ func TestWorkerReaper(t *testing.T) {
 		}
 	})
 
+	t.Run("WD-23_ending_a_run_a_cancel_already_ended_is_not_an_error", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.cancelTask("a1")
+		var err error
+		h.onLoop(func(ctx context.Context) { err = h.s.endRun(ctx, run.ID, model.TaskCanceled) })
+		if err != nil {
+			t.Errorf("endRun of a canceled run = %v, want nil", err)
+		}
+		if got := h.run(run.ID).State; got != model.RunCanceled {
+			t.Errorf("run state = %s, want %s", got, model.RunCanceled)
+		}
+	})
+
 	t.Run("WD-23_a_leaked_worker_is_closed_at_start", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

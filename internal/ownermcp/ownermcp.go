@@ -30,6 +30,8 @@ const (
 	ToolTaskList  = "fanin_task_list"
 	ToolCancel    = "fanin_cancel"
 	ToolSupersede = "fanin_supersede"
+	ToolTaskEdit  = "fanin_task_edit"
+	ToolWhy       = "fanin_why"
 )
 
 // ServerName is the implementation name the server announces.
@@ -46,6 +48,7 @@ type CancelInput struct {
 	Task        string `json:"task" jsonschema:"task id"`
 	Replacement string `json:"replacement,omitempty" jsonschema:"id of the task that takes over; empty for none"`
 	Reason      string `json:"reason,omitempty" jsonschema:"why, for the log"`
+	Cascade     bool   `json:"cascade,omitempty" jsonschema:"also cancel the tasks that wait on it, recursively; not with a replacement"`
 	Confirm     bool   `json:"confirm,omitempty" jsonschema:"must be true: pass it only after the owner agreed"`
 }
 
@@ -173,6 +176,14 @@ func New(c *client.Client, baseURL, version string) *mcp.Server {
 		Name:        ToolSupersede,
 		Description: "Point a failed or canceled task at the task that replaces it; every wait on the old task follows the new one.",
 	}, "Supersede a task", false, true), s.supersede)
+	mcp.AddTool(srv, faninmcp.WriteTool(&mcp.Tool{
+		Name:        ToolTaskEdit,
+		Description: "Edit the text, title, model, priority or waits of a queued task that never started; the id and queue place stay. A started task is refused: queue a replacement instead. Answers with the task, the changed fields and the intake warnings.",
+	}, "Edit a queued task", false, true), s.taskEdit)
+	mcp.AddTool(srv, faninmcp.ReadOnlyTool(&mcp.Tool{
+		Name:        ToolWhy,
+		Description: "Name in one sentence what holds a task: reason_code, sentence and since, as JSON.",
+	}, "Why a task does not move"), s.why)
 	return srv
 }
 
@@ -214,7 +225,7 @@ func (s *server) cancel(ctx context.Context, _ *mcp.CallToolRequest, in CancelIn
 	if res := confirmed(ToolCancel, "cancel task "+in.Task, in.Confirm); res != nil {
 		return res, nil, nil
 	}
-	ack, err := s.c.Cancel(ctx, in.Task, in.Replacement, in.Reason)
+	ack, err := s.c.CancelWith(ctx, in.Task, in.Replacement, in.Reason, in.Cascade)
 	if err != nil {
 		return s.fail(ToolCancel+" "+in.Task, err), nil, nil
 	}

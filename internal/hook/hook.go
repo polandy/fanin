@@ -29,6 +29,7 @@ const (
 	EnvPR          = "FANIN_PR"
 	EnvMergeSHA    = "FANIN_MERGE_SHA"
 	EnvHookRunID   = "FANIN_HOOK_RUN_ID"
+	EnvTaskID      = "FANIN_TASK_ID"
 	EnvHookAttempt = "FANIN_HOOK_ATTEMPT"
 )
 
@@ -223,7 +224,8 @@ func (h *Hook) run(ctx context.Context, req Request) (res runtime.Result, timedO
 	res, err = h.r.Run(ctx, runtime.Cmd{Argv: []string{Shell, ShellFlag, req.Command}, Dir: req.Dir,
 		Timeout: cmp.Or(req.Timeout, DefaultTimeout),
 		Env: []string{EnvProject + "=" + req.Project, EnvPR + "=" + strconv.Itoa(req.PR), EnvMergeSHA + "=" + req.MergeSHA,
-			EnvHookRunID + "=" + RunID(req.Task, req.MergeSHA), EnvHookAttempt + "=" + strconv.Itoa(req.attempt())}})
+			EnvHookRunID + "=" + RunID(req.Task, req.MergeSHA), EnvTaskID + "=" + string(req.Task),
+			EnvHookAttempt + "=" + strconv.Itoa(req.attempt())}})
 	return res, errors.Is(err, runtime.ErrTimeout), err
 }
 

@@ -16,13 +16,12 @@ type Timer struct {
 	// TaskID is empty for a project-level timer.
 	TaskID model.TaskID
 	// Kind says what the timer is for; the scheduler owns its values.
-	Kind       string
-	DueAt      time.Time
-	CreatedAt  time.Time
-	DisarmedAt time.Time
+	Kind      string
+	DueAt     time.Time
+	CreatedAt time.Time
 }
 
-const timerColumns = `id, project, task_id, kind, due_at, created_at, disarmed_at`
+const timerColumns = `id, project, task_id, kind, due_at, created_at`
 
 // ArmTimer stores an armed timer, with a new ID when timer.ID is empty, and returns its ID.
 func (t *Tx) ArmTimer(ctx context.Context, timer Timer) (string, error) {
@@ -33,17 +32,16 @@ func (t *Tx) ArmTimer(ctx context.Context, timer Timer) (string, error) {
 	if timer.ID == "" {
 		timer.ID = rand.Text()
 	}
-	if _, err := t.tx.ExecContext(ctx, `INSERT INTO timers (`+timerColumns+`) VALUES (?, ?, ?, ?, ?, ?, 0)`,
+	if _, err := t.tx.ExecContext(ctx, `INSERT INTO timers (`+timerColumns+`) VALUES (?, ?, ?, ?, ?, ?)`,
 		timer.ID, timer.Project, string(timer.TaskID), timer.Kind, toDB(timer.DueAt), toDB(t.now)); err != nil {
 		return "", fmt.Errorf("store: arm %s timer of project %q: %w", timer.Kind, timer.Project, err)
 	}
 	return timer.ID, nil
 }
 
-// DisarmTimer disarms one armed timer, after it fired or when it is no longer wanted.
+// DisarmTimer deletes one armed timer, after it fired or when it is no longer wanted.
 func (t *Tx) DisarmTimer(ctx context.Context, id string) error {
-	res, err := t.tx.ExecContext(ctx, `UPDATE timers SET disarmed_at = ? WHERE id = ? AND disarmed_at = 0`,
-		toDB(t.now), id)
+	res, err := t.tx.ExecContext(ctx, `DELETE FROM timers WHERE id = ?`, id)
 	if err != nil {
 		return fmt.Errorf("store: disarm timer %q: %w", id, err)
 	}
@@ -59,26 +57,25 @@ func (t *Tx) DisarmTimer(ctx context.Context, id string) error {
 
 func scanTimer(sc scanner) (Timer, error) {
 	var (
-		tm                     Timer
-		task                   string
-		due, created, disarmed int64
+		tm           Timer
+		task         string
+		due, created int64
 	)
-	if err := sc.Scan(&tm.ID, &tm.Project, &task, &tm.Kind, &due, &created, &disarmed); err != nil {
+	if err := sc.Scan(&tm.ID, &tm.Project, &task, &tm.Kind, &due, &created); err != nil {
 		return Timer{}, err
 	}
-	tm.TaskID, tm.DueAt, tm.CreatedAt, tm.DisarmedAt = model.TaskID(task), fromDB(due), fromDB(created),
-		fromDB(disarmed)
+	tm.TaskID, tm.DueAt, tm.CreatedAt = model.TaskID(task), fromDB(due), fromDB(created)
 	return tm, nil
 }
 
 // ArmedTimers returns every armed timer by due time; a restart re-arms these.
 func (s *Store) ArmedTimers(ctx context.Context) ([]Timer, error) {
-	return s.timers(ctx, `disarmed_at = 0`)
+	return s.timers(ctx, `1`)
 }
 
 // DueTimers returns the armed timers due at or before the store clock's now, by due time.
 func (s *Store) DueTimers(ctx context.Context) ([]Timer, error) {
-	return s.timers(ctx, `disarmed_at = 0 AND due_at <= ?`, toDB(s.clock.Now()))
+	return s.timers(ctx, `due_at <= ?`, toDB(s.clock.Now()))
 }
 
 func (s *Store) timers(ctx context.Context, where string, args ...any) ([]Timer, error) {

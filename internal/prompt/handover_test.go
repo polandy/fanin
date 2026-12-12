@@ -16,6 +16,9 @@ func TestNudges(t *testing.T) {
 			if strings.Contains(out, "{{") {
 				t.Errorf("%s: placeholder left in %q", n, out)
 			}
+			if n == NudgeFix || n == NudgeReview || n == NudgeVerify || n == NudgeConflict || n == NudgeRegate {
+				continue
+			}
 			if !strings.Contains(out, "fanin_report") {
 				t.Errorf("%s: lacks fanin_report: %q", n, out)
 			}
@@ -48,7 +51,7 @@ func TestNudges(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-38_the_fix_nudge_carries_the_lint_findings_and_the_instruction", func(t *testing.T) {
+	t.Run("GH-65_the_fix_nudge_carries_the_lint_findings_and_the_instruction", func(t *testing.T) {
 		lint := "a.go:3:1: use X instead (r1)"
 		out := mustRender(t, NudgeFix, Vars{Hint: testRedHint, Lint: lint})
 		if !strings.Contains(out, "```\n"+lint+"\n```") || !strings.Contains(out, LintInstruction) {

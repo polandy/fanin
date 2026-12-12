@@ -28,3 +28,115 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
 - Source: —. Test: `internal/owner/scope_test.go`, `internal/sched/scope_test.go`, `internal/ask/ask_test.go`,
   `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`, `internal/store/question_test.go`.
   Mark: CHANGES (C-LOOP).
+
+**SC-4**
+- A red `fanin/scope` on a reported PR head whose outside files pass fanind's widening rule is widened by fanind
+  itself: every path an exact file (no glob, no directory), none under `quality.guard_paths` or a forge workflow
+  directory (`.github/workflows/`, `.gitea/workflows/`, `.forgejo/workflows/`), none in another open task's
+  `allowed_paths`, at most 10 self-widened files per task in all, at most 20 entries, and
+  `projects.<p>.scope_auto_widen` on (default true). fanind widens like `fanin task scope --add`, logs
+  `scope_widened` with actor `fanind` and the files, records one decision taken by `fanind`, posts `fanin/scope`
+  again on the current head and goes on with the gate: no worker run, no question.
+- Source: —. Test: `internal/scope/widen_test.go`, `internal/sched/scope_widen_test.go`,
+  `internal/store/scope_widen_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-5**
+- When the rule refuses, fanind changes nothing and raises one scope question: `widen_paths` holds the files, the
+  text names them and the first rule that failed. `scope_auto_widen: false` refuses every widening.
+- Source: —. Test: `internal/scope/widen_test.go`, `internal/sched/scope_widen_test.go`,
+  `internal/config/scope_widen_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-6**
+- `Widen allowed_paths` on that question applies the paths, posts `fanin/scope` again and goes on with the gate with
+  no second question. `Leave as is` changes nothing: the gate runs on the head with `fanin/scope` red and nudges the
+  worker.
+- Source: —. Test: `internal/sched/scope_widen_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-7**
+- The repost after a widening finds the PR from the newest run that reported one, so a widening after run 1's
+  `done_pr` and run 2's `blocked` posts on run 1's PR. A task without a PR gets no post.
+- Source: —. Test: `internal/sched/scope_widen_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-8**
+- A worker's scope question (`fanin_ask` with `widen_paths`) passes the same rule: fanind answers it with
+  `Widen allowed_paths` itself, else it waits for the owner. A `blocked` report while the PR's files leave the scope
+  goes through the rule instead of the stuck question: a widening nudges the worker on (`nudge-scope-widened`), a
+  refusal raises the scope question. The worker prompt says a file outside the scope is requested with a scope
+  question naming exact files, never with `blocked`.
+- Source: —. Test: `internal/sched/scope_widen_test.go`, `internal/prompt/prompt_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-9**
+- A push the guard refuses for files outside `allowed_paths` reaches fanind as a `blocked` report whose
+  `widen_paths` name the files (at most 20, `blocked` only). The files still outside the scope pass the same rule
+  whether or not a PR exists: a pass widens (`scope_widened` by `fanind`, one decision) and nudges the worker on
+  with `nudge-scope-widened`, no question; a refusal (a guard path, a workflow file, `scope_auto_widen: false`, ...)
+  raises the scope question as in SC-5. The verify scope step tells the worker to report so.
+- Source: —. Test: `internal/sched/scope_widen_test.go`, `internal/model/result_test.go`,
+  `internal/report/report_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-10**
+- A widening that would leave `allowed_paths` over 20 entries (the owner's `Widen allowed_paths` answer,
+  `fanin task scope --add`, fanind's own widening) compacts the merged list first, deterministically: exact files of
+  one directory with a common basename prefix and extension become `dir/prefix*.ext` (`x.go` + `x_test.go` →
+  `x*.go`), then exact files of one directory with one extension become `dir/*.ext`. A glob never reaches past one
+  directory level and never covers a `quality.guard_paths` file, a workflow directory or `scripts/check-*`. Only a
+  list still over the cap is refused.
+- Source: —. Test: `internal/scope/compact_test.go`, `internal/owner/scope_test.go`,
+  `internal/sched/scope_widen_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-11**
+- When no compaction brings `allowed_paths` plus the files under the cap, fanind raises no scope question with a
+  widen option that cannot succeed: it raises the stuck question, whose text states the overflow and asks to
+  replace `allowed_paths` with broader globs or split the task.
+- Source: —. Test: `internal/sched/scope_widen_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-12**
+- A successful `fanin task scope --add` whose result covers every `widen_paths` entry of an open scope question
+  closes it (answer `Widen allowed_paths`, answered by `fanin`) and resumes the task by itself; a question with a
+  path left uncovered stays open.
+- Source: —. Test: `internal/owner/scope_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-13**
+- A bracket in an `allowed_paths` segment is a glob character class, so `src/routes/[id]/**` never matches the
+  folder `[id]`; the escaped `src/routes/\[id\]/**` does. `fanin task add` refuses an entry with an unescaped bracket
+  that matches no file tracked in the project's clone and shows the escaped form; an escaped entry and an ordinary
+  pattern pass.
+- Source: —. Test: `internal/scope/scope_test.go`, `internal/intake/intake_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-14**
+- A scope refusal because the files lie in another open task's `allowed_paths` (a worker's scope question, or a
+  `blocked` report whose `widen_paths` a push was refused on) where every file lies in the `allowed_paths` of other
+  open tasks of the project replaces the task in one transaction: a replacement with the same prompt plus a line
+  naming the owning tasks, `after` them, `allowed_paths` the task's list merged with the files; the original
+  canceled with that replacement (`superseded_by`, OA-49) and reason `scope owned by <tasks>`; its scope question
+  answered by `fanin`; one decision by `fanind`. The cancel ends the original's worker.
+- Source: owner task 2026-12-07 (fanin-644). Test: `internal/sched/scope_replace_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-15**
+- The owner keeps the scope question, and nothing is written, when a file has no owning task, a file is a guarded
+  path (`quality.guard_paths`, a forge workflow directory, an `Edit` rule of the worker deny list), or the task has a
+  PR, a pushed branch (task `branch`/`pr`, a run result `pushed`, `done_pr` or with a PR), priority `high` or a
+  label `release`, `secrets`, `deletion` or `deploy`. SC-4..SC-8 stay as they are.
+- Source: owner task 2026-12-07 (fanin-644). Test: `internal/sched/scope_replace_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-16**
+- A store error during the replacement rolls back the replacement, the cancel and the answer together; it is an
+  error, never a verdict.
+- Source: owner task 2026-12-07 (fanin-644). Test: `internal/sched/scope_replace_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-17**
+- A `blocked` report of a run with an open scope question waits for the answer (the question stays open, the task is
+  not parked): `Widen allowed_paths`, by the owner or by `fanin task scope --add`, nudges the worker on with
+  `nudge-scope-widened`; `Leave as is` goes to the stuck question. A `blocked` report whose `widen_paths` the scope
+  already covers nudges the worker on instead of raising the stuck question. `GET /api/v1/tasks/{id}` and the
+  question lists carry `state` (`open` or `answered`) on every question.
+- Source: owner task fanin-726. Test: `internal/sched/scope_widen_test.go`, `internal/api/owner_routes_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-18**
+- A file outside `allowed_paths` whose diff holds only import lines and qualifier renames (`stats.X` to `model.X`),
+  every changed import pointing to a package inside `allowed_paths`, counts as in scope: `fanin/scope` and the push
+  guard (GD-10) let it through, and the scope detail lists it as `import follow-up: <files>`. An import rewrite
+  with any other changed line, an import of a package outside the scope, or a diff that cannot be read stays red
+  (an unreadable diff is an error, never a verdict).
+- Source: owner task fanin-846. Test: `internal/scope/imports_test.go`, `internal/verify/verify_test.go`.
+  Mark: CHANGES (C-LOOP).

@@ -19,15 +19,15 @@ const resultFileMode = 0o600
 
 func init() {
 	register(Command{
-		Name: "report",
+		Name: statsReport,
 		Summary: "report a run's result without MCP: report <kind> [--pr n] [--branch b] [--issue n] " +
-			"[--issue-url u] [--text t] [--reason r] [--test path] [--dir run-dir]",
+			"[--issue-url u] [--text t] [--reason r] [--test path] [--widen-path file]... [--dir run-dir]",
 		Run: runReport,
 	})
 }
 
 func runReport(ctx context.Context, g Globals, _ cli.Output, args []string) error {
-	fs := flag.NewFlagSet("report", flag.ContinueOnError)
+	fs := flag.NewFlagSet(statsReport, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	var rep faninmcp.Report
 	fs.IntVar(&rep.PR, "pr", 0, "pull request number of done_pr")
@@ -37,6 +37,10 @@ func runReport(ctx context.Context, g Globals, _ cli.Output, args []string) erro
 	fs.StringVar(&rep.Text, "text", "", "reason of nothing, question or cause of blocked, or a note")
 	fs.StringVar((*string)(&rep.Reason), "reason", "", fmt.Sprintf("class of blocked, one of %v", faninmcp.Reasons))
 	fs.StringVar(&rep.Test, "test", "", "repo path of the red test of verify_red_outside_diff")
+	fs.Func("widen-path", "a file outside allowed_paths the push guard refused; repeat per file", func(v string) error {
+		rep.WidenPaths = append(rep.WidenPaths, v)
+		return nil
+	})
 	dir := fs.String("dir", "", "run directory to write "+faninmcp.ResultFileName+" into instead of calling the daemon")
 	kind, err := parseKindAndFlags(fs, args)
 	if err != nil {
@@ -101,7 +105,7 @@ func writeResultFile(dir, token string, rep faninmcp.Report) error {
 }
 
 func sendReport(ctx context.Context, g Globals, token string, rep faninmcp.Report) error {
-	c, err := faninmcp.NewClient(g.DaemonURL, g.Getenv(faninmcp.EnvRunID), token, nil)
+	c, err := workerClient(g.DaemonURL, g.Getenv(faninmcp.EnvRunID), token)
 	if err != nil {
 		return cli.Usagef("report: %v", err)
 	}

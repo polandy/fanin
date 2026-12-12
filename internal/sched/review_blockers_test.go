@@ -141,7 +141,7 @@ func TestBlockerFollowUp(t *testing.T) {
 
 // see SCENARIOS OC-29
 func TestBlockerOwnerDecision(t *testing.T) {
-	t.Run("OC-29_an_owner_decision_parks_the_PR_with_one_question_with_options", func(t *testing.T) {
+	t.Run("OC-29_an_owner_decision_parks_the_PR_with_one_question_with_options_and_keeps_the_run", func(t *testing.T) {
 		r, _ := blockerRig(t, []model.Blocker{openBlocker("B1", model.BlockerOwnerDecision)})
 		r.start()
 		run := r.startPR("a1", "")
@@ -163,7 +163,7 @@ func TestBlockerOwnerDecision(t *testing.T) {
 		if got := model.ClassOf(r.task("a1").State, false); got != model.ClassParked {
 			t.Errorf("task class = %v, want parked", got)
 		}
-		if diff := cmp.Diff(model.RunCanceled, r.run(run.ID).State); diff != "" {
+		if diff := cmp.Diff(model.RunReported, r.run(run.ID).State); diff != "" {
 			t.Errorf("run state (-want +got):\n%s", diff)
 		}
 	})
@@ -227,6 +227,39 @@ func TestBlockerLedgerWriteFails(t *testing.T) {
 		}
 		if got := r.events("a1", model.EventReviewPosted); len(got) != 0 {
 			t.Errorf("review posted = %q, want none: the round is one transaction", got)
+		}
+	})
+}
+
+// see SCENARIOS OC-47
+func TestReviewChecklistNudge(t *testing.T) {
+	t.Run("OC-47_the_fix_nudge_lists_every_open_blocker_of_every_round_as_one_checklist", func(t *testing.T) {
+		late := openBlocker("B3", model.BlockerMustFix)
+		late.InFixDiff = true
+		r, _ := blockerRig(t,
+			[]model.Blocker{openBlocker("B1", model.BlockerMustFix), openBlocker("B2", model.BlockerMustFix)},
+			[]model.Blocker{openBlocker("B1", model.BlockerMustFix), doneBlocker("B2"), late,
+				openBlocker("F1", model.BlockerFollowUp)})
+		r.start()
+		run := r.startPR("a1", "")
+		first := r.blockerRoundText(run, 1)
+		for _, id := range []string{"B1", "B2"} {
+			if !strings.Contains(first, "- [ ] "+id) {
+				t.Errorf("OC-47: round 1 nudge lacks the checklist item %s: %q", id, first)
+			}
+		}
+		r.f.answer(noReviewPR("h2"))
+		second := r.blockerRoundText(run, 2)
+		for _, id := range []string{"B1", "B3"} {
+			if !strings.Contains(second, "- [ ] "+id) {
+				t.Errorf("OC-47: round 2 nudge lacks the open blocker %s: %q", id, second)
+			}
+		}
+		if strings.Contains(second, "- [ ] F1") {
+			t.Errorf("OC-47: round 2 nudge lists the follow-up F1: %q", second)
+		}
+		if strings.Contains(second, "B2") {
+			t.Errorf("OC-47: round 2 nudge lists the closed blocker B2: %q", second)
 		}
 	})
 }

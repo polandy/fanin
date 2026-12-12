@@ -46,6 +46,23 @@ An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
   (UP-3).
 - Source: —. Test: `internal/upgrade/upgrade_integration_test.go`. Mark: CHANGES (new).
 
+**UP-7**
+- After health reports the new version, `upgrade.sh` runs the new `fanin --config <dir> doctor` and fails when a
+  `daemon-path` row (the PATH of the unit, HC-18) is FAIL; a doctor that prints nothing fails too. A failed check puts
+  the previous binaries back, restarts the unit, waits until health reports the previous version and exits non-zero
+  naming the PATH check. A rollback whose own health check fails exits with a message that names the unit and says to
+  fix it by hand. A good upgrade keeps `NAME.prev` for the next rollback.
+- Source: —. Test: `internal/upgrade/upgrade_integration_test.go`. Mark: CHANGES (new).
+
+**UP-8**
+- Before the restart `upgrade.sh` reads the ids of runs in a live state (`starting`, `working`, `stalled`,
+  `reported`) from `GET /api/v1/snapshot`. After the health check it polls, with the health timeout and interval,
+  until every one of them is live again; a run that is failed or missing at the timeout fails the check and rolls
+  back as in UP-7, naming the worker adoption check and the runs. With no live run, or no reachable daemon, before the
+  restart the check passes and prints that it was skipped. A snapshot that cannot be read while the daemon answers
+  health installs nothing.
+- Source: —. Test: `internal/upgrade/upgrade_integration_test.go`. Mark: CHANGES (new).
+
 **DP-1**
 - The self-deploy record `state/deploy.json` holds the newest merged commit (`merged`) and the commit last deployed
   (`deployed`). `fanin deploy merged|deployed <state dir> <commit>` writes one field atomically and keeps the other;
@@ -137,3 +154,63 @@ An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
   `retry_after` (default `20m`) must be above zero; an unknown key is an error. fanind refuses to start the
   trigger without a known running commit.
 - Source: —. Test: `internal/config/selfdeploy_test.go`, `internal/selfdeploy/selfdeploy_test.go`. Mark: CHANGES (new).
+
+**DP-13**
+- `POST /api/v1/drain/cancel` (owner) ends a drain that `POST /api/v1/drain` started: the scheduler lease and spawn
+  refusals (RP-16) and the 503 `draining` of the work-starting commands (RP-20) stop, the scheduler wakes at once and
+  starts held work again, and a later drain records `drain_started` again. Without a drain it is a no-op 200 whose
+  detail says so; during a stop it answers 409 `conflict`, since the daemon exits; 500 without `Config.Drain`.
+- Source: —. Test: `internal/drain/drain_test.go`, `internal/api/drain_route_test.go`,
+  `internal/sched/drain_test.go`. Mark: CHANGES (new).
+
+**DP-14**
+- `fanin drain --cancel` calls it and prints the detail (`drain canceled; new work starts again`, or `not draining;
+  nothing to cancel`, exit 0 for both); a stop, an unreachable fanind or an extra argument fails.
+- Source: —. Test: `cmd/fanin/cmd_drain_test.go`. Mark: CHANGES (new).
+
+**DP-15**
+- `deploy-self.sh deploy` runs `fanin drain --cancel` on any exit after a successful `fanin drain` other than a
+  successful restart (a ready timeout, a failed build, doctor or health check), so a failed deploy leaves fanind
+  not draining. A failed cancel is printed with the fix (run `fanin drain --cancel` by hand) and the script exits
+  with the original code. A failed drain arms no cancel. No event and no retry: DP-8 to DP-11 own those.
+- Source: —. Test: `internal/upgrade/deploy_self_integration_test.go`. Mark: CHANGES (new).
+
+**DP-16**
+- Given: a merged task of the daemon's own project whose fix no deploy has built yet (pending), and a run of it that
+  is not in a terminal state.
+- Then: the post-merge record (`scripts/deploy-self.sh record`, which passes the hook's `FANIN_TASK_ID`, MG-21;
+  `fanin deploy merged <state dir> <commit> <task id>`) adds the task and its merge commit to the deploy record's
+  `pending` list, once per task; recording a deploy clears the whole list. `fanin deploy ready` names `run <r> of
+  merged task <t> is still live; its fix is not deployed` for every live run of a pending task (wait class
+  `activity`), also when the task is done. It is ready once those runs ended. A live run of any other task does
+  not block: it survives the restart and is adopted (DP-9, RP-1 to RP-7). An unreadable record is an error, never
+  ready. A drained self-deploy waits on it like on any other blocker: its `deploy_waiting` event names the run
+  (`reason` `activity`). The snapshot's `deploy.pending` lists each pending task with its commit and `live_runs`.
+- Source: —. Test: `internal/deploy/deploy_test.go`, `internal/deploy/blockers_test.go`,
+  `internal/selfdeploy/selfdeploy_test.go`, `cmd/fanin/cmd_deploy_test.go`. Mark: CHANGES (new).
+
+**DP-17**
+- A deploy drain is one stored row (`deploy_drain`: start and deadline), so a restart keeps it. `StartDeployDrain`
+  needs a span above zero (`ErrInvalid` otherwise), appends the daemon event `drain_started` and, while a drain is on,
+  only moves its deadline and keeps its start. `EndDeployDrain` removes the row and appends `drain_ended` (detail
+  `expired` at the deadline); without a drain it writes nothing.
+- Source: —. Test: `internal/store/deploy_drain_test.go`. Mark: CHANGES (new).
+
+**DP-18**
+- Given: a deploy drain until a deadline (`fanin deploy drain --for`).
+- Then: until the deadline the scheduler starts no worker, takes no auto answer of a stuck question and no auto resume
+  of a pause with an expiry (FP-13); running workers, gate reads, reviews and every other activity continue. At the
+  deadline the scheduler ends the drain by itself, records `drain_ended` with detail `expired`, and the held spawns,
+  answers and resumes follow in the same loop. A restart keeps the drain and its deadline. The drain changes no
+  restart predicate: `fanin deploy ready` still names only what DP-3, DP-5, DP-6 and DP-16 name, so it is ready
+  outside a merge, a post-merge step and a spawn in flight (a gate read, review or verify still blocks it as before).
+  An unreadable drain row ends the step as an error, never as "no drain".
+- Source: —. Test: `internal/sched/deploy_drain_test.go`, `cmd/fanin/cmd_deploy_test.go`. Mark: CHANGES (new).
+
+**DP-19**
+- `fanin deploy drain --for <duration>` calls `POST /api/v1/deploy/drain` (owner, body `{"for": "2h"}`; 400
+  `bad_request` for a duration that is not above zero) and prints `deploy drain until <RFC 3339 deadline>`, then
+  `nothing in flight; fanin deploy ready decides the restart` or `in flight:` with one line per blocker `fanin deploy
+  ready` names. A missing, zero, negative or unparsable `--for` or an extra argument is a usage error. The snapshot's
+  `drain.deploy` (`since`, `until`) is present while the drain holds and absent otherwise.
+- Source: —. Test: `cmd/fanin/cmd_deploy_test.go`, `internal/api/owner_routes_test.go`. Mark: CHANGES (new).

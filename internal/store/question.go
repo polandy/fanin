@@ -5,13 +5,14 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/polandy/fanin/internal/model"
 )
 
 const questionColumns = `id, task_id, run_id, project, kind, allow_text, question, options, recommended, answer,
-	asked_at, answered_at, task_revision, answered_by, widen_paths`
+	asked_at, answered_at, task_revision, answered_by, widen_paths, retryable`
 
 // RunEndedAnswer starts the answer that closes a tool question whose run ended (see SCENARIOS AW-27).
 const RunEndedAnswer = "worker ended: "
@@ -41,14 +42,19 @@ func (t *Tx) AskQuestion(ctx context.Context, q model.OwnerQuestion) (string, er
 		return "", fmt.Errorf("store: encode widen paths of question %q: %w", q.ID, err)
 	}
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO owner_questions (`+questionColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 0, ?, '', ?)`, q.ID, string(q.TaskID), string(q.RunID), task.Project,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 0, ?, '', ?, ?)`, q.ID, string(q.TaskID), string(q.RunID), task.Project,
 		string(q.Kind), boolToDB(q.AllowText), q.Question, string(opts), q.Recommended, toDB(t.now),
-		task.Revision, string(widen)); err != nil {
+		task.Revision, string(widen), boolToDB(q.Retryable)); err != nil {
 		return "", fmt.Errorf("store: ask question %q of task %q: %w", q.ID, q.TaskID, err)
+	}
+	attrs := model.Attrs{model.AttrKind: string(q.Kind.Class()), model.AttrQuestion: q.ID,
+		model.AttrTaskRevision: strconv.FormatInt(task.Revision, 10)}
+	if q.Arbiter {
+		attrs[model.AttrArbiter] = model.AttrTrue
 	}
 	_, err = t.AppendEvent(ctx, model.Event{
 		Type: model.EventQuestionAsked, Project: task.Project, TaskID: q.TaskID, RunID: q.RunID, Detail: q.Question,
-		Attrs: model.Attrs{model.AttrKind: string(q.Kind.Class())},
+		Attrs: attrs,
 	})
 	return q.ID, err
 }
@@ -75,12 +81,49 @@ func (t *Tx) AnswerQuestion(ctx context.Context, id, answer string, by model.Ans
 	if to == "" {
 		to = string(q.TaskID)
 	}
-	_, err = t.AppendEvent(ctx, model.Event{
+	agrees := answersRecommendation(q, answer)
+	attrs := model.Attrs{model.AttrKind: string(q.Kind.Class()), model.AttrAnsweredBy: string(by.Answerer())}
+	if by == model.AnsweredByOwner {
+		arbiter, err := t.AskedFromArbiter(ctx, id)
+		if err != nil {
+			return err
+		}
+		if arbiter {
+			attrs[model.AttrArbiterAgreed] = strconv.FormatBool(agrees)
+		}
+	}
+	if _, err = t.AppendEvent(ctx, model.Event{
 		Type: model.EventQuestionAnswered, Project: q.Project, TaskID: q.TaskID, RunID: q.RunID,
-		Detail: fmt.Sprintf("owner answer for %s: %s", to, answer),
-		Attrs:  model.Attrs{model.AttrKind: string(q.Kind.Class()), model.AttrAnsweredBy: string(by.Answerer())},
+		Detail: fmt.Sprintf("owner answer for %s: %s", to, answer), Attrs: attrs,
+	}); err != nil || by != model.AnsweredByOwner || agrees {
+		return err
+	}
+	_, err = t.AppendEvent(ctx, model.Event{
+		Type: model.EventOwnerIntervened, Project: q.Project, TaskID: q.TaskID, RunID: q.RunID,
+		Attrs: model.Attrs{model.AttrKind: model.InterventionAnswerOffRecommendation},
 	})
 	return err
+}
+
+// AskedFromArbiter reports whether the question_asked event of question id carries the arbiter attr.
+func (t *Tx) AskedFromArbiter(ctx context.Context, id string) (bool, error) {
+	var n int
+	err := t.tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM events WHERE type = ?
+		AND CASE WHEN json_valid(attrs) THEN json_extract(attrs, '$.question') = ? AND json_extract(attrs, '$.arbiter') = ? END`,
+		string(model.EventQuestionAsked), id, model.AttrTrue).Scan(&n)
+	if err != nil {
+		return false, fmt.Errorf("store: read whether question %q came from an arbiter ruling: %w", id, err)
+	}
+	return n > 0, nil
+}
+
+// answersRecommendation reports whether answer is the recommended option's label, with or without typed text.
+func answersRecommendation(q model.OwnerQuestion, answer string) bool {
+	if q.Recommended < 0 || q.Recommended >= len(q.Options) {
+		return false
+	}
+	label := q.Options[q.Recommended].Label
+	return answer == label || strings.HasPrefix(answer, label+": ")
 }
 
 // CloseTaskQuestions answers every open question of a task of kind with answer, oldest first, as fanin's own
@@ -111,17 +154,17 @@ func scanQuestion(sc scanner) (model.OwnerQuestion, error) {
 	var (
 		q                               model.OwnerQuestion
 		task, run, opt, kind, by, widen string
-		text, asked, ans                int64
+		text, asked, ans, retry         int64
 	)
 	if err := sc.Scan(&q.ID, &task, &run, &q.Project, &kind, &text, &q.Question, &opt, &q.Recommended, &q.Answer,
-		&asked, &ans, &q.TaskRevision, &by, &widen); err != nil {
+		&asked, &ans, &q.TaskRevision, &by, &widen, &retry); err != nil {
 		return model.OwnerQuestion{}, err
 	}
 	var err error
 	if q.Kind, err = model.ParseQuestionKind(kind); err != nil {
 		return model.OwnerQuestion{}, corrupt("question", q.ID, err)
 	}
-	q.AllowText, q.AnsweredBy = text != 0, model.AnsweredBy(by)
+	q.AllowText, q.Retryable, q.AnsweredBy = text != 0, retry != 0, model.AnsweredBy(by)
 	if err := json.Unmarshal([]byte(opt), &q.Options); err != nil {
 		return model.OwnerQuestion{}, corrupt("question", q.ID, err)
 	}
@@ -167,6 +210,16 @@ func (t *Tx) OpenTaskQuestion(ctx context.Context, task model.TaskID) (model.Own
 	return q, nil
 }
 
+// LastAnsweredQuestion reads the newest answered question of a task inside the transaction; none is ErrNotFound.
+func (t *Tx) LastAnsweredQuestion(ctx context.Context, task model.TaskID) (model.OwnerQuestion, error) {
+	q, err := scanQuestion(t.tx.QueryRowContext(ctx, `SELECT `+questionColumns+` FROM owner_questions
+		WHERE task_id = ? AND answered_at != 0 ORDER BY answered_at DESC, rowid DESC LIMIT 1`, string(task)))
+	if err != nil {
+		return model.OwnerQuestion{}, notFound(err, "answered question of task", string(task))
+	}
+	return q, nil
+}
+
 // closeRunToolQuestions closes the open tool questions of a run that ended in state (see SCENARIOS AW-27).
 func (t *Tx) closeRunToolQuestions(ctx context.Context, run model.RunID, state model.RunState) error {
 	open, err := t.OpenRunQuestions(ctx, run)
@@ -191,6 +244,26 @@ func (t *Tx) OpenRunQuestions(ctx context.Context, run model.RunID) ([]model.Own
 		WHERE run_id = ? AND answered_at = 0 ORDER BY asked_at, rowid`, string(run))
 	if err != nil {
 		return nil, fmt.Errorf("store: read open questions of run %q: %w", run, err)
+	}
+	return scanAll(rows, scanQuestion)
+}
+
+// OpenTaskQuestions returns the unanswered questions of a task inside the transaction, oldest first.
+func (t *Tx) OpenTaskQuestions(ctx context.Context, task model.TaskID) ([]model.OwnerQuestion, error) {
+	rows, err := t.tx.QueryContext(ctx, `SELECT `+questionColumns+` FROM owner_questions
+		WHERE task_id = ? AND answered_at = 0 ORDER BY asked_at, rowid`, string(task))
+	if err != nil {
+		return nil, fmt.Errorf("store: read open questions of task %q: %w", task, err)
+	}
+	return scanAll(rows, scanQuestion)
+}
+
+// OpenTaskQuestions returns the unanswered questions of a task, oldest first.
+func (s *Store) OpenTaskQuestions(ctx context.Context, task model.TaskID) ([]model.OwnerQuestion, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+questionColumns+` FROM owner_questions
+		WHERE task_id = ? AND answered_at = 0 ORDER BY asked_at, rowid`, string(task))
+	if err != nil {
+		return nil, fmt.Errorf("store: read open questions of task %q: %w", task, err)
 	}
 	return scanAll(rows, scanQuestion)
 }

@@ -39,6 +39,7 @@ type clashPost struct {
 }
 
 func (f *fakeClashes) AddedFiles(_ context.Context, _ config.Project, pr int) ([]string, error) {
+	offLoop("Clashes.AddedFiles")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.reads == nil {
@@ -49,11 +50,13 @@ func (f *fakeClashes) AddedFiles(_ context.Context, _ config.Project, pr int) ([
 }
 
 func (f *fakeClashes) BaseFiles(context.Context, config.Project) ([]string, error) {
+	offLoop("Clashes.BaseFiles")
 	return f.base, nil
 }
 
 func (f *fakeClashes) PostClash(_ context.Context, _ config.Project, pr int, head string, state forge.StatusState,
 	desc string) error {
+	offLoop("Clashes.PostClash")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.posts = append(f.posts, clashPost{pr, head, state, desc})
@@ -219,6 +222,26 @@ func TestClashFinishedRun(t *testing.T) {
 	})
 }
 
+func TestClashNotDelivered(t *testing.T) {
+	t.Run("CH-35_a_note_for_a_run_that_is_neither_live_nor_reported_is_logged_and_not_delivered", func(t *testing.T) {
+		r, runs := clashRig(t, newFakeClashes())
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetRunState(ctx, runs[1].ID, model.RunCanceled, "gone")
+		})
+		var err error
+		r.onLoop(func(ctx context.Context) { err = r.s.clashNudge(ctx, r.alpha(), "a2", clashNote{}) })
+		if err != nil {
+			t.Fatalf("clashNudge = %v, want nil", err)
+		}
+		if !r.logged("clash note not delivered")() {
+			t.Errorf("log lacks the not-delivered warning")
+		}
+		if got := r.rt.sent(runs[1].Worker.Agent); len(got) != 0 {
+			t.Errorf("notes = %d, want none", len(got))
+		}
+	})
+}
+
 func TestClashMergeBackstop(t *testing.T) {
 	t.Run("CH-37_a_merge_that_would_clash_goes_red_and_merges_nothing", func(t *testing.T) {
 		fc := newFakeClashes()
@@ -226,15 +249,19 @@ func TestClashMergeBackstop(t *testing.T) {
 		fc.set(prNumber, adrEarly)
 		fc.set(prSecond, adrLater)
 		r.goMerge("a2")
+		var failed clashPost
+		r.until(func() bool {
+			for _, p := range fc.statuses() {
+				if p.state == forge.StatusFailure {
+					failed = p
+					return true
+				}
+			}
+			return false
+		})
 		got := r.handedOver()
 		if !strings.Contains(got, "#42") || !strings.Contains(got, "0007") {
 			t.Errorf("next run prompt = %q, want the clash note", got)
-		}
-		var failed clashPost
-		for _, p := range fc.statuses() {
-			if p.state == forge.StatusFailure {
-				failed = p
-			}
 		}
 		if failed.pr != prSecond || failed.head == "" || !strings.Contains(failed.desc, "#42") {
 			t.Errorf("clash status = %+v, want a failure on #43 naming #42", failed)

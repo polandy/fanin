@@ -70,6 +70,12 @@ const (
 	MergePolicyGo   = "go"
 )
 
+// merge.release_freeze values: auto opens a release hold on the owner's go for a release PR (SCENARIOS MG-31).
+const (
+	ReleaseFreezeOff  = "off"
+	ReleaseFreezeAuto = "auto"
+)
+
 // review_kind values: who reviews an opencode PR, the headless Claude review or the sandbox (SCENARIOS OC-11).
 const (
 	ReviewKindClaude   = "claude"
@@ -103,8 +109,8 @@ type Config struct {
 	// Store is the SQLite file, absolute after Load.
 	Store string
 	Log   Log
-	// OwnerTokenEnv names the environment variable that holds the owner token; the token is never in the files.
-	OwnerTokenEnv string
+	// OwnerTokenEnv and QueueTokenEnv name the variables of the owner token and the queue token (empty: none).
+	OwnerTokenEnv, QueueTokenEnv string
 	// Notify is the push channel for owner notes.
 	Notify Notify
 	// Redaction is the operator part of the filter on text posted to a forge.
@@ -112,6 +118,7 @@ type Config struct {
 	Models    Models  // Models holds the aliases of the ledger's model names.
 	Prices    []Price // Prices are the dated list prices; none means no USD-eq.
 	Stats     Stats   // Stats are the targets and the regression rule of the stats API.
+	Metrics   Metrics // Metrics switches the Prometheus endpoint; it is off by default.
 	// Hosts are the remote hosts of hosts.yaml by name; local is not among them.
 	Hosts map[string]Host
 	// Forges are the forges of forges.yaml by name.
@@ -130,6 +137,12 @@ type Config struct {
 	// DrainTimeout bounds how long a stop waits for daemon-owned activities before it cuts them.
 	DrainTimeout       Duration
 	TelemetryRetention Duration // how long telemetry rows stay before the daily pass sums them (OB-17)
+	// EventRate is the alarm on a runaway event writer (SCENARIOS OB-25).
+	EventRate EventRate
+	// StoreBudget is the alarm on a growing database (SCENARIOS OB-28).
+	StoreBudget StoreBudget
+	// API bounds the SSE streams and waits (SCENARIOS AC-10, AC-11).
+	API API
 	// SelfDeploy triggers the deploy of fanind's own project after a merge; nil leaves it off (DP-8).
 	SelfDeploy *SelfDeploy
 	// lines maps each file (relative to Dir) to the line of every key in it, for the effective config.
@@ -161,8 +174,7 @@ type Notify struct {
 	NtfyTokenEnv string `yaml:"ntfy_token_env,omitempty"`
 }
 
-// Redaction adds to the built-in filter of forge posts (SCENARIOS FG-1): Hosts become <host>, Patterns replace
-// every match of Match with Replace.
+// Redaction adds to the built-in filter of forge posts (SCENARIOS FG-1): Hosts become <host>, Patterns replace Match.
 type Redaction struct {
 	Hosts    []string           `yaml:"hosts,omitempty"`
 	Patterns []RedactionPattern `yaml:"patterns,omitempty"`
@@ -174,18 +186,12 @@ type RedactionPattern struct {
 	Replace string `yaml:"replace"`
 }
 
-// Host is a worker host; Local marks this host.
+// Host is a worker host; Local marks this host, Observe one that is shown in the fleet view only (ST-6).
 type Host struct {
 	Name    string `yaml:"name"`
 	Address string `yaml:"address,omitempty"`
 	Local   bool   `yaml:"local"`
-}
-
-// Forge is a code forge; TokenEnv names the variable that holds its token.
-type Forge struct {
-	Kind     string `yaml:"kind"`
-	URL      string `yaml:"url,omitempty"`
-	TokenEnv string `yaml:"token_env"`
+	Observe bool   `yaml:"observe,omitempty"`
 }
 
 // WorkerKind is one way to run a worker; a kind without Models takes no model.
@@ -222,14 +228,14 @@ type Project struct {
 	ArbiterModel  string   `yaml:"arbiter_model"`
 	ReviewTimeout Duration `yaml:"review_timeout"`
 	MaxParallel   int      `yaml:"max_parallel"`
-	// MaxActivePRs and MaxParkedPRs limit the unmerged PRs that run or wait on a trigger (CH-8); FixLaneSlots caps its fix lane (CH-19).
-	MaxActivePRs int `yaml:"max_active_prs"`
-	MaxParkedPRs int `yaml:"max_parked_prs"`
-	FixLaneSlots int `yaml:"fix_lane_slots"`
-	// FixLintLines caps the lint findings a fix nudge for a red lint check carries (SCENARIOS GH-38).
+	// MaxActivePRs and MaxParkedPRs limit the unmerged PRs that run or wait on a trigger (CH-8); FixLaneSlots caps its fix lane (CH-19); FixLintLines caps the lint findings of a fix nudge (GH-65).
+	MaxActivePRs  int      `yaml:"max_active_prs"`
+	MaxParkedPRs  int      `yaml:"max_parked_prs"`
+	FixLaneSlots  int      `yaml:"fix_lane_slots"`
 	FixLintLines  int      `yaml:"fix_lint_lines"`
 	Budgets       Budgets  `yaml:"budgets"`
 	Merge         Merge    `yaml:"merge"`
+	Intake        Intake   `yaml:"intake"` // thin-task checks of owner intake (SCENARIOS IN-14, IN-15)
 	StallAfter    Duration `yaml:"stall_after"`
 	WorkerTimeout Duration `yaml:"worker_timeout"`
 	WorkerMaxWall Duration `yaml:"worker_max_wall"`
@@ -238,6 +244,8 @@ type Project struct {
 	// LoopStallAfter is how long a project with ready tasks and no worker may see no event before the owner is asked
 	// (SCENARIOS WD-13); zero turns the watchdog off.
 	LoopStallAfter Duration `yaml:"loop_stall_after"`
+	// ScopeAutoWiden lets fanind add plain files outside a task's allowed_paths on its own (SCENARIOS SC-4, SC-5).
+	ScopeAutoWiden bool `yaml:"scope_auto_widen"`
 	// AutoAnswer lets fanind answer routine stuck questions with its own recommendation after AutoAnswerGrace (OA-23).
 	AutoAnswer      bool     `yaml:"auto_answer"`
 	AutoAnswerGrace Duration `yaml:"auto_answer_grace"`
@@ -255,6 +263,10 @@ type Project struct {
 	// Hook is the post-merge hook's contract block (SCENARIOS MG-21, RP-26).
 	Hook       Hook   `yaml:"hook"`
 	PreGoCheck string `yaml:"pre_go_check,omitempty"`
+	// PreGoCheckHost is the ssh destination that runs the pre_go_check instead of this host (SCENARIOS GT-13).
+	PreGoCheckHost string `yaml:"pre_go_check_host,omitempty"`
+	// PreGoCheckTimeout kills a pre_go_check past it; zero means the default of 30m (GT-13).
+	PreGoCheckTimeout Duration `yaml:"pre_go_check_timeout,omitempty"`
 	// Verify is the fast tier the fanin_verify tool runs in a run's worktree (SCENARIOS AW-17).
 	Verify []VerifyStep `yaml:"verify,omitempty"`
 	// VerifyTimeout bounds each verify step and a heavy step's wait for the host lease (AW-18, AW-19).
@@ -263,6 +275,10 @@ type Project struct {
 	PushVerifyTimeout Duration `yaml:"push_verify_timeout"`
 	// VerifyRun is the opt-in fresh verify run per PR head; nil means the project has none (SCENARIOS VF-1).
 	VerifyRun *VerifyRun `yaml:"verify_run,omitempty"`
+	// Explore is the opt-in scheduled exploration run; nil means the project has none (SCENARIOS EX-1).
+	Explore *Explore `yaml:"explore,omitempty"`
+	// FormalVerify is the formal verification run's block; a project key only, never under defaults (FV-2).
+	FormalVerify FormalVerify `yaml:"formal_verify"`
 	// Quality is the project's quality ladder block; nil means the project has none (SCENARIOS QL-1).
 	Quality *Quality `yaml:"quality,omitempty"`
 	// TodoFile is the checklist the picker reads, relative to the checkout; empty means TODO.md (SCENARIOS PK-9).
@@ -276,10 +292,14 @@ type Project struct {
 	// Instructions and InstructionsFile are the standing rules of every worker prompt; at most one is set (WI-1).
 	Instructions     string `yaml:"instructions,omitempty"`
 	InstructionsFile string `yaml:"instructions_file,omitempty"`
+	// PRTitlePattern is a regexp the PR title must match and CommitTrailers are the trailer keys the PR's commits must
+	// carry; fanind nudges the worker before the gate when either fails (SCENARIOS PH-9, PH-10).
+	PRTitlePattern string   `yaml:"pr_title_pattern,omitempty"`
+	CommitTrailers []string `yaml:"commit_trailers,omitempty"`
 	// ReviewChecks is the extra evidence the review of each head gets (SCENARIOS OC-10).
 	ReviewChecks []ReviewCheck `yaml:"review_checks,omitempty"`
 	// ClashSeries are the numbered series (regexes with one capture group for the number) whose sequence number two
-	// open PRs may not both add; none means the default adr/NNNN- (SCENARIOS CH-31).
+	// open PRs may not both add; none means the defaults adr/NNNN- and migrations/NNNN_ (SCENARIOS CH-31, MG-30).
 	ClashSeries []string `yaml:"clash_series,omitempty"`
 	// ReviewSkipPaths are the low-risk path patterns whose PRs get no review run (SCENARIOS OC-17).
 	ReviewSkipPaths []string `yaml:"review_skip_paths,omitempty"`
@@ -297,25 +317,6 @@ type Milestones struct {
 	Acceptance string `yaml:"acceptance"`
 	// Release is the instructions of the release task after an approved acceptance; empty means no release (MS-8).
 	Release string `yaml:"release,omitempty"`
-}
-
-// Permissions are a project's rules for the permission prompts of its workers.
-type Permissions struct {
-	// Allow are the Claude Code permission rules fanind approves; every other prompt goes to the owner.
-	Allow []string `yaml:"allow"`
-}
-
-// VerifyRun is a project's verify_run block with the schema defaults applied.
-type VerifyRun struct {
-	// Skill is the directory under .claude/skills/ on the base branch the verify agent runs.
-	Skill string `yaml:"skill"`
-	// RequiredFor are the globs a PR's changed files must match for a verify run to be required.
-	RequiredFor []string `yaml:"required_for"`
-	// Host is the host the run starts on; always local (SCENARIOS VF-3).
-	Host    string   `yaml:"host"`
-	Timeout Duration `yaml:"timeout"`
-	// Model is the verify agent's model; empty means the worker's.
-	Model string `yaml:"model,omitempty"`
 }
 
 // ReviewCheckRender is the review check kind that attaches a CI artifact's screenshots (SCENARIOS OC-10).

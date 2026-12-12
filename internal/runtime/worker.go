@@ -30,6 +30,8 @@ var (
 	ErrPromptRefused = errors.New("runtime: prompt refused")
 	// ErrTerminalGone is returned with ErrPromptRefused when the worker's terminal no longer exists.
 	ErrTerminalGone = errors.New("runtime: terminal gone")
+	// ErrNotSubmitted is returned when a sent text stays in the agent's input box after the Enter retries.
+	ErrNotSubmitted = errors.New("runtime: message not submitted")
 	// ErrNotWorking is returned when the agent did not start working after the prompt.
 	ErrNotWorking = errors.New("runtime: agent not working")
 	// ErrStatusUnknown is returned when the runtime cannot say whether the agent lives.
@@ -78,6 +80,8 @@ type RunSpec struct {
 	Kind string
 	// Base is the project's base branch; the opencode sandbox clone is synced to it.
 	Base string
+	// SkillDir, when set, is a directory with .claude/skills/ outside the worktree; claude gets it as --add-dir.
+	SkillDir string
 	// PathDir, when set, goes first on the pane's PATH before the agent starts.
 	PathDir string
 	// Runtime is the terminal runtime to start in, RuntimeHerdr or RuntimeHC; empty is RuntimeHerdr.
@@ -120,11 +124,15 @@ const (
 	RunEventDialog         RunEventType = "dialog"
 	RunEventStalled        RunEventType = RunEventType(model.RunStalled)
 	RunEventAnsweredInPane RunEventType = "answered_in_pane"
-	// RunEventBackground says the idle agent is held by its own live background work, once per hold (AW-29).
+	// RunEventBackground says the idle agent is held by its own live background work: once at the start of the hold
+	// and again, with Grew, whenever the pane output changes (AW-29).
 	RunEventBackground RunEventType = "background"
 	// RunEventUnreachable is the last event when the runtime cannot be read or driven; Err says why.
 	RunEventUnreachable RunEventType = "unreachable"
 )
+
+// KeyEnter is the key every runtime's Press takes as Enter.
+const KeyEnter = "enter"
 
 // StallReason says why a run looks stalled.
 type StallReason string
@@ -155,8 +163,12 @@ type RunEvent struct {
 	// LastWords (input box and footer dropped) and Tail are set on RunEventIdle and RunEventStalled.
 	LastWords string
 	Tail      string
+	// Grew is set on RunEventBackground when the pane output changed since the last look (AW-29).
+	Grew bool
 	// BGFooter is set on RunEventIdle when a live background footer outlasted the adapter's hold (SCENARIOS AW-11).
 	BGFooter bool
+	// Unsent is set on RunEventIdle and RunEventStalled while fanin's text sits unsent in the input box (AW-48).
+	Unsent bool
 	// Err is set on RunEventUnreachable; it wraps ErrUnreachable, or ErrPromptRefused for a failed Enter.
 	Err error
 }

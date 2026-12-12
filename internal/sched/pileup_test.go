@@ -20,10 +20,16 @@ const (
 // seedOpenPR stores owner task id in state with one ended run that reported PR heldPR on heldBranch.
 func (h *harness) seedOpenPR(id model.TaskID, state model.TaskState) {
 	h.t.Helper()
+	h.seedOpenPRAt(id, state, 1)
+}
+
+// seedOpenPRAt is seedOpenPR with its ended run on slot; slot 0 collides with no live worker.
+func (h *harness) seedOpenPRAt(id model.TaskID, state model.TaskState, slot int) {
+	h.t.Helper()
 	h.addTask(ownerTask(id))
 	run := RunID(id, 1)
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
-		if err := tx.CreateRun(ctx, model.Run{ID: run, TaskID: id, Number: 1, Slot: 1, Branch: heldBranch, Token: "t",
+		if err := tx.CreateRun(ctx, model.Run{ID: run, TaskID: id, Number: 1, Slot: slot, Branch: heldBranch, Token: "t",
 			Worker: model.Worker{Agent: AgentName(id, 1)}}); err != nil {
 			return err
 		}
@@ -277,7 +283,7 @@ func TestParkedCeiling(t *testing.T) {
 		h.quiet()
 		qs := h.parkedQuestions()
 		if len(qs) != 1 || !strings.Contains(qs[0].Question, "a1") || !strings.Contains(qs[0].Question, "a3") ||
-			qs[0].Recommended < 1 || qs[0].Recommended > len(qs[0].Options) {
+			qs[0].Recommended < 0 || qs[0].Recommended >= len(qs[0].Options) {
 			t.Errorf("questions = %+v, want one naming the parked a1 and a3 with a recommendation", qs)
 		}
 		if n := len(h.rt.starts()); n != 0 {
@@ -324,6 +330,30 @@ func TestParkedCeiling(t *testing.T) {
 			strings.Contains(qs[0].Question, "of a3") {
 			t.Errorf("questions = %+v, want one naming a4 alone", qs)
 		}
+	})
+
+	t.Run("CH-8_a_failing_ceiling_question_fails_the_step_and_is_asked_again_later", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		nf := &noteFault{Questions: h.withOwner()}
+		h.questions = nf
+		h.seedOpenPR("a1", model.TaskPaused)
+		h.seedOpenPR("a3", model.TaskFailed)
+		h.addTask(ownerTask("a2"))
+		h.start()
+		h.ownAsked("a1", "a3")
+		nf.ask.Store(true)
+		h.unchecked.Store(true)
+		h.sqlOnLoop(`UPDATE owner_questions SET answered_at = 1, answer = 'closed' WHERE task_id IN ('a1', 'a3')`)
+		h.marker()
+		h.until(func() bool {
+			return strings.Contains(h.logs.String(), "ask the owner about the parked PRs of "+projAlpha)
+		})
+		if qs := h.parkedQuestions(); len(qs) != 0 {
+			t.Errorf("parked questions = %+v, want none: the ask failed", qs)
+		}
+		nf.ask.Store(false)
+		h.clk.Advance(RetryAfter)
+		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
 	})
 
 	t.Run("CH-8_an_unreadable_question_store_fails_the_ceiling_pass", func(t *testing.T) {
@@ -391,6 +421,9 @@ func TestParkedCeiling(t *testing.T) {
 		if q.TaskID != fixID || !strings.Contains(q.Question, "a1") || !strings.Contains(q.Question, string(fixID)) {
 			t.Errorf("question = %+v, want one for %s naming the chain a1", q, fixID)
 		}
+		if got := q.Options[q.Recommended].Label; got != "Unpark "+string(fixID) || !strings.Contains(q.Question, "Recommended: unpark it") {
+			t.Errorf("recommended option = %q in %q, want the unpark option the text recommends (CH-40)", got, q.Question)
+		}
 	})
 
 	t.Run("CH-8_keep_waiting_on_a_parked_fix_lane_task_is_not_asked_again", func(t *testing.T) {
@@ -401,7 +434,7 @@ func TestParkedCeiling(t *testing.T) {
 		h.sql(`UPDATE tasks SET state = 'paused' WHERE id = 'f1'`)
 		h.start()
 		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
-		if _, err := svc.Answer(h.t.Context(), fixID, "2", owner.Ref{}); err != nil {
+		if _, err := svc.Answer(h.t.Context(), fixID, "2", owner.Ref{QuestionID: h.parkedQuestions()[0].ID}); err != nil {
 			t.Fatal(err)
 		}
 		h.settle()
@@ -422,12 +455,27 @@ func TestParkedCeiling(t *testing.T) {
 		h.sql(`UPDATE tasks SET state = 'paused' WHERE id = 'f1'`)
 		h.start()
 		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
-		if _, err := svc.Answer(h.t.Context(), fixID, "1", owner.Ref{}); err != nil {
+		if _, err := svc.Answer(h.t.Context(), fixID, "1", owner.Ref{QuestionID: h.parkedQuestions()[0].ID}); err != nil {
 			t.Fatal(err)
 		}
 		h.until(h.runIn(RunID(fixID, 1), model.RunWorking))
 		if n := len(h.parkedQuestions()); n != 0 {
 			t.Errorf("parked questions = %d, want none after Unpark", n)
+		}
+	})
+
+	t.Run("CH-8_a_parked_question_without_an_answer_is_no_keep_waiting", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.seedOpenPR("a1", model.TaskPaused)
+		h.seedFix("a1")
+		h.sql(`UPDATE tasks SET state = 'paused' WHERE id = 'f1'`)
+		h.start()
+		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
+		kept := true
+		h.onLoop(func(ctx context.Context) { kept = h.s.keptWaiting(ctx, fixID, []model.Task{h.task(fixID)}) })
+		if kept {
+			t.Error("keptWaiting = true for an open question, want false")
 		}
 	})
 }
@@ -483,6 +531,71 @@ func TestFixLane(t *testing.T) {
 		}
 		if n := len(h.runs("a1")); n != 2 {
 			t.Errorf("a1 runs = %d, want 2", n)
+		}
+	})
+}
+
+func TestParkedQuestionNeedsAPausedTask(t *testing.T) {
+	t.Run("CH-8_a_resumed_fix_lane_task_in_gating_raises_no_parked_question", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.seedOpenPR("a1", model.TaskPaused)
+		fix := h.seedFix("a1")
+		h.sql(`UPDATE tasks SET state = 'gating' WHERE id = 'f1'`)
+		stale := fix
+		stale.State = model.TaskPaused
+		h.start()
+		h.onLoop(func(ctx context.Context) {
+			if err := h.s.askFixPark(ctx, h.alpha(), stale); err != nil {
+				t.Errorf("askFixPark = %v", err)
+			}
+		})
+		if n := len(h.parkedQuestions()); n != 0 {
+			t.Errorf("parked questions = %d, want none for a task that is gating", n)
+		}
+		if got := h.events(fixID, model.EventQuestionAsked); len(got) != 0 {
+			t.Errorf("question_asked events = %v, want none for a task that is gating", got)
+		}
+	})
+
+	t.Run("CH-8_a_pause_already_asked_about_is_not_asked_twice", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.seedOpenPR("a1", model.TaskPaused)
+		fix := h.seedFix("a1")
+		h.sql(`UPDATE tasks SET state = 'paused' WHERE id = 'f1'`)
+		h.start()
+		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
+		h.onLoop(func(ctx context.Context) {
+			if err := h.s.askFixPark(ctx, h.alpha(), fix); err != nil {
+				t.Errorf("askFixPark = %v", err)
+			}
+		})
+		asked := 0
+		for _, d := range h.events(fixID, model.EventQuestionAsked) {
+			if strings.Contains(d, "fix-lane task") {
+				asked++
+			}
+		}
+		if asked != 1 {
+			t.Errorf("parked question_asked events = %d, want exactly one for the one pause", asked)
+		}
+	})
+
+	t.Run("CH-8_an_unreadable_store_is_an_error_not_a_parked_question", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.seedOpenPR("a1", model.TaskPaused)
+		fix := h.seedFix("a1")
+		h.sql(`UPDATE tasks SET state = 'paused' WHERE id = 'f1'`)
+		h.start()
+		h.stop()
+		if err := h.st.Close(); err != nil {
+			t.Fatal(err)
+		}
+		err := h.s.askFixPark(h.t.Context(), h.alpha(), fix)
+		if err == nil || !strings.Contains(err.Error(), string(fixID)) {
+			t.Errorf("askFixPark = %v, want an error naming %s", err, fixID)
 		}
 	})
 }

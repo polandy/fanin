@@ -227,7 +227,7 @@ func TestOpenAPISecurityMatchesAuth(t *testing.T) {
 	doc, _ := loadOpenAPI(t)
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
-	scheme := map[Auth]string{AuthOwner: "ownerToken", AuthRun: "runToken"}
+	scheme := map[Auth][]string{AuthOwner: {"ownerToken"}, AuthQueue: {"ownerToken", "queueToken"}, AuthRun: {"runToken"}}
 	for _, rt := range reg.Routes() {
 		method, path, _ := strings.Cut(rt.Pattern, " ")
 		if !strings.HasPrefix(path, apiPrefix) || method == "GET" {
@@ -240,10 +240,8 @@ func TestOpenAPISecurityMatchesAuth(t *testing.T) {
 				got = append(got, name)
 			}
 		}
-		var want []string
-		if name, ok := scheme[rt.Auth]; ok {
-			want = []string{name}
-		}
+		want := scheme[rt.Auth]
+		slices.Sort(got)
 		if d := cmp.Diff(want, got); d != "" {
 			t.Errorf("%s: security schemes (-want +got); set security to the scheme of its Auth:\n%s", rt.Pattern, d)
 		}

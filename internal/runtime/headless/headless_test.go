@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -205,4 +206,35 @@ func TestRunParentCancelIsNotATimeout(t *testing.T) {
 	if !errors.Is(err, context.Canceled) || errors.Is(err, headless.ErrTimeout) {
 		t.Errorf("err = %v, want context.Canceled and not ErrTimeout", err)
 	}
+}
+
+// see SCENARIOS VF-45
+func TestRunPassesPermissionsAndReadsDenials(t *testing.T) {
+	t.Run("VF-45_added_dirs_permission_mode_and_denied_tools_reach_claude", func(t *testing.T) {
+		rr := testutil.NewRecordingRunner(t)
+		rr.Expect(append(slices.Clone(wantArgv[:6]), "--permission-mode", headless.PermissionAcceptEdits,
+			"--add-dir", "/ev", "--add-dir", "/more", "--allowedTools", tools, "--disallowedTools",
+			"Bash(rm:*),Bash(gh:*)"), testutil.Reply{Stdout: okJSON})
+		s := spec()
+		s.PermissionMode = headless.PermissionAcceptEdits
+		s.AddDirs = []string{"/ev", "/more"}
+		s.DisallowedTools = []string{"Bash(rm:*)", "Bash(gh:*)"}
+		if _, err := newRuntime(rr, clock.NewManual(time.Unix(0, 0))).Run(context.Background(), s); err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		rr.Done()
+	})
+	t.Run("VF-45_the_answer's_permission_denials_are_read", func(t *testing.T) {
+		rr := testutil.NewRecordingRunner(t)
+		rr.Expect(wantArgv, testutil.Reply{Stdout: `{"is_error":false,"result":"blocked","permission_denials":[` +
+			`{"tool_name":"Bash","tool_input":{"command":"bash start.sh"}},{"tool_name":"Write","tool_input":{}}]}`})
+		got, err := newRuntime(rr, clock.NewManual(time.Unix(0, 0))).Run(context.Background(), spec())
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		want := []headless.Denial{{Tool: "Bash", Command: "bash start.sh"}, {Tool: "Write"}}
+		if diff := cmp.Diff(want, got.Denials); diff != "" {
+			t.Errorf("denials (-want +got):\n%s", diff)
+		}
+	})
 }

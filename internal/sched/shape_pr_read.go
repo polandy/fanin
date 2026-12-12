@@ -14,17 +14,11 @@ import (
 
 // nudgesOf counts the nudges called name the task got over all its runs.
 func (s *Scheduler) nudgesOf(ctx context.Context, id model.TaskID, name prompt.Name) (int, error) {
-	evs, err := s.d.Store.Events(ctx, id)
+	f, err := s.d.Store.DecisionFacts(ctx, id)
 	if err != nil {
-		return 0, fmt.Errorf("sched: read the events of %s: %w", id, err)
+		return 0, fmt.Errorf("sched: read the facts of %s: %w", id, err)
 	}
-	n := 0
-	for _, ev := range evs {
-		if ev.Type == model.EventWorkerNudged && ev.Detail == string(name) {
-			n++
-		}
-	}
-	return n, nil
+	return f.Nudges[string(name)], nil
 }
 
 // headReader answers the gate's first PR read with the head the scheduler already read.
@@ -40,6 +34,20 @@ func (h *headReader) PR(ctx context.Context, repo string, n int) (forge.PR, erro
 		return pr, nil
 	}
 	return h.Reader.PR(ctx, repo, n)
+}
+
+// File forwards the repo file read, so the gate still reads the owner-path list (QL-16).
+func (h *headReader) File(ctx context.Context, repo, ref, p string) ([]byte, error) {
+	return readFile(ctx, h.Reader, repo, ref, p)
+}
+
+// readFile reads p at ref through r; a forge that cannot read repo files is an error wrapping gate.ErrUnreadable.
+func readFile(ctx context.Context, r gate.Reader, repo, ref, p string) ([]byte, error) {
+	fr, ok := r.(forge.FileReader)
+	if !ok {
+		return nil, fmt.Errorf("%w: the forge of %s cannot read repo files", gate.ErrUnreadable, repo)
+	}
+	return fr.File(ctx, repo, ref, p)
 }
 
 // Patches forwards the diff read to the wrapped reader, so the guard still sees a forge that offers diffs.

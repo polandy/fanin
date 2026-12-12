@@ -60,7 +60,8 @@ func TestBoardPileUp(t *testing.T) {
 		b := boardOf(t, snapshot(t, e), projAlpha)
 		got := next(t, b, "a2")
 		want := wire.BoardTask{ID: "a2", Title: "new work", State: string(model.TaskQueued), Shape: string(model.ShapePR),
-			UpdatedAt: got.UpdatedAt, Blocked: true, Reason: "waits (active PR #7 of a1)", ReasonClass: "self"}
+			UpdatedAt: got.UpdatedAt, Blocked: true, Reason: "waits (active PR #7 of a1)", ReasonClass: "self",
+			WaitKind: string(model.WaitPlanned), WaitOn: "PR #7 of a1"}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("a2 (-want +got):\n%s", diff)
 		}

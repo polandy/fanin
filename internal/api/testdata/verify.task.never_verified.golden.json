@@ -1,0 +1,13 @@
+{
+  "configured": true,
+  "driven": [],
+  "evidence": {
+    "files": [],
+    "swept": false
+  },
+  "project": "alpha",
+  "reasons": [],
+  "state": "never_verified",
+  "task_id": "t1",
+  "touched": []
+}

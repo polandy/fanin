@@ -367,10 +367,10 @@ func TestGateLeaseEnds(t *testing.T) {
 			tm.ID, err = tx.ArmTimer(ctx, tm)
 			return err
 		})
-		h.fault("timers", "UPDATE")
+		h.fault("timers", "DELETE")
 		var err error
 		h.onLoop(func(ctx context.Context) { err = h.s.fire(ctx, h.alpha(), tm) })
-		h.clearFault("timers", "UPDATE")
+		h.clearFault("timers", "DELETE")
 		if err == nil || !strings.Contains(err.Error(), "injected fault") {
 			t.Errorf("fire = %v, want the injected disarm fault", err)
 		}

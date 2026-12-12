@@ -49,3 +49,59 @@ fanind repairs in Go what needs no judgement before any review or nudge; no LLM 
 - Then: hygiene fetches again and repeats the sync once; a retry that finds the base already in the remote head is
   no error, and a second refusal is `ErrPush` (PH-4).
 - Source: owner, honeycomb #526 (2026-12-04). Test: `internal/hygiene/hygiene_test.go`. Mark: CHANGES (new).
+
+**PH-8**
+- Given: a hygiene repair fails (typically the fetch: the owner merged the PR and the forge deleted the head branch).
+- Then: fanind reads the PR once more. A merged PR ends the task like fanind's own merge, with `merged outside
+  fanind: #<n>` (a `merged` event, the PR head as `head`, the post-merge hook once, clean-up); no owner question is
+  asked. A closed unmerged or unreadable PR keeps PH-4: one `PR hygiene #<n>: …` question.
+- Source: owner, 2026-12-07. Test: `internal/sched/hygiene_test.go`. Mark: CHANGES (new).
+
+**PH-9**
+- Given: a project sets `pr_title_pattern` (a regular expression) and/or `commit_trailers` (trailer keys).
+- Then: both load; a pattern that does not compile, an empty pattern or list, a key that is no trailer token and a
+  duplicate key (any case) are `ErrInvalid` naming the key and the fix.
+- Source: owner task fanin-354 (2026-12-07). Test: `internal/config/pr_rules_test.go`. Mark: CHANGES (new).
+
+**PH-10**
+- Given: a reported PR head whose title fails `pr_title_pattern`, or whose commits lack a `commit_trailers` key.
+- Then: before the gate, fanind nudges the worker once with the exact correction (`nudge-hygiene`), the task goes
+  back to running, no gate verdict is recorded and the fix-round counter is unchanged.
+- Source: owner task fanin-354 (2026-12-07). Test: `internal/hygiene/rules_test.go`, `internal/sched/hygiene_test.go`,
+  `internal/prompt/worker_test.go`. Mark: CHANGES (new).
+
+**PH-11**
+- Given: a head that meets the configured rules, or a project with none.
+- Then: no nudge; the head goes to scope and the gate as before. A correction the worker pushed gates on the next report.
+- Source: owner task fanin-354 (2026-12-07). Test: `internal/hygiene/rules_test.go`, `internal/sched/hygiene_test.go`.
+  Mark: CHANGES (new).
+
+**PH-12**
+- Given: a head still in violation after `sched.RuleNudges` hygiene nudges.
+- Then: fanind stops nudging and gates the head; CI judges it as it would without the rule.
+- Source: owner task fanin-354 (2026-12-07). Test: `internal/sched/hygiene_test.go`. Mark: CHANGES (new).
+
+**PH-13**
+- Given: a project with `pr_title_pattern` and/or `commit_trailers`.
+- Then: the worker prompt names both rules in a `PR rules` block, so the worker sees them up front; a project
+  without them gets no block.
+- Source: owner task fanin-354 (2026-12-07). Test: `internal/hygiene/rules_test.go`, `internal/prompt/worker_test.go`.
+  Mark: CHANGES (new).
+
+**PH-14**
+- Given: PR hygiene of a reported head fails with a forge network-class error (`forge.ErrNetwork`: connection error,
+  timeout, GraphQL "Something went wrong", HTTP 5xx).
+- Then: no question. The head is read again behind a `head_retry` timer with the gate's backoff (1 minute, doubling,
+  capped at `gate.NetworkBackoffMax`); the task keeps its state and spends no fix round, nudge or stuck budget. The
+  first success gates the head as before.
+- Source: owner task fanin-791 (2026-12-08). Test: `internal/sched/hygiene_test.go`. Mark: CHANGES (new).
+
+**PH-15**
+- Given: the network failure of PH-14 lasts `gate.network_outage` (default 2 h) from its first failure.
+- Then: exactly one `PR hygiene #<n>: …` question, retryable, with `retry gate` recommended.
+- Source: owner task fanin-791 (2026-12-08). Test: `internal/sched/hygiene_test.go`. Mark: CHANGES (new).
+
+**PH-16**
+- Given: PR hygiene fails with an auth error, a missing PR or any other error that is not network-class.
+- Then: one question at once, as PH-4; no retry timer.
+- Source: owner task fanin-791 (2026-12-08). Test: `internal/sched/hygiene_test.go`. Mark: CHANGES (new).

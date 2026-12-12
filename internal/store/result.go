@@ -19,7 +19,7 @@ func (t *Tx) SetRunResult(ctx context.Context, id model.RunID, res model.Result)
 	if err != nil {
 		return err
 	}
-	if run.Result != nil && *run.Result == res.Normalize() && run.State.Terminal() {
+	if run.Result != nil && run.Result.Same(res.Normalize()) && run.State.Terminal() {
 		return nil
 	}
 	return t.setResult(ctx, id, res, model.EventResultReported)
@@ -46,6 +46,14 @@ func (t *Tx) setResult(ctx context.Context, id model.RunID, res model.Result, ty
 	}
 	if _, err := t.tx.ExecContext(ctx, `UPDATE runs SET result = ? WHERE id = ?`, string(body), string(id)); err != nil {
 		return fmt.Errorf("store: set result of run %q: %w", id, err)
+	}
+	if typ == model.EventResultReported {
+		if err := t.putTaskFile(ctx, run, res); err != nil {
+			return err
+		}
+		if err := t.putAttachments(ctx, run, res); err != nil {
+			return err
+		}
 	}
 	_, err = t.AppendEvent(ctx, model.Event{
 		Type: typ, Project: project, TaskID: run.TaskID, RunID: id, Detail: string(res.Kind),

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/model"
@@ -22,8 +23,10 @@ const (
 	detailGo            = "released"
 	detailLifted        = "lifted"
 	detailCIHold        = "ci hold "
+	detailReleaseHold   = "release hold "
 	detailHoldFix       = "fix task set to "
 	detailPaused        = "paused before the next worker"
+	detailDeployDrain   = "deploy drain until "
 	detailAlreadyPaused = "already paused"
 	detailResumed       = "resumed"
 	detailCancelled     = "cancelled"
@@ -31,7 +34,9 @@ const (
 	detailTaskResumed   = "queued for a fresh run"
 	detailReleased      = "waits on failed or canceled tasks dropped"
 	detailPriority      = "priority "
+	detailMoved         = "moved "
 	detailExpedited     = "in the fix lane"
+	detailForce         = "; pass force to enter the lane anyway"
 	detailScope         = "allowed_paths widened by "
 	detailDropped       = "dropped from the backlog"
 	detailPromoted      = "queued from the backlog"
@@ -41,14 +46,20 @@ const (
 const (
 	shapeAnswer    = `{"answer": "<option number or text>", "question_id": "<id>", "revision": <n>}`
 	shapeCancel    = `{"reason": "<text>", "replacement": "<task id>"} or no body`
-	shapeReason    = `{"reason": "<text>"} or no body`
+	shapeReason    = `{"reason": "<text>", "force": <bool>} or no body`
 	shapeSupersede = `{"by": "<task id>", "reason": "<text>"}`
 
-	shapePriority = `{"priority": "high|normal"}`
+	shapePriority = `{"priority": "high|normal|low"}`
+	shapeMove     = `{"place": "before|after|top|bottom", "ref": "<task id>"}`
 	shapeScope    = `{"add": ["<glob>"], "reason": "<text>"}`
+	shapePause    = `{"for": "<duration, e.g. 2h>"}`
+	shapeDrain    = `{"for": "<duration, e.g. 2h>"}`
 	shapeCIHold   = `{"fix": "<task id>", "reason": "<text>"}`
+	shapeRelHold  = `{"pr": <release PR number>, "reason": "<text>"}`
 
 	shapeVerifyInit = `{"app": "<name>"} or no body`
+	shapeEditTask   = `{"task": "<text>", "title": "<text>", "model": "<model>", "priority": "high|normal|low", ` +
+		`"after": ["<task id>"]}, every field optional`
 )
 
 func init() { RegisterBuiltin(registerOwner) }
@@ -87,8 +98,9 @@ func registerOwner(r *Registry) {
 	startCmd("POST /api/v1/tasks/{id}/resume", withReason(detailTaskResumed, Owner.ResumeTask))
 	cmd("POST /api/v1/tasks/{id}/release", release)
 	cmd("POST /api/v1/tasks/{id}/priority", priority)
+	cmd("POST /api/v1/tasks/{id}/move", move)
 	cmd("POST /api/v1/tasks/{id}/scope", widenScope)
-	cmd("POST /api/v1/tasks/{id}/expedite", withReason(detailExpedited, Owner.Expedite))
+	cmd("POST /api/v1/tasks/{id}/expedite", expedite)
 	cmd("POST /api/v1/tasks/{id}/drop", withReason(detailDropped, Owner.Drop))
 	startCmd("POST /api/v1/tasks/{id}/promote", withReason(detailPromoted, Owner.Promote))
 	cmd("POST /api/v1/holds/{id}/lift", func(s *Server, r *http.Request) (wire.Ack, error) {
@@ -96,17 +108,31 @@ func registerOwner(r *Registry) {
 	})
 	cmd("POST /api/v1/holds/{id}/fix", holdFix)
 	cmd("POST /api/v1/projects/{p}/holds/ci", ciHold)
+	cmd("POST /api/v1/projects/{p}/holds/release", releaseHold)
 	cmd("POST /api/v1/projects/{p}/pause", func(s *Server, r *http.Request) (wire.Ack, error) {
 		p, err := s.project(r)
 		if err != nil {
 			return wire.Ack{}, err
 		}
-		ok, err := s.cfg.Owner.Pause(r.Context(), p)
+		span, err := pauseSpan(r)
+		if err != nil {
+			return wire.Ack{}, err
+		}
+		var ok bool
+		if span > 0 {
+			ok, err = s.cfg.Owner.PauseFor(r.Context(), p, span)
+		} else {
+			ok, err = s.cfg.Owner.Pause(r.Context(), p)
+		}
 		if !ok {
 			return wire.Ack{Detail: detailAlreadyPaused}, err
 		}
+		if span > 0 {
+			return wire.Ack{Detail: detailPaused + ", resumes after " + span.String()}, err
+		}
 		return wire.Ack{Detail: detailPaused}, err
 	})
+	cmd("POST /api/v1/deploy/drain", deployDrain)
 	startCmd("POST /api/v1/projects/{p}/resume", func(s *Server, r *http.Request) (wire.Ack, error) {
 		p, err := s.project(r)
 		if err != nil {
@@ -166,8 +192,8 @@ func cancel(s *Server, r *http.Request) (wire.Ack, error) {
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
 		return wire.Ack{}, &bodyError{shape: shapeCancel, err: err}
 	}
-	return wire.Ack{Detail: detailCancelled}, s.cfg.Owner.Cancel(r.Context(), model.TaskID(r.PathValue("id")),
-		model.TaskID(req.Replacement), req.Reason)
+	return wire.Ack{Detail: detailCancelled}, s.cfg.Owner.CancelWith(r.Context(), model.TaskID(r.PathValue("id")),
+		model.TaskID(req.Replacement), req.Reason, req.Cascade)
 }
 
 // errNoReplacement is a supersede body without the replacing task.
@@ -199,6 +225,20 @@ func withReason(detail string, run func(Owner, context.Context, model.TaskID, st
 	}
 }
 
+// expedite runs Owner.ExpediteMatched; a task that duplicates an open lane task stays queued and the ack names the
+// match (SCENARIOS OA-32, CH-39).
+func expedite(s *Server, r *http.Request) (wire.Ack, error) {
+	var req wire.ReasonRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		return wire.Ack{}, &bodyError{shape: shapeReason, err: err}
+	}
+	m, err := s.cfg.Owner.ExpediteMatched(r.Context(), model.TaskID(r.PathValue("id")), req.Reason, req.Force)
+	if err != nil || m.Task == "" {
+		return wire.Ack{Detail: detailExpedited}, err
+	}
+	return wire.Ack{Detail: m.DuplicateWaiting() + detailForce}, nil
+}
+
 // release runs Owner.ReleaseTask with the optional wire.ReleaseRequest body (SCENARIOS OA-12).
 func release(s *Server, r *http.Request) (wire.Ack, error) {
 	var req wire.ReleaseRequest
@@ -217,6 +257,16 @@ func priority(s *Server, r *http.Request) (wire.Ack, error) {
 	}
 	return wire.Ack{Detail: detailPriority + req.Priority}, s.cfg.Owner.SetPriority(r.Context(),
 		model.TaskID(r.PathValue("id")), model.Priority(req.Priority))
+}
+
+// move runs Owner.MoveTask with the wire.MoveRequest body (SCENARIOS OA-55).
+func move(s *Server, r *http.Request) (wire.Ack, error) {
+	var req wire.MoveRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		return wire.Ack{}, &bodyError{shape: shapeMove, err: err}
+	}
+	return wire.Ack{Detail: detailMoved + req.Place}, s.cfg.Owner.MoveTask(r.Context(),
+		model.TaskID(r.PathValue("id")), model.Placement(req.Place), model.TaskID(req.Ref))
 }
 
 // widenScope runs Owner.WidenScope with the wire.ScopeRequest body (SCENARIOS SC-3).
@@ -253,6 +303,56 @@ func ciHold(s *Server, r *http.Request) (wire.Ack, error) {
 	return wire.Ack{Detail: detailCIHold + id}, err
 }
 
+// releaseHold runs Owner.AddReleaseHold with the wire.ReleaseHoldRequest body (SCENARIOS MG-31).
+func releaseHold(s *Server, r *http.Request) (wire.Ack, error) {
+	p, err := s.project(r)
+	if err != nil {
+		return wire.Ack{}, err
+	}
+	var req wire.ReleaseHoldRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		return wire.Ack{}, &bodyError{shape: shapeRelHold, err: err}
+	}
+	id, err := s.cfg.Owner.AddReleaseHold(r.Context(), p, req.PR, req.Reason)
+	return wire.Ack{Detail: detailReleaseHold + id}, err
+}
+
+// deployDrain starts the deploy drain for the body's duration (SCENARIOS DP-19).
+func deployDrain(s *Server, r *http.Request) (wire.Ack, error) {
+	var req wire.DeployDrainRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		return wire.Ack{}, &bodyError{shape: shapeDrain, err: err}
+	}
+	span, err := time.ParseDuration(req.For)
+	if err != nil || span <= 0 {
+		return wire.Ack{}, &bodyError{shape: shapeDrain, err: fmt.Errorf("for %q is no duration above zero; use e.g. 2h or 90m", req.For)}
+	}
+	d, err := s.cfg.Owner.DeployDrain(r.Context(), span)
+	if err != nil {
+		return wire.Ack{}, err
+	}
+	return wire.Ack{Detail: detailDeployDrain + d.Until.UTC().Format(time.RFC3339)}, nil
+}
+
+// pauseSpan reads the optional pause body; zero means no expiry.
+func pauseSpan(r *http.Request) (time.Duration, error) {
+	var req wire.PauseRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		if errors.Is(err, io.EOF) {
+			return 0, nil
+		}
+		return 0, &bodyError{shape: shapePause, err: err}
+	}
+	if req.For == "" {
+		return 0, nil
+	}
+	span, err := time.ParseDuration(req.For)
+	if err != nil || span <= 0 {
+		return 0, &bodyError{shape: shapePause, err: fmt.Errorf("for %q is no duration above zero; use e.g. 2h or 90m", req.For)}
+	}
+	return span, nil
+}
+
 // bodyError is a request body that is no JSON of the expected shape.
 type bodyError struct {
 	shape string
@@ -276,14 +376,14 @@ func writeOwnerError(s *Server, w http.ResponseWriter, r *http.Request, err erro
 		WriteError(w, http.StatusRequestEntityTooLarge, wire.CodeTooLarge,
 			fmt.Sprintf("the body is over %d bytes; send a shorter body", MaxBodyBytes))
 	case errors.As(err, &badBody), errors.Is(err, owner.ErrInvalidAnswer), errors.Is(err, store.ErrInvalid),
-		errors.Is(err, model.ErrInvalidQuestion), errors.Is(err, owner.ErrInvalidPriority), errors.Is(err, owner.ErrReasonRequired), errors.Is(err, owner.ErrBadFixTask),
+		errors.Is(err, model.ErrInvalidQuestion), errors.Is(err, owner.ErrInvalidPriority), errors.Is(err, owner.ErrInvalidPlacement), errors.Is(err, owner.ErrReasonRequired), errors.Is(err, owner.ErrBadFixTask), errors.Is(err, owner.ErrBadReleasePR),
 		errors.Is(err, scope.ErrInvalid), errors.Is(err, owner.ErrNoGlobs):
 		WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, errUnknownProject):
 		WriteError(w, http.StatusNotFound, wire.CodeNotFound, err.Error())
 	case errors.Is(err, owner.ErrNotReady), errors.Is(err, owner.ErrNotCancellable), errors.Is(err, owner.ErrBadReplacement),
 		errors.Is(err, owner.ErrNotResumable), errors.Is(err, owner.ErrNotStranded),
-		errors.Is(err, owner.ErrNotWaiting), errors.Is(err, owner.ErrDecisionResolved), errors.Is(err, owner.ErrNoFollowUps), errors.Is(err, owner.ErrNotQueued), errors.Is(err, owner.ErrNotExpeditable), errors.Is(err, owner.ErrNotBacklog), errors.Is(err, owner.ErrScopeClosed),
+		errors.Is(err, owner.ErrNotWaiting), errors.Is(err, owner.ErrAmbiguousAnswer), errors.Is(err, owner.ErrDecisionResolved), errors.Is(err, owner.ErrNoFollowUps), errors.Is(err, owner.ErrNotQueued), errors.Is(err, owner.ErrNotMovable), errors.Is(err, owner.ErrCrossProject), errors.Is(err, owner.ErrNotExpeditable), errors.Is(err, owner.ErrNotBacklog), errors.Is(err, owner.ErrScopeClosed),
 		errors.Is(err, model.ErrTransition):
 		WriteError(w, http.StatusConflict, wire.CodeConflict, err.Error())
 	case errors.Is(err, owner.ErrStaleAnswer):

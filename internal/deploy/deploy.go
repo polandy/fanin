@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/atomicfile"
@@ -22,10 +23,18 @@ const fileMode = 0o644
 // ErrBadCommit is a commit that is empty or not a hex string.
 var ErrBadCommit = errors.New("deploy: bad commit")
 
-// State is the record: Merged is the newest merged commit, Deployed the one the last successful deploy built.
+// State is the record: Merged is the newest merged commit, Deployed the one the last successful deploy built,
+// Pending the merged tasks whose fix no deploy has built yet.
 type State struct {
-	Merged   string `json:"merged,omitempty"`
-	Deployed string `json:"deployed,omitempty"`
+	Merged   string    `json:"merged,omitempty"`
+	Deployed string    `json:"deployed,omitempty"`
+	Pending  []Pending `json:"pending,omitempty"`
+}
+
+// Pending is a merged task that is not deployed yet and the commit of its newest merge (SCENARIOS DP-16).
+type Pending struct {
+	Task   string `json:"task"`
+	Commit string `json:"commit"`
 }
 
 // Path is the record's path in stateDir.
@@ -73,8 +82,31 @@ func Mark(stateDir, commit string, deployed bool) error {
 	}
 	if deployed {
 		s.Deployed = commit
+		s.Pending = nil
 	} else {
 		s.Merged = commit
+	}
+	return Write(stateDir, s)
+}
+
+// MarkMerged records commit as the merged head like Mark and, for a non-empty task, adds the task to the pending
+// list, once; a task that merges again keeps its place with the newer commit.
+func MarkMerged(stateDir, commit, task string) error {
+	if err := CheckCommit(commit); err != nil {
+		return err
+	}
+	s, err := Read(stateDir)
+	if err != nil {
+		return err
+	}
+	s.Merged = commit
+	if task != "" {
+		i := slices.IndexFunc(s.Pending, func(p Pending) bool { return p.Task == task })
+		if i < 0 {
+			s.Pending = append(s.Pending, Pending{Task: task, Commit: commit})
+		} else {
+			s.Pending[i].Commit = commit
+		}
 	}
 	return Write(stateDir, s)
 }

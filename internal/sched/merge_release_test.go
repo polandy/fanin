@@ -13,35 +13,37 @@ import (
 
 const releasePRTitle = "chore(release): v1.2.0"
 
-// releaseRig is a policy rig whose PR carries a release title.
+const relBranch = "rel/0.7"
+
+// releaseRig is a policy rig whose PR heads the release-please branch.
 func releaseRig(t *testing.T, policy string, autoPaths []string) *mergeRig {
 	t.Helper()
 	r := policyRig(t, policy, autoPaths, forge.KindGitHub, docFile)
 	pr := greenPR()
 	pr.Title = releasePRTitle
+	pr.HeadBranch = "release-please--branches--main"
 	r.f.prs = []forge.PR{pr}
 	return r
 }
 
-func TestIsReleaseTitle(t *testing.T) {
+func TestIsReleaseBranch(t *testing.T) {
 	for _, tc := range []struct {
-		title string
-		want  bool
+		branch string
+		extra  []string
+		want   bool
 	}{
-		{"chore(release): v1.2.0", true},
-		{"release: v1.2.0", true},
-		{"release(core): v1.2.0", true},
-		{"feat(release)!: new flow", true},
-		{"Release: v1.2.0", true},
-		{"feat: add the widget", false},
-		{"fix: release the lock", false},
-		{"chore(release-notes): tidy", false},
-		{"docs: how a release works", false},
-		{"", false},
+		{"release-please--branches--main", nil, true},
+		{"release-please--branches--main--components--api", nil, true},
+		{"chore/250-make-the-release-green", nil, false},
+		{"feat/release-notes", nil, false},
+		{"", nil, false},
+		{relBranch, []string{"rel/*"}, true},
+		{relBranch, nil, false},
 	} {
-		t.Run("MG-13_"+tc.title, func(t *testing.T) {
-			if got := IsReleaseTitle(tc.title); got != tc.want {
-				t.Errorf("IsReleaseTitle(%q) = %t, want %t", tc.title, got, tc.want)
+		t.Run("MG-13_"+tc.branch, func(t *testing.T) {
+			p := config.Project{Merge: config.Merge{ReleaseBranches: tc.extra}}
+			if got := IsReleaseBranch(p, tc.branch); got != tc.want {
+				t.Errorf("IsReleaseBranch(%q, %q) = %t, want %t", tc.branch, tc.extra, got, tc.want)
 			}
 		})
 	}
@@ -83,6 +85,34 @@ func TestAutoMergeExceptions(t *testing.T) {
 			t.Errorf("verdicts (-want +got):\n%s", diff)
 		}
 		r.noMerge()
+	})
+	t.Run("MG-13_a_configured_release_branch_waits_for_the_go", func(t *testing.T) {
+		cfg := mergeConfig()
+		cfg.Projects[0].Merge.ReleaseBranches = []string{"rel/*"}
+		r := prRig(t, cfg)
+		r.f.files = []string{codeFile}
+		r.gates = &fakeGates{forge: r.f, kind: forge.KindGitHub}
+		pr := greenPR()
+		pr.HeadBranch = relBranch
+		r.f.prs = []forge.PR{pr}
+		r.start()
+		r.readyPR()
+		if got := r.verdicts(1); len(got) != 1 || !strings.HasSuffix(got[0], ReleaseNote) {
+			t.Errorf("verdicts = %q; want one ending in %q", got, ReleaseNote)
+		}
+		r.noMerge()
+	})
+	t.Run("MG-13_a_worker_PR_titled_chore_release_merges_on_green", func(t *testing.T) {
+		r := policyRig(t, config.MergePolicyAuto, nil, forge.KindGitHub, codeFile)
+		pr := greenPR()
+		pr.Title = releasePRTitle
+		r.f.prs = []forge.PR{pr}
+		r.start()
+		r.readyPR()
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff(merges, r.log.all()); diff != "" {
+			t.Errorf("merges (-want +got):\n%s", diff)
+		}
 	})
 	t.Run("MG-13_a_plain_green_PR_merges_under_the_default_policy", func(t *testing.T) {
 		r := policyRig(t, config.MergePolicyAuto, nil, forge.KindGitHub, codeFile)

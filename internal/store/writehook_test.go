@@ -110,6 +110,41 @@ func TestWriteHook(t *testing.T) {
 		}
 	})
 
+	t.Run("SQ-14_the_read_hook_sees_each_query_and_its_error_fails_the_read", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "fanin.db")
+		seedFresh(t, path)
+		var queries []string
+		fail := false
+		s, err := Open(context.Background(), path, clock.NewManual(t0), WithReadHook(func(query string) error {
+			queries = append(queries, query)
+			if fail {
+				return errInjected
+			}
+			return nil
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		closeOnCleanup(t, s)
+		ctx := context.Background()
+		createTasks(t, s, "t1")
+		queries = nil
+		if _, err := s.Task(ctx, "t1"); err != nil {
+			t.Fatal(err)
+		}
+		if len(queries) == 0 {
+			t.Fatal("Task ran no query through the read hook")
+		}
+		fail = true
+		if _, err := s.Task(ctx, "t1"); !errors.Is(err, errInjected) {
+			t.Errorf("Task under a failing read hook = %v, want %v", err, errInjected)
+		}
+		fail = false
+		if _, err := s.Task(ctx, "t1"); err != nil {
+			t.Errorf("Task after the hook stopped failing = %v, want nil", err)
+		}
+	})
+
 	t.Run("SQ-14_without_a_hook_no_option_reports_one", func(t *testing.T) {
 		if WriteHooked(WithoutSync()) {
 			t.Error("WriteHooked(WithoutSync()) = true, want false")

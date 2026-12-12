@@ -168,8 +168,13 @@ func (s *Scheduler) baseCI(ctx context.Context, j mergeJob, fixFor string) (end 
 			return mergeEnd{err: err}, true, false
 		}
 	case !held && verdict == ciRed && !headOnly:
-		if end, stop := s.openCIHold(ctx, j, head.SHA, red); stop {
-			return end, true, false
+		lookErr, err := s.openCIHold(ctx, j.p, s.logFor(j.p.Name, j.run.TaskID, j.run.ID), head.SHA, red)
+		if err != nil {
+			return mergeEnd{err: err}, true, false
+		}
+		if lookErr != nil {
+			return mergeEnd{owner: fmt.Sprintf("%s%s: cannot look for an existing fix of the red %s: %v",
+				MergeErrorDetail, j.ref(), j.p.Base, lookErr)}, true, false
 		}
 	}
 	return mergeEnd{}, false, headOnly
@@ -194,35 +199,6 @@ func onlyHeadChecks(p config.Project, red []string) bool {
 	return len(red) > 0 && !slices.ContainsFunc(red, func(n string) bool {
 		return !slices.Contains(p.Merge.HeadOnlyChecks, n)
 	})
-}
-
-// setCIHold opens the ci hold of the red base head sha on fix, or on a new fix task when fix is empty, in one
-// transaction; it returns the fix task the hold points at.
-func (s *Scheduler) setCIHold(ctx context.Context, p config.Project, red []string, sha string,
-	fix model.TaskID) (model.TaskID, error) {
-	title := CIFixTitle + p.Base + ": " + strings.Join(red, ", ")
-	held := fix
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		id := fix
-		if id == "" {
-			var err error
-			if id, err = tx.NextTaskID(ctx, p.Name); err != nil {
-				return err
-			}
-			if err := tx.CreateTask(ctx, model.Task{ID: id, Project: p.Name, Shape: model.ShapePR, Title: title,
-				Prompt: title + CIFixGuide, OwnerTask: true}); err != nil {
-				return err
-			}
-		}
-		_, err := tx.SetHold(ctx, model.Hold{Project: p.Name, Kind: model.HoldCI, Reason: title, FixTask: id,
-			BaseSHA: sha})
-		held = id
-		return err
-	})
-	if err != nil {
-		return "", fmt.Errorf("set the ci hold of %s: %w", p.Name, err)
-	}
-	return held, nil
 }
 
 // liftGreen lifts ci hold h on the green base head sha (SCENARIOS MG-8).
@@ -326,7 +302,7 @@ func (s *Scheduler) nudgeCIFixed(ctx context.Context, p config.Project, except m
 		return nil, nil, fmt.Errorf("render %s: %w", prompt.NudgeCIFixed, err)
 	}
 	for _, r := range runs {
-		if err := s.d.Runtime.Prompt(ctx, handle(p.Name, r), text); err != nil {
+		if err := promptSubmitted(ctx, s.d.Runtime, s.logFor(p.Name, r.TaskID, r.ID), handle(p.Name, r), text); err != nil {
 			lost = append(lost, fmt.Sprintf("%s%s failed: %v", NudgeFailedDetail, r.Worker.Agent, err))
 			continue
 		}
@@ -369,7 +345,7 @@ func (s *Scheduler) liveRuns(ctx context.Context, project string, except model.T
 // mergeHeld records a merge a hold pauses, but for a ci hold when ciThrough; held is false when nothing holds it
 // or the holds are unreadable.
 func (s *Scheduler) mergeHeld(ctx context.Context, j mergeJob, ciThrough bool) (mergeEnd, bool) {
-	h, ok, err := s.d.Store.MergeHoldThrough(ctx, j.p.Name, j.run.TaskID, ciThrough)
+	h, ok, err := s.d.Store.MergeHoldThrough(ctx, j.p.Name, j.run.TaskID, j.pr, ciThrough)
 	if err != nil {
 		return mergeEnd{err: fmt.Errorf("read the holds of %s: %w", j.p.Name, err)}, true
 	}

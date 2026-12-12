@@ -141,3 +141,52 @@ func TestDrainCommand(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS DP-14: fanin drain --cancel ends the drain; without a drain it is a no-op that exits 0.
+func TestDrainCancelCommand(t *testing.T) {
+	env := func(url string) map[string]string { return map[string]string{envURL: url, envToken: statusToken} }
+	t.Run("DP-14_cancel_ends_the_drain", func(t *testing.T) {
+		ds := drain.New()
+		ds.Start()
+		_, url := startDrainDaemon(t, ds)
+		code, out, errOut := runArgs(t, defaultRegistry, env(url), "drain", "--cancel")
+		if code != cli.ExitOK || !strings.Contains(out, api.DetailDrainCanceled) {
+			t.Fatalf("drain --cancel: exit %d, out %q, stderr %s", code, out, errOut)
+		}
+		if ds.On() {
+			t.Error("fanind still drains after fanin drain --cancel")
+		}
+	})
+	t.Run("DP-14_cancel_when_not_draining_is_a_no_op", func(t *testing.T) {
+		ds := drain.New()
+		_, url := startDrainDaemon(t, ds)
+		code, out, errOut := runArgs(t, defaultRegistry, env(url), "drain", "--cancel")
+		if code != cli.ExitOK || !strings.Contains(out, "not draining") {
+			t.Fatalf("drain --cancel: exit %d, out %q, stderr %s", code, out, errOut)
+		}
+		if ds.On() {
+			t.Error("drain --cancel started a drain")
+		}
+	})
+	t.Run("DP-14_cancel_of_a_stop_fails", func(t *testing.T) {
+		ds := drain.New()
+		ds.Stop()
+		_, url := startDrainDaemon(t, ds)
+		code, _, errOut := runArgs(t, defaultRegistry, env(url), "drain", "--cancel")
+		if code == cli.ExitOK || !strings.Contains(errOut, "stop") {
+			t.Errorf("drain --cancel of a stop: exit %d, stderr %q", code, errOut)
+		}
+	})
+	t.Run("DP-14_cancel_against_no_daemon_fails", func(t *testing.T) {
+		code, _, _ := runArgs(t, defaultRegistry, env("http://127.0.0.1:9"), "drain", "--cancel")
+		if code == cli.ExitOK {
+			t.Error("drain --cancel against no daemon exited 0")
+		}
+	})
+	t.Run("DP-14_cancel_takes_no_arguments", func(t *testing.T) {
+		code, _, _ := runArgs(t, defaultRegistry, env("http://127.0.0.1:9"), "drain", "--cancel", "x")
+		if code != cli.ExitUsage {
+			t.Errorf("exit %d, want usage %d", code, cli.ExitUsage)
+		}
+	})
+}

@@ -26,7 +26,8 @@ This repository is public. Do not commit hostnames, IP addresses, LAN names, hom
 names or email addresses. Use generic examples such as `example.com`, `/path/to/repo` and `host-a`.
 
 `scripts/check-private-data.sh` (run by `make ci` and CI) rejects private IP ranges, home paths, LAN host names
-and email addresses in the tree and in the history. Terms that are private themselves, such as your own host
+and email addresses in the tree and in the history that can be published (`HEAD` and the `origin/*` refs; other
+local branches only with `--history --all-refs`). The GitHub-hosted runner path `/home/runner/work/` is allowed. Terms that are private themselves, such as your own host
 names, go one per line into `.private-terms` (gitignored) or into `FANIN_PRIVATE_TERMS`, so the check finds them
 without publishing them.
 

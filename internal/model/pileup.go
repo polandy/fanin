@@ -121,30 +121,42 @@ type Admission struct {
 	Ceiling bool
 	// Parked are the parked PRs that hold the ceiling, set with Ceiling.
 	Parked []OpenPR
+	// Waiting are the parked PRs that wait on a hold or a fix and so do not count, set with Ceiling.
+	Waiting []OpenPR
 }
 
 // Reason says why the task waits, for the board, the log and the overview.
 func (a Admission) Reason() string {
 	if a.Ceiling {
-		labels := make([]string, len(a.Parked))
-		for i, o := range a.Parked {
-			labels[i] = "PR " + o.Label()
+		reason := "waits (parked ceiling reached: " + prLabels(a.Parked)
+		if len(a.Waiting) > 0 {
+			reason += "; not counted, waiting on a hold or fix: " + prLabels(a.Waiting)
 		}
-		return "waits (parked ceiling reached: " + strings.Join(labels, ", ") + ")"
+		return reason + ")"
 	}
 	return a.Wait.WaitReason()
+}
+
+// prLabels joins the labels of prs for a reason.
+func prLabels(prs []OpenPR) string {
+	labels := make([]string, len(prs))
+	for i, o := range prs {
+		labels[i] = "PR " + o.Label()
+	}
+	return strings.Join(labels, ", ")
 }
 
 // Admit decides whether ready task t may start (SCENARIOS CH-8). A fix-lane task, a plan task and a task that
 // continues a held PR (its own, or one it names by PR or branch) start whatever the counts. A high task passes the
 // parked ceiling but not the active limit. Any other task needs fewer active PRs than limits.Active and fewer parked
-// ones than limits.Parked; the active limit is checked first.
+// ones than limits.Parked; the active limit is checked first. Only a PR the owner unparks counts as parked; one that
+// waits on a hold or a fix is named in the reason but never raises the ceiling (SCENARIOS CH-38).
 func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
 	if fixLane || t.FixLane || t.Shape == ShapePlan {
 		return Admission{Admit: true}
 	}
 	var active int
-	var parked []OpenPR
+	var parked, waiting []OpenPR
 	var first OpenPR
 	for _, o := range prs {
 		if o.Task == t.ID || (t.PR > 0 && t.PR == o.PR) || (t.Branch != "" && t.Branch == o.Branch) {
@@ -157,14 +169,18 @@ func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
 			}
 			active++
 		case ClassParked:
-			parked = append(parked, o)
+			if o.Unpark == UnparkOwner {
+				parked = append(parked, o)
+			} else {
+				waiting = append(waiting, o)
+			}
 		}
 	}
 	switch {
 	case active >= limits.Active:
 		return Admission{Wait: first}
 	case len(parked) >= limits.Parked && t.Priority != PriorityHigh:
-		return Admission{Ceiling: true, Parked: parked}
+		return Admission{Ceiling: true, Parked: parked, Waiting: waiting}
 	}
 	return Admission{Admit: true}
 }

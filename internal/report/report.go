@@ -93,14 +93,16 @@ func FromWire(r faninmcp.Report) (model.Result, error) {
 	if err != nil {
 		return model.Result{}, fmt.Errorf("report: %w", err)
 	}
-	return model.Result{Kind: kind, PR: r.PR, Branch: r.Branch, Issue: r.Issue, IssueURL: r.IssueURL,
-		Text: r.Text, Reason: model.BlockedReason(r.Reason), Test: r.Test}, nil
+	return model.Result{Kind: kind, Attachments: attachmentsFromWire(r.Attachments), PR: r.PR, Branch: r.Branch, Issue: r.Issue, IssueURL: r.IssueURL,
+		File: r.File, Content: r.Content, Text: r.Text, Reason: model.BlockedReason(r.Reason), Test: r.Test,
+		WidenPaths: r.WidenPaths}, nil
 }
 
 // Report stores res as the run's result and appends result_reported; a timed-out or handed-over run keeps it as a
 // late result (WD-10); pushed on a PR task whose PR is known is stored as done_pr for that PR (GH-18). A further
 // result on a reported run is a late result only and fails with ErrResultStands (WD-15). A result identical to the
-// run's recorded one, or a late result of a kind already recorded, writes nothing and fails with ErrUnchanged (WD-18, WD-20).
+// run's recorded one, a done_pr for the PR the run already reported, or a late result of a kind already recorded, writes
+// nothing and fails with ErrUnchanged (WD-18, WD-20, AW-54).
 func (s *Service) Report(ctx context.Context, id model.RunID, token string, res model.Result) error {
 	var stands error
 	res = normalized(res)
@@ -125,12 +127,16 @@ func (s *Service) Report(ctx context.Context, id model.RunID, token string, res 
 			return err
 		}
 		if held {
-			if normalized(*run.Result) == res {
+			if normalized(*run.Result).Same(res) {
 				return unchanged(nil, id)
 			}
 			stands = fmt.Errorf("%w: run %q (task %q) already reported %s; the first result stands and your %s is "+
 				"kept as a late result, stop this worker", ErrResultStands, id, run.TaskID, run.Result.Kind, res.Kind)
 			return s.lateOfReported(ctx, tx, run, res)
+		}
+		if res.Kind == model.ResultDonePR && run.Result != nil && run.Result.Kind == model.ResultDonePR &&
+			run.Result.PR == res.PR {
+			return unchanged(nil, id)
 		}
 		if res.Kind == model.ResultCommitted && s.commits != nil {
 			if err := s.refuseCommit(ctx, tx, run); err != nil {
@@ -159,7 +165,7 @@ func sameResult(ctx context.Context, tx *store.Tx, id model.RunID, res model.Res
 	if err != nil {
 		return false, err
 	}
-	return run.Result != nil && normalized(*run.Result) == res, nil
+	return run.Result != nil && normalized(*run.Result).Same(res), nil
 }
 
 // unchanged is err when set, else ErrUnchanged for run id.
@@ -168,25 +174,6 @@ func unchanged(err error, id model.RunID) error {
 		return err
 	}
 	return fmt.Errorf("%w: run %q already recorded this result", ErrUnchanged, id)
-}
-
-// Progress appends a progress event with text cut to one line of model.FieldCap characters; without text it is a
-// heartbeat (SCENARIOS OB-15).
-func (s *Service) Progress(ctx context.Context, id model.RunID, token, text string) error {
-	detail := model.CapField(text)
-	if detail == "" {
-		return s.heartbeat(ctx, id, token, model.TelemetryHeartbeat, heartbeatDetail)
-	}
-	return s.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		run, project, err := s.current(ctx, tx, id, token)
-		if err != nil {
-			return err
-		}
-		_, err = tx.AppendEvent(ctx, model.Event{
-			Type: model.EventProgress, Project: project, TaskID: run.TaskID, RunID: id, Detail: detail,
-		})
-		return err
-	})
 }
 
 // Hook records one signal of the worker's agent hooks (SCENARIOS AW-21, AW-22): a tool call is a heartbeat, at most

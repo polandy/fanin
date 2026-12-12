@@ -24,6 +24,10 @@ const (
 	GateNone = "none"
 	// GateUnreadNote is the verdict of a PR no gate reader can read; the owner checks it before the go.
 	GateUnreadNote = "gate unread, no forge reader; check the PR before the go"
+	// VerdictCap is the most bytes a structured gate_verdict detail holds; Detail shortens the summary to fit.
+	VerdictCap = 4000
+	// summaryCut ends a summary Detail shortened.
+	summaryCut = "..."
 	// verdictRefSep ends the PR reference of an old verdict line.
 	verdictRefSep = ": "
 )
@@ -41,6 +45,11 @@ type GateVerdict struct {
 	Head string `json:"head,omitempty"`
 	// Red names the failed checks of a red verdict whose only cause is CI.
 	Red []string `json:"red,omitempty"`
+	// Cause is the red-cause key of the failed checks with their failing step and first error (SCENARIOS GH-33);
+	// empty for a verdict recorded without the CI log.
+	Cause string `json:"cause,omitempty"`
+	// Reason is the gate reason of a red verdict, empty for an older one.
+	Reason GateReason `json:"reason,omitempty"`
 	// Repeat marks the verdict that decided a repeated red check on one head (SCENARIOS GH-32).
 	Repeat  bool   `json:"repeat,omitempty"`
 	Summary string `json:"summary"`
@@ -62,13 +71,25 @@ func (v GateVerdict) Line() string {
 	return prefix + "#" + strconv.Itoa(v.PR) + verdictRefSep + v.Summary
 }
 
-// Detail encodes v as a gate_verdict detail.
+// Detail encodes v as a gate_verdict detail of at most VerdictCap bytes: a longer summary is shortened before
+// encoding; a record whose other fields exceed the cap is an error, never a cut record.
 func (v GateVerdict) Detail() (string, error) {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return "", fmt.Errorf("model: encode the gate verdict of PR #%d: %w", v.PR, err)
+	for {
+		b, err := json.Marshal(v)
+		if err != nil {
+			return "", fmt.Errorf("model: encode the gate verdict of PR #%d: %w", v.PR, err)
+		}
+		excess := len(b) - VerdictCap
+		if excess <= 0 {
+			return string(b), nil
+		}
+		r := []rune(v.Summary)
+		if v.Summary == "" || v.Summary == summaryCut {
+			return "", fmt.Errorf("model: gate verdict of PR #%d is %d bytes without its summary; the cap is %d, "+
+				"name fewer checks", v.PR, len(b), VerdictCap)
+		}
+		v.Summary = string(r[:max(0, len(r)-excess-len(summaryCut))]) + summaryCut
 	}
-	return string(b), nil
 }
 
 // ParseGateVerdict reads a gate_verdict detail stored at at: the structured record or an old verdict line.

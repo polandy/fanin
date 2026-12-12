@@ -34,9 +34,17 @@ type BlockerStatus string
 const (
 	BlockerOpen BlockerStatus = "open"
 	BlockerDone BlockerStatus = "done"
+	// BlockerAccepted is a blocker the owner accepted as it is; no review reopens it (SCENARIOS OC-50).
+	BlockerAccepted BlockerStatus = "accepted"
 )
 
-// AllBlockerStatuses lists every BlockerStatus.
+// The option labels of a blocker question (SCENARIOS OC-29, OC-50).
+const (
+	BlockerFix    = "Fix it in this PR"
+	BlockerAccept = "Accept as it is"
+)
+
+// AllBlockerStatuses lists the statuses a review reports; only the owner sets BlockerAccepted.
 var AllBlockerStatuses = []BlockerStatus{BlockerOpen, BlockerDone}
 
 // Blocker is one entry of a PR's blocker ledger; its JSON form is the element of a review's blocker block.

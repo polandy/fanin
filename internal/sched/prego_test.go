@@ -30,6 +30,8 @@ type preGoRunner struct {
 	calls [][]string
 	out   string
 	err   error
+	// seen is the head a remote check prints; empty prints none.
+	seen  string
 	in    chan struct{}
 	block chan struct{}
 }
@@ -39,7 +41,7 @@ func (f *preGoRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result,
 	f.calls = append(f.calls, cmd.Argv)
 	block := f.block
 	f.mu.Unlock()
-	if cmd.Argv[0] != "sh" {
+	if cmd.Argv[0] != "sh" && cmd.Argv[0] != "ssh" {
 		return runtime.Result{}, nil
 	}
 	if block != nil {
@@ -52,6 +54,9 @@ func (f *preGoRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result,
 	}
 	if f.err != nil {
 		return runtime.Result{}, &runtime.ExitError{Argv: cmd.Argv, Code: 1, StderrTail: f.err.Error()}
+	}
+	if cmd.Argv[0] == "ssh" && f.seen != "" {
+		return runtime.Result{Stdout: []byte(f.out + hook.HeadSeenPrefix + f.seen + "\n")}, nil
 	}
 	return runtime.Result{Stdout: []byte(f.out)}, nil
 }
@@ -155,5 +160,43 @@ func TestPreGo(t *testing.T) {
 		if diff := cmp.Diff([]string{merged42, hooked42}, r.log.all()); diff != "" {
 			t.Errorf("merges (-want +got):\n%s", diff)
 		}
+	})
+}
+
+func TestPreGoRemote(t *testing.T) {
+	rig := func(fr *preGoRunner) *mergeRig {
+		cfg := mergeConfig()
+		cfg.Projects[0].PreGoCheckHost = "nixos-box"
+		cfg.Projects[0].PreGoCheckTimeout = config.Duration(5 * time.Minute)
+		return preGoRigWith(t, fr, cfg)
+	}
+	t.Run("GT-13_the_check_runs_on_the_host_with_the_PR_head_and_no_local_worktree", func(t *testing.T) {
+		fr := &preGoRunner{out: preGoOut, seen: greenPR().HeadSHA}
+		r := rig(fr)
+		r.start()
+		r.report(r.startPR("a1", ""), donePR)
+		r.until(r.hasEvent("a1", model.EventGateVerdict))
+		want := []string{"ssh -o BatchMode=yes -o ConnectTimeout=" + hook.SSHConnectTimeoutSeconds + " nixos-box " + preGoCmd +
+			" '" + headBranch + "' '" + greenPR().HeadSHA + "'"}
+		if diff := cmp.Diff(want, fr.argvs()); diff != "" {
+			t.Errorf("runner calls (-want +got):\n%s", diff)
+		}
+		if v := r.events("a1", model.EventGateVerdict); len(v) != 1 || !strings.HasSuffix(v[0], preGoLine) {
+			t.Errorf("verdicts = %q, want the check output on the ready line", v)
+		}
+	})
+	t.Run("GT-13_a_result_for_another_head_asks_the_owner_and_never_merges", func(t *testing.T) {
+		r := rig(&preGoRunner{out: preGoOut, seen: movedHead})
+		r.start()
+		r.report(r.startPR("a1", ""), donePR)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		det := r.events("a1", model.EventTaskState)
+		if last := det[len(det)-1]; !strings.Contains(last, PreGoFailedDetail+"#42") || !strings.Contains(last, "saw head") {
+			t.Errorf("question = %q, want the stale head named", last)
+		}
+		if v := r.events("a1", model.EventGateVerdict); len(v) != 0 {
+			t.Errorf("verdicts = %q, want none", v)
+		}
+		r.noMerge()
 	})
 }

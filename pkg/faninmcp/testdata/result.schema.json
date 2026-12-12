@@ -7,14 +7,15 @@
     },
     "kind": {
       "type": "string",
-      "description": "the outcome: done_pr, pushed, committed, issue, nothing or blocked",
+      "description": "the outcome: done_pr, pushed, committed, issue, nothing, blocked or file",
       "enum": [
         "done_pr",
         "pushed",
         "committed",
         "issue",
         "nothing",
-        "blocked"
+        "blocked",
+        "file"
       ]
     },
     "pr": {
@@ -50,6 +51,56 @@
     "test": {
       "type": "string",
       "description": "repo path of the red test, with an optional :line; required for verify_red_outside_diff"
+    },
+    "widen_paths": {
+      "type": [
+        "null",
+        "array"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "description": "blocked only: the exact files outside allowed_paths the push guard refused; fanind adds them itself where its rule allows"
+    },
+    "file": {
+      "type": "string",
+      "description": "path of the result file, .html (self-contained) or .md; required for file, an analysis's only result"
+    },
+    "content": {
+      "type": "string",
+      "description": "the body of the result file; the MCP tool fills it from file, result.json carries it inline"
+    },
+    "attachments": {
+      "type": [
+        "null",
+        "array"
+      ],
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "path of the file, .html (self-contained), .png, .jpg, .gif or .webp"
+          },
+          "content": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            },
+            "description": "the bytes of the file; the MCP tool fills it from file, result.json carries it inline"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "additionalProperties": false
+      },
+      "description": "done_pr, pushed and committed only: up to 10 html or image files (a mockup) fanind shows read-only under the task"
     }
   },
   "required": [

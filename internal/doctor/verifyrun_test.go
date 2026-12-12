@@ -82,3 +82,63 @@ func TestDoctorVerifyHostVF6(t *testing.T) {
 		}
 	})
 }
+
+const (
+	lsTreeAll  = "git -C /r/alpha ls-tree -r"
+	showUI     = "git -C /r/alpha show origin/main:.claude/skills/verify-web/features/ui.md"
+	showOld    = "git -C /r/alpha show origin/main:.claude/skills/verify-web/features/old.md"
+	uiFile     = "---\nname: ui\npaths:\n  - internal/ui/**\n---\nbody\n"
+	oldFile    = "---\nname: old\npaths:\n  - internal/gone/**\n---\nbody\n"
+	treeFeat   = ".claude/skills/verify-web/features/ui.md\n.claude/skills/verify-web/features/old.md\ninternal/ui/page.go\n"
+	featureRow = doctor.CheckFeatureMap
+)
+
+// TestDoctorFeatureMapVF44 covers SCENARIOS VF-44: a feature file whose paths match no file of the repo is a stale
+// map (WARN); an unreadable map is a FAIL.
+func TestDoctorFeatureMapVF44(t *testing.T) {
+	answer := func(r *fakeRunner, tree string) {
+		r.answers[lsTreeAll] = tree
+		r.answers[showUI] = uiFile
+		r.answers[showOld] = oldFile
+	}
+	t.Run("VF-44_stale_feature_warns", func(t *testing.T) {
+		r := healthy()
+		answer(r, treeFeat)
+		row := find(t, run(t, writeConfig(t, withVerifyRun), r, env), featureRow, projAlpha)
+		if row.Status != doctor.Warn || !strings.Contains(row.Detail, "old") || strings.Contains(row.Detail, "ui,") {
+			t.Errorf("row = %+v, want WARN naming old", row)
+		}
+	})
+	t.Run("VF-44_every_feature_matches_is_ok", func(t *testing.T) {
+		r := healthy()
+		answer(r, treeFeat+"internal/gone/x.go\n")
+		row := find(t, run(t, writeConfig(t, withVerifyRun), r, env), featureRow, projAlpha)
+		if row.Status != doctor.OK {
+			t.Errorf("row = %+v, want ok", row)
+		}
+	})
+	t.Run("VF-44_unreadable_map_fails_closed", func(t *testing.T) {
+		for name, mutate := range map[string]func(r *fakeRunner){
+			"git_fails":       func(r *fakeRunner) { r.fails = map[string]error{lsTreeAll: errors.New("fatal: bad ref")} },
+			"no_feature":      func(r *fakeRunner) { answer(r, "internal/ui/page.go\n") },
+			"show_fails":      func(r *fakeRunner) { answer(r, treeFeat); r.fails = map[string]error{showUI: errors.New("boom")} },
+			"bad_frontmatter": func(r *fakeRunner) { answer(r, treeFeat); r.answers[showUI] = "no fence\n" },
+		} {
+			t.Run(name, func(t *testing.T) {
+				r := healthy()
+				mutate(r)
+				row := find(t, run(t, writeConfig(t, withVerifyRun), r, env), featureRow, projAlpha)
+				if row.Status != doctor.Fail {
+					t.Errorf("row = %+v, want FAIL", row)
+				}
+			})
+		}
+	})
+	t.Run("VF-44_no_block_no_row", func(t *testing.T) {
+		for _, row := range run(t, writeConfig(t, nil), healthy(), env) {
+			if row.Check == featureRow {
+				t.Errorf("unexpected row %+v for a project without verify_run", row)
+			}
+		}
+	})
+}

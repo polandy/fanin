@@ -24,10 +24,11 @@ const (
 	spareBG      = "own background work"
 	spareLock    = "holds the merge lock"
 	spareLease   = "holds a background lease"
+	spareVerify  = "verify in flight"
 )
 
 // TimeoutDetail leads the detail of a run the worker_timeout timer ended (SCENARIOS WD-1).
-const TimeoutDetail = "worker timeout: no heartbeat or result for "
+const TimeoutDetail = model.DetailTimeout
 
 // onStoreEvent applies one store event of a scheduled project.
 func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
@@ -61,43 +62,56 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 		if err := s.reconcile(ctx, ev.TaskID); err != nil {
 			return err
 		}
-		s.onStuck(ctx, ev.TaskID)
+		s.onStuckAt(ctx, ev.TaskID, ev.Seq)
+		return s.laneFailed(ctx, p, ev)
+	case model.EventFixDuplicate:
+		return s.noteDuplicate(ctx, p, ev)
 	case model.EventTaskCreated:
-		s.onStuck(ctx, ev.TaskID)
+		s.onStuckAt(ctx, ev.TaskID, ev.Seq)
 	case model.EventProjectResumed:
 		delete(s.stopped, ev.Project)
 	case model.EventOwnerGo:
 		return s.ownerGo(ctx, p, ev.TaskID)
 	case model.EventHoldSet:
-		if err := s.armCIHolds(ctx, ev.Project); err != nil {
+		if err := s.armHolds(ctx, ev.Project); err != nil {
 			return err
 		}
 		return s.retryFixHeld(ctx, ev.TaskID)
 	case model.EventHoldLifted:
-		return s.retryHeld(ctx, ev.Project)
-	case model.EventTaskCancelled:
-		if err := s.cancelled(ctx, p, ev.TaskID); err != nil {
+		if err := s.retryHeld(ctx, ev.Project); err != nil {
 			return err
 		}
-		return s.fixCancelled(ctx, p, ev.TaskID)
+		return s.resumeFixWaiters(ctx, ev.Project, ev.TaskID)
+	case model.EventTaskCancelled:
+		return s.laneCancelled(ctx, p, ev.TaskID)
 	case model.EventMerged:
-		return s.resumeFixWaiters(ctx, ev)
+		return s.laneMerged(ctx, p, ev)
 	case model.EventTaskResumed, model.EventTaskMarkedDone:
 		return s.resumed(ctx, p, ev)
 	case model.EventScopeWidened:
 		return s.repostScope(ctx, p, ev.TaskID)
+	case model.EventQuestionAsked:
+		return s.scopeAsked(ctx, p, ev)
+	case model.EventQuestionAnswered:
+		if err := s.blockerAnswered(ctx, p, ev); err != nil {
+			return err
+		}
+		s.reask(ctx, ev.TaskID)
+		return s.scopeAnswered(ctx, p, ev)
 	case model.EventGateRetried:
 		if err := s.finishAnalysis(ctx, p, ev); err != nil {
 			return err
 		}
 		return s.finishPR(ctx, p, ev)
+	case model.EventSuppressed:
+		s.suppressedAlarm(ctx, p, ev)
 	}
 	return nil
 }
 
-// reported moves the run to reported and disarms the task's timers: the result is in.
+// reported moves the run to reported and disarms its timers (reportTimers): the result is in.
 func (s *Scheduler) reported(ctx context.Context, ev model.Event) error {
-	timers, err := s.taskTimers(ctx, ev.TaskID)
+	timers, err := s.reportTimers(ctx, ev.TaskID)
 	if err != nil {
 		return err
 	}
@@ -150,8 +164,15 @@ func (s *Scheduler) reconcile(ctx context.Context, id model.TaskID) error {
 	if task.State.Terminal() {
 		delete(s.reviewed, id)
 		delete(s.reviewFails, id)
+		delete(s.verified, id)
+		delete(s.verifyFails, id)
+		delete(s.verifyOut, id)
+		delete(s.verifyWaits, id)
 		delete(s.readyHead, id)
 		delete(s.goHead, id)
+		delete(s.heads.gated, id)
+		delete(s.heads.moving, id)
+		delete(s.heads.owed, id)
 	}
 	timers, err := s.taskTimers(ctx, id)
 	if err != nil || len(timers) == 0 {
@@ -175,11 +196,7 @@ func (s *Scheduler) fireTimers(ctx context.Context) error {
 			continue
 		}
 		s.logFor(p.Name, t.TaskID, "").DebugContext(ctx, TimerFiredLog, "timer", t.Kind)
-		fire := s.fire
-		if t.Kind == TimerCIHold {
-			fire = s.fireCIHold
-		}
-		if err := fire(ctx, p, t); err != nil {
+		if err := s.firerOf(t.Kind)(ctx, p, t); err != nil {
 			if ctx.Err() != nil {
 				return err
 			}
@@ -235,15 +252,10 @@ func (s *Scheduler) fire(ctx context.Context, p config.Project, t store.Timer) e
 		if due := act.Add(limit); due.After(now) {
 			s.logFor(p.Name, task.ID, run.ID).InfoContext(ctx, "sched: stall spared: recent activity",
 				"agent", run.Worker.Agent)
+			if w := s.watched[run.ID]; w != nil && w.heldInBackground(now) {
+				return s.rearm(ctx, t, due, sparedProgress(p.Name, run, model.ProgressStallSparedBG))
+			}
 			return s.rearm(ctx, t, due, nil)
-		}
-		if w := s.watched[run.ID]; w != nil && w.heldInBackground(now) {
-			s.logFor(p.Name, task.ID, run.ID).InfoContext(ctx, "sched: stall spared: "+spareBG,
-				"agent", run.Worker.Agent)
-			return s.rearm(ctx, t, minTime(now.Add(limit), w.bgSince.Add(BGFooterMax)), nil)
-		}
-		if err := s.rearm(ctx, t, now.Add(limit), nil); err != nil {
-			return err
 		}
 		busy, err := s.busyReason(ctx, task.ID, run)
 		if err != nil {
@@ -252,7 +264,10 @@ func (s *Scheduler) fire(ctx context.Context, p config.Project, t store.Timer) e
 		if busy != "" {
 			s.logFor(p.Name, task.ID, run.ID).InfoContext(ctx, "sched: stall spared: "+busy,
 				"agent", run.Worker.Agent)
-			return nil
+			return s.rearm(ctx, t, now.Add(limit), sparedProgress(p.Name, run, model.ProgressStallSparedPrefix+busy))
+		}
+		if err := s.rearm(ctx, t, now.Add(limit), nil); err != nil {
+			return err
 		}
 		waits, err := s.waitsOnOwner(ctx, run, act)
 		if err != nil {
@@ -263,35 +278,14 @@ func (s *Scheduler) fire(ctx context.Context, p config.Project, t store.Timer) e
 				"agent", run.Worker.Agent)
 			return nil
 		}
-		return s.stall(ctx, p, run.ID, fmt.Sprintf("%sno heartbeat for %s", StalledDetail, limit),
-			model.StallNoHeartbeat, "")
+		detail := fmt.Sprintf("%sno heartbeat for %s", StalledDetail, limit)
+		if w := s.watched[run.ID]; w != nil && w.heldInBackground(now) {
+			detail += fmt.Sprintf("; background work held it, its pane output did not change for %s",
+				now.Sub(act).Round(time.Second))
+		}
+		return s.stall(ctx, p, run.ID, detail, model.StallNoHeartbeat, "")
 	}
 	return s.fireTimeout(ctx, p, t, task, run, act)
-}
-
-// activity is the newest sign of work of run: its start, a progress event, a telemetry heartbeat (SCENARIOS OB-16),
-// an owner answer or a runtime working event.
-func (s *Scheduler) activity(ctx context.Context, run model.Run) (time.Time, error) {
-	act := run.StartedAt
-	if seen, ok, err := s.d.Store.LastSeen(ctx, run.ID); err != nil {
-		return time.Time{}, fmt.Errorf("sched: read the heartbeats of run %s: %w", run.ID, err)
-	} else if ok && seen.After(act) {
-		act = seen
-	}
-	evs, err := s.d.Store.Events(ctx, run.TaskID)
-	if err != nil {
-		return time.Time{}, err
-	}
-	for _, ev := range evs {
-		if ev.RunID == run.ID && (ev.Type == model.EventProgress || ev.Type == model.EventQuestionAnswered) &&
-			ev.At.After(act) {
-			act = ev.At
-		}
-	}
-	if w := s.watched[run.ID]; w != nil && w.activity.After(act) {
-		act = w.activity
-	}
-	return act, nil
 }
 
 // rearm disarms t and, unless due is zero, arms it again at due, in one transaction with extra; a timer an
@@ -317,7 +311,8 @@ func (s *Scheduler) rearm(ctx context.Context, t store.Timer, due time.Time,
 	})
 }
 
-// taskTimers returns the armed timers of task's runs; the ci hold timer belongs to the hold.
+// taskTimers returns the armed timers of task's runs; the ci hold timer belongs to the hold, the auto resume and
+// spawn retry timers to the queued task.
 func (s *Scheduler) taskTimers(ctx context.Context, task model.TaskID) ([]store.Timer, error) {
 	all, err := s.d.Store.ArmedTimers(ctx)
 	if err != nil {
@@ -325,7 +320,7 @@ func (s *Scheduler) taskTimers(ctx context.Context, task model.TaskID) ([]store.
 	}
 	var out []store.Timer
 	for _, t := range all {
-		if t.TaskID == task && t.Kind != TimerCIHold {
+		if t.TaskID == task && t.Kind != TimerCIHold && t.Kind != TimerAutoResume && t.Kind != TimerSpawnRetry {
 			out = append(out, t)
 		}
 	}
@@ -365,9 +360,10 @@ func FooterWait(p config.Project) time.Duration {
 	return p.StallAfter.Std() / (MaxFooterWaits + 1)
 }
 
-// awaitFooter counts one more wait for a live background footer and looks again one FooterWait later; a wait
-// already armed looks again by itself, so the status read after a restart counts no second one (RP-2).
-func (s *Scheduler) awaitFooter(ctx context.Context, p config.Project, run model.Run) error {
+// awaitFooter counts one more wait when count is set and looks again one FooterWait later; a wait already
+// armed looks again by itself, so the status read after a restart counts no second one (RP-2). A verify in
+// flight is awaited the same way, uncounted (AW-56).
+func (s *Scheduler) awaitFooter(ctx context.Context, p config.Project, run model.Run, count bool) error {
 	timers, err := s.taskTimers(ctx, run.TaskID)
 	if err != nil {
 		return err
@@ -377,9 +373,11 @@ func (s *Scheduler) awaitFooter(ctx context.Context, p config.Project, run model
 	}
 	now := s.d.Clock.Now()
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		run.Budget.FooterWaits++
-		if err := tx.SetRunCounts(ctx, run.ID, run.Budget); err != nil {
-			return err
+		if count {
+			run.Budget.FooterWaits++
+			if err := tx.SetRunCounts(ctx, run.ID, run.Budget); err != nil {
+				return err
+			}
 		}
 		return armTimers(ctx, tx, p, run.TaskID, now, TimerAwait)
 	})

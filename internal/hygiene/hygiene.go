@@ -80,6 +80,8 @@ type Report struct {
 	Merged bool
 	// Conflict is set when the base does not merge cleanly: the merge is aborted and the worker is nudged.
 	Conflict bool
+	// Violations are the broken pr_title_pattern and commit_trailers rules, each with its correction (PH-10).
+	Violations []string
 }
 
 // Changed reports whether the PR head moved or its title changed, so the PR must be read again.
@@ -88,7 +90,9 @@ func (r Report) Changed() bool { return r.Title != "" || r.Merged }
 // Tidy repairs PR hygiene through a forge and a runner.
 type Tidy struct {
 	Titles Titles
-	Runner runtime.Runner
+	// Commits reads the PR's commits for commit_trailers; nil is an error when a project sets them.
+	Commits Commits
+	Runner  runtime.Runner
 }
 
 // Run fixes the title and merges the base into the branch when it is behind. A conflicting merge is aborted and
@@ -105,6 +109,14 @@ func (t Tidy) Run(ctx context.Context, req Request) (Report, error) {
 	}
 	merged, conflict, err := t.catchUp(ctx, req)
 	rep.Merged, rep.Conflict = merged, conflict
+	if err != nil {
+		return rep, err
+	}
+	title := req.Head.Title
+	if rep.Title != "" {
+		title = rep.Title
+	}
+	rep.Violations, err = t.violations(ctx, req, title)
 	return rep, err
 }
 

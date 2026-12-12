@@ -55,7 +55,7 @@ func TestLivenessInvariant(t *testing.T) {
 				t.Errorf("question = %q, want it to contain %q", q.Question, want)
 			}
 		}
-		if q.Recommended < 1 || q.Recommended > len(q.Options) || h.stats.StallAlarms() != 1 {
+		if q.Recommended < 0 || q.Recommended >= len(q.Options) || h.stats.StallAlarms() != 1 {
 			t.Errorf("recommended = %d of %d options, alarms = %d, want a recommendation and one alarm", q.Recommended,
 				len(q.Options), h.stats.StallAlarms())
 		}
@@ -110,9 +110,10 @@ func TestLivenessInvariant(t *testing.T) {
 		h.addTask(ownerTask("a2"))
 		h.setHold(model.HoldStop, "")
 		h.start()
-		h.until(func() bool { return h.stats.StallAlarms() == 1 })
-		if !strings.Contains(h.logs.String(), "sched: project deadlocked") {
-			t.Errorf("log lacks the deadlock line:\n%s", h.logs.String())
+		h.until(func() bool { return h.stats.StallAlarms() >= 1 })
+		h.quiet()
+		if n := h.stats.StallAlarms(); n != 1 || strings.Count(h.logs.String(), "sched: project deadlocked") != 1 {
+			t.Errorf("alarms = %d, log:\n%s\nwant one alarm and one deadlock line across later steps", n, h.logs.String())
 		}
 	})
 }
@@ -157,7 +158,7 @@ func runLivenessProperty(t *testing.T, seed uint64) {
 		switch rng.IntN(7) {
 		case 0:
 			task, state := id("p"), states[rng.IntN(len(states))]
-			h.onLoop(func(context.Context) { h.seedOpenPR(task, state) })
+			h.onLoop(func(context.Context) { h.seedOpenPRAt(task, state, 0) })
 			events = append(events, fmt.Sprintf("seed %s %s", task, state))
 		case 1:
 			task := id("q")

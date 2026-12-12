@@ -20,9 +20,11 @@ commands:
   status
   sweep
   task
+  tui
   verify
   version
   wait
+  why
   worker-hook
   worker-mcp
   worker-usage
@@ -35,11 +37,18 @@ cmd_answer.go runAnswer: --text string
 cmd_backup.go runBackup: --dir string
 cmd_backup.go runBackup: --keep int
 cmd_config.go decl: --json literal
+cmd_decision.go runDecisionConfirmAll: --all bool
+cmd_decision.go runDecisionConfirmAll: --project string
 cmd_decision.go runDecisionList: --open bool
 cmd_decision.go runDecisionOverturn: --text string
+cmd_deploy_drain.go runDeployDrain: --for duration
+cmd_drain.go runDrain: --cancel bool
 cmd_hold.go runHoldAddCI: --fix string
 cmd_hold.go runHoldAddCI: --project string
 cmd_hold.go runHoldAddCI: --reason string
+cmd_hold.go runHoldAddRelease: --pr int
+cmd_hold.go runHoldAddRelease: --project string
+cmd_hold.go runHoldAddRelease: --reason string
 cmd_milestone.go runMilestoneAdd: --goal string
 cmd_milestone.go runMilestoneAdd: --project string
 cmd_milestone.go runMilestoneAdd: --title string
@@ -48,6 +57,7 @@ cmd_milestone.go runMilestoneOne: --reason string
 cmd_milestone.go runTaskMilestone: --milestone string
 cmd_milestone.go runTaskMilestone: --none bool
 cmd_milestone.go runTaskMilestone: --size string
+cmd_pause.go runPause: --for duration
 cmd_report.go runReport: --branch string
 cmd_report.go runReport: --dir string
 cmd_report.go runReport: --issue int
@@ -56,12 +66,21 @@ cmd_report.go runReport: --pr int
 cmd_report.go runReport: --reason string
 cmd_report.go runReport: --test string
 cmd_report.go runReport: --text string
+cmd_stats.go runStatsAfterWindows: --project string
+cmd_stats.go runStatsAfterWindows: --since string
+cmd_stats.go runStatsBreakdown: --by string
+cmd_stats.go runStatsBreakdown: --metric string
+cmd_stats.go runStatsBreakdown: --project string
+cmd_stats.go runStatsBreakdown: --range string
+cmd_stats_report.go runStatsReport: --project string
+cmd_stats_report.go runStatsReport: --range string
 cmd_sweep.go runSweep: --now bool
 cmd_task.go runTaskAdd: --after value
 cmd_task.go runTaskAdd: --allow value
 cmd_task.go runTaskAdd: --analyze string
 cmd_task.go runTaskAdd: --branch string
 cmd_task.go runTaskAdd: --fix-for string
+cmd_task.go runTaskAdd: --force bool
 cmd_task.go runTaskAdd: --label value
 cmd_task.go runTaskAdd: --milestone string
 cmd_task.go runTaskAdd: --model string
@@ -73,16 +92,32 @@ cmd_task.go runTaskAdd: --size string
 cmd_task.go runTaskAdd: --task string
 cmd_task.go runTaskAdd: --upgrade bool
 cmd_task.go runTaskAdd: --worker string
+cmd_task.go runTaskCancel: --cascade bool
 cmd_task.go runTaskCancel: --reason string
 cmd_task.go runTaskCancel: --replacement string
+cmd_task.go runTaskList: --limit int
+cmd_task.go runTaskList: --state string
 cmd_task.go runTaskReason: --reason string
 cmd_task.go runTaskRelease: --drop-after string
 cmd_task.go runTaskRelease: --reason string
 cmd_task.go runTaskSupersede: --reason string
 cmd_task.go taskFlags: --project string
+cmd_task_edit.go runTaskEdit: --after value
+cmd_task_edit.go runTaskEdit: --model string
+cmd_task_edit.go runTaskEdit: --priority string
+cmd_task_edit.go runTaskEdit: --task string
+cmd_task_edit.go runTaskEdit: --task-file string
+cmd_task_edit.go runTaskEdit: --title string
+cmd_task_expedite.go runTaskExpedite: --force bool
+cmd_task_expedite.go runTaskExpedite: --reason string
+cmd_task_history.go runTaskEvents: --limit int
 cmd_task_scope.go runTaskScope: --add value
 cmd_task_scope.go runTaskScope: --reason string
+cmd_tui.go runTUI: --ascii bool
+cmd_tui.go runTUI: --project string
+cmd_tui.go runTUI: --view string
 cmd_verify.go runVerify: --app string
+cmd_verify.go verifyArgs: --json bool
 cmd_wait.go runWait: --after int64
 cmd_wait.go runWait: --owner bool
 main.go run: --config string

@@ -25,6 +25,8 @@ const VIEWS = [
   { name: 'now', hash: '#now', ready: '.now', viewports: PHONE_VIEWPORTS },
   { name: 'decisions', hash: '#decisions' },
   { name: 'task', hash: '#task/fanin-cutover-2' },
+  // A queued task that never started: the Edit action and its edit history (SCENARIOS IN-13).
+  { name: 'task-edit', hash: '#task/fanin-cutover-3', ready: '.tp-edits' },
   { name: 'hosts', hash: '#hosts' },
   // No approved mockup has the stats view: it gets the dark shots without a mockup beside them (UI-R20).
   { name: 'stats', hash: '#stats', ready: '.stats-kpi', dark: true },
@@ -145,7 +147,7 @@ async function checkPipelinePhone(page) {
   if (info.cards.filter((c) => c.open).length !== 1 || (info.cards[0] && !info.cards[0].open)) problems.push('only the first project card should be open');
   if (info.cards.some((c) => c.summary === 0)) problems.push('a project card has no summary count');
   if (info.rows === 0) problems.push('the open project card has no task row');
-  if (info.tabs !== 3) problems.push(`the tab bar has ${info.tabs} entries, want 3`);
+  if (info.tabs !== 4) problems.push(`the tab bar has ${info.tabs} entries, want 4`);
   if (info.canvas !== 0) problems.push('the phone draws the graph canvas');
   return problems;
 }

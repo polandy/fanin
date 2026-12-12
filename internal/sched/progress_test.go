@@ -11,21 +11,24 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// onLoop runs fn on the loop goroutine and waits until it ran.
+// onLoop runs fn on the loop goroutine and waits until the loop's next wait, so that step's progress check is done.
 func (h *harness) onLoop(fn func(context.Context)) {
 	h.t.Helper()
-	ran := make(chan struct{})
+	ran := make(chan int64, 1)
 	go h.s.post(h.t.Context(), func(ctx context.Context) {
 		fn(ctx)
-		close(ran)
+		ran <- h.waits.Load()
 	})
+	after := int64(-1)
 	h.until(func() bool {
-		select {
-		case <-ran:
-			return true
-		default:
-			return false
+		if after < 0 {
+			select {
+			case after = <-ran:
+			default:
+				return false
+			}
 		}
+		return h.waits.Load() > after
 	})
 }
 
@@ -93,10 +96,9 @@ func TestReconcile(t *testing.T) {
 		run := r.startPR("a1", "")
 		r.report(run, donePR)
 		r.until(func() bool { return r.loopOf("a1").Gate != nil })
-		r.stop()
 		r.disarmTimers("a1", gateTimer)
 		reads := r.f.prReads()
-		r.restartWith(func(*fakeRuntime) {})
+		r.advance(ReconcileEvery)
 		r.reconciled("a1", ReconcileNoGate)
 		r.until(func() bool { return r.f.prReads() > reads })
 		if got := r.task("a1").State; got != model.TaskGating {
@@ -112,14 +114,13 @@ func TestReconcile(t *testing.T) {
 		run := r.startPR("a1", "")
 		r.report(run, donePR)
 		r.until(func() bool { return r.loopOf("a1").Gate != nil })
-		r.stop()
 		r.tx(func(ctx context.Context, tx *store.Tx) error {
-			return tx.CreateRun(ctx, model.Run{ID: RunID("a1", 2), TaskID: "a1", Number: 2, Slot: run.Slot,
+			return tx.CreateRun(ctx, model.Run{ID: RunID("a1", 2), TaskID: "a1", Number: 2,
 				Branch: run.Branch, Token: "t2", State: model.RunReported})
 		})
 		r.disarmTimers("a1", gateTimer)
 		reads := r.f.prReads()
-		r.restartWith(func(*fakeRuntime) {})
+		r.advance(ReconcileEvery)
 		r.reconciled("a1", ReconcileNoGate)
 		r.until(func() bool { return r.f.prReads() > reads })
 		if got := r.f.prReads(); got != reads+1 {
@@ -145,7 +146,7 @@ func TestReconcile(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
 		h.start()
-		h.addTask(model.Task{ID: "a1", Title: "stuck"})
+		h.addTask(model.Task{ID: "a1", Title: whyStuck})
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
 			if err := tx.SetTaskState(ctx, "a1", model.TaskRunning, "spawn"); err != nil {
 				return err
@@ -154,9 +155,14 @@ func TestReconcile(t *testing.T) {
 		})
 		h.quiet() // the loop asks once per state event; answering before it is done gets a re-ask, not a reconcile
 		q := h.stuckQuestion("a1")
+		h.unchecked.Store(true)
+		h.fault("owner_questions", "INSERT") // the re-ask on the answer fails (OA-51), so the pass asks
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
 			return tx.AnswerQuestion(ctx, q.ID, q.Options[0].Label, model.AnsweredByOwner)
 		})
+		h.quiet()
+		h.clearFault("owner_questions", "INSERT")
+		h.unchecked.Store(false)
 		h.advance(ReconcileEvery)
 		h.reconciled("a1", ReconcileNoQuestion)
 		if got := h.stuckQuestion("a1"); got.ID == q.ID {
@@ -251,7 +257,7 @@ func TestReconcile(t *testing.T) {
 		h.unchecked.Store(true)
 		h.withOwner()
 		h.start()
-		h.addTask(model.Task{ID: "a1", Title: "stuck"})
+		h.addTask(model.Task{ID: "a1", Title: whyStuck})
 		h.fault("owner_questions", "INSERT")
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
 			if err := tx.SetTaskState(ctx, "a1", model.TaskRunning, "spawn"); err != nil {

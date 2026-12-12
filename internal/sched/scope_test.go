@@ -41,6 +41,7 @@ func newFakeScopes() *fakeScopes { return &fakeScopes{signal: make(chan struct{}
 
 func (f *fakeScopes) PostScope(_ context.Context, _ config.Project, pr int, head string,
 	allowed []string) (forge.StatusState, error) {
+	offLoop("Scopes.PostScope")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, scopeCall{PR: pr, Head: head, Allowed: allowed})

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"time"
 
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -47,24 +49,37 @@ func cancelRun(ctx context.Context, tx *store.Tx, id model.TaskID, reason string
 
 // closeQuestions answers each open question of the task with answer, so they leave the owner's list.
 func closeQuestions(ctx context.Context, tx *store.Tx, id model.TaskID, answer string) error {
-	for {
-		q, err := tx.OpenTaskQuestion(ctx, id)
-		if errors.Is(err, store.ErrNotFound) {
-			return nil
-		}
-		if err != nil {
-			return err
+	return closeQuestionsExcept(ctx, tx, id, answer)
+}
+
+// closeQuestionsExcept is closeQuestions that leaves open the questions of the kinds keep.
+func closeQuestionsExcept(ctx context.Context, tx *store.Tx, id model.TaskID, answer string, keep ...model.QuestionKind) error {
+	open, err := tx.OpenTaskQuestions(ctx, id)
+	if err != nil {
+		return err
+	}
+	for _, q := range open {
+		if slices.Contains(keep, q.Kind) {
+			continue
 		}
 		if err := tx.AnswerQuestion(ctx, q.ID, answer, model.AnsweredByFanin); err != nil {
 			return err
 		}
 	}
+	return nil
 }
 
 // LiftHold lifts one active hold (see SCENARIOS MG-4).
 func (s *Service) LiftHold(ctx context.Context, id string) error {
 	if err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		return tx.LiftHold(ctx, id)
+		hold, _, err := holdOf(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if err := tx.LiftHold(ctx, id); err != nil {
+			return err
+		}
+		return intervene(ctx, tx, hold.Project, hold.FixTask, model.InterventionHoldLift)
 	}); err != nil {
 		return fmt.Errorf("owner: lift hold %q: %w", id, err)
 	}
@@ -82,6 +97,31 @@ func (s *Service) Pause(ctx context.Context, project string) (ok bool, err error
 		return false, fmt.Errorf("owner: pause project %q: %w", project, err)
 	}
 	return ok, nil
+}
+
+// PauseFor is Pause that ends by itself after span: the scheduler resumes the project then (see SCENARIOS FP-13).
+func (s *Service) PauseFor(ctx context.Context, project string, span time.Duration) (ok bool, err error) {
+	err = s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		ok, err = tx.RequestPauseFor(ctx, project, span)
+		return err
+	})
+	if err != nil {
+		return false, fmt.Errorf("owner: pause project %q for %s: %w", project, span, err)
+	}
+	return ok, nil
+}
+
+// DeployDrain starts the deploy drain for span (see SCENARIOS DP-17): no worker starts, nothing answers or resumes by
+// itself, and the scheduler lifts it at the deadline.
+func (s *Service) DeployDrain(ctx context.Context, span time.Duration) (d store.DeployDrain, err error) {
+	err = s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		d, err = tx.StartDeployDrain(ctx, span)
+		return err
+	})
+	if err != nil {
+		return store.DeployDrain{}, fmt.Errorf("owner: deploy drain for %s: %w", span, err)
+	}
+	return d, nil
 }
 
 // Resume clears the project's pause flag and lets it run workers again.
@@ -126,11 +166,44 @@ func (s *Service) AddCIHold(ctx context.Context, project string, fix model.TaskI
 					ErrBadFixTask, fix, h.ID, h.ID)
 			}
 		}
-		id, err = tx.SetHold(ctx, model.Hold{Project: project, Kind: model.HoldCI, Reason: reason, FixTask: fix})
-		return err
+		if id, err = tx.SetHold(ctx, model.Hold{Project: project, Kind: model.HoldCI, Reason: reason, FixTask: fix}); err != nil {
+			return err
+		}
+		return intervene(ctx, tx, project, fix, model.InterventionHoldAdd)
 	})
 	if err != nil {
 		return "", fmt.Errorf("owner: add ci hold on project %q: %w", project, err)
+	}
+	return id, nil
+}
+
+// AddReleaseHold opens a release hold on project: every merge of the project but PR pr's waits until pr is merged
+// or closed or the hold is lifted; workers keep running. A project holds one release hold per PR (see SCENARIOS MG-31).
+func (s *Service) AddReleaseHold(ctx context.Context, project string, pr int, reason string) (string, error) {
+	if pr <= 0 {
+		return "", fmt.Errorf("owner: add release hold on project %q: %w: PR %d; name the release PR with --pr <n>",
+			project, ErrBadReleasePR, pr)
+	}
+	var id string
+	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		holds, err := tx.Holds(ctx, project)
+		if err != nil {
+			return err
+		}
+		for _, h := range holds {
+			if h.Kind == model.HoldRelease && h.PR == pr {
+				return fmt.Errorf("%w: release hold %s already waits for #%d; lift it with fanin hold lift %s",
+					ErrBadReleasePR, h.ID, pr, h.ID)
+			}
+		}
+		if id, err = tx.SetHold(ctx, model.Hold{Project: project, Kind: model.HoldRelease, Reason: reason,
+			PR: pr}); err != nil {
+			return err
+		}
+		return intervene(ctx, tx, project, "", model.InterventionHoldAdd)
+	})
+	if err != nil {
+		return "", fmt.Errorf("owner: add release hold on project %q: %w", project, err)
 	}
 	return id, nil
 }
@@ -163,7 +236,10 @@ func (s *Service) SetCIHoldFix(ctx context.Context, id string, fix model.TaskID)
 				return fmt.Errorf("%w: task %q is already the fix task of ci hold %s", ErrBadFixTask, fix, h.ID)
 			}
 		}
-		return tx.SetHoldFix(ctx, id, fix)
+		if err := tx.SetHoldFix(ctx, id, fix); err != nil {
+			return err
+		}
+		return intervene(ctx, tx, hold.Project, fix, model.InterventionHoldFix)
 	})
 	if err != nil {
 		return fmt.Errorf("owner: set the fix task of hold %q: %w", id, err)

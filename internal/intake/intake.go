@@ -22,9 +22,6 @@ import (
 // KindOpencode is the name of the worker kind that runs in the opencode sandbox (see SCENARIOS SP-9).
 const KindOpencode = "opencode"
 
-// maxTitleRunes caps the title taken from the first line of a task text.
-const maxTitleRunes = 80
-
 // The intake errors; the API maps them to status codes.
 var (
 	// ErrInvalid is a request that breaks a rule; nothing was queued.
@@ -63,6 +60,8 @@ type TaskRequest struct {
 	Upgrade bool
 	// FixFor names the task, PR number or hold ID this task fixes; the task joins the fix lane (SCENARIOS CH-8).
 	FixFor string
+	// Force joins the fix lane with FixFor although an open lane task fixes the same cause (SCENARIOS CH-39).
+	Force bool
 	// Backlog files the task as an idea in the backlog: the scheduler never picks it until the owner promotes it.
 	Backlog bool
 	// Replaces names a failed or canceled task the new task supersedes (SCENARIOS OA-49).
@@ -70,12 +69,25 @@ type TaskRequest struct {
 	// Milestone names the milestone the task joins and Size its size class (SCENARIOS MS-4, MS-12).
 	Milestone model.MilestoneID
 	Size      model.Size
+	// Check runs the thin-task checks of the project's intake block; the owner sources set it (SCENARIOS IN-14).
+	Check bool
 }
 
 // Service queues requests in the store, checked against the config.
 type Service struct {
 	cfg config.Source
 	st  *store.Store
+	// tracked lists a project's tracked files for the bracket check of allowed_paths; nil skips the check.
+	tracked TrackedFiles
+}
+
+// TrackedFiles lists the files git tracks in p's checkout, repo-relative.
+type TrackedFiles func(ctx context.Context, p config.Project) ([]string, error)
+
+// WithTracked sets the lister behind the bracket check of allowed_paths (SCENARIOS SC-13) and returns s.
+func (s *Service) WithTracked(f TrackedFiles) *Service {
+	s.tracked = f
+	return s
 }
 
 // New returns a Service over st that validates against cfg's current config on every call; a Config value is a
@@ -109,7 +121,8 @@ func (r TaskRequest) CheckFlags() error {
 	case r.PR < 0:
 		return invalidf("pr %d; a PR number is above 0", r.PR)
 	case r.Priority != "" && !slices.Contains(model.AllPriorities, r.Priority):
-		return invalidf("priority %q is unknown; use %s or %s", r.Priority, model.PriorityHigh, model.PriorityNormal)
+		return invalidf("priority %q is unknown; use %s, %s or %s", r.Priority, model.PriorityHigh,
+			model.PriorityNormal, model.PriorityLow)
 	case r.Size != "" && !slices.Contains(model.AllSizes, r.Size):
 		return invalidf("size %q is unknown; use %s, %s or %s", r.Size, model.SizeS, model.SizeM, model.SizeL)
 	case r.Backlog && (r.Branch != "" || r.PR != 0 || r.FixFor != ""):
@@ -168,6 +181,9 @@ func (r TaskRequest) Validate(cfg config.Config) (config.Project, error) {
 // Enqueue validates r and queues it as a task in one transaction; nothing is queued on an error.
 func (s *Service) Enqueue(ctx context.Context, r TaskRequest) (model.Task, error) {
 	var id model.TaskID
+	if err := s.checkBrackets(ctx, r); err != nil {
+		return model.Task{}, err
+	}
 	err := s.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		var err error
 		id, err = Queue(ctx, tx, s.cfg.Current(), r)
@@ -177,6 +193,25 @@ func (s *Service) Enqueue(ctx context.Context, r TaskRequest) (model.Task, error
 		return model.Task{}, err
 	}
 	return s.st.Task(ctx, id)
+}
+
+// checkBrackets refuses an allowed_paths entry whose unescaped bracket matches no tracked file of the project.
+func (s *Service) checkBrackets(ctx context.Context, r TaskRequest) error {
+	if s.tracked == nil || !slices.ContainsFunc(r.AllowedPaths, func(p string) bool { return strings.ContainsAny(p, "[]") }) {
+		return nil
+	}
+	p, ok := s.cfg.Current().Project(r.Project)
+	if !ok || p.Host != config.HostLocal {
+		return nil
+	}
+	files, err := s.tracked(ctx, p)
+	if err != nil {
+		return fmt.Errorf("intake: list the tracked files of %s to check allowed_paths: %w", r.Project, err)
+	}
+	if err := scope.CheckBrackets(r.AllowedPaths, files); err != nil {
+		return fmt.Errorf("%w: allowed_paths: %w", ErrInvalid, err)
+	}
+	return nil
 }
 
 // Queue validates r against cfg and creates its task inside tx, so a caller can queue several tasks in one
@@ -198,6 +233,15 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 		}
 	}
 	task := r.task()
+	if r.Check {
+		task.Warnings = r.findings(p.Intake)
+		if p.Intake.Strict && len(task.Warnings) > 0 {
+			return "", refuseThin(task.Warnings)
+		}
+	}
+	if err := refuseNamedPredecessor(ctx, tx, r, task.Prompt); err != nil {
+		return "", err
+	}
 	if err := refuseDuplicateFix(ctx, tx, task); err != nil {
 		return "", err
 	}
@@ -218,11 +262,15 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 	} else if !errors.Is(err, store.ErrNotFound) {
 		return "", err
 	}
-	task.FixLane = r.FixFor != ""
+	task.FixLane = false
 	if err := tx.CreateTask(ctx, task); err != nil {
 		return "", err
 	}
 	if r.FixFor != "" {
+		cause := model.CauseOfText("", task.Title+"\n"+task.Prompt)
+		if _, _, err := tx.EnterFixLane(ctx, task.ID, task.OwnerTask, cause, r.Force); err != nil {
+			return "", err
+		}
 		if err := linkFix(ctx, tx, r, task.ID); err != nil {
 			return "", err
 		}
@@ -308,29 +356,5 @@ func defaultPriority(pr int) model.Priority {
 
 func title(text string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
-	if r := []rune(line); len(r) > maxTitleRunes {
-		return string(r[:maxTitleRunes])
-	}
-	return line
-}
-
-// refuseDuplicateFix refuses a CI fix task of a base and checks that an open task of the project already fixes, so
-// a hand-queued and an auto-queued fix never both run (SCENARIOS GH-32).
-func refuseDuplicateFix(ctx context.Context, tx *store.Tx, task model.Task) error {
-	base, checks, ok := model.FixChecks(task.Title)
-	if !ok {
-		return nil
-	}
-	tasks, err := tx.ProjectTasks(ctx, task.Project)
-	if err != nil {
-		return err
-	}
-	for _, t := range tasks {
-		b, c, ok := model.FixChecks(t.Title)
-		if ok && b == base && slices.Equal(c, checks) && !t.State.Terminal() {
-			return invalidf("a fix of %s on %s is already queued as task %s; wait for it or cancel it first", strings.Join(checks, ", "),
-				base, t.ID)
-		}
-	}
-	return nil
+	return cutTitle(line)
 }

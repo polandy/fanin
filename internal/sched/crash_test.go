@@ -194,8 +194,7 @@ func (h *harness) guard(fn func(), set func(*fakeRuntime)) (crashed bool) {
 // crashRestart is the restart path after a crash: no further write, the same database file, a fresh scheduler.
 func (h *harness) crashRestart(set func(*fakeRuntime)) {
 	h.faults, h.storeOpts = nil, nil
-	h.cancel()
-	if err := <-h.done; err != nil && !injected(err) && !errors.Is(err, context.Canceled) {
+	if err := h.endLoop(); err != nil && !injected(err) && !errors.Is(err, context.Canceled) {
 		h.t.Errorf("Run after the crash = %v, want nil, the injected fault or the cancel", err)
 	}
 	h.cancel = nil
@@ -356,6 +355,10 @@ func TestCrashOrder(t *testing.T) {
 					continue
 				}
 				for _, mode := range replayModes {
+					// RP-39 covers a failed counter write; its fault replay only adds run time
+					if mode.name == "fault" && writes[n-1] == "BumpEventAttempt" {
+						continue
+					}
 					t.Run(fmt.Sprintf("%s_at_%d", mode.name, n), func(t *testing.T) {
 						d := runFaulted(t, seed, steps, mode.inject(n))
 						key := fmt.Sprintf("%d/%s/%d", seed, mode.name, n)

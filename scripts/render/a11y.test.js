@@ -184,3 +184,73 @@ test('UI-R14a focus, dialogs and names', async (t) => {
     });
   });
 });
+
+// SCENARIOS UI-R14a: the pipeline's tab order is the visual order and the focus ring is visible on every node.
+test('UI-R14a pipeline focus order and focus ring', async (t) => {
+  const daemon = await H.startDaemon({ snapshot: snapshotOf });
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); daemon.close(); });
+  const VIEW = { width: 1440, height: 900 };
+  const open = (fn, ctx = {}) => H.withPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: VIEW, ...ctx }, fn);
+
+  await t.test('Tab never moves left within a lane and never back to an earlier lane', async () => {
+    await open(async ({ page }) => {
+      const nodes = await page.evaluate(() => document.querySelectorAll('.node').length);
+      const seen = [];
+      for (let i = 0; i < 60; i++) {
+        await page.keyboard.press('Tab');
+        const at = await page.evaluate(() => {
+          const a = document.activeElement;
+          if (!a || !a.classList.contains('node')) return null;
+          const lanes = [...document.querySelectorAll('.lane')];
+          const lane = lanes.findIndex((l) => a.offsetTop >= l.offsetTop && a.offsetTop < l.offsetTop + l.offsetHeight);
+          return { id: a.dataset.id || a.dataset.foldId, lane, x: a.offsetLeft };
+        });
+        if (at && seen.some((x) => x.id === at.id)) break;
+        if (at) seen.push(at);
+      }
+      assert.strictEqual(seen.length, nodes, 'the walk reached every node: ' + JSON.stringify(seen));
+      for (const n of seen) assert.ok(n.lane >= 0, `${n.id} sits in a lane`);
+      for (let i = 1; i < seen.length; i++) {
+        const [p, c] = [seen[i - 1], seen[i]];
+        assert.ok(c.lane >= p.lane, `${p.id} -> ${c.id}: back to an earlier lane`);
+        if (c.lane === p.lane) assert.ok(c.x >= p.x, `${p.id} -> ${c.id}: left within a lane`);
+      }
+    });
+  });
+
+  await t.test('a keyboard-focused owner node shows a 2px solid outline at 4px and keeps its red ring', async () => {
+    await open(async ({ page }) => {
+      const ring = await page.locator('.node.stuck').first().evaluate((n) => getComputedStyle(n).boxShadow);
+      for (let i = 0; i < 60 && !(await page.evaluate(() => document.activeElement.matches('.node.stuck'))); i++) await page.keyboard.press('Tab');
+      const s = await page.evaluate(() => { const c = getComputedStyle(document.activeElement); return { w: c.outlineWidth, st: c.outlineStyle, off: c.outlineOffset, sh: c.boxShadow }; });
+      assert.deepStrictEqual([s.w, s.st, s.off], ['2px', 'solid', '4px']);
+      assert.strictEqual(s.sh, ring);
+      assert.notStrictEqual(ring, 'none');
+    });
+  });
+
+  for (const scheme of ['light', 'dark']) {
+    await t.test(`the outline has 3:1 contrast against the page in the ${scheme} scheme`, async () => {
+      await open(async ({ page }) => {
+        for (let i = 0; i < 60 && !(await page.evaluate(() => document.activeElement.matches('.node'))); i++) await page.keyboard.press('Tab');
+        const ratio = await page.evaluate(() => {
+          const rgb = (c) => c.match(/[\d.]+/g).map(Number);
+          const lum = ([r, g, b]) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+          const a = lum(rgb(getComputedStyle(document.activeElement).outlineColor));
+          const b = lum(rgb(getComputedStyle(document.body).backgroundColor));
+          return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        });
+        assert.ok(ratio >= 3, `${scheme}: outline contrast ${ratio.toFixed(2)}`);
+      }, { colorScheme: scheme });
+    });
+  }
+
+  await t.test('a mouse click shows no ring', async () => {
+    await open(async ({ page }) => {
+      await page.locator('.node[data-id="a-run"]').click();
+      await page.locator('.node[data-id="a-run"]').focus();
+      assert.strictEqual(await page.evaluate(() => document.querySelector('.node[data-id="a-run"]').matches(':focus-visible')), false);
+    });
+  });
+});

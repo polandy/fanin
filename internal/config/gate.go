@@ -6,6 +6,14 @@ type Hook struct {
 	Retry bool `yaml:"retry"`
 }
 
+// Intake is a project's intake block with the schema defaults applied.
+type Intake struct {
+	// MinTextChars is the shortest task text that draws no warning; 0 turns the length check off.
+	MinTextChars int `yaml:"min_text_chars"`
+	// Strict refuses a task with any finding instead of queueing it with warnings.
+	Strict bool `yaml:"strict"`
+}
+
 // Merge bounds the project's merge lock (SCENARIOS MG-2, MG-3) and sets when a green PR merges (MG-12).
 type Merge struct {
 	LockWait  Duration `yaml:"lock_wait"`
@@ -14,10 +22,17 @@ type Merge struct {
 	Policy string `yaml:"policy"`
 	// RetryAttempts bounds the retries of an expired pre-go or merge lease and of a store error in the merge (MG-22).
 	RetryAttempts int `yaml:"retry_attempts"`
+	// ConflictRuns bounds the fresh runs fanind starts for a merge the forge refuses as not mergeable; then the owner is asked.
+	ConflictRuns int `yaml:"conflict_runs"`
 	// AutoPaths are the globs a PR's changed files must all match to merge without the go under MergePolicyGo.
 	AutoPaths []string `yaml:"auto_paths,omitempty"`
 	// Trailers are "Key: Value" lines that end every squash commit body fanind writes (MG-6).
 	Trailers []string `yaml:"trailers,omitempty"`
+	// ReleaseBranches are head-branch globs of release PRs besides release-please's; they wait for the go (MG-13).
+	ReleaseBranches []string `yaml:"release_branches,omitempty"`
+	// ReleaseFreeze is ReleaseFreezeOff or ReleaseFreezeAuto: auto holds every other merge from the go on a release PR
+	// until it is merged or closed (MG-31).
+	ReleaseFreeze string `yaml:"release_freeze"`
 	// HeadOnlyChecks are check names that judge only the head commit, so only the next merge can turn them green; a
 	// base red on these alone holds no merge (MG-8).
 	HeadOnlyChecks []string `yaml:"head_only_checks,omitempty"`
@@ -29,6 +44,13 @@ type Gate struct {
 	Gitea  GiteaGate  `yaml:"gitea"`
 	// RequiredChecks are the check names every PR head must post; one that never starts ends the gate RED (GH-22).
 	RequiredChecks []string `yaml:"required_checks,omitempty"`
+	// ReviewParallel starts the review of a head with its gate turn instead of after green CI (GH-44).
+	ReviewParallel bool `yaml:"review_parallel"`
+	// OwnerPathsFile is the repo file, read from the base branch, listing the paths whose change needs the owner's go
+	// (QL-16).
+	OwnerPathsFile string `yaml:"owner_paths_file,omitempty"`
+	// NetworkOutage bounds how long the gate waits out a forge network outage before it asks the owner (GH-57).
+	NetworkOutage Duration `yaml:"network_outage"`
 }
 
 // GitHubGate are the pending-check limits of a GitHub gate (GH-7).
@@ -38,9 +60,14 @@ type GitHubGate struct {
 	// AdvisoryWait bounds how long a pending check outside RequiredChecks holds the gate.
 	AdvisoryWait Duration `yaml:"advisory_wait"`
 	// RequiredWait bounds how long a required check absent on the head holds the gate before it never started.
-	RequiredWait     Duration `yaml:"required_wait"`
-	MaxWaits         int      `yaml:"max_waits"`
-	MaxWatchFailures int      `yaml:"max_watch_failures"`
+	RequiredWait Duration `yaml:"required_wait"`
+	MaxWaits     int      `yaml:"max_waits"`
+	// StatusURL is the forge's public Statuspage components endpoint a forge CI outage polls (GH-56).
+	StatusURL string `yaml:"status_url"`
+	// StatusComponent is the component of StatusURL that says whether CI runs.
+	StatusComponent string `yaml:"status_component"`
+	// StatusInterval is how often a forge CI outage polls StatusURL.
+	StatusInterval Duration `yaml:"status_interval"`
 }
 
 // GiteaGate are the poll limits of a Gitea gate (GT-4).

@@ -153,6 +153,13 @@ func TestLoad(t *testing.T) {
 			t.Errorf("hook.retry = %v and beta %v, want false and the default true", got.Hook.Retry, beta.Hook.Retry)
 		}
 	})
+	t.Run("GH-48_gate_review_parallel_defaults_to_true_and_a_project_opts_out", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "gate:\n  review_parallel: false\n"}))
+		if got, _ := cfg.Project("alpha"); got.Gate.ReviewParallel || !beta.Gate.ReviewParallel {
+			t.Errorf("gate.review_parallel = %v and beta %v, want false and the default true", got.Gate.ReviewParallel,
+				beta.Gate.ReviewParallel)
+		}
+	})
 	t.Run("AW-17_verify_steps_and_timeout", func(t *testing.T) {
 		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML +
 			"verify:\n  - name: lint\n    run: make lint\n  - name: test\n    run: make test\n    heavy: true\n"}))
@@ -170,6 +177,20 @@ func TestLoad(t *testing.T) {
 		_, err := Load(writeTree(t, with(map[string]string{fileAlpha: alphaYAML + "verify:\n  - name: lint\n"})))
 		if !errors.Is(err, ErrInvalid) {
 			t.Fatalf("Load = %v, want ErrInvalid for a verify step without run", err)
+		}
+	})
+	t.Run("AW-38_max_tokens_per_run_follows_the_daemon_default_and_the_project", func(t *testing.T) {
+		yamls := map[string]string{
+			fileFanin: strings.Replace(faninYAML, "    fix_rounds_per_run: 4\n",
+				"    fix_rounds_per_run: 4\n    max_tokens_per_run: 40000000\n", 1),
+			fileAlpha: strings.Replace(alphaYAML, "budgets:\n", "budgets:\n  max_tokens_per_run: 7000000\n", 1),
+		}
+		cfg, _ := mustLoad(t, with(yamls))
+		got, _ := cfg.Project("alpha")
+		other, _ := cfg.Project("beta")
+		if got.Budgets.MaxTokensPerRun != 7_000_000 || other.Budgets.MaxTokensPerRun != 40_000_000 {
+			t.Errorf("max_tokens_per_run = %d for alpha and %d for beta, want 7000000 and 40000000",
+				got.Budgets.MaxTokensPerRun, other.Budgets.MaxTokensPerRun)
 		}
 	})
 	t.Run("ST-4_local_is_this_host", func(t *testing.T) {
@@ -208,9 +229,10 @@ func TestLoad(t *testing.T) {
 			t.Errorf("beta defaults = %+v", beta)
 		}
 		gh := GitHubGate{WatchTimeout: Duration(30 * time.Minute), Settle: Duration(20 * time.Second), AdvisoryWait: Duration(20 * time.Minute), RequiredWait: Duration(15 * time.Minute), MaxWaits: 12,
-			MaxWatchFailures: 6}
+			StatusURL: "https://www.githubstatus.com/api/v2/components.json", StatusComponent: "Actions",
+			StatusInterval: Duration(5 * time.Minute)}
 		gt := GiteaGate{PollInterval: Duration(time.Minute), NociAfterPolls: 5, MaxPolls: 40}
-		if diff := cmp.Diff(Gate{GitHub: gh, Gitea: gt}, beta.Gate); diff != "" {
+		if diff := cmp.Diff(Gate{GitHub: gh, Gitea: gt, ReviewParallel: true, NetworkOutage: Duration(2 * time.Hour)}, beta.Gate); diff != "" {
 			t.Errorf("gate (-want +got):\n%s", diff)
 		}
 		if beta.ReviewKind != ReviewKindClaude {
@@ -238,12 +260,23 @@ func TestLoadMergePolicyMG12(t *testing.T) {
 	alpha, _ := cfg.Project(projAlpha)
 	beta, _ := cfg.Project("beta")
 	want := Merge{LockWait: Duration(time.Hour), LockLease: Duration(10 * time.Minute), Policy: MergePolicyGo,
-		RetryAttempts: 3, AutoPaths: []string{"docs/", "**/*.md"}}
+		RetryAttempts: 3, ConflictRuns: 2, AutoPaths: []string{"docs/", "**/*.md"}, ReleaseFreeze: ReleaseFreezeOff}
 	if diff := cmp.Diff(want, alpha.Merge); diff != "" {
 		t.Errorf("alpha merge (-want +got):\n%s", diff)
 	}
 	if beta.Merge.Policy != MergePolicyAuto || len(beta.Merge.AutoPaths) != 0 {
 		t.Errorf("beta merge = %+v, want policy %s without auto_paths", beta.Merge, MergePolicyAuto)
+	}
+}
+
+// TestLoadReleaseFreezeMG31 covers SCENARIOS MG-31: merge.release_freeze defaults to off, a project sets auto.
+func TestLoadReleaseFreezeMG31(t *testing.T) {
+	cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "merge:\n  release_freeze: auto\n"}))
+	alpha, _ := cfg.Project(projAlpha)
+	beta, _ := cfg.Project("beta")
+	if alpha.Merge.ReleaseFreeze != ReleaseFreezeAuto || beta.Merge.ReleaseFreeze != ReleaseFreezeOff {
+		t.Errorf("release_freeze alpha %q beta %q, want %q and %q", alpha.Merge.ReleaseFreeze,
+			beta.Merge.ReleaseFreeze, ReleaseFreezeAuto, ReleaseFreezeOff)
 	}
 }
 
@@ -313,6 +346,9 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 			"ghp_abc123", 1)}, fileForges, []string{"/forges/github/token_env"}},
 		{"ST-4_local_in_hosts", map[string]string{fileHosts: hostsYAML + "  local:\n    address: x\n"}, fileHosts,
 			[]string{"/hosts"}},
+		{"ST-6_project_pinned_to_observe_host", map[string]string{fileHosts: hostsYAML + "    observe: true\n",
+			alpha: strings.Replace(alphaYAML, "host: local", "host: host-a", 1)}, alpha,
+			[]string{"/host", `"host-a"`, ruleHostObserve}},
 		{"ST-4_relative_path", map[string]string{alpha: strings.Replace(alphaYAML, "/path/to/alpha", "alpha", 1)},
 			alpha, []string{"/path"}},
 		{"SP-12_relative_worktree_dir", map[string]string{alpha: alphaYAML + "worktree_dir: trees\n"}, alpha,
@@ -342,12 +378,22 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 			[]string{"/post_merge_fail"}},
 		{"MG-10_bad_post_merge_hook_timeout", map[string]string{alpha: alphaYAML + "post_merge_hook_timeout: soon\n"},
 			alpha, []string{"/post_merge_hook_timeout"}},
+		{"GT-13_pre_go_host_without_check", map[string]string{alpha: alphaYAML + "pre_go_check_host: nixos-box\n"}, alpha,
+			[]string{"/pre_go_check_host", rulePreGoHost}},
+		{"GT-13_pre_go_timeout_without_check", map[string]string{alpha: alphaYAML + "pre_go_check_timeout: 5m\n"}, alpha,
+			[]string{"/pre_go_check_timeout", rulePreGoHost}},
+		{"GT-13_bad_pre_go_timeout", map[string]string{alpha: alphaYAML + "pre_go_check: x\npre_go_check_timeout: soon\n"},
+			alpha, []string{"/pre_go_check_timeout"}},
 		{"RP-26_hook_retry_not_a_bool", map[string]string{alpha: alphaYAML + "hook:\n  retry: maybe\n"}, alpha,
 			[]string{"/hook/retry"}},
 		{"MG-12_unknown_merge_policy", map[string]string{alpha: alphaYAML + "merge:\n  policy: later\n"}, alpha,
 			[]string{"/merge/policy"}},
 		{"MG-12_auto_path_outside_the_repo", map[string]string{alpha: alphaYAML + "merge:\n  auto_paths: [../x]\n"},
 			alpha, []string{"/merge/auto_paths/0", `"../x"`, ruleGlob}},
+		{"MG-13_release_branch_bad_glob", map[string]string{alpha: alphaYAML + "merge:\n  release_branches: [\"rel/[\"]\n"},
+			alpha, []string{"/merge/release_branches/0", ruleGlob}},
+		{"MG-31_unknown_release_freeze", map[string]string{alpha: alphaYAML + "merge:\n  release_freeze: always\n"},
+			alpha, []string{"/merge/release_freeze"}},
 		{"MG-12_auto_path_bad_glob", map[string]string{alpha: alphaYAML + "merge:\n  auto_paths: [\"docs/[\"]\n"},
 			alpha, []string{"/merge/auto_paths/0", ruleGlob}},
 		{"MG-6_merge_trailer_without_a_key", map[string]string{alpha: alphaYAML + "merge:\n  trailers: [\"no colon\"]\n"},
@@ -468,6 +514,42 @@ func TestRequiredChecks(t *testing.T) {
 		dir := writeTree(t, with(map[string]string{fileAlpha: alphaYAML + "gate:\n  required_checks: [\"\"]\n"}))
 		if _, err := Load(dir); err == nil {
 			t.Fatal("Load = nil error, want the empty required check refused")
+		}
+	})
+}
+
+// TestOwnerPathsFile covers SCENARIOS QL-16: a project names its repo's owner-path list; an absolute path or one
+// leaving the repo is refused.
+func TestOwnerPathsFile(t *testing.T) {
+	t.Run("QL-16_the_project_names_the_list", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "gate:\n  owner_paths_file: .fanin/owner-paths\n"}))
+		alpha, _ := cfg.Project("alpha")
+		beta, _ := cfg.Project("beta")
+		if alpha.Gate.OwnerPathsFile != ".fanin/owner-paths" || beta.Gate.OwnerPathsFile != "" {
+			t.Errorf("owner_paths_file = %q and %q, want .fanin/owner-paths and none", alpha.Gate.OwnerPathsFile,
+				beta.Gate.OwnerPathsFile)
+		}
+	})
+	for _, bad := range []string{"/etc/owner-paths", "../owner-paths", "a/../../b", "\"\""} {
+		t.Run("QL-16_refuses_"+bad, func(t *testing.T) {
+			dir := writeTree(t, with(map[string]string{fileAlpha: alphaYAML + "gate:\n  owner_paths_file: " + bad + "\n"}))
+			if _, err := Load(dir); !errors.Is(err, ErrInvalid) {
+				t.Fatalf("Load = %v, want ErrInvalid", err)
+			}
+		})
+	}
+}
+
+// TestLoadObserveHost covers SCENARIOS ST-6: an observe-only host loads and is flagged; a project may not use it.
+func TestLoadObserveHost(t *testing.T) {
+	t.Run("ST-6_observe_host_loads_flagged", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(map[string]string{fileHosts: hostsYAML + "  orch:\n    address: orch.example.com\n    observe: true\n"}))
+		if h := cfg.Hosts["orch"]; !h.Observe || h.Address != "orch.example.com" {
+			t.Errorf("orch = %+v, want observe with its address", h)
+		}
+		cfg, _ = mustLoad(t, baseTree())
+		if cfg.Hosts["host-a"].Observe {
+			t.Errorf("host-a observes without the key")
 		}
 	})
 }

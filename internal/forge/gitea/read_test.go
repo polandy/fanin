@@ -12,6 +12,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/forge/gitea"
 )
 
 func TestPR(t *testing.T) {
@@ -394,6 +395,40 @@ func TestCommits(t *testing.T) {
 		f.on("GET /api/v1/repos/acme/widget/pulls/42/commits", raw(http.StatusOK, `[{"commit":`))
 		if _, err := f.client(t).Commits(context.Background(), repo, number); !errors.Is(err, forge.ErrUnreadable) {
 			t.Errorf("Commits = %v, want ErrUnreadable", err)
+		}
+	})
+}
+
+var _ forge.FileReader = (*gitea.Client)(nil)
+
+func TestFile(t *testing.T) {
+	const rawPath = "GET /api/v1/repos/acme/widget/raw/.fanin/owner-paths"
+	t.Run("QL-16_reads_the_file_at_the_ref", func(t *testing.T) {
+		f := newFake(t)
+		f.on(rawPath, func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Query().Get("ref") != "main" {
+				http.Error(w, "wrong ref", http.StatusBadRequest)
+				return
+			}
+			_, _ = w.Write([]byte("internal/gate/\n"))
+		})
+		got, err := f.client(t).File(context.Background(), repo, "main", ".fanin/owner-paths")
+		if err != nil || string(got) != "internal/gate/\n" {
+			t.Errorf("File = %q, %v", got, err)
+		}
+	})
+	t.Run("QL-16_a_missing_file_is_ErrNotFound", func(t *testing.T) {
+		f := newFake(t)
+		f.on(rawPath, raw(http.StatusNotFound, "not found"))
+		if _, err := f.client(t).File(context.Background(), repo, "main", ".fanin/owner-paths"); !errors.Is(err, forge.ErrNotFound) {
+			t.Errorf("err = %v, want ErrNotFound", err)
+		}
+	})
+	t.Run("QL-16_a_server_error_is_ErrNetwork", func(t *testing.T) {
+		f := newFake(t)
+		f.on(rawPath, raw(http.StatusServiceUnavailable, "down"))
+		if _, err := f.client(t).File(context.Background(), repo, "main", ".fanin/owner-paths"); !errors.Is(err, forge.ErrNetwork) {
+			t.Errorf("err = %v, want ErrNetwork", err)
 		}
 	})
 }

@@ -50,7 +50,7 @@ the user-facing reference in [`docs/user/configuration.md`](../../user/configura
    and `TimeoutStopSec=45min`: the longest activity is a review (30m default), `drain_timeout` adds margin, and 5m
    remain for the cut and the exit. `config.StopTimeout` mirrors the unit and a test reads the unit file (RP-19).
 
-## Self-deploy trigger (`internal/selfdeploy`, SCENARIOS DP-8 to DP-12)
+## Self-deploy trigger (`internal/selfdeploy`, SCENARIOS DP-8 to DP-12, DP-16)
 
 With `self_deploy` set, fanind deploys merges of that project onto itself; without it nothing runs. Before it
 existed every restart waited for someone to run the deploy: over 101 code merges from 2026-12-04 to 12-06 the
@@ -62,6 +62,8 @@ log alone, so a trigger lost to a crash or a restart fires on the next start (DP
 - A `merged` event newer than the last `deploy_started` (or a failure older than `retry_after`, default 20m) is
   owed a deploy. A live project lock or a task in `post_merge` holds the trigger back and records
   `deploy_waiting` with `reason` `merge` or `post_merge` (DP-9); a drain the operator started triggers nothing.
+  The drain's wait also names a live run of a pending merged task (`activity`, DP-16): `Phases.Undeployed`, read from
+  the record's `pending` list and the store; an unreadable record is a tick error.
 - Otherwise it records `deploy_started` (`reason`: the last wait class, `retry` or `none`; `waited_s` since the
   first merge it covers; `merges`; `from`, the running commit) and runs `self_deploy.command` through `sh -c` in the
   state directory with `FANIN_STATE_DIR` set. The command must detach (the deploy restarts fanind and its cgroup);

@@ -1,8 +1,11 @@
-import { PHONE_MAX_W, SPLIT_MIN_W, Pipeline, queuedWhy, stateColor, stateLabel } from './pipeline.js';
-import { foldSet, milestoneChip, pipeSub, prsFull, prsText, slotsLabel, whyText } from './pipeline-view.js';
+import { actionProjectMenu } from './actions.js';
+import { PHONE_MAX_W, SPLIT_MIN_W, Pipeline, queuedWhy, stateColor, stateLabel, whyText } from './pipeline.js';
+import { foldSet, milestoneChip, pipeSub, prsFull, prsText, slotsLabel } from './pipeline-view.js';
 import { pipeSel, pipeSelect, setPipeTasks } from './pipeline-drawer.js';
 import { reviewOpenAt } from './pipeline-review.js';
+import { pauseText } from './times.js';
 import { el, newestQuestion, render, snap } from './app.js';
+import { vfChip } from './verify.js';
 // The pipeline view on a phone (docs/dev/mockups/pipeline/concept.md "Mobile"): one collapsible card per project
 // instead of the graph. A row opens the same detail as a bottom sheet (pipeline-drawer.js).
 
@@ -74,7 +77,7 @@ function phoneRow(t, byId, pos) {
   if (t.id === pipeSel) cls.push('sel');
   const color = 'var(--s-' + stateColor(ps) + ')';
   return el('div', { class: cls.join(' '), 'data-id': t.id, style: '--dc:' + color },
-    el('span', { class: 'rail' }, el('i', { class: t.state === 'running' || t.state === 'post_merge' ? 'live' : '' })),
+    el('span', { class: 'rail' }, el('i', { class: t.state === 'running' || t.state === 'post_merge' ? 'run' : '' })),
     el('span', { class: 'mb' },
       el('span', { class: 'mt' }, t.title || t.id),
       el('span', { class: 'ms' },
@@ -130,7 +133,7 @@ function phoneBanners(project, info) {
     out.push(el('div', { class: 'mbanner lock' + (l.stale ? ' stale' : '') }, 'merge lock held by ' + l.holder + (l.stale ? ' (stale)' : '')));
   }
   if (info.paused) {
-    out.push(el('div', { class: 'mbanner paused' }, el('span', {}, 'paused'),
+    out.push(el('div', { class: 'mbanner paused' }, el('span', {}, pauseText(info)),
       el('button', { type: 'button', onclick: open('paused:' + project) }, 'Open')));
   }
   return out;
@@ -158,7 +161,7 @@ function phoneCard(project, ctx) {
     slotsLabel(info, 'slotlbl'), prsLabel(info), el('span', { class: 'chev' + (isOpen ? ' open' : '') }, '›')), sum);
   const card = el('section', { class: 'card mproj' + (isOpen ? ' open' : ''), 'data-project': project }, head);
   if (!isOpen) return card;
-  card.append(...phoneBanners(project, info));
+  card.append(...phoneBanners(project, info), el('div', { class: 'acts mproj-acts' }, actionProjectMenu(project, !!info.paused), vfChip(project, 'chip')));
   const showQueued = phoneQueuedOpen.has(project);
   const showBacklog = phoneBacklogOpen.has(project);
   const shown = (t) => phoneBucket(t, byId) === 'backlog' ? showBacklog : showQueued || phoneBucket(t, byId) !== 'queued';
@@ -198,9 +201,11 @@ export function renderPipelinePhone() {
     return c.you * 100 + c.stuck * 10 + c.running + c.gate;
   };
   const projects = L.lanes.map((l) => l.project).sort((a, b) => weight(b) - weight(a));
-  if (projects.length === 0) return [el('p', { class: 'muted' }, 'Nothing is in the pipeline. No project has an open task; add one with fanin task add.')];
+  const idleLine = L.idle.length ? el('p', { class: 'idle-line' }, 'Idle: ' + L.idle.join(', ')) : null;
+  if (projects.length === 0) return [el('p', { class: 'muted' }, 'Nothing is in the pipeline. No project has an open task; add one with fanin task add.'), ...(idleLine ? [idleLine] : [])];
   if (phoneInitial) { phoneInitial = false; phoneOpen.add(projects[0]); }
-  return [el('div', { class: 'mlist' }, projects.map((p) => phoneCard(p, { byId: L.byId, open, board: boards.get(p) })))];
+  const list = el('div', { class: 'mlist' }, projects.map((p) => phoneCard(p, { byId: L.byId, open, board: boards.get(p) })));
+  return idleLine ? [list, idleLine] : [list];
 }
 
 // A resize across the breakpoint swaps the layout; the sheet or graph state is rebuilt from the snapshot.

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/polandy/fanin/internal/api/client"
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
@@ -124,6 +125,73 @@ func TestDecisionRoutes(t *testing.T) {
 	})
 }
 
+// unknownDecision is an ID no decision has.
+const unknownDecision = "no-such-decision"
+
+// TestConfirmDecisionsRoute covers SCENARIOS OA-56: POST /api/v1/decisions/confirm with the ids the owner saw.
+func TestConfirmDecisionsRoute(t *testing.T) {
+	ctx := context.Background()
+	t.Run("OA-56_a_mixed_batch_answers_200_with_one_result_per_id", func(t *testing.T) {
+		c, _, id := newDecisionServer(t, nil)
+		if _, err := c.ConfirmDecision(ctx, unknownDecision); err == nil {
+			t.Fatal("unknown id confirmed")
+		}
+		res, err := c.ConfirmDecisions(ctx, []string{id, unknownDecision, id})
+		if err != nil {
+			t.Fatalf("ConfirmDecisions: %v", err)
+		}
+		want := []wire.DecisionResult{
+			{ID: id, Status: wire.DecisionConfirmed},
+			{ID: unknownDecision, Status: wire.DecisionNotFound},
+			{ID: id, Status: wire.DecisionResolved},
+		}
+		if diff := cmp.Diff(want, stripDetail(res.Results)); diff != "" {
+			t.Errorf("results mismatch (-want +got):\n%s", diff)
+		}
+		if res.Confirmed != 1 || res.Resolved != 1 || res.NotFound != 1 || res.Failed != 0 {
+			t.Errorf("counts = %+v, want 1 confirmed, 1 resolved, 1 not found, 0 failed", res)
+		}
+		if open, err := c.Decisions(ctx, true); err != nil || len(open.Decisions) != 0 {
+			t.Errorf("open decisions = %+v, %v; want none", open.Decisions, err)
+		}
+	})
+	t.Run("OA-56_an_empty_or_malformed_body_is_400", func(t *testing.T) {
+		c, base, _ := newDecisionServer(t, nil)
+		if _, err := c.ConfirmDecisions(ctx, nil); err == nil || !strings.Contains(err.Error(), "400") {
+			t.Errorf("empty ids = %v, want 400", err)
+		}
+		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/v1/decisions/confirm", strings.NewReader("{"))
+		req.Header.Set("Authorization", "Bearer "+ownerToken)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = resp.Body.Close() })
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("malformed body status = %d, want 400", resp.StatusCode)
+		}
+	})
+	t.Run("OA-56_the_batch_needs_the_owner_token", func(t *testing.T) {
+		_, base, id := newDecisionServer(t, nil)
+		resp, err := http.Post(base+"/api/v1/decisions/confirm", "application/json", strings.NewReader(`{"ids":["`+id+`"]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = resp.Body.Close() })
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Errorf("status without a token = %d, want 401", resp.StatusCode)
+		}
+	})
+}
+
+func stripDetail(rs []wire.DecisionResult) []wire.DecisionResult {
+	out := make([]wire.DecisionResult, len(rs))
+	for i, r := range rs {
+		out[i] = wire.DecisionResult{ID: r.ID, Status: r.Status}
+	}
+	return out
+}
+
 // TestDecideRoute covers SCENARIOS OA-40, OA-41: POST /api/v1/runs/{id}/decide with the run token.
 func TestDecideRoute(t *testing.T) {
 	ctx := context.Background()
@@ -171,5 +239,21 @@ func TestDecideRoute(t *testing.T) {
 		}
 		_, err = c.Decide(ctx, in)
 		wantWorkerError(t, err, http.StatusInternalServerError, wire.CodeInternal)
+	})
+}
+
+// TestWebShipsAcceptAll checks the embedded web tree carries the Accept all action (SCENARIOS OA-57); the browser
+// test is scripts/render/accept-all.test.js.
+func TestWebShipsAcceptAll(t *testing.T) {
+	t.Run("OA-57_the_embedded_actions_post_the_shown_ids_to_the_batch_route", func(t *testing.T) {
+		b, err := webFS.ReadFile("web/actions.js")
+		if err != nil {
+			t.Fatalf("read embedded web/actions.js: %v", err)
+		}
+		for _, want := range []string{"Accept all (", "'/decisions/confirm'", "{ ids }"} {
+			if !strings.Contains(string(b), want) {
+				t.Errorf("embedded web/actions.js lacks %q", want)
+			}
+		}
 	})
 }

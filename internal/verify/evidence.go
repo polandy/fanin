@@ -8,11 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/polandy/fanin/internal/model"
 )
 
 // The files the run writes in its evidence directory next to the evidence itself.
@@ -25,17 +28,20 @@ const (
 	PidsFile = "pids.txt"
 )
 
+// reservedFiles are fanin's own files; a manifest may list them, they are skipped.
+var reservedFiles = []string{VerdictFile, ManifestFile, PidsFile}
+
 // Verdict is the outcome of a verify run.
-type Verdict string
+type Verdict = model.VerifyVerdict
 
 // The verdicts a run reports.
 const (
 	// VerdictPass is a head that works.
-	VerdictPass Verdict = "pass"
+	VerdictPass = model.VerifyPass
 	// VerdictFail is a head that is broken, or a run that timed out.
-	VerdictFail Verdict = "fail"
+	VerdictFail = model.VerifyFail
 	// VerdictSkillBroken is a skill that failed, not the head.
-	VerdictSkillBroken Verdict = "skill_broken"
+	VerdictSkillBroken = model.VerifySkillBroken
 )
 
 // Kind is what an evidence file shows.
@@ -58,8 +64,9 @@ type EvidenceFile struct {
 }
 
 type verdictDoc struct {
-	Verdict Verdict  `json:"verdict"`
-	Reasons []string `json:"reasons"`
+	Verdict  Verdict               `json:"verdict"`
+	Reasons  []string              `json:"reasons"`
+	Features []model.FeatureResult `json:"features,omitempty"`
 }
 
 type manifestDoc struct {
@@ -84,8 +91,9 @@ func unreadable(dir, name string, cause error, fix string) error {
 	return fmt.Errorf("%w: %s: %w; %s", ErrUnreadable, filepath.Join(dir, name), cause, fix)
 }
 
-// readVerdict parses verify.json; a verdict other than pass needs at least one reason.
-func readVerdict(dir string) (verdictDoc, error) {
+// readVerdict parses verify.json; a verdict other than pass needs at least one reason. Each feature result must name
+// a feature in selected, once, and the run verdict must agree with the results (VU-1 to VU-3).
+func readVerdict(dir string, selected []string) (verdictDoc, error) {
 	data, err := os.ReadFile(filepath.Join(dir, VerdictFile))
 	if err != nil {
 		return verdictDoc{}, unreadable(dir, VerdictFile, err, "the skill must write it before it ends")
@@ -102,12 +110,47 @@ func readVerdict(dir string) (verdictDoc, error) {
 		return verdictDoc{}, unreadable(dir, VerdictFile, fmt.Errorf("verdict %q has no reasons", d.Verdict),
 			"name why the head failed or the skill broke")
 	}
+	if err := checkFeatures(d, selected); err != nil {
+		return verdictDoc{}, unreadable(dir, VerdictFile, err,
+			`list each selected feature once as {"name","verdict":"pass|fail|skipped","reasons"}; a pass has no failed feature, a fail has one`)
+	}
 	return d, nil
 }
 
+// checkFeatures validates the per-feature results of d against the selected features and the run verdict.
+func checkFeatures(d verdictDoc, selected []string) error {
+	seen := map[string]bool{}
+	failed := 0
+	for _, f := range d.Features {
+		switch {
+		case !slices.Contains(selected, f.Name):
+			return fmt.Errorf("feature %q was not selected, want one of %v", f.Name, selected)
+		case seen[f.Name]:
+			return fmt.Errorf("feature %q listed twice", f.Name)
+		case !f.Verdict.Valid():
+			return fmt.Errorf("feature %q has verdict %q", f.Name, f.Verdict)
+		case f.Verdict == model.FeatureFail && len(f.Reasons) == 0:
+			return fmt.Errorf("feature %q failed without a reason", f.Name)
+		}
+		seen[f.Name] = true
+		if f.Verdict == model.FeatureFail {
+			failed++
+		}
+	}
+	switch {
+	case len(d.Features) == 0:
+	case d.Verdict == VerdictPass && failed > 0:
+		return fmt.Errorf("verdict pass, but %d feature(s) failed", failed)
+	case d.Verdict == VerdictFail && failed == 0:
+		return errors.New("verdict fail, but no feature failed")
+	}
+	return nil
+}
+
 // readManifest parses evidence.json and checks every listed file against its size and hash. The manifest must be for
-// head, name only features in allowed (when it has any), and a passing run must list evidence.
-func readManifest(dir, head string, allowed []string, verdict Verdict) (files []EvidenceFile, err error) {
+// head, name only features in allowed (when it has any), and a passing run must list evidence. Entries naming fanin's own
+// files are skipped and logged at debug.
+func readManifest(log *slog.Logger, dir, head string, allowed []string, verdict Verdict) (files []EvidenceFile, err error) {
 	data, err := os.ReadFile(filepath.Join(dir, ManifestFile))
 	if err != nil {
 		return nil, unreadable(dir, ManifestFile, err, "the skill must write it last")
@@ -120,16 +163,18 @@ func readManifest(dir, head string, allowed []string, verdict Verdict) (files []
 		return nil, unreadable(dir, ManifestFile, fmt.Errorf("head %q, run is for %q", m.Head, head),
 			"write the head the run was given")
 	}
-	if verdict == VerdictPass && len(m.Files) == 0 {
-		return nil, unreadable(dir, ManifestFile, errors.New("a pass lists no evidence"), "save and list evidence of the run")
-	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, unreadable(dir, ManifestFile, err, "check the evidence directory")
 	}
 	defer func() { err = errors.Join(err, root.Close()) }()
 	seen := map[string]bool{}
+	files = make([]EvidenceFile, 0, len(m.Files))
 	for _, f := range m.Files {
+		if slices.Contains(reservedFiles, f.Name) {
+			log.Debug("verify: manifest lists a fanin file, skipped", "file", f.Name, "dir", dir)
+			continue
+		}
 		if err := checkFile(root, f, allowed); err != nil {
 			return nil, unreadable(dir, ManifestFile, err, "list only files the run saved, with their real size and hash")
 		}
@@ -137,14 +182,18 @@ func readManifest(dir, head string, allowed []string, verdict Verdict) (files []
 			return nil, unreadable(dir, ManifestFile, fmt.Errorf("file %q listed twice", f.Name), "list each file once")
 		}
 		seen[f.Name] = true
+		files = append(files, f)
 	}
-	return m.Files, nil
+	if verdict == VerdictPass && len(files) == 0 {
+		return nil, unreadable(dir, ManifestFile, errors.New("a pass lists no evidence"), "save and list evidence of the run")
+	}
+	return files, nil
 }
 
 func checkFile(root *os.Root, f EvidenceFile, allowed []string) error {
 	switch {
-	case !filepath.IsLocal(f.Name) || slices.Contains([]string{VerdictFile, ManifestFile, PidsFile}, f.Name):
-		return fmt.Errorf("file name %q is not a path inside the evidence directory", f.Name)
+	case !filepath.IsLocal(f.Name):
+		return fmt.Errorf("file name %q is outside the evidence directory; list a path below it", f.Name)
 	case f.Kind != KindScreenshot && f.Kind != KindTerminal && f.Kind != KindSideEffect:
 		return fmt.Errorf("file %q has kind %q, want screenshot, terminal or side-effect", f.Name, f.Kind)
 	case f.Feature == "" || (len(allowed) > 0 && !slices.Contains(allowed, f.Feature)):

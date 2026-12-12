@@ -42,7 +42,8 @@ func readBlockers(_ context.Context, row *sql.Row, project string, pr int) ([]mo
 }
 
 // SaveBlockers stores the ledger and progress of one review round of parent's PR and queues a PR task for each
-// follow-up blocker of the round, in this transaction; it returns the new task IDs (see SCENARIOS OC-25, OC-28).
+// follow-up blocker of the round, in this transaction, as an owner task that spawns with its own prompt; it returns
+// the new task IDs (see SCENARIOS OC-25, OC-28, OC-45).
 func (t *Tx) SaveBlockers(ctx context.Context, parent model.Task, pr int, blockers, followUps []model.Blocker,
 	prog model.BlockerProgress) ([]model.TaskID, error) {
 	raw, err := json.Marshal(blockers)
@@ -59,7 +60,7 @@ func (t *Tx) SaveBlockers(ctx context.Context, parent model.Task, pr int, blocke
 		text := fmt.Sprintf("%s\n\nRaised by the review of PR #%d (task %s) as blocker %s.\nEvidence: %s\nAcceptance: %s",
 			title, pr, parent.ID, b.ID, b.Evidence, b.Acceptance)
 		if err := t.CreateTask(ctx, model.Task{ID: id, Project: parent.Project, Shape: model.ShapePR, Title: title,
-			Prompt: text}); err != nil {
+			Prompt: text, OwnerTask: true}); err != nil {
 			return nil, err
 		}
 		ids = append(ids, id)

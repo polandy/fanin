@@ -13,6 +13,24 @@ import (
 	"github.com/polandy/fanin/internal/prompt"
 )
 
+// stepLog is a failed CI log of job TestX whose one failing step prints line.
+func stepLog(step, line string) string {
+	return "TestX\t" + step + "\t2026-12-07T09:00:00Z " + line + "\n"
+}
+
+// formatLog and psalmLog are two unrelated failures of the one job TestX.
+var (
+	formatLog = stepLog("PHP CS Fixer", "##[error]Process completed with exit code 8.")
+	psalmLog  = stepLog("Psalm", "ERROR: DeprecatedMethod - tests/FooTest.php:12:5 - bar() is deprecated")
+)
+
+// setLog changes the failed CI log the next gate read sees.
+func (f *fakeFailLog) setLog(log string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.log = log
+}
+
 // causePR is a red PR on a new head whose one failed check is check.
 func causePR(check string, n int) forge.PR {
 	pr := headed(redPR(), fmt.Sprintf("head%d", n))
@@ -93,6 +111,43 @@ func TestRedCauseBreaker(t *testing.T) {
 		r.report(run, donePR)
 		r.until(r.taskIn("a1", model.TaskNeedsOwner))
 		if diff := cmp.Diff([]string{BreakerPausedDetail + "TestX"}, r.events("a1", model.EventBreakerOpened)); diff != "" {
+			t.Errorf("breaker_opened (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("GH-33_two_failing_steps_of_one_job_are_two_causes_and_trip_no_breaker", func(t *testing.T) {
+		r, _ := failuresRig(t, modelOpus, formatLog)
+		run := r.startPR("a1", "")
+		r.causeRound(run, 1, "TestX")
+		r.failLog.(*fakeFailLog).setLog(psalmLog)
+		r.causeRound(run, 2, "TestX")
+		if got := r.events("a1", model.EventBreakerOpened); len(got) != 0 {
+			t.Errorf("breaker_opened = %v, want none", got)
+		}
+		want := []string{string(prompt.NudgeFix), string(prompt.NudgeFix)}
+		if diff := cmp.Diff(want, r.events("a1", model.EventWorkerNudged)); diff != "" {
+			t.Errorf("nudges (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("GH-33_the_same_step_and_error_on_two_heads_opens_the_breaker_and_the_question_names_them", func(t *testing.T) {
+		r, _ := failuresRig(t, modelOpus, psalmLog)
+		q := r.repeatedRed(r.startPR("a1", ""), true)
+		const key = "TestX / Psalm: ERROR: DeprecatedMethod - tests/FooTest.php:12:5 - bar() is deprecated"
+		want := []string{BreakerDiagnosisDetail + key, BreakerPausedDetail + key}
+		if diff := cmp.Diff(want, r.events("a1", model.EventBreakerOpened)); diff != "" {
+			t.Errorf("breaker_opened (-want +got):\n%s", diff)
+		}
+		if !strings.Contains(q.Question, key) {
+			t.Errorf("question = %q, want the step and error %q", q.Question, key)
+		}
+	})
+
+	t.Run("GH-33_a_log_without_the_job_keeps_the_check_name_key", func(t *testing.T) {
+		r, _ := failuresRig(t, modelOpus, usageLog)
+		r.toOwner(r.startPR("a1", ""), true)
+		want := []string{BreakerDiagnosisDetail + "TestX", BreakerPausedDetail + "TestX"}
+		if diff := cmp.Diff(want, r.events("a1", model.EventBreakerOpened)); diff != "" {
 			t.Errorf("breaker_opened (-want +got):\n%s", diff)
 		}
 	})

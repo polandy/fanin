@@ -6,6 +6,9 @@ import "time"
 // StatusOK is the status of a healthy fanind.
 const StatusOK = "ok"
 
+// StatusDegraded is the status of a fanind that runs but reports problems, such as a database over its budget.
+const StatusDegraded = "degraded"
+
 // StatusUnchanged is the answer to a worker report identical to the run's last recorded result (SCENARIOS WD-18).
 const StatusUnchanged = "unchanged"
 
@@ -43,44 +46,33 @@ type ErrorBody struct {
 
 // WebhookResult is the answer of POST /api/v1/webhooks/{name}.
 type WebhookResult struct {
-	// Outcome is queued, duplicate, ignored or deploying.
+	// Outcome is queued, duplicate, ignored, deploying or head_seen.
 	Outcome string `json:"outcome"`
 	// Task is the queued or already queued task.
 	Task string `json:"task,omitempty"`
 }
 
-// Health is the answer of GET /api/v1/health.
-type Health struct {
-	Status string `json:"status"`
-	// Version is the build version of the running fanind.
-	Version string `json:"version"`
-	// Commit is the commit fanind was built from.
-	Commit string `json:"commit"`
-	// ForgeTokens says per forge, by name, whether its token_env is set; the value never leaves the daemon.
-	ForgeTokens []ForgeToken `json:"forge_tokens,omitempty"`
-}
-
-// ForgeToken is whether the daemon holds the token of one forge.
-type ForgeToken struct {
-	Forge string `json:"forge"`
-	// Env is the variable token_env names.
-	Env string `json:"env"`
-	// Set is true when that variable is non-empty in the daemon's environment.
-	Set bool `json:"set"`
+// IntakeWarning is one thin-task finding: a stable code and a message that names the fix (SCENARIOS IN-14).
+type IntakeWarning struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
 }
 
 // Task is one task of a project.
 type Task struct {
-	ID        string `json:"id"`
-	Project   string `json:"project"`
-	Title     string `json:"title"`
+	ID      string `json:"id"`
+	Project string `json:"project"`
+	Title   string `json:"title"`
+	// Prompt is the task text; the snapshot leaves it empty, GET /api/v1/tasks/{id} carries it.
 	Prompt    string `json:"prompt"`
 	Shape     string `json:"shape"`
 	State     string `json:"state"`
 	OwnerTask bool   `json:"owner_task"`
-	// Priority is high or normal (SCENARIOS CH-6).
-	Priority string   `json:"priority"`
-	After    []string `json:"after"`
+	// Priority is high, normal or low (SCENARIOS CH-6, CH-42).
+	Priority string `json:"priority"`
+	// Rank orders the tasks of a project within a priority; lower starts first (SCENARIOS CH-42).
+	Rank  int64    `json:"rank"`
+	After []string `json:"after"`
 	// AfterError marks After as the raw waits because their superseded_by chains could not be resolved; empty when
 	// they resolved (SCENARIOS CH-17).
 	AfterError string `json:"after_error,omitempty"`
@@ -92,12 +84,18 @@ type Task struct {
 	Upgrade   bool     `json:"upgrade,omitempty"`
 	// FixLane marks a task of the fix lane (SCENARIOS CH-8).
 	FixLane bool `json:"fix_lane,omitempty"`
+	// FixLaneSeq is the task's place in the fix lane's queue; 0 outside the lane (SCENARIOS CH-21).
+	FixLaneSeq int64 `json:"fix_lane_seq,omitempty"`
+	// DuplicateOf names the open lane task whose cause this queued task shares; it stays out of the lane (CH-39).
+	DuplicateOf string `json:"duplicate_of,omitempty"`
 	// Milestone is the milestone the task belongs to and Size its size class; empty when unset (SCENARIOS MS-4).
 	Milestone string `json:"milestone,omitempty"`
 	Size      string `json:"size,omitempty"`
 	Worker    string `json:"worker,omitempty"`
 	// AllowedPaths is the task's file scope; empty means none.
 	AllowedPaths []string `json:"allowed_paths,omitempty"`
+	// Warnings are the thin-task findings intake recorded for the task (SCENARIOS IN-14).
+	Warnings []IntakeWarning `json:"warnings,omitempty"`
 	// Branch and PR are the pushed branch and open PR the task continues; empty and 0 when it starts afresh.
 	Branch string `json:"branch,omitempty"`
 	PR     int    `json:"pr,omitempty"`
@@ -105,16 +103,24 @@ type Task struct {
 	Revision  int64     `json:"revision"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// StateSince is when the task entered its current state; a write that keeps the state leaves it (SCENARIOS OB-37).
+	StateSince time.Time `json:"state_since"`
 	// GateVerdict is the task's latest gate verdict; nil when the gate has not answered (SCENARIOS UI-11).
 	GateVerdict *GateVerdict `json:"gate_verdict,omitempty"`
 	// PRURL links the verdict's PR on its forge; empty when the forge has no base URL.
 	PRURL string `json:"pr_url,omitempty"`
+	// ResultURL is the route that serves the task's result file; empty when the task has none (SCENARIOS AF-1).
+	ResultURL string `json:"result_url,omitempty"`
+	// Attachments are the files a PR run reported, served read-only (SCENARIOS AF-5).
+	Attachments []Attachment `json:"attachments,omitempty"`
 	// Waiting is why a queued task does not start; nil when nothing holds it back (SCENARIOS UI-R15).
 	Waiting *Waiting `json:"waiting,omitempty"`
 	// Stage is the pipeline stage of the task (SCENARIOS UI-R13).
 	Stage string `json:"stage"`
 	// Attention says why the task needs the owner or is stuck; nil when it moves on its own (SCENARIOS UI-R13).
 	Attention *Attention `json:"attention,omitempty"`
+	// Editable marks a queued or backlog task without a run: PATCH /api/v1/tasks/{id} may change it (SCENARIOS IN-7).
+	Editable bool `json:"editable,omitempty"`
 }
 
 // VerdictUnparsed is the state of a gate verdict whose stored detail could not be read; its summary is the raw
@@ -132,6 +138,8 @@ type GateVerdict struct {
 	PR      int    `json:"pr"`
 	Head    string `json:"head,omitempty"`
 	Summary string `json:"summary"`
+	// Reason is the gate reason of a red verdict, empty for an older one.
+	Reason string `json:"reason,omitempty"`
 	// Reviewer is the review context that passed, empty when the gate names none.
 	Reviewer string    `json:"reviewer,omitempty"`
 	At       time.Time `json:"at"`
@@ -183,7 +191,7 @@ type Run struct {
 	EndedAt   time.Time `json:"ended_at,omitzero"`
 	// Tail is the worker's pane tail at its latest stop; only a task read carries it, never the snapshot.
 	Tail string `json:"tail,omitempty"`
-	// TailTruncated says the task read kept only the newest part of the tail.
+	// TailTruncated says the tail is only the newest part: the task read cut it, or the run ended and kept its last lines.
 	TailTruncated bool `json:"tail_truncated,omitempty"`
 }
 
@@ -195,9 +203,19 @@ type Option struct {
 	FreeText bool `json:"free_text,omitempty"`
 }
 
+// Question states.
+const (
+	// QuestionOpen is a question the owner has not answered.
+	QuestionOpen = "open"
+	// QuestionAnswered is a question that is closed, by an answer or by fanin.
+	QuestionAnswered = "answered"
+)
+
 // Question is an owner question; it is open while AnsweredAt is zero.
 type Question struct {
-	ID        string   `json:"id"`
+	ID string `json:"id"`
+	// State is QuestionOpen or QuestionAnswered.
+	State     string   `json:"state"`
 	TaskID    string   `json:"task_id"`
 	RunID     string   `json:"run_id"`
 	Project   string   `json:"project"`
@@ -220,11 +238,13 @@ type Question struct {
 
 // Hold is an active project hold.
 type Hold struct {
-	ID        string    `json:"id"`
-	Project   string    `json:"project"`
-	Kind      string    `json:"kind"`
-	Reason    string    `json:"reason"`
-	FixTask   string    `json:"fix_task"`
+	ID      string `json:"id"`
+	Project string `json:"project"`
+	Kind    string `json:"kind"`
+	Reason  string `json:"reason"`
+	FixTask string `json:"fix_task"`
+	// PR is the release PR a release hold waits for; 0 for the other kinds (SCENARIOS MG-31).
+	PR        int       `json:"pr,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
@@ -258,6 +278,10 @@ type Snapshot struct {
 	// WorkerDecisions are the routine decisions workers took, open, confirmed and overturned, oldest first
 	// (SCENARIOS OA-42).
 	WorkerDecisions []Decision `json:"worker_decisions"`
+	// WorkerDecisionsTotal counts every recorded decision; WorkerDecisions lists the newest few and every open one.
+	WorkerDecisionsTotal int `json:"worker_decisions_total"`
+	// DoneOmitted counts the done tasks the snapshot left out: finished before done_since or beyond the cap.
+	DoneOmitted int `json:"done_omitted"`
 	// MergedToday are the tasks done on the clock's current day, newest first (SCENARIOS UI-R13).
 	MergedToday []MergedTask `json:"merged_today"`
 	// Board is the owner board, one entry per project in Projects order.
@@ -302,45 +326,20 @@ type ProjectInfo struct {
 	ParkedPRs int    `json:"parked_prs"`
 	// Paused is true while a pause is requested or in force, until the project is resumed.
 	Paused bool `json:"paused"`
+	// PausedSince is when the pause was requested and ResumeAt when it ends by itself; both are absent while the
+	// project is not paused, ResumeAt also for a pause without an end (SCENARIOS FP-16).
+	PausedSince *time.Time `json:"paused_since,omitempty"`
+	ResumeAt    *time.Time `json:"resume_at,omitempty"`
 	// Color is the effective palette name; ColorSource says whether it is derived or an override.
 	Color       string `json:"color"`
 	ColorSource string `json:"color_source"`
+	// StateBudgets maps a task state to the seconds the project allows it before the UI marks its age as over budget;
+	// a state without an entry has no budget (SCENARIOS UI-R27).
+	StateBudgets map[string]int64 `json:"state_budgets,omitempty"`
 	// Error says why the project's config could not be read.
 	Error string `json:"error,omitempty"`
 	// WhyNothing is the one line why nothing starts: the project has ready tasks but no worker (SCENARIOS UI-R15).
 	WhyNothing string `json:"why_nothing,omitempty"`
-}
-
-// Worker is one agent on a host. Kind is "managed" for a fanin worker and "owner" for an owner session.
-type Worker struct {
-	Agent   string `json:"agent"`
-	Project string `json:"project"`
-	Session string `json:"session"`
-	Status  string `json:"status"`
-	Kind    string `json:"kind"`
-	TaskID  string `json:"task_id,omitempty"`
-	// WaitingOwner is set while the agent waits on the owner.
-	WaitingOwner bool `json:"waiting_owner"`
-}
-
-// The worker kinds.
-const (
-	WorkerManaged = "managed"
-	WorkerOwner   = "owner"
-)
-
-// Host is one machine, its agents and its load (SCENARIOS UI-9). A non-empty Warning means the host could not be
-// read; Workers is then empty, the load stays and Reachable is false.
-type Host struct {
-	Name    string   `json:"name"`
-	Warning string   `json:"warning,omitempty"`
-	Workers []Worker `json:"workers"`
-	// Capacity sums max_parallel of the projects on the host; Used counts the unfinished runs that live there.
-	Capacity  int        `json:"capacity"`
-	Used      int        `json:"used"`
-	Projects  []string   `json:"projects"`
-	Reachable bool       `json:"reachable"`
-	LastSeen  *time.Time `json:"last_seen,omitempty"`
 }
 
 // Event is one entry of the event log, the data of a server-sent event.
@@ -387,10 +386,12 @@ type TaskDetail struct {
 	Runs      []Run      `json:"runs"`
 	Questions []Question `json:"questions"`
 	Verdicts  []Event    `json:"verdicts"`
-	Events    []Event    `json:"events"`
-}
-
-// Tasks is the answer of GET /api/v1/tasks.
-type Tasks struct {
-	Tasks []Task `json:"tasks"`
+	// Events are the newest DetailEvents events of the task, oldest first (AC-14).
+	Events []Event `json:"events"`
+	// EventsTruncated says older events were left out; GET /api/v1/tasks/{id}/events pages them.
+	EventsTruncated bool `json:"events_truncated,omitempty"`
+	// EventsNextCursor continues the event page after the newest event shown; empty when the task has none.
+	EventsNextCursor string `json:"events_next_cursor,omitempty"`
+	// Edits are the edits of the task before its first run, oldest first, each with the values it replaced (IN-7).
+	Edits []TaskEdit `json:"edits"`
 }

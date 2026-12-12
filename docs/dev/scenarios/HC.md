@@ -107,3 +107,25 @@ The hc adapter (`docs/dev/spec/runtime-hc.md`). Fake hc in tests; the integratio
 - Then: the error wraps `ErrPromptRefused` and `ErrTerminalGone`; a nudge that meets it queues the task again with a
   `task_resumed` event, so a new run continues it, instead of failing the task.
 - Source: incident 2026-12. Test: `internal/runtime/hc/input_test.go`, `internal/sched/budget_test.go`. Mark: CHANGES (new).
+
+**HC-22**
+- Given: a message sent to a running worker (`Prompt`) whose text stays in the input box.
+- Then: Prompt reads the box after the send and presses Enter only, never a second send, waiting `WorkCheckInterval`
+  after each Enter, until the box is empty. Text still there after `UnsentEnters` Enters, or an unreadable box, is
+  `ErrNotSubmitted` naming the agent, the task, the terminal and the status.
+- Source: fanin-693. Test: `internal/runtime/hc/input_test.go`. Mark: NEW.
+
+**HC-23**
+- Given: a message sent to an idle fanin worker whose screen is claude's real one: a titled input box (`--name`) and a
+  no-break space after `❯`, with the paste collapsed or inline in it, or claude's grey suggestion.
+- Then: the confirm step of HC-22 sees fanin's paste and presses Enter until the box is empty; a terminal that never
+  takes it is `ErrNotSubmitted`. A suggestion gets no Enter (AW-48).
+- Source: fanin-706. Test: `internal/runtime/hc/input_test.go`. Mark: NEW.
+
+**HC-24**
+- `fanin doctor` has a `service-cgroup` row for `herdr`, and for `hc` when a project runs on hc: it finds the server
+  PIDs with `pgrep -x`, reads `/proc/<pid>/cgroup` through a reader and FAILs when a PID sits in the cgroup of
+  `fanind.service`, naming the PID and the fix (run it as its own user service, then restart it); a stop of the unit
+  would kill the workers otherwise.
+- No process found is `warn`. An unreadable cgroup file or a PID that is no number is FAIL naming it, never ok.
+- Source: arch review E42. Test: `internal/doctor/cgroup_test.go`. Mark: NEW.

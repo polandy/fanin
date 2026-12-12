@@ -106,7 +106,7 @@ func (s *Scheduler) loopChanges() ([]store.LoopState, []model.TaskID, error) {
 	for id := range s.busy {
 		ids[id] = true
 	}
-	for _, m := range []map[model.TaskID]string{s.reviewed, s.readyHead, s.goHead} {
+	for _, m := range []map[model.TaskID]string{s.reviewed, s.readyHead, s.goHead, s.heads.gated} {
 		for id := range m {
 			ids[id] = true
 		}
@@ -146,6 +146,7 @@ func (s *Scheduler) loopChanges() ([]store.LoopState, []model.TaskID, error) {
 func (s *Scheduler) loopState(id model.TaskID) (store.LoopState, error) {
 	l := store.LoopState{TaskID: id, ReviewHead: s.reviewed[id], Held: s.held[id].heldWhy, GoStands: s.goAgain[id],
 		Merging: s.inFlight(id, model.LeaseMerge) || s.waiting(id, model.LeaseMerge), ReadyHead: s.readyHead[id], GoHead: s.goHead[id],
+		GatedHead:      s.heads.gated[id],
 		ReviewFailHead: s.reviewFails[id].head, ReviewFails: s.reviewFails[id].n,
 		Repairs: s.repairs[id]}
 	if st, ok := s.gates[id]; ok {
@@ -200,6 +201,9 @@ func (s *Scheduler) resumeLoop(ctx context.Context, tasks []model.Task, armed []
 		if l.GoHead != "" {
 			s.goHead[t.ID] = l.GoHead
 		}
+		if l.GatedHead != "" {
+			s.heads.gated[t.ID] = l.GatedHead
+		}
 		if len(l.Repairs) > 0 {
 			s.repairs[t.ID] = l.Repairs
 		}
@@ -209,6 +213,8 @@ func (s *Scheduler) resumeLoop(ctx context.Context, tasks []model.Task, armed []
 		switch t.State {
 		case model.TaskRunning:
 			err = s.resumeResult(ctx, p, t)
+		case model.TaskNeedsOwner:
+			err = s.resumeBlocked(ctx, p, t)
 		case model.TaskGating:
 			err = s.resumeGating(ctx, p, t, l, armed)
 		case model.TaskPostMerge:
@@ -260,6 +266,7 @@ func (s *Scheduler) resumeGating(ctx context.Context, p config.Project, t model.
 		s.held[t.ID] = j
 		return s.heldStill(ctx, j)
 	case l.Phase != "" && !gateArmed(t.ID, armed):
+		s.resumedGate(ctx, t.ID, "phase "+l.Phase+" without a gate timer")
 		return s.gateTurn(ctx, p, j.run, j.pr)
 	case l.Phase == "" && l.Gate == nil && !l.GoStands:
 		unread, err := s.readCutOff(ctx, t.ID)
@@ -267,11 +274,21 @@ func (s *Scheduler) resumeGating(ctx context.Context, p config.Project, t model.
 			return err
 		}
 		if unread && !gateArmed(t.ID, armed) {
+			s.resumedGate(ctx, t.ID, "gate read cut off before its phase was stored")
 			return s.gateTurn(ctx, p, j.run, j.pr)
 		}
 		return s.goWhileDown(ctx, p, t)
+	case gateArmed(t.ID, armed):
+		return nil
 	}
-	return nil
+	// Gate state or a go stored, no phase, no timer: nothing else reads this gate again.
+	s.resumedGate(ctx, t.ID, "gate state stored without a phase or a gate timer")
+	return s.gateTurn(ctx, p, j.run, j.pr)
+}
+
+// resumedGate logs why a restart starts the gate turn of task id.
+func (s *Scheduler) resumedGate(ctx context.Context, id model.TaskID, reason string) {
+	s.d.Log.InfoContext(ctx, "sched: gate resumed", "task_id", id, "reason", reason)
 }
 
 // gateArmed reports whether a gate timer of task id is armed: its read then follows when it fires.
@@ -293,37 +310,25 @@ func (s *Scheduler) releaseStale(ctx context.Context, p config.Project, id model
 	return nil
 }
 
-// resumePostMerge ends a merged task by what its hook recorded; a hook that never started runs now, one a stop
-// cut off counts as failed and keeps its hold.
+// resumePostMerge ends a merged task by what its hook recorded in the task's facts; a hook that never started runs
+// now, one a stop cut off counts as failed and keeps its hold.
 func (s *Scheduler) resumePostMerge(ctx context.Context, p config.Project, t model.Task) error {
 	j, ok, err := s.lastPR(ctx, p, t)
 	if err != nil || !ok {
 		return err
 	}
-	evs, err := s.d.Store.Events(ctx, t.ID)
+	f, err := s.d.Store.DecisionFacts(ctx, t.ID)
 	if err != nil {
-		return fmt.Errorf("read the events: %w", err)
+		return fmt.Errorf("read the facts: %w", err)
 	}
-	var started, ended *model.Event
-	for i, ev := range evs {
-		switch ev.Type {
-		case model.EventMerged:
-			started, ended = nil, nil
-			j.mergedHead, j.hookStarts = ev.Attrs[model.AttrHead], 0
-		case model.EventHookStarted:
-			started, ended = &evs[i], nil
-			j.hookStarts++
-		case model.EventHookFinished, model.EventHookFailed:
-			ended = &evs[i]
-		}
-	}
+	j.mergedHead, j.hookStarts = f.MergedHead, f.HookStarts
 	merged := MergedDetail + j.ref()
 	switch {
-	case ended != nil && ended.Type == model.EventHookFailed:
-		return s.mergeDone(ctx, j, MergeErrorDetail+j.ref()+": "+ended.Detail)
-	case ended != nil:
+	case f.HookStatus == model.EventHookFailed:
+		return s.mergeDone(ctx, j, MergeErrorDetail+j.ref()+": "+f.HookDetail)
+	case f.HookStatus == model.EventHookFinished:
 		return s.mergeDone(ctx, j, merged)
-	case started != nil:
+	case f.HookStatus == model.EventHookStarted:
 		return s.hookEnded(ctx, j)
 	case p.PostMergeHook == "":
 		return s.mergeDone(ctx, j, merged)

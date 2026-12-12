@@ -39,6 +39,14 @@ A blocked result names one reason class; `fanind` applies its policy ([sched](sp
   nudge is sent and only the OA-13 stuck question is open.
 - Source: owner addition 2026-11-30. Test: `internal/sched/blocked_test.go`. Mark: CHANGES (new).
 
+**BR-7**
+- Given: a task reports `env_broken` and fanind recorded a `drain_started` (a restart) at or after the run's start,
+  and the task was not resumed this way before.
+- Then: the run ends canceled and the task is queued again (`task_resumed`:
+  `resumed: env_broken during a daemon restart: <agent>: <text>`), logged as a warning; no pause, no owner
+  question. A second such block of the task, or one with no restart in the run, pauses it as BR-4 says.
+- Source: owner addition 2026-12-07 (fanin-695). Test: `internal/sched/blocked_test.go`. Mark: CHANGES (new).
+
 **BR-6**
 - Given: tasks paused on the same test red outside their diff (BR-5), and the fix task queued for that test.
 - Then: the pause records a `suspect_wait` event per task. When the fix task merges, each of them that is still
@@ -46,3 +54,54 @@ A blocked result names one reason class; `fanind` applies its policy ([sched](sp
   a merge seen again, or a task the owner already resumed, resumes nothing.
 - Source: owner addition 2026-12-02. Test: `internal/sched/blocked_test.go`, `internal/store/suspect_test.go`.
   Mark: CHANGES (new).
+
+**BR-11**
+- Given: a task names a test red outside its diff (the second naming, BR-2) and another open task (queued, running,
+  gating or paused) of the project names the test path in its title or text.
+- Then: fanind queues no fix task. The reporting task waits on the open task as in BR-6 (`suspect_wait`) and a
+  `suspect_test` event says `no fix task queued: open task <id> already names <test>`. A done or canceled task
+  naming the test does not suppress the fix task.
+- Source: owner task fanin-778 (2026-12-08). Test: `internal/sched/blocked_test.go`. Mark: CHANGES (new).
+
+**BR-8**
+- Given: a task reports `blocked` with `predecessor not on main` in its text, and its text (or the report) names a task
+  of the project that is still open and not yet in its `after`.
+- Then: the run ends canceled and the task is queued again with an `after` edge on that task (`task_resumed`:
+  `parked after <id>: <text>`); no owner question, so cancel is never recommended. With no open predecessor named
+  (it is done, or none is named) the report asks the owner as BR-3 says.
+- Source: owner task fanin-721 (2026-12-07). Test: `internal/sched/blocked_test.go`. Mark: CHANGES (new).
+
+**BR-9**
+- Given: a queued task waits for a reason (`model.WaitKind`: PR limit, parked ceiling, paused project, hold, busy slots,
+  predecessor, owner question, fix lane, duplicate).
+- Then: the reason has exactly one wait class: `planned` (PR limit with a driver, open after-task, fix lane, slot) or
+  `stuck` (no driver, predecessor failed or canceled, open owner question, hold, pause, parked ceiling, duplicate).
+  A reason without a mapping fails the table test over every reason.
+- Source: arch review E09, owner task fanin-491. Test: `internal/model/wait_class_test.go`. Mark: CHANGES (new).
+
+**BR-10**
+- Given: the board lists a blocked task.
+- Then: it carries `wait_kind` (`planned` or `stuck`) and `wait_on`, the PR or task it waits behind (`PR #7 of a1`,
+  `a6`, `failed a13`); a task that is not blocked carries neither. `fanin overview` prints the blocked tasks in a
+  `waiting as planned (n)` and a `stuck (n)` group.
+- Source: arch review E09, owner task fanin-491. Test: `internal/api/board_wait_test.go`,
+  `cmd/fanin/cmd_overview_test.go`. Mark: CHANGES (new).
+
+**BR-12**
+- Given: the owner asks why a task does not move (`fanin why <task>`, `GET /api/v1/tasks/{id}/why`, `fanin_why`).
+- Then: `api.WhyOf` names the first reason that applies, in this order, each a constant code: `terminal` (done or
+  canceled); `owner_question` (an open question, named); `owner_action` (paused, needs_owner, failed or backlog with
+  no open question); `hold` (named, with kind and reason: a ci or stop hold holds a queued task, any hold a gating
+  one); `project_paused` (queued); `after_tasks` (the open after-tasks, resolved through `superseded_by`, or a
+  duplicate); `pr_limit` (behind PR #n of task Y, or the parked ceiling); `no_slot` (busy slots or the fix lane);
+  `worker_running` (a starting, working or stalled run); `lease` (kind and since); `gate` (waiting for CI, review,
+  the owner's go or a re-gate, on the head); `timer` (the next fire time); `ready` (queued, nothing holds it: the next
+  tick starts it); `no_driver`. A queued task's wait comes from `model.WaitingOf` (BR-9); every wait kind maps to a
+  code. The answer is one sentence with the time the reason holds since.
+- Source: arch review E26, owner task fanin-483. Test: `internal/api/why_test.go`. Mark: CHANGES (new).
+
+**BR-13**
+- Given: `fanin why` finds no reason for a task that is not terminal.
+- Then: it answers `no_driver` ("no driver ... this is a bug") and logs an error with `task_id`, `project` and the
+  state; it never guesses another reason.
+- Source: arch review E26, owner task fanin-483. Test: `internal/api/why_route_test.go`. Mark: CHANGES (new).

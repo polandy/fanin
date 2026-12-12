@@ -111,3 +111,25 @@ test('UI-23 hosts view', async (t) => {
     });
   });
 });
+
+// SCENARIOS UI-26: the daemon's own host first, marked and labelled, then an observe-only host with its agents.
+test('UI-26 local and observe-only hosts', async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const local = { name: 'local', label: 'nuc-daemon', local: true, observe: false, reachable: true, capacity: 2, used: 1, projects: ['p'], workers: [worker('p-1-r1', 'p', 'p-1')] };
+  const orch = { name: 'orch', observe: true, local: false, reachable: true, capacity: 0, used: 0, projects: [], workers: [worker('orchestrator', '', '', { kind: 'owner', status: 'idle' })] };
+  const daemon = await H.startDaemon({ snapshot: snapWith([local, orch]) });
+  t.after(() => daemon.close());
+  await H.withPage(browser, daemon.base, { hash: '#hosts', ready: '#main > *', ...PHONE }, async ({ page }) => {
+    const c = await cards(page);
+    assert.deepStrictEqual(c.map((x) => x.name), ['local', 'orch']);
+    assert.match(c[0].text, /nuc-daemon/);
+    assert.match(c[0].text, /this host/);
+    assert.match(c[0].text, /p-1-r1/);
+    assert.doesNotMatch(c[0].text, /observe only/);
+    assert.match(c[1].text, /observe only/);
+    assert.match(c[1].text, /orchestrator/);
+    assert.match(c[1].text, /Observed only/);
+    assert.strictEqual(c[1].warn, false);
+  });
+});

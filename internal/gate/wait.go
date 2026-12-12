@@ -33,6 +33,9 @@ const (
 	MaxReadErrors = 5
 )
 
+// NetworkBackoffMax caps the doubling retry of a forge network outage (see SCENARIOS GH-57).
+const NetworkBackoffMax = 10 * time.Minute
+
 // WatchInterval is how often a GitHub wait reads pending checks again, like gh pr checks --watch (SCENARIOS GH-7).
 const WatchInterval = 30 * time.Second
 
@@ -49,8 +52,10 @@ type State struct {
 	Waits int
 	// WaitEnds is when the current GitHub wait has used up watch_timeout.
 	WaitEnds time.Time
-	// WatchFailures counts the network failures while waiting; they use up no wait.
-	WatchFailures int
+	// NetworkFailures counts the network failures in a row; they use up no wait and no read error (GH-57).
+	NetworkFailures int
+	// OutageSince is when the current run of network failures began.
+	OutageSince time.Time
 	// AdvisorySince is when a pending check outside the required ones was first seen.
 	AdvisorySince time.Time
 	// RequiredSince is when a required check was first seen not started.
@@ -68,8 +73,8 @@ type Step struct {
 	// Final is set when the gate is done; Result or Err holds the answer.
 	Final  bool
 	Result Result
-	// Err wraps ErrUnreachable when the reads kept failing, or forge.ErrInvalidRequest for a bad target; nobody is
-	// nudged then.
+	// Err wraps ErrUnreachable when the reads kept failing, forge.ErrInvalidRequest for a bad target, or forge.ErrAuth
+	// or forge.ErrNotFound at once; nobody is nudged then.
 	Err error
 	// Timer is the armed timer when the gate is not final.
 	Timer store.Timer
@@ -96,9 +101,17 @@ func NewWatcher(r Reader, c clock.Clock, limits config.Gate, project string, tas
 func (w *Watcher) Turn(ctx context.Context, timers Timers, st State) (Step, error) {
 	t := w.target
 	t.Now = w.clock.Now()
+	t.ReviewParallel = w.limits.ReviewParallel
 	t.AdvisoryDone = !st.AdvisorySince.IsZero() && !t.Now.Before(st.AdvisorySince.Add(w.limits.GitHub.AdvisoryWait.Std()))
 	res, err := Read(ctx, w.reader, t)
 	step := w.next(st, res, err)
+	if step.Final && step.Err == nil && step.Result.Cause == CauseNeverStarted {
+		if res, err := w.behindBase(ctx, step.Result); err != nil {
+			step = w.readFailed(st, err)
+		} else {
+			step.Result = res
+		}
+	}
 	if step.Final {
 		return step, nil
 	}
@@ -112,28 +125,23 @@ func (w *Watcher) Turn(ctx context.Context, timers Timers, st State) (Step, erro
 
 // next applies the wait policy to one read.
 func (w *Watcher) next(st State, res Result, err error) Step {
-	if errors.Is(err, forge.ErrInvalidRequest) {
+	if errors.Is(err, forge.ErrInvalidRequest) || errors.Is(err, forge.ErrAuth) || errors.Is(err, forge.ErrNotFound) {
 		return Step{Final: true, Err: err, State: st}
 	}
 	if err != nil {
 		return w.readFailed(st, err)
 	}
-	st.ReadErrors = 0
+	st.ReadErrors, st.NetworkFailures, st.OutageSince = 0, 0, time.Time{}
 	if w.target.Kind == forge.KindGitea {
 		return w.giteaNext(st, res)
 	}
 	return w.githubNext(st, res)
 }
 
-// readFailed retries a failed read; a network failure while waiting uses up no wait (see SCENARIOS GH-6, GH-7).
+// readFailed retries a failed read with doubling backoff (see SCENARIOS GH-6); a network failure is an outage.
 func (w *Watcher) readFailed(st State, err error) Step {
-	if st.Waits > 0 && errors.Is(err, forge.ErrNetwork) {
-		st.WatchFailures++
-		if st.WatchFailures > w.limits.GitHub.MaxWatchFailures {
-			return Step{Final: true, State: st, Err: fmt.Errorf("%w: %d network failures while waiting: %w",
-				ErrUnreachable, st.WatchFailures, err)}
-		}
-		return w.arm(st, TimerRetry, RetryInterval)
+	if errors.Is(err, forge.ErrNetwork) {
+		return w.networkFailed(st, err)
 	}
 	st.ReadErrors++
 	if st.ReadErrors >= MaxReadErrors {
@@ -141,6 +149,27 @@ func (w *Watcher) readFailed(st State, err error) Step {
 			ErrUnreachable, st.ReadErrors, RetryInterval, err)}
 	}
 	return w.arm(st, TimerRetry, RetryInterval<<(st.ReadErrors-1))
+}
+
+// networkFailed waits out a forge network outage with backoff capped at NetworkBackoffMax; it uses up no wait and
+// no read error, and ends the gate only once the outage lasts gate.network_outage (see SCENARIOS GH-57).
+func (w *Watcher) networkFailed(st State, err error) Step {
+	now := w.clock.Now()
+	if st.NetworkFailures == 0 {
+		st.OutageSince = now
+	}
+	st.NetworkFailures++
+	ends := st.OutageSince.Add(w.limits.NetworkOutage.Std())
+	if !now.Before(ends) {
+		return Step{Final: true, State: st, Err: fmt.Errorf("%w: forge unreachable for %s (%d network failures); "+
+			"gate.network_outage is %s: %w", ErrUnreachable, now.Sub(st.OutageSince), st.NetworkFailures,
+			w.limits.NetworkOutage.Std(), err)}
+	}
+	backoff := RetryInterval
+	for i := 1; i < st.NetworkFailures && backoff < NetworkBackoffMax; i++ {
+		backoff *= 2
+	}
+	return w.arm(st, TimerRetry, min(backoff, NetworkBackoffMax, ends.Sub(now)))
 }
 
 // githubNext waits on pending checks up to MaxWaits times of WatchTimeout each, reading every WatchInterval, then
@@ -196,14 +225,14 @@ func waitedOut(res Result, n int, unit string) Result {
 		strings.Join(res.Unposted, ", "), n, unit))
 }
 
-// neverStarted is the RED hold of a head on which a required check did not start within required_wait (GH-25).
+// neverStarted is the RED of a head on which a required check did not start within required_wait (GH-27, GH-59).
 func neverStarted(res Result) Result {
 	noun := "check"
 	if len(res.Unposted) > 1 {
 		noun = "checks"
 	}
-	out := red(CauseUnposted, fmt.Sprintf("required %s %s never started on %s", noun, strings.Join(res.Unposted, ", "),
-		res.Head))
+	out := red(CauseNeverStarted, fmt.Sprintf("required %s %s never started on %s", noun,
+		strings.Join(res.Unposted, ", "), res.Head))
 	out.Head = res.Head
 	return out
 }

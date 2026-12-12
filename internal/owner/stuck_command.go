@@ -13,7 +13,12 @@ import (
 // runStuckCommand runs the command that answer d of stuck question q names; a cancel returns the questions it asks.
 func runStuckCommand(ctx context.Context, tx *store.Tx, q model.OwnerQuestion, d Delivery, reason string) (
 	asked []askedQuestion, err error) {
+	if branch, ok := strings.CutPrefix(d.Text, StuckAdoptPrefix); ok {
+		return nil, adoptTx(ctx, tx, q.TaskID, branch, reason)
+	}
 	switch d.Text {
+	case StuckClosePR:
+		return nil, resumeTx(ctx, tx, q.TaskID, cmp.Or(d.Typed, reason))
 	case StuckResume:
 		return nil, resumeTx(ctx, tx, q.TaskID, cmp.Or(d.Typed, reason))
 	case StuckRelease:
@@ -34,11 +39,13 @@ func runStuckCommand(ctx context.Context, tx *store.Tx, q model.OwnerQuestion, d
 		}
 		return nil, nil
 	case StuckCancel:
-		return cancelTx(ctx, tx, q.TaskID, "", reason)
+		return cancelTx(ctx, tx, q.TaskID, "", reason, false)
 	case StuckRetryGate:
 		return nil, retryGateTx(ctx, tx, q.TaskID, reason)
 	case StuckMarkDone:
 		return nil, markDoneTx(ctx, tx, q.TaskID, reason)
+	case StuckShip:
+		return nil, resumeAs(ctx, tx, q.TaskID, ShipReason, model.Attrs{model.AttrKind: model.ResumeShip})
 	case StuckRequeueCIFix:
 		return nil, resumeTx(ctx, tx, q.TaskID, cmp.Or(d.Typed, reason))
 	case StuckRedirect:

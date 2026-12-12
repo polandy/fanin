@@ -20,7 +20,15 @@ const fakeBinary = `#!/bin/sh
 case "$1" in
 version) echo "NAME VERSION" ;;
 config) [ -z "$FAKE_INVALID_CONFIG" ] || { echo "invalid config" >&2; exit 1; } ;;
-doctor|--config) echo "doctor $*" >> "$FAKE_STATE/calls"; [ -z "$FAKE_DOCTOR_FAIL" ] || { echo "doctor: herdr down" >&2; exit 1; } ;;
+doctor|--config)
+	echo "doctor $*" >> "$FAKE_STATE/calls"
+	[ -z "$FAKE_DOCTOR_FAIL" ] || { echo "doctor: herdr down" >&2; exit 1; }
+	# the PATH row fails only once the unit was restarted onto the new build
+	row=ok
+	if [ -n "$FAKE_PATH_FAIL" ] && grep -q "^systemctl restart" "$FAKE_STATE/calls"; then row=FAIL; fi
+	printf 'CHECK        SUBJECT  STATUS  DETAIL\nsystemd      fanind   ok      active\ndaemon-path  herdr    %s      on the PATH of unit fanind\n' "$row"
+	[ "$row" = ok ] || exit 1
+	;;
 esac
 `
 
@@ -77,10 +85,18 @@ func newEnv(t *testing.T, buildFails bool) *env {
 	write(t, filepath.Join(e.fakeBin, "systemctl"), `#!/bin/sh
 echo "systemctl $*" >> "$FAKE_STATE/calls"
 [ -n "$FAKE_STUCK" ] && [ ! -e "$FAKE_STATE/rolled" ] && { touch "$FAKE_STATE/rolled"; exit 0; }
+[ -n "$FAKE_ROLLBACK_STUCK" ] && [ "$(grep -c '^systemctl restart' "$FAKE_STATE/calls")" -ge 2 ] && exit 0
 "$FAKE_BIN/fanind" version | cut -d' ' -f2 > "$FAKE_STATE/health-version"
 `)
 	write(t, filepath.Join(e.fakeBin, "curl"), `#!/bin/sh
-echo "{\"status\":\"ok\",\"version\":\"$(cat "$FAKE_STATE/health-version")\"}"
+case "$*" in
+*/api/v1/snapshot)
+	f="$FAKE_STATE/snapshot-before"
+	grep -q "^systemctl restart" "$FAKE_STATE/calls" 2>/dev/null && f="$FAKE_STATE/snapshot-after"
+	cat "$f" 2>/dev/null || echo '{"runs":[]}'
+	;;
+*) echo "{\"status\":\"ok\",\"version\":\"$(cat "$FAKE_STATE/health-version")\"}" ;;
+esac
 `)
 	return e
 }
@@ -237,5 +253,112 @@ func TestUpgradePassingSmokeInstalls(t *testing.T) {
 	}
 	if got, want := e.installed("fanind"), "fanind "+newVersion; got != want {
 		t.Errorf("fanind = %q, want %q", got, want)
+	}
+}
+
+// snapshot is a /api/v1/snapshot body with one run per id:state pair.
+func snapshot(runs ...string) string {
+	var parts []string
+	for _, r := range runs {
+		id, state, _ := strings.Cut(r, ":")
+		parts = append(parts, `{"id":"`+id+`","task_id":"t-`+id+`","number":1,"slot":0,"branch":"b","state":"`+state+`","budget":{}}`)
+	}
+	return `{"version":"x","runs":[` + strings.Join(parts, ",") + `]}`
+}
+
+func (e *env) snapshots(before, after string) {
+	e.t.Helper()
+	write(e.t, filepath.Join(e.state, "snapshot-before"), before)
+	write(e.t, filepath.Join(e.state, "snapshot-after"), after)
+}
+
+// wantRolledBack asserts a failed post-check: the old binaries are back, the unit restarted twice, the script
+// failed and its output names the check.
+func (e *env) wantRolledBack(t *testing.T, out string, err error, check string) {
+	t.Helper()
+	if err == nil || !strings.Contains(out, check) {
+		t.Fatalf("upgrade = %v, want a failure naming %q:\n%s", err, check, out)
+	}
+	e.wantOld(t)
+	if n := e.restarts(); n != 2 {
+		t.Errorf("restarts = %d, want 2 (new, then rollback)", n)
+	}
+}
+
+// see SCENARIOS UP-7: a failing daemon-path row of the new doctor rolls the binaries back.
+func TestUpgradeUP7FailedPathCheckRollsBack(t *testing.T) {
+	t.Setenv("FAKE_PATH_FAIL", "1")
+	e := newEnv(t, false)
+	out, err := e.upgrade()
+	e.wantRolledBack(t, out, err, "PATH check")
+}
+
+// see SCENARIOS UP-7: a passing PATH row leaves the new build installed.
+func TestUpgradeUP7PassingPathCheckKeepsUpgrade(t *testing.T) {
+	e := newEnv(t, false)
+	out, err := e.upgrade()
+	if err != nil {
+		t.Fatalf("upgrade: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "PATH check") {
+		t.Errorf("output does not report the PATH check:\n%s", out)
+	}
+	if got, want := e.installed("fanind"), "fanind "+newVersion; got != want {
+		t.Errorf("fanind = %q, want %q", got, want)
+	}
+}
+
+// see SCENARIOS UP-8: a run that is failed after the restart rolls back.
+func TestUpgradeUP8FailedRunRollsBack(t *testing.T) {
+	e := newEnv(t, false)
+	e.snapshots(snapshot("r1:working", "r2:done"), snapshot("r1:failed", "r2:done"))
+	out, err := e.upgrade()
+	e.wantRolledBack(t, out, err, "worker adoption")
+	if !strings.Contains(out, "r1") {
+		t.Errorf("output does not name run r1:\n%s", out)
+	}
+}
+
+// see SCENARIOS UP-8: a run missing after the restart rolls back.
+func TestUpgradeUP8MissingRunRollsBack(t *testing.T) {
+	e := newEnv(t, false)
+	e.snapshots(snapshot("r1:working"), snapshot())
+	out, err := e.upgrade()
+	e.wantRolledBack(t, out, err, "worker adoption")
+}
+
+// see SCENARIOS UP-8: every live run live again passes, and the previous binaries stay as the next rollback.
+func TestUpgradeUP8AdoptedRunsKeepPrevious(t *testing.T) {
+	e := newEnv(t, false)
+	e.snapshots(snapshot("r1:working", "r2:stalled", "r3:failed"), snapshot("r1:working", "r2:reported", "r3:failed"))
+	out, err := e.upgrade()
+	if err != nil {
+		t.Fatalf("upgrade: %v\n%s", err, out)
+	}
+	for _, n := range []string{"fanin", "fanind"} {
+		if got, want := e.installed(n+".prev"), n+" "+oldVersion; got != want {
+			t.Errorf("%s.prev = %q, want %q", n, got, want)
+		}
+	}
+}
+
+// see SCENARIOS UP-8: no live run before the restart skips the check and says so.
+func TestUpgradeUP8NoLiveRunSkips(t *testing.T) {
+	e := newEnv(t, false)
+	e.snapshots(snapshot("r1:succeeded"), snapshot())
+	out, err := e.upgrade()
+	if err != nil || !strings.Contains(out, "worker adoption check skipped") {
+		t.Fatalf("upgrade = %v, want a skipped adoption check:\n%s", err, out)
+	}
+}
+
+// see SCENARIOS UP-7: a rollback whose own health check fails names the unit and says to fix it by hand.
+func TestUpgradeUP7RollbackHealthFailureNamesUnit(t *testing.T) {
+	t.Setenv("FAKE_PATH_FAIL", "1")
+	t.Setenv("FAKE_ROLLBACK_STUCK", "1")
+	e := newEnv(t, false)
+	out, err := e.upgrade()
+	if err == nil || !strings.Contains(out, "fanind-test") || !strings.Contains(out, "by hand") {
+		t.Fatalf("upgrade = %v, want the unit named and a by-hand fix:\n%s", err, out)
 	}
 }

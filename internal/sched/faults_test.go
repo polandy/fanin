@@ -166,7 +166,7 @@ func TestStoreFaults(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
 		run := h.startOwner("a1")
-		h.fault("timers", "UPDATE")
+		h.fault("timers", "DELETE")
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
 			return tx.SetRunResult(ctx, run.ID, model.Result{Kind: model.ResultNothing, Text: "none"})
 		})
@@ -193,7 +193,7 @@ func TestStoreFaults(t *testing.T) {
 		h.st = st
 	})
 
-	for _, op := range []string{"INSERT", "UPDATE"} {
+	for _, op := range []string{"INSERT", "DELETE"} {
 		t.Run("WD-1_unwritable_stall_timer_"+op+"_never_ends_the_run", func(t *testing.T) {
 			h := newHarness(t, testConfig())
 			h.start()

@@ -29,7 +29,7 @@ func (s *Scheduler) headUnreadable(ctx context.Context, p config.Project, run mo
 		})
 	}
 	delete(s.headReads, run.TaskID)
-	return s.askOwner(ctx, p, run, fmt.Sprintf("%s%s: head unreadable: %v", GateErrorDetail, ref, err))
+	return s.askOwnerErr(ctx, p, run, err, fmt.Sprintf("%s%s: head unreadable: %v", GateErrorDetail, ref, err))
 }
 
 // fireHeadRetry reads the head of a reported PR again; a task or run that moved on only loses the timer.
@@ -40,11 +40,13 @@ func (s *Scheduler) fireHeadRetry(ctx context.Context, p config.Project, t store
 	}
 	if task.State != model.TaskRunning || len(runs) == 0 {
 		delete(s.headReads, t.TaskID)
+		delete(s.hygieneDown, t.TaskID)
 		return nil
 	}
 	run := runs[len(runs)-1]
 	if run.State != model.RunReported || run.Result == nil || run.Result.Kind != model.ResultDonePR {
 		delete(s.headReads, t.TaskID)
+		delete(s.hygieneDown, t.TaskID)
 		return nil
 	}
 	return s.checkHead(ctx, p, run, run.Result.PR)
@@ -67,5 +69,5 @@ func (s *Scheduler) filesUnreadable(ctx context.Context, p config.Project, run m
 		})
 	}
 	delete(s.filesReads, run.TaskID)
-	return s.askOwner(ctx, p, run, FilesUnreadDetail+ref+": "+err.Error())
+	return s.askOwnerErr(ctx, p, run, err, FilesUnreadDetail+ref+": "+err.Error())
 }

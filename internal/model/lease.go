@@ -9,6 +9,8 @@ const (
 	LeaseGate LeaseKind = "gate_read"
 	// LeaseReview covers fanin's review run of one PR head.
 	LeaseReview LeaseKind = "review"
+	// LeaseVerify covers fanin's verify run of one PR head.
+	LeaseVerify LeaseKind = "verify"
 	// LeasePreGo covers the pre-go check of a ready PR.
 	LeasePreGo LeaseKind = "pre_go"
 	// LeasePick covers the picker run of a queued task.
@@ -20,7 +22,7 @@ const (
 )
 
 // AllLeaseKinds lists every LeaseKind.
-var AllLeaseKinds = []LeaseKind{LeaseGate, LeaseReview, LeasePreGo, LeasePick, LeasePlan, LeaseMerge}
+var AllLeaseKinds = []LeaseKind{LeaseGate, LeaseReview, LeaseVerify, LeasePreGo, LeasePick, LeasePlan, LeaseMerge}
 
 // ParseLeaseKind reads a stored lease kind; an unknown value is ErrUnknownValue.
 func ParseLeaseKind(s string) (LeaseKind, error) { return parse("lease kind", s, AllLeaseKinds) }

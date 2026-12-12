@@ -12,6 +12,8 @@
         "waiting_owner": false
       }
     ],
+    "local": false,
+    "observe": false,
     "capacity": 3,
     "used": 1,
     "projects": [
@@ -24,6 +26,8 @@
     "name": "box",
     "warning": "herdr unreachable: ssh timed out",
     "workers": [],
+    "local": false,
+    "observe": false,
     "capacity": 3,
     "used": 1,
     "projects": [

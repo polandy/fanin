@@ -13,19 +13,21 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+const jsType = "text/javascript"
+
 func TestWebUIIsServed(t *testing.T) {
 	const pngType = "image/png"
 	e := newEnv(t)
 	for path, wantType := range map[string]string{
 		uiPath:          "text/html",
-		"/ui/app.js":    "text/javascript",
+		"/ui/app.js":    jsType,
 		"/ui/style.css": "text/css",
 		// UI-R14c: the install files; no service worker, so nothing else is cached
 		"/ui/manifest.webmanifest": "application/manifest+json",
 		"/ui/icon-192.png":         pngType,
 		"/ui/icon-512.png":         pngType,
 		"/ui/apple-touch-icon.png": pngType,
-		"/ui/theme-init.js":        "text/javascript",
+		"/ui/theme-init.js":        jsType,
 	} {
 		resp := e.do(t, http.MethodGet, path, "", nil)
 		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), wantType) {
@@ -60,6 +62,48 @@ func TestWebUIHasNoGoFiles(t *testing.T) {
 			t.Errorf("embedded web tree holds %s; it must contain no .go files", path)
 		}
 		return err
+	})
+	if err != nil {
+		t.Fatalf("walk web tree: %v", err)
+	}
+}
+
+// see SCENARIOS VU-20: the verify views' files are served with their type.
+// see SCENARIOS VU-22, VU-23, VU-24, VU-25, VU-26, VU-27, VU-28, VU-29: checked in a browser by scripts/render/verify.test.js.
+// TestVU20_VerifyViewsAreServed checks the files of the verify views are served with their type.
+func TestVU20_VerifyViewsAreServed(t *testing.T) {
+	e := newEnv(t)
+	for path, wantType := range map[string]string{"/ui/verify.js": jsType, "/ui/verify.css": "text/css"} {
+		resp := e.do(t, http.MethodGet, path, "", nil)
+		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), wantType) || len(resp.Body) == 0 {
+			t.Errorf("GET %s = %d %q (%d bytes), want 200 %s with a body", path, resp.StatusCode, resp.Header.Get("Content-Type"), len(resp.Body), wantType)
+		}
+	}
+	page := e.do(t, http.MethodGet, uiPath, "", nil)
+	if !strings.Contains(string(page.Body), `href="verify.css"`) {
+		t.Errorf("index.html does not link verify.css; the verify views would be unstyled")
+	}
+}
+
+// see SCENARIOS VU-21: no HTML sink in the web tree.
+// TestVU21_WebTreeNeverUsesHTMLSinks keeps every script of the web tree from turning text into markup: result,
+// reason and file text come from workers, so it is always set as text.
+func TestVU21_WebTreeNeverUsesHTMLSinks(t *testing.T) {
+	sinks := []string{"innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "createContextualFragment"}
+	err := fs.WalkDir(webFS, ".", func(path string, _ fs.DirEntry, err error) error {
+		if err != nil || !strings.HasSuffix(path, ".js") {
+			return err
+		}
+		body, err := fs.ReadFile(webFS, path)
+		if err != nil {
+			return err
+		}
+		for _, sink := range sinks {
+			if strings.Contains(string(body), sink) {
+				t.Errorf("web/%s uses %s; set text with textContent or el(), never markup", path, sink)
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		t.Fatalf("walk web tree: %v", err)
@@ -108,14 +152,30 @@ func TestUIAnswerEqualsCLIAnswer(t *testing.T) {
 	}
 }
 
-// see SCENARIOS UI-12, UI-13, UI-14, UI-15, UI-16, UI-23, UI-R11: every module of the page is served as JavaScript;
+// see SCENARIOS UI-12, UI-13, UI-14, UI-15, UI-16, UI-23, UI-28, UI-R11: every module of the page is served as JavaScript;
 // scripts/render/app-requests.test.js checks in a browser that they load and resolve their imports.
 func TestUI13_PipelineViewIsServed(t *testing.T) {
 	e := newEnv(t)
-	for _, path := range []string{"/ui/pipeline.js", "/ui/pipeline-view.js", "/ui/pipeline-phone.js", "/ui/pipeline-drawer.js", "/ui/pipeline-review.js", "/ui/confirm.js", "/ui/now.js", "/ui/actions.js", "/ui/taskpage.js", "/ui/hosts.js", "/ui/app.js"} {
+	for _, path := range []string{"/ui/pipeline.js", "/ui/pipeline-view.js", "/ui/pipeline-phone.js", "/ui/pipeline-drawer.js", "/ui/pipeline-review.js", "/ui/confirm.js", "/ui/now.js", "/ui/actions.js", "/ui/taskpage.js", "/ui/hosts.js", "/ui/evidence.js", "/ui/verify.js", "/ui/app.js"} {
 		resp := e.do(t, http.MethodGet, path, "", nil)
 		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/javascript") || len(resp.Body) == 0 {
 			t.Errorf("GET %s = %d %q (%d bytes), want 200 text/javascript with a body", path, resp.StatusCode, resp.Header.Get("Content-Type"), len(resp.Body))
 		}
+	}
+}
+
+// see SCENARIOS VF-40: the task page loads the evidence module, which reads the API and renders the panel
+// (the browser check is scripts/render/evidence.test.js).
+func TestVF40EvidencePanelMarkup(t *testing.T) {
+	e := newEnv(t)
+	js := string(e.do(t, http.MethodGet, "/ui/evidence.js", "", nil).Body)
+	for _, want := range []string{"/evidence'", "aria-label': 'Evidence'", "ev-shot", "ev-term", "verify failed", "older than the head", "side effect: "} {
+		if !strings.Contains(js, want) {
+			t.Errorf("evidence.js lacks %q", want)
+		}
+	}
+	page := string(e.do(t, http.MethodGet, "/ui/taskpage.js", "", nil).Body)
+	if !strings.Contains(page, "evidencePanel(") || !strings.Contains(page, "verifyStageState(") {
+		t.Errorf("taskpage.js does not render the evidence panel and the verify stage")
 	}
 }

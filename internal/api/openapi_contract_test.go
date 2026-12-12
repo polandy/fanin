@@ -19,6 +19,7 @@ const (
 	tierPublic = "public"
 	tierRead   = "read"
 	tierOwner  = "owner"
+	tierQueue  = "queue"
 	tierRun    = "run"
 	tierHook   = "webhook"
 	specPath   = "/api/v1/openapi.yaml"
@@ -32,6 +33,8 @@ func tierOf(method string, a Auth) string {
 		return tierPublic
 	case a == AuthRun:
 		return tierRun
+	case a == AuthQueue:
+		return tierQueue
 	case a == AuthWebhook:
 		return tierHook
 	case method == http.MethodGet:

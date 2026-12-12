@@ -64,6 +64,8 @@ const (
 	StatusIdle    = "idle"
 	StatusDone    = string(model.TaskDone)
 	StatusGone    = "gone"
+	// StatusUnknown names a status an error could not read.
+	StatusUnknown = "unknown"
 )
 
 // Config holds the adapter's limits; DefaultConfig gives the scenario values.
@@ -118,13 +120,16 @@ type Runtime struct {
 	// prompted is when fanin last sent each agent input, keyed by host and agent; inputs counts those inputs.
 	prompted map[string]time.Time
 	inputs   map[string]int
+	// sent is the text fanin last pasted into each agent, keyed like prompted (AW-48).
+	sent map[string]string
 }
 
 var _ runtime.WorkerRuntime = (*Runtime)(nil)
 
 // New returns a herdr runtime.
 func New(runner runtime.Runner, clk clock.Clock, logger *slog.Logger, cfg Config) *Runtime {
-	return &Runtime{runner: runner, clock: clk, logger: logger, cfg: cfg, prompted: map[string]time.Time{}, inputs: map[string]int{}}
+	return &Runtime{runner: runner, clock: clk, logger: logger, cfg: cfg, prompted: map[string]time.Time{}, inputs: map[string]int{},
+		sent: map[string]string{}}
 }
 
 // Start finds or creates the project's workspace, opens a tab, starts claude and sends the prompt (SCENARIOS SP-1..SP-6).
@@ -160,7 +165,7 @@ func (r *Runtime) run(ctx context.Context, spec runtime.RunSpec, h runtime.RunHa
 	if err := r.startAgent(ctx, spec, h); err != nil {
 		return err
 	}
-	if err := r.Prompt(ctx, h, spec.Prompt); err != nil {
+	if err := r.paste(ctx, h, spec.Prompt); err != nil {
 		return err
 	}
 	return r.awaitWorking(ctx, h, spec)
@@ -279,6 +284,9 @@ func (r *Runtime) startArgv(spec runtime.RunSpec, pane string) []string {
 	if spec.Settings != "" {
 		argv = append(argv, "--settings", spec.Settings)
 	}
+	if spec.SkillDir != "" {
+		argv = append(argv, "--add-dir", spec.SkillDir)
+	}
 	if spec.Model != "" {
 		argv = append(argv, "--model", spec.Model)
 	}
@@ -322,37 +330,6 @@ func (r *Runtime) startAgent(ctx context.Context, spec runtime.RunSpec, h runtim
 		r.logger.WarnContext(ctx, "herdr agent start failed, retrying", "task_id", spec.TaskID, "run_id", spec.RunID,
 			"project", spec.Project, "agent", h.Agent, "pane", h.Pane, "attempt", attempt, "error", startErr)
 		if err := r.wait(ctx, r.cfg.StartInterval); err != nil {
-			return err
-		}
-	}
-}
-
-// awaitWorking resends a lost paste or presses Enter until the agent works (SCENARIOS SP-6).
-func (r *Runtime) awaitWorking(ctx context.Context, h runtime.RunHandle, spec runtime.RunSpec) error {
-	for attempt := 1; ; attempt++ {
-		if err := r.wait(ctx, r.cfg.WorkCheckInterval); err != nil {
-			return err
-		}
-		st, err := r.agentState(ctx, h.Host, h.Agent)
-		if err != nil {
-			return err
-		}
-		if st.Status == StatusWorking || st.Status == StatusBlocked {
-			return nil
-		}
-		if attempt >= r.cfg.WorkChecks {
-			return fmt.Errorf("%w: %s in pane %s after %d checks (status %s)",
-				runtime.ErrNotWorking, h.Agent, h.Pane, r.cfg.WorkChecks, st.Status)
-		}
-		text, err := r.readPane(ctx, h.Host, h.Pane, InputLines)
-		if err != nil {
-			return err
-		}
-		if emptyInput[kind(spec)].MatchString(text) {
-			if err := r.Prompt(ctx, h, spec.Prompt); err != nil {
-				return err
-			}
-		} else if err := r.enter(ctx, h); err != nil {
 			return err
 		}
 	}

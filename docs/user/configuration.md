@@ -25,6 +25,7 @@ log:
   format: json                      # json (default) or text
   level: info                       # debug, info (default), warn or error
 owner_token_env: FANIN_OWNER_TOKEN  # the variable that holds the owner token
+queue_token_env: FANIN_QUEUE_TOKEN  # optional; a token that may only add tasks (fanin task add), nothing else
 drain_timeout: 40m                  # optional; how long a stop waits for work in flight, below TimeoutStopSec
 self_deploy:                        # optional; deploy merges of fanin's own repo onto fanind
   project: fanin                    # a project of projects/
@@ -55,8 +56,21 @@ stats:                              # optional; what the stats API judges agains
     slot_utilisation: {min: 0.35, max: 0.80}
   regression: {relative: 0.20, min_sample: 20}
 telemetry_retention: 336h           # optional; how long heartbeats and headless token readings stay (default 14 days)
+event_rate:                         # optional; the alarm on a runaway event writer
+  max_per_type: 1000                # events of one type per window that raise one owner notice (default 1000)
+  window: 10m                       # the sliding window (default 10m)
+store_budget:                       # optional; the database size alarm
+  size_mb: 500                      # database file budget in MiB (default 500)
+  wal_mb: 64                        # WAL budget in MiB (default 64)
+  growth_per_day_mb: 50             # growth of file and WAL per day in MiB (default 50)
+api:                                # optional; bounds of the event streams and waits
+  max_streams: 32                   # SSE streams and fanin wait calls open at once (default 32)
+  stream_write_timeout: 30s         # a client that takes no data this long is cut off (default 30s)
 defaults:                           # project settings every project inherits
   review_skill: /pr-review
+metrics:                            # optional
+  prometheus:
+    enabled: false                  # true serves GET /metrics; off answers 404; live-reloadable
 ```
 
 `stats` sets the targets and the regression rule the stats summary judges each figure by; the values shown are the
@@ -67,6 +81,30 @@ worse than the window before, and `too_little_data` below `min_sample` samples. 
 `telemetry_retention` is how long fanind keeps heartbeats, hook beats and headless token readings row by row. Once
 a day older rows are summed per day (heartbeats per run, tokens per project and model) and deleted. Events, the
 token ledger and everything else stay. Zero or unset is the default, 14 days; the key is live.
+
+`event_rate` guards the database against a runaway event writer. Every minute fanind counts the events of the last
+`window` (default `10m`) per type; a type with more than `max_per_type` (default `1000`, at least 1) raises one
+notice through the notify channel naming the type, the count and the top project and task, and records an
+`event_rate_exceeded` event. The notice comes again only after the type fell back to the limit. A normal day stays
+far below the default. Restart `fanind` after a change. `fanin doctor` lists the events of the last hour per type and
+the database size.
+Besides this alarm, the store cuts the writer off by itself, with no key to set: past 120 events of one observation
+type (such as `progress` or `queue_waiting`) for one task within a minute, it drops the rest, records one
+`event_suppressed` per type, task and minute, and sends the same notice. Events that carry state, such as
+`task_state`, `merged` or a hold, are never dropped.
+
+`store_budget` watches the size of the database (the key sits beside `store`, which stays the path). Every minute
+fanind measures the file, the WAL and the growth per day; one passing its budget raises one notice through the
+notify channel and makes `GET /api/v1/health` answer `degraded` with the number. The notice repeats at most once a
+day. Each value is a whole number of MiB, at least 1. Restart `fanind` after a change. What to do on the alarm:
+[Database size](operation.md#database-size).
+
+`api` bounds the long-lived connections of the API: the event streams of the web UI and `fanin events`, and the
+long polls of `fanin wait`. At most `max_streams` (default 32, at least 1) are open at once; the next one gets 503
+with `Retry-After: 5` and a message naming `api.max_streams`, and `fanin wait` retries it. Each write to such a
+connection must finish within `stream_write_timeout` (default `30s`), so a client that stops reading is cut off and
+frees its slot. `/metrics` shows `fanin_api_streams_open` and `fanin_api_streams_refused_total`. Restart `fanind`
+after a change.
 
 `drain_timeout` (default `40m`) bounds how long a stop of `fanind` waits for its reviews, gate reads, hooks and
 verify runs in flight before it cuts them (see [Stopping and draining](operation.md#stopping-and-draining)). It
@@ -143,7 +181,14 @@ as `skip` (off), not as failed.
 hosts:
   host-a:
     address: host-a.example.com     # `local` (this host) is built in; do not list it
+  orchestrator:
+    address: orch.example.com
+    observe: true                   # shown in the Hosts tab only; no project may use it
 ```
+
+An `observe: true` host appears in the fleet view with its agents and load but never takes a worker: a project with
+`host:` set to it is refused at load (rule `host-observe-only`). Use it to show the machine that runs your
+orchestrator agent. The hosts are read through `hc`, so each needs an entry in `hc machine ls`.
 
 ```yaml
 forges:
@@ -157,8 +202,25 @@ forges:
 ```
 
 For a project with `loop: fanin`, fanind reads its PRs and the checks of its base branch through this forge. A
-GitHub forge goes through `gh`, which owns its login. A Gitea or Forgejo forge needs its `token_env` set, or fanind
-refuses to start. The repo is the `origin` remote of the project's checkout, so point `origin` at the forge.
+GitHub forge goes through `gh`, which owns its login. A Gitea or Forgejo forge needs its token, or fanind refuses
+to start.
+
+A forge names its token one of two ways, never both: `token_env` (a variable, read once when `fanind` starts) or
+`token_file` (an absolute path to a file that holds the token; leading and trailing whitespace is dropped).
+The environment of a running process cannot change, so a rotated `token_env` token needs a restart. A `token_file`
+is read again on every `fanin config reload`: write the new token into the file, then reload. A file that is
+missing, unreadable or empty refuses the reload, naming the path, and `fanind` keeps the token it runs with; at
+start it refuses to run. Keep the file outside every checkout and worktree, readable only by the user of `fanind`
+(mode `0600`). Changing the path itself (`token_file` to another file, or to `token_env`) still needs a restart.
+
+```yaml
+forges:
+  gitea:
+    kind: gitea
+    url: https://git.example.com
+    token_file: /var/lib/fanind/secrets/gitea-token
+```
+ The repo is the `origin` remote of the project's checkout, so point `origin` at the forge.
 On the owner's go, fanind squash-merges the PR through the same forge with the subject `<title> (#n)` and a body of
 a short summary of the PR description (checklists, test plan and setup sections left out) followed by
 `merge.trailers` and the trailers (`Spec-Unchanged`, `Co-Authored-By`, `Refs`) of the PR commits and of a trailer
@@ -181,6 +243,7 @@ The hook gets these variables on top of fanind's environment:
 | `FANIN_PROJECT` | the project name |
 | `FANIN_PR` | the merged PR number |
 | `FANIN_MERGE_SHA` | the PR head the merge merged |
+| `FANIN_TASK_ID` | the id of the merged task |
 | `FANIN_HOOK_RUN_ID` | `<task id>-<merge sha, 7 characters>`, the same for every attempt of one merge |
 | `FANIN_HOOK_ATTEMPT` | `1`, or `2` on the retry after a restart |
 
@@ -242,7 +305,7 @@ A project with a render check gets no carried review for a base merge.
 ```yaml
 verify_run:
   skill: verify-web         # directory under .claude/skills/ on the base branch
-  required_for: ["web/**"]  # globs of changed files that need a run; default ["**"]
+  required_for: ["web/**"]  # globs of changed files that need a run (the gate then waits for fanin/verify); default ["**"]
   host: local               # default local; a remote host fails the load
   timeout: 30m              # default 30m
   model: opus               # default: the worker's model
@@ -252,6 +315,57 @@ verify_run:
 load with the key, the value and the fix. `fanin config effective <project>` shows the block with its defaults, and
 `fanin doctor` adds the rows `verify-skill` (the skill dir exists on the base branch, else FAIL) and `verify-host`.
 The key is separate from `verify`, the list of fast steps behind `fanin_verify`.
+
+What a verify skill may run: the run reads the repo, writes and edits files in the worktree and in its evidence
+directory (`runs/<run>/evidence/<attempt>/`, added as a working directory), runs its own helper scripts at any depth below
+`.claude/skills/<skill>/`, the git read commands (`status`, `diff`, `log`, `show`), and `make`, `go`, `npm`, `npx`,
+`node`, `curl`, `sha256sum`, `mkdir`, `ls`, `cat` and `sleep`. It may never run `rm`, `gh`, `sudo`, `kill`/`pkill`
+or a git write. Put any other tool the skill needs inside a helper script.
+
+The run starts in the worktree with `EVIDENCE_DIR` set to its evidence directory. Helper calls a skill may use:
+
+| Form | Example |
+| --- | --- |
+| relative, through bash | `bash .claude/skills/<skill>/helpers/start.sh` |
+| relative, direct | `.claude/skills/<skill>/helpers/sub/drive.sh login` |
+| absolute, either way | `bash <worktree>/.claude/skills/<skill>/helpers/start.sh` |
+| after a `cd` into the worktree | `cd <worktree> && bash .claude/skills/<skill>/helpers/start.sh` |
+| piped into an allowed tool | `.claude/skills/<skill>/helpers/start.sh 2>&1 \| cat` |
+| redirect into the evidence directory | `... > <evidence dir>/start.log 2>&1`, by absolute path |
+
+Refused, whatever follows: a `VAR=value` prefix (`EVIDENCE_DIR=... bash ...`), `export`, a `cd` outside the worktree,
+a redirect through a variable (`> $EVIDENCE_DIR/x`), another skill's helpers, and any banned command in a compound
+call (`cd <worktree> && git push`). Helpers take `EVIDENCE_DIR` and any other setting from the environment or their
+arguments.
+
+A call outside these rules is fanin's config error, not the skill's: the task goes to `needs_owner` at once with the
+refused call (each call kept up to 500 characters in the stop hold's reason, which `fanin status` lists under `open:`) and a stop hold on
+the project, and no maintenance task is queued.
+
+## Explore
+
+`explore` is opt-in, per project, never under `defaults`. Without it nothing changes.
+
+```yaml
+explore:
+  tool: bombadil                 # required; the only tool
+  launch: scripts/explore-up.sh  # required; prints the base URL of a fresh seeded instance
+  cleanup: scripts/explore-down.sh  # required; removes the instance
+  specs: [explore/login.ts]      # repo-relative spec files; default [] (the tool's default properties)
+  schedule: "0 2 * * *"          # daily start as "M H * * *"; default 02:00
+  time_limit: 20m                # per run; default 20m, at most max_time_limit
+  max_time_limit: 2h             # default 2h, at most 24h
+  launch_timeout: 5m             # default 5m
+  deny_urls: []                  # regexes a launch URL may not match
+  confirm: true                  # replay a new finding on a second instance
+  keep_days: 30                  # days a finding's trace is kept
+  keep_bytes: 2GiB               # per-host cap for kept traces
+```
+
+`launch` and `cleanup` take a list of arguments or one string, split on whitespace (no shell). The load fails, naming
+the key, the value and the fix, for an unknown key, an unknown `tool`, a missing `tool`, `launch` or `cleanup`, a
+`schedule` that is not a daily time, a bad duration, a `time_limit` above `max_time_limit`, a `specs` path that is
+absolute or leaves the checkout, and a `deny_urls` entry that is no regexp.
 
 ## Quality
 
@@ -276,7 +390,8 @@ with its defaults.
 With `mirror`, a worker's `fanin_verify` and the push guard hook run that one command (timeout `verify_timeout`) instead of the
 `verify` steps, and the worker prompt names it. `guard_paths` is enforced at the gate: a green PR whose diff loosens a matching file (a baseline number up, a rule
 disabled, an exception added, a check step removed, or any change fanin cannot tell from one) turns RED with cause
-`owner` and waits for your go for that PR; a tightening diff passes. The rest of the block is only read and checked
+`owner` and waits for your go for that PR; a tightening diff passes. To hold every change to a set of files, not only a loosening one, list
+them in the repo file `gate.owner_paths_file` names. The rest of the block is only read and checked
 for now.
 
 ## worker-kinds.yaml
@@ -339,15 +454,20 @@ Project-only keys (not allowed under `defaults`):
 | `fallback` | kind name | none | kind used when `worker_kind` is unavailable |
 | `post_merge_hook` | string | none | command run after a merge, under the project lock |
 | `pre_go_check` | string | none | command whose output goes with a ready PR before the owner's go |
+| `pre_go_check_host` | ssh destination | none | run `pre_go_check` on that host over ssh instead of here, with the branch and the head SHA as arguments; see [Pre-go check](pre-go-check.md#on-another-host). `fanin doctor` row `pre-go-host` checks that it answers |
+| `pre_go_check_timeout` | duration | `30m` | kills a `pre_go_check` past it |
 | `verify` | list | none | the fast checks a worker runs with `fanin_verify`: each entry has `name`, `run` (a `sh -c` command in the run's worktree) and optional `heavy: true`, which runs it only while no other heavy step runs on the same host |
+| `pr_title_pattern` | regexp | none | the PR title must match it; fanind checks the title on each reported head and nudges the worker with the correction before the gate, no fix round counted (PH-9, PH-10) |
+| `commit_trailers` | list of keys | none | trailer keys (`Spec`, ...) that at least one commit of the PR must each carry; checked like `pr_title_pattern`. Both rules are named in the worker prompt; after 3 nudges on one task the head is gated anyway (PH-12, PH-13) |
 | `todo_file` | relative path | `TODO.md` | the checklist the picker reads: `- [ ] <ID> <title>` per open item, `- [x]` when done (PK-9) |
 | `worktree_dir` | absolute path | checkout's parent | where fanind creates each run's worktree (SP-12) |
 | `instructions` | string | none | standing rules appended to every worker prompt, at most 16 KiB; not with `instructions_file` (WI-1) |
 | `instructions_file` | relative path | none | file of the checkout whose text is appended to every worker prompt; missing, empty, over 16 KiB or linked out of the checkout fails the task (WI-3, WI-4) |
 | `review_checks` | list | none | extra review evidence; kind `render` attaches the screenshots a CI artifact on the head carries (see Review checks) |
-| `clash_series` | list of regexes | `adr/(\d{4})-` | numbered series (one capture group for the number): two open PRs that add the same number clash and the later one renumbers |
+| `clash_series` | list of regexes | `adr/(\d{4})-`, `migrations/(\d{4})_` | numbered series (one capture group for the number): two open PRs that add the same number clash and the later one renumbers |
 | `review_skip_paths` | list of patterns | none | a PR whose changed files all match is ready without a review run (see Review checks) |
 | `verify_run` | map | none | a fresh agent follows a project skill against each PR head and the gate waits for its verdict (see Verify run); not the `verify` step list |
+| `explore` | map | none | scheduled exploration run against a fresh seeded instance (see Explore) |
 | `quality` | map | none | the project's quality ladder: CI mirror command, report artifact and guarded files (see Quality) |
 | `milestones` | map | none | opt-in increments: `acceptance` (required) is the instructions of the acceptance run, `release` (optional) those of the release task after your approval; without `release` an approved milestone closes. Without the block the project has no milestones (see [Milestones](operation.md#milestones)) |
 | `color` | palette name | derived from the name | the project's colour in the UI: `blue`, `amber`, `violet`, `teal`, `rose`, `green`, `orange` or `cyan`, lower case; without it the name picks one, the same on every start |
@@ -379,20 +499,23 @@ Settings, in a project file or under `defaults`:
 | `model_rules.paths[]` | `{glob, model}` | none | worker model of a task whose `allowed_paths` match `glob`; the first listed glob wins (MC-1) |
 | `oc_merge` | `auto` \| `manual` | `auto` | a green opencode PR merges or waits for the go |
 | `loop` | `fanin` \| `bash` | `bash` | set `fanin` for every project fanin should run: `fanind` then starts the workers, gates their PRs, merges and nudges them, on host `local` only for now. The default `bash` leaves the project to an outside driver; `fanind` only reads it and starts nothing |
-| `stall_after` | duration | `15m` | no heartbeat for this long is a stall |
+| `stall_after` | duration | `15m` | no heartbeat for this long is a stall; a background shell whose pane output keeps changing counts as heartbeat, a silent one stalls after it. Set it per project for long silent commands |
 | `worker_timeout` | duration | `45m` | no heartbeat or result for this long ends the run |
 | `unknown_status_limit` | duration | `30m` | a worker whose status stays unreadable this long opens an owner question; fanin keeps observing it and ends no run on it |
 | `max_active_prs` | integer | `1` | PRs a project may have active (running, gating, queued for their resume) before a further task waits; the fix lane ignores it. Set it above `max_parallel`: a gating PR holds a place here but no slot, so with `max_active_prs` at or below `max_parallel` the queue gains nothing while CI and review run, and `fanin config validate` warns |
 | `max_parked_prs` | integer | `2` | PRs a project may have parked (paused, needs-owner, failed, merge held) before no ordinary task starts and you are asked |
 | `fix_lint_lines` | integer ≥ 1 | `60` | a fix run for a red lint or static-analysis check gets at most this many findings (`file:line: message (rule)`, one per rule and message) in its prompt, with the instruction to fix each as its message says and never disable a rule; the rest is a count. A CI log fanind cannot read leaves the prompt as it is |
+| `intake.min_text_chars` | integer ≥ 0 | `600` | a task text shorter than this gets a warning at intake; `0` turns the length check off. Tasks with a long text and explicit `allowed_paths` need far fewer fix rounds |
+| `intake.strict` | boolean | `false` | `true` refuses a task that has any finding (no `allowed_paths`, a short text, no line naming tests, none naming docs, no `Recommended model` line) and lists them; `false` queues it with the warnings |
 | `fix_lane_slots` | integer ≥ 1 | `2` | fix-lane tasks (ci-hold fix, suspect fix, `--fix-for`, expedited) a project runs at once, past `max_parallel`; a parked one frees its slot, and a further one waits in lane order |
 | `loop_stall_after` | duration | `30m` | a project with ready tasks, no worker and no event for this long logs why each task is skipped and asks you one question with the cause and a recommended action |
+| `scope_auto_widen` | bool | `true` | a PR that changes a file outside the task's `allowed_paths`: fanind adds the files itself, records `scope_widened` by `fanind` and one decision for your review, and re-posts `fanin/scope`; it asks you instead when a path is a glob, matches `quality.guard_paths` or a forge workflow directory, sits in another open task's `allowed_paths`, or the task would pass 10 such files or 20 entries |
 | `auto_answer` | bool | `true` | fanind answers a routine stuck question (resume, retry gate) with its own recommendation once `auto_answer_grace` has passed, and logs `auto-answered <task>: <option>`; never a cancel, release, mark done, failed task, high-priority task or one labelled `release`, `high-impact`, `secrets`, `deletion` or `deploy`; at most twice per task |
 | `auto_answer_grace` | duration | `5m` | how long a routine stuck question waits for you before fanind answers it |
 | `worker_max_wall` | duration | `90m` | a run this long past its start hands over to a fresh run, even while it works; once `budgets.max_runs_per_task` runs are used, the task pauses |
 | `budgets.fix_rounds_per_run` | integer ≥ 0 | `2` | fix rounds one run may take; one more rolls over to a fresh run. A nudge that names several reasons (failed checks, a review not ready, a conflict) is one round |
 | `budgets.rollover_pct` | 1–100 | `75` | context use that rolls over to a fresh run |
-| `budgets.max_tokens_per_run` | integer ≥ 1 | `3000000` | billable-weighted tokens that roll over to a fresh run: cache reads weigh 0.1, output 5 (see [operation](operation.md)) |
+| `budgets.max_tokens_per_run` | integer ≥ 1 | `3000000` | billable-weighted tokens that roll over to a fresh run (the only cap; a project with longer runs sets it in its project file or under `defaults.budgets` in `fanin.yaml`): cache reads weigh 0.1, output 5 (see [operation](operation.md)) |
 | `budgets.max_runs_per_task` | integer ≥ 1 | `3` | runs per task; once used, a spent budget pauses the task and a second stall sets it needs-owner |
 | `stop_requires_base` | `always` \| `overlap` | `overlap` | whether a worker with an open PR must merge the base before it may stop: `overlap` only when the PR conflicts or shares a file with the base's new commits, `always` whenever it is behind (see Stopping behind the base) |
 | `post_merge_fail` | `hold_merges` \| `stop_all` | `hold_merges` | a failed `post_merge_hook` holds the project's merges; `stop_all` also starts no new worker until `fanin hold lift` (see Post-merge hook) |
@@ -400,21 +523,29 @@ Settings, in a project file or under `defaults`:
 | `hook.retry` | bool | `true` | a `post_merge_hook` a `fanind` restart cut off runs once more with `FANIN_HOOK_ATTEMPT=2`; `false` for a hook that is not safe to run twice (see Post-merge hook) |
 | `merge.lock_wait` | duration | `1h` | a merge waits this long for the project lock, then goes to the owner |
 | `merge.lock_lease` | duration | `10m` | lease of the merge lock, renewed while held; a dead holder frees it after this |
+| `merge.conflict_runs` | int | `2` | fresh runs (0–10) of a task whose merge the forge refused because the PR no longer merges cleanly; then the owner is asked, recommending `resume` |
 | `merge.retry_attempts` | int | `3` | retries (0–10) of an expired pre-go check or merge and of a store error in the merge, after 1, 2, 4 min…; then the owner is asked |
-| `merge.policy` | `auto` \| `go` | `auto` | `auto` (the default for every project) merges a green PR on its own, except a release PR (title type or scope `release`) and a guard-loosening PR, which always wait for your go; `go` leaves every PR ready (keep it for production infrastructure without a real-variables merge check), with the `pre_go_check` output on the ready line, until `fanin go`. The go is for the head it was given on: a head that changed before the merge waits for a new go |
+| `merge.policy` | `auto` \| `go` | `auto` | `auto` (the default for every project) merges a green PR on its own, except a release PR (release-please branch or `merge.release_branches`) and a guard-loosening PR, which always wait for your go; `go` leaves every PR ready (keep it for production infrastructure without a real-variables merge check), with the `pre_go_check` output on the ready line, until `fanin go`. The go is for the head it was given on: a head that changed before the merge waits for a new go |
 | `merge.auto_paths` | list of globs | none | under `merge.policy: go`, a PR whose changed files all match these globs merges without the go (for example `[docs/, "*.md"]`); a trailing `/` holds the whole directory, `**` spans directories. An unreadable file list asks the owner and merges nothing |
 | `merge.trailers` | list of strings | none | `Key: Value` lines that end every squash commit body, for example `["Merged-By: fanind"]` |
+| `merge.release_freeze` | `off` \| `auto` | `off` | `auto`: your go on a release PR also opens a `release` hold on it, so every other merge of the project waits until that PR is merged or closed (see Holds and pauses in the operation guide) |
+| `merge.release_branches` | list of globs | none | head branches of your release PRs besides the release-please branch `release-please--branches--*`; such a PR waits for your go. A PR is a release PR by its branch, never by a `chore(release)` title |
 | `merge.head_only_checks` | list of strings | none | checks that judge only the head commit, for example a commit-trailer check: when main is red on these alone, only the next merge can turn it green, so `fanind` opens no ci hold and lets a green PR merge through a standing one |
 | `gate.github.watch_timeout` | duration | `30m` | length of one wait on pending checks; the gate reads them every 30 s within it |
 | `gate.github.settle` | duration | `20s` | |
 | `gate.github.advisory_wait` | duration | `20m` | longest wait on a pending check that `gate.required_checks` does not list (such as GitHub's `CodeQL` results check); then the gate goes on and notes it. Without `required_checks` every check is required |
-| `gate.github.required_wait` | duration | `15m` | longest wait on a required check that has not started on the head, then the gate ends RED `unposted` (`required check <name> never started on <sha>`); never ends while a workflow run of the head is queued or in progress (GH-29); required checks are `gate.required_checks` plus those the base branch's protection and rulesets require (GH-27) |
+| `gate.github.required_wait` | duration | `15m` | longest wait on a required check that has not started on the head, then the gate ends RED `never_started` (`required check <name> never started on <sha>`) for that PR only, or asks the worker to merge the base when the head is behind it (GH-59); never ends while a workflow run of the head is queued or in progress (GH-29); required checks are `gate.required_checks` plus those the base branch's protection and rulesets require (GH-27) |
 | `gate.github.max_waits` | integer ≥ 1 | `12` | |
-| `gate.github.max_watch_failures` | integer ≥ 0 | `6` | failed waits that do not use up a wait |
+| `gate.github.status_url` | URL | `https://www.githubstatus.com/api/v2/components.json` | Statuspage components endpoint polled during a forge CI outage (runs ended in `startup_failure`); unreadable keeps the merge hold (GH-56) |
+| `gate.github.status_component` | string | `Actions` | component of `status_url` that must report `operational` before the failed runs are rerun once and the merge hold lifts (GH-56) |
+| `gate.github.status_interval` | duration | `5m` | how often the status page is polled during a forge CI outage (GH-56) |
 | `gate.gitea.poll_interval` | duration | `60s` | |
 | `gate.gitea.noci_after_polls` | integer ≥ 1 | `5` | polls without a status before `NOCI` |
 | `gate.gitea.max_polls` | integer ≥ 1 | `40` | polls of running checks before RED |
+| `gate.network_outage` | duration | `2h` | how long the gate waits out a forge network outage (connection refused, DNS, timeout, 5xx) before it asks you; the task stays gating and the gate reads again with backoff up to 10 min. A longer outage asks once with `retry gate` recommended. An auth or not-found error asks at once. The same bound covers a worker's `git fetch` failing on the network before it starts: the task stays queued and retries with the same backoff, then fails with one question, `resume` recommended |
 | `gate.required_checks` | list of check names | none | checks every PR head must post, GitHub and Gitea alike; one that never starts keeps the gate pending, then RED `unposted` naming it, instead of waiting for ever |
+| `gate.review_parallel` | bool | `true` | GitHub: fanin's review of a new head starts at once, in parallel with CI, instead of after green CI; the PR is green only when CI and the review are green on the same head. Review blockers reach the worker while CI still runs; `false` keeps the old order |
+| `gate.owner_paths_file` | repo-relative path | none | a file in the project's repo listing the paths whose change needs your go: one glob per line (`allowed_paths` syntax), `#` comments. The gate reads it from the base branch; a green PR that changes a listed path or the file itself turns RED with cause `owner`, names the matched paths and waits in ready for go until `fanin go`. A file missing on the base or with an invalid line holds every PR the same way until fixed. fanin's own repo ships `.fanin/owner-paths` |
 
 A duration is a Go duration string with a non-zero leading number (`90s`, `15m`, `1h30m`).
 
@@ -444,7 +575,8 @@ release:
 ```
 
 - `forge`: point a GitHub or Gitea repository webhook (issue events, JSON) at the URL with the secret. Only people
-  who may set the label can start work.
+  who may set the label can start work. Add push events too, so a worker's push starts the gate at once instead
+  of on the next reconcile pass (at most a minute later).
 - `alert`: the sender must sign the JSON body with HMAC-SHA256 in `X-Hub-Signature-256: sha256=<hex>`. A firing
   alert queues an analysis; a repeat of the same firing queues nothing more.
 - `release`: a GitHub release webhook of the released project. `fanind` waits for the image build, reads its
@@ -455,8 +587,11 @@ release:
 
 ## Secrets
 
-The files name secrets, never hold them: `owner_token_env`, `token_env` and `secret_env` are upper-case variable
+The files name secrets, never hold them: `owner_token_env`, `queue_token_env`, `token_env` and `secret_env` are upper-case variable
 names. `fanind` refuses to start while the owner token variable or a webhook's secret variable is empty.
+The queue token (`queue_token_env`) is optional: `fanin task add --token <queue token>` works with it, every other
+command needs the owner token. While its variable is unset or empty only the owner token adds tasks; `fanin doctor`
+reports an empty variable.
 
 Under systemd the variables come from the unit's `EnvironmentFile` (`/etc/fanin/fanind.env`, mode 0600), see
 [Install](install.md#secrets). `fanind` reads nothing else from the environment but `FANIN_CONFIG` as the
@@ -480,7 +615,29 @@ Anything that can connect from those addresses acts as the owner, so:
 
 - list only the proxy's own address; `0.0.0.0/0` and `::/0` are refused;
 - make the proxy set or overwrite `user_header` on every request and drop a client's own copy of it;
-- keep `listen` unreachable for other hosts on that address.
+- keep `listen` unreachable for other hosts on that address;
+- on a shared proxy host, also set a shared secret (below).
+
+### Proxy secret
+
+Other processes on the proxy host can connect from the same address. A shared secret narrows trust to the proxy
+itself:
+
+```yaml
+trusted_proxy:
+  cidrs: [192.0.2.10/32]
+  user_header: Remote-User
+  secret_header: X-Proxy-Secret   # a fixed header only the proxy adds
+  secret_env: FANIN_PROXY_SECRET  # the variable that holds the secret
+```
+
+Both keys go together. Export a long random value in `FANIN_PROXY_SECRET` (the same file as the owner token, see
+[Install](install.md#secrets)); `fanind` refuses to start when the variable is empty. Then make the proxy add
+`X-Proxy-Secret: <that value>` to every request it forwards, for example with a request-header middleware or a
+`proxy_set_header` / `header_up` directive, and drop a client's own copy of that header. A command without a token is
+accepted only when the address, the user header and the secret all match (constant-time compare); a missing or wrong
+secret is a 401 and a log line naming the header, never the value. The owner token, worker and webhook calls are
+unchanged.
 
 Without the block, commands need the token or an [OIDC sign-in](#web-sign-in-oidc).
 
@@ -536,9 +693,9 @@ config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model
 
 | When | Keys |
 |---|---|
-| at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `budgets`, `merge`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `gate`, `quality`, `permissions`, `color` |
-| for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `verify`, `verify_run`), `todo_file`, `worktree_dir`, `instructions` |
-| after a restart only | `listen`, `store`, `log`, `owner_token_env`, `drain_timeout`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml`, `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
+| at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `budgets`, `merge`, `intake`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `scope_auto_widen`, `gate`, `quality`, `permissions`, `color` |
+| for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_run`, `explore`), `todo_file`, `worktree_dir`, `instructions` |
+| after a restart only | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `drain_timeout`, `api`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml` (except that a `token_file` is read again at each reload), `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
 
 A raised `max_parallel` starts queued tasks on the next scheduler step. A lowered one stops no running worker;
 no new one starts until the running ones are below the new limit. A restart-only key keeps its old value and the
@@ -550,10 +707,18 @@ and are picked up when the project returns. A new `loop: fanin` project must use
 serves and run on the local host; a `fanind` started without any `loop: fanin` project needs a restart to drive
 one.
 
+If the scheduler is busy and does not take the new config within 30 seconds, the reload is refused with
+`scheduler busy, reload not applied` and nothing changes; run `fanin config reload` again. The log line
+`sched: slow loop step` names the phase that held the scheduler.
+
 ## Check the config
 
 `fanin config validate [DIR]` loads the directory (`DIR`, else `--config`, else `$FANIN_CONFIG`) and prints
 `ok` with the project count. An invalid config exits 1 and names the file, the key path, the rule and the fix.
+It also checks that the timing keys agree with each other and exits 1 with one line per broken relation, naming
+both keys and the fix: `stall_after` below `worker_timeout`, `worker_timeout` at most `worker_max_wall`,
+`loop_stall_after` at least `stall_after`, `verify_timeout` at most `push_verify_timeout`, and `drain_timeout` at
+least each project's `review_timeout` and below the unit's `TimeoutStopSec` (45m).
 
 `fanin config effective [--json] <project>` prints what `fanind` would use for one project: the daemon
 settings, the project settings with every default applied, its host, its forge and its worker kind. Each value
@@ -574,3 +739,16 @@ the known ones.
 With `--json` the output is one JSON object with sorted keys; the same origins are under `origins`, keyed by
 the path of the value (`/settings/max_parallel`). The order of keys and the text are the same on every run, so
 the output can be saved and compared with `diff`.
+
+## Formal verification
+
+`formal_verify` is a project key only; it is never set under `defaults`.
+
+```yaml
+formal_verify:
+  timeout: 20m              # default 20m; a run past it is killed and is no verdict
+```
+
+An unknown key under `formal_verify` is an error that names the key. The block has its defaults even when the
+project does not write it, and `fanin config effective <project>` prints it. The areas themselves live in the
+project's `.claude/skills/formal-verify-<area>/` skills.

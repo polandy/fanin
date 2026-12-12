@@ -117,6 +117,36 @@ func TestStallLadder(t *testing.T) {
 		}
 	})
 
+	t.Run("AW-8_an_unsent_input_stall_after_max_runs_names_message_not_submitted", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
+		h := newHarness(t, cfg)
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventStalled, Reason: runtime.StallUnsentInput})
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventWorking})
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventStalled, Reason: runtime.StallUnsentInput,
+			LastWords: "[Pasted text #1 +42 lines]"})
+		h.until(h.taskIn("a1", model.TaskNeedsOwner))
+		got := h.lastTaskDetail("a1")
+		if !strings.HasPrefix(got, "blocked a1-1: message not submitted: ") || strings.Contains(got, "no status") {
+			t.Errorf("task detail = %q, want the cause message not submitted", got)
+		}
+	})
+
+	t.Run("AW-8_an_unsent_input_stall_rolls_over_to_a_fresh_run_while_runs_remain", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventStalled, Reason: runtime.StallUnsentInput})
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventWorking})
+		h.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventStalled, Reason: runtime.StallUnsentInput})
+		h.until(func() bool { return len(h.runs("a1")) == 2 })
+		if got := h.task("a1").State; got == model.TaskNeedsOwner {
+			t.Errorf("task state = %q, want the run resumed, no owner question", got)
+		}
+	})
+
 	t.Run("AW-10_second_stall_after_max_runs_asks_the_owner", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Budgets.MaxRunsPerTask = 1
@@ -239,6 +269,22 @@ func TestSilentStopLadder(t *testing.T) {
 		}
 	})
 
+	t.Run("AW-8_an_idle_stop_with_a_paste_left_in_the_box_names_message_not_submitted", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, idle())
+		h.nudged(run.Worker.Agent, 1)
+		unsent := unsentIdle()
+		h.send(run.Worker.Agent, unsent)
+		h.send(run.Worker.Agent, unsent) // the first one got Enter (AW-44)
+		h.until(h.taskIn("a1", model.TaskNeedsOwner))
+		want := "blocked a1-1: message not submitted; unpushed: none; tail: all set"
+		if got := h.lastTaskDetail("a1"); got != want {
+			t.Errorf("task detail = %q, want %q", got, want)
+		}
+	})
+
 	t.Run("AW-11_reported_run_is_not_nudged", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -298,13 +344,33 @@ func TestUnpushedScan(t *testing.T) {
 	})
 }
 
+func TestTokenCapFollowsTheConfig(t *testing.T) {
+	t.Run("AW-38_max_tokens_per_run_of_the_project_is_the_cap_not_3M", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].Budgets.MaxTokensPerRun = 40_000_000
+		h := newHarness(t, cfg)
+		h.start()
+		run := h.startOwner("a1")
+		h.spend(run.ID, model.Budget{BillableTokens: 3_000_001})
+		h.alive(run)
+		h.spend(run.ID, model.Budget{BillableTokens: 40_000_000})
+		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
+		want := "token budget spent: 40000000 of 40000000 billable-weighted tokens (budgets.max_tokens_per_run)"
+		if got := h.events("a1", model.EventRunState); !slices.ContainsFunc(got, func(d string) bool {
+			return strings.Contains(d, want)
+		}) {
+			t.Errorf("run_state details = %q, want one with %q", got, want)
+		}
+	})
+}
+
 func TestRunBudgets(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		budget model.Budget
 		reason string
 	}{
-		{"tokens", model.Budget{BillableTokens: 3_000_000}, "token budget spent: 3000000 of 3000000 billable-weighted tokens"},
+		{"tokens", model.Budget{BillableTokens: 3_000_000}, "token budget spent: 3000000 of 3000000 billable-weighted tokens (budgets.max_tokens_per_run)"},
 		{"context", model.Budget{ContextPct: 80, Compactions: CompactionsPerRun}, "context 80% full, roll-over at 75%"},
 		{"fix_rounds", model.Budget{FixRounds: 3}, "fix budget spent: fix round 3 of 2"},
 	} {
@@ -371,7 +437,7 @@ func TestRunBudgets(t *testing.T) {
 		h.until(h.runIn(next, model.RunWorking))
 		h.spend(next, model.Budget{BillableTokens: 3_000_001})
 		h.until(h.taskIn("a1", model.TaskPaused))
-		want := "paused a1-2: token budget spent: 3000001 of 3000000 billable-weighted tokens; 2 of 2 runs used"
+		want := "paused a1-2: token budget spent: 3000001 of 3000000 billable-weighted tokens (budgets.max_tokens_per_run); 2 of 2 runs used"
 		if got := h.lastTaskDetail("a1"); got != want {
 			t.Errorf("task detail = %q, want %q", got, want)
 		}
@@ -430,7 +496,7 @@ func TestRunBudgets(t *testing.T) {
 		if got := h.run(run.ID).State; got != model.RunCanceled {
 			t.Errorf("run = %s, want %s", got, model.RunCanceled)
 		}
-		want := "paused a1-1: token budget spent: 3000001 of 3000000 billable-weighted tokens; 1 of 1 runs used"
+		want := "paused a1-1: token budget spent: 3000001 of 3000000 billable-weighted tokens (budgets.max_tokens_per_run); 1 of 1 runs used"
 		if got := h.events("a1", model.EventRunState); !slices.Contains(got, want) {
 			t.Errorf("run details = %q, want %q", got, want)
 		}

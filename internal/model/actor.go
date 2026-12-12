@@ -5,6 +5,12 @@ import "context"
 // ActorOwner is the actor of a command authenticated with the owner token.
 const ActorOwner = "owner"
 
+// ActorQueue is the actor of a command authenticated with the queue token.
+const ActorQueue = "queue"
+
+// ActorFanind is the actor of a step fanind takes on its own, such as widening a task's scope (SCENARIOS SC-4).
+const ActorFanind = "fanind"
+
 type actorKey struct{}
 
 // WithActor returns ctx carrying actor, the caller a command acts for; the store stamps it on the events the

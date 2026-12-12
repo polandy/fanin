@@ -61,3 +61,41 @@ with the same validator, swaps the config atomically and records what changed ([
 - Given: a fanind started without a `loop: fanin` project (no scheduler) and a reload that adds one.
 - Then: the reload is refused and names the restart; the rest of the config stays as it was.
 - Source: owner order 2026-12-03. Test: `internal/reload/reload_test.go`. Mark: CHANGES (new).
+
+**CR-11**
+- Given: a reload while the scheduler loop takes no posts (a step blocked on a slow call).
+- Then: `Reconfigure` waits at most `ReloadWait` (30 s, on the injected clock) for the loop to take the config, then
+  refuses it as `ErrLoopBusy` ("scheduler busy, reload not applied"); the live config, the scheduler and the
+  hooks are unchanged, and `fanin config reload` reports the refusal (409, as CR-9). Once the loop took the config,
+  the caller waits for its answer.
+- Source: owner task fanin-692 (2026-12-07). Test: `internal/sched/reconfigure_test.go`,
+  `internal/reload/reload_test.go`. Mark: CHANGES (new).
+
+**CR-12**
+- Given: the keys of `fanin.yaml` and the reload class of each top-level key (`internal/config/diff.go`).
+- Then: every key except `defaults` has a class and every class names a key, so a new top-level key cannot be
+  added unclassified and a removed key leaves no stale class; the completeness test fails naming a key without a
+  class and a class without a key.
+- Source: owner task fanin-504 (arch review E28). Test: `internal/config/diff_test.go`. Mark: CHANGES (new).
+
+**CR-13**
+- Given: a forge with `token_file` (an absolute path) instead of `token_env`; the file's content, trimmed, is the
+  token.
+- Then: a reload re-reads the file of each unchanged forge and the forge clients use the new token from then on,
+  without a restart; `token_env` keeps being read once at start (the environment of a running process cannot
+  change).
+- Source: owner task fanin-504. Test: `internal/config/forgetoken_test.go`, `internal/forge/secretreplace_test.go`,
+  `cmd/fanind/forgetokenfile_test.go`. Mark: CHANGES (new).
+
+**CR-14**
+- Given: a `token_file` that is missing, unreadable or empty.
+- Then: at start fanind refuses to run naming the path; on reload the reload is refused (`ErrRefused`, 409) naming
+  the path, and the running config and the running token stay as they were.
+- Source: owner task fanin-504. Test: `internal/config/forgetoken_test.go`, `cmd/fanind/forgetokenfile_test.go`.
+  Mark: CHANGES (new).
+
+**CR-15**
+- Given: a forge in `forges.yaml`.
+- Then: it names exactly one of `token_env` and `token_file`; neither, both or a relative `token_file` is a config
+  error.
+- Source: owner task fanin-504. Test: `internal/config/forgetoken_test.go`. Mark: CHANGES (new).

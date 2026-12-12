@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 
@@ -19,28 +20,26 @@ type CIFixes interface {
 }
 
 // openCIHold opens the ci hold of a red base head: none when a lifted hold already stood for that head, else on an
-// existing fix task or a new one (SCENARIOS MG-8).
-func (s *Scheduler) openCIHold(ctx context.Context, j mergeJob, sha string, red []string) (mergeEnd, bool) {
-	last, err := s.d.Store.LastCIBase(ctx, j.p.Name)
+// existing fix task or a new one; lookErr is a fix PR that cannot be read, which opens no hold (SCENARIOS MG-8).
+func (s *Scheduler) openCIHold(ctx context.Context, p config.Project, log *slog.Logger, sha string,
+	red []string) (lookErr, err error) {
+	last, err := s.d.Store.LastCIBase(ctx, p.Name)
 	if err != nil {
-		return mergeEnd{err: err}, true
+		return nil, err
 	}
 	if last == sha {
-		s.logFor(j.p.Name, j.run.TaskID, j.run.ID).InfoContext(ctx, CIHoldSkippedLog, "sha", sha)
-		return mergeEnd{}, false
+		log.InfoContext(ctx, CIHoldSkippedLog, "sha", sha)
+		return nil, nil
 	}
-	fix, err := s.adoptableFix(ctx, j.p, red)
-	if err != nil {
-		return mergeEnd{owner: fmt.Sprintf("%s%s: cannot look for an existing fix of the red %s: %v", MergeErrorDetail,
-			j.ref(), j.p.Base, err)}, true
+	fix, lookErr := s.adoptableFix(ctx, p, red)
+	if lookErr != nil {
+		return lookErr, nil
 	}
 	if fix != "" {
-		s.logFor(j.p.Name, fix, "").InfoContext(ctx, CIFixAdoptedLog, "sha", sha)
+		s.logFor(p.Name, fix, "").InfoContext(ctx, CIFixAdoptedLog, "sha", sha)
 	}
-	if _, err := s.setCIHold(ctx, j.p, red, sha, fix); err != nil {
-		return mergeEnd{err: err}, true
-	}
-	return mergeEnd{}, false
+	_, err = s.setCIHold(ctx, p, red, sha, fix)
+	return nil, err
 }
 
 // adoptableFix returns an unfinished task of p that already fixes red: a fix task of an earlier hold, else a task

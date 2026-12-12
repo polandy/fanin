@@ -49,8 +49,14 @@ type fakeReviewer struct {
 	desc string
 	hold chan struct{}
 	held chan struct{}
+	// late makes the held review wait for its cancel, signal cancelled, and return its outcome after hold anyway.
+	late      bool
+	cancelled chan struct{}
 	// cleared holds, per Clear call, the number of reviews run before it.
 	cleared []int
+	// accepts are the heads whose review an owner acceptance passed; acceptErr fails every Accept.
+	accepts   []string
+	acceptErr error
 }
 
 func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run, pr int,
@@ -67,16 +73,22 @@ func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run
 	r.mu.Unlock()
 	if r.hold != nil && i == 0 {
 		r.held <- struct{}{}
-		select {
-		case <-r.hold:
-		case <-ctx.Done():
-			return ReviewOutcome{}, ctx.Err()
+		if r.late {
+			<-ctx.Done()
+			r.cancelled <- struct{}{}
+			<-r.hold
+		} else {
+			select {
+			case <-r.hold:
+			case <-ctx.Done():
+				return ReviewOutcome{}, ctx.Err()
+			}
 		}
 	}
 	if i < len(r.errs) && r.errs[i] != nil {
 		return ReviewOutcome{}, r.errs[i]
 	}
-	if i < len(r.posts) {
+	if i < len(r.posts) && r.posts[i].HeadSHA != "" {
 		r.f.answer(r.posts[i])
 	}
 	verdict := r.verdict

@@ -20,6 +20,14 @@ import (
 const (
 	// AnalysisIssueDetail leads the detail of an analysis that filed an issue for the owner.
 	AnalysisIssueDetail = "analysis needs-owner "
+	// AnalysisFileDetail leads the detail of an analysis that ended in a stored result file; the file's name follows.
+	AnalysisFileDetail = "analysis result file "
+	// AnalysisNoFileDetail leads the question of an analysis that reported a file fanind did not store.
+	AnalysisNoFileDetail = "analysis contract violation: reported a result file but fanind holds none for this task"
+	// AnalysisViolationDetail leads the question of an analysis that put its answer into a repo or a tracker.
+	AnalysisViolationDetail = "analysis contract violation: reported "
+	// AnalysisPRViolationLog is the log line of an analysis that opened a PR instead of a file result.
+	AnalysisPRViolationLog = "analysis contract violation: opened a PR, an analysis ends in a file result"
 	// GatingDetail leads the detail of an analysis whose PR is being gated.
 	GatingDetail = "gating "
 	// ReadyDetail leads the gate verdict of an analysis PR that waits for the owner's go.
@@ -59,11 +67,6 @@ type PRGates interface {
 	For(ctx context.Context, p config.Project, pr int) (gate.Reader, gate.Target, error)
 }
 
-// gateTimer reports whether kind is a timer the gate arms.
-func gateTimer(kind string) bool {
-	return kind == gate.TimerRetry || kind == gate.TimerWait || kind == gate.TimerSettle || kind == gate.TimerPoll
-}
-
 // finishAnalysis ends a running analysis task by its reported result (SCENARIOS FP-3); other tasks are left alone.
 func (s *Scheduler) finishAnalysis(ctx context.Context, p config.Project, ev model.Event) error {
 	task, err := s.d.Store.Task(ctx, ev.TaskID)
@@ -82,17 +85,21 @@ func (s *Scheduler) finishAnalysis(ctx context.Context, p config.Project, ev mod
 	}
 	res := *run.Result
 	switch res.Kind {
+	case model.ResultFile:
+		return s.finishFile(ctx, p, run, res)
+	case model.ResultDonePR:
+		s.flagViolation(p, run, res)
+		return s.startGate(ctx, p, run, res.PR, nil)
 	case model.ResultIssue:
-		return s.closeAnalysis(ctx, p, run, AnalysisIssueDetail+issueRef(res))
+		return s.blockAnalysis(ctx, p, run, fmt.Sprintf("%s%s; an analysis ends in a file result (kind %s), never in a "+
+			"repo or a tracker", AnalysisViolationDetail, res.Kind, model.ResultFile))
 	case model.ResultNothing:
 		return s.nothingReported(ctx, p, run, res.Text)
 	case model.ResultBlocked:
 		return s.blocked(ctx, p, task, run, res)
-	case model.ResultDonePR:
-		return s.startGate(ctx, p, run, res.PR, nil)
 	}
-	return s.blockAnalysis(ctx, p, run, fmt.Sprintf("analysis reported %s; it ends with %s, %s, %s or %s",
-		res.Kind, model.ResultIssue, model.ResultNothing, model.ResultBlocked, model.ResultDonePR))
+	return s.blockAnalysis(ctx, p, run, fmt.Sprintf("analysis reported %s; it ends with %s, %s or %s",
+		res.Kind, model.ResultFile, model.ResultNothing, model.ResultBlocked))
 }
 
 // closeAnalysis ends the run succeeded and the task done with detail, then closes the pane.
@@ -133,24 +140,14 @@ func (s *Scheduler) blockAnalysis(ctx context.Context, p config.Project, run mod
 
 // askOwner moves the task to needs_owner with detail; without an owner channel it sends detail as a note, else the
 // stuck question's note carries it (OA-16). A failed note is recorded and never undoes the move.
+// The question is not retryable: a retry would end the same way.
 func (s *Scheduler) askOwner(ctx context.Context, p config.Project, run model.Run, detail string) error {
 	return s.askOwnerWith(ctx, p, run, fixedDetail(detail))
 }
 
 // askOwnerWith is askOwner whose detail build writes first in the move's transaction.
 func (s *Scheduler) askOwnerWith(ctx context.Context, p config.Project, run model.Run, build detailTx) error {
-	detail, err := s.toOwnerWith(ctx, p, run, model.TaskNeedsOwner, build)
-	if err != nil {
-		return err
-	}
-	if s.d.Owner != nil {
-		return nil
-	}
-	log := s.logFor(p.Name, run.TaskID, run.ID)
-	note := notify.Note{Project: p.Name, TaskID: run.TaskID, Text: detail, Priority: notify.PriorityHigh,
-		Key: notify.TaskKey(run.TaskID), State: notify.StateNeedsOwner}
-	s.goCounted(ctx, log, func(ctx context.Context) { s.note(ctx, log, run, note) })
-	return nil
+	return s.askOwnerRetry(ctx, p, run, false, build)
 }
 
 // note sends n and records notified or notify_failed.
@@ -168,18 +165,6 @@ func (s *Scheduler) note(ctx context.Context, log *slog.Logger, run model.Run, n
 	if err != nil && ctx.Err() == nil {
 		log.ErrorContext(ctx, "sched: note event not recorded", "err", err)
 	}
-}
-
-// startGate moves the task to gating and reads the gate of its PR, first from head when it is set (SCENARIOS GH-11).
-func (s *Scheduler) startGate(ctx context.Context, p config.Project, run model.Run, pr int, head *forge.PR) error {
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		return tx.SetTaskState(ctx, run.TaskID, model.TaskGating, GatingDetail+"#"+strconv.Itoa(pr))
-	})
-	if err != nil {
-		return fmt.Errorf("sched: gate task %s: %w", run.TaskID, err)
-	}
-	delete(s.gates, run.TaskID)
-	return s.gateRead(ctx, p, run, pr, head)
 }
 
 // gateTurn reads the gate once in the background; gated applies the answer on the loop.
@@ -205,7 +190,7 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 	}
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
-		return s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+err.Error())
+		return s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	if head != nil {
 		r = &headReader{Reader: r, head: head}
@@ -224,7 +209,12 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 	s.busy[run.TaskID] = turnRunning
 	delete(s.mergeErr, run.TaskID)
 	log := s.logFor(p.Name, run.TaskID, run.ID)
+	scopes := !s.scopeChecked[run.TaskID]
+	s.scopeChecked[run.TaskID] = true
 	s.goCounted(actx, log, func(ctx context.Context) {
+		if scopes {
+			s.checkTokenScope(ctx, p, run, r, target)
+		}
 		step, err := w.Turn(ctx, storeTimers{s.d.Store}, st)
 		var files []string
 		var filesErr error
@@ -245,8 +235,11 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 				step.Result = tap.stampRed(step)
 				err = s.gated(ctx, p, run, task, target, step, files, filesErr)
 			}
-			if err == nil && again && !step.Final {
-				err = s.gateTurn(ctx, p, run, pr)
+			if err == nil && !step.Final && tap.ok {
+				err = s.reviewEarly(ctx, p, run, target, tap.pr)
+			}
+			if err == nil && again {
+				err = s.readAgain(ctx, p, run, pr, step.Final)
 			}
 			if err != nil {
 				// A failed step keeps the wait so the reconciler reads the gate again.
@@ -258,18 +251,6 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 		})
 	})
 	return nil
-}
-
-// gateAgain reads the gate of pr again while the task still gates and its own merge is not in flight.
-func (s *Scheduler) gateAgain(ctx context.Context, p config.Project, run model.Run, pr int) error {
-	task, err := s.d.Store.Task(ctx, run.TaskID)
-	if err != nil {
-		return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
-	}
-	if task.State != model.TaskGating || s.inFlight(run.TaskID, model.LeaseMerge) {
-		return nil
-	}
-	return s.gateTurn(ctx, p, run, pr)
 }
 
 // gated applies one gate step on target: a head without a review gets fanin's review, a PR task goes on in gatedPR,
@@ -294,17 +275,22 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 		}
 		return nil
 	}
+	s.observeCIWait(ctx, p.Name, run)
 	delete(s.gates, run.TaskID)
 	s.clashScan(ctx, p, run, pr, step.Err == nil)
 	switch {
+	case step.Err == nil && s.verifiable(run.TaskID, step.Result):
+		return s.catchUpThen(ctx, p, run, task, pr, step.Result.Head, model.LeaseVerify, s.verify)
 	case step.Err == nil && s.reviewable(run.TaskID, step.Result):
 		return s.catchUpThenReview(ctx, p, run, task, pr, step.Result.Head)
 	case step.Err != nil:
-		return s.askOwner(ctx, p, run, GateErrorDetail+ref+": "+step.Err.Error())
+		return s.askOwnerErr(ctx, p, run, step.Err, GateErrorDetail+ref+": "+step.Err.Error())
 	case task.Shape == model.ShapePR:
 		return s.gatedPR(ctx, p, run, task, greenVerdict(target, step.Result), step.Result, files, filesErr)
 	case step.Result.Cause == gate.CauseUnposted:
 		return s.gateBroken(ctx, p, run, pr, strings.Join(step.Result.Reasons, "; "))
+	case step.Result.Cause == gate.CauseOutage:
+		return s.forgeOutage(ctx, p, run, pr, step.Result)
 	case !step.Result.Verdict.IsGreen():
 		return s.blockAnalysis(ctx, p, run, ref+" "+step.Result.String())
 	}

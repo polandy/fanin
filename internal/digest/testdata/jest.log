@@ -1,0 +1,35 @@
+web	jest	2026-12-07T09:00:00Z FAIL src/cli.test.js
+web	jest	2026-12-07T09:00:00Z   CLI
+web	jest	2026-12-07T09:00:00Z     ✕ prints usage (5 ms)
+web	jest	2026-12-07T09:00:00Z 
+web	jest	2026-12-07T09:00:00Z   ● CLI › prints usage
+web	jest	2026-12-07T09:00:00Z 
+web	jest	2026-12-07T09:00:00Z     expect(received).toBe(expected) // Object.is equality
+web	jest	2026-12-07T09:00:00Z 
+web	jest	2026-12-07T09:00:00Z     Expected: "Usage: foo"
+web	jest	2026-12-07T09:00:00Z     Received: "usage: foo"
+web	jest	2026-12-07T09:00:00Z 
+web	jest	2026-12-07T09:00:00Z       11 |   it('prints usage', () => {
+web	jest	2026-12-07T09:00:00Z       12 |     const out = run(['--help']);
+web	jest	2026-12-07T09:00:00Z     > 13 |     expect(out).toBe('Usage: foo');
+web	jest	2026-12-07T09:00:00Z          |                 ^
+web	jest	2026-12-07T09:00:00Z       14 |   });
+web	jest	2026-12-07T09:00:00Z 
+web	jest	2026-12-07T09:00:00Z       at Object.toBe (src/cli.test.js:13:17)
+web	jest	2026-12-07T09:00:00Z 
+web	jest	2026-12-07T09:00:00Z Test Suites: 1 failed, 1 total
+web	jest	2026-12-07T09:00:00Z Tests:       1 failed, 4 passed, 5 total
+web	jest	2026-12-07T09:00:00Z Done in 3.1s
+web	jest	2026-12-07T09:00:00Z Done in 3.2s
+web	jest	2026-12-07T09:00:00Z Done in 3.3s
+web	jest	2026-12-07T09:00:00Z Done in 3.4s
+web	jest	2026-12-07T09:00:00Z Done in 3.5s
+web	jest	2026-12-07T09:00:00Z Done in 3.6s
+web	jest	2026-12-07T09:00:00Z Done in 3.7s
+web	jest	2026-12-07T09:00:00Z Done in 3.8s
+web	jest	2026-12-07T09:00:00Z Done in 3.9s
+web	jest	2026-12-07T09:00:00Z Done in 3.10s
+web	jest	2026-12-07T09:00:00Z Done in 3.11s
+web	jest	2026-12-07T09:00:00Z Done in 3.12s
+web	jest	2026-12-07T09:00:00Z Done in 3.13s
+web	jest	2026-12-07T09:00:00Z Done in 3.14s
