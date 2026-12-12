@@ -141,6 +141,9 @@ func (t *Tx) CreateTask(ctx context.Context, task model.Task) error {
 	if err := t.createFacts(ctx, task.ID); err != nil {
 		return err
 	}
+	if err := t.setIntakeWarnings(ctx, task.ID, task.Warnings); err != nil {
+		return err
+	}
 	_, err = t.AppendEvent(ctx, model.Event{
 		Type: model.EventTaskCreated, Project: task.Project, TaskID: task.ID, Detail: task.Title,
 	})

@@ -6,6 +6,14 @@ type Hook struct {
 	Retry bool `yaml:"retry"`
 }
 
+// Intake is a project's intake block with the schema defaults applied.
+type Intake struct {
+	// MinTextChars is the shortest task text that draws no warning; 0 turns the length check off.
+	MinTextChars int `yaml:"min_text_chars"`
+	// Strict refuses a task with any finding instead of queueing it with warnings.
+	Strict bool `yaml:"strict"`
+}
+
 // Merge bounds the project's merge lock (SCENARIOS MG-2, MG-3) and sets when a green PR merges (MG-12).
 type Merge struct {
 	LockWait  Duration `yaml:"lock_wait"`
