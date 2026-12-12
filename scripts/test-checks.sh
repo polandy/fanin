@@ -56,6 +56,17 @@ echo 'not json' > "$tmp/bad.json"
 expect error "ratchet errors on unreadable numbers" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/bad.json"
 expect error "ratchet errors on a missing baseline" scripts/check-ratchet.sh "$tmp/nope.json" "$tmp/same.json"
 
+# check-union-lists
+mkdir -p "$tmp/union"
+printf '# header\n# header\nA-1\treason\nA-2\treason\n' > "$tmp/union/good.txt"
+printf 'A-1\treason\nA-2\treason\nA-1\treason\n' > "$tmp/union/dup.txt"
+printf '# Areas\n\n- [`PK`](a.md): 1\n- [`SP`](b.md): 2\n\n- [`PK`](a.md): 1\n' > "$tmp/union/dup.md"
+expect pass "union-lists accepts unique entries and repeated comments" scripts/check-union-lists.sh "$tmp/union/good.txt"
+expect fail "union-lists rejects a duplicated entry line" scripts/check-union-lists.sh "$tmp/union/dup.txt"
+expect fail "union-lists rejects a duplicated list item in a markdown file" scripts/check-union-lists.sh "$tmp/union/dup.md"
+expect error "union-lists errors on a missing file" scripts/check-union-lists.sh "$tmp/union/nope.txt"
+expect pass "union-lists passes on the repo's union files" scripts/check-union-lists.sh
+
 # check-test-time
 warned() { # warned <yes|no> <name> <command...>: whether the command's output holds a test-time warning
   local want=$1 name=$2 got=no
