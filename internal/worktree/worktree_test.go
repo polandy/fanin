@@ -151,6 +151,9 @@ func TestPrepareAdopt(t *testing.T) {
 	remote := git("ls-remote", "--exit-code", "origin", "refs/heads/"+branch)
 	fetch := git("fetch", "--quiet", "origin", branch)
 	add := git("worktree", "add", "-b", branch, tree, "origin/"+branch)
+	local := git("rev-parse", "--verify", "refs/heads/"+branch)
+	origin := git("rev-parse", "--verify", "refs/remotes/origin/"+branch)
+	checkout := git("worktree", "add", tree, branch)
 	ok := testutil.Reply{}
 	type step struct {
 		argv  []string
@@ -177,9 +180,26 @@ func TestPrepareAdopt(t *testing.T) {
 			script: []step{{list, testutil.Reply{Stdout: listing()}}, {show, testutil.Reply{ExitCode: 1}},
 				{remote, testutil.Reply{ExitCode: 128, Stderr: noRemote}}},
 			wantErr: ErrGit},
-		{name: "SP-17_a_local_branch_without_a_worktree_is_refused",
-			script:  []step{{list, testutil.Reply{Stdout: listing()}}, {show, ok}},
+		{name: "SP-17_a_local_branch_equal_to_origin_is_checked_out_at_the_path",
+			script: []step{{list, testutil.Reply{Stdout: listing()}}, {show, ok}, {remote, ok}, {fetch, ok},
+				{local, testutil.Reply{Stdout: "abc\n"}}, {origin, testutil.Reply{Stdout: "abc\n"}}, {checkout, ok}}},
+		{name: "SP-17_a_local_branch_that_diverges_from_origin_is_refused",
+			script: []step{{list, testutil.Reply{Stdout: listing()}}, {show, ok}, {remote, ok}, {fetch, ok},
+				{local, testutil.Reply{Stdout: "abc\n"}}, {origin, testutil.Reply{Stdout: "def\n"}}},
 			wantErr: ErrBranchExists},
+		{name: "SP-17_a_local_branch_with_the_branch_gone_from_origin_is_refused",
+			script: []step{{list, testutil.Reply{Stdout: listing()}}, {show, ok},
+				{remote, testutil.Reply{ExitCode: 2}}},
+			wantErr: ErrBranchMissing},
+		{name: "SP-17_an_unreadable_local_branch_adds_nothing",
+			script: []step{{list, testutil.Reply{Stdout: listing()}}, {show, ok}, {remote, ok}, {fetch, ok},
+				{local, testutil.Reply{ExitCode: 128, Stderr: "fatal: bad ref"}}},
+			wantErr: ErrGit},
+		{name: "SP-17_a_refused_checkout_of_the_local_branch_fails",
+			script: []step{{list, testutil.Reply{Stdout: listing()}}, {show, ok}, {remote, ok}, {fetch, ok},
+				{local, testutil.Reply{Stdout: "abc\n"}}, {origin, testutil.Reply{Stdout: "abc\n"}},
+				{checkout, testutil.Reply{ExitCode: 128}}},
+			wantErr: ErrGit},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
