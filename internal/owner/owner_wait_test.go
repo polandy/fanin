@@ -292,7 +292,7 @@ func TestStuckNeverRecommendsMarkDoneForAnOpenPR(t *testing.T) {
 		e.waitOwner(t)
 		q := e.openOf(t, taskID)[0]
 		got := q.Options[q.Recommended].Label
-		if got == StuckMarkDone || got != StuckRetryGate {
+		if got != StuckRetryGate {
 			t.Errorf("recommended = %q, want %q for an open unmerged PR", got, StuckRetryGate)
 		}
 	})

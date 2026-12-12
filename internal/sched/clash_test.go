@@ -526,3 +526,59 @@ func TestClashParkWriteFails(t *testing.T) {
 		}
 	})
 }
+
+// seedPR stores task id in state with priority and one ended run that reported PR pr.
+func (h *harness) seedPR(id model.TaskID, state model.TaskState, prio model.Priority, pr int) {
+	h.t.Helper()
+	task := ownerTask(id)
+	task.Priority = prio
+	h.addTask(task)
+	run := RunID(id, 1)
+	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.CreateRun(ctx, model.Run{ID: run, TaskID: id, Number: 1, Slot: 0, Branch: heldBranch, Token: "t",
+			Worker: model.Worker{Agent: AgentName(id, 1)}}); err != nil {
+			return err
+		}
+		return tx.SetRunResult(ctx, run, model.Result{Kind: model.ResultDonePR, PR: pr, Branch: heldBranch})
+	})
+	h.sql(fmt.Sprintf(`UPDATE tasks SET state = '%s' WHERE id = '%s'`, state, id))
+	h.sql(fmt.Sprintf(`UPDATE runs SET state = 'succeeded' WHERE task_id = '%s'`, id))
+}
+
+func TestClashKeeperRanking(t *testing.T) {
+	type seed struct {
+		state model.TaskState
+		prio  model.Priority
+	}
+	tests := []struct {
+		name         string
+		older, newer seed
+		keep         model.TaskID
+	}{
+		{"CH-32_a_newer_ready_PR_keeps_the_number_over_an_older_running_one",
+			seed{model.TaskRunning, model.PriorityHigh}, seed{model.TaskGating, model.PriorityNormal}, "c2"},
+		{"CH-32_priority_decides_between_two_ready_PRs",
+			seed{model.TaskGating, model.PriorityNormal}, seed{model.TaskGating, model.PriorityHigh}, "c2"},
+		{"CH-32_the_older_PR_keeps_it_on_equal_rank",
+			seed{model.TaskGating, model.PriorityNormal}, seed{model.TaskGating, model.PriorityNormal}, "c1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fc := newFakeClashes()
+			fc.set(10, adrEarly)
+			fc.set(20, adrLater)
+			h := newHarness(t, mergeConfig())
+			h.clashes = fc
+			h.seedPR("c1", tt.older.state, tt.older.prio, 10)
+			h.seedPR("c2", tt.newer.state, tt.newer.prio, 20)
+			h.start()
+			notes, err := h.s.clashRead(t.Context(), h.alpha(), 10)
+			if err != nil {
+				t.Fatalf("clashRead = %v", err)
+			}
+			if len(notes) != 1 || notes[0].c.Keep.Task != tt.keep {
+				t.Errorf("clash notes = %+v, want one kept by %s", notes, tt.keep)
+			}
+		})
+	}
+}
