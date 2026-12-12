@@ -276,8 +276,7 @@ type Snapshot struct {
 	Holds     []Hold     `json:"holds"`
 	Locks     []Lock     `json:"locks"`
 	Latest    []Event    `json:"latest"`
-	// WorkerDecisions are the routine decisions workers took, open, confirmed and overturned, oldest first
-	// (SCENARIOS OA-42).
+	// WorkerDecisions are the routine decisions workers took, in any state, oldest first (SCENARIOS OA-42).
 	WorkerDecisions []Decision `json:"worker_decisions"`
 	// WorkerDecisionsTotal counts every recorded decision; WorkerDecisions lists the newest few and every open one.
 	WorkerDecisionsTotal int `json:"worker_decisions_total"`
