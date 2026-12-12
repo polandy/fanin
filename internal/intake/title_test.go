@@ -24,13 +24,13 @@ func TestCutTitleUI_R10(t *testing.T) {
 	t.Run("long line cuts at a word boundary", func(t *testing.T) {
 		line := strings.TrimSpace(spaced[:maxTitleRunes+20])
 		got := cutTitle(line)
-		if !strings.HasSuffix(got, titleEllipsis) {
+		if !strings.HasSuffix(got, TitleEllipsis) {
 			t.Fatalf("no ellipsis: %q", got)
 		}
 		if n := utf8.RuneCountInString(got); n > maxTitleRunes {
 			t.Fatalf("rune count %d > %d", n, maxTitleRunes)
 		}
-		body := strings.TrimSuffix(got, titleEllipsis)
+		body := strings.TrimSuffix(got, TitleEllipsis)
 		last := []rune(body)[len([]rune(body))-1]
 		if !unicode.IsLetter(last) && !unicode.IsDigit(last) {
 			t.Fatalf("cut ends in %q: %q", last, got)
@@ -42,13 +42,13 @@ func TestCutTitleUI_R10(t *testing.T) {
 	t.Run("trailing punctuation is trimmed", func(t *testing.T) {
 		line := strings.Repeat("a", 60) + " D5, (x " + strings.Repeat("b", 30)
 		got := cutTitle(line)
-		if strings.HasSuffix(strings.TrimSuffix(got, titleEllipsis), ",") || strings.Contains(got, ", …") {
+		if strings.HasSuffix(strings.TrimSuffix(got, TitleEllipsis), ",") || strings.Contains(got, ", …") {
 			t.Fatalf("punctuation kept: %q", got)
 		}
 	})
 	t.Run("no space cuts hard", func(t *testing.T) {
 		got := cutTitle(strings.Repeat("x", maxTitleRunes+30))
-		if n := utf8.RuneCountInString(got); n != maxTitleRunes || !strings.HasSuffix(got, titleEllipsis) {
+		if n := utf8.RuneCountInString(got); n != maxTitleRunes || !strings.HasSuffix(got, TitleEllipsis) {
 			t.Fatalf("got %d runes: %q", n, got)
 		}
 	})
