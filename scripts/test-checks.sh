@@ -124,6 +124,16 @@ expect fail "coverage-stable rejects the same count over other blocks" bash -c "
 expect error "coverage-stable errors on a missing profile" scripts/check-coverage-stable.sh "$tmp/cover.out" "$tmp/none.out" internal/gate
 expect error "coverage-stable errors on a package without statements" scripts/check-coverage-stable.sh "$tmp/cover.out" "$tmp/cover.out" internal/hook
 
+# merge-cover
+printf 'mode: set\nx/a.go:1.1,2.2 3 0\nx/a.go:3.1,4.2 2 1\n' > "$tmp/part1.out"
+printf 'mode: set\nx/a.go:1.1,2.2 3 1\nx/b.go:1.1,2.2 5 0\n' > "$tmp/part2.out"
+printf 'mode: set\nx/a.go:1.1,2.2 3 1\nx/a.go:3.1,4.2 2 1\nx/b.go:1.1,2.2 5 0\n' > "$tmp/merged.want"
+expect pass "merge-cover sums the counts of a block over the parts" bash -c "scripts/merge-cover.sh '$tmp/part1.out' '$tmp/part2.out' > '$tmp/merged.out' && cmp '$tmp/merged.out' '$tmp/merged.want'"
+printf 'mode: count\nx/a.go:1.1,2.2 3 1\n' > "$tmp/part3.out"
+expect fail "merge-cover rejects parts of different modes" scripts/merge-cover.sh "$tmp/part1.out" "$tmp/part3.out"
+expect error "merge-cover errors on a missing part" scripts/merge-cover.sh "$tmp/part1.out" "$tmp/none.out"
+expect error "merge-cover errors without parts" scripts/merge-cover.sh
+
 # check-docs-links
 expect pass "docs-links accepts links outside docs/dev" scripts/check-docs-links.sh scripts/testdata/docs-good
 expect fail "docs-links rejects a link into docs/dev" scripts/check-docs-links.sh scripts/testdata/docs-bad
