@@ -24,7 +24,7 @@ func projectInfo(src config.Source) api.ProjectResolver {
 			return wire.ProjectInfo{}, fmt.Errorf("%w: %q; add projects/%s.yaml or let its tasks finish",
 				errProjectNotConfigured, name, name)
 		}
-		color, source, err := api.ProjectColor(p.Name, p.Color)
+		color, source, err := api.ProjectColor(p.Name, projectColors(cfg))
 		if err != nil {
 			return wire.ProjectInfo{}, fmt.Errorf("project %q: %w", name, err)
 		}
@@ -42,4 +42,13 @@ func projectInfo(src config.Source) api.ProjectResolver {
 			Runtime: cfg.WorkerKinds[p.WorkerKind].Runtime, MaxParallel: p.MaxParallel, MaxActivePRs: p.MaxActivePRs, MaxParkedPRs: p.MaxParkedPRs, Color: color,
 			ColorSource: source}, nil
 	}
+}
+
+// projectColors is the configured colour of every project by name, "" for none.
+func projectColors(cfg config.Config) map[string]string {
+	out := make(map[string]string, len(cfg.Projects))
+	for _, p := range cfg.Projects {
+		out[p.Name] = p.Color
+	}
+	return out
 }
