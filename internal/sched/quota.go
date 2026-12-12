@@ -188,40 +188,28 @@ func (s *Scheduler) fireQuotaResume(ctx context.Context, p config.Project, t sto
 		s.logFor(p.Name, t.TaskID, "").InfoContext(ctx, QuotaTimerHeld, "timer", t.Kind, "until", until)
 		return s.rearm(ctx, t, until, nil)
 	}
-	if err := s.rearm(ctx, t, time.Time{}, nil); err != nil {
+	runs, err := s.d.Store.Runs(ctx, t.TaskID)
+	if err != nil {
 		return err
 	}
-	runs, err := s.d.Store.Runs(ctx, t.TaskID)
-	if err != nil || len(runs) == 0 {
-		return err
+	task, err := s.d.Store.Task(ctx, t.TaskID)
+	if err != nil {
+		return fmt.Errorf("sched: read task %s: %w", t.TaskID, err)
+	}
+	if len(runs) == 0 {
+		return s.rearm(ctx, t, time.Time{}, nil)
 	}
 	run := runs[len(runs)-1]
+	live := task.State == model.TaskRunning && (run.State == model.RunWorking || run.State == model.RunStalled)
 	now := s.d.Clock.Now()
-	since, held := s.quota.since[run.ID]
-	owed := s.quota.owed[run.ID]
-	delete(s.quota.since, run.ID)
-	delete(s.quota.owed, run.ID)
-	if held {
-		s.quota.wall[run.ID] += now.Sub(since)
-	}
-	task, err := s.d.Store.Task(ctx, run.TaskID)
-	if err != nil {
-		return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
-	}
-	if task.State != model.TaskRunning || (run.State != model.RunWorking && run.State != model.RunStalled) {
-		if owed != nil && !task.State.Terminal() && !run.State.Terminal() {
-			return owed(ctx)
-		}
-		return nil
-	}
-	if w := s.watched[run.ID]; w != nil {
-		w.activity = now
-	}
 	timers, err := s.taskTimers(ctx, run.TaskID)
 	if err != nil {
 		return err
 	}
-	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	err = s.rearm(ctx, t, time.Time{}, func(ctx context.Context, tx *store.Tx) error {
+		if !live {
+			return nil
+		}
 		var old []store.Timer
 		for _, tm := range timers {
 			if tm.Kind == TimerStall || tm.Kind == TimerTimeout || tm.Kind == TimerAwait {
@@ -234,7 +222,22 @@ func (s *Scheduler) fireQuotaResume(ctx context.Context, p config.Project, t sto
 		return armTimers(ctx, tx, p, run.TaskID, now, TimerStall, TimerTimeout)
 	})
 	if err != nil {
-		return fmt.Errorf("sched: restart the stall window of run %s: %w", run.ID, err)
+		return fmt.Errorf("sched: resume run %s after the quota: %w", run.ID, err)
+	}
+	owed := s.quota.owed[run.ID]
+	if since, held := s.quota.since[run.ID]; held {
+		s.quota.wall[run.ID] += now.Sub(since)
+	}
+	delete(s.quota.since, run.ID)
+	delete(s.quota.owed, run.ID)
+	if !live {
+		if owed != nil && !task.State.Terminal() && !run.State.Terminal() {
+			return owed(ctx)
+		}
+		return nil
+	}
+	if w := s.watched[run.ID]; w != nil {
+		w.activity = now
 	}
 	s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, "sched: model quota lifted, resuming the run",
 		"agent", run.Worker.Agent)
