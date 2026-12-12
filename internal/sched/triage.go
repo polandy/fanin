@@ -110,6 +110,22 @@ func triageDue(p config.Project, run model.Run, evs []model.Event, res gate.Resu
 	return res.Cause == gate.CauseCI && key != "" && sameAsLastRed(evs, key, res.Head)
 }
 
+// triagedRed is evs without the red verdict run got on head before its triage of that head: the breaker that runs
+// after the triage compares the red with the one before it, as it would have without the triage (GH-33, TR-4).
+func triagedRed(evs []model.Event, run model.RunID, head string) []model.Event {
+	last, ok := lastTriage(evs, run)
+	if !ok || last.Attrs[model.AttrHead] != head {
+		return evs
+	}
+	return slices.DeleteFunc(slices.Clone(evs), func(ev model.Event) bool {
+		if ev.Type != model.EventGateVerdict || ev.RunID != run {
+			return false
+		}
+		v, err := model.ParseGateVerdict(ev.Detail, ev.At)
+		return err == nil && v.State == model.VerdictRed && v.Head == head
+	})
+}
+
 // lastTriage is the latest triaged event of run id among evs.
 func lastTriage(evs []model.Event, id model.RunID) (model.Event, bool) {
 	for _, ev := range slices.Backward(evs) {
