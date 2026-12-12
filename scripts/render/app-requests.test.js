@@ -28,31 +28,45 @@ test('UI-R05 the request the inbox sends', async (t) => {
   });
 });
 
-test('UI-R05 the page listens to every event type', async (t) => {
+test('UI-R05 UI-R28 the streams listen to the event types the server names', async (t) => {
   const browser = await chromium.launch();
   t.after(() => browser.close());
-  const wanted = await (await fetch(H.fixtureBase() + H.EVENT_TYPES_PATH)).json();
+  const all = await (await fetch(H.fixtureBase() + H.EVENT_TYPES_PATH)).json();
   // Records the types each EventSource gets a listener for.
   const record = () => {
     window.__listened = [];
     const add = EventSource.prototype.addEventListener;
     EventSource.prototype.addEventListener = function (type, ...rest) { window.__listened.push(type); return add.call(this, type, ...rest); };
   };
+  const open = async (hash, until, fn) => {
+    const context = await browser.newContext();
+    try {
+      await context.addInitScript(record);
+      const page = await context.newPage();
+      await page.goto(`${FIXTURE_UI}/${hash}`);
+      await page.waitForSelector('#main > *');
+      await page.waitForFunction((type) => window.__listened.includes(type), until);
+      const stream = await page.evaluate(async () => (await import('./app.js')).snap.stream);
+      await fn(new Set(await page.evaluate(() => window.__listened)), stream);
+    } finally { await context.close(); }
+  };
 
-  for (const [name, hash] of [['the board stream', '#pipeline'], ['the task stream', '#task/stella-cdn-1']]) {
-    await t.test(name, async () => {
-      const context = await browser.newContext();
-      try {
-        await context.addInitScript(record);
-        const page = await context.newPage();
-        await page.goto(`${FIXTURE_UI}/${hash}`);
-        await page.waitForSelector('#main > *');
-        await page.waitForFunction(() => window.__listened.length > 0);
-        const listened = new Set(await page.evaluate(() => window.__listened));
-        assert.deepStrictEqual(wanted.filter((type) => !listened.has(type)), [], 'event types the page would miss');
-      } finally { await context.close(); }
+  await t.test('the board stream refreshes on the refresh types and the heartbeat, never on a quiet type', async () => {
+    await open('#pipeline', 'heartbeat', async (listened, stream) => {
+      assert.deepStrictEqual(stream.event_types, all, 'the server names every Go event type');
+      assert.deepStrictEqual(stream.refresh_types.filter((type) => !listened.has(type)), [], 'refresh types the board would miss');
+      assert.ok(listened.has(stream.heartbeat_event), 'the board listens to the heartbeat');
+      const quiet = all.filter((type) => !stream.refresh_types.includes(type));
+      assert.deepStrictEqual(quiet, ['progress', 'token_usage']);
+      assert.deepStrictEqual(quiet.filter((type) => listened.has(type)), [], 'quiet types the board would refresh on');
     });
-  }
+  });
+
+  await t.test('the task stream listens to every event type', async () => {
+    await open('#task/stella-cdn-1', 'progress', async (listened) => {
+      assert.deepStrictEqual(all.filter((type) => !listened.has(type)), [], 'event types the task page would miss');
+    });
+  });
 });
 
 test('UI-R05 the page is one ES module and has the phone layout elements', async (t) => {
