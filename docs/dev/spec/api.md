@@ -255,6 +255,10 @@ fix lane, the slots), never in a client.
   `forge.PRURL`: `<url>/<repo>/pull/<n>` for GitHub (`url` defaults to `https://github.com`) and
   `<url>/<repo>/pulls/<n>` for Gitea. A forge without a base URL, an unknown project or forge, a verdict without
   a repo (old lines, no gate reader) or no `PRLinks` leaves it empty.
+- A task with a PR (`pr`) carries `pr_url` in the snapshot and the task read even without a verdict (UI-30): the
+  project's forge link of that PR number. A verdict's link wins.
+- The task read of a fix task of a red base branch carries `fix_origin` (UI-30): `pr` and `pr_url` (when the red head's
+  headline names a PR), `head` (the commit that went red) and `detail`, the recorded `fix_origin` event's sentence.
 - The task read (`GET /api/v1/tasks/{id}`) also carries `forge_links` and `known_shas` (UI-29): `forge_links` holds the
   prefixes `pr`, `commit`, `branch` and `run` built by `forge.NewLinks` (GitHub `pull/`, `tree/`; Gitea `pulls/`,
   `src/branch/`; both `commit/` and `actions/runs/`), from `Config.ForgeLinks(project, repo)`; the repo is the newest

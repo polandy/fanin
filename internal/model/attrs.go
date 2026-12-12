@@ -309,6 +309,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventProgress:      {AttrVerifyStep: {}, AttrVerifyOutcome: {}},
 	EventReviewResult:  {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}},
 	EventTriaged:       {AttrTriageClass: valueSet(AllTriageClasses), AttrHead: {}},
+	EventFixOrigin:     {AttrPR: {integer: true}, AttrHead: {}},
 	EventMerged:        {AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}},
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds), AttrEffort: {}},
 	EventRunState:     {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates)},

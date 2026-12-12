@@ -212,6 +212,7 @@ func (s *Server) taskSection(ctx context.Context, snap *wire.Snapshot, f snapFac
 				idx.unparsed[dto.ID] = reason
 			}
 		}
+		s.withTaskPR(ctx, t, &dto)
 		if ev, ok := f.triages[t.ID]; ok {
 			dto.Triage = ev.Attrs[model.AttrTriageClass]
 		}

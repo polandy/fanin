@@ -134,7 +134,7 @@ func TestCIFixOrigin(t *testing.T) {
 	})
 	t.Run("UI-30_a_head_without_a_pr_number_records_the_commit_only", func(t *testing.T) {
 		_, evs := origin(t, "chore: direct push")
-		if len(evs) != 1 || !strings.Contains(evs[0], redSHA[:7]) || strings.Contains(evs[0], "#") {
+		if len(evs) != 1 || !strings.Contains(evs[0], redSHA) || strings.Contains(evs[0], "#") {
 			t.Errorf("fix_origin details = %q, want one naming the commit and no PR", evs)
 		}
 	})

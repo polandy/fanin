@@ -21,6 +21,7 @@ function snapshotOf() {
     H.task('nopr', 'p', 'running', { title: 'has none', created_at: at(2) }),
     H.task('qpr', 'p', 'queued', { title: 'queued with pr', pr: 8, pr_url: 'https://forge.test/p/pulls/8', created_at: at(3) }),
     H.task('qno', 'p', 'queued', { title: 'queued without', created_at: at(4) }),
+    ...[5, 6, 7, 8].map((i) => H.task('qf' + i, 'p', 'queued', { created_at: at(i) })),
   ];
   return H.snapshotOf({ projects: ['p'], tasks, worker_decisions: [decision], hosts: [{ name: 'local', reachable: true, capacity: 2, used: 0 }] });
 }
@@ -45,7 +46,7 @@ test('UI-30 every task shows its PR', async (t) => {
     await H.withPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: DESKTOP }, async ({ page }) => {
       assert.deepStrictEqual(await chip(page, '.node[data-id="withpr"]'), [{ text: '#7', href: PR_URL, target: '_blank' }]);
       assert.deepStrictEqual(await chip(page, '.node[data-id="nopr"]'), []);
-      await page.locator('.queued-fold').click();
+      await page.locator('.queued-fold[data-fold="p"]').click();
       await page.waitForSelector('.qrow');
       assert.deepStrictEqual((await chip(page, '.qrow[data-id="qpr"]')).map((c) => c.text), ['#8']);
       assert.deepStrictEqual(await chip(page, '.qrow[data-id="qno"]'), []);

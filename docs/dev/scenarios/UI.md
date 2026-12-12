@@ -667,3 +667,15 @@
   has no `forge_links` and the page shows plain text.
 - Source: owner task fanin-780. Test: `internal/forge/links_test.go`, `internal/api/forge_links_test.go`,
   `cmd/fanind/forgelinks_test.go`, `scripts/render/forgelinks.test.js`, `scripts/render/taskpage.test.js`. Mark: CHANGES (new).
+
+**UI-30**
+- Given: tasks with and without a PR on a project whose forge has a base URL, one of them queued, running and in a
+  decision; a fix task fanind created for a red base branch whose head headline ends in `(#41)`.
+- Then: the snapshot and the task read carry `pr_url` of every task with a PR. The web UI shows `#<n>` linked to it (new
+  tab) beside the task id on the pipeline node, the queue row, the phone row, the decision item and the task page head,
+  which adds the PR state (open, merged, closed) and the short head; a task without a PR shows none. On a phone (390 px)
+  and a desktop (1280 px) the chip stays inside its row, on one line, overlapping neither pill nor title. The fix task
+  records a `fix_origin` event (`head`, `pr`) and its task read shows `fixes red main after #41` with the PR linked; a head
+  without a PR number records the commit only.
+- Source: owner task fanin-784. Test: `scripts/render/pr-chip.test.js`, `internal/api/forge_links_test.go`,
+  `internal/sched/ci_hold_digest_test.go`, `internal/forge/github/branch_test.go`. Mark: CHANGES (new).

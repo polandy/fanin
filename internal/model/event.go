@@ -70,6 +70,9 @@ const (
 	// EventTriaged records the triage of a run that failed its fix rounds; the class is the triage_class attr
 	// (SCENARIOS TR-6).
 	EventTriaged EventType = "triaged"
+	// EventFixOrigin records on a fix task of a red base branch the merged PR and the commit that went red; its pr
+	// attr is absent when the head names no PR (SCENARIOS UI-30).
+	EventFixOrigin EventType = "fix_origin"
 	// EventClashDetected records a clash between the yielding task's PR and an earlier one; the detail is the clash
 	// key (SCENARIOS CH-34).
 	EventClashDetected EventType = "clash_detected"
@@ -243,7 +246,7 @@ var AllEventTypes = []EventType{
 	EventForgeRateLimited, EventModelQuotaLimited, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
 	EventClashDetected, EventFixDuplicate, EventHoldPassed, EventPlanRequeued,
 	EventOwnerIntervened, EventNothingOffTopic, EventDrainEnded, EventRateExceeded, EventForgeOutage,
-	EventSuppressed, EventTaskEdited, EventWorkSaved, EventTriaged,
+	EventSuppressed, EventTaskEdited, EventWorkSaved, EventTriaged, EventFixOrigin,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).
@@ -304,7 +307,7 @@ var EventClasses = map[EventType]EventClass{
 	EventHoldPassed: EventClassState, EventPlanRequeued: EventClassState, EventOwnerIntervened: EventClassState,
 	EventNothingOffTopic: EventClassState, EventDrainEnded: EventClassState, EventRateExceeded: EventClassState,
 	EventForgeOutage: EventClassState, EventSuppressed: EventClassState, EventWorkSaved: EventClassState,
-	EventTriaged: EventClassState,
+	EventTriaged: EventClassState, EventFixOrigin: EventClassState,
 }
 
 // Class returns the class of t; a type missing from EventClasses is an observation.

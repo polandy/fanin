@@ -63,7 +63,7 @@ func (s *Scheduler) repeatRed(ctx context.Context, p config.Project, run model.R
 		return true, true, err
 	} else if held {
 		fix = hold.FixTask
-	} else if fix, err = s.setCIHold(ctx, p, res.Failed, base.SHA, fix); err != nil {
+	} else if fix, err = s.setCIHold(ctx, p, res.Failed, base, fix); err != nil {
 		return true, true, err
 	}
 	log.InfoContext(ctx, "sched: repeated red check outside the diff, ci hold", "checks", key, "head", res.Head,

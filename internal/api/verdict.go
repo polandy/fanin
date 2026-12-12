@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/forge"
@@ -48,6 +49,48 @@ func (s *Server) withForgeLinks(ctx context.Context, t model.Task, verdicts []mo
 		return
 	}
 	dto.ForgeLinks = &wire.ForgeLinks{PR: l.PRBase(), Commit: l.CommitBase(), Branch: l.BranchBase(), Run: l.RunBase()}
+}
+
+// withTaskPR links the PR the task itself continues when no gate verdict gave a link (SCENARIOS UI-30).
+func (s *Server) withTaskPR(ctx context.Context, t model.Task, dto *wire.Task) {
+	if dto.PRURL != "" || t.PR <= 0 {
+		return
+	}
+	if base := s.prBase(ctx, t, dto); base != "" {
+		dto.PRURL = base + strconv.Itoa(t.PR)
+	}
+}
+
+// prBase is the URL a PR number of task t is appended to: the task read's own forge links, else the project's.
+func (s *Server) prBase(ctx context.Context, t model.Task, dto *wire.Task) string {
+	switch {
+	case dto.ForgeLinks != nil:
+		return dto.ForgeLinks.PR
+	case s.cfg.ForgeLinks != nil:
+		return s.cfg.ForgeLinks(ctx, t.Project, "").PRBase()
+	}
+	return ""
+}
+
+// withFixOrigin sets the red-base origin a fix task recorded; the newest event wins.
+func (s *Server) withFixOrigin(ctx context.Context, t model.Task, dto *wire.Task) error {
+	evs, err := s.Source().TaskEventsOfType(ctx, t.ID, model.EventFixOrigin)
+	if err != nil {
+		return fmt.Errorf("read the fix origin of task %q: %w", t.ID, err)
+	}
+	if len(evs) == 0 {
+		return nil
+	}
+	e := evs[len(evs)-1]
+	o := &wire.FixOrigin{Head: e.Attrs[model.AttrHead], Detail: e.Detail}
+	if pr, err := strconv.Atoi(e.Attrs[model.AttrPR]); err == nil && pr > 0 {
+		o.PR = pr
+		if base := s.prBase(ctx, t, dto); base != "" {
+			o.PRURL = base + strconv.Itoa(pr)
+		}
+	}
+	dto.FixOrigin = o
+	return nil
 }
 
 // withVerdict sets dto's triage class (TR-6), gate verdict and PR link from the latest events of task t. An
