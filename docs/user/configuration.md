@@ -465,6 +465,7 @@ Project-only keys (not allowed under `defaults`):
 | `instructions_file` | relative path | none | file of the checkout whose text is appended to every worker prompt; missing, empty, over 16 KiB or linked out of the checkout fails the task (WI-3, WI-4) |
 | `review_checks` | list | none | extra review evidence; kind `render` attaches the screenshots a CI artifact on the head carries (see Review checks) |
 | `clash_series` | list of regexes | `adr/(\d{4})-`, `migrations/(\d{4})_` | numbered series (one capture group for the number): two open PRs that add the same number clash and the later one renumbers |
+| `clash_gapless` | list of regexes | `migrations/(\d{4})_` | the `clash_series` patterns whose numbers must stay gapless: the later PR of a clash does not take a gap number but waits until the earlier open PRs of the series merge or close, then renumbers to main's next number |
 | `review_skip_paths` | list of patterns | none | a PR whose changed files all match is ready without a review run (see Review checks) |
 | `verify_run` | map | none | a fresh agent follows a project skill against each PR head and the gate waits for its verdict (see Verify run); not the `verify` step list |
 | `explore` | map | none | scheduled exploration run against a fresh seeded instance (see Explore) |

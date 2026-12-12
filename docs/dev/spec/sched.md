@@ -934,7 +934,7 @@ hold whose PR is `MERGED` or `CLOSED`. A failed read is logged (`ReleaseUnreadLo
 disarms once no release hold stands. A fanind merge lifts the hold of its PR at once (`laneMerged`,
 `releaseMerged`). Every lift goes through hold_lifted, so `retryHeld` restarts the held merges with a re-gate.
 
-## Clashes (CH-30 to CH-37)
+## Clashes (CH-30 to CH-37, CH-45)
 
 Parallel tasks of one project must not add the same path or the same number of a numbered series (`clash_series`,
 default `adr/(\d{4})-` and `migrations/(\d{4})_`; see [config](config.md)). `internal/clash` is the pure check; `ClashChecks` (`Deps.Clashes`,
@@ -955,6 +955,18 @@ counts), the files of `origin/<base>`, and posts `fanin/clash`.
   When it is the yielding side, `fanin/clash` is posted as failure (`clash with #<n>: <slot>`), nothing merges, the
   worker is told as above (also when the event exists) and the standing go merges the next green head. Otherwise the
   status is posted as success.
+
+### Gapless series (CH-45)
+
+A series in `clash_gapless` (default `migrations/(\d{4})_`) is numbered in PR-open order, so the later PR of a clash
+does not take "the next free number": an earlier open PR still holds the number before it, and the store refuses a
+gap. `clashNote.wait` lists the earlier open PRs that add to the series (`clash.Blockers`). `clashTell` then appends
+the `clash_detected` event and one `merge_held` event (`ClashWaitDetail`) and sends no note, so the task parks with a
+reason and without an owner question; `clashBackstop` still posts `fanin/clash` failure. On `merged`,
+`task_cancelled` and a task that failed, `clashResumeScan` reads the waiting tasks (`clashWaiting`: the last
+`merge_held` of the task is a clash wait with no `clash_detected` `ClashResumedDetail` after it). A task with no earlier
+open PR left in its series gets that event and, when its number is not main's next free one, the note
+`merge main and renumber to <n>` through the CH-35 and CH-36 delivery.
 
 ## Resume and release (OA-11, OA-12)
 
