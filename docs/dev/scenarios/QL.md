@@ -146,10 +146,10 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Given: `quality/baseline.json`, `scripts/scenario-open.txt`.
 - Then: the baseline holds `scenario_open`, the count of open scenarios; `ratchet-measure.sh` measures it and
   `check-ratchet.sh` fails when it rises (and when it falls with the baseline not lowered).
-- Source: arch review E40. Test: `internal/ratchet/ratchet_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+- Source: arch review E40. Test: `internal/scenariocheck/ratchet_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
 
 **QL-24**
 - Given: the Test field of every scenario under `docs/dev/scenarios/`.
 - Then: it names a fanin test or `—`, never a test of the retired bash orchestrator (`loop.sh#21`); the Source field
   keeps the origin.
-- Source: arch review E40. Test: `internal/ratchet/ratchet_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+- Source: arch review E40. Test: `internal/scenariocheck/ratchet_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).

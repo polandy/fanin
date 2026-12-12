@@ -1,4 +1,4 @@
-package ratchet
+package scenariocheck
 
 import (
 	"encoding/json"
@@ -9,17 +9,17 @@ import (
 	"testing"
 )
 
-const root = "../.."
+const ratchetRoot = "../.."
 
 var (
-	testField = regexp.MustCompile(`(?s)Test: (.*?)\.\s+Mark:`)
-	bashTest  = regexp.MustCompile("`[A-Za-z0-9_-]+\\.sh(#[^`]*)?`")
+	ratchetTestField = regexp.MustCompile(`(?s)Test: (.*?)\.\s+Mark:`)
+	ratchetBashTest  = regexp.MustCompile("`[A-Za-z0-9_-]+\\.sh(#[^`]*)?`")
 )
 
-// openCount counts the entries of scripts/scenario-open.txt (lines that are neither comment nor blank).
-func openCount(t *testing.T) int {
+// ratchetOpenCount counts the entries of scripts/scenario-open.txt (lines that are neither comment nor blank).
+func ratchetOpenCount(t *testing.T) int {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(root, "scripts/scenario-open.txt"))
+	b, err := os.ReadFile(filepath.Join(ratchetRoot, "scripts/scenario-open.txt"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +34,7 @@ func openCount(t *testing.T) int {
 
 // TestQL23BaselineHoldsOpenCount: see SCENARIOS QL-23.
 func TestQL23BaselineHoldsOpenCount(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join(root, "quality/baseline.json"))
+	b, err := os.ReadFile(filepath.Join(ratchetRoot, "quality/baseline.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,14 +50,14 @@ func TestQL23BaselineHoldsOpenCount(t *testing.T) {
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatalf("scenario_open is not a number: %v", err)
 	}
-	if want := openCount(t); got != want {
+	if want := ratchetOpenCount(t); got != want {
 		t.Errorf("scenario_open = %d, scripts/scenario-open.txt holds %d; make them equal", got, want)
 	}
 }
 
 // TestQL23MeasureReportsOpenCount: see SCENARIOS QL-23.
 func TestQL23MeasureReportsOpenCount(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join(root, "scripts/ratchet-measure.sh"))
+	b, err := os.ReadFile(filepath.Join(ratchetRoot, "scripts/ratchet-measure.sh"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestQL23MeasureReportsOpenCount(t *testing.T) {
 
 // TestQL24NoBashTestInTestFields: see SCENARIOS QL-24.
 func TestQL24NoBashTestInTestFields(t *testing.T) {
-	files, err := filepath.Glob(filepath.Join(root, "docs/dev/scenarios/*.md"))
+	files, err := filepath.Glob(filepath.Join(ratchetRoot, "docs/dev/scenarios/*.md"))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no scenario files: %v", err)
 	}
@@ -77,8 +77,8 @@ func TestQL24NoBashTestInTestFields(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, m := range testField.FindAllStringSubmatch(string(b), -1) {
-			if bad := bashTest.FindString(m[1]); bad != "" {
+		for _, m := range ratchetTestField.FindAllStringSubmatch(string(b), -1) {
+			if bad := ratchetBashTest.FindString(m[1]); bad != "" {
 				t.Errorf("%s: Test field cites %s of the retired bash orchestrator; name the fanin test or use —", filepath.Base(f), bad)
 			}
 		}
@@ -87,12 +87,12 @@ func TestQL24NoBashTestInTestFields(t *testing.T) {
 
 // TestQL24DetectsBashTest: see SCENARIOS QL-24.
 func TestQL24DetectsBashTest(t *testing.T) {
-	m := testField.FindStringSubmatch("- Source: x. Test: `loop.sh#21`. Mark: PARITY.")
-	if m == nil || !bashTest.MatchString(m[1]) {
+	m := ratchetTestField.FindStringSubmatch("- Source: x. Test: `loop.sh#21`. Mark: PARITY.")
+	if m == nil || !ratchetBashTest.MatchString(m[1]) {
 		t.Error("the bash-test pattern misses `loop.sh#21`")
 	}
-	m = testField.FindStringSubmatch("- Source: x. Test: `scripts/test-checks.sh`. Mark: CHANGES.")
-	if m == nil || bashTest.MatchString(m[1]) {
+	m = ratchetTestField.FindStringSubmatch("- Source: x. Test: `scripts/test-checks.sh`. Mark: CHANGES.")
+	if m == nil || ratchetBashTest.MatchString(m[1]) {
 		t.Error("the bash-test pattern flags a fanin script test")
 	}
 }
