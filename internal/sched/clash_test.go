@@ -526,3 +526,25 @@ func TestClashParkWriteFails(t *testing.T) {
 		}
 	})
 }
+
+func TestClashParkTwice(t *testing.T) {
+	t.Run("CH-45_a_task_already_parked_appends_no_second_park_event", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		r.clashes = newFakeClashes()
+		r.start()
+		r.quiet()
+		park := model.Event{Type: model.EventMergeHeld, Detail: fmt.Sprintf(ClashWaitDetail, "x") + "PR #42"}
+		var err error
+		before := r.marker()
+		r.onLoop(func(ctx context.Context) {
+			err = r.s.clashPark(ctx, r.alpha(), "a2", clashNote{}, []model.Event{park})
+		})
+		r.quiet()
+		if err != nil {
+			t.Errorf("clashPark of a parked task = %v, want nil", err)
+		}
+		if got := r.marker(); got != before+2 {
+			t.Errorf("event seq after the parked call = %d, want %d: only the two markers, no park event", got, before+2)
+		}
+	})
+}
