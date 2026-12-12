@@ -126,11 +126,14 @@ func (s *Scheduler) headRead(ctx context.Context, p config.Project, run model.Ru
 	if err != nil || task.State != model.TaskRunning {
 		return err
 	}
-	why, err := s.headClaim(ctx, p, run, task, pr, head.HeadBranch)
-	if err != nil || why != "" {
-		if err != nil {
-			return err
-		}
+	why, foreign, err := s.headClaim(ctx, p, run, task, pr, head.HeadBranch)
+	if err != nil {
+		return err
+	}
+	if foreign {
+		return s.askForeignHead(ctx, p, run, pr, head.HeadBranch, why)
+	}
+	if why != "" {
 		return s.blockAnalysis(ctx, p, run, why)
 	}
 	if err := s.adoptHead(ctx, p, run, task, head.HeadBranch); err != nil {
@@ -141,43 +144,6 @@ func (s *Scheduler) headRead(ctx context.Context, p config.Project, run model.Ru
 		return s.hygieneHead(ctx, p, run, task, pr, head)
 	}
 	return s.scopeOrGate(ctx, p, run, task, pr, head)
-}
-
-// headClaim names why the PR may not be gated for run, or "" when its head may be adopted as the run's branch. A task that
-// continues a branch or PR accepts only that one (SCENARIOS GH-15).
-func (s *Scheduler) headClaim(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
-	head string) (string, error) {
-	ref := "#" + strconv.Itoa(pr)
-	switch {
-	case head == "" || head == p.Base:
-		return fmt.Sprintf("%s heads the base branch %s; push a feature branch and open the PR from it", ref, p.Base),
-			nil
-	case task.PR != 0 && task.PR != pr:
-		return fmt.Sprintf("%s is not the task's PR #%d", ref, task.PR), nil
-	case task.Branch != "" && task.Branch != head:
-		return fmt.Sprintf("%s heads %s, not the task's branch %s", ref, head, task.Branch), nil
-	}
-	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)
-	if err != nil {
-		return "", fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
-	}
-	for _, t := range tasks {
-		if t.ID == run.TaskID || t.State.Terminal() {
-			continue
-		}
-		runs, err := s.d.Store.Runs(ctx, t.ID)
-		if err != nil {
-			return "", fmt.Errorf("sched: read the runs of %s: %w", t.ID, err)
-		}
-		if len(runs) == 0 {
-			continue
-		}
-		last := runs[len(runs)-1]
-		if last.Branch == head || (last.Result != nil && last.Result.Kind == model.ResultDonePR && last.Result.PR == pr) {
-			return fmt.Sprintf("%s is claimed by task %s", ref, t.ID), nil
-		}
-	}
-	return "", nil
 }
 
 // gatedPR applies a final gate answer res of a PR task: green merges or waits for the go, red nudges or stops. v is

@@ -13,7 +13,12 @@ import (
 // runStuckCommand runs the command that answer d of stuck question q names; a cancel returns the questions it asks.
 func runStuckCommand(ctx context.Context, tx *store.Tx, q model.OwnerQuestion, d Delivery, reason string) (
 	asked []askedQuestion, err error) {
+	if branch, ok := strings.CutPrefix(d.Text, StuckAdoptPrefix); ok {
+		return nil, adoptTx(ctx, tx, q.TaskID, branch, reason)
+	}
 	switch d.Text {
+	case StuckClosePR:
+		return nil, resumeTx(ctx, tx, q.TaskID, cmp.Or(d.Typed, reason))
 	case StuckResume:
 		return nil, resumeTx(ctx, tx, q.TaskID, cmp.Or(d.Typed, reason))
 	case StuckRelease:
