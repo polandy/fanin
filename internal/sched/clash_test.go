@@ -620,3 +620,32 @@ func TestClashParkTwice(t *testing.T) {
 		}
 	})
 }
+
+func TestReportedPRReady(t *testing.T) {
+	done := &model.Result{Kind: model.ResultDonePR, PR: 5}
+	tests := []struct {
+		name  string
+		state model.TaskState
+		runs  []model.Run
+		want  bool
+	}{
+		{"CH-32_a_running_task_whose_run_reported_a_PR_is_ready", model.TaskRunning,
+			[]model.Run{{State: model.RunReported, Result: done}}, true},
+		{"CH-32_a_run_with_a_recorded_done_pr_is_ready_before_the_loop_moves_it_to_reported", model.TaskRunning,
+			[]model.Run{{State: model.RunWorking, Result: done}}, true},
+		{"CH-32_a_running_task_without_a_result_is_not_ready", model.TaskRunning,
+			[]model.Run{{State: model.RunWorking}}, false},
+		{"CH-32_a_reported_run_without_a_PR_is_not_ready", model.TaskRunning,
+			[]model.Run{{State: model.RunReported, Result: &model.Result{Kind: model.ResultNothing}}}, false},
+		{"CH-32_a_task_without_runs_is_not_ready", model.TaskRunning, nil, false},
+		{"CH-32_a_paused_task_is_not_ready", model.TaskPaused,
+			[]model.Run{{State: model.RunReported, Result: done}}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := reportedPR(model.Task{State: tt.state}, tt.runs); got != tt.want {
+				t.Errorf("reportedPR = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
