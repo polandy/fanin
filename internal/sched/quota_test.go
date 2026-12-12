@@ -320,6 +320,29 @@ func TestQuotaStoreFaults(t *testing.T) {
 	})
 }
 
+func TestQuotaEventFault(t *testing.T) {
+	t.Run("GH-65_an_unwritable_model_quota_limited_fails_the_step_and_the_run_stays_live", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.fault("events", "INSERT")
+		h.rt.mu.Lock()
+		feed := h.rt.feed(run.Worker.Agent)
+		h.rt.mu.Unlock()
+		ev := limitedIdle(h.clk.Now().Add(quotaWait))
+		go func() { feed <- ev }()
+		h.until(h.logged(stepFailed))
+		h.clearFault("events", "INSERT")
+		h.advance(RetryAfter)
+		if got := h.rt.sent(run.Worker.Agent); len(got) != 0 {
+			t.Errorf("prompts = %q, want none during the backoff", got)
+		}
+		if got := h.task("a1").State; got != model.TaskRunning {
+			t.Errorf("task = %s, want running", got)
+		}
+	})
+}
+
 func TestQuotaLeavesResultsToTheGate(t *testing.T) {
 	t.Run("GH-65_a_stop_with_a_stored_result_on_the_limit_is_gated_not_held", func(t *testing.T) {
 		r, run := fixRound(t)
@@ -447,6 +470,43 @@ func TestQuotaRecoversBlockedTasks(t *testing.T) {
 		h.quiet()
 		if got := h.task("a1").State; got != model.TaskNeedsOwner {
 			t.Errorf("task = %s, want needs_owner", got)
+		}
+	})
+}
+
+func TestQuotaResetOfAnIdleTask(t *testing.T) {
+	t.Run("GH-67_the_reset_sends_no_resume_nudge_to_a_task_no_longer_running", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, limitedIdle(h.clk.Now().Add(quotaWait)))
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskState(ctx, "a1", model.TaskNeedsOwner, "owner hold")
+		})
+		h.advance(quotaWait)
+		h.until(func() bool { return h.timers("a1")[TimerQuotaResume].IsZero() })
+		if got := h.rt.sent(run.Worker.Agent); len(got) != 0 {
+			t.Errorf("prompts = %q, want none for a task off running", got)
+		}
+	})
+}
+
+func TestQuotaHoldsTheAwait(t *testing.T) {
+	t.Run("GH-65_a_held_run_drops_its_footer_await_until_the_reset", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		agent := run.Worker.Agent
+		h.send(agent, runtime.RunEvent{Type: runtime.RunEventIdle, BGFooter: true, LastWords: "watching CI"})
+		due := h.timers("a1")[TimerAwait]
+		if due.IsZero() {
+			t.Fatalf("timers = %v, want an await", h.timers("a1"))
+		}
+		h.send(agent, limitedIdle(due.Add(quotaWait)))
+		h.advance(due.Sub(h.clk.Now()))
+		h.until(func() bool { return h.timers("a1")[TimerAwait].IsZero() })
+		if got := h.rt.sent(agent); len(got) != 0 {
+			t.Errorf("prompts = %q, want no footer step while held", got)
 		}
 	})
 }
