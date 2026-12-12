@@ -6,7 +6,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 )
 
-// TestLinks builds the web URLs of a project's forge per kind (see SCENARIOS UI-30).
+// TestLinks builds the web URLs of a project's forge per kind (see SCENARIOS UI-29).
 func TestLinks(t *testing.T) {
 	const sha = "0123abc"
 	cases := []struct {
@@ -15,18 +15,18 @@ func TestLinks(t *testing.T) {
 		base, repo                string
 		pr, commit, branch, check string
 	}{
-		{"UI-30_GitHub_without_a_url_is_github_com", forge.KindGitHub, "", prRepo,
+		{"UI-29_GitHub_without_a_url_is_github_com", forge.KindGitHub, "", prRepo,
 			"https://github.com/o/r/pull/7", "https://github.com/o/r/commit/0123abc",
 			"https://github.com/o/r/tree/feat/a%20b", "https://github.com/o/r/actions/runs/99"},
-		{"UI-30_GitHub_with_its_own_url", forge.KindGitHub, "https://ghe.example/", prRepo,
+		{"UI-29_GitHub_with_its_own_url", forge.KindGitHub, "https://ghe.example/", prRepo,
 			"https://ghe.example/o/r/pull/7", "https://ghe.example/o/r/commit/0123abc",
 			"https://ghe.example/o/r/tree/feat/a%20b", "https://ghe.example/o/r/actions/runs/99"},
-		{"UI-30_Gitea_uses_its_own_paths", forge.KindGitea, "https://git.example.com", prRepo,
-			"https://git.example.com/o/r/pulls/7", "https://git.example.com/o/r/commit/0123abc",
-			"https://git.example.com/o/r/src/branch/feat/a%20b", "https://git.example.com/o/r/actions/runs/99"},
-		{"UI-30_Gitea_without_a_url_has_no_links", forge.KindGitea, "", prRepo, "", "", "", ""},
-		{"UI-30_no_repo_has_no_links", forge.KindGitHub, "", "", "", "", "", ""},
-		{"UI-30_unknown_kind_has_no_links", forge.Kind("svn"), "https://x.example", prRepo, "", "", "", ""},
+		{"UI-29_Gitea_uses_its_own_paths", forge.KindGitea, "https://gitea.example.org", prRepo,
+			"https://gitea.example.org/o/r/pulls/7", "https://gitea.example.org/o/r/commit/0123abc",
+			"https://gitea.example.org/o/r/src/branch/feat/a%20b", "https://gitea.example.org/o/r/actions/runs/99"},
+		{"UI-29_Gitea_without_a_url_has_no_links", forge.KindGitea, "", prRepo, "", "", "", ""},
+		{"UI-29_no_repo_has_no_links", forge.KindGitHub, "", "", "", "", "", ""},
+		{"UI-29_unknown_kind_has_no_links", forge.Kind("svn"), "https://x.example", prRepo, "", "", "", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -48,7 +48,7 @@ func TestLinks(t *testing.T) {
 			}
 		})
 	}
-	t.Run("UI-30_an_empty_value_has_no_link", func(t *testing.T) {
+	t.Run("UI-29_an_empty_value_has_no_link", func(t *testing.T) {
 		l := forge.NewLinks(forge.KindGitHub, "", prRepo)
 		if l.Commit("") != "" || l.Branch("") != "" || l.PR(0) != "" || l.Run(0) != "" {
 			t.Errorf("empty values linked: %q %q %q %q", l.Commit(""), l.Branch(""), l.PR(0), l.Run(0))

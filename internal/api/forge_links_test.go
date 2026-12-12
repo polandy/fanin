@@ -25,12 +25,12 @@ func seedLinked(t *testing.T, e *env) {
 	t.Helper()
 	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: projAlpha, Title: "t", Prompt: "t", Shape: model.ShapePR,
-			Branch: "feat/x", PR: 7}); err != nil {
+			Branch: "feat/links", PR: 7}); err != nil {
 			return err
 		}
 		for _, h := range []string{"aaaaaaa1111111", linkHead} {
 			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: projAlpha, TaskID: "t1",
-				Detail: structured(t, model.GateVerdict{Gate: "github", State: model.VerdictPending, PR: 7, Repo: "o/r", Head: h, Summary: "wait"})}); err != nil {
+				Detail: structured(t, model.GateVerdict{Gate: forgeGH, State: model.VerdictPending, PR: 7, Repo: verdictRepo, Head: h, Summary: "pending"})}); err != nil {
 				return err
 			}
 		}
@@ -38,7 +38,7 @@ func seedLinked(t *testing.T, e *env) {
 	})
 }
 
-// see SCENARIOS UI-30: the task read carries the forge URL bases and the commits the task's verdicts name.
+// see SCENARIOS UI-29: the task read carries the forge URL bases and the commits the task's verdicts name.
 func TestUI30TaskReadCarriesForgeLinks(t *testing.T) {
 	var gotRepo string
 	links := func(_ context.Context, project, repo string) forge.Links {
@@ -46,7 +46,7 @@ func TestUI30TaskReadCarriesForgeLinks(t *testing.T) {
 		if project != projAlpha {
 			return forge.Links{}
 		}
-		return forge.NewLinks(forge.KindGitea, "https://git.example.com", repo)
+		return forge.NewLinks(forge.KindGitea, "https://gitea.example.org", repo)
 	}
 	e := newForgeEnv(t, links)
 	seedLinked(t, e)
@@ -54,26 +54,26 @@ func TestUI30TaskReadCarriesForgeLinks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Task: %v", err)
 	}
-	want := &wire.ForgeLinks{PR: "https://git.example.com/o/r/pulls/", Commit: "https://git.example.com/o/r/commit/",
-		Branch: "https://git.example.com/o/r/src/branch/", Run: "https://git.example.com/o/r/actions/runs/"}
+	want := &wire.ForgeLinks{PR: "https://gitea.example.org/o/r/pulls/", Commit: "https://gitea.example.org/o/r/commit/",
+		Branch: "https://gitea.example.org/o/r/src/branch/", Run: "https://gitea.example.org/o/r/actions/runs/"}
 	if diff := cmp.Diff(want, got.Task.ForgeLinks); diff != "" {
-		t.Errorf("UI-30 forge_links (-want +got):\n%s", diff)
+		t.Errorf("UI-29 forge_links (-want +got):\n%s", diff)
 	}
 	if gotRepo != "o/r" {
-		t.Errorf("UI-30 the linker got repo %q, want the verdict's o/r", gotRepo)
+		t.Errorf("UI-29 the linker got repo %q, want the verdict's o/r", gotRepo)
 	}
 	if diff := cmp.Diff([]string{"aaaaaaa1111111", linkHead}, got.Task.KnownSHAs); diff != "" {
-		t.Errorf("UI-30 known_shas (-want +got):\n%s", diff)
+		t.Errorf("UI-29 known_shas (-want +got):\n%s", diff)
 	}
 }
 
-// see SCENARIOS UI-30: without a linker, or for a project without a forge URL, the task read has no links.
+// see SCENARIOS UI-29: without a linker, or for a project without a forge URL, the task read has no links.
 func TestUI30TaskReadWithoutForgeLinks(t *testing.T) {
 	for name, links := range map[string]ForgeLinker{
 		"no_linker":    nil,
 		"no_forge_url": func(context.Context, string, string) forge.Links { return forge.Links{} },
 	} {
-		t.Run("UI-30_"+name, func(t *testing.T) {
+		t.Run("UI-29_"+name, func(t *testing.T) {
 			e := newForgeEnv(t, links)
 			seedLinked(t, e)
 			got, err := client.New(e.srv.URL, ownerToken, nil).Task(context.Background(), "t1")
@@ -81,7 +81,7 @@ func TestUI30TaskReadWithoutForgeLinks(t *testing.T) {
 				t.Fatalf("Task: %v", err)
 			}
 			if got.Task.ForgeLinks != nil {
-				t.Errorf("UI-30 forge_links = %+v, want none", got.Task.ForgeLinks)
+				t.Errorf("UI-29 forge_links = %+v, want none", got.Task.ForgeLinks)
 			}
 		})
 	}
