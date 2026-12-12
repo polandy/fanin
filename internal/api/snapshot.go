@@ -107,17 +107,18 @@ func projectOrder(configured []string, seen map[string]bool) []string {
 	return append(out, rest...)
 }
 
-// ProjectColor is the colour of project and where it comes from: override when set, else the derived one. An
-// override outside the palette is palette.ErrUnknown (SCENARIOS UI-5, UI-6).
-func ProjectColor(project, override string) (color, source string, err error) {
-	color, err = palette.Of(project, override)
-	if err != nil {
+// ProjectColor is the colour of project and where it comes from: override when set, else the one palette.Assign
+// gives it among all, the configured colour of every project by name. An override outside the palette is
+// palette.ErrUnknown (SCENARIOS UI-4 to UI-6).
+func ProjectColor(project string, all map[string]string) (color, source string, err error) {
+	override := all[project]
+	if _, err = palette.Of(project, override); err != nil {
 		return "", "", err
 	}
 	if override != "" {
-		return color, wire.ColorOverride, nil
+		return override, wire.ColorOverride, nil
 	}
-	return color, wire.ColorDerived, nil
+	return palette.Assign(all)[project], wire.ColorDerived, nil
 }
 
 func taskDTO(t model.Task) wire.Task {
