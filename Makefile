@@ -7,7 +7,7 @@ COVERAGE_PKGS := $(shell awk '$$1 !~ /^#/ && NF { print $$1 }' $(COVERAGE_FLOORS
 COVERAGE_STABLE_PKGS := internal/sched
 COVERAGE_EXISTING := $(sort $(patsubst %/,%,$(dir $(wildcard $(addsuffix /*.go,$(COVERAGE_PKGS))))))
 
-.PHONY: ci fast ci-static ci-test ci-coverage ci-lint ci-checks check-ratchet build vet test test-shuffle check-test-shards coverage coverage-stable integration fmt-check shell-check script-test check-no-sleeps \
+.PHONY: ci fast ci-static ci-test ci-coverage ci-lint ci-checks check-ratchet build vet test test-shuffle check-test-shards coverage coverage-stable integration fmt-check shell-check script-test union-lists-check check-no-sleeps \
 	check-file-size docs-check skills-check claude-shared-check private-check private-check-history scenario-check vendor-check lint vuln schema-check workflow-lint api-breaking \
 	ui-unit ci-ui
 
@@ -19,7 +19,7 @@ fast: fmt-check vet lint
 ci-lint: fast
 ci-test: build test test-shuffle
 ci-coverage: coverage
-ci-checks: shell-check workflow-lint script-test ui-unit check-no-sleeps check-test-shards check-file-size docs-check skills-check claude-shared-check vendor-check \
+ci-checks: shell-check workflow-lint script-test union-lists-check ui-unit check-no-sleeps check-test-shards check-file-size docs-check skills-check claude-shared-check vendor-check \
 	check-ratchet vuln schema-check private-check private-check-history scenario-check api-breaking
 ci: fast ci-checks ci-test ci-coverage
 
@@ -103,6 +103,10 @@ shell-check:
 
 script-test:
 	scripts/test-checks.sh
+
+# No merge=union list file (.gitattributes) holds a duplicated entry.
+union-lists-check:
+	scripts/check-union-lists.sh
 
 check-no-sleeps:
 	scripts/check-no-sleeps.sh $(GO_DIRS)
