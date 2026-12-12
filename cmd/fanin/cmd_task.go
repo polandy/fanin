@@ -281,6 +281,7 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 		return taskError("task add", err)
 	}
 	out.Println(t.ID)
+	printWarnings(out, t.ID, t.Warnings)
 	if t.DuplicateOf != "" {
 		out.Println(t.ID + ": " + model.FixMatch{Task: model.TaskID(t.DuplicateOf)}.DuplicateWaiting() +
 			"; --force enters the lane anyway")
@@ -288,10 +289,16 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 	return nil
 }
 
+// printWarnings prints each intake warning of task id; the task is queued anyway (SCENARIOS IN-14).
+func printWarnings(out cli.Output, id string, ws []wire.IntakeWarning) {
+	for _, w := range ws {
+		out.Errorf("%s: warning: %s (%s)", id, w.Message, w.Code)
+	}
+}
+
 // taskError maps a refused request to a usage error; the daemon queued nothing.
 func taskError(what string, err error) error {
-	var ce *client.Error
-	if errors.As(err, &ce) && ce.Status == http.StatusBadRequest {
+	if ce := (*client.Error)(nil); errors.As(err, &ce) && ce.Status == http.StatusBadRequest {
 		return cli.Usagef("%s: %s", what, ce.Message)
 	}
 	return fmt.Errorf("%s: %w", what, err)
@@ -334,17 +341,20 @@ func runTaskList(ctx context.Context, g Globals, out cli.Output, args []string) 
 }
 
 // importer adapts the API client to intake.Enqueuer; a task that exists maps back to intake.ErrExists.
-type importer struct{ c *client.Client }
+type importer struct {
+	c   *client.Client
+	out cli.Output
+}
 
 func (i importer) Enqueue(ctx context.Context, r intake.TaskRequest) (model.Task, error) {
-	after := make([]string, 0, len(r.After))
-	for _, id := range r.After {
-		after = append(after, string(id))
+	after := make([]string, len(r.After))
+	for n, id := range r.After {
+		after[n] = string(id)
 	}
-	_, err := i.c.AddTask(ctx, wire.TaskRequest{ID: string(r.ID), Project: r.Project, Task: r.Task, Model: r.Model,
+	t, err := i.c.AddTask(ctx, wire.TaskRequest{ID: string(r.ID), Project: r.Project, Task: r.Task, Model: r.Model,
 		After: after, Replaces: r.Replaces})
-	var ce *client.Error
-	if errors.As(err, &ce) && ce.Status == http.StatusConflict {
+	printWarnings(i.out, string(r.ID), t.Warnings)
+	if ce := (*client.Error)(nil); errors.As(err, &ce) && ce.Status == http.StatusConflict {
 		return model.Task{}, fmt.Errorf("%w: %s", intake.ErrExists, ce.Message)
 	}
 	return model.Task{}, err
@@ -381,7 +391,7 @@ func runTaskImport(ctx context.Context, g Globals, out cli.Output, args []string
 	if err != nil {
 		return err
 	}
-	added, skipped, err := intake.Import(ctx, importer{c}, reqs)
+	added, skipped, err := intake.Import(ctx, importer{c: c, out: out}, reqs)
 	if err != nil {
 		return taskError("task import", err)
 	}

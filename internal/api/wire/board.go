@@ -76,6 +76,8 @@ type BoardProject struct {
 	Backlog []BoardTask `json:"backlog"`
 	// Verify is the project's verify summary; nil without verify_run.
 	Verify *BoardVerify `json:"verify,omitempty"`
+	// IntakeWarned counts the queued and backlog tasks that carry intake warnings (SCENARIOS IN-18).
+	IntakeWarned int `json:"intake_warned,omitempty"`
 }
 
 // QueueTask is a queued task at its place in the project's dispatch order (SCENARIOS CH-42).
