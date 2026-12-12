@@ -60,7 +60,7 @@ test:
 
 # The shuffle run shards the packages in SHARDED_PKGS by test name, each shard under its own SHUFFLE_TIMEOUT.
 SHARDED_PKGS := ./internal/sched ./internal/owner
-SHUFFLE_SHARDS ?= 4
+SHUFFLE_SHARDS ?= 8
 SHUFFLE_PKGS = $(shell go list $(GO_PKGS) | grep -vxF "$$(go list $(SHARDED_PKGS))")
 
 test-shuffle:

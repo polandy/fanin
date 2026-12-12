@@ -300,13 +300,14 @@ Notes on the targets:
   store fault sweeps of `sched` (WD-8) fail every store call of a step, one fresh rig each, only without `-race`
   (the `coverage` run); under `-race` a sweep visits two fault points per case, and the result, step and timer
   sweeps every fourth case (`faultStride`, `racedOut`).
-- **Sharded shuffle run.** A CI runner varies 1.5 to 2x in speed for the same code, and `sched` and `owner` ran
-  within 10% of the 120s timeout on a slow one. `test-shuffle` runs every package but `SHARDED_PKGS` (`sched`,
-  `owner`) in one `go test`, then each of those in `SHUFFLE_SHARDS` (4) separate `go test -run` invocations, each
+- **Sharded shuffle run.** A CI runner varies 1.5 to 2x in speed for the same code, and a host shared with
+  other workers (load average 30 on 16 cores) up to 5x; `sched` and `owner` ran within 10% of the 120s timeout on a
+  slow one, and four shards timed out on the shared host (task fanin-901). `test-shuffle` runs every package but `SHARDED_PKGS` (`sched`,
+  `owner`) in one `go test`, then each of those in `SHUFFLE_SHARDS` (8) separate `go test -run` invocations, each
   with its own 120s `SHUFFLE_TIMEOUT` and time warning. `scripts/test-shards.sh regex` takes every n-th top-level
   test of the sorted `go test -list` output, so a new test lands in a shard without an edit. `check-test-shards`
   (in `ci-checks`) fails unless the shards run every top-level test exactly once. The timeout stays 120s
-  per `go test` invocation, so each shard has its own 120s and a sharded package may take up to 4x120s in total.
+  per `go test` invocation, so each shard has its own 120s and a sharded package may take up to 8x120s in total.
   That is a deliberate loosening of the per-package budget: 120s still catches one hung or slow shard, and
   shuffle never mixes tests across shards. The owner accepted this on 2026-12-09 (PR 501).
 - **Test-time warning.** `test-shuffle`, `coverage` and `integration` run through `scripts/check-test-time.sh`,
