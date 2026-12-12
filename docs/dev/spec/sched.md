@@ -581,7 +581,7 @@ usage labelled `triage`. While it runs, a red of the task waits for it; a run is
 |---|---|
 | `brief`, `environment` | No new run: `needs_owner` with `blocked <agent>: triage <class>: <diagnosis>; evidence: <cause>; recommended: <fix>, then resume`; the stuck question recommends `resume`. |
 | `flaky` | `CIReruns.RerunFailed` reruns the failed jobs of the head's failed workflow runs once, off the loop, and the gate reads again after `TriageRerunWait` (1 min). A green rerun is a flake mark of the CI statistics (`fanin_ci_flakes_total`). A red on the same head records `capability` and takes today's path. A verify red, no rerunner or a refused rerun is `capability`. |
-| `capability` | Today's path (diagnosis run, breaker, fix nudge or `fix_budget` rollover). A handover of the run carries `Triage (capability): <diagnosis>` as an open item, and its reason starts with `triage capability: `. |
+| `capability` | Today's path (diagnosis run, breaker, fix nudge or `fix_budget` rollover). A handover of the run carries `Triage (capability): <diagnosis>` as an open item, and its reason starts with `triage capability: `. The breaker then compares the red with the one before the triaged head, as without the triage. |
 | `failed` | A failed or timed-out run, junk, an unknown class or a lease an earlier fanind left: today's path, unchanged. Never a pass. |
 
 Each outcome appends a `triaged` event of the run with the class in `triage_class`, the red head in `head` and the
