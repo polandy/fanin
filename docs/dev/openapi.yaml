@@ -3086,6 +3086,9 @@ components:
           type: integer
         total_tokens:
           type: integer
+        effort:
+          type: string
+          description: 'Effort is the reasoning effort the run was raised to, empty before the step (SCENARIOS AW-58).'
     PauseRequest:
       type: object
       description: >-

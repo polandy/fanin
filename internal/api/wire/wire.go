@@ -3,14 +3,13 @@ package wire
 
 import "time"
 
-// StatusOK is the status of a healthy fanind.
-const StatusOK = "ok"
-
-// StatusDegraded is the status of a fanind that runs but reports problems, such as a database over its budget.
-const StatusDegraded = "degraded"
-
-// StatusUnchanged is the answer to a worker report identical to the run's last recorded result (SCENARIOS WD-18).
-const StatusUnchanged = "unchanged"
+// Statuses: StatusOK is a healthy fanind, StatusDegraded one that runs but reports problems such as a database over its budget,
+// StatusUnchanged the answer to a worker report identical to the run's last result (SCENARIOS WD-18).
+const (
+	StatusOK        = "ok"
+	StatusDegraded  = "degraded"
+	StatusUnchanged = "unchanged"
+)
 
 // Error codes of the JSON error format.
 const (
@@ -127,14 +126,15 @@ type Task struct {
 	Editable bool `json:"editable,omitempty"`
 }
 
-// Budget is the usage of one run.
+// Budget is the usage of one run; Effort is empty before the raise step.
 type Budget struct {
-	FixRounds    int   `json:"fix_rounds"`
-	ReviewNudges int   `json:"review_nudges"`
-	Stalls       int   `json:"stalls"`
-	InputTokens  int64 `json:"input_tokens"`
-	OutputTokens int64 `json:"output_tokens"`
-	TotalTokens  int64 `json:"total_tokens"`
+	FixRounds    int    `json:"fix_rounds"`
+	ReviewNudges int    `json:"review_nudges"`
+	Stalls       int    `json:"stalls"`
+	InputTokens  int64  `json:"input_tokens"`
+	OutputTokens int64  `json:"output_tokens"`
+	TotalTokens  int64  `json:"total_tokens"`
+	Effort       string `json:"effort,omitempty"`
 }
 
 // Result is the last report of a run.

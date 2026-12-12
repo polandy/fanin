@@ -216,13 +216,14 @@ func (s *Scheduler) nudge(ctx context.Context, p config.Project, run model.Run, 
 
 // nudgeWith is nudge with hint filled into the template.
 func (s *Scheduler) nudgeWith(ctx context.Context, p config.Project, run model.Run, name prompt.Name, v prompt.Vars,
-	failLog logReader, count func(*model.Budget)) error {
+	failLog logReader, count func(*model.Budget), opts ...nudgeOpt) error {
 	deferred, err := s.deferNudge(ctx, p, run, name, func(ctx context.Context) error {
-		return s.nudgeWith(ctx, p, run, name, v, failLog, count)
+		return s.nudgeWith(ctx, p, run, name, v, failLog, count, opts...)
 	})
 	if err != nil || deferred {
 		return err
 	}
+	o := newPlan(opts)
 	v.Repo, v.Base = p.Path, p.Base
 	text, err := prompt.Render(name, v)
 	if err != nil {
@@ -240,12 +241,20 @@ func (s *Scheduler) nudgeWith(ctx context.Context, p config.Project, run model.R
 		before := cur.Budget.FixRounds
 		if count != nil {
 			count(&cur.Budget)
+		}
+		if o.effort != "" {
+			cur.Budget.Effort = o.effort
+		}
+		if count != nil || o.effort != "" {
 			if err := tx.SetRunCounts(ctx, run.ID, cur.Budget); err != nil {
 				return err
 			}
 		}
-		phase, label := nudgePhase(name, before, cur.Budget.FixRounds)
+		phase, label := nudgePhase(name, before, cur.Budget.FixRounds, cur.Budget.Effort)
 		if err := tx.BeginPhase(ctx, run.ID, phase, label); err != nil {
+			return err
+		}
+		if err := o.record(ctx, tx, p, run); err != nil {
 			return err
 		}
 		_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventWorkerNudged, Project: p.Name, TaskID: run.TaskID,
@@ -267,7 +276,7 @@ func (s *Scheduler) nudgeWith(ctx context.Context, p config.Project, run model.R
 				}
 			}
 		}
-		err := promptSubmitted(ctx, s.d.Runtime, log, h, text)
+		err := o.send(ctx, s.d.Runtime, log, h, text)
 		s.post(ctx, func(ctx context.Context) {
 			if err != nil && ctx.Err() == nil {
 				s.nudgeFailed(ctx, p, run, err)
@@ -275,14 +284,6 @@ func (s *Scheduler) nudgeWith(ctx context.Context, p config.Project, run model.R
 		})
 	})
 	return nil
-}
-
-// nudgePhase names the token phase a nudge opens: a fix round when it counted one, else the nudge itself.
-func nudgePhase(name prompt.Name, roundsBefore, roundsAfter int) (model.Phase, string) {
-	if roundsAfter > roundsBefore {
-		return model.PhaseFix, fmt.Sprintf("fix-%d", roundsAfter)
-	}
-	return model.PhaseNudge, string(name)
 }
 
 // toOwner moves the run's task to state with detail and disarms its timers; a pause also ends the run canceled,

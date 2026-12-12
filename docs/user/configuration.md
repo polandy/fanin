@@ -405,6 +405,7 @@ kinds:
     runtime: herdr
     models: [haiku, sonnet, opus, fable]
     opt_in_models: [fable]          # only an explicit --model fable selects it
+    effort_ladder: [medium, high]   # optional: a run's first red gate raises effort to high in the same session
     default_model: sonnet
   opencode:
     runtime: herdr                  # no models: the sandbox fixes the model

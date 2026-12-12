@@ -494,3 +494,12 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   gated, without a new worker. Without a stored result the task stays blocked.
 - Source: incident 2026-12-10 (fanin-844, fanin-846, fanin-845 run 1 blocked after a fix round). Test:
   `internal/sched/stored_result_test.go`. Mark: NEW.
+
+**AW-58**
+- Given: a Claude run whose worker kind lists an `effort_ladder` of two or more levels, and a red gate on its PR.
+- Then: on the run's first red the run keeps its session: fanind sends `/effort <ladder[1]>` before the fix nudge, once
+  per run, and appends a `worker_nudged` event (`kind=effort`, `effort=<level>`). The fix round's token-ledger label
+  carries the level (`fix-1/<level>`), and the run's `effort` shows in the snapshot. A kind without an
+  `effort_ladder` (the default) and an opencode run skip the step. If the next fix round is red as well, the run rolls
+  over (`fix_budget`) without waiting for `fix_rounds_per_run`; triage and the handover run as before.
+- Source: owner task fanin-867 (retry ladder step 1 of herdr-spec-kit). Test: `internal/sched/effort_test.go`. Mark: NEW.
