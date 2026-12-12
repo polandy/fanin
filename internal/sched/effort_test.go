@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -8,6 +9,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
+	"github.com/polandy/fanin/internal/store"
 )
 
 const (
@@ -116,6 +118,48 @@ func TestEffortStep(t *testing.T) {
 			if phase != model.PhaseFix || label != c.want {
 				t.Errorf("effort %q: phase %q label %q, want fix %q", c.effort, phase, label, c.want)
 			}
+		}
+	})
+
+	t.Run("AW-58_an_opencode_run_takes_no_step", func(t *testing.T) {
+		cfg := effortConfig()
+		k := cfg.WorkerKinds[kindOC]
+		k.EffortLadder = []string{effortMedium, effortHigh}
+		cfg.WorkerKinds[kindOC] = k
+		r := prRig(t, cfg, buildRedPR("h1"))
+		r.start()
+		run := r.startPR("a1", kindOC)
+		r.report(run, donePR)
+		r.nudgedWith(run, 1)
+		if got := r.effortEvents("a1"); len(got) != 0 {
+			t.Errorf("effort events = %q, want none for opencode", got)
+		}
+		if got := r.run(run.ID).Budget.Effort; got != "" {
+			t.Errorf("run effort = %q, want none", got)
+		}
+	})
+
+	t.Run("AW-58_an_undeliverable_effort_command_fails_the_run", func(t *testing.T) {
+		r := prRig(t, effortConfig(), buildRedPR("h1"))
+		r.rt.promptErr = errors.New("herdr: pane gone")
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskFailed))
+		if got := r.run(run.ID).State; got != model.RunFailed {
+			t.Errorf("run = %s, want failed", got)
+		}
+		if got := r.rt.sent(run.Worker.Agent); len(got) != 1 || got[0] != EffortCommand+effortHigh {
+			t.Errorf("prompts = %q, want only the failed effort command, no fix nudge", got)
+		}
+	})
+
+	t.Run("AW-58_an_unreadable_task_is_an_error_not_a_skip", func(t *testing.T) {
+		h := newHarness(t, effortConfig())
+		h.start()
+		step, err := h.s.effortStep(t.Context(), h.cfg.Projects[0], model.Run{TaskID: "missing"})
+		if !errors.Is(err, store.ErrNotFound) || step != "" {
+			t.Errorf("effortStep = %q, %v; want store.ErrNotFound and no step", step, err)
 		}
 	})
 }
