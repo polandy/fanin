@@ -218,6 +218,7 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
 - Specs and ADRs ship with their code. ADRs only for a real tradeoff: `docs/dev/adr/NNNN-slug.md`
   (check the next free number on origin/main).
 - Docs: `docs/user/` (install, operation, configuration) and `docs/dev/` only.
+- Append-only lists (`docs/dev/scenarios.md`, `scripts/scenario-open.txt`, `scripts/scenario-exceptions.txt`) use `merge=union` in `.gitattributes`, so parallel PRs that each add a line don't conflict; `make union-lists-check` fails on a duplicated entry. Add a file there only if nothing but appending matters.
 
 ## Code
 
