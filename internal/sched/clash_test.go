@@ -34,6 +34,8 @@ type fakeClashes struct {
 	reads map[int]int
 	// fail is the error AddedFiles answers when set.
 	fail error
+	// baseFail is the error BaseFiles answers when set.
+	baseFail error
 }
 
 type clashPost struct {
@@ -56,7 +58,9 @@ func (f *fakeClashes) AddedFiles(_ context.Context, _ config.Project, pr int) ([
 
 func (f *fakeClashes) BaseFiles(context.Context, config.Project) ([]string, error) {
 	offLoop("Clashes.BaseFiles")
-	return f.base, nil
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.base, f.baseFail
 }
 
 func (f *fakeClashes) PostClash(_ context.Context, _ config.Project, pr int, head string, state forge.StatusState,
@@ -457,5 +461,68 @@ func TestClashResumeOrder(t *testing.T) {
 			r.s.d.Clashes = saved
 		})
 		r.quiet()
+	})
+}
+
+func TestClashResumeBaseUnreadable(t *testing.T) {
+	t.Run("CH-45_an_unreadable_base_listing_keeps_the_task_parked", func(t *testing.T) {
+		fc := newFakeClashes(migBase)
+		r, runs := clashRig(t, fc)
+		fc.set(prNumber, migEarly)
+		fc.set(prSecond, migLater)
+		r.goMerge("a2")
+		r.until(func() bool { return len(r.events("a2", model.EventMergeHeld)) > 0 })
+		fc.mu.Lock()
+		fc.baseFail = errors.New("forge down")
+		fc.mu.Unlock()
+		r.onLoop(func(ctx context.Context) { r.s.clashResumeScan(ctx, r.alpha()) })
+		r.until(r.logged("clash wait check failed"))
+		if got := r.rt.sent(runs[1].Worker.Agent); len(got) != 0 {
+			t.Errorf("notes = %q, want none", got)
+		}
+	})
+}
+
+func TestClashWaitWriteFails(t *testing.T) {
+	t.Run("CH-45_a_failed_write_of_the_end_of_the_wait_is_an_error", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		r.clashes = newFakeClashes()
+		r.storeOpts = []store.Option{store.WithWriteHook(failWrites("("+string(model.EventClashDetected), 1))}
+		r.reopen()
+		r.start()
+		r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
+		r.quiet()
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMergeHeld, Project: projAlpha, TaskID: "a2",
+				Detail: fmt.Sprintf(ClashWaitDetail, "x") + "PR #42"})
+			return err
+		})
+		var err error
+		r.onLoop(func(ctx context.Context) { err = r.s.clashResumeTell(ctx, r.alpha(), clashResume{task: "a2"}) })
+		r.quiet()
+		if !errors.Is(err, errStoreDown) {
+			t.Errorf("err = %v, want the store fault", err)
+		}
+	})
+}
+
+func TestClashParkWriteFails(t *testing.T) {
+	t.Run("CH-45_a_failed_write_of_the_park_event_is_an_error", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		r.clashes = newFakeClashes()
+		r.storeOpts = []store.Option{store.WithWriteHook(failWrites("("+string(model.EventMergeHeld), 1))}
+		r.reopen()
+		r.start()
+		r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
+		r.quiet()
+		var err error
+		r.onLoop(func(ctx context.Context) { err = r.s.clashPark(ctx, r.alpha(), "a2", clashNote{}, nil) })
+		r.quiet()
+		if !errors.Is(err, errStoreDown) {
+			t.Errorf("err = %v, want the store fault", err)
+		}
+		if got := r.events("a2", model.EventMergeHeld); len(got) != 0 {
+			t.Errorf("merge_held events = %q, want none", got)
+		}
 	})
 }
