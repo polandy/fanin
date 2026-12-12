@@ -25,7 +25,7 @@ func (s *Scheduler) fireTimeout(ctx context.Context, p config.Project, t store.T
 	limit := p.WorkerTimeout.Std()
 	now := s.d.Clock.Now()
 	log := s.logFor(p.Name, task.ID, run.ID)
-	wall := run.StartedAt.Add(p.WorkerMaxWall.Std())
+	wall := run.StartedAt.Add(p.WorkerMaxWall.Std() + s.quotaWall(run.ID))
 	walled := !wall.After(now)
 	if due := act.Add(limit); due.After(now) {
 		if !walled {

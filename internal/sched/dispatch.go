@@ -21,8 +21,9 @@ import (
 
 // dispatch fills the free slots of every project a failed step does not hold (SCENARIOS FP-12).
 func (s *Scheduler) dispatch(ctx context.Context) error {
+	_, limited := s.quotaUntil()
 	for _, p := range s.projects {
-		if s.errHeld(p.Name) {
+		if s.errHeld(p.Name) || limited {
 			continue
 		}
 		if err := s.fill(ctx, p); err != nil {

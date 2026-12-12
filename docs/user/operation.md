@@ -372,6 +372,17 @@ scheduler's rules are in the model and sched specs of the fanin repository.
   fix the cause, then `fanin task resume <task>`.
 - `canceled`: you ended the task with `fanin task cancel`. This is terminal.
 
+## Claude usage limit
+
+When the Claude subscription's usage limit is reached, the workers stop with the limit notice (`5-hour limit reached
+∙ resets 3pm`). fanind reads the reset from it (without one it probes again after 15 minutes, never waiting longer
+than 5 hours at a time) and waits it out: the stopped runs stay `running` and keep their budgets, no new run,
+review, verify or arbiter starts in any project, and no nudge is sent. `fanin status` and `fanin overview` show
+`claude quota exhausted until HH:MM UTC`, the task log shows `model_quota_limited`, and you get one notification per
+backoff, not a question. At the reset each stopped worker is told to carry on and the loop fills its slots again.
+A task left in `needs_owner` as `no status` by a fanind without this handling goes back to `running` on the next
+start when its worker's screen shows the limit notice.
+
 ## Holds and pauses
 
 A hold stops a task or project until the owner lifts it; `fanin status` lists the active holds under `open:` with

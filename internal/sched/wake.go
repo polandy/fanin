@@ -40,6 +40,9 @@ func (s *Scheduler) nextWake(ctx context.Context) (<-chan time.Time, error) {
 			}
 		}
 	}
+	if until, active := s.quotaUntil(); active {
+		next = earliest(next, until)
+	}
 	if at := s.nextObserveWake(); !at.IsZero() && (next.IsZero() || at.Before(next)) {
 		next = at
 	}

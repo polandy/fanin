@@ -399,6 +399,26 @@ func TestObserveLastWords(t *testing.T) {
 	})
 }
 
+func TestObserveQuotaNotice(t *testing.T) {
+	t.Run("GH-64_idle_with_the_usage_limit_notice_carries_it", func(t *testing.T) {
+		body := "⏺ running the tests\n5-hour limit reached ∙ resets 3pm"
+		o := observe(t, herdr.StatusWorking, workingPane(1, 0))
+		o.fake.set(herdr.StatusDone, screen(body, "", footer))
+		o.tick(1)
+		if ev := o.last(); ev.Type != runtime.RunEventIdle || ev.Quota != "5-hour limit reached ∙ resets 3pm" {
+			t.Errorf("idle = %+v, want the notice in Quota", ev)
+		}
+	})
+	t.Run("GH-64_plain_idle_carries_no_notice", func(t *testing.T) {
+		o := observe(t, herdr.StatusWorking, workingPane(1, 0))
+		o.fake.set(herdr.StatusDone, screen("⏺ all done", "", footer))
+		o.tick(1)
+		if ev := o.last(); ev.Type != runtime.RunEventIdle || ev.Quota != "" {
+			t.Errorf("idle = %+v, want no notice", ev)
+		}
+	})
+}
+
 func TestObserveAnsweredInPane(t *testing.T) {
 	t.Run("WA-3_dialog_answered_in_the_pane", func(t *testing.T) {
 		o := observe(t, herdr.StatusBlocked, screen(approval, "", footer))

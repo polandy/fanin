@@ -43,6 +43,9 @@ func (s *Scheduler) arbitrate(ctx context.Context, p config.Project, run model.R
 	if held, err := s.hasLease(ctx, run.TaskID, model.LeaseReview); err != nil || held {
 		return err
 	}
+	if deferred, err := s.quotaDefersAgent(ctx, p, run.TaskID); err != nil || deferred {
+		return err
+	}
 	task, err := s.d.Store.Task(ctx, run.TaskID)
 	if err != nil {
 		return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
@@ -94,6 +97,9 @@ func (s *Scheduler) arbitrate(ctx context.Context, p config.Project, run model.R
 func (s *Scheduler) arbiterFailed(ctx context.Context, p config.Project, run model.Run, call arbiterCall,
 	cause error) error {
 	s.logFor(p.Name, run.TaskID, run.ID).ErrorContext(ctx, "sched: arbiter failed", "pr", call.pr, "err", cause)
+	if limited, err := s.quotaAgent(ctx, p, run, cause); err != nil || limited {
+		return err
+	}
 	if !call.escalated {
 		return nil
 	}

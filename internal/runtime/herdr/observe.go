@@ -269,6 +269,7 @@ func (o *observation) blocked(ctx context.Context, text string) {
 
 func (o *observation) emit(ctx context.Context, ev runtime.RunEvent) {
 	ev.Status, ev.At = o.status, o.r.clock.Now()
+	ev.Quota = runtime.QuotaNotice(ev)
 	select {
 	case o.ch <- ev:
 	case <-ctx.Done():

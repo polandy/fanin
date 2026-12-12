@@ -302,6 +302,8 @@ type Snapshot struct {
 	Drain Drain `json:"drain"`
 	// ForgeLimits are the forge accounts that wait out a rate limit, by forge name (SCENARIOS GH-36).
 	ForgeLimits []ForgeLimit `json:"forge_limits"`
+	// ModelLimits are the model quotas that wait out a usage limit, by kind (SCENARIOS GH-69).
+	ModelLimits []ModelLimit `json:"model_limits"`
 	LastSeq     int64        `json:"last_seq"`
 }
 
