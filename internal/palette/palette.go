@@ -51,3 +51,15 @@ func Of(project, override string) (string, error) {
 	}
 	return override, nil
 }
+
+// Assign maps every project to its colour; overrides holds each project's configured colour or "".
+func Assign(overrides map[string]string) map[string]string {
+	out := make(map[string]string, len(overrides))
+	for p, c := range overrides {
+		if c == "" {
+			c = Derived(p)
+		}
+		out[p] = c
+	}
+	return out
+}

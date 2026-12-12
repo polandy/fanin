@@ -91,3 +91,108 @@ func TestValidUI5(t *testing.T) {
 		}
 	}
 }
+
+// projNames returns n distinct project names.
+func projNames(n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = "proj-" + string(rune('a'+i))
+	}
+	return out
+}
+
+// noOverrides maps each name to no override.
+func noOverrides(names []string) map[string]string {
+	m := make(map[string]string, len(names))
+	for _, n := range names {
+		m[n] = ""
+	}
+	return m
+}
+
+// colourCounts counts how often each colour is used.
+func colourCounts(got map[string]string) map[string]int {
+	c := map[string]int{}
+	for _, col := range got {
+		c[col]++
+	}
+	return c
+}
+
+// TestAssignDistinctUI4 covers SCENARIOS UI-4: as many projects as colours, none configured: all distinct.
+func TestAssignDistinctUI4(t *testing.T) {
+	for _, n := range []int{1, 2, 5, len(names)} {
+		got := Assign(noOverrides(projNames(n)))
+		if c := colourCounts(got); len(c) != n {
+			t.Errorf("%d projects: %d distinct colours in %v, want %d", n, len(c), got, n)
+		}
+	}
+}
+
+// TestAssignOverrideTakenUI4 covers SCENARIOS UI-4: a configured colour counts as taken and is never changed.
+func TestAssignOverrideTakenUI4(t *testing.T) {
+	names := projNames(len(names))
+	in := noOverrides(names)
+	want := Derived(names[1])
+	in[names[0]] = want
+	got := Assign(in)
+	if got[names[0]] != want {
+		t.Errorf("configured colour = %q, want %q", got[names[0]], want)
+	}
+	if got[names[1]] == want {
+		t.Errorf("derived project %q took the configured colour %q", names[1], want)
+	}
+	if c := colourCounts(got); len(c) != len(names) {
+		t.Errorf("colours not distinct: %v", got)
+	}
+}
+
+// TestAssignOverflowSpreadUI4 covers SCENARIOS UI-4: one project more than colours repeats exactly one colour twice.
+func TestAssignOverflowSpreadUI4(t *testing.T) {
+	got := Assign(noOverrides(projNames(len(names) + 1)))
+	twice := 0
+	for col, n := range colourCounts(got) {
+		switch {
+		case n == 2:
+			twice++
+		case n > 2:
+			t.Errorf("colour %q used %d times", col, n)
+		}
+	}
+	if twice != 1 {
+		t.Errorf("%d colours used twice, want 1: %v", twice, got)
+	}
+	// Spread holds for a larger overflow too.
+	for col, n := range colourCounts(Assign(noOverrides(projNames(2*len(names) + 3)))) {
+		if n < 2 || n > 3 {
+			t.Errorf("colour %q used %d times among %d projects", col, n, 2*len(names)+3)
+		}
+	}
+}
+
+// TestAssignDeterministicUI4 covers SCENARIOS UI-4: the result does not depend on call or map order.
+func TestAssignDeterministicUI4(t *testing.T) {
+	in := noOverrides(projNames(len(names) + 2))
+	first := Assign(in)
+	for range 20 {
+		if diff := cmp.Diff(first, Assign(in)); diff != "" {
+			t.Fatalf("Assign differs between calls (-first +got):\n%s", diff)
+		}
+	}
+	shuffled := map[string]string{}
+	for i := len(in) - 1; i >= 0; i-- {
+		shuffled[projNames(len(in))[i]] = ""
+	}
+	if diff := cmp.Diff(first, Assign(shuffled)); diff != "" {
+		t.Errorf("Assign depends on insertion order (-first +got):\n%s", diff)
+	}
+}
+
+// TestAssignSingleKeepsHashUI4 covers SCENARIOS UI-4: a lone project keeps its hashed colour.
+func TestAssignSingleKeepsHashUI4(t *testing.T) {
+	for _, n := range []string{"honeycomb", projFanin, "Stella", "nixos-server", "JIT-Pack"} {
+		if got := Assign(map[string]string{n: ""})[n]; got != Derived(n) {
+			t.Errorf("%s = %q, want %q", n, got, Derived(n))
+		}
+	}
+}
