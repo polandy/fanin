@@ -26,7 +26,8 @@ finding as JSON) in the transaction of `review_posted` and `/metrics` counts the
 ## Ratchet
 
 `quality/baseline.json` holds one number per check: lint findings per rule, `//nolint` comments, skipped tests
-(`t.Skip*`), and the entries in `scripts/file-size-exceptions.txt` and `scripts/scenario-exceptions.txt`.
+(`t.Skip*`), and the entries in `scripts/file-size-exceptions.txt`, `scripts/scenario-exceptions.txt` and
+`scripts/scenario-open.txt` (`scenario_open`, QL-23).
 `make check-ratchet` (part of `make ci`) measures them with `scripts/ratchet-measure.sh` and
 `scripts/check-ratchet.sh` fails when a number is worse than the baseline, and also when it is better: the same PR
 must lower the baseline, so a gain cannot slip back. Regenerate with `scripts/ratchet-measure.sh > quality/baseline.json`.

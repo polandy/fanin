@@ -6,14 +6,14 @@ These scenarios cover how the owner session learns that a worker settled.
 - The watcher watches every named herdr agent on the control host and the worker host that no running loop covers.
   - A loop covers only its own lane's workers; the opencode loop covers only `oc-` workers.
   - Once a loop is gone, or a watchdog mark exists, its worker is watched.
-- Source: `watch-agents.sh loop_covers`. Test: `watch-agents.sh` (unnumbered "loop covers"/"watchdog's marker").
+- Source: `watch-agents.sh loop_covers`. Test: —.
   Mark: CHANGES (C-LOOP).
   fanin supervises every run it started; agents it did not start are owner sessions and not its business.
 
 **WA-2**
 - Given: one agent settles while another hangs.
 - Then: the watcher reports the settled one (`== a (m): <line>`) and parks it. The hung wait is killed.
-- Source: `watch-agents.sh`. Test: `watch-agents.sh` (unnumbered). Mark: CHANGES (C-LOOP): `fanin wait --owner`
+- Source: `watch-agents.sh`. Test: `cmd/fanin/cmd_owner_test.go`, `internal/api/owner_routes_test.go`. Mark: CHANGES (C-LOOP): `fanin wait --owner`
   returns one event.
 
 **WA-7**
@@ -31,7 +31,7 @@ These scenarios cover how the owner session learns that a worker settled.
   vanishing, as a fresh report.
   - An unchanged parked agent only shows as `still-parked` after 3 waits.
   - A re-park keeps the line.
-- Source: `watch-agents.sh`, `await.sh:130-144`. Test: `watch-agents.sh`, `await.sh#27`. Mark: CHANGES (C-LOOP).
+- Source: `watch-agents.sh`, `await.sh:130-144`. Test: `internal/owner/owner_test.go`, `internal/runtime/herdr/observe_test.go`, `internal/sched/owner_test.go`, `internal/store/question_test.go`. Mark: CHANGES (C-LOOP).
   An answer typed in the pane is detected by the adapter, and the question row is closed `answered in the pane`;
   the task goes back to running. A key fanin pressed is no pane answer.
 
@@ -40,18 +40,18 @@ These scenarios cover how the owner session learns that a worker settled.
   the watcher is missing.
   - A list failure blocks once per failure.
   - It is skipped on the dev machine, and in a checkout without the default state dir.
-- Source: `.claude/settings.json`, `watch-agents.sh check`. Test: `watch-agents.sh` (unnumbered). Mark: CHANGES
+- Source: `.claude/settings.json`, `watch-agents.sh check`. Test: —. Mark: CHANGES
   (C-LOOP). Retired after step 3.
 
 **WA-5**
 - Given: a machine that herdr cannot list.
 - Then: the watcher says so and exits 1, never "nothing to watch". Dead entries are pruned only when every machine
   answered.
-- Source: `watch-agents.sh`. Test: `watch-agents.sh` (unnumbered). Mark: PARITY (host down ≠ agents gone).
+- Source: `watch-agents.sh`. Test: —. Mark: PARITY (host down ≠ agents gone).
 
 **WA-6**
 - A watcher still listing holds its lock without having written its set. The lock is not inherited by the waits.
-- Source: `watch-agents.sh`. Test: `watch-agents.sh`. Mark: CHANGES (C-LOCK).
+- Source: `watch-agents.sh`. Test: —. Mark: CHANGES (C-LOCK).
 
 **WA-8**
 - Given: `fanin wait` is blocked and fanind drops the connection (a restart for a deploy) or answers 5xx.

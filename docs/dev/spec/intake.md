@@ -13,7 +13,9 @@ produces the same `intake.TaskRequest`: the CLI, the signed webhooks, cron and r
 [gate](gate.md#task-scope-scenarios-sc-1-sc-2)) and `Priority` (`high` or `normal`; empty is `high` when `PR` is
 set, else `normal`, SCENARIOS CH-6, CH-7), and an optional `ID`. All three set `OwnerTask`
 (SCENARIOS PK-6), so no picker runs and the project loop ends after the first merge. The title is the first line of
-the text, cut at 80 runes.
+the text. A longer line is cut at the last word boundary within 80 runes (trailing whitespace and `,;:(-` trimmed) and
+ends in "…" (U+2026); with no whitespace in the second half it is cut hard at 79 runes plus "…" (SCENARIOS UI-R10). The
+task detail still carries the whole first line, for a cut title with or without the "…". Stored titles are not migrated.
 
 ## Rules
 

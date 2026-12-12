@@ -106,3 +106,44 @@ against the merge base with `origin/main` is `make api-breaking`, tested by `scr
   `fanin_api_streams_open` is back to 0.
 - Source: owner's task fanin-468. Test: `internal/api/stream_bound_test.go`
   (`TestAC12FailedWriteEndsTheStreamAndFreesTheSlot`). Mark: CHANGES (new).
+
+**AC-13**
+- Given: ended tasks in `done`, `failed` or `canceled`, some finished in the same instant.
+- Then: `GET /api/v1/tasks?state=<state>[&project=P]&limit=N&cursor=C` lists them newest first by `(finished_at, id)`;
+  `limit` defaults to `ListPageSize` = 50; `next_cursor`, an opaque base64 cursor of the last row's
+  `(finished_at, id)`, is set while more rows follow. Following it from the first page returns every row exactly
+  once. Without `state` the route lists the open tasks as before.
+- Source: owner's task fanin-509 (arch review E32). Test: `internal/api/task_history_test.go`
+  (`TestAC13TaskHistoryPagesNewestFirst`), `internal/store/ended_test.go` (`TestAC13EndedTasksKeyset`).
+  Mark: CHANGES (new).
+
+**AC-14**
+- Given: a task with 120 events, and a request to `GET /api/v1/tasks/{id}/events` with `Accept: application/json`.
+- Then: the answer is a JSON page of the task's events oldest first by `seq`, with the same `limit` and `cursor` rules
+  as AC-13; paging through returns each event exactly once. Without that `Accept` the route stays the event stream.
+  `GET /api/v1/tasks/{id}` carries only the newest `DetailEvents` = 50 events, `events_truncated` when older ones
+  were left out, `events_next_cursor` to continue after the newest shown one, and every gate verdict.
+- Source: owner's task fanin-509. Test: `internal/api/task_history_test.go` (`TestAC14TaskEventsPageOldestFirst`,
+  `TestAC14EventPageIsJSON`), `internal/store/ended_test.go` (`TestAC14LastTaskEvents`). Mark: CHANGES (new).
+
+**AC-15**
+- Given: a paged read with a malformed `cursor` (no base64, no JSON, or a cursor of the other listing), a `limit`
+  that is no number or below 1, a `state` that is not ended, or `limit`/`cursor` on `GET /tasks` without `state`.
+- Then: 400 `bad_request` whose message names the parameter; a `limit` over `ListPageMax` = 200 is clamped to 200,
+  and the answer says so in `limit` and `notice`.
+- Source: owner's task fanin-509. Test: `internal/api/task_history_test.go` (`TestAC15PageParametersAreChecked`).
+  Mark: CHANGES (new).
+
+**AC-16**
+- Given: a store whose paged reads fail.
+- Then: both paged reads answer 500 `internal`, never a short page.
+- Source: owner's task fanin-509. Test: `internal/api/task_history_test.go` (`TestAC16PagedReadsFailClosed`).
+  Mark: CHANGES (new).
+
+**AC-17**
+- Given: `fanin task list --state <ended> [--project P] [--limit N]` and `fanin task events <id> [--limit N]`.
+- Then: each follows `next_cursor` with pages of `--limit` rows until the end and prints every row once: the tasks
+  newest first in the `task list` line format, the events oldest first as `seq`, time, type and detail. An open
+  state, `--limit` without `--state`, a limit below 1 or a wrong argument count is a usage error.
+- Source: owner's task fanin-509. Test: `cmd/fanin/cmd_task_history_test.go` (`TestAC17TaskHistoryCommands`).
+  Mark: CHANGES (new).

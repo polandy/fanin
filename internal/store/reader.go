@@ -13,6 +13,12 @@ const ReadPoolConns = 4
 // Reader holds the reads the API serves; Store.Reader answers one on the read-only pool (SCENARIOS SQ-37).
 type Reader interface {
 	OpenTasks(ctx context.Context) ([]model.Task, error)
+	// EndedTasks returns a page of the tasks in an ended state, newest first (SCENARIOS AC-13).
+	EndedTasks(ctx context.Context, q EndedTasksQuery) ([]model.Task, error)
+	// LastTaskEvents returns the newest limit events of a task, in append order (SCENARIOS AC-14).
+	LastTaskEvents(ctx context.Context, task model.TaskID, limit int) ([]model.Event, error)
+	// TaskEventsOfType returns every event of one type of a task, in append order.
+	TaskEventsOfType(ctx context.Context, task model.TaskID, typ model.EventType) ([]model.Event, error)
 	// Task reads one task in any state; a missing one is ErrNotFound.
 	Task(ctx context.Context, id model.TaskID) (model.Task, error)
 	Runs(ctx context.Context, task model.TaskID) ([]model.Run, error)

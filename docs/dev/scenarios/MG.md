@@ -6,19 +6,19 @@ These scenarios cover how merges are serialised and what happens after one.
 - One merge (re-gate, finish, hook) at a time per project, across lanes.
 - With no contention, the hook runs once in `STATE_DIR` with `ORCH_PROJECT`/`PR`/`LANE`; there is no re-gate and
   no wait.
-- Source: `loop.sh:285-316`. Test: `loop.sh#17`. Mark: CHANGES (C-LOCK).
+- Source: `loop.sh:285-316`. Test: `cmd/fanind/merge_test.go`, `internal/hook/hook_test.go`, `internal/sched/merge_bind_test.go`, `internal/sched/merge_serial_test.go`, `internal/store/lock_test.go`. Mark: CHANGES (C-LOCK).
   The lock is a `project_locks` row with holder and lease; the hook gets the same environment.
 
 **MG-2**
 - Given: the lock is taken.
 - Then: wait up to 3600 s, re-gate after the other merge's hook ended, then merge. A red re-gate gives a nudge
   instead, and the merge happens on the next green. A timeout gives `ERROR: merge lock … held for over …s by …`.
-- Source: `loop.sh:293-301,340-345,359`. Test: `loop.sh#19,#23,#24`. Mark: CHANGES (C-LOCK).
+- Source: `loop.sh:293-301,340-345,359`. Test: `internal/sched/merge_serial_test.go`, `internal/store/lock_test.go`. Mark: CHANGES (C-LOCK).
 
 **MG-3**
 - Given: the lock holder dies in finish.sh.
 - Then: the lock frees and the next merge proceeds.
-- Source: `flock` semantics. Test: `loop.sh#21`. Mark: CHANGES (C-LOCK).
+- Source: `flock` semantics. Test: `internal/sched/merge_serial_test.go`, `internal/store/lock_test.go`. Mark: CHANGES (C-LOCK).
   The lease expires, or the holding run is known dead.
 
 **MG-4**
@@ -27,13 +27,13 @@ These scenarios cover how merges are serialised and what happens after one.
   - The PR counts as merged, and the loop ends `ERROR … merging held for all lanes until rm <hold>`.
   - The hold says `failed: <last line>`.
   - Every other merge pauses with `paused #n: merge held (…) (worker still open)`.
-- Source: `loop.sh:346-358`, `merge_serial`. Test: `loop.sh#18,#20`. Mark: CHANGES (C-STORE).
+- Source: `loop.sh:346-358`, `merge_serial`. Test: `cmd/fanin/cmd_owner_test.go`, `cmd/fanind/merge_test.go`, `internal/api/owner_routes_test.go`, `internal/hook/hook_test.go`, `internal/owner/commands_test.go`, `internal/sched/merge_serial_test.go`, `internal/store/hold_test.go`. Mark: CHANGES (C-STORE).
   The hold is a `holds` row, lifted by `fanin hold lift` or the UI.
 
 **MG-5**
 - Given: the holder dies inside its hook.
 - Then: the deploy state is unknown, the hold stays, and the others pause.
-- Source: `merge_serial` (the hold is written before the hook). Test: `loop.sh#22`. Mark: PARITY (write the hold
+- Source: `merge_serial` (the hold is written before the hook). Test: `internal/hook/hook_test.go`, `internal/sched/merge_serial_test.go`, `internal/sched/restart_test.go`. Mark: PARITY (write the hold
   before the hook runs).
 
 **MG-6**
@@ -52,7 +52,7 @@ These scenarios cover how merges are serialised and what happens after one.
     again.
   - Gitea uses `delete_branch`.
   - A view without a head branch dies before the merge.
-- Source: `finish.sh`. Test: `finish.sh#1-#5`. Mark: PARITY.
+- Source: `finish.sh`. Test: `cmd/fanind/merge_test.go`, `internal/config/config_test.go`, `internal/forge/forge_test.go`, `internal/forge/gitea/read_test.go`, `internal/forge/gitea/write_test.go`, `internal/forge/github/read_test.go`, `internal/forge/github/write_test.go`, `internal/sched/merge_policy_test.go`. Mark: PARITY.
 
 **MG-7**
 - After a merge: delete the remote branch on the forge, release the task's worktree and local branch through the
@@ -60,7 +60,7 @@ These scenarios cover how merges are serialised and what happens after one.
   - A clean checkout on the base is fast-forwarded.
   - A dirty worktree, or a checkout off base or diverged, stays as it is, with a warning.
 - Then close the pane (never the tab). The bash tab title restore is not carried over.
-- Source: `finish.sh`, `remote/cleanup-branch.sh`. Test: `remote.sh#1-#5`. Mark: PARITY.
+- Source: `finish.sh`, `remote/cleanup-branch.sh`. Test: `cmd/fanind/merge_test.go`, `internal/cleanup/cleanup_test.go`, `internal/runtime/hc/input_test.go`, `internal/runtime/herdr/agent_test.go`, `internal/sched/merge_cleanup_test.go`. Mark: PARITY.
 
 **MG-8**
 - CI hold:
@@ -111,7 +111,7 @@ These scenarios cover how merges are serialised and what happens after one.
   - A gating task whose PR the forge shows merged (by anyone but fanind) ends `done` with `merged outside fanind:
     #<n>`, lifts the ci hold it fixed and runs no hook; a closed unmerged or unreadable PR goes to the owner.
 - Source: `loop.sh:298,319-329,415-418,457`, owner addition 2026-11-30 (a hold reflects the base as it is now).
-  Test: `loop.sh#42`, `hc-chain.sh#6-#8c`, `hc-lane.sh#13,#14`, `internal/sched/dispatch_test.go`,
+  Test: `internal/sched/dispatch_test.go`,
   `internal/sched/hold_expedite_test.go`,
   `internal/sched/merge_ci_test.go`, `internal/sched/ci_adopt_test.go`, `internal/sched/ci_stop_test.go`, `cmd/fanind/cifixes_test.go`, `internal/store/hold_test.go`, `internal/owner/stuck_test.go`, `internal/owner/commands_test.go`,
   `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`.

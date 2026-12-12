@@ -7,7 +7,7 @@ These scenarios cover how a hung loop is detected and killed.
   idle, done or gone.
 - Then: kill the loop's process subtree (found through the lock's `/proc` fd openers), write the `.watchdog`
   mark, and log `watchdog: … hung`.
-- Source: `watchdog.sh`. Test: `watchdog.sh#2,#5,#8`. Mark: CHANGES (C-LOCK).
+- Source: `watchdog.sh`. Test: `internal/sched/faults_test.go`, `internal/sched/timer_test.go`. Mark: CHANGES (C-LOCK).
   fanin has no loop processes. A run without a heartbeat or result for `worker_timeout` is ended by the timer.
   fanin itself is supervised by systemd.
 
@@ -17,17 +17,17 @@ These scenarios cover how a hung loop is detected and killed.
   - A working or blocked worker.
   - A merge lock held by the loop.
   - A worker's own bg footer, up to 180 min.
-- Source: `watchdog.sh`. Test: `watchdog.sh#1,#3,#4,#10`. Mark: PARITY (as run-timeout exceptions).
+- Source: `watchdog.sh`. Test: `internal/sched/timer_test.go`. Mark: PARITY (as run-timeout exceptions).
 
 **WD-3**
 - Given: an unreadable worker status (no jq) or a corrupt event date.
 - Then: the watchdog dies loudly or reports the lane unreadable. It never kills.
-- Source: `watchdog.sh`. Test: `watchdog.sh#6,#6b,#9`. Mark: PARITY (fail closed: an unknown state never ends a
+- Source: `watchdog.sh`. Test: `internal/sched/branch_faults_test.go`, `internal/sched/faults_test.go`, `internal/sched/timer_test.go`. Mark: PARITY (fail closed: an unknown state never ends a
   run).
 
 **WD-4**
 - It works when started by systemd with a bare environment.
-- Test: `watchdog.sh#7`. Mark: PARITY (fanin's unit, `deploy/systemd/fanind.service`).
+- Test: `cmd/fanind/bare_env_test.go`. Mark: PARITY (fanin's unit, `deploy/systemd/fanind.service`).
 
 **WD-5**
 - Given: a run that is still working `worker_max_wall` (90 min) after its start.

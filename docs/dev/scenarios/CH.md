@@ -6,23 +6,23 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - One task per line (`model|task`), run as `loop.sh --task` in order with the line's model.
 - `#` and blank lines are skipped but still counted.
 - The file is re-read before every task.
-- Source: `chain.sh`. Test: `chain.sh#1,#4`. Mark: CHANGES.
+- Source: `chain.sh`. Test: `cmd/fanin/cmd_task_test.go`, `internal/intake/intake_test.go`. Mark: CHANGES.
   A chain becomes queued tasks with `after:` dependencies in the store; edits to the file are re-imported.
 
 **CH-2**
 - Given: a non-done task.
 - Then: the chain stops and prints a resume command (`--start n --resume-first`). Nothing after it runs.
-- Source: `chain.sh`. Test: `chain.sh#2,#3`. Mark: CHANGES.
+- Source: `chain.sh`. Test: `internal/store/status_test.go`. Mark: CHANGES.
   Dependent tasks stay queued; the rest of the queue runs.
 
 **CH-3**
 - The `.chain.stop` file ends the chain before the next task and is consumed.
 - Usage errors and a missing file die before any loop runs.
-- Source: `chain.sh`. Test: `chain.sh#5,#6`. Mark: CHANGES (`fanin pause`).
+- Source: `chain.sh`. Test: `cmd/fanin/cmd_owner_test.go`, `internal/api/owner_routes_test.go`, `internal/owner/commands_test.go`, `internal/store/pause_test.go`. Mark: CHANGES (`fanin pause`).
 
 **CH-4**
 - `--lane b`: every loop call carries the lane, and the log lines are tagged.
-- Source: `chain.sh`. Test: `chain.sh#7`. Mark: CHANGES (C-SLOTS).
+- Source: `chain.sh`. Test: —. Mark: CHANGES (C-SLOTS).
 
 **CH-5**
 - The hc-chain templates (`docs/dev/lanes-hc-chain/`) add:
@@ -32,7 +32,7 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   - CI-red-outside-diff, which sets a CI hold and sends one Signal note.
   - `lane.sh` waits on holds and stop files and restarts on a changed tasks file.
   - A lint of the tasks file.
-- Source: `docs/dev/lanes-hc-chain/`. Test: `hc-chain.sh#1-#12`, `hc-lane.sh#1-#14`, `lint-tasks.sh#1-#4`.
+- Source: `docs/dev/lanes-hc-chain/`. Test: —.
   Mark: CHANGES.
   These are the reference for fanin's dependency, park and retry rules (`max_runs_per_task`), and its
   CI-hold-on-foreign-red rule.

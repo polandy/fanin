@@ -21,7 +21,10 @@
 - A project's derived colour is `PALETTE[fnv1a32(name) % 8]` over the UTF-8 bytes of its name, with the palette
   `blue`, `amber`, `violet`, `teal`, `rose`, `green`, `orange`, `cyan` in that order. It depends only on the name,
   so it is the same on every start and in every view; `color` in `projects/<name>.yaml` overrides it.
-- Source: —. Test: `internal/palette/palette_test.go`, `internal/config/config_test.go`. Mark: CHANGES (new).
+- Derived colours do not collide while the palette suffices: configured colours count as taken, then projects in
+  name order get their hashed colour if free, else the next free one in palette order; with more projects than
+  colours the repeats are spread evenly. The result depends only on the set of projects and the config.
+- Source: —. Test: `internal/palette/palette_test.go`, `internal/config/config_test.go`, `cmd/fanind/projectinfo_test.go`. Mark: CHANGES (new).
 
 **UI-5**
 - A `color` override must be one of the eight palette names, lower case. Any other value, an empty one or another
@@ -434,7 +437,7 @@
 **UI-R10**
 - The task page loads the task through `GET /api/v1/tasks/{id}`, not the snapshot, so a done or canceled task shows its
   title, "merged 10:41", the PR link, its runs and its history; an id the daemon does not know says "unknown task id".
-  The read carries the whole title (not the 80-character cut of the list) and the gate verdict with the PR link. On a
+  The read carries the whole title (not the 80-rune cut of the list, which ends at a word boundary with "…") and the gate verdict with the PR link. On a
   phone a row opens the page as route `#task/<id>`: the system back gesture returns to the list at its scroll position;
   back from a deep link lands on the start page. The sheet stays as the desktop side panel; it keeps its scroll to itself
   and locks the page behind it. The page starts with the stage bar and the Now box ("Running for 38 min · run 1",

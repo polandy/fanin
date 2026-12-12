@@ -6,7 +6,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Given: the PR is open and mergeable, checks passed (skipped is fine), and the last "PR quality review" comment
   has a "Merge readiness" verdict of ready, updated after the head commit.
 - Then: `GREEN <title>`.
-- Source: `pr-gate.sh:30-60`. Test: `pr-gate.sh#1,#4`. Mark: PARITY.
+- Source: `pr-gate.sh:30-60`. Test: `cmd/fanind/sched_test.go`, `internal/gate/github_test.go`. Mark: PARITY.
 
 **GH-2**
 - Then RED for each of these:
@@ -14,80 +14,80 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   - The verdict is "not ready" below the heading.
   - There is no verdict, or no review at all.
   - Only the last review comment counts.
-- Source: `pr-gate.sh`. Test: `pr-gate.sh#2,#3,#5,#6`. Mark: PARITY.
+- Source: `pr-gate.sh`. Test: `internal/gate/github_test.go`. Mark: PARITY.
 
 **GH-3**
 - Then PENDING for each of these:
   - Checks running (review findings wait until CI settles).
   - No checks yet.
   - `mergeable=UNKNOWN`.
-- Source: `pr-gate.sh`. Test: `pr-gate.sh#7-#9`. Mark: PARITY.
+- Source: `pr-gate.sh`. Test: `internal/gate/github_test.go`. Mark: PARITY.
 
 **GH-4**
 - Then RED for each of these:
   - A failed or cancelled check, ahead of running ones, with the review reasons appended.
   - `CONFLICTING`.
   - The PR is not open.
-- Source: `pr-gate.sh`. Test: `pr-gate.sh#10,#11`. Mark: PARITY.
+- Source: `pr-gate.sh`. Test: `cmd/fanind/sched_test.go`, `internal/gate/github_test.go`. Mark: PARITY.
 
 **GH-5**
 - Given: the PR, the review edit time or the PR JSON cannot be read.
 - Then: an error and a non-zero exit, never a verdict.
-- Source: `pr-gate.sh`. Test: `pr-gate.sh#12-#14`. Mark: PARITY.
+- Source: `pr-gate.sh`. Test: `cmd/fanind/sched_test.go`, `internal/forge/github/read_test.go`, `internal/forge/github/write_test.go`, `internal/gate/github_test.go`. Mark: PARITY.
 
 **GH-6**
 - Given: the gate itself fails or prints nothing.
 - Then: retry with doubling backoff (60 s, 2 min, 4 min, 8 min; 5 reads in all), then `ERROR: gate unreachable`.
   Nobody is nudged.
-- Source: `loop.sh:193-203`. Test: `loop.sh#34`. Mark: PARITY.
+- Source: `loop.sh:193-203`. Test: `internal/gate/wait_test.go`. Mark: PARITY.
 
 **GH-7**
 - Given: PENDING.
 - Then: wait with `gh pr checks --watch` (at most 1800 s, 20 s settle), up to 12 waits, then
   `RED: still … after 12 waits`. Network failures of the watch use up no wait (GH-57).
-- Source: `loop.sh:206-219`. Test: `loop.sh#1,#35`. Mark: CHANGES.
+- Source: `loop.sh:206-219`. Test: `internal/gate/helpers_test.go`, `internal/gate/wait_test.go`, `internal/sched/shape_pr_test.go`. Mark: CHANGES.
   fanin polls through `timers` every 30 s within each wait; the limits become config.
 
 **GH-8**
 - Given: DONE, and the worker ended right after its review.
 - Then: the loop waits for CI itself and merges without a nudge.
-- Source: `loop.sh:467-480`. Test: `loop.sh#1`. Mark: PARITY.
+- Source: `loop.sh:467-480`. Test: `internal/sched/shape_pr_test.go`. Mark: PARITY.
 
 **GH-9**
 - Given: RED from CI.
 - Then: a fix nudge with the reason and the digest (at most 4 KB, redacted) of the failed CI log (GH-21), up to 2, then
   `paused #n: … (worker <a> still open)`. The log goes in as the GH-21 digest; a log that cannot be read is warned
   about and the digest says so.
-- Source: `loop.sh:237-266`. Test: `loop.sh#3`. Mark: CHANGES (C-BUDGET).
+- Source: `loop.sh:237-266`. Test: `internal/forge/github/workflows_test.go`, `internal/prompt/handover_test.go`, `internal/sched/shape_pr_test.go`. Mark: CHANGES (C-BUDGET).
   After 2 fix rounds in a run, a fresh run starts with a handover; after 3 runs, `paused`. A fresh run that reports the same head with the same red check is GH-32, not another round.
 
 **GH-10**
 - Given: a review-only RED.
 - Then: the review nudge carries the review comment's whole text, Blockers first, then Findings (the gate's reasons if it is unreadable), does not use the fix budget, up to 3, then `paused`, the detail listing the open blockers.
 - And: a review text already nudged on the same PR head is not nudged again and not counted; the gate reads the PR again every 30 s (20 times, then `paused`) until a new head or a new review text arrives. Exactly one nudge goes out per review text and head.
-- Source: `loop.sh:237-266`. Test: `loop.sh#2,#4`. Mark: CHANGES (C-BUDGET), same as GH-9.
+- Source: `loop.sh:237-266`. Test: `internal/prompt/handover_test.go`, `internal/review/review_test.go`, `internal/sched/shape_pr_test.go`. Mark: CHANGES (C-BUDGET), same as GH-9.
 
 **GH-11**
 - Given: an analysis DONE PR that is GREEN but changes more than docs.
 - Then: `ready` for the owner's go, no merge.
-- Source: `loop.sh:472-476`. Test: `docs-only.sh`. Mark: PARITY.
+- Source: `loop.sh:472-476`. Test: `internal/sched/analysis_test.go`. Mark: PARITY.
 
 **GH-12**
 - The docs-only rule: the file list is non-empty and every path matches `^docs/|\.md$`, except any `CLAUDE.md`
   and anything under `.claude/` (that counts as code).
-- Source: `lib.sh:26-34`. Test: `docs-only.sh`. Mark: PARITY.
+- Source: `lib.sh:26-34`. Test: `internal/gate/gitea_test.go`, `internal/sched/analysis_test.go`. Mark: PARITY.
 
 **GH-13**
 - Given: a GitHub DONE PR that is GREEN.
 - Then: it merges without the owner (merge grant).
-- Source: `loop.sh:477`, `SKILL.md` ground rules. Test: `loop.sh#1`. Mark: PARITY (owner decision: GitHub
+- Source: `loop.sh:477`, `SKILL.md` ground rules. Test: `internal/sched/shape_pr_test.go`. Mark: PARITY (owner decision: GitHub
   auto-merges on green).
 
 **GH-14**
 - Given: a DONE line without a PR number, a PR that another lane's worker claims, or a PR that heads the base
   branch.
 - Then: `blocked` with the line, never gated or merged.
-- Source: `loop.sh:378-395`. Test: `loop.sh#37,#41`. Mark: CHANGES (C-REPORT).
+- Source: `loop.sh:378-395`. Test: `internal/api/report_routes_test.go`, `internal/forge/github/read_test.go`, `internal/report/report_test.go`, `internal/sched/shape_pr_test.go`. Mark: CHANGES (C-REPORT).
   `fanin_report` carries the PR number; fanin checks that the PR's head is the run's branch.
 
 **GH-15**
