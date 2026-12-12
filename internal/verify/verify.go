@@ -47,7 +47,7 @@ var (
 // Runs checks a run's token and records its heartbeats (internal/report).
 type Runs interface {
 	Current(ctx context.Context, id model.RunID, token string) (model.Run, model.Task, error)
-	Progress(ctx context.Context, id model.RunID, token, text string) error
+	ProgressAttrs(ctx context.Context, id model.RunID, token, text string, attrs model.Attrs) error
 }
 
 // Deps are the Service's collaborators; all are required.
@@ -103,7 +103,8 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 	if res, err := s.scope(ctx, p, task, tree); err != nil || res.Outcome != faninmcp.OutcomePass {
 		if err == nil {
 			log.WarnContext(ctx, "verify: paths outside allowed_paths", "detail", res.Detail)
-			err = s.d.Runs.Progress(ctx, id, token, ProgressPrefix+string(res.Outcome))
+			err = s.d.Runs.ProgressAttrs(ctx, id, token, ProgressPrefix+string(res.Outcome),
+				model.Attrs{model.AttrVerifyOutcome: string(res.Outcome)})
 		}
 		return res, err
 	}
@@ -113,7 +114,8 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 	limit := p.VerifyTimeout.Std()
 	res := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}
 	for _, step := range steps {
-		if err := s.d.Runs.Progress(ctx, id, token, ProgressPrefix+step.Name); err != nil {
+		if err := s.d.Runs.ProgressAttrs(ctx, id, token, ProgressPrefix+step.Name,
+			model.Attrs{model.AttrVerifyStep: step.Name}); err != nil {
 			return faninmcp.VerifyResult{}, err
 		}
 		out, err := s.step(ctx, p, step, tree, limit)
@@ -128,7 +130,8 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 		res.Passed = append(res.Passed, step.Name)
 	}
 	log.InfoContext(ctx, "verify: done", "outcome", string(res.Outcome), "step", res.Step)
-	return res, s.d.Runs.Progress(ctx, id, token, ProgressPrefix+string(res.Outcome))
+	return res, s.d.Runs.ProgressAttrs(ctx, id, token, ProgressPrefix+string(res.Outcome),
+		model.Attrs{model.AttrVerifyOutcome: string(res.Outcome)})
 }
 
 // scope compares the branch's changed paths with the task's allowed_paths, read now, with the matcher the gate's
