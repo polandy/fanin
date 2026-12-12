@@ -250,7 +250,7 @@ func (s *Scheduler) redVerdict(ctx context.Context, p config.Project, run model.
 	if err != nil {
 		return err
 	}
-	v.State, v.Summary, v.At = model.VerdictRed, res.String(), s.d.Clock.Now()
+	v.State, v.Summary, v.At, v.Reason = model.VerdictRed, res.String(), s.d.Clock.Now(), reason
 	detail, err := v.Detail()
 	if err != nil {
 		return fmt.Errorf("sched: %w", err)

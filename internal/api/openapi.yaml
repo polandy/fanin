@@ -3310,6 +3310,9 @@ components:
           type: string
         summary:
           type: string
+        reason:
+          type: string
+          description: 'Reason is the gate reason of a red verdict, empty for an older one.'
         reviewer:
           type: string
           description: 'Reviewer is the review context that passed, empty when the gate names none.'
