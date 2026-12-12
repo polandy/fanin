@@ -242,8 +242,15 @@ func TestRestartFacts(t *testing.T) {
 		if err != nil {
 			t.Fatalf("open before the migration: %v", err)
 		}
+		// The current run writes know later columns; the old schema takes them for the fixture and drops them again.
+		if _, err := old.db.ExecContext(ctx, `ALTER TABLE runs ADD COLUMN effort TEXT NOT NULL DEFAULT ''`); err != nil {
+			t.Fatal(err)
+		}
 		createTasks(t, old, holderA, holderB)
 		createFactRuns(t, old, holderA)
+		if _, err := old.db.ExecContext(ctx, `ALTER TABLE runs DROP COLUMN effort`); err != nil {
+			t.Fatal(err)
+		}
 		for _, ev := range restartFactEvents(holderA) {
 			attrs, err := ev.Attrs.Encode(ev.Type)
 			if err != nil {

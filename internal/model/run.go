@@ -75,6 +75,8 @@ type Budget struct {
 	// Compactions counts the run's context compactions; Compacting says one is under way (SCENARIOS AW-37).
 	Compactions int
 	Compacting  bool
+	// Effort is the reasoning effort the run was raised to in place; empty before the step (SCENARIOS AW-58).
+	Effort string
 }
 
 // Run is one worker session on a task; a spent run is replaced by a fresh one with a higher Number.

@@ -142,6 +142,7 @@ func runDTO(r model.Run, t model.Task, kinds KindResolver) wire.Run {
 		Budget: wire.Budget{
 			FixRounds: r.Budget.FixRounds, ReviewNudges: r.Budget.ReviewNudges, Stalls: r.Budget.Stalls,
 			InputTokens: r.Budget.InputTokens, OutputTokens: r.Budget.OutputTokens, TotalTokens: r.Budget.TotalTokens,
+			Effort: r.Budget.Effort,
 		},
 	}
 	if kinds != nil {

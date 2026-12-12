@@ -108,6 +108,7 @@ forge, so `Secret.Replace` reaches every copy.
 | `kinds.<name>.models` | list of strings | none | without it the kind takes no model (opencode: the sandbox fixes it) |
 | `kinds.<name>.default_model` | string | none | one of `models`; needs `models` |
 | `kinds.<name>.opt_in_models` | list | none | models of `models` that only an explicit `--model` selects (MC-7); never a default, picker, project or rule model; needs `models` |
+| `kinds.<name>.effort_ladder` | list | none (off) | reasoning levels, low to high, of a Claude kind (e.g. `[medium, high]`); with two or more, a run's first red gate sends `/effort <second level>` in the warm session before the fix nudge, once per run; a red after it rolls over (AW-58) |
 | `picker.kind` | kind name | required with `picker` | |
 | `picker.model` | string | required with `picker` | one of the kind's `models` |
 

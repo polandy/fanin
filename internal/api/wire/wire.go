@@ -145,6 +145,8 @@ type Budget struct {
 	InputTokens  int64 `json:"input_tokens"`
 	OutputTokens int64 `json:"output_tokens"`
 	TotalTokens  int64 `json:"total_tokens"`
+	// Effort is the reasoning effort the run was raised to, empty before the step.
+	Effort string `json:"effort,omitempty"`
 }
 
 // Result is the last report of a run.

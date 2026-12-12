@@ -28,6 +28,8 @@ const (
 	AttrHead = "head"
 	// AttrKind is the kind of a nudge or the class of a question.
 	AttrKind = "kind"
+	// AttrEffort is the reasoning effort level an effort nudge raised the run to.
+	AttrEffort = "effort"
 	// AttrRetryable marks a task_state into an owner wait whose cause a retry can clear; its value is AttrTrue.
 	AttrRetryable = "retryable"
 	// AttrResume marks a task_state into an owner wait whose recommended answer is resume; its value is AttrTrue.
@@ -135,12 +137,13 @@ const (
 	NudgeKindClash     NudgeKind = "clash"
 	NudgeKindScope     NudgeKind = "scope"
 	NudgeKindVerify    NudgeKind = "verify"
+	NudgeKindEffort    NudgeKind = "effort"
 )
 
 // AllNudgeKinds lists every NudgeKind.
 var AllNudgeKinds = []NudgeKind{NudgeKindFix, NudgeKindReview, NudgeKindStall, NudgeKindContinue,
 	NudgeKindVerifyRed, NudgeKindConflict, NudgeKindSecure, NudgeKindRegate, NudgeKindCIFixed, NudgeKindPushed,
-	NudgeKindLate, NudgeKindCompact, NudgeKindDiagnosis, NudgeKindClash, NudgeKindScope, NudgeKindVerify, NudgeKindHygiene}
+	NudgeKindLate, NudgeKindCompact, NudgeKindDiagnosis, NudgeKindClash, NudgeKindScope, NudgeKindVerify, NudgeKindHygiene, NudgeKindEffort}
 
 // StallReason says why a run moved to stalled.
 type StallReason string
@@ -295,7 +298,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventProgress:     {AttrVerifyStep: {}, AttrVerifyOutcome: {}},
 	EventReviewResult: {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}},
 	EventMerged:       {AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}},
-	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds)},
+	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds), AttrEffort: {}},
 	EventRunState:     {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates)},
 	EventTaskState: {AttrRetryable: {values: []string{AttrTrue}}, AttrResume: {values: []string{AttrTrue}},
 		AttrReason: valueSet(AllRolloverReasons)},
