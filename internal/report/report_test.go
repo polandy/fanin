@@ -419,6 +419,24 @@ func TestProgress(t *testing.T) {
 	}
 }
 
+// TestProgressAttrs: a progress note with attrs is stored with them (SCENARIOS EA-13).
+func TestProgressAttrs(t *testing.T) {
+	t.Run("EA-13_progress_stores_the_verify_attrs_on_the_event", func(t *testing.T) {
+		e := newEnv(t)
+		attrs := model.Attrs{model.AttrVerifyStep: "lint"}
+		if err := e.svc.ProgressAttrs(context.Background(), "r2", curToken, "verify: lint", attrs); err != nil {
+			t.Fatalf("ProgressAttrs: %v", err)
+		}
+		evs := e.events(t, model.EventProgress)
+		if len(evs) != 1 {
+			t.Fatalf("progress events = %v, want 1", evs)
+		}
+		if diff := cmp.Diff(attrs, evs[0].Attrs); diff != "" {
+			t.Errorf("attrs (-want +got):\n%s", diff)
+		}
+	})
+}
+
 func TestFromWire(t *testing.T) {
 	got, err := FromWire(faninmcp.Report{Kind: faninmcp.KindIssue, Issue: 3, IssueURL: "https://x/3", Text: "n"})
 	if err != nil {
