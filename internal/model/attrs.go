@@ -89,6 +89,8 @@ const (
 	AttrAttempt = "attempt"
 	// AttrCommits is how many commits past the base a work_saved found.
 	AttrCommits = "commits"
+	// AttrNote is the clash note a clash_detected event carries for the next run of its task.
+	AttrNote = "note"
 )
 
 // AttrTrue is the value of a flag attr.
@@ -301,12 +303,13 @@ var (
 var attrSchema = map[EventType]map[string]attrSpec{
 	EventGateVerdict: {AttrVerdict: verdictSpec, AttrReason: valueSet(AllGateReasons),
 		AttrReady: {values: []string{AttrTrue}}, AttrPR: {integer: true}, AttrSummary: {}},
-	EventHoldSet:      holdSpec,
-	EventHoldLifted:   holdSpec,
-	EventProgress:     {AttrVerifyStep: {}, AttrVerifyOutcome: {}},
-	EventReviewResult: {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}},
-	EventTriaged:      {AttrTriageClass: valueSet(AllTriageClasses), AttrHead: {}},
-	EventMerged:       {AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}},
+	EventClashDetected: {AttrNote: {}},
+	EventHoldSet:       holdSpec,
+	EventHoldLifted:    holdSpec,
+	EventProgress:      {AttrVerifyStep: {}, AttrVerifyOutcome: {}},
+	EventReviewResult:  {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}},
+	EventTriaged:       {AttrTriageClass: valueSet(AllTriageClasses), AttrHead: {}},
+	EventMerged:        {AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}},
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds), AttrEffort: {}},
 	EventRunState:     {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates)},
 	EventTaskState: {AttrRetryable: {values: []string{AttrTrue}}, AttrResume: {values: []string{AttrTrue}},

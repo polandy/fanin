@@ -959,7 +959,7 @@ hold whose PR is `MERGED` or `CLOSED`. A failed read is logged (`ReleaseUnreadLo
 disarms once no release hold stands. A fanind merge lifts the hold of its PR at once (`laneMerged`,
 `releaseMerged`). Every lift goes through hold_lifted, so `retryHeld` restarts the held merges with a re-gate.
 
-## Clashes (CH-30 to CH-37, CH-45)
+## Clashes (CH-30 to CH-37, CH-45, CH-46)
 
 Parallel tasks of one project must not add the same path or the same number of a numbered series (`clash_series`,
 default `adr/(\d{4})-` and `migrations/(\d{4})_`; see [config](config.md)). `internal/clash` is the pure check; `ClashChecks` (`Deps.Clashes`,
@@ -992,6 +992,14 @@ reason and without an owner question; `clashBackstop` still posts `fanin/clash` 
 `merge_held` of the task is a clash wait with no `clash_detected` `ClashResumedDetail` after it). A task with no earlier
 open PR left in its series gets that event and, when its number is not main's next free one, the note
 `merge main and renumber to <n>` through the CH-35 and CH-36 delivery.
+
+### Resumed clash (CH-46)
+
+`recordClash` stores the note in the `clash_detected` event (`note` attr); `continuation` lists the latest one as an
+open item of the resumed run's handover. `clashHold` sits in front of the gate for `done_pr` (PR and analysis shapes)
+and `pushed`: for a task with a recorded clash it reads `clashRead` in the background and, while the PR still yields,
+sets the run working and sends `nudge-clash` (`ClashNudges` at most, then `clashNudgeText` hands over). Otherwise
+`release` runs the original path.
 
 ## Resume and release (OA-11, OA-12)
 
