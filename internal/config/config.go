@@ -199,10 +199,8 @@ type WorkerKind struct {
 	Runtime      string   `yaml:"runtime"`
 	Models       []string `yaml:"models,omitempty"`
 	DefaultModel string   `yaml:"default_model,omitempty"`
-	// OptInModels are models of Models that only an explicit owner model may select (MC-7).
-	OptInModels []string `yaml:"opt_in_models,omitempty"`
-	// EffortLadder lists reasoning levels, low to high; empty turns the effort step off (AW-58).
-	EffortLadder []string `yaml:"effort_ladder,omitempty"`
+	OptInModels  []string `yaml:"opt_in_models,omitempty"` // only an explicit owner model selects these (MC-7)
+	EffortLadder []string `yaml:"effort_ladder,omitempty"` // low to high; empty is off (AW-58)
 }
 
 // Picker is the worker kind and model of the picker run.
