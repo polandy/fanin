@@ -298,9 +298,9 @@ type Project struct {
 	CommitTrailers []string `yaml:"commit_trailers,omitempty"`
 	// ReviewChecks is the extra evidence the review of each head gets (SCENARIOS OC-10).
 	ReviewChecks []ReviewCheck `yaml:"review_checks,omitempty"`
-	// ClashSeries are the numbered series (regexes with one capture group for the number) whose sequence number two
-	// open PRs may not both add; none means the defaults adr/NNNN- and migrations/NNNN_ (SCENARIOS CH-31, MG-30).
-	ClashSeries []string `yaml:"clash_series,omitempty"`
+	// ClashSeries are numbered series; ClashGapless those whose later PR waits, not a gap number (CH-31, CH-45).
+	ClashSeries  []string `yaml:"clash_series,omitempty"`
+	ClashGapless []string `yaml:"clash_gapless,omitempty"`
 	// ReviewSkipPaths are the low-risk path patterns whose PRs get no review run (SCENARIOS OC-17).
 	ReviewSkipPaths []string `yaml:"review_skip_paths,omitempty"`
 	// Permissions is what fanind approves of a worker's permission prompts (SCENARIOS PM-1).
