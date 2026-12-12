@@ -1161,6 +1161,57 @@ func TestPRFromNewBranchIsAdopted(t *testing.T) {
 	})
 }
 
+// lintFindingsLog is a failed lint job with n findings: n distinct messages, each reported twice.
+func lintFindingsLog(n int) string {
+	var b strings.Builder
+	for i := 0; i < n; i++ {
+		fmt.Fprintf(&b, "lint\tgolangci-lint\t2026-12-01T10:00:02Z internal/x/f%d.go:%d:2: use X instead of Y%d (forbidigo)\n", i, i+1, i)
+		fmt.Fprintf(&b, "lint\tgolangci-lint\t2026-12-01T10:00:02Z internal/x/g%d.go:%d:2: use X instead of Y%d (forbidigo)\n", i, i+1, i)
+	}
+	return b.String()
+}
+
+func TestPRRedLintFindings(t *testing.T) {
+	t.Run("GH-71_a_red_lint_check_hands_its_findings_and_the_instruction_to_the_worker", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), redPR())
+		r.failLog = &fakeFailLog{log: lintFindingsLog(3)}
+		r.start()
+		text := r.redRound(r.startPR("a1", ""), 1)
+		for i := 0; i < 3; i++ {
+			if want := fmt.Sprintf("internal/x/f%d.go:%d:2: use X instead of Y%d (forbidigo)", i, i+1, i); !strings.Contains(text, want) {
+				t.Errorf("fix nudge = %q, want the finding %q", text, want)
+			}
+		}
+		if !strings.Contains(text, prompt.LintInstruction) {
+			t.Errorf("fix nudge = %q, want %q", text, prompt.LintInstruction)
+		}
+	})
+
+	t.Run("GH-71_200_findings_are_capped_to_the_setting_and_the_rest_is_counted", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), redPR())
+		r.failLog = &fakeFailLog{log: lintFindingsLog(200)}
+		r.start()
+		text := r.redRound(r.startPR("a1", ""), 1)
+		_, block, _ := strings.Cut(text, prompt.LintHeading)
+		if got := strings.Count(block, "(forbidigo)"); got != 60 {
+			t.Errorf("findings in the fix nudge = %d, want the default 60", got)
+		}
+		if !strings.Contains(text, "140 more findings") {
+			t.Errorf("fix nudge = %q, want the count of the 140 left out", text)
+		}
+	})
+
+	t.Run("GH-71_an_unreadable_log_leaves_the_prompt_as_it_was", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), redPR())
+		r.failLog = &fakeFailLog{err: errors.New("gh down")}
+		r.start()
+		text := r.redRound(r.startPR("a1", ""), 1)
+		if strings.Contains(text, prompt.LintInstruction) || strings.Contains(text, "(forbidigo)") {
+			t.Errorf("fix nudge = %q, want no lint block", text)
+		}
+	})
+}
+
 func TestPRForeignBranchIsAdoptedOrRefused(t *testing.T) {
 	foreign := func(t *testing.T) (*mergeRig, model.OwnerQuestion) {
 		r := prRig(t, mergeConfig(), greenPR())
