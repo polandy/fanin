@@ -3,11 +3,13 @@ package sched
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/polandy/fanin/internal/clash"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
@@ -330,4 +332,44 @@ func TestClashGaplessWait(t *testing.T) {
 				t.Errorf("next run prompt = %q, want the note to renumber to 0069", got)
 			}
 		})
+}
+
+func TestClashResumeOf(t *testing.T) {
+	series, err := clashSeries(config.Project{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := model.OpenPR{Task: "a2", PR: 43}
+	mine := clash.Entry{Task: "a2", PR: 43, Added: []string{migLater}}
+	t.Run("CH-45_an_earlier_open_PR_keeps_the_task_waiting", func(t *testing.T) {
+		early := clash.Entry{Task: "a1", PR: 42, Added: []string{migEarly}}
+		if _, ok := clashResumeOf(series, w, []clash.Entry{early, mine}, []string{migBase}); ok {
+			t.Error("resume = true, want the task to wait")
+		}
+	})
+	t.Run("CH-45_a_taken_number_gets_main's_next_one", func(t *testing.T) {
+		r, ok := clashResumeOf(series, w, []clash.Entry{mine}, []string{migBase, migEarly})
+		if !ok || r.note != "merge main and renumber to 0069" {
+			t.Errorf("resume = %+v %v, want the note for 0069", r, ok)
+		}
+	})
+	t.Run("CH-45_a_free_number_needs_no_note", func(t *testing.T) {
+		r, ok := clashResumeOf(series, w, []clash.Entry{mine}, []string{migBase, "store/migrations/0067_x.sql"})
+		if !ok || r.note != "" {
+			t.Errorf("resume = %+v %v, want none note", r, ok)
+		}
+	})
+	t.Run("CH-45_a_PR_without_a_gapless_file_resumes_silently", func(t *testing.T) {
+		r, ok := clashResumeOf(series, w, []clash.Entry{{Task: "a2", PR: 43, Added: []string{sharedGo}}}, nil)
+		if !ok || r.note != "" {
+			t.Errorf("resume = %+v %v, want none note", r, ok)
+		}
+	})
+	t.Run("CH-45_clashWaiting_ends_at_the_resume_event", func(t *testing.T) {
+		park := model.Event{Type: model.EventMergeHeld, Detail: fmt.Sprintf(ClashWaitDetail, "x") + "PR #1"}
+		done := model.Event{Type: model.EventClashDetected, Detail: ClashResumedDetail + "x"}
+		if !clashWaiting([]model.Event{park}) || clashWaiting([]model.Event{park, done}) || clashWaiting(nil) {
+			t.Error("clashWaiting does not follow the park and resume events")
+		}
+	})
 }
