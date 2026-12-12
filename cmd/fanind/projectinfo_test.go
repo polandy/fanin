@@ -62,3 +62,24 @@ func TestUI6_ProjectInfo(t *testing.T) {
 		})
 	}
 }
+
+// see SCENARIOS UI-4: projects of one config get distinct derived colours, and never a configured one.
+func TestUI4_ProjectInfoColoursDistinct(t *testing.T) {
+	var cfg config.Config
+	for _, n := range []string{"a", "b", "c", "d", "e", "f", "g"} {
+		cfg.Projects = append(cfg.Projects, config.Project{Name: n, Host: hostNUC, Forge: forgeGitHub})
+	}
+	cfg.Projects[0].Color = palette.Derived("b")
+	resolve := projectInfo(cfg)
+	seen := map[string]string{}
+	for _, p := range cfg.Projects {
+		got, err := resolve(p.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if other, dup := seen[got.Color]; dup {
+			t.Errorf("projects %q and %q share colour %q", other, p.Name, got.Color)
+		}
+		seen[got.Color] = p.Name
+	}
+}
