@@ -73,8 +73,7 @@ type Task struct {
 	// Rank orders the tasks of a project within a priority; lower starts first (SCENARIOS CH-42).
 	Rank  int64    `json:"rank"`
 	After []string `json:"after"`
-	// AfterError marks After as the raw waits because their superseded_by chains could not be resolved; empty when
-	// they resolved (SCENARIOS CH-17).
+	// AfterError marks After as the raw waits when their superseded_by chains did not resolve (SCENARIOS CH-17).
 	AfterError string `json:"after_error,omitempty"`
 	Model      string `json:"model"`
 	// ModelRule is the rule that chose Model (owner, flag, label:x, path:glob, shape:x, project, picked, default);

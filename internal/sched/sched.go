@@ -112,8 +112,7 @@ type Deps struct {
 	PreGo PreGoCheck
 	// BaseCI reads the base branch's checks before a merge; nil skips the CI hold rule (SCENARIOS MG-8).
 	BaseCI BaseCI
-	// Outages reads the forge's status and reruns runs a forge CI outage kept from starting; nil makes such an
-	// outage a broken gate (SCENARIOS GH-56).
+	// Outages reads the forge status and reruns runs an outage kept from starting; nil is a broken gate (GH-56).
 	Outages ForgeOutages
 	// Triage and CIRerun triage a repeat failure and rerun a flaky CI red; nil keeps today's path (TR-1, TR-3).
 	Triage  Triager
