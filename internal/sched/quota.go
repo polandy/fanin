@@ -25,6 +25,9 @@ const QuotaHeldLog = "sched: run held on the model quota"
 // QuotaNudgeDeferred is logged when a nudge waits for the reset of the model quota (SCENARIOS GH-66).
 const QuotaNudgeDeferred = "sched: nudge deferred to the quota reset"
 
+// QuotaNoteFailed is logged when the owner note of a new backoff could not be sent.
+const QuotaNoteFailed = "sched: quota note not sent"
+
 // QuotaTimerHeld is logged when a timer of a held run waits for the reset instead of taking its step.
 const QuotaTimerHeld = "sched: timer held on the model quota"
 
@@ -76,9 +79,12 @@ func (s *Scheduler) quotaLimited(ctx context.Context, project string, id model.T
 		s.d.Stats.QuotaLimited()
 		note := notify.Note{Project: project, TaskID: id, Text: fmt.Sprintf("fanin: %s; workers wait and resume by "+
 			"themselves, no new runs until then", detail), Key: "quota:" + quota.KindClaude, State: until.UTC().String()}
-		if err := s.d.Notify.Notify(ctx, note); err != nil {
-			s.logFor(project, id, runID).WarnContext(ctx, "sched: quota note not sent", "err", err)
-		}
+		log := s.logFor(project, id, runID)
+		s.goCounted(ctx, log, func(ctx context.Context) {
+			if err := s.d.Notify.Notify(ctx, note); err != nil {
+				log.WarnContext(ctx, QuotaNoteFailed, "err", err)
+			}
+		})
 	}
 	if until.After(s.quota.notified) {
 		s.quota.notified = until
