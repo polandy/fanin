@@ -181,6 +181,8 @@ func (m *Maker) Prepare(ctx context.Context, p config.Project, t Tree) error {
 	_, err = m.git(ctx, p, "show-ref", "--verify", "--quiet", headsRef+t.Branch)
 	var exit *runtime.ExitError
 	switch {
+	case err == nil && t.Adopt:
+		return m.adoptLocal(ctx, p, t)
 	case err == nil:
 		return fmt.Errorf("%w: project %s: branch %s exists without a worktree; check it out at %s with "+
 			"`git worktree add %s %s` or delete it with `git branch -D %s`", ErrBranchExists, p.Name, t.Branch, t.Path,
@@ -199,6 +201,30 @@ func (m *Maker) Prepare(ctx context.Context, p config.Project, t Tree) error {
 		return err
 	}
 	_, err = m.git(ctx, p, "worktree", "add", "-b", t.Branch, t.Path, remote+"/"+from)
+	return err
+}
+
+// adoptLocal checks out the local branch t.Branch at t.Path when it equals origin's; a diverging one is ErrBranchExists.
+func (m *Maker) adoptLocal(ctx context.Context, p config.Project, t Tree) error {
+	if err := m.onRemote(ctx, p, t.Branch); err != nil {
+		return err
+	}
+	if _, err := m.git(ctx, p, "fetch", "--quiet", remote, t.Branch); err != nil {
+		return err
+	}
+	local, err := m.git(ctx, p, "rev-parse", "--verify", headsRef+t.Branch)
+	if err != nil {
+		return err
+	}
+	origin, err := m.git(ctx, p, "rev-parse", "--verify", remoteRef+t.Branch)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(string(local.Stdout)) != strings.TrimSpace(string(origin.Stdout)) {
+		return fmt.Errorf("%w: project %s: local branch %s differs from %s/%s; push or discard its commits, or delete "+
+			"it with `git branch -D %s`", ErrBranchExists, p.Name, t.Branch, remote, t.Branch, t.Branch)
+	}
+	_, err = m.git(ctx, p, "worktree", "add", t.Path, t.Branch)
 	return err
 }
 
