@@ -138,6 +138,8 @@ type GateVerdict struct {
 	PR      int    `json:"pr"`
 	Head    string `json:"head,omitempty"`
 	Summary string `json:"summary"`
+	// Reason is the gate reason of a red verdict, empty for an older one.
+	Reason string `json:"reason,omitempty"`
 	// Reviewer is the review context that passed, empty when the gate names none.
 	Reviewer string    `json:"reviewer,omitempty"`
 	At       time.Time `json:"at"`

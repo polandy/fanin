@@ -43,7 +43,7 @@ func (s *Server) applyVerdict(ctx context.Context, t model.Task, dto *wire.Task,
 		return unparsedReason + err.Error()
 	}
 	dto.GateVerdict = &wire.GateVerdict{Gate: v.Gate, State: string(v.State), Ready: v.Ready, PR: v.PR,
-		Head: v.Head, Summary: v.Summary, Reviewer: v.Reviewer, At: v.At}
+		Head: v.Head, Summary: v.Summary, Reason: string(v.Reason), Reviewer: v.Reviewer, At: v.At}
 	if s.cfg.PRLinks != nil {
 		dto.PRURL = s.cfg.PRLinks(t.Project, v.Repo, v.PR)
 	}

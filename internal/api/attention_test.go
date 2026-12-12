@@ -194,3 +194,31 @@ func TestUIR13RedGateKind(t *testing.T) {
 		})
 	}
 }
+
+// see SCENARIOS UI-R13: the attention kind follows the reason the verdict carries, never words in its summary.
+func TestUIR13RedGateKindFromReason(t *testing.T) {
+	tests := []struct {
+		reason model.GateReason
+		kind   string
+		why    string
+	}{
+		{model.ReasonCIRed, wire.AttentionCIRed, reasonCIRed},
+		{model.ReasonConflict, wire.AttentionConflict, reasonConflict},
+		{model.ReasonReviewNotReady, wire.AttentionReviewOpen, reasonReviewOpen},
+		{model.ReasonVerifyFailed, wire.AttentionGateRed, reasonGateRed},
+		{model.ReasonClosed, wire.AttentionGateRed, reasonGateRed},
+		{model.ReasonChecksPending, wire.AttentionGateRed, reasonGateRed},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.reason), func(t *testing.T) {
+			// The summary says "failed: " for every case: only the reason may decide.
+			task := wire.Task{ID: "a", State: string(model.TaskGating), GateVerdict: &wire.GateVerdict{
+				State: string(model.VerdictRed), Reason: string(tt.reason), Summary: "RED: PR is closed; failed: x"}}
+			got := attentionOf(task, &wire.Snapshot{}, nil)
+			want := &wire.Attention{Kind: tt.kind, Reason: tt.why}
+			if diff := cmp.Diff(want, got); diff != "" {
+				t.Errorf("attentionOf mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
