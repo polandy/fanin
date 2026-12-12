@@ -73,6 +73,8 @@ type Store struct {
 	// writeHook and writes are WithWriteHook's hook and the count of the writes it saw.
 	writeHook func(n int, op string) error
 	writes    atomic.Int64
+	// committed counts the committed writes of inTx and exec (WriteCount).
+	committed atomic.Uint64
 	// budget is the write budget of the observation events (SCENARIOS SQ-22).
 	budget *eventBudget
 	// observe receives the write waits and the states tasks leave; nil observes nothing (SCENARIOS OB-33, OB-35).
@@ -281,8 +283,13 @@ func (s *Store) inTx(ctx context.Context, op func() string, fn func(tx *sql.Tx) 
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("store: commit: %w", err)
 	}
+	s.committed.Add(1)
 	return nil
 }
+
+// WriteCount counts the committed writes since Open, so a reader can tell that state changed without an event,
+// such as a lock or a lease (SCENARIOS AC-18).
+func (s *Store) WriteCount() uint64 { return s.committed.Load() }
 
 // named is the op of a write named after its Store method.
 func named(op string) func() string { return func() string { return op } }
@@ -303,7 +310,11 @@ func (s *Store) exec(ctx context.Context, op, query string, args ...any) (sql.Re
 	if err := s.beforeWrite(op); err != nil {
 		return nil, err
 	}
-	return s.db.ExecContext(ctx, query, args...)
+	res, err := s.db.ExecContext(ctx, query, args...)
+	if err == nil {
+		s.committed.Add(1)
+	}
+	return res, err
 }
 
 func toDB(t time.Time) int64 {

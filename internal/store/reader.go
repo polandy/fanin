@@ -77,6 +77,8 @@ type Reader interface {
 	LastEventSeq(ctx context.Context) (int64, error)
 	// Changed returns a channel closed after the next committed change.
 	Changed() <-chan struct{}
+	// WriteCount counts the store's committed writes; it moves on every change, with or without an event.
+	WriteCount() uint64
 }
 
 // readView is a Reader whose reads run on the read pool and whose Changed follows the write store's commits; it
@@ -88,6 +90,9 @@ type readView struct {
 
 // Changed returns a channel closed after the write store's next committed change.
 func (v readView) Changed() <-chan struct{} { return v.writes.Changed() }
+
+// WriteCount counts the write store's committed writes.
+func (v readView) WriteCount() uint64 { return v.writes.WriteCount() }
 
 // Reader returns the store's reads on its read-only pool; a read-only store reads on its own connections.
 func (s *Store) Reader() Reader {
