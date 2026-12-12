@@ -29,7 +29,7 @@ func registerEvents(r *Registry) {
 		}))
 	}})
 	r.Add(Route{Pattern: "GET /api/v1/tasks/{id}/events", Handler: func(s *Server) http.Handler {
-		return s.stream(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		stream := s.stream(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			id := r.PathValue("id")
 			if msg := checkTaskID(id); msg != "" {
 				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, msg)
@@ -37,6 +37,13 @@ func registerEvents(r *Registry) {
 			}
 			streamEvents(s, w, r, model.TaskID(id))
 		}))
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if wantsJSON(r) {
+				serveTaskEvents(s, w, r)
+				return
+			}
+			stream.ServeHTTP(w, r)
+		})
 	}})
 }
 

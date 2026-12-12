@@ -7,42 +7,42 @@ These scenarios cover how the next task is chosen and with which model.
 - When: the loop needs a task.
 - Then: the picker runs headless as haiku, read-only (`gh pr list`/`gh issue list` allowed), in the repo, with a
   600 s timeout. Its last `PICK sonnet|opus: <task>` line sets the task and model.
-- Source: `pick.sh`, `loop.sh:433-440`. Test: `pick.sh#1`. Mark: PARITY.
+- Source: `pick.sh`, `loop.sh:433-440`. Test: `internal/pick/pick_integration_test.go`. Mark: PARITY.
 
 **PK-2**
 - Given: a Gitea project.
 - When: the picker runs.
 - Then: it gets no gh tools, uses its own in-progress rule and uses the project's base branch.
-- Source: `pick.sh`. Test: `pick.sh#2`. Mark: PARITY.
+- Source: `pick.sh`. Test: `internal/pick/pick_test.go`. Mark: PARITY.
 
 **PK-3**
 - Given: the picker answers `NOTHING: …`.
 - Then: the loop logs it and ends `idle`. No worker is started.
-- Source: `loop.sh:436`. Test: `pick.sh#3`. Mark: PARITY.
+- Source: `loop.sh:436`. Test: `internal/pick/todo_test.go`, `internal/sched/dispatch_test.go`, `internal/sched/faults_test.go`. Mark: PARITY.
 
 **PK-4**
 - Given: the picker prints junk, an unknown model, a PICK inside a line, or nothing at all (a timeout).
 - Then: the picker prints `ERROR` with the output's tail, never a pick. The loop logs "pick failed" and spawns a
   worker that chooses its own task.
-- Source: `pick.sh`, `loop.sh:441`. Test: `pick.sh#4,#5`. Mark: PARITY.
+- Source: `pick.sh`, `loop.sh:441`. Test: `internal/pick/pick_test.go`, `internal/sched/dispatch_test.go`. Mark: PARITY.
 
 **PK-5**
 - Given: an owner model, a `model:` header and a picked model.
 - Then: the worker model is the owner model, else the header model, else the picked one. Opencode workers get no
   model (the sandbox config fixes it).
-- Source: `loop.sh:444-447`. Test: `loop.sh#5`. Mark: CHANGES (C-CONFIG).
+- Source: `loop.sh:444-447`. Test: `internal/config/model_test.go`, `internal/sched/dispatch_test.go`, `internal/sched/pickedmodel_test.go`. Mark: CHANGES (C-CONFIG).
   The precedence stays; the header becomes project YAML.
 
 **PK-6**
 - Given: an owner task (`--task`) or an owner question (`--analyze`).
 - Then: no picker runs. The task is tagged as an owner task and the loop ends after its first merge with `done`
   (it does not take the next todo).
-- Source: `loop.sh:405,422-432,269-275`. Test: `loop.sh#5`, `chain.sh#1`. Mark: PARITY.
+- Source: `loop.sh:405,422-432,269-275`. Test: `cmd/fanin/cmd_task_test.go`, `internal/intake/intake_test.go`, `internal/sched/dispatch_test.go`. Mark: PARITY.
 
 **PK-7**
 - Given: `--task` together with `--analyze`, `--worker opencode` without `--task`, or an unknown model.
 - Then: usage error before any spawn.
-- Source: `loop.sh:37-79`. Test: `loop.sh#9`. Mark: PARITY (CLI validation).
+- Source: `loop.sh:37-79`. Test: `cmd/fanin/cmd_task_test.go`, `cmd/fanin/main_test.go`, `internal/intake/intake_test.go`. Mark: PARITY (CLI validation).
 
 **PK-8**
 - Given: a pick that cost tokens, whether it ends in a pick or `NOTHING`.

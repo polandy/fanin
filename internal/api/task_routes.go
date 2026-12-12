@@ -131,6 +131,16 @@ func registerTasks(r *Registry) {
 	}})
 	r.Add(Route{Pattern: "GET /api/v1/tasks", Handler: func(s *Server) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			q := r.URL.Query()
+			if q.Has(paramState) {
+				serveTaskHistory(s, w, r)
+				return
+			}
+			if q.Has(paramLimit) || q.Has(paramCursor) {
+				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, "limit and cursor page the history; add "+
+					paramState+"=done, failed or canceled")
+				return
+			}
 			ts, err := s.Source().OpenTasks(r.Context())
 			if err != nil {
 				writeOwnerError(s, w, r, err)
