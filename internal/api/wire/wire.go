@@ -110,6 +110,9 @@ type Task struct {
 	Triage string `json:"triage,omitempty"`
 	// PRURL links the verdict's PR on its forge; empty when the forge has no base URL.
 	PRURL string `json:"pr_url,omitempty"`
+	// ForgeLinks and KnownSHAs are set by the task read only (SCENARIOS UI-29).
+	ForgeLinks *ForgeLinks `json:"forge_links,omitempty"`
+	KnownSHAs  []string    `json:"known_shas,omitempty"`
 	// ResultURL is the route that serves the task's result file; empty when the task has none (SCENARIOS AF-1).
 	ResultURL string `json:"result_url,omitempty"`
 	// Attachments are the files a PR run reported, served read-only (SCENARIOS AF-5).
@@ -122,28 +125,6 @@ type Task struct {
 	Attention *Attention `json:"attention,omitempty"`
 	// Editable marks a queued or backlog task without a run: PATCH /api/v1/tasks/{id} may change it (SCENARIOS IN-7).
 	Editable bool `json:"editable,omitempty"`
-}
-
-// VerdictUnparsed is the state of a gate verdict whose stored detail could not be read; its summary is the raw
-// detail.
-const VerdictUnparsed = "unparsed"
-
-// GateVerdict is a gate's structured answer for one PR head (SCENARIOS UI-11).
-type GateVerdict struct {
-	// Gate is the forge kind that read the PR, "none" when no reader did; empty for an old verdict line.
-	Gate string `json:"gate"`
-	// State is green, pending, red or VerdictUnparsed.
-	State string `json:"state"`
-	// Ready is set when the PR waits for the owner's go.
-	Ready   bool   `json:"ready"`
-	PR      int    `json:"pr"`
-	Head    string `json:"head,omitempty"`
-	Summary string `json:"summary"`
-	// Reason is the gate reason of a red verdict, empty for an older one.
-	Reason string `json:"reason,omitempty"`
-	// Reviewer is the review context that passed, empty when the gate names none.
-	Reviewer string    `json:"reviewer,omitempty"`
-	At       time.Time `json:"at"`
 }
 
 // Budget is the usage of one run.
