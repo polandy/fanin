@@ -25,6 +25,7 @@ const (
 var ErrUnknown = errors.New("palette: unknown colour")
 
 // names is the palette in index order; the order is part of the derivation.
+// Derived colours are assigned in project name order, so adding a project may recolour projects that sort after it.
 var names = []string{Blue, Amber, Violet, Teal, Rose, Green, Orange, Cyan}
 
 // Names returns a copy of the palette in index order.
@@ -52,14 +53,33 @@ func Of(project, override string) (string, error) {
 	return override, nil
 }
 
-// Assign maps every project to its colour; overrides holds each project's configured colour or "".
+// Assign maps every project to its colour; overrides holds each project's configured colour or "". Configured
+// colours are taken first, then projects in name order get their hashed colour if free, else the next free one.
+// Only when none is free is the hashed colour reused, and then the least-used one at or after it.
+// Adding a project may change the colour of projects that sort after it.
 func Assign(overrides map[string]string) map[string]string {
 	out := make(map[string]string, len(overrides))
+	used := make(map[string]int, len(names))
+	var derived []string
 	for p, c := range overrides {
-		if c == "" {
-			c = Derived(p)
+		if c != "" {
+			out[p] = c
+			used[c]++
+		} else {
+			derived = append(derived, p)
 		}
-		out[p] = c
+	}
+	slices.Sort(derived)
+	for _, p := range derived {
+		start := slices.Index(names, Derived(p))
+		pick := names[start]
+		for i := range names {
+			if c := names[(start+i)%len(names)]; used[c] < used[pick] {
+				pick = c
+			}
+		}
+		out[p] = pick
+		used[pick]++
 	}
 	return out
 }
