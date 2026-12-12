@@ -58,6 +58,11 @@ func (s *source) DoneIDsOf(_ context.Context, ids []model.TaskID) (map[model.Tas
 }
 
 func (s *source) LatestVerdictsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]model.Event, error) {
+	return s.LatestEventsOf(ctx, model.EventGateVerdict, ids)
+}
+
+func (s *source) LatestEventsOf(ctx context.Context, typ model.EventType, ids []model.TaskID) (map[model.TaskID]model.Event,
+	error) {
 	out := map[model.TaskID]model.Event{}
 	for _, id := range ids {
 		evs, err := s.Events(ctx, id)
@@ -65,7 +70,7 @@ func (s *source) LatestVerdictsOf(ctx context.Context, ids []model.TaskID) (map[
 			return nil, err
 		}
 		for _, ev := range slices.Backward(evs) {
-			if ev.Type == model.EventGateVerdict {
+			if ev.Type == typ {
 				out[id] = ev
 				break
 			}

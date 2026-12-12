@@ -25,6 +25,7 @@ import (
 	"github.com/polandy/fanin/internal/runtime/opencode"
 	"github.com/polandy/fanin/internal/sched"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/triage"
 	"github.com/polandy/fanin/internal/worktree"
 )
 
@@ -127,6 +128,8 @@ func schedDepsForges(cfg config.Config, st *store.Store, notifier notify.Notifie
 		BaseSync:  fg,
 		Hygiene:   fg,
 		Planner:   plan.New(headless.New(exec.Runner{Clock: d.clock, Secrets: d.secrets}), 0),
+		Triage:    triage.New(headless.New(exec.Runner{Clock: d.clock, Secrets: d.secrets}), cfg.Picker.Model, 0),
+		CIRerun:   fg,
 		Files:     sched.Files{Dir: filepath.Join(filepath.Dir(cfg.Store), RunsDir), DaemonURL: "http://" + cfg.Listen}}, fg, nil
 }
 

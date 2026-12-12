@@ -49,6 +49,7 @@ type snapFacts struct {
 	runs        map[model.TaskID][]model.Run
 	nudges      map[model.RunID]map[string]int
 	verdicts    map[model.TaskID]model.Event
+	triages     map[model.TaskID]model.Event
 }
 
 // taskIndex is what the open tasks and their runs say about the rest of the snapshot.
@@ -129,6 +130,9 @@ func (s *Server) readFacts(ctx context.Context, window time.Duration) (snapFacts
 	if f.verdicts, err = src.LatestVerdictsOf(ctx, ids); err != nil {
 		return f, fmt.Errorf("read the gate verdicts of the open tasks: %w", err)
 	}
+	if f.triages, err = src.LatestEventsOf(ctx, model.EventTriaged, ids); err != nil {
+		return f, fmt.Errorf("read the triages of the open tasks: %w", err)
+	}
 	f.doneIDs, err = s.doneWaits(ctx, f)
 	return f, err
 }
@@ -207,6 +211,9 @@ func (s *Server) taskSection(ctx context.Context, snap *wire.Snapshot, f snapFac
 			if reason := s.applyVerdict(ctx, t, &dto, ev); reason != "" {
 				idx.unparsed[dto.ID] = reason
 			}
+		}
+		if ev, ok := f.triages[t.ID]; ok {
+			dto.Triage = ev.Attrs[model.AttrTriageClass]
 		}
 		snap.Tasks = append(snap.Tasks, dto)
 		idx.projects[t.Project] = true
