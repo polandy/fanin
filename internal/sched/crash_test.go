@@ -273,7 +273,7 @@ func (d *orderDriver) checkOnce() {
 		if ev.Type != model.EventGateVerdict {
 			continue
 		}
-		if v, err := model.ParseGateVerdict(ev.Detail, ev.At); err == nil && v.State == model.VerdictGreen {
+		if v, err := model.GateVerdictOf(ev); err == nil && v.State == model.VerdictGreen {
 			verdicts[fmt.Sprintf("#%d@%s", v.PR, v.Head)]++
 		}
 	}

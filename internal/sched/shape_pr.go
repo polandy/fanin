@@ -217,12 +217,11 @@ func (s *Scheduler) redVerdict(ctx context.Context, p config.Project, run model.
 		return err
 	}
 	v.State, v.Summary, v.At, v.Reason = model.VerdictRed, res.String(), s.d.Clock.Now(), reason
-	detail, err := v.Detail()
+	detail, attrs, err := v.Record()
 	if err != nil {
 		return fmt.Errorf("sched: %w", err)
 	}
-	return s.recordVerdict(ctx, p, run, v, detail, model.Attrs{model.AttrVerdict: string(model.VerdictRed),
-		model.AttrReason: string(reason)})
+	return s.recordVerdict(ctx, p, run, v, detail, attrs)
 }
 
 // redPR sends the worker back with a fix, conflict or review nudge while its budget lasts; a closed PR or a gate

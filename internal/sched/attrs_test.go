@@ -17,6 +17,21 @@ import (
 )
 
 // attrs is the attrs of each event of type typ on task id, oldest first.
+func (h *harness) eventsOf(id model.TaskID, typ model.EventType) []model.Event {
+	h.t.Helper()
+	evs, err := h.st.Events(h.t.Context(), id)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	var out []model.Event
+	for _, ev := range evs {
+		if ev.Type == typ {
+			out = append(out, ev)
+		}
+	}
+	return out
+}
+
 func (h *harness) attrs(id model.TaskID, typ model.EventType) []model.Attrs {
 	h.t.Helper()
 	evs, err := h.st.Events(h.t.Context(), id)
@@ -67,9 +82,7 @@ func TestGateVerdictAttrs(t *testing.T) {
 			run := r.startPR("a1", "")
 			r.redRound(run, 1)
 			want := model.Attrs{model.AttrVerdict: string(model.VerdictRed), model.AttrReason: string(tc.reason)}
-			if diff := cmp.Diff([]model.Attrs{want}, r.attrs("a1", model.EventGateVerdict)); diff != "" {
-				t.Errorf("gate_verdict attrs (-want +got):\n%s", diff)
-			}
+			wantAttrsSubset(t, want, r.attrs("a1", model.EventGateVerdict))
 			wantNudge := []model.Attrs{{model.AttrKind: string(tc.nudge)}}
 			if diff := cmp.Diff(wantNudge, r.attrs("a1", model.EventWorkerNudged)); diff != "" {
 				t.Errorf("worker_nudged attrs (-want +got):\n%s", diff)
@@ -83,9 +96,7 @@ func TestGateVerdictAttrs(t *testing.T) {
 		run := r.startPR("a1", "")
 		r.report(run, donePR)
 		r.until(r.taskIn("a1", model.TaskDone))
-		if diff := cmp.Diff([]model.Attrs{green}, r.attrs("a1", model.EventGateVerdict)); diff != "" {
-			t.Errorf("gate_verdict attrs (-want +got):\n%s", diff)
-		}
+		wantAttrsSubset(t, green, r.attrs("a1", model.EventGateVerdict))
 	})
 }
 
@@ -239,9 +250,24 @@ func TestReadyVerdictAttrs(t *testing.T) {
 		r.until(r.hasEvent("a1", model.EventGateVerdict))
 		v := r.greenVerdictOf("a1")
 		want := model.Attrs{model.AttrVerdict: string(model.VerdictGreen), model.AttrReady: model.AttrTrue,
-			model.AttrPR: strconv.Itoa(v.PR), model.AttrSummary: v.Summary}
-		if diff := cmp.Diff([]model.Attrs{want}, r.attrs("a1", model.EventGateVerdict)); diff != "" {
-			t.Errorf("gate_verdict attrs (-want +got):\n%s", diff)
+			model.AttrPR: strconv.Itoa(v.PR)}
+		wantAttrsSubset(t, want, r.attrs("a1", model.EventGateVerdict))
+		if got := r.eventsOf("a1", model.EventGateVerdict); len(got) != 1 || got[0].Detail != v.Summary {
+			t.Errorf("gate_verdict events = %+v; want one whose detail is the summary %q", got, v.Summary)
 		}
 	})
+}
+
+// wantAttrsSubset fails unless got is one event whose attrs hold every key of want; a gate_verdict carries more
+// (gate, repo, head) than a test names (SCENARIOS EA-15).
+func wantAttrsSubset(t *testing.T, want model.Attrs, got []model.Attrs) {
+	t.Helper()
+	if len(got) != 1 {
+		t.Fatalf("gate_verdict attrs = %v; want one event", got)
+	}
+	for k, v := range want {
+		if got[0][k] != v {
+			t.Errorf("gate_verdict attr %q = %q, want %q (all: %v)", k, got[0][k], v, got[0])
+		}
+	}
 }

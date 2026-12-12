@@ -95,7 +95,7 @@ func (s *Server) whyInput(ctx context.Context, t model.Task) (WhyInput, error) {
 	}
 	in.Runs = f.runs[t.ID]
 	if ev, ok := f.verdicts[t.ID]; ok {
-		v, err := model.ParseGateVerdict(ev.Detail, ev.At)
+		v, err := model.GateVerdictOf(ev)
 		if err != nil {
 			return in, fmt.Errorf("read the gate verdict of task %q (event %d): %w", t.ID, ev.Seq, err)
 		}

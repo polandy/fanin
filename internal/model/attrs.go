@@ -85,6 +85,20 @@ const (
 	AttrAttempt = "attempt"
 	// AttrCommits is how many commits past the base a work_saved found.
 	AttrCommits = "commits"
+	// AttrGate is the forge kind that read the PR of a gate_verdict, or GateNone; it marks the attrs-first shape.
+	AttrGate = "gate"
+	// AttrRepo is the repo of the PR of a gate_verdict.
+	AttrRepo = "repo"
+	// AttrRed is the JSON list of failed checks of a red gate_verdict.
+	AttrRed = "red"
+	// AttrCause is the red-cause key of a gate_verdict.
+	AttrCause = "cause"
+	// AttrRepeat marks the gate_verdict that decided a repeated red check; its value is AttrTrue.
+	AttrRepeat = "repeat"
+	// AttrReviewer is the review context that passed a gate_verdict.
+	AttrReviewer = "reviewer"
+	// AttrRunFrom is the state a run_state event moves its run from.
+	AttrRunFrom = "from_state"
 )
 
 // AttrTrue is the value of a flag attr.
@@ -295,14 +309,16 @@ var (
 // attrSchema lists the attrs keys of every event type that carries any.
 var attrSchema = map[EventType]map[string]attrSpec{
 	EventGateVerdict: {AttrVerdict: verdictSpec, AttrReason: valueSet(AllGateReasons),
-		AttrReady: {values: []string{AttrTrue}}, AttrPR: {integer: true}, AttrSummary: {}},
+		AttrReady: {values: []string{AttrTrue}}, AttrPR: {integer: true}, AttrSummary: {}, AttrGate: {}, AttrRepo: {},
+		AttrHead: {}, AttrRed: {}, AttrCause: {}, AttrRepeat: {values: []string{AttrTrue}}, AttrReviewer: {}},
 	EventHoldSet:      holdSpec,
 	EventHoldLifted:   holdSpec,
 	EventProgress:     {AttrVerifyStep: {}, AttrVerifyOutcome: {}},
 	EventReviewResult: {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}},
 	EventMerged:       {AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}},
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds)},
-	EventRunState:     {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates)},
+	EventRunState: {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates),
+		AttrRunFrom: valueSet(AllRunStates)},
 	EventTaskState: {AttrRetryable: {values: []string{AttrTrue}}, AttrResume: {values: []string{AttrTrue}},
 		AttrReason: valueSet(AllRolloverReasons), AttrAdoptBranch: {}, AttrAdoptPR: {integer: true}},
 	EventQueueWaiting: {AttrKind: valueSet(AllWaitKinds)}, EventSuppressed: {AttrSuppressedType: {}, AttrDropped: {integer: true}},

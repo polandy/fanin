@@ -20,11 +20,14 @@ func checkEvent(ev model.Event) error {
 	return nil
 }
 
-// storedDetail is the detail of ev as stored: one line cut to model.FieldCap, except a structured gate_verdict
-// record, which is kept whole.
+// storedDetail is the detail of ev as stored: one line cut to model.FieldCap, except an old structured gate_verdict
+// record, which is kept whole, and a gate_verdict summary, which is cut to model.VerdictCap.
 func storedDetail(ev model.Event) string {
 	if isVerdictRecord(ev) {
 		return ev.Detail
+	}
+	if ev.Type == model.EventGateVerdict {
+		return model.CapText(ev.Detail, model.VerdictCap)
 	}
 	return model.CapField(ev.Detail)
 }

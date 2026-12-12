@@ -44,7 +44,7 @@ func (h *harness) events(id model.TaskID, typ model.EventType) []string {
 			out = append(out, ev.Detail)
 			continue
 		}
-		v, err := model.ParseGateVerdict(ev.Detail, ev.At)
+		v, err := model.GateVerdictOf(ev)
 		if err != nil {
 			h.t.Fatalf("gate verdict %q: %v", ev.Detail, err)
 		}

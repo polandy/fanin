@@ -163,7 +163,11 @@ func readyText(ev model.Event) (string, bool, error) {
 		return "", false, fmt.Errorf("%w: gate_verdict of task %s has %s %q; use a whole number of 1 or more",
 			model.ErrInvalidAttrs, ev.TaskID, model.AttrPR, raw)
 	}
-	return readyLine("#"+raw, ev.Attrs[model.AttrSummary]), true, nil
+	summary := ev.Attrs[model.AttrSummary]
+	if ev.Attrs[model.AttrGate] != "" {
+		summary = ev.Detail
+	}
+	return readyLine("#"+raw, summary), true, nil
 }
 
 func readyLine(ref, verdict string) string {

@@ -86,3 +86,12 @@
 - A verify `progress` event stored before attrs (no attrs, `verify: <note>` detail) is still read: the handover names
   its failed step. The fallback stays until no stored event predates the attrs (retention pruned or backfilled).
 - Source: —. Test: `internal/sched/handover_attrs_test.go`. Mark: CHANGES (write typed attrs).
+
+**EA-15**
+- For `gate_verdict`, `review_result` and `run_state`, `detail` is the short text for people and holds no value that
+  is an attr. A new `gate_verdict` keeps gate, PR, repo, head, reason, red checks, cause, repeat, reviewer, ready and
+  state as attrs and only its summary as detail; `review_result` keeps the head as attr and `#<pr>` plus an error as
+  detail; `run_state` keeps the from and to state as attrs and no default detail. `model.EventLine` builds the line
+  of a row from both (one function per type); a row stored before the change still renders and parses through the
+  old shape, and a malformed attr is `ErrInvalidAttrs`. A lint test fails when a writer passes an attr value in `detail`.
+- Source: —. Test: `internal/model/event_line_test.go`, `internal/model/attrs_detail_lint_test.go`. Mark: CHANGES (write typed attrs).

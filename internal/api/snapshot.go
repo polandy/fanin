@@ -185,10 +185,10 @@ func holdDTO(h model.Hold) wire.Hold {
 		PR: h.PR, CreatedAt: h.CreatedAt}
 }
 
-// eventDTO is the wire form of ev; a gate verdict's detail is its verdict line (SCENARIOS UI-11).
+// eventDTO is the wire form of ev; its detail is the line EventLine builds from attrs and detail (SCENARIOS UI-11, EA-15).
 func eventDTO(ev model.Event) wire.Event {
 	return wire.Event{Seq: ev.Seq, Type: string(ev.Type), Project: ev.Project, TaskID: string(ev.TaskID),
-		RunID: string(ev.RunID), At: ev.At, Detail: verdictLine(ev), Actor: ev.Actor}
+		RunID: string(ev.RunID), At: ev.At, Detail: model.EventLine(ev), Actor: ev.Actor}
 }
 
 // workerDecisions reads the newest DecisionLimit worker decisions and every open one, with the count of all; a

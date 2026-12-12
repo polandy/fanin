@@ -92,6 +92,80 @@ func (v GateVerdict) Detail() (string, error) {
 	}
 }
 
+// Record encodes v as the detail and attrs of a gate_verdict event: the summary alone is the detail, every other
+// field an attr. A summary is cut to VerdictCap bytes; failed checks over that size are an error.
+func (v GateVerdict) Record() (detail string, attrs Attrs, err error) {
+	gate := v.Gate
+	if gate == "" {
+		gate = GateNone
+	}
+	attrs = Attrs{AttrGate: gate, AttrPR: strconv.Itoa(v.PR)}
+	if v.State != VerdictPending {
+		attrs[AttrVerdict] = string(v.State)
+	}
+	set := func(k, val string) {
+		if val != "" {
+			attrs[k] = val
+		}
+	}
+	set(AttrRepo, v.Repo)
+	set(AttrHead, v.Head)
+	set(AttrCause, v.Cause)
+	set(AttrReason, string(v.Reason))
+	set(AttrReviewer, v.Reviewer)
+	if v.Ready {
+		attrs[AttrReady] = AttrTrue
+	}
+	if v.Repeat {
+		attrs[AttrRepeat] = AttrTrue
+	}
+	if len(v.Red) > 0 {
+		b, err := json.Marshal(v.Red)
+		if err != nil {
+			return "", nil, fmt.Errorf("model: encode the failed checks of PR #%d: %w", v.PR, err)
+		}
+		if len(b) > VerdictCap {
+			return "", nil, fmt.Errorf("model: failed checks of PR #%d are %d bytes; the cap is %d, name fewer checks",
+				v.PR, len(b), VerdictCap)
+		}
+		attrs[AttrRed] = string(b)
+	}
+	return CapText(v.Summary, VerdictCap), attrs, nil
+}
+
+// GateVerdictOf reads the verdict of a gate_verdict event: the attrs of the new shape, else the old record or line.
+func GateVerdictOf(ev Event) (GateVerdict, error) {
+	return GateVerdictParts(ev.Detail, ev.Attrs, ev.At)
+}
+
+// GateVerdictParts is GateVerdictOf for the detail, attrs and time of a stored event.
+func GateVerdictParts(detail string, attrs Attrs, at time.Time) (GateVerdict, error) {
+	if attrs[AttrGate] == "" {
+		return ParseGateVerdict(detail, at)
+	}
+	if err := attrs.Validate(EventGateVerdict); err != nil {
+		return GateVerdict{}, err
+	}
+	pr, err := strconv.Atoi(attrs[AttrPR])
+	if err != nil || pr < 1 {
+		return GateVerdict{}, fmt.Errorf("%w: gate_verdict key %q is %q; use a PR number of 1 or more",
+			ErrInvalidAttrs, AttrPR, attrs[AttrPR])
+	}
+	v := GateVerdict{Gate: attrs[AttrGate], State: VerdictPending, Ready: attrs[AttrReady] == AttrTrue, PR: pr,
+		Repo: attrs[AttrRepo], Head: attrs[AttrHead], Cause: attrs[AttrCause], Reason: GateReason(attrs[AttrReason]),
+		Repeat: attrs[AttrRepeat] == AttrTrue, Summary: detail, Reviewer: attrs[AttrReviewer], At: at}
+	if s := attrs[AttrVerdict]; s != "" {
+		v.State = Verdict(s)
+	}
+	if raw := attrs[AttrRed]; raw != "" {
+		if err := json.Unmarshal([]byte(raw), &v.Red); err != nil {
+			return GateVerdict{}, fmt.Errorf("%w: gate_verdict key %q is %q; use a JSON list of check names: %w",
+				ErrInvalidAttrs, AttrRed, raw, err)
+		}
+	}
+	return v, nil
+}
+
 // ParseGateVerdict reads a gate_verdict detail stored at at: the structured record or an old verdict line.
 func ParseGateVerdict(detail string, at time.Time) (GateVerdict, error) {
 	if strings.HasPrefix(detail, "{") {

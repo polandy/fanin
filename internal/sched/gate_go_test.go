@@ -31,7 +31,7 @@ func (r *mergeRig) greenVerdictOf(id model.TaskID) model.GateVerdict {
 		if evs[i].Type != model.EventGateVerdict {
 			continue
 		}
-		v, err := model.ParseGateVerdict(evs[i].Detail, evs[i].At)
+		v, err := model.GateVerdictOf(evs[i])
 		if err != nil {
 			r.t.Fatal(err)
 		}
