@@ -92,6 +92,8 @@ cmd_task.go runTaskAdd: --worker string
 cmd_task.go runTaskCancel: --cascade bool
 cmd_task.go runTaskCancel: --reason string
 cmd_task.go runTaskCancel: --replacement string
+cmd_task.go runTaskList: --limit int
+cmd_task.go runTaskList: --state string
 cmd_task.go runTaskReason: --reason string
 cmd_task.go runTaskRelease: --drop-after string
 cmd_task.go runTaskRelease: --reason string
@@ -105,6 +107,7 @@ cmd_task_edit.go runTaskEdit: --task-file string
 cmd_task_edit.go runTaskEdit: --title string
 cmd_task_expedite.go runTaskExpedite: --force bool
 cmd_task_expedite.go runTaskExpedite: --reason string
+cmd_task_history.go runTaskEvents: --limit int
 cmd_task_scope.go runTaskScope: --add value
 cmd_task_scope.go runTaskScope: --reason string
 cmd_tui.go runTUI: --ascii bool
