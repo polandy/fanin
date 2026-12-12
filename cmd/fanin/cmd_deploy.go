@@ -11,6 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/deploy"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtime/quota"
 )
 
 // deployCommand is the name of the deploy command.
@@ -128,6 +129,15 @@ func limitLines(limits []wire.ForgeLimit) []string {
 	var out []string
 	for _, l := range limits {
 		out = append(out, fmt.Sprintf("forge %s rate limited until %s", l.Forge, l.Until.UTC().Format(forge.RateLimitClockFormat)))
+	}
+	return out
+}
+
+// quotaLines renders one line per model quota that waits out a usage limit (SCENARIOS GH-69).
+func quotaLines(limits []wire.ModelLimit) []string {
+	var out []string
+	for _, l := range limits {
+		out = append(out, quota.Describe(l.Kind, l.Until))
 	}
 	return out
 }

@@ -3141,6 +3141,17 @@ components:
         until:
           type: string
           format: date-time
+    ModelLimit:
+      type: object
+      description: >-
+        ModelLimit is a model quota that waits for its usage limit to lift (SCENARIOS GH-69).
+      required: [kind, until]
+      properties:
+        kind:
+          type: string
+        until:
+          type: string
+          format: date-time
     Drain:
       type: object
       description: >-
@@ -3835,7 +3846,7 @@ components:
         projects in config order, then any other project the store names, sorted. Latest holds the newest event
         of each project. LastSeq is the newest event the snapshot already reflects; open the event stream with
         after=LastSeq to see only later changes.
-      required: [version, commit, projects, tasks, runs, questions, holds, locks, latest, worker_decisions, worker_decisions_total, done_omitted, merged_today, board, hosts, tokens, task_tokens, project_info, leases, milestones, drain, forge_limits, last_seq]
+      required: [version, commit, projects, tasks, runs, questions, holds, locks, latest, worker_decisions, worker_decisions_total, done_omitted, merged_today, board, hosts, tokens, task_tokens, project_info, leases, milestones, drain, forge_limits, model_limits, last_seq]
       properties:
         version:
           type: string
@@ -3933,6 +3944,11 @@ components:
           items:
             $ref: '#/components/schemas/ForgeLimit'
           description: 'ForgeLimits are the forge accounts that wait out a rate limit, by forge name (SCENARIOS GH-36).'
+        model_limits:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModelLimit'
+          description: 'ModelLimits are the model quotas that wait out a usage limit, by kind (SCENARIOS GH-69).'
         last_seq:
           type: integer
     SupersedeRequest:

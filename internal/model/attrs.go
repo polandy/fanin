@@ -135,12 +135,14 @@ const (
 	NudgeKindClash     NudgeKind = "clash"
 	NudgeKindScope     NudgeKind = "scope"
 	NudgeKindVerify    NudgeKind = "verify"
+	// NudgeKindQuota resumes a run the model's usage limit held (SCENARIOS GH-67).
+	NudgeKindQuota NudgeKind = "quota"
 )
 
 // AllNudgeKinds lists every NudgeKind.
 var AllNudgeKinds = []NudgeKind{NudgeKindFix, NudgeKindReview, NudgeKindStall, NudgeKindContinue,
 	NudgeKindVerifyRed, NudgeKindConflict, NudgeKindSecure, NudgeKindRegate, NudgeKindCIFixed, NudgeKindPushed,
-	NudgeKindLate, NudgeKindCompact, NudgeKindDiagnosis, NudgeKindClash, NudgeKindScope, NudgeKindVerify, NudgeKindHygiene}
+	NudgeKindLate, NudgeKindCompact, NudgeKindDiagnosis, NudgeKindClash, NudgeKindScope, NudgeKindVerify, NudgeKindHygiene, NudgeKindQuota}
 
 // StallReason says why a run moved to stalled.
 type StallReason string

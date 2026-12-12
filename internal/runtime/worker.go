@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtime/quota"
 )
 
 // SessionNameSep joins the parts of a worker's session name.
@@ -169,8 +170,19 @@ type RunEvent struct {
 	BGFooter bool
 	// Unsent is set on RunEventIdle and RunEventStalled while fanin's text sits unsent in the input box (AW-48).
 	Unsent bool
+	// Quota is the usage-limit notice on the tail of RunEventIdle and RunEventStalled; "" shows none (GH-64).
+	Quota string
 	// Err is set on RunEventUnreachable; it wraps ErrUnreachable, or ErrPromptRefused for a failed Enter.
 	Err error
+}
+
+// QuotaNotice is the usage-limit notice on the tail of an idle or stalled event; "" for any other (GH-64).
+func QuotaNotice(ev RunEvent) string {
+	if ev.Type != RunEventIdle && ev.Type != RunEventStalled {
+		return ""
+	}
+	n, _ := quota.Find(ev.Tail)
+	return n
 }
 
 // WorkerRuntime starts, prompts, observes and stops workers; callers never know which adapter runs a task.

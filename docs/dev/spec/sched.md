@@ -346,6 +346,47 @@ question recommends resume, never cancel (AW-48).
   runner, so the scan covers only this run's branch. The branch is stored from the run's first report that names
   one (`Tx.SetRunBranch`).
 
+## Model quota (GH-64 to GH-70)
+
+The Claude subscription's usage limit is waited out like a forge rate limit: no question, no counted step, and the
+runs it stopped carry on by themselves after the reset.
+
+- **Detection (GH-64).** `quota.Find` looks for the notice (`5-hour limit reached ∙ resets 3pm`, `weekly limit
+  reached`, `usage limit reached`, `Claude AI usage limit reached|<epoch>`) in the last `quota.NoticeLines` (12)
+  non-empty lines; a notice further up the scrollback is history. The herdr and hc adapters set `RunEvent.Quota` on
+  `idle` and `stalled` events; `headless.Run` wraps `quota.ErrLimited` (`*quota.LimitedError`) when the failed
+  `claude -p` output shows it, so review, verify and arbiter runs report it. `quota.Until` reads the reset: the
+  epoch, else the next such clock time (an optional weekday, `am`/`pm`, a `(Zone/Name)`, else the clock's zone),
+  else `quota.DefaultWait` (15 min), bounded to `quota.MinWait` (1 min) and `quota.MaxWait` (5 h); a longer limit
+  is probed again at the cap.
+- **Backoff (GH-65, GH-66).** One daemon-wide `quota.Backoff` per kind (`claude`; fanind has one account) lives in
+  `Deps.Quota` and is extended, never shortened. While it lasts: `dispatch` fills no slot in any project (the picker
+  is Claude too), the loop-stall watch raises nothing, `review`, `verify` and `arbitrate` arm a re-gate at the reset
+  instead of starting, and every `idle`, quiet `stalled`, stall-timer or timeout-timer step of a live run holds the
+  run instead of judging it. A run is held in memory (`quotaHolds`): its tail is stored, a `quota_resume` timer is
+  armed at the reset, its `stall`, `worker_timeout` and `await` timers that fall due move past the reset
+  (`sched: timer held on the model quota`), and the held time is added to its `worker_max_wall`. No ladder count,
+  stall, fix round, review or verify attempt and no run of `max_runs_per_task` is spent. A nudge due meanwhile
+  (`nudgeWith`) is kept and sent, and counted, at the reset in place of the resume nudge. An `idle` without the
+  notice while no backoff lasts takes the silent-stop ladder unchanged; a reported run or one with a stored result
+  is left to the gate (AW-57).
+- **Reset (GH-67).** `quota_resume` re-arms itself while an extended backoff lasts. Then it restarts the run's stall
+  window (activity now, fresh `stall` and `worker_timeout` timers) and sends the owed nudge or `nudge-quota-resumed`
+  (`worker_nudged` kind `quota`). The loop wakes at the reset and fills slots again. A run that shows the notice
+  again extends the backoff and is held again.
+- **Agents (GH-68).** A review, verify or arbiter run that fails with `quota.ErrLimited` extends the backoff and
+  arms the re-gate at the reset; it counts toward no `ReviewAttempts` or `VerifyAttempts` and an escalated arbiter
+  run asks no owner.
+- **Visibility (GH-69).** Each hold or deferral appends `model_quota_limited` (observation) with `claude quota
+  exhausted until HH:MM UTC`. A backoff that opens while none lasts and more than `quota.EpisodeGap` (30 min) after
+  the last notified reset sends one owner note (key `quota:claude`, not a question) and counts
+  `fanin_model_quota_limited_total`. `Snapshot.model_limits` lists the lasting backoffs; `fanin status` and `fanin
+  overview` print `claude quota exhausted until HH:MM UTC`.
+- **Restart (GH-70).** The backoff and the holds are in memory; the pane re-shows the notice on the first
+  observation. On start a `needs_owner` task blocked as `no status` whose live latest run has no stored `done_pr`
+  but a tail with the notice goes back to `running` (`usage limit, held until the reset`), its stuck question
+  closes and the run is held until the reset.
+
 ## Budgets (C-BUDGET)
 
 Each queued budget check (UI-R09) tests the run's budget against the project's `budgets`. A Claude worker's status line
