@@ -120,7 +120,7 @@ func (r *mergeRig) twoRoundsThenRed() model.Run {
 
 func TestTriageOwnerClasses(t *testing.T) {
 	for _, class := range []triage.Class{triage.ClassBrief, triage.ClassEnvironment} {
-		t.Run("TR-1_TR-2_TR-6_"+string(class)+"_asks_the_owner_with_the_diagnosis_and_starts_no_run", func(t *testing.T) {
+		t.Run("TR-2_"+string(class)+"_asks_the_owner_with_the_diagnosis_and_starts_no_run", func(t *testing.T) {
 			diag := "the cause of " + string(class)
 			r, tr, _ := triageRig(t, modelOpus, triage.Result{Class: class, Diagnosis: diag}, nil)
 			run := r.twoRoundsThenRed()
@@ -129,7 +129,7 @@ func TestTriageOwnerClasses(t *testing.T) {
 			if len(reqs) != 1 {
 				t.Fatalf("triage runs = %d, want 1", len(reqs))
 			}
-			if reqs[0].Dir != pathAlpha || reqs[0].Task != "do a1" || !strings.Contains(reqs[0].Red, "#42") {
+			if reqs[0].Dir != pathAlpha || reqs[0].Task != promptA1 || !strings.Contains(reqs[0].Red, "#42") {
 				t.Errorf("triage request = %+v, want the project dir, the task text and the red", reqs[0])
 			}
 			if runs := r.runs("a1"); len(runs) != 1 {
@@ -167,7 +167,7 @@ func TestTriageFlaky(t *testing.T) {
 	t.Run("TR-3_flaky_reruns_the_failed_CI_once_and_a_green_rerun_merges", func(t *testing.T) {
 		r, tr, rr := triageRig(t, modelOpus, flaky, nil)
 		r.twoRoundsThenRed()
-		r.until(func() bool { return len(rr.reruns()) == 1 })
+		r.until(func() bool { return len(r.triageClasses("a1")) == 1 })
 		r.f.answer(greenPR())
 		r.advance(TriageRerunWait)
 		r.until(r.taskIn("a1", model.TaskDone))
@@ -189,7 +189,7 @@ func TestTriageFlaky(t *testing.T) {
 	t.Run("TR-3_flaky_then_red_again_on_the_head_is_capability", func(t *testing.T) {
 		r, tr, rr := triageRig(t, "", flaky, nil)
 		run := r.twoRoundsThenRed()
-		r.until(func() bool { return len(rr.reruns()) == 1 })
+		r.until(func() bool { return len(r.triageClasses("a1")) == 1 })
 		r.advance(TriageRerunWait)
 		r.nudgedWith(run, 3)
 		if n := len(tr.requests()); n != 1 {
@@ -294,7 +294,7 @@ func TestTriageOncePerRun(t *testing.T) {
 	run := r.twoRoundsThenRed()
 	r.nudgedWith(run, 3)
 	r.until(r.runIn(run.ID, model.RunWorking))
-	r.f.answer(headed(redPR(), "head4"))
+	r.f.answer(causePR("TestOther", 4))
 	r.report(run, donePR)
 	r.nudgedWith(run, 4)
 	if n := len(tr.requests()); n != 1 {

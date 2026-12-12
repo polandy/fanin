@@ -25,7 +25,7 @@ func TestTriageField(t *testing.T) {
 			return nil
 		})
 		snap := snapshot(t, e)
-		for name, tasks := range map[string][]wire.Task{"snapshot": snap.Tasks, "tasks": openTasks(t, e)} {
+		for name, tasks := range map[string][]wire.Task{"snapshot read": snap.Tasks, "task list": openTasks(t, e)} {
 			if got := taskOf(t, tasks, "r1").Triage; got != "capability" {
 				t.Errorf("%s: task r1 triage = %q, want the latest class", name, got)
 			}
