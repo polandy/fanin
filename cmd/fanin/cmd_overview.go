@@ -96,6 +96,9 @@ func renderBoard(b wire.BoardProject) string {
 		if h.FixTask != "" {
 			line += " (fix " + h.FixTask + ")"
 		}
+		if h.PR > 0 {
+			line += fmt.Sprintf(" (waits for #%d)", h.PR)
+		}
 		holds = append(holds, line+"; lift with: fanin hold lift "+h.ID)
 	}
 	section("holds", len(b.Holds), holds)

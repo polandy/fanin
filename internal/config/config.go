@@ -70,6 +70,12 @@ const (
 	MergePolicyGo   = "go"
 )
 
+// merge.release_freeze values: auto opens a release hold on the owner's go for a release PR (SCENARIOS MG-31).
+const (
+	ReleaseFreezeOff  = "off"
+	ReleaseFreezeAuto = "auto"
+)
+
 // review_kind values: who reviews an opencode PR, the headless Claude review or the sandbox (SCENARIOS OC-11).
 const (
 	ReviewKindClaude   = "claude"

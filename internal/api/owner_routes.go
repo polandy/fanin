@@ -23,6 +23,7 @@ const (
 	detailGo            = "released"
 	detailLifted        = "lifted"
 	detailCIHold        = "ci hold "
+	detailReleaseHold   = "release hold "
 	detailHoldFix       = "fix task set to "
 	detailPaused        = "paused before the next worker"
 	detailDeployDrain   = "deploy drain until "
@@ -54,6 +55,7 @@ const (
 	shapePause    = `{"for": "<duration, e.g. 2h>"}`
 	shapeDrain    = `{"for": "<duration, e.g. 2h>"}`
 	shapeCIHold   = `{"fix": "<task id>", "reason": "<text>"}`
+	shapeRelHold  = `{"pr": <release PR number>, "reason": "<text>"}`
 
 	shapeVerifyInit = `{"app": "<name>"} or no body`
 	shapeEditTask   = `{"task": "<text>", "title": "<text>", "model": "<model>", "priority": "high|normal|low", ` +
@@ -106,6 +108,7 @@ func registerOwner(r *Registry) {
 	})
 	cmd("POST /api/v1/holds/{id}/fix", holdFix)
 	cmd("POST /api/v1/projects/{p}/holds/ci", ciHold)
+	cmd("POST /api/v1/projects/{p}/holds/release", releaseHold)
 	cmd("POST /api/v1/projects/{p}/pause", func(s *Server, r *http.Request) (wire.Ack, error) {
 		p, err := s.project(r)
 		if err != nil {
@@ -300,6 +303,20 @@ func ciHold(s *Server, r *http.Request) (wire.Ack, error) {
 	return wire.Ack{Detail: detailCIHold + id}, err
 }
 
+// releaseHold runs Owner.AddReleaseHold with the wire.ReleaseHoldRequest body (SCENARIOS MG-31).
+func releaseHold(s *Server, r *http.Request) (wire.Ack, error) {
+	p, err := s.project(r)
+	if err != nil {
+		return wire.Ack{}, err
+	}
+	var req wire.ReleaseHoldRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		return wire.Ack{}, &bodyError{shape: shapeRelHold, err: err}
+	}
+	id, err := s.cfg.Owner.AddReleaseHold(r.Context(), p, req.PR, req.Reason)
+	return wire.Ack{Detail: detailReleaseHold + id}, err
+}
+
 // deployDrain starts the deploy drain for the body's duration (SCENARIOS DP-19).
 func deployDrain(s *Server, r *http.Request) (wire.Ack, error) {
 	var req wire.DeployDrainRequest
@@ -359,7 +376,7 @@ func writeOwnerError(s *Server, w http.ResponseWriter, r *http.Request, err erro
 		WriteError(w, http.StatusRequestEntityTooLarge, wire.CodeTooLarge,
 			fmt.Sprintf("the body is over %d bytes; send a shorter body", MaxBodyBytes))
 	case errors.As(err, &badBody), errors.Is(err, owner.ErrInvalidAnswer), errors.Is(err, store.ErrInvalid),
-		errors.Is(err, model.ErrInvalidQuestion), errors.Is(err, owner.ErrInvalidPriority), errors.Is(err, owner.ErrInvalidPlacement), errors.Is(err, owner.ErrReasonRequired), errors.Is(err, owner.ErrBadFixTask),
+		errors.Is(err, model.ErrInvalidQuestion), errors.Is(err, owner.ErrInvalidPriority), errors.Is(err, owner.ErrInvalidPlacement), errors.Is(err, owner.ErrReasonRequired), errors.Is(err, owner.ErrBadFixTask), errors.Is(err, owner.ErrBadReleasePR),
 		errors.Is(err, scope.ErrInvalid), errors.Is(err, owner.ErrNoGlobs):
 		WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, errUnknownProject):

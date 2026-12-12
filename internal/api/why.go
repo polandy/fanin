@@ -106,7 +106,7 @@ func WhyOf(in WhyInput) Why {
 	if w, ok := ownerAction(t); ok {
 		return w
 	}
-	if h, ok := holdOf(t, in.Holds); ok {
+	if h, ok := holdOf(t, in.Runs, in.Holds); ok {
 		w := newWhy(WhyHold, h.CreatedAt, "task %s is held by the %s hold %s of project %s", t.ID, h.Kind, h.ID, t.Project)
 		if h.Reason != "" {
 			w.Sentence = strings.TrimSuffix(w.Sentence, ".") + ": " + sentenceBody(h.Reason) + "."
@@ -173,8 +173,10 @@ func ownerAction(t model.Task) (Why, bool) {
 	return newWhy(WhyOwnerAction, t.UpdatedAt, "task %s %s", t.ID, what), true
 }
 
-// holdOf is the oldest hold that stops t: a ci or stop hold stops a fresh worker, any hold a merge.
-func holdOf(t model.Task, holds []model.Hold) (model.Hold, bool) {
+// holdOf is the oldest hold that stops t, whose runs are runs: a ci or stop hold stops a fresh worker, a hold whose
+// model.Hold.StopsMerge says so its merge.
+func holdOf(t model.Task, runs []model.Run, holds []model.Hold) (model.Hold, bool) {
+	o, _ := model.HeldPR(t, runs)
 	for _, h := range holds {
 		if h.Project != t.Project {
 			continue
@@ -185,7 +187,9 @@ func holdOf(t model.Task, holds []model.Hold) (model.Hold, bool) {
 				return h, true
 			}
 		case model.TaskGating:
-			return h, true
+			if h.StopsMerge(t.ID, o.PR) {
+				return h, true
+			}
 		}
 	}
 	return model.Hold{}, false

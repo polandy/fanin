@@ -117,6 +117,17 @@ func TestOverview(t *testing.T) {
 		}
 	})
 
+	t.Run("MG-31_a_release_hold_names_the_PR_it_waits_for", func(t *testing.T) {
+		snap := overviewSnapshot()
+		snap.Board[0].Holds = append(snap.Board[0].Holds, wire.Hold{ID: "h3", Project: projAlpha, Kind: holdRelease,
+			Reason: "release v1.2.0", PR: 7})
+		code, out, _ := runArgs(t, defaultRegistry, map[string]string{envURL: serveSnapshot(t, snap)}, "overview", projAlpha)
+		want := "release hold h3: release v1.2.0 (waits for #7); lift with: fanin hold lift h3"
+		if code != 0 || !strings.Contains(out, want) {
+			t.Errorf("overview = %d %q, want a line with %q", code, out, want)
+		}
+	})
+
 	t.Run("OA-32_an_expedited_task_is_marked_as_fix_lane", func(t *testing.T) {
 		snap := overviewSnapshot()
 		snap.Board[0].Next[0].FixLane = true
