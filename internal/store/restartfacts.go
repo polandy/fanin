@@ -160,8 +160,7 @@ func verifyProgress(ev model.Event) (verifyUpdate, bool, error) {
 	return verifyUpdate{}, false, nil
 }
 
-// legacyVerifyProgress reads the note of a verify progress detail written before attrs (EA-14). Remove it once no
-// stored event predates the attrs: the retention has pruned them, or a migration backfilled them.
+// legacyVerifyProgress reads the note of a verify progress detail written before attrs.
 func legacyVerifyProgress(detail string) (string, bool) {
 	return strings.CutPrefix(detail, model.VerifyProgressPrefix)
 }
