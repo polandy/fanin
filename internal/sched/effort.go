@@ -4,11 +4,14 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
+	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // The effort step of a red run (SCENARIOS AW-58).
@@ -23,6 +26,37 @@ const (
 type nudgePlan struct {
 	// effort is the level sent as an effort command before the nudge; empty sends none.
 	effort string
+}
+
+// newPlan applies opts to an empty plan.
+func newPlan(opts []nudgeOpt) nudgePlan {
+	var o nudgePlan
+	for _, f := range opts {
+		f(&o)
+	}
+	return o
+}
+
+// record appends the worker_nudged event of the effort step, if the plan has one.
+func (o nudgePlan) record(ctx context.Context, tx *store.Tx, p config.Project, run model.Run) error {
+	if o.effort == "" {
+		return nil
+	}
+	_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventWorkerNudged, Project: p.Name, TaskID: run.TaskID,
+		RunID: run.ID, Detail: EffortDetail + o.effort,
+		Attrs: model.Attrs{model.AttrKind: string(model.NudgeKindEffort), model.AttrEffort: o.effort}})
+	return err
+}
+
+// send submits the effort command, if any, and then text to the worker.
+func (o nudgePlan) send(ctx context.Context, rt runtime.WorkerRuntime, log *slog.Logger, h runtime.RunHandle,
+	text string) error {
+	if o.effort != "" {
+		if err := promptSubmitted(ctx, rt, log, h, EffortCommand+o.effort); err != nil {
+			return err
+		}
+	}
+	return promptSubmitted(ctx, rt, log, h, text)
 }
 
 // nudgeOpt changes a nudge.

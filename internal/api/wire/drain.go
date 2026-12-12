@@ -19,6 +19,12 @@ type ForgeLimit struct {
 	Until time.Time `json:"until"`
 }
 
+// ModelLimit is a model quota that waits for its usage limit to lift (SCENARIOS GH-69).
+type ModelLimit struct {
+	Kind  string    `json:"kind"`
+	Until time.Time `json:"until"`
+}
+
 // Drain is fanind's drain state.
 type Drain struct {
 	Draining bool `json:"draining"`

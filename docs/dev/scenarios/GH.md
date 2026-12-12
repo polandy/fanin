@@ -322,6 +322,67 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   for each resource below `forge.BudgetLowThreshold`, so the cause of a high spend is visible.
 - Source: owner addition 2026-12-06 (#619). Test: `internal/forge/github/ratelimit_test.go`. Mark: CHANGES.
 
+**GH-64**
+- Given: a worker's idle or stalled pane (herdr or hc), or the output of a failing `claude -p` run (review, verify,
+  arbiter), shows Claude's usage-limit notice in its last `quota.NoticeLines` lines: `5-hour limit reached ∙ resets
+  3pm`, `weekly limit reached ∙ resets Mon 9am`, `usage limit reached` or `Claude AI usage limit reached|<epoch>`.
+- Then: the event carries the notice line (`RunEvent.Quota`), the headless error wraps `quota.ErrLimited`. The
+  reset is the epoch, else the next such clock time in the zone the notice names (else the host's), else
+  `quota.DefaultWait` from now; never before now plus `quota.MinWait`, never beyond `quota.MaxWait` (5 h), so a
+  longer limit is probed again. A notice higher up in the scrollback is no notice.
+- Source: owner task fanin-861 (2026-12-12). Test: `internal/runtime/quota/quota_test.go`,
+  `internal/runtime/herdr/observe_test.go`, `internal/runtime/hc/observe_test.go`,
+  `internal/runtime/headless/headless_test.go`. Mark: NEW.
+
+**GH-65**
+- Given: a live Claude run whose idle or stalled event carries the usage-limit notice.
+- Then: fanind opens (or extends) one daemon-wide Claude quota backoff to the reset and holds the run: it stays
+  live, its task stays `running`, no nudge is sent, no ladder count (`FooterWaits`, `ContinueNudges`,
+  `SecureNudges`, `Stalls`) moves, no `needs_owner`, no handover. Its stall, worker_timeout and await timers that
+  fall due during the hold move to the reset, and the held time is added to its worker_max_wall. A
+  `model_quota_limited` event names the reset (`claude quota exhausted until HH:MM UTC`).
+- Given: an idle without the notice while no backoff lasts.
+- Then: the silent-stop ladder of AW-11 runs unchanged.
+- Source: owner task fanin-861 (2026-12-12). Test: `internal/sched/quota_test.go`. Mark: NEW.
+
+**GH-66**
+- Given: the Claude quota backoff lasts.
+- Then: no project fills a slot (no pick, no new run), no fanin review, verify or arbiter run starts (the gate is
+  read again at the reset), and every other Claude run that stops or stalls is held as in GH-65 with no ladder
+  step. A nudge other than the ladder's (a fix round, a review nudge) is not sent and counts nothing; it is sent,
+  and counted, at the reset in place of the resume nudge. No fix round, review attempt, verify attempt or
+  `max_runs_per_task` is spent.
+- Source: owner task fanin-861 (2026-12-12). Test: `internal/sched/quota_test.go`. Mark: NEW.
+
+**GH-67**
+- Given: the reset of the Claude quota backoff passes (`quota_resume` timer of each held run).
+- Then: each held run gets one `nudge-quota-resumed` ("the usage limit has lifted, carry on where you stopped"),
+  or its deferred nudge, and a fresh stall window; then the loop fills slots again. A run that shows the notice
+  again extends the backoff and is held again, without a ladder step. A resume timer that fires while an extended
+  backoff lasts waits for the new reset.
+- Source: owner task fanin-861 (2026-12-12). Test: `internal/sched/quota_test.go`. Mark: NEW.
+
+**GH-68**
+- Given: a fanin review, verify or arbiter run fails with `quota.ErrLimited`.
+- Then: the backoff opens or extends as in GH-65; the run counts toward no `ReviewAttempts` or `VerifyAttempts`,
+  an escalated arbiter run asks no owner, and the gate is read again at the reset.
+- Source: owner task fanin-861 (2026-12-12). Test: `internal/sched/quota_test.go`. Mark: NEW.
+
+**GH-69**
+- Given: the Claude quota backoff lasts.
+- Then: `fanin status` and `fanin overview` print `claude quota exhausted until HH:MM UTC` (snapshot
+  `model_limits`), the owner gets one notification per backoff (not a question; an extension or a re-probe within
+  `quota.EpisodeGap` of the last reset sends none), and `fanin_model_quota_limited_total` counts each backoff.
+- Source: owner task fanin-861 (2026-12-12). Test: `internal/sched/quota_test.go`,
+  `cmd/fanin/cmd_status_test.go`. Mark: NEW.
+
+**GH-70**
+- Given: fanind starts with a `needs_owner` task blocked as `no status` whose live latest run's stored tail shows
+  the usage-limit notice.
+- Then: the task goes back to `running`, its stuck question closes and the run is held as in GH-65 until the
+  reset, where it gets the resume nudge. Without the notice the task stays blocked.
+- Source: owner task fanin-861 (2026-12-12). Test: `internal/sched/quota_test.go`. Mark: NEW.
+
 **GH-38**
 - Given: a CI log that ends in a go test timeout (`panic: test timed out after 10m0s`) with the hung tests listed
   under `running tests:`.

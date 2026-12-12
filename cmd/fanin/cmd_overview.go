@@ -43,7 +43,7 @@ func runOverview(ctx context.Context, g Globals, out cli.Output, args []string) 
 				p, strings.Join(snap.Projects, ", "))
 		}
 	}
-	for _, l := range limitLines(snap.ForgeLimits) {
+	for _, l := range append(limitLines(snap.ForgeLimits), quotaLines(snap.ModelLimits)...) {
 		out.Println(l)
 	}
 	if l := deployLine(snap.Deploy); l != "" {

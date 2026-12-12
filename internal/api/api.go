@@ -136,6 +136,8 @@ type Config struct {
 	OIDC *OIDC
 	// ForgeLimits lists the forge accounts that wait out a rate limit; nil lists none.
 	ForgeLimits func() []wire.ForgeLimit
+	// ModelLimits lists the model quotas that wait out a usage limit; nil lists none.
+	ModelLimits func() []wire.ModelLimit
 	// Drain is fanind's drain switch; nil never drains and POST /api/v1/drain answers 500 (SCENARIOS RP-20).
 	Drain *drain.State
 	// Reap asks the scheduler for a reaper pass; nil answers POST /api/v1/reap with 500 (SCENARIOS SW-16).

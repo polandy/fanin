@@ -98,6 +98,9 @@ func (s *Scheduler) onStall(ctx context.Context, p config.Project, run model.Run
 // silentStop climbs the ladder of a worker that stopped without a result: a live footer is awaited again, then
 // NUDGE_CONTINUE, then NUDGE_SECURE while commits may be unpushed, then the task waits for the owner (AW-11).
 func (s *Scheduler) silentStop(ctx context.Context, p config.Project, w *watch, ev runtime.RunEvent) error {
+	if s.holdsOnQuota(w, ev) {
+		return s.quotaStop(ctx, p, w, ev)
+	}
 	log := s.logFor(p.Name, w.run.TaskID, w.run.ID)
 	if ev.Tail != "" {
 		err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
@@ -211,10 +214,13 @@ func (s *Scheduler) nudge(ctx context.Context, p config.Project, run model.Run, 
 // nudgeWith is nudge with hint filled into the template.
 func (s *Scheduler) nudgeWith(ctx context.Context, p config.Project, run model.Run, name prompt.Name, v prompt.Vars,
 	failLog logReader, count func(*model.Budget), opts ...nudgeOpt) error {
-	var o nudgePlan
-	for _, f := range opts {
-		f(&o)
+	deferred, err := s.deferNudge(ctx, p, run, name, func(ctx context.Context) error {
+		return s.nudgeWith(ctx, p, run, name, v, failLog, count, opts...)
+	})
+	if err != nil || deferred {
+		return err
 	}
+	o := newPlan(opts)
 	v.Repo, v.Base = p.Path, p.Base
 	text, err := prompt.Render(name, v)
 	if err != nil {
@@ -245,13 +251,8 @@ func (s *Scheduler) nudgeWith(ctx context.Context, p config.Project, run model.R
 		if err := tx.BeginPhase(ctx, run.ID, phase, label); err != nil {
 			return err
 		}
-		if o.effort != "" {
-			_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventWorkerNudged, Project: p.Name,
-				TaskID: run.TaskID, RunID: run.ID, Detail: EffortDetail + o.effort,
-				Attrs: model.Attrs{model.AttrKind: string(model.NudgeKindEffort), model.AttrEffort: o.effort}})
-			if err != nil {
-				return err
-			}
+		if err := o.record(ctx, tx, p, run); err != nil {
+			return err
 		}
 		_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventWorkerNudged, Project: p.Name, TaskID: run.TaskID,
 			RunID: run.ID, Detail: string(name), Attrs: model.Attrs{model.AttrKind: string(kind)}})
@@ -272,13 +273,7 @@ func (s *Scheduler) nudgeWith(ctx context.Context, p config.Project, run model.R
 				}
 			}
 		}
-		var err error
-		if o.effort != "" {
-			err = promptSubmitted(ctx, s.d.Runtime, log, h, EffortCommand+o.effort)
-		}
-		if err == nil {
-			err = promptSubmitted(ctx, s.d.Runtime, log, h, text)
-		}
+		err := o.send(ctx, s.d.Runtime, log, h, text)
 		s.post(ctx, func(ctx context.Context) {
 			if err != nil && ctx.Err() == nil {
 				s.nudgeFailed(ctx, p, run, err)

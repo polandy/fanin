@@ -28,6 +28,7 @@ var nudgeKinds = map[prompt.Name]model.NudgeKind{
 	prompt.NudgePushed:       model.NudgeKindPushed,
 	prompt.NudgeLate:         model.NudgeKindLate,
 	prompt.NudgeVerifyRed:    model.NudgeKindVerifyRed,
+	prompt.NudgeQuotaResumed: model.NudgeKindQuota,
 	prompt.NudgeClash:        model.NudgeKindClash,
 	prompt.NudgeScopeWidened: model.NudgeKindScope,
 	prompt.NudgeHygiene:      model.NudgeKindHygiene,
