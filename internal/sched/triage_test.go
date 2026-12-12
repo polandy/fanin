@@ -1,0 +1,303 @@
+package sched
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
+	"github.com/polandy/fanin/internal/runtime/headless"
+	"github.com/polandy/fanin/internal/triage"
+)
+
+// fakeTriager answers every triage with res or err and records the requests.
+type fakeTriager struct {
+	mu   sync.Mutex
+	res  triage.Result
+	err  error
+	reqs []triage.Request
+}
+
+func (f *fakeTriager) Triage(_ context.Context, req triage.Request) (triage.Result, error) {
+	offLoop("Triager.Triage")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reqs = append(f.reqs, req)
+	return f.res, f.err
+}
+
+func (f *fakeTriager) requests() []triage.Request {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.reqs)
+}
+
+// fakeCIRerun records the heads whose failed runs it reran and answers err.
+type fakeCIRerun struct {
+	mu    sync.Mutex
+	heads []string
+	err   error
+}
+
+func (f *fakeCIRerun) RerunFailed(_ context.Context, _ config.Project, head string) ([]int64, error) {
+	offLoop("CIReruns.RerunFailed")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.heads = append(f.heads, head)
+	return []int64{7}, f.err
+}
+
+func (f *fakeCIRerun) reruns() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.heads)
+}
+
+// triageRig is diagnosisRig with a triager that answers res or err and a CI rerunner.
+func triageRig(t *testing.T, upgrade string, res triage.Result, err error) (*mergeRig, *fakeTriager, *fakeCIRerun) {
+	t.Helper()
+	cfg := mergeConfig()
+	p := &cfg.Projects[0]
+	p.Budgets.FixRoundsPerRun = 4
+	p.Budgets.MaxRunsPerTask = 4
+	p.ModelRules = config.ModelRules{Upgrade: upgrade}
+	r := prRig(t, cfg, redPR())
+	tr, rr := &fakeTriager{res: res, err: err}, &fakeCIRerun{}
+	r.triager, r.ciRerun = tr, rr
+	r.start()
+	return r, tr, rr
+}
+
+// triageClasses lists the triage_class attr of each triaged event of task id.
+func (r *mergeRig) triageClasses(id model.TaskID) []string {
+	r.t.Helper()
+	evs, err := r.st.Events(r.t.Context(), id)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	var out []string
+	for _, ev := range evs {
+		if ev.Type == model.EventTriaged {
+			out = append(out, ev.Attrs[model.AttrTriageClass])
+		}
+	}
+	return out
+}
+
+// lastTaskState is the latest task_state event of task id.
+func (r *mergeRig) lastTaskState(id model.TaskID) model.Event {
+	r.t.Helper()
+	evs, err := r.st.Events(r.t.Context(), id)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	for _, ev := range slices.Backward(evs) {
+		if ev.Type == model.EventTaskState {
+			return ev
+		}
+	}
+	r.t.Fatalf("task %s has no task_state event", id)
+	return model.Event{}
+}
+
+// twoRoundsThenRed runs two red fix rounds and reports the PR a third time.
+func (r *mergeRig) twoRoundsThenRed() model.Run {
+	r.t.Helper()
+	run := r.startPR("a1", "")
+	r.redRound(run, 1)
+	r.redRound(run, 2)
+	r.report(run, donePR)
+	return run
+}
+
+func TestTriageOwnerClasses(t *testing.T) {
+	for _, class := range []triage.Class{triage.ClassBrief, triage.ClassEnvironment} {
+		t.Run("TR-1_TR-2_TR-6_"+string(class)+"_asks_the_owner_with_the_diagnosis_and_starts_no_run", func(t *testing.T) {
+			diag := "the cause of " + string(class)
+			r, tr, _ := triageRig(t, modelOpus, triage.Result{Class: class, Diagnosis: diag}, nil)
+			run := r.twoRoundsThenRed()
+			r.until(r.taskIn("a1", model.TaskNeedsOwner))
+			reqs := tr.requests()
+			if len(reqs) != 1 {
+				t.Fatalf("triage runs = %d, want 1", len(reqs))
+			}
+			if reqs[0].Dir != pathAlpha || reqs[0].Task != "do a1" || !strings.Contains(reqs[0].Red, "#42") {
+				t.Errorf("triage request = %+v, want the project dir, the task text and the red", reqs[0])
+			}
+			if runs := r.runs("a1"); len(runs) != 1 {
+				t.Errorf("runs = %d, want no new run", len(runs))
+			}
+			want := []string{string(prompt.NudgeFix), string(prompt.NudgeFix)}
+			if diff := cmp.Diff(want, r.events("a1", model.EventWorkerNudged)); diff != "" {
+				t.Errorf("nudges (-want +got):\n%s", diff)
+			}
+			ev := r.lastTaskState("a1")
+			for _, s := range []string{TriageLead + string(class) + ": " + diag, TriageEvidence, TriageRecommended} {
+				if !strings.Contains(ev.Detail, s) {
+					t.Errorf("needs_owner detail lacks %q: %s", s, ev.Detail)
+				}
+			}
+			if ev.Attrs[model.AttrResume] != model.AttrTrue {
+				t.Errorf("task_state attrs = %v, want resume recommended", ev.Attrs)
+			}
+			if diff := cmp.Diff([]string{string(class)}, r.triageClasses("a1")); diff != "" {
+				t.Errorf("triage classes (-want +got):\n%s", diff)
+			}
+			if got := r.events("a1", model.EventTriaged); len(got) != 1 || !strings.Contains(got[0], diag) {
+				t.Errorf("triaged details = %q, want the diagnosis", got)
+			}
+			if got := r.run(run.ID).State; got == model.RunRolledOver {
+				t.Errorf("run 1 state = %s, want it kept", got)
+			}
+		})
+	}
+}
+
+func TestTriageFlaky(t *testing.T) {
+	flaky := triage.Result{Class: triage.ClassFlaky, Diagnosis: "TestX races on a timer"}
+
+	t.Run("TR-3_flaky_reruns_the_failed_CI_once_and_a_green_rerun_merges", func(t *testing.T) {
+		r, tr, rr := triageRig(t, modelOpus, flaky, nil)
+		r.twoRoundsThenRed()
+		r.until(func() bool { return len(rr.reruns()) == 1 })
+		r.f.answer(greenPR())
+		r.advance(TriageRerunWait)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{redPR().HeadSHA}, rr.reruns()); diff != "" {
+			t.Errorf("reruns (-want +got):\n%s", diff)
+		}
+		if n := len(tr.requests()); n != 1 {
+			t.Errorf("triage runs = %d, want 1", n)
+		}
+		want := []string{string(prompt.NudgeFix), string(prompt.NudgeFix)}
+		if diff := cmp.Diff(want, r.events("a1", model.EventWorkerNudged)); diff != "" {
+			t.Errorf("nudges (-want +got):\n%s", diff)
+		}
+		if diff := cmp.Diff([]string{string(triage.ClassFlaky)}, r.triageClasses("a1")); diff != "" {
+			t.Errorf("triage classes (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("TR-3_flaky_then_red_again_on_the_head_is_capability", func(t *testing.T) {
+		r, tr, rr := triageRig(t, "", flaky, nil)
+		run := r.twoRoundsThenRed()
+		r.until(func() bool { return len(rr.reruns()) == 1 })
+		r.advance(TriageRerunWait)
+		r.nudgedWith(run, 3)
+		if n := len(tr.requests()); n != 1 {
+			t.Errorf("triage runs = %d, want 1", n)
+		}
+		if n := len(rr.reruns()); n != 1 {
+			t.Errorf("reruns = %d, want 1", n)
+		}
+		want := []string{string(triage.ClassFlaky), string(triage.ClassCapability)}
+		if diff := cmp.Diff(want, r.triageClasses("a1")); diff != "" {
+			t.Errorf("triage classes (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("TR-3_a_refused_rerun_is_capability", func(t *testing.T) {
+		r, _, rr := triageRig(t, "", flaky, nil)
+		rr.err = errors.New("gh down")
+		run := r.twoRoundsThenRed()
+		r.nudgedWith(run, 3)
+		want := []string{string(triage.ClassCapability)}
+		if diff := cmp.Diff(want, r.triageClasses("a1")); diff != "" {
+			t.Errorf("triage classes (-want +got):\n%s", diff)
+		}
+	})
+}
+
+func TestTriageCapability(t *testing.T) {
+	t.Run("TR-4_capability_rolls_over_as_today_with_the_diagnosis_in_the_handover", func(t *testing.T) {
+		diag := "the fix needs a schema change the run missed"
+		r, _, _ := triageRig(t, modelOpus, triage.Result{Class: triage.ClassCapability, Diagnosis: diag}, nil)
+		run := r.twoRoundsThenRed()
+		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
+		spec := r.startSpec(AgentName("a1", 2))
+		if spec.Model != modelOpus {
+			t.Errorf("run 2 model = %q, want the upgrade %q", spec.Model, modelOpus)
+		}
+		if note := fmt.Sprintf(TriageNote, diag); !strings.Contains(spec.Prompt, note) {
+			t.Errorf("handover lacks %q:\n%s", note, spec.Prompt)
+		}
+		if got := r.run(run.ID).State; got != model.RunRolledOver {
+			t.Errorf("run 1 state = %s, want %s", got, model.RunRolledOver)
+		}
+		rolled := slices.IndexFunc(r.events("a1", model.EventRunState), func(d string) bool {
+			return strings.HasPrefix(d, RolledOverDetail+TriageLead+string(triage.ClassCapability))
+		})
+		if rolled < 0 {
+			t.Errorf("run states = %q, want a rollover naming the class", r.events("a1", model.EventRunState))
+		}
+		if diff := cmp.Diff([]string{string(triage.ClassCapability)}, r.triageClasses("a1")); diff != "" {
+			t.Errorf("triage classes (-want +got):\n%s", diff)
+		}
+	})
+}
+
+func TestTriageFailClosed(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		res  triage.Result
+		err  error
+	}{
+		{"unreadable", triage.Result{}, fmt.Errorf("%w: junk", triage.ErrBadTriage)},
+		{"timeout", triage.Result{}, fmt.Errorf("%w: %w", triage.ErrBadTriage, headless.ErrTimeout)},
+		{"failed_run", triage.Result{}, errors.New("claude exited 1")},
+		{"unknown_class", triage.Result{Class: "luck", Diagnosis: "bad day"}, nil},
+	} {
+		t.Run("TR-5_"+tc.name+"_falls_back_to_todays_path", func(t *testing.T) {
+			r, tr, rr := triageRig(t, "", tc.res, tc.err)
+			run := r.twoRoundsThenRed()
+			r.nudgedWith(run, 3)
+			want := []string{string(prompt.NudgeFix), string(prompt.NudgeFix), string(prompt.NudgeFix)}
+			if diff := cmp.Diff(want, r.events("a1", model.EventWorkerNudged)); diff != "" {
+				t.Errorf("nudges (-want +got):\n%s", diff)
+			}
+			if diff := cmp.Diff([]string{string(triage.ClassFailed)}, r.triageClasses("a1")); diff != "" {
+				t.Errorf("triage classes (-want +got):\n%s", diff)
+			}
+			if n := len(tr.requests()); n != 1 {
+				t.Errorf("triage runs = %d, want 1", n)
+			}
+			if n := len(rr.reruns()); n != 0 {
+				t.Errorf("reruns = %d, want none", n)
+			}
+			if got := r.task("a1").State; got == model.TaskNeedsOwner {
+				t.Errorf("task state = %s, want no owner question", got)
+			}
+		})
+	}
+
+	t.Run("TR-5_without_a_triager_the_third_red_is_a_fix_nudge", func(t *testing.T) {
+		r := diagnosisRig(t, "")
+		run := r.twoRoundsThenRed()
+		r.nudgedWith(run, 3)
+		if got := r.triageClasses("a1"); len(got) != 0 {
+			t.Errorf("triage classes = %v, want none", got)
+		}
+	})
+}
+
+// see SCENARIOS TR-1
+func TestTriageOncePerRun(t *testing.T) {
+	r, tr, _ := triageRig(t, "", triage.Result{Class: triage.ClassCapability, Diagnosis: "hard"}, nil)
+	run := r.twoRoundsThenRed()
+	r.nudgedWith(run, 3)
+	r.until(r.runIn(run.ID, model.RunWorking))
+	r.f.answer(headed(redPR(), "head4"))
+	r.report(run, donePR)
+	r.nudgedWith(run, 4)
+	if n := len(tr.requests()); n != 1 {
+		t.Errorf("triage runs = %d, want 1 per run", n)
+	}
+}
