@@ -31,7 +31,7 @@ func (s *Server) withForgeLinks(ctx context.Context, t model.Task, verdicts []mo
 	}
 	var repo string
 	for _, e := range verdicts {
-		v, err := model.ParseGateVerdict(e.Detail, e.At)
+		v, err := model.GateVerdictOf(e)
 		if err != nil {
 			continue
 		}
