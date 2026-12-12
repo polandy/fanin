@@ -353,3 +353,23 @@ These scenarios cover how merges are serialised and what happens after one.
   already has as <path>; renumber <path> after merging <base>`, and the worker gets a fix nudge. An unreadable compare
   is an error, never a verdict; distinct numbers keep the verdict.
 - Source: owner task fanin-728. Test: `internal/gate/series_test.go`. Mark: NEW.
+
+**MG-31**
+- Given: a project whose release PR `#<n>` waits for its CI while other PRs keep merging and regenerating it.
+- When: the owner runs `fanin hold add release --project <p> --pr <n> [--reason TEXT]`, or gives the go on a release
+  PR (MG-13) of a project with `merge.release_freeze: auto` (default `off`).
+- Then:
+  - A `release` hold opens that names `#<n>`. Every merge of the project but PR `#<n>`'s is held
+    (`merge_held … (release hold <id>: …)`); PR `#<n>` itself merges as usual. Workers keep running and no task is
+    parked or started again; the held tasks wait in `gating`. A PR number below 1, or a second release hold on the
+    same PR, is refused.
+  - `fanin status`, `fanin overview` and the snapshot show the hold with `(waits for #<n>)` (`pr` on the wire).
+  - It lifts itself once `#<n>` is merged (by fanind, at once, or by anyone, on the next read) or closed unmerged:
+    fanind reads the PR every `ReleaseHoldRecheck` (2 min); the lift names `release PR merged #<n>` or `release PR
+    closed unmerged #<n>`. An unreadable PR is logged and keeps the hold. `fanin hold lift <id>` lifts it by hand.
+  - On the lift every held merge starts again at once with a re-gate (MG-14).
+- Source: owner task fanin-640 (the orchestrator froze a busy project with `fanin pause` and a ci hold on an
+  unrelated task). Test: `internal/sched/release_hold_test.go`, `internal/store/hold_test.go`,
+  `internal/model/hold_test.go`, `internal/owner/commands_test.go`, `internal/api/owner_routes_test.go`,
+  `cmd/fanin/cmd_owner_test.go`, `cmd/fanin/cmd_status_test.go`, `cmd/fanin/cmd_overview_test.go`,
+  `internal/config/config_test.go`. Mark: NEW.

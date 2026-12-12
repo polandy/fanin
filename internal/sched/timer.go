@@ -73,7 +73,7 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 	case model.EventOwnerGo:
 		return s.ownerGo(ctx, p, ev.TaskID)
 	case model.EventHoldSet:
-		if err := s.armCIHolds(ctx, ev.Project); err != nil {
+		if err := s.armHolds(ctx, ev.Project); err != nil {
 			return err
 		}
 		return s.retryFixHeld(ctx, ev.TaskID)
