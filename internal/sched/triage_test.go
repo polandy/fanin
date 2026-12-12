@@ -375,14 +375,7 @@ func TestTriageEdges(t *testing.T) {
 			held: make(chan struct{}, 1), release: make(chan struct{})}
 		r, _, _ := triageRigWith(t, "", tr, &fakeCIRerun{})
 		r.twoRoundsThenRed()
-		r.until(func() bool {
-			select {
-			case <-tr.held:
-				return true
-			default:
-				return false
-			}
-		})
+		r.await(tr.held)
 		r.cancelTask("a1")
 		r.until(r.taskIn("a1", model.TaskCanceled))
 		close(tr.release)
@@ -404,18 +397,11 @@ func TestTriageEdges(t *testing.T) {
 			held: make(chan struct{}, 1), release: make(chan struct{})}
 		r, _, _ := triageRigWith(t, "", tr, &fakeCIRerun{})
 		run := r.twoRoundsThenRed()
-		r.until(func() bool {
-			select {
-			case <-tr.held:
-				return true
-			default:
-				return false
-			}
-		})
+		r.await(tr.held)
 		r.advance(triage.DefaultTimeout + LeaseSlack + time.Minute)
 		r.nudgedWith(run, 3)
 		close(tr.release)
-		r.quiet()
+		r.noBackground() // the late answer has come back and was dropped
 		if diff := cmp.Diff([]string{string(triage.ClassFailed)}, r.triageClasses("a1")); diff != "" {
 			t.Errorf("triage classes (-want +got):\n%s", diff)
 		}
@@ -423,4 +409,23 @@ func TestTriageEdges(t *testing.T) {
 			t.Errorf("task state = %s, want the late brief answer dropped", got)
 		}
 	})
+}
+
+func TestTriageUnwritable(t *testing.T) {
+	for _, class := range []triage.Class{triage.ClassBrief, triage.ClassFlaky, triage.ClassCapability} {
+		t.Run("TR-5_a_"+string(class)+"_triage_that_cannot_be_recorded_fails_the_step", func(t *testing.T) {
+			tr := &fakeTriager{res: triage.Result{Class: class, Diagnosis: "why"},
+				held: make(chan struct{}, 1), release: make(chan struct{})}
+			r, _, _ := triageRigWith(t, "", tr, &fakeCIRerun{})
+			r.twoRoundsThenRed()
+			r.await(tr.held)
+			r.fault("events", "INSERT")
+			close(tr.release)
+			r.until(r.logged("apply the triage of " + string(RunID("a1", 1))))
+			r.clearFault("events", "INSERT")
+			if got := r.triageClasses("a1"); len(got) != 0 {
+				t.Errorf("triage classes = %v, want none recorded", got)
+			}
+		})
+	}
 }
