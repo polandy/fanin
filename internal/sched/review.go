@@ -15,6 +15,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime/headless"
+	"github.com/polandy/fanin/internal/runtime/quota"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -85,6 +86,9 @@ func (s *Scheduler) review(ctx context.Context, p config.Project, run model.Run,
 	}
 	if s.reviewDrain[run.TaskID] != "" {
 		return nil
+	}
+	if deferred, err := s.quotaDefersAgent(ctx, p, run.TaskID); err != nil || deferred {
+		return err
 	}
 	// A re-gate armed up front starts the review again after a restart; one that fires mid-run starts nothing.
 	if err := s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now().Add(gate.RetryInterval)); err != nil {
@@ -163,6 +167,13 @@ func (s *Scheduler) reviewFailed(ctx context.Context, p config.Project, run mode
 		log.InfoContext(ctx, ReviewWaits, "pr", pr, "head", head, "err", cause)
 		return s.reviewEnd(ctx, p, run, model.EventReviewFailed, detail, s.d.Clock.Now().Add(gate.WatchInterval),
 			reviewResult{})
+	}
+	if notice, ok := quota.NoticeOf(cause); ok {
+		until, err := s.quotaLimited(ctx, p.Name, run.TaskID, run.ID, notice)
+		if err != nil {
+			return err
+		}
+		return s.reviewEnd(ctx, p, run, model.EventReviewFailed, detail, until, reviewResult{})
 	}
 	typ, msg := model.EventReviewFailed, ReviewFailed
 	if errors.Is(cause, headless.ErrTimeout) {
