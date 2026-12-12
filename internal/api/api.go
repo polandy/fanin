@@ -130,6 +130,9 @@ type Config struct {
 	StateDir string
 	// PRLinks links a gate verdict's PR on its forge; without it every pr_url stays empty.
 	PRLinks PRLinker
+	// ForgeLinks gives the forge links of project's repo (the verdict's, else the project's own when repo is empty);
+	// without it the task read carries none.
+	ForgeLinks ForgeLinker
 	// Reload runs the config reload; without it POST /api/v1/config/reload answers 500 and reloads nothing.
 	Reload Reloader
 	// TrustedProxy lets an authenticating reverse proxy stand in for the owner token; nil leaves it off.
