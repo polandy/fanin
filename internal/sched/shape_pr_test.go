@@ -1058,6 +1058,9 @@ func TestPRWriteFaults(t *testing.T) {
 	}
 }
 
+// oldBranch is a task branch other than the PR head.
+const oldBranch = "feat/old"
+
 func TestPRContinuedHead(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -1067,8 +1070,8 @@ func TestPRContinuedHead(t *testing.T) {
 	}{
 		{name: "GH-15_a_PR_other_than_the_tasks_is_blocked", branch: headBranch, pr: 7,
 			want: "#42 is not the task's PR #7"},
-		{name: "GH-15_a_head_other_than_the_tasks_branch_is_blocked", branch: "feat/old", pr: 42,
-			want: "#42 heads feat/alpha-42, not the task's branch feat/old"},
+		{name: "GH-15_a_head_other_than_the_tasks_branch_is_blocked", branch: oldBranch, pr: 42,
+			want: "#42 heads feat/alpha-42, not the task's branch " + oldBranch},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1155,5 +1158,68 @@ func TestPRFromNewBranchIsAdopted(t *testing.T) {
 		if got := r.task("a1").Branch; got != "" {
 			t.Errorf("task branch = %q, want none for a blocked PR", got)
 		}
+	})
+}
+
+func TestPRForeignBranchIsAdoptedOrRefused(t *testing.T) {
+	foreign := func(t *testing.T) (*mergeRig, model.OwnerQuestion) {
+		r := prRig(t, mergeConfig(), greenPR())
+		r.withOwner()
+		r.start()
+		task := ownerTask("a1")
+		task.Branch = oldBranch
+		r.addTask(task)
+		r.until(r.runIn(RunID("a1", 1), model.RunWorking))
+		r.report(r.run(RunID("a1", 1)), donePR)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		var q model.OwnerQuestion
+		r.until(func() bool {
+			var err error
+			q, err = r.st.OpenTaskQuestion(t.Context(), "a1")
+			return err == nil && q.Kind == model.QuestionStuck
+		})
+		return r, q
+	}
+	t.Run("GH-64_a_PR_on_a_foreign_branch_asks_adopt_or_close_never_retry_gate", func(t *testing.T) {
+		r, q := foreign(t)
+		var got []string
+		for _, o := range q.Options {
+			got = append(got, o.Label)
+		}
+		want := []string{"adopt branch " + headBranch, "close PR, keep branch", "cancel"}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("options (-want +got):\n%s", diff)
+		}
+		if q.Retryable {
+			t.Errorf("question is retryable, want a refusal no retry clears")
+		}
+		if q.Options[q.Recommended].Label != want[0] {
+			t.Errorf("recommended %q, want %q", q.Options[q.Recommended].Label, want[0])
+		}
+		r.noMerge()
+	})
+	t.Run("GH-64_adopt_sets_the_branch_and_PR_and_the_gate_reads_the_new_PR", func(t *testing.T) {
+		r, _ := foreign(t)
+		if _, err := r.owner().Answer(t.Context(), "a1", "1", owner.Ref{}); err != nil {
+			t.Fatal(err)
+		}
+		r.until(r.taskIn("a1", model.TaskDone))
+		if got := r.task("a1"); got.Branch != headBranch || got.PR != 42 {
+			t.Errorf("task branch, PR = %q, %d, want %q, 42", got.Branch, got.PR, headBranch)
+		}
+		if got := r.run(RunID("a1", 1)).Branch; got != headBranch {
+			t.Errorf("run branch = %q, want %q", got, headBranch)
+		}
+	})
+	t.Run("GH-64_close_PR_keeps_the_branch_and_resumes_the_task", func(t *testing.T) {
+		r, _ := foreign(t)
+		if _, err := r.owner().Answer(t.Context(), "a1", "2", owner.Ref{}); err != nil {
+			t.Fatal(err)
+		}
+		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
+		if got := r.task("a1"); got.Branch != oldBranch || got.PR != 0 {
+			t.Errorf("task branch, PR = %q, %d, want feat/old, 0", got.Branch, got.PR)
+		}
+		r.noMerge()
 	})
 }
