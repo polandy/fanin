@@ -320,10 +320,15 @@ func (h *harness) seedEarlier(state model.TaskState, hint string) string {
 	h.addTask(model.Task{ID: "alpha-3", Title: "earlier", Prompt: hint, OwnerTask: true})
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
 		return tx.CreateRun(ctx, model.Run{ID: RunID("alpha-3", 1), TaskID: "alpha-3", Number: 1, Hint: hint,
-			Token: "t", Worker: model.Worker{Agent: AgentName("alpha-3", 1)}})
+			Token: "t", Worker: model.Worker{Agent: AgentName("alpha-3", 1), Pane: "pane-alpha-3-1"}})
 	})
 	h.sql(fmt.Sprintf(`UPDATE tasks SET state = '%s' WHERE id = 'alpha-3'`, state))
-	h.sql(`UPDATE runs SET state = 'succeeded' WHERE task_id = 'alpha-3'`)
+	if state == model.TaskRunning {
+		// A running task owns a live run; one with no live run is failed by the reconcile pass.
+		h.sql(`UPDATE runs SET state = 'working' WHERE task_id = 'alpha-3'`)
+	} else {
+		h.sql(`UPDATE runs SET state = 'succeeded' WHERE task_id = 'alpha-3'`)
+	}
 	return worktree.For(alphaProject(h.t, h.cfg), "alpha-3", false, hint).Path
 }
 
