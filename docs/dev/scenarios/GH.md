@@ -636,3 +636,16 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Source: owner addition 2026-12-06 (projects write lint messages that state the fix). Test:
   `internal/digest/digest_test.go`, `internal/prompt/handover_test.go`, `internal/sched/shape_pr_test.go`,
   `internal/config/fix_lane_test.go`. Mark: CHANGES (GH-21).
+
+**GH-72**
+- Given: a task paused on a ci hold as in GH-49 (its suspect waits are all `check:<name>` keys and the project has
+  an active ci hold with a fix task).
+- Then: fanind asks the owner no stuck question about it: the hold names its own lift (GH-50). A task paused on a
+  test, or on a base check once no ci hold stands, is asked as before.
+- Source: owner task fanin-714 (2026-12-12). Test: `internal/owner/hold_park_test.go`. Mark: NEW.
+
+**GH-73**
+- Given: tasks parked on a ci hold as in GH-49, and `fanin hold fix <id> <task>` names another fix task.
+- Then: the waits of those tasks follow the hold to the new fix task, and each parked message is written again
+  naming it (`until fix <task> merges`), so the merge of the new fix task lifts them (GH-50).
+- Source: owner task fanin-714 (2026-12-12). Test: `internal/store/hold_park_test.go`. Mark: NEW.

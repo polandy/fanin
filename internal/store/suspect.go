@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 
 	"github.com/polandy/fanin/internal/model"
@@ -110,7 +111,13 @@ func (t *Tx) FixedSuspects(ctx context.Context, project string, task model.TaskI
 
 // TaskSuspectWaits reads the tests whose fix task task waits on, oldest first.
 func (s *Store) TaskSuspectWaits(ctx context.Context, task model.TaskID) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT test FROM suspect_waits WHERE task_id = ? ORDER BY waited_at, rowid`,
+	return taskSuspectWaits(ctx, s.db, task)
+}
+
+func taskSuspectWaits(ctx context.Context, q interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, task model.TaskID) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT test FROM suspect_waits WHERE task_id = ? ORDER BY waited_at, rowid`,
 		string(task))
 	if err != nil {
 		return nil, fmt.Errorf("store: read the suspect waits of task %q: %w", task, err)
@@ -134,4 +141,9 @@ func (s *Store) FixWaiters(ctx context.Context, task model.TaskID) ([]model.Task
 		err := row.Scan(&id)
 		return model.TaskID(id), err
 	})
+}
+
+// SuspectWaitsOf is TaskSuspectWaits inside the transaction.
+func (t *Tx) SuspectWaitsOf(ctx context.Context, task model.TaskID) ([]string, error) {
+	return taskSuspectWaits(ctx, t.tx, task)
 }
