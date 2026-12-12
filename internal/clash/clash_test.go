@@ -151,3 +151,34 @@ func TestBlockers(t *testing.T) {
 		}
 	})
 }
+
+func TestDetectOrdersByReadinessPriorityAge(t *testing.T) {
+	adr := series(t, `adr/(\d{4})-`)
+	older := Entry{Task: "t-old", PR: 20, Added: []string{"adr/0001-a.md"}}
+	newer := Entry{Task: "t-new", PR: 30, Added: []string{"adr/0001-b.md"}}
+	tests := []struct {
+		name         string
+		older, newer Entry
+		keep         string
+	}{
+		{"CH-32_ready_beats_older", older, withRank(newer, true, 1), "t-new"},
+		{"CH-32_priority_beats_older_when_both_ready", withRank(older, true, 1), withRank(newer, true, 0), "t-new"},
+		{"CH-32_older_wins_on_equal_rank", withRank(older, true, 1), withRank(newer, true, 1), "t-old"},
+		{"CH-32_ready_beats_priority", withRank(older, true, 1), withRank(newer, false, 0), "t-old"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, order := range [][]Entry{{tt.older, tt.newer}, {tt.newer, tt.older}} {
+				cs := Detect(adr, order)
+				if len(cs) != 1 || string(cs[0].Keep.Task) != tt.keep {
+					t.Fatalf("clashes = %+v, want one kept by %s", cs, tt.keep)
+				}
+			}
+		})
+	}
+}
+
+func withRank(e Entry, ready bool, priority int) Entry {
+	e.Ready, e.Priority = ready, priority
+	return e
+}

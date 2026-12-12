@@ -284,3 +284,16 @@ func (e *env) lastEvent(t *testing.T, typ model.EventType) model.Event {
 	}
 	return ev
 }
+
+func TestStuckNeverRecommendsMarkDoneForAnOpenPR(t *testing.T) {
+	t.Run("OA-16_a_series_clash_block_with_an_unmerged_PR_recommends_retry_gate_not_mark_done", func(t *testing.T) {
+		e := newEnv(t)
+		e.reportPR(t)
+		e.waitOwner(t)
+		q := e.openOf(t, taskID)[0]
+		got := q.Options[q.Recommended].Label
+		if got == StuckMarkDone || got != StuckRetryGate {
+			t.Errorf("recommended = %q, want %q for an open unmerged PR", got, StuckRetryGate)
+		}
+	})
+}
