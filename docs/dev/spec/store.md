@@ -107,7 +107,7 @@ out of `internal/notify` and `internal/sched` (SCENARIOS EA-10, EA-12). A malfor
 | `question_asked` | `kind` |
 | `question_answered` | `kind`, `answered_by` |
 | `hold_set`, `hold_lifted` | `hold_kind` (`merge`, `ci`, `stop`), `hold_id`, `reason` when there is one (EA-8) |
-| `progress` | of a verify run: `verify_step` (the step it starts) or `verify_outcome` (`pass`, `fail`, `timeout`, `busy`) (EA-9); the handover and the Stop judge (AW-56) read them, the verify service does not write them yet |
+| `progress` | of a verify run: `verify_step` (the step it starts) or `verify_outcome` (`pass`, `fail`, `timeout`, `busy`) (EA-9); the verify service writes them on every verify progress event, next to the `verify: <note>` detail (EA-13); the handover and the Stop judge (AW-56) read them, and an event stored before them is still read from its detail (EA-14) |
 | `event_suppressed` | `suppressed_type` (the dropped type), `dropped` (the drops since the previous `event_suppressed` of the type and task) (SQ-23) |
 
 Enum columns hold the lowercase `internal/model` constants. Reading a value that `model.Parse*` does not know, or

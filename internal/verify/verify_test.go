@@ -42,6 +42,7 @@ type fakeRuns struct {
 	mu    sync.Mutex
 	runs  map[model.RunID]model.Task
 	notes []string
+	attrs []model.Attrs
 	err   error
 }
 
@@ -56,10 +57,11 @@ func (f *fakeRuns) Current(_ context.Context, id model.RunID, token string) (mod
 	return model.Run{ID: id, TaskID: task.ID, Hint: "fix: " + string(id)}, task, nil
 }
 
-func (f *fakeRuns) Progress(_ context.Context, id model.RunID, _, text string) error {
+func (f *fakeRuns) ProgressAttrs(_ context.Context, id model.RunID, _, text string, attrs model.Attrs) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.notes = append(f.notes, string(id)+" "+text)
+	f.attrs = append(f.attrs, attrs)
 	return nil
 }
 
@@ -201,6 +203,25 @@ func TestVerify(t *testing.T) {
 
 // TestVerifyRefusals covers SCENARIOS AW-20: no verify tier, no worktree or a stale run is refused before any
 // command runs.
+// TestVerifyProgressAttrs: every progress event of a verify run carries its step or outcome as attrs (SCENARIOS EA-13).
+func TestVerifyProgressAttrs(t *testing.T) {
+	t.Run("EA-13_every_progress_event_carries_verify_step_or_verify_outcome", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(sh("make lint"), testutil.Reply{Stdout: "ok\n"})
+		r.Expect(sh("make test"), testutil.Reply{ExitCode: 1, Stdout: "FAIL\n"})
+		runs := runsOf(map[model.RunID]string{"r1": projAlpha})
+		if _, err := newService(t, r, clock.NewManual(time.Time{}), runs, project(projAlpha, config.HostLocal, lint,
+			unit)).Run(context.Background(), "r1", testToken); err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		want := []model.Attrs{{model.AttrVerifyStep: stepLint}, {model.AttrVerifyStep: stepTest},
+			{model.AttrVerifyOutcome: string(faninmcp.OutcomeFail)}}
+		if diff := cmp.Diff(want, runs.attrs); diff != "" {
+			t.Errorf("progress attrs (-want +got):\n%s", diff)
+		}
+	})
+}
+
 func TestVerifyRefusals(t *testing.T) {
 	oc := project("beta", config.HostLocal, lint)
 	oc.WorkerKind = intake.KindOpencode
