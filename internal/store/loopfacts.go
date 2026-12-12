@@ -192,6 +192,6 @@ func encodeFact(v any, err error) (string, error) {
 }
 
 // factColumns are the task_loop columns that hold facts, kept when the loop state is dropped.
-var factColumns = []string{"verdict_seq", "verdict_detail", "verdict_at", "verdict_attrs", "review_rounds", "nudges", "reported_runs",
-	"asked_seq", "go_seq", "merged_head", "hook_starts", "hook_status", "hook_detail", "verify_step", "failed_step",
+var factColumns = []string{"verdict_seq", "verdict_detail", "verdict_at", "verdict_attrs", "review_rounds", "nudges",
+	"reported_runs", "asked_seq", "go_seq", "merged_head", "hook_starts", "hook_status", "hook_detail", "verify_step", "failed_step",
 	"failed_outcome", "run_errors"}
