@@ -57,7 +57,7 @@ func (f *fakeRuns) Current(_ context.Context, id model.RunID, token string) (mod
 	return model.Run{ID: id, TaskID: task.ID, Hint: "fix: " + string(id)}, task, nil
 }
 
-func (f *fakeRuns) Progress(_ context.Context, id model.RunID, _, text string, attrs model.Attrs) error {
+func (f *fakeRuns) ProgressAttrs(_ context.Context, id model.RunID, _, text string, attrs model.Attrs) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.notes = append(f.notes, string(id)+" "+text)

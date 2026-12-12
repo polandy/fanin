@@ -54,7 +54,7 @@
 **EA-9**
 - A `progress` event of a verify run carries `verify_step` (the step it starts) or `verify_outcome` (`pass`, `fail`,
   `timeout` or `busy`). The handover reads the failing step from them; a reworded `detail`, or a step named like an
-  outcome, does not change the result. Until the verify service writes them, every verify note takes the legacy parse.
+  outcome, does not change the result. The verify service writes them (EA-13); a note stored before it takes the legacy parse (EA-14).
   The store folds them into the task's verify facts when it appends the event (SCENARIOS RP-32).
 - Source: —. Test: `internal/store/restartfacts_test.go`, `internal/sched/handover_attrs_test.go`. Mark: CHANGES (read typed attrs).
 
@@ -75,3 +75,14 @@
   `internal/sched` outside a function named `legacy…`, and no `model.Attrs` literal in the producing packages has a
   string-literal key.
 - Source: —. Test: `internal/model/attrs_lint_test.go`. Mark: CHANGES (read typed attrs).
+
+**EA-13**
+- Every `progress` event of a verify run, written through the real verify service and `report.Service`, carries
+  `verify_step` (the step it starts) or `verify_outcome` (the run's end) as attrs next to its `verify: <note>`
+  detail. The handover's next prompt names the failed step and outcome from them.
+- Source: —. Test: `internal/verify/verify_test.go`, `internal/report/report_test.go`, `internal/sched/handover_attrs_test.go`. Mark: CHANGES (write typed attrs).
+
+**EA-14**
+- A verify `progress` event stored before attrs (no attrs, `verify: <note>` detail) is still read: the handover names
+  its failed step. The fallback stays until no stored event predates the attrs (retention pruned or backfilled).
+- Source: —. Test: `internal/sched/handover_attrs_test.go`. Mark: CHANGES (write typed attrs).

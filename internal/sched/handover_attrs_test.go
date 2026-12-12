@@ -96,7 +96,7 @@ func (r storeRuns) Current(_ context.Context, id model.RunID, _ string) (model.R
 	return run, r.h.task(run.TaskID), nil
 }
 
-func (r storeRuns) Progress(_ context.Context, id model.RunID, _, text string, attrs model.Attrs) error {
+func (r storeRuns) ProgressAttrs(_ context.Context, id model.RunID, _, text string, attrs model.Attrs) error {
 	run := r.h.run(id)
 	r.h.tx(func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventProgress, Project: projAlpha, TaskID: run.TaskID,
@@ -111,6 +111,7 @@ func (r storeRuns) Progress(_ context.Context, id model.RunID, _, text string, a
 func TestHandoverShowsTheStepTheProducerWrote(t *testing.T) {
 	t.Run("EA-13_the_handover_shows_the_step_and_outcome_verify_wrote", func(t *testing.T) {
 		cfg := testConfig()
+		cfg.Projects[0].VerifyTimeout = config.Duration(time.Minute)
 		cfg.Projects[0].Verify = []config.VerifyStep{{Name: verifyLint, Run: "make lint"}, {Name: "test", Run: "make test"}}
 		h := newHarness(t, cfg)
 		h.start()
