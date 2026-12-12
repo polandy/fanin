@@ -91,6 +91,9 @@ func (c *Client) Runs(ctx context.Context, repo, sha string) (forge.RunState, er
 		if r.Status == statusDone && r.Conclusion == startupFailure {
 			st.StartupFailed = append(st.StartupFailed, r.ID)
 		}
+		if r.Status == statusDone && r.Conclusion == conclFailure {
+			st.Failed = append(st.Failed, r.ID)
+		}
 		if r.UpdatedAt.After(st.LastActivity) {
 			st.LastActivity = r.UpdatedAt
 		}
@@ -171,6 +174,14 @@ const WatchRunTimeout = 6 * time.Hour
 func (c *Client) Rerun(ctx context.Context, repo string, id int64) error {
 	if _, err := c.gh(ctx, nil, "run", "rerun", strconv.FormatInt(id, 10), "--repo", repo); err != nil {
 		return fmt.Errorf("forge: rerun of run %d in %s: %w", id, repo, err)
+	}
+	return nil
+}
+
+// RerunFailed reruns the failed jobs of run id in repo (see SCENARIOS TR-3).
+func (c *Client) RerunFailed(ctx context.Context, repo string, id int64) error {
+	if _, err := c.gh(ctx, nil, "run", "rerun", strconv.FormatInt(id, 10), "--failed", "--repo", repo); err != nil {
+		return fmt.Errorf("forge: rerun of the failed jobs of run %d in %s: %w", id, repo, err)
 	}
 	return nil
 }
