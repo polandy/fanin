@@ -42,6 +42,7 @@ func (s *Scheduler) openPRsOf(ctx context.Context, p config.Project, v projectVi
 				return nil, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
 			}
 		}
+		o.Ready, o.Priority = t.State == model.TaskGating && !held, model.PriorityOrder(t.Priority)
 		if o.Class = model.ClassOf(t.State, held); o.Class == model.ClassParked {
 			if o.Reason, o.Unpark, err = s.parkOf(ctx, t, hold, held); err != nil {
 				return nil, err
