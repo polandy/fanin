@@ -465,6 +465,7 @@ Project-only keys (not allowed under `defaults`):
 | `instructions_file` | relative path | none | file of the checkout whose text is appended to every worker prompt; missing, empty, over 16 KiB or linked out of the checkout fails the task (WI-3, WI-4) |
 | `review_checks` | list | none | extra review evidence; kind `render` attaches the screenshots a CI artifact on the head carries (see Review checks) |
 | `clash_series` | list of regexes | `adr/(\d{4})-`, `migrations/(\d{4})_` | numbered series (one capture group for the number): two open PRs that add the same number clash and the later one renumbers |
+| `clash_gapless` | list of regexes | `migrations/(\d{4})_` | the `clash_series` patterns whose numbers must stay gapless: the later PR of a clash does not take a gap number but waits until the earlier open PRs of the series merge or close, then renumbers to main's next number |
 | `review_skip_paths` | list of patterns | none | a PR whose changed files all match is ready without a review run (see Review checks) |
 | `verify_run` | map | none | a fresh agent follows a project skill against each PR head and the gate waits for its verdict (see Verify run); not the `verify` step list |
 | `explore` | map | none | scheduled exploration run against a fresh seeded instance (see Explore) |
@@ -504,6 +505,7 @@ Settings, in a project file or under `defaults`:
 | `unknown_status_limit` | duration | `30m` | a worker whose status stays unreadable this long opens an owner question; fanin keeps observing it and ends no run on it |
 | `max_active_prs` | integer | `1` | PRs a project may have active (running, gating, queued for their resume) before a further task waits; the fix lane ignores it. Set it above `max_parallel`: a gating PR holds a place here but no slot, so with `max_active_prs` at or below `max_parallel` the queue gains nothing while CI and review run, and `fanin config validate` warns |
 | `max_parked_prs` | integer | `2` | PRs a project may have parked (paused, needs-owner, failed, merge held) before no ordinary task starts and you are asked |
+| `fix_lint_lines` | integer ≥ 1 | `60` | a fix run for a red lint or static-analysis check gets at most this many findings (`file:line: message (rule)`, one per rule and message) in its prompt, with the instruction to fix each as its message says and never disable a rule; the rest is a count. A CI log fanind cannot read leaves the prompt as it is |
 | `intake.min_text_chars` | integer ≥ 0 | `600` | a task text shorter than this gets a warning at intake; `0` turns the length check off. Tasks with a long text and explicit `allowed_paths` need far fewer fix rounds |
 | `intake.strict` | boolean | `false` | `true` refuses a task that has any finding (no `allowed_paths`, a short text, no line naming tests, none naming docs, no `Recommended model` line) and lists them; `false` queues it with the warnings |
 | `fix_lane_slots` | integer ≥ 1 | `2` | fix-lane tasks (ci-hold fix, suspect fix, `--fix-for`, expedited) a project runs at once, past `max_parallel`; a parked one frees its slot, and a further one waits in lane order |

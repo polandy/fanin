@@ -542,7 +542,7 @@ an analysis. A final answer decides:
 | Gitea `NOCI` | `ready #<n>: …; no CI, the owner's go merges` |
 | opencode `GREEN` | auto with `(opencode, auto)`; with `oc_merge: manual` ready with `oc_merge manual, …` |
 | RED, CI, only on the checks of an active ci hold | parked on the hold before any nudge (`parkOnHold`, GH-49): no nudge, no fix round, no diagnosis; see Parked on a ci hold |
-| RED, CI | `nudge-fix` with the digest (≤ 4 KB, GH-21) of the failed CI log from `Deps.FailLog`; its failing tests also go to the suspect-test table, each first read on the base head through `Deps.MainTests` (`CIMainTests`: green checks or a failed log that does not name it mean it passes; a pass skips the table and the fix task, prefixes the digest with a passes-on-main note and logs a `suspect_test` event with the head; an unreadable result queues as before and is warned about, GH-58), and a suspect fix task's prompt carries the same digest; a go test timeout (GH-38) puts the hung tests in the digest's headline; the fix round counts against `fix_rounds_per_run` |
+| RED, CI | `nudge-fix` with the digest (≤ 4 KB, GH-21) of the failed CI log from `Deps.FailLog`; its failing tests also go to the suspect-test table, each first read on the base head through `Deps.MainTests` (`CIMainTests`: green checks or a failed log that does not name it mean it passes; a pass skips the table and the fix task, prefixes the digest with a passes-on-main note and logs a `suspect_test` event with the head; an unreadable result queues as before and is warned about, GH-58), and a suspect fix task's prompt carries the same digest; a go test timeout (GH-38) puts the hung tests in the digest's headline; the findings of its lint job (≤ `fix_lint_lines`, deduplicated by rule and message) follow with the instruction to fix them as their messages say, and a log fanind cannot read leaves the nudge as it was (GH-71); the fix round counts against `fix_rounds_per_run` |
 | RED, conflict | one `nudge-conflict`, from the same fix budget; a further conflict is read again first: one that is gone, or a branch that already holds the base head, is gated again after `ReviewRepoll` (CF-5, CF-6), a confirmed one nudges again, never a pause for the owner (CF-2) |
 | RED, no verify | fanin's verify of the head in the background (`LeaseVerify`, see verify.md), up to `VerifyAttempts` failed runs per head (a held project verify lock waits and counts none, VF-51); without `Deps.Verifier`, as RED (VF-10, VF-30) |
 | RED, verify | `nudge-verify` with the findings and the evidence directory, from the fix budget; a `skill_broken` run nudges nobody: one maintenance task, the owner asked once (VF-11, VF-12) |
@@ -955,7 +955,7 @@ hold whose PR is `MERGED` or `CLOSED`. A failed read is logged (`ReleaseUnreadLo
 disarms once no release hold stands. A fanind merge lifts the hold of its PR at once (`laneMerged`,
 `releaseMerged`). Every lift goes through hold_lifted, so `retryHeld` restarts the held merges with a re-gate.
 
-## Clashes (CH-30 to CH-37)
+## Clashes (CH-30 to CH-37, CH-45)
 
 Parallel tasks of one project must not add the same path or the same number of a numbered series (`clash_series`,
 default `adr/(\d{4})-` and `migrations/(\d{4})_`; see [config](config.md)). `internal/clash` is the pure check; `ClashChecks` (`Deps.Clashes`,
@@ -976,6 +976,18 @@ counts), the files of `origin/<base>`, and posts `fanin/clash`.
   When it is the yielding side, `fanin/clash` is posted as failure (`clash with #<n>: <slot>`), nothing merges, the
   worker is told as above (also when the event exists) and the standing go merges the next green head. Otherwise the
   status is posted as success.
+
+### Gapless series (CH-45)
+
+A series in `clash_gapless` (default `migrations/(\d{4})_`) is numbered in PR-open order, so the later PR of a clash
+does not take "the next free number": an earlier open PR still holds the number before it, and the store refuses a
+gap. `clashNote.wait` lists the earlier open PRs that add to the series (`clash.Blockers`). `clashTell` then appends
+the `clash_detected` event and one `merge_held` event (`ClashWaitDetail`) and sends no note, so the task parks with a
+reason and without an owner question; `clashBackstop` still posts `fanin/clash` failure. On `merged`,
+`task_cancelled` and a task that failed, `clashResumeScan` reads the waiting tasks (`clashWaiting`: the last
+`merge_held` of the task is a clash wait with no `clash_detected` `ClashResumedDetail` after it). A task with no earlier
+open PR left in its series gets that event and, when its number is not main's next free one, the note
+`merge main and renumber to <n>` through the CH-35 and CH-36 delivery.
 
 ## Resume and release (OA-11, OA-12)
 

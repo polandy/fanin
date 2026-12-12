@@ -16,6 +16,10 @@ import (
 // migrations numbered `migrations/NNNN_` (SCENARIOS MG-30).
 var DefaultSeries = []string{`adr/(\d{4})-`, `migrations/(\d{4})_`}
 
+// DefaultGapless is the series a project without clash_gapless keeps gapless: the store refuses a migration number
+// that leaves a gap.
+var DefaultGapless = []string{`migrations/(\d{4})_`}
+
 // ErrSeries is a clash_series entry that is no regexp with exactly one capture group.
 var ErrSeries = errors.New("clash: invalid series pattern")
 
@@ -23,6 +27,7 @@ var ErrSeries = errors.New("clash: invalid series pattern")
 type Series struct {
 	pattern string
 	re      *regexp.Regexp
+	gapless bool
 }
 
 // ParseSeries compiles the patterns; none means DefaultSeries.
@@ -44,6 +49,61 @@ func ParseSeries(patterns []string) ([]Series, error) {
 	}
 	return out, nil
 }
+
+// MarkGapless returns series with every one whose pattern is in patterns (none means DefaultGapless) marked gapless:
+// its numbers go to PRs in the order they open, so a PR waits for the earlier ones instead of taking a gap number.
+func MarkGapless(series []Series, patterns []string) []Series {
+	if len(patterns) == 0 {
+		patterns = DefaultGapless
+	}
+	out := slices.Clone(series)
+	for i := range out {
+		out[i].gapless = slices.Contains(patterns, out[i].pattern)
+	}
+	return out
+}
+
+// Gapless reports whether the series with pattern is configured and gapless.
+func Gapless(series []Series, pattern string) bool {
+	return slices.ContainsFunc(series, func(s Series) bool { return s.pattern == pattern && s.gapless })
+}
+
+// Blockers returns the entries opened before the PR yield that add a file of the series with pattern, oldest first:
+// the PRs a gapless series' later PR waits for.
+func Blockers(series []Series, pattern string, entries []Entry, yield int) []Entry {
+	var out []Entry
+	for _, s := range series {
+		if s.pattern != pattern {
+			continue
+		}
+		for _, e := range entries {
+			if e.PR < yield && slices.ContainsFunc(e.Added, func(f string) bool { _, ok := s.number(f); return ok }) {
+				out = append(out, e)
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b Entry) int { return a.PR - b.PR })
+	return out
+}
+
+// Numbered returns the number every file of files carries in the series with pattern.
+func Numbered(series []Series, pattern string, files []string) []string {
+	var out []string
+	for _, s := range series {
+		if s.pattern != pattern {
+			continue
+		}
+		for _, f := range files {
+			if n, ok := s.number(f); ok {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
+}
+
+// Pattern is the regexp of the series.
+func (s Series) Pattern() string { return s.pattern }
 
 // number returns the number path carries in the series.
 func (s Series) number(path string) (string, bool) {
