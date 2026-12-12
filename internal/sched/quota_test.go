@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -173,6 +174,8 @@ func TestQuotaReset(t *testing.T) {
 		if b := h.run(run.ID).Budget; b.ContinueNudges != 0 || b.FooterWaits != 0 {
 			t.Errorf("budget = %+v, want no ladder count", b)
 		}
+		h.until(func() bool { return len(h.nt.sent()) > 0 })
+		h.noBackground()
 		if got := h.nt.sent(); len(got) != 1 {
 			t.Errorf("notes = %d, want one per backoff episode", len(got))
 		}
@@ -313,6 +316,46 @@ func TestQuotaStoreFaults(t *testing.T) {
 		}
 		if got := h.task("a1").State; got != model.TaskRunning {
 			t.Errorf("task = %s, want running", got)
+		}
+	})
+}
+
+func TestQuotaLeavesResultsToTheGate(t *testing.T) {
+	t.Run("GH-65_a_stop_with_a_stored_result_on_the_limit_is_gated_not_held", func(t *testing.T) {
+		r, run := fixRound(t)
+		r.f.answer(movedPR())
+		r.send(run.Worker.Agent, limitedIdle(r.clk.Now().Add(quotaWait)))
+		r.verdicts(2)
+		if due := r.timers("a1")[TimerQuotaResume]; !due.IsZero() {
+			t.Errorf("quota_resume due %v, want the stored result gated instead", due)
+		}
+	})
+
+	t.Run("GH-65_a_reported_run_on_the_limit_is_not_held", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetRunResult(ctx, run.ID, model.Result{Kind: model.ResultDonePR, PR: prNumber})
+		})
+		h.until(h.taskIn("a1", model.TaskGating))
+		h.send(run.Worker.Agent, limitedIdle(h.clk.Now().Add(quotaWait)))
+		if due := h.timers("a1")[TimerQuotaResume]; !due.IsZero() {
+			t.Errorf("quota_resume due %v, want none for a reported run", due)
+		}
+	})
+}
+
+func TestQuotaNoteFails(t *testing.T) {
+	t.Run("GH-69_a_note_that_cannot_be_sent_is_logged_and_the_hold_stands", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.nt.err = errors.New("ntfy down")
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, limitedIdle(h.clk.Now().Add(quotaWait)))
+		h.until(h.logged(QuotaNoteFailed))
+		if due := h.timers("a1")[TimerQuotaResume]; due.IsZero() {
+			t.Errorf("timers = %v, want the run held", h.timers("a1"))
 		}
 	})
 }
