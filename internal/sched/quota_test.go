@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/runtime"
@@ -280,9 +282,12 @@ func TestQuotaDefersTheReview(t *testing.T) {
 		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
 		r.start()
 		run := r.startPR("a1", "")
-		r.send(run.Worker.Agent, limitedIdle(r.clk.Now().Add(quotaWait)))
+		until := r.clk.Now().Add(quotaWait)
+		r.send(run.Worker.Agent, limitedIdle(until))
 		r.report(run, donePR)
 		r.until(r.taskIn("a1", model.TaskGating))
+		// The gate turn runs off the loop: wait for the deferral itself, so the reset never comes first.
+		r.until(r.armedAt("a1", gate.TimerRetry, until))
 		r.quiet()
 		rv.mu.Lock()
 		asked := len(rv.asked)
@@ -293,6 +298,19 @@ func TestQuotaDefersTheReview(t *testing.T) {
 		r.clk.Advance(quotaWait)
 		r.until(r.taskIn("a1", model.TaskDone))
 	})
+}
+
+// armedAt reports whether a timer of kind for id is armed due at due; several of one kind may be armed.
+func (h *harness) armedAt(id model.TaskID, kind string, due time.Time) func() bool {
+	return func() bool {
+		all, err := h.st.ArmedTimers(h.t.Context())
+		if err != nil {
+			h.t.Fatal(err)
+		}
+		return slices.ContainsFunc(all, func(t store.Timer) bool {
+			return t.TaskID == id && t.Kind == kind && t.DueAt.Equal(due)
+		})
+	}
 }
 
 func TestQuotaStoreFaults(t *testing.T) {
