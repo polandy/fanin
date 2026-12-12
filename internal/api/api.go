@@ -143,6 +143,8 @@ type Config struct {
 	ForgeLimits func() []wire.ForgeLimit
 	// ModelLimits lists the model quotas that wait out a usage limit; nil lists none.
 	ModelLimits func() []wire.ModelLimit
+	// Queue answers each project's queue as the scheduler's picker orders it; nil answers 500 on GET /api/v1/queue (SCENARIOS CH-47).
+	Queue func() []model.ProjectQueue
 	// Drain is fanind's drain switch; nil never drains and POST /api/v1/drain answers 500 (SCENARIOS RP-20).
 	Drain *drain.State
 	// Reap asks the scheduler for a reaper pass; nil answers POST /api/v1/reap with 500 (SCENARIOS SW-16).
