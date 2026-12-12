@@ -21,7 +21,10 @@
 - A project's derived colour is `PALETTE[fnv1a32(name) % 8]` over the UTF-8 bytes of its name, with the palette
   `blue`, `amber`, `violet`, `teal`, `rose`, `green`, `orange`, `cyan` in that order. It depends only on the name,
   so it is the same on every start and in every view; `color` in `projects/<name>.yaml` overrides it.
-- Source: —. Test: `internal/palette/palette_test.go`, `internal/config/config_test.go`. Mark: CHANGES (new).
+- Derived colours do not collide while the palette suffices: configured colours count as taken, then projects in
+  name order get their hashed colour if free, else the next free one in palette order; with more projects than
+  colours the repeats are spread evenly. The result depends only on the set of projects and the config.
+- Source: —. Test: `internal/palette/palette_test.go`, `internal/config/config_test.go`, `cmd/fanind/projectinfo_test.go`. Mark: CHANGES (new).
 
 **UI-5**
 - A `color` override must be one of the eight palette names, lower case. Any other value, an empty one or another
