@@ -155,7 +155,7 @@ func TestClosedDatabaseIsAnError(t *testing.T) {
 		"Runs":       second(s.Runs(ctx, "t")),
 		"Events":     second(s.Events(ctx, "t")),
 		"Holds":      second(s.Holds(ctx, project)),
-		"MergeHold":  third(s.MergeHold(ctx, project, "t")),
+		"MergeHold":  third(s.MergeHold(ctx, project, "t", 0)),
 		"Timers":     second(s.ArmedTimers(ctx)),
 		"Questions":  second(s.OpenQuestions(ctx)),
 		"Question":   second(s.Question(ctx, "q")),

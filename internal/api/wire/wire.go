@@ -52,6 +52,12 @@ type WebhookResult struct {
 	Task string `json:"task,omitempty"`
 }
 
+// IntakeWarning is one thin-task finding: a stable code and a message that names the fix (SCENARIOS IN-14).
+type IntakeWarning struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
 // Task is one task of a project.
 type Task struct {
 	ID      string `json:"id"`
@@ -88,6 +94,8 @@ type Task struct {
 	Worker    string `json:"worker,omitempty"`
 	// AllowedPaths is the task's file scope; empty means none.
 	AllowedPaths []string `json:"allowed_paths,omitempty"`
+	// Warnings are the thin-task findings intake recorded for the task (SCENARIOS IN-14).
+	Warnings []IntakeWarning `json:"warnings,omitempty"`
 	// Branch and PR are the pushed branch and open PR the task continues; empty and 0 when it starts afresh.
 	Branch string `json:"branch,omitempty"`
 	PR     int    `json:"pr,omitempty"`
@@ -130,6 +138,8 @@ type GateVerdict struct {
 	PR      int    `json:"pr"`
 	Head    string `json:"head,omitempty"`
 	Summary string `json:"summary"`
+	// Reason is the gate reason of a red verdict, empty for an older one.
+	Reason string `json:"reason,omitempty"`
 	// Reviewer is the review context that passed, empty when the gate names none.
 	Reviewer string    `json:"reviewer,omitempty"`
 	At       time.Time `json:"at"`
@@ -228,11 +238,13 @@ type Question struct {
 
 // Hold is an active project hold.
 type Hold struct {
-	ID        string    `json:"id"`
-	Project   string    `json:"project"`
-	Kind      string    `json:"kind"`
-	Reason    string    `json:"reason"`
-	FixTask   string    `json:"fix_task"`
+	ID      string `json:"id"`
+	Project string `json:"project"`
+	Kind    string `json:"kind"`
+	Reason  string `json:"reason"`
+	FixTask string `json:"fix_task"`
+	// PR is the release PR a release hold waits for; 0 for the other kinds (SCENARIOS MG-31).
+	PR        int       `json:"pr,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 }
 

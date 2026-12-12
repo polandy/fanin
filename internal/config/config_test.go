@@ -260,12 +260,23 @@ func TestLoadMergePolicyMG12(t *testing.T) {
 	alpha, _ := cfg.Project(projAlpha)
 	beta, _ := cfg.Project("beta")
 	want := Merge{LockWait: Duration(time.Hour), LockLease: Duration(10 * time.Minute), Policy: MergePolicyGo,
-		RetryAttempts: 3, ConflictRuns: 2, AutoPaths: []string{"docs/", "**/*.md"}}
+		RetryAttempts: 3, ConflictRuns: 2, AutoPaths: []string{"docs/", "**/*.md"}, ReleaseFreeze: ReleaseFreezeOff}
 	if diff := cmp.Diff(want, alpha.Merge); diff != "" {
 		t.Errorf("alpha merge (-want +got):\n%s", diff)
 	}
 	if beta.Merge.Policy != MergePolicyAuto || len(beta.Merge.AutoPaths) != 0 {
 		t.Errorf("beta merge = %+v, want policy %s without auto_paths", beta.Merge, MergePolicyAuto)
+	}
+}
+
+// TestLoadReleaseFreezeMG31 covers SCENARIOS MG-31: merge.release_freeze defaults to off, a project sets auto.
+func TestLoadReleaseFreezeMG31(t *testing.T) {
+	cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "merge:\n  release_freeze: auto\n"}))
+	alpha, _ := cfg.Project(projAlpha)
+	beta, _ := cfg.Project("beta")
+	if alpha.Merge.ReleaseFreeze != ReleaseFreezeAuto || beta.Merge.ReleaseFreeze != ReleaseFreezeOff {
+		t.Errorf("release_freeze alpha %q beta %q, want %q and %q", alpha.Merge.ReleaseFreeze,
+			beta.Merge.ReleaseFreeze, ReleaseFreezeAuto, ReleaseFreezeOff)
 	}
 }
 
@@ -381,6 +392,8 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 			alpha, []string{"/merge/auto_paths/0", `"../x"`, ruleGlob}},
 		{"MG-13_release_branch_bad_glob", map[string]string{alpha: alphaYAML + "merge:\n  release_branches: [\"rel/[\"]\n"},
 			alpha, []string{"/merge/release_branches/0", ruleGlob}},
+		{"MG-31_unknown_release_freeze", map[string]string{alpha: alphaYAML + "merge:\n  release_freeze: always\n"},
+			alpha, []string{"/merge/release_freeze"}},
 		{"MG-12_auto_path_bad_glob", map[string]string{alpha: alphaYAML + "merge:\n  auto_paths: [\"docs/[\"]\n"},
 			alpha, []string{"/merge/auto_paths/0", ruleGlob}},
 		{"MG-6_merge_trailer_without_a_key", map[string]string{alpha: alphaYAML + "merge:\n  trailers: [\"no colon\"]\n"},

@@ -393,6 +393,7 @@ paths:
           $ref: '#/components/responses/Error500'
     post:
       summary: Add a task
+      description: 'The answer lists the thin-task findings in warnings and the task is queued anyway; under the project''s intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).'
       operationId: post_tasks
       x-fanin-auth: queue
       security:
@@ -1899,6 +1900,39 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/projects/{p}/holds/release:
+    post:
+      summary: Open a release hold
+      operationId: post_projects_p_holds_release
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      parameters:
+        - name: p
+          in: path
+          required: true
+          description: Project name.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReleaseHoldRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/projects/{p}/pause:
     post:
       summary: Pause a project
@@ -2629,6 +2663,9 @@ components:
         verify:
           $ref: '#/components/schemas/BoardVerify'
           description: 'Verify is the project verify summary; absent without verify_run.'
+        intake_warned:
+          type: integer
+          description: 'IntakeWarned counts the queued and backlog tasks that carry intake warnings (SCENARIOS IN-18).'
     VerifyResult:
       type: object
       description: >-
@@ -3023,6 +3060,17 @@ components:
           type: string
         reason:
           type: string
+    ReleaseHoldRequest:
+      type: object
+      description: >-
+        ReleaseHoldRequest is the body of POST /api/v1/projects/{p}/holds/release: the release PR every other merge
+        of the project waits for (SCENARIOS MG-31).
+      required: [pr]
+      properties:
+        pr:
+          type: integer
+        reason:
+          type: string
     CancelRequest:
       type: object
       description: >-
@@ -3255,6 +3303,9 @@ components:
           type: string
         summary:
           type: string
+        reason:
+          type: string
+          description: 'Reason is the gate reason of a red verdict, empty for an older one.'
         reviewer:
           type: string
           description: 'Reviewer is the review context that passed, empty when the gate names none.'
@@ -3301,9 +3352,21 @@ components:
           type: string
         fix_task:
           type: string
+        pr:
+          type: integer
         created_at:
           type: string
           format: date-time
+    IntakeWarning:
+      type: object
+      description: >-
+        IntakeWarning is one thin-task finding: a stable code and a message that names the fix (SCENARIOS IN-14).
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
     Host:
       type: object
       description: >-
@@ -4012,6 +4075,11 @@ components:
           items:
             type: string
           description: 'AllowedPaths is the task''s file scope; empty means none.'
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/IntakeWarning'
+          description: 'Warnings are the thin-task findings intake recorded for the task (SCENARIOS IN-14).'
         branch:
           type: string
           description: 'Branch and PR are the pushed branch and open PR the task continues; empty and 0 when it starts afresh.'

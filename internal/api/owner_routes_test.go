@@ -623,6 +623,34 @@ func TestCIHoldRoute(t *testing.T) {
 	})
 }
 
+// see SCENARIOS MG-31
+func TestReleaseHoldRoute(t *testing.T) {
+	ctx := context.Background()
+	e := newOwnerEnv(t)
+	t.Run("MG-31_opens_a_release_hold_on_the_PR", func(t *testing.T) {
+		ack, err := e.c.AddReleaseHold(ctx, projAlpha, 7, "release v1.2.0")
+		if err != nil || !strings.HasPrefix(ack.Detail, detailReleaseHold) {
+			t.Fatalf("AddReleaseHold = %+v %v, want a detail starting %q", ack, err, detailReleaseHold)
+		}
+		holds, err := e.st.AllHolds(ctx)
+		if err != nil || len(holds) != 1 || holds[0].Kind != model.HoldRelease || holds[0].PR != 7 {
+			t.Errorf("holds = %+v %v, want one release hold on PR 7", holds, err)
+		}
+	})
+	t.Run("MG-31_a_second_hold_on_the_same_PR_is_a_bad_request", func(t *testing.T) {
+		_, err := e.c.AddReleaseHold(ctx, projAlpha, 7, "")
+		wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
+	})
+	t.Run("MG-31_no_PR_is_a_bad_request", func(t *testing.T) {
+		_, err := e.c.AddReleaseHold(ctx, projAlpha, 0, "")
+		wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
+	})
+	t.Run("MG-31_unknown_project_is_not_found", func(t *testing.T) {
+		_, err := e.c.AddReleaseHold(ctx, "nope", 8, "")
+		wantAPIError(t, err, http.StatusNotFound, wire.CodeNotFound)
+	})
+}
+
 func TestHoldFixRoute(t *testing.T) {
 	ctx := context.Background()
 	e := newOwnerEnv(t)

@@ -177,6 +177,37 @@ func (s *Service) AddCIHold(ctx context.Context, project string, fix model.TaskI
 	return id, nil
 }
 
+// AddReleaseHold opens a release hold on project: every merge of the project but PR pr's waits until pr is merged
+// or closed or the hold is lifted; workers keep running. A project holds one release hold per PR (see SCENARIOS MG-31).
+func (s *Service) AddReleaseHold(ctx context.Context, project string, pr int, reason string) (string, error) {
+	if pr <= 0 {
+		return "", fmt.Errorf("owner: add release hold on project %q: %w: PR %d; name the release PR with --pr <n>",
+			project, ErrBadReleasePR, pr)
+	}
+	var id string
+	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		holds, err := tx.Holds(ctx, project)
+		if err != nil {
+			return err
+		}
+		for _, h := range holds {
+			if h.Kind == model.HoldRelease && h.PR == pr {
+				return fmt.Errorf("%w: release hold %s already waits for #%d; lift it with fanin hold lift %s",
+					ErrBadReleasePR, h.ID, pr, h.ID)
+			}
+		}
+		if id, err = tx.SetHold(ctx, model.Hold{Project: project, Kind: model.HoldRelease, Reason: reason,
+			PR: pr}); err != nil {
+			return err
+		}
+		return intervene(ctx, tx, project, "", model.InterventionHoldAdd)
+	})
+	if err != nil {
+		return "", fmt.Errorf("owner: add release hold on project %q: %w", project, err)
+	}
+	return id, nil
+}
+
 // SetCIHoldFix points the active ci hold id at fix, an existing unfinished task of the hold's project, instead of
 // the fix task it has; another ci hold of the project must not already name fix (see SCENARIOS MG-8).
 func (s *Service) SetCIHoldFix(ctx context.Context, id string, fix model.TaskID) error {

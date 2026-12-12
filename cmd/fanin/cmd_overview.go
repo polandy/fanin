@@ -96,10 +96,16 @@ func renderBoard(b wire.BoardProject) string {
 		if h.FixTask != "" {
 			line += " (fix " + h.FixTask + ")"
 		}
+		if h.PR > 0 {
+			line += fmt.Sprintf(" (waits for #%d)", h.PR)
+		}
 		holds = append(holds, line+"; lift with: fanin hold lift "+h.ID)
 	}
 	section("holds", len(b.Holds), holds)
 	section("decisions", len(b.Decisions), taskLines(b.Decisions))
+	if b.IntakeWarned > 0 {
+		fmt.Fprintf(&sb, "%sintake warnings (%d): queued tasks with thin text; see the task view\n", overviewIndent, b.IntakeWarned)
+	}
 	if len(b.Backlog) > 0 {
 		ideas := slices.Clone(b.Backlog)
 		for i := range ideas {

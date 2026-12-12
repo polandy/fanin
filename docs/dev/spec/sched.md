@@ -873,6 +873,21 @@ An unreadable base CI is never a verdict. Before a merge it goes to the owner as
 unreadable: <cause>`; on the timer it is logged and the owner gets one note per hold until a read succeeds again.
 Without `Deps.BaseCI` nothing is read, the timer only re-arms and no hold is lifted but by its fix or by hand.
 
+### Release hold (MG-31)
+
+A `release` hold (`model.HoldRelease`) carries the release PR in `holds.pr` (migration 0074). `model.Hold.StopsMerge`
+is the one merge rule of every hold kind: a ci hold spares its fix task, a release hold the task whose PR is its PR;
+`Store.MergeHold` takes the task's PR for it, and the snapshot's PR classes and `why` use the same rule. A release
+hold never stops a fresh worker (`DispatchHold` ignores it), so nothing is parked and no run starts again.
+
+It opens by hand through `Owner.AddReleaseHold` (`POST /api/v1/projects/{p}/holds/release`, `fanin hold add
+release`), one per PR, or in `ownerGo` (`freezeOnGo`) when `merge.release_freeze` is `auto` and the go is for a
+release PR (`IsReleaseBranch` or the milestone release role). Its hold_set arms one project timer
+`TimerReleaseHold`; every `ReleaseHoldRecheck` it reads each release PR through `Deps.PRs` off the loop and lifts a
+hold whose PR is `MERGED` or `CLOSED`. A failed read is logged (`ReleaseUnreadLog`) and keeps the hold; the timer
+disarms once no release hold stands. A fanind merge lifts the hold of its PR at once (`laneMerged`,
+`releaseMerged`). Every lift goes through hold_lifted, so `retryHeld` restarts the held merges with a re-gate.
+
 ## Clashes (CH-30 to CH-37, CH-45)
 
 Parallel tasks of one project must not add the same path or the same number of a numbered series (`clash_series`,
@@ -895,6 +910,18 @@ counts), the files of `origin/<base>`, and posts `fanin/clash`.
   worker is told as above (also when the event exists) and the standing go merges the next green head. Otherwise the
   status is posted as success.
 
+### Gapless series (CH-45)
+
+A series in `clash_gapless` (default `migrations/(\d{4})_`) is numbered in PR-open order, so the later PR of a clash
+does not take "the next free number": an earlier open PR still holds the number before it, and the store refuses a
+gap. `clashNote.wait` lists the earlier open PRs that add to the series (`clash.Blockers`). `clashTell` then appends
+the `clash_detected` event and one `merge_held` event (`ClashWaitDetail`) and sends no note, so the task parks with a
+reason and without an owner question; `clashBackstop` still posts `fanin/clash` failure. On `merged`,
+`task_cancelled` and a task that failed, `clashResumeScan` reads the waiting tasks (`clashWaiting`: the last
+`merge_held` of the task is a clash wait with no `clash_detected` `ClashResumedDetail` after it). A task with no earlier
+open PR left in its series gets that event and, when its number is not main's next free one, the note
+`merge main and renumber to <n>` through the CH-35 and CH-36 delivery.
+
 ## Resume and release (OA-11, OA-12)
 
 The owner's `ResumeTask` queues a `paused`, `needs_owner` or `failed` task again and logs `task_resumed`; its `RunID` names
@@ -908,18 +935,6 @@ of its runs, so the next spent budget pauses it again.
 
 `ReleaseTask` drops a queued task's `after` waits on `failed` or `canceled` tasks; `Store.Ready` then lets it
 through once its other waits are done.
-
-### Gapless series (CH-45)
-
-A series in `clash_gapless` (default `migrations/(\d{4})_`) is numbered in PR-open order, so the later PR of a clash
-does not take "the next free number": an earlier open PR still holds the number before it, and the store refuses a
-gap. `clashNote.wait` lists the earlier open PRs that add to the series (`clash.Blockers`). `clashTell` then appends
-the `clash_detected` event and one `merge_held` event (`ClashWaitDetail`) and sends no note, so the task parks with a
-reason and without an owner question; `clashBackstop` still posts `fanin/clash` failure. On `merged`,
-`task_cancelled` and a task that failed, `clashResumeScan` reads the waiting tasks (`clashWaiting`: the last
-`merge_held` of the task is a clash wait with no `clash_detected` `ClashResumedDetail` after it). A task with no earlier
-open PR left in its series gets that event and, when its number is not main's next free one, the note
-`merge main and renumber to <n>` through the CH-35 and CH-36 delivery.
 
 ## Stuck tasks (OA-13, OA-14, OA-16 to OA-18)
 

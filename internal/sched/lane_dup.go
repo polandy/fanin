@@ -107,9 +107,13 @@ func (s *Scheduler) laneCancelled(ctx context.Context, p config.Project, id mode
 	return s.fixCancelled(ctx, p, id)
 }
 
-// laneMerged cancels the duplicates of a merged task, then resumes the tasks waiting on its fix.
+// laneMerged cancels the duplicates of a merged task, lifts the release hold of its PR, then resumes the tasks
+// waiting on its fix.
 func (s *Scheduler) laneMerged(ctx context.Context, p config.Project, ev model.Event) error {
 	if err := s.settleDuplicates(ctx, p, ev.TaskID, true); err != nil {
+		return err
+	}
+	if err := s.releaseMerged(ctx, p, ev.TaskID); err != nil {
 		return err
 	}
 	s.clashResumeScan(ctx, p)

@@ -107,6 +107,18 @@ func attentionOf(t wire.Task, snap *wire.Snapshot, byID map[string]wire.Task) *w
 
 // gateRedKind is the attention kind and reason of a red verdict: a conflict, an open review, failed checks, else a plain red gate.
 func gateRedKind(g *wire.GateVerdict) (kind, reason string) {
+	if g.Reason != "" {
+		switch model.GateReason(g.Reason) {
+		case model.ReasonConflict:
+			return wire.AttentionConflict, reasonConflict
+		case model.ReasonReviewNotReady:
+			return wire.AttentionReviewOpen, reasonReviewOpen
+		case model.ReasonCIRed:
+			return wire.AttentionCIRed, reasonCIRed
+		}
+		return wire.AttentionGateRed, reasonGateRed
+	}
+	// A verdict recorded before it carried a reason is read by its summary.
 	switch {
 	case strings.Contains(g.Summary, summaryConflicting):
 		return wire.AttentionConflict, reasonConflict

@@ -95,6 +95,7 @@ fanin decision overturn d1 --text "use a table"  # correct it: sent to the runni
 fanin hold lift h1             # lift a hold after the cause is fixed
 fanin hold add ci --project alpha --fix t5 --reason "CI job timeout"  # main is red, no ci hold: t5 fixes it
 fanin hold fix h1 t7           # the ci hold h1 waits for t7's merge, an existing task, instead of its fix task
+fanin hold add release --project alpha --pr 88 --reason "v1.4.0"  # freeze alpha's merges until release PR #88 ends
 fanin stats rebuild            # re-derive the metrics facts from the event log and the ledger; prints the counts
 fanin stats report             # weekly report from the stats API: metrics against targets and the previous window; --range, --project
 fanin stats after-windows      # overlap windows of after-edges, from the event log; --project P, --since 14d
@@ -405,6 +406,15 @@ head. If the base cannot be read, you get one note per project until a read work
 While a ci hold stands, only its fix task and expedited fix-lane tasks (`fanin task expedite`) start; the expedited
 ones still need a free `fix_lane_slots` slot, and only the fix task merges before the hold lifts. A fix lane task
 that was not expedited (e.g. `task add --fix-for`) waits for the lift.
+
+A `release` hold freezes a project for its release PR (MG-31). On a busy project every merge to main regenerates the
+release-please PR, so its CI never finishes on a stable head. `fanin hold add release --project <p> --pr <n>
+[--reason TEXT]` holds every merge of the project except PR `#<n>` itself; workers keep running and finished PRs wait
+in `gating`. `fanin status` and `fanin overview` show it as `release hold … (waits for #<n>)`. Give the go on the
+release PR as usual; once it is merged, or closed unmerged, the hold lifts itself (fanind reads the PR every 2
+minutes and lifts at once when it merged the PR itself) and the held merges start again with a re-gate.
+`fanin hold lift <id>` ends it early. With `merge.release_freeze: auto` your go on a release PR opens the hold by
+itself. A PR that cannot be read keeps the hold.
 
 A `stop` hold `broken gate #<n>: …` comes from a gate that cannot reach a verdict: fanin's review of the PR failed
 on every attempt, or a required status check nobody posts (for example a branch protection that requires a context
@@ -857,6 +867,16 @@ force or a lease push without a refspec names the command to run instead (`git p
 which the worker prompt also states. The settings also deny
 pushes to `main`/`master`, `gh pr merge` and edits to changelogs, lockfiles and the release-please manifest. A new
 session is told its branch, base and open PR.
+
+## Thin task warnings
+
+`fanin task add`, `fanin task import` and the API check each new owner task: no `allowed_paths`, a text shorter than
+`intake.min_text_chars` (default 600), no line naming the tests, no line naming the docs to update and no
+`Recommended model` line. Each finding is a warning: the CLI prints it on stderr, the API returns the list as
+`warnings`, the task is queued anyway and keeps the list, which the web task view shows and `fanin overview` counts
+as `intake warnings (n)`. A project with `intake.strict: true` refuses the task with the list instead. A `--fix-for`
+task follows the same rules; analyses, plans, webhooks, cron and release tasks are not checked. See
+[configuration](configuration.md).
 
 ## Metrics, overview and doctor
 
