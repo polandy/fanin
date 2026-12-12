@@ -201,6 +201,8 @@ These scenarios cover how owner answers reach workers and what the owner session
   400 and a message naming the fix; nothing is sent or recorded.
   The text is typed into the dialog's text field and submitted, never sent as a prompt: the worker is still
   blocked in the dialog. A refused text records nothing and the question stays open.
+  `fanin answer` takes its flags before or after the positional answer (`answer t 2 --text "..."` equals
+  `answer t --text "..." 2`); an unknown `--flag` is a usage error, never part of the answer text.
 - Source: owner addition 2026-11-30. Test: `internal/owner/text_test.go`, `internal/sched/owner_test.go`,
   `internal/runtime/herdr/agent_test.go`, `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`.
   Mark: CHANGES.
