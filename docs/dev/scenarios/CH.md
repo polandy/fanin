@@ -379,3 +379,15 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   series outside `clash_gapless` keeps CH-32: the later PR renumbers at once to the next free number.
 - Source: owner task fanin-826 (fanin-536 / PR #527 renumbered past PR #519 to a number the store refuses).
   Test: `internal/sched/clash_test.go`. Mark: CHANGES (new).
+
+**CH-46**
+- Given: a project with queued tasks: ready ones of different priority, rank, fix-lane order and overlap with an active
+  PR, a task that waits on an `after`, and a project that is paused or has all slots busy.
+- Then: `GET /api/v1/queue` lists per project the ready tasks in the order `nextTask` tries them (one function,
+  `sortPickOrder`, serves both) with a 1-based `position` and `overlap`, then the tasks that wait on an `after` with
+  position 0. Each task that cannot start carries `wait`: the kind (`predecessor` with `blocked_by`, `slots_busy`,
+  `project_paused`, `owner_question`, `active_pr`, `hold`, ...), the class and the lines. The scheduler publishes
+  the view after each dispatch pass, so it never reads the store or forge itself. A project the scheduler has not
+  published yet lists no entries; without a scheduler the route answers 500.
+- Source: owner task fanin-803 (queue view 1/7, 2026-12-09). Test: `internal/sched/queue_view_test.go`,
+  `internal/api/queue_route_test.go`. Mark: CHANGES (new).

@@ -161,8 +161,9 @@ type Deps struct {
 
 // Scheduler is the reactor of store events, runtime events and due timers. Only Run's goroutine touches it.
 type Scheduler struct {
-	d        Deps
-	projects []config.Project
+	d         Deps
+	projects  []config.Project
+	queueView queueBoard
 	// cursor is the lowest of cursors: each project's last applied store event (SCENARIOS FP-10).
 	cursor       int64
 	cursors      map[string]int64
@@ -183,10 +184,8 @@ type Scheduler struct {
 	// stopped are the projects a consumed pause holds until they are resumed.
 	stopped                map[string]bool
 	retryAt, deferredSince time.Time
-	// reconcileAt is when the next reconciliation pass runs; zero runs it at the first step (SCENARIOS WD-8).
-	reconcileAt time.Time
-	// retentionAt is when the next telemetry retention pass runs; zero runs it at the first step (SCENARIOS OB-17).
-	retentionAt time.Time
+	// reconcileAt and retentionAt are when the next reconciliation (WD-8) and telemetry retention (OB-17) pass run; zero runs it at the first step.
+	reconcileAt, retentionAt time.Time
 	// gates is the gate episode of each gating analysis task; busy marks a turn in flight.
 	gates map[model.TaskID]gate.State
 	// headReads counts the failed reads of each task's reported PR head (SCENARIOS GH-28).
