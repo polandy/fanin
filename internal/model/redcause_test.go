@@ -57,7 +57,7 @@ func TestRC1ClassifyRed(t *testing.T) {
 		{"no reason, review text", "", nil, "RED: review not ready: missing docs", model.RedReview},
 		{"no reason, nothing", "", nil, "RED", model.RedOther},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run("RC-1_"+tc.name, func(t *testing.T) {
 			if got := model.ClassifyRed(tc.reason, tc.checks, tc.text); got != tc.want {
 				t.Errorf("ClassifyRed(%q, %q, %q) = %q, want %q", tc.reason, tc.checks, tc.text, got, tc.want)
 			}
@@ -96,7 +96,7 @@ func TestRC1RedCauseOf(t *testing.T) {
 			Attrs: model.Attrs{model.AttrVerdict: string(model.VerdictRed), model.AttrReason: string(model.ReasonConflict)}}, model.RedConflict, true},
 		{"other event", model.Event{Type: model.EventWorkerNudged, Detail: "nudge-fix"}, "", false},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run("RC-1_"+tc.name, func(t *testing.T) {
 			got, ok := model.RedCauseOf(tc.ev)
 			if got != tc.want || ok != tc.wantOK {
 				t.Errorf("RedCauseOf = %q, %v; want %q, %v", got, ok, tc.want, tc.wantOK)
