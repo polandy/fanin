@@ -131,6 +131,7 @@
             "auto_paths": {"description": "under policy go, a PR whose changed files all match these globs merges without the go (MG-12)", "type": "array", "items": {"type": "string"}},
             "trailers": {"description": "Key: Value lines that end every squash commit body (MG-6)", "type": "array", "items": {"type": "string", "pattern": "^[A-Za-z0-9-]+: \\S.*$"}},
             "release_branches": {"description": "head-branch globs of release PRs besides release-please--branches--*; they wait for the owner's go (MG-13)", "type": "array", "items": {"type": "string"}},
+            "release_freeze": {"description": "auto opens a release hold on the owner's go for a release PR: every other merge of the project waits until that PR is merged or closed (MG-31)", "enum": ["off", "auto"], "default": "off"},
             "head_only_checks": {"description": "checks that judge only the head commit; a base red on these alone holds no merge and opens no ci hold (MG-8)", "type": "array", "items": {"type": "string"}}
           }
         },

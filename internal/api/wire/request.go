@@ -82,6 +82,13 @@ type DeployDrainRequest struct {
 	For string `json:"for"`
 }
 
+// ReleaseHoldRequest is the body of POST /api/v1/projects/{p}/holds/release: the release PR every other merge of
+// the project waits for (SCENARIOS MG-31).
+type ReleaseHoldRequest struct {
+	PR     int    `json:"pr"`
+	Reason string `json:"reason,omitempty"`
+}
+
 // CIHoldRequest is the body of POST /api/v1/projects/{p}/holds/ci: the queued task that fixes a red base (SCENARIOS MG-8).
 type CIHoldRequest struct {
 	Fix    string `json:"fix"`

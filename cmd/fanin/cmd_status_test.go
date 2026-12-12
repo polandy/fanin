@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -163,6 +164,22 @@ func TestStatus(t *testing.T) {
 		}
 		if diff := cmp.Diff(want, lines); diff != "" {
 			t.Errorf("status (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("MG-31_a_release_hold_names_the_PR_it_waits_for", func(t *testing.T) {
+		st, _, url := startDaemon(t)
+		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.SetHold(ctx, model.Hold{ID: "h3", Project: projAlpha, Kind: model.HoldRelease,
+				Reason: "release v1.2.0", PR: 7})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		code, lines, errOut := statusRun(t, url)
+		want := "open: release hold (waits for #7) (release v1.2.0)"
+		if code != cli.ExitOK || !slices.ContainsFunc(lines, func(l string) bool { return strings.HasSuffix(l, want) }) {
+			t.Errorf("status = %d %q %s, want a line ending %q", code, lines, errOut, want)
 		}
 	})
 

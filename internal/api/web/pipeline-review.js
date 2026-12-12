@@ -188,6 +188,7 @@ function reviewNow(it) {
       el('p', { class: 'warn-text' }, el('b', {}, h.kind + ' hold: '), h.reason),
       h.fix_task ? el('p', {}, 'Fix task: ', el('a', { href: '#task/' + encodeURIComponent(h.fix_task) }, h.fix_task),
         t ? ' · ' + t.state + ' · ' + ageText(t.created_at) + ' old' : ' · not in the snapshot', '.') : null,
+      h.pr ? el('p', {}, 'Waits for release PR #' + h.pr + ' to merge or close.') : null,
       held.length ? el('p', {}, 'Held: ' + held.map((x) => (x.pr ? 'PR #' + x.pr : x.id)).join(', ') + '.') : null,
       el('div', { class: 'acts' }, actionLift(h)));
   }
