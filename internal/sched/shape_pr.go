@@ -317,7 +317,7 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 	}
 	var logTail logReader
 	if (name == prompt.NudgeFix || slices.Contains(res.Also, gate.CauseCI)) && s.d.FailLog != nil {
-		logTail = func(ctx context.Context) string { return s.failLog(ctx, p, run, pr) }
+		logTail = func(ctx context.Context) failText { return s.failLog(ctx, p, run, pr) }
 	}
 	v := prompt.Vars{Hint: why, Review: s.alsoReview(ctx, p, run, pr, res)}
 	return s.nudgeRed(ctx, p, cur, name, v, logTail, func(b *model.Budget) { b.FixRounds++ })

@@ -56,6 +56,7 @@
     "/settings/budgets/rollover_pct": "default",
     "/settings/fallback": "projects/alpha.yaml:5",
     "/settings/fix_lane_slots": "default",
+    "/settings/fix_lint_lines": "default",
     "/settings/forge": "projects/alpha.yaml:3",
     "/settings/formal_verify/timeout": "default",
     "/settings/gate/gitea/max_polls": "default",
@@ -128,6 +129,7 @@
     },
     "fallback": "opencode",
     "fix_lane_slots": 2,
+    "fix_lint_lines": 60,
     "forge": "github",
     "formal_verify": {
       "timeout": "20m0s"
