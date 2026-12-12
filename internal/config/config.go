@@ -281,6 +281,8 @@ type Project struct {
 	Roles Roles `yaml:"roles,omitempty"`
 	// ModelRules choose the worker model per task by fixed rules (MC-1).
 	ModelRules ModelRules `yaml:"model_rules,omitempty"`
+	// Lessons is the checklist of recent red causes in the worker prompt and the fix nudge (RC-2).
+	Lessons Lessons `yaml:"lessons"`
 	// Instructions and InstructionsFile are the standing rules of every worker prompt; at most one is set (WI-1).
 	Instructions     string `yaml:"instructions,omitempty"`
 	InstructionsFile string `yaml:"instructions_file,omitempty"`

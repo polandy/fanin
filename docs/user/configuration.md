@@ -509,6 +509,9 @@ Settings, in a project file or under `defaults`:
 | `scope_auto_widen` | bool | `true` | a PR that changes a file outside the task's `allowed_paths`: fanind adds the files itself, records `scope_widened` by `fanind` and one decision for your review, and re-posts `fanin/scope`; it asks you instead when a path is a glob, matches `quality.guard_paths` or a forge workflow directory, sits in another open task's `allowed_paths`, or the task would pass 10 such files or 20 entries |
 | `auto_answer` | bool | `true` | fanind answers a routine stuck question (resume, retry gate) with its own recommendation once `auto_answer_grace` has passed, and logs `auto-answered <task>: <option>`; never a cancel, release, mark done, failed task, high-priority task or one labelled `release`, `high-impact`, `secrets`, `deletion` or `deploy`; at most twice per task |
 | `auto_answer_grace` | duration | `5m` | how long a routine stuck question waits for you before fanind answers it |
+| `lessons.window` | duration | `168h` | how far back fanind counts the project's red gate verdicts for the checklist of recent red causes it gives every new PR worker and every fix nudge |
+| `lessons.max` | 0–8 | `5` | most causes that checklist names, most frequent first; `0` turns it off. Infra reds (cancelled runs, rate limits, runner or network failures) are counted in `fanin stats` but never named |
+| `lessons.lines.<cause>` | one line, ≤ 200 characters | shipped rule | your own rule for one cause, in place of the shipped line; causes: `lint`, `test`, `coverage`, `scope`, `commit-order`, `screenshots`, `e2e`, `conflict`, `review`, `verify`. Example: `lessons: {lines: {lint: "Run make lint-fix before every commit, because our linter is strict."}}` |
 | `worker_max_wall` | duration | `90m` | a run this long past its start hands over to a fresh run, even while it works; once `budgets.max_runs_per_task` runs are used, the task pauses |
 | `budgets.fix_rounds_per_run` | integer ≥ 0 | `2` | fix rounds one run may take; one more rolls over to a fresh run. A nudge that names several reasons (failed checks, a review not ready, a conflict) is one round |
 | `budgets.rollover_pct` | 1–100 | `75` | context use that rolls over to a fresh run |
@@ -689,7 +692,7 @@ config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model
 
 | When | Keys |
 |---|---|
-| at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `budgets`, `merge`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `scope_auto_widen`, `gate`, `quality`, `permissions`, `color` |
+| at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `budgets`, `merge`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `scope_auto_widen`, `lessons`, `gate`, `quality`, `permissions`, `color` |
 | for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_run`, `explore`), `todo_file`, `worktree_dir`, `instructions` |
 | after a restart only | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `drain_timeout`, `api`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml` (except that a `token_file` is read again at each reload), `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
 

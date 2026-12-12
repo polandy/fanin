@@ -103,6 +103,21 @@
             "retry": {"description": "a hook a fanind restart cut off runs once more with FANIN_HOOK_ATTEMPT=2 and the same FANIN_HOOK_RUN_ID; set false for a hook that is not safe to run twice (RP-26)", "type": "boolean", "default": true}
           }
         },
+        "lessons": {
+          "description": "the checklist of recent red causes in the worker prompt and the fix nudge (RC-2)",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "window": {"description": "how far back the red gate verdicts are counted", "$ref": "#/$defs/duration", "default": "168h"},
+            "max": {"description": "the most causes the checklist names; 0 turns it off", "type": "integer", "minimum": 0, "maximum": 8, "default": 5},
+            "lines": {
+              "description": "the project's own one-line rule per cause, in place of the shipped one (RC-3)",
+              "type": "object",
+              "propertyNames": {"enum": ["lint", "test", "coverage", "scope", "commit-order", "screenshots", "e2e", "conflict", "review", "verify"]},
+              "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[^\\n\\r]+$"}
+            }
+          }
+        },
         "verify_timeout": {"description": "a fanin_verify step past this is killed and counts as timed out; a heavy step waits at most this long for the host lease (AW-18, AW-19)", "$ref": "#/$defs/duration", "default": "15m"},
         "push_verify_timeout": {"description": "the push guard hook runs the verify steps before a worker's git push and is killed past this; set it above the whole suite (GD-1)", "$ref": "#/$defs/duration", "default": "45m"},
         "permissions": {

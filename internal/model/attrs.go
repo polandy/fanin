@@ -20,6 +20,8 @@ type Attrs map[string]string
 const (
 	// AttrVerdict is the verdict of a gate_verdict (green or red) or a review_result.
 	AttrVerdict = "verdict"
+	// AttrRedCause is the RedCause of a red gate_verdict (SCENARIOS RC-1).
+	AttrRedCause = "red_cause"
 	// AttrReason is the reason of a red gate_verdict, a stall, a rollover or a task_state paused at its run limit.
 	AttrReason = "reason"
 	// AttrRound is the review round of a review_result, counted from 1.
@@ -289,7 +291,8 @@ var (
 // attrSchema lists the attrs keys of every event type that carries any.
 var attrSchema = map[EventType]map[string]attrSpec{
 	EventGateVerdict: {AttrVerdict: verdictSpec, AttrReason: valueSet(AllGateReasons),
-		AttrReady: {values: []string{AttrTrue}}, AttrPR: {integer: true}, AttrSummary: {}},
+		AttrReady: {values: []string{AttrTrue}}, AttrPR: {integer: true}, AttrSummary: {},
+		AttrRedCause: valueSet(AllRedCauses)},
 	EventHoldSet:      holdSpec,
 	EventHoldLifted:   holdSpec,
 	EventProgress:     {AttrVerifyStep: {}, AttrVerifyOutcome: {}},

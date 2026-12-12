@@ -98,6 +98,8 @@ type Vars struct {
 	Handover string
 	// Mirror, when set, is the project's quality.mirror for {{MIRROR}}: the worker prompt names it instead of guessing the CI mirror (QL-4).
 	Mirror string
+	// Lessons, when set, are the project's recent red causes, appended after PRRules as one capped section (RC-5).
+	Lessons []Lesson
 	// NonRoutine is the text for {{NON_ROUTINE}}: the question classes a worker asks the owner; a template that uses it needs it set.
 	NonRoutine string
 }
@@ -168,6 +170,13 @@ func expand(fsys fs.FS, name Name, p string, v Vars) (string, error) {
 	}
 	if v.PRRules != "" {
 		out += "\n" + PRRulesHeading + "\n" + strings.TrimRight(v.PRRules, "\n") + "\n"
+	}
+	if len(v.Lessons) > 0 {
+		heading := LessonsHeading
+		if name == NudgeFix {
+			heading = LessonsHeadingFix
+		}
+		out += lessonsSection(heading, v.Lessons)
 	}
 	if v.Review != "" {
 		out += "\n" + ReviewHeading + "\n" + strings.TrimRight(v.Review, "\n") + "\n"

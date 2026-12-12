@@ -94,7 +94,7 @@ func (s *Scheduler) launchHandedOver(ctx context.Context, p config.Project, task
 		log.InfoContext(ctx, "sched: handover dropped; the task moved on", "run", last.ID, "state", last.State)
 		return
 	}
-	spec, _, err := s.spec(p, task, next.Hint, "", ho.Markdown())
+	spec, _, err := s.spec(ctx, p, task, next.Hint, "", ho.Markdown())
 	if err != nil {
 		s.spawnFailed(ctx, p, next, err)
 		return

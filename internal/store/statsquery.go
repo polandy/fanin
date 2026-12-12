@@ -56,6 +56,9 @@ func (s *Store) StatsData(ctx context.Context, from, to time.Time) (model.Data, 
 	if d.Arbiter, err = scanAll(rows, scanArbiterRow); err != nil {
 		return model.Data{}, fmt.Errorf("store: read the arbiter questions: %w", err)
 	}
+	if d.RedCauses, err = s.RedCauses(ctx, "", from, to); err != nil {
+		return model.Data{}, err
+	}
 	if d.Slots, err = s.SlotHourly(ctx, from, to); err != nil {
 		return model.Data{}, err
 	}
