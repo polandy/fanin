@@ -319,6 +319,9 @@ func TestRunFailures(t *testing.T) {
 		{"tail of missing run", func(ctx context.Context, tx *Tx) error {
 			return tx.SetRunTail(ctx, "nope", "tail")
 		}, ErrNotFound},
+		{"PR of missing task", func(ctx context.Context, tx *Tx) error {
+			return tx.SetTaskPR(ctx, "nope", 7)
+		}, ErrNotFound},
 		{"branch of missing run", func(ctx context.Context, tx *Tx) error {
 			return tx.SetRunBranch(ctx, "nope", "feat/x")
 		}, ErrNotFound},
