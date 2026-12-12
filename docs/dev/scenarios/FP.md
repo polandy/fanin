@@ -5,28 +5,28 @@ These scenarios cover herdr, gh and ssh errors and the scripts' strictness.
 **FP-1**
 - Loop lock: a second loop for the same project/lane dies "already running".
 - A killed loop frees its lock at once; children never inherit fds 8/9.
-- Source: `loop.sh:88-89`, `lib.sh drop_locks`. Test: `loop.sh#13,#40`, `lock-held.sh`. Mark: CHANGES (C-LOCK).
+- Source: `loop.sh:88-89`, `lib.sh drop_locks`. Test: `internal/store/lock_test.go`. Mark: CHANGES (C-LOCK).
 
 **FP-2**
 - The stop file ends the loop `stopped on request` before the next worker, and is consumed.
 - A consumed pause keeps the project stopped across a daemon restart until `resume`.
-- Source: `loop.sh:414`. Test: `loop.sh#14`. Mark: CHANGES (`fanin pause`).
+- Source: `loop.sh:414`. Test: `cmd/fanin/cmd_owner_test.go`, `internal/api/owner_routes_test.go`, `internal/owner/commands_test.go`, `internal/store/pause_test.go`. Mark: CHANGES (`fanin pause`).
 
 **FP-3**
 - `ISSUE #n` from an analysis: close the pane and end `done: analysis needs-owner <url>`.
 - `NOTHING`: close the pane and end `idle`.
 - `BLOCKED`: notify and end `blocked`, keeping the pane.
-- Source: `loop.sh:529-560`. Test: `loop.sh` (analysis cases). Mark: CHANGES (C-REPORT).
+- Source: `loop.sh:529-560`. Test: `cmd/fanind/analysis_integration_test.go`, `internal/report/report_test.go`, `internal/sched/analysis_test.go`, `internal/sched/owner_test.go`, `internal/sched/shape_pr_test.go`. Mark: CHANGES (C-REPORT).
 
 **FP-4**
 - Remote repos run through `ssh -o BatchMode=yes … bash -s` with the lock fds closed. A Git LFS repo without
   git-lfs runs in its `nix develop` shell.
-- Source: `lib.sh in_repo, lfs_shell`. Test: `remote.sh#5`, `oc-pr.sh#5`, `review.sh#4`. Mark: CHANGES.
+- Source: `lib.sh in_repo, lfs_shell`. Test: —. Mark: CHANGES.
   The worker host becomes a result watcher; the host runner owns remote git.
 
 **FP-5**
 - `ORCH_DEBUG=1` names every failing command and does not stop the script.
-- Source: `lib.sh`. Test: `lib-helpers.sh#7`. Mark: CHANGES (Go: wrapped errors with `%w` plus structured logs).
+- Source: `lib.sh`. Test: `internal/sched/logids_test.go`. Mark: CHANGES (Go: wrapped errors with `%w` plus structured logs).
 
 **FP-6**
 - Every herdr, gh and MCP read that fails ends in a named error, never a default verdict:
@@ -40,7 +40,7 @@ These scenarios cover herdr, gh and ssh errors and the scripts' strictness.
 **FP-7**
 - Closing finished agents, then empty tabs and workspaces, never touches a tab where another pane, agent or owner
   session runs.
-- Source: `CLAUDE.md`, `overview.sh --close-done`. Test: `overview.sh#5`. Mark: PARITY (the adapter closes the run
+- Source: `CLAUDE.md`, `overview.sh --close-done`. Test: `internal/runtime/hc/input_test.go`, `internal/runtime/herdr/agent_test.go`. Mark: PARITY (the adapter closes the run
   pane on a terminal state, ADDENDUM §2.10.1-1).
 
 **FP-8**

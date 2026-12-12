@@ -12,7 +12,7 @@ import (
 const root = "../.."
 
 var (
-	testField = regexp.MustCompile(`(?s)Test: (.*?)\. Mark:`)
+	testField = regexp.MustCompile(`(?s)Test: (.*?)\.\s+Mark:`)
 	bashTest  = regexp.MustCompile("`[A-Za-z0-9_-]+\\.sh(#[^`]*)?`")
 )
 
@@ -32,6 +32,7 @@ func openCount(t *testing.T) int {
 	return n
 }
 
+// TestQL23BaselineHoldsOpenCount: see SCENARIOS QL-23.
 func TestQL23BaselineHoldsOpenCount(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join(root, "quality/baseline.json"))
 	if err != nil {
@@ -54,6 +55,7 @@ func TestQL23BaselineHoldsOpenCount(t *testing.T) {
 	}
 }
 
+// TestQL23MeasureReportsOpenCount: see SCENARIOS QL-23.
 func TestQL23MeasureReportsOpenCount(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join(root, "scripts/ratchet-measure.sh"))
 	if err != nil {
@@ -64,6 +66,7 @@ func TestQL23MeasureReportsOpenCount(t *testing.T) {
 	}
 }
 
+// TestQL24NoBashTestInTestFields: see SCENARIOS QL-24.
 func TestQL24NoBashTestInTestFields(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join(root, "docs/dev/scenarios/*.md"))
 	if err != nil || len(files) == 0 {
@@ -82,6 +85,7 @@ func TestQL24NoBashTestInTestFields(t *testing.T) {
 	}
 }
 
+// TestQL24DetectsBashTest: see SCENARIOS QL-24.
 func TestQL24DetectsBashTest(t *testing.T) {
 	m := testField.FindStringSubmatch("- Source: x. Test: `loop.sh#21`. Mark: PARITY.")
 	if m == nil || !bashTest.MatchString(m[1]) {
