@@ -34,7 +34,11 @@ const (
 	StuckReleaseDependents = "release dependents"
 	StuckCancel            = "cancel"
 	StuckRetryGate         = "retry gate"
-	StuckMarkDone          = "mark done"
+	// StuckAdoptPrefix leads the label "adopt branch <b>": the task takes over the branch and PR its run reported (GH-64).
+	StuckAdoptPrefix = "adopt branch "
+	// StuckClosePR keeps the task's branch and drops the reported PR; the owner closes it on the forge (GH-64).
+	StuckClosePR  = "close PR, keep branch"
+	StuckMarkDone = "mark done"
 	// StuckKeepCIHold keeps the ci hold of a canceled fix task; StuckLiftCIHold lifts it (MG-8).
 	StuckKeepCIHold = "keep ci hold"
 	StuckLiftCIHold = "lift ci hold"
@@ -251,6 +255,12 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 				q.Question = fmt.Sprintf("%s found no code defect for %s hold %s: %s", task.ID, h.Kind, h.ID, h.Reason)
 				q.Options, q.Recommended = facts.options(StuckLiftCIHold, StuckLiftCIHold, StuckRequeueCIFix,
 					StuckKeepCIHold)
+				return q, true, nil
+			}
+			if head := ev.Attrs[model.AttrAdoptBranch]; head != "" && reportedPR(run) {
+				facts.adoptPR = run.Result.PR
+				adopt := StuckAdoptPrefix + head
+				q.Options, q.Recommended = facts.options(adopt, adopt, StuckClosePR, StuckCancel)
 				return q, true, nil
 			}
 			if reportedPR(run) && !strings.Contains(q.Question, MergeConflictMarker) {

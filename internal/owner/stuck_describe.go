@@ -23,6 +23,10 @@ const (
 	DescCancelUncounted = "Cancel this task; open tasks that wait on it get stuck too"
 	// DescRetryGate describes StuckRetryGate.
 	DescRetryGate = "Run the gate again on the same head"
+	// DescAdopt describes the adopt option with the PR number.
+	DescAdopt = "Make the branch and PR #%d the task's and gate the PR"
+	// DescClosePR describes StuckClosePR with the PR number.
+	DescClosePR = "Drop PR #%d (close it on the forge) and queue the task again on its own branch"
 	// DescMarkDone describes StuckMarkDone.
 	DescMarkDone = "Treat it as done without a merge"
 	// DescKeepCIHold describes StuckKeepCIHold.
@@ -57,12 +61,18 @@ type stuckFacts struct {
 	dead       []string
 	dependents int
 	waiters    int
+	adoptPR    int
 }
 
 // describe returns the description of the stuck option label, filled from f.
 func (f stuckFacts) describe(label string) string {
 	tmpl := stuckDescriptions[label]
+	if strings.HasPrefix(label, StuckAdoptPrefix) {
+		return fmt.Sprintf(DescAdopt, f.adoptPR)
+	}
 	switch label {
+	case StuckClosePR:
+		return fmt.Sprintf(DescClosePR, f.adoptPR)
 	case StuckRelease:
 		return fmt.Sprintf(tmpl, strings.Join(f.dead, ", "))
 	case StuckReleaseDependents:
