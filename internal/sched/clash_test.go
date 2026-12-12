@@ -420,3 +420,42 @@ func TestClashResumeTell(t *testing.T) {
 		}
 	})
 }
+
+func TestClashResumeOrder(t *testing.T) {
+	t.Run("CH-45_waiting_tasks_resume_in_PR_open_order", func(t *testing.T) {
+		fc := newFakeClashes(migBase)
+		r, _ := clashRig(t, fc)
+		fc.set(prNumber, migEarly)
+		fc.set(prSecond, migLater)
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			for _, id := range []model.TaskID{"a1", "a2"} {
+				if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMergeHeld, Project: projAlpha, TaskID: id,
+					Detail: fmt.Sprintf(ClashWaitDetail, "x") + "PR #41"}); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		var got []clashResume
+		var err error
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			got, err = r.s.clashResumeRead(t.Context(), r.alpha())
+		}()
+		<-done
+		if err != nil || len(got) != 1 || got[0].task != "a1" || got[0].note != "merge main and renumber to 0069" {
+			t.Errorf("resumes = %+v, err = %v, want only a1 with the note for 0069", got, err)
+		}
+	})
+	t.Run("CH-45_a_scan_without_clash_checks_does_nothing", func(t *testing.T) {
+		r, _ := clashRig(t, newFakeClashes())
+		r.onLoop(func(ctx context.Context) {
+			saved := r.s.d.Clashes
+			r.s.d.Clashes = nil
+			r.s.clashResumeScan(ctx, r.alpha())
+			r.s.d.Clashes = saved
+		})
+		r.quiet()
+	})
+}
