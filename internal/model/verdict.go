@@ -48,6 +48,8 @@ type GateVerdict struct {
 	// Cause is the red-cause key of the failed checks with their failing step and first error (SCENARIOS GH-33);
 	// empty for a verdict recorded without the CI log.
 	Cause string `json:"cause,omitempty"`
+	// Reason is the gate reason of a red verdict, empty for an older one.
+	Reason GateReason `json:"reason,omitempty"`
 	// Repeat marks the verdict that decided a repeated red check on one head (SCENARIOS GH-32).
 	Repeat  bool   `json:"repeat,omitempty"`
 	Summary string `json:"summary"`

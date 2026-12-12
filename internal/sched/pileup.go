@@ -38,7 +38,7 @@ func (s *Scheduler) openPRsOf(ctx context.Context, p config.Project, v projectVi
 		)
 		held := false
 		if t.State == model.TaskGating {
-			if hold, held, err = s.d.Store.MergeHold(ctx, p.Name, t.ID); err != nil {
+			if hold, held, err = s.d.Store.MergeHold(ctx, p.Name, t.ID, o.PR); err != nil {
 				return nil, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
 			}
 		}
@@ -182,7 +182,11 @@ func (s *Scheduler) laneHolders(ctx context.Context, p config.Project, fixes map
 		}
 		var held bool
 		if t.State == model.TaskGating {
-			if _, held, err = s.d.Store.MergeHold(ctx, p.Name, id); err != nil {
+			pr, err := s.taskPR(ctx, t)
+			if err != nil {
+				return nil, err
+			}
+			if _, held, err = s.d.Store.MergeHold(ctx, p.Name, id, pr); err != nil {
 				return nil, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
 			}
 		}

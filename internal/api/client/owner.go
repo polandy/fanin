@@ -151,6 +151,14 @@ func (c *Client) AddCIHold(ctx context.Context, project, fix, reason string) (wi
 	return ack, err
 }
 
+// AddReleaseHold calls POST /api/v1/projects/{p}/holds/release; the ack detail names the new hold (SCENARIOS MG-31).
+func (c *Client) AddReleaseHold(ctx context.Context, project string, pr int, reason string) (wire.Ack, error) {
+	var ack wire.Ack
+	err := c.Post(ctx, "/api/v1/projects/"+url.PathEscape(project)+"/holds/release",
+		wire.ReleaseHoldRequest{PR: pr, Reason: reason}, &ack)
+	return ack, err
+}
+
 // Pause calls POST /api/v1/projects/{p}/pause.
 func (c *Client) Pause(ctx context.Context, project string) (wire.Ack, error) {
 	return c.command(ctx, "/api/v1/projects/"+url.PathEscape(project)+"/pause")

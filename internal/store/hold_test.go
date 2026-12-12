@@ -29,6 +29,7 @@ func liftHold(t *testing.T, s *Store, id string) {
 
 type holdCheck struct {
 	merge, dispatch string // ID of the blocking hold, "" when free
+	pr              int    // the PR of the task whose merge is asked about
 }
 
 func checkHolds(t *testing.T, s *Store, task model.TaskID, want holdCheck) {
@@ -38,7 +39,9 @@ func checkHolds(t *testing.T, s *Store, task model.TaskID, want holdCheck) {
 		what string
 		fn   func(context.Context, string, model.TaskID) (model.Hold, bool, error)
 		want string
-	}{{"MergeHold", s.MergeHold, want.merge}, {"DispatchHold", s.DispatchHold, want.dispatch}} {
+	}{{"MergeHold", func(ctx context.Context, p string, t model.TaskID) (model.Hold, bool, error) {
+		return s.MergeHold(ctx, p, t, want.pr)
+	}, want.merge}, {"DispatchHold", s.DispatchHold, want.dispatch}} {
 		h, ok, err := c.fn(ctx, project, task)
 		if err != nil {
 			t.Fatalf("%s(%s): %v", c.what, task, err)
@@ -62,7 +65,7 @@ func TestHolds(t *testing.T) {
 		for _, task := range []model.TaskID{"t1", "t2"} {
 			checkHolds(t, s, task, holdCheck{merge: id})
 		}
-		other, ok, err := s.MergeHold(context.Background(), projectB, "t1")
+		other, ok, err := s.MergeHold(context.Background(), projectB, "t1", 0)
 		if err != nil || ok {
 			t.Errorf("MergeHold of another project = %q %v %v, want none", other.ID, ok, err)
 		}
@@ -92,6 +95,20 @@ func TestHolds(t *testing.T) {
 		if d := cmp.Diff([]model.EventType{model.EventHoldSet}, eventTypes(t, s, fixTask)); d != "" {
 			t.Errorf("fix task events (-want +got):\n%s", d)
 		}
+	})
+
+	t.Run("MG-31_release_hold_stops_every_merge_but_its_own_PR_and_no_worker", func(t *testing.T) {
+		s, _ := newStore(t)
+		id := setHold(t, s, model.Hold{Project: project, Kind: model.HoldRelease, Reason: "v1.2.0", PR: 7})
+		checkHolds(t, s, "t1", holdCheck{merge: id, pr: 42})
+		checkHolds(t, s, "t1", holdCheck{merge: id})
+		checkHolds(t, s, "rel", holdCheck{pr: 7})
+		holds, err := s.Holds(context.Background(), project)
+		if err != nil || len(holds) != 1 || holds[0].PR != 7 {
+			t.Errorf("Holds = %+v %v, want the release hold on PR 7", holds, err)
+		}
+		liftHold(t, s, id)
+		checkHolds(t, s, "t1", holdCheck{pr: 42})
 	})
 
 	t.Run("MG-4 MG-8 holds are lifted one by one", func(t *testing.T) {
@@ -214,6 +231,9 @@ func TestHoldFailures(t *testing.T) {
 		}, ErrInvalid},
 		{"ci without fix task", func(ctx context.Context, tx *Tx) error {
 			return second(tx.SetHold(ctx, model.Hold{Project: project, Kind: model.HoldCI}))
+		}, ErrInvalid},
+		{"release without PR", func(ctx context.Context, tx *Tx) error {
+			return second(tx.SetHold(ctx, model.Hold{Project: project, Kind: model.HoldRelease}))
 		}, ErrInvalid},
 		{caseDup, func(ctx context.Context, tx *Tx) error {
 			return second(tx.SetHold(ctx, model.Hold{ID: "h1", Project: project, Kind: model.HoldMerge}))
