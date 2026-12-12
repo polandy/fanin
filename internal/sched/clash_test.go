@@ -396,6 +396,21 @@ func TestClashResumeOf(t *testing.T) {
 	})
 }
 
+func TestClashScanUnreadable(t *testing.T) {
+	t.Run("CH-31_an_unreadable_listing_is_logged_and_tells_nobody", func(t *testing.T) {
+		fc := newFakeClashes()
+		r, runs := clashRig(t, fc)
+		fc.mu.Lock()
+		fc.fail = errors.New("forge down")
+		fc.mu.Unlock()
+		r.onLoop(func(ctx context.Context) { r.s.clashScan(ctx, r.alpha(), runs[0], prNumber, true) })
+		r.until(r.logged("clash check failed"))
+		if got := r.rt.sent(runs[1].Worker.Agent); len(got) != 0 {
+			t.Errorf("notes = %q, want none", got)
+		}
+	})
+}
+
 func TestClashResumeUnreadable(t *testing.T) {
 	t.Run("CH-45_an_unreadable_listing_is_logged_and_resumes_nothing", func(t *testing.T) {
 		fc := newFakeClashes(migBase)
