@@ -478,6 +478,11 @@ On `done_pr` the PR is read once (the head check, GH-14). It goes to the owner a
   #<pr>`, `#<n> heads <head>, not the task's branch <branch>`;
 - another live task's latest run has that branch or reported that PR: `#<n> is claimed by task <id>`.
 
+The GH-15 case with an unclaimed head asks the owner instead (GH-64): the `task_state` carries `adopt_branch` and
+`adopt_pr`, and the `stuck` question offers `adopt branch <head>` (sets the task's branch and PR and the run's branch,
+appends `gate_retried`), `close PR, keep branch` (resume; the owner closes the PR on the forge) and `cancel`, never
+`retry gate`; `AutoAnswer` refuses it.
+
 A run takes the PR's head as its branch, even when the worker opened the PR from a branch other than the one it was
 given (GH-31); the task then continues on that branch, so the next worktree is prepared on it (SP-17), unless it already
 names one. `Deps.Hygiene` then repairs the PR's title and a behind base
