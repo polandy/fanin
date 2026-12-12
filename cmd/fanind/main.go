@@ -36,6 +36,7 @@ import (
 	"github.com/polandy/fanin/internal/report"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/exec"
+	"github.com/polandy/fanin/internal/runtime/quota"
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/sched"
 	"github.com/polandy/fanin/internal/shadow"
@@ -92,6 +93,8 @@ type deps struct {
 	secrets []string
 	// drain is the drain switch the scheduler and the API share; serveDaemon sets it (SCENARIOS RP-16 to RP-20).
 	drain *drain.State
+	// quota is the model quota backoff the loop keeps and status reads (SCENARIOS GH-69).
+	quota *quota.Backoff
 	// reap asks the scheduler for a reaper pass; serveDaemon sets it (SCENARIOS SW-16).
 	reap *sched.ReapTrigger
 	// loops starts the long-lived loops whose panic stops fanind; serveDaemon sets it (SCENARIOS FP-17 to FP-19).
@@ -153,6 +156,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	log := cfg.Logger(d.logOut)
 	d.secrets = childSecrets(cfg)
 	d.drain = drain.New()
+	d.quota = &quota.Backoff{}
 	d.reap = sched.NewReapTrigger()
 	d.loops = newLoops(cancel, log)
 	token := d.getenv(cfg.OwnerTokenEnv)
@@ -280,7 +284,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		Verify: verifier, Ask: asker, Decide: decider, Decisions: svc, Stats: statsRebuilder{st: st},
 		StatsRead: st, AfterWindows: st, StatsMarkers: st, StatsTargets: statsTargetsOf(live), Metrics: metrics.Gate(prometheusOn(live), metrics.Handler(st, log, metrics.WithLoop(loop, d.clock), metrics.WithFacts(st), metrics.WithSuppressed(st.SuppressedCounts), metrics.WithDBSize(sizeWatch.Last), metrics.WithStreams(streams), metrics.WithTimings(timings))), ForgeTokens: forgeTokens(cfg, d.getenv), StoreProblems: sizeWatch.Problems, LoopProblems: d.loops.Problems,
 		MaxStreams: cfg.API.MaxStreams, StreamWriteTimeout: cfg.API.StreamWriteTimeout.Std(), Streams: streams,
-		PRLinks: prLinks(live), TrustedProxy: proxy, OIDC: oidc, Drain: d.drain, Reap: d.reap, ForgeLimits: parts.forges.rateLimits,
+		PRLinks: prLinks(live), TrustedProxy: proxy, OIDC: oidc, Drain: d.drain, Reap: d.reap, ForgeLimits: parts.forges.rateLimits, ModelLimits: d.modelLimits,
 		RunsDir: filepath.Join(filepath.Dir(cfg.Store), RunsDir), StateDir: filepath.Join(filepath.Dir(cfg.Store), StateDir)})
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)

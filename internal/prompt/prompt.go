@@ -61,6 +61,8 @@ const (
 	NudgeScopeWidened Name = "nudge-scope-widened"
 	// NudgeHygiene names the broken pr_title_pattern or commit_trailers rule in its hint (SCENARIOS PH-10).
 	NudgeHygiene Name = "nudge-hygiene"
+	// NudgeQuotaResumed tells a worker the model's usage limit has lifted, so it carries on (SCENARIOS GH-67).
+	NudgeQuotaResumed Name = "nudge-quota-resumed"
 )
 
 // Names lists every shipped worker template.
@@ -68,7 +70,7 @@ var Names = []Name{Worker, WorkerOC, WorkerGitea, WorkerAnalyze, WorkerGiteaAnal
 
 // Nudges lists every shipped nudge.
 var Nudges = []Name{NudgeContinue, NudgeSecure, NudgeSecurePR, NudgeSecured, NudgeStall, NudgeRegate, NudgeCIFixed,
-	NudgeFix, NudgeReview, NudgeVerify, NudgeConflict, NudgePushed, NudgeLate, NudgeVerifyRed, NudgeClash, NudgeScopeWidened, NudgeHygiene}
+	NudgeFix, NudgeReview, NudgeVerify, NudgeConflict, NudgePushed, NudgeLate, NudgeVerifyRed, NudgeClash, NudgeScopeWidened, NudgeHygiene, NudgeQuotaResumed}
 
 // ErrTemplate is a template or include part that is missing or unreadable.
 var ErrTemplate = errors.New("prompt: template unavailable")

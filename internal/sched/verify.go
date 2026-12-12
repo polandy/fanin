@@ -77,6 +77,9 @@ func (s *Scheduler) verify(ctx context.Context, p config.Project, run model.Run,
 	if running, err := s.hasLease(ctx, run.TaskID, model.LeaseVerify); err != nil || running {
 		return err
 	}
+	if deferred, err := s.quotaDefersAgent(ctx, p, run.TaskID); err != nil || deferred {
+		return err
+	}
 	if err := s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now().Add(gate.RetryInterval)); err != nil {
 		return err
 	}
@@ -147,6 +150,9 @@ func (s *Scheduler) verifyFailed(ctx context.Context, p config.Project, run mode
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	if verifyNoResult(cause) {
 		return s.verifyDeferred(ctx, p, run, pr, head, cause)
+	}
+	if limited, err := s.quotaAgent(ctx, p, run, cause); err != nil || limited {
+		return err
 	}
 	delete(s.verifyWaits, run.TaskID)
 	if errors.Is(cause, verify.ErrPermissionDenied) {

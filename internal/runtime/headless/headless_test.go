@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
-
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/headless"
+	"github.com/polandy/fanin/internal/runtime/quota"
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
@@ -150,6 +150,27 @@ func TestRunFailurePaths(t *testing.T) {
 			var ee *runtime.ExitError
 			if tc.want == nil && !errors.As(err, &ee) {
 				t.Errorf("err = %v, want *runtime.ExitError", err)
+			}
+		})
+	}
+}
+
+// TestRunUsageLimit wraps quota.ErrLimited when claude -p stops on the usage limit (SCENARIOS GH-64).
+func TestRunUsageLimit(t *testing.T) {
+	tests := []struct {
+		name  string
+		reply testutil.Reply
+	}{
+		{"is_error answer", testutil.Reply{Stdout: `{"is_error":true,"result":"Claude AI usage limit reached|1765551600"}`}},
+		{"exit with notice", testutil.Reply{Stderr: "5-hour limit reached ∙ resets 3pm", ExitCode: 1}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rr := testutil.NewRecordingRunner(t)
+			rr.Expect(wantArgv, tc.reply)
+			_, err := newRuntime(rr, clock.NewManual(time.Unix(0, 0))).Run(context.Background(), spec())
+			if !errors.Is(err, quota.ErrLimited) {
+				t.Errorf("err = %v, want quota.ErrLimited", err)
 			}
 		})
 	}
