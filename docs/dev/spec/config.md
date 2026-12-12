@@ -177,7 +177,7 @@ Settings, in a project file or under `defaults`:
 | `worker_max_wall` | duration | `90m` | a working run this long past its start hands over to a fresh run (WD-5) |
 | `unknown_status_limit` | duration | `30m` | a worker status unknown this long opens an owner question (WD-11) |
 | `max_active_prs` | int ≥ 1 | `1` | most active PRs of the project; a further ordinary task waits (CH-8). Gating PRs count here but take no slot; `config validate` warns when it is not greater than `max_parallel` (CH-12) |
-| `fix_lint_lines` | int ≥ 1 | `60` | most lint findings a fix nudge carries (GH-65) |
+| `fix_lint_lines` | int ≥ 1 | `60` | most lint findings a fix nudge carries (GH-71) |
 | `intake.min_text_chars` | int ≥ 0 | `600` | a task text shorter than this draws an intake warning; `0` turns the length check off ([intake](intake.md#thin-task-check-scenarios-in-14-to-in-18), IN-14) |
 | `intake.strict` | bool | `false` | any thin-task finding refuses the task with the list instead of queueing it with warnings (IN-15) |
 | `fix_lane_slots` | int ≥ 1 | `2` | most running fix-lane tasks; a parked one holds no slot; a further one, expedites included, waits in lane order (CH-19 to CH-22) |

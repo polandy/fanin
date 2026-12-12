@@ -1172,7 +1172,7 @@ func lintFindingsLog(n int) string {
 }
 
 func TestPRRedLintFindings(t *testing.T) {
-	t.Run("GH-65_a_red_lint_check_hands_its_findings_and_the_instruction_to_the_worker", func(t *testing.T) {
+	t.Run("GH-71_a_red_lint_check_hands_its_findings_and_the_instruction_to_the_worker", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), redPR())
 		r.failLog = &fakeFailLog{log: lintFindingsLog(3)}
 		r.start()
@@ -1187,7 +1187,7 @@ func TestPRRedLintFindings(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-65_200_findings_are_capped_to_the_setting_and_the_rest_is_counted", func(t *testing.T) {
+	t.Run("GH-71_200_findings_are_capped_to_the_setting_and_the_rest_is_counted", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), redPR())
 		r.failLog = &fakeFailLog{log: lintFindingsLog(200)}
 		r.start()
@@ -1201,7 +1201,7 @@ func TestPRRedLintFindings(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-65_an_unreadable_log_leaves_the_prompt_as_it_was", func(t *testing.T) {
+	t.Run("GH-71_an_unreadable_log_leaves_the_prompt_as_it_was", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), redPR())
 		r.failLog = &fakeFailLog{err: errors.New("gh down")}
 		r.start()

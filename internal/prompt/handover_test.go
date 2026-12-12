@@ -51,7 +51,7 @@ func TestNudges(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-65_the_fix_nudge_carries_the_lint_findings_and_the_instruction", func(t *testing.T) {
+	t.Run("GH-71_the_fix_nudge_carries_the_lint_findings_and_the_instruction", func(t *testing.T) {
 		lint := "a.go:3:1: use X instead (r1)"
 		out := mustRender(t, NudgeFix, Vars{Hint: testRedHint, Lint: lint})
 		if !strings.Contains(out, "```\n"+lint+"\n```") || !strings.Contains(out, LintInstruction) {

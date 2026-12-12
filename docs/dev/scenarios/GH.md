@@ -626,7 +626,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   it. The worker prompt states that the PR comes from the task's branch.
 - Source: owner task fanin-372 (follow-up to fanin-301 and fanin-331). Test: `internal/sched/shape_pr_test.go`. Mark: NEW.
 
-**GH-65**
+**GH-71**
 - Given: a RED from CI whose failed run log fanind can read, with a lint or static-analysis job (job or step name
   with lint, vet, static, check or analy) or a log without job columns.
 - Then: the fix nudge carries the findings of that job (`file:line: message (rule)`), one per rule and message, at most
