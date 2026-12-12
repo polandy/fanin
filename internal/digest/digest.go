@@ -58,6 +58,8 @@ type Job struct {
 	Hung []Hung
 	// Tests are the failing test identifiers the step's log names, in log order; the hung tests for a timeout.
 	Tests []string
+	// Findings are the lint findings of a lint or static-analysis step, one per rule and message, in log order.
+	Findings []string
 	// Assertions are the lines that say why the tests failed: the message and expected/actual diff of each failing
 	// test, at most MaxAssertLines.
 	Assertions []string
@@ -107,6 +109,7 @@ type group struct {
 	lines    []string
 	pending  []string
 	testSeen map[string]bool
+	findSeen map[string]bool
 	// timeout lines: the panic line and the running tests block; running is true inside the block.
 	block       []string
 	running     bool
@@ -138,7 +141,7 @@ func Parse(log string) Digest {
 		key := [2]string{name, step}
 		g := byKey[key]
 		if g == nil {
-			g = &group{job: Job{Name: name, Step: step}, testSeen: map[string]bool{}, fileSeen: map[string]bool{}}
+			g = &group{job: Job{Name: name, Step: step}, testSeen: map[string]bool{}, findSeen: map[string]bool{}, fileSeen: map[string]bool{}}
 			byKey[key] = g
 			groups = append(groups, g)
 		}
@@ -157,6 +160,7 @@ func Parse(log string) Digest {
 
 func (g *group) add(msg string) {
 	g.lines = append(g.lines, msg)
+	g.lint(msg)
 	if g.timeoutLine(msg) || g.goContinued(msg) {
 		return
 	}

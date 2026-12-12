@@ -201,8 +201,11 @@ func (s *Scheduler) afterScan(ctx context.Context, p config.Project, h runtime.R
 	return err
 }
 
-// logReader reads a log tail for a nudge off the loop's goroutine; "" leaves the log out.
-type logReader func(ctx context.Context) string
+// failText is what a logReader reads: the CI log digest and the lint findings; "" leaves a part out.
+type failText struct{ Log, Lint string }
+
+// logReader reads the failed log for a nudge off the loop's goroutine.
+type logReader func(ctx context.Context) failText
 
 // nudge counts the nudge with count, records worker_nudged and sends the text in the background; a nudge that
 // cannot be delivered fails the run at once (AW-13).
@@ -266,8 +269,8 @@ func (s *Scheduler) nudgeWith(ctx context.Context, p config.Project, run model.R
 	h := handle(p.Name, run)
 	s.goCounted(ctx, log, func(ctx context.Context) {
 		if failLog != nil {
-			if tail := failLog(ctx); tail != "" {
-				v.Log = tail
+			if tail := failLog(ctx); tail != (failText{}) {
+				v.Log, v.Lint = tail.Log, tail.Lint
 				if withLog, rerr := prompt.Render(name, v); rerr == nil {
 					text = withLog
 				}
