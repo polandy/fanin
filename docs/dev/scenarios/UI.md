@@ -669,3 +669,15 @@
   leaving the task page end the stream.
 - Source: owner's task fanin-782 (mockup variant A approved). Test: `scripts/render/live.test.js`,
   `scripts/render/livetext.test.js`. Mark: CHANGES (new).
+
+**UI-29**
+- Given: a project whose forge (`forges.yaml`, kind `github` or `gitea`, `url` for Gitea) has a base URL, and a task
+  with a branch, a PR and gate verdicts naming a head commit.
+- Then: `GET /api/v1/tasks/{id}` carries `forge_links` (the URL prefixes for `pr`, `commit`, `branch`, `run`; GitHub
+  `pull/`, `tree/`, Gitea `pulls/`, `src/branch/`) and `known_shas` (the heads of the task's verdicts). The task page
+  links the branch, the PR and `head <short sha>` in the header, the branch in the runs, and in every event detail a
+  SHA that is a short or full form of a `known_shas` entry and the task's own `PR #n`, each in a new tab with its text
+  kept. A hex-like word that is no SHA of the task is left alone. A project without a forge URL, or without a repo,
+  has no `forge_links` and the page shows plain text.
+- Source: owner task fanin-780. Test: `internal/forge/links_test.go`, `internal/api/forge_links_test.go`,
+  `cmd/fanind/forgelinks_test.go`, `scripts/render/forgelinks.test.js`, `scripts/render/taskpage.test.js`. Mark: CHANGES (new).
