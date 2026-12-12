@@ -656,6 +656,20 @@
 - Source: owner task fanin-536 (2026-12-05 revision). Test: `scripts/render/stateage.test.js` (1440x900 and 390x844).
   Mark: CHANGES (new).
 
+**UI-R29**
+- Given: the task page of a running task, on a 390 px phone and on a 1440 px desktop, in light and dark.
+- Then: the action row has a `Live` button with a green dot; it opens the live view (docs/dev/spec/ui.md "Live view"):
+  on the phone a bottom sheet at half height under the visible task header with no sideways page scroll, a handle
+  that toggles it tall and a full-screen button; on the desktop a 480 px panel on the right beside the still usable
+  task page. Header "Live", task id, "read-only", the connection pill, wrap, full screen and close as 44 px targets;
+  run state, elapsed time, viewers and the newest note; the screen with tinted tool, diff and thinking lines, wrapped
+  by default; it follows the bottom and, scrolled up, offers "Jump to latest (n new)"; the footer "Read-only ·
+  nothing stored". A hidden tab pauses it (the stream closes) and a visible one resumes it; the end of the run shows
+  Ended with the last screen; a full cap shows Full with "Try again", a failure Error with "Retry now"; close and
+  leaving the task page end the stream.
+- Source: owner's task fanin-782 (mockup variant A approved). Test: `scripts/render/live.test.js`,
+  `scripts/render/livetext.test.js`. Mark: CHANGES (new).
+
 **UI-29**
 - Given: a project whose forge (`forges.yaml`, kind `github` or `gitea`, `url` for Gitea) has a base URL, and a task
   with a branch, a PR and gate verdicts naming a head commit.

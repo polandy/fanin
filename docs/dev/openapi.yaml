@@ -654,6 +654,43 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/live:
+    get:
+      summary: Server-sent stream of a running worker's screen, read-only and never stored
+      description: >-
+        The live view (SCENARIOS AC-20 to AC-23): while the stream is open fanind reads the screen of the task's newest
+        run with the pane read of its runtime at most once a second and sends a `screen` event (LiveScreen) only when
+        the text or the viewer count changed; terminal escapes are stripped and the text is cut to the newest 16 KiB.
+        The stream ends with an `ended` event (LiveEnd) once the run ended, an `error` event (Error) when a read failed,
+        or when the client leaves. Nothing is written to the store, the event log or the run directory. At most
+        `api.live_viewers` (default 3) views are open at once; the next one is 503 busy with Retry-After. A task
+        without a working run in a pane is 409. It also takes a stream slot of `api.max_streams`.
+      operationId: get_tasks_id_live
+      x-fanin-auth: read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task ID.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
   /api/v1/tasks/{id}/evidence:
     get:
       summary: The evidence of a task's verify runs
@@ -3484,6 +3521,35 @@ components:
         expires_at:
           type: string
           format: date-time
+    LiveEnd:
+      type: object
+      description: >-
+        LiveEnd closes the live view of a run that ended.
+      required: [run_id, state]
+      properties:
+        run_id:
+          type: string
+        state:
+          type: string
+    LiveScreen:
+      type: object
+      description: >-
+        LiveScreen is one frame of the live view: the newest screen of the run as plain text (escapes stripped).
+      required: [run_id, text, at, viewers]
+      properties:
+        run_id:
+          type: string
+        text:
+          type: string
+        at:
+          type: string
+          format: date-time
+        viewers:
+          type: integer
+          description: 'Viewers is how many live views are open in fanind, this one included.'
+        truncated:
+          type: boolean
+          description: 'Truncated says older lines were cut to the byte cap.'
     Lock:
       type: object
       description: >-

@@ -281,6 +281,42 @@ editor state outlives a live repaint. "Edits (n)" under the task text lists the 
 the changed fields and, folded, the values before the edit. Phone and desktop share the layout; the editor never
 scrolls the page sideways.
 
+## Live view (SCENARIOS UI-R29)
+
+The owner looks in on a running worker from the task page, also on a phone, without a shell. The data is
+`GET /api/v1/tasks/{id}/live` ([api](api.md#live-view-scenarios-ac-20ac-23)); `live.js` draws the view, `livetext.js`
+holds its pure parts (stream parser, line tint, elapsed time), `live.css` its style. The owner approved mockup
+variant A (fanin-782); these are its UX decisions:
+
+- **Entry.** A running task whose newest run still works has a `Live` button first in the Now box's action row of the
+  task page (next to Hold lift and the other actions), with a green dot while the run is live. It opens a view and
+  sends nothing; the UI-R22 rule of one primary command is about commands, so Live does not count against it.
+- **Phone and tablet (up to 1099 px):** a bottom sheet over the task page at half the screen height (50 dvh), so the
+  task header (title, state) stays visible behind it. A grab handle on top (44 px target, `aria-expanded`) toggles it
+  tall (90 dvh). **Desktop (1100 px and up):** a 480 px side panel on the right; the page's `main` moves left of it,
+  so the task page (plan, timeline) stays usable.
+- **Header:** "Live", the task id and "read-only"; a connection pill (Connecting, Live, Paused, Ended, Full, Error);
+  buttons for wrap, full screen and close, each a 44 px target with an `aria-label`.
+- **Under the header:** the run state, the elapsed time of the run (ticks every second while open) and the number of
+  viewers; then the newest progress note of the task as "NOTE …" from the page's own read.
+- **Terminal:** dark in both themes, monospace, the last screen of the pane as text (the daemon strips ANSI). Lines
+  wrap by default; the wrap toggle (`aria-pressed`) switches to one line per row with sideways scroll. A light tint
+  marks tool calls (`⏺`/`●`), diff lines (`+`/`-` after a line number, or at column 0 not followed by another sign or
+  a space) and thinking (`✻`, `∴`, `Thinking`); a list item `- x` and `---`/`+++` headers stay plain. It follows the
+  bottom; scrolled up, it stays put and a pill "Jump to latest (n new)" counts the frames since, a tap jumps back.
+- **Footer:** "Read-only · nothing stored · refreshes at most once a second, only on change".
+- **States**, each with a banner (`role="alert"`): Paused (the tab is hidden: `visibilitychange` aborts the stream,
+  coming back reconnects), Ended ("Run ended", the last screen stays; a 409 on open reads "The run is not working
+  now"), Full (503 from the viewer cap, "Try again"), Error (a failed read, a dropped stream or a network error,
+  "Retry now").
+- **Full screen:** the ⤢ button lays the view over the whole screen for long watching on a phone; it again or Escape
+  leaves it.
+- **Lifecycle:** the stream is a `fetch` with an `AbortController` (an `EventSource` cannot tell a 503 from a drop);
+  close, a hidden tab, and leaving the task page (`tpSettle` after each render) abort it, which ends the daemon's
+  reads. One view is open at a time; opening another task's view closes the first.
+- **Theme:** the panel uses the page's palette (`--overlay`, `--line`, `--fg`) and follows light and dark; only the
+  terminal keeps its own dark colours.
+
 ## Live updates
 
 After the first snapshot the page opens `GET /api/v1/events?after=<last_seq>` and re-reads the snapshot (debounced)
@@ -371,6 +407,11 @@ the repeated action, a refused sign-in without a loop, an unconfigured sign-in (
 `scripts/render/app-requests.test.js`: the answer request without any Authorization header, the board stream's
 listeners for exactly the refresh types and the heartbeat, the task stream's for every event type, the page loading as
 one module script (UI-R05, UI-R11, UI-R28).
+`scripts/render/live.test.js` (UI-R29): the live view at 390x844 (half-height sheet under the task header, no
+sideways page scroll, 44 px buttons, tint, handle, full screen), wrap and jump to latest, paused on a hidden tab and
+resumed, ended, close and leaving the page end the stream, Full and Error with their retry, and the 480 px side panel
+at 1440x900 beside a usable task page in light and dark. `scripts/render/livetext.test.js` (`make ui-unit`): the
+stream parser, the line tint and the elapsed time.
 `scripts/render/livestream.test.js` (`make ui-unit`): a heartbeat fetches nothing, a refresh type does, missed
 heartbeats mark the stream stale, on a manual clock (UI-R28). `scripts/render/eventflow.test.js` also shows the
 indicator turn "reconnecting" when the heartbeats stop (UI-R28).
