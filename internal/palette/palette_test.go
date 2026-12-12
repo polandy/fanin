@@ -10,8 +10,9 @@ import (
 
 // Test inputs used more than once.
 const (
-	projFanin = "fanin"
-	notAColor = "red"
+	projFanin   = "fanin"
+	projJITPack = "JIT-Pack"
+	notAColor   = "red"
 )
 
 // TestNamesUI4 covers SCENARIOS UI-4: the palette and its order are fixed, since the index picks the colour.
@@ -34,7 +35,7 @@ func TestDerivedUI4(t *testing.T) {
 		{projFanin, Green},
 		{"Stella", Rose},
 		{"nixos-server", Violet},
-		{"JIT-Pack", Violet},
+		{projJITPack, Violet},
 		// Case flips bit 5 of a byte, which never reaches the low three bits of the hash.
 		{"FANIN", Green},
 		{"Zürich", Blue},
@@ -57,7 +58,7 @@ func TestOfUI5(t *testing.T) {
 		err                           error
 	}{
 		{"UI-4_no_override_is_derived", projFanin, "", Green, nil},
-		{"UI-5_override_wins", "JIT-Pack", Orange, Orange, nil},
+		{"UI-5_override_wins", projJITPack, Orange, Orange, nil},
 		{"UI-5_override_may_equal_derived", projFanin, Green, Green, nil},
 		{"UI-5_unknown_name", projFanin, notAColor, "", ErrUnknown},
 		{"UI-5_wrong_case", projFanin, "Blue", "", ErrUnknown},
@@ -190,7 +191,7 @@ func TestAssignDeterministicUI4(t *testing.T) {
 
 // TestAssignSingleKeepsHashUI4 covers SCENARIOS UI-4: a lone project keeps its hashed colour.
 func TestAssignSingleKeepsHashUI4(t *testing.T) {
-	for _, n := range []string{"honeycomb", projFanin, "Stella", "nixos-server", "JIT-Pack"} {
+	for _, n := range []string{"honeycomb", projFanin, "Stella", "nixos-server", projJITPack} {
 		if got := Assign(map[string]string{n: ""})[n]; got != Derived(n) {
 			t.Errorf("%s = %q, want %q", n, got, Derived(n))
 		}
