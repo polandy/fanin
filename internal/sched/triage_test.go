@@ -398,4 +398,29 @@ func TestTriageEdges(t *testing.T) {
 			t.Errorf("task state = %s, want %s", got, model.TaskCanceled)
 		}
 	})
+
+	t.Run("TR-5_a_triage_past_its_lease_is_failed_and_its_late_answer_dropped", func(t *testing.T) {
+		tr := &fakeTriager{res: triage.Result{Class: triage.ClassBrief, Diagnosis: "vague"},
+			held: make(chan struct{}, 1), release: make(chan struct{})}
+		r, _, _ := triageRigWith(t, "", tr, &fakeCIRerun{})
+		run := r.twoRoundsThenRed()
+		r.until(func() bool {
+			select {
+			case <-tr.held:
+				return true
+			default:
+				return false
+			}
+		})
+		r.advance(triage.DefaultTimeout + LeaseSlack + time.Minute)
+		r.nudgedWith(run, 3)
+		close(tr.release)
+		r.quiet()
+		if diff := cmp.Diff([]string{string(triage.ClassFailed)}, r.triageClasses("a1")); diff != "" {
+			t.Errorf("triage classes (-want +got):\n%s", diff)
+		}
+		if got := r.task("a1").State; got == model.TaskNeedsOwner {
+			t.Errorf("task state = %s, want the late brief answer dropped", got)
+		}
+	})
 }
