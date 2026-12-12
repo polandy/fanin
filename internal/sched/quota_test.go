@@ -394,7 +394,7 @@ func TestQuotaNoteFails(t *testing.T) {
 		h.start()
 		run := h.startOwner("a1")
 		h.send(run.Worker.Agent, limitedIdle(h.clk.Now().Add(quotaWait)))
-		h.until(h.logged(QuotaNoteFailed))
+		h.untilOff(h.logged(QuotaNoteFailed)) // logged by the note goroutine, whose end wakes no loop wait
 		if due := h.timers("a1")[TimerQuotaResume]; due.IsZero() {
 			t.Errorf("timers = %v, want the run held", h.timers("a1"))
 		}
