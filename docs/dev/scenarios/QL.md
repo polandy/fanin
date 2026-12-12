@@ -152,4 +152,4 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Given: the Test field of every scenario under `docs/dev/scenarios/`.
 - Then: it names a fanin test or `—`, never a test of the retired bash orchestrator (`loop.sh#21`); the Source field
   keeps the origin.
-- Source: arch review E40. Test: `internal/scenariocheck/ratchet_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+- Source: arch review E40. Test: `internal/scenariocheck/ratchet_test.go`. Mark: CHANGES (new).

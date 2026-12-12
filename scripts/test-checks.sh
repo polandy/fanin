@@ -61,10 +61,6 @@ measure_has_open() { scripts/ratchet-measure.sh | jq -e '.scenario_open | type =
 expect pass "QL-23 ratchet-measure reports scenario_open" measure_has_open
 baseline_open_matches() { [ "$(jq .scenario_open quality/baseline.json)" = "$(grep -cvE '^[[:space:]]*(#|$)' scripts/scenario-open.txt)" ]; }
 expect pass "QL-23 baseline holds the open-scenario count" baseline_open_matches
-no_bash_tests() { ! grep -rhE 'Test: .*`[A-Za-z0-9_-]+\.sh(#[^`]*)?`' docs/dev/scenarios | grep -vE 'scripts/[A-Za-z0-9_/.-]+\.sh'; }
-expect pass "QL-24 no Test field cites a test of the bash repo" no_bash_tests
-bad_bash_test() { printf -- '- Source: x. Test: `loop.sh#21`. Mark: PARITY.\n' | grep -E 'Test: .*`[A-Za-z0-9_-]+\.sh(#[^`]*)?`' | grep -vE 'scripts/[A-Za-z0-9_/.-]+\.sh'; }
-expect pass "QL-24 the grep catches a bash test reference" bad_bash_test
 echo 'not json' > "$tmp/bad.json"
 expect error "ratchet errors on unreadable numbers" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/bad.json"
 expect error "ratchet errors on a missing baseline" scripts/check-ratchet.sh "$tmp/nope.json" "$tmp/same.json"
