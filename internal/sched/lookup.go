@@ -32,7 +32,7 @@ func handle(project string, run model.Run) runtime.RunHandle {
 
 // ownTimer reports whether the scheduler arms and fires timers of kind.
 func ownTimer(kind string) bool {
-	return kind == TimerStall || kind == TimerTimeout || kind == TimerAwait || kind == TimerCIHold || kind == TimerBaseWatch || kind == TimerHeadRetry || kind == TimerAutoResume || kind == TimerForgeOutage || kind == TimerSpawnRetry || kind == TimerQuotaResume || gateTimer(kind)
+	return kind == TimerStall || kind == TimerTimeout || kind == TimerAwait || kind == TimerCIHold || kind == TimerBaseWatch || kind == TimerReleaseHold || kind == TimerHeadRetry || kind == TimerAutoResume || kind == TimerForgeOutage || kind == TimerSpawnRetry || kind == TimerQuotaResume || gateTimer(kind)
 }
 
 // gateTimer reports whether kind is a timer the gate arms.

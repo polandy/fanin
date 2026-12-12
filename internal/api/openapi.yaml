@@ -1899,6 +1899,39 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/projects/{p}/holds/release:
+    post:
+      summary: Open a release hold
+      operationId: post_projects_p_holds_release
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      parameters:
+        - name: p
+          in: path
+          required: true
+          description: Project name.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReleaseHoldRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/projects/{p}/pause:
     post:
       summary: Pause a project
@@ -3023,6 +3056,17 @@ components:
           type: string
         reason:
           type: string
+    ReleaseHoldRequest:
+      type: object
+      description: >-
+        ReleaseHoldRequest is the body of POST /api/v1/projects/{p}/holds/release: the release PR every other merge
+        of the project waits for (SCENARIOS MG-31).
+      required: [pr]
+      properties:
+        pr:
+          type: integer
+        reason:
+          type: string
     CancelRequest:
       type: object
       description: >-
@@ -3312,6 +3356,8 @@ components:
           type: string
         fix_task:
           type: string
+        pr:
+          type: integer
         created_at:
           type: string
           format: date-time

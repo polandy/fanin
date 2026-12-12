@@ -23,20 +23,29 @@ func (t *Tx) SetHold(ctx context.Context, hold model.Hold) (string, error) {
 		return "", fmt.Errorf("%w: %s hold of project %q has no fix task; set Hold.FixTask", ErrInvalid,
 			hold.Kind, hold.Project)
 	}
+	if hold.Kind == model.HoldRelease && hold.PR <= 0 {
+		return "", fmt.Errorf("%w: %s hold of project %q has no PR; set Hold.PR to the release PR", ErrInvalid,
+			hold.Kind, hold.Project)
+	}
 	if hold.ID == "" {
 		hold.ID = rand.Text()
 	}
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO holds (id, project, kind, reason, fix_task, created_at, lifted_at,
-		base_sha) VALUES (?, ?, ?, ?, ?, ?, 0, ?)`, hold.ID, hold.Project, string(hold.Kind),
-		model.CapText(hold.Reason, model.HoldReasonCap), string(hold.FixTask), toDB(t.now), hold.BaseSHA); err != nil {
+		base_sha, pr) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`, hold.ID, hold.Project, string(hold.Kind),
+		model.CapText(hold.Reason, model.HoldReasonCap), string(hold.FixTask), toDB(t.now), hold.BaseSHA,
+		hold.PR); err != nil {
 		return "", fmt.Errorf("store: set %s hold of project %q: %w", hold.Kind, hold.Project, err)
 	}
 	if err := t.markFixLane(ctx, hold.Kind, hold.FixTask); err != nil {
 		return "", err
 	}
+	detail := fmt.Sprintf("%s hold %s: %s", hold.Kind, hold.ID, hold.Reason)
+	if hold.PR > 0 {
+		detail += fmt.Sprintf(" (waits for #%d)", hold.PR)
+	}
 	_, err := t.AppendEvent(ctx, model.Event{
 		Type: model.EventHoldSet, Project: hold.Project, TaskID: hold.FixTask,
-		Detail: fmt.Sprintf("%s hold %s: %s", hold.Kind, hold.ID, hold.Reason),
+		Detail: detail,
 		Attrs:  holdAttrs(hold.Kind, hold.ID, hold.Reason),
 	})
 	return hold.ID, err
@@ -141,7 +150,7 @@ func (t *Tx) SetHoldReason(ctx context.Context, id, reason string) error {
 	return nil
 }
 
-const holdColumns = `id, project, kind, reason, fix_task, created_at, lifted_at, base_sha`
+const holdColumns = `id, project, kind, reason, fix_task, created_at, lifted_at, base_sha, pr`
 
 func scanHold(sc scanner) (model.Hold, error) {
 	var (
@@ -149,7 +158,8 @@ func scanHold(sc scanner) (model.Hold, error) {
 		kind, fix       string
 		created, lifted int64
 	)
-	if err := sc.Scan(&h.ID, &h.Project, &kind, &h.Reason, &fix, &created, &lifted, &h.BaseSHA); err != nil {
+	if err := sc.Scan(&h.ID, &h.Project, &kind, &h.Reason, &fix, &created, &lifted, &h.BaseSHA,
+		&h.PR); err != nil {
 		return model.Hold{}, err
 	}
 	var err error
@@ -200,21 +210,19 @@ func (s *Store) AllHolds(ctx context.Context) ([]model.Hold, error) {
 	return scanAll(rows, scanHold)
 }
 
-// MergeHold returns the oldest active hold that stops task from merging: any merge or stop hold, and a ci hold unless
-// task is its fix task. ok is false when nothing stops the merge (see SCENARIOS MG-4, MG-8, MG-9).
-func (s *Store) MergeHold(ctx context.Context, project string, task model.TaskID) (hold model.Hold, ok bool,
+// MergeHold returns the oldest active hold that stops task, whose PR is pr, from merging: any merge or stop hold, a
+// ci hold unless task is its fix task, and a release hold unless pr is its PR. ok is false when nothing stops the
+// merge (see SCENARIOS MG-4, MG-8, MG-9, MG-31).
+func (s *Store) MergeHold(ctx context.Context, project string, task model.TaskID, pr int) (hold model.Hold, ok bool,
 	err error) {
-	return s.MergeHoldThrough(ctx, project, task, false)
+	return s.MergeHoldThrough(ctx, project, task, pr, false)
 }
 
 // MergeHoldThrough is MergeHold that ignores every ci hold when ciThrough is set (see SCENARIOS MG-8).
-func (s *Store) MergeHoldThrough(ctx context.Context, project string, task model.TaskID, ciThrough bool) (
+func (s *Store) MergeHoldThrough(ctx context.Context, project string, task model.TaskID, pr int, ciThrough bool) (
 	hold model.Hold, ok bool, err error) {
 	return s.firstHold(ctx, project, func(h model.Hold) bool {
-		if h.Kind == model.HoldCI {
-			return !ciThrough && h.FixTask != task
-		}
-		return true
+		return (h.Kind != model.HoldCI || !ciThrough) && h.StopsMerge(task, pr)
 	})
 }
 

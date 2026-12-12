@@ -159,6 +159,7 @@ type Owner interface {
 	LiftHold(ctx context.Context, id string) error
 	SetCIHoldFix(ctx context.Context, id string, fix model.TaskID) error
 	AddCIHold(ctx context.Context, project string, fix model.TaskID, reason string) (string, error)
+	AddReleaseHold(ctx context.Context, project string, pr int, reason string) (string, error)
 	Pause(ctx context.Context, project string) (bool, error)
 	PauseFor(ctx context.Context, project string, span time.Duration) (bool, error)
 	DeployDrain(ctx context.Context, span time.Duration) (store.DeployDrain, error)

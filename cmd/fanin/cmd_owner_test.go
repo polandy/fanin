@@ -240,6 +240,21 @@ func TestGoHoldPauseCommands(t *testing.T) {
 			t.Error("hold add ci with an unknown task succeeded, want a failure")
 		}
 	})
+	t.Run("MG-31_hold_add_release_opens_a_release_hold_on_the_PR", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		code, out, errOut := ownerRun(t, url, holdCmd, holdAdd, holdRelease, projectFlag, projAlpha, flagPR, "7",
+			flagReason, "release v1.2.0")
+		if code != cli.ExitOK || !strings.HasPrefix(out, projAlpha+": release hold ") {
+			t.Fatalf("hold add release: exit %d, stdout %q, stderr %q", code, out, errOut)
+		}
+		holds, err := st.AllHolds(context.Background())
+		if err != nil || len(holds) != 1 || holds[0].Kind != model.HoldRelease || holds[0].PR != 7 {
+			t.Errorf("holds = %+v %v, want one release hold on PR 7", holds, err)
+		}
+		if code, _, _ := ownerRun(t, url, holdCmd, holdAdd, holdRelease, projectFlag, projAlpha, flagPR, "7"); code == cli.ExitOK {
+			t.Error("a second hold add release on the same PR succeeded, want a failure")
+		}
+	})
 	t.Run("MG-8_hold_fix_points_a_ci_hold_at_an_existing_task", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
@@ -311,7 +326,9 @@ func TestGoHoldPauseCommands(t *testing.T) {
 		}
 	})
 	t.Run("usage_errors", func(t *testing.T) {
-		for _, args := range [][]string{{"go"}, {holdCmd, "drop", "h1"}, {holdCmd, holdAdd, "merge"}, {holdCmd, holdAdd, "ci", "--project", "alpha"}, {"pause"}, {"resume", "a", "b"},
+		for _, args := range [][]string{{"go"}, {holdCmd, "drop", "h1"}, {holdCmd, holdAdd, "merge"}, {holdCmd, holdAdd, "ci", "--project", "alpha"},
+			{holdCmd, holdAdd, holdRelease, projectFlag, projAlpha}, {holdCmd, holdAdd, holdRelease, flagPR, "7"},
+			{holdCmd, holdAdd, holdRelease, projectFlag, projAlpha, flagPR, "x"}, {"pause"}, {"resume", "a", "b"},
 			{"wait", "--after", "x"}, {"wait", argExtra}, {"go", "a1"}} {
 			if code, _, _ := runArgs(t, defaultRegistry, nil, args...); code != cli.ExitUsage {
 				t.Errorf("%v: exit %d, want %d", args, code, cli.ExitUsage)
@@ -319,6 +336,9 @@ func TestGoHoldPauseCommands(t *testing.T) {
 		}
 	})
 }
+
+// flagPR names the release PR of hold add release.
+const flagPR = "--pr"
 
 func TestTaskCancelCommand(t *testing.T) {
 	t.Run("OA-8_cancel_ends_the_task_with_the_reason", func(t *testing.T) {

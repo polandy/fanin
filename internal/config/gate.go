@@ -22,6 +22,9 @@ type Merge struct {
 	Trailers []string `yaml:"trailers,omitempty"`
 	// ReleaseBranches are head-branch globs of release PRs besides release-please's; they wait for the go (MG-13).
 	ReleaseBranches []string `yaml:"release_branches,omitempty"`
+	// ReleaseFreeze is ReleaseFreezeOff or ReleaseFreezeAuto: auto holds every other merge from the go on a release PR
+	// until it is merged or closed (MG-31).
+	ReleaseFreeze string `yaml:"release_freeze"`
 	// HeadOnlyChecks are check names that judge only the head commit, so only the next merge can turn them green; a
 	// base red on these alone holds no merge (MG-8).
 	HeadOnlyChecks []string `yaml:"head_only_checks,omitempty"`

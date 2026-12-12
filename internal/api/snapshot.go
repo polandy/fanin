@@ -171,7 +171,7 @@ func questionDTO(q model.OwnerQuestion) wire.Question {
 
 func holdDTO(h model.Hold) wire.Hold {
 	return wire.Hold{ID: h.ID, Project: h.Project, Kind: string(h.Kind), Reason: h.Reason, FixTask: string(h.FixTask),
-		CreatedAt: h.CreatedAt}
+		PR: h.PR, CreatedAt: h.CreatedAt}
 }
 
 // eventDTO is the wire form of ev; a gate verdict's detail is its verdict line (SCENARIOS UI-11).

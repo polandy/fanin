@@ -46,6 +46,9 @@ cmd_drain.go runDrain: --cancel bool
 cmd_hold.go runHoldAddCI: --fix string
 cmd_hold.go runHoldAddCI: --project string
 cmd_hold.go runHoldAddCI: --reason string
+cmd_hold.go runHoldAddRelease: --pr int
+cmd_hold.go runHoldAddRelease: --project string
+cmd_hold.go runHoldAddRelease: --reason string
 cmd_milestone.go runMilestoneAdd: --goal string
 cmd_milestone.go runMilestoneAdd: --project string
 cmd_milestone.go runMilestoneAdd: --title string

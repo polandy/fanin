@@ -57,17 +57,16 @@ func classify(tasks []model.Task, holds []model.Hold, open map[string][]model.Op
 	for project, prs := range open {
 		for _, o := range prs {
 			t := state[o.Task]
-			o.Class = model.ClassOf(t.State, t.State == model.TaskGating && mergeHeld(holds, project, t.ID))
+			o.Class = model.ClassOf(t.State, t.State == model.TaskGating && mergeHeld(holds, project, t.ID, o.PR))
 			out[project] = append(out[project], o)
 		}
 	}
 	return out
 }
 
-// mergeHeld reports whether an active hold of project stops the merge of task: any merge or stop hold, and a ci hold
-// unless task is its fix task.
-func mergeHeld(holds []model.Hold, project string, task model.TaskID) bool {
+// mergeHeld reports whether an active hold of project stops the merge of task, whose PR is pr (model.Hold.StopsMerge).
+func mergeHeld(holds []model.Hold, project string, task model.TaskID, pr int) bool {
 	return slices.ContainsFunc(holds, func(h model.Hold) bool {
-		return h.Project == project && (h.Kind != model.HoldCI || h.FixTask != task)
+		return h.Project == project && h.StopsMerge(task, pr)
 	})
 }
