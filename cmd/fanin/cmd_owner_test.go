@@ -40,6 +40,12 @@ func (d *cliDeliverer) Deliver(_ context.Context, del owner.Delivery) error {
 // startOwnerDaemon serves the API with the owner channel; task a1 of alpha runs in r1 and asks a dialog question.
 func startOwnerDaemon(t *testing.T) (*store.Store, *cliDeliverer, string) {
 	t.Helper()
+	return startOwnerDaemonWith(t, []string{"yes", "no"})
+}
+
+// startOwnerDaemonWith is startOwnerDaemon with the dialog's options given.
+func startOwnerDaemonWith(t *testing.T, options []string) (*store.Store, *cliDeliverer, string) {
+	t.Helper()
 	ctx := context.Background()
 	clk := clock.NewManual(statusT0)
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fanin.db"), clk)
@@ -75,7 +81,7 @@ func startOwnerDaemon(t *testing.T) (*store.Store, *cliDeliverer, string) {
 		t.Fatal(err)
 	}
 	if _, err := svc.AskDialog(ctx, owner.Dialog{TaskID: "a1", RunID: "r1", Text: "Proceed?",
-		Options: []string{"yes", "no"}}); err != nil {
+		Options: options}); err != nil {
 		t.Fatal(err)
 	}
 	return st, del, srv.URL
@@ -106,6 +112,27 @@ func TestAnswerCommand(t *testing.T) {
 		code, _, errOut := ownerRun(t, url, "answer", "a1", "--text", "a table")
 		if code != cli.ExitError || !strings.Contains(errOut, "no free-text option") || len(del.got) != 0 {
 			t.Errorf("exit %d, stderr %q, sent %v; want a refusal and nothing sent", code, errOut, del.got)
+		}
+	})
+	t.Run("OA-21_flags_after_the_positional_answer_are_flags", func(t *testing.T) {
+		_, del, url := startOwnerDaemonWith(t, []string{"yes", "Type something."})
+		code, _, errOut := ownerRun(t, url, "answer", "a1", "2", "--text", "a table")
+		if code != cli.ExitOK || len(del.got) != 1 || del.got[0].Option != 2 || del.got[0].Typed != "a table" {
+			t.Errorf("exit %d, stderr %q, sent %+v; want option 2 with the note", code, errOut, del.got)
+		}
+	})
+	t.Run("OA-21_trailing_text_on_a_plain_option_is_refused_not_misread", func(t *testing.T) {
+		_, del, url := startOwnerDaemon(t)
+		code, _, errOut := ownerRun(t, url, "answer", "a1", "1", "--text", "x")
+		if code != cli.ExitError || !strings.Contains(errOut, "not a free-text option") || len(del.got) != 0 {
+			t.Errorf("exit %d, stderr %q, sent %v; want the option+text refusal and nothing sent", code, errOut, del.got)
+		}
+	})
+	t.Run("OA-1_dashes_inside_a_quoted_answer_stay_free_text", func(t *testing.T) {
+		_, del, url := startOwnerDaemon(t)
+		code, _, errOut := ownerRun(t, url, "answer", "a1", "go --text ahead")
+		if code != cli.ExitError || !strings.Contains(errOut, "no option number") || len(del.got) != 0 {
+			t.Errorf("exit %d, stderr %q, sent %v; want the whole string treated as one free-text answer", code, errOut, del.got)
 		}
 	})
 	t.Run("OA-3_failed_delivery_exits_one", func(t *testing.T) {
