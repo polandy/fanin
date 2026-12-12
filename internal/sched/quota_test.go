@@ -360,6 +360,45 @@ func TestQuotaNoteFails(t *testing.T) {
 	})
 }
 
+func TestQuotaLaterNotice(t *testing.T) {
+	t.Run("GH-67_a_later_notice_moves_the_resume_to_the_later_reset", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		first := h.clk.Now().Add(quotaWait)
+		h.send(run.Worker.Agent, limitedIdle(first))
+		h.send(run.Worker.Agent, limitedIdle(first.Add(time.Hour)))
+		h.send(run.Worker.Agent, quietStall("still limited"))
+		if due := h.timers("a1")[TimerQuotaResume]; !due.Equal(first.Add(time.Hour)) {
+			t.Errorf("quota_resume due %v, want the later reset %v", due, first.Add(time.Hour))
+		}
+		h.advance(quotaWait)
+		if got := h.rt.sent(run.Worker.Agent); len(got) != 0 {
+			t.Errorf("prompts at the first reset = %q, want none", got)
+		}
+	})
+}
+
+func TestQuotaResumeFault(t *testing.T) {
+	t.Run("GH-67_an_unwritable_resume_keeps_its_timer_and_resumes_on_the_retry", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, limitedIdle(h.clk.Now().Add(quotaWait)))
+		h.fault("timers", "INSERT")
+		h.clk.Advance(quotaWait)
+		h.until(h.logged(stepFailed))
+		if due := h.timers("a1")[TimerQuotaResume]; due.IsZero() {
+			t.Errorf("timers = %v, want quota_resume kept for the retry", h.timers("a1"))
+		}
+		h.clearFault("timers", "INSERT")
+		h.clk.Advance(RetryAfter)
+		if got := h.nudged(run.Worker.Agent, 1); !cmp.Equal(got, []string{nudgeText(t, prompt.NudgeQuotaResumed)}) {
+			t.Errorf("prompts = %q, want the resume nudge after the retry", got)
+		}
+	})
+}
+
 func TestQuotaWallTime(t *testing.T) {
 	t.Run("GH-65_worker_max_wall_leaves_out_the_held_time", func(t *testing.T) {
 		h := newHarness(t, testConfig())
