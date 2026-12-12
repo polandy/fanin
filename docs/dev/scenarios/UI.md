@@ -434,7 +434,7 @@
 **UI-R10**
 - The task page loads the task through `GET /api/v1/tasks/{id}`, not the snapshot, so a done or canceled task shows its
   title, "merged 10:41", the PR link, its runs and its history; an id the daemon does not know says "unknown task id".
-  The read carries the whole title (not the 80-character cut of the list) and the gate verdict with the PR link. On a
+  The read carries the whole title (not the 80-rune cut of the list, which ends at a word boundary with "…") and the gate verdict with the PR link. On a
   phone a row opens the page as route `#task/<id>`: the system back gesture returns to the list at its scroll position;
   back from a deep link lands on the start page. The sheet stays as the desktop side panel; it keeps its scroll to itself
   and locks the page behind it. The page starts with the stage bar and the Now box ("Running for 38 min · run 1",
