@@ -744,6 +744,12 @@ provider 502 (`provider_down`); both leave you signed out. Sign-out clears the b
 works until it expires, so rotate the owner token (which ends every session) if one leaks. To open the UI in the
 LAN, put an HTTPS reverse proxy in front.
 
+Behind a reverse proxy the live view needs the event stream unbuffered. fanind sends `X-Accel-Buffering: no` and
+`Cache-Control: no-cache` on `/api/v1/events`, which nginx honours; for another proxy turn response buffering off for
+that path and allow an idle read of at least a minute. An idle stream carries a heartbeat every 25 s; when two are
+missed the header shows "reconnecting" and the page opens the stream again, so a proxy that holds the stream back
+shows as such instead of a quiet "live".
+
 Migration: an unauthenticated `GET` now answers 401. Give Prometheus a bearer token for `/metrics`
 (`authorization: {credentials_file: ...}`), and send the token from any script that read `snapshot` or `events`.
 Without an `oidc` block the web UI cannot sign in unless a trusted proxy supplies the user; it then shows a notice.

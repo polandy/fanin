@@ -289,7 +289,11 @@ on every event. The browser reconnects by itself and resumes with `Last-Event-ID
 
 ## Event flow and render shell (SCENARIOS UI-R08)
 
-- `progress` and `token_usage` change nothing the snapshot shows: the main stream does not refresh on them.
+- `progress` and `token_usage` change nothing the snapshot shows: the main stream does not refresh on them. The
+  main stream listens only to the snapshot's `stream.refresh_types` and `stream.heartbeat_event` (`livestream.js`);
+  app.js keeps no list of event types. Each heartbeat or refresh event re-arms a watchdog of two `heartbeat_ms`; when
+  it runs out the header shows "reconnecting" and the stream is reopened (UI-R28). The task page's stream listens to
+  every `stream.event_types`.
 - The snapshot read sends `If-None-Match` with the last `ETag`. A 304 repaints nothing and counts as fresh data for the
   freshness header (UI-R16).
 - The task page opens one stream per task after its read, with the page's last event seq as cursor; the browser's own
@@ -364,8 +368,12 @@ the repeated action, a refused sign-in without a loop, an unconfigured sign-in (
 `scripts/render/eventflow.test.js`: quiet events cause no snapshot read, a 304 repaints nothing and is fresh, the task stream appends without a re-read and reconnects from its cursor, the shell keeps scroll (UI-R08).
 `scripts/render/freshness.test.js`: the first-load backoff and empty state, action and load messages apart, the error body shapes, the freshness header, the stale band with disabled actions, resync on visible and online, Retry of a failed send; all on the injected clock (UI-R16).
 `scripts/render/drafts.test.js`: a free-text draft and its focus survive an event, a draft stays with its question when the selection changes, a draft survives a dropped connection and a reload, free text is a 16 px textarea, an unchanged snapshot repaints nothing (UI-R03).
-`scripts/render/app-requests.test.js`: the answer request without any Authorization header, a listener for
-every event type, the page loading as one module script (UI-R05, UI-R11).
+`scripts/render/app-requests.test.js`: the answer request without any Authorization header, the board stream's
+listeners for exactly the refresh types and the heartbeat, the task stream's for every event type, the page loading as
+one module script (UI-R05, UI-R11, UI-R28).
+`scripts/render/livestream.test.js` (`make ui-unit`): a heartbeat fetches nothing, a refresh type does, missed
+heartbeats mark the stream stale, on a manual clock (UI-R28). `scripts/render/eventflow.test.js` also shows the
+indicator turn "reconnecting" when the heartbeats stop (UI-R28).
 `scripts/render/pipeline.test.js`: the pipeline layout (columns, lanes, chain order, edges, done fold; UI-12; stub widths, UI-R12).
 `scripts/render/queue.test.js`: the open queue of the large fixture at 1440x900 (under 2400 px instead of 9622 px, one row per task, no edge into the block, a selected row draws its edges and opens the drawer), two columns without overflow at 1100x768, five queued tasks as full nodes, Tab order (UI-R23).
 `scripts/render/stubs.test.js`: stub columns in a real browser: two empty columns fit 1100 px without scrolling or a

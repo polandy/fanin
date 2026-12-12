@@ -8,6 +8,7 @@ import { MS_PER_SECOND, drafts, pruneDrafts, setDraft } from './confirm.js';
 import { renderShell } from './shell.js';
 import { actionAcceptAll, actionConfirmDecision, actionOverturn } from './actions.js';
 import { renderTask, tpEntry, tpScroll, tpSettle } from './taskpage.js';
+import { liveStream } from './livestream.js';
 import { NO_PROJECTS, timeEl } from './times.js';
 import { themeInit } from './theme.js';
 import { renderHosts } from './hosts.js';
@@ -308,6 +309,7 @@ export async function refresh() {
   loadNote = '';
   lastDataAt = Date.now();
   if (!stream || streamBlind) openStream();
+  if (live) live.listen(snap.stream);
   const open = new Set(snap.questions.map((q) => q.id));
   for (const [id, err] of answerErrors) {
     if (open.has(id)) continue;
@@ -393,6 +395,8 @@ function scheduleRefresh() {
 }
 
 let stream = null;
+// live wires the open stream to the snapshot's event lists and heartbeat (livestream.js).
+let live = null;
 // streamState is the header word: offline before the first open, then live or reconnecting.
 let streamState = 'offline';
 let streamFailures = 0;
@@ -404,6 +408,7 @@ let streamBlind = false;
 function openStream() {
   clearTimeout(streamTimer);
   if (stream) stream.close();
+  if (live) live.stop();
   streamBlind = snap === null;
   const es = new EventSource(API + '/events?after=' + (snap ? snap.last_seq : 0));
   stream = es;
@@ -425,8 +430,22 @@ function openStream() {
     }
   };
   es.onmessage = scheduleRefresh;
-  // The server names each SSE event after its type; listen to every one, quiet ones change no snapshot.
-  for (const type of EVENT_TYPES) es.addEventListener(type, QUIET_EVENTS.includes(type) ? () => {} : scheduleRefresh);
+  // The snapshot names the event types that change it; app.js keeps no list of its own (UI-R28).
+  live = liveStream(es, { after: afterMs, onRefresh: scheduleRefresh, onStale: streamStale });
+  if (snap) live.listen(snap.stream);
+}
+
+// afterMs runs fn after ms and returns its cancel.
+function afterMs(ms, fn) {
+  const t = setTimeout(fn, ms);
+  return () => clearTimeout(t);
+}
+
+// streamStale shows a stream whose heartbeats stopped as reconnecting and opens it again.
+function streamStale() {
+  streamState = 'reconnecting';
+  paintFresh();
+  openStream();
 }
 
 // resync reads the snapshot and reopens the stream when the tab comes back or the network does.
@@ -435,29 +454,12 @@ export function resync() {
   openStream();
 }
 
-// QUIET_EVENTS change nothing the snapshot shows, so they trigger no refresh.
-export const QUIET_EVENTS = ['progress', 'token_usage'];
-
 // streamStatus sets the header word from a stream other than the main one (the task page's).
 export function streamStatus(state) {
   streamState = state;
   if (state === 'live') lastDataAt = Date.now();
   paintFresh();
 }
-
-// EVENT_TYPES lists every event type the server names on the wire.
-export const EVENT_TYPES = [
-  'task_created', 'task_state', 'run_started', 'run_state', 'progress', 'token_usage', 'result_reported',
-  'gate_verdict', 'gate_started', 'question_asked', 'question_answered', 'permission_approved', 'permission_asked', 'hold_set', 'hold_lifted', 'hook_started',
-  'hook_finished', 'hook_failed', 'worker_nudged', 'pr_opened', 'merged', 'merge_held', 'owner_go',
-  'project_paused', 'project_resumed', 'pause_consumed', 'notified', 'notify_failed', 'task_cancelled',
-  'task_resumed', 'auto_resumed', 'task_released', 'task_superseded', 'task_prioritized', 'task_edited', 'task_moved', 'worker_decided', 'decision_reviewed', 'task_expedited', 'fix_duplicate', 'hold_passed', 'scope_widened', 'clash_detected', 'gate_retried', 'task_marked_done', 'review_posted', 'review_result', 'review_finding', 'review_failed', 'arbiter_ruled', 'capacity_changed',
-  'review_timed_out', 'reconciled', 'reconcile_loop', 'suspect_test', 'suspect_wait', 'worker_stopped', 'late_result',
-  'event_quarantined', 'resource_kept',
-  'pick_fallback', 'auto_answered', 'auto_refused', 'config_reloaded', 'drain_started', 'drain_ended', 'activity_cut', 'milestone_state', 'breaker_opened', 'merge_retried', 'forge_rate_limited', 'model_quota_limited',
-  'plan_requeued', 'deploy_waiting', 'deploy_started', 'deploy_failed', 'deployed', 'slot_wait_started', 'queue_waiting',
-  'owner_intervened', 'nothing_off_topic', 'event_rate_exceeded', 'forge_outage', 'event_suppressed', 'work_saved', 'triaged',
-];
 
 // defaultView is Now on a phone, the pipeline elsewhere.
 export function defaultView() {

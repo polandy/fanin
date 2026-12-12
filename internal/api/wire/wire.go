@@ -305,6 +305,7 @@ type Snapshot struct {
 	ForgeLimits []ForgeLimit `json:"forge_limits"`
 	// ModelLimits are the model quotas that wait out a usage limit, by kind (SCENARIOS GH-69).
 	ModelLimits []ModelLimit `json:"model_limits"`
+	Stream      Stream       `json:"stream"`
 	LastSeq     int64        `json:"last_seq"`
 }
 

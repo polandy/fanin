@@ -252,6 +252,9 @@ func (s *source) LastEventSeq(context.Context) (int64, error) {
 
 func (s *source) Changed() <-chan struct{} { return s.never }
 
+// WriteCount is 0: the fixture never writes.
+func (s *source) WriteCount() uint64 { return 0 }
+
 // fleet answers the hosts view with the fixture's hosts.
 type fleet []wire.Host
 
