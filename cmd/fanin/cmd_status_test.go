@@ -285,4 +285,14 @@ func TestLimitLines(t *testing.T) {
 			t.Errorf("limitLines(nil) = %q, want none", got)
 		}
 	})
+	t.Run("GH-69_status_names_the_model_quota_and_its_reset", func(t *testing.T) {
+		got := quotaLines([]wire.ModelLimit{{Kind: kindClaude, Until: time.Date(2026, 12, 12, 15, 0, 0, 0, time.UTC)}})
+		want := []string{"claude quota exhausted until 15:00 UTC"}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("quotaLines mismatch (-want +got):\n%s", diff)
+		}
+		if got := quotaLines(nil); len(got) != 0 {
+			t.Errorf("quotaLines(nil) = %q, want none", got)
+		}
+	})
 }

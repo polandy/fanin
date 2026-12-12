@@ -108,6 +108,9 @@ func (h *harness) sparedTimer(ctx context.Context, t store.Timer, logged string)
 		return true
 	}
 	switch {
+	case strings.Contains(logged, QuotaTimerHeld):
+		// A held run's timers wait for the reset (SCENARIOS GH-65).
+		return true
 	case t.Kind == TimerStall:
 		return strings.Contains(logged, stallSpared)
 	case t.Kind == TimerTimeout:
