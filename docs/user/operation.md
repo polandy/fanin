@@ -714,6 +714,15 @@ view lists the workers per host with its slots in use out of its capacity (the s
 its projects) and its projects; an unreachable host is marked stale with its warning and when it was last seen. The
 page updates live. A refused command stays on screen, at the question or in the banner, until you dismiss it.
 
+### Watching a worker live
+
+A running task's page has a **Live** button (with a green dot) in its action row. It shows what the worker's terminal
+shows right now: on a phone as a sheet over the lower half of the task page (drag handle: taller; ⤢: full screen),
+on a desktop as a panel beside it. The view is read-only: you cannot type into the worker from it. fanind reads the
+worker's screen only while a view is open, at most once a second and sends it only when it changed; nothing of it is
+stored. Hiding the tab pauses the view, coming back resumes it; it says "Ended" when the run ended and keeps the last
+screen. At most `api.live_viewers` views (default 3) are open at once; a further one says "Full" with "Try again".
+
 ### Verify evidence
 
 The task page has an Evidence section when the task has verify runs: the verdict, the reasons, the features the verify

@@ -25,6 +25,7 @@ const StreamRetryAfter = 5 * time.Second
 func streamDefaults(cfg *Config) {
 	cfg.MaxStreams = cmp.Or(cfg.MaxStreams, DefaultMaxStreams)
 	cfg.StreamWriteTimeout = cmp.Or(cfg.StreamWriteTimeout, DefaultStreamWriteTimeout)
+	cfg.MaxLiveViewers = cmp.Or(cfg.MaxLiveViewers, DefaultMaxLiveViewers)
 	if cfg.DeadlineClock == nil {
 		cfg.DeadlineClock = clock.Real{}
 	}

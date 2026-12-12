@@ -13,6 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/forge/github"
 	"github.com/polandy/fanin/internal/hook"
 	"github.com/polandy/fanin/internal/metrics"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/pick"
@@ -70,10 +71,22 @@ func startSched(ctx context.Context, live *config.Live, st *store.Store,
 		return nil
 	})
 	log.Info("fanind: scheduler running", "projects", s.Projects())
-	return reloadParts{sched: s, forges: fg, loopDone: done}, func() {
+	return reloadParts{sched: s, forges: fg, loopDone: done, screens: liveScreens{rt: sd.Runtime}}, func() {
 		stop()
 		<-done
 	}, nil
+}
+
+// liveScreens reads a running worker's screen through the scheduler's worker runtime, for the live view (AC-20).
+type liveScreens struct{ rt runtime.WorkerRuntime }
+
+// Screen reads run's screen with the pane read the runtime's observe takes.
+func (l liveScreens) Screen(ctx context.Context, project string, run model.Run) (string, error) {
+	text, err := runtime.ScreenOf(ctx, l.rt, runtime.HandleOf(project, run))
+	if err != nil {
+		return "", fmt.Errorf("read the screen of run %s: %w", run.ID, err)
+	}
+	return text, nil
 }
 
 // schedDeps are the scheduler's collaborators; the forges of the loop: fanin projects read the PR gates and the

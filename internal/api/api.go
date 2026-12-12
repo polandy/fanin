@@ -152,6 +152,12 @@ type Config struct {
 	DeadlineClock clock.Clock
 	// Streams counts the open and refused streams for /metrics; nil counts nothing.
 	Streams *metrics.Streams
+	// Screens reads a running worker's screen for the live view; without it GET /api/v1/tasks/{id}/live answers 500.
+	Screens LiveScreens
+	// MaxLiveViewers caps the open live views; zero means DefaultMaxLiveViewers (SCENARIOS AC-22).
+	MaxLiveViewers int
+	// LiveTicker paces each live view's reads; nil ticks every LiveEvery on Clock.
+	LiveTicker LiveTicker
 }
 
 // Owner is the owner channel the command endpoints call (internal/owner).
@@ -197,6 +203,8 @@ type Server struct {
 	seen   map[string]time.Time
 	// slots holds one token per open stream, at most MaxStreams.
 	slots chan struct{}
+	// live holds one token per open live view, at most MaxLiveViewers.
+	live chan struct{}
 	// snap is the last built snapshot (SCENARIOS AC-18).
 	snap snapCache
 }
@@ -252,7 +260,8 @@ func New(cfg Config) (http.Handler, error) {
 	}
 	streamDefaults(&cfg)
 	s := &Server{cfg: cfg, sessionKey: sessionKey(cfg.OwnerToken), tokenHash: sha256.Sum256([]byte(cfg.OwnerToken)), unparsed: map[int64]bool{},
-		seen: map[string]time.Time{}, oidc: oc, slots: make(chan struct{}, cfg.MaxStreams)}
+		seen: map[string]time.Time{}, oidc: oc, slots: make(chan struct{}, cfg.MaxStreams),
+		live: make(chan struct{}, cfg.MaxLiveViewers)}
 	s.queueSet = cfg.QueueToken != ""
 	s.queueHash = sha256.Sum256([]byte(cfg.QueueToken))
 	mux := http.NewServeMux()
