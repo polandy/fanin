@@ -152,19 +152,24 @@ func TestBlockers(t *testing.T) {
 	})
 }
 
+const (
+	taskOld = "t-old"
+	taskNew = "t-new"
+)
+
 func TestDetectOrdersByReadinessPriorityAge(t *testing.T) {
 	adr := series(t, `adr/(\d{4})-`)
-	older := Entry{Task: "t-old", PR: 20, Added: []string{"adr/0001-a.md"}}
-	newer := Entry{Task: "t-new", PR: 30, Added: []string{"adr/0001-b.md"}}
+	older := Entry{Task: taskOld, PR: 20, Added: []string{"adr/0001-a.md"}}
+	newer := Entry{Task: taskNew, PR: 30, Added: []string{"adr/0001-b.md"}}
 	tests := []struct {
 		name         string
 		older, newer Entry
 		keep         string
 	}{
-		{"CH-32_ready_beats_older", older, withRank(newer, true, 1), "t-new"},
-		{"CH-32_priority_beats_older_when_both_ready", withRank(older, true, 1), withRank(newer, true, 0), "t-new"},
-		{"CH-32_older_wins_on_equal_rank", withRank(older, true, 1), withRank(newer, true, 1), "t-old"},
-		{"CH-32_ready_beats_priority", withRank(older, true, 1), withRank(newer, false, 0), "t-old"},
+		{"CH-32_ready_beats_older", older, withRank(newer, true, 1), taskNew},
+		{"CH-32_priority_beats_older_when_both_ready", withRank(older, true, 1), withRank(newer, true, 0), taskNew},
+		{"CH-32_older_wins_on_equal_rank", withRank(older, true, 1), withRank(newer, true, 1), taskOld},
+		{"CH-32_ready_beats_priority", withRank(older, true, 1), withRank(newer, false, 0), taskOld},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
