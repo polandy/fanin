@@ -9,11 +9,11 @@ These scenarios cover sandboxed opencode workers and the PR review.
   - It opens the PR once, with the commit subject, and the body names the reviewer.
   - It reuses the open PR on fix commits.
   - It refuses a non-`oc/` branch, a missing remote, a Gitea project, or a branch the clone lacks.
-- Source: `oc-pr.sh`, `loop.sh:481-485`. Test: `oc-pr.sh#1-#6`. Mark: PARITY.
+- Source: `oc-pr.sh`, `loop.sh:481-485`. Test: `internal/sched/oc_push_test.go`, `internal/sched/shape_oc_test.go`. Mark: PARITY.
 
 **OC-2**
 - `COMMITTED` from a Claude worker is an ERROR, once the nudge of OC-22 is used up.
-- Source: `loop.sh:482`. Test: `loop.sh#9`. Mark: PARITY.
+- Source: `loop.sh:482`. Test: `internal/sched/shape_oc_test.go`. Mark: PARITY.
 
 **OC-3**
 - Claude review:
@@ -27,7 +27,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
   - A head that only merges the base into a head with a ready `fanin/review`, without conflicts or own changes,
     gets `fanin/review` ready without a run; CI still gates it. A head with own changes is reviewed. The third failed run on one head
     goes to the owner instead.
-- Source: `review.sh`. Test: `review.sh#1-#4`. Mark: PARITY (ADDENDUM: a headless run with usage accounting).
+- Source: `review.sh`. Test: `cmd/fanind/review_test.go`, `internal/config/config_test.go`, `internal/forge/github/branch_test.go`, `internal/forge/github/read_test.go`, `internal/review/basemerge_test.go`, `internal/review/review_test.go`, `internal/sched/review_test.go`. Mark: PARITY (ADDENDUM: a headless run with usage accounting).
 
 **OC-4**
 - Opencode review:
@@ -35,28 +35,28 @@ These scenarios cover sandboxed opencode workers and the PR review.
   - The diff is capped at 60000 bytes, with a note.
   - The clone must be at the PR head and unchanged after the review, else nothing is posted.
   - Posted with a model footer.
-- Source: `review.sh`. Test: `review.sh#5-#7`. Mark: PARITY.
+- Source: `review.sh`. Test: `internal/forge/github/write_test.go`, `internal/review/opencode_test.go`. Mark: PARITY.
 
 **OC-5**
 - A review without the header or verdict is retried once with a correction note.
 - Accepted: a preamble, fences and reworded verdicts.
 - Failures (no text, no mark, a sudo password prompt naming the sudoers line) give ERROR.
-- Source: `review.sh`. Test: `review.sh#8-#10`. Mark: PARITY.
+- Source: `review.sh`. Test: `internal/review/opencode_test.go`, `internal/review/review_test.go`. Mark: PARITY.
 
 **OC-6**
 - A refused push or a failed review stops with ERROR before the gate.
-- Source: `loop.sh:484-488`. Test: `loop.sh#8`. Mark: PARITY.
+- Source: `loop.sh:484-488`. Test: `internal/review/opencode_test.go`, `internal/sched/shape_oc_test.go`. Mark: PARITY.
 
 **OC-7**
 - Opencode GREEN with `oc-merge: auto`: merged via finish.sh `(opencode, auto)`. Without it: `ready`.
-- Source: `loop.sh:493-499`. Test: `loop.sh#9a`. Mark: CHANGES.
+- Source: `loop.sh:493-499`. Test: `internal/sched/shape_pr_test.go`. Mark: CHANGES.
   The owner decision "GitHub auto-merges on green" makes auto the default for every GitHub worker kind; the
   per-project switch stays in YAML.
 
 **OC-8**
 - Opencode RED: `NUDGE_OC_FIX`. A review RED sends the reviewer's text with it, and the next commit is reviewed
   again. The fix budget is 2.
-- Source: `loop.sh:500-505`. Test: `loop.sh#6,#7,#9b`. Mark: CHANGES (C-BUDGET).
+- Source: `loop.sh:500-505`. Test: `internal/sched/shape_pr_test.go`. Mark: CHANGES (C-BUDGET).
 
 **OC-9**
 - The review prompt has two parts: evidence fanind read itself (the head's checks and, when one failed, the
