@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"sync"
@@ -284,4 +285,49 @@ func TestClashMergeBackstop(t *testing.T) {
 			t.Errorf("merge log = %v, want the merge of #43", r.log.all())
 		}
 	})
+}
+
+const (
+	migBase  = "store/migrations/0067_base.sql"
+	migEarly = "store/migrations/0068_early.sql"
+	migLater = "store/migrations/0068_later.sql"
+)
+
+// addBase adds a file to what the base branch has.
+func (f *fakeClashes) addBase(files ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.base = append(f.base, files...)
+}
+
+func TestClashGaplessWait(t *testing.T) {
+	t.Run("CH-45_the_later_PR_of_a_gapless_series_parks_without_a_question_and_resumes_after_the_earlier_merge",
+		func(t *testing.T) {
+			fc := newFakeClashes(migBase)
+			r, runs := clashRig(t, fc)
+			fc.set(prNumber, migEarly)
+			fc.set(prSecond, migLater)
+			r.goMerge("a2")
+			r.until(func() bool {
+				return slices.ContainsFunc(r.events("a2", model.EventMergeHeld), func(d string) bool {
+					return strings.Contains(d, "waits for PR #42") && strings.Contains(d, "task a1")
+				})
+			})
+			r.quiet()
+			if got := r.rt.sent(runs[1].Worker.Agent); len(got) != 0 {
+				t.Errorf("a2 got %q while it waits, want no note", got)
+			}
+			if _, err := r.st.OpenTaskQuestion(t.Context(), "a2"); !errors.Is(err, store.ErrNotFound) {
+				t.Errorf("open question of a2 = %v, want none", err)
+			}
+			if slices.Contains(r.log.all(), merged43) {
+				t.Errorf("merge log = %v, want no merge of #43", r.log.all())
+			}
+			fc.addBase(migEarly)
+			r.mergedWhileDown()
+			got := r.handedOver()
+			if !strings.Contains(got, "merge main and renumber to 0069") {
+				t.Errorf("next run prompt = %q, want the note to renumber to 0069", got)
+			}
+		})
 }
