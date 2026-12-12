@@ -285,7 +285,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		StatsRead: st, AfterWindows: st, StatsMarkers: st, StatsTargets: statsTargetsOf(live), Metrics: metrics.Gate(prometheusOn(live), metrics.Handler(st, log, metrics.WithLoop(loop, d.clock), metrics.WithFacts(st), metrics.WithSuppressed(st.SuppressedCounts), metrics.WithDBSize(sizeWatch.Last), metrics.WithStreams(streams), metrics.WithTimings(timings))), ForgeTokens: forgeTokens(cfg, d.getenv), StoreProblems: sizeWatch.Problems, LoopProblems: d.loops.Problems,
 		MaxStreams: cfg.API.MaxStreams, StreamWriteTimeout: cfg.API.StreamWriteTimeout.Std(), Streams: streams,
 		Screens: parts.screens, MaxLiveViewers: cfg.API.LiveViewers,
-		PRLinks: prLinks(live), ForgeLinks: forgeLinks(live, parts.forges.repo), TrustedProxy: proxy, OIDC: oidc, Drain: d.drain, Reap: d.reap, ForgeLimits: parts.forges.rateLimits, ModelLimits: d.modelLimits,
+		PRLinks: prLinks(live), ForgeLinks: forgeLinks(live, parts.forges.repo), TrustedProxy: proxy, OIDC: oidc, Queue: queuesOf(parts.sched), Drain: d.drain, Reap: d.reap, ForgeLimits: parts.forges.rateLimits, ModelLimits: d.modelLimits,
 		RunsDir: filepath.Join(filepath.Dir(cfg.Store), RunsDir), StateDir: filepath.Join(filepath.Dir(cfg.Store), StateDir)})
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
