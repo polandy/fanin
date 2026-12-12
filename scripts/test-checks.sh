@@ -39,19 +39,32 @@ expect pass "file-size honours the exception list" scripts/check-file-size.sh 40
 expect fail "file-size rejects 401 lines in a directory" scripts/check-file-size.sh 400 "$tmp/none.txt" "$tmp/size401"
 
 # check-ratchet
-base='{"lint":{"revive":2},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4}'
+base='{"lint":{"revive":2},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4,"scenario_open":7}'
 echo "$base" > "$tmp/base.json"
 echo "$base" > "$tmp/same.json"
-echo '{"lint":{"revive":3},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4}' > "$tmp/worse.json"
-echo '{"lint":{"revive":2,"gocritic":1},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4}' > "$tmp/worse-rule.json"
-echo '{"lint":{"revive":2},"nolint":2,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4}' > "$tmp/better.json"
-echo '{"lint":{},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4}' > "$tmp/better-rule.json"
+echo '{"lint":{"revive":3},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4,"scenario_open":7}' > "$tmp/worse.json"
+echo '{"lint":{"revive":2,"gocritic":1},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4,"scenario_open":7}' > "$tmp/worse-rule.json"
+echo '{"lint":{"revive":2},"nolint":2,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4,"scenario_open":7}' > "$tmp/better.json"
+echo '{"lint":{},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4,"scenario_open":7}' > "$tmp/better-rule.json"
 expect pass "ratchet accepts equal numbers" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/same.json"
 expect fail "ratchet rejects a worse number" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/worse.json"
 expect fail "ratchet rejects a new lint rule" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/worse-rule.json"
 expect fail "ratchet rejects a better number with the baseline not lowered" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/better.json"
 expect fail "ratchet rejects a vanished lint rule left in the baseline" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/better-rule.json"
 expect pass "ratchet accepts the lowered baseline" scripts/check-ratchet.sh "$tmp/better.json" "$tmp/better.json"
+echo '{"lint":{"revive":2},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4,"scenario_open":8}' > "$tmp/open-worse.json"
+echo '{"lint":{"revive":2},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4,"scenario_open":6}' > "$tmp/open-better.json"
+expect fail "QL-23 ratchet rejects a raised scenario_open" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/open-worse.json"
+expect fail "QL-23 ratchet rejects a lowered scenario_open left in the baseline" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/open-better.json"
+expect pass "QL-23 ratchet accepts an unchanged scenario_open" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/same.json"
+measure_has_open() { scripts/ratchet-measure.sh | jq -e '.scenario_open | type == "number"'; }
+expect pass "QL-23 ratchet-measure reports scenario_open" measure_has_open
+baseline_open_matches() { [ "$(jq .scenario_open quality/baseline.json)" = "$(grep -cvE '^[[:space:]]*(#|$)' scripts/scenario-open.txt)" ]; }
+expect pass "QL-23 baseline holds the open-scenario count" baseline_open_matches
+no_bash_tests() { ! grep -rhE 'Test: .*`[A-Za-z0-9_-]+\.sh(#[^`]*)?`' docs/dev/scenarios | grep -vE 'scripts/[A-Za-z0-9_/.-]+\.sh'; }
+expect pass "QL-24 no Test field cites a test of the bash repo" no_bash_tests
+bad_bash_test() { printf -- '- Source: x. Test: `loop.sh#21`. Mark: PARITY.\n' | grep -E 'Test: .*`[A-Za-z0-9_-]+\.sh(#[^`]*)?`' | grep -vE 'scripts/[A-Za-z0-9_/.-]+\.sh'; }
+expect pass "QL-24 the grep catches a bash test reference" bad_bash_test
 echo 'not json' > "$tmp/bad.json"
 expect error "ratchet errors on unreadable numbers" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/bad.json"
 expect error "ratchet errors on a missing baseline" scripts/check-ratchet.sh "$tmp/nope.json" "$tmp/same.json"

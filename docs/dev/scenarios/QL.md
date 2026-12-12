@@ -141,3 +141,15 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Then: it does not exist; the derivation code the store calls (`Derive`, `Rollup`, `AfterWindows`, the stats
   types) lives in `internal/model` and behaves as before: the moved tests stay green.
 - Source: arch review E36. Test: `internal/model/layering_test.go`. Mark: CHANGES (new).
+
+**QL-23**
+- Given: `quality/baseline.json`, `scripts/scenario-open.txt`.
+- Then: the baseline holds `scenario_open`, the count of open scenarios; `ratchet-measure.sh` measures it and
+  `check-ratchet.sh` fails when it rises (and when it falls with the baseline not lowered).
+- Source: arch review E40. Test: `internal/ratchet/ratchet_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**QL-24**
+- Given: the Test field of every scenario under `docs/dev/scenarios/`.
+- Then: it names a fanin test or `—`, never a test of the retired bash orchestrator (`loop.sh#21`); the Source field
+  keeps the origin.
+- Source: arch review E40. Test: `internal/ratchet/ratchet_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
