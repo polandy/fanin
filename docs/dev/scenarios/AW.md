@@ -31,44 +31,43 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   - Not as a status: lines inside the echoed prompt, a nudge text sitting in the input box, and a line cut at
     the screen edge.
   - A wrapped line is joined first.
-- Source: `lib.sh status_line`, `await.sh:116-126`. Test: `await.sh#6,#10,#11,#22`, plus the unnumbered
-  cut/wrap blocks. Mark: CHANGES (C-REPORT).
+- Source: `lib.sh status_line`, `await.sh:116-126`. Test: `internal/api/report_routes_test.go`, `internal/report/report_test.go`. Mark: CHANGES (C-REPORT).
   `fanin_report` replaces the scraping; a report counts only when it comes from the current run's token.
 
 **AW-2**
 - Given: a long BLOCKED question.
 - Then: it stays one line, cut to 400 chars.
-- Source: `await.sh:116-126`. Test: `await.sh` (unnumbered "long BLOCKED"). Mark: PARITY (field caps, ADDENDUM
+- Source: `await.sh:116-126`. Test: `internal/model/result_test.go`, `internal/report/report_test.go`. Mark: PARITY (field caps, ADDENDUM
   §2.10.1-5).
 
 **AW-3**
 - Given: a background agent, subagent or shell footer is live.
 - Then: keep waiting (up to 50 waits, `MAX_BG_WAITS`) and pick up the later status. A stale footer far up the
   scrollback does not count.
-- Source: `await.sh:149-167`. Test: `await.sh#1-#5,#7`. Mark: PARITY.
+- Source: `await.sh:149-167`. Test: `internal/runtime/herdr/observe_test.go`. Mark: PARITY.
 
 **AW-4**
 - Given: a pane unchanged for 3 slices of 300 s (only timers or a spinner change).
 - Then: `NO-STATUS stalled:quiet`. Real output resets the count.
-- Source: `await.sh:95-114`. Test: `await.sh#13-#16`. Mark: CHANGES (C-REPORT).
+- Source: `await.sh:95-114`. Test: `internal/runtime/herdr/observe_test.go`. Mark: CHANGES (C-REPORT).
   A stall is a missing heartbeat for `stall_after`: the agent hooks' (AW-21) or `fanin_progress`. The pane
   fingerprint stays as a fallback for runs without hooks (AW-23).
 
 **AW-5**
 - Given: a background shell whose tail stays the same for one 20 min window.
 - Then: `stalled:bg-shell`. A change restarts the window.
-- Source: `await.sh:149-167`. Test: `await.sh#17-#21`. Mark: CHANGES (C-REPORT), same as AW-4.
+- Source: `await.sh:149-167`. Test: `internal/runtime/hc/observe_more_test.go`, `internal/runtime/herdr/observe_test.go`. Mark: CHANGES (C-REPORT), same as AW-4.
 
 **AW-6**
 - Given: a herdr read fails.
 - Then: retry 3× at 30 s, then `herdr unreachable`. The loop ends `ERROR` and never nudges or blocks the worker. A
   hiccup between two samples is re-read and not taken as "settled".
-- Source: `await.sh:48-64`, `loop.sh:561`. Test: `await.sh#25`, `loop.sh#39`. Mark: PARITY.
+- Source: `await.sh:48-64`, `loop.sh:561`. Test: `internal/runtime/herdr/observe_test.go`. Mark: PARITY.
 
 **AW-7**
 - Given: an idle worker whose pane reads empty once.
 - Then: read again, never NO-STATUS. A gone agent has no retry.
-- Source: `await.sh:48-64`. Test: `await.sh` (unnumbered). Mark: PARITY.
+- Source: `await.sh:48-64`. Test: `internal/runtime/herdr/observe_test.go`. Mark: PARITY.
 
 **AW-8**
 - Given: text fanin sent (the start prompt, a nudge, a resume) left unsent in an idle worker's input box, at any
@@ -82,8 +81,7 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   A paste placeholder (`❯ [Pasted text #1 +42 lines]`) counts as unsent text even where the box frame is not
   readable. The ladder's hand-over of such a stall names the cause `message not submitted`, never `no status`, and
   rolls over to a fresh run while `runs < max_runs_per_task`; the owner is asked only after that.
-- Source: `await.sh:73-91`. Test: `await.sh#8,#9,#12`, `internal/runtime/herdr/observe_test.go`,
-  `internal/runtime/hc/observe_more_test.go`. Mark: CHANGES (the bash loop pressed Enter only on `--resume`).
+- Source: `await.sh:73-91`. Test: `internal/runtime/herdr/observe_test.go`, `internal/runtime/hc/observe_more_test.go`, `internal/sched/attrs_test.go`, `internal/sched/budget_test.go`. Mark: CHANGES (the bash loop pressed Enter only on `--resume`).
 
 **AW-9**
 - Given: an approval dialog or an AskUserQuestion dialog.
@@ -91,7 +89,7 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   - `blocked NO-STATUS dialog: <question + options>`, and the loop ends `blocked <agent>: dialog: …`.
   - It says "unreadable" when no text can be read.
   - A numbered list in a normal reply is no dialog.
-- Source: `await.sh:116-126`, `loop.sh:565-571`. Test: `await.sh#26`, `loop.sh#41b`. Mark: CHANGES (C-LOOP).
+- Source: `await.sh:116-126`, `loop.sh:565-571`. Test: `internal/owner/owner_test.go`, `internal/runtime/herdr/observe_test.go`, `internal/sched/owner_test.go`. Mark: CHANGES (C-LOOP).
   It becomes an `owner_questions` row (`needs_owner`), shown in the UI under Needs you, and one note to the owner. The same
   dialog again asks nothing new; a changed dialog supersedes the open question. An unreadable dialog only notes the
   owner (answer it in the pane).
@@ -99,7 +97,7 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 **AW-10**
 - Given: NO-STATUS with a stall mark.
 - Then: one stall nudge. A second stall gives `blocked …: no progress for 20 min after the stall nudge; tail: …`.
-- Source: `loop.sh:572-580`. Test: `loop.sh#29`. Mark: CHANGES (C-BUDGET).
+- Source: `loop.sh:572-580`. Test: `internal/prompt/handover_test.go`, `internal/sched/budget_faults_test.go`, `internal/sched/budget_test.go`, `internal/sched/timer_test.go`. Mark: CHANGES (C-BUDGET).
   The second stall may roll over to a fresh run while `runs < max_runs_per_task`, else `needs_owner`.
   A run that waits on the owner has no stall mark: while its last event is a dialog with no later sign of work,
   or its task has an open question of this run, the stall is spared (`stall spared: waits on the owner`). The
@@ -112,20 +110,20 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   - Else one `NUDGE_CONTINUE`.
   - Else one `NUDGE_SECURE` if there are unpushed commits.
   - Else `blocked …: no status; unpushed: …; tail: …`.
-- Source: `loop.sh:581-600`. Test: `loop.sh#16,#16a` and "two silent stops block". Mark: CHANGES (C-REPORT).
+- Source: `loop.sh:581-600`. Test: `internal/prompt/handover_test.go`, `internal/runtime/herdr/observe_test.go`, `internal/sched/budget_faults_test.go`, `internal/sched/budget_test.go`, `internal/sched/needs_owner_test.go`. Mark: CHANGES (C-REPORT).
   A run that ends without `fanin_report` or `result.json` follows the same ladder.
 
 **AW-12**
 - Given: a silent stop.
 - Then: the worker's last words are logged (input box and footer dropped) and the full tail goes to
   `state/<agent>.tail`. The unpushed scan covers only this lane's branches.
-- Source: `loop.sh last_said, unpushed_work`. Test: `loop.sh#16a,#16`. Mark: CHANGES (C-STORE, C-SLOTS).
+- Source: `loop.sh last_said, unpushed_work`. Test: `internal/runtime/herdr/observe_test.go`, `internal/sched/budget_test.go`, `internal/sched/unpushed_test.go`. Mark: CHANGES (C-STORE, C-SLOTS).
   The tail is stored per run; the scan is per run branch.
 
 **AW-13**
 - Given: any nudge that herdr cannot deliver.
 - Then: the loop ends `ERROR: nudge to <agent> failed` at once, and nothing is awaited after it.
-- Source: `lib.sh nudge`, `loop.sh prompt_worker`. Test: `loop.sh#30`. Mark: PARITY.
+- Source: `lib.sh nudge`, `loop.sh prompt_worker`. Test: `internal/runtime/herdr/agent_test.go`, `internal/sched/budget_faults_test.go`, `internal/sched/budget_test.go`. Mark: PARITY.
 
 **AW-14**
 - Given: a Claude worker's status line updates.

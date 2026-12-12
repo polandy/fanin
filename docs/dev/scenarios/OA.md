@@ -5,18 +5,18 @@ These scenarios cover how owner answers reach workers and what the owner session
 **OA-1**
 - `answer.sh` on a blocked dialog: only an option number 1-9 is pressed as a key. Free text is refused, with the
   dialog's options, and nothing is sent or recorded.
-- Source: `answer.sh`. Test: `answer.sh`. Mark: CHANGES (C-LOOP): `POST /tasks/{id}/answer` validates the option,
+- Source: `answer.sh`. Test: `cmd/fanin/cmd_mcp_test.go`, `cmd/fanin/cmd_owner_test.go`, `internal/api/owner_routes_test.go`, `internal/api/web_routes_test.go`, `internal/owner/owner_test.go`, `internal/runtime/hc/input_test.go`, `internal/runtime/herdr/agent_test.go`, `internal/runtime/herdr/observe_test.go`, `internal/sched/owner_test.go`. Mark: CHANGES (C-LOOP): `POST /tasks/{id}/answer` validates the option,
   and fanind presses it as a key in the run's pane (`herdr agent send-keys`).
 
 **OA-2**
 - A question in the transcript (the worker is idle): the answer goes in as a prompt, and
   `owner answer for <agent>: …` is logged.
-- Source: `answer.sh`. Test: `answer.sh`. Mark: PARITY (as an event).
+- Source: `answer.sh`. Test: `internal/api/owner_routes_test.go`, `internal/owner/owner_test.go`, `internal/sched/owner_test.go`, `internal/store/question_test.go`. Mark: PARITY (as an event).
 
 **OA-3**
 - Given: a gone agent, an ended run, herdr not answering, or a failed send.
 - Then: ERROR, and nothing is recorded; the question stays open.
-- Test: `answer.sh`. Mark: PARITY.
+- Test: `cmd/fanin/cmd_mcp_test.go`, `cmd/fanin/cmd_owner_test.go`, `internal/api/owner_routes_test.go`, `internal/owner/owner_test.go`, `internal/runtime/hc/input_test.go`, `internal/runtime/herdr/agent_test.go`, `internal/sched/owner_test.go`. Mark: PARITY.
 
 **OA-4**
 - `loop-all.sh` runs every loop detached, collects `idle`/`done`, and returns at the first attention line with a
@@ -26,22 +26,22 @@ These scenarios cover how owner answers reach workers and what the owner session
   - `restart:` for `paused`.
   - `tell-owner`.
 - It ends `running: … | continue:` or "all loops ended".
-- Source: `loop-all.sh`. Test: `loop-all.sh#1-#6`. Mark: CHANGES (C-LOOP). Retired after step 3.
+- Source: `loop-all.sh`. Test: —. Mark: CHANGES (C-LOOP). Retired after step 3.
 
 **OA-5**
 - A loop started elsewhere is reported, not watched or restarted.
 - A result that arrived while nobody watched is reported first.
 - A loop that ended without a line (killed) needs the orchestrator.
-- Source: `loop-all.sh`. Test: `loop-all.sh#3,#4,#8`. Mark: CHANGES (C-LOOP).
+- Source: `loop-all.sh`. Test: —. Mark: CHANGES (C-LOOP).
 
 **OA-6**
 - The owner's go on a `ready` PR runs `finish.sh <p> <n> <agent>`.
-- Source: `loop.sh ready()`. Test: `loop.sh#5`. Mark: PARITY (`POST /tasks/{id}/go`).
+- Source: `loop.sh ready()`. Test: `cmd/fanin/cmd_owner_test.go`, `internal/api/owner_routes_test.go`, `internal/owner/commands_test.go`, `internal/sched/shape_pr_test.go`. Mark: PARITY (`POST /tasks/{id}/go`).
 
 **OA-7**
 - Signal is a note to self only (`--to` must be the own number), prefixed `[<host>/orchestrator]`, at most 600
   chars, and logged with `--project`.
-- Source: `signal.sh`. Test: `signal.sh`. Mark: PARITY (the push channel links to `/#/task/<id>`).
+- Source: `signal.sh`. Test: `internal/config/notify_test.go`, `internal/notify/notify_test.go`, `internal/owner/notify_test.go`. Mark: PARITY (the push channel links to `/#/task/<id>`).
 
 **OA-8**
 - `fanin task cancel <task> [--replacement <id>] [--reason <text>]` (owner token, `POST /api/v1/tasks/{id}/cancel`) ends a stale task
