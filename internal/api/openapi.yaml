@@ -130,6 +130,22 @@ paths:
           $ref: '#/components/responses/Error400'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/queue:
+    get:
+      summary: Each project's queue in pick order
+      description: >-
+        Per project the queued tasks in the order the scheduler's picker tries them (fix lane, priority, open PR, milestone, owner task, overlap with an active PR, rank, id), each with its 1-based position and why it waits: blocked by a task, slots full, project paused, held, or waiting for the owner's answer. A task that waits on an after has position 0 and follows the ready ones. Published by the scheduler's own pass, so the view cannot disagree with it (SCENARIOS CH-47).
+      operationId: get_queue
+      x-fanin-auth: read
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueView'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/questions:
     get:
       summary: Open owner questions
@@ -5073,6 +5089,72 @@ components:
           description: 'The same two sums over the parents whose head did not change after the green verdict.'
         unchanged_uncovered_seconds:
           type: integer
+    QueueView:
+      type: object
+      description: >-
+        QueueView is the answer of GET /api/v1/queue: each project's queued tasks as the scheduler's picker orders them.
+      required: [projects]
+      properties:
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectQueue'
+    ProjectQueue:
+      type: object
+      required: [project, paused, slots, max_parallel, entries]
+      properties:
+        project:
+          type: string
+        paused:
+          type: boolean
+        slots:
+          type: integer
+        max_parallel:
+          type: integer
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/QueueEntry'
+    QueueEntry:
+      type: object
+      required: [id, title, priority, rank, position]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        priority:
+          type: string
+        rank:
+          type: integer
+          format: int64
+        fix_lane:
+          type: boolean
+        position:
+          type: integer
+          description: 1-based pick position among the ready tasks; 0 for a task that waits on an after.
+        overlap:
+          type: boolean
+        after:
+          type: array
+          items:
+            type: string
+        wait:
+          $ref: '#/components/schemas/QueueWait'
+    QueueWait:
+      type: object
+      required: [kind, class, short, text]
+      properties:
+        kind:
+          type: string
+        class:
+          type: string
+        blocked_by:
+          type: string
+        short:
+          type: string
+        text:
+          type: string
     StatsAfterWindows:
       type: object
       description: >-

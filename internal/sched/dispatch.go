@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
-	"slices"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/hygiene"
@@ -96,10 +95,7 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 		return model.Task{}, false, err
 	}
 	overlap := s.overlapping(ctx, p, ready, open, fixes)
-	slices.SortStableFunc(ready, func(a, b model.Task) int {
-		return cmp.Or(model.CompareHead(a, b), boolOrder(overlap[a.ID])-boolOrder(overlap[b.ID]), model.CompareLane(a, b),
-			model.CompareRank(a, b))
-	})
+	sortPickOrder(ready, overlap)
 	var ceiling model.TaskID
 	for _, t := range ready {
 		if _, ok := s.picking[t.ID]; ok || backoff[t.ID] {
