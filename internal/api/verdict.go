@@ -19,19 +19,31 @@ const (
 // PRLinker returns the web link of PR pr in repo of project; empty when the project's forge has no base URL.
 type PRLinker func(project, repo string, pr int) string
 
-// withVerdict sets dto's gate verdict and PR link from the latest gate_verdict event of task t. An unreadable
-// verdict is marked unparsed and logged once; unparsed is then its waiting reason, else empty (SCENARIOS UI-11).
+// withVerdict sets dto's triage class (TR-6), gate verdict and PR link from the latest events of task t. An
+// unreadable verdict is marked unparsed and logged once; unparsed is then its waiting reason, else empty (SCENARIOS
+// UI-11).
 func (s *Server) withVerdict(ctx context.Context, t model.Task, dto *wire.Task) (unparsed string, err error) {
 	events, err := s.Source().Events(ctx, t.ID)
 	if err != nil {
 		return "", fmt.Errorf("read events of task %q: %w", t.ID, err)
 	}
+	dto.Triage = latestTriage(events)
 	for _, e := range slices.Backward(events) {
 		if e.Type == model.EventGateVerdict {
 			return s.applyVerdict(ctx, t, dto, e), nil
 		}
 	}
 	return "", nil
+}
+
+// latestTriage is the class of the newest triaged event of events; empty without one (SCENARIOS TR-6).
+func latestTriage(events []model.Event) string {
+	for _, e := range slices.Backward(events) {
+		if e.Type == model.EventTriaged {
+			return e.Attrs[model.AttrTriageClass]
+		}
+	}
+	return ""
 }
 
 // applyVerdict sets the gate verdict e on dto; a verdict that cannot be parsed shows as unparsed and its reason is returned.

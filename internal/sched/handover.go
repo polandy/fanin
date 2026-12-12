@@ -78,6 +78,14 @@ func (s *Scheduler) handOver(ctx context.Context, p config.Project, run model.Ru
 // handOverWith is handOver with opts.
 func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run model.Run, reason string,
 	why model.RolloverReason, fallback model.TaskState, o handOpts) error {
+	diag, triaged, err := s.capabilityTriage(ctx, run)
+	if err != nil {
+		return err
+	}
+	if triaged {
+		reason = TriageLead + string(model.TriageCapability) + ": " + reason
+		o.notes = append(slices.Clone(o.notes), fmt.Sprintf(TriageNote, diag))
+	}
 	runs, err := s.d.Store.Runs(ctx, run.TaskID)
 	if err != nil {
 		return fmt.Errorf("sched: read the runs of %s: %w", run.TaskID, err)
