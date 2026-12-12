@@ -625,3 +625,14 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   queued again on its own branch; the owner closes the PR) and `cancel`; never `retry gate`. fanin never auto-answers
   it. The worker prompt states that the PR comes from the task's branch.
 - Source: owner task fanin-372 (follow-up to fanin-301 and fanin-331). Test: `internal/sched/shape_pr_test.go`. Mark: NEW.
+
+**GH-71**
+- Given: a RED from CI whose failed run log fanind can read, with a lint or static-analysis job (job or step name
+  with lint, vet, static, check or analy) or a log without job columns.
+- Then: the fix nudge carries the findings of that job (`file:line: message (rule)`), one per rule and message, at most
+  `fix_lint_lines` (default 60, integer >= 1) in log order, the rest as `… and N more findings`, and the line
+  `Fix each finding the way its message says; do not disable a rule to make the check pass.` A log that cannot be read
+  leaves the nudge as GH-21 has it, with no findings block.
+- Source: owner addition 2026-12-06 (projects write lint messages that state the fix). Test:
+  `internal/digest/digest_test.go`, `internal/prompt/handover_test.go`, `internal/sched/shape_pr_test.go`,
+  `internal/config/fix_lane_test.go`. Mark: CHANGES (GH-21).
