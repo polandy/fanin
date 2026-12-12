@@ -11,7 +11,7 @@ import (
 func init() { RegisterBuiltin(registerQueue) }
 
 // registerQueue adds GET /api/v1/queue: per project the queued tasks in the scheduler's pick order with the reason
-// each waits (SCENARIOS CH-46).
+// each waits (SCENARIOS CH-47).
 func registerQueue(r *Registry) {
 	r.Add(Route{Pattern: "GET /api/v1/queue", Handler: func(s *Server) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -381,6 +381,16 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   Test: `internal/sched/clash_test.go`. Mark: CHANGES (new).
 
 **CH-46**
+- Given: a task whose clash (CH-35) paused it on a spent run budget, and the owner resumed it.
+- Then: the next run's prompt lists the recorded clash note (the PR it clashes with and the free number) as an open
+  item. A `done_pr` or `pushed` of a task with a recorded clash is read against the open PRs first: while the PR
+  still adds the clashing file, fanind sends `nudge-clash` again at once, starts no gate and waits for no CI. After
+  `ClashNudges` (3) nudges the run is handed over as in CH-36. A renumbered file, a clash that is gone (the earlier
+  PR merged or closed) or an unreadable listing lets the report go on to the gate (the backstop of CH-45 still holds).
+- Source: owner task fanin-822 (fanin-433 / PR #519 paused twice by the same clash). Test:
+  `internal/sched/clash_hold_test.go`. Mark: CHANGES (new).
+
+**CH-47**
 - Given: a project with queued tasks: ready ones of different priority, rank, fix-lane order and overlap with an active
   PR, a task that waits on an `after`, and a project that is paused or has all slots busy.
 - Then: `GET /api/v1/queue` lists per project the ready tasks in the order `nextTask` tries them (one function,
@@ -391,3 +401,4 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   published yet lists no entries; without a scheduler the route answers 500.
 - Source: owner task fanin-803 (queue view 1/7, 2026-12-09). Test: `internal/sched/queue_view_test.go`,
   `internal/api/queue_route_test.go`. Mark: CHANGES (new).
+

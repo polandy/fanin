@@ -5,7 +5,7 @@ type QueueView struct {
 	Projects []ProjectQueue `json:"projects"`
 }
 
-// ProjectQueue is one project's queue (SCENARIOS CH-46). Entries list the ready tasks in pick order, then the tasks
+// ProjectQueue is one project's queue (SCENARIOS CH-47). Entries list the ready tasks in pick order, then the tasks
 // that wait on an after.
 type ProjectQueue struct {
 	Project string `json:"project"`

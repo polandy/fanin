@@ -50,23 +50,23 @@ func TestQueueView(t *testing.T) {
 		wi      model.WaitInput
 		want    []queueRow
 	}{
-		{name: "CH-46_high_then_rank_then_id", wi: model.WaitInput{Slots: 1},
+		{name: "CH-47_high_then_rank_then_id", wi: model.WaitInput{Slots: 1},
 			ready: []model.Task{task("a3", 3, nil), task("a2", 2, nil), task("a4", 1, func(t *model.Task) { t.Priority = model.PriorityHigh })},
 			waits: map[model.TaskID]model.Waiting{"a2": busy, "a3": busy, "a4": busy},
 			want:  []queueRow{{"a4", 1, false, busy.Kind}, {"a2", 2, false, busy.Kind}, {"a3", 3, false, busy.Kind}}},
-		{name: "CH-46_fix_lane_queue_order_beats_rank",
+		{name: "CH-47_fix_lane_queue_order_beats_rank",
 			ready: []model.Task{task("a1", 1, nil), task("f2", 9, func(t *model.Task) { t.FixLane, t.FixLaneSeq = true, 2 }),
 				task("f1", 8, func(t *model.Task) { t.FixLane, t.FixLaneSeq = true, 1 })},
 			want: []queueRow{{"a1", 1, false, ""}, {"f1", 2, false, ""}, {"f2", 3, false, ""}}},
-		{name: "CH-46_overlap_ranks_behind_the_disjoint_task",
+		{name: "CH-47_overlap_ranks_behind_the_disjoint_task",
 			ready:   []model.Task{task("a1", 1, nil), task("a2", 2, nil)},
 			overlap: map[model.TaskID]bool{"a1": true},
 			want:    []queueRow{{"a2", 1, false, ""}, {"a1", 2, true, ""}}},
-		{name: "CH-46_a_paused_project_keeps_the_order_and_names_the_pause", wi: model.WaitInput{Paused: true},
+		{name: "CH-47_a_paused_project_keeps_the_order_and_names_the_pause", wi: model.WaitInput{Paused: true},
 			ready: []model.Task{task("a2", 2, nil), task("a1", 1, nil)},
 			waits: map[model.TaskID]model.Waiting{"a1": paused, "a2": paused},
 			want:  []queueRow{{"a1", 1, false, paused.Kind}, {"a2", 2, false, paused.Kind}}},
-		{name: "CH-46_a_task_waiting_on_an_after_has_no_position_and_follows_the_ready_ones",
+		{name: "CH-47_a_task_waiting_on_an_after_has_no_position_and_follows_the_ready_ones",
 			ready:  []model.Task{task("a3", 3, nil)},
 			queued: []model.Task{task("a3", 3, nil), task("a2", 2, func(t *model.Task) { t.After = []model.TaskID{"a1"} })},
 			waits:  map[model.TaskID]model.Waiting{"a2": pred},
@@ -92,7 +92,7 @@ func TestQueueView(t *testing.T) {
 
 // The published order is the one nextTask starts: the harness starts the first entry.
 func TestQueueViewMatchesPicker(t *testing.T) {
-	t.Run("CH-46_the_loop_publishes_slot_full_and_predecessor_waits", func(t *testing.T) {
+	t.Run("CH-47_the_loop_publishes_slot_full_and_predecessor_waits", func(t *testing.T) {
 		h := newHarness(t, oneSlot())
 		h.start()
 		h.startOwner("a1")

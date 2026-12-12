@@ -17,7 +17,7 @@ type queueBoard struct {
 	views map[string]model.ProjectQueue
 }
 
-// Queues returns the last published queue of each project that has one, by project name (SCENARIOS CH-46). It reads
+// Queues returns the last published queue of each project that has one, by project name (SCENARIOS CH-47). It reads
 // only the board, so any goroutine may call it.
 func (s *Scheduler) Queues() []model.ProjectQueue {
 	s.queueView.mu.Lock()

@@ -134,7 +134,7 @@ paths:
     get:
       summary: Each project's queue in pick order
       description: >-
-        Per project the queued tasks in the order the scheduler's picker tries them (fix lane, priority, open PR, milestone, owner task, overlap with an active PR, rank, id), each with its 1-based position and why it waits: blocked by a task, slots full, project paused, held, or waiting for the owner's answer. A task that waits on an after has position 0 and follows the ready ones. Published by the scheduler's own pass, so the view cannot disagree with it (SCENARIOS CH-46).
+        Per project the queued tasks in the order the scheduler's picker tries them (fix lane, priority, open PR, milestone, owner task, overlap with an active PR, rank, id), each with its 1-based position and why it waits: blocked by a task, slots full, project paused, held, or waiting for the owner's answer. A task that waits on an after has position 0 and follows the ready ones. Published by the scheduler's own pass, so the view cannot disagree with it (SCENARIOS CH-47).
       operationId: get_queue
       x-fanin-auth: read
       responses:

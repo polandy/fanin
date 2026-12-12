@@ -31,7 +31,7 @@ func queueServer(t *testing.T, queue func() []model.ProjectQueue) *client.Client
 }
 
 func TestQueueRoute(t *testing.T) {
-	t.Run("CH-46_the_route_lists_each_project_with_position_and_wait", func(t *testing.T) {
+	t.Run("CH-47_the_route_lists_each_project_with_position_and_wait", func(t *testing.T) {
 		c := queueServer(t, func() []model.ProjectQueue {
 			return []model.ProjectQueue{{Project: configured[0], Slots: 1, MaxParallel: 1, Entries: []model.QueueEntry{
 				{Task: model.Task{ID: "a2", Title: "second queued", Priority: model.PriorityHigh, Rank: 2048, FixLane: true}, Position: 1, Overlap: true,
@@ -58,7 +58,7 @@ func TestQueueRoute(t *testing.T) {
 			t.Errorf("unpublished project = %+v, want an empty queue", other)
 		}
 	})
-	t.Run("CH-46_without_a_scheduler_the_route_answers_500", func(t *testing.T) {
+	t.Run("CH-47_without_a_scheduler_the_route_answers_500", func(t *testing.T) {
 		c := queueServer(t, nil)
 		_, err := c.Queue(context.Background())
 		if err == nil {

@@ -169,7 +169,7 @@ func (s *Scheduler) clashTell(ctx context.Context, p config.Project, notes []cla
 		})
 		if len(n.wait) > 0 {
 			if !seen {
-				if err := s.recordClash(ctx, p, id, key); err != nil {
+				if err := s.recordClash(ctx, p, id, key, n.text()); err != nil {
 					return err
 				}
 			}
@@ -182,7 +182,7 @@ func (s *Scheduler) clashTell(ctx context.Context, p config.Project, notes []cla
 			continue
 		}
 		if !seen {
-			if err := s.recordClash(ctx, p, id, key); err != nil {
+			if err := s.recordClash(ctx, p, id, key, n.text()); err != nil {
 				return err
 			}
 		}
@@ -193,11 +193,11 @@ func (s *Scheduler) clashTell(ctx context.Context, p config.Project, notes []cla
 	return nil
 }
 
-// recordClash appends the one clash_detected event of a pair and slot to the yielding task.
-func (s *Scheduler) recordClash(ctx context.Context, p config.Project, id model.TaskID, key string) error {
+// recordClash appends the one clash_detected event of a pair and slot to the yielding task, with the note it was told.
+func (s *Scheduler) recordClash(ctx context.Context, p config.Project, id model.TaskID, key, note string) error {
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventClashDetected, Project: p.Name, TaskID: id,
-			Detail: key})
+			Detail: key, Attrs: model.Attrs{model.AttrNote: note}})
 		return err
 	})
 	if err != nil {

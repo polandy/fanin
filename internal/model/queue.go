@@ -1,6 +1,6 @@
 package model
 
-// QueueEntry is one queued task of a project as the scheduler's picker sees it (SCENARIOS CH-46).
+// QueueEntry is one queued task of a project as the scheduler's picker sees it (SCENARIOS CH-47).
 type QueueEntry struct {
 	Task Task
 	// Position counts from 1 in the order the picker tries the ready tasks; 0 while the task is not ready (it waits on an after).
