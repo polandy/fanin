@@ -3909,7 +3909,7 @@ components:
         projects in config order, then any other project the store names, sorted. Latest holds the newest event
         of each project. LastSeq is the newest event the snapshot already reflects; open the event stream with
         after=LastSeq to see only later changes.
-      required: [version, commit, projects, tasks, runs, questions, holds, locks, latest, worker_decisions, worker_decisions_total, done_omitted, merged_today, board, hosts, tokens, task_tokens, project_info, leases, milestones, drain, forge_limits, model_limits, last_seq]
+      required: [version, commit, projects, tasks, runs, questions, holds, locks, latest, worker_decisions, worker_decisions_total, done_omitted, merged_today, board, hosts, tokens, task_tokens, project_info, leases, milestones, drain, forge_limits, model_limits, stream, last_seq]
       properties:
         version:
           type: string
@@ -4012,8 +4012,32 @@ components:
           items:
             $ref: '#/components/schemas/ModelLimit'
           description: 'ModelLimits are the model quotas that wait out a usage limit, by kind (SCENARIOS GH-69).'
+        stream:
+          $ref: '#/components/schemas/Stream'
+          description: 'Stream names the event stream''s types and heartbeat, so a client keeps no list of its own (SCENARIOS AC-19).'
         last_seq:
           type: integer
+    Stream:
+      type: object
+      description: >-
+        Stream describes the event stream: the heartbeat, every event type it sends, and those that change the
+        snapshot.
+      required: [heartbeat_ms, heartbeat_event, event_types, refresh_types]
+      properties:
+        heartbeat_ms:
+          type: integer
+          description: 'HeartbeatMS is how often an idle stream sends HeartbeatEvent.'
+        heartbeat_event:
+          type: string
+        event_types:
+          type: array
+          items:
+            type: string
+          description: 'EventTypes are every event type the stream names; RefreshTypes those after which the snapshot reads differently.'
+        refresh_types:
+          type: array
+          items:
+            type: string
     SupersedeRequest:
       type: object
       description: >-
