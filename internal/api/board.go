@@ -60,6 +60,9 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 		if _, ok := start[t.Project]; !ok {
 			start[t.Project] = t
 		}
+		if len(t.Warnings) > 0 && (t.State == string(model.TaskQueued) || t.State == string(model.TaskBacklog)) {
+			b.IntakeWarned++
+		}
 		bt := wire.BoardTask{ID: t.ID, Title: t.Title, State: t.State, Shape: t.Shape, UpdatedAt: t.UpdatedAt,
 			QuestionID: question[t.ID], FixLane: t.FixLane}
 		if t.Priority == string(model.PriorityHigh) {

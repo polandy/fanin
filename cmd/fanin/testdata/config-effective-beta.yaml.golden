@@ -40,6 +40,9 @@ settings:
     policy: auto # default
     retry_attempts: 3 # default
     conflict_runs: 2 # default
+  intake:
+    min_text_chars: 600 # default
+    strict: false # default
   stall_after: 15m0s # default
   worker_timeout: 45m0s # default
   worker_max_wall: 1h30m0s # default

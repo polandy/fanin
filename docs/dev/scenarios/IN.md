@@ -83,3 +83,35 @@ Webhooks, cron and the release webhook queue the same `intake.TaskRequest` as th
   task has no Edit. Nothing scrolls sideways.
 - Source: owner task fanin-774. Test: `scripts/render/taskedit.test.js`,
   `internal/api/renderfixture/fixture_test.go`. Mark: CHANGES (new).
+
+**IN-14**
+- Given: an owner task added through the API, CLI or chain import with no `allowed_paths`, a text under
+  `intake.min_text_chars`, no line naming tests, no line naming docs, or no "Recommended model" line.
+- Then: each finding alone is one warning with its code (`no_allowed_paths`, `short_text`, `no_tests`, `no_docs`,
+  `no_recommended_model`); the task is queued and stores them. The CLI prints them on stderr. A complete task, an
+  analysis, `min_text_chars: 0` for the length, and a source without the check have none.
+- Source: owner task fanin-564. Test: `internal/intake/thin_test.go`, `cmd/fanin/cmd_task_test.go`.
+  Mark: CHANGES (new).
+
+**IN-15**
+- Given: the project sets `intake.strict: true` and a task has a finding.
+- Then: `ErrInvalid` (400) naming every finding; nothing is queued. Without strict the same task is queued with all
+  its warnings.
+- Source: owner task fanin-564. Test: `internal/intake/thin_test.go`. Mark: CHANGES (new).
+
+**IN-16**
+- Given: `POST /api/v1/tasks` for a task with findings.
+- Then: 201 with the structured `warnings` list (`code`, `message`) on the task; the request runs the check.
+- Source: owner task fanin-564. Test: `internal/api/task_routes_test.go`. Mark: CHANGES (new).
+
+**IN-17**
+- Given: a task with `--fix-for` and thin text.
+- Then: it gets the same warnings as any task, or the refusal under strict.
+- Source: owner task fanin-564. Test: `internal/intake/thin_test.go`. Mark: CHANGES (new).
+
+**IN-18**
+- Given: queued tasks that carry intake warnings.
+- Then: the task read and the web task view list them; the board counts them as `intake_warned` and
+  `fanin overview` prints `intake warnings (n)`.
+- Source: owner task fanin-564. Test: `internal/api/task_routes_test.go`, `cmd/fanin/cmd_overview_test.go`.
+  Mark: CHANGES (new).

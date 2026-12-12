@@ -14,7 +14,7 @@ import (
 const taskColumns = `id, project, title, prompt, shape, state, owner_task, after_ids, owner_model, project_model,
 	picked_model, created_at, updated_at, worker_kind, allowed_paths, revision, branch, pr, priority,
 	labels, upgrade, chosen_model, model_rule, fix_lane, superseded_by, fix_lane_seq, milestone, size, duplicate_of, rank,
-	COALESCE(NULLIF(state_since, 0), created_at)`
+	COALESCE(NULLIF(state_since, 0), created_at), intake_warnings`
 
 const runColumns = `id, task_id, number, slot, branch, token, fix_rounds, review_nudges, stalls, input_tokens,
 	output_tokens, total_tokens, state, result, started_at, ended_at, host, agent, workspace, tab, pane, context_pct,
@@ -35,11 +35,12 @@ func scanTask(sc scanner) (model.Task, error) {
 		ownerTask, created, upd int64
 		upgrade, fixLane        int64
 		stateSince              int64
+		warnings                string
 	)
 	if err := sc.Scan(&id, &t.Project, &t.Title, &t.Prompt, &shape, &state, &ownerTask, &after, &t.OwnerModel,
 		&t.ProjectModel, &t.PickedModel, &created, &upd, &t.WorkerKind,
 		&allowed, &t.Revision, &t.Branch, &t.PR, &priority,
-		&labels, &upgrade, &t.ChosenModel, &t.ModelRule, &fixLane, &supersededBy, &t.FixLaneSeq, &milestone, &size, &duplicateOf, &t.Rank, &stateSince); err != nil {
+		&labels, &upgrade, &t.ChosenModel, &t.ModelRule, &fixLane, &supersededBy, &t.FixLaneSeq, &milestone, &size, &duplicateOf, &t.Rank, &stateSince, &warnings); err != nil {
 		return model.Task{}, err
 	}
 	t.ID, t.SupersededBy = model.TaskID(id), model.TaskID(supersededBy)
@@ -78,6 +79,12 @@ func scanTask(sc scanner) (model.Task, error) {
 		}
 	}
 	t.Milestone = model.MilestoneID(milestone)
+	if err := json.Unmarshal([]byte(warnings), &t.Warnings); err != nil {
+		return model.Task{}, corrupt("task", id, err)
+	}
+	if len(t.Warnings) == 0 {
+		t.Warnings = nil
+	}
 	t.Upgrade = upgrade != 0
 	t.FixLane = fixLane != 0
 	t.OwnerTask = ownerTask != 0

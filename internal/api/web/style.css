@@ -737,3 +737,4 @@ main[aria-busy="true"]::after { content: "Loading the snapshot…"; color: var(-
 }
 @keyframes spFade { to { opacity: 0; } }
 @keyframes spRise { from { opacity: 0; transform: translateY(4px); } }
+.tp-intake ul { margin: .3rem 0 0; padding-left: 1.2rem; }

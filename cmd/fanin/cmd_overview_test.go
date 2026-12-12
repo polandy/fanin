@@ -225,3 +225,13 @@ func TestOverview(t *testing.T) {
 		}
 	})
 }
+
+func TestOverviewCountsIntakeWarningsIN18(t *testing.T) {
+	got := renderBoard(wire.BoardProject{Project: projAlpha, IntakeWarned: 2})
+	if !strings.Contains(got, "intake warnings (2)") {
+		t.Errorf("board = %q; want the intake warning count", got)
+	}
+	if got := renderBoard(wire.BoardProject{Project: projAlpha}); strings.Contains(got, "intake warnings") {
+		t.Errorf("board = %q; want no line without warnings", got)
+	}
+}

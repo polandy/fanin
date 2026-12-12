@@ -856,6 +856,16 @@ which the worker prompt also states. The settings also deny
 pushes to `main`/`master`, `gh pr merge` and edits to changelogs, lockfiles and the release-please manifest. A new
 session is told its branch, base and open PR.
 
+## Thin task warnings
+
+`fanin task add`, `fanin task import` and the API check each new owner task: no `allowed_paths`, a text shorter than
+`intake.min_text_chars` (default 600), no line naming the tests, no line naming the docs to update and no
+`Recommended model` line. Each finding is a warning: the CLI prints it on stderr, the API returns the list as
+`warnings`, the task is queued anyway and keeps the list, which the web task view shows and `fanin overview` counts
+as `intake warnings (n)`. A project with `intake.strict: true` refuses the task with the list instead. A `--fix-for`
+task follows the same rules; analyses, plans, webhooks, cron and release tasks are not checked. See
+[configuration](configuration.md).
+
 ## Metrics, overview and doctor
 
 - `GET /metrics` on the daemon's `listen` address serves Prometheus text once `metrics.prometheus.enabled` is true

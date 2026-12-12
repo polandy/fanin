@@ -146,6 +146,14 @@ function tpBack(ev) {
 }
 
 // tpBody is the page of task read d; ev is its evidence read, {list} or {error}.
+// tpIntakeWarnings lists the thin-task findings intake recorded for the task (IN-18).
+function tpIntakeWarnings(t) {
+  const ws = t.warnings || [];
+  if (!ws.length) return null;
+  return el('section', { class: 'card tp-intake warn-text', role: 'status' }, el('strong', {}, 'Intake warnings'),
+    el('ul', {}, ws.map((w) => el('li', { 'data-code': w.code }, w.message))));
+}
+
 function tpBody(d, ev, vf) {
   const open = snapIndex().taskById.get(d.task.id);
   if (open) setPipeTasks(Pipeline.layout(snap).byId);
@@ -159,6 +167,7 @@ function tpBody(d, ev, vf) {
       ...(d.task.attachments || []).map((a) => el('a', { href: a.url, target: '_blank', rel: 'noopener' }, a.name))]))),
     open ? pipeStages(t, verifyStageState(ev)) : null,
     tpNow(d, open),
+    tpIntakeWarnings(d.task),
     editPanel(d, () => tpLoad(document.getElementById('taskpage'), d.task.id)),
     ...tpActivity(d),
     verifyBlock(vf),

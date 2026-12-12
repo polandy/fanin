@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"github.com/google/go-cmp/cmp"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -20,8 +21,9 @@ import (
 var errRefused = errors.New("refused")
 
 type fakeIntake struct {
-	got []intake.TaskRequest
-	err error
+	got      []intake.TaskRequest
+	err      error
+	warnings []model.IntakeWarning
 }
 
 func (f *fakeIntake) Enqueue(_ context.Context, r intake.TaskRequest) (model.Task, error) {
@@ -30,7 +32,7 @@ func (f *fakeIntake) Enqueue(_ context.Context, r intake.TaskRequest) (model.Tas
 	}
 	f.got = append(f.got, r)
 	return model.Task{ID: "alpha-1", Project: r.Project, Title: r.Task, Shape: model.ShapePR, State: model.TaskQueued,
-		OwnerTask: true, After: r.After, AllowedPaths: r.AllowedPaths, Priority: r.Priority}, nil
+		OwnerTask: true, After: r.After, AllowedPaths: r.AllowedPaths, Priority: r.Priority, Warnings: f.warnings}, nil
 }
 
 func (f *fakeIntake) Edit(context.Context, model.TaskID, intake.EditRequest) (intake.Edited, error) {
@@ -145,5 +147,56 @@ func TestGetTasksListsOpenTasksOfAProject(t *testing.T) {
 	one, err := c.Tasks(context.Background(), projAlpha)
 	if err != nil || len(one.Tasks) != 1 || one.Tasks[0].ID != "a1" {
 		t.Errorf("Tasks(alpha) = %+v, %v; want a1", one, err)
+	}
+}
+
+func TestPostTasksReturnsTheWarningsIN16(t *testing.T) {
+	warn := []model.IntakeWarning{{Code: intake.WarnNoScope, Message: "no allowed_paths; name them"}}
+	in := &fakeIntake{warnings: warn}
+	_, c := startTaskAPI(t, in)
+	got, err := c.AddTask(context.Background(), wire.TaskRequest{Project: projAlpha, Task: "x"})
+	if err != nil {
+		t.Fatalf("AddTask: %v", err)
+	}
+	want := []wire.IntakeWarning{{Code: intake.WarnNoScope, Message: "no allowed_paths; name them"}}
+	if d := cmp.Diff(want, got.Warnings); d != "" {
+		t.Errorf("IN-16 warnings (-want +got):\n%s", d)
+	}
+	if len(in.got) != 1 || !in.got[0].Check {
+		t.Errorf("intake saw %+v; want the thin-task check on for the API", in.got)
+	}
+}
+
+func TestStoredWarningsReachTheTaskViewAndTheBoardIN18(t *testing.T) {
+	st, c := startTaskAPI(t, &fakeIntake{})
+	ctx := context.Background()
+	err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		for _, id := range []model.TaskID{"w1", "w2"} {
+			task := model.Task{ID: id, Project: projAlpha, Title: string(id), Prompt: "p", Shape: model.ShapePR,
+				State: model.TaskQueued, OwnerTask: true}
+			if id == "w1" {
+				task.Warnings = []model.IntakeWarning{{Code: intake.WarnNoTests, Message: "no tests line"}}
+			}
+			if err := tx.CreateTask(ctx, task); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Transition: %v", err)
+	}
+	d, err := c.Task(ctx, "w1")
+	if err != nil || len(d.Task.Warnings) != 1 || d.Task.Warnings[0].Code != intake.WarnNoTests {
+		t.Errorf("task view = %+v, %v; want the stored warning", d.Task.Warnings, err)
+	}
+	snap, err := c.Snapshot(ctx)
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+	for _, b := range snap.Board {
+		if b.Project == projAlpha && b.IntakeWarned != 1 {
+			t.Errorf("IN-18 board %s IntakeWarned = %d; want 1", b.Project, b.IntakeWarned)
+		}
 	}
 }

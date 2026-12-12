@@ -366,6 +366,7 @@ paths:
           $ref: '#/components/responses/Error500'
     post:
       summary: Add a task
+      description: 'The answer lists the thin-task findings in warnings and the task is queued anyway; under the project''s intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).'
       operationId: post_tasks
       x-fanin-auth: queue
       security:
@@ -2584,6 +2585,9 @@ components:
         verify:
           $ref: '#/components/schemas/BoardVerify'
           description: 'Verify is the project verify summary; absent without verify_run.'
+        intake_warned:
+          type: integer
+          description: 'IntakeWarned counts the queued and backlog tasks that carry intake warnings (SCENARIOS IN-18).'
     VerifyResult:
       type: object
       description: >-
@@ -3259,6 +3263,16 @@ components:
         created_at:
           type: string
           format: date-time
+    IntakeWarning:
+      type: object
+      description: >-
+        IntakeWarning is one thin-task finding: a stable code and a message that names the fix (SCENARIOS IN-14).
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
     Host:
       type: object
       description: >-
@@ -3967,6 +3981,11 @@ components:
           items:
             type: string
           description: 'AllowedPaths is the task''s file scope; empty means none.'
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/IntakeWarning'
+          description: 'Warnings are the thin-task findings intake recorded for the task (SCENARIOS IN-14).'
         branch:
           type: string
           description: 'Branch and PR are the pushed branch and open PR the task continues; empty and 0 when it starts afresh.'

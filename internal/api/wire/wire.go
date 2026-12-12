@@ -52,6 +52,12 @@ type WebhookResult struct {
 	Task string `json:"task,omitempty"`
 }
 
+// IntakeWarning is one thin-task finding: a stable code and a message that names the fix (SCENARIOS IN-14).
+type IntakeWarning struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
 // Task is one task of a project.
 type Task struct {
 	ID      string `json:"id"`
@@ -88,6 +94,8 @@ type Task struct {
 	Worker    string `json:"worker,omitempty"`
 	// AllowedPaths is the task's file scope; empty means none.
 	AllowedPaths []string `json:"allowed_paths,omitempty"`
+	// Warnings are the thin-task findings intake recorded for the task (SCENARIOS IN-14).
+	Warnings []IntakeWarning `json:"warnings,omitempty"`
 	// Branch and PR are the pushed branch and open PR the task continues; empty and 0 when it starts afresh.
 	Branch string `json:"branch,omitempty"`
 	PR     int    `json:"pr,omitempty"`

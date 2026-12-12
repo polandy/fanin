@@ -73,6 +73,8 @@
     "/settings/gate/review_parallel": "default",
     "/settings/hook/retry": "default",
     "/settings/host": "projects/alpha.yaml:2",
+    "/settings/intake/min_text_chars": "default",
+    "/settings/intake/strict": "default",
     "/settings/loop": "default",
     "/settings/loop_stall_after": "default",
     "/settings/max_active_prs": "default",
@@ -152,6 +154,10 @@
       "retry": true
     },
     "host": "local",
+    "intake": {
+      "min_text_chars": 600,
+      "strict": false
+    },
     "loop": "bash",
     "loop_stall_after": "30m0s",
     "max_active_prs": 1,

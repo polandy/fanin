@@ -102,3 +102,18 @@ func (t *Tx) SetTaskModelChoice(ctx context.Context, id model.TaskID, mdl, rule 
 	}
 	return nil
 }
+
+// setIntakeWarnings records the thin-task findings of a task just created; no findings write nothing.
+func (t *Tx) setIntakeWarnings(ctx context.Context, id model.TaskID, ws []model.IntakeWarning) error {
+	if len(ws) == 0 {
+		return nil
+	}
+	body, err := json.Marshal(ws)
+	if err != nil {
+		return fmt.Errorf("store: encode intake warnings of task %q: %w", id, err)
+	}
+	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET intake_warnings = ? WHERE id = ?`, string(body), string(id)); err != nil {
+		return fmt.Errorf("store: set intake warnings of task %q: %w", id, err)
+	}
+	return nil
+}

@@ -134,6 +134,15 @@
             "head_only_checks": {"description": "checks that judge only the head commit; a base red on these alone holds no merge and opens no ci hold (MG-8)", "type": "array", "items": {"type": "string"}}
           }
         },
+        "intake": {
+          "description": "thin-task checks of owner intake: no allowed_paths, a short text, no line naming tests, none naming docs, no Recommended model line (IN-14, IN-15)",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "min_text_chars": {"description": "a task text shorter than this draws a warning; 0 turns the length check off", "type": "integer", "minimum": 0, "default": 600},
+            "strict": {"description": "any finding refuses the task with the list instead of queueing it with warnings", "type": "boolean", "default": false}
+          }
+        },
         "budgets": {
           "type": "object",
           "additionalProperties": false,

@@ -72,6 +72,8 @@ type TaskRequest struct {
 	// Milestone names the milestone the task joins and Size its size class (SCENARIOS MS-4, MS-12).
 	Milestone model.MilestoneID
 	Size      model.Size
+	// Check runs the thin-task checks of the project's intake block; the owner sources set it (SCENARIOS IN-14).
+	Check bool
 }
 
 // Service queues requests in the store, checked against the config.
@@ -234,6 +236,12 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 		}
 	}
 	task := r.task()
+	if r.Check {
+		task.Warnings = r.findings(p.Intake)
+		if p.Intake.Strict && len(task.Warnings) > 0 {
+			return "", refuseThin(task.Warnings)
+		}
+	}
 	if err := refuseNamedPredecessor(ctx, tx, r, task.Prompt); err != nil {
 		return "", err
 	}

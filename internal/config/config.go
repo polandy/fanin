@@ -223,11 +223,13 @@ type Project struct {
 	ReviewTimeout Duration `yaml:"review_timeout"`
 	MaxParallel   int      `yaml:"max_parallel"`
 	// MaxActivePRs and MaxParkedPRs limit the unmerged PRs that run or wait on a trigger (CH-8); FixLaneSlots caps its fix lane (CH-19).
-	MaxActivePRs  int      `yaml:"max_active_prs"`
-	MaxParkedPRs  int      `yaml:"max_parked_prs"`
-	FixLaneSlots  int      `yaml:"fix_lane_slots"`
-	Budgets       Budgets  `yaml:"budgets"`
-	Merge         Merge    `yaml:"merge"`
+	MaxActivePRs int     `yaml:"max_active_prs"`
+	MaxParkedPRs int     `yaml:"max_parked_prs"`
+	FixLaneSlots int     `yaml:"fix_lane_slots"`
+	Budgets      Budgets `yaml:"budgets"`
+	Merge        Merge   `yaml:"merge"`
+	// Intake sets the thin-task checks of owner intake (SCENARIOS IN-14, IN-15).
+	Intake        Intake   `yaml:"intake"`
 	StallAfter    Duration `yaml:"stall_after"`
 	WorkerTimeout Duration `yaml:"worker_timeout"`
 	WorkerMaxWall Duration `yaml:"worker_max_wall"`

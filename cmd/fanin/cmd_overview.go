@@ -100,6 +100,9 @@ func renderBoard(b wire.BoardProject) string {
 	}
 	section("holds", len(b.Holds), holds)
 	section("decisions", len(b.Decisions), taskLines(b.Decisions))
+	if b.IntakeWarned > 0 {
+		fmt.Fprintf(&sb, "%sintake warnings (%d): queued tasks with thin text; see the task view\n", overviewIndent, b.IntakeWarned)
+	}
 	if len(b.Backlog) > 0 {
 		ideas := slices.Clone(b.Backlog)
 		for i := range ideas {

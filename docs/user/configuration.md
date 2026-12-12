@@ -504,6 +504,8 @@ Settings, in a project file or under `defaults`:
 | `unknown_status_limit` | duration | `30m` | a worker whose status stays unreadable this long opens an owner question; fanin keeps observing it and ends no run on it |
 | `max_active_prs` | integer | `1` | PRs a project may have active (running, gating, queued for their resume) before a further task waits; the fix lane ignores it. Set it above `max_parallel`: a gating PR holds a place here but no slot, so with `max_active_prs` at or below `max_parallel` the queue gains nothing while CI and review run, and `fanin config validate` warns |
 | `max_parked_prs` | integer | `2` | PRs a project may have parked (paused, needs-owner, failed, merge held) before no ordinary task starts and you are asked |
+| `intake.min_text_chars` | integer ≥ 0 | `600` | a task text shorter than this gets a warning at intake; `0` turns the length check off. Tasks with a long text and explicit `allowed_paths` need far fewer fix rounds |
+| `intake.strict` | boolean | `false` | `true` refuses a task that has any finding (no `allowed_paths`, a short text, no line naming tests, none naming docs, no `Recommended model` line) and lists them; `false` queues it with the warnings |
 | `fix_lane_slots` | integer ≥ 1 | `2` | fix-lane tasks (ci-hold fix, suspect fix, `--fix-for`, expedited) a project runs at once, past `max_parallel`; a parked one frees its slot, and a further one waits in lane order |
 | `loop_stall_after` | duration | `30m` | a project with ready tasks, no worker and no event for this long logs why each task is skipped and asks you one question with the cause and a recommended action |
 | `scope_auto_widen` | bool | `true` | a PR that changes a file outside the task's `allowed_paths`: fanind adds the files itself, records `scope_widened` by `fanind` and one decision for your review, and re-posts `fanin/scope`; it asks you instead when a path is a glob, matches `quality.guard_paths` or a forge workflow directory, sits in another open task's `allowed_paths`, or the task would pass 10 such files or 20 entries |
@@ -689,7 +691,7 @@ config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model
 
 | When | Keys |
 |---|---|
-| at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `budgets`, `merge`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `scope_auto_widen`, `gate`, `quality`, `permissions`, `color` |
+| at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `budgets`, `merge`, `intake`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `scope_auto_widen`, `gate`, `quality`, `permissions`, `color` |
 | for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_run`, `explore`), `todo_file`, `worktree_dir`, `instructions` |
 | after a restart only | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `drain_timeout`, `api`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml` (except that a `token_file` is read again at each reload), `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
 

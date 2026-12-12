@@ -85,7 +85,7 @@ func registerTasks(r *Registry) {
 				Model: req.Model, Worker: req.Worker, After: after, AllowedPaths: req.AllowedPaths,
 				Branch: req.Branch, PR: req.PR, Priority: model.Priority(req.Priority), Labels: req.Labels,
 				Upgrade: req.Upgrade, FixFor: req.FixFor, Force: req.Force, Backlog: req.Backlog, Replaces: req.Replaces,
-				Milestone: model.MilestoneID(req.Milestone), Size: model.Size(req.Size),
+				Milestone: model.MilestoneID(req.Milestone), Size: model.Size(req.Size), Check: true,
 			})
 			if err != nil {
 				writeTaskError(s, w, r, err)

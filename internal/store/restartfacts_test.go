@@ -242,6 +242,10 @@ func TestRestartFacts(t *testing.T) {
 		if err != nil {
 			t.Fatalf("open before the migration: %v", err)
 		}
+		// CreateRun reads the task, whose column list is the current one; migration 0073 adds this column again.
+		if _, err := old.db.ExecContext(ctx, `ALTER TABLE tasks ADD COLUMN intake_warnings TEXT NOT NULL DEFAULT '[]'`); err != nil {
+			t.Fatal(err)
+		}
 		createTasks(t, old, holderA, holderB)
 		createFactRuns(t, old, holderA)
 		for _, ev := range restartFactEvents(holderA) {
@@ -254,6 +258,9 @@ func TestRestartFacts(t *testing.T) {
 				string(ev.RunID), toDB(ev.At), ev.Detail, attrs); err != nil {
 				t.Fatal(err)
 			}
+		}
+		if _, err := old.db.ExecContext(ctx, `ALTER TABLE tasks DROP COLUMN intake_warnings`); err != nil {
+			t.Fatal(err)
 		}
 		if err := old.Close(); err != nil {
 			t.Fatal(err)

@@ -38,6 +38,29 @@ the text, cut at 80 runes.
 
 The API maps these to 400, 404 and 409; `fanin task add` turns a 400 into a usage error (exit 2).
 
+## Thin-task check (SCENARIOS IN-14 to IN-18)
+
+`TaskRequest.Check` turns on the thin-task check; the API sets it for `POST /api/v1/tasks`, so `fanin task add`,
+`fanin task import` and the web form take it. Webhooks, cron, release deploys, plans and follow-ups do not. `Queue`
+runs it on an owner task text (an analysis or a plan has none) after `Validate`, with the project's `intake` block
+(`min_text_chars`, default 600, 0 turns the length check off; `strict`, default false). The findings, each a
+`model.IntakeWarning{Code, Message}` with the code a constant of the package:
+
+| Code | Finding |
+|---|---|
+| `no_allowed_paths` | the request has no `allowed_paths` |
+| `short_text` | the text has fewer than `min_text_chars` characters |
+| `no_tests` | no line contains the word test, tests, testing or test-first |
+| `no_docs` | no line contains doc, docs, documentation, readme, spec or adr |
+| `no_recommended_model` | no line contains "Recommended model" |
+
+- Not strict: the task is queued and the findings are stored on it (`tasks.intake_warnings`, JSON), returned as
+  `warnings` by the API and printed by the CLI on stderr, one `warning:` line each (IN-14).
+- Strict: any finding is `ErrInvalid` (400) that names every code and message; nothing is queued (IN-15).
+- A `--fix-for` task takes the same rules (IN-17). The task read and the web task view show the stored
+  `warnings`; `fanin overview` shows `intake warnings (n)` for the project's queued and backlog tasks that carry
+  them (IN-18). An edit keeps the stored warnings; its own thin-text check (IN-10) is separate.
+
 ## Edit a queued task (SCENARIOS IN-7..IN-13)
 
 `Service.Edit(id, EditRequest)` changes the text, title, model, priority or waits (`after`) of a task that is
@@ -131,7 +154,7 @@ is lost, and the sender's redelivery starts it again.
 ## CLI
 
 `fanin task add --project P (--task TEXT | --analyze TEXT | --plan TEXT) [--model M] [--worker K] [--after ID]... [--allow PATH]... [--branch B [--pr N]] [--priority high|normal]` prints the new
-ID. An `--allow` bracket segment that matches no file tracked in the project's clone (`git ls-files`, local
+ID and, on stderr, each thin-task warning (IN-14). An `--allow` bracket segment that matches no file tracked in the project's clone (`git ls-files`, local
 hosts only) is refused with the escaped form `\[id\]` (SC-13). `fanin task list [--project P]` lists the open tasks. `fanin task import FILE --project P` as above.
 `fanin task edit <task> [--task TEXT | --task-file PATH] [--title T] [--model M] [--priority high|normal|low]
 [--after ID]...` sends only the flags given (`--after ""` drops every wait), prints the changed fields and each

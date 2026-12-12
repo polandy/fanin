@@ -197,3 +197,20 @@ func TestTaskModelFlags(t *testing.T) {
 		t.Errorf("list = %q, want the model and its rule", out)
 	}
 }
+
+func TestTaskAddPrintsTheIntakeWarningsIN14(t *testing.T) {
+	st, url := startIntakeDaemon(t)
+	code, out, errOut := taskRun(t, url, "task", "add", "--project", projAlpha, flagTask, "fix it")
+	ts := queued(t, st)
+	if code != cli.ExitOK || len(ts) != 1 || out != string(ts[0].ID)+"\n" {
+		t.Fatalf("exit %d, stdout %q, stderr %q, tasks %+v; want the task queued and only its ID on stdout", code, out, errOut, ts)
+	}
+	for _, c := range []string{intake.WarnNoScope, intake.WarnNoTests, intake.WarnNoDocs, intake.WarnNoModel} {
+		if !strings.Contains(errOut, "warning: ") || !strings.Contains(errOut, "("+c+")") {
+			t.Errorf("stderr %q does not warn %s", errOut, c)
+		}
+	}
+	if len(ts[0].Warnings) != 4 {
+		t.Errorf("stored warnings = %+v; want four", ts[0].Warnings)
+	}
+}
