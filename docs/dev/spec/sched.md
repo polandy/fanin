@@ -585,7 +585,9 @@ text when a review is among them and the failed CI log's digest when CI is. It c
 The gate names the cause of a RED (`gate.Result.Cause`). A nudge moves the run back to `working` and the task to
 `running` with the verdict as detail, arms the stall and timeout timers again and sends the gate's reasons as
 `HINT`. A fix round past `fix_rounds_per_run` hands the run over, or pauses the task once `max_runs_per_task` runs
-are used (see Budgets). A paused review reads `paused <agent>: #<n> RED <reasons>; review nudges
+are used (see Budgets). With an `effort_ladder` on the worker kind, the run's first red first sends `/effort <ladder[1]>`
+to the warm session (a `worker_nudged` event `kind=effort`, ledger label `fix-N/<level>`, AW-58); a red after that hands the run
+over at once. A paused review reads `paused <agent>: #<n> RED <reasons>; review nudges
 spent: 3 of 3`; a conflict pauses only through the spent fix budget.
 
 A review nudge opens with one checklist of every open blocking blocker (must-fix, critical, description) of the PR's

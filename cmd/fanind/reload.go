@@ -20,6 +20,8 @@ type reloadParts struct {
 	forges *forges
 	// loopDone is closed once the scheduler loop has ended; nil without a scheduler.
 	loopDone <-chan struct{}
+	// screens reads a running worker's screen for the live view; nil without a scheduler.
+	screens api.LiveScreens
 }
 
 // newReloader builds the reload service of fanind over dir (SCENARIOS CR-1 to CR-10).
@@ -89,4 +91,12 @@ func prometheusOn(src config.Source) func() bool {
 // placementOf lists the placement of the current config's projects (UI-9, CR-8).
 func placementOf(src config.Source) func() []api.ProjectPlacement {
 	return func() []api.ProjectPlacement { return placement(src.Current()) }
+}
+
+// queuesOf is the API's queue source: the scheduler's published queues, nil without a scheduler.
+func queuesOf(s *sched.Scheduler) func() []model.ProjectQueue {
+	if s == nil {
+		return nil
+	}
+	return s.Queues
 }

@@ -175,3 +175,37 @@ against the merge base with `origin/main` is `make api-breaking`, tested by `scr
 - Source: owner's task fanin-652 (merged fanin-351). Test: `internal/api/snapshot_cache_test.go`
   (`TestAC19SnapshotNamesTheStream`, `TestAC19StreamHeartbeat`), `internal/api/client/client_test.go`
   (`TestAC19ClientSkipsHeartbeats`). Mark: CHANGES (new).
+
+**AC-20**
+- Given: a running task whose newest run works in a pane, and the owner opens `GET /api/v1/tasks/{id}/live`.
+- Then: fanind reads the worker's screen once on open and once per tick of `api.LiveEvery` (1 s), with the pane read
+  the runtime's observe probe takes (`runtime.ScreenReader`: herdr and hc, opencode through herdr; no second capture
+  path), and sends a `screen` frame only when the text or the viewer count changed. The text has its terminal escapes
+  and control characters stripped. Once the client leaves, the ticker stops and no further read happens.
+- Source: owner's task fanin-782. Test: `internal/api/live_test.go` (`TestAC20LiveReadsOnlyWhileOpen`,
+  `TestAC20LiveStripsEscapes`), `internal/runtime/screen_test.go` (`TestAC20SwitchScreen`),
+  `internal/runtime/herdr/screen_test.go`, `internal/runtime/hc/screen_test.go`,
+  `internal/runtime/opencode/screen_test.go` (`TestAC20Screen`, `TestAC20ScreenPassesThrough`),
+  `cmd/fanind/live_test.go` (`TestAC20LiveScreensReadTheRunsPane`). Mark: CHANGES (new).
+
+**AC-21**
+- Given: a live view that was opened, sent frames and closed.
+- Then: the store has the same rows, no write transaction ran, no event was appended (the event sequence is
+  unchanged), the store's change signal did not fire (the scheduler is not woken) and the runs directory is empty.
+- Source: owner's task fanin-782. Test: `internal/api/live_test.go` (`TestAC21LiveStoresNothing`). Mark: CHANGES (new).
+
+**AC-22**
+- Given: `api.live_viewers` (default 3) live views open, a run that ends, a screen read that fails, a task without a
+  working run.
+- Then: the next view is 503 `busy` with `Retry-After: 5` and a message naming `api.live_viewers`, and a closed view
+  frees its place; a view whose run ended sends `ended` with the run's state and closes; a failed read sends `error`
+  with the cause and closes; an unknown task is 404, a task whose newest run ended or has no pane is 409, and fanind
+  without a worker runtime is 500, each before any read. A `live_viewers` below 1 is a config error.
+- Source: owner's task fanin-782. Test: `internal/api/live_test.go` (`TestAC22LiveViewerCap`, `TestAC22LiveEnds`,
+  `TestAC22LiveRefusals`), `internal/config/api_test.go`. Mark: CHANGES (new).
+
+**AC-23**
+- Given: a request to the live view with a worker's run token, with no token, or with a method other than GET.
+- Then: the run token and no token are 401 (the route is in the read tier: owner token, session or trusted proxy), and
+  no route of the live view takes input (404); no screen is read.
+- Source: owner's task fanin-782. Test: `internal/api/live_test.go` (`TestAC23LiveNeedsTheOwner`). Mark: CHANGES (new).

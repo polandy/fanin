@@ -168,8 +168,12 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
   const posts = [];
   const statsReads = [];
   const logins = [];
-  const state = { snapshot, command, whoami, stats, whoamiCalls: 0, details: {}, events: {}, evidence: {}, verify: { tasks: {}, projects: {}, history: {} }, taskReads: [], snapshotReads: [], streamReqs: [], snapshotStatus: 200, eventsStatus: 200, signedIn: true, loginSignsIn: true, logouts: 0 };
+  const state = { snapshot, command, whoami, stats, whoamiCalls: 0, details: {}, events: {}, evidence: {}, verify: { tasks: {}, projects: {}, history: {} }, taskReads: [], snapshotReads: [], streamReqs: [], liveStatus: 200, liveOpens: 0, liveCloses: 0, snapshotStatus: 200, eventsStatus: 200, signedIn: true, loginSignsIn: true, logouts: 0 };
   const streams = new Set();
+  const liveViews = new Set();
+  // liveWaits are the liveUntil conditions not met yet; each open or close of a live view checks them.
+  let liveWaits = [];
+  const liveChanged = () => { liveWaits = liveWaits.filter((w) => !(w.cond() && (w.resolve(), true))); };
   const sockets = new Set();
   const json = (res, status, v) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(v)); };
   const unauthorized = apiError('unauthorized', 'this endpoint needs the owner; sign in at /auth/login');
@@ -216,6 +220,15 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
       if (!rest) json(res, 200, list || { task_id: decodeURIComponent(id), current_head: '', runs: [] });
       else if (rest.endsWith('.png')) { res.writeHead(200, { 'Content-Type': 'image/png' }); res.end(PIXEL); }
       else { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end((state.evidence.texts || {})[decodeURIComponent(rest.split('/').slice(1).join('/'))] || ''); }
+    } else if (req.method === 'GET' && /^\/api\/v1\/tasks\/[^/]+\/live$/.test(req.url.split('?')[0])) {
+      // the live view: state.liveStatus 200 opens a stream that liveSend writes to; any other status is refused.
+      state.liveOpens++;
+      if (state.liveStatus !== 200) { liveChanged(); json(res, state.liveStatus, apiError(state.liveStatus === 503 ? 'busy' : 'conflict', 'live view refused')); return; }
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.write(': open\n\n');
+      liveViews.add(res);
+      liveChanged();
+      res.on('close', () => { if (liveViews.delete(res)) state.liveCloses++; liveChanged(); });
     } else if (req.method === 'GET' && req.url.startsWith('/api/v1/tasks/')) {
       const id = decodeURIComponent(req.url.slice('/api/v1/tasks/'.length).split('?')[0]);
       state.taskReads.push(id);
@@ -277,7 +290,13 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
   };
   // beat sends a heartbeat to every open stream, as fanind does on an idle one.
   const beat = () => { for (const res of streams) res.write(`event: ${STREAM.heartbeat_event}\ndata:\n\n`); };
-  return { base: `http://127.0.0.1:${server.address().port}`, posts, logins, statsReads, state, close, dropStreams, push, beat };
+  // liveSend writes one frame to every open live view; liveEnd closes them from the server side.
+  const liveSend = (event, data) => { for (const res of liveViews) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); };
+  const liveEnd = () => { for (const res of liveViews) { liveViews.delete(res); res.end(); } };
+  const liveOpen = () => liveViews.size;
+  // liveUntil resolves once cond() holds, checked now and on every live view open or close.
+  const liveUntil = (cond) => new Promise((resolve) => { if (cond()) resolve(); else liveWaits.push({ cond, resolve }); });
+  return { base: `http://127.0.0.1:${server.address().port}`, posts, logins, statsReads, state, close, dropStreams, push, beat, liveSend, liveEnd, liveOpen, liveUntil };
 }
 
 // openPage opens base + hash in a fresh context and waits for ready. The page's errors collect

@@ -67,3 +67,10 @@ func statsQuery(v url.Values, rng, project string) string {
 	}
 	return "?" + v.Encode()
 }
+
+// Queue calls GET /api/v1/queue: each project's queued tasks in the scheduler's pick order with the reason each waits.
+func (c *Client) Queue(ctx context.Context) (wire.QueueView, error) {
+	var q wire.QueueView
+	err := c.do(ctx, http.MethodGet, "/api/v1/queue", nil, &q)
+	return q, err
+}

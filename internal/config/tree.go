@@ -279,7 +279,8 @@ func (t tree) build() (Config, error) {
 			WALMB:          cmp.Or(f.StoreBudget.WALMB, DefaultStoreWALMB),
 			GrowthPerDayMB: cmp.Or(f.StoreBudget.GrowthPerDayMB, DefaultStoreGrowthDayMB)},
 		API: API{MaxStreams: cmp.Or(f.API.MaxStreams, DefaultAPIMaxStreams),
-			StreamWriteTimeout: cmp.Or(f.API.StreamWriteTimeout, Duration(DefaultAPIStreamWriteTimeout))},
+			StreamWriteTimeout: cmp.Or(f.API.StreamWriteTimeout, Duration(DefaultAPIStreamWriteTimeout)),
+			LiveViewers:        cmp.Or(f.API.LiveViewers, DefaultAPILiveViewers)},
 		Hosts: map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
 	for i := range cfg.Prices {
 		cfg.Prices[i].From = strings.TrimSuffix(cfg.Prices[i].From, yamlMidnight)
