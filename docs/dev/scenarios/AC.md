@@ -147,3 +147,31 @@ against the merge base with `origin/main` is `make api-breaking`, tested by `scr
   state, `--limit` without `--state`, a limit below 1 or a wrong argument count is a usage error.
 - Source: owner's task fanin-509. Test: `cmd/fanin/cmd_task_history_test.go` (`TestAC17TaskHistoryCommands`).
   Mark: CHANGES (new).
+
+**AC-18**
+- Given: `GET /api/v1/snapshot` twice at the same last event sequence and config generation, then after a new event,
+  a config reload, a store write without an event (a merge lock), a forge limit, a new self-deploy record,
+  `api.SnapshotCacheMaxAge` (10 s) on the injected clock, another `done_since`, or a failing store read.
+- Then: the `ETag` is `"<last event seq>-<config generation>-<body hash>"`. The server keeps one built snapshot per
+  sequence, `Store.WriteCount`, generation, query, in-memory drain and limits and the deploy record file; a matching
+  `If-None-Match` gets 304 and a plain read the cached body, both without building it again. A new event, a store
+  write, a forge limit, a deploy record or a reload (every `config.Live.Set` is a new generation) builds again with a
+  new tag. Past the max age it builds again: an unchanged body keeps its tag (304), a change outside the store
+  (hosts, the clock) gets a new one. A failed build answers 500 and is never cached or replaced by the old entry.
+- Source: owner's task fanin-652 (arch review E16). Test: `internal/api/snapshot_cache_test.go`
+  (`TestAC18SameSeqAnswers304WithoutBuilding`, `TestAC18NewEventBuildsWithNewETag`,
+  `TestAC18ConfigReloadChangesETag`, `TestAC18MaxAgeRebuilds`, `TestAC18CacheIsPerQuery`,
+  `TestAC18FailedBuildIsNotCached`, `TestAC18LiveStateChangesETagAtOnce`, `TestAC18StoreWriteWithoutEventRebuilds`,
+  `TestAC18DeployRecordChangesETagAtOnce`), `internal/config/live_gen_test.go` (`TestAC18LiveGenerationCountsSets`),
+  `internal/store/writecount_test.go` (`TestAC18WriteCount`). Mark: CHANGES (new).
+
+**AC-19**
+- Given: an event stream, idle for `api.KeepAliveEvery` (25 s) on the injected clock, behind a reverse proxy.
+- Then: the answer has `Cache-Control: no-cache` and `X-Accel-Buffering: no`; an idle stream sends
+  `event: heartbeat` with an empty `data:` line (`wire.HeartbeatType`), which the Go client skips. The snapshot's
+  `stream` names `heartbeat_ms`, `heartbeat_event`, every `event_types` the stream sends (`model.AllEventTypes`) and
+  the `refresh_types` that change the snapshot (all but `progress` and `token_usage`);
+  `scripts/render/stream-types.json` is the same section for the browser tests' stub.
+- Source: owner's task fanin-652 (merged fanin-351). Test: `internal/api/snapshot_cache_test.go`
+  (`TestAC19SnapshotNamesTheStream`, `TestAC19StreamHeartbeat`), `internal/api/client/client_test.go`
+  (`TestAC19ClientSkipsHeartbeats`). Mark: CHANGES (new).

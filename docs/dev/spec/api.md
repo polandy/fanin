@@ -335,11 +335,25 @@ The history reads page with a keyset cursor (SCENARIOS AC-13..AC-17):
 - One SSE event per log entry: `id: <seq>`, `event: <type>` (a `model.EventType`) and `data:` the `wire.Event` JSON.
 - The handler takes `Store.Changed()` before it reads, then waits on that channel, the request context and a
   keep-alive timer; nothing polls. `Store.Changed` closes after each committed `Transition`.
-- The snapshot answers with an `ETag` that hashes the encoded body (so drain, leases, deploy, locks and the clock-derived
-  values count, not only events) and `Cache-Control: no-cache`; a matching `If-None-Match` gets 304 without a body. Runs and nudge counts are batch reads. `application/json` answers are gzipped when the
-  client accepts it; the event stream never is. Embedded static files carry an `ETag` from the commit and the file
-  hash. `http.Server.IdleTimeout` is `cmd/fanind` `IdleTimeout` (2 min). (UI-R08)
-- An idle stream gets `: keepalive` every `api.KeepAliveEvery` (25 s, from the injected clock).
+- The snapshot answers with `ETag: "<last event seq>-<config generation>-<body hash>"` and `Cache-Control: no-cache`;
+  a matching `If-None-Match` gets 304 without a body (AC-18). The server keeps the last built snapshot, one entry,
+  keyed by the last event sequence, `Store.WriteCount` (every committed write, so a lock or lease without an event
+  counts), the config generation (`api.Config.ConfigGeneration`, `config.Live.Generation`: one per reload), the done
+  window, the in-memory drain and limits and the self-deploy record file. A request with the same key inside
+  `api.SnapshotCacheMaxAge` (10 s) is answered from it without building: 304 to a matching tag, else the cached body.
+  Past the max age it is built again, so the hosts and the clock-derived values show within 10 s; an unchanged body
+  keeps its tag. A failed build answers 500 and caches nothing. Runs and nudge counts are batch reads.
+  `application/json` answers are gzipped when the client accepts it; the event stream never is. Embedded static files
+  carry an `ETag` from the commit and the file hash. `http.Server.IdleTimeout` is `cmd/fanind` `IdleTimeout` (2 min).
+  (UI-R08)
+
+- The stream answers with `Cache-Control: no-cache` and `X-Accel-Buffering: no`, so a buffering reverse proxy passes
+  each event on at once. An idle stream gets `event: heartbeat` with an empty `data:` line every
+  `api.KeepAliveEvery` (25 s, from the injected clock); EventSource sees it, the Go client skips it (AC-19).
+- The snapshot's `stream` (`wire.Stream`) names `heartbeat_ms`, `heartbeat_event`, every `event_types` the stream
+  sends (`model.AllEventTypes`) and the `refresh_types` after which the snapshot reads differently (all but
+  `api.QuietEventTypes`: `progress`, `token_usage`). The web UI subscribes from these lists and keeps none of its own
+  (AC-19, UI-R28).
 
 ### Stream bounds (SCENARIOS AC-10..AC-12)
 

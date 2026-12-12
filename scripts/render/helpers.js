@@ -122,9 +122,13 @@ function snapshotOf(over = {}) {
   return withStages({
     version: 'test', last_seq: 1, projects, tasks: [], runs: [], locks: [], hosts: [], holds: [], questions: [], merged_today: [],
     project_info: projects.map((name) => ({ name, max_parallel: 1, paused: false, color: 'blue' })),
-    board: projects.map(emptyBoard), ...over,
+    board: projects.map(emptyBoard), stream: { ...STREAM, heartbeat_ms: 0 }, ...over,
   });
 }
+
+// STREAM is the snapshot's stream section as fanind names it (internal/api checks the file); the stub sends no
+// heartbeat, so snapshotOf turns the watchdog off unless a test sets heartbeat_ms.
+const STREAM = require('./stream-types.json');
 
 // largeSnapshot is the large render fixture (internal/api/testdata/render/large.json) as a snapshot; a task with an
 // after waits on its predecessor, the way the daemon words it.
@@ -271,7 +275,9 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
       res.write(`id: ${ev.seq}\nevent: ${ev.type}\ndata: ${JSON.stringify({ project: 'p', run_id: '', detail: '', at: new Date().toISOString(), ...ev })}\n\n`);
     }
   };
-  return { base: `http://127.0.0.1:${server.address().port}`, posts, logins, statsReads, state, close, dropStreams, push };
+  // beat sends a heartbeat to every open stream, as fanind does on an idle one.
+  const beat = () => { for (const res of streams) res.write(`event: ${STREAM.heartbeat_event}\ndata:\n\n`); };
+  return { base: `http://127.0.0.1:${server.address().port}`, posts, logins, statsReads, state, close, dropStreams, push, beat };
 }
 
 // openPage opens base + hash in a fresh context and waits for ready. The page's errors collect
@@ -332,6 +338,6 @@ const contrastOf = (page, sel) => page.locator(sel).first().evaluate((n) => {
 });
 
 module.exports = {
-  WEB, TYPES, T0, NEXT_ANSWER_PATH, EVENT_TYPES_PATH, CLIENT_HEADER, CLIENT_PARAM,
+  WEB, TYPES, T0, NEXT_ANSWER_PATH, STREAM, EVENT_TYPES_PATH, CLIENT_HEADER, CLIENT_PARAM,
   apiError, at, task, redGateTasks, statsSummary, statsBreakdown, statsTasks, statsHealth, emptyStats, question, emptyBoard, snapshotOf, largeSnapshot, startDaemon, openPage, withPage, openNeeds, reviewTo, fixtureBase, armNextAnswer, contrastOf,
 };

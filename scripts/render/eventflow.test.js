@@ -107,3 +107,39 @@ test('UI-R08 event flow', async (t) => {
     });
   });
 });
+
+test('UI-R28 the live indicator follows the stream heartbeat', async (t) => {
+  const BEAT_MS = 5000;
+  const beating = () => ({ ...snapshotOf(), stream: { ...H.STREAM, heartbeat_ms: BEAT_MS } });
+  const daemon = await H.startDaemon({ snapshot: beating });
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); daemon.close(); });
+
+  await t.test('UI-R28 a heartbeat reads no snapshot', async () => {
+    await H.withPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]', clock: START }, async ({ page }) => {
+      await page.locator('#live.on').waitFor();
+      const before = daemon.state.snapshotReads.length;
+      daemon.beat();
+      daemon.push(ev(9, 'task_state'));
+      await Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/v1/snapshot')), page.clock.runFor(1000)]);
+      assert.strictEqual(daemon.state.snapshotReads.length, before + 1, 'only the task_state read the snapshot');
+    });
+  });
+
+  await t.test('UI-R28 missed heartbeats show reconnecting and reopen the stream', async () => {
+    daemon.state.eventsStatus = 200;
+    await H.withPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]', clock: START }, async ({ page }) => {
+      await page.locator('#live.on').waitFor();
+      daemon.beat();
+      await page.clock.runFor(BEAT_MS * 1.5);
+      assert.match(await page.locator('#live').innerText(), /^live/, 'a stream that beats stays live');
+      daemon.state.eventsStatus = 503;
+      const reopened = page.waitForRequest((r) => r.url().includes('/api/v1/events'));
+      await page.clock.runFor(BEAT_MS * 2);
+      await reopened;
+      await page.waitForFunction(() => document.getElementById('live').textContent.startsWith('reconnecting'));
+      assert.ok(!(await page.locator('#live.on').count()), 'the indicator is no longer live');
+    });
+    daemon.state.eventsStatus = 200;
+  });
+});

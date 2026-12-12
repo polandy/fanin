@@ -76,6 +76,8 @@ type Config struct {
 	Registry   *Registry
 	// Projects answers the configured project names in config order, as of the last reload (SCENARIOS CR-8).
 	Projects func() []string
+	// ConfigGeneration counts the config reloads; the snapshot's ETag names it (SCENARIOS AC-18). Nil is always 0.
+	ConfigGeneration func() uint64
 	// Kinds resolves the kind and runtime of a run; without it both stay empty.
 	Kinds KindResolver
 	// ProjectInfo resolves the snapshot's project info; without it each entry has only name, pause and colour.
@@ -195,6 +197,8 @@ type Server struct {
 	seen   map[string]time.Time
 	// slots holds one token per open stream, at most MaxStreams.
 	slots chan struct{}
+	// snap is the last built snapshot (SCENARIOS AC-18).
+	snap snapCache
 }
 
 // Source returns the read side of the store.
