@@ -65,6 +65,9 @@ func (s *Store) statsDataBetween(ctx context.Context, lo, hi, hourLo int64) (mod
 	if d.Arbiter, err = scanAll(rows, scanArbiterRow); err != nil {
 		return model.Data{}, fmt.Errorf("store: read the arbiter questions: %w", err)
 	}
+	if d.RedCauses, err = s.redCausesBetween(ctx, "", lo, hi); err != nil {
+		return model.Data{}, err
+	}
 	if d.Slots, err = slotHourly(ctx, s.db, hourLo, hi); err != nil {
 		return model.Data{}, err
 	}
