@@ -1,6 +1,6 @@
 # Queue view: design concept
 
-Status: concept approved by the owner (mockup v2, 2026-12-09); steps 1 and 2 of the implementation list are built,
+Status: concept approved by the owner (mockup v2, 2026-12-09); steps 1 to 3 of the implementation list are built,
 the rest is not. Builds on the [Pipeline concept](../pipeline/concept.md). Data: [api](../../spec/api.md) `GET /api/v1/queue`.
 
 ## What the view answers
@@ -48,5 +48,8 @@ paused) keeps its place in that order and carries its `wait`.
 1. `feat(api)`: `GET /api/v1/queue`.
 2. `feat(ui)`: the read-only view (nav entry and tab, rows and chains, filters and search, fold and open all, phone
    layout, entry links from the Pipeline and the task page) with its real-render test at 1400 and 390 px; spec in
-   [ui.md "Queue view"](../../spec/ui.md#queue-view-scenarios-ui-r30).
-3. Later PRs: move and undo, details sheet, drag.
+   [ui.md "Queue view"](../../spec/ui.md#queue-view-scenarios-ui-r30-ui-r31).
+3. `feat(ui)`: row actions (top, up, down, priority, move before), the non-modal details sheet, the local position
+   preview, the inline effect line and the Undo toast; spec in
+   [ui.md "Queue view"](../../spec/ui.md#queue-view-scenarios-ui-r30-ui-r31).
+4. Later PRs: chains travelling as one block with the confirm bar, expedite, drag, the left/right chain keys.
