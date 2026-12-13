@@ -4,6 +4,7 @@
 *.test
 *.out
 cover.out
+cover-*.out
 
 # Local private-data deny list, see scripts/check-private-data.sh
 /.private-terms
