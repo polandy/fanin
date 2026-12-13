@@ -217,11 +217,17 @@ type harness struct {
 // parallelTests holds the tests that already run in parallel; a test may build several harnesses.
 var parallelTests sync.Map
 
-func newHarness(t *testing.T, cfg config.Config) *harness {
-	t.Helper()
+// parallel runs t in parallel once, however many harnesses it builds. A heavy top-level test calls it so it
+// overlaps the others instead of holding the sequential phase of the package.
+func parallel(t *testing.T) {
 	if _, again := parallelTests.LoadOrStore(t, true); !again {
 		t.Parallel()
 	}
+}
+
+func newHarness(t *testing.T, cfg config.Config) *harness {
+	t.Helper()
+	parallel(t)
 	clk := clock.NewManual(epoch)
 	// A fuzz corpus entry's name holds '#', which a store path refuses; t.TempDir would carry it.
 	dir, err := os.MkdirTemp("", "fanin-sched-")
