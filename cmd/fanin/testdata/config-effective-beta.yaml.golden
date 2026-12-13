@@ -81,6 +81,9 @@ settings:
   push_verify_timeout: 45m0s # default
   formal_verify:
     timeout: 20m0s # default
+  lessons:
+    window: 168h0m0s # default
+    max: 5 # default
   permissions:
     allow: # default
       - Read
