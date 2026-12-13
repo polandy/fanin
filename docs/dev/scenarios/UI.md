@@ -682,10 +682,25 @@
   URL; search over id and title opens the matching chains and dims their dependency; `/` focuses the search. The
   phone puts the filters behind a disclosure, every target is at least 44 px and nothing scrolls sideways. The
   Pipeline's open queue and the phone card's open queue link `#queue?project=<p>`; a queued task's page shows
-  "pick #n". A queue that cannot be read is an error with Retry, never an empty list. Nothing moves a task yet.
+  "pick #n". A queue that cannot be read is an error with Retry, never an empty list. Moves: UI-R31.
 - Source: owner task fanin-804 (queue view 2/7, mockup v2 approved 2026-12-09). Test:
   `scripts/render/queueview.test.js`, `internal/api/renderfixture/fixture_test.go` (the fixture's queue for the
   `queue` render shot). Mark: CHANGES (new).
+
+**UI-R31**
+- Given: the UI-R30 queue with ready tasks q2 (high), q1 and q3 in a project and one ready task in another; a 1400 px
+  desktop and a 390 px phone; a stub API that applies `move` and `priority` like the real one.
+- Then: a row's Actions button opens one action bar (docs/dev/spec/ui.md "Row actions, details and Undo"): Top, Up,
+  Down, High/Normal and "Move before…" with only the project's other ready tasks, each button naming the pick position
+  it leads to (a normal task never passes the high one). A command posts `/tasks/{id}/move` or `/priority`, the queue
+  is read again, the row slides (FLIP; not under reduced motion), an inline effect line names the real new position
+  and an Undo toast sends the inverse single command (`before` the old successor or `bottom`; the old priority). A
+  refusal leaves the row and shows its reason. `j`/`k`, `Alt+↑/↓`, `t`, `p`, `z` and `Enter` do the same by keyboard.
+  Details opens a non-modal sheet: a right panel beside the list on the desktop, in flow and at most half the
+  screen on the phone. Targets are at least 44 px on the phone, the toast clears the tab bar, nothing scrolls
+  sideways, axe finds nothing.
+- Source: owner task fanin-807 (queue view 3/7, mockup v2 approved 2026-12-09). Test:
+  `scripts/render/queueactions.test.js`. Mark: CHANGES (new).
 
 **UI-29**
 - Given: a project whose forge (`forges.yaml`, kind `github` or `gitea`, `url` for Gitea) has a base URL, and a task
