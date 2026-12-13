@@ -8,6 +8,7 @@ import { captureState, restoreState } from './shell.js';
 import { editHistory, editPanel } from './taskedit.js';
 import { linkSegments, refHref, shortSha } from './forgelinks.js';
 import { closeLive, liveButton, liveRefresh, liveTaskId } from './live.js';
+import { queueHref, queuePick } from './queueview.js';
 // The task page (docs/dev/spec/ui.md "Task page"): one task from GET /api/v1/tasks/{id}, open or done. On a phone a row
 // opens it as the route #task/<id>; the desktop keeps the side panel.
 
@@ -197,6 +198,12 @@ function tpIntakeWarnings(t) {
     el('ul', {}, ws.map((w) => el('li', { 'data-code': w.code }, w.message))));
 }
 
+// tpPick is a queued task's pick position as a link to its project's queue, or null.
+function tpPick(open) {
+  const p = open && open.state === 'queued' ? queuePick(open.id) : null;
+  return p ? el('a', { class: 'tp-pick', href: queueHref(p.project), title: 'fanind tries it as number ' + p.position + ' of its project' }, 'pick #' + p.position) : null;
+}
+
 function tpBody(d, ev, vf) {
   const open = snapIndex().taskById.get(d.task.id);
   if (open) setPipeTasks(Pipeline.layout(snap).byId);
@@ -205,7 +212,7 @@ function tpBody(d, ev, vf) {
     el('section', { class: 'card tp-head' },
       el('div', { class: 'row' }, tpPill(t, !!open), el('strong', {}, t.project), el('span', { class: 'tid' }, t.id + (t.revision ? TP_SEP + 'rev ' + t.revision : ''))),
       el('h2', { class: 'tp-title', tabindex: '-1' }, d.task.title || t.id),
-      el('p', { class: 'tp-meta muted' }, ...tpJoin([t.shape, t.model, tpBranchLink(d.task, t.branch), t.pr ? tpPRLink(d.task, t.pr) : null, tpHeadLink(d.task),
+      el('p', { class: 'tp-meta muted' }, ...tpJoin([tpPick(open), t.shape, t.model, tpBranchLink(d.task, t.branch), t.pr ? tpPRLink(d.task, t.pr) : null, tpHeadLink(d.task),
       d.task.result_url ? el('a', { href: d.task.result_url, target: '_blank', rel: 'noopener' }, 'Result') : null,
       ...(d.task.attachments || []).map((a) => el('a', { href: a.url, target: '_blank', rel: 'noopener' }, a.name))]))),
     open ? pipeStages(t, verifyStageState(ev)) : null,

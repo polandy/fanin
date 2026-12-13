@@ -15,6 +15,7 @@ import { renderHosts } from './hosts.js';
 import { renderStats } from './stats.js';
 import { renderNewTask } from './newtask.js';
 import { renderVerify } from './verify.js';
+import { renderQueue } from './queueview.js';
 import { createPainter, createSplash, realClock } from './splash.js';
 
 export const API = '/api/v1';
@@ -27,7 +28,7 @@ const PENDING_MAX_AGE_MS = 10 * 60 * 1000;
 // SIGNIN_LOOP_MS stops a sign-in that comes back still refused from redirecting again at once.
 const SIGNIN_LOOP_MS = 30 * 1000;
 const REFRESH_DELAY_MS = 200;
-const VIEWS = ['now', 'projects', 'pipeline', 'decisions', 'stats', 'hosts', 'needs', 'new'];
+const VIEWS = ['now', 'projects', 'pipeline', 'queue', 'decisions', 'stats', 'hosts', 'needs', 'new'];
 // REDIRECTS are the retired views and where their bookmarks land.
 const REDIRECTS = ['inbox', 'board'];
 // ROUTE_ECHO_MAX cuts an unknown route to the length the hint repeats.
@@ -45,7 +46,7 @@ const DONE_MS = 4000;
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
 // VIEW_TITLE names each view in the document title; a task page uses the task's title.
-const VIEW_TITLE = { now: 'Now', projects: 'Projects', pipeline: 'Pipeline', decisions: 'Decisions', stats: 'Stats', hosts: 'Hosts', needs: 'Needs you', new: 'New task', verify: 'Verify' };
+const VIEW_TITLE = { now: 'Now', projects: 'Projects', pipeline: 'Pipeline', queue: 'Queue', decisions: 'Decisions', stats: 'Stats', hosts: 'Hosts', needs: 'Needs you', new: 'New task', verify: 'Verify' };
 const APP_TITLE = 'fanin';
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 // DONE_TEXT is the brief confirmation of a command, by the last segment of its path.
@@ -547,7 +548,7 @@ export function render() {
   main.classList.toggle('split-main', split);
   renderDecisionCount();
   for (const id of ['tab-hosts', 'nav-hosts']) document.getElementById(id).hidden = snap.hosts.length === 0;
-  const views = { now: nowView, projects: renderProjects, pipeline: renderProjects, decisions: renderDecisions, stats: renderStats, hosts: renderHosts, needs: reviewView, new: renderNewTask, task: split ? renderSplit : renderTask, verify: renderVerify };
+  const views = { now: nowView, projects: renderProjects, pipeline: renderProjects, queue: renderQueue, decisions: renderDecisions, stats: renderStats, hosts: renderHosts, needs: reviewView, new: renderNewTask, task: split ? renderSplit : renderTask, verify: renderVerify };
   renderShell(r.view === 'task' ? 'task/' + r.id : location.hash, () => {
     main.replaceChildren(...views[r.view](r));
     tpScroll(r);

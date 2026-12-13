@@ -670,6 +670,22 @@
 - Source: owner's task fanin-782 (mockup variant A approved). Test: `scripts/render/live.test.js`,
   `scripts/render/livetext.test.js`. Mark: CHANGES (new).
 
+**UI-R30**
+- Given: `GET /api/v1/queue` (CH-47) with a project that has running and gating tasks, ready tasks with pick positions
+  and wait reasons, tasks waiting on an `after` (one behind a task that is not listed), a paused project and an idle
+  one; a 1400 px desktop and a 390 px phone.
+- Then: `#queue` (docs/dev/spec/ui.md "Queue view") is a nav entry after Pipeline and a tab on the phone. Per project
+  with rows: the running and gated tasks first, then the ready ones in pick order numbered `#n`, each row with id,
+  title (a link to the task page), `high` and its wait's `short`; waiting tasks fold under the task they wait for
+  ("n waiting behind", indented, `aria-expanded`), a group headed by a task that is not listed reads "not in the
+  queue"; Open all and Fold all. Project, state and priority (only normal and high) filter the list and live in the
+  URL; search over id and title opens the matching chains and dims their dependency; `/` focuses the search. The
+  phone puts the filters behind a disclosure, every target is at least 44 px and nothing scrolls sideways. The
+  Pipeline's open queue and the phone card's open queue link `#queue?project=<p>`; a queued task's page shows
+  "pick #n". A queue that cannot be read is an error with Retry, never an empty list. Nothing moves a task yet.
+- Source: owner task fanin-804 (queue view 2/7, mockup v2 approved 2026-12-09). Test:
+  `scripts/render/queueview.test.js`. Mark: CHANGES (new).
+
 **UI-29**
 - Given: a project whose forge (`forges.yaml`, kind `github` or `gitea`, `url` for Gitea) has a base URL, and a task
   with a branch, a PR and gate verdicts naming a head commit.

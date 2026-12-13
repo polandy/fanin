@@ -1,0 +1,50 @@
+/* The Queue view (docs/dev/spec/ui.md "Queue view", SCENARIOS UI-R30). */
+.qv-bar { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; margin: var(--sp-2) 0 var(--sp-3); }
+#qv-search { flex: 1 1 16rem; min-width: 0; font: inherit; padding: .35rem .6rem; border: 1px solid var(--line); border-radius: var(--r-1);
+  background: var(--card); color: var(--fg); }
+.qv-filters > summary { display: none; }
+.qv-sels { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.qv-sel select { font: inherit; padding: .3rem .4rem; border: 1px solid var(--line); border-radius: var(--r-1); background: var(--card); color: var(--fg); }
+.qv-tools { display: flex; gap: var(--sp-2); }
+.qv-proj { padding: var(--sp-2) var(--sp-3); }
+.qv-ph { display: flex; gap: var(--sp-2); align-items: center; margin: 0 0 var(--sp-1); color: var(--fg); }
+.qv-ph .chip { font-weight: 400; }
+.qv-row { --qd: 0; display: grid; grid-template-columns: 4.5rem minmax(0, 1fr) auto auto auto; gap: var(--sp-2); align-items: center;
+  min-height: 34px; padding: 2px 0 2px calc(var(--qd) * 12px); border-top: 1px solid var(--line); }
+.qv-rows > .qv-row:first-child { border-top: 0; }
+.qv-kids .qv-row { margin-left: var(--sp-5); }
+.qv-row.ctx { opacity: .55; }
+.qv-pos { font-size: var(--fs-meta); font-variant-numeric: tabular-nums; font-weight: 700; justify-self: start; }
+.qv-title { display: flex; gap: var(--sp-2); min-width: 0; color: inherit; text-decoration: none; align-items: baseline; }
+.qv-title:hover .qv-tt { text-decoration: underline; }
+.qv-id { font-size: var(--fs-meta); color: var(--muted); white-space: nowrap; font-family: ui-monospace, monospace; }
+.qv-tt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qv-marks { display: flex; gap: var(--sp-1); }
+.qv-marks:empty { display: none; }
+.qv-high { color: var(--s-failed); border-color: currentColor; }
+.qv-why { font-size: var(--fs-meta); color: var(--muted); white-space: nowrap; }
+.qv-why.warn-text { color: var(--warn); }
+.qv-fold { font-size: var(--fs-meta); padding: .15rem .5rem; white-space: nowrap; }
+.qv-kids[hidden] { display: none; }
+.qv-retry { margin-top: var(--sp-2); }
+.qblock .qv-link { position: absolute; top: 0; right: 0; font-size: var(--fs-meta); line-height: 24px; }
+.mproj .qv-link { display: flex; align-items: center; min-height: var(--target); padding: 0 var(--sp-3); }
+.tp-pick { font-weight: 600; }
+@media (max-width: 1099px) {
+  .qv-bar > * { flex-basis: 100%; }
+  #qv-search, .qv-sel select, .qv-tools button, .qv-filters > summary { min-height: var(--target); }
+  .qv-filters > summary { display: flex; align-items: center; cursor: pointer; }
+  .qv-sels { flex-direction: column; }
+  .qv-sel select { width: 100%; }
+  .qv-tools button { flex: 1; text-align: center; }
+  .qv-row { grid-template-columns: 4rem minmax(0, 1fr) auto; grid-template-areas: "pos title marks" ". why fold"; row-gap: 0; min-height: var(--target); }
+  .qv-pos { grid-area: pos; }
+  .qv-title { grid-area: title; min-height: var(--target); align-items: center; flex-wrap: wrap; column-gap: var(--sp-2); row-gap: 0; }
+  .qv-tt { white-space: normal; }
+  .qv-marks { grid-area: marks; }
+  .qv-why { grid-area: why; white-space: normal; }
+  .qv-fold { grid-area: fold; min-height: var(--target); }
+  .qv-kids .qv-row { margin-left: var(--sp-3); }
+}
+.qv-filters > summary::before { content: "▸"; margin-right: var(--sp-2); }
+.qv-filters[open] > summary::before { content: "▾"; }
