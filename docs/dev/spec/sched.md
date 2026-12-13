@@ -197,7 +197,10 @@ The worktree is `<dir>/<repo>-<slug>` on branch `<type>/<slug>`. `<dir>` is the 
 checkout's parent. `<slug>` is the task ID without its `<project>-` prefix plus at most four words of the hint (else
 the task title), cut at 40 characters. `<type>` is the hint's Conventional Commit type, else `feat`; an analysis
 or answer task gets `docs` and `analysis` leads its words. The task ID keeps two slots of one project apart, and the
-name is a function of task and hint, so a follow-up run gets the same tree. `Prepare` takes one lock per checkout and
+name is a function of task and hint, so a follow-up run gets the same tree. A task keeps the path its worktree was registered at
+(the open `worktree` resource of the task, `treeFor`): every later step (save the work, verify, gate, reaper) uses it, so a
+`worktree_dir` reload (`ClassNextRun`) reaches only a task without an open worktree. Tasks of an earlier fanind need no
+migration: launch registered their worktree already (SW-10). `Prepare` takes one lock per checkout and
 reads `git worktree list --porcelain`: the tree with that branch at that path is reused. A path that has another
 branch, a branch checked out elsewhere (`ErrInUse`) or a local branch without a worktree (`ErrBranchExists`) is
 refused; else `git fetch origin <base>` and `git worktree add -b <branch> <path> origin/<base>` create both. Any git
