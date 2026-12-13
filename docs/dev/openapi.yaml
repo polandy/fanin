@@ -2048,6 +2048,41 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/projects/{p}/queue/batch:
+    post:
+      summary: Change priorities and move tasks of one project's queue in one transaction
+      operationId: post_projects_p_queue_batch
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      parameters:
+        - name: p
+          in: path
+          required: true
+          description: Project name.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QueueBatchRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueBatchResult'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/deploy/drain:
     post:
       summary: Start a deploy drain
@@ -3716,6 +3751,49 @@ components:
           description: 'Place is before, after, top or bottom.'
         ref:
           type: string
+    QueueOp:
+      type: object
+      description: >-
+        QueueOp is one op of a queue batch: a priority change of Task, a move (Place before, after, top or bottom; Ref
+        names the other task of before and after), or both, priority first (SCENARIOS OA-61).
+      required: [task]
+      properties:
+        task:
+          type: string
+        priority:
+          type: string
+        place:
+          type: string
+        ref:
+          type: string
+    QueueBatchRequest:
+      type: object
+      description: >-
+        QueueBatchRequest is the body of POST /api/v1/projects/{p}/queue/batch: ops applied in one transaction, all or
+        none. A Revision above 0 must still be the project's queue revision, else 409 stale (SCENARIOS OA-61).
+      required: [ops]
+      properties:
+        revision:
+          type: integer
+          format: int64
+        ops:
+          type: array
+          items:
+            $ref: '#/components/schemas/QueueOp'
+    QueueBatchResult:
+      type: object
+      description: >-
+        QueueBatchResult answers a queue batch: the queue revision it left and the batch that undoes it, guarded by that
+        revision (SCENARIOS OA-61).
+      required: [status, revision, undo]
+      properties:
+        status:
+          type: string
+        revision:
+          type: integer
+          format: int64
+        undo:
+          $ref: '#/components/schemas/QueueBatchRequest'
     ScopeRequest:
       type: object
       description: >-
