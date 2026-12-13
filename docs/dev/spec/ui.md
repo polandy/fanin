@@ -84,9 +84,10 @@ The stats view (`stats.js`), built on [stats](stats.md).
 - **URL.** `#stats?range=<r>&project=<name>`: the range is one of 1h, 12h, 24h, 2d, 7d, 30d (default 24h; an unknown
   one is the default), the project one of `snapshot.projects` (else all). A range or project click replaces the
   history entry (`location.replace`) and paints at once.
-- **Reads.** `summary`, `health` and the breakdowns `merged` and `ci_red_ratio` by project, `slot_utilisation` by host
-  and `tokens` by model, all with the range and project; they count as one answer (one failing fails all), kept for
-  60 s per range and project and shown while a newer read runs. A failed read clears the numbers and shows
+- **Reads.** One `GET /api/v1/stats/view` with the range and project ([stats](stats.md) "Stats API", SF-44): the
+  summary, the health and the breakdowns `merged`, `ci_red_ratio` and the arbiter measures by project,
+  `slot_utilisation` by host and `tokens` by model in one answer, kept for 60 s per range and project and shown
+  while a newer read runs. A failed read clears the numbers and shows
   the cause with Retry (fail closed); a 401 asks for sign-in.
 - **Layout.** A head ("Stats", the window's from and to, the project), the range switch (a button group with
   `aria-pressed`; it scrolls sideways on a narrow screen instead of wrapping) and the project filter (All projects plus

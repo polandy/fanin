@@ -305,6 +305,18 @@ func TestLoadReviewChecksOC10(t *testing.T) {
 	}
 }
 
+func TestLoadReviewScreenshotHostsOC51(t *testing.T) {
+	cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML +
+		"review_screenshot_hosts: [img.example, github.com/user-attachments/]\n"}))
+	alpha, beta := cfg.Projects[0], cfg.Projects[1]
+	if diff := cmp.Diff([]string{"img.example", "github.com/user-attachments/"}, alpha.ReviewScreenshotHosts); diff != "" {
+		t.Errorf("review_screenshot_hosts (-want +got):\n%s", diff)
+	}
+	if len(beta.ReviewScreenshotHosts) != 0 {
+		t.Errorf("beta review_screenshot_hosts = %v, want none (the review's default)", beta.ReviewScreenshotHosts)
+	}
+}
+
 func TestLoadOptionalFilesMayBeMissing(t *testing.T) {
 	cfg, _ := mustLoad(t, map[string]string{fileFanin: faninYAML})
 	if len(cfg.Projects) != 0 || cfg.Log.Level != LevelInfo {
@@ -359,6 +371,8 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 			"    widths: [0]\n"}, alpha, []string{"/review_checks/0/widths/0"}},
 		{"OC-10_render_unknown_key", map[string]string{alpha: alphaYAML + "review_checks:\n  - kind: render\n" +
 			"    colour: blue\n"}, alpha, []string{"/review_checks/0"}},
+		{"OC-51_screenshot_host_with_a_scheme", map[string]string{alpha: alphaYAML +
+			"review_screenshot_hosts: [\"https://img.example\"]\n"}, alpha, []string{"/review_screenshot_hosts/0"}},
 		{"OC-10_review_checks_not_a_default", map[string]string{fileFanin: faninYAML + "  review_checks: []\n"},
 			fileFanin, []string{ptrDefaults}},
 		{"ST-4_bad_duration", map[string]string{alpha: alphaYAML + "stall_after: soon\n"}, alpha,

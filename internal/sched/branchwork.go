@@ -137,6 +137,15 @@ func (g GitBranchWork) Log(ctx context.Context, p config.Project, tree string) (
 	return l, nil
 }
 
+// Head names the branch tree has checked out; a detached HEAD or an unreadable worktree is an error (AW-60).
+func (g GitBranchWork) Head(ctx context.Context, tree string) (string, error) {
+	out, err := g.git(ctx, tree, "symbolic-ref", "--short", "HEAD")
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
+}
+
 // ContainsBase fetches the base and the branch in tree and reports whether origin's branch holds origin's base head.
 func (g GitBranchWork) ContainsBase(ctx context.Context, p config.Project, tree, branch string) (bool, error) {
 	if _, err := g.git(ctx, tree, "fetch", "origin", p.Base, branch); err != nil {

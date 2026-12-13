@@ -107,11 +107,9 @@ test('UI-R21 the five cards: utilisation, quality, cost, autonomy and health fro
     assert.match(await text(health.locator('.stats-coverage')), /First review ready 75%/);
     assert.strictEqual(await health.locator('.stats-coverage [data-metric=merged]').count(), 0, 'full coverage is not listed');
 
-    assert.deepStrictEqual(reads(daemon, 'breakdown').filter((p) => p.range === '7d').map((p) => p.metric + '/' + p.by).sort(),
-      ['arbiter_agreed/project', 'arbiter_agreement/project', 'arbiter_answered/project', 'arbiter_rulings/project',
-        'ci_red_ratio/project', 'merged/project', 'slot_utilisation/host', 'tokens/model']);
+    assert.deepStrictEqual(reads(daemon, 'view'), [{ range: '7d' }], 'one view read answers every card (SF-44)');
+    assert.deepStrictEqual(['summary', 'health', 'breakdown'].flatMap((r) => reads(daemon, r)), []);
     assert.match(await text(page.locator('.stats-arbiter-card')), /No arbiter ruling reached the owner in this range\./);
-    assert.ok(reads(daemon, 'health').length >= 1, 'the health route is read');
     assert.deepStrictEqual(errors, []);
   });
 });

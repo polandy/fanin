@@ -344,6 +344,13 @@ question recommends resume, never cancel (AW-48).
      <last words>`. Its timers are disarmed, and the pane stays open.
      The question recommends `resume` when the task has a PR, commits are unpushed or unknown, or the tail shows unsent
      input, else `cancel` (AW-49).
+  5. Stall auto-resume (AW-60). Before step 4 asks, a block that would recommend `resume` for `no status` (not
+     unsent input) is resumed by fanind once instead: the run ends canceled, its pane closes, the task is queued with
+     `auto-resumed after a stall: <the step 4 detail>` and `auto_resumed` (`kind=stall`), and the next run continues
+     the branch like an owner's resume. It needs an intact run: a pane, an unpushed scan that read the branch, and a
+     worktree whose `HEAD` is the run's branch (`TreeHeads`, an optional part of `Deps.Branches`; none, or an error,
+     fails closed). Step 4 asks as before on a second stall auto-resume of the task, after any rolled-over run, at
+     `max_runs_per_task` runs, and while a Claude usage-limit backoff is active.
 
   A run that ends without `fanin_report` or `result.json` takes the same path: its worker goes idle unreported.
 - **Stored result (AW-57).** A live run can hold a result no `result_reported` event delivered: a fix round keeps

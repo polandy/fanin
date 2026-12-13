@@ -15,22 +15,24 @@ project=fanin
 - Run `make ci` (it mirrors CI). A red step is a fix, never "flaky" and never re-run to get green: find the root cause.
 <!-- /slot -->
 <!-- slot:ui -->
-Trigger: the diff touches `internal/api/web/` (`*.js`, `*.css`, `index.html`, `manifest.webmanifest`, icons), `internal/api/testdata/render/`, `scripts/render/` or on-screen copy. Else the verdict says "UI: not touched" and this section ends.
+Trigger: the diff touches `internal/api/web/` (`*.js`, `*.css`, `index.html`, `manifest.webmanifest`, icons), `internal/api/testdata/render/`, `scripts/render/`, `docs/dev/mockups/` or on-screen copy. Else the verdict says "UI: not touched" and this section ends.
 
-Binding sources (no standalone design-system doc exists; the concept is spread over these):
+Sources:
 
-- `docs/dev/spec/ui.md`: views, "Type scale and target sizes" (tokens, targets), "Wording, times, theme and install", "Focus, dialogs and names", "Live view", "Render check".
-- `docs/dev/mockups/<view>/concept.md` and the approved mockups `docs/dev/mockups/*.html`; `docs/dev/adr/0008-*` and `0009-*`; `docs/dev/scenarios/UI.md`.
+- First and binding: `docs/dev/design-concept.md`, with its reference page `docs/dev/design-concept/index.html`.
+- Secondary, losing where they disagree with it: `docs/dev/spec/ui.md`, `docs/dev/scenarios/UI.md`, `docs/dev/mockups/<view>/concept.md` and the approved mockups `docs/dev/mockups/*.html`, `docs/dev/adr/0008-*` and `0009-*`, `docs/dev/reviews/ui-review-2026-11-28.md`.
 
-Read only the sections that match the change (`grep -n '^#'`, then that range). Check:
+Read only the sections of the concept that match the change (`grep -n '^#'`, then that range), then apply its section 8 checklist to the diff and to the PR's render screenshots (`scripts/ci-ui.sh`, artifact `fanin-render`), not to the code alone:
 
-- Tokens: colours, spacing, radii, type and target sizes come from the custom properties in `style.css` (`--fs-*`, `--sp-*`, `--r-*`, `--target*`, colour tokens, both dark sets), not one-off hex/px values.
-- Reuse: existing components and patterns (chips, pills, drawer, confirmation, `timeEl`) instead of look-alikes.
-- Interaction: 44 px targets (52 px main action), no layout shift after an action, focus and keys as specified, loading/empty/error states with cause and next step.
-- Wording and tone: the spec's wording rules, no daemon jargon.
-- Responsive: phone (390 px, no overflow at 320 px) and desktop, judged from the PR's render screenshots (`scripts/ci-ui.sh`), not from the code alone.
+- Tokens: no literal colour, font size, radius, shadow or z-index; spacing on the scale; a new token is in the concept and in both dark sets of `style.css`.
+- Reuse: every element is a component of section 4 (chips, pills, drawer, confirmation, `timeEl`), not a look-alike; a new one is added to the concept and its reference page in the same PR.
+- Interaction: 44 px targets (52 px main action), keyboard and focus order, nothing only on hover, no layout shift after an action, confirmation by the section 5 rule, a result line for each command.
+- States: loading, empty and error of each touched view, with cause and next step; hover, focus, disabled and busy of each new control; an error never drawn as empty.
+- Wording and tone: sentence case, glossary terms, verb-first buttons, the one time format, no daemon jargon.
+- Accessibility: contrast in light and dark, state as word plus colour, names and roles, reduced motion, the view covered by `scripts/render/a11y.test.js`.
+- Responsive: phone (390 px, no overflow at 320 px), tablet and desktop.
 
-A deviation that no ADR or approved mockup covers is a blocker. A deliberate new pattern must update `docs/dev/spec/ui.md` (and the mockup concept) in the same PR. The verdict names the sections checked. If a needed concept section does not exist, say so, check consistency against the existing UI and the sources above, and do not block on it.
+A deviation that neither the concept, an ADR nor an approved mockup covers is a blocker. A deliberate new pattern or a changed rule updates `docs/dev/design-concept.md` in the same PR; a PR that fixes an entry of the concept's follow-up list removes that entry. The verdict names the concept sections checked. If a needed section does not exist, say so, check consistency against the existing UI and the secondary sources, and do not block on it.
 
 Deterministic checks that exist: the browser tests and render shots (`make ui-unit`, `scripts/ci-ui.sh`). No lint flags raw colour or px values: check those by reading the diff.
 <!-- /slot -->

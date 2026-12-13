@@ -991,7 +991,9 @@ Retention: facts 400 days, hourly sums 90 days, then one row per day (`stats_dai
 itself once per day. Event pruning, once enabled, never deletes an event the stats layer has not consumed.
 The owner reads the numbers through `GET /api/v1/stats/summary`, `series`, `breakdown` and `tasks` with
 `range=today|1h|12h|24h|2d|7d|30d` (rolling windows ending now, UTC). `GET /api/v1/stats/health` shows whether the
-facts are behind the event log, out of date or missing prices; `fanin stats rebuild` fixes stale facts. `fanin stats report [--range 7d] [--project p]` prints the same numbers as a
+facts are behind the event log, out of date or missing prices; `fanin stats rebuild` fixes stale facts.
+`GET /api/v1/stats/view` answers what the `#stats` page shows (summary, health and its breakdowns) in one read.
+fanind keeps the rows of its last stats read until the next write, so a repeated read answers in milliseconds. `fanin stats report [--range 7d] [--project p]` prints the same numbers as a
 report: every metric with its previous value, change, target and status (tokens with their USD list-price
 equivalent), merges per project, tokens per model and the data gaps.
 Each owner workaround (hold add, lift or fix, task resume, cancel with a replacement, scope --add, expedite, an answer

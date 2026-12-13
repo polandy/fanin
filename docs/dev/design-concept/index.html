@@ -1,0 +1,951 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>fanin design concept</title>
+<style>
+/* fanin design concept: the reference for docs/dev/design-concept.md. One file, no external request.
+   Part 1 is the concept (tokens, components); part 2 (mk-*) is the mockup page around it. */
+
+/* ---------- 1. tokens ---------- */
+:root {
+  color-scheme: light dark;
+  /* surfaces and text */
+  --bg: #fafafa; --card: #fff; --overlay: #fff; --fg: #1a1a1a; --muted: #666; --line: #d8d8d8; --line-strong: #868b94;
+  /* meaning */
+  --accent: #2557d6; --ok: #15803d; --warn: #b45309; --bad: #b91c1c;
+  /* task state: text colour and tinted ground */
+  --s-queued: #5b6472; --s-queued-bg: #eceef2; --s-blocked: #6b5b45; --s-blocked-bg: #f1ece4;
+  --s-running: #1d5fd1; --s-running-bg: #e3ecfd; --s-gating: #6d3fd6; --s-gating-bg: #efe8fd;
+  --s-ready: #12733f; --s-ready-bg: #def5e6; --s-owner: #9a5a00; --s-owner-bg: #fff1d6;
+  --s-paused: #a8460c; --s-paused-bg: #fde8dc; --s-failed: #b4232a; --s-failed-bg: #fde3e3;
+  --s-merging: #0b7285; --s-merging-bg: #dcf3f6; --s-done: #4f6b5a; --s-done-bg: #e8efe9;
+  /* project palette: bars and dots only, never text */
+  --pal-blue: #2f5bd8; --pal-amber: #b87309; --pal-violet: #8a46d9; --pal-teal: #0f8a7e;
+  --pal-rose: #d1365a; --pal-green: #2b8a3e; --pal-orange: #d0571b; --pal-cyan: #0b7fa6;
+  /* graph, overlay, terminal, brand */
+  --edge: #b8bfcb; --edge-dead: #d2474f;
+  --scrim: rgba(10, 12, 16, .4); --shadow-1: 0 6px 18px rgba(0, 0, 0, .12); --shadow-2: 0 10px 30px rgba(0, 0, 0, .25);
+  --term-bg: #111318; --term-fg: #e3e6eb; --mark: #12141a; --brand-amber: #e8930c;
+  /* type */
+  --font: system-ui, sans-serif; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --fs-meta: 12px; --fs-sec: 13px; --fs-body: 15px; --fs-title: 18px; --fs-display: 26px;
+  --lh: 1.45; --lh-tight: 1.3;
+  /* space, radius, targets, motion, layers */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
+  --r-1: 6px; --r-2: 10px; --r-3: 12px; --r-pill: 999px;
+  --target: 44px; --target-main: 52px; --target-fine: 32px; --target-gap: 8px;
+  --dur-1: 120ms; --dur-2: 200ms; --ease: cubic-bezier(.2, 0, 0, 1);
+  --z-sticky: 10; --z-header: 30; --z-tabbar: 35; --z-overlay: 40; --z-menu: 45; --z-sheet: 50; --z-skip: 60; --z-splash: 70;
+}
+:root[data-theme="light"] { color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #14161a; --card: #1d2026; --overlay: #272c35; --fg: #e8e8e8; --muted: #9aa0a6; --line: #333842; --line-strong: #7a8294;
+    --accent: #7aa2ff; --ok: #6fcf97; --warn: #f0a04b; --bad: #f08080;
+    --s-queued: #aab2c0; --s-queued-bg: #252a33; --s-blocked: #d2b994; --s-blocked-bg: #2e2820;
+    --s-running: #8db4ff; --s-running-bg: #1a2a4a; --s-gating: #c2a6ff; --s-gating-bg: #2a2045;
+    --s-ready: #6fdc9b; --s-ready-bg: #143222; --s-owner: #ffc565; --s-owner-bg: #3a2a0c;
+    --s-paused: #ffab78; --s-paused-bg: #3b2213; --s-failed: #ff8a8f; --s-failed-bg: #3d1a1d;
+    --s-merging: #6fd6e6; --s-merging-bg: #123238; --s-done: #9fc0aa; --s-done-bg: #1d2a22;
+    --pal-blue: #7ea2ff; --pal-amber: #e6a43a; --pal-violet: #b98af5; --pal-teal: #3cc4b4;
+    --pal-rose: #f07592; --pal-green: #6cc97c; --pal-orange: #f28a52; --pal-cyan: #4cc3e6;
+    --edge: #4a5262; --edge-dead: #ff8a8f; --shadow-1: 0 6px 18px rgba(0, 0, 0, .4); --shadow-2: 0 10px 30px rgba(0, 0, 0, .55);
+    --mark: #eceef2; --brand-amber: #ffb020;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #14161a; --card: #1d2026; --overlay: #272c35; --fg: #e8e8e8; --muted: #9aa0a6; --line: #333842; --line-strong: #7a8294;
+  --accent: #7aa2ff; --ok: #6fcf97; --warn: #f0a04b; --bad: #f08080;
+  --s-queued: #aab2c0; --s-queued-bg: #252a33; --s-blocked: #d2b994; --s-blocked-bg: #2e2820;
+  --s-running: #8db4ff; --s-running-bg: #1a2a4a; --s-gating: #c2a6ff; --s-gating-bg: #2a2045;
+  --s-ready: #6fdc9b; --s-ready-bg: #143222; --s-owner: #ffc565; --s-owner-bg: #3a2a0c;
+  --s-paused: #ffab78; --s-paused-bg: #3b2213; --s-failed: #ff8a8f; --s-failed-bg: #3d1a1d;
+  --s-merging: #6fd6e6; --s-merging-bg: #123238; --s-done: #9fc0aa; --s-done-bg: #1d2a22;
+  --pal-blue: #7ea2ff; --pal-amber: #e6a43a; --pal-violet: #b98af5; --pal-teal: #3cc4b4;
+  --pal-rose: #f07592; --pal-green: #6cc97c; --pal-orange: #f28a52; --pal-cyan: #4cc3e6;
+  --edge: #4a5262; --edge-dead: #ff8a8f; --shadow-1: 0 6px 18px rgba(0, 0, 0, .4); --shadow-2: 0 10px 30px rgba(0, 0, 0, .55);
+  --mark: #eceef2; --brand-amber: #ffb020;
+}
+
+/* ---------- 2. base: .cq is the size container (the viewport in the app), .app the styled root ---------- */
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: var(--fs-body)/var(--lh) var(--font); }
+.cq { container-type: inline-size; }
+.app { font: var(--fs-body)/var(--lh) var(--font); color: var(--fg); }
+/* 1099 px and below: type in rem, 44 px targets */
+@container (max-width: 1099px) {
+  .app { --fs-meta: .8125rem; --fs-sec: .875rem; --fs-body: 1rem; --fs-title: 1.25rem; --fs-display: 1.3125rem; --target-fine: 44px; }
+}
+.app h2, .app h3, .app h4, .app p { margin: 0; }
+.app h2 { font-size: var(--fs-title); font-weight: 700; line-height: var(--lh-tight); }
+.app h3 { font-size: var(--fs-body); font-weight: 700; }
+:where(.app) a:not([class]) { color: var(--accent); }
+[hidden] { display: none !important; }
+.app :focus-visible, .mk :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.is-focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+.muted { color: var(--muted); }
+.mono { font-family: var(--mono); }
+.eyebrow { font-size: var(--fs-meta); font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.stack { display: grid; gap: var(--sp-3); min-width: 0; }
+.cluster { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
+.grow { flex: 1; min-width: 0; }
+time { font-variant-numeric: tabular-nums; }
+
+/* ---------- 3. components ---------- */
+/* button: default, primary, danger, quiet; states hover, focus, active, disabled, busy, armed */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: var(--target-fine); padding: 0 var(--sp-3);
+  font: inherit; font-size: var(--fs-sec); color: var(--fg); background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--r-1);
+  text-align: center; text-decoration: none; cursor: pointer; transition: border-color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease); }
+.btn:hover, .btn.is-hover { border-color: var(--accent); }
+.btn:active, .btn.is-active { background: var(--bg); }
+.btn:disabled { opacity: .5; cursor: default; border-color: var(--line-strong); }
+.btn[aria-busy="true"] { opacity: 1; cursor: progress; color: var(--muted); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+.btn.primary:hover, .btn.primary.is-hover { background: color-mix(in srgb, var(--accent) 86%, var(--fg)); }
+.btn.primary:active, .btn.primary.is-active { background: color-mix(in srgb, var(--accent) 74%, var(--fg)); }
+.btn.primary[aria-busy="true"] { color: var(--bg); background: color-mix(in srgb, var(--accent) 60%, var(--card)); border-color: transparent; }
+.btn.main { min-height: var(--target-main); padding: 0 var(--sp-5); font-size: var(--fs-body); }
+.btn.danger { color: var(--bad); }
+.btn.danger:hover, .btn.danger.is-hover { border-color: var(--bad); }
+.btn.armed { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.btn.danger.armed { background: var(--bad); border-color: var(--bad); color: var(--bg); }
+.btn.quiet { border-color: transparent; background: none; color: var(--accent); font-weight: 600; }
+.btn.quiet:hover, .btn.quiet.is-hover { text-decoration: underline; border-color: transparent; }
+.btn.icon { width: var(--target); min-height: var(--target); padding: 0; font-size: var(--fs-title); line-height: 1; }
+@container (max-width: 1099px) { .acts { gap: var(--target-gap); } }
+.acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+
+/* option: an answer to a question */
+.opts { display: grid; gap: var(--sp-2); }
+.opt { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--sp-3); align-items: center; width: 100%; min-height: var(--target); padding: var(--sp-2) var(--sp-3);
+  font: inherit; font-size: var(--fs-sec); text-align: left; color: var(--fg); background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--r-1); cursor: pointer; }
+.opt .lb { grid-column: 1; }
+.opt small { grid-column: 1; display: block; color: var(--muted); font-size: var(--fs-meta); }
+.opt kbd { grid-column: 2; grid-row: 1 / span 2; }
+.opt:hover, .opt.is-hover { border-color: var(--accent); }
+.opt.recommended { border-color: var(--accent); }
+.opt .tag { font-size: var(--fs-meta); font-weight: 600; color: var(--accent); }
+.opt.picked, .opt:has(input:checked) { box-shadow: 0 0 0 2px var(--accent); border-color: var(--accent); }
+.opt:disabled, .opt.is-disabled { opacity: .5; cursor: default; }
+.opt input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); grid-column: 2; grid-row: 1 / span 2; }
+.field-err, .qerr { color: var(--s-failed); font-size: var(--fs-sec); overflow-wrap: anywhere; }
+.qerr { padding: var(--sp-2) var(--sp-3); border: 1px solid var(--s-failed); border-radius: var(--r-1); background: var(--s-failed-bg); }
+kbd { padding: 0 var(--sp-1); border: 1px solid var(--line); border-radius: 4px; font: var(--fs-meta) var(--mono); color: var(--muted); }
+@container (max-width: 1099px) { kbd { display: none; } .opts.mouse { display: none; } }
+@container (min-width: 1100px) { .opts.touch, .touch-only { display: none; } }
+
+/* pill (task state), chip (fact), badge (count) */
+.pill { display: inline-flex; align-items: center; padding: 0 7px; border-radius: var(--r-pill); font-size: var(--fs-meta); font-weight: 600; line-height: 18px; white-space: nowrap;
+  color: var(--sc, var(--fg)); background: var(--sb, var(--line)); }
+.s-queued { --sc: var(--s-queued); --sb: var(--s-queued-bg); } .s-blocked { --sc: var(--s-blocked); --sb: var(--s-blocked-bg); }
+.s-running { --sc: var(--s-running); --sb: var(--s-running-bg); } .s-gating { --sc: var(--s-gating); --sb: var(--s-gating-bg); }
+.s-ready { --sc: var(--s-ready); --sb: var(--s-ready-bg); } .s-owner { --sc: var(--s-owner); --sb: var(--s-owner-bg); }
+.s-paused { --sc: var(--s-paused); --sb: var(--s-paused-bg); } .s-failed { --sc: var(--s-failed); --sb: var(--s-failed-bg); }
+.s-merging { --sc: var(--s-merging); --sb: var(--s-merging-bg); } .s-done { --sc: var(--s-done); --sb: var(--s-done-bg); }
+.chip { display: inline-flex; align-items: center; padding: 0 7px; border: 1px solid var(--line); border-radius: var(--r-1); font-size: var(--fs-meta); line-height: 18px; white-space: nowrap; color: var(--fg); text-decoration: none; }
+.chip.warn { border-color: var(--warn); color: var(--warn); }
+.chip.bad { border-color: transparent; color: var(--s-failed); background: var(--s-failed-bg); }
+.chip.lock { color: var(--s-merging); }
+a.chip { color: var(--accent); }
+a.chip:hover { text-decoration: underline; }
+.badge { display: inline-flex; justify-content: center; min-width: 1.4em; padding: 0 .4em; border-radius: var(--r-pill); font-size: var(--fs-meta); font-weight: 700; line-height: 1.4;
+  font-variant-numeric: tabular-nums; background: var(--accent); color: var(--bg); }
+.badge.owner { background: var(--s-owner); }
+.tid { font-family: var(--mono); font-size: var(--fs-meta); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.proj { border-left: 4px solid var(--pc, var(--muted)); padding-left: var(--sp-2); font-weight: 700; }
+
+/* card and row */
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-2); padding: var(--sp-3) var(--sp-4); min-width: 0; }
+.card.warn { border-color: var(--warn); } .card.bad { border-color: var(--bad); }
+.card.sel, .row.sel { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.rows { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-1) var(--sp-3); align-items: center; min-height: var(--target); padding: var(--sp-2) var(--sp-3);
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--r-2); color: inherit; text-decoration: none; }
+a.row:hover, .row.is-hover { border-color: var(--accent); }
+.row .l1 { display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; }
+.row .ti { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.row .l2 { grid-column: 1; display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); padding-left: var(--sp-3); font-size: var(--fs-sec); color: var(--muted); overflow-wrap: anywhere; }
+.row .word { font-weight: 700; color: var(--sc); }
+.row .btn { grid-column: 2; grid-row: 1 / span 2; min-height: var(--target); min-width: 5.5rem; }
+
+/* pipeline node */
+.node { display: block; width: 190px; padding: 6px 9px 7px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-2);
+  font: inherit; font-size: var(--fs-meta); text-align: left; color: var(--fg); text-decoration: none; cursor: pointer; position: relative; }
+.node:hover, .node.is-hover { border-color: var(--accent); }
+.node .top { display: flex; align-items: center; gap: 6px; }
+.node .ti { display: block; margin: var(--sp-1) 0 2px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node .sub { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node.owner { box-shadow: 0 0 0 2px var(--s-owner); border-color: transparent; }
+.node.failed { box-shadow: 0 0 0 2px var(--s-failed); border-color: transparent; }
+.node.watch { border-color: var(--warn); }
+.node.done .ti { color: var(--muted); font-weight: 400; }
+.node.sel { outline: 2px solid var(--accent); outline-offset: 3px; }
+.node.fold { display: grid; place-items: center; min-height: var(--target); color: var(--muted); border-style: dashed; }
+.node .blocks { position: absolute; right: -6px; top: -8px; }
+.badge.blocks { background: var(--s-owner); }
+.node.failed .badge.blocks { background: var(--s-failed); }
+
+/* navigation: header link, tab, back link */
+.hdr { display: flex; align-items: center; gap: var(--sp-5); padding: var(--sp-2) var(--sp-4); min-height: 48px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.hdr .brand { font-size: var(--fs-title); font-weight: 700; margin: 0; }
+.nav { display: flex; gap: var(--sp-4); flex: 1; min-width: 0; }
+.nav a { display: inline-flex; align-items: center; gap: var(--sp-1); padding: var(--sp-1) 0; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap; }
+.nav a:hover, .nav a.is-hover { color: var(--fg); }
+.nav a[aria-current="page"] { color: var(--fg); border-bottom-color: var(--accent); }
+.tabbar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); background: var(--card); border-top: 1px solid var(--line); }
+.tab { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: var(--target-main); min-width: 64px;
+  color: var(--muted); font-size: var(--fs-meta); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.tab svg { width: 22px; height: 22px; }
+.tab[aria-current="page"] { color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+.tab .badge { position: absolute; top: 2px; left: calc(50% + 12px); }
+.back { display: inline-flex; align-items: center; min-height: var(--target); color: var(--accent); }
+.live { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-meta); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--lc, var(--muted)); }
+.live[data-state="live"] { --lc: var(--ok); } .live[data-state="reconnecting"] { --lc: var(--warn); color: var(--warn); }
+.live[data-state="offline"] { --lc: var(--bad); color: var(--bad); }
+
+/* notice: one line under the header */
+.notice { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-4); font-size: var(--fs-sec); color: var(--nc, var(--fg)); background: var(--nb, var(--card)); border-bottom: 1px solid var(--line); }
+.notice b { flex: none; }
+.notice p { flex: 1; min-width: 0; margin: 0; color: var(--fg); }
+.notice .btn { background: transparent; }
+.notice.ok { --nc: var(--s-ready); --nb: var(--s-ready-bg); } .notice.warn { --nc: var(--s-owner); --nb: var(--s-owner-bg); }
+.notice.bad { --nc: var(--s-failed); --nb: var(--s-failed-bg); } .notice.info { --nc: var(--s-queued); --nb: var(--s-queued-bg); }
+
+/* overlays: drawer (side, non-modal), sheet (phone, modal), dialog, menu */
+.drawer, .sheet, .dialog, .menu { background: var(--overlay); color: var(--fg); border: 1px solid var(--line); border-radius: var(--r-3); box-shadow: var(--shadow-2); }
+.drawer { display: flex; flex-direction: column; width: 360px; max-width: 100%; overflow: hidden; }
+.oh { display: grid; grid-template-columns: minmax(0, 1fr) var(--target); gap: var(--sp-1) var(--sp-2); padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--line); }
+.oh .tid { align-self: center; font-size: var(--fs-sec); }
+.oh .btn.icon { margin: -6px -8px 0 0; border-color: transparent; background: none; }
+.oh h2 { grid-column: 1 / -1; font-size: var(--fs-body); font-weight: 600; overflow-wrap: anywhere; }
+.oh .cluster { grid-column: 1 / -1; }
+.ob { display: grid; gap: var(--sp-4); padding: var(--sp-3) var(--sp-4) var(--sp-4); overflow: auto; }
+.sheet { border-radius: var(--r-3) var(--r-3) 0 0; border-width: 1px 0 0; padding: var(--sp-2) var(--sp-4) var(--sp-4); display: grid; gap: var(--sp-3); }
+.sheet .grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line-strong); margin: 0 auto; }
+.sheet .acts .btn { flex: 1; min-height: var(--target-main); }
+dialog.dialog { padding: var(--sp-4); max-width: min(28rem, calc(100vw - 32px)); }
+dialog.dialog::backdrop { background: var(--scrim); }
+dialog.dialog .acts { margin-top: var(--sp-4); justify-content: flex-end; }
+.menuwrap { position: relative; display: inline-block; }
+.menuwrap > summary { list-style: none; }
+.menuwrap > summary::-webkit-details-marker { display: none; }
+.menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: var(--z-menu); display: grid; gap: 2px; min-width: 13rem; padding: var(--sp-1); }
+.menu.static { position: static; display: inline-grid; }
+.menu button, .menu a { display: flex; align-items: center; min-height: var(--target); padding: 0 var(--sp-3); font: inherit; font-size: var(--fs-sec); text-align: left; color: var(--fg);
+  background: none; border: 0; border-radius: var(--r-1); text-decoration: none; cursor: pointer; }
+.menu button:hover, .menu a:hover, .menu .is-hover { background: var(--bg); }
+.menu .danger { color: var(--bad); }
+.menu hr { width: 100%; margin: 2px 0; border: 0; border-top: 1px solid var(--line); }
+
+/* form field */
+.field { display: grid; gap: var(--sp-1); min-width: 0; }
+.field label, .field legend { font-size: var(--fs-meta); font-weight: 600; padding: 0; }
+.field input[type="text"], .field textarea, .field select { width: 100%; min-height: var(--target); padding: var(--sp-2) var(--sp-3); font-family: inherit; font-size: max(16px, 1rem);
+  color: var(--fg); background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--r-1); }
+.field textarea { resize: vertical; min-height: 5.5rem; }
+.field input:hover, .field textarea:hover, .field select:hover, .field .is-hover { border-color: var(--accent); }
+.field [aria-invalid="true"] { border-color: var(--s-failed); }
+.field :disabled { opacity: .5; }
+.field .hint { font-size: var(--fs-meta); color: var(--muted); }
+fieldset.field { border: 0; margin: 0; padding: 0; }
+.choice { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--target); padding: 0 var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-1); font-size: var(--fs-sec); cursor: pointer; }
+.choice:has(input:checked) { box-shadow: 0 0 0 2px var(--accent); border-color: var(--accent); }
+.choice input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+
+/* segmented control */
+.seg { display: inline-flex; gap: var(--sp-1); max-width: 100%; overflow-x: auto; padding: 2px; }
+.seg button { flex: none; min-height: var(--target-fine); padding: 0 var(--sp-3); font: inherit; font-size: var(--fs-sec); color: var(--fg); background: var(--card);
+  border: 1px solid var(--line-strong); border-radius: var(--r-1); cursor: pointer; white-space: nowrap; }
+.seg button:hover { border-color: var(--accent); }
+.seg button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); }
+
+/* meter, slots, stage bar, progress */
+.meter { height: 8px; border-radius: var(--r-pill); background: var(--line); overflow: hidden; }
+.meter span { display: block; height: 100%; background: var(--mc, var(--accent)); }
+.meter.over span { background: var(--warn); }
+.m25 { width: 25%; } .m50 { width: 50%; } .m66 { width: 66%; } .m100 { width: 100%; }
+.slots { display: inline-flex; gap: 3px; vertical-align: -2px; }
+.slots i { width: 9px; height: 13px; border-radius: 3px; background: var(--line); }
+.slots i.on { background: var(--pc, var(--accent)); }
+.stages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }
+.stages li { padding: var(--sp-1) 2px; border: 1px solid var(--line); border-radius: var(--r-1); font-size: var(--fs-meta); font-weight: 600; text-align: center; color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stages .past { color: var(--s-done); } .stages .past::before { content: "\2713\00a0"; }
+.stages .on { color: var(--s-running); background: var(--s-running-bg); border-color: transparent; }
+.stages .on.stuck { color: var(--s-owner); background: var(--s-owner-bg); }
+.stages .fail { color: var(--s-failed); background: var(--s-failed-bg); border-color: transparent; } .stages .fail::before { content: "\2717\00a0"; }
+.stages .skip { border-style: dashed; }
+@container (min-width: 700px) { .stages { grid-template-columns: repeat(6, minmax(0, 1fr)); } .drawer .stages { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (max-width: 699px) { .row .l1 { flex-wrap: wrap; row-gap: 0; } .row .ti { white-space: normal; flex-basis: 100%; padding-left: var(--sp-3); } }
+.prog { display: flex; gap: var(--sp-1); }
+.prog i { flex: 1; height: 8px; border-radius: 3px; background: var(--line); }
+.prog i.done { background: var(--ok); } .prog i.cur { background: var(--accent); }
+.prog i.later { background: repeating-linear-gradient(45deg, var(--warn) 0 4px, var(--line) 4px 8px); }
+
+/* disclosure, KPI, table, empty, skeleton, terminal */
+.fold > summary { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--target-fine); cursor: pointer; font-weight: 600; list-style: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::before { content: "\25B8"; color: var(--muted); width: 1em; }
+.fold[open] > summary::before { content: "\25BE"; }
+.kpi { display: grid; gap: var(--sp-1); border-top: 3px solid var(--st, var(--line)); align-content: start; }
+.kpi[data-status="ok"] { --st: var(--ok); } .kpi[data-status="missed"] { --st: var(--bad); }
+.kpi .label { font-size: var(--fs-sec); font-weight: 600; }
+.kpi .value { font-size: var(--fs-display); font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.kpi .sub { font-size: var(--fs-meta); color: var(--muted); }
+.kpi .state { display: flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-meta); color: var(--muted); }
+.kpi .state::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--st, var(--line-strong)); }
+.tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-sec); }
+.tbl th { text-align: left; font-size: var(--fs-meta); font-weight: 600; color: var(--muted); }
+.tbl th, .tbl td { padding: var(--sp-2); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.tbl td.num, .tbl th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tblwrap { overflow-x: auto; }
+.empty { color: var(--muted); }
+.empty.box { padding: var(--sp-5) var(--sp-4); text-align: center; border: 1px dashed var(--line-strong); border-radius: var(--r-2); display: grid; gap: var(--sp-3); justify-items: center; }
+.empty.box b { color: var(--fg); }
+.skel { min-height: 5.5rem; border-color: transparent; background: linear-gradient(90deg, var(--card), var(--line), var(--card)); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.term { margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-1); background: var(--term-bg); color: var(--term-fg); font: var(--fs-meta)/var(--lh) var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ---------- 4. screens ---------- */
+.app.screen { display: flex; flex-direction: column; height: 100%; background: var(--bg); position: relative; overflow: hidden; }
+.app.screen > main { flex: 1; min-height: 0; overflow: auto; }
+.app.screen .hdr .who { font-size: var(--fs-meta); color: var(--muted); }
+.scr { display: none; padding: var(--sp-4); }
+.app[data-screen="start"] #scr-start, .app[data-screen="task"] #scr-task, .app[data-screen="needs"] #scr-needs { display: block; }
+.page { max-width: 56rem; margin: 0 auto; display: grid; gap: var(--sp-4); }
+.page.narrow { max-width: 45rem; }
+.phone-only, .app.screen .tabbar, .view-now { display: none; }
+@container (max-width: 1099px) {
+  .app.screen .nav, .desk-only, .view-pipe, .app.screen .drawer { display: none; }
+  .phone-only { display: inline-flex; } .app.screen .tabbar { display: grid; } .view-now { display: grid; }
+  .app.screen .hdr { gap: var(--sp-3); }
+}
+@container (min-width: 700px) and (max-width: 1099px) {
+  .app[data-screen="start"] > main { display: grid; grid-template-columns: 360px minmax(0, 1fr); overflow: hidden; }
+  .app[data-screen="start"] .scr { display: block; overflow: auto; }
+  .app[data-screen="start"] #scr-start { border-right: 1px solid var(--line); }
+  .app[data-screen="start"] #scr-needs, .app[data-screen="start"] #scr-task .back { display: none; }
+}
+/* pipeline */
+.insight { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--target); overflow: hidden; white-space: nowrap; }
+.ins { display: inline-flex; align-items: baseline; gap: 5px; flex: none; padding: 3px 10px; border-radius: var(--r-pill); border: 1px solid transparent; font: inherit; font-size: var(--fs-sec);
+  color: var(--sc); background: var(--sb); cursor: pointer; }
+.ins b { font-size: var(--fs-body); }
+.ins.watch { color: var(--warn); background: none; border-color: var(--warn); }
+.pipe { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-3); background: var(--card); }
+.pgrid { display: grid; grid-template-columns: 252px 214px 214px 214px 214px 150px; width: max-content; min-width: 100%; }
+.colhead > div { padding: 9px var(--sp-3) 8px; display: flex; align-items: center; gap: var(--sp-2); border-right: 1px dashed var(--line); border-bottom: 1px solid var(--line); }
+.colhead .c { padding: 0 6px; border: 1px solid var(--line); border-radius: var(--r-pill); font-size: var(--fs-meta); letter-spacing: 0; color: var(--fg); }
+.lane { border-bottom: 1px solid var(--line); }
+.lane:last-child { border-bottom: 0; }
+.lanehead { grid-column: 1 / -1; position: sticky; left: 0; width: min(760px, 100%); display: flex; align-items: center; gap: var(--sp-2); min-height: 40px; padding: 0 var(--sp-3); font-size: var(--fs-meta); }
+.lanehead h3 { font-size: var(--fs-sec); }
+.lane .cell { display: grid; gap: var(--sp-2); align-content: start; padding: 0 var(--sp-3) var(--sp-3); border-right: 1px dashed var(--line); min-height: 24px; }
+.node[data-waits]::after { content: ""; position: absolute; left: 100%; top: 50%; height: 0; border-top: 1.6px solid var(--edge); width: var(--ew); }
+.node[data-waits]::before { content: ""; position: absolute; left: calc(100% + var(--ew) - 7px); top: calc(50% - 4px); border: 4.5px solid transparent; border-left: 7px solid var(--edge); border-right: 0; z-index: 1; }
+.node[data-waits="2"] { --ew: 274px; }
+.app.screen .drawer { position: absolute; right: var(--sp-4); top: 60px; bottom: var(--sp-4); z-index: var(--z-overlay); }
+.app.screen .drawer[hidden], .app.screen:not([data-screen="start"]) .drawer { display: none; }
+.pipe.with-drawer { padding-right: 376px; }
+/* now */
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2); }
+.tile { display: grid; justify-items: center; align-content: center; min-height: var(--target-main); padding: var(--sp-1) 2px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-2);
+  color: var(--muted); font-size: var(--fs-meta); text-align: center; text-decoration: none; }
+.tile b { font-size: var(--fs-title); color: var(--fg); font-variant-numeric: tabular-nums; }
+.tile.owner b { color: var(--s-owner); } .tile.watch b { color: var(--warn); }
+.sechead { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: var(--target-fine); }
+/* now box, task page */
+.nowbox { display: grid; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-2); font-size: var(--fs-sec); }
+.drawer .nowbox { background: var(--bg); }
+.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px var(--sp-3); margin: 0; }
+.facts dt { color: var(--muted); } .facts dd { margin: 0; }
+.dz { display: flex; justify-content: flex-end; padding-top: var(--sp-3); border-top: 1px dashed var(--line); }
+.tl { display: grid; margin: 0; padding: 0; list-style: none; }
+.tl li { display: grid; grid-template-columns: 9rem 8rem minmax(0, 1fr); gap: var(--sp-2); align-items: baseline; padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); font-size: var(--fs-sec); }
+.tl .pill { justify-self: start; }
+@container (max-width: 699px) { .tl li { grid-template-columns: minmax(0, 1fr) auto; } .tl li > :last-child { grid-column: 1 / -1; } }
+.actionbar { display: none; }
+@container (max-width: 1099px) {
+  .app[data-screen="needs"] .actionbar { display: flex; gap: var(--target-gap); padding: var(--sp-2) var(--sp-4); background: var(--overlay); border-top: 1px solid var(--line); }
+  .actionbar .btn { flex: 1; min-height: var(--target-main); }
+  #scr-needs .rfoot .btn { display: none; }
+}
+
+/* ---------- 5. the mockup page itself ---------- */
+.mk { max-width: 1480px; margin: 0 auto; padding-block: var(--sp-4) var(--sp-6); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.mk-bar { position: sticky; top: 0; z-index: 80; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); padding: var(--sp-2) 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+@media (max-width: 700px) { .mk-bar { position: static; } }
+.mk-bar h1 { margin: 0; font-size: var(--fs-title); }
+.mk-bar a { color: var(--accent); font-size: var(--fs-sec); }
+.mk-bar .grp { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-meta); color: var(--muted); }
+.mk h2.mk-h { margin: var(--sp-6) 0 var(--sp-1); font-size: 22px; }
+.mk h3.mk-h { margin: var(--sp-5) 0 var(--sp-2); font-size: var(--fs-body); }
+.mk-lead { margin: 0 0 var(--sp-3); max-width: 70ch; color: var(--muted); font-size: var(--fs-sec); }
+.mk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-2); }
+.mk-sw { border: 1px solid var(--line); border-radius: var(--r-1); overflow: hidden; background: var(--card); font-size: var(--fs-meta); }
+.mk-sw i { display: block; height: 40px; border-bottom: 1px solid var(--line); }
+.mk-sw div { padding: var(--sp-1) var(--sp-2); }
+.mk-sw code { display: block; font-family: var(--mono); }
+.mk-sw span { color: var(--muted); font-family: var(--mono); }
+.mk-spec { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--sp-4); }
+.mk-box { border: 1px solid var(--line); border-radius: var(--r-2); padding: var(--sp-3) var(--sp-4); background: var(--card); min-width: 0; }
+.mk-box > .eyebrow { margin-bottom: var(--sp-2); }
+.mk-states { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--sp-3) var(--sp-4); align-items: start; }
+.mk-states > div { display: grid; gap: var(--sp-1); justify-items: start; min-width: 0; }
+.mk-states > div.wide { grid-column: 1 / -1; justify-items: stretch; }
+.mk-states > div.w2 { grid-column: span 2; justify-items: stretch; }
+@container (max-width: 520px) { .mk-states > div.w2 { grid-column: 1 / -1; } }
+.mk-states .hdr { overflow-x: auto; }
+.mk-cap { font-size: var(--fs-meta); color: var(--muted); }
+.mk-comp { border-top: 1px solid var(--line); padding: var(--sp-4) 0; }
+.mk-comp > h3 { margin: 0 0 var(--sp-1); font-size: var(--fs-body); }
+.mk-comp > p { margin: 0 0 var(--sp-3); max-width: 80ch; color: var(--muted); font-size: var(--fs-sec); }
+.mk-device { margin: var(--sp-3) auto 0; width: var(--dev-w, 100%); max-width: 100%; height: var(--dev-h, 820px); border: 1px solid var(--line-strong); border-radius: var(--r-3); overflow: hidden; background: var(--bg); }
+.mk-comps { margin: 0 auto; width: var(--dev-w, 100%); max-width: 100%; }
+.mk-sp i { display: inline-block; height: 16px; background: var(--accent); border-radius: 2px; vertical-align: middle; margin-right: var(--sp-2); }
+.mk-rad { display: inline-grid; place-items: center; width: 84px; height: 56px; border: 1px solid var(--line-strong); background: var(--card); font-size: var(--fs-meta); margin: 0 var(--sp-2) var(--sp-2) 0; }
+.mk-type p { margin: 0 0 var(--sp-2); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" class="sr-only" aria-hidden="true">
+  <symbol id="i-now" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3" fill="currentColor"/></symbol>
+  <symbol id="i-projects" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-decisions" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12.5l3 3 5-6.5"/></symbol>
+  <symbol id="i-hosts" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+</svg>
+
+<div class="mk">
+<header class="mk-bar">
+  <h1>fanin design concept</h1>
+  <a href="#tokens">Tokens</a><a href="#components">Components</a><a href="#screens">Screens</a>
+  <span class="grow"></span>
+  <span class="grp">Theme
+    <span class="seg" id="mk-theme" role="group" aria-label="Theme"><button type="button" data-v="" aria-pressed="true">System</button><button type="button" data-v="light" aria-pressed="false">Light</button><button type="button" data-v="dark" aria-pressed="false">Dark</button></span>
+  </span>
+  <span class="grp">Device
+    <span class="seg" id="mk-device" role="group" aria-label="Device"><button type="button" data-w="" aria-pressed="true">Fit</button><button type="button" data-w="390px" aria-pressed="false">Phone</button><button type="button" data-w="820px" aria-pressed="false">Tablet</button><button type="button" data-w="1440px" aria-pressed="false">Desktop</button></span>
+  </span>
+</header>
+
+<p class="mk-lead">The reference for <code>docs/dev/design-concept.md</code>. Everything here is drawn with the tokens and component rules of the concept; the data is invented and no button sends anything. "Device" sets the width the components and screens believe they have: phone layout below 700 px, tablet from 700 to 1099 px, desktop from 1100 px.</p>
+
+<!-- ================= TOKENS ================= -->
+<h2 class="mk-h" id="tokens">Tokens</h2>
+<p class="mk-lead">Values follow the theme toggle. A component names a token, never a literal.</p>
+<h3 class="mk-h">Surfaces, text and meaning</h3>
+<div class="mk-grid" id="sw-core"></div>
+<h3 class="mk-h">Task state (text on its tinted ground)</h3>
+<div class="mk-grid" id="sw-state"></div>
+<h3 class="mk-h">Project palette (bars and dots only)</h3>
+<div class="mk-grid" id="sw-pal"></div>
+
+<div class="mk-spec">
+  <div class="mk-box mk-type app">
+    <div class="eyebrow">Type scale (desktop px / phone rem)</div>
+    <p style="font-size:var(--fs-display);font-weight:700;line-height:1.15">1 h 30 min <span class="mk-cap">display 26 / 21, KPI values only</span></p>
+    <p style="font-size:var(--fs-title);font-weight:700">Choose the image path <span class="mk-cap">title 18 / 20</span></p>
+    <p style="font-size:var(--fs-body)">Body text and controls <span class="mk-cap">body 15 / 16</span></p>
+    <p style="font-size:var(--fs-sec)">Secondary lines, table cells <span class="mk-cap">sec 13 / 14</span></p>
+    <p style="font-size:var(--fs-meta)">Meta, pills, chips, node text <span class="mk-cap">meta 12 / 13</span></p>
+    <p class="eyebrow">Eyebrow: column heads, box labels</p>
+    <p class="mono" style="font-size:var(--fs-meta)">orchard-sync-3 · a1b2c3d <span class="mk-cap">mono: ids, SHAs, branches, logs</span></p>
+    <p class="mk-cap">Weights 400, 600, 700. Line height 1.45, titles 1.3.</p>
+  </div>
+  <div class="mk-box mk-sp">
+    <div class="eyebrow">Space (4 px base)</div>
+    <div><i style="width:4px"></i>--sp-1 · 4</div><div><i style="width:8px"></i>--sp-2 · 8</div><div><i style="width:12px"></i>--sp-3 · 12</div>
+    <div><i style="width:16px"></i>--sp-4 · 16</div><div><i style="width:24px"></i>--sp-5 · 24</div><div><i style="width:32px"></i>--sp-6 · 32</div>
+    <div class="eyebrow" style="margin-top:12px">Targets</div>
+    <div><i style="width:44px;height:44px;opacity:.35"></i>--target · 44 (touch)</div>
+    <div style="margin-top:4px"><i style="width:52px;height:52px;opacity:.35"></i>--target-main · 52 (main action)</div>
+    <div style="margin-top:4px"><i style="width:32px;height:32px;opacity:.35"></i>--target-fine · 32 (mouse)</div>
+  </div>
+  <div class="mk-box">
+    <div class="eyebrow">Radius</div>
+    <span class="mk-rad" style="border-radius:var(--r-1)">r-1 · 6<br>control</span><span class="mk-rad" style="border-radius:var(--r-2)">r-2 · 10<br>card</span><span class="mk-rad" style="border-radius:var(--r-3)">r-3 · 12<br>overlay</span><span class="mk-rad" style="border-radius:var(--r-pill)">pill</span>
+    <div class="eyebrow" style="margin-top:12px">Elevation</div>
+    <span class="mk-rad" style="border-radius:var(--r-2);border-color:var(--line)">0 · card<br>border</span><span class="mk-rad" style="border-radius:var(--r-2);border-color:var(--line);box-shadow:var(--shadow-1);background:var(--overlay)">1 · panel</span><span class="mk-rad" style="border-radius:var(--r-3);border-color:var(--line);box-shadow:var(--shadow-2);background:var(--overlay)">2 · overlay</span>
+    <p class="mk-cap">Motion: 120 ms for colour and border, 200 ms for position. None under reduced motion.</p>
+  </div>
+</div>
+
+<!-- ================= COMPONENTS ================= -->
+<h2 class="mk-h" id="components">Components</h2>
+<p class="mk-lead">Each shared component with its states. Hover, focus and pressed are shown frozen beside the live control; try the live ones with mouse and keyboard.</p>
+<div class="mk-comps cq"><div class="app">
+
+<section class="mk-comp"><h3>Button</h3><p>One primary button per surface. The label says what happens; a busy button keeps its width and says what it is doing.</p>
+<div class="mk-states">
+  <div><button class="btn" type="button">Later</button><span class="mk-cap">default</span></div>
+  <div><button class="btn is-hover" type="button">Later</button><span class="mk-cap">hover</span></div>
+  <div><button class="btn is-focus" type="button">Later</button><span class="mk-cap">focus (keyboard)</span></div>
+  <div><button class="btn is-active" type="button">Later</button><span class="mk-cap">pressed</span></div>
+  <div><button class="btn" type="button" disabled>Later</button><span class="mk-cap">disabled, with the reason beside it</span></div>
+  <div><button class="btn primary" type="button">Queue task</button><span class="mk-cap">primary</span></div>
+  <div><button class="btn primary is-hover" type="button">Queue task</button><span class="mk-cap">primary hover</span></div>
+  <div><button class="btn primary" type="button" id="demo-busy">Send answer</button><span class="mk-cap">busy on press ("Sending…", 1.5 s here)</span></div>
+  <div><button class="btn primary main" type="button">Send: Self-hosted</button><span class="mk-cap">main action, 52 px</span></div>
+  <div><button class="btn quiet" type="button">Show all 12</button><span class="mk-cap">quiet</span></div>
+  <div><button class="btn icon" type="button" aria-label="Close task details">×</button><span class="mk-cap">icon, 44 px, named</span></div>
+  <div><button class="btn danger" type="button">Cancel task</button><span class="mk-cap">danger</span></div>
+</div></section>
+
+<section class="mk-comp"><h3>Confirm button</h3><p>For an action that cannot be taken back (go, cancel, lift, resume). The first press arms it for 4 s and counts down; the second sends. One button is armed at a time; nothing else on the page moves.</p>
+<div class="mk-states">
+  <div><button class="btn" type="button" data-confirm="Confirm go · merge #112">Go · merge #112</button><span class="mk-cap">live: press twice</span></div>
+  <div><button class="btn armed" type="button">Confirm go · merge #112 · 3 s</button><span class="mk-cap">armed</span></div>
+  <div><button class="btn danger" type="button" data-confirm="Confirm cancel">Cancel task</button><span class="mk-cap">live, danger</span></div>
+  <div><button class="btn danger armed" type="button">Confirm cancel · 2 s</button><span class="mk-cap">armed, danger</span></div>
+</div></section>
+
+<section class="mk-comp"><h3>Answer options</h3><p>With a mouse an option is one click; the digit marks it and Enter sends. On touch the options are radios, the recommended one preselected, and one Send button names the choice. Switch Device to see the touch form.</p>
+<div class="mk-states">
+  <div class="w2"><div class="opts mouse" id="demo-opts">
+    <button class="opt" type="button"><span class="lb">1) Managed image service</span><small>Lowest effort; about 5 USD a month.</small><kbd>1</kbd></button>
+    <button class="opt recommended" type="button"><span class="lb">2) Self-hosted proxy <span class="tag">recommended</span></span><small>No vendor, one more service to run.</small><kbd>2</kbd></button>
+    <button class="opt picked" type="button"><span class="lb">3) Keep as is, add width hints</span><small>Saves about 25 % with no new service.</small><kbd>3</kbd></button>
+  </div>
+  <div class="opts touch">
+    <label class="opt"><span class="lb">1) Managed image service</span><small>Lowest effort; about 5 USD a month.</small><input type="radio" name="demo-q" id="dq1"></label>
+    <label class="opt recommended"><span class="lb">2) Self-hosted proxy <span class="tag">recommended</span></span><small>No vendor, one more service to run.</small><input type="radio" name="demo-q" id="dq2" checked></label>
+    <button class="btn primary main touch-only" type="button">Send: Self-hosted proxy</button>
+  </div><span class="mk-cap">default, recommended, picked</span></div>
+  <div class="w2"><div class="opts">
+    <button class="opt is-disabled" type="button" disabled><span class="lb">1) Managed image service</span><small>Lowest effort; about 5 USD a month.</small></button>
+    <p class="qerr">The question changed while you answered. Read it again and answer once more.</p>
+  </div><span class="mk-cap">sending (all disabled), then the refusal in place</span></div>
+</div></section>
+
+<section class="mk-comp"><h3>Pill, chip, badge</h3><p>A pill is a task state: always a word on its tinted ground, lower case. A chip is a neutral fact. A badge is a count and is absent at zero.</p>
+<div class="mk-states">
+  <div class="wide"><div class="cluster">
+    <span class="pill s-queued">queued</span><span class="pill s-blocked">blocked</span><span class="pill s-running">running</span><span class="pill s-gating">gating</span><span class="pill s-gating">review open</span>
+    <span class="pill s-ready">ready for go</span><span class="pill s-owner">asks you</span><span class="pill s-owner">needs you</span><span class="pill s-paused">paused</span><span class="pill s-paused">conflict</span>
+    <span class="pill s-failed">failed</span><span class="pill s-failed">CI red</span><span class="pill s-failed">gate red</span><span class="pill s-merging">merging</span><span class="pill s-done">done</span><span class="pill s-done">canceled</span>
+  </div><span class="mk-cap">pill: every state word</span></div>
+  <div class="w2"><div class="cluster"><span class="chip">host-a</span><span class="chip">claude</span><span class="chip">PRs 2/3</span><span class="chip warn">PRs 3/3</span><span class="chip lock">lock orchard-sync-2</span><span class="chip bad">merge hold</span><a class="chip" href="#components">#112</a></div><span class="mk-cap">chip: default, limit reached, lock, hold, PR link</span></div>
+  <div class="w2"><div class="cluster"><span>Decisions <span class="badge">2</span></span><span>Needs you <span class="badge owner">3</span></span><span>Decisions</span></div><span class="mk-cap">badge: count, the owner counter, zero</span></div>
+</div></section>
+
+<section class="mk-comp"><h3>Card and row</h3><p>A card groups one thing. A row is one item in a list: project, title, the state as a coloured word, the reason, and at most one button that navigates and says where.</p>
+<div class="mk-states">
+  <div class="w2"><ul class="rows">
+    <li class="row"><span class="l1"><span class="proj" style="--pc:var(--pal-rose)">quill</span><span class="ti">Choose the image path</span></span><span class="l2"><span class="word s-owner">Question</span><span>Images are 40 % of the page weight.</span></span><a class="btn" href="#components">Answer</a></li>
+    <li class="row is-hover"><span class="l1"><span class="proj" style="--pc:var(--pal-amber)">harbor</span><span class="ti">Status page: show queue depth</span></span><span class="l2"><span class="word s-owner">Ready for go</span><span>CI 12/12 green, review ready</span></span><a class="btn" href="#components">Review</a></li>
+    <li class="row sel"><span class="l1"><span class="proj" style="--pc:var(--pal-green)">orchard</span><span class="ti">Sync runs without a stall</span></span><span class="l2"><span class="word s-running">running</span><span>47 min</span></span></li>
+  </ul><span class="mk-cap">row: default, hover, selected (tablet split)</span></div>
+  <div class="w2 stack"><div class="card"><b>host-a</b> <span class="muted">4 of 6 slots</span><div class="meter" style="margin-top:8px"><span class="m66"></span></div></div>
+    <div class="card warn"><b>host-b</b> <span class="chip warn">stale</span><p class="muted">Not reached since 28 Nov 10:42. The load shown is the last one read.</p></div>
+    <span class="mk-cap">card: default, warning</span></div>
+</div></section>
+
+<section class="mk-comp"><h3>Pipeline node</h3><p>A task in the graph. Amber ring: it waits for you. Red ring: it failed. Warn border: stuck, and a worker or the daemon is on it. The count badge says how many tasks it holds up.</p>
+<div class="mk-states">
+  <div><a class="node" href="#components"><span class="top"><span class="pill s-running">running</span></span><span class="ti">Sync runs without a stall</span><span class="sub">run 1 · 47 min</span></a><span class="mk-cap">default</span></div>
+  <div><a class="node is-hover" href="#components"><span class="top"><span class="pill s-gating">gating</span><span class="chip">#65</span></span><span class="ti">Plan shape: read-only run</span><span class="sub">checks pending · 12 min</span></a><span class="mk-cap">hover</span></div>
+  <div><a class="node sel" href="#components"><span class="top"><span class="pill s-queued">queued</span></span><span class="ti">Feed for the journal</span><span class="sub">starts when a slot is free</span></a><span class="mk-cap">selected (drawer open)</span></div>
+  <div><a class="node owner" href="#components"><span class="top"><span class="pill s-owner">asks you</span></span><span class="ti">Choose the image path</span><span class="sub">Which path for images?</span><span class="badge blocks" title="blocks 2 tasks">2</span></a><span class="mk-cap">needs you, blocks 2</span></div>
+  <div><a class="node failed" href="#components"><span class="top"><span class="pill s-failed">failed</span></span><span class="ti">Migrate the site generator</span><span class="sub">the run failed · 3 h</span></a><span class="mk-cap">failed</span></div>
+  <div><a class="node watch" href="#components"><span class="top"><span class="pill s-failed">CI red</span><span class="chip">#31</span></span><span class="ti">Focus order in the gallery</span><span class="sub">fix round 2 · blocks 1</span></a><span class="mk-cap">being fixed</span></div>
+  <div><a class="node done" href="#components"><span class="top"><span class="pill s-done">done</span><span class="chip">#88</span></span><span class="ti">Rollback on a failed deploy</span><span class="sub">merged 2 h ago</span></a><span class="mk-cap">done</span></div>
+  <div><button class="node fold" type="button">3 done · show</button><span class="mk-cap">fold</span></div>
+</div></section>
+
+<section class="mk-comp"><h3>Navigation</h3><p>Desktop: links in the header. Phone and tablet: a tab bar with an icon and a one-line label. The current place is marked for the eye and with <code>aria-current</code>.</p>
+<div class="mk-states">
+  <div class="wide"><div class="hdr"><p class="brand">fanin</p><nav class="nav" aria-label="Views (sample)"><a href="#components" aria-current="page">Pipeline</a><a href="#components" class="is-hover">Decisions <span class="badge">2</span></a><a href="#components">Stats</a><a href="#components">Hosts</a><a href="#components">Needs you <span class="badge owner">3</span></a></nav><span class="live" data-state="live">live · updated 4 s ago</span></div><span class="mk-cap">header: current, hover, default; live indicator</span></div>
+  <div class="w2"><nav class="tabbar" aria-label="Views (sample tabs)"><a class="tab" href="#components" aria-current="page"><svg aria-hidden="true"><use href="#i-now"/></svg>Now<span class="badge owner">3</span></a><a class="tab" href="#components"><svg aria-hidden="true"><use href="#i-projects"/></svg>Projects</a><a class="tab" href="#components"><svg aria-hidden="true"><use href="#i-decisions"/></svg>Decisions</a><a class="tab" href="#components"><svg aria-hidden="true"><use href="#i-hosts"/></svg>Hosts</a></nav><span class="mk-cap">tab bar: current, default</span></div>
+  <div class="w2"><div class="cluster"><span class="live" data-state="live">live · updated 4 s ago</span><span class="live" data-state="reconnecting">reconnecting…</span><span class="live" data-state="offline">offline · last data 10:42</span></div><a class="back" href="#components">← Now</a><span class="mk-cap">live indicator: live, reconnecting, offline; back link names its target</span></div>
+</div></section>
+
+<section class="mk-comp"><h3>Notice</h3><p>One line under the header. It starts with a word that says what it is, gives the cause and the next step, and never covers content. A success line leaves after 4 s; a warning or error stays until it is resolved or dismissed.</p>
+<div class="mk-states">
+  <div class="wide"><div class="notice info" role="status"><b>Loading</b><p>Reading the snapshot, try 2 of 4…</p></div><span class="mk-cap">working</span></div>
+  <div class="wide"><div class="notice ok" role="status"><b>Sent</b><p>Answer 2) Self-hosted proxy for quill-cdn-1.</p></div><span class="mk-cap">success</span></div>
+  <div class="wide"><div class="notice warn" role="status"><b>Stale</b><p>Last data 10:42. Actions are off until the daemon answers again.</p><button class="btn" type="button">Retry now</button></div><span class="mk-cap">warning</span></div>
+  <div class="wide"><div class="notice bad" role="alert"><b>Not sent</b><p>The daemon refused the go: the gate verdict is older than the head. Open the task and check the gate.</p><button class="btn" type="button">Dismiss</button></div><span class="mk-cap">error</span></div>
+</div></section>
+
+<section class="mk-comp"><h3>Drawer, sheet, dialog, menu</h3><p>All four sit on the overlay surface with the one overlay shadow. The drawer is not modal and never moves the page under it; a sheet and a dialog are modal over a scrim; Escape closes each and focus returns to what opened it.</p>
+<div class="mk-states">
+  <div class="w2"><div class="drawer"><div class="oh"><span class="tid">harbor-status-4</span><button class="btn icon" type="button" aria-label="Close task details">×</button><h2>Status page: show queue depth</h2><div class="cluster"><span class="pill s-ready">ready for go</span><span class="proj" style="--pc:var(--pal-amber)">harbor</span><a class="chip" href="#components">#112</a></div></div>
+    <div class="ob"><div class="nowbox"><span class="eyebrow">Now</span><p>Ready for your go: CI 12/12 green, review ready, scope ok.</p><div class="acts"><button class="btn primary" type="button">Go · merge #112</button></div></div></div></div><span class="mk-cap">drawer (desktop, beside the graph)</span></div>
+  <div class="w2 stack"><div class="sheet"><span class="grab"></span><p><b>Accept 3 decisions in orchard and quill?</b></p><p class="muted">Owner questions stay one by one.</p><div class="acts"><button class="btn" type="button">Keep reviewing</button><button class="btn primary" type="button">Accept 3</button></div></div><span class="mk-cap">sheet (phone, bulk confirmation)</span>
+    <button class="btn" type="button" id="demo-dialog-open">Accept all (3)</button><span class="mk-cap">live: opens the dialog</span></div>
+  <div class="w2"><div class="menu static" role="group" aria-label="More actions (sample)"><button type="button">Edit task</button><button type="button" class="is-hover">Release the wait</button><hr><button type="button" class="danger">Cancel task</button></div><span class="mk-cap">menu: default, hover, danger last</span></div>
+</div></section>
+
+<section class="mk-comp"><h3>Form field</h3><p>The label is above the field and always visible. The hint is under it; an error replaces the hint, names the cause and the fix, and the input keeps what was typed.</p>
+<div class="mk-states">
+  <div class="field"><label for="f1">Priority</label><select id="f1"><option>normal</option><option>high</option></select><span class="mk-cap">default</span></div>
+  <div class="field"><label for="f2">Waits for (optional)</label><input id="f2" type="text" placeholder="task id"><span class="hint">Press Enter or a comma to add a task id.</span><span class="mk-cap">with hint</span></div>
+  <div class="field"><label for="f3">Project</label><input id="f3" class="is-focus" type="text" value="orchard"><span class="mk-cap">focus</span></div>
+  <div class="field"><label for="f4">Waits for (optional)</label><input id="f4" type="text" value="orchard-sync-9" aria-invalid="true" aria-describedby="f4e"><span class="field-err" id="f4e">No task orchard-sync-9. Pick an open task of this project.</span><span class="mk-cap">invalid</span></div>
+  <div class="field"><label for="f5">Model</label><input id="f5" type="text" value="from the project" disabled><span class="mk-cap">disabled</span></div>
+  <fieldset class="field"><legend>Shape</legend><div class="cluster"><label class="choice"><input type="radio" name="shape" id="sh1" checked>PR</label><label class="choice"><input type="radio" name="shape" id="sh2">Analyze</label><label class="choice"><input type="radio" name="shape" id="sh3">Plan</label></div><span class="mk-cap">choice group</span></fieldset>
+  <div class="field w2"><label for="f6">Task</label><textarea id="f6" placeholder="What should the worker do?"></textarea><span class="mk-cap">text area, at least 16 px so a phone does not zoom</span></div>
+</div></section>
+
+<section class="mk-comp"><h3>Segmented control</h3><p>A small set of exclusive filters. The pressed one is marked by border and colour and by <code>aria-pressed</code>; the weight stays, so nothing shifts.</p>
+<div class="mk-states"><div class="wide"><span class="seg" role="group" aria-label="Range" data-seg><button type="button" aria-pressed="false">1h</button><button type="button" aria-pressed="false">12h</button><button type="button" aria-pressed="true">24h</button><button type="button" aria-pressed="false">2d</button><button type="button" aria-pressed="false">7d</button><button type="button" aria-pressed="false">30d</button></span><span class="mk-cap">live</span></div></div></section>
+
+<section class="mk-comp"><h3>Meter, slots, stage bar, progress</h3><p>Every bar has its number or word beside it. Over capacity is the warning colour plus the word.</p>
+<div class="mk-states">
+  <div class="w2 stack"><div><span class="muted">4 of 6 slots</span><div class="meter"><span class="m66"></span></div></div><div><span class="muted">no slots</span><div class="meter"></div></div><div><span style="color:var(--warn)">7 of 6 slots · over capacity</span><div class="meter over"><span class="m100"></span></div></div><span class="mk-cap">meter: default, empty, over</span></div>
+  <div><span><span class="slots" style="--pc:var(--pal-green)"><i class="on"></i><i></i><i></i></span> 1 of 3 slots</span><span class="mk-cap">slots with their text</span></div>
+  <div><div class="prog" style="width:100%"><i class="done"></i><i class="later"></i><i class="cur"></i><i></i><i></i></div><span class="muted">3 of 5</span><span class="mk-cap">review progress: done, later, current</span></div>
+  <div class="wide"><ol class="stages" aria-label="Stage"><li class="past">queued</li><li class="past">running</li><li class="past">verify</li><li class="on">gating</li><li>merging</li><li>done</li></ol><span class="mk-cap">stage bar: past, current, ahead</span></div>
+  <div class="wide"><ol class="stages" aria-label="Stage"><li class="past">queued</li><li class="fail">running</li><li class="skip">verify</li><li>gating</li><li>merging</li><li>done</li></ol><span class="mk-cap">failed stage, skipped stage</span></div>
+  <div class="wide"><ol class="stages" aria-label="Stage"><li class="past">queued</li><li class="on stuck">running</li><li>verify</li><li>gating</li><li>merging</li><li>done</li></ol><span class="mk-cap">current stage waits for you</span></div>
+</div></section>
+
+<section class="mk-comp"><h3>KPI card, table, disclosure</h3><p>A number carries its target and its status as a dot and a word. Tables align numbers right and scroll inside their own box when they are too wide.</p>
+<div class="mk-states">
+  <div class="card kpi" data-status="ok"><span class="label">Merged PRs</span><span class="value">24</span><span class="sub">in the last 24 h</span><span class="state">on target</span></div>
+  <div class="card kpi" data-status="missed"><span class="label">Cycle time p50</span><span class="value">1 h 30 min</span><span class="sub">Target ≤ 45 min</span><span class="state">target missed</span></div>
+  <div class="card kpi"><span class="label">Zero-touch merges</span><span class="value muted">–</span><span class="sub">2 merges in the range</span><span class="state">too little data</span></div>
+  <div class="card skel" aria-busy="true"><span class="sr-only">Loading</span></div>
+  <div class="w2"><div class="tblwrap"><table class="tbl"><thead><tr><th>Task</th><th>Project</th><th class="num">Cycle time</th></tr></thead><tbody><tr><td><a href="#components">orchard-sync-2</a></td><td>orchard</td><td class="num">3 h 10 min</td></tr><tr><td><a href="#components">quill-feed-1</a></td><td>quill</td><td class="num">1 h 05 min</td></tr></tbody></table></div><span class="mk-cap">table</span></div>
+  <div class="w2"><details class="fold"><summary>Reviewed (14)</summary><p class="muted">Newest first.</p></details><details class="fold" open><summary>Edits (2)</summary><p class="muted">28 Nov 10:58 · owner · title, priority</p></details><span class="mk-cap">disclosure: closed, open</span></div>
+</div></section>
+
+<section class="mk-comp"><h3>Empty, loading, error</h3><p>An empty place says why it is empty and what comes next. A failed read never looks empty: it says what failed and offers the retry.</p>
+<div class="mk-states">
+  <div class="w2"><p class="empty">Nothing needs you. 4 tasks are running.</p><span class="mk-cap">empty section: one line</span></div>
+  <div class="w2"><div class="empty box"><b>No hosts reported</b><span>The daemon has no fleet view. Add a host to the fleet config and reload it.</span></div><span class="mk-cap">empty view</span></div>
+  <div class="w2"><div class="card bad stack"><p><b>The stats could not be read.</b> The daemon answered 503 (busy).</p><div class="acts"><button class="btn" type="button">Retry</button></div></div><span class="mk-cap">read error</span></div>
+  <div class="w2"><pre class="term">● Edit internal/sync/run.go
+  12 + if err != nil {
+  13 +   return fmt.Errorf("sync %q: %w", id, err)</pre><span class="mk-cap">terminal: dark in both themes</span></div>
+</div></section>
+
+</div></div>
+
+<!-- ================= SCREENS ================= -->
+<h2 class="mk-h" id="screens">Screens</h2>
+<p class="mk-lead">Three key screens rebuilt in the concept. Start is the pipeline on a desktop and Now on a phone; on a tablet Now sits beside the task.</p>
+<span class="seg" id="mk-screen" role="group" aria-label="Screen"><button type="button" data-s="start" aria-pressed="true">Start</button><button type="button" data-s="task" aria-pressed="false">Task</button><button type="button" data-s="needs" aria-pressed="false">Needs you</button></span>
+
+<div class="mk-device cq" id="device">
+<div class="app screen" data-screen="start" id="app">
+  <header class="hdr">
+    <p class="brand">fanin</p>
+    <nav class="nav" aria-label="Views">
+      <a href="#screens" data-go="start" aria-current="page">Pipeline</a><a href="#screens">Decisions <span class="badge">2</span></a><a href="#screens">Stats</a><a href="#screens">Hosts</a><a href="#screens" data-go="needs">Needs you <span class="badge owner">3</span></a>
+    </nav>
+    <span class="grow phone-only"></span>
+    <span class="live" data-state="live">live · updated 4 s ago</span>
+    <a class="btn desk-only" href="#screens">New task</a>
+    <button class="btn icon phone-only" type="button" aria-label="More">⋯</button>
+    <span class="who">owner</span>
+  </header>
+  <div class="notice ok" role="status" id="app-notice" hidden><b>Sent</b><p id="app-notice-text"></p></div>
+
+  <main>
+  <!-- start -->
+  <section class="scr" id="scr-start" aria-label="Start">
+    <div class="view-pipe stack">
+      <div class="insight"><button class="ins s-owner" type="button" data-go="needs"><b>3</b> need you</button><button class="ins watch" type="button"><b>1</b> being fixed</button><button class="ins s-running" type="button"><b>2</b> running</button><button class="ins s-done" type="button"><b>5</b> merged today</button></div>
+      <div class="pipe" id="pipe">
+        <div class="pgrid colhead eyebrow"><div>Queued <span class="c">3</span></div><div>Needs you <span class="c">2</span></div><div>Running <span class="c">2</span></div><div>Gating <span class="c">3</span></div><div>Merging <span class="c">1</span></div><div>Done <span class="c">5</span></div></div>
+        <div class="pgrid lane">
+          <div class="lanehead"><h3 class="proj" style="--pc:var(--pal-amber)">harbor</h3><span class="slots" style="--pc:var(--pal-amber)"><i class="on"></i><i></i></span><span class="muted">1 of 2 slots</span><span class="chip">PRs 1/3</span><span class="chip">host-a</span><span class="chip bad">merge hold</span></div>
+          <div class="cell"><a class="node" href="#screens" data-node data-waits="2"><span class="top"><span class="pill s-blocked">blocked</span></span><span class="ti">Docs: status page</span><span class="sub">after harbor-status-4</span></a></div>
+          <div class="cell"></div>
+          <div class="cell"><a class="node" href="#screens" data-node><span class="top"><span class="pill s-running">running</span></span><span class="ti">Deploy: roll back on a red probe</span><span class="sub">run 1 · 47 min</span></a></div>
+          <div class="cell"><a class="node owner sel" href="#screens" data-node id="node-go"><span class="top"><span class="pill s-ready">ready for go</span><span class="chip">#112</span></span><span class="ti">Status page: show queue depth</span><span class="sub">your go · 12 min</span><span class="badge blocks" title="blocks 1 task">1</span></a></div>
+          <div class="cell"></div>
+          <div class="cell"><button class="node fold" type="button">2 done · show</button></div>
+        </div>
+        <div class="pgrid lane">
+          <div class="lanehead"><h3 class="proj" style="--pc:var(--pal-rose)">quill</h3><span class="slots" style="--pc:var(--pal-rose)"><i></i></span><span class="muted">0 of 1 slots</span><span class="chip">host-b</span><span class="chip bad">paused 2 d</span><span class="muted">1 ready task waits: the project is paused</span></div>
+          <div class="cell"><a class="node" href="#screens" data-node><span class="top"><span class="pill s-queued">queued</span></span><span class="ti">Feed for the journal</span><span class="sub">project paused</span></a></div>
+          <div class="cell"><a class="node owner" href="#screens" data-node><span class="top"><span class="pill s-owner">asks you</span></span><span class="ti">Choose the image path</span><span class="sub">Which path for images?</span></a><a class="node failed" href="#screens" data-node><span class="top"><span class="pill s-failed">failed</span></span><span class="ti">Migrate the site generator</span><span class="sub">the run failed · 3 h</span></a></div>
+          <div class="cell"></div>
+          <div class="cell"><a class="node watch" href="#screens" data-node><span class="top"><span class="pill s-failed">CI red</span><span class="chip">#31</span></span><span class="ti">Focus order in the gallery</span><span class="sub">fix round 2 · 25 min</span></a><a class="node" href="#screens" data-node><span class="top"><span class="pill s-gating">review open</span><span class="chip">#32</span></span><span class="ti">Footer links on one line</span><span class="sub">review runs · 4 min</span></a></div>
+          <div class="cell"></div>
+          <div class="cell"></div>
+        </div>
+        <div class="pgrid lane">
+          <div class="lanehead"><h3 class="proj" style="--pc:var(--pal-green)">orchard</h3><span class="slots" style="--pc:var(--pal-green)"><i class="on"></i><i></i><i></i></span><span class="muted">1 of 3 slots</span><span class="chip">host-a</span><span class="chip lock">lock orchard-sync-1</span></div>
+          <div class="cell"><a class="node" href="#screens" data-node><span class="top"><span class="pill s-queued">queued</span></span><span class="ti">Retry budget per project</span><span class="sub">starts when a slot is free</span></a></div>
+          <div class="cell"></div>
+          <div class="cell"><a class="node" href="#screens" data-node><span class="top"><span class="pill s-running">running</span></span><span class="ti">Sync runs without a stall</span><span class="sub">run 2 · 8 min</span></a></div>
+          <div class="cell"></div>
+          <div class="cell"><a class="node" href="#screens" data-node><span class="top"><span class="pill s-merging">merging</span><span class="chip">#91</span></span><span class="ti">Lease renewal on a slow disk</span><span class="sub">post-merge check · 1 min</span></a></div>
+          <div class="cell"><button class="node fold" type="button">3 done · show</button></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="view-now stack">
+      <div class="tiles"><a class="tile owner" href="#screens"><b>3</b>Need you</a><a class="tile" href="#screens"><b>2</b>Running</a><a class="tile watch" href="#screens"><b>1</b>Being fixed</a><a class="tile" href="#screens"><b>5</b>Merged today</a></div>
+      <div class="sechead"><h3>Needs you</h3><a class="btn quiet" href="#screens" data-go="needs">Review all</a></div>
+      <ul class="rows">
+        <li class="row sel"><span class="l1"><span class="proj" style="--pc:var(--pal-rose)">quill</span><span class="ti">Choose the image path</span></span><span class="l2"><span class="word s-owner">Question</span><span>Which path should the site take for images?</span></span><a class="btn" href="#screens" data-go="task">Answer</a></li>
+        <li class="row"><span class="l1"><span class="proj" style="--pc:var(--pal-amber)">harbor</span><span class="ti">Status page: show queue depth</span></span><span class="l2"><span class="word s-owner">Ready for go</span><span>CI 12/12 green, review ready</span></span><a class="btn" href="#screens" data-go="needs">Review</a></li>
+        <li class="row"><span class="l1"><span class="proj" style="--pc:var(--pal-rose)">quill</span><span class="ti">Migrate the site generator</span></span><span class="l2"><span class="word s-owner">Failed run</span><span>the run failed · 3 h</span></span><a class="btn" href="#screens" data-go="needs">Review</a></li>
+      </ul>
+      <h3>Running</h3>
+      <ul class="rows">
+        <li class="row"><span class="l1"><span class="proj" style="--pc:var(--pal-amber)">harbor</span><span class="ti">Deploy: roll back on a red probe</span></span><span class="l2"><span class="word s-running">running</span><span>47 min</span></span></li>
+        <li class="row"><span class="l1"><span class="proj" style="--pc:var(--pal-green)">orchard</span><span class="ti">Lease renewal on a slow disk</span></span><span class="l2"><span class="word s-merging">merging</span><span>1 min</span></span></li>
+      </ul>
+      <h3>Being fixed</h3>
+      <ul class="rows"><li class="row"><span class="l1"><span class="proj" style="--pc:var(--pal-rose)">quill</span><span class="ti">Focus order in the gallery</span></span><span class="l2"><span class="word s-failed">CI red</span><span>fix round 2 · 25 min</span></span></li></ul>
+      <h3>Today</h3>
+      <p class="muted">5 merged today · cycle time 1 h 30 min · <a href="#screens">All stats</a></p>
+    </div>
+  </section>
+
+  <!-- task -->
+  <section class="scr" id="scr-task" aria-label="Task">
+    <div class="page">
+      <a class="back" href="#screens" data-go="start">← Back</a>
+      <div class="card stack">
+        <div class="cluster"><span class="pill s-owner">asks you</span><span class="proj" style="--pc:var(--pal-rose)">quill</span><span class="tid">quill-cdn-1</span></div>
+        <h2 id="task-title" tabindex="-1">Choose the image path</h2>
+        <p class="muted">decision · opus · branch <span class="mono">feat/image-path</span></p>
+      </div>
+      <ol class="stages" aria-label="Stage"><li class="past">queued</li><li class="on stuck">running</li><li>verify</li><li>gating</li><li>merging</li><li>done</li></ol>
+      <div class="nowbox">
+        <span class="eyebrow">Now</span>
+        <p><b>Images are 40 % of the page weight. Which path should the site take for images?</b></p>
+        <div class="opts mouse" data-opts>
+          <button class="opt" type="button" data-label="1) Managed image service"><span class="lb">1) Managed image service</span><small>Lowest effort; about 5 USD a month at current traffic.</small><kbd>1</kbd></button>
+          <button class="opt recommended" type="button" data-label="2) Self-hosted proxy"><span class="lb">2) Self-hosted proxy <span class="tag">recommended</span></span><small>No vendor, but one more service to run.</small><kbd>2</kbd></button>
+          <button class="opt" type="button" data-label="3) Keep as is"><span class="lb">3) Keep as is, add width hints only</span><small>Saves about 25 % with no new infrastructure.</small><kbd>3</kbd></button>
+        </div>
+        <div class="opts touch">
+          <label class="opt"><span class="lb">1) Managed image service</span><small>Lowest effort; about 5 USD a month at current traffic.</small><input type="radio" name="q" id="q1"></label>
+          <label class="opt recommended"><span class="lb">2) Self-hosted proxy <span class="tag">recommended</span></span><small>No vendor, but one more service to run.</small><input type="radio" name="q" id="q2" checked></label>
+          <label class="opt"><span class="lb">3) Keep as is, add width hints only</span><small>Saves about 25 % with no new infrastructure.</small><input type="radio" name="q" id="q3"></label>
+          <button class="btn primary main" type="button" id="q-send">Send: Self-hosted proxy</button>
+        </div>
+        <dl class="facts"><dt>In this state</dt><dd><time title="28 Nov 2026, 10:58">2 h</time></dd><dt>Waiting behind this</dt><dd><a href="#screens">Feed for the journal</a></dd></dl>
+        <div class="dz"><details class="menuwrap"><summary class="btn">More actions</summary><div class="menu"><button type="button">Edit task</button><hr><button type="button" class="danger">Cancel task</button></div></details></div>
+      </div>
+      <h3>Activity</h3>
+      <ol class="tl">
+        <li><span><time>28 Nov 10:58</time> <span class="muted">2 h ago</span></span><span class="pill s-owner">question asked</span><span>Which path should the site take for images?</span></li>
+        <li><span><time>28 Nov 10:12</time> <span class="muted">3 h ago</span></span><span class="pill s-running">run started</span><span>run 1 on host-b, slot 1</span></li>
+        <li><span><time>28 Nov 09:40</time> <span class="muted">3 h ago</span></span><span class="pill s-queued">task created</span><span>queued from the site plan, step 2</span></li>
+      </ol>
+      <h3>Evidence</h3>
+      <p class="empty">No verify evidence yet. It appears after the first verify run of this task.</p>
+    </div>
+  </section>
+
+  <!-- needs you -->
+  <section class="scr" id="scr-needs" aria-label="Needs you">
+    <div class="page narrow">
+      <div class="cluster"><button class="btn icon" type="button" aria-label="Previous item">‹</button><span>2 of 3</span><button class="btn icon" type="button" aria-label="Next item">›</button><span class="grow"></span><span class="muted desk-only">1–9 answer · G go · L later · J/K move</span></div>
+      <div class="prog" aria-hidden="true"><i class="done"></i><i class="cur"></i><i></i></div>
+      <div class="card stack">
+        <div class="cluster"><span class="pill s-ready">ready for go</span><span class="proj" style="--pc:var(--pal-amber)">harbor</span><span class="tid">harbor-status-4</span><a class="chip" href="#screens">#112</a></div>
+        <h2>Status page: show queue depth</h2>
+        <p>Ready for your go: CI 12/12 green, review ready, scope ok.</p>
+        <dl class="facts"><dt>In this state</dt><dd><time title="28 Nov 2026, 12:46">12 min</time></dd><dt>Blocks</dt><dd>Docs: status page</dd><dt>Head</dt><dd class="mono">a1b2c3d</dd></dl>
+        <div class="acts rfoot"><button class="btn primary main" type="button" data-confirm="Confirm go · merge #112">Go · merge #112</button><button class="btn main" type="button">Later</button><a href="#screens" data-go="start">Show in the pipeline</a></div>
+      </div>
+    </div>
+  </section>
+  </main>
+
+  <div class="actionbar"><button class="btn primary" type="button" data-confirm="Confirm go · merge #112">Go · merge #112</button><button class="btn" type="button">Later</button></div>
+  <nav class="tabbar" aria-label="Views (phone)">
+    <a class="tab" href="#screens" data-go="start" aria-current="page"><svg aria-hidden="true"><use href="#i-now"/></svg>Now<span class="badge owner">3</span></a>
+    <a class="tab" href="#screens"><svg aria-hidden="true"><use href="#i-projects"/></svg>Projects</a>
+    <a class="tab" href="#screens"><svg aria-hidden="true"><use href="#i-decisions"/></svg>Decisions<span class="badge">2</span></a>
+    <a class="tab" href="#screens"><svg aria-hidden="true"><use href="#i-hosts"/></svg>Hosts</a>
+  </nav>
+
+  <aside class="drawer" id="drawer" aria-labelledby="drawer-title">
+    <div class="oh"><span class="tid">harbor-status-4</span><button class="btn icon" type="button" id="drawer-close" aria-label="Close task details">×</button><h2 id="drawer-title" tabindex="-1">Status page: show queue depth</h2>
+      <div class="cluster"><span class="pill s-ready">ready for go</span><span class="proj" style="--pc:var(--pal-amber)">harbor</span><a class="chip" href="#screens">#112</a><span class="chip">pr</span><span class="chip">sonnet</span></div></div>
+    <div class="ob">
+      <ol class="stages" aria-label="Stage"><li class="past">queued</li><li class="past">running</li><li class="past">verify</li><li class="on stuck">gating</li><li>merging</li><li>done</li></ol>
+      <div class="nowbox"><span class="eyebrow">Now</span><p>Ready for your go: CI 12/12 green, review ready, scope ok.</p>
+        <dl class="facts"><dt>In this state</dt><dd><time title="28 Nov 2026, 12:46">12 min</time></dd><dt>Blocks</dt><dd>Docs: status page</dd></dl>
+        <div class="acts"><button class="btn primary" type="button" data-confirm="Confirm go · merge #112">Go · merge #112</button><a href="#screens" data-go="task">Task page</a></div></div>
+      <div><h3>Runs</h3><p class="muted">run 1 · host-a · 38 min · 410 000 tokens</p></div>
+    </div>
+  </aside>
+</div>
+</div>
+
+<dialog class="dialog app" id="demo-dialog" aria-labelledby="demo-dialog-t">
+  <h3 id="demo-dialog-t">Accept 3 decisions in orchard and quill?</h3>
+  <p class="muted">Owner questions stay one by one.</p>
+  <div class="acts"><button class="btn" type="button" data-close>Keep reviewing</button><button class="btn primary" type="button" data-close>Accept 3</button></div>
+</dialog>
+</div>
+
+<script>
+'use strict';
+(function () {
+  var root = document.documentElement;
+  var $ = function (s, el) { return (el || document).querySelector(s); };
+  var $$ = function (s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); };
+
+  // segmented controls: one pressed button per group
+  function seg(group, onPick) {
+    group.addEventListener('click', function (e) {
+      var b = e.target.closest('button');
+      if (!b) return;
+      $$('button', group).forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+      if (onPick) onPick(b);
+    });
+  }
+  $$('[data-seg]').forEach(function (g) { seg(g); });
+
+  // swatches: read the live token values, so the table follows the theme
+  var CORE = ['bg', 'card', 'overlay', 'fg', 'muted', 'line', 'line-strong', 'accent', 'ok', 'warn', 'bad', 'edge', 'edge-dead', 'term-bg', 'term-fg'];
+  var STATES = ['queued', 'blocked', 'running', 'gating', 'ready', 'owner', 'paused', 'failed', 'merging', 'done'];
+  var PAL = ['blue', 'amber', 'violet', 'teal', 'rose', 'green', 'orange', 'cyan'];
+  function val(name) { return getComputedStyle(root).getPropertyValue('--' + name).trim(); }
+  function swatch(name, fg) {
+    var d = document.createElement('div'); d.className = 'mk-sw';
+    var i = document.createElement('i'); i.style.background = 'var(--' + name + ')';
+    if (fg) { i.style.color = 'var(--' + fg + ')'; i.style.display = 'grid'; i.style.placeItems = 'center'; i.style.fontWeight = '600'; i.textContent = fg.replace('s-', ''); }
+    var t = document.createElement('div'); var c = document.createElement('code'); c.textContent = '--' + (fg || name);
+    var v = document.createElement('span'); v.textContent = fg ? val(fg) + ' on ' + val(name) : val(name);
+    t.appendChild(c); t.appendChild(v); d.appendChild(i); d.appendChild(t); return d;
+  }
+  function paintSwatches() {
+    var a = $('#sw-core'), b = $('#sw-state'), c = $('#sw-pal');
+    a.textContent = ''; b.textContent = ''; c.textContent = '';
+    CORE.forEach(function (n) { a.appendChild(swatch(n)); });
+    STATES.forEach(function (n) { b.appendChild(swatch('s-' + n + '-bg', 's-' + n)); });
+    PAL.forEach(function (n) { c.appendChild(swatch('pal-' + n)); });
+  }
+  paintSwatches();
+  if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paintSwatches);
+
+  // theme and device
+  seg($('#mk-theme'), function (b) {
+    if (b.dataset.v) root.setAttribute('data-theme', b.dataset.v); else root.removeAttribute('data-theme');
+    paintSwatches();
+  });
+  seg($('#mk-device'), function (b) {
+    if (b.dataset.w) root.style.setProperty('--dev-w', b.dataset.w); else root.style.removeProperty('--dev-w');
+    root.style.setProperty('--dev-h', b.dataset.w === '390px' ? '780px' : '820px');
+  });
+
+  // screens
+  var app = $('#app'), drawer = $('#drawer'), pipe = $('#pipe');
+  function go(name) {
+    app.dataset.screen = name;
+    $$('#mk-screen button').forEach(function (x) { x.setAttribute('aria-pressed', String(x.dataset.s === name)); });
+    $$('.nav a[data-go], .tabbar a[data-go]', app).forEach(function (a) {
+      if (a.dataset.go === name || (name === 'task' && a.dataset.go === 'start')) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+    $('main', app).scrollTop = 0;
+  }
+  seg($('#mk-screen'), function (b) { go(b.dataset.s); });
+  app.addEventListener('click', function (e) {
+    var g = e.target.closest('[data-go]');
+    if (g) { e.preventDefault(); go(g.dataset.go); return; }
+    var n = e.target.closest('[data-node]');
+    if (n) { e.preventDefault(); openDrawer(n); return; }
+    if (e.target.closest('a[href="#screens"]')) e.preventDefault();
+  });
+  $$('a[href="#components"]').forEach(function (a) { a.addEventListener('click', function (e) { e.preventDefault(); }); });
+
+  // drawer: never moves the graph; focus goes to its title and back to the node
+  var opener = $('#node-go');
+  function openDrawer(node) {
+    $$('.node.sel', pipe).forEach(function (x) { x.classList.remove('sel'); });
+    node.classList.add('sel'); opener = node;
+    drawer.hidden = false; pipe.classList.add('with-drawer');
+    $('#drawer-title').focus();
+  }
+  function closeDrawer() {
+    drawer.hidden = true; pipe.classList.remove('with-drawer');
+    $$('.node.sel', pipe).forEach(function (x) { x.classList.remove('sel'); });
+    if (opener) opener.focus();
+  }
+  $('#drawer-close').addEventListener('click', closeDrawer);
+  app.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !drawer.hidden) closeDrawer(); });
+  pipe.classList.add('with-drawer');
+
+  // confirm button: the first press arms for 4 s, the second sends; one armed at a time
+  var CONFIRM_S = 4, armed = null;
+  function disarm() {
+    if (!armed) return;
+    clearInterval(armed.timer); armed.btn.classList.remove('armed'); armed.btn.textContent = armed.label; armed.btn.style.minWidth = ''; armed = null;
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-confirm]');
+    if (!b) return;
+    if (armed && armed.btn === b) { var sent = armed.label; disarm(); notice('Sent', sent + ' (mock: nothing was sent).'); return; }
+    disarm();
+    var left = CONFIRM_S;
+    armed = { btn: b, label: b.textContent, timer: 0 };
+    b.style.minWidth = b.offsetWidth + 'px';
+    b.classList.add('armed');
+    var paint = function () { b.textContent = b.dataset.confirm + ' · ' + left + ' s'; };
+    paint();
+    armed.timer = setInterval(function () { left -= 1; if (left <= 0) disarm(); else paint(); }, 1000);
+  });
+
+  // notice: a success line leaves after 4 s
+  var noticeTimer = 0;
+  function notice(lead, text) {
+    var n = $('#app-notice');
+    $('b', n).textContent = lead; $('#app-notice-text').textContent = text; n.hidden = false;
+    clearTimeout(noticeTimer); noticeTimer = setTimeout(function () { n.hidden = true; }, 4000);
+  }
+
+  // answers: mouse click sends, touch picks and sends with the Send button
+  $$('[data-opts]').forEach(function (box) {
+    box.addEventListener('click', function (e) {
+      var o = e.target.closest('.opt');
+      if (!o) return;
+      $$('.opt', box).forEach(function (x) { x.classList.toggle('picked', x === o); });
+      notice('Sent', 'Answer ' + o.dataset.label + ' for quill-cdn-1 (mock).');
+    });
+  });
+  $('#demo-opts').addEventListener('click', function (e) {
+    var o = e.target.closest('.opt');
+    if (o) $$('.opt', this).forEach(function (x) { x.classList.toggle('picked', x === o); });
+  });
+  $$('input[name="q"]').forEach(function (r) {
+    r.addEventListener('change', function () { $('#q-send').textContent = 'Send: ' + $('.lb', r.closest('.opt')).firstChild.textContent.replace(/^\d\)\s*/, '').trim(); });
+  });
+  $('#q-send').addEventListener('click', function () { notice('Sent', 'Your answer for quill-cdn-1 (mock).'); });
+
+  // busy button keeps its width
+  $('#demo-busy').addEventListener('click', function () {
+    var b = this, label = b.textContent;
+    if (b.getAttribute('aria-busy') === 'true') return;
+    b.style.minWidth = b.offsetWidth + 'px'; b.setAttribute('aria-busy', 'true'); b.textContent = 'Sending…';
+    setTimeout(function () { b.removeAttribute('aria-busy'); b.textContent = label; }, 1500);
+  });
+
+  // dialog
+  var dlg = $('#demo-dialog');
+  $('#demo-dialog-open').addEventListener('click', function () { if (dlg.showModal) dlg.showModal(); });
+  $$('[data-close]', dlg).forEach(function (b) { b.addEventListener('click', function () { dlg.close(); }); });
+  dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+
+  // menus close on Escape and on a press outside
+  document.addEventListener('click', function (e) {
+    $$('details.menuwrap[open]').forEach(function (d) { if (!d.contains(e.target)) d.open = false; });
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    $$('details.menuwrap[open]').forEach(function (d) { d.open = false; $('summary', d).focus(); });
+  });
+})();
+</script>
+</body>
+</html>

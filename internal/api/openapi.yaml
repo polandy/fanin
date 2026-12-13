@@ -1856,6 +1856,37 @@ paths:
           $ref: '#/components/responses/Error400'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/stats/view:
+    get:
+      summary: Everything the full Stats view shows
+      description: >-
+        The summary, the health and the breakdowns of the full Stats view in one answer, each equal to its own route's answer, from one store read over the widest window they need; an unreadable store is a 500, never a partial view (SCENARIOS SF-44).
+      operationId: get_stats_view
+      x-fanin-auth: read
+      parameters:
+        - name: range
+          in: query
+          required: false
+          description: 'today, 1h, 12h, 24h, 2d, 7d or 30d: a rolling window (from, now]; today starts at 00:00 UTC. Default 7d; any other value is a 400.'
+          schema:
+            type: string
+        - name: project
+          in: query
+          required: false
+          description: 'Narrow to one project; empty is all projects. Slot utilisation is fleet-wide and ignores it.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsView'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/stats/after-windows:
     get:
       summary: Overlap windows of after-edges
@@ -5283,6 +5314,21 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StatsAfterWindowProject'
+    StatsView:
+      type: object
+      description: >-
+        StatsView is what the full Stats view shows, in one answer: the summary, the health and the view's breakdowns, each equal to its own route's answer (SCENARIOS SF-44).
+      required: [summary, health, breakdowns]
+      properties:
+        summary:
+          $ref: '#/components/schemas/StatsSummary'
+        health:
+          $ref: '#/components/schemas/StatsHealth'
+        breakdowns:
+          type: array
+          description: The splits of the view in a fixed order; find one by metric and by.
+          items:
+            $ref: '#/components/schemas/StatsBreakdown'
     StatsHealth:
       type: object
       description: >-
