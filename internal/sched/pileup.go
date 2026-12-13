@@ -226,7 +226,7 @@ func (s *Scheduler) holdFixTask(ctx context.Context, p config.Project) (model.Ta
 		return model.Task{}, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
 	}
 	for _, t := range ready {
-		if _, ok := s.picking[t.ID]; ok {
+		if _, ok := s.picking[t.ID]; ok || s.quotaSkips(t.ID) {
 			continue
 		}
 		fix, err := s.isHoldFix(ctx, p, t.ID)
@@ -270,7 +270,7 @@ func (s *Scheduler) fixLaneTask(ctx context.Context, p config.Project) (model.Ta
 		return model.Task{}, false, err
 	}
 	for _, t := range ready {
-		if _, ok := s.picking[t.ID]; ok || !fixes[t.ID] {
+		if _, ok := s.picking[t.ID]; ok || !fixes[t.ID] || s.quotaSkips(t.ID) {
 			continue
 		}
 		busy, err := laneBusy(ctx, t.ID)

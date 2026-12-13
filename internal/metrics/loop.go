@@ -20,6 +20,7 @@ type Loop struct {
 	stalled   atomic.Int64
 	alarms    atomic.Int64
 	quota     atomic.Int64
+	quotaWarn atomic.Int64
 	mu        sync.Mutex
 	loops     map[string]int64
 	retries   map[string]int64
@@ -91,6 +92,21 @@ func (l *Loop) QuotaLimited() {
 	if l != nil {
 		l.quota.Add(1)
 	}
+}
+
+// QuotaWarned counts a usage window that passed its warn_pct (SCENARIOS QD-8).
+func (l *Loop) QuotaWarned() {
+	if l != nil {
+		l.quotaWarn.Add(1)
+	}
+}
+
+// QuotaWarnings is the number of usage-window warnings since the process started.
+func (l *Loop) QuotaWarnings() int64 {
+	if l == nil {
+		return 0
+	}
+	return l.quotaWarn.Load()
 }
 
 // QuotaLimits is the number of model quota backoffs since the process started.

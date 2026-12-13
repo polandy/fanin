@@ -389,6 +389,12 @@ backoff, not a question. At the reset each stopped worker is told to carry on an
 A task left in `needs_owner` as `no status` by a fanind without this handling goes back to `running` on the next
 start when its worker's screen shows the limit notice.
 
+With a `usage` block on the worker kind ([configuration](configuration.md#quota-aware-dispatch)), fanind also acts
+before the limit: a task whose estimated need the 5-hour or weekly window no longer covers stays queued with the
+planned wait `waits for model quota` and a `model_quota_planned` event naming the window and the reset, or starts on
+the first fitting `quota_fallback` candidate (`model_quota_fallback`). An unreadable usage source holds new runs for
+`recheck` and is read again. Past `warn_pct` of a window you get one `model_quota_warning` note per window.
+
 ## Holds and pauses
 
 A hold stops a task or project until the owner lifts it; `fanin status` lists the active holds under `open:` with

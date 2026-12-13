@@ -119,8 +119,9 @@ type Deps struct {
 	CIRerun CIReruns
 	// CIFixes adopts an existing fix PR when a ci hold opens and sees one merged by others; nil does neither (MG-8).
 	CIFixes CIFixes
-	// Quota is the daemon-wide model quota backoff status also reads; nil makes a fresh one (SCENARIOS GH-66).
+	// Quota is the daemon-wide quota backoff status reads, nil a fresh one (GH-66); Usage reads usage windows (QD-2).
 	Quota *quota.Backoff
+	Usage UsageReader
 	// FailLog reads the failed CI step's log for the fix nudge; nil nudges with the check names alone (SCENARIOS GH-9).
 	FailLog FailLogs
 	// MainTests reads a suspect test's result on the base head before a fix task is queued; nil queues as before.
@@ -172,10 +173,9 @@ type Scheduler struct {
 	// errHold is each project a failed step holds until.
 	errHold map[string]time.Time
 	watched map[model.RunID]*watch
-	// spawning holds the cancel of each run's worker start in flight.
+	// spawning holds the cancel of each run's worker start in flight, closing the runs whose worker close is.
 	spawning map[model.RunID]context.CancelFunc
-	// closing holds the runs whose worker close is in flight.
-	closing map[model.RunID]bool
+	closing  map[model.RunID]bool
 	// saving holds the tasks whose paused run's work is being saved; their stuck question waits for it.
 	saving map[model.TaskID]bool
 	// picking holds the slot of each task whose picker or planner runs.
