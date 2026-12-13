@@ -661,6 +661,15 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   `internal/sched/base_watch_test.go`, `internal/forge/github/workflows_test.go`. Mark: NEW.
 
 **GH-75**
+- Given: a red-gate nudge (fix, review, conflict, hygiene) whose worker terminal no longer exists (hc `not_found`,
+  `ErrTerminalGone`), against a live terminal that merely does not answer (`ErrUnreachable`).
+- Then: a gone terminal hands the task over at once to a fresh run on the same branch and PR (rollover `lost`), and
+  the undelivered nudge text is the first instruction in its handover; no owner question is asked. At most one fresh
+  run starts per nudge; when none can start (`max_runs_per_task`) or the hand-over fails, the task goes to the owner
+  as before. A terminal that does not answer fails the run and follows AW-50.
+- Source: owner task fanin-921. Test: `internal/sched/gone_gate_test.go`. Mark: NEW.
+
+**GH-76**
 - Given: a red check whose job has completed and failed while other jobs of the same workflow run are still going
   (`gh run view --log` refuses until the whole run is done).
 - Then: the forge reads that job's own log (`repos/<repo>/actions/jobs/<id>/logs`) at once, keeps the lines of its

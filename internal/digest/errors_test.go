@@ -33,9 +33,9 @@ var coverageLog = func() string {
 	return b.String()
 }()
 
-// see SCENARIOS GH-75
+// see SCENARIOS GH-76
 func TestErrorLines(t *testing.T) {
-	t.Run("GH-75_coverage_threshold_failures_are_kept_without_ansi_codes", func(t *testing.T) {
+	t.Run("GH-76_coverage_threshold_failures_are_kept_without_ansi_codes", func(t *testing.T) {
 		d := digest.Parse(coverageLog)
 		if len(d.Jobs) != 1 {
 			t.Fatalf("jobs = %+v, want one", d.Jobs)
@@ -63,7 +63,7 @@ func TestErrorLines(t *testing.T) {
 		{"rustc", "error[E0308]: mismatched types", "error[E0308]: mismatched types"},
 	}
 	for _, tc := range cases {
-		t.Run("GH-75_"+tc.name+"_errors_are_kept", func(t *testing.T) {
+		t.Run("GH-76_"+tc.name+"_errors_are_kept", func(t *testing.T) {
 			d := digest.Parse("build\tcompile\t2026-12-13T10:00:00Z " + tc.line + "\n")
 			if diff := cmp.Diff([]string{tc.want}, d.Jobs[0].Errors); diff != "" {
 				t.Errorf("errors (-want +got):\n%s", diff)
@@ -71,7 +71,7 @@ func TestErrorLines(t *testing.T) {
 		})
 	}
 
-	t.Run("GH-75_the_exit_code_line_and_passing_lines_are_no_errors", func(t *testing.T) {
+	t.Run("GH-76_the_exit_code_line_and_passing_lines_are_no_errors", func(t *testing.T) {
 		d := digest.Parse("t\ts\t2026-12-13T10:00:00Z ok all passed\nt\ts\t2026-12-13T10:00:00Z " +
 			"##[error]Process completed with exit code 1.\n")
 		if got := d.Jobs[0].Errors; len(got) != 0 {
@@ -79,7 +79,7 @@ func TestErrorLines(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-75_error_lines_are_bounded_and_distinct", func(t *testing.T) {
+	t.Run("GH-76_error_lines_are_bounded_and_distinct", func(t *testing.T) {
 		var b strings.Builder
 		for i := range digest.MaxErrors + 5 {
 			fmt.Fprintf(&b, "t\ts\t2026-12-13T10:00:00Z ERROR: Coverage for lines (1%%) does not meet \"f%d\" threshold\n", i)

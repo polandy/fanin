@@ -37,9 +37,9 @@ const jobLog = "\ufeff2026-12-13T10:00:00.5000000Z setting up\n" +
 	"2026-12-13T10:00:05.2000000Z ##[error]Process completed with exit code 1.\n" +
 	"2026-12-13T10:00:06.3000000Z cleaning up " + token + "\n"
 
-// see SCENARIOS GH-75
+// see SCENARIOS GH-76
 func TestFailedLogOfARunInProgress(t *testing.T) {
-	t.Run("GH-75_a_failed_job_of_a_run_in_progress_gives_its_failed_step", func(t *testing.T) {
+	t.Run("GH-76_a_failed_job_of_a_run_in_progress_gives_its_failed_step", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(pendingListArgv, testutil.Reply{Stdout: pendingRuns})
 		r.Expect(jobsArgv, testutil.Reply{Stdout: failedJobs})
@@ -56,7 +56,7 @@ func TestFailedLogOfARunInProgress(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-75_a_job_without_a_failed_step_gives_its_whole_log_redacted", func(t *testing.T) {
+	t.Run("GH-76_a_job_without_a_failed_step_gives_its_whole_log_redacted", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(pendingListArgv, testutil.Reply{Stdout: pendingRuns})
 		r.Expect(jobsArgv, testutil.Reply{Stdout: `{"jobs":[{"id":77,"name":"TypeScript","status":"completed",` +
@@ -75,7 +75,7 @@ func TestFailedLogOfARunInProgress(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-75_a_run_in_progress_without_a_failed_job_is_pending", func(t *testing.T) {
+	t.Run("GH-76_a_run_in_progress_without_a_failed_job_is_pending", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(pendingListArgv, testutil.Reply{Stdout: pendingRuns})
 		r.Expect(jobsArgv, testutil.Reply{Stdout: `{"jobs":[{"id":78,"name":"e2e","status":"in_progress","conclusion":null}]}`})
@@ -84,7 +84,7 @@ func TestFailedLogOfARunInProgress(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-75_a_log_endpoint_that_answers_an_error_is_an_error_not_pending", func(t *testing.T) {
+	t.Run("GH-76_a_log_endpoint_that_answers_an_error_is_an_error_not_pending", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(pendingListArgv, testutil.Reply{Stdout: pendingRuns})
 		r.Expect(jobsArgv, testutil.Reply{Stdout: failedJobs})
@@ -95,7 +95,7 @@ func TestFailedLogOfARunInProgress(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-75_an_unreadable_jobs_answer_is_an_error", func(t *testing.T) {
+	t.Run("GH-76_an_unreadable_jobs_answer_is_an_error", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(pendingListArgv, testutil.Reply{Stdout: pendingRuns})
 		r.Expect(jobsArgv, testutil.Reply{Stdout: notJSON})

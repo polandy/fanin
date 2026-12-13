@@ -21,9 +21,9 @@ const (
 	FailingLead = "failing: "
 	// AssertLead leads the first assertion lines of a repeated red's owner detail.
 	AssertLead = "assertion: "
-	// ErrorsLead leads the error lines of a repeated red's owner detail (SCENARIOS GH-75).
+	// ErrorsLead leads the error lines of a repeated red's owner detail (SCENARIOS GH-76).
 	ErrorsLead = "errors: "
-	// NoLogLead leads the reason no failed CI log could be read in a repeated red's owner detail (SCENARIOS GH-75).
+	// NoLogLead leads the reason no failed CI log could be read in a repeated red's owner detail (SCENARIOS GH-76).
 	NoLogLead = "no CI log could be read: "
 	// ownerTests, ownerAsserts and ownerErrors are how many test names, assertion and error lines the owner detail
 	// carries.
@@ -48,7 +48,7 @@ func (s *Scheduler) ciDigest(ctx context.Context, p config.Project, run model.Ru
 // named, an unreadable log names its reason, the failing tests, error lines and first assertion lines ride along, and a test failure inside the task's paths
 // recommends resume instead of cancel; the detail is capped at model.FieldCap, assertions cut first, and the
 // question is never auto-answered; resume recommends resume whatever the log says, as the breaker's ask does
-// (SCENARIOS GH-33, GH-53, GH-75).
+// (SCENARIOS GH-33, GH-53, GH-76).
 func (s *Scheduler) askRepeatedRed(ctx context.Context, p config.Project, run model.Run, pr int, lead string,
 	resume bool) error {
 	task, err := s.d.Store.Task(ctx, run.TaskID)
@@ -85,7 +85,7 @@ func (s *Scheduler) askRepeatedRed(ctx context.Context, p config.Project, run mo
 }
 
 // causeLines are the error lines of every job of d; without any and without failing tests, the first error line of
-// each job, else its last log line, so a repeated red is never named by its check alone (SCENARIOS GH-75).
+// each job, else its last log line, so a repeated red is never named by its check alone (SCENARIOS GH-76).
 func causeLines(d digest.Digest, hasTests bool) []string {
 	var lines []string
 	for _, j := range d.Jobs {

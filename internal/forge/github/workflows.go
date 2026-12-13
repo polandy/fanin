@@ -28,7 +28,7 @@ const (
 )
 
 // FailedLog returns the redacted tail of the failed steps' log of the newest failed run on sha, else of the failed
-// jobs of a run still in progress (SCENARIOS GH-75).
+// jobs of a run still in progress (SCENARIOS GH-76).
 func (c *Client) FailedLog(ctx context.Context, repo, sha string, max int) (string, error) {
 	out, err := c.gh(ctx, nil, "run", "list", "--repo", repo, "--commit", sha, "--limit", failLogRuns,
 		"--json", failLogFields)

@@ -20,13 +20,13 @@ const coverageErr = `ERROR: Coverage for branches (50%) does not meet "src/a.ts"
 // errLogGone is a log endpoint that answers an error.
 var errLogGone = errors.New("gh api repos/o/r/actions/jobs/77/logs: HTTP 410: logs expired")
 
-// see SCENARIOS GH-75
+// see SCENARIOS GH-76
 func TestRedCauseText(t *testing.T) {
 	for _, tc := range []struct{ name, log, want string }{
 		{"coverage_threshold", coverageLog, coverageErr},
 		{"test_failure", usageLog, usageAssert},
 	} {
-		t.Run("GH-75_the_fix_round_prompt_carries_the_"+tc.name+"_excerpt", func(t *testing.T) {
+		t.Run("GH-76_the_fix_round_prompt_carries_the_"+tc.name+"_excerpt", func(t *testing.T) {
 			r, _ := failuresRig(t, modelOpus, tc.log)
 			text := r.redRound(r.startPR("a1", ""), 1)
 			if !strings.Contains(text, tc.want) || strings.Contains(text, "\x1b") {
@@ -35,7 +35,7 @@ func TestRedCauseText(t *testing.T) {
 		})
 	}
 
-	t.Run("GH-75_the_diagnosis_prompt_carries_the_coverage_excerpt", func(t *testing.T) {
+	t.Run("GH-76_the_diagnosis_prompt_carries_the_coverage_excerpt", func(t *testing.T) {
 		r, _ := failuresRig(t, modelOpus, coverageLog)
 		run := r.startPR("a1", "")
 		r.causeRound(run, 1, "TestX")
@@ -47,7 +47,7 @@ func TestRedCauseText(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-75_the_owner_question_names_the_cause_text", func(t *testing.T) {
+	t.Run("GH-76_the_owner_question_names_the_cause_text", func(t *testing.T) {
 		r, _ := failuresRig(t, modelOpus, coverageLog)
 		q := r.repeatedRed(r.startScoped("a1", nil), true)
 		for _, want := range []string{BreakerAsk, ErrorsLead + coverageErr} {
@@ -57,7 +57,7 @@ func TestRedCauseText(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-75_an_unreadable_log_is_named_with_its_reason", func(t *testing.T) {
+	t.Run("GH-76_an_unreadable_log_is_named_with_its_reason", func(t *testing.T) {
 		r := failuresBase(t, modelOpus, "")
 		r.failLog = &fakeFailLog{err: errLogGone}
 		r.withOwner()
