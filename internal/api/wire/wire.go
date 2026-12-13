@@ -137,6 +137,11 @@ type Budget struct {
 	OutputTokens int64  `json:"output_tokens"`
 	TotalTokens  int64  `json:"total_tokens"`
 	Effort       string `json:"effort,omitempty"`
+	// OverBudget is the highest level ("3x" or "6x") of the measured token budget the run crossed; empty while under
+	// it (SCENARIOS AW-61).
+	OverBudget string `json:"over_budget,omitempty"`
+	// TokenMedian is the ledger median that level was measured against.
+	TokenMedian int64 `json:"token_median,omitempty"`
 }
 
 // Result is the last report of a run.

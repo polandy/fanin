@@ -542,4 +542,4 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   - It is a warning only: `max_tokens_per_run` stays the hard stop (AW-38) and the roll-over, compaction and handover
     paths are unchanged.
 - Source: owner task fanin-869 (budget per kind and tier from herdr-spec-kit). Test: `internal/sched/measured_budget_test.go`,
-  `internal/model/tokenbudget_test.go`, `internal/metrics/metrics_test.go`. Mark: NEW.
+  `internal/model/tokenbudget_test.go`, `internal/metrics/loop_test.go`, `cmd/fanin/cmd_status_test.go`. Mark: NEW.

@@ -395,6 +395,14 @@ planned wait `waits for model quota` and a `model_quota_planned` event naming th
 the first fitting `quota_fallback` candidate (`model_quota_fallback`). An unreadable usage source holds new runs for
 `recheck` and is read again. Past `warn_pct` of a window you get one `model_quota_warning` note per window.
 
+### Measured token budget
+
+Once the ledger holds five finished runs of a project, task shape and model, fanind takes their median billable
+tokens as the expected size of the next run. A run that reaches 3x and later 6x of it logs one `token_over_budget`
+event per level, counts `fanin_token_over_budget_total{level="3x"|"6x"}` and shows the level in `fanin status`
+(`token budget 6x (<task>)`) and as `budget.over_budget` in the snapshot. With fewer than five runs nothing happens.
+It is a warning only; `budgets.max_tokens_per_run` stays the hard stop.
+
 ## Holds and pauses
 
 A hold stops a task or project until the owner lifts it; `fanin status` lists the active holds under `open:` with
