@@ -64,6 +64,7 @@ func TestMergeMissingScope(t *testing.T) {
 		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
 		r.Expect(mergeArgv, testutil.Reply{ExitCode: 1, Stderr: "GraphQL: refusing to allow an OAuth App to create or update workflow " +
 			"`.github/workflows/ci.yml` without `workflow` scope (mergePullRequest)"})
+		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
 		err := c.SquashMerge(context.Background(), squash)
 		if !errors.Is(err, forge.ErrTokenScope) {
 			t.Fatalf("err = %v, want ErrTokenScope", err)

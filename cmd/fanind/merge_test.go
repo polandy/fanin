@@ -226,6 +226,7 @@ func TestDaemonMerger(t *testing.T) {
 		r.Expect(commitsArgv, testutil.Reply{Stdout: commitsJSON(`feat: x`)})
 		r.Expect(viewArgv, testutil.Reply{Stdout: ghView("SUCCESS")})
 		r.Expect(mergeArgv, testutil.Reply{ExitCode: 1, Stderr: "Pull request is not mergeable"})
+		r.Expect(viewArgv, testutil.Reply{Stdout: ghView("SUCCESS")})
 		if err := f.Merge(t.Context(), betaOf(t, cfg), ghPRNumber, "abc123"); err == nil {
 			t.Error("Merge = nil, want the forge's refusal")
 		}
