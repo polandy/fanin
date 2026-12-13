@@ -20,6 +20,8 @@ import (
 )
 
 const (
+	keySHA     = "sha"
+	giteaOpen  = "open"
 	apiPulls   = "/api/v1/repos/" + repoAlpha + "/pulls"
 	apiCompare = "/api/v1/repos/" + repoAlpha + "/compare/main...feat/alpha-42"
 )
@@ -52,7 +54,7 @@ func newGiteaOpener(t *testing.T, listStatus int, open []map[string]any, commits
 		case "GET " + apiCompare:
 			var cs []map[string]any
 			for i, m := range commits {
-				cs = append(cs, map[string]any{"sha": "c" + string(rune('0'+i)), "commit": map[string]any{"message": m}})
+				cs = append(cs, map[string]any{keySHA: "c" + string(rune('0'+i)), "commit": map[string]any{"message": m}})
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"total_commits": len(cs), "commits": cs})
 		case "POST " + apiPulls:
@@ -78,8 +80,8 @@ func newGiteaOpener(t *testing.T, listStatus int, open []map[string]any, commits
 }
 
 func giteaPR(number int, head string) map[string]any {
-	return map[string]any{"number": number, "title": prTitle, "state": "open", "mergeable": true,
-		"head": map[string]any{"ref": head, "sha": "abc123"}, "base": map[string]any{"ref": baseMain, "sha": "000"}}
+	return map[string]any{"number": number, "title": prTitle, "state": giteaOpen, "mergeable": true,
+		"head": map[string]any{"ref": head, keySHA: greenPR().HeadSHA}, "base": map[string]any{"ref": baseMain, keySHA: "000"}}
 }
 
 func (g *giteaOpener) OpenBranch(ctx context.Context, p config.Project, branch string) (int, bool, error) {
