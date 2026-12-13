@@ -12,8 +12,8 @@ import (
 
 func TestQueueBatchRoute(t *testing.T) {
 	ctx := context.Background()
-	chain := wire.QueueBatchRequest{Ops: []wire.QueueOp{{Task: "t4", Place: "top"}, {Task: "t3", Place: "after", Ref: "t4"},
-		{Task: "t2", Priority: "high"}}}
+	chain := wire.QueueBatchRequest{Ops: []wire.QueueOp{{Task: "t4", Place: string(model.PlaceTop)}, {Task: "t3", Place: string(model.PlaceAfter), Ref: "t4"},
+		{Task: "t2", Priority: string(model.PriorityHigh)}}}
 
 	t.Run("OA-60_a_batch_applies_and_its_undo_restores", func(t *testing.T) {
 		e := newOwnerEnv(t)
@@ -45,7 +45,7 @@ func TestQueueBatchRoute(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := e.c.MoveInQueue(ctx, "t3", "top", ""); err != nil {
+		if _, err := e.c.MoveInQueue(ctx, "t3", string(model.PlaceTop), ""); err != nil {
 			t.Fatal(err)
 		}
 		_, err = e.c.QueueBatch(ctx, projAlpha, res.Undo)
@@ -60,7 +60,7 @@ func TestQueueBatchRoute(t *testing.T) {
 		code    string
 	}{
 		{"OA-60_an_empty_batch_is_a_bad_request", projAlpha, wire.QueueBatchRequest{}, http.StatusBadRequest, wire.CodeBadRequest},
-		{"OA-60_a_running_task_is_a_conflict", projAlpha, wire.QueueBatchRequest{Ops: []wire.QueueOp{{Task: "t1", Place: "top"}}},
+		{"OA-60_a_running_task_is_a_conflict", projAlpha, wire.QueueBatchRequest{Ops: []wire.QueueOp{{Task: "t1", Place: string(model.PlaceTop)}}},
 			http.StatusConflict, wire.CodeConflict},
 		{"OA-60_an_unknown_project_is_not_found", "nobody", chain, http.StatusNotFound, wire.CodeNotFound},
 	} {
@@ -84,7 +84,7 @@ func TestQueueBatchRoute(t *testing.T) {
 
 	t.Run("OA-60_a_body_that_is_no_json_is_a_bad_request", func(t *testing.T) {
 		e := newOwnerEnv(t)
-		if got := e.postRaw(t, "/api/v1/projects/"+projAlpha+"/queue/batch", "top"); got != http.StatusBadRequest {
+		if got := e.postRaw(t, "/api/v1/projects/"+projAlpha+"/queue/batch", "nojson"); got != http.StatusBadRequest {
 			t.Errorf("status = %d, want %d", got, http.StatusBadRequest)
 		}
 	})

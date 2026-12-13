@@ -28,6 +28,7 @@ const (
 
 	argConfirm = "confirm"
 	argProject = "project"
+	argOps     = "ops"
 	argBogus   = "bogus"
 	argBy      = "by"
 	argReason  = "reason"
@@ -555,7 +556,7 @@ func TestOA60QueueBatchPassesTheOpsAndAnswersTheUndo(t *testing.T) {
 	t.Cleanup(srv.Close)
 	cs := connect(t, client.New(srv.URL, "tok", nil), srv.URL)
 	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolQueueBatch, Arguments: map[string]any{
-		"project": "alpha", "revision": 3, "ops": []map[string]any{{"task": "a2", "place": "after", "ref": "a1"}, {"task": "a2", "priority": priorityHigh}}}})
+		argProject: "alpha", "revision": 3, argOps: []map[string]any{{argTask: "a2", "place": "after", "ref": "a1"}, {argTask: "a2", argPriority: priorityHigh}}}})
 	if err != nil || res.IsError {
 		t.Fatalf("CallTool = %v %q", err, resultText(res))
 	}
@@ -568,7 +569,7 @@ func TestOA60QueueBatchPassesTheOpsAndAnswersTheUndo(t *testing.T) {
 	}
 	t.Run("a_missing_argument_calls_no_daemon", func(t *testing.T) {
 		cs := connect(t, client.New("http://127.0.0.1:1", "", nil), "http://127.0.0.1:1")
-		for _, args := range []map[string]any{{"project": "", "ops": []map[string]any{{"task": "a1", "place": "top"}}}, {"project": "alpha", "ops": []map[string]any{}}} {
+		for _, args := range []map[string]any{{argProject: "", argOps: []map[string]any{{argTask: "a1", "place": "top"}}}, {argProject: "alpha", argOps: []map[string]any{}}} {
 			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolQueueBatch, Arguments: args})
 			if err != nil || !res.IsError || !strings.Contains(resultText(res), "needs project and ops") {
 				t.Errorf("%v: %v %q; want the missing-argument error", args, err, resultText(res))
