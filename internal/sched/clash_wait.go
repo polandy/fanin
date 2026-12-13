@@ -115,7 +115,7 @@ func (s *Scheduler) clashResumeRead(ctx context.Context, p config.Project) ([]cl
 		if err != nil {
 			return nil, fmt.Errorf("sched: read what PR #%d of %s adds: %w", o.PR, o.Task, err)
 		}
-		entries = append(entries, clash.Entry{Task: o.Task, PR: o.PR, Added: added})
+		entries = append(entries, clash.Entry{Task: o.Task, PR: o.PR, Added: added, Ready: o.Ready, Priority: o.Priority})
 	}
 	if len(waiting) == 0 {
 		return nil, nil

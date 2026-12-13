@@ -543,6 +543,62 @@ func TestClashParkWriteFails(t *testing.T) {
 	})
 }
 
+// seedPR stores task id in state with priority and one ended run that reported PR pr.
+func (h *harness) seedPR(id model.TaskID, state model.TaskState, prio model.Priority, pr int) {
+	h.t.Helper()
+	task := ownerTask(id)
+	task.Priority = prio
+	h.addTask(task)
+	run := RunID(id, 1)
+	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.CreateRun(ctx, model.Run{ID: run, TaskID: id, Number: 1, Slot: 0, Branch: heldBranch, Token: "t",
+			Worker: model.Worker{Agent: AgentName(id, 1)}}); err != nil {
+			return err
+		}
+		return tx.SetRunResult(ctx, run, model.Result{Kind: model.ResultDonePR, PR: pr, Branch: heldBranch})
+	})
+	h.sql(fmt.Sprintf(`UPDATE tasks SET state = '%s' WHERE id = '%s'`, state, id))
+	h.sql(fmt.Sprintf(`UPDATE runs SET state = 'succeeded' WHERE task_id = '%s'`, id))
+}
+
+func TestClashKeeperRanking(t *testing.T) {
+	type seed struct {
+		state model.TaskState
+		prio  model.Priority
+	}
+	tests := []struct {
+		name         string
+		older, newer seed
+		keep         model.TaskID
+	}{
+		{"CH-32_a_newer_ready_PR_keeps_the_number_over_an_older_running_one",
+			seed{model.TaskRunning, model.PriorityHigh}, seed{model.TaskGating, model.PriorityNormal}, "c2"},
+		{"CH-32_priority_decides_between_two_ready_PRs",
+			seed{model.TaskGating, model.PriorityNormal}, seed{model.TaskGating, model.PriorityHigh}, "c2"},
+		{"CH-32_the_older_PR_keeps_it_on_equal_rank",
+			seed{model.TaskGating, model.PriorityNormal}, seed{model.TaskGating, model.PriorityNormal}, "c1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fc := newFakeClashes()
+			fc.set(10, adrEarly)
+			fc.set(20, adrLater)
+			h := newHarness(t, mergeConfig())
+			h.clashes = fc
+			h.seedPR("c1", tt.older.state, tt.older.prio, 10)
+			h.seedPR("c2", tt.newer.state, tt.newer.prio, 20)
+			h.start()
+			notes, err := h.s.clashRead(t.Context(), h.alpha(), 10)
+			if err != nil {
+				t.Fatalf("clashRead = %v", err)
+			}
+			if len(notes) != 1 || notes[0].c.Keep.Task != tt.keep {
+				t.Errorf("clash notes = %+v, want one kept by %s", notes, tt.keep)
+			}
+		})
+	}
+}
+
 func TestClashParkTwice(t *testing.T) {
 	t.Run("CH-45_a_task_already_parked_appends_no_second_park_event", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
@@ -563,4 +619,33 @@ func TestClashParkTwice(t *testing.T) {
 			t.Errorf("event seq after the parked call = %d, want %d: only the two markers, no park event", got, before+2)
 		}
 	})
+}
+
+func TestReportedPRReady(t *testing.T) {
+	done := &model.Result{Kind: model.ResultDonePR, PR: 5}
+	tests := []struct {
+		name  string
+		state model.TaskState
+		runs  []model.Run
+		want  bool
+	}{
+		{"CH-32_a_running_task_whose_run_reported_a_PR_is_ready", model.TaskRunning,
+			[]model.Run{{State: model.RunReported, Result: done}}, true},
+		{"CH-32_a_run_with_a_recorded_done_pr_is_ready_before_the_loop_moves_it_to_reported", model.TaskRunning,
+			[]model.Run{{State: model.RunWorking, Result: done}}, true},
+		{"CH-32_a_running_task_without_a_result_is_not_ready", model.TaskRunning,
+			[]model.Run{{State: model.RunWorking}}, false},
+		{"CH-32_a_reported_run_without_a_PR_is_not_ready", model.TaskRunning,
+			[]model.Run{{State: model.RunReported, Result: &model.Result{Kind: model.ResultNothing}}}, false},
+		{"CH-32_a_task_without_runs_is_not_ready", model.TaskRunning, nil, false},
+		{"CH-32_a_paused_task_is_not_ready", model.TaskPaused,
+			[]model.Run{{State: model.RunReported, Result: done}}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := reportedPR(model.Task{State: tt.state}, tt.runs); got != tt.want {
+				t.Errorf("reportedPR = %v, want %v", got, tt.want)
+			}
+		})
+	}
 }

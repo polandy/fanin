@@ -127,9 +127,10 @@ type Deps struct {
 	MainTests MainTests
 	// ReviewText reads the review comment for the review nudge; nil nudges with the gate's reasons (SCENARIOS GH-10).
 	ReviewText ReviewTexts
-	// Branches saves a spent run's work and reads its branch for the handover; nil saves nothing and leaves the
-	// branch unread (SCENARIOS AW-35, AW-36).
+	// Branches saves a spent run's work and reads its branch for the handover; nil leaves both undone (AW-35, AW-36).
 	Branches BranchWork
+	// Opener opens the PR of a branch a Gitea worker pushed; nil leaves such a report blocked (SCENARIOS GT-1).
+	Opener BranchOpener
 	// PRs reads the task's PR for the handover; nil leaves the PR unread (SCENARIOS AW-35).
 	PRs PRViews
 	// OCDeliver and OCReview push and review a COMMITTED opencode branch; nil asks the owner (SCENARIOS OC-1, OC-6).
