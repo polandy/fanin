@@ -10,6 +10,9 @@ These scenarios cover `gitea-gate.sh`, `gitea-pr.sh` and the dry-activate step.
     the "Opened by the orchestrator" footer.
   - If the open PRs cannot be listed: an error, never a second PR.
 - Source: `gitea-pr.sh`. Test: `internal/forge/gitea/write_test.go`. Mark: PARITY (fanin's footer reads "Opened by fanin.").
+- fanin: a `pushed` result of a PR task on a Gitea project opens (or reuses) the branch's PR through the forge, then
+  goes on as for `done_pr` (head check, gate); the worker is never nudged. A forge error asks the owner with a
+  retryable cause. Tests `TestOpenPushed/GT-1_*` in `internal/sched`.
 
 **GT-2**
 - Given: PUSHED on a GitHub project.
