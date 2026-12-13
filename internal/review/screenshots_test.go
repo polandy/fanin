@@ -43,6 +43,15 @@ func imageServer(t *testing.T) *httptest.Server {
 			_, _ = w.Write(png(strings.Repeat("z", review.MaxScreenshotBytes)))
 		case "/down.png":
 			w.WriteHeader(http.StatusServiceUnavailable)
+		case "/busy.png":
+			w.WriteHeader(http.StatusTooManyRequests)
+		case "/fake.png":
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write([]byte("<html>not a png</html>"))
+		case "/hop.png":
+			http.Redirect(w, r, "/good.png", http.StatusFound)
+		case "/insecure.png":
+			http.Redirect(w, r, "http://insecure.example/x.png", http.StatusFound)
 		default:
 			http.NotFound(w, r)
 		}
@@ -269,4 +278,56 @@ func TestReviewScreenshotHostsInvalidOC51(t *testing.T) {
 		t.Fatalf("err = %v, want ErrInvalidSpec", err)
 	}
 	r.rr.Done()
+}
+
+func TestReviewScreenshotEdgesOC51(t *testing.T) {
+	t.Run("OC-51_redirects_follow_https_only_and_bytes_must_match_the_type", func(t *testing.T) {
+		srv := imageServer(t)
+		client := review.NewScreenshotClient()
+		client.Transport = srv.Client().Transport
+		fake, insecure := srv.URL+"/fake.png", srv.URL+"/insecure.png"
+		failures := []string{
+			"screenshot " + insecure + ": HTTP 302",
+			"screenshot " + fake + ": body is text/html; charset=utf-8, not the image/png it claims",
+		}
+		body := shotComment(append([]string{"Inspected: " + shotGood}, failures...)...)
+		r := newShotSetup(t, srv, shotsBody(srv, "/hop.png", "/insecure.png", "/fake.png"), nil,
+			[]forge.Comment{comment(9, body)})
+		r.s.http = client
+		r.script(testutil.Reply{Stdout: okJSON})
+		got, err := r.review()
+		if err != nil {
+			t.Fatalf("Review: %v", err)
+		}
+		r.rr.Done()
+		if len(got.Files) != 1 || got.Files[0].SHA256 != sum(png("good")) {
+			t.Errorf("files = %+v, want the good PNG behind the https redirect", got.Files)
+		}
+	})
+	t.Run("OC-51_a_429_is_an_error_and_posts_nothing", func(t *testing.T) {
+		srv := imageServer(t)
+		r := newShotSetup(t, srv, shotsBody(srv, "/busy.png"))
+		r.script()
+		if _, err := r.review(); !errors.Is(err, forge.ErrNetwork) {
+			t.Fatalf("err = %v, want ErrNetwork", err)
+		}
+		r.rr.Done()
+	})
+	t.Run("OC-51_a_tracked_screenshot_dir_is_an_error", func(t *testing.T) {
+		srv := imageServer(t)
+		r := newShotSetup(t, srv, shotsBody(srv, "/good.png"))
+		r.onAdd = func() {
+			if err := os.MkdirAll(filepath.Join(r.wt, shotDir), 0o755); err != nil {
+				t.Errorf("mkdir: %v", err)
+			}
+		}
+		r.script()
+		if _, err := r.review(); !errors.Is(err, review.ErrEvidence) {
+			t.Fatalf("err = %v, want ErrEvidence", err)
+		}
+		r.rr.Done()
+		if st := r.f.posted(); len(st) != 0 {
+			t.Errorf("statuses = %+v, want none", st)
+		}
+	})
 }
