@@ -22,18 +22,20 @@ func symlink(t *testing.T, target, link string) {
 	}
 }
 
+const wtLink = "/w/a/node_modules"
+
 func TestLinkEscapes(t *testing.T) {
 	tests := []struct {
 		name, link, target string
 		want               bool
 	}{
-		{"SP-33_an_absolute_target_outside_escapes", "/w/a/node_modules", "/srv/main/node_modules", true},
-		{"SP-33_a_relative_target_above_the_tree_escapes", "/w/a/node_modules", "../../main/node_modules", true},
-		{"SP-33_a_home_target_escapes", "/w/a/node_modules", "~/cache/node_modules", true},
-		{"SP-33_a_variable_target_escapes", "/w/a/node_modules", "$CACHE/node_modules", true},
-		{"SP-33_a_target_inside_the_tree_stays", "/w/a/node_modules", "/w/a/packages/x/node_modules", false},
+		{"SP-33_an_absolute_target_outside_escapes", wtLink, "/srv/main/node_modules", true},
+		{"SP-33_a_relative_target_above_the_tree_escapes", wtLink, "../../main/node_modules", true},
+		{"SP-33_a_home_target_escapes", wtLink, "~/cache/node_modules", true},
+		{"SP-33_a_variable_target_escapes", wtLink, "$CACHE/node_modules", true},
+		{"SP-33_a_target_inside_the_tree_stays", wtLink, "/w/a/packages/x/node_modules", false},
 		{"SP-33_a_relative_target_inside_the_tree_stays", "/w/a/app/node_modules", "../node_modules", false},
-		{"SP-33_a_sibling_with_the_same_prefix_escapes", "/w/a/node_modules", "/w/a-old/node_modules", true},
+		{"SP-33_a_sibling_with_the_same_prefix_escapes", wtLink, "/w/a-old/node_modules", true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

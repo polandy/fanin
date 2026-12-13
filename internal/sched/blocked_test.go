@@ -581,18 +581,18 @@ func TestBlockedEnvBrokenRepeated(t *testing.T) {
 			t.Fatalf("first detail = %q, want the plain env_broken pause", first)
 		}
 		r.resumeTask("a1")
+		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
 		run2 := r.run(RunID("a1", 2))
-		r.until(r.runIn(run2.ID, model.RunWorking))
 		again := envBroken
 		again.Text = "  ESLint: Command not found "
 		r.report(run2, again)
 		r.until(r.taskIn("a1", model.TaskPaused))
-		want := PausedDetail + run2.Worker.Agent + ": " + RepeatedEnvDetail + again.Text
+		want := PausedDetail + run2.Worker.Agent + ": " + RepeatedEnvDetail + strings.TrimSpace(again.Text)
 		if got := r.lastDetail("a1"); got != want {
 			t.Errorf("task detail = %q, want %q", got, want)
 		}
 		q := r.stuckQuestion("a1")
-		if !strings.Contains(q.Question, RepeatedEnvDetail) || !strings.Contains(q.Question, "eslint") {
+		if !strings.Contains(q.Question, RepeatedEnvDetail) || !strings.Contains(q.Question, "ESLint") {
 			t.Errorf("question = %q, want the repeated-cause explanation and the cause", q.Question)
 		}
 		if got := labels(q); !slices.Equal(got, []string{owner.StuckResume, owner.StuckCancel}) {
@@ -607,8 +607,8 @@ func TestBlockedEnvBrokenRepeated(t *testing.T) {
 		r.report(run, envBroken)
 		r.until(r.taskIn("a1", model.TaskPaused))
 		r.resumeTask("a1")
+		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
 		run2 := r.run(RunID("a1", 2))
-		r.until(r.runIn(run2.ID, model.RunWorking))
 		other := envBroken
 		other.Text = "go is missing"
 		r.report(run2, other)
