@@ -32,13 +32,19 @@ func runReap(t *testing.T, script []reapStep, call func(*Maker) error, wantErr e
 	r.Done()
 }
 
+func statusCmd(dir string) []string { return []string{gitProgram, "-C", dir, "status", "--porcelain"} }
+
+func unpushedCmd(dir string) []string {
+	return []string{gitProgram, "-C", dir, "rev-list", "--max-count=1", "HEAD", "--not", "--remotes"}
+}
+
 func TestRemove(t *testing.T) {
 	p := config.Project{Name: project, Path: repoPath, Base: baseBranch}
 	const old = "/srv/alpha-old"
 	list := git("worktree", "list", "--porcelain")
 	listed := testutil.Reply{Stdout: listing([2]string{old, branch})}
-	status := []string{gitProgram, "-C", old, "status", "--porcelain"}
-	unpushed := []string{gitProgram, "-C", old, "rev-list", "--max-count=1", "HEAD", "--not", "--remotes"}
+	status := statusCmd(old)
+	unpushed := unpushedCmd(old)
 	remove := git("worktree", "remove", old)
 	ok := testutil.Reply{}
 	tests := []struct {
@@ -197,8 +203,8 @@ func TestRemoveLeftover(t *testing.T) {
 	})
 	t.Run("SW-17_a_directory_git_could_not_delete_is_deleted_after_it_unregistered", func(t *testing.T) {
 		_, dir := leftoverDir(t)
-		status := []string{gitProgram, "-C", dir, "status", "--porcelain"}
-		unpushed := []string{gitProgram, "-C", dir, "rev-list", "--max-count=1", "HEAD", "--not", "--remotes"}
+		status := statusCmd(dir)
+		unpushed := unpushedCmd(dir)
 		runReap(t, []reapStep{{list, testutil.Reply{Stdout: listing([2]string{dir, branch})}}, {status, ok}, {unpushed, ok},
 			{git("worktree", "remove", dir), testutil.Reply{ExitCode: 255, Stderr: "failed to delete: Permission denied"}},
 			{list, testutil.Reply{Stdout: listing()}}},
@@ -209,8 +215,8 @@ func TestRemoveLeftover(t *testing.T) {
 	})
 	t.Run("SW-17_a_refused_remove_that_stays_registered_is_the_git_error", func(t *testing.T) {
 		_, dir := leftoverDir(t)
-		status := []string{gitProgram, "-C", dir, "status", "--porcelain"}
-		unpushed := []string{gitProgram, "-C", dir, "rev-list", "--max-count=1", "HEAD", "--not", "--remotes"}
+		status := statusCmd(dir)
+		unpushed := unpushedCmd(dir)
 		listed := testutil.Reply{Stdout: listing([2]string{dir, branch})}
 		runReap(t, []reapStep{{list, listed}, {status, ok}, {unpushed, ok},
 			{git("worktree", "remove", dir), testutil.Reply{ExitCode: 128, Stderr: "locked"}}, {list, listed}},
