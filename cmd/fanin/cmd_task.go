@@ -43,17 +43,17 @@ const (
 
 func init() {
 	register(Command{
-		Name: "task",
+		Name: cmdTask,
 		Summary: "queue, list, cancel, supersede, resume, release and prioritize tasks: " +
-			"task add|list|events|import|edit|cancel|supersede|resume|release|priority|move|expedite|promote|drop|scope|milestone (--project, --task, --analyze or --plan, --reason, --state, --limit)",
+			"task add|list|events|import|edit|cancel|supersede|resume|release|priority|move|batch|expedite|promote|drop|scope|milestone (--project, --task, --analyze or --plan, --reason, --state, --limit)",
 		Run: runTask,
 	})
 }
 
 func runTask(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	if len(args) == 0 {
-		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s", taskAdd, taskList,
-			taskEvents, taskImport, taskEdit, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskMove, taskExpedite, taskPromote,
+		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s", taskAdd, taskList,
+			taskEvents, taskImport, taskEdit, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskMove, taskBatch, taskExpedite, taskPromote,
 			taskDrop, taskScope, taskMilestone)
 	}
 	switch args[0] {
@@ -80,6 +80,8 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 		return runTaskPriority(ctx, g, out, args[1:])
 	case taskMove:
 		return runTaskMove(ctx, g, out, args[1:])
+	case taskBatch:
+		return runTaskBatch(ctx, g, out, args[1:])
 	case taskExpedite:
 		return runTaskExpedite(ctx, g, out, args[1:])
 	case taskPromote:
@@ -92,8 +94,8 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 	case taskDrop:
 		return runTaskReason(ctx, g, out, args[1:], taskDrop, "why the idea is dropped", (*client.Client).DropTask)
 	}
-	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s or %s", args[0],
-		taskAdd, taskList, taskImport, taskEdit, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskMove,
+	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s or %s", args[0],
+		taskAdd, taskList, taskImport, taskEdit, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskMove, taskBatch,
 		taskExpedite, taskPromote, taskDrop, taskScope, taskMilestone)
 }
 
@@ -221,19 +223,6 @@ func taskFlags(name string) (*flag.FlagSet, *string) {
 	fs.SetOutput(io.Discard)
 	return fs, fs.String("project", "", "project name")
 }
-
-func parseTaskFlags(fs *flag.FlagSet, args []string) error {
-	if err := fs.Parse(args); err != nil {
-		return cli.Usagef("%v", err)
-	}
-	return nil
-}
-
-// listFlag collects a repeatable flag.
-type listFlag []string
-
-func (a *listFlag) String() string     { return strings.Join(*a, ",") }
-func (a *listFlag) Set(v string) error { *a = append(*a, v); return nil }
 
 func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	fs, project := taskFlags(taskAdd)
