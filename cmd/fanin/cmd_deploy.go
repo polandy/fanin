@@ -122,7 +122,6 @@ func notRestartSafe(snap wire.Snapshot) []string {
 	return deploy.Texts(deploy.Blockers(phases(snap)))
 }
 
-
 // limitLines renders one line per forge account that waits out a rate limit.
 func limitLines(limits []wire.ForgeLimit) []string {
 	var out []string
