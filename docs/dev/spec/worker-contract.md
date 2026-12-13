@@ -69,6 +69,10 @@ herdr starts therefore never inherits the owner token or a forge token from fani
   `result_reported`, so the scheduler does not take it as the run's report (SCENARIOS WD-10). The
   [reconciliation pass](sched.md#reconciliation-wd-8) decides on it. A wrong token, and a run that failed, was
   canceled or succeeded, stay refused; progress, usage and hooks of an ended run stay refused too.
+- A different report of a `reported` run is kept as `late_result` too (WD-15), its PR as the event's `pr` attr,
+  and the run's result stands. It is never dropped: when the run is sent back to work (a scope widening, SC-19) a
+  late `done_pr` becomes its result, and the [reconciliation pass](sched.md#reconciliation-wd-8) adopts it or
+  asks the owner once when nothing else moves the task (SC-20).
 - A report is normalised (kind as a trimmed lower-case word, text fields cut to one line, the PR as its number) and
   compared with the run's last recorded result. While the result is held (the run is `reported` or its task is
   `gating`) or the run is timed out or handed over, an identical report is 200 `{"status":"unchanged"}`: no event,

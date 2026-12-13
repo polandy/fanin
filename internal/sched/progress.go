@@ -30,6 +30,8 @@ const (
 	ReconcileLateAdopted    = "late result adopted: "
 	ReconcileLateSuperseded = "late result superseded by a newer result, dropped: "
 	ReconcileLateKept       = "late result kept, not adopted: "
+	// ReconcileLateAsked leads the reason of a reported run's late result fanind cannot adopt; the owner decides.
+	ReconcileLateAsked = "late result of a reported run, owner asked: "
 	// ReconcileStaleTimer leads the reason of a disarmed timer; the timer's kind follows.
 	ReconcileStaleTimer = "timer no longer needed: disarmed "
 )
@@ -255,6 +257,9 @@ func (s *Scheduler) gapsOf(t model.Task, runs []model.Run, timers []store.Timer,
 func (s *Scheduler) reconcileGaps(ctx context.Context, p config.Project, t model.Task, runs []model.Run,
 	timers []store.Timer, asked, leased bool) error {
 	if err := s.adoptLate(ctx, p, t, runs); err != nil {
+		return err
+	}
+	if err := s.adoptReportedLate(ctx, p, t, runs, asked); err != nil {
 		return err
 	}
 	g := s.gapsOf(t, runs, timers, asked, leased)

@@ -213,44 +213,35 @@ func (s *Scheduler) scopeQuestionOpen(ctx context.Context, run model.Run) (bool,
 	}), nil
 }
 
-// scopeAnswered goes on after an owner's answer to fanind's scope question on a reported run: leave as is gates
-// the PR with fanin/scope red, a widening of a blocked run nudges it on (SCENARIOS SC-6).
+// scopeAnswered goes on once the owner's answer to the run's scope question is the last one the run waited for:
+// leave as is gates the PR with fanin/scope red, a widening of a blocked run sends it back to work, adopting a
+// done_pr it reported meanwhile (SCENARIOS SC-6, SC-19).
 func (s *Scheduler) scopeAnswered(ctx context.Context, p config.Project, ev model.Event) error {
 	if ev.RunID == "" {
-		return nil
-	}
-	qs, err := s.d.Store.TaskQuestions(ctx, ev.TaskID)
-	if err != nil {
-		return fmt.Errorf("sched: read the questions of %s: %w", ev.TaskID, err)
-	}
-	var q *model.OwnerQuestion
-	for i := len(qs) - 1; i >= 0; i-- {
-		if qs[i].Answer != "" && qs[i].RunID == ev.RunID {
-			q = &qs[i]
-			break
-		}
-	}
-	if q == nil || q.Kind != model.QuestionScope {
-		return nil
-	}
-	if q.AnsweredBy != model.AnsweredByOwner && (q.AnsweredBy != model.AnsweredByFanin || q.Answer != model.ScopeWiden) {
 		return nil
 	}
 	task, err := s.d.Store.Task(ctx, ev.TaskID)
 	if err != nil {
 		return fmt.Errorf("sched: read task %s: %w", ev.TaskID, err)
 	}
-	run, err := s.d.Store.Run(ctx, q.RunID)
-	if err != nil {
-		return fmt.Errorf("sched: read run %s: %w", q.RunID, err)
-	}
-	if task.State != model.TaskRunning || run.State != model.RunReported || run.Result == nil {
+	if task.State != model.TaskRunning {
 		return nil
+	}
+	run, err := s.d.Store.Run(ctx, ev.RunID)
+	if err != nil {
+		return fmt.Errorf("sched: read run %s: %w", ev.RunID, err)
+	}
+	if run.State != model.RunReported || run.Result == nil {
+		return nil
+	}
+	q, ok, err := s.pendingScopeAnswer(ctx, run)
+	if err != nil || !ok {
+		return err
 	}
 	widen := q.Answer == model.ScopeWiden
 	switch {
 	case run.Result.Kind == model.ResultBlocked && widen:
-		return s.nudgeOn(ctx, p, run, prompt.NudgeScopeWidened, strings.Join(q.WidenPaths, ", "))
+		return s.resumeWidened(ctx, p, run, q)
 	case run.Result.Kind == model.ResultBlocked:
 		return s.blockAnalysis(ctx, p, run, run.Result.Text)
 	case run.Result.Kind == model.ResultDonePR && !widen:
