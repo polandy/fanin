@@ -98,6 +98,8 @@ type Vars struct {
 	Lint string
 	// Instructions, when set, are the project's standing rules, appended after the template (WI-5).
 	Instructions string
+	// Lessons, when set, is appended as it is: the project's hot lessons (SCENARIOS QL-28).
+	Lessons string
 	// Handover, when set, is appended as it is: a follow-up run's handover document (Handover.Markdown).
 	Handover string
 	// Mirror, when set, is the project's quality.mirror for {{MIRROR}}: the worker prompt names it instead of guessing the CI mirror (QL-4).
@@ -187,6 +189,9 @@ func expand(fsys fs.FS, name Name, p string, v Vars) (string, error) {
 	}
 	if v.Lint != "" {
 		out += "\n" + LintHeading + "\n" + fenced(v.Lint) + LintInstruction + "\n"
+	}
+	if v.Lessons != "" {
+		out += "\n" + strings.TrimRight(v.Lessons, "\n") + "\n"
 	}
 	if v.Handover != "" {
 		out += "\n" + strings.TrimRight(v.Handover, "\n") + "\n"
