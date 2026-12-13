@@ -284,6 +284,31 @@
   {
     "annotations": {
       "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Reserve a series number"
+    },
+    "description": "Reserve the next number of a numbered series (a migration, an ADR) for this task. Use it whenever you add a file of a series the prompt lists, never derive the number from your checkout: fanind hands each task its own number, so parallel PRs never take the same one. Call it once per file.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "series": {
+          "description": "the series pattern as the prompt lists it, or a path of a file of that series",
+          "type": "string"
+        }
+      },
+      "required": [
+        "series"
+      ],
+      "type": "object"
+    },
+    "name": "fanin_reserve",
+    "title": "Reserve a series number"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
       "idempotentHint": true,
       "openWorldHint": false,
       "readOnlyHint": false,
