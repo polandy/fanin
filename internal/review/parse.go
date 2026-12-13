@@ -315,6 +315,10 @@ func checkFinding(f model.Finding) error {
 		return fmt.Errorf("layer %q, want one of %v", f.Layer, model.AllLayers)
 	case !slices.Contains(model.AllSeverities, f.Severity):
 		return fmt.Errorf("severity %q, want one of %v", f.Severity, model.AllSeverities)
+	case strings.ContainsAny(f.Lesson, "\r\n"):
+		return fmt.Errorf("a lesson of more than one line")
+	case len(f.Lesson) > model.LessonTextMax:
+		return fmt.Errorf("a lesson of %d bytes, want at most %d", len(f.Lesson), model.LessonTextMax)
 	}
 	return nil
 }

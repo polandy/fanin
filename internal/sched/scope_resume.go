@@ -1,0 +1,146 @@
+package sched
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
+	"github.com/polandy/fanin/internal/store"
+)
+
+// ResumeAdoptDetail is the run_state detail of a reported run sent back to work to take its late done_pr.
+const ResumeAdoptDetail = "late done_pr adopted"
+
+// lateReport is a result a reported run sent after its report: its kind, its PR and the seq of its late_result.
+type lateReport struct {
+	kind model.ResultKind
+	pr   int
+	seq  int64
+}
+
+// lateOfReport is the newest late_result of run newer than its last result_reported; a zero kind is none.
+func (s *Scheduler) lateOfReport(ctx context.Context, run model.Run) (lateReport, error) {
+	evs, err := s.d.Store.Events(ctx, run.TaskID)
+	if err != nil {
+		return lateReport{}, fmt.Errorf("sched: read the events of %s: %w", run.TaskID, err)
+	}
+	var late lateReport
+	for _, ev := range evs {
+		switch {
+		case ev.RunID != run.ID:
+		case ev.Type == model.EventResultReported:
+			late = lateReport{}
+		case ev.Type == model.EventLateResult:
+			late = lateReport{kind: model.ResultKind(ev.Detail), seq: ev.Seq}
+			if v, ok := ev.Attrs[model.AttrPR]; ok {
+				if late.pr, err = strconv.Atoi(v); err != nil {
+					return lateReport{}, fmt.Errorf("sched: pr attr %q of late_result %d of run %s: %w", v, ev.Seq, run.ID, err)
+				}
+			}
+		}
+	}
+	return late, nil
+}
+
+// adoptReported sends reported run id back to work and stores its late done_pr for PR pr as its result, so the
+// result drives the task as any report does.
+func adoptReported(ctx context.Context, tx *store.Tx, id model.RunID, pr int) error {
+	if err := tx.SetRunState(ctx, id, model.RunWorking, ResumeAdoptDetail); err != nil {
+		return err
+	}
+	return tx.SetRunResult(ctx, id, model.Result{Kind: model.ResultDonePR, PR: pr})
+}
+
+// adoptReportedLate is the safety net for a running task whose live run is reported, no question is open and a
+// late result came after the report: a done_pr is adopted, anything else asks the owner once (SCENARIOS SC-20).
+func (s *Scheduler) adoptReportedLate(ctx context.Context, p config.Project, t model.Task, runs []model.Run,
+	asked bool) error {
+	if asked || t.State != model.TaskRunning || len(runs) == 0 {
+		return nil
+	}
+	run := runs[len(runs)-1]
+	if run.State != model.RunReported {
+		return nil
+	}
+	late, err := s.lateOfReport(ctx, run)
+	if err != nil || late.kind == "" {
+		return err
+	}
+	evs, err := s.d.Store.Events(ctx, t.ID)
+	if err != nil {
+		return fmt.Errorf("sched: read the events of %s: %w", t.ID, err)
+	}
+	for _, ev := range evs {
+		if ev.Type == model.EventReconciled && ev.RunID == run.ID && ev.Seq > late.seq && isLateReason(ev.Detail) {
+			return nil
+		}
+	}
+	what := fmt.Sprintf("%s (%s)", run.ID, late.kind)
+	if late.kind == model.ResultDonePR && late.pr > 0 {
+		return s.recordReconciled(ctx, p, t.ID, run.ID, ReconcileLateAdopted+what, func(ctx context.Context, tx *store.Tx) error {
+			return adoptReported(ctx, tx, run.ID, late.pr)
+		})
+	}
+	if err := s.askOwner(ctx, p, run, ReconcileLateAsked+what); err != nil {
+		return err
+	}
+	return s.recordReconciled(ctx, p, t.ID, run.ID, ReconcileLateAsked+what, nil)
+}
+
+// pendingScopeAnswer is the run's newest answered scope question when its answer came after the run's last report,
+// so no step acted on it yet; a leave as is counts only from the owner (SCENARIOS SC-19).
+func (s *Scheduler) pendingScopeAnswer(ctx context.Context, run model.Run) (model.OwnerQuestion, bool, error) {
+	qs, err := s.d.Store.TaskQuestions(ctx, run.TaskID)
+	if err != nil {
+		return model.OwnerQuestion{}, false, fmt.Errorf("sched: read the questions of %s: %w", run.TaskID, err)
+	}
+	var q *model.OwnerQuestion
+	for i := len(qs) - 1; i >= 0; i-- {
+		if qs[i].RunID == run.ID && qs[i].Kind == model.QuestionScope && qs[i].Answer != "" {
+			q = &qs[i]
+			break
+		}
+	}
+	if q == nil || q.AnsweredBy != model.AnsweredByOwner && (q.AnsweredBy != model.AnsweredByFanin || q.Answer != model.ScopeWiden) {
+		return model.OwnerQuestion{}, false, nil
+	}
+	evs, err := s.d.Store.Events(ctx, run.TaskID)
+	if err != nil {
+		return model.OwnerQuestion{}, false, fmt.Errorf("sched: read the events of %s: %w", run.TaskID, err)
+	}
+	var answered, reported int64
+	for _, ev := range evs {
+		switch {
+		case ev.RunID != run.ID:
+		case ev.Type == model.EventQuestionAnswered && strings.HasSuffix(ev.Detail, ": "+q.Answer):
+			answered = ev.Seq
+		case ev.Type == model.EventResultReported:
+			reported = ev.Seq
+		}
+	}
+	return *q, answered > reported, nil
+}
+
+// resumeWidened sends a blocked run whose scope was widened back to work: a done_pr it reported while the run still
+// waited becomes its result, else the worker is nudged on (SCENARIOS SC-19).
+func (s *Scheduler) resumeWidened(ctx context.Context, p config.Project, run model.Run, q model.OwnerQuestion) error {
+	late, err := s.lateOfReport(ctx, run)
+	if err != nil {
+		return err
+	}
+	if late.kind != model.ResultDonePR || late.pr == 0 {
+		return s.nudgeOn(ctx, p, run, prompt.NudgeScopeWidened, strings.Join(q.WidenPaths, ", "))
+	}
+	if err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		return adoptReported(ctx, tx, run.ID, late.pr)
+	}); err != nil {
+		return fmt.Errorf("sched: adopt the done_pr #%d of run %s: %w", late.pr, run.ID, err)
+	}
+	s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, "sched: done_pr reported while the scope question was open adopted",
+		"pr", late.pr)
+	return nil
+}

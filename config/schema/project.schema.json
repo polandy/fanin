@@ -214,7 +214,9 @@
         "guard_paths": {"description": "globs of files whose loosening needs the owner's go: lint config, Makefile, quality/**, exception lists, workflows", "type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
         "promote_after": {"description": "a finding seen this many times is promoted one rung down the ladder", "type": "integer", "minimum": 1, "default": 2},
         "nightly": {"description": "nightly checks the project's CI runs", "type": "array", "uniqueItems": true, "items": {"enum": ["mutation", "bombadil", "formal"]}},
-        "auto_task_limit": {"description": "most tasks fanin opens by itself from quality findings at once", "type": "integer", "minimum": 1, "default": 3}
+        "auto_task_limit": {"description": "most tasks fanin opens by itself from quality findings at once", "type": "integer", "minimum": 1, "default": 3},
+        "lesson_decay_weeks": {"description": "weeks without a hit after which a lesson moves to the cold archive", "type": "integer", "minimum": 1, "default": 8},
+        "lesson_budget_bytes": {"description": "most bytes of the lessons block injected into a worker prompt; lessons past it move to the archive", "type": "integer", "minimum": 256, "maximum": 16384, "default": 2048}
       }
     },
     "milestones": {

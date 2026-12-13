@@ -35,4 +35,6 @@ type Finding struct {
 	Layer    Layer    `json:"layer"`
 	Path     string   `json:"path"`
 	Severity Severity `json:"severity"`
+	// Lesson is an optional one-line rule a later worker should follow (SCENARIOS QL-31).
+	Lesson string `json:"lesson,omitempty"`
 }
