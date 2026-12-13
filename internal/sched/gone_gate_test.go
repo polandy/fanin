@@ -15,7 +15,7 @@ func TestRedGateNudgeToGoneTerminal(t *testing.T) {
 	t.Run("GH-75_a_gone_terminal_starts_a_fresh_run_with_the_fix_prompt_and_asks_nothing", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), redPR())
 		r.withOwner()
-		r.rt.promptErrs = map[string]error{"a1-1": fmt.Errorf("%w: %w: gone", runtime.ErrPromptRefused, runtime.ErrTerminalGone)}
+		r.rt.promptErrs = map[string]error{AgentName("a1", 1): fmt.Errorf("%w: %w: gone", runtime.ErrPromptRefused, runtime.ErrTerminalGone)}
 		r.start()
 		run := r.startPR("a1", "")
 		r.report(run, donePR)
@@ -35,7 +35,7 @@ func TestRedGateNudgeToGoneTerminal(t *testing.T) {
 
 	t.Run("GH-75_a_live_terminal_that_does_not_answer_is_no_gone_terminal_and_fails_the_task", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), redPR())
-		r.rt.promptErrs = map[string]error{"a1-1": fmt.Errorf("%w: terminal busy", runtime.ErrUnreachable)}
+		r.rt.promptErrs = map[string]error{AgentName("a1", 1): fmt.Errorf("%w: terminal busy", runtime.ErrUnreachable)}
 		r.start()
 		run := r.startPR("a1", "")
 		r.report(run, donePR)
@@ -55,7 +55,7 @@ func TestRedGateNudgeToGoneTerminal(t *testing.T) {
 		r := prRig(t, cfg, redPR())
 		r.withOwner()
 		gone := fmt.Errorf("%w: %w: gone", runtime.ErrPromptRefused, runtime.ErrTerminalGone)
-		r.rt.promptErrs = map[string]error{"a1-1": gone, "a1-2": gone}
+		r.rt.promptErrs = map[string]error{AgentName("a1", 1): gone, AgentName("a1", 2): gone}
 		r.start()
 		run := r.startPR("a1", "")
 		r.report(run, donePR)
