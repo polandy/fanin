@@ -659,3 +659,12 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   red with no failed run at all or an unreadable answer.
 - Source: owner task fanin-843 (fanin-842 queued without the log of run 48552072955). Test:
   `internal/sched/base_watch_test.go`, `internal/forge/github/workflows_test.go`. Mark: NEW.
+
+**GH-75**
+- Given: a red-gate nudge (fix, review, conflict, hygiene) whose worker terminal no longer exists (hc `not_found`,
+  `ErrTerminalGone`), against a live terminal that merely does not answer (`ErrUnreachable`).
+- Then: a gone terminal hands the task over at once to a fresh run on the same branch and PR (rollover `lost`), and
+  the undelivered nudge text is the first instruction in its handover; no owner question is asked. At most one fresh
+  run starts per nudge; when none can start (`max_runs_per_task`) or the hand-over fails, the task goes to the owner
+  as before. A terminal that does not answer fails the run and follows AW-50.
+- Source: owner task fanin-921. Test: `internal/sched/gone_gate_test.go`. Mark: NEW.

@@ -67,3 +67,21 @@ func (s *Scheduler) nudgeFailed(ctx context.Context, p config.Project, run model
 	}
 	s.unwatch(run.ID)
 }
+
+// nudgeGone continues a task whose worker terminal is gone in a fresh run on the same branch and PR; the run's
+// first instruction is the nudge text that could not be delivered (GH-75). It reports whether it took the failure.
+func (s *Scheduler) nudgeGone(ctx context.Context, p config.Project, run model.Run, cause error, text string) bool {
+	log := s.logFor(p.Name, run.TaskID, run.ID)
+	log.WarnContext(ctx, "sched: terminal gone, continuing in a fresh run", "agent", run.Worker.Agent, "err", cause)
+	reason := fmt.Sprintf("%s%s failed: %v", NudgeFailedDetail, run.Worker.Agent, cause)
+	note := GoneFirstInstruction + text
+	err := s.handOverWith(ctx, p, run, reason, model.RolloverLost, model.TaskNeedsOwner, handOpts{notes: []string{note}})
+	if err != nil {
+		log.ErrorContext(ctx, "sched: cannot continue in a fresh run", "err", err)
+		return false
+	}
+	return true
+}
+
+// GoneFirstInstruction leads the handover note that carries the undelivered nudge into the fresh run.
+const GoneFirstInstruction = "Your first instruction, which the previous worker never received: "

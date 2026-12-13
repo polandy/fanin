@@ -93,6 +93,16 @@ func TestPrompt(t *testing.T) {
 		}
 		f.runner.Done()
 	})
+	t.Run("HC-25_not_found_on_the_read_after_the_send_is_gone", func(t *testing.T) {
+		f := newFixture(t)
+		f.runner.Expect(readArgv(hc.InputLines), idleRead())
+		f.runner.Expect(sendArgv, testutil.Reply{Stdout: sentReply})
+		f.runner.Expect(readArgv(hc.InputLines), hcErr("not_found", 3))
+		if err := f.rt.Prompt(ctx, want, prompt); !errors.Is(err, runtime.ErrTerminalGone) {
+			t.Fatalf("Prompt = %v, want ErrTerminalGone", err)
+		}
+		f.runner.Done()
+	})
 	t.Run("HC-20_refused_again_after_the_read_is_unreachable", func(t *testing.T) {
 		f := newFixture(t)
 		for range 2 {
