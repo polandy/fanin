@@ -618,8 +618,14 @@ A stop drains `fanind` instead of cutting the work it owns:
    wait: on expiry, what is left is cancelled and logged as an `activity_cut` event, and the next start runs it
    again: a cut review runs again on the same head, a cut hook keeps its hold (see the leases above).
 
-`fanin drain` does steps 1 and 2 without stopping: it prints `drained` when nothing is in flight, else
-`draining; in flight:` and one line per activity (`review of task a1 is in flight`). `fanind` stays in drain until
+`fanin drain` drains without stopping, and keeps what a restart cannot leave half-done going: gate reads and the
+merge of a PR whose gate is green go on (a gate read is read-only, a merge is one forge call). It starts no worker
+run, nudges no worker into a fix round for a red gate (that round starts once the drain ends) and starts no review,
+verify run, pre-go check, picker, plan, triage or PR hygiene. It prints `Draining: no new runs. Gates and merges
+continue.`, then `drained` when nothing it waits for is in flight, else `waiting for:` and one line per activity or
+starting run (`review of task a1 is in flight`); after that `gates and merges continue:` lists the gate reads and
+merges in flight and the gating tasks whose gates it still reads. The web UI shows the same notice while fanind
+drains. `fanind` stays in drain until
 it restarts or the drain is ended: `fanin drain --cancel` makes it start new work again (held work resumes at once)
 and prints `drain canceled; new work starts again`; when `fanind` does not drain it prints `not draining; nothing to
 cancel` and exits 0. A stop cannot be canceled. `scripts/deploy-self.sh deploy` runs the cancel itself on any exit after

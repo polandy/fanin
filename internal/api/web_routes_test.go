@@ -179,3 +179,14 @@ func TestVF40EvidencePanelMarkup(t *testing.T) {
 		t.Errorf("taskpage.js does not render the evidence panel and the verify stage")
 	}
 }
+
+// see SCENARIOS DP-7: the web UI's drain notice is the CLI's line, word for word.
+func TestDP7_WebDrainNoticeIsTheCLIs(t *testing.T) {
+	body, err := fs.ReadFile(webFS, "web/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), "'"+DrainNotice+"'") {
+		t.Errorf("web/app.js lacks the drain notice %q", DrainNotice)
+	}
+}
