@@ -7,7 +7,7 @@ COVERAGE_PKGS := $(shell awk '$$1 !~ /^#/ && NF { print $$1 }' $(COVERAGE_FLOORS
 COVERAGE_STABLE_PKGS := internal/sched
 COVERAGE_EXISTING := $(sort $(patsubst %/,%,$(dir $(wildcard $(addsuffix /*.go,$(COVERAGE_PKGS))))))
 
-.PHONY: ci fast ci-static ci-test ci-coverage ci-lint ci-checks check-ratchet build vet test test-shuffle check-test-shards coverage coverage-stable integration fmt-check shell-check script-test union-lists-check check-no-sleeps \
+.PHONY: ci fast ci-static ci-test ci-coverage ci-lint ci-checks check-ratchet build vet test test-shuffle test-crash check-test-shards coverage coverage-stable integration fmt-check shell-check script-test union-lists-check check-no-sleeps \
 	check-file-size docs-check skills-check claude-shared-check private-check private-check-history scenario-check vendor-check lint vuln schema-check workflow-lint api-breaking \
 	ui-unit ci-ui
 
@@ -17,7 +17,7 @@ fast: fmt-check vet lint
 
 # The CI jobs, one signal each; `ci` is their union, lint first.
 ci-lint: fast
-ci-test: build test test-shuffle
+ci-test: build test test-shuffle test-crash
 ci-coverage: coverage
 ci-checks: shell-check workflow-lint script-test union-lists-check ui-unit check-no-sleeps check-test-shards check-file-size docs-check skills-check claude-shared-check vendor-check \
 	check-ratchet vuln schema-check private-check private-check-history scenario-check api-breaking
@@ -70,6 +70,15 @@ test-shuffle:
 	  scripts/check-test-time.sh $(SHUFFLE_TIMEOUT) $(TEST_TIME_WARN) go test -race -count=1 $(RACE_GCFLAGS) -shuffle=on -timeout=$(SHUFFLE_TIMEOUT)s \
 	    -run "$$(scripts/test-shards.sh regex $$pkg $(SHUFFLE_SHARDS) $$i)" $$pkg || exit 1; \
 	done; done
+
+# RP-12 at full size: TestCrashOrder replays every write index without -race or cover, part k of CRASH_PARTS per go test.
+CRASH_PARTS ?= 4
+test-crash:
+	@for k in $$(seq 0 $$(($(CRASH_PARTS) - 1))); do \
+	  echo "crash replay part $$((k + 1))/$(CRASH_PARTS)"; \
+	  scripts/check-test-time.sh $(SHUFFLE_TIMEOUT) $(TEST_TIME_WARN) go test -count=1 -timeout=$(SHUFFLE_TIMEOUT)s \
+	    -run '^TestCrashOrder$$' ./internal/sched -sched.part=$$k/$(CRASH_PARTS) || exit 1; \
+	done
 
 # Every test of each sharded package runs in exactly one shard.
 check-test-shards:

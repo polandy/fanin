@@ -116,6 +116,7 @@ func readyStepRig(t *testing.T) (*mergeRig, func() model.Run) {
 
 // see SCENARIOS WD-8
 func TestStepFaultSweep(t *testing.T) {
+	parallel(t)
 	const newHead = "head9"
 	for i, c := range []struct {
 		name string
