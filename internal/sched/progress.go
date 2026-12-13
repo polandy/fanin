@@ -2,11 +2,13 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -261,7 +263,22 @@ func (s *Scheduler) reconcileTask(ctx context.Context, p config.Project, t model
 	} else if err != nil {
 		delete(s.repairs, t.ID)
 	}
+	if errors.Is(err, errRepairRefused) {
+		s.logFor(p.Name, t.ID, "").InfoContext(ctx, RepairRefusedLog)
+		return nil
+	}
 	return err
+}
+
+// RepairRefusedLog is logged when a repair's lease is refused; the next pass tries again (SCENARIOS RP-43).
+const RepairRefusedLog = "sched: reconcile repair refused its lease, tried again next pass"
+
+// errRepairRefused ends the repairs of one task whose lease was refused; the pass goes on with the next task.
+var errRepairRefused = errors.New("sched: reconcile repair lease refused")
+
+// leaseRefused reports whether err is a lease the drain or the store refused, not a failure.
+func leaseRefused(err error) bool {
+	return errors.Is(err, drain.ErrDraining) || errors.Is(err, store.ErrLeaseHeld)
 }
 
 // reconcileGaps repairs the gaps of one task; a failed step leaves the repair counts as they were.
@@ -303,11 +320,13 @@ func (s *Scheduler) reconcileGaps(ctx context.Context, p config.Project, t model
 			return err
 		}
 		if run, pr, ok := gatedPR(runs); ok {
-			err := s.recordReconciled(ctx, p, t.ID, run.ID, ReconcileNoGate, nil)
-			if err != nil {
+			if err := s.gateTurn(ctx, p, run, pr); err != nil {
+				if leaseRefused(err) {
+					return errRepairRefused
+				}
 				return err
 			}
-			return s.gateTurn(ctx, p, run, pr)
+			return s.recordReconciled(ctx, p, t.ID, run.ID, ReconcileNoGate, nil)
 		}
 		due := s.d.Clock.Now()
 		return s.recordReconciled(ctx, p, t.ID, g.run.ID, ReconcileNoGate, func(ctx context.Context, tx *store.Tx) error {
