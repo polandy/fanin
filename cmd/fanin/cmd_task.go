@@ -218,6 +218,12 @@ func runTaskRelease(ctx context.Context, g Globals, out cli.Output, args []strin
 	return nil
 }
 
+func taskFlags(name string) (*flag.FlagSet, *string) {
+	fs := flag.NewFlagSet("task "+name, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	return fs, fs.String("project", "", "project name")
+}
+
 func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	fs, project := taskFlags(taskAdd)
 	var after listFlag

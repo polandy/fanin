@@ -2,19 +2,12 @@ package main
 
 import (
 	"flag"
-	"io"
 	"strings"
 
 	"github.com/polandy/fanin/internal/cli"
 )
 
-// taskFlags is the flag set of a task action with its --project flag.
-func taskFlags(name string) (*flag.FlagSet, *string) {
-	fs := flag.NewFlagSet("task "+name, flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	return fs, fs.String("project", "", "project name")
-}
-
+// parseTaskFlags parses the flags of a task action; an error is a usage error.
 func parseTaskFlags(fs *flag.FlagSet, args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return cli.Usagef("%v", err)
