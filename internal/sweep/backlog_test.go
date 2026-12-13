@@ -78,6 +78,6 @@ func TestBacklogLeftovers(t *testing.T) {
 			Pushed: PushedUnknown},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("SW-12 entries (-want +got):\n%s", diff)
+		t.Errorf("SW-17 entries (-want +got):\n%s", diff)
 	}
 }

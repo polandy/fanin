@@ -29,7 +29,7 @@ func sweepHarness(t *testing.T, names ...string) (*harness, string) {
 }
 
 func TestSweepWorktreeDir(t *testing.T) {
-	t.Run("SW-13_a_dirty_or_unpushed_directory_stays_and_is_reported", func(t *testing.T) {
+	t.Run("SW-18_a_dirty_or_unpushed_directory_stays_and_is_reported", func(t *testing.T) {
 		h, dir := sweepHarness(t, "alpha-a5-dirty", "alpha-a6-unpushed")
 		h.addTask(model.Task{ID: "a5", State: model.TaskDone})
 		h.addTask(model.Task{ID: "a6", State: model.TaskCanceled})
@@ -49,7 +49,7 @@ func TestSweepWorktreeDir(t *testing.T) {
 		}
 	})
 
-	t.Run("SW-13_an_undeletable_directory_is_reported", func(t *testing.T) {
+	t.Run("SW-18_an_undeletable_directory_is_reported", func(t *testing.T) {
 		h, dir := sweepHarness(t, "alpha-a5-root")
 		h.addTask(model.Task{ID: "a5", State: model.TaskDone})
 		h.wt.keepPath(filepath.Join(dir, "alpha-a5-root"), fmt.Errorf("%w: delete failed", worktree.ErrLeftover))
@@ -60,7 +60,7 @@ func TestSweepWorktreeDir(t *testing.T) {
 		}
 	})
 
-	t.Run("SW-13_the_sweep_removes_a_finished_and_an_unowned_directory_and_keeps_the_rest", func(t *testing.T) {
+	t.Run("SW-18_the_sweep_removes_a_finished_and_an_unowned_directory_and_keeps_the_rest", func(t *testing.T) {
 		h, dir := sweepHarness(t, "alpha-a5-done", "alpha-a6-open", "alpha-a7-failed", "alpha-a9-nobody", "beta-a1-x",
 			"alpha")
 		h.addTask(model.Task{ID: "a5", State: model.TaskDone})
@@ -80,7 +80,7 @@ func TestSweepWorktreeDir(t *testing.T) {
 		}
 	})
 
-	t.Run("SW-13_a_project_without_worktree_dir_is_not_swept", func(t *testing.T) {
+	t.Run("SW-18_a_project_without_worktree_dir_is_not_swept", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.addTask(model.Task{ID: "a5", State: model.TaskDone})
 		h.start()

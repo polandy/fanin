@@ -222,7 +222,7 @@ func (s *Scheduler) remove(ctx context.Context, p config.Project, r model.Resour
 	return fmt.Errorf("%w: resource %d has kind %q", ErrBadLocator, r.ID, r.Kind)
 }
 
-// reapFailed keeps r open with the failure; a dirty worktree or an undeletable leftover is reported once as resource_kept (SCENARIOS SW-8, SW-9, SW-12).
+// reapFailed keeps r open with the failure; a dirty worktree or an undeletable leftover is reported once as resource_kept (SCENARIOS SW-8, SW-9, SW-17).
 func (s *Scheduler) reapFailed(ctx context.Context, p config.Project, r model.Resource, cause error) {
 	log := s.logFor(p.Name, r.TaskID, r.RunID)
 	msg := cause.Error()

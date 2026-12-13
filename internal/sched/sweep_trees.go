@@ -14,7 +14,7 @@ import (
 )
 
 // sweepTrees removes every directory of a project's worktree_dir that no open task owns, on each reconcile pass, so
-// the first pass after a start and the pass after a task ends both clean up (SCENARIOS SW-13).
+// the first pass after a start and the pass after a task ends both clean up (SCENARIOS SW-18).
 func (s *Scheduler) sweepTrees(ctx context.Context) {
 	if s.d.Worktrees == nil {
 		return

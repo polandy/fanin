@@ -14,7 +14,7 @@ import (
 
 // Remove removes the worktree at path for the reaper and checks the directory is gone: one git no longer lists has
 // its leftover directory deleted, one that cannot be deleted is ErrLeftover, a dirty one ErrDirty, one with commits no
-// remote-tracking branch has ErrUnpushed; each refusal leaves it as it was (SCENARIOS SW-6, SW-9, SW-12).
+// remote-tracking branch has ErrUnpushed; each refusal leaves it as it was (SCENARIOS SW-6, SW-9, SW-17).
 func (m *Maker) Remove(ctx context.Context, p config.Project, path string) error {
 	lock := m.lock(p.Path)
 	lock.Lock()

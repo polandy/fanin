@@ -165,7 +165,7 @@ func TestRemoveLeftover(t *testing.T) {
 	list := git("worktree", "list", "--porcelain")
 	prune := git("worktree", "prune")
 	ok := testutil.Reply{}
-	t.Run("SW-12_an_undeletable_leftover_is_an_error_naming_the_path", func(t *testing.T) {
+	t.Run("SW-17_an_undeletable_leftover_is_an_error_naming_the_path", func(t *testing.T) {
 		parent, dir := leftoverDir(t)
 		lockParent(t, parent)
 		r := testutil.NewRecordingRunner(t)
@@ -176,7 +176,7 @@ func TestRemoveLeftover(t *testing.T) {
 		}
 		r.Done()
 	})
-	t.Run("SW-12_an_undeletable_review_leftover_is_an_error", func(t *testing.T) {
+	t.Run("SW-17_an_undeletable_review_leftover_is_an_error", func(t *testing.T) {
 		parent, dir := leftoverDir(t)
 		lockParent(t, parent)
 		r := testutil.NewRecordingRunner(t)
@@ -187,7 +187,7 @@ func TestRemoveLeftover(t *testing.T) {
 		}
 		r.Done()
 	})
-	t.Run("SW-12_an_unlisted_leftover_is_deleted", func(t *testing.T) {
+	t.Run("SW-17_an_unlisted_leftover_is_deleted", func(t *testing.T) {
 		_, dir := leftoverDir(t)
 		runReap(t, []reapStep{{list, testutil.Reply{Stdout: listing()}}},
 			func(m *Maker) error { return m.Remove(t.Context(), p, dir) }, nil)
@@ -195,7 +195,7 @@ func TestRemoveLeftover(t *testing.T) {
 			t.Errorf("the directory is still there (stat err %v)", err)
 		}
 	})
-	t.Run("SW-12_a_directory_git_could_not_delete_is_deleted_after_it_unregistered", func(t *testing.T) {
+	t.Run("SW-17_a_directory_git_could_not_delete_is_deleted_after_it_unregistered", func(t *testing.T) {
 		_, dir := leftoverDir(t)
 		status := []string{gitProgram, "-C", dir, "status", "--porcelain"}
 		unpushed := []string{gitProgram, "-C", dir, "rev-list", "--max-count=1", "HEAD", "--not", "--remotes"}
@@ -207,7 +207,7 @@ func TestRemoveLeftover(t *testing.T) {
 			t.Errorf("the directory is still there (stat err %v)", err)
 		}
 	})
-	t.Run("SW-12_a_refused_remove_that_stays_registered_is_the_git_error", func(t *testing.T) {
+	t.Run("SW-17_a_refused_remove_that_stays_registered_is_the_git_error", func(t *testing.T) {
 		_, dir := leftoverDir(t)
 		status := []string{gitProgram, "-C", dir, "status", "--porcelain"}
 		unpushed := []string{gitProgram, "-C", dir, "rev-list", "--max-count=1", "HEAD", "--not", "--remotes"}
