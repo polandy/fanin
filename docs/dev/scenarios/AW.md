@@ -526,3 +526,20 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   `cancel`. A worker that reported `blocked` itself never takes this path. The stall auto-resume and AW-50 each
   count only their own `auto_resumed` kind.
 - Source: owner task fanin-864. Test: `internal/sched/stall_resume_test.go`. Mark: NEW.
+
+**AW-61**
+- Given: a live run of a task whose project, shape and model have finished runs in the token ledger.
+- Then:
+  - With fewer than `MinBudgetSamples` (5) finished runs nothing changes: no warning, no event, no metric.
+  - From 5 samples the median of their billable tokens is the run's measured budget (the same median as QD-3). When
+    the run's billable tokens reach 3x the median fanind appends one `token_over_budget` event (`level=3x`, `median`,
+    `tokens`) and counts `fanin_token_over_budget_total{level="3x"}`; at 6x it does the same for `level=6x`. Each level
+    fires once per run, also when a run crosses both levels in one report.
+  - The median is read again at every check, so runs finished since move it; a run already over a level is not warned
+    again.
+  - The newest event of the run shows in the snapshot (`budget.over_budget`, `budget.token_median`) and in `fanin
+    status`.
+  - It is a warning only: `max_tokens_per_run` stays the hard stop (AW-38) and the roll-over, compaction and handover
+    paths are unchanged.
+- Source: owner task fanin-869 (budget per kind and tier from herdr-spec-kit). Test: `internal/sched/measured_budget_test.go`,
+  `internal/model/tokenbudget_test.go`, `internal/metrics/metrics_test.go`. Mark: NEW.

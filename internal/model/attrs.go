@@ -30,6 +30,12 @@ const (
 	AttrSource = "source"
 	// AttrKind is the kind of a nudge or the class of a question.
 	AttrKind = "kind"
+	// AttrBudgetLevel is the multiple of the measured median a token_over_budget crossed: "3x" or "6x".
+	AttrBudgetLevel = "level"
+	// AttrBudgetMedian is the ledger median, in billable tokens, a token_over_budget measured against.
+	AttrBudgetMedian = "median"
+	// AttrBudgetTokens is the run's billable tokens at a token_over_budget.
+	AttrBudgetTokens = "tokens"
 	// AttrEffort is the reasoning effort level an effort nudge raised the run to.
 	AttrEffort = "effort"
 	// AttrRetryable marks a task_state into an owner wait whose cause a retry can clear; its value is AttrTrue.
@@ -315,7 +321,9 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventFixOrigin:     {AttrPR: {integer: true}, AttrHead: {}},
 	EventFixQueued:     {AttrSource: valueSet(AllFixSources)},
 	EventFixBlocked:    {AttrReason: valueSet(AllFixBlockReasons)},
-	EventMerged:        {AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}},
+	EventTokenOverBudget: {AttrBudgetLevel: {values: AllBudgetLevels}, AttrBudgetMedian: {integer: true},
+		AttrBudgetTokens: {integer: true}},
+	EventMerged: {AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}},
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds), AttrEffort: {}},
 	EventRunState: {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates),
 		AttrRunFrom: valueSet(AllRunStates)},

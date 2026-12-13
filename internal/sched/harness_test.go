@@ -109,6 +109,8 @@ func testConfig() config.Config {
 
 // harness runs one scheduler on a real store with the manual clock; until steps it to a condition.
 type harness struct {
+	// seeded counts the ledger runs seedLedger booked.
+	seeded     int
 	t          *testing.T
 	cfg        config.Config
 	path       string
