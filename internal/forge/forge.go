@@ -17,6 +17,8 @@ var (
 	ErrNotFound = errors.New("forge: not found")
 	// ErrAuth is a forge that refuses the credentials: a retry cannot help, the owner must fix the login or token.
 	ErrAuth = errors.New("forge: authentication failed")
+	// ErrRunPending is a red check whose workflow run has not concluded yet: its log is read once it has.
+	ErrRunPending = errors.New("forge: run not concluded")
 	// ErrUnreadable is an answer that cannot be parsed or misses a required field.
 	ErrUnreadable = errors.New("forge: unreadable answer")
 	// ErrChecksUnreadable is a readable PR whose checks or statuses cannot be read; a gate reads it as pending.
@@ -253,7 +255,7 @@ const FailLogMax = 256 << 10
 // FailLogs reads the log of the failed CI steps of a commit.
 type FailLogs interface {
 	// FailedLog returns at most max bytes from the end of the failed steps' log of the newest failed run on sha,
-	// redacted; ErrNotFound when no run on sha failed.
+	// redacted; ErrRunPending when a run on sha has not concluded and none failed, ErrNotFound when no run failed.
 	FailedLog(ctx context.Context, repo, sha string, max int) (string, error)
 }
 
