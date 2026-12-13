@@ -73,7 +73,7 @@ These scenarios cover how merges are serialised and what happens after one.
     from merging: it takes one slot past `max_parallel`.
   - An expedited fix-lane task (`fanin task expedite`: `tasks.fix_lane` and a `task_expedited` event) starts
     while the hold stands, so the daemon's own repairs never queue behind it; the scheduler logs the pass and
-    records `hold_passed` (`<detail> <hold id>`) once per task. Its merge stays held until the hold lifts,
+    records `hold_passed` (`<detail> <hold id>`) once per task. Its merge is admitted past the hold (MG-19),
     `fix_lane_slots` still apply, and a stop hold still keeps it. A fix-lane task that was not expedited and any
     other task wait as before.
   - The fix's merge lifts the hold and nudges the other workers with `NUDGE_CI_FIXED`.
@@ -190,6 +190,13 @@ These scenarios cover how merges are serialised and what happens after one.
   lands in ready for go when it needs a go. Nothing waits for the hold's re-read timer.
 - Source: incident 2026-12-04 (fanin-386, PR #223, stuck 10 hours). Test: `internal/sched/gate_go_test.go`.
   Mark: NEW.
+
+**MG-19**
+- Given: a ci hold names fix task A, and the PR of task B (fix lane, not A) or of task C (not fix lane) is green.
+- Then: B's merge passes the ci hold with a `merge_admitted` event (`merge admitted past ci hold <id>: fix lane`);
+  C stays held. A `merge` or `stop` hold still holds B. The ci hold stays until its own recheck lifts it.
+- Source: incident 2026-12-13 (the coverage-timeout fix held by the hold whose fix PR timed out). Test:
+  `internal/sched/merge_fixlane_test.go`. Mark: NEW.
 
 **MG-15**
 - Given: a green PR whose merge needs the owner's go: a guard loosening (QL-6), a release PR or `merge.policy: go`.
