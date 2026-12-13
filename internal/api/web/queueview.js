@@ -2,7 +2,7 @@
 // tasks, then the queued ones in the order fanind picks them, the waiting ones folded under what they wait for.
 import { pipePhone } from './pipeline-phone.js';
 import { stateColor, stateLabel } from './pipeline.js';
-import { API, el, needSignIn, readError, render, route, snap } from './app.js';
+import { API, el, needSignIn, post, readError, render, route, snap } from './app.js';
 
 // RUN_STAGES are the snapshot stages listed above the queue, in this order.
 const RUN_STAGES = ['running', 'gating', 'merging'];
@@ -15,6 +15,12 @@ const PRIORITY_NORMAL = 'normal';
 const PRIORITY_HIGH = 'high';
 const PRIORITY_FILTERS = [['', 'Any priority'], [PRIORITY_NORMAL, 'Normal'], [PRIORITY_HIGH, 'High']];
 const MAX_DEPTH = 3;
+const FLIP_MS = 200;
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
+const PLACE_TOP = 'top';
+const PLACE_BOTTOM = 'bottom';
+const PLACE_BEFORE = 'before';
+const PLACE_AFTER = 'after';
 const SEARCH_ID = 'qv-search';
 const FILTER_KEYS = ['project', 'state', 'priority'];
 
@@ -25,6 +31,15 @@ const open = new Set();
 const shut = new Set();
 let term = '';
 let filtersOpen = false;
+// selected is the row whose action bar is open (and whose details the sheet shows); toast is the last change with
+// its inverse; effect the inline line; refused the reason a move was turned down; flip the row to slide in place.
+let selected = '';
+let sheetOpen = false;
+let toast = null;
+let effect = null;
+let refused = null;
+let flip = null;
+let reveal = false;
 
 // queueRead reads the queue; a failure is an error naming the cause, never an empty queue.
 async function queueRead() {
@@ -65,6 +80,186 @@ export function queuePick(id) {
     if (e) return e.position > 0 ? { position: e.position, project: p.project } : null;
   }
   return null;
+}
+
+// classOf ranks the lanes the picker tries in order: fix lane, high, the rest; a move never crosses a lane border.
+const classOf = (e) => (e.fix_lane ? 0 : e.priority === PRIORITY_HIGH ? 1 : 2);
+
+// readyOf is the ready entries of a project in pick order, from the last read.
+function readyOf(project) {
+  const p = ((cache.data && cache.data.projects) || []).find((x) => x.project === project);
+  return p ? p.entries.filter((e) => e.position > 0) : [];
+}
+
+// previewMove is the pick position (1-based) a move leads to, from the queue data alone.
+export function previewMove(ready, id, place, ref) {
+  const me = ready.find((e) => e.id === id);
+  const rest = ready.filter((e) => e.id !== id);
+  let at = rest.length;
+  if (place === PLACE_TOP) at = 0;
+  else if (place !== PLACE_BOTTOM) {
+    const i = rest.findIndex((e) => e.id === ref);
+    at = place === PLACE_BEFORE ? i : i + 1;
+  }
+  const c = classOf(me);
+  const lo = rest.filter((e) => classOf(e) < c).length;
+  const hi = rest.length - rest.filter((e) => classOf(e) > c).length;
+  return Math.min(hi, Math.max(lo, at)) + 1;
+}
+
+// previewPriority is the pick position after a priority change: behind the lanes before it, by rank inside its lane.
+export function previewPriority(ready, id, priority) {
+  const me = { ...ready.find((e) => e.id === id), priority };
+  const rest = ready.filter((e) => e.id !== id);
+  const i = rest.findIndex((e) => classOf(e) > classOf(me) || (classOf(e) === classOf(me) && e.rank > me.rank));
+  return (i < 0 ? rest.length : i) + 1;
+}
+
+// reloadNow reads the queue again at once; false when the read failed (the next paint retries).
+async function reloadNow() {
+  try {
+    cache = { snap, loading: false, data: await queueRead(), error: null };
+    return true;
+  } catch (e) {
+    cache = { snap: undefined, loading: false, data: cache.data, error: null };
+    return false;
+  }
+}
+
+// change sends one command for a ready task, then shows its effect and an Undo; a refusal leaves the row where it is.
+async function change(e, project, cmd) {
+  const ready = readyOf(project);
+  const was = e.position;
+  const first = document.querySelector('.qv-row[data-id="' + CSS.escape(e.id) + '"]');
+  const top = first ? first.getBoundingClientRect().top : null;
+  refused = null;
+  const ok = await post('/tasks/' + encodeURIComponent(e.id) + '/' + cmd.path, cmd.body, null, {
+    onFail: (f) => { refused = { id: e.id, text: e.id + ' was not changed: ' + f.msg }; render(); },
+  });
+  if (!ok) return;
+  const read = await reloadNow();
+  const now = read ? readyOf(project).find((x) => x.id === e.id) : null;
+  const pos = now ? now.position : cmd.preview(ready);
+  effect = { id: e.id, text: cmd.text(pos, was) };
+  toast = cmd.undo ? { id: e.id, project, text: effect.text, undo: cmd.undo(ready, e) } : null;
+  if (cmd.isUndo) effect = { id: e.id, text: 'Undone: ' + e.id + ' is back at pick #' + pos + '.' };
+  if (top !== null) flip = { id: e.id, top };
+  reveal = true;
+  render();
+}
+
+// moveCmd builds the move command, its position preview, its effect line and its inverse single move.
+function moveCmd(e, body, undo = true) {
+  return {
+    path: 'move', body,
+    preview: (ready) => previewMove(ready, e.id, body.place, body.ref),
+    text: (pos, was) => (pos === was ? e.id + ' keeps pick #' + pos + '.' : e.id + ' moved to pick #' + pos + ' (was #' + was + ').'),
+    undo: undo ? (ready, me) => {
+      const next = ready[ready.findIndex((x) => x.id === me.id) + 1];
+      return moveCmd(me, next ? { place: PLACE_BEFORE, ref: next.id } : { place: PLACE_BOTTOM }, false);
+    } : null,
+    isUndo: !undo,
+  };
+}
+
+// priorityCmd builds the priority command and its inverse (the old priority).
+function priorityCmd(e, priority, undo = true) {
+  return {
+    path: 'priority', body: { priority },
+    preview: (ready) => previewPriority(ready, e.id, priority),
+    text: (pos, was) => e.id + ' is now ' + priority + ': pick #' + pos + ' (was #' + was + ').',
+    undo: undo ? (ready, me) => priorityCmd(me, me.priority || PRIORITY_NORMAL, false) : null,
+    isUndo: !undo,
+  };
+}
+
+// undoLast sends the inverse of the last change.
+function undoLast() {
+  const t = toast;
+  if (!t) return;
+  toast = null;
+  const e = readyOf(t.project).find((x) => x.id === t.id);
+  if (e) change(e, t.project, t.undo);
+  else render();
+}
+
+// runFlip slides the moved row from where it was to where it is (FLIP), unless the viewer asked for less motion.
+function runFlip(f) {
+  const n = document.querySelector('.qv-row[data-id="' + CSS.escape(f.id) + '"]');
+  if (!n || window.matchMedia(REDUCED_MOTION).matches) return;
+  const dy = f.top - n.getBoundingClientRect().top;
+  if (!dy || !n.animate) return;
+  n.setAttribute('data-flip', '');
+  const a = n.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'none' }], { duration: FLIP_MS, easing: 'ease-out' });
+  a.onfinish = a.oncancel = () => n.removeAttribute('data-flip');
+}
+
+// bar is the action bar under the selected row: moves with the pick position each leads to, priority, details.
+function bar(r, project) {
+  const ready = r.kind === ROW_READY ? readyOf(project) : [];
+  const i = ready.findIndex((x) => x.id === r.id);
+  const btn = (cls, label, to, cmd, disabled) => el('button', { class: 'qv-btn ' + cls, type: 'button', disabled: !!disabled, onclick: () => change(r, project, cmd) },
+    label + (disabled ? '' : to === r.position ? ' · stays #' + to : ' → #' + to));
+  const kids = [];
+  if (i >= 0) {
+    const prev = ready[i - 1];
+    const next = ready[i + 1];
+    const topC = moveCmd(r, { place: PLACE_TOP });
+    const upC = prev ? moveCmd(r, { place: PLACE_BEFORE, ref: prev.id }) : null;
+    const downC = next ? moveCmd(r, { place: PLACE_AFTER, ref: next.id }) : null;
+    const other = r.priority === PRIORITY_HIGH ? PRIORITY_NORMAL : PRIORITY_HIGH;
+    const prioC = priorityCmd(r, other);
+    kids.push(
+      btn('qa-top', 'Top', topC.preview(ready), topC, i === 0),
+      btn('qa-up', 'Up', upC ? upC.preview(ready) : 0, upC, !upC),
+      btn('qa-down', 'Down', downC ? downC.preview(ready) : 0, downC, !downC),
+      btn('qa-prio', other === PRIORITY_HIGH ? 'High' : 'Normal', prioC.preview(ready), prioC),
+      el('label', { class: 'qv-sel' }, el('span', { class: 'sr-only' }, 'Move ' + r.id + ' before'),
+        el('select', { class: 'qa-before', onchange: (ev) => { if (ev.target.value) change(r, project, moveCmd(r, { place: PLACE_BEFORE, ref: ev.target.value })); } },
+          el('option', { value: '' }, 'Move before…'),
+          ready.filter((x) => x.id !== r.id).map((x) => el('option', { value: x.id }, x.id + ' · #' + x.position)))));
+  }
+  kids.push(el('button', { class: 'qv-btn qa-details', type: 'button', onclick: () => { sheetOpen = true; render(); } }, 'Details'));
+  return el('div', { class: 'qv-acts', role: 'group', 'aria-label': 'Actions for ' + r.id, 'data-for': r.id }, kids);
+}
+
+// sheet is the non-modal details of the selected row, beside the list (in flow below it on a phone).
+function sheet(pq) {
+  const entries = pq.flatMap((p) => p.entries.map((e) => ({ ...e, project: p.project })));
+  const e = entries.find((x) => x.id === selected);
+  const t = snap.tasks.find((x) => x.id === selected);
+  const rows = [];
+  const add = (k, v) => { if (v !== undefined && v !== null && v !== '') rows.push(el('dt', {}, k), el('dd', {}, v)); };
+  add('Project', (e && e.project) || (t && t.project));
+  add('State', t ? stateLabel(t.state) : e ? 'queued' : '');
+  add('Pick', e && e.position > 0 ? 'pick #' + e.position : e ? 'waits for ' + ((e.after || []).join(', ') || 'a dependency') : '');
+  add('Priority', (e && e.priority) || (t && t.priority) || PRIORITY_NORMAL);
+  add('Rank', e && e.rank);
+  add('Why it waits', e && e.wait ? e.wait.text : '');
+  add('Waits for', e && (e.after || []).length ? e.after.join(', ') : '');
+  add('Marks', e ? [e.fix_lane ? 'fix lane' : '', e.overlap ? 'overlap with an open PR' : ''].filter(Boolean).join(', ') : '');
+  return el('aside', { class: 'qv-sheet', 'aria-label': 'Details of ' + selected },
+    el('div', { class: 'qv-sheet-h' },
+      el('h3', {}, el('a', { href: '#task/' + encodeURIComponent(selected) }, selected)),
+      el('button', { class: 'qv-btn qv-sheet-close', type: 'button', 'aria-label': 'Close details', onclick: () => { sheetOpen = false; render(); } }, 'Close')),
+    (e && e.title) || (t && t.title) ? el('p', { class: 'qv-sheet-t' }, (e && e.title) || t.title) : null,
+    rows.length ? el('dl', { class: 'qv-sheet-dl' }, rows) : el('p', { class: 'muted' }, 'This task is no longer in the queue.'));
+}
+
+// toastEl is the Undo toast; it stays until used, dismissed or the next change.
+function toastEl() {
+  if (!toast) return null;
+  return el('div', { id: 'qv-toast', class: 'qv-toast' }, el('span', {}, toast.text),
+    el('button', { class: 'qv-btn qv-undo', type: 'button', onclick: undoLast }, 'Undo'),
+    el('button', { class: 'qv-btn qv-dismiss', type: 'button', onclick: () => { toast = null; render(); } }, 'Dismiss'));
+}
+
+// select opens (or shuts) the action bar of a row.
+function choose(id) {
+  selected = selected === id ? '' : id;
+  effect = null;
+  refused = null;
+  render();
 }
 
 // queueHref is the Queue view filtered to one project.
@@ -140,8 +335,10 @@ function pill(r) {
 
 // row is one task: its place, id and title as a link to the task page, its marks and why it waits.
 function row(r, opts) {
+  const act = r.kind === 'behind' ? null : el('button', { class: 'qv-act', type: 'button', 'aria-expanded': String(selected === r.id), 'aria-label': 'Actions for ' + r.id,
+    onclick: () => choose(r.id) }, 'Actions');
   const why = r.kind === ROW_RUNNING ? null : r.kind === 'behind' ? (r.task ? stateLabel(r.task.state) : 'not in the queue') : r.wait ? r.wait.short : 'starts when a worker slot is free';
-  return el('div', { class: 'qv-row' + (opts.ctx ? ' ctx' : '') + (r.kind === 'behind' ? ' qv-behind' : ''), 'data-id': r.id, 'data-state': r.kind === 'behind' ? ROW_WAITING : r.kind,
+  return el('div', { class: 'qv-row' + (opts.ctx ? ' ctx' : '') + (selected === r.id ? ' sel' : '') + (r.kind === 'behind' ? ' qv-behind' : ''), 'data-id': r.id, 'data-state': r.kind === 'behind' ? ROW_WAITING : r.kind, 'aria-current': selected === r.id ? 'true' : null,
     style: r.depth ? '--qd:' + r.depth : '' },
   pill(r),
   el('a', { class: 'qv-title', href: '#task/' + encodeURIComponent(r.id) }, el('span', { class: 'qv-id' }, r.id), r.title ? el('span', { class: 'qv-tt' }, r.title) : null),
@@ -150,7 +347,16 @@ function row(r, opts) {
     r.fix_lane ? el('span', { class: 'chip' }, 'fix lane') : null,
     r.overlap ? el('span', { class: 'chip', title: 'its paths overlap an open PR, so it is tried after the others' }, 'overlap') : null),
   why ? el('span', { class: 'qv-why' + (r.wait && r.wait.class === 'owner' ? ' warn-text' : ''), title: r.wait ? r.wait.text : null }, why) : null,
-  opts.fold || null);
+  el('span', { class: 'qv-end' }, opts.fold || null, act));
+}
+
+// rowWith is a row followed by its action bar and the effect or refusal line that concern it.
+function rowWith(r, opts, project) {
+  const out = [row(r, opts)];
+  if (selected === r.id && r.kind !== 'behind') out.push(bar(r, project));
+  if (refused && refused.id === r.id) out.push(el('p', { class: 'qv-refused', role: 'alert' }, refused.text));
+  else if (effect && effect.id === r.id) out.push(el('p', { class: 'qv-effect', role: 'status' }, effect.text));
+  return out;
 }
 
 // projectSection is one project's rows under its head; null when the filters leave none.
@@ -171,10 +377,10 @@ function projectSection(pq, f, needle) {
         if (forced) { if (expanded) shut.add(key); else shut.delete(key); } else if (expanded) open.delete(key); else open.add(key);
         render();
       } }, h.kids.length + ' waiting behind') : null;
-    out.push(row(h, { ctx: active && !hit, fold }));
+    out.push(...rowWith(h, { ctx: active && !hit, fold }, pq.project));
     if (h.kids.length) {
       out.push(el('div', { class: 'qv-kids', id: kidsId, 'data-for': h.id, hidden: !expanded },
-        (forced ? kidsHit : h.kids).map((k) => row(k, {}))));
+        (forced ? kidsHit : h.kids).flatMap((k) => rowWith(k, {}, pq.project))));
     }
   }
   if (!out.length) return null;
@@ -228,8 +434,16 @@ export function renderQueue() {
     const needle = term.trim().toLowerCase();
     const sections = projects.map((pq) => projectSection(pq, f, needle)).filter(Boolean);
     const active = f.state || f.priority || needle;
-    root.append(toolbar(f, projects), sections.length ? el('div', { class: 'qv-list' }, sections)
-      : el('p', { class: 'muted qv-empty' }, active ? 'No queued task matches the filters or the search.' : 'Nothing queued or running.'));
+    root.append(toolbar(f, projects), el('div', { class: 'qv-body' },
+      sections.length ? el('div', { class: 'qv-list' }, sections)
+        : el('p', { class: 'muted qv-empty' }, active ? 'No queued task matches the filters or the search.' : 'Nothing queued or running.'),
+      sheetOpen && selected ? sheet(c.data.projects) : null), toastEl());
+    if (flip) { const fl = flip; flip = null; requestAnimationFrame(() => runFlip(fl)); }
+    if (reveal) {
+      reveal = false;
+      const n = root.querySelector('.qv-row.sel');
+      if (n && n.scrollIntoView) requestAnimationFrame(() => n.scrollIntoView({ block: 'nearest' }));
+    }
   }
   if (c.data || c.error) root.setAttribute('data-ready', '');
   return [root];
@@ -243,4 +457,28 @@ document.addEventListener('keydown', (ev) => {
   if (!s) return;
   ev.preventDefault();
   s.focus();
+});
+
+// Keys on the Queue view: j/k select, Alt+up/down move, t top, p priority, Enter details, z undo.
+document.addEventListener('keydown', (ev) => {
+  if (ev.ctrlKey || ev.metaKey || !snap || route().view !== 'queue' || !cache.data) return;
+  if (ev.target.closest && ev.target.closest('input, textarea, select, [contenteditable]')) return;
+  const rows = [...document.querySelectorAll('.qv-row[data-id]:not(.qv-behind)')].filter((r) => r.getClientRects().length);
+  const cur = rows.findIndex((r) => r.dataset.id === selected);
+  const proj = () => { const r = rows[cur]; return r && r.closest('.qv-proj') ? r.closest('.qv-proj').dataset.project : ''; };
+  const entry = () => (cur < 0 ? null : readyOf(proj()).find((x) => x.id === selected) || null);
+  const go = (n) => { ev.preventDefault(); n(); };
+  if (!ev.altKey && (ev.key === 'j' || ev.key === 'k')) {
+    go(() => { const to = rows[Math.max(0, Math.min(rows.length - 1, cur + (ev.key === 'j' ? 1 : -1)))]; if (to) { selected = to.dataset.id; reveal = true; render(); } });
+  } else if (!ev.altKey && ev.key === 'z' && toast) go(undoLast);
+  else if (!ev.altKey && ev.key === 'Enter' && selected && !ev.target.closest('button, a')) go(() => { sheetOpen = true; render(); });
+  else if (entry()) {
+    const e = entry();
+    const ready = readyOf(proj());
+    const i = ready.findIndex((x) => x.id === e.id);
+    const to = ev.altKey && ev.key === 'ArrowUp' ? ready[i - 1] : ev.altKey && ev.key === 'ArrowDown' ? ready[i + 1] : null;
+    if (to) go(() => change(e, proj(), moveCmd(e, { place: ev.key === 'ArrowUp' ? PLACE_BEFORE : PLACE_AFTER, ref: to.id })));
+    else if (!ev.altKey && ev.key === 't' && i > 0) go(() => change(e, proj(), moveCmd(e, { place: PLACE_TOP })));
+    else if (!ev.altKey && ev.key === 'p') go(() => change(e, proj(), priorityCmd(e, e.priority === PRIORITY_HIGH ? PRIORITY_NORMAL : PRIORITY_HIGH)));
+  }
 });

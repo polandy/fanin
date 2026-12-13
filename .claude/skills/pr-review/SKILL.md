@@ -53,17 +53,26 @@ The repo is public: flag any private data (hostnames, IPs, absolute home paths, 
 
 ## 3a. UI against the design concept
 
-Only when the diff touches `internal/api/web/` or `docs/dev/mockups/`; otherwise write "no UI change" and go on.
+Trigger: the diff touches `internal/api/web/` (`*.js`, `*.css`, `index.html`, `manifest.webmanifest`, icons), `internal/api/testdata/render/`, `scripts/render/`, `docs/dev/mockups/` or on-screen copy. Else the verdict says "UI: not touched" and this section ends.
 
-- First binding source: `docs/dev/design-concept.md`, with its reference page `docs/dev/design-concept/index.html`. Secondary, and losing where they disagree with it: `docs/dev/spec/ui.md`, `docs/dev/scenarios/UI.md`, the mockups under `docs/dev/mockups/` and `docs/dev/reviews/ui-review-2026-11-28.md`.
-- Read only the sections of the concept the diff touches, then apply its section 8 checklist to the diff and to the render shots of the PR (artifact `fanin-render`):
-  - tokens: no literal colour, font size, radius, shadow or z-index; spacing on the scale; a new token is in the concept and in both dark blocks;
-  - reuse: every element is a component of section 4; a new one is added to the concept and its reference page in the same PR;
-  - interaction: targets, keyboard and focus order, nothing only on hover, no layout shift, confirmation by the section 5 rule, a result line for each command;
-  - states: loading, empty and error of each touched view; hover, focus, disabled and busy of each new control; an error never drawn as empty;
-  - copy: sentence case, glossary terms, verb-first buttons, cause and next step, the one time format;
-  - a11y: contrast in light and dark, state as word plus colour, names and roles, reduced motion, the view covered by `scripts/render/a11y.test.js`.
-- A PR that fixes an entry of the concept's follow-up list removes that entry. A PR that changes a rule changes the concept in the same PR.
+Sources:
+
+- First and binding: `docs/dev/design-concept.md`, with its reference page `docs/dev/design-concept/index.html`.
+- Secondary, losing where they disagree with it: `docs/dev/spec/ui.md`, `docs/dev/scenarios/UI.md`, `docs/dev/mockups/<view>/concept.md` and the approved mockups `docs/dev/mockups/*.html`, `docs/dev/adr/0008-*` and `0009-*`, `docs/dev/reviews/ui-review-2026-11-28.md`.
+
+Read only the sections of the concept that match the change (`grep -n '^#'`, then that range), then apply its section 8 checklist to the diff and to the PR's render screenshots (`scripts/ci-ui.sh`, artifact `fanin-render`), not to the code alone:
+
+- Tokens: no literal colour, font size, radius, shadow or z-index; spacing on the scale; a new token is in the concept and in both dark sets of `style.css`.
+- Reuse: every element is a component of section 4 (chips, pills, drawer, confirmation, `timeEl`), not a look-alike; a new one is added to the concept and its reference page in the same PR.
+- Interaction: 44 px targets (52 px main action), keyboard and focus order, nothing only on hover, no layout shift after an action, confirmation by the section 5 rule, a result line for each command.
+- States: loading, empty and error of each touched view, with cause and next step; hover, focus, disabled and busy of each new control; an error never drawn as empty.
+- Wording and tone: sentence case, glossary terms, verb-first buttons, the one time format, no daemon jargon.
+- Accessibility: contrast in light and dark, state as word plus colour, names and roles, reduced motion, the view covered by `scripts/render/a11y.test.js`.
+- Responsive: phone (390 px, no overflow at 320 px), tablet and desktop.
+
+A deviation that neither the concept, an ADR nor an approved mockup covers is a blocker. A deliberate new pattern or a changed rule updates `docs/dev/design-concept.md` in the same PR; a PR that fixes an entry of the concept's follow-up list removes that entry. The verdict names the concept sections checked. If a needed section does not exist, say so, check consistency against the existing UI and the secondary sources, and do not block on it.
+
+Deterministic checks that exist: the browser tests and render shots (`make ui-unit`, `scripts/ci-ui.sh`). No lint flags raw colour or px values: check those by reading the diff.
 
 ## 4. Tests
 
@@ -80,12 +89,12 @@ Only when the diff touches `internal/api/web/` or `docs/dev/mockups/`; otherwise
 
 ## 6. Branch freshness
 
-- `git fetch origin && git rev-list --count HEAD..origin/main`. If behind, `git merge origin/main` and push normally (a rebase with `--force-with-lease` is the author's choice, never the reviewer's; never a plain `--force`). A rewritten head (the reviewed one no longer an ancestor) needs a fresh review. After a merge, re-run sections 1-5.
+- `git fetch origin && git rev-list --count HEAD..origin/main`. If behind, `git merge origin/main` and push normally (a rebase with `--force-with-lease` is the author's choice, never the reviewer's; never a plain `--force`). A rewritten head (the reviewed one no longer an ancestor) needs a fresh review. After a merge, re-run sections 1-5 (including 3a).
 
 ## 7. Verdict
 
 1. **Summary**: what the PR does.
-2. **Findings** per section: ok / issue (file:line) / fixed by me (commit).
+2. **Findings** per section: ok / issue (file:line) / fixed by me (commit). Section 3a names the concept sections checked, or "UI: not touched".
 3. **Blockers**: what must change and you could not fix.
 4. **Findings block**: one fenced block labelled `fanin-findings` before the verdict line, a JSON array with one
    object per finding: `rule` (a catalogue id or a new key), `layer` (`compiler`, `check`, `verify`, `review`,

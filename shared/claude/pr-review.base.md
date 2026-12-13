@@ -42,8 +42,11 @@ Flag new violations of the rules in `CLAUDE.md`.
 
 ## 3a. UI against the design concept
 
-<!-- slot:design -->
-Only when the diff touches UI files (pages, styles, UI scripts, mockups). `docs/dev/design-concept.md` is the first binding source; other UI docs are secondary and lose where they disagree with it. Read only the sections of the concept the diff touches, then check tokens, reuse of the shared components, interaction, states, copy and accessibility with the concept's checklist. No concept in the repo: say so as a finding and review against `CLAUDE.md`.
+<!-- slot:ui -->
+- Trigger: the diff touches UI (templates, components, styles, tokens, icons, copy on screen, layout). Else the verdict says "UI: not touched".
+- Read only the relevant section of the project's design concept, never the whole doc. Check tokens, reuse of existing components, interaction rules, wording and responsive behaviour (from the PR's screenshots).
+- A deviation that no ADR or approved mockup covers is a blocker; a deliberate new pattern updates the concept in the same PR.
+- The verdict names the concept sections checked. Without a concept, say so, check consistency against the existing UI and do not block on it.
 <!-- /slot -->
 
 ## 4. Tests
@@ -68,7 +71,7 @@ Only when the diff touches UI files (pages, styles, UI scripts, mockups). `docs/
 ## 7. Verdict
 
 1. **Summary**: what the PR does.
-2. **Findings** per section: ok / issue (file:line) / fixed by me (commit).
+2. **Findings** per section: ok / issue (file:line) / fixed by me (commit). Section 3a names the concept sections checked, or "UI: not touched".
 3. **Blockers**: what must change and you could not fix.
 4. **Findings block**: one fenced block labelled `fanin-findings` before the verdict line, a JSON array with one
    object per finding: `rule` (a catalogue id or a new key), `layer` (`compiler`, `check`, `verify`, `review`,
