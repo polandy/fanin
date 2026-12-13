@@ -133,7 +133,7 @@ func (s *Scheduler) diagnosisFailed(ctx context.Context, run model.Run) (bool, e
 		if !diag || ev.Type != model.EventGateVerdict {
 			continue
 		}
-		v, err := model.ParseGateVerdict(ev.Detail, ev.At)
+		v, err := model.GateVerdictOf(ev)
 		switch {
 		case err != nil || v.Head == "":
 		case ev.RunID == prev:

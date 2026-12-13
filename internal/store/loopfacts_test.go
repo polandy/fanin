@@ -232,3 +232,26 @@ func TestDecisionFacts(t *testing.T) {
 		}
 	})
 }
+
+// TestDecisionFactsVerdictAttrs: the newest gate_verdict keeps its attrs next to its summary detail (SCENARIOS EA-15).
+func TestDecisionFactsVerdictAttrs(t *testing.T) {
+	s := openStore(t, filepath.Join(t.TempDir(), "fanin.db"), clock.NewManual(t0))
+	createTasks(t, s, holderA)
+	v := model.GateVerdict{Gate: "github", State: model.VerdictGreen, Ready: true, PR: 7, Head: shaABC,
+		Summary: "all green"}
+	detail, attrs, err := v.Record()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: project, TaskID: holderA,
+			Detail: detail, Attrs: attrs, At: t0})
+		return err
+	})
+	f := decisionFacts(t, s, holderA)
+	got, err := model.GateVerdictParts(f.VerdictDetail, f.VerdictAttrs, f.VerdictAt)
+	if err != nil || f.VerdictDetail != "all green" || got.PR != 7 || got.Head != shaABC || !got.Ready {
+		t.Errorf("EA-15 verdict facts = %q %+v, %v; want the summary detail and PR 7 ready at %s", f.VerdictDetail, got, err,
+			shaABC)
+	}
+}

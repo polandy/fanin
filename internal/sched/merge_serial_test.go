@@ -289,7 +289,7 @@ func (r *mergeRig) greenHeads(pr int) []string {
 		if ev.Type != model.EventGateVerdict {
 			continue
 		}
-		v, err := model.ParseGateVerdict(ev.Detail, ev.At)
+		v, err := model.GateVerdictOf(ev)
 		if err == nil && v.State == model.VerdictGreen && v.PR == pr {
 			heads = append(heads, v.Head)
 		}
