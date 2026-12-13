@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/runtime"
 )
 
@@ -82,7 +85,7 @@ func TestGitSerialisedPerClone(t *testing.T) {
 		p, wt := clone(t, "p")
 		release := make(chan struct{})
 		f.gates[p] = release
-		r := runtime.SerialiseGit(f)
+		r := runtime.SerialiseGit(f, clock.NewManual(time.Unix(0, 0)))
 		done := make(chan error, 2)
 		go func() { _, err := r.Run(t.Context(), gitCmd(p, subFetch, "origin", "main")); done <- err }()
 		<-f.entered
@@ -107,7 +110,7 @@ func TestGitSerialisedPerClone(t *testing.T) {
 		p, _ := clone(t, "p")
 		release := make(chan struct{})
 		f.gates[p] = release
-		r := runtime.SerialiseGit(f)
+		r := runtime.SerialiseGit(f, clock.NewManual(time.Unix(0, 0)))
 		done := make(chan error, 2)
 		go func() { _, err := r.Run(t.Context(), gitCmd(p, subFetch, "origin")); done <- err }()
 		<-f.entered
@@ -129,7 +132,7 @@ func TestGitSerialisedPerClone(t *testing.T) {
 		b, _ := clone(t, "b")
 		release := make(chan struct{})
 		f.gates[a] = release
-		r := runtime.SerialiseGit(f)
+		r := runtime.SerialiseGit(f, clock.NewManual(time.Unix(0, 0)))
 		done := make(chan error, 2)
 		go func() { _, err := r.Run(t.Context(), gitCmd(a, subFetch, "origin")); done <- err }()
 		<-f.entered
@@ -150,7 +153,7 @@ func TestGitSerialisedPerClone(t *testing.T) {
 		p, _ := clone(t, "p")
 		release := make(chan struct{})
 		f.gates[p] = release
-		r := runtime.SerialiseGit(f)
+		r := runtime.SerialiseGit(f, clock.NewManual(time.Unix(0, 0)))
 		done := make(chan error, 1)
 		go func() { _, err := r.Run(t.Context(), gitCmd(p, subFetch, "origin")); done <- err }()
 		<-f.entered
@@ -168,7 +171,7 @@ func TestGitSerialisedPerClone(t *testing.T) {
 		p, _ := clone(t, "p")
 		release := make(chan struct{})
 		f.gates[p] = release
-		r := runtime.SerialiseGit(f)
+		r := runtime.SerialiseGit(f, clock.NewManual(time.Unix(0, 0)))
 		done := make(chan error, 1)
 		go func() { _, err := r.Run(t.Context(), gitCmd(p, subFetch, "origin")); done <- err }()
 		<-f.entered
@@ -191,7 +194,7 @@ func TestGitSerialisedPerClone(t *testing.T) {
 		p, _ := clone(t, "p")
 		boom := errors.New("boom")
 		f.reply[p] = boom
-		r := runtime.SerialiseGit(f)
+		r := runtime.SerialiseGit(f, clock.NewManual(time.Unix(0, 0)))
 		for range 2 {
 			if _, err := r.Run(t.Context(), gitCmd(p, subFetch, "origin")); !errors.Is(err, boom) {
 				t.Fatalf("err = %v, want boom", err)
@@ -205,7 +208,7 @@ func TestGitSerialisedPerClone(t *testing.T) {
 		r := runtime.SerialiseGit(runnerFunc(func(_ context.Context, c runtime.Cmd) (runtime.Result, error) {
 			got = c.Argv
 			return runtime.Result{}, nil
-		}))
+		}), clock.NewManual(time.Unix(0, 0)))
 		if _, err := r.Run(t.Context(), runtime.Cmd{Argv: []string{"gh", "pr", "list"}, Timeout: 1}); err != nil {
 			t.Fatal(err)
 		}
@@ -239,4 +242,108 @@ func TestRefLockError(t *testing.T) {
 			}
 		})
 	}
+}
+
+// lockFake fails the first fails calls with a ref-lock error and counts the calls.
+type lockFake struct {
+	mu    sync.Mutex
+	calls int
+	fails int
+	err   error
+	ran   chan struct{}
+}
+
+func (f *lockFake) Run(context.Context, runtime.Cmd) (runtime.Result, error) {
+	f.mu.Lock()
+	f.calls++
+	n := f.calls
+	f.mu.Unlock()
+	f.ran <- struct{}{}
+	if n <= f.fails {
+		return runtime.Result{}, f.err
+	}
+	return runtime.Result{}, nil
+}
+
+func TestGitRefLockRetry(t *testing.T) {
+	lockErr := &runtime.ExitError{Argv: []string{"git", "fetch"}, Code: 1,
+		StderrTail: "error: cannot lock ref 'refs/remotes/origin/main': is at a but expected b"}
+
+	t.Run("SP-34_a_lock_error_once_is_retried_after_the_delay_and_succeeds", func(t *testing.T) {
+		clk := clock.NewManual(time.Unix(0, 0))
+		f := &lockFake{fails: 1, err: lockErr, ran: make(chan struct{}, 8)}
+		p, _ := clone(t, "p")
+		done := make(chan error, 1)
+		go func() {
+			_, err := runtime.SerialiseGit(f, clk).Run(t.Context(), gitCmd(p, subFetch, "origin"))
+			done <- err
+		}()
+		<-f.ran
+		for clk.Pending() == 0 {
+			select {
+			case err := <-done:
+				t.Fatalf("returned %v before the retry delay", err)
+			default:
+			}
+			goruntime.Gosched()
+		}
+		clk.Advance(runtime.GitLockRetryDelay)
+		<-f.ran
+		if err := <-done; err != nil {
+			t.Fatalf("err = %v, want success on the retry", err)
+		}
+	})
+
+	t.Run("SP-34_a_persistent_lock_error_surfaces_after_the_bound", func(t *testing.T) {
+		clk := clock.NewManual(time.Unix(0, 0))
+		f := &lockFake{fails: 100, err: lockErr, ran: make(chan struct{}, 16)}
+		p, _ := clone(t, "p")
+		done := make(chan error, 1)
+		go func() {
+			_, err := runtime.SerialiseGit(f, clk).Run(t.Context(), gitCmd(p, subFetch, "origin"))
+			done <- err
+		}()
+		for range runtime.GitLockRetries {
+			<-f.ran
+			for clk.Pending() == 0 {
+				goruntime.Gosched()
+			}
+			clk.Advance(runtime.GitLockRetryDelay)
+		}
+		<-f.ran
+		err := <-done
+		if !runtime.IsRefLockError(err) || !strings.Contains(err.Error(), "cannot lock ref") {
+			t.Fatalf("err = %v, want the lock error with its text", err)
+		}
+		if f.calls != runtime.GitLockRetries+1 {
+			t.Errorf("calls = %d, want %d", f.calls, runtime.GitLockRetries+1)
+		}
+	})
+
+	t.Run("SP-34_another_error_is_not_retried", func(t *testing.T) {
+		boom := &runtime.ExitError{StderrTail: "fatal: not a git repository"}
+		f := &lockFake{fails: 100, err: boom, ran: make(chan struct{}, 4)}
+		p, _ := clone(t, "p")
+		_, err := runtime.SerialiseGit(f, clock.NewManual(time.Unix(0, 0))).Run(t.Context(), gitCmd(p, subFetch, "origin"))
+		if !errors.Is(err, boom) || f.calls != 1 {
+			t.Errorf("err = %v calls = %d, want boom after one call", err, f.calls)
+		}
+	})
+
+	t.Run("SP-34_a_waiting_retry_frees_the_lock_and_honours_ctx", func(t *testing.T) {
+		clk := clock.NewManual(time.Unix(0, 0))
+		f := &lockFake{fails: 100, err: lockErr, ran: make(chan struct{}, 16)}
+		p, _ := clone(t, "p")
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() { _, err := runtime.SerialiseGit(f, clk).Run(ctx, gitCmd(p, subFetch, "origin")); done <- err }()
+		<-f.ran
+		for clk.Pending() == 0 {
+			goruntime.Gosched()
+		}
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Fatalf("err = %v, want context.Canceled", err)
+		}
+	})
 }
