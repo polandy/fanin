@@ -62,7 +62,9 @@ func (s *Scheduler) blocked(ctx context.Context, p config.Project, task model.Ta
 		if again {
 			lead = RepeatedEnvDetail
 		}
-		return s.toOwner(ctx, p, run, model.TaskPaused, PausedDetail+run.Worker.Agent+": "+lead+res.Text)
+		_, err = s.toOwnerWith(ctx, p, run, model.TaskPaused, model.Attrs{model.AttrCause: normalizeCause(res.Text)},
+			fixedDetail(PausedDetail+run.Worker.Agent+": "+lead+res.Text))
+		return err
 	case model.ReasonVerifyRedOutsideDiff:
 		return s.verifyRed(ctx, p, task, run, res)
 	default:

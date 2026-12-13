@@ -11,7 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// envBrokenBefore reports whether an earlier pause of the task named the same env_broken cause, compared without case
+// envBrokenBefore reports whether an earlier env_broken pause of the task (attr cause) named the same env_broken cause, compared without case
 // and spacing differences (BR-14).
 func (s *Scheduler) envBrokenBefore(ctx context.Context, id model.TaskID, text string) (bool, error) {
 	evs, err := s.d.Store.Events(ctx, id)
@@ -20,14 +20,7 @@ func (s *Scheduler) envBrokenBefore(ctx context.Context, id model.TaskID, text s
 	}
 	cause := normalizeCause(text)
 	for _, ev := range evs {
-		if ev.Type != model.EventTaskState || !strings.HasPrefix(ev.Detail, PausedDetail) {
-			continue
-		}
-		_, after, ok := strings.Cut(ev.Detail, ": "+string(model.ReasonEnvBroken)+": ")
-		if !ok {
-			_, after, ok = strings.Cut(ev.Detail, ": "+RepeatedEnvDetail)
-		}
-		if ok && normalizeCause(after) == cause {
+		if ev.Type == model.EventTaskState && ev.Attrs[model.AttrCause] == cause {
 			return true, nil
 		}
 	}
