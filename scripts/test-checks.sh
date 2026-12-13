@@ -324,6 +324,11 @@ expect pass "claude-shared write renders what check accepts" csrender check $cs/
 mkdir -p "$tmp/cs-bad"
 printf 'project=demo\n<!-- slot:nope -->x<!-- /slot -->\n' > "$tmp/cs-bad/pr-review.md"
 expect fail "claude-shared rejects an overlay slot the source lacks" csrender check $cs/source "$tmp/cs-bad" $cs/good
+mkdir -p "$tmp/cs-two/source" "$tmp/cs-two/overlay"
+printf -- '---\nname: x\n---\n<!-- slot:ci -->a<!-- /slot -->\n<!-- slot:ui -->b<!-- /slot -->\n' > "$tmp/cs-two/source/x.base.md"
+printf 'project=demo\n<!-- slot:ui -->U<!-- /slot -->\n<!-- slot:ci -->C<!-- /slot -->\n' > "$tmp/cs-two/overlay/x.md"
+csrender write "$tmp/cs-two/source" "$tmp/cs-two/overlay" "$tmp/cs-two/out" >/dev/null 2>&1
+expect pass "claude-shared fills two slots whose names share a middle letter" grep -qx U "$tmp/cs-two/out/skills/x/SKILL.md"
 expect error "claude-shared rejects a missing source directory" csrender check scripts/testdata/nope $cs/overlay $cs/good
 cp -r $cs/source "$tmp/cs-up"
 printf 'x\n' >> "$tmp/cs-up/settings.base.json"
