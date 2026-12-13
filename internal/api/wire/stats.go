@@ -139,6 +139,26 @@ type StatsView struct {
 	Breakdowns []StatsBreakdown `json:"breakdowns"`
 }
 
+// StatsCacheLoss is the runs whose idle waits (owner question, CI wait, backoff) outlived the prompt cache TTL over a
+// range, and an estimate of the extra cost (SCENARIOS SF-47).
+type StatsCacheLoss struct {
+	Range   string    `json:"range"`
+	From    time.Time `json:"from"`
+	To      time.Time `json:"to"`
+	Project string    `json:"project"`
+	// RunsWithWaits counts the runs with an idle wait; RunsLost those with a wait longer than their kind's TTL.
+	RunsWithWaits int   `json:"runs_with_waits"`
+	RunsLost      int   `json:"runs_lost"`
+	Waits         int   `json:"waits"`
+	Lost          int   `json:"lost"`
+	WaitSeconds   int64 `json:"wait_seconds"`
+	// ByKind counts the lost waits by kind: owner, ci, backoff.
+	ByKind map[string]int `json:"by_kind"`
+	// USDEq is the estimated extra cost of the lost waits; Unpriced counts the lost runs it leaves out.
+	USDEq    float64 `json:"usd_eq"`
+	Unpriced int     `json:"unpriced"`
+}
+
 // StatsHealth is how far the stats reach and what they miss over the last 30 days (SCENARIOS SF-23).
 type StatsHealth struct {
 	// LastSeq is the newest event the facts include; EventSeq the newest event; Behind their difference.

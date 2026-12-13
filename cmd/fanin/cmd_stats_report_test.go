@@ -57,7 +57,7 @@ Tokens per model
   claude-sonnet  900
 
 Prompt cache lost while waiting
-  3 of 4 runs with idle waits outlived the cache TTL: 4 lost waits (backoff 1, ci 1, owner 2), about $1.75 extra, 1 run unpriced
+  3 of 4 runs with idle waits outlived the cache TTL: 4 lost waits (backoff 1, ci 1, owner 2), about $1.75 extra, 1 unpriced
 
 Data gaps: events_behind 2 (the facts lag the event log; fanin stats rebuild re-derives them)
 `
