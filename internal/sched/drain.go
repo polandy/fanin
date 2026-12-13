@@ -57,10 +57,10 @@ func (s *Scheduler) drainHolds(ctx context.Context, p config.Project, run model.
 		delete(s.drainHeld, run.TaskID)
 		return false, nil
 	}
-	if !s.drainHeld[run.TaskID] {
+	if s.drainHeld[run.TaskID] == nil {
 		s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, DrainHeldLog)
 	}
-	s.drainHeld[run.TaskID] = true
+	s.drainHeld[run.TaskID] = &slotWait{}
 	s.gates[run.TaskID] = gate.State{}
 	_, err := storeTimers{s.d.Store}.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: run.TaskID, Kind: gate.TimerPoll,
 		DueAt: s.d.Clock.Now().Add(SlotRepoll)})

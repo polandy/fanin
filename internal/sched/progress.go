@@ -2,13 +2,11 @@ package sched
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -251,34 +249,6 @@ func (s *Scheduler) gapsOf(t model.Task, runs []model.Run, timers []store.Timer,
 	g.mergeErr = s.mergeErr[t.ID] && !g.noGate && s.idleGating(t, kept, leased)
 	g.unasked = !asked && !s.saving[t.ID] && (t.State == model.TaskQueued || slices.Contains(stopStates, t.State))
 	return g
-}
-
-// reconcileTask closes the timers task no longer needs and gives it back the driver it lacks.
-func (s *Scheduler) reconcileTask(ctx context.Context, p config.Project, t model.Task, runs []model.Run,
-	timers []store.Timer, asked, leased bool) error {
-	before, had := s.repairs[t.ID]
-	err := s.reconcileGaps(ctx, p, t, runs, timers, asked, leased)
-	if err != nil && had {
-		s.repairs[t.ID] = before
-	} else if err != nil {
-		delete(s.repairs, t.ID)
-	}
-	if errors.Is(err, errRepairRefused) {
-		s.logFor(p.Name, t.ID, "").InfoContext(ctx, RepairRefusedLog)
-		return nil
-	}
-	return err
-}
-
-// RepairRefusedLog is logged when a repair's lease is refused; the next pass tries again (SCENARIOS RP-43).
-const RepairRefusedLog = "sched: reconcile repair refused its lease, tried again next pass"
-
-// errRepairRefused ends the repairs of one task whose lease was refused; the pass goes on with the next task.
-var errRepairRefused = errors.New("sched: reconcile repair lease refused")
-
-// leaseRefused reports whether err is a lease the drain or the store refused, not a failure.
-func leaseRefused(err error) bool {
-	return errors.Is(err, drain.ErrDraining) || errors.Is(err, store.ErrLeaseHeld)
 }
 
 // reconcileGaps repairs the gaps of one task; a failed step leaves the repair counts as they were.

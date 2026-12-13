@@ -184,7 +184,7 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 		if err := s.redPR(ctx, p, run, v.PR, res); err != nil {
 			return err
 		}
-		if _, waits := s.slotWaits[run.TaskID]; waits || s.drainHeld[run.TaskID] {
+		if _, waits := s.slotWaits[run.TaskID]; waits || s.drainHeld[run.TaskID] != nil {
 			return nil
 		}
 		return s.redVerdict(ctx, p, run, v, res)
