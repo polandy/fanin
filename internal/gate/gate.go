@@ -214,13 +214,15 @@ type Target struct {
 	ReviewParallel bool
 	// Series are the numbered series a PR must not share with what Base added since the branch point (MG-30).
 	Series []clash.Series
+	// Reserved, when set, holds the numbers the PR's task reserved; every new file of Series must use one (CH-53).
+	Reserved *Reserved
 }
 
 // Read reads t once and returns its verdict; a read that fails is an error wrapping ErrUnreadable.
 func Read(ctx context.Context, r Reader, t Target) (Result, error) {
 	res, head, err := read(ctx, r, t)
 	if err == nil && res.Verdict != Red && head != "" && len(t.Series) > 0 {
-		res, err = seriesGuard(ctx, r, t, res, head)
+		res, err = numberGuards(ctx, r, t, res, head)
 	}
 	if err != nil || !res.Verdict.IsGreen() || (len(t.GuardPaths) == 0 && t.OwnerPathsFile == "") || t.GuardGo {
 		return res, err

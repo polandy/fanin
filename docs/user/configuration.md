@@ -544,6 +544,7 @@ Project-only keys (not allowed under `defaults`):
 | `instructions` | string | none | standing rules appended to every worker prompt, at most 16 KiB; not with `instructions_file` (WI-1) |
 | `instructions_file` | relative path | none | file of the checkout whose text is appended to every worker prompt; missing, empty, over 16 KiB or linked out of the checkout fails the task (WI-3, WI-4) |
 | `review_checks` | list | none | extra review evidence; kind `render` attaches the screenshots a CI artifact on the head carries (see Review checks) |
+| `reserve_numbers` | bool | `false` | workers reserve each number of the `clash_series` from fanind (`fanin_reserve`) when they add a file, so parallel PRs never take the same number; a PR whose new numbered file uses a number its task did not reserve is RED until the worker renames it. Off, the later PR of a clash renumbers |
 | `clash_series` | list of regexes | `adr/(\d{4})-`, `migrations/(\d{4})_` | numbered series (one capture group for the number): two open PRs that add the same number clash and the later one renumbers |
 | `clash_gapless` | list of regexes | `migrations/(\d{4})_` | the `clash_series` patterns whose numbers must stay gapless: the later PR of a clash does not take a gap number but waits until the earlier open PRs of the series merge or close, then renumbers to main's next number |
 | `review_skip_paths` | list of patterns | none | a PR whose changed files all match is ready without a review run (see Review checks) |

@@ -45,7 +45,8 @@ type forges struct {
 	// mirrors runs the CI mirror of Gitea projects on PR heads (SCENARIOS GT-11).
 	mirrors *mirrorRuns
 	// book holds the verify outcomes posted on PR heads; nil posts none (SCENARIOS GT-14).
-	book *verify.Book
+	book         *verify.Book
+	reservations prReservations // the numbers a PR's task reserved; nil checks none (CH-53)
 }
 
 var (

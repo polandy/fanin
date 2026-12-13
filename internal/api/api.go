@@ -102,6 +102,8 @@ type Config struct {
 	Ask Asker
 	// Decide records a worker's routine decision; without it POST /api/v1/runs/{id}/decide answers 500.
 	Decide Decider
+	// Reserve hands out series numbers to a run's task; without it POST /api/v1/runs/{id}/reserve answers 500.
+	Reserve Reserver
 	// Decisions reviews the recorded decisions; without it the decision routes answer 500.
 	Decisions DecisionReview
 	// Fleet feeds the hosts view; without it the snapshot lists no hosts.

@@ -362,7 +362,7 @@ func (s *Scheduler) spec(ctx context.Context, p config.Project, task model.Task,
 	if p.Quality != nil {
 		vars.Mirror = p.Quality.Mirror
 	}
-	if vars.Lessons, err = s.lessons(ctx, p); err != nil {
+	if err = s.promptExtras(ctx, p, &vars); err != nil {
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}
 	if name := promptName(kind, task.Shape, forgeKind); name == prompt.Worker {

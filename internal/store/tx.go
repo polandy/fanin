@@ -185,6 +185,9 @@ func (t *Tx) setTaskState(ctx context.Context, task model.Task, rev int64, to mo
 		if err := t.endOpenRuns(ctx, id, to); err != nil {
 			return err
 		}
+		if err := t.releaseNumbers(ctx, id); err != nil {
+			return err
+		}
 	}
 	if detail == "" {
 		detail = fmt.Sprintf("%s -> %s", task.State, to)
