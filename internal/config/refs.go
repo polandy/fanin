@@ -153,6 +153,9 @@ func (c Config) checkProject(path string, p Project) error {
 		return refErr(path, "/fallback", p.Fallback, ruleKindKnown, "not a kind of "+fileWorkerKinds,
 			"add it to "+fileWorkerKinds)
 	}
+	if err := c.checkQuotaFallback(path, p); err != nil {
+		return err
+	}
 	if err := checkRuntimeKind(path, p); err != nil {
 		return err
 	}
@@ -256,6 +259,24 @@ func checkPermissions(path string, p Project) error {
 		if _, err := allowrule.Parse(entry); err != nil {
 			return refErr(path, pointer("/permissions/allow", fmt.Sprint(i)), entry, ruleAllowRule,
 				"no valid allowlist rule ("+err.Error()+")", "write Tool or Tool(pattern), such as Bash(make lint*)")
+		}
+	}
+	return nil
+}
+
+// checkQuotaFallback refuses a quota_fallback candidate whose kind is unknown or whose model the kind does not take
+// (SCENARIOS QD-1).
+func (c Config) checkQuotaFallback(path string, p Project) error {
+	for i, q := range p.QuotaFallback {
+		at := pointer("/quota_fallback", fmt.Sprint(i))
+		k, ok := c.WorkerKinds[q.Kind]
+		if !ok {
+			return refErr(path, at+"/kind", q.Kind, ruleKindKnown, "not a kind of "+fileWorkerKinds,
+				"add it to "+fileWorkerKinds)
+		}
+		if q.Model != "" && !slices.Contains(k.Models, q.Model) {
+			return refErr(path, at+"/model", q.Model, ruleModelKnown, "not a model of kind "+q.Kind,
+				"use one of its models in "+fileWorkerKinds+", or none for a kind without models")
 		}
 	}
 	return nil

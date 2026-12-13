@@ -26,6 +26,7 @@ var waitKindClass = map[WaitKind]WaitClass{
 	WaitOwnerQuestion: WaitStuck,
 	WaitFixLane:       WaitPlanned,
 	WaitDuplicate:     WaitStuck,
+	WaitModelQuota:    WaitPlanned,
 }
 
 // Class is the class of a wait of kind k; empty for a kind without a mapping.
