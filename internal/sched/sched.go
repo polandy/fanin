@@ -265,6 +265,8 @@ type Scheduler struct {
 	driverless int
 	// reapScans counts the open resources the reaper looked at, for tests (SCENARIOS SW-7).
 	reapScans int
+	// sweepErr is the last failure of the worktree_dir sweep per directory, so each is reported once.
+	sweepErr map[string]string
 	// reapCursor is the id of the last failed resource the reaper tried again (SCENARIOS SW-8).
 	reapCursor int64
 	// stalled marks each project raised as stalled until it recovers; stallWake is when the next one may be due.

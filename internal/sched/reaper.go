@@ -116,6 +116,7 @@ func (s *Scheduler) reap(ctx context.Context) {
 				"kind", it.r.Kind, "locator", it.r.Locator, "err", err)
 		}
 	}
+	s.sweepTrees(ctx)
 }
 
 // reapOrder puts resources never tried first, by kind; then the failed ones by id, starting after the last one tried,
@@ -221,7 +222,7 @@ func (s *Scheduler) remove(ctx context.Context, p config.Project, r model.Resour
 	return fmt.Errorf("%w: resource %d has kind %q", ErrBadLocator, r.ID, r.Kind)
 }
 
-// reapFailed keeps r open with the failure; a dirty worktree is reported once as resource_kept (SCENARIOS SW-8, SW-9).
+// reapFailed keeps r open with the failure; a dirty worktree or an undeletable leftover is reported once as resource_kept (SCENARIOS SW-8, SW-9, SW-12).
 func (s *Scheduler) reapFailed(ctx context.Context, p config.Project, r model.Resource, cause error) {
 	log := s.logFor(p.Name, r.TaskID, r.RunID)
 	msg := cause.Error()
@@ -230,12 +231,17 @@ func (s *Scheduler) reapFailed(ctx context.Context, p config.Project, r model.Re
 	}
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		prev, err := tx.MarkResource(ctx, r.ID, msg)
-		if err != nil || msg != model.ResourceDirty || prev == model.ResourceDirty {
+		leftover := errors.Is(cause, worktree.ErrLeftover)
+		if err != nil || prev == msg || (msg != model.ResourceDirty && !leftover) {
 			return err
 		}
+		detail := fmt.Sprintf("%s %s has uncommitted files; commit or clean them, the reaper removes it next pass",
+			r.Kind, r.Locator)
+		if leftover {
+			detail = fmt.Sprintf("%s %s stays: %v", r.Kind, r.Locator, cause)
+		}
 		_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventResourceKept, Project: p.Name, TaskID: r.TaskID,
-			RunID: r.RunID, Detail: fmt.Sprintf("%s %s has uncommitted files; commit or clean them, the reaper "+
-				"removes it next pass", r.Kind, r.Locator)})
+			RunID: r.RunID, Detail: detail})
 		return err
 	})
 	log.WarnContext(ctx, "sched: reaper kept a resource", "kind", r.Kind, "locator", r.Locator, "err", cause)
