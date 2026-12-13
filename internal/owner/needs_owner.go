@@ -155,3 +155,16 @@ func markDoneTx(ctx context.Context, tx *store.Tx, id model.TaskID, reason strin
 		RunID: runID, Detail: detail})
 	return err
 }
+
+// keepsTask reports whether the owner accepted a blocker of task or it has an open PR, so no stuck question
+// recommends cancel (see SCENARIOS OA-54, OA-60).
+func keepsTask(ctx context.Context, tx *store.Tx, task model.Task) (bool, error) {
+	if ok, err := acceptedBlocker(ctx, tx, task.ID); err != nil || ok {
+		return ok, err
+	}
+	run, err := tx.LatestRun(ctx, task.ID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return false, err
+	}
+	return task.PR != 0 || (run.Result != nil && run.Result.PR != 0), nil
+}
