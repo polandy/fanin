@@ -31,6 +31,7 @@ func lastRunConfig() config.Config {
 
 // see SCENARIOS WD-8
 func TestTimerFaultSweep(t *testing.T) {
+	parallel(t)
 	for i, c := range []struct {
 		name string
 		opt  func(*storeFault) store.Option
