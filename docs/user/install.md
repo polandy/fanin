@@ -157,6 +157,14 @@ only, so a ruleset shows as a `FAIL` row. To enforce `--allow` scopes, add `fani
 fanind posts it on every PR head it gates, success for a task without a scope. A check that never reports keeps the PR blocked (Gitea projects end in
 `NOCI` after `gate.gitea.noci_after_polls` polls without a status).
 
+A Gitea project without an Actions runner can require fanin's own verify instead: after a verify tier ran on a clean
+head (the push guard runs it before each push), fanind posts one status per `verify` entry on that head once it is a
+PR head, `fanin/verify/<name>` (with `quality.mirror` the one entry is `fanin/verify/mirror`). Require them as
+`fanin/verify/*` or by name. Before every merge fanind reads the rule's required status checks and compares them with
+the head's statuses; a missing or failed one stops the merge and asks you with the missing names, and `retry gate`
+merges once they are posted. A Gitea 405 for required checks is answered the same way. fanind never force-merges and
+never edits branch protection.
+
 ## Upgrade
 
 `scripts/upgrade.sh REF` builds the git ref in a throwaway worktree, validates the installed config with the new

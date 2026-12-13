@@ -20,6 +20,7 @@ import (
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/sched"
 	"github.com/polandy/fanin/internal/scope"
+	"github.com/polandy/fanin/internal/verify"
 )
 
 // GiteaTimeout bounds one call to a Gitea or Forgejo API.
@@ -43,6 +44,8 @@ type forges struct {
 	pending map[string]string
 	// mirrors runs the CI mirror of Gitea projects on PR heads (SCENARIOS GT-11).
 	mirrors *mirrorRuns
+	// book holds the verify outcomes posted on PR heads; nil posts none (SCENARIOS GT-14).
+	book *verify.Book
 }
 
 var (
@@ -333,7 +336,7 @@ func (f *forges) Merge(ctx context.Context, p config.Project, pr int, head strin
 	if err != nil {
 		return err
 	}
-	return client.SquashMerge(ctx, req)
+	return mergeGuarded(ctx, client, f.book, p.Name, view, req)
 }
 
 // HeadBranch reads the head branch of PR pr of p; a merged PR keeps it.
