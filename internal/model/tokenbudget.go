@@ -6,6 +6,16 @@ import "fmt"
 // measures a token budget (SCENARIOS AW-61).
 const MinBudgetSamples = 5
 
+// The attrs of a token_over_budget event.
+const (
+	// AttrBudgetLevel is the multiple of the measured median a token_over_budget crossed: "3x" or "6x".
+	AttrBudgetLevel = "level"
+	// AttrBudgetMedian is the ledger median, in billable tokens, a token_over_budget measured against.
+	AttrBudgetMedian = "median"
+	// AttrBudgetTokens is the run's billable tokens at a token_over_budget.
+	AttrBudgetTokens = "tokens"
+)
+
 // BudgetLevel is a multiple of the measured median a run's tokens crossed.
 type BudgetLevel struct {
 	// Name is the level in a token_over_budget event.

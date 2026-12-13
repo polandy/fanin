@@ -19,7 +19,7 @@ func (h *harness) seedLedger(billable ...int64) {
 		h.seeded++
 		id := model.TaskID(fmt.Sprintf("old%d", h.seeded))
 		run := model.RunID(string(id) + "-run-1")
-		h.addTask(model.Task{ID: id, Title: "old " + string(id), Prompt: "old", OwnerTask: true})
+		h.addTask(model.Task{ID: id, Title: "ledger " + string(id), Prompt: "ledger", OwnerTask: true})
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
 			if err := tx.CreateRun(ctx, model.Run{ID: run, TaskID: id, Number: 1}); err != nil {
 				return err
@@ -52,7 +52,7 @@ func measuredHarness(t *testing.T, seed ...int64) (*harness, model.Run) {
 	h := newHarness(t, testConfig())
 	h.seedLedger(seed...)
 	h.start()
-	h.addTask(model.Task{ID: "a1", Title: "owner a1", Prompt: "do a1", OwnerTask: true, OwnerModel: modelOpus})
+	h.addTask(model.Task{ID: "a1", Title: "owner a1", Prompt: promptA1, OwnerTask: true, OwnerModel: modelOpus})
 	h.until(h.runIn(RunID("a1", 1), model.RunWorking))
 	return h, h.run(RunID("a1", 1))
 }
