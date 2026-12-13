@@ -292,10 +292,7 @@ type Snapshot struct {
 }
 
 // Pause sources of ProjectInfo.PauseSource.
-const (
-	PauseSourceOwner = "owner"
-	PauseSourceAuto  = "auto"
-)
+const PauseSourceOwner, PauseSourceAuto = "owner", "auto"
 
 // ProjectInfo is what the config says about one project, with its pause flag and colour (SCENARIOS UI-6). When
 // Error is set the config part is empty; Name, Paused and the derived colour are always there.
@@ -322,8 +319,7 @@ type ProjectInfo struct {
 	// project is not paused, ResumeAt also for a pause without an end (SCENARIOS FP-16).
 	PausedSince *time.Time `json:"paused_since,omitempty"`
 	ResumeAt    *time.Time `json:"resume_at,omitempty"`
-	// PauseSource says who paused the project: PauseSourceOwner or PauseSourceAuto (a breaker, hold or limit); absent
-	// while the project is not paused. Only an automatic pause or a passed ResumeAt counts as Needs you.
+	// PauseSource is PauseSourceOwner or PauseSourceAuto (a breaker, hold or limit); absent while not paused.
 	PauseSource string `json:"pause_source,omitempty"`
 	// Color is the effective palette name; ColorSource says whether it is derived or an override.
 	Color       string `json:"color"`
