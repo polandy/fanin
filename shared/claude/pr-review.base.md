@@ -40,6 +40,12 @@ Work through all sections in order, collect findings, fix what the sections say 
 Flag new violations of the rules in `CLAUDE.md`.
 <!-- /slot -->
 
+## 3a. UI against the design concept
+
+<!-- slot:design -->
+Only when the diff touches UI files (pages, styles, UI scripts, mockups). `docs/dev/design-concept.md` is the first binding source; other UI docs are secondary and lose where they disagree with it. Read only the sections of the concept the diff touches, then check tokens, reuse of the shared components, interaction, states, copy and accessibility with the concept's checklist. No concept in the repo: say so as a finding and review against `CLAUDE.md`.
+<!-- /slot -->
+
 ## 4. Tests
 
 <!-- slot:tests -->

@@ -51,6 +51,20 @@ Flag new violations of the rules in `CLAUDE.md` section Code:
 
 The repo is public: flag any private data (hostnames, IPs, absolute home paths, names, emails, secrets).
 
+## 3a. UI against the design concept
+
+Only when the diff touches `internal/api/web/` or `docs/dev/mockups/`; otherwise write "no UI change" and go on.
+
+- First binding source: `docs/dev/design-concept.md`, with its reference page `docs/dev/design-concept/index.html`. Secondary, and losing where they disagree with it: `docs/dev/spec/ui.md`, `docs/dev/scenarios/UI.md`, the mockups under `docs/dev/mockups/` and `docs/dev/reviews/ui-review-2026-11-28.md`.
+- Read only the sections of the concept the diff touches, then apply its section 8 checklist to the diff and to the render shots of the PR (artifact `fanin-render`):
+  - tokens: no literal colour, font size, radius, shadow or z-index; spacing on the scale; a new token is in the concept and in both dark blocks;
+  - reuse: every element is a component of section 4; a new one is added to the concept and its reference page in the same PR;
+  - interaction: targets, keyboard and focus order, nothing only on hover, no layout shift, confirmation by the section 5 rule, a result line for each command;
+  - states: loading, empty and error of each touched view; hover, focus, disabled and busy of each new control; an error never drawn as empty;
+  - copy: sentence case, glossary terms, verb-first buttons, cause and next step, the one time format;
+  - a11y: contrast in light and dark, state as word plus colour, names and roles, reduced motion, the view covered by `scripts/render/a11y.test.js`.
+- A PR that fixes an entry of the concept's follow-up list removes that entry. A PR that changes a rule changes the concept in the same PR.
+
 ## 4. Tests
 
 - Every new behaviour has a table test with `t.Run`; a bug fix has a test that fails without it; `test:` commit comes before the fix.
