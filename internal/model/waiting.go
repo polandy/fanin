@@ -20,11 +20,12 @@ const (
 	WaitOwnerQuestion WaitKind = "owner_question"
 	WaitFixLane       WaitKind = "fix_lane"
 	WaitDuplicate     WaitKind = "duplicate"
+	WaitModelQuota    WaitKind = "model_quota"
 )
 
 // AllWaitKinds lists every WaitKind.
 var AllWaitKinds = []WaitKind{WaitActivePR, WaitParkedCeiling, WaitProjectPaused, WaitHold, WaitSlotsBusy,
-	WaitPredecessor, WaitOwnerQuestion, WaitFixLane, WaitDuplicate}
+	WaitPredecessor, WaitOwnerQuestion, WaitFixLane, WaitDuplicate, WaitModelQuota}
 
 // waitsForAnswer is the line of a task that waits on an owner question.
 const waitsForAnswer = "waits for your answer"
@@ -57,6 +58,8 @@ type WaitInput struct {
 	MaxParallel int
 	// ActiveLimit is max_active_prs of the project.
 	ActiveLimit int
+	// Quota holds the planned quota wait of each task the scheduler holds on a short runway (SCENARIOS QD-4).
+	Quota map[TaskID]string
 }
 
 // WaitingOf says why queued task t does not start, in the order the scheduler's rules apply: its predecessors, an
@@ -89,6 +92,9 @@ func ownWaiting(t Task, in WaitInput) (Waiting, bool) {
 			Text: "project paused: resume it to start queued tasks"}, true
 	case skipped:
 		return skipWaiting(sk, in), true
+	}
+	if text, ok := in.Quota[t.ID]; ok {
+		return Waiting{Kind: WaitModelQuota, Short: "waits for model quota", Text: text}, true
 	}
 	if id, busy := fixLaneHolder(t, in); busy {
 		return Waiting{Kind: WaitFixLane, Short: "after fix task " + string(id),

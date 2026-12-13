@@ -322,7 +322,12 @@ func (t tree) build() (Config, error) {
 		cfg.Hosts[name] = Host{Name: name, Address: h.Address, Observe: h.Observe}
 	}
 	maps.Copy(cfg.Forges, forges.Forges)
-	maps.Copy(cfg.WorkerKinds, kinds.Kinds)
+	for name, k := range kinds.Kinds {
+		if u := k.Usage; u != nil {
+			u.WarnPct, u.Recheck = cmp.Or(u.WarnPct, DefaultUsageWarnPct), cmp.Or(u.Recheck, Duration(DefaultUsageRecheck))
+		}
+		cfg.WorkerKinds[name] = k
+	}
 	cfg.Picker = kinds.Picker
 	base, err := settingsDefaults()
 	if err != nil {

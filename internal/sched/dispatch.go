@@ -62,6 +62,12 @@ func (s *Scheduler) fill(ctx context.Context, p config.Project) error {
 		if err != nil || !ok {
 			return err
 		}
+		if start, err := s.quotaGate(ctx, p, task); err != nil || !start {
+			if err != nil {
+				return err
+			}
+			continue
+		}
 		if err := s.begin(ctx, p, task, slot, load.taken); err != nil {
 			return err
 		}
@@ -102,7 +108,7 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 	sortPickOrder(ready, overlap)
 	var ceiling model.TaskID
 	for _, t := range ready {
-		if _, ok := s.picking[t.ID]; ok || backoff[t.ID] {
+		if _, ok := s.picking[t.ID]; ok || backoff[t.ID] || s.quotaSkips(t.ID) {
 			continue
 		}
 		if adm := model.Admit(t, open, limits(p), fixes[t.ID]); !adm.Admit {
@@ -266,6 +272,7 @@ func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.T
 		s.end(ctx, task, err.Error(), true)
 		return nil //nolint:nilerr // a refused task is ended failed, not a failed step
 	}
+	delete(s.quota.plan.fallback, task.ID)
 	s.beforeSpawn(task.ID)
 	var run model.Run
 	var superseded []model.Run
@@ -317,7 +324,7 @@ func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.T
 // with its handover.
 func (s *Scheduler) spec(ctx context.Context, p config.Project, task model.Task, hint, picked, handover string) (runtime.RunSpec,
 	config.ModelChoice, error) {
-	kind := cmp.Or(task.WorkerKind, p.WorkerKind)
+	kind, fb := s.fallbackOf(task.ID, cmp.Or(task.WorkerKind, p.WorkerKind))
 	if wk, ok := s.d.Config.WorkerKinds[kind]; !ok || wk.Runtime != config.RuntimeHerdr {
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("%w: task %s: worker kind %q has runtime %q; workers run on %s",
 			ErrWorkerKind, task.ID, kind, wk.Runtime, config.RuntimeHerdr)
@@ -330,7 +337,7 @@ func (s *Scheduler) spec(ctx context.Context, p config.Project, task model.Task,
 	}
 	wp := p
 	wp.WorkerKind, wp.Model = kind, cmp.Or(task.ProjectModel, p.Model)
-	choice, err := s.chooseModel(wp, task, picked)
+	choice, err := s.modelFor(wp, task, picked, fb)
 	if err != nil {
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}
