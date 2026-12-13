@@ -349,6 +349,18 @@ func (s *Scheduler) mergeHeld(ctx context.Context, j mergeJob, ciThrough bool) (
 	if err != nil {
 		return mergeEnd{err: fmt.Errorf("read the holds of %s: %w", j.p.Name, err)}, true
 	}
+	if ok && h.Kind == model.HoldCI {
+		admitted, end := s.admitFixLane(ctx, j, h)
+		if end.err != nil {
+			return end, true
+		}
+		if admitted {
+			h, ok, err = s.d.Store.MergeHoldThrough(ctx, j.p.Name, j.run.TaskID, j.pr, true)
+			if err != nil {
+				return mergeEnd{err: fmt.Errorf("read the holds of %s: %w", j.p.Name, err)}, true
+			}
+		}
+	}
 	if !ok {
 		return mergeEnd{}, false
 	}

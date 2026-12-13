@@ -8,7 +8,7 @@ import (
 )
 
 func TestExpeditedLanePassesCIHold(t *testing.T) {
-	t.Run("MG-8_an_expedited_fix_lane_task_starts_under_a_ci_hold_and_its_merge_waits_for_the_lift", func(t *testing.T) {
+	t.Run("MG-8_an_expedited_fix_lane_task_starts_under_a_ci_hold_and_its_merge_is_admitted", func(t *testing.T) {
 		base := &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
 		r := newMergeRig(t, mergeConfig())
 		r.baseCI = base
@@ -25,8 +25,7 @@ func TestExpeditedLanePassesCIHold(t *testing.T) {
 			t.Fatalf("runs of b1 = %+v, want the expedited fix-lane task started under the ci hold", runs)
 		}
 		r.reportOwnerPR("b1", prNumber)
-		r.until(r.hasEvent("b1", model.EventMergeHeld))
-		r.quiet()
+		r.until(r.taskIn("b1", model.TaskDone))
 		for _, id := range []model.TaskID{"c1", "d1"} {
 			if runs := r.runs(id); len(runs) != 0 {
 				t.Errorf("runs of %s = %+v, want none under the ci hold", id, runs)
@@ -35,13 +34,11 @@ func TestExpeditedLanePassesCIHold(t *testing.T) {
 		if got := r.events("b1", model.EventHoldPassed); len(got) != 1 {
 			t.Errorf("hold_passed events of b1 = %q, want one", got)
 		}
-		if got := r.log.all(); len(got) != 0 {
-			t.Errorf("merges = %v, want none while the hold stands", got)
+		if got := r.events("b1", model.EventMergeAdmitted); len(got) != 1 {
+			t.Errorf("merge_admitted events of b1 = %q, want one", got)
 		}
-		base.set(greenBase())
-		if err := r.owner().LiftHold(t.Context(), r.holds()[0].ID); err != nil {
-			t.Fatal(err)
+		if hs := r.holds(); len(hs) != 1 {
+			t.Errorf("holds = %+v, want the ci hold kept for its own recheck", hs)
 		}
-		r.until(r.taskIn("b1", model.TaskDone))
 	})
 }
