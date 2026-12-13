@@ -2,6 +2,8 @@ package sweep
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -46,5 +48,36 @@ func TestBacklog(t *testing.T) {
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("SW-5 entries (-want +got):\n%s", diff)
+	}
+}
+
+func TestBacklogLeftovers(t *testing.T) {
+	const repo = "/srv/alpha"
+	dir := t.TempDir()
+	for _, n := range []string{"alpha-1", "alpha-9-old", "other"} {
+		if err := os.Mkdir(filepath.Join(dir, n), 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := config.Project{Name: testProject, Path: repo, WorktreeDir: dir}
+	list := "worktree " + repo + "\nHEAD a\nbranch refs/heads/main\n\n" +
+		"worktree " + filepath.Join(dir, "alpha-1") + "\nHEAD b\ndetached\n\n"
+	r := testutil.NewRecordingRunner(t)
+	r.Expect([]string{"git", "-C", repo, "worktree", "list", "--porcelain"}, testutil.Reply{Stdout: list})
+	b := Backlog{Runner: r, StateOf: func(context.Context, config.Project, string) (model.TaskState, bool, error) {
+		return "", false, nil
+	}}
+	got, err := b.List(t.Context(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Entry{
+		{Project: testProject, Path: filepath.Join(dir, "alpha-1"), Branch: DetachedBranch, State: StateOrphan,
+			Pushed: PushedUnknown},
+		{Project: testProject, Path: filepath.Join(dir, "alpha-9-old"), Branch: LeftoverBranch, State: StateOrphan,
+			Pushed: PushedUnknown},
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("SW-12 entries (-want +got):\n%s", diff)
 	}
 }

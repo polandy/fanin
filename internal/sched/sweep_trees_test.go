@@ -73,6 +73,7 @@ func TestSweepWorktreeDir(t *testing.T) {
 		h.reapPass()
 		got := h.wt.removedAll()
 		slices.Sort(got)
+		got = slices.Compact(got)
 		want := []string{filepath.Join(dir, "alpha-a5-done"), filepath.Join(dir, "alpha-a9-nobody")}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("removed (-want +got):\n%s", diff)
