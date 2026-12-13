@@ -130,6 +130,43 @@ test('UI-R32 expedite from the Queue view with an inline confirm', async (t) => 
     });
   });
 
+  await t.test('1400: a double press or double Enter sends one expedite and the confirm is inert while it runs', async () => {
+    reset();
+    await desk('#queue', async ({ page }) => {
+      await open(page, 'q3');
+      await page.locator(actions('q3') + ' .qa-expedite').click();
+      await page.locator('#qv-exp-reason').fill(REASON);
+      await page.locator(confirmBar('q3') + ' .qa-exp-go').dblclick();
+      await settled(page, ['f1', 'q3', 'q2', 'q1']);
+      assert.strictEqual(daemon.posts.length, 1, 'two presses, one POST');
+      assert.strictEqual(await page.locator('.qv-refused').count(), 0, 'no false refusal');
+    });
+    reset();
+    await desk('#queue', async ({ page }) => {
+      await open(page, 'q3');
+      await page.locator(actions('q3') + ' .qa-expedite').click();
+      await page.locator('#qv-exp-reason').fill(REASON);
+      await page.evaluate(() => { const i = document.getElementById('qv-exp-reason'); for (let n = 0; n < 2; n++) i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); });
+      await settled(page, ['f1', 'q3', 'q2', 'q1']);
+      assert.strictEqual(daemon.posts.length, 1, 'two Enters, one POST');
+    });
+  });
+
+  await t.test('1400: Cancel and a finished expedite return focus to the row\'s Actions button', async () => {
+    reset();
+    await desk('#queue', async ({ page }) => {
+      await open(page, 'q3');
+      await page.locator(actions('q3') + ' .qa-expedite').click();
+      await page.locator(confirmBar('q3') + ' .qa-exp-cancel').click();
+      assert.strictEqual(await page.evaluate(() => document.activeElement.className), 'qv-act', 'cancel');
+      await page.locator(actions('q3') + ' .qa-expedite').click();
+      await page.locator('#qv-exp-reason').fill(REASON);
+      await page.locator(confirmBar('q3') + ' .qa-exp-go').click();
+      await settled(page, ['f1', 'q3', 'q2', 'q1']);
+      assert.strictEqual(await page.evaluate(() => document.activeElement.closest('.qv-row')?.dataset.id + ':' + document.activeElement.className), 'q3:qv-act', 'done');
+    });
+  });
+
   await t.test('390 phone: the confirm fits, targets are 44 px, nothing scrolls sideways', async () => {
     reset();
     await phone('#queue', async ({ page, errors }) => {

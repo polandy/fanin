@@ -217,7 +217,6 @@ to its place in the fix lane band (FLIP as for a move) and the effect line says 
 shows "<id> was not expedited: <detail>" and the row stays queued. Selecting another row closes the confirm. On a phone the
 bar wraps and its field and buttons are at least 44 px.
 
-
 ## Type scale and target sizes (SCENARIOS UI-R14b)
 
 - **Scale.** `style.css` defines the scale as custom properties next to the color tokens: `--fs-meta/-sec/-body/-title`
