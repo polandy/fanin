@@ -54,6 +54,21 @@ func (r *mergeRig) repairCount(id model.TaskID, reason string) int {
 	return 0
 }
 
+// awaitEntered keeps taking the loop's waits, so a step blocked on its handshake cannot starve the one that closes entered.
+func (r *mergeRig) awaitEntered(entered <-chan struct{}) {
+	r.t.Helper()
+	for {
+		select {
+		case <-entered:
+			return
+		case <-r.waiting:
+		case err := <-r.done:
+			r.done <- err
+			r.t.Fatalf("Run returned early: %v", err)
+		}
+	}
+}
+
 // see SCENARIOS WD-8
 func TestUncheckWaitsForTheCheckInFlight(t *testing.T) {
 	t.Run("WD-8_a_progress_check_in_flight_cannot_see_a_driver_the_test_removes_after_uncheck", func(t *testing.T) {
@@ -76,7 +91,7 @@ func TestUncheckWaitsForTheCheckInFlight(t *testing.T) {
 		}
 		target.Store(last + 1)
 		r.marker()
-		<-entered
+		r.awaitEntered(entered)
 		r.disarmTimers("a1", gateTimer)
 		n := r.harness.waits.Load()
 		close(release)
@@ -206,8 +221,7 @@ func TestReconcileRefusedGateRepair(t *testing.T) {
 		r.report(a1, donePR)
 		r.report(a2, model.Result{Kind: model.ResultDonePR, PR: second.Number})
 		r.until(func() bool { return r.loopOf("a1").Gate != nil && r.loopOf("a2").Gate != nil })
-		r.settled()
-		r.quiet()
+		r.uncheck()
 		r.disarmTimers("a1", gateTimer)
 		r.disarmTimers("a2", gateTimer)
 		refuse.Store(true)
