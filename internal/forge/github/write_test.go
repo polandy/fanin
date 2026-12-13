@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/google/go-cmp/cmp"
 
@@ -391,6 +392,47 @@ func TestSetTitle(t *testing.T) {
 		c, _ := newClient(t)
 		if err := c.SetTitle(context.Background(), repo, number, " "); !errors.Is(err, forge.ErrInvalidRequest) {
 			t.Errorf("err = %v, want ErrInvalidRequest", err)
+		}
+	})
+}
+
+func TestSquashMergeLanded(t *testing.T) {
+	junk := strings.Repeat("\x00\x01\xff\xfe blob ", 400)
+	t.Run("MG-6_a_failed_merge_exit_on_a_merged_pr_is_success", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
+		r.Expect(mergeArgv, testutil.Reply{ExitCode: 1, Stderr: junk})
+		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, withState("MERGED"))})
+		if err := c.SquashMerge(context.Background(), squash); err != nil {
+			t.Fatalf("err = %v, want nil: the PR is merged", err)
+		}
+	})
+	t.Run("MG-6_a_failed_merge_exit_on_an_open_pr_keeps_a_bounded_printable_error", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
+		r.Expect(mergeArgv, testutil.Reply{ExitCode: 1, Stderr: junk})
+		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
+		err := c.SquashMerge(context.Background(), squash)
+		if err == nil {
+			t.Fatal("err = nil, want the merge error: the PR is still open")
+		}
+		if len(err.Error()) > 1500 {
+			t.Errorf("error is %d bytes, want it bounded", len(err.Error()))
+		}
+		for _, r := range err.Error() {
+			if !unicode.IsPrint(r) {
+				t.Fatalf("error carries the non-printable rune %q: %q", r, err.Error())
+			}
+		}
+	})
+	t.Run("MG-6_an_unreadable_view_after_a_failed_merge_keeps_the_merge_error", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
+		r.Expect(mergeArgv, testutil.Reply{ExitCode: 1, Stderr: "boom"})
+		r.Expect(viewArgv, testutil.Reply{ExitCode: 1, Stderr: "view failed"})
+		err := c.SquashMerge(context.Background(), squash)
+		if err == nil || !strings.Contains(err.Error(), "boom") {
+			t.Errorf("err = %v, want the merge error", err)
 		}
 	})
 }
