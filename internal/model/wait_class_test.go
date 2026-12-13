@@ -6,7 +6,7 @@ func TestWaitClassOfEveryReason(t *testing.T) {
 	want := map[WaitKind]WaitClass{
 		WaitActivePR: WaitPlanned, WaitSlotsBusy: WaitPlanned, WaitFixLane: WaitPlanned, WaitPredecessor: WaitPlanned,
 		WaitParkedCeiling: WaitStuck, WaitProjectPaused: WaitStuck, WaitHold: WaitStuck, WaitOwnerQuestion: WaitStuck,
-		WaitDuplicate: WaitStuck,
+		WaitDuplicate: WaitStuck, WaitModelQuota: WaitPlanned,
 	}
 	for _, k := range AllWaitKinds {
 		t.Run("BR-9_wait_kind_"+string(k), func(t *testing.T) {
