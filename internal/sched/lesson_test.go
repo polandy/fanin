@@ -16,12 +16,19 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-const lessonWeek = 7 * 24 * time.Hour
+const (
+	lessonWeek = 7 * 24 * time.Hour
+	ruleGofmt  = "gofmt"
+	ruleWrap   = "wrap-with-w"
+	srcA0      = model.LessonSourceReview + "a0"
+	ruleNames  = "names"
+	ruleStale  = "stale-rule"
+)
 
 // qualityConfig is mergeConfig with a quality block on the first project.
 func qualityConfig(promoteAfter, limit int) config.Config {
 	cfg := mergeConfig()
-	cfg.Projects[0].Quality = &config.Quality{Mirror: "make ci", PromoteAfter: promoteAfter, AutoTaskLimit: limit,
+	cfg.Projects[0].Quality = &config.Quality{Mirror: "make lessons", PromoteAfter: promoteAfter, AutoTaskLimit: limit,
 		LessonDecayWeeks: 8, LessonBudgetBytes: 2048}
 	return cfg
 }
@@ -69,15 +76,15 @@ func (h *harness) specFor(ctx context.Context, task model.Task) (runtime.RunSpec
 }
 
 func finding(rule string, layer model.Layer, text string) model.Finding {
-	return model.Finding{Rule: rule, Layer: layer, Path: "a.go", Severity: model.SeverityMajor, Lesson: text}
+	return model.Finding{Rule: rule, Layer: layer, Path: "lesson.go", Severity: model.SeverityMajor, Lesson: text}
 }
 
 // see SCENARIOS QL-25, QL-26
 func TestReviewLessons(t *testing.T) {
 	t.Run("QL-25_each_finding_hits_its_rule_as_a_lesson", func(t *testing.T) {
 		r, rv := reviewRig(t, qualityConfig(5, 3), noReviewPR(headFirst), greenAt(headFirst))
-		rv.findings = []model.Finding{finding("wrap-errors", model.LayerReview, "wrap errors with %w"),
-			finding("wrap-errors", model.LayerReview, ""), finding("names", model.LayerHuman, "")}
+		rv.findings = []model.Finding{finding(ruleWrap, model.LayerReview, "wrap errors with %w"),
+			finding(ruleWrap, model.LayerReview, ""), finding(ruleNames, model.LayerHuman, "")}
 		r.start()
 		run := r.startPR("a1", "")
 		r.report(run, donePR)
@@ -86,17 +93,17 @@ func TestReviewLessons(t *testing.T) {
 		for _, l := range r.lessons(false) {
 			got[l.Rule] = l
 		}
-		w := got["wrap-errors"]
+		w := got[ruleWrap]
 		if w.Hits != 2 || w.Text != "wrap errors with %w" || w.Source != model.LessonSourceReview+"a1" {
 			t.Errorf("wrap-errors = %+v, want 2 hits, its text and source review:a1", w)
 		}
-		if n := got["names"]; n.Hits != 1 || n.Text != "names" || n.Layer != model.LayerHuman {
+		if n := got[ruleNames]; n.Hits != 1 || n.Text != ruleNames || n.Layer != model.LayerHuman {
 			t.Errorf("names = %+v, want 1 hit with the rule key as text", n)
 		}
 	})
 	t.Run("QL-25_a_project_without_quality_records_no_lesson", func(t *testing.T) {
 		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headFirst))
-		rv.findings = []model.Finding{finding("wrap-errors", model.LayerReview, "x")}
+		rv.findings = []model.Finding{finding(ruleWrap, model.LayerReview, "x")}
 		r.start()
 		run := r.startPR("a1", "")
 		r.report(run, donePR)
@@ -107,7 +114,7 @@ func TestReviewLessons(t *testing.T) {
 	})
 	t.Run("QL-26_a_review_moves_decayed_lessons_to_the_archive", func(t *testing.T) {
 		r, rv := reviewRig(t, qualityConfig(5, 3), noReviewPR(headFirst), greenAt(headFirst))
-		r.hitLesson(model.LessonHit{Rule: "old", Layer: model.LayerReview, Source: "review:a0"})
+		r.hitLesson(model.LessonHit{Rule: ruleStale, Layer: model.LayerReview, Source: srcA0})
 		r.clk.Advance(9 * lessonWeek)
 		rv.findings = []model.Finding{finding("new", model.LayerReview, "")}
 		r.start()
@@ -124,7 +131,7 @@ func TestReviewLessons(t *testing.T) {
 		if diff := cmp.Diff([]string{"new"}, hot); diff != "" {
 			t.Errorf("hot (-want +got):\n%s", diff)
 		}
-		if diff := cmp.Diff([]string{"old"}, arch); diff != "" {
+		if diff := cmp.Diff([]string{ruleStale}, arch); diff != "" {
 			t.Errorf("archive (-want +got):\n%s", diff)
 		}
 	})
@@ -132,27 +139,27 @@ func TestReviewLessons(t *testing.T) {
 
 // see SCENARIOS QL-29, QL-7, QL-9
 func TestLessonProposals(t *testing.T) {
-	t.Run("QL-29_an_enforceable_lesson_at_promote_after_opens_one_check_task", func(t *testing.T) {
+	t.Run("QL-7_QL-29_an_enforceable_lesson_at_promote_after_opens_one_check_task", func(t *testing.T) {
 		r, rv := reviewRig(t, qualityConfig(2, 3), noReviewPR(headFirst), greenAt(headFirst))
-		rv.findings = []model.Finding{finding("gofmt", model.LayerCheck, "run gofmt"),
-			finding("gofmt", model.LayerCheck, ""), finding("prose", model.LayerReview, ""),
+		rv.findings = []model.Finding{finding(ruleGofmt, model.LayerCheck, "run gofmt"),
+			finding(ruleGofmt, model.LayerCheck, ""), finding("prose", model.LayerReview, ""),
 			finding("prose", model.LayerReview, "")}
 		r.start()
 		run := r.startPR("a1", "")
 		r.report(run, donePR)
 		r.until(r.taskIn("a1", model.TaskDone))
-		if diff := cmp.Diff([]string{lesson.ProposalTitle + "gofmt"}, r.checkTasks()); diff != "" {
+		if diff := cmp.Diff([]string{lesson.ProposalTitle + ruleGofmt}, r.checkTasks()); diff != "" {
 			t.Errorf("check tasks (-want +got):\n%s", diff)
 		}
 		for _, l := range r.lessons(false) {
-			if (l.Rule == "gofmt") == (l.Proposal == "") {
+			if (l.Rule == ruleGofmt) == (l.Proposal == "") {
 				t.Errorf("lesson %s has proposal %q", l.Rule, l.Proposal)
 			}
-			if l.Rule != "gofmt" {
+			if l.Rule != ruleGofmt {
 				continue
 			}
 			task := r.task(l.Proposal)
-			for _, want := range []string{"gofmt", "run gofmt", "check", "2 hits"} {
+			for _, want := range []string{ruleGofmt, "run gofmt", "check", "2 hits"} {
 				if !strings.Contains(task.Prompt, want) {
 					t.Errorf("check task prompt %q lacks %q", task.Prompt, want)
 				}
@@ -164,7 +171,7 @@ func TestLessonProposals(t *testing.T) {
 	})
 	t.Run("QL-29_a_lesson_below_promote_after_opens_none", func(t *testing.T) {
 		r, rv := reviewRig(t, qualityConfig(3, 3), noReviewPR(headFirst), greenAt(headFirst))
-		rv.findings = []model.Finding{finding("gofmt", model.LayerCompiler, ""), finding("gofmt", model.LayerCompiler, "")}
+		rv.findings = []model.Finding{finding(ruleGofmt, model.LayerCompiler, ""), finding(ruleGofmt, model.LayerCompiler, "")}
 		r.start()
 		run := r.startPR("a1", "")
 		r.report(run, donePR)
@@ -173,7 +180,7 @@ func TestLessonProposals(t *testing.T) {
 			t.Errorf("check tasks = %v, want none", got)
 		}
 	})
-	t.Run("QL-29_the_auto_task_limit_holds_back_further_proposals", func(t *testing.T) {
+	t.Run("QL-9_QL-29_the_auto_task_limit_holds_back_further_proposals", func(t *testing.T) {
 		r, rv := reviewRig(t, qualityConfig(1, 1), noReviewPR(headFirst), greenAt(headFirst))
 		rv.findings = []model.Finding{finding("b-check", model.LayerCheck, ""), finding("a-check", model.LayerCheck, "")}
 		r.start()
@@ -200,11 +207,11 @@ func TestLessonsInWorkerPrompt(t *testing.T) {
 	}
 	t.Run("QL-28_hot_prose_lessons_are_in_the_prompt_in_order", func(t *testing.T) {
 		h := newHarness(t, qualityConfig(2, 3))
-		h.hitLesson(model.LessonHit{Rule: "once", Text: "say it once", Layer: model.LayerReview, Source: "review:a0"})
+		h.hitLesson(model.LessonHit{Rule: "once", Text: "say it once", Layer: model.LayerReview, Source: srcA0})
 		for range 2 {
-			h.hitLesson(model.LessonHit{Rule: "twice", Text: "say it twice", Layer: model.LayerReview, Source: "review:a0"})
+			h.hitLesson(model.LessonHit{Rule: "twice", Text: "say it twice", Layer: model.LayerReview, Source: srcA0})
 		}
-		h.hitLesson(model.LessonHit{Rule: "lint", Text: "lint it", Layer: model.LayerCheck, Source: "review:a0"})
+		h.hitLesson(model.LessonHit{Rule: "lint-rule", Text: "lint it", Layer: model.LayerCheck, Source: srcA0})
 		h.start()
 		got, err := specOf(h)
 		if err != nil {
@@ -222,7 +229,7 @@ func TestLessonsInWorkerPrompt(t *testing.T) {
 	})
 	t.Run("QL-28_a_decayed_lesson_is_not_in_the_prompt", func(t *testing.T) {
 		h := newHarness(t, qualityConfig(2, 3))
-		h.hitLesson(model.LessonHit{Rule: "old", Text: "old news", Layer: model.LayerReview, Source: "review:a0"})
+		h.hitLesson(model.LessonHit{Rule: ruleStale, Text: "stale news", Layer: model.LayerReview, Source: srcA0})
 		h.clk.Advance(8 * lessonWeek)
 		h.start()
 		got, err := specOf(h)
@@ -235,7 +242,7 @@ func TestLessonsInWorkerPrompt(t *testing.T) {
 	})
 	t.Run("QL-28_a_project_without_quality_gets_no_block", func(t *testing.T) {
 		h := newHarness(t, mergeConfig())
-		h.hitLesson(model.LessonHit{Rule: "x", Text: "x it", Layer: model.LayerReview, Source: "review:a0"})
+		h.hitLesson(model.LessonHit{Rule: "x", Text: "x it", Layer: model.LayerReview, Source: srcA0})
 		h.start()
 		got, err := specOf(h)
 		if err != nil {

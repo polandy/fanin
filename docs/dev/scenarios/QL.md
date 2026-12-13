@@ -46,8 +46,9 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 
 **QL-7**
 - Given: a finding seen `quality.promote_after` times.
-- Then: it is proposed as a check one rung down the ladder.
-- Source: issue Q-01. Mark: CHANGES (new).
+- Then: it is proposed as a check one rung down the ladder: a lesson whose rung is `compiler` or `check` opens a
+  check task (QL-29).
+- Source: issue Q-01. Test: `internal/sched/lesson_test.go`. Mark: CHANGES (new).
 
 **QL-8**
 - Given: `quality.nightly` lists a kind.
@@ -56,8 +57,8 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 
 **QL-9**
 - Given: more findings than `quality.auto_task_limit`.
-- Then: fanin opens that many tasks at once; the rest wait.
-- Source: issue Q-01. Mark: CHANGES (new).
+- Then: fanin opens that many tasks at once; the rest wait. Built for the check tasks of lessons (QL-29).
+- Source: issue Q-01. Test: `internal/sched/lesson_test.go`. Mark: CHANGES (new).
 
 **QL-10**
 - Given: a quality requirement fanin proposes.

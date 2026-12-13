@@ -10,6 +10,8 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+const ruleTestNames = "test-names"
+
 func hitLessons(t *testing.T, s *Store, hits ...model.LessonHit) {
 	t.Helper()
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
@@ -33,12 +35,12 @@ func readLessons(t *testing.T, s *Store, archived bool) []model.Lesson {
 
 // see SCENARIOS QL-25, QL-26
 func TestLessons(t *testing.T) {
-	first := model.LessonHit{Project: project, Rule: "test-names", Text: "cite the scenario ID",
+	first := model.LessonHit{Project: project, Rule: ruleTestNames, Text: "cite the scenario ID",
 		Layer: model.LayerReview, Source: model.LessonSourceReview + "t-1"}
 	t.Run("QL-25_a_new_rule_gets_its_date_source_layer_text_and_one_hit", func(t *testing.T) {
 		s, _ := newStore(t)
-		hitLessons(t, s, first, model.LessonHit{Project: projectB, Rule: "other", Layer: model.LayerHuman, Source: "review:x"})
-		want := []model.Lesson{{Project: project, Rule: "test-names", Text: "cite the scenario ID",
+		hitLessons(t, s, first, model.LessonHit{Project: projectB, Rule: "other-rule", Layer: model.LayerHuman, Source: "review:x"})
+		want := []model.Lesson{{Project: project, Rule: ruleTestNames, Text: "cite the scenario ID",
 			Layer: model.LayerReview, Source: "review:t-1", First: t0, LastHit: t0, Hits: 1}}
 		if diff := cmp.Diff(want, readLessons(t, s, false)); diff != "" {
 			t.Errorf("lessons (-want +got):\n%s", diff)
@@ -55,12 +57,12 @@ func TestLessons(t *testing.T) {
 		s, clk := newStore(t)
 		hitLessons(t, s, first)
 		clk.Advance(48 * time.Hour)
-		hitLessons(t, s, model.LessonHit{Project: project, Rule: "test-names", Layer: model.LayerCheck,
+		hitLessons(t, s, model.LessonHit{Project: project, Rule: ruleTestNames, Layer: model.LayerCheck,
 			Source: "review:t-2"})
 		clk.Advance(time.Hour)
-		hitLessons(t, s, model.LessonHit{Project: project, Rule: "test-names", Text: "name the ID",
+		hitLessons(t, s, model.LessonHit{Project: project, Rule: ruleTestNames, Text: "name the ID",
 			Layer: model.LayerCheck, Source: "retro:m-1"})
-		want := []model.Lesson{{Project: project, Rule: "test-names", Text: "name the ID", Layer: model.LayerCheck,
+		want := []model.Lesson{{Project: project, Rule: ruleTestNames, Text: "name the ID", Layer: model.LayerCheck,
 			Source: "review:t-1", First: t0, LastHit: t0.Add(49 * time.Hour), Hits: 3}}
 		if diff := cmp.Diff(want, readLessons(t, s, false)); diff != "" {
 			t.Errorf("lessons (-want +got):\n%s", diff)
@@ -71,7 +73,7 @@ func TestLessons(t *testing.T) {
 		hitLessons(t, s, first, first)
 		clk.Advance(time.Hour)
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-			return tx.ArchiveLessons(ctx, project, []string{"test-names"})
+			return tx.ArchiveLessons(ctx, project, []string{ruleTestNames})
 		})
 		if got := readLessons(t, s, false); len(got) != 0 {
 			t.Fatalf("hot = %v, want none", got)
@@ -94,7 +96,7 @@ func TestLessons(t *testing.T) {
 		s, _ := newStore(t)
 		hitLessons(t, s, first)
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-			return tx.SetLessonProposal(ctx, project, "test-names", "proj-a-9")
+			return tx.SetLessonProposal(ctx, project, ruleTestNames, "proj-a-9")
 		})
 		var got []model.Lesson
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
@@ -110,13 +112,13 @@ func TestLessons(t *testing.T) {
 		s, _ := newStore(t)
 		ctx := context.Background()
 		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
-			return tx.SetLessonProposal(ctx, project, "nope", "proj-a-1")
+			return tx.SetLessonProposal(ctx, project, "no-such-rule", "proj-a-1")
 		})
 		if err == nil {
 			t.Errorf("SetLessonProposal of an unknown rule: nil error")
 		}
 		err = s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
-			return tx.ArchiveLessons(ctx, project, []string{"nope"})
+			return tx.ArchiveLessons(ctx, project, []string{"no-such-rule"})
 		})
 		if err == nil {
 			t.Errorf("ArchiveLessons of an unknown rule: nil error")

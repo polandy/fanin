@@ -18,6 +18,8 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+const ruleRecurs = "recurs"
+
 // qualityEnv is newEnv with a quality block on the milestone project when quality is set.
 func qualityEnv(t *testing.T, quality bool) env {
 	t.Helper()
@@ -70,15 +72,15 @@ func TestRetroLessons(t *testing.T) {
 		quality bool
 		want    map[string]int
 	}{
-		{"QL-30_a_rule_on_two_tasks_gets_one_retro_hit", true, map[string]int{"recurs": 1}},
+		{"QL-30_a_rule_on_two_tasks_gets_one_retro_hit", true, map[string]int{ruleRecurs: 1}},
 		{"QL-30_a_project_without_quality_records_none", false, map[string]int{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := qualityEnv(t, tc.quality)
 			ctx := context.Background()
 			m, members := e.started(t, "search", 3)
-			e.findings(t, members[0].ID, "recurs", "once", "once")
-			e.findings(t, members[1].ID, "recurs")
+			e.findings(t, members[0].ID, ruleRecurs, "once", "once")
+			e.findings(t, members[1].ID, ruleRecurs)
 			if err := e.svc.Close(ctx, m.ID, ""); err != nil {
 				t.Fatalf("Close: %v", err)
 			}

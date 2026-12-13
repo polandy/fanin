@@ -13,7 +13,14 @@ import (
 
 var now = time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
 
-const week = 7 * 24 * time.Hour
+const (
+	week     = 7 * 24 * time.Hour
+	ruleMany = "a-many"
+	ruleFew  = "b-few"
+	ruleTieX = "x-tie-old"
+	ruleTieY = "y-tie-old"
+	ruleTieZ = "z-tie-new"
+)
 
 func prose(rule string, hits int, last time.Time) model.Lesson {
 	return model.Lesson{Project: "p", Rule: rule, Text: "do " + rule, Layer: model.LayerReview, Hits: hits,
@@ -64,15 +71,15 @@ func TestSweepDecay(t *testing.T) {
 // see SCENARIOS QL-27
 func TestSweepOrderAndBudget(t *testing.T) {
 	list := []model.Lesson{
-		prose("b-few", 1, now.Add(-time.Hour)),
-		prose("a-many", 7, now.Add(-2*week)),
-		prose("z-tie-new", 3, now.Add(-time.Hour)),
-		prose("y-tie-old", 3, now.Add(-week)),
-		prose("x-tie-old", 3, now.Add(-week)),
+		prose(ruleFew, 1, now.Add(-time.Hour)),
+		prose(ruleMany, 7, now.Add(-2*week)),
+		prose(ruleTieZ, 3, now.Add(-time.Hour)),
+		prose(ruleTieY, 3, now.Add(-week)),
+		prose(ruleTieX, 3, now.Add(-week)),
 	}
 	t.Run("QL-27_order_by_hits_then_last_hit_then_rule", func(t *testing.T) {
 		hot, archive := lesson.Sweep(list, now, lesson.Policy{Decay: 8 * week, Budget: 4096})
-		want := []string{"a-many", "z-tie-new", "x-tie-old", "y-tie-old", "b-few"}
+		want := []string{ruleMany, ruleTieZ, ruleTieX, ruleTieY, ruleFew}
 		if diff := cmp.Diff(want, rules(hot)); diff != "" {
 			t.Errorf("order (-want +got):\n%s", diff)
 		}
@@ -84,17 +91,17 @@ func TestSweepOrderAndBudget(t *testing.T) {
 		full, _ := lesson.Sweep(list, now, lesson.Policy{Decay: 8 * week, Budget: 4096})
 		two := len(lesson.Render(full[:2]))
 		hot, archive := lesson.Sweep(list, now, lesson.Policy{Decay: 8 * week, Budget: two})
-		if diff := cmp.Diff([]string{"a-many", "z-tie-new"}, rules(hot)); diff != "" {
+		if diff := cmp.Diff([]string{ruleMany, ruleTieZ}, rules(hot)); diff != "" {
 			t.Errorf("hot (-want +got):\n%s", diff)
 		}
-		if diff := cmp.Diff([]string{"x-tie-old", "y-tie-old", "b-few"}, rules(archive)); diff != "" {
+		if diff := cmp.Diff([]string{ruleTieX, ruleTieY, ruleFew}, rules(archive)); diff != "" {
 			t.Errorf("archive (-want +got):\n%s", diff)
 		}
 		if got := len(lesson.Render(hot)); got > two {
 			t.Errorf("rendered %d bytes, budget %d", got, two)
 		}
 		hot, _ = lesson.Sweep(list, now, lesson.Policy{Decay: 8 * week, Budget: two - 1})
-		if diff := cmp.Diff([]string{"a-many"}, rules(hot)); diff != "" {
+		if diff := cmp.Diff([]string{ruleMany}, rules(hot)); diff != "" {
 			t.Errorf("one byte less (-want +got):\n%s", diff)
 		}
 	})
