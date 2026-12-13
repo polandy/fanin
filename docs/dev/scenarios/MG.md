@@ -73,7 +73,7 @@ These scenarios cover how merges are serialised and what happens after one.
     from merging: it takes one slot past `max_parallel`.
   - An expedited fix-lane task (`fanin task expedite`: `tasks.fix_lane` and a `task_expedited` event) starts
     while the hold stands, so the daemon's own repairs never queue behind it; the scheduler logs the pass and
-    records `hold_passed` (`<detail> <hold id>`) once per task. Its merge stays held until the hold lifts,
+    records `hold_passed` (`<detail> <hold id>`) once per task. Its merge is admitted past the hold (MG-19),
     `fix_lane_slots` still apply, and a stop hold still keeps it. A fix-lane task that was not expedited and any
     other task wait as before.
   - The fix's merge lifts the hold and nudges the other workers with `NUDGE_CI_FIXED`.
