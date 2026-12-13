@@ -53,13 +53,22 @@ func widenRig(t *testing.T, cfg config.Config, files []string) (*mergeRig, *fake
 	return r, sc
 }
 
-// drained waits for an idle loop and no background goroutine, waking the loop each round with a marker.
+// drained waits for a loop wait after a marker that is settled: the events the loop appended itself are read too,
+// and no background goroutine is left. Each unsettled wait appends a new marker to wake the loop again.
 func (r *mergeRig) drained() {
 	r.t.Helper()
-	r.quiet()
-	for r.s.background.Load() != 0 {
-		r.quiet()
-	}
+	seq := r.marker()
+	r.until(func() bool {
+		l := r.last.Load()
+		if l == nil || l.cursor < seq {
+			return false
+		}
+		if l.settled() {
+			return true
+		}
+		seq = r.marker()
+		return false
+	})
 }
 
 // fullEvents lists the task's events of typ with their actor.
