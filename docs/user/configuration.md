@@ -297,6 +297,20 @@ review_skip_paths:
 
 A PR whose changed files all match gets `fanin/review` ready without a run; CI still gates it.
 
+The review runs without network, so fanind fetches the images of the PR body's `Screenshots` section itself and
+hands the review local copies. It fetches https URLs only, from the hosts of `review_screenshot_hosts`, at most 10
+images of at most 10 MiB each:
+
+```yaml
+review_screenshot_hosts:            # default: raw.githubusercontent.com, github.com/user-attachments/
+  - raw.githubusercontent.com
+  - github.com/user-attachments/    # host with a path prefix
+```
+
+A URL that answers no image (not https, another host, not 200, no image content type, too big) becomes a review
+finding `screenshot <url>: <problem>` for the worker to fix in the PR body. The fetch sends no token, so an image
+of a private repository answers 404.
+
 fanind reviews each PR head once, after its checks are green. After a fix push on a not-ready review, it reviews
 only the diff since that review when the fix changes nothing but files the review named.
 A project with a render check gets no carried review for a base merge.
@@ -524,6 +538,7 @@ Project-only keys (not allowed under `defaults`):
 | `clash_series` | list of regexes | `adr/(\d{4})-`, `migrations/(\d{4})_` | numbered series (one capture group for the number): two open PRs that add the same number clash and the later one renumbers |
 | `clash_gapless` | list of regexes | `migrations/(\d{4})_` | the `clash_series` patterns whose numbers must stay gapless: the later PR of a clash does not take a gap number but waits until the earlier open PRs of the series merge or close, then renumbers to main's next number |
 | `review_skip_paths` | list of patterns | none | a PR whose changed files all match is ready without a review run (see Review checks) |
+| `review_screenshot_hosts` | list of host or host/path-prefix | `raw.githubusercontent.com`, `github.com/user-attachments/` | hosts fanind fetches the PR body's screenshots from for the review (see Review checks) |
 | `verify_run` | map | none | a fresh agent follows a project skill against each PR head and the gate waits for its verdict (see Verify run); not the `verify` step list |
 | `explore` | map | none | scheduled exploration run against a fresh seeded instance (see Explore) |
 | `quality` | map | none | the project's quality ladder: CI mirror command, report artifact and guarded files (see Quality) |
