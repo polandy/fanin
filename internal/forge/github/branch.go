@@ -30,7 +30,7 @@ var rollupFields = fmt.Sprintf(`statusCheckRollup {
 // BranchChecksQuery reads the check runs and statuses on the head of one branch, one page of BranchChecksPage.
 var BranchChecksQuery = `query($owner: String!, $name: String!, $ref: String!) {
   repository(owner: $owner, name: $name) {
-    ref(qualifiedName: $ref) { target { ... on Commit { oid ` + rollupFields + ` } } }
+    ref(qualifiedName: $ref) { target { ... on Commit { oid messageHeadline ` + rollupFields + ` } } }
   }
 }`
 
@@ -56,8 +56,9 @@ type branchJSON struct {
 		Repository *struct {
 			Ref *struct {
 				Target struct {
-					OID    string      `json:"oid"`
-					Rollup *rollupJSON `json:"statusCheckRollup"`
+					OID      string      `json:"oid"`
+					Headline string      `json:"messageHeadline"`
+					Rollup   *rollupJSON `json:"statusCheckRollup"`
 				} `json:"target"`
 			} `json:"ref"`
 		} `json:"repository"`
@@ -106,7 +107,7 @@ func (c *Client) BranchChecks(ctx context.Context, repo, branch string) (forge.B
 	if err != nil {
 		return forge.BranchHead{}, err
 	}
-	return forge.BranchHead{SHA: target.OID, Checks: checks}, nil
+	return forge.BranchHead{SHA: target.OID, Title: target.Headline, Checks: checks}, nil
 }
 
 // CommitChecks reads the checks on commit sha; an unknown commit is forge.ErrNotFound (see SCENARIOS OC-3).

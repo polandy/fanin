@@ -86,3 +86,46 @@ func TestUI30TaskReadWithoutForgeLinks(t *testing.T) {
 		})
 	}
 }
+
+// see SCENARIOS UI-30: a task with a PR carries its link in the snapshot and the task read, with or without a
+// verdict; a task without a PR carries none; a fix task carries the origin it records.
+func TestUI30TaskCarriesItsPRLink(t *testing.T) {
+	links := func(_ context.Context, _, _ string) forge.Links {
+		return forge.NewLinks(forge.KindGitea, "https://gitea.example.org", "o/r")
+	}
+	e := newForgeEnv(t, links)
+	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+		for _, task := range []model.Task{
+			{ID: "t1", Project: projAlpha, Title: "t", Prompt: "t", Shape: model.ShapePR, PR: 7},
+			{ID: "t2", Project: projAlpha, Title: "t", Prompt: "t", Shape: model.ShapePR},
+		} {
+			if err := tx.CreateTask(ctx, task); err != nil {
+				return err
+			}
+		}
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventFixOrigin, Project: projAlpha, TaskID: "t2",
+			Detail: "fixes red main after #41", Attrs: model.Attrs{model.AttrPR: "41", model.AttrHead: linkHead}})
+		return err
+	})
+	c := client.New(e.srv.URL, ownerToken, nil)
+	snap, err := c.Snapshot(context.Background())
+	if err != nil {
+		t.Fatalf("Snapshot: %v", err)
+	}
+	urls := map[string]string{}
+	for _, task := range snap.Tasks {
+		urls[task.ID] = task.PRURL
+	}
+	if want := map[string]string{"t1": "https://gitea.example.org/o/r/pulls/7", "t2": ""}; !cmp.Equal(want, urls) {
+		t.Errorf("UI-30 snapshot pr_url (-want +got):\n%s", cmp.Diff(want, urls))
+	}
+	got, err := c.Task(context.Background(), "t2")
+	if err != nil {
+		t.Fatalf("Task: %v", err)
+	}
+	want := &wire.FixOrigin{PR: 41, PRURL: "https://gitea.example.org/o/r/pulls/41", Head: linkHead,
+		Detail: "fixes red main after #41"}
+	if diff := cmp.Diff(want, got.Task.FixOrigin); diff != "" {
+		t.Errorf("UI-30 fix_origin (-want +got):\n%s", diff)
+	}
+}

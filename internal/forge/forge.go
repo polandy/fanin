@@ -241,7 +241,9 @@ type FileReader interface {
 
 // BranchHead is the head commit of a branch and the checks on it.
 type BranchHead struct {
-	SHA    string
+	SHA string
+	// Title is the head commit's headline; empty when the forge does not give it.
+	Title  string
 	Checks []Check
 }
 

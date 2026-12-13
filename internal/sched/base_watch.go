@@ -144,7 +144,7 @@ func (s *Scheduler) watchBase(ctx context.Context, p config.Project) (readErr, e
 	if verdict != ciRed || onlyHeadChecks(p, red) {
 		return nil, nil
 	}
-	lookErr, err := s.openCIHold(ctx, p, log, head.SHA, red)
+	lookErr, err := s.openCIHold(ctx, p, log, head, red)
 	if err != nil || lookErr != nil {
 		return lookErr, err
 	}

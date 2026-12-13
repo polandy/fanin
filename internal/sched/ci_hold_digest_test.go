@@ -107,3 +107,35 @@ func TestSuspectFixDigest(t *testing.T) {
 		t.Errorf("fix tasks = %+v, want a prompt with the rendered digest", fixes)
 	}
 }
+
+// see SCENARIOS UI-30
+func TestCIFixOrigin(t *testing.T) {
+	origin := func(t *testing.T, title string) (model.Task, []string) {
+		t.Helper()
+		r := newMergeRig(t, mergeConfig())
+		head := redBase()
+		head.Title = title
+		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{head}}
+		r.start()
+		r.ready("a1", prNumber)
+		r.goMerge("a1")
+		r.until(r.hasEvent("a1", model.EventMergeHeld))
+		hs := r.holds()
+		if len(hs) != 1 || hs[0].FixTask == "" {
+			t.Fatalf("holds = %+v, want one ci hold with a fix task", hs)
+		}
+		return r.task(hs[0].FixTask), r.events(hs[0].FixTask, model.EventFixOrigin)
+	}
+	t.Run("UI-30_the_fix_task_records_the_merged_pr_that_went_red", func(t *testing.T) {
+		_, evs := origin(t, "feat(x): add y (#41)")
+		if len(evs) != 1 || evs[0] != "fixes red "+baseMain+" after #41" {
+			t.Errorf("fix_origin details = %q, want one naming #41", evs)
+		}
+	})
+	t.Run("UI-30_a_head_without_a_pr_number_records_the_commit_only", func(t *testing.T) {
+		_, evs := origin(t, "chore: direct push")
+		if len(evs) != 1 || !strings.Contains(evs[0], redSHA) || strings.Contains(evs[0], "#") {
+			t.Errorf("fix_origin details = %q, want one naming the commit and no PR", evs)
+		}
+	})
+}

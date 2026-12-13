@@ -109,6 +109,8 @@ type Task struct {
 	Triage string `json:"triage,omitempty"`
 	// PRURL links the verdict's PR on its forge; empty when the forge has no base URL.
 	PRURL string `json:"pr_url,omitempty"`
+	// FixOrigin is set by the task read on a fix task of a red base branch (SCENARIOS UI-30).
+	FixOrigin *FixOrigin `json:"fix_origin,omitempty"`
 	// ForgeLinks and KnownSHAs are set by the task read only (SCENARIOS UI-29).
 	ForgeLinks *ForgeLinks `json:"forge_links,omitempty"`
 	KnownSHAs  []string    `json:"known_shas,omitempty"`
