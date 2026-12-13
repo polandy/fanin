@@ -1105,6 +1105,17 @@ A `gate_retried` event (the owner's `retry gate`, OA-17) gates the reported run'
 `result_reported` would. A `task_marked_done` event (`mark done`) drops the loop's state of the task and closes the
 pane of the run it ended, as `task_resumed` does.
 
+## Scope question answers (SC-6, SC-17, SC-19)
+
+A run may wait on several questions at once (fanind's scope question, a worker tool question, a permission prompt)
+and the owner answers them in any order. The scheduler acts on the scope answer once the task is `running` again
+and the run is still `reported`: on the run's newest answered scope question whose `question_answered` event is newer
+than the run's last `result_reported`, whatever question was answered last. `Widen allowed_paths` on a `blocked`
+run sends it back to work with a `run_state` event: a `done_pr` the worker reported while the run still waited
+(a `late_result` with its `pr` attr) becomes the run's result and is gated, else the worker gets
+`nudge-scope-widened`. Its next `fanin_report` is an ordinary `result_reported`. `Leave as is` never sends the run
+back: a `blocked` run goes to the stuck question, a `done_pr` is gated with `fanin/scope` red (SC-6).
+
 ## Reconciliation (WD-8)
 
 The decision: [ADR-0016](../adr/0016-activity-leases-and-the-reconcile-pass.md).
@@ -1152,6 +1163,11 @@ transaction with the repair where the repair is a store write:
   `pushed` branch is sent to it as `nudge-late` (`late result adopted: <run> (<kind>)`). Any other kind, or a task
   of another shape, is kept as it is (`late result kept, not adopted: ...`). Each late result is decided once, by
   its `reconciled` event; until a live current run exists the pass looks again. No LLM call.
+- A running task whose live run is `reported`, with no open question and a `late_result` newer than the run's last
+  `result_reported` (SC-20): a late `done_pr` with its `pr` attr sends the run back to work (`run_state` to
+  `working`, `late done_pr adopted`) and stores the PR as its result, so the usual `result_reported` handling gates
+  it (`late result adopted: <run> (<kind>)`); any other kind raises the stuck question once (`late result of a
+  reported run, owner asked: <run> (<kind>)`). Decided once, by its `reconciled` event.
 - A `stall`, `worker_timeout` or `await` timer whose task has ended or whose latest run has ended or reported, and a
   gate timer of a task that is not gating and has no gate turn in flight: disarmed (`timer no longer needed:
   disarmed <kind>`). The `ci_hold` timer belongs to its hold and is left alone.
