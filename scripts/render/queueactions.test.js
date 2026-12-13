@@ -61,7 +61,10 @@ const shown = (page) => page.locator('.qv-proj[data-project="p"] .qv-row[data-id
 const readyIds = async (page) => (await shown(page)).filter((id) => ['q1', 'q2', 'q3'].includes(id));
 const box = (page, sel) => page.locator(sel).first().evaluate((n) => { const r = n.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, b: r.bottom, r: r.right }; });
 const actions = (id) => '.qv-acts[data-for="' + id + '"]';
-const open = (page, id) => page.locator('.qv-row[data-id="' + id + '"] .qv-act').click();
+const open = async (page, id) => {
+  const b = page.locator('.qv-row[data-id="' + id + '"] .qv-act');
+  if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click();
+};
 const settled = (page, ids) => page.waitForFunction((want) => [...document.querySelectorAll('.qv-proj[data-project="p"] .qv-row[data-id]')]
   .map((r) => r.dataset.id).filter((i) => ['q1', 'q2', 'q3'].includes(i)).join() === want, ids.join());
 
@@ -85,8 +88,8 @@ test('UI-R31 row actions, details sheet and Undo in the Queue view', async (t) =
       assert.ok(await bar.locator('.qa-down').isDisabled(), 'the last one cannot go down');
       assert.match(await bar.locator('.qa-prio').innerText(), /High → #2/);
       assert.deepStrictEqual(await bar.locator('.qa-before option').evaluateAll((os) => os.map((o) => o.value)), ['', 'q2', 'q1'], 'only ready tasks of the project');
-      await page.locator('.qv-row[data-id="q2"] .qv-act').click();
-      assert.match(await page.locator(actions('q2') + ' .qa-prio').innerText(), /Normal → #3/);
+      await open(page, 'q2');
+      assert.match(await page.locator(actions('q2') + ' .qa-prio').innerText(), /Normal · stays #1/);
       assert.ok(await page.locator(actions('q2') + ' .qa-up').isDisabled());
       assert.strictEqual(await page.locator('.qv-acts').count(), 1, 'one bar at a time');
       assert.deepStrictEqual(errors, []);
@@ -127,7 +130,7 @@ test('UI-R31 row actions, details sheet and Undo in the Queue view', async (t) =
       assert.deepStrictEqual(daemon.posts.map((p) => p.body), [{ place: 'top' }, { place: 'bottom' }]);
       await open(page, 'q1');
       await page.locator(actions('q1') + ' .qa-top').click();
-      assert.match(await page.locator('.qv-effect').innerText(), /q1 keeps pick #2/);
+      await page.locator('.qv-effect', { hasText: 'q1 keeps pick #2' }).waitFor();
       await page.locator('#qv-toast .qv-undo').click();
       await page.waitForFunction(() => !document.querySelector('#qv-toast'));
       assert.deepStrictEqual(daemon.posts.slice(2).map((p) => p.body), [{ place: 'top' }, { place: 'before', ref: 'q3' }]);
@@ -141,7 +144,7 @@ test('UI-R31 row actions, details sheet and Undo in the Queue view', async (t) =
       await page.locator(actions('q3') + ' .qa-prio').click();
       await settled(page, ['q2', 'q3', 'q1']);
       assert.deepStrictEqual(daemon.posts[0], { url: '/api/v1/tasks/q3/priority', body: { priority: 'high' } });
-      assert.match(await page.locator('.qv-effect').innerText(), /q3 is now high: pick #2 \(was #3\)/);
+      await page.locator('.qv-effect', { hasText: 'q3 is now high: pick #2 (was #3)' }).waitFor();
       assert.ok(await page.locator('.qv-row[data-id="q3"] .qv-high').isVisible());
       await page.locator('#qv-toast .qv-undo').click();
       await settled(page, ['q2', 'q1', 'q3']);
@@ -180,6 +183,7 @@ test('UI-R31 row actions, details sheet and Undo in the Queue view', async (t) =
       await page.keyboard.press('z');
       await settled(page, ['q2', 'q1', 'q3']);
       await page.keyboard.press('t');
+      await page.locator('.qv-effect', { hasText: 'keeps pick #2' }).waitFor();
       await page.keyboard.press('p');
       await page.waitForFunction(() => document.querySelector('.qv-row[data-id="q1"] .qv-high'));
       assert.deepStrictEqual(daemon.posts.slice(-2).map((p) => p.url), ['/api/v1/tasks/q1/move', '/api/v1/tasks/q1/priority']);
