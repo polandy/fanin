@@ -56,6 +56,13 @@ const (
 	// EventFixDuplicate records a fix task held out of the fix lane because an open lane task fixes the same cause
 	// (SCENARIOS CH-39).
 	EventFixDuplicate EventType = "fix_duplicate"
+	// EventFixQueued records a task joining the fix lane, once per task; the source attr names who queued it.
+	EventFixQueued EventType = "fix_queued"
+	// EventFixAdmitted records a lane task starting.
+	EventFixAdmitted EventType = "fix_admitted"
+	// EventFixBlocked records a ready lane task that a stop hold, a missing slot or an unreadable store keeps from
+	// starting; the reason attr names the cause.
+	EventFixBlocked EventType = "fix_blocked"
 	// EventHoldPassed records an expedited fix-lane task starting past a ci hold, once per task (SCENARIOS MG-8).
 	EventHoldPassed EventType = "hold_passed"
 	// EventOwnerIntervened records an owner workaround, with its kind key in the kind attr (SCENARIOS OA-52).
@@ -247,6 +254,7 @@ var AllEventTypes = []EventType{
 	EventClashDetected, EventFixDuplicate, EventHoldPassed, EventPlanRequeued,
 	EventOwnerIntervened, EventNothingOffTopic, EventDrainEnded, EventRateExceeded, EventForgeOutage,
 	EventSuppressed, EventTaskEdited, EventWorkSaved, EventTriaged, EventFixOrigin,
+	EventFixQueued, EventFixAdmitted, EventFixBlocked,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).
@@ -308,6 +316,7 @@ var EventClasses = map[EventType]EventClass{
 	EventNothingOffTopic: EventClassState, EventDrainEnded: EventClassState, EventRateExceeded: EventClassState,
 	EventForgeOutage: EventClassState, EventSuppressed: EventClassState, EventWorkSaved: EventClassState,
 	EventTriaged: EventClassState, EventFixOrigin: EventClassState,
+	EventFixQueued: EventClassState, EventFixAdmitted: EventClassState, EventFixBlocked: EventClassState,
 }
 
 // Class returns the class of t; a type missing from EventClasses is an observation.

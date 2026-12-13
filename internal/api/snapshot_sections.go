@@ -50,6 +50,8 @@ type snapFacts struct {
 	nudges      map[model.RunID]map[string]int
 	verdicts    map[model.TaskID]model.Event
 	triages     map[model.TaskID]model.Event
+	// fixBlocked and fixAdmitted are the newest fix_blocked and fix_admitted event of each open lane task.
+	fixBlocked, fixAdmitted map[model.TaskID]model.Event
 }
 
 // taskIndex is what the open tasks and their runs say about the rest of the snapshot.
@@ -132,6 +134,12 @@ func (s *Server) readFacts(ctx context.Context, window time.Duration) (snapFacts
 	}
 	if f.triages, err = src.LatestEventsOf(ctx, model.EventTriaged, ids); err != nil {
 		return f, fmt.Errorf("read the triages of the open tasks: %w", err)
+	}
+	if f.fixBlocked, err = src.LatestEventsOf(ctx, model.EventFixBlocked, ids); err != nil {
+		return f, fmt.Errorf("read the fix_blocked events of the open tasks: %w", err)
+	}
+	if f.fixAdmitted, err = src.LatestEventsOf(ctx, model.EventFixAdmitted, ids); err != nil {
+		return f, fmt.Errorf("read the fix_admitted events of the open tasks: %w", err)
 	}
 	f.doneIDs, err = s.doneWaits(ctx, f)
 	return f, err
@@ -295,6 +303,7 @@ func (s *Server) projectSection(ctx context.Context, snap *wire.Snapshot, f snap
 				info.ParkedPRs++
 			}
 		}
+		info.FixLane = fixLaneOf(f, p)
 		snap.ProjectInfo = append(snap.ProjectInfo, info)
 	}
 	setWaiting(snap, waitFacts{tasks: f.tasks, done: f.doneIDs,
@@ -341,6 +350,25 @@ func streamInfo() wire.Stream {
 		if !slices.Contains(QuietEventTypes, t) {
 			out.RefreshTypes = append(out.RefreshTypes, string(t))
 		}
+	}
+	return out
+}
+
+// fixLaneOf is the oldest open lane task of project p, with the reason it cannot start while a fix_blocked is newer
+// than its last fix_admitted.
+func fixLaneOf(f snapFacts, p string) *wire.FixLane {
+	var head *model.Task
+	for i, t := range f.tasks {
+		if t.Project == p && t.FixLane && !t.State.Terminal() && (head == nil || t.FixLaneSeq < head.FixLaneSeq) {
+			head = &f.tasks[i]
+		}
+	}
+	if head == nil {
+		return nil
+	}
+	out := &wire.FixLane{Task: string(head.ID), Target: head.Title, Since: head.CreatedAt}
+	if b, ok := f.fixBlocked[head.ID]; ok && b.Seq > f.fixAdmitted[head.ID].Seq {
+		out.BlockedReason = b.Attrs[model.AttrReason]
 	}
 	return out
 }

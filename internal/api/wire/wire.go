@@ -326,6 +326,19 @@ type ProjectInfo struct {
 	Error string `json:"error,omitempty"`
 	// WhyNothing is the one line why nothing starts: the project has ready tasks but no worker (SCENARIOS UI-R15).
 	WhyNothing string `json:"why_nothing,omitempty"`
+	// FixLane is the project's current fix lane task; absent while the lane is empty (SCENARIOS WD-27).
+	FixLane *FixLane `json:"fix_lane,omitempty"`
+}
+
+// FixLane is the fix lane task of a project: the oldest open one.
+type FixLane struct {
+	Task string `json:"task"`
+	// Target is the title of the task, which names what it fixes.
+	Target string `json:"target"`
+	// Since is when the task joined the lane.
+	Since time.Time `json:"since"`
+	// BlockedReason is stop_hold, no_slot or store_unreadable while the task is ready and cannot start; empty otherwise.
+	BlockedReason string `json:"blocked_reason,omitempty"`
 }
 
 // Event is one entry of the event log, the data of a server-sent event.

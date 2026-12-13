@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -26,6 +27,11 @@ func (s *Scheduler) checkLiveness(ctx context.Context) error {
 func (s *Scheduler) liveness(ctx context.Context, p config.Project) error {
 	in, open, err := s.livenessInput(ctx, p)
 	if err != nil {
+		if in.LaneUnreadable {
+			if raiseErr := s.raiseFixBlocks(ctx, p, model.Evaluate(in)); raiseErr != nil {
+				return errors.Join(err, raiseErr)
+			}
+		}
 		return err
 	}
 	v := model.Evaluate(in)
@@ -33,6 +39,16 @@ func (s *Scheduler) liveness(ctx context.Context, p config.Project) error {
 		return err
 	}
 	if s.stopped[p.Name] {
+		return nil
+	}
+	if err := s.noteFixLane(ctx, p, in); err != nil {
+		return err
+	}
+	if err := s.raiseFixBlocks(ctx, p, v); err != nil {
+		return err
+	}
+	if len(v.FixBlocked) > 0 {
+		s.stalled[p.Name] = true
 		return nil
 	}
 	if !v.Deadlock {
@@ -95,8 +111,13 @@ func (s *Scheduler) livenessInput(ctx context.Context, p config.Project) (in mod
 	if in.LaneHolders, err = s.laneHolders(ctx, p, in.FixLane, ""); err != nil {
 		return in, nil, err
 	}
+	in.NoSlot = load.free(p.MaxParallel+in.LaneSlots) == 0
 	if in.Holds, err = s.d.Store.Holds(ctx, p.Name); err != nil {
+		in.LaneUnreadable = true
 		return in, nil, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
+	}
+	if err := s.markRedPRs(ctx, in.Open, v); err != nil {
+		return in, nil, err
 	}
 	in.Tasks = v.tasks
 	timers, err := s.d.Store.ArmedTimers(ctx)
