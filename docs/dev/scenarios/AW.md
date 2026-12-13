@@ -503,3 +503,11 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   `effort_ladder` (the default) and an opencode run skip the step. If the next fix round is red as well, the run rolls
   over (`fix_budget`) without waiting for `fix_rounds_per_run`; triage and the handover run as before.
 - Source: owner task fanin-867 (retry ladder step 1 of herdr-spec-kit). Test: `internal/sched/effort_test.go`. Mark: NEW.
+
+**AW-59**
+- Given: a diagnosis run's handover for a task whose branch holds a merge commit past the base that kept conflict
+  markers or dropped a file the branch added.
+- Then: the handover carries the section `Last merge commit` with the findings (file, line); a clean last merge, a
+  branch without a merge and a branch work that cannot inspect merges leave it out; an unreadable merge says so.
+- Source: owner task fanin-829. Test: `internal/sched/branchwork_test.go`, `internal/prompt/handover_test.go`.
+  Mark: CHANGES (new).

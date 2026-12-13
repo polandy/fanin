@@ -73,6 +73,16 @@ func TestNudges(t *testing.T) {
 }
 
 func TestHandover(t *testing.T) {
+	t.Run("AW-59_the_last_merge_findings_get_their_own_section_and_an_empty_one_none", func(t *testing.T) {
+		with := Handover{FromRun: 1, Merge: "merge commit abc1234: drops internal/x.go"}.Markdown()
+		if !strings.Contains(with, "### Last merge commit\n\n```text\nmerge commit abc1234: drops internal/x.go\n```\n\n### Review findings") {
+			t.Errorf("handover = %q, want the merge section before the review findings", with)
+		}
+		if without := (Handover{FromRun: 1}).Markdown(); strings.Contains(without, "Last merge commit") {
+			t.Errorf("handover = %q, want no merge section", without)
+		}
+	})
+
 	t.Run("C-BUDGET_AW-35_full_handover_in_the_fixed_format", func(t *testing.T) {
 		h := Handover{FromRun: 2, Reason: "token budget spent: 3000000 of 3000000 billable-weighted tokens", State: "tests green",
 			Open: []string{"PR #7 is open; carry it on instead of opening a new one."}, Branch: "feat/parser",

@@ -49,6 +49,9 @@ func (f *fakeVerify) Run(context.Context, model.RunID, string) (faninmcp.VerifyR
 	return f.res, f.err
 }
 
+// mergeCheckKey names the merge check call of fakeGit.
+const mergeCheckKey = "merge-check"
+
 // fakeGit answers git commands by their joined arguments; a missing answer is an error.
 type fakeGit struct {
 	mu   sync.Mutex
@@ -61,6 +64,11 @@ func (f *fakeGit) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, error
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	key := strings.Join(cmd.Argv[1:], " ")
+	if cmd.Argv[0] == "bash" && len(cmd.Argv) > 3 && cmd.Argv[1] == "-c" {
+		key = mergeCheckKey // the merge check passes unless a test fails it
+		f.ran = append(f.ran, key)
+		return runtime.Result{}, f.errs[key]
+	}
 	f.ran = append(f.ran, key)
 	if err := f.errs[key]; err != nil {
 		return runtime.Result{}, err
@@ -157,6 +165,25 @@ func TestPushGuard(t *testing.T) {
 		if !ans.Deny || !strings.Contains(ans.Reason, "verify fail at step unit") ||
 			!strings.Contains(ans.Reason, "FAIL TestX") {
 			t.Errorf("answer = %+v, want a denial with the failing step and its log tail", ans)
+		}
+	})
+
+	t.Run("GD-12_a_merge_with_conflict_markers_denies_the_push_before_verify", func(t *testing.T) {
+		r := newRig(t)
+		r.git.errs[mergeCheckKey] = &runtime.ExitError{Code: 1, StderrTail: "a.md:3:<<<<<<< HEAD"}
+		ans := r.command(t, "git push -u origin feat/x")
+		if !ans.Deny || !strings.Contains(ans.Reason, "a.md:3") || r.verify.calls != 0 {
+			t.Errorf("answer = %+v, verify calls %d; want a denial naming the marker and no verify run", ans,
+				r.verify.calls)
+		}
+	})
+
+	t.Run("GD-12_a_merge_check_that_cannot_run_denies_the_push", func(t *testing.T) {
+		r := newRig(t)
+		r.git.errs[mergeCheckKey] = errors.New("boom")
+		ans := r.command(t, "git push -u origin feat/x")
+		if !ans.Deny || r.verify.calls != 0 {
+			t.Errorf("answer = %+v; want a denial: an unreadable check is no verdict", ans)
 		}
 	})
 
