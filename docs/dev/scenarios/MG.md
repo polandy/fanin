@@ -48,6 +48,9 @@ These scenarios cover how merges are serialised and what happens after one.
   - A title without a Conventional Commit type merges nothing.
   - The merge is bound to the gated head with `--match-head-commit` (GitHub) or `head_commit_id` (Gitea); a head
     that moved, seen before the merge or refused by the forge, merges nothing and is gated again.
+  - A merge command that fails is followed by a re-read of the PR: a PR that is merged is success whatever the exit
+    said; only a PR still open (or an unreadable re-read) keeps the error. The forge's stderr in the error is
+    printable and cut to 512 bytes.
   - On GitHub, network failures are retried at 10/30/60 s, and the PR is checked for MERGED before a retry merges
     again.
   - Gitea uses `delete_branch`.
