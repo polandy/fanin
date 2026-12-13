@@ -80,6 +80,9 @@ func (s *Scheduler) finishPR(ctx context.Context, p config.Project, ev model.Eve
 	case model.ResultBlocked:
 		return s.blocked(ctx, p, task, run, res)
 	case model.ResultPushed:
+		if s.opensBranch(p) {
+			return s.openPushed(ctx, p, task, run, res)
+		}
 		if task.PR > 0 {
 			return s.clashHold(ctx, p, task, run, task.PR, func(cur model.Run) error { return s.pushedReport(ctx, p, task, cur) })
 		}
