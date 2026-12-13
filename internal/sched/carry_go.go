@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/model"
 )
 
 // carriedHead returns the PR's current head when the owner's go for approved still covers it: the push only merged
@@ -40,4 +41,12 @@ func (s *Scheduler) carriedHead(ctx context.Context, j mergeJob, approved string
 		return ""
 	}
 	return pr.HeadSHA
+}
+
+// keepGo drops the go of task id for the moved head, or moves it to carry when that head only merges the base.
+func (s *Scheduler) keepGo(id model.TaskID, carry string) {
+	delete(s.goHead, id)
+	if carry != "" {
+		s.goHead[id], s.goAgain[id] = carry, true
+	}
 }

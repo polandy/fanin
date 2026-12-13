@@ -360,10 +360,7 @@ func (s *Scheduler) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 	case end.draft:
 		err = s.gateTurn(ctx, j.p, j.run, j.pr)
 	case end.moved:
-		delete(s.goHead, j.run.TaskID)
-		if end.carry != "" {
-			s.goHead[j.run.TaskID], s.goAgain[j.run.TaskID] = end.carry, true
-		}
+		s.keepGo(j.run.TaskID, end.carry)
 		err = s.gateTurn(ctx, j.p, j.run, j.pr)
 	case end.conflict:
 		delete(s.policyRefused, j.run.TaskID)
