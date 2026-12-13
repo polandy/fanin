@@ -7,6 +7,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/drain"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -21,6 +22,8 @@ const (
 	ActivityCutLog = "sched: drain deadline passed, background work cut"
 	// DrainedLog is logged when a stop's drain ends and the loop stops.
 	DrainedLog = "sched: drained, loop stops"
+	// DrainHeldLog is logged when a red gate's worker round waits for the drain to end (SCENARIOS RP-42).
+	DrainHeldLog = "sched: draining, red gate's worker round waits for the drain to end"
 )
 
 // Refused is the number of leases drain refused.
@@ -34,6 +37,37 @@ func (s *Scheduler) refuseInDrain(ctx context.Context, p config.Project, id mode
 	s.refused.Add(1)
 	s.logFor(p.Name, id, "").InfoContext(ctx, DrainRefusedLog, "kind", what, "subject", subject)
 	return drain.ErrDraining
+}
+
+// stopping reports whether the drain is part of a stop: then no new work starts at all, gate reads and merges
+// included, so the stop ends once what is in flight did (SCENARIOS RP-41).
+func (s *Scheduler) stopping() bool {
+	select {
+	case <-s.d.Drain.Stopping():
+		return true
+	default:
+		return false
+	}
+}
+
+// drainHolds reports whether a drain holds the worker round of gating run's red gate; a held round has its gate read
+// again every SlotRepoll and starts once the drain ended (SCENARIOS RP-42).
+func (s *Scheduler) drainHolds(ctx context.Context, p config.Project, run model.Run) (bool, error) {
+	if !s.d.Drain.On() {
+		delete(s.drainHeld, run.TaskID)
+		return false, nil
+	}
+	if s.drainHeld[run.TaskID] == nil {
+		s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, DrainHeldLog)
+	}
+	s.drainHeld[run.TaskID] = &slotWait{}
+	s.gates[run.TaskID] = gate.State{}
+	_, err := storeTimers{s.d.Store}.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: run.TaskID, Kind: gate.TimerPoll,
+		DueAt: s.d.Clock.Now().Add(SlotRepoll)})
+	if err != nil {
+		return false, fmt.Errorf("sched: read the gate of %s again while a drain holds its worker round: %w", run.TaskID, err)
+	}
+	return true, nil
 }
 
 // armDrainStart watches for the next drain while fanind does not drain (also after a cancel, SCENARIOS DP-13) and

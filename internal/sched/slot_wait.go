@@ -42,6 +42,9 @@ func (s *Scheduler) returnMax(ctx context.Context, p config.Project, id model.Ta
 // any start (SCENARIOS CH-10). A waiting task stays in gating, keeps a slot reserved against queued new work and has
 // its gate read again.
 func (s *Scheduler) awaitSlot(ctx context.Context, p config.Project, run model.Run) (bool, error) {
+	if held, err := s.drainHolds(ctx, p, run); held || err != nil {
+		return held, err
+	}
 	max, err := s.returnMax(ctx, p, run.TaskID)
 	if err != nil {
 		return false, err

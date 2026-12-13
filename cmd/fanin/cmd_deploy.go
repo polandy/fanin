@@ -87,8 +87,11 @@ func phases(snap wire.Snapshot) deploy.Phases {
 	}
 	p.Verifying = snap.Drain.Verifying
 	for _, t := range snap.Tasks {
-		if t.State == string(model.TaskPostMerge) {
+		switch t.State {
+		case string(model.TaskPostMerge):
 			p.PostMerge = append(p.PostMerge, t.ID)
+		case string(model.TaskGating):
+			p.Gating = append(p.Gating, t.ID)
 		}
 	}
 	for _, l := range snap.Locks {
@@ -117,11 +120,6 @@ func phases(snap wire.Snapshot) deploy.Phases {
 // (RP-1 to RP-7) and are not named.
 func notRestartSafe(snap wire.Snapshot) []string {
 	return deploy.Texts(deploy.Blockers(phases(snap)))
-}
-
-// inFlight names the daemon-owned activities in flight, one reason each: the leased ones and the verify runs.
-func inFlight(snap wire.Snapshot) []string {
-	return deploy.Texts(deploy.InFlight(phases(snap)))
 }
 
 // limitLines renders one line per forge account that waits out a rate limit.

@@ -53,12 +53,14 @@ paused) keeps its place in that order and carries its `wait`.
 3. `feat(ui)`: row actions (top, up, down, priority, move before), the non-modal details sheet, the local position
    preview, the inline effect line and the Undo toast; spec in
    [ui.md "Queue view"](../../spec/ui.md#queue-view-scenarios-ui-r30-ui-r31).
-4. `feat(queue)`: the batch queue operation (API, CLI `fanin task batch`, owner MCP `fanin_queue_batch`): priority
+4. `feat(ui)`: expedite from the action bar with an inline confirm (reason required, cannot be undone, no Undo); spec in
+   [ui.md "Expedite"](../../spec/ui.md#expedite-scenarios-ui-r34).
+5. `feat(queue)`: the batch queue operation (API, CLI `fanin task batch`, owner MCP `fanin_queue_batch`): priority
    changes and moves of one project in one store transaction, all or none, so a chain moves as one block; a queue
    revision kept by store triggers; Undo is the inverse batch the API answers, refused when the revision changed (a
    task started, was added or moved). The view's moves and Undo go through it. No dry-run: the local preview names the
    position and the effect line the real one after the read, so a server preview adds nothing yet (revisit if the
    preview proves often wrong). Spec: [api](../../spec/api.md), [owner](../../spec/owner.md),
    [store](../../spec/store.md), SCENARIOS OA-61, OA-62.
-5. Later PRs: chains travelling as one block with the confirm bar (one batch per drop), expedite, drag, the
-   left/right chain keys.
+6. Later PRs: chains travelling as one block with the confirm bar (one batch per drop), drag. The keys incl.
+   left/right and the shortcut help are done (UI-R32).

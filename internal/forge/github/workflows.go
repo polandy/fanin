@@ -27,7 +27,8 @@ const (
 	failLogFields = "databaseId,conclusion"
 )
 
-// FailedLog returns the redacted tail of the failed steps' log of the newest failed run on sha.
+// FailedLog returns the redacted tail of the failed steps' log of the newest failed run on sha, else of the failed
+// jobs of a run still in progress (SCENARIOS GH-76).
 func (c *Client) FailedLog(ctx context.Context, repo, sha string, max int) (string, error) {
 	out, err := c.gh(ctx, nil, "run", "list", "--repo", repo, "--commit", sha, "--limit", failLogRuns,
 		"--json", failLogFields)
@@ -57,6 +58,18 @@ func (c *Client) FailedLog(ctx context.Context, repo, sha string, max int) (stri
 			return "", err
 		}
 		return forge.Redact(cutLog(string(log), max)), nil
+	}
+	for _, r := range runs {
+		if r.Conclusion != "" || r.DatabaseID <= 0 {
+			continue
+		}
+		log, err := c.failedJobsLog(ctx, repo, r.DatabaseID)
+		if err != nil {
+			return "", err
+		}
+		if log != "" {
+			return forge.Redact(cutLog(log, max)), nil
+		}
 	}
 	if pending {
 		return "", fmt.Errorf("%w: a run in %s on %s has not concluded; its log is read once it has", forge.ErrRunPending,

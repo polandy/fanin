@@ -5,13 +5,16 @@ import (
 	"flag"
 	"fmt"
 
+	"github.com/polandy/fanin/internal/api"
 	"github.com/polandy/fanin/internal/cli"
+	"github.com/polandy/fanin/internal/deploy"
 )
 
-// The lines of fanin drain (SCENARIOS DP-7); --cancel prints the API detail (DP-14).
+// The lines of fanin drain after api.DrainNotice (SCENARIOS DP-7); --cancel prints the API detail (DP-14).
 const (
-	drainedWord    = "drained"
-	drainingHeader = "draining; in flight:"
+	drainedWord   = "drained"
+	waitingHeader = "waiting for:"
+	goesOnHeader  = "gates and merges continue:"
 )
 
 func init() {
@@ -51,14 +54,23 @@ func runDrain(ctx context.Context, g Globals, out cli.Output, args []string) err
 	if err != nil {
 		return fmt.Errorf("drain: read the snapshot: %w", err)
 	}
-	why := inFlight(snap)
-	if len(why) == 0 {
+	waits, goesOn := deploy.Drain(phases(snap))
+	out.Println(api.DrainNotice)
+	if len(waits) == 0 {
 		out.Println(drainedWord)
-		return nil
+	} else {
+		printList(out, waitingHeader, waits)
 	}
-	out.Println(drainingHeader)
-	for _, w := range why {
-		out.Println("  " + w)
+	if len(goesOn) > 0 {
+		printList(out, goesOnHeader, goesOn)
 	}
 	return nil
+}
+
+// printList prints header and one indented line per item.
+func printList(out cli.Output, header string, items []string) {
+	out.Println(header)
+	for _, it := range items {
+		out.Println("  " + it)
+	}
 }
