@@ -29,12 +29,14 @@ import (
 const (
 	orderSeedCount = 32
 	// orderRaceSeeds and orderRaceSteps size a -race pass; the plain coverage pass of make ci runs the full size.
-	orderRaceSeeds  = 4
-	orderRaceSteps  = 50
-	orderSteps      = 200
-	orderOpenTasks  = 3
-	orderMaxAdvance = 15
-	orderFirstPR    = 100
+	orderRaceSeeds = 4
+	orderRaceSteps = 50
+	orderSteps     = 200
+	// orderCoverFuzzSeeds is FuzzSchedOrder's corpus in the coverage run, where TestRandomOrder runs every seed.
+	orderCoverFuzzSeeds = 4
+	orderOpenTasks      = 3
+	orderMaxAdvance     = 15
+	orderFirstPR        = 100
 	// orderSettleRounds bounds the loop steps settle waits for the scheduler's goroutines to end.
 	orderSettleRounds = 10_000
 )
@@ -464,6 +466,7 @@ func orderRun(t *testing.T, seed uint64, steps int) {
 
 // see SCENARIOS RP-8
 func TestRandomOrder(t *testing.T) {
+	parallel(t)
 	seeds := orderSeeds()
 	if *orderSeedFlag != "" {
 		seed, err := strconv.ParseUint(*orderSeedFlag, 10, 64)
@@ -485,7 +488,11 @@ func TestRandomOrder(t *testing.T) {
 
 // see SCENARIOS RP-8
 func FuzzSchedOrder(f *testing.F) {
-	for _, seed := range orderSeeds() {
+	seeds := orderSeeds()
+	if testing.CoverMode() != "" {
+		seeds = seeds[:orderCoverFuzzSeeds]
+	}
+	for _, seed := range seeds {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, seed uint64) {
@@ -495,6 +502,7 @@ func FuzzSchedOrder(f *testing.F) {
 
 // see SCENARIOS RP-9..RP-11
 func TestRandomOrderDriver(t *testing.T) {
+	parallel(t)
 	t.Run("RP-9_a_dropped_stall_timer_fails_the_seed", func(t *testing.T) {
 		d := runOrder(t, 1, 30, true)
 		found := d.violations()
