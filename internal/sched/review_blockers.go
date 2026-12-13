@@ -145,7 +145,7 @@ func (s *Scheduler) noteDescription(id model.TaskID, fingerprint string, only bo
 	}
 	s.descReview[id] = fingerprint
 	if only {
-		s.descOnly[id] = true
+		s.descOnly[id] = fingerprint
 	}
 }
 
@@ -179,7 +179,7 @@ func (s *Scheduler) descriptionChanged(ctx context.Context, p config.Project, ru
 
 // descriptionSuffix is the nudge tail for a review that blocks only on the PR description, else empty.
 func (s *Scheduler) descriptionSuffix(id model.TaskID) string {
-	if s.descOnly[id] {
+	if s.descOnly[id] != "" {
 		return " " + DescriptionHint
 	}
 	return ""
