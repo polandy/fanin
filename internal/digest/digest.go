@@ -7,7 +7,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode/utf8"
 )
 
 // The bounds of a digest.
@@ -67,6 +66,9 @@ type Job struct {
 	Files []string
 	// Excerpt is the last lines of the step's log; the panic line and the running tests for a timeout.
 	Excerpt string
+	// Errors are the distinct coverage, compiler and lint error lines of the step's log, normalised, at most
+	// MaxErrors.
+	Errors []string
 	// FirstError is the first error line of the step's log, normalised by NormaliseError; empty when none reads as one.
 	FirstError string
 }
@@ -129,7 +131,7 @@ func Parse(log string) Digest {
 	var groups []*group
 	byKey := map[[2]string]*group{}
 	for _, line := range strings.Split(log, "\n") {
-		line = strings.TrimRight(line, "\r")
+		line = stripANSI(strings.TrimRight(line, "\r"))
 		if strings.TrimSpace(line) == "" {
 			continue
 		}
@@ -161,6 +163,7 @@ func Parse(log string) Digest {
 func (g *group) add(msg string) {
 	g.lines = append(g.lines, msg)
 	g.lint(msg)
+	g.errorLines(msg)
 	if g.timeoutLine(msg) || g.goContinued(msg) {
 		return
 	}
@@ -357,6 +360,9 @@ func renderJob(j Job, budget int) string {
 		b.WriteString("  tests: " + strings.Join(j.Tests, ", ") + "\n")
 	}
 	out := headOf(b.String(), budget-1)
+	if room := budget - 1 - len(out); room > 0 && len(j.Errors) > 0 {
+		out += headOf("  errors:\n    "+strings.Join(j.Errors, "\n    ")+"\n", room)
+	}
 	if room := budget - 1 - len(out); room > 0 && len(j.Assertions) > 0 {
 		out += headOf("  assertions:\n    "+strings.Join(j.Assertions, "\n    ")+"\n", room)
 	}
@@ -364,34 +370,4 @@ func renderJob(j Job, budget int) string {
 		out += cut(j.Excerpt, room) + "\n"
 	}
 	return cut(out, budget)
-}
-
-// headOf keeps at most max bytes from the start of s, ending on a line when it cuts.
-func headOf(s string, max int) string {
-	if len(s) <= max {
-		return s
-	}
-	s = s[:max]
-	if i := strings.LastIndexByte(s, '\n'); i >= 0 {
-		return s[:i+1]
-	}
-	for s != "" && !utf8.RuneStart(s[len(s)-1]) {
-		s = s[:len(s)-1]
-	}
-	return s + "…\n"
-}
-
-// cut keeps at most max bytes from the end of s, never splitting a rune.
-func cut(s string, max int) string {
-	if max <= 0 {
-		return ""
-	}
-	if len(s) <= max {
-		return s
-	}
-	s = s[len(s)-max:]
-	for s != "" && s[0]&0xC0 == 0x80 {
-		s = s[1:]
-	}
-	return s
 }
