@@ -200,6 +200,7 @@ func faultEvents() []model.Event {
 
 // see SCENARIOS WD-8
 func TestStoreFaultSweep(t *testing.T) {
+	parallel(t)
 	t.Run("WD-8_each_unreadable_read_of_a_reconcile_pass_is_a_failed_step_and_retried", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		f := &storeFault{t: t, skip: h.inWait.Load}
@@ -375,6 +376,7 @@ func ownerResults() []struct {
 
 // see SCENARIOS WD-8
 func TestResultFaultSweep(t *testing.T) {
+	parallel(t)
 	for _, c := range []struct {
 		name string
 		opt  func(*storeFault) store.Option

@@ -29,7 +29,7 @@ Projects are listed (and `fanin status` shows them) in file-name order.
 3. It is decoded with `KnownFields(true)`.
 4. Each project is merged: schema defaults, then `defaults` of `fanin.yaml`, then the project file. Maps merge
    key by key; any other value replaces. The schema is the only place a default value lives.
-5. References are checked: host, forge, worker kind, fallback kind and models; in `triggers.yaml` the projects,
+5. References are checked: host, forge, worker kind, fallback kind, `quota_fallback` kinds and models, and models; in `triggers.yaml` the projects,
    the models of their worker kinds and the release section.
 
 Errors: `config.ErrRead` for an unreadable directory or `fanin.yaml`; `config.ErrInvalid` for everything else.
@@ -110,6 +110,11 @@ forge, so `Secret.Replace` reaches every copy.
 | `kinds.<name>.default_model` | string | none | one of `models`; needs `models` |
 | `kinds.<name>.opt_in_models` | list | none | models of `models` that only an explicit `--model` selects (MC-7); never a default, picker, project or rule model; needs `models` |
 | `kinds.<name>.effort_ladder` | list | none (off) | reasoning levels, low to high, of a Claude kind (e.g. `[medium, high]`); with two or more, a run's first red gate sends `/effort <second level>` in the warm session before the fix nudge, once per run; a red after it rolls over (AW-58) |
+| `kinds.<name>.usage.command` | list of strings | required with `usage` | argv that prints the kind's usage reading as JSON (`quota.ParseReading`); quota-aware dispatch (QD-1) |
+| `kinds.<name>.usage.five_hour_tokens`, `.weekly_tokens` | int ≥ 1 | required with `usage` | billable tokens a full 5-hour or weekly window holds |
+| `kinds.<name>.usage.need_tokens` | int ≥ 1 | required with `usage` | a run's need while the ledger has fewer than `quota.MinNeedRuns` finished runs of its project, shape and model |
+| `kinds.<name>.usage.warn_pct` | 1 to 100 | `80` (`config.DefaultUsageWarnPct`) | window share past which the owner is warned once per window (QD-8) |
+| `kinds.<name>.usage.recheck` | duration | `10m` (`config.DefaultUsageRecheck`) | how long an unknown reading holds dispatch before it is read again (QD-4) |
 | `picker.kind` | kind name | required with `picker` | |
 | `picker.model` | string | required with `picker` | one of the kind's `models` |
 
@@ -128,6 +133,7 @@ Project-only keys (not allowed under `defaults`):
 | `forge` | name | required | a forge of `forges.yaml` |
 | `max_parallel` | integer ≥ 1 | required | workers that work at once (a gating task takes no slot, CH-9); replaces lanes (LN-2) |
 | `fallback` | kind name | none | kind used when `worker_kind` is unavailable |
+| `quota_fallback` | list of `{kind, model}` | none | candidates, in order, a run moves to when its own runway is too short (QD-6); each kind is a kind of `worker-kinds.yaml`, each model one of its `models` (none for a kind without models), no duplicates; live |
 | `post_merge_hook` | string | none | command run after a merge, under the project lock |
 | `pre_go_check` | string | none | command whose output goes with a ready PR before the owner's go |
 | `pre_go_check_host` | ssh destination | none | run the check there over ssh with the branch and head SHA as arguments (GT-13); needs `pre_go_check` (rule `pre-go-host-needs-check`) |

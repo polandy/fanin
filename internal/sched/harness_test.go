@@ -141,6 +141,8 @@ type harness struct {
 	verifier PRVerifier
 	arbiter  Arbiter
 	scopes   ScopeChecks
+	// usage reads the worker kinds' usage windows (SCENARIOS QD-4).
+	usageReader UsageReader
 	// beforeSpawn is the spawn's sync point (SCENARIOS IN-9).
 	beforeSpawn func(id model.TaskID)
 	clashes     ClashChecks
@@ -217,11 +219,17 @@ type harness struct {
 // parallelTests holds the tests that already run in parallel; a test may build several harnesses.
 var parallelTests sync.Map
 
-func newHarness(t *testing.T, cfg config.Config) *harness {
-	t.Helper()
+// parallel runs t in parallel once, however many harnesses it builds. A heavy top-level test calls it so it
+// overlaps the others instead of holding the sequential phase of the package.
+func parallel(t *testing.T) {
 	if _, again := parallelTests.LoadOrStore(t, true); !again {
 		t.Parallel()
 	}
+}
+
+func newHarness(t *testing.T, cfg config.Config) *harness {
+	t.Helper()
+	parallel(t)
 	clk := clock.NewManual(epoch)
 	// A fuzz corpus entry's name holds '#', which a store path refuses; t.TempDir would carry it.
 	dir, err := os.MkdirTemp("", "fanin-sched-")
@@ -279,7 +287,7 @@ func (h *harness) start() {
 	}
 	s, err := New(Deps{Config: h.cfg, Store: h.st, Runtime: h.rt, Picker: h.pk, Planner: h.planner, Files: h.files, Clock: clk,
 		Unpushed: h.up, Busy: h.busy, Notify: h.nt, Gates: h.gates, Opener: h.opener, Merger: h.merger, Cleaner: h.cleaner, Hook: post, BaseCI: h.baseCI, Outages: h.outages, Triage: h.triager, CIRerun: h.ciRerun, CIFixes: h.ciFixes, FailLog: h.failLog, MainTests: h.mainTests, ReviewText: h.reviewText, PreGo: h.preGo, Branches: h.branches, PRs: h.prs,
-		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Verifier: h.verifier, Arbiter: h.arbiter, Scopes: h.scopes, Clashes: h.clashes, BaseSync: h.baseSync, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees, Skills: h.skills, Legacy: h.legacy, Beat: h.beatFn, BeforeSpawn: h.beforeSpawn, Stats: h.stats, Timings: h.timings, Drain: h.drainSw, Reap: h.reap,
+		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Verifier: h.verifier, Arbiter: h.arbiter, Scopes: h.scopes, Usage: h.usageReader, Clashes: h.clashes, BaseSync: h.baseSync, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees, Skills: h.skills, Legacy: h.legacy, Beat: h.beatFn, BeforeSpawn: h.beforeSpawn, Stats: h.stats, Timings: h.timings, Drain: h.drainSw, Reap: h.reap,
 		Log: slog.New(slog.NewTextHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})), Waiting: func() {
 			h.inWait.Store(true)
 			changed := h.st.Changed()

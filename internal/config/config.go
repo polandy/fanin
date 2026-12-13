@@ -194,15 +194,6 @@ type Host struct {
 	Observe bool   `yaml:"observe,omitempty"`
 }
 
-// WorkerKind is one way to run a worker; a kind without Models takes no model.
-type WorkerKind struct {
-	Runtime      string   `yaml:"runtime"`
-	Models       []string `yaml:"models,omitempty"`
-	DefaultModel string   `yaml:"default_model,omitempty"`
-	OptInModels  []string `yaml:"opt_in_models,omitempty"` // only an explicit owner model selects these (MC-7)
-	EffortLadder []string `yaml:"effort_ladder,omitempty"` // low to high; empty is off (AW-58)
-}
-
 // Picker is the worker kind and model of the picker run.
 type Picker struct {
 	Kind  string `yaml:"kind"`
@@ -211,18 +202,20 @@ type Picker struct {
 
 // Project is one project file with the daemon and schema defaults applied.
 type Project struct {
-	Name          string `yaml:"-"`
-	Path          string `yaml:"path"`
-	Host          string `yaml:"host"`
-	Forge         string `yaml:"forge"`
-	Base          string `yaml:"base"`
-	Fallback      string `yaml:"fallback,omitempty"`
-	WorkerKind    string `yaml:"worker_kind"`
-	WorkerRuntime string `yaml:"worker_runtime"`
-	Model         string `yaml:"model,omitempty"`
-	ReviewSkill   string `yaml:"review_skill"`
-	ReviewModel   string `yaml:"review_model"`
-	ReviewKind    string `yaml:"review_kind"`
+	Name     string `yaml:"-"`
+	Path     string `yaml:"path"`
+	Host     string `yaml:"host"`
+	Forge    string `yaml:"forge"`
+	Base     string `yaml:"base"`
+	Fallback string `yaml:"fallback,omitempty"`
+	// QuotaFallback are the kinds and models a run may move to when its own runway is too short, in order (QD-6).
+	QuotaFallback []QuotaCandidate `yaml:"quota_fallback,omitempty"`
+	WorkerKind    string           `yaml:"worker_kind"`
+	WorkerRuntime string           `yaml:"worker_runtime"`
+	Model         string           `yaml:"model,omitempty"`
+	ReviewSkill   string           `yaml:"review_skill"`
+	ReviewModel   string           `yaml:"review_model"`
+	ReviewKind    string           `yaml:"review_kind"`
 	// Arbiter is how far a stuck review's arbiter reaches, recommend or decide; ArbiterModel is its model (OC-31).
 	Arbiter       string   `yaml:"arbiter"`
 	ArbiterModel  string   `yaml:"arbiter_model"`

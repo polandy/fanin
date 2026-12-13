@@ -160,6 +160,13 @@ const (
 	// EventModelQuotaLimited records a run held or an agent deferred until the model's usage limit lifts; its detail
 	// names the reset (SCENARIOS GH-65).
 	EventModelQuotaLimited EventType = "model_quota_limited"
+	// EventModelQuotaPlanned records a run start held because its runway is short or unknown; its detail names the
+	// window and the reset (SCENARIOS QD-4, QD-5).
+	EventModelQuotaPlanned EventType = "model_quota_planned"
+	// EventModelQuotaFallback records a run moved to a quota_fallback candidate (SCENARIOS QD-6).
+	EventModelQuotaFallback EventType = "model_quota_fallback"
+	// EventModelQuotaWarning records a usage window past its warn_pct (SCENARIOS QD-8).
+	EventModelQuotaWarning EventType = "model_quota_warning"
 	// EventDeployWaiting records why the self-deploy waits; its attr reason is a DeployWait, its detail the
 	// blockers (SCENARIOS DP-9).
 	EventDeployWaiting EventType = "deploy_waiting"
@@ -252,7 +259,7 @@ var AllEventTypes = []EventType{
 	EventPermissionApproved, EventPermissionAsked, EventReviewFinding, EventConfigReloaded, EventReviewResult, EventWorkerDecided,
 	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened, EventCapacityChanged, EventResourceKept,
 	EventDrainStarted, EventActivityCut, EventMilestoneState, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,
-	EventForgeRateLimited, EventModelQuotaLimited, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
+	EventForgeRateLimited, EventModelQuotaLimited, EventModelQuotaPlanned, EventModelQuotaFallback, EventModelQuotaWarning, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
 	EventClashDetected, EventFixDuplicate, EventHoldPassed, EventMergeAdmitted, EventPlanRequeued,
 	EventOwnerIntervened, EventNothingOffTopic, EventDrainEnded, EventRateExceeded, EventForgeOutage,
 	EventSuppressed, EventTaskEdited, EventWorkSaved, EventTriaged, EventFixOrigin,
@@ -311,7 +318,8 @@ var EventClasses = map[EventType]EventClass{
 	EventCapacityChanged: EventClassState, EventResourceKept: EventClassState, EventDrainStarted: EventClassState,
 	EventActivityCut: EventClassState, EventMilestoneState: EventClassState, EventBreakerOpened: EventClassState,
 	EventMergeRetried: EventClassState, EventDeployWaiting: EventClassState,
-	EventForgeRateLimited: EventClassObservation, EventModelQuotaLimited: EventClassObservation, EventDeployStarted: EventClassState,
+	EventForgeRateLimited: EventClassObservation, EventModelQuotaLimited: EventClassObservation, EventModelQuotaPlanned: EventClassObservation,
+	EventModelQuotaFallback: EventClassObservation, EventModelQuotaWarning: EventClassObservation, EventDeployStarted: EventClassState,
 	EventDeployFailed: EventClassState, EventDeployed: EventClassState, EventSlotWaitStarted: EventClassState,
 	EventQueueWaiting: EventClassObservation, EventClashDetected: EventClassState, EventFixDuplicate: EventClassState,
 	EventHoldPassed: EventClassState, EventMergeAdmitted: EventClassState, EventPlanRequeued: EventClassState, EventOwnerIntervened: EventClassState,

@@ -64,6 +64,7 @@ func parentID() uint64 {
 
 // see SCENARIOS WD-8
 func TestJobFaultSweep(t *testing.T) {
+	parallel(t)
 	for _, c := range []struct {
 		name string
 		opt  func(*storeFault) store.Option

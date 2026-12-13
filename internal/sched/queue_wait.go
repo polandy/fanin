@@ -16,7 +16,8 @@ func (s *Scheduler) recordQueueWaits(ctx context.Context, p config.Project, in m
 	v model.Liveness) error {
 	wi := model.WaitInput{Open: map[model.TaskID]model.Task{}, Done: map[model.TaskID]bool{},
 		Skips: map[model.TaskID]model.Skip{}, Asked: map[model.TaskID]bool{}, Paused: s.stopped[p.Name],
-		MaxParallel: p.MaxParallel, ActiveLimit: cmp.Or(p.MaxActivePRs, model.DefaultMaxActivePRs)}
+		MaxParallel: p.MaxParallel, ActiveLimit: cmp.Or(p.MaxActivePRs, model.DefaultMaxActivePRs),
+		Quota: s.quotaWaits(p.Name)}
 	var queued []model.Task
 	for _, t := range in.Tasks {
 		switch {
