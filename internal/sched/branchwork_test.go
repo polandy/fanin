@@ -132,6 +132,24 @@ func TestGitBranchWork(t *testing.T) {
 		}
 	})
 
+	t.Run("MG-33_only_merge_commits_past_the_approved_head_keep_the_go", func(t *testing.T) {
+		for _, tc := range []struct {
+			behind, own string
+			want        bool
+		}{{"0\n", "0\n", true}, {"0\n", "2\n", false}, {"1\n", "0\n", false}, {"x\n", "0\n", false}} {
+			r := testutil.NewRecordingRunner(t)
+			r.Expect(git("fetch", "origin"), testutil.Reply{})
+			r.Expect(git("rev-list", "--count", "new..old"), testutil.Reply{Stdout: tc.behind})
+			if tc.behind == "0\n" {
+				r.Expect(git("rev-list", "--first-parent", "--no-merges", "--count", "old..new"), testutil.Reply{Stdout: tc.own})
+			}
+			got, err := GitBranchWork{Runner: r}.OnlyMerges(t.Context(), treeA1, "old", "new")
+			if got != tc.want || err != nil {
+				t.Errorf("OnlyMerges(behind %q, own %q) = %v, %v; want %v", tc.behind, tc.own, got, err, tc.want)
+			}
+		}
+	})
+
 	t.Run("VF-57_a_path_git_does_not_track_is_untracked_and_an_unreadable_git_is_an_error", func(t *testing.T) {
 		for _, tc := range []struct {
 			out     string
