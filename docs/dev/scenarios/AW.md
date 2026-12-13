@@ -511,3 +511,18 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   branch without a merge and a branch work that cannot inspect merges leave it out; an unreadable merge says so.
 - Source: owner task fanin-829. Test: `internal/sched/branchwork_test.go`, `internal/prompt/handover_test.go`.
   Mark: CHANGES (new).
+
+**AW-60**
+- Given: a worker that stopped without a result, the ladder of AW-11 is spent, and the block would be
+  `blocked …: no status` recommending `resume` (AW-49).
+- Then: fanind resumes the task once by itself instead of asking: the run ends canceled, its pane closes, the task is
+  queued again with the detail `auto-resumed after a stall: <agent>: no status; unpushed: …; tail: …` (shown in status
+  and the snapshot), and `auto_resumed` (`kind=stall`) carries the same reason; the next run continues the branch
+  like an owner's resume (OA-11). Only when the worktree is on the run's branch (read through git), the unpushed scan
+  read that branch, and the run has a pane. It still asks the owner as before when: the task was resumed by itself
+  after a stall already (second stall), an earlier run of the task rolled over (a stall after a handover), the task
+  has used `max_runs_per_task` runs, a Claude usage-limit backoff is active (GH-65, GH-70 resume at the reset), the
+  worktree or branch cannot be read or is not the run's, the cause is unsent input, or the recommendation is
+  `cancel`. A worker that reported `blocked` itself never takes this path. The stall auto-resume and AW-50 each
+  count only their own `auto_resumed` kind.
+- Source: owner task fanin-864. Test: `internal/sched/stall_resume_test.go`. Mark: NEW.

@@ -38,8 +38,8 @@ const (
 	EventNotifyFailed     EventType = "notify_failed"
 	EventTaskCancelled    EventType = "task_cancelled"
 	EventTaskResumed      EventType = "task_resumed"
-	// EventAutoResumed records fanin queueing a task again by itself after its worker could not be reached; the
-	// detail names the cause (SCENARIOS AW-50).
+	// EventAutoResumed records fanin queueing a task again by itself after its worker could not be reached (AW-50)
+	// or stalled without a status (kind stall, AW-60); the detail names the cause.
 	EventAutoResumed  EventType = "auto_resumed"
 	EventTaskReleased EventType = "task_released"
 	// EventMilestoneState records a milestone's move from one state to another; the detail says why (MS-1).
@@ -195,6 +195,9 @@ const (
 
 // ResumeShip is the kind of a task_resumed whose next run only ships the branch as a PR (SCENARIOS AW-52).
 const ResumeShip = "ship"
+
+// AutoResumeStall is the kind of an auto_resumed after a run stalled without a status (SCENARIOS AW-60).
+const AutoResumeStall = "stall"
 
 // OutageStep is one step of a forge CI outage (SCENARIOS GH-56).
 type OutageStep string
