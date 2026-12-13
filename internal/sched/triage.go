@@ -121,7 +121,7 @@ func triagedRed(evs []model.Event, run model.RunID, head string) []model.Event {
 		if ev.Type != model.EventGateVerdict || ev.RunID != run {
 			return false
 		}
-		v, err := model.ParseGateVerdict(ev.Detail, ev.At)
+		v, err := model.GateVerdictOf(ev)
 		return err == nil && v.State == model.VerdictRed && v.Head == head
 	})
 }

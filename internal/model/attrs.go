@@ -302,7 +302,8 @@ var (
 // attrSchema lists the attrs keys of every event type that carries any.
 var attrSchema = map[EventType]map[string]attrSpec{
 	EventGateVerdict: {AttrVerdict: verdictSpec, AttrReason: valueSet(AllGateReasons),
-		AttrReady: {values: []string{AttrTrue}}, AttrPR: {integer: true}, AttrSummary: {}},
+		AttrReady: {values: []string{AttrTrue}}, AttrPR: {integer: true}, AttrSummary: {}, AttrGate: {}, AttrRepo: {},
+		AttrHead: {}, AttrRed: {}, AttrCause: {}, AttrRepeat: {values: []string{AttrTrue}}, AttrReviewer: {}},
 	EventClashDetected: {AttrNote: {}},
 	EventHoldSet:       holdSpec,
 	EventHoldLifted:    holdSpec,
@@ -312,7 +313,8 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventFixOrigin:     {AttrPR: {integer: true}, AttrHead: {}},
 	EventMerged:        {AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}},
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds), AttrEffort: {}},
-	EventRunState:     {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates)},
+	EventRunState: {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates),
+		AttrRunFrom: valueSet(AllRunStates)},
 	EventTaskState: {AttrRetryable: {values: []string{AttrTrue}}, AttrResume: {values: []string{AttrTrue}},
 		AttrReason: valueSet(AllRolloverReasons), AttrAdoptBranch: {}, AttrAdoptPR: {integer: true}},
 	EventQueueWaiting: {AttrKind: valueSet(AllWaitKinds)}, EventSuppressed: {AttrSuppressedType: {}, AttrDropped: {integer: true}},

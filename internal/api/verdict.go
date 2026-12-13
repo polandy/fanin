@@ -32,7 +32,7 @@ func (s *Server) withForgeLinks(ctx context.Context, t model.Task, verdicts []mo
 	}
 	var repo string
 	for _, e := range verdicts {
-		v, err := model.ParseGateVerdict(e.Detail, e.At)
+		v, err := model.GateVerdictOf(e)
 		if err != nil {
 			continue
 		}
@@ -122,7 +122,7 @@ func latestTriage(events []model.Event) string {
 
 // applyVerdict sets the gate verdict e on dto; a verdict that cannot be parsed shows as unparsed and its reason is returned.
 func (s *Server) applyVerdict(ctx context.Context, t model.Task, dto *wire.Task, e model.Event) string {
-	v, err := model.ParseGateVerdict(e.Detail, e.At)
+	v, err := model.GateVerdictOf(e)
 	if err != nil {
 		s.logUnparsed(ctx, e, err)
 		dto.GateVerdict = &wire.GateVerdict{State: wire.VerdictUnparsed, Summary: e.Detail, At: e.At}
@@ -145,17 +145,4 @@ func (s *Server) logUnparsed(ctx context.Context, e model.Event, err error) {
 	if !seen {
 		s.Logger().WarnContext(ctx, unparsedLog, "task_id", e.TaskID, "project", e.Project, "seq", e.Seq, "err", err)
 	}
-}
-
-// verdictLine renders a gate_verdict detail as its verdict line; any other detail, or one that cannot be read,
-// stays as stored.
-func verdictLine(e model.Event) string {
-	if e.Type != model.EventGateVerdict {
-		return e.Detail
-	}
-	v, err := model.ParseGateVerdict(e.Detail, e.At)
-	if err != nil {
-		return e.Detail
-	}
-	return v.Line()
 }

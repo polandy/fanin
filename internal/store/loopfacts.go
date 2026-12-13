@@ -20,6 +20,8 @@ type DecisionFacts struct {
 	VerdictSeq    int64
 	VerdictDetail string
 	VerdictAt     time.Time
+	// VerdictAttrs are the attrs of that event; none for a verdict stored before them.
+	VerdictAttrs model.Attrs
 	// ReviewRounds counts the review_result events.
 	ReviewRounds int
 	// Nudges counts the worker_nudged events per detail (the nudge name); nil when none.
@@ -59,11 +61,12 @@ func (s *Store) DecisionFacts(ctx context.Context, id model.TaskID) (DecisionFac
 		at                   int64
 		nudges, runs, errs   string
 		hookStatus, failedOn string
+		verdictAttrs         string
 	)
-	err := s.db.QueryRowContext(ctx, `SELECT verdict_seq, verdict_detail, verdict_at, review_rounds, nudges,
+	err := s.db.QueryRowContext(ctx, `SELECT verdict_seq, verdict_detail, verdict_at, verdict_attrs, review_rounds, nudges,
 		reported_runs, asked_seq, go_seq, merged_head, hook_starts, hook_status, hook_detail, verify_step, failed_step,
 		failed_outcome, run_errors FROM task_loop WHERE task_id = ?`, id).Scan(&f.VerdictSeq, &f.VerdictDetail, &at,
-		&f.ReviewRounds, &nudges, &runs, &f.AskedSeq, &f.GoSeq, &f.MergedHead, &f.HookStarts, &hookStatus,
+		&verdictAttrs, &f.ReviewRounds, &nudges, &runs, &f.AskedSeq, &f.GoSeq, &f.MergedHead, &f.HookStarts, &hookStatus,
 		&f.HookDetail, &f.VerifyStep, &f.FailedStep, &failedOn, &errs)
 	if errors.Is(err, sql.ErrNoRows) {
 		var n int
@@ -79,6 +82,9 @@ func (s *Store) DecisionFacts(ctx context.Context, id model.TaskID) (DecisionFac
 		return f, fmt.Errorf("store: read the facts of task %s: %w", id, err)
 	}
 	f.VerdictAt = fromDB(at)
+	if f.VerdictAttrs, err = model.ParseAttrs(model.EventGateVerdict, verdictAttrs); err != nil {
+		return f, fmt.Errorf("%w: gate verdict attrs of task %s: %w", ErrCorrupt, id, err)
+	}
 	f.HookStatus, f.FailedOutcome = model.EventType(hookStatus), model.VerifyOutcome(failedOn)
 	if f.Nudges, err = decodeFact[map[string]int](nudges); err != nil {
 		return f, fmt.Errorf("%w: nudges of task %s: %w", ErrCorrupt, id, err)
@@ -109,8 +115,11 @@ func (t *Tx) noteFact(ctx context.Context, ev model.Event, seq int64) error {
 	var err error
 	switch ev.Type {
 	case model.EventGateVerdict:
-		_, err = t.tx.ExecContext(ctx, `UPDATE task_loop SET verdict_seq = ?, verdict_detail = ?, verdict_at = ?
-			WHERE task_id = ?`, seq, storedDetail(ev), toDB(ev.At), ev.TaskID)
+		var attrs string
+		if attrs, err = ev.Attrs.Encode(ev.Type); err == nil {
+			_, err = t.tx.ExecContext(ctx, `UPDATE task_loop SET verdict_seq = ?, verdict_detail = ?, verdict_at = ?,
+				verdict_attrs = ? WHERE task_id = ?`, seq, storedDetail(ev), toDB(ev.At), attrs, ev.TaskID)
+		}
 	case model.EventReviewResult:
 		_, err = t.tx.ExecContext(ctx, `UPDATE task_loop SET review_rounds = review_rounds + 1 WHERE task_id = ?`,
 			ev.TaskID)
@@ -183,6 +192,6 @@ func encodeFact(v any, err error) (string, error) {
 }
 
 // factColumns are the task_loop columns that hold facts, kept when the loop state is dropped.
-var factColumns = []string{"verdict_seq", "verdict_detail", "verdict_at", "review_rounds", "nudges", "reported_runs",
-	"asked_seq", "go_seq", "merged_head", "hook_starts", "hook_status", "hook_detail", "verify_step", "failed_step",
+var factColumns = []string{"verdict_seq", "verdict_detail", "verdict_at", "verdict_attrs", "review_rounds", "nudges",
+	"reported_runs", "asked_seq", "go_seq", "merged_head", "hook_starts", "hook_status", "hook_detail", "verify_step", "failed_step",
 	"failed_outcome", "run_errors"}

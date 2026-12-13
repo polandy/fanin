@@ -85,7 +85,7 @@ func (s *Scheduler) redHistory(ctx context.Context, run model.Run, res gate.Resu
 		if ev.Type != model.EventGateVerdict {
 			continue
 		}
-		v, err := model.ParseGateVerdict(ev.Detail, ev.At)
+		v, err := model.GateVerdictOf(ev)
 		if err != nil || v.State != model.VerdictRed || v.Head != res.Head {
 			continue
 		}
