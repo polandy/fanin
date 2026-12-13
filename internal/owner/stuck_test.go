@@ -846,3 +846,24 @@ func TestStuckFixLaneRecommendation(t *testing.T) {
 		})
 	}
 }
+
+// see SCENARIOS OA-60
+func TestStuckOpenPRRecommendation(t *testing.T) {
+	t.Run("OA-60_a_failed_task_with_an_open_PR_recommends_resume_not_cancel", func(t *testing.T) {
+		e := newEnv(t)
+		e.retryable = false
+		e.reportPR(t)
+		e.to(t, "nudge to a1-1 failed: terminal busy", model.TaskFailed)
+		if got := e.recommendedOf(t); got != StuckResume {
+			t.Errorf("recommended = %q, want %q", got, StuckResume)
+		}
+	})
+	t.Run("OA-60_a_failed_task_without_a_PR_still_recommends_cancel", func(t *testing.T) {
+		e := newEnv(t)
+		e.retryable = false
+		e.to(t, "nudge to a1-1 failed: terminal busy", model.TaskFailed)
+		if got := e.recommendedOf(t); got != StuckCancel {
+			t.Errorf("recommended = %q, want %q", got, StuckCancel)
+		}
+	})
+}
