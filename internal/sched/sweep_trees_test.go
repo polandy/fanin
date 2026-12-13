@@ -1,0 +1,92 @@
+package sched
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/worktree"
+)
+
+// sweepHarness runs alpha with a worktree_dir holding one directory per name.
+func sweepHarness(t *testing.T, names ...string) (*harness, string) {
+	t.Helper()
+	cfg := testConfig()
+	dir := t.TempDir()
+	cfg.Projects[0].WorktreeDir = dir
+	for _, n := range names {
+		if err := os.Mkdir(filepath.Join(dir, n), 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return newHarness(t, cfg), dir
+}
+
+func TestSweepWorktreeDir(t *testing.T) {
+	t.Run("SW-13_a_dirty_or_unpushed_directory_stays_and_is_reported", func(t *testing.T) {
+		h, dir := sweepHarness(t, "alpha-a5-dirty", "alpha-a6-unpushed")
+		h.addTask(model.Task{ID: "a5", State: model.TaskDone})
+		h.addTask(model.Task{ID: "a6", State: model.TaskCanceled})
+		h.wt.keepPath(filepath.Join(dir, "alpha-a5-dirty"), fmt.Errorf("%w: has uncommitted files", worktree.ErrDirty))
+		h.wt.keepPath(filepath.Join(dir, "alpha-a6-unpushed"), fmt.Errorf("%w: commits", worktree.ErrUnpushed))
+		h.start()
+		h.reapPass()
+		h.reapPass()
+		if got := h.wt.removedAll(); len(got) != 0 {
+			t.Errorf("removed = %v, want none", got)
+		}
+		for id, name := range map[model.TaskID]string{"a5": "alpha-a5-dirty", "a6": "alpha-a6-unpushed"} {
+			kept := h.events(id, model.EventResourceKept)
+			if len(kept) != 1 || !strings.Contains(kept[0], filepath.Join(dir, name)) {
+				t.Errorf("%s resource_kept events = %q, want one naming %s", id, kept, name)
+			}
+		}
+	})
+
+	t.Run("SW-13_an_undeletable_directory_is_reported", func(t *testing.T) {
+		h, dir := sweepHarness(t, "alpha-a5-root")
+		h.addTask(model.Task{ID: "a5", State: model.TaskDone})
+		h.wt.keepPath(filepath.Join(dir, "alpha-a5-root"), fmt.Errorf("%w: delete failed", worktree.ErrLeftover))
+		h.start()
+		h.reapPass()
+		if kept := h.events("a5", model.EventResourceKept); len(kept) != 1 {
+			t.Errorf("resource_kept events = %q, want one", kept)
+		}
+	})
+
+	t.Run("SW-13_the_sweep_removes_a_finished_and_an_unowned_directory_and_keeps_the_rest", func(t *testing.T) {
+		h, dir := sweepHarness(t, "alpha-a5-done", "alpha-a6-open", "alpha-a7-failed", "alpha-a9-nobody", "beta-a1-x",
+			"alpha")
+		h.addTask(model.Task{ID: "a5", State: model.TaskDone})
+		h.addTask(model.Task{ID: "a6", State: model.TaskRunning})
+		h.addTask(model.Task{ID: "a7", State: model.TaskFailed})
+		if err := os.WriteFile(filepath.Join(dir, "alpha-notes.txt"), []byte("x\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		h.start()
+		h.reapPass()
+		got := h.wt.removedAll()
+		slices.Sort(got)
+		want := []string{filepath.Join(dir, "alpha-a5-done"), filepath.Join(dir, "alpha-a9-nobody")}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("removed (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("SW-13_a_project_without_worktree_dir_is_not_swept", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.addTask(model.Task{ID: "a5", State: model.TaskDone})
+		h.start()
+		h.startOwner("a1")
+		h.reapPass()
+		if got := h.wt.removedAll(); len(got) != 0 {
+			t.Errorf("removed = %v, want none", got)
+		}
+	})
+}
