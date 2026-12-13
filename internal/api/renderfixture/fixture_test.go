@@ -605,3 +605,39 @@ func TestIN13_FixtureServesAnEditableTaskWithEdits(t *testing.T) {
 			d.Task.Editable, d.Edits)
 	}
 }
+
+// see SCENARIOS UI-R30: the fixture serves a queue per project, the ready tasks numbered from 1, then the waiting ones.
+func TestUIR30_FixtureServesQueue(t *testing.T) {
+	fx := loadTestFixture(t)
+	h, err := fx.Handler(Token)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	var q wire.QueueView
+	if code := get(t, srv, "/api/v1/queue", &q); code != http.StatusOK {
+		t.Fatalf("queue status = %d, want 200", code)
+	}
+	if len(q.Projects) != len(fx.Projects) {
+		t.Fatalf("queue lists %d projects, want %d", len(q.Projects), len(fx.Projects))
+	}
+	ready, waiting := 0, 0
+	for _, p := range q.Projects {
+		next := 1
+		for _, e := range p.Entries {
+			switch {
+			case e.Position == next:
+				next++
+				ready++
+			case e.Position == 0 && e.Wait != nil && e.Wait.Kind == string(model.WaitPredecessor) && e.Wait.BlockedBy != "":
+				waiting++
+			default:
+				t.Errorf("%s: entry %s has position %d (want %d) or a wait %+v that is no predecessor", p.Project, e.ID, e.Position, next, e.Wait)
+			}
+		}
+	}
+	if ready == 0 || waiting == 0 {
+		t.Errorf("the fixture queue has %d ready and %d waiting entries, want both", ready, waiting)
+	}
+}
