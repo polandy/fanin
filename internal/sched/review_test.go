@@ -43,6 +43,8 @@ type fakeReviewer struct {
 	findings []model.Finding
 	// verdict is what every review that posts returns; empty is ready.
 	verdict model.ReviewVerdict
+	// readyFrom is the 1-based review count from which every review is ready; zero keeps verdict.
+	readyFrom int
 	// blockers are the blockers the i-th review returns; a review past the list returns none.
 	blockers [][]model.Blocker
 	// desc is the description fingerprint every review returns.
@@ -92,7 +94,7 @@ func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run
 		r.f.answer(r.posts[i])
 	}
 	verdict := r.verdict
-	if verdict == "" {
+	if verdict == "" || (r.readyFrom > 0 && i+1 >= r.readyFrom) {
 		verdict = model.ReviewReady
 	}
 	var blockers []model.Blocker

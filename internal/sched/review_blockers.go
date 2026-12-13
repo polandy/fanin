@@ -32,8 +32,10 @@ var blockerOptions = []model.Option{
 type blockerRound struct {
 	pr  int
 	out ledger.Outcome
-	// desc is the description fingerprint to persist; empty when the round is not description-only.
+	// desc is the description fingerprint the review saw, to persist.
 	desc string
+	// only is set when every open blocker rests on the description.
+	only bool
 }
 
 // reviewPosted records a posted review, with its ledger round when it carried blockers, then applies the ledger's
@@ -47,18 +49,20 @@ func (s *Scheduler) reviewPosted(ctx context.Context, p config.Project, run mode
 			return fmt.Errorf("sched: read the blocker ledger of %s#%d: %w", p.Name, pr, err)
 		}
 		o := ledger.Apply(prev, prog, out.Blockers)
-		res.round = &blockerRound{pr: pr, out: o, desc: descriptionSeen(out.Description, o.Ledger)}
+		res.round = &blockerRound{pr: pr, out: o, desc: out.Description, only: descriptionOnly(o.Ledger)}
+	} else if out.Verdict == model.ReviewNotReady {
+		res.desc = out.Description
 	}
 	if err := s.reviewEnd(ctx, p, run, model.EventReviewPosted, reviewDetail(pr, out.Head, nil), s.d.Clock.Now(), res,
 		out.Findings...); err != nil {
 		return err
 	}
 	if res.round == nil {
-		delete(s.descReview, run.TaskID)
+		s.noteDescription(run.TaskID, res.desc, false)
 		return nil
 	}
 	o := res.round.out
-	s.noteDescription(run.TaskID, res.round.desc)
+	s.noteDescription(run.TaskID, res.round.desc, res.round.only)
 	var why string
 	switch o.Escalate {
 	case ledger.EscalationStalled:
@@ -116,35 +120,36 @@ func openIDs(l []model.Blocker) string {
 const DescriptionHint = "Only the PR title or body blocks: fix it with `gh pr edit`, no push needed; fanin reviews again " +
 	"when it changed."
 
-// descriptionSeen is the description fingerprint a review saw when every open blocker of ledger rests on it, else
-// empty.
-func descriptionSeen(fingerprint string, ledger []model.Blocker) string {
+// descriptionOnly reports whether the open blockers of ledger all rest on the description and there is one.
+func descriptionOnly(ledger []model.Blocker) bool {
 	only := false
 	for _, b := range ledger {
 		if !b.Open() {
 			continue
 		}
 		if b.Class != model.BlockerDescription {
-			return ""
+			return false
 		}
 		only = true
 	}
-	if only {
-		return fingerprint
-	}
-	return ""
+	return only
 }
 
-// noteDescription remembers the description fingerprint the review saw; empty forgets it.
-func (s *Scheduler) noteDescription(id model.TaskID, fingerprint string) {
+// noteDescription remembers the description fingerprint a not-ready review saw and whether it alone blocks; an empty
+// fingerprint forgets both.
+func (s *Scheduler) noteDescription(id model.TaskID, fingerprint string, only bool) {
+	delete(s.descOnly, id)
 	if fingerprint == "" {
 		delete(s.descReview, id)
 		return
 	}
 	s.descReview[id] = fingerprint
+	if only {
+		s.descOnly[id] = true
+	}
 }
 
-// descriptionChanged reports whether the live PR title or body differs from the one a description-only review saw.
+// descriptionChanged reports whether the live PR title or body differs from the one the last not-ready review saw.
 func (s *Scheduler) descriptionChanged(ctx context.Context, p config.Project, run model.Run, pr int) bool {
 	if s.d.PRs == nil {
 		return false
@@ -174,7 +179,7 @@ func (s *Scheduler) descriptionChanged(ctx context.Context, p config.Project, ru
 
 // descriptionSuffix is the nudge tail for a review that blocks only on the PR description, else empty.
 func (s *Scheduler) descriptionSuffix(id model.TaskID) string {
-	if _, only := s.descReview[id]; only {
+	if s.descOnly[id] {
 		return " " + DescriptionHint
 	}
 	return ""
