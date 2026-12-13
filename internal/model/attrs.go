@@ -26,6 +26,8 @@ const (
 	AttrRound = "round"
 	// AttrHead is the PR head commit a review_result is for, or the head a merged event merged.
 	AttrHead = "head"
+	// AttrSource is who queued a fix_queued task: ci, owner or expedite.
+	AttrSource = "source"
 	// AttrKind is the kind of a nudge or the class of a question.
 	AttrKind = "kind"
 	// AttrEffort is the reasoning effort level an effort nudge raised the run to.
@@ -311,6 +313,8 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventReviewResult:  {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}},
 	EventTriaged:       {AttrTriageClass: valueSet(AllTriageClasses), AttrHead: {}},
 	EventFixOrigin:     {AttrPR: {integer: true}, AttrHead: {}},
+	EventFixQueued:     {AttrSource: valueSet(AllFixSources)},
+	EventFixBlocked:    {AttrReason: valueSet(AllFixBlockReasons)},
 	EventMerged:        {AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}},
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds), AttrEffort: {}},
 	EventRunState: {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates),
