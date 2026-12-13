@@ -13,6 +13,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/mergecheck"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/worktree"
 )
@@ -154,10 +155,20 @@ func (t Tidy) attempt(ctx context.Context, req Request) (merged, conflict bool, 
 	} else if n == 0 {
 		return false, false, nil
 	}
+	orig, err := t.git(ctx, dir, "rev-parse", "HEAD")
+	if err != nil {
+		return false, false, err
+	}
 	for _, ref := range []string{head, base} {
 		if _, err := t.git(ctx, dir, "merge", "--no-edit", ref); err != nil {
 			return false, true, t.abort(ctx, dir, err)
 		}
+	}
+	if err := mergecheck.Check(ctx, t.Runner, dir, mergecheck.All); err != nil {
+		if _, resetErr := t.git(ctx, dir, "reset", "--hard", strings.TrimSpace(orig)); resetErr != nil {
+			err = errors.Join(err, resetErr)
+		}
+		return false, false, fmt.Errorf("%s of %s not pushed: %w", branch, p.Name, err)
 	}
 	if _, err := t.git(ctx, dir, "push", remote, "HEAD:"+headsRef+branch); err != nil {
 		return false, false, fmt.Errorf("%w: %s of %s: %w; push it by hand or merge %s again", ErrPush, branch, p.Name,

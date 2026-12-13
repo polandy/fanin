@@ -91,3 +91,10 @@
   worktree instead. A link inside the worktree, a link of any other name, a hard link and a project that is not
   configured (fail closed) are handled as before / denied as for any guarded command.
 - Source: owner task fanin-814. Test: `internal/guard/guard_test.go`. Mark: CHANGES (new).
+
+**GD-12**
+- Given: a Claude worker pushes from a worktree whose tracked files hold conflict markers or whose head merge dropped
+  a file the branch added.
+- Then: the push is denied before the verify tier runs, the reason names the file (and line); a check that cannot run
+  denies too (fail closed).
+- Source: owner task fanin-829. Test: `internal/guard/guard_test.go`. Mark: CHANGES (new).

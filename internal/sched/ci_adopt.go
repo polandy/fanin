@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -40,6 +41,9 @@ func (s *Scheduler) openCIHold(ctx context.Context, p config.Project, log *slog.
 		s.logFor(p.Name, fix, "").InfoContext(ctx, CIFixAdoptedLog, "sha", head.SHA)
 	}
 	_, err = s.setCIHold(ctx, p, red, head, fix)
+	if errors.Is(err, forge.ErrRunPending) {
+		return err, nil
+	}
 	return nil, err
 }
 
