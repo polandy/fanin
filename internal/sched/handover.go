@@ -113,7 +113,10 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 	if err != nil {
 		return err
 	}
-	tree, hasTree := treeOf(p, task, run.Hint)
+	tree, hasTree, err := s.treeFor(ctx, p, task, run.Hint)
+	if err != nil {
+		return err
+	}
 	if hasTree {
 		ho.Worktree, ho.Branch = tree.Path, cmp.Or(ho.Branch, tree.Branch)
 	}
@@ -121,7 +124,7 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 		task = diagnosisTask(task)
 	}
 	ho.Open = append(ho.Open, o.notes...)
-	if _, _, err := s.spec(p, task, run.Hint, "", ho.Markdown()); err != nil {
+	if _, _, err := s.spec(ctx, p, task, run.Hint, "", ho.Markdown()); err != nil {
 		return err
 	}
 	timers, err := s.taskTimers(ctx, run.TaskID)
@@ -371,7 +374,9 @@ func (s *Scheduler) holderOf(ctx context.Context, p config.Project, self model.T
 			return model.Task{}, fmt.Errorf("sched: read the runs of %s: %w", t.ID, err)
 		}
 		for _, run := range runs {
-			if tree, ok := WorktreeOf(p, t, run.Hint); ok && filepath.Clean(tree) == filepath.Clean(path) {
+			if tree, ok, err := s.treeFor(ctx, p, t, run.Hint); err != nil {
+				return model.Task{}, err
+			} else if ok && filepath.Clean(tree.Path) == filepath.Clean(path) {
 				return t, nil
 			}
 		}

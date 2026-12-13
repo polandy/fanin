@@ -14,7 +14,6 @@ import (
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
-	"github.com/polandy/fanin/internal/worktree"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
@@ -247,12 +246,16 @@ func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.T
 	log := s.logFor(p.Name, task.ID, "")
 	var doc string
 	if ho.Reason != "" {
-		if tree, ok := treeOf(p, task, hint); ok {
+		tree, ok, err := s.treeFor(ctx, p, task, hint)
+		if err != nil {
+			return err
+		}
+		if ok {
 			ho.Worktree, ho.Branch = tree.Path, cmp.Or(ho.Branch, tree.Branch)
 		}
 		doc = ho.Markdown()
 	}
-	spec, choice, err := s.spec(p, task, hint, picked, doc)
+	spec, choice, err := s.spec(ctx, p, task, hint, picked, doc)
 	if err != nil {
 		log.ErrorContext(ctx, "sched: task refused", "err", err)
 		s.end(ctx, task, err.Error(), true)
@@ -307,7 +310,7 @@ func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.T
 
 // spec builds the run spec of task without the run's ID, agent and MCP config; a follow-up run's prompt ends
 // with its handover.
-func (s *Scheduler) spec(p config.Project, task model.Task, hint, picked, handover string) (runtime.RunSpec,
+func (s *Scheduler) spec(ctx context.Context, p config.Project, task model.Task, hint, picked, handover string) (runtime.RunSpec,
 	config.ModelChoice, error) {
 	kind := cmp.Or(task.WorkerKind, p.WorkerKind)
 	if wk, ok := s.d.Config.WorkerKinds[kind]; !ok || wk.Runtime != config.RuntimeHerdr {
@@ -331,7 +334,11 @@ func (s *Scheduler) spec(p config.Project, task model.Task, hint, picked, handov
 	if kind == intake.KindOpencode {
 		spec.Kind = runtime.KindOpencode
 	}
-	if tree, ok := treeOf(p, task, hint); ok {
+	tree, ok, err := s.treeFor(ctx, p, task, hint)
+	if err != nil {
+		return runtime.RunSpec{}, config.ModelChoice{}, err
+	}
+	if ok {
 		spec.Worktree, spec.Branch, spec.Adopt = tree.Path, tree.Branch, tree.Adopt
 	}
 	rules, err := p.LoadInstructions()
@@ -353,25 +360,6 @@ func (s *Scheduler) spec(p config.Project, task model.Task, hint, picked, handov
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}
 	return spec, choice, nil
-}
-
-// WorktreeOf is the worktree path of a run of task with hint, false for a run without one (fanin_verify, AW-20).
-func WorktreeOf(p config.Project, task model.Task, hint string) (string, bool) {
-	tree, ok := treeOf(p, task, hint)
-	return tree.Path, ok
-}
-
-// treeOf names the worktree of a run of task, from its hint, else its title; an opencode run has none, as it works
-// in a sandbox clone (SCENARIOS SP-12).
-func treeOf(p config.Project, task model.Task, hint string) (worktree.Tree, bool) {
-	if cmp.Or(task.WorkerKind, p.WorkerKind) == intake.KindOpencode {
-		return worktree.Tree{}, false
-	}
-	tree := worktree.For(p, string(task.ID), task.Shape != model.ShapePR, cmp.Or(hint, task.Title))
-	if task.Branch != "" {
-		tree.Branch, tree.Adopt = task.Branch, true
-	}
-	return tree, true
 }
 
 // promptName picks the worker template by worker kind, task shape and forge.
