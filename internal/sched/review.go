@@ -12,6 +12,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/lesson"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime/headless"
@@ -255,6 +256,16 @@ func (s *Scheduler) reviewEnd(ctx context.Context, p config.Project, run model.R
 			}
 			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventReviewResult, Project: p.Name,
 				TaskID: run.TaskID, RunID: run.ID, Detail: resultDetail, Attrs: attrs}); err != nil {
+				return err
+			}
+		}
+		if p.Quality != nil {
+			hits := make([]model.LessonHit, 0, len(findings))
+			for _, f := range findings {
+				hits = append(hits, model.LessonHit{Rule: f.Rule, Text: f.Lesson, Layer: f.Layer,
+					Source: model.LessonSourceReview + string(run.TaskID)})
+			}
+			if err := lesson.Record(ctx, tx, p.Name, *p.Quality, hits); err != nil {
 				return err
 			}
 		}

@@ -283,3 +283,24 @@ func TestWorkerPromptsAskForScope(t *testing.T) {
 		})
 	}
 }
+
+// see SCENARIOS QL-28
+func TestPromptLessons(t *testing.T) {
+	block := "Lessons from past reviews:\n- do a (rule a, 3 hits, last 2026-12-06)\n"
+	t.Run("QL-28_lessons_follow_the_rules_and_precede_the_handover", func(t *testing.T) {
+		v := vars
+		v.Lessons, v.PRRules, v.Handover = block, "titles: conventional", "## Handover\nnext"
+		for _, n := range Names {
+			out := mustRender(t, n, v)
+			at, rules, ho := strings.Index(out, block), strings.Index(out, "titles: conventional"), strings.Index(out, "## Handover")
+			if at < 0 || at < rules || at > ho {
+				t.Errorf("%s: lessons at %d, rules at %d, handover at %d; want rules < lessons < handover", n, at, rules, ho)
+			}
+		}
+	})
+	t.Run("QL-28_no_lessons_no_block", func(t *testing.T) {
+		if out := mustRender(t, Worker, vars); strings.Contains(out, "Lessons from") {
+			t.Errorf("prompt without lessons has a lessons block")
+		}
+	})
+}
