@@ -702,6 +702,15 @@
 - Source: owner task fanin-807 (queue view 3/7, mockup v2 approved 2026-12-09). Test:
   `scripts/render/queueactions.test.js`. Mark: CHANGES (new).
 
+**UI-R32**
+- Given: the UI-R31 queue plus a chain (w1 waits for q1); a 1400 px desktop and a 390 px phone.
+- Then: outside a field and without Ctrl or Meta, `j`/`k` select the next or previous row, `Alt+↑`/`Alt+↓` move the
+  selected ready row, `t` tops it, `p` toggles its priority, `z` undoes, `→` opens and `←` folds the chain of the
+  selected row (on a waiting row it folds its head and selects it; no command is sent), `Enter` opens the details and
+  `/` focuses the search. `?` opens and closes the shortcut help (`#qv-keys`, a disclosure under the filters listing
+  every key, 44 px summary on the phone). In a field the keys type, with a modifier or on another view they do nothing.
+- Source: owner task fanin-809 (queue view 7/7). Test: `scripts/render/queuekeys.test.js`. Mark: CHANGES (new).
+
 **UI-29**
 - Given: a project whose forge (`forges.yaml`, kind `github` or `gitea`, `url` for Gitea) has a base URL, and a task
   with a branch, a PR and gate verdicts naming a head commit.
