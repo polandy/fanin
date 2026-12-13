@@ -309,6 +309,13 @@ Notes on the targets:
   per `go test` invocation, so each shard has its own 120s and a sharded package may take up to 4x120s in total.
   That is a deliberate loosening of the per-package budget: 120s still catches one hung or slow shard, and
   shuffle never mixes tests across shards. The owner accepted this on 2026-12-09 (PR 501).
+- **Sharded coverage run.** `sched` costs ~270 CPU-seconds, so on a 2-core runner with other jobs its single
+  coverage run reached the 300s `COVERAGE_TIMEOUT` (PR 596). `coverage` and `coverage-stable` run
+  `COVERAGE_SHARDED_PKGS` (`sched`) through `scripts/cover-sharded.sh`: `COVERAGE_SHARDS` (4) `go test -run`
+  invocations over the same shards as `test-shuffle`, each with its own 300s timeout and time warning.
+  `scripts/merge-coverprofiles.sh` sums the shard profiles per block before the floor and stability checks, so
+  floors are unchanged. Like the sharded shuffle run, this loosens the per-package budget up to 4x; the cost of
+  `sched` itself stays a task of its own (schema read on every new store connection, `TestCrashOrder` reopens).
 - **Test-time warning.** `test-shuffle`, `coverage` and `integration` run through `scripts/check-test-time.sh`,
   which prints a GitHub `::warning` (and a job-summary line) for each package past 75% of the run's timeout
   (`SHUFFLE_TIMEOUT` 120s, `COVERAGE_TIMEOUT` 300s, `INTEGRATION_TIMEOUT` 120s). It never fails the job: a

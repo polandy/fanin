@@ -6,6 +6,11 @@ COVERAGE_PKGS := $(shell awk '$$1 !~ /^#/ && NF { print $$1 }' $(COVERAGE_FLOORS
 # Packages whose covered statements must not move between two runs (coverage-stable).
 COVERAGE_STABLE_PKGS := internal/sched
 COVERAGE_EXISTING := $(sort $(patsubst %/,%,$(dir $(wildcard $(addsuffix /*.go,$(COVERAGE_PKGS))))))
+# Gated packages profiled in COVERAGE_SHARDS separate runs, each under its own COVERAGE_TIMEOUT, then merged.
+COVERAGE_SHARDED_PKGS := internal/sched
+COVERAGE_SHARDS ?= 4
+COVERAGE_WHOLE := $(filter-out $(COVERAGE_SHARDED_PKGS),$(COVERAGE_EXISTING))
+COVERAGE_SHARDED := $(filter $(COVERAGE_SHARDED_PKGS),$(COVERAGE_EXISTING))
 
 .PHONY: ci fast ci-static ci-test ci-coverage ci-lint ci-checks check-ratchet build vet test test-shuffle check-test-shards coverage coverage-stable integration fmt-check shell-check script-test union-lists-check check-no-sleeps \
 	check-file-size docs-check skills-check claude-shared-check private-check private-check-history scenario-check vendor-check lint vuln schema-check workflow-lint api-breaking \
@@ -78,14 +83,26 @@ check-test-shards:
 # Profiles only the gated packages: cover mode fails on packages without tests (no covdata tool).
 coverage:
 	@if [ -z "$(COVERAGE_EXISTING)" ]; then echo "coverage: no gated package exists yet, skipped"; exit 0; fi; \
-	scripts/check-test-time.sh $(COVERAGE_TIMEOUT) $(TEST_TIME_WARN) go test -count=1 -timeout=$(COVERAGE_TIMEOUT)s -coverprofile=cover.out $(patsubst %,./%/...,$(COVERAGE_EXISTING)) && \
+	parts=""; \
+	if [ -n "$(COVERAGE_WHOLE)" ]; then \
+	  scripts/check-test-time.sh $(COVERAGE_TIMEOUT) $(TEST_TIME_WARN) go test -count=1 -timeout=$(COVERAGE_TIMEOUT)s -coverprofile=cover.whole $(patsubst %,./%/...,$(COVERAGE_WHOLE)) || exit 1; \
+	  parts="cover.whole"; \
+	fi; \
+	for pkg in $(COVERAGE_SHARDED); do \
+	  scripts/cover-sharded.sh "cover.$$(basename $$pkg)" $$pkg $(COVERAGE_SHARDS) $(COVERAGE_TIMEOUT) $(TEST_TIME_WARN) || exit 1; \
+	  parts="$$parts cover.$$(basename $$pkg)"; \
+	done; \
+	scripts/merge-coverprofiles.sh cover.out $$parts && rm -f $$parts && \
 	scripts/check-coverage.sh cover.out $(COVERAGE_FLOORS) && \
 	$(MAKE) --no-print-directory coverage-stable
 
 # Profiles each package of COVERAGE_STABLE_PKGS once more, shuffled, and fails when it covers other statements than cover.out.
 coverage-stable:
-	@out=$$(mktemp) && trap 'rm -f "$$out"' EXIT && for pkg in $(COVERAGE_STABLE_PKGS); do \
-	  scripts/check-test-time.sh $(COVERAGE_TIMEOUT) $(TEST_TIME_WARN) go test -count=1 -shuffle=on -timeout=$(COVERAGE_TIMEOUT)s -coverprofile="$$out" "./$$pkg/" && \
+	@out=$$(mktemp) && trap 'rm -f "$$out" "$$out".*' EXIT && for pkg in $(COVERAGE_STABLE_PKGS); do \
+	  case " $(COVERAGE_SHARDED) " in \
+	  *" $$pkg "*) scripts/cover-sharded.sh "$$out" $$pkg $(COVERAGE_SHARDS) $(COVERAGE_TIMEOUT) $(TEST_TIME_WARN) -shuffle=on || exit 1 ;; \
+	  *) scripts/check-test-time.sh $(COVERAGE_TIMEOUT) $(TEST_TIME_WARN) go test -count=1 -shuffle=on -timeout=$(COVERAGE_TIMEOUT)s -coverprofile="$$out" "./$$pkg/" || exit 1 ;; \
+	  esac && \
 	  scripts/check-coverage-stable.sh cover.out "$$out" "$$pkg" || exit 1; \
 	done
 
