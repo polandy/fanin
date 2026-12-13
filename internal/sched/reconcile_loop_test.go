@@ -76,14 +76,13 @@ func TestUncheckWaitsForTheCheckInFlight(t *testing.T) {
 		}
 		target.Store(last + 1)
 		r.marker()
-		r.untilOff(func() bool {
+		for in := false; !in; { // take the loop's waits, else a wait quiet left unread blocks the marker's step
 			select {
 			case <-entered:
-				return true
-			default:
-				return false
+				in = true
+			case <-r.waiting:
 			}
-		})
+		}
 		r.disarmTimers("a1", gateTimer)
 		n := r.harness.waits.Load()
 		close(release)
