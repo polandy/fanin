@@ -391,3 +391,13 @@ These scenarios cover how merges are serialised and what happens after one.
   whatever the timing of a harness shutdown (`make coverage-stable`).
 - Source: owner task fanin-940 (PR #614 went red on a block only a racing merge end reached). Test:
   `internal/sched/merge_ended_test.go`. Mark: NEW.
+
+**MG-33**
+- Given: an owner's go (or mockup approval) for head H, and a squash-merge the forge refuses because the head moved
+  (`gh` 422 "Expected head sha didn't match current head ref", "Head branch was modified", Gitea's equivalent).
+- Then: the refusal is never an owner question. fanind gates the new head and merges it once it is green and
+  reviewed. The go stands when the new head only adds merge commits on top of H (the worker merged the base); any
+  other new commit, or a history that cannot be read, drops the go and asks again. An open, mergeable PR's stuck
+  question never recommends cancel.
+- Source: owner task fanin-900. Test: `internal/forge/github/write_test.go`, `internal/sched/carry_go_test.go`,
+  `internal/sched/branchwork_test.go`, `internal/owner/stuck_test.go`. Mark: NEW.

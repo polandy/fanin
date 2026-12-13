@@ -104,6 +104,8 @@ type mergeEnd struct {
 	draft bool
 	// moved is a head other than the one the merge was for: the new head waits for a new gate and go.
 	moved bool
+	// carry is the moved head the owner's go still covers: it only merges the base into the approved head.
+	carry string
 	// policy is a merge the base branch policy refused for head: the gate is read again once (GH-25).
 	policy bool
 	// head is the refused head of policy, or the merged head of a record retry (RP-27).
@@ -285,7 +287,7 @@ func (s *Scheduler) mergeLocked(ctx context.Context, j mergeJob, regate bool) me
 	}
 	err = s.d.Merger.Merge(ctx, j.p, j.pr, head)
 	if errors.Is(err, forge.ErrHeadMoved) {
-		return mergeEnd{moved: true}
+		return mergeEnd{moved: true, carry: s.carriedHead(ctx, j, head)}
 	}
 	detail := mergeFailDetail(j, err)
 	switch {
@@ -359,6 +361,9 @@ func (s *Scheduler) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 		err = s.gateTurn(ctx, j.p, j.run, j.pr)
 	case end.moved:
 		delete(s.goHead, j.run.TaskID)
+		if end.carry != "" {
+			s.goHead[j.run.TaskID], s.goAgain[j.run.TaskID] = end.carry, true
+		}
 		err = s.gateTurn(ctx, j.p, j.run, j.pr)
 	case end.conflict:
 		delete(s.policyRefused, j.run.TaskID)
