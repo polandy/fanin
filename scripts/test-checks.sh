@@ -124,6 +124,18 @@ expect fail "coverage-stable rejects the same count over other blocks" bash -c "
 expect error "coverage-stable errors on a missing profile" scripts/check-coverage-stable.sh "$tmp/cover.out" "$tmp/none.out" internal/gate
 expect error "coverage-stable errors on a package without statements" scripts/check-coverage-stable.sh "$tmp/cover.out" "$tmp/cover.out" internal/hook
 
+# merge-coverprofiles
+printf 'mode: atomic\nm/a.go:1.1,2.2 3 1\nm/a.go:3.1,4.2 2 0\n' > "$tmp/m1.out"
+printf 'mode: atomic\nm/a.go:1.1,2.2 3 2\nm/a.go:3.1,4.2 2 4\nm/b.go:1.1,2.2 1 0\n' > "$tmp/m2.out"
+printf 'mode: set\nm/a.go:1.1,2.2 3 1\n' > "$tmp/m3.out"
+merged() { scripts/merge-coverprofiles.sh "$tmp/merged.out" "$tmp/m1.out" "$tmp/m2.out" && cat "$tmp/merged.out"; }
+expect pass "merge-coverprofiles sums the counts of a block over the profiles" bash -c "$(declare -f merged); tmp='$tmp'; merged | grep -qx 'm/a.go:1.1,2.2 3 3'"
+expect pass "merge-coverprofiles keeps a block only one profile has" bash -c "$(declare -f merged); tmp='$tmp'; merged | grep -qx 'm/b.go:1.1,2.2 1 0'"
+expect pass "merge-coverprofiles keeps one mode line" bash -c "$(declare -f merged); tmp='$tmp'; [ \"\$(merged | grep -c '^mode:')\" = 1 ]"
+expect error "merge-coverprofiles errors on profiles of two modes" scripts/merge-coverprofiles.sh "$tmp/merged.out" "$tmp/m1.out" "$tmp/m3.out"
+expect error "merge-coverprofiles errors on a missing profile" scripts/merge-coverprofiles.sh "$tmp/merged.out" "$tmp/m1.out" "$tmp/none.out"
+expect error "merge-coverprofiles errors without a profile" scripts/merge-coverprofiles.sh "$tmp/merged.out"
+
 # check-docs-links
 expect pass "docs-links accepts links outside docs/dev" scripts/check-docs-links.sh scripts/testdata/docs-good
 expect fail "docs-links rejects a link into docs/dev" scripts/check-docs-links.sh scripts/testdata/docs-bad
