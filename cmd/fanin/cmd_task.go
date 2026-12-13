@@ -32,9 +32,7 @@ const (
 	taskPriority = "priority"
 	taskExpedite = "expedite"
 	// taskMove puts a queued task elsewhere in its project's queue (SCENARIOS OA-55).
-	taskMove = "move"
-	// taskBatch changes priorities and moves several tasks of one project's queue in one go (SCENARIOS OA-60).
-	taskBatch   = "batch"
+	taskMove    = "move"
 	taskPromote = "promote"
 	taskDrop    = "drop"
 	// taskScope widens a live task's allowed_paths (SCENARIOS SC-3).
@@ -42,9 +40,6 @@ const (
 	// taskSupersede points a failed or canceled task at its replacement (SCENARIOS OA-48).
 	taskSupersede = "supersede"
 )
-
-// cmdTask is the name of the task command.
-const cmdTask = "task"
 
 func init() {
 	register(Command{
@@ -222,25 +217,6 @@ func runTaskRelease(ctx context.Context, g Globals, out cli.Output, args []strin
 	out.Println(id + ": " + ack.Detail)
 	return nil
 }
-
-func taskFlags(name string) (*flag.FlagSet, *string) {
-	fs := flag.NewFlagSet("task "+name, flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	return fs, fs.String("project", "", "project name")
-}
-
-func parseTaskFlags(fs *flag.FlagSet, args []string) error {
-	if err := fs.Parse(args); err != nil {
-		return cli.Usagef("%v", err)
-	}
-	return nil
-}
-
-// listFlag collects a repeatable flag.
-type listFlag []string
-
-func (a *listFlag) String() string     { return strings.Join(*a, ",") }
-func (a *listFlag) Set(v string) error { *a = append(*a, v); return nil }
 
 func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	fs, project := taskFlags(taskAdd)

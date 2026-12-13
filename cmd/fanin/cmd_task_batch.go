@@ -14,6 +14,13 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+// cmdTask is the name of the task command; taskBatch is its action that changes priorities and moves several tasks of
+// one project's queue in one go (SCENARIOS OA-60).
+const (
+	cmdTask   = "task"
+	taskBatch = "batch"
+)
+
 // The separators of a task batch op: <task>=<place>[:<ref>] or <task>=<priority>.
 const (
 	batchOpSep  = "="

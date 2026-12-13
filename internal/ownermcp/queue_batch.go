@@ -27,13 +27,15 @@ type QueueBatchInput struct {
 	Revision int64          `json:"revision,omitempty" jsonschema:"queue revision the batch was made for; pass the undo's to refuse it when the queue changed since"`
 }
 
-func addQueueBatch(srv *mcp.Server, s *server) {
+// addQueueBatch adds fanin_queue_batch to srv and returns srv.
+func addQueueBatch(srv *mcp.Server, s *server) *mcp.Server {
 	mcp.AddTool(srv, faninmcp.WriteTool(&mcp.Tool{
 		Name: ToolQueueBatch,
 		Description: "Change priorities and move several queued tasks of one project in one transaction, all or none. " +
 			"Answers with the queue revision and the undo batch: send that undo as is to take the change back; it is " +
 			"refused when the queue changed meanwhile.",
 	}, "Reorder a project's queue", false, false), s.queueBatch)
+	return srv
 }
 
 func (s *server) queueBatch(ctx context.Context, _ *mcp.CallToolRequest, in QueueBatchInput) (*mcp.CallToolResult, any,
