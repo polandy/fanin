@@ -101,7 +101,11 @@ func idleWaits(events []Event) []idleWait {
 // CacheLosses reports, per run with an idle wait, the waits longer than ttl and an estimate of what rewriting the
 // cache cost at the model's list price (SCENARIOS SF-45). Waits still open count nothing.
 func CacheLosses(in Input, ttl time.Duration, prices CostTable) []CacheLoss {
-	waits := idleWaits(in.Events)
+	return cacheLosses(in, ttl, prices, func(idleWait) bool { return true })
+}
+
+func cacheLosses(in Input, ttl time.Duration, prices CostTable, keep func(idleWait) bool) []CacheLoss {
+	waits := slices.DeleteFunc(idleWaits(in.Events), func(w idleWait) bool { return !keep(w) })
 	byRun := map[RunID]*CacheLoss{}
 	lost := map[RunID][]idleWait{}
 	var order []RunID
@@ -176,4 +180,50 @@ func lostCost(name string, c TokenCount, calls int64, prices CostTable, lost []i
 		sum += ctx * (p.CacheWrite - p.CacheRead) / perMillion
 	}
 	return &sum
+}
+
+// CacheLossSum is the cache losses of many runs added up.
+type CacheLossSum struct {
+	RunsWithWaits, RunsLost, Waits, Lost int
+	WaitSeconds                          int64
+	// ByKind counts the lost waits by kind; nil without any.
+	ByKind map[CacheWaitKind]int
+	// USD is the estimate over the priced runs; Unpriced counts the lost runs it leaves out.
+	USD      float64
+	Unpriced int
+}
+
+// SumCacheLosses adds the rows up.
+func SumCacheLosses(rows []CacheLoss) CacheLossSum {
+	var s CacheLossSum
+	for _, r := range rows {
+		s.RunsWithWaits++
+		s.Waits += r.Waits
+		s.Lost += r.Lost
+		s.WaitSeconds += r.WaitSeconds
+		if r.Lost == 0 {
+			continue
+		}
+		s.RunsLost++
+		for _, k := range r.LostKinds {
+			if s.ByKind == nil {
+				s.ByKind = map[CacheWaitKind]int{}
+			}
+			s.ByKind[k]++
+		}
+		if r.USD == nil {
+			s.Unpriced++
+		} else {
+			s.USD += *r.USD
+		}
+	}
+	return s
+}
+
+// CacheLossesIn is CacheLosses over the waits that ended in (from, to].
+func CacheLossesIn(in Input, ttl time.Duration, prices CostTable, from, to time.Time) []CacheLoss {
+	return cacheLosses(in, ttl, prices, func(w idleWait) bool {
+		end := w.at.Add(w.dur)
+		return end.After(from) && !end.After(to)
+	})
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/cli"
 )
 
@@ -33,6 +34,9 @@ const statsReportHealth = `{"last_seq":10,"event_seq":12,"behind":2,"facts_versi
 "compacted_to":"0001-01-01T00:00:00Z","slot_horizon":"0001-01-01T00:00:00Z","from":"2026-11-02T12:00:00Z","to":"2026-12-02T12:00:00Z",
 "coverage":[],"gaps":[{"kind":"events_behind","count":2},{"kind":"unpriced_tokens","count":0}]}`
 
+const statsReportCacheLoss = `{"range":"7d","from":"2026-11-25T12:00:00Z","to":"2026-12-02T12:00:00Z","project":"",
+"runs_with_waits":4,"runs_lost":3,"waits":7,"lost":4,"wait_seconds":550,"by_kind":{"owner":2,"ci":1,"backoff":1},"usd_eq":1.75,"unpriced":1}`
+
 const statsReportWant = `fanin report 2026-11-25 12:00 to 2026-12-02 12:00 UTC (7d), all projects
 
 Cycle time SLE: p85 1h40m against 2h00m, met; 90% of 146 merged within the target
@@ -52,6 +56,9 @@ Tokens per model
   claude-opus    $40.00 (2.50M)
   claude-sonnet  900
 
+Prompt cache lost while waiting
+  3 of 4 runs with idle waits outlived the cache TTL: 4 lost waits (backoff 1, ci 1, owner 2), about $1.75 extra, 1 run unpriced
+
 Data gaps: events_behind 2 (the facts lag the event log; fanin stats rebuild re-derives them)
 `
 
@@ -65,6 +72,8 @@ func statsReportServer(t *testing.T, seen *[]string) string {
 		switch {
 		case r.URL.Path == "/api/v1/stats/summary":
 			_, _ = w.Write([]byte(statsReportSummary))
+		case r.URL.Path == "/api/v1/stats/cache-loss":
+			_, _ = w.Write([]byte(statsReportCacheLoss))
 		case r.URL.Path == "/api/v1/stats/health":
 			_, _ = w.Write([]byte(statsReportHealth))
 		case r.URL.Path == statsBreakdownPath && r.URL.Query().Get("metric") == "merged":
@@ -77,6 +86,14 @@ func statsReportServer(t *testing.T, seen *[]string) string {
 	}))
 	t.Cleanup(srv.Close)
 	return srv.URL
+}
+
+// TestStatsReportCacheLossNoneSF47: see SCENARIOS SF-47. Without a lost wait the section says none.
+func TestStatsReportCacheLossNoneSF47(t *testing.T) {
+	got := renderCacheLoss(wire.StatsCacheLoss{})
+	if want := "Prompt cache lost while waiting\n  none\n"; got != want {
+		t.Errorf("renderCacheLoss = %q; want %q", got, want)
+	}
 }
 
 // TestStatsReport covers SCENARIOS SF-37: fanin stats report prints the weekly report from the stats API.
