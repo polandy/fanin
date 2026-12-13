@@ -25,7 +25,7 @@ func (s *Scheduler) redCauses(ctx context.Context, p config.Project) []prompt.Le
 	for i, r := range rows {
 		causes[i] = r.Cause
 	}
-	ls, err := lessonsOf(model.CountRedCauses(causes), p.Lessons.Max, p.Lessons.Lines)
+	ls, err := lessonsOf(model.CountRedCauses(causes), p.Lessons.Max, p.Lessons.Lines, prompt.LessonLine)
 	if err != nil {
 		s.logFor(p.Name, "", "").WarnContext(ctx, "sched: lessons unrenderable; prompt without lessons", "err", err)
 		return nil
@@ -43,7 +43,8 @@ func (s *Scheduler) taskRedCauses(ctx context.Context, p config.Project, task mo
 
 // lessonsOf is the checklist of the first max lesson causes of ranked (model.CountRedCauses order), each with its
 // override line or its shipped one; infra and other are skipped and max 0 is none (SCENARIOS RC-2 to RC-4).
-func lessonsOf(ranked []model.RedCauseCount, maxCauses int, overrides map[string]string) ([]prompt.Lesson, error) {
+func lessonsOf(ranked []model.RedCauseCount, maxCauses int, overrides map[string]string,
+	lineOf func(cause string) (string, error)) ([]prompt.Lesson, error) {
 	var out []prompt.Lesson
 	for _, rc := range ranked {
 		if len(out) >= min(maxCauses, prompt.MaxLessons) {
@@ -55,7 +56,7 @@ func lessonsOf(ranked []model.RedCauseCount, maxCauses int, overrides map[string
 		line := strings.TrimSpace(overrides[string(rc.Cause)])
 		if line == "" {
 			var err error
-			if line, err = prompt.LessonLine(string(rc.Cause)); err != nil {
+			if line, err = lineOf(string(rc.Cause)); err != nil {
 				return nil, err
 			}
 		}
