@@ -100,12 +100,9 @@ type mergeEnd struct {
 	red *gate.Result
 	// pending re-reads the gate; the merge follows its green.
 	pending bool
-	// draft is a re-gate that still reads a draft PR: it waits for the owner again.
-	draft bool
-	// moved is a head other than the one the merge was for: the new head waits for a new gate and go.
-	moved bool
-	// carry is the moved head the owner's go still covers: it only merges the base into the approved head.
-	carry string
+	draft bool // a re-gate that still reads a draft PR: it waits for the owner again
+	moved bool // a head other than the one the merge was for: the new head waits for a new gate and go
+	carry string // the moved head the go still covers (MG-33)
 	// policy is a merge the base branch policy refused for head: the gate is read again once (GH-25).
 	policy bool
 	// head is the refused head of policy, or the merged head of a record retry (RP-27).
