@@ -45,10 +45,10 @@ func (s *Scheduler) ciDigest(ctx context.Context, p config.Project, run model.Ru
 }
 
 // askRepeatedRed asks the owner about a red that fix rounds did not clear, lead first: a failed diagnosis run is
-// named, an unreadable log names its reason, the failing tests, error lines and first assertion lines ride along, and a test failure inside the task's paths
-// recommends resume instead of cancel; the detail is capped at model.FieldCap, assertions cut first, and the
-// question is never auto-answered; resume recommends resume whatever the log says, as the breaker's ask does
-// (SCENARIOS GH-33, GH-53, GH-76).
+// named, an unreadable log names its reason, the failing tests, error lines and first assertion lines ride along,
+// and a test failure inside the task's paths recommends resume instead of cancel; the detail is capped at
+// model.FieldCap, assertions cut first, and the question is never auto-answered; resume recommends resume whatever
+// the log says, as the breaker's ask does (SCENARIOS GH-33, GH-53, GH-76).
 func (s *Scheduler) askRepeatedRed(ctx context.Context, p config.Project, run model.Run, pr int, lead string,
 	resume bool) error {
 	task, err := s.d.Store.Task(ctx, run.TaskID)
