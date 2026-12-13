@@ -159,6 +159,68 @@
   {
     "annotations": {
       "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Reorder a project's queue"
+    },
+    "description": "Change priorities and move several queued tasks of one project in one transaction, all or none. Answers with the queue revision and the undo batch: send that undo as is to take the change back; it is refused when the queue changed meanwhile.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "ops": {
+          "description": "applied in order, all or none; a chain moves as one block: its head first, then each kid after the one before",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "place": {
+                "description": "before, after, top or bottom; empty does not move",
+                "type": "string"
+              },
+              "priority": {
+                "description": "high or normal; empty keeps it",
+                "type": "string"
+              },
+              "ref": {
+                "description": "the other task of a before or after move",
+                "type": "string"
+              },
+              "task": {
+                "description": "task id of a queued or paused task of the project",
+                "type": "string"
+              }
+            },
+            "required": [
+              "task"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "project": {
+          "description": "project name from the config",
+          "type": "string"
+        },
+        "revision": {
+          "description": "queue revision the batch was made for; pass the undo's to refuse it when the queue changed since",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "project",
+        "ops"
+      ],
+      "type": "object"
+    },
+    "name": "fanin_queue_batch",
+    "title": "Reorder a project's queue"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
       "idempotentHint": true,
       "openWorldHint": false,
       "readOnlyHint": false,
