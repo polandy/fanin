@@ -6,6 +6,9 @@
 .qv-sels { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .qv-sel select { font: inherit; padding: .3rem .4rem; border: 1px solid var(--line); border-radius: var(--r-1); background: var(--card); color: var(--fg); }
 .qv-tools { display: flex; gap: var(--sp-2); }
+.qv-keys > summary { cursor: pointer; color: var(--muted); font-size: var(--fs-sec); }
+.qv-keys-dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); margin: var(--sp-2) 0 0; font-size: var(--fs-sec); }
+.qv-keys-dl dd { margin: 0; }
 .qv-proj { padding: var(--sp-2) var(--sp-3); }
 .qv-ph { display: flex; gap: var(--sp-2); align-items: center; margin: 0 0 var(--sp-1); color: var(--fg); }
 .qv-ph .chip { font-weight: 400; }
@@ -52,8 +55,8 @@
 .tp-pick { font-weight: 600; }
 @media (max-width: 1099px) {
   .qv-bar > * { flex-basis: 100%; }
-  #qv-search, .qv-sel select, .qv-tools button, .qv-filters > summary { min-height: var(--target); }
-  .qv-filters > summary { display: flex; align-items: center; cursor: pointer; }
+  #qv-search, .qv-sel select, .qv-tools button, .qv-filters > summary, .qv-keys > summary { min-height: var(--target); }
+  .qv-filters > summary, .qv-keys > summary { display: flex; align-items: center; cursor: pointer; }
   .qv-sels { flex-direction: column; }
   .qv-sel select { width: 100%; }
   .qv-tools button { flex: 1; text-align: center; }

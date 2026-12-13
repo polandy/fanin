@@ -199,8 +199,12 @@ chosen one) and `POST /tasks/{id}/priority`.
   usable and selecting another row updates it. From 1100 px it is a sticky right panel (22 rem) beside the list; at
   1099 px and below it sits below the list in the page flow, at most half the viewport high.
 - **Keys** (not in a field): `j`/`k` select the next or previous row, `Alt+↑`/`Alt+↓` move the selected ready row up
-  or down, `t` top, `p` priority toggle, `Enter` details, `z` undo the last change, `/` search. Left/right (chains)
-  come with the chain block.
+  or down, `t` top, `p` priority toggle, `Enter` details, `z` undo the last change, `/` search, `→`/`←` open or
+  fold the chain of the selected row (`←` on a waiting row folds its head and selects it; no command is sent), `?` shows
+  or hides the shortcut help. With Ctrl or Meta, in a field or on another view the keys do nothing, so they never
+  clash with the review pass (its own keys apply only while it is open) or the global Escape.
+- **Shortcut help** (SCENARIOS UI-R32). `#qv-keys`, a `<details>` under the filters ("Keyboard shortcuts (?)"), lists every
+  key above; its summary is 44 px on the phone.
 - Phone: Actions, bar buttons, the move select and the toast buttons are at least 44 px; the bar wraps, nothing
   scrolls sideways.
 

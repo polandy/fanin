@@ -31,6 +31,7 @@ const open = new Set();
 const shut = new Set();
 let term = '';
 let filtersOpen = false;
+let keysOpen = false;
 // selected is the row whose action bar is open (and whose details the sheet shows); toast is the last change with
 // its inverse; effect the inline line; refused the reason a move was turned down; flip the row to slide in place.
 let selected = '';
@@ -414,7 +415,8 @@ function toolbar(f, projects) {
         select('qv-priority', 'Priority', f.priority, PRIORITY_FILTERS, 'priority'))),
     el('div', { class: 'qv-tools' },
       el('button', { id: 'qv-open-all', type: 'button', onclick: all((k) => open.add(k)) }, 'Open all'),
-      el('button', { id: 'qv-fold-all', type: 'button', onclick: all((k) => open.delete(k)) }, 'Fold all')));
+      el('button', { id: 'qv-fold-all', type: 'button', onclick: all((k) => open.delete(k)) }, 'Fold all')),
+    keysHelp());
 }
 
 // renderQueue is the #queue route.
@@ -449,6 +451,37 @@ export function renderQueue() {
   return [root];
 }
 
+// QUEUE_KEYS is the shortcut help: the keys the Queue view answers outside a field.
+const QUEUE_KEYS = [['j / k', 'select the next / previous row'], ['Alt+↑ / Alt+↓', 'move the selected task up / down'], ['t', 'move it to the top'],
+  ['p', 'toggle high / normal priority'], ['→ / ←', 'open / fold the chain of the row'], ['Enter', 'details'], ['z', 'undo the last change'],
+  ['/', 'search'], ['?', 'show or hide this help']];
+
+function keysHelp() {
+  return el('details', { id: 'qv-keys', class: 'qv-keys', open: keysOpen, ontoggle: (ev) => { keysOpen = ev.target.open; } },
+    el('summary', {}, 'Keyboard shortcuts (?)'),
+    el('dl', { class: 'qv-keys-dl' }, QUEUE_KEYS.flatMap(([k, d]) => [el('dt', {}, el('kbd', {}, k)), el('dd', {}, d)])));
+}
+
+// foldKey opens or folds the chain a row belongs to; folding from a waiting row selects its head.
+function foldKey(rowNode, wantOpen) {
+  const kids = rowNode.closest('.qv-kids');
+  const head = kids ? kids.dataset.for : rowNode.dataset.id;
+  const btn = rowNode.closest('.qv-proj').querySelector('.qv-fold[data-for="' + head + '"]');
+  if (!btn || (btn.getAttribute('aria-expanded') === 'true') === wantOpen) return;
+  if (!wantOpen && kids) selected = head;
+  btn.click();
+}
+
+// "?" shows or hides the shortcut help on the Queue view unless a field has the keys.
+document.addEventListener('keydown', (ev) => {
+  if (ev.key !== '?' || ev.ctrlKey || ev.metaKey || ev.altKey || !snap || route().view !== 'queue') return;
+  if (ev.target.closest && ev.target.closest('input, textarea, select, [contenteditable]')) return;
+  const d = document.getElementById('qv-keys');
+  if (!d) return;
+  ev.preventDefault();
+  d.open = !d.open;
+});
+
 // "/" focuses the search on the Queue view unless a field has the keys.
 document.addEventListener('keydown', (ev) => {
   if (ev.key !== '/' || ev.ctrlKey || ev.metaKey || ev.altKey || !snap || route().view !== 'queue') return;
@@ -459,7 +492,7 @@ document.addEventListener('keydown', (ev) => {
   s.focus();
 });
 
-// Keys on the Queue view: j/k select, Alt+up/down move, t top, p priority, Enter details, z undo.
+// Keys on the Queue view: j/k select, Alt+up/down move, t top, p priority, Enter details, z undo, Right/Left chain.
 document.addEventListener('keydown', (ev) => {
   if (ev.ctrlKey || ev.metaKey || !snap || route().view !== 'queue' || !cache.data) return;
   if (ev.target.closest && ev.target.closest('input, textarea, select, [contenteditable]')) return;
@@ -471,6 +504,7 @@ document.addEventListener('keydown', (ev) => {
   if (!ev.altKey && (ev.key === 'j' || ev.key === 'k')) {
     go(() => { const to = rows[Math.max(0, Math.min(rows.length - 1, cur + (ev.key === 'j' ? 1 : -1)))]; if (to) { selected = to.dataset.id; reveal = true; render(); } });
   } else if (!ev.altKey && ev.key === 'z' && toast) go(undoLast);
+  else if (!ev.altKey && (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') && cur >= 0) go(() => foldKey(rows[cur], ev.key === 'ArrowRight'));
   else if (!ev.altKey && ev.key === 'Enter' && selected && !ev.target.closest('button, a')) go(() => { sheetOpen = true; render(); });
   else if (entry()) {
     const e = entry();
