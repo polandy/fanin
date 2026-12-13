@@ -6,6 +6,7 @@ import { reviewOpenAt } from './pipeline-review.js';
 import { pauseText } from './times.js';
 import { el, newestQuestion, render, snap } from './app.js';
 import { vfChip } from './verify.js';
+import { queueHref } from './queueview.js';
 import { prChip } from './prchip.js';
 // The pipeline view on a phone (docs/dev/mockups/pipeline/concept.md "Mobile"): one collapsible card per project
 // instead of the graph. A row opens the same detail as a bottom sheet (pipeline-drawer.js).
@@ -180,6 +181,7 @@ function phoneCard(project, ctx) {
       onclick: () => { if (showQueued) phoneQueuedOpen.delete(project); else phoneQueuedOpen.add(project); render(); } },
     el('span', { class: 'rail only' }, el('i')), el('span', { class: 'mstub-t' }, counts.queued + ' queued · ' + (showQueued ? 'hide' : 'show'),
       showQueued ? null : el('span', { class: 'fold-why' }, whyText(queuedWhy(mine.filter((t) => phoneBucket(t, byId) === 'queued'))))))));
+    if (showQueued) card.append(el('a', { class: 'qv-link', href: queueHref(project) }, 'Open in Queue →'));
   }
   if (counts.backlog > 0) {
     card.append(el('div', { class: 'chain singles' }, el('button', { class: 'mstub', type: 'button', 'aria-expanded': String(showBacklog),
