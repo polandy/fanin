@@ -232,3 +232,11 @@ These scenarios cover starting a worker and handing it its prompt.
     stuck question, `resume` recommended.
   - Any other git error (auth, missing ref, conflict) fails the spawn at once.
 - Test: `internal/sched/spawn_network_test.go`, `internal/runtime/gitnet_test.go`. Mark: NEW.
+
+**SP-33**
+- Given: a follow-up run reuses its worktree (SP-12) and a dependency dir (see GD-11) below it, to a depth of four, is
+  a symlink that leads outside the worktree.
+- Then: before the worker starts, `Prepare` removes that link (never its target), so the project's install command
+  fills a real directory. Links inside the worktree, real directories and other names stay; a missing worktree has
+  nothing to repair; a tree or link that cannot be read or removed fails the prepare with `ErrRepair` naming the fix.
+- Source: owner task fanin-814. Test: `internal/worktree/deplinks_test.go`. Mark: CHANGES (new).
