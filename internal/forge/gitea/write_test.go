@@ -217,6 +217,17 @@ func TestMerge(t *testing.T) {
 		}
 	})
 
+	t.Run("MG-6_a_refused_merge_on_a_pr_that_is_merged_is_success", func(t *testing.T) {
+		f := newFake(t)
+		d := prWith(keyState, valClosed)
+		d[keyMerged] = true
+		f.on(pullPath, sequence(reply(http.StatusOK, prDoc()), reply(http.StatusOK, d)))
+		f.on(mergePath, raw(http.StatusInternalServerError, "\x00\xff junk"))
+		if err := f.client(t).SquashMerge(context.Background(), squash(t)); err != nil {
+			t.Fatalf("err = %v, want nil: the PR is merged", err)
+		}
+	})
+
 	t.Run("a_refused_merge_is_an_error", func(t *testing.T) {
 		f := newFake(t)
 		f.on(pullPath, reply(http.StatusOK, prDoc()))
