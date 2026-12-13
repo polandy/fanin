@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -61,6 +62,8 @@ var (
 	ErrDirty = errors.New("worktree: dirty")
 	// ErrUnpushed is a worktree whose HEAD origin's branch does not have.
 	ErrUnpushed = errors.New("worktree: unpushed commits")
+	// ErrLeftover is a directory of a finished worktree that could not be deleted.
+	ErrLeftover = errors.New("worktree: leftover directory")
 	// ErrGit is a git command that failed or could not run.
 	ErrGit = errors.New("worktree: git failed")
 )
@@ -148,10 +151,14 @@ type Maker struct {
 	r     runtime.Runner
 	mu    sync.Mutex
 	locks map[string]*sync.Mutex
+	// removeAll deletes a leftover directory; tests replace it.
+	removeAll func(string) error
 }
 
 // New returns a Maker that runs git through r.
-func New(r runtime.Runner) *Maker { return &Maker{r: r, locks: map[string]*sync.Mutex{}} }
+func New(r runtime.Runner) *Maker {
+	return &Maker{r: r, locks: map[string]*sync.Mutex{}, removeAll: os.RemoveAll}
+}
 
 // Prepare makes t ready in p's checkout: a worktree that already has t.Branch at t.Path is reused (a follow-up
 // run) after its dependency links that lead outside it are removed (SP-33); else origin/<base> is fetched and `git worktree add -b` creates both. A path or branch taken by another
