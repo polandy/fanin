@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -150,10 +151,14 @@ type Maker struct {
 	r     runtime.Runner
 	mu    sync.Mutex
 	locks map[string]*sync.Mutex
+	// removeAll deletes a leftover directory; tests replace it.
+	removeAll func(string) error
 }
 
 // New returns a Maker that runs git through r.
-func New(r runtime.Runner) *Maker { return &Maker{r: r, locks: map[string]*sync.Mutex{}} }
+func New(r runtime.Runner) *Maker {
+	return &Maker{r: r, locks: map[string]*sync.Mutex{}, removeAll: os.RemoveAll}
+}
 
 // Prepare makes t ready in p's checkout: a worktree that already has t.Branch at t.Path is reused (a follow-up
 // run); else origin/<base> is fetched and `git worktree add -b` creates both. A path or branch taken by another

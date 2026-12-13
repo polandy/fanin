@@ -154,16 +154,13 @@ func leftoverDir(t *testing.T) (parent, dir string) {
 	return parent, dir
 }
 
-// lockParent makes the parent read-only, so its children cannot be deleted; a root user is not stopped by it.
-func lockParent(t *testing.T, parent string) {
-	t.Helper()
-	if os.Geteuid() == 0 {
-		t.Skip("root deletes through a read-only parent")
-	}
-	if err := os.Chmod(parent, 0o500); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(parent, 0o700) })
+// errRootOwned is what deleting a directory with root-owned files answers.
+var errRootOwned = errors.New("permission denied")
+
+// undeletable makes the Maker fail to delete any leftover directory.
+func undeletable(m *Maker) *Maker {
+	m.removeAll = func(string) error { return errRootOwned }
+	return m
 }
 
 func TestRemoveLeftover(t *testing.T) {
@@ -172,23 +169,21 @@ func TestRemoveLeftover(t *testing.T) {
 	prune := git("worktree", "prune")
 	ok := testutil.Reply{}
 	t.Run("SW-17_an_undeletable_leftover_is_an_error_naming_the_path", func(t *testing.T) {
-		parent, dir := leftoverDir(t)
-		lockParent(t, parent)
+		_, dir := leftoverDir(t)
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(list, testutil.Reply{Stdout: listing()})
-		err := New(r).Remove(t.Context(), p, dir)
+		err := undeletable(New(r)).Remove(t.Context(), p, dir)
 		if !errors.Is(err, ErrLeftover) || !strings.Contains(err.Error(), dir) {
 			t.Errorf("err = %v, want ErrLeftover naming %s", err, dir)
 		}
 		r.Done()
 	})
 	t.Run("SW-17_an_undeletable_review_leftover_is_an_error", func(t *testing.T) {
-		parent, dir := leftoverDir(t)
-		lockParent(t, parent)
+		_, dir := leftoverDir(t)
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(list, testutil.Reply{Stdout: listing()})
 		r.Expect(prune, ok)
-		if err := New(r).RemoveDetached(t.Context(), p, dir); !errors.Is(err, ErrLeftover) {
+		if err := undeletable(New(r)).RemoveDetached(t.Context(), p, dir); !errors.Is(err, ErrLeftover) {
 			t.Errorf("err = %v, want ErrLeftover", err)
 		}
 		r.Done()

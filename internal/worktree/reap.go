@@ -74,7 +74,7 @@ func (m *Maker) leftover(p config.Project, path string) error {
 		return fmt.Errorf("%w: project %s: %s is the checkout itself; it is no worktree to delete", ErrLeftover, p.Name,
 			path)
 	}
-	err := os.RemoveAll(path)
+	err := m.removeAll(path)
 	if err == nil {
 		if _, serr := os.Lstat(path); serr == nil {
 			err = errors.New("still there after the delete")
