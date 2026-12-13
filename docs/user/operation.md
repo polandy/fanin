@@ -404,7 +404,10 @@ their ids, and the Needs you list of the web UI shows them with a Lift button. F
 A run that reports the same PR head with the same red check as an earlier run gets no successor. If the base branch
 fails that check too, fanind opens a ci hold on the one fix task (an existing `fix red CI on <base>: <checks>` task
 is reused) and pauses the task until the fix merges. If only the PR fails it, the worker gets one more fix round, then
-the owner is asked. Queueing a second fix task for the same base and checks is refused with the first task's id.
+the owner is asked. The question names the red step and its first error line. A red in the PR's own code (failing
+tests or lint findings in files inside the task's paths) recommends `resume`, and the resumed run gets the failing
+lines; any other repeated red (infra, a timeout, an unreadable log) recommends `retry gate`. A repeated red never
+recommends `cancel`. Queueing a second fix task for the same base and checks is refused with the first task's id.
 While the hold stands, any PR whose only red checks are the ones the hold names is parked on it at once: no fix
 round, no nudge, no automatic answer. When the hold lifts (fix merged or main green), each such PR is caught up with
 main and gated again.
