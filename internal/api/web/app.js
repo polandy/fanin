@@ -6,6 +6,7 @@ import { renderNeeds, reviewDispose, reviewView } from './pipeline-review.js';
 import { nowView, renderSplit } from './now.js';
 import { MS_PER_SECOND, drafts, pruneDrafts, setDraft } from './confirm.js';
 import { renderShell } from './shell.js';
+import { taskPRChip } from './prchip.js';
 import { actionAcceptAll, actionConfirmDecision, actionOverturn } from './actions.js';
 import { renderTask, tpEntry, tpScroll, tpSettle } from './taskpage.js';
 import { liveStream } from './livestream.js';
@@ -586,7 +587,7 @@ function decisionCard(d) {
   const info = (snap.project_info || []).find((p) => p.name === d.project) || {};
   return el('article', { class: 'card dcard', 'data-id': d.id },
     el('div', { class: 'dmeta' },
-      el('span', { class: 'dproj', style: '--pc:var(--pal-' + (info.color || 'blue') + ')' }, d.project), taskLink(d.task_id),
+      el('span', { class: 'dproj', style: '--pc:var(--pal-' + (info.color || 'blue') + ')' }, d.project), taskLink(d.task_id), taskPRChip(d.task_id),
       statePill(d.state, DECISION_STATE_COLOR[d.state] || 'queued'), d.important ? statePill('important', 'failed') : null,
       timeEl(d.decided_at)),
     el('p', { class: 'dq' }, d.question),

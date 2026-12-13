@@ -104,7 +104,8 @@ function projectRows(pq) {
     const dep = (e.wait && e.wait.blocked_by) || (e.after || [])[0] || '';
     let head = byId.get(dep);
     if (!head) {
-      head = { id: dep, title: '', kind: 'behind', kids: [] };
+      const t = snap.tasks.find((x) => x.id === dep);
+      head = { id: dep, title: t ? t.title : '', kind: 'behind', task: t, kids: [] };
       byId.set(dep, head);
       behind.push(head);
     }
@@ -139,7 +140,7 @@ function pill(r) {
 
 // row is one task: its place, id and title as a link to the task page, its marks and why it waits.
 function row(r, opts) {
-  const why = r.kind === ROW_RUNNING ? null : r.kind === 'behind' ? 'not in the queue' : r.wait ? r.wait.short : 'starts when a worker slot is free';
+  const why = r.kind === ROW_RUNNING ? null : r.kind === 'behind' ? (r.task ? stateLabel(r.task.state) : 'not in the queue') : r.wait ? r.wait.short : 'starts when a worker slot is free';
   return el('div', { class: 'qv-row' + (opts.ctx ? ' ctx' : '') + (r.kind === 'behind' ? ' qv-behind' : ''), 'data-id': r.id, 'data-state': r.kind === 'behind' ? ROW_WAITING : r.kind,
     style: r.depth ? '--qd:' + r.depth : '' },
   pill(r),

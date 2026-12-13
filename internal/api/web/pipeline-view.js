@@ -8,6 +8,7 @@ import { insightFit, renderInsight } from './insight.js';
 import { el, render, snap, snapIndex } from './app.js';
 import { vfChip } from './verify.js';
 import { queueHref } from './queueview.js';
+import { prChip } from './prchip.js';
 // The pipeline view: draws Pipeline.layout of the snapshot (docs/dev/mockups/pipeline/concept.md); pipeline-drawer.js opens a node.
 
 const PIPE_SVG_NS = 'http://www.w3.org/2000/svg';
@@ -118,7 +119,7 @@ function pipeQueue(q, rows, byId, project) {
       const ps = Pipeline.pillState(t, byId);
       kids.push(el('a', { class: 'qrow' + (t.id === pipeSel ? ' sel' : ''), style: at(n.x, n.y, n.w) + ';padding-left:' + (QROW_PAD + n.depth * Pipeline.QINDENT) + 'px',
         'data-id': t.id, 'data-group': g.key, href: '#task/' + encodeURIComponent(t.id), 'aria-label': (t.title || t.id) + pipeName(t, ps, Pipeline.openDownstream(t.id, byId).length),
-        onclick: pipeClick(t.id) }, el('span', { class: 'qid' }, t.id), el('span', { class: 'qti' }, t.title || t.id)));
+        onclick: pipeClick(t.id) }, el('span', { class: 'qid' }, t.id), prChip(t), el('span', { class: 'qti' }, t.title || t.id)));
     }
   }
   kids.push(el('a', { class: 'qv-link', href: queueHref(project) }, 'Open in Queue →'));
@@ -149,7 +150,7 @@ function pipeNode(n, byId, doneTop) {
   // The name comes from the content: title first, then state and id from the hidden text; the pill only repeats them.
   const top = el('div', { class: 'top', 'aria-hidden': 'true' },
     el('span', { class: 'pill', style: '--sc:var(--s-' + stateColor(ps) + ');--sb:var(--s-' + stateColor(ps) + '-bg)' }, stateLabel(ps)),
-    t.pr ? el('span', { class: 'tid' }, '#' + t.pr) : null);
+    prChip(t));
   const kids = [top, el('div', { class: 'ti', title: t.title }, t.title || t.id, el('span', { class: 'sr-only' }, pipeName(t, ps, blocks)))];
   if (n.col !== 'done') {
     const age = t.state === 'queued' || t.state === 'backlog' ? null : stateAge(t);

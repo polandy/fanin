@@ -39,7 +39,7 @@ The desktop starts on `#pipeline`; its nav has Pipeline, Decisions, Stats and Ho
 | `#verify/<project>/<feature>` | The history of one feature (VU-27, VU-28): a strip of runs (oldest left, regression outlined) and a run table, newest first, linking to `#task/<id>`. |
 | `#queue`, `#queue?project=&state=&priority=` | The Queue view (UI-R30), see "Queue view" below: per project what runs and what fanind picks next, in its order. A nav entry after Pipeline on the desktop, a tab on the phone and tablet. |
 | `#hosts` | One card per host (ST-3), see below. |
-| `#task/<id>` | One task, read through `GET /api/v1/tasks/{id}` (UI-R10), so a done task shows its PR, runs and history and an unknown id says "unknown task id". Head (state pill, project, id, whole title, shape, model, branch, PR link), stage bar, Now box (run time, context, tokens, last sign of life, "Waiting behind this", the actions, an open question answered in place), activity (last five events, 24 h clock, relative time with the absolute as tooltip; reports folded into one line), folded task text, runs. Forge links (UI-29, `forgelinks.js`): with the task read's `forge_links` the branch, the PR and `head <short sha>` of the latest verdict are links in a new tab, as are a SHA of `known_shas` (short or full) and the task's own `PR #n` inside an event detail; the text stays as it is, other hex-like words stay plain, and without `forge_links` everything stays plain text. It reads the task once, then follows `GET /api/v1/events?task=<id>&after=<last seq>`: events are appended, and a run, question or state event reads the task again (UI-R08). On a phone a row opens it and back returns to the list at its scroll position. From 700 to 1099 px it is the right column beside Now (UI-R18): selecting a row there updates the column and the route, focus moves to its heading, back returns to the previous selection. |
+| `#task/<id>` | One task, read through `GET /api/v1/tasks/{id}` (UI-R10), so a done task shows its PR, runs and history and an unknown id says "unknown task id". Head (state pill, project, id, PR chip and PR state, whole title, shape, model, branch, PR link, head SHA; a fix task of a red base adds `fixes red main after #<n>`, UI-30), stage bar, Now box (run time, context, tokens, last sign of life, "Waiting behind this", the actions, an open question answered in place), activity (last five events, 24 h clock, relative time with the absolute as tooltip; reports folded into one line), folded task text, runs. Forge links (UI-29, `forgelinks.js`): with the task read's `forge_links` the branch, the PR and `head <short sha>` of the latest verdict are links in a new tab, as are a SHA of `known_shas` (short or full) and the task's own `PR #n` inside an event detail; the text stays as it is, other hex-like words stay plain, and without `forge_links` everything stays plain text. It reads the task once, then follows `GET /api/v1/events?task=<id>&after=<last seq>`: events are appended, and a run, question or state event reads the task again (UI-R08). On a phone a row opens it and back returns to the list at its scroll position. From 700 to 1099 px it is the right column beside Now (UI-R18): selecting a row there updates the column and the route, focus moves to its heading, back returns to the previous selection. |
 
 The agents list (`#agents`) and the agent page (`#agent/<run>`) with screen, prompt box, dialogs and takeover are
 specified, not built: [agent-ui](agent-ui.md).
@@ -158,8 +158,8 @@ empty list.
   title; an `owner` class in the warn colour; no wait reads "starts when a worker slot is free").
 - Waiting entries (`position` 0) fold under the row of `wait.blocked_by` (else the first `after`): a button "n waiting
   behind" with `aria-expanded`; open, the rows follow indented, 12 px more per link inside the chain (up to 3). A
-  dependency that is no row of the view (done elsewhere, another project) gets a head row "behind <id> · not in the
-  queue". Open all and Fold all set every fold of the projects shown; folds live for the page session.
+  dependency that is no row of the view gets a head row "behind <id>" with its title and state when the snapshot
+  has it (failed, needs you), else "not in the queue" (done elsewhere, another project). Open all and Fold all set every fold of the projects shown; folds live for the page session.
 - Filters: project, state (running, ready, waiting) and priority (normal, high: `low` is not offered) are the URL
   query (`#queue?project=p&state=ready&priority=high`), so the entry links carry them. Search over id and title is
   kept per page session. With a filter or a search on, a row shows when it matches or when a waiting row under it
@@ -382,7 +382,7 @@ CI renders every view from fixture data, so the review sees pictures of the page
 - **Shooter.** `scripts/render/shoot.js` (Playwright, version pinned in `package.json` with a lockfile) opens each
   view with the fixture token and writes `render/<view>-<viewport>.png` for 1280, 390, 360, 320 px and landscape
   844x390 (a phone layout; `#pipeline` only at 1280): `now` (phone), `decisions`,
-  `task` (`#task/fanin-cutover-2`), `hosts` and `stats` (`#stats`; no mockup, but a dark shot), `stats-drill` (`#stats/cycle_time_p50`, light and dark), `task-edit` (`#task/fanin-cutover-3` with its edit history, IN-13). A view listed in `scripts/render/compare.txt` also gets
+  `task` (`#task/fanin-cutover-2`), `hosts` and `stats` (`#stats`; no mockup, but a dark shot), `stats-drill` (`#stats/cycle_time_p50`, light and dark), `task-edit` (`#task/fanin-cutover-3` with its edit history, IN-13), `queue` (`#queue`; the fixture serves `GET /api/v1/queue` from its tasks with `model.WaitingOf`; no mockup, but a dark shot, UI-R30). A view listed in `scripts/render/compare.txt` also gets
   `<view>-dark-<viewport>.png` (dark colour scheme) and `mock-<view>-<viewport>.png` (1280 and 390 only), the approved mockup
   ([fanin-ui-v3.html](../mockups/fanin-ui-v3.html)) at the same hash. The list holds at most three views, so the
   artifact stays within the 20 files of the review's default.
@@ -470,3 +470,10 @@ message line (UI-R11).
 `internal/api/renderfixture`: the fixture loads and serves the snapshot, a malformed fixture is an error.
 `scripts/render/selfcheck.test.js` (run by the `render` job): the shooter's check fails on a page error, a 4xx or 5xx
 request and horizontal scroll, and passes a clean page.
+
+## Task identity (SCENARIOS UI-30)
+
+Wherever a task's id shows, its PR shows next to it as `#<n>` (`prchip.js`): pipeline nodes, queue rows, phone rows,
+the task page head and decision items. The chip links to the `pr_url` of the task (snapshot and task read) in a new tab,
+stays out of the row's own click and tab order, and does not wrap. A task without a PR shows nothing in its place. The
+task page head adds the PR state: `open`, `merged` (state `post_merge` or `done`) or `closed` (`canceled`).

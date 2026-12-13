@@ -629,7 +629,8 @@
       "event_suppressed",
       "task_edited",
       "work_saved",
-      "triaged"
+      "triaged",
+      "fix_origin"
     ],
     "refresh_types": [
       "task_created",
@@ -715,7 +716,8 @@
       "event_suppressed",
       "task_edited",
       "work_saved",
-      "triaged"
+      "triaged",
+      "fix_origin"
     ]
   },
   "last_seq": 13
