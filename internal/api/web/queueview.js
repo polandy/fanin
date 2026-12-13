@@ -40,6 +40,11 @@ let effect = null;
 let refused = null;
 let flip = null;
 let reveal = false;
+// expediting is the open expedite confirm: the task and the reason typed so far.
+let expediting = null;
+const REASON_ID = 'qv-exp-reason';
+// DUPLICATE_PREFIX starts the Ack detail of an expedite that matched an open fix lane task (docs/dev/spec/api.md).
+const DUPLICATE_PREFIX = 'duplicate of fix task';
 
 // queueRead reads the queue; a failure is an error naming the cause, never an empty queue.
 async function queueRead() {
@@ -173,6 +178,49 @@ function priorityCmd(e, priority, undo = true) {
   };
 }
 
+// expedite sends the expedite with the typed reason; the row joins the fix lane band. It has no Undo.
+async function expedite(e, project) {
+  const reason = expediting.reason.trim();
+  if (!reason) return;
+  const was = e.position;
+  const first = document.querySelector('.qv-row[data-id="' + CSS.escape(e.id) + '"]');
+  const top = first ? first.getBoundingClientRect().top : null;
+  refused = null;
+  let ack = null;
+  const ok = await post('/tasks/' + encodeURIComponent(e.id) + '/expedite', { reason }, null, {
+    onOk: (d) => { ack = d; },
+    onFail: (f) => { refused = { id: e.id, text: e.id + ' was not changed: ' + f.msg }; render(); },
+  });
+  if (!ok) return;
+  expediting = null;
+  toast = null;
+  if (ack && ack.detail && ack.detail.startsWith(DUPLICATE_PREFIX)) {
+    refused = { id: e.id, text: e.id + ' was not expedited: ' + ack.detail };
+    render();
+    return;
+  }
+  const read = await reloadNow();
+  const now = read ? readyOf(project).find((x) => x.id === e.id) : null;
+  effect = { id: e.id, text: e.id + ' expedited into the fix lane' + (now ? ': pick #' + now.position + ' (was #' + was + ')' : '') + '. This cannot be undone.' };
+  if (top !== null) flip = { id: e.id, top };
+  reveal = true;
+  render();
+}
+
+// confirmBar is the inline confirm under the row: a reason is required and the text says it cannot be undone.
+function confirmBar(r, project) {
+  const go = el('button', { class: 'qv-btn qa-exp-go', type: 'button', disabled: !expediting.reason.trim(), onclick: () => expedite(r, project) }, 'Expedite now');
+  const submit = () => { if (expediting.reason.trim()) expedite(r, project); };
+  return el('div', { class: 'qv-confirm', role: 'group', 'aria-label': 'Confirm expedite of ' + r.id, 'data-for': r.id },
+    el('p', {}, 'Expedite ' + r.id + ' into the fix lane? It goes ahead of high and normal tasks. This cannot be undone.'),
+    el('label', { class: 'qv-reason' }, el('span', { class: 'sr-only' }, 'Reason to expedite ' + r.id + ' (required)'),
+      el('input', { id: REASON_ID, type: 'text', placeholder: 'Reason (required)', value: expediting.reason,
+        oninput: (ev) => { expediting.reason = ev.target.value; go.disabled = !ev.target.value.trim(); },
+        onkeydown: (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); submit(); } } })),
+    go,
+    el('button', { class: 'qv-btn qa-exp-cancel', type: 'button', onclick: () => { expediting = null; render(); } }, 'Cancel'));
+}
+
 // undoLast sends the inverse of the last change.
 function undoLast() {
   const t = toast;
@@ -219,6 +267,10 @@ function bar(r, project) {
           el('option', { value: '' }, 'Move before…'),
           ready.filter((x) => x.id !== r.id).map((x) => el('option', { value: x.id }, x.id + ' · #' + x.position)))));
   }
+  if (i >= 0 && !r.fix_lane) {
+    kids.push(el('button', { class: 'qv-btn qa-expedite', type: 'button', 'aria-expanded': String(!!expediting && expediting.id === r.id),
+      onclick: () => { expediting = { id: r.id, reason: '' }; effect = null; refused = null; render(); document.getElementById(REASON_ID)?.focus(); } }, 'Expedite…'));
+  }
   kids.push(el('button', { class: 'qv-btn qa-details', type: 'button', onclick: () => { sheetOpen = true; render(); } }, 'Details'));
   return el('div', { class: 'qv-acts', role: 'group', 'aria-label': 'Actions for ' + r.id, 'data-for': r.id }, kids);
 }
@@ -257,6 +309,7 @@ function toastEl() {
 // select opens (or shuts) the action bar of a row.
 function choose(id) {
   selected = selected === id ? '' : id;
+  expediting = null;
   effect = null;
   refused = null;
   render();
@@ -354,6 +407,7 @@ function row(r, opts) {
 function rowWith(r, opts, project) {
   const out = [row(r, opts)];
   if (selected === r.id && r.kind !== 'behind') out.push(bar(r, project));
+  if (expediting && expediting.id === r.id && selected === r.id) out.push(confirmBar(r, project));
   if (refused && refused.id === r.id) out.push(el('p', { class: 'qv-refused', role: 'alert' }, refused.text));
   else if (effect && effect.id === r.id) out.push(el('p', { class: 'qv-effect', role: 'status' }, effect.text));
   return out;

@@ -702,6 +702,17 @@
 - Source: owner task fanin-807 (queue view 3/7, mockup v2 approved 2026-12-09). Test:
   `scripts/render/queueactions.test.js`. Mark: CHANGES (new).
 
+**UI-R32**
+- Given: the UI-R31 queue with a fix lane task, high and normal ready tasks; a 1400 px desktop and a 390 px phone; a stub
+  API that applies `expedite` like the real one.
+- Then: a ready task outside the fix lane has Expedite… in its action bar (a fix lane task has none). It opens an inline
+  confirm under the bar that says it cannot be undone and keeps "Expedite now" disabled until a non-blank reason is typed;
+  Cancel sends nothing. Confirming (or Enter) posts `/tasks/{id}/expedite` with the reason, the queue is read again, the
+  row gets the fix lane mark and slides to its place behind the lane's tasks (not under reduced motion), the effect line
+  names the new pick and says it cannot be undone, and no Undo toast is shown. A refusal or a duplicate answer leaves the
+  row and shows its reason. On the phone the confirm fits the screen with targets of at least 44 px; axe finds nothing.
+- Source: owner task fanin-808 (queue view 5/7, mockup v2 approved 2026-12-09). Test: `scripts/render/queueexpedite.test.js`. Mark: CHANGES (new).
+
 **UI-29**
 - Given: a project whose forge (`forges.yaml`, kind `github` or `gitea`, `url` for Gitea) has a base URL, and a task
   with a branch, a PR and gate verdicts naming a head commit.

@@ -146,10 +146,10 @@ The stats view (`stats.js`), built on [stats](stats.md).
   was last seen ("never" without `last_seen`) and shows its warning; the other cards are unaffected. The load reads
   "n of m slots" (UI-23); the card uses the type scale and tokens of UI-R14 and sits under the tab bar of UI-R13.
 
-## Queue view (SCENARIOS UI-R30, UI-R31)
+## Queue view (SCENARIOS UI-R30, UI-R31, UI-R32)
 
 `queueview.js` (styles in `queue.css`); the [concept](../mockups/queue/concept.md) has the approved design
-and the steps still to come (chains as a block, expedite, drag). It reads `GET /api/v1/queue` (CH-47) once per snapshot: a new snapshot reads again,
+and the steps still to come (chains as a block, drag). It reads `GET /api/v1/queue` (CH-47) once per snapshot: a new snapshot reads again,
 an unchanged one reuses the answer. A failed read shows "The queue could not be read: <cause>" with Retry, never an
 empty list.
 
@@ -203,6 +203,20 @@ chosen one) and `POST /tasks/{id}/priority`.
   come with the chain block.
 - Phone: Actions, bar buttons, the move select and the toast buttons are at least 44 px; the bar wraps, nothing
   scrolls sideways.
+
+### Expedite (SCENARIOS UI-R32)
+
+A ready row that is not yet in the fix lane has **Expedite…** in its action bar. It opens an inline confirm bar right
+under the action bar (never a sheet or dialog over the list): the text "Expedite <id> into the fix lane? It goes ahead
+of high and normal tasks. This cannot be undone.", a reason field (required: the "Expedite now" button stays disabled
+until it holds a non-blank text; Enter in the field confirms) and Cancel, which sends nothing. Confirming sends the
+existing `POST /tasks/{id}/expedite` with `{reason}`. The queue is read again, the row carries the `fix lane` mark, slides
+to its place in the fix lane band (FLIP as for a move) and the effect line says "<id> expedited into the fix lane: pick #n
+(was #m). This cannot be undone." There is no Undo toast. A refused expedite (409, 400) shows "<id> was not changed:
+<reason>" and the row stays; a 200 whose `detail` starts `duplicate of fix task` (an open lane task fixes the same cause)
+shows "<id> was not expedited: <detail>" and the row stays queued. Selecting another row closes the confirm. On a phone the
+bar wraps and its field and buttons are at least 44 px.
+
 
 ## Type scale and target sizes (SCENARIOS UI-R14b)
 
