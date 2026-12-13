@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/polandy/fanin/internal/lesson"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/store"
@@ -216,6 +217,10 @@ func (s *Service) close(ctx context.Context, m model.Milestone, detail string, c
 	if err != nil {
 		return err
 	}
+	quality, hits, err := s.retroLessons(ctx, m)
+	if err != nil {
+		return err
+	}
 	var pending owner.Pending
 	err = s.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		pending = owner.Pending{}
@@ -234,6 +239,11 @@ func (s *Service) close(ctx context.Context, m model.Milestone, detail string, c
 		}
 		if err := tx.SetMilestoneRetro(ctx, m.ID, retro); err != nil {
 			return err
+		}
+		if quality != nil {
+			if err := lesson.Record(ctx, tx, m.Project, *quality, hits); err != nil {
+				return err
+			}
 		}
 		if err := tx.SetMilestoneState(ctx, m.ID, model.MilestoneClosed, detail+"; "+retro); err != nil {
 			return err

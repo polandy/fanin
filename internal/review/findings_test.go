@@ -86,3 +86,33 @@ func TestParseFindingsUnreadable(t *testing.T) {
 		})
 	}
 }
+
+// see SCENARIOS QL-31
+func TestParseFindingsLesson(t *testing.T) {
+	t.Run("QL-31_a_one_line_lesson_is_kept", func(t *testing.T) {
+		got, err := review.ParseFindings(commentWith(
+			`[{"rule":"a","layer":"review","path":"x.go","severity":"minor","lesson":"wrap errors with %w"}]`))
+		if err != nil {
+			t.Fatalf("ParseFindings: %v", err)
+		}
+		want := []model.Finding{{Rule: "a", Layer: model.LayerReview, Path: "x.go", Severity: model.SeverityMinor,
+			Lesson: "wrap errors with %w"}}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("findings (-want +got):\n%s", diff)
+		}
+	})
+	tests := map[string]string{
+		"QL-31_lesson_not_a_string": `[{"rule":"a","layer":"check","path":"x.go","severity":"major","lesson":3}]`,
+		"QL-31_lesson_with_newline": `[{"rule":"a","layer":"check","path":"x.go","severity":"major","lesson":"a\nb"}]`,
+		"QL-31_lesson_too_long": `[{"rule":"a","layer":"check","path":"x.go","severity":"major","lesson":"` +
+			strings.Repeat("x", model.LessonTextMax+1) + `"}]`,
+	}
+	for name, list := range tests {
+		t.Run(name, func(t *testing.T) {
+			got, err := review.ParseFindings(commentWith(list))
+			if !errors.Is(err, review.ErrUnreadable) {
+				t.Errorf("ParseFindings = %v, %v; want ErrUnreadable", got, err)
+			}
+		})
+	}
+}
