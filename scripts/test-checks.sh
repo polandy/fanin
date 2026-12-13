@@ -22,6 +22,11 @@ printf 'package clock\n\nimport "time"\n\nfunc Wait() { <-time.After(time.Second
 expect pass "no-sleeps allows time.After in internal/clock" scripts/check-no-sleeps.sh "$tmp/clock"
 expect pass "no-sleeps passes on the repo tree" scripts/check-no-sleeps.sh
 
+# check-docker-user
+expect fail "docker-user rejects a mounting docker run without --user" scripts/check-docker-user.sh scripts/testdata/docker-user/bad.sh
+expect pass "docker-user accepts a docker run with --user" scripts/check-docker-user.sh scripts/testdata/docker-user/good.sh
+expect pass "docker-user passes on the repo tree" scripts/check-docker-user.sh
+
 # check-file-size
 mkdir -p "$tmp/size"
 for n in 400 401; do

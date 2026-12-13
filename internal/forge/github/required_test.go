@@ -61,6 +61,7 @@ func TestRequiredChecks(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
 		r.Expect(mergeArgv, testutil.Reply{ExitCode: 1, Stderr: "X Pull request is not mergeable: the base branch policy prohibits the merge"})
+		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
 		if err := c.SquashMerge(context.Background(), squash); !errors.Is(err, forge.ErrMergePolicy) {
 			t.Errorf("err = %v, want ErrMergePolicy", err)
 		}
