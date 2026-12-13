@@ -24,22 +24,22 @@ func TestQueueRevision(t *testing.T) {
 		change func(ctx context.Context, tx *Tx) error
 		bumps  bool
 	}{
-		{"OA-60_a_move_bumps_the_revision", func(ctx context.Context, tx *Tx) error {
+		{"OA-61_a_move_bumps_the_revision", func(ctx context.Context, tx *Tx) error {
 			return tx.MoveTask(ctx, "t2", model.PlaceTop, "")
 		}, true},
-		{"OA-60_a_priority_change_bumps_the_revision", func(ctx context.Context, tx *Tx) error {
+		{"OA-61_a_priority_change_bumps_the_revision", func(ctx context.Context, tx *Tx) error {
 			return tx.SetTaskPriority(ctx, "t1", model.PriorityHigh)
 		}, true},
-		{"OA-60_a_task_that_starts_bumps_the_revision", func(ctx context.Context, tx *Tx) error {
+		{"OA-61_a_task_that_starts_bumps_the_revision", func(ctx context.Context, tx *Tx) error {
 			return tx.SetTaskState(ctx, "t1", model.TaskRunning, "")
 		}, true},
-		{"OA-60_a_new_queued_task_bumps_the_revision", func(ctx context.Context, tx *Tx) error {
+		{"OA-61_a_new_queued_task_bumps_the_revision", func(ctx context.Context, tx *Tx) error {
 			return tx.CreateTask(ctx, task("t9"))
 		}, true},
-		{"OA-60_a_change_of_a_running_task_leaves_it", func(ctx context.Context, tx *Tx) error {
+		{"OA-61_a_change_of_a_running_task_leaves_it", func(ctx context.Context, tx *Tx) error {
 			return tx.SetTaskState(ctx, "r1", model.TaskGating, "")
 		}, false},
-		{"OA-60_a_task_of_another_project_leaves_it", func(ctx context.Context, tx *Tx) error {
+		{"OA-61_a_task_of_another_project_leaves_it", func(ctx context.Context, tx *Tx) error {
 			o := task("o1")
 			o.Project = "proj-b"
 			return tx.CreateTask(ctx, o)
@@ -57,14 +57,14 @@ func TestQueueRevision(t *testing.T) {
 		})
 	}
 
-	t.Run("OA-60_an_unknown_project_has_revision_0", func(t *testing.T) {
+	t.Run("OA-61_an_unknown_project_has_revision_0", func(t *testing.T) {
 		s, _ := newStore(t)
 		if got := queueRev(t, s, "nobody"); got != 0 {
 			t.Errorf("revision = %d, want 0", got)
 		}
 	})
 
-	t.Run("OA-60_the_queue_order_lists_queued_and_paused_tasks_by_rank", func(t *testing.T) {
+	t.Run("OA-61_the_queue_order_lists_queued_and_paused_tasks_by_rank", func(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, "t1", "t2", "t3", "r1")
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {

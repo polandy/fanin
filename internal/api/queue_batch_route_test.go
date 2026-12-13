@@ -15,7 +15,7 @@ func TestQueueBatchRoute(t *testing.T) {
 	chain := wire.QueueBatchRequest{Ops: []wire.QueueOp{{Task: "t4", Place: string(model.PlaceTop)}, {Task: "t3", Place: string(model.PlaceAfter), Ref: "t4"},
 		{Task: "t2", Priority: string(model.PriorityHigh)}}}
 
-	t.Run("OA-60_a_batch_applies_and_its_undo_restores", func(t *testing.T) {
+	t.Run("OA-61_a_batch_applies_and_its_undo_restores", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		queuedTasks(t, e, projAlpha, "t2", "t3", "t4")
 		res, err := e.c.QueueBatch(ctx, projAlpha, chain)
@@ -38,7 +38,7 @@ func TestQueueBatchRoute(t *testing.T) {
 		}
 	})
 
-	t.Run("OA-60_a_stale_undo_is_409_stale", func(t *testing.T) {
+	t.Run("OA-61_a_stale_undo_is_409_stale", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		queuedTasks(t, e, projAlpha, "t2", "t3", "t4")
 		res, err := e.c.QueueBatch(ctx, projAlpha, chain)
@@ -59,10 +59,10 @@ func TestQueueBatchRoute(t *testing.T) {
 		status  int
 		code    string
 	}{
-		{"OA-60_an_empty_batch_is_a_bad_request", projAlpha, wire.QueueBatchRequest{}, http.StatusBadRequest, wire.CodeBadRequest},
-		{"OA-60_a_running_task_is_a_conflict", projAlpha, wire.QueueBatchRequest{Ops: []wire.QueueOp{{Task: "t1", Place: string(model.PlaceTop)}}},
+		{"OA-61_an_empty_batch_is_a_bad_request", projAlpha, wire.QueueBatchRequest{}, http.StatusBadRequest, wire.CodeBadRequest},
+		{"OA-61_a_running_task_is_a_conflict", projAlpha, wire.QueueBatchRequest{Ops: []wire.QueueOp{{Task: "t1", Place: string(model.PlaceTop)}}},
 			http.StatusConflict, wire.CodeConflict},
-		{"OA-60_an_unknown_project_is_not_found", "nobody", chain, http.StatusNotFound, wire.CodeNotFound},
+		{"OA-61_an_unknown_project_is_not_found", "nobody", chain, http.StatusNotFound, wire.CodeNotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newOwnerEnv(t)
@@ -75,14 +75,14 @@ func TestQueueBatchRoute(t *testing.T) {
 		})
 	}
 
-	t.Run("OA-60_a_batch_needs_the_owner_token", func(t *testing.T) {
+	t.Run("OA-61_a_batch_needs_the_owner_token", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		queuedTasks(t, e, projAlpha, "t2")
 		_, err := client.New(e.url, "", nil).QueueBatch(ctx, projAlpha, chain)
 		wantAPIError(t, err, http.StatusUnauthorized, wire.CodeUnauthorized)
 	})
 
-	t.Run("OA-60_a_body_that_is_no_json_is_a_bad_request", func(t *testing.T) {
+	t.Run("OA-61_a_body_that_is_no_json_is_a_bad_request", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		if got := e.postRaw(t, "/api/v1/projects/"+projAlpha+"/queue/batch", "nojson"); got != http.StatusBadRequest {
 			t.Errorf("status = %d, want %d", got, http.StatusBadRequest)

@@ -15,7 +15,7 @@ import (
 )
 
 // cmdTask is the name of the task command; taskBatch is its action that changes priorities and moves several tasks of
-// one project's queue in one go (SCENARIOS OA-60).
+// one project's queue in one go (SCENARIOS OA-61).
 const (
 	cmdTask   = "task"
 	taskBatch = "batch"
@@ -29,7 +29,7 @@ const (
 )
 
 // runTaskBatch applies priority changes and moves of one project's queue in one transaction and prints the command
-// that undoes them (SCENARIOS OA-60).
+// that undoes them (SCENARIOS OA-61).
 func runTaskBatch(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	const usage = "task batch needs a project and ops: fanin task batch <project> [--revision N] " +
 		"<task>=top|bottom|before:<task>|after:<task>|high|normal|low ..."

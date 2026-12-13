@@ -60,7 +60,7 @@ func move(id model.TaskID, place model.Placement, ref model.TaskID) model.QueueO
 func TestQueueBatch(t *testing.T) {
 	ctx := context.Background()
 
-	t.Run("OA-60_a_chain_moves_as_one_block_and_undo_restores_the_order", func(t *testing.T) {
+	t.Run("OA-61_a_chain_moves_as_one_block_and_undo_restores_the_order", func(t *testing.T) {
 		e := newEnv(t)
 		e.queueMore(t)
 		was := e.order(t)
@@ -91,7 +91,7 @@ func TestQueueBatch(t *testing.T) {
 		}
 	})
 
-	t.Run("OA-60_a_priority_change_and_a_move_undo_together", func(t *testing.T) {
+	t.Run("OA-61_a_priority_change_and_a_move_undo_together", func(t *testing.T) {
 		e := newEnv(t)
 		e.queueMore(t)
 		was := e.order(t)
@@ -115,7 +115,7 @@ func TestQueueBatch(t *testing.T) {
 		}
 	})
 
-	t.Run("OA-60_undo_is_refused_when_the_queue_changed_in_between", func(t *testing.T) {
+	t.Run("OA-61_undo_is_refused_when_the_queue_changed_in_between", func(t *testing.T) {
 		e := newEnv(t)
 		e.queueMore(t)
 		res, err := e.svc.QueueBatch(ctx, proj, model.QueueBatch{Ops: []model.QueueOp{move("q5", model.PlaceTop, "")}})
@@ -139,13 +139,13 @@ func TestQueueBatch(t *testing.T) {
 		ops  []model.QueueOp
 		want error
 	}{
-		{"OA-60_an_empty_batch_is_refused", nil, ErrInvalidBatch},
-		{"OA-60_an_op_with_neither_priority_nor_place_is_refused", []model.QueueOp{{Task: "q1"}}, ErrInvalidBatch},
-		{"OA-60_a_task_of_another_project_is_refused", []model.QueueOp{move("q1", model.PlaceTop, ""), move("o1", model.PlaceTop, "")}, ErrCrossProject},
-		{"OA-60_a_running_task_refuses_the_whole_batch", []model.QueueOp{move("q2", model.PlaceTop, ""), move(taskID, model.PlaceBottom, "")}, ErrNotMovable},
-		{"OA-60_low_priority_is_accepted_but_an_unknown_one_is_not", []model.QueueOp{{Task: "q1", Priority: "urgent"}}, ErrInvalidPriority},
-		{"OA-60_a_bad_placement_is_refused", []model.QueueOp{move("q1", model.PlaceBefore, "")}, ErrInvalidPlacement},
-		{"OA-60_an_unknown_task_is_not_found", []model.QueueOp{move(unknown, model.PlaceTop, "")}, store.ErrNotFound},
+		{"OA-61_an_empty_batch_is_refused", nil, ErrInvalidBatch},
+		{"OA-61_an_op_with_neither_priority_nor_place_is_refused", []model.QueueOp{{Task: "q1"}}, ErrInvalidBatch},
+		{"OA-61_a_task_of_another_project_is_refused", []model.QueueOp{move("q1", model.PlaceTop, ""), move("o1", model.PlaceTop, "")}, ErrCrossProject},
+		{"OA-61_a_running_task_refuses_the_whole_batch", []model.QueueOp{move("q2", model.PlaceTop, ""), move(taskID, model.PlaceBottom, "")}, ErrNotMovable},
+		{"OA-61_low_priority_is_accepted_but_an_unknown_one_is_not", []model.QueueOp{{Task: "q1", Priority: "urgent"}}, ErrInvalidPriority},
+		{"OA-61_a_bad_placement_is_refused", []model.QueueOp{move("q1", model.PlaceBefore, "")}, ErrInvalidPlacement},
+		{"OA-61_an_unknown_task_is_not_found", []model.QueueOp{move(unknown, model.PlaceTop, "")}, store.ErrNotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEnv(t)
@@ -163,7 +163,7 @@ func TestQueueBatch(t *testing.T) {
 		})
 	}
 
-	t.Run("OA-60_too_many_ops_are_refused", func(t *testing.T) {
+	t.Run("OA-61_too_many_ops_are_refused", func(t *testing.T) {
 		e := newEnv(t)
 		e.queueTasks(t)
 		ops := slices.Repeat([]model.QueueOp{move("q1", model.PlaceTop, "")}, model.MaxQueueBatchOps+1)
@@ -176,7 +176,7 @@ func TestQueueBatch(t *testing.T) {
 func TestQueueBatchRace(t *testing.T) {
 	ctx := context.Background()
 
-	t.Run("OA-61_a_task_that_started_before_the_batch_refuses_it_whole", func(t *testing.T) {
+	t.Run("OA-62_a_task_that_started_before_the_batch_refuses_it_whole", func(t *testing.T) {
 		e := newEnv(t)
 		e.queueMore(t)
 		e.start(t, "q5")
@@ -191,7 +191,7 @@ func TestQueueBatchRace(t *testing.T) {
 		}
 	})
 
-	t.Run("OA-61_a_spawn_mid_batch_waits_for_the_commit_and_undo_is_refused", func(t *testing.T) {
+	t.Run("OA-62_a_spawn_mid_batch_waits_for_the_commit_and_undo_is_refused", func(t *testing.T) {
 		e := newEnv(t)
 		e.queueMore(t)
 		spawned := make(chan error, 1)

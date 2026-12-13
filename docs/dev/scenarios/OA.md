@@ -544,6 +544,12 @@ These scenarios cover how owner answers reach workers and what the owner session
   `cancel`). Test: `internal/owner/stuck_test.go` (`TestStuckFixLaneRecommendation`). Mark: CHANGES (new).
 
 **OA-60**
+- Given: a `stuck` question for a failed, paused or needs_owner task whose cause no retry helps (`Retryable` false)
+  and that has an open PR (the task's `pr` or the last run's reported PR) or dependents.
+- Then: the question recommends `resume`, never `cancel`. A task with neither still recommends `cancel` (OA-54).
+- Source: owner task fanin-921. Test: `internal/owner/stuck_test.go` (`TestStuckOpenPRRecommendation`). Mark: NEW.
+
+**OA-61**
 - Given: queued and paused tasks of one project, a running task, a task of another project.
 - Then: `POST /api/v1/projects/{p}/queue/batch` (owner token; CLI `fanin task batch <p> [--revision N]
   <task>=top|bottom|before:<t>|after:<t>|high|normal|low ...`; owner MCP `fanin_queue_batch`) applies its ops (a
@@ -561,7 +567,7 @@ These scenarios cover how owner answers reach workers and what the owner session
   `internal/store/queue_revision_test.go`, `internal/owner/queue_batch_test.go`, `internal/api/queue_batch_route_test.go`,
   `cmd/fanin/cmd_task_batch_test.go`, `internal/ownermcp/ownermcp_test.go`. Mark: CHANGES (new).
 
-**OA-61**
+**OA-62**
 - Given: a queue batch and the scheduler starting a task of the same project.
 - Then: the start and the batch never interleave (one store write transaction each). A task that started before the
   batch refuses the whole batch (409, ops before it roll back). A start that comes mid-batch waits for the batch's

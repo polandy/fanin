@@ -128,7 +128,7 @@ async function reloadNow() {
   }
 }
 
-// change sends a command for a ready task as a queue batch (docs/dev/spec/api.md, SCENARIOS OA-60), then shows its
+// change sends a command for a ready task as a queue batch (docs/dev/spec/api.md, SCENARIOS OA-61), then shows its
 // effect and an Undo with the inverse batch the API answered; a refusal leaves the row where it is.
 async function change(e, project, cmd) {
   const ready = readyOf(project);

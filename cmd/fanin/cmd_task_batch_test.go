@@ -33,7 +33,7 @@ func TestTaskBatchCommand(t *testing.T) {
 		return got
 	}
 
-	t.Run("OA-60_a_batch_applies_and_prints_the_undo_command", func(t *testing.T) {
+	t.Run("OA-61_a_batch_applies_and_prints_the_undo_command", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		queue(t, st)
 		code, out, errOut := ownerRun(t, url, argTask, taskBatch, projAlpha, "a4=top", "a3=after:a4", "a2=high")
@@ -59,7 +59,7 @@ func TestTaskBatchCommand(t *testing.T) {
 		}
 	})
 
-	t.Run("OA-60_usage_errors", func(t *testing.T) {
+	t.Run("OA-61_usage_errors", func(t *testing.T) {
 		for _, args := range [][]string{{argTask, taskBatch}, {argTask, taskBatch, projAlpha},
 			{argTask, taskBatch, projAlpha, "a2"}, {argTask, taskBatch, projAlpha, "a2=sideways"},
 			{argTask, taskBatch, projAlpha, "a2=before"}, {argTask, taskBatch, projAlpha, "--revision", "x", "a2=top"},

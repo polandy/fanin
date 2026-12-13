@@ -12,7 +12,7 @@ import (
 // QueueBatch applies the priority changes and moves of b to project's queue in one store transaction: every op
 // applies or none does. Each op logs its task_prioritized or task_moved. A b.Revision above 0 that is not the queue's
 // revision is ErrQueueChanged. The answer holds the revision the batch left and its inverse batch, guarded by that
-// revision (SCENARIOS OA-60, OA-61).
+// revision (SCENARIOS OA-61, OA-62).
 func (s *Service) QueueBatch(ctx context.Context, project string, b model.QueueBatch) (model.QueueBatchResult, error) {
 	if err := checkBatch(b); err != nil {
 		return model.QueueBatchResult{}, fmt.Errorf("owner: queue batch of project %s: %w", project, err)

@@ -66,6 +66,9 @@ func (r *Runtime) confirm(ctx context.Context, h runtime.RunHandle, answer []byt
 			}
 		}
 		text, err := r.readScreen(ctx, h.Pane, InputLines)
+		if hcKind(err) == kindNotFound {
+			return r.promptRefused(h, kindNotFound, err)
+		}
 		if err != nil {
 			return fmt.Errorf("%w: prompt to %s of task %s sent, but the input box of terminal %s is unreadable: %w",
 				runtime.ErrNotSubmitted, h.Agent, h.TaskID, h.Pane, err)
@@ -130,6 +133,8 @@ func (r *Runtime) press(ctx context.Context, h runtime.RunHandle, key string) ([
 	out, err := r.hc(ctx, "keys", "--json", h.Pane, key)
 	if err != nil {
 		switch k := hcKind(err); {
+		case k == kindNotFound:
+			return nil, r.promptRefused(h, k, err)
 		case slices.Contains(refusedKey, k):
 			return nil, fmt.Errorf("%w: hc refused key %s to %s (terminal %s) as %s: %w", runtime.ErrPromptRefused, key, h.Agent, h.Pane, k, err)
 		case k == kindInvalidParams:

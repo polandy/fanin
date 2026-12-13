@@ -21,7 +21,7 @@ const tasks = () => [
 const snapshot = () => H.snapshotOf({ projects: ['p', 'q'], tasks: tasks() });
 const TITLES = { q1: 'Base of the chain', q2: 'Urgent fix', q3: 'Asks first', x1: 'Other project' };
 
-// fresh is a stub queue that applies a queue batch like the API (SCENARIOS OA-60): pick order is high first, then
+// fresh is a stub queue that applies a queue batch like the API (SCENARIOS OA-61): pick order is high first, then
 // rank; the answer carries the revision and the inverse batch, and a batch for an old revision is refused as stale.
 function fresh() {
   const s = {

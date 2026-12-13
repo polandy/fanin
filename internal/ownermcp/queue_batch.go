@@ -9,7 +9,7 @@ import (
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
-// ToolQueueBatch changes priorities and moves tasks of one project's queue in one transaction (SCENARIOS OA-60).
+// ToolQueueBatch changes priorities and moves tasks of one project's queue in one transaction (SCENARIOS OA-61).
 const ToolQueueBatch = "fanin_queue_batch"
 
 // QueueOpInput is one op of fanin_queue_batch.

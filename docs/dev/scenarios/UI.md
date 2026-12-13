@@ -693,7 +693,7 @@
 - Then: a row's Actions button opens one action bar (docs/dev/spec/ui.md "Row actions, details and Undo"): Top, Up,
   Down, High/Normal and "Move before…" with only the project's other ready tasks, each button naming the pick position
   it leads to (a normal task never passes the high one). A command posts a one-op queue batch
-  (`/projects/{p}/queue/batch`, OA-60), the queue is read again, the row slides (FLIP; not under reduced motion), an
+  (`/projects/{p}/queue/batch`, OA-61), the queue is read again, the row slides (FLIP; not under reduced motion), an
   inline effect line names the real new position and an Undo toast sends back the inverse batch the API answered,
   with its revision; when the queue changed meanwhile the Undo is refused with "Not undone: the queue changed since
   this move ..." and nothing moves. A refusal leaves the row and shows its reason. `j`/`k`, `Alt+↑/↓`, `t`, `p`, `z` and `Enter` do the same by keyboard.

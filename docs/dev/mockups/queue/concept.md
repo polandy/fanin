@@ -59,6 +59,6 @@ paused) keeps its place in that order and carries its `wait`.
    task started, was added or moved). The view's moves and Undo go through it. No dry-run: the local preview names the
    position and the effect line the real one after the read, so a server preview adds nothing yet (revisit if the
    preview proves often wrong). Spec: [api](../../spec/api.md), [owner](../../spec/owner.md),
-   [store](../../spec/store.md), SCENARIOS OA-60, OA-61.
+   [store](../../spec/store.md), SCENARIOS OA-61, OA-62.
 5. Later PRs: chains travelling as one block with the confirm bar (one batch per drop), expedite, drag, the
    left/right chain keys.

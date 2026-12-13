@@ -1,5 +1,5 @@
 -- A revision per project's queue (queued and paused tasks): every change to who is in it or to its pick order bumps
--- it, whatever code path wrote the task, so an Undo can tell that the queue changed meanwhile (SCENARIOS OA-60).
+-- it, whatever code path wrote the task, so an Undo can tell that the queue changed meanwhile (SCENARIOS OA-61).
 
 CREATE TABLE queue_revisions (
     project  TEXT    PRIMARY KEY,

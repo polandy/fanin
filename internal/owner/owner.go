@@ -63,7 +63,7 @@ var (
 	ErrCrossProject = errors.New("owner: tasks of two projects")
 	// ErrInvalidPlacement is a queue move with an unknown placement or the wrong reference (OA-55).
 	ErrInvalidPlacement = errors.New("owner: invalid placement")
-	// ErrInvalidBatch is a queue batch with no ops, too many, or an op that neither sets a priority nor moves (OA-60).
+	// ErrInvalidBatch is a queue batch with no ops, too many, or an op that neither sets a priority nor moves (OA-61).
 	ErrInvalidBatch = errors.New("owner: invalid queue batch")
 	// ErrQueueChanged is a queue batch, such as an Undo, whose revision is no longer the queue's; nothing changed.
 	ErrQueueChanged = errors.New("owner: the queue changed")

@@ -13,7 +13,7 @@ const shapeQueueBatch = `{"revision": <n, optional>, "ops": [{"task": "<id>", "p
 
 func init() { RegisterBuiltin(registerQueueBatch) }
 
-// registerQueueBatch adds POST /api/v1/projects/{p}/queue/batch (SCENARIOS OA-60).
+// registerQueueBatch adds POST /api/v1/projects/{p}/queue/batch (SCENARIOS OA-61).
 func registerQueueBatch(r *Registry) {
 	r.Add(Route{Pattern: "POST /api/v1/projects/{p}/queue/batch", Handler: func(s *Server) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

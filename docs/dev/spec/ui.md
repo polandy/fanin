@@ -179,7 +179,7 @@ Every row but a "behind" head has an **Actions** button (`aria-expanded`); it se
 one action bar under it, a second press closes it. A ready row's bar has Top, Up, Down, a priority toggle (High or
 Normal, never `low`), "Move before…" (the other ready tasks of the same project, so another project is never
 offered) and Details; a running, gated or waiting row has Details only. Every command is a queue batch,
-`POST /projects/{p}/queue/batch` ([api](api.md), SCENARIOS OA-60), of one op: a move (`top`; `before` the ready task
+`POST /projects/{p}/queue/batch` ([api](api.md), SCENARIOS OA-61), of one op: a move (`top`; `before` the ready task
 above for Up; `after` the one below for Down; `before` the chosen one) or a priority. Chain moves (a block of ops,
 step 4 of the [Queue concept](../mockups/queue/concept.md)) use the same call.
 
