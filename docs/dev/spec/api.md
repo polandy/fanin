@@ -94,6 +94,7 @@ none of the existing ones.
 | `GET /metrics` | Prometheus text format, needs the owner (a bearer token), see [observability](observability.md); `api.Config.Metrics` supplies the handler, without it the route is a 500 |
 | `GET /ui/` | the embedded web UI, see [ui](ui.md); `GET /` redirects there |
 | `GET /api/v1/events` | server-sent events, see below |
+| `GET /api/v1/tasks/{id}/live` | server-sent screen of the task's running worker while the client stays; never stored, read-only, at most `api.live_viewers` at once; see [Live view](#live-view-scenarios-ac-20ac-23) |
 | `GET /api/v1/whoami` | public; `wire.WhoAmI`: `proxy_user`, `user` (the signed-in session user), `oidc` (sign-in is configured) and `session` (the request carries a valid session); `{}` when none applies. The UI asks it to show the user and to tell an unconfigured sign-in from an expired session (PA-5, UI-R06) |
 | `GET /api/v1/queue` | `wire.QueueView`: per configured project (config order) `paused`, `slots` of `max_parallel`, and `entries`: its queued tasks, the ready ones first in the exact order the scheduler's picker tries them (`sortPickOrder`: priority, open PR, milestone, owner task, overlap with an active PR, fix-lane order, rank, id) with `position` (1-based), `overlap`, `fix_lane`, `rank`, then the tasks that wait on an `after` (position 0). `wait` (nil when nothing holds the task back) is the `model.WaitingOf` verdict the scheduler records as `queue_waiting`: `kind` (`predecessor` with `blocked_by`, `slots_busy`, `project_paused`, `owner_question` for a task that needs the owner's answer, `active_pr`, `parked_ceiling`, `hold`, `fix_lane`, `duplicate`), `class`, `short`, `text`. The scheduler publishes it after each dispatch pass from the same ready list, open PRs and overlap cache `nextTask` reads, so the view cannot disagree with the picker; a project not yet published lists no entries; 500 without a scheduler (SCENARIOS CH-47) |
 | `GET /api/v1/questions` | `wire.Questions`: the open owner questions, oldest first |
@@ -376,6 +377,33 @@ The history reads page with a keyset cursor (SCENARIOS AC-13..AC-17):
 - A failed write, flush or deadline ends the handler; it gives its slot back on return, so a client that stops
   reading holds a goroutine and the store at most one `stream_write_timeout`.
 
+## Live view (SCENARIOS AC-20..AC-23)
+
+`GET /api/v1/tasks/{id}/live` streams what a running worker shows right now, for the web UI's live view
+([ui](ui.md#live-view-scenarios-ui-r29)). It is ephemeral, read-only and bounded:
+
+- **On demand.** fanind reads the screen only while a client holds the stream: one read on open, then one per tick
+  of `api.LiveEvery` (1 s), with the pane read the runtime's Observe probe already takes (`runtime.ScreenReader`:
+  herdr `pane read --lines 200`, hc `read --lines 200`; the opencode sandbox hands it to herdr). No second capture
+  path. When the client leaves (closes the view, hides the tab, leaves the page) the request context ends, the ticker
+  stops and no further read happens. The ticker is injected (`Config.LiveTicker`); tests send each tick.
+- **Only on change.** A `screen` event (`wire.LiveScreen`: run, text, time, viewers) goes out on open and then only
+  when the text or the viewer count changed. The text is the pane read with terminal escapes and control characters
+  stripped, trailing blanks trimmed, cut to the newest `MaxTailBytes` (16 KiB) from a line start (`truncated`).
+- **Never stored.** Nothing of the stream is written to the store, the event log or the run directory; it appends no
+  event type, so the scheduler is never woken by it. The SSE event names `screen`, `ended` and `error` belong to
+  this stream only (`wire.LiveScreenEvent` etc.), not to the event log.
+- **Read-only.** The route is a GET under the read tier (owner token, session or trusted proxy); a worker's run
+  token is a wrong bearer and gets 401. No route of the live view takes input: keys and text reach a worker only
+  through the owner commands.
+- **Bounded.** At most `api.live_viewers` (default 3) views are open in fanind at once; the next is 503 `busy` with
+  `Retry-After: 5` and a message naming `api.live_viewers`. The view also takes an `api.max_streams` slot and
+  writes under the stream write deadline (AC-11). Each run re-read on a tick checks the run: once it is terminal
+  the stream sends `ended` (`wire.LiveEnd`: run, state) and closes; a failed screen read sends `error`
+  (`wire.Error`) and closes. A heartbeat keeps an unchanged stream open past proxies.
+- **Answers before the stream:** 400 for a malformed id, 404 for an unknown task, 409 `conflict` when the task's
+  newest run is terminal or has no pane yet, 500 when fanind runs without a scheduler (no worker runtime).
+
 ## Contract
 
 `docs/dev/openapi.yaml` (OpenAPI 3.0) is the contract of `/api/v1`: every route with its security scheme, request body,
@@ -421,3 +449,8 @@ verdicts; the tail cap; a closed task after a restart; a task without runs; 404,
 or with a blank header, from an untrusted peer, through `X-Forwarded-For`, with the block off, with a wrong token,
 cross-site and with webhook headers, each leaving the store unchanged; run and webhook routes unchanged; `whoami`;
 `New` refusing a bad block.
+`live_test.go` (AC-20..AC-23, real SQLite, fake screens, an injected ticker): reads start on open, one per tick, a frame
+only on change, none after the client left (the ticker's stop is the signal); escapes stripped; a whole session
+leaves the store rows, the event log, the change signal and the runs directory unchanged (`storetest.WriteCount`);
+the viewer cap with its 503 and the freed place; the ended and error frames; 404, 409 and 500 before any read; a run
+token and no token 401, no input route.
