@@ -218,11 +218,12 @@ These scenarios cover sandboxed opencode workers and the PR review.
 **OC-30**
 - Given: a review of a PR whose title or body was edited after the gate read it, or whose only open blockers rest on
   the description (class `description`).
+  A not-ready verdict of any kind, with or without blockers, records the description it saw.
 - Then: the review prompt carries the PR title and body read at review time, and a blocker that rests only on that
   text is class `description`; it blocks but never parks the PR. The nudge tells the worker to fix the title or body
   (`gh pr edit`), and when the live title or body differs from the one the review saw, the gate runs the review again
   on the same head instead of re-reading the PR until it pauses the task. The fingerprint is stored with the
-  ledger, so a fanind restart keeps it: a body fixed after the restart reviews again, an unchanged one does not.
+  ledger, so a fanind restart keeps it: a body fixed after the restart reviews again, an unchanged one does not. The same holds for any not-ready verdict: a body edit on an unchanged head runs a new review (no nudge, no park), no edit runs none.
 - Source: the owner's task 422 and 582. Test: `internal/review/prompt_test.go`, `internal/review/blockers_test.go`, `internal/sched/review_description_test.go`. Mark: CHANGES.
 
 **OC-31**
