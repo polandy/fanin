@@ -161,7 +161,7 @@ func New(r runtime.Runner) *Maker {
 }
 
 // Prepare makes t ready in p's checkout: a worktree that already has t.Branch at t.Path is reused (a follow-up
-// run); else origin/<base> is fetched and `git worktree add -b` creates both. A path or branch taken by another
+// run) after its dependency links that lead outside it are removed (SP-33); else origin/<base> is fetched and `git worktree add -b` creates both. A path or branch taken by another
 // worktree is ErrInUse, a local branch without a worktree ErrBranchExists, any git failure ErrGit. With t.Adopt the
 // new worktree checks out origin/<t.Branch> instead; a branch origin lacks is ErrBranchMissing (SP-17).
 func (m *Maker) Prepare(ctx context.Context, p config.Project, t Tree) error {
@@ -175,6 +175,9 @@ func (m *Maker) Prepare(ctx context.Context, p config.Project, t Tree) error {
 	at, of := lookup(string(res.Stdout), t)
 	switch {
 	case at == t.Branch:
+		if _, err := RepairLinks(t.Path); err != nil {
+			return err
+		}
 		return nil
 	case at != "":
 		return fmt.Errorf("%w: project %s: %s has branch %s checked out, not %s; remove that worktree with "+
