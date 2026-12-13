@@ -310,6 +310,11 @@ Notes on the targets:
   per `go test` invocation, so each shard has its own 120s and a sharded package may take up to 8x120s in total.
   That is a deliberate loosening of the per-package budget: 120s still catches one hung or slow shard, and
   shuffle never mixes tests across shards. The owner accepted this on 2026-12-09 (PR 501).
+- **Sharded coverage run.** The unsharded `sched` coverage run took 253 to 265s of its 300s `COVERAGE_TIMEOUT` and
+  timed out once a merge added tests (task fanin-901). `coverage` and `coverage-stable` run `COVERAGE_SHARDED`
+  (`internal/sched`) through `scripts/cover-sharded.sh` in `COVERAGE_SHARDS` (4) `go test -run` shards, each under its
+  own `COVERAGE_TIMEOUT`, and `scripts/merge-coverage.sh` merges the profiles (a block is covered when any shard
+  covered it), so the floor and the stable-coverage check still see the whole package.
 - **Test-time warning.** `test-shuffle`, `coverage` and `integration` run through `scripts/check-test-time.sh`,
   which prints a GitHub `::warning` (and a job-summary line) for each package past 75% of the run's timeout
   (`SHUFFLE_TIMEOUT` 120s, `COVERAGE_TIMEOUT` 300s, `INTEGRATION_TIMEOUT` 120s). It never fails the job: a
