@@ -636,7 +636,8 @@
       "fix_origin",
       "fix_queued",
       "fix_admitted",
-      "fix_blocked"
+      "fix_blocked",
+      "token_over_budget"
     ],
     "refresh_types": [
       "task_created",
@@ -729,7 +730,8 @@
       "fix_origin",
       "fix_queued",
       "fix_admitted",
-      "fix_blocked"
+      "fix_blocked",
+      "token_over_budget"
     ]
   },
   "last_seq": 13

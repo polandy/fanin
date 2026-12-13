@@ -71,7 +71,6 @@
     "model_quota_planned",
     "model_quota_fallback",
     "model_quota_warning",
-    "token_over_budget",
     "deploy_started",
     "deploy_failed",
     "deployed",
@@ -93,7 +92,8 @@
     "fix_origin",
     "fix_queued",
     "fix_admitted",
-    "fix_blocked"
+    "fix_blocked",
+    "token_over_budget"
   ],
   "heartbeat_event": "heartbeat",
   "heartbeat_ms": 25000,
@@ -167,7 +167,6 @@
     "model_quota_planned",
     "model_quota_fallback",
     "model_quota_warning",
-    "token_over_budget",
     "deploy_started",
     "deploy_failed",
     "deployed",
@@ -189,6 +188,7 @@
     "fix_origin",
     "fix_queued",
     "fix_admitted",
-    "fix_blocked"
+    "fix_blocked",
+    "token_over_budget"
   ]
 }
