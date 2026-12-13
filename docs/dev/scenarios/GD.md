@@ -82,3 +82,12 @@
   rename or move counts by its old and its new path, a deletion by its path. A task without `allowed_paths` is not checked; a project without `verify`
   steps is still checked; a diff that cannot be read is an error and denies the push (fail closed).
 - Source: owner task fanin-562. Test: `internal/verify/verify_test.go`, `internal/guard/guard_test.go`. Mark: CHANGES (C-LOOP).
+
+**GD-11**
+- Given: a Claude worker runs a Bash command that makes a symbolic link (`ln -s`, `-sf`, `--symbolic`) whose link is a
+  dependency dir (`node_modules`, `bower_components`, `.venv`, `venv`, `__pypackages__`) and whose target leads outside
+  its worktree (an absolute path elsewhere, a relative path above the tree, `~` or a variable).
+- Then: the call is denied; the reason tells the worker to run the project's install command (e.g. `npm ci`) in the
+  worktree instead. A link inside the worktree, a link of any other name, a hard link and a project that is not
+  configured (fail closed) are handled as before / denied as for any guarded command.
+- Source: owner task fanin-814. Test: `internal/guard/guard_test.go`. Mark: CHANGES (new).
