@@ -63,6 +63,10 @@ var (
 	ErrCrossProject = errors.New("owner: tasks of two projects")
 	// ErrInvalidPlacement is a queue move with an unknown placement or the wrong reference (OA-55).
 	ErrInvalidPlacement = errors.New("owner: invalid placement")
+	// ErrInvalidBatch is a queue batch with no ops, too many, or an op that neither sets a priority nor moves (OA-61).
+	ErrInvalidBatch = errors.New("owner: invalid queue batch")
+	// ErrQueueChanged is a queue batch, such as an Undo, whose revision is no longer the queue's; nothing changed.
+	ErrQueueChanged = errors.New("owner: the queue changed")
 	// ErrNotQueued is a priority change on a task that is not queued.
 	ErrNotQueued = errors.New("owner: task is not queued")
 	// ErrNotStranded is a release of a task that waits on no failed or canceled task.
@@ -145,6 +149,8 @@ type Service struct {
 	milestones MilestoneAnswerer
 	// guardPaths returns a project's quality.guard_paths; nil means none.
 	guardPaths func(project string) []string
+	// batchStep runs after each op of a queue batch, inside its transaction; a test seam, nil in production.
+	batchStep func(i int)
 	// answering serialises answers, so one question is never delivered twice.
 	answering sync.Mutex
 }

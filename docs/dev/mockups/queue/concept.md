@@ -1,6 +1,6 @@
 # Queue view: design concept
 
-Status: concept approved by the owner (mockup v2, 2026-12-09); steps 1 to 3 of the implementation list are built,
+Status: concept approved by the owner (mockup v2, 2026-12-09); steps 1 to 4 of the implementation list are built,
 the rest is not. Builds on the [Pipeline concept](../pipeline/concept.md). Data: [api](../../spec/api.md) `GET /api/v1/queue`.
 
 ## What the view answers
@@ -29,8 +29,9 @@ details sheet is non-modal (right panel on the desktop, half-height in-flow shee
   chain; the row snaps back with a short reason.
 - Keys: j/k select, Alt+up/down move, t top, p priority, left/right chain, Enter details, z undo, / search.
 
-Backend: `POST /tasks/{id}/priority`, `/move` (top, bottom, before, after), `/expedite` (reason required), `Task.Rank`
-(sparse, gap 1024).
+Backend: `POST /projects/{p}/queue/batch` (priority changes and moves of one project in one transaction; answers the
+queue revision and the inverse batch for Undo, refused as `stale` once the queue changed), `POST /tasks/{id}/priority`,
+`/move` (top, bottom, before, after), `/expedite` (reason required), `Task.Rank` (sparse, gap 1024).
 
 ## Data (built in step 1)
 
@@ -54,4 +55,12 @@ paused) keeps its place in that order and carries its `wait`.
    [ui.md "Queue view"](../../spec/ui.md#queue-view-scenarios-ui-r30-ui-r31).
 4. `feat(ui)`: expedite from the action bar with an inline confirm (reason required, cannot be undone, no Undo); spec in
    [ui.md "Expedite"](../../spec/ui.md#expedite-scenarios-ui-r34).
-5. Later PRs: chains travelling as one block with the confirm bar, drag. The keys incl. left/right and the shortcut help are done (UI-R32).
+5. `feat(queue)`: the batch queue operation (API, CLI `fanin task batch`, owner MCP `fanin_queue_batch`): priority
+   changes and moves of one project in one store transaction, all or none, so a chain moves as one block; a queue
+   revision kept by store triggers; Undo is the inverse batch the API answers, refused when the revision changed (a
+   task started, was added or moved). The view's moves and Undo go through it. No dry-run: the local preview names the
+   position and the effect line the real one after the read, so a server preview adds nothing yet (revisit if the
+   preview proves often wrong). Spec: [api](../../spec/api.md), [owner](../../spec/owner.md),
+   [store](../../spec/store.md), SCENARIOS OA-61, OA-62.
+6. Later PRs: chains travelling as one block with the confirm bar (one batch per drop), drag. The keys incl.
+   left/right and the shortcut help are done (UI-R32).
