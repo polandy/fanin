@@ -167,6 +167,22 @@ const emptyStats = (route, params) => ({
 
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
+// STATS_VIEW_BREAKDOWNS are the splits GET /api/v1/stats/view answers (internal/api statsViewBreakdowns), in order.
+const STATS_VIEW_BREAKDOWNS = [['slot_utilisation', 'host'], ['tokens', 'model'], ['ci_red_ratio', 'project'],
+  ['arbiter_rulings', 'project'], ['arbiter_answered', 'project'], ['arbiter_agreed', 'project'],
+  ['arbiter_agreement', 'project'], ['merged', 'project']];
+
+// statsView answers a /stats/view read from the stub's own summary, health and breakdown answers; the first part
+// that is not a 200 is the answer.
+async function statsView(stats, params) {
+  const parts = await Promise.all([stats('summary', params), stats('health', params),
+    ...STATS_VIEW_BREAKDOWNS.map(([metric, by]) => stats('breakdown', { metric, by, ...params }))]);
+  const failed = parts.find((a) => a && a.status !== undefined && a.body !== undefined && a.status !== 200);
+  if (failed) return failed;
+  const [summary, health, ...breakdowns] = parts.map((a) => (a && a.status !== undefined && a.body !== undefined ? a.body : a));
+  return { summary, health, breakdowns };
+}
+
 async function startDaemon({ snapshot = snapshotOf, command = null, whoami = null, stats = emptyStats, queue = emptyQueue } = {}) {
   const posts = [];
   const queueReads = [];
@@ -245,7 +261,8 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
       const u = new URL(req.url, 'http://x');
       const entry = { route: u.pathname.slice('/api/v1/stats/'.length), params: Object.fromEntries(u.searchParams) };
       statsReads.push(entry);
-      Promise.resolve(state.stats(entry.route, entry.params)).then((a) => {
+      const answer = entry.route === 'view' ? statsView(state.stats, entry.params) : state.stats(entry.route, entry.params);
+      Promise.resolve(answer).then((a) => {
         if (a && a.status !== undefined && a.body !== undefined) json(res, a.status, a.body);
         else json(res, 200, a);
       });

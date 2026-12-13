@@ -23,6 +23,7 @@ const (
 	routeBreakdown = "breakdown"
 	routeTasks     = "tasks"
 	routeHealth    = "health"
+	routeView      = "view"
 	paramMetric    = "metric"
 	paramRange     = "range"
 	paramBy        = "by"
@@ -311,6 +312,7 @@ func TestStatsResponsesMatchSchemasSF19(t *testing.T) {
 		{routeBreakdown, "StatsBreakdown", url.Values{paramMetric: {"tokens"}, paramBy: {"model"}}},
 		{routeTasks, "StatsTasks", url.Values{paramMetric: {"cycle_time_p85"}, paramRange: {string(model.Range30d)}}},
 		{routeHealth, "StatsHealth", nil},
+		{routeView, "StatsView", url.Values{paramRange: {string(model.Range7d)}}},
 	} {
 		t.Run(tc.schema, func(t *testing.T) {
 			var v any
@@ -463,5 +465,71 @@ func TestStatsSlotMetricsSF34(t *testing.T) {
 				t.Errorf("%s by %s (-want +got):\n%s", tc.m, tc.by, d)
 			}
 		})
+	}
+}
+
+// TestStatsViewSF44: see SCENARIOS SF-44. GET /api/v1/stats/view reads the store once over the widest window its parts
+// need and answers the summary, the health and the full view's breakdowns exactly as their own routes do.
+func TestStatsViewSF44(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		q    url.Values
+	}{
+		{"7d", url.Values{paramRange: {string(model.Range7d)}}},
+		{"1h_beta", url.Values{paramRange: {string(model.Range1h)}, paramProject: {projBeta}}},
+		{"30d", url.Values{paramRange: {string(model.Range30d)}}},
+	} {
+		t.Run("SF-44_"+tc.name, func(t *testing.T) {
+			f := statsFixture()
+			e := statsEnv(t, f)
+			var view wire.StatsView
+			if resp := statsGet(t, e, routeView, tc.q, &view); resp.StatusCode != http.StatusOK {
+				t.Fatalf("view = %d %s", resp.StatusCode, resp.Body)
+			}
+			rng, err := model.ParseRange(tc.q.Get(paramRange))
+			if err != nil {
+				t.Fatal(err)
+			}
+			w := rng.Window(t0)
+			from := min(w.Previous().From.UnixNano(), model.HealthRange.Window(t0).From.UnixNano())
+			if diff := cmp.Diff([][2]time.Time{{time.Unix(0, from).UTC(), t0}}, f.windows); diff != "" {
+				t.Errorf("store reads of one view (-want +got):\n%s", diff)
+			}
+			var summary wire.StatsSummary
+			statsGet(t, e, routeSummary, tc.q, &summary)
+			if diff := cmp.Diff(summary, view.Summary); diff != "" {
+				t.Errorf("view summary (-summary route +view):\n%s", diff)
+			}
+			var health wire.StatsHealth
+			statsGet(t, e, routeHealth, tc.q, &health)
+			if diff := cmp.Diff(health, view.Health); diff != "" {
+				t.Errorf("view health (-health route +view):\n%s", diff)
+			}
+			if len(view.Breakdowns) != len(statsViewBreakdowns) {
+				t.Fatalf("view has %d breakdowns; want %d", len(view.Breakdowns), len(statsViewBreakdowns))
+			}
+			for i, b := range statsViewBreakdowns {
+				q := url.Values{paramMetric: {string(b.metric)}, paramBy: {string(b.by)}}
+				for k, v := range tc.q {
+					q[k] = v
+				}
+				var one wire.StatsBreakdown
+				if resp := statsGet(t, e, routeBreakdown, q, &one); resp.StatusCode != http.StatusOK {
+					t.Fatalf("breakdown %s by %s = %d %s", b.metric, b.by, resp.StatusCode, resp.Body)
+				}
+				if diff := cmp.Diff(one, view.Breakdowns[i]); diff != "" {
+					t.Errorf("view breakdown %s by %s (-breakdown route +view):\n%s", b.metric, b.by, diff)
+				}
+			}
+		})
+	}
+}
+
+// TestStatsViewStoreFailsSF44: see SCENARIOS SF-44. An unreadable store is a 500, never a partial view.
+func TestStatsViewStoreFailsSF44(t *testing.T) {
+	f := statsFixture()
+	f.err = errors.New("disk gone")
+	if resp := statsGet(t, statsEnv(t, f), routeView, nil, nil); resp.StatusCode != http.StatusInternalServerError {
+		t.Errorf("view on a broken store = %d %s; want 500", resp.StatusCode, resp.Body)
 	}
 }
