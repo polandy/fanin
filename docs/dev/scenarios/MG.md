@@ -383,3 +383,11 @@ These scenarios cover how merges are serialised and what happens after one.
   `internal/model/hold_test.go`, `internal/owner/commands_test.go`, `internal/api/owner_routes_test.go`,
   `cmd/fanin/cmd_owner_test.go`, `cmd/fanin/cmd_status_test.go`, `cmd/fanin/cmd_overview_test.go`,
   `internal/config/config_test.go`. Mark: NEW.
+
+**MG-32**
+- Given: a merge attempt that ends after its context was cancelled, after its lease ended, or after its task ended.
+- Then: the end is dropped. The retry attempts of the task are kept (no `retryDone`) and no state changes; a live
+  lease is ended only when the context is live. Each branch is driven directly, so the statement stays covered
+  whatever the timing of a harness shutdown (`make coverage-stable`).
+- Source: owner task fanin-940 (PR #614 went red on a block only a racing merge end reached). Test:
+  `internal/sched/merge_ended_test.go`. Mark: NEW.
