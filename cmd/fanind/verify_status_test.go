@@ -64,8 +64,8 @@ func (f *statusForge) RequiredContexts(_ context.Context, _, _ string) ([]string
 }
 
 func vsView(checks ...forge.Check) forge.PR {
-	return forge.PR{Repo: vsRepo, Number: vsPR, Title: "feat: x", HeadBranch: "feat/x", HeadSHA: vsHead,
-		BaseBranch: "main", State: forge.StateOpen, Checks: checks}
+	return forge.PR{Repo: vsRepo, Number: vsPR, Title: "feat: x", HeadBranch: ghHeadBranch, HeadSHA: vsHead,
+		BaseBranch: baseBranch, State: forge.StateOpen, Checks: checks}
 }
 
 func vsReq(t *testing.T, view forge.PR) forge.MergeRequest {
@@ -190,9 +190,9 @@ func TestMerge405NamesContextsGT16(t *testing.T) {
 		f := &statusForge{view: vsView(), mergeErr: refused}
 		g := &lateRequired{statusForge: f, after: []string{ctxBuild}}
 		err := mergeGuarded(ctx, g, verify.NewBook(), vsProject, f.view, vsReq(t, f.view))
-		if !errors.Is(err, forge.ErrChecksMissing) || !errors.Is(err, forge.ErrMergePolicy) ||
-			!strings.Contains(err.Error(), ctxBuild) {
-			t.Fatalf("err = %v, want ErrChecksMissing and ErrMergePolicy naming %s", err, ctxBuild)
+		if !errors.Is(err, forge.ErrChecksMissing) || errors.Is(err, forge.ErrMergePolicy) ||
+			!strings.Contains(err.Error(), ctxBuild) || !strings.Contains(err.Error(), "HTTP 405") {
+			t.Fatalf("err = %v, want ErrChecksMissing naming %s with the refusal, not the re-gate policy", err, ctxBuild)
 		}
 		if f.merges != 1 {
 			t.Errorf("%d merges, want the one refused", f.merges)

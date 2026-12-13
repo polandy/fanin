@@ -17,8 +17,8 @@ import (
 const bookHead = "abc123"
 
 var (
-	revParse  = []string{"git", "rev-parse", "HEAD"}
-	statusCmd = []string{"git", "status", "--porcelain"}
+	revParse  = []string{gitProgram, "rev-parse", "HEAD"}
+	statusCmd = []string{gitProgram, "status", "--porcelain"}
 )
 
 func bookService(t *testing.T, r *testutil.RecordingRunner, book *Book) *Service {
