@@ -176,7 +176,7 @@ func (s *Scheduler) latestVerdict(ctx context.Context, id model.TaskID) (v model
 	if !f.HasVerdict() {
 		return v, false, nil
 	}
-	v, err = model.ParseGateVerdict(f.VerdictDetail, f.VerdictAt)
+	v, err = model.GateVerdictParts(f.VerdictDetail, f.VerdictAttrs, f.VerdictAt)
 	if err != nil {
 		return v, false, fmt.Errorf("sched: read the gate verdict of %s: %w", id, err)
 	}
