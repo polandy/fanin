@@ -49,12 +49,18 @@ func (s *Scheduler) checkTokenScope(ctx context.Context, p config.Project, run m
 			"with the workflow scope (gh auth refresh -s workflow)", t.Number, strings.Join(flows, ", "), forge.ScopeWorkflow)})
 }
 
+// ChecksMissingHint ends the detail of a merge stopped for missing required checks (SCENARIOS GT-15, GT-16).
+const ChecksMissingHint = "post them on the head, then retry the gate; fanin never force-merges"
+
 // mergeFailDetail is the owner detail of a merge that failed; one the forge refused for a missing token scope says
-// to merge it by hand (MG-27).
+// to merge it by hand (MG-27), one with missing required checks names them.
 func mergeFailDetail(j mergeJob, err error) string {
 	if errors.Is(err, forge.ErrTokenScope) {
 		return fmt.Sprintf("%s%s: %s%v; merge it yourself, then mark done, or refresh the token with the workflow "+
 			"scope and retry the gate", MergeErrorDetail, j.ref(), owner.MissingScopeMarker, err)
+	}
+	if errors.Is(err, forge.ErrChecksMissing) {
+		return fmt.Sprintf("%s%s: %v; %s", MergeErrorDetail, j.ref(), err, ChecksMissingHint)
 	}
 	return fmt.Sprintf("%s%s: merge failed: %v", MergeErrorDetail, j.ref(), err)
 }

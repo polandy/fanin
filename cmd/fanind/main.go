@@ -99,6 +99,7 @@ type deps struct {
 	reap *sched.ReapTrigger
 	// loops starts the long-lived loops whose panic stops fanind; serveDaemon sets it (SCENARIOS FP-17 to FP-19).
 	loops *loops
+	book  *verify.Book // verify outcomes the forges post per head; serveDaemon sets it (GT-14)
 }
 
 // RunsDir is the directory next to the store that holds the per-run files (MCP config).
@@ -157,7 +158,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	d.secrets = childSecrets(cfg)
 	d.drain = drain.New()
 	d.quota = &quota.Backoff{}
-	d.reap = sched.NewReapTrigger()
+	d.reap, d.book = sched.NewReapTrigger(), verify.NewBook()
 	d.loops = newLoops(cancel, log)
 	token := d.getenv(cfg.OwnerTokenEnv)
 	if token == "" {
@@ -323,7 +324,7 @@ func drainDaemon(live *config.Live, loopDone <-chan struct{}, log *slog.Logger, 
 // newVerifier runs the verify steps of fanin_verify through d's runner, one heavy step per host (AW-17, AW-19).
 func newVerifier(cfg config.Source, reports *report.Service, log *slog.Logger, d deps) (*verify.Service, error) {
 	return verify.New(verify.Deps{Config: cfg, Runs: reports, Runner: runnerOf(d), Clock: d.clock,
-		Leases: verify.NewLeases(), Tree: sched.WorktreeOf, Log: log})
+		Leases: verify.NewLeases(), Tree: sched.WorktreeOf, Log: log, Book: d.book})
 }
 
 // fanin names the projects with loop: fanin.

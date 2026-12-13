@@ -98,3 +98,33 @@ These scenarios cover `gitea-gate.sh`, `gitea-pr.sh` and the dry-activate step.
 - `fanin doctor` row `pre-go-host`: ok when `ssh <host> true` answers without a prompt; FAIL with the ssh error otherwise.
 - Source: owner task fanin-432. Test: `TestPreGoRemote` in `internal/hook` and `internal/sched`,
   `TestDoctorPreGoHostGT13`, `internal/config` `GT-13_*`. Mark: CHANGES (new).
+
+**GT-14**
+- Given: a project with `verify` steps (or `quality.mirror`) whose verify tier ran to an outcome on a clean worktree,
+  and whose head commit later is the head of an open PR.
+- Then: fanind posts one commit status per verify entry that ran on that head: context `fanin/verify/<name>`, state
+  `success` or `failure`, the step's summary (`pass`, `exit 2`, the timeout) as description. It posts them at the
+  next gate read or before the merge, once per head, on every forge with commit statuses. A tier run on a dirty tree
+  records nothing; steps after the first failing one get no status; a busy step is no outcome. The Gitea gate does
+  not count `fanin/verify/<name>` as CI (a project without a runner stays `NOCI`), but a failed one is a failed
+  check, so the PR is RED `ci` and does not merge. A status that cannot be posted is an error, never a pass.
+- Source: owner task fanin-865. Test: `internal/verify` `TestRecordGT14`, `cmd/fanind` `TestVerifyStatusesGT14`,
+  `internal/gate` `TestGiteaVerifyEntriesGT14`. Mark: CHANGES (new).
+
+**GT-15**
+- Given: a PR about to merge on a forge that exposes its base branch's required status contexts (Gitea branch
+  protection with `enable_status_check`).
+- Then: fanind compares the contexts (exact or glob) with the head's statuses. A context without a successful status
+  stops the merge before any merge call with `forge.ErrChecksMissing`; the task goes to `needs_owner` with a question
+  that names the missing contexts and offers `retry gate` once they are posted. An unreadable protection is an error
+  and never merges. fanind never force-merges and never changes branch protection.
+- Source: owner task fanin-865. Test: `cmd/fanind` `TestMergeRequiredContextsGT15`, `internal/forge/gitea`
+  `TestRequiredContextsGT15`, `internal/sched` `TestMergeFails/GT-15_*`. Mark: CHANGES (new).
+
+**GT-16**
+- Given: Gitea refuses a merge with HTTP 405 (`Not all required status checks successful`).
+- Then: the refusal is `forge.ErrMergePolicy`. fanind reads the required contexts and the head's statuses again; when
+  some are missing it is `forge.ErrChecksMissing` naming them, and the owner question of GT-15 follows at once.
+  Without a missing context the refusal keeps the base-policy path (one re-gate, then the owner).
+- Source: owner task fanin-865. Test: `internal/forge/gitea` `TestMerge405GT16`, `cmd/fanind`
+  `TestMerge405NamesContextsGT16`. Mark: CHANGES (new).

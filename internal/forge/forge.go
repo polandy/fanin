@@ -31,6 +31,8 @@ var (
 	ErrRunFailed = errors.New("forge: workflow run failed")
 	// ErrMergePolicy is a merge the base branch's protection refuses, such as one with a required check missing.
 	ErrMergePolicy = errors.New("forge: base branch policy refuses the merge")
+	// ErrChecksMissing is a merge fanin stops because the head lacks a successful status for a required context.
+	ErrChecksMissing = errors.New("forge: required status checks missing on the head")
 	// ErrHeadMoved is a merge of a PR whose head is no longer the head the merge was for.
 	ErrHeadMoved = errors.New("forge: PR head moved")
 	// ErrNotMergeable is a merge of a PR that no longer merges cleanly into its base.
@@ -232,6 +234,14 @@ type RequiredChecks interface {
 	// RequiredChecks returns the required check names, each once; none for a branch without protection. A read
 	// that fails is an error, never an empty list.
 	RequiredChecks(ctx context.Context, repo, branch string) ([]string, error)
+}
+
+// RequiredContexts reads the commit status contexts a branch's protection requires before a merge (SCENARIOS
+// GT-15).
+type RequiredContexts interface {
+	// RequiredContexts returns the required contexts, each an exact name or a glob; none for a branch without
+	// protection or status checks. A read that fails is an error, never an empty list.
+	RequiredContexts(ctx context.Context, repo, branch string) ([]string, error)
 }
 
 // FileReader reads one file of a repository at a ref, such as a list the gate reads from the base branch (see

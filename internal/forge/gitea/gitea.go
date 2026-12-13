@@ -77,6 +77,9 @@ func New(httpClient *http.Client, baseURL string, token forge.Secret, log *slog.
 	return c, nil
 }
 
+// errNotAllowed is an HTTP 405; on a merge it is the base branch protection refusing it (SCENARIOS GT-16).
+var errNotAllowed = errors.New("forge: refused with HTTP 405")
+
 // call is one REST call: path is already escaped; body is JSON-encoded when set, and out is decoded when set.
 type call struct {
 	method string
@@ -163,6 +166,8 @@ func (c *Client) statusError(op string, code int, data []byte) error {
 		return fmt.Errorf("%w: %s: HTTP %d: %s", forge.ErrNotFound, op, code, tail)
 	case http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout, http.StatusTooManyRequests:
 		return fmt.Errorf("%w: %s: HTTP %d: %s", forge.ErrNetwork, op, code, tail)
+	case http.StatusMethodNotAllowed:
+		return fmt.Errorf("%w: %s: HTTP %d: %s", errNotAllowed, op, code, tail)
 	case http.StatusUnauthorized, http.StatusForbidden:
 		return fmt.Errorf("%w: %s: HTTP %d: %s; check the token in the variable token_env names and its scopes",
 			forge.ErrAuth, op, code, tail)
