@@ -16,6 +16,7 @@ func (d Data) Window(from, to time.Time) Data {
 		Classes:       keep(d.Classes, func(r ClassHour) bool { return inHour(r.Hour) }),
 		Interventions: keep(d.Interventions, func(r InterventionRow) bool { return in(r.At) }),
 		Arbiter:       keep(d.Arbiter, func(r ArbiterRow) bool { return in(r.At) }),
+		RedCauses:     keep(d.RedCauses, func(r RedCauseRow) bool { return in(r.At) }),
 	}
 }
 
