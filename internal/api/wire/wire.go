@@ -291,9 +291,6 @@ type Snapshot struct {
 	LastSeq     int64        `json:"last_seq"`
 }
 
-// Pause sources of ProjectInfo.PauseSource.
-const PauseSourceOwner, PauseSourceAuto = "owner", "auto"
-
 // ProjectInfo is what the config says about one project, with its pause flag and colour (SCENARIOS UI-6). When
 // Error is set the config part is empty; Name, Paused and the derived colour are always there.
 type ProjectInfo struct {
