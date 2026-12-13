@@ -526,8 +526,8 @@
 
 **UI-R20**
 - Stats is a top-level desktop nav entry: Pipeline, Decisions, Stats, Hosts (only with host data), then "Needs you".
-  `#stats` is a known route (no unknown-route hint), titled "Stats · fanin". It reads `GET /api/v1/stats/summary` and
-  `breakdown?metric=merged&by=project` for the range and project of the URL (`#stats?range=7d&project=q`; ranges 1h,
+  `#stats` is a known route (no unknown-route hint), titled "Stats · fanin". It reads `GET /api/v1/stats/view` (summary,
+  health and breakdowns in one round trip, SF-44) for the range and project of the URL (`#stats?range=7d&project=q`; ranges 1h,
   12h, 24h, 2d, 7d, 30d, default 24h, an unknown one falls back); a range or project click replaces the history entry.
   Six headline cards (merged PRs, cycle time p50 with p85, first review ready, zero-touch merges, tokens per merged PR
   with the USD equivalent, slot utilisation) show value, target and status; the throughput card has the total and one

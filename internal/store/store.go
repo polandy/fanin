@@ -75,6 +75,9 @@ type Store struct {
 	writes    atomic.Int64
 	// committed counts the committed writes of inTx and exec (WriteCount).
 	committed atomic.Uint64
+	// stats is the base StatsData keeps; statsLoads counts its reads of the tables (SCENARIOS SF-43).
+	stats      statsCache
+	statsLoads atomic.Int64
 	// budget is the write budget of the observation events (SCENARIOS SQ-22).
 	budget *eventBudget
 	// observe receives the write waits and the states tasks leave; nil observes nothing (SCENARIOS OB-33, OB-35).

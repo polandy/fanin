@@ -357,8 +357,13 @@ func slotClassHourly(ctx context.Context, q querier, where string, args ...any) 
 
 // SlotHourly returns the slot occupancy of the hours from the hour of from up to to, by hour and host.
 func (s *Store) SlotHourly(ctx context.Context, from, to time.Time) ([]model.SlotHour, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT hour, host, busy_seconds, available_seconds, unreachable_seconds,
-		peak_workers FROM slot_hourly WHERE hour >= ? AND hour < ? ORDER BY hour, host`, toDB(from.Truncate(time.Hour)), toDB(to))
+	return slotHourly(ctx, s.db, toDB(from.Truncate(time.Hour)), toDB(to))
+}
+
+// slotHourly reads the host slot hours at lo <= hour < hi, by hour and host.
+func slotHourly(ctx context.Context, q querier, lo, hi int64) ([]model.SlotHour, error) {
+	rows, err := q.QueryContext(ctx, `SELECT hour, host, busy_seconds, available_seconds, unreachable_seconds,
+		peak_workers FROM slot_hourly WHERE hour >= ? AND hour < ? ORDER BY hour, host`, lo, hi)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the slot hours: %w", err)
 	}
