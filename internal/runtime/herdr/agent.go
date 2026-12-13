@@ -202,3 +202,11 @@ func (r *Runtime) closePane(ctx context.Context, h runtime.RunHandle) error {
 	}
 	return fmt.Errorf("cannot close pane %s of %s: %w", h.Pane, h.Agent, err)
 }
+
+// Screen reads the run's pane with the observe probe's read; nothing is kept (SCENARIOS AC-20).
+func (r *Runtime) Screen(ctx context.Context, h runtime.RunHandle) (string, error) {
+	if h.Pane == "" {
+		return "", fmt.Errorf("%w: RunHandle.Pane is empty for agent %q; the run has no pane to read", runtime.ErrInvalidSpec, h.Agent)
+	}
+	return r.readPane(ctx, h.Host, h.Pane, PaneLines)
+}

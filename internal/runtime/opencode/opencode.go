@@ -164,3 +164,8 @@ func (r *Runtime) sudo(ctx context.Context, limit time.Duration, stdin []byte, a
 	}
 	return res, err
 }
+
+// Screen reads the run's screen through the inner runtime.
+func (r *Runtime) Screen(ctx context.Context, h runtime.RunHandle) (string, error) {
+	return runtime.ScreenOf(ctx, r.WorkerRuntime, h)
+}
