@@ -5,7 +5,7 @@ set -uo pipefail
 
 files=("$@")
 if [ ${#files[@]} -eq 0 ]; then
-  mapfile -t files < <(git ls-files 'scripts/*.sh' '.claude/*.sh' Makefile)
+  mapfile -t files < <(git ls-files 'scripts/*.sh' '.claude/*.sh' Makefile ':!:scripts/testdata')
 fi
 [ ${#files[@]} -eq 0 ] && exit 0
 
