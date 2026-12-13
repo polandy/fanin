@@ -225,7 +225,9 @@ type reviewResult struct {
 	note string
 	// round is the blocker ledger round of PR pr to store with the result; nil stores none.
 	round *blockerRound
-	// pr is the PR whose stored reviewed description a round-less review clears; zero touches none.
+	// desc is the description fingerprint a round-less not-ready review saw.
+	desc string
+	// pr is the PR whose stored reviewed description a round-less review sets to desc; zero touches none.
 	pr int
 }
 
@@ -280,7 +282,7 @@ func (s *Scheduler) reviewEnd(ctx context.Context, p config.Project, run model.R
 			}
 		}
 		if res.round == nil && res.pr != 0 {
-			if err := tx.SaveDescriptionSeen(ctx, p.Name, res.pr, ""); err != nil {
+			if err := tx.SaveDescriptionSeen(ctx, p.Name, res.pr, res.desc); err != nil {
 				return err
 			}
 		}
