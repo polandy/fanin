@@ -73,7 +73,7 @@ func TestRC5LessonsSection(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			v := vars
-			v.Lessons = lessons
+			v.RedCauses = lessons
 			got, err := tc.render(v)
 			if err != nil {
 				t.Fatal(err)
@@ -102,7 +102,7 @@ func TestRC5LessonsSection(t *testing.T) {
 	}
 	t.Run("RC-5_nudge_fix_never_mentions_done_pr", func(t *testing.T) {
 		v := vars
-		v.Lessons = lessons
+		v.RedCauses = lessons
 		if out := mustRender(t, NudgeFix, v); strings.Contains(out, "done_pr") {
 			t.Errorf("nudge-fix names done_pr:\n%s", out)
 		}
@@ -114,7 +114,7 @@ func TestRC5LessonsSection(t *testing.T) {
 			many = append(many, Lesson{Cause: causeLint, Count: 1, Line: long + strings.Repeat("x", 2*MaxLessonLine)})
 		}
 		v := vars
-		v.Lessons = many
+		v.RedCauses = many
 		out := mustRender(t, Worker, v)
 		_, section, ok := strings.Cut(out, LessonsHeading)
 		if !ok {
@@ -132,8 +132,8 @@ func TestRC5LessonsSection(t *testing.T) {
 	})
 	t.Run("RC-5_lesson_lines_are_not_expanded", func(t *testing.T) {
 		v := vars
-		v.Lessons = []Lesson{{Cause: causeLint, Count: 1, Line: "use {{HINT}} and {{INCLUDE:status-line}}"}}
-		if out := mustRender(t, Worker, v); !strings.Contains(out, v.Lessons[0].Line) {
+		v.RedCauses = []Lesson{{Cause: causeLint, Count: 1, Line: "use {{HINT}} and {{INCLUDE:status-line}}"}}
+		if out := mustRender(t, Worker, v); !strings.Contains(out, v.RedCauses[0].Line) {
 			t.Errorf("lesson line altered:\n%s", out)
 		}
 	})

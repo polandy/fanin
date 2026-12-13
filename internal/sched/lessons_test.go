@@ -153,7 +153,7 @@ func TestRC4VerdictTextNeverRendered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := prompt.Vars{Repo: "/r", Base: baseMain, Hint: "fix it", NonRoutine: "x", Lessons: lessons}
+	v := prompt.Vars{Repo: "/r", Base: baseMain, Hint: "fix it", NonRoutine: "x", RedCauses: lessons}
 	worker, err := prompt.RenderWorker(prompt.Facts{Explicit: true}, v)
 	if err != nil {
 		t.Fatal(err)

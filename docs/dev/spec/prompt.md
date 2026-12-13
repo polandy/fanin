@@ -74,7 +74,7 @@ For a PR task's worker prompt and for `nudge-fix`, the scheduler counts the proj
 the command where one exists, no task ids, PR numbers or dates (RC-3). The verdict text and the CI log only pick the
 key; neither is ever rendered by this section (RC-4).
 
-`Vars.Lessons` renders one section after the PR rules block: `Recent red causes in this project — check before
+`Vars.RedCauses` renders one section after the PR rules block: `Recent red causes in this project — check before
 done_pr:` (`nudge-fix`: `— check before you push:`, since red-PR nudges never name `done_pr`), then
 `- <cause> (red <n>x): <rule>` per cause. It is capped at `MaxLessons` (8) lines, `MaxLessonLine` (200) runes per
 rule and `MaxLessonsBytes` (1600) bytes; no lessons, `lessons.max: 0` or an unreadable store render no section

@@ -9,9 +9,9 @@ import (
 	"github.com/polandy/fanin/internal/prompt"
 )
 
-// lessons is the checklist of p's red causes over its lessons window (SCENARIOS RC-2, RC-5). The checklist is advice,
+// redCauses is the checklist of p's red causes over its lessons window (SCENARIOS RC-2, RC-5). The checklist is advice,
 // so an unreadable store or template is logged and gives none.
-func (s *Scheduler) lessons(ctx context.Context, p config.Project) []prompt.Lesson {
+func (s *Scheduler) redCauses(ctx context.Context, p config.Project) []prompt.Lesson {
 	if p.Lessons.Max <= 0 {
 		return nil
 	}
@@ -33,12 +33,12 @@ func (s *Scheduler) lessons(ctx context.Context, p config.Project) []prompt.Less
 	return ls
 }
 
-// taskLessons is the checklist of a PR task's worker prompt; other shapes open no PR and get none.
-func (s *Scheduler) taskLessons(ctx context.Context, p config.Project, task model.Task) []prompt.Lesson {
+// taskRedCauses is the checklist of a PR task's worker prompt; other shapes open no PR and get none.
+func (s *Scheduler) taskRedCauses(ctx context.Context, p config.Project, task model.Task) []prompt.Lesson {
 	if task.Shape != model.ShapePR {
 		return nil
 	}
-	return s.lessons(ctx, p)
+	return s.redCauses(ctx, p)
 }
 
 // lessonsOf is the checklist of the first max lesson causes of ranked (model.CountRedCauses order), each with its
