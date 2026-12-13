@@ -683,3 +683,14 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   no log can be read, `no CI log could be read: <reason>`; it never names a repeated cause by its check alone.
 - Source: owner task fanin-919 (honeycomb PR #814, 2026-12-13). Test: `internal/forge/github/failed_jobs_test.go`,
   `internal/digest/errors_test.go`, `internal/sched/breaker_cause_text_test.go`. Mark: NEW.
+
+**GH-77**
+- Given: a PR task whose CI stays red on the same head after a fix round (GH-32).
+- Then: the owner question names the red step and its first error line (`red step: <job / step>: <line>`). A
+  deterministic red in the PR's own code (every failed step names failing tests in test files, or lint or
+  static-analysis findings in files, inside the task's `allowed_paths`; no scope owns every file) recommends
+  `resume`, and the resumed run carries the failing lines (GH-53). Any other repeated red (a timeout, infra, an
+  unreadable log, a file outside the scope) recommends `retry gate`; `cancel` is never the recommendation of a
+  repeated red on a task with a PR.
+- Source: owner task fanin-876 (honeycomb PR #792, 2026-12-13). Test: `internal/sched/repeat_red_ask_test.go`,
+  `internal/sched/red_failures_test.go`. Mark: CHANGES (GH-53).
