@@ -129,3 +129,9 @@ The hc adapter (`docs/dev/spec/runtime-hc.md`). Fake hc in tests; the integratio
   would kill the workers otherwise.
 - No process found is `warn`. An unreadable cgroup file or a PID that is no number is FAIL naming it, never ok.
 - Source: arch review E42. Test: `internal/doctor/cgroup_test.go`. Mark: NEW.
+
+**HC-25**
+- Given: a `Prompt` or a key whose terminal vanishes after the send: the read of the input box, or `hc keys`,
+  answers `not_found`.
+- Then: the error is `ErrTerminalGone` (with `ErrPromptRefused`) like HC-21, not `ErrNotSubmitted` or `ErrUnreachable`.
+- Source: owner task fanin-921. Test: `internal/runtime/hc/input_test.go`. Mark: NEW.
