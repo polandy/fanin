@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/store"
@@ -30,6 +31,8 @@ const (
 	BaseWatchLockedLog = "sched: base watch skips the read, the project lock is held"
 	// BaseWatchOpenedLog is logged when the watch opened the ci hold of a red base head.
 	BaseWatchOpenedLog = "sched: base watch opened the ci hold of a red base head"
+	// BaseWatchPendingLog is logged when the red head's run has not concluded; the next watch reads its log (GH-61).
+	BaseWatchPendingLog = "sched: base watch: the failed run has not concluded; no ci hold until its log is readable"
 	// BaseWatchUnreadLog is logged when the watch cannot read the base or look for its fix; no hold opens.
 	BaseWatchUnreadLog = "sched: base watch cannot read the base branch; no ci hold"
 )
@@ -99,6 +102,8 @@ func (s *Scheduler) fireBaseWatch(ctx context.Context, p config.Project, t store
 			switch {
 			case err != nil:
 				s.failWith(ctx, log, fmt.Errorf("sched: base watch of %s: %w", p.Name, err))
+			case errors.Is(readErr, forge.ErrRunPending):
+				log.InfoContext(ctx, BaseWatchPendingLog, "err", readErr)
 			case readErr != nil:
 				s.baseUnreadable(ctx, p, readErr)
 			default:
