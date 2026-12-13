@@ -101,3 +101,17 @@ func (s *Scheduler) launchHandedOver(ctx context.Context, p config.Project, task
 	}
 	s.launch(ctx, p, task, next, spec)
 }
+
+// mergeFacts is what the branch's last merge commit dropped or left conflicted; a branch work that cannot inspect
+// merges, or an unreadable merge, is a line saying so, never a clean answer.
+func (s *Scheduler) mergeFacts(ctx context.Context, p config.Project, tree string) string {
+	mi, ok := s.d.Branches.(MergeInspector)
+	if !ok {
+		return ""
+	}
+	out, err := mi.MergeFacts(ctx, p, tree)
+	if err != nil {
+		return fmt.Sprintf(unreadFact, err)
+	}
+	return out
+}

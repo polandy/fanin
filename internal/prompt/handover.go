@@ -51,6 +51,8 @@ type Handover struct {
 	// Failures is the digest of the PR's failed CI log: failing tests and their assertion lines; "" leaves the
 	// section out.
 	Failures string
+	// Merge names what the branch's last merge commit dropped or left conflicted; "" leaves the section out.
+	Merge string
 }
 
 // Markdown renders the handover in the fixed format of docs/dev/spec/handover.md.
@@ -77,6 +79,9 @@ func (h Handover) Markdown() string {
 	}
 	if f := strings.TrimRight(h.Failures, "\n"); strings.TrimSpace(f) != "" {
 		fmt.Fprintf(&b, "### Failed CI log\n\n%s\n", block(f))
+	}
+	if m := strings.TrimRight(h.Merge, "\n"); strings.TrimSpace(m) != "" {
+		fmt.Fprintf(&b, "### Last merge commit\n\n%s\n", block(m))
 	}
 	fmt.Fprintf(&b, "### Review findings\n\n%s\n\n", review)
 	fmt.Fprintf(&b, "### Last failing step\n\n%s\n\n", or(h.FailedStep, NoFailedStep))
