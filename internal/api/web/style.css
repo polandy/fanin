@@ -167,6 +167,10 @@ main:has(> .insight) { padding-top: 0; }
 .pill { display: inline-flex; padding: 0 7px; border-radius: 999px; font-size: var(--fs-meta); font-weight: 600; line-height: 18px;
   color: var(--sc); background: var(--sb); }
 .tid { font-family: ui-monospace, monospace; font-size: var(--fs-meta); color: var(--muted); }
+.prchip { flex: none; white-space: nowrap; }
+a.prchip { color: var(--accent); text-decoration: none; }
+a.prchip:hover { text-decoration: underline; }
+.pr-state { font-size: var(--fs-meta); }
 .node .ring { position: absolute; right: -6px; top: -6px; width: 18px; height: 18px; border-radius: 50%; display: grid;
   place-items: center; font-size: var(--fs-meta); font-weight: 800; color: #fff; background: var(--s-failed); }
 .node.fold { text-align: center; color: var(--s-done); min-height: var(--target); }

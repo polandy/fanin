@@ -168,7 +168,7 @@ func (s *Scheduler) baseCI(ctx context.Context, j mergeJob, fixFor string) (end 
 			return mergeEnd{err: err}, true, false
 		}
 	case !held && verdict == ciRed && !headOnly:
-		lookErr, err := s.openCIHold(ctx, j.p, s.logFor(j.p.Name, j.run.TaskID, j.run.ID), head.SHA, red)
+		lookErr, err := s.openCIHold(ctx, j.p, s.logFor(j.p.Name, j.run.TaskID, j.run.ID), head, red)
 		if err != nil {
 			return mergeEnd{err: err}, true, false
 		}

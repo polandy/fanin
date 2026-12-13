@@ -6,6 +6,7 @@ import { verifyBlock, verifyRead } from './verifytask.js';
 import { API, RETRY_MS, defaultView, el, needSignIn, newestQuestion, snap, snapIndex, streamStatus, taskLink } from './app.js';
 import { captureState, restoreState } from './shell.js';
 import { editHistory, editPanel } from './taskedit.js';
+import { fixOrigin, prChip, prState } from './prchip.js';
 import { linkSegments, refHref, shortSha } from './forgelinks.js';
 import { closeLive, liveButton, liveRefresh, liveTaskId } from './live.js';
 // The task page (docs/dev/spec/ui.md "Task page"): one task from GET /api/v1/tasks/{id}, open or done. On a phone a row
@@ -203,11 +204,13 @@ function tpBody(d, ev, vf) {
   const t = open || d.task;
   return [el('a', { class: 'tp-back', href: '#' + defaultView(), onclick: tpBack }, '← Back'),
     el('section', { class: 'card tp-head' },
-      el('div', { class: 'row' }, tpPill(t, !!open), el('strong', {}, t.project), el('span', { class: 'tid' }, t.id + (t.revision ? TP_SEP + 'rev ' + t.revision : ''))),
+      el('div', { class: 'row' }, tpPill(t, !!open), el('strong', {}, t.project), el('span', { class: 'tid' }, t.id + (t.revision ? TP_SEP + 'rev ' + t.revision : '')),
+        prChip(t.pr_url || !d.task.pr_url ? t : { ...t, pr_url: d.task.pr_url }), t.pr ? el('span', { class: 'pr-state muted' }, prState(t)) : null),
       el('h2', { class: 'tp-title', tabindex: '-1' }, d.task.title || t.id),
       el('p', { class: 'tp-meta muted' }, ...tpJoin([t.shape, t.model, tpBranchLink(d.task, t.branch), t.pr ? tpPRLink(d.task, t.pr) : null, tpHeadLink(d.task),
       d.task.result_url ? el('a', { href: d.task.result_url, target: '_blank', rel: 'noopener' }, 'Result') : null,
-      ...(d.task.attachments || []).map((a) => el('a', { href: a.url, target: '_blank', rel: 'noopener' }, a.name))]))),
+      ...(d.task.attachments || []).map((a) => el('a', { href: a.url, target: '_blank', rel: 'noopener' }, a.name))])),
+      fixOrigin(d.task)),
     open ? pipeStages(t, verifyStageState(ev)) : null,
     tpNow(d, open),
     tpIntakeWarnings(d.task),
