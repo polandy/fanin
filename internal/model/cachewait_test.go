@@ -1,0 +1,115 @@
+package model
+
+import (
+	"math"
+	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
+)
+
+func waitInput(extra ...Event) Input {
+	evs := []Event{started(0, run1), state(1, TaskQueued, TaskRunning)}
+	evs = append(evs, extra...)
+	return Input{Task: tid, Events: evs, Runs: []RunInfo{{ID: run1}},
+		Ledger: []LedgerRow{{RunID: run1, Phase: PhaseImplementation, Model: modelBig, Calls: 10,
+			Count: TokenCount{CacheCreation: 100_000, CacheRead: 900_000}}}}
+}
+
+func bigPrices() CostTable {
+	return CostTable{Prices: []ListPrice{{Model: modelBig, From: base.Add(-24 * time.Hour), CacheWrite: 10, CacheRead: 1}}}
+}
+
+// TestCacheLossesTTLSF45: see SCENARIOS SF-45. A wait longer than the TTL loses the cache, one at or below it keeps it.
+func TestCacheLossesTTLSF45(t *testing.T) {
+	ask, answer := func(min int) Event { return question(min, EventQuestionAsked, string(QuestionReal)) },
+		func(min int) Event { return question(min, EventQuestionAnswered, string(QuestionReal)) }
+	tests := []struct {
+		name      string
+		ttl       time.Duration
+		waitMin   int
+		wantWaits int
+		wantLost  int
+	}{
+		{"shorter than five minutes", 5 * time.Minute, 4, 1, 0},
+		{"exactly the TTL", 5 * time.Minute, 5, 1, 0},
+		{"longer than five minutes", 5 * time.Minute, 6, 1, 1},
+		{"thirty minutes against one hour", time.Hour, 30, 1, 0},
+		{"ninety minutes against one hour", time.Hour, 90, 1, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in := waitInput(ask(10), answer(10+tt.waitMin))
+			got := CacheLosses(in, tt.ttl, bigPrices())
+			if len(got) != 1 {
+				t.Fatalf("CacheLosses = %+v; want one run row", got)
+			}
+			if got[0].Waits != tt.wantWaits || got[0].Lost != tt.wantLost {
+				t.Errorf("waits/lost = %d/%d; want %d/%d", got[0].Waits, got[0].Lost, tt.wantWaits, tt.wantLost)
+			}
+			if tt.wantLost == 0 && (got[0].USD == nil || *got[0].USD != 0) {
+				t.Errorf("USD = %v; want 0 when nothing was lost", got[0].USD)
+			}
+		})
+	}
+}
+
+// TestCacheLossesKindsSF45: see SCENARIOS SF-45. Owner questions, gating stretches and requeue gaps all count as idle
+// waits; an artefact question does not.
+func TestCacheLossesKindsSF45(t *testing.T) {
+	in := waitInput(
+		question(10, EventQuestionAsked, string(QuestionReal)), question(20, EventQuestionAnswered, string(QuestionReal)),
+		question(21, EventQuestionAsked, string(QuestionArtefact)), question(40, EventQuestionAnswered, string(QuestionArtefact)),
+		state(50, TaskRunning, TaskGating), state(58, TaskGating, TaskRunning),
+		state(60, TaskRunning, TaskQueued), state(61, TaskQueued, TaskRunning))
+	got := CacheLosses(in, 5*time.Minute, bigPrices())
+	if len(got) != 1 {
+		t.Fatalf("CacheLosses = %+v; want one run row", got)
+	}
+	want := []CacheWaitKind{WaitOwner, WaitCI}
+	if diff := cmp.Diff(want, got[0].LostKinds); diff != "" {
+		t.Errorf("lost kinds mismatch (-want +got):\n%s", diff)
+	}
+	if got[0].Waits != 3 || got[0].WaitSeconds != (10+8+1)*60 {
+		t.Errorf("waits/seconds = %d/%d; want 3/%d", got[0].Waits, got[0].WaitSeconds, 19*60)
+	}
+}
+
+// TestCacheLossesPriceSF45: see SCENARIOS SF-45. The estimate is the run's mean context per call, times the cache
+// write price minus the cache read price of its model, per lost wait.
+func TestCacheLossesPriceSF45(t *testing.T) {
+	tests := []struct {
+		name   string
+		prices CostTable
+		want   *float64
+	}{
+		{"model price", bigPrices(), usd(2 * 100_000 * 9 / 1e6)},
+		{"other model price", CostTable{Prices: []ListPrice{{Model: modelBig, From: base.Add(-time.Hour), CacheWrite: 3.75, CacheRead: 0.3}}},
+			usd(2 * 100_000 * 3.45 / 1e6)},
+		{"no price", CostTable{}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in := waitInput(question(10, EventQuestionAsked, string(QuestionReal)),
+				question(20, EventQuestionAnswered, string(QuestionReal)),
+				question(30, EventQuestionAsked, string(QuestionReal)), question(45, EventQuestionAnswered, string(QuestionReal)))
+			got := CacheLosses(in, 5*time.Minute, tt.prices)
+			if len(got) != 1 || got[0].Lost != 2 {
+				t.Fatalf("CacheLosses = %+v; want one row with two lost waits", got)
+			}
+			switch {
+			case tt.want == nil && got[0].USD != nil:
+				t.Errorf("USD = %v; want nil without a price", *got[0].USD)
+			case tt.want != nil && (got[0].USD == nil || math.Abs(*got[0].USD-*tt.want) > 1e-9):
+				t.Errorf("USD = %v; want %v", got[0].USD, *tt.want)
+			}
+		})
+	}
+}
+
+// TestCacheLossesNoLossSF45: see SCENARIOS SF-45. A run without any wait has no row.
+func TestCacheLossesNoLossSF45(t *testing.T) {
+	if got := CacheLosses(waitInput(), 5*time.Minute, bigPrices()); len(got) != 0 {
+		t.Errorf("CacheLosses = %+v; want none without a wait", got)
+	}
+}
