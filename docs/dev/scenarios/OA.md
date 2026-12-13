@@ -542,3 +542,9 @@ These scenarios cover how owner answers reach workers and what the owner session
   text recommends too (CH-40), so the recommended index and the note agree.
 - Source: owner task fanin-847 (honeycomb-340: the note said "Recommended: unpark it" while `recommended` pointed at
   `cancel`). Test: `internal/owner/stuck_test.go` (`TestStuckFixLaneRecommendation`). Mark: CHANGES (new).
+
+**OA-60**
+- Given: a `stuck` question for a failed, paused or needs_owner task whose cause no retry helps (`Retryable` false)
+  and that has an open PR (the task's `pr` or the last run's reported PR) or dependents.
+- Then: the question recommends `resume`, never `cancel`. A task with neither still recommends `cancel` (OA-54).
+- Source: owner task fanin-921. Test: `internal/owner/stuck_test.go` (`TestStuckOpenPRRecommendation`). Mark: NEW.

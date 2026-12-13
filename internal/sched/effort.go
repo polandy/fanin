@@ -26,6 +26,8 @@ const (
 type nudgePlan struct {
 	// effort is the level sent as an effort command before the nudge; empty sends none.
 	effort string
+	// goneHandover hands the run over with the nudge text when the worker's terminal no longer exists.
+	goneHandover bool
 }
 
 // newPlan applies opts to an empty plan.
@@ -61,6 +63,9 @@ func (o nudgePlan) send(ctx context.Context, rt runtime.WorkerRuntime, log *slog
 
 // nudgeOpt changes a nudge.
 type nudgeOpt func(*nudgePlan)
+
+// withGoneHandover continues a task whose terminal is gone in a fresh run that starts with the nudge text.
+func withGoneHandover() nudgeOpt { return func(o *nudgePlan) { o.goneHandover = true } }
 
 // withEffort sends the effort command for level before the nudge and records the step.
 func withEffort(level string) nudgeOpt { return func(o *nudgePlan) { o.effort = level } }
