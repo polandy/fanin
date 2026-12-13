@@ -1,0 +1,42 @@
+package sched
+
+import (
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
+)
+
+// TestSettingsCacheTTLSF46: see SCENARIOS SF-46. A project whose worker kind asks for a 1h cache gets the 1h cache
+// switch in the run's settings env; a 5m kind and an unknown kind get none.
+func TestSettingsCacheTTLSF46(t *testing.T) {
+	kinds := map[string]config.WorkerKind{"long": {CacheTTL: "1h"}, "short": {CacheTTL: "5m"}, "unset": {}}
+	tests := []struct {
+		kind string
+		want map[string]string
+	}{
+		{"long", map[string]string{EnvPromptCache1H: "1"}},
+		{"short", nil},
+		{"unset", nil},
+		{"missing", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.kind, func(t *testing.T) {
+			run := model.Run{ID: "d1-run-1", Token: testToken}
+			paths, err := Files{Dir: t.TempDir(), DaemonURL: testDaemonURL, Kinds: kinds}.Prepare(t.Context(),
+				config.Project{WorkerKind: tt.kind}, run)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got struct {
+				Env map[string]string `json:"env"`
+			}
+			readJSONFile(t, paths.Settings, &got)
+			if diff := cmp.Diff(tt.want, got.Env); diff != "" {
+				t.Errorf("settings env (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
