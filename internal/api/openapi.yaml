@@ -3259,6 +3259,20 @@ components:
           type: string
         run:
           type: string
+    FixOrigin:
+      type: object
+      description: >-
+        FixOrigin is the merge that turned a base branch red, as its fix task records it (SCENARIOS UI-30).
+      required: [detail]
+      properties:
+        pr:
+          type: integer
+        pr_url:
+          type: string
+        head:
+          type: string
+        detail:
+          type: string
     ModelLimit:
       type: object
       description: >-
@@ -4246,6 +4260,9 @@ components:
         pr_url:
           type: string
           description: 'PRURL links the verdict''s PR on its forge; empty when the forge has no base URL.'
+        fix_origin:
+          $ref: '#/components/schemas/FixOrigin'
+          description: 'FixOrigin is set by the task read on a fix task of a red base branch (SCENARIOS UI-30).'
         forge_links:
           $ref: '#/components/schemas/ForgeLinks'
           description: 'ForgeLinks are the URL bases of the project''s forge for this task''s PR, commits, branch and CI runs; set only by the task read and only when the forge has a URL (SCENARIOS UI-29).'

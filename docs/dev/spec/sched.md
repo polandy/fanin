@@ -634,6 +634,10 @@ usage labelled `triage`. While it runs, a red of the task waits for it; a run is
 | `capability` | Today's path (diagnosis run, breaker, fix nudge or `fix_budget` rollover). A handover of the run carries `Triage (capability): <diagnosis>` as an open item, and its reason starts with `triage capability: `. The breaker then compares the red with the one before the triaged head, as without the triage. |
 | `failed` | A failed or timed-out run, junk, an unknown class or a lease an earlier fanind left: today's path, unchanged. Never a pass. |
 
+A new fix task of a red base branch gets a `fix_origin` event (UI-30): the `head` attr is the red commit, the `pr` attr the
+PR number its headline ends with (`BranchHead.Title`, GitHub only), and the detail `fixes red <base> after #<pr>`, or
+`fixes red <base> at <short sha>` without a PR number.
+
 Each outcome appends a `triaged` event of the run with the class in `triage_class`, the red head in `head` and the
 diagnosis as detail; the snapshot's and task read's `task.triage` is the latest class.
 
