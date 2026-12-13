@@ -105,9 +105,10 @@ func TestDescriptionBlockerRestart(t *testing.T) {
 
 // see SCENARIOS OC-30
 func TestDescriptionSeenCleared(t *testing.T) {
-	t.Run("OC-30_a_review_without_blockers_clears_the_stored_description", func(t *testing.T) {
+	t.Run("OC-30_a_ready_review_clears_the_stored_description", func(t *testing.T) {
 		r, rv := blockerRig(t, []model.Blocker{openBlocker("D1", model.BlockerDescription)}, nil)
 		rv.desc = review.Fingerprint(forge.PR{Title: titleBefore})
+		rv.readyFrom = 2
 		live := &livePR{title: titleBefore}
 		r.prs = live
 		r.start()
@@ -148,4 +149,39 @@ func TestDescriptionChangedUnreadable(t *testing.T) {
 			t.Error("OC-30: the seen description was dropped on a read error, want it kept for the next try")
 		}
 	})
+}
+
+// see SCENARIOS OC-30
+func TestDescriptionEditAfterNotReady(t *testing.T) {
+	mixed := []model.Blocker{openBlocker("M1", model.BlockerMustFix)}
+	for name, rounds := range map[string][][]model.Blocker{
+		"a_mixed_blocker": {mixed, mixed},
+		"no_blockers":     {nil, nil},
+	} {
+		t.Run("OC-30_"+name+"_a_body_edit_on_the_same_head_reviews_again", func(t *testing.T) {
+			r, rv := blockerRig(t, rounds...)
+			rv.desc = review.Fingerprint(forge.PR{Title: titleBefore})
+			live := &livePR{title: titleBefore}
+			r.prs = live
+			r.start()
+			run := r.startPR("a1", "")
+			r.blockerRound(run, 1)
+			live.set(titleAfter)
+			r.report(run, donePR)
+			r.until(func() bool { return len(rv.reviewed()) == 2 })
+		})
+		t.Run("OC-30_"+name+"_no_body_edit_reviews_once", func(t *testing.T) {
+			r, rv := blockerRig(t, rounds...)
+			rv.desc = review.Fingerprint(forge.PR{Title: titleBefore})
+			r.prs = &livePR{title: titleBefore}
+			r.start()
+			run := r.startPR("a1", "")
+			r.blockerRound(run, 1)
+			r.report(run, donePR)
+			r.quiet()
+			if got := len(rv.reviewed()); got != 1 {
+				t.Errorf("OC-30: reviews = %d, want 1: the description did not change", got)
+			}
+		})
+	}
 }
