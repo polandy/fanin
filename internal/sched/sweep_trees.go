@@ -82,6 +82,7 @@ func (s *Scheduler) isTreeOf(p config.Project, name string) bool {
 }
 
 // sweepKept reports a directory the sweep cannot remove as one resource_kept event per distinct failure.
+// It remembers the last failure per directory in sweepErr.
 func (s *Scheduler) sweepKept(ctx context.Context, p config.Project, task model.TaskID, dir string, cause error) {
 	log := s.d.Log.With("project", p.Name, "task_id", string(task))
 	log.WarnContext(ctx, "sched: reaper kept a worktree directory", "dir", dir, "err", cause)
