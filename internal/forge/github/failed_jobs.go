@@ -14,11 +14,16 @@ import (
 // JobsPage is the most jobs of one run failedJobsLog reads.
 const JobsPage = 100
 
+// allowEscapes lets gh api print a job log with its colour codes; without it gh refuses the log.
+const allowEscapes = "--allow-escape-sequences"
+
 // byteOrderMark opens the log the jobs endpoint serves.
 const byteOrderMark = "\ufeff"
 
-// failedJobConclusions are the job and step conclusions whose log a fix round needs.
-var failedJobConclusions = []string{conclFailure, "timed_out"}
+// failedConclusion reports whether a job or step conclusion is one whose log a fix round needs.
+func failedConclusion(c string) bool {
+	return conclusionStates[strings.ToUpper(c)] == forge.CheckFailure
+}
 
 type jobStepJSON struct {
 	Name        string    `json:"name"`
@@ -50,19 +55,19 @@ func (c *Client) failedJobsLog(ctx context.Context, repo string, id int64) (stri
 	}
 	var b strings.Builder
 	for _, j := range raw.Jobs {
-		if j.Status != statusDone || !slices.Contains(failedJobConclusions, j.Conclusion) {
+		if j.Status != statusDone || !failedConclusion(j.Conclusion) {
 			continue
 		}
 		if j.ID <= 0 {
 			return "", fmt.Errorf("%w: gh api jobs of run %d in %s: job id %d", forge.ErrUnreadable, id, repo, j.ID)
 		}
-		text, err := c.gh(ctx, nil, "api", fmt.Sprintf("repos/%s/actions/jobs/%d/logs", repo, j.ID))
+		text, err := c.gh(ctx, nil, "api", allowEscapes, fmt.Sprintf("repos/%s/actions/jobs/%d/logs", repo, j.ID))
 		if err != nil {
 			return "", fmt.Errorf("forge: the log of job %d (%s) of run %d in %s: %w", j.ID, j.Name, id, repo, err)
 		}
 		step, from, to := "", time.Time{}, time.Time{}
 		if i := slices.IndexFunc(j.Steps, func(s jobStepJSON) bool {
-			return slices.Contains(failedJobConclusions, s.Conclusion)
+			return failedConclusion(s.Conclusion)
 		}); i >= 0 {
 			s := j.Steps[i]
 			step, from, to = s.Name, s.StartedAt.Truncate(time.Second), s.CompletedAt.Truncate(time.Second).Add(time.Second)

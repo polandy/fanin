@@ -16,7 +16,7 @@ var (
 	pendingListArgv = []string{"gh", verbRun, verbList, flagRepo, repo, flagCommit, headSHA, flagLimit, "20", flagJSON,
 		"databaseId,conclusion"}
 	jobsArgv   = []string{"gh", api, "repos/acme/widget/actions/runs/3/jobs?per_page=100"}
-	jobLogArgv = []string{"gh", api, "repos/acme/widget/actions/jobs/77/logs"}
+	jobLogArgv = []string{"gh", api, "--allow-escape-sequences", "repos/acme/widget/actions/jobs/77/logs"}
 )
 
 // pendingRuns is a run still in progress next to a successful one.
