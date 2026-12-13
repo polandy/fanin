@@ -259,12 +259,12 @@ type Scheduler struct {
 	// autoRefused marks a question fanin must not answer on its own; it is not offered again (OA-25).
 	autoRefused map[string]bool
 	done        chan func(context.Context)
-	// gateSince is when each task's current gate episode began; driverless counts the tasks the running
-	// reconciliation pass found without a driver.
+	// gateSince is when each task's gate episode began; driverless counts the tasks the pass found driverless.
 	gateSince  map[model.TaskID]time.Time
 	driverless int
 	// reapScans counts the open resources the reaper looked at, for tests (SCENARIOS SW-7).
 	reapScans int
+	sweepErr  map[string]string
 	// reapCursor is the id of the last failed resource the reaper tried again (SCENARIOS SW-8).
 	reapCursor int64
 	// stalled marks each project raised as stalled until it recovers; stallWake is when the next one may be due.

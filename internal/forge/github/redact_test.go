@@ -28,6 +28,7 @@ func TestTokenNeverLeaks(t *testing.T) {
 			r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
 		}
 		r.Expect(mergeArgv, leak)
+		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
 		_, err := drive(clk, runMerge(context.Background(), t, c))
 		if !errors.Is(err, forge.ErrNetwork) {
 			t.Fatalf("err = %v, want ErrNetwork", err)

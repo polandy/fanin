@@ -123,7 +123,7 @@ func (c *Client) gh(ctx context.Context, stdin []byte, args ...string) ([]byte, 
 		return nil, forge.RedactError(fmt.Errorf("forge: %s: %w", op, err))
 	}
 	// The ExitError is not wrapped: its argv and stderr would reach callers unredacted.
-	tail := c.token.Scrub(exit.StderrTail)
+	tail := forge.BoundText(c.token.Scrub(exit.StderrTail))
 	switch {
 	case containsAny(tail, rateLimitMarkers):
 		until := c.clock.Now().Add(rateLimitWait(tail, c.clock.Now()))
