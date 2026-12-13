@@ -265,7 +265,8 @@ const FailLogMax = 256 << 10
 // FailLogs reads the log of the failed CI steps of a commit.
 type FailLogs interface {
 	// FailedLog returns at most max bytes from the end of the failed steps' log of the newest failed run on sha,
-	// redacted; ErrRunPending when a run on sha has not concluded and none failed, ErrNotFound when no run failed.
+	// else of the failed jobs of a run still in progress, redacted; ErrRunPending when a run on sha has not
+	// concluded and no job failed, ErrNotFound when no run failed.
 	FailedLog(ctx context.Context, repo, sha string, max int) (string, error)
 }
 
