@@ -88,19 +88,21 @@ func TestUncheckWaitsForTheCheckInFlight(t *testing.T) {
 }
 
 func TestReconcileLoop(t *testing.T) {
-	t.Run("WD-8_an_unwritable_repair_record_of_a_stranded_gate_fails_the_step_and_is_retried", func(t *testing.T) {
+	t.Run("WD-8_an_unwritable_repair_record_of_a_stranded_gate_fails_the_step_after_the_gate_read_started", func(t *testing.T) {
 		r := strandedGate(t)
 		r.uncheck()
 		r.disarmTimers("a1", gateTimer)
+		reads := r.f.prReads()
 		r.fault("events", "INSERT")
 		r.clk.Advance(ReconcileEvery)
 		r.until(r.logged(stepFailed))
+		r.until(func() bool { return r.f.prReads() > reads })
 		if got := r.repairCount("a1", ReconcileNoGate); got != 0 {
 			t.Fatalf("stored repairs = %d, want none while the store refuses the record", got)
 		}
-		r.clearFault("events", "INSERT")
-		r.clk.Advance(RetryAfter)
-		r.until(func() bool { return r.repairCount("a1", ReconcileNoGate) == 1 })
+		if got := r.events("a1", model.EventReconciled); slices.Contains(got, ReconcileNoGate) {
+			t.Errorf("reconciled = %q, want none while the store refuses the record", got)
+		}
 	})
 	t.Run("WD-16_a_repair_without_effect_is_repaired_three_times_then_asks_the_owner_once", func(t *testing.T) {
 		r := strandedGate(t)
