@@ -190,6 +190,8 @@ type harness struct {
 	// onViolation, when set, takes each violation instead of failing the test; onStuck takes until's give-up.
 	onViolation func(string)
 	onStuck     func(string)
+	// beforeCheck, when set, runs on the loop goroutine as a progress check begins.
+	beforeCheck func()
 	// maxSteps bounds the loop steps of one until; zero is untilSteps, negative gives up before the first.
 	maxSteps int
 	// waits counts the loop's waits, each after its progress check.
