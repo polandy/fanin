@@ -24,12 +24,12 @@ import (
 const (
 	crashSeedCount = 4
 	crashSteps     = 40
-	// Under -race, which slows the driver tenfold, one seed replays every crashRaceStride-th write of fewer steps;
-	// the coverage run without -race replays them all.
-	crashRaceSeeds  = 1
-	crashRaceSteps  = 12
-	crashRaceStride = 4
-	crashAll        = "all"
+	// Under -race, which slows the driver tenfold, one seed of fewer steps replays part 0 of crashParts; the coverage
+	// run replays part 0 of every seed, and make test-crash replays each part in its own go test.
+	crashRaceSeeds = 1
+	crashRaceSteps = 12
+	crashParts     = 4
+	crashAll       = "all"
 )
 
 // The extra invariants a crash or fault replay checks after its last restart.
@@ -42,6 +42,8 @@ const (
 var (
 	crashFlag  = flag.String("sched.crash", "", "all: TestCrashOrder replays every seed of TestRandomOrder, not only the first 4")
 	crashIndex = flag.Int("sched.write", 0, "replay only this write index of TestCrashOrder; 0 replays every index")
+	crashPart  = flag.String("sched.part", "", fmt.Sprintf("k/n: TestCrashOrder replays the write indexes i with "+
+		"(i-1)%%n == k; unset is 0/%d under -race or cover and every index otherwise", crashParts))
 )
 
 // knownCrashFailing are replays (seed/mode/write) that still break an invariant, each with why; it only shrinks.
@@ -307,15 +309,39 @@ func crashSeeds(t *testing.T) []uint64 {
 	return orderSeeds()[:crashSeedCount]
 }
 
-// replayed reports whether TestCrashOrder replays write index n.
-func replayed(n int) bool {
-	switch {
-	case *crashIndex > 0:
-		return n == *crashIndex
-	case raceDetector && *crashFlag == "":
-		return n%crashRaceStride == 1
+// crashPartition is the part k of n write indexes TestCrashOrder replays.
+func crashPartition(t *testing.T) (k, n int) {
+	t.Helper()
+	if *crashPart == "" {
+		if (raceDetector || testing.CoverMode() != "") && *crashFlag == "" {
+			return 0, crashParts
+		}
+		return 0, 1
 	}
-	return true
+	k, n, err := parsePart(*crashPart)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k, n
+}
+
+// parsePart reads the k/n of -sched.part.
+func parsePart(s string) (k, n int, err error) {
+	ks, ns, ok := strings.Cut(s, "/")
+	k, kerr := strconv.Atoi(ks)
+	n, nerr := strconv.Atoi(ns)
+	if !ok || kerr != nil || nerr != nil || n < 1 || k < 0 || k >= n {
+		return 0, 0, fmt.Errorf("%w: -sched.part=%q; give k/n with 0 <= k < n, e.g. 0/%d", errBadPart, s, crashParts)
+	}
+	return k, n, nil
+}
+
+// replayed reports whether TestCrashOrder replays write index n in part k of parts.
+func replayed(n, k, parts int) bool {
+	if *crashIndex > 0 {
+		return n == *crashIndex
+	}
+	return (n-1)%parts == k
 }
 
 // crashLength is the number of steps each TestCrashOrder replay drives.
@@ -340,9 +366,13 @@ var replayModes = []struct {
 
 var errInjectedWrite = errors.New("injected write fault")
 
+var errBadPart = errors.New("bad crash replay part")
+
 // see SCENARIOS RP-12
 func TestCrashOrder(t *testing.T) {
+	parallel(t)
 	steps := crashLength()
+	part, parts := crashPartition(t)
 	for _, seed := range crashSeeds(t) {
 		t.Run(fmt.Sprintf("RP-12_seed_%d", seed), func(t *testing.T) {
 			rec := runFaulted(t, seed, steps, nil)
@@ -351,7 +381,7 @@ func TestCrashOrder(t *testing.T) {
 			}
 			writes := rec.faults.writes()
 			for n := 1; n <= len(writes); n++ {
-				if !replayed(n) {
+				if !replayed(n, part, parts) {
 					continue
 				}
 				for _, mode := range replayModes {
