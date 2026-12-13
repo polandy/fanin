@@ -23,6 +23,8 @@ const PLACE_BEFORE = 'before';
 const PLACE_AFTER = 'after';
 const SEARCH_ID = 'qv-search';
 const FILTER_KEYS = ['project', 'state', 'priority'];
+const CODE_STALE = 'stale';
+const STALE_UNDO = 'Not undone: the queue changed since this move (a task started, was added or moved). Check the new order and move again.';
 
 // cache is the last read of GET /api/v1/queue and the snapshot it was read for; a new snapshot reads again.
 let cache = { snap: undefined, loading: false, data: null, error: null };
@@ -126,51 +128,53 @@ async function reloadNow() {
   }
 }
 
-// change sends one command for a ready task, then shows its effect and an Undo; a refusal leaves the row where it is.
+// change sends a command for a ready task as a queue batch (docs/dev/spec/api.md, SCENARIOS OA-60), then shows its
+// effect and an Undo with the inverse batch the API answered; a refusal leaves the row where it is.
 async function change(e, project, cmd) {
   const ready = readyOf(project);
   const was = e.position;
   const first = document.querySelector('.qv-row[data-id="' + CSS.escape(e.id) + '"]');
   const top = first ? first.getBoundingClientRect().top : null;
   refused = null;
-  const ok = await post('/tasks/' + encodeURIComponent(e.id) + '/' + cmd.path, cmd.body, null, {
-    onFail: (f) => { refused = { id: e.id, text: e.id + ' was not changed: ' + f.msg }; render(); },
+  let undo = null;
+  const ok = await post('/projects/' + encodeURIComponent(project) + '/queue/batch', cmd.batch, null, {
+    onOk: (d) => { undo = d && d.undo && d.undo.ops && d.undo.ops.length ? d.undo : null; },
+    onFail: (f) => { refused = { id: e.id, text: cmd.isUndo && f.code === CODE_STALE ? STALE_UNDO : e.id + ' was not changed: ' + f.msg }; render(); },
   });
   if (!ok) return;
   const read = await reloadNow();
   const now = read ? readyOf(project).find((x) => x.id === e.id) : null;
   const pos = now ? now.position : cmd.preview(ready);
   effect = { id: e.id, text: cmd.text(pos, was) };
-  toast = cmd.undo ? { id: e.id, project, text: effect.text, undo: cmd.undo(ready, e) } : null;
+  toast = !cmd.isUndo && undo ? { id: e.id, project, text: effect.text, undo: undoCmd(e, undo) } : null;
   if (cmd.isUndo) effect = { id: e.id, text: 'Undone: ' + e.id + ' is back at pick #' + pos + '.' };
   if (top !== null) flip = { id: e.id, top };
   reveal = true;
   render();
 }
 
-// moveCmd builds the move command, its position preview, its effect line and its inverse single move.
-function moveCmd(e, body, undo = true) {
+// moveCmd builds a one-op move batch, its position preview and its effect line.
+function moveCmd(e, place, ref) {
   return {
-    path: 'move', body,
-    preview: (ready) => previewMove(ready, e.id, body.place, body.ref),
+    batch: { ops: [{ task: e.id, place, ...(ref ? { ref } : {}) }] },
+    preview: (ready) => previewMove(ready, e.id, place, ref),
     text: (pos, was) => (pos === was ? e.id + ' keeps pick #' + pos + '.' : e.id + ' moved to pick #' + pos + ' (was #' + was + ').'),
-    undo: undo ? (ready, me) => {
-      const next = ready[ready.findIndex((x) => x.id === me.id) + 1];
-      return moveCmd(me, next ? { place: PLACE_BEFORE, ref: next.id } : { place: PLACE_BOTTOM }, false);
-    } : null,
-    isUndo: !undo,
   };
 }
 
-// priorityCmd builds the priority command and its inverse (the old priority).
-function priorityCmd(e, priority, undo = true) {
+// priorityCmd builds a one-op priority batch.
+function priorityCmd(e, priority) {
   return {
-    path: 'priority', body: { priority },
+    batch: { ops: [{ task: e.id, priority }] },
     preview: (ready) => previewPriority(ready, e.id, priority),
     text: (pos, was) => e.id + ' is now ' + priority + ': pick #' + pos + ' (was #' + was + ').',
-    undo: undo ? (ready, me) => priorityCmd(me, me.priority || PRIORITY_NORMAL, false) : null,
-    isUndo: !undo,
   };
+}
+
+// undoCmd sends back the inverse batch the API answered; it carries the queue revision, so the API refuses it once
+// anything else changed the queue.
+function undoCmd(e, batch) {
+  return { batch, isUndo: true, preview: () => e.position, text: () => '' };
 }
 
 // undoLast sends the inverse of the last change.
@@ -204,9 +208,9 @@ function bar(r, project) {
   if (i >= 0) {
     const prev = ready[i - 1];
     const next = ready[i + 1];
-    const topC = moveCmd(r, { place: PLACE_TOP });
-    const upC = prev ? moveCmd(r, { place: PLACE_BEFORE, ref: prev.id }) : null;
-    const downC = next ? moveCmd(r, { place: PLACE_AFTER, ref: next.id }) : null;
+    const topC = moveCmd(r, PLACE_TOP);
+    const upC = prev ? moveCmd(r, PLACE_BEFORE, prev.id) : null;
+    const downC = next ? moveCmd(r, PLACE_AFTER, next.id) : null;
     const other = r.priority === PRIORITY_HIGH ? PRIORITY_NORMAL : PRIORITY_HIGH;
     const prioC = priorityCmd(r, other);
     kids.push(
@@ -215,7 +219,7 @@ function bar(r, project) {
       btn('qa-down', 'Down', downC ? downC.preview(ready) : 0, downC, !downC),
       btn('qa-prio', other === PRIORITY_HIGH ? 'High' : 'Normal', prioC.preview(ready), prioC),
       el('label', { class: 'qv-sel' }, el('span', { class: 'sr-only' }, 'Move ' + r.id + ' before'),
-        el('select', { class: 'qa-before', onchange: (ev) => { if (ev.target.value) change(r, project, moveCmd(r, { place: PLACE_BEFORE, ref: ev.target.value })); } },
+        el('select', { class: 'qa-before', onchange: (ev) => { if (ev.target.value) change(r, project, moveCmd(r, PLACE_BEFORE, ev.target.value)); } },
           el('option', { value: '' }, 'Move before…'),
           ready.filter((x) => x.id !== r.id).map((x) => el('option', { value: x.id }, x.id + ' · #' + x.position)))));
   }
@@ -477,8 +481,8 @@ document.addEventListener('keydown', (ev) => {
     const ready = readyOf(proj());
     const i = ready.findIndex((x) => x.id === e.id);
     const to = ev.altKey && ev.key === 'ArrowUp' ? ready[i - 1] : ev.altKey && ev.key === 'ArrowDown' ? ready[i + 1] : null;
-    if (to) go(() => change(e, proj(), moveCmd(e, { place: ev.key === 'ArrowUp' ? PLACE_BEFORE : PLACE_AFTER, ref: to.id })));
-    else if (!ev.altKey && ev.key === 't' && i > 0) go(() => change(e, proj(), moveCmd(e, { place: PLACE_TOP })));
+    if (to) go(() => change(e, proj(), moveCmd(e, ev.key === 'ArrowUp' ? PLACE_BEFORE : PLACE_AFTER, to.id)));
+    else if (!ev.altKey && ev.key === 't' && i > 0) go(() => change(e, proj(), moveCmd(e, PLACE_TOP)));
     else if (!ev.altKey && ev.key === 'p') go(() => change(e, proj(), priorityCmd(e, e.priority === PRIORITY_HIGH ? PRIORITY_NORMAL : PRIORITY_HIGH)));
   }
 });

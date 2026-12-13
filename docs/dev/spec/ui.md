@@ -178,9 +178,10 @@ empty list.
 Every row but a "behind" head has an **Actions** button (`aria-expanded`); it selects the row (`aria-current`) and opens
 one action bar under it, a second press closes it. A ready row's bar has Top, Up, Down, a priority toggle (High or
 Normal, never `low`), "Move before…" (the other ready tasks of the same project, so another project is never
-offered) and Details; a running, gated or waiting row has Details only. The bar sends the existing commands:
-`POST /tasks/{id}/move` (`top`; `before` the ready task above for Up; `after` the one below for Down; `before` the
-chosen one) and `POST /tasks/{id}/priority`.
+offered) and Details; a running, gated or waiting row has Details only. Every command is a queue batch,
+`POST /projects/{p}/queue/batch` ([api](api.md), SCENARIOS OA-60), of one op: a move (`top`; `before` the ready task
+above for Up; `after` the one below for Down; `before` the chosen one) or a priority. Chain moves (a block of ops,
+step 4 of the [Queue concept](../mockups/queue/concept.md)) use the same call.
 
 - **Preview.** Each button names the pick position it leads to ("Top → #2", "Down · stays #3"; a button with no
   neighbour is disabled), computed from the queue data alone: a task moves inside the ready order but never past the
@@ -188,8 +189,11 @@ chosen one) and `POST /tasks/{id}/priority`.
   one and by rank inside it. After the command the queue is read again; the effect line states the real position.
 - **Effect line and Undo.** Under the row: "q3 moved to pick #2 (was #3)", "q1 keeps pick #2", "q3 is now high: pick
   #2 (was #3)" (`role=status`). A toast (`#qv-toast`, bottom right; above the tab bar on a phone) repeats it with Undo
-  and Dismiss; it stays until used, dismissed or replaced. Undo is the inverse single command: for a move, `before`
-  the task that followed it in the ready order, else `bottom`; for a priority, the old priority. An undo has no Undo.
+  and Dismiss; it stays until used, dismissed or replaced. Undo sends back the inverse batch the API answered (old
+  priorities, each moved task `after` its old predecessor), guarded by the queue revision the change left; the view
+  computes no inverse itself. When anything else changed the project's queue meanwhile (a task started, was added or
+  moved), the API answers 409 `stale` and the row shows "Not undone: the queue changed since this move (a task
+  started, was added or moved). Check the new order and move again."; nothing moves. An undo has no Undo.
 - **Refusal.** A refused command (409 other project, not queued, ...) shows "<id> was not changed: <reason>" under the
   row, which stays where it was; no toast.
 - **Slide.** The moved row slides from its old place to its new one (FLIP, 200 ms, Web Animations, `data-flip` while it
