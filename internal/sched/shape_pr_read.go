@@ -102,9 +102,9 @@ func (s *Scheduler) staleConflict(ctx context.Context, p config.Project, run mod
 	if err != nil {
 		return false, fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
 	}
-	tree, hasTree := WorktreeOf(p, task, run.Hint)
-	if !hasTree {
-		return false, nil
+	tree, hasTree, err := s.treeFor(ctx, p, task, run.Hint)
+	if err != nil || !hasTree {
+		return false, err
 	}
-	return bc.ContainsBase(ctx, p, tree, fresh.HeadBranch)
+	return bc.ContainsBase(ctx, p, tree.Path, fresh.HeadBranch)
 }
