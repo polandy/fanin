@@ -7,6 +7,9 @@ import (
 	"time"
 )
 
+// AttrRedCause is the RedCause of a red gate_verdict (SCENARIOS RC-1).
+const AttrRedCause = "red_cause"
+
 // RedCause is the stable key a red gate verdict is classified into for the worker lessons (SCENARIOS RC-1).
 type RedCause string
 

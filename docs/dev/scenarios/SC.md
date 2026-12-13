@@ -140,3 +140,18 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   (an unreadable diff is an error, never a verdict).
 - Source: owner task fanin-846. Test: `internal/scope/imports_test.go`, `internal/verify/verify_test.go`.
   Mark: CHANGES (C-LOOP).
+
+**SC-19**
+- A `blocked` run with a scope question and further open questions (a worker tool question, a permission prompt)
+  answered in any order: once the last answer sets the task running, a `Widen allowed_paths` answer sends the run
+  back to work with a `run_state` event and `nudge-scope-widened`, and its next `done_pr` is a `result_reported`
+  that gates the PR. A `done_pr` the worker reports between the scope answer and the last answer is kept as
+  `late_result` with its PR and becomes the run's result then, with no nudge. `Leave as is` never sends the run back.
+- Source: owner task fanin-924. Test: `internal/sched/scope_resume_test.go`,
+  `internal/store/late_report_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-20**
+- A running task whose live run is `reported`, with no open question and a `late_result` newer than its report:
+  the reconciliation pass adopts a late `done_pr` (the run back to `working`, the PR as its result, gated) or asks
+  the owner once for any other kind; logged as `reconciled`.
+- Source: owner task fanin-924. Test: `internal/sched/scope_resume_test.go`. Mark: CHANGES (C-LOOP).
