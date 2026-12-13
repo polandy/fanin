@@ -37,3 +37,14 @@ func TestCacheWaitInputsSF47(t *testing.T) {
 		t.Errorf("ledger (-want +got):\n%s", diff)
 	}
 }
+
+// TestCacheWaitInputsUnreadableSF47: see SCENARIOS SF-47. An unreadable store is an error, never an empty answer.
+func TestCacheWaitInputsUnreadableSF47(t *testing.T) {
+	s, _ := newStore(t)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.CacheWaitInputs(context.Background(), t0.Add(-time.Hour), t0.Add(time.Hour)); err == nil {
+		t.Errorf("CacheWaitInputs on a closed store = %v, nil; want an error", got)
+	}
+}

@@ -12,13 +12,13 @@ import (
 // TestSettingsCacheTTLSF46: see SCENARIOS SF-46. A project whose worker kind asks for a 1h cache gets the 1h cache
 // switch in the run's settings env; a 5m kind and an unknown kind get none.
 func TestSettingsCacheTTLSF46(t *testing.T) {
-	kinds := map[string]config.WorkerKind{"long": {CacheTTL: "1h"}, "short": {CacheTTL: "5m"}, "unset": {}}
+	kinds := map[string]config.WorkerKind{"kind1h": {CacheTTL: "1h"}, "kind5m": {CacheTTL: "5m"}, "unset": {}}
 	tests := []struct {
 		kind string
 		want map[string]string
 	}{
-		{"long", map[string]string{EnvPromptCache1H: "1"}},
-		{"short", nil},
+		{"kind1h", map[string]string{EnvPromptCache1H: "1"}},
+		{"kind5m", nil},
 		{"unset", nil},
 		{"missing", nil},
 	}
