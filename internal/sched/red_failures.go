@@ -17,6 +17,8 @@ import (
 const (
 	// DiagnosisFailedNote names a diagnosis run whose first report carried no push and no stated blocker.
 	DiagnosisFailedNote = "the diagnosis run failed: it reported without a push or a stated blocker"
+	// StepLead leads the red step and its first error line of a repeated red's owner detail (SCENARIOS GH-77).
+	StepLead = "red step: "
 	// FailingLead leads the failing tests of a repeated red's owner detail.
 	FailingLead = "failing: "
 	// AssertLead leads the first assertion lines of a repeated red's owner detail.
@@ -46,7 +48,7 @@ func (s *Scheduler) ciDigest(ctx context.Context, p config.Project, run model.Ru
 
 // askRepeatedRed asks the owner about a red that fix rounds did not clear, lead first: a failed diagnosis run is
 // named, an unreadable log names its reason, the failing tests, error lines and first assertion lines ride along,
-// and a test failure inside the task's paths recommends resume instead of cancel; the detail is capped at
+// and a test or lint failure inside the task's paths recommends resume instead of cancel; the detail is capped at
 // model.FieldCap, assertions cut first, and the question is never auto-answered; resume recommends resume whatever
 // the log says, as the breaker's ask does (SCENARIOS GH-33, GH-53, GH-76).
 func (s *Scheduler) askRepeatedRed(ctx context.Context, p config.Project, run model.Run, pr int, lead string,
@@ -67,6 +69,9 @@ func (s *Scheduler) askRepeatedRed(ctx context.Context, p config.Project, run mo
 	if d.Unreadable != "" {
 		parts = append(parts, NoLogLead+d.Unreadable)
 	}
+	if step := redStep(d); step != "" {
+		parts = append(parts, StepLead+step)
+	}
 	tests := d.Tests()
 	if len(tests) > 0 {
 		parts = append(parts, FailingLead+strings.Join(tests[:min(len(tests), ownerTests)], ", "))
@@ -78,7 +83,7 @@ func (s *Scheduler) askRepeatedRed(ctx context.Context, p config.Project, run mo
 		parts = append(parts, AssertLead+strings.Join(lines[:min(len(lines), ownerAsserts)], " | "))
 	}
 	var attrs model.Attrs
-	if resume || ownTestFailure(d, task.AllowedPaths) {
+	if resume || ownCodeFailure(d, task.AllowedPaths) {
 		attrs = model.Attrs{model.AttrResume: model.AttrTrue}
 	}
 	return s.askOwnerAttrs(ctx, p, run, attrs, fixedDetail(model.CapField(strings.Join(parts, "; "))))
@@ -116,15 +121,47 @@ func assertionLines(d digest.Digest) []string {
 	return lines
 }
 
-// ownTestFailure reports whether every failed job of d names failing tests in test files inside paths; no paths
-// holds every file, and a timeout or an unreadable log is never one.
-func ownTestFailure(d digest.Digest, paths []string) bool {
+// redStep names the first failed step of d with its first error line; empty when the log names neither.
+func redStep(d digest.Digest) string {
+	for _, j := range d.Jobs {
+		line := cmp.Or(j.FirstError, firstOf(j.Findings), firstOf(j.Errors))
+		if label := j.Label(); label != "" || line != "" {
+			return strings.TrimSuffix(label+": "+line, ": ")
+		}
+	}
+	return ""
+}
+
+func firstOf(lines []string) string {
+	if len(lines) == 0 {
+		return ""
+	}
+	return lines[0]
+}
+
+// ownCodeFailure reports whether every failed job of d is a deterministic red in the task's own code: failing
+// tests in test files, or lint findings in files, inside paths; no paths holds every file, and a timeout or an
+// unreadable log is never one (SCENARIOS GH-53, GH-77).
+func ownCodeFailure(d digest.Digest, paths []string) bool {
 	if d.Unreadable != "" || len(d.Jobs) == 0 {
 		return false
 	}
 	return !slices.ContainsFunc(d.Jobs, func(j digest.Job) bool {
-		return j.Kind != digest.KindFail || len(j.Tests) == 0 || len(j.Files) == 0 ||
-			slices.ContainsFunc(j.Files, func(f string) bool { return !inPaths(f, paths) })
+		if j.Kind != digest.KindFail {
+			return true
+		}
+		if len(j.Tests) > 0 && len(j.Files) > 0 {
+			return slices.ContainsFunc(j.Files, func(f string) bool { return !inPaths(f, paths) })
+		}
+		return !ownFindings(j.Findings, paths)
+	})
+}
+
+// ownFindings reports whether findings is not empty and every finding names a file inside paths.
+func ownFindings(findings, paths []string) bool {
+	return len(findings) > 0 && !slices.ContainsFunc(findings, func(f string) bool {
+		file, _, _ := strings.Cut(f, ":")
+		return !inPaths(file, paths)
 	})
 }
 
