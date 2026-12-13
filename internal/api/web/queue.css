@@ -36,6 +36,10 @@
 .qv-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; padding: var(--sp-2) 0 var(--sp-2) var(--sp-5); border-top: 1px dashed var(--line); }
 .qv-btn { font-size: var(--fs-meta); min-height: 24px; white-space: nowrap; }
 .qv-acts .qv-sel select { font-size: var(--fs-meta); min-height: 24px; max-width: 100%; }
+.qv-confirm { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; padding: var(--sp-2) 0 var(--sp-2) var(--sp-5); border-top: 1px dashed var(--line); }
+.qv-confirm p { flex: 1 1 100%; margin: 0; font-size: var(--fs-meta); font-weight: 600; }
+.qv-reason { flex: 1 1 14rem; }
+.qv-reason input { width: 100%; font-size: var(--fs-meta); min-height: 24px; }
 .qv-effect, .qv-refused { margin: 0; padding: var(--sp-1) 0 var(--sp-1) var(--sp-5); font-size: var(--fs-meta); }
 .qv-refused { color: var(--warn); }
 .qv-sheet { flex: 0 0 22rem; position: sticky; top: var(--sp-3); max-height: calc(100vh - 2 * var(--sp-3)); overflow: auto;
@@ -69,7 +73,8 @@
   .qv-why { grid-area: why; white-space: normal; }
   .qv-end { grid-area: fold; }
   .qv-fold, .qv-act, .qv-btn, .qv-acts .qv-sel select { min-height: var(--target); }
-  .qv-acts { padding-left: var(--sp-3); }
+  .qv-acts, .qv-confirm { padding-left: var(--sp-3); }
+  .qv-reason input { min-height: var(--target); }
   .qv-acts .qv-sel { flex: 1 1 100%; }
   .qv-acts .qv-sel select { width: 100%; }
   .qv-effect, .qv-refused { padding-left: var(--sp-3); }
