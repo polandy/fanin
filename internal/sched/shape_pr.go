@@ -351,7 +351,7 @@ func (s *Scheduler) nudgeRed(ctx context.Context, p config.Project, run model.Ru
 		return err
 	}
 	run.State = model.RunWorking
-	return s.nudgeWith(ctx, p, run, name, v, failLog, count, opts...)
+	return s.nudgeWith(ctx, p, run, name, v, failLog, count, append(opts, withGoneHandover())...)
 }
 
 // backToWork moves the run to working and its task to running (when it is not) with the loop state and arms the stall and timeout

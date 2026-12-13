@@ -321,6 +321,9 @@ func (h *harness) wantRecommended(q model.OwnerQuestion) int {
 	if h.waitedOn(q.TaskID) {
 		return 0 // OA-54
 	}
+	if h.task(q.TaskID).PR != 0 || h.hasReportedPR(q.TaskID) {
+		return 0 // OA-60
+	}
 	for i, o := range q.Options {
 		if o.Label == owner.StuckCancel {
 			return i
@@ -337,4 +340,15 @@ func (h *harness) waitedOn(id model.TaskID) bool {
 		h.t.Fatal(err)
 	}
 	return slices.ContainsFunc(tasks, func(t model.Task) bool { return !t.State.Terminal() && slices.Contains(t.After, id) })
+}
+
+// hasReportedPR reports whether the last run of task id reported a PR.
+func (h *harness) hasReportedPR(id model.TaskID) bool {
+	h.t.Helper()
+	runs, err := h.st.Runs(h.t.Context(), id)
+	if err != nil || len(runs) == 0 {
+		return false
+	}
+	last := runs[len(runs)-1]
+	return last.Result != nil && last.Result.PR != 0
 }
