@@ -432,6 +432,58 @@ it (config error), and a picked one is refused, so no task shape, label or path 
 `models` is refused as before. The example `config/examples/worker-kinds.yaml` offers Fable under the alias `fable` this
 way; the `roles.*.model` keys refuse it too.
 
+### Quota-aware dispatch
+
+A kind with a `usage` block has its account's usage windows read before each run starts, so a run that would hit the
+5-hour or weekly limit waits for the reset instead of starting:
+
+```yaml
+kinds:
+  claude:
+    runtime: herdr
+    models: [haiku, sonnet, opus]
+    usage:
+      command: [/usr/local/bin/claude-usage]   # prints the reading below
+      five_hour_tokens: 40000000               # billable tokens a full window holds
+      weekly_tokens: 400000000
+      need_tokens: 3000000                     # a run's need until the ledger has 3 finished runs to take the median of
+      warn_pct: 80                             # optional, default 80
+      recheck: 10m                             # optional, default 10m
+```
+
+The command runs on fanind's host, at most once a minute per kind, and prints JSON:
+
+```json
+{"windows": [
+  {"name": "five_hour", "used_pct": 42.5, "resets_at": "2026-12-13T15:00:00Z"},
+  {"name": "weekly", "used_pct": 71, "resets_at": "2026-12-17T08:00:00Z"},
+  {"name": "weekly", "used_pct": 90, "resets_at": "2026-12-17T08:00:00Z", "model": "opus"}
+]}
+```
+
+A `five_hour` and a `weekly` window for all models are required; a window with `model` applies only to models whose
+name contains it. The command may read any source of the account's usage (for Claude, the account's usage endpoint);
+fanind keeps no credential for it. A failed command or any other output is **unknown**: no run starts for
+`recheck`, then the usage is read again. Unknown is never taken as plenty.
+
+A run's need is the median billable tokens of the finished runs of the same project, task shape and model, else
+`need_tokens`. When the unused share of a window (times its size) is below the need, the task stays queued with the
+planned wait `model_quota` and one `model_quota_planned` event that names the window and the reset; nothing fails and
+no run is spent. A window past `warn_pct` appends `model_quota_warning`, counts `fanin_model_quota_warning_total` and
+sends you one note per window. A kind without `usage` is not gated.
+
+A project may name where a run goes instead; nothing outside this list is ever taken:
+
+```yaml
+quota_fallback:
+  - {kind: claude, model: sonnet}
+  - {kind: opencode}
+```
+
+The first candidate whose own reading covers its need starts the run (model rule `quota_fallback`, event
+`model_quota_fallback`); a candidate whose reading is unknown or short is skipped. Without a list, or with no
+candidate that fits, the task waits for the reset.
+
 ## projects/<name>.yaml
 
 ```yaml
@@ -456,6 +508,7 @@ Project-only keys (not allowed under `defaults`):
 | `forge` | name | required | a forge of `forges.yaml` |
 | `max_parallel` | integer ≥ 1 | required | workers that work at once; a task waiting on the owner or in gating, post-merge or merging counts against none, and a CI fix task may run one past it. A red PR that goes back to its worker needs a free slot like any start |
 | `fallback` | kind name | none | kind used when `worker_kind` is unavailable |
+| `quota_fallback` | list of `{kind, model}` | none | where a run goes, in order, when its runway is too short; see [Quota-aware dispatch](#quota-aware-dispatch) |
 | `post_merge_hook` | string | none | command run after a merge, under the project lock |
 | `pre_go_check` | string | none | command whose output goes with a ready PR before the owner's go |
 | `pre_go_check_host` | ssh destination | none | run `pre_go_check` on that host over ssh instead of here, with the branch and the head SHA as arguments; see [Pre-go check](pre-go-check.md#on-another-host). `fanin doctor` row `pre-go-host` checks that it answers |

@@ -397,6 +397,35 @@ runs it stopped carry on by themselves after the reset.
   but a tail with the notice goes back to `running` (`usage limit, held until the reset`), its stuck question
   closes and the run is held until the reset.
 
+## Quota-aware dispatch (QD-1 to QD-9)
+
+The backoff above reacts once a limit is hit; this gate acts before a run starts. It applies to a task whose worker
+kind has a `usage` block; any other kind starts as before (QD-9).
+- **Reading (QD-2).** `Deps.Usage` (`UsageReader`; fanind wires `CommandUsage`, the kind's `usage.command` through
+  `runtime.Runner` with `quota.ReadTimeout`) returns a `quota.Reading`. The read runs off the loop and posts its answer;
+  a reading serves for `quota.ReadEvery` (1 min). A failed command, bad output, a missing `five_hour` or `weekly`
+  window, a `used_pct` outside 0 to 100 or a missing reset is `quota.ErrUsageUnknown`. While a read runs, the task is
+  skipped without an event.
+- **Gate (QD-3 to QD-5).** In `fill`, after the next task is chosen and before the pick, `quotaGate` takes the task's
+  kind and the model `chooseModel` gives without a pick. The need is `Store.NeedTokens` (median billable tokens of the
+  worker phases of the finished runs of project, shape and model, once `quota.MinNeedRuns` exist), else
+  `usage.need_tokens`. `Reading.Short` compares it with each window that applies to the model: runway is
+  `(100 - used_pct)%` of `five_hour_tokens` or `weekly_tokens`; of several short windows the latest reset wins. An
+  unknown reading waits `usage.recheck` from the read. A short or unknown runway is a planned wait in memory
+  (`quotaPlan.waits`): one `model_quota_planned` event (observation) per new reason, the queue wait kind `model_quota`
+  (planned; `fanin why` shows `timer`), no state change, no run, no count. `nextTask` and the fix-lane pickers skip the
+  task until the wait ends; the loop wakes then (`nextQuotaWake`), and the loop-stall watch raises nothing for the
+  project meanwhile.
+- **Fallback (QD-6, QD-7).** A short or unknown runway walks the project's `quota_fallback` in order, skipping the
+  task's own kind and model. The first candidate whose own runway covers its need is taken: `model_quota_fallback`
+  names the move, and `spec` starts the run with that kind and model (rule `RuleQuotaFallback`, stored as the task's
+  model choice). A candidate kind without `usage` is not gated; an unknown or short one is skipped. Without a list
+  nothing else is taken.
+- **Warning (QD-8).** Each window of a reading at or past `usage.warn_pct` appends `model_quota_warning`, counts
+  `fanin_model_quota_warning_total` and sends one owner note (key `quota-warn:<kind>:<window>:<model>`), once per
+  window reset.
+- **Restart.** Readings, waits and warnings are in memory; after a restart the first dispatch reads again.
+
 ## Budgets (C-BUDGET)
 
 Each queued budget check (UI-R09) tests the run's budget against the project's `budgets`. A Claude worker's status line

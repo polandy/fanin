@@ -40,11 +40,12 @@ type quotaHolds struct {
 	owed     map[model.RunID]func(context.Context) error
 	wall     map[model.RunID]time.Duration
 	notified time.Time
+	plan     quotaPlan // the usage readings and planned waits of quota-aware dispatch (SCENARIOS QD-4 to QD-8)
 }
 
 func newQuotaHolds() quotaHolds {
 	return quotaHolds{since: map[model.RunID]time.Time{}, owed: map[model.RunID]func(context.Context) error{},
-		wall: map[model.RunID]time.Duration{}}
+		wall: map[model.RunID]time.Duration{}, plan: newQuotaPlan()}
 }
 
 // orBackoff is b, or a fresh backoff when b is nil.
