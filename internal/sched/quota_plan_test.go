@@ -368,3 +368,23 @@ func TestQuotaPlanFault(t *testing.T) {
 		h.assertHeld("a1")
 	})
 }
+
+func TestQuotaPlanWake(t *testing.T) {
+	t.Run("QD-5_a_planned_wait_that_ended_during_its_step_wakes_the_loop_once", func(t *testing.T) {
+		h, _ := usageHarness(t, usageConfig())
+		h.start()
+		var first, second time.Time
+		var now time.Time
+		h.onLoop(func(context.Context) {
+			now = h.clk.Now()
+			h.s.quota.plan.waits["a1"] = plannedWait{project: projAlpha, until: now.Add(-time.Minute)}
+			first, second = h.s.nextQuotaWake(), h.s.nextQuotaWake()
+		})
+		if !first.Equal(now) {
+			t.Errorf("wake of an ended wait = %v, want now (%v)", first, now)
+		}
+		if !second.IsZero() {
+			t.Errorf("second wake = %v, want none: the wait woke the loop already", second)
+		}
+	})
+}
