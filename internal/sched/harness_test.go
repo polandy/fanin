@@ -291,14 +291,15 @@ func (h *harness) start() {
 		Log: slog.New(slog.NewTextHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})), Waiting: func() {
 			h.inWait.Store(true)
 			changed := h.st.Changed()
-			h.parks.Store(changed == h.lastChanged && h.s.background.Load() == 0)
+			bg := h.s.background.Load()
+			h.parks.Store(changed == h.lastChanged && bg == 0)
 			h.lastChanged = changed
 			h.cursor.Store(h.s.cursor)
 			seq, err := h.st.LastEventSeq(ctx)
 			h.idle.Store(err == nil && seq == h.s.cursor && len(h.s.inflight) == 0)
 			h.held.Store(!h.s.retryAt.IsZero() || len(h.s.errHold) > 0)
 			h.last.Store(&loopState{now: h.clk.Now(), pass: h.s.reconcileAt, retry: h.s.retryAt, held: maps.Clone(h.s.errHold),
-				armed: armed(), cursor: h.s.cursor, seq: seq, inflight: len(h.s.inflight)})
+				armed: armed(), cursor: h.s.cursor, seq: seq, background: bg, inflight: len(h.s.inflight)})
 			h.checkProgress(ctx)
 			h.inWait.Store(false)
 			if h.onWait != nil {
@@ -408,8 +409,13 @@ const untilSteps = 100_000
 type loopState struct {
 	now, pass, retry, armed time.Time
 	held                    map[string]time.Time
-	cursor, seq             int64
+	cursor, seq, background int64
 	inflight                int
+}
+
+// settled says the loop waited with every event read, no lease activity in flight and no background goroutine.
+func (l *loopState) settled() bool {
+	return l != nil && l.seq == l.cursor && l.inflight == 0 && l.background == 0
 }
 
 // parkedLate says the loop waits on a wake armed after now while work of its own was due at now.
@@ -433,9 +439,9 @@ func (l *loopState) String() string {
 	if l == nil {
 		return "no wait yet"
 	}
-	return fmt.Sprintf("now=%s pass_due=%s retry_at=%s held=%v wake_armed=%s cursor=%d last_seq=%d inflight=%d",
+	return fmt.Sprintf("now=%s pass_due=%s retry_at=%s held=%v wake_armed=%s cursor=%d last_seq=%d inflight=%d background=%d",
 		l.now.Format(time.RFC3339), l.pass.Format(time.RFC3339), l.retry.Format(time.RFC3339), l.held,
-		l.armed.Format(time.RFC3339), l.cursor, l.seq, l.inflight)
+		l.armed.Format(time.RFC3339), l.cursor, l.seq, l.inflight, l.background)
 }
 
 // until lets the loop step until cond holds. It fails with the test's name and the loop's state at its latest wait
