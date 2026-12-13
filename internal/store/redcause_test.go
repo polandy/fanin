@@ -10,13 +10,16 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+// rcGate is the gate the red-cause store tests record.
+const rcGate = "github"
+
 // TestRC2RedCauses reads the red verdicts of the window (from, to], per project or for all, with the stored cause or
 // the one derived for an old verdict; green verdicts and other events are left out (SCENARIOS RC-1, RC-2).
 func TestRC2RedCauses(t *testing.T) {
 	s, clk := newStore(t)
 	ctx := context.Background()
 	start := clk.Now()
-	oldRed, err := model.GateVerdict{Gate: "github", State: model.VerdictRed, PR: 3, Red: []string{"coverage"},
+	oldRed, err := model.GateVerdict{Gate: rcGate, State: model.VerdictRed, PR: 3, Red: []string{"coverage"},
 		Summary: "RED: failed: coverage", At: start}.Detail()
 	if err != nil {
 		t.Fatal(err)

@@ -13,6 +13,7 @@ import (
 const (
 	checkLint  = "lint"
 	checkTest  = "test"
+	checkBuild = "build"
 	gateGitHub = "github"
 )
 
@@ -26,7 +27,7 @@ func TestRC1ClassifyRed(t *testing.T) {
 		want   model.RedCause
 	}{
 		{"lint check", model.ReasonCIRed, []string{checkLint}, "", model.RedLint},
-		{"golangci step", model.ReasonCIRed, []string{"build"}, "build / golangci-lint: unused var", model.RedLint},
+		{"golangci step", model.ReasonCIRed, []string{checkBuild}, "build / golangci-lint: unused var", model.RedLint},
 		{"coverage check", model.ReasonCIRed, []string{"coverage"}, "", model.RedCoverage},
 		{"coverage ratchet text", model.ReasonCIRed, []string{"ci"}, "ci / make ci-coverage: total 71.2% below ratchet 72%", model.RedCoverage},
 		{"scope check", model.ReasonCIRed, []string{"scope"}, "", model.RedScope},
