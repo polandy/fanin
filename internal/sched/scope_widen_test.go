@@ -57,9 +57,7 @@ func widenRig(t *testing.T, cfg config.Config, files []string) (*mergeRig, *fake
 func (r *mergeRig) drained() {
 	r.t.Helper()
 	r.quiet()
-	for r.s.background.Load() != 0 {
-		r.quiet()
-	}
+	r.noBackground()
 }
 
 // fullEvents lists the task's events of typ with their actor.
