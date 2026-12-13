@@ -19,4 +19,8 @@ type Quality struct {
 	Nightly []string `yaml:"nightly,omitempty"`
 	// AutoTaskLimit is the most tasks fanin opens by itself from quality findings at once.
 	AutoTaskLimit int `yaml:"auto_task_limit"`
+	// LessonDecayWeeks is how many weeks without a hit move a lesson to the cold archive (SCENARIOS QL-26).
+	LessonDecayWeeks int `yaml:"lesson_decay_weeks"`
+	// LessonBudgetBytes caps the lessons block of a worker prompt (SCENARIOS QL-27).
+	LessonBudgetBytes int `yaml:"lesson_budget_bytes"`
 }

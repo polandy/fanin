@@ -16,7 +16,8 @@ const qualityMirrorYAML = "quality:\n  mirror: make ci\n"
 func TestLoadQualityQL1(t *testing.T) {
 	t.Run("QL-1_defaults_and_absent_block", func(t *testing.T) {
 		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + qualityMirrorYAML}))
-		want := &Quality{Mirror: "make ci", PromoteAfter: 2, AutoTaskLimit: 3}
+		want := &Quality{Mirror: "make ci", PromoteAfter: 2, AutoTaskLimit: 3, LessonDecayWeeks: 8,
+			LessonBudgetBytes: 2048}
 		if diff := cmp.Diff(want, cfg.Projects[0].Quality); diff != "" {
 			t.Errorf("quality (-want +got):\n%s", diff)
 		}
@@ -25,11 +26,12 @@ func TestLoadQualityQL1(t *testing.T) {
 		}
 		full := alphaYAML + "quality:\n  preset: [go, shell]\n  mirror: make ci\n  report: quality-report\n" +
 			"  api_paths: [pkg/**]\n  guard_paths: [Makefile, quality/**]\n  promote_after: 4\n" +
-			"  nightly: [mutation, formal]\n  auto_task_limit: 5\n"
+			"  nightly: [mutation, formal]\n  auto_task_limit: 5\n  lesson_decay_weeks: 4\n  lesson_budget_bytes: 512\n"
 		cfg, _ = mustLoad(t, with(map[string]string{fileAlpha: full}))
 		want = &Quality{Preset: []string{"go", "shell"}, Mirror: "make ci", Report: "quality-report",
 			APIPaths: []string{"pkg/**"}, GuardPaths: []string{"Makefile", "quality/**"}, PromoteAfter: 4,
-			Nightly: []string{"mutation", "formal"}, AutoTaskLimit: 5}
+			Nightly: []string{"mutation", "formal"}, AutoTaskLimit: 5, LessonDecayWeeks: 4,
+			LessonBudgetBytes: 512}
 		if diff := cmp.Diff(want, cfg.Projects[0].Quality); diff != "" {
 			t.Errorf("full quality (-want +got):\n%s", diff)
 		}
@@ -52,6 +54,9 @@ func TestLoadQualityRefusedQL2(t *testing.T) {
 			{"bad_report", qualityMirrorYAML + "  report: ../x\n", []string{"/quality/report"}},
 			{"promote_after_zero", qualityMirrorYAML + "  promote_after: 0\n", []string{"/quality/promote_after"}},
 			{"auto_task_limit_zero", qualityMirrorYAML + "  auto_task_limit: 0\n", []string{"/quality/auto_task_limit"}},
+			{"lesson_decay_weeks_zero", qualityMirrorYAML + "  lesson_decay_weeks: 0\n", []string{"/quality/lesson_decay_weeks"}},
+			{"lesson_budget_too_small", qualityMirrorYAML + "  lesson_budget_bytes: 100\n", []string{"/quality/lesson_budget_bytes"}},
+			{"lesson_budget_too_big", qualityMirrorYAML + "  lesson_budget_bytes: 20000\n", []string{"/quality/lesson_budget_bytes"}},
 			{"duplicate_guard_path", qualityMirrorYAML + "  guard_paths: [a, a]\n", []string{"/quality/guard_paths"}},
 			{"quality_not_a_default", "", nil},
 		} {
@@ -92,7 +97,8 @@ func TestEffectiveQualityQL3(t *testing.T) {
 			return buf.String()
 		}
 		out := dump("alpha")
-		for _, s := range []string{"quality:", "mirror: make ci", "promote_after: 2", "auto_task_limit: 3"} {
+		for _, s := range []string{"quality:", "mirror: make ci", "promote_after: 2", "auto_task_limit: 3",
+			"lesson_decay_weeks: 8", "lesson_budget_bytes: 2048"} {
 			if !strings.Contains(out, s) {
 				t.Errorf("alpha dump lacks %q:\n%s", s, out)
 			}

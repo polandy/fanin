@@ -5,9 +5,7 @@ AW-34	no real BusyProbe adapter yet: nothing wires Deps.Busy, so only the lease 
 VF-8	no feature selection yet
 VF-14	no PID cleanup yet
 QL-5	no quality report reader yet
-QL-7	no promotion of recurring findings yet
 QL-8	no nightly result reader yet
-QL-9	no automatic quality tasks yet
 QL-10	no ladder placement in proposals yet
 QL-11	the gate does not run quality.mirror yet
 TU-3	no fanin tui yet (TUI PR 5)
