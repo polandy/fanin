@@ -11,6 +11,8 @@ type Phases struct {
 	Starting  []Run    // the runs whose spawn is in flight
 	// Undeployed are the live runs of merged tasks whose fix is not deployed yet (SCENARIOS DP-16).
 	Undeployed []Run
+	// Gating are the gating tasks, whose gates a drain still reads (SCENARIOS DP-7).
+	Gating []string
 }
 
 // Lease is a daemon-owned activity of a task.
@@ -56,7 +58,7 @@ func Blockers(p Phases) []Blocker {
 		out = append(out, Blocker{model.WaitMerge, "project " + l.Project + " is locked by " + l.Holder})
 	}
 	for _, r := range p.Starting {
-		out = append(out, Blocker{model.WaitSpawn, "run " + r.ID + " of task " + r.TaskID + " is starting"})
+		out = append(out, Blocker{model.WaitSpawn, startingText(r)})
 	}
 	for _, r := range p.Undeployed {
 		out = append(out, Blocker{model.WaitActivity,
@@ -69,14 +71,10 @@ func Blockers(p Phases) []Blocker {
 func InFlight(p Phases) []Blocker {
 	var out []Blocker
 	for _, l := range p.Leases {
-		label, ok := leaseLabels[l.Kind]
-		if !ok {
-			label = string(l.Kind)
-		}
-		out = append(out, Blocker{model.WaitActivity, label + " of task " + l.TaskID + " is in flight"})
+		out = append(out, Blocker{model.WaitActivity, leaseText(l)})
 	}
 	for _, run := range p.Verifying {
-		out = append(out, Blocker{model.WaitActivity, "verify of run " + run + " is in flight"})
+		out = append(out, Blocker{model.WaitActivity, verifyText(run)})
 	}
 	return out
 }
@@ -89,3 +87,41 @@ func Texts(bs []Blocker) []string {
 	}
 	return out
 }
+
+// Drain splits what `fanin drain` names (SCENARIOS DP-7): waits are the activities and worker spawns the drain waits
+// for, goesOn the gate reads and merges in flight and the gating tasks, whose gates a drain keeps reading.
+func Drain(p Phases) (waits, goesOn []string) {
+	for _, l := range p.Leases {
+		text := leaseText(l)
+		if l.Kind.GoesOnInDrain() {
+			goesOn = append(goesOn, text)
+		} else {
+			waits = append(waits, text)
+		}
+	}
+	for _, run := range p.Verifying {
+		waits = append(waits, verifyText(run))
+	}
+	for _, r := range p.Starting {
+		waits = append(waits, startingText(r))
+	}
+	for _, t := range p.Gating {
+		goesOn = append(goesOn, "task "+t+" is gating; its gate is read")
+	}
+	return waits, goesOn
+}
+
+// leaseText names the activity of lease l in flight.
+func leaseText(l Lease) string {
+	label, ok := leaseLabels[l.Kind]
+	if !ok {
+		label = string(l.Kind)
+	}
+	return label + " of task " + l.TaskID + " is in flight"
+}
+
+// verifyText names the verify run of run in flight.
+func verifyText(run string) string { return "verify of run " + run + " is in flight" }
+
+// startingText names the spawn of r in flight.
+func startingText(r Run) string { return "run " + r.ID + " of task " + r.TaskID + " is starting" }

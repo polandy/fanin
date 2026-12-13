@@ -43,6 +43,8 @@ export const RETRY_MS = [1000, 2000, 5000, 10000];
 // STALE_MS is how long the view may go without data, with the stream down or the read failing, before actions wait.
 const STALE_MS = 60 * 1000;
 const FRESH_TICK_MS = 1000;
+// DRAIN_NOTICE is api.DrainNotice, the line fanin drain prints too.
+const DRAIN_NOTICE = 'Draining: no new runs. Gates and merges continue.';
 const DONE_MS = 4000;
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
@@ -373,7 +375,7 @@ function setFrozen(reason) {
   }
 }
 
-// paintFresh shows the header mark, the load note, the stale band and the first-load state; it runs every second.
+// paintFresh shows the header mark, the load note, the stale band, the drain notice and the first-load state; it runs every second.
 function paintFresh() {
   const now = Date.now();
   const live = document.getElementById('live');
@@ -388,6 +390,10 @@ function paintFresh() {
   band.textContent = stale ? 'State of ' + since + ', reconnecting' : '';
   band.hidden = !stale;
   setFrozen(stale ? 'State of ' + since + ': reconnecting. Actions wait for fresh data.' : '');
+  const draining = Boolean(snap && snap.drain && snap.drain.draining);
+  const drain = document.getElementById('drainnote');
+  drain.textContent = draining ? DRAIN_NOTICE : '';
+  drain.hidden = !draining;
   if (!snap && loadFailures > 0) paintEmpty();
 }
 

@@ -18,9 +18,28 @@ import (
 
 // The lines fanin drain prints with nothing and with something in flight.
 const (
-	drainedLine  = "drained\n"
-	drainingLine = "draining; in flight:\n"
+	drainedLine  = api.DrainNotice + "\ndrained\n"
+	drainingLine = api.DrainNotice + "\nwaiting for:\n"
+	goingOnLine  = "gates and merges continue:\n"
 )
+
+// gatingTask creates task id of alpha and moves it to gating.
+func gatingTask(t *testing.T, st *store.Store, id model.TaskID) {
+	t.Helper()
+	if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.CreateTask(ctx, model.Task{ID: id, Project: projAlpha, Shape: model.ShapePR}); err != nil {
+			return err
+		}
+		for _, state := range []model.TaskState{model.TaskRunning, model.TaskGating} {
+			if err := tx.SetTaskState(ctx, id, state, "pr"); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // leaseAll creates task a1 of alpha and takes one lease of every kind for it.
 func leaseAll(t *testing.T, st *store.Store) {
@@ -132,6 +151,37 @@ func TestDrainCommand(t *testing.T) {
 		}
 		if !ds.On() {
 			t.Error("fanind is not draining after fanin drain")
+		}
+	})
+	t.Run("DP-7_gate_reads_and_merges_are_listed_apart_and_do_not_keep_the_drain", func(t *testing.T) {
+		ds := drain.New()
+		st, url := startDrainDaemon(t, ds)
+		gatingTask(t, st, "g1")
+		for _, k := range []model.LeaseKind{model.LeaseGate, model.LeaseMerge} {
+			if _, err := st.TakeLease(context.Background(), store.LeaseRequest{Project: projAlpha, TaskID: "g1", Kind: k,
+				Subject: "#42", Term: time.Hour}); err != nil {
+				t.Fatalf("TakeLease %s: %v", k, err)
+			}
+		}
+		code, out, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url, envToken: statusToken}, "drain")
+		want := drainedLine + goingOnLine + "  gate read of task g1 is in flight\n" +
+			"  post-merge hook of task g1 is in flight\n" + "  task g1 is gating; its gate is read\n"
+		if code != cli.ExitOK || out != want {
+			t.Fatalf("drain: exit %d, out %q, want %q, stderr %s", code, out, want, errOut)
+		}
+	})
+	t.Run("DP-7_a_review_in_flight_is_waited_for_apart_from_the_gates", func(t *testing.T) {
+		ds := drain.New()
+		st, url := startDrainDaemon(t, ds)
+		gatingTask(t, st, "g1")
+		if _, err := st.TakeLease(context.Background(), store.LeaseRequest{Project: projAlpha, TaskID: "g1",
+			Kind: model.LeaseReview, Subject: "head1", Term: time.Hour}); err != nil {
+			t.Fatal(err)
+		}
+		code, out, errOut := runArgs(t, defaultRegistry, map[string]string{envURL: url, envToken: statusToken}, "drain")
+		want := drainingLine + "  review of task g1 is in flight\n" + goingOnLine + "  task g1 is gating; its gate is read\n"
+		if code != cli.ExitOK || out != want {
+			t.Fatalf("drain: exit %d, out %q, want %q, stderr %s", code, out, want, errOut)
 		}
 	})
 	t.Run("DP-7_an_unreachable_daemon_fails", func(t *testing.T) {
