@@ -214,6 +214,9 @@ func (h *harness) progressSince(ctx context.Context, prev *timerSnap, now timerS
 
 // checkProgress checks the progress invariant (WD-8) on the loop goroutine before it blocks, on settled steps only.
 func (h *harness) checkProgress(ctx context.Context) {
+	if h.beforeCheck != nil {
+		h.beforeCheck()
+	}
 	h.timerProgress(ctx)
 	h.passed, h.passAt = !h.s.reconcileAt.Equal(h.passAt), h.s.reconcileAt
 	if h.unchecked.Load() || ctx.Err() != nil || !h.s.retryAt.IsZero() || len(h.s.errHold) > 0 {
