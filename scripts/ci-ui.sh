@@ -28,5 +28,5 @@ for a in "$ADDR" "$LARGE_ADDR"; do
   curl -fsS --retry 50 --retry-connrefused --retry-delay 1 "http://$a/api/v1/health" > /dev/null || { cat "$tmp"/*.log; exit 1; }
 done
 
-docker run --rm --network host -e "FIXTURE_BASE=http://$ADDR" -v "$PWD:/work" -w /work/scripts/render "$IMAGE" \
+docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -e "FIXTURE_BASE=http://$ADDR" -v "$PWD:/work" -w /work/scripts/render "$IMAGE" \
   sh -c "npm ci && npm run test:ui && node shoot.js --base=http://$ADDR --large-base=http://$LARGE_ADDR --out=../../$OUT"
