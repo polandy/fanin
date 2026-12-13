@@ -70,6 +70,7 @@ secret-name rule is not repeated, since it may be a pasted token.
 | `trusted_proxy.secret_env` | env var name | none | set together with `secret_header`; the variable holding the secret, empty at start is a `fanind` error |
 | `api.max_streams` | integer ≥ 1 | `32` | SSE streams and waits open at once; the next one gets 503 with `Retry-After: 5`, see [api](api.md#stream-bounds-scenarios-ac-10ac-12); restart-only |
 | `api.stream_write_timeout` | duration | `30s` | write deadline of each write to an SSE stream or wait; restart-only |
+| `api.live_viewers` | integer ≥ 1 | `3` | live views of running workers open at once; the next one gets 503 with `Retry-After: 5`, see [api](api.md#live-view-scenarios-ac-20ac-23); restart-only |
 | `self_deploy.project` | project name | none | fanind's own project; a merge of it triggers `command` ([daemon](daemon.md#self-deploy-trigger-internalselfdeploy-scenarios-dp-8-to-dp-12)); an unknown project is refused (`project-known`) |
 | `self_deploy.command` | string, required with `project` | none | run through `sh -c` in the state directory with `FANIN_STATE_DIR`; must detach the deploy |
 | `self_deploy.retry_after` | duration > 0 | `20m` | the wait after a failed deploy before the next trigger |
@@ -108,6 +109,7 @@ forge, so `Secret.Replace` reaches every copy.
 | `kinds.<name>.models` | list of strings | none | without it the kind takes no model (opencode: the sandbox fixes it) |
 | `kinds.<name>.default_model` | string | none | one of `models`; needs `models` |
 | `kinds.<name>.opt_in_models` | list | none | models of `models` that only an explicit `--model` selects (MC-7); never a default, picker, project or rule model; needs `models` |
+| `kinds.<name>.effort_ladder` | list | none (off) | reasoning levels, low to high, of a Claude kind (e.g. `[medium, high]`); with two or more, a run's first red gate sends `/effort <second level>` in the warm session before the fix nudge, once per run; a red after it rolls over (AW-58) |
 | `picker.kind` | kind name | required with `picker` | |
 | `picker.model` | string | required with `picker` | one of the kind's `models` |
 

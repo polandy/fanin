@@ -130,6 +130,22 @@ paths:
           $ref: '#/components/responses/Error400'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/queue:
+    get:
+      summary: Each project's queue in pick order
+      description: >-
+        Per project the queued tasks in the order the scheduler's picker tries them (fix lane, priority, open PR, milestone, owner task, overlap with an active PR, rank, id), each with its 1-based position and why it waits: blocked by a task, slots full, project paused, held, or waiting for the owner's answer. A task that waits on an after has position 0 and follows the ready ones. Published by the scheduler's own pass, so the view cannot disagree with it (SCENARIOS CH-47).
+      operationId: get_queue
+      x-fanin-auth: read
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueView'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/questions:
     get:
       summary: Open owner questions
@@ -638,6 +654,43 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/live:
+    get:
+      summary: Server-sent stream of a running worker's screen, read-only and never stored
+      description: >-
+        The live view (SCENARIOS AC-20 to AC-23): while the stream is open fanind reads the screen of the task's newest
+        run with the pane read of its runtime at most once a second and sends a `screen` event (LiveScreen) only when
+        the text or the viewer count changed; terminal escapes are stripped and the text is cut to the newest 16 KiB.
+        The stream ends with an `ended` event (LiveEnd) once the run ended, an `error` event (Error) when a read failed,
+        or when the client leaves. Nothing is written to the store, the event log or the run directory. At most
+        `api.live_viewers` (default 3) views are open at once; the next one is 503 busy with Retry-After. A task
+        without a working run in a pane is 409. It also takes a stream slot of `api.max_streams`.
+      operationId: get_tasks_id_live
+      x-fanin-auth: read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task ID.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
   /api/v1/tasks/{id}/evidence:
     get:
       summary: The evidence of a task's verify runs
@@ -3033,6 +3086,9 @@ components:
           type: integer
         total_tokens:
           type: integer
+        effort:
+          type: string
+          description: 'Effort is the reasoning effort the run was raised to, empty before the step (SCENARIOS AW-58).'
     PauseRequest:
       type: object
       description: >-
@@ -3202,6 +3258,20 @@ components:
         branch:
           type: string
         run:
+          type: string
+    FixOrigin:
+      type: object
+      description: >-
+        FixOrigin is the merge that turned a base branch red, as its fix task records it (SCENARIOS UI-30).
+      required: [detail]
+      properties:
+        pr:
+          type: integer
+        pr_url:
+          type: string
+        head:
+          type: string
+        detail:
           type: string
     ModelLimit:
       type: object
@@ -3451,6 +3521,35 @@ components:
         expires_at:
           type: string
           format: date-time
+    LiveEnd:
+      type: object
+      description: >-
+        LiveEnd closes the live view of a run that ended.
+      required: [run_id, state]
+      properties:
+        run_id:
+          type: string
+        state:
+          type: string
+    LiveScreen:
+      type: object
+      description: >-
+        LiveScreen is one frame of the live view: the newest screen of the run as plain text (escapes stripped).
+      required: [run_id, text, at, viewers]
+      properties:
+        run_id:
+          type: string
+        text:
+          type: string
+        at:
+          type: string
+          format: date-time
+        viewers:
+          type: integer
+          description: 'Viewers is how many live views are open in fanind, this one included.'
+        truncated:
+          type: boolean
+          description: 'Truncated says older lines were cut to the byte cap.'
     Lock:
       type: object
       description: >-
@@ -4161,6 +4260,9 @@ components:
         pr_url:
           type: string
           description: 'PRURL links the verdict''s PR on its forge; empty when the forge has no base URL.'
+        fix_origin:
+          $ref: '#/components/schemas/FixOrigin'
+          description: 'FixOrigin is set by the task read on a fix task of a red base branch (SCENARIOS UI-30).'
         forge_links:
           $ref: '#/components/schemas/ForgeLinks'
           description: 'ForgeLinks are the URL bases of the project''s forge for this task''s PR, commits, branch and CI runs; set only by the task read and only when the forge has a URL (SCENARIOS UI-29).'
@@ -5073,6 +5175,72 @@ components:
           description: 'The same two sums over the parents whose head did not change after the green verdict.'
         unchanged_uncovered_seconds:
           type: integer
+    QueueView:
+      type: object
+      description: >-
+        QueueView is the answer of GET /api/v1/queue: each project's queued tasks as the scheduler's picker orders them.
+      required: [projects]
+      properties:
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectQueue'
+    ProjectQueue:
+      type: object
+      required: [project, paused, slots, max_parallel, entries]
+      properties:
+        project:
+          type: string
+        paused:
+          type: boolean
+        slots:
+          type: integer
+        max_parallel:
+          type: integer
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/QueueEntry'
+    QueueEntry:
+      type: object
+      required: [id, title, priority, rank, position]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        priority:
+          type: string
+        rank:
+          type: integer
+          format: int64
+        fix_lane:
+          type: boolean
+        position:
+          type: integer
+          description: 1-based pick position among the ready tasks; 0 for a task that waits on an after.
+        overlap:
+          type: boolean
+        after:
+          type: array
+          items:
+            type: string
+        wait:
+          $ref: '#/components/schemas/QueueWait'
+    QueueWait:
+      type: object
+      required: [kind, class, short, text]
+      properties:
+        kind:
+          type: string
+        class:
+          type: string
+        blocked_by:
+          type: string
+        short:
+          type: string
+        text:
+          type: string
     StatsAfterWindows:
       type: object
       description: >-

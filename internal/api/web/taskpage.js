@@ -6,7 +6,9 @@ import { verifyBlock, verifyRead } from './verifytask.js';
 import { API, RETRY_MS, defaultView, el, needSignIn, newestQuestion, snap, snapIndex, streamStatus, taskLink } from './app.js';
 import { captureState, restoreState } from './shell.js';
 import { editHistory, editPanel } from './taskedit.js';
+import { fixOrigin, prChip, prState } from './prchip.js';
 import { linkSegments, refHref, shortSha } from './forgelinks.js';
+import { closeLive, liveButton, liveRefresh, liveTaskId } from './live.js';
 // The task page (docs/dev/spec/ui.md "Task page"): one task from GET /api/v1/tasks/{id}, open or done. On a phone a row
 // opens it as the route #task/<id>; the desktop keeps the side panel.
 
@@ -131,7 +133,29 @@ function tpNow(d, open) {
       el('ul', { class: 'plain' }, behind.map((id) => el('li', {}, taskLink(id, (pipeTasks.get(id) || {}).title))))));
   }
   for (const x of extra.filter(Boolean)) box.insertBefore(x, before);
+  if (t.state === 'running' && run && !TP_RUN_ENDED.includes(run.state)) tpLiveAct(box, t);
   return box;
+}
+
+// Run states after which no worker is left to watch.
+const TP_RUN_ENDED = ['succeeded', 'failed', 'timed_out', 'rolled_over', 'canceled'];
+
+// tpLiveAct puts the Live button first in the Now box's action row (UI-R29).
+function tpLiveAct(box, t) {
+  let acts = box.querySelector('.acts');
+  if (!acts) {
+    acts = el('div', { class: 'acts' });
+    box.insertBefore(acts, box.querySelector('.dz'));
+  }
+  acts.prepend(liveButton(t, () => tpLiveInfo(t.id)));
+}
+
+// tpLiveInfo is what the live view shows of the page's last read: the newest run and progress note.
+function tpLiveInfo(id) {
+  const d = tpEntry && tpEntry.id === id && tpEntry.detail;
+  if (!d) return {};
+  const note = d.events.filter((e) => e.type === 'progress').reduce((a, e) => (!a || e.seq > a.seq ? e : a), null);
+  return { run: tpLatestRun(d.runs), note: note ? note.detail : '' };
 }
 
 function tpActivity(d) {
@@ -180,11 +204,13 @@ function tpBody(d, ev, vf) {
   const t = open || d.task;
   return [el('a', { class: 'tp-back', href: '#' + defaultView(), onclick: tpBack }, '← Back'),
     el('section', { class: 'card tp-head' },
-      el('div', { class: 'row' }, tpPill(t, !!open), el('strong', {}, t.project), el('span', { class: 'tid' }, t.id + (t.revision ? TP_SEP + 'rev ' + t.revision : ''))),
+      el('div', { class: 'row' }, tpPill(t, !!open), el('strong', {}, t.project), el('span', { class: 'tid' }, t.id + (t.revision ? TP_SEP + 'rev ' + t.revision : '')),
+        prChip(t.pr_url || !d.task.pr_url ? t : { ...t, pr_url: d.task.pr_url }), t.pr ? el('span', { class: 'pr-state muted' }, prState(t)) : null),
       el('h2', { class: 'tp-title', tabindex: '-1' }, d.task.title || t.id),
       el('p', { class: 'tp-meta muted' }, ...tpJoin([t.shape, t.model, tpBranchLink(d.task, t.branch), t.pr ? tpPRLink(d.task, t.pr) : null, tpHeadLink(d.task),
       d.task.result_url ? el('a', { href: d.task.result_url, target: '_blank', rel: 'noopener' }, 'Result') : null,
-      ...(d.task.attachments || []).map((a) => el('a', { href: a.url, target: '_blank', rel: 'noopener' }, a.name))]))),
+      ...(d.task.attachments || []).map((a) => el('a', { href: a.url, target: '_blank', rel: 'noopener' }, a.name))])),
+      fixOrigin(d.task)),
     open ? pipeStages(t, verifyStageState(ev)) : null,
     tpNow(d, open),
     tpIntakeWarnings(d.task),
@@ -241,6 +267,7 @@ async function tpLoad(root, id) {
   if (mine !== tpReads || !root.isConnected) return;
   tpEntry = entry;
   tpRepaint(root, id);
+  liveRefresh(id, () => tpLiveInfo(id));
   if (entry.detail) tpOpenStream(id);
 }
 
@@ -297,6 +324,7 @@ function tpOpenStream(id) {
 // tpSettle ends the stream when the render just done shows no task page; renderShell's caller runs it after each paint.
 export function tpSettle() {
   if (tpStream && tpWant !== tpStreamId) tpCloseStream();
+  if (liveTaskId() && tpWant !== liveTaskId()) closeLive();
   tpWant = '';
 }
 
@@ -340,4 +368,5 @@ function tpOnEvent(id, m) {
   if (events.some((e) => e.seq === ev.seq)) return;
   events.push(ev);
   tpRepaint(root, id);
+  liveRefresh(id, () => tpLiveInfo(id));
 }

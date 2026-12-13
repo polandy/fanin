@@ -257,7 +257,7 @@ func readGate(ctx context.Context, src Source, t wire.Task, run wire.Run) (gateR
 			continue
 		}
 		g.gate.Verdict = e.Detail
-		v, err := model.ParseGateVerdict(e.Detail, e.At)
+		v, err := model.GateVerdictOf(e)
 		if err != nil {
 			break
 		}

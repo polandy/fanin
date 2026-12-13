@@ -656,6 +656,20 @@
 - Source: owner task fanin-536 (2026-12-05 revision). Test: `scripts/render/stateage.test.js` (1440x900 and 390x844).
   Mark: CHANGES (new).
 
+**UI-R29**
+- Given: the task page of a running task, on a 390 px phone and on a 1440 px desktop, in light and dark.
+- Then: the action row has a `Live` button with a green dot; it opens the live view (docs/dev/spec/ui.md "Live view"):
+  on the phone a bottom sheet at half height under the visible task header with no sideways page scroll, a handle
+  that toggles it tall and a full-screen button; on the desktop a 480 px panel on the right beside the still usable
+  task page. Header "Live", task id, "read-only", the connection pill, wrap, full screen and close as 44 px targets;
+  run state, elapsed time, viewers and the newest note; the screen with tinted tool, diff and thinking lines, wrapped
+  by default; it follows the bottom and, scrolled up, offers "Jump to latest (n new)"; the footer "Read-only ·
+  nothing stored". A hidden tab pauses it (the stream closes) and a visible one resumes it; the end of the run shows
+  Ended with the last screen; a full cap shows Full with "Try again", a failure Error with "Retry now"; close and
+  leaving the task page end the stream.
+- Source: owner's task fanin-782 (mockup variant A approved). Test: `scripts/render/live.test.js`,
+  `scripts/render/livetext.test.js`. Mark: CHANGES (new).
+
 **UI-29**
 - Given: a project whose forge (`forges.yaml`, kind `github` or `gitea`, `url` for Gitea) has a base URL, and a task
   with a branch, a PR and gate verdicts naming a head commit.
@@ -667,3 +681,15 @@
   has no `forge_links` and the page shows plain text.
 - Source: owner task fanin-780. Test: `internal/forge/links_test.go`, `internal/api/forge_links_test.go`,
   `cmd/fanind/forgelinks_test.go`, `scripts/render/forgelinks.test.js`, `scripts/render/taskpage.test.js`. Mark: CHANGES (new).
+
+**UI-30**
+- Given: tasks with and without a PR on a project whose forge has a base URL, one of them queued, running and in a
+  decision; a fix task fanind created for a red base branch whose head headline ends in `(#41)`.
+- Then: the snapshot and the task read carry `pr_url` of every task with a PR. The web UI shows `#<n>` linked to it (new
+  tab) beside the task id on the pipeline node, the queue row, the phone row, the decision item and the task page head,
+  which adds the PR state (open, merged, closed) and the short head; a task without a PR shows none. On a phone (390 px)
+  and a desktop (1280 px) the chip stays inside its row, on one line, overlapping neither pill nor title. The fix task
+  records a `fix_origin` event (`head`, `pr`) and its task read shows `fixes red main after #41` with the PR linked; a head
+  without a PR number records the commit only.
+- Source: owner task fanin-784. Test: `scripts/render/pr-chip.test.js`, `internal/api/forge_links_test.go`,
+  `internal/sched/ci_hold_digest_test.go`, `internal/forge/github/branch_test.go`. Mark: CHANGES (new).

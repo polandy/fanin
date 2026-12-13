@@ -6,6 +6,7 @@ import { reviewOpenAt } from './pipeline-review.js';
 import { pauseText } from './times.js';
 import { el, newestQuestion, render, snap } from './app.js';
 import { vfChip } from './verify.js';
+import { prChip } from './prchip.js';
 // The pipeline view on a phone (docs/dev/mockups/pipeline/concept.md "Mobile"): one collapsible card per project
 // instead of the graph. A row opens the same detail as a bottom sheet (pipeline-drawer.js).
 
@@ -82,7 +83,7 @@ function phoneRow(t, byId, pos) {
       el('span', { class: 'mt' }, t.title || t.id),
       el('span', { class: 'ms' },
         el('span', { class: 'pill', style: '--sc:' + color + ';--sb:var(--s-' + stateColor(ps) + '-bg)' }, stateLabel(ps)),
-        t.pr ? el('span', { class: 'tid' }, '#' + t.pr) : null,
+        prChip(t),
         attention && blocks ? el('span', { class: 'bad' }, 'blocks ' + blocks) : null),
       attention ? el('span', { class: 'why' }, phoneReason(t, ps, byId, blocks))
         : t.waiting && t.waiting.short ? el('span', { class: 'why wait' }, t.waiting.short) : null),

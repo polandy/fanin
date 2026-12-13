@@ -227,12 +227,11 @@ func (s *Scheduler) redVerdict(ctx context.Context, p config.Project, run model.
 		return err
 	}
 	v.State, v.Summary, v.At, v.Reason = model.VerdictRed, res.String(), s.d.Clock.Now(), reason
-	detail, err := v.Detail()
+	detail, attrs, err := v.Record()
 	if err != nil {
 		return fmt.Errorf("sched: %w", err)
 	}
-	return s.recordVerdict(ctx, p, run, v, detail, model.Attrs{model.AttrVerdict: string(model.VerdictRed),
-		model.AttrReason: string(reason)})
+	return s.recordVerdict(ctx, p, run, v, detail, attrs)
 }
 
 // redPR sends the worker back with a fix, conflict or review nudge while its budget lasts; a closed PR or a gate
@@ -315,7 +314,8 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 	}
 	b := cur.Budget
 	b.FixRounds++
-	if reason, why := spent(b, p.Budgets); reason != "" {
+	reason, rollWhy := spentOrRaised(b, p.Budgets)
+	if reason != "" {
 		s.d.Stats.NudgeAvoided()
 		err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 			return tx.SetRunCounts(ctx, cur.ID, b)
@@ -323,24 +323,28 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 		if err != nil {
 			return fmt.Errorf("sched: count the fix round of %s: %w", cur.ID, err)
 		}
-		return s.handOver(ctx, p, cur, reason, why, model.TaskPaused)
+		return s.handOver(ctx, p, cur, reason, rollWhy, model.TaskPaused)
 	}
 	var logTail logReader
 	if (name == prompt.NudgeFix || slices.Contains(res.Also, gate.CauseCI)) && s.d.FailLog != nil {
 		logTail = func(ctx context.Context) failText { return s.failLog(ctx, p, run, pr) }
 	}
 	v := prompt.Vars{Hint: why, Review: s.alsoReview(ctx, p, run, pr, res)}
-	return s.nudgeRed(ctx, p, cur, name, v, logTail, func(b *model.Budget) { b.FixRounds++ })
+	opts, err := s.effortOpts(ctx, p, cur)
+	if err != nil {
+		return err
+	}
+	return s.nudgeRed(ctx, p, cur, name, v, logTail, func(b *model.Budget) { b.FixRounds++ }, opts...)
 }
 
 // nudgeRed sends the run back to work and nudges it with the gate's reasons in v.Hint.
 func (s *Scheduler) nudgeRed(ctx context.Context, p config.Project, run model.Run, name prompt.Name, v prompt.Vars,
-	failLog logReader, count func(*model.Budget)) error {
+	failLog logReader, count func(*model.Budget), opts ...nudgeOpt) error {
 	if err := s.backToWork(ctx, p, run, v.Hint); err != nil {
 		return err
 	}
 	run.State = model.RunWorking
-	return s.nudgeWith(ctx, p, run, name, v, failLog, count)
+	return s.nudgeWith(ctx, p, run, name, v, failLog, count, opts...)
 }
 
 // backToWork moves the run to working and its task to running (when it is not) with the loop state and arms the stall and timeout

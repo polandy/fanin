@@ -222,13 +222,13 @@ func (t *Tx) CreateRun(ctx context.Context, run model.Run) error {
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO runs (id, task_id, number, slot, branch, token, fix_rounds,
 		review_nudges, stalls, input_tokens, output_tokens, total_tokens, state, result, started_at, ended_at,
 		host, agent, workspace, tab, pane, context_pct, footer_waits, continue_nudges, secure_nudges, hint, tail,
-		seen_input, seen_output, runtime, billable_tokens, compactions, compacting)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		seen_input, seen_output, runtime, billable_tokens, compactions, compacting, effort)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		string(run.ID), string(run.TaskID), run.Number, run.Slot, run.Branch, string(run.Token), b.FixRounds,
 		b.ReviewNudges, b.Stalls, b.InputTokens, b.OutputTokens, b.TotalTokens, string(run.State),
 		toDB(run.StartedAt), w.Host, w.Agent, w.Workspace, w.Tab, w.Pane, b.ContextPct, b.FooterWaits,
 		b.ContinueNudges, b.SecureNudges, model.CapHint(run.Hint), run.Tail, b.SeenInput, b.SeenOutput, w.Runtime, b.BillableTokens,
-		b.Compactions, b.Compacting); err != nil {
+		b.Compactions, b.Compacting, b.Effort); err != nil {
 		return fmt.Errorf("store: create run %q of task %q: %w", run.ID, run.TaskID, err)
 	}
 	_, err = t.AppendEvent(ctx, model.Event{
@@ -270,10 +270,7 @@ func (t *Tx) SetRunStateAttrs(ctx context.Context, id model.RunID, to model.RunS
 			return err
 		}
 	}
-	if detail == "" {
-		detail = fmt.Sprintf("%s -> %s", run.State, to)
-	}
-	attrs = attrs.With(model.AttrRunState, string(to))
+	attrs = attrs.With(model.AttrRunState, string(to)).With(model.AttrRunFrom, string(run.State))
 	_, err = t.AppendEvent(ctx, model.Event{
 		Type: model.EventRunState, Project: project, TaskID: run.TaskID, RunID: id, Detail: detail, Attrs: attrs,
 	})
@@ -338,9 +335,9 @@ func (t *Tx) SetRunBudget(ctx context.Context, id model.RunID, b model.Budget) e
 // event; the token and context columns stay as SetRunBudget last wrote them.
 func (t *Tx) SetRunCounts(ctx context.Context, id model.RunID, b model.Budget) error {
 	return t.setRun(ctx, id, "counts", `UPDATE runs SET fix_rounds = ?, review_nudges = ?, stalls = ?,
-		footer_waits = ?, continue_nudges = ?, secure_nudges = ?, compactions = ?, compacting = ? WHERE id = ?`,
+		footer_waits = ?, continue_nudges = ?, secure_nudges = ?, compactions = ?, compacting = ?, effort = ? WHERE id = ?`,
 		b.FixRounds, b.ReviewNudges, b.Stalls, b.FooterWaits, b.ContinueNudges, b.SecureNudges, b.Compactions,
-		b.Compacting, string(id))
+		b.Compacting, b.Effort, string(id))
 }
 
 func (t *Tx) writeBudget(ctx context.Context, id model.RunID, b model.Budget) error {

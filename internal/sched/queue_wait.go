@@ -33,6 +33,7 @@ func (s *Scheduler) recordQueueWaits(ctx context.Context, p config.Project, in m
 		return fmt.Errorf("sched: %w", err)
 	}
 	if len(queued) == 0 {
+		s.publishQueue(p, nil, nil, wi, nil, nil)
 		return nil
 	}
 	for _, sk := range v.Skips {
@@ -68,9 +69,16 @@ func (s *Scheduler) recordQueueWaits(ctx context.Context, p config.Project, in m
 	if err != nil {
 		return fmt.Errorf("sched: %w", err)
 	}
+	waits := map[model.TaskID]model.Waiting{}
 	for _, t := range queued {
-		w, waits := model.WaitingOf(t, wi)
-		if !waits || kinds[t.ID] == w.Kind {
+		if w, ok := model.WaitingOf(t, wi); ok {
+			waits[t.ID] = w
+		}
+	}
+	s.publishQueue(p, in.Ready, s.overlapping(ctx, p, in.Ready, in.Open, in.FixLane), wi, queued, waits)
+	for _, t := range queued {
+		w, ok := waits[t.ID]
+		if !ok || kinds[t.ID] == w.Kind {
 			continue
 		}
 		err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {

@@ -38,7 +38,7 @@ The desktop starts on `#pipeline`; its nav has Pipeline, Decisions, Stats and Ho
 | `#verify/<project>` | The verify view of a project (VU-23, VU-24): KPIs, the feature tree from `GET /api/v1/projects/{p}/verify` (folds remembered per page session), the coverage gaps and a skill_broken banner; an unconfigured project shows its empty state, an unknown one the API's message. Read-only: no command buttons. Reached from the verify chip on the board's project lane (VU-22, `snap.board[].verify`). It reads again when `snapshot.last_seq` changes (VU-29). |
 | `#verify/<project>/<feature>` | The history of one feature (VU-27, VU-28): a strip of runs (oldest left, regression outlined) and a run table, newest first, linking to `#task/<id>`. |
 | `#hosts` | One card per host (ST-3), see below. |
-| `#task/<id>` | One task, read through `GET /api/v1/tasks/{id}` (UI-R10), so a done task shows its PR, runs and history and an unknown id says "unknown task id". Head (state pill, project, id, whole title, shape, model, branch, PR link), stage bar, Now box (run time, context, tokens, last sign of life, "Waiting behind this", the actions, an open question answered in place), activity (last five events, 24 h clock, relative time with the absolute as tooltip; reports folded into one line), folded task text, runs. Forge links (UI-29, `forgelinks.js`): with the task read's `forge_links` the branch, the PR and `head <short sha>` of the latest verdict are links in a new tab, as are a SHA of `known_shas` (short or full) and the task's own `PR #n` inside an event detail; the text stays as it is, other hex-like words stay plain, and without `forge_links` everything stays plain text. It reads the task once, then follows `GET /api/v1/events?task=<id>&after=<last seq>`: events are appended, and a run, question or state event reads the task again (UI-R08). On a phone a row opens it and back returns to the list at its scroll position. From 700 to 1099 px it is the right column beside Now (UI-R18): selecting a row there updates the column and the route, focus moves to its heading, back returns to the previous selection. |
+| `#task/<id>` | One task, read through `GET /api/v1/tasks/{id}` (UI-R10), so a done task shows its PR, runs and history and an unknown id says "unknown task id". Head (state pill, project, id, PR chip and PR state, whole title, shape, model, branch, PR link, head SHA; a fix task of a red base adds `fixes red main after #<n>`, UI-30), stage bar, Now box (run time, context, tokens, last sign of life, "Waiting behind this", the actions, an open question answered in place), activity (last five events, 24 h clock, relative time with the absolute as tooltip; reports folded into one line), folded task text, runs. Forge links (UI-29, `forgelinks.js`): with the task read's `forge_links` the branch, the PR and `head <short sha>` of the latest verdict are links in a new tab, as are a SHA of `known_shas` (short or full) and the task's own `PR #n` inside an event detail; the text stays as it is, other hex-like words stay plain, and without `forge_links` everything stays plain text. It reads the task once, then follows `GET /api/v1/events?task=<id>&after=<last seq>`: events are appended, and a run, question or state event reads the task again (UI-R08). On a phone a row opens it and back returns to the list at its scroll position. From 700 to 1099 px it is the right column beside Now (UI-R18): selecting a row there updates the column and the route, focus moves to its heading, back returns to the previous selection. |
 
 The agents list (`#agents`) and the agent page (`#agent/<run>`) with screen, prompt box, dialogs and takeover are
 specified, not built: [agent-ui](agent-ui.md).
@@ -281,6 +281,42 @@ editor state outlives a live repaint. "Edits (n)" under the task text lists the 
 the changed fields and, folded, the values before the edit. Phone and desktop share the layout; the editor never
 scrolls the page sideways.
 
+## Live view (SCENARIOS UI-R29)
+
+The owner looks in on a running worker from the task page, also on a phone, without a shell. The data is
+`GET /api/v1/tasks/{id}/live` ([api](api.md#live-view-scenarios-ac-20ac-23)); `live.js` draws the view, `livetext.js`
+holds its pure parts (stream parser, line tint, elapsed time), `live.css` its style. The owner approved mockup
+variant A (fanin-782); these are its UX decisions:
+
+- **Entry.** A running task whose newest run still works has a `Live` button first in the Now box's action row of the
+  task page (next to Hold lift and the other actions), with a green dot while the run is live. It opens a view and
+  sends nothing; the UI-R22 rule of one primary command is about commands, so Live does not count against it.
+- **Phone and tablet (up to 1099 px):** a bottom sheet over the task page at half the screen height (50 dvh), so the
+  task header (title, state) stays visible behind it. A grab handle on top (44 px target, `aria-expanded`) toggles it
+  tall (90 dvh). **Desktop (1100 px and up):** a 480 px side panel on the right; the page's `main` moves left of it,
+  so the task page (plan, timeline) stays usable.
+- **Header:** "Live", the task id and "read-only"; a connection pill (Connecting, Live, Paused, Ended, Full, Error);
+  buttons for wrap, full screen and close, each a 44 px target with an `aria-label`.
+- **Under the header:** the run state, the elapsed time of the run (ticks every second while open) and the number of
+  viewers; then the newest progress note of the task as "NOTE …" from the page's own read.
+- **Terminal:** dark in both themes, monospace, the last screen of the pane as text (the daemon strips ANSI). Lines
+  wrap by default; the wrap toggle (`aria-pressed`) switches to one line per row with sideways scroll. A light tint
+  marks tool calls (`⏺`/`●`), diff lines (`+`/`-` after a line number, or at column 0 not followed by another sign or
+  a space) and thinking (`✻`, `∴`, `Thinking`); a list item `- x` and `---`/`+++` headers stay plain. It follows the
+  bottom; scrolled up, it stays put and a pill "Jump to latest (n new)" counts the frames since, a tap jumps back.
+- **Footer:** "Read-only · nothing stored · refreshes at most once a second, only on change".
+- **States**, each with a banner (`role="alert"`): Paused (the tab is hidden: `visibilitychange` aborts the stream,
+  coming back reconnects), Ended ("Run ended", the last screen stays; a 409 on open reads "The run is not working
+  now"), Full (503 from the viewer cap, "Try again"), Error (a failed read, a dropped stream or a network error,
+  "Retry now").
+- **Full screen:** the ⤢ button lays the view over the whole screen for long watching on a phone; it again or Escape
+  leaves it.
+- **Lifecycle:** the stream is a `fetch` with an `AbortController` (an `EventSource` cannot tell a 503 from a drop);
+  close, a hidden tab, and leaving the task page (`tpSettle` after each render) abort it, which ends the daemon's
+  reads. One view is open at a time; opening another task's view closes the first.
+- **Theme:** the panel uses the page's palette (`--overlay`, `--line`, `--fg`) and follows light and dark; only the
+  terminal keeps its own dark colours.
+
 ## Live updates
 
 After the first snapshot the page opens `GET /api/v1/events?after=<last_seq>` and re-reads the snapshot (debounced)
@@ -371,6 +407,11 @@ the repeated action, a refused sign-in without a loop, an unconfigured sign-in (
 `scripts/render/app-requests.test.js`: the answer request without any Authorization header, the board stream's
 listeners for exactly the refresh types and the heartbeat, the task stream's for every event type, the page loading as
 one module script (UI-R05, UI-R11, UI-R28).
+`scripts/render/live.test.js` (UI-R29): the live view at 390x844 (half-height sheet under the task header, no
+sideways page scroll, 44 px buttons, tint, handle, full screen), wrap and jump to latest, paused on a hidden tab and
+resumed, ended, close and leaving the page end the stream, Full and Error with their retry, and the 480 px side panel
+at 1440x900 beside a usable task page in light and dark. `scripts/render/livetext.test.js` (`make ui-unit`): the
+stream parser, the line tint and the elapsed time.
 `scripts/render/livestream.test.js` (`make ui-unit`): a heartbeat fetches nothing, a refresh type does, missed
 heartbeats mark the stream stale, on a manual clock (UI-R28). `scripts/render/eventflow.test.js` also shows the
 indicator turn "reconnecting" when the heartbeats stop (UI-R28).
@@ -400,3 +441,10 @@ message line (UI-R11).
 `internal/api/renderfixture`: the fixture loads and serves the snapshot, a malformed fixture is an error.
 `scripts/render/selfcheck.test.js` (run by the `render` job): the shooter's check fails on a page error, a 4xx or 5xx
 request and horizontal scroll, and passes a clean page.
+
+## Task identity (SCENARIOS UI-30)
+
+Wherever a task's id shows, its PR shows next to it as `#<n>` (`prchip.js`): pipeline nodes, queue rows, phone rows,
+the task page head and decision items. The chip links to the `pr_url` of the task (snapshot and task read) in a new tab,
+stays out of the row's own click and tab order, and does not wrap. A task without a PR shows nothing in its place. The
+task page head adds the PR state: `open`, `merged` (state `post_merge` or `done`) or `closed` (`canceled`).

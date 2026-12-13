@@ -585,7 +585,9 @@ text when a review is among them and the failed CI log's digest when CI is. It c
 The gate names the cause of a RED (`gate.Result.Cause`). A nudge moves the run back to `working` and the task to
 `running` with the verdict as detail, arms the stall and timeout timers again and sends the gate's reasons as
 `HINT`. A fix round past `fix_rounds_per_run` hands the run over, or pauses the task once `max_runs_per_task` runs
-are used (see Budgets). A paused review reads `paused <agent>: #<n> RED <reasons>; review nudges
+are used (see Budgets). With an `effort_ladder` on the worker kind, the run's first red first sends `/effort <ladder[1]>`
+to the warm session (a `worker_nudged` event `kind=effort`, ledger label `fix-N/<level>`, AW-58); a red after that hands the run
+over at once. A paused review reads `paused <agent>: #<n> RED <reasons>; review nudges
 spent: 3 of 3`; a conflict pauses only through the spent fix budget.
 
 A review nudge opens with one checklist of every open blocking blocker (must-fix, critical, description) of the PR's
@@ -631,6 +633,10 @@ usage labelled `triage`. While it runs, a red of the task waits for it; a run is
 | `flaky` | `CIReruns.RerunFailed` reruns the failed jobs of the head's failed workflow runs once, off the loop, and the gate reads again after `TriageRerunWait` (1 min). A green rerun is a flake mark of the CI statistics (`fanin_ci_flakes_total`). A red on the same head records `capability` and takes today's path. A verify red, no rerunner or a refused rerun is `capability`. |
 | `capability` | Today's path (diagnosis run, breaker, fix nudge or `fix_budget` rollover). A handover of the run carries `Triage (capability): <diagnosis>` as an open item, and its reason starts with `triage capability: `. The breaker then compares the red with the one before the triaged head, as without the triage. |
 | `failed` | A failed or timed-out run, junk, an unknown class or a lease an earlier fanind left: today's path, unchanged. Never a pass. |
+
+A new fix task of a red base branch gets a `fix_origin` event (UI-30): the `head` attr is the red commit, the `pr` attr the
+PR number its headline ends with (`BranchHead.Title`, GitHub only), and the detail `fixes red <base> after #<pr>`, or
+`fixes red <base> at <short sha>` without a PR number.
 
 Each outcome appends a `triaged` event of the run with the class in `triage_class`, the red head in `head` and the
 diagnosis as detail; the snapshot's and task read's `task.triage` is the latest class.

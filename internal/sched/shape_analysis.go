@@ -315,11 +315,10 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 // verdict records v, stamped now, as the task's gate verdict; the task stays gating (SCENARIOS UI-11).
 func (s *Scheduler) verdict(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict) error {
 	v.At = s.d.Clock.Now()
-	detail, err := v.Detail()
+	detail, attrs, err := v.Record()
 	if err != nil {
 		return fmt.Errorf("sched: %w", err)
 	}
-	attrs := verdictAttrs(v)
 	return s.recordVerdict(ctx, p, run, v, detail, attrs)
 }
 

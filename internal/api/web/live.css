@@ -1,0 +1,63 @@
+/* The live view of a running worker (docs/dev/spec/ui.md "Live view", SCENARIOS UI-R29): a 480 px side panel from
+   1100 px, a bottom sheet below. The terminal is dark in both themes. */
+:root {
+  --live-w: 480px; --live-term-bg: #111318; --live-term-fg: #e3e6eb; --live-tool: #8db4ff; --live-add: #7fd99a;
+  --live-del: #ff9a9e; --live-think: #b9a6e8; --live-dot: #22a35a; --z-live: 50;
+}
+.tp-live { display: inline-flex; align-items: center; gap: 8px; min-height: var(--target); padding: 0 var(--sp-4, 14px);
+  border-color: var(--accent); background: var(--accent); color: var(--bg); font-weight: 600; }
+.live-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--live-dot); box-shadow: 0 0 0 2px var(--bg); }
+
+.live-view { position: fixed; top: 0; right: 0; bottom: 0; width: var(--live-w); max-width: 100vw; z-index: var(--z-live);
+  display: flex; flex-direction: column; gap: 6px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  background: var(--overlay); color: var(--fg); border-left: 1px solid var(--line); box-sizing: border-box;
+  box-shadow: -6px 0 18px rgba(0, 0, 0, .12); }
+body.live-open > main { margin: 0 var(--live-w) 0 auto; }
+.live-grab { display: none; }
+.live-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.live-head h2 { margin: 0; font-size: var(--fs-title); }
+.live-head .tid { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sec); }
+.live-ro { font-size: var(--fs-meta); white-space: nowrap; }
+.live-pill { margin-left: auto; padding: 2px 8px; border-radius: 999px; font-size: var(--fs-meta); white-space: nowrap;
+  border: 1px solid var(--line); color: var(--muted); }
+.live-view[data-state="live"] .live-pill { border-color: var(--ok); color: var(--ok); }
+.live-view[data-state="paused"] .live-pill, .live-view[data-state="full"] .live-pill { border-color: var(--warn); color: var(--warn); }
+.live-view[data-state="error"] .live-pill { border-color: var(--bad); color: var(--bad); }
+.live-tools { display: flex; gap: 4px; flex: none; }
+.live-btn { width: var(--target); height: var(--target); padding: 0; display: inline-grid; place-items: center; font-size: 18px; }
+.live-btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.live-meta, .live-note, .live-foot { margin: 0; font-size: var(--fs-meta); }
+.live-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-note b { color: var(--muted); letter-spacing: .04em; }
+.live-banner { padding: 6px 8px; border-radius: var(--radius); border: 1px solid var(--line); font-size: var(--fs-sec);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.live-banner[hidden] { display: none; }
+.live-view[data-state="error"] .live-banner { border-color: var(--bad); }
+.live-view[data-state="full"] .live-banner, .live-view[data-state="paused"] .live-banner { border-color: var(--warn); }
+.live-banner button { min-height: var(--target); padding: 0 12px; }
+.live-screen { position: relative; flex: 1 1 auto; min-height: 0; display: flex; }
+.live-term { flex: 1 1 auto; min-width: 0; margin: 0; overflow: auto; padding: 8px 10px; border-radius: var(--radius);
+  background: var(--live-term-bg); color: var(--live-term-fg); font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap; overflow-wrap: anywhere; overscroll-behavior: contain; }
+.live-view.nowrap .live-term { white-space: pre; overflow-wrap: normal; }
+.live-term .tool { color: var(--live-tool); }
+.live-term .add { color: var(--live-add); }
+.live-term .del { color: var(--live-del); }
+.live-term .think { color: var(--live-think); font-style: italic; }
+.live-view[data-state="ended"] .live-term, .live-view[data-state="paused"] .live-term { opacity: .8; }
+.live-jump { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); min-height: var(--target);
+  padding: 0 14px; border-radius: 999px; border-color: var(--accent); background: var(--accent); color: var(--bg); }
+.live-jump[hidden] { display: none; }
+.live-view.full { inset: 0; width: auto; height: auto; max-width: none; border: 0; z-index: calc(var(--z-live) + 10); }
+
+@media (max-width: 1099px) {
+  .live-view { top: auto; left: 0; width: auto; height: 50dvh; border-left: 0; border-top: 1px solid var(--line);
+    border-radius: 14px 14px 0 0; padding-top: 0; box-shadow: 0 -6px 18px rgba(0, 0, 0, .16); }
+  .live-view.tall { height: 90dvh; }
+  .live-view.full { height: auto; border-radius: 0; padding-top: env(safe-area-inset-top); }
+  body.live-open > main { margin: 0 auto; padding-bottom: 50dvh; }
+  .live-grab { display: flex; justify-content: center; align-items: center; height: var(--target); min-height: 0; width: 100%;
+    border: 0; background: transparent; padding: 0; flex: none; }
+  .live-grab span { width: 40px; height: 4px; border-radius: 2px; background: var(--line); }
+  .live-view.full .live-grab { display: none; }
+}

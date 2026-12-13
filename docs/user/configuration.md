@@ -66,6 +66,7 @@ store_budget:                       # optional; the database size alarm
 api:                                # optional; bounds of the event streams and waits
   max_streams: 32                   # SSE streams and fanin wait calls open at once (default 32)
   stream_write_timeout: 30s         # a client that takes no data this long is cut off (default 30s)
+  live_viewers: 3                   # live views of running workers in the web UI open at once (default 3)
 defaults:                           # project settings every project inherits
   review_skill: /pr-review
 metrics:                            # optional
@@ -103,8 +104,10 @@ day. Each value is a whole number of MiB, at least 1. Restart `fanind` after a c
 long polls of `fanin wait`. At most `max_streams` (default 32, at least 1) are open at once; the next one gets 503
 with `Retry-After: 5` and a message naming `api.max_streams`, and `fanin wait` retries it. Each write to such a
 connection must finish within `stream_write_timeout` (default `30s`), so a client that stops reading is cut off and
-frees its slot. `/metrics` shows `fanin_api_streams_open` and `fanin_api_streams_refused_total`. Restart `fanind`
-after a change.
+frees its slot. `/metrics` shows `fanin_api_streams_open` and `fanin_api_streams_refused_total`.
+`live_viewers` (default 3, at least 1) caps the live views of a running worker that the web UI's Live button opens;
+each one reads the worker's screen once a second while it is open, so the cap bounds that load. The next view is
+refused with "Full" and can be tried again. Restart `fanind` after a change.
 
 `drain_timeout` (default `40m`) bounds how long a stop of `fanind` waits for its reviews, gate reads, hooks and
 verify runs in flight before it cuts them (see [Stopping and draining](operation.md#stopping-and-draining)). It
@@ -402,6 +405,7 @@ kinds:
     runtime: herdr
     models: [haiku, sonnet, opus, fable]
     opt_in_models: [fable]          # only an explicit --model fable selects it
+    effort_ladder: [medium, high]   # optional: a run's first red gate raises effort to high in the same session
     default_model: sonnet
   opencode:
     runtime: herdr                  # no models: the sandbox fixes the model
