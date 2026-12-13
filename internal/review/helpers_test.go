@@ -334,6 +334,8 @@ type setup struct {
 	forge  *fakeForge
 	events *fakeEvents
 	cfg    review.Config
+	// http fetches the PR body's screenshots; nil keeps the reviewer's default client.
+	http review.HTTPDoer
 }
 
 func newSetup(r runtime.Runner, f *fakeForge) *setup {
@@ -343,7 +345,12 @@ func newSetup(r runtime.Runner, f *fakeForge) *setup {
 
 func (s *setup) reviewer() *review.Reviewer {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return review.New(headless.New(runtime.Timed(s.runner, s.clock, logger)), s.runner, s.forge, s.events, s.cfg)
+	var opts []review.Option
+	if s.http != nil {
+		opts = append(opts, review.WithHTTP(s.http))
+	}
+	return review.New(headless.New(runtime.Timed(s.runner, s.clock, logger)), s.runner, s.forge, s.events, s.cfg,
+		opts...)
 }
 
 func request() review.Request {
