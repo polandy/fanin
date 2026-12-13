@@ -145,10 +145,10 @@ The stats view (`stats.js`), built on [stats](stats.md).
   was last seen ("never" without `last_seen`) and shows its warning; the other cards are unaffected. The load reads
   "n of m slots" (UI-23); the card uses the type scale and tokens of UI-R14 and sits under the tab bar of UI-R13.
 
-## Queue view (SCENARIOS UI-R30)
+## Queue view (SCENARIOS UI-R30, UI-R31)
 
-`queueview.js` (styles in `queue.css`), read-only; the [concept](../mockups/queue/concept.md) has the approved design
-and the move steps still to come. It reads `GET /api/v1/queue` (CH-47) once per snapshot: a new snapshot reads again,
+`queueview.js` (styles in `queue.css`); the [concept](../mockups/queue/concept.md) has the approved design
+and the steps still to come (chains as a block, expedite, drag). It reads `GET /api/v1/queue` (CH-47) once per snapshot: a new snapshot reads again,
 an unchanged one reuses the answer. A failed read shows "The queue could not be read: <cause>" with Retry, never an
 empty list.
 
@@ -171,6 +171,37 @@ empty list.
 - Entry points: the Pipeline's open queue block ends with "Open in Queue →" (top right of the block, last in Tab
   order), the phone card's open queued list too; both go to `#queue?project=<p>`. A queued task's page shows
   "pick #n" first in its meta line, linking the same.
+
+### Row actions, details and Undo (SCENARIOS UI-R31)
+
+Every row but a "behind" head has an **Actions** button (`aria-expanded`); it selects the row (`aria-current`) and opens
+one action bar under it, a second press closes it. A ready row's bar has Top, Up, Down, a priority toggle (High or
+Normal, never `low`), "Move before…" (the other ready tasks of the same project, so another project is never
+offered) and Details; a running, gated or waiting row has Details only. The bar sends the existing commands:
+`POST /tasks/{id}/move` (`top`; `before` the ready task above for Up; `after` the one below for Down; `before` the
+chosen one) and `POST /tasks/{id}/priority`.
+
+- **Preview.** Each button names the pick position it leads to ("Top → #2", "Down · stays #3"; a button with no
+  neighbour is disabled), computed from the queue data alone: a task moves inside the ready order but never past the
+  lanes before its own (fix lane, then high, then the rest), a priority change lands behind the lanes before the new
+  one and by rank inside it. After the command the queue is read again; the effect line states the real position.
+- **Effect line and Undo.** Under the row: "q3 moved to pick #2 (was #3)", "q1 keeps pick #2", "q3 is now high: pick
+  #2 (was #3)" (`role=status`). A toast (`#qv-toast`, bottom right; above the tab bar on a phone) repeats it with Undo
+  and Dismiss; it stays until used, dismissed or replaced. Undo is the inverse single command: for a move, `before`
+  the task that followed it in the ready order, else `bottom`; for a priority, the old priority. An undo has no Undo.
+- **Refusal.** A refused command (409 other project, not queued, ...) shows "<id> was not changed: <reason>" under the
+  row, which stays where it was; no toast.
+- **Slide.** The moved row slides from its old place to its new one (FLIP, 200 ms, Web Animations, `data-flip` while it
+  runs); under `prefers-reduced-motion: reduce` it jumps.
+- **Details sheet.** Details opens a non-modal `<aside class="qv-sheet">` for the selected row (project, state, pick,
+  priority, rank, why it waits, what it waits for, marks, link to the task page) and Close shuts it; the list stays
+  usable and selecting another row updates it. From 1100 px it is a sticky right panel (22 rem) beside the list; at
+  1099 px and below it sits below the list in the page flow, at most half the viewport high.
+- **Keys** (not in a field): `j`/`k` select the next or previous row, `Alt+↑`/`Alt+↓` move the selected ready row up
+  or down, `t` top, `p` priority toggle, `Enter` details, `z` undo the last change, `/` search. Left/right (chains)
+  come with the chain block.
+- Phone: Actions, bar buttons, the move select and the toast buttons are at least 44 px; the bar wraps, nothing
+  scrolls sideways.
 
 ## Type scale and target sizes (SCENARIOS UI-R14b)
 
