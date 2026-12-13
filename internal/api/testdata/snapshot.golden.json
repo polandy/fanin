@@ -631,7 +631,10 @@
       "task_edited",
       "work_saved",
       "triaged",
-      "fix_origin"
+      "fix_origin",
+      "fix_queued",
+      "fix_admitted",
+      "fix_blocked"
     ],
     "refresh_types": [
       "task_created",
@@ -719,7 +722,10 @@
       "task_edited",
       "work_saved",
       "triaged",
-      "fix_origin"
+      "fix_origin",
+      "fix_queued",
+      "fix_admitted",
+      "fix_blocked"
     ]
   },
   "last_seq": 13

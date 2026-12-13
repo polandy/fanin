@@ -49,6 +49,8 @@ type OpenPR struct {
 	// Reason and Unpark say why a parked PR waits and what unparks it; both are empty for an active one.
 	Reason string
 	Unpark Unpark
+	// RedGate is true when the PR's newest gate verdict is red; Running is true when a run of its task works.
+	RedGate, Running bool
 }
 
 // Label names the PR for a reason line.
