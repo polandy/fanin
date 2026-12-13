@@ -76,7 +76,14 @@ func TestUncheckWaitsForTheCheckInFlight(t *testing.T) {
 		}
 		target.Store(last + 1)
 		r.marker()
-		<-entered
+		r.untilOff(func() bool {
+			select {
+			case <-entered:
+				return true
+			default:
+				return false
+			}
+		})
 		r.disarmTimers("a1", gateTimer)
 		n := r.harness.waits.Load()
 		close(release)
