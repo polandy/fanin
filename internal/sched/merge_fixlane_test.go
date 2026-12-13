@@ -65,7 +65,7 @@ func TestCIHoldAdmitsFixLane(t *testing.T) {
 			if err := tx.SetTaskFixLane(ctx, "a2", false); err != nil {
 				return err
 			}
-			_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldMerge, Reason: "hook failed"})
+			_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldMerge, Reason: "merge hold under test"})
 			return err
 		})
 		r.goMerge("a2")

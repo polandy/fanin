@@ -191,6 +191,13 @@ These scenarios cover how merges are serialised and what happens after one.
 - Source: incident 2026-12-04 (fanin-386, PR #223, stuck 10 hours). Test: `internal/sched/gate_go_test.go`.
   Mark: NEW.
 
+**MG-19**
+- Given: a ci hold names fix task A, and the PR of task B (fix lane, not A) or of task C (not fix lane) is green.
+- Then: B's merge passes the ci hold with a `merge_admitted` event (`merge admitted past ci hold <id>: fix lane`);
+  C stays held. A `merge` or `stop` hold still holds B. The ci hold stays until its own recheck lifts it.
+- Source: incident 2026-12-13 (the coverage-timeout fix held by the hold whose fix PR timed out). Test:
+  `internal/sched/merge_fixlane_test.go`. Mark: NEW.
+
 **MG-15**
 - Given: a green PR whose merge needs the owner's go: a guard loosening (QL-6), a release PR or `merge.policy: go`.
 - Then: the task stays in `gating` with a green gate verdict that is ready (`ready #<pr>: …`), so it shows under
