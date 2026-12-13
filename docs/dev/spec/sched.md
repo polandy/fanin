@@ -274,6 +274,12 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   deadlock; `checkLiveness` then logs the skips and raises the `stalled` question at once, without waiting for
   `loop_stall_after`. The vocabulary (`self`/`owner`, the event text) is the one the UI shows as a waiting reason;
   the board puts the class in `reason_class`.
+- **Blocked lane tasks (WD-27)**: `model.Evaluate` also returns `FixBlocked`, the ready lane tasks that have a lane
+  slot and are kept from starting by a stop hold, a full physical slot count (`NoSlot`) or an unreadable holds read
+  (`LaneUnreadable`). `liveness` appends `fix_blocked{reason}` and opens one `stalled` question per task and reason
+  (deduped in memory until the block clears) and raises no project deadlock question on top. `fix_queued{source}` is
+  appended once for each task that joins the lane and `fix_admitted` when a lane task starts. An active PR with a red
+  gate, no working run and no driven lane task is not a live reason.
 - **`worker_max_wall` (WD-5)**: the `worker_timeout` timer looks again at `worker_max_wall` after the run's start
   at the latest. A run past it whose worker is working, or that shows a sign of work while no other spare holds,
   is handed over ([handover](handover.md)) with `wall time spent: running for <d>, limit <max>`, or its task is
