@@ -146,7 +146,7 @@ The stats view (`stats.js`), built on [stats](stats.md).
   was last seen ("never" without `last_seen`) and shows its warning; the other cards are unaffected. The load reads
   "n of m slots" (UI-23); the card uses the type scale and tokens of UI-R14 and sits under the tab bar of UI-R13.
 
-## Queue view (SCENARIOS UI-R30, UI-R31, UI-R32)
+## Queue view (SCENARIOS UI-R30, UI-R31, UI-R32, UI-R33, UI-R34)
 
 `queueview.js` (styles in `queue.css`); the [concept](../mockups/queue/concept.md) has the approved design
 and the steps still to come (chains as a block, drag). It reads `GET /api/v1/queue` (CH-47) once per snapshot: a new snapshot reads again,
@@ -199,12 +199,16 @@ chosen one) and `POST /tasks/{id}/priority`.
   usable and selecting another row updates it. From 1100 px it is a sticky right panel (22 rem) beside the list; at
   1099 px and below it sits below the list in the page flow, at most half the viewport high.
 - **Keys** (not in a field): `j`/`k` select the next or previous row, `Alt+↑`/`Alt+↓` move the selected ready row up
-  or down, `t` top, `p` priority toggle, `Enter` details, `z` undo the last change, `/` search. Left/right (chains)
-  come with the chain block.
+  or down, `t` top, `p` priority toggle, `Enter` details, `z` undo the last change, `/` search, `→`/`←` open or
+  fold the chain of the selected row (`←` on a waiting row folds its head and selects it; no command is sent), `?` shows
+  or hides the shortcut help. With Ctrl or Meta, in a field or on another view the keys do nothing, so they never
+  clash with the review pass (its own keys apply only while it is open) or the global Escape.
+- **Shortcut help** (SCENARIOS UI-R33). `#qv-keys`, a `<details>` under the filters ("Keyboard shortcuts (?)"), lists every
+  key above; its summary is 44 px on the phone.
 - Phone: Actions, bar buttons, the move select and the toast buttons are at least 44 px; the bar wraps, nothing
   scrolls sideways.
 
-### Expedite (SCENARIOS UI-R32)
+### Expedite (SCENARIOS UI-R34)
 
 A ready row that is not yet in the fix lane has **Expedite…** in its action bar. It opens an inline confirm bar right
 under the action bar (never a sheet or dialog over the list): the text "Expedite <id> into the fix lane? It goes ahead

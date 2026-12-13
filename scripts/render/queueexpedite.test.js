@@ -1,5 +1,5 @@
 'use strict';
-// SCENARIOS UI-R32: expedite from the Queue view's action bar with an inline confirm, in a real browser at 1400 px and 390 px.
+// SCENARIOS UI-R34: expedite from the Queue view's action bar with an inline confirm, in a real browser at 1400 px and 390 px.
 const test = require('node:test');
 const assert = require('node:assert');
 const { chromium } = require('playwright');
@@ -53,7 +53,7 @@ const open = async (page, id) => {
   if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click();
 };
 
-test('UI-R32 expedite from the Queue view with an inline confirm', async (t) => {
+test('UI-R34 expedite from the Queue view with an inline confirm', async (t) => {
   let s = fresh();
   const daemon = await H.startDaemon({ snapshot, queue: () => s.queue(), command: (e) => s.command(e) });
   const browser = await chromium.launch();

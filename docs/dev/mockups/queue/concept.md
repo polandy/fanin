@@ -53,5 +53,5 @@ paused) keeps its place in that order and carries its `wait`.
    preview, the inline effect line and the Undo toast; spec in
    [ui.md "Queue view"](../../spec/ui.md#queue-view-scenarios-ui-r30-ui-r31).
 4. `feat(ui)`: expedite from the action bar with an inline confirm (reason required, cannot be undone, no Undo); spec in
-   [ui.md "Expedite"](../../spec/ui.md#expedite-scenarios-ui-r32).
-5. Later PRs: chains travelling as one block with the confirm bar, drag, the left/right chain keys.
+   [ui.md "Expedite"](../../spec/ui.md#expedite-scenarios-ui-r34).
+5. Later PRs: chains travelling as one block with the confirm bar, drag. The keys incl. left/right and the shortcut help are done (UI-R32).

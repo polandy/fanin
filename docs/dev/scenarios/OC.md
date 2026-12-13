@@ -400,3 +400,19 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Source: owner task fanin-729 (an accepted blocker parked the task on the arbiter's ruling). Test:
   `internal/sched/blocker_accept_test.go`, `internal/ledger/ledger_test.go`, `internal/review/accept_test.go`,
   `internal/review/blockers_test.go`, `cmd/fanind/review_test.go`. Mark: CHANGES.
+
+**OC-51**
+- Given: a PR body with a `Screenshots` heading (any level) whose section names image URLs (`![..](url)`,
+  `<img src>`, or a bare URL with an image extension or on an allowed host), and a review sandbox without network.
+- Then: before the run fanind fetches each URL into `<worktree>/.fanin-screenshots/pr-screenshot-<n>.<ext>` and
+  writes `manifest.json` there with URL, HTTP status, content type, bytes, SHA-256 and problem of each. The prompt
+  names each local file with its hash and tells the review to open those, never the URLs, and to name each on the
+  `Inspected:` line; it never calls a fetched screenshot unverifiable.
+- A URL that is not https, not on `review_screenshot_hosts` (default `raw.githubusercontent.com` and
+  `github.com/user-attachments/`), past the 10th fetch, not 200, not an image content type, over 10 MiB or whose bytes
+  are no image of that type is a finding `screenshot <url>: <problem>`; the comment must carry it (one retry, then
+  ERROR). A network failure, a 5xx or a 429 is an ERROR; nothing is posted.
+- A body whose screenshots all fetch gets no screenshot finding.
+- Source: owner task fanin-918 (honeycomb PR #814: the reviewer held "screenshots not verifiable" for four rounds).
+  Test: `internal/review/screenshots_test.go`, `internal/config/config_test.go`, `cmd/fanind/review_test.go`.
+  Mark: CHANGES.
