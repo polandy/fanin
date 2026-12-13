@@ -50,6 +50,17 @@ func computeInterventions(rows []InterventionRow, sc Scope) Value {
 	return Value{Value: ptr(float64(n)), Samples: n, Coverage: ratio(n, n)}
 }
 
+// computeRedCauses counts the red verdicts in the scope; none is a count of zero.
+func computeRedCauses(rows []RedCauseRow, sc Scope) Value {
+	n := 0
+	for _, r := range rows {
+		if sc.has(r.At) {
+			n++
+		}
+	}
+	return Value{Value: ptr(float64(n)), Samples: n, Coverage: ratio(n, n)}
+}
+
 // computeArbiter counts the arbiter rows of m in the scope; the agreement is agreed over answered, none without an answer.
 func computeArbiter(m Measure, rows []ArbiterRow, sc Scope) Value {
 	var raised, agreed, differed int
