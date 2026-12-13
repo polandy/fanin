@@ -41,7 +41,11 @@ func (c *Client) FailedLog(ctx context.Context, repo, sha string, max int) (stri
 	if err := json.Unmarshal(out, &runs); err != nil {
 		return "", fmt.Errorf("forge: gh run list of %s on %s: %w", repo, sha, err)
 	}
+	pending := false
 	for _, r := range runs {
+		if r.Conclusion == "" {
+			pending = true
+		}
 		if r.Conclusion != conclFailure {
 			continue
 		}
@@ -53,6 +57,10 @@ func (c *Client) FailedLog(ctx context.Context, repo, sha string, max int) (stri
 			return "", err
 		}
 		return forge.Redact(cutLog(string(log), max)), nil
+	}
+	if pending {
+		return "", fmt.Errorf("%w: a run in %s on %s has not concluded; its log is read once it has", forge.ErrRunPending,
+			repo, sha)
 	}
 	return "", fmt.Errorf("%w: no failed run in %s on %s", forge.ErrNotFound, repo, sha)
 }

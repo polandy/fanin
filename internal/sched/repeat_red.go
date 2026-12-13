@@ -2,11 +2,13 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -63,7 +65,9 @@ func (s *Scheduler) repeatRed(ctx context.Context, p config.Project, run model.R
 		return true, true, err
 	} else if held {
 		fix = hold.FixTask
-	} else if fix, err = s.setCIHold(ctx, p, res.Failed, base, fix); err != nil {
+	} else if fix, err = s.setCIHold(ctx, p, res.Failed, base, fix); errors.Is(err, forge.ErrRunPending) {
+		return true, true, s.askOwner(ctx, p, run, fmt.Sprintf("%s#%d: %v", GateErrorDetail, pr, err))
+	} else if err != nil {
 		return true, true, err
 	}
 	log.InfoContext(ctx, "sched: repeated red check outside the diff, ci hold", "checks", key, "head", res.Head,
