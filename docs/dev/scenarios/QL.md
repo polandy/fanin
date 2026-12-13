@@ -153,3 +153,50 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Then: it names a fanin test or `—`, never a test of the retired bash orchestrator (`loop.sh#21`); the Source field
   keeps the origin.
 - Source: arch review E40. Test: `internal/scenariocheck/ratchet_test.go`. Mark: CHANGES (new).
+
+**QL-25**
+- Given: a project with `quality` and a posted review whose findings name rules, some with a one-line `lesson`.
+- Then: each finding's rule is a lesson of the project in the transaction of `review_posted`: a new rule gets its
+  first date, the source `review:<task>`, its layer, its text (the `lesson`, else the rule key) and one hit; a known
+  rule gets one more hit and a new last-hit date, keeps its first date and source, and takes a new non-empty text. A
+  project without `quality` records none.
+- Source: task fanin-874. Test: `internal/store/lesson_test.go`, `internal/sched/lesson_test.go`. Mark: CHANGES (new).
+
+**QL-26**
+- Given: lessons of a project and `quality.lesson_decay_weeks` (default 8).
+- Then: a lesson whose last hit is that many weeks old or older moves to the cold archive; a younger one stays. A
+  new hit on an archived lesson brings it back with its count kept and one more hit.
+- Source: task fanin-874. Test: `internal/lesson/lesson_test.go`, `internal/store/lesson_test.go`,
+  `internal/sched/lesson_test.go`. Mark: CHANGES (new).
+
+**QL-27**
+- Given: the hot prose lessons of a project and `quality.lesson_budget_bytes` (default 2048).
+- Then: they are ordered by hits, then by last hit (newer first), then by rule; lines are taken in that order while
+  the rendered block stays within the budget, and the first lesson that does not fit and every one after it move
+  to the archive.
+- Source: task fanin-874. Test: `internal/lesson/lesson_test.go`. Mark: CHANGES (new).
+
+**QL-28**
+- Given: a worker run of a project with hot prose lessons.
+- Then: its prompt ends with a `Lessons from past reviews` block, one line per lesson in the QL-27 order with its
+  hits and last-hit date; a project without `quality`, or without hot prose lessons, gets no block. A store read that
+  fails refuses the spawn, never a prompt without lessons.
+- Source: task fanin-874. Test: `internal/prompt/prompt_test.go`, `internal/sched/lesson_test.go`. Mark: CHANGES (new).
+
+**QL-29**
+- Given: a lesson whose layer is `compiler` or `check`.
+- Then: it is never prose in a prompt. Once it has `quality.promote_after` hits it opens one owner PR task
+  `check: enforce <rule>` naming the rule, its text, layer and hits, and the lesson keeps that task; it opens no second
+  one. While `quality.auto_task_limit` such tasks are open, a further one waits for a later hit.
+- Source: task fanin-874. Test: `internal/sched/lesson_test.go`. Mark: CHANGES (new).
+
+**QL-30**
+- Given: a milestone of a project with `quality` closes.
+- Then: each rule that review findings named on two or more of its tasks gets one hit with the source
+  `retro:<milestone>`.
+- Source: task fanin-874, ADR-0010. Test: `internal/milestone/lesson_test.go`. Mark: CHANGES (new).
+
+**QL-31**
+- Given: a finding with a `lesson` that is not a string, holds a line break or is longer than 200 bytes.
+- Then: the review comment is unreadable (QL-13); a finding without `lesson` stays readable.
+- Source: task fanin-874. Test: `internal/review/findings_test.go`. Mark: CHANGES (new).
