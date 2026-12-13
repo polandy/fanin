@@ -127,4 +127,18 @@ func TestMeasuredTokenBudget(t *testing.T) {
 			t.Errorf("attrs = %v, want %v", got, want)
 		}
 	})
+
+	t.Run("AW-61_a_warning_that_cannot_be_written_holds_the_check_and_is_retried", func(t *testing.T) {
+		h, run := measuredHarness(t, 100, 100, 100, 100, 100)
+		h.sql(`CREATE TRIGGER fault_over_budget BEFORE INSERT ON events WHEN NEW.type = 'token_over_budget'
+			BEGIN SELECT RAISE(ABORT, 'injected fault'); END`)
+		h.spend(run.ID, model.Budget{BillableTokens: 300})
+		h.until(h.logged(stepFailed))
+		if got := h.overBudget("a1"); len(got) != 0 {
+			t.Fatalf("attrs while the write fails = %v, want none", got)
+		}
+		h.sql(`DROP TRIGGER fault_over_budget`)
+		h.advance(RetryAfter)
+		h.until(func() bool { return len(h.overBudget("a1")) == 1 })
+	})
 }
