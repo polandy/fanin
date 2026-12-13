@@ -342,4 +342,40 @@ FAKE
 chmod +x "$tmp/bin/go"
 expect fail "test-shards check rejects shards that miss a test" env PATH="$tmp/bin:$PATH" scripts/test-shards.sh check $sh 1
 
+# merge check: fixture repos with a clean merge, a merge committed with markers and a merge dropping a branch file
+mc=internal/mergecheck/check.sh
+gitr() { git -C "$tmp/mc" -c user.name=t -c user.email=t@t -c commit.gpgsign=false "$@"; }
+mkdir -p "$tmp/mc"
+gitr init -q -b main
+printf 'one\ntwo\n' > "$tmp/mc/a.txt"
+gitr add -A; gitr commit -qm base
+gitr checkout -qb feat
+printf 'new\n' > "$tmp/mc/added.go"
+gitr add -A; gitr commit -qm "feat: add"
+gitr checkout -q main
+printf 'one\ntwo\nmain\n' > "$tmp/mc/a.txt"
+gitr add -A; gitr commit -qm "main moves"
+gitr checkout -qb clean feat
+gitr merge -q --no-edit main
+expect pass "PH-17 merge-check accepts a clean merge" "$mc" all "$tmp/mc"
+gitr checkout -qb dropped feat
+gitr merge -q --no-edit main
+gitr rm -q added.go
+gitr commit -q --amend --no-edit
+expect fail "PH-17 merge-check rejects a merge that drops a branch-added file" "$mc" dropped "$tmp/mc"
+gitr commit -q --amend -m "chore: merge main, added.go is gone on purpose"
+expect pass "PH-17 merge-check accepts a drop the merge message names" "$mc" dropped "$tmp/mc"
+gitr checkout -qb marked feat
+gitr merge -q --no-edit main
+printf 'one\n<<<<<<< HEAD\ntwo\n=======\nmain\n>>>>>>> origin/main\n' > "$tmp/mc/a.txt"
+gitr add -A; gitr commit -q --amend --no-edit
+expect fail "PH-17 merge-check rejects conflict markers in a tracked file" "$mc" markers "$tmp/mc"
+mkdir -p "$tmp/mc/vendor/x"
+printf '<<<<<<< x\n=======\n>>>>>>> y\n' > "$tmp/mc/vendor/x/v.txt"
+gitr rm -q a.txt
+gitr add -A; gitr commit -qm "drop markers, vendor one stays"
+expect pass "PH-17 merge-check ignores vendor/" "$mc" markers "$tmp/mc"
+expect error "PH-17 merge-check errors on a directory that is no repository" "$mc" all "$tmp"
+expect error "PH-17 merge-check errors on an unknown mode" "$mc" bogus "$tmp/mc"
+
 [ "$failures" -eq 0 ]
