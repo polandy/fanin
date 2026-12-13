@@ -301,9 +301,9 @@ Notes on the targets:
   store fault sweeps of `sched` (WD-8) fail every store call of a step, one fresh rig each, only without `-race`
   (the `coverage` run); under `-race` a sweep visits two fault points per case, and the result, step and timer
   sweeps every fourth case (`faultStride`, `racedOut`).
-- **Coverage-run speed.** The coverage run profiles `sched` twice (`coverage`, `coverage-stable`) under a 300s
-  timeout and had reached 140-264s on a CI runner. Its cost was `TestCrashOrder` (two thirds of the CPU) replaying
-  every write index of 4 seeds, and `FuzzSchedOrder` repeating the 32 seeds `TestRandomOrder` runs. Under cover
+- **Coverage-run speed.** Sharding (below) splits `sched` by top-level test, but `TestCrashOrder` alone was two
+  thirds of its CPU, all in one shard: it replayed every write index of 4 seeds, and `FuzzSchedOrder` repeated the
+  32 seeds `TestRandomOrder` runs. Under cover
   the crash replay takes part 0 of 4 of the write indexes and the fuzz corpus the first 4 seeds; both cover the
   same statements as the full size. `make test-crash` (in `ci-test`) replays every index without `-race` or cover,
   one part per `go test` under `SHUFFLE_TIMEOUT`. The heavy top-level tests of `sched` (the crash, random-order and
