@@ -28,7 +28,7 @@ picker:
 // TestWorkerKindCacheTTLSF46: see SCENARIOS SF-46. A kind names its prompt cache TTL, 5m when it names none.
 func TestWorkerKindCacheTTLSF46(t *testing.T) {
 	cfg, _ := mustLoad(t, with(map[string]string{fileWorkerKinds: cacheTTLKinds}))
-	for kind, want := range map[string]time.Duration{"claude": model.CacheTTLLong, "opencode": model.CacheTTLShort} {
+	for kind, want := range map[string]time.Duration{"claude": model.CacheTTLLong, WorkerKindOpencode: model.CacheTTLShort} {
 		if got := cfg.WorkerKinds[kind].CacheTTLDuration(); got != want {
 			t.Errorf("CacheTTLDuration(%s) = %v; want %v", kind, got, want)
 		}

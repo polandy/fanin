@@ -219,6 +219,17 @@ answers 201. `GET /api/v1/stats/series` carries the markers of its range in `mar
 `summary`, `breakdown` (merged by project, tokens by model) and `health`, with no computation of its own, so a fixed
 set of API answers gives the same bytes. It replaces the separate weekly report (fanin-269).
 
+## Prompt cache lost while waiting (SF-45 to SF-47)
+
+A run that idles longer than the prompt cache TTL pays to rewrite its context on the next call. The stats read this
+from the event log at query time (no stored facts, so a changed `cache_ttl` applies to old runs too):
+`GET /api/v1/stats/cache-loss` and the report section list the runs whose idle waits (real owner question, gating
+stretch, requeue gap) were longer than the TTL of their worker kind (`cache_ttl`, 5m or 1h), by wait kind, with the
+estimate `mean context per call x (cache write price - cache read price)` per lost wait. The context is the run's
+cache creation plus cache read tokens over its transcript model calls; the prices are the dated list prices of the
+run's model. It is an estimate: the real context at the wait differs from the mean, and 1h cache writes are priced
+higher than 5m ones by the provider, which the table of list prices does not model.
+
 ## Targets, regression and the service level expectation (metrics M08)
 
 `fanin.yaml` takes a live `stats` section: `targets.<measure>: {min, max}` for `cycle_time_p50`, `cycle_time_p85`,

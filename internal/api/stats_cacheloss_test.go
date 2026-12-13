@@ -35,7 +35,7 @@ func TestStatsCacheLossSF47(t *testing.T) {
 	usd := 1.5
 	f := &fakeCacheLoss{rows: []model.CacheLoss{
 		{RunID: "a-1", Project: projAlpha, Waits: 2, Lost: 1, LostKinds: []model.CacheWaitKind{model.WaitOwner}, USD: &usd, WaitSeconds: 700},
-		{RunID: "b-1", Project: "beta", Waits: 1, Lost: 1, LostKinds: []model.CacheWaitKind{model.WaitCI}, WaitSeconds: 900},
+		{RunID: "b-1", Project: projBeta, Waits: 1, Lost: 1, LostKinds: []model.CacheWaitKind{model.WaitCI}, WaitSeconds: 900},
 	}}
 	e := cacheLossEnv(t, f)
 	var all wire.StatsCacheLoss
@@ -43,7 +43,7 @@ func TestStatsCacheLossSF47(t *testing.T) {
 		t.Fatalf("GET = %d %s", r.StatusCode, r.Body)
 	}
 	want := wire.StatsCacheLoss{Range: "7d", From: all.From, To: all.To, RunsWithWaits: 2, RunsLost: 2, Waits: 3, Lost: 2,
-		WaitSeconds: 1600, ByKind: map[string]int{"owner": 1, "ci": 1}, USDEq: 1.5, Unpriced: 1}
+		WaitSeconds: 1600, ByKind: map[string]int{string(model.WaitOwner): 1, string(model.WaitCI): 1}, USDEq: 1.5, Unpriced: 1}
 	if diff := cmp.Diff(want, all); diff != "" {
 		t.Errorf("answer (-want +got):\n%s", diff)
 	}
@@ -51,7 +51,7 @@ func TestStatsCacheLossSF47(t *testing.T) {
 		t.Errorf("reader window = %v; want the answer's %v..%v", f.win, all.From, all.To)
 	}
 	var one wire.StatsCacheLoss
-	statsGet(t, e, "cache-loss", url.Values{"range": {"7d"}, "project": {projAlpha}}, &one)
+	statsGet(t, e, "cache-loss", url.Values{"range": {"7d"}, paramProject: {projAlpha}}, &one)
 	if one.RunsWithWaits != 1 || one.Project != projAlpha || one.Unpriced != 0 {
 		t.Errorf("project answer = %+v; want only alpha's run", one)
 	}
