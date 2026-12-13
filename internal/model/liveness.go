@@ -67,6 +67,43 @@ type LivenessInput struct {
 	CITimers map[TaskID]bool
 	// Asked is true when the project has an open owner question that is not a stalled-loop question.
 	Asked bool
+	// NoSlot is true when no physical slot is left for a lane task: max_parallel, the lane slots and the hold-fix slot are taken.
+	NoSlot bool
+	// LaneUnreadable is true when the store could not say whether the lane is free.
+	LaneUnreadable bool
+}
+
+// FixBlockReason names why a ready fix-lane task that has a lane slot still cannot start.
+type FixBlockReason string
+
+// The fix block reasons.
+const (
+	FixBlockStopHold        FixBlockReason = "stop_hold"
+	FixBlockNoSlot          FixBlockReason = "no_slot"
+	FixBlockStoreUnreadable FixBlockReason = "store_unreadable"
+)
+
+// AllFixBlockReasons lists every FixBlockReason.
+var AllFixBlockReasons = []FixBlockReason{FixBlockStopHold, FixBlockNoSlot, FixBlockStoreUnreadable}
+
+// FixSource is who queued a fix-lane task.
+type FixSource string
+
+// The fix sources.
+const (
+	FixSourceCI       FixSource = "ci"
+	FixSourceOwner    FixSource = "owner"
+	FixSourceExpedite FixSource = "expedite"
+)
+
+// AllFixSources lists every FixSource.
+var AllFixSources = []FixSource{FixSourceCI, FixSourceOwner, FixSourceExpedite}
+
+// FixBlock is a ready lane task that has a lane slot and still cannot start, with the command that clears the cause.
+type FixBlock struct {
+	Task   TaskID
+	Reason FixBlockReason
+	Action string
 }
 
 // Liveness is the verdict of the liveness invariant for one project.
@@ -76,6 +113,8 @@ type Liveness struct {
 	Startable bool
 	// Deadlock is true when ready tasks wait, nothing works, and no reason is live.
 	Deadlock bool
+	// FixBlocked are the ready lane tasks that cannot start although the lane has room; each is a deadlock at once.
+	FixBlocked []FixBlock
 }
 
 // Evaluate checks the invariant: for a project the owner has not stopped, a ready task means a worker or picker
@@ -90,6 +129,7 @@ func Evaluate(in LivenessInput) Liveness {
 		}
 		v.Skips = append(v.Skips, sk)
 	}
+	v.FixBlocked = fixBlocks(in)
 	if len(in.Ready) == 0 || in.Busy > 0 || v.Startable {
 		return v
 	}
@@ -104,7 +144,7 @@ func skipOf(in LivenessInput, t Task) (Skip, bool) {
 	case !adm.Admit:
 		o := adm.Wait
 		return Skip{Task: t.ID, Kind: SkipActivePR, Class: ReasonSelf, Event: "merge of PR " + o.Label(),
-			Live: o.Class == ClassActive, Detail: adm.Reason(), Wait: o,
+			Live: o.Class == ClassActive && !deadRed(in, o), Detail: adm.Reason(), Wait: o,
 			Action: fmt.Sprintf("merge or close PR %s, or cancel %s", o.Label(), o.Task)}, true
 	}
 	if sk, ok := laneSkip(in, t); ok {
@@ -173,4 +213,40 @@ func ceilingSkip(in LivenessInput, t Task, adm Admission) Skip {
 	}
 	return Skip{Task: t.ID, Kind: SkipParkedCeiling, Class: ReasonOwner, Detail: adm.Reason(), Live: in.Asked,
 		Event: strings.Join(events, ", "), Action: "resolve a parked PR: fix what it waits on, or cancel its task"}
+}
+
+// deadRed is true for an active PR with a red gate that no run and no fix drives: nothing will change it.
+func deadRed(in LivenessInput, o OpenPR) bool {
+	return o.RedGate && !o.Running && !slices.ContainsFunc(in.Tasks, func(t Task) bool { return t.FixLane && driven(t) })
+}
+
+// fixBlocks lists the ready lane tasks that a stop hold, a missing physical slot or an unreadable store keep from
+// starting although the lane has a free slot. A task that waits for a lane slot is not one (SCENARIOS CH-19).
+func fixBlocks(in LivenessInput) []FixBlock {
+	var out []FixBlock
+	for _, t := range in.Ready {
+		if !in.FixLane[t.ID] || in.LaneSlots <= 0 {
+			continue
+		}
+		if _, full := laneSkip(in, t); full {
+			continue
+		}
+		fixHolds := slices.ContainsFunc(in.Holds, func(h Hold) bool { return h.Kind == HoldCI && h.FixTask == t.ID })
+		var b FixBlock
+		switch {
+		case in.LaneUnreadable:
+			b = FixBlock{Reason: FixBlockStoreUnreadable, Action: "fix the store (see the fanind log); the lane starts again by itself"}
+		case slices.ContainsFunc(in.Holds, func(h Hold) bool { return h.Kind == HoldStop }):
+			i := slices.IndexFunc(in.Holds, func(h Hold) bool { return h.Kind == HoldStop })
+			b = FixBlock{Reason: FixBlockStopHold,
+				Action: fmt.Sprintf("fix the cause of hold %s and run fanin hold lift", in.Holds[i].ID)}
+		case in.NoSlot && !fixHolds:
+			b = FixBlock{Reason: FixBlockNoSlot, Action: "cancel or finish a running task to free a slot, or raise max_parallel"}
+		default:
+			continue
+		}
+		b.Task = t.ID
+		out = append(out, b)
+	}
+	return out
 }

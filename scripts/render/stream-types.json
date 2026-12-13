@@ -86,7 +86,10 @@
     "task_edited",
     "work_saved",
     "triaged",
-    "fix_origin"
+    "fix_origin",
+    "fix_queued",
+    "fix_admitted",
+    "fix_blocked"
   ],
   "heartbeat_event": "heartbeat",
   "heartbeat_ms": 25000,
@@ -175,6 +178,9 @@
     "task_edited",
     "work_saved",
     "triaged",
-    "fix_origin"
+    "fix_origin",
+    "fix_queued",
+    "fix_admitted",
+    "fix_blocked"
   ]
 }

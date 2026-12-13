@@ -3759,6 +3759,26 @@ components:
         why_nothing:
           type: string
           description: 'WhyNothing is the one line why nothing starts: the project has ready tasks but no worker (SCENARIOS UI-R15).'
+        fix_lane:
+          $ref: '#/components/schemas/FixLane'
+    FixLane:
+      type: object
+      description: 'FixLane is the oldest open fix lane task of a project (SCENARIOS WD-27).'
+      required: [task, target, since]
+      properties:
+        task:
+          type: string
+        target:
+          type: string
+          description: 'Target is the title of the task, which names what it fixes.'
+        since:
+          type: string
+          format: date-time
+          description: 'Since is when the task joined the lane.'
+        blocked_reason:
+          type: string
+          enum: [stop_hold, no_slot, store_unreadable]
+          description: 'BlockedReason is set while the task is ready and cannot start.'
     Decision:
       type: object
       description: >-
