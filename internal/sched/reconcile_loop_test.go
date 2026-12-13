@@ -2,6 +2,7 @@ package sched
 
 import (
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -31,6 +32,14 @@ func (r *mergeRig) failRepair(wait time.Duration) {
 	r.advance(wait)
 }
 
+// uncheck turns the progress check off before it waits out the steps in flight, so no check reads the store after.
+func (r *mergeRig) uncheck() {
+	r.t.Helper()
+	r.unchecked.Store(true)
+	r.settled()
+	r.quiet()
+}
+
 // repairCount is the stored count of the reconcile repairs of reason on task id.
 func (r *mergeRig) repairCount(id model.TaskID, reason string) int {
 	r.t.Helper()
@@ -42,12 +51,43 @@ func (r *mergeRig) repairCount(id model.TaskID, reason string) int {
 	return 0
 }
 
+// see SCENARIOS WD-8
+func TestUncheckWaitsForTheCheckInFlight(t *testing.T) {
+	t.Run("WD-8_a_progress_check_in_flight_cannot_see_a_driver_the_test_removes_after_uncheck", func(t *testing.T) {
+		r := strandedGate(t)
+		r.settled()
+		var found []string
+		r.onViolation = func(v string) { found = append(found, v) }
+		var target atomic.Int64
+		entered, release := make(chan struct{}), make(chan struct{})
+		r.beforeCheck = func() {
+			if n := target.Load(); n > 0 && r.s.cursor >= n && target.CompareAndSwap(n, 0) {
+				close(entered)
+				<-release
+			}
+		}
+		r.uncheck()
+		last, err := r.st.LastEventSeq(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		target.Store(last + 1)
+		r.marker()
+		<-entered
+		r.disarmTimers("a1", gateTimer)
+		n := r.harness.waits.Load()
+		close(release)
+		r.until(func() bool { return r.harness.waits.Load() > n })
+		if len(found) != 0 {
+			t.Fatalf("violations = %q, want none after uncheck", found)
+		}
+	})
+}
+
 func TestReconcileLoop(t *testing.T) {
 	t.Run("WD-8_an_unwritable_repair_record_of_a_stranded_gate_fails_the_step_and_is_retried", func(t *testing.T) {
 		r := strandedGate(t)
-		r.settled()
-		r.quiet()
-		r.unchecked.Store(true)
+		r.uncheck()
 		r.disarmTimers("a1", gateTimer)
 		r.fault("events", "INSERT")
 		r.clk.Advance(ReconcileEvery)

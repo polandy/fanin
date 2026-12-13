@@ -634,3 +634,55 @@ func TestGitCalls(t *testing.T) {
 		t.Errorf("args (-want +got):\n%s", diff)
 	}
 }
+
+func TestDependencyLinkGuard(t *testing.T) {
+	denied := []struct{ name, cmd string }{
+		{"absolute_target", "ln -s /srv/main/node_modules node_modules"},
+		{"force_flags", "ln -sfn /srv/main/node_modules " + testTree + "/node_modules"},
+		{"relative_target_above_the_tree", "ln -s ../../main/node_modules node_modules"},
+		{"long_flag", "ln --symbolic /srv/main/.venv .venv"},
+		{"link_into_a_directory", "ln -s /srv/main/node_modules ./"},
+		{"nested_package", "ln -s /srv/main/node_modules " + testTree + "/web/node_modules"},
+		{"after_a_cd", "cd " + testTree + " && ln -s /srv/main/node_modules node_modules"},
+		{"home_target", "ln -s ~/cache/node_modules node_modules"},
+	}
+	for _, tc := range denied {
+		t.Run("GD-11_denies_"+tc.name, func(t *testing.T) {
+			r := newRig(t)
+			ans := r.command(t, tc.cmd)
+			if !ans.Deny || !strings.Contains(ans.Reason, "install command") ||
+				!strings.Contains(ans.Reason, "npm ci") {
+				t.Errorf("answer = %+v, want a denial that names the install command", ans)
+			}
+		})
+	}
+	allowed := []struct{ name, cmd string }{
+		{"a_link_inside_the_tree", "ln -s ../app/node_modules " + testTree + "/lib/node_modules"},
+		{"a_link_that_is_no_dependency_dir", "ln -s /srv/main/data data"},
+		{"a_hard_link", "ln /srv/main/node_modules.tgz node_modules.tgz"},
+		{"an_unrelated_command", "ls -s /srv/main/node_modules"},
+		{"npm_ci", "npm ci"},
+	}
+	for _, tc := range allowed {
+		t.Run("GD-11_passes_"+tc.name, func(t *testing.T) {
+			r := newRig(t)
+			if ans := r.command(t, tc.cmd); ans.Deny {
+				t.Errorf("answer = %+v, want no denial", ans)
+			}
+		})
+	}
+	t.Run("GD-11_a_run_without_a_worktree_is_not_checked", func(t *testing.T) {
+		r := newRig(t)
+		r.svc.d.Tree = func(config.Project, model.Task, string) (string, bool) { return "", false }
+		if ans := r.command(t, "ln -s /srv/main/node_modules node_modules"); ans.Deny {
+			t.Errorf("answer = %+v, want no denial", ans)
+		}
+	})
+	t.Run("GD-11_an_unconfigured_project_denies_fail_closed", func(t *testing.T) {
+		r := newRig(t)
+		r.runs.task.Project = "gone"
+		if ans := r.command(t, "ln -s /srv/main/node_modules node_modules"); !ans.Deny {
+			t.Errorf("answer = %+v, want a denial", ans)
+		}
+	})
+}

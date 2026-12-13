@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/verify"
+	"github.com/polandy/fanin/internal/worktree"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
@@ -86,7 +88,8 @@ func New(d Deps) (*Service, error) {
 
 // Command answers a Bash command the run is about to start: a git push runs the verify tier first and is denied
 // when it is not green, a git commit on the base branch, with a subject that is no Conventional Commit title or
-// with private data in its added lines is denied, anything else passes.
+// with private data in its added lines is denied, so is a symbolic link of a dependency dir to a path outside the
+// worktree (GD-11); anything else passes.
 func (s *Service) Command(ctx context.Context, id model.RunID, token, command string) (faninmcp.HookAnswer, error) {
 	run, task, err := s.d.Runs.Current(ctx, id, token)
 	if err != nil {
@@ -104,7 +107,8 @@ func (s *Service) Command(ctx context.Context, id model.RunID, token, command st
 			all = all || c.has("--all") || c.hasShort('a')
 		}
 	}
-	if !push && !commit {
+	links := dependencyLinks(command)
+	if !push && !commit && len(links) == 0 {
 		return faninmcp.HookAnswer{}, nil
 	}
 	p, ok := s.d.Config.Current().Project(task.Project)
@@ -116,6 +120,9 @@ func (s *Service) Command(ctx context.Context, id model.RunID, token, command st
 		return faninmcp.HookAnswer{}, nil
 	}
 	log := s.d.Log.With("task_id", string(task.ID), "run_id", string(id), "project", p.Name)
+	if ans, deny := s.checkLinks(ctx, tree, links, log); deny {
+		return ans, nil
+	}
 	if commit {
 		if ans, deny := s.checkCommit(ctx, p, tree, log); deny {
 			return ans, nil
@@ -134,6 +141,26 @@ func (s *Service) Command(ctx context.Context, id model.RunID, token, command st
 		return s.checkPush(ctx, id, token, p, tree, log)
 	}
 	return faninmcp.HookAnswer{}, nil
+}
+
+// checkLinks denies a symbolic link of a dependency dir to a path outside the worktree: the install command must
+// fill the directory (SCENARIOS GD-11).
+func (s *Service) checkLinks(ctx context.Context, tree string, links []linkCall, log *slog.Logger) (faninmcp.HookAnswer,
+	bool) {
+	for _, l := range links {
+		link := l.link
+		if !filepath.IsAbs(link) {
+			link = filepath.Join(tree, link)
+		}
+		if !worktree.LinkEscapes(tree, link, l.target) {
+			continue
+		}
+		log.WarnContext(ctx, "guard: dependency link out of the worktree denied", "link", link, "target", l.target)
+		return denyAnswer(fmt.Sprintf("fanin: a link of %s to %s leads outside your worktree and is denied; run the "+
+			"project's install command (e.g. npm ci) in the worktree instead, so the directory holds its own "+
+			"dependencies", filepath.Base(link), l.target)), true
+	}
+	return faninmcp.HookAnswer{}, false
 }
 
 // checkCommit denies a commit while the worktree is on the base branch; a branch it cannot read is a denial too.
