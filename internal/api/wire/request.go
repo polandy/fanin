@@ -94,3 +94,27 @@ type CIHoldRequest struct {
 	Fix    string `json:"fix"`
 	Reason string `json:"reason,omitempty"`
 }
+
+// QueueOp is one op of a queue batch: a priority change of Task, a move (Place before, after, top or bottom; Ref
+// names the other task of before and after), or both, priority first (SCENARIOS OA-61).
+type QueueOp struct {
+	Task     string `json:"task"`
+	Priority string `json:"priority,omitempty"`
+	Place    string `json:"place,omitempty"`
+	Ref      string `json:"ref,omitempty"`
+}
+
+// QueueBatchRequest is the body of POST /api/v1/projects/{p}/queue/batch: ops applied in one transaction, all or
+// none. A Revision above 0 must still be the project's queue revision, else 409 stale (SCENARIOS OA-61).
+type QueueBatchRequest struct {
+	Revision int64     `json:"revision,omitempty"`
+	Ops      []QueueOp `json:"ops"`
+}
+
+// QueueBatchResult answers a queue batch: the queue revision it left and the batch that undoes it, guarded by that
+// revision (SCENARIOS OA-61).
+type QueueBatchResult struct {
+	Status   string            `json:"status"`
+	Revision int64             `json:"revision"`
+	Undo     QueueBatchRequest `json:"undo"`
+}
