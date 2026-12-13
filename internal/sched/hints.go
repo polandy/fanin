@@ -3,12 +3,14 @@ package sched
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/digest"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/review"
@@ -34,18 +36,21 @@ func (s *Scheduler) failLog(ctx context.Context, p config.Project, run model.Run
 
 // baseFailLog reads the failed run of the red base head sha into a digest; it is empty when the forge cannot read
 // a commit's log, and an unreadable log is warned about and the digest says so.
-func (s *Scheduler) baseFailLog(ctx context.Context, p config.Project, sha string) digest.Digest {
+func (s *Scheduler) baseFailLog(ctx context.Context, p config.Project, sha string) (digest.Digest, error) {
 	fl, ok := s.d.FailLog.(BaseFailLogs)
 	if !ok {
-		return digest.Digest{}
+		return digest.Digest{}, nil
 	}
 	raw, err := fl.FailedLogOn(ctx, p, sha)
+	if errors.Is(err, forge.ErrRunPending) {
+		return digest.Digest{}, err
+	}
 	if err != nil {
 		s.logFor(p.Name, "", "").WarnContext(ctx, "sched: failed log of the base head unreadable; the fix task says so",
 			"sha", sha, "err", err)
-		return digest.Unreadable(err)
+		return digest.Unreadable(err), nil
 	}
-	return digest.Parse(raw)
+	return digest.Parse(raw), nil
 }
 
 // ciTitleTests is how many test names the title of a ci fix task carries.
@@ -54,8 +59,11 @@ const ciTitleTests = 3
 // ciFixTask is the title and prompt of the fix task of the red base head sha: title, the names of the failing tests
 // and the digest of the head's failed run, then the fix guide; the cause is the digest's key and test names (empty
 // key when no test is named, so a check name alone never matches, SCENARIOS CH-39).
-func (s *Scheduler) ciFixTask(ctx context.Context, p config.Project, title, sha string) (string, string, model.FixCause) {
-	d := s.baseFailLog(ctx, p, sha)
+func (s *Scheduler) ciFixTask(ctx context.Context, p config.Project, title, sha string) (string, string, model.FixCause, error) {
+	d, err := s.baseFailLog(ctx, p, sha)
+	if err != nil {
+		return "", "", model.FixCause{}, err
+	}
 	cause := model.FixCause{}.WithTests(d.Tests()...)
 	if len(cause.Tests) > 0 {
 		cause.Key = d.Cause().Key()
@@ -67,7 +75,7 @@ func (s *Scheduler) ciFixTask(ctx context.Context, p config.Project, title, sha 
 	if d.Jobs != nil || d.Unreadable != "" {
 		text += "\n\n" + d.Render(digest.MaxBytes)
 	}
-	return title, text + CIFixGuide, cause
+	return title, text + CIFixGuide, cause, nil
 }
 
 // recordFailingTests reports each failing test of d once per task to the suspect-test table, which queues a fix
