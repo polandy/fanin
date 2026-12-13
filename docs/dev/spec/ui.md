@@ -214,7 +214,7 @@ existing `POST /tasks/{id}/expedite` with `{reason}`. The queue is read again, t
 to its place in the fix lane band (FLIP as for a move) and the effect line says "<id> expedited into the fix lane: pick #n
 (was #m). This cannot be undone." There is no Undo toast. A refused expedite (409, 400) shows "<id> was not changed:
 <reason>" and the row stays; a 200 whose `detail` starts `duplicate of fix task` (an open lane task fixes the same cause)
-shows "<id> was not expedited: <detail>" and the row stays queued. Selecting another row closes the confirm. On a phone the
+shows "<id> was not expedited: <detail>" and the row stays queued. While the command is in flight the field, "Expedite now" (busy) and Cancel are disabled, so a double press or a second Enter sends one request; Cancel and a finished expedite return focus to the row's Actions button. Selecting another row closes the confirm. On a phone the
 bar wraps and its field and buttons are at least 44 px.
 
 ## Type scale and target sizes (SCENARIOS UI-R14b)
