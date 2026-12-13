@@ -315,7 +315,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds), AttrEffort: {}},
 	EventRunState: {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates),
 		AttrRunFrom: valueSet(AllRunStates)},
-	EventTaskState: {AttrRetryable: {values: []string{AttrTrue}}, AttrResume: {values: []string{AttrTrue}},
+	EventTaskState: {AttrRetryable: {values: []string{AttrTrue}}, AttrResume: {values: []string{AttrTrue}}, AttrCause: {},
 		AttrReason: valueSet(AllRolloverReasons), AttrAdoptBranch: {}, AttrAdoptPR: {integer: true}},
 	EventQueueWaiting: {AttrKind: valueSet(AllWaitKinds)}, EventSuppressed: {AttrSuppressedType: {}, AttrDropped: {integer: true}},
 	EventOwnerIntervened: {AttrKind: {values: AllInterventionKinds}},

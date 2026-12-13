@@ -78,8 +78,9 @@ These scenarios cover starting a worker and handing it its prompt.
 - Then: fanind creates its own git worktree and branch from `origin/<base>` (or reuses the one a follow-up run of
   the task already has) and starts the pane there; the prompt and the handover name both. Two slots of one project
   never share one. A failed `git worktree add` (branch exists, path taken, full disk) fails the spawn before the
-  start.
-- Source: —. Mark: CHANGES. The bash worker created its worktree from the prompt.
+  start. A task keeps the path of its open worktree when `worktree_dir` changes later; only a task without one takes
+  the new dir.
+- Source: —. Test: `internal/sched/treepath_test.go`. Mark: CHANGES. The bash worker created its worktree from the prompt.
 
 **SP-13**
 - Given: a worker is spawned for a task.
@@ -231,3 +232,11 @@ These scenarios cover starting a worker and handing it its prompt.
     stuck question, `resume` recommended.
   - Any other git error (auth, missing ref, conflict) fails the spawn at once.
 - Test: `internal/sched/spawn_network_test.go`, `internal/runtime/gitnet_test.go`. Mark: NEW.
+
+**SP-33**
+- Given: a follow-up run reuses its worktree (SP-12) and a dependency dir (see GD-11) below it, to a depth of four, is
+  a symlink that leads outside the worktree.
+- Then: before the worker starts, `Prepare` removes that link (never its target), so the project's install command
+  fills a real directory. Links inside the worktree, real directories and other names stay; a missing worktree has
+  nothing to repair; a tree or link that cannot be read or removed fails the prepare with `ErrRepair` naming the fix.
+- Source: owner task fanin-814. Test: `internal/worktree/deplinks_test.go`. Mark: CHANGES (new).
