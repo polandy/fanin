@@ -409,6 +409,31 @@ func TestTriageEdges(t *testing.T) {
 			t.Errorf("task state = %s, want the late brief answer dropped", got)
 		}
 	})
+
+	t.Run("TR-5_a_triage_whose_lease_ended_in_the_store_drops_its_answer", func(t *testing.T) {
+		tr := &fakeTriager{res: triage.Result{Class: triage.ClassBrief, Diagnosis: "vague"},
+			held: make(chan struct{}, 1), release: make(chan struct{})}
+		r, _, _ := triageRigWith(t, "", tr, &fakeCIRerun{})
+		r.twoRoundsThenRed()
+		r.await(tr.held)
+		ls, err := r.st.Leases(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, l := range ls {
+			if l.Kind != model.LeaseTriage {
+				continue
+			}
+			if ended, err := r.st.EndLease(t.Context(), l); err != nil || !ended {
+				t.Fatalf("EndLease = %v, %v; want true", ended, err)
+			}
+		}
+		close(tr.release)
+		r.until(r.logged(LeaseStaleLog))
+		if got := r.triageClasses("a1"); len(got) != 0 {
+			t.Errorf("triage classes = %v, want none after the lease ended", got)
+		}
+	})
 }
 
 func TestTriageUnwritable(t *testing.T) {
