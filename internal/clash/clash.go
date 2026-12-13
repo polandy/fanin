@@ -3,6 +3,7 @@
 package clash
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"regexp"
@@ -119,6 +120,25 @@ type Entry struct {
 	Task  model.TaskID
 	PR    int
 	Added []string
+	// Ready is true for a PR whose task reported it and waits for its gate or merge; such a PR keeps a slot first.
+	Ready bool
+	// Priority is the dispatch order of the task's priority (model.PriorityOrder): lower keeps a slot first.
+	Priority int
+}
+
+// before reports whether a keeps a contested slot over b: ready, then higher priority, then the older PR.
+func (a Entry) before(b Entry) bool {
+	return cmp.Or(
+		cmp.Compare(boolRank(b.Ready), boolRank(a.Ready)),
+		cmp.Compare(a.Priority, b.Priority),
+		cmp.Compare(a.PR, b.PR)) < 0
+}
+
+func boolRank(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // Slot is what two PRs both take: Path, or Number of the series with pattern Series.
@@ -136,7 +156,7 @@ func (s Slot) String() string {
 	return fmt.Sprintf("number %s of series %s", s.Number, s.Series)
 }
 
-// Clash is a slot two PRs take; Keep opened first and keeps it, Yield opened later and must move.
+// Clash is a slot two PRs take; Keep ranks first (ready, priority, age) and keeps it, Yield must move.
 type Clash struct {
 	Keep, Yield Entry
 	Slot        Slot
@@ -153,9 +173,18 @@ func (c Clash) Key() string {
 	return fmt.Sprintf("%d/%d/%s", c.Keep.PR, c.Yield.PR, slot)
 }
 
-// Detect returns every clash among entries, ordered by pair, then paths before numbers.
+// Detect returns every clash among entries, ordered by pair, then paths before numbers; of two clashing PRs the
+// one that is ready, then of higher priority, then older keeps the slot (SCENARIOS CH-32).
 func Detect(series []Series, entries []Entry) []Clash {
-	sorted := slices.SortedFunc(slices.Values(entries), func(a, b Entry) int { return a.PR - b.PR })
+	sorted := slices.SortedFunc(slices.Values(entries), func(a, b Entry) int {
+		switch {
+		case a.before(b):
+			return -1
+		case b.before(a):
+			return 1
+		}
+		return 0
+	})
 	var out []Clash
 	for i, keep := range sorted {
 		for _, yield := range sorted[i+1:] {
@@ -165,7 +194,7 @@ func Detect(series []Series, entries []Entry) []Clash {
 	return out
 }
 
-// pair returns the clashes of the earlier PR keep with the later PR yield.
+// pair returns the clashes of the PR keep, which ranks first, with the PR yield.
 func pair(series []Series, keep, yield Entry) []Clash {
 	var out []Clash
 	for _, path := range keep.Added {

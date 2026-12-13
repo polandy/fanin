@@ -101,7 +101,7 @@ func (s *Scheduler) clashRead(ctx context.Context, p config.Project, pr int) ([]
 		if err != nil {
 			return nil, fmt.Errorf("sched: read what PR #%d of %s adds: %w", o.PR, o.Task, err)
 		}
-		entries = append(entries, clash.Entry{Task: o.Task, PR: o.PR, Added: added})
+		entries = append(entries, clash.Entry{Task: o.Task, PR: o.PR, Added: added, Ready: o.Ready, Priority: o.Priority})
 	}
 	var found []clash.Clash
 	for _, c := range clash.Detect(series, entries) {
