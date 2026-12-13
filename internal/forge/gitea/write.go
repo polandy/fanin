@@ -221,7 +221,11 @@ func (c *Client) merge(ctx context.Context, req forge.MergeRequest, whenGreen bo
 	}
 	body := mergeJSON{Do: mergeStyleSquash, MergeTitleField: req.Subject, MergeMessageField: req.Body,
 		HeadCommitID: req.HeadSHA, DeleteBranchAfterMerge: true, MergeWhenChecksSucceed: whenGreen}
-	return c.do(ctx, call{method: http.MethodPost, path: base + "/merge", body: body})
+	err = c.do(ctx, call{method: http.MethodPost, path: base + "/merge", body: body})
+	if errors.Is(err, errNotAllowed) {
+		return fmt.Errorf("%w: %w", forge.ErrMergePolicy, err)
+	}
+	return err
 }
 
 // PostStatus posts a commit status on st.SHA.

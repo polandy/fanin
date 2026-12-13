@@ -151,6 +151,15 @@ error, as is a failed post. The gate reads `fanin/scope` as one more CI check, s
 a branch protection can require it like `fanin/review`. It never counts as the project's CI: a head whose only
 check is `fanin/scope` is PENDING `no checks` (Gitea: on the way to `NOCI`).
 
+`fanin/verify/<name>` is the status fanind posts per verify entry (`gate.VerifyEntryPrefix`) from the outcomes the
+verify service records on a clean head (`verify.Book`): at the next gate read of a PR with that head or before its
+merge, once per head (SCENARIOS GT-14). Like `fanin/scope` it never counts as the project's CI, so a runner-less
+Gitea project stays `NOCI`; a failed one is a failed check, RED cause `ci`. Before the merge fanind compares the
+base's required contexts (`forge.RequiredContexts`, Gitea branch protection; exact or glob) with the head's statuses;
+a missing or failed one is `forge.ErrChecksMissing` and goes to the owner naming them, with `retry gate`, before any
+merge call. Gitea's HTTP 405 on a merge is `forge.ErrMergePolicy`; with missing contexts it becomes
+`ErrChecksMissing` too (SCENARIOS GT-15, GT-16).
+
 `scope.Match` and `scope.Outside` are the one matcher: the push guard and `fanin_verify` check the branch's diff
 against `allowed_paths` with the same functions before the push ([guard](guard.md), SCENARIOS GD-10), so the gate
 posts `fanin/scope` red only for what the guard could not see.
