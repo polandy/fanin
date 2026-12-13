@@ -649,3 +649,13 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Then: the waits of those tasks follow the hold to the new fix task, and each parked message is written again
   naming it (`until fix <task> merges`), so the merge of the new fix task lifts them (GH-50).
 - Source: owner task fanin-714 (2026-12-12). Test: `internal/store/hold_park_test.go`. Mark: NEW.
+
+**GH-74**
+- Given: a red check on a head (the base branch's, for a ci fix task) whose workflow run has not concluded (empty
+  conclusion), or whose failed run lies far down the run list.
+- Then: the forge answers `ErrRunPending`, not `ErrNotFound`. The base watch opens no hold and queues no task, logs
+  `the failed run has not concluded` and reads again on its next tick (the scheduler's clock); once the run
+  concluded the fix task carries the failing test lines. The `The CI log is unreadable (...)` text stays only for a
+  red with no failed run at all or an unreadable answer.
+- Source: owner task fanin-843 (fanin-842 queued without the log of run 48552072955). Test:
+  `internal/sched/base_watch_test.go`, `internal/forge/github/workflows_test.go`. Mark: NEW.

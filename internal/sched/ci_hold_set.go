@@ -21,7 +21,10 @@ func (s *Scheduler) setCIHold(ctx context.Context, p config.Project, red []strin
 	taskTitle, text := title, title+CIFixGuide
 	var cause model.FixCause
 	if fix == "" {
-		taskTitle, text, cause = s.ciFixTask(ctx, p, title, head.SHA)
+		var err error
+		if taskTitle, text, cause, err = s.ciFixTask(ctx, p, title, head.SHA); err != nil {
+			return "", fmt.Errorf("set the ci hold of %s: %w", p.Name, err)
+		}
 	}
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		id := fix
