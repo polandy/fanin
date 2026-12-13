@@ -77,8 +77,10 @@ func (s *Scheduler) takeLease(ctx context.Context, p config.Project, id model.Ta
 // takeLeaseAt is takeLease for an activity that leaves its result in the file result, read at the next start.
 func (s *Scheduler) takeLeaseAt(ctx context.Context, p config.Project, id model.TaskID, kind model.LeaseKind,
 	subject, result string, expired func(context.Context) error) (store.Lease, context.Context, error) {
-	if err := s.refuseInDrain(ctx, p, id, string(kind), subject); err != nil {
-		return store.Lease{}, nil, fmt.Errorf("sched: take the %s lease of task %s: %w", kind, id, err)
+	if !kind.GoesOnInDrain() || s.stopping() {
+		if err := s.refuseInDrain(ctx, p, id, string(kind), subject); err != nil {
+			return store.Lease{}, nil, fmt.Errorf("sched: take the %s lease of task %s: %w", kind, id, err)
+		}
 	}
 	l, err := s.d.Store.TakeLease(ctx, store.LeaseRequest{Project: p.Name, TaskID: id, Kind: kind, Subject: subject,
 		Result: result, Term: leaseTerm(p, kind)})

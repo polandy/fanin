@@ -1307,7 +1307,7 @@ nothing of the following, because every piece of it is a store row or a terminal
 - **Events committed while fanind was down** are applied once when it comes back (RP-7): a result row stored meanwhile
   gates once and merges once.
 
-### Drain (RP-16 to RP-20)
+### Drain (RP-16 to RP-20, RP-41 to RP-43)
 
 `Deps.Drain` is the drain switch fanind's API and scheduler share (`internal/drain`); nil never drains.
 `drain.Start` (`POST /api/v1/drain`, `fanin drain`) drains without stopping; `drain.Stop` (fanind's stop signal)
@@ -1317,9 +1317,17 @@ drains and then ends `Run`.
   answers `drain.ErrStopping` after a `Stop`. The loop reads `Started()` afresh while not draining and wakes on
   `Resumed()`, so held work starts at once and a later drain records `drain_started` again.
 - On the first of either the loop records one `drain_started` daemon event (no project, no task).
-- In drain the dispatcher spawns nothing, and `takeLease` refuses every new lease and PR hygiene every reported
-  head with `drain.ErrDraining`, counted and logged as `sched: draining, background work not started`, so no PR
-  hygiene, gate read, review, pre-go check, pick, plan or merge starts (RP-16). An event whose handler is refused holds its project without counting a failure or quarantining it: its
+- In drain the dispatcher spawns nothing, and `takeLease` refuses every new lease but a gate read's and a merge's
+  (`model.LeaseKind.GoesOnInDrain`) and PR hygiene every reported head with `drain.ErrDraining`, counted and logged
+  as `sched: draining, background work not started`, so no PR hygiene, review, verify, pre-go check, pick, plan or
+  triage starts (RP-16). Gate reads and merges go on: they are short and a restart cannot leave them half-done, so a
+  drain never freezes a green PR (RP-41). After `Stop` they are refused too, so the stop ends once what is in flight
+  did. A red gate's worker round (a fix, conflict, verify, review or re-gate nudge) waits in `awaitSlot` while
+  draining: the gate is read again every `SlotRepoll` and the round starts on the first red read after the drain
+  (RP-42).
+- The reconciliation pass starts a stranded gate read first and records `reconciled` only once it started; a
+  refused lease (`drain.ErrDraining`, `store.ErrLeaseHeld`) records nothing, counts no repair and ends only that
+  task's repairs, not the pass (RP-43). An event whose handler is refused holds its project without counting a failure or quarantining it: its
   cursor stays, so the event is applied again after the restart.
 - Activities in flight run to completion or to their lease and post their results as usual.
 - After `Stop`, `Run` returns nil once no lease and no spawn is in flight (RP-17). `drain_timeout` (default 40m,
