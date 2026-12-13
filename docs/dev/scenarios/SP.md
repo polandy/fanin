@@ -237,5 +237,5 @@ These scenarios cover starting a worker and handing it its prompt.
   a symlink that leads outside the worktree.
 - Then: before the worker starts, `Prepare` removes that link (never its target), so the project's install command
   fills a real directory. Links inside the worktree, real directories and other names stay; a missing worktree has
-  nothing to repair; a link that cannot be removed fails the prepare with `ErrRepair` naming the fix.
+  nothing to repair; a tree or link that cannot be read or removed fails the prepare with `ErrRepair` naming the fix.
 - Source: owner task fanin-814. Test: `internal/worktree/deplinks_test.go`. Mark: CHANGES (new).

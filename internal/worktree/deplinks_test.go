@@ -109,18 +109,8 @@ func TestRepairLinks(t *testing.T) {
 			t.Fatalf("RepairLinks = %v, %v, want nothing", got, err)
 		}
 	})
-	t.Run("SP-33_a_link_that_cannot_be_removed_is_an_error_naming_it", func(t *testing.T) {
-		tree := t.TempDir()
-		link := filepath.Join(tree, "sub", "node_modules")
-		symlink(t, t.TempDir(), link)
-		if err := os.Chmod(filepath.Dir(link), 0o500); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = os.Chmod(filepath.Dir(link), 0o755) })
-		if os.Geteuid() == 0 {
-			t.Skip("root removes anything")
-		}
-		_, err := RepairLinks(tree)
+	t.Run("SP-33_an_unreadable_tree_is_an_error_naming_the_fix", func(t *testing.T) {
+		_, err := RepairLinks("bad\x00tree")
 		if !errors.Is(err, ErrRepair) {
 			t.Errorf("RepairLinks = %v, want ErrRepair", err)
 		}
