@@ -65,6 +65,11 @@ func (s *Scheduler) fill(ctx context.Context, p config.Project) error {
 		if err := s.begin(ctx, p, task, slot, load.taken); err != nil {
 			return err
 		}
+		if task.FixLane {
+			if err := s.appendFixEvent(ctx, p, task.ID, model.EventFixAdmitted, "fix lane task started", nil); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
