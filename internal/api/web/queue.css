@@ -24,7 +24,27 @@
 .qv-high { color: var(--s-failed); border-color: currentColor; }
 .qv-why { font-size: var(--fs-meta); color: var(--muted); white-space: nowrap; }
 .qv-why.warn-text { color: var(--warn); }
-.qv-fold { font-size: var(--fs-meta); padding: .15rem .5rem; white-space: nowrap; }
+.qv-fold, .qv-act { font-size: var(--fs-meta); padding: .15rem .5rem; white-space: nowrap; min-height: 24px; }
+.qv-end { display: flex; gap: var(--sp-1); align-items: center; justify-content: flex-end; }
+.qv-row.sel { background: var(--hover, rgba(127, 127, 127, .12)); }
+.qv-body { display: flex; gap: var(--sp-3); align-items: flex-start; }
+.qv-list { flex: 1 1 auto; min-width: 0; display: grid; gap: var(--sp-3); }
+.qv-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; padding: var(--sp-2) 0 var(--sp-2) var(--sp-5); border-top: 1px dashed var(--line); }
+.qv-btn { font-size: var(--fs-meta); min-height: 24px; white-space: nowrap; }
+.qv-acts .qv-sel select { font-size: var(--fs-meta); min-height: 24px; max-width: 100%; }
+.qv-effect, .qv-refused { margin: 0; padding: var(--sp-1) 0 var(--sp-1) var(--sp-5); font-size: var(--fs-meta); }
+.qv-refused { color: var(--warn); }
+.qv-sheet { flex: 0 0 22rem; position: sticky; top: var(--sp-3); max-height: calc(100vh - 2 * var(--sp-3)); overflow: auto;
+  border: 1px solid var(--line); border-radius: var(--r-2); background: var(--card); padding: var(--sp-3); }
+.qv-sheet-h { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); }
+.qv-sheet-h h3 { margin: 0; font-size: var(--fs-title); }
+.qv-sheet-t { margin: var(--sp-1) 0 var(--sp-2); }
+.qv-sheet-dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); margin: 0; font-size: var(--fs-sec); }
+.qv-sheet-dl dt { color: var(--muted); }
+.qv-sheet-dl dd { margin: 0; overflow-wrap: anywhere; }
+.qv-toast { position: fixed; right: var(--sp-4); bottom: var(--sp-4); z-index: 40; display: flex; gap: var(--sp-2); align-items: center; max-width: min(32rem, calc(100vw - 2 * var(--sp-4)));
+  padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-2); background: var(--card); box-shadow: 0 4px 16px rgba(0, 0, 0, .2); }
+.qv-toast > span { min-width: 0; overflow-wrap: anywhere; }
 .qv-kids[hidden] { display: none; }
 .qv-retry { margin-top: var(--sp-2); }
 .qblock .qv-link { position: absolute; top: 0; right: 0; font-size: var(--fs-meta); line-height: 24px; }
@@ -43,7 +63,15 @@
   .qv-tt { white-space: normal; }
   .qv-marks { grid-area: marks; }
   .qv-why { grid-area: why; white-space: normal; }
-  .qv-fold { grid-area: fold; min-height: var(--target); }
+  .qv-end { grid-area: fold; }
+  .qv-fold, .qv-act, .qv-btn, .qv-acts .qv-sel select { min-height: var(--target); }
+  .qv-acts { padding-left: var(--sp-3); }
+  .qv-acts .qv-sel { flex: 1 1 100%; }
+  .qv-acts .qv-sel select { width: 100%; }
+  .qv-effect, .qv-refused { padding-left: var(--sp-3); }
+  .qv-body { flex-direction: column; align-items: stretch; }
+  .qv-sheet { position: static; flex: none; max-height: 50vh; }
+  .qv-toast { left: var(--sp-3); right: var(--sp-3); max-width: none; bottom: calc(52px + var(--sp-3) + env(safe-area-inset-bottom)); }
   .qv-kids .qv-row { margin-left: var(--sp-3); }
 }
 .qv-filters > summary::before { content: "▸"; margin-right: var(--sp-2); }
