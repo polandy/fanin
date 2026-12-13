@@ -14,6 +14,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/mergecheck"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/verify"
@@ -290,6 +291,10 @@ func (s *Service) checkPush(ctx context.Context, id model.RunID, token string, p
 	if err != nil {
 		log.WarnContext(ctx, "guard: cannot read the head", "err", err)
 		return denyAnswer(fmt.Sprintf("fanin: cannot read the head of the worktree (%v); fix it and push again", err)), nil
+	}
+	if err := mergecheck.Check(ctx, s.d.Runner, tree, mergecheck.All); err != nil {
+		log.WarnContext(ctx, "guard: push denied, bad merge", "err", err)
+		return denyAnswer("fanin: push denied, " + err.Error() + "\nFix it, commit and push again."), nil
 	}
 	s.mu.Lock()
 	done := s.marks[id] == now
