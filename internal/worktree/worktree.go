@@ -61,6 +61,8 @@ var (
 	ErrDirty = errors.New("worktree: dirty")
 	// ErrUnpushed is a worktree whose HEAD origin's branch does not have.
 	ErrUnpushed = errors.New("worktree: unpushed commits")
+	// ErrLeftover is a directory of a finished worktree that could not be deleted.
+	ErrLeftover = errors.New("worktree: leftover directory")
 	// ErrGit is a git command that failed or could not run.
 	ErrGit = errors.New("worktree: git failed")
 )

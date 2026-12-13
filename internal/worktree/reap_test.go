@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/polandy/fanin/internal/config"
@@ -131,4 +132,88 @@ func TestDeleteBranch(t *testing.T) {
 			runReap(t, tc.script, func(m *Maker) error { return m.DeleteBranch(t.Context(), p, branch) }, tc.wantErr)
 		})
 	}
+}
+
+// leftoverDir makes a directory with a file in it, in a parent the test may lock.
+func leftoverDir(t *testing.T) (parent, dir string) {
+	t.Helper()
+	parent = t.TempDir()
+	dir = filepath.Join(parent, "alpha-left")
+	if err := os.MkdirAll(filepath.Join(dir, "node_modules"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "node_modules", "x.js"), []byte("x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return parent, dir
+}
+
+// lockParent makes the parent read-only, so its children cannot be deleted; a root user is not stopped by it.
+func lockParent(t *testing.T, parent string) {
+	t.Helper()
+	if os.Geteuid() == 0 {
+		t.Skip("root deletes through a read-only parent")
+	}
+	if err := os.Chmod(parent, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(parent, 0o700) })
+}
+
+func TestRemoveLeftover(t *testing.T) {
+	p := config.Project{Name: project, Path: repoPath, Base: baseBranch}
+	list := git("worktree", "list", "--porcelain")
+	prune := git("worktree", "prune")
+	ok := testutil.Reply{}
+	t.Run("SW-12_an_undeletable_leftover_is_an_error_naming_the_path", func(t *testing.T) {
+		parent, dir := leftoverDir(t)
+		lockParent(t, parent)
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(list, testutil.Reply{Stdout: listing()})
+		err := New(r).Remove(t.Context(), p, dir)
+		if !errors.Is(err, ErrLeftover) || !strings.Contains(err.Error(), dir) {
+			t.Errorf("err = %v, want ErrLeftover naming %s", err, dir)
+		}
+		r.Done()
+	})
+	t.Run("SW-12_an_undeletable_review_leftover_is_an_error", func(t *testing.T) {
+		parent, dir := leftoverDir(t)
+		lockParent(t, parent)
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(list, testutil.Reply{Stdout: listing()})
+		r.Expect(prune, ok)
+		if err := New(r).RemoveDetached(t.Context(), p, dir); !errors.Is(err, ErrLeftover) {
+			t.Errorf("err = %v, want ErrLeftover", err)
+		}
+		r.Done()
+	})
+	t.Run("SW-12_an_unlisted_leftover_is_deleted", func(t *testing.T) {
+		_, dir := leftoverDir(t)
+		runReap(t, []reapStep{{list, testutil.Reply{Stdout: listing()}}},
+			func(m *Maker) error { return m.Remove(t.Context(), p, dir) }, nil)
+		if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("the directory is still there (stat err %v)", err)
+		}
+	})
+	t.Run("SW-12_a_directory_git_could_not_delete_is_deleted_after_it_unregistered", func(t *testing.T) {
+		_, dir := leftoverDir(t)
+		status := []string{gitProgram, "-C", dir, "status", "--porcelain"}
+		unpushed := []string{gitProgram, "-C", dir, "rev-list", "--max-count=1", "HEAD", "--not", "--remotes"}
+		runReap(t, []reapStep{{list, testutil.Reply{Stdout: listing([2]string{dir, branch})}}, {status, ok}, {unpushed, ok},
+			{git("worktree", "remove", dir), testutil.Reply{ExitCode: 255, Stderr: "failed to delete: Permission denied"}},
+			{list, testutil.Reply{Stdout: listing()}}},
+			func(m *Maker) error { return m.Remove(t.Context(), p, dir) }, nil)
+		if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("the directory is still there (stat err %v)", err)
+		}
+	})
+	t.Run("SW-12_a_refused_remove_that_stays_registered_is_the_git_error", func(t *testing.T) {
+		_, dir := leftoverDir(t)
+		status := []string{gitProgram, "-C", dir, "status", "--porcelain"}
+		unpushed := []string{gitProgram, "-C", dir, "rev-list", "--max-count=1", "HEAD", "--not", "--remotes"}
+		listed := testutil.Reply{Stdout: listing([2]string{dir, branch})}
+		runReap(t, []reapStep{{list, listed}, {status, ok}, {unpushed, ok},
+			{git("worktree", "remove", dir), testutil.Reply{ExitCode: 128, Stderr: "locked"}}, {list, listed}},
+			func(m *Maker) error { return m.Remove(t.Context(), p, dir) }, ErrGit)
+	})
 }
