@@ -38,6 +38,15 @@ func (f *forges) For(ctx context.Context, p config.Project, pr int) (gate.Reader
 	if err != nil {
 		return nil, gate.Target{}, err
 	}
+	if f.book != nil && f.book.HasUnposted(p.Name) {
+		view, err := client.PR(ctx, repo, pr)
+		if err != nil {
+			return nil, gate.Target{}, fmt.Errorf("read %s#%d to post its verify statuses: %w", repo, pr, err)
+		}
+		if _, err := postVerify(ctx, client, f.book, p.Name, repo, view); err != nil {
+			return nil, gate.Target{}, err
+		}
+	}
 	t := gate.Target{Kind: kind, Repo: repo, Number: pr, Base: p.Base, Now: f.clock.Now(),
 		OwnerPathsFile: p.Gate.OwnerPathsFile}
 	if t.Required, err = f.requiredChecks(ctx, client, p, repo); err != nil {

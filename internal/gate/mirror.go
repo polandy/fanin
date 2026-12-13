@@ -12,6 +12,9 @@ import (
 // MirrorCheck names the synthetic check a mirror run is in the gate's verdict.
 const MirrorCheck = "fanin/mirror"
 
+// VerifyEntryPrefix leads the commit status fanind posts per verify entry on a head (SCENARIOS GT-14).
+const VerifyEntryPrefix = VerifyContext + "/"
+
 // MirrorLogMax caps the mirror log carried in a RED reason.
 const MirrorLogMax = 2000
 
