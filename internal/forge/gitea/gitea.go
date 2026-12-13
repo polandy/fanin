@@ -157,7 +157,7 @@ func (c *Client) send(ctx context.Context, op string, cl call) error {
 }
 
 func (c *Client) statusError(op string, code int, data []byte) error {
-	tail := c.token.Scrub(strings.TrimSpace(string(data[:min(len(data), errTailBytes)])))
+	tail := forge.BoundText(c.token.Scrub(string(data[:min(len(data), errTailBytes)])))
 	switch code {
 	case http.StatusNotFound:
 		return fmt.Errorf("%w: %s: HTTP %d: %s", forge.ErrNotFound, op, code, tail)

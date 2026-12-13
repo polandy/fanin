@@ -145,6 +145,7 @@ func TestSquashMerge(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
 		r.Expect(mergeArgv, testutil.Reply{ExitCode: 1, Stderr: "X Pull request #368 is not mergeable: the merge commit cannot be cleanly created."})
+		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
 		err := c.SquashMerge(context.Background(), squash)
 		if !errors.Is(err, forge.ErrNotMergeable) || errors.Is(err, forge.ErrAuth) || strings.Contains(err.Error(), "gh auth status") {
 			t.Errorf("err = %v, want ErrNotMergeable and no auth hint", err)
@@ -154,6 +155,7 @@ func TestSquashMerge(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
 		r.Expect(mergeArgv, testutil.Reply{ExitCode: 1, Stderr: "gh auth login required (HTTP 401)"})
+		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
 		err := c.SquashMerge(context.Background(), squash)
 		if !errors.Is(err, forge.ErrAuth) || errors.Is(err, forge.ErrNotMergeable) || !strings.Contains(err.Error(), "gh auth status") {
 			t.Errorf("err = %v, want auth with the hint", err)
@@ -213,6 +215,7 @@ func TestSquashMerge(t *testing.T) {
 		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
 		r.Expect(mergeArgv, testutil.Reply{ExitCode: 1,
 			Stderr: "GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)"})
+		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
 		if err := c.SquashMerge(context.Background(), squash); !errors.Is(err, forge.ErrHeadMoved) {
 			t.Errorf("err = %v, want ErrHeadMoved", err)
 		}
@@ -221,6 +224,7 @@ func TestSquashMerge(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
 		r.Expect(mergeArgv, testutil.Reply{ExitCode: 1, Stderr: "Pull request is not mergeable: the base branch policy prohibits the merge"})
+		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
 		err := c.SquashMerge(context.Background(), squash)
 		if err == nil || errors.Is(err, forge.ErrNetwork) {
 			t.Errorf("err = %v, want a non-network error", err)
@@ -265,6 +269,7 @@ func TestSquashMergeRetries(t *testing.T) {
 		r.Expect(mergeArgv, netFail)
 		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
 		r.Expect(mergeArgv, netFail)
+		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
 		waits, err := drive(clk, runMerge(context.Background(), t, c))
 		if !errors.Is(err, forge.ErrNetwork) {
 			t.Errorf("err = %v, want ErrNetwork after the last retry", err)
