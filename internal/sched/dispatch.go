@@ -358,7 +358,8 @@ func (s *Scheduler) spec(ctx context.Context, p config.Project, task model.Task,
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}
 	vars := prompt.Vars{Repo: p.Path, Base: p.Base, Hint: hint, Worktree: spec.Worktree, Branch: spec.Branch, PR: task.PR,
-		Instructions: rules, PRRules: hygiene.Describe(p), Handover: handover, NonRoutine: faninmcp.NonRoutineText()}
+		Instructions: rules, PRRules: hygiene.Describe(p), Handover: handover, NonRoutine: faninmcp.NonRoutineText(),
+		RedCauses: s.taskRedCauses(ctx, p, task)}
 	if p.Quality != nil {
 		vars.Mirror = p.Quality.Mirror
 	}
