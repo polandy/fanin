@@ -113,3 +113,22 @@ func TestCacheLossesNoLossSF45(t *testing.T) {
 		t.Errorf("CacheLosses = %+v; want none without a wait", got)
 	}
 }
+
+// TestSumCacheLossesSF45: see SCENARIOS SF-45. The sum counts runs, lost waits by kind and the estimate; a run
+// without a price is counted unpriced and leaves the estimate a lower bound.
+func TestSumCacheLossesSF45(t *testing.T) {
+	rows := []CacheLoss{
+		{RunID: "a", Waits: 3, Lost: 2, LostKinds: []CacheWaitKind{WaitOwner, WaitCI}, USD: usd(1.5), WaitSeconds: 100},
+		{RunID: "b", Waits: 1, Lost: 0, USD: usd(0), WaitSeconds: 20},
+		{RunID: "c", Waits: 2, Lost: 1, LostKinds: []CacheWaitKind{WaitOwner}, WaitSeconds: 400},
+		{RunID: "d", Waits: 1, Lost: 1, LostKinds: []CacheWaitKind{WaitBackoff}, USD: usd(0.25), WaitSeconds: 30},
+	}
+	want := CacheLossSum{RunsWithWaits: 4, RunsLost: 3, Waits: 7, Lost: 4, WaitSeconds: 550,
+		ByKind: map[CacheWaitKind]int{WaitOwner: 2, WaitCI: 1, WaitBackoff: 1}, USD: 1.75, Unpriced: 1}
+	if diff := cmp.Diff(want, SumCacheLosses(rows)); diff != "" {
+		t.Errorf("sum (-want +got):\n%s", diff)
+	}
+	if got := SumCacheLosses(nil); got.RunsWithWaits != 0 || got.ByKind != nil {
+		t.Errorf("sum of nothing = %+v; want zero", got)
+	}
+}

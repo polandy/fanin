@@ -15,7 +15,7 @@ import (
 func TestCacheWaitInputsSF47(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newStore(t)
-	createTasks(t, s, "a", "b")
+	createTasks(t, s, "a")
 	awEvent(t, s, model.EventQuestionAsked, "a", -300, "", "", `{"kind":"real"}`)
 	awEvent(t, s, model.EventQuestionAnswered, "a", 10, "", "", `{"kind":"real"}`)
 	awEvent(t, s, model.EventQuestionAsked, "b", -3000, "", "", `{"kind":"real"}`)
@@ -28,8 +28,8 @@ func TestCacheWaitInputsSF47(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].Task != "a" || len(got[0].Events) != 2 {
-		t.Fatalf("CacheWaitInputs = %+v; want only task a with its two events", got)
+	if len(got) != 1 || got[0].Task != "a" || len(got[0].Events) != 3 {
+		t.Fatalf("CacheWaitInputs = %+v; want only task a with its three events", got)
 	}
 	want := []model.LedgerRow{{RunID: "a-1", Phase: model.PhaseImplementation, Model: "m", Calls: 7,
 		Count: model.TokenCount{Input: 1, CacheCreation: 2, CacheRead: 3, Output: 4}}}
