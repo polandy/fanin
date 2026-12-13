@@ -60,6 +60,8 @@ type plannedWait struct {
 	project string
 	until   time.Time
 	detail  string
+	// woken is set once the loop was woken for the end of the wait.
+	woken bool
 }
 
 // quotaPlan is the in-memory state of quota-aware dispatch (SCENARIOS QD-4 to QD-8).
@@ -117,13 +119,19 @@ func (s *Scheduler) quotaPlanned(project string) bool {
 	return false
 }
 
-// nextQuotaWake is the earliest end of a planned wait, or zero.
+// nextQuotaWake is the earliest end of a planned wait, or zero. A wait that ended while the step that planned it
+// still ran wakes the loop once, now: no clock tick is left to do it.
 func (s *Scheduler) nextQuotaWake() time.Time {
 	now := s.d.Clock.Now()
 	var next time.Time
-	for _, w := range s.quota.plan.waits {
-		if now.Before(w.until) {
+	for id, w := range s.quota.plan.waits {
+		switch {
+		case now.Before(w.until):
 			next = earliest(next, w.until)
+		case !w.woken:
+			w.woken = true
+			s.quota.plan.waits[id] = w
+			next = earliest(next, now)
 		}
 	}
 	return next
