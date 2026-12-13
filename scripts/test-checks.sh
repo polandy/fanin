@@ -22,6 +22,11 @@ printf 'package clock\n\nimport "time"\n\nfunc Wait() { <-time.After(time.Second
 expect pass "no-sleeps allows time.After in internal/clock" scripts/check-no-sleeps.sh "$tmp/clock"
 expect pass "no-sleeps passes on the repo tree" scripts/check-no-sleeps.sh
 
+# check-docker-user
+expect fail "docker-user rejects a mounting docker run without --user" scripts/check-docker-user.sh scripts/testdata/docker-user/bad.sh
+expect pass "docker-user accepts a docker run with --user" scripts/check-docker-user.sh scripts/testdata/docker-user/good.sh
+expect pass "docker-user passes on the repo tree" scripts/check-docker-user.sh
+
 # check-file-size
 mkdir -p "$tmp/size"
 for n in 400 401; do
@@ -123,6 +128,12 @@ expect pass "coverage-stable ignores another package's blocks" scripts/check-cov
 expect fail "coverage-stable rejects the same count over other blocks" bash -c "sed 's/a.go:3.1,4.2 2 0/a.go:3.1,4.2 8 1/; s/a.go:1.1,2.2 8 1/a.go:1.1,2.2 8 0/' '$tmp/cover.out' > '$tmp/cover4.out' && scripts/check-coverage-stable.sh '$tmp/cover.out' '$tmp/cover4.out' internal/gate"
 expect error "coverage-stable errors on a missing profile" scripts/check-coverage-stable.sh "$tmp/cover.out" "$tmp/none.out" internal/gate
 expect error "coverage-stable errors on a package without statements" scripts/check-coverage-stable.sh "$tmp/cover.out" "$tmp/cover.out" internal/hook
+
+# merge-coverage
+expect pass "merge-coverage keeps a block covered by any input" bash -c "scripts/merge-coverage.sh '$tmp/merged.out' '$tmp/cover.out' '$tmp/cover2.out' && scripts/check-coverage-stable.sh '$tmp/cover2.out' '$tmp/merged.out' internal/gate"
+expect error "merge-coverage errors on a missing profile" scripts/merge-coverage.sh "$tmp/merged.out" "$tmp/cover.out" "$tmp/none.out"
+printf 'mode: count\n' > "$tmp/cover-count.out"
+expect error "merge-coverage errors on mixed modes" scripts/merge-coverage.sh "$tmp/merged.out" "$tmp/cover.out" "$tmp/cover-count.out"
 
 # check-docs-links
 expect pass "docs-links accepts links outside docs/dev" scripts/check-docs-links.sh scripts/testdata/docs-good

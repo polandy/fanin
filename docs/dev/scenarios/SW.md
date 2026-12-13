@@ -104,3 +104,28 @@ fanind's reaper removes what a finished task leaves behind; `fanin sweep` shows 
   route answers 500.
 - Source: as SW-12. Test: `internal/api/reap_route_test.go`, `internal/sched/remover_test.go`,
   `cmd/fanin/cmd_sweep_test.go`. Mark: CHANGES (new).
+
+**SW-17**
+- Given: a finished task's worktree that git has unregistered but whose directory is still there (a container wrote
+  root-owned files into it), or one `git worktree remove` could not delete.
+- Then: `Remove` and `RemoveDetached` check the path is gone: a leftover git no longer lists is deleted; one that cannot
+  be deleted is `ErrLeftover` naming the path and the fix, never nil. The reaper keeps the row with that error and
+  appends one `resource_kept` event. `fanin worktrees` lists such a directory of `worktree_dir` with branch
+  `(leftover)`.
+- Source: owner rule: every worktree is deleted as soon as its task is done. Test: `internal/worktree/reap_test.go`,
+  `internal/sweep/backlog_test.go`. Mark: CHANGES (new).
+
+**SW-18**
+- Given: a project with `worktree_dir`, on every reconcile pass (so after each terminal task transition and at the
+  first pass after start-up).
+- Then: each directory there named like the project's worktrees that no open task owns (`worktree.Owns`: its task is
+  done or canceled, or no task has it) is removed through `Remove`. A directory of an open or failed task stays; a dirty
+  or unpushed one stays and one `resource_kept` event per distinct failure names it. A project without `worktree_dir`
+  is not swept.
+- Source: as SW-17. Test: `internal/sched/sweep_trees_test.go`. Mark: CHANGES (new).
+
+**SW-19**
+- Given: a `docker run` that mounts the checkout in a script or the Makefile.
+- Then: `scripts/check-docker-user.sh` (in `make ci-checks`) fails unless it passes `--user`, so no container leaves
+  root-owned files in a worktree; `scripts/ci-ui.sh` runs as the caller's uid:gid with `HOME=/tmp`.
+- Source: as SW-17. Test: `scripts/test-checks.sh`. Mark: CHANGES (new).

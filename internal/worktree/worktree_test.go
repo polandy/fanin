@@ -74,6 +74,8 @@ const (
 	otherSHA = "def\n"
 )
 
+const headRev = "HEAD"
+
 func listing(entries ...[2]string) string {
 	out := "worktree " + repoPath + "\nHEAD aaa\nbranch refs/heads/main\n\n"
 	for _, e := range entries {
@@ -243,9 +245,9 @@ func TestPrepareHeld(t *testing.T) {
 func TestRelease(t *testing.T) {
 	p := config.Project{Name: project, Path: repoPath, Base: baseBranch}
 	const old = "/srv/alpha-old"
-	status := []string{gitProgram, "-C", old, "status", "--porcelain"}
+	status := statusCmd(old)
 	fetch := git("fetch", "--quiet", "origin", branch)
-	pushed := []string{gitProgram, "-C", old, "merge-base", "--is-ancestor", "HEAD", "refs/remotes/origin/" + branch}
+	pushed := []string{gitProgram, "-C", old, "merge-base", "--is-ancestor", headRev, "refs/remotes/origin/" + branch}
 	remove := git("worktree", "remove", old)
 	del := git("branch", "-D", branch)
 	ok := testutil.Reply{}
