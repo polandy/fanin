@@ -137,6 +137,7 @@ func TestScopeWidenResumesTheRun(t *testing.T) {
 		r.drained()
 		answer(t, svc, "a1", qs[toolQ], "1")
 		answer(t, svc, "a1", qs[permQ], "1")
+		r.until(r.hasEvent("a1", model.EventGateStarted))
 		r.drained()
 		if got := r.events("a1", model.EventGateStarted); len(got) != 1 {
 			t.Errorf("gate_started %q, want one", got)
