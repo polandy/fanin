@@ -105,3 +105,11 @@ A blocked result names one reason class; `fanind` applies its policy ([sched](sp
 - Then: it answers `no_driver` ("no driver ... this is a bug") and logs an error with `task_id`, `project` and the
   state; it never guesses another reason.
 - Source: arch review E26, owner task fanin-483. Test: `internal/api/why_route_test.go`. Mark: CHANGES (new).
+
+**BR-14**
+- Given: a task reports `env_broken` and an earlier pause of the task named the same cause (compared without case and
+  spacing differences).
+- Then: the task is paused with `paused <agent>: env_broken again on the same cause, a plain resume repeats it; fix
+  the worker environment first (...), then resume: <text>`, so the OA-13 stuck question explains the loop instead of
+  offering a bare resume. A different cause pauses as BR-4 says.
+- Source: owner task fanin-814. Test: `internal/sched/blocked_test.go`. Mark: CHANGES (new).

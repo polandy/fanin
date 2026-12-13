@@ -8,7 +8,7 @@ const (
 	AttrRepo = "repo"
 	// AttrRed is the JSON list of failed checks of a red gate_verdict.
 	AttrRed = "red"
-	// AttrCause is the red-cause key of a gate_verdict.
+	// AttrCause is the red-cause key of a gate_verdict, or the normalized cause of a task_state into an env_broken pause (BR-14).
 	AttrCause = "cause"
 	// AttrRepeat marks the gate_verdict that decided a repeated red check; its value is AttrTrue.
 	AttrRepeat = "repeat"

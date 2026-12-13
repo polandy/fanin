@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/polandy/fanin/internal/worktree"
 )
 
 // The git program and the subcommands the guard looks at.
@@ -168,3 +170,61 @@ func (c gitCall) pushTargets(own string) []string {
 	}
 	return out
 }
+
+// lnBin is the link program; flagSymbolic makes its links symbolic.
+const (
+	lnBin        = "ln"
+	flagSymbolic = "--symbolic"
+)
+
+// linkCall is one symbolic link a command line makes: its target and link words as written.
+type linkCall struct{ target, link string }
+
+// dependencyLinks lists the symbolic links in a shell command line whose link is a dependency dir (node_modules and
+// the like); like gitCalls it reads words, not shell syntax.
+func dependencyLinks(command string) []linkCall {
+	var out []linkCall
+	for _, seg := range separators.Split(command, -1) {
+		words := strings.Fields(seg)
+		for len(words) > 0 && strings.Contains(words[0], "=") && !strings.HasPrefix(words[0], "-") {
+			words = words[1:]
+		}
+		if len(words) == 0 || path.Base(unquote(words[0])) != lnBin {
+			continue
+		}
+		symbolic := false
+		var operands []string
+		for _, w := range words[1:] {
+			w = unquote(w)
+			switch {
+			case w == flagSymbolic:
+				symbolic = true
+			case strings.HasPrefix(w, "--"):
+			case strings.HasPrefix(w, "-") && len(w) > 1:
+				symbolic = symbolic || strings.ContainsRune(w, 's')
+			default:
+				operands = append(operands, w)
+			}
+		}
+		if !symbolic || len(operands) == 0 {
+			continue
+		}
+		link, targets := operands[len(operands)-1], operands[:len(operands)-1]
+		if len(operands) == 1 {
+			link, targets = path.Base(operands[0]), operands
+		}
+		for _, target := range targets {
+			l := link
+			if strings.HasSuffix(l, "/") || l == "." || l == ".." {
+				l = path.Join(l, path.Base(target))
+			}
+			if dependencyName(l) {
+				out = append(out, linkCall{target: target, link: l})
+			}
+		}
+	}
+	return out
+}
+
+// dependencyName reports whether the last element of link names a dependency dir.
+func dependencyName(link string) bool { return worktree.IsDependencyDir(path.Base(link)) }
