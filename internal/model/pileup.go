@@ -42,6 +42,10 @@ type OpenPR struct {
 	PR     int
 	Branch string
 	Class  PRClass
+	// Ready is true for a PR whose task reported it and gates or merges it with no hold; Priority is the task's
+	// PriorityOrder. Both rank which of two clashing PRs keeps a slot.
+	Ready    bool
+	Priority int
 	// Reason and Unpark say why a parked PR waits and what unparks it; both are empty for an active one.
 	Reason string
 	Unpark Unpark

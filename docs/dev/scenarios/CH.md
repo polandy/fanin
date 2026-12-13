@@ -254,8 +254,10 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 
 **CH-32**
 - Given: a clash between two PRs.
-- Then: the PR with the higher number, opened later, yields; the earlier keeps the slot, whichever PR was gated
-  first. The yielding worker's note names the other task and PR, the path or number, and for a number the next
+- Then: the PR that is green and ready (reported, gating or merging, no hold) keeps the slot, then the one of
+  higher priority, then the older (lower number); the other yields and gets the renumber note, whichever PR was
+  gated first. A worker never reports a clash as blocked: it keeps its number and
+  reports `done_pr`. The yielding worker's note names the other task and PR, the path or number, and for a number the next
   free number: one above every number of the series on the base and in every open PR's added files.
 - Source: owner addition 2026-12-06. Test: `internal/clash/clash_test.go`, `internal/sched/clash_test.go`.
   Mark: CHANGES (new).
