@@ -21,11 +21,13 @@ const tasks = () => [
 const snapshot = () => H.snapshotOf({ projects: ['p', 'q'], tasks: tasks() });
 const TITLES = { q1: 'Base of the chain', q2: 'Urgent fix', q3: 'Asks first', x1: 'Other project' };
 
-// fresh is a stub queue that applies move and priority like the API: pick order is high first, then rank.
+// fresh is a stub queue that applies a queue batch like the API (SCENARIOS OA-60): pick order is high first, then
+// rank; the answer carries the revision and the inverse batch, and a batch for an old revision is refused as stale.
 function fresh() {
   const s = {
     ready: [{ id: 'q2', priority: 'high', rank: 1024 }, { id: 'q1', priority: 'normal', rank: 2048 }, { id: 'q3', priority: 'normal', rank: 3072 }],
     refuse: null,
+    rev: 1,
   };
   const order = () => [...s.ready].sort((a, b) => (a.priority === 'high' ? 0 : 1) - (b.priority === 'high' ? 0 : 1) || a.rank - b.rank);
   s.queue = () => ({ projects: [
@@ -37,11 +39,8 @@ function fresh() {
     ] },
     { project: 'q', paused: false, slots: 0, max_parallel: 1, entries: [{ id: 'x1', title: 'Other project', priority: 'normal', rank: 1024, position: 1 }] },
   ] });
-  s.command = ({ url, body }) => {
-    if (s.refuse) return { status: 409, body: H.apiError('conflict', s.refuse) };
-    const m = /\/tasks\/([^/]+)\/(move|priority)$/.exec(url);
-    const t = s.ready.find((x) => x.id === m[1]);
-    if (m[2] === 'priority') { t.priority = body.priority; return null; }
+  const byRank = () => [...s.ready].sort((a, b) => a.rank - b.rank).map((x) => x.id);
+  const move = (t, body) => {
     const others = [...s.ready].filter((x) => x !== t).sort((a, b) => a.rank - b.rank);
     if (body.place === 'top') t.rank = others[0].rank - 1024;
     else if (body.place === 'bottom') t.rank = others[others.length - 1].rank + 1024;
@@ -51,7 +50,27 @@ function fresh() {
       const hi = body.place === 'before' ? others[i].rank : (others[i + 1] ? others[i + 1].rank : others[i].rank + 2048);
       t.rank = (lo + hi) / 2;
     }
-    return null;
+  };
+  s.command = ({ url, body }) => {
+    if (s.refuse) return { status: 409, body: H.apiError('conflict', s.refuse) };
+    if (url !== BATCH) return { status: 404, body: H.apiError('not_found', 'no route ' + url) };
+    if (body.revision && body.revision !== s.rev) {
+      return { status: 409, body: H.apiError('stale', `owner: the queue changed: revision ${s.rev}, the batch was made for ${body.revision}`) };
+    }
+    const was = byRank();
+    const prio = [];
+    const moved = new Set();
+    for (const op of body.ops) {
+      const t = s.ready.find((x) => x.id === op.task);
+      if (op.priority) {
+        if (op.priority !== t.priority && !prio.some((u) => u.task === t.id)) prio.push({ task: t.id, priority: t.priority });
+        t.priority = op.priority;
+      }
+      if (op.place) { move(t, op); moved.add(t.id); }
+    }
+    s.rev++;
+    const back = was.flatMap((id, i) => (moved.has(id) ? [i ? { task: id, place: 'after', ref: was[i - 1] } : { task: id, place: 'top' }] : []));
+    return { status: 200, body: { status: 'ok', revision: s.rev, undo: { revision: s.rev, ops: [...prio, ...back] } } };
   };
   s.ids = () => order().map((t) => t.id);
   return s;
@@ -65,6 +84,8 @@ const open = async (page, id) => {
   const b = page.locator('.qv-row[data-id="' + id + '"] .qv-act');
   if ((await b.getAttribute('aria-expanded')) !== 'true') await b.click();
 };
+const BATCH = '/api/v1/projects/p/queue/batch';
+const op = (task, place, ref) => ({ task, place, ...(ref ? { ref } : {}) });
 const settled = (page, ids) => page.waitForFunction((want) => [...document.querySelectorAll('.qv-proj[data-project="p"] .qv-row[data-id]')]
   .map((r) => r.dataset.id).filter((i) => ['q1', 'q2', 'q3'].includes(i)).join() === want, ids.join());
 
@@ -103,7 +124,7 @@ test('UI-R31 row actions, details sheet and Undo in the Queue view', async (t) =
       await open(page, 'q3');
       await page.locator(actions('q3') + ' .qa-up').click();
       await settled(page, ['q2', 'q3', 'q1']);
-      assert.deepStrictEqual(daemon.posts.map((p) => p), [{ url: '/api/v1/tasks/q3/move', body: { place: 'before', ref: 'q1' } }]);
+      assert.deepStrictEqual(daemon.posts.map((p) => p), [{ url: BATCH, body: { ops: [op('q3', 'before', 'q1')] } }]);
       assert.match(await page.locator('.qv-effect').innerText(), /q3 moved to pick #2 \(was #3\)/);
       assert.ok(await page.locator('#qv-toast .qv-undo').isVisible());
       assert.ok(await page.evaluate(() => window.__flip), 'the moved row was animated');
@@ -119,7 +140,7 @@ test('UI-R31 row actions, details sheet and Undo in the Queue view', async (t) =
     }, { reducedMotion: 'reduce' });
   });
 
-  await t.test('1400: Undo is the inverse single move', async () => {
+  await t.test('1400: Undo sends the inverse batch the API answered, guarded by its revision', async () => {
     reset();
     await desk('#queue', async ({ page }) => {
       await open(page, 'q3');
@@ -127,13 +148,30 @@ test('UI-R31 row actions, details sheet and Undo in the Queue view', async (t) =
       await settled(page, ['q2', 'q3', 'q1']);
       await page.locator('#qv-toast .qv-undo').click();
       await settled(page, ['q2', 'q1', 'q3']);
-      assert.deepStrictEqual(daemon.posts.map((p) => p.body), [{ place: 'top' }, { place: 'bottom' }]);
+      assert.deepStrictEqual(daemon.posts.map((p) => p.body), [{ ops: [op('q3', 'top')] }, { revision: 2, ops: [op('q3', 'after', 'q1')] }]);
       await open(page, 'q1');
       await page.locator(actions('q1') + ' .qa-top').click();
       await page.locator('.qv-effect', { hasText: 'q1 keeps pick #2' }).waitFor();
       await page.locator('#qv-toast .qv-undo').click();
       await page.waitForFunction(() => !document.querySelector('#qv-toast'));
-      assert.deepStrictEqual(daemon.posts.slice(2).map((p) => p.body), [{ place: 'top' }, { place: 'before', ref: 'q3' }]);
+      assert.deepStrictEqual(daemon.posts.slice(2).map((p) => p.body), [{ ops: [op('q1', 'top')] }, { revision: 4, ops: [op('q1', 'after', 'q2')] }]);
+    });
+  });
+
+  await t.test('1400: an Undo after the queue changed is refused with a clear message and changes nothing', async () => {
+    reset();
+    await desk('#queue', async ({ page, errors }) => {
+      await open(page, 'q3');
+      await page.locator(actions('q3') + ' .qa-up').click();
+      await settled(page, ['q2', 'q3', 'q1']);
+      s.rev++; // a task started meanwhile
+      await page.locator('#qv-toast .qv-undo').click();
+      await page.locator('.qv-refused').waitFor();
+      assert.match(await page.locator('.qv-refused').innerText(), /Not undone: the queue changed since this move.*move again/);
+      assert.deepStrictEqual(await readyIds(page), ['q2', 'q3', 'q1']);
+      assert.strictEqual(await page.locator('#qv-toast').count(), 0);
+      assert.strictEqual(daemon.posts.length, 2);
+      assert.deepStrictEqual(errors, []);
     });
   });
 
@@ -143,16 +181,16 @@ test('UI-R31 row actions, details sheet and Undo in the Queue view', async (t) =
       await open(page, 'q3');
       await page.locator(actions('q3') + ' .qa-prio').click();
       await settled(page, ['q2', 'q3', 'q1']);
-      assert.deepStrictEqual(daemon.posts[0], { url: '/api/v1/tasks/q3/priority', body: { priority: 'high' } });
+      assert.deepStrictEqual(daemon.posts[0], { url: BATCH, body: { ops: [{ task: 'q3', priority: 'high' }] } });
       await page.locator('.qv-effect', { hasText: 'q3 is now high: pick #2 (was #3)' }).waitFor();
       assert.ok(await page.locator('.qv-row[data-id="q3"] .qv-high').isVisible());
       await page.locator('#qv-toast .qv-undo').click();
       await settled(page, ['q2', 'q1', 'q3']);
-      assert.deepStrictEqual(daemon.posts[1], { url: '/api/v1/tasks/q3/priority', body: { priority: 'normal' } });
+      assert.deepStrictEqual(daemon.posts[1], { url: BATCH, body: { revision: 2, ops: [{ task: 'q3', priority: 'normal' }] } });
       await open(page, 'q3');
       await page.locator(actions('q3') + ' .qa-before').selectOption('q1');
       await settled(page, ['q2', 'q3', 'q1']);
-      assert.deepStrictEqual(daemon.posts[2].body, { place: 'before', ref: 'q1' });
+      assert.deepStrictEqual(daemon.posts[2].body, { ops: [op('q3', 'before', 'q1')] });
     });
   });
 
@@ -179,14 +217,14 @@ test('UI-R31 row actions, details sheet and Undo in the Queue view', async (t) =
       assert.strictEqual(await page.locator('.qv-row[aria-current="true"]').getAttribute('data-id'), 'q1');
       await page.keyboard.press('Alt+ArrowDown');
       await settled(page, ['q2', 'q3', 'q1']);
-      assert.deepStrictEqual(daemon.posts[0].body, { place: 'after', ref: 'q3' });
+      assert.deepStrictEqual(daemon.posts[0].body, { ops: [op('q1', 'after', 'q3')] });
       await page.keyboard.press('z');
       await settled(page, ['q2', 'q1', 'q3']);
       await page.keyboard.press('t');
       await page.locator('.qv-effect', { hasText: 'keeps pick #2' }).waitFor();
       await page.keyboard.press('p');
       await page.waitForFunction(() => document.querySelector('.qv-row[data-id="q1"] .qv-high'));
-      assert.deepStrictEqual(daemon.posts.slice(-2).map((p) => p.url), ['/api/v1/tasks/q1/move', '/api/v1/tasks/q1/priority']);
+      assert.deepStrictEqual(daemon.posts.slice(-2).map((p) => p.body), [{ ops: [op('q1', 'top')] }, { ops: [{ task: 'q1', priority: 'high' }] }]);
       await page.keyboard.press('Enter');
       assert.ok(await page.locator('.qv-sheet').isVisible());
     });
