@@ -39,6 +39,8 @@ type fakeWorktrees struct {
 	removed   []string
 	// dirty fails Remove with ErrDirty and DeleteBranch as git does on a branch still checked out.
 	dirty bool
+	// keep fails Remove of one path with its error.
+	keep map[string]error
 }
 
 var errCheckedOut = errors.New("error: cannot delete branch checked out at a worktree")
@@ -85,6 +87,12 @@ func (f *fakeWorktrees) Remove(_ context.Context, _ config.Project, path string)
 	if f.isDirty() {
 		return fmt.Errorf("%w: %s has uncommitted files", worktree.ErrDirty, path)
 	}
+	f.mu.Lock()
+	err := f.keep[path]
+	f.mu.Unlock()
+	if err != nil {
+		return err
+	}
 	return f.reap(path)
 }
 
@@ -111,6 +119,15 @@ func (f *fakeWorktrees) setDirty() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.dirty = true
+}
+
+func (f *fakeWorktrees) keepPath(path string, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.keep == nil {
+		f.keep = map[string]error{}
+	}
+	f.keep[path] = err
 }
 
 func (f *fakeWorktrees) removedAll() []string {

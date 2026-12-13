@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -35,6 +36,9 @@ const (
 // DetachedBranch is the Branch of a worktree on a detached HEAD.
 const DetachedBranch = "(detached)"
 
+// LeftoverBranch is the Branch of a directory in worktree_dir that git no longer lists as a worktree.
+const LeftoverBranch = "(leftover)"
+
 // Entry is one linked worktree of a project.
 type Entry struct {
 	Project string
@@ -61,11 +65,13 @@ func (b Backlog) List(ctx context.Context, p config.Project) ([]Entry, error) {
 		return nil, err
 	}
 	var entries []Entry
+	listed := map[string]bool{filepath.Clean(p.Path): true}
 	var path string
 	for _, line := range strings.Split(out, "\n") {
 		switch {
 		case strings.HasPrefix(line, keyWorktree):
 			path = filepath.Clean(strings.TrimPrefix(line, keyWorktree))
+			listed[path] = true
 		case (strings.HasPrefix(line, keyBranch) || line == keyDetached) && path != "":
 			branch := DetachedBranch
 			if line != keyDetached {
@@ -81,7 +87,37 @@ func (b Backlog) List(ctx context.Context, p config.Project) ([]Entry, error) {
 			path = ""
 		}
 	}
-	return entries, nil
+	left, err := b.leftovers(ctx, p, listed)
+	return append(entries, left...), err
+}
+
+// leftovers lists the directories of p's worktree_dir named like its worktrees that git does not list.
+func (b Backlog) leftovers(ctx context.Context, p config.Project, listed map[string]bool) ([]Entry, error) {
+	if p.WorktreeDir == "" {
+		return nil, nil
+	}
+	dirs, err := os.ReadDir(p.WorktreeDir)
+	if err != nil {
+		return nil, fmt.Errorf("sweep: read worktree_dir %s: %w; create it or fix the project's worktree_dir",
+			p.WorktreeDir, err)
+	}
+	var out []Entry
+	for _, d := range dirs {
+		path := filepath.Join(p.WorktreeDir, d.Name())
+		if !d.IsDir() || listed[path] || !strings.HasPrefix(d.Name(), filepath.Base(p.Path)+"-") {
+			continue
+		}
+		state, owned, err := b.StateOf(ctx, p, path)
+		if err != nil {
+			return nil, fmt.Errorf("sweep: find the task of %s: %w", path, err)
+		}
+		e := Entry{Project: p.Name, Path: path, Branch: LeftoverBranch, State: StateOrphan, Pushed: PushedUnknown}
+		if owned {
+			e.State = string(state)
+		}
+		out = append(out, e)
+	}
+	return out, nil
 }
 
 func (b Backlog) entry(ctx context.Context, p config.Project, path, branch string) (Entry, error) {
