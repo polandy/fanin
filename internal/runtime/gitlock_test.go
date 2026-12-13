@@ -76,7 +76,7 @@ func clone(t *testing.T, name string) (dir, tree string) {
 }
 
 func gitCmd(dir string, args ...string) runtime.Cmd {
-	return runtime.Cmd{Argv: append([]string{"git", "-C", dir}, args...), Timeout: runtime.GitNetTimeout}
+	return runtime.Cmd{Argv: append([]string{git, "-C", dir}, args...), Timeout: runtime.GitNetTimeout}
 }
 
 func TestGitSerialisedPerClone(t *testing.T) {
@@ -223,7 +223,7 @@ type runnerFunc func(context.Context, runtime.Cmd) (runtime.Result, error)
 func (f runnerFunc) Run(ctx context.Context, c runtime.Cmd) (runtime.Result, error) { return f(ctx, c) }
 
 func TestRefLockError(t *testing.T) {
-	lock := &runtime.ExitError{Argv: []string{"git", "fetch"}, Code: 1,
+	lock := &runtime.ExitError{Argv: []string{git, subFetch}, Code: 1,
 		StderrTail: "error: cannot lock ref 'refs/remotes/origin/main': is at a but expected b"}
 	for _, tc := range []struct {
 		name string
@@ -266,7 +266,7 @@ func (f *lockFake) Run(context.Context, runtime.Cmd) (runtime.Result, error) {
 }
 
 func TestGitRefLockRetry(t *testing.T) {
-	lockErr := &runtime.ExitError{Argv: []string{"git", "fetch"}, Code: 1,
+	lockErr := &runtime.ExitError{Argv: []string{git, subFetch}, Code: 1,
 		StderrTail: "error: cannot lock ref 'refs/remotes/origin/main': is at a but expected b"}
 
 	t.Run("SP-34_a_lock_error_once_is_retried_after_the_delay_and_succeeds", func(t *testing.T) {
