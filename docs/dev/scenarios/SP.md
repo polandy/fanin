@@ -78,8 +78,9 @@ These scenarios cover starting a worker and handing it its prompt.
 - Then: fanind creates its own git worktree and branch from `origin/<base>` (or reuses the one a follow-up run of
   the task already has) and starts the pane there; the prompt and the handover name both. Two slots of one project
   never share one. A failed `git worktree add` (branch exists, path taken, full disk) fails the spawn before the
-  start.
-- Source: —. Mark: CHANGES. The bash worker created its worktree from the prompt.
+  start. A task keeps the path of its open worktree when `worktree_dir` changes later; only a task without one takes
+  the new dir.
+- Source: —. Test: `internal/sched/treepath_test.go`. Mark: CHANGES. The bash worker created its worktree from the prompt.
 
 **SP-13**
 - Given: a worker is spawned for a task.

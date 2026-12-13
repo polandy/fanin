@@ -201,9 +201,9 @@ func (s *Scheduler) untracked(ctx context.Context, p config.Project, task model.
 	if !ok {
 		return false, nil
 	}
-	tree, has := treeOf(p, task, run.Hint)
-	if !has {
-		return false, nil
+	tree, has, err := s.treeFor(ctx, p, task, run.Hint)
+	if err != nil || !has {
+		return false, err
 	}
 	tracked, err := tf.Tracked(ctx, tree.Path, path)
 	if err != nil {
