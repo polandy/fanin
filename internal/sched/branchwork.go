@@ -51,6 +51,12 @@ type BaseContainers interface {
 	ContainsBase(ctx context.Context, p config.Project, tree, branch string) (bool, error)
 }
 
+// BaseMerges tells whether a branch moved from one head to another only by merge commits; an optional part of a
+// BranchWork.
+type BaseMerges interface {
+	OnlyMerges(ctx context.Context, tree, from, to string) (bool, error)
+}
+
 // TrackedFiles tells whether git tracks a path in a worktree; an optional part of a BranchWork.
 type TrackedFiles interface {
 	Tracked(ctx context.Context, tree, path string) (bool, error)
@@ -160,6 +166,26 @@ func (g GitBranchWork) ContainsBase(ctx context.Context, p config.Project, tree,
 		return false, fmt.Errorf("sched: git rev-list --count in %s answered %q, want a number", tree, out)
 	}
 	return n == 0, nil
+}
+
+// OnlyMerges fetches origin in tree and reports whether to descends from from with merge commits alone on its
+// first-parent line: the push only brought the base in.
+func (g GitBranchWork) OnlyMerges(ctx context.Context, tree, from, to string) (bool, error) {
+	if _, err := g.git(ctx, tree, "fetch", "origin"); err != nil {
+		return false, err
+	}
+	behind, err := g.git(ctx, tree, "rev-list", "--count", to+".."+from)
+	if err != nil {
+		return false, err
+	}
+	if strings.TrimSpace(behind) != "0" {
+		return false, nil
+	}
+	own, err := g.git(ctx, tree, "rev-list", "--first-parent", "--no-merges", "--count", from+".."+to)
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(own) == "0", nil
 }
 
 // Tracked reports whether git tracks path in tree; a path git excludes or does not know is not tracked.
