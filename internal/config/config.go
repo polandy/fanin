@@ -296,6 +296,8 @@ type Project struct {
 	ClashGapless []string `yaml:"clash_gapless,omitempty"`
 	// ReviewSkipPaths are the low-risk path patterns whose PRs get no review run (SCENARIOS OC-17).
 	ReviewSkipPaths []string `yaml:"review_skip_paths,omitempty"`
+	// ReviewScreenshotHosts allow-lists the PR body's screenshot hosts; empty means the review's default (OC-51).
+	ReviewScreenshotHosts []string `yaml:"review_screenshot_hosts,omitempty"`
 	// Permissions is what fanind approves of a worker's permission prompts (SCENARIOS PM-1).
 	Permissions Permissions `yaml:"permissions"`
 	// Milestones turns on the project's increments; nil means the project has none (SCENARIOS MS-1).

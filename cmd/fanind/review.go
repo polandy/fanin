@@ -124,7 +124,7 @@ func (r *reviews) Accept(ctx context.Context, p config.Project, pr int, head str
 // reviewConfig maps the project's review settings and review_checks to the review's config.
 func reviewConfig(p config.Project) (review.Config, error) {
 	cfg := review.Config{Skill: p.ReviewSkill, Model: p.ReviewModel, Timeout: p.ReviewTimeout.Std(),
-		SkipPaths: p.ReviewSkipPaths}
+		SkipPaths: p.ReviewSkipPaths, ScreenshotHosts: p.ReviewScreenshotHosts}
 	if p.VerifyRun != nil {
 		cfg.VerifySkill = p.VerifyRun.Skill
 	}
