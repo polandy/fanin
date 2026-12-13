@@ -35,9 +35,12 @@ var ErrEvidence = errors.New("review: unusable evidence")
 type evidence struct {
 	text  string
 	files []File
+	// shots are the PR body's screenshots; one with a Problem is a finding the review must report.
+	shots []Screenshot
 }
 
-// collect reads the head's checks, the failed-step logs and the render files into the prompt part of the run.
+// collect reads the head's checks, the failed-step logs, the render files and the PR body's screenshots into the
+// prompt part of the run.
 func (r *Reviewer) collect(ctx context.Context, req Request, pr forge.PR, wt string) (evidence, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "\n## %s\n\nfanind read this from the forge itself, for head %s.\n\nChecks:\n", EvidenceHeader,
@@ -65,12 +68,18 @@ func (r *Reviewer) collect(ctx context.Context, req Request, pr forge.PR, wt str
 		return evidence{}, err
 	}
 	writeFiles(&b, files)
+	shots, err := r.collectScreenshots(ctx, pr, wt)
+	if err != nil {
+		return evidence{}, err
+	}
+	writeScreenshots(&b, shots)
+	files = append(files, screenshotFiles(shots)...)
 	if err := r.writeFeatureMap(ctx, &b, req, wt); err != nil {
 		return evidence{}, err
 	}
 	writeWaivers(&b, req.Waivers)
 	writeClaim(&b, req.Claim)
-	return evidence{text: b.String(), files: files}, nil
+	return evidence{text: b.String(), files: files, shots: shots}, nil
 }
 
 func (r *Reviewer) writeLogs(ctx context.Context, b *strings.Builder, req Request, pr forge.PR) error {

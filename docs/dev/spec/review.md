@@ -168,6 +168,32 @@ with the correction note naming the missing files, then `review.ErrUnreadable`. 
 with their hashes, by width, then name. Any failure here posts nothing; the next gate tick tries again. A project with a render check
 gets no carried review: a base merge can change what renders, so its head is reviewed.
 
+## The PR body's screenshots (SCENARIOS OC-51)
+
+The review sandbox has no network, so it cannot open a screenshot URL in the PR body. fanind, which has, fetches
+them before the run and hands the review local files.
+
+- The section: every heading `Screenshot` or `Screenshots` (any level, any case) up to the next heading of the same or
+  a higher level. Its URLs are those of `![alt](url)`, `<img src="url">` and bare URLs whose path ends in an image
+  extension or whose host is allowed, in order, each once.
+- The bounds: https only; host, or host and path prefix, on the project's `review_screenshot_hosts` (default
+  `raw.githubusercontent.com` and `github.com/user-attachments/`); at most `review.MaxScreenshots` (10) fetches of
+  at most `review.MaxScreenshotBytes` (10 MiB) each; `review.ScreenshotTimeout` per fetch; at most three
+  redirects, https only. Content types `image/png`, `image/jpeg`, `image/gif` and `image/webp`, and the sniffed
+  bytes must match the declared type.
+- The files: `<worktree>/.fanin-screenshots/pr-screenshot-<n>.<ext>`, `<n>` the URL's place in the section, plus
+  `manifest.json` (URL, HTTP status, content type, bytes, SHA-256, path, problem). `.fanin-screenshots` must not
+  exist before (a path the PR tracks is `review.ErrEvidence`).
+- The prompt lists each fetched file with bytes, hash and source URL, says to open these, never the URLs, and that
+  none is unverifiable, and asks for each on an `Inspected:` line, checked like the render files.
+- A URL that gave no image is a finding `screenshot <url>: <problem>` (`not https`, `host <host> not in
+  review_screenshot_hosts`, `over the limit of 10 screenshots`, `HTTP <code>`, `content type <type>, not an image`,
+  `more than <n> bytes`, `body is <type>, not the <type> it claims`). The prompt asks for each as a blocker of class
+  `description`; a comment that does not carry each line is unreadable: one retry naming them, then
+  `review.ErrUnreadable`.
+- A transport failure, a 5xx or a 429 is `forge.ErrNetwork`: nothing is posted, the next gate tick tries again.
+- The fetch is unauthenticated: an image of a private repo answers 404 and becomes a finding.
+
 The opencode review (below) gets neither evidence nor claims yet.
 
 ## The verdict (SCENARIOS OC-5)
