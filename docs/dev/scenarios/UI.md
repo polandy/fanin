@@ -692,15 +692,16 @@
   desktop and a 390 px phone; a stub API that applies `move` and `priority` like the real one.
 - Then: a row's Actions button opens one action bar (docs/dev/spec/ui.md "Row actions, details and Undo"): Top, Up,
   Down, High/Normal and "Move before…" with only the project's other ready tasks, each button naming the pick position
-  it leads to (a normal task never passes the high one). A command posts `/tasks/{id}/move` or `/priority`, the queue
-  is read again, the row slides (FLIP; not under reduced motion), an inline effect line names the real new position
-  and an Undo toast sends the inverse single command (`before` the old successor or `bottom`; the old priority). A
-  refusal leaves the row and shows its reason. `j`/`k`, `Alt+↑/↓`, `t`, `p`, `z` and `Enter` do the same by keyboard.
+  it leads to (a normal task never passes the high one). A command posts a one-op queue batch
+  (`/projects/{p}/queue/batch`, OA-61), the queue is read again, the row slides (FLIP; not under reduced motion), an
+  inline effect line names the real new position and an Undo toast sends back the inverse batch the API answered,
+  with its revision; when the queue changed meanwhile the Undo is refused with "Not undone: the queue changed since
+  this move ..." and nothing moves. A refusal leaves the row and shows its reason. `j`/`k`, `Alt+↑/↓`, `t`, `p`, `z` and `Enter` do the same by keyboard.
   Details opens a non-modal sheet: a right panel beside the list on the desktop, in flow and at most half the
   screen on the phone. Targets are at least 44 px on the phone, the toast clears the tab bar, nothing scrolls
   sideways, axe finds nothing.
-- Source: owner task fanin-807 (queue view 3/7, mockup v2 approved 2026-12-09). Test:
-  `scripts/render/queueactions.test.js`. Mark: CHANGES (new).
+- Source: owner task fanin-807 (queue view 3/7, mockup v2 approved 2026-12-09); the batch and its Undo: fanin-805
+  (queue view 4/7). Test: `scripts/render/queueactions.test.js`. Mark: CHANGES (new).
 
 **UI-R32**
 - Given: the UI-R31 queue plus a chain (w1 waits for q1); a 1400 px desktop and a 390 px phone.
