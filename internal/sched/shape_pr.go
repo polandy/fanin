@@ -184,12 +184,13 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 		if err := s.redPR(ctx, p, run, v.PR, res); err != nil {
 			return err
 		}
-		if _, waits := s.slotWaits[run.TaskID]; waits {
+		if _, waits := s.slotWaits[run.TaskID]; waits || s.drainHeld[run.TaskID] != nil {
 			return nil
 		}
 		return s.redVerdict(ctx, p, run, v, res)
 	}
 	delete(s.slotWaits, run.TaskID)
+	delete(s.drainHeld, run.TaskID)
 	s.bindReady(run.TaskID, res.Head)
 	if asked, err := s.mockupGate(ctx, p, task, run, v.PR); asked || err != nil {
 		return err
