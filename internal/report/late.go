@@ -42,18 +42,16 @@ func (s *Service) resultHeld(ctx context.Context, tx *store.Tx, run model.Run) (
 
 // lateOfReported appends late_result for a further result of a reported run and leaves the first result in place.
 func (s *Service) lateOfReported(ctx context.Context, tx *store.Tx, run model.Run, res model.Result) error {
-	if err := res.Normalize().Validate(); err != nil {
-		return fmt.Errorf("report: result of run %q: %w", run.ID, err)
-	}
 	task, err := tx.Task(ctx, run.TaskID)
 	if err != nil {
 		return err
 	}
 	s.log.WarnContext(ctx, "report: second result kept as late result", "task_id", string(run.TaskID),
 		"run_id", string(run.ID), "project", task.Project, "kind", string(res.Kind))
-	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventLateResult, Project: task.Project, TaskID: run.TaskID,
-		RunID: run.ID, Detail: string(res.Kind)})
-	return err
+	if err := tx.RecordLateResult(ctx, run.ID, res); err != nil {
+		return fmt.Errorf("report: %w", err)
+	}
+	return nil
 }
 
 // normalized is res with kind and reason as trimmed lower-case words and its text fields cut to one line.
