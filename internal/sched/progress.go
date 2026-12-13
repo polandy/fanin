@@ -251,19 +251,6 @@ func (s *Scheduler) gapsOf(t model.Task, runs []model.Run, timers []store.Timer,
 	return g
 }
 
-// reconcileTask closes the timers task no longer needs and gives it back the driver it lacks.
-func (s *Scheduler) reconcileTask(ctx context.Context, p config.Project, t model.Task, runs []model.Run,
-	timers []store.Timer, asked, leased bool) error {
-	before, had := s.repairs[t.ID]
-	err := s.reconcileGaps(ctx, p, t, runs, timers, asked, leased)
-	if err != nil && had {
-		s.repairs[t.ID] = before
-	} else if err != nil {
-		delete(s.repairs, t.ID)
-	}
-	return err
-}
-
 // reconcileGaps repairs the gaps of one task; a failed step leaves the repair counts as they were.
 func (s *Scheduler) reconcileGaps(ctx context.Context, p config.Project, t model.Task, runs []model.Run,
 	timers []store.Timer, asked, leased bool) error {
@@ -303,11 +290,13 @@ func (s *Scheduler) reconcileGaps(ctx context.Context, p config.Project, t model
 			return err
 		}
 		if run, pr, ok := gatedPR(runs); ok {
-			err := s.recordReconciled(ctx, p, t.ID, run.ID, ReconcileNoGate, nil)
-			if err != nil {
+			if err := s.gateTurn(ctx, p, run, pr); err != nil {
+				if leaseRefused(err) {
+					return errRepairRefused
+				}
 				return err
 			}
-			return s.gateTurn(ctx, p, run, pr)
+			return s.recordReconciled(ctx, p, t.ID, run.ID, ReconcileNoGate, nil)
 		}
 		due := s.d.Clock.Now()
 		return s.recordReconciled(ctx, p, t.ID, g.run.ID, ReconcileNoGate, func(ctx context.Context, tx *store.Tx) error {
