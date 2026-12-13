@@ -51,6 +51,27 @@ Flag new violations of the rules in `CLAUDE.md` section Code:
 
 The repo is public: flag any private data (hostnames, IPs, absolute home paths, names, emails, secrets).
 
+## 3a. UI against the design concept
+
+Trigger: the diff touches `internal/api/web/` (`*.js`, `*.css`, `index.html`, `manifest.webmanifest`, icons), `internal/api/testdata/render/`, `scripts/render/` or on-screen copy. Else the verdict says "UI: not touched" and this section ends.
+
+Binding sources (no standalone design-system doc exists; the concept is spread over these):
+
+- `docs/dev/spec/ui.md`: views, "Type scale and target sizes" (tokens, targets), "Wording, times, theme and install", "Focus, dialogs and names", "Live view", "Render check".
+- `docs/dev/mockups/<view>/concept.md` and the approved mockups `docs/dev/mockups/*.html`; `docs/dev/adr/0008-*` and `0009-*`; `docs/dev/scenarios/UI.md`.
+
+Read only the sections that match the change (`grep -n '^#'`, then that range). Check:
+
+- Tokens: colours, spacing, radii, type and target sizes come from the custom properties in `style.css` (`--fs-*`, `--sp-*`, `--r-*`, `--target*`, colour tokens, both dark sets), not one-off hex/px values.
+- Reuse: existing components and patterns (chips, pills, drawer, confirmation, `timeEl`) instead of look-alikes.
+- Interaction: 44 px targets (52 px main action), no layout shift after an action, focus and keys as specified, loading/empty/error states with cause and next step.
+- Wording and tone: the spec's wording rules, no daemon jargon.
+- Responsive: phone (390 px, no overflow at 320 px) and desktop, judged from the PR's render screenshots (`scripts/ci-ui.sh`), not from the code alone.
+
+A deviation that no ADR or approved mockup covers is a blocker. A deliberate new pattern must update `docs/dev/spec/ui.md` (and the mockup concept) in the same PR. The verdict names the sections checked. If a needed concept section does not exist, say so, check consistency against the existing UI and the sources above, and do not block on it.
+
+Deterministic checks that exist: the browser tests and render shots (`make ui-unit`, `scripts/ci-ui.sh`). No lint flags raw colour or px values: check those by reading the diff.
+
 ## 4. Tests
 
 - Every new behaviour has a table test with `t.Run`; a bug fix has a test that fails without it; `test:` commit comes before the fix.
@@ -66,12 +87,12 @@ The repo is public: flag any private data (hostnames, IPs, absolute home paths, 
 
 ## 6. Branch freshness
 
-- `git fetch origin && git rev-list --count HEAD..origin/main`. If behind, `git merge origin/main` and push normally (a rebase with `--force-with-lease` is the author's choice, never the reviewer's; never a plain `--force`). A rewritten head (the reviewed one no longer an ancestor) needs a fresh review. After a merge, re-run sections 1-5.
+- `git fetch origin && git rev-list --count HEAD..origin/main`. If behind, `git merge origin/main` and push normally (a rebase with `--force-with-lease` is the author's choice, never the reviewer's; never a plain `--force`). A rewritten head (the reviewed one no longer an ancestor) needs a fresh review. After a merge, re-run sections 1-5 (including 3a).
 
 ## 7. Verdict
 
 1. **Summary**: what the PR does.
-2. **Findings** per section: ok / issue (file:line) / fixed by me (commit).
+2. **Findings** per section: ok / issue (file:line) / fixed by me (commit). Section 3a names the concept sections checked, or "UI: not touched".
 3. **Blockers**: what must change and you could not fix.
 4. **Findings block**: one fenced block labelled `fanin-findings` before the verdict line, a JSON array with one
    object per finding: `rule` (a catalogue id or a new key), `layer` (`compiler`, `check`, `verify`, `review`,

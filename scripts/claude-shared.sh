@@ -20,7 +20,7 @@ command -v jq >/dev/null || die "jq is required"
 render_skill() { # render_skill <base> <overlay>
   awk '
     function slot_open(line) { return match(line, /<!-- slot:[a-z0-9-]+ -->/) }
-    function slot_name(line) { return substr(line, RSTART + 11, RLENGTH - 15) }
+    function slot_name(line) { return substr(line, RSTART + 10, RLENGTH - 14) }
     FNR == NR {
       if (name == "" && $0 ~ /^[a-z_]+=/) { k = substr($0, 1, index($0, "=") - 1); vars[k] = substr($0, index($0, "=") + 1); next }
       if (name != "") {
