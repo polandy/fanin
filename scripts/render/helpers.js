@@ -155,6 +155,9 @@ const question = (id, taskId, extra = {}) => ({
 // defaults to an empty range, and statsReads records each request as {route, params}.
 // whoami is the /whoami answer (or a function giving it). While state.signedIn is false every read and command
 // answers 401; /auth/login signs in (unless state.loginSignsIn is false) and redirects to its return parameter, which logins records, and /auth/logout signs out.
+// emptyQueue is a GET /api/v1/queue answer with no project (internal/api/wire QueueView).
+const emptyQueue = () => ({ projects: [] });
+
 const emptyStats = (route, params) => ({
   breakdown: () => statsBreakdown({}, params.range, params.metric, params.by),
   tasks: () => statsTasks(params.metric, [], params.range),
@@ -164,11 +167,12 @@ const emptyStats = (route, params) => ({
 
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
-async function startDaemon({ snapshot = snapshotOf, command = null, whoami = null, stats = emptyStats } = {}) {
+async function startDaemon({ snapshot = snapshotOf, command = null, whoami = null, stats = emptyStats, queue = emptyQueue } = {}) {
   const posts = [];
+  const queueReads = [];
   const statsReads = [];
   const logins = [];
-  const state = { snapshot, command, whoami, stats, whoamiCalls: 0, details: {}, events: {}, evidence: {}, verify: { tasks: {}, projects: {}, history: {} }, taskReads: [], snapshotReads: [], streamReqs: [], liveStatus: 200, liveOpens: 0, liveCloses: 0, snapshotStatus: 200, eventsStatus: 200, signedIn: true, loginSignsIn: true, logouts: 0 };
+  const state = { snapshot, command, whoami, stats, queue, whoamiCalls: 0, details: {}, events: {}, evidence: {}, verify: { tasks: {}, projects: {}, history: {} }, taskReads: [], snapshotReads: [], streamReqs: [], liveStatus: 200, liveOpens: 0, liveCloses: 0, snapshotStatus: 200, eventsStatus: 200, signedIn: true, loginSignsIn: true, logouts: 0 };
   const streams = new Set();
   const liveViews = new Set();
   // liveWaits are the liveUntil conditions not met yet; each open or close of a live view checks them.
@@ -245,6 +249,11 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
         if (a && a.status !== undefined && a.body !== undefined) json(res, a.status, a.body);
         else json(res, 200, a);
       });
+    } else if (req.method === 'GET' && req.url.split('?')[0] === '/api/v1/queue') {
+      queueReads.push(req.url);
+      const a = state.queue();
+      if (a && a.status !== undefined && a.body !== undefined) json(res, a.status, a.body);
+      else json(res, 200, a);
     } else if (req.url === '/api/v1/whoami') {
       state.whoamiCalls++;
       const user = typeof state.whoami === 'function' ? state.whoami() : state.whoami;
@@ -296,7 +305,7 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
   const liveOpen = () => liveViews.size;
   // liveUntil resolves once cond() holds, checked now and on every live view open or close.
   const liveUntil = (cond) => new Promise((resolve) => { if (cond()) resolve(); else liveWaits.push({ cond, resolve }); });
-  return { base: `http://127.0.0.1:${server.address().port}`, posts, logins, statsReads, state, close, dropStreams, push, beat, liveSend, liveEnd, liveOpen, liveUntil };
+  return { base: `http://127.0.0.1:${server.address().port}`, posts, logins, statsReads, queueReads, state, close, dropStreams, push, beat, liveSend, liveEnd, liveOpen, liveUntil };
 }
 
 // openPage opens base + hash in a fresh context and waits for ready. The page's errors collect
