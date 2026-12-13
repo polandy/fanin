@@ -146,6 +146,7 @@ func TestFailedLog(t *testing.T) {
 	t.Run("GH-74_a_run_that_has_not_concluded_is_pending_not_missing", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(listArgv, testutil.Reply{Stdout: `[{"databaseId":3,"conclusion":""},{"databaseId":1,"conclusion":"success"}]`})
+		r.Expect(jobsArgv, testutil.Reply{Stdout: `{"jobs":[]}`})
 		_, err := c.FailedLog(context.Background(), repo, headSHA, forge.FailLogMax)
 		if !errors.Is(err, forge.ErrRunPending) || errors.Is(err, forge.ErrNotFound) {
 			t.Errorf("FailedLog = %v; want ErrRunPending and not ErrNotFound", err)
