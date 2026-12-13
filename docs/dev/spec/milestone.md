@@ -76,8 +76,9 @@ day. The forecast is the open points of the milestone divided by it; no throughp
 
 `fanin milestone close <id> [--reason R]` cancels the open start, acceptance and accept tasks and writes the
 retrospective: tasks done and dropped, CI runs per PR, fix rounds, failed acceptance rounds and the tasks that
-asked the owner. It is stored on the milestone row and in the `milestone_state` close event; fanin has no lessons
-file to write it to (MS-13, ADR-0010).
+asked the owner. It is stored on the milestone row and in the `milestone_state` close event (MS-13, ADR-0010). For a project with
+`quality`, the close also counts a lesson hit for each rule that review findings named on two or more of its tasks
+([quality spec](quality.md#lessons), QL-30).
 
 ## Visibility
 

@@ -399,6 +399,8 @@ quality:
   promote_after: 2          # default 2
   nightly: [mutation]       # mutation, bombadil, formal
   auto_task_limit: 3        # default 3
+  lesson_decay_weeks: 8     # default 8
+  lesson_budget_bytes: 2048 # default 2048, 256 to 16384
 ```
 
 `mirror` is required; an unknown key under `quality` is an error. `fanin config effective <project>` shows the block
@@ -408,8 +410,15 @@ With `mirror`, a worker's `fanin_verify` and the push guard hook run that one co
 `verify` steps, and the worker prompt names it. `guard_paths` is enforced at the gate: a green PR whose diff loosens a matching file (a baseline number up, a rule
 disabled, an exception added, a check step removed, or any change fanin cannot tell from one) turns RED with cause
 `owner` and waits for your go for that PR; a tightening diff passes. To hold every change to a set of files, not only a loosening one, list
-them in the repo file `gate.owner_paths_file` names. The rest of the block is only read and checked
-for now.
+them in the repo file `gate.owner_paths_file` names.
+
+Lessons: each review finding counts a hit on its rule as a lesson of the project (with the reviewer's one-line
+`lesson`, if it gave one), and a milestone close counts one more for each rule found on two or more of its tasks. A
+lesson not hit for `lesson_decay_weeks` moves to a cold archive; a new hit brings it back. The most-hit lessons go into
+every worker prompt as a `Lessons from past reviews` block of at most `lesson_budget_bytes`; the rest wait in the
+archive. A lesson whose rung is `compiler` or `check` never goes into a prompt: once it has `promote_after` hits,
+fanin queues one task `check: enforce <rule>` to turn it into a check, at most `auto_task_limit` of them open at once.
+`report` and `nightly` are only read and checked for now.
 
 ## worker-kinds.yaml
 

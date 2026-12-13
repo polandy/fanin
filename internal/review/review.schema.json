@@ -13,7 +13,8 @@
           "rule": {"type": "string", "pattern": "\\S"},
           "layer": {"enum": ["compiler", "check", "verify", "review", "human"]},
           "path": {"type": "string", "pattern": "\\S"},
-          "severity": {"enum": ["blocker", "major", "minor"]}
+          "severity": {"enum": ["blocker", "major", "minor"]},
+          "lesson": {"type": "string", "maxLength": 200, "pattern": "^[^\\n\\r]*$"}
         }
       }
     },
