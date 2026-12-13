@@ -29,7 +29,21 @@
             "type": "array", "minItems": 2, "uniqueItems": true,
             "items": {"type": "string", "minLength": 1}
           },
-          "default_model": {"description": "model when neither owner, project nor picker names one", "type": "string", "minLength": 1}
+          "default_model": {"description": "model when neither owner, project nor picker names one", "type": "string", "minLength": 1},
+          "usage": {
+            "description": "quota-aware dispatch: read the kind's usage windows before each run and hold a run its runway does not cover (QD-1)",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["command", "five_hour_tokens", "weekly_tokens", "need_tokens"],
+            "properties": {
+              "command": {"description": "argv that prints the usage reading as JSON; a failure or bad output is unknown and holds dispatch", "type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+              "five_hour_tokens": {"description": "billable tokens a full 5-hour window holds", "type": "integer", "minimum": 1},
+              "weekly_tokens": {"description": "billable tokens a full weekly window holds", "type": "integer", "minimum": 1},
+              "need_tokens": {"description": "a run's need while the ledger has fewer than 3 finished runs of its project, shape and model", "type": "integer", "minimum": 1},
+              "warn_pct": {"description": "window share past which fanin warns the owner once per window; default 80", "type": "integer", "minimum": 1, "maximum": 100},
+              "recheck": {"description": "how long an unknown reading holds dispatch before it is read again; default 10m", "$ref": "settings.schema.json#/$defs/duration"}
+            }
+          }
         },
         "dependentRequired": {"default_model": ["models"], "opt_in_models": ["models"]}
       }
