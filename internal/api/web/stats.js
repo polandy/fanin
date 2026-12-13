@@ -96,7 +96,8 @@ async function statsRead(route, params) {
 
 const rangeParams = (range, project) => (project ? { range, project } : { range });
 
-// STATS_BREAKDOWNS are the splits the full view reads beside the summary: the name in the answer, metric and by.
+// STATS_BREAKDOWNS are the splits the full view shows beside the summary: its name for it, metric and by, as
+// GET /api/v1/stats/view answers them.
 const STATS_BREAKDOWNS = [
   ['hosts', 'slot_utilisation', 'host'], ['models', 'tokens', 'model'], ['red', 'ci_red_ratio', 'project'],
   ['arbiterRulings', 'arbiter_rulings', 'project'], ['arbiterAnswered', 'arbiter_answered', 'project'],
@@ -124,16 +125,16 @@ function cachedRead(cache, key, read) {
   return entry;
 }
 
-// statsLoad reads the summary of range and project; full adds the breakdowns and the health of the full view.
+// statsLoad reads the summary of range and project; full reads the whole view (summary, health and breakdowns) in
+// one round trip instead (SCENARIOS SF-44).
 function statsLoad(range, project, full) {
   const p = rangeParams(range, project);
   return cachedRead(statsCache, range + '\u0000' + project + '\u0000' + full, async () => {
-    const [summary, health, ...splits] = await Promise.all([
-      statsRead('summary', p),
-      full ? statsRead('health', p) : null,
-      ...(full ? STATS_BREAKDOWNS : []).map(([, metric, by]) => statsRead('breakdown', { metric, by, ...p })),
-    ]);
-    return { summary, health, ...Object.fromEntries(splits.map((b, i) => [STATS_BREAKDOWNS[i][0], b])) };
+    if (!full) return { summary: await statsRead('summary', p), health: null };
+    const v = await statsRead('view', p);
+    const split = (metric, by) => (v.breakdowns || []).find((b) => b.metric === metric && b.by === by) || { groups: [] };
+    return { summary: v.summary, health: v.health,
+      ...Object.fromEntries(STATS_BREAKDOWNS.map(([name, metric, by]) => [name, split(metric, by)])) };
   });
 }
 
