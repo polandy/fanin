@@ -982,6 +982,9 @@ A fix task that reports `nothing` while its hold stands goes to `needs_owner` wi
 stays: <text>`; the hold stays, so the red head is not held again. A base red only on checks named in
 `merge.head_only_checks` (they judge the head commit, so only the next merge turns them green) opens no hold, and a
 merge goes through a standing ci hold then (`Store.MergeHoldThrough`); a `merge` or `stop` hold still holds it.
+The merge of a task with `fix_lane` set also passes a ci hold of its project, its fix task or any other lane task
+(`admitFixLane`, MG-19): `mergeHeld` appends `merge_admitted` (`merge admitted past ci hold <id>: fix lane`) and asks
+`MergeHoldThrough` again, so a `merge` or `stop` hold still holds it. The ci hold stays until its own recheck lifts it.
 
 A PR the gate reads as not open (`closed`) is read once through `CIFixes.Merged`: merged outside fanind, the task
 ends `done` with `merged outside fanind: #<n>` (a `merged` event, the ci hold it fixed lifted, no post-merge hook);
@@ -996,7 +999,7 @@ Without `Deps.BaseCI` nothing is read, the timer only re-arms and no hold is lif
 ### Release hold (MG-31)
 
 A `release` hold (`model.HoldRelease`) carries the release PR in `holds.pr` (migration 0074). `model.Hold.StopsMerge`
-is the one merge rule of every hold kind: a ci hold spares its fix task, a release hold the task whose PR is its PR;
+is the one merge rule of every hold kind: a ci hold spares its fix task (and `mergeHeld` admits any fix-lane task past it, MG-19), a release hold the task whose PR is its PR;
 `Store.MergeHold` takes the task's PR for it, and the snapshot's PR classes and `why` use the same rule. A release
 hold never stops a fresh worker (`DispatchHold` ignores it), so nothing is parked and no run starts again.
 
