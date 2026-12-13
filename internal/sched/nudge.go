@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -243,9 +244,13 @@ func (s *Scheduler) nudgeWith(ctx context.Context, p config.Project, run model.R
 		}
 		err := o.send(ctx, s.d.Runtime, log, h, text)
 		s.post(ctx, func(ctx context.Context) {
-			if err != nil && ctx.Err() == nil {
-				s.nudgeFailed(ctx, p, run, err)
+			if err == nil || ctx.Err() != nil {
+				return
 			}
+			if o.goneHandover && errors.Is(err, runtime.ErrTerminalGone) && s.nudgeGone(ctx, p, run, err, text) {
+				return
+			}
+			s.nudgeFailed(ctx, p, run, err)
 		})
 	})
 	return nil
