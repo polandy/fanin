@@ -7,6 +7,7 @@ import { pauseText, stateAge, timeEl } from './times.js';
 import { insightFit, renderInsight } from './insight.js';
 import { el, render, snap, snapIndex } from './app.js';
 import { vfChip } from './verify.js';
+import { queueHref } from './queueview.js';
 import { prChip } from './prchip.js';
 // The pipeline view: draws Pipeline.layout of the snapshot (docs/dev/mockups/pipeline/concept.md); pipeline-drawer.js opens a node.
 
@@ -106,8 +107,8 @@ const pipeClick = (id) => (ev) => { if (!ev.metaKey && !ev.ctrlKey && !ev.shiftK
 
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-// pipeQueue is the open queue of a lane: a head per cause group, then one compact row per task.
-function pipeQueue(q, rows, byId) {
+// pipeQueue is the open queue of a lane: a head per cause group, one compact row per task, a link to the Queue view last.
+function pipeQueue(q, rows, byId, project) {
   const at = (x, y, w) => 'left:' + (x - q.x) + 'px;top:' + (y - q.y) + 'px;width:' + w + 'px';
   const kids = [];
   for (const g of q.groups) {
@@ -121,6 +122,7 @@ function pipeQueue(q, rows, byId) {
         onclick: pipeClick(t.id) }, el('span', { class: 'qid' }, t.id), prChip(t), el('span', { class: 'qti' }, t.title || t.id)));
     }
   }
+  kids.push(el('a', { class: 'qv-link', href: queueHref(project) }, 'Open in Queue →'));
   return el('div', { class: 'qblock', style: 'left:' + q.x + 'px;top:' + q.y + 'px;width:' + q.w + 'px;height:' + q.h + 'px' }, kids);
 }
 
@@ -258,7 +260,7 @@ export function renderPipeline() {
     const mine = L.nodes.filter((x) => x.project === lane.project);
     for (const n of mine.filter((x) => !x.qrow).sort(order)) {
       canvas.append(pipeNode(n, L.byId));
-      if (lane.queue && n.fold === 'queued') canvas.append(pipeQueue(lane.queue, new Map(mine.filter((x) => x.qrow).map((x) => [x.id, x])), L.byId));
+      if (lane.queue && n.fold === 'queued') canvas.append(pipeQueue(lane.queue, new Map(mine.filter((x) => x.qrow).map((x) => [x.id, x])), L.byId, lane.project));
     }
   }
   if (L.idle.length) canvas.append(pipeIdleRow(L.idle, L.idleY));

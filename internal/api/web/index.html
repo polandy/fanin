@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="verify.css">
 <link rel="stylesheet" href="live.css">
+<link rel="stylesheet" href="queue.css">
 <script src="theme-init.js"></script>
 </head>
 <body>
@@ -30,6 +31,7 @@
   <h1>fanin</h1>
   <nav>
     <a href="#pipeline" data-view="pipeline">Pipeline</a>
+    <a href="#queue" data-view="queue">Queue</a>
     <a id="nav-decisions" href="#decisions" data-view="decisions"><span class="dlabel">Decisions</span></a>
     <a href="#stats" data-view="stats">Stats</a>
     <a id="nav-hosts" href="#hosts" data-view="hosts" hidden>Hosts</a>
@@ -53,6 +55,7 @@
 <nav id="tabbar" class="tabbar" aria-label="Views">
   <a id="needs-tab" class="tab needs" href="#now" data-view="now"><span class="tab-icon" aria-hidden="true" data-icon="◉"></span><span class="tab-label">Now <span class="badge count">0</span><span class="sr-only count-sr"> need you</span></span></a>
   <a class="tab" href="#projects" data-view="projects"><span class="tab-icon" aria-hidden="true" data-icon="▦"></span><span class="tab-label">Projects</span></a>
+  <a class="tab" href="#queue" data-view="queue"><span class="tab-icon" aria-hidden="true" data-icon="☰"></span><span class="tab-label">Queue</span></a>
   <a id="tab-decisions" class="tab" href="#decisions" data-view="decisions"><span class="tab-icon" aria-hidden="true" data-icon="✎"></span><span class="tab-label dlabel">Decisions</span></a>
   <a id="tab-hosts" class="tab" href="#hosts" data-view="hosts" hidden><span class="tab-icon" aria-hidden="true" data-icon="▤"></span><span class="tab-label">Hosts</span></a>
 </nav>

@@ -28,6 +28,8 @@ const VIEWS = [
   // A queued task that never started: the Edit action and its edit history (SCENARIOS IN-13).
   { name: 'task-edit', hash: '#task/fanin-cutover-3', ready: '.tp-edits' },
   { name: 'hosts', hash: '#hosts' },
+  // The Queue view has no mockup in the tree: dark shots without one (UI-R30).
+  { name: 'queue', hash: '#queue', ready: '#queue[data-ready]', dark: true },
   // No approved mockup has the stats view: it gets the dark shots without a mockup beside them (UI-R20).
   { name: 'stats', hash: '#stats', ready: '.stats-kpi', dark: true },
   { name: 'stats-drill', hash: '#stats/cycle_time_p50', ready: '.stats-drill-row', dark: true },
@@ -41,6 +43,8 @@ const VIEWS = [
 const PHONE_LARGE_BUDGET_PX = 2400;
 const LARGE_LANES = 8;
 
+// PHONE_TABS are Now, Projects, Queue, Decisions and Hosts.
+const PHONE_TABS = 5;
 const PIPELINE_COLUMNS = ['Queued', 'Needs you', 'Running', 'Gating', 'Merging', 'Done'];
 
 // checkPipeline reads the rendered pipeline view and returns what is missing: the six stage columns in order, a
@@ -147,7 +151,7 @@ async function checkPipelinePhone(page) {
   if (info.cards.filter((c) => c.open).length !== 1 || (info.cards[0] && !info.cards[0].open)) problems.push('only the first project card should be open');
   if (info.cards.some((c) => c.summary === 0)) problems.push('a project card has no summary count');
   if (info.rows === 0) problems.push('the open project card has no task row');
-  if (info.tabs !== 4) problems.push(`the tab bar has ${info.tabs} entries, want 4`);
+  if (info.tabs !== PHONE_TABS) problems.push(`the tab bar has ${info.tabs} entries, want ${PHONE_TABS}`);
   if (info.canvas !== 0) problems.push('the phone draws the graph canvas');
   return problems;
 }

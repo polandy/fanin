@@ -180,10 +180,10 @@ for (const [name, viewport] of [['390x844', PHONE], ['820x1180', { viewport: { w
     const browser = await chromium.launch();
     t.after(async () => { await browser.close(); daemon.close(); });
 
-    await t.test('the tab sits after Projects, shows 2 and opens the Open (2) section', async () => {
+    await t.test('the tab sits after Projects and Queue, shows 2 and opens the Open (2) section', async () => {
       await H.withPage(browser, daemon.base, { hash: '#projects', ...viewport }, async ({ page }) => {
         const tabs = await page.locator('#tabbar > *').evaluateAll((ns) => ns.filter((n) => n.getClientRects().length).map((n) => n.dataset.view));
-        assert.deepStrictEqual(tabs, ['now', 'projects', 'decisions', 'hosts']);
+        assert.deepStrictEqual(tabs, ['now', 'projects', 'queue', 'decisions', 'hosts']);
         const tab = page.locator('#tabbar a[data-view="decisions"]');
         assert.strictEqual((await tab.locator('.badge').innerText()).trim(), '2');
         assert.strictEqual(await tab.getAttribute('aria-label'), 'Decisions, 2 open');
@@ -204,7 +204,7 @@ for (const [name, viewport] of [['390x844', PHONE], ['820x1180', { viewport: { w
           const lh = parseFloat(getComputedStyle(label).lineHeight) || parseFloat(getComputedStyle(label).fontSize) * 1.2;
           return { view: n.dataset.view, h: r.height, w: r.width, font: parseFloat(getComputedStyle(label).fontSize), lines: Math.round(label.getBoundingClientRect().height / lh) };
         }));
-        assert.strictEqual(tabs.length, 4);
+        assert.strictEqual(tabs.length, 5);
         for (const x of tabs) assert.ok(x.h >= TAB_MIN_HEIGHT && x.w >= TAB_MIN_WIDTH && x.font >= TAB_MIN_FONT && x.lines === 1, JSON.stringify(x));
         assert.ok(await page.locator('#tabbar').evaluate((b) => b.scrollWidth <= b.clientWidth), 'the tab bar does not overflow');
       });
