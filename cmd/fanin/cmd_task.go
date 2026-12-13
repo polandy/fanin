@@ -32,7 +32,9 @@ const (
 	taskPriority = "priority"
 	taskExpedite = "expedite"
 	// taskMove puts a queued task elsewhere in its project's queue (SCENARIOS OA-55).
-	taskMove    = "move"
+	taskMove = "move"
+	// taskBatch changes priorities and moves several tasks of one project's queue in one go (SCENARIOS OA-60).
+	taskBatch   = "batch"
 	taskPromote = "promote"
 	taskDrop    = "drop"
 	// taskScope widens a live task's allowed_paths (SCENARIOS SC-3).
@@ -41,19 +43,22 @@ const (
 	taskSupersede = "supersede"
 )
 
+// cmdTask is the name of the task command.
+const cmdTask = "task"
+
 func init() {
 	register(Command{
-		Name: "task",
+		Name: cmdTask,
 		Summary: "queue, list, cancel, supersede, resume, release and prioritize tasks: " +
-			"task add|list|events|import|edit|cancel|supersede|resume|release|priority|move|expedite|promote|drop|scope|milestone (--project, --task, --analyze or --plan, --reason, --state, --limit)",
+			"task add|list|events|import|edit|cancel|supersede|resume|release|priority|move|batch|expedite|promote|drop|scope|milestone (--project, --task, --analyze or --plan, --reason, --state, --limit)",
 		Run: runTask,
 	})
 }
 
 func runTask(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	if len(args) == 0 {
-		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s", taskAdd, taskList,
-			taskEvents, taskImport, taskEdit, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskMove, taskExpedite, taskPromote,
+		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s", taskAdd, taskList,
+			taskEvents, taskImport, taskEdit, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskMove, taskBatch, taskExpedite, taskPromote,
 			taskDrop, taskScope, taskMilestone)
 	}
 	switch args[0] {
@@ -80,6 +85,8 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 		return runTaskPriority(ctx, g, out, args[1:])
 	case taskMove:
 		return runTaskMove(ctx, g, out, args[1:])
+	case taskBatch:
+		return runTaskBatch(ctx, g, out, args[1:])
 	case taskExpedite:
 		return runTaskExpedite(ctx, g, out, args[1:])
 	case taskPromote:
@@ -92,8 +99,8 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 	case taskDrop:
 		return runTaskReason(ctx, g, out, args[1:], taskDrop, "why the idea is dropped", (*client.Client).DropTask)
 	}
-	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s or %s", args[0],
-		taskAdd, taskList, taskImport, taskEdit, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskMove,
+	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s or %s", args[0],
+		taskAdd, taskList, taskImport, taskEdit, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskMove, taskBatch,
 		taskExpedite, taskPromote, taskDrop, taskScope, taskMilestone)
 }
 

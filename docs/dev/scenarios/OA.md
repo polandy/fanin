@@ -542,3 +542,30 @@ These scenarios cover how owner answers reach workers and what the owner session
   text recommends too (CH-40), so the recommended index and the note agree.
 - Source: owner task fanin-847 (honeycomb-340: the note said "Recommended: unpark it" while `recommended` pointed at
   `cancel`). Test: `internal/owner/stuck_test.go` (`TestStuckFixLaneRecommendation`). Mark: CHANGES (new).
+
+**OA-60**
+- Given: queued and paused tasks of one project, a running task, a task of another project.
+- Then: `POST /api/v1/projects/{p}/queue/batch` (owner token; CLI `fanin task batch <p> [--revision N]
+  <task>=top|bottom|before:<t>|after:<t>|high|normal|low ...`; owner MCP `fanin_queue_batch`) applies its ops (a
+  priority change, a move, or both, priority first) in one store transaction: all or none, one `task_prioritized` or
+  `task_moved` per op. A chain moves as one block (head first, each kid `after` the one before). The answer carries the
+  project's queue revision and the undo: the inverse batch (old priorities, then each moved task `after` its old
+  predecessor or `top`, in the old order) guarded by that revision. The queue revision is bumped by store triggers on
+  every insert, delete or change of state, rank, priority, fix lane, waits or project of a queued or paused task,
+  whatever code wrote it; a change to a running task or another project leaves it. A batch whose revision is no
+  longer the queue's is 409 `stale` ("the queue changed ... read it again") and changes nothing. No ops or more than
+  `MaxQueueBatchOps`, an op with neither priority nor place, a bad placement or priority are 400; a task that is not
+  queued (priority) or not queued or paused (move), or one of another project, is 409; an unknown task or project 404;
+  a missing token 401.
+- Source: owner task fanin-805 (queue view 4/7, mockup v2 approved 2026-12-09). Test:
+  `internal/store/queue_revision_test.go`, `internal/owner/queue_batch_test.go`, `internal/api/queue_batch_route_test.go`,
+  `cmd/fanin/cmd_task_batch_test.go`, `internal/ownermcp/ownermcp_test.go`. Mark: CHANGES (new).
+
+**OA-61**
+- Given: a queue batch and the scheduler starting a task of the same project.
+- Then: the start and the batch never interleave (one store write transaction each). A task that started before the
+  batch refuses the whole batch (409, ops before it roll back). A start that comes mid-batch waits for the batch's
+  commit and then goes through; the batch is applied whole, and its undo is refused because the start bumped the queue
+  revision.
+- Source: owner task fanin-805. Test: `internal/owner/queue_batch_test.go` (`TestQueueBatchRace`, a test seam runs the
+  start from inside the batch's transaction). Mark: CHANGES (new).

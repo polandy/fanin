@@ -338,3 +338,11 @@ func (c *Client) Why(ctx context.Context, task string) (wire.Why, error) {
 	err := c.do(ctx, http.MethodGet, "/api/v1/tasks/"+url.PathEscape(task)+"/why", nil, &w)
 	return w, err
 }
+
+// QueueBatch calls POST /api/v1/projects/{p}/queue/batch: priority changes and moves of one project's queue in one
+// transaction; the answer carries the batch that undoes it (SCENARIOS OA-60).
+func (c *Client) QueueBatch(ctx context.Context, project string, req wire.QueueBatchRequest) (wire.QueueBatchResult, error) {
+	var out wire.QueueBatchResult
+	err := c.Post(ctx, "/api/v1/projects/"+url.PathEscape(project)+"/queue/batch", req, &out)
+	return out, err
+}

@@ -568,7 +568,7 @@ func TestOA60QueueBatchPassesTheOpsAndAnswersTheUndo(t *testing.T) {
 	}
 	t.Run("a_missing_argument_calls_no_daemon", func(t *testing.T) {
 		cs := connect(t, client.New("http://127.0.0.1:1", "", nil), "http://127.0.0.1:1")
-		for _, args := range []map[string]any{{"project": "", "ops": []map[string]any{{"task": "a1", "place": "top"}}}, {"project": "alpha"}} {
+		for _, args := range []map[string]any{{"project": "", "ops": []map[string]any{{"task": "a1", "place": "top"}}}, {"project": "alpha", "ops": []map[string]any{}}} {
 			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolQueueBatch, Arguments: args})
 			if err != nil || !res.IsError || !strings.Contains(resultText(res), "needs project and ops") {
 				t.Errorf("%v: %v %q; want the missing-argument error", args, err, resultText(res))

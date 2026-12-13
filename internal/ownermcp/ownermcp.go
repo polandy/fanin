@@ -184,6 +184,7 @@ func New(c *client.Client, baseURL, version string) *mcp.Server {
 		Name:        ToolWhy,
 		Description: "Name in one sentence what holds a task: reason_code, sentence and since, as JSON.",
 	}, "Why a task does not move"), s.why)
+	addQueueBatch(srv, s)
 	return srv
 }
 
