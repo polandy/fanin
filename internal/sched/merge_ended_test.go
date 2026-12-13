@@ -9,7 +9,7 @@ import (
 )
 
 // TestMergeEndedStale: a merge end that arrives after its context ended, its lease ended or its task ended is
-// dropped: no retryDone, no state change (SCENARIOS MG-32).
+// dropped: no retryDone, no state change (see SCENARIOS MG-32).
 func TestMergeEndedStale(t *testing.T) {
 	const sentinel = 2
 	key := retryKey{"a1", model.LeaseMerge}
