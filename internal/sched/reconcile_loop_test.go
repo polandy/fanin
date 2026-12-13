@@ -35,6 +35,7 @@ func (r *mergeRig) failRepair(wait time.Duration) {
 // uncheck turns the progress check off before it waits out the steps in flight, so no check reads the store after.
 func (r *mergeRig) uncheck() {
 	r.t.Helper()
+	r.unchecked.Store(true)
 	r.settled()
 	r.quiet()
 }
