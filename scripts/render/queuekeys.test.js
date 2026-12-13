@@ -56,11 +56,12 @@ test('UI-R32 Queue view keyboard shortcuts and their help', async (t) => {
   const daemon = await H.startDaemon({ snapshot, queue: () => s.queue(), command: (e) => s.command(e) });
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); daemon.close(); });
-  const desk = (hash, fn) => H.withPage(browser, daemon.base, { hash, ready: READY, viewport: DESKTOP }, fn);
+  const VIEWPORTS = [['1400', { viewport: DESKTOP }], ['390', PHONE]];
+  const desk = (hash, fn, vp = { viewport: DESKTOP }) => H.withPage(browser, daemon.base, { hash, ready: READY, ...vp }, fn);
   const reset = () => { s = fresh(); daemon.posts.length = 0; };
   const focusBody = (page) => page.locator('main').click({ position: { x: 5, y: 5 } });
 
-  await t.test('1400: j and k select, Alt+Down and Alt+Up move, t tops, p toggles, z undoes', async () => {
+  for (const [w, vp] of VIEWPORTS) await t.test(w + ': j and k select, Alt+Down and Alt+Up move, t tops, p toggles, z undoes', async () => {
     reset();
     await desk('#queue', async ({ page, errors }) => {
       await focusBody(page);
@@ -92,10 +93,10 @@ test('UI-R32 Queue view keyboard shortcuts and their help', async (t) => {
       await page.locator('.qv-effect', { hasText: 'is now normal' }).waitFor();
       assert.deepStrictEqual(daemon.posts.at(-1).body, { priority: 'normal' });
       assert.deepStrictEqual(errors, []);
-    });
+    }, vp);
   });
 
-  await t.test('1400: Right opens and Left folds the chain, Left on a waiting row folds its head', async () => {
+  for (const [w, vp] of VIEWPORTS) await t.test(w + ': Right opens and Left folds the chain, Left on a waiting row folds its head', async () => {
     reset();
     await desk('#queue', async ({ page }) => {
       await focusBody(page);
@@ -116,10 +117,10 @@ test('UI-R32 Queue view keyboard shortcuts and their help', async (t) => {
       assert.ok(!(await kidsShown(page)));
       assert.deepStrictEqual(await selected(page), ['q1'], 'the head keeps the selection');
       assert.deepStrictEqual(daemon.posts, [], 'folding sends no command');
-    });
+    }, vp);
   });
 
-  await t.test('1400: Enter opens the details, / focuses the search, ? shows the help', async () => {
+  for (const [w, vp] of VIEWPORTS) await t.test(w + ': Enter opens the details, / focuses the search, ? shows the help', async () => {
     reset();
     await desk('#queue', async ({ page }) => {
       await focusBody(page);
@@ -143,10 +144,10 @@ test('UI-R32 Queue view keyboard shortcuts and their help', async (t) => {
       for (const k of ['j', 'k', 'Alt+↑', 'Alt+↓', 't', 'p', '←', '→', 'Enter', 'z', '/', '?']) assert.ok(text.includes(k), 'the help lists ' + k);
       await page.keyboard.press('?');
       assert.ok(!(await page.locator('#qv-keys').evaluate((n) => n.open)), '? again closes it');
-    });
+    }, vp);
   });
 
-  await t.test('1400: no clash — the keys do nothing on other views or with a modifier', async () => {
+  for (const [w, vp] of VIEWPORTS) await t.test(w + ': no clash — the keys do nothing on other views or with a modifier', async () => {
     reset();
     await desk('#queue', async ({ page }) => {
       await focusBody(page);
@@ -159,7 +160,7 @@ test('UI-R32 Queue view keyboard shortcuts and their help', async (t) => {
       for (const k of ['j', 't', 'p', 'z', '?', 'ArrowRight']) await page.keyboard.press(k);
       assert.deepStrictEqual(daemon.posts, []);
       assert.strictEqual(await page.locator('#qv-keys').count(), 0);
-    });
+    }, vp);
   });
 
   await t.test('390: the help is a disclosure with a 44 px target and stays inside the screen', async () => {

@@ -459,7 +459,7 @@ const QUEUE_KEYS = [['j / k', 'select the next / previous row'], ['Alt+↑ / Alt
 function keysHelp() {
   return el('details', { id: 'qv-keys', class: 'qv-keys', open: keysOpen, ontoggle: (ev) => { keysOpen = ev.target.open; } },
     el('summary', {}, 'Keyboard shortcuts (?)'),
-    el('dl', { class: 'qv-keys-dl' }, QUEUE_KEYS.flatMap(([k, d]) => [el('dt', {}, el('kbd', {}, k)), el('dd', {}, d)])));
+    el('dl', { class: 'qv-keys-dl' }, QUEUE_KEYS.flatMap(([k, d]) => [el('dt', {}, el('span', { class: 'qv-key' }, k)), el('dd', {}, d)])));
 }
 
 // foldKey opens or folds the chain a row belongs to; folding from a waiting row selects its head.
