@@ -659,3 +659,18 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   red with no failed run at all or an unreadable answer.
 - Source: owner task fanin-843 (fanin-842 queued without the log of run 48552072955). Test:
   `internal/sched/base_watch_test.go`, `internal/forge/github/workflows_test.go`. Mark: NEW.
+
+**GH-75**
+- Given: a red check whose job has completed and failed while other jobs of the same workflow run are still going
+  (`gh run view --log` refuses until the whole run is done).
+- Then: the forge reads that job's own log (`repos/<repo>/actions/jobs/<id>/logs`) at once, keeps the lines of its
+  failed step (the whole job log when no step is marked failed), redacted and cut to `forge.FailLogMax`, in the
+  `job<TAB>step<TAB>line` form of `--log-failed`. The digest strips ANSI codes and keeps, beside the tail, up to
+  `digest.MaxErrors` distinct error lines of each step: coverage thresholds (`ERROR: Coverage ... does not meet`),
+  compiler errors (`error TS…`, `file:line:col: …`, `error[E…]`) and lint errors; the fix round and the diagnosis
+  run get that digest. A run still in progress without a completed failed job stays `ErrRunPending` (GH-74); a log
+  endpoint or job list that answers an error is an error, never pending. The owner question of a repeated red
+  (GH-33, GH-53) names the cause's text (`errors: …`, else the first error or last log line of each step) or, when
+  no log can be read, `no CI log could be read: <reason>`; it never names a repeated cause by its check alone.
+- Source: owner task fanin-919 (honeycomb PR #814, 2026-12-13). Test: `internal/forge/github/failed_jobs_test.go`,
+  `internal/digest/errors_test.go`, `internal/sched/breaker_cause_text_test.go`. Mark: NEW.
