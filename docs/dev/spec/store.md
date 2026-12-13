@@ -97,13 +97,20 @@ attrs existed has none, and its reader goes through one `legacy…` function tha
 out of `internal/notify` and `internal/sched` (SCENARIOS EA-10, EA-12). A malformed attr is an error wrapping
 `model.ErrInvalidAttrs`, never a zero value (EA-11).
 
+`detail` holds no value that is an attr (EA-15): for `gate_verdict`, `review_result` and `run_state` a writer puts each
+value into the attrs only and the people text into `detail`; `model.EventLine` builds the line of a row from both, one
+function per type, and the API task history and the board use it. A row stored before keeps its old shape and renders
+as it is: a `gate_verdict` without the `gate` attr goes through `model.ParseGateVerdict`. `TestNoAttrValueInDetail`
+(`internal/model/attrs_detail_lint_test.go`) fails when a writer passes an attr value in `detail` of those types.
+The newest verdict's attrs are kept in `task_loop.verdict_attrs` next to `verdict_detail`.
+
 | Event type | Keys |
 |---|---|
-| `gate_verdict` | `verdict` (`green`, `red`), `reason` (a red one), and on a verdict that waits for the owner's go `ready` (`true`), `pr` (number) and `summary` (EA-7) |
-| `review_result` | `verdict`, `round`, `head` |
+| `gate_verdict` | `gate` (forge kind or `none`; marks the attrs shape), `pr`, `verdict` (`green`, `red`; none while pending), `reason` (a red one), `ready` (`true`) on a verdict that waits for the owner's go, `repo`, `head`, `red` (JSON list of failed checks), `cause`, `repeat` (`true`), `reviewer`; `detail` is the summary only (EA-15). A row before it has `verdict`, `reason` and, if ready, `ready`, `pr`, `summary` (EA-7) |
+| `review_result` | `verdict`, `round`, `head`; `detail` is `#<pr>` and the error of a failed run (EA-15) |
 | `merged` | `head`, the PR head the merge merged; none on a merge outside fanind seen by the gate (MG-8) or one recorded before it (MG-21); a merge outside fanind seen by PR hygiene (PH-8) has it |
 | `worker_nudged` | `kind` |
-| `run_state` | `reason` (stall or rollover) |
+| `run_state` | `state` (the state moved to), `from_state` (the state left; EA-15), `reason` (stall or rollover); the default `detail` is empty and the line is `<from> -> <to>` |
 | `question_asked` | `kind` |
 | `question_answered` | `kind`, `answered_by` |
 | `hold_set`, `hold_lifted` | `hold_kind` (`merge`, `ci`, `stop`), `hold_id`, `reason` when there is one (EA-8) |

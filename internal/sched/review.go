@@ -188,11 +188,11 @@ func (s *Scheduler) reviewFailed(ctx context.Context, p config.Project, run mode
 		log.ErrorContext(ctx, msg, "pr", pr, "head", head, "attempt", f.n, "err", cause)
 		s.reviewFails[run.TaskID] = f
 		return s.reviewEnd(ctx, p, run, typ, detail, s.d.Clock.Now().Add(gate.RetryInterval),
-			reviewResult{verdict: model.ReviewFailed, head: head})
+			reviewResult{verdict: model.ReviewFailed, head: head, note: reviewResultDetail(pr, cause)})
 	}
 	log.ErrorContext(ctx, ReviewCapped, "pr", pr, "head", head, "attempt", f.n, "err", cause)
 	delete(s.reviewFails, run.TaskID)
-	failed := reviewResult{verdict: model.ReviewFailed, head: head}
+	failed := reviewResult{verdict: model.ReviewFailed, head: head, note: reviewResultDetail(pr, cause)}
 	if err := s.reviewEnd(ctx, p, run, typ, detail, time.Time{}, failed); err != nil {
 		return err
 	}
@@ -208,11 +208,21 @@ func reviewDetail(pr int, head string, err error) string {
 	return fmt.Sprintf("#%d head %s: %v", pr, head, err)
 }
 
+// reviewResultDetail is the detail of a review_result event: the PR and the error of a failed run; the head is an attr.
+func reviewResultDetail(pr int, err error) string {
+	if err == nil {
+		return fmt.Sprintf("#%d", pr)
+	}
+	return fmt.Sprintf("#%d: %v", pr, err)
+}
+
 // reviewResult is the outcome a review end records as a review_result event; an empty verdict records none, as
 // for a head that was not settled.
 type reviewResult struct {
 	verdict model.ReviewVerdict
 	head    string
+	// note is the detail of the review_result event; empty takes the detail of the review end event.
+	note string
 	// round is the blocker ledger round of PR pr to store with the result; nil stores none.
 	round *blockerRound
 	// pr is the PR whose stored reviewed description a round-less review clears; zero touches none.
@@ -229,6 +239,7 @@ func (s *Scheduler) reviewEnd(ctx context.Context, p config.Project, run model.R
 		return fmt.Errorf("sched: read the facts of %s: %w", run.TaskID, err)
 	}
 	round := f.ReviewRounds + 1
+	resultDetail := detail
 	err = s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if _, err := tx.AppendEvent(ctx, model.Event{Type: typ, Project: p.Name, TaskID: run.TaskID, RunID: run.ID,
 			Detail: detail}); err != nil {
@@ -237,8 +248,11 @@ func (s *Scheduler) reviewEnd(ctx context.Context, p config.Project, run model.R
 		if res.verdict != "" {
 			attrs := model.Attrs{model.AttrVerdict: string(res.verdict), model.AttrRound: strconv.Itoa(round),
 				model.AttrHead: res.head}
+			if res.note != "" {
+				resultDetail = res.note
+			}
 			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventReviewResult, Project: p.Name,
-				TaskID: run.TaskID, RunID: run.ID, Detail: detail, Attrs: attrs}); err != nil {
+				TaskID: run.TaskID, RunID: run.ID, Detail: resultDetail, Attrs: attrs}); err != nil {
 				return err
 			}
 		}

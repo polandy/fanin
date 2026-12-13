@@ -127,7 +127,7 @@ func sameAsLastRed(evs []model.Event, key, head string) bool {
 		if ev.Type != model.EventGateVerdict {
 			continue
 		}
-		v, err := model.ParseGateVerdict(ev.Detail, ev.At)
+		v, err := model.GateVerdictOf(ev)
 		if err != nil || v.State != model.VerdictRed || len(v.Red) == 0 {
 			continue
 		}
