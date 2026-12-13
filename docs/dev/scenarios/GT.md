@@ -9,30 +9,33 @@ These scenarios cover `gitea-gate.sh`, `gitea-pr.sh` and the dry-activate step.
   - Otherwise a PR is opened against the base: titled by the oldest commit, the body lists every commit, plus
     the "Opened by the orchestrator" footer.
   - If the open PRs cannot be listed: an error, never a second PR.
-- Source: `gitea-pr.sh`. Test: `gitea-pr.sh#1-#6`. Mark: PARITY (fanin's footer reads "Opened by fanin.").
+- Source: `gitea-pr.sh`. Test: `internal/forge/gitea/write_test.go`. Mark: PARITY (fanin's footer reads "Opened by fanin.").
+- fanin: a `pushed` result of a PR task on a Gitea project opens (or reuses) the branch's PR through the forge, then
+  goes on as for `done_pr` (head check, gate); the worker is never nudged. A forge error asks the owner with a
+  retryable cause. Tests `TestOpenPushed/GT-1_*` in `internal/sched`.
 
 **GT-2**
 - Given: PUSHED on a GitHub project.
 - Then: `ERROR … is not a gitea project`.
-- Source: `loop.sh:506`. Test: `gitea-pr.sh#6`. Mark: PARITY.
+- Source: `loop.sh:506`. Test: `internal/forge/resolver_test.go`. Mark: PARITY.
 
 **GT-3**
 - The verdicts:
   - Open, mergeable, checks green, docs-only: `GREEN docs`.
   - Any non-docs file (CLAUDE.md included): `GREEN code`.
-- Source: `gitea-gate.sh`. Test: `gitea-gate.sh#1,#2`. Mark: PARITY.
+- Source: `gitea-gate.sh`. Test: `internal/gate/gitea_test.go`. Mark: PARITY.
 
 **GT-4**
 - No status yet: PENDING "no checks", which becomes `NOCI` after 5 polls at 60 s.
 - Running checks: polled until settled, RED after 40 polls.
-- Source: `loop.sh:223-234`. Test: `gitea-gate.sh#3,#4`, `loop.sh#31-#33`. Mark: PARITY (limits become config).
+- Source: `loop.sh:223-234`. Test: `internal/gate/gitea_test.go`, `internal/gate/helpers_test.go`, `internal/gate/wait_test.go`. Mark: PARITY (limits become config).
 
 **GT-5**
 - Then RED for each of these, all reasons together:
   - A failed check.
   - A conflict (it wins over running checks).
   - The PR is closed or merged, or aimed at another base.
-- Source: `gitea-gate.sh`. Test: `gitea-gate.sh#5-#7`. Mark: PARITY.
+- Source: `gitea-gate.sh`. Test: `internal/gate/gitea_test.go`, `internal/gate/wait_test.go`. Mark: PARITY.
 
 **GT-6**
 - Given: an MCP failure.
@@ -40,12 +43,12 @@ These scenarios cover `gitea-gate.sh`, `gitea-pr.sh` and the dry-activate step.
   - PR unreadable: the gate dies.
   - Status or files unreadable: PENDING, never GREEN.
   - A non-numeric PR dies before any call.
-- Source: `gitea-gate.sh`. Test: `gitea-gate.sh#8,#9`. Mark: PARITY.
+- Source: `gitea-gate.sh`. Test: `internal/forge/gitea/read_test.go`, `internal/forge/resolver_test.go`, `internal/gate/gitea_test.go`, `internal/gate/github_test.go`, `internal/gate/wait_test.go`. Mark: PARITY.
 
 **GT-7**
 - Given: `GREEN docs`.
 - Then: auto-merge under the merge lock and post-merge hook, as `(docs-only, auto)`.
-- Source: `loop.sh:513-516`. Test: `loop.sh#25`. Mark: PARITY (owner decision).
+- Source: `loop.sh:513-516`. Test: `internal/sched/merge_policy_test.go`, `internal/sched/shape_pr_test.go`. Mark: PARITY (owner decision).
 
 **GT-8**
 - Given: `GREEN code` or `NOCI`.
@@ -53,20 +56,19 @@ These scenarios cover `gitea-gate.sh`, `gitea-pr.sh` and the dry-activate step.
   - `dry-activate.sh` fetches the base and the branch, prints the firewall-diff line, and runs
     `nixos-rebuild dry-activate` in a throwaway worktree.
   - The loop ends `ready #n (ci; dry-activate: firewall: …; would: …)`. The owner's go merges it.
-- Source: `loop.sh:520-524`, `dry-activate.sh`. Test: `loop.sh#32` (NOCI path), `firewall-diff.sh`; dry-activate
-  itself: —. Mark: PARITY.
+- Source: `loop.sh:520-524`, `dry-activate.sh`. Test: `cmd/fanind/merge_test.go`, `internal/hook/prego_test.go`, `internal/sched/merge_bind_test.go`, `internal/sched/merge_policy_test.go`, `internal/sched/prego_test.go`, `internal/sched/shape_pr_test.go`. Mark: PARITY.
 - fanin: generic `pre_go_check` (`hook.PreGo`), tests `TestPreGo/GT-8_*` in `internal/sched` and `internal/hook`.
   A failing or missing check asks the owner and never merges (FP-6). The NixOS `dry-activate` stays outside the repo.
 
 **GT-9**
 - `firewall-diff`: changes to firewall, openFirewall, iptables/nft, compose ports or `network_mode: host` are
   summarised; otherwise "no port or firewall rule changes".
-- Source: `firewall-diff.sh`. Test: `firewall-diff.sh`. Mark: PARITY.
+- Source: `firewall-diff.sh`. Test: —. Mark: PARITY.
 - fanin: not ported; the script stays outside the repo and runs as a project's `pre_go_check`.
 
 **GT-10**
 - Gitea calls go through the MCP (`python3 -I gitea_mcp.py`); the token stays in gitea-mcp.
-- Source: `lib.sh gitea()`. Test: `gitea-gate.sh`. Mark: CHANGES.
+- Source: `lib.sh gitea()`. Test: `cmd/fanin/cmd_config_test.go`, `internal/config/effective_test.go`, `internal/doctor/doctor_test.go`, `internal/forge/forge_test.go`, `internal/forge/gitea/redact_test.go`, `internal/forge/github/redact_test.go`, `internal/forge/secret_test.go`. Mark: CHANGES.
   The Go `forge/gitea` client must keep the token out of fanin's logs and config dumps.
 
 **GT-11**
@@ -96,3 +98,33 @@ These scenarios cover `gitea-gate.sh`, `gitea-pr.sh` and the dry-activate step.
 - `fanin doctor` row `pre-go-host`: ok when `ssh <host> true` answers without a prompt; FAIL with the ssh error otherwise.
 - Source: owner task fanin-432. Test: `TestPreGoRemote` in `internal/hook` and `internal/sched`,
   `TestDoctorPreGoHostGT13`, `internal/config` `GT-13_*`. Mark: CHANGES (new).
+
+**GT-14**
+- Given: a project with `verify` steps (or `quality.mirror`) whose verify tier ran to an outcome on a clean worktree,
+  and whose head commit later is the head of an open PR.
+- Then: fanind posts one commit status per verify entry that ran on that head: context `fanin/verify/<name>`, state
+  `success` or `failure`, the step's summary (`pass`, `exit 2`, the timeout) as description. It posts them at the
+  next gate read or before the merge, once per head, on every forge with commit statuses. A tier run on a dirty tree
+  records nothing; steps after the first failing one get no status; a busy step is no outcome. The Gitea gate does
+  not count `fanin/verify/<name>` as CI (a project without a runner stays `NOCI`), but a failed one is a failed
+  check, so the PR is RED `ci` and does not merge. A status that cannot be posted is an error, never a pass.
+- Source: owner task fanin-865. Test: `internal/verify` `TestRecordGT14`, `cmd/fanind` `TestVerifyStatusesGT14`,
+  `internal/gate` `TestGiteaVerifyEntriesGT14`. Mark: CHANGES (new).
+
+**GT-15**
+- Given: a PR about to merge on a forge that exposes its base branch's required status contexts (Gitea branch
+  protection with `enable_status_check`).
+- Then: fanind compares the contexts (exact or glob) with the head's statuses. A context without a successful status
+  stops the merge before any merge call with `forge.ErrChecksMissing`; the task goes to `needs_owner` with a question
+  that names the missing contexts and offers `retry gate` once they are posted. An unreadable protection is an error
+  and never merges. fanind never force-merges and never changes branch protection.
+- Source: owner task fanin-865. Test: `cmd/fanind` `TestMergeRequiredContextsGT15`, `internal/forge/gitea`
+  `TestRequiredContextsGT15`, `internal/sched` `TestMergeFails/GT-15_*`. Mark: CHANGES (new).
+
+**GT-16**
+- Given: Gitea refuses a merge with HTTP 405 (`Not all required status checks successful`).
+- Then: the refusal is `forge.ErrMergePolicy`. fanind reads the required contexts and the head's statuses again; when
+  some are missing it is `forge.ErrChecksMissing` naming them, and the owner question of GT-15 follows at once.
+  Without a missing context the refusal keeps the base-policy path (one re-gate, then the owner).
+- Source: owner task fanin-865. Test: `internal/forge/gitea` `TestMerge405GT16`, `cmd/fanind`
+  `TestMerge405NamesContextsGT16`. Mark: CHANGES (new).

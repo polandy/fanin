@@ -2,11 +2,14 @@ package sched
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/polandy/fanin/internal/clash"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
@@ -29,6 +32,10 @@ type fakeClashes struct {
 	base  []string
 	posts []clashPost
 	reads map[int]int
+	// fail is the error AddedFiles answers when set.
+	fail error
+	// baseFail is the error BaseFiles answers when set.
+	baseFail error
 }
 
 type clashPost struct {
@@ -46,12 +53,14 @@ func (f *fakeClashes) AddedFiles(_ context.Context, _ config.Project, pr int) ([
 		f.reads = map[int]int{}
 	}
 	f.reads[pr]++
-	return f.added[pr], nil
+	return f.added[pr], f.fail
 }
 
 func (f *fakeClashes) BaseFiles(context.Context, config.Project) ([]string, error) {
 	offLoop("Clashes.BaseFiles")
-	return f.base, nil
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.base, f.baseFail
 }
 
 func (f *fakeClashes) PostClash(_ context.Context, _ config.Project, pr int, head string, state forge.StatusState,
@@ -191,19 +200,20 @@ func TestClashNumber(t *testing.T) {
 		}
 	})
 
-	t.Run("CH-34_a_clash_seen_again_is_one_event_and_one_note", func(t *testing.T) {
+	t.Run("CH-34_CH-46_a_clash_seen_again_is_one_event_and_a_repeat_report_gets_one_more_note", func(t *testing.T) {
 		fc := newFakeClashes()
 		r, _, second := lateRig(t, fc, true, [2]string{adrEarly, adrLater})
 		r.until(r.told(second.Worker.Agent, "0008"))
 		before := fc.readCount(prNumber)
 		r.report(second, model.Result{Kind: model.ResultDonePR, PR: prSecond})
 		r.until(func() bool { return fc.readCount(prNumber) > before })
+		r.until(func() bool { return len(r.rt.sent(second.Worker.Agent)) == 2 })
 		r.quiet()
 		if got := r.events("a2", model.EventClashDetected); len(got) != 1 {
 			t.Errorf("clash events = %q, want one for the pair and slot", got)
 		}
-		if got := r.rt.sent(second.Worker.Agent); len(got) != 1 {
-			t.Errorf("notes = %d, want one", len(got))
+		if got := r.rt.sent(second.Worker.Agent); len(got) != 2 {
+			t.Errorf("notes = %d, want the first and the one for the repeat report", len(got))
 		}
 	})
 }
@@ -284,4 +294,358 @@ func TestClashMergeBackstop(t *testing.T) {
 			t.Errorf("merge log = %v, want the merge of #43", r.log.all())
 		}
 	})
+}
+
+const (
+	migBase  = "store/migrations/0067_base.sql"
+	migEarly = "store/migrations/0068_early.sql"
+	migLater = "store/migrations/0068_later.sql"
+)
+
+// addBase adds a file to what the base branch has.
+func (f *fakeClashes) addBase(files ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.base = append(f.base, files...)
+}
+
+func TestClashGaplessWait(t *testing.T) {
+	t.Run("CH-45_the_later_PR_of_a_gapless_series_parks_without_a_question_and_resumes_after_the_earlier_merge",
+		func(t *testing.T) {
+			fc := newFakeClashes(migBase)
+			r, runs := clashRig(t, fc)
+			fc.set(prNumber, migEarly)
+			fc.set(prSecond, migLater)
+			r.goMerge("a2")
+			r.until(func() bool {
+				return slices.ContainsFunc(r.events("a2", model.EventMergeHeld), func(d string) bool {
+					return strings.Contains(d, "waits for PR #42") && strings.Contains(d, "task a1")
+				})
+			})
+			r.quiet()
+			if got := r.rt.sent(runs[1].Worker.Agent); len(got) != 0 {
+				t.Errorf("a2 got %q while it waits, want no note", got)
+			}
+			if _, err := r.st.OpenTaskQuestion(t.Context(), "a2"); !errors.Is(err, store.ErrNotFound) {
+				t.Errorf("open question of a2 = %v, want none", err)
+			}
+			if slices.Contains(r.log.all(), merged43) {
+				t.Errorf("merge log = %v, want no merge of #43", r.log.all())
+			}
+			fc.addBase(migEarly)
+			r.mergedWhileDown()
+			got := r.handedOver()
+			if !strings.Contains(got, "merge main and renumber to 0069") {
+				t.Errorf("next run prompt = %q, want the note to renumber to 0069", got)
+			}
+		})
+}
+
+func TestClashResumeOf(t *testing.T) {
+	series, err := clashSeries(config.Project{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := model.OpenPR{Task: "a2", PR: 43}
+	mine := clash.Entry{Task: "a2", PR: 43, Added: []string{migLater}}
+	t.Run("CH-45_an_earlier_open_PR_keeps_the_task_waiting", func(t *testing.T) {
+		early := clash.Entry{Task: "a1", PR: 42, Added: []string{migEarly}}
+		if _, ok := clashResumeOf(series, w, []clash.Entry{early, mine}, []string{migBase}); ok {
+			t.Error("resume = true, want the task to wait")
+		}
+	})
+	t.Run("CH-45_a_taken_number_gets_main's_next_one", func(t *testing.T) {
+		r, ok := clashResumeOf(series, w, []clash.Entry{mine}, []string{migBase, migEarly})
+		if !ok || r.note != "merge main and renumber to 0069" {
+			t.Errorf("resume = %+v %v, want the note for 0069", r, ok)
+		}
+	})
+	t.Run("CH-45_a_free_number_needs_no_note", func(t *testing.T) {
+		r, ok := clashResumeOf(series, w, []clash.Entry{mine}, []string{migBase, "store/migrations/0067_x.sql"})
+		if !ok || r.note != "" {
+			t.Errorf("resume = %+v %v, want none note", r, ok)
+		}
+	})
+	t.Run("CH-45_a_PR_without_a_gapless_file_resumes_silently", func(t *testing.T) {
+		r, ok := clashResumeOf(series, w, []clash.Entry{{Task: "a2", PR: 43, Added: []string{sharedGo}}}, nil)
+		if !ok || r.note != "" {
+			t.Errorf("resume = %+v %v, want none note", r, ok)
+		}
+	})
+	t.Run("CH-45_clashWaiting_ends_at_the_resume_event", func(t *testing.T) {
+		park := model.Event{Type: model.EventMergeHeld, Detail: fmt.Sprintf(ClashWaitDetail, "x") + "PR #1"}
+		done := model.Event{Type: model.EventClashDetected, Detail: ClashResumedDetail + "x"}
+		if !clashWaiting([]model.Event{park}) || clashWaiting([]model.Event{park, done}) || clashWaiting(nil) {
+			t.Error("clashWaiting does not follow the park and resume events")
+		}
+	})
+}
+
+func TestClashScanUnreadable(t *testing.T) {
+	t.Run("CH-31_an_unreadable_listing_is_logged_and_tells_nobody", func(t *testing.T) {
+		fc := newFakeClashes()
+		r, runs := clashRig(t, fc)
+		fc.mu.Lock()
+		fc.fail = errors.New("forge down")
+		fc.mu.Unlock()
+		r.onLoop(func(ctx context.Context) { r.s.clashScan(ctx, r.alpha(), runs[0], prNumber, true) })
+		r.until(r.logged("clash check failed"))
+		if got := r.rt.sent(runs[1].Worker.Agent); len(got) != 0 {
+			t.Errorf("notes = %q, want none", got)
+		}
+	})
+}
+
+func TestClashResumeUnreadable(t *testing.T) {
+	t.Run("CH-45_an_unreadable_listing_is_logged_and_resumes_nothing", func(t *testing.T) {
+		fc := newFakeClashes(migBase)
+		r, runs := clashRig(t, fc)
+		fc.mu.Lock()
+		fc.fail = errors.New("forge down")
+		fc.mu.Unlock()
+		r.onLoop(func(ctx context.Context) { r.s.clashResumeScan(ctx, r.alpha()) })
+		r.until(r.logged("clash wait check failed"))
+		if got := r.rt.sent(runs[1].Worker.Agent); len(got) != 0 {
+			t.Errorf("notes = %q, want none", got)
+		}
+	})
+}
+
+func TestClashResumeTell(t *testing.T) {
+	t.Run("CH-45_a_task_that_does_not_wait_gets_no_resume_event", func(t *testing.T) {
+		r, _ := clashRig(t, newFakeClashes())
+		var err error
+		r.onLoop(func(ctx context.Context) { err = r.s.clashResumeTell(ctx, r.alpha(), clashResume{task: "a2"}) })
+		r.quiet()
+		if err != nil || len(r.events("a2", model.EventClashDetected)) != 0 {
+			t.Errorf("err = %v, clash events = %q, want none", err, r.events("a2", model.EventClashDetected))
+		}
+	})
+	t.Run("CH-45_a_free_number_ends_the_wait_without_a_note", func(t *testing.T) {
+		r, runs := clashRig(t, newFakeClashes())
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMergeHeld, Project: projAlpha, TaskID: "a2",
+				Detail: fmt.Sprintf(ClashWaitDetail, "x") + "PR #42"})
+			return err
+		})
+		var err error
+		r.onLoop(func(ctx context.Context) { err = r.s.clashResumeTell(ctx, r.alpha(), clashResume{task: "a2"}) })
+		r.quiet()
+		if got := r.events("a2", model.EventClashDetected); err != nil || len(got) != 1 ||
+			!strings.HasPrefix(got[0], ClashResumedDetail) {
+			t.Errorf("err = %v, clash events = %q, want one resume event", err, got)
+		}
+		if got := r.rt.sent(runs[1].Worker.Agent); len(got) != 0 {
+			t.Errorf("notes = %q, want none", got)
+		}
+	})
+}
+
+func TestClashResumeOrder(t *testing.T) {
+	t.Run("CH-45_waiting_tasks_resume_in_PR_open_order", func(t *testing.T) {
+		fc := newFakeClashes(migBase)
+		r, _ := clashRig(t, fc)
+		fc.set(prNumber, migEarly)
+		fc.set(prSecond, migLater)
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			for _, id := range []model.TaskID{"a1", "a2"} {
+				if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMergeHeld, Project: projAlpha, TaskID: id,
+					Detail: fmt.Sprintf(ClashWaitDetail, "x") + "PR #41"}); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		var got []clashResume
+		var err error
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			got, err = r.s.clashResumeRead(t.Context(), r.alpha())
+		}()
+		<-done
+		if err != nil || len(got) != 1 || got[0].task != "a1" || got[0].note != "merge main and renumber to 0069" {
+			t.Errorf("resumes = %+v, err = %v, want only a1 with the note for 0069", got, err)
+		}
+	})
+	t.Run("CH-45_a_scan_without_clash_checks_does_nothing", func(t *testing.T) {
+		r, _ := clashRig(t, newFakeClashes())
+		r.onLoop(func(ctx context.Context) {
+			saved := r.s.d.Clashes
+			r.s.d.Clashes = nil
+			r.s.clashResumeScan(ctx, r.alpha())
+			r.s.d.Clashes = saved
+		})
+		r.quiet()
+	})
+}
+
+func TestClashResumeBaseUnreadable(t *testing.T) {
+	t.Run("CH-45_an_unreadable_base_listing_keeps_the_task_parked", func(t *testing.T) {
+		fc := newFakeClashes(migBase)
+		r, runs := clashRig(t, fc)
+		fc.set(prNumber, migEarly)
+		fc.set(prSecond, migLater)
+		r.goMerge("a2")
+		r.until(func() bool { return len(r.events("a2", model.EventMergeHeld)) > 0 })
+		fc.mu.Lock()
+		fc.baseFail = errors.New("forge down")
+		fc.mu.Unlock()
+		r.onLoop(func(ctx context.Context) { r.s.clashResumeScan(ctx, r.alpha()) })
+		r.until(r.logged("clash wait check failed"))
+		if got := r.rt.sent(runs[1].Worker.Agent); len(got) != 0 {
+			t.Errorf("notes = %q, want none", got)
+		}
+	})
+}
+
+func TestClashWaitWriteFails(t *testing.T) {
+	t.Run("CH-45_a_failed_write_of_the_end_of_the_wait_is_an_error", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		r.clashes = newFakeClashes()
+		r.storeOpts = []store.Option{store.WithWriteHook(failWrites("("+string(model.EventClashDetected), 1))}
+		r.reopen()
+		r.start()
+		r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
+		r.quiet()
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMergeHeld, Project: projAlpha, TaskID: "a2",
+				Detail: fmt.Sprintf(ClashWaitDetail, "x") + "PR #42"})
+			return err
+		})
+		var err error
+		r.onLoop(func(ctx context.Context) { err = r.s.clashResumeTell(ctx, r.alpha(), clashResume{task: "a2"}) })
+		r.quiet()
+		if !errors.Is(err, errStoreDown) {
+			t.Errorf("err = %v, want the store fault", err)
+		}
+	})
+}
+
+func TestClashParkWriteFails(t *testing.T) {
+	t.Run("CH-45_a_failed_write_of_the_park_event_is_an_error", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		r.clashes = newFakeClashes()
+		r.storeOpts = []store.Option{store.WithWriteHook(failWrites("("+string(model.EventMergeHeld), 1))}
+		r.reopen()
+		r.start()
+		r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
+		r.quiet()
+		var err error
+		r.onLoop(func(ctx context.Context) { err = r.s.clashPark(ctx, r.alpha(), "a2", clashNote{}, nil) })
+		r.quiet()
+		if !errors.Is(err, errStoreDown) {
+			t.Errorf("err = %v, want the store fault", err)
+		}
+		if got := r.events("a2", model.EventMergeHeld); len(got) != 0 {
+			t.Errorf("merge_held events = %q, want none", got)
+		}
+	})
+}
+
+// seedPR stores task id in state with priority and one ended run that reported PR pr.
+func (h *harness) seedPR(id model.TaskID, state model.TaskState, prio model.Priority, pr int) {
+	h.t.Helper()
+	task := ownerTask(id)
+	task.Priority = prio
+	h.addTask(task)
+	run := RunID(id, 1)
+	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.CreateRun(ctx, model.Run{ID: run, TaskID: id, Number: 1, Slot: 0, Branch: heldBranch, Token: "t",
+			Worker: model.Worker{Agent: AgentName(id, 1)}}); err != nil {
+			return err
+		}
+		return tx.SetRunResult(ctx, run, model.Result{Kind: model.ResultDonePR, PR: pr, Branch: heldBranch})
+	})
+	h.sql(fmt.Sprintf(`UPDATE tasks SET state = '%s' WHERE id = '%s'`, state, id))
+	h.sql(fmt.Sprintf(`UPDATE runs SET state = 'succeeded' WHERE task_id = '%s'`, id))
+}
+
+func TestClashKeeperRanking(t *testing.T) {
+	type seed struct {
+		state model.TaskState
+		prio  model.Priority
+	}
+	tests := []struct {
+		name         string
+		older, newer seed
+		keep         model.TaskID
+	}{
+		{"CH-32_a_newer_ready_PR_keeps_the_number_over_an_older_running_one",
+			seed{model.TaskRunning, model.PriorityHigh}, seed{model.TaskGating, model.PriorityNormal}, "c2"},
+		{"CH-32_priority_decides_between_two_ready_PRs",
+			seed{model.TaskGating, model.PriorityNormal}, seed{model.TaskGating, model.PriorityHigh}, "c2"},
+		{"CH-32_the_older_PR_keeps_it_on_equal_rank",
+			seed{model.TaskGating, model.PriorityNormal}, seed{model.TaskGating, model.PriorityNormal}, "c1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fc := newFakeClashes()
+			fc.set(10, adrEarly)
+			fc.set(20, adrLater)
+			h := newHarness(t, mergeConfig())
+			h.clashes = fc
+			h.seedPR("c1", tt.older.state, tt.older.prio, 10)
+			h.seedPR("c2", tt.newer.state, tt.newer.prio, 20)
+			h.start()
+			notes, err := h.s.clashRead(t.Context(), h.alpha(), 10)
+			if err != nil {
+				t.Fatalf("clashRead = %v", err)
+			}
+			if len(notes) != 1 || notes[0].c.Keep.Task != tt.keep {
+				t.Errorf("clash notes = %+v, want one kept by %s", notes, tt.keep)
+			}
+		})
+	}
+}
+
+func TestClashParkTwice(t *testing.T) {
+	t.Run("CH-45_a_task_already_parked_appends_no_second_park_event", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		r.clashes = newFakeClashes()
+		r.start()
+		r.quiet()
+		park := model.Event{Type: model.EventMergeHeld, Detail: fmt.Sprintf(ClashWaitDetail, "x") + "PR #42"}
+		var err error
+		before := r.marker()
+		r.onLoop(func(ctx context.Context) {
+			err = r.s.clashPark(ctx, r.alpha(), "a2", clashNote{}, []model.Event{park})
+		})
+		r.quiet()
+		if err != nil {
+			t.Errorf("clashPark of a parked task = %v, want nil", err)
+		}
+		if got := r.marker(); got != before+2 {
+			t.Errorf("event seq after the parked call = %d, want %d: only the two markers, no park event", got, before+2)
+		}
+	})
+}
+
+func TestReportedPRReady(t *testing.T) {
+	done := &model.Result{Kind: model.ResultDonePR, PR: 5}
+	tests := []struct {
+		name  string
+		state model.TaskState
+		runs  []model.Run
+		want  bool
+	}{
+		{"CH-32_a_running_task_whose_run_reported_a_PR_is_ready", model.TaskRunning,
+			[]model.Run{{State: model.RunReported, Result: done}}, true},
+		{"CH-32_a_run_with_a_recorded_done_pr_is_ready_before_the_loop_moves_it_to_reported", model.TaskRunning,
+			[]model.Run{{State: model.RunWorking, Result: done}}, true},
+		{"CH-32_a_running_task_without_a_result_is_not_ready", model.TaskRunning,
+			[]model.Run{{State: model.RunWorking}}, false},
+		{"CH-32_a_reported_run_without_a_PR_is_not_ready", model.TaskRunning,
+			[]model.Run{{State: model.RunReported, Result: &model.Result{Kind: model.ResultNothing}}}, false},
+		{"CH-32_a_task_without_runs_is_not_ready", model.TaskRunning, nil, false},
+		{"CH-32_a_paused_task_is_not_ready", model.TaskPaused,
+			[]model.Run{{State: model.RunReported, Result: done}}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := reportedPR(model.Task{State: tt.state}, tt.runs); got != tt.want {
+				t.Errorf("reportedPR = %v, want %v", got, tt.want)
+			}
+		})
+	}
 }

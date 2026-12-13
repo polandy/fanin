@@ -29,6 +29,7 @@ settings:
   max_active_prs: 1 # default
   max_parked_prs: 2 # default
   fix_lane_slots: 2 # default
+  fix_lint_lines: 60 # default
   budgets:
     fix_rounds_per_run: 2 # default
     rollover_pct: 75 # default
@@ -40,6 +41,10 @@ settings:
     policy: auto # default
     retry_attempts: 3 # default
     conflict_runs: 2 # default
+    release_freeze: "off" # default
+  intake:
+    min_text_chars: 600 # default
+    strict: false # default
   stall_after: 15m0s # default
   worker_timeout: 45m0s # default
   worker_max_wall: 1h30m0s # default
@@ -76,6 +81,9 @@ settings:
   push_verify_timeout: 45m0s # default
   formal_verify:
     timeout: 20m0s # default
+  lessons:
+    window: 168h0m0s # default
+    max: 5 # default
   permissions:
     allow: # default
       - Read

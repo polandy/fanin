@@ -576,36 +576,6 @@ func TestSSERefusesABadCursor(t *testing.T) {
 	}
 }
 
-func TestSSEKeepAliveFollowsTheClock(t *testing.T) {
-	e := newEnv(t)
-	body := make(chan string)
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, e.srv.URL+"/api/v1/events", nil)
-	if err != nil {
-		t.Fatalf("NewRequest: %v", err)
-	}
-	req.Header.Set("Authorization", "Bearer "+ownerToken)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatalf("GET: %v", err)
-	}
-	t.Cleanup(func() { _ = resp.Body.Close() })
-	safego.Go(ctx, slog.Default(), func(context.Context) {
-		sc := bufio.NewScanner(resp.Body)
-		for sc.Scan() {
-			if strings.HasPrefix(sc.Text(), ":") {
-				body <- sc.Text()
-				return
-			}
-		}
-	})
-	e.clk.Advance(KeepAliveEvery)
-	if got := <-body; got != ": keepalive" {
-		t.Errorf("comment = %q, want %q", got, ": keepalive")
-	}
-}
-
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
 type failingSource struct{ Source }
@@ -613,6 +583,9 @@ type failingSource struct{ Source }
 var errStore = errors.New("store unreadable")
 
 func (failingSource) OpenTasks(context.Context) ([]model.Task, error) { return nil, errStore }
+
+// WriteCount is 0: the failing store never writes.
+func (failingSource) WriteCount() uint64 { return 0 }
 
 func (failingSource) LastEventSeq(context.Context) (int64, error) { return 0, nil }
 

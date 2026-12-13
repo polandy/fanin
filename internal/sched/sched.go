@@ -19,6 +19,7 @@ import (
 	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/pick"
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/runtime/quota"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -111,21 +112,26 @@ type Deps struct {
 	PreGo PreGoCheck
 	// BaseCI reads the base branch's checks before a merge; nil skips the CI hold rule (SCENARIOS MG-8).
 	BaseCI BaseCI
-	// Outages reads the forge's status and reruns runs a forge CI outage kept from starting; nil makes such an
-	// outage a broken gate (SCENARIOS GH-56).
+	// Outages reads the forge status and reruns runs an outage kept from starting; nil is a broken gate (GH-56).
 	Outages ForgeOutages
-	// CIFixes adopts an existing fix PR when a ci hold opens and sees a fix PR merged by someone else; nil does neither
-	// (SCENARIOS MG-8).
+	// Triage and CIRerun triage a repeat failure and rerun a flaky CI red; nil keeps today's path (TR-1, TR-3).
+	Triage  Triager
+	CIRerun CIReruns
+	// CIFixes adopts an existing fix PR when a ci hold opens and sees one merged by others; nil does neither (MG-8).
 	CIFixes CIFixes
+	// Quota is the daemon-wide quota backoff status reads, nil a fresh one (GH-66); Usage reads usage windows (QD-2).
+	Quota *quota.Backoff
+	Usage UsageReader
 	// FailLog reads the failed CI step's log for the fix nudge; nil nudges with the check names alone (SCENARIOS GH-9).
 	FailLog FailLogs
 	// MainTests reads a suspect test's result on the base head before a fix task is queued; nil queues as before.
 	MainTests MainTests
 	// ReviewText reads the review comment for the review nudge; nil nudges with the gate's reasons (SCENARIOS GH-10).
 	ReviewText ReviewTexts
-	// Branches saves a spent run's work and reads its branch for the handover; nil saves nothing and leaves the
-	// branch unread (SCENARIOS AW-35, AW-36).
+	// Branches saves a spent run's work and reads its branch for the handover; nil leaves both undone (AW-35, AW-36).
 	Branches BranchWork
+	// Opener opens the PR of a branch a Gitea worker pushed; nil leaves such a report blocked (SCENARIOS GT-1).
+	Opener BranchOpener
 	// PRs reads the task's PR for the handover; nil leaves the PR unread (SCENARIOS AW-35).
 	PRs PRViews
 	// OCDeliver and OCReview push and review a COMMITTED opencode branch; nil asks the owner (SCENARIOS OC-1, OC-6).
@@ -141,8 +147,7 @@ type Deps struct {
 	Clashes ClashChecks // reads what open PRs add, posts fanin/clash; nil is off (SCENARIOS CH-30)
 	// BaseSync updates a branch whose head lacks the base instead of merging it; nil is off (SCENARIOS MG-29).
 	BaseSync BaseSync
-	// Hygiene fixes a bad PR title and merges a behind base before the scope check and the gate; nil skips it
-	// (SCENARIOS PH-1 to PH-4).
+	// Hygiene fixes a bad PR title and merges a behind base before the scope check and gate; nil skips it (PH-1..4).
 	Hygiene PRHygiene
 	// Owner takes the workers' dialogs and pane answers; nil leaves a dialog to the timeout's spare (AW-9, WA-3).
 	Owner Questions
@@ -158,8 +163,9 @@ type Deps struct {
 
 // Scheduler is the reactor of store events, runtime events and due timers. Only Run's goroutine touches it.
 type Scheduler struct {
-	d        Deps
-	projects []config.Project
+	d         Deps
+	projects  []config.Project
+	queueView queueBoard
 	// cursor is the lowest of cursors: each project's last applied store event (SCENARIOS FP-10).
 	cursor       int64
 	cursors      map[string]int64
@@ -167,10 +173,9 @@ type Scheduler struct {
 	// errHold is each project a failed step holds until.
 	errHold map[string]time.Time
 	watched map[model.RunID]*watch
-	// spawning holds the cancel of each run's worker start in flight.
+	// spawning holds the cancel of each run's worker start in flight, closing the runs whose worker close is.
 	spawning map[model.RunID]context.CancelFunc
-	// closing holds the runs whose worker close is in flight.
-	closing map[model.RunID]bool
+	closing  map[model.RunID]bool
 	// saving holds the tasks whose paused run's work is being saved; their stuck question waits for it.
 	saving map[model.TaskID]bool
 	// picking holds the slot of each task whose picker or planner runs.
@@ -180,10 +185,8 @@ type Scheduler struct {
 	// stopped are the projects a consumed pause holds until they are resumed.
 	stopped                map[string]bool
 	retryAt, deferredSince time.Time
-	// reconcileAt is when the next reconciliation pass runs; zero runs it at the first step (SCENARIOS WD-8).
-	reconcileAt time.Time
-	// retentionAt is when the next telemetry retention pass runs; zero runs it at the first step (SCENARIOS OB-17).
-	retentionAt time.Time
+	// reconcileAt and retentionAt are when the next reconciliation (WD-8) and telemetry retention (OB-17) pass run; zero runs it at the first step.
+	reconcileAt, retentionAt time.Time
 	// gates is the gate episode of each gating analysis task; busy marks a turn in flight.
 	gates map[model.TaskID]gate.State
 	// headReads counts the failed reads of each task's reported PR head (SCENARIOS GH-28).
@@ -221,10 +224,10 @@ type Scheduler struct {
 	cutReviews  []store.Lease
 	hookResults map[model.TaskID]string
 	// reviewed is the head each task's last review posted on, reviewFails the failed runs on it, nudgedReview the last review nudge of a run.
-	reviewed     map[model.TaskID]string
-	reviewFails  map[model.TaskID]reviewFails
-	nudgedReview map[model.RunID]reviewNudged
-	descReview   map[model.TaskID]string // OC-30
+	reviewed             map[model.TaskID]string
+	reviewFails          map[model.TaskID]reviewFails
+	nudgedReview         map[model.RunID]reviewNudged
+	descReview, descOnly map[model.TaskID]string // OC-30: description fingerprint seen; set in descOnly when it alone blocks
 	// accepting is the head whose owner-accepted fanin/review status is being posted, per task (SCENARIOS OC-50).
 	accepting map[model.TaskID]string
 	// catchingUp marks the tasks whose branch is being caught up with the base before its review (SCENARIOS OC-21).
@@ -245,9 +248,9 @@ type Scheduler struct {
 	quiet   map[model.TaskID]int64
 	// saved is the loop state of each task as last written to the store (SCENARIOS SP-18).
 	saved map[model.TaskID]store.LoopState
-	// ciReading marks a ci hold whose base read runs off the loop, ciUnread one whose last read failed.
-	ciReading map[string]bool
-	ciUnread  map[string]bool
+	// ciReading marks a ci hold whose base read runs off the loop, ciUnread one whose last read failed, releaseReading
+	// a project whose release PR read runs off the loop (MG-31).
+	ciReading, ciUnread, releaseReading map[string]bool
 	// outageReading marks a task whose forge outage status poll runs off the loop (SCENARIOS GH-56).
 	outageReading map[model.TaskID]bool
 	// baseReading marks a project whose base watch reads off the loop, baseUnread one whose last watch read failed.
@@ -256,19 +259,19 @@ type Scheduler struct {
 	// autoRefused marks a question fanin must not answer on its own; it is not offered again (OA-25).
 	autoRefused map[string]bool
 	done        chan func(context.Context)
-	// gateSince is when each task's current gate episode began; driverless counts the tasks the running
-	// reconciliation pass found without a driver.
+	// gateSince is when each task's gate episode began; driverless counts the tasks the pass found driverless.
 	gateSince  map[model.TaskID]time.Time
 	driverless int
 	// reapScans counts the open resources the reaper looked at, for tests (SCENARIOS SW-7).
 	reapScans int
+	sweepErr  map[string]string
 	// reapCursor is the id of the last failed resource the reaper tried again (SCENARIOS SW-8).
 	reapCursor int64
 	// stalled marks each project raised as stalled until it recovers; stallWake is when the next one may be due.
-	stalled   map[string]bool
-	stallWake time.Time
-	// deadlocked marks each project whose WD-14 alarm was counted until it is no longer deadlocked.
-	deadlocked map[string]bool
+	stalled    map[string]bool
+	stallWake  time.Time
+	deadlocked map[string]bool                       // projects whose WD-14 alarm was counted
+	fixBlocked map[model.TaskID]model.FixBlockReason // lane tasks whose WD-27 question was raised
 	// applied counts the runtime events and stream ends the loop handled; background the goroutines goCounted runs.
 	applied, background atomic.Int64
 	// refused counts the leases refused in drain; drainStart and drainStop are nil once seen (SCENARIOS RP-16).
@@ -277,6 +280,7 @@ type Scheduler struct {
 	drainStop  <-chan struct{}
 	// drainUntil is when a stop cuts what is still in flight; zero until a stop (SCENARIOS RP-17, RP-18).
 	drainUntil time.Time
+	quota      quotaHolds // the runs the model's usage limit holds (SCENARIOS GH-65 to GH-67)
 }
 
 // New returns a scheduler of the projects with loop: fanin; each must run on fanind's own host.
@@ -285,17 +289,14 @@ func New(d Deps) (*Scheduler, error) {
 		stopped: map[string]bool{}, done: make(chan func(context.Context)), drainStart: d.Drain.Started(), drainStop: d.Drain.Stopping(),
 		gates: map[model.TaskID]gate.State{}, headReads: map[model.TaskID]int{}, netDown: map[model.TaskID]netOutage{}, hygieneDown: map[model.TaskID]netOutage{}, filesReads: map[model.TaskID]int{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{}, slotWaits: map[model.TaskID]*slotWait{},
-		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{}, heads: newHeadState(), policyRefused: map[model.TaskID]string{}, scopeChecked: map[model.TaskID]bool{},
-		mergeErr: map[model.TaskID]bool{}, prReading: map[model.TaskID]bool{},
+		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{}, heads: newHeadState(), policyRefused: map[model.TaskID]string{}, scopeChecked: map[model.TaskID]bool{}, mergeErr: map[model.TaskID]bool{}, prReading: map[model.TaskID]bool{},
 		inflight: map[string]leased{}, unreported: map[string]leased{},
 		hookResults: map[model.TaskID]string{}, reviewed: map[model.TaskID]string{},
-		verified: map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{},
-		verifyWaits: map[model.TaskID]string{},
-		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, descReview: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, reviewDrain: map[model.TaskID]string{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
-		ciReading: map[string]bool{}, ciUnread: map[string]bool{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{},
-		baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
-		cursors: map[string]int64{}, savedCursors: map[string]int64{},
-		errHold: map[string]time.Time{}, stalled: map[string]bool{}, deadlocked: map[string]bool{}, gateSince: map[model.TaskID]time.Time{}}
+		verified: map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{}, verifyWaits: map[model.TaskID]string{},
+		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, descReview: map[model.TaskID]string{}, descOnly: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, reviewDrain: map[model.TaskID]string{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
+		ciReading: map[string]bool{}, ciUnread: map[string]bool{}, releaseReading: map[string]bool{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{}, baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
+		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}, stalled: map[string]bool{}, deadlocked: map[string]bool{}, fixBlocked: map[model.TaskID]model.FixBlockReason{}, gateSince: map[model.TaskID]time.Time{}}
+	s.quota, s.d.Quota = newQuotaHolds(), orBackoff(d.Quota)
 	if err := checkMergeDeps(d); err != nil {
 		return nil, err
 	}
@@ -346,7 +347,7 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		return err
 	}
 	for _, p := range s.projects {
-		if err := s.armCIHolds(ctx, p.Name); err != nil {
+		if err := s.armHolds(ctx, p.Name); err != nil {
 			return err
 		}
 		if err := s.armBaseWatch(ctx, p.Name); err != nil {

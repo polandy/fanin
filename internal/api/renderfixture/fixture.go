@@ -108,7 +108,7 @@ func (f *Fixture) validate() error {
 		if !projects[p.Name] {
 			return bad("project_info names project %q, which is not in \"projects\"; add it or drop the entry", p.Name)
 		}
-		if _, _, err := api.ProjectColor(p.Name, p.Color); err != nil {
+		if _, _, err := api.ProjectColor(p.Name, f.colors()); err != nil {
 			return bad("project_info: %v", err)
 		}
 	}
@@ -165,7 +165,7 @@ func (f *Fixture) Project(project string) (wire.ProjectInfo, error) {
 		return wire.ProjectInfo{}, fmt.Errorf("%w: %q", errNoProjectInfo, project)
 	}
 	p := f.ProjectInfo[i]
-	color, source, err := api.ProjectColor(p.Name, p.Color)
+	color, source, err := api.ProjectColor(p.Name, f.colors())
 	if err != nil {
 		return wire.ProjectInfo{}, err
 	}
@@ -197,7 +197,7 @@ func (f *Fixture) Handler(token string) (http.Handler, error) {
 	}
 	h, err := api.New(api.Config{Source: f.Source(), RunsDir: runsDir, OwnerToken: token, Clock: f.clock, Registry: reg,
 		Projects: func() []string { return f.Projects }, Kinds: f.Kind, ProjectInfo: f.Project, Fleet: fleet(f.Hosts),
-		Placement: f.placement, StatsRead: statsReader{f}, StatsMarkers: markerReader{f}, VerifyViews: verifyViews{}})
+		Placement: f.placement, Queue: f.queue, StatsRead: statsReader{f}, StatsMarkers: markerReader{f}, VerifyViews: verifyViews{}})
 	if err != nil {
 		return nil, fmt.Errorf("renderfixture: build server: %w", err)
 	}
@@ -213,4 +213,13 @@ func asOwner(token string, next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// colors is the configured colour of every project_info entry by name, "" for none.
+func (f *Fixture) colors() map[string]string {
+	out := make(map[string]string, len(f.ProjectInfo))
+	for _, p := range f.ProjectInfo {
+		out[p.Name] = p.Color
+	}
+	return out
 }

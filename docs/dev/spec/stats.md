@@ -168,6 +168,36 @@ none. `health` reports the watermark against the newest event, the facts version
 `legacy_facts`, `unpriced_tokens`, `no_capacity`). Bad parameters are a 400 naming the valid values; an unreadable
 store is a 500. Change markers and the before/after compare build on these routes, see below.
 
+`GET /api/v1/stats/view` answers the full `#stats` view in one round trip: the `summary`, the `health` and the
+breakdowns the view shows (slot utilisation by host, tokens by model, red CI, the four arbiter measures and merged by
+project), each equal to its own route's answer (SF-44). It reads the store once over the widest window its parts
+need (the previous window of the range or the 30 days of `health`, whichever starts earlier) and cuts each part's
+window from that read. The single routes stay for the drill-downs, the phone's Today section and the CLI.
+
+### Latency and the read cache
+
+Target: a warm stats read answers in under 100 ms on the store of the live daemon (4.5 million events, 30 days of
+facts), and the full view is one round trip. Each route used to take about 2.2 s because the arbiter rows were read
+with a `WHERE CASE json_valid(attrs) ...` that hid the event type from the planner, so every read scanned and
+JSON-parsed the whole event log; the query now narrows by `type IN (question_asked, question_answered)` first and
+searches the `events_type` index (SF-43).
+
+`Store.StatsData` keeps the base rows of its last read (SF-43). The rule:
+
+- A read of the tables covers every row from the window's start on, with no upper bound, and is tagged with the
+  store's committed-write count (`WriteCount`), taken before the read.
+- A later read is cut from the kept rows (`model.Data.Window`: `(from, to]` by row time, slot hours from the hour of
+  `from` up to `to`) when no write committed since and its window starts at or after the kept start. The cut equals
+  a read of the tables, since the kept rows include everything after the start and nothing changed.
+- Any committed write (a transition, a stats update, a ledger or CI row), a window that starts earlier, or a failed
+  read sends the next read to the tables again; a failed read is never kept. One lock serves concurrent reads, so a
+  cold view costs one read of the tables.
+- The cache only sees fanind's own writes: fanind is the single writer of its store. A read-only store
+  (`store.ReadOnly`, the CLI's offline commands) does not cache.
+
+Freshness is unchanged: the answer is what a read of the tables gives at that moment, and the facts still follow the
+event log as described under "Watermark and update".
+
 ## Change markers and compare (metrics M12)
 
 `stats_markers` (migration 0057) keeps `at`, `kind` (`release`, `config`, `manual`), `label` and a `ref`; it has no

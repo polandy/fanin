@@ -88,7 +88,8 @@ func (c *Client) PostStatus(ctx context.Context, st forge.Status) error {
 	return err
 }
 
-// SquashMerge merges req.HeadSHA now, re-reading the PR before every network retry (see SCENARIOS MG-6).
+// SquashMerge merges req.HeadSHA now. After a failed attempt it reads the PR again: a merge that landed is success,
+// and a network failure is retried only while the PR is still open (see SCENARIOS MG-6).
 func (c *Client) SquashMerge(ctx context.Context, req forge.MergeRequest) error {
 	if err := validMerge(req); err != nil {
 		return err
@@ -99,7 +100,16 @@ func (c *Client) SquashMerge(ctx context.Context, req forge.MergeRequest) error 
 	}
 	for attempt := 0; ; attempt++ {
 		_, err = c.gh(ctx, nil, mergeArgs(req)...)
-		if err == nil || !errors.Is(err, forge.ErrNetwork) || attempt == len(MergeRetryDelays) {
+		if err == nil {
+			return nil
+		}
+		retry := errors.Is(err, forge.ErrNetwork) && attempt < len(MergeRetryDelays)
+		if !retry {
+			if landed, rerr := c.merged(ctx, req); rerr == nil && landed {
+				c.log.InfoContext(ctx, "forge: merge exited with an error but the PR is merged", "repo", req.Repo,
+					"pr", req.Number, "err", err)
+				return nil
+			}
 			return err
 		}
 		delay := MergeRetryDelays[attempt]

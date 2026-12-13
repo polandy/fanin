@@ -9,7 +9,7 @@ These read-only views move to the snapshot API and the UI.
   - A lock held after its loop died is `stale`.
   - A blocked agent that settled with a new line no longer waits.
   - Without arguments it lists the registry projects in order.
-- Source: `status.sh`. Test: `status.sh`, `registry.sh#6`. Mark: CHANGES (C-STORE): `fanin status` and
+- Source: `status.sh`. Test: `cmd/fanin/cmd_status_test.go`, `internal/api/api_test.go`, `internal/api/status_test.go`, `internal/config/config_test.go`, `internal/store/status_test.go`. Mark: CHANGES (C-STORE): `fanin status` and
   `/api/v1/snapshot`.
 
 **ST-2**
@@ -17,7 +17,7 @@ These read-only views move to the snapshot API and the UI.
   - Sections: Erledigt (the current run only, newest 4 plus a count), Weiter (queued and not started), what waits
     on the owner, CI and merge holds with the file to remove, decisions, and lane blocks.
   - `--close-done` closes finished workers' panes.
-- Source: `overview.sh`. Test: `overview.sh#1-#8`, `rotate-state.sh#7`, `cmd/fanin/cmd_overview_test.go`. Mark: CHANGES
+- Source: `overview.sh`. Test: `cmd/fanin/cmd_overview_test.go`, `internal/api/board_stages_test.go`, `internal/api/board_test.go`, `internal/api/web_routes_test.go`, `internal/store/status_test.go`. Mark: CHANGES
   (C-STORE): the UI board (ADDENDUM §2.11.3). `fanin overview` prints the board sections of the snapshot as English
   text: done this run (count and newest four), next, waiting for owner, ready for go (PR number and verdict line,
   the snapshot's `ready` section), holds with the `fanin hold lift` command,
@@ -26,7 +26,7 @@ These read-only views move to the snapshot API and the UI.
 **ST-3**
 - `agents.sh` (German): one line per agent, waiting-on-owner first, managed vs owner sessions. One machine down
   gives one warning line, and the other machine is still listed.
-- Source: `agents.sh`. Test: `agents.sh`. Mark: CHANGES (Hosts & Worker view).
+- Source: `agents.sh`. Test: `internal/api/board_test.go`, `internal/api/hosts_test.go`. Mark: CHANGES (Hosts & Worker view).
 
 **ST-4**
 - The project registry:
@@ -34,7 +34,7 @@ These read-only views move to the snapshot API and the UI.
   - State header lines win over it.
   - `machine: local` means this host.
   - An unknown machine dies.
-- Source: `lib.sh load_project`. Test: `registry.sh#1-#7`, `lib-header.sh#1-#6`. Mark: CHANGES (C-CONFIG).
+- Source: `lib.sh load_project`. Test: `cmd/fanin/cmd_config_test.go`, `internal/config/config_test.go`. Mark: CHANGES (C-CONFIG).
   JSON Schema validation at load; a bad config refuses to start.
 
 **ST-6**

@@ -25,14 +25,12 @@ func (s *Scheduler) logFor(project string, task model.TaskID, run model.RunID) *
 
 // handle is the runtime handle of the run's stored worker.
 func handle(project string, run model.Run) runtime.RunHandle {
-	return runtime.RunHandle{TaskID: run.TaskID, RunID: run.ID, Project: project, Host: run.Worker.Host,
-		Agent: run.Worker.Agent, Workspace: run.Worker.Workspace, Tab: run.Worker.Tab, Pane: run.Worker.Pane,
-		Runtime: run.Worker.Runtime}
+	return runtime.HandleOf(project, run)
 }
 
 // ownTimer reports whether the scheduler arms and fires timers of kind.
 func ownTimer(kind string) bool {
-	return kind == TimerStall || kind == TimerTimeout || kind == TimerAwait || kind == TimerCIHold || kind == TimerBaseWatch || kind == TimerHeadRetry || kind == TimerAutoResume || kind == TimerForgeOutage || kind == TimerSpawnRetry || gateTimer(kind)
+	return kind == TimerStall || kind == TimerTimeout || kind == TimerAwait || kind == TimerCIHold || kind == TimerBaseWatch || kind == TimerReleaseHold || kind == TimerHeadRetry || kind == TimerAutoResume || kind == TimerForgeOutage || kind == TimerSpawnRetry || kind == TimerQuotaResume || gateTimer(kind)
 }
 
 // gateTimer reports whether kind is a timer the gate arms.

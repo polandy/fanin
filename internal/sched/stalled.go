@@ -39,12 +39,15 @@ type skip struct {
 // ready task is skipped, asks the owner once and counts it (SCENARIOS WD-13). A recovered project may be raised again.
 func (s *Scheduler) watchStalls(ctx context.Context) error {
 	s.stallWake = time.Time{}
+	_, limited := s.quotaUntil()
 	for _, p := range s.projects {
-		if p.LoopStallAfter.Std() <= 0 || s.stopped[p.Name] || s.errHeld(p.Name) {
+		if p.LoopStallAfter.Std() <= 0 || s.stopped[p.Name] || s.errHeld(p.Name) || limited {
 			delete(s.stalled, p.Name)
 			continue
 		}
-		if err := s.watchStall(ctx, p); err != nil {
+		if s.quotaPlanned(p.Name) {
+			delete(s.stalled, p.Name)
+		} else if err := s.watchStall(ctx, p); err != nil {
 			return err
 		}
 		if err := s.watchGated(ctx, p); err != nil {

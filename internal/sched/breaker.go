@@ -94,7 +94,7 @@ func (s *Scheduler) breaker(ctx context.Context, p config.Project, run model.Run
 	if err != nil {
 		return false, fmt.Errorf("sched: read the events of %s: %w", run.TaskID, err)
 	}
-	if !sameAsLastRed(evs, key, res.Head) {
+	if !sameAsLastRed(triagedRed(evs, run.ID, res.Head), key, res.Head) {
 		return false, nil
 	}
 	opened := slices.ContainsFunc(evs, func(ev model.Event) bool {
@@ -127,7 +127,7 @@ func sameAsLastRed(evs []model.Event, key, head string) bool {
 		if ev.Type != model.EventGateVerdict {
 			continue
 		}
-		v, err := model.ParseGateVerdict(ev.Detail, ev.At)
+		v, err := model.GateVerdictOf(ev)
 		if err != nil || v.State != model.VerdictRed || len(v.Red) == 0 {
 			continue
 		}

@@ -14,6 +14,7 @@ import (
 	"github.com/polandy/fanin/internal/plan"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/triage"
 )
 
 // LeaseSlack is added to an activity's own time limit to form its lease term; a gate read has no limit of its own
@@ -58,6 +59,8 @@ func leaseTerm(p config.Project, kind model.LeaseKind) time.Duration {
 		own = pick.DefaultTimeout
 	case model.LeasePlan:
 		own = plan.DefaultTimeout
+	case model.LeaseTriage:
+		own = triage.DefaultTimeout
 	case model.LeaseMerge:
 		own = p.Merge.LockWait.Std() + cmp.Or(p.PostMergeHookTimeout.Std(), hook.DefaultTimeout)
 	}

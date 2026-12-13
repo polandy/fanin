@@ -226,6 +226,7 @@ func TestDaemonMerger(t *testing.T) {
 		r.Expect(commitsArgv, testutil.Reply{Stdout: commitsJSON(`feat: x`)})
 		r.Expect(viewArgv, testutil.Reply{Stdout: ghView("SUCCESS")})
 		r.Expect(mergeArgv, testutil.Reply{ExitCode: 1, Stderr: "Pull request is not mergeable"})
+		r.Expect(viewArgv, testutil.Reply{Stdout: ghView("SUCCESS")})
 		if err := f.Merge(t.Context(), betaOf(t, cfg), ghPRNumber, "abc123"); err == nil {
 			t.Error("Merge = nil, want the forge's refusal")
 		}
@@ -317,7 +318,7 @@ func TestDaemonMergeDeps(t *testing.T) {
 		if calls := r.Calls(); len(calls) != 1 || calls[0].Dir != sd.StateDir {
 			t.Errorf("hook calls = %+v, want one in %s", calls, sd.StateDir)
 		}
-		if _, held, err := st.MergeHold(t.Context(), projectBeta, "b2"); err != nil || held {
+		if _, held, err := st.MergeHold(t.Context(), projectBeta, "b2", 0); err != nil || held {
 			t.Errorf("MergeHold = %v, %v; want the hold lifted", held, err)
 		}
 	})
@@ -332,7 +333,7 @@ func TestDaemonMergeDeps(t *testing.T) {
 		if !errors.As(err, &failed) || failed.LastLine != "activation failed" {
 			t.Fatalf("Hook.Run = %v, want a FailedError naming the last line", err)
 		}
-		h, held, err := st.MergeHold(t.Context(), projectBeta, "b2")
+		h, held, err := st.MergeHold(t.Context(), projectBeta, "b2", 0)
 		if err != nil || !held || h.Kind != model.HoldMerge || h.Reason != hook.FailedPrefix+"activation failed" {
 			t.Errorf("MergeHold = %+v, %v, %v; want the failed merge hold", h, held, err)
 		}

@@ -9,12 +9,24 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// StatsData reads what the stats queries compute over the window (from, to] (SCENARIOS SF-18): task facts by
-// finish, ledger rows by booking, PR check runs by finish and the host and class slot hours that overlap it.
-func (s *Store) StatsData(ctx context.Context, from, to time.Time) (model.Data, error) {
+// statsArbiterSQL reads the arbiter questions and their answers; the type IN term lets it search events_type
+// (SCENARIOS SF-43). Arguments: asked, answered, from, to, asked, model.AttrTrue, answered.
+const statsArbiterSQL = `SELECT task_id, project, type, CASE WHEN json_valid(attrs) THEN json_extract(attrs, '$.arbiter_agreed') END, at
+	FROM events WHERE type IN (?, ?) AND at > ? AND at <= ?
+	AND CASE WHEN json_valid(attrs) THEN (type = ? AND json_extract(attrs, '$.arbiter') = ?
+		OR type = ? AND json_extract(attrs, '$.arbiter_agreed') IS NOT NULL) ELSE 0 END ORDER BY seq`
+
+// statsDataUncached reads the window (from, to] from the tables (SCENARIOS SF-18): task facts by finish, ledger rows
+// by booking, PR check runs by finish and the host and class slot hours that overlap it.
+func (s *Store) statsDataUncached(ctx context.Context, from, to time.Time) (model.Data, error) {
+	return s.statsDataBetween(ctx, toDB(from), toDB(to), toDB(from.Truncate(time.Hour)))
+}
+
+// statsDataBetween reads the rows at lo < at <= hi and the slot hours at hourLo <= hour < hi.
+func (s *Store) statsDataBetween(ctx context.Context, lo, hi, hourLo int64) (model.Data, error) {
 	var d model.Data
 	rows, err := s.db.QueryContext(ctx, taskFactsSQL+` WHERE finished_at > ? AND finished_at <= ? ORDER BY task_id`,
-		toDB(from), toDB(to))
+		lo, hi)
 	if err != nil {
 		return model.Data{}, fmt.Errorf("store: read the task facts: %w", err)
 	}
@@ -22,7 +34,7 @@ func (s *Store) StatsData(ctx context.Context, from, to time.Time) (model.Data, 
 		return model.Data{}, fmt.Errorf("store: read the task facts: %w", err)
 	}
 	rows, err = s.db.QueryContext(ctx, `SELECT task_id, project, model, at, input_tokens, cache_creation_tokens,
-		cache_read_tokens, output_tokens, usd_eq FROM token_usage WHERE at > ? AND at <= ? ORDER BY id`, toDB(from), toDB(to))
+		cache_read_tokens, output_tokens, usd_eq FROM token_usage WHERE at > ? AND at <= ? ORDER BY id`, lo, hi)
 	if err != nil {
 		return model.Data{}, fmt.Errorf("store: read the token ledger: %w", err)
 	}
@@ -30,7 +42,7 @@ func (s *Store) StatsData(ctx context.Context, from, to time.Time) (model.Data, 
 		return model.Data{}, fmt.Errorf("store: read the token ledger: %w", err)
 	}
 	rows, err = s.db.QueryContext(ctx, `SELECT task_id, project, finished_at, conclusion FROM ci_runs
-		WHERE branch = ? AND finished_at > ? AND finished_at <= ? ORDER BY id`, string(model.CIBranchPR), toDB(from), toDB(to))
+		WHERE branch = ? AND finished_at > ? AND finished_at <= ? ORDER BY id`, string(model.CIBranchPR), lo, hi)
 	if err != nil {
 		return model.Data{}, fmt.Errorf("store: read the CI runs: %w", err)
 	}
@@ -38,31 +50,28 @@ func (s *Store) StatsData(ctx context.Context, from, to time.Time) (model.Data, 
 		return model.Data{}, fmt.Errorf("store: read the CI runs: %w", err)
 	}
 	rows, err = s.db.QueryContext(ctx, `SELECT task_id, project, COALESCE(CASE WHEN json_valid(attrs) THEN json_extract(attrs, '$.kind') END, ''), at FROM events
-		WHERE type = ? AND at > ? AND at <= ? ORDER BY seq`, string(model.EventOwnerIntervened), toDB(from), toDB(to))
+		WHERE type = ? AND at > ? AND at <= ? ORDER BY seq`, string(model.EventOwnerIntervened), lo, hi)
 	if err != nil {
 		return model.Data{}, fmt.Errorf("store: read the owner interventions: %w", err)
 	}
 	if d.Interventions, err = scanAll(rows, scanInterventionRow); err != nil {
 		return model.Data{}, fmt.Errorf("store: read the owner interventions: %w", err)
 	}
-	rows, err = s.db.QueryContext(ctx, `SELECT task_id, project, type, CASE WHEN json_valid(attrs) THEN json_extract(attrs, '$.arbiter_agreed') END, at FROM events
-		WHERE CASE WHEN json_valid(attrs) THEN (type = ? AND json_extract(attrs, '$.arbiter') = ?
-			OR type = ? AND json_extract(attrs, '$.arbiter_agreed') IS NOT NULL) ELSE 0 END
-		AND at > ? AND at <= ? ORDER BY seq`, string(model.EventQuestionAsked), model.AttrTrue,
-		string(model.EventQuestionAnswered), toDB(from), toDB(to))
+	asked, answered := string(model.EventQuestionAsked), string(model.EventQuestionAnswered)
+	rows, err = s.db.QueryContext(ctx, statsArbiterSQL, asked, answered, lo, hi, asked, model.AttrTrue, answered)
 	if err != nil {
 		return model.Data{}, fmt.Errorf("store: read the arbiter questions: %w", err)
 	}
 	if d.Arbiter, err = scanAll(rows, scanArbiterRow); err != nil {
 		return model.Data{}, fmt.Errorf("store: read the arbiter questions: %w", err)
 	}
-	if d.RedCauses, err = s.RedCauses(ctx, "", from, to); err != nil {
+	if d.RedCauses, err = s.redCausesBetween(ctx, "", lo, hi); err != nil {
 		return model.Data{}, err
 	}
-	if d.Slots, err = s.SlotHourly(ctx, from, to); err != nil {
+	if d.Slots, err = slotHourly(ctx, s.db, hourLo, hi); err != nil {
 		return model.Data{}, err
 	}
-	if d.Classes, err = s.SlotClassHourly(ctx, from, to); err != nil {
+	if d.Classes, err = slotClassHourly(ctx, s.db, `hour >= ? AND hour < ?`, hourLo, hi); err != nil {
 		return model.Data{}, err
 	}
 	return d, nil

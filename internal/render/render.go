@@ -162,7 +162,11 @@ func runLines(run *model.Run, task model.TaskID) []string {
 		return nil
 	}
 	b := run.Budget
-	return []string{fmt.Sprintf("`%s` of `%s` run %d [%s] slot %d branch %s started %s; fix rounds %d, tokens %d",
+	line := fmt.Sprintf("`%s` of `%s` run %d [%s] slot %d branch %s started %s; fix rounds %d, tokens %d",
 		run.ID, task, run.Number, run.State, run.Slot, run.Branch, run.StartedAt.UTC().Format(timeLayout),
-		b.FixRounds, b.TotalTokens)}
+		b.FixRounds, b.TotalTokens)
+	if b.Effort != "" {
+		line += ", effort " + b.Effort
+	}
+	return []string{line}
 }

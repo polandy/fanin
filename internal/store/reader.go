@@ -13,6 +13,12 @@ const ReadPoolConns = 4
 // Reader holds the reads the API serves; Store.Reader answers one on the read-only pool (SCENARIOS SQ-37).
 type Reader interface {
 	OpenTasks(ctx context.Context) ([]model.Task, error)
+	// EndedTasks returns a page of the tasks in an ended state, newest first (SCENARIOS AC-13).
+	EndedTasks(ctx context.Context, q EndedTasksQuery) ([]model.Task, error)
+	// LastTaskEvents returns the newest limit events of a task, in append order (SCENARIOS AC-14).
+	LastTaskEvents(ctx context.Context, task model.TaskID, limit int) ([]model.Event, error)
+	// TaskEventsOfType returns every event of one type of a task, in append order.
+	TaskEventsOfType(ctx context.Context, task model.TaskID, typ model.EventType) ([]model.Event, error)
 	// Task reads one task in any state; a missing one is ErrNotFound.
 	Task(ctx context.Context, id model.TaskID) (model.Task, error)
 	Runs(ctx context.Context, task model.TaskID) ([]model.Run, error)
@@ -33,6 +39,8 @@ type Reader interface {
 	DoneIDsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]bool, error)
 	// LatestVerdictsOf returns the newest gate verdict event of each task of ids in one read; a task without one is absent.
 	LatestVerdictsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]model.Event, error)
+	// LatestEventsOf returns the newest event of type typ of each task of ids in one read; a task without one is absent.
+	LatestEventsOf(ctx context.Context, typ model.EventType, ids []model.TaskID) (map[model.TaskID]model.Event, error)
 	// VerifyRunsByProject returns the newest verify runs of a project, at most limit.
 	VerifyRunsByProject(ctx context.Context, project string, limit int) ([]model.VerifyRun, error)
 	// VerifyRunsByTask returns the newest verify runs of a task, at most limit.
@@ -71,6 +79,8 @@ type Reader interface {
 	LastEventSeq(ctx context.Context) (int64, error)
 	// Changed returns a channel closed after the next committed change.
 	Changed() <-chan struct{}
+	// WriteCount counts the store's committed writes; it moves on every change, with or without an event.
+	WriteCount() uint64
 }
 
 // readView is a Reader whose reads run on the read pool and whose Changed follows the write store's commits; it
@@ -82,6 +92,9 @@ type readView struct {
 
 // Changed returns a channel closed after the write store's next committed change.
 func (v readView) Changed() <-chan struct{} { return v.writes.Changed() }
+
+// WriteCount counts the write store's committed writes.
+func (v readView) WriteCount() uint64 { return v.writes.WriteCount() }
 
 // Reader returns the store's reads on its read-only pool; a read-only store reads on its own connections.
 func (s *Store) Reader() Reader {

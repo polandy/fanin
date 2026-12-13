@@ -3,15 +3,69 @@ package sched
 import (
 	"errors"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/mergecheck"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
 const treeA1 = "/r/alpha-a1"
+
+// mergeRev is the last merge commit the fake log answers.
+const mergeRev = "abcdef1234567"
+
+func TestMergeFacts(t *testing.T) {
+	p := testConfig().Projects[0]
+	git := func(args ...string) []string { return append([]string{gitBin, "-C", treeA1}, args...) }
+	merges := git("rev-list", "--merges", "--max-count=1", "origin/"+p.Base+"..HEAD", "--")
+	check := mergecheck.Argv(treeA1, mergecheck.All, mergeRev)
+
+	t.Run("AW-59_a_dropped_file_of_the_last_merge_is_named", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(merges, testutil.Reply{Stdout: mergeRev + "\n"})
+		r.Expect(check, testutil.Reply{ExitCode: 1, Stderr: "the merge drops internal/x.go"})
+		got, err := GitBranchWork{Runner: r}.MergeFacts(t.Context(), p, treeA1)
+		r.Done()
+		if err != nil || !strings.Contains(got, "abcdef1") || !strings.Contains(got, "drops internal/x.go") {
+			t.Errorf("MergeFacts = %q, %v; want the merge and the dropped file", got, err)
+		}
+	})
+
+	t.Run("AW-59_a_clean_merge_and_a_branch_without_a_merge_have_no_facts", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(merges, testutil.Reply{Stdout: mergeRev + "\n"})
+		r.Expect(check, testutil.Reply{})
+		got, err := GitBranchWork{Runner: r}.MergeFacts(t.Context(), p, treeA1)
+		if err != nil || got != "" {
+			t.Errorf("clean merge: MergeFacts = %q, %v; want none", got, err)
+		}
+		r = testutil.NewRecordingRunner(t)
+		r.Expect(merges, testutil.Reply{})
+		got, err = GitBranchWork{Runner: r}.MergeFacts(t.Context(), p, treeA1)
+		r.Done()
+		if err != nil || got != "" {
+			t.Errorf("no merge: MergeFacts = %q, %v; want none", got, err)
+		}
+	})
+
+	t.Run("AW-59_an_unreadable_log_or_a_check_that_cannot_run_is_an_error", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(merges, testutil.Reply{ExitCode: 128, Stderr: "bad"})
+		if _, err := (GitBranchWork{Runner: r}).MergeFacts(t.Context(), p, treeA1); err == nil {
+			t.Error("MergeFacts with an unreadable log = nil, want an error")
+		}
+		r = testutil.NewRecordingRunner(t)
+		r.Expect(merges, testutil.Reply{Stdout: mergeRev + "\n"})
+		r.Expect(check, testutil.Reply{ExitCode: 2, Stderr: "not a work tree"})
+		if _, err := (GitBranchWork{Runner: r}).MergeFacts(t.Context(), p, treeA1); !errors.Is(err, mergecheck.ErrRun) {
+			t.Errorf("err = %v, want ErrRun", err)
+		}
+	})
+}
 
 func TestGitBranchWork(t *testing.T) {
 	p := testConfig().Projects[0]

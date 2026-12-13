@@ -10,13 +10,14 @@ as the scenarios fanin must pass. Derived from `.claude/skills/orchestrate/{scri
   version and are approximate where a range is given.
 - **CONCEPT §x** and **ADDENDUM §x** point to the original design drafts; their decisions are summarised in
   [`concept.md`](concept.md).
-- **Test** gives `tests/<file>#<case>` when a numbered case covers the scenario today, `tests/<file>` (unnumbered
-  block) when the file covers it without a number, and `—` when nothing does. fanin needs a test for every
-  scenario, including the `—` ones.
+- **Test** names the fanin tests that cite the scenario ID (`make scenario-check` maps them) and `—` when none does.
+  It never cites a test of the retired bash orchestrator (the Source field keeps the origin). fanin needs a test for
+  every scenario, including the `—` ones; `scripts/scenario-open.txt` lists them and its length is ratcheted in
+  `quality/baseline.json` (`scenario_open`).
 - **Mark**:
   - `PARITY`: fanin must behave the same, as seen from the owner and the forge.
   - `CHANGES`: an owner decision of 2026-11-24 changes the behaviour. The line after it says what replaces it.
-    Today's test is then a reference, not a target.
+    The test is then the one that covers the new behaviour.
 - Words used throughout:
   - **Worker statuses**: `DONE PR #n`, `PUSHED <branch>`, `COMMITTED <branch>`, `ISSUE #n`, `NOTHING: …`,
     `BLOCKED: …`.
@@ -86,7 +87,7 @@ One file per area under `scenarios/`, named by the ID prefix. Each file starts w
 - [`TU`](scenarios/TU.md): 43. TUI
 - [`EA`](scenarios/EA.md): 44. Event attrs
 - [`CI`](scenarios/CI.md): 45. CI run statistics
-- [`SF`](scenarios/SF.md): 42. Stats facts
+- [`SF`](scenarios/SF.md): 44. Stats facts
 - [`MS`](scenarios/MS.md): 47. Milestones
 - [`IM`](scenarios/IM.md): 48. Input modules
 - [`VB`](scenarios/VB.md): 49. deps module
@@ -94,7 +95,9 @@ One file per area under `scenarios/`, named by the ID prefix. Each file starts w
 - [`AF`](scenarios/AF.md): 51. Analysis file result
 - [`FV`](scenarios/FV.md): 52. Formal verification
 - [`VU`](scenarios/VU.md): 53. Verify run record
-- [`RC`](scenarios/RC.md): 54. Red-cause lessons
+- [`TR`](scenarios/TR.md): 54. Failure triage
+- [`QD`](scenarios/QD.md): 55. Quota-aware dispatch
+- [`RC`](scenarios/RC.md): 56. Red-cause lessons
 
 ## Adding a scenario
 

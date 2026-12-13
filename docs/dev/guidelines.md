@@ -218,6 +218,7 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
 - Specs and ADRs ship with their code. ADRs only for a real tradeoff: `docs/dev/adr/NNNN-slug.md`
   (check the next free number on origin/main).
 - Docs: `docs/user/` (install, operation, configuration) and `docs/dev/` only.
+- Append-only lists (`docs/dev/scenarios.md`, `scripts/scenario-open.txt`, `scripts/scenario-exceptions.txt`) use `merge=union` in `.gitattributes`, so parallel PRs that each add a line don't conflict; `make union-lists-check` fails on a duplicated entry. Add a file there only if nothing but appending matters.
 
 ## Code
 
@@ -264,7 +265,7 @@ the repo lists `CodeQL` as required (`gate.required_checks` names the CI jobs on
 ```make
 GO_PKGS := ./cmd/... ./internal/... ./pkg/...
 
-ci: fast ci-checks ci-test ci-coverage   # the groups hold: check-no-sleeps check-file-size vendor-check test test-shuffle coverage check-ratchet vuln schema-check scenario-check
+ci: fast ci-checks ci-test ci-coverage   # the groups hold: check-no-sleeps check-file-size vendor-check test test-shuffle test-crash coverage check-ratchet vuln schema-check scenario-check
 
 fmt-check:       ; test -z "$$(gofmt -l cmd internal pkg)"
 vet:             ; go vet $(GO_PKGS)
@@ -273,6 +274,7 @@ check-file-size: ; scripts/check-file-size.sh 400 scripts/file-size-exceptions.t
 vendor-check:    ; go mod tidy && go mod vendor && git diff --exit-code -- go.mod go.sum vendor
 test:            ; go test -race -coverprofile=cover.out $(GO_PKGS)
 test-shuffle:    ; scripts/check-test-time.sh 120 75 go test -race -count=1 -shuffle=on -timeout=120s $(SHUFFLE_PKGS)   # then SHARDED_PKGS in shards
+test-crash:      ; for k in 0 1 2 3; do go test -count=1 -timeout=120s -run '^TestCrashOrder$$' ./internal/sched -sched.part=$$k/4; done
 check-test-shards: ; for p in $(SHARDED_PKGS); do scripts/test-shards.sh check $$p $(SHUFFLE_SHARDS); done
 coverage:        ; scripts/check-coverage.sh cover.out quality/coverage.txt
 lint:            ; golangci-lint config verify && golangci-lint run
@@ -299,15 +301,29 @@ Notes on the targets:
   store fault sweeps of `sched` (WD-8) fail every store call of a step, one fresh rig each, only without `-race`
   (the `coverage` run); under `-race` a sweep visits two fault points per case, and the result, step and timer
   sweeps every fourth case (`faultStride`, `racedOut`).
-- **Sharded shuffle run.** A CI runner varies 1.5 to 2x in speed for the same code, and `sched` and `owner` ran
-  within 10% of the 120s timeout on a slow one. `test-shuffle` runs every package but `SHARDED_PKGS` (`sched`,
-  `owner`) in one `go test`, then each of those in `SHUFFLE_SHARDS` (4) separate `go test -run` invocations, each
+- **Coverage-run speed.** Sharding (below) splits `sched` by top-level test, but `TestCrashOrder` alone was two
+  thirds of its CPU, all in one shard: it replayed every write index of 4 seeds, and `FuzzSchedOrder` repeated the
+  32 seeds `TestRandomOrder` runs. Under cover
+  the crash replay takes part 0 of 4 of the write indexes and the fuzz corpus the first 4 seeds; both cover the
+  same statements as the full size. `make test-crash` (in `ci-test`) replays every index without `-race` or cover,
+  one part per `go test` under `SHUFFLE_TIMEOUT`. The heavy top-level tests of `sched` (the crash, random-order and
+  fault-sweep drivers) call `parallel(t)`, so they overlap instead of running one after another. The harness
+  reopens the store file on each restart on purpose: a restart is what the crash tests model.
+- **Sharded shuffle run.** A CI runner varies 1.5 to 2x in speed for the same code, and a host shared with
+  other workers (load average 30 on 16 cores) up to 5x; `sched` and `owner` ran within 10% of the 120s timeout on a
+  slow one, and four shards timed out on the shared host (task fanin-901). `test-shuffle` runs every package but `SHARDED_PKGS` (`sched`,
+  `owner`) in one `go test`, then each of those in `SHUFFLE_SHARDS` (8) separate `go test -run` invocations, each
   with its own 120s `SHUFFLE_TIMEOUT` and time warning. `scripts/test-shards.sh regex` takes every n-th top-level
   test of the sorted `go test -list` output, so a new test lands in a shard without an edit. `check-test-shards`
   (in `ci-checks`) fails unless the shards run every top-level test exactly once. The timeout stays 120s
-  per `go test` invocation, so each shard has its own 120s and a sharded package may take up to 4x120s in total.
+  per `go test` invocation, so each shard has its own 120s and a sharded package may take up to 8x120s in total.
   That is a deliberate loosening of the per-package budget: 120s still catches one hung or slow shard, and
   shuffle never mixes tests across shards. The owner accepted this on 2026-12-09 (PR 501).
+- **Sharded coverage run.** The unsharded `sched` coverage run took 253 to 265s of its 300s `COVERAGE_TIMEOUT` and
+  timed out once a merge added tests (task fanin-901). `coverage` and `coverage-stable` run `COVERAGE_SHARDED`
+  (`internal/sched`) through `scripts/cover-sharded.sh` in `COVERAGE_SHARDS` (4) `go test -run` shards, each under its
+  own `COVERAGE_TIMEOUT`, and `scripts/merge-coverage.sh` merges the profiles (a block is covered when any shard
+  covered it), so the floor and the stable-coverage check still see the whole package.
 - **Test-time warning.** `test-shuffle`, `coverage` and `integration` run through `scripts/check-test-time.sh`,
   which prints a GitHub `::warning` (and a job-summary line) for each package past 75% of the run's timeout
   (`SHUFFLE_TIMEOUT` 120s, `COVERAGE_TIMEOUT` 300s, `INTEGRATION_TIMEOUT` 120s). It never fails the job: a

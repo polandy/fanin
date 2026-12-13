@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 
 	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -19,13 +21,87 @@ const (
 // PRLinker returns the web link of PR pr in repo of project; empty when the project's forge has no base URL.
 type PRLinker func(project, repo string, pr int) string
 
-// withVerdict sets dto's gate verdict and PR link from the latest gate_verdict event of task t. An unreadable
-// verdict is marked unparsed and logged once; unparsed is then its waiting reason, else empty (SCENARIOS UI-11).
+// ForgeLinker returns the web links of project's repository; repo is the one a gate verdict named, empty when none did.
+// A project without a forge URL gets the zero forge.Links.
+type ForgeLinker func(ctx context.Context, project, repo string) forge.Links
+
+// withForgeLinks sets the forge link bases and the commits of task t from its gate verdicts (SCENARIOS UI-29).
+func (s *Server) withForgeLinks(ctx context.Context, t model.Task, verdicts []model.Event, dto *wire.Task) {
+	if s.cfg.ForgeLinks == nil {
+		return
+	}
+	var repo string
+	for _, e := range verdicts {
+		v, err := model.GateVerdictOf(e)
+		if err != nil {
+			continue
+		}
+		if v.Repo != "" {
+			repo = v.Repo
+		}
+		if v.Head != "" && !slices.Contains(dto.KnownSHAs, v.Head) {
+			dto.KnownSHAs = append(dto.KnownSHAs, v.Head)
+		}
+	}
+	l := s.cfg.ForgeLinks(ctx, t.Project, repo)
+	if !l.Valid() {
+		dto.KnownSHAs = nil
+		return
+	}
+	dto.ForgeLinks = &wire.ForgeLinks{PR: l.PRBase(), Commit: l.CommitBase(), Branch: l.BranchBase(), Run: l.RunBase()}
+}
+
+// withTaskPR links the PR the task itself continues when no gate verdict gave a link (SCENARIOS UI-30).
+func (s *Server) withTaskPR(ctx context.Context, t model.Task, dto *wire.Task) {
+	if dto.PRURL != "" || t.PR <= 0 {
+		return
+	}
+	if base := s.prBase(ctx, t, dto); base != "" {
+		dto.PRURL = base + strconv.Itoa(t.PR)
+	}
+}
+
+// prBase is the URL a PR number of task t is appended to: the task read's own forge links, else the project's.
+func (s *Server) prBase(ctx context.Context, t model.Task, dto *wire.Task) string {
+	switch {
+	case dto.ForgeLinks != nil:
+		return dto.ForgeLinks.PR
+	case s.cfg.ForgeLinks != nil:
+		return s.cfg.ForgeLinks(ctx, t.Project, "").PRBase()
+	}
+	return ""
+}
+
+// withFixOrigin sets the red-base origin a fix task recorded; the newest event wins.
+func (s *Server) withFixOrigin(ctx context.Context, t model.Task, dto *wire.Task) error {
+	evs, err := s.Source().TaskEventsOfType(ctx, t.ID, model.EventFixOrigin)
+	if err != nil {
+		return fmt.Errorf("read the fix origin of task %q: %w", t.ID, err)
+	}
+	if len(evs) == 0 {
+		return nil
+	}
+	e := evs[len(evs)-1]
+	o := &wire.FixOrigin{Head: e.Attrs[model.AttrHead], Detail: e.Detail}
+	if pr, err := strconv.Atoi(e.Attrs[model.AttrPR]); err == nil && pr > 0 {
+		o.PR = pr
+		if base := s.prBase(ctx, t, dto); base != "" {
+			o.PRURL = base + strconv.Itoa(pr)
+		}
+	}
+	dto.FixOrigin = o
+	return nil
+}
+
+// withVerdict sets dto's triage class (TR-6), gate verdict and PR link from the latest events of task t. An
+// unreadable verdict is marked unparsed and logged once; unparsed is then its waiting reason, else empty (SCENARIOS
+// UI-11).
 func (s *Server) withVerdict(ctx context.Context, t model.Task, dto *wire.Task) (unparsed string, err error) {
 	events, err := s.Source().Events(ctx, t.ID)
 	if err != nil {
 		return "", fmt.Errorf("read events of task %q: %w", t.ID, err)
 	}
+	dto.Triage = latestTriage(events)
 	for _, e := range slices.Backward(events) {
 		if e.Type == model.EventGateVerdict {
 			return s.applyVerdict(ctx, t, dto, e), nil
@@ -34,16 +110,26 @@ func (s *Server) withVerdict(ctx context.Context, t model.Task, dto *wire.Task) 
 	return "", nil
 }
 
+// latestTriage is the class of the newest triaged event of events; empty without one (SCENARIOS TR-6).
+func latestTriage(events []model.Event) string {
+	for _, e := range slices.Backward(events) {
+		if e.Type == model.EventTriaged {
+			return e.Attrs[model.AttrTriageClass]
+		}
+	}
+	return ""
+}
+
 // applyVerdict sets the gate verdict e on dto; a verdict that cannot be parsed shows as unparsed and its reason is returned.
 func (s *Server) applyVerdict(ctx context.Context, t model.Task, dto *wire.Task, e model.Event) string {
-	v, err := model.ParseGateVerdict(e.Detail, e.At)
+	v, err := model.GateVerdictOf(e)
 	if err != nil {
 		s.logUnparsed(ctx, e, err)
 		dto.GateVerdict = &wire.GateVerdict{State: wire.VerdictUnparsed, Summary: e.Detail, At: e.At}
 		return unparsedReason + err.Error()
 	}
 	dto.GateVerdict = &wire.GateVerdict{Gate: v.Gate, State: string(v.State), Ready: v.Ready, PR: v.PR,
-		Head: v.Head, Summary: v.Summary, Reviewer: v.Reviewer, At: v.At}
+		Head: v.Head, Summary: v.Summary, Reason: string(v.Reason), Reviewer: v.Reviewer, At: v.At}
 	if s.cfg.PRLinks != nil {
 		dto.PRURL = s.cfg.PRLinks(t.Project, v.Repo, v.PR)
 	}
@@ -59,17 +145,4 @@ func (s *Server) logUnparsed(ctx context.Context, e model.Event, err error) {
 	if !seen {
 		s.Logger().WarnContext(ctx, unparsedLog, "task_id", e.TaskID, "project", e.Project, "seq", e.Seq, "err", err)
 	}
-}
-
-// verdictLine renders a gate_verdict detail as its verdict line; any other detail, or one that cannot be read,
-// stays as stored.
-func verdictLine(e model.Event) string {
-	if e.Type != model.EventGateVerdict {
-		return e.Detail
-	}
-	v, err := model.ParseGateVerdict(e.Detail, e.At)
-	if err != nil {
-		return e.Detail
-	}
-	return v.Line()
 }

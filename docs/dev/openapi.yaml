@@ -130,6 +130,22 @@ paths:
           $ref: '#/components/responses/Error400'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/queue:
+    get:
+      summary: Each project's queue in pick order
+      description: >-
+        Per project the queued tasks in the order the scheduler's picker tries them (fix lane, priority, open PR, milestone, owner task, overlap with an active PR, rank, id), each with its 1-based position and why it waits: blocked by a task, slots full, project paused, held, or waiting for the owner's answer. A task that waits on an after has position 0 and follows the ready ones. Published by the scheduler's own pass, so the view cannot disagree with it (SCENARIOS CH-47).
+      operationId: get_queue
+      x-fanin-auth: read
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueueView'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/questions:
     get:
       summary: Open owner questions
@@ -345,7 +361,12 @@ paths:
           $ref: '#/components/responses/Error500'
   /api/v1/tasks:
     get:
-      summary: Open tasks
+      summary: Open tasks, or a page of the ended ones
+      description: >-
+        Without state the open tasks, unpaged. With state a page of the tasks in that ended state, newest first by
+        (finished_at, id), at most limit of them; next_cursor continues it (SCENARIOS AC-13, AC-15). A malformed
+        state, limit or cursor, or limit or cursor without state, is a 400 naming the parameter; a limit over 200 is
+        clamped and said in limit and notice.
       operationId: get_tasks
       x-fanin-auth: read
       parameters:
@@ -355,6 +376,26 @@ paths:
           description: Only the tasks of this project.
           schema:
             type: string
+        - name: state
+          in: query
+          required: false
+          description: List the history of this ended state instead of the open tasks.
+          schema:
+            type: string
+            enum: [done, failed, canceled]
+        - name: limit
+          in: query
+          required: false
+          description: Tasks per page with state; default 50, clamped to 200.
+          schema:
+            type: integer
+            minimum: 1
+        - name: cursor
+          in: query
+          required: false
+          description: The opaque next_cursor of the previous page.
+          schema:
+            type: string
       responses:
         '200':
           description: ok
@@ -362,10 +403,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Tasks'
+        '400':
+          $ref: '#/components/responses/Error400'
         '500':
           $ref: '#/components/responses/Error500'
     post:
       summary: Add a task
+      description: 'The answer lists the thin-task findings in warnings and the task is queued anyway; under the project''s intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).'
       operationId: post_tasks
       x-fanin-auth: queue
       security:
@@ -558,9 +602,12 @@ paths:
           $ref: '#/components/responses/Error500'
   /api/v1/tasks/{id}/events:
     get:
-      summary: Server-sent event stream of one task
+      summary: Server-sent event stream of one task, or a JSON page of its events
       description: >-
         The event stream of GET /api/v1/events limited to this task; `after`, Last-Event-ID and `limit` work the same.
+        With `Accept: application/json` (and not text/event-stream) it answers a JSON page of the task's events
+        instead, oldest first by seq: `limit` defaults to 50 and is clamped to 200, `cursor` is the opaque
+        next_cursor of the previous page, `after` is ignored; it takes no stream slot (SCENARIOS AC-14 to AC-16).
       operationId: get_tasks_id_events
       x-fanin-auth: read
       parameters:
@@ -579,10 +626,54 @@ paths:
         - name: limit
           in: query
           required: false
-          description: Events one replay sends before the page event; default 500, at most 2000.
+          description: >-
+            Events one replay sends before the page event; default 500, at most 2000. For the JSON page: events per
+            page, default 50, clamped to 200.
           schema:
             type: integer
             minimum: 1
+        - name: cursor
+          in: query
+          required: false
+          description: JSON page only; the opaque next_cursor of the previous page.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            text/event-stream:
+              schema:
+                type: string
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskEvents'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/live:
+    get:
+      summary: Server-sent stream of a running worker's screen, read-only and never stored
+      description: >-
+        The live view (SCENARIOS AC-20 to AC-23): while the stream is open fanind reads the screen of the task's newest
+        run with the pane read of its runtime at most once a second and sends a `screen` event (LiveScreen) only when
+        the text or the viewer count changed; terminal escapes are stripped and the text is cut to the newest 16 KiB.
+        The stream ends with an `ended` event (LiveEnd) once the run ended, an `error` event (Error) when a read failed,
+        or when the client leaves. Nothing is written to the store, the event log or the run directory. At most
+        `api.live_viewers` (default 3) views are open at once; the next one is 503 busy with Retry-After. A task
+        without a working run in a pane is 409. It also takes a stream slot of `api.max_streams`.
+      operationId: get_tasks_id_live
+      x-fanin-auth: read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task ID.
+          schema:
+            type: string
       responses:
         '200':
           description: ok
@@ -592,6 +683,14 @@ paths:
                 type: string
         '400':
           $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
   /api/v1/tasks/{id}/evidence:
     get:
       summary: The evidence of a task's verify runs
@@ -1757,6 +1856,37 @@ paths:
           $ref: '#/components/responses/Error400'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/stats/view:
+    get:
+      summary: Everything the full Stats view shows
+      description: >-
+        The summary, the health and the breakdowns of the full Stats view in one answer, each equal to its own route's answer, from one store read over the widest window they need; an unreadable store is a 500, never a partial view (SCENARIOS SF-44).
+      operationId: get_stats_view
+      x-fanin-auth: read
+      parameters:
+        - name: range
+          in: query
+          required: false
+          description: 'today, 1h, 12h, 24h, 2d, 7d or 30d: a rolling window (from, now]; today starts at 00:00 UTC. Default 7d; any other value is a 400.'
+          schema:
+            type: string
+        - name: project
+          in: query
+          required: false
+          description: 'Narrow to one project; empty is all projects. Slot utilisation is fleet-wide and ignores it.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsView'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/stats/after-windows:
     get:
       summary: Overlap windows of after-edges
@@ -1841,6 +1971,39 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CIHoldRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/projects/{p}/holds/release:
+    post:
+      summary: Open a release hold
+      operationId: post_projects_p_holds_release
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      parameters:
+        - name: p
+          in: path
+          required: true
+          description: Project name.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReleaseHoldRequest'
       responses:
         '200':
           description: ok
@@ -2584,6 +2747,9 @@ components:
         verify:
           $ref: '#/components/schemas/BoardVerify'
           description: 'Verify is the project verify summary; absent without verify_run.'
+        intake_warned:
+          type: integer
+          description: 'IntakeWarned counts the queued and backlog tasks that carry intake warnings (SCENARIOS IN-18).'
     VerifyResult:
       type: object
       description: >-
@@ -2951,6 +3117,9 @@ components:
           type: integer
         total_tokens:
           type: integer
+        effort:
+          type: string
+          description: 'Effort is the reasoning effort the run was raised to, empty before the step (SCENARIOS AW-58).'
     PauseRequest:
       type: object
       description: >-
@@ -2976,6 +3145,17 @@ components:
       properties:
         fix:
           type: string
+        reason:
+          type: string
+    ReleaseHoldRequest:
+      type: object
+      description: >-
+        ReleaseHoldRequest is the body of POST /api/v1/projects/{p}/holds/release: the release PR every other merge
+        of the project waits for (SCENARIOS MG-31).
+      required: [pr]
+      properties:
+        pr:
+          type: integer
         reason:
           type: string
     CancelRequest:
@@ -3096,6 +3276,45 @@ components:
         until:
           type: string
           format: date-time
+    ForgeLinks:
+      type: object
+      description: >-
+        ForgeLinks are the URL prefixes of one repository on its forge; a reference's URL is the prefix plus the PR number, commit SHA, branch name or CI run id (SCENARIOS UI-29).
+      required: [pr, commit, branch, run]
+      properties:
+        pr:
+          type: string
+        commit:
+          type: string
+        branch:
+          type: string
+        run:
+          type: string
+    FixOrigin:
+      type: object
+      description: >-
+        FixOrigin is the merge that turned a base branch red, as its fix task records it (SCENARIOS UI-30).
+      required: [detail]
+      properties:
+        pr:
+          type: integer
+        pr_url:
+          type: string
+        head:
+          type: string
+        detail:
+          type: string
+    ModelLimit:
+      type: object
+      description: >-
+        ModelLimit is a model quota that waits for its usage limit to lift (SCENARIOS GH-69).
+      required: [kind, until]
+      properties:
+        kind:
+          type: string
+        until:
+          type: string
+          format: date-time
     Drain:
       type: object
       description: >-
@@ -3210,6 +3429,9 @@ components:
           type: string
         summary:
           type: string
+        reason:
+          type: string
+          description: 'Reason is the gate reason of a red verdict, empty for an older one.'
         reviewer:
           type: string
           description: 'Reviewer is the review context that passed, empty when the gate names none.'
@@ -3256,9 +3478,21 @@ components:
           type: string
         fix_task:
           type: string
+        pr:
+          type: integer
         created_at:
           type: string
           format: date-time
+    IntakeWarning:
+      type: object
+      description: >-
+        IntakeWarning is one thin-task finding: a stable code and a message that names the fix (SCENARIOS IN-14).
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
     Host:
       type: object
       description: >-
@@ -3318,6 +3552,35 @@ components:
         expires_at:
           type: string
           format: date-time
+    LiveEnd:
+      type: object
+      description: >-
+        LiveEnd closes the live view of a run that ended.
+      required: [run_id, state]
+      properties:
+        run_id:
+          type: string
+        state:
+          type: string
+    LiveScreen:
+      type: object
+      description: >-
+        LiveScreen is one frame of the live view: the newest screen of the run as plain text (escapes stripped).
+      required: [run_id, text, at, viewers]
+      properties:
+        run_id:
+          type: string
+        text:
+          type: string
+        at:
+          type: string
+          format: date-time
+        viewers:
+          type: integer
+          description: 'Viewers is how many live views are open in fanind, this one included.'
+        truncated:
+          type: boolean
+          description: 'Truncated says older lines were cut to the byte cap.'
     Lock:
       type: object
       description: >-
@@ -3527,6 +3790,26 @@ components:
         why_nothing:
           type: string
           description: 'WhyNothing is the one line why nothing starts: the project has ready tasks but no worker (SCENARIOS UI-R15).'
+        fix_lane:
+          $ref: '#/components/schemas/FixLane'
+    FixLane:
+      type: object
+      description: 'FixLane is the oldest open fix lane task of a project (SCENARIOS WD-27).'
+      required: [task, target, since]
+      properties:
+        task:
+          type: string
+        target:
+          type: string
+          description: 'Target is the title of the task, which names what it fixes.'
+        since:
+          type: string
+          format: date-time
+          description: 'Since is when the task joined the lane.'
+        blocked_reason:
+          type: string
+          enum: [stop_hold, no_slot, store_unreadable]
+          description: 'BlockedReason is set while the task is ready and cannot start.'
     Decision:
       type: object
       description: >-
@@ -3790,7 +4073,7 @@ components:
         projects in config order, then any other project the store names, sorted. Latest holds the newest event
         of each project. LastSeq is the newest event the snapshot already reflects; open the event stream with
         after=LastSeq to see only later changes.
-      required: [version, commit, projects, tasks, runs, questions, holds, locks, latest, worker_decisions, worker_decisions_total, done_omitted, merged_today, board, hosts, tokens, task_tokens, project_info, leases, milestones, drain, forge_limits, last_seq]
+      required: [version, commit, projects, tasks, runs, questions, holds, locks, latest, worker_decisions, worker_decisions_total, done_omitted, merged_today, board, hosts, tokens, task_tokens, project_info, leases, milestones, drain, forge_limits, model_limits, stream, last_seq]
       properties:
         version:
           type: string
@@ -3888,8 +4171,37 @@ components:
           items:
             $ref: '#/components/schemas/ForgeLimit'
           description: 'ForgeLimits are the forge accounts that wait out a rate limit, by forge name (SCENARIOS GH-36).'
+        model_limits:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModelLimit'
+          description: 'ModelLimits are the model quotas that wait out a usage limit, by kind (SCENARIOS GH-69).'
+        stream:
+          $ref: '#/components/schemas/Stream'
+          description: 'Stream names the event stream''s types and heartbeat, so a client keeps no list of its own (SCENARIOS AC-19).'
         last_seq:
           type: integer
+    Stream:
+      type: object
+      description: >-
+        Stream describes the event stream: the heartbeat, every event type it sends, and those that change the
+        snapshot.
+      required: [heartbeat_ms, heartbeat_event, event_types, refresh_types]
+      properties:
+        heartbeat_ms:
+          type: integer
+          description: 'HeartbeatMS is how often an idle stream sends HeartbeatEvent.'
+        heartbeat_event:
+          type: string
+        event_types:
+          type: array
+          items:
+            type: string
+          description: 'EventTypes are every event type the stream names; RefreshTypes those after which the snapshot reads differently.'
+        refresh_types:
+          type: array
+          items:
+            type: string
     SupersedeRequest:
       type: object
       description: >-
@@ -3967,6 +4279,11 @@ components:
           items:
             type: string
           description: 'AllowedPaths is the task''s file scope; empty means none.'
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/IntakeWarning'
+          description: 'Warnings are the thin-task findings intake recorded for the task (SCENARIOS IN-14).'
         branch:
           type: string
           description: 'Branch and PR are the pushed branch and open PR the task continues; empty and 0 when it starts afresh.'
@@ -3988,9 +4305,23 @@ components:
         gate_verdict:
           $ref: '#/components/schemas/GateVerdict'
           description: 'GateVerdict is the task''s latest gate verdict; nil when the gate has not answered (SCENARIOS UI-11).'
+        triage:
+          type: string
+          description: 'Triage is the class of the task''s latest failure triage; empty before one (SCENARIOS TR-6).'
         pr_url:
           type: string
           description: 'PRURL links the verdict''s PR on its forge; empty when the forge has no base URL.'
+        fix_origin:
+          $ref: '#/components/schemas/FixOrigin'
+          description: 'FixOrigin is set by the task read on a fix task of a red base branch (SCENARIOS UI-30).'
+        forge_links:
+          $ref: '#/components/schemas/ForgeLinks'
+          description: 'ForgeLinks are the URL bases of the project''s forge for this task''s PR, commits, branch and CI runs; set only by the task read and only when the forge has a URL (SCENARIOS UI-29).'
+        known_shas:
+          type: array
+          items:
+            type: string
+          description: 'KnownSHAs are the commits the task''s gate verdicts name, oldest first; set only by the task read.'
         result_url:
           type: string
           description: 'ResultURL is the route that serves the task''s result file; empty when the task has none (SCENARIOS AF-1).'
@@ -4014,8 +4345,8 @@ components:
     TaskDetail:
       type: object
       description: >-
-        TaskDetail is one task with its runs, questions, verdicts and events, oldest first (GET
-        /api/v1/tasks/{id}).
+        TaskDetail is one task with its runs, questions, every gate verdict and its newest 50 events, oldest first
+        (GET /api/v1/tasks/{id}).
       required: [task, runs, questions, verdicts, events, edits]
       properties:
         task:
@@ -4034,8 +4365,17 @@ components:
             $ref: '#/components/schemas/Event'
         events:
           type: array
+          description: >-
+            The newest 50 events of the task, oldest first (AC-14). Before fanin-509 this held every event; page
+            older ones with GET /api/v1/tasks/{id}/events.
           items:
             $ref: '#/components/schemas/Event'
+        events_truncated:
+          type: boolean
+          description: Older events were left out; GET /api/v1/tasks/{id}/events pages them.
+        events_next_cursor:
+          type: string
+          description: Continues the event page after the newest event shown; absent when the task has none.
         edits:
           type: array
           description: Edits are the edits of the task before its first run, oldest first, each with the values it replaced (IN-7).
@@ -4224,13 +4564,42 @@ components:
     Tasks:
       type: object
       description: >-
-        Tasks is the answer of GET /api/v1/tasks.
+        Tasks is the answer of GET /api/v1/tasks: the open tasks, or with state a page of the ended ones (AC-13).
       required: [tasks]
       properties:
         tasks:
           type: array
           items:
             $ref: '#/components/schemas/Task'
+        next_cursor:
+          type: string
+          description: Continues a history page; absent on the last page and for the open tasks.
+        limit:
+          type: integer
+          description: The page size served, after clamping; absent for the open tasks.
+        notice:
+          type: string
+          description: Says why the page size differs from the asked one.
+    TaskEvents:
+      type: object
+      description: >-
+        TaskEvents is the JSON answer of GET /api/v1/tasks/{id}/events: a page of the task's events, oldest first
+        (AC-14).
+      required: [events, limit]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+        next_cursor:
+          type: string
+          description: Continues after the last event of the page; absent on the last page.
+        limit:
+          type: integer
+          description: The page size served, after clamping.
+        notice:
+          type: string
+          description: Says why the page size differs from the asked one.
     TokenTotal:
       type: object
       description: >-
@@ -4363,7 +4732,7 @@ components:
       properties:
         kind:
           type: string
-          description: 'Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question, fix_lane or duplicate.'
+          description: 'Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question, fix_lane, duplicate or model_quota.'
         wait_kind:
           type: string
           description: 'WaitKind is "planned" (ends by itself) or "stuck" (nothing drives it) (SCENARIOS BR-9).'
@@ -4857,6 +5226,72 @@ components:
           description: 'The same two sums over the parents whose head did not change after the green verdict.'
         unchanged_uncovered_seconds:
           type: integer
+    QueueView:
+      type: object
+      description: >-
+        QueueView is the answer of GET /api/v1/queue: each project's queued tasks as the scheduler's picker orders them.
+      required: [projects]
+      properties:
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectQueue'
+    ProjectQueue:
+      type: object
+      required: [project, paused, slots, max_parallel, entries]
+      properties:
+        project:
+          type: string
+        paused:
+          type: boolean
+        slots:
+          type: integer
+        max_parallel:
+          type: integer
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/QueueEntry'
+    QueueEntry:
+      type: object
+      required: [id, title, priority, rank, position]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        priority:
+          type: string
+        rank:
+          type: integer
+          format: int64
+        fix_lane:
+          type: boolean
+        position:
+          type: integer
+          description: 1-based pick position among the ready tasks; 0 for a task that waits on an after.
+        overlap:
+          type: boolean
+        after:
+          type: array
+          items:
+            type: string
+        wait:
+          $ref: '#/components/schemas/QueueWait'
+    QueueWait:
+      type: object
+      required: [kind, class, short, text]
+      properties:
+        kind:
+          type: string
+        class:
+          type: string
+        blocked_by:
+          type: string
+        short:
+          type: string
+        text:
+          type: string
     StatsAfterWindows:
       type: object
       description: >-
@@ -4879,6 +5314,21 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StatsAfterWindowProject'
+    StatsView:
+      type: object
+      description: >-
+        StatsView is what the full Stats view shows, in one answer: the summary, the health and the view's breakdowns, each equal to its own route's answer (SCENARIOS SF-44).
+      required: [summary, health, breakdowns]
+      properties:
+        summary:
+          $ref: '#/components/schemas/StatsSummary'
+        health:
+          $ref: '#/components/schemas/StatsHealth'
+        breakdowns:
+          type: array
+          description: The splits of the view in a fixed order; find one by metric and by.
+          items:
+            $ref: '#/components/schemas/StatsBreakdown'
     StatsHealth:
       type: object
       description: >-

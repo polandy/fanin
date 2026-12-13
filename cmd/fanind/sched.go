@@ -13,6 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/forge/github"
 	"github.com/polandy/fanin/internal/hook"
 	"github.com/polandy/fanin/internal/metrics"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/pick"
@@ -25,6 +26,7 @@ import (
 	"github.com/polandy/fanin/internal/runtime/opencode"
 	"github.com/polandy/fanin/internal/sched"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/triage"
 	"github.com/polandy/fanin/internal/worktree"
 )
 
@@ -69,10 +71,22 @@ func startSched(ctx context.Context, live *config.Live, st *store.Store,
 		return nil
 	})
 	log.Info("fanind: scheduler running", "projects", s.Projects())
-	return reloadParts{sched: s, forges: fg, loopDone: done}, func() {
+	return reloadParts{sched: s, forges: fg, loopDone: done, screens: liveScreens{rt: sd.Runtime}}, func() {
 		stop()
 		<-done
 	}, nil
+}
+
+// liveScreens reads a running worker's screen through the scheduler's worker runtime, for the live view (AC-20).
+type liveScreens struct{ rt runtime.WorkerRuntime }
+
+// Screen reads run's screen with the pane read the runtime's observe takes.
+func (l liveScreens) Screen(ctx context.Context, project string, run model.Run) (string, error) {
+	text, err := runtime.ScreenOf(ctx, l.rt, runtime.HandleOf(project, run))
+	if err != nil {
+		return "", fmt.Errorf("read the screen of run %s: %w", run.ID, err)
+	}
+	return text, nil
 }
 
 // schedDeps are the scheduler's collaborators; the forges of the loop: fanin projects read the PR gates and the
@@ -102,6 +116,7 @@ func schedDepsForges(cfg config.Config, st *store.Store, notifier notify.Notifie
 	if err != nil {
 		return sched.Deps{}, nil, err
 	}
+	fg.book = d.book
 	state := filepath.Join(filepath.Dir(cfg.Store), StateDir)
 	if err := os.MkdirAll(state, 0o700); err != nil {
 		return sched.Deps{}, nil, fmt.Errorf("make the state directory %s: %w; make it writable or move the store", state, err)
@@ -113,9 +128,9 @@ func schedDepsForges(cfg config.Config, st *store.Store, notifier notify.Notifie
 	trees := worktree.New(runner)
 	rm := sched.Remover{Trees: trees, Store: st}
 	return sched.Deps{Config: cfg, Store: st, Runtime: rt, Picker: pk, Clock: d.clock, Log: log,
-		Unpushed: sched.GitUnpushed{Runner: exec.Runner{Secrets: d.secrets}}, Notify: notifier, Gates: fg, BaseCI: fg, CIFixes: fg, FailLog: fg, MainTests: sched.CIMainTests{CI: fg, Logs: fg}, ReviewText: fg,
+		Unpushed: sched.GitUnpushed{Runner: exec.Runner{Secrets: d.secrets}}, Notify: notifier, Gates: fg, Opener: fg, BaseCI: fg, CIFixes: fg, FailLog: fg, MainTests: sched.CIMainTests{CI: fg, Logs: fg}, ReviewText: fg,
 		Merger: fg, Cleaner: cleanup.New(runner, fg, rm), Hook: hook.New(st, runner, d.clock, log), PreGo: hook.NewPreGo(runner), StateDir: state,
-		Drain: d.drain, Worktrees: trees, Reap: d.reap, Skills: skillProvisioner{runner: runner}, Legacy: skillProvisioner{runner: runner}, Branches: sched.GitBranchWork{Runner: runner}, PRs: fg,
+		Drain: d.drain, Quota: d.quota, Usage: sched.CommandUsage{Runner: runner}, Worktrees: trees, Reap: d.reap, Skills: skillProvisioner{runner: runner}, Legacy: skillProvisioner{runner: runner}, Branches: sched.GitBranchWork{Runner: runner}, PRs: fg,
 		Reviewer:  newReviews(fg, runner, d.clock, log, st, rm),
 		Verifier:  newVerifyRuns(fg, runner, st, filepath.Join(filepath.Dir(cfg.Store), RunsDir)),
 		Arbiter:   newArbiters(runner, st),
@@ -127,6 +142,8 @@ func schedDepsForges(cfg config.Config, st *store.Store, notifier notify.Notifie
 		BaseSync:  fg,
 		Hygiene:   fg,
 		Planner:   plan.New(headless.New(exec.Runner{Clock: d.clock, Secrets: d.secrets}), 0),
+		Triage:    triage.New(headless.New(exec.Runner{Clock: d.clock, Secrets: d.secrets}), cfg.Picker.Model, 0),
+		CIRerun:   fg,
 		Files:     sched.Files{Dir: filepath.Join(filepath.Dir(cfg.Store), RunsDir), DaemonURL: "http://" + cfg.Listen}}, fg, nil
 }
 

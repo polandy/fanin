@@ -45,7 +45,10 @@ func (f *preGoRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result,
 		return runtime.Result{}, nil
 	}
 	if block != nil {
-		f.in <- struct{}{}
+		select {
+		case f.in <- struct{}{}:
+		default: // an earlier check already signalled; this one only waits for block
+		}
 		select {
 		case <-block:
 		case <-ctx.Done():

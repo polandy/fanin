@@ -50,7 +50,7 @@ type storeFault struct {
 	fired atomic.Bool
 	// next is the write hook a write runs after the fault's own check.
 	next func(n int, op string) error
-	// skip reports a call that belongs to no step, such as the harness's wait hook.
+	// skip reports a loop call that belongs to no step, such as the harness's wait hook; a job's call is never skipped.
 	skip func() bool
 	// wholePass keeps f armed past the loop's next wait until its fault fired.
 	wholePass bool
@@ -62,7 +62,7 @@ type storeFault struct {
 
 // onLoop counts a call of the harness's loop while armed and fails the at-th.
 func (f *storeFault) onLoop() error {
-	if !f.armed.Load() || (f.skip != nil && f.skip()) {
+	if !f.armed.Load() || (f.skip != nil && !f.jobs && f.skip()) {
 		return nil
 	}
 	if !f.counts() {
@@ -200,6 +200,7 @@ func faultEvents() []model.Event {
 
 // see SCENARIOS WD-8
 func TestStoreFaultSweep(t *testing.T) {
+	parallel(t)
 	t.Run("WD-8_each_unreadable_read_of_a_reconcile_pass_is_a_failed_step_and_retried", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		f := &storeFault{t: t, skip: h.inWait.Load}
@@ -375,6 +376,7 @@ func ownerResults() []struct {
 
 // see SCENARIOS WD-8
 func TestResultFaultSweep(t *testing.T) {
+	parallel(t)
 	for _, c := range []struct {
 		name string
 		opt  func(*storeFault) store.Option

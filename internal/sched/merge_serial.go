@@ -378,7 +378,7 @@ func (s *Scheduler) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 
 // heldStill retries a held merge whose hold was lifted before the loop recorded it as held.
 func (s *Scheduler) heldStill(ctx context.Context, j mergeJob) error {
-	_, held, err := s.d.Store.MergeHold(ctx, j.p.Name, j.run.TaskID)
+	_, held, err := s.d.Store.MergeHold(ctx, j.p.Name, j.run.TaskID, j.pr)
 	if err != nil || held {
 		return err
 	}

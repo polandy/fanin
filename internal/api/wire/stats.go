@@ -131,6 +131,14 @@ type StatsGap struct {
 	Count int64  `json:"count"`
 }
 
+// StatsView is what the full Stats view shows, in one answer: the summary, the health and the view's breakdowns,
+// each equal to its own route's answer (SCENARIOS SF-44).
+type StatsView struct {
+	Summary    StatsSummary     `json:"summary"`
+	Health     StatsHealth      `json:"health"`
+	Breakdowns []StatsBreakdown `json:"breakdowns"`
+}
+
 // StatsHealth is how far the stats reach and what they miss over the last 30 days (SCENARIOS SF-23).
 type StatsHealth struct {
 	// LastSeq is the newest event the facts include; EventSeq the newest event; Behind their difference.

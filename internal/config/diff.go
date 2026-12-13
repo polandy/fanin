@@ -62,10 +62,10 @@ var topLevel = []struct {
 var projectClasses = map[string]Class{
 	"path": ClassRestart, "host": ClassRestart, "forge": ClassRestart, "base": ClassRestart, "loop": ClassRestart,
 
-	"max_parallel": ClassLive, "max_active_prs": ClassLive, "max_parked_prs": ClassLive, "fix_lane_slots": ClassLive, "budgets": ClassLive,
-	"merge": ClassLive, "hook": ClassLive, "loop_stall_after": ClassLive, "auto_answer": ClassLive, "scope_auto_widen": ClassLive, "lessons": ClassLive, "auto_answer_grace": ClassLive,
-	"gate": ClassLive, "clash_series": ClassLive, "pr_title_pattern": ClassLive, "commit_trailers": ClassLive, "quality": ClassLive, "permissions": ClassLive, "color": ClassLive,
-	"milestones": ClassLive,
+	"max_parallel": ClassLive, "max_active_prs": ClassLive, "max_parked_prs": ClassLive, "fix_lane_slots": ClassLive, "fix_lint_lines": ClassLive, "budgets": ClassLive,
+	"merge": ClassLive, "intake": ClassLive, "hook": ClassLive, "loop_stall_after": ClassLive, "auto_answer": ClassLive, "scope_auto_widen": ClassLive, "lessons": ClassLive, "auto_answer_grace": ClassLive,
+	"gate": ClassLive, "clash_series": ClassLive, "clash_gapless": ClassLive, "pr_title_pattern": ClassLive, "commit_trailers": ClassLive, "quality": ClassLive, "permissions": ClassLive, "color": ClassLive,
+	"milestones": ClassLive, "quota_fallback": ClassLive,
 
 	"fallback": ClassNextRun, "worker_kind": ClassNextRun, "worker_runtime": ClassNextRun, "model": ClassNextRun,
 	"review_skill": ClassNextRun, "review_model": ClassNextRun, "review_kind": ClassNextRun, "arbiter": ClassNextRun, "arbiter_model": ClassNextRun,

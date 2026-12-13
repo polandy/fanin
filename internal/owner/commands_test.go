@@ -271,6 +271,37 @@ func TestAddCIHold(t *testing.T) {
 	})
 }
 
+// see SCENARIOS MG-31
+func TestAddReleaseHold(t *testing.T) {
+	ctx := context.Background()
+	t.Run("MG-31_opens_a_release_hold_on_the_PR", func(t *testing.T) {
+		e := newEnv(t)
+		id, err := e.svc.AddReleaseHold(ctx, proj, 7, "release v1.2.0")
+		if err != nil || id == "" {
+			t.Fatalf("AddReleaseHold = %q %v, want an ID", id, err)
+		}
+		holds, err := e.st.Holds(ctx, proj)
+		if err != nil || len(holds) != 1 || holds[0].Kind != model.HoldRelease || holds[0].PR != 7 ||
+			holds[0].Reason != "release v1.2.0" {
+			t.Errorf("holds = %+v %v, want one release hold on PR 7", holds, err)
+		}
+		if _, err := e.svc.AddReleaseHold(ctx, proj, 7, ""); !errors.Is(err, ErrBadReleasePR) {
+			t.Errorf("second AddReleaseHold = %v, want ErrBadReleasePR", err)
+		}
+	})
+	t.Run("MG-31_a_PR_number_below_one_is_refused", func(t *testing.T) {
+		e := newEnv(t)
+		for _, pr := range []int{0, -3} {
+			if _, err := e.svc.AddReleaseHold(ctx, proj, pr, ""); !errors.Is(err, ErrBadReleasePR) {
+				t.Errorf("AddReleaseHold(%d) = %v, want ErrBadReleasePR", pr, err)
+			}
+		}
+		if holds, err := e.st.Holds(ctx, proj); err != nil || len(holds) != 0 {
+			t.Errorf("holds = %v %v, want none", holds, err)
+		}
+	})
+}
+
 func TestSetCIHoldFix(t *testing.T) {
 	ctx := context.Background()
 	newTask := func(t *testing.T, e *env, id model.TaskID, project string) {

@@ -289,7 +289,7 @@ func (r *mergeRig) greenHeads(pr int) []string {
 		if ev.Type != model.EventGateVerdict {
 			continue
 		}
-		v, err := model.ParseGateVerdict(ev.Detail, ev.At)
+		v, err := model.GateVerdictOf(ev)
 		if err == nil && v.State == model.VerdictGreen && v.PR == pr {
 			heads = append(heads, v.Head)
 		}
@@ -877,6 +877,22 @@ func TestMergeFails(t *testing.T) {
 		}
 		if got := r.log.all(); len(got) != 2 {
 			t.Errorf("merges = %v, want exactly 2 attempts", got)
+		}
+	})
+
+	t.Run("GT-15_missing_required_checks_go_to_the_owner_at_once_naming_them", func(t *testing.T) {
+		r := newMergeRig(t, mergeConfig())
+		r.m.err = fmt.Errorf("%w: ci/build, ci/e2e", forge.ErrChecksMissing)
+		r.start()
+		r.ready("a1", prNumber)
+		r.goMerge("a1")
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		got := r.lastDetail("a1")
+		if !strings.Contains(got, "ci/build, ci/e2e") || !strings.Contains(got, "retry the gate") {
+			t.Errorf("task detail = %q, want the missing checks and the retry gate hint", got)
+		}
+		if got := r.log.all(); len(got) != 1 {
+			t.Errorf("merge attempts = %v, want exactly 1: no re-gate", got)
 		}
 	})
 

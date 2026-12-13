@@ -279,7 +279,8 @@ func (t tree) build() (Config, error) {
 			WALMB:          cmp.Or(f.StoreBudget.WALMB, DefaultStoreWALMB),
 			GrowthPerDayMB: cmp.Or(f.StoreBudget.GrowthPerDayMB, DefaultStoreGrowthDayMB)},
 		API: API{MaxStreams: cmp.Or(f.API.MaxStreams, DefaultAPIMaxStreams),
-			StreamWriteTimeout: cmp.Or(f.API.StreamWriteTimeout, Duration(DefaultAPIStreamWriteTimeout))},
+			StreamWriteTimeout: cmp.Or(f.API.StreamWriteTimeout, Duration(DefaultAPIStreamWriteTimeout)),
+			LiveViewers:        cmp.Or(f.API.LiveViewers, DefaultAPILiveViewers)},
 		Hosts: map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
 	for i := range cfg.Prices {
 		cfg.Prices[i].From = strings.TrimSuffix(cfg.Prices[i].From, yamlMidnight)
@@ -321,7 +322,12 @@ func (t tree) build() (Config, error) {
 		cfg.Hosts[name] = Host{Name: name, Address: h.Address, Observe: h.Observe}
 	}
 	maps.Copy(cfg.Forges, forges.Forges)
-	maps.Copy(cfg.WorkerKinds, kinds.Kinds)
+	for name, k := range kinds.Kinds {
+		if u := k.Usage; u != nil {
+			u.WarnPct, u.Recheck = cmp.Or(u.WarnPct, DefaultUsageWarnPct), cmp.Or(u.Recheck, Duration(DefaultUsageRecheck))
+		}
+		cfg.WorkerKinds[name] = k
+	}
 	cfg.Picker = kinds.Picker
 	base, err := settingsDefaults()
 	if err != nil {

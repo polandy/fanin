@@ -6,6 +6,14 @@ type Hook struct {
 	Retry bool `yaml:"retry"`
 }
 
+// Intake is a project's intake block with the schema defaults applied.
+type Intake struct {
+	// MinTextChars is the shortest task text that draws no warning; 0 turns the length check off.
+	MinTextChars int `yaml:"min_text_chars"`
+	// Strict refuses a task with any finding instead of queueing it with warnings.
+	Strict bool `yaml:"strict"`
+}
+
 // Merge bounds the project's merge lock (SCENARIOS MG-2, MG-3) and sets when a green PR merges (MG-12).
 type Merge struct {
 	LockWait  Duration `yaml:"lock_wait"`
@@ -22,6 +30,9 @@ type Merge struct {
 	Trailers []string `yaml:"trailers,omitempty"`
 	// ReleaseBranches are head-branch globs of release PRs besides release-please's; they wait for the go (MG-13).
 	ReleaseBranches []string `yaml:"release_branches,omitempty"`
+	// ReleaseFreeze is ReleaseFreezeOff or ReleaseFreezeAuto: auto holds every other merge from the go on a release PR
+	// until it is merged or closed (MG-31).
+	ReleaseFreeze string `yaml:"release_freeze"`
 	// HeadOnlyChecks are check names that judge only the head commit, so only the next merge can turn them green; a
 	// base red on these alone holds no merge (MG-8).
 	HeadOnlyChecks []string `yaml:"head_only_checks,omitempty"`

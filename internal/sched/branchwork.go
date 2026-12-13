@@ -9,6 +9,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/mergecheck"
 	"github.com/polandy/fanin/internal/runtime"
 )
 
@@ -136,6 +137,15 @@ func (g GitBranchWork) Log(ctx context.Context, p config.Project, tree string) (
 	return l, nil
 }
 
+// Head names the branch tree has checked out; a detached HEAD or an unreadable worktree is an error (AW-60).
+func (g GitBranchWork) Head(ctx context.Context, tree string) (string, error) {
+	out, err := g.git(ctx, tree, "symbolic-ref", "--short", "HEAD")
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
+}
+
 // ContainsBase fetches the base and the branch in tree and reports whether origin's branch holds origin's base head.
 func (g GitBranchWork) ContainsBase(ctx context.Context, p config.Project, tree, branch string) (bool, error) {
 	if _, err := g.git(ctx, tree, "fetch", "origin", p.Base, branch); err != nil {
@@ -159,4 +169,30 @@ func (g GitBranchWork) Tracked(ctx context.Context, tree, path string) (bool, er
 		return false, err
 	}
 	return strings.TrimSpace(out) != "", nil
+}
+
+// MergeInspector reports what the last merge commit of a branch dropped or left conflicted; an optional part of a
+// BranchWork.
+type MergeInspector interface {
+	// MergeFacts is "" when the branch has no merge past the base or its last merge is clean, else the findings.
+	MergeFacts(ctx context.Context, p config.Project, tree string) (string, error)
+}
+
+// MergeFacts runs the merge check on the newest merge commit of HEAD past origin's base, which names the branch
+// file a merge dropped and the markers it kept.
+func (g GitBranchWork) MergeFacts(ctx context.Context, p config.Project, tree string) (string, error) {
+	out, err := g.git(ctx, tree, "rev-list", "--merges", "--max-count=1", "origin/"+p.Base+"..HEAD", "--")
+	if err != nil {
+		return "", err
+	}
+	rev := strings.TrimSpace(out)
+	if rev == "" {
+		return "", nil
+	}
+	err = mergecheck.CheckRev(ctx, g.Runner, tree, mergecheck.All, rev)
+	if errors.Is(err, mergecheck.ErrBadMerge) {
+		return fmt.Sprintf("merge commit %s: %s", rev[:min(shortSHA, len(rev))], strings.TrimPrefix(err.Error(),
+			mergecheck.ErrBadMerge.Error()+": ")), nil
+	}
+	return "", err
 }

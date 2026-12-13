@@ -242,8 +242,18 @@ func TestRestartFacts(t *testing.T) {
 		if err != nil {
 			t.Fatalf("open before the migration: %v", err)
 		}
+		// CreateRun reads the current column lists; the old schema takes these later columns and drops them again.
+		for _, ddl := range []string{`ALTER TABLE runs ADD COLUMN effort TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE tasks ADD COLUMN intake_warnings TEXT NOT NULL DEFAULT '[]'`} {
+			if _, err := old.db.ExecContext(ctx, ddl); err != nil {
+				t.Fatal(err)
+			}
+		}
 		createTasks(t, old, holderA, holderB)
 		createFactRuns(t, old, holderA)
+		if _, err := old.db.ExecContext(ctx, `ALTER TABLE runs DROP COLUMN effort`); err != nil {
+			t.Fatal(err)
+		}
 		for _, ev := range restartFactEvents(holderA) {
 			attrs, err := ev.Attrs.Encode(ev.Type)
 			if err != nil {
@@ -254,6 +264,9 @@ func TestRestartFacts(t *testing.T) {
 				string(ev.RunID), toDB(ev.At), ev.Detail, attrs); err != nil {
 				t.Fatal(err)
 			}
+		}
+		if _, err := old.db.ExecContext(ctx, `ALTER TABLE tasks DROP COLUMN intake_warnings`); err != nil {
+			t.Fatal(err)
 		}
 		if err := old.Close(); err != nil {
 			t.Fatal(err)

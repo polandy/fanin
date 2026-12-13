@@ -35,13 +35,31 @@ func runAnswer(ctx context.Context, g Globals, out cli.Output, args []string) er
 	fs.StringVar(&req.QuestionID, "question", "", "id of the question the answer is for")
 	fs.StringVar(&req.Text, "text", "", "text to type into the dialog's free-text option")
 	fs.Int64Var(&req.Revision, "revision", 0, "task revision the question was read at")
-	if err := fs.Parse(args[1:]); err != nil {
-		return cli.Usagef("%v; %s", err, answerUsage)
+	// Flags are accepted in any position: parse, take the leading positionals, parse the rest.
+	var words []string
+	rest := args[1:]
+	for {
+		if err := fs.Parse(rest); err != nil {
+			return cli.Usagef("%v; %s", err, answerUsage)
+		}
+		rest = fs.Args()
+		if len(rest) == 0 {
+			break
+		}
+		n := 0
+		for n < len(rest) && !strings.HasPrefix(rest[n], "-") {
+			n++
+		}
+		if n == 0 { // only after a "--" terminator or a lone "-"
+			return cli.Usagef("unexpected %q after the answer; %s", rest[0], answerUsage)
+		}
+		words = append(words, rest[:n]...)
+		rest = rest[n:]
 	}
-	if fs.NArg() == 0 && req.Text == "" {
+	if len(words) == 0 && req.Text == "" {
 		return cli.Usagef(answerUsage)
 	}
-	req.Answer = strings.Join(fs.Args(), " ")
+	req.Answer = strings.Join(words, " ")
 	c, err := daemonClient(g, "answer")
 	if err != nil {
 		return err

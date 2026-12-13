@@ -75,6 +75,8 @@ var (
 	ErrStaleAnswer = errors.New("owner: stale answer")
 	// ErrBadFixTask is a ci hold whose fix task is not an unfinished task of the project.
 	ErrBadFixTask = errors.New("owner: bad ci fix task")
+	// ErrBadReleasePR is a release hold without a PR number above 0, or on a PR another release hold waits for.
+	ErrBadReleasePR = errors.New("owner: bad release PR")
 )
 
 // Ref binds an answer to the question and task revision the owner read; empty fields are not checked (OA-9).

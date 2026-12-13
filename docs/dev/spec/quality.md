@@ -26,7 +26,8 @@ finding as JSON) in the transaction of `review_posted` and `/metrics` counts the
 ## Ratchet
 
 `quality/baseline.json` holds one number per check: lint findings per rule, `//nolint` comments, skipped tests
-(`t.Skip*`), and the entries in `scripts/file-size-exceptions.txt` and `scripts/scenario-exceptions.txt`.
+(`t.Skip*`), and the entries in `scripts/file-size-exceptions.txt`, `scripts/scenario-exceptions.txt` and
+`scripts/scenario-open.txt` (`scenario_open`, QL-23).
 `make check-ratchet` (part of `make ci`) measures them with `scripts/ratchet-measure.sh` and
 `scripts/check-ratchet.sh` fails when a number is worse than the baseline, and also when it is better: the same PR
 must lower the baseline, so a gain cannot slip back. Regenerate with `scripts/ratchet-measure.sh > quality/baseline.json`.
@@ -74,7 +75,8 @@ go test ./internal/sched -run 'TestRandomOrder$' -sched.seed=N -sched.steps=M
 ```
 
 `-sched.steps` defaults to that size; cut it down to the failing step to shorten the trace. `FuzzSchedOrder` feeds the
-seed through the same driver, with the 32 seeds as corpus: `go test ./internal/sched -run '^$' -fuzz FuzzSchedOrder`.
+seed through the same driver, with the 32 seeds as corpus (the first 4 in the coverage pass, where `TestRandomOrder`
+runs all 32): `go test ./internal/sched -run '^$' -fuzz FuzzSchedOrder`.
 A seed whose violation needs more than a small fix goes into `knownFailing` with a one-line reason; the test fails
 once that seed passes, so the entry is removed with the fix. The same seed always gives the same trace (RP-10): the
 driver settles until the loop and its background goroutines are done, and timers due at the same instant fire in a
@@ -84,8 +86,10 @@ fixed order.
 (SCENARIOS RP-12): once per write index n with `storetest.CrashAt(n)` (write n and all later ones fail; the harness
 stops the scheduler, reopens the DB file and starts a fresh one) and once with `storetest.FailAt(n, err)` (write n
 alone fails). After the restart it checks the invariants plus at most one merge call per PR head, one hook run per
-merge and one green verdict per head. `make ci` runs 4 seeds of 40 steps with every index in its plain pass; the
-`-race` passes run 1 seed of 12 steps and every 4th index. `-sched.crash=all` replays every seed. A failure prints
+merge and one green verdict per head. `make ci` runs 4 seeds of 40 steps with every index in `make test-crash`
+(in `ci-test`, without `-race` or cover): `-sched.part=k/4` replays the indexes i with (i-1)%4 == k, one part per
+`go test`. The coverage pass replays part 0 of the same seeds and covers the same statements; the `-race` passes
+run 1 seed of 12 steps and part 0. `-sched.crash=all` replays every seed. A failure prints
 the replay command; replay one index with
 
 ```sh

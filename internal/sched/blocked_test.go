@@ -566,3 +566,56 @@ func TestOpenNamingTaskStates(t *testing.T) {
 		})
 	}
 }
+
+func TestBlockedEnvBrokenRepeated(t *testing.T) {
+	envBroken := model.Result{Kind: model.ResultBlocked, Reason: model.ReasonEnvBroken, Text: "eslint: command not found"}
+	t.Run("BR-14_a_second_env_broken_on_the_same_cause_asks_a_distinct_explained_question", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, envBroken)
+		r.until(r.taskIn("a1", model.TaskPaused))
+		first := r.lastDetail("a1")
+		if strings.Contains(first, RepeatedEnvDetail) {
+			t.Fatalf("first detail = %q, want the plain env_broken pause", first)
+		}
+		r.resumeTask("a1")
+		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
+		run2 := r.run(RunID("a1", 2))
+		again := envBroken
+		again.Text = "  ESLint: Command not found "
+		r.report(run2, again)
+		r.until(r.taskIn("a1", model.TaskPaused))
+		want := PausedDetail + run2.Worker.Agent + ": " + RepeatedEnvDetail + strings.TrimSpace(again.Text)
+		if got := r.lastDetail("a1"); got != want {
+			t.Errorf("task detail = %q, want %q", got, want)
+		}
+		q := r.stuckQuestion("a1")
+		if !strings.Contains(q.Question, RepeatedEnvDetail) || !strings.Contains(q.Question, "ESLint") {
+			t.Errorf("question = %q, want the repeated-cause explanation and the cause", q.Question)
+		}
+		if got := labels(q); !slices.Equal(got, []string{owner.StuckResume, owner.StuckCancel}) {
+			t.Errorf("options = %q, want resume and cancel", got)
+		}
+	})
+	t.Run("BR-14_a_second_env_broken_on_another_cause_pauses_plainly", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, envBroken)
+		r.until(r.taskIn("a1", model.TaskPaused))
+		r.resumeTask("a1")
+		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
+		run2 := r.run(RunID("a1", 2))
+		other := envBroken
+		other.Text = "go is missing"
+		r.report(run2, other)
+		r.until(r.taskIn("a1", model.TaskPaused))
+		want := PausedDetail + run2.Worker.Agent + ": " + string(model.ReasonEnvBroken) + ": go is missing"
+		if got := r.lastDetail("a1"); got != want {
+			t.Errorf("task detail = %q, want %q", got, want)
+		}
+	})
+}

@@ -70,6 +70,12 @@ const (
 	MergePolicyGo   = "go"
 )
 
+// merge.release_freeze values: auto opens a release hold on the owner's go for a release PR (SCENARIOS MG-31).
+const (
+	ReleaseFreezeOff  = "off"
+	ReleaseFreezeAuto = "auto"
+)
+
 // review_kind values: who reviews an opencode PR, the headless Claude review or the sandbox (SCENARIOS OC-11).
 const (
 	ReviewKindClaude   = "claude"
@@ -188,15 +194,6 @@ type Host struct {
 	Observe bool   `yaml:"observe,omitempty"`
 }
 
-// WorkerKind is one way to run a worker; a kind without Models takes no model.
-type WorkerKind struct {
-	Runtime      string   `yaml:"runtime"`
-	Models       []string `yaml:"models,omitempty"`
-	DefaultModel string   `yaml:"default_model,omitempty"`
-	// OptInModels are models of Models that only an explicit owner model may select (MC-7).
-	OptInModels []string `yaml:"opt_in_models,omitempty"`
-}
-
 // Picker is the worker kind and model of the picker run.
 type Picker struct {
 	Kind  string `yaml:"kind"`
@@ -205,29 +202,33 @@ type Picker struct {
 
 // Project is one project file with the daemon and schema defaults applied.
 type Project struct {
-	Name          string `yaml:"-"`
-	Path          string `yaml:"path"`
-	Host          string `yaml:"host"`
-	Forge         string `yaml:"forge"`
-	Base          string `yaml:"base"`
-	Fallback      string `yaml:"fallback,omitempty"`
-	WorkerKind    string `yaml:"worker_kind"`
-	WorkerRuntime string `yaml:"worker_runtime"`
-	Model         string `yaml:"model,omitempty"`
-	ReviewSkill   string `yaml:"review_skill"`
-	ReviewModel   string `yaml:"review_model"`
-	ReviewKind    string `yaml:"review_kind"`
+	Name     string `yaml:"-"`
+	Path     string `yaml:"path"`
+	Host     string `yaml:"host"`
+	Forge    string `yaml:"forge"`
+	Base     string `yaml:"base"`
+	Fallback string `yaml:"fallback,omitempty"`
+	// QuotaFallback are the kinds and models a run may move to when its own runway is too short, in order (QD-6).
+	QuotaFallback []QuotaCandidate `yaml:"quota_fallback,omitempty"`
+	WorkerKind    string           `yaml:"worker_kind"`
+	WorkerRuntime string           `yaml:"worker_runtime"`
+	Model         string           `yaml:"model,omitempty"`
+	ReviewSkill   string           `yaml:"review_skill"`
+	ReviewModel   string           `yaml:"review_model"`
+	ReviewKind    string           `yaml:"review_kind"`
 	// Arbiter is how far a stuck review's arbiter reaches, recommend or decide; ArbiterModel is its model (OC-31).
 	Arbiter       string   `yaml:"arbiter"`
 	ArbiterModel  string   `yaml:"arbiter_model"`
 	ReviewTimeout Duration `yaml:"review_timeout"`
 	MaxParallel   int      `yaml:"max_parallel"`
-	// MaxActivePRs and MaxParkedPRs limit the unmerged PRs that run or wait on a trigger (CH-8); FixLaneSlots caps its fix lane (CH-19).
+	// MaxActivePRs and MaxParkedPRs limit the unmerged PRs that run or wait on a trigger (CH-8); FixLaneSlots caps its fix lane (CH-19); FixLintLines caps the lint findings of a fix nudge (GH-71).
 	MaxActivePRs  int      `yaml:"max_active_prs"`
 	MaxParkedPRs  int      `yaml:"max_parked_prs"`
 	FixLaneSlots  int      `yaml:"fix_lane_slots"`
+	FixLintLines  int      `yaml:"fix_lint_lines"`
 	Budgets       Budgets  `yaml:"budgets"`
 	Merge         Merge    `yaml:"merge"`
+	Intake        Intake   `yaml:"intake"` // thin-task checks of owner intake (SCENARIOS IN-14, IN-15)
 	StallAfter    Duration `yaml:"stall_after"`
 	WorkerTimeout Duration `yaml:"worker_timeout"`
 	WorkerMaxWall Duration `yaml:"worker_max_wall"`
@@ -292,9 +293,9 @@ type Project struct {
 	CommitTrailers []string `yaml:"commit_trailers,omitempty"`
 	// ReviewChecks is the extra evidence the review of each head gets (SCENARIOS OC-10).
 	ReviewChecks []ReviewCheck `yaml:"review_checks,omitempty"`
-	// ClashSeries are the numbered series (regexes with one capture group for the number) whose sequence number two
-	// open PRs may not both add; none means the defaults adr/NNNN- and migrations/NNNN_ (SCENARIOS CH-31, MG-30).
-	ClashSeries []string `yaml:"clash_series,omitempty"`
+	// ClashSeries are numbered series; ClashGapless those whose later PR waits, not a gap number (CH-31, CH-45).
+	ClashSeries  []string `yaml:"clash_series,omitempty"`
+	ClashGapless []string `yaml:"clash_gapless,omitempty"`
 	// ReviewSkipPaths are the low-risk path patterns whose PRs get no review run (SCENARIOS OC-17).
 	ReviewSkipPaths []string `yaml:"review_skip_paths,omitempty"`
 	// Permissions is what fanind approves of a worker's permission prompts (SCENARIOS PM-1).

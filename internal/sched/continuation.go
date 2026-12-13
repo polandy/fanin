@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/digest"
@@ -35,6 +37,7 @@ func (s *Scheduler) continuation(ctx context.Context, p config.Project, task mod
 		return continued{}, fmt.Errorf("sched: read the events of %s: %w", task.ID, err)
 	}
 	reason, ship := ResumedReason, false
+	note := clashNoteOf(evs)
 	for _, ev := range evs {
 		if ev.Type == model.EventTaskResumed || ev.Type == model.EventAutoResumed {
 			reason = cmp.Or(ev.Detail, ResumedReason)
@@ -49,9 +52,22 @@ func (s *Scheduler) continuation(ctx context.Context, p config.Project, task mod
 	if ship {
 		ho.Open = append(ho.Open, fmt.Sprintf(shipNote, p.Base))
 	}
+	if note != "" {
+		ho.Open = append(ho.Open, note)
+	}
 	if pr := reportedPROf(task, last); pr != 0 && resumedOwnFailure(evs) {
 		ho.Failures = s.ciDigest(ctx, p, last, pr).Render(digest.MaxBytes)
 	}
 	s.logFor(p.Name, task.ID, last.ID).InfoContext(ctx, "sched: continuing the last run", "reason", reason)
 	return continued{ok: true, last: last, handover: ho}, nil
+}
+
+// clashNoteOf is the note of the latest clash recorded for a task, empty when it has none.
+func clashNoteOf(evs []model.Event) string {
+	for _, ev := range slices.Backward(evs) {
+		if ev.Type == model.EventClashDetected && !strings.HasPrefix(ev.Detail, ClashResumedDetail) {
+			return ev.Attrs[model.AttrNote]
+		}
+	}
+	return ""
 }

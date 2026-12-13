@@ -7,6 +7,8 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
+const testRedHint = "#42 RED"
+
 func TestNudges(t *testing.T) {
 	t.Run("AW-10_AW-11_every_nudge_renders_and_names_the_report_tool", func(t *testing.T) {
 		for _, n := range Nudges {
@@ -41,11 +43,22 @@ func TestNudges(t *testing.T) {
 	t.Run("GH-9_the_fix_nudge_carries_the_failed_step_log_in_a_fence_the_log_cannot_close", func(t *testing.T) {
 		log := "--- FAIL: TestX\n```\nboom"
 		out := mustRender(t, NudgeFix, Vars{Hint: "#42 RED: failed: ci FAILURE", Log: log})
-		if !strings.Contains(out, "````\n"+log+"\n````") || !strings.Contains(out, "#42 RED") {
+		if !strings.Contains(out, "````\n"+log+"\n````") || !strings.Contains(out, testRedHint) {
 			t.Errorf("fix nudge = %q, want the reasons and the log in a four-backtick fence", out)
 		}
-		if out := mustRender(t, NudgeFix, Vars{Hint: "#42 RED"}); strings.Contains(out, "```") {
+		if out := mustRender(t, NudgeFix, Vars{Hint: testRedHint}); strings.Contains(out, "```") {
 			t.Errorf("fix nudge without a log = %q, want no fence", out)
+		}
+	})
+
+	t.Run("GH-71_the_fix_nudge_carries_the_lint_findings_and_the_instruction", func(t *testing.T) {
+		lint := "a.go:3:1: use X instead (r1)"
+		out := mustRender(t, NudgeFix, Vars{Hint: testRedHint, Lint: lint})
+		if !strings.Contains(out, "```\n"+lint+"\n```") || !strings.Contains(out, LintInstruction) {
+			t.Errorf("fix nudge = %q, want the findings in a fence and %q", out, LintInstruction)
+		}
+		if out := mustRender(t, NudgeFix, Vars{Hint: testRedHint}); strings.Contains(out, LintInstruction) {
+			t.Errorf("fix nudge without findings = %q, want no instruction", out)
 		}
 	})
 
@@ -60,6 +73,16 @@ func TestNudges(t *testing.T) {
 }
 
 func TestHandover(t *testing.T) {
+	t.Run("AW-59_the_last_merge_findings_get_their_own_section_and_an_empty_one_none", func(t *testing.T) {
+		with := Handover{FromRun: 1, Merge: "merge commit abc1234: drops internal/x.go"}.Markdown()
+		if !strings.Contains(with, "### Last merge commit\n\n```text\nmerge commit abc1234: drops internal/x.go\n```\n\n### Review findings") {
+			t.Errorf("handover = %q, want the merge section before the review findings", with)
+		}
+		if without := (Handover{FromRun: 1}).Markdown(); strings.Contains(without, "Last merge commit") {
+			t.Errorf("handover = %q, want no merge section", without)
+		}
+	})
+
 	t.Run("C-BUDGET_AW-35_full_handover_in_the_fixed_format", func(t *testing.T) {
 		h := Handover{FromRun: 2, Reason: "token budget spent: 3000000 of 3000000 billable-weighted tokens", State: "tests green",
 			Open: []string{"PR #7 is open; carry it on instead of opening a new one."}, Branch: "feat/parser",

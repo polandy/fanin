@@ -67,7 +67,7 @@ func (s *Scheduler) finishPR(ctx context.Context, p config.Project, ev model.Eve
 	res := *run.Result
 	switch res.Kind {
 	case model.ResultDonePR:
-		return s.checkHead(ctx, p, run, res.PR)
+		return s.clashHold(ctx, p, task, run, res.PR, func(cur model.Run) error { return s.checkHead(ctx, p, cur, res.PR) })
 	case model.ResultCommitted:
 		return s.committed(ctx, p, task, run, res)
 	case model.ResultIssue:
@@ -80,11 +80,24 @@ func (s *Scheduler) finishPR(ctx context.Context, p config.Project, ev model.Eve
 	case model.ResultBlocked:
 		return s.blocked(ctx, p, task, run, res)
 	case model.ResultPushed:
-		if ok, err := s.pushedNudge(ctx, p, task, run, res); err != nil || ok {
-			return err
+		if s.opensBranch(p) {
+			return s.openPushed(ctx, p, task, run, res)
 		}
+		if task.PR > 0 {
+			return s.clashHold(ctx, p, task, run, task.PR, func(cur model.Run) error { return s.pushedReport(ctx, p, task, cur) })
+		}
+		return s.pushedReport(ctx, p, task, run)
 	}
 	return s.blockAnalysis(ctx, p, run, fmt.Sprintf("reported %s without a PR; a PR task ends with %s", res.Kind,
+		model.ResultDonePR))
+}
+
+// pushedReport nudges a pushed report, else blocks it: a PR task ends with a PR.
+func (s *Scheduler) pushedReport(ctx context.Context, p config.Project, task model.Task, run model.Run) error {
+	if ok, err := s.pushedNudge(ctx, p, task, run, *run.Result); err != nil || ok {
+		return err
+	}
+	return s.blockAnalysis(ctx, p, run, fmt.Sprintf("reported %s without a PR; a PR task ends with %s", run.Result.Kind,
 		model.ResultDonePR))
 }
 
@@ -126,11 +139,14 @@ func (s *Scheduler) headRead(ctx context.Context, p config.Project, run model.Ru
 	if err != nil || task.State != model.TaskRunning {
 		return err
 	}
-	why, err := s.headClaim(ctx, p, run, task, pr, head.HeadBranch)
-	if err != nil || why != "" {
-		if err != nil {
-			return err
-		}
+	why, foreign, err := s.headClaim(ctx, p, run, task, pr, head.HeadBranch)
+	if err != nil {
+		return err
+	}
+	if foreign {
+		return s.askForeignHead(ctx, p, run, pr, head.HeadBranch, why)
+	}
+	if why != "" {
 		return s.blockAnalysis(ctx, p, run, why)
 	}
 	if err := s.adoptHead(ctx, p, run, task, head.HeadBranch); err != nil {
@@ -141,43 +157,6 @@ func (s *Scheduler) headRead(ctx context.Context, p config.Project, run model.Ru
 		return s.hygieneHead(ctx, p, run, task, pr, head)
 	}
 	return s.scopeOrGate(ctx, p, run, task, pr, head)
-}
-
-// headClaim names why the PR may not be gated for run, or "" when its head may be adopted as the run's branch. A task that
-// continues a branch or PR accepts only that one (SCENARIOS GH-15).
-func (s *Scheduler) headClaim(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
-	head string) (string, error) {
-	ref := "#" + strconv.Itoa(pr)
-	switch {
-	case head == "" || head == p.Base:
-		return fmt.Sprintf("%s heads the base branch %s; push a feature branch and open the PR from it", ref, p.Base),
-			nil
-	case task.PR != 0 && task.PR != pr:
-		return fmt.Sprintf("%s is not the task's PR #%d", ref, task.PR), nil
-	case task.Branch != "" && task.Branch != head:
-		return fmt.Sprintf("%s heads %s, not the task's branch %s", ref, head, task.Branch), nil
-	}
-	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)
-	if err != nil {
-		return "", fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
-	}
-	for _, t := range tasks {
-		if t.ID == run.TaskID || t.State.Terminal() {
-			continue
-		}
-		runs, err := s.d.Store.Runs(ctx, t.ID)
-		if err != nil {
-			return "", fmt.Errorf("sched: read the runs of %s: %w", t.ID, err)
-		}
-		if len(runs) == 0 {
-			continue
-		}
-		last := runs[len(runs)-1]
-		if last.Branch == head || (last.Result != nil && last.Result.Kind == model.ResultDonePR && last.Result.PR == pr) {
-			return fmt.Sprintf("%s is claimed by task %s", ref, t.ID), nil
-		}
-	}
-	return "", nil
 }
 
 // gatedPR applies a final gate answer res of a PR task: green merges or waits for the go, red nudges or stops. v is
@@ -250,14 +229,13 @@ func (s *Scheduler) redVerdict(ctx context.Context, p config.Project, run model.
 	if err != nil {
 		return err
 	}
-	v.State, v.Summary, v.At = model.VerdictRed, res.String(), s.d.Clock.Now()
-	detail, err := v.Detail()
+	v.State, v.Summary, v.At, v.Reason = model.VerdictRed, res.String(), s.d.Clock.Now(), reason
+	detail, attrs, err := v.Record()
 	if err != nil {
 		return fmt.Errorf("sched: %w", err)
 	}
-	cause := model.ClassifyRed(reason, v.Red, v.Cause+"\n"+v.Summary)
-	return s.recordVerdict(ctx, p, run, v, detail, model.Attrs{model.AttrVerdict: string(model.VerdictRed),
-		model.AttrReason: string(reason), model.AttrRedCause: string(cause)})
+	attrs[model.AttrRedCause] = string(model.ClassifyRed(reason, v.Red, v.Cause+"\n"+v.Summary))
+	return s.recordVerdict(ctx, p, run, v, detail, attrs)
 }
 
 // redPR sends the worker back with a fix, conflict or review nudge while its budget lasts; a closed PR or a gate
@@ -332,12 +310,16 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 	if waits, err := s.awaitSlot(ctx, p, run); waits || err != nil {
 		return err
 	}
+	if handled, err := s.triageRed(ctx, p, cur, pr, res, why); handled || err != nil {
+		return err
+	}
 	if handled, err := s.breakOrDiagnose(ctx, p, cur, pr, res, why); handled || err != nil {
 		return err
 	}
 	b := cur.Budget
 	b.FixRounds++
-	if reason, why := spent(b, p.Budgets); reason != "" {
+	reason, rollWhy := spentOrRaised(b, p.Budgets)
+	if reason != "" {
 		s.d.Stats.NudgeAvoided()
 		err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 			return tx.SetRunCounts(ctx, cur.ID, b)
@@ -345,27 +327,31 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 		if err != nil {
 			return fmt.Errorf("sched: count the fix round of %s: %w", cur.ID, err)
 		}
-		return s.handOver(ctx, p, cur, reason, why, model.TaskPaused)
+		return s.handOver(ctx, p, cur, reason, rollWhy, model.TaskPaused)
 	}
 	var logTail logReader
 	if (name == prompt.NudgeFix || slices.Contains(res.Also, gate.CauseCI)) && s.d.FailLog != nil {
-		logTail = func(ctx context.Context) string { return s.failLog(ctx, p, run, pr) }
+		logTail = func(ctx context.Context) failText { return s.failLog(ctx, p, run, pr) }
 	}
 	v := prompt.Vars{Hint: why, Review: s.alsoReview(ctx, p, run, pr, res)}
 	if name == prompt.NudgeFix {
 		v.Lessons = s.lessons(ctx, p)
 	}
-	return s.nudgeRed(ctx, p, cur, name, v, logTail, func(b *model.Budget) { b.FixRounds++ })
+	opts, err := s.effortOpts(ctx, p, cur)
+	if err != nil {
+		return err
+	}
+	return s.nudgeRed(ctx, p, cur, name, v, logTail, func(b *model.Budget) { b.FixRounds++ }, opts...)
 }
 
 // nudgeRed sends the run back to work and nudges it with the gate's reasons in v.Hint.
 func (s *Scheduler) nudgeRed(ctx context.Context, p config.Project, run model.Run, name prompt.Name, v prompt.Vars,
-	failLog logReader, count func(*model.Budget)) error {
+	failLog logReader, count func(*model.Budget), opts ...nudgeOpt) error {
 	if err := s.backToWork(ctx, p, run, v.Hint); err != nil {
 		return err
 	}
 	run.State = model.RunWorking
-	return s.nudgeWith(ctx, p, run, name, v, failLog, count)
+	return s.nudgeWith(ctx, p, run, name, v, failLog, count, opts...)
 }
 
 // backToWork moves the run to working and its task to running (when it is not) with the loop state and arms the stall and timeout

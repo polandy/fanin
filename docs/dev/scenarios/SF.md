@@ -285,3 +285,17 @@
   both over the parents whose head did not change. A parent merged outside fanin or without a green verdict has no
   window; a multi-parent child has a row per parent; an unreadable event row is an error, never a zero.
 - Source: —. Test: `internal/model/stats_afterwindow_test.go`, `internal/store/afterwindow_test.go`, `internal/api/stats_afterwindow_test.go`, `cmd/fanin/cmd_stats_afterwindows_test.go`. Mark: CHANGES (metrics M12).
+
+**SF-43**
+- `Store.StatsData` keeps the base rows it read, from the earliest window start asked for onward with no upper
+  bound, tagged with the store's committed-write count. A read whose window starts at or after the kept start and
+  that no committed write precedes is cut from the kept rows and equals the uncached read; a committed write, an
+  earlier start or a failed read makes the next read go to the tables again. The arbiter rows are read through the
+  events type index, never by scanning the event log.
+- Source: —. Test: `internal/store/statscache_test.go`. Mark: CHANGES (metrics M07).
+
+**SF-44**
+- `GET /api/v1/stats/view` answers in one read what the full Stats view shows: the summary, the health and the
+  breakdowns of the view, each equal to its own route's answer, from one store read over the widest window they
+  need. An unreadable store is a 500, never a partial view. The single routes stay for the drill-downs and the CLI.
+- Source: —. Test: `internal/api/stats_query_route_test.go`. Mark: CHANGES (metrics M07).

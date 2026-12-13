@@ -122,9 +122,13 @@ function snapshotOf(over = {}) {
   return withStages({
     version: 'test', last_seq: 1, projects, tasks: [], runs: [], locks: [], hosts: [], holds: [], questions: [], merged_today: [],
     project_info: projects.map((name) => ({ name, max_parallel: 1, paused: false, color: 'blue' })),
-    board: projects.map(emptyBoard), ...over,
+    board: projects.map(emptyBoard), stream: { ...STREAM, heartbeat_ms: 0 }, ...over,
   });
 }
+
+// STREAM is the snapshot's stream section as fanind names it (internal/api checks the file); the stub sends no
+// heartbeat, so snapshotOf turns the watchdog off unless a test sets heartbeat_ms.
+const STREAM = require('./stream-types.json');
 
 // largeSnapshot is the large render fixture (internal/api/testdata/render/large.json) as a snapshot; a task with an
 // after waits on its predecessor, the way the daemon words it.
@@ -151,6 +155,9 @@ const question = (id, taskId, extra = {}) => ({
 // defaults to an empty range, and statsReads records each request as {route, params}.
 // whoami is the /whoami answer (or a function giving it). While state.signedIn is false every read and command
 // answers 401; /auth/login signs in (unless state.loginSignsIn is false) and redirects to its return parameter, which logins records, and /auth/logout signs out.
+// emptyQueue is a GET /api/v1/queue answer with no project (internal/api/wire QueueView).
+const emptyQueue = () => ({ projects: [] });
+
 const emptyStats = (route, params) => ({
   breakdown: () => statsBreakdown({}, params.range, params.metric, params.by),
   tasks: () => statsTasks(params.metric, [], params.range),
@@ -160,12 +167,33 @@ const emptyStats = (route, params) => ({
 
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
-async function startDaemon({ snapshot = snapshotOf, command = null, whoami = null, stats = emptyStats } = {}) {
+// STATS_VIEW_BREAKDOWNS are the splits GET /api/v1/stats/view answers (internal/api statsViewBreakdowns), in order.
+const STATS_VIEW_BREAKDOWNS = [['slot_utilisation', 'host'], ['tokens', 'model'], ['ci_red_ratio', 'project'],
+  ['arbiter_rulings', 'project'], ['arbiter_answered', 'project'], ['arbiter_agreed', 'project'],
+  ['arbiter_agreement', 'project'], ['merged', 'project']];
+
+// statsView answers a /stats/view read from the stub's own summary, health and breakdown answers; the first part
+// that is not a 200 is the answer.
+async function statsView(stats, params) {
+  const parts = await Promise.all([stats('summary', params), stats('health', params),
+    ...STATS_VIEW_BREAKDOWNS.map(([metric, by]) => stats('breakdown', { metric, by, ...params }))]);
+  const failed = parts.find((a) => a && a.status !== undefined && a.body !== undefined && a.status !== 200);
+  if (failed) return failed;
+  const [summary, health, ...breakdowns] = parts.map((a) => (a && a.status !== undefined && a.body !== undefined ? a.body : a));
+  return { summary, health, breakdowns };
+}
+
+async function startDaemon({ snapshot = snapshotOf, command = null, whoami = null, stats = emptyStats, queue = emptyQueue } = {}) {
   const posts = [];
+  const queueReads = [];
   const statsReads = [];
   const logins = [];
-  const state = { snapshot, command, whoami, stats, whoamiCalls: 0, details: {}, events: {}, evidence: {}, verify: { tasks: {}, projects: {}, history: {} }, taskReads: [], snapshotReads: [], streamReqs: [], snapshotStatus: 200, eventsStatus: 200, signedIn: true, loginSignsIn: true, logouts: 0 };
+  const state = { snapshot, command, whoami, stats, queue, whoamiCalls: 0, details: {}, events: {}, evidence: {}, verify: { tasks: {}, projects: {}, history: {} }, taskReads: [], snapshotReads: [], streamReqs: [], liveStatus: 200, liveOpens: 0, liveCloses: 0, snapshotStatus: 200, eventsStatus: 200, signedIn: true, loginSignsIn: true, logouts: 0 };
   const streams = new Set();
+  const liveViews = new Set();
+  // liveWaits are the liveUntil conditions not met yet; each open or close of a live view checks them.
+  let liveWaits = [];
+  const liveChanged = () => { liveWaits = liveWaits.filter((w) => !(w.cond() && (w.resolve(), true))); };
   const sockets = new Set();
   const json = (res, status, v) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(v)); };
   const unauthorized = apiError('unauthorized', 'this endpoint needs the owner; sign in at /auth/login');
@@ -212,6 +240,15 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
       if (!rest) json(res, 200, list || { task_id: decodeURIComponent(id), current_head: '', runs: [] });
       else if (rest.endsWith('.png')) { res.writeHead(200, { 'Content-Type': 'image/png' }); res.end(PIXEL); }
       else { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end((state.evidence.texts || {})[decodeURIComponent(rest.split('/').slice(1).join('/'))] || ''); }
+    } else if (req.method === 'GET' && /^\/api\/v1\/tasks\/[^/]+\/live$/.test(req.url.split('?')[0])) {
+      // the live view: state.liveStatus 200 opens a stream that liveSend writes to; any other status is refused.
+      state.liveOpens++;
+      if (state.liveStatus !== 200) { liveChanged(); json(res, state.liveStatus, apiError(state.liveStatus === 503 ? 'busy' : 'conflict', 'live view refused')); return; }
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.write(': open\n\n');
+      liveViews.add(res);
+      liveChanged();
+      res.on('close', () => { if (liveViews.delete(res)) state.liveCloses++; liveChanged(); });
     } else if (req.method === 'GET' && req.url.startsWith('/api/v1/tasks/')) {
       const id = decodeURIComponent(req.url.slice('/api/v1/tasks/'.length).split('?')[0]);
       state.taskReads.push(id);
@@ -224,10 +261,16 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
       const u = new URL(req.url, 'http://x');
       const entry = { route: u.pathname.slice('/api/v1/stats/'.length), params: Object.fromEntries(u.searchParams) };
       statsReads.push(entry);
-      Promise.resolve(state.stats(entry.route, entry.params)).then((a) => {
+      const answer = entry.route === 'view' ? statsView(state.stats, entry.params) : state.stats(entry.route, entry.params);
+      Promise.resolve(answer).then((a) => {
         if (a && a.status !== undefined && a.body !== undefined) json(res, a.status, a.body);
         else json(res, 200, a);
       });
+    } else if (req.method === 'GET' && req.url.split('?')[0] === '/api/v1/queue') {
+      queueReads.push(req.url);
+      const a = state.queue();
+      if (a && a.status !== undefined && a.body !== undefined) json(res, a.status, a.body);
+      else json(res, 200, a);
     } else if (req.url === '/api/v1/whoami') {
       state.whoamiCalls++;
       const user = typeof state.whoami === 'function' ? state.whoami() : state.whoami;
@@ -271,7 +314,15 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
       res.write(`id: ${ev.seq}\nevent: ${ev.type}\ndata: ${JSON.stringify({ project: 'p', run_id: '', detail: '', at: new Date().toISOString(), ...ev })}\n\n`);
     }
   };
-  return { base: `http://127.0.0.1:${server.address().port}`, posts, logins, statsReads, state, close, dropStreams, push };
+  // beat sends a heartbeat to every open stream, as fanind does on an idle one.
+  const beat = () => { for (const res of streams) res.write(`event: ${STREAM.heartbeat_event}\ndata:\n\n`); };
+  // liveSend writes one frame to every open live view; liveEnd closes them from the server side.
+  const liveSend = (event, data) => { for (const res of liveViews) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); };
+  const liveEnd = () => { for (const res of liveViews) { liveViews.delete(res); res.end(); } };
+  const liveOpen = () => liveViews.size;
+  // liveUntil resolves once cond() holds, checked now and on every live view open or close.
+  const liveUntil = (cond) => new Promise((resolve) => { if (cond()) resolve(); else liveWaits.push({ cond, resolve }); });
+  return { base: `http://127.0.0.1:${server.address().port}`, posts, logins, statsReads, queueReads, state, close, dropStreams, push, beat, liveSend, liveEnd, liveOpen, liveUntil };
 }
 
 // openPage opens base + hash in a fresh context and waits for ready. The page's errors collect
@@ -332,6 +383,6 @@ const contrastOf = (page, sel) => page.locator(sel).first().evaluate((n) => {
 });
 
 module.exports = {
-  WEB, TYPES, T0, NEXT_ANSWER_PATH, EVENT_TYPES_PATH, CLIENT_HEADER, CLIENT_PARAM,
+  WEB, TYPES, T0, NEXT_ANSWER_PATH, STREAM, EVENT_TYPES_PATH, CLIENT_HEADER, CLIENT_PARAM,
   apiError, at, task, redGateTasks, statsSummary, statsBreakdown, statsTasks, statsHealth, emptyStats, question, emptyBoard, snapshotOf, largeSnapshot, startDaemon, openPage, withPage, openNeeds, reviewTo, fixtureBase, armNextAnswer, contrastOf,
 };

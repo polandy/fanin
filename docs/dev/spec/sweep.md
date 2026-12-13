@@ -1,7 +1,7 @@
 # Worktree and log sweep
 
 fanind has no sweep of its own. The resource reaper (`internal/sched`, [sched spec](sched.md#resource-reaper-sw-6-to-sw-11),
-SW-1 to SW-4, SW-6 to SW-11) removes what a finished task leaves behind, in the reconcile pass: the worktree and
+SW-1 to SW-4, SW-6 to SW-11, SW-17 to SW-19) removes what a finished task leaves behind, in the reconcile pass: the worktree and
 branch of a `done` or `canceled` task in the next pass, its run directories after 7 days. `internal/sweep` is the
 front end the owner reads it through.
 
@@ -21,6 +21,23 @@ Every removal of a worktree, review worktree or local branch is `worktree.Maker.
 A review removes its own worktree when it ends (`git worktree remove --force`) and releases the row; one a restart
 cut off is a registered leftover the first reaper pass removes (SW-15). A directory git does not list is deleted by
 `RemoveDetached` after the prune.
+
+## Directory check and `worktree_dir` sweep
+
+`Maker.Remove` and `RemoveDetached` end by checking the path is gone (SW-17): a directory git no longer lists, or one
+`git worktree remove` unregistered but could not delete, is deleted with `os.RemoveAll`; if that fails the error is
+`worktree.ErrLeftover` naming the path and the fix, never nil. `reapFailed` keeps the row and appends one
+`resource_kept` event for it. `fanin worktrees` also lists a leftover directory of `worktree_dir` with branch
+`(leftover)`.
+
+Every reaper pass then sweeps each project's `worktree_dir` (`sched.sweepTrees`, SW-18; nothing without
+`worktree_dir`). A directory named `<repo>-...` that no open task owns (`worktree.Owns` against each task's
+`worktree.Prefix`; done and canceled tasks are not open, failed ones are) goes through `Remove`, so a dirty worktree
+or one with unpushed commits stays and is reported once per distinct failure as `resource_kept`. A longer repo name of
+another project (`alpha-web-` against `alpha-`) is never swept as `alpha`'s.
+
+`scripts/ci-ui.sh` runs its Playwright container with `--user "$(id -u):$(id -g)"` and `HOME=/tmp`;
+`scripts/check-docker-user.sh` fails the CI mirror for any `docker run` mounting the checkout without `--user` (SW-19).
 
 ## `fanin sweep`
 

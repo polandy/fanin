@@ -151,6 +151,14 @@ func (c *Client) AddCIHold(ctx context.Context, project, fix, reason string) (wi
 	return ack, err
 }
 
+// AddReleaseHold calls POST /api/v1/projects/{p}/holds/release; the ack detail names the new hold (SCENARIOS MG-31).
+func (c *Client) AddReleaseHold(ctx context.Context, project string, pr int, reason string) (wire.Ack, error) {
+	var ack wire.Ack
+	err := c.Post(ctx, "/api/v1/projects/"+url.PathEscape(project)+"/holds/release",
+		wire.ReleaseHoldRequest{PR: pr, Reason: reason}, &ack)
+	return ack, err
+}
+
 // Pause calls POST /api/v1/projects/{p}/pause.
 func (c *Client) Pause(ctx context.Context, project string) (wire.Ack, error) {
 	return c.command(ctx, "/api/v1/projects/"+url.PathEscape(project)+"/pause")
@@ -236,6 +244,48 @@ func (c *Client) Tasks(ctx context.Context, project string) (wire.Tasks, error) 
 	var ts wire.Tasks
 	err := c.do(ctx, http.MethodGet, path, nil, &ts)
 	return ts, err
+}
+
+// TaskHistoryQuery selects one page of GET /api/v1/tasks?state=; a zero Limit asks for the server's default.
+type TaskHistoryQuery struct {
+	State, Project, Cursor string
+	Limit                  int
+}
+
+// TaskHistory calls GET /api/v1/tasks?state=: one page of ended tasks, newest first (SCENARIOS AC-13).
+func (c *Client) TaskHistory(ctx context.Context, q TaskHistoryQuery) (wire.Tasks, error) {
+	v := url.Values{"state": {q.State}}
+	if q.Project != "" {
+		v.Set("project", q.Project)
+	}
+	pageQuery(v, q.Limit, q.Cursor)
+	var ts wire.Tasks
+	err := c.do(ctx, http.MethodGet, "/api/v1/tasks?"+v.Encode(), nil, &ts)
+	return ts, err
+}
+
+// TaskEvents calls GET /api/v1/tasks/{id}/events as JSON: one page of the task's events, oldest first (SCENARIOS
+// AC-14); a zero limit asks for the server's default.
+func (c *Client) TaskEvents(ctx context.Context, task string, limit int, cursor string) (wire.TaskEvents, error) {
+	v := url.Values{}
+	pageQuery(v, limit, cursor)
+	path := "/api/v1/tasks/" + url.PathEscape(task) + "/events"
+	if len(v) > 0 {
+		path += "?" + v.Encode()
+	}
+	var p wire.TaskEvents
+	err := c.do(ctx, http.MethodGet, path, nil, &p)
+	return p, err
+}
+
+// pageQuery adds limit and cursor to v when set.
+func pageQuery(v url.Values, limit int, cursor string) {
+	if limit != 0 {
+		v.Set("limit", strconv.Itoa(limit))
+	}
+	if cursor != "" {
+		v.Set("cursor", cursor)
+	}
 }
 
 // VerifyInit calls POST /api/v1/projects/{p}/verify/init: the verify setup task of project, for app or, when it is

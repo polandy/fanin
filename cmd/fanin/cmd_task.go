@@ -16,12 +16,15 @@ import (
 	"github.com/polandy/fanin/internal/cli"
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // The task actions.
 const (
-	taskAdd      = "add"
-	taskList     = "list"
+	taskAdd  = "add"
+	taskList = "list"
+	// taskEvents pages through the events of one task, oldest first (SCENARIOS AC-17).
+	taskEvents   = "events"
 	taskImport   = "import"
 	taskCancel   = "cancel"
 	taskResume   = "resume"
@@ -42,15 +45,15 @@ func init() {
 	register(Command{
 		Name: "task",
 		Summary: "queue, list, cancel, supersede, resume, release and prioritize tasks: " +
-			"task add|list|import|edit|cancel|supersede|resume|release|priority|move|expedite|promote|drop|scope|milestone (--project, --task, --analyze or --plan, --reason)",
+			"task add|list|events|import|edit|cancel|supersede|resume|release|priority|move|expedite|promote|drop|scope|milestone (--project, --task, --analyze or --plan, --reason, --state, --limit)",
 		Run: runTask,
 	})
 }
 
 func runTask(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	if len(args) == 0 {
-		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s", taskAdd, taskList,
-			taskImport, taskEdit, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskMove, taskExpedite, taskPromote,
+		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s", taskAdd, taskList,
+			taskEvents, taskImport, taskEdit, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskMove, taskExpedite, taskPromote,
 			taskDrop, taskScope, taskMilestone)
 	}
 	switch args[0] {
@@ -58,6 +61,8 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 		return runTaskAdd(ctx, g, out, args[1:])
 	case taskList:
 		return runTaskList(ctx, g, out, args[1:])
+	case taskEvents:
+		return runTaskEvents(ctx, g, out, args[1:])
 	case taskImport:
 		return runTaskImport(ctx, g, out, args[1:])
 	case taskEdit:
@@ -276,6 +281,7 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 		return taskError("task add", err)
 	}
 	out.Println(t.ID)
+	printWarnings(out, t.ID, t.Warnings)
 	if t.DuplicateOf != "" {
 		out.Println(t.ID + ": " + model.FixMatch{Task: model.TaskID(t.DuplicateOf)}.DuplicateWaiting() +
 			"; --force enters the lane anyway")
@@ -283,10 +289,16 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 	return nil
 }
 
+// printWarnings prints each intake warning of task id; the task is queued anyway (SCENARIOS IN-14).
+func printWarnings(out cli.Output, id string, ws []wire.IntakeWarning) {
+	for _, w := range ws {
+		out.Errorf("%s: warning: %s (%s)", id, w.Message, w.Code)
+	}
+}
+
 // taskError maps a refused request to a usage error; the daemon queued nothing.
 func taskError(what string, err error) error {
-	var ce *client.Error
-	if errors.As(err, &ce) && ce.Status == http.StatusBadRequest {
+	if ce := (*client.Error)(nil); errors.As(err, &ce) && ce.Status == http.StatusBadRequest {
 		return cli.Usagef("%s: %s", what, ce.Message)
 	}
 	return fmt.Errorf("%s: %w", what, err)
@@ -294,54 +306,55 @@ func taskError(what string, err error) error {
 
 func runTaskList(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	fs, project := taskFlags(taskList)
+	state := fs.String("state", "", "list the history of this ended state, newest first: done, failed or canceled")
+	limit := fs.Int("limit", wire.ListPageSize, "tasks per page with --state")
 	if err := parseTaskFlags(fs, args); err != nil {
 		return err
 	}
 	if fs.NArg() != 0 {
-		return cli.Usagef("task list takes no arguments besides --project")
+		return cli.Usagef("task list takes no arguments besides --project, --state and --limit")
+	}
+	limitSet := false
+	fs.Visit(func(f *flag.Flag) { limitSet = limitSet || f.Name == "limit" })
+	if *state == "" && limitSet {
+		return cli.Usagef("task list: --limit pages the history; add --state done, failed or canceled")
+	}
+	if *state != "" && !store.Ended(model.TaskState(*state)) {
+		return cli.Usagef("task list: --state %q is no ended state; pass done, failed or canceled", *state)
+	}
+	if *limit < 1 {
+		return cli.Usagef("task list: --limit %d is no page size; pass 1 to %d", *limit, wire.ListPageMax)
 	}
 	c, err := daemonClient(g, "task list")
 	if err != nil {
 		return err
 	}
-	ts, err := c.Tasks(ctx, *project)
-	if err != nil {
-		return fmt.Errorf("task list: %w", err)
+	if *state == "" {
+		ts, err := c.Tasks(ctx, *project)
+		if err != nil {
+			return fmt.Errorf("task list: %w", err)
+		}
+		printTasks(out, ts.Tasks)
+		return nil
 	}
-	for _, t := range ts.Tasks {
-		line := fmt.Sprintf("%s\t%s\t%s\t%s", t.ID, t.Project, t.State, t.Title)
-		if len(t.After) > 0 {
-			line += "\tafter " + strings.Join(t.After, ",")
-		}
-		if t.AfterError != "" {
-			line += "\tafter unresolved: " + t.AfterError
-		}
-		if t.Priority != "" && t.Priority != string(model.PriorityNormal) {
-			line += "\tpriority " + t.Priority
-		}
-		if t.ModelRule != "" {
-			line += fmt.Sprintf("\tmodel %s (%s)", t.Model, t.ModelRule)
-		}
-		if t.Milestone != "" {
-			line += "\tmilestone " + t.Milestone
-		}
-		out.Println(line)
-	}
-	return nil
+	return printTaskHistory(ctx, c, out, client.TaskHistoryQuery{State: *state, Project: *project, Limit: *limit})
 }
 
 // importer adapts the API client to intake.Enqueuer; a task that exists maps back to intake.ErrExists.
-type importer struct{ c *client.Client }
+type importer struct {
+	c   *client.Client
+	out cli.Output
+}
 
 func (i importer) Enqueue(ctx context.Context, r intake.TaskRequest) (model.Task, error) {
-	after := make([]string, 0, len(r.After))
-	for _, id := range r.After {
-		after = append(after, string(id))
+	after := make([]string, len(r.After))
+	for n, id := range r.After {
+		after[n] = string(id)
 	}
-	_, err := i.c.AddTask(ctx, wire.TaskRequest{ID: string(r.ID), Project: r.Project, Task: r.Task, Model: r.Model,
+	t, err := i.c.AddTask(ctx, wire.TaskRequest{ID: string(r.ID), Project: r.Project, Task: r.Task, Model: r.Model,
 		After: after, Replaces: r.Replaces})
-	var ce *client.Error
-	if errors.As(err, &ce) && ce.Status == http.StatusConflict {
+	printWarnings(i.out, string(r.ID), t.Warnings)
+	if ce := (*client.Error)(nil); errors.As(err, &ce) && ce.Status == http.StatusConflict {
 		return model.Task{}, fmt.Errorf("%w: %s", intake.ErrExists, ce.Message)
 	}
 	return model.Task{}, err
@@ -378,7 +391,7 @@ func runTaskImport(ctx context.Context, g Globals, out cli.Output, args []string
 	if err != nil {
 		return err
 	}
-	added, skipped, err := intake.Import(ctx, importer{c}, reqs)
+	added, skipped, err := intake.Import(ctx, importer{c: c, out: out}, reqs)
 	if err != nil {
 		return taskError("task import", err)
 	}

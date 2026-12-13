@@ -168,7 +168,7 @@ func (s *Scheduler) baseCI(ctx context.Context, j mergeJob, fixFor string) (end 
 			return mergeEnd{err: err}, true, false
 		}
 	case !held && verdict == ciRed && !headOnly:
-		lookErr, err := s.openCIHold(ctx, j.p, s.logFor(j.p.Name, j.run.TaskID, j.run.ID), head.SHA, red)
+		lookErr, err := s.openCIHold(ctx, j.p, s.logFor(j.p.Name, j.run.TaskID, j.run.ID), head, red)
 		if err != nil {
 			return mergeEnd{err: err}, true, false
 		}
@@ -345,7 +345,7 @@ func (s *Scheduler) liveRuns(ctx context.Context, project string, except model.T
 // mergeHeld records a merge a hold pauses, but for a ci hold when ciThrough; held is false when nothing holds it
 // or the holds are unreadable.
 func (s *Scheduler) mergeHeld(ctx context.Context, j mergeJob, ciThrough bool) (mergeEnd, bool) {
-	h, ok, err := s.d.Store.MergeHoldThrough(ctx, j.p.Name, j.run.TaskID, ciThrough)
+	h, ok, err := s.d.Store.MergeHoldThrough(ctx, j.p.Name, j.run.TaskID, j.pr, ciThrough)
 	if err != nil {
 		return mergeEnd{err: fmt.Errorf("read the holds of %s: %w", j.p.Name, err)}, true
 	}

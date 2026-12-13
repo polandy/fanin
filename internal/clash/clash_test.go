@@ -2,6 +2,7 @@ package clash
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -119,4 +120,70 @@ func TestClashKeyAndNext(t *testing.T) {
 	if got := NextFree(adr, Slot{Path: "p.go"}, taken); got != "" {
 		t.Errorf("NextFree of a path clash = %q, want empty", got)
 	}
+}
+
+func TestBlockers(t *testing.T) {
+	t.Run("CH-45_a_gapless_series_blocks_on_every_earlier_PR_that_adds_to_it", func(t *testing.T) {
+		series, err := ParseSeries(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		series = MarkGapless(series, nil)
+		pat := DefaultGapless[0]
+		if !Gapless(series, pat) || Gapless(series, DefaultSeries[0]) {
+			t.Fatalf("gapless = migrations %v, adr %v, want true and false", Gapless(series, pat), Gapless(series, DefaultSeries[0]))
+		}
+		entries := []Entry{
+			{Task: "c", PR: 9, Added: []string{"migrations/0070_c.sql"}},
+			{Task: "a", PR: 3, Added: []string{"migrations/0068_a.sql"}},
+			{Task: "n", PR: 4, Added: []string{"docs/x.md"}},
+			{Task: "b", PR: 5, Added: []string{"migrations/0068_b.sql"}},
+		}
+		var got []int
+		for _, e := range Blockers(series, pat, entries, 9) {
+			got = append(got, e.PR)
+		}
+		if want := []int{3, 5}; !slices.Equal(got, want) {
+			t.Errorf("blockers of #9 = %v, want %v", got, want)
+		}
+		if got := Blockers(series, pat, entries, 3); len(got) != 0 {
+			t.Errorf("blockers of the earliest PR = %v, want none", got)
+		}
+	})
+}
+
+const (
+	taskOld = "t-old"
+	taskNew = "t-new"
+)
+
+func TestDetectOrdersByReadinessPriorityAge(t *testing.T) {
+	adr := series(t, `adr/(\d{4})-`)
+	older := Entry{Task: taskOld, PR: 20, Added: []string{"adr/0001-a.md"}}
+	newer := Entry{Task: taskNew, PR: 30, Added: []string{"adr/0001-b.md"}}
+	tests := []struct {
+		name         string
+		older, newer Entry
+		keep         string
+	}{
+		{"CH-32_ready_beats_older", older, withRank(newer, true, 1), taskNew},
+		{"CH-32_priority_beats_older_when_both_ready", withRank(older, true, 1), withRank(newer, true, 0), taskNew},
+		{"CH-32_older_wins_on_equal_rank", withRank(older, true, 1), withRank(newer, true, 1), taskOld},
+		{"CH-32_ready_beats_priority", withRank(older, true, 1), withRank(newer, false, 0), taskOld},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, order := range [][]Entry{{tt.older, tt.newer}, {tt.newer, tt.older}} {
+				cs := Detect(adr, order)
+				if len(cs) != 1 || string(cs[0].Keep.Task) != tt.keep {
+					t.Fatalf("clashes = %+v, want one kept by %s", cs, tt.keep)
+				}
+			}
+		})
+	}
+}
+
+func withRank(e Entry, ready bool, priority int) Entry {
+	e.Ready, e.Priority = ready, priority
+	return e
 }

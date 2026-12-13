@@ -108,6 +108,9 @@ func (h *harness) sparedTimer(ctx context.Context, t store.Timer, logged string)
 		return true
 	}
 	switch {
+	case strings.Contains(logged, QuotaTimerHeld):
+		// A held run's timers wait for the reset (SCENARIOS GH-65).
+		return true
 	case t.Kind == TimerStall:
 		return strings.Contains(logged, stallSpared)
 	case t.Kind == TimerTimeout:
@@ -211,6 +214,9 @@ func (h *harness) progressSince(ctx context.Context, prev *timerSnap, now timerS
 
 // checkProgress checks the progress invariant (WD-8) on the loop goroutine before it blocks, on settled steps only.
 func (h *harness) checkProgress(ctx context.Context) {
+	if h.beforeCheck != nil {
+		h.beforeCheck()
+	}
 	h.timerProgress(ctx)
 	h.passed, h.passAt = !h.s.reconcileAt.Equal(h.passAt), h.s.reconcileAt
 	if h.unchecked.Load() || ctx.Err() != nil || !h.s.retryAt.IsZero() || len(h.s.errHold) > 0 {

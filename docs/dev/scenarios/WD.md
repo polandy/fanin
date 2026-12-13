@@ -7,7 +7,7 @@ These scenarios cover how a hung loop is detected and killed.
   idle, done or gone.
 - Then: kill the loop's process subtree (found through the lock's `/proc` fd openers), write the `.watchdog`
   mark, and log `watchdog: … hung`.
-- Source: `watchdog.sh`. Test: `watchdog.sh#2,#5,#8`. Mark: CHANGES (C-LOCK).
+- Source: `watchdog.sh`. Test: `internal/sched/faults_test.go`, `internal/sched/timer_test.go`. Mark: CHANGES (C-LOCK).
   fanin has no loop processes. A run without a heartbeat or result for `worker_timeout` is ended by the timer.
   fanin itself is supervised by systemd.
 
@@ -17,17 +17,17 @@ These scenarios cover how a hung loop is detected and killed.
   - A working or blocked worker.
   - A merge lock held by the loop.
   - A worker's own bg footer, up to 180 min.
-- Source: `watchdog.sh`. Test: `watchdog.sh#1,#3,#4,#10`. Mark: PARITY (as run-timeout exceptions).
+- Source: `watchdog.sh`. Test: `internal/sched/timer_test.go`. Mark: PARITY (as run-timeout exceptions).
 
 **WD-3**
 - Given: an unreadable worker status (no jq) or a corrupt event date.
 - Then: the watchdog dies loudly or reports the lane unreadable. It never kills.
-- Source: `watchdog.sh`. Test: `watchdog.sh#6,#6b,#9`. Mark: PARITY (fail closed: an unknown state never ends a
+- Source: `watchdog.sh`. Test: `internal/sched/branch_faults_test.go`, `internal/sched/faults_test.go`, `internal/sched/timer_test.go`. Mark: PARITY (fail closed: an unknown state never ends a
   run).
 
 **WD-4**
 - It works when started by systemd with a bare environment.
-- Test: `watchdog.sh#7`. Mark: PARITY (fanin's unit, `deploy/systemd/fanind.service`).
+- Test: `cmd/fanind/bare_env_test.go`. Mark: PARITY (fanin's unit, `deploy/systemd/fanind.service`).
 
 **WD-5**
 - Given: a run that is still working `worker_max_wall` (90 min) after its start.
@@ -242,3 +242,19 @@ These scenarios cover how a hung loop is detected and killed.
 - Then: an adapter call on the loop goroutine fails the test, unless it is one of the known inline calls listed in
   `docs/dev/spec/sched.md` "Loop goroutine"; each of those is a follow-up to move off the loop.
 - Source: owner task fanin-692 (2026-12-07). Test: `internal/sched/loopguard_test.go`. Mark: NEW.
+
+**WD-27**
+- Given: a ready fix-lane task that has a lane slot (fewer than `fix_lane_slots` other lane tasks hold one) and is
+  not the fix task of a ci hold.
+- Then: when a stop hold, a missing physical slot (`max_parallel` plus the lane slots taken) or an unreadable store
+  keeps it from starting, `model.Evaluate` reports it in `FixBlocked` at once, with no wait for `loop_stall_after`:
+  the task gets one `fix_blocked` event (`reason` attr `stop_hold`, `no_slot` or `store_unreadable`) and the project
+  one `stalled` owner question naming the cause and the command that clears it; the next pass raises neither again.
+  A lane task that waits for a lane slot behind running lane tasks is not blocked and raises nothing. An active PR
+  with a red gate, no running run and no running fix-lane task is not a live reason (a deadlock when nothing else
+  runs). A task joining the lane gets `fix_queued` once (`source` attr `ci`, `owner` or `expedite`) and a starting
+  lane task `fix_admitted`. The snapshot's per-project `fix_lane` is `{task, target, since, blocked_reason}` of the
+  oldest open lane task; `blocked_reason` is set while a `fix_blocked` is newer than the last `fix_admitted`. A
+  holds table that cannot be read is an error and `store_unreadable`, never "lane free".
+- Source: owner task fanin-610 (2026-12-13). Test: `internal/model/liveness_fix_test.go`,
+  `internal/sched/fix_block_test.go`. Mark: NEW.

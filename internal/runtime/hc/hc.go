@@ -247,3 +247,11 @@ func tail(out []byte) string {
 	}
 	return s
 }
+
+// Screen reads the run's terminal with the observe probe's read; nothing is kept (SCENARIOS AC-20).
+func (r *Runtime) Screen(ctx context.Context, h runtime.RunHandle) (string, error) {
+	if h.Pane == "" {
+		return "", fmt.Errorf("%w: RunHandle.Pane is empty for agent %q; the run has no terminal to read", runtime.ErrInvalidSpec, h.Agent)
+	}
+	return r.readScreen(ctx, h.Pane, ScreenLines)
+}

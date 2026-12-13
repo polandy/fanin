@@ -109,6 +109,12 @@ not start over.
 <the digest of the PR's failed CI log>
 ```
 
+### Last merge commit
+
+```text
+<what the branch's last merge commit dropped or left conflicted>
+```
+
 ### Review findings
 
 ```text
@@ -147,6 +153,9 @@ verify step `<step>`: <fail|timeout>
 - **Failed CI log** is the GH-21 digest of the PR's failed CI log: failing tests, their assertion lines and the
   last lines of each step. Only a diagnosis run's handover and the run resumed from a repeated-red question that
   recommended `resume` carry it (GH-53); every other handover leaves the section out.
+- **Last merge commit** is the merge check (`internal/mergecheck`) on the newest merge commit past the base: conflict
+  markers it kept and branch-added files it dropped (AW-59). Only a diagnosis run's handover carries it, and only
+  when the merge has a finding; every other handover leaves the section out.
 - **Review findings** is the text of the review when its check is red, else `No open review findings.`
 - **Last failing step** is the verify step of the task's last `verify: fail` or `verify: timeout` progress note,
   cleared by a later `verify: pass` (`failed_step` on its `task_loop` row). Without one it says `No failed verify step since the last green one.`

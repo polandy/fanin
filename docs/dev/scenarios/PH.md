@@ -105,3 +105,13 @@ fanind repairs in Go what needs no judgement before any review or nudge; no LLM 
 - Given: PR hygiene fails with an auth error, a missing PR or any other error that is not network-class.
 - Then: one question at once, as PH-4; no retry timer.
 - Source: owner task fanin-791 (2026-12-08). Test: `internal/sched/hygiene_test.go`. Mark: CHANGES (new).
+
+**PH-17**
+- Given: a merge of the base into a branch (fanind's catch-up, a worker's `git merge`) that commits conflict markers
+  (`<<<<<<<`, `>>>>>>>`, and `=======` in a file that has an opener) in a tracked file outside `vendor/`, or whose
+  merge commit deletes a file the branch added since the merge base without naming it in the merge message.
+- Then: `internal/mergecheck/check.sh` fails it, naming file and line (markers) or the file (dropped). Hygiene runs it
+  before the push, resets the worktree to its head from before the merge and returns `ErrBadMerge`; a check that
+  cannot run is `ErrRun`, never a pass. `make ci` runs the marker check (`merge-markers-check`). A clean merge passes.
+- Source: owner task fanin-829 (PR #531: markers in `docs/dev/spec/ui.md`, a dropped `renderfixture/verify.go`).
+  Test: `internal/hygiene/hygiene_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).

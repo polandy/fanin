@@ -95,6 +95,7 @@ fanin decision overturn d1 --text "use a table"  # correct it: sent to the runni
 fanin hold lift h1             # lift a hold after the cause is fixed
 fanin hold add ci --project alpha --fix t5 --reason "CI job timeout"  # main is red, no ci hold: t5 fixes it
 fanin hold fix h1 t7           # the ci hold h1 waits for t7's merge, an existing task, instead of its fix task
+fanin hold add release --project alpha --pr 88 --reason "v1.4.0"  # freeze alpha's merges until release PR #88 ends
 fanin stats rebuild            # re-derive the metrics facts from the event log and the ledger; prints the counts
 fanin stats report             # weekly report from the stats API: metrics against targets and the previous window; --range, --project
 fanin stats after-windows      # overlap windows of after-edges, from the event log; --project P, --since 14d
@@ -113,6 +114,8 @@ fanin task add --project alpha --plan "split the store by table"     # plan it f
 fanin task add --project alpha --task "fix the crash" --priority high  # starts before the queued normal tasks
 fanin task add --project alpha --task "rework the gate" --label risky --upgrade  # input of the project's model_rules
 fanin task list --project alpha  # open tasks, with their `after` dependencies
+fanin task list --state done --project alpha  # finished tasks, newest first; also failed or canceled
+fanin task events t1                                                # every event of t1, oldest first
 fanin task import batch.chain --project alpha                        # queue a chain file
 fanin task cancel t1 --reason "merged outside fanind"                # end a stale task for good
 fanin task cancel t1 --cascade                                    # cancel what waits on t1 too
@@ -166,6 +169,7 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   or PR, that task waits until the fix merges and is then queued again once. If a fix-lane task parks, you get a
   question naming the chain it blocks. If main's CI goes red on its own, fanind opens the ci hold itself within 5
   minutes (see Holds and pauses); `fanin hold add ci --project <p> --fix <task>` opens one by hand at once.
+- A ready lane task that has a lane slot but cannot start (a stop hold, no free physical slot, an unreadable store) is reported at once: one `fix_blocked` event with the reason and one owner question naming the cause and the command that clears it (for a stop hold, `fanin hold lift`). A lane task that waits for a lane slot behind running lane tasks is not reported. The snapshot's per-project `fix_lane` shows the oldest lane task with its `blocked_reason`.
 - `task cancel` ends a queued, running, gating or blocked task: its worker's pane closes and its slot goes to
   the next task. It merges nothing and leaves the PR as it is. A done or merged task is refused.
   `--replacement <id>` moves the waits of the queued tasks that waited on it to that task; a replacement that
@@ -359,15 +363,37 @@ scheduler's rules are in the model and sched specs of the fanin repository.
   it reported the same test red outside its diff twice. Read the reason in `fanin status`, fix the cause, then
   `fanin task resume <task>`. A task paused on a test red outside its diff resumes on its own once the fix task
   of that test merges. A PR red only on the checks a ci hold names is paused on that hold
-  (`parked on ci hold …`) without a fix round; when the hold lifts its worker gates the PR again, or, if the worker
+  (`parked on ci hold …`) without a fix round and without a question to you; when the hold lifts its worker gates the PR again, or, if the worker
   is gone, the task is queued again.
 - `needs_owner`: the task waits for an answer from you. This is also where `blocked <agent>: <text>` lands, when a
   worker reports `blocked` with `needs_decision` or `needs_secret`, a PR is closed, or a gate times out. Answer it
   and the task goes on or ends. A test red outside the worker's diff asks nothing: the PR is opened, the test is
   recorded, and its second naming queues a high-priority task `fix(test): red outside the diff: <test>`.
+  A run whose fix rounds keep its PR red is first triaged by a short read-only picker-model run: a wrong or vague
+  task text (`triage brief: …`) or a broken environment (`triage environment: …`) lands here with the diagnosis,
+  the failing step and the fix it recommends; fix the cause, then answer `resume`. A flaky CI red is rerun once,
+  and the run is rolled over as before only when the model could not do the task (`triage capability`) or the
+  triage gave no answer. The task's `triage` field in the API names the latest class.
 - `failed`: the run ended in an error, such as a nudge that could not be delivered. The reason is on the task;
   fix the cause, then `fanin task resume <task>`.
 - `canceled`: you ended the task with `fanin task cancel`. This is terminal.
+
+## Claude usage limit
+
+When the Claude subscription's usage limit is reached, the workers stop with the limit notice (`5-hour limit reached
+∙ resets 3pm`). fanind reads the reset from it (without one it probes again after 15 minutes, never waiting longer
+than 5 hours at a time) and waits it out: the stopped runs stay `running` and keep their budgets, no new run,
+review, verify or arbiter starts in any project, and no nudge is sent. `fanin status` and `fanin overview` show
+`claude quota exhausted until HH:MM UTC`, the task log shows `model_quota_limited`, and you get one notification per
+backoff, not a question. At the reset each stopped worker is told to carry on and the loop fills its slots again.
+A task left in `needs_owner` as `no status` by a fanind without this handling goes back to `running` on the next
+start when its worker's screen shows the limit notice.
+
+With a `usage` block on the worker kind ([configuration](configuration.md#quota-aware-dispatch)), fanind also acts
+before the limit: a task whose estimated need the 5-hour or weekly window no longer covers stays queued with the
+planned wait `waits for model quota` and a `model_quota_planned` event naming the window and the reset, or starts on
+the first fitting `quota_fallback` candidate (`model_quota_fallback`). An unreadable usage source holds new runs for
+`recheck` and is read again. Past `warn_pct` of a window you get one `model_quota_warning` note per window.
 
 ## Holds and pauses
 
@@ -403,6 +429,15 @@ head. If the base cannot be read, you get one note per project until a read work
 While a ci hold stands, only its fix task and expedited fix-lane tasks (`fanin task expedite`) start; the expedited
 ones still need a free `fix_lane_slots` slot, and only the fix task merges before the hold lifts. A fix lane task
 that was not expedited (e.g. `task add --fix-for`) waits for the lift.
+
+A `release` hold freezes a project for its release PR (MG-31). On a busy project every merge to main regenerates the
+release-please PR, so its CI never finishes on a stable head. `fanin hold add release --project <p> --pr <n>
+[--reason TEXT]` holds every merge of the project except PR `#<n>` itself; workers keep running and finished PRs wait
+in `gating`. `fanin status` and `fanin overview` show it as `release hold … (waits for #<n>)`. Give the go on the
+release PR as usual; once it is merged, or closed unmerged, the hold lifts itself (fanind reads the PR every 2
+minutes and lifts at once when it merged the PR itself) and the held merges start again with a re-gate.
+`fanin hold lift <id>` ends it early. With `merge.release_freeze: auto` your go on a release PR opens the hold by
+itself. A PR that cannot be read keeps the hold.
 
 A `stop` hold `broken gate #<n>: …` comes from a gate that cannot reach a verdict: fanin's review of the PR failed
 on every attempt, or a required status check nobody posts (for example a branch protection that requires a context
@@ -686,6 +721,15 @@ view lists the workers per host with its slots in use out of its capacity (the s
 its projects) and its projects; an unreachable host is marked stale with its warning and when it was last seen. The
 page updates live. A refused command stays on screen, at the question or in the banner, until you dismiss it.
 
+### Watching a worker live
+
+A running task's page has a **Live** button (with a green dot) in its action row. It shows what the worker's terminal
+shows right now: on a phone as a sheet over the lower half of the task page (drag handle: taller; ⤢: full screen),
+on a desktop as a panel beside it. The view is read-only: you cannot type into the worker from it. fanind reads the
+worker's screen only while a view is open, at most once a second and sends it only when it changed; nothing of it is
+stored. Hiding the tab pauses the view, coming back resumes it; it says "Ended" when the run ended and keeps the last
+screen. At most `api.live_viewers` views (default 3) are open at once; a further one says "Full" with "Try again".
+
 ### Verify evidence
 
 The task page has an Evidence section when the task has verify runs: the verdict, the reasons, the features the verify
@@ -715,6 +759,12 @@ write its secret to a 0600 file, add the `oidc` block, restart `fanind`. A wrong
 provider 502 (`provider_down`); both leave you signed out. Sign-out clears the browser's cookie only: a copied cookie
 works until it expires, so rotate the owner token (which ends every session) if one leaks. To open the UI in the
 LAN, put an HTTPS reverse proxy in front.
+
+Behind a reverse proxy the live view needs the event stream unbuffered. fanind sends `X-Accel-Buffering: no` and
+`Cache-Control: no-cache` on `/api/v1/events`, which nginx honours; for another proxy turn response buffering off for
+that path and allow an idle read of at least a minute. An idle stream carries a heartbeat every 25 s; when two are
+missed the header shows "reconnecting" and the page opens the stream again, so a proxy that holds the stream back
+shows as such instead of a quiet "live".
 
 Migration: an unauthenticated `GET` now answers 401. Give Prometheus a bearer token for `/metrics`
 (`authorization: {credentials_file: ...}`), and send the token from any script that read `snapshot` or `events`.
@@ -856,6 +906,16 @@ which the worker prompt also states. The settings also deny
 pushes to `main`/`master`, `gh pr merge` and edits to changelogs, lockfiles and the release-please manifest. A new
 session is told its branch, base and open PR.
 
+## Thin task warnings
+
+`fanin task add`, `fanin task import` and the API check each new owner task: no `allowed_paths`, a text shorter than
+`intake.min_text_chars` (default 600), no line naming the tests, no line naming the docs to update and no
+`Recommended model` line. Each finding is a warning: the CLI prints it on stderr, the API returns the list as
+`warnings`, the task is queued anyway and keeps the list, which the web task view shows and `fanin overview` counts
+as `intake warnings (n)`. A project with `intake.strict: true` refuses the task with the list instead. A `--fix-for`
+task follows the same rules; analyses, plans, webhooks, cron and release tasks are not checked. See
+[configuration](configuration.md).
+
 ## Metrics, overview and doctor
 
 - `GET /metrics` on the daemon's `listen` address serves Prometheus text once `metrics.prometheus.enabled` is true
@@ -931,7 +991,9 @@ Retention: facts 400 days, hourly sums 90 days, then one row per day (`stats_dai
 itself once per day. Event pruning, once enabled, never deletes an event the stats layer has not consumed.
 The owner reads the numbers through `GET /api/v1/stats/summary`, `series`, `breakdown` and `tasks` with
 `range=today|1h|12h|24h|2d|7d|30d` (rolling windows ending now, UTC). `GET /api/v1/stats/health` shows whether the
-facts are behind the event log, out of date or missing prices; `fanin stats rebuild` fixes stale facts. `fanin stats report [--range 7d] [--project p]` prints the same numbers as a
+facts are behind the event log, out of date or missing prices; `fanin stats rebuild` fixes stale facts.
+`GET /api/v1/stats/view` answers what the `#stats` page shows (summary, health and its breakdowns) in one read.
+fanind keeps the rows of its last stats read until the next write, so a repeated read answers in milliseconds. `fanin stats report [--range 7d] [--project p]` prints the same numbers as a
 report: every metric with its previous value, change, target and status (tokens with their USD list-price
 equivalent), merges per project, tokens per model and the data gaps.
 Each owner workaround (hold add, lift or fix, task resume, cancel with a replacement, scope --add, expedite, an answer

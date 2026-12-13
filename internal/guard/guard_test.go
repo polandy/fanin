@@ -49,6 +49,9 @@ func (f *fakeVerify) Run(context.Context, model.RunID, string) (faninmcp.VerifyR
 	return f.res, f.err
 }
 
+// mergeCheckKey names the merge check call of fakeGit.
+const mergeCheckKey = "merge-check"
+
 // fakeGit answers git commands by their joined arguments; a missing answer is an error.
 type fakeGit struct {
 	mu   sync.Mutex
@@ -61,6 +64,11 @@ func (f *fakeGit) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, error
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	key := strings.Join(cmd.Argv[1:], " ")
+	if cmd.Argv[0] == "bash" && len(cmd.Argv) > 3 && cmd.Argv[1] == "-c" {
+		key = mergeCheckKey // the merge check passes unless a test fails it
+		f.ran = append(f.ran, key)
+		return runtime.Result{}, f.errs[key]
+	}
 	f.ran = append(f.ran, key)
 	if err := f.errs[key]; err != nil {
 		return runtime.Result{}, err
@@ -157,6 +165,25 @@ func TestPushGuard(t *testing.T) {
 		if !ans.Deny || !strings.Contains(ans.Reason, "verify fail at step unit") ||
 			!strings.Contains(ans.Reason, "FAIL TestX") {
 			t.Errorf("answer = %+v, want a denial with the failing step and its log tail", ans)
+		}
+	})
+
+	t.Run("GD-12_a_merge_with_conflict_markers_denies_the_push_before_verify", func(t *testing.T) {
+		r := newRig(t)
+		r.git.errs[mergeCheckKey] = &runtime.ExitError{Code: 1, StderrTail: "a.md:3:<<<<<<< HEAD"}
+		ans := r.command(t, "git push -u origin feat/x")
+		if !ans.Deny || !strings.Contains(ans.Reason, "a.md:3") || r.verify.calls != 0 {
+			t.Errorf("answer = %+v, verify calls %d; want a denial naming the marker and no verify run", ans,
+				r.verify.calls)
+		}
+	})
+
+	t.Run("GD-12_a_merge_check_that_cannot_run_denies_the_push", func(t *testing.T) {
+		r := newRig(t)
+		r.git.errs[mergeCheckKey] = errors.New("boom")
+		ans := r.command(t, "git push -u origin feat/x")
+		if !ans.Deny || r.verify.calls != 0 {
+			t.Errorf("answer = %+v; want a denial: an unreadable check is no verdict", ans)
 		}
 	})
 
@@ -633,4 +660,56 @@ func TestGitCalls(t *testing.T) {
 	if diff := cmp.Diff([]string{"--force"}, gitCalls("git push --force")[0].args); diff != "" {
 		t.Errorf("args (-want +got):\n%s", diff)
 	}
+}
+
+func TestDependencyLinkGuard(t *testing.T) {
+	denied := []struct{ name, cmd string }{
+		{"absolute_target", "ln -s /srv/main/node_modules node_modules"},
+		{"force_flags", "ln -sfn /srv/main/node_modules " + testTree + "/node_modules"},
+		{"relative_target_above_the_tree", "ln -s ../../main/node_modules node_modules"},
+		{"long_flag", "ln --symbolic /srv/main/.venv .venv"},
+		{"link_into_a_directory", "ln -s /srv/main/node_modules ./"},
+		{"nested_package", "ln -s /srv/main/node_modules " + testTree + "/web/node_modules"},
+		{"after_a_cd", "cd " + testTree + " && ln -s /srv/main/node_modules node_modules"},
+		{"home_target", "ln -s ~/cache/node_modules node_modules"},
+	}
+	for _, tc := range denied {
+		t.Run("GD-11_denies_"+tc.name, func(t *testing.T) {
+			r := newRig(t)
+			ans := r.command(t, tc.cmd)
+			if !ans.Deny || !strings.Contains(ans.Reason, "install command") ||
+				!strings.Contains(ans.Reason, "npm ci") {
+				t.Errorf("answer = %+v, want a denial that names the install command", ans)
+			}
+		})
+	}
+	allowed := []struct{ name, cmd string }{
+		{"a_link_inside_the_tree", "ln -s ../app/node_modules " + testTree + "/lib/node_modules"},
+		{"a_link_that_is_no_dependency_dir", "ln -s /srv/main/data data"},
+		{"a_hard_link", "ln /srv/main/node_modules.tgz node_modules.tgz"},
+		{"an_unrelated_command", "ls -s /srv/main/node_modules"},
+		{"npm_ci", "npm ci"},
+	}
+	for _, tc := range allowed {
+		t.Run("GD-11_passes_"+tc.name, func(t *testing.T) {
+			r := newRig(t)
+			if ans := r.command(t, tc.cmd); ans.Deny {
+				t.Errorf("answer = %+v, want no denial", ans)
+			}
+		})
+	}
+	t.Run("GD-11_a_run_without_a_worktree_is_not_checked", func(t *testing.T) {
+		r := newRig(t)
+		r.svc.d.Tree = func(config.Project, model.Task, string) (string, bool) { return "", false }
+		if ans := r.command(t, "ln -s /srv/main/node_modules node_modules"); ans.Deny {
+			t.Errorf("answer = %+v, want no denial", ans)
+		}
+	})
+	t.Run("GD-11_an_unconfigured_project_denies_fail_closed", func(t *testing.T) {
+		r := newRig(t)
+		r.runs.task.Project = "gone"
+		if ans := r.command(t, "ln -s /srv/main/node_modules node_modules"); !ans.Deny {
+			t.Errorf("answer = %+v, want a denial", ans)
+		}
+	})
 }

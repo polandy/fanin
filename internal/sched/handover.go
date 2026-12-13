@@ -78,6 +78,14 @@ func (s *Scheduler) handOver(ctx context.Context, p config.Project, run model.Ru
 // handOverWith is handOver with opts.
 func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run model.Run, reason string,
 	why model.RolloverReason, fallback model.TaskState, o handOpts) error {
+	diag, triaged, err := s.capabilityTriage(ctx, run)
+	if err != nil {
+		return err
+	}
+	if triaged {
+		reason = TriageLead + string(model.TriageCapability) + ": " + reason
+		o.notes = append(slices.Clone(o.notes), fmt.Sprintf(TriageNote, diag))
+	}
 	runs, err := s.d.Store.Runs(ctx, run.TaskID)
 	if err != nil {
 		return fmt.Errorf("sched: read the runs of %s: %w", run.TaskID, err)
@@ -105,7 +113,10 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 	if err != nil {
 		return err
 	}
-	tree, hasTree := treeOf(p, task, run.Hint)
+	tree, hasTree, err := s.treeFor(ctx, p, task, run.Hint)
+	if err != nil {
+		return err
+	}
 	if hasTree {
 		ho.Worktree, ho.Branch = tree.Path, cmp.Or(ho.Branch, tree.Branch)
 	}
@@ -175,6 +186,9 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 		s.branchFacts(ctx, p, hasTree, pr, &ho)
 		if o.failures && pr != 0 {
 			ho.Failures = s.ciDigest(ctx, p, run, pr).Render(digest.MaxBytes)
+		}
+		if o.diagnosis && hasTree {
+			ho.Merge = s.mergeFacts(ctx, p, tree.Path)
 		}
 		s.post(ctx, func(ctx context.Context) {
 			delete(s.closing, run.ID)
@@ -323,16 +337,20 @@ func (s *Scheduler) prepareTree(ctx context.Context, p config.Project, spec runt
 	return nil
 }
 
-// releaseHeld frees a branch held by the worktree of another done or canceled task of p; a holder that is live,
-// failed (it may be requeued) or no task's keeps heldErr (SCENARIOS SP-19).
+// releaseHeld frees a branch held by the worktree of another done, canceled or failed task of p; a live holder or no
+// task's keeps heldErr (SCENARIOS SP-19).
 func (s *Scheduler) releaseHeld(ctx context.Context, p config.Project, spec runtime.RunSpec,
 	held *worktree.HeldError, heldErr error) (bool, error) {
 	holder, err := s.holderOf(ctx, p, spec.TaskID, held.Holder)
 	if err != nil {
 		return false, err
 	}
-	if holder.ID == "" || (holder.State != model.TaskDone && holder.State != model.TaskCanceled) {
+	switch {
+	case holder.ID == "":
 		return false, heldErr
+	case holder.State != model.TaskDone && holder.State != model.TaskCanceled && holder.State != model.TaskFailed:
+		return false, fmt.Errorf("%w; task %s (%s) still owns that worktree: finish, cancel or fail it first", heldErr,
+			holder.ID, holder.State)
 	}
 	if err := s.d.Worktrees.Release(ctx, p, held.Holder, held.Branch); err != nil {
 		return false, fmt.Errorf("sched: release worktree %s of %s task %s for branch %s: %w", held.Holder,
@@ -359,7 +377,9 @@ func (s *Scheduler) holderOf(ctx context.Context, p config.Project, self model.T
 			return model.Task{}, fmt.Errorf("sched: read the runs of %s: %w", t.ID, err)
 		}
 		for _, run := range runs {
-			if tree, ok := WorktreeOf(p, t, run.Hint); ok && filepath.Clean(tree) == filepath.Clean(path) {
+			if tree, ok, err := s.treeFor(ctx, p, t, run.Hint); err != nil {
+				return model.Task{}, err
+			} else if ok && filepath.Clean(tree.Path) == filepath.Clean(path) {
 				return t, nil
 			}
 		}

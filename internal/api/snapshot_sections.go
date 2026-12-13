@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
@@ -48,6 +49,9 @@ type snapFacts struct {
 	runs        map[model.TaskID][]model.Run
 	nudges      map[model.RunID]map[string]int
 	verdicts    map[model.TaskID]model.Event
+	triages     map[model.TaskID]model.Event
+	// fixBlocked and fixAdmitted are the newest fix_blocked and fix_admitted event of each open lane task.
+	fixBlocked, fixAdmitted map[model.TaskID]model.Event
 }
 
 // taskIndex is what the open tasks and their runs say about the rest of the snapshot.
@@ -75,11 +79,16 @@ func newSnapshot(s *Server, seq int64) wire.Snapshot {
 		Locks: []wire.Lock{}, Latest: []wire.Event{}, Board: []wire.BoardProject{}, Hosts: []wire.Host{},
 		MergedToday: []wire.MergedTask{}, Tokens: []wire.TokenTotal{}, ProjectInfo: []wire.ProjectInfo{}, LastSeq: seq,
 		Leases: []wire.Lease{}, Milestones: []wire.Milestone{}, WorkerDecisions: []wire.Decision{},
-		Drain: wire.Drain{Draining: s.cfg.Drain.On(), Verifying: s.cfg.Drain.Verifying()},
+		Drain:  wire.Drain{Draining: s.cfg.Drain.On(), Verifying: s.cfg.Drain.Verifying()},
+		Stream: streamInfo(),
 	}
 	snap.ForgeLimits = []wire.ForgeLimit{}
 	if s.cfg.ForgeLimits != nil {
 		snap.ForgeLimits = append(snap.ForgeLimits, s.cfg.ForgeLimits()...)
+	}
+	snap.ModelLimits = []wire.ModelLimit{}
+	if s.cfg.ModelLimits != nil {
+		snap.ModelLimits = append(snap.ModelLimits, s.cfg.ModelLimits()...)
 	}
 	return snap
 }
@@ -122,6 +131,15 @@ func (s *Server) readFacts(ctx context.Context, window time.Duration) (snapFacts
 	}
 	if f.verdicts, err = src.LatestVerdictsOf(ctx, ids); err != nil {
 		return f, fmt.Errorf("read the gate verdicts of the open tasks: %w", err)
+	}
+	if f.triages, err = src.LatestEventsOf(ctx, model.EventTriaged, ids); err != nil {
+		return f, fmt.Errorf("read the triages of the open tasks: %w", err)
+	}
+	if f.fixBlocked, err = src.LatestEventsOf(ctx, model.EventFixBlocked, ids); err != nil {
+		return f, fmt.Errorf("read the fix_blocked events of the open tasks: %w", err)
+	}
+	if f.fixAdmitted, err = src.LatestEventsOf(ctx, model.EventFixAdmitted, ids); err != nil {
+		return f, fmt.Errorf("read the fix_admitted events of the open tasks: %w", err)
 	}
 	f.doneIDs, err = s.doneWaits(ctx, f)
 	return f, err
@@ -202,6 +220,10 @@ func (s *Server) taskSection(ctx context.Context, snap *wire.Snapshot, f snapFac
 				idx.unparsed[dto.ID] = reason
 			}
 		}
+		s.withTaskPR(ctx, t, &dto)
+		if ev, ok := f.triages[t.ID]; ok {
+			dto.Triage = ev.Attrs[model.AttrTriageClass]
+		}
 		snap.Tasks = append(snap.Tasks, dto)
 		idx.projects[t.Project] = true
 		idx.live[string(t.ID)] = true
@@ -281,6 +303,7 @@ func (s *Server) projectSection(ctx context.Context, snap *wire.Snapshot, f snap
 				info.ParkedPRs++
 			}
 		}
+		info.FixLane = fixLaneOf(f, p)
 		snap.ProjectInfo = append(snap.ProjectInfo, info)
 	}
 	setWaiting(snap, waitFacts{tasks: f.tasks, done: f.doneIDs,
@@ -313,4 +336,39 @@ func (s *Server) hostSection(ctx context.Context, snap *wire.Snapshot, idx taskI
 	}
 	snap.Hosts = s.hostLoad(hostsDTO(hosts), idx.used, s.Clock().Now())
 	return nil
+}
+
+// QuietEventTypes change nothing a client reads the snapshot again for; every other type is a refresh type (AC-19).
+var QuietEventTypes = []model.EventType{model.EventProgress, model.EventTokenUsage}
+
+// streamInfo names the stream's heartbeat, its event types and those that change the snapshot (SCENARIOS AC-19).
+func streamInfo() wire.Stream {
+	out := wire.Stream{HeartbeatMS: KeepAliveEvery.Milliseconds(), HeartbeatEvent: wire.HeartbeatType,
+		EventTypes: make([]string, 0, len(model.AllEventTypes)), RefreshTypes: make([]string, 0, len(model.AllEventTypes))}
+	for _, t := range model.AllEventTypes {
+		out.EventTypes = append(out.EventTypes, string(t))
+		if !slices.Contains(QuietEventTypes, t) {
+			out.RefreshTypes = append(out.RefreshTypes, string(t))
+		}
+	}
+	return out
+}
+
+// fixLaneOf is the oldest open lane task of project p, with the reason it cannot start while a fix_blocked is newer
+// than its last fix_admitted.
+func fixLaneOf(f snapFacts, p string) *wire.FixLane {
+	var head *model.Task
+	for i, t := range f.tasks {
+		if t.Project == p && t.FixLane && !t.State.Terminal() && (head == nil || t.FixLaneSeq < head.FixLaneSeq) {
+			head = &f.tasks[i]
+		}
+	}
+	if head == nil {
+		return nil
+	}
+	out := &wire.FixLane{Task: string(head.ID), Target: head.Title, Since: head.CreatedAt}
+	if b, ok := f.fixBlocked[head.ID]; ok && b.Seq > f.fixAdmitted[head.ID].Seq {
+		out.BlockedReason = b.Attrs[model.AttrReason]
+	}
+	return out
 }

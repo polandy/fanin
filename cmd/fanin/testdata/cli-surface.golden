@@ -46,6 +46,9 @@ cmd_drain.go runDrain: --cancel bool
 cmd_hold.go runHoldAddCI: --fix string
 cmd_hold.go runHoldAddCI: --project string
 cmd_hold.go runHoldAddCI: --reason string
+cmd_hold.go runHoldAddRelease: --pr int
+cmd_hold.go runHoldAddRelease: --project string
+cmd_hold.go runHoldAddRelease: --reason string
 cmd_milestone.go runMilestoneAdd: --goal string
 cmd_milestone.go runMilestoneAdd: --project string
 cmd_milestone.go runMilestoneAdd: --title string
@@ -92,6 +95,8 @@ cmd_task.go runTaskAdd: --worker string
 cmd_task.go runTaskCancel: --cascade bool
 cmd_task.go runTaskCancel: --reason string
 cmd_task.go runTaskCancel: --replacement string
+cmd_task.go runTaskList: --limit int
+cmd_task.go runTaskList: --state string
 cmd_task.go runTaskReason: --reason string
 cmd_task.go runTaskRelease: --drop-after string
 cmd_task.go runTaskRelease: --reason string
@@ -105,6 +110,7 @@ cmd_task_edit.go runTaskEdit: --task-file string
 cmd_task_edit.go runTaskEdit: --title string
 cmd_task_expedite.go runTaskExpedite: --force bool
 cmd_task_expedite.go runTaskExpedite: --reason string
+cmd_task_history.go runTaskEvents: --limit int
 cmd_task_scope.go runTaskScope: --add value
 cmd_task_scope.go runTaskScope: --reason string
 cmd_tui.go runTUI: --ascii bool

@@ -30,7 +30,8 @@ func (s *Scheduler) takeStored(ctx context.Context, p config.Project, run model.
 }
 
 // resumeBlocked moves a needs_owner task that was blocked as "no status" back to running and takes the stored
-// result of its live latest run, so a worker whose report was missed is gated without a new run (SCENARIOS AW-57).
+// result of its live latest run, so a worker whose report was missed is gated without a new run (SCENARIOS AW-57);
+// one whose tail shows the usage limit is held until the reset instead (GH-70).
 func (s *Scheduler) resumeBlocked(ctx context.Context, p config.Project, t model.Task) error {
 	runs, err := s.d.Store.Runs(ctx, t.ID)
 	if err != nil {
@@ -40,10 +41,6 @@ func (s *Scheduler) resumeBlocked(ctx context.Context, p config.Project, t model
 		return nil
 	}
 	run := runs[len(runs)-1]
-	if run.Result == nil || run.Result.Kind != model.ResultDonePR || run.Result.PR <= 0 ||
-		(run.State != model.RunWorking && run.State != model.RunStalled) {
-		return nil
-	}
 	evs, err := s.d.Store.Events(ctx, t.ID)
 	if err != nil {
 		return fmt.Errorf("read the events: %w", err)
@@ -53,6 +50,11 @@ func (s *Scheduler) resumeBlocked(ctx context.Context, p config.Project, t model
 		if ev.Type == model.EventTaskState {
 			detail = ev.Detail
 		}
+	}
+	if run.Result == nil || run.Result.Kind != model.ResultDonePR || run.Result.PR <= 0 ||
+		(run.State != model.RunWorking && run.State != model.RunStalled) {
+		_, err := s.resumeQuotaBlocked(ctx, p, t, run, detail)
+		return err
 	}
 	if !strings.HasPrefix(detail, BlockedDetail) || !strings.Contains(detail, ": "+NoStatus+";") {
 		return nil

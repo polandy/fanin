@@ -60,6 +60,9 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 		if _, ok := start[t.Project]; !ok {
 			start[t.Project] = t
 		}
+		if len(t.Warnings) > 0 && (t.State == string(model.TaskQueued) || t.State == string(model.TaskBacklog)) {
+			b.IntakeWarned++
+		}
 		bt := wire.BoardTask{ID: t.ID, Title: t.Title, State: t.State, Shape: t.Shape, UpdatedAt: t.UpdatedAt,
 			QuestionID: question[t.ID], FixLane: t.FixLane}
 		if t.Priority == string(model.PriorityHigh) {
@@ -254,7 +257,7 @@ func readGate(ctx context.Context, src Source, t wire.Task, run wire.Run) (gateR
 			continue
 		}
 		g.gate.Verdict = e.Detail
-		v, err := model.ParseGateVerdict(e.Detail, e.At)
+		v, err := model.GateVerdictOf(e)
 		if err != nil {
 			break
 		}

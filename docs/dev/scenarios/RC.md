@@ -1,4 +1,4 @@
-## 54. Red-cause lessons
+## 56. Red-cause lessons
 
 Recent red gate verdicts of a project, classified into stable cause keys and fed back into the worker prompt as a
 short checklist ([prompt](../spec/prompt.md#lessons), [stats](../spec/stats.md#stats-api-metrics-m07),

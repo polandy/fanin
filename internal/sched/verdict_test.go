@@ -25,10 +25,10 @@ func (h *harness) records(id model.TaskID) []model.GateVerdict {
 		if ev.Type != model.EventGateVerdict {
 			continue
 		}
-		if len(ev.Detail) == 0 || ev.Detail[0] != '{' {
-			h.t.Fatalf("gate verdict %q is not the structured record", ev.Detail)
+		if ev.Attrs[model.AttrGate] == "" {
+			h.t.Fatalf("gate verdict %q has no gate attr; it is not the attrs record", ev.Detail)
 		}
-		v, err := model.ParseGateVerdict(ev.Detail, ev.At)
+		v, err := model.GateVerdictOf(ev)
 		if err != nil {
 			h.t.Fatalf("gate verdict %q: %v", ev.Detail, err)
 		}
@@ -40,7 +40,7 @@ func (h *harness) records(id model.TaskID) []model.GateVerdict {
 	return out
 }
 
-// TestGateVerdictRecord covers the structured detail sched writes (see SCENARIOS UI-11).
+// TestGateVerdictRecord covers the attrs and summary detail sched writes (see SCENARIOS UI-11).
 func TestGateVerdictRecord(t *testing.T) {
 	t.Run("UI-11_a_green_GitHub_analysis_PR_records_gate_head_reviewer_and_repo", func(t *testing.T) {
 		h := newHarness(t, testConfig())

@@ -82,14 +82,14 @@ const rows = (page) => page.evaluate(() => [...document.querySelectorAll('#main 
 const readsOf = (daemon, route) => daemon.statsReads.filter((r) => r.route === route);
 const lastRead = (daemon, route) => [...daemon.statsReads].reverse().find((r) => r.route === route);
 
-test('UI-R20 the main nav: Pipeline, Decisions, Stats, Hosts and Needs you; Hosts hidden without host data', async (t) => {
+test('UI-R20 the main nav: Pipeline, Queue, Decisions, Stats, Hosts and Needs you; Hosts hidden without host data', async (t) => {
   const { daemon, browser } = await setup(t);
   await H.withPage(browser, daemon.base, { hash: '#pipeline', ready: '#main .insight', ...DESKTOP }, async ({ page }) => {
-    assert.deepStrictEqual(await navTexts(page), ['Pipeline', 'Decisions', 'Stats', 'Needs you']);
+    assert.deepStrictEqual(await navTexts(page), ['Pipeline', 'Queue', 'Decisions', 'Stats', 'Needs you']);
   });
   daemon.state.snapshot = snap({ hosts: [{ name: 'nuc', reachable: true, capacity: 2, used: 0, projects: ['p'], workers: [] }] });
   await H.withPage(browser, daemon.base, { hash: '#pipeline', ready: '#main .insight', ...DESKTOP }, async ({ page }) => {
-    assert.deepStrictEqual(await navTexts(page), ['Pipeline', 'Decisions', 'Stats', 'Hosts', 'Needs you']);
+    assert.deepStrictEqual(await navTexts(page), ['Pipeline', 'Queue', 'Decisions', 'Stats', 'Hosts', 'Needs you']);
   });
 });
 
@@ -102,7 +102,7 @@ test('UI-R20 #stats is a known route with its title, active link and the 24h def
     assert.strictEqual(await page.locator('body > header nav a[data-view=stats]').getAttribute('aria-current'), 'page');
     assert.deepStrictEqual(await page.locator('.stats-range button').allInnerTexts(), ['1h', '12h', '24h', '2d', '7d', '30d']);
     assert.strictEqual(await page.locator('.stats-range button[aria-pressed=true]').innerText(), '24h');
-    assert.deepStrictEqual(lastRead(daemon, 'summary').params, { range: '24h' });
+    assert.deepStrictEqual(lastRead(daemon, 'view').params, { range: '24h' });
     assert.strictEqual(await page.locator('.tp-back').count(), 0, 'the desktop has the nav, no back link');
     assert.deepStrictEqual(errors, []);
   });
@@ -119,9 +119,9 @@ test('UI-R20 range and project live in the URL, replace the history entry and na
     await page.waitForFunction(() => location.hash === '#stats?range=7d&project=q');
     await page.locator('.stats-tp-row[data-project=q]').waitFor();
     assert.strictEqual(await page.evaluate(() => history.length), depth, 'a filter click adds no history entry');
-    assert.deepStrictEqual(lastRead(daemon, 'summary').params, { range: '7d', project: 'q' });
-    assert.deepStrictEqual(readsOf(daemon, 'breakdown').filter((r) => r.params.metric === 'merged').at(-1).params,
-      { metric: 'merged', by: 'project', range: '7d', project: 'q' }, 'the breakdowns load concurrently: pick the merged read');
+    assert.deepStrictEqual(lastRead(daemon, 'view').params, { range: '7d', project: 'q' });
+    assert.deepStrictEqual(['summary', 'health', 'breakdown'].flatMap((r) => readsOf(daemon, r)), [],
+      'the full view is one view read, no summary, health or breakdown read (SF-44)');
     assert.deepStrictEqual((await rows(page)).map((r) => r.project), ['q'], 'the project filter narrows the throughput rows');
     await page.locator('.stats-projects button', { hasText: 'All projects' }).click();
     await page.waitForFunction(() => location.hash === '#stats?range=7d');
@@ -130,7 +130,7 @@ test('UI-R20 range and project live in the URL, replace the history entry and na
     assert.strictEqual(await page.locator('#notice').isHidden(), true);
     assert.strictEqual(await page.locator('.stats-range button[aria-pressed=true]').innerText(), '2d');
     assert.strictEqual(await page.locator('.stats-projects button[aria-pressed=true]').innerText(), 'z');
-    assert.deepStrictEqual(lastRead(daemon, 'summary').params, { range: '2d', project: 'z' });
+    assert.deepStrictEqual(lastRead(daemon, 'view').params, { range: '2d', project: 'z' });
   });
   await H.withPage(browser, daemon.base, { hash: '#stats?range=1y', ready: '.stats-kpi', ...DESKTOP }, async ({ page }) => {
     assert.strictEqual(await page.locator('.stats-range button[aria-pressed=true]').innerText(), '24h', 'an unknown range falls back to 24h');

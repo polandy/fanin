@@ -11,7 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// KeepAliveEvery is how often an idle stream gets a comment line, so proxies keep the connection open.
+// KeepAliveEvery is how often an idle stream gets a heartbeat event, so proxies keep it open and clients see it live.
 const KeepAliveEvery = 25 * time.Second
 
 // eventBatch is how many events one store read returns.
@@ -29,7 +29,7 @@ func registerEvents(r *Registry) {
 		}))
 	}})
 	r.Add(Route{Pattern: "GET /api/v1/tasks/{id}/events", Handler: func(s *Server) http.Handler {
-		return s.stream(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		stream := s.stream(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			id := r.PathValue("id")
 			if msg := checkTaskID(id); msg != "" {
 				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, msg)
@@ -37,6 +37,13 @@ func registerEvents(r *Registry) {
 			}
 			streamEvents(s, w, r, model.TaskID(id))
 		}))
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if wantsJSON(r) {
+				serveTaskEvents(s, w, r)
+				return
+			}
+			stream.ServeHTTP(w, r)
+		})
 	}})
 }
 
@@ -101,6 +108,7 @@ func streamEvents(s *Server, w http.ResponseWriter, r *http.Request, task model.
 	keepAlive := s.Clock().After(KeepAliveEvery)
 	w.Header().Set("Content-Type", contentTypeSSE)
 	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set(headerAccelBuffering, "no")
 	w.WriteHeader(http.StatusOK)
 	if flush(w) != nil {
 		return
@@ -149,13 +157,19 @@ func streamEvents(s *Server, w http.ResponseWriter, r *http.Request, task model.
 		case <-changed:
 			changed = src.Changed()
 		case <-keepAlive:
-			if _, err := fmt.Fprint(w, ": keepalive\n\n"); err != nil || flush(w) != nil {
+			if _, err := fmt.Fprint(w, heartbeatFrame); err != nil || flush(w) != nil {
 				return
 			}
 			keepAlive = s.Clock().After(KeepAliveEvery)
 		}
 	}
 }
+
+// headerAccelBuffering tells a buffering reverse proxy (nginx) to pass the stream on at once (SCENARIOS AC-19).
+const headerAccelBuffering = "X-Accel-Buffering"
+
+// heartbeatFrame is the event an idle stream sends; EventSource sees it, the empty data line keeps old clients off it.
+const heartbeatFrame = "event: " + wire.HeartbeatType + "\ndata:\n\n"
 
 func writeEvent(w http.ResponseWriter, ev model.Event) error {
 	data, err := json.Marshal(eventDTO(ev))

@@ -139,3 +139,26 @@ func TestDocsOnly(t *testing.T) {
 		})
 	}
 }
+
+// see SCENARIOS GT-14: fanin's own verify entries are no CI, but a failed one is a failed check.
+func TestGiteaVerifyEntriesGT14(t *testing.T) {
+	entry := gate.VerifyEntryPrefix + "test"
+	for _, tc := range []struct {
+		name string
+		pr   forge.PR
+		want gate.Result
+	}{
+		{"GT-14_passed_verify_entries_alone_are_no_status", openPR(check(entry, forge.CheckSuccess, 1)),
+			pendingFor(gate.WaitNoChecks)},
+		{"GT-14_a_failed_verify_entry_is_red_ci", openPR(check(entry, forge.CheckFailure, 1)),
+			redFor(gate.CauseCI, "failed: "+entry+" failure")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := mustRead(t, answer(tc.pr), giteaTarget())
+			got.Pending = nil
+			if diff := cmp.Diff(tc.want, got); diff != "" {
+				t.Errorf("Read (-want +got):\n%s", diff)
+			}
+		})
+	}
+}

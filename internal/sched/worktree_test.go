@@ -39,6 +39,8 @@ type fakeWorktrees struct {
 	removed   []string
 	// dirty fails Remove with ErrDirty and DeleteBranch as git does on a branch still checked out.
 	dirty bool
+	// keep fails Remove of one path with its error.
+	keep map[string]error
 }
 
 var errCheckedOut = errors.New("error: cannot delete branch checked out at a worktree")
@@ -85,6 +87,12 @@ func (f *fakeWorktrees) Remove(_ context.Context, _ config.Project, path string)
 	if f.isDirty() {
 		return fmt.Errorf("%w: %s has uncommitted files", worktree.ErrDirty, path)
 	}
+	f.mu.Lock()
+	err := f.keep[path]
+	f.mu.Unlock()
+	if err != nil {
+		return err
+	}
 	return f.reap(path)
 }
 
@@ -111,6 +119,15 @@ func (f *fakeWorktrees) setDirty() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.dirty = true
+}
+
+func (f *fakeWorktrees) keepPath(path string, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.keep == nil {
+		f.keep = map[string]error{}
+	}
+	f.keep[path] = err
 }
 
 func (f *fakeWorktrees) removedAll() []string {
@@ -320,10 +337,15 @@ func (h *harness) seedEarlier(state model.TaskState, hint string) string {
 	h.addTask(model.Task{ID: "alpha-3", Title: "earlier", Prompt: hint, OwnerTask: true})
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
 		return tx.CreateRun(ctx, model.Run{ID: RunID("alpha-3", 1), TaskID: "alpha-3", Number: 1, Hint: hint,
-			Token: "t", Worker: model.Worker{Agent: AgentName("alpha-3", 1)}})
+			Token: "t", Worker: model.Worker{Agent: AgentName("alpha-3", 1), Pane: "pane-alpha-3-1"}})
 	})
 	h.sql(fmt.Sprintf(`UPDATE tasks SET state = '%s' WHERE id = 'alpha-3'`, state))
-	h.sql(`UPDATE runs SET state = 'succeeded' WHERE task_id = 'alpha-3'`)
+	if state == model.TaskRunning {
+		// A running task owns a live run; one with no live run is failed by the reconcile pass.
+		h.sql(`UPDATE runs SET state = 'working' WHERE task_id = 'alpha-3'`)
+	} else {
+		h.sql(`UPDATE runs SET state = 'succeeded' WHERE task_id = 'alpha-3'`)
+	}
 	return worktree.For(alphaProject(h.t, h.cfg), "alpha-3", false, hint).Path
 }
 
@@ -331,7 +353,7 @@ func TestSpawnHeldBranch(t *testing.T) {
 	const hint = "fix: earlier work"
 	continued := model.Task{ID: "alpha-8", Title: "finish it", Prompt: "finish the old PR", OwnerTask: true,
 		Branch: "fix/3-earlier-work", PR: 41}
-	for _, state := range []model.TaskState{model.TaskDone, model.TaskCanceled} {
+	for _, state := range []model.TaskState{model.TaskDone, model.TaskCanceled, model.TaskFailed} {
 		t.Run("SP-19_a_worktree_left_by_a_"+string(state)+"_task_is_released_and_the_spawn_goes_on", func(t *testing.T) {
 			h := newHarness(t, testConfig())
 			h.wt.held = h.seedEarlier(state, hint)
@@ -369,7 +391,7 @@ func TestSpawnHeldBranch(t *testing.T) {
 			}
 		})
 	}
-	for _, state := range []model.TaskState{model.TaskPaused, model.TaskFailed} {
+	for _, state := range []model.TaskState{model.TaskPaused, model.TaskRunning} {
 		t.Run("SP-19_a_worktree_of_a_"+string(state)+"_task_is_never_released", func(t *testing.T) {
 			h := newHarness(t, testConfig())
 			h.wt.held = h.seedEarlier(state, hint)
@@ -378,6 +400,9 @@ func TestSpawnHeldBranch(t *testing.T) {
 			h.until(h.taskIn("alpha-8", model.TaskFailed))
 			if got := h.wt.releasedTrees(); len(got) != 0 {
 				t.Errorf("released = %v, want none", got)
+			}
+			if got := h.events("alpha-8", model.EventTaskState); !strings.Contains(got[len(got)-1], "alpha-3") {
+				t.Errorf("task detail = %q, want it to name the holder task alpha-3", got[len(got)-1])
 			}
 		})
 	}

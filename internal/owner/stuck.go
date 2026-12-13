@@ -34,7 +34,11 @@ const (
 	StuckReleaseDependents = "release dependents"
 	StuckCancel            = "cancel"
 	StuckRetryGate         = "retry gate"
-	StuckMarkDone          = "mark done"
+	// StuckAdoptPrefix leads the label "adopt branch <b>": the task takes over the branch and PR its run reported (GH-64).
+	StuckAdoptPrefix = "adopt branch "
+	// StuckClosePR keeps the task's branch and drops the reported PR; the owner closes it on the forge (GH-64).
+	StuckClosePR  = "close PR, keep branch"
+	StuckMarkDone = "mark done"
 	// StuckKeepCIHold keeps the ci hold of a canceled fix task; StuckLiftCIHold lifts it (MG-8).
 	StuckKeepCIHold = "keep ci hold"
 	StuckLiftCIHold = "lift ci hold"
@@ -216,6 +220,9 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 	q = model.OwnerQuestion{TaskID: task.ID, Kind: model.QuestionStuck}
 	switch task.State {
 	case model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed:
+		if parked, err := parkedOnCIHold(ctx, tx, task); err != nil || parked {
+			return q, false, err
+		}
 		q.Question = fmt.Sprintf("%s is %s", task.ID, task.State)
 		ev, err := tx.LastTaskEvent(ctx, task.ID, model.EventTaskState)
 		resume := false
@@ -251,6 +258,12 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 				q.Question = fmt.Sprintf("%s found no code defect for %s hold %s: %s", task.ID, h.Kind, h.ID, h.Reason)
 				q.Options, q.Recommended = facts.options(StuckLiftCIHold, StuckLiftCIHold, StuckRequeueCIFix,
 					StuckKeepCIHold)
+				return q, true, nil
+			}
+			if head := ev.Attrs[model.AttrAdoptBranch]; head != "" && reportedPR(run) {
+				facts.adoptPR = run.Result.PR
+				adopt := StuckAdoptPrefix + head
+				q.Options, q.Recommended = facts.options(adopt, adopt, StuckClosePR, StuckCancel)
 				return q, true, nil
 			}
 			if reportedPR(run) && !strings.Contains(q.Question, MergeConflictMarker) {
@@ -362,4 +375,24 @@ func acceptedBlocker(ctx context.Context, tx *store.Tx, task model.TaskID) (bool
 	}
 	return q.Kind == model.QuestionBlocker && q.AnsweredBy == model.AnsweredByOwner && q.Answer == model.BlockerAccept,
 		nil
+}
+
+// parkedOnCIHold reports whether paused task waits only on the base checks of an active ci hold, which resolves
+// itself when the hold lifts: no question (SCENARIOS GH-72).
+func parkedOnCIHold(ctx context.Context, tx *store.Tx, task model.Task) (bool, error) {
+	if task.State != model.TaskPaused {
+		return false, nil
+	}
+	waits, err := tx.SuspectWaitsOf(ctx, task.ID)
+	if err != nil || len(waits) == 0 {
+		return false, err
+	}
+	if slices.ContainsFunc(waits, func(k string) bool { return !strings.HasPrefix(k, model.HoldCheckKey) }) {
+		return false, nil
+	}
+	holds, err := tx.Holds(ctx, task.Project)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(holds, func(h model.Hold) bool { return h.Kind == model.HoldCI && h.FixTask != "" }), nil
 }

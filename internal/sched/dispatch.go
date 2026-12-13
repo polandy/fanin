@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
-	"slices"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/hygiene"
@@ -15,14 +14,14 @@ import (
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
-	"github.com/polandy/fanin/internal/worktree"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 // dispatch fills the free slots of every project a failed step does not hold (SCENARIOS FP-12).
 func (s *Scheduler) dispatch(ctx context.Context) error {
+	_, limited := s.quotaUntil()
 	for _, p := range s.projects {
-		if s.errHeld(p.Name) {
+		if s.errHeld(p.Name) || limited {
 			continue
 		}
 		if err := s.fill(ctx, p); err != nil {
@@ -63,8 +62,19 @@ func (s *Scheduler) fill(ctx context.Context, p config.Project) error {
 		if err != nil || !ok {
 			return err
 		}
+		if start, err := s.quotaGate(ctx, p, task); err != nil || !start {
+			if err != nil {
+				return err
+			}
+			continue
+		}
 		if err := s.begin(ctx, p, task, slot, load.taken); err != nil {
 			return err
+		}
+		if task.FixLane {
+			if err := s.appendFixEvent(ctx, p, task.ID, model.EventFixAdmitted, "fix lane task started", nil); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -95,13 +105,10 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 		return model.Task{}, false, err
 	}
 	overlap := s.overlapping(ctx, p, ready, open, fixes)
-	slices.SortStableFunc(ready, func(a, b model.Task) int {
-		return cmp.Or(model.CompareHead(a, b), boolOrder(overlap[a.ID])-boolOrder(overlap[b.ID]), model.CompareLane(a, b),
-			model.CompareRank(a, b))
-	})
+	sortPickOrder(ready, overlap)
 	var ceiling model.TaskID
 	for _, t := range ready {
-		if _, ok := s.picking[t.ID]; ok || backoff[t.ID] {
+		if _, ok := s.picking[t.ID]; ok || backoff[t.ID] || s.quotaSkips(t.ID) {
 			continue
 		}
 		if adm := model.Admit(t, open, limits(p), fixes[t.ID]); !adm.Admit {
@@ -250,7 +257,11 @@ func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.T
 	log := s.logFor(p.Name, task.ID, "")
 	var doc string
 	if ho.Reason != "" {
-		if tree, ok := treeOf(p, task, hint); ok {
+		tree, ok, err := s.treeFor(ctx, p, task, hint)
+		if err != nil {
+			return err
+		}
+		if ok {
 			ho.Worktree, ho.Branch = tree.Path, cmp.Or(ho.Branch, tree.Branch)
 		}
 		doc = ho.Markdown()
@@ -261,6 +272,7 @@ func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.T
 		s.end(ctx, task, err.Error(), true)
 		return nil //nolint:nilerr // a refused task is ended failed, not a failed step
 	}
+	delete(s.quota.plan.fallback, task.ID)
 	s.beforeSpawn(task.ID)
 	var run model.Run
 	var superseded []model.Run
@@ -312,7 +324,7 @@ func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.T
 // with its handover.
 func (s *Scheduler) spec(ctx context.Context, p config.Project, task model.Task, hint, picked, handover string) (runtime.RunSpec,
 	config.ModelChoice, error) {
-	kind := cmp.Or(task.WorkerKind, p.WorkerKind)
+	kind, fb := s.fallbackOf(task.ID, cmp.Or(task.WorkerKind, p.WorkerKind))
 	if wk, ok := s.d.Config.WorkerKinds[kind]; !ok || wk.Runtime != config.RuntimeHerdr {
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("%w: task %s: worker kind %q has runtime %q; workers run on %s",
 			ErrWorkerKind, task.ID, kind, wk.Runtime, config.RuntimeHerdr)
@@ -325,7 +337,7 @@ func (s *Scheduler) spec(ctx context.Context, p config.Project, task model.Task,
 	}
 	wp := p
 	wp.WorkerKind, wp.Model = kind, cmp.Or(task.ProjectModel, p.Model)
-	choice, err := s.chooseModel(wp, task, picked)
+	choice, err := s.modelFor(wp, task, picked, fb)
 	if err != nil {
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}
@@ -334,7 +346,11 @@ func (s *Scheduler) spec(ctx context.Context, p config.Project, task model.Task,
 	if kind == intake.KindOpencode {
 		spec.Kind = runtime.KindOpencode
 	}
-	if tree, ok := treeOf(p, task, hint); ok {
+	tree, ok, err := s.treeFor(ctx, p, task, hint)
+	if err != nil {
+		return runtime.RunSpec{}, config.ModelChoice{}, err
+	}
+	if ok {
 		spec.Worktree, spec.Branch, spec.Adopt = tree.Path, tree.Branch, tree.Adopt
 	}
 	rules, err := p.LoadInstructions()
@@ -357,25 +373,6 @@ func (s *Scheduler) spec(ctx context.Context, p config.Project, task model.Task,
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}
 	return spec, choice, nil
-}
-
-// WorktreeOf is the worktree path of a run of task with hint, false for a run without one (fanin_verify, AW-20).
-func WorktreeOf(p config.Project, task model.Task, hint string) (string, bool) {
-	tree, ok := treeOf(p, task, hint)
-	return tree.Path, ok
-}
-
-// treeOf names the worktree of a run of task, from its hint, else its title; an opencode run has none, as it works
-// in a sandbox clone (SCENARIOS SP-12).
-func treeOf(p config.Project, task model.Task, hint string) (worktree.Tree, bool) {
-	if cmp.Or(task.WorkerKind, p.WorkerKind) == intake.KindOpencode {
-		return worktree.Tree{}, false
-	}
-	tree := worktree.For(p, string(task.ID), task.Shape != model.ShapePR, cmp.Or(hint, task.Title))
-	if task.Branch != "" {
-		tree.Branch, tree.Adopt = task.Branch, true
-	}
-	return tree, true
 }
 
 // promptName picks the worker template by worker kind, task shape and forge.
