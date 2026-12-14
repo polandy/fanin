@@ -65,6 +65,8 @@ const STATS_FLOW = [
 const statsCache = new Map();
 const drillCache = new Map();
 const compareCache = new Map();
+// learnCache holds the learn task reads by project (SCENARIOS LR-9).
+const learnCache = new Map();
 // compareChoice is the marker and window the compare card shows; no marker means the newest.
 const compareChoice = { marker: null, window: '7d' };
 const COMPARE_WINDOWS = ['1h', '12h', '24h', '2d', '7d', '30d'];
@@ -150,6 +152,7 @@ function drillLoad(metric, range, project) {
 function statsRetry() {
   statsCache.clear();
   drillCache.clear();
+  learnCache.clear();
   render();
 }
 
@@ -437,6 +440,29 @@ function compareCard(f) {
   return statsCard('stats-compare', title, hint, el('div', { class: 'stats-compare-pick' }, pick, win), result);
 }
 
+// learnTable is one row per learn task: cause, task, state, PR and the cause's reds before and after its merge.
+function learnTable(tasks) {
+  const after = (t) => (t.after == null ? el('span', { class: 'muted' }, 'not merged') : el('span', {
+    class: 'stats-change ' + (t.after < t.threshold ? 'better' : 'worse') }, String(t.after)));
+  return el('table', { class: 'stats-learn-table' },
+    el('thead', {}, el('tr', {}, ['Cause', 'Task', 'State', 'PR', 'Before', 'After'].map((h) => el('th', { scope: 'col' }, h)))),
+    el('tbody', {}, tasks.map((t) => el('tr', { 'data-task': t.task, 'data-cause': t.cause },
+      el('th', { scope: 'row' }, t.cause), el('td', {}, t.project + ' · ' + t.task), el('td', {}, t.state),
+      el('td', {}, t.pr ? '#' + t.pr : NO_SAMPLE), el('td', {}, String(t.before)), el('td', {}, after(t))))));
+}
+
+// learnCard lists the learn tasks of the project filter; it reads on its own, so a failure stays in the card.
+function learnCard(f) {
+  const title = 'Learning';
+  const hint = 'Learn tasks fanin queued for a recurring red cause: its reds before the task and after its merge, per window.';
+  const c = cachedRead(learnCache, f.project, () => statsRead('learn', f.project ? { project: f.project } : {}));
+  if (c.error) return statsCard('stats-learn', title, hint, el('p', { class: 'muted stats-none', role: 'alert' }, c.error));
+  if (!c.data) return statsCard('stats-learn', title, hint, el('p', { class: 'muted stats-none' }, 'Loading the learn tasks…'));
+  const tasks = c.data.tasks || [];
+  if (!tasks.length) return statsCard('stats-learn', title, hint, el('p', { class: 'muted stats-none' }, 'No learn task yet: a red cause that reaches learn.threshold within the window queues one.'));
+  return statsCard('stats-learn', title, hint, learnTable(tasks));
+}
+
 // statsEmpty is true when nothing finished in the range: no measure but the slot hours has a sample.
 const statsEmpty = (s) => (s.metrics || []).every((m) => STATS_IGNORED_FOR_EMPTY.includes(m.metric) || !m.samples);
 
@@ -483,6 +509,7 @@ function body(c, f) {
     el('div', { class: 'stats-cards' }, throughputCard(s, c.data.breakdown, f), flowCard(s, f)),
     moreCards(c.data, f),
     compareCard(f),
+    learnCard(f),
   ];
 }
 

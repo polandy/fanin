@@ -48,6 +48,17 @@ func (c *Client) StatsAfterWindows(ctx context.Context, project, since string) (
 	return a, err
 }
 
+// StatsLearn calls GET /api/v1/stats/learn: the learn tasks, of one project when project is set (SCENARIOS LR-9).
+func (c *Client) StatsLearn(ctx context.Context, project string) (wire.StatsLearn, error) {
+	path := "/api/v1/stats/learn"
+	if project != "" {
+		path += "?" + url.Values{"project": {project}}.Encode()
+	}
+	var l wire.StatsLearn
+	err := c.do(ctx, http.MethodGet, path, nil, &l)
+	return l, err
+}
+
 // StatsHealth calls GET /api/v1/stats/health: how far the stats reach and what they miss.
 func (c *Client) StatsHealth(ctx context.Context) (wire.StatsHealth, error) {
 	var h wire.StatsHealth

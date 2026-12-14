@@ -52,7 +52,9 @@ type Fixture struct {
 	Stats model.Data `json:"stats"`
 	// Markers are the change markers the stats routes list; each read keeps the markers of its window.
 	Markers []model.Marker `json:"markers"`
-	clock   *clock.Manual
+	// Learn are the learn tasks GET /api/v1/stats/learn lists (SCENARIOS LR-9).
+	Learn []model.LearnRow `json:"learn"`
+	clock *clock.Manual
 }
 
 // Project is a project's config as the fixture states it: Color is the override, empty for the derived colour.
@@ -197,7 +199,7 @@ func (f *Fixture) Handler(token string) (http.Handler, error) {
 	}
 	h, err := api.New(api.Config{Source: f.Source(), RunsDir: runsDir, OwnerToken: token, Clock: f.clock, Registry: reg,
 		Projects: func() []string { return f.Projects }, Kinds: f.Kind, ProjectInfo: f.Project, Fleet: fleet(f.Hosts),
-		Placement: f.placement, Queue: f.queue, StatsRead: statsReader{f}, StatsMarkers: markerReader{f}, VerifyViews: verifyViews{}})
+		Placement: f.placement, Queue: f.queue, StatsRead: statsReader{f}, StatsMarkers: markerReader{f}, Learn: learnReader{f}, VerifyViews: verifyViews{}})
 	if err != nil {
 		return nil, fmt.Errorf("renderfixture: build server: %w", err)
 	}

@@ -119,6 +119,22 @@
             }
           }
         },
+        "learn": {
+          "description": "a red cause that recurs inside lessons.window queues one learn task that lands a durable prevention (LR-1)",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {"description": "false turns learning off; unset means on exactly when allowed_paths is set; true without allowed_paths parks the learn task and asks the owner (LR-6)", "type": "boolean"},
+            "threshold": {"description": "red verdicts of one cause inside lessons.window that queue a learn task", "type": "integer", "minimum": 2, "maximum": 100, "default": 5},
+            "evidence": {"description": "the newest red verdict texts the learn task carries", "type": "integer", "minimum": 1, "maximum": 10, "default": 5},
+            "allowed_paths": {
+              "description": "the learn task's allowed_paths; an entry that reaches a workflow, a CI guard path, quality.guard_paths or secrets/ is refused (LR-7)",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {"type": "string", "minLength": 1}
+            }
+          }
+        },
         "verify_timeout": {"description": "a fanin_verify step past this is killed and counts as timed out; a heavy step waits at most this long for the host lease (AW-18, AW-19)", "$ref": "#/$defs/duration", "default": "15m"},
         "push_verify_timeout": {"description": "the push guard hook runs the verify steps before a worker's git push and is killed past this; set it above the whole suite (GD-1)", "$ref": "#/$defs/duration", "default": "45m"},
         "permissions": {

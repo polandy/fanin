@@ -19,13 +19,13 @@ const (
 	statsAfterWins = "after-windows"
 )
 
-const statsUsage = "stats needs an action: fanin stats rebuild, fanin stats report [--range 7d] [--project P], or fanin stats breakdown [--metric M] [--by project|kind] [--range R] [--project P], or fanin stats after-windows [--project P] [--since 14d]"
+const statsUsage = "stats needs an action: fanin stats rebuild, fanin stats report [--range 7d] [--project P], or fanin stats breakdown [--metric M] [--by project|kind] [--range R] [--project P], or fanin stats after-windows [--project P] [--since 14d], or fanin stats learn [--project P]"
 
 func init() {
 	register(Command{
 		Name: statsCmd,
 		Summary: "rebuild the metrics facts from the event log and the ledger, or break a measure down by project or kind: " +
-			"stats rebuild | stats breakdown | stats after-windows; stats report prints the weekly report",
+			"stats rebuild | stats breakdown | stats after-windows | stats learn; stats report prints the weekly report",
 		Run: runStats,
 	})
 }
@@ -46,6 +46,8 @@ func runStats(ctx context.Context, g Globals, out cli.Output, args []string) err
 		return runStatsBreakdown(ctx, g, out, args[1:])
 	case statsAfterWins:
 		return runStatsAfterWindows(ctx, g, out, args[1:])
+	case statsLearn:
+		return runStatsLearn(ctx, g, out, args[1:])
 	}
 	return cli.Usagef("%s", statsUsage)
 }

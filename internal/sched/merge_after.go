@@ -28,6 +28,9 @@ func (s *Scheduler) afterMerge(ctx context.Context, j mergeJob, fixFor, head str
 			TaskID: j.run.TaskID, RunID: j.run.ID, Detail: detail, Attrs: attrs}); err != nil {
 			return err
 		}
+		if err := tx.MarkLearnMerged(ctx, j.run.TaskID, j.mergedHead); err != nil {
+			return err
+		}
 		if fixFor != "" {
 			if err := tx.LiftHold(ctx, fixFor); err != nil {
 				return err
@@ -174,6 +177,9 @@ func (s *Scheduler) mergedOutside(ctx context.Context, p config.Project, run mod
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMerged, Project: p.Name, TaskID: run.TaskID,
 			RunID: run.ID, Detail: detail})
+		if err == nil {
+			err = tx.MarkLearnMerged(ctx, run.TaskID, "")
+		}
 		return err
 	})
 	if err != nil {
