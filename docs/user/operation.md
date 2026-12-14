@@ -101,7 +101,7 @@ fanin stats rebuild            # re-derive the metrics facts from the event log 
 fanin stats report             # weekly report from the stats API: metrics against targets and the previous window, and the runs that lost the prompt cache while waiting; --range, --project
 fanin stats after-windows      # overlap windows of after-edges, from the event log; --project P, --since 14d
 fanin stats breakdown          # owner interventions per project; --by kind, --range 24h, --project P, --metric M
-fanin stats learn              # learn tasks: cause, state, PR, the cause's reds before and after the merge; --project P
+fanin stats learn              # learn tasks: cause, state, PR, the cause's reds before and after the merge, verdict; --project P
 fanin pause alpha              # stop alpha before its next worker; stays stopped until resume
 fanin pause alpha --for 2h     # same, and resume by itself after 2 hours
 fanin resume alpha             # let alpha start workers again
@@ -1100,9 +1100,19 @@ everything else merges through the normal gate and review without you. The learn
 `## Learned` section (cause, evidence, what now prevents it, `Expected effect: <cause> count drops below <n> per
 window`) and the trailer `Learned-Cause: <cause>`; the gate holds the PR red until it has them, so the merge commit
 names the cause. `fanin stats learn` (or `GET /api/v1/stats/learn`, the Stats view's Learning card) lists each learn
-task with the count that queued it and the reds of its cause since the merge. With `learn.enabled: true` and no
+task with the count that queued it, the reds of its cause since the merge and a verdict. With `learn.enabled: true` and no
 `allowed_paths` the task waits in the backlog and one question names the missing key; set it and the next red of the
 cause queues the task. Details: `docs/dev/spec/learn.md`.
+
+A learn fix is judged once a full `lessons.window` has passed since its merge and at least `learn.min_tasks` tasks ran
+in the project since (default 5): the cause's reds per task before and after are compared. The verdict is `effective`
+(the rate fell by at least `learn.min_drop`, default 50 percent), `ineffective`, or `inconclusive` (too few tasks; judged
+again a window later, at most 3 times). An `ineffective` fix queues one follow-up learn task for the same cause that
+names the first fix and asks for a mechanical check instead, or for the rule that did not help to be removed. If the
+follow-up is `ineffective` as well, fanind queues one task that reverts both fixes' instruction changes and keeps only
+mechanical checks, and sends you a note; it asks no question. Entries of the project's lessons memory are judged the
+same way, and an entry whose cause did not drop is removed from the memory, with the reason in the log. All of these
+tasks pass the normal gate, review and merge like any learn task.
 
 ## Worktrees and logs
 
