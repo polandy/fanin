@@ -66,7 +66,8 @@ func seedFormal(t *testing.T, e *env) {
 }
 
 var formalRec = formal.Record{Area: fAreaGate, Property: "gate_loop_liveness", Statement: "gating leads to a read",
-	Harm: "a run hangs", Tool: fTool, Bounds: fBounds, SyncCommit: fSync, Files: []string{"internal/gate/*.go"}}
+	Harm: "a run hangs", Tool: fTool, ToolVersion: "1.7.4", Bounds: fBounds, SyncCommit: fSync, Files: []string{"internal/gate/*.go"},
+	Functions: []string{"fireGate"}}
 
 // TestFormalRoutes covers SCENARIOS FV-13: the read-only formal views per project and per run.
 func TestFormalRoutes(t *testing.T) {
@@ -84,8 +85,8 @@ func TestFormalRoutes(t *testing.T) {
 		}
 		p := got.Properties[0]
 		want := wire.FormalProperty{Area: fAreaGate, Property: "gate_loop_liveness", Statement: formalRec.Statement,
-			Harm: formalRec.Harm, Tool: fTool, Bounds: fBounds, SyncCommit: fSync,
-			Coverage: []string{"internal/gate/*.go"}, Outcome: fViolation, RunID: "r1", CheckedAt: p.CheckedAt}
+			Harm: formalRec.Harm, Tool: fTool, ToolVersion: "1.7.4", Bounds: fBounds, SyncCommit: fSync,
+			Coverage: []string{"internal/gate/*.go"}, Functions: []string{"fireGate"}, Outcome: fViolation, RunID: "r1", CheckedAt: p.CheckedAt}
 		if diff := cmp.Diff(want, p); diff != "" || p.CheckedAt == nil {
 			t.Errorf("property mismatch (-want +got):\n%s", diff)
 		}

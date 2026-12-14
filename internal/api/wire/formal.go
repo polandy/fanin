@@ -4,15 +4,19 @@ import "time"
 
 // FormalProperty is one property of a project's formal coverage with its latest stored result.
 type FormalProperty struct {
-	Area       string `json:"area"`
-	Property   string `json:"property"`
-	Statement  string `json:"statement"`
-	Harm       string `json:"harm"`
-	Tool       string `json:"tool"`
-	Bounds     string `json:"bounds"`
-	SyncCommit string `json:"sync_commit"`
+	Area      string `json:"area"`
+	Property  string `json:"property"`
+	Statement string `json:"statement"`
+	Harm      string `json:"harm"`
+	Tool      string `json:"tool"`
+	// ToolVersion is the pinned version of the tool.
+	ToolVersion string `json:"tool_version"`
+	Bounds      string `json:"bounds"`
+	SyncCommit  string `json:"sync_commit"`
 	// Coverage lists the file globs of the code the model stands for.
 	Coverage []string `json:"coverage"`
+	// Functions lists the functions in those files the model stands for.
+	Functions []string `json:"functions"`
 	// Outcome is the area's latest outcome; empty when no run has checked the area.
 	Outcome string `json:"outcome"`
 	// Stale is true when the area's latest outcome is stale: its model no longer matches the code.

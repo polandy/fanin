@@ -317,10 +317,10 @@ func TestUnpushedScan(t *testing.T) {
 		if got := h.up.asked(); !cmp.Equal(got, []string{branchA1}) {
 			t.Errorf("scanned branches = %q, want only feat/a1", got)
 		}
-		if got := h.run(run.ID).Tail; got != "a1 line 1\na1 line 2" {
+		if got := h.tailOf(run.ID); got != "a1 line 1\na1 line 2" {
 			t.Errorf("tail of a1 = %q", got)
 		}
-		if got := h.run(other.ID).Tail; got != "a2 tail" {
+		if got := h.tailOf(other.ID); got != "a2 tail" {
 			t.Errorf("tail of a2 = %q", got)
 		}
 	})
