@@ -24,8 +24,8 @@ func TestHookRoute(t *testing.T) {
 		if got := e.reported(t); len(got) != 0 {
 			t.Errorf("events = %+v, want none; the heartbeat is telemetry (OB-15)", got)
 		}
-		rows, err := e.st.TaskTelemetry(ctx, "t1")
-		if err != nil || len(rows) != 1 || rows[0].Kind != model.TelemetryHookProgress {
+		rows, err := e.st.TaskBeats(ctx, "t1")
+		if err != nil || len(rows) != 1 || rows[0].Kind != model.TelemetryHookProgress || rows[0].Beats != 1 {
 			t.Errorf("telemetry = %+v, %v; want one hook heartbeat", rows, err)
 		}
 	})

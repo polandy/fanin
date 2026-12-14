@@ -19,7 +19,7 @@ type Observer interface {
 }
 
 // RowCountTables are the tables RowCounts counts (SCENARIOS OB-36).
-var RowCountTables = []string{"tasks", "events", "telemetry", "runs"}
+var RowCountTables = []string{"tasks", "events", tableTelemetry, "runs"}
 
 // stateLeft is a state a transition leaves and the time the task spent in it.
 type stateLeft struct {
