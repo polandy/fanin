@@ -126,7 +126,7 @@ classed by `model.ClassOf` as the PR lane does (CH-19, CH-20, CH-26). The fix ta
 refused by `fixLaneBusy`; `fill` lets it take one physical slot past `max_parallel + fix_lane_slots`
 (`holdFixExtraSlots`), given to no other lane task (CH-28). A ready lane task that waits for a slot gets the skip
 `fix_lane` (waiting kind `fix_lane`), whose reason names the lane tasks that hold the slots (CH-27). An unreadable
-hold answer fails the step and starts nothing (CH-29). Waiting lane tasks start in lane
+hold answer fails the step and starts nothing (CH-29). A lane task that fixes a running lane task (`--fix-for`, found by `fixDepth` through `FixWaiters`) is not refused by `fixLaneBusy` for a full lane, one level deep (`model.MaxFixDepth`, CH-55); a deeper one is never started and gets `fix_blocked` with the reason `depth` and one owner question (CH-56). Waiting lane tasks start in lane
 order, `tasks.fix_lane_seq` (set once when the task joins the lane, migration 0043, so a restart keeps it); `Expedite`
 never refuses for a full lane, the task queues behind the others (CH-21, CH-22) and a store error is returned (CH-23). `--fix-for <task|pr|hold>` records a suspect test and a wait for the target, so
 `resumeFixWaiters` queues it again once when the fix merges (BR-6); a hold target only marks the lane.

@@ -65,3 +65,30 @@ func TestEvaluateFixBlocked(t *testing.T) {
 		})
 	}
 }
+
+// see SCENARIOS CH-55, CH-56
+func TestEvaluateFixDepth(t *testing.T) {
+	ready := []Task{{ID: "g"}}
+	base := LivenessInput{Ready: ready, FixLane: map[TaskID]bool{"g": true}, LaneSlots: 2, LaneHolders: []TaskID{"f1", "f2"}}
+	t.Run("CH-55_a_fix_one_level_deep_waits_for_no_lane_slot", func(t *testing.T) {
+		in := base
+		in.FixDepth = map[TaskID]int{"g": 1}
+		if got := Evaluate(in); !got.Startable || len(got.FixBlocked) != 0 {
+			t.Errorf("Evaluate = %+v, want startable and no block", got)
+		}
+	})
+	t.Run("CH-56_a_fix_of_a_fix_is_refused_with_the_reason_depth", func(t *testing.T) {
+		in := base
+		in.FixDepth = map[TaskID]int{"g": MaxFixDepth + 1}
+		got := Evaluate(in)
+		want := []FixBlock{{Task: "g", Reason: FixBlockDepth, Action: depthAction}}
+		if diff := cmp.Diff(want, got.FixBlocked); diff != "" || got.Startable || !got.Deadlock {
+			t.Errorf("FixBlocked mismatch (-want +got):\n%s\nstartable=%v deadlock=%v", diff, got.Startable, got.Deadlock)
+		}
+	})
+	t.Run("CH-55_without_a_depth_the_lane_limit_holds", func(t *testing.T) {
+		if got := Evaluate(base); got.Startable {
+			t.Errorf("Startable = true, want the full lane to hold the task")
+		}
+	})
+}
