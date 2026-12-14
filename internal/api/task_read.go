@@ -132,6 +132,13 @@ func buildTaskDetail(ctx context.Context, s *Server, id model.TaskID) (wire.Task
 		dto.Nudges = nudges[run.ID]
 		dto.Tail, dto.TailTruncated = capTail(run.Tail)
 		dto.TailTruncated = dto.TailTruncated || trimmedTail(run)
+		p, ok, err := src.RunProgress(ctx, run.ID)
+		if err != nil {
+			return wire.TaskDetail{}, fmt.Errorf("read the progress record of run %q: %w", run.ID, err)
+		}
+		if ok {
+			dto.Progress = progressDTO(p)
+		}
 		d.Runs = append(d.Runs, dto)
 	}
 	for _, q := range questions {
@@ -192,4 +199,14 @@ func editDTO(e model.TaskEdit) wire.TaskEdit {
 	return wire.TaskEdit{Seq: e.Seq, At: e.At, Actor: e.Actor, Fields: e.Fields, Before: wire.EditText{
 		Title: e.Before.Title, Text: e.Before.Prompt, Model: e.Before.Model, Priority: string(e.Before.Priority),
 		After: after}}
+}
+
+// progressDTO is the wire form of a run's progress record.
+func progressDTO(p store.RunProgress) *wire.RunProgress {
+	out := &wire.RunProgress{At: p.At, Note: p.Note, VerifyStep: p.VerifyStep, FailedStep: p.FailedStep,
+		VerifyOutcome: string(p.VerifyOutcome), Notes: p.Notes, Recent: make([]wire.ProgressNote, 0, len(p.Recent))}
+	for _, n := range p.Recent {
+		out.Recent = append(out.Recent, wire.ProgressNote{At: n.At, Note: n.Note})
+	}
+	return out
 }

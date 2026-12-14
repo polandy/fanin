@@ -242,8 +242,10 @@ again, no second worker is started, no second run exists.
 **RP-35**
 - Given: a task's facts are stored and its event log is gone.
 - Then: the gate-read cut-off, the go while down, the result resume, the post-merge hook resume and the handover
-  decide from `task_loop` and `runs`; none reads `Store.Events`.
-- Source: arch review E14. Test: `internal/sched/restartfacts_test.go`. Mark: NEW.
+  decide from `task_loop`, `runs` and `run_progress`; none reads `Store.Events`. A run's handover reads the same
+  text from its progress record as from the progress events of a run from before the record.
+- Source: arch review E14. Test: `internal/sched/restartfacts_test.go`, `internal/sched/progress_record_test.go`.
+  Mark: NEW.
 
 **RP-36**
 - Given: a task without a `task_loop` row.
