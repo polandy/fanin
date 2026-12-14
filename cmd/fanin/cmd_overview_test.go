@@ -128,6 +128,17 @@ func TestOverview(t *testing.T) {
 		}
 	})
 
+	t.Run("FX-2_a_branches_hold_names_its_scope_and_PRs", func(t *testing.T) {
+		snap := overviewSnapshot()
+		snap.Board[0].Holds = append(snap.Board[0].Holds, wire.Hold{ID: "h4", Project: projAlpha, Kind: "ci",
+			Reason: "red on two PRs", Scope: "branches", PRs: []int{12, 15}})
+		code, out, _ := runArgs(t, defaultRegistry, map[string]string{envURL: serveSnapshot(t, snap)}, "overview", projAlpha)
+		want := "red on two PRs (scope branches, PRs #12, #15)"
+		if code != 0 || !strings.Contains(out, want) {
+			t.Errorf("overview = %d %q, want a line with %q", code, out, want)
+		}
+	})
+
 	t.Run("OA-32_an_expedited_task_is_marked_as_fix_lane", func(t *testing.T) {
 		snap := overviewSnapshot()
 		snap.Board[0].Next[0].FixLane = true

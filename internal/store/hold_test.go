@@ -453,3 +453,48 @@ func TestLastTaskEvent(t *testing.T) {
 		}
 	})
 }
+
+func TestHoldScope(t *testing.T) {
+	ctx := context.Background()
+	t.Run("FX-2_a_hold_without_a_scope_is_a_base_hold", func(t *testing.T) {
+		s, _ := newStore(t)
+		setHold(t, s, model.Hold{Project: project, Kind: model.HoldCI, FixTask: fixTask})
+		holds, err := s.Holds(ctx, project)
+		if err != nil || len(holds) != 1 || holds[0].Scope != model.HoldScopeBase || len(holds[0].PRs) != 0 {
+			t.Errorf("holds = %+v %v, want one base hold without PRs", holds, err)
+		}
+	})
+	t.Run("FX-2_a_branches_hold_keeps_its_scope_and_PR_list", func(t *testing.T) {
+		s, _ := newStore(t)
+		setHold(t, s, model.Hold{Project: project, Kind: model.HoldCI, FixTask: fixTask,
+			Scope: model.HoldScopeBranches, PRs: []int{12, 15}})
+		holds, err := s.Holds(ctx, project)
+		if err != nil || len(holds) != 1 {
+			t.Fatalf("holds = %+v %v, want one hold", holds, err)
+		}
+		if diff := cmp.Diff([]int{12, 15}, holds[0].PRs); diff != "" || holds[0].Scope != model.HoldScopeBranches {
+			t.Errorf("hold = %+v (PRs -want +got):\n%s", holds[0], diff)
+		}
+	})
+	t.Run("FX-2_an_unknown_scope_is_invalid", func(t *testing.T) {
+		s, _ := newStore(t)
+		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
+			_, err := tx.SetHold(ctx, model.Hold{Project: project, Kind: model.HoldCI, FixTask: fixTask, Scope: "everything"})
+			return err
+		})
+		if !errors.Is(err, ErrInvalid) {
+			t.Errorf("SetHold(scope everything) = %v, want ErrInvalid", err)
+		}
+	})
+	t.Run("FX-2_a_PR_number_below_1_is_invalid", func(t *testing.T) {
+		s, _ := newStore(t)
+		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
+			_, err := tx.SetHold(ctx, model.Hold{Project: project, Kind: model.HoldCI, FixTask: fixTask,
+				Scope: model.HoldScopeBranches, PRs: []int{0}})
+			return err
+		})
+		if !errors.Is(err, ErrInvalid) {
+			t.Errorf("SetHold(PR 0) = %v, want ErrInvalid", err)
+		}
+	})
+}

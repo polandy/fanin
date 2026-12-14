@@ -240,6 +240,28 @@ func TestGoHoldPauseCommands(t *testing.T) {
 			t.Error("hold add ci with an unknown task succeeded, want a failure")
 		}
 	})
+	t.Run("FX-2_hold_add_ci_scope_branches_opens_a_branches_hold_and_an_unknown_scope_fails", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateTask(ctx, model.Task{ID: fixOne, Project: projAlpha, Title: "fix CI", Shape: model.ShapePR})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if code, _, _ := ownerRun(t, url, holdCmd, holdAdd, "ci", "--project", projAlpha, "--fix", fixOne,
+			"--scope", "everything"); code == cli.ExitOK {
+			t.Error("hold add ci --scope everything succeeded, want a failure")
+		}
+		code, out, errOut := ownerRun(t, url, holdCmd, holdAdd, "ci", "--project", projAlpha, "--fix", fixOne,
+			"--scope", "branches", "--prs", "12,15")
+		if code != cli.ExitOK {
+			t.Fatalf("hold add ci --scope branches: exit %d, stdout %q, stderr %q", code, out, errOut)
+		}
+		holds, err := st.AllHolds(context.Background())
+		if err != nil || len(holds) != 1 || holds[0].Scope != model.HoldScopeBranches ||
+			!slices.Equal(holds[0].PRs, []int{12, 15}) {
+			t.Errorf("holds = %+v %v, want one branches hold on PRs 12 and 15", holds, err)
+		}
+	})
 	t.Run("MG-31_hold_add_release_opens_a_release_hold_on_the_PR", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		code, out, errOut := ownerRun(t, url, holdCmd, holdAdd, holdRelease, projectFlag, projAlpha, flagPR, "7",
