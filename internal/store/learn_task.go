@@ -207,3 +207,25 @@ func (s *Store) causeCount(ctx context.Context, project string, cause model.RedC
 func (s *Store) CauseCount(ctx context.Context, project string, cause model.RedCause, from, to time.Time) (int, error) {
 	return s.causeCount(ctx, project, cause, from, to)
 }
+
+// LastLabeled reads the newest task of project carrying label; ok is false when none does (SCENARIOS LR-17).
+func (s *Store) LastLabeled(ctx context.Context, project, label string) (model.Task, bool, error) {
+	return lastLabeled(ctx, s.db, project, label)
+}
+
+// LastLabeled reads the newest task of project carrying label inside the transaction (SCENARIOS LR-17).
+func (t *Tx) LastLabeled(ctx context.Context, project, label string) (model.Task, bool, error) {
+	return lastLabeled(ctx, t.tx, project, label)
+}
+
+func lastLabeled(ctx context.Context, q querier, project, label string) (model.Task, bool, error) {
+	task, err := scanTask(q.QueryRowContext(ctx, `SELECT `+taskColumns+` FROM tasks WHERE project = ?
+		AND labels LIKE ? ORDER BY created_at DESC, id DESC LIMIT 1`, project, `%"`+label+`"%`))
+	if errors.Is(err, sql.ErrNoRows) {
+		return model.Task{}, false, nil
+	}
+	if err != nil {
+		return model.Task{}, false, fmt.Errorf("store: read the newest %s task of %s: %w", label, project, err)
+	}
+	return task, true, nil
+}
