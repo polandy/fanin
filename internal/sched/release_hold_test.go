@@ -23,12 +23,17 @@ type releaseViews struct {
 	mu     sync.Mutex
 	states map[int]forge.PRState
 	err    error
+	// after runs once the state is read, off the loop, before the scheduler posts its answer.
+	after func()
 }
 
 func (v *releaseViews) PRView(_ context.Context, _ config.Project, pr int) (forge.PR, error) {
 	offLoop("PRs.PRView")
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	if v.after != nil {
+		defer v.after()
+	}
 	if v.err != nil {
 		return forge.PR{}, v.err
 	}
@@ -131,6 +136,28 @@ func TestReleaseHold(t *testing.T) {
 		}
 		if got := r.task("a1").State; got != model.TaskGating {
 			t.Errorf("a1 = %s, want gating", got)
+		}
+	})
+	t.Run("MG-31_a_failed_lift_keeps_the_hold_and_the_next_recheck_lifts_it", func(t *testing.T) {
+		r, views, _ := releaseHoldRig(t, releasePR)
+		r.heldGreen()
+		views.set(releasePR, forge.StateClosed)
+		viewed, resume := make(chan struct{}), make(chan struct{})
+		views.after = func() {
+			views.after = nil
+			close(viewed)
+			<-resume
+		}
+		r.advance(ReleaseHoldRecheck)
+		<-viewed
+		restore := r.renamed("holds")
+		close(resume)
+		r.noBackground()
+		restore()
+		r.advance(ReleaseHoldRecheck)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if hs := r.holds(); len(hs) != 0 {
+			t.Errorf("holds = %+v, want none after the next recheck", hs)
 		}
 	})
 	t.Run("MG-31_a_held_PR_merges_at_once_after_a_lift_by_hand", func(t *testing.T) {
