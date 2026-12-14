@@ -258,7 +258,7 @@
   with `POST /api/v1/stats/markers` (an unknown kind, an empty or over-long label or a bad time is a 400, a non-owner
   is refused); `GET /api/v1/stats/markers` lists them oldest first, `GET /api/v1/stats/series` carries those in its
   range. The compare windows have equal length and meet at the marker; a young marker shrinks both; a marker at or
-  after now has no after side.
+  after now is a 400 (there is no after side to compare).
 - Source: —. Test: `internal/model/stats_marker_test.go`, `internal/store/statsmarkers_test.go`, `internal/api/stats_marker_route_test.go`. Mark: CHANGES (metrics M12).
 
 **SF-39**
