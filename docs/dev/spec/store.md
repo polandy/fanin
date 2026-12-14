@@ -292,7 +292,7 @@ sums back too. It deletes no event. Migration 0046 moved the existing `progress`
 `telemetry_beat` and dropped the index `telemetry_run_at`, which only served `LastSeen`; `telemetry_at` (prune) and
 `telemetry_task` (`TaskTelemetry`) stay. The per-beat time inside the retention window is gone: the newest beat per day
 and the count are what readers use (`internal/stats` and the UI read no single beat).
-gaps. A heartbeat of a stalled run still appends a `progress` event, since it un-stalls the run.
+A heartbeat of a stalled run still appends a `progress` event, since it un-stalls the run.
 Why: these rows were most of the event log, each woke the scheduler and every SSE client, and nothing reads
 them after a few hours. Keeping them as events forever keeps that growth; deleting old events of those types breaks
 the audit trail for every reader. A separate table that wakes nothing, with daily sums past the window, keeps the

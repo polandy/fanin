@@ -99,9 +99,9 @@
 - Source: `docs/dev/spec/store.md`. Test: `internal/store/telemetry_test.go`. Mark: CHANGES (new).
 
 **SQ-18**
-- `PruneTelemetry(before)` rolls every telemetry row and beat row older than `before` into `telemetry_daily` (per UTC day: the
-  liveness kinds counted per run, `token_usage` summed per project and model) and deletes those rows, in one
-  transaction. Newer rows stay; a later pass adds to an existing day. It deletes no event.
+- `PruneTelemetry(before)` rolls every telemetry row and beat row older than `before` into `telemetry_daily` (per UTC day:
+  the liveness kinds counted per run, `token_usage` summed per project and model) and deletes those rows,
+  in one transaction. Newer rows stay; a later pass adds to an existing day. It deletes no event.
 - Source: `docs/dev/spec/store.md`. Test: `internal/store/telemetry_test.go`. Mark: CHANGES (new).
 
 **SQ-19**
