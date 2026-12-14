@@ -613,6 +613,10 @@ func TestCIHoldRoute(t *testing.T) {
 		_, err := e.c.AddCIHold(ctx, projAlpha, fixOne, "")
 		wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
 	})
+	t.Run("FX-2_an_unknown_scope_is_a_bad_request", func(t *testing.T) {
+		_, err := e.c.AddCIHoldScoped(ctx, projAlpha, fixOne, "", "everything", nil)
+		wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
+	})
 	t.Run("MG-8_unknown_task_is_not_found", func(t *testing.T) {
 		_, err := e.c.AddCIHold(ctx, projAlpha, "nope", "")
 		wantAPIError(t, err, http.StatusNotFound, wire.CodeNotFound)

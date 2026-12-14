@@ -3398,6 +3398,12 @@ components:
           type: string
         reason:
           type: string
+        scope:
+          type: string
+        prs:
+          type: array
+          items:
+            type: integer
     ReleaseHoldRequest:
       type: object
       description: >-
@@ -3717,7 +3723,7 @@ components:
       type: object
       description: >-
         Hold is an active project hold.
-      required: [id, project, kind, reason, fix_task, created_at]
+      required: [id, project, kind, reason, fix_task, scope, created_at]
       properties:
         id:
           type: string
@@ -3731,6 +3737,12 @@ components:
           type: string
         pr:
           type: integer
+        scope:
+          type: string
+        prs:
+          type: array
+          items:
+            type: integer
         created_at:
           type: string
           format: date-time
