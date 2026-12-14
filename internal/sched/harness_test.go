@@ -437,6 +437,11 @@ func (l *loopState) parkedLate() bool {
 	return false
 }
 
+// heldPast says a failed step holds the loop or a project past now.
+func (l *loopState) heldPast(now time.Time) bool {
+	return false
+}
+
 func (l *loopState) String() string {
 	if l == nil {
 		return "no wait yet"
