@@ -42,7 +42,7 @@ var (
 	// authMarkers are gh's answers to a login or token the forge refuses.
 	authMarkers = []string{"HTTP 401", "HTTP 403", "Bad credentials", "gh auth login"}
 	// headMovedMarkers are gh's answers to a merge whose --match-head-commit is no longer the head.
-	headMovedMarkers = []string{"Head branch was modified"}
+	headMovedMarkers = []string{"Head branch was modified", "xpected head sha didn't match"}
 	// mergePolicyMarkers are gh's answers to a merge the base branch's protection refuses.
 	mergePolicyMarkers = []string{"base branch policy prohibits the merge"}
 	// tokenScopeMarkers are gh's answers to a call the token's scopes do not allow; they win over the 403 of authMarkers.
