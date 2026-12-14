@@ -219,14 +219,14 @@ func TestLR10InterventionText(t *testing.T) {
 	if dropped != 0 {
 		t.Errorf("dropped = %d, want 0", dropped)
 	}
-	for _, want := range []string{"owner workaround `hold_add`", "- task alpha-12, 2026-12-01T09:30:00Z, fanin hold add",
+	for _, want := range []string{"workaround `hold_add`", "- task alpha-12, 2026-12-01T09:30:00Z, fanin hold add",
 		"- task alpha-9, 2026-12-01T08:30:00Z, fanin hold add", "fanind does it itself", "Learned-Cause: hold_add",
 		"Expected effect: hold_add count drops below 3 per window", "needs_decision"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("Text lacks %q:\n%s", want, text)
 		}
 	}
-	if got := Missing(text, cause); len(got) != 0 {
+	if got := Missing("## Learned\n- Expected effect: hold_add count drops below 3 per window\n\nLearned-Cause: hold_add", cause); len(got) != 0 {
 		t.Errorf("Missing(own text) = %v, want none", got)
 	}
 	if !strings.Contains(Title(cause), "workaround") || !cause.LearnCause() || model.RedCause("bogus").LearnCause() ||

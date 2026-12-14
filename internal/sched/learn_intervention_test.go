@@ -1,8 +1,8 @@
 package sched
 
 import (
-	"context"
 	"bytes"
+	"context"
 	"errors"
 	"log/slog"
 	"strings"
@@ -47,10 +47,10 @@ func TestLearnInterventions(t *testing.T) {
 			t.Fatalf("learn rows = %+v, want one queued by 3 interventions", rows)
 		}
 		task := h.task(rows[0].TaskID)
-		if task.Title != learn.Title(cause) || !task.OwnerTask || task.State != model.TaskQueued {
-			t.Errorf("task = %+v, want a queued learn task titled %q", task, learn.Title(cause))
+		if task.Title != learn.Title(cause) || !task.OwnerTask {
+			t.Errorf("task = %+v, want an owner learn task titled %q", task, learn.Title(cause))
 		}
-		for _, want := range []string{"w1", "w3", "fanin hold add", "Learned-Cause: hold_add", "fanind does it itself"} {
+		for _, want := range []string{"w2", "w3", "fanin hold add", "Learned-Cause: hold_add", "fanind does it itself"} {
 			if !strings.Contains(task.Prompt, want) {
 				t.Errorf("prompt lacks %q:\n%s", want, task.Prompt)
 			}

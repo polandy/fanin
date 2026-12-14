@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/learn"
@@ -32,6 +33,19 @@ func (s *Scheduler) learnOnRed(ctx context.Context, p config.Project, cause mode
 	}
 }
 
+// learnOnIntervened evaluates the learn trigger of p and the owner workaround kind after an owner_intervened event;
+// learning is advisory, so an unreadable store is logged and queues nothing (SCENARIOS LR-10).
+func (s *Scheduler) learnOnIntervened(ctx context.Context, p config.Project, kind string) {
+	cause := model.RedCause(kind)
+	if !cause.Intervention() || !p.Learn.On() {
+		return
+	}
+	if err := s.learn(ctx, p, cause); err != nil {
+		s.logFor(p.Name, "", "").WarnContext(ctx, "sched: learn trigger failed; no learn task queued", "cause", cause,
+			"err", err)
+	}
+}
+
 // learn queues one learn task for p and cause once the reds since the later of the window start and the last learn
 // merge reach learn.threshold, unless one is open or cooling down (SCENARIOS LR-1, LR-2, LR-5, LR-6).
 func (s *Scheduler) learn(ctx context.Context, p config.Project, cause model.RedCause) error {
@@ -47,26 +61,18 @@ func (s *Scheduler) learn(ctx context.Context, p config.Project, cause model.Red
 	if state != learn.Count {
 		return nil
 	}
-	reds, err := s.d.Store.RedCauses(ctx, p.Name, since, now)
-	if err != nil {
+	v := learn.Vars{Project: p.Name, Cause: cause, Threshold: p.Learn.Threshold, Window: window,
+		AllowedPaths: p.Learn.AllowedPaths}
+	if cause.Intervention() {
+		err = s.interventionVars(ctx, p, &v, since, now)
+	} else {
+		err = s.redVars(ctx, p, &v, since, now)
+	}
+	if err != nil || v.Count < p.Learn.Threshold {
 		return err
 	}
-	count := len(slices.DeleteFunc(reds, func(r model.RedCauseRow) bool { return r.Cause != cause }))
-	if count < p.Learn.Threshold {
-		return nil
-	}
-	evidence, err := s.d.Store.RedEvidence(ctx, p.Name, cause, since, now, p.Learn.Evidence)
-	if err != nil {
-		return err
-	}
-	var lessons []model.LearnEntry
-	if p.Lessons.MemoryChars > 0 {
-		if lessons, err = s.d.Store.LearnEntries(ctx, p.Name); err != nil {
-			return err
-		}
-	}
-	text, dropped := learn.Text(learn.Vars{Project: p.Name, Cause: cause, Count: count, Threshold: p.Learn.Threshold,
-		Window: window, AllowedPaths: p.Learn.AllowedPaths, Evidence: evidence, Lessons: lessons})
+	count := v.Count
+	text, dropped := learn.Text(v)
 	var id model.TaskID
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		rows, err := tx.LearnOf(ctx, p.Name, cause)
@@ -98,6 +104,41 @@ func (s *Scheduler) learn(ctx context.Context, p config.Project, cause model.Red
 		return nil
 	}
 	return s.askLearn(ctx, p, id, cause, count)
+}
+
+// redVars counts the red verdicts of v.Cause in (since, now] into v and, at the threshold, loads their evidence.
+func (s *Scheduler) redVars(ctx context.Context, p config.Project, v *learn.Vars, since, now time.Time) error {
+	reds, err := s.d.Store.RedCauses(ctx, p.Name, since, now)
+	if err != nil {
+		return err
+	}
+	v.Count = len(slices.DeleteFunc(reds, func(r model.RedCauseRow) bool { return r.Cause != v.Cause }))
+	if v.Count < p.Learn.Threshold {
+		return nil
+	}
+	if v.Evidence, err = s.d.Store.RedEvidence(ctx, p.Name, v.Cause, since, now, p.Learn.Evidence); err != nil {
+		return err
+	}
+	if p.Lessons.MemoryChars > 0 {
+		if v.Lessons, err = s.d.Store.LearnEntries(ctx, p.Name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// interventionVars counts the owner workarounds of kind v.Cause in (since, now] into v and keeps the newest
+// learn.evidence of them, newest first (SCENARIOS LR-10).
+func (s *Scheduler) interventionVars(ctx context.Context, p config.Project, v *learn.Vars, since, now time.Time) error {
+	rows, err := s.d.Store.Interventions(ctx, p.Name, since, now)
+	if err != nil {
+		return err
+	}
+	rows = slices.DeleteFunc(rows, func(r model.InterventionRow) bool { return r.Kind != string(v.Cause) })
+	v.Count = len(rows)
+	slices.Reverse(rows)
+	v.Interventions = rows[:min(len(rows), p.Learn.Evidence)]
+	return nil
 }
 
 // askLearn tells the owner that the learn task id waits in the backlog until learn.allowed_paths is set (LR-6).

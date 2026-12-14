@@ -65,6 +65,7 @@ func TestLR1LearnRows(t *testing.T) {
 	}
 
 	clk.Advance(time.Hour)
+	merged := clk.Now()
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.MarkLearnMerged(ctx, "l1", "abc123") })
 	clk.Advance(time.Hour)
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.MarkLearnMerged(ctx, "l1", "later") })
@@ -156,7 +157,7 @@ func TestLR10InterventionCause(t *testing.T) {
 			Threshold: 3, Window: time.Hour})
 	})
 	err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
-		return tx.CreateLearn(ctx, model.LearnTask{TaskID: "l2", Project: project, Cause: "bogus"})
+		return tx.CreateLearn(ctx, model.LearnTask{TaskID: "l2", Project: project, Cause: "not-a-cause"})
 	})
 	if !errors.Is(err, ErrInvalid) {
 		t.Errorf("CreateLearn(bogus) = %v, want ErrInvalid", err)

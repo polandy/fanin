@@ -20,6 +20,26 @@ const (
 	InterventionAnswerOffRecommendation = "answer_off_recommendation"
 )
 
+// interventionCommands is the command or action the owner used for each kind; a learn task names it.
+var interventionCommands = map[string]string{
+	InterventionHoldAdd:                 "fanin hold add",
+	InterventionHoldLift:                "fanin hold lift",
+	InterventionHoldFix:                 "fanin hold fix",
+	InterventionTaskResume:              "fanin task resume",
+	InterventionTaskCancelReplace:       "fanin task cancel --replace",
+	InterventionTaskScopeAdd:            "fanin task scope add",
+	InterventionTaskExpedite:            "fanin task expedite",
+	InterventionAnswerOffRecommendation: "fanin answer (not the recommended option)",
+}
+
+// InterventionCommand is the owner command behind an intervention kind; the kind itself when it has none.
+func InterventionCommand(kind string) string {
+	if c, ok := interventionCommands[kind]; ok {
+		return c
+	}
+	return kind
+}
+
 // AllInterventionKinds lists every kind key of an owner_intervened event.
 var AllInterventionKinds = []string{
 	InterventionHoldAdd, InterventionHoldLift, InterventionHoldFix, InterventionTaskResume,
