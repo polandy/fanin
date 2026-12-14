@@ -18,6 +18,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/forge/github"
 	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/runtail"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/herdr"
 	"github.com/polandy/fanin/internal/store"
@@ -201,7 +202,7 @@ func (d *doctor) store() {
 		d.add(CheckStore, "", fmt.Errorf("no store file at %s: %w; start fanind once or fix store in fanin.yaml", path, err))
 		return
 	}
-	st, err := store.Open(context.Background(), path, clock.Real{})
+	st, err := store.Open(context.Background(), path, clock.Real{}, store.WithTailKeeper(runtail.Keeper(runtail.RunsDir(path))))
 	if err != nil {
 		d.add(CheckStore, "", fmt.Errorf("open %s: %w", path, err))
 		return

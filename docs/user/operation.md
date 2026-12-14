@@ -1186,6 +1186,10 @@ fanin --config /etc/fanin backup --dir /srv/b --keep 30
   `fanin-20261205T030405Z.db`). A failed backup leaves no file.
 - `--dir` defaults to `backups/` next to the store file. `--keep N` (default 7, at least 1) then deletes all but
   the newest N `fanin-<UTC time>.db` files in that directory; other files there are left alone.
+- The backup holds the store only. A run's pane tail is the file `tail.txt` in its run directory
+  (`runs/<run id>/` next to the store), not a database row, so tails are not part of a backup; a restored store
+  shows a run without its file as an empty tail. fanind reads these files itself for the task view and the
+  handover, so the API and the run directories must be on the same host.
 - `fanin-backup.timer` runs it daily, and after a missed run at the next boot (`Persistent=true`); see
   [Install](install.md#enable-the-unit). Copy the backups off the host yourself if you need that.
 - Before `fanind` applies pending migrations it writes `<store>.pre-<from>-to-<to>.bak` next to the store (for

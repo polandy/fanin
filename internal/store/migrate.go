@@ -87,7 +87,7 @@ func migrate(ctx context.Context, db *sql.DB, fsys fs.FS, before func(from, to i
 	}
 	if current > 0 && current < len(ms) {
 		if err := before(current, len(ms)); err != nil {
-			return 0, 0, fmt.Errorf("%w: back up before migrating %d to %d: %w", ErrMigration, current, len(ms), err)
+			return 0, 0, fmt.Errorf("%w: prepare migrating %d to %d: %w", ErrMigration, current, len(ms), err)
 		}
 	}
 	for _, m := range ms[current:] {

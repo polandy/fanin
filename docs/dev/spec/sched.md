@@ -404,8 +404,11 @@ question recommends resume, never cancel (AW-48).
   (`reported`, then the PR gate) and gets no nudge. On start, a `needs_owner` task blocked as `no status` whose live
   latest run holds a `done_pr` goes back to `running` (`result stored, gated: #<pr>`), its stuck question is closed
   and the result is gated.
-- **Tail (AW-12).** Each `idle` or quiet `stalled` event stores its `Tail` on the run (`Tx.SetRunTail`), and the
-  last words are logged. `GitUnpushed` runs `git -C <path> log refs/heads/<branch> --not --remotes` through the
+- **Tail (AW-12, SQ-41).** Each `idle` or quiet `stalled` event, and a quota hold, writes its `Tail` to `tail.txt`
+  in the run directory (`keepTail` over `runtail.Write`), never to the store; a failed write logs
+  `sched: cannot keep the pane tail` and the step goes on (SQ-42). Every decision on a live event reads the event's
+  own `Tail` (the unsent-input check, the quota notice); only the restart recovery of GH-70, which has no event, and
+  the last words of a handover reason read the file. The last words are logged. `GitUnpushed` runs `git -C <path> log refs/heads/<branch> --not --remotes` through the
   runner, so the scan covers only this run's branch. The branch is stored from the run's first report that names
   one (`Tx.SetRunBranch`).
 

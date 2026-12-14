@@ -49,7 +49,9 @@ var (
 
 // Store is an open fanin database. It is safe for concurrent use.
 type Store struct {
-	db *sql.DB
+	// keepTail writes a live run's tail out before the migration that drops runs.tail; nil has none (SQ-43).
+	keepTail TailKeeper
+	db       *sql.DB
 	// reader is a query-only connection the stats update derives on, so it never holds db (SCENARIOS SF-35).
 	reader *sql.DB
 	cache  *cacheConnector
@@ -99,6 +101,7 @@ type openConfig struct {
 	limits    openLimits
 	freeSpace func(dir string) (uint64, error)
 	log       *slog.Logger
+	keepTail  TailKeeper
 }
 
 // WithoutSync stops SQLite from fsyncing each commit; for tests, a crash may lose the file.
@@ -201,6 +204,7 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 	}
 	s := &Store{db: db, maint: maint, path: path, limits: cfg.limits, reader: reader, cache: cache, clock: clk, readOnly: cfg.readOnly, cost: cfg.cost, writeHook: cfg.writeHook, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}, budget: newEventBudget()}
 	s.freeSpace, s.log = cfg.backupDeps()
+	s.keepTail = cfg.keepTail
 	if err := s.init(ctx, path, migrations, cfg.readOnly); err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
@@ -232,18 +236,19 @@ func (s *Store) init(ctx context.Context, path string, migrations fs.FS, readOnl
 		return err
 	}
 	from, to, err := migrate(ctx, s.db, migrations, func(from, to int) error {
-		return s.preMigrationBackup(ctx, from, to)
+		if err := s.preMigrationBackup(ctx, from, to); err != nil {
+			return err
+		}
+		if from >= tailColumnMigration && from < tailFileMigration && to >= tailFileMigration {
+			return s.exportLiveTails(ctx)
+		}
+		return nil
 	})
 	if err != nil {
 		return err
 	}
 	if from > 0 && from < to {
 		rotateMigrationBackups(s.log, path)
-	}
-	if from > 0 && from < tailTrimMigration && to >= tailTrimMigration {
-		if err := s.trimEndedTails(ctx); err != nil {
-			return err
-		}
 	}
 	if from > 0 && from < hintDedupMigration && to >= hintDedupMigration {
 		if err := s.dedupRunHints(ctx); err != nil {

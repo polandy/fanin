@@ -2,111 +2,24 @@ package store
 
 import (
 	"context"
-	"fmt"
+	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtail"
 )
 
-// screen is n numbered lines, the way a pane tail reads.
-func screen(n int) string {
-	lines := make([]string, n)
-	for i := range lines {
-		lines[i] = fmt.Sprintf("line %03d", i+1)
-	}
-	return strings.Join(lines, "\n")
-}
+// tailFileMigrationName is the file name prefix of the migration that drops runs.tail.
+const tailFileMigrationName = "0090"
 
-func tailOf(t *testing.T, s *Store, id model.RunID) string {
-	t.Helper()
-	r, err := s.Run(context.Background(), id)
-	if err != nil {
-		t.Fatalf("Run(%s): %v", id, err)
-	}
-	return r.Tail
-}
-
-func startRun(t *testing.T, s *Store, task model.TaskID, tail string) model.RunID {
-	t.Helper()
-	id := model.RunID(string(task) + "-r1")
-	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-		if err := tx.CreateRun(ctx, model.Run{ID: id, TaskID: task, Number: 1, Slot: 1, State: model.RunWorking}); err != nil {
-			return err
-		}
-		return tx.SetRunTail(ctx, id, tail)
-	})
-	return id
-}
-
-// TestRunTailRetention: SQ-34, the pane tail is kept whole only while the run lives.
-func TestRunTailRetention(t *testing.T) {
+// TestRunHintCap: SQ-34, a run row caps its hint.
+func TestRunHintCap(t *testing.T) {
 	ctx := context.Background()
-	t.Run("SQ-34_a_live_run_keeps_the_full_tail", func(t *testing.T) {
-		s, _ := newStore(t)
-		createTasks(t, s, "t1")
-		id := startRun(t, s, "t1", screen(200))
-		if got := tailOf(t, s, id); got != screen(200) {
-			t.Errorf("live tail has %d bytes, want the full %d", len(got), len(screen(200)))
-		}
-	})
-	t.Run("SQ-34_an_ended_run_keeps_the_last_lines", func(t *testing.T) {
-		for _, to := range []model.RunState{model.RunTimedOut, model.RunFailed, model.RunRolledOver, model.RunCanceled} {
-			s, _ := newStore(t)
-			createTasks(t, s, "t1")
-			id := startRun(t, s, "t1", screen(200))
-			mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.SetRunState(ctx, id, to, "") })
-			want := model.LastLines(screen(200), model.RunTailLines)
-			if got := tailOf(t, s, id); got != want || !strings.HasSuffix(got, "line 200") ||
-				strings.Count(got, "\n")+1 != model.RunTailLines {
-				t.Errorf("%s: tail = %q, want the last %d lines", to, got, model.RunTailLines)
-			}
-		}
-	})
-	t.Run("SQ-34_a_late_tail_of_an_ended_run_is_trimmed", func(t *testing.T) {
-		s, _ := newStore(t)
-		createTasks(t, s, "t1")
-		id := startRun(t, s, "t1", "x")
-		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.SetRunState(ctx, id, model.RunCanceled, "") })
-		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.SetRunTail(ctx, id, screen(200)) })
-		if got := tailOf(t, s, id); strings.Count(got, "\n")+1 != model.RunTailLines {
-			t.Errorf("late tail has %d lines, want %d", strings.Count(got, "\n")+1, model.RunTailLines)
-		}
-	})
-	t.Run("SQ-34_the_run_read_in_the_ending_transaction_still_has_the_full_tail", func(t *testing.T) {
-		s, _ := newStore(t)
-		createTasks(t, s, "t1")
-		id := startRun(t, s, "t1", screen(200))
-		before, err := s.Run(ctx, id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.SetRunState(ctx, id, model.RunRolledOver, "") })
-		if got := model.LastLines(before.Tail, model.RunTailLines); got != tailOf(t, s, id) {
-			t.Errorf("handover lines %q differ from the kept tail", got)
-		}
-	})
-	t.Run("SQ-34_a_failing_trim_rolls_back_the_state_change", func(t *testing.T) {
-		s, _ := newStore(t)
-		createTasks(t, s, "t1")
-		id := startRun(t, s, "t1", screen(200))
-		if _, err := s.db.ExecContext(ctx, `CREATE TRIGGER no_trim BEFORE UPDATE OF tail ON runs
-			BEGIN SELECT RAISE(ABORT, 'no trim'); END`); err != nil {
-			t.Fatal(err)
-		}
-		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
-			return tx.SetRunState(ctx, id, model.RunFailed, "")
-		})
-		if err == nil || !strings.Contains(err.Error(), "no trim") {
-			t.Fatalf("SetRunState with a failing trim = %v, want the trim error", err)
-		}
-		r, err := s.Run(ctx, id)
-		if err != nil || r.State != model.RunWorking || r.Tail != screen(200) {
-			t.Errorf("run after the failure = %v, %d bytes of tail, %v; want working with the full tail", r.State, len(r.Tail), err)
-		}
-	})
 	t.Run("SQ-34_a_hint_is_capped_on_write", func(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, "t1")
@@ -121,56 +34,120 @@ func TestRunTailRetention(t *testing.T) {
 	})
 }
 
-// TestTrimEndedTailsMigration: SQ-34, the upgrade trims old ended runs in batches and leaves the rest.
-func TestTrimEndedTailsMigration(t *testing.T) {
+// liveRun is the id of the rig's working run.
+const (
+	liveRun  model.RunID = "live"
+	endedRun model.RunID = "ended"
+)
+
+// tailRig is a store at the schema before the tail file migration with runs whose tails are in runs.tail.
+type tailRig struct {
+	path, runsDir string
+}
+
+// newTailRig creates runs in the given states with tail "<id> screen" and a run directory for each one in dirs.
+func newTailRig(t *testing.T, states map[model.RunID]model.RunState, dirs ...model.RunID) tailRig {
+	t.Helper()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "fanin.db")
-	clk := clock.NewManual(t0)
-	old, err := open(ctx, path, clk, migrationsBefore(t, "0064"))
+	old, err := open(ctx, path, clock.NewManual(t0), migrationsBefore(t, tailFileMigrationName))
 	if err != nil {
 		t.Fatal(err)
 	}
-	total := tailTrimBatch*2 + 5
-	// raw rows: the old schema has no state_since, which CreateRun reads
 	mustTx(t, old, func(ctx context.Context, tx *Tx) error { return tx.CreateTask(ctx, task("t1")) })
-	for i := 1; i <= total+2; i++ {
-		if _, err := old.db.ExecContext(ctx, `INSERT INTO runs (id, task_id, number, slot, branch, token, fix_rounds,
-			review_nudges, stalls, input_tokens, output_tokens, total_tokens, state, result, started_at, ended_at, host,
-			agent, workspace, tab, pane, context_pct, footer_waits, continue_nudges, secure_nudges, hint, tail,
-			seen_input, seen_output, runtime, billable_tokens, compactions, compacting)
-			VALUES (?, 't1', ?, ?, '', '', 0, 0, 0, 0, 0, 0, 'working', '', ?, 0, '', '', '', '', '', 0, 0, 0, 0, '', '',
-			0, 0, '', 0, 0, 0)`, fmt.Sprintf("r%04d", i), i, i, toDB(t0)); err != nil {
+	n := 0
+	for id, state := range states {
+		n++
+		mustTx(t, old, func(ctx context.Context, tx *Tx) error {
+			return tx.CreateRun(ctx, model.Run{ID: id, TaskID: "t1", Number: n, Slot: n, State: model.RunWorking})
+		})
+		if _, err := old.db.ExecContext(ctx, `UPDATE runs SET state = ?, tail = ? WHERE id = ?`, string(state),
+			string(id)+" screen", string(id)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	full := screen(300)
-	ended, recent := toDB(t0.Add(-48*tailTrimAge)), toDB(t0)
-	exec := func(q string, args ...any) {
-		t.Helper()
-		if _, err := old.db.ExecContext(ctx, q, args...); err != nil {
-			t.Fatal(err)
-		}
-	}
-	exec(`UPDATE runs SET tail = ?`, full)
-	exec(`UPDATE runs SET state = 'succeeded', ended_at = ? WHERE number <= ?`, ended, total)
-	exec(`UPDATE runs SET state = 'succeeded', ended_at = ? WHERE number = ?`, recent, total+1)
 	if err := old.Close(); err != nil {
 		t.Fatal(err)
 	}
-	s, err := Open(ctx, path, clk)
+	r := tailRig{path: path, runsDir: runtail.RunsDir(path)}
+	for _, id := range dirs {
+		if err := os.MkdirAll(runtail.RunDir(r.runsDir, id), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return r
+}
+
+// TestTailFileMigration: SQ-43, the upgrade writes the tails of live runs to their run directories and drops
+// runs.tail.
+func TestTailFileMigration(t *testing.T) {
+	ctx := context.Background()
+	states := map[model.RunID]model.RunState{liveRun: model.RunWorking, "held": model.RunStalled,
+		endedRun: model.RunSucceeded, "gone": model.RunStarting}
+
+	t.Run("SQ-43_live_tails_move_to_their_run_directories_and_the_column_goes", func(t *testing.T) {
+		r := newTailRig(t, states, liveRun, "held", endedRun)
+		var cols int
+		if err := newTailRigDB(t, r).db.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM pragma_table_info('runs') WHERE name = 'tail'`).Scan(&cols); err != nil || cols != 0 {
+			t.Fatalf("runs.tail columns after the migration = %d, %v; want none", cols, err)
+		}
+		for id, want := range map[model.RunID]string{liveRun: "live screen", "held": "held screen", endedRun: ""} {
+			got, err := runtail.Read(runtail.RunDir(r.runsDir, id))
+			if err != nil || got != want {
+				t.Errorf("tail file of %s = %q, %v; want %q", id, got, err, want)
+			}
+		}
+		if _, err := os.Stat(runtail.RunDir(r.runsDir, "gone")); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("run directory of a run without one: %v, want none created", err)
+		}
+	})
+
+	t.Run("SQ-43_an_unwritable_run_directory_fails_the_open_and_migrates_nothing", func(t *testing.T) {
+		r := newTailRig(t, map[model.RunID]model.RunState{liveRun: model.RunWorking})
+		if err := os.MkdirAll(r.runsDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(runtail.RunDir(r.runsDir, liveRun), []byte("not a directory"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Open(ctx, r.path, clock.NewManual(t0), r.keeper()); err == nil || !strings.Contains(err.Error(), string(liveRun)) {
+			t.Fatalf("Open = %v, want an error naming the run", err)
+		}
+		s, err := open(ctx, r.path, clock.NewManual(t0), migrationsBefore(t, tailFileMigrationName), ReadOnly())
+		if err != nil {
+			t.Fatalf("the store left at the old schema does not open: %v", err)
+		}
+		closeOnCleanup(t, s)
+	})
+
+	t.Run("SQ-43_live_tails_without_a_tail_keeper_fail_the_open", func(t *testing.T) {
+		r := newTailRig(t, map[model.RunID]model.RunState{liveRun: model.RunWorking}, liveRun)
+		if _, err := Open(ctx, r.path, clock.NewManual(t0)); !errors.Is(err, ErrNoTailKeeper) {
+			t.Fatalf("Open = %v, want %v", err, ErrNoTailKeeper)
+		}
+	})
+
+	t.Run("SQ-43_only_ended_runs_migrate_without_a_tail_keeper", func(t *testing.T) {
+		r := newTailRig(t, map[model.RunID]model.RunState{endedRun: model.RunSucceeded})
+		s, err := Open(ctx, r.path, clock.NewManual(t0))
+		if err != nil {
+			t.Fatalf("Open = %v, want the migration through", err)
+		}
+		closeOnCleanup(t, s)
+	})
+}
+
+// keeper is the tail keeper fanind passes for the rig's runs directory.
+func (r tailRig) keeper() Option { return WithTailKeeper(runtail.Keeper(r.runsDir)) }
+
+// newTailRigDB opens the rig's store with every migration.
+func newTailRigDB(t *testing.T, r tailRig) *Store {
+	t.Helper()
+	s, err := Open(context.Background(), r.path, clock.NewManual(t0), r.keeper())
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
 	closeOnCleanup(t, s)
-	want := model.LastLines(full, model.RunTailLines)
-	for _, i := range []int{1, tailTrimBatch, tailTrimBatch + 1, total} {
-		if got := tailOf(t, s, model.RunID(fmt.Sprintf("r%04d", i))); got != want {
-			t.Errorf("run %d of the batches: tail has %d bytes, want the trimmed %d", i, len(got), len(want))
-		}
-	}
-	for _, i := range []int{total + 1, total + 2} {
-		if got := tailOf(t, s, model.RunID(fmt.Sprintf("r%04d", i))); got != full {
-			t.Errorf("run %d (recent or live): tail has %d bytes, want the full %d", i, len(got), len(full))
-		}
-	}
+	return s
 }
