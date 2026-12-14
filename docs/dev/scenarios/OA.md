@@ -575,3 +575,12 @@ These scenarios cover how owner answers reach workers and what the owner session
   revision.
 - Source: owner task fanin-805. Test: `internal/owner/queue_batch_test.go` (`TestQueueBatchRace`, a test seam runs the
   start from inside the batch's transaction). Mark: CHANGES (new).
+
+**OA-63**
+- Given: a replacement named by `fanin task cancel --replacement`, `fanin task add --replaces`, `fanin task
+  supersede` or fanind's scope replacement (SC-14), while the replacement is still open.
+- Then: in the same transaction the replacement inherits what made the old task a fix: the fix lane with the old
+  task's place (`fix_lane_seq`, the earlier of both) and fix cause, the `fix_task` of the suspect tests (`--fix-for`
+  links) and of the active ci holds, the lane tasks queued behind it (`duplicate_of`), and the old task's priority
+  when it ranks higher. A done or merged replacement inherits nothing. A store error rolls back the whole write.
+- Source: owner task fanin-971. Test: `internal/owner/inherit_test.go`. Mark: CHANGES.

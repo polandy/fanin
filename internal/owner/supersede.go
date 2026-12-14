@@ -37,12 +37,27 @@ func SupersedeTx(ctx context.Context, tx *store.Tx, old, by model.TaskID, reason
 	if err := tx.SetTaskSupersededBy(ctx, old, by); err != nil {
 		return err
 	}
+	if err := inheritFixTx(ctx, tx, old, by); err != nil {
+		return err
+	}
 	detail := withReason(string(old)+SupersededDetail+string(by), reason)
 	if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskSuperseded, Project: task.Project, TaskID: old,
 		Detail: detail}); err != nil {
 		return err
 	}
 	return closeUnstranded(ctx, tx, task.Project)
+}
+
+// inheritFixTx hands the fix lane, the fix-for links and the priority of old to by while by is still open (OA-63).
+func inheritFixTx(ctx context.Context, tx *store.Tx, old, by model.TaskID) error {
+	repl, err := tx.Task(ctx, by)
+	if err != nil {
+		return err
+	}
+	if repl.State.Terminal() || repl.State == model.TaskPostMerge {
+		return nil
+	}
+	return tx.InheritFix(ctx, old, by)
 }
 
 // checkSupersede returns old once old may be superseded by by: old is failed or canceled, by is another task of
