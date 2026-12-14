@@ -23,6 +23,10 @@ type Learn struct {
 	Threshold int `yaml:"threshold"`
 	// Evidence is how many of the newest red verdict texts the task carries.
 	Evidence int `yaml:"evidence"`
+	// MinTasks is how many tasks must run in the project after a learn merge before its fix is judged.
+	MinTasks int `yaml:"min_tasks"`
+	// MinDrop is the fall in percent of the cause's reds per task that makes a fix effective.
+	MinDrop int `yaml:"min_drop"`
 	// AllowedPaths are the learn task's allowed_paths.
 	AllowedPaths []string `yaml:"allowed_paths,omitempty"`
 }

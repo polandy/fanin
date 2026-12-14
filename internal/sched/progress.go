@@ -131,6 +131,7 @@ func (s *Scheduler) reconcileAll(ctx context.Context) error {
 	s.pollHeads(ctx, pr)
 	s.d.Stats.SetNoDriver(s.driverless)
 	s.reap(ctx)
+	s.evaluateLearn(ctx)
 	s.sampleRows(ctx)
 	s.reconcileAt = now.Add(ReconcileEvery)
 	return nil

@@ -80,6 +80,8 @@
     "/settings/intake/min_text_chars": "default",
     "/settings/intake/strict": "default",
     "/settings/learn/evidence": "default",
+    "/settings/learn/min_drop": "default",
+    "/settings/learn/min_tasks": "default",
     "/settings/learn/threshold": "default",
     "/settings/lessons/max": "default",
     "/settings/lessons/memory_chars": "default",
@@ -166,6 +168,8 @@
     },
     "learn": {
       "evidence": 5,
+      "min_drop": 50,
+      "min_tasks": 5,
       "threshold": 5
     },
     "lessons": {

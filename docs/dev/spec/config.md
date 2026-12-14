@@ -206,6 +206,8 @@ Settings, in a project file or under `defaults`:
 | `learn.enabled` | bool | on with `learn.allowed_paths` | `false` turns learning off; `true` without `allowed_paths` parks the learn task in the backlog and asks the owner ([learn](learn.md), LR-6) |
 | `learn.threshold` | 2–100 | `5` | red verdicts of one cause within `lessons.window` that queue a learn task (LR-1, LR-2) |
 | `learn.evidence` | 1–10 | `5` | newest red verdict texts the learn task carries (LR-4) |
+| `learn.min_tasks` | 1–1000 | `5` | tasks that must run in the project after a learn merge before its fix is judged; fewer is `inconclusive` (LR-10) |
+| `learn.min_drop` | 1–100 | `50` | fall in percent of the cause's reds per task that makes a learn fix `effective` (LR-10) |
 | `learn.allowed_paths` | scope paths | none | the learn task's `allowed_paths`; an entry that reaches a workflow directory, `scripts/check-*`, `quality.guard_paths` or `secrets/` is a config error (LR-7) |
 | `budgets.fix_rounds_per_run` | integer ≥ 0 | `2` | C-BUDGET |
 | `budgets.rollover_pct` | 1–100 | `75` | context use that rolls over to a fresh run |

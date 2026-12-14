@@ -14,6 +14,8 @@ Per project, in the project settings ([config](config.md)):
 | `learn.enabled` | on when `learn.allowed_paths` is set, else off | `false` turns learning off; `true` without `allowed_paths` asks the owner (below) |
 | `learn.threshold` | `5` (2–100) | red verdicts of one cause inside `lessons.window` that queue a learn task |
 | `learn.evidence` | `5` (1–10) | the most recent red verdict texts the task carries |
+| `learn.min_tasks` | `5` (1–1000) | tasks that must run in the project after a learn merge before its fix is judged (LR-10) |
+| `learn.min_drop` | `50` (1–100) | fall in percent of the cause's reds per task that makes a fix `effective` (LR-10) |
 | `learn.allowed_paths` | none | the learn task's `allowed_paths`, e.g. `AGENTS.md`, `CLAUDE.md`, `.claude/skills/`, `scripts/lint/` |
 
 The window is `lessons.window` (default `168h`). Config refuses an `allowed_paths` entry that is not a valid scope
@@ -85,5 +87,51 @@ merge records both in the same transaction as the `merged` event; a merge made o
 commit.
 
 `GET /api/v1/stats/learn[?project=p]` and `fanin stats learn [--project p]` list the learn tasks, newest first, with
-task state, PR, cause, `before` (the count that queued it) and `after` (the reds of the cause since the merge, capped
-at one window; null before the merge). The Stats view shows the same as the card "Learning" (LR-9).
+task state, PR, cause, `before` (the count that queued it), `after` (the reds of the cause since the merge, capped
+at one window; null before the merge), `kind` and `verdict` (below). The Stats view shows the same as the card
+"Learning" (LR-9, LR-10).
+
+## Did the fix work: the verdict
+
+A learn merge restarts the counter, but nothing yet says the cause really stopped. fanind therefore judges every
+merged learn task once, from its own counts, in the reconcile pass (the same pass that reaps resources):
+
+1. **Due.** A fix is due when a full window (the row's own `window`) has passed since its merge. Before that nothing is
+   judged, whatever happened (LR-10).
+2. **Rates.** The rate is the reds of the cause per task: reds of `(p, c)` over the tasks of `p` created in the span,
+   learn tasks excluded. *Before* is the window up to the merge, *after* the span from the merge to now. A *before* span
+   without a task counts as one.
+3. **Verdict** (`learn.Evaluate`):
+   - `inconclusive` when fewer than `learn.min_tasks` tasks ran after the merge. It is judged again one window later,
+     at most 3 evaluations in all; after the third it stays `inconclusive`.
+   - `effective` when the rate after is at most `(100 - learn.min_drop)` percent of the rate before.
+   - `ineffective` otherwise.
+
+The verdict, the number of inconclusive evaluations and the time are columns of `learn_tasks` (migration 0083).
+
+### Follow-up and revert
+
+An `ineffective` fix queues one more learn task for the same cause in the same transaction as its verdict (LR-11):
+
+- Same shape, gate, `allowed_paths` and writing rules as the first learn task; the row records `kind` `follow_up`
+  and the `parent` task. The text (`internal/learn/followup.md`, golden `testdata/followup.golden`) names the first
+  fix: its task, PR and merge commit (`git show --stat <commit>` shows what it added), the rates before and after, and
+  asks the worker to replace it with a mechanical check or, where none can catch it, to remove the rule that did not
+  help. The PR body keeps the `## Learned` section and trailer (LR-8).
+- Nothing is queued, and the verdict is not recorded, while a learn task of the cause is open or `learn.allowed_paths`
+  is empty; the next pass judges again (a warning is logged).
+- A follow-up that is itself `ineffective` queues one task of kind `revert` instead (LR-12): it reverts the
+  instruction changes (project instructions and skills) of both fixes and keeps only mechanical checks
+  (`internal/learn/revert.md`, golden `testdata/revert.golden`). The owner gets a note, no question. A revert that is
+  `ineffective` queues nothing: the chain ends.
+
+### Lessons memory entries
+
+Every entry of the lessons memory ([prompt](prompt.md#lessons-memory)) is judged the same way, from its own merge
+time and its cause, while `lessons.memory_chars` > 0 (independent of `learn.enabled`) (LR-13):
+
+- `ineffective`: the entry is removed from the memory, logged with the reason and the four counts.
+- `effective`: the entry is marked judged and never judged again.
+- `inconclusive`: kept; judged again one window later, at most 3 evaluations.
+
+An unreadable store leaves everything as it is and logs a warning; the next pass judges again.

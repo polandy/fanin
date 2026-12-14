@@ -73,8 +73,43 @@ A red cause that keeps coming back in one project becomes one learn task through
 **LR-9**
 - Given: learn tasks.
 - Then: `GET /api/v1/stats/learn[?project=p]`, `fanin stats learn [--project p]` and the Stats view's Learning card
-  list them newest first with cause, state, PR, the count that queued them and the reds of the cause since the merge
-  (at most one window; none before the merge). An unreadable store is a 500, never an empty list; a failed read stays
+  list them newest first with cause, state, PR, the count that queued them, the reds of the cause since the merge
+  (at most one window; none before the merge) and the verdict of LR-10 (none before it). An unreadable store is a 500, never an empty list; a failed read stays
   inside the card.
 - Test: `internal/api/stats_learn_test.go`, `cmd/fanin/cmd_stats_learn_test.go`, `internal/store/learn_task_test.go`,
   `internal/api/renderfixture/fixture_test.go`, `scripts/render/stats.test.js`. Mark: NEW.
+
+**LR-10**
+- Given: a merged learn task of cause `c`, `learn.min_tasks` (default `5`), `learn.min_drop` (default `50`) and the
+  row's window.
+- Then:
+  - Nothing is judged before a full window has passed since the merge.
+  - The rate is the reds of `c` per task created in the project (learn tasks excluded), before (the window up to the
+    merge) and after (from the merge on). With fewer than `learn.min_tasks` tasks after the merge the verdict is
+    `inconclusive`, judged again one window later, at most 3 evaluations in all, then final. Else it is `effective`
+    when the rate after is at most `100 - min_drop` percent of the rate before, otherwise `ineffective`.
+  - The verdict is recorded once and shown by the stats API, `fanin stats learn` and the Learning card.
+  - Learning off judges no fix; an unreadable store judges again next pass.
+- Test: `internal/learn/eval_test.go`, `internal/sched/learn_eval_test.go`, `internal/store/learn_task_test.go`,
+  `internal/config/learn_test.go`. Mark: NEW.
+
+**LR-11**
+- Given: an `ineffective` learn fix of cause `c`.
+- Then: in the same transaction as the verdict fanind queues one learn task of kind `follow_up` (same gate, shape,
+  `allowed_paths` and rules) whose text names the first fix (task, PR, merge commit), the rates before and after, and
+  asks to replace it with a mechanical check or to remove the rule that did not help. While a learn task of `c` is
+  open, or `learn.allowed_paths` is empty, nothing is queued and the verdict waits for the next pass.
+- Test: `internal/learn/eval_test.go` (golden `followup.golden`), `internal/sched/learn_eval_test.go`. Mark: NEW.
+
+**LR-12**
+- Given: a merged follow-up that is `ineffective` too.
+- Then: fanind queues one task of kind `revert` that reverts the instruction changes of both fixes and keeps only
+  mechanical checks; the owner gets a note and no question. An `ineffective` revert queues nothing.
+- Test: `internal/learn/eval_test.go` (golden `revert.golden`), `internal/sched/learn_eval_test.go`. Mark: NEW.
+
+**LR-13**
+- Given: lessons memory entries and `lessons.memory_chars` > 0.
+- Then: each entry is judged from its merge time and cause as in LR-10: `ineffective` removes it from the memory (logged
+  with the reason), `effective` marks it judged, `inconclusive` keeps it and counts the evaluation; nothing is judged
+  before its window has passed or while the memory is off.
+- Test: `internal/sched/learn_eval_test.go`. Mark: NEW.

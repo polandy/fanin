@@ -11,6 +11,27 @@ const ReasonLearned GateReason = "learned_section"
 // TrailerLearnedCause is the squash commit trailer that names the red cause a learn PR prevents (SCENARIOS LR-8).
 const TrailerLearnedCause = "Learned-Cause"
 
+// LearnVerdict is what the evaluation of a merged learn fix found (SCENARIOS LR-10).
+type LearnVerdict string
+
+// The learn verdicts; the empty verdict is a fix not evaluated yet.
+const (
+	VerdictEffective    LearnVerdict = "effective"
+	VerdictIneffective  LearnVerdict = "ineffective"
+	VerdictInconclusive LearnVerdict = "inconclusive"
+)
+
+// LearnKind says why a learn task exists.
+type LearnKind string
+
+// The kinds of learn task: the first fix of a recurring cause, the follow-up after an ineffective fix and the
+// revert after an ineffective follow-up (SCENARIOS LR-11, LR-12).
+const (
+	LearnFix      LearnKind = "fix"
+	LearnFollowUp LearnKind = "follow_up"
+	LearnRevert   LearnKind = "revert"
+)
+
 // LearnTask is the learn row of one learn task: what queued it and when its PR merged (SCENARIOS LR-1, LR-5).
 type LearnTask struct {
 	TaskID  TaskID
@@ -28,6 +49,14 @@ type LearnTask struct {
 	MergeCommit string
 	// MergedAt is when the PR merged; zero until then.
 	MergedAt time.Time
+	// Kind is why the task exists; Parent is the learn task a follow-up or revert answers, empty for a fix.
+	Kind   LearnKind
+	Parent TaskID
+	// Verdict is the evaluation's finding, empty before one; Evaluations counts the evaluations that found it
+	// inconclusive so far and EvaluatedAt is when the last one ran (zero before).
+	Verdict     LearnVerdict
+	Evaluations int
+	EvaluatedAt time.Time
 }
 
 // Merged reports whether the learn task's PR merged.

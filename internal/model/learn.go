@@ -23,6 +23,10 @@ type LearnEntry struct {
 	MergedAt time.Time
 	Hits     int
 	LastHit  time.Time
+	// Evaluations counts the inconclusive evaluations of the entry's cause since its merge; EvaluatedAt is when the
+	// entry was judged effective, zero before (SCENARIOS LR-13).
+	Evaluations int
+	EvaluatedAt time.Time
 }
 
 // LearnOutcome is what the lessons memory did with one lesson of a merged PR.

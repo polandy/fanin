@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -13,7 +14,7 @@ import (
 
 // learnTaskSelect reads learn rows with their task's state and the PR of the task or its newest run that reported one.
 const learnTaskSelect = `SELECT l.task_id, l.project, l.cause, l.count, l.threshold, l.window_seconds, l.dropped,
-	l.created_at, l.merge_commit, l.merged_at, t.state, COALESCE(NULLIF(t.pr, 0), (SELECT json_extract(r.result, '$.PR')
+	l.created_at, l.merge_commit, l.merged_at, l.kind, l.parent, l.verdict, l.evaluations, l.evaluated_at, t.state, COALESCE(NULLIF(t.pr, 0), (SELECT json_extract(r.result, '$.PR')
 	FROM runs r WHERE r.task_id = t.id AND json_valid(r.result) AND json_extract(r.result, '$.PR') > 0
 	ORDER BY r.started_at DESC LIMIT 1), 0)
 	FROM learn_tasks l JOIN tasks t ON t.id = l.task_id`
@@ -24,9 +25,11 @@ func (t *Tx) CreateLearn(ctx context.Context, l model.LearnTask) error {
 		return fmt.Errorf("%w: learn row of task %q project %q cause %q; set the task, the project and a lesson cause",
 			ErrInvalid, l.TaskID, l.Project, l.Cause)
 	}
+	kind := cmp.Or(l.Kind, model.LearnFix)
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO learn_tasks (task_id, project, cause, count, threshold,
-		window_seconds, dropped, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, string(l.TaskID), l.Project,
-		string(l.Cause), l.Count, l.Threshold, int64(l.Window/time.Second), l.Dropped, toDB(t.now)); err != nil {
+		window_seconds, dropped, created_at, kind, parent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, string(l.TaskID),
+		l.Project, string(l.Cause), l.Count, l.Threshold, int64(l.Window/time.Second), l.Dropped, toDB(t.now),
+		string(kind), string(l.Parent)); err != nil {
 		return fmt.Errorf("store: create the learn row of %s: %w", l.TaskID, err)
 	}
 	return nil
@@ -82,10 +85,14 @@ func scanLearnTasks(rows *sql.Rows, err error, project string) ([]model.LearnRow
 			l                       model.LearnRow
 			id, cause, state        string
 			window, created, merged int64
+			kind, parent, verdict   string
+			evaluated               int64
 		)
 		err := sc.Scan(&id, &l.Project, &cause, &l.Count, &l.Threshold, &window, &l.Dropped, &created,
-			&l.MergeCommit, &merged, &state, &l.PR)
+			&l.MergeCommit, &merged, &kind, &parent, &verdict, &l.Evaluations, &evaluated, &state, &l.PR)
 		l.TaskID, l.Cause, l.State = model.TaskID(id), model.RedCause(cause), model.TaskState(state)
+		l.Kind, l.Parent, l.Verdict, l.EvaluatedAt = model.LearnKind(kind), model.TaskID(parent),
+			model.LearnVerdict(verdict), fromDB(evaluated)
 		l.Window, l.CreatedAt, l.MergedAt = time.Duration(window)*time.Second, fromDB(created), fromDB(merged)
 		return l, err
 	})
@@ -151,4 +158,38 @@ func (s *Store) RedEvidence(ctx context.Context, project string, cause model.Red
 		out = append(out, e)
 	}
 	return out, nil
+}
+
+// LearnMerged reads the merged learn rows of project, oldest merge first; After stays nil (SCENARIOS LR-10).
+func (s *Store) LearnMerged(ctx context.Context, project string) ([]model.LearnRow, error) {
+	rows, err := s.db.QueryContext(ctx, learnTaskSelect+` WHERE l.project = ? AND l.merged_at > 0 ORDER BY l.merged_at,
+		l.task_id`, project)
+	return scanLearnTasks(rows, err, project)
+}
+
+// SetLearnVerdict records the evaluation of learn task id: its verdict, how many evaluations found it inconclusive
+// and when it ran (SCENARIOS LR-10).
+func (t *Tx) SetLearnVerdict(ctx context.Context, id model.TaskID, v model.LearnVerdict, evaluations int) error {
+	res, err := t.tx.ExecContext(ctx, `UPDATE learn_tasks SET verdict = ?, evaluations = ?, evaluated_at = ?
+		WHERE task_id = ?`, string(v), evaluations, toDB(t.now), string(id))
+	if err != nil {
+		return fmt.Errorf("store: record the verdict of learn task %s: %w", id, err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return fmt.Errorf("%w: learn task %s has no learn row to record the verdict %q on; evaluate a learn task only",
+			ErrNotFound, id, v)
+	}
+	return nil
+}
+
+// TasksCreated counts the tasks of project created in (from, to] that are not learn tasks: the work a cause is
+// counted against (SCENARIOS LR-10).
+func (s *Store) TasksCreated(ctx context.Context, project string, from, to time.Time) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tasks WHERE project = ? AND created_at > ?
+		AND created_at <= ? AND labels NOT LIKE ?`, project, toDB(from), toDB(to), `%"`+model.LabelLearn+`"%`).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("store: count the tasks of %s: %w", project, err)
+	}
+	return n, nil
 }

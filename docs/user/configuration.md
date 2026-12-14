@@ -605,6 +605,8 @@ Settings, in a project file or under `defaults`:
 | `learn.enabled` | bool | on with `allowed_paths` | `false` turns learning off; `true` without `allowed_paths` keeps the learn task in the backlog and asks you once for the paths |
 | `learn.threshold` | 2–100 | `5` | red verdicts of one cause within `lessons.window` that queue a learn task; no second one while one is open, or within the window after one merged or ended |
 | `learn.evidence` | 1–10 | `5` | newest red verdict texts the learn task quotes, redacted, capped and fenced as data |
+| `learn.min_tasks` | 1–1000 | `5` | tasks that must run in the project after a learn task merged before fanind judges whether its fix worked; with fewer the verdict is `inconclusive` and is tried again a window later, at most 3 times |
+| `learn.min_drop` | 1–100 | `50` | how far, in percent, the cause's reds per task must fall after the merge for the fix to count as `effective` |
 | `worker_max_wall` | duration | `90m` | a run this long past its start hands over to a fresh run, even while it works; once `budgets.max_runs_per_task` runs are used, the task pauses |
 | `budgets.fix_rounds_per_run` | integer ≥ 0 | `2` | fix rounds one run may take; one more rolls over to a fresh run. A nudge that names several reasons (failed checks, a review not ready, a conflict) is one round |
 | `budgets.rollover_pct` | 1–100 | `75` | context use that rolls over to a fresh run |
