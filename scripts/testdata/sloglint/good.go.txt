@@ -1,0 +1,11 @@
+package fixture
+
+import (
+	"context"
+	"log/slog"
+)
+
+// OK logs kv-only.
+func OK(ctx context.Context, l *slog.Logger) {
+	l.InfoContext(ctx, "kv only", "task_id", "t", "run_id", "r")
+}
