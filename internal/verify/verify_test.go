@@ -411,7 +411,8 @@ var scopeDiff = []string{"git", "diff", "--name-only", "--no-renames", "-z", "or
 
 // scopePatch is the git call that reads the hunks of the paths outside the scope.
 func scopePatch(paths ...string) []string {
-	return append([]string{"git", "diff", "--no-renames", "-U0", "origin/main...HEAD", "--"}, paths...)
+	return slices.Concat([]string{"git", "diff", "--no-renames", "-U0", "origin/main...HEAD", "--"}, paths,
+		scope.RegistryFiles())
 }
 
 const importPatch = "diff --git a/cmd/z.go b/cmd/z.go\n--- a/cmd/z.go\n+++ b/cmd/z.go\n@@ -3 +3 @@\n" +
@@ -467,6 +468,24 @@ func TestVerifyScopeGD10(t *testing.T) {
 		got, err := scopedService(t, r, scopedRuns("internal/a/", "internal/old/"), lint).Run(ctx, "r1", testToken)
 		if err != nil || got.Outcome != faninmcp.OutcomePass {
 			t.Fatalf("Run = %+v, %v, want pass", got, err)
+		}
+	})
+	t.Run("SC-21_test_sibling_is_inside_and_a_non_sibling_test_is_not", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(scopeDiff, testutil.Reply{Stdout: "cmd/z.go\x00cmd/z_test.go\x00"})
+		r.Expect(scopePatch("cmd/z_test.go"), testutil.Reply{})
+		r.Expect(sh("make lint"), testutil.Reply{})
+		got, err := scopedService(t, r, scopedRuns("cmd/z.go"), lint).Run(ctx, "r1", testToken)
+		if err != nil || got.Outcome != faninmcp.OutcomePass {
+			t.Fatalf("Run = %+v, %v, want pass", got, err)
+		}
+		r = testutil.NewRecordingRunner(t)
+		r.Expect(scopeDiff, testutil.Reply{Stdout: "cmd/z.go\x00cmd/other_test.go\x00.github/workflows/ci_test.go\x00"})
+		r.Expect(scopePatch("cmd/other_test.go", ".github/workflows/ci_test.go"), testutil.Reply{})
+		got, err = scopedService(t, r, scopedRuns("cmd/z.go"), lint).Run(ctx, "r1", testToken)
+		if err != nil || got.Outcome != faninmcp.OutcomeFail || !strings.Contains(got.Text(), "cmd/other_test.go") ||
+			!strings.Contains(got.Text(), ".github/workflows/ci_test.go") || strings.Contains(got.Text(), "cmd/z_test.go") {
+			t.Fatalf("Run = %+v, %v, want fail naming both outside tests", got, err)
 		}
 	})
 	t.Run("SC-18_unreadable_patch_diff_is_an_error_not_a_verdict", func(t *testing.T) {
