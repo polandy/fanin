@@ -280,16 +280,22 @@ small, so one file holds years of history; the event write budget (see Transacti
 observation events from filling it. Archiving or pruning them, if it is ever needed, is a separate decision
 with its own ADR and runs as an explicit owner command.
 
-Telemetry is the exception (arch review E06, SCENARIOS SQ-17 to SQ-20). `telemetry(id, at, project, task_id, run_id, kind,
-attrs)` holds the high-frequency signals no decision reads from the event log: `heartbeat` (a `fanin_progress`
-without a note), `hook_progress` (a hook tool-call beat) and `token_usage` (the counts of one headless call, in
-`attrs`). `Store.Quiet` writes them in a transaction that signals no change, so a row wakes no scheduler step and
-reaches no SSE client; `AppendEvent` inside it is `ErrInvalid`. `LastSeen(run, kinds...)` reads the newest row of
-a run (index `telemetry_run_at`). `PruneTelemetry(before)` rolls every older row into `telemetry_daily`, heartbeats
-as a count per run, kind and UTC day, token_usage as sums per project, model and day, and deletes them, in one
-transaction; a failed delete rolls the sums back too. It deletes no event. Migration 0046 moved the existing
-`progress` events with detail `heartbeat` or `hook` and the `token_usage` events to telemetry; their seqs stay as
-gaps. A heartbeat of a stalled run still appends a `progress` event, since it un-stalls the run.
+Telemetry is the exception (arch review E06, SCENARIOS SQ-17 to SQ-20). Two tables hold the high-frequency signals no
+decision reads from the event log. `telemetry(id, at, project, task_id, run_id, kind, attrs)` holds `token_usage` (the
+counts of one headless call, in `attrs`). `telemetry_beat(run_id, kind, day, project, task_id, last_at, beats)`, primary
+key (`run_id`, `kind`, `day`), holds the liveness beats `heartbeat` (a `fanin_progress` without a note) and
+`hook_progress` (a hook tool-call beat), one row per run, kind and UTC day: a beat is an upsert that sets `last_at` and
+adds one to `beats`. `Store.Quiet` writes both in a transaction that signals no change, so a row wakes no scheduler
+step and reaches no SSE client; `AppendEvent` inside it is `ErrInvalid`. `LastSeen(run, kinds...)` reads
+`MAX(last_at)` of the run's beat rows (the primary key). `PruneTelemetry(before)` rolls every `token_usage` row older
+than `before` and every beat row whose `last_at` is older into `telemetry_daily`, beats as a count per run, kind and UTC
+day, token_usage as sums per project, model and day, and deletes them, in one transaction; a failed delete rolls the
+sums back too. It deletes no event. Migration 0046 moved the existing `progress` events with detail `heartbeat` or
+`hook` and the `token_usage` events to telemetry; their seqs stay as gaps. Migration 0089 folded the per-beat rows into
+`telemetry_beat` and dropped the index `telemetry_run_at`, which only served `LastSeen`; `telemetry_at` (prune) and
+`telemetry_task` (`TaskTelemetry`) stay. The per-beat time inside the retention window is gone: the newest beat per day
+and the count are what readers use (`internal/stats` and the UI read no single beat).
+A heartbeat of a stalled run still appends a `progress` event, since it un-stalls the run.
 Why: these rows were most of the event log, each woke the scheduler and every SSE client, and nothing reads
 them after a few hours. Keeping them as events forever keeps that growth; deleting old events of those types breaks
 the audit trail for every reader. A separate table that wakes nothing, with daily sums past the window, keeps the
