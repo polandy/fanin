@@ -312,14 +312,6 @@ type Project struct {
 	Color string `yaml:"color,omitempty"`
 }
 
-// Milestones is a project's milestones block.
-type Milestones struct {
-	// Acceptance is the instructions of each milestone's acceptance task (SCENARIOS MS-5).
-	Acceptance string `yaml:"acceptance"`
-	// Release is the instructions of the release task after an approved acceptance; empty means no release (MS-8).
-	Release string `yaml:"release,omitempty"`
-}
-
 // ReviewCheckRender is the review check kind that attaches a CI artifact's screenshots (SCENARIOS OC-10).
 const ReviewCheckRender = "render"
 
