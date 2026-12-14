@@ -71,7 +71,7 @@ A run past `formal_verify.timeout` is killed and is `skill_broken` with that rea
 
 ## Stored results and API
 
-Each run's per-area result is stored in `formal_results` (migration 0082): run, area, project, outcome, tool, tool
+Each run's per-area result is stored in `formal_results` (migration 0083): run, area, project, outcome, tool, tool
 version, bounds, counterexample JSON, state graph JSON, sync commit, head sha and `checked_at` (the store's clock).
 Counterexample JSON is capped at `model.FormalCounterexampleMax` (64 KiB) and state graph JSON at
 `model.FormalStateGraphMax` (256 KiB); data over a cap is refused with an error naming the cap (FV-12). The graph is

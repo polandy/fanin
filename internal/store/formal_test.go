@@ -17,7 +17,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-const formalMigration = "0082_formal_results.sql"
+const formalMigration = "0083_formal_results.sql"
 
 func formalResult(run, area, outcome string) model.FormalResult {
 	return model.FormalResult{RunID: model.RunID(run), Area: area, Project: project, Outcome: outcome, Tool: "tla",
