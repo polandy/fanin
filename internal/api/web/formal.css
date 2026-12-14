@@ -1,0 +1,18 @@
+/* The formal views (docs/dev/spec/ui.md "Formal"). */
+:root { --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.fm-list { display: grid; gap: var(--sp-3); }
+.fm-name { margin: 0; }
+.fm-prop dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-1) var(--sp-4); margin: var(--sp-2) 0 0; }
+.fm-prop dt { color: var(--muted); }
+.fm-prop dd { margin: 0; overflow-wrap: anywhere; }
+.fm-steps { margin: var(--sp-1) 0 var(--sp-3); padding-left: var(--sp-5); }
+.fm-steps li { overflow-wrap: anywhere; font-family: var(--mono); font-size: var(--fs-sec); }
+.fm-chart { margin: var(--sp-1) 0 0; }
+.fm-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-1); padding: var(--sp-2); }
+.fm-svg { display: block; max-width: none; }
+.fm-node rect { fill: var(--card); stroke: var(--line); }
+.fm-node text, .fm-elabel { fill: currentColor; font-size: var(--fs-meta); }
+.fm-elabel { fill: var(--muted); }
+.fm-edge { fill: none; stroke: var(--muted); stroke-width: 1.4; }
+.fm-arrowhead { fill: var(--muted); }
+.fm-truncated { margin-top: var(--sp-2); color: var(--warn); font-size: var(--fs-meta); }
