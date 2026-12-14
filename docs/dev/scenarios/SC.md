@@ -107,7 +107,8 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
 - A scope refusal because the files lie in another open task's `allowed_paths` (a worker's scope question, or a
   `blocked` report whose `widen_paths` a push was refused on) where every file lies in the `allowed_paths` of other
   open tasks of the project replaces the task in one transaction: a replacement with the same prompt plus a line
-  naming the owning tasks, `after` them, `allowed_paths` the task's list merged with the files; the original
+  naming the owning tasks, the original's `after` (never the owning tasks, SC-26), `allowed_paths` the task's list
+  merged with the files the run changed (SC-27); the original
   canceled with that replacement (`superseded_by`, OA-49) and reason `scope owned by <tasks>`; its scope question
   answered by `fanin`; one decision by `fanind`. The cancel ends the original's worker.
 - Source: owner task 2026-12-07 (fanin-644). Test: `internal/sched/scope_replace_test.go`. Mark: CHANGES (C-LOOP).
@@ -155,3 +156,60 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   the reconciliation pass adopts a late `done_pr` (the run back to `working`, the PR as its result, gated) or asks
   the owner once for any other kind; logged as `reconciled`.
 - Source: owner task fanin-924. Test: `internal/sched/scope_resume_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-21**
+- A test file outside `allowed_paths` is inside when the file it tests (same directory and stem: Go `x_test.go` →
+  `x.go`, JS `x.test.js` → `x.js`) is inside, new test files included. A test file with another stem, or one whose
+  sibling lies outside, stays red. A protected path (`quality.guard_paths`, a workflow directory,
+  `scope.CIGuardPaths`, `scope.ProtectedPaths`: `.github/`, `Makefile`, `secrets/`, ...) is never implied, whatever
+  rule would reach it. `fanin/scope`, `fanin_verify` and the push guard (GD-10) apply it with the same function
+  (`scope.Resolve`); the status description lists the files as `implied by the task: <files>`.
+- Source: owner task fanin-978. Test: `internal/scope/implied_test.go`, `internal/verify/verify_test.go`.
+  Mark: CHANGES (C-LOOP).
+
+**SC-22**
+- The scenario file of each scenario ID the task text cites (`LR-10` → `docs/dev/scenarios/LR.md`, when it exists and
+  holds that ID) and the spec page it links first (`../spec/learn.md`) are inside. A scenario file no cited ID
+  points to, another spec page, a protected path and a page that cannot be read (an error, never a verdict) are
+  not.
+- Source: owner task fanin-978. Test: `internal/scope/implied_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-23**
+- A fixture that lists every value of an enum is inside when the PR's diff adds a constant of that enum to the file
+  declaring it; the mapping enum → fixtures is `scope.Registries` (`EventType` → `scripts/render/stream-types.json`,
+  `internal/api/testdata/snapshot.golden.json`, the OpenAPI copies). A diff that adds nothing to the enum (a
+  comment, another type, another file) leaves the fixtures red.
+- Source: owner task fanin-978 (fanin-612). Test: `internal/scope/implied_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-24**
+- fanind records the files a posted `fanin/scope` took as implied as one decision by `fanind` on the run (question
+  `count <files> as inside the allowed_paths of <task>?`, the reason naming each file and its rule), so the reviewer
+  and the stats see them; no scope question is raised for them. A head with no implied file records nothing.
+- Source: owner task fanin-978. Test: `internal/sched/scope_widen_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-25**
+- A worker's `fanin_ask` scope question offers every path or glob the worker names (its `widen_paths` and the paths
+  in the question and option text), minus those the task's `allowed_paths` already covers. A request naming an
+  allowed and a new path offers only the new one, and answering `Widen allowed_paths` adds exactly those. A request
+  naming only allowed paths opens no question: the tool answers that the paths are already allowed and the worker
+  goes on.
+- Source: owner task fanin-973. Test: `internal/ask/ask_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-26**
+- Given: fanind replaces a task for its scope (SC-14), and the task is in the fix lane, expedited or of higher
+  priority than normal.
+- Then: the replacement keeps the fix lane at the original's place, its fix cause, the fix-for links and the
+  priority (OA-63), and waits only on what the original waited on: it gains no `after` on the owning tasks.
+- Source: owner task fanin-971 (2026-12-14: a fix-lane replacement queued as normal after 33 unrelated tasks).
+  Test: `internal/sched/replace_keep_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-27**
+- Given: a scope refusal for another open task's scope (SC-14).
+- Then: before it looks for owning tasks fanind reads the files the run changed in its worktree, off the loop
+  (commits past `origin/<base>`, uncommitted and untracked files), and keeps of the requested files and globs only
+  the changed files outside the task's `allowed_paths`; the owning tasks and the replacement's `allowed_paths`
+  follow from those. No such file, or a change list that cannot be read, takes no replacement: the scope question
+  stays with the owner, or is raised as in SC-5 for a refused push. A run that ended, or a question answered while
+  the list was read, takes nothing.
+- Source: owner task fanin-971. Test: `internal/sched/replace_keep_test.go`, `internal/sched/branchwork_test.go`.
+  Mark: CHANGES (C-LOOP).

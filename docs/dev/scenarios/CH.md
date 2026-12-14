@@ -349,7 +349,7 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   resolve by ID. Priority and rank only order the queue: `max_parallel`, the PR limits and holds still apply, and a
   task with `--after` stays queued until its waits are done whatever its rank. The board and the snapshot list per
   project the first 5 queued tasks in this order (`board[].queue`; one comparator, `model.CompareHead`, `CompareLane`,
-  `CompareRank`, serves both, but the board cannot see the overlap with an active PR that the scheduler ranks after the owner-task key) with priority, 1-based position, rank and, for a
+  `CompareRank`, serves both, the board orders by the milestone, owner-task and fix-lane keys too, but cannot see the overlap with an active PR that the scheduler ranks after the owner-task key) with priority, 1-based position, rank and, for a
   task that cannot start, its reason ("waits on X").
 - Source: owner task fanin-402 (2026-12-07). Test: `internal/sched/rank_test.go`, `internal/store/rank_test.go`,
   `internal/api/move_route_test.go`. Mark: CHANGES (new).
@@ -467,3 +467,18 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   measured `return_slot_wait_p50`/`p85` (SF-29).
 - Source: owner task fanin-658. Test: `internal/sched/return_slots_test.go`, `internal/config/return_slots_test.go`,
   `internal/api/attention_test.go`. Mark: CHANGES (new).
+
+**CH-55**
+- Given: every `fix_lane_slots` slot held by a running lane task, and a task added with `--fix-for` one of them (a
+  fix of a running lane task, one level deep: `model.MaxFixDepth`).
+- Then: the fix starts although no lane slot is free; the lane limit itself holds as before for a lane task without
+  `--fix-for` (CH-19). It still waits for a physical slot and for a stop hold (WD-27).
+- Source: owner task fanin-659 (ADR-0021). Test: `internal/sched/fix_admission_test.go`, `internal/model/liveness_fix_test.go`.
+  Mark: CHANGES (new).
+
+**CH-56**
+- Given: the same lane, and a task added with `--fix-for` the fix of CH-55 (a fix of a fix of a running lane task).
+- Then: it never starts, even with a free lane slot. fanind records `fix_blocked` with the reason `depth` once and
+  asks the owner once, naming the task and the command that clears it (cancel it, or fix the target in an owner
+  session); the ask is not repeated until the task leaves and re-enters the state.
+- Source: owner task fanin-659 (ADR-0021). Test: `internal/sched/fix_admission_test.go`. Mark: CHANGES (new).

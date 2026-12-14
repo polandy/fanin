@@ -60,10 +60,10 @@ func scopeOptions() []model.Option {
 }
 
 // autoWiden runs owner.AutoWidenTx for files of run's task with the project's settings; q is the scope question
-// the widening answers, if any. A refusal for another open task's scope tries replaceOwned, whose replacement it
-// returns (SCENARIOS SC-14).
+// the widening answers, if any. A refusal for another open task's scope starts the replacement off the loop and
+// reports it pending: refused, it runs fallback (SCENARIOS SC-14, SC-27).
 func (s *Scheduler) autoWiden(ctx context.Context, p config.Project, run model.Run, files []string, why string,
-	q *model.OwnerQuestion) (scope.Refusal, model.TaskID, error) {
+	q *model.OwnerQuestion, fallback func(context.Context) error) (scope.Refusal, bool, error) {
 	w := owner.AutoWiden{Task: run.TaskID, RunID: run.ID, Paths: files, Enabled: p.ScopeAutoWiden, Why: why,
 		Question: q}
 	if p.Quality != nil {
@@ -76,28 +76,26 @@ func (s *Scheduler) autoWiden(ctx context.Context, p config.Project, run model.R
 		return err
 	})
 	if err != nil {
-		return "", "", fmt.Errorf("sched: widen the scope of %s by %v: %w", run.TaskID, files, err)
+		return "", false, fmt.Errorf("sched: widen the scope of %s by %v: %w", run.TaskID, files, err)
 	}
 	if refusal != scope.RefusedOtherTask {
-		return refusal, "", nil
+		return refusal, false, nil
 	}
-	repl, err := s.replaceOwned(ctx, p, run, files, q)
-	return refusal, repl, err
+	pending, err := s.startReplace(ctx, p, run, files, q, fallback)
+	return refusal, pending, err
 }
 
 // widenOrAsk widens the scope of run's task by files when the rule lets fanind, else raises one scope question
 // with the files and the failed rule (SCENARIOS SC-4, SC-5, SC-8).
 func (s *Scheduler) widenOrAsk(ctx context.Context, p config.Project, run model.Run, files []string, why string,
 	entry widenEntry) error {
-	refusal, repl, err := s.autoWiden(ctx, p, run, files, why, nil)
-	if err != nil {
+	var refusal scope.Refusal
+	ask := func(ctx context.Context) error { return s.askWiden(ctx, p, run, files, refusal) }
+	refusal, pending, err := s.autoWiden(ctx, p, run, files, why, nil, ask)
+	if err != nil || pending {
 		return err
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	if repl != "" {
-		log.InfoContext(ctx, "sched: fanind replaced the task", "paths", files, "replacement", repl)
-		return nil
-	}
 	if refusal == "" {
 		log.InfoContext(ctx, "sched: fanind widened the scope", "paths", files, "why", why)
 		if entry == entryBlocked {
@@ -105,6 +103,13 @@ func (s *Scheduler) widenOrAsk(ctx context.Context, p config.Project, run model.
 		}
 		return nil
 	}
+	return ask(ctx)
+}
+
+// askWiden raises the scope question on files of run that refusal kept fanind from adding (SCENARIOS SC-5, SC-11).
+func (s *Scheduler) askWiden(ctx context.Context, p config.Project, run model.Run, files []string,
+	refusal scope.Refusal) error {
+	log := s.logFor(p.Name, run.TaskID, run.ID)
 	text := fmt.Sprintf(ScopeAskText, p.Name, run.TaskID, strings.Join(files, ", "), refusal)
 	if fits, err := s.widenFits(ctx, p, run.TaskID, files); err != nil {
 		return err
@@ -192,12 +197,12 @@ func (s *Scheduler) scopeAsked(ctx context.Context, p config.Project, ev model.E
 	if run.State.Terminal() {
 		return nil
 	}
-	refusal, repl, err := s.autoWiden(ctx, p, run, q.WidenPaths, fmt.Sprintf(widenWhyAsk, run.ID), &q)
+	refusal, pending, err := s.autoWiden(ctx, p, run, q.WidenPaths, fmt.Sprintf(widenWhyAsk, run.ID), &q, nil)
 	if err != nil {
 		return err
 	}
 	s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, "sched: scope question weighed by fanind",
-		"paths", q.WidenPaths, "rule", refusal, "replacement", repl)
+		"paths", q.WidenPaths, "rule", refusal, "replacement_pending", pending)
 	return nil
 }
 

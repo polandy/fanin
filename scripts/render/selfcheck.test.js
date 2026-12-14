@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const http = require('node:http');
 const { chromium } = require('playwright');
-const { inspect, compareViews } = require('./shoot.js');
+const { inspect, compareViews, verticalScrollProblem } = require('./shoot.js');
 const path = require('node:path');
 const os = require('node:os');
 const fs = require('node:fs');
@@ -15,6 +15,7 @@ const pages = {
   '/pageerror': page('<script>throw new Error("boom")</script>'),
   '/status404': page('<img src="/missing.png" alt="">'),
   '/status500': page('<script src="/broken.js"></script>'),
+  '/tall': page('').replace('<main id="main"><p>x</p></main>', '<header>h</header><main id="main"><section class="big" style="height:1200px"></section></main>'),
   '/wide': page('<div style="width:3000px;height:10px"></div>'),
 };
 
@@ -46,6 +47,27 @@ test('UI-2 the render check', async (t) => {
       else assert.ok(problems.some((p) => want.test(p)), `problems ${JSON.stringify(problems)} do not match ${want}`);
     });
   }
+
+  const scrollOf = async (route) => {
+    const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+      await p.goto(base + route);
+      return await verticalScrollProblem(p);
+    } finally {
+      await p.close();
+    }
+  };
+  await t.test('UI-2 a page taller than the viewport names the oversize child', async () => {
+    const msg = await scrollOf('/tall');
+    assert.match(msg, /the page scrolls vertically: scrollHeight \d+ > 900/);
+    assert.match(msg, /main > section\.big 1200px/);
+    assert.match(msg, /main 1200px/);
+    assert.match(msg, /body > header \d+px/);
+    assert.match(msg, /overflow \d+px/);
+  });
+  await t.test('UI-2 a page that fits has no scroll message', async () => {
+    assert.strictEqual(await scrollOf('/ok'), null);
+  });
 
   await t.test('compare.txt names known views only', () => {
     assert.ok(compareViews(path.join(__dirname, 'compare.txt')).size <= 3);

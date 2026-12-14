@@ -107,6 +107,7 @@ settings:
     evidence: 5 # default
     min_tasks: 5 # default
     min_drop: 50 # default
+    curate_after: 5 # default
   permissions:
     allow: # default
       - Read

@@ -244,18 +244,13 @@ func (m *Maker) Release(ctx context.Context, p config.Project, path, branch stri
 	lock := m.lock(p.Path)
 	lock.Lock()
 	defer lock.Unlock()
-	res, err := m.gitIn(ctx, p, path, "status", "--porcelain")
-	if err != nil {
+	if err := m.Adoptable(ctx, p, path); err != nil {
 		return err
-	}
-	if strings.TrimSpace(string(res.Stdout)) != "" {
-		return fmt.Errorf("%w: project %s: %s has uncommitted files; commit or discard them, or remove it with "+
-			"`git worktree remove --force %s`", ErrDirty, p.Name, path, path)
 	}
 	if _, err := m.git(ctx, p, "fetch", "--quiet", remote, branch); err != nil {
 		return err
 	}
-	_, err = m.gitIn(ctx, p, path, "merge-base", "--is-ancestor", "HEAD", remoteRef+branch)
+	_, err := m.gitIn(ctx, p, path, "merge-base", "--is-ancestor", "HEAD", remoteRef+branch)
 	var exit *runtime.ExitError
 	switch {
 	case errors.As(err, &exit) && exit.Code == notAncestor:
@@ -269,6 +264,20 @@ func (m *Maker) Release(ctx context.Context, p config.Project, path, branch stri
 	}
 	_, err = m.git(ctx, p, "branch", "-D", branch)
 	return err
+}
+
+// Adoptable is nil when the worktree at path has no uncommitted or untracked files, so a run may work there; else
+// ErrDirty (SP-35).
+func (m *Maker) Adoptable(ctx context.Context, p config.Project, path string) error {
+	res, err := m.gitIn(ctx, p, path, "status", "--porcelain")
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(string(res.Stdout)) != "" {
+		return fmt.Errorf("%w: project %s: %s has uncommitted files; commit or discard them, or remove it with "+
+			"`git worktree remove --force %s`", ErrDirty, p.Name, path, path)
+	}
+	return nil
 }
 
 // onRemote is nil when origin has branch, ErrBranchMissing when it has not.

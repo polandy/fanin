@@ -694,3 +694,37 @@ func TestScopeBlockedBeforeWidening(t *testing.T) {
 		}
 	})
 }
+
+// TestScopeImpliedSC24 covers SCENARIOS SC-24: the files the task's scope implies are recorded on the run as one
+// decision by fanind, and the gate goes on without a scope question.
+func TestScopeImpliedSC24(t *testing.T) {
+	t.Run("SC-24_implied_files_are_recorded_and_the_task_merges", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.scopes = &fakeScopes{state: forge.StatusSuccess, implied: []scope.Implied{
+			{Path: "internal/scope/a_test.go", Rule: scope.RuleTestSibling}}}
+		r.start()
+		run := r.startScoped("a1", []string{"internal/scope/a.go"})
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		ds, err := r.st.Decisions(t.Context(), false)
+		if err != nil {
+			t.Fatalf("Decisions = %v", err)
+		}
+		if len(ds) != 1 || ds[0].DecidedBy != model.ActorFanind || ds[0].RunID != run.ID ||
+			!strings.Contains(ds[0].Question, "internal/scope/a_test.go") ||
+			!strings.Contains(ds[0].Why, string(scope.RuleTestSibling)) {
+			t.Fatalf("decisions = %+v, want one by fanind on %s naming a_test.go and its rule", ds, run.ID)
+		}
+	})
+	t.Run("SC-24_no_implied_file_records_nothing", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.scopes = &fakeScopes{state: forge.StatusSuccess}
+		r.start()
+		run := r.startScoped("a1", []string{"internal/scope/a.go"})
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if ds, err := r.st.Decisions(t.Context(), false); err != nil || len(ds) != 0 {
+			t.Fatalf("decisions = %+v, %v, want none", ds, err)
+		}
+	})
+}

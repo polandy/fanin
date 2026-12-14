@@ -148,6 +148,13 @@ func (s *Scheduler) laneBusyCheck(ctx context.Context, p config.Project,
 		if err != nil || fix {
 			return false, err
 		}
+		depth, err := s.fixDepth(ctx, except, holders)
+		if err != nil {
+			return false, err
+		}
+		if depth > 0 {
+			return depth > model.MaxFixDepth, nil
+		}
 		return laneFull(holders, except, laneSlots(p)), nil
 	}, nil
 }
@@ -159,6 +166,41 @@ func laneFull(holders []model.TaskID, except model.TaskID, slots int) bool {
 		n--
 	}
 	return n >= slots
+}
+
+// fixDepth counts how many running lane tasks in a chain task id fixes, up to one past model.MaxFixDepth: 0 for a task
+// that fixes none, 1 for the fix of a running lane task.
+func (s *Scheduler) fixDepth(ctx context.Context, id model.TaskID, holders []model.TaskID) (int, error) {
+	depth := 0
+	for cur := id; depth <= model.MaxFixDepth; depth++ {
+		targets, err := s.d.Store.FixWaiters(ctx, cur)
+		if err != nil {
+			return 0, fmt.Errorf("sched: read the targets of fix task %s: %w", cur, err)
+		}
+		i := slices.IndexFunc(targets, func(t model.TaskID) bool { return t != cur && slices.Contains(holders, t) })
+		if i < 0 {
+			return depth, nil
+		}
+		cur = targets[i]
+	}
+	return depth, nil
+}
+
+// fixDepths is fixDepth of every ready lane task, for the liveness input.
+func (s *Scheduler) fixDepths(ctx context.Context, ready []model.Task, fixes map[model.TaskID]bool,
+	holders []model.TaskID) (map[model.TaskID]int, error) {
+	out := map[model.TaskID]int{}
+	for _, t := range ready {
+		if !fixes[t.ID] {
+			continue
+		}
+		d, err := s.fixDepth(ctx, t.ID, holders)
+		if err != nil {
+			return nil, err
+		}
+		out[t.ID] = d
+	}
+	return out, nil
 }
 
 // isHoldFix is true when task is the fix task of an active ci hold of the project.
@@ -236,10 +278,11 @@ func (s *Scheduler) holdFixTask(ctx context.Context, p config.Project) (model.Ta
 		if !fix {
 			continue
 		}
-		if _, held, err := s.d.Store.DispatchHold(ctx, p.Name, t.ID); err != nil {
-			return model.Task{}, false, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
-		} else if !held {
-			return t, true, nil
+		plain := func(ctx context.Context, p config.Project, t model.Task) (model.Hold, bool, error) {
+			return s.d.Store.DispatchHold(ctx, p.Name, t.ID)
+		}
+		if held, err := s.heldBack(ctx, p, t, plain); err != nil || !held {
+			return t, err == nil, err
 		}
 	}
 	return model.Task{}, false, nil
@@ -280,12 +323,8 @@ func (s *Scheduler) fixLaneTask(ctx context.Context, p config.Project) (model.Ta
 		if busy {
 			continue
 		}
-		_, held, err := s.dispatchHold(ctx, p, t)
-		if err != nil {
-			return model.Task{}, false, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
-		}
-		if !held {
-			return t, true, nil
+		if held, err := s.heldBack(ctx, p, t, s.dispatchHold); err != nil || !held {
+			return t, err == nil, err
 		}
 	}
 	return model.Task{}, false, nil

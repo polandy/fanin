@@ -111,6 +111,9 @@ func (s *Scheduler) livenessInput(ctx context.Context, p config.Project) (in mod
 	if in.LaneHolders, err = s.laneHolders(ctx, p, in.FixLane, ""); err != nil {
 		return in, nil, err
 	}
+	if in.FixDepth, err = s.fixDepths(ctx, in.Ready, in.FixLane, in.LaneHolders); err != nil {
+		return in, nil, err
+	}
 	in.NoSlot = load.free(p.MaxParallel+in.LaneSlots) == 0
 	if in.Holds, err = s.d.Store.Holds(ctx, p.Name); err != nil {
 		in.LaneUnreadable = true
