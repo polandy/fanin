@@ -20,7 +20,7 @@ func (s *Scheduler) curate(ctx context.Context, p config.Project) error {
 	if len(p.Learn.AllowedPaths) == 0 {
 		return nil
 	}
-	last, ok, err := s.d.Store.LastLabeled(ctx, p.Name, model.LabelCurate)
+	last, ok, err := s.d.Store.LastLabeled(ctx, p.Name, learn.LabelCurate)
 	if err != nil || ok && curateOpen(last) {
 		return err
 	}
@@ -48,7 +48,7 @@ func (s *Scheduler) curate(ctx context.Context, p config.Project) error {
 	}
 	var id model.TaskID
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		now, ok, err := tx.LastLabeled(ctx, p.Name, model.LabelCurate)
+		now, ok, err := tx.LastLabeled(ctx, p.Name, learn.LabelCurate)
 		if err != nil || ok && (curateOpen(now) || now.ID != last.ID) {
 			return err
 		}
@@ -56,7 +56,7 @@ func (s *Scheduler) curate(ctx context.Context, p config.Project) error {
 			return err
 		}
 		return tx.CreateTask(ctx, model.Task{ID: id, Project: p.Name, Shape: model.ShapePR, Title: learn.CurateTitle,
-			Prompt: learn.CurateText(c), OwnerTask: true, Labels: []string{model.LabelLearn, model.LabelCurate},
+			Prompt: learn.CurateText(c), OwnerTask: true, Labels: []string{model.LabelLearn, learn.LabelCurate},
 			AllowedPaths: p.Learn.AllowedPaths})
 	})
 	if err != nil || id == "" {
@@ -73,7 +73,7 @@ func curateOpen(t model.Task) bool { return !t.State.Terminal() && t.State != mo
 // fold drops the lessons the merged curate task's PR body folds, in tx; another task folds nothing (SCENARIOS LR-19).
 func fold(ctx context.Context, tx *store.Tx, project string, task model.TaskID, body string) (int, error) {
 	t, err := tx.Task(ctx, task)
-	if err != nil || !slices.Contains(t.Labels, model.LabelCurate) {
+	if err != nil || !slices.Contains(t.Labels, learn.LabelCurate) {
 		return 0, err
 	}
 	mem, err := tx.LearnEntries(ctx, project)

@@ -17,6 +17,9 @@ import (
 	"github.com/polandy/fanin/internal/scope"
 )
 
+// LabelCurate marks a curate task, next to model.LabelLearn (SCENARIOS LR-15).
+const LabelCurate = "curate"
+
 // CurateTitle is the title of a curate task (SCENARIOS LR-15).
 const CurateTitle = "learn: curate the learned project instructions"
 

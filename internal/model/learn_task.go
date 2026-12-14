@@ -5,9 +5,6 @@ import "time"
 // LabelLearn marks a learn task: the task fanind queues for a recurring red cause (SCENARIOS LR-1).
 const LabelLearn = "learn"
 
-// LabelCurate marks a curate task: the learn task that shortens the learned project instructions (SCENARIOS LR-15).
-const LabelCurate = "curate"
-
 // ReasonLearned is a learn task's PR whose body lacks its Learned section or trailer (SCENARIOS LR-8).
 const ReasonLearned GateReason = "learned_section"
 

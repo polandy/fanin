@@ -60,7 +60,7 @@ func (r *learnRig) curates() []model.Task {
 	var out []model.Task
 	err := r.st.Transition(r.t.Context(), func(ctx context.Context, tx *store.Tx) error {
 		all, err := tx.ProjectTasks(ctx, projAlpha)
-		out = slices.DeleteFunc(all, func(t model.Task) bool { return !slices.Contains(t.Labels, model.LabelCurate) })
+		out = slices.DeleteFunc(all, func(t model.Task) bool { return !slices.Contains(t.Labels, learn.LabelCurate) })
 		return err
 	})
 	if err != nil {
@@ -284,7 +284,7 @@ func TestCurateFoldsLessons(t *testing.T) {
 		labels []string
 		want   int
 	}{
-		{"LR-19_a_curate_merge_drops_the_folded_entry", []string{model.LabelLearn, model.LabelCurate}, 1},
+		{"LR-19_a_curate_merge_drops_the_folded_entry", []string{model.LabelLearn, learn.LabelCurate}, 1},
 		{"LR-19_another_task_folds_nothing", nil, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -324,7 +324,7 @@ func TestCurateFoldFaults(t *testing.T) {
 		var id int64
 		err := r.st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
 			if err := tx.CreateTask(ctx, model.Task{ID: "c1", Project: projAlpha, Shape: model.ShapePR,
-				Labels: []string{model.LabelLearn, model.LabelCurate}}); err != nil {
+				Labels: []string{model.LabelLearn, learn.LabelCurate}}); err != nil {
 				return err
 			}
 			var err error
