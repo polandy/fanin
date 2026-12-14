@@ -53,3 +53,15 @@ Formal verification runs ([spec](../spec/formal.md), [ADR-0013](../adr/0013-form
 **FV-13**
 - Read-only routes: `GET /api/v1/projects/{p}/formal` lists the properties (statement, harm, tool, bounds, coverage, sync commit, stale flag) with the latest result of their area; `GET /api/v1/runs/{id}/formal` answers result, counterexample steps and state graph. An unknown project or a run without results is 404; an unreadable store, coverage file or stored JSON is 500, never an empty ok.
 - Source: task fanin-660. Test: `TestFormalRoutes`, `TestFormalCorruptGraph`, `TestLoadRefFV13`.
+
+**FV-14**
+- The web UI shows `#formal/<project>`: per property the plain-language statement, harm, tool and version, bounds, covered files and functions, sync commit, the latest outcome with a link to its run and a staleness badge. `GET /api/v1/projects/{p}/formal` carries `tool_version` and `functions` for it. The view's files are served and linked from `index.html`; text is set as text.
+- Source: issue #178. Test: `TestFV14_FormalViewsAreServed`, `TestFormalRoutes`, `scripts/render/formal.test.js`.
+
+**FV-15**
+- `#formal-run/<run>` draws a stored state graph as inline SVG (no library). A graph above `FORMAL_NODE_CAP` (40) states is cut to the first states and the edges between them and says "Truncated: showing the first 40 of N states".
+- Source: issue #178. Test: `scripts/render/formalgraph.test.js`, `scripts/render/formal.test.js`.
+
+**FV-16**
+- The run view lists the counterexample as a numbered step list; steps, statements and labels are text, never markup (`<img onerror>` in a step renders as text and runs nothing).
+- Source: issue #178. Test: `scripts/render/formal.test.js`.

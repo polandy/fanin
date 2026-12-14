@@ -14,6 +14,7 @@ import (
 )
 
 const jsType = "text/javascript"
+const cssType = "text/css"
 
 func TestWebUIIsServed(t *testing.T) {
 	const pngType = "image/png"
@@ -21,7 +22,7 @@ func TestWebUIIsServed(t *testing.T) {
 	for path, wantType := range map[string]string{
 		uiPath:          "text/html",
 		"/ui/app.js":    jsType,
-		"/ui/style.css": "text/css",
+		"/ui/style.css": cssType,
 		// UI-R14c: the install files; no service worker, so nothing else is cached
 		"/ui/manifest.webmanifest": "application/manifest+json",
 		"/ui/icon-192.png":         pngType,
@@ -73,7 +74,7 @@ func TestWebUIHasNoGoFiles(t *testing.T) {
 // TestVU20_VerifyViewsAreServed checks the files of the verify views are served with their type.
 func TestVU20_VerifyViewsAreServed(t *testing.T) {
 	e := newEnv(t)
-	for path, wantType := range map[string]string{"/ui/verify.js": jsType, "/ui/verify.css": "text/css"} {
+	for path, wantType := range map[string]string{"/ui/verify.js": jsType, "/ui/verify.css": cssType} {
 		resp := e.do(t, http.MethodGet, path, "", nil)
 		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), wantType) || len(resp.Body) == 0 {
 			t.Errorf("GET %s = %d %q (%d bytes), want 200 %s with a body", path, resp.StatusCode, resp.Header.Get("Content-Type"), len(resp.Body), wantType)
@@ -82,6 +83,29 @@ func TestVU20_VerifyViewsAreServed(t *testing.T) {
 	page := e.do(t, http.MethodGet, uiPath, "", nil)
 	if !strings.Contains(string(page.Body), `href="verify.css"`) {
 		t.Errorf("index.html does not link verify.css; the verify views would be unstyled")
+	}
+}
+
+// see SCENARIOS FV-14: the formal views' files are served with their type and linked.
+// see SCENARIOS FV-15, FV-16: checked in a browser by scripts/render/formal.test.js and formalgraph.test.js.
+// TestFV14_FormalViewsAreServed checks the files of the formal views are served and the page links the style.
+func TestFV14_FormalViewsAreServed(t *testing.T) {
+	e := newEnv(t)
+	for path, wantType := range map[string]string{"/ui/formal.js": jsType, "/ui/formalgraph.js": jsType, "/ui/formal.css": cssType} {
+		resp := e.do(t, http.MethodGet, path, "", nil)
+		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), wantType) || len(resp.Body) == 0 {
+			t.Errorf("GET %s = %d %q (%d bytes), want 200 %s with a body", path, resp.StatusCode, resp.Header.Get("Content-Type"), len(resp.Body), wantType)
+		}
+	}
+	page := e.do(t, http.MethodGet, uiPath, "", nil)
+	if !strings.Contains(string(page.Body), `href="formal.css"`) {
+		t.Errorf("index.html does not link formal.css; the formal views would be unstyled")
+	}
+	app := e.do(t, http.MethodGet, "/ui/app.js", "", nil)
+	for _, want := range []string{"'formal/'", "'formal-run/'", "renderFormal"} {
+		if !strings.Contains(string(app.Body), want) {
+			t.Errorf("app.js does not route %s", want)
+		}
 	}
 }
 
