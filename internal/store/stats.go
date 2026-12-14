@@ -103,7 +103,7 @@ func statsInput(ctx context.Context, q querier, id model.TaskID, upTo int64) (mo
 	}
 	for _, r := range ledger {
 		in.Ledger = append(in.Ledger, model.LedgerRow{RunID: model.RunID(r.runID), Phase: r.phase, Model: r.model,
-			Count: r.count, USD: usdFromDB(r.usd)})
+			Count: r.count, Calls: r.modelCalls, USD: usdFromDB(r.usd)})
 	}
 	return in, nil
 }

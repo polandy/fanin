@@ -5,7 +5,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/api/client"
@@ -73,14 +75,18 @@ func buildStatsReport(ctx context.Context, c *client.Client, rng, project string
 	if err != nil {
 		return "", err
 	}
+	loss, err := c.StatsCacheLoss(ctx, rng, project)
+	if err != nil {
+		return "", err
+	}
 	health, err := c.StatsHealth(ctx)
 	if err != nil {
 		return "", err
 	}
-	return renderStatsReport(sum, merged, models, health), nil
+	return renderStatsReport(sum, merged, models, loss, health), nil
 }
 
-func renderStatsReport(sum wire.StatsSummary, merged, models wire.StatsBreakdown, health wire.StatsHealth) string {
+func renderStatsReport(sum wire.StatsSummary, merged, models wire.StatsBreakdown, loss wire.StatsCacheLoss, health wire.StatsHealth) string {
 	var b strings.Builder
 	scope := reportAllProject
 	if sum.Project != "" {
@@ -101,8 +107,28 @@ func renderStatsReport(sum wire.StatsSummary, merged, models wire.StatsBreakdown
 	}
 	b.WriteString("\nTokens per model\n")
 	writeGroups(&b, models)
+	b.WriteString("\n" + renderCacheLoss(loss))
 	b.WriteString("\n" + gapsLine(health.Gaps) + "\n")
 	return b.String()
+}
+
+// renderCacheLoss is the report section of the runs that lost the prompt cache while waiting (SCENARIOS SF-47).
+func renderCacheLoss(l wire.StatsCacheLoss) string {
+	head := "Prompt cache lost while waiting\n"
+	if l.RunsLost == 0 {
+		return head + "  none\n"
+	}
+	kinds := slices.Sorted(maps.Keys(l.ByKind))
+	parts := make([]string, 0, len(kinds))
+	for _, k := range kinds {
+		parts = append(parts, fmt.Sprintf("%s %d", k, l.ByKind[k]))
+	}
+	line := fmt.Sprintf("  %d of %d runs with idle waits outlived the cache TTL: %d lost waits (%s), about $%.2f extra",
+		l.RunsLost, l.RunsWithWaits, l.Lost, strings.Join(parts, ", "), l.USDEq)
+	if l.Unpriced > 0 {
+		line += fmt.Sprintf(", %d unpriced", l.Unpriced)
+	}
+	return head + line + "\n"
 }
 
 func writeGroups(b *strings.Builder, bd wire.StatsBreakdown) {
