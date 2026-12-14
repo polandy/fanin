@@ -151,8 +151,22 @@ func checkFixTask(ctx context.Context, tx *store.Tx, project string, fix model.T
 // (see SCENARIOS MG-8, CH-8). The fix task must be an unfinished task of the project; a project holds one ci hold
 // per fix task.
 func (s *Service) AddCIHold(ctx context.Context, project string, fix model.TaskID, reason string) (string, error) {
+	return s.AddCIHoldScoped(ctx, project, fix, reason, string(model.HoldScopeBase), nil)
+}
+
+// AddCIHoldScoped is AddCIHold whose hold has scope, base or branches, and the open PRs prs a branches hold covers;
+// "" is base and an unknown scope is model.ErrUnknownValue (see SCENARIOS FX-2).
+func (s *Service) AddCIHoldScoped(ctx context.Context, project string, fix model.TaskID, reason, scope string,
+	prs []int) (string, error) {
+	if scope == "" {
+		scope = string(model.HoldScopeBase)
+	}
+	sc, err := model.ParseHoldScope(scope)
+	if err != nil {
+		return "", fmt.Errorf("owner: add ci hold on project %q: %w", project, err)
+	}
 	var id string
-	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	err = s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := checkFixTask(ctx, tx, project, fix); err != nil {
 			return err
 		}
@@ -166,7 +180,8 @@ func (s *Service) AddCIHold(ctx context.Context, project string, fix model.TaskI
 					ErrBadFixTask, fix, h.ID, h.ID)
 			}
 		}
-		if id, err = tx.SetHold(ctx, model.Hold{Project: project, Kind: model.HoldCI, Reason: reason, FixTask: fix}); err != nil {
+		if id, err = tx.SetHold(ctx, model.Hold{Project: project, Kind: model.HoldCI, Reason: reason, FixTask: fix,
+			Scope: sc, PRs: prs}); err != nil {
 			return err
 		}
 		return intervene(ctx, tx, project, fix, model.InterventionHoldAdd)

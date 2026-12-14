@@ -95,7 +95,7 @@ func (g *group) assert(line string) {
 	}
 	g.left--
 	if len(line) > MaxLine {
-		line = line[:MaxLine] + "…"
+		line = headRunes(line, MaxLine) + "…"
 	}
 	g.job.Assertions = append(g.job.Assertions, line)
 }

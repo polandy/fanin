@@ -239,7 +239,7 @@ func (g *group) finish() Job {
 	}
 	for i, l := range lines {
 		if len(l) > MaxLine {
-			lines[i] = l[:MaxLine] + "…"
+			lines[i] = headRunes(l, MaxLine) + "…"
 		}
 	}
 	g.job.Excerpt = strings.Join(lines, "\n")

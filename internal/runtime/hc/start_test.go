@@ -3,6 +3,7 @@ package hc_test
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -292,6 +293,25 @@ func TestStartRun(t *testing.T) {
 		var ee *runtime.ExitError
 		if !errors.As(res.err, &ee) {
 			t.Errorf("Start = %v, want the wrapped *runtime.ExitError", res.err)
+		}
+		f.runner.Done()
+	})
+	t.Run("SP-8_failed_spawn_keeps_the_stderr_tail_and_the_prompt_is_valid_UTF8", func(t *testing.T) {
+		f := newFixture(t)
+		long := spec
+		long.Prompt = strings.Repeat("log ─ line\n", 400) + "cut \xe2\x94"
+		argv := append(slices.Clone(runArgv[:len(runArgv)-1]), strings.ToValidUTF8(long.Prompt, ""))
+		stderr := strings.Repeat("noise line before the cause\n", 200) + "invalid UTF-8 was detected"
+		for range cfg.StartTries {
+			f.runner.Expect(argv, testutil.Reply{ExitCode: 2, Stderr: stderr})
+		}
+		done := f.startAsync(long)
+		for range cfg.StartTries - 1 {
+			f.waitAndPass(t, cfg.StartInterval)
+		}
+		res := <-done
+		if res.err == nil || !strings.HasSuffix(res.err.Error(), "invalid UTF-8 was detected") {
+			t.Fatalf("Start error = %v, want it to end with hc's last stderr line", res.err)
 		}
 		f.runner.Done()
 	})
