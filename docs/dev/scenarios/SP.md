@@ -79,8 +79,9 @@ These scenarios cover starting a worker and handing it its prompt.
   the task already has) and starts the pane there; the prompt and the handover name both. Two slots of one project
   never share one. A failed `git worktree add` (branch exists, path taken, full disk) fails the spawn before the
   start. A task keeps the path of its open worktree when `worktree_dir` changes later; only a task without one takes
-  the new dir.
-- Source: —. Test: `internal/sched/treepath_test.go`. Mark: CHANGES. The bash worker created its worktree from the prompt.
+  the new dir. The commit guard, the stop guard and `fanin_verify` resolve that same path (one resolver with spawn),
+  and a command whose working directory is missing fails naming the directory, not the program.
+- Source: —. Test: `internal/sched/treepath_test.go`, `internal/runtime/runtime_test.go`. Mark: CHANGES. The bash worker created its worktree from the prompt.
 
 **SP-13**
 - Given: a worker is spawned for a task.

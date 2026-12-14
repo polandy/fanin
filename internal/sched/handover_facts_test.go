@@ -143,7 +143,7 @@ func TestHandoverFacts(t *testing.T) {
 			}
 			tc.spend(h, run)
 			h.until(h.runIn(RunID("a1", 2), model.RunWorking))
-			tree, _ := WorktreeOf(h.cfg.Projects[0], h.task("a1"), run.Hint)
+			tree := h.treeOf(run.Hint)
 			saves := bw.calls()
 			if len(saves) != 1 {
 				t.Fatalf("saves = %+v, want one", saves)
