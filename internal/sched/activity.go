@@ -20,14 +20,19 @@ func sparedProgress(project string, run model.Run, detail string) func(context.C
 	}
 }
 
-// activity is the newest sign of work of run: its start, a progress event, a telemetry heartbeat (SCENARIOS OB-16),
-// an owner answer or a runtime working event.
+// activity is the newest sign of work of run: its start, its newest progress note, a progress event, a telemetry
+// heartbeat (SCENARIOS OB-16), an owner answer or a runtime working event.
 func (s *Scheduler) activity(ctx context.Context, run model.Run) (time.Time, error) {
 	act := run.StartedAt
 	if seen, ok, err := s.d.Store.LastSeen(ctx, run.ID); err != nil {
 		return time.Time{}, fmt.Errorf("sched: read the heartbeats of run %s: %w", run.ID, err)
 	} else if ok && seen.After(act) {
 		act = seen
+	}
+	if p, ok, err := s.d.Store.RunProgress(ctx, run.ID); err != nil {
+		return time.Time{}, fmt.Errorf("sched: read the progress record of run %s: %w", run.ID, err)
+	} else if ok && p.At.After(act) {
+		act = p.At
 	}
 	evs, err := s.d.Store.Events(ctx, run.TaskID)
 	if err != nil {

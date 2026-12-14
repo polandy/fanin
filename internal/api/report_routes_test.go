@@ -156,8 +156,11 @@ func TestReportRoutes(t *testing.T) {
 			t.Fatalf("Progress: %v", err)
 		}
 		got := e.reported(t)
-		if len(got) != 2 || got[0].Detail != string(model.ResultDonePR) || got[1].Detail != "tests green" {
-			t.Fatalf("events = %+v, want result_reported done_pr and progress", got)
+		if len(got) != 1 || got[0].Detail != string(model.ResultDonePR) {
+			t.Fatalf("events = %+v, want result_reported done_pr and no progress event (OB-15)", got)
+		}
+		if p, ok, err := e.st.RunProgress(ctx, "r2"); err != nil || !ok || p.Note != "tests green" {
+			t.Errorf("progress record = %+v, %t, %v; want the note", p, ok, err)
 		}
 		run, err := e.st.Run(ctx, "r2")
 		if err != nil || run.Result == nil || run.Result.PR != 42 {

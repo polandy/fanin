@@ -55,8 +55,11 @@
 - A `progress` event of a verify run carries `verify_step` (the step it starts) or `verify_outcome` (`pass`, `fail`,
   `timeout` or `busy`). The handover reads the failing step from them; a reworded `detail`, or a step named like an
   outcome, does not change the result. The verify service writes them (EA-13); a note stored before it takes the legacy parse (EA-14).
-  The store folds them into the task's verify facts when it appends the event (SCENARIOS RP-32).
-- Source: —. Test: `internal/store/restartfacts_test.go`, `internal/sched/handover_attrs_test.go`. Mark: CHANGES (read typed attrs).
+  The store folds them into the task's verify facts when it appends the event (SCENARIOS RP-32). A note written
+  since the progress record (OB-15) carries the same attrs into `Tx.NoteProgress`, which folds them into the run's
+  record and the task's verify facts alike and refuses malformed ones as the event append did.
+- Source: —. Test: `internal/store/restartfacts_test.go`, `internal/store/run_progress_test.go`,
+  `internal/sched/handover_attrs_test.go`. Mark: CHANGES (read typed attrs).
 
 **EA-10**
 - An event written before attrs (no attrs at all) goes through one fallback parse per reader, in a function named
@@ -77,9 +80,10 @@
 - Source: —. Test: `internal/model/attrs_lint_test.go`. Mark: CHANGES (read typed attrs).
 
 **EA-13**
-- Every `progress` event of a verify run, written through the real verify service and `report.Service`, carries
+- Every progress note of a verify run, written through the real verify service and `report.Service`, carries
   `verify_step` (the step it starts) or `verify_outcome` (the run's end) as attrs next to its `verify: <note>`
-  detail. The handover's next prompt names the failed step and outcome from them.
+  text, folded into the run's progress record (OB-15). The handover's next prompt names the failed step and
+  outcome from them.
 - Source: —. Test: `internal/verify/verify_test.go`, `internal/report/report_test.go`, `internal/sched/handover_attrs_test.go`. Mark: CHANGES (write typed attrs).
 
 **EA-14**

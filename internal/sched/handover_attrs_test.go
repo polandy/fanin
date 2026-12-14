@@ -62,7 +62,7 @@ func TestVerifyPrefixMatchesTheStoreFold(t *testing.T) {
 	})
 }
 
-// storeRuns is the verify service's run source over the harness store; Progress appends what report.Service would.
+// storeRuns is the verify service's run source over the harness store; Progress writes what report.Service would.
 type storeRuns struct{ h *harness }
 
 func (r storeRuns) Current(_ context.Context, id model.RunID, _ string) (model.Run, model.Task, error) {
@@ -71,16 +71,11 @@ func (r storeRuns) Current(_ context.Context, id model.RunID, _ string) (model.R
 }
 
 func (r storeRuns) ProgressAttrs(_ context.Context, id model.RunID, _, text string, attrs model.Attrs) error {
-	run := r.h.run(id)
-	r.h.tx(func(ctx context.Context, tx *store.Tx) error {
-		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventProgress, Project: projAlpha, TaskID: run.TaskID,
-			RunID: id, Detail: text, Attrs: attrs})
-		return err
-	})
+	r.h.note(r.h.run(id), text, attrs)
 	return nil
 }
 
-// TestHandoverShowsTheStepTheProducerWrote: a real verify run's progress events carry the attrs, and the next prompt
+// TestHandoverShowsTheStepTheProducerWrote: a real verify run's progress notes carry the attrs, and the next prompt
 // names the failed step and outcome from them (SCENARIOS EA-13).
 func TestHandoverShowsTheStepTheProducerWrote(t *testing.T) {
 	t.Run("EA-13_the_handover_shows_the_step_and_outcome_verify_wrote", func(t *testing.T) {

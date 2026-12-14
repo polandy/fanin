@@ -225,6 +225,10 @@ and their workers; the daemon adds the load from the config and the store, so no
 | `events_next_cursor` | the cursor of `GET /api/v1/tasks/{id}/events` after the newest event shown; absent when the task has none |
 | `edits` | every edit of the task, oldest first: `seq`, `at`, `actor`, `fields` and `before` (`title`, `text`, `model`, `priority`, `after`) (IN-7) |
 
+- Each run of a task read carries `progress`, its progress record (OB-15): `at` and `note` of its newest note,
+  `verify_step`, `failed_step` and `verify_outcome`, `notes` (the count) and `recent` (the newest
+  `store.ProgressNotesKept` notes, oldest first); a run without a note since the record has none, and its notes are
+  `progress` events. The snapshot never carries it.
 - The snapshot never carries `tail` (size). The task read keeps the last `api.MaxTailBytes` (16 KiB) of each tail,
   cut at a line start where one is in reach, and sets `tail_truncated`. The tail is read from `tail.txt` in the
   run's directory below `RunsDir` (SQ-41), so the API and the run directories share a host; without `RunsDir`, or

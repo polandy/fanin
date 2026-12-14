@@ -291,11 +291,59 @@ func (f failingReads) NudgeCounts(ctx context.Context, id model.TaskID) (map[mod
 	return f.Store.NudgeCounts(ctx, id)
 }
 
+func (f failingReads) RunProgress(ctx context.Context, id model.RunID) (store.RunProgress, bool, error) {
+	if f.failAt == "progress" {
+		return store.RunProgress{}, false, errStore
+	}
+	return f.Store.RunProgress(ctx, id)
+}
+
+// noteFixing and stepLint are a run's progress notes in the task read.
+const (
+	noteFixing = "fixing"
+	stepLint   = "lint"
+)
+
+// TestTaskReadCarriesTheProgressRecord: a run's current note comes from its record, not from an event (OB-15).
+func TestTaskReadCarriesTheProgressRecord(t *testing.T) {
+	e := newEnv(t)
+	fillTaskRead(t, e, "tail")
+	for _, n := range []string{"verify: lint", noteFixing} {
+		if err := e.st.Quiet(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			run, err := tx.Run(ctx, "r2")
+			if err != nil {
+				return err
+			}
+			return tx.NoteProgress(ctx, run, projAlpha, n, nil)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d, err := serveSource(t, e.st).Task(context.Background(), "t1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got *wire.RunProgress
+	for _, r := range d.Runs {
+		if r.ID == "r1" && r.Progress != nil {
+			t.Errorf("run r1 progress = %+v, want none: it sent no note", r.Progress)
+		}
+		if r.ID == "r2" {
+			got = r.Progress
+		}
+	}
+	want := &wire.RunProgress{At: t0, Note: noteFixing, VerifyStep: stepLint, Notes: 2, Recent: []wire.ProgressNote{
+		{At: t0, Note: "verify: lint"}, {At: t0, Note: noteFixing}}}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("run r2 progress (-want +got):\n%s", diff)
+	}
+}
+
 // TestTaskReadFailsClosedOnAnUnreadableStore answers 500 with only the error body (see SCENARIOS UI-10).
 func TestTaskReadFailsClosedOnAnUnreadableStore(t *testing.T) {
 	e := newEnv(t)
 	fillTaskRead(t, e, "tail")
-	for _, at := range []string{"task", "runs", "questions", "events", "verdicts", "nudges"} {
+	for _, at := range []string{"task", "runs", "questions", "events", "verdicts", "nudges", "progress"} {
 		t.Run(at, func(t *testing.T) {
 			c := serveSource(t, failingReads{Store: e.st, failAt: at})
 			_, err := c.Task(context.Background(), "t1")

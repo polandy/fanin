@@ -16,9 +16,6 @@ import (
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
-// heartbeatDetail is the progress event's detail when the worker sent no text.
-const heartbeatDetail = "heartbeat"
-
 // Errors of a refused report; nothing was recorded.
 var (
 	// ErrToken is a missing token or one that is not the run's.
@@ -213,7 +210,7 @@ func (s *Service) Hook(ctx context.Context, id model.RunID, token string, h fani
 		return faninmcp.HookAnswer{}, err
 	}
 	if h.Event == faninmcp.HookTool {
-		if err := s.heartbeat(ctx, id, token, model.TelemetryHookProgress, model.ProgressHook); err != nil {
+		if err := s.heartbeat(ctx, id, token, model.TelemetryHookProgress); err != nil {
 			return faninmcp.HookAnswer{}, err
 		}
 		s.mu.Lock()
@@ -234,8 +231,8 @@ func (s *Service) Hook(ctx context.Context, id model.RunID, token string, h fani
 		case run.Result != nil:
 			ev.Detail = model.StopReported
 		case !h.Active:
-			ev.Type, ev.Detail = model.EventProgress, model.ProgressStopRefused
 			ans = faninmcp.HookAnswer{Block: true, Reason: faninmcp.NoResultReason}
+			return stopRefused(ctx, tx, run, project)
 		default:
 			ev.Detail = model.StopNoResult
 		}
@@ -257,7 +254,7 @@ func (s *Service) Hook(ctx context.Context, id model.RunID, token string, h fani
 // (h.Active) goes through. ok is false when the stop is not refused here.
 func (s *Service) stopGuard(ctx context.Context, id model.RunID, token string, h faninmcp.Hook) (faninmcp.HookAnswer,
 	bool, error) {
-	run, task, err := s.Current(ctx, id, token)
+	run, _, err := s.Current(ctx, id, token)
 	if err != nil || run.Result == nil || h.Active {
 		return faninmcp.HookAnswer{}, false, err
 	}
@@ -266,9 +263,11 @@ func (s *Service) stopGuard(ctx context.Context, id model.RunID, token string, h
 		return faninmcp.HookAnswer{}, false, err
 	}
 	err = s.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventProgress, Project: task.Project, TaskID: task.ID,
-			RunID: id, Detail: model.ProgressStopRefused})
-		return err
+		run, project, err := s.current(ctx, tx, id, token)
+		if err != nil {
+			return err
+		}
+		return stopRefused(ctx, tx, run, project)
 	})
 	return faninmcp.HookAnswer{Block: true, Reason: reason}, true, err
 }
