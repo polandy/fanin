@@ -18,7 +18,7 @@ func TestStatsLearnLR9(t *testing.T) {
 	body := `{"project":"alpha","tasks":[
 		{"task":"alpha-9","project":"alpha","cause":"lint","state":"done","pr":12,"before":6,"threshold":5,
 		"window_seconds":604800,"after":1,"dropped":0,"created_at":"2026-12-06T10:00:00Z","merge_commit":"abc",
-		"merged_at":"2026-12-07T10:00:00Z"},
+		"merged_at":"2026-12-07T10:00:00Z","kind":"fix","verdict":"ineffective"},
 		{"task":"alpha-3","project":"alpha","cause":"test","state":"queued","pr":0,"before":5,"threshold":5,
 		"window_seconds":3600,"after":null,"dropped":1,"created_at":"2026-12-06T09:00:00Z"}]}`
 	serve := func(answer string) *httptest.Server {
@@ -43,7 +43,7 @@ func TestStatsLearnLR9(t *testing.T) {
 		if code != cli.ExitOK {
 			t.Fatalf("exit %d out %q err %q", code, out, errOut)
 		}
-		for _, want := range []string{"alpha alpha-9: cause lint, done, PR #12; before 6 in 7d (threshold 5), after 1 since the merge (abc)",
+		for _, want := range []string{"alpha alpha-9: cause lint, done, PR #12; before 6 in 7d (threshold 5), after 1 since the merge (abc), verdict ineffective",
 			"alpha alpha-3: cause test, queued, no PR; before 5 in 1h0m0s (threshold 5), not merged"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("out %q lacks %q", out, want)
