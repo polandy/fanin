@@ -332,14 +332,6 @@ type ReviewCheck struct {
 	MaxBytes int64  `yaml:"max_bytes"`
 }
 
-// Budgets bound a run and a task (C-BUDGET).
-type Budgets struct {
-	FixRoundsPerRun int   `yaml:"fix_rounds_per_run"`
-	RolloverPct     int   `yaml:"rollover_pct"`
-	MaxTokensPerRun int64 `yaml:"max_tokens_per_run"`
-	MaxRunsPerTask  int   `yaml:"max_runs_per_task"`
-}
-
 // Load reads the config directory dir, validates every file against its embedded schema and the references
 // between the files, and applies the defaults.
 func Load(dir string) (Config, error) {
