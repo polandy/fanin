@@ -45,3 +45,11 @@ Formal verification runs ([spec](../spec/formal.md), [ADR-0013](../adr/0013-form
 **FV-11**
 - Findings stay findings. A change that weakens a property or a model to turn a violation into a pass, or leaves a model element without a `files`/`functions` citation, is refused.
 - Source: issue #178. Test: —. Mark: CHANGES (formal).
+
+**FV-12**
+- Results are stored per run and area. A result keeps outcome, tool, version, bounds, counterexample and state graph JSON, sync commit and head sha, and `checked_at` from the injected clock; the migration applies on an existing database. A counterexample or graph over `model.FormalCounterexampleMax` or `model.FormalStateGraphMax` is refused with an error naming the limit; an unreadable store is an error, never an empty answer.
+- Source: task fanin-660. Test: `TestFormalResults`, `TestFormalResultsMigration`.
+
+**FV-13**
+- Read-only routes: `GET /api/v1/projects/{p}/formal` lists the properties (statement, harm, tool, bounds, coverage, sync commit, stale flag) with the latest result of their area; `GET /api/v1/runs/{id}/formal` answers result, counterexample steps and state graph. An unknown project or a run without results is 404; an unreadable store, coverage file or stored JSON is 500, never an empty ok.
+- Source: task fanin-660. Test: `TestFormalRoutes`, `TestFormalCorruptGraph`, `TestLoadRefFV13`.
