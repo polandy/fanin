@@ -54,6 +54,8 @@ type env struct {
 	clk *clock.Manual
 	srv *httptest.Server
 	reg *Registry
+	// runsDir is the server's RunsDir; empty when the test set none.
+	runsDir string
 }
 
 func newEnv(t *testing.T, extra ...func(*Registry)) *env {
@@ -109,7 +111,7 @@ func newEnvConfig(t *testing.T, set func(*Config), extra ...func(*Registry)) *en
 	}
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return &env{st: st, clk: clk, srv: srv, reg: reg}
+	return &env{st: st, clk: clk, srv: srv, reg: reg, runsDir: cfg.RunsDir}
 }
 
 func (e *env) tx(t *testing.T, fn func(ctx context.Context, tx *store.Tx) error) {

@@ -466,9 +466,7 @@ func TestQuotaRecoversBlockedTasks(t *testing.T) {
 		h.start()
 		run := h.startOwner("a1")
 		h.silentStop(run)
-		h.tx(func(ctx context.Context, tx *store.Tx) error {
-			return tx.SetRunTail(ctx, run.ID, "⏺ working\n5-hour limit reached ∙ resets 3pm")
-		})
+		h.writeTail(run.ID, "⏺ working\n5-hour limit reached ∙ resets 3pm")
 		h.restart()
 		h.until(h.taskIn("a1", model.TaskRunning))
 		if got := h.lastTaskDetail("a1"); got != QuotaRecoveredDetail {

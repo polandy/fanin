@@ -229,17 +229,14 @@ func TestRunLadderColumns(t *testing.T) {
 		if err := tx.SetRunCounts(ctx, "r1", budget); err != nil {
 			return err
 		}
-		if err := tx.SetRunTail(ctx, "r1", "line 1\nline 2"); err != nil {
-			return err
-		}
 		return tx.SetRunBranch(ctx, "r1", "feat/parser")
 	})
 	run, err := s.Run(ctx, "r1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := []any{run.Budget, run.Hint, run.Tail, run.Branch}
-	want := []any{budget, "fix the parser", "line 1\nline 2", "feat/parser"}
+	got := []any{run.Budget, run.Hint, run.Branch}
+	want := []any{budget, "fix the parser", "feat/parser"}
 	if d := cmp.Diff(want, got); d != "" {
 		t.Errorf("run (-want +got):\n%s", d)
 	}
@@ -315,9 +312,6 @@ func TestRunFailures(t *testing.T) {
 		}, ErrNotFound},
 		{"counts of missing run", func(ctx context.Context, tx *Tx) error {
 			return tx.SetRunCounts(ctx, "nope", model.Budget{})
-		}, ErrNotFound},
-		{"tail of missing run", func(ctx context.Context, tx *Tx) error {
-			return tx.SetRunTail(ctx, "nope", "tail")
 		}, ErrNotFound},
 		{"PR of missing task", func(ctx context.Context, tx *Tx) error {
 			return tx.SetTaskPR(ctx, "nope", 7)
