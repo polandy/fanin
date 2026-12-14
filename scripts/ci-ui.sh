@@ -20,6 +20,7 @@ case "${1:-}" in
 esac
 ADDR=127.0.0.1:7421
 LARGE_ADDR=127.0.0.1:7422
+HUNDREDS_ADDR=127.0.0.1:7423
 OUT="${1:-render}"
 cd "$(git rev-parse --show-toplevel)"
 
@@ -27,10 +28,12 @@ READY_TIMEOUT_S=50
 tmp="$(mktemp -d)"
 fixture_pid=""
 large_pid=""
+hundreds_pid=""
 cleanup() {
   status=$?
   [ -z "$fixture_pid" ] || kill "$fixture_pid" 2>/dev/null || true
   [ -z "$large_pid" ] || kill "$large_pid" 2>/dev/null || true
+  [ -z "$hundreds_pid" ] || kill "$hundreds_pid" 2>/dev/null || true
   if [ "$status" -ne 0 ]; then
     for f in "$tmp"/*.log; do [ -e "$f" ] && { echo "--- fixture log $f:"; cat "$f"; }; done
   fi
@@ -43,9 +46,10 @@ go build -tags render -o "$tmp/fixture" ./internal/api/renderfixture/serve
 fixture_pid=$(scripts/start-ready.sh "$READY_TIMEOUT_S" "listening on" "$tmp/fixture.log" "$tmp/fixture" -addr "$ADDR")
 large_pid=$(scripts/start-ready.sh "$READY_TIMEOUT_S" "listening on" "$tmp/large.log" \
   "$tmp/fixture" -addr "$LARGE_ADDR" -fixture internal/api/testdata/render/large.json)
-for a in "$ADDR" "$LARGE_ADDR"; do
+hundreds_pid=$(scripts/start-ready.sh "$READY_TIMEOUT_S" "listening on" "$tmp/hundreds.log" "$tmp/fixture" -addr "$HUNDREDS_ADDR" -generate)
+for a in "$ADDR" "$LARGE_ADDR" "$HUNDREDS_ADDR"; do
   curl -fsS "http://$a/api/v1/health" > /dev/null
 done
 
 docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -e "FIXTURE_BASE=http://$ADDR" -v "$PWD:/work" -w /work/scripts/render "$IMAGE" \
-  sh -c "npm ci && npm run test:ui && node shoot.js --base=http://$ADDR --large-base=http://$LARGE_ADDR --out=../../$OUT"
+  sh -c "npm ci && npm run test:ui && node shoot.js --base=http://$ADDR --large-base=http://$LARGE_ADDR --hundreds-base=http://$HUNDREDS_ADDR --out=../../$OUT"

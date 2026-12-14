@@ -779,6 +779,21 @@ on every event. The browser reconnects by itself and resumes with `Last-Event-ID
   the tablet task column, runs the paint, and restores them. A typed-in field always gets focus back; scroll is
   restored only for the same route key. It replaces the three separate rescues.
 
+## Keyed rendering
+
+A refresh does not rebuild the desktop pipeline (SCENARIOS UI-R39, UI-R40). `renderPipeline` still builds the whole
+graph with `el()` and text nodes (never `innerHTML`), then `keyed.js` lays that fresh build over the live `#pipe`:
+
+- Containers (`#pipe`, the scaler, the canvas, a queue block) carry `data-keyed`: the live one takes the fresh one's
+  attributes and its children are reconciled.
+- Every child carries `data-key`: `t:<task id>` for a node or a queue row, `lane:<project>`, `fold:<id>`,
+  `queue:<project>`, `colhead`, `edges`, `idle` for the rest. A child equal to the fresh one (`isEqualNode`) stays, a
+  changed one is replaced, a new one is added and a gone one removed; a kept child moves only when out of order.
+- So a task that changes project or queue group is drawn once, at its new place, and the nodes of unchanged tasks keep
+  their identity (focus, scroll and hover stay). The edges are drawn again on each render.
+- `render()` in `app.js` places the view's nodes in `#main` (`place`), so the kept `#pipe` stays where it is. The phone
+  cards and the other views are rebuilt as before.
+
 ## Render check
 
 CI renders every view from fixture data, so the review sees pictures of the page the PR builds
@@ -804,6 +819,11 @@ CI renders every view from fixture data, so the review sees pictures of the page
   fails above a page height of 2400 px. The 1440 viewport is used by that view only.
   A vertical-scroll failure also lists the overflow (`scrollHeight - innerHeight`) and the `offsetHeight` of
   `body > header`, `main` and each direct child of `main`, so the element that makes the page too tall is named.
+- **Hundreds fixture (UI-R38).** `renderfixture.GenerateJSON(GeneratedSeed)` builds 400 tasks across six projects in
+  every task state (chains inside a project, a run per running task) from a fixed seed, so the same seed gives the same
+  bytes; `scripts/ci-ui.sh` serves it with `serve -generate` on `127.0.0.1:7423`. `pipeline-hundreds` shoots it at
+  1440x900 and fails unless it draws a lane per project, the unfolded queues show their rows, the page still does not
+  scroll sideways and the edges meet their nodes; `pipeline-phone-hundreds` at 390 px wants a card per project.
 - **Failing the render.** A page error, a request that answers 4xx or 5xx or fails, or a page or its body wider than its
   viewport (`scrollWidth > innerWidth`; the body never scrolls sideways) fails the run with the view, width and cause. The event stream
   (`/api/v1/events`) stays open by design and is the one request whose abort is not a failure.

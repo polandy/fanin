@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -29,9 +30,35 @@ func main() {
 	}
 }
 
+// load reads the fixture file at path, or the generated fixture when generate is set.
+func load(path string, generate bool) (*renderfixture.Fixture, error) {
+	if generate {
+		raw, err := renderfixture.GenerateJSON(renderfixture.GeneratedSeed)
+		if err != nil {
+			return nil, err
+		}
+		fx, err := renderfixture.Load(bytes.NewReader(raw))
+		if err != nil {
+			return nil, fmt.Errorf("load the generated fixture: %w", err)
+		}
+		return fx, nil
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("open fixture: %w; run from the repo root or pass -fixture", err)
+	}
+	fx, err := renderfixture.Load(file)
+	_ = file.Close()
+	if err != nil {
+		return nil, fmt.Errorf("load %s: %w", path, err)
+	}
+	return fx, nil
+}
+
 func run() error {
 	addr := flag.String("addr", "127.0.0.1:7421", "listen address; must be a loopback address")
 	path := flag.String("fixture", "internal/api/testdata/render/fixture.json", "fixture file")
+	generate := flag.Bool("generate", false, "serve the generated hundreds fixture (seed renderfixture.GeneratedSeed) instead of -fixture")
 	flag.Parse()
 	host, _, err := net.SplitHostPort(*addr)
 	if err != nil {
@@ -40,14 +67,9 @@ func run() error {
 	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
 		return fmt.Errorf("-addr %q is not a loopback IP; the fixture serves 127.0.0.1 only", *addr)
 	}
-	file, err := os.Open(*path)
+	fx, err := load(*path, *generate)
 	if err != nil {
-		return fmt.Errorf("open fixture: %w; run from the repo root or pass -fixture", err)
-	}
-	fx, err := renderfixture.Load(file)
-	_ = file.Close()
-	if err != nil {
-		return fmt.Errorf("load %s: %w", *path, err)
+		return err
 	}
 	h, err := fx.Handler(renderfixture.Token)
 	if err != nil {

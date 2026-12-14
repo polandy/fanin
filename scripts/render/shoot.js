@@ -38,10 +38,15 @@ const VIEWS = [
   { name: 'pipeline-phone', hash: '#pipeline', ready: '.mproj', viewports: PHONE_VIEWPORTS, check: checkPipelinePhone },
   // The large fixture (8 projects, about 120 open tasks in one) has a height budget (UI-R12).
   { name: 'pipeline-large', hash: '#pipeline', ready: '#pipe[data-ready]', viewports: ['1440'], fixture: 'large', check: checkPipelineLarge },
+  // The generated fixture (400 tasks, 6 projects, every state) renders without an error or sideways scroll (UI-R38).
+  { name: 'pipeline-hundreds', hash: '#pipeline', ready: '#pipe[data-ready]', viewports: ['1440'], fixture: 'hundreds', check: checkPipelineHundreds },
+  { name: 'pipeline-phone-hundreds', hash: '#pipeline', ready: '.mproj', viewports: ['390'], fixture: 'hundreds', check: checkPipelinePhoneHundreds },
   { name: 'pipeline-phone-large', hash: '#pipeline', ready: '.mproj', viewports: ['390'], fixture: 'large', check: checkPipelinePhoneLarge },
 ];
 const PHONE_LARGE_BUDGET_PX = 2400;
 const LARGE_LANES = 8;
+// The generated fixture (renderfixture.GenerateJSON): 400 tasks in 6 projects, every one with open work (UI-R38).
+const HUNDREDS_LANES = 6;
 
 // PHONE_TABS are Now, Projects, Queue, Decisions and Hosts.
 const PHONE_TABS = 5;
@@ -151,6 +156,33 @@ async function checkPipelineLarge(page) {
   return problems;
 }
 
+// checkPipelineHundreds wants a lane per project with nodes, and after every queue is unfolded the edges still meet
+// their nodes and the page still does not scroll sideways.
+async function checkPipelineHundreds(page) {
+  const lanes = () => page.evaluate(() => [...document.querySelectorAll('#pipe .lane:not(.compact)')].map((l) => l.dataset.project));
+  const problems = [];
+  const before = await lanes();
+  if (before.length !== HUNDREDS_LANES) problems.push(`the hundreds pipeline has ${before.length} lanes, want ${HUNDREDS_LANES}`);
+  const closed = '.node.queued-fold[aria-expanded="false"]';
+  const folds = await page.locator(closed).count();
+  for (let i = 0; i < folds; i++) {
+    await page.locator(closed).first().evaluate((n) => n.click());
+    await page.waitForSelector('#pipe[data-ready]');
+  }
+  const rows = await page.locator('#pipe .qrow').count();
+  if (folds && rows === 0) problems.push('the unfolded queues show no row');
+  const sideways = sidewaysScroll(await page.evaluate(() => ({ root: document.documentElement.scrollWidth, body: document.body.scrollWidth, inner: window.innerWidth })));
+  if (sideways) problems.push(`unfolded: ${sideways}`);
+  problems.push(...(await checkEdgeGeometry(page)));
+  return problems;
+}
+
+// checkPipelinePhoneHundreds wants a card per project of the generated fixture.
+async function checkPipelinePhoneHundreds(page) {
+  const cards = await page.locator('.mproj').count();
+  return cards === HUNDREDS_LANES ? [] : [`the hundreds phone pipeline has ${cards} project cards, want ${HUNDREDS_LANES}`];
+}
+
 // checkPipelinePhoneLarge keeps the phone page of the large fixture within its height budget.
 async function checkPipelinePhoneLarge(page) {
   const height = await page.evaluate(() => document.documentElement.scrollHeight);
@@ -220,7 +252,10 @@ function compareViews(file) {
 async function main(argv) {
   const args = Object.fromEntries(argv.slice(2).map((a) => a.replace(/^--/, '').split('=')));
   const base = (args.base || 'http://127.0.0.1:7421').replace(/\/$/, '');
-  const largeBase = (args['large-base'] || 'http://127.0.0.1:7422').replace(/\/$/, '');
+  const bases = {
+    large: (args['large-base'] || 'http://127.0.0.1:7422').replace(/\/$/, ''),
+    hundreds: (args['hundreds-base'] || 'http://127.0.0.1:7423').replace(/\/$/, ''),
+  };
   const out = args.out || 'render';
   const mock = path.resolve(args.mock || '../../docs/dev/mockups/fanin-ui-v3.html');
   const compare = compareViews(args.compare || 'compare.txt');
@@ -237,7 +272,7 @@ async function main(argv) {
   try {
     for (const v of VIEWS) {
       for (const vp of VIEWPORTS.filter((x) => viewportsOf(v).includes(x.name))) {
-        const url = `${v.fixture === 'large' ? largeBase : base}/ui/${v.hash}`;
+        const url = `${bases[v.fixture] || base}/ui/${v.hash}`;
         const { width, height } = vp;
         await shoot(`${v.name}-${vp.name}.png`, { url, width, height, ready: v.ready, check: v.check }, `${v.name} at ${vp.name}`);
         if (!(compare.has(v.name) || v.dark) || !COMPARE_VIEWPORTS.includes(vp.name)) continue;
