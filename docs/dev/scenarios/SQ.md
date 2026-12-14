@@ -236,3 +236,12 @@
 - The read pool opens and closes with the store: an error opening it fails `Open` and closes what was opened, a
   read-only open of a missing file fails without creating it, and a read on the Reader after `Close` fails.
 - Source: owner task fanin-474 (2026-12-10). Test: `internal/store/readpool_test.go`. Mark: CHANGES (new).
+
+**SQ-40**
+- A run stores its `hint` only when it differs from its task's prompt (or the prompt capped at `model.RunHintCap`);
+  an equal hint is flagged `hint_is_prompt` and reads as the task's prompt, in every run read. An empty hint is not
+  equal: it stays empty (no picked hint), also after a prompt edit. A follow-up run reads the same text as its
+  predecessor in both cases. A run whose task row is missing reads as `ErrCorrupt`, never as an empty hint. A prompt
+  edit copies the old prompt into the hints of the task's flagged runs first. Migration 0086 flags and empties, once after the
+  upgrade and in batches of `hintDedupBatch` runs, the hints equal to their task's prompt and keeps different ones.
+- Source: owner task fanin-746 (2026-12-14). Test: `internal/store/runhint_test.go`. Mark: CHANGES (new).
