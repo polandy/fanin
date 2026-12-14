@@ -93,8 +93,6 @@ type Run struct {
 	Token  Token
 	Budget Budget
 	State  RunState
-	// Tail is the worker's pane tail at its latest stop or stall (SCENARIOS AW-12).
-	Tail string
 	// Result is the worker's last report, nil before the first one.
 	Result    *Result
 	StartedAt time.Time
