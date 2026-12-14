@@ -102,11 +102,40 @@ func (t *Tx) LiftHoldBecause(ctx context.Context, id, why string) error {
 	if why != "" {
 		detail += ": " + why
 	}
-	_, err = t.AppendEvent(ctx, model.Event{
+	if _, err = t.AppendEvent(ctx, model.Event{
 		Type: model.EventHoldLifted, Project: hold.Project, TaskID: hold.FixTask, Detail: detail,
 		Attrs: holdAttrs(hold.Kind, id, why),
-	})
+	}); err != nil || hold.Kind != model.HoldCI || !strings.HasPrefix(hold.Reason, model.SharedRedPrefix) {
+		return err
+	}
+	attrs := model.Attrs{model.AttrHoldID: id}
+	if why != "" {
+		attrs[model.AttrReason] = why
+	}
+	_, err = t.AppendEvent(ctx, model.Event{Type: model.EventSharedRedLifted, Project: hold.Project,
+		TaskID: hold.FixTask, Detail: detail, Attrs: attrs})
 	return err
+}
+
+// SetHoldPRs rewrites the PR list of one active hold, as a shared red folding in another cause does (SCENARIOS FX-3).
+func (t *Tx) SetHoldPRs(ctx context.Context, id string, prs []int) error {
+	for _, pr := range prs {
+		if pr < 1 {
+			return fmt.Errorf("%w: hold %s lists PR %d; use PR numbers of 1 or more", ErrInvalid, id, pr)
+		}
+	}
+	res, err := t.tx.ExecContext(ctx, `UPDATE holds SET prs = ? WHERE id = ? AND lifted_at = 0`, joinPRs(prs), id)
+	if err != nil {
+		return fmt.Errorf("store: set the PRs of hold %q: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("store: set the PRs of hold %q: %w", id, err)
+	}
+	if n == 0 {
+		return notFound(sql.ErrNoRows, "active hold", id)
+	}
+	return nil
 }
 
 // SetHoldFix names task as the fix task of one active ci hold and appends hold_set, which arms the hold's re-read
