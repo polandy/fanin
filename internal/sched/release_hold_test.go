@@ -23,6 +23,8 @@ type releaseViews struct {
 	mu     sync.Mutex
 	states map[int]forge.PRState
 	err    error
+	// failed gets a value each time a read fails.
+	failed chan struct{}
 }
 
 func (v *releaseViews) PRView(_ context.Context, _ config.Project, pr int) (forge.PR, error) {
@@ -30,6 +32,10 @@ func (v *releaseViews) PRView(_ context.Context, _ config.Project, pr int) (forg
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.err != nil {
+		select {
+		case v.failed <- struct{}{}:
+		default:
+		}
 		return forge.PR{}, v.err
 	}
 	return forge.PR{Number: pr, State: v.states[pr]}, nil
@@ -45,7 +51,8 @@ func (v *releaseViews) set(pr int, state forge.PRState) {
 func releaseHoldRig(t *testing.T, pr int) (*mergeRig, *releaseViews, string) {
 	t.Helper()
 	r := newMergeRig(t, mergeConfig())
-	views := &releaseViews{states: map[int]forge.PRState{releasePR: forge.StateOpen}}
+	views := &releaseViews{states: map[int]forge.PRState{releasePR: forge.StateOpen},
+		failed: make(chan struct{}, 1)}
 	r.prs = views
 	r.start()
 	id, err := r.owner().AddReleaseHold(t.Context(), projAlpha, pr, "release v1.2.0")
@@ -125,6 +132,9 @@ func TestReleaseHold(t *testing.T) {
 		views.err = errPRView
 		views.mu.Unlock()
 		r.advance(ReleaseHoldRecheck)
+		<-views.failed
+		// The read's post (warning included) ran once the read is no longer marked.
+		r.onLoopUntil(func() bool { return !r.s.releaseReading[projAlpha] })
 		r.advance(ReleaseHoldRecheck)
 		if hs := r.holds(); len(hs) != 1 {
 			t.Errorf("holds = %+v, want the release hold: an unreadable PR is no verdict", hs)
