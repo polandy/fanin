@@ -171,7 +171,9 @@ description; the push guard reads `git diff -U0` of the outside paths. Any other
 
 `scope.Merge` is the one merge of every widening: over `scope.MaxPaths` entries it runs `scope.Compact` (SC-10):
 exact files of one directory sharing a basename prefix (up to the first `_` or `.`) and extension become
-`dir/prefix*.ext`, then those sharing an extension become `dir/*.ext`, each glob at the place of its first file.
+`dir/prefix*.ext`, then those sharing an extension become `dir/*.ext`, each glob at the place of its first file;
+still over the cap, the entries under the deepest directory holding two or more become `dir/**`, repeated until the
+list fits (never a brace glob).
 A glob that could reach a `quality.guard_paths` file, a workflow directory (`scope.WorkflowDirs`) or
 `scope.CIGuardPaths` is not made; globs and directories already in the list stay. A list still over the cap is
 `scope.ErrInvalid`. `sched.widenOrAsk` checks `scope.Merge` before offering `Widen allowed_paths`: when it would
