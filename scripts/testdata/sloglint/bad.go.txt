@@ -1,0 +1,11 @@
+package fixture
+
+import (
+	"context"
+	"log/slog"
+)
+
+// Mixed mixes styles.
+func Mixed(ctx context.Context, l *slog.Logger) {
+	l.InfoContext(ctx, "mixed styles", "task_id", "t", slog.String("runID", "r"))
+}

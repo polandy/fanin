@@ -10,6 +10,7 @@ linters:
     - bodyclose
     - goconst
     - depguard
+    - sloglint
   settings:
     errcheck:
       exclude-functions:
@@ -73,6 +74,11 @@ linters:
           deny:
             - pkg: github.com/polandy/fanin/internal
               desc: "pkg/faninmcp is the public worker contract and imports nothing from internal/ (docs/dev/guidelines.md, Import layering)"
+    sloglint:
+      kv-only: true
+      context: scope
+      static-msg: true
+      key-naming-case: snake
     revive:
       rules:
         - name: exported
@@ -81,3 +87,5 @@ linters:
 formatters:
   enable:
     - gofmt
+issues:
+  new-from-merge-base: origin/main

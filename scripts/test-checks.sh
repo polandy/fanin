@@ -450,5 +450,17 @@ image inspect $("$cu" image)
 pull $("$cu" image)
 save -o $tmp/img.tar $("$cu" image)" ]; then echo "ok   UI-R37 ci-ui load of a stale tarball pulls the pinned image once and saves it"
 else echo "FAIL UI-R37 stale tarball: $(cat "$FAKE_DOCKER_LOG")" >&2; failures=$((failures + 1)); fi
+# sloglint (new code only in the repo config; the fixture module lints every line)
+sl_lint() { # sl_lint <fixture.go.txt>
+  local d="$tmp/sloglint"
+  rm -rf "$d"; mkdir -p "$d"
+  printf 'module fixture\n\ngo 1.22\n' > "$d/go.mod"
+  cp "$1" "$d/f.go"
+  sed '/^issues:/,$d' .golangci.yml > "$d/.golangci.yml"
+  (cd "$d" && golangci-lint run ./... > "$tmp/sloglint.out" 2>&1)
+}
+expect fail "sloglint rejects a call that mixes kv and attr arguments and a camelCase key" sl_lint scripts/testdata/sloglint/bad.go.txt
+expect pass "sloglint is what rejects the mixed call" grep -q '(sloglint)' "$tmp/sloglint.out"
+expect pass "sloglint accepts a kv-only call with snake_case keys and a context" sl_lint scripts/testdata/sloglint/good.go.txt
 
 [ "$failures" -eq 0 ]
