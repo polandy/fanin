@@ -11,7 +11,7 @@ import (
 
 const (
 	// tailFileMigration is the schema version that drops runs.tail; Open writes the live tails out before it.
-	tailFileMigration = 89
+	tailFileMigration = 90
 	// tailColumnMigration is the first schema version with runs.tail.
 	tailColumnMigration = 5
 )
