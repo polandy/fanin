@@ -9,7 +9,7 @@ import (
 )
 
 const learnSelect = `SELECT id, project, cause, rule, why, bad, good, trigger, check_cmd, task_id, pr, merged_at, hits,
-	last_hit_at FROM learn_entries WHERE ? = '' OR project = ? ORDER BY project, id`
+	last_hit_at, evaluations, evaluated_at FROM learn_entries WHERE ? = '' OR project = ? ORDER BY project, id`
 
 // LearnEntries reads the lessons memory of project, every project's for "", by project and id (SCENARIOS RC-7).
 func (s *Store) LearnEntries(ctx context.Context, project string) ([]model.LearnEntry, error) {
@@ -35,16 +35,16 @@ func scanLearn(rows *sql.Rows, err error, project string) (_ []model.LearnEntry,
 	var out []model.LearnEntry
 	for rows.Next() {
 		var (
-			e            model.LearnEntry
-			cause, task  string
-			merged, last int64
+			e                  model.LearnEntry
+			cause, task        string
+			merged, last, eval int64
 		)
 		if err := rows.Scan(&e.ID, &e.Project, &cause, &e.Rule, &e.Why, &e.Bad, &e.Good, &e.Trigger, &e.Check, &task,
-			&e.PR, &merged, &e.Hits, &last); err != nil {
+			&e.PR, &merged, &e.Hits, &last, &e.Evaluations, &eval); err != nil {
 			return nil, fmt.Errorf("store: scan a lessons memory entry of %q: %w", project, err)
 		}
 		e.Cause, e.TaskID = model.RedCause(cause), model.TaskID(task)
-		e.MergedAt, e.LastHit = fromDB(merged), fromDB(last)
+		e.MergedAt, e.LastHit, e.EvaluatedAt = fromDB(merged), fromDB(last), fromDB(eval)
 		out = append(out, e)
 	}
 	if err := rows.Err(); err != nil {
@@ -147,4 +147,16 @@ func (s *Store) LearnCounts(ctx context.Context, project string) (_ map[string]m
 		return nil, fmt.Errorf("store: read the lesson counts of %q: %w", project, err)
 	}
 	return out, nil
+}
+
+// SetLearnEntryEvaluation records the evaluation of entry id: how many evaluations found it inconclusive and, for
+// an effective one, when it was judged (SCENARIOS LR-14).
+func (t *Tx) SetLearnEntryEvaluation(ctx context.Context, project string, id int64, evaluations int,
+	effective bool) error {
+	at := int64(0)
+	if effective {
+		at = toDB(t.now)
+	}
+	return t.learnUpdate(ctx, project, id, `UPDATE learn_entries SET evaluations = ?, evaluated_at = ?
+		WHERE project = ? AND id = ?`, evaluations, at, project, id)
 }
