@@ -273,8 +273,10 @@ test('UI-R35 drag and drop in the Queue view', async (t) => {
         .map((n) => n.getBoundingClientRect()).filter((r) => r.width < min || r.height < min).length, TARGET_PX);
       assert.strictEqual(small, 0, 'grips are 44 px targets');
       const t5 = await box(page, row('n5') + ' .qv-title');
+      const flung = page.evaluate(() => new Promise((r) => window.addEventListener('scrollend', r, { once: true })));
       await touchDrag(page, { x: t5.cx, y: 700 }, [400, 300, 200].map((y) => ({ x: t5.cx, y })));
       await page.waitForFunction(() => window.scrollY > 100);
+      await flung; // the swipe's momentum scroll must end before the grip is measured
       assert.strictEqual(await page.locator('.qv-ghost').count(), 0, 'a swipe on the row is no drag');
       await page.evaluate(() => { document.querySelector('.qv-row[data-id="h1"]').scrollIntoView({ block: 'start' }); window.scrollBy(0, -60); });
       const g = await box(page, row('n3') + ' .qv-grip');
@@ -283,6 +285,23 @@ test('UI-R35 drag and drop in the Queue view', async (t) => {
       await settled(page, ['f1', 'n3', 'h1', 'h2', 'n1', 'n2', 'n4', 'n5', 'n6', 'n7', 'c1']);
       assert.deepStrictEqual(daemon.posts.map((p) => p.body), [{ ops: [{ task: 'n3', priority: 'high', place: 'before', ref: 'h1' }] }]);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'no sideways scroll');
+      assert.deepStrictEqual(errors, []);
+    });
+  });
+
+  await t.test('UI-R35 a repaint between the press and the lift does not lose the row', async () => {
+    reset();
+    await desk(async ({ page, errors }) => {
+      const g = await box(page, row('n3') + ' .qv-grip');
+      await page.mouse.move(g.cx, g.cy);
+      await page.mouse.down();
+      await page.evaluate(() => window.dispatchEvent(new HashChangeEvent('hashchange')));
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      await page.mouse.move(g.cx, g.cy + 8, { steps: 2 });
+      await page.locator('.qv-ghost').waitFor();
+      await over(page, 'h1');
+      await page.mouse.up();
+      await settled(page, ['f1', 'n3', 'h1', 'h2', 'n1', 'n2', 'n4', 'n5', 'n6', 'n7', 'c1']);
       assert.deepStrictEqual(errors, []);
     });
   });
