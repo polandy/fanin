@@ -155,9 +155,12 @@ func (s *Service) AddCIHold(ctx context.Context, project string, fix model.TaskI
 }
 
 // AddCIHoldScoped is AddCIHold whose hold has scope, base or branches, and the open PRs prs a branches hold covers;
-// an unknown scope is model.ErrUnknownValue (see SCENARIOS FX-2).
+// "" is base and an unknown scope is model.ErrUnknownValue (see SCENARIOS FX-2).
 func (s *Service) AddCIHoldScoped(ctx context.Context, project string, fix model.TaskID, reason, scope string,
 	prs []int) (string, error) {
+	if scope == "" {
+		scope = string(model.HoldScopeBase)
+	}
 	sc, err := model.ParseHoldScope(scope)
 	if err != nil {
 		return "", fmt.Errorf("owner: add ci hold on project %q: %w", project, err)

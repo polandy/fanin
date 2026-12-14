@@ -299,11 +299,7 @@ func ciHold(s *Server, r *http.Request) (wire.Ack, error) {
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		return wire.Ack{}, &bodyError{shape: shapeCIHold, err: err}
 	}
-	scope := req.Scope
-	if scope == "" {
-		scope = string(model.HoldScopeBase)
-	}
-	id, err := s.cfg.Owner.AddCIHoldScoped(r.Context(), p, model.TaskID(req.Fix), req.Reason, scope, req.PRs)
+	id, err := s.cfg.Owner.AddCIHoldScoped(r.Context(), p, model.TaskID(req.Fix), req.Reason, req.Scope, req.PRs)
 	return wire.Ack{Detail: detailCIHold + id}, err
 }
 
