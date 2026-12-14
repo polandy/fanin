@@ -443,6 +443,12 @@ AW-14):
 - `rollover_pct` of the context;
 - `fix_rounds_per_run`.
 
+Next to the fixed cap, a measured budget warns (AW-61): the median billable tokens of the finished runs of the run's
+project, shape and model (the ledger median of QD-3, `Store.NeedTokens`) once `model.MinBudgetSamples` (5) exist. A run
+reaching 3x or 6x of it appends `token_over_budget` (attrs `level`, `median`, `tokens`) and counts
+`fanin_token_over_budget_total{level}`, once per run and level; the median is read at every check. The newest event
+shows as `budget.over_budget` and `budget.token_median` in the snapshot and in `fanin status`. It never stops a run.
+
 A spent budget on a live latest run hands the run over. A run that is gating returns its task to running. Once
 the task has used `max_runs_per_task` runs, it moves to `paused` with `paused <agent>: <reason>; <n> of <m> runs
 used` instead (past the limit: `<m> of <m> runs used, <k> extra granted by the owner`, AW-53); its work is saved

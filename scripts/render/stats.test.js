@@ -282,3 +282,46 @@ test('UI-R24 the compare card without a marker says so, and a failed read stays 
     assert.ok(await page.locator('.stats-kpi').count() > 0, 'the rest of the page still shows');
   });
 });
+
+const LESSONS = {
+  project: '',
+  projects: [{
+    project: 'p', chars: 412, counts: { added: 2, strengthened: 1, rejected: 1 },
+    entries: [
+      { id: 7, cause: 'lint', rule: 'Wrap errors with %w.', why: 'errorlint flags %v.', trigger: 'non-wrapping format verb',
+        bad: 'fmt.Errorf("%v", err)', good: 'fmt.Errorf("%w", err)', check: 'golangci-lint run', task_id: 'p-3', pr: 12,
+        merged_at: H.at(-3600), hits: 3, last_hit: H.at(-60) },
+      { id: 8, cause: 'test', rule: 'Run every package.', task_id: 'p-4', pr: 13, merged_at: H.at(-60), hits: 1, last_hit: H.at(-60) },
+    ],
+  }],
+};
+
+test('RC-14 the lessons card lists each project memory with counts, fields and provenance', async (t) => {
+  const { daemon, browser } = await setup(t, { stats: (route, params) => (route === 'lessons' ? LESSONS : fullStats(route, params)) });
+  await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-lesson', ...DESKTOP }, async ({ page, errors }) => {
+    const card = await page.locator('.stats-lessons').innerText();
+    assert.match(card, /p · 412 chars/);
+    assert.match(card, /added 2 · strengthened 1 · malformed 0 · rejected 1 · evicted 0/);
+    const first = await page.locator('.stats-lesson[data-id="7"]').innerText();
+    for (const want of ['Wrap errors with %w.', '3 hits', 'PR #12', 'p-3', 'id 7', 'errorlint flags', 'non-wrapping', 'golangci-lint run']) {
+      assert.ok(first.includes(want), 'entry lacks ' + want + ': ' + first);
+    }
+    assert.strictEqual(await page.locator('.stats-lesson[data-id="8"] dl').count(), 0, 'an entry without fields shows only its rule');
+    assert.deepStrictEqual(errors, []);
+  });
+  await H.withPage(browser, daemon.base, { hash: '#stats?range=24h&project=p', ready: '.stats-lesson', ...DESKTOP }, async () => {
+    assert.deepStrictEqual(lastRead(daemon, 'lessons').params, { project: 'p' });
+  });
+});
+
+test('RC-14 the lessons card without a memory says so, and a failed read stays inside the card', async (t) => {
+  const { daemon, browser } = await setup(t);
+  await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-lessons .stats-none', ...DESKTOP }, async ({ page }) => {
+    assert.match(await page.locator('.stats-lessons').innerText(), /No lesson stored yet/);
+  });
+  const failing = await setup(t, { stats: (route, params) => (route === 'lessons' ? { status: 500, body: { error: 'down' } } : fullStats(route, params)) });
+  await H.withPage(failing.browser, failing.daemon.base, { hash: '#stats', ready: '.stats-lessons [role=alert]', ...DESKTOP }, async ({ page }) => {
+    assert.match(await page.locator('.stats-lessons').innerText(), /could not be read/);
+    assert.ok(await page.locator('.stats-kpi').count() > 0, 'the rest of the page still shows');
+  });
+});

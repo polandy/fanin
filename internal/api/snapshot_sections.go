@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
@@ -52,6 +53,8 @@ type snapFacts struct {
 	triages     map[model.TaskID]model.Event
 	// fixBlocked and fixAdmitted are the newest fix_blocked and fix_admitted event of each open lane task.
 	fixBlocked, fixAdmitted map[model.TaskID]model.Event
+	// overBudget is the newest token_over_budget event of each open task (SCENARIOS AW-61).
+	overBudget map[model.TaskID]model.Event
 }
 
 // taskIndex is what the open tasks and their runs say about the rest of the snapshot.
@@ -140,6 +143,9 @@ func (s *Server) readFacts(ctx context.Context, window time.Duration) (snapFacts
 	}
 	if f.fixAdmitted, err = src.LatestEventsOf(ctx, model.EventFixAdmitted, ids); err != nil {
 		return f, fmt.Errorf("read the fix_admitted events of the open tasks: %w", err)
+	}
+	if f.overBudget, err = src.LatestEventsOf(ctx, model.EventTokenOverBudget, ids); err != nil {
+		return f, fmt.Errorf("read the token_over_budget events of the open tasks: %w", err)
 	}
 	f.doneIDs, err = s.doneWaits(ctx, f)
 	return f, err
@@ -239,6 +245,10 @@ func (s *Server) taskSection(ctx context.Context, snap *wire.Snapshot, f snapFac
 		for _, run := range runs {
 			rd := runDTO(run, t, s.cfg.Kinds)
 			rd.Nudges = f.nudges[run.ID]
+			if ev, ok := f.overBudget[t.ID]; ok && ev.RunID == run.ID {
+				rd.Budget.OverBudget = ev.Attrs[model.AttrBudgetLevel]
+				rd.Budget.TokenMedian, _ = strconv.ParseInt(ev.Attrs[model.AttrBudgetMedian], 10, 64)
+			}
 			snap.Runs = append(snap.Runs, rd)
 			if !run.State.Terminal() {
 				idx.live[string(run.ID)] = true

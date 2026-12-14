@@ -83,6 +83,8 @@ type Lessons struct {
 	Window Duration `yaml:"window"`
 	// Max is the most causes the checklist names; 0 turns it off.
 	Max int `yaml:"max"`
+	// MemoryChars is the budget of the project's lessons memory in characters; 0 turns the memory off (RC-11).
+	MemoryChars int `yaml:"memory_chars"`
 	// Lines are the project's own rule per cause key, in place of the shipped line.
 	Lines map[string]string `yaml:"lines,omitempty"`
 }

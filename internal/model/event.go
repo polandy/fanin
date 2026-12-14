@@ -167,6 +167,9 @@ const (
 	EventModelQuotaFallback EventType = "model_quota_fallback"
 	// EventModelQuotaWarning records a usage window past its warn_pct (SCENARIOS QD-8).
 	EventModelQuotaWarning EventType = "model_quota_warning"
+	// EventTokenOverBudget records a run past 3x or 6x the ledger median of its project, shape and model; its attrs
+	// carry the level, the median and the tokens (SCENARIOS AW-61).
+	EventTokenOverBudget EventType = "token_over_budget"
 	// EventDeployWaiting records why the self-deploy waits; its attr reason is a DeployWait, its detail the
 	// blockers (SCENARIOS DP-9).
 	EventDeployWaiting EventType = "deploy_waiting"
@@ -266,7 +269,7 @@ var AllEventTypes = []EventType{
 	EventClashDetected, EventFixDuplicate, EventHoldPassed, EventMergeAdmitted, EventPlanRequeued,
 	EventOwnerIntervened, EventNothingOffTopic, EventDrainEnded, EventRateExceeded, EventForgeOutage,
 	EventSuppressed, EventTaskEdited, EventWorkSaved, EventTriaged, EventFixOrigin,
-	EventFixQueued, EventFixAdmitted, EventFixBlocked,
+	EventFixQueued, EventFixAdmitted, EventFixBlocked, EventTokenOverBudget,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).
@@ -322,7 +325,7 @@ var EventClasses = map[EventType]EventClass{
 	EventActivityCut: EventClassState, EventMilestoneState: EventClassState, EventBreakerOpened: EventClassState,
 	EventMergeRetried: EventClassState, EventDeployWaiting: EventClassState,
 	EventForgeRateLimited: EventClassObservation, EventModelQuotaLimited: EventClassObservation, EventModelQuotaPlanned: EventClassObservation,
-	EventModelQuotaFallback: EventClassObservation, EventModelQuotaWarning: EventClassObservation, EventDeployStarted: EventClassState,
+	EventModelQuotaFallback: EventClassObservation, EventModelQuotaWarning: EventClassObservation, EventTokenOverBudget: EventClassState, EventDeployStarted: EventClassState,
 	EventDeployFailed: EventClassState, EventDeployed: EventClassState, EventSlotWaitStarted: EventClassState,
 	EventQueueWaiting: EventClassObservation, EventClashDetected: EventClassState, EventFixDuplicate: EventClassState,
 	EventHoldPassed: EventClassState, EventMergeAdmitted: EventClassState, EventPlanRequeued: EventClassState, EventOwnerIntervened: EventClassState,

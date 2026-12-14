@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>fanin Task view</title>
+<style>
+:root {
+  color-scheme: dark;
+  /* surfaces (same tokens as the approved Projects mockup) */
+  --bg: #14161a; --card: #1d2026; --band: #2c3342; --sheet: #272c35; --well: #101216;
+  --line: #363c48; --line2: #2b303a;
+  /* text */
+  --fg: #e8e8e8; --muted: #a0a6ae; --zero: #868d98;
+  /* one accent, amber for "needs you", red for failed and destructive */
+  --accent: #7aa2ff; --you: #ffc565; --you-bg: #3a2a0c; --bad: #ff8a8f; --bad-bg: #3a1418;
+  /* three text sizes */
+  --s: 13px; --m: 15px; --l: 19px;
+  --target: 44px; --gut: 16px;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: #0c0d10; color: var(--fg); font: var(--m)/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+button { font: inherit; color: inherit; cursor: pointer; }
+p { margin: 0; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- mockup chrome (not part of the design) ---------- */
+.lab { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--well); }
+.lab h1 { margin: 0; font-size: var(--m); font-weight: 650; flex: 1 0 100%; }
+@media (min-width: 1000px) { .lab h1 { flex: 0 0 auto; } }
+.ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.ctl[hidden] { display: none; }
+.ctl > span:first-child { font-size: var(--s); color: var(--muted); flex: none; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 6px; max-width: 100%; }
+.seg button { flex: none; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--muted); font-size: var(--s); font-weight: 600; white-space: nowrap; }
+.seg button[aria-pressed="true"] { background: var(--sheet); color: var(--fg); box-shadow: inset 0 -2px 0 var(--accent); }
+.stage { padding: 12px 16px 48px; overflow-x: auto; }
+.cap { font-size: var(--s); color: var(--muted); margin: 0 auto 8px; }
+.device { position: relative; display: flex; flex-direction: column; margin: 0 auto; background: var(--bg); border: 1px solid #3c4250; border-radius: 14px; overflow: hidden; }
+body[data-view="phone"] .device, body[data-view="phone"] .cap { width: 392px; }
+body[data-view="phone"] .device { height: 800px; }
+body:not([data-view="phone"]) .device, body:not([data-view="phone"]) .cap { width: 1180px; }
+body[data-view="drawer"] .device { height: 820px; }
+body[data-view="desk"] .device { min-height: 600px; }
+body[data-view="desk"] .screen { flex: none; overflow: visible; }
+.screen { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.tvc { container: tv / inline-size; }
+
+/* a real phone sees the phone design edge to edge */
+@media (max-width: 640px) {
+  body[data-view="phone"] .stage { padding: 0; overflow: visible; }
+  body[data-view="phone"] .cap { display: none; }
+  body[data-view="phone"] .device { display: block; width: auto; height: auto; border: 0; border-radius: 0; overflow: visible; }
+  body[data-view="phone"] .screen { overflow: visible; padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
+  body[data-view="phone"][data-bar] .screen { padding-bottom: calc(190px + env(safe-area-inset-bottom)); }
+  body[data-view="phone"] .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; padding-bottom: env(safe-area-inset-bottom); }
+  body[data-view="phone"] .sendbar { position: fixed; left: 0; right: 0; bottom: calc(52px + env(safe-area-inset-bottom)); z-index: 6; }
+  body[data-view="phone"] .toast { position: fixed; }
+}
+
+/* ---------- the design ---------- */
+.apphead { display: flex; align-items: center; gap: 12px; padding: 10px var(--gut); border-bottom: 1px solid var(--line); }
+.apphead .brand { font-weight: 700; font-size: var(--l); }
+.apphead nav { display: none; gap: 20px; color: var(--muted); }
+.apphead nav b { color: var(--fg); font-weight: 600; box-shadow: 0 2px 0 var(--accent); padding-bottom: 3px; }
+.apphead .live { margin-left: auto; font-size: var(--s); color: var(--muted); }
+body:not([data-view="phone"]) .apphead { padding: 10px 24px; gap: 28px; }
+body:not([data-view="phone"]) .apphead nav { display: flex; }
+
+.tv { padding: 0 0 24px; }
+.back { display: inline-flex; align-items: center; gap: 10px; min-height: var(--target); padding: 0 var(--gut); border: 0; background: none; color: var(--accent); font-weight: 600; }
+.cv { flex: none; display: inline-block; width: 9px; height: 9px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); }
+.cv.dn { transform: translateY(-2px) rotate(45deg); }
+[aria-expanded="true"] > .cv.dn { transform: translateY(3px) rotate(-135deg); }
+.cv.bk { transform: rotate(135deg); border-color: var(--accent); }
+
+/* 1. what is it, 2. which state */
+.thead { padding: 0 var(--gut) 14px; }
+.tmeta { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-size: var(--s); color: var(--muted); }
+.tmeta .bar { flex: none; width: 4px; height: 14px; border-radius: 2px; background: var(--pc); }
+.ttitle { margin: 0; font-size: var(--l); font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.tstate { margin-top: 6px; overflow-wrap: anywhere; }
+.tstate b { font-weight: 650; }
+.t-you { color: var(--you); } .t-bad { color: var(--bad); }
+.steps { list-style: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 0 var(--gut) 16px; padding: 0; }
+.steps li { margin: 0; padding: 0; font-size: var(--s); line-height: 1.4; color: var(--zero); white-space: nowrap; }
+.steps li::before { content: ""; display: block; height: 4px; border-radius: 2px; margin-bottom: 6px; background: var(--line); }
+.steps .past { color: var(--muted); } .steps .past::before { background: #7b8391; }
+.steps .on { color: var(--fg); font-weight: 650; } .steps .on::before { background: var(--accent); }
+.steps .on.m-you::before { background: var(--you); } .steps .on.m-bad::before { background: var(--bad); } .steps .on.m-end::before { background: var(--fg); }
+
+/* 3. what it needs from you (amber), or what happens now (neutral) */
+.you, .nowb { margin: 0 12px 16px; padding: 14px; border-radius: 10px; }
+.you { background: var(--you-bg); }
+.nowb { background: var(--card); border: 1px solid var(--line); }
+.k { font-size: var(--s); font-weight: 650; color: var(--muted); margin-bottom: 6px; }
+.you .k { color: var(--you); }
+.why { font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.q { margin-top: 10px; overflow-wrap: anywhere; }
+.m { margin-top: 8px; font-size: var(--s); color: var(--muted); overflow-wrap: anywhere; }
+.opts { display: grid; gap: 8px; margin: 12px 0; }
+.opt { position: relative; display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 2px 12px; min-height: 56px; padding: 10px 12px; border-radius: 8px; background: rgba(0, 0, 0, .24); cursor: pointer; }
+.opt input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.opt .rd { grid-row: 1 / 3; width: 22px; height: 22px; margin-top: 1px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--muted); }
+.opt .ol { font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.opt .rec { margin-left: 8px; font-size: var(--s); font-weight: 650; color: var(--you); white-space: nowrap; }
+.opt .oe { grid-column: 2; font-size: var(--s); color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; }
+.opt .oe b { color: var(--bad); font-weight: 600; }
+.opt.sel { background: rgba(255, 197, 101, .13); box-shadow: inset 0 0 0 2px var(--you); }
+.opt.sel .rd { box-shadow: inset 0 0 0 2px var(--you), inset 0 0 0 6px var(--you-bg), inset 0 0 0 11px var(--you); }
+.opt.sel.danger { background: rgba(255, 138, 143, .1); box-shadow: inset 0 0 0 2px var(--bad); }
+.opt.sel.danger .rd { box-shadow: inset 0 0 0 2px var(--bad), inset 0 0 0 6px var(--bad-bg), inset 0 0 0 11px var(--bad); }
+.opt.sel .oe { color: var(--fg); }
+.opt:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.own { display: block; width: 100%; min-height: 72px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--well); color: var(--fg); font-family: inherit; font-size: 16px; line-height: 1.4; resize: vertical; }
+.field { display: grid; gap: 4px; margin: 0 0 12px; font-size: var(--s); color: var(--muted); }
+.field input { min-height: var(--target); padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--well); color: var(--fg); font-family: inherit; font-size: 16px; line-height: 1.4; }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: var(--target); padding: 6px 16px; border-radius: 8px; border: 1px solid var(--line); background: transparent; font-size: var(--m); font-weight: 650; text-align: center; text-decoration: none; }
+.btn.wide { width: 100%; min-height: 52px; }
+.btn.primary { background: var(--you); border-color: var(--you); color: #201400; }
+.btn.danger { border-color: var(--bad); color: var(--bad); }
+.btn.fill { background: var(--bad); border-color: var(--bad); color: #2a0608; }
+.btn:disabled { opacity: .45; cursor: default; }
+.confirm { display: grid; gap: 10px; padding: 12px; border-radius: 8px; background: var(--bad-bg); }
+.confirm .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.live-dot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
+.feed, .chk { list-style: none; margin: 12px 0 0; padding: 0; border-top: 1px solid var(--line2); }
+.feed li, .chk li, .ev { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line2); overflow-wrap: anywhere; }
+.feed li:last-child, .chk li:last-child, .ev:last-of-type { border-bottom: 0; }
+.feed time, .ev time, .chk .cn { font-size: var(--s); color: var(--muted); padding-top: 2px; }
+.chk .cn { color: var(--fg); font-weight: 600; font-size: var(--m); padding: 0; }
+.chk small { display: block; font-size: var(--s); color: var(--muted); }
+.quietbtn { display: block; min-height: var(--target); margin: 0 12px; padding: 0 4px; border: 0; background: none; color: var(--muted); font-size: var(--s); font-weight: 600; text-align: left; }
+
+/* 4. details on demand: one list of sections, the Projects row anatomy */
+.secs { margin: 0 12px 8px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) 20px; grid-template-areas: "t a" "m a"; gap: 2px 12px; align-items: center; width: 100%; min-height: 58px; padding: 9px var(--gut); border: 0; border-top: 1px solid var(--line2); background: none; text-align: left; }
+.row:first-child { border-top: 0; }
+.row:hover { background: rgba(255, 255, 255, .03); }
+.row .rt { grid-area: t; align-self: end; font-weight: 600; line-height: 1.35; }
+.row .rm { grid-area: m; align-self: start; font-size: var(--s); color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; }
+.row .cv { grid-area: a; justify-self: center; }
+.row[aria-expanded="true"] { background: var(--band); }
+.sbody { padding: 4px var(--gut) 14px; border-top: 1px solid var(--line2); overflow-wrap: anywhere; }
+.sbody .more { display: block; width: 100%; min-height: var(--target); padding: 0; border: 0; background: none; color: var(--accent); font-weight: 600; text-align: left; }
+.sbody h4 { margin: 14px 0 6px; font-size: var(--s); font-weight: 650; color: var(--muted); }
+.sbody .txt { padding-top: 10px; white-space: pre-wrap; }
+.raw { margin: 10px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--well); font: var(--s)/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 16px; margin: 0; font-size: var(--s); }
+.facts dt { color: var(--muted); } .facts dd { margin: 0; overflow-wrap: anywhere; }
+.trow { display: grid; gap: 1px; padding: 8px 0; border-bottom: 1px solid var(--line2); }
+.trow:last-child { border-bottom: 0; }
+.trow span { font-size: var(--s); color: var(--muted); }
+
+.tabbar { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--card); border-top: 1px solid var(--line); }
+.tab { display: grid; place-items: center; min-height: 52px; font-size: var(--s); font-weight: 600; color: var(--muted); }
+.tab.active { color: var(--fg); box-shadow: inset 0 -2px 0 var(--accent); }
+.tab .badge { margin-left: 6px; color: var(--you); }
+body:not([data-view="phone"]) .tabbar, body:not([data-view="phone"]) .sendbar { display: none; }
+.sendbar { flex: none; padding: 8px 12px 10px; background: var(--sheet); border-top: 1px solid var(--line); }
+.sendbar:empty { display: none; }
+.sendbar .pick { margin-bottom: 6px; font-size: var(--s); color: var(--muted); }
+.sendbar .pick b { color: var(--fg); font-weight: 600; }
+.toast { position: absolute; left: 12px; right: 12px; bottom: 64px; z-index: 30; padding: 10px 14px; border-radius: 8px; background: #e8e8e8; color: #14161a; font-size: var(--s); font-weight: 600; }
+.toast[hidden] { display: none; }
+body:not([data-view="phone"]) .toast { left: auto; right: 16px; bottom: 16px; max-width: 420px; }
+
+/* desktop task page: the answer on the left, the sections beside it */
+@container tv (min-width: 900px) {
+  .tv { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 0 28px; align-items: start; padding: 4px 24px 32px; }
+  .back { grid-column: 1 / -1; justify-self: start; padding: 0; }
+  .thead { padding: 0 0 16px; }
+  .you, .nowb, .secs { margin-left: 0; margin-right: 0; }
+  .you, .nowb { padding: 16px; }
+  .thead { padding-bottom: 12px; } .steps { margin-bottom: 14px; }
+  .why { max-width: 72ch; } .q { margin-top: 6px; }
+  .opts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; margin: 10px 0; }
+  .opt { min-height: 0; padding: 8px 12px; }
+  .btn.wide { width: auto; min-width: 300px; }
+  .confirm .two { grid-template-columns: repeat(2, minmax(0, 220px)); }
+  .quietbtn { margin: 0; }
+}
+
+/* desktop drawer: the same content at 400 px over the pipeline */
+.fakepipe { padding: 16px 24px; opacity: .5; }
+.fakepipe .cols, .fakepipe .lane { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+.fakepipe .cols { font-size: var(--s); color: var(--muted); padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.fakepipe .lane { padding: 14px 0; border-bottom: 1px dashed var(--line2); }
+.fakepipe i { display: block; height: 46px; border-radius: 8px; background: var(--card); border: 1px solid var(--line); }
+.fakepipe i.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.drawer { position: absolute; top: 49px; right: 0; bottom: 0; width: 400px; overflow-y: auto; background: var(--sheet); border-left: 1px solid var(--line); box-shadow: -14px 0 36px rgba(0, 0, 0, .5); }
+.drawer .secs, .drawer .nowb { background: var(--card); }
+.dhead { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; padding: 4px 4px 0 var(--gut); }
+.dhead span { font-size: var(--s); color: var(--muted); }
+.dhead button { width: 44px; height: 44px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: var(--l); line-height: 1; }
+</style>
+</head>
+<body data-view="phone">
+
+<div class="lab">
+  <h1>fanin · Task view · mockup</h1>
+  <div class="ctl"><span>View</span><span class="seg" id="view">
+    <button type="button" data-v="phone">Phone</button><button type="button" data-v="desk">Desktop page</button><button type="button" data-v="drawer">Desktop drawer</button></span></div>
+  <div class="ctl"><span>State</span><span class="seg" id="state">
+    <button type="button" data-v="need">Needs you</button><button type="button" data-v="run">Running</button><button type="button" data-v="gate">In gate</button><button type="button" data-v="done">Done</button><button type="button" data-v="fail">Failed</button></span></div>
+  <div class="ctl" id="sendctl"><span>Send button</span><span class="seg" id="send">
+    <button type="button" data-v="card">A · in the card</button><button type="button" data-v="bar">B · pinned bar</button></span></div>
+</div>
+
+<div class="stage">
+  <p class="cap" id="cap"></p>
+  <div class="device">
+    <div class="screen" id="screen"></div>
+    <div class="sendbar" id="sendbar"></div>
+    <div class="tabbar" aria-hidden="true"><span class="tab">Now<span class="badge">2</span></span><span class="tab active">Projects</span><span class="tab">Decisions<span class="badge">4</span></span><span class="tab">Hosts</span></div>
+    <div class="toast" id="toast" role="status" hidden></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+// Sample data. Each field is in GET /api/v1/tasks/{id} or the snapshot today, or is derived from them, except where NOTES.md says "needs API".
+const STEPS = ['Queued', 'Running', 'Gate', 'Merge', 'Done'];
+const FEED = [
+  ['now', 'Running the store tests for the new reload class'],
+  ['1 min', 'Wrote the failing test for RL-12 (token_file changes without a restart)'],
+  ['4 min', 'Reading how config reload classes are applied today'],
+  ['7 min', 'Found the token cache: it is filled once at start'],
+  ['9 min', 'Started: read the task and the reload spec'],
+];
+const TASKS = {
+  need: {
+    id: 'fanin-749', project: 'fanin', color: '#7ea2ff', title: 'Chain view API: list the members of a chain',
+    tone: 'you', word: 'Needs you', since: 'stopped 25 min ago, before the pull request', step: 1, mark: 'you', stepNote: 'Running, stopped',
+    card: { kind: 'Question', allowText: true,
+      why: 'The worker finished, but fanin could not open the pull request: the branch has no new commits compared with main. Trying again by itself will not fix that.',
+      q: 'What should happen with this task?', note: '6 tasks wait behind this one.',
+      rec: 0, opts: [
+        { label: 'Start a fresh run', effect: 'A new worker takes over the branch, finds out why nothing was committed and opens the pull request. This is run 2 of 3.', sent: 'A new worker starts in a few seconds. This page follows it.' },
+        { label: 'Retry opening the PR', effect: 'fanin sends the same request once more. Helps only if you pushed commits to the branch yourself.', sent: 'fanin retries now. If the forge refuses again, the task asks you again.' },
+        { label: 'Keep it waiting', effect: 'Nothing changes. This task and the 6 behind it keep waiting until you answer.', sent: 'The task keeps waiting. The question stays open on this page.' },
+        { label: 'Cancel the task', danger: true, cta: 'Cancel the task…', effect: '<b>Cannot be undone.</b> The task ends without a merge. The branch stays; the 6 tasks behind it stop until you release them.',
+          confirm: ['Cancel fanin-749?', 'It ends without a merge and cannot be restarted. 6 tasks behind it stop until you release them.'], yes: 'Yes, cancel it', sent: 'The task is canceled. The 6 tasks behind it now wait for your release.' },
+      ] },
+    behind: { n: 6, next: 'Projects view: name each chain and its head', list: [['fanin-750', 'Projects view: name each chain and its head', 'Next: starts when this task merges'], ['fanin-751', 'Projects view: chain steps on demand', 'After fanin-750'], ['fanin-752', 'Chain view: mark the stuck step', 'After fanin-750']] },
+    activity: { last: 'Worker reported its result · 26 min ago', earlier: 36, ev: [['14:02', 'Asked you what to do'], ['14:02', 'Opening the pull request failed'], ['14:01', 'Worker reported its result: branch feat/chain-api'], ['13:58', 'Fast checks passed'], ['13:21', 'Run 1 started']] },
+    text: { words: 212, edits: 1, body: 'Add GET /api/v1/chains/{id}: the members of one chain in order, each with id, title, state and the id it waits for.\n\nThe Projects view needs it to name a chain and to list its steps on demand. Read docs/dev/spec/api.md first; follow the list routes for paging and errors. Test first: one scenario per state of the head task, and the unknown-id case.\n\nKeep the snapshot as it is; the route reads the store directly.' },
+    raw: 'create pull request: POST /repos/…/pulls: HTTP 422 Unprocessable Entity\n{"message":"Validation Failed","errors":[{"resource":"PullRequest","code":"custom","message":"No commits between main and feat/chain-api"}]}\nauto-refused: retry of open_pr has a cause a retry cannot clear',
+    facts: [['Task', 'fanin-749 · rev 3'], ['Question', 'q-01JF3KZ8M2 · kind forge_error'], ['Shape · model', 'pr · opus'], ['Branch', 'feat/chain-api'], ['Run 1', 'result reported · 41 min · context 62 %'], ['Tokens', '5 077 080 (20 reports)'], ['fanind build', '28c265b4']],
+  },
+  run: {
+    id: 'fanin-731', project: 'fanin', color: '#7ea2ff', title: 'Reload classes: apply token_file without a restart',
+    tone: '', word: 'Running', since: 'for 9 min', step: 1, mark: '', stepNote: 'Running',
+    now: { live: true, note: 'Nothing needed from you. Next: the gate, once the worker opens a pull request.' },
+    behind: { n: 8, next: 'Reload: timing relation checks on change', list: [['fanin-732', 'Reload: timing relation checks on change', 'Next: starts when this task merges'], ['fanin-734', 'Reload: report the applied class in fanin status', 'After fanin-732']] },
+    activity: { last: 'Run 1 started · 9 min ago', earlier: 0, ev: [['14:18', 'Run 1 started'], ['14:18', 'Got a free worker slot'], ['13:40', 'Queued by you']] },
+    text: { words: 148, edits: 0, body: 'token_file is read once at start. Make it a reload class of its own, so a changed file is picked up on the next reload without a restart.\n\nSpec: docs/dev/spec/config.md, "Reload classes". Scenario RL-12. Test first.' },
+    facts: [['Task', 'fanin-731 · rev 1'], ['Shape · model', 'pr · sonnet'], ['Branch', 'feat/reload-token-file'], ['Run 1', 'running · 9 min · context 18 %'], ['Tokens', '612 400 (5 reports)'], ['fanind build', '28c265b4']],
+  },
+  gate: {
+    id: 'fanin-688', project: 'fanin', color: '#7ea2ff', title: 'Generate Go client and wire it into the CLI',
+    tone: '', word: 'In gate', since: 'for 9 min', step: 2, mark: '', stepNote: 'Gate',
+    now: { why: 'CI is still running. The review says ready.', note: 'Merges by itself when CI is green. Nothing needed from you.',
+      checks: [['CI', 'Running', '3 of 4 checks passed · started 6 min ago'], ['Review', 'Ready', 'for the current head · 6 min ago · round 2'], ['Verify', 'Passed', '2 features driven · 3 screenshots']],
+      links: [['PR #558', 'Opens the pull request on the forge']] },
+    behind: { n: 50, next: 'Generate TypeScript client for the web UI', list: [['fanin-689', 'Generate TypeScript client for the web UI', 'Next: starts when this task merges'], ['fanin-690', 'Replace hand-written fetch calls in now.js', 'After fanin-689'], ['fanin-691', 'Replace hand-written fetch calls in stats.js', 'After fanin-689']] },
+    activity: { last: 'Review: ready · 6 min ago', earlier: 22, ev: [['14:21', 'Review: ready'], ['14:18', 'Worker pushed a fix for the review findings'], ['14:05', 'Review: not ready, 2 findings'], ['13:57', 'Pull request #558 opened'], ['13:55', 'Verify passed']] },
+    evidence: { meta: 'Verify passed · 3 screenshots, 1 terminal capture', to: 'Shows the verify block and the evidence panel as today, in place' },
+    text: { words: 187, edits: 0, body: 'Generate a typed Go client from the OpenAPI document and use it in cmd/fanin instead of the hand-written requests.\n\nKeep the CLI output byte for byte. Test first with the recorded fixtures.' },
+    facts: [['Task', 'fanin-688 · rev 1'], ['Gate verdict', 'pending: checks running (1) · head 9c41e7a'], ['Shape · model', 'pr · opus'], ['Branch', 'feat/go-client'], ['Run 1', 'result reported · 1 h 4 min · context 71 % · 2 fix rounds'], ['Tokens', '8 240 300 (31 reports)'], ['fanind build', '28c265b4']],
+  },
+  done: {
+    id: 'fanin-741', project: 'fanin', color: '#7ea2ff', title: 'Do not judge a worker stopped while its Stop hook still runs',
+    tone: '', word: 'Done', since: 'merged 12 min ago', step: 4, mark: 'end', stepNote: 'Done',
+    now: { why: 'Merged into main at 14:15.', note: '1 h 12 min from queued to merged · 1 worker run · 1 review round',
+      links: [['PR #547', 'Opens the pull request on the forge']] },
+    activity: { last: 'Merged · 12 min ago', earlier: 14, ev: [['14:15', 'Merged into main'], ['14:14', 'Gate green: CI passed, review ready'], ['14:02', 'Pull request #547 opened'], ['13:59', 'Verify passed'], ['13:03', 'Run 1 started']] },
+    evidence: { meta: 'Verify passed · 1 terminal capture', to: 'Shows the verify block and the evidence panel as today, in place' },
+    text: { words: 96, edits: 0, body: 'A worker whose Stop hook is still running is judged stopped and its run is closed too early. Wait for the hook to end before the stop check. Scenario SC-44. Test first.' },
+    facts: [['Task', 'fanin-741 · rev 1'], ['Shape · model', 'pr · sonnet'], ['Branch', 'fix/stop-hook-race'], ['Run 1', 'result reported · 59 min · context 44 %'], ['Tokens', '2 905 110 (12 reports)'], ['fanind build', '28c265b4']],
+  },
+  fail: {
+    id: 'fanin-702', project: 'fanin', color: '#7ea2ff', title: 'Event detail stops polling after the drawer closes',
+    tone: 'bad', word: 'Failed', since: 'stopped 22 min ago in the gate', step: 2, mark: 'bad', stepNote: 'Gate, failed',
+    card: { kind: 'Failed run', reason: true,
+      why: 'Three fix rounds did not get the pull request to “ready”, so fanin stopped the task. One review finding is still open: the poll timer keeps running when the drawer is closed with Esc.',
+      q: 'Start again, or give it up?', note: 'PR #561 stays open either way. No task waits behind this one.',
+      rec: 0, opts: [
+        { label: 'Resume with a fresh worker', cta: 'Resume: start run 3', effect: 'Run 3 starts on the same branch and PR #561. It gets the open review finding as its handover.', sent: 'Run 3 starts in a few seconds. This page follows it.' },
+        { label: 'Cancel the task', danger: true, cta: 'Cancel the task…', effect: '<b>Cannot be undone.</b> The task ends without a merge. PR #561 stays open for you to close or finish by hand.',
+          confirm: ['Cancel fanin-702?', 'It ends without a merge and cannot be restarted. PR #561 stays open.'], yes: 'Yes, cancel it', sent: 'The task is canceled. PR #561 is still open on the forge.' },
+      ] },
+    activity: { last: 'Review: not ready, 1 finding · 23 min ago', earlier: 41, ev: [['14:05', 'Stopped: no fix rounds left'], ['14:04', 'Review: not ready, 1 finding'], ['13:52', 'Worker pushed fix round 3'], ['13:40', 'Review: not ready, 2 findings'], ['13:31', 'Run 2 started with a handover from run 1']] },
+    evidence: { meta: 'CI passed · review not ready · verify passed', to: 'Shows the verify block and the evidence panel as today, in place' },
+    text: { words: 121, edits: 0, body: 'The event detail keeps polling /api/v1/events after its drawer is closed. Stop the timer on every close path (button, Esc, route change). Scenario UI-R08. Test first, in the render tests.' },
+    raw: 'run 2 ended budget_exhausted: fix_rounds 3/3\nreview: not ready (head 51b0e2c): pipeline-drawer.js:261 clearInterval is skipped on the Escape path',
+    facts: [['Task', 'fanin-702 · rev 1'], ['Shape · model', 'pr · sonnet'], ['Branch · PR', 'fix/event-poll · #561'], ['Run 1', 'context roll-over · 48 min · context 91 %'], ['Run 2', 'budget exhausted · 34 min · context 57 % · 3 fix rounds'], ['Tokens', '6 318 940 (27 reports)'], ['fanind build', '28c265b4']],
+  },
+};
+
+// S is the whole mockup state; toggled holds the sections that differ from their default.
+const S = { view: 'phone', state: 'need', send: 'card', toggled: new Set(), pick: {}, sent: {}, confirm: false, text: '', tick: 0 };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const task = () => TASKS[S.state];
+const picked = (t) => (S.pick[S.state] != null ? S.pick[S.state] : t.card.rec);
+const barMode = () => S.view === 'phone' && S.send === 'bar' && !!task().card && S.sent[S.state] == null;
+const isOpen = (key) => (S.view === 'desk' && key === 'activity') !== S.toggled.has(S.state + '/' + key);
+
+function head(t) {
+  const steps = STEPS.map((s, i) => {
+    const cls = i < t.step ? 'past' : i === t.step ? ('on' + (t.mark ? ' m-' + t.mark : '')) : '';
+    return `<li class="${cls}"${i === t.step ? ' aria-current="step"' : ''}>${i < t.step ? '✓ ' : ''}${s}</li>`;
+  }).join('');
+  return `<div class="thead"><p class="tmeta"><span class="bar"></span>${esc(t.project)} · ${esc(t.id)}</p>
+      <h2 class="ttitle">${esc(t.title)}</h2>
+      <p class="tstate"><b class="${t.tone ? 't-' + t.tone : ''}">${esc(t.word)}</b> · ${esc(t.since)}</p></div>
+    <ol class="steps" aria-label="Step ${t.step + 1} of 5: ${esc(t.stepNote)}">${steps}</ol>`;
+}
+
+// sendArea is the one button that acts. It always names what it sends; a destructive choice asks once more.
+function sendArea(t) {
+  const c = t.card, p = picked(t), o = c.opts[p];
+  if (S.confirm && o && o.danger) {
+    return `<div class="confirm" role="group" aria-label="Confirm"><p><b>${esc(o.confirm[0])}</b> ${esc(o.confirm[1])}</p>
+      <div class="two"><button class="btn" type="button" data-act="keep" data-fk="keep">Keep the task</button><button class="btn fill" type="button" data-act="really">${esc(o.yes)}</button></div></div>`;
+  }
+  if (p === 'text') return `<button class="btn wide primary" type="button" data-act="send" data-fk="send"${S.text.trim() ? '' : ' disabled'}>Send your own answer</button>`;
+  return `<button class="btn wide ${o.danger ? 'danger' : 'primary'}" type="button" data-act="send" data-fk="send">${esc(o.cta || 'Send: ' + o.label)}</button>`;
+}
+
+function ownerCard(t) {
+  const c = t.card, p = picked(t), sent = S.sent[S.state];
+  if (sent != null) {
+    const o = c.opts[sent];
+    return `<section class="nowb"><p class="k">Sent</p><p class="why">${o ? 'You chose: ' + esc(o.label) : 'Your answer is sent.'}</p>
+      <p class="m">${esc(o ? o.sent : 'The worker continues with your text.')}</p>
+      <div class="links"><button class="btn" type="button" data-act="reset" data-fk="reset">Mockup: show the question again</button></div></section>`;
+  }
+  const opts = c.opts.map((o, i) => `<label class="opt${p === i ? ' sel' : ''}${o.danger ? ' danger' : ''}">
+      <input type="radio" name="ans" value="${i}"${p === i ? ' checked' : ''} data-fk="opt${i}"><span class="rd" aria-hidden="true"></span>
+      <span class="ol">${esc(o.label)}${i === c.rec ? '<span class="rec">Recommended</span>' : ''}</span><span class="oe">${o.effect}</span></label>`).join('');
+  const own = c.allowText ? `<label class="opt${p === 'text' ? ' sel' : ''}"><input type="radio" name="ans" value="text"${p === 'text' ? ' checked' : ''} data-fk="opttext"><span class="rd" aria-hidden="true"></span>
+      <span class="ol">Write your own answer</span><span class="oe">The worker gets your text as the answer.</span></label>` : '';
+  return `<section class="you" aria-label="Needs you"><p class="k">Needs you · ${esc(c.kind)}</p>
+    <p class="why">${esc(c.why)}</p><p class="q">${esc(c.q)}</p>
+    <div class="opts" role="radiogroup" aria-label="${esc(c.q)}">${opts}${own}</div>
+    ${p === 'text' ? `<textarea class="own" aria-label="Your own answer" placeholder="Your answer" data-fk="own">${esc(S.text)}</textarea>` : ''}
+    ${c.reason && c.opts[p] && !c.opts[p].danger ? '<label class="field">Reason for the log (optional)<input type="text" data-fk="reason"></label>' : ''}
+    ${barMode() ? '' : sendArea(t)}
+    <p class="m">${barMode() ? 'The send button is pinned above the tab bar.' : 'Nothing is sent until you tap the button.'} ${esc(c.note)}</p></section>`;
+}
+
+function liveHtml() {
+  const at = FEED.length - 2 - S.tick % 4;
+  const rows = FEED.slice(at, at + 4);
+  const ago = ['just now', '1 min', '3 min', '6 min'];
+  return `<p class="why"><span class="live-dot" aria-hidden="true"></span>${esc(rows[0][1])}</p>
+    <ul class="feed" aria-label="Earlier steps">${rows.slice(1).map((r, i) => `<li><time>${ago[i + 1]} ago</time><span>${esc(r[1])}</span></li>`).join('')}</ul>`;
+}
+
+function nowBlock(t) {
+  const n = t.now;
+  const checks = n.checks ? `<ul class="chk">${n.checks.map(([name, st, sub]) => `<li><span class="cn">${name}</span><span>${st}<small>${sub}</small></span></li>`).join('')}</ul>` : '';
+  const links = n.links ? `<div class="links">${n.links.map(([l, to]) => `<button class="btn" type="button" data-act="go" data-to="${esc(to)}">${l} ↗</button>`).join('')}</div>` : '';
+  return `<section class="nowb" aria-label="Now"><p class="k">Now</p>
+    ${n.live ? `<div id="live" aria-live="off">${liveHtml()}</div>` : `<p class="why">${esc(n.why)}</p>`}
+    ${checks}<p class="m">${esc(n.note)}</p>${links}</section>`;
+}
+
+function sec(key, title, meta, body) {
+  const open = isOpen(key);
+  return `<button class="row" type="button" aria-expanded="${open}" data-act="sec" data-k="${key}" data-fk="sec/${key}">
+    <span class="rt">${title}</span><span class="rm">${meta}</span><span class="cv dn" aria-hidden="true"></span></button>${open ? `<div class="sbody">${body}</div>` : ''}`;
+}
+
+// Sections exist only when they have content: no "none yet" cards.
+function sections(t) {
+  let out = '';
+  if (t.behind) {
+    out += sec('behind', `${t.behind.n} tasks wait behind this`, 'Next: ' + esc(t.behind.next),
+      t.behind.list.map(([id, title, meta]) => `<div class="trow"><b>${esc(title)}</b><span>${esc(meta)} · ${id}</span></div>`).join('')
+      + (t.behind.n > t.behind.list.length ? `<button class="more" type="button" data-act="go" data-to="Lists all ${t.behind.n} in place, 20 at a time">Show all ${t.behind.n}</button>` : ''));
+  }
+  const a = t.activity;
+  out += sec('activity', 'Activity', esc(a.last), a.ev.map(([at, text]) => `<div class="ev"><time>${at}</time><span>${esc(text)}</span></div>`).join('')
+    + (a.earlier ? `<button class="more" type="button" data-act="go" data-to="Lists the ${a.earlier} earlier events in place">Show ${a.earlier} earlier</button>` : ''));
+  if (t.evidence) out += sec('evidence', 'Checks and evidence', esc(t.evidence.meta), `<button class="more" type="button" data-act="go" data-to="${esc(t.evidence.to)}">Mockup: verify block and screenshots</button>`);
+  out += sec('text', 'Task text', `The full prompt · ${t.text.words} words${t.text.edits ? ' · edited ' + (t.text.edits === 1 ? 'once' : t.text.edits + ' times') : ''}`,
+    `<p class="txt">${esc(t.text.body)}</p>${t.text.edits ? `<button class="more" type="button" data-act="go" data-to="Lists the edits: time, who, changed fields">Edits (${t.text.edits})</button>` : ''}`);
+  out += sec('details', 'Details', (t.raw ? 'Raw error, runs' : 'Runs') + ', tokens, ids, build',
+    (t.raw ? `<h4>Raw error</h4><pre class="raw">${esc(t.raw)}</pre>` : '') + `<h4>Facts</h4><dl class="facts">${t.facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`);
+  return `<div class="secs">${out}</div>`;
+}
+
+function taskView(t, drawer) {
+  const top = drawer
+    ? `<div class="dhead"><span>Task details</span><button type="button" aria-label="Close task details" data-act="go" data-to="Closes the drawer; focus returns to the node">×</button></div>`
+    : `<button class="back" type="button" data-act="go" data-to="Back to Projects, at the scroll position you left"><span class="cv bk" aria-hidden="true"></span>Projects</button>`;
+  const quiet = t.card || t.word === 'Done' ? '' : `<button class="quietbtn" type="button" data-act="go" data-to="Menu: Cancel task (with the same confirmation)">More actions</button>`;
+  return `<div class="tvc" style="--pc:${t.color}"><div class="tv">${top}
+    <div class="main">${head(t)}${t.card ? ownerCard(t) : nowBlock(t)}</div>
+    <div class="side">${sections(t)}${quiet}${drawer ? `<button class="quietbtn" type="button" data-act="go" data-to="Opens #task/${t.id} as a page">Open as a page</button>` : ''}</div></div></div>`;
+}
+
+const APPHEAD = `<header class="apphead"><span class="brand">fanin</span>
+  <nav aria-hidden="true"><b>Pipeline</b><span>Decisions</span><span>Stats</span><span>Hosts</span></nav><span class="live">live</span></header>`;
+const FAKEPIPE = `<div class="fakepipe" aria-hidden="true"><div class="cols"><span>Queued</span><span>Needs you</span><span>Running</span><span>Gating</span><span>Merging</span><span>Done</span></div>
+  <div class="lane"><i></i><i class="sel"></i><i></i><i></i><span></span><i></i></div><div class="lane"><i></i><span></span><i></i><i></i></div><div class="lane"><i></i><span></span><span></span><i></i><span></span><i></i></div></div>`;
+
+function page() {
+  const t = task();
+  if (S.view === 'drawer') return APPHEAD + FAKEPIPE + `<aside class="drawer" id="drawer" aria-label="Task details">${taskView(t, true)}</aside>`;
+  return APPHEAD + taskView(t, false);
+}
+function sendBar() {
+  const t = task();
+  if (!barMode()) return '';
+  const p = picked(t), o = t.card.opts[p];
+  return `<p class="pick">Your choice: <b>${esc(o ? o.label : 'your own answer')}</b></p>${sendArea(t)}`;
+}
+
+const CAPS = { phone: 'Phone · 390 px · task page with the tab bar', desk: 'Desktop · 1180 px · task page (#task/<id>)', drawer: 'Desktop · 1180 px · the drawer over the pipeline, 400 px' };
+
+function boot() {
+  const $ = (id) => document.getElementById(id);
+  const screen = $('screen'), bar = $('sendbar'), toastEl = $('toast'), device = document.querySelector('.device');
+  let toastTimer = 0;
+  const toast = (msg) => { toastEl.textContent = 'Mockup: ' + msg; toastEl.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastEl.hidden = true; }, 2800); };
+  const draw = (fk) => {
+    const dr = $('drawer'), top = screen.scrollTop, dtop = dr ? dr.scrollTop : 0;
+    screen.innerHTML = page();
+    bar.innerHTML = sendBar();
+    screen.scrollTop = top;
+    if ($('drawer')) $('drawer').scrollTop = dtop;
+    if (barMode()) document.body.setAttribute('data-bar', ''); else document.body.removeAttribute('data-bar');
+    if (fk) { const f = device.querySelector(`[data-fk="${fk}"]`); if (f) f.focus({ preventScroll: true }); }
+  };
+  const chrome = () => {
+    document.body.dataset.view = S.view;
+    for (const [id, v] of [['view', S.view], ['state', S.state], ['send', S.send]]) $(id).querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
+    $('sendctl').hidden = !(S.view === 'phone' && task().card);
+    $('cap').textContent = CAPS[S.view];
+  };
+  const set = (k, v) => { S[k] = v; S.confirm = false; chrome(); draw(); screen.scrollTop = 0; if (k !== 'send') window.scrollTo(0, 0); };
+  for (const k of ['view', 'state', 'send']) $(k).addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) set(k, b.dataset.v); });
+
+  device.addEventListener('change', (e) => {
+    if (e.target.name !== 'ans') return;
+    S.pick[S.state] = e.target.value === 'text' ? 'text' : Number(e.target.value);
+    S.confirm = false;
+    draw(e.target.dataset.fk);
+  });
+  device.addEventListener('input', (e) => {
+    if (!e.target.classList.contains('own')) return;
+    S.text = e.target.value;
+    const b = device.querySelector('[data-act="send"]');
+    if (b) b.disabled = !S.text.trim();
+  });
+  device.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const act = b.dataset.act, t = task();
+    if (act === 'go') return toast(b.dataset.to);
+    if (act === 'sec') { const k = S.state + '/' + b.dataset.k; S.toggled.has(k) ? S.toggled.delete(k) : S.toggled.add(k); return draw(b.dataset.fk); }
+    if (act === 'send') {
+      const p = picked(t), o = t.card.opts[p];
+      if (o && o.danger) { S.confirm = true; return draw('keep'); }
+      S.sent[S.state] = p === 'text' ? -1 : p;
+      return draw('reset');
+    }
+    if (act === 'keep') { S.confirm = false; return draw('send'); }
+    if (act === 'really') { S.confirm = false; S.sent[S.state] = picked(t); return draw('reset'); }
+    if (act === 'reset') { delete S.sent[S.state]; return draw('send'); }
+  });
+  // The running state ticks: a new worker report moves to the top, as the task's event stream would do.
+  setInterval(() => { S.tick++; const l = $('live'); if (l && S.state === 'run') l.innerHTML = liveHtml(); }, 4000);
+  chrome();
+  draw();
+}
+if (typeof document !== 'undefined') boot();
+</script>
+</body>
+</html>

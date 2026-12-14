@@ -200,6 +200,7 @@ Settings, in a project file or under `defaults`:
 | `auto_answer_grace` | duration | `5m` | how long such a question waits for the owner first (OA-23) |
 | `lessons.window` | duration | `168h` | how far back the red gate verdicts are counted for the worker checklist ([prompt](prompt.md#lessons), RC-2) |
 | `lessons.max` | 0–8 | `5` | most red causes the checklist names; `0` turns it off (RC-2, RC-5) |
+| `lessons.memory_chars` | 0–16000 | `1500` | budget of the project's lessons memory in rendered characters; past it the entry with the fewest hits, then the oldest, is evicted; `0` turns the memory off ([prompt](prompt.md#lessons-memory), RC-11) |
 | `lessons.lines.<cause>` | string, one line, ≤ 200 | none | the project's own rule for a cause in place of the shipped template; `<cause>` is a lesson key, never `infra` or `other` (RC-3) |
 | `budgets.fix_rounds_per_run` | integer ≥ 0 | `2` | C-BUDGET |
 | `budgets.rollover_pct` | 1–100 | `75` | context use that rolls over to a fresh run |

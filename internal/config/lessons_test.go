@@ -18,12 +18,22 @@ func TestLessons(t *testing.T) {
 			t.Errorf("Lessons = %+v, want window 168h, max 5, no lines", got)
 		}
 	})
+	t.Run("RC-11_memory_budget_defaults_to_1500_and_takes_an_override", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(nil))
+		if got := mustProject(t, cfg, "alpha").Lessons.MemoryChars; got != 1500 {
+			t.Errorf("default memory_chars = %d, want 1500", got)
+		}
+		cfg, _ = mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "lessons:\n  memory_chars: 0\n"}))
+		if got := mustProject(t, cfg, "alpha").Lessons.MemoryChars; got != 0 {
+			t.Errorf("memory_chars = %d, want 0 (memory off)", got)
+		}
+	})
 	t.Run("RC-3_project_overrides_window_max_and_a_line", func(t *testing.T) {
 		const own = "Run `make lint-fix` before every commit, because our linter config is strict."
 		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML +
 			"lessons:\n  window: 72h\n  max: 3\n  lines:\n    lint: \"" + own + "\"\n"}))
 		got := mustProject(t, cfg, "alpha").Lessons
-		want := Lessons{Window: Duration(72 * time.Hour), Max: 3, Lines: map[string]string{"lint": own}}
+		want := Lessons{Window: Duration(72 * time.Hour), Max: 3, MemoryChars: 1500, Lines: map[string]string{"lint": own}}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("Lessons (-want +got):\n%s", diff)
 		}
@@ -34,6 +44,8 @@ func TestLessons(t *testing.T) {
 		{"RC-3_an_empty_line_is_refused", "lessons:\n  lines:\n    lint: \"\"\n"},
 		{"RC-3_a_multi_line_override_is_refused", "lessons:\n  lines:\n    lint: \"one\\ntwo\"\n"},
 		{"RC-5_max_above_the_cap_is_refused", "lessons:\n  max: 9\n"},
+		{"RC-11_a_negative_memory_budget_is_refused", "lessons:\n  memory_chars: -1\n"},
+		{"RC-11_a_memory_budget_above_the_cap_is_refused", "lessons:\n  memory_chars: 16001\n"},
 		{"RC-2_an_unknown_key_is_refused", "lessons:\n  depth: 3\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

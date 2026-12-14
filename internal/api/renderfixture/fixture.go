@@ -52,6 +52,8 @@ type Fixture struct {
 	Stats model.Data `json:"stats"`
 	// Markers are the change markers the stats routes list; each read keeps the markers of its window.
 	Markers []model.Marker `json:"markers"`
+	// Lessons are the lessons memory GET /api/v1/stats/lessons lists (SCENARIOS RC-14).
+	Lessons []model.LearnEntry `json:"lessons"`
 	clock   *clock.Manual
 }
 
@@ -197,7 +199,7 @@ func (f *Fixture) Handler(token string) (http.Handler, error) {
 	}
 	h, err := api.New(api.Config{Source: f.Source(), RunsDir: runsDir, OwnerToken: token, Clock: f.clock, Registry: reg,
 		Projects: func() []string { return f.Projects }, Kinds: f.Kind, ProjectInfo: f.Project, Fleet: fleet(f.Hosts),
-		Placement: f.placement, Queue: f.queue, StatsRead: statsReader{f}, StatsMarkers: markerReader{f}, VerifyViews: verifyViews{}})
+		Placement: f.placement, Queue: f.queue, StatsRead: statsReader{f}, StatsMarkers: markerReader{f}, Lessons: lessonsReader{f}, VerifyViews: verifyViews{}})
 	if err != nil {
 		return nil, fmt.Errorf("renderfixture: build server: %w", err)
 	}
