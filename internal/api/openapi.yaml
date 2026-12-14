@@ -5485,7 +5485,7 @@ components:
       type: object
       description: >-
         StatsLearnTask is one learn task: the red cause that queued it, the count before and the reds of the cause after its merge (SCENARIOS LR-9).
-      required: [task, project, cause, state, pr, before, threshold, window_seconds, after, dropped, created_at]
+      required: [task, project, cause, state, pr, before, threshold, window_seconds, after, dropped, created_at, kind]
       properties:
         task:
           type: string
@@ -5521,6 +5521,14 @@ components:
         merged_at:
           type: string
           format: date-time
+        kind:
+          type: string
+          description: 'Kind is fix, follow_up or revert; Parent is the learn task a follow-up or revert answers.'
+        parent:
+          type: string
+        verdict:
+          type: string
+          description: 'Verdict is effective, ineffective or inconclusive once the merged fix was evaluated; empty before (LR-11).'
     StatsLearn:
       type: object
       description: >-

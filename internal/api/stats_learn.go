@@ -42,7 +42,7 @@ func learnDTO(rows []model.LearnRow, project string) wire.StatsLearn {
 		t := wire.StatsLearnTask{Task: string(l.TaskID), Project: l.Project, Cause: string(l.Cause),
 			State: string(l.State), PR: l.PR, Before: l.Count, Threshold: l.Threshold,
 			WindowSeconds: int64(l.Window / time.Second), After: l.After, Dropped: l.Dropped, CreatedAt: l.CreatedAt,
-			MergeCommit: l.MergeCommit}
+			MergeCommit: l.MergeCommit, Kind: string(l.Kind), Parent: string(l.Parent), Verdict: string(l.Verdict)}
 		if l.Merged() {
 			t.MergedAt = &l.MergedAt
 		}
