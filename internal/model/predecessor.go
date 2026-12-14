@@ -8,10 +8,10 @@ import (
 // minTitleNeedle is the shortest text that names a task by its title; shorter phrases match too much.
 const minTitleNeedle = 8
 
-var predecessorPhrase = regexp.MustCompile(`(?i)\b(?:needs|after|requires|depends on|blocked by|predecessor)\s+([^\n.;]+)`)
+var predecessorPhrase = regexp.MustCompile(`(?i)\b(?:needs|after|requires|depends on|blocked by|predecessor)\s+((?:[^\n.;]|\.[^\s.;])+)`)
 
 // NamedPredecessors returns the open tasks among tasks that text says it needs: a phrase after "needs", "after",
-// "requires", "depends on", "blocked by" or "predecessor" that holds a task ID or the task's title.
+// "requires", "depends on", "blocked by" or "predecessor" that holds a task ID or the task's whole title.
 func NamedPredecessors(text string, tasks []Task) []Task {
 	var out []Task
 	for _, m := range predecessorPhrase.FindAllStringSubmatch(text, -1) {
@@ -29,8 +29,8 @@ func NamedPredecessors(text string, tasks []Task) []Task {
 				continue
 			}
 			title := strings.ToLower(strings.TrimSpace(t.Title))
-			if mentionsID(phrase, t.ID) || (len(needle) >= minTitleNeedle && len(title) >= minTitleNeedle &&
-				(strings.Contains(title, needle) || strings.Contains(needle, title))) {
+			if mentionsID(phrase, t.ID) || (len(title) >= minTitleNeedle &&
+				(strings.Contains(phrase, title) || strings.Contains(needle, title))) {
 				out = append(out, t)
 			}
 		}
