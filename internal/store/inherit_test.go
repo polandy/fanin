@@ -106,7 +106,7 @@ func TestInheritFix(t *testing.T) {
 	t.Run("OA-63_an_unknown_task_is_not_found", func(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, inhOld)
-		for _, pair := range [][2]model.TaskID{{"nope", inhOld}, {inhOld, "nope"}} {
+		for _, pair := range [][2]model.TaskID{{usageUnknown, inhOld}, {inhOld, usageUnknown}} {
 			err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error { return tx.InheritFix(ctx, pair[0], pair[1]) })
 			if !errors.Is(err, ErrNotFound) {
 				t.Errorf("InheritFix(%s, %s) = %v, want %v", pair[0], pair[1], err, ErrNotFound)
