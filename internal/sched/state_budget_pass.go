@@ -1,0 +1,154 @@
+package sched
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
+)
+
+// budgetPass is the loop's own state of the state budgets (SCENARIOS WD-28).
+type budgetPass struct {
+	// started is set once the first timer pass armed every open task's budget.
+	started bool
+	// owed are the tasks whose budget could not be armed; the next timer pass arms them.
+	owed map[model.TaskID]bool
+}
+
+// onStoreEvent applies one store event of a scheduled project, then arms its task's state budget again.
+func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
+	if err := s.applyStoreEvent(ctx, ev); err != nil {
+		return err
+	}
+	return s.budgetOnEvent(ctx, ev)
+}
+
+// budgetOnEvent arms the budget of the task of ev again when ev is a progress event of a scheduled project with
+// budgets. A failed arm never fails the applied event: the task is owed and the next timer pass arms it.
+func (s *Scheduler) budgetOnEvent(ctx context.Context, ev model.Event) error {
+	p, ok := s.project(ev.Project)
+	if !ok || ev.TaskID == "" || !hasBudgets(p) || !slices.Contains(budgetEvents, ev.Type) {
+		return nil
+	}
+	if err := s.armStateBudget(ctx, p, ev.TaskID); err != nil {
+		if ctx.Err() != nil {
+			return err
+		}
+		s.logFor(p.Name, ev.TaskID, "").ErrorContext(ctx, budgetOwedLog, "err", err)
+		if s.budgets.owed == nil {
+			s.budgets.owed = map[model.TaskID]bool{}
+		}
+		s.budgets.owed[ev.TaskID] = true
+	}
+	return nil
+}
+
+// budgetOwedLog is logged when a task's state budget could not be armed; the next timer pass arms it.
+const budgetOwedLog = "sched: cannot arm the state budget; the next timer pass arms it"
+
+// payBudgets arms every open task's budget on the first pass, then the owed ones; a task that fails again stays
+// owed and fails the pass.
+func (s *Scheduler) payBudgets(ctx context.Context) error {
+	if !s.budgets.started {
+		if err := s.armAllBudgets(ctx); err != nil {
+			return err
+		}
+		s.budgets.started = true
+	}
+	for id := range s.budgets.owed {
+		task, err := s.d.Store.Task(ctx, id)
+		if err != nil {
+			return fmt.Errorf("sched: read task %s for its owed state budget: %w", id, err)
+		}
+		if p, ok := s.project(task.Project); ok {
+			if err := s.armStateBudget(ctx, p, id); err != nil {
+				return err
+			}
+		}
+		delete(s.budgets.owed, id)
+	}
+	return nil
+}
+
+// hasBudgets reports whether p sets any state budget.
+func hasBudgets(p config.Project) bool {
+	return p.Budgets.State != config.StateBudgets{}
+}
+
+// armAllBudgets arms the budget of every open task of the scheduled projects at start; a timer already due at the
+// same time is kept, so a restart keeps each deadline.
+func (s *Scheduler) armAllBudgets(ctx context.Context) error {
+	tasks, err := s.d.Store.OpenTasks(ctx)
+	if err != nil {
+		return fmt.Errorf("sched: read the open tasks for their state budgets: %w", err)
+	}
+	for _, t := range tasks {
+		if p, ok := s.project(t.Project); ok && hasBudgets(p) {
+			if err := s.armStateBudget(ctx, p, t.ID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// armStateBudget arms the task's budget at the end of its current phase, disarms it when the phase has none or ran
+// over already, and closes a budget question the task has moved past (SCENARIOS WD-28).
+func (s *Scheduler) armStateBudget(ctx context.Context, p config.Project, id model.TaskID) error {
+	phase, since, mark, armed, err := s.budgetState(ctx, id)
+	if err != nil {
+		return err
+	}
+	if mark.ok && !mark.is(phase, since) {
+		if err := s.closeBudget(ctx, id); err != nil {
+			return err
+		}
+	}
+	limit := stateBudget(p, phase)
+	var due time.Time
+	if limit > 0 && !mark.is(phase, since) {
+		due = since.Add(limit)
+	}
+	if armed == nil && due.IsZero() || armed != nil && armed.DueAt.Equal(due) {
+		return nil
+	}
+	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		if armed != nil {
+			if err := tx.DisarmTimer(ctx, armed.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
+				return err
+			}
+		}
+		if due.IsZero() {
+			return nil
+		}
+		_, err := tx.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: id, Kind: TimerStateBudget, DueAt: due})
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("sched: arm the state budget of %s: %w", id, err)
+	}
+	return nil
+}
+
+// closeBudget closes the budget questions of a task that made progress.
+func (s *Scheduler) closeBudget(ctx context.Context, id model.TaskID) error {
+	if s.d.Owner == nil {
+		return nil
+	}
+	qs, err := s.d.Store.OpenQuestions(ctx)
+	if err != nil {
+		return fmt.Errorf("sched: read the open questions for the budget of %s: %w", id, err)
+	}
+	if !slices.ContainsFunc(qs, func(q model.OwnerQuestion) bool { return q.TaskID == id && q.Kind == model.QuestionBudget }) {
+		return nil
+	}
+	if err := s.d.Owner.CloseBudget(ctx, id); err != nil {
+		return fmt.Errorf("sched: close the budget question of %s: %w", id, err)
+	}
+	return nil
+}
