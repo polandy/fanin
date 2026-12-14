@@ -123,7 +123,9 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
   change. A heartbeat, note or refused stop of a `stalled` run moves it back to `working` in the same
   transaction, and that `run_state` event (detail `progress`) is the only event it appends. A wrong run token
   changes nothing; a failed write fails the report call. The task read carries the record as `progress` of each
-  run, and the task page reads its current note and kept notes from it. `progress` events stored before the record
+  run, and the task page reads its current note and kept notes from it. Since a note sends no stream event, an open
+  task page whose newest run has not ended reads the task again every 20 s (`TP_NOTE_POLL_MS`), so a new note
+  reaches its reports and the live view without a reload. `progress` events stored before the record
   stay until event retention removes them, and the readers still take them.
 - Source: `docs/dev/spec/observability.md`. Test: `internal/report/hook_test.go`, `internal/report/report_test.go`,
   `internal/report/progress_record_test.go`, `internal/store/run_progress_test.go`, `internal/api/task_read_test.go`,

@@ -247,8 +247,8 @@ Heartbeats, hook tool-call beats and headless token readings go to the `telemetr
   each an audit row that woke every reader, while only the stall timer and the handover read them. The task page
   keeps the newest `store.ProgressNotesKept` (10) notes of a run from the record; older single notes are gone.
 - **OB-16** The stall timer counts a run's newest heartbeat or hook beat and its progress record's `at` as
-  activity, next to its newest event; a quiet pane is ignored once the run has a `hook_progress` row. The loop's stall check with no busy worker
-  (`LastEventAt`) still reads events only.
+  activity, next to its newest event; a quiet pane is ignored once the run has a `hook_progress` row. The loop's
+  stall check with no busy worker (`LastEventAt`) still reads events only.
 - **OB-17** fanind runs a retention pass at start and then every 24 hours (`sched.RetentionEvery`): telemetry
   older than `telemetry_retention` (default 14 days) is rolled into `telemetry_daily` and deleted. The pass logs
   `sched: telemetry pruned` with the row count; a failure logs `sched: telemetry retention failed` and retries

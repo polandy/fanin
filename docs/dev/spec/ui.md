@@ -567,7 +567,9 @@ variant A (fanin-782); these are its UX decisions:
 - **Header:** "Live", the task id and "read-only"; a connection pill (Connecting, Live, Paused, Ended, Full, Error);
   buttons for wrap, full screen and close, each a 44 px target with an `aria-label`.
 - **Under the header:** the run state, the elapsed time of the run (ticks every second while open) and the number of
-  viewers; then the newest progress note of the task as "NOTE …" from the page's own read.
+  viewers; then the newest progress note of the task as "NOTE …" from the page's own read. A note sends no stream
+  event (OB-15), so while the newest run has not ended the page reads the task again every `TP_NOTE_POLL_MS` (20 s;
+  skipped while the tab is hidden) and the note follows.
 - **Terminal:** dark in both themes, monospace, the last screen of the pane as text (the daemon strips ANSI). Lines
   wrap by default; the wrap toggle (`aria-pressed`) switches to one line per row with sideways scroll. A light tint
   marks tool calls (`⏺`/`●`), diff lines (`+`/`-` after a line number, or at column 0 not followed by another sign or

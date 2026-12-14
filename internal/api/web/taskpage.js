@@ -16,6 +16,8 @@ import { queueHref, queuePick } from './queueview.js';
 const TP_TIMELINE = 5;
 const TP_REPORT_TYPES = ['progress', 'token_usage'];
 const TP_MINUTE_MS = 60000;
+// A run's notes are quiet writes (OB-15): the page re-reads a live run's task this often to show them.
+const TP_NOTE_POLL_MS = 20000;
 const TP_MINUTES_PER_HOUR = 60;
 const TP_HOURS_PER_DAY = 24;
 const TP_SEP = ' · ';
@@ -284,6 +286,19 @@ async function tpLoad(root, id) {
   tpRepaint(root, id);
   liveRefresh(id, () => tpLiveInfo(id));
   if (entry.detail) tpOpenStream(id);
+  tpPollNotes(root, id);
+}
+
+// tpPollNotes schedules the next read of a task whose newest run still lives; each read replaces the last schedule.
+function tpPollNotes(root, id) {
+  clearTimeout(tpPollTimer);
+  const run = tpEntry.detail && tpLatestRun(tpEntry.detail.runs);
+  if (!run || TP_RUN_ENDED.includes(run.state) || tpStreamId !== id) return;
+  tpPollTimer = setTimeout(() => {
+    if (tpStreamId !== id || !root.isConnected) return;
+    if (document.visibilityState === 'hidden') { tpPollNotes(root, id); return; }
+    tpLoad(root, id);
+  }, TP_NOTE_POLL_MS);
 }
 
 export function renderTask(r) {
@@ -320,6 +335,7 @@ let tpStream = null;
 let tpStreamId = '';
 let tpStreamFailures = 0;
 let tpStreamTimer = 0;
+let tpPollTimer = 0;
 let tpWant = '';
 
 // tpCursor is the highest event sequence the page shows.
@@ -345,6 +361,7 @@ export function tpSettle() {
 
 function tpCloseStream() {
   clearTimeout(tpStreamTimer);
+  clearTimeout(tpPollTimer);
   if (tpStream) tpStream.close();
   tpStream = null;
   tpStreamId = '';
