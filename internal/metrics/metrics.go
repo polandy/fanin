@@ -163,6 +163,11 @@ func Write(ctx context.Context, w *bytes.Buffer, src Source, opts ...Option) err
 	for _, level := range model.AllBudgetLevels {
 		fmt.Fprintf(w, "fanin_token_over_budget_total{level=%q} %d\n", level, o.loop.TokenOverBudgets(level))
 	}
+	fmt.Fprint(w, "# HELP fanin_state_budget_exceeded_total Tasks past a budgets.state limit without progress, per phase.\n"+
+		"# TYPE fanin_state_budget_exceeded_total counter\n")
+	for _, phase := range model.AllBudgetPhases {
+		fmt.Fprintf(w, "fanin_state_budget_exceeded_total{phase=%q} %d\n", phase, o.loop.StateBudgetExceeded(phase))
+	}
 	fmt.Fprintf(w, "# HELP fanin_stall_alarms_total Stalled project loops raised to the owner.\n"+
 		"# TYPE fanin_stall_alarms_total counter\nfanin_stall_alarms_total %d\n", o.loop.StallAlarms())
 	fmt.Fprint(w, "# HELP fanin_reconcile_loops_total Reconcile repairs that kept failing and went to the owner, per reason.\n"+

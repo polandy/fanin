@@ -187,7 +187,20 @@
             "fix_rounds_per_run": {"type": "integer", "minimum": 0, "default": 2},
             "rollover_pct": {"type": "integer", "minimum": 1, "maximum": 100, "default": 75},
             "max_tokens_per_run": {"type": "integer", "minimum": 1, "default": 3000000},
-            "max_runs_per_task": {"type": "integer", "minimum": 1, "default": 3}
+            "max_runs_per_task": {"type": "integer", "minimum": 1, "default": 3},
+            "state": {
+              "description": "longest time a task may sit in one phase of its state without progress before fanind records budget_exceeded and asks the owner once (WD-28)",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "reported": {"description": "a reported result that does not reach the gate", "$ref": "#/$defs/duration", "default": "2m"},
+                "gate_read": {"description": "a gating task without a gate verdict or a CI wait", "$ref": "#/$defs/duration", "default": "2m"},
+                "review_start": {"description": "a head whose only missing check is the review, with no review run", "$ref": "#/$defs/duration", "default": "10m"},
+                "ci_pending": {"description": "pending CI checks without a new gate verdict", "$ref": "#/$defs/duration", "default": "2h"},
+                "queued_blocked": {"description": "a queued task waiting on its after tasks, the active PR limit or the parked ceiling", "$ref": "#/$defs/duration", "default": "24h"},
+                "owner_reminder": {"description": "a needs_owner or paused task that is not retryable: a reminder note, no question", "$ref": "#/$defs/duration", "default": "24h"}
+              }
+            }
           }
         },
         "gate": {
