@@ -176,7 +176,7 @@ func (s *Store) ListFindings(ctx context.Context, project string) ([]ExploreFind
 	if err != nil {
 		return nil, fmt.Errorf("store: list the findings of %s: %w", project, err)
 	}
-	out, err := scanAll(rows, func(sc scanner) (ExploreFinding, error) { return scanExploreFinding(sc) })
+	out, err := scanAll(rows, scanExploreFinding)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the findings of %s: %w", project, err)
 	}
