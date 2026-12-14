@@ -112,6 +112,19 @@ async function over(page, id, where = 'top') {
   await page.mouse.move(b.x + 40, where === 'top' ? b.y + 3 : b.cy, { steps: 6 });
 }
 
+// still resolves once the page scroll has not moved for several frames, so a fling is over before a position is read.
+const STILL_FRAMES = 8;
+const still = (page) => page.evaluate((n) => new Promise((done) => {
+  let last = -1;
+  let same = 0;
+  const tick = () => {
+    same = scrollY === last ? same + 1 : 0;
+    last = scrollY;
+    if (same >= n) done(); else requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}), STILL_FRAMES);
+
 // touchDrag drags with a real touch through CDP: start on (x, y), move to each point, lift.
 async function touchDrag(page, from, points) {
   const cdp = await page.context().newCDPSession(page);
@@ -275,8 +288,10 @@ test('UI-R35 drag and drop in the Queue view', async (t) => {
       const t5 = await box(page, row('n5') + ' .qv-title');
       await touchDrag(page, { x: t5.cx, y: 700 }, [400, 300, 200].map((y) => ({ x: t5.cx, y })));
       await page.waitForFunction(() => window.scrollY > 100);
+      await still(page);
       assert.strictEqual(await page.locator('.qv-ghost').count(), 0, 'a swipe on the row is no drag');
       await page.evaluate(() => { document.querySelector('.qv-row[data-id="h1"]').scrollIntoView({ block: 'start' }); window.scrollBy(0, -60); });
+      await still(page);
       const g = await box(page, row('n3') + ' .qv-grip');
       const h1 = await box(page, row('h1'));
       await touchDrag(page, { x: g.cx, y: g.cy }, [g.cy + 6, g.cy - 40, h1.y + 30, h1.y + 3].map((y) => ({ x: g.cx, y })));
