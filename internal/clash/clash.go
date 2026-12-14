@@ -106,6 +106,9 @@ func Numbered(series []Series, pattern string, files []string) []string {
 // Pattern is the regexp of the series.
 func (s Series) Pattern() string { return s.pattern }
 
+// Number returns the number path carries in the series.
+func (s Series) Number(path string) (string, bool) { return s.number(path) }
+
 // number returns the number path carries in the series.
 func (s Series) number(path string) (string, bool) {
 	m := s.re.FindStringSubmatch(path)

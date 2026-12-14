@@ -404,3 +404,53 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Source: owner task fanin-803 (queue view 1/7, 2026-12-09). Test: `internal/sched/queue_view_test.go`,
   `internal/api/queue_route_test.go`. Mark: CHANGES (new).
 
+
+**CH-48**
+- Given: a project with `reserve_numbers: true` and its numbered series (`clash_series`, default `adr/(\d{4})-` and
+  `migrations/(\d{4})_`), and a running task that calls `fanin_reserve`.
+- Then: fanind fetches `origin/<base>`, lists it, and records for the task the lowest number of the series above
+  the base's highest that no task holds: max(base, reserved) + 1, or a number a canceled task gave back. The answer
+  is zero-padded to the widest number of the series on the base (4 when it has none). A second call reserves a
+  further number. `reserve_numbers` is live and off by default.
+- Source: owner task fanin-896. Test: `internal/store/reservation_test.go`, `internal/reserve/reserve_test.go`,
+  `internal/config/reserve_numbers_test.go`, `cmd/fanind/clash_test.go`. Mark: CHANGES (new).
+
+**CH-49**
+- Given: two tasks of one project that reserve a number of the same series at the same moment.
+- Then: each gets a different number; the store's write transaction serialises them and the primary key
+  (project, series, number) refuses a second holder.
+- Source: owner task fanin-896. Test: `internal/store/reservation_test.go`. Mark: CHANGES (new).
+
+**CH-50**
+- Given: a task holding reserved numbers.
+- Then: when the task moves to `canceled` or `done` (merged or closed without merge) its numbers are released in the
+  same transaction; a merged number is on the base by then. A `failed` task keeps its numbers, it may be queued
+  again. The next reservation takes a released number before a higher one.
+- Source: owner task fanin-896. Test: `internal/store/reservation_test.go`, `internal/reserve/reserve_test.go`.
+  Mark: CHANGES (new).
+
+**CH-51**
+- Given: a PR number of a project.
+- Then: `store.PRReservations` finds the open task whose PR it is (the task's `pr` or a run result's PR) and the
+  numbers it holds; a PR of no open task has none.
+- Source: owner task fanin-896. Test: `internal/store/reservation_test.go`. Mark: CHANGES (new).
+
+**CH-52**
+- Given: a worker of a project with `reserve_numbers: true`.
+- Then: its prompt lists the series and tells it to take every number of them from `fanin_reserve`, never from its
+  checkout. `fanin_reserve` takes the series pattern or a path of a file of the series and answers the number;
+  `POST /api/v1/runs/{id}/reserve` checks the run token. A project without `reserve_numbers` or an unknown series is
+  400, an unreadable base 503 (never a number), an unreadable store 500; a refusal reserves nothing.
+- Source: owner task fanin-896. Test: `pkg/faninmcp/reserve_test.go`, `internal/api/reserve_routes_test.go`,
+  `internal/reserve/reserve_test.go`, `internal/prompt/prompt_test.go`, `internal/sched/reserve_test.go`.
+  Mark: CHANGES (new).
+
+**CH-53**
+- Given: a PR of a task in a project with `reserve_numbers: true` that adds a file of a series.
+- Then: when the file's number is not one the task reserved, the gate is RED `reserve` on the head, naming the
+  file, the number, the task's numbers and the fix (`fanin_reserve`, then rename); the scheduler sends the fix
+  nudge. Reserved numbers keep the verdict. An unreadable file list or store is an error, never a verdict. A PR of no
+  open task and a project without `reserve_numbers` read nothing; the clash detection (CH-30 to CH-47) stays the
+  fallback for them.
+- Source: owner task fanin-896. Test: `internal/gate/reserve_test.go`, `cmd/fanind/required_test.go`,
+  `internal/sched/attrs_test.go`. Mark: CHANGES (new).

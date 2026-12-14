@@ -304,3 +304,28 @@ func TestPromptLessons(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS CH-52
+func TestPromptReservedSeries(t *testing.T) {
+	series := []string{`adr/(\d{4})-`, `migrations/(\d{4})_`}
+	t.Run("CH-52_every_worker_prompt_names_the_series_and_fanin_reserve", func(t *testing.T) {
+		v := vars
+		v.Series = series
+		for _, n := range Names {
+			out := mustRender(t, n, v)
+			if !strings.Contains(out, SeriesHeading) || !strings.Contains(out, "`fanin_reserve`") {
+				t.Errorf("%s: no reserve block:\n%s", n, out)
+			}
+			for _, s := range series {
+				if !strings.Contains(out, "`"+s+"`") {
+					t.Errorf("%s does not name the series %s", n, s)
+				}
+			}
+		}
+	})
+	t.Run("CH-52_no_series_no_block", func(t *testing.T) {
+		if out := mustRender(t, Worker, vars); strings.Contains(out, SeriesHeading) {
+			t.Errorf("prompt without series has a reserve block")
+		}
+	})
+}
