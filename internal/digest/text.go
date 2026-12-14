@@ -34,3 +34,14 @@ func cut(s string, max int) string {
 	}
 	return s
 }
+
+// headRunes keeps at most max bytes from the start of s, never splitting a rune.
+func headRunes(s string, max int) string {
+	if len(s) <= max {
+		return strings.ToValidUTF8(s, "")
+	}
+	for max > 0 && !utf8.RuneStart(s[max]) {
+		max--
+	}
+	return strings.ToValidUTF8(s[:max], "")
+}
