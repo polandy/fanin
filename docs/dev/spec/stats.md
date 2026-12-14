@@ -217,7 +217,7 @@ answers 201. `GET /api/v1/stats/series` carries the markers of its range in `mar
   fewer samples than `targets.regression.min_sample` (then no change). `projects` is the mix of finished tasks per
   project on each side.
 
-`fanin stats report [--range 7d] [--project p]` (M13, SF-38) is the weekly report: a plain-text rendering of
+`fanin stats report [--range 7d] [--project p]` (M13, SF-37) is the weekly report: a plain-text rendering of
 `summary`, `breakdown` (merged by project, tokens by model) and `health`, with no computation of its own, so a fixed
 set of API answers gives the same bytes. It replaces the separate weekly report (fanin-269).
 
@@ -231,6 +231,16 @@ provenance (`task_id`, `pr`, `merged_at`, `hits`, `last_hit`), the characters th
 reads now. An unreadable store is a 500. `fanin stats lessons` and `fanin lessons` print it; the Stats view's Lessons
 memory card shows it, read on its own so a failure stays in the card. `DELETE /api/v1/lessons/{project}/{id}` (owner)
 removes one entry, `fanin lessons rm <project> <id>` calls it.
+
+## Learn tasks and their verdict (LR-9, LR-11)
+
+`GET /api/v1/stats/learn[?project=P]` lists the learn tasks newest first: `task`, `project`, `cause`, `state`, `pr`,
+`before` (the count that queued it), `threshold`, `window_seconds`, `after` (the cause's reds since the merge, at most
+one window; null before it), `dropped`, `created_at`, `merge_commit`, `merged_at`, `kind` (`fix`, `follow_up`,
+`revert`), `parent` (the learn task a follow-up or revert answers) and `verdict` (`effective`, `ineffective` or
+`inconclusive`; absent until the fix was judged, see [learn](learn.md#did-the-fix-work-the-verdict)). An unreadable
+store is a 500. `fanin stats learn` prints the verdict at the end of each line and the Learning card shows it in its
+Verdict column (`pending` for a merged fix not judged yet).
 
 ## Prompt cache lost while waiting (SF-45 to SF-47)
 
