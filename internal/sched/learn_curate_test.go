@@ -197,7 +197,7 @@ func TestCurateScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := r.curates()[0]
-	files := []string{curateMD, ".github/workflows/ci.yml", ".gitea/workflows/ci.yml", "scripts/check-coverage.sh"}
+	files := []string{curateMD, workflowFile, ".gitea/workflows/ci.yml", "scripts/check-coverage.sh"}
 	if diff := cmp.Diff(files[1:], scope.Outside(c.AllowedPaths, files)); diff != "" {
 		t.Errorf("outside scope (-want +got):\n%s", diff)
 	}
@@ -349,7 +349,7 @@ func TestCurateFoldFaults(t *testing.T) {
 		frag  string
 		fault string
 	}{
-		{"LR-19_an_unknown_task_is_an_error", "nope", "", ""},
+		{"LR-19_an_unknown_task_is_an_error", "c-missing", "", ""},
 		{"LR-19_an_unreadable_memory_is_an_error", "c1", qLessons, ""},
 		{"LR-19_an_unwritable_removal_is_an_error", "c1", "",
 			`CREATE TRIGGER fault_entry BEFORE DELETE ON learn_entries BEGIN SELECT RAISE(ABORT, 'injected fault'); END`},

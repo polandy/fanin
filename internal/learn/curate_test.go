@@ -14,14 +14,14 @@ import (
 const claudeMD = "CLAUDE.md"
 
 func curate() Curate {
-	return Curate{Project: projAlpha, AllowedPaths: []string{claudeMD, ".claude/skills/", "scripts/lint/"},
+	return Curate{Project: projAlpha, AllowedPaths: []string{claudeMD, ".claude/skills/", "scripts/checks/"},
 		CurateAfter: 5, Budget: 20000, Chars: 24310,
 		Merges: []model.LearnRow{
-			{LearnTask: model.LearnTask{TaskID: "alpha-7", Cause: model.RedLint, Kind: model.LearnFix,
+			{LearnTask: model.LearnTask{TaskID: "alpha-27", Cause: model.RedLint, Kind: model.LearnFix,
 				MergeCommit: "abc1234", Verdict: model.VerdictEffective}, PR: 31},
 			{LearnTask: model.LearnTask{TaskID: "alpha-9", Cause: model.RedCoverage, Kind: model.LearnFix,
 				MergeCommit: "bcd2345", Verdict: model.VerdictIneffective}, PR: 33},
-			{LearnTask: model.LearnTask{TaskID: "alpha-12", Cause: model.RedCoverage, Kind: model.LearnFollowUp}},
+			{LearnTask: model.LearnTask{TaskID: "alpha-22", Cause: model.RedCoverage, Kind: model.LearnFollowUp}},
 		},
 		Lessons: []model.LearnEntry{
 			{ID: 4, Cause: model.RedTest, Rule: "Run the whole suite before pushing.", Why: "A red test elsewhere fails CI.",
@@ -136,7 +136,7 @@ func TestLR18CurateTextFences(t *testing.T) {
 
 // TestLR16Root: see SCENARIOS LR-16; the walk starts at the directory before the first wildcard.
 func TestLR16Root(t *testing.T) {
-	for in, want := range map[string]string{"*.md": ".", "docs/*.md": "docs", "a/b/": "a/b", "CLAUDE.md": "CLAUDE.md",
+	for in, want := range map[string]string{"*.md": ".", "docs/*.md": "docs", "a/b/": "a/b", claudeMD: claudeMD,
 		"/": "."} {
 		if got := root(in); got != want {
 			t.Errorf("root(%q) = %q, want %q", in, got, want)
