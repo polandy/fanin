@@ -341,6 +341,49 @@ func TestClashGaplessWait(t *testing.T) {
 		})
 }
 
+func TestClashWaitEnds(t *testing.T) {
+	park := func(t *testing.T, fc *fakeClashes) (*mergeRig, []model.Run) {
+		t.Helper()
+		r, runs := clashRig(t, fc)
+		fc.set(prNumber, migEarly)
+		fc.set(prSecond, migLater)
+		r.goMerge("a2")
+		r.until(func() bool { return len(r.events("a2", model.EventMergeHeld)) > 0 })
+		return r, runs
+	}
+	t.Run("CH-57_a_partner_that_merged_sends_the_worker_a_renumber_round_never_a_free_number", func(t *testing.T) {
+		fc := newFakeClashes(migBase)
+		r, _ := park(t, fc)
+		fc.addBase(migEarly)
+		r.mergedWhileDown()
+		got := r.handedOver()
+		if !strings.Contains(got, "merge main and renumber to 0069") {
+			t.Errorf("next run prompt = %q, want the renumber note", got)
+		}
+		for _, d := range r.events("a2", model.EventClashDetected) {
+			if strings.Contains(d, "its number is free") {
+				t.Errorf("clash event %q, want no free number: the partner owns it", d)
+			}
+		}
+	})
+	t.Run("CH-57_a_partner_that_closed_unmerged_frees_the_number_and_the_PR_proceeds", func(t *testing.T) {
+		fc := newFakeClashes(migBase)
+		r, runs := park(t, fc)
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskState(ctx, "a1", model.TaskCanceled, "closed")
+		})
+		r.onLoop(func(ctx context.Context) { r.s.clashResumeScan(ctx, r.alpha()) })
+		r.until(func() bool {
+			return slices.ContainsFunc(r.events("a2", model.EventClashDetected), func(d string) bool {
+				return d == ClashResumedDetail+"its number is free"
+			})
+		})
+		if got := r.rt.sent(runs[1].Worker.Agent); len(got) != 0 {
+			t.Errorf("a2 got %q, want no note: its number is free", got)
+		}
+	})
+}
+
 func TestClashResumeOf(t *testing.T) {
 	series, err := clashSeries(config.Project{})
 	if err != nil {

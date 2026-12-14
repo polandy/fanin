@@ -482,3 +482,14 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   asks the owner once, naming the task and the command that clears it (cancel it, or fix the target in an owner
   session); the ask is not repeated until the task leaves and re-enters the state.
 - Source: owner task fanin-659 (ADR-0021). Test: `internal/sched/fix_admission_test.go`. Mark: CHANGES (new).
+
+**CH-57**
+- Given: a task parked on a clash wait (CH-45) whose partner PR merged, so the partner now owns the waiting PR's
+  number on `<base>`.
+- Then: fanind reads `<base>` after a fetch, never a stale `origin/<base>`, so the wait ends with `clash wait over:
+  merge main and renumber to <next free number>` and the worker gets a fix round (merge base, renumber, push); it never
+  ends with "its number is free" and never leaves the task green in gating with a DIRTY PR. When the partner closed
+  unmerged, the number is free: the wait ends with "its number is free", no note, and the PR proceeds. A failed fetch
+  is an error and resumes nothing.
+- Source: owner task fanin-955 (fanin-896 / PR #626 held on #614, both 0079). Test: `cmd/fanind/clash_test.go`,
+  `internal/sched/clash_test.go`. Mark: CHANGES (new).
