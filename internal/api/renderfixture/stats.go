@@ -73,6 +73,30 @@ func (markerReader) StatsMarker(context.Context, int64) (model.Marker, error) {
 	return model.Marker{}, errMarkerReadOnly
 }
 
+// lessonsReader lists the fixture's lessons memory (SCENARIOS RC-14); removal is not wired.
+type lessonsReader struct{ f *Fixture }
+
+// LearnEntries keeps the entries of project, every project's for "".
+func (r lessonsReader) LearnEntries(_ context.Context, project string) ([]model.LearnEntry, error) {
+	var out []model.LearnEntry
+	for _, e := range r.f.Lessons {
+		if project == "" || e.Project == project {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+// LearnCounts answers none: the fixture keeps no outcome counts.
+func (lessonsReader) LearnCounts(context.Context, string) (map[string]model.LearnCounts, error) {
+	return map[string]model.LearnCounts{}, nil
+}
+
+// DeleteLearnEntry refuses: the fixture is read-only.
+func (lessonsReader) DeleteLearnEntry(context.Context, string, int64) error {
+	return errMarkerReadOnly
+}
+
 // learnReader lists the fixture's learn tasks (SCENARIOS LR-9).
 type learnReader struct{ f *Fixture }
 

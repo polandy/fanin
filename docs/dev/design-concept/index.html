@@ -412,6 +412,27 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
 .mk-sp i { display: inline-block; height: 16px; background: var(--accent); border-radius: 2px; vertical-align: middle; margin-right: var(--sp-2); }
 .mk-rad { display: inline-grid; place-items: center; width: 84px; height: 56px; border: 1px solid var(--line-strong); background: var(--card); font-size: var(--fs-meta); margin: 0 var(--sp-2) var(--sp-2) 0; }
 .mk-type p { margin: 0 0 var(--sp-2); }
+.dnd-list { position: relative; display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--card); }
+.dnd-row { position: relative; display: grid; grid-template-columns: var(--target) 2.5rem minmax(0, 1fr) auto; gap: var(--sp-2); align-items: center; min-height: var(--target);
+  padding-right: var(--sp-3); border-top: 1px solid var(--line); font-size: var(--fs-sec); }
+.dnd-row:first-child { border-top: 0; }
+.dnd-grip { display: flex; align-items: center; justify-content: center; align-self: stretch; color: var(--muted); cursor: grab; touch-action: none; user-select: none; }
+.dnd-row .n { font-weight: 700; font-variant-numeric: tabular-nums; font-size: var(--fs-meta); }
+.dnd-row[data-band] { box-shadow: inset 3px 0 0 var(--band); }
+.dnd-row[data-band="fix"] { --band: var(--bad); } .dnd-row[data-band="high"] { --band: var(--warn); } .dnd-row[data-band="normal"] { --band: var(--line); }
+.dnd-row.on { background: color-mix(in srgb, var(--warn) 10%, transparent); }
+.dnd-row[data-label]::before { content: attr(data-label); position: absolute; top: -.75em; left: 1.5rem; padding: 0 .4rem; border: 1px solid var(--band);
+  border-radius: var(--r-pill); background: var(--card); color: var(--muted); font-size: var(--fs-meta); line-height: 1.4; }
+.dnd-gap { height: var(--target); border-top: 1px solid var(--line); }
+.dnd-lifted { visibility: hidden; }
+.dnd-ghost { position: relative; margin-top: 2.2rem; background: var(--overlay); border: 1px solid var(--line); border-radius: var(--r-1); box-shadow: var(--shadow-2); }
+.dnd-ghost .dnd-row { border-top: 0; }
+.dnd-pill { position: absolute; left: var(--sp-2); bottom: calc(100% + 4px); padding: 2px var(--sp-2); border-radius: var(--r-pill); background: var(--fg); color: var(--card);
+  font-size: var(--fs-meta); font-weight: 600; }
+.dnd-ghost.no { border-color: var(--bad); box-shadow: 0 0 0 2px var(--bad), var(--shadow-2); }
+.dnd-ghost.no .dnd-pill { background: var(--bad); color: var(--card); }
+.dnd-confirm { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; padding: var(--sp-2) var(--sp-3); border-top: 1px dashed var(--line); }
+.dnd-confirm p { flex: 1 1 100%; margin: 0; font-size: var(--fs-meta); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -545,6 +566,27 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
   <div class="w2 stack"><div class="card"><b>host-a</b> <span class="muted">4 of 6 slots</span><div class="meter" style="margin-top:8px"><span class="m66"></span></div></div>
     <div class="card warn"><b>host-b</b> <span class="chip warn">stale</span><p class="muted">Not reached since 28 Nov 10:42. The load shown is the last one read.</p></div>
     <span class="mk-cap">card: default, warning</span></div>
+</div></section>
+
+<section class="mk-comp"><h3>Drag grip, ghost, lane bands, inline confirm</h3><p>An ordered list (the Queue view) moves a row by its grip. Touch drags only from the grip, so the rest of the row scrolls. The ghost follows the pointer with a pill that states the effect; the other rows open a gap and renumber live; while dragging, the lanes show as coloured edges with a label on their first row. A target that is not allowed turns the ghost red with the reason. A move of many tasks waits for an inline confirm on the row. The grip is hidden from assistive tech: the keys and the action bar move the same row.</p>
+<div class="mk-states">
+  <div class="w2"><ol class="dnd-list" aria-label="Queue while dragging n3">
+    <li class="dnd-row" data-band="fix" data-label="fix lane"><span class="dnd-grip"></span><span class="n">#1</span><span>f1 Restore the build</span><span class="chip">fix lane</span></li>
+    <li class="dnd-gap" aria-hidden="true"></li>
+    <li class="dnd-row on" data-band="high" data-label="high"><span class="dnd-grip" aria-hidden="true">⠿</span><span class="n">#3</span><span>h1 Status page</span><span class="chip warn">high</span></li>
+    <li class="dnd-row on" data-band="high"><span class="dnd-grip" aria-hidden="true">⠿</span><span class="n">#4</span><span>h2 Sync without a stall</span><span class="chip warn">high</span></li>
+    <li class="dnd-row" data-band="normal" data-label="normal"><span class="dnd-grip" aria-hidden="true">⠿</span><span class="n">#5</span><span>n1 Image path</span><span class="muted">3 waiting behind</span></li>
+    <li class="dnd-row dnd-lifted" data-band="normal" aria-hidden="true"><span class="dnd-grip"></span><span class="n">#6</span><span>n3 Queue depth</span><span></span></li>
+  </ol><span class="mk-cap">while dragging: gap above h1, live numbers, lane edges and labels, target lane tinted</span></div>
+  <div class="w2 stack">
+    <div class="dnd-ghost" aria-hidden="true"><span class="dnd-pill">#6 → #2 · normal → high · passes 4</span><div class="dnd-row"><span class="dnd-grip">⠿</span><span class="n">#6</span><span>n3 Queue depth</span><span></span></div></div>
+    <span class="mk-cap">ghost with its effect pill</span>
+    <div class="dnd-ghost no" aria-hidden="true"><span class="dnd-pill">✕ running and gated tasks stay on top</span><div class="dnd-row"><span class="dnd-grip">⠿</span><span class="n">#6</span><span>n3 Queue depth</span><span></span></div></div>
+    <span class="mk-cap">refused target: red, with the reason; the drop slides back</span>
+  </div>
+  <div class="w2"><div class="dnd-list"><div class="dnd-row"><span class="dnd-grip" aria-hidden="true">⠿</span><span class="n">#11</span><span>c1 Split the store</span><span class="muted">5 waiting behind</span></div>
+    <div class="dnd-confirm" role="group" aria-label="Confirm moving c1 with its chain"><p>Move c1 and the 5 tasks chained to it (6 in all) to pick #4?</p><button class="btn primary" type="button">Move 6 tasks</button><button class="btn" type="button">Cancel</button></div></div>
+    <span class="mk-cap">inline confirm bar on the row: a move of 6 or more tasks</span></div>
 </div></section>
 
 <section class="mk-comp"><h3>Pipeline node</h3><p>A task in the graph. Amber ring: it waits for you. Red ring: it failed. Warn border: stuck, and a worker or the daemon is on it. The count badge says how many tasks it holds up.</p>

@@ -2,51 +2,47 @@ package model
 
 import "time"
 
-// LabelLearn marks a learn task: the task fanind queues for a recurring red cause (SCENARIOS LR-1).
-const LabelLearn = "learn"
-
-// ReasonLearned is a learn task's PR whose body lacks its Learned section or trailer (SCENARIOS LR-8).
-const ReasonLearned GateReason = "learned_section"
-
-// TrailerLearnedCause is the squash commit trailer that names the red cause a learn PR prevents (SCENARIOS LR-8).
-const TrailerLearnedCause = "Learned-Cause"
-
-// LearnTask is the learn row of one learn task: what queued it and when its PR merged (SCENARIOS LR-1, LR-5).
-type LearnTask struct {
-	TaskID  TaskID
+// LearnEntry is one lesson of a project's lessons memory: the structured fields of a worker's `## Lessons` entry and
+// its provenance (SCENARIOS RC-7 to RC-14).
+type LearnEntry struct {
+	ID      int64
 	Project string
 	Cause   RedCause
-	// Count is the number of red verdicts of Cause that queued the task.
-	Count int
-	// Threshold and Window are the learn.threshold and lessons.window that queued it; Window also bounds After.
-	Threshold int
-	Window    time.Duration
-	// Dropped counts the evidence excerpts left out because they still looked like a secret after redaction.
-	Dropped   int
-	CreatedAt time.Time
-	// MergeCommit is the merged head of the task's PR; empty until it merged.
-	MergeCommit string
-	// MergedAt is when the PR merged; zero until then.
+	// Rule is one imperative line; Why one line of reason, empty for an entry without one.
+	Rule string
+	Why  string
+	// Bad and Good are a short wrong and right example, at most three lines each; empty when none was given.
+	Bad  string
+	Good string
+	// Trigger is the check message that shows the lesson applies; empty when none was given.
+	Trigger string
+	// Check is a command or lint rule that catches the mistake mechanically; empty for none.
+	Check    string
+	TaskID   TaskID
+	PR       int
 	MergedAt time.Time
+	Hits     int
+	LastHit  time.Time
 }
 
-// Merged reports whether the learn task's PR merged.
-func (l LearnTask) Merged() bool { return !l.MergedAt.IsZero() }
+// LearnOutcome is what the lessons memory did with one lesson of a merged PR.
+type LearnOutcome string
 
-// LearnRow is a learn task as the stats list it: its row, its task's state and PR, and the reds of its cause since
-// the merge (SCENARIOS LR-9).
-type LearnRow struct {
-	LearnTask
-	State TaskState
-	PR    int
-	// After counts the red verdicts of Cause since the merge, at most one window; nil before the merge.
-	After *int
-}
+// The learn outcomes.
+const (
+	LearnAdded        LearnOutcome = "added"
+	LearnStrengthened LearnOutcome = "strengthened"
+	// LearnMalformed is an entry the parser dropped: a missing or unknown field, an unknown cause, an oversized
+	// field or an entry past the cap.
+	LearnMalformed LearnOutcome = "malformed"
+	// LearnRejected is an entry the injection scan refused.
+	LearnRejected LearnOutcome = "rejected"
+	// LearnEvicted is an entry the memory budget pushed out.
+	LearnEvicted LearnOutcome = "evicted"
+)
 
-// RedEvidence is one red gate verdict as a learn task quotes it: its task, PR and the cause and summary text.
-type RedEvidence struct {
-	TaskID TaskID
-	PR     int
-	Text   string
-	At     time.Time
-}
+// LearnOutcomes lists every LearnOutcome.
+var LearnOutcomes = []LearnOutcome{LearnAdded, LearnStrengthened, LearnMalformed, LearnRejected, LearnEvicted}
+
+// LearnCounts counts the outcomes of one project's lessons memory.
+type LearnCounts map[LearnOutcome]int

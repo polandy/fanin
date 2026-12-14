@@ -79,6 +79,7 @@
     "/settings/learn/evidence": "default",
     "/settings/learn/threshold": "default",
     "/settings/lessons/max": "default",
+    "/settings/lessons/memory_chars": "default",
     "/settings/lessons/window": "default",
     "/settings/loop": "default",
     "/settings/loop_stall_after": "default",
@@ -171,6 +172,7 @@
     },
     "lessons": {
       "max": 5,
+      "memory_chars": 1500,
       "window": "168h0m0s"
     },
     "loop": "bash",

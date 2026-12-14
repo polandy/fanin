@@ -293,6 +293,38 @@ type StatsAfterWindows struct {
 	Projects []StatsAfterWindowProject `json:"projects"`
 }
 
+// StatsLessons is the lessons memory of every project, or of the one asked for (SCENARIOS RC-14).
+type StatsLessons struct {
+	Project  string           `json:"project"`
+	Projects []LessonsProject `json:"projects"`
+}
+
+// LessonsProject is one project's lessons memory: its entries most-hit first, the characters they take in a
+// prompt and what the memory did with the lessons it was given, per outcome.
+type LessonsProject struct {
+	Project string         `json:"project"`
+	Chars   int            `json:"chars"`
+	Entries []LessonEntry  `json:"entries"`
+	Counts  map[string]int `json:"counts"`
+}
+
+// LessonEntry is one entry of a lessons memory with its provenance.
+type LessonEntry struct {
+	ID       int64     `json:"id"`
+	Cause    string    `json:"cause"`
+	Rule     string    `json:"rule"`
+	Why      string    `json:"why,omitempty"`
+	Bad      string    `json:"bad,omitempty"`
+	Good     string    `json:"good,omitempty"`
+	Trigger  string    `json:"trigger,omitempty"`
+	Check    string    `json:"check,omitempty"`
+	TaskID   string    `json:"task_id"`
+	PR       int       `json:"pr"`
+	MergedAt time.Time `json:"merged_at"`
+	Hits     int       `json:"hits"`
+	LastHit  time.Time `json:"last_hit"`
+}
+
 // StatsLearnTask is one learn task: the red cause that queued it, the count before and the reds of the cause after its
 // merge (SCENARIOS LR-9).
 type StatsLearnTask struct {

@@ -247,6 +247,23 @@ func TestStatus(t *testing.T) {
 		}
 	})
 
+	t.Run("AW-61_a_run_over_its_measured_token_budget_shows_its_level", func(t *testing.T) {
+		st, _, url := startDaemon(t)
+		fillStatus(t, st)
+		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTokenOverBudget, Project: projAlpha, TaskID: "a1",
+				RunID: "r1", Attrs: model.Attrs{model.AttrBudgetLevel: "6x", model.AttrBudgetMedian: "100",
+					model.AttrBudgetTokens: "700"}})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		_, lines, _ := statusRun(t, url, projAlpha)
+		if len(lines) != 1 || !strings.Contains(lines[0], "token budget 6x (a1)") {
+			t.Errorf("status alpha = %q, want one line with token budget 6x (a1)", lines)
+		}
+	})
+
 	t.Run("ST-1_lock_after_its_lease_ran_out_is_stale", func(t *testing.T) {
 		st, clk, url := startDaemon(t)
 		fillStatus(t, st)

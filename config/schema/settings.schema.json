@@ -111,6 +111,7 @@
           "properties": {
             "window": {"description": "how far back the red gate verdicts are counted", "$ref": "#/$defs/duration", "default": "168h"},
             "max": {"description": "the most causes the checklist names; 0 turns it off", "type": "integer", "minimum": 0, "maximum": 8, "default": 5},
+            "memory_chars": {"description": "the most characters of the project's lessons memory, the lessons workers write into their PRs after a fix round; past it the entry with the fewest hits, then the oldest, is evicted; 0 turns the memory off (RC-11)", "type": "integer", "minimum": 0, "maximum": 16000, "default": 1500},
             "lines": {
               "description": "the project's own one-line rule per cause, in place of the shipped one (RC-3)",
               "type": "object",

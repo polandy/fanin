@@ -50,8 +50,8 @@ func Excerpt(text string) (string, bool) {
 	return s, true
 }
 
-// Evidence renders one line per red verdict, "- task <id>, PR #<n>: <excerpt>", and counts the excerpts dropped.
-func Evidence(rows []model.RedEvidence) (lines []string, dropped int) {
+// VerdictLines renders one line per red verdict, "- task <id>, PR #<n>: <excerpt>", and counts the excerpts dropped.
+func VerdictLines(rows []model.RedEvidence) (lines []string, dropped int) {
 	for _, r := range rows {
 		ex, ok := Excerpt(r.Text)
 		if !ok {
@@ -83,7 +83,7 @@ type Vars struct {
 
 // Text renders the learn task text of v and how many evidence excerpts it dropped (SCENARIOS LR-3, LR-4).
 func Text(v Vars) (string, int) {
-	lines, dropped := Evidence(v.Evidence)
+	lines, dropped := VerdictLines(v.Evidence)
 	ev := strings.Join(lines, "\n")
 	if ev == "" {
 		ev = "- none readable"
@@ -145,7 +145,7 @@ func Decide(rows []model.LearnRow, now time.Time, window time.Duration) (State, 
 
 var (
 	learnedHeadingRe = regexp.MustCompile(`(?im)^#{2}\s+Learned\s*$`)
-	headingRe        = regexp.MustCompile(`(?m)^#{1,6}\s`)
+	sectionHeadingRe = regexp.MustCompile(`(?m)^#{1,6}\s`)
 	effectRe         = regexp.MustCompile(`(?im)^\s*(?:[-*]\s*)?Expected effect:\s*(.+)$`)
 )
 
@@ -159,7 +159,7 @@ func Missing(body string, cause model.RedCause) []string {
 		out = append(out, "a \"## Learned\" section")
 	} else {
 		section := body[loc[1]:]
-		if next := headingRe.FindStringIndex(section); next != nil {
+		if next := sectionHeadingRe.FindStringIndex(section); next != nil {
 			section = section[:next[0]]
 		}
 		m := effectRe.FindStringSubmatch(section)

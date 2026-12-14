@@ -137,6 +137,8 @@ type Budget struct {
 	OutputTokens int64  `json:"output_tokens"`
 	TotalTokens  int64  `json:"total_tokens"`
 	Effort       string `json:"effort,omitempty"`
+	OverBudget   string `json:"over_budget,omitempty"`
+	TokenMedian  int64  `json:"token_median,omitempty"`
 }
 
 // Result is the last report of a run.

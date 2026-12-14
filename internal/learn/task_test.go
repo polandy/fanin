@@ -107,9 +107,9 @@ func TestLR4Evidence(t *testing.T) {
 		}
 	})
 	t.Run("LR-4_an_empty_text_reads_no_text", func(t *testing.T) {
-		lines, dropped := Evidence([]model.RedEvidence{{TaskID: "a1", PR: 2}})
+		lines, dropped := VerdictLines([]model.RedEvidence{{TaskID: "a1", PR: 2}})
 		if dropped != 0 || len(lines) != 1 || lines[0] != "- task a1, PR #2: no text" {
-			t.Errorf("Evidence = %q, %d", lines, dropped)
+			t.Errorf("VerdictLines = %q, %d", lines, dropped)
 		}
 	})
 	t.Run("LR-4_no_readable_evidence", func(t *testing.T) {

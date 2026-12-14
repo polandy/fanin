@@ -42,6 +42,7 @@ func (s *Scheduler) afterMerge(ctx context.Context, j mergeJob, fixFor, head str
 		return mergeEnd{err: fmt.Errorf("record the merge of %s: %w", j.run.TaskID, err), retry: retryRecord, head: head}
 	}
 	s.observeMerge(ctx, j.p.Name, j.run)
+	s.learnFrom(ctx, j)
 	var lift string
 	if fixFor != "" {
 		if lift, err = s.ciFixed(ctx, j, fixFor); err != nil {

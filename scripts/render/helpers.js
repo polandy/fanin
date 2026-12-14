@@ -164,6 +164,7 @@ const emptyStats = (route, params) => ({
   health: () => statsHealth(),
   markers: () => ({ markers: [] }),
   learn: () => ({ tasks: [] }),
+  lessons: () => ({ project: params.project || '', projects: [] }),
 }[route] || (() => statsSummary(params.range || '7d', {}, params.project || '')))();
 
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');

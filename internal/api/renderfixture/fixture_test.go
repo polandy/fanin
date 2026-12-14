@@ -567,28 +567,26 @@ func TestUIR20_FixtureServesStatsMarkers(t *testing.T) {
 	}
 }
 
-// see SCENARIOS LR-9: the fixture serves its learn tasks, narrowed to the asked project.
-func TestLR9_FixtureServesLearnTasks(t *testing.T) {
+// see SCENARIOS RC-14: the fixture serves its lessons memory, narrowed to a project, and refuses a removal.
+func TestRC14_FixtureServesLessons(t *testing.T) {
 	fx := loadTestFixture(t)
-	fx.Learn = []model.LearnRow{
-		{LearnTask: model.LearnTask{TaskID: "a-1", Project: "alpha", Cause: model.RedLint, Count: 5}},
-		{LearnTask: model.LearnTask{TaskID: "b-1", Project: "beta", Cause: model.RedTest, Count: 6}},
-	}
+	fx.Lessons = []model.LearnEntry{{ID: 1, Project: "p", Cause: model.RedLint, Rule: "Wrap errors.", Hits: 2},
+		{ID: 2, Project: "q", Cause: model.RedTest, Rule: "Run all.", Hits: 1}}
 	h, err := fx.Handler(Token)
 	if err != nil {
 		t.Fatalf("Handler: %v", err)
 	}
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	var all, alpha wire.StatsLearn
-	if code := get(t, srv, "/api/v1/stats/learn", &all); code != http.StatusOK {
-		t.Fatalf("learn status = %d, want 200", code)
+	var all, one wire.StatsLessons
+	if code := get(t, srv, "/api/v1/stats/lessons", &all); code != http.StatusOK || len(all.Projects) != 2 {
+		t.Fatalf("lessons = %d, %+v; want 200 with two projects", code, all)
 	}
-	if code := get(t, srv, "/api/v1/stats/learn?project=alpha", &alpha); code != http.StatusOK {
-		t.Fatalf("learn alpha status = %d, want 200", code)
+	if code := get(t, srv, "/api/v1/stats/lessons?project=q", &one); code != http.StatusOK || len(one.Projects) != 1 {
+		t.Errorf("lessons of q = %d, %+v; want q only", code, one)
 	}
-	if len(all.Tasks) != 2 || len(alpha.Tasks) != 1 || alpha.Tasks[0].Task != "a-1" {
-		t.Errorf("learn all/alpha = %+v / %+v, want both / only a-1", all.Tasks, alpha.Tasks)
+	if err := (lessonsReader{fx}).DeleteLearnEntry(context.Background(), "p", 1); err == nil {
+		t.Error("DeleteLearnEntry on the fixture = nil error, want a refusal")
 	}
 }
 
@@ -664,5 +662,30 @@ func TestUIR30_FixtureServesQueue(t *testing.T) {
 	}
 	if ready == 0 || waiting == 0 {
 		t.Errorf("the fixture queue has %d ready and %d waiting entries, want both", ready, waiting)
+	}
+}
+
+// see SCENARIOS LR-9: the fixture serves its learn tasks, narrowed to the asked project.
+func TestLR9_FixtureServesLearnTasks(t *testing.T) {
+	fx := loadTestFixture(t)
+	fx.Learn = []model.LearnRow{
+		{LearnTask: model.LearnTask{TaskID: "a-1", Project: "alpha", Cause: model.RedLint, Count: 5}},
+		{LearnTask: model.LearnTask{TaskID: "b-1", Project: "beta", Cause: model.RedTest, Count: 6}},
+	}
+	h, err := fx.Handler(Token)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	var all, alpha wire.StatsLearn
+	if code := get(t, srv, "/api/v1/stats/learn", &all); code != http.StatusOK {
+		t.Fatalf("learn status = %d, want 200", code)
+	}
+	if code := get(t, srv, "/api/v1/stats/learn?project=alpha", &alpha); code != http.StatusOK {
+		t.Fatalf("learn alpha status = %d, want 200", code)
+	}
+	if len(all.Tasks) != 2 || len(alpha.Tasks) != 1 || alpha.Tasks[0].Task != "a-1" {
+		t.Errorf("learn all/alpha = %+v / %+v, want both / only a-1", all.Tasks, alpha.Tasks)
 	}
 }

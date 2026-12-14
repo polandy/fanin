@@ -67,6 +67,10 @@ const drillCache = new Map();
 const compareCache = new Map();
 // learnCache holds the learn task reads by project (SCENARIOS LR-9).
 const learnCache = new Map();
+const lessonsCache = new Map();
+// LESSON_FIELDS are the fields of a lessons-memory entry the card shows under its rule, in order.
+const LESSON_FIELDS = ['why', 'trigger', 'bad', 'good', 'check'];
+const LESSON_OUTCOMES = ['added', 'strengthened', 'malformed', 'rejected', 'evicted'];
 // compareChoice is the marker and window the compare card shows; no marker means the newest.
 const compareChoice = { marker: null, window: '7d' };
 const COMPARE_WINDOWS = ['1h', '12h', '24h', '2d', '7d', '30d'];
@@ -153,6 +157,7 @@ function statsRetry() {
   statsCache.clear();
   drillCache.clear();
   learnCache.clear();
+  lessonsCache.clear();
   render();
 }
 
@@ -463,6 +468,28 @@ function learnCard(f) {
   return statsCard('stats-learn', title, hint, learnTable(tasks));
 }
 
+const lessonEntry = (e) => el('li', { class: 'stats-lesson', 'data-id': String(e.id), 'data-cause': e.cause },
+  el('p', {}, el('span', { class: 'stats-pill' }, e.cause), ' ', e.rule,
+    el('small', { class: 'muted' }, ' · ' + counted(e.hits, ['hit', 'hits']) + ' · PR #' + e.pr + ' · ' + e.task_id + ' · id ' + e.id)),
+  LESSON_FIELDS.some((k) => e[k]) ? el('dl', { class: 'stats-lesson-fields' }, LESSON_FIELDS.filter((k) => e[k]).map((k) =>
+    el('div', { 'data-field': k }, el('dt', {}, k), el('dd', {}, k === 'bad' || k === 'good' ? el('pre', {}, e[k]) : e[k])))) : null);
+
+// lessonsCard lists the lessons memory per project (SCENARIOS RC-14); it reads on its own, so a failure stays in the card.
+function lessonsCard(f) {
+  const title = 'Lessons memory';
+  const hint = 'What workers wrote down after a fix round; every new worker and fix nudge reads it. Remove an entry with fanin lessons rm <project> <id>.';
+  const c = cachedRead(lessonsCache, f.project, () => statsRead('lessons', f.project ? { project: f.project } : {}));
+  if (c.error) return statsCard('stats-lessons', title, hint, el('p', { class: 'muted stats-none', role: 'alert' }, c.error));
+  if (!c.data) return statsCard('stats-lessons', title, hint, el('p', { class: 'muted stats-none' }, 'Loading the lessons…'));
+  const projects = c.data.projects || [];
+  if (!projects.length) return statsCard('stats-lessons', title, hint, el('p', { class: 'muted stats-none' }, 'No lesson stored yet.'));
+  return statsCard('stats-lessons', title, hint, projects.map((p) => el('div', { class: 'stats-lessons-project', 'data-project': p.project },
+    subhead(p.project + ' · ' + p.chars + ' chars'),
+    el('p', { class: 'stats-hint muted' }, LESSON_OUTCOMES.map((o) => o + ' ' + ((p.counts || {})[o] || 0)).join(' · ')),
+    (p.entries || []).length ? el('ul', { class: 'stats-lesson-list' }, p.entries.map(lessonEntry))
+      : el('p', { class: 'muted stats-none' }, 'No entry kept.'))));
+}
+
 // statsEmpty is true when nothing finished in the range: no measure but the slot hours has a sample.
 const statsEmpty = (s) => (s.metrics || []).every((m) => STATS_IGNORED_FOR_EMPTY.includes(m.metric) || !m.samples);
 
@@ -510,6 +537,7 @@ function body(c, f) {
     moreCards(c.data, f),
     compareCard(f),
     learnCard(f),
+    lessonsCard(f),
   ];
 }
 
