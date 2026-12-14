@@ -65,7 +65,6 @@ func TestLR1LearnRows(t *testing.T) {
 	}
 
 	clk.Advance(time.Hour)
-	merged := clk.Now()
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.MarkLearnMerged(ctx, "l1", "abc123") })
 	clk.Advance(time.Hour)
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.MarkLearnMerged(ctx, "l1", "later") })
@@ -142,5 +141,48 @@ func TestLR1LearnClosedStore(t *testing.T) {
 	}
 	if _, err := s.RedEvidence(ctx, project, model.RedLint, clk.Now(), clk.Now(), 1); err == nil {
 		t.Error("RedEvidence on a closed store = nil error")
+	}
+}
+
+// TestLR10InterventionCause: an owner_intervened kind is a learn cause; its row counts the interventions after the
+// merge and an unknown kind is refused (SCENARIOS LR-10).
+func TestLR10InterventionCause(t *testing.T) {
+	s, clk := newStore(t)
+	ctx := context.Background()
+	createTasks(t, s, "l1", "l2")
+	cause := model.RedCause(model.InterventionHoldAdd)
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		return tx.CreateLearn(ctx, model.LearnTask{TaskID: "l1", Project: project, Cause: cause, Count: 3,
+			Threshold: 3, Window: time.Hour})
+	})
+	err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
+		return tx.CreateLearn(ctx, model.LearnTask{TaskID: "l2", Project: project, Cause: "bogus"})
+	})
+	if !errors.Is(err, ErrInvalid) {
+		t.Errorf("CreateLearn(bogus) = %v, want ErrInvalid", err)
+	}
+	intervene := func(kind string) {
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventOwnerIntervened, Project: project, TaskID: "l1",
+				Attrs: model.Attrs{model.AttrKind: kind}})
+			return err
+		})
+	}
+	from := clk.Now().Add(-time.Minute)
+	intervene(model.InterventionHoldAdd)
+	intervene(model.InterventionTaskResume)
+	got, err := s.Interventions(ctx, project, from, clk.Now().Add(time.Minute))
+	if err != nil || len(got) != 2 || got[0].Kind != model.InterventionHoldAdd || got[0].TaskID != "l1" {
+		t.Fatalf("Interventions = %+v, %v; want both, oldest first", got, err)
+	}
+	if other, err := s.Interventions(ctx, "beta", from, clk.Now().Add(time.Minute)); err != nil || len(other) != 0 {
+		t.Errorf("Interventions(beta) = %v, %v; want none", other, err)
+	}
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.MarkLearnMerged(ctx, "l1", "abc123") })
+	clk.Advance(time.Minute)
+	intervene(model.InterventionHoldAdd)
+	rows, err := s.LearnRows(ctx, project, clk.Now())
+	if err != nil || len(rows) == 0 || rows[len(rows)-1].After == nil || *rows[len(rows)-1].After != 1 {
+		t.Errorf("LearnRows = %+v, %v; want one intervention after the merge", rows, err)
 	}
 }
