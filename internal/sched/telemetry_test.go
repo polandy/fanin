@@ -15,6 +15,9 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+// tableTelemetryBeat is the table the beat rows live in.
+const tableTelemetryBeat = "telemetry_beat"
+
 // telemetryRun is the first run of task a1.
 const telemetryRun = model.RunID("a1-run-1")
 
@@ -47,13 +50,15 @@ func (h *harness) usage(id model.TaskID) []model.TelemetryUsage {
 
 func (h *harness) telemetryKinds(id model.TaskID) []model.TelemetryKind {
 	h.t.Helper()
-	rows, err := h.st.TaskTelemetry(h.t.Context(), id)
+	rows, err := h.st.TaskBeats(h.t.Context(), id)
 	if err != nil {
 		h.t.Fatal(err)
 	}
 	var out []model.TelemetryKind
 	for _, r := range rows {
-		out = append(out, r.Kind)
+		for range r.Beats {
+			out = append(out, r.Kind)
+		}
 	}
 	return out
 }
@@ -206,7 +211,7 @@ func TestTelemetryRetention(t *testing.T) {
 		h.start()
 		run := model.Run{ID: telemetryRun, TaskID: "a1"}
 		h.telemetry(run, model.TelemetryHookProgress)
-		h.fault("telemetry", "DELETE")
+		h.fault(tableTelemetryBeat, "DELETE")
 		h.advance(retention + time.Hour)
 		h.until(h.logged(telemetryRetentionFailed))
 		if got := len(h.telemetryKinds("a1")); got != 1 {
@@ -218,12 +223,35 @@ func TestTelemetryRetention(t *testing.T) {
 		if strings.Contains(h.logs.String(), stepFailed) {
 			t.Errorf("logs carry %q: a failed retention pass is no step failure", stepFailed)
 		}
-		h.clearFault("telemetry", "DELETE")
+		h.clearFault(tableTelemetryBeat, "DELETE")
 		h.advance(RetentionRetry)
 		h.until(func() bool { return len(h.telemetryKinds("a1")) == 0 })
 		if got := len(h.telemetryDaily()); got != 1 {
 			t.Errorf("daily sums after the retry = %d, want 1", got)
 		}
+	})
+}
+
+func TestCIRetentionPass(t *testing.T) {
+	t.Run("CI-5_a_failing_CI_prune_is_logged_retried_and_fails_no_step", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		h.until(h.logged(telemetryPruned))
+		h.sql(`INSERT INTO ci_checks (name) VALUES ('ci')`)
+		h.sql(`INSERT INTO ci_daily (day, project, check_id, conclusion, reason, runs, flakes, duration_sum_ns)
+			VALUES (0, 'alpha', 1, 1, 1, 1, 0, 0)`)
+		h.fault("ci_daily", "DELETE")
+		h.advance(RetentionEvery + time.Hour)
+		h.until(h.logged(ciRetentionFailed))
+		if strings.Contains(h.logs.String(), stepFailed) {
+			t.Errorf("logs carry %q: a failed retention pass is no step failure", stepFailed)
+		}
+		h.clearFault("ci_daily", "DELETE")
+		h.advance(RetentionRetry)
+		h.until(func() bool {
+			days, err := h.st.CIDaily(t.Context(), "alpha")
+			return err == nil && len(days) == 0
+		})
 	})
 }
 

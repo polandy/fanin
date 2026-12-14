@@ -343,6 +343,10 @@ expect fail "claude-shared check rejects a source that differs from upstream" en
 expect pass "claude-shared check accepts a source equal to upstream" env CLAUDE_SHARED_UPSTREAM=$cs/source scripts/claude-shared.sh check $cs/source $cs/overlay $cs/good
 expect pass "claude-shared check passes on the repo tree" scripts/claude-shared.sh check shared/claude .claude/overlay .claude
 
+# cmd/fanin outgrew the single-package shuffle timeout under load (fanin-982): it runs sharded, like internal/owner
+expect pass "shuffle shards cmd/fanin" bash -c 'make -pn test-shuffle-rest 2>/dev/null | grep -E "^SHARDED_PKGS " | grep -q "\./cmd/fanin"'
+expect pass "ci-test-shuffle-rest runs the cmd/fanin shards" bash -c 'make -n ci-test-shuffle-rest 2>/dev/null | grep -q "for pkg in ./cmd/fanin"'
+
 # test-shards
 sh=./scripts/testdata/shards
 expect pass "test-shards check accepts a package split in two" scripts/test-shards.sh check $sh 2
@@ -416,5 +420,35 @@ else
   echo "FAIL start-ready: a listening server was not reported ready" >&2; failures=$((failures + 1))
 fi
 expect error "start-ready: errors on a missing command" "$sr" 50 "listening on" "$tmp/none.log"
+
+# ci-ui image cache (UI-R37): the image reference has one source, a cache hit loads the tarball, a miss pulls once and saves it
+cu=scripts/ci-ui.sh
+if [[ "$("$cu" image)" == mcr.microsoft.com/playwright:v* ]]; then echo "ok   UI-R37 ci-ui image prints the pinned reference"
+else echo "FAIL UI-R37 ci-ui image prints the pinned reference" >&2; failures=$((failures + 1)); fi
+mkdir -p "$tmp/fakedocker"
+# shellcheck disable=SC2016 # the fake docker script expands its own variables
+printf '#!/bin/sh\necho "$@" >> "$FAKE_DOCKER_LOG"\n[ "$1" = save ] && echo img > "$3"\n[ "$1" = image ] && [ -n "$FAKE_INSPECT_FAIL" ] && exit 1\nexit 0\n' > "$tmp/fakedocker/docker"
+chmod +x "$tmp/fakedocker/docker"
+export FAKE_DOCKER_LOG="$tmp/docker.log"
+: > "$FAKE_DOCKER_LOG"
+rm -f "$tmp/img.tar"
+PATH="$tmp/fakedocker:$PATH" "$cu" load "$tmp/img.tar" > /dev/null
+if [ "$(cat "$FAKE_DOCKER_LOG")" = "pull $("$cu" image)
+save -o $tmp/img.tar $("$cu" image)" ]; then echo "ok   UI-R37 ci-ui load on a cache miss pulls once and saves the tarball"
+else echo "FAIL UI-R37 cache miss: $(cat "$FAKE_DOCKER_LOG")" >&2; failures=$((failures + 1)); fi
+: > "$FAKE_DOCKER_LOG"
+PATH="$tmp/fakedocker:$PATH" "$cu" load "$tmp/img.tar" > /dev/null
+if [ "$(cat "$FAKE_DOCKER_LOG")" = "load -i $tmp/img.tar
+image inspect $("$cu" image)" ]; then echo "ok   UI-R37 ci-ui load on a cache hit loads the tarball and pulls nothing"
+else echo "FAIL UI-R37 cache hit: $(cat "$FAKE_DOCKER_LOG")" >&2; failures=$((failures + 1)); fi
+
+# a tarball of an older image (a restore-key hit) loads, lacks the pinned image, so it is pulled once and saved over it
+: > "$FAKE_DOCKER_LOG"
+FAKE_INSPECT_FAIL=1 PATH="$tmp/fakedocker:$PATH" "$cu" load "$tmp/img.tar" > /dev/null
+if [ "$(cat "$FAKE_DOCKER_LOG")" = "load -i $tmp/img.tar
+image inspect $("$cu" image)
+pull $("$cu" image)
+save -o $tmp/img.tar $("$cu" image)" ]; then echo "ok   UI-R37 ci-ui load of a stale tarball pulls the pinned image once and saves it"
+else echo "FAIL UI-R37 stale tarball: $(cat "$FAKE_DOCKER_LOG")" >&2; failures=$((failures + 1)); fi
 
 [ "$failures" -eq 0 ]

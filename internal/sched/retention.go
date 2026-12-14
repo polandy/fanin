@@ -16,6 +16,7 @@ const RetentionRetry = time.Hour
 const (
 	telemetryPruned          = "sched: telemetry pruned"
 	telemetryRetentionFailed = "sched: telemetry retention failed"
+	ciRetentionFailed        = "sched: CI retention failed"
 	storageMaintained        = "sched: storage maintained"
 	walCheckpointBusy        = "sched: wal checkpoint busy, retrying"
 	storageMaintenanceFailed = "sched: storage maintenance failed"
@@ -42,6 +43,13 @@ func (s *Scheduler) pruneTelemetry(ctx context.Context) {
 		return
 	}
 	s.d.Log.InfoContext(ctx, telemetryPruned, "before", before, "rows", n)
+	if err := s.d.Store.PruneCI(ctx); err != nil {
+		if ctx.Err() == nil {
+			s.d.Log.ErrorContext(ctx, ciRetentionFailed, "err", err)
+		}
+		s.retentionAt = now.Add(RetentionRetry)
+		return
+	}
 	s.retentionAt = now.Add(RetentionEvery)
 	s.maintainStorage(ctx, now)
 }

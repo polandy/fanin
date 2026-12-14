@@ -7,8 +7,9 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Then: a holder task that is `done`, `canceled` or `failed` has its worktree released when it is clean and origin has its
   `HEAD`: the tree is removed, the local branch deleted, and the spawn goes on. A dirty tree (`ErrDirty`), unpushed
   commits (`ErrUnpushed`), a git failure or an unreadable store fails the spawn before the start, naming the tree
-  and the fix. A holder that is live (its error names the task and its state), and a tree no task has, are never released;
-  the spawn fails on `ErrInUse` unless SP-35 adopts a clean tree no task has.
+  and the fix. A holder that is live, and a tree no task has, are never released: a `running`, `needs_owner` or
+  `paused` task whose branch is the adopted one keeps the task queued (SP-37); any other live holder (its error names
+  the task and its state) fails the spawn on `ErrInUse`, and so does a tree no task has unless SP-35 adopts a clean one.
 - Source: fanin task 138 (a follow-up of a finished task's PR failed with `branch is checked out in` the old worktree).
   Test: `internal/worktree/worktree_test.go`, `internal/sched/worktree_test.go`. Mark: CHANGES.
 
@@ -118,7 +119,7 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Then: the worker's last words are logged (input box and footer dropped) and the full tail goes to
   `state/<agent>.tail`. The unpushed scan covers only this lane's branches.
 - Source: `loop.sh last_said, unpushed_work`. Test: `internal/runtime/herdr/observe_test.go`, `internal/sched/budget_test.go`, `internal/sched/unpushed_test.go`. Mark: CHANGES (C-STORE, C-SLOTS).
-  The tail is stored per run; the scan is per run branch.
+  The tail is kept per run in `tail.txt` of its run directory (SQ-41); the scan is per run branch.
 
 **AW-13**
 - Given: any nudge that herdr cannot deliver.
@@ -196,7 +197,8 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 **AW-22**
 - Given: the worker ends its turn (Stop hook) or its session (SessionEnd hook).
 - Then: a stop before the run has a result is refused once: the hook prints Claude Code's `block` decision with a
-  reason that names `fanin_report`, and fanind records `progress` `hook: stop refused, no result`. The stop that
+  reason that names `fanin_report`, and fanind records the note `hook: stop refused, no result` in the run's
+  progress record with a `hook_progress` beat (OB-15). The stop that
   follows (`stop_hook_active`) is let through as `worker_stopped` `stop: no result`, so the session never loops; a
   stop with a result is `stop: reported`. A session end is `worker_stopped` `session end: <reason>`. A hook that
   cannot reach fanind or read its input exits 1, never 2, so it blocks nothing; a wrong token or older run records

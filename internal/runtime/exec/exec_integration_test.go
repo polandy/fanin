@@ -128,3 +128,12 @@ func TestRunMissingProgramIsErrProgramMissing(t *testing.T) {
 		t.Fatalf("err = %v, want ErrProgramMissing", err)
 	}
 }
+
+func TestRunMissingDirNamesTheDirectory(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "gone")
+	_, err := exec.Runner{}.Run(context.Background(), runtime.Cmd{
+		Timeout: time.Minute, Argv: []string{"sh", "-c", "true"}, Dir: missing})
+	if !errors.Is(err, runtime.ErrDirMissing) || !strings.Contains(err.Error(), missing) {
+		t.Fatalf("Run = %v, want ErrDirMissing naming %s", err, missing)
+	}
+}

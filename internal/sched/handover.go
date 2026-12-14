@@ -214,7 +214,7 @@ func (s *Scheduler) handover(ctx context.Context, run model.Run, reason string) 
 		return prompt.Handover{}, fmt.Errorf("sched: read the facts of %s: %w", run.ID, err)
 	}
 	h := prompt.Handover{FromRun: run.Number, Reason: reason, Branch: run.Branch, State: rf.Progress,
-		Tail: lastLines(run.Tail, HandoverTailLines)}
+		Tail: lastLines(s.readTail(ctx, run), HandoverTailLines)}
 	if f.FailedOutcome != "" {
 		h.FailedStep = fmt.Sprintf(failedStep, f.FailedStep, f.FailedOutcome)
 	}

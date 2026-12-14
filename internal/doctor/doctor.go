@@ -18,6 +18,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/forge/github"
 	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/runtail"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/herdr"
 	"github.com/polandy/fanin/internal/store"
@@ -41,10 +42,12 @@ const (
 	CheckStore  = "store"
 	// CheckStoreEvents names the database size and the events of the last hour per type (OB-26).
 	CheckStoreEvents = "store-events"
-	CheckHerdr       = "herdr"
-	CheckForgeAuth   = "forge-auth"
-	CheckProtection  = "branch-protection"
-	CheckSystemd     = "systemd"
+	// CheckStoreBackups lists the pre-migration backup files and their total size (SQ-11).
+	CheckStoreBackups = "store-backups"
+	CheckHerdr        = "herdr"
+	CheckForgeAuth    = "forge-auth"
+	CheckProtection   = "branch-protection"
+	CheckSystemd      = "systemd"
 	// CheckModels checks the picker, worker and reviewer model of a project against their runtimes (RL-2).
 	CheckModels = "models"
 	// CheckReviewImage checks that the reviewer of a project with a render check takes images (RL-3).
@@ -199,7 +202,7 @@ func (d *doctor) store() {
 		d.add(CheckStore, "", fmt.Errorf("no store file at %s: %w; start fanind once or fix store in fanin.yaml", path, err))
 		return
 	}
-	st, err := store.Open(context.Background(), path, clock.Real{})
+	st, err := store.Open(context.Background(), path, clock.Real{}, store.WithTailKeeper(runtail.Keeper(runtail.RunsDir(path))))
 	if err != nil {
 		d.add(CheckStore, "", fmt.Errorf("open %s: %w", path, err))
 		return
@@ -210,7 +213,7 @@ func (d *doctor) store() {
 		return
 	}
 	d.add(CheckStore, "", nil, path)
-	d.res = append(d.res, events)
+	d.res = append(d.res, events, d.storeBackups(path))
 }
 
 func (d *doctor) herdr(ctx context.Context) {

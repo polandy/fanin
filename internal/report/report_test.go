@@ -33,6 +33,8 @@ type env struct {
 	clk *clock.Manual
 	svc *Service
 	log *bytes.Buffer
+	// path is the store's file, for a test that changes its schema.
+	path string
 }
 
 // newEnv stores task t1 with the rolled-over run r1 and the working run r2.
@@ -46,7 +48,8 @@ func newEnvTask(t *testing.T, task model.Task) *env {
 	t.Helper()
 	ctx := context.Background()
 	clk := clock.NewManual(t0)
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fanin.db"), clk)
+	path := filepath.Join(t.TempDir(), "fanin.db")
+	st, err := store.Open(ctx, path, clk)
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
@@ -70,7 +73,7 @@ func newEnvTask(t *testing.T, task model.Task) *env {
 		t.Fatalf("seed: %v", err)
 	}
 	var buf bytes.Buffer
-	return &env{st: st, clk: clk, svc: New(st, clk, slog.New(slog.NewTextHandler(&buf, nil))), log: &buf}
+	return &env{st: st, clk: clk, svc: New(st, clk, slog.New(slog.NewTextHandler(&buf, nil))), log: &buf, path: path}
 }
 
 func (e *env) events(t *testing.T, typ model.EventType) []model.Event {
@@ -406,33 +409,33 @@ func TestProgress(t *testing.T) {
 	if err := e.svc.Progress(ctx, "r2", oldToken, "old"); !errors.Is(err, ErrToken) {
 		t.Fatalf("Progress with r1's token = %v, want ErrToken", err)
 	}
-	evs := e.events(t, model.EventProgress)
-	if len(evs) != 1 {
-		t.Fatalf("progress events = %v, want 1; a bare heartbeat is telemetry (OB-15)", evs)
+	if evs := e.events(t, model.EventProgress); len(evs) != 0 {
+		t.Fatalf("progress events = %v, want none; a note is the run's record (OB-15)", evs)
 	}
-	if d := evs[0].Detail; len([]rune(d)) != model.FieldCap || !strings.HasPrefix(d, "running tests y") {
-		t.Errorf("detail = %q, want one line of %d", d, model.FieldCap)
+	p, ok, err := e.st.RunProgress(ctx, "r2")
+	if err != nil || !ok || p.Notes != 1 {
+		t.Fatalf("RunProgress = %+v, %t, %v; want one note", p, ok, err)
 	}
-	rows, err := e.st.TaskTelemetry(ctx, "t1")
-	if err != nil || len(rows) != 1 || rows[0].Kind != model.TelemetryHeartbeat || rows[0].RunID != "r2" {
+	if d := p.Note; len([]rune(d)) != model.FieldCap || !strings.HasPrefix(d, "running tests y") {
+		t.Errorf("note = %q, want one line of %d", d, model.FieldCap)
+	}
+	rows, err := e.st.TaskBeats(ctx, "t1")
+	if err != nil || len(rows) != 1 || rows[0].Beats != 1 || rows[0].Kind != model.TelemetryHeartbeat || rows[0].RunID != "r2" {
 		t.Errorf("telemetry = %+v, %v; want one heartbeat of r2", rows, err)
 	}
 }
 
-// TestProgressAttrs: a progress note with attrs is stored with them (SCENARIOS EA-13).
+// TestProgressAttrs: a verify note's attrs fold into the run's record (SCENARIOS EA-13).
 func TestProgressAttrs(t *testing.T) {
-	t.Run("EA-13_progress_stores_the_verify_attrs_on_the_event", func(t *testing.T) {
+	t.Run("EA-13_progress_folds_the_verify_attrs_into_the_record", func(t *testing.T) {
 		e := newEnv(t)
-		attrs := model.Attrs{model.AttrVerifyStep: "lint"}
-		if err := e.svc.ProgressAttrs(context.Background(), "r2", curToken, "verify: lint", attrs); err != nil {
+		attrs := model.Attrs{model.AttrVerifyStep: stepLint}
+		if err := e.svc.ProgressAttrs(context.Background(), "r2", curToken, "reworded", attrs); err != nil {
 			t.Fatalf("ProgressAttrs: %v", err)
 		}
-		evs := e.events(t, model.EventProgress)
-		if len(evs) != 1 {
-			t.Fatalf("progress events = %v, want 1", evs)
-		}
-		if diff := cmp.Diff(attrs, evs[0].Attrs); diff != "" {
-			t.Errorf("attrs (-want +got):\n%s", diff)
+		p, ok, err := e.st.RunProgress(context.Background(), "r2")
+		if err != nil || !ok || p.VerifyStep != stepLint {
+			t.Errorf("RunProgress = %+v, %t, %v; want the step from the attrs", p, ok, err)
 		}
 	})
 }

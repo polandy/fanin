@@ -5,10 +5,17 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
+)
+
+// The telemetry tables.
+const (
+	tableTelemetry     = "telemetry"
+	tableTelemetryBeat = "telemetry_beat"
 )
 
 // Quiet runs fn in one transaction like Transition but signals no change, so the commit wakes neither the
@@ -32,6 +39,9 @@ func (t *Tx) AddTelemetry(ctx context.Context, row model.Telemetry) error {
 	if row.At.IsZero() {
 		row.At = t.now
 	}
+	if slices.Contains(model.LivenessKinds, row.Kind) {
+		return t.addBeat(ctx, row)
+	}
 	attrs := []byte("{}")
 	if row.Usage != nil {
 		var err error
@@ -48,7 +58,46 @@ func (t *Tx) AddTelemetry(ctx context.Context, row model.Telemetry) error {
 	return nil
 }
 
-// TaskTelemetry returns the telemetry rows of task in write order.
+// addBeat counts a liveness beat into its run's row of the beat's UTC day (SCENARIOS SQ-17).
+func (t *Tx) addBeat(ctx context.Context, row model.Telemetry) error {
+	_, err := t.tx.ExecContext(ctx, `INSERT INTO telemetry_beat (run_id, kind, day, project, task_id, last_at, beats)
+		VALUES (?, ?, ?, ?, ?, ?, 1)
+		ON CONFLICT (run_id, kind, day) DO UPDATE SET last_at = MAX(last_at, excluded.last_at), beats = beats + 1`,
+		string(row.RunID), string(row.Kind), row.At.UTC().Format(time.DateOnly), row.Project, string(row.TaskID),
+		toDB(row.At))
+	if err != nil {
+		return fmt.Errorf("store: count the %q beat of run %q: %w", row.Kind, row.RunID, err)
+	}
+	return nil
+}
+
+// TaskBeats returns the beat rows of task by run, kind and day.
+func (s *Store) TaskBeats(ctx context.Context, task model.TaskID) ([]model.Beat, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT run_id, kind, day, project, task_id, last_at, beats FROM telemetry_beat
+		WHERE task_id = ? ORDER BY run_id, kind, day`, string(task))
+	if err != nil {
+		return nil, fmt.Errorf("store: read the beats of task %q: %w", task, err)
+	}
+	return scanAll(rows, func(sc scanner) (model.Beat, error) {
+		var (
+			b         model.Beat
+			kind, run string
+			task      string
+			last      int64
+		)
+		if err := sc.Scan(&run, &kind, &b.Day, &b.Project, &task, &last, &b.Beats); err != nil {
+			return model.Beat{}, err
+		}
+		var err error
+		if b.Kind, err = model.ParseTelemetryKind(kind); err != nil {
+			return model.Beat{}, corrupt("telemetry_beat", run, err)
+		}
+		b.RunID, b.TaskID, b.LastAt = model.RunID(run), model.TaskID(task), fromDB(last)
+		return b, nil
+	})
+}
+
+// TaskTelemetry returns the token_usage telemetry rows of task in write order; liveness beats are TaskBeats.
 func (s *Store) TaskTelemetry(ctx context.Context, task model.TaskID) ([]model.Telemetry, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id, at, project, COALESCE(task_id, ''), COALESCE(run_id, ''), kind,
 		attrs FROM telemetry WHERE task_id = ? ORDER BY id`, string(task))
@@ -81,7 +130,7 @@ func scanTelemetry(sc scanner) (model.Telemetry, error) {
 	return r, nil
 }
 
-// LastSeen returns the newest telemetry row of run among kinds, model.LivenessKinds when none are named; ok is
+// LastSeen returns the newest liveness beat of run among kinds, model.LivenessKinds when none are named; ok is
 // false when run has none (SCENARIOS OB-16).
 func (s *Store) LastSeen(ctx context.Context, run model.RunID, kinds ...model.TelemetryKind) (at time.Time, ok bool,
 	err error) {
@@ -94,7 +143,7 @@ func (s *Store) LastSeen(ctx context.Context, run model.RunID, kinds ...model.Te
 	}
 	marks := strings.TrimSuffix(strings.Repeat("?, ", len(kinds)), ", ")
 	var n sql.NullInt64
-	err = s.db.QueryRowContext(ctx, `SELECT MAX(at) FROM telemetry WHERE run_id = ? AND kind IN (`+marks+`)`,
+	err = s.db.QueryRowContext(ctx, `SELECT MAX(last_at) FROM telemetry_beat WHERE run_id = ? AND kind IN (`+marks+`)`,
 		args...).Scan(&n)
 	if err != nil {
 		return time.Time{}, false, fmt.Errorf("store: read the last heartbeat of run %q: %w", run, err)
@@ -105,8 +154,12 @@ func (s *Store) LastSeen(ctx context.Context, run model.RunID, kinds ...model.Te
 	return fromDB(n.Int64), true, nil
 }
 
-// rollupSQL adds each telemetry row older than the bound to its day's sum: liveness rows per run, token_usage rows
-// per model.
+// rollupBeatSQL adds each beat row whose last beat is older than the bound to its day's sum.
+const rollupBeatSQL = `INSERT INTO telemetry_daily (day, kind, project, run_id, count)
+	SELECT day, kind, project, run_id, SUM(beats) FROM telemetry_beat WHERE last_at < ? GROUP BY 1, 2, 3, 4
+	ON CONFLICT (day, kind, project, run_id, model) DO UPDATE SET count = count + excluded.count`
+
+// rollupSQL adds each token_usage row older than the bound to its day's sum per model.
 const rollupSQL = `INSERT INTO telemetry_daily (day, kind, project, run_id, model, count, input_tokens,
 	cache_creation_tokens, cache_read_tokens, output_tokens, missing)
 	SELECT date(at / 1000000000, 'unixepoch'), kind, project,
@@ -122,20 +175,26 @@ const rollupSQL = `INSERT INTO telemetry_daily (day, kind, project, run_id, mode
 		cache_read_tokens = cache_read_tokens + excluded.cache_read_tokens,
 		output_tokens = output_tokens + excluded.output_tokens, missing = missing + excluded.missing`
 
-// PruneTelemetry rolls every telemetry row older than before into telemetry_daily and deletes it, in one
+// PruneTelemetry rolls every telemetry row and beat row older than before into telemetry_daily and deletes it, in one
 // transaction that signals no change, and returns how many rows went. Events are never touched (SCENARIOS SQ-18).
 func (s *Store) PruneTelemetry(ctx context.Context, before time.Time) (int64, error) {
 	var n int64
 	err := s.inTx(ctx, named("PruneTelemetry"), func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, rollupSQL, toDB(before)); err != nil {
-			return fmt.Errorf("store: roll telemetry before %s into daily sums: %w", before.Format(time.RFC3339), err)
+		for _, q := range []string{rollupSQL, rollupBeatSQL} {
+			if _, err := tx.ExecContext(ctx, q, toDB(before)); err != nil {
+				return fmt.Errorf("store: roll telemetry before %s into daily sums: %w", before.Format(time.RFC3339), err)
+			}
 		}
-		res, err := tx.ExecContext(ctx, `DELETE FROM telemetry WHERE at < ?`, toDB(before))
-		if err != nil {
-			return fmt.Errorf("store: delete telemetry before %s: %w", before.Format(time.RFC3339), err)
-		}
-		if n, err = res.RowsAffected(); err != nil {
-			return fmt.Errorf("store: count the deleted telemetry: %w", err)
+		for _, table := range []struct{ name, col string }{{tableTelemetry, "at"}, {tableTelemetryBeat, "last_at"}} {
+			res, err := tx.ExecContext(ctx, `DELETE FROM `+table.name+` WHERE `+table.col+` < ?`, toDB(before))
+			if err != nil {
+				return fmt.Errorf("store: delete %s before %s: %w", table.name, before.Format(time.RFC3339), err)
+			}
+			k, err := res.RowsAffected()
+			if err != nil {
+				return fmt.Errorf("store: count the deleted %s: %w", table.name, err)
+			}
+			n += k
 		}
 		return nil
 	})

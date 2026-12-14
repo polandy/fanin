@@ -307,3 +307,8 @@ func (s *source) TaskAttachments(context.Context, model.TaskID) ([]model.TaskAtt
 func (s *source) TaskAttachment(_ context.Context, id model.TaskID, name string) (model.TaskAttachment, error) {
 	return model.TaskAttachment{}, fmt.Errorf("%w: attachment %q of task %q", store.ErrNotFound, name, id)
 }
+
+// RunProgress finds no progress record: the fixture's notes are progress events.
+func (s *source) RunProgress(context.Context, model.RunID) (store.RunProgress, bool, error) {
+	return store.RunProgress{}, false, nil
+}

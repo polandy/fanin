@@ -32,6 +32,7 @@ import (
 	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/report"
+	"github.com/polandy/fanin/internal/runtail"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/exec"
 	"github.com/polandy/fanin/internal/runtime/quota"
@@ -100,8 +101,8 @@ type deps struct {
 	book  *verify.Book // verify outcomes the forges post per head; serveDaemon sets it (GT-14)
 }
 
-// RunsDir is the directory next to the store that holds the per-run files (MCP config).
-const RunsDir = "runs"
+// RunsDir is the directory next to the store that holds the per-run files (MCP config, pane tail).
+const RunsDir = runtail.RunsDirName
 
 // StateDir is the directory next to the store where the post-merge hooks run and the pre-go checks keep their
 // worktrees.
@@ -167,7 +168,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if cfg.QueueTokenEnv != "" {
 		queueToken = d.getenv(cfg.QueueTokenEnv)
 	}
-	st, err := store.Open(ctx, cfg.Store, d.clock, store.WithCost(func() model.CostTable { return live.Current().CostTable() }))
+	st, err := store.Open(ctx, cfg.Store, d.clock, store.WithTailKeeper(runtail.Keeper(runtail.RunsDir(cfg.Store))), store.WithCost(func() model.CostTable { return live.Current().CostTable() }))
 	if err != nil {
 		return fmt.Errorf("fanind: open the store %s: %w", cfg.Store, err)
 	}
@@ -253,11 +254,11 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	reports.RefuseCommits(commitKinds(live))
 	defer startResultWatch(ctx, cfg.Store, st, reports, log, d)()
 	defer startSelfDeploy(ctx, cfg, st, log, d)()
-	verifier, err := newVerifier(live, reports, log, d)
+	verifier, err := newVerifier(live, reports, st, log, d)
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
-	if err := errors.Join(useGuard(live, reports, verifier, parts.forges, log, d), usePermissions(live, reports, st, svc, log)); err != nil {
+	if err := errors.Join(useGuard(live, reports, verifier, st, parts.forges, log, d), usePermissions(live, reports, st, svc, log)); err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
 	asker, decider, reserver, err := workerServices(live, reports, svc, st, parts.forges, log)
@@ -316,9 +317,9 @@ func drainDaemon(live *config.Live, loopDone <-chan struct{}, log *slog.Logger, 
 }
 
 // newVerifier runs the verify steps of fanin_verify through d's runner, one heavy step per host (AW-17, AW-19).
-func newVerifier(cfg config.Source, reports *report.Service, log *slog.Logger, d deps) (*verify.Service, error) {
+func newVerifier(cfg config.Source, reports *report.Service, st *store.Store, log *slog.Logger, d deps) (*verify.Service, error) {
 	return verify.New(verify.Deps{Config: cfg, Runs: reports, Runner: runnerOf(d), Clock: d.clock,
-		Leases: verify.NewLeases(), Tree: sched.WorktreeOf, Log: log, Book: d.book})
+		Leases: verify.NewLeases(), Tree: sched.WorktreeOf(st), Log: log, Book: d.book})
 }
 
 // fanin names the projects with loop: fanin.

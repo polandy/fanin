@@ -41,13 +41,8 @@ func (s *Store) statsDataBetween(ctx context.Context, lo, hi, hourLo int64) (mod
 	if d.Tokens, err = scanAll(rows, scanTokenRow); err != nil {
 		return model.Data{}, fmt.Errorf("store: read the token ledger: %w", err)
 	}
-	rows, err = s.db.QueryContext(ctx, `SELECT task_id, project, finished_at, conclusion FROM ci_runs
-		WHERE branch = ? AND finished_at > ? AND finished_at <= ? ORDER BY id`, string(model.CIBranchPR), lo, hi)
-	if err != nil {
-		return model.Data{}, fmt.Errorf("store: read the CI runs: %w", err)
-	}
-	if d.CI, err = scanAll(rows, scanCIRow); err != nil {
-		return model.Data{}, fmt.Errorf("store: read the CI runs: %w", err)
+	if d.CI, err = s.ciRowsBetween(ctx, lo, hi); err != nil {
+		return model.Data{}, err
 	}
 	if d.Interventions, err = s.interventionsBetween(ctx, "", lo, hi); err != nil {
 		return model.Data{}, err
@@ -88,16 +83,62 @@ func scanTokenRow(sc scanner) (model.TokenRow, error) {
 	return r, nil
 }
 
+// ciRowsBetween reads the PR check runs at lo < at <= hi: each daily count before the detail window as that many
+// runs without a task at the day's start, oldest first, then the single runs by finish.
+func (s *Store) ciRowsBetween(ctx context.Context, lo, hi int64) ([]model.CIRow, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT project, day, conclusion, SUM(runs) FROM ci_daily
+		WHERE day > ? AND day <= ? GROUP BY 1, 2, 3 ORDER BY 2, 1, 3`, lo, hi)
+	if err != nil {
+		return nil, fmt.Errorf("store: read the daily CI counts: %w", err)
+	}
+	days, err := scanAll(rows, func(sc scanner) (model.CIDay, error) {
+		var d model.CIDay
+		var day int64
+		var concl int
+		if err := sc.Scan(&d.Project, &day, &concl, &d.Runs); err != nil {
+			return d, err
+		}
+		d.Day = fromDB(day)
+		d.Conclusion, err = model.CIConclusionOf(concl)
+		return d, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: read the daily CI counts: %w", err)
+	}
+	var out []model.CIRow
+	for _, d := range days {
+		for range d.Runs {
+			out = append(out, model.CIRow{Project: d.Project, At: d.Day, Red: d.Conclusion == model.CIConclusionFailure})
+		}
+	}
+	rows, err = s.db.QueryContext(ctx, `SELECT h.task_id, h.project, r.finished_at, r.conclusion FROM ci_runs r
+		JOIN ci_heads h ON h.id = r.head_id WHERE h.branch = ? AND r.finished_at > ? AND r.finished_at <= ?
+		ORDER BY r.finished_at, h.id, r.check_id`, string(model.CIBranchPR), lo, hi)
+	if err != nil {
+		return nil, fmt.Errorf("store: read the CI runs: %w", err)
+	}
+	runs, err := scanAll(rows, scanCIRow)
+	if err != nil {
+		return nil, fmt.Errorf("store: read the CI runs: %w", err)
+	}
+	return append(out, runs...), nil
+}
+
 func scanCIRow(sc scanner) (model.CIRow, error) {
 	var (
-		r              model.CIRow
-		id, conclusion string
-		at             int64
+		r     model.CIRow
+		id    string
+		at    int64
+		concl int
 	)
-	if err := sc.Scan(&id, &r.Project, &at, &conclusion); err != nil {
+	if err := sc.Scan(&id, &r.Project, &at, &concl); err != nil {
 		return model.CIRow{}, err
 	}
-	r.TaskID, r.At, r.Red = model.TaskID(id), fromDB(at), model.CIConclusion(conclusion) == model.CIConclusionFailure
+	c, err := model.CIConclusionOf(concl)
+	if err != nil {
+		return model.CIRow{}, err
+	}
+	r.TaskID, r.At, r.Red = model.TaskID(id), fromDB(at), c == model.CIConclusionFailure
 	return r, nil
 }
 

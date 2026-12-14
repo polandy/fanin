@@ -50,6 +50,12 @@ tags C-STORE and C-LOCK.
 - Before a migrating `Open` applies pending migrations from version N > 0 to M, it writes
   `<path>.pre-N-to-M.bak` with `Backup`. When that fails, no migration runs and `Open` returns the error wrapped in
   `ErrMigration` (SQ-11). A fresh database (version 0) and a current one write no backup.
+- Before `Backup` the free space of the target directory (an injected probe, `statfs` by default) must cover the
+  database size plus `store.BackupMarginBytes` (64 MiB). Otherwise `Open` returns `ErrMigration` naming the needed
+  and the free bytes and the directory; no backup is written and no migration runs. An unreadable probe is the same error.
+- After a successful migration `Open` keeps the newest `store.MigrationBackupsKept` (2) files named exactly
+  `<path>.pre-N-to-M.bak` (ordered by M, then N) and deletes older ones, logging each deletion. A failed deletion is
+  logged as a warning and never fails `Open`. Files with any other name are never touched.
 
 ## Backup and integrity
 
@@ -72,7 +78,8 @@ tags C-STORE and C-LOCK.
 |---|---|---|
 | `tasks` | `id` | `model.Task`; `after_ids` is a JSON array, `worker_kind` (0003) the owner's worker kind or empty; `revision` (0008) counts the row's writes; `branch` and `pr` (0010) are the branch and PR the task continues, empty and 0 for none; `priority` (0014) is `high` or `normal` (CH-6); `labels` (JSON array) and `upgrade` (0024) feed the model rules, `chosen_model` and `model_rule` (0024) are the model a run started with and the rule that chose it (MC-5) |
 | `queue_revisions` | `project` | `revision` (0079) of the project's queue: triggers on `tasks` bump it on an insert or delete of a queued or paused task and on a change of `state`, `rank`, `priority`, `fix_lane`, `after_ids` or `project` of a task that is or was queued or paused, whatever code wrote it; a project without a row is at 0. `QueueRevision` reads it, `Tx.QueueOrder` lists the queued and paused tasks by rank (SCENARIOS OA-61) |
-| `runs` | `id`, unique (`task_id`, `number`) | `model.Run` with its budget columns; `result` is the JSON report or empty; host, agent, workspace, tab and pane (0004, `Tx.SetRunWorker`); `context_pct`, the ladder counts `footer_waits`, `continue_nudges`, `secure_nudges`, the `hint` and the pane `tail` (0005); `seen_input`, `seen_output`, the last counted status-line snapshot (0006); `runtime`, the terminal runtime the run started in, empty for herdr (0020, HC-17); `billable_tokens`, `compactions`, `compacting` (0028, AW-37, AW-38); the `tail` is whole only while the run lives and the `hint` is capped at `model.RunHintCap` (SQ-34, see Retention); the run facts (0071, RP-32): `result_seq` and `state_seq` (its newest `result_reported` and `run_state`), `progress` (its newest `progress` detail), `verify_outcome` (its newest verify note's outcome, AW-56), written by `Tx.AppendEvent` |
+| `runs` | `id`, unique (`task_id`, `number`) | `model.Run` with its budget columns; `result` is the JSON report or empty; host, agent, workspace, tab and pane (0004, `Tx.SetRunWorker`); `context_pct`, the ladder counts `footer_waits`, `continue_nudges`, `secure_nudges`, the `hint` and `hint_is_prompt` (0086; the `hint` is empty and the flag set when it equals the task's prompt, SQ-40); the pane `tail` (0005) was dropped by 0090 (SQ-43), the tail is the file `tail.txt` of the run directory (SQ-41); `seen_input`, `seen_output`, the last counted status-line snapshot (0006); `runtime`, the terminal runtime the run started in, empty for herdr (0020, HC-17); `billable_tokens`, `compactions`, `compacting` (0028, AW-37, AW-38); the `hint` is capped at `model.RunHintCap` (SQ-34, see Retention); the run facts (0071, RP-32): `result_seq` and `state_seq` (its newest `result_reported` and `run_state`), `progress` (its newest `progress` detail), `verify_outcome` (its newest verify note's outcome, AW-56), written by `Tx.AppendEvent` |
+| `run_progress` | `run_id` | the progress record of a run (0091, OB-15): `at` and `note` of its newest note, `verify_step`, `verify_failed_step` and `verify_outcome` (the fold of its verify notes, like the task's), `notes` (every note counted) and `recent` (JSON: the newest `ProgressNotesKept` notes with their time); `Tx.NoteProgress` upserts it and folds a verify note into the task's `task_loop` verify facts, appending no event, so `Store.Quiet` may write it. It is not pruned: one small row per run |
 | `events` | `seq` (autoincrement) | the append-only `model.Event` log; `task_id` is empty for project events; `from_state` and `to_state` (0018) are the states a `task_state` event moves its task between, empty on every other event and on rows written before; `actor` (0029) is who ran the command that appended it, empty for events the daemon appends itself; `attrs` (0030) the typed attributes of the event as sorted-key JSON, empty for none (SCENARIOS EA-1, `model.Attrs`) |
 | `project_locks` | `project` | holder, `acquired_at`, `expires_at` |
 | `holds` | `id` | `model.Hold`; `lifted_at = 0` while active; `base_sha` (0025) is the base head a ci hold opened for, `Store.LastCIBase` reads the newest, `Tx.SetHoldFix` re-points a ci hold (MG-8) |
@@ -84,13 +91,18 @@ tags C-STORE and C-LOCK.
 | `leases` | (`task_id`, `kind`) | an activity lease of a task (0019, see Leases): project, `kind` (`model.LeaseKind`), `token`, `subject`, `taken_at`, `expires_at` |
 | `event_cursors` | `project` | the scheduler's event cursor of a project (0023, SCENARIOS FP-10): `seq`, the last store event the project applied or skipped |
 | `task_loop` | `task_id` | the scheduler's resume state of an open task (0012, see Restart): `gate_state` (JSON the store does not read), `gate_phase`, `review_head`, `held` (the held merge's detail, empty when none), `go_stands`, `merging`, `ready_head` and `go_head` (0013), `review_fail_head` and `review_fails` (0017, the failed review runs on that head), `repairs` (0031, JSON: the reconcile repairs per reason, WD-16), `updated_at`; and the decision facts (0069, RP-29 to RP-31): `has_loop` (the row holds a loop state; `CreateTask` inserts a facts-only row with 0, `DropLoopState` replaces the row with one), `verdict_seq`, `verdict_detail` and `verdict_at` (the newest `gate_verdict`), `review_rounds` (the `review_result` count), `nudges` (JSON: `worker_nudged` count per detail), `reported_runs` (JSON: the runs with a `result_reported` after the last `task_state`, which clears it); the restart facts (0071, RP-32 to RP-36): `asked_seq` (the newest `result_reported` or `gate_retried`), `go_seq` (the newest `owner_go`), `merged_head`, `hook_starts`, `hook_status` and `hook_detail` (since the last `merged`), `verify_step`, `failed_step` and `failed_outcome` (the verify progress fold), `run_errors` (JSON: the newest `RunErrorsKept` run errors). `Tx.AppendEvent` updates them with the event; the migrations backfilled them once from the events |
-| `ci_runs` | `id`, unique (`project`, `head`, `check_name`, `finished_at`) | one completed check run of a PR head (0037, SCENARIOS CI-1 to CI-3): task, PR, conclusion (`success`, `failure`, `cancelled`), red-CI `reason` (`model.CIReason`), `branch` (`pr`; `main` is reserved), start, finish, duration, `flake` (a green run after a red one of the same check on the same head). `Tx.RecordCI` writes it from the PR the gate already read, `Store.CIRuns` reads it; no log content is kept |
+| `ci_heads` | `id`, unique (`project`, `head`) | one PR head the gate read checks on (0088, SCENARIOS CI-1): task, PR, `branch` (`pr`; `main` is reserved), each stored once instead of on every run; the fold deletes a head without runs |
+| `ci_checks` | `id`, unique `name` | one check name (0088); never deleted |
+| `ci_runs` | (`head_id`, `check_id`, `finished_at`) `WITHOUT ROWID`, index `finished_at` | one completed check run of a PR head inside the detail window (0037, 0088, SCENARIOS CI-1 to CI-3): start, finish, duration, `conclusion` and red-CI `reason` as the small integer codes of `internal/model` (`model.CIConclusionCode`, `model.CIReasonCode`; an unknown stored code is an error), `flake` (a green run after a red one of the same check on the same head). `Tx.RecordCI` writes it from the PR the gate already read, `Store.CIRuns` reads it; no log content is kept |
+| `ci_daily` | (`day`, `project`, `check_id`, `conclusion`, `reason`) `WITHOUT ROWID`, index (`project`, `day`) | the runs of one UTC day folded out of `ci_runs` (0088, SCENARIOS CI-5): `runs`, `flakes`, `duration_sum_ns`. `Tx.RecordCI` folds, `Store.CIDaily` reads it |
 | `resources` | `id`, unique (`kind`, `locator`), partial index on the open rows | an external resource fanind creates (0045, SCENARIOS SW-6): `kind` (`model.ResourceKind`: `worktree`, `review_worktree`, `pane`, `local_branch`, `run_dir`), `locator`, project, task, run, `created_at`, `released_at` (NULL while open), `last_error` (`dirty` for a kept dirty worktree). `RegisterResource` inserts it before the creation and reopens a known locator, `ReleaseResource` (by id) and `ReleaseResourceAt` (by kind and locator) release it, `OpenResources` and `ResourceCounts` read the open ones, `Tx.MarkResource` sets `last_error` and returns the one before |
 | `verify_runs` | `id` (autoincrement), indexes (`project`, `created_at`, `id`) and (`task_id`, `created_at`, `id`) | one verify run of a PR head (0067, SCENARIOS VU-4 to VU-9): project, task, run, PR, head, `base_sha`, `verdict` (`pass`, `fail`, `skill_broken`), `features` (JSON list of `model.FeatureResult`, `[]` for none), `evidence_dir` (empty when no run was needed), `created_at`. `Store.RecordVerifyRun` writes it; `VerifyRunsByProject`, `VerifyRunsByTask`, `VerifyRunsByFeature` and `VerifyRunsByRun` (an empty run is `ErrInvalid`; VU-19) read it newest first, at most `model.VerifyRunsMax` (200) rows, a limit below 1 is `ErrInvalid`. `EvidenceGone` is set at read time when `evidence_dir` no longer exists (swept, SW-4) and is not stored. A record only, never the source of the feature map; rows are kept |
 | `number_reservations` | (`project`, `series`, `number`), index `task_id` | a number of a numbered series a task reserved through `fanin_reserve` (0080, SCENARIOS CH-48 to CH-51): `task_id`, `created_at`. `Tx.ReserveNumber` inserts the lowest free number above the base's highest; `SetTaskState` to `done` or `canceled` deletes the task's rows; `Reservations` and `PRReservations` read them |
 | `learn_entries` | `id`, index (`project`, `cause`) | one entry of a project's lessons memory (0081, SCENARIOS RC-7 to RC-13): `cause`, `rule`, `why`, `bad`, `good`, `trigger`, `check_cmd` (empty for none), provenance `task_id`, `pr`, `merged_at`, `hits`, `last_hit_at`. `Tx.AddLearnEntry` inserts with one hit, `Tx.StrengthenLearnEntry` counts a hit and fills empty fields, `DeleteLearnEntry` removes one (an unknown one is `ErrNotFound`), `LearnEntries` reads them |
 | `learn_counts` | (`project`, `outcome`) | what the lessons memory did with the lessons it was given (0081, RC-8, RC-14): `n` per `model.LearnOutcome`; `Tx.CountLearn` adds, `LearnCounts` reads |
 | `learn_tasks` | `task_id`, index (`project`, `cause`) | one learn task fanind queued for a recurring red cause (0082, SCENARIOS LR-1, LR-5, LR-9): `cause`, the `count`, `threshold` and `window_seconds` that queued it, `dropped` evidence excerpts, `created_at`, `merge_commit` and `merged_at` (empty and 0 until the merge). `Tx.CreateLearn` inserts, `Tx.MarkLearnMerged` records the merge, `LearnOf`, `LearnRows` and `PRLearnCause` read; spec `learn.md` |
+| `explore_runs` | `id`, index (`project`, `id`) | one explore run of a project (0087, SCENARIOS EX-15, EX-24): `started_at`, `finished_at` (0 while running), `status` (`store.ExploreRunRunning`, `ExploreRunFinished`, `ExploreRunErrored`), `seed`, `tool_version`, `duration_ns`, `exit_reason`, `artifact_dir`. `Tx.StartExploreRun` inserts a running row, `Tx.FinishExploreRun` ends it once (finished or errored, else `ErrInvalid` or `ErrNotFound`), `Store.LastExploreRun` reads the newest of a project (none is `ErrNotFound`) |
+| `explore_findings` | `id`, unique (`project`, `fingerprint`) | one finding of a project (0087, SCENARIOS EX-11 to EX-13; spec `explore.md`): `run_id` (first sight), `last_run_id`, `property`, `trace_path`, `screenshots` (JSON list), `repro_cmd`, `status` (`store.FindingNew`, `FindingConfirmed`, `FindingIgnored`), `task_id` (empty while none), `first_seen`, `last_seen`, `seen_count`. `Tx.UpsertExploreFinding` inserts as `new` or, for a known fingerprint, only moves `last_seen`, `last_run_id` and `seen_count` (first_seen, status, task and trace stay); `Tx.SetFindingTask` and `Tx.SetFindingStatus` change one (unknown is `ErrNotFound`), `Store.ListFindings` reads a project's, last seen first |
 | `formal_results` | (`run_id`, `area`), index (`project`, `area`, `checked_at`) | the formal-verification result of a run per area (0084, SCENARIOS FV-12): outcome, tool, version, bounds, counterexample and state graph JSON (capped, `ErrFormalTooLarge`), sync commit, head sha, `checked_at`. `Tx.RecordFormalResult` writes, `FormalResultsByRun` and `FormalResultsByProject` (latest per area) read |
 | `ci_reverts` | (`project`, `pr`) | a PR titled `Revert "<title> (#N)"` whose #N merged in the project within `model.RevertWindow` before it was first seen (0037, CI-4): the reverting task, the reverted PR and task, `merged_at`, `seen_at`; `Store.CIReverts` reads it |
 
@@ -120,7 +132,7 @@ The newest verdict's attrs are kept in `task_loop.verdict_attrs` next to `verdic
 | `question_asked` | `kind` |
 | `question_answered` | `kind`, `answered_by` |
 | `hold_set`, `hold_lifted` | `hold_kind` (`merge`, `ci`, `stop`), `hold_id`, `reason` when there is one (EA-8) |
-| `progress` | of a verify run: `verify_step` (the step it starts) or `verify_outcome` (`pass`, `fail`, `timeout`, `busy`) (EA-9); the verify service writes them on every verify progress event, next to the `verify: <note>` detail (EA-13); the handover and the Stop judge (AW-56) read them, and an event stored before them is still read from its detail (EA-14) |
+| `progress` | of a verify run: `verify_step` (the step it starts) or `verify_outcome` (`pass`, `fail`, `timeout`, `busy`) (EA-9); since the progress record (OB-15) they go into `Tx.NoteProgress` with the same validation, no longer onto an event; the verify service wrote them on every verify progress event, next to the `verify: <note>` detail (EA-13); the handover and the Stop judge (AW-56) read them, and an event stored before them is still read from its detail (EA-14) |
 | `event_suppressed` | `suppressed_type` (the dropped type), `dropped` (the drops since the previous `event_suppressed` of the type and task) (SQ-23) |
 | `budget_exceeded` | `phase` (a `model.BudgetPhase`), `budget_s` (the budget in seconds), `since` (RFC 3339, when the phase began or last made progress) (WD-28) |
 
@@ -141,7 +153,7 @@ transaction appends. Each `Tx` write appends its event in the same transaction:
 | `SetRunState` and `SetRunStateAttrs` (checked by `model.RunState.CanTransition`; a terminal state sets `ended_at`; the latter puts attrs such as the stall or rollover `reason` on the event) | `run_state` |
 | `SetRunResult` (normalised and validated) | `result_reported` |
 | `SetRunBudget` (the run's running total; it queues a budget check, `Store.BudgetChecks` / `ClearBudgetCheck`, UI-R09) | none |
-| `SetRunCounts` (only the ladder and compaction counts, never the tokens), `SetRunTail`, `SetRunBranch` (the scheduler's own bookkeeping) | none |
+| `SetRunCounts` (only the ladder and compaction counts, never the tokens), `SetRunBranch` (the scheduler's own bookkeeping) | none |
 | `SetHold` / `LiftHold` | `hold_set` / `hold_lifted` |
 | `AskQuestion` (validated) / `AnswerQuestion` (with `model.AnsweredBy`) | `question_asked` / `question_answered` |
 | `CloseTaskQuestions(task, kind, answer)` (fanin's own close of every open question of a kind, none is fine) | `question_answered` per question |
@@ -251,7 +263,10 @@ A restart opens the same file and reads:
   an unknown task has none, a known task without a row is `ErrNotFound`, a broken `nudges`, `reported_runs` or `run_errors` is
   `ErrCorrupt`, and an event onto a broken one fails its transaction.
 - `RunDecisionFacts(ctx, id)`: the run facts of a run from its `runs` row (0071): `result_seq`, `state_seq`,
-  `progress` and `verify_outcome`; an unknown run is `ErrNotFound`.
+  `progress` and `verify_outcome`, the last two from its `run_progress` record when it has one (a non-empty
+  outcome there wins), else from the event-fed columns; an unknown run is `ErrNotFound`.
+- `RunProgress(ctx, id)`: the run's progress record; `ok` is false when the run sent no note since the record, and
+  an unreadable `recent` is `ErrCorrupt`.
 - `LoopStates(ctx)`: the `task_loop` rows with `has_loop` set, which the scheduler writes with `Tx.SetLoopState` (an upsert) and
   `Tx.DropLoopState` whenever its state of a task changes (SCENARIOS SP-18). A `gate_state` that is not JSON is
   `ErrCorrupt`. Neither write appends an event: the rows are the loop's bookkeeping, not history.
@@ -269,16 +284,22 @@ small, so one file holds years of history; the event write budget (see Transacti
 observation events from filling it. Archiving or pruning them, if it is ever needed, is a separate decision
 with its own ADR and runs as an explicit owner command.
 
-Telemetry is the exception (arch review E06, SCENARIOS SQ-17 to SQ-20). `telemetry(id, at, project, task_id, run_id, kind,
-attrs)` holds the high-frequency signals no decision reads from the event log: `heartbeat` (a `fanin_progress`
-without a note), `hook_progress` (a hook tool-call beat) and `token_usage` (the counts of one headless call, in
-`attrs`). `Store.Quiet` writes them in a transaction that signals no change, so a row wakes no scheduler step and
-reaches no SSE client; `AppendEvent` inside it is `ErrInvalid`. `LastSeen(run, kinds...)` reads the newest row of
-a run (index `telemetry_run_at`). `PruneTelemetry(before)` rolls every older row into `telemetry_daily`, heartbeats
-as a count per run, kind and UTC day, token_usage as sums per project, model and day, and deletes them, in one
-transaction; a failed delete rolls the sums back too. It deletes no event. Migration 0046 moved the existing
-`progress` events with detail `heartbeat` or `hook` and the `token_usage` events to telemetry; their seqs stay as
-gaps. A heartbeat of a stalled run still appends a `progress` event, since it un-stalls the run.
+Telemetry is the exception (arch review E06, SCENARIOS SQ-17 to SQ-20). Two tables hold the high-frequency signals no
+decision reads from the event log. `telemetry(id, at, project, task_id, run_id, kind, attrs)` holds `token_usage` (the
+counts of one headless call, in `attrs`). `telemetry_beat(run_id, kind, day, project, task_id, last_at, beats)`, primary
+key (`run_id`, `kind`, `day`), holds the liveness beats `heartbeat` (a `fanin_progress` without a note) and
+`hook_progress` (a hook tool-call beat), one row per run, kind and UTC day: a beat is an upsert that sets `last_at` and
+adds one to `beats`. `Store.Quiet` writes both in a transaction that signals no change, so a row wakes no scheduler
+step and reaches no SSE client; `AppendEvent` inside it is `ErrInvalid`. `LastSeen(run, kinds...)` reads
+`MAX(last_at)` of the run's beat rows (the primary key). `PruneTelemetry(before)` rolls every `token_usage` row older
+than `before` and every beat row whose `last_at` is older into `telemetry_daily`, beats as a count per run, kind and UTC
+day, token_usage as sums per project, model and day, and deletes them, in one transaction; a failed delete rolls the
+sums back too. It deletes no event. Migration 0046 moved the existing `progress` events with detail `heartbeat` or
+`hook` and the `token_usage` events to telemetry; their seqs stay as gaps. Migration 0089 folded the per-beat rows into
+`telemetry_beat` and dropped the index `telemetry_run_at`, which only served `LastSeen`; `telemetry_at` (prune) and
+`telemetry_task` (`TaskTelemetry`) stay. The per-beat time inside the retention window is gone: the newest beat per day
+and the count are what readers use (`internal/stats` and the UI read no single beat).
+A heartbeat of a stalled run also appends the `run_state` event that moves it back to `working` (OB-15).
 Why: these rows were most of the event log, each woke the scheduler and every SSE client, and nothing reads
 them after a few hours. Keeping them as events forever keeps that growth; deleting old events of those types breaks
 the audit trail for every reader. A separate table that wakes nothing, with daily sums past the window, keeps the
@@ -292,20 +313,40 @@ overlapping readers no checkpoint completes and SQLite never shrinks the WAL by 
 In incremental mode a freelist above `VacuumFreelistMin` pages is cut by `incremental_vacuum(VacuumPageCap)`; the cap
 keeps the write lock short. The scheduler logs one line per pass (`wal_before`, `wal_after`, `pages_freed`) and runs a
 busy or failed pass again after `RetentionRetry`.
-The pane `tail` of a run is the exception among runs columns (SQ-34). It was the largest grower after the event log
-(about 13 KB per run) and nothing reads it weeks later. `SetRunStateAttrs` into a terminal state replaces it by its
-last `model.RunTailLines` (40) non-blank lines in the same transaction, so a failing trim rolls the state change back;
-`SetRunTail` of an ended run trims likewise, and `CreateRun` cuts the `hint` to `model.RunHintCap` (8 KiB) at a rune
-boundary. The handover reads the run before its transition and takes the same 40 lines, so trim and handover agree.
-Migration 0064 is a marker: `Open` trims the tails of runs that ended over a day ago once after the upgrade, in
-transactions of 200 runs. The run's earlier screens are not kept elsewhere.
+The pane tail of a run is not in the store (SQ-41 to SQ-43). Rewriting it (about 240 lines, 13 KB) into the `runs`
+row on every pane event was the largest single source of write volume, and it is a screen capture, not state. It is
+the file `tail.txt` in the run directory (`internal/runtail`: `Read(runDir)`, `Write(runDir, text)`), replaced by
+temp file and rename on each pane event that carries a tail, with no store write; a missing file is an empty tail. The
+file lives and goes with the run directory (SW-20). `CreateRun` cuts the `hint` to `model.RunHintCap` (8 KiB) at a
+rune boundary.
+A run's `hint` is stored only when it differs from its task's prompt (SQ-40): a run with `hint_is_prompt` reads
+the task's prompt in the `runs` select itself, and an empty hint stays "no hint"; a run whose task row is gone reads
+as `ErrCorrupt`. A follow-up run copies what it read, so it stores the same. A prompt edit first copies the old prompt
+into the `hint` of the task's flagged runs, so an edit never changes what an earlier run was given. Migration 0086 adds the flag; `Open` then empties the non-empty hints equal to their prompt and flags them once, in
+transactions of 200 runs.
+Migration 0090 drops `runs.tail`. Before it, right after the pre-migration backup, `Open` writes the stored tail of
+each live run whose run directory exists (the runs directory next to the store file, `runtail.RunsDir`) to its
+`tail.txt`, through the `store.WithTailKeeper` callback (`runtail.Keeper`; the store imports no file package), and
+fails with `ErrNoTailKeeper` when live tails exist and no keeper was given; the tails of ended runs go with the
+column. A run directory that cannot be written fails the open, so nothing is migrated (SQ-43). The 0064 marker and its trim of ended tails are gone with the column.
 Four tables are working state, not history: a `timers` row is deleted when its timer is disarmed (SQ-35; no reader
 needs a disarmed timer, the event log records what a timer caused), a `project_locks` row is deleted on release, a `task_loop` row is
 replaced on every change and deleted once the loop holds nothing for its task, and an `event_cursors` row is
 replaced as its project's events are applied.
 
-`ci_runs` and `ci_reverts` are history with a limit: `Tx.RecordCI` deletes rows older than `model.CIRetention` (400
-days) in the transaction that stores a new observation (CI-5). The red-CI reason comes from an ordered default table of
+`ci_runs`, `ci_daily` and `ci_reverts` are history with a limit (CI-5). `Tx.RecordCI` reads the stored `(head, check,
+finish)` keys of the PR head first and inserts only new runs; `Store.CIPending` makes the same read, so the gate opens
+no write transaction for an observation the store already holds (CI-1). In the transaction that stores a new
+observation it folds: single runs that finished before `model.CIDetailCutoff` (the UTC midnight before
+`now - model.CIDetailRetention`, 30 days) are summed into their day's `ci_daily` row and deleted, with the heads left
+without runs; a run that finished before the cutoff is not stored again, so a re-read of a folded run counts once.
+Daily rows and reverts older than `model.CIRetention` (400 days) are deleted by `Store.PruneCI` in the daily retention
+pass. The fold rolls back with the observation. No reader needs single runs older than the detail window: the flake mark compares runs of one head, and
+the stats ranges reach 30 days at most.
+Migration 0088 renames the old `ci_runs` to `ci_runs_v1`; `Open` then moves its rows into `ci_heads`, `ci_checks` and
+`ci_runs` in transactions of 500 rows, each deleting what it moved, checks that `ci_runs` gained every row and drops
+`ci_runs_v1`. A legacy row it cannot map (an unknown conclusion or reason) fails the open and stays, so the next open
+goes on from there. The red-CI reason comes from an ordered default table of
 check-name fragments in `model.ClassifyCI`; a project-config override is a later step.
 
 The derived stats layer has its own limits (SCENARIOS SF-15, SF-16): `task_facts` and `run_facts` 400 days,

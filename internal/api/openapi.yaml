@@ -4377,7 +4377,46 @@ components:
           description: 'Tail is the worker''s pane tail at its latest stop; only a task read carries it, never the snapshot.'
         tail_truncated:
           type: boolean
-          description: 'TailTruncated says the tail is only the newest part: the task read cut it, or the run ended and kept its last lines.'
+          description: 'TailTruncated says the task read cut the tail to its newest part.'
+        progress:
+          $ref: '#/components/schemas/RunProgress'
+          description: 'Progress is the run''s progress record; only a task read carries it, nil when the run sent no note.'
+    RunProgress:
+      type: object
+      description: >-
+        RunProgress is the progress record of a run: its current note and the fold of its verify notes (OB-15).
+      required: [at, note, notes, recent]
+      properties:
+        at:
+          type: string
+          format: date-time
+        note:
+          type: string
+        verify_step:
+          type: string
+          description: 'VerifyStep is the verify step running; FailedStep the step the newest fail or timeout ended; VerifyOutcome the newest outcome. Each is empty when none.'
+        failed_step:
+          type: string
+        verify_outcome:
+          type: string
+        notes:
+          type: integer
+          description: 'Notes counts every note of the run; Recent are the newest of them, oldest first.'
+        recent:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProgressNote'
+    ProgressNote:
+      type: object
+      description: >-
+        ProgressNote is one note of a run with when it arrived.
+      required: [at, note]
+      properties:
+        at:
+          type: string
+          format: date-time
+        note:
+          type: string
     Snapshot:
       type: object
       description: >-
@@ -5764,7 +5803,7 @@ components:
     FormalProperty:
       type: object
       description: FormalProperty is one property of a project's formal coverage with its area's latest result.
-      required: [area, property, statement, harm, tool, bounds, sync_commit, coverage, outcome, stale]
+      required: [area, property, statement, harm, tool, tool_version, bounds, sync_commit, coverage, functions, outcome, stale]
       properties:
         area:
           type: string
@@ -5776,11 +5815,17 @@ components:
           type: string
         tool:
           type: string
+        tool_version:
+          type: string
         bounds:
           type: string
         sync_commit:
           type: string
         coverage:
+          type: array
+          items:
+            type: string
+        functions:
           type: array
           items:
             type: string

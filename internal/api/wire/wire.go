@@ -177,8 +177,30 @@ type Run struct {
 	EndedAt   time.Time `json:"ended_at,omitzero"`
 	// Tail is the worker's pane tail at its latest stop; only a task read carries it, never the snapshot.
 	Tail string `json:"tail,omitempty"`
-	// TailTruncated says the tail is only the newest part: the task read cut it, or the run ended and kept its last lines.
+	// TailTruncated says the task read cut the tail to its newest part.
 	TailTruncated bool `json:"tail_truncated,omitempty"`
+	// Progress is the run's progress record; only a task read carries it, nil when the run sent no note.
+	Progress *RunProgress `json:"progress,omitempty"`
+}
+
+// RunProgress is the progress record of a run: its current note and the fold of its verify notes (OB-15).
+type RunProgress struct {
+	At   time.Time `json:"at"`
+	Note string    `json:"note"`
+	// VerifyStep is the verify step running; FailedStep the step the newest fail or timeout ended; VerifyOutcome
+	// the newest outcome. Each is empty when none.
+	VerifyStep    string `json:"verify_step,omitempty"`
+	FailedStep    string `json:"failed_step,omitempty"`
+	VerifyOutcome string `json:"verify_outcome,omitempty"`
+	// Notes counts every note of the run; Recent are the newest of them, oldest first.
+	Notes  int            `json:"notes"`
+	Recent []ProgressNote `json:"recent"`
+}
+
+// ProgressNote is one note of a run with when it arrived.
+type ProgressNote struct {
+	At   time.Time `json:"at"`
+	Note string    `json:"note"`
 }
 
 // Option is one choice of an owner question.

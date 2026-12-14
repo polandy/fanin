@@ -140,7 +140,8 @@ verify step `<step>`: <fail|timeout>
 ```
 ````
 
-- **State** is the spent run's newest `progress` detail (`progress` on its `runs` row), else its last report.
+- **State** is the spent run's newest note: the `note` of its `run_progress` record, else for a run from before the
+  record its newest `progress` detail (`progress` on its `runs` row), else its last report.
 - **Open** lists the PR of a `done_pr` report, the question of a `blocked` report, and a note on unpushed commits
   once the run got `NUDGE_SECURE`.
 - **Branch** is the run's branch: the one stored on the run, else the branch of its first report, else the
@@ -158,13 +159,16 @@ verify step `<step>`: <fail|timeout>
   when the merge has a finding; every other handover leaves the section out.
 - **Review findings** is the text of the review when its check is red, else `No open review findings.`
 - **Last failing step** is the verify step of the task's last `verify: fail` or `verify: timeout` progress note,
-  cleared by a later `verify: pass` (`failed_step` on its `task_loop` row). Without one it says `No failed verify step since the last green one.`
+  cleared by a later `verify: pass` (`failed_step` on its `task_loop` row, which a note in the progress record and a
+  `progress` event from before it fold alike). Without one it says `No failed verify step since the last green one.`
 - **Worktree** is the path fanind prepared for the task (SP-12), the follow-up run's too. Without one, the section
   tells the worker to find it with `git worktree list`.
 - **Last errors** are the newest `HandoverErrors` (5) `run_state` details of the task that start with `stalled: `,
   `spawn failed `, `worker timeout: `, `rolled over: ` or `nudge to `, oldest first (`run_errors` on its `task_loop` row).
-- **Tail** is the last `HandoverTailLines` (40) lines of the tail stored on the run (AW-12). The run is read before it ends, because ending a run trims its stored
-  tail to the same lines (SQ-34). Its code fence is longer
+- **Tail** is the last `HandoverTailLines` (40) non-blank lines of `tail.txt` in the run's directory (AW-12, RP-44).
+  The run directory is kept while its task is open (the reaper removes it only `RunDirRetain` after the task is
+  `done` or `canceled`), so a follow-up run always finds the file of its predecessor; a missing or unreadable file
+  is logged and hands over `NoTail`. Its code fence is longer
   than any backtick run in the tail, so the tail cannot close it.
 
 The fresh run takes over the slot, the hint and the branch, and gets a new number, agent, token and budget. The

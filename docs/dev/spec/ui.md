@@ -31,12 +31,14 @@ The desktop starts on `#pipeline`; its nav has Pipeline, Decisions, Stats and Ho
 |---|---|
 | `#needs` | The review pass (UI-R13b), a page like Hosts: the shared header with the nav link "Needs you" (count badge) active, the "n of m" counter with prev/next, a progress bar and one `.card` per item, in the main container width. Desktop actions follow the card; on the phone (tab "Now" stays active) a sticky action bar sits above the tab bar. Esc or leaving by any link ends the pass. Empty: one muted line. |
 | `#now` (phone and tablet default) | The phone start page, ordered by state, not by project (UI-R13): tiles at the top that jump to their section, then **Needs you** (the review queue: questions, ready for go, failed runs, dead waits, holds, projects with an automatic pause or a passed `resume_at` (an owner pause shows as paused only); each a row that opens the detail, a "Review all" link opens the review pass), **Running** (running, gating, merging; project, state, duration), **Being fixed** (hold, paused, failed, waiting without progress: every task whose `attention` is not the owner's), **Today** (UI-R20, above Projects: the merged-today count of `nowGroups` with the label "merged today", the median cycle time and the tokens with their USD equivalent from `GET /api/v1/stats/summary?range=today`, and the link "All stats" to `#stats`), **Merged today** (`snapshot.merged_today`, folded to the newest `NOW_MERGED_SHOWN` = 5 by `merged_at`; more than five add a `now-more` button "Show all N" / "Show newest 5" with `aria-expanded`, 44 px high and full width in the phone layout (1099 px and below); the choice lives in a module variable for the page session, so a live re-render keeps it; the tile keeps the full count) and **Projects** (a link to `#projects`). An empty section shows one line ("Nothing needs you"). State is colour plus word: amber waits for you, blue running, violet gate, amber being fixed (a worker or the daemon handles it), green done, grey waiting; the project colour is a narrow bar beside the name (derived colours are distinct while the palette suffices: configured ones first, then projects in name order take their hashed colour or the next free one, so adding a project may recolour projects that sort after it). From 700 to 1099 px (`SPLIT_MIN_W` to `PHONE_MAX_W`, UI-R18) Now is the left column at 360 px and the task page the right one: the selected task, else the first Needs-you item with a task, else the line "Nothing needs you. Pick a task on the left."; a Needs-you row with a task selects it there instead of opening the review, and the tab bar stays with Now active (Projects and Hosts fill both columns). From 1100 px the pipeline is the default. |
-| `#projects` | The phone project cards of `#pipeline`. |
+| `#projects` | The phone project cards of `#pipeline`. The approved redesign is specified, not built: [Projects view redesign](#projects-view-redesign-specified-not-built). |
 | `#decisions` | Every worker decision across all projects (UI-R17): the title "Decisions" with the open count, **Open (n)** (important first, then oldest first; empty: "No open decisions.") and **Reviewed (n)**, a closed `<details>`, newest first. One card per decision with Confirm and Overturn on the open ones (OA-42..OA-44); above the open cards "Accept all (n)" (OA-57) with a line saying that owner questions stay one by one, a confirmation sheet ("Accept 9 decisions in fanin and honeycomb?", a bottom sheet on the phone) and a summary toast, sending the ids of the cards shown when the button was pressed to `POST /api/v1/decisions/confirm` (the view has no project filter, so it covers every project; the CLI takes `--project`); on the desktop a nav link, on the phone the Decisions tab, both with the open count. |
 | `#pipeline` | Stage columns Queued, Needs you, Running, Gating, Merging, Done with one lane per project (UI-12, UI-13): slot use (`slots_used` of `max_parallel`, minus the running fix-lane tasks, which follow as "· n fix" (UI-28); over capacity it is drawn in the warning colour with the `slots_note` as tooltip, D9), the PR capacity chip `PRs <active_prs>/<max_active_prs>` (plus `· N parked`; warn border and text with the title "PR limit reached: queued tasks wait until a PR merges" when full; absent when `max_active_prs` is 0; UI-R15), host, worker kind, merge lock, holds and pause as chips; a node per task that opens the detail drawer (UI-14); chains ordered by stage with `after` edges drawn from the waiting task to its dependency (red: the dependency is stuck, dashed: it failed or was canceled) and a count of the open tasks a stuck task blocks (red ring and count badge only for a task in the owner stage; a task whose attention is not the owner's, such as a red gate in a fix round, is a watch item: warn border, no ring, "blocks n" in the sub line, and on a phone the counter and chain marker read "n being fixed" / "being fixed" in the warn colour); finished tasks folded into an "n done" toggle per lane. The drawer is a fixed overlay on the right that never moves or rescales the graph: opening scrolls the node out from under it, closing (button or Esc) restores the exact scroll. Its Now box explains the state and sends the owner actions: answer (with `question_id` and `revision`), go, hold lift and cancel of a failed task (each through the one confirmation) and task resume. "Needs you (n)" in the header nav opens the review mode (UI-15, UI-R13b): a routed page (`#needs`) that walks the triage queue (questions, ready for go, failed runs, dead waits, holds, paused projects) one item at a time with the drawer's Now box, auto-advance after an action, Later, progress as text and dots (no buttons), an end state and the keys `j` `k` `1`-`9` `g` `l` `o` `Esc` (swipe on touch, not from the screen edge). The header is sticky and the drawer sits below it. The age in the state (UI-R27): a relative time (`3h`) with the absolute time as `title`, after ` · ` in a node's sub line (not on queued or backlog nodes), in the detail of a Running and Being fixed row on Now, and as `In this state since` in the Now box; past `project_info[].state_budgets[state]` it reads `over 3h` in the warn colour and the node gets no red and no ring. Chain, runs, task facts and focus follow the [mockup](../mockups/pipeline/concept.md). Done tasks come from `board.done.newest`, so they carry no edges. The column of a task is the daemon's `task.stage`; the browser applies no state rule. Rule: `attention.owner` (except `go`) decides the owner stage, whatever the task's state, so a queued task with an open question sits in Needs you with the pill "asks you" and its question as the sub line, and a PR waiting for the go stays in Gating. A gating task with a red verdict names its cause (UI-R13): the daemon sorts the verdict summary into `attention.kind` `review_open` ("review: not ready", "no review for head", "review has no verdict"; pill "review open", gating colour), `conflict` ("CONFLICTING"; pill "conflict", warn colour) `ci_red` (summary has "failed: "; pill "CI red", failed colour) or `gate_red` (any other red; pill "gate red", failed colour), all stuck without an owner action; the pill states are `reviewing`, `conflict`, `fixing` and `gatered`, the one label table is `Pipeline.RED_KINDS`, and the pill never carries a commit hash. The drawer's and task page's Now sentence is `attention.reason`. The Needs you column head carries the title "N more wait at the gate or project level" when the header count exceeds the column's tasks; on a phone such a task is listed above the "n queued · show" fold. At 1099 px and below (UI-16) the graph is replaced by one collapsible card per project (most urgent first, only that one open) with summary counts, rows grouped as chain rails and singles (a row is no button; its one button on the right opens the detail), the task page (`#task/<id>`, UI-R10) in place of the drawer, and a fixed tab bar (Now, Projects, Queue, Decisions, Hosts) in place of the header nav; touch targets are at least 44 px; a card lists the moving and owner-bound tasks and folds the queued ones into "n queued · show". Task links work as `#task/<id>` and `#/task/<id>` (UI-17). Density (UI-R12): tasks without edges stack column-wise in a lane (a cell is shared when it is free; chains keep their own rows); a queued column above five entries folds into "+n queued · show" per lane; its second line (`fold-why`, `queuedWhy` in `pipeline.js`) counts the hidden tasks by `waiting.kind` (`active_pr` "wait on PR limit", `predecessor` "in chains", other kinds with spaces, no waiting "ready"), largest first, at most three groups with the smallest summed as "other", then, when a wait has a `waiting.wait_kind` (BR-9), the two counts after a bar: "| 3 planned · 2 stuck" (UI-27: `planned` ends by itself, `stuck` has nothing that drives it; `waitCounts`); opened, the queue of such a lane is one block below the lane's rows (UI-R23): a head row per cause, split by `wait_kind` (ready, planned, stuck; a head of a planned or stuck group ends with the kind, UI-27) ("Ready", "Wait on PR limit", "In chains", then other kinds alphabetically; the labels are `whyLabel`, the table of the reason line) and one compact row per task (`.qrow`, `QROW_H` = 28 px: id in 150 px, then the title), filling columns of 340 px (16 px gap) top to bottom, then left to right, as many as the visible pipeline width holds; a chain's tasks follow their predecessor, indented 12 px per depth up to 3; a compact row draws no edge until it is selected, then its own edges; Tab runs from the fold to the rows by group, column, row; five or fewer queued tasks stay full nodes; the phone card and the Now page project row show the same "PRs n/m" after the slots label; a lane of a project without open work collapses into one compact row (name, last merge, show); a project with nothing at all (no open task, no done count, no merge) has no lane: `layout()` returns its name in `idle` (snapshot order) and the desktop graph draws one row `.idle-projects` (`COMPACT_H` = 32 px, 12 px, muted) after the last lane, "Idle:" and a chip per project with its colour dot and the title "0 of N slots" when `max_parallel` is set, the Projects tab on a phone one 13 px line "Idle: a, b, c" after the cards; no row when every project has a lane, and a project that gets work leaves the row on that render (`scripts/render/idle.test.js`); each fold is remembered per project in `localStorage`. The graph is not zoomed (UI-R14b): it scrolls sideways under a fixed lane head, and node text is 12 px. On a phone a chain folds into one row "Chain · n tasks · next: <title>" (a tap lists its members, remembered per project), the summary counts running and in gate apart, slots read "n of m slots" or "slots full" (running fix-lane tasks are counted apart: "1 of 1 slots · 1 fix", UI-28), and a row shows the waiting reason (UI-R15). |
 | `#stats`, `#stats/<measure>` | The Stats view (UI-R20) and the drill-down of one measure (UI-R21), see "Stats" below. A top-level nav entry on the desktop; on the phone and tablet there is no tab: the Today section of Now links to it and the page carries a "← Now" back link. |
 | `#verify/<project>` | The verify view of a project (VU-23, VU-24): KPIs, the feature tree from `GET /api/v1/projects/{p}/verify` (folds remembered per page session), the coverage gaps and a skill_broken banner; an unconfigured project shows its empty state, an unknown one the API's message. Read-only: no command buttons. Reached from the verify chip on the board's project lane (VU-22, `snap.board[].verify`). It reads again when `snapshot.last_seq` changes (VU-29). |
 | `#verify/<project>/<feature>` | The history of one feature (VU-27, VU-28): a strip of runs (oldest left, regression outlined) and a run table, newest first, linking to `#task/<id>`. |
+| `#formal/<project>` | The Formal panel of a project (FV-14): one card per property from `GET /api/v1/projects/{p}/formal` with its statement, harm, tool and version, bounds, covered files and functions, sync commit, the latest outcome as a pill linking to its run, and a badge `stale` (the model no longer matches the code) or `current`; a property no run has checked says "never checked". Reached from the `formal` chip on the desktop lane head. Read-only. |
+| `#formal-run/<run>` | One run's formal results from `GET /api/v1/runs/{id}/formal` (FV-15, FV-16): per area the outcome, tool, bounds, sync and head, the counterexample as a numbered step list and, when a state graph is stored, a state chart as inline SVG (`formalgraph.js` lays it out in columns by distance from the first state, no library). A graph above `FORMAL_NODE_CAP` = 40 states is cut to the first 40 and the edges between them, with the note "Truncated: showing the first 40 of N states". Every text is set as text. `formal.js`, `formalgraph.js` and `formal.css` hold it; `scripts/render/formal.test.js` checks it in a browser. |
 | `#queue`, `#queue?project=&state=&priority=` | The Queue view (UI-R30), see "Queue view" below: per project what runs and what fanind picks next, in its order. A nav entry after Pipeline on the desktop, a tab on the phone and tablet. |
 | `#hosts` | One card per host (ST-3), see below. |
 | `#task/<id>` | Target layout: [Task view](#task-view-task-page-and-drawer-approved-2026-12-13) (TV-1 to TV-18). Today: one task, read through `GET /api/v1/tasks/{id}` (UI-R10), so a done task shows its PR, runs and history and an unknown id says "unknown task id". Head (state pill, project, id, PR chip and PR state, whole title, shape, model, branch, PR link, head SHA; a fix task of a red base adds `fixes red main after #<n>`, UI-30), stage bar, Now box (run time, context, tokens, last sign of life, "Waiting behind this", the actions, an open question answered in place), activity (last five events, 24 h clock, relative time with the absolute as tooltip; reports folded into one line), folded task text, runs. Forge links (UI-29, `forgelinks.js`): with the task read's `forge_links` the branch, the PR and `head <short sha>` of the latest verdict are links in a new tab, as are a SHA of `known_shas` (short or full) and the task's own `PR #n` inside an event detail; the text stays as it is, other hex-like words stay plain, and without `forge_links` everything stays plain text. It reads the task once, then follows `GET /api/v1/events?task=<id>&after=<last seq>`: events are appended, and a run, question or state event reads the task again (UI-R08). On a phone a row opens it and back returns to the list at its scroll position. From 700 to 1099 px it is the right column beside Now (UI-R18): selecting a row there updates the column and the route, focus moves to its heading, back returns to the previous selection. |
@@ -153,6 +155,175 @@ The stats view (`stats.js`), built on [stats](stats.md).
   the bar and marks it. An unreachable host keeps its load and project lines, is marked *stale* and says when it
   was last seen ("never" without `last_seen`) and shows its warning; the other cards are unaffected. The load reads
   "n of m slots" (UI-23); the card uses the type scale and tokens of UI-R14 and sits under the tab bar of UI-R13.
+
+## Projects view redesign (specified, not built)
+
+The owner approved the mockup [projects-view](../mockups/projects-view/README.md) on 2026-12-13. This section is the
+rule set the build is tested against; until its tasks merge, `#projects` stays as the `#pipeline` row above describes
+it. The build order is [tasks.md](../mockups/projects-view/tasks.md). No scenario ID exists yet: each build task adds
+its scenario to `docs/dev/scenarios/UI.md` together with the test that cites it. Each task that replaces a rule of
+UI-16, UI-R15, UI-27 or UI-28 on the phone card changes that scenario and its test in the same PR.
+
+### The collapsed card
+
+One card per project with open work, most urgent first; every card starts collapsed. A collapsed card answers three
+questions, always in this order and at the same place:
+
+1. **What needs me?** One amber block: the label "Needs you · <kind>" (Question, Paused, and the other kinds of
+   `needsItems`; a pause the owner set on purpose is none, see "Inside the open card"), the title, and one filled button (Answer, Resume, …) that runs the action of `actions.js`. A project
+   with several owner items shows the most urgent one and "and n more", which opens the review pass. No owner item:
+   no block. Below it, one line when tasks are in a fix round: "n being fixed, no action needed: <causes>."
+2. **What runs?** Four count cells in one strip with dividers: Running, In gate, Waiting, Done. A zero stays, in a
+   lighter weight and colour, so the columns never move. Each cell is a button at least 44 px high.
+3. **Why does the rest wait?** The bottleneck: one headline and one sentence (rules below).
+
+The card head has the project colour bar, the name, a "Paused" mark, the "⋯" menu button and a down chevron. A
+project with no open task but earlier work is a short card: "No open tasks", the bottleneck, and a "New task" button
+that opens `#new` with the project preselected; it does not open. Projects that never had work stay in one line after
+the cards: "Idle, never had work: a, b".
+
+### Opening and closing
+
+- **One project is open at a time.** Opening a second one closes the first. The view keeps the open project and its
+  list for the page session, so a live re-render changes neither, nor the scroll position or the focus.
+- A tap on the project name opens the card on the first list with entries (Running, else In gate, else Waiting). A
+  tap on a count cell opens it on that list; on the open card it switches the list.
+- When a card opens or closes with its head outside the top 40 % of the viewport, the view scrolls the head to the
+  top.
+- The open card is unmistakable: its own lighter surface, an accent frame with a shadow, more distance to its
+  neighbours, and a head band in a darker tone that stays at the top while the card scrolls (`position: sticky`). The
+  app header does not stick in this view, so one bar is pinned. On the phone the band is the name row; from 900 px
+  it is the whole summary row (name, counts, bottleneck).
+- A labelled "Collapse" button with an up chevron replaces the down chevron in the head. The card ends with a footer:
+  one muted line ("Workers: 2 of 3 busy, plus the urgent-fix worker · Host: <host>") and a second button
+  "Collapse <project>". Both chevrons are the same element and render the same at every width (the mockup's footer
+  chevron is broken at desktop width).
+- The "⋯" button opens the project menu: a bottom sheet on the phone, a menu anchored under the button from 900 px.
+  Items, each with one line that says what it does: Pause project or Resume project (with its effect, "4 tasks start
+  right away"), New task, "Verification · <word of `board[].verify`>", Stats. Esc, Close and a tap outside close it
+  and return the focus to the button. Verification and Stats are reachable only here.
+
+### Inside the open card
+
+Summary first, then one list at a time.
+
+- The count cells are the switch: `role="tablist"` with four `role="tab"` cells and one `role="tabpanel"`. The
+  selected cell has the band tone and an accent underline. The panel heading names the list and explains the term
+  once: "Running · workers on a task right now", "In gate · CI and review before the merge", "Waiting · grouped by
+  what they wait for", "Done · merged in this batch, newest first". An empty list is one muted line ("No PR is in the
+  gate.", "Nothing runs while the project is paused.").
+- **Needs you is shown once.** The collapsed block grows in place: the same block adds the full question and one
+  meta line ("fanin-749 · asked 25 min ago · 6 tasks wait on your answer"). No second "Needs you" section, and no
+  task id appears twice in an open card.
+- **Being fixed** follows the same rule: the collapsed line becomes its rows at the same place, under "Being fixed ·
+  n · workers handle it, no action needed".
+- **One row anatomy** for every row: a title, one meta line, one action. A right chevron opens the task page; a down
+  chevron unfolds in place (`aria-expanded`). The whole row is the button, at least 58 px high on the phone and 44 px
+  from 900 px. The meta line starts with the status in plain words ("Running 14 min", "CI running · 9 min in gate",
+  "Review open") and ends with the task id. No pills, no badges, no tags. Text wraps (`overflow-wrap: anywhere`);
+  nothing is cut and no reason gets an ellipsis.
+- **Waiting** has one row per cause, with the count in front: "90 · Wait for a free PR place · Next in line: <title>",
+  "64 · Wait in 3 chains · Each task starts when the one before it merges", "1 · Waits for the urgent-fix worker",
+  "6 · Wait for the project to resume". A cause unfolds in place into its tasks ("Place n in line" for the PR queue,
+  in the order of `board[].queue[].position`), five at first, then "Show all n", which lists 20 more per tap.
+  A chain row reads "<name> · n tasks" and "n wait behind “<head title>”, which <head state>" (is running, is in the
+  gate, is being fixed, asks you); it unfolds into numbered steps and "Show all n steps". The chain name is the
+  milestone title all members share, else "Starts with <head id>". Unfolded rows are indented with one rule on the
+  left; there are no boxes inside the card.
+- **Done** lists the newest four and "All n in Stats" (`#stats?project=<p>`).
+- A paused project says each thing once. `needsItems` decides the tone: an automatic pause or a passed `resume_at`
+  is a needs-you item, so the amber block says why and since when and offers Resume. A pause the owner set on purpose
+  (`pause_source` `owner`) needs nobody: the same place holds a neutral block (card surface, no owner colour, the
+  label "Paused") that says "You paused this project at 14:05, 2 hours ago." with a default Resume button; the
+  mockup draws this case amber. In both cases the bottleneck says what resuming starts.
+
+### Colour, type and targets
+
+- Every colour and size is a token of [design-concept](../design-concept.md) section 3; the view has no literal
+  colour and no literal font size. The mockup's hex and px values are not the source.
+- Neutral greys for surfaces, lines and text: `--bg`, `--card`, `--overlay`, `--line`, `--fg`, `--muted`. **One
+  accent**, `--accent` (the selected count, links, the open card's frame, focus). **Amber only for "needs you"**:
+  `--s-owner` on `--s-owner-bg`. Red, `--s-failed` as text, only for the words "CI red" and "Conflict". The project
+  colour bar stays as identity. Count numbers are not coloured.
+- **Three text sizes** inside a card, the mockup's 13, 15 and 19 px mapped to the nearest step: `--fs-sec` (meta
+  lines, labels; 13 px on the desktop, 14 on the phone), `--fs-body` (titles, sentences, buttons; 15 and 16) and
+  `--fs-title` (project name, counts; 18 and 20). `--fs-meta` and `--fs-display` are not used in a card. Hierarchy
+  comes from size and weight (400, 600, 700). A test counts the distinct `font-size` tokens in use, so it holds on
+  the phone's rem sizes too.
+- **Changes to the design concept**, made in the concept and its reference page by the task that builds each one
+  (section 4 asks for that in the same PR):
+  - New components: the **needs-you block** (owner ground, label, title, one primary button; grows in place), the
+    **count cells** (a strip of four that is a `tablist` on the open card) and the **open project card** (accent
+    frame, lighter surface, sticky head band, Collapse buttons). The two new surface tones (open card, head band)
+    become tokens with a light and a dark value.
+  - Row: on this view the state is a plain word at the start of the meta line, not a coloured word, and the whole
+    row is the button.
+  - State colour: on this view "Conflict" is `--s-failed` text, not the `paused` tone, and "being fixed" is neutral
+    text with "no action needed", not `--warn`.
+- One box per card, plus the needs-you block and the cell strip. Rows are divided by hairlines; all text starts on
+  the same 16 px line.
+- Every target is at least 44 px; no sideways scroll at 320 px and above.
+
+### Desktop
+
+`#projects` also renders from 1100 px and the desktop nav gets a "Projects" link after Pipeline; the pipeline stays
+the desktop start page. From 900 px of view width (a container query) the summary is one row (name, count cells,
+bottleneck, menu) and that row is the sticky head of the open card; the grown needs-you block starts the body. A row
+puts title and meta side by side in two aligned columns, so a list reads like a table. The open card shows **one
+list**, as on the phone, never two side by side.
+
+### Bottleneck sentence
+
+`project_info[].bottleneck` is built by the daemon (`internal/api/attention.go`), because the browser only draws
+(UI-R13); `fanin overview` and the TUI print the same text.
+
+| Field | Meaning |
+|---|---|
+| `kind` | `error`, `paused`, `hold`, `merge_lock`, `pr_limit`, `workers`, `other`, `empty` or `none` |
+| `head` | The headline, two to five words |
+| `text` | One or two sentences |
+| `held` | The number of open tasks this cause holds back |
+| `used`, `limit` | Only for `pr_limit` and `workers`: the numbers of "n of m" |
+
+Rules:
+
+1. **One cause per project**: the first in this order that holds at least one task: `error` (the project config is
+   unreadable), `paused`, `hold` (a project hold), `merge_lock`, `pr_limit`, `workers` (every worker is busy), `other`
+   (the `why_nothing` line). With no open task the kind is `empty`; with open tasks and nothing held it is `none`.
+2. **The sentence names three things**: the cause with its numbers, how many tasks it holds back, and what ends the
+   wait. "5 of 5 PRs are open, so 90 tasks wait for a free place. The next one starts when a PR merges."
+3. **Plain words.** "workers", never "slots"; "urgent-fix worker", never "fix lane"; "5 of 5 PRs are open", never
+   "PRs 5/5"; "wait", never "queued". No task id, no state name of the daemon, no relative time (the text would age
+   between snapshots).
+4. **Red PRs change the PR sentence.** When PRs of the limit are in a fix round or in conflict, it says so and drops
+   the promise of a merge: "4 of 4 PRs are open and 2 of them are red, so nothing merges yet. 11 tasks wait for a free
+   place."
+5. **Paused**: "Nothing starts while paused" and "6 tasks wait. Resuming starts 4 of them right away; 2 follow in a
+   chain."
+6. **Empty**: "Nothing queued" and "Queue work with “New task” or fanin task add." The card puts "Last merge <relative
+   time>." in front of it, from `project_info[].last_merged_at`; without a merge it leaves that out.
+7. **None**: "Nothing waits" and one sentence that counts what runs and what is in the gate.
+8. **Numbers agree.** `held` equals the count of the matching cause row in Waiting. Singular and plural are correct
+   ("1 task waits").
+9. **Marks.** After the headline of `pr_limit` and `workers` the card draws `limit` small squares, `used` of them
+   filled, in the neutral colour and `aria-hidden` (the sentence carries the numbers); none above a limit of 10.
+10. **Fail closed.** A cause the daemon cannot read is `error` with the cause as text, never `none` or `empty`.
+11. The sentence wraps and is never cut.
+
+### API needs
+
+| Need | Source |
+|---|---|
+| Bottleneck per project | New: `project_info[].bottleneck`, above |
+| State of a chain's head in words | New: `waiting.root_state` (`running`, `in_gate`, `being_fixed`, `asks_owner`, `paused`, `waiting`) beside `waiting.root`, so the UI writes "which asks you" without parsing `waiting.text` |
+| Last merge of a project | New: `project_info[].last_merged_at`; absent when the project never merged |
+| Clean titles | Intake fix: a stored title is the first line of the task without a "Title:" prefix; the UI repairs nothing |
+| Counts, waiting causes, "start by themselves" against stuck | Exists: `phoneBucket`, `queuedWhy`, `waitCounts`, `waiting.wait_kind` |
+| Chains and their head | Exists: `chainsOf`, `after`, `openDownstream` |
+| Chain name | Exists: the shared `milestone` of the members; no new field |
+| Place in the PR queue | Exists: `board[].queue[].position`; the waiting task checks that it matches the order in which `active_pr` waits end |
+| Resume effect ("4 tasks start") | Exists: the count behind the Resume confirmation in `actions.js` |
+| Workers, pause, host, Done fold, Verification word, question text, age | Exists: `slots_used`, `max_parallel`, `fix_lane`, `paused_since`, `resume_at`, `host`, `board[].done`, `board[].verify`, `snapshot.questions`, `state_since` |
 
 ## Queue view (SCENARIOS UI-R30, UI-R31, UI-R32, UI-R33, UI-R34, UI-R35, UI-R36)
 
@@ -565,7 +736,9 @@ variant A (fanin-782); these are its UX decisions:
 - **Header:** "Live", the task id and "read-only"; a connection pill (Connecting, Live, Paused, Ended, Full, Error);
   buttons for wrap, full screen and close, each a 44 px target with an `aria-label`.
 - **Under the header:** the run state, the elapsed time of the run (ticks every second while open) and the number of
-  viewers; then the newest progress note of the task as "NOTE …" from the page's own read.
+  viewers; then the newest progress note of the task as "NOTE …" from the page's own read. A note sends no stream
+  event (OB-15), so while the newest run has not ended the page reads the task again every `TP_NOTE_POLL_MS` (20 s;
+  skipped while the tab is hidden) and the note follows.
 - **Terminal:** dark in both themes, monospace, the last screen of the pane as text (the daemon strips ANSI). Lines
   wrap by default; the wrap toggle (`aria-pressed`) switches to one line per row with sideways scroll. A light tint
   marks tool calls (`⏺`/`●`), diff lines (`+`/`-` after a line number, or at column 0 not followed by another sign or
@@ -644,7 +817,7 @@ CI renders every view from fixture data, so the review sees pictures of the page
 - **Unit and browser tests.** `make ci` runs the pure Node tests (`make ui-unit`: `pipeline.test.js`,
   `viewports.test.js`), which need Node and no browser. `make ci-ui` (`scripts/ci-ui.sh`) builds and starts the
   fixture, runs the browser tests (`npm run test:ui`) and the shooter in the pinned container. A PR that touches
-  `internal/api/web` needs a green `ci-ui`; the `render` CI job runs the same script on every PR. The browser test files run one after another (`--test-concurrency=1`): the fixture's next-answer switch is global.
+  `internal/api/web` needs a green `ci-ui`; the `render` CI job runs the same script on every PR and loads the pinned image from the Actions cache (`scripts/ci-ui.sh load`; a miss pulls once and saves it) instead of pulling it on every run. The browser test files run one after another (`--test-concurrency=1`): the fixture's next-answer switch is global.
 - **Fixture start.** `scripts/ci-ui.sh` starts each fixture through `scripts/start-ready.sh`, which waits for the
   server's own `listening on` line (printed after it bound the port), never a fixed wait. A fixture that exits first
   fails the job at once with its exit status and log; one that prints nothing within 50 s fails with its log. On any

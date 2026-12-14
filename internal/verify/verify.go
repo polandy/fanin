@@ -63,7 +63,7 @@ type Deps struct {
 	Clock  clock.Clock
 	Leases *Leases
 	// Tree returns the worktree path of a run of task with hint, false when the run has none.
-	Tree func(p config.Project, task model.Task, hint string) (string, bool)
+	Tree func(ctx context.Context, p config.Project, task model.Task, hint string) (string, bool, error)
 	// Log defaults to slog.Default.
 	Log *slog.Logger
 	// Book, when set, records the outcome of each step run on a clean head (SCENARIOS GT-14).
@@ -98,7 +98,10 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 	if !ok {
 		return faninmcp.VerifyResult{}, notConfigured
 	}
-	tree, ok := s.d.Tree(p, task, run.Hint)
+	tree, ok, err := s.d.Tree(ctx, p, task, run.Hint)
+	if err != nil {
+		return faninmcp.VerifyResult{}, fmt.Errorf("verify: resolve the worktree of task %s: %w", task.ID, err)
+	}
 	if !ok {
 		if len(steps) == 0 {
 			return faninmcp.VerifyResult{}, notConfigured

@@ -55,6 +55,17 @@ func (b freshBase) BaseFiles(ctx context.Context, p config.Project) ([]string, e
 	return b.f.BaseFiles(ctx, p)
 }
 
+// freshClashes is the clash check of the scheduler: it reads origin/<base> after a fetch, so a partner PR that merged
+// a moment ago counts as taken (SCENARIOS CH-57).
+type freshClashes struct{ *forges }
+
+var _ sched.ClashChecks = freshClashes{}
+
+// BaseFiles fetches origin/<base> into p's checkout and lists its paths.
+func (c freshClashes) BaseFiles(ctx context.Context, p config.Project) ([]string, error) {
+	return freshBase{f: c.forges}.BaseFiles(ctx, p)
+}
+
 // PostClash posts fanin/clash on head of PR pr of p (SCENARIOS CH-37).
 func (f *forges) PostClash(ctx context.Context, p config.Project, pr int, head string, state forge.StatusState,
 	desc string) error {

@@ -242,8 +242,10 @@ again, no second worker is started, no second run exists.
 **RP-35**
 - Given: a task's facts are stored and its event log is gone.
 - Then: the gate-read cut-off, the go while down, the result resume, the post-merge hook resume and the handover
-  decide from `task_loop` and `runs`; none reads `Store.Events`.
-- Source: arch review E14. Test: `internal/sched/restartfacts_test.go`. Mark: NEW.
+  decide from `task_loop`, `runs` and `run_progress`; none reads `Store.Events`. A run's handover reads the same
+  text from its progress record as from the progress events of a run from before the record.
+- Source: arch review E14. Test: `internal/sched/restartfacts_test.go`, `internal/sched/progress_record_test.go`.
+  Mark: NEW.
 
 **RP-36**
 - Given: a task without a `task_loop` row.
@@ -294,3 +296,10 @@ again, no second worker is started, no second run exists.
 - Then: no `reconciled` event is written and the repair is not counted; the pass goes on with the next task, and
   the next pass tries the repair again. A repair that went through writes `reconciled` after the read started.
 - Source: owner gate analysis 2026-12-13. Test: `internal/sched/reconcile_loop_test.go`. Mark: NEW.
+
+**RP-44**
+- Given: a run is handed over (a spent budget, a stall, a resume) and its run directory holds a `tail.txt`.
+- Then: the follow-up run's prompt carries the last `HandoverTailLines` (40) non-blank lines of that file; the file
+  of the ended run stays whole until the sweep removes the directory (SW-20). A run without the file hands over
+  `NoTail`. The directory is kept while the task is open, so every follow-up finds it.
+- Source: owner task fanin-750 (2026-12-14). Test: `internal/sched/runtail_test.go`. Mark: NEW.
