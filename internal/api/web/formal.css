@@ -1,0 +1,20 @@
+/* The formal views (docs/dev/spec/ui.md "Formal"). */
+.fm-list { display: grid; gap: .75rem; }
+.fm-name { margin: 0; }
+.fm-prop dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: .5rem 0 0; }
+.fm-prop dt { color: var(--muted); }
+.fm-prop dd { margin: 0; overflow-wrap: anywhere; }
+.fm-badge { border-radius: 999px; padding: 0 .55rem; font-size: var(--fs-meta); border: 1px solid var(--line); }
+.fm-badge.stale { color: var(--warn); background: var(--warn-bg); border-color: transparent; font-weight: 600; }
+.fm-badge.current { color: var(--muted); }
+.fm-steps { margin: .25rem 0 .75rem; padding-left: 1.5rem; }
+.fm-steps li { overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.fm-chart { margin: .25rem 0 0; }
+.fm-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; padding: .5rem; }
+.fm-svg { display: block; max-width: none; }
+.fm-node rect { fill: var(--ok-bg); stroke: var(--line); }
+.fm-node text, .fm-elabel { fill: currentColor; font-size: 12px; }
+.fm-elabel { fill: var(--muted); }
+.fm-edge { fill: none; stroke: var(--muted); stroke-width: 1.4; }
+.fm-arrowhead { fill: var(--muted); }
+.fm-truncated { margin-top: .4rem; color: var(--warn); font-size: var(--fs-meta); }
