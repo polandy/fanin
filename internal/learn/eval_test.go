@@ -84,8 +84,8 @@ func goldenCheck(t *testing.T, name, got string) {
 func followUp() FollowUp {
 	return FollowUp{
 		Vars: Vars{Project: projAlpha, Cause: model.RedLint, Threshold: 5, Window: week,
-			AllowedPaths: []string{"CLAUDE.md", "scripts/lint/"},
-			Evidence:     []model.RedEvidence{{TaskID: "alpha-12", PR: 40, Text: "lint RED: errorlint found %v"}}},
+			AllowedPaths: []string{"AGENTS.md", "scripts/lint/"},
+			Evidence:     []model.RedEvidence{{TaskID: "alpha-13", PR: 40, Text: "lint RED: errorlint found %v"}}},
 		First:  model.LearnRow{LearnTask: model.LearnTask{TaskID: "alpha-7", MergeCommit: "abc1234"}, PR: 31},
 		Before: Rate{Reds: 6, Tasks: 10}, After: Rate{Reds: 5, Tasks: 10}, MinDrop: 50,
 	}
