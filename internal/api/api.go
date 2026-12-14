@@ -94,6 +94,10 @@ type Config struct {
 	CacheLoss CacheLossReader
 	// Lessons reads and trims the lessons memory; without it the lessons routes answer 500.
 	Lessons LessonsMemory
+	// Formal reads the stored formal results; without it the formal routes answer 500.
+	Formal FormalStore
+	// FormalCoverage reads a project's formal properties; without it the project formal route answers 500.
+	FormalCoverage FormalCoverage
 	// AfterWindows reads the after-edges and events of GET /api/v1/stats/after-windows; without it the route answers 500.
 	AfterWindows AfterWindowReader
 	// Learn reads the learn tasks of GET /api/v1/stats/learn; without it the route answers 500.
