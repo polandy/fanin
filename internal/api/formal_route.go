@@ -73,15 +73,12 @@ func (s *Server) serveFormalProject(w http.ResponseWriter, r *http.Request) {
 			Tool: rec.Tool, Bounds: rec.Bounds, SyncCommit: rec.SyncCommit, Coverage: append([]string{}, rec.Files...)}
 		if f, ok := latest[rec.Area]; ok {
 			at := f.CheckedAt
-			p.Outcome, p.Stale, p.CheckedAt, p.RunID = f.Outcome, f.Outcome == formalOutcomeStale, &at, string(f.RunID)
+			p.Outcome, p.Stale, p.CheckedAt, p.RunID = f.Outcome, f.Outcome == model.FormalStale, &at, string(f.RunID)
 		}
 		out.Properties = append(out.Properties, p)
 	}
 	WriteJSON(w, http.StatusOK, out)
 }
-
-// formalOutcomeStale is the outcome that marks a property's model as out of date.
-const formalOutcomeStale = "stale"
 
 func (s *Server) serveFormalRun(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.Formal == nil {

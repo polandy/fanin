@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/polandy/fanin/internal/model"
 )
@@ -24,6 +25,10 @@ func (t *Tx) RecordFormalResult(ctx context.Context, r model.FormalResult) error
 	if n := len(r.StateGraph); n > model.FormalStateGraphMax {
 		return fmt.Errorf("%w: state graph of run %s area %s is %d bytes, over FormalStateGraphMax %d; trim the graph",
 			ErrFormalTooLarge, r.RunID, r.Area, n, model.FormalStateGraphMax)
+	}
+	if !slices.Contains(model.FormalOutcomes, r.Outcome) {
+		return fmt.Errorf("store: formal result of run %s area %s: outcome %q is unknown; use one of %v",
+			r.RunID, r.Area, r.Outcome, model.FormalOutcomes)
 	}
 	for name, raw := range map[string]json.RawMessage{"counterexample": r.Counterexample, "state graph": r.StateGraph} {
 		if len(raw) > 0 && !json.Valid(raw) {

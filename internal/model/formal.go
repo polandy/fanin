@@ -13,6 +13,23 @@ const (
 	FormalStateGraphMax = 256 * 1024
 )
 
+// The outcomes of a formal-verification result (docs/dev/spec/formal.md).
+const (
+	// FormalPass is a result where every property holds within its bounds.
+	FormalPass = "pass"
+	// FormalViolation is a result where the code breaks a property.
+	FormalViolation = "violation"
+	// FormalModelError is a result where the model is wrong or no longer checks.
+	FormalModelError = "model_error"
+	// FormalStale is a result where covered code changed after the sync commit.
+	FormalStale = "stale"
+	// FormalSkillBroken is a result where the skill itself failed.
+	FormalSkillBroken = "skill_broken"
+)
+
+// FormalOutcomes lists every valid outcome.
+var FormalOutcomes = []string{FormalPass, FormalViolation, FormalModelError, FormalStale, FormalSkillBroken}
+
 // FormalResult is the outcome of one formal-verification run for one area.
 type FormalResult struct {
 	RunID   RunID

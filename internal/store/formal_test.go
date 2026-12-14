@@ -93,6 +93,12 @@ func TestFormalResults(t *testing.T) {
 			t.Errorf("refused data was stored: %v, %v", got, err)
 		}
 	})
+	t.Run("FV-12_an_unknown_outcome_is_refused", func(t *testing.T) {
+		s, _ := newStore(t)
+		if err := recordFormal(t, s, formalResult("r1", "a", "maybe")); err == nil || !strings.Contains(err.Error(), "outcome \"maybe\" is unknown") {
+			t.Errorf("unknown outcome: %v", err)
+		}
+	})
 	t.Run("FV-12_invalid_json_is_refused", func(t *testing.T) {
 		s, _ := newStore(t)
 		bad := formalResult("r1", "a", "violation")
