@@ -16,9 +16,11 @@ const taskColumns = `id, project, title, prompt, shape, state, owner_task, after
 	labels, upgrade, chosen_model, model_rule, fix_lane, superseded_by, fix_lane_seq, milestone, size, duplicate_of, rank,
 	COALESCE(NULLIF(state_since, 0), created_at), intake_warnings`
 
+// runColumns reads a run; an empty stored hint is the task's prompt (SCENARIOS SQ-40), NULL when the task row is gone.
 const runColumns = `id, task_id, number, slot, branch, token, fix_rounds, review_nudges, stalls, input_tokens,
 	output_tokens, total_tokens, state, result, started_at, ended_at, host, agent, workspace, tab, pane, context_pct,
-	footer_waits, continue_nudges, secure_nudges, hint, tail, seen_input, seen_output, runtime,
+	footer_waits, continue_nudges, secure_nudges,
+	CASE WHEN hint = '' THEN (SELECT prompt FROM tasks WHERE tasks.id = runs.task_id) ELSE hint END, tail, seen_input, seen_output, runtime,
 	billable_tokens, compactions, compacting, effort`
 
 type scanner interface{ Scan(dest ...any) error }
@@ -97,16 +99,21 @@ func scanRun(sc scanner) (model.Run, error) {
 		r                           model.Run
 		id, task, token, state, res string
 		started, ended              int64
+		hint                        sql.NullString
 	)
 	b := &r.Budget
 	if err := sc.Scan(&id, &task, &r.Number, &r.Slot, &r.Branch, &token, &b.FixRounds, &b.ReviewNudges, &b.Stalls,
 		&b.InputTokens, &b.OutputTokens, &b.TotalTokens, &state, &res, &started, &ended, &r.Worker.Host, &r.Worker.Agent,
 		&r.Worker.Workspace, &r.Worker.Tab, &r.Worker.Pane, &b.ContextPct, &b.FooterWaits, &b.ContinueNudges,
-		&b.SecureNudges, &r.Hint, &r.Tail, &b.SeenInput, &b.SeenOutput, &r.Worker.Runtime,
+		&b.SecureNudges, &hint, &r.Tail, &b.SeenInput, &b.SeenOutput, &r.Worker.Runtime,
 		&b.BillableTokens, &b.Compactions, &b.Compacting, &b.Effort); err != nil {
 		return model.Run{}, err
 	}
 	r.ID, r.TaskID, r.Token = model.RunID(id), model.TaskID(task), model.Token(token)
+	if !hint.Valid {
+		return model.Run{}, corrupt("run", id, fmt.Errorf("task %q is missing, so the run has no hint; restore the task row", task))
+	}
+	r.Hint = hint.String
 	var err error
 	if r.State, err = model.ParseRunState(state); err != nil {
 		return model.Run{}, corrupt("run", id, err)

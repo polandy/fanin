@@ -60,6 +60,13 @@ func (t *Tx) EditTask(ctx context.Context, id model.TaskID, rev int64, next mode
 	if err != nil {
 		return nil, fmt.Errorf("store: encode after of task %q: %w", id, err)
 	}
+	if next.Prompt != task.Prompt {
+		// runs that read the old prompt through an empty hint keep it as their own hint
+		if _, err := t.tx.ExecContext(ctx, `UPDATE runs SET hint = ? WHERE task_id = ? AND hint = ''`,
+			model.CapHint(task.Prompt), string(id)); err != nil {
+			return nil, fmt.Errorf("store: keep the prompt of task %q as the hint of its runs: %w", id, err)
+		}
+	}
 	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET title = ?, prompt = ?, owner_model = ?, priority = ?,
 		after_ids = ?, updated_at = ?, revision = revision + 1 WHERE id = ?`, next.Title, next.Prompt, next.Model,
 		string(next.Priority), string(after), toDB(t.now), string(id)); err != nil {

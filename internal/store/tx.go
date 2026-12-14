@@ -230,7 +230,7 @@ func (t *Tx) CreateRun(ctx context.Context, run model.Run) error {
 		string(run.ID), string(run.TaskID), run.Number, run.Slot, run.Branch, string(run.Token), b.FixRounds,
 		b.ReviewNudges, b.Stalls, b.InputTokens, b.OutputTokens, b.TotalTokens, string(run.State),
 		toDB(run.StartedAt), w.Host, w.Agent, w.Workspace, w.Tab, w.Pane, b.ContextPct, b.FooterWaits,
-		b.ContinueNudges, b.SecureNudges, model.CapHint(run.Hint), run.Tail, b.SeenInput, b.SeenOutput, w.Runtime, b.BillableTokens,
+		b.ContinueNudges, b.SecureNudges, model.StoredHint(run.Hint, task.Prompt), run.Tail, b.SeenInput, b.SeenOutput, w.Runtime, b.BillableTokens,
 		b.Compactions, b.Compacting, b.Effort); err != nil {
 		return fmt.Errorf("store: create run %q of task %q: %w", run.ID, run.TaskID, err)
 	}
