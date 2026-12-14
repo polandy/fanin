@@ -2,6 +2,7 @@ package sched
 
 import (
 	"cmp"
+	"context"
 	"slices"
 
 	"github.com/polandy/fanin/internal/store"
@@ -14,4 +15,14 @@ func inFiringOrder(timers []store.Timer) []store.Timer {
 			cmp.Compare(a.TaskID, b.TaskID), cmp.Compare(a.Kind, b.Kind))
 	})
 	return timers
+}
+
+// disarm disarms each of timers in tx.
+func disarm(ctx context.Context, tx *store.Tx, timers []store.Timer) error {
+	for _, t := range timers {
+		if err := tx.DisarmTimer(ctx, t.ID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
