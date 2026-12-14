@@ -96,3 +96,17 @@ func (lessonsReader) LearnCounts(context.Context, string) (map[string]model.Lear
 func (lessonsReader) DeleteLearnEntry(context.Context, string, int64) error {
 	return errMarkerReadOnly
 }
+
+// learnReader lists the fixture's learn tasks (SCENARIOS LR-9).
+type learnReader struct{ f *Fixture }
+
+// LearnRows keeps the learn tasks of project, every one for "".
+func (r learnReader) LearnRows(_ context.Context, project string, _ time.Time) ([]model.LearnRow, error) {
+	var out []model.LearnRow
+	for _, l := range r.f.Learn {
+		if project == "" || l.Project == project {
+			out = append(out, l)
+		}
+	}
+	return out, nil
+}

@@ -12,7 +12,7 @@ import (
 // when project is set; empty values take the daemon's defaults (SCENARIOS SF-21, OA-52).
 func (c *Client) StatsBreakdown(ctx context.Context, metric, by, rng, project string) (wire.StatsBreakdown, error) {
 	v := url.Values{}
-	for k, val := range map[string]string{"metric": metric, "by": by, "range": rng, "project": project} {
+	for k, val := range map[string]string{"metric": metric, "by": by, "range": rng, queryProject: project} {
 		if val != "" {
 			v.Set(k, val)
 		}
@@ -34,7 +34,7 @@ func (c *Client) StatsSummary(ctx context.Context, rng, project string) (wire.St
 func (c *Client) StatsAfterWindows(ctx context.Context, project, since string) (wire.StatsAfterWindows, error) {
 	v := url.Values{}
 	if project != "" {
-		v.Set("project", project)
+		v.Set(queryProject, project)
 	}
 	if since != "" {
 		v.Set("since", since)
@@ -46,6 +46,17 @@ func (c *Client) StatsAfterWindows(ctx context.Context, project, since string) (
 	var a wire.StatsAfterWindows
 	err := c.do(ctx, http.MethodGet, path, nil, &a)
 	return a, err
+}
+
+// StatsLearn calls GET /api/v1/stats/learn: the learn tasks, of one project when project is set (SCENARIOS LR-9).
+func (c *Client) StatsLearn(ctx context.Context, project string) (wire.StatsLearn, error) {
+	path := "/api/v1/stats/learn"
+	if project != "" {
+		path += "?" + url.Values{queryProject: {project}}.Encode()
+	}
+	var l wire.StatsLearn
+	err := c.do(ctx, http.MethodGet, path, nil, &l)
+	return l, err
 }
 
 // StatsHealth calls GET /api/v1/stats/health: how far the stats reach and what they miss.
@@ -60,7 +71,7 @@ func statsQuery(v url.Values, rng, project string) string {
 		v.Set("range", rng)
 	}
 	if project != "" {
-		v.Set("project", project)
+		v.Set(queryProject, project)
 	}
 	if len(v) == 0 {
 		return ""

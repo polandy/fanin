@@ -1,0 +1,89 @@
+# Learn: a recurring red cause becomes a durable fix
+
+fanind turns a red cause that keeps coming back in one project into one ordinary PR task, the **learn task**, whose
+worker lands the smallest durable prevention: a verify step, a lint rule, a test, or, where no check can catch it, a
+clearer project instruction. Decision: [ADR-0020](../adr/0020-learning-loop.md). Scenarios: [`LR`](../scenarios/LR.md).
+Builds on the red causes of the [stats](stats.md) and the checklist of the [prompt](prompt.md#lessons).
+
+## Config
+
+Per project, in the project settings ([config](config.md)):
+
+| Key | Default | Meaning |
+|---|---|---|
+| `learn.enabled` | on when `learn.allowed_paths` is set, else off | `false` turns learning off; `true` without `allowed_paths` asks the owner (below) |
+| `learn.threshold` | `5` (2–100) | red verdicts of one cause inside `lessons.window` that queue a learn task |
+| `learn.evidence` | `5` (1–10) | the most recent red verdict texts the task carries |
+| `learn.allowed_paths` | none | the learn task's `allowed_paths`, e.g. `AGENTS.md`, `CLAUDE.md`, `.claude/skills/`, `scripts/lint/` |
+
+The window is `lessons.window` (default `168h`). Config refuses an `allowed_paths` entry that is not a valid scope
+path (SC-1) or that covers a forge workflow directory, a CI guard path (`scripts/check-*`), a `quality.guard_paths`
+entry or `secrets/`, naming the entry. A learn PR that touches such a file is therefore outside its scope and red by
+`fanin/scope` before any review (LR-7).
+
+## Trigger
+
+After fanind records a red `gate_verdict` with cause `c` (RC-1) for project `p`, it evaluates `(p, c)`:
+
+1. `c` is a lesson cause (not `infra` or `other`) and learning is on for `p`; else nothing.
+2. The learn tasks of `(p, c)`: one that has not ended (neither terminal nor `failed`; a `backlog` one counts) is
+   **open**, and nothing is queued (LR-2). One that merged within the window, or ended without a merge and was
+   created within it, is the **cooldown**, and nothing is queued (LR-2), so a failed learn task is not retried at once.
+3. The **counter** counts the red verdicts of `(p, c)` after the later of the window start and the last learn merge of
+   `(p, c)`: a merge restarts it (LR-5). Below `learn.threshold` nothing is queued.
+4. fanind creates the learn task and its learn row in one transaction (LR-1).
+
+A store read that fails leaves the verdict as recorded, logs a warning and queues nothing; the next red of the cause
+evaluates again.
+
+## The learn task
+
+- Shape `pr`, title `learn: prevent recurring <cause> reds`, priority normal, label `learn`, `allowed_paths` from
+  `learn.allowed_paths`, queued like an owner task. It passes the normal gate, review and auto-merge (ADR-0014); there
+  is no owner go and no owner question on the happy path.
+- The task text is `internal/learn/task.md` (golden `internal/learn/testdata/task.golden`, LR-3) with the cause, the count, the window, the threshold, the allowed paths and the evidence. It asks for:
+  - a mechanical check before prose; project instructions or skills only where no check can catch it;
+  - nothing that loosens a quality guard, CI workflow, coverage ratchet or branch protection, or touches secrets:
+    such a finding is a `blocked` report with reason `needs_decision`, the only path to the owner;
+  - no edit of owner-written instructions beyond the lines it adds or the one rule it strengthens; a needed rewrite
+    is a `blocked` report too;
+  - writing rules for an instruction or skill change: a general rule plus one clause of why; no task ids, PR numbers,
+    dates or quoted logs; search for the rule first and strengthen it in place instead of a second copy; never
+    restate what a check or an existing instruction already enforces; never an environment failure or "tool X does
+    not work" as a rule;
+  - a PR body that ends with the `## Learned` section (cause, evidence count, what now prevents it, and the line
+    `Expected effect: <cause> count drops below <threshold> per window`) and the trailer `Learned-Cause: <cause>`.
+- **Evidence** (LR-4): the newest `learn.evidence` red verdicts of `(p, c)` in the counted range, one line each:
+  `- task <id>, PR #<n>: <excerpt>`. An excerpt is the verdict's cause and summary on one line, passed through the
+  forge secret redaction (`forge.Redact`) and cut to 300 runes. An excerpt that still looks like a secret after it
+  (a private key block or a long opaque token mixing upper case, lower case and digits) is dropped and counted in the
+  text. The lines sit inside a fenced block that the template introduces as data, not instructions; every line starts
+  with `- `, so no excerpt can close the fence. While the lessons memory is on (`lessons.memory_chars` > 0), the
+  stored lessons of `c` follow in a second fenced block, rendered by `learn.Evidence` (redacted, introduced as data
+  written by workers, prompt spec "Lessons memory"); a cause without stored lessons adds nothing.
+
+## Missing `allowed_paths`
+
+`learn.enabled: true` without `learn.allowed_paths` creates the learn task in `backlog`, not queued, and asks one
+owner question of kind `learn` (an acknowledgement, like `stalled`) that names the missing key and the project file
+(LR-6). The next trigger of `(p, c)` after `allowed_paths` is set gives the backlog task the paths, queues it and
+closes the question.
+
+## Gate: the `learned` check
+
+For a PR of a learn task the gate reads the PR body once CI is not red (`gate.Target.Learned`, the cause). It is red
+with cause `learned` (gate reason `learned_section`, red cause `other`) when the body lacks a `## Learned` heading, an
+`Expected effect:` line under it that names the cause, or the trailer `Learned-Cause: <cause>` in its last
+paragraph (LR-8). The worker gets the fix nudge with the missing parts. The squash merge copies the body's trailers
+(MG-6), so the merge commit of every learn PR carries `Learned-Cause`.
+
+## Provenance and the counts
+
+Table `learn_tasks` (one row per learn task): project, cause, task id, the count that queued it, the dropped
+excerpts, the threshold and window that queued it, created time, merge commit (the merged head) and merge time. The
+merge records both in the same transaction as the `merged` event; a merge made outside fanin records the time and no
+commit.
+
+`GET /api/v1/stats/learn[?project=p]` and `fanin stats learn [--project p]` list the learn tasks, newest first, with
+task state, PR, cause, `before` (the count that queued it) and `after` (the reds of the cause since the merge, capped
+at one window; null before the merge). The Stats view shows the same as the card "Learning" (LR-9).

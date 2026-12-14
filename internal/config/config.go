@@ -221,10 +221,11 @@ type Project struct {
 	ArbiterModel  string   `yaml:"arbiter_model"`
 	ReviewTimeout Duration `yaml:"review_timeout"`
 	MaxParallel   int      `yaml:"max_parallel"`
-	// MaxActivePRs and MaxParkedPRs limit the unmerged PRs that run or wait on a trigger (CH-8); FixLaneSlots caps its fix lane (CH-19); FixLintLines caps the lint findings of a fix nudge (GH-71).
+	// MaxActivePRs and MaxParkedPRs limit the unmerged PRs that run or wait on a trigger (CH-8); FixLaneSlots caps its fix lane (CH-19); FixLintLines caps the lint findings of a fix nudge (GH-71); ReturnSlots are the slots past max_parallel only gate returns use (CH-54).
 	MaxActivePRs  int      `yaml:"max_active_prs"`
 	MaxParkedPRs  int      `yaml:"max_parked_prs"`
 	FixLaneSlots  int      `yaml:"fix_lane_slots"`
+	ReturnSlots   int      `yaml:"return_slots"`
 	FixLintLines  int      `yaml:"fix_lint_lines"`
 	Budgets       Budgets  `yaml:"budgets"`
 	Merge         Merge    `yaml:"merge"`
@@ -284,6 +285,7 @@ type Project struct {
 	ModelRules ModelRules `yaml:"model_rules,omitempty"`
 	// Lessons is the checklist of recent red causes in the worker prompt and the fix nudge (RC-2).
 	Lessons Lessons `yaml:"lessons"`
+	Learn   Learn   `yaml:"learn"` // Learn queues a learn task for a red cause that recurs (LR-1).
 	// Instructions and InstructionsFile are the standing rules of every worker prompt; at most one is set (WI-1).
 	Instructions     string `yaml:"instructions,omitempty"`
 	InstructionsFile string `yaml:"instructions_file,omitempty"`
@@ -308,14 +310,6 @@ type Project struct {
 	Milestones *Milestones `yaml:"milestones,omitempty"`
 	// Color overrides the colour derived from the name; empty means derived (SCENARIOS UI-4, UI-5).
 	Color string `yaml:"color,omitempty"`
-}
-
-// Milestones is a project's milestones block.
-type Milestones struct {
-	// Acceptance is the instructions of each milestone's acceptance task (SCENARIOS MS-5).
-	Acceptance string `yaml:"acceptance"`
-	// Release is the instructions of the release task after an approved acceptance; empty means no release (MS-8).
-	Release string `yaml:"release,omitempty"`
 }
 
 // ReviewCheckRender is the review check kind that attaches a CI artifact's screenshots (SCENARIOS OC-10).

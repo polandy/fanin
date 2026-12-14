@@ -67,6 +67,9 @@ func (c *Client) Post(ctx context.Context, path string, body, out any) error {
 // contentTypeJSON is the media type of the API's bodies; as Accept it asks GET /tasks/{id}/events for its JSON page.
 const contentTypeJSON = "application/json"
 
+// queryProject is the query parameter that narrows a read to one project.
+const queryProject = "project"
+
 func (c *Client) do(ctx context.Context, method, path string, body, out any) error {
 	var rd io.Reader
 	if body != nil {

@@ -44,6 +44,9 @@ The desktop starts on `#pipeline`; its nav has Pipeline, Decisions, Stats and Ho
 The agents list (`#agents`) and the agent page (`#agent/<run>`) with screen, prompt box, dialogs and takeover are
 specified, not built: [agent-ui](agent-ui.md).
 
+The Settings view (`#settings`), the Digest view (`#digest`), the policy chip and the reason chips of Needs you are
+specified, not built: [autopilot](autopilot.md), views in its [concept](../mockups/autopilot/concept.md).
+
 ### Worker decisions (`snapshot.worker_decisions`)
 
 Every routine decision a worker recorded (`wire.Decision`, state `open`, `confirmed` or `overturned`), oldest first. The `#decisions` view shows one card (`.dcard`, 15 px body font) per decision (SCENARIOS UI-R17):

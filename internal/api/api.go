@@ -96,6 +96,8 @@ type Config struct {
 	Lessons LessonsMemory
 	// AfterWindows reads the after-edges and events of GET /api/v1/stats/after-windows; without it the route answers 500.
 	AfterWindows AfterWindowReader
+	// Learn reads the learn tasks of GET /api/v1/stats/learn; without it the route answers 500.
+	Learn LearnReader
 	// StatsMarkers keeps the change markers of the stats compare; without it the marker routes and the compare answer 500.
 	StatsMarkers StatsMarkers
 	// StatsTargets answers the live stats targets; nil means model.DefaultTargets.

@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"testing"
@@ -12,24 +13,46 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// seedLedger books one finished run per entry of billable for the project, shape pr and model opus.
+// seedLedger books one finished run per entry of billable for the project, shape pr and model opus. On a running
+// loop it books each on the loop, so no step sees the ledger task queued and dispatches it.
 func (h *harness) seedLedger(billable ...int64) {
 	h.t.Helper()
 	for _, b := range billable {
 		h.seeded++
 		id := model.TaskID(fmt.Sprintf("old%d", h.seeded))
-		run := model.RunID(string(id) + "-run-1")
-		h.addTask(model.Task{ID: id, Title: "ledger " + string(id), Prompt: "ledger", OwnerTask: true})
-		h.tx(func(ctx context.Context, tx *store.Tx) error {
-			if err := tx.CreateRun(ctx, model.Run{ID: run, TaskID: id, Number: 1}); err != nil {
-				return err
-			}
-			return tx.AddTokenUsage(ctx, model.TokenUsage{Project: projAlpha, TaskID: id, RunID: run, Shape: model.ShapePR,
-				Model: modelOpus, Phase: model.PhaseImplementation, Label: "worker", TokenCount: model.TokenCount{Input: b}})
-		})
-		h.sql(fmt.Sprintf(`UPDATE runs SET state = 'succeeded', ended_at = 1 WHERE id = '%s'`, run))
-		h.sql(fmt.Sprintf(`UPDATE tasks SET state = 'done' WHERE id = '%s'`, id))
+		book := func(ctx context.Context) error { return h.bookLedger(ctx, id, b) }
+		var err error
+		if h.cancel != nil {
+			h.onLoop(func(ctx context.Context) { err = book(ctx) })
+		} else {
+			err = book(h.t.Context())
+		}
+		if err != nil {
+			h.t.Fatalf("book ledger run of %s: %v", id, err)
+		}
 	}
+}
+
+// bookLedger writes task id with one succeeded run of billable input tokens.
+func (h *harness) bookLedger(ctx context.Context, id model.TaskID, billable int64) error {
+	run := model.RunID(string(id) + "-run-1")
+	err := h.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		task := model.Task{ID: id, Project: projAlpha, Shape: model.ShapePR, Title: "ledger " + string(id), Prompt: "ledger",
+			OwnerTask: true}
+		if err := tx.CreateTask(ctx, task); err != nil {
+			return err
+		}
+		if err := tx.CreateRun(ctx, model.Run{ID: run, TaskID: id, Number: 1}); err != nil {
+			return err
+		}
+		return tx.AddTokenUsage(ctx, model.TokenUsage{Project: projAlpha, TaskID: id, RunID: run, Shape: model.ShapePR,
+			Model: modelOpus, Phase: model.PhaseImplementation, Label: "worker", TokenCount: model.TokenCount{Input: billable}})
+	})
+	if err != nil {
+		return err
+	}
+	return errors.Join(h.exec(ctx, fmt.Sprintf(`UPDATE runs SET state = 'succeeded', ended_at = 1 WHERE id = '%s'`, run)),
+		h.exec(ctx, fmt.Sprintf(`UPDATE tasks SET state = 'done' WHERE id = '%s'`, id)))
 }
 
 // overBudget is the level, median and tokens attrs of each token_over_budget event of id.

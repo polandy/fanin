@@ -77,7 +77,9 @@ gate poll; `fill` reserves a slot for each waiting return before it starts a que
 new work, and arms the poll at once when a slot frees. The first `awaitSlot` of a wait appends `slot_wait_started`
 (the run of the return) with the reason `ready task skipped: no slot` and logs `ready task skipped` (class `self`, event
 `a slot frees`); a re-poll of the same wait appends nothing, a restart may append it again, and the stats
-derivation counts a repeat inside an open wait once. The wait ends at the task's next state change (SF-29). The
+derivation counts a repeat inside an open wait once. `returnMax` lets a gate return use `max_parallel + return_slots`
+(plus `fix_lane_slots` for a fix-lane task), while `fill` starts new work only below `max_parallel`, so the
+`return_slots` are for returns alone; with the default 0 a return waits as above (CH-54). The wait ends at the task's next state change (SF-29). The
 liveness check of every project, paused ones too, appends `queue_waiting` (attr `kind`, a `model.WaitKind` from
 `model.WaitingOf`) when the dominant wait kind of a queued task changes (SF-31). The last recorded kind is the `queue_wait` row of the task: the store upserts it and appends the event in one
 transaction only when the kind differs, and deletes the row once the task leaves `queued`. A pass over one project
@@ -669,7 +671,7 @@ one the question names no longer count.
 
 ### Failure triage
 
-Failure triage (TR-1 to TR-6; idea adopted from herdr-spec-kit's triage skill): a CI or verify red that would end in
+Failure triage (TR-1 to TR-7; idea adopted from herdr-spec-kit's triage skill): a CI or verify red that would end in
 a failure handover (the run used `DiagnosisAfterFixRounds` fix rounds, its next fix round spends
 `fix_rounds_per_run`, or its red cause repeats as in GH-33) first gets one triage of the run, when `Deps.Triage` is
 set. The triage is a headless run (`internal/triage`) on the picker model (`roles.picker.model`, else
@@ -677,6 +679,10 @@ set. The triage is a headless run (`internal/triage`) on the picker model (`role
 and `triage.DefaultTimeout` (5 min), under a `triage` lease. Its prompt carries the task text, the red and the red
 cause key (failing step and first error). Its last line must be `TRIAGE <class>: <diagnosis>`; its tokens are fix
 usage labelled `triage`. While it runs, a red of the task waits for it; a run is triaged once.
+
+The cause key's first error skips nix progress lines (`copying path`, `building`, download sizes) and, when the first error
+line is the `make: ***` or `##[error]` terminator, is the last non-progress line before it (TR-7); only a real fetch
+error (`unable to download`, an HTTP error) reads as an environment cause.
 
 | Class | What follows |
 |---|---|
@@ -1077,6 +1083,13 @@ the fallback for projects without it and for a PR of no open task.
 - The gate (`gate.Target.Reserved`, filled by `forges.For` from `store.PRReservations`) reads the files the PR adds
   and is RED `reserve` for each file of a series whose number the PR's task did not reserve: "call fanin_reserve
   ... and rename the file". The scheduler sends the fix nudge, as for `series`.
+
+## Learn trigger (LR-1 to LR-6)
+
+After a red `gate_verdict` is recorded, the scheduler evaluates the learn trigger of the project and the verdict's red
+cause and may queue one learn task, or queue a backlog one whose `learn.allowed_paths` are now set; the merge of a
+learn PR records its head and time on the learn row in the `merged` transaction. A store error there is logged and
+queues nothing. Spec: [learn](learn.md).
 
 ## Resume and release (OA-11, OA-12)
 

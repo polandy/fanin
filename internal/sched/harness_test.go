@@ -437,6 +437,22 @@ func (l *loopState) parkedLate() bool {
 	return false
 }
 
+// heldPast says a failed step holds the loop or a project past now: no step reads an event until the clock moves.
+func (l *loopState) heldPast(now time.Time) bool {
+	if l == nil {
+		return false
+	}
+	if l.retry.After(now) {
+		return true
+	}
+	for _, at := range l.held {
+		if at.After(now) {
+			return true
+		}
+	}
+	return false
+}
+
 func (l *loopState) String() string {
 	if l == nil {
 		return "no wait yet"
@@ -450,14 +466,27 @@ func (l *loopState) String() string {
 // past untilSteps, or once the loop parks on a wake armed after work that was due.
 func (h *harness) until(cond func() bool) {
 	h.t.Helper()
+	h.untilRead(cond, false)
+}
+
+// untilRead is until; with read, cond needs a step that reads events, so it also fails at once while a failed step
+// holds the loop past the test clock's now, which only the test can move (a fault harness moves it in settle).
+func (h *harness) untilRead(cond func() bool, read bool) {
+	h.t.Helper()
 	limit := h.maxSteps
 	if limit == 0 {
 		limit = untilSteps
 	}
 	for steps := 0; !cond(); steps++ {
-		if last := h.last.Load(); steps >= limit || last.parkedLate() {
-			msg := fmt.Sprintf("%s: until gave up after %d steps; background=%d; loop at its latest wait: %s",
-				h.t.Name(), steps, h.s.background.Load(), last)
+		last := h.last.Load()
+		held := read && h.faults == nil && h.loopClk == nil && last.heldPast(h.clk.Now())
+		if steps >= limit || last.parkedLate() || held {
+			why := ""
+			if held {
+				why = " held by a failed step; move the clock past its retry first"
+			}
+			msg := fmt.Sprintf("%s: until gave up after %d steps%s; background=%d; loop at its latest wait: %s",
+				h.t.Name(), steps, why, h.s.background.Load(), last)
 			if h.onStuck != nil {
 				h.onStuck(msg)
 				return
@@ -514,11 +543,11 @@ func (h *harness) advance(d time.Duration) {
 }
 
 // quiet appends a marker event and waits until a step read it: every step before it is done, the positive
-// signal for an absence assertion.
+// signal for an absence assertion. It fails at once while a failed step holds the loop past the clock's now.
 func (h *harness) quiet() {
 	h.t.Helper()
 	seq := h.marker()
-	h.until(func() bool { return h.cursor.Load() >= seq })
+	h.untilRead(func() bool { return h.cursor.Load() >= seq }, true)
 }
 
 // marker appends a marker event and returns its seq.
