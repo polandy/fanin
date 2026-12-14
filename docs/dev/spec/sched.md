@@ -979,6 +979,21 @@ only by its fix merge. `recheck` reads no base for a branches hold, `liftGreen` 
 queued fix task of it. `holds.scope` and `holds.prs` (comma-separated PR numbers a branches hold covers) come from
 migration 0083; the snapshot shows both.
 
+The shared-red detector (SCENARIOS FX-3, `shared_red.go`) opens a branches hold on its own. In `redPR`, before
+`parkOnHold`, a pure CI red (no further cause) of a PR is reduced to the digest cause key of its failed log (checks,
+kind and failing tests; a red without a test or with an unreadable log counts toward none, the latter appends
+`shared_red_unreadable`). The loop keeps the last key per PR task (`sharedReds`, in memory; a green verdict, another
+cause or the task's end drops it). When `projects.<p>.shared_red_min_prs` open PR tasks hold the same key and no ci
+hold stands, one transaction opens a ci hold with scope `branches`, reason `model.SharedRedPrefix` plus the checks
+and the PR list, on one fix task: the open lane task `LaneMatch` finds for the cause, else a new owner task (fix lane,
+priority high, prompt with the PRs and the digest). Each PR's tests are linked to the fix task in `suspect_tests`, so
+`parkOnHold` (which reads the checks after either reason prefix) parks a PR red only on them and nudges one red on
+another test. A standing shared-red hold folds a further cause in: its checks, PRs and fix cause grow, the fix task's
+prompt names it while the task has not started, and `shared_red_opened` is appended again; a base hold is never
+touched. A PR gated red before the hold opened took its fix round and parks on its next red. The lift is the
+branches hold's (fix merge only); `LiftHoldBecause` appends `shared_red_lifted` for a hold with the shared-red reason,
+whoever lifts it. The in-memory keys start empty after a restart, so a restart delays a detection and never causes one.
+
 Boundaries of the base watch:
 
 - fanin-610: everything after the hold is open (fix task, parked PRs, lift, nudges) stays fanin-610's; the base

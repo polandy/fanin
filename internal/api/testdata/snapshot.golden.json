@@ -641,7 +641,10 @@
       "fix_queued",
       "fix_admitted",
       "fix_blocked",
-      "token_over_budget"
+      "token_over_budget",
+      "shared_red_opened",
+      "shared_red_lifted",
+      "shared_red_unreadable"
     ],
     "refresh_types": [
       "task_created",
@@ -736,7 +739,10 @@
       "fix_queued",
       "fix_admitted",
       "fix_blocked",
-      "token_over_budget"
+      "token_over_budget",
+      "shared_red_opened",
+      "shared_red_lifted",
+      "shared_red_unreadable"
     ]
   },
   "last_seq": 13

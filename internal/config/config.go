@@ -222,17 +222,19 @@ type Project struct {
 	ReviewTimeout Duration `yaml:"review_timeout"`
 	MaxParallel   int      `yaml:"max_parallel"`
 	// MaxActivePRs and MaxParkedPRs limit the unmerged PRs that run or wait on a trigger (CH-8); FixLaneSlots caps its fix lane (CH-19); FixLintLines caps the lint findings of a fix nudge (GH-71); ReturnSlots are the slots past max_parallel only gate returns use (CH-54).
-	MaxActivePRs  int      `yaml:"max_active_prs"`
-	MaxParkedPRs  int      `yaml:"max_parked_prs"`
-	FixLaneSlots  int      `yaml:"fix_lane_slots"`
-	ReturnSlots   int      `yaml:"return_slots"`
-	FixLintLines  int      `yaml:"fix_lint_lines"`
-	Budgets       Budgets  `yaml:"budgets"`
-	Merge         Merge    `yaml:"merge"`
-	Intake        Intake   `yaml:"intake"` // thin-task checks of owner intake (SCENARIOS IN-14, IN-15)
-	StallAfter    Duration `yaml:"stall_after"`
-	WorkerTimeout Duration `yaml:"worker_timeout"`
-	WorkerMaxWall Duration `yaml:"worker_max_wall"`
+	MaxActivePRs int `yaml:"max_active_prs"`
+	MaxParkedPRs int `yaml:"max_parked_prs"`
+	FixLaneSlots int `yaml:"fix_lane_slots"`
+	ReturnSlots  int `yaml:"return_slots"`
+	FixLintLines int `yaml:"fix_lint_lines"`
+	// SharedRedMinPRs is how many open PRs red on one cause open a branches ci hold with one fix; 0 is off (FX-3).
+	SharedRedMinPRs int      `yaml:"shared_red_min_prs"`
+	Budgets         Budgets  `yaml:"budgets"`
+	Merge           Merge    `yaml:"merge"`
+	Intake          Intake   `yaml:"intake"` // thin-task checks of owner intake (SCENARIOS IN-14, IN-15)
+	StallAfter      Duration `yaml:"stall_after"`
+	WorkerTimeout   Duration `yaml:"worker_timeout"`
+	WorkerMaxWall   Duration `yaml:"worker_max_wall"`
 	// UnknownStatusLimit is how long a worker status may stay unknown before the owner is asked (SCENARIOS WD-11).
 	UnknownStatusLimit Duration `yaml:"unknown_status_limit"`
 	// LoopStallAfter is how long a project with ready tasks and no worker may see no event before the owner is asked

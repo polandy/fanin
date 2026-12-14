@@ -31,6 +31,7 @@ settings:
   fix_lane_slots: 2 # default
   return_slots: 0 # default
   fix_lint_lines: 60 # default
+  shared_red_min_prs: 2 # default
   budgets:
     fix_rounds_per_run: 2 # default
     rollover_pct: 75 # default
