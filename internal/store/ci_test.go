@@ -12,9 +12,11 @@ import (
 )
 
 const (
-	ciTitle     = "feat: x"
-	ciCheck     = "unit-tests"
-	ciRunsTable = "ci_runs"
+	ciTitle        = "feat: x"
+	ciCheck        = "unit-tests"
+	ciRunsTable    = "ci_runs"
+	ciRevertsTable = "ci_reverts"
+	ciRevertTitle  = "Revert \"feat: x (#3)\""
 )
 
 func ciRun(check, head string, c model.CIConclusion, finished time.Time) model.CIRun {
@@ -115,14 +117,119 @@ func TestCIRevert(t *testing.T) {
 }
 
 func TestCIRetention(t *testing.T) {
-	t.Run("CI-5_rows_past_retention_are_deleted", func(t *testing.T) {
+	t.Run("CI-5_PruneCI_deletes_old_reverts", func(t *testing.T) {
 		s, clk := newStore(t)
-		observe(t, s, "h1", ciTitle, ciRun(ciCheck, "h1", model.CIConclusionFailure, t0))
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			_, err := tx.tx.ExecContext(ctx, `INSERT INTO ci_reverts (project, pr, task_id, reverted_pr, reverted_task,
+				merged_at, seen_at) VALUES (?, 9, 'a1', 3, 'a0', 1, ?)`, project, toDB(t0))
+			return err
+		})
 		clk.Advance(model.CIRetention + time.Hour)
-		observe(t, s, "h2", "feat: y", ciRun(ciCheck, "h2", model.CIConclusionSuccess, clk.Now()))
+		if err := s.PruneCI(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := s.CIReverts(context.Background(), project); err != nil || len(got) != 0 {
+			t.Errorf("CI-5: reverts after retention = %+v, %v; want none", got, err)
+		}
+	})
+	t.Run("CI-5_PruneCI_failure_is_an_error", func(t *testing.T) {
+		for _, table := range []string{ciDailyTable, ciRevertsTable} {
+			s, _ := newStore(t)
+			if _, err := s.db.Exec(`DROP TABLE ` + table); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.PruneCI(context.Background()); err == nil {
+				t.Errorf("CI-5: PruneCI without %s returned nil, want an error", table)
+			}
+		}
+	})
+}
+
+func TestCIRecordOnce(t *testing.T) {
+	obsOf := func(title string, runs ...model.CIRun) model.CIObservation {
+		return model.CIObservation{Project: project, TaskID: "a1", PR: 7, Head: "h1", Title: title, Runs: runs}
+	}
+	t.Run("CI-1_the_same_observation_twice_writes_nothing_the_second_time", func(t *testing.T) {
+		s, _ := newStore(t)
+		ctx := context.Background()
+		obs := obsOf(ciTitle, ciRun(ciCheck, "h1", model.CIConclusionFailure, t0))
+		if p, err := s.CIPending(ctx, obs); err != nil || !p {
+			t.Fatalf("CI-1: CIPending on a new run = %v, %v; want true", p, err)
+		}
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.RecordCI(ctx, obs) })
+		before := s.WriteCount()
+		if p, err := s.CIPending(ctx, obs); err != nil || p {
+			t.Errorf("CI-1: CIPending on a stored run = %v, %v; want false", p, err)
+		}
+		if s.WriteCount() != before {
+			t.Errorf("CI-1: CIPending committed a write")
+		}
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.RecordCI(ctx, obs) })
+		if got := ciRuns(t, s); len(got) != 1 {
+			t.Errorf("CI-1: runs after two records = %+v, want 1", got)
+		}
+	})
+	t.Run("CI-1_a_new_check_on_a_known_head_is_pending_and_a_re_run_is_stored", func(t *testing.T) {
+		s, _ := newStore(t)
+		ctx := context.Background()
+		red := ciRun(ciCheck, "h1", model.CIConclusionFailure, t0)
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.RecordCI(ctx, obsOf(ciTitle, red)) })
+		other := ciRun("lint", "h1", model.CIConclusionSuccess, t0)
+		green := ciRun(ciCheck, "h1", model.CIConclusionSuccess, t0.Add(time.Hour))
+		for name, run := range map[string]model.CIRun{"new check": other, "re-run": green} {
+			obs := obsOf(ciTitle, red, run)
+			if p, err := s.CIPending(ctx, obs); err != nil || !p {
+				t.Errorf("CI-1: %s: CIPending = %v, %v; want true", name, p, err)
+			}
+			mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.RecordCI(ctx, obs) })
+		}
 		got := ciRuns(t, s)
-		if len(got) != 1 || got[0].Head != "h2" {
-			t.Errorf("CI-5: runs after retention = %+v, want only head h2", got)
+		if len(got) != 3 {
+			t.Fatalf("CI-1: runs = %+v, want 3", got)
+		}
+		flakes := 0
+		for _, r := range got {
+			if r.Flake {
+				flakes++
+			}
+		}
+		if flakes != 1 {
+			t.Errorf("CI-3: flake marks = %d, want 1 (the green re-run)", flakes)
+		}
+	})
+	t.Run("CI-4_a_stored_revert_is_not_pending_again", func(t *testing.T) {
+		s, _ := newStore(t)
+		ctx := context.Background()
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Project: project, TaskID: "a0", Type: model.EventMerged, Detail: "merged #3"})
+			return err
+		})
+		obs := obsOf(ciRevertTitle)
+		if p, err := s.CIPending(ctx, obs); err != nil || !p {
+			t.Fatalf("CI-4: CIPending on a new revert = %v, %v; want true", p, err)
+		}
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.RecordCI(ctx, obs) })
+		if p, err := s.CIPending(ctx, obs); err != nil || p {
+			t.Errorf("CI-4: CIPending on a stored revert = %v, %v; want false", p, err)
+		}
+		if p, err := s.CIPending(ctx, obsOf("Revert \"feat: x (#99)\"")); err != nil || p {
+			t.Errorf("CI-4: CIPending on a revert with no merge = %v, %v; want false", p, err)
+		}
+	})
+	t.Run("CI-5_CIPending_refuses_an_invalid_observation_and_reports_read_failures", func(t *testing.T) {
+		s, _ := newStore(t)
+		ctx := context.Background()
+		if _, err := s.CIPending(ctx, model.CIObservation{PR: 1}); !errors.Is(err, ErrInvalid) {
+			t.Errorf("CI-5: err = %v, want ErrInvalid", err)
+		}
+		for _, tc := range []struct{ drop, title string }{{ciRunsTable, ciTitle}, {ciRevertsTable, ciRevertTitle}} {
+			s, _ := newStore(t)
+			if _, err := s.db.Exec(`DROP TABLE ` + tc.drop); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.CIPending(ctx, obsOf(tc.title)); err == nil {
+				t.Errorf("CI-5: CIPending without %s returned nil, want an error", tc.drop)
+			}
 		}
 	})
 }
@@ -152,10 +259,10 @@ func TestCIStoreFailures(t *testing.T) {
 			title      string
 		}{
 			{"runs", ciRunsTable, nil, ciTitle},
-			{"reverts", "ci_reverts", nil, ciTitle},
+			{"reverts", ciRevertsTable, nil, ciRevertTitle},
 			{"insert", ciRunsTable, []model.CIRun{red}, ciTitle},
 			{"flake", ciRunsTable, []model.CIRun{green}, ciTitle},
-			{"revert-lookup", "events", nil, "Revert \"feat: x (#3)\""},
+			{"revert-lookup", "events", nil, ciRevertTitle},
 		} {
 			s, _ := newStore(t)
 			err := s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {

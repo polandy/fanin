@@ -232,6 +232,29 @@ func TestTelemetryRetention(t *testing.T) {
 	})
 }
 
+func TestCIRetentionPass(t *testing.T) {
+	t.Run("CI-5_a_failing_CI_prune_is_logged_retried_and_fails_no_step", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		h.until(h.logged(telemetryPruned))
+		h.sql(`INSERT INTO ci_checks (name) VALUES ('ci')`)
+		h.sql(`INSERT INTO ci_daily (day, project, check_id, conclusion, reason, runs, flakes, duration_sum_ns)
+			VALUES (0, 'alpha', 1, 1, 1, 1, 0, 0)`)
+		h.fault("ci_daily", "DELETE")
+		h.advance(RetentionEvery + time.Hour)
+		h.until(h.logged(ciRetentionFailed))
+		if strings.Contains(h.logs.String(), stepFailed) {
+			t.Errorf("logs carry %q: a failed retention pass is no step failure", stepFailed)
+		}
+		h.clearFault("ci_daily", "DELETE")
+		h.advance(RetentionRetry)
+		h.until(func() bool {
+			days, err := h.st.CIDaily(t.Context(), "alpha")
+			return err == nil && len(days) == 0
+		})
+	})
+}
+
 // see SCENARIOS SQ-32
 func TestStorageMaintenancePass(t *testing.T) {
 	t.Run("SQ-32_a_busy_checkpoint_is_logged_and_retried_after_the_retry_interval", func(t *testing.T) {

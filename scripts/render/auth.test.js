@@ -32,8 +32,7 @@ test('UI-R06 the page signs in through OIDC', async (t) => {
       await page.waitForFunction(() => document.getElementById('who').textContent !== '');
       assert.strictEqual(await page.locator('#who').innerText(), 'owner@example.com');
       assert.strictEqual(await page.locator('#signout').isVisible(), true);
-      await answerNo(page);
-      await page.waitForResponse((r) => r.request().method() === 'POST');
+      await Promise.all([page.waitForResponse((r) => r.request().method() === 'POST'), answerNo(page)]);
       assert.deepStrictEqual(daemon.posts.map((p) => p.auth), ['']);
       assert.deepStrictEqual(prompts, []);
       assert.deepStrictEqual(await page.evaluate(() => Object.keys(sessionStorage)), []);

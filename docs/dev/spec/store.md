@@ -334,12 +334,14 @@ needs a disarmed timer, the event log records what a timer caused), a `project_l
 replaced on every change and deleted once the loop holds nothing for its task, and an `event_cursors` row is
 replaced as its project's events are applied.
 
-`ci_runs`, `ci_daily` and `ci_reverts` are history with a limit, kept by `Tx.RecordCI` in the transaction that stores
-a new observation (CI-5): single runs that finished before `model.CIDetailCutoff` (the UTC midnight before
+`ci_runs`, `ci_daily` and `ci_reverts` are history with a limit (CI-5). `Tx.RecordCI` reads the stored `(head, check,
+finish)` keys of the PR head first and inserts only new runs; `Store.CIPending` makes the same read, so the gate opens
+no write transaction for an observation the store already holds (CI-1). In the transaction that stores a new
+observation it folds: single runs that finished before `model.CIDetailCutoff` (the UTC midnight before
 `now - model.CIDetailRetention`, 30 days) are summed into their day's `ci_daily` row and deleted, with the heads left
 without runs; a run that finished before the cutoff is not stored again, so a re-read of a folded run counts once.
-Daily rows and reverts older than `model.CIRetention` (400 days) are deleted. The fold and the prune roll back with the
-observation. No reader needs single runs older than the detail window: the flake mark compares runs of one head, and
+Daily rows and reverts older than `model.CIRetention` (400 days) are deleted by `Store.PruneCI` in the daily retention
+pass. The fold rolls back with the observation. No reader needs single runs older than the detail window: the flake mark compares runs of one head, and
 the stats ranges reach 30 days at most.
 Migration 0088 renames the old `ci_runs` to `ci_runs_v1`; `Open` then moves its rows into `ci_heads`, `ci_checks` and
 `ci_runs` in transactions of 500 rows, each deleting what it moved, checks that `ci_runs` gained every row and drops

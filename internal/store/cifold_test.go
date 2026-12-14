@@ -194,9 +194,9 @@ func TestCIFold(t *testing.T) {
 			}
 		}
 	})
-	t.Run("CI-5_a_missing_head_check_or_daily_table_is_an_error", func(t *testing.T) {
+	t.Run("CI-5_a_missing_head_or_check_table_is_an_error", func(t *testing.T) {
 		red := ciRun(ciCheck, "h1", model.CIConclusionFailure, t0)
-		for _, table := range []string{"ci_heads", "ci_checks", ciDailyTable} {
+		for _, table := range []string{"ci_heads", "ci_checks"} {
 			s, _ := newStore(t)
 			err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
 				if _, err := tx.tx.ExecContext(ctx, `DROP TABLE `+table); err != nil {
@@ -219,7 +219,9 @@ func TestCIFold(t *testing.T) {
 			t.Fatal("CI-5: the run was not folded")
 		}
 		clk.Advance(model.CIRetention)
-		observe(t, s, "h3", ciTitle)
+		if err := s.PruneCI(ctx); err != nil {
+			t.Fatal(err)
+		}
 		if got := ciDays(t, s); len(got) != 0 {
 			t.Errorf("CI-5: daily rows past retention = %+v, want none", got)
 		}

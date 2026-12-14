@@ -94,7 +94,10 @@ func (s *Scheduler) recordCI(ctx context.Context, p config.Project, run model.Ru
 	if !ok {
 		return
 	}
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error { return tx.RecordCI(ctx, obs) })
+	pending, err := s.d.Store.CIPending(ctx, obs)
+	if err == nil && pending {
+		err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error { return tx.RecordCI(ctx, obs) })
+	}
 	if err != nil {
 		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: CI runs not stored", "pr", obs.PR, "err", err)
 	}
