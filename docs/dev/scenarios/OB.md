@@ -181,7 +181,7 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
 - Source: owner task fanin-724 (2026-12-07). Test: `internal/doctor/doctor_test.go`. Mark: CHANGES (new).
 
 **OB-27**
-- Given: a database with rows in `events`, `timers`, `runs`, `ci_runs`, `telemetry` and `tasks`.
+- Given: a database with rows in `events`, `timers`, `runs`, `ci_heads`, `telemetry` and `tasks`.
 - Then: `Store.Size` returns the page size, page count, free page count, the WAL file size and the highest rowid of
   each of those tables on the reader connection; its row queries plan no scan of a table. `Store.TableBytes` adds
   bytes per table from `dbstat`, or none when the build lacks it. `GET /metrics` lists `fanin_db_bytes`,
