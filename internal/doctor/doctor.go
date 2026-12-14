@@ -41,10 +41,12 @@ const (
 	CheckStore  = "store"
 	// CheckStoreEvents names the database size and the events of the last hour per type (OB-26).
 	CheckStoreEvents = "store-events"
-	CheckHerdr       = "herdr"
-	CheckForgeAuth   = "forge-auth"
-	CheckProtection  = "branch-protection"
-	CheckSystemd     = "systemd"
+	// CheckStoreBackups lists the pre-migration backup files and their total size (SQ-11).
+	CheckStoreBackups = "store-backups"
+	CheckHerdr        = "herdr"
+	CheckForgeAuth    = "forge-auth"
+	CheckProtection   = "branch-protection"
+	CheckSystemd      = "systemd"
 	// CheckModels checks the picker, worker and reviewer model of a project against their runtimes (RL-2).
 	CheckModels = "models"
 	// CheckReviewImage checks that the reviewer of a project with a render check takes images (RL-3).
@@ -210,7 +212,7 @@ func (d *doctor) store() {
 		return
 	}
 	d.add(CheckStore, "", nil, path)
-	d.res = append(d.res, events)
+	d.res = append(d.res, events, d.storeBackups(path))
 }
 
 func (d *doctor) herdr(ctx context.Context) {

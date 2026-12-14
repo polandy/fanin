@@ -1189,8 +1189,11 @@ fanin --config /etc/fanin backup --dir /srv/b --keep 30
 - `fanin-backup.timer` runs it daily, and after a missed run at the next boot (`Persistent=true`); see
   [Install](install.md#enable-the-unit). Copy the backups off the host yourself if you need that.
 - Before `fanind` applies pending migrations it writes `<store>.pre-<from>-to-<to>.bak` next to the store (for
-  example `fanin.db.pre-41-to-42.bak`). If that backup fails, no migration runs and `fanind` does not start. Delete
-  old `.bak` files by hand once the new version runs well.
+  example `fanin.db.pre-41-to-42.bak`). If that backup fails, no migration runs and `fanind` does not start. Before it
+  writes the backup, `fanind` checks that the directory has free space for the database plus 64 MiB; with less, it
+  stops with `store: migration failed` naming both sizes: free disk space and start again. After a migration
+  `fanind` keeps the newest two `pre-N-to-M.bak` files and deletes older ones (it logs each deletion); other files are
+  never touched. `fanin doctor` lists them in its `store-backups` row with their total size.
 - On every start `fanind` runs `PRAGMA quick_check`. A damaged file stops the start with
   `store: corrupt data: <file>: ...; stop fanind and restore a backup, see
   docs/user/operation.md#backup-and-restore`.
