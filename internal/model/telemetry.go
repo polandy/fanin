@@ -41,6 +41,20 @@ type Telemetry struct {
 	Usage *TelemetryUsage
 }
 
+// Beat is the liveness beats of one run and kind on one UTC day.
+type Beat struct {
+	RunID   RunID
+	TaskID  TaskID
+	Project string
+	Kind    TelemetryKind
+	// Day is the UTC date, YYYY-MM-DD.
+	Day string
+	// LastAt is the newest beat of the day.
+	LastAt time.Time
+	// Beats is how many beats the day counted.
+	Beats int64
+}
+
 // TelemetryUsage is the attrs of a token_usage row.
 type TelemetryUsage struct {
 	Label         string `json:"label,omitempty"`
