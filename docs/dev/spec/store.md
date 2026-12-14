@@ -313,8 +313,9 @@ into the `hint` of the task's flagged runs, so an edit never changes what an ear
 transactions of 200 runs.
 Migration 0088 drops `runs.tail`. Before it, right after the pre-migration backup, `Open` writes the stored tail of
 each live run whose run directory exists (the runs directory next to the store file, `runtail.RunsDir`) to its
-`tail.txt`; the tails of ended runs go with the column. A run directory that cannot be written fails the open, so
-nothing is migrated (SQ-43). The 0064 marker and its trim of ended tails are gone with the column.
+`tail.txt`, through the `store.WithTailKeeper` callback (`runtail.Keeper`; the store imports no file package), and
+fails with `ErrNoTailKeeper` when live tails exist and no keeper was given; the tails of ended runs go with the
+column. A run directory that cannot be written fails the open, so nothing is migrated (SQ-43). The 0064 marker and its trim of ended tails are gone with the column.
 Four tables are working state, not history: a `timers` row is deleted when its timer is disarmed (SQ-35; no reader
 needs a disarmed timer, the event log records what a timer caused), a `project_locks` row is deleted on release, a `task_loop` row is
 replaced on every change and deleted once the loop holds nothing for its task, and an `event_cursors` row is

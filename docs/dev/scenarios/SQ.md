@@ -266,5 +266,7 @@
 - Migration 0088 drops `runs.tail`. Before it, after the pre-migration backup, `Open` writes the stored tail of every
   live run (a state that is not terminal) whose run directory exists into its `tail.txt`; a run without a directory
   is skipped and none is created. The tails of ended runs go with the column. A run directory that cannot be written
-  fails the open with the run and the fix named, and the schema stays at the old version.
+  fails the open with the run and the fix named, and the schema stays at the old version. The store writes no file
+  itself: `store.WithTailKeeper` (fanind and `fanin doctor` pass `runtail.Keeper`) does; an open without one fails
+  with `ErrNoTailKeeper` while a live run holds a tail and migrates when none does.
 - Source: owner task fanin-750 (2026-12-14). Test: `internal/store/runtail_test.go`. Mark: NEW.

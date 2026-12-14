@@ -168,7 +168,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if cfg.QueueTokenEnv != "" {
 		queueToken = d.getenv(cfg.QueueTokenEnv)
 	}
-	st, err := store.Open(ctx, cfg.Store, d.clock, store.WithCost(func() model.CostTable { return live.Current().CostTable() }))
+	st, err := store.Open(ctx, cfg.Store, d.clock, store.WithTailKeeper(runtail.Keeper(runtail.RunsDir(cfg.Store))), store.WithCost(func() model.CostTable { return live.Current().CostTable() }))
 	if err != nil {
 		return fmt.Errorf("fanind: open the store %s: %w", cfg.Store, err)
 	}

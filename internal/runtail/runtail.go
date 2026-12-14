@@ -48,3 +48,18 @@ func Write(runDir, text string) error {
 	}
 	return nil
 }
+
+// Keeper writes a run's tail into its directory below runsDir; a run without a directory is skipped and none is
+// created (SCENARIOS SQ-43).
+func Keeper(runsDir string) func(run model.RunID, tail string) error {
+	return func(run model.RunID, tail string) error {
+		dir := RunDir(runsDir, run)
+		if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err := Write(dir, tail); err != nil {
+			return fmt.Errorf("%w; make %s a writable directory or remove it, then start fanind again", err, dir)
+		}
+		return nil
+	}
+}

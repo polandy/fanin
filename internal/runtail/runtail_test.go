@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -68,6 +69,41 @@ func TestRunTail(t *testing.T) {
 		}
 		if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("run directory after the write: %v, want it still gone", err)
+		}
+	})
+}
+
+func TestKeeper(t *testing.T) {
+	t.Run("SQ-43_the_keeper_writes_into_an_existing_run_directory", func(t *testing.T) {
+		runs := t.TempDir()
+		if err := os.Mkdir(RunDir(runs, "r1"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := Keeper(runs)("r1", "screen"); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := Read(RunDir(runs, "r1")); err != nil || got != "screen" {
+			t.Errorf("Read = %q, %v; want the kept tail", got, err)
+		}
+	})
+
+	t.Run("SQ-43_the_keeper_skips_a_run_without_a_directory", func(t *testing.T) {
+		runs := t.TempDir()
+		if err := Keeper(runs)("r1", "screen"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(RunDir(runs, "r1")); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("run directory: %v, want none created", err)
+		}
+	})
+
+	t.Run("SQ-43_an_unwritable_run_directory_is_an_error_with_the_fix", func(t *testing.T) {
+		runs := t.TempDir()
+		if err := os.WriteFile(RunDir(runs, "r1"), []byte("not a directory"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := Keeper(runs)("r1", "screen"); err == nil || !strings.Contains(err.Error(), "writable directory") {
+			t.Errorf("Keeper = %v, want an error naming the fix", err)
 		}
 	})
 }

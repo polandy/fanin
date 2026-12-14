@@ -119,6 +119,24 @@ func TestHandoverReadsTheTailFile(t *testing.T) {
 	})
 }
 
+// TestHandoverOfAnUnreadableTail covers SCENARIOS RP-44 and SQ-42.
+func TestHandoverOfAnUnreadableTail(t *testing.T) {
+	t.Run("RP-44_an_unreadable_tail_file_is_logged_and_hands_over_no_tail", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		if err := os.Mkdir(runtail.Path(h.files.RunDir(run.ID)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		h.spend(run.ID, model.Budget{BillableTokens: 3_000_000})
+		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
+		if got := h.startSpec(AgentName("a1", 2)).Prompt; !strings.Contains(got, prompt.NoTail) {
+			t.Errorf("next prompt lacks %q:\n%s", prompt.NoTail, got)
+		}
+		h.until(h.logged(TailNotRead))
+	})
+}
+
 // TestSweptTail covers SCENARIOS SW-20.
 func TestSweptTail(t *testing.T) {
 	t.Run("SW-20_a_terminal_task_leaves_no_tail_after_the_sweep", func(t *testing.T) {

@@ -4,12 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"strings"
 
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/runtail"
 )
 
 const (
@@ -19,9 +16,17 @@ const (
 	tailColumnMigration = 5
 )
 
-// exportLiveTails writes the stored tail of every live run whose run directory exists below runsDir into its tail
-// file; a run without a directory has nothing to show and is skipped (SCENARIOS SQ-43).
-func (s *Store) exportLiveTails(ctx context.Context, runsDir string) error {
+// ErrNoTailKeeper is a migration past runs.tail with live tails and no WithTailKeeper to write them out.
+var ErrNoTailKeeper = errors.New("store: live run tails and no tail keeper")
+
+// TailKeeper writes the pane tail of a live run outside the store (runtail.Keeper).
+type TailKeeper func(run model.RunID, tail string) error
+
+// WithTailKeeper sets where Open writes the live run tails before the migration that drops runs.tail (SQ-43).
+func WithTailKeeper(keep TailKeeper) Option { return func(c *openConfig) { c.keepTail = keep } }
+
+// exportLiveTails hands the stored tail of every live run to the tail keeper (SCENARIOS SQ-43).
+func (s *Store) exportLiveTails(ctx context.Context) error {
 	var live []any
 	for _, st := range model.AllRunStates {
 		if !st.Terminal() {
@@ -41,14 +46,13 @@ func (s *Store) exportLiveTails(ctx context.Context, runsDir string) error {
 	if err != nil {
 		return fmt.Errorf("store: read the live run tails: %w", err)
 	}
+	if len(tails) > 0 && s.keepTail == nil {
+		return fmt.Errorf("%w: %d live runs hold a tail; let fanind open the store for this upgrade", ErrNoTailKeeper,
+			len(tails))
+	}
 	for _, r := range tails {
-		dir := runtail.RunDir(runsDir, model.RunID(r.id))
-		if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err := runtail.Write(dir, r.tail); err != nil {
-			return fmt.Errorf("store: write the tail of live run %q: %w; make %s a writable directory or remove it, "+
-				"then open the store again", r.id, err, dir)
+		if err := s.keepTail(model.RunID(r.id), r.tail); err != nil {
+			return fmt.Errorf("store: write out the tail of live run %q: %w", r.id, err)
 		}
 	}
 	return nil

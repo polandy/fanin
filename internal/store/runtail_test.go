@@ -34,6 +34,12 @@ func TestRunHintCap(t *testing.T) {
 	})
 }
 
+// liveRun is the id of the rig's working run.
+const (
+	liveRun  model.RunID = "live"
+	endedRun model.RunID = "ended"
+)
+
 // tailRig is a store at the schema before the tail file migration with runs whose tails are in runs.tail.
 type tailRig struct {
 	path, runsDir string
@@ -76,17 +82,17 @@ func newTailRig(t *testing.T, states map[model.RunID]model.RunState, dirs ...mod
 // runs.tail.
 func TestTailFileMigration(t *testing.T) {
 	ctx := context.Background()
-	states := map[model.RunID]model.RunState{"live": model.RunWorking, "held": model.RunStalled,
-		"ended": model.RunSucceeded, "gone": model.RunStarting}
+	states := map[model.RunID]model.RunState{liveRun: model.RunWorking, "held": model.RunStalled,
+		endedRun: model.RunSucceeded, "gone": model.RunStarting}
 
 	t.Run("SQ-43_live_tails_move_to_their_run_directories_and_the_column_goes", func(t *testing.T) {
-		r := newTailRig(t, states, "live", "held", "ended")
+		r := newTailRig(t, states, liveRun, "held", endedRun)
 		var cols int
 		if err := newTailRigDB(t, r).db.QueryRowContext(ctx,
 			`SELECT COUNT(*) FROM pragma_table_info('runs') WHERE name = 'tail'`).Scan(&cols); err != nil || cols != 0 {
 			t.Fatalf("runs.tail columns after the migration = %d, %v; want none", cols, err)
 		}
-		for id, want := range map[model.RunID]string{"live": "live screen", "held": "held screen", "ended": ""} {
+		for id, want := range map[model.RunID]string{liveRun: "live screen", "held": "held screen", endedRun: ""} {
 			got, err := runtail.Read(runtail.RunDir(r.runsDir, id))
 			if err != nil || got != want {
 				t.Errorf("tail file of %s = %q, %v; want %q", id, got, err, want)
@@ -98,14 +104,14 @@ func TestTailFileMigration(t *testing.T) {
 	})
 
 	t.Run("SQ-43_an_unwritable_run_directory_fails_the_open_and_migrates_nothing", func(t *testing.T) {
-		r := newTailRig(t, map[model.RunID]model.RunState{"live": model.RunWorking})
+		r := newTailRig(t, map[model.RunID]model.RunState{liveRun: model.RunWorking})
 		if err := os.MkdirAll(r.runsDir, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(runtail.RunDir(r.runsDir, "live"), []byte("not a directory"), 0o600); err != nil {
+		if err := os.WriteFile(runtail.RunDir(r.runsDir, liveRun), []byte("not a directory"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Open(ctx, r.path, clock.NewManual(t0)); err == nil || !strings.Contains(err.Error(), "live") {
+		if _, err := Open(ctx, r.path, clock.NewManual(t0), r.keeper()); err == nil || !strings.Contains(err.Error(), string(liveRun)) {
 			t.Fatalf("Open = %v, want an error naming the run", err)
 		}
 		s, err := open(ctx, r.path, clock.NewManual(t0), migrationsBefore(t, tailFileMigrationName), ReadOnly())
@@ -114,12 +120,31 @@ func TestTailFileMigration(t *testing.T) {
 		}
 		closeOnCleanup(t, s)
 	})
+
+	t.Run("SQ-43_live_tails_without_a_tail_keeper_fail_the_open", func(t *testing.T) {
+		r := newTailRig(t, map[model.RunID]model.RunState{liveRun: model.RunWorking}, liveRun)
+		if _, err := Open(ctx, r.path, clock.NewManual(t0)); !errors.Is(err, ErrNoTailKeeper) {
+			t.Fatalf("Open = %v, want %v", err, ErrNoTailKeeper)
+		}
+	})
+
+	t.Run("SQ-43_only_ended_runs_migrate_without_a_tail_keeper", func(t *testing.T) {
+		r := newTailRig(t, map[model.RunID]model.RunState{endedRun: model.RunSucceeded})
+		s, err := Open(ctx, r.path, clock.NewManual(t0))
+		if err != nil {
+			t.Fatalf("Open = %v, want the migration through", err)
+		}
+		closeOnCleanup(t, s)
+	})
 }
+
+// keeper is the tail keeper fanind passes for the rig's runs directory.
+func (r tailRig) keeper() Option { return WithTailKeeper(runtail.Keeper(r.runsDir)) }
 
 // newTailRigDB opens the rig's store with every migration.
 func newTailRigDB(t *testing.T, r tailRig) *Store {
 	t.Helper()
-	s, err := Open(context.Background(), r.path, clock.NewManual(t0))
+	s, err := Open(context.Background(), r.path, clock.NewManual(t0), r.keeper())
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
