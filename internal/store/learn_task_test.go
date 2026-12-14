@@ -53,7 +53,8 @@ func TestLR1LearnRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []model.LearnRow{{LearnTask: model.LearnTask{TaskID: "l1", Project: project, Cause: model.RedLint,
-		Count: 5, Threshold: 5, Window: 7 * 24 * time.Hour, Dropped: 1, CreatedAt: t0}, State: model.TaskQueued, PR: 41}}
+		Count: 5, Threshold: 5, Window: 7 * 24 * time.Hour, Dropped: 1, CreatedAt: t0, Kind: model.LearnFix},
+		State: model.TaskQueued, PR: 41}}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("LearnOf (-want +got):\n%s", diff)
 	}
@@ -142,5 +143,67 @@ func TestLR1LearnClosedStore(t *testing.T) {
 	}
 	if _, err := s.RedEvidence(ctx, project, model.RedLint, clk.Now(), clk.Now(), 1); err == nil {
 		t.Error("RedEvidence on a closed store = nil error")
+	}
+}
+
+// TestLR10LearnVerdictsAndCounts: a verdict, its lineage and the evaluation count round-trip through the learn row;
+// merged rows are listed oldest merge first and tasks are counted without the learn tasks (SCENARIOS LR-10, LR-11).
+func TestLR10LearnVerdictsAndCounts(t *testing.T) {
+	s, clk := newStore(t)
+	ctx := context.Background()
+	createTasks(t, s, "l1", "l2", "w1")
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		if err := tx.CreateLearn(ctx, model.LearnTask{TaskID: "l1", Project: project, Cause: model.RedLint, Count: 5,
+			Threshold: 5, Window: time.Hour}); err != nil {
+			return err
+		}
+		if err := tx.CreateLearn(ctx, model.LearnTask{TaskID: "l2", Project: project, Cause: model.RedLint, Count: 5,
+			Threshold: 5, Window: time.Hour, Kind: model.LearnFollowUp, Parent: "l1"}); err != nil {
+			return err
+		}
+		return tx.MarkLearnMerged(ctx, "l1", "abc")
+	})
+	if rows, err := s.LearnMerged(ctx, project); err != nil || len(rows) != 1 || rows[0].TaskID != "l1" ||
+		rows[0].Kind != model.LearnFix || rows[0].Verdict != "" {
+		t.Fatalf("LearnMerged = %+v, %v; want the merged fix l1 without a verdict", rows, err)
+	}
+	clk.Advance(time.Hour)
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		return tx.SetLearnVerdict(ctx, "l1", model.VerdictInconclusive, 1)
+	})
+	rows, err := s.LearnOf(ctx, project, model.RedLint)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("LearnOf = %+v, %v", rows, err)
+	}
+	if rows[0].Verdict != model.VerdictInconclusive || rows[0].Evaluations != 1 || !rows[0].EvaluatedAt.Equal(clk.Now()) ||
+		rows[1].Kind != model.LearnFollowUp || rows[1].Parent != "l1" {
+		t.Errorf("rows = %+v, want l1 inconclusive once and l2 a follow-up of l1", rows)
+	}
+	err = s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
+		return tx.SetLearnVerdict(ctx, "w1", model.VerdictEffective, 0)
+	})
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("SetLearnVerdict(task without a learn row) = %v, want ErrNotFound", err)
+	}
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		tk := task("l3")
+		tk.Labels = []string{model.LabelLearn}
+		return tx.CreateTask(ctx, tk)
+	})
+	n, err := s.TasksCreated(ctx, project, t0.Add(-time.Hour), clk.Now())
+	if err != nil || n != 3 {
+		t.Errorf("TasksCreated = %d, %v; want the 3 tasks that are not labelled learn", n, err)
+	}
+	if n, err := s.TasksCreated(ctx, project, clk.Now(), clk.Now().Add(time.Hour)); err != nil || n != 0 {
+		t.Errorf("TasksCreated after = %d, %v; want 0 (from is exclusive)", n, err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.LearnMerged(ctx, project); err == nil {
+		t.Error("LearnMerged on a closed store = nil error")
+	}
+	if _, err := s.TasksCreated(ctx, project, t0, clk.Now()); err == nil {
+		t.Error("TasksCreated on a closed store = nil error")
 	}
 }
