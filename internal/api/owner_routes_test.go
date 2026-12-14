@@ -732,6 +732,9 @@ func TestPauseRoutes(t *testing.T) {
 		if info := projectInfoOf(t, snap, projGamma); info.ResumeAt != nil || info.PausedSince == nil {
 			t.Errorf("pause without --for: paused_since/resume_at = %v/%v, want a start and no end", info.PausedSince, info.ResumeAt)
 		}
+		if info := projectInfoOf(t, snap, projGamma); info.PauseSource != wire.PauseSourceOwner {
+			t.Errorf("pause_source = %q, want %q", info.PauseSource, wire.PauseSourceOwner)
+		}
 	})
 	t.Run("FP-13_pause_for_refuses_a_bad_duration", func(t *testing.T) {
 		e := newOwnerEnv(t)

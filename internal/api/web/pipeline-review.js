@@ -27,6 +27,13 @@ const stateOf = (id) => (snapIndex().taskById.get(id) || { state: 'gone' }).stat
 
 const reviewByTime = (a, b) => Date.parse(a) - Date.parse(b);
 
+// pausedNeedsOwner: a pause the owner set on purpose waits for nothing; an automatic one or a passed resume_at does.
+function pausedNeedsOwner(p) {
+  if (!p.paused) return false;
+  if (p.pause_source !== 'owner') return true;
+  return Boolean(p.resume_at) && Date.parse(p.resume_at) <= Date.now();
+}
+
 // needsItems is what needs the owner, the one source of the counter, the Now card order and the review pass. Its order
 // is fixed: questions, go, failed, dead waits, holds, paused projects. The daemon decides which tasks need the owner
 // (task.attention.owner); this only orders and groups them.
@@ -45,7 +52,7 @@ export function needsItems(s) {
   }
   for (const h of s.holds) out.push({ key: 'hold:' + h.id, kind: 'hold', hold: h, task: byId.get(h.fix_task), project: h.project, reason: h.reason });
   for (const p of s.project_info || []) {
-    if (p.paused) out.push({ key: 'paused:' + p.name, kind: 'paused', project: p.name, reason: 'the project is paused', pause: pauseText(p), resumeAt: p.resume_at });
+    if (pausedNeedsOwner(p)) out.push({ key: 'paused:' + p.name, kind: 'paused', project: p.name, reason: 'the project is paused', pause: pauseText(p), resumeAt: p.resume_at });
   }
   return out;
 }

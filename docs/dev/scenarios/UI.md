@@ -118,7 +118,8 @@
 - The web UI has a "Needs you (n)" header link, on every view, whose count is the length of the triage queue and
   which stays at zero. It opens the review page (UI-R13b) that walks the queue one item at a time in a fixed order:
   open questions (oldest first), PRs ready for go, failed runs, dead waits (not when the upstream is itself a failed
-  run in the queue), holds, paused projects. Each item shows the drawer's Now box and what it blocks. After an
+  run in the queue), holds, paused projects (only an automatic pause, `project_info[].pause_source` `auto`, or an owner
+  pause whose `resume_at` has passed; an owner pause with no deadline shows as paused on Projects and Hosts, not here). Each item shows the drawer's Now box and what it blocks. After an
   owner action resolves the item the card turns into "Resolved: <action>" and the mode advances to the next pending
   item (at once under reduced motion, else after 500 ms); a refused action leaves the card. Later skips an item
   until the end; progress is the text "3 of 8" and one dot per item (done, later, current, pending), the dots are no buttons; the end state
