@@ -117,7 +117,7 @@ These scenarios cover starting a worker and handing it its prompt.
 - Given: a task names `branch` (and optionally `pr`) of a pushed branch to continue.
 - Then: `Worktrees.Prepare` adopts `origin/<branch>` as the run's branch: a worktree that already has it at the
   run's path is reused, else a fresh one checks it out from origin. A branch another worktree has checked out is
-  `ErrInUse` unless SP-19 releases it, a branch origin lacks `ErrBranchMissing`, a local branch without a worktree is checked out at the run's path when it equals
+  `ErrInUse` unless SP-19 releases it (SP-35 adopts a clean unowned one), a branch origin lacks `ErrBranchMissing`, a local branch without a worktree is checked out at the run's path when it equals
   `origin/<branch>`, else `ErrBranchExists`; each fails the spawn before the start. `pr` needs `branch`; both are for owner tasks, not on the base branch, not for
   opencode.
 - Source: honeycomb #465 (a handover merged the old branch into a new one and closed the old PR). Test:
@@ -248,3 +248,13 @@ These scenarios cover starting a worker and handing it its prompt.
   free while it waits; the error that still stands afterwards surfaces unchanged with its text (SP-28 follows). Any
   other error is not retried; a waiter whose context ends returns at once.
 - Source: owner task fanin-947. Test: `internal/runtime/gitlock_test.go`. Mark: NEW.
+
+**SP-35**
+- Given: a task's branch is checked out in a worktree of the same project at another path than the run's (e.g. after a
+  `worktree_dir` change), and no other task of the project owns that worktree.
+- Then: when the worktree is clean (`Worktrees.Adoptable`) and no other live run of the task exists, the run adopts that
+  path: it is registered as the run's worktree (a later `treeFor` finds it), prepared there and the worker starts in it.
+  A dirty worktree (`ErrDirty`), one a live run of the task owns, a git failure or an unreadable store fails the spawn on
+  `ErrInUse`, naming the worktree and the fix. The project's primary checkout is never adopted (`ErrInUse`). A worktree of another task keeps SP-19.
+- Source: owner task fanin-981. Test: `internal/worktree/adopt_integration_test.go`, `internal/sched/worktree_test.go`.
+  Mark: NEW.
