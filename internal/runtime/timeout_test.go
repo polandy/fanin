@@ -52,7 +52,7 @@ func TestCmdWithoutTimeoutIsRefused(t *testing.T) {
 
 func TestEveryCallKindHasALimit(t *testing.T) {
 	t.Run("FP-8_git_limits_split_local_from_remote", func(t *testing.T) {
-		for args, want := range map[string]time.Duration{"status": runtime.GitTimeout, "fetch": runtime.GitNetTimeout, "push": runtime.GitNetTimeout} {
+		for args, want := range map[string]time.Duration{"status": runtime.GitTimeout, subFetch: runtime.GitNetTimeout, "push": runtime.GitNetTimeout} {
 			if got := runtime.GitLimit("-C", "/w", args); got != want {
 				t.Errorf("GitLimit(%s) = %s, want %s", args, got, want)
 			}
