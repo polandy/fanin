@@ -7,7 +7,7 @@ import (
 )
 
 // SizeTables are the tables whose row count Size reports.
-var SizeTables = []string{"events", "timers", "runs", "ci_runs", tableTelemetry, "tasks"}
+var SizeTables = []string{"events", "timers", "runs", "ci_heads", tableTelemetry, "tasks"}
 
 // Size is how big the database is and how many rows its big tables hold.
 type Size struct {

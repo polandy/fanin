@@ -47,9 +47,7 @@ func TestStatsDataWindowSF18(t *testing.T) {
 		{model.CIBranchPR, model.CIConclusionSuccess, from},
 		{model.CIBranchMain, model.CIConclusionFailure, to},
 	} {
-		exec(`INSERT INTO ci_runs (project, task_id, pr, head, check_name, conclusion, reason, branch, started_at,
-			finished_at, duration_ns) VALUES ('p', 'at-to', 1, ?, 'ci', ?, '', ?, 0, ?, 0)`,
-			string(rune('a'+i)), string(row.conclusion), string(row.branch), toDB(row.at))
+		seedCIRun(t, s, "at-to", string(rune('a'+i)), row.conclusion, row.branch, row.at)
 	}
 	exec(`INSERT INTO slot_hourly (hour, host, busy_seconds, available_seconds, unreachable_seconds)
 		VALUES (?, 'nuc', 60, 3600, 0)`, toDB(from.Truncate(time.Hour)))
