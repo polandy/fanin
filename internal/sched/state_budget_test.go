@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
@@ -502,4 +503,90 @@ func TestStateBudgetWithoutOwner(t *testing.T) {
 			t.Errorf("budget_exceeded = %d, want still 1", n)
 		}
 	})
+}
+
+// see SCENARIOS WD-28: an unreadable store is an error of the budget, never a verdict.
+func TestStateBudgetUnreadableStore(t *testing.T) {
+	cfg := testConfig()
+	cfg.Projects[0].Budgets.State = testStateBudgets
+	clk := clock.NewManual(epoch)
+	s, err := New(Deps{Config: cfg, Store: closedStore(t, clk), Clock: clk, Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	p := cfg.Projects[0]
+	t.Run("WD-28_arm_fire_and_start_pass_fail", func(t *testing.T) {
+		if err := s.armStateBudget(ctx, p, budgetTask); err == nil {
+			t.Error("armStateBudget = nil, want an error")
+		}
+		if err := s.fireStateBudget(ctx, p, store.Timer{Project: projAlpha, TaskID: budgetTask, Kind: TimerStateBudget}); err == nil {
+			t.Error("fireStateBudget = nil, want an error")
+		}
+		if err := s.armAllBudgets(ctx); err == nil {
+			t.Error("armAllBudgets = nil, want an error")
+		}
+		if err := s.payBudgets(ctx); err == nil {
+			t.Error("payBudgets = nil, want an error")
+		}
+	})
+	t.Run("WD-28_a_failed_arm_on_an_event_is_owed_not_an_error", func(t *testing.T) {
+		ev := model.Event{Type: model.EventTaskState, Project: projAlpha, TaskID: budgetTask}
+		if err := s.budgetOnEvent(ctx, ev); err != nil {
+			t.Errorf("budgetOnEvent = %v, want nil", err)
+		}
+		if !s.budgets.owed[budgetTask] {
+			t.Error("task not owed after a failed arm")
+		}
+		s.budgets.started = true
+		if err := s.payBudgets(ctx); err == nil || !s.budgets.owed[budgetTask] {
+			t.Errorf("payBudgets = %v, owed = %v; want an error and the task still owed", err, s.budgets.owed)
+		}
+	})
+	t.Run("WD-28_a_project_without_budgets_reads_nothing", func(t *testing.T) {
+		bare := testConfig()
+		s2, err := New(Deps{Config: bare, Store: closedStore(t, clk), Clock: clk, Log: slog.New(slog.DiscardHandler)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ev := model.Event{Type: model.EventTaskState, Project: projAlpha, TaskID: budgetTask}
+		if err := s2.budgetOnEvent(ctx, ev); err != nil || len(s2.budgets.owed) != 0 {
+			t.Errorf("budgetOnEvent = %v, owed %v; want nil and nothing owed", err, s2.budgets.owed)
+		}
+	})
+}
+
+// see SCENARIOS WD-28
+func TestPhaseOf(t *testing.T) {
+	at := func(m int) time.Time { return epoch.Add(time.Duration(m) * time.Minute) }
+	task := func(st model.TaskState) model.Task { return model.Task{State: st, StateSince: at(0)} }
+	cases := []struct {
+		name  string
+		f     budgetFacts
+		phase model.BudgetPhase
+		since time.Time
+	}{
+		{"WD-28_a_working_run_has_no_budget", budgetFacts{task: task(model.TaskRunning), run: model.RunWorking}, "", time.Time{}},
+		{"WD-28_no_state_since_falls_back_to_created", budgetFacts{task: model.Task{State: model.TaskNeedsOwner, CreatedAt: at(5)}},
+			model.PhaseOwnerWait, at(5)},
+		{"WD-28_a_lease_drives_a_gating_task", budgetFacts{task: task(model.TaskGating), leased: true}, "", time.Time{}},
+		{"WD-28_a_red_ci_verdict_without_wait_has_no_budget", budgetFacts{task: task(model.TaskGating), hasVerdict: true,
+			verdict: model.GateVerdict{State: model.VerdictRed, Reason: model.ReasonCIRed, At: at(1)}}, "", time.Time{}},
+		{"WD-28_an_old_verdict_leaves_the_gate_read", budgetFacts{task: task(model.TaskGating), retriedAt: at(3), hasVerdict: true,
+			verdict: model.GateVerdict{State: model.VerdictGreen, Ready: true, At: at(2)}}, model.PhaseGateRead, at(3)},
+		{"WD-28_a_retryable_pause_has_no_budget", budgetFacts{task: task(model.TaskPaused), retryable: true}, "", time.Time{}},
+		{"WD-28_a_queued_task_waiting_on_slots_has_no_budget", budgetFacts{task: task(model.TaskQueued), wait: model.WaitSlotsBusy}, "", time.Time{}},
+		{"WD-28_a_paused_answer_moves_the_owner_wait", budgetFacts{task: task(model.TaskPaused), answeredAt: at(9)}, model.PhaseOwnerWait, at(9)},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			phase, since := phaseOf(c.f)
+			if phase != c.phase || !since.Equal(c.since) {
+				t.Errorf("phaseOf = %q, %v; want %q, %v", phase, since, c.phase, c.since)
+			}
+		})
+	}
+	if stateBudget(testConfig().Projects[0], "other") != 0 {
+		t.Error("an unknown phase has a budget")
+	}
 }
