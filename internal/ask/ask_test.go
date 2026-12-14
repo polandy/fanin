@@ -315,3 +315,61 @@ func TestAskScope(t *testing.T) {
 		}
 	})
 }
+
+const (
+	allowedDigest = "internal/digest/**"
+	newSched      = "internal/sched/**"
+)
+
+func (e *env) allow(t *testing.T, paths ...string) {
+	t.Helper()
+	err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetTaskAllowedPaths(ctx, taskID, paths)
+	})
+	if err != nil {
+		t.Fatalf("SetTaskAllowedPaths: %v", err)
+	}
+}
+
+func TestAskScopeOffersOnlyNewPaths(t *testing.T) {
+	ctx := context.Background()
+	t.Run("SC-21_request_naming_an_allowed_and_a_new_path_offers_only_the_new_one", func(t *testing.T) {
+		e := newEnv(t)
+		e.allow(t, allowedDigest)
+		in := scopeQuestion(allowedDigest)
+		in.Question = "Widen allowed_paths to internal/digest/**? I also need `" + newSched + "`."
+		id, ch := e.askAsync(t, in)
+		q, err := e.st.Question(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !cmp.Equal(q.WidenPaths, []string{newSched}) {
+			t.Fatalf("widen_paths = %v, want only %s", q.WidenPaths, newSched)
+		}
+		if _, err := e.owner.Answer(ctx, taskID, "1", owner.Ref{QuestionID: id}); err != nil {
+			t.Fatalf("Answer: %v", err)
+		}
+		<-ch
+		task, err := e.st.Task(ctx, taskID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !cmp.Equal(task.AllowedPaths, []string{allowedDigest, newSched}) {
+			t.Errorf("allowed_paths = %v, want the old glob plus exactly %s", task.AllowedPaths, newSched)
+		}
+	})
+	t.Run("SC-21_request_naming_only_allowed_paths_opens_no_question", func(t *testing.T) {
+		e := newEnv(t)
+		e.allow(t, allowedDigest)
+		a, err := e.svc.Ask(ctx, runID, testToken, scopeQuestion("internal/digest/x.go", allowedDigest))
+		if err != nil {
+			t.Fatalf("Ask: %v", err)
+		}
+		if a.Owner || a.QuestionID != "" || !strings.Contains(a.Answer, "already") {
+			t.Errorf("answer = %+v, want the already-allowed note and no question", a)
+		}
+		if _, err := e.st.OpenTaskQuestion(ctx, taskID); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("open question = %v, want none", err)
+		}
+	})
+}
