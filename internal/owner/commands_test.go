@@ -3,6 +3,7 @@ package owner
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -239,6 +240,28 @@ func TestAddCIHold(t *testing.T) {
 		}
 		if _, err := e.svc.AddCIHold(ctx, proj, fixTask, ""); !errors.Is(err, ErrBadFixTask) {
 			t.Errorf("second AddCIHold = %v, want ErrBadFixTask", err)
+		}
+	})
+	t.Run("FX-2_opens_a_branches_hold_with_its_PR_list", func(t *testing.T) {
+		e := newEnv(t)
+		queue(t, e, model.Task{ID: fixTask, Project: proj, Title: fixTitle, Shape: model.ShapePR})
+		if _, err := e.svc.AddCIHoldScoped(ctx, proj, fixTask, "red on two PRs", "branches", []int{12, 15}); err != nil {
+			t.Fatal(err)
+		}
+		holds, err := e.st.Holds(ctx, proj)
+		if err != nil || len(holds) != 1 || holds[0].Scope != model.HoldScopeBranches ||
+			!slices.Equal(holds[0].PRs, []int{12, 15}) {
+			t.Errorf("holds = %+v %v, want one branches hold with PRs 12 and 15", holds, err)
+		}
+	})
+	t.Run("FX-2_an_unknown_scope_is_refused", func(t *testing.T) {
+		e := newEnv(t)
+		queue(t, e, model.Task{ID: fixTask, Project: proj, Title: fixTitle, Shape: model.ShapePR})
+		if _, err := e.svc.AddCIHoldScoped(ctx, proj, fixTask, "", "everything", nil); !errors.Is(err, model.ErrUnknownValue) {
+			t.Errorf("AddCIHoldScoped = %v, want ErrUnknownValue", err)
+		}
+		if holds, err := e.st.Holds(ctx, proj); err != nil || len(holds) != 0 {
+			t.Errorf("holds = %+v %v, want none", holds, err)
 		}
 	})
 	t.Run("MG-8_unknown_fix_task", func(t *testing.T) {

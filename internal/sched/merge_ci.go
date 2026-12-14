@@ -201,13 +201,16 @@ func onlyHeadChecks(p config.Project, red []string) bool {
 	})
 }
 
-// liftGreen lifts ci hold h on the green base head sha (SCENARIOS MG-8).
+// liftGreen lifts ci hold h on the green base head sha; a branches hold stays (SCENARIOS MG-8, FX-2).
 func (s *Scheduler) liftGreen(ctx context.Context, p config.Project, h model.Hold, sha string) (bool, error) {
+	if h.Scope == model.HoldScopeBranches {
+		return false, nil
+	}
 	return s.liftBecause(ctx, p, h, p.Base+CIGreenNote+sha)
 }
 
 // liftBecause lifts ci hold h for why, cancels its fix task and every other fix task of the project that has not
-// started, and nudges every live worker but the fix task; lifted is false when the hold was already gone (SCENARIOS MG-8).
+// started (not for a branches hold, FX-2), and nudges every live worker but the fix task; lifted is false when the hold was already gone (SCENARIOS MG-8).
 func (s *Scheduler) liftBecause(ctx context.Context, p config.Project, h model.Hold, why string) (bool, error) {
 	dupes, err := s.openFixCandidates(ctx, p.Name)
 	if err != nil {
@@ -230,10 +233,13 @@ func (s *Scheduler) liftBecause(ctx context.Context, p config.Project, h model.H
 			return err
 		}
 		detail := fmt.Sprintf("%s hold %s lifted: %s%s", h.Kind, h.ID, why, FixNotNeeded)
-		ids := []model.TaskID{h.FixTask}
-		for _, t := range dupes {
-			if strings.HasPrefix(t.Title, CIFixTitle) && t.ID != h.FixTask {
-				ids = append(ids, t.ID)
+		var ids []model.TaskID
+		if h.Scope != model.HoldScopeBranches {
+			ids = append(ids, h.FixTask)
+			for _, t := range dupes {
+				if strings.HasPrefix(t.Title, CIFixTitle) && t.ID != h.FixTask {
+					ids = append(ids, t.ID)
+				}
 			}
 		}
 		for _, id := range ids {
