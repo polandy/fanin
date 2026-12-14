@@ -7,6 +7,7 @@ import { pauseText, stateAge, timeEl } from './times.js';
 import { insightFit, renderInsight } from './insight.js';
 import { el, render, snap, snapIndex } from './app.js';
 import { vfChip } from './verify.js';
+import { fmChip } from './formal.js';
 import { queueHref } from './queueview.js';
 import { prChip } from './prchip.js';
 // The pipeline view: draws Pipeline.layout of the snapshot (docs/dev/mockups/pipeline/concept.md); pipeline-drawer.js opens a node.
@@ -177,6 +178,7 @@ function pipeLaneHead(lane) {
   if (ms) chips.push(ms);
   const vf = vfChip(lane.project, 'chip');
   if (vf) chips.push(vf);
+  chips.push(fmChip(lane.project));
   if (info.host) chips.push(el('span', { class: 'chip' }, info.host));
   if (info.worker_kind) chips.push(el('span', { class: 'chip' }, info.worker_kind));
   for (const l of snap.locks.filter((x) => x.project === lane.project)) {

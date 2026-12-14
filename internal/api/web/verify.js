@@ -58,7 +58,7 @@ let cache = null;
 const folds = new Map();
 
 // vfPage is the container of a verify route; paint turns a finished read into nodes.
-function vfPage(key, path, what, paint) {
+export function vfPage(key, path, what, paint) {
   const root = el('div', { class: 'vf-page', id: 'verifypage' });
   if (cache && cache.key !== key) cache = null;
   const show = (r) => root.replaceChildren(...(r && r.data ? paint(r.data) : [vfProblem(r, what)]));

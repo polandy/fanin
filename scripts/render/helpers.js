@@ -190,7 +190,7 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
   const queueReads = [];
   const statsReads = [];
   const logins = [];
-  const state = { snapshot, command, whoami, stats, queue, whoamiCalls: 0, details: {}, events: {}, evidence: {}, verify: { tasks: {}, projects: {}, history: {} }, taskReads: [], snapshotReads: [], streamReqs: [], liveStatus: 200, liveOpens: 0, liveCloses: 0, snapshotStatus: 200, eventsStatus: 200, signedIn: true, loginSignsIn: true, logouts: 0 };
+  const state = { snapshot, command, whoami, stats, queue, whoamiCalls: 0, details: {}, events: {}, evidence: {}, verify: { tasks: {}, projects: {}, history: {} }, formal: { projects: {}, runs: {} }, taskReads: [], snapshotReads: [], streamReqs: [], liveStatus: 200, liveOpens: 0, liveCloses: 0, snapshotStatus: 200, eventsStatus: 200, signedIn: true, loginSignsIn: true, logouts: 0 };
   const streams = new Set();
   const liveViews = new Set();
   // liveWaits are the liveUntil conditions not met yet; each open or close of a live view checks them.
@@ -230,6 +230,11 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
       const body = parts[0] === 'tasks' ? state.verify.tasks[parts[1]]
         : parts.length === 3 ? state.verify.projects[parts[1]] : state.verify.history[parts[1] + '/' + parts[4]];
       if (body) json(res, 200, body); else json(res, 404, apiError('not_found', 'no such verify view'));
+    } else if (req.method === 'GET' && /^\/api\/v1\/(projects|runs)\/[^/]+\/formal$/.test(req.url.split('?')[0])) {
+      // state.formal.{projects,runs} hold the bodies by project and run id; no entry is a 404.
+      const [kind, id] = req.url.split('?')[0].split('/').slice(3).map(decodeURIComponent);
+      const body = (kind === 'projects' ? state.formal.projects : state.formal.runs)[id];
+      if (body) json(res, 200, body); else json(res, 404, apiError('not_found', 'no such formal view'));
     } else if (req.method === 'GET' && req.url.startsWith('/api/v1/verify/runs/')) {
       // a verify evidence file: a 1x1 png, or the text in state.evidence.texts[name].
       const name = decodeURIComponent(req.url.split('?')[0].split('/').pop());
