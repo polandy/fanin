@@ -18,10 +18,21 @@ import (
 const MaxExcerpt = 300
 
 // Title is the learn task's title for cause.
-func Title(cause model.RedCause) string { return "learn: prevent recurring " + string(cause) + " reds" }
+func Title(cause model.RedCause) string {
+	if cause.Intervention() {
+		return "learn: automate the recurring owner workaround " + string(cause)
+	}
+	return "learn: prevent recurring " + string(cause) + " reds"
+}
 
 //go:embed task.md
 var taskTemplate string
+
+//go:embed task_intervention.md
+var interventionTemplate string
+
+// timeLayout is how an intervention line shows its time.
+const timeLayout = time.RFC3339
 
 // secretResidue matches what still looks like a secret after forge.Redact: a private key block or a long opaque
 // token that mixes upper case, lower case and digits (a hex SHA has no upper case, so it stays).
@@ -81,10 +92,28 @@ type Vars struct {
 	Evidence     []model.RedEvidence
 	// Lessons is the project's lessons memory; the entries of Cause follow the verdicts.
 	Lessons []model.LearnEntry
+	// Interventions are the newest owner workarounds of Cause, newest first, when Cause is a workaround kind.
+	Interventions []model.InterventionRow
+}
+
+// InterventionLines renders one line per owner workaround, "- task <id>, <time>, <command>".
+func InterventionLines(rows []model.InterventionRow) []string {
+	out := make([]string, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, fmt.Sprintf("- task %s, %s, %s", r.TaskID, r.At.UTC().Format(timeLayout),
+			model.InterventionCommand(r.Kind)))
+	}
+	return out
 }
 
 // Text renders the learn task text of v and how many evidence excerpts it dropped (SCENARIOS LR-3, LR-4).
 func Text(v Vars) (string, int) {
+	if v.Cause.Intervention() {
+		return strings.NewReplacer("{{CAUSE}}", string(v.Cause), "{{PROJECT}}", v.Project,
+			"{{COUNT}}", strconv.Itoa(v.Count), "{{THRESHOLD}}", strconv.Itoa(v.Threshold), "{{WINDOW}}", Span(v.Window),
+			"{{PATHS}}", pathsText(v.AllowedPaths), "{{EVIDENCE}}",
+			strings.Join(InterventionLines(v.Interventions), "\n")).Replace(interventionTemplate), 0
+	}
 	lines, dropped := VerdictLines(v.Evidence)
 	ev := strings.Join(lines, "\n")
 	if ev == "" {
@@ -94,10 +123,7 @@ func Text(v Vars) (string, int) {
 	if dropped > 0 {
 		note = fmt.Sprintf(" %d excerpt(s) were left out because they still looked like a secret after redaction.", dropped)
 	}
-	paths := "the paths learn.allowed_paths names"
-	if len(v.AllowedPaths) > 0 {
-		paths = strings.Join(v.AllowedPaths, ", ")
-	}
+	paths := pathsText(v.AllowedPaths)
 	return strings.NewReplacer("{{CAUSE}}", string(v.Cause), "{{PROJECT}}", v.Project,
 		"{{COUNT}}", strconv.Itoa(v.Count), "{{THRESHOLD}}", strconv.Itoa(v.Threshold),
 		"{{WINDOW}}", Span(v.Window), "{{PATHS}}", paths, "{{DROPPED}}", note, "{{EVIDENCE}}", ev, "{{LESSONS}}", lessons(v)).Replace(taskTemplate), dropped
@@ -188,4 +214,12 @@ func Missing(body string, cause model.RedCause) []string {
 		out = append(out, "the trailer \""+model.TrailerLearnedCause+": "+string(cause)+"\" as the last paragraph")
 	}
 	return out
+}
+
+// pathsText names the allowed paths of a learn task, or the key that sets them.
+func pathsText(paths []string) string {
+	if len(paths) == 0 {
+		return "the paths learn.allowed_paths names"
+	}
+	return strings.Join(paths, ", ")
 }
