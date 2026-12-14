@@ -29,6 +29,7 @@
             "type": "array", "minItems": 2, "uniqueItems": true,
             "items": {"type": "string", "minLength": 1}
           },
+          "cache_ttl": {"description": "prompt cache TTL the kind's runs ask for; 1h suits roles that wait long on the owner (SF-46)", "enum": ["5m", "1h"]},
           "default_model": {"description": "model when neither owner, project nor picker names one", "type": "string", "minLength": 1},
           "usage": {
             "description": "quota-aware dispatch: read the kind's usage windows before each run and hold a run its runway does not cover (QD-1)",

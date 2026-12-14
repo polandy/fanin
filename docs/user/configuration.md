@@ -428,6 +428,7 @@ kinds:
     runtime: herdr
     models: [haiku, sonnet, opus, fable]
     opt_in_models: [fable]          # only an explicit --model fable selects it
+    cache_ttl: 1h                   # optional: 5m (default) or 1h; 1h asks Claude for the long prompt cache, for kinds that wait on the owner
     effort_ladder: [medium, high]   # optional: a run's first red gate raises effort to high in the same session
     default_model: sonnet
   opencode:
