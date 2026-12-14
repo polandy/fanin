@@ -1,0 +1,729 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stats v2 mockup · fanin</title>
+<style>
+/* Tokens of docs/dev/design-concept.md section 3. New in this mockup: --chart-1..4 and --heat-0..4 (concept.md "New tokens"). */
+:root {
+  --bg: #fafafa; --card: #fff; --overlay: #fff; --fg: #1a1a1a; --muted: #666; --line: #d8d8d8; --line-strong: #868b94;
+  --accent: #2557d6; --ok: #15803d; --warn: #b45309; --bad: #b91c1c; --scrim: rgba(10, 12, 16, .4);
+  --s-queued: #5b6472; --s-queued-bg: #eceef2; --s-running: #1d5fd1; --s-gating: #6d3fd6; --s-owner: #9a5a00;
+  --s-owner-bg: #fff1d6; --s-failed: #b4232a; --s-failed-bg: #fde3e3; --s-merging: #0b7285; --s-done: #4f6b5a;
+  --pal-blue: #2f5bd8; --pal-amber: #b87309; --pal-violet: #8a46d9; --pal-teal: #0f8a7e;
+  --pal-rose: #d1365a; --pal-green: #2b8a3e; --pal-orange: #d0571b; --pal-cyan: #0b7fa6;
+  --font: system-ui, sans-serif; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --fs-meta: 12px; --fs-sec: 13px; --fs-body: 15px; --fs-title: 18px; --fs-display: 26px;
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
+  --r-1: 6px; --r-2: 10px; --r-3: 12px; --r-pill: 999px;
+  --shadow-2: 0 12px 32px rgba(10, 12, 16, .22);
+  --z-sticky: 10; --z-header: 30; --z-tabbar: 35; --z-overlay: 40;
+  --dur-1: 120ms; --ease: ease-out; --target: 32px;
+  --chart-1: var(--accent);
+  --chart-2: color-mix(in srgb, var(--accent) 62%, var(--card));
+  --chart-3: color-mix(in srgb, var(--accent) 36%, var(--card));
+  --chart-4: color-mix(in srgb, var(--accent) 18%, var(--card));
+  --heat-0: var(--bg);
+  --heat-1: color-mix(in srgb, var(--accent) 22%, var(--card));
+  --heat-2: color-mix(in srgb, var(--accent) 48%, var(--card));
+  --heat-3: color-mix(in srgb, var(--accent) 76%, var(--card));
+  --heat-4: var(--accent);
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #14161a; --card: #1d2026; --overlay: #272c35; --fg: #e8e8e8; --muted: #9aa0a6; --line: #333842;
+  --line-strong: #7a8294; --accent: #7aa2ff; --ok: #6fcf97; --warn: #f0a04b; --bad: #f08080;
+  --s-queued: #aab2c0; --s-queued-bg: #252a33; --s-running: #8db4ff; --s-gating: #c2a6ff; --s-owner: #ffc565;
+  --s-owner-bg: #3a2a0c; --s-failed: #ff8a8f; --s-failed-bg: #3d1a1d; --s-merging: #6fd6e6; --s-done: #9fc0aa;
+  --pal-blue: #7ea2ff; --pal-amber: #e6a43a; --pal-violet: #b98af5; --pal-teal: #3cc4b4;
+  --pal-rose: #f07592; --pal-green: #6cc97c; --pal-orange: #f28a52; --pal-cyan: #4cc3e6;
+  --shadow-2: 0 12px 32px rgba(0, 0, 0, .55);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font: 400 var(--fs-body)/1.45 var(--font); }
+button, select { font: inherit; color: inherit; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+.num { font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Mockup chrome: not part of the design. */
+.mock { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); align-items: center; padding: var(--sp-2) var(--sp-4);
+  background: var(--s-queued-bg); border-bottom: 1px solid var(--line); font-size: var(--fs-meta); }
+.mock b { font-weight: 700; }
+.mock label { display: inline-flex; gap: var(--sp-1); align-items: center; color: var(--muted); }
+.mock select { min-height: 28px; border: 1px solid var(--line-strong); border-radius: var(--r-1); background: var(--card); padding: 0 var(--sp-2); }
+.stage[data-frame="on"] { padding: var(--sp-5) var(--sp-4); }
+.stage[data-frame="on"] .app { width: 390px; max-width: 100%; height: 780px; margin: 0 auto; overflow: auto;
+  border: 1px solid var(--line-strong); border-radius: var(--r-3); }
+
+/* App shell. */
+.app { position: relative; background: var(--bg); min-height: 100vh; display: flex; flex-direction: column; }
+.stage[data-frame="on"] .app { min-height: 0; }
+.app[data-layout="phone"] { --fs-meta: .8125rem; --fs-sec: .875rem; --fs-body: 1rem; --fs-title: 1.25rem; --fs-display: 1.3125rem; --target: 44px; }
+.hdr { position: sticky; top: 0; z-index: var(--z-header); display: flex; align-items: center; gap: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4); background: var(--bg); border-bottom: 1px solid var(--line); }
+.hdr .brand { font-size: var(--fs-title); }
+.hdr nav { display: flex; gap: var(--sp-4); }
+.hdr nav a { color: var(--muted); text-decoration: none; padding: var(--sp-1) 0; border-bottom: 2px solid transparent; }
+.hdr nav a[aria-current] { color: var(--fg); border-bottom-color: var(--accent); }
+.badge { display: inline-block; min-width: 20px; padding: 0 var(--sp-2); border-radius: var(--r-pill); text-align: center;
+  font-size: var(--fs-meta); font-weight: 700; background: var(--s-owner); color: var(--bg); }
+.live { margin-left: auto; color: var(--ok); font-size: var(--fs-meta); }
+.app[data-layout="phone"] .hdr nav { display: none; }
+main { flex: 1; width: 100%; max-width: 80rem; margin: 0 auto; padding: var(--sp-4); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); align-content: start; }
+.tabbar { position: sticky; bottom: 0; z-index: var(--z-tabbar); display: none; background: var(--card); border-top: 1px solid var(--line); }
+.app[data-layout="phone"] .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); }
+.tabbar span { display: grid; place-items: center; min-height: 52px; font-size: var(--fs-meta); color: var(--muted); }
+.back { display: none; }
+.app[data-layout="phone"] .back { display: inline-block; min-height: var(--target); align-content: center; }
+
+/* View head and controls. */
+.vhead { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); align-items: baseline; }
+.vhead h1 { font-size: var(--fs-title); font-weight: 600; line-height: 1.3; }
+.vhead p { color: var(--muted); font-size: var(--fs-sec); }
+.tools { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); align-items: center; }
+.seg { display: flex; gap: var(--sp-1); overflow-x: auto; max-width: 100%; padding: 3px; margin: -3px; scrollbar-width: none; }
+.seg button { flex: none; min-height: var(--target); padding: 0 var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-1);
+  background: var(--card); cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: var(--sp-2);
+  transition: border-color var(--dur-1) var(--ease); }
+.seg button:hover { border-color: var(--accent); }
+.seg button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.dot { width: 10px; height: 10px; border-radius: var(--r-pill); flex: none; display: inline-block; background: var(--c, var(--muted)); }
+.field { display: none; }
+.field select { min-height: var(--target); font-size: max(16px, 1rem); padding: 0 var(--sp-3); border: 1px solid var(--line-strong);
+  border-radius: var(--r-1); background: var(--card); max-width: 100%; }
+.app[data-layout="phone"] .field { display: block; }
+.app[data-layout="phone"] .projseg { display: none; }
+.secnav { position: sticky; top: 49px; z-index: var(--z-sticky); background: var(--bg); padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); }
+.app[data-layout="phone"] .secnav { top: 53px; }
+
+/* Cards. */
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-2); padding: var(--sp-4); min-width: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); align-content: start; }
+.card h2 { font-size: var(--fs-body); font-weight: 700; display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+.card .hint { color: var(--muted); font-size: var(--fs-sec); margin-top: calc(-1 * var(--sp-2)); }
+.card h3 { font-size: var(--fs-meta); font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.grid { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.grid.wide { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+.app[data-layout="phone"] .grid { grid-template-columns: minmax(0, 1fr); }
+.chip { display: inline-block; padding: 0 var(--sp-2); border: 1px solid var(--line-strong); border-radius: var(--r-1);
+  font-size: var(--fs-meta); font-weight: 400; color: var(--muted); }
+.chip.new { border-color: var(--warn); color: var(--warn); }
+.src { font-size: var(--fs-meta); color: var(--muted); border-top: 1px dashed var(--line); padding-top: var(--sp-2); }
+.src b { color: var(--warn); font-weight: 600; }
+.src code { font-family: var(--mono); }
+body:not([data-src="on"]) .src, body:not([data-src="on"]) .chip.new { display: none; }
+
+/* KPI tiles. */
+.kpis { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.app[data-layout="phone"] .kpis { grid-template-columns: 1fr 1fr; }
+.kpi { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-2); padding: var(--sp-3) var(--sp-4);
+  display: grid; gap: var(--sp-1); align-content: start; min-width: 0; text-align: left; cursor: pointer; }
+.kpi:hover { border-color: var(--accent); }
+.kpi .lab { font-size: var(--fs-sec); color: var(--muted); }
+.kpi .val { font-size: var(--fs-display); line-height: 1.15; font-weight: 600; }
+.kpi .val small { font-size: var(--fs-sec); font-weight: 400; color: var(--muted); }
+.kpi .delta, .kpi .tgt { font-size: var(--fs-meta); color: var(--muted); }
+.kpi .tgt { display: flex; flex-wrap: wrap; gap: 0 var(--sp-2); }
+.delta[data-tone="ok"] b { color: var(--ok); } .delta[data-tone="bad"] b { color: var(--bad); }
+.status { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-meta); }
+.status i { width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--muted); }
+.status[data-status="ok"] i { background: var(--ok); } .status[data-status="missed"] i { background: var(--bad); }
+.status[data-status="regressed"] i { background: var(--warn); }
+.spark { width: 100%; height: 28px; color: var(--accent); display: block; }
+.spark polyline { fill: none; stroke: currentColor; stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.spark line { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-dasharray: 3 3; }
+.side { color: var(--muted); font-size: var(--fs-sec); }
+
+/* Bar chart. */
+.chart { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
+.plot { position: relative; height: 168px; display: flex; align-items: stretch; gap: 2px; border-bottom: 1px solid var(--line-strong); padding-top: var(--sp-4); }
+.plot .ymax { position: absolute; top: 0; left: 0; font-size: var(--fs-meta); color: var(--muted); }
+.plot .target { position: absolute; z-index: 1; left: 0; right: 0; border-top: 1px dashed var(--warn); pointer-events: none; }
+.plot .target span { position: absolute; right: 0; bottom: 1px; font-size: var(--fs-meta); color: var(--warn); background: var(--card); padding: 0 var(--sp-1); white-space: nowrap; }
+.col { flex: 1 1 0; min-width: 0; padding: 0; border: 0; background: none; cursor: pointer; display: flex; flex-direction: column;
+  justify-content: flex-end; border-radius: var(--r-1) var(--r-1) 0 0; position: relative; }
+.col:hover, .col[aria-pressed="true"] { background: var(--s-queued-bg); }
+.col .seg-part { display: block; width: 100%; background: var(--c, var(--chart-1)); }
+.col .seg-part:first-child { border-radius: 2px 2px 0 0; }
+.col .none { display: block; height: 2px; background: var(--line-strong); margin: 0 25%; }
+.col .mark { position: absolute; bottom: -9px; left: 50%; width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg); background: var(--fg); }
+.xlabs { display: flex; gap: 2px; font-size: var(--fs-meta); color: var(--muted); margin-top: var(--sp-1); }
+.xlabs span { flex: 1 1 0; min-width: 0; text-align: center; white-space: nowrap; overflow: visible; }
+.xlabs span:first-child { text-align: left; } .xlabs span:last-child { display: flex; justify-content: flex-end; }
+.readout { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); align-items: center; min-height: var(--target); font-size: var(--fs-sec); }
+.legend { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); font-size: var(--fs-sec); color: var(--muted); }
+.legend li { display: inline-flex; gap: var(--sp-2); align-items: center; }
+.marks { font-size: var(--fs-meta); color: var(--muted); }
+.marks i { display: inline-block; width: 7px; height: 7px; transform: rotate(45deg); background: var(--fg); margin-right: var(--sp-1); }
+button.link, a.link { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit;
+  font-variant-numeric: tabular-nums; }
+.app[data-layout="phone"] .readout button.btn { min-height: 44px; }
+.btn { min-height: var(--target); padding: 0 var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-1); background: var(--card); cursor: pointer; }
+.btn:hover { border-color: var(--accent); }
+
+/* Shares, rows, stat lines, tables, heatmap. */
+.stack { display: flex; height: 20px; border-radius: var(--r-pill); overflow: hidden; background: var(--s-queued-bg); }
+.stack span { background: var(--c); min-width: 2px; }
+.stack span + span { border-left: 2px solid var(--card); }
+.parts { display: grid; gap: var(--sp-1); font-size: var(--fs-sec); }
+.parts li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: var(--sp-2); align-items: center; min-height: 24px; }
+.parts .sh { color: var(--muted); min-width: 3.2em; text-align: right; }
+.rows { display: grid; gap: var(--sp-2); font-size: var(--fs-sec); }
+.rows li { display: grid; grid-template-columns: minmax(84px, 9.5em) minmax(40px, 1fr) auto; gap: var(--sp-3); align-items: center; }
+.rows .name { display: flex; gap: var(--sp-2); align-items: center; min-width: 0; }
+.rows .name span:last-child { overflow-wrap: anywhere; }
+.meter { height: 8px; border-radius: var(--r-pill); background: var(--s-queued-bg); overflow: hidden; display: flex; }
+.meter span { background: var(--c, var(--chart-1)); }
+.meter.tall { height: 12px; }
+.rows .v { text-align: right; white-space: nowrap; }
+.rows .v small, .line .v small { color: var(--muted); }
+.rows li.over .v { color: var(--bad); }
+.lines { display: grid; }
+.line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--sp-3); padding: var(--sp-2) 0; border-top: 1px solid var(--line); align-items: baseline; }
+.line:first-child { border-top: 0; padding-top: 0; }
+.line .v { font-size: var(--fs-title); text-align: right; }
+.line .sub { grid-column: 1 / -1; font-size: var(--fs-meta); color: var(--muted); display: flex; flex-wrap: wrap; gap: 0 var(--sp-3); align-items: center; }
+.tablebox { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: var(--fs-sec); }
+th { font-size: var(--fs-meta); font-weight: 400; color: var(--muted); text-align: left; padding: var(--sp-1) var(--sp-2); white-space: nowrap; }
+td { padding: var(--sp-2); border-top: 1px solid var(--line); white-space: nowrap; }
+th.r, td.r { text-align: right; font-variant-numeric: tabular-nums; }
+td .mono, .mono { font-family: var(--mono); font-size: var(--fs-meta); }
+td.word[data-tone="bad"] { color: var(--bad); } td.word[data-tone="warn"] { color: var(--warn); } td.word[data-tone="ok"] { color: var(--ok); }
+.heat { display: grid; grid-template-columns: 2.6em repeat(24, minmax(0, 1fr)); gap: 2px; font-size: var(--fs-meta); color: var(--muted); }
+.heat i { aspect-ratio: 1; border-radius: 2px; background: var(--heat-0); border: 1px solid var(--line); }
+.heat i[data-l="1"] { background: var(--heat-1); border-color: transparent; } .heat i[data-l="2"] { background: var(--heat-2); border-color: transparent; }
+.heat i[data-l="3"] { background: var(--heat-3); border-color: transparent; } .heat i[data-l="4"] { background: var(--heat-4); border-color: transparent; }
+.heat .hh { grid-column: span 6; }
+.heatkey { display: flex; gap: var(--sp-2); align-items: center; font-size: var(--fs-meta); color: var(--muted); }
+.heatkey i { width: 12px; height: 12px; border-radius: 2px; border: 1px solid var(--line); }
+
+/* Section summary rows on the overview. */
+.sumrow { display: grid; grid-template-columns: 7.5em minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; padding: var(--sp-3) 0; border-top: 1px solid var(--line); }
+.sumrow:first-of-type { border-top: 0; }
+.sumrow strong { font-weight: 700; }
+.sumrow .facts { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); font-size: var(--fs-sec); color: var(--muted); }
+.sumrow .facts b { color: var(--fg); font-weight: 600; }
+.app[data-layout="phone"] .sumrow { grid-template-columns: minmax(0, 1fr) auto; }
+.app[data-layout="phone"] .sumrow .facts { grid-column: 1 / -1; grid-row: 2; }
+.app[data-layout="phone"] .sumrow .btn { min-height: 44px; }
+.foot { font-size: var(--fs-meta); color: var(--muted); }
+details.card summary { cursor: pointer; font-weight: 700; min-height: var(--target); align-content: center; }
+
+/* States. */
+.empty { border: 1px dashed var(--line-strong); border-radius: var(--r-2); padding: var(--sp-5); color: var(--muted); display: grid; gap: var(--sp-3); justify-items: start; }
+.error { border-color: var(--warn); }
+.skel { background: var(--s-queued-bg); border-radius: var(--r-2); min-height: 132px; animation: pulse 1.2s ease-in-out infinite alternate; }
+.skel.big { min-height: 260px; }
+@keyframes pulse { from { opacity: .55; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .skel { animation: none; } * { transition: none !important; } }
+
+/* Drill-down: drawer on the desktop, a page on the phone. */
+.scrim { position: fixed; inset: 0; background: var(--scrim); z-index: var(--z-overlay); }
+.drawer { position: fixed; top: var(--sp-4); right: var(--sp-4); bottom: var(--sp-4); width: min(640px, calc(100vw - 2 * var(--sp-4))); z-index: var(--z-overlay);
+  background: var(--overlay); border-radius: var(--r-3); box-shadow: var(--shadow-2); display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
+.dhead { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-1) var(--sp-3); padding: var(--sp-4); border-bottom: 1px solid var(--line); }
+.dhead h2 { font-size: var(--fs-title); font-weight: 600; line-height: 1.3; }
+.dhead p { grid-column: 1; color: var(--muted); font-size: var(--fs-sec); }
+.dhead .btn { grid-row: 1 / span 2; grid-column: 2; width: 44px; min-height: 44px; align-self: start; }
+.dbody { overflow: auto; padding: var(--sp-3) var(--sp-4) var(--sp-4); display: grid; gap: var(--sp-3); align-content: start; }
+.minibar { display: flex; width: 96px; height: 8px; border-radius: var(--r-pill); overflow: hidden; background: var(--s-queued-bg); }
+.minibar span { background: var(--c); }
+.drillpage { display: grid; gap: var(--sp-3); }
+</style>
+</head>
+<body>
+<div class="mock" role="region" aria-label="Mockup controls">
+  <b>Mockup · Stats v2</b>
+  <label>Layout <select id="m-layout"><option value="auto">Auto (by width)</option><option value="desktop">Desktop</option><option value="phone">Phone 390 px</option></select></label>
+  <label>Theme <select id="m-theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+  <label>State <select id="m-state"><option value="data">Data</option><option value="loading">Loading</option><option value="empty">Nothing finished</option><option value="error">Read failed</option></select></label>
+  <label><input type="checkbox" id="m-src"> Show data sources</label>
+  <span class="muted">Invented data, computed in the page from 90 days of made-up tasks. Not part of the design: this bar.</span>
+</div>
+<div class="stage" id="stage">
+  <div class="app" id="app">
+    <header class="hdr">
+      <span class="brand">fanin</span>
+      <nav aria-label="Views"><a href="#" tabindex="-1">Pipeline</a><a href="#" tabindex="-1">Queue</a><a href="#" tabindex="-1">Decisions</a><a href="#" aria-current="page" tabindex="-1">Stats</a><a href="#" tabindex="-1">Hosts</a><a href="#" tabindex="-1">Needs you <span class="badge">8</span></a></nav>
+      <span class="live">live · updated 4 s ago</span>
+    </header>
+    <main id="main" tabindex="-1"></main>
+    <div class="tabbar" aria-hidden="true"><span>Now</span><span>Projects</span><span>Queue</span><span>Decisions</span><span>Hosts</span></div>
+    <div id="overlay"></div>
+  </div>
+</div>
+<script>
+'use strict';
+// ---------- helpers ----------
+const h = (tag, attrs, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'on') for (const [ev, fn] of Object.entries(v)) e.addEventListener(ev, fn);
+    else if (k === 'css') for (const [p, val] of Object.entries(v)) e.style.setProperty(p, val);
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) e.append(kid);
+  return e;
+};
+const svg = (tag, attrs, ...kids) => {
+  const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+  e.append(...kids);
+  return e;
+};
+const rng = (seed) => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const sum = (a, f = (x) => x) => a.reduce((s, x) => s + f(x), 0);
+const pct = (a, q) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); return s[Math.max(0, Math.ceil(q * s.length) - 1)]; };
+const mean = (a) => (a.length ? sum(a) / a.length : null);
+
+// ---------- invented data ----------
+const HOUR = 3600, DAY = 86400, NOW = Date.UTC(2026, 11, 13, 21, 0, 0) / 1000;
+const PROJECTS = [
+  { n: 'fanin', c: 'green', w: .42, red: .12 }, { n: 'honeycomb', c: 'amber', w: .27, red: .15 }, { n: 'nixos-server', c: 'violet', w: .13, red: .24 },
+  { n: 'JIT-Pack', c: 'orange', w: .11, red: .13 }, { n: 'Stella', c: 'rose', w: .07, red: .08 },
+];
+const pcolor = (name) => 'var(--pal-' + PROJECTS.find((p) => p.n === name).c + ')';
+const HOSTS = [{ n: 'nuc', slots: 4 }, { n: 'mini', slots: 2 }];
+const PHASES = [
+  { k: 'queued', label: 'Queued', c: 'var(--s-queued)', have: 'queued_wait' },
+  { k: 'running', label: 'Running', c: 'var(--s-running)' },
+  { k: 'ci', label: 'Gating: CI', c: 'color-mix(in srgb, var(--s-gating) 55%, var(--card))' },
+  { k: 'review', label: 'Gating: review', c: 'var(--s-gating)' },
+  { k: 'owner', label: 'Waiting for you', c: 'var(--s-owner)' },
+  { k: 'mergew', label: 'Waiting to merge', c: 'var(--s-merging)' },
+];
+const MARKERS = [{ at: NOW - 2.3 * DAY, label: 'fanind 0.48.0' }, { at: NOW - 9.5 * DAY, label: 'config: max_parallel' }, { at: NOW - 26 * DAY, label: 'fanind 0.47.0' }, { at: NOW - 58 * DAY, label: 'fanind 0.46.0' }];
+const BUDGET = { feature: 3e6, fix: 2e6, docs: 1e6, chore: 1e6 };
+const pick = (r, pairs) => { let x = r() * sum(pairs, (p) => p[1]); for (const p of pairs) { x -= p[1]; if (x <= 0) return p[0]; } return pairs[0][0]; };
+const TASKS = (() => {
+  const r = rng(906), out = []; const seq = {};
+  for (let d = 89; d >= 0; d--) {
+    const start = NOW - (d + 1) * DAY, wd = new Date((start + DAY / 2) * 1000).getUTCDay();
+    const n = Math.max(0, Math.round((wd === 0 || wd === 6 ? 2 : 5) + (89 - d) / 40 + (r() - .5) * 4));
+    for (let i = 0; i < n; i++) {
+      const p = pick(r, PROJECTS.map((x) => [x, x.w])), slow = d >= 30 ? 1.2 : 1;
+      const shape = pick(r, [['feature', .4], ['fix', .35], ['docs', .1], ['chore', .15]]);
+      const model = r() < (shape === 'feature' ? .7 : .2) ? 'opus' : 'sonnet';
+      const runs = r() < .74 ? 1 : r() < .75 ? 2 : 3;
+      const ciRuns = 1 + (r() < p.red * .95 ? 1 : 0) + (r() < p.red * .25 ? 1 : 0), red = ciRuns - 1;
+      const causes = Array.from({ length: red }, () => pick(r, [['test failure', .42], ['lint or format', .2], ['build', .12], ['flaky test', .1], ['base branch red', .1], ['timeout', .06]]));
+      const firstReady = r() < (model === 'opus' ? .73 : .63), rounds = firstReady ? 1 : r() < .75 ? 2 : 3;
+      const nn = r() < .64 ? 0 : 1 + Math.floor(r() * r() * 4);
+      const nudges = Array.from({ length: nn }, () => pick(r, [['continue', .34], ['conflict', .22], ['CI fix', .2], ['review fix', .16], ['stall', .08]]));
+      const q = r() < .11 ? 1 : 0, qclass = q ? pick(r, [['scope', .4], ['secret', .25], ['release', .15], ['deploy', .1], ['delete', .1]]) : null;
+      const owner = q ? 600 + r() * r() * 7 * HOUR : 0;
+      const queued = 120 + r() * r() * r() * 3 * HOUR * slow, qkind = pick(r, [['no free slot', .5], ['waits for another task', .3], ['PR limit of the project', .15], ['project paused or on hold', .05]]);
+      const running = (shape === 'feature' ? 2400 : 1300) * (.5 + r()) * Math.pow(runs, .8) * slow;
+      const ci = ciRuns * (420 + r() * 600), review = rounds * (300 + r() * 500), rsw = r() < .3 ? r() * 900 : 0, mergew = 60 + r() * r() * 1500 + rsw;
+      const tokens = (shape === 'feature' ? 1.5e6 : .8e6) * (.5 + r()) * (1 + .5 * (runs - 1)) * (model === 'opus' ? 1.15 : 1);
+      const usd = tokens / 1e6 * (model === 'opus' ? 2.9 : 2.1);
+      const cl = (owner > HOUR && r() < .85) || (ci + review > 2700 && r() < .6) || r() < .03 ? 1 : 0;
+      const clCause = !cl ? null : owner > HOUR ? 'Waiting for you' : ci + review > 2700 ? 'Gating' : 'Waiting for a slot';
+      const clTok = cl ? 120e3 + r() * 380e3 : 0;
+      const o = r(), outcome = o < .9 ? 'merged' : o < .95 ? 'failed' : 'canceled';
+      const iv = r() < .05 ? pick(r, [['task resume', .5], ['hold added', .2], ['answer off recommendation', .2], ['task canceled', .1]]) : null;
+      const dec = Math.floor(r() * r() * 4), over = dec && r() < .06 ? 1 : 0;
+      const mixIn = .03 + r() * .03, mixCw = .13 + r() * .08, mixCr = .18 + r() * .1;
+      const slug = p.n.toLowerCase().replace(/[^a-z]/g, '').slice(0, 4); seq[slug] = (seq[slug] || 300) + 1;
+      const cycle = running + ci + review + owner + mergew;
+      out.push({ id: slug + '-' + seq[slug], project: p.n, shape, model, runs, ciRuns, red, causes, firstReady, rounds, nudges, q, qclass, owner, queued, qkind, running, ci, review, mergew, rsw,
+        tokens, usd, cl, clCause, clTok, clUsd: clTok / 1e6 * (model === 'opus' ? 2.9 : 2.1), outcome, iv, dec, over, cycle, lead: queued + cycle, prOpen: ci + review + mergew,
+        mix: { 'Input': mixIn, 'Cache write': mixCw, 'Cache read': mixCr, 'Output': 1 - mixIn - mixCw - mixCr }, fin: start + r() * DAY,
+        zt: outcome === 'merged' && !nn && !q && runs === 1 });
+    }
+  }
+  return out;
+})();
+const frac = (x) => x - Math.floor(x);
+const util = (hi, hourAbs) => { // busy share of one host in one hour
+  const hod = hourAbs % 24, wd = Math.floor(hourAbs / 24 + 4) % 7, noise = frac(Math.sin(hourAbs * 12.9898 + hi * 78.233) * 43758.5453);
+  const day = Math.max(0, Math.sin((hod - 6) / 16 * Math.PI)), week = wd === 0 || wd === 6 ? .45 : 1;
+  return Math.min(1, Math.max(0, (hi ? .18 : .3) + (hi ? .5 : .62) * day * week + (noise - .5) * .3));
+};
+
+// ---------- formulas (one registry; the page's model.Compute) ----------
+const merged = (T) => T.filter((t) => t.outcome === 'merged');
+const M = {
+  merged: { label: 'Merged PRs', unit: 'count', rows: merged, agg: 'count', bad: 'down', src: 'summary.merged' },
+  cycle_p50: { label: 'Cycle time p50', unit: 'sec', rows: merged, val: (t) => t.cycle, agg: .5, bad: 'up', target: { max: 2700 }, src: 'summary.cycle_time_p50' },
+  cycle_p85: { label: 'Cycle time p85', unit: 'sec', rows: merged, val: (t) => t.cycle, agg: .85, bad: 'up', target: { max: 7200 }, src: 'summary.cycle_time_p85' },
+  lead_p50: { label: 'Lead time p50', unit: 'sec', rows: merged, val: (t) => t.lead, agg: .5, bad: 'up', src: 'summary.lead_time_p50' },
+  pr_open_p50: { label: 'PR open time p50', unit: 'sec', rows: merged, val: (t) => t.prOpen, agg: .5, bad: 'up', src: 'summary.pr_open_time_p50' },
+  rsw_p50: { label: 'Wait for a slot after the gate p50', unit: 'sec', rows: (T) => T.filter((t) => t.rsw > 0), val: (t) => t.rsw, agg: .5, bad: 'up', src: 'summary.return_slot_wait_p50' },
+  frr: { label: 'First review ready', unit: 'ratio', rows: (T) => T, val: (t) => +t.firstReady, agg: 'mean', bad: 'down', target: { min: .6 }, src: 'summary.first_review_ready_ratio' },
+  zt: { label: 'Zero-touch merges', unit: 'ratio', rows: merged, val: (t) => +t.zt, agg: 'mean', bad: 'down', target: { min: .4 }, src: 'summary.zero_touch_ratio' },
+  runs_pm: { label: 'Runs per merged PR', unit: 'num', rows: merged, val: (t) => t.runs, agg: 'mean', bad: 'up', src: 'summary.runs_per_merge' },
+  nudges_pm: { label: 'Nudges per merged PR', unit: 'num', rows: merged, val: (t) => t.nudges.length, agg: 'mean', bad: 'up', need: 'metric nudges_per_merge' },
+  tok_pm: { label: 'Tokens per merged PR', unit: 'tok', rows: merged, val: (t) => t.tokens, agg: 'mean', bad: 'up', target: { max: 1.5e6 }, usd: (t) => t.usd, src: 'summary.tokens_per_merge' },
+  usd_pm: { label: 'Cost per merged PR', unit: 'usd', rows: merged, val: (t) => t.usd, agg: 'mean', bad: 'up', tok: (t) => t.tokens, src: 'summary.tokens_per_merge (usd_eq)' },
+  usd: { label: 'Cost', unit: 'usd', rows: (T) => T, val: (t) => t.usd, agg: 'sum', bad: 'up', src: 'summary.tokens (usd_eq)' },
+  tokens: { label: 'Tokens', unit: 'tok', rows: (T) => T, val: (t) => t.tokens, agg: 'sum', bad: 'up', src: 'summary.tokens' },
+  unmerged_usd: { label: 'Cost of work that did not merge', unit: 'usd', rows: (T) => T.filter((t) => t.outcome !== 'merged'), val: (t) => t.usd, agg: 'sum', bad: 'up', need: 'metric tokens_unmerged' },
+  questions: { label: 'Questions to you', unit: 'count', rows: (T) => T.filter((t) => t.q), agg: 'count', bad: 'up', src: 'summary.real_questions' },
+  owner_p50: { label: 'Your answer time p50', unit: 'sec', rows: (T) => T.filter((t) => t.q), val: (t) => t.owner, agg: .5, bad: 'up', need: 'metric owner_wait_p50 (fact owner_wait_seconds exists)' },
+  interventions: { label: 'Your interventions', unit: 'count', rows: (T) => T.filter((t) => t.iv), agg: 'count', bad: 'up', src: 'summary.owner_interventions' },
+  ci_red: { label: 'Red CI on PRs', unit: 'ratio', rows: (T) => T, num: (t) => t.red, den: (t) => t.ciRuns, val: (t) => t.red, agg: 'share', bad: 'up', target: { max: .1 }, src: 'summary.ci_red_ratio' },
+  cache_lost: { label: 'Runs that lost the prompt cache', unit: 'count', rows: (T) => T.filter((t) => t.cl), agg: 'count', bad: 'up', need: 'fact cache_lost per run' },
+  cache_usd: { label: 'Cost of re-written context', unit: 'usd', rows: (T) => T.filter((t) => t.cl), val: (t) => t.clUsd, agg: 'sum', bad: 'up', need: 'fact cache_lost_tokens per run' },
+};
+M.util = { label: 'Slot utilisation', unit: 'ratio', rows: () => [], agg: 'mean', bad: 'up', target: { min: .35, max: .8 }, src: 'summary.slot_utilisation' };
+PHASES.forEach((p) => { M['ph_' + p.k] = { label: p.label, unit: 'sec', rows: merged, val: (t) => t[p.k], agg: 'mean', bad: 'up', src: p.have ? 'summary.' + p.have : null, need: p.have ? null : 'metric ' + p.k + '_time' }; });
+const MIN_SAMPLE = 20;
+function compute(key, T) {
+  const m = M[key], rows = m.rows(T), vals = m.val ? rows.map(m.val) : [];
+  let value;
+  if (m.agg === 'count') value = rows.length;
+  else if (m.agg === 'sum') value = sum(vals);
+  else if (m.agg === 'mean') value = mean(vals);
+  else if (m.agg === 'share') { const d = sum(rows, m.den); value = d ? sum(rows, m.num) / d : null; }
+  else value = pct(vals, m.agg);
+  const samples = m.agg === 'share' ? sum(rows, m.den) : rows.length;
+  return { value, samples, usd: m.usd && rows.length ? mean(rows.map(m.usd)) : null, tok: m.tok && rows.length ? mean(rows.map(m.tok)) : null };
+}
+function status(key, cur, prev) {
+  const m = M[key];
+  if (cur.value == null || (m.agg !== 'count' && m.agg !== 'sum' && cur.samples < MIN_SAMPLE)) return 'too_little_data';
+  const t = m.target;
+  if (t && ((t.max != null && cur.value > t.max) || (t.min != null && cur.value < t.min))) return 'missed';
+  if (prev.value && prev.samples >= MIN_SAMPLE) { const ch = (cur.value - prev.value) / prev.value; if ((m.bad === 'up' ? ch : -ch) > .2) return 'regressed'; }
+  return 'ok';
+}
+const STATUS_WORD = { ok: 'on target', missed: 'target missed', regressed: 'worse than before', too_little_data: 'too little data' };
+
+// ---------- formats (design concept section 7) ----------
+const fmtSec = (s) => { const m = Math.round(s / 60); if (m < 1) return Math.round(s) + ' s'; if (m < 60) return m + ' min'; const hh = Math.floor(m / 60); if (hh >= 48) return Math.round(hh / 24) + ' d'; return hh + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : ''); };
+const fmtTok = (n) => (n >= 1e7 ? Math.round(n / 1e6) + 'M' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : Math.round(n / 1e3) + 'k');
+const fmtUsd = (v) => '$' + (v >= 100 ? Math.round(v).toLocaleString('en-US').replace(/,/g, ' ') : v.toFixed(2));
+const fmtPct = (v) => Math.round(v * 100) + '%';
+const FMT = { sec: fmtSec, tok: fmtTok, usd: fmtUsd, ratio: fmtPct, count: (v) => String(v), num: (v) => v.toFixed(1) };
+const fmt = (unit, v) => (v == null ? '–' : FMT[unit](v));
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const fmtDay = (t) => { const d = new Date(t * 1000); return d.getUTCDate() + ' ' + MON[d.getUTCMonth()]; };
+const fmtAt = (t) => { const d = new Date(t * 1000); return fmtDay(t) + ' ' + String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); };
+const targetText = (m) => { const t = m.target; if (!t) return null; const f = (v) => fmt(m.unit, v); return 'Target ' + (t.min != null && t.max != null ? f(t.min) + '–' + f(t.max) : t.max != null ? '≤ ' + f(t.max) : '≥ ' + f(t.min)); };
+
+// ---------- state (the URL hash) ----------
+const RANGES = { '24h': DAY, '7d': 7 * DAY, '30d': 30 * DAY, '90d': 90 * DAY };
+const RANGE_WORDS = { '24h': '24 h', '7d': '7 d', '30d': '30 d', '90d': '90 d' };
+const SECTIONS = [['overview', 'Overview'], ['time', 'Time'], ['quality', 'Quality'], ['autonomy', 'Autonomy'], ['cost', 'Cost'], ['capacity', 'Capacity']];
+const st = { range: '7d', project: '', view: 'overview', trend: {}, pickd: null, drill: null, layout: 'auto', theme: 'system', state: 'data', src: false };
+function readHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  for (const k of ['range', 'project', 'view', 'layout', 'theme', 'state']) if (p.has(k)) st[k] = p.get(k);
+  st.src = p.get('src') === '1'; st.drill = p.get('drill') ? { key: p.get('drill'), bucket: null } : null;
+  if (!RANGES[st.range]) st.range = '7d';
+}
+function writeHash() {
+  const p = new URLSearchParams({ view: st.view, range: st.range });
+  if (st.project) p.set('project', st.project);
+  for (const [k, d] of [['layout', 'auto'], ['theme', 'system'], ['state', 'data']]) if (st[k] !== d) p.set(k, st[k]);
+  if (st.src) p.set('src', '1');
+  history.replaceState(null, '', '#' + p);
+}
+const set = (patch) => { Object.assign(st, patch); writeHash(); paint(); };
+const scope = (from, to) => TASKS.filter((t) => t.fin > from && t.fin <= to && (!st.project || t.project === st.project));
+const win = () => { const span = RANGES[st.range]; return { from: NOW - span, to: NOW, span, cur: scope(NOW - span, NOW), prev: scope(NOW - 2 * span, NOW - span) }; };
+function buckets() {
+  const { from, span } = win(), step = st.range === '24h' ? HOUR : st.range === '90d' ? 7 * DAY : DAY, out = [];
+  for (let a = NOW - Math.ceil(span / step) * step; a < NOW; a += step) {
+    const f = Math.max(a, from), d = new Date(f * 1000);
+    out.push({ from: f, to: a + step, label: step === HOUR ? String(d.getUTCHours()).padStart(2, '0') + ':00' : fmtDay(f), name: step === HOUR ? fmtAt(f) : step === DAY ? fmtDay(f) : 'Week from ' + fmtDay(f) });
+  }
+  return out;
+}
+const slotUse = (from, to, hi) => { let b = 0, n = 0; for (let x = Math.floor(from / HOUR); x < Math.floor(to / HOUR); x++) for (let i = 0; i < HOSTS.length; i++) if (hi == null || hi === i) { b += util(i, x) * HOSTS[i].slots; n += HOSTS[i].slots; } return n ? b / n : null; };
+
+// ---------- components ----------
+const source = (have, need) => h('p', { class: 'src' }, have ? ['Source: ', h('code', {}, have)] : null, have && need ? ' · ' : null, need ? [h('b', {}, 'Needs: '), need] : null);
+const card = (title, hint, src, ...body) => h('section', { class: 'card', 'aria-label': title },
+  h('h2', {}, title, src && src.need ? h('span', { class: 'chip new' }, 'needs new data') : null), hint ? h('p', { class: 'hint' }, hint) : null, ...body, src ? source(src.have, src.need) : null);
+const drillBtn = (key, text, bucket) => h('button', { class: 'link num', type: 'button', 'data-drill': key, 'aria-label': M[key].label + ': ' + text + ', show the tasks behind it', on: { click: (e) => openDrill(key, bucket, e.currentTarget) } }, text);
+const statusEl = (s) => h('span', { class: 'status', 'data-status': s }, h('i', { 'aria-hidden': 'true' }), STATUS_WORD[s]);
+const pm = (ch) => { const n = Math.round(Math.abs(ch) * 100); return (n === 0 ? '±' : ch > 0 ? '+' : '−') + n + '%'; };
+const tgtEl = (text, s) => h('span', { class: 'tgt' }, h('span', {}, text || 'No target'), text || s !== 'ok' ? statusEl(s) : null);
+function deltaEl(key, cur, prev) {
+  if (cur.value == null || !prev.value || prev.samples < 3) return h('span', { class: 'delta' }, 'no comparison: too little data before');
+  const ch = (cur.value - prev.value) / prev.value, worse = M[key].bad === 'up' ? ch > 0 : ch < 0;
+  const tone = Math.abs(ch) < .05 ? null : worse ? 'bad' : 'ok';
+  return h('span', { class: 'delta', 'data-tone': tone }, h('b', { class: 'num' }, pm(ch)), ' on the ' + RANGE_WORDS[st.range] + ' before');
+}
+function series(key) { return buckets().map((b) => ({ b, r: compute(key, scope(b.from, b.to)) })); }
+function spark(vals, target) {
+  const pts = vals.map((v, i) => [i, v]).filter((p) => p[1] != null); if (pts.length < 2) return h('span', { class: 'delta' }, 'too few points for a trend');
+  const max = Math.max(...pts.map((p) => p[1]), target || 0) || 1, n = vals.length - 1 || 1, y = (v) => 26 - v / max * 24;
+  return svg('svg', { class: 'spark', viewBox: '0 0 100 28', preserveAspectRatio: 'none', 'aria-hidden': 'true' },
+    target ? svg('line', { x1: 0, x2: 100, y1: y(target), y2: y(target) }) : '', svg('polyline', { points: pts.map((p) => (p[0] / n * 100).toFixed(1) + ',' + y(p[1]).toFixed(1)).join(' ') }));
+}
+function kpi(key, o = {}) {
+  const w = win(), cur = o.cur || compute(key, w.cur), prev = o.prev || compute(key, w.prev), m = M[key], s = o.status || status(key, cur, prev);
+  const vals = o.series || series(key).map((x) => x.r.value), t = m.target || o.target;
+  return h('button', { class: 'kpi', type: 'button', 'data-drill': key, on: { click: (e) => (o.go ? set({ view: o.go }) : openDrill(key, null, e.currentTarget)) } },
+    h('span', { class: 'lab' }, o.label || m.label),
+    h('span', { class: 'val num' }, fmt(m.unit, cur.value), cur.tok != null ? h('small', {}, ' ' + fmtTok(cur.tok) + ' tokens') : null),
+    deltaEl(key, cur, prev), spark(vals, t && (t.max || t.min)),
+    tgtEl(o.targetText || targetText(m), s));
+}
+// One chart for every trend: bars per bucket, optionally stacked by project; a pick shows the readout and the drill button.
+function trend(id, keys) {
+  const key = st.trend[id] && keys.includes(st.trend[id]) ? st.trend[id] : keys[0], m = M[key], bs = buckets();
+  const stacked = (m.agg === 'count' || m.agg === 'sum') && !st.project;
+  const data = bs.map((b) => { const T = scope(b.from, b.to), r = key === 'util' ? { value: slotUse(b.from, b.to), samples: 1 } : compute(key, T);
+    return { b, r, parts: stacked ? PROJECTS.map((p) => ({ c: pcolor(p.n), v: compute(key, T.filter((t) => t.project === p.n)).value || 0 })).filter((x) => x.v > 0) : null }; });
+  const t = m.target, max = Math.max(...data.map((d) => d.r.value || 0), t ? (t.max || t.min) * 1.15 : 0) || 1;
+  const picked = st.pickd && st.pickd.id === id && st.pickd.i < data.length ? st.pickd.i : data.length - 1, every = Math.ceil(bs.length / (st.layoutNow === 'phone' ? 5 : 10));
+  const marks = MARKERS.filter((k) => k.at > bs[0].from);
+  const d = data[picked];
+  return h('section', { class: 'card', 'aria-label': 'Trend' },
+    h('h2', {}, m.label + (st.range === '24h' ? ' per hour' : st.range === '90d' ? ' per week' : ' per day')),
+    keys.length > 1 ? h('div', { class: 'seg', role: 'group', 'aria-label': 'Measure of the trend' }, keys.map((k) => h('button', { type: 'button', 'aria-pressed': String(k === key), on: { click: () => { st.trend[id] = k; st.pickd = null; paint(); } } }, M[k].label))) : null,
+    h('div', { class: 'chart' },
+      h('div', { class: 'plot', role: 'group', 'aria-label': m.label + ' per bucket' },
+        h('span', { class: 'ymax num' }, fmt(m.unit, max)),
+        t ? h('span', { class: 'target', css: { bottom: ((t.max || t.min) / max * (168 - 16)) + 'px' } }, h('span', {}, targetText(m))) : null,
+        data.map((x, i) => h('button', { class: 'col', type: 'button', 'aria-pressed': String(i === picked), 'aria-label': x.b.name + ': ' + fmt(m.unit, x.r.value), on: { click: () => { st.pickd = { id, i }; paint(); } } },
+          x.r.value == null ? h('span', { class: 'none' }) : x.parts ? x.parts.map((p) => h('span', { class: 'seg-part', css: { height: (p.v / max * 100) + '%', '--c': p.c } })) : h('span', { class: 'seg-part', css: { height: Math.max(1, x.r.value / max * 100) + '%' } }),
+          marks.some((k) => k.at > x.b.from && k.at <= x.b.to) ? h('span', { class: 'mark', 'aria-hidden': 'true' }) : null))),
+      h('div', { class: 'xlabs', 'aria-hidden': 'true' }, data.map((x, i) => h('span', {}, (i % every === 0 && data.length - 1 - i >= every / 2) || i === data.length - 1 ? x.b.label : ''))),
+      h('div', { class: 'readout', 'aria-live': 'polite' }, h('strong', {}, d.b.name), h('span', { class: 'num' }, fmt(m.unit, d.r.value) + (d.r.value == null ? ' (nothing finished)' : '')),
+        key !== 'util' && d.r.samples ? h('button', { class: 'btn', type: 'button', on: { click: (e) => openDrill(key, d.b, e.currentTarget) } }, 'Show the tasks') : null),
+      stacked ? h('ul', { class: 'legend' }, PROJECTS.map((p) => h('li', {}, h('span', { class: 'dot', css: { '--c': pcolor(p.n) } }), p.n))) : null,
+      marks.length ? h('p', { class: 'marks' }, 'Changes: ', marks.map((k, i) => [i ? ' · ' : '', h('i', { 'aria-hidden': 'true' }), fmtDay(k.at) + ' ' + k.label])) : null),
+    source('series?metric=' + (M[key].src || key).replace('summary.', '') + ' (markers included)' + (key === 'util' ? '' : ', tasks?bucket='), stacked ? 'series by project in one read (by=project)' : st.range === '90d' ? 'range 90d with weekly buckets' : M[key].need));
+}
+const stack = (parts) => h('div', { class: 'stack', role: 'img', 'aria-label': parts.map((p) => p.label + ' ' + fmtPct(p.v / (sum(parts, (x) => x.v) || 1))).join(', ') }, parts.filter((p) => p.v > 0).map((p) => h('span', { css: { 'flex-grow': String(p.v), '--c': p.c } })));
+function shares(parts, unit, drill) {
+  const total = sum(parts, (p) => p.v) || 1;
+  return [stack(parts), h('ul', { class: 'parts' }, parts.map((p) => h('li', {}, h('span', { class: 'dot', css: { '--c': p.c } }), h('span', {}, p.label),
+    drill && p.key ? drillBtn(p.key, fmt(unit, p.v)) : h('span', { class: 'num' }, fmt(unit, p.v)), h('span', { class: 'sh num' }, fmtPct(p.v / total)))))];
+}
+const groupRows = (rows, unit, o = {}) => { const max = o.max || Math.max(...rows.map((r) => r.v || 0)) || 1;
+  return rows.length ? h('ul', { class: 'rows' }, rows.map((r) => h('li', { class: r.over ? 'over' : null }, h('span', { class: 'name' }, r.c ? h('span', { class: 'dot', css: { '--c': r.c } }) : null, h('span', {}, r.label)),
+    h('span', { class: 'meter' + (r.parts ? ' tall' : '') }, r.parts ? r.parts.map((p) => h('span', { css: { width: (p.v / max * 100) + '%', '--c': p.c } })) : h('span', { css: { width: ((r.v || 0) / max * 100) + '%', '--c': r.over ? 'var(--bad)' : (o.c || 'var(--chart-1)') } })),
+    h('span', { class: 'v num' }, fmt(unit, r.v), r.note ? h('small', {}, ' ' + r.note) : null)))) : h('p', { class: 'muted' }, o.none || 'Nothing in this range.'); };
+const byProject = (key, o = {}) => PROJECTS.filter((p) => !st.project || p.n === st.project).map((p) => { const r = compute(key, win().cur.filter((t) => t.project === p.n)); const t = M[key].target;
+  return { label: p.n, c: pcolor(p.n), v: r.value, over: t && r.value != null && r.samples >= 5 && ((t.max != null && r.value > t.max) || (t.min != null && r.value < t.min)), note: o.note ? o.note(p.n) : null }; }).sort((a, b) => (b.v || 0) - (a.v || 0));
+const tally = (items) => { const m = new Map(); for (const i of items) m.set(i, (m.get(i) || 0) + 1); return [...m].map(([label, v]) => ({ label, v })).sort((a, b) => b.v - a.v); };
+function line(key, o = {}) {
+  const w = win(), cur = compute(key, w.cur), prev = compute(key, w.prev), m = M[key], t = targetText(m);
+  return h('div', { class: 'line' }, h('span', {}, o.label || m.label), h('span', { class: 'v' }, drillBtn(key, fmt(m.unit, cur.value)), cur.usd != null ? h('small', {}, ' ≈ ' + fmtUsd(cur.usd)) : null),
+    h('span', { class: 'sub' }, o.sub ? h('span', {}, o.sub) : null, t ? [h('span', {}, t), statusEl(status(key, cur, prev))] : null, deltaEl(key, cur, prev)));
+}
+const table = (heads, rows) => h('div', { class: 'tablebox' }, h('table', {}, h('thead', {}, h('tr', {}, heads.map((x) => h('th', { class: x.r ? 'r' : null, scope: 'col' }, x.t)))),
+  h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c, i) => h('td', { class: (heads[i].r ? 'r ' : '') + (c && c.tone ? 'word' : ''), 'data-tone': c && c.tone }, c && c.tone ? c.t : c)))))));
+
+// ---------- sections ----------
+function overview() {
+  const w = win(), u = slotUse(w.from, w.to), up = slotUse(w.from - w.span, w.from), T = w.cur;
+  const uStatus = u < .35 || u > .8 ? 'missed' : 'ok';
+  const fact = (label, key) => h('span', {}, label + ' ', h('b', { class: 'num' }, fmt(M[key].unit, compute(key, T).value)));
+  const ph = PHASES.map((p) => ({ ...p, v: compute('ph_' + p.k, T).value || 0 })), top = [...ph].sort((a, b) => b.v - a.v)[0], tot = sum(ph, (p) => p.v) || 1;
+  const row = (id, name, ...facts) => h('div', { class: 'sumrow' }, h('strong', {}, name), h('div', { class: 'facts' }, facts), h('button', { class: 'btn', type: 'button', on: { click: () => set({ view: id }) } }, 'Open ' + name.toLowerCase()));
+  return [
+    h('div', { class: 'kpis' }, kpi('merged'), kpi('cycle_p50'), kpi('frr'), kpi('zt'), kpi('usd_pm', { targetText: 'Target ≤ 1.5M tokens', status: status('tok_pm', compute('tok_pm', T), compute('tok_pm', w.prev)) }), utilKpi(u, up, uStatus)),
+    h('p', { class: 'side num' }, [sum(T, (t) => t.runs) + ' runs', T.filter((t) => t.outcome !== 'merged').length + ' tasks ended without a merge', compute('questions', T).value + ' questions to you', compute('interventions', T).value + ' interventions', sum(T, (t) => t.red) + ' red CI runs'].join(' · ')),
+    trend('ov', ['merged', 'cycle_p50', 'usd', 'ci_red']),
+    card('Where to look', 'One line per section; each number is explained there.', null,
+      row('time', 'Time', h('span', {}, top.label + ' takes ', h('b', { class: 'num' }, fmtPct(top.v / tot)), ' of a merged PR'), fact('Lead time p50', 'lead_p50'), fact('Waiting for you', 'ph_owner')),
+      row('quality', 'Quality', fact('First review ready', 'frr'), fact('Red CI', 'ci_red'), fact('Runs per merged PR', 'runs_pm')),
+      row('autonomy', 'Autonomy', fact('Zero-touch', 'zt'), fact('Questions to you', 'questions'), fact('Interventions', 'interventions')),
+      row('cost', 'Cost', fact('Cost', 'usd'), fact('Per merged PR', 'usd_pm'), fact('Lost to a cold cache', 'cache_usd')),
+      row('capacity', 'Capacity', h('span', {}, 'Slots busy ', h('b', { class: 'num' }, fmtPct(u))), h('span', {}, 'Queued for a slot ', h('b', { class: 'num' }, fmtSec(mean(T.filter((t) => t.qkind === 'no free slot').map((t) => t.queued)) || 0))))),
+    compareCard(),
+    h('p', { class: 'foot' }, 'Counted since 14 Sep 2026 · up to date: every event is in the stats · 3% of the tokens have no price and count as $0 · times are UTC.', source('health (watermark, gaps, coverage)', null)),
+  ];
+}
+function utilKpi(u, up, s) {
+  const vals = buckets().map((b) => slotUse(b.from, b.to));
+  const ch = up ? (u - up) / up : 0;
+  return h('button', { class: 'kpi', type: 'button', on: { click: () => set({ view: 'capacity' }) } }, h('span', { class: 'lab' }, 'Slot utilisation'), h('span', { class: 'val num' }, fmtPct(u)),
+    h('span', { class: 'delta' }, h('b', { class: 'num' }, pm(ch)), ' on the ' + RANGE_WORDS[st.range] + ' before'), spark(vals, .8),
+    tgtEl('Target 35–80%', s));
+}
+function compareCard() {
+  const mk = MARKERS[0], a = scope(mk.at - 2 * DAY, mk.at), b = scope(mk.at, NOW);
+  const rows = ['merged', 'cycle_p50', 'frr', 'zt', 'usd_pm'].map((k) => { const x = compute(k, a), y = compute(k, b), ch = x.value ? (y.value - x.value) / x.value : null;
+    return [M[k].label, fmt(M[k].unit, x.value) + '  n=' + x.samples, fmt(M[k].unit, y.value) + '  n=' + y.samples, Math.min(x.samples, y.samples) < MIN_SAMPLE ? 'too few runs' : Math.abs(ch) < .05 ? 'within noise' : { t: (ch > 0 ? '+' : '−') + Math.round(Math.abs(ch) * 100) + '%', tone: (M[k].bad === 'up' ? ch > 0 : ch < 0) ? 'bad' : 'ok' }]; });
+  return h('details', { class: 'card' }, h('summary', {}, 'Compare before and after a change (4)'), h('p', { class: 'hint' }, 'Marker ' + fmtAt(mk.at) + ' ' + mk.label + ' · 55 h before, 55 h after. Unchanged from today (UI-R24), folded until it is opened.'),
+    table([{ t: 'Measure' }, { t: 'Before', r: 1 }, { t: 'After', r: 1 }, { t: 'Change', r: 1 }], rows), source('markers, compare', null));
+}
+function timeSec() {
+  const T = win().cur, ph = PHASES.map((p) => ({ ...p, key: 'ph_' + p.k, v: compute('ph_' + p.k, T).value || 0 }));
+  const perProject = PROJECTS.filter((p) => !st.project || p.n === st.project).map((p) => { const X = T.filter((t) => t.project === p.n); const parts = PHASES.map((x) => ({ c: x.c, v: compute('ph_' + x.k, X).value || 0 }));
+    return { label: p.n, c: pcolor(p.n), parts, v: sum(parts, (x) => x.v) || null }; }).filter((r) => r.v).sort((a, b) => b.v - a.v);
+  const m = merged(T), kinds = tally(m.map((t) => t.qkind)).map((k) => ({ label: k.label, v: mean(m.filter((t) => t.qkind === k.label).map((t) => t.queued)), note: k.v + ' tasks' })).sort((a, b) => b.v - a.v);
+  const sle = m.length ? m.filter((t) => t.cycle <= 7200).length / m.length : null;
+  return [
+    trend('time', ['cycle_p50', 'cycle_p85', 'lead_p50']),
+    h('div', { class: 'grid wide' },
+      card('Where the time of a merged PR goes', 'Mean time per stage, from creation to merge. Amber is the time a task waited for you.', { have: 'summary.queued_wait', need: 'metrics working_time, gating_time, owner_wait (facts exist); the CI and review split of gating (new fact)' }, shares(ph, 'sec', true)),
+      card('By project', 'Bar length is the mean lead time; the colours are the stages.', { need: 'the stage metrics by project (breakdown by=project)' }, groupRows(perProject, 'sec'),
+        h('ul', { class: 'legend' }, PHASES.map((p) => h('li', {}, h('span', { class: 'dot', css: { '--c': p.c } }), p.label))))),
+    h('div', { class: 'grid' },
+      card('Flow', null, { have: 'summary (lead_time_p50, cycle_time_p50, cycle_time_p85, pr_open_time_p50, return_slot_wait_p50, sle)' }, h('div', { class: 'lines' }, line('lead_p50', { sub: 'created to merged' }), line('cycle_p50', { sub: 'first start to merged' }), line('cycle_p85'), line('pr_open_p50', { sub: 'PR reported to merged' }), line('rsw_p50')),
+        h('p', { class: 'foot' }, sle == null ? 'Service level: no merge in this range.' : 'Service level: 85% of merges within 2 h; ' + fmtPct(sle) + ' made it, ' + (sle >= .85 ? 'met.' : 'missed.'))),
+      card('Why tasks waited in the queue', 'Mean wait per reason, over the tasks that waited for it.', { have: 'breakdown?metric=queued_wait&by=kind' }, groupRows(kinds, 'sec', { c: 'var(--s-queued)' })),
+      card('Stages in numbers', null, { need: 'p50 and p85 per stage (the metrics above)' }, table([{ t: 'Stage' }, { t: 'Mean', r: 1 }, { t: 'p50', r: 1 }, { t: 'p85', r: 1 }],
+        PHASES.map((p) => { const v = m.map((t) => t[p.k]); return [p.label, fmt('sec', mean(v)), fmt('sec', pct(v, .5)), fmt('sec', pct(v, .85))]; })))),
+  ];
+}
+function qualitySec() {
+  const T = win().cur, m = merged(T);
+  const runsDist = [1, 2, 3].map((n) => ({ label: n === 3 ? '3 or more runs' : n + (n === 1 ? ' run' : ' runs'), v: m.filter((t) => (n === 3 ? t.runs >= 3 : t.runs === n)).length }));
+  const rounds = [1, 2, 3].map((n) => ({ label: n === 1 ? 'Ready at the first review' : n === 2 ? 'One round of changes' : 'Two or more rounds', v: T.filter((t) => t.rounds === n).length }));
+  return [
+    trend('q', ['frr', 'ci_red', 'runs_pm']),
+    h('div', { class: 'grid' },
+      card('Review and CI', 'Reviews that pass first time and CI runs that end red.', { have: 'summary (first_review_ready_ratio, ci_red_ratio, runs_per_merge, conflict_nudges_per_merge)', need: 'nudges_per_merge over all kinds' },
+        h('div', { class: 'lines' }, line('frr'), line('ci_red'), line('runs_pm'), line('nudges_pm'))),
+      card('Red CI by project', 'Red bar: above the target.', { have: 'breakdown?metric=ci_red_ratio&by=project' }, groupRows(byProject('ci_red'), 'ratio', { max: .4 })),
+      card('Why CI was red', 'Red PR check runs by cause.', { need: 'breakdown ci_red by=cause (the taxonomy is stored with ci_runs)' }, groupRows(tally(T.flatMap((t) => t.causes)), 'count', { c: 'var(--s-failed)', none: 'No red CI run in this range.' })),
+      card('Runs a merged PR needed', 'A second run is a handover or a restart.', { need: 'breakdown merged by=runs' }, groupRows(runsDist, 'count')),
+      card('Review rounds', null, { need: 'breakdown finished by=review_rounds' }, groupRows(rounds, 'count', { c: 'var(--s-gating)' })),
+      card('Nudges by kind', 'What fanin had to push a worker for.', { have: 'conflict nudges only', need: 'breakdown nudges by=kind' }, groupRows(tally(m.flatMap((t) => t.nudges)), 'count', { none: 'No nudge in this range.' }))),
+  ];
+}
+function autonomySec() {
+  const T = win().cur, m = merged(T);
+  const touch = [
+    { label: 'Zero-touch', c: 'var(--ok)', v: m.filter((t) => t.zt).length }, { label: 'Nudged, no question', c: 'var(--chart-2)', v: m.filter((t) => !t.zt && !t.q && t.runs === 1).length },
+    { label: 'More than one run', c: 'var(--chart-3)', v: m.filter((t) => !t.q && t.runs > 1).length }, { label: 'Asked you', c: 'var(--s-owner)', v: m.filter((t) => t.q).length }];
+  const dec = sum(T, (t) => t.dec), over = sum(T, (t) => t.over);
+  return [
+    trend('a', ['zt', 'questions', 'interventions']),
+    h('div', { class: 'grid' },
+      card('What a merged PR needed', 'Each merged PR counts once, under the heaviest help it got.', { have: 'summary.zero_touch_ratio', need: 'breakdown merged by=touch' }, shares(touch, 'count')),
+      card('You', 'How often and how long work waited for you.', { have: 'summary (real_questions, owner_interventions)', need: 'owner_wait_p50' }, h('div', { class: 'lines' }, line('zt'), line('questions'), line('owner_p50', { sub: 'question asked to answered' }), line('interventions', { sub: 'lower is better, no target' }))),
+      card('Questions by class', 'Only these five classes may reach you; scope is the one to shrink.', { need: 'breakdown real_questions by=class' }, groupRows(tally(T.filter((t) => t.q).map((t) => t.qclass)), 'count', { c: 'var(--s-owner)', none: 'No question in this range.' })),
+      card('Interventions by kind', null, { have: 'breakdown?metric=owner_interventions&by=kind' }, groupRows(tally(T.filter((t) => t.iv).map((t) => t.iv)), 'count', { none: 'No intervention in this range.' })),
+      card('Decisions workers took themselves', 'Recorded for your review instead of asked.', { have: 'summary.arbiter_agreement', need: 'metrics decisions_recorded, decisions_overturned' }, h('div', { class: 'lines' },
+        h('div', { class: 'line' }, h('span', {}, 'Decisions recorded'), h('span', { class: 'v num' }, String(dec))), h('div', { class: 'line' }, h('span', {}, 'Overturned by you'), h('span', { class: 'v num' }, dec ? fmtPct(over / dec) : '–'), h('span', { class: 'sub' }, over + ' of ' + dec)),
+        h('div', { class: 'line' }, h('span', {}, 'Arbiter: you followed it'), h('span', { class: 'v num' }, '83%'), h('span', { class: 'sub' }, '5 of 6 answered rulings')))))
+  ];
+}
+function costSec() {
+  const T = win().cur, total = sum(T, (t) => t.tokens) || 1;
+  const mix = ['Input', 'Cache write', 'Cache read', 'Output'].map((k, i) => ({ label: k, c: 'var(--chart-' + (4 - i) + ')', v: sum(T, (t) => t.tokens * t.mix[k]) }));
+  const models = ['opus', 'sonnet'].map((n, i) => { const X = T.filter((t) => t.model === n); return { label: n, c: 'var(--chart-' + (1 + i * 2) + ')', v: sum(X, (t) => t.usd), note: fmtTok(sum(X, (t) => t.tokens)) }; });
+  const lost = T.filter((t) => t.cl), lostBy = tally(lost.map((t) => t.clCause)).map((k) => ({ label: k.label, v: sum(lost.filter((t) => t.clCause === k.label), (t) => t.clUsd), note: k.v + ' runs', c: k.label === 'Waiting for you' ? 'var(--s-owner)' : null }));
+  const groups = new Map(); for (const t of T) { const k = [t.project, t.shape, t.model].join('|'); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t.tokens / t.runs); }
+  const budgets = [...groups].map(([k, v]) => ({ k: k.split('|'), n: v.length, p50: pct(v, .5), p85: pct(v, .85) })).filter((g) => g.n >= 3).sort((a, b) => b.n - a.n).slice(0, 9).map((g) => { const b = BUDGET[g.k[1]];
+    const word = g.n < 8 ? { t: 'too little data', tone: null } : g.p85 > b * .9 ? { t: 'too tight', tone: 'bad' } : g.p85 < b * .4 ? { t: 'loose', tone: 'warn' } : { t: 'fits', tone: 'ok' };
+    return [h('span', {}, h('span', { class: 'dot', css: { '--c': pcolor(g.k[0]) } }), ' ' + g.k[0]), g.k[1], g.k[2], String(g.n), fmtTok(g.p50), fmtTok(g.p85), fmtTok(b), word.tone ? word : word.t]; });
+  return [
+    trend('c', ['usd', 'usd_pm', 'cache_usd']),
+    h('div', { class: 'grid' },
+      card('Cost', 'Billable tokens with their USD equivalent at list price.', { have: 'summary (tokens, tokens_per_merge with usd_eq)', need: 'tokens_unmerged' }, h('div', { class: 'lines' }, line('usd', { sub: fmtTok(compute('tokens', T).value) + ' tokens' }), line('tok_pm'), line('unmerged_usd', { sub: 'failed and canceled tasks' }))),
+      card('By project', 'Cost and what a merged PR cost there.', { have: 'breakdown?metric=tokens&by=project, tokens_per_merge by=project' }, groupRows(byProject('usd', { note: (n) => { const r = compute('usd_pm', T.filter((t) => t.project === n)); return r.value == null ? '' : fmtUsd(r.value) + ' a PR'; } }), 'usd')),
+      card('By model', null, { have: 'breakdown?metric=tokens&by=model' }, groupRows(models, 'usd')),
+      card('What the tokens were', 'Billable weight: cache write 1.25, cache read 0.1, output 5. A high cache-read share is cheap context.', { need: 'breakdown tokens by=class (the ledger has the four counts)' }, shares(mix, 'tok'))),
+    h('div', { class: 'grid wide' },
+      card('Runs that lost the prompt cache while waiting', 'A run that waits longer than the cache lives pays to write its context again.', { need: 'fact cache_lost and cache_lost_tokens per run, breakdown by=wait (queued stats task)' },
+        h('div', { class: 'lines' }, line('cache_lost', { sub: 'of ' + sum(T, (t) => t.runs) + ' runs' }), line('cache_usd', { sub: fmtPct(sum(lost, (t) => t.clUsd) / (sum(T, (t) => t.usd) || 1)) + ' of the cost' })),
+        h('h3', {}, 'Where they waited'), groupRows(lostBy, 'usd', { none: 'No run lost its cache in this range.' })),
+      card('Measured token budgets', 'Tokens a run really used per project, shape and model, against the configured budget of a run. Groups with fewer than 3 runs are left out.', { need: 'route stats/budgets from run_facts (queued stats task); shape on run_facts' },
+        table([{ t: 'Project' }, { t: 'Shape' }, { t: 'Model' }, { t: 'Runs', r: 1 }, { t: 'p50', r: 1 }, { t: 'p85', r: 1 }, { t: 'Budget', r: 1 }, { t: 'Budget is' }], budgets))),
+  ];
+}
+function capacitySec() {
+  const w = win(), T = w.cur, from = st.range === '24h' ? NOW - 7 * DAY : w.from;
+  const hosts = HOSTS.map((x, i) => ({ label: x.n, v: slotUse(w.from, w.to, i), note: x.slots + ' slots, peak ' + (x.slots - (i ? 0 : 1) + (st.range === '24h' ? 0 : 1)) + ' workers', over: slotUse(w.from, w.to, i) > .8 }));
+  const grid = Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => [0, 0]));
+  for (let x = Math.floor(from / HOUR); x < Math.floor(NOW / HOUR); x++) { const wd = (Math.floor(x / 24 + 4) + 6) % 7, c = grid[wd][x % 24]; c[0] += slotUse(x * HOUR, (x + 1) * HOUR); c[1]++; }
+  let best = [0, 0, 0]; grid.forEach((r, d) => r.forEach((c, hh) => { const v = c[1] ? c[0] / c[1] : 0; if (v > best[2]) best = [d, hh, v]; }));
+  const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], lvl = (v) => (v < .2 ? 0 : v < .4 ? 1 : v < .6 ? 2 : v < .8 ? 3 : 4);
+  const cls = [{ label: 'Fresh runs', c: 'var(--s-running)', v: 2.1 }, { label: 'Back from the gate', c: 'var(--s-gating)', v: .9 }, { label: 'Fix lane', c: 'var(--s-failed)', v: .3 }];
+  return [
+    st.project ? h('p', { class: 'side' }, 'Slots belong to hosts: the project filter does not narrow this section.') : null,
+    trend('cap', ['util']),
+    h('div', { class: 'grid wide' },
+      card('Slot use by host', 'Busy share of the worker slots. Target 35–80%.', { have: 'breakdown?metric=slot_utilisation&by=host, peak_workers by=host' }, groupRows(hosts, 'ratio', { max: 1 })),
+      card('When the slots are busy', (st.range === '24h' ? 'The last 7 d (24 h is too short for a week). ' : '') + 'Mean slot use per weekday and hour, UTC.', { need: 'slot_utilisation per hour over more than 2 d (series bucket=hour, or a heatmap route over slot_hourly)' },
+        h('div', { class: 'heat', role: 'img', 'aria-label': 'Slot use per weekday and hour. Busiest: ' + WD[best[0]] + ' ' + best[1] + ':00, ' + fmtPct(best[2]) },
+          grid.map((r, d) => [h('span', {}, WD[d]), r.map((c) => h('i', { 'data-l': String(lvl(c[1] ? c[0] / c[1] : 0)) }))]), h('span', {}), ['00', '06', '12', '18'].map((x) => h('span', { class: 'hh' }, x + ':00'))),
+        h('div', { class: 'heatkey' }, 'under 20%', [0, 1, 2, 3, 4].map((l) => h('i', { css: { background: 'var(--heat-' + l + ')' } })), '80% and more'),
+        h('p', { class: 'side' }, 'Busiest: ' + WD[best[0]] + ' ' + String(best[1]).padStart(2, '0') + ':00, ' + fmtPct(best[2]) + ' of the slots.'))),
+    h('div', { class: 'grid' },
+      card('What holds the slots', 'Mean slots held, by the kind of run.', { have: 'breakdown?metric=slot_occupancy&by=class' }, shares(cls, 'num')),
+      card('Waiting for a slot', null, { have: 'summary.return_slot_wait_p50, breakdown queued_wait by=kind' }, h('div', { class: 'lines' }, line('rsw_p50', { sub: 'a gated task that needs a worker again' }),
+        h('div', { class: 'line' }, h('span', {}, 'Queued for a free slot'), h('span', { class: 'v num' }, fmtSec(mean(T.filter((t) => t.qkind === 'no free slot').map((t) => t.queued)) || 0)), h('span', { class: 'sub' }, 'mean, tasks that waited for a slot')))),
+      card('Hosts out of reach', 'Slot time lost because a host did not answer.', { need: 'metric unreachable_share by host (slot_hourly.unreachable_seconds exists; the reachability probe does not)' },
+        groupRows(HOSTS.map((x, i) => ({ label: x.n, v: i ? .04 : 0 })), 'ratio', { max: .2, c: 'var(--s-failed)' }))),
+  ];
+}
+const VIEWS = { overview, time: timeSec, quality: qualitySec, autonomy: autonomySec, cost: costSec, capacity: capacitySec };
+
+// ---------- drill-down ----------
+let opener = null;
+function openDrill(key, bucket, from) { opener = from || null; st.drill = { key, bucket }; paint(); const t = document.getElementById('dtitle'); if (t) t.focus(); }
+function closeDrill() { st.drill = null; paint(); if (opener && opener.isConnected) opener.focus(); else { const b = opener && opener.dataset.drill && document.querySelector('[data-drill="' + opener.dataset.drill + '"]'); (b || document.getElementById('main')).focus(); } }
+function drillContent() {
+  const { key, bucket } = st.drill, m = M[key], w = win(), T = bucket ? scope(bucket.from, bucket.to) : w.cur, rows = m.rows(T), r = compute(key, T);
+  const val = m.val || (() => 1), sorted = [...rows].sort((a, b) => (m.bad === 'down' ? val(a) - val(b) : val(b) - val(a))), shown = sorted.slice(0, 40);
+  const unit = m.agg === 'share' ? 'count' : m.unit === 'ratio' ? 'yn' : m.unit, cell = (t) => (m.agg === 'count' ? '1' : unit === 'yn' ? (val(t) ? 'yes' : 'no') : m.agg === 'share' ? t.red + ' of ' + t.ciRuns : fmt(unit, val(t)));
+  return { title: m.label + ': ' + fmt(m.unit, r.value), sub: 'Worst first · ' + (bucket ? bucket.name : 'the last ' + RANGE_WORDS[st.range]) + ' · ' + (st.project || 'all projects'),
+    body: [rows.length ? table([{ t: 'Task' }, { t: 'Project' }, { t: 'Value', r: 1 }, { t: 'Time by stage' }, { t: 'Runs', r: 1 }, { t: 'Nudges', r: 1 }, { t: 'Asked you', r: 1 }],
+      shown.map((t) => [h('a', { href: '#', class: 'mono', on: { click: (e) => e.preventDefault() } }, t.id), t.project, cell(t), h('span', { class: 'minibar', role: 'img', 'aria-label': 'Lead time ' + fmtSec(t.lead) }, PHASES.map((p) => h('span', { css: { 'flex-grow': String(Math.round(t[p.k])), '--c': p.c } }))), String(t.runs), String(t.nudges.length), t.q ? 'yes' : '–']))
+      : h('p', { class: 'muted' }, 'No task contributed to this number in the range.'),
+    h('p', { class: 'foot' }, rows.length + ' tasks, ' + r.samples + ' samples' + (sorted.length > shown.length ? ' · the worst ' + shown.length + ' are shown' : '') + '. A task opens its page.'),
+    source('tasks?metric=…&bucket=…', 'time by stage, runs, nudges and questions on each row')] };
+}
+
+// ---------- paint ----------
+function toolbar() {
+  const range = h('div', { class: 'seg', role: 'group', 'aria-label': 'Range' }, Object.keys(RANGES).map((r) => h('button', { type: 'button', 'aria-pressed': String(st.range === r), on: { click: () => set({ range: r, pickd: null }) } }, r)));
+  const proj = h('div', { class: 'seg projseg', role: 'group', 'aria-label': 'Project' }, h('button', { type: 'button', 'aria-pressed': String(!st.project), on: { click: () => set({ project: '' }) } }, 'All projects'),
+    PROJECTS.map((p) => h('button', { type: 'button', 'aria-pressed': String(st.project === p.n), on: { click: () => set({ project: p.n }) } }, h('span', { class: 'dot', css: { '--c': pcolor(p.n) } }), p.n)));
+  const sel = h('label', { class: 'field' }, h('span', { class: 'sr' }, 'Project'), h('select', { on: { change: (e) => set({ project: e.target.value }) } }, h('option', { value: '' }, 'All projects'), PROJECTS.map((p) => h('option', { value: p.n, selected: st.project === p.n }, p.n))));
+  return h('div', { class: 'tools' }, range, proj, sel);
+}
+function paint() {
+  const root = document.documentElement, app = document.getElementById('app'), stage = document.getElementById('stage'), main = document.getElementById('main'), ov = document.getElementById('overlay');
+  root.dataset.theme = st.theme === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : st.theme;
+  document.body.dataset.src = st.src ? 'on' : 'off';
+  stage.dataset.frame = st.layout === 'phone' && innerWidth > 700 ? 'on' : 'off';
+  st.layoutNow = st.layout === 'auto' ? (innerWidth <= 1099 ? 'phone' : 'desktop') : st.layout;
+  app.dataset.layout = st.layoutNow;
+  for (const k of ['layout', 'theme', 'state']) document.getElementById('m-' + k).value = st[k];
+  document.getElementById('m-src').checked = st.src;
+  const w = win(), keepY = (stage.dataset.frame === 'on' ? app : document.scrollingElement).scrollTop;
+  const phoneDrill = st.drill && st.layoutNow === 'phone';
+  main.replaceChildren(); ov.replaceChildren();
+  if (phoneDrill) {
+    const d = drillContent();
+    main.append(h('div', { class: 'drillpage' }, h('a', { href: '#', class: 'back', on: { click: (e) => { e.preventDefault(); closeDrill(); } } }, '← Stats'), h('div', { class: 'vhead' }, h('h1', { id: 'dtitle', tabindex: '-1' }, d.title), h('p', {}, d.sub)), d.body));
+    return;
+  }
+  main.append(h('a', { href: '#', class: 'back', on: { click: (e) => e.preventDefault() } }, '← Now'),
+    h('div', { class: 'vhead' }, h('h1', {}, 'Stats'), h('p', {}, fmtAt(w.from) + ' – ' + fmtAt(w.to) + ' · ' + (st.project || 'all projects'))), toolbar(),
+    h('div', { class: 'secnav' }, h('div', { class: 'seg', role: 'group', 'aria-label': 'Section' }, SECTIONS.map(([id, name]) => h('button', { type: 'button', 'aria-pressed': String(st.view === id), on: { click: () => set({ view: id, pickd: null }) } }, name)))));
+  if (st.state === 'loading') main.append(h('div', { class: 'kpis', 'aria-busy': 'true' }, Array.from({ length: 6 }, () => h('div', { class: 'skel' }))), h('div', { class: 'skel big' }));
+  else if (st.state === 'error') main.append(h('div', { class: 'empty error', role: 'alert' }, h('p', {}, 'The stats could not be read: the daemon answered 500 (store busy). The numbers are hidden until a read succeeds.'), h('button', { class: 'btn', type: 'button', on: { click: () => { document.getElementById('m-state').value = 'data'; set({ state: 'data' }); } } }, 'Retry')));
+  else if (st.state === 'empty') main.append(h('div', { class: 'empty' }, h('p', {}, 'No finished work in this range. Stats count a task when it merges, fails or is canceled.'), h('button', { class: 'btn', type: 'button', on: { click: () => set({ state: 'data', range: '30d', project: '' }) } }, 'Show 30 days, all projects')));
+  else main.append(...(VIEWS[st.view] || overview)().filter(Boolean));
+  if (st.drill) {
+    const d = drillContent();
+    ov.append(h('div', { class: 'scrim', on: { click: closeDrill } }), h('aside', { class: 'drawer', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dtitle' },
+      h('div', { class: 'dhead' }, h('h2', { id: 'dtitle', tabindex: '-1' }, d.title), h('button', { class: 'btn', type: 'button', 'aria-label': 'Close', on: { click: closeDrill } }, '×'), h('p', {}, d.sub)), h('div', { class: 'dbody' }, d.body)));
+  }
+  (stage.dataset.frame === 'on' ? app : document.scrollingElement).scrollTop = keepY;
+}
+for (const k of ['layout', 'theme', 'state']) document.getElementById('m-' + k).addEventListener('change', (e) => set({ [k]: e.target.value }));
+document.getElementById('m-src').addEventListener('change', (e) => set({ src: e.target.checked }));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && st.drill) closeDrill(); });
+addEventListener('resize', paint);
+addEventListener('hashchange', () => { readHash(); paint(); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paint);
+readHash(); paint();
+</script>
+</body>
+</html>
