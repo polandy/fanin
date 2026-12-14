@@ -157,6 +157,10 @@ func TestUIR13SlotsNote(t *testing.T) {
 		{"within the limit", wire.ProjectInfo{Name: "p", MaxParallel: 2, SlotsUsed: 2}, nil, ""},
 		{"no limit configured", wire.ProjectInfo{Name: "p", SlotsUsed: 3}, nil, ""},
 		{"fix lane passes the limit", info, fix, "3 slots in use, limit 2: a fix-lane task passes max_parallel"},
+		{"CH-54 a gate return uses a return slot", wire.ProjectInfo{Name: "p", MaxParallel: 2, ReturnSlots: 1, SlotsUsed: 3}, nil,
+			"3 slots in use, limit 2: a gate return uses one of the 1 return_slots past max_parallel"},
+		{"CH-54 past the return slots the limit was lowered", wire.ProjectInfo{Name: "p", MaxParallel: 2, ReturnSlots: 1, SlotsUsed: 4}, nil,
+			"4 slots in use, limit 2: max_parallel was lowered below the runs in flight; no new task starts until they end"},
 		{"limit lowered", info, nil, "3 slots in use, limit 2: max_parallel was lowered below the runs in flight; no new task starts until they end"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
