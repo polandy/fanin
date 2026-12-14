@@ -13,6 +13,7 @@ import (
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/textcut"
 )
 
 // The hc program and the words of its command line.
@@ -241,11 +242,7 @@ func decode(out []byte, v any) error {
 }
 
 func tail(out []byte) string {
-	s := strings.TrimSpace(string(out))
-	if len(s) > AnswerTail {
-		s = s[:AnswerTail]
-	}
-	return s
+	return textcut.Head(strings.TrimSpace(string(out)), AnswerTail)
 }
 
 // Screen reads the run's terminal with the observe probe's read; nothing is kept (SCENARIOS AC-20).

@@ -7,6 +7,7 @@ import (
 
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/scope"
+	"github.com/polandy/fanin/internal/textcut"
 )
 
 // MirrorCheck names the synthetic check a mirror run is in the gate's verdict.
@@ -65,8 +66,5 @@ func readGiteaMirror(ctx context.Context, r Reader, t Target) (Result, string, e
 
 // tail is the last n bytes of s.
 func tail(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[len(s)-n:]
+	return textcut.Tail(s, n)
 }

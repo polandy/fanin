@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/polandy/fanin/internal/textcut"
 )
 
 // The bounds of a digest.
@@ -239,7 +241,7 @@ func (g *group) finish() Job {
 	}
 	for i, l := range lines {
 		if len(l) > MaxLine {
-			lines[i] = l[:MaxLine] + "…"
+			lines[i] = textcut.Head(l, MaxLine) + "…"
 		}
 	}
 	g.job.Excerpt = strings.Join(lines, "\n")

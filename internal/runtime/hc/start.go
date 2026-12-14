@@ -88,7 +88,7 @@ func runArgv(s runtime.RunSpec) []string {
 	if s.Model != "" {
 		argv = append(argv, "--model", s.Model)
 	}
-	return append(argv, "--name", s.SessionName(), s.Prompt)
+	return append(argv, "--name", s.SessionName(), strings.ToValidUTF8(s.Prompt, ""))
 }
 
 // run creates the terminal, retrying what may pass (SCENARIOS SP-2, SP-3, SP-15, HC-2).

@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/polandy/fanin/internal/textcut"
 )
 
 // The lines that name a failing test, its file and its assertion lines.
@@ -95,7 +97,7 @@ func (g *group) assert(line string) {
 	}
 	g.left--
 	if len(line) > MaxLine {
-		line = line[:MaxLine] + "…"
+		line = textcut.Head(line, MaxLine) + "…"
 	}
 	g.job.Assertions = append(g.job.Assertions, line)
 }
