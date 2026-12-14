@@ -45,6 +45,18 @@ func TestCIRunsFromGate(t *testing.T) {
 		}
 	})
 
+	t.Run("CI-1_a_second_gate_read_of_the_same_run_stores_nothing_more", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), redPR())
+		r.start()
+		run := r.startPR("a1", "")
+		r.redRound(run, 1)
+		r.redRound(run, 2)
+		got := r.ciRuns()
+		if len(got) != 1 || got[0].ID != 1 {
+			t.Errorf("CI-1: ci_runs after two reads = %+v, want one row with id 1", got)
+		}
+	})
+
 	t.Run("CI-1_a_forge_read_that_fails_stores_nothing", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), greenPR())
 		r.f.prs = nil
