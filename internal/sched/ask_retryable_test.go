@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
@@ -86,6 +87,36 @@ func TestAskOwnerErrSparesACancelledRead(t *testing.T) {
 			t.Errorf("state = %s, want %s untouched", got, model.TaskRunning)
 		}
 		// A real error right after still asks, which proves the loop ran and the first call chose silence.
+		h.onLoop(func(ctx context.Context) {
+			err = h.s.askOwnerErr(ctx, h.alpha(), run, forge.ErrAuth, GateErrorDetail+"#1: auth")
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.stuckQuestion("a1")
+	})
+
+	t.Run("GH-78_a_read_killed_during_drain_asks_nothing_and_a_real_error_still_asks", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.drainSw = drain.New()
+		h.withOwner()
+		h.start()
+		h.addTask(ownerTask("a1"))
+		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+		run := h.run(RunID("a1", 1))
+		killed := fmt.Errorf("%w: gh api: killed by a signal (exit -1)", forge.ErrNetwork)
+		h.drainSw.Start()
+		var err error
+		h.onLoop(func(ctx context.Context) {
+			err = h.s.askOwnerErr(ctx, h.alpha(), run, killed, GateErrorDetail+"#1: "+killed.Error())
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := h.questionsOf("a1"); n != 0 {
+			t.Errorf("open questions after a read killed in drain = %d, want 0", n)
+		}
+		// Positive signal: a permanent error in the same drain still asks.
 		h.onLoop(func(ctx context.Context) {
 			err = h.s.askOwnerErr(ctx, h.alpha(), run, forge.ErrAuth, GateErrorDetail+"#1: auth")
 		})

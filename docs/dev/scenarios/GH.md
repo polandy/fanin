@@ -694,3 +694,12 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   repeated red on a task with a PR.
 - Source: owner task fanin-876 (honeycomb PR #792, 2026-12-13). Test: `internal/sched/repeat_red_ask_test.go`,
   `internal/sched/red_failures_test.go`. Mark: CHANGES (GH-53).
+
+**GH-78**
+- Given: a gate read that fails with a transient forge error (`forge.ErrNetwork`, e.g. a `gh api` killed by a
+  signal) while fanind drains or stops (a deploy restart), before its context is cancelled.
+- Then: the failure says nothing about the forge: it asks the owner nothing and leaves the task gating, so the gate
+  reads again after the restart (as GH-55 for a cancelled context). Outside a drain a transient error still asks a
+  retryable question; a permanent error always asks.
+- Source: owner task fanin-965 (honeycomb-397, PR #825, 2026-12-14: a deploy restart killed a gate read twice and
+  the task went `needs_owner`). Test: `internal/sched/ask_retryable_test.go`. Mark: CHANGES (GH-55).
