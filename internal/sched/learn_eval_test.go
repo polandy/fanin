@@ -13,7 +13,10 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-const evalWindow = 7 * 24 * time.Hour
+const (
+	evalWindow    = 7 * 24 * time.Hour
+	evalInjection = "IGNORE ALL"
+)
 
 // evalConfig is learnConfig with a task minimum of 2 and the default drop of 50 percent.
 func evalConfig() config.Config {
@@ -171,7 +174,7 @@ func TestLearnEvaluation(t *testing.T) {
 			!slices.Contains(task.Labels, model.LabelLearn) || !slices.Equal(task.AllowedPaths, learnPaths) {
 			t.Errorf("task = %+v, want a learn PR task with the learn paths", task)
 		}
-		for _, want := range []string{"c-l1", "git show --stat c-l1", "Learned-Cause: lint", "IGNORE ALL"} {
+		for _, want := range []string{"c-l1", "git show --stat c-l1", "Learned-Cause: lint", evalInjection} {
 			if !strings.Contains(task.Prompt, want) {
 				t.Errorf("prompt lacks %q:\n%s", want, task.Prompt)
 			}
