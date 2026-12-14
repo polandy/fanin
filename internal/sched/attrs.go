@@ -51,7 +51,7 @@ func gateReason(c gate.Cause) (model.GateReason, error) {
 	switch c {
 	case gate.CauseCI:
 		return model.ReasonCIRed, nil
-	case gate.CauseConflict, gate.CauseSeries:
+	case gate.CauseConflict, gate.CauseSeries, gate.CauseReserve:
 		return model.ReasonConflict, nil
 	case gate.CauseClosed:
 		return model.ReasonClosed, nil

@@ -2502,6 +2502,55 @@ paths:
           $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/runs/{id}/reserve:
+    post:
+      summary: Reserve the next number of a numbered series for the run's task
+      description: >-
+        The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. A project without reserve_numbers or a
+        series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
+      operationId: post_runs_id_reserve
+      x-fanin-auth: run
+      security:
+        - runToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [series]
+              properties:
+                series: {type: string}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [series, number]
+                properties:
+                  series: {type: string}
+                  number: {type: string}
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
   /api/v1/runs/{id}/verify:
     post:
       summary: Run the project verify steps; blocks until they end
