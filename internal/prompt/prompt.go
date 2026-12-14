@@ -108,6 +108,8 @@ type Vars struct {
 	Series []string
 	// RedCauses, when set, are the project's recent red causes, appended after PRRules as one capped section (RC-5).
 	RedCauses []Lesson
+	// Memory, when set, is appended as it is right after RedCauses: the project's lessons memory (SCENARIOS RC-12).
+	Memory string
 	// NonRoutine is the text for {{NON_ROUTINE}}: the question classes a worker asks the owner; a template that uses it needs it set.
 	NonRoutine string
 }
@@ -206,6 +208,9 @@ func expand(fsys fs.FS, name Name, p string, v Vars) (string, error) {
 			heading = LessonsHeadingFix
 		}
 		out += lessonsSection(heading, v.RedCauses)
+	}
+	if v.Memory != "" {
+		out += "\n" + strings.TrimRight(v.Memory, "\n") + "\n"
 	}
 	if v.Review != "" {
 		out += "\n" + ReviewHeading + "\n" + strings.TrimRight(v.Review, "\n") + "\n"

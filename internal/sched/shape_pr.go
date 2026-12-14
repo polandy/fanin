@@ -337,6 +337,7 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 	v := prompt.Vars{Hint: why, Review: s.alsoReview(ctx, p, run, pr, res)}
 	if name == prompt.NudgeFix {
 		v.RedCauses = s.redCauses(ctx, p)
+		v.Memory = s.memory(ctx, p)
 	}
 	opts, err := s.effortOpts(ctx, p, cur)
 	if err != nil {
