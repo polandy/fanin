@@ -1072,6 +1072,13 @@ the fallback for projects without it and for a PR of no open task.
   and is RED `reserve` for each file of a series whose number the PR's task did not reserve: "call fanin_reserve
   ... and rename the file". The scheduler sends the fix nudge, as for `series`.
 
+## Learn trigger (LR-1 to LR-6)
+
+After a red `gate_verdict` is recorded, the scheduler evaluates the learn trigger of the project and the verdict's red
+cause and may queue one learn task, or queue a backlog one whose `learn.allowed_paths` are now set; the merge of a
+learn PR records its head and time on the learn row in the `merged` transaction. A store error there is logged and
+queues nothing. Spec: [learn](learn.md).
+
 ## Resume and release (OA-11, OA-12)
 
 The owner's `ResumeTask` queues a `paused`, `needs_owner` or `failed` task again and logs `task_resumed`; its `RunID` names

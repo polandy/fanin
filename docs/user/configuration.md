@@ -599,6 +599,10 @@ Settings, in a project file or under `defaults`:
 | `lessons.window` | duration | `168h` | how far back fanind counts the project's red gate verdicts for the checklist of recent red causes it gives every new PR worker and every fix nudge |
 | `lessons.max` | 0–8 | `5` | most causes that checklist names, most frequent first; `0` turns it off. Infra reds (cancelled runs, rate limits, runner or network failures) are counted in `fanin stats` but never named |
 | `lessons.lines.<cause>` | one line, ≤ 200 characters | shipped rule | your own rule for one cause, in place of the shipped line; causes: `lint`, `test`, `coverage`, `scope`, `commit-order`, `screenshots`, `e2e`, `conflict`, `review`, `verify`. Example: `lessons: {lines: {lint: "Run make lint-fix before every commit, because our linter is strict."}}` |
+| `learn.allowed_paths` | list of paths or globs | none | turns learning on: when one red cause reaches `learn.threshold` within `lessons.window`, fanind queues one learn task, an ordinary PR task with these `allowed_paths`, whose worker lands a durable prevention (a verify step, a lint rule, a test, or a clearer instruction). It passes the normal gate and review and merges on green without you. An entry that reaches a forge workflow directory, `scripts/check-*`, `quality.guard_paths` or `secrets/` is a config error. Example: `learn: {allowed_paths: [CLAUDE.md, AGENTS.md, .claude/skills/, scripts/lint/]}` |
+| `learn.enabled` | bool | on with `allowed_paths` | `false` turns learning off; `true` without `allowed_paths` keeps the learn task in the backlog and asks you once for the paths |
+| `learn.threshold` | 2–100 | `5` | red verdicts of one cause within `lessons.window` that queue a learn task; no second one while one is open, or within the window after one merged or ended |
+| `learn.evidence` | 1–10 | `5` | newest red verdict texts the learn task quotes, redacted, capped and fenced as data |
 | `worker_max_wall` | duration | `90m` | a run this long past its start hands over to a fresh run, even while it works; once `budgets.max_runs_per_task` runs are used, the task pauses |
 | `budgets.fix_rounds_per_run` | integer ≥ 0 | `2` | fix rounds one run may take; one more rolls over to a fresh run. A nudge that names several reasons (failed checks, a review not ready, a conflict) is one round |
 | `budgets.rollover_pct` | 1–100 | `75` | context use that rolls over to a fresh run |
@@ -780,7 +784,7 @@ config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model
 
 | When | Keys |
 |---|---|
-| at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `budgets`, `merge`, `intake`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `scope_auto_widen`, `lessons`, `gate`, `quality`, `permissions`, `color` |
+| at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `budgets`, `merge`, `intake`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `scope_auto_widen`, `lessons`, `learn`, `gate`, `quality`, `permissions`, `color` |
 | for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_run`, `explore`), `todo_file`, `worktree_dir`, `instructions` |
 | after a restart only | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `drain_timeout`, `api`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml` (except that a `token_file` is read again at each reload), `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
 
