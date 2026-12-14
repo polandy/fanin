@@ -109,6 +109,7 @@ forge, so `Secret.Replace` reaches every copy.
 | `kinds.<name>.models` | list of strings | none | without it the kind takes no model (opencode: the sandbox fixes it) |
 | `kinds.<name>.default_model` | string | none | one of `models`; needs `models` |
 | `kinds.<name>.opt_in_models` | list | none | models of `models` that only an explicit `--model` selects (MC-7); never a default, picker, project or rule model; needs `models` |
+| `kinds.<name>.cache_ttl` | `5m`\|`1h` | `5m` | prompt cache TTL the kind's runs ask for; `1h` sets `ENABLE_PROMPT_CACHING_1H=1` in the run's Claude settings and is the TTL the cache-loss stats judge the kind's waits against (SF-46) |
 | `kinds.<name>.effort_ladder` | list | none (off) | reasoning levels, low to high, of a Claude kind (e.g. `[medium, high]`); with two or more, a run's first red gate sends `/effort <second level>` in the warm session before the fix nudge, once per run; a red after it rolls over (AW-58) |
 | `kinds.<name>.usage.command` | list of strings | required with `usage` | argv that prints the kind's usage reading as JSON (`quota.ParseReading`); quota-aware dispatch (QD-1) |
 | `kinds.<name>.usage.five_hour_tokens`, `.weekly_tokens` | int ≥ 1 | required with `usage` | billable tokens a full 5-hour or weekly window holds |

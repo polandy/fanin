@@ -30,6 +30,7 @@ func registerStatsQueries(r *Registry) {
 	r.Add(Route{Pattern: "GET /api/v1/stats/compare", Handler: statsHandler(statsCompare)})
 	r.Add(Route{Pattern: "POST /api/v1/stats/markers", Handler: statsMarkerCreate})
 	r.Add(Route{Pattern: "GET /api/v1/stats/health", Handler: statsHandler(statsHealth)})
+	r.Add(Route{Pattern: "GET /api/v1/stats/cache-loss", Handler: statsHandler(statsCacheLoss)})
 	r.Add(Route{Pattern: "GET /api/v1/stats/view", Handler: statsHandler(statsView)})
 }
 
@@ -43,6 +44,7 @@ type statsQuery struct {
 	targets model.Targets
 	markers StatsMarkers
 	now     time.Time
+	loss    CacheLossReader
 }
 
 // load reads the data of (from, to], narrowed to the project when one was asked for.
@@ -70,7 +72,7 @@ func statsHandler(serve func(ctx context.Context, q statsQuery) (any, error)) fu
 			}
 			q := statsQuery{rng: rng, window: rng.Window(s.Clock().Now()), project: r.URL.Query().Get("project"),
 				reader: s.cfg.StatsRead, params: r.URL.Query(), targets: model.DefaultTargets(),
-				markers: s.cfg.StatsMarkers, now: s.Clock().Now()}
+				markers: s.cfg.StatsMarkers, now: s.Clock().Now(), loss: s.cfg.CacheLoss}
 			if s.cfg.StatsTargets != nil {
 				q.targets = s.cfg.StatsTargets()
 			}
