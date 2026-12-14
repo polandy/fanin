@@ -783,3 +783,26 @@
   when the Actions cache restored the tarball, and otherwise (or when the restored tarball lacks the pinned image) pulls once and `docker save`s it for the cache. The image,
   the tests and the timeouts are unchanged; a registry stall no longer reddens `render` once main has saved the cache.
 - Source: owner task fanin-986. Test: `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**UI-R38**
+- Given: the generated render fixture (`renderfixture.Generate`, seed `GeneratedSeed`): 400 tasks across 6 projects,
+  every task state, chains and running tasks with their runs; `scripts/ci-ui.sh` serves it on `127.0.0.1:7423`.
+- Then: the same seed gives the same fixture byte for byte and it loads like a fixture file. `pipeline-hundreds` (1440)
+  and `pipeline-phone-hundreds` (390) render it with no page error, no failed request and no sideways scroll; the desktop
+  draws a lane head per project with open work.
+- Source: owner task fanin-511 (arch review E33). Test: `internal/api/renderfixture/generate_test.go`,
+  `scripts/render/viewports.test.js`, `scripts/render/shoot.js` (run by `make ci-ui`). Mark: CHANGES (new).
+
+**UI-R39**
+- Given: the desktop pipeline showing many tasks, and a refresh whose snapshot changes one task.
+- Then: the board rows are keyed by task id (`keyed.js`): only that task's node is replaced; every other node, the
+  queue block and the canvas keep their DOM identity (no full rebuild); an equal snapshot replaces nothing.
+- Source: owner task fanin-511 (arch review E33). Test: `scripts/render/keyed.test.js`, `scripts/render/boardkeys.test.js`.
+  Mark: CHANGES (new).
+
+**UI-R40**
+- Given: the keyed pipeline and a refresh in which a task is gone, or a task moved to another project or queue group.
+- Then: the removed task's row disappears with no stale copy; the moved task is drawn once, in its new lane or group, at
+  its new place in the order; the rows around it keep their identity.
+- Source: owner task fanin-511 (arch review E33). Test: `scripts/render/keyed.test.js`, `scripts/render/boardkeys.test.js`.
+  Mark: CHANGES (new).
