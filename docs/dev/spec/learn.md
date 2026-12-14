@@ -16,6 +16,8 @@ Per project, in the project settings ([config](config.md)):
 | `learn.evidence` | `5` (1–10) | the most recent red verdict texts the task carries |
 | `learn.min_tasks` | `5` (1–1000) | tasks that must run in the project after a learn merge before its fix is judged (LR-11) |
 | `learn.min_drop` | `50` (1–100) | fall in percent of the cause's reds per task that makes a fix `effective` (LR-11) |
+| `learn.curate_after` | `5` (1–100) | learn merges since the last curate task that queue the next one (LR-15) |
+| `learn.instruction_budget` | none (≥ 1) | characters of the instruction and skill files under `allowed_paths` that queue a curate task (LR-16) |
 | `learn.allowed_paths` | none | the learn task's `allowed_paths`, e.g. `AGENTS.md`, `CLAUDE.md`, `.claude/skills/`, `scripts/lint/` |
 
 The window is `lessons.window` (default `168h`). Config refuses an `allowed_paths` entry that is not a valid scope
@@ -148,3 +150,42 @@ time and its cause, while `lessons.memory_chars` > 0 (independent of `learn.enab
 - `inconclusive`: kept; judged again one window later, at most 3 evaluations.
 
 An unreadable store leaves everything as it is and logs a warning; the next pass judges again.
+
+## Curate task
+
+Every learn task adds text to the project instructions or skills. Without upkeep they grow, rules repeat and workers
+stop reading them, so fanind queues a **curate task** that shortens what learn tasks added (LR-15 to LR-20).
+
+- **Trigger**, checked for each project with learning on and `learn.allowed_paths` set in the reconcile pass (the pass
+  that judges learn fixes). The *merges* are the merged learn rows (any kind) whose merge is not before the creation of
+  the project's newest curate task (all of them before the first). A curate task is queued when
+  - the merges reach `learn.curate_after` (LR-15), or
+  - `learn.instruction_budget` is set, at least one merge exists, and the instruction and skill files exceed the budget
+    (LR-16). They are the Markdown (`.md`) files of the project checkout covered by `learn.allowed_paths`, counted in
+    characters (runes); a path that does not exist counts nothing. The merge requirement keeps a checkout that is over
+    budget through owner-written text from queueing a curate task on every pass.
+- **One open** (LR-17): the newest task with label `curate` that has not ended (neither terminal nor `failed`) blocks
+  the next. The check repeats inside the transaction that creates the task, which also refuses when another curate
+  task was created meanwhile.
+- **The task**: shape `pr`, title `learn: curate the learned project instructions`, labels `learn` and `curate`,
+  `allowed_paths` from `learn.allowed_paths`, queued like an owner task. It has no learn row, so the `learned` gate
+  check and the verdict do not apply to it, and the `learn` label keeps it out of the per-task rates. Gate, review,
+  scope and guard rules are those of a learn task: a PR that touches a workflow, a CI guard path, a
+  `quality.guard_paths` entry or `secrets/` is outside its scope and red by `fanin/scope` (LR-20). It merges on a green
+  gate without an owner step.
+- **The text** (`internal/learn/curate.md`, golden `testdata/curate.golden`, LR-18) names the trigger, lists the merges
+  one line each (`- task <id> (PR #<n>), <kind>, cause <c>, merge commit <sha>, verdict <v>`; a merge outside fanin
+  has an unknown commit, a fix not judged yet says so) and asks to
+  - find the lines learn tasks added through the `Learned-Cause` trailer history and leave every other line untouched;
+  - merge duplicate rules into one, replace a prose rule by a mechanical check where one can catch the mistake;
+  - remove a learned rule only when a check now enforces it or its learn task was judged `ineffective`;
+  - never loosen a guard (a `blocked` report with reason `needs_decision` instead) and write rules as for a learn task;
+  - list every removed rule with its reason under `## Removed rules` in the PR body.
+- **Lessons memory**: while `lessons.memory_chars` > 0 the text carries the whole memory, every entry with its id,
+  redacted and fenced as data. The worker may fold an entry that a merged check or instruction now covers and lists it
+  under `## Folded lessons` (`- lesson <id>: <reason>`). When the curate PR merges, fanind drops the listed entries of
+  the project in the same transaction that stores the PR's own lessons; an id that is not in the memory is skipped, and
+  the section of any other task's PR is ignored (LR-19). An unreadable PR or store drops nothing and leaves the merge
+  as it is.
+
+A store read or a checkout read that fails queues nothing and logs a warning; the next pass checks again.

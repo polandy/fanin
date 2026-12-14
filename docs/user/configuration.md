@@ -607,6 +607,8 @@ Settings, in a project file or under `defaults`:
 | `learn.threshold` | 2–100 | `5` | red verdicts of one cause within `lessons.window` that queue a learn task; no second one while one is open, or within the window after one merged or ended |
 | `learn.evidence` | 1–10 | `5` | newest red verdict texts the learn task quotes, redacted, capped and fenced as data |
 | `learn.min_tasks` | 1–1000 | `5` | tasks that must run in the project after a learn task merged before fanind judges whether its fix worked; with fewer the verdict is `inconclusive` and is tried again a window later, at most 3 times |
+| `learn.curate_after` | 1–100 | `5` | after this many merged learn tasks since the last curate task, fanind queues one curate task that merges duplicate learned rules, replaces prose by checks where it can and removes learned rules a check now enforces or that did not help; owner-written lines stay untouched. Never more than one is open |
+| `learn.instruction_budget` | characters | none | queues a curate task as well when the Markdown files under `learn.allowed_paths` (instructions and skills) hold more characters than this and a learn task merged since the last curate task; unset means no budget |
 | `learn.min_drop` | 1–100 | `50` | how far, in percent, the cause's reds per task must fall after the merge for the fix to count as `effective` |
 | `worker_max_wall` | duration | `90m` | a run this long past its start hands over to a fresh run, even while it works; once `budgets.max_runs_per_task` runs are used, the task pauses |
 | `budgets.fix_rounds_per_run` | integer ≥ 0 | `2` | fix rounds one run may take; one more rolls over to a fresh run. A nudge that names several reasons (failed checks, a review not ready, a conflict) is one round |

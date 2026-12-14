@@ -1,0 +1,182 @@
+package scope
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/polandy/fanin/internal/forge"
+)
+
+// Rule names why a file outside allowed_paths counts as in scope (SCENARIOS SC-21..SC-23).
+type Rule string
+
+// The rules Resolve applies.
+const (
+	RuleTestSibling Rule = "test file of an allowed file"
+	RuleCitedDoc    Rule = "scenario or spec page of a cited scenario ID"
+	RuleRegistry    Rule = "registry fixture of an extended enum"
+)
+
+// DescriptionImplied leads the list of files that only follow from the task's own scope.
+const DescriptionImplied = "implied by the task: "
+
+const (
+	scenarioDir = "docs/dev/scenarios/"
+	specDir     = "docs/dev/spec/"
+	goTestExt   = "_test.go"
+	jsTestExt   = ".test.js"
+	jsExt       = ".js"
+)
+
+// ProtectedPaths are never implied, besides the project's guard paths, WorkflowDirs and CIGuardPaths.
+var ProtectedPaths = []string{".github/", ".gitea/", ".forgejo/", ".claude/", "Makefile", "secrets/", ".golangci*"}
+
+// Registry maps an enum to the fixtures that list each of its values: a diff that adds a value to Type in File
+// implies Fixtures.
+type Registry struct {
+	// Type is the Go type of the enum constants.
+	Type string
+	// File declares the constants.
+	File string
+	// Fixtures list every value.
+	Fixtures []string
+}
+
+// Registries is the one place that maps an enum to its fixtures (SCENARIOS SC-23).
+var Registries = []Registry{{
+	Type: "EventType",
+	File: "internal/model/event.go",
+	Fixtures: []string{"scripts/render/stream-types.json", "internal/api/testdata/snapshot.golden.json",
+		"internal/api/openapi.yaml", "docs/dev/openapi.yaml"},
+}}
+
+var (
+	scenarioID = regexp.MustCompile(`\b([A-Z][A-Z0-9]{1,3})-[0-9]+\b`)
+	specLink   = regexp.MustCompile(`\]\(\.\./spec/([A-Za-z0-9_-]+\.md)`)
+)
+
+// Facts is what Resolve decides on.
+type Facts struct {
+	// Allowed is the task's allowed_paths.
+	Allowed []string
+	// Text is the task's prompt; the scenario IDs it cites imply their pages.
+	Text string
+	// Guard are the project's quality.guard_paths.
+	Guard []string
+	// Read returns a repo file of the checkout; nil means none is readable. A missing file is fs.ErrNotExist.
+	Read func(path string) ([]byte, error)
+}
+
+// Implied is one file outside allowed_paths that Resolve took as in scope.
+type Implied struct {
+	Path string
+	Rule Rule
+}
+
+// RegistryFiles lists the files whose diff Resolve reads for the Registries.
+func RegistryFiles() []string {
+	out := make([]string, 0, len(Registries))
+	for _, r := range Registries {
+		out = append(out, r.File)
+	}
+	return out
+}
+
+// Resolve splits outside into the files that stay outside and those the task's own scope implies: the test file of
+// an allowed file, the scenario and spec page of a cited scenario ID and the fixtures of an enum the diff extends
+// (patches). A protected path is never implied; an unreadable page is an error (SCENARIOS SC-21..SC-23).
+func Resolve(f Facts, outside []string, patches []forge.FilePatch) ([]string, []Implied, error) {
+	if len(outside) == 0 {
+		return nil, nil, nil
+	}
+	docs, err := citedDocs(f)
+	if err != nil {
+		return nil, nil, err
+	}
+	protected := slices.Concat(f.Guard, WorkflowDirs, CIGuardPaths, ProtectedPaths)
+	var rest []string
+	var implied []Implied
+	for _, p := range outside {
+		rule := ruleFor(f, p, docs, patches)
+		if rule == "" || len(Inside(protected, []string{p})) > 0 {
+			rest = append(rest, p)
+			continue
+		}
+		implied = append(implied, Implied{Path: p, Rule: rule})
+	}
+	return rest, implied, nil
+}
+
+func ruleFor(f Facts, p string, docs []string, patches []forge.FilePatch) Rule {
+	switch {
+	case testedFile(p) != "" && len(Inside(f.Allowed, []string{testedFile(p)})) > 0:
+		return RuleTestSibling
+	case slices.Contains(docs, p):
+		return RuleCitedDoc
+	case extendsRegistry(p, patches):
+		return RuleRegistry
+	}
+	return ""
+}
+
+// testedFile returns the file a Go or JS test file p tests, or "" when p is no test file.
+func testedFile(p string) string {
+	if s, ok := strings.CutSuffix(p, goTestExt); ok {
+		return s + goExt
+	}
+	if s, ok := strings.CutSuffix(p, jsTestExt); ok {
+		return s + jsExt
+	}
+	return ""
+}
+
+// citedDocs lists the scenario files of the IDs in f.Text and the spec page each links.
+func citedDocs(f Facts) ([]string, error) {
+	if f.Read == nil {
+		return nil, nil
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, m := range scenarioID.FindAllStringSubmatch(f.Text, -1) {
+		page := scenarioDir + m[1] + ".md"
+		if seen[page] {
+			continue
+		}
+		seen[page] = true
+		body, err := f.Read(page)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("scope: read %s for the scenario IDs of the task: %w; check the checkout", page, err)
+		}
+		if !strings.Contains(string(body), "**"+m[0]+"**") {
+			continue
+		}
+		out = append(out, page)
+		if l := specLink.FindSubmatch(body); l != nil {
+			out = append(out, specDir+string(l[1]))
+		}
+	}
+	return out, nil
+}
+
+// extendsRegistry reports whether p is a fixture of a Registry whose enum a patch adds a constant to.
+func extendsRegistry(p string, patches []forge.FilePatch) bool {
+	for _, r := range Registries {
+		if !slices.Contains(r.Fixtures, p) {
+			continue
+		}
+		add := regexp.MustCompile(`(?m)^\+\s*\w+\s+` + regexp.QuoteMeta(r.Type) + `\s*=\s*"`)
+		for _, pt := range patches {
+			if pt.Path == r.File && add.MatchString(pt.Patch) {
+				return true
+			}
+		}
+	}
+	return false
+}

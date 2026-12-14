@@ -210,8 +210,9 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   tasks of its project. Ranks are spaced 1024 apart; a move takes the midpoint, and when no gap is left fanind
   renumbers the project in one transaction. A running or finished task, another project's task or a missing token is
   refused. fanind logs `task_moved`. The board and `fanin overview` list the next 5 queued tasks of each project in
-  start order with priority, position and, for a task that waits, why ("waits on t1"); `--after` waits are not
-  changed by a move.
+  start order with priority, position and, for a task that waits, why ("waits on t1"); the order includes the
+  milestone, owner-task and fix-lane keys but not the overlap with an active PR, which the scheduler ranks after the
+  owner-task key; `--after` waits are not changed by a move.
   `task batch <project> <task>=top|bottom|before:<t>|after:<t>|high|normal ...` applies several moves and priority
   changes of one project at once, all or none (a chain moves as one block: its head first, then each kid
   `after:<the one before>`), and prints an `undo:` line: the `fanin task batch` command that puts the queue back. That
@@ -1113,6 +1114,15 @@ follow-up is `ineffective` as well, fanind queues one task that reverts both fix
 mechanical checks, and sends you a note; it asks no question. Entries of the project's lessons memory are judged the
 same way, and an entry whose cause did not drop is removed from the memory, with the reason in the log. All of these
 tasks pass the normal gate, review and merge like any learn task.
+
+Learned rules pile up, so fanind keeps them short with a curate task (`learn: curate the learned project
+instructions`, labels `learn` and `curate`). It is queued once `learn.curate_after` learn tasks (default 5) merged since
+the last curate task, or once the instruction and skill files under `learn.allowed_paths` exceed
+`learn.instruction_budget` characters and a learn task merged since; never two at once. Its text lists those merges
+(cause, merge commit, verdict) and the lessons memory. The worker merges duplicate rules, replaces prose by checks where
+it can, and removes a learned rule only when a check now enforces it or its learn task was `ineffective`; lines no learn
+task added stay untouched. The PR body lists each removed rule under `## Removed rules` and each memory entry it
+folded under `## Folded lessons`; fanind drops those entries after the merge. It merges on green like any learn task.
 
 ## Worktrees and logs
 
