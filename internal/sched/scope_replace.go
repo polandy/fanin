@@ -21,7 +21,12 @@ const (
 	// scopeReplacedAnswer closes the scope question of a replaced task: the replacement and the owning tasks.
 	scopeReplacedAnswer = "replaced by %s: scope owned by %s"
 	// scopeReplacedLine is the line the replacement's prompt gains: the original, its files and the owning tasks.
-	scopeReplacedLine = "\n\nReplaces %s, which needed %s while %s held them; this task starts after them."
+	scopeReplacedLine = "\n\nReplaces %s, which needed %s while %s held them in their allowed_paths; mind their " +
+		"changes to these files."
+	// ReplaceKeptLog is logged when the run's changes leave no file to replace the task for, or cannot be read.
+	ReplaceKeptLog = "sched: scope replacement not taken; the owner keeps the scope question"
+	// ReplacedLog is logged when fanind replaced a task.
+	ReplacedLog = "sched: fanind replaced the task"
 	// scopeReplacedQuestion is the question of the decision fanind records for a replacement.
 	scopeReplacedQuestion = "replace %s by a task after %s, since %s belong to their allowed_paths?"
 	// scopeReplacedWhy is the reason of that decision.
@@ -46,9 +51,100 @@ func deniedEditPaths() []string {
 	return out
 }
 
-// replaceOwned queues a replacement of run's task after the open tasks whose allowed_paths hold every file, cancels
-// the task with it and closes q as answered by fanin, all in one transaction; "" means a rule kept the task and
-// nothing was written (SCENARIOS SC-14, SC-15, SC-16).
+// startReplace reads the files run changed off the loop, then replaces its task for the requested files it changed
+// (SCENARIOS SC-27); a refusal, or changes that cannot be read, run fallback. It reports whether it started.
+func (s *Scheduler) startReplace(ctx context.Context, p config.Project, run model.Run, files []string,
+	q *model.OwnerQuestion, fallback func(context.Context) error) (bool, error) {
+	sv, ok := s.d.Branches.(Salvager)
+	if !ok {
+		return false, nil
+	}
+	task, err := s.d.Store.Task(ctx, run.TaskID)
+	if err != nil {
+		return false, fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
+	}
+	tree, ok, err := s.treeFor(ctx, p, task, run.Hint)
+	if err != nil || !ok {
+		return false, err
+	}
+	log := s.logFor(p.Name, run.TaskID, run.ID)
+	s.goCounted(ctx, log, func(ctx context.Context) {
+		changed, rerr := sv.Changed(ctx, p, tree.Path)
+		s.post(ctx, func(ctx context.Context) {
+			if err := s.replaceChanged(ctx, p, run, files, changed, rerr, q, fallback); err != nil {
+				s.fail(ctx, err)
+			}
+		})
+	})
+	return true, nil
+}
+
+// replaceChanged replaces run's task for the files of files that it changed, unless the run ended or q was answered
+// meanwhile; no such file, an unreadable change list or a refused replacement runs fallback.
+func (s *Scheduler) replaceChanged(ctx context.Context, p config.Project, run model.Run, files, changed []string,
+	rerr error, q *model.OwnerQuestion, fallback func(context.Context) error) error {
+	cur, err := s.d.Store.Run(ctx, run.ID)
+	if err != nil {
+		return fmt.Errorf("sched: read run %s: %w", run.ID, err)
+	}
+	if cur.State.Terminal() {
+		return nil
+	}
+	if q != nil {
+		open, err := s.d.Store.OpenTaskQuestion(ctx, run.TaskID)
+		if errors.Is(err, store.ErrNotFound) || err == nil && open.ID != q.ID {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("sched: read the open question of %s: %w", run.TaskID, err)
+		}
+	}
+	task, err := s.d.Store.Task(ctx, run.TaskID)
+	if err != nil {
+		return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
+	}
+	log := s.logFor(p.Name, run.TaskID, run.ID)
+	var narrowed []string
+	if rerr == nil {
+		narrowed = narrowTo(files, changed, task.AllowedPaths)
+	}
+	repl := model.TaskID("")
+	if len(narrowed) > 0 {
+		if repl, err = s.replaceOwned(ctx, p, run, narrowed, q); err != nil {
+			return err
+		}
+	}
+	if repl != "" {
+		s.salvaging[repl] = true
+		log.InfoContext(ctx, ReplacedLog, "paths", narrowed, "requested", files, "replacement", repl)
+		return nil
+	}
+	log.InfoContext(ctx, ReplaceKeptLog, "requested", files, "changed", changed, "err", rerr)
+	if fallback == nil {
+		return nil
+	}
+	return fallback(ctx)
+}
+
+// narrowTo lists the files of changed that a path or glob of files holds and allowed does not, each once.
+func narrowTo(files, changed, allowed []string) []string {
+	var out []string
+	for _, f := range files {
+		for _, c := range scope.Inside([]string{f}, changed) {
+			if !slices.Contains(out, c) {
+				out = append(out, c)
+			}
+		}
+	}
+	if len(allowed) == 0 {
+		return out
+	}
+	return scope.Outside(allowed, out)
+}
+
+// replaceOwned queues a replacement of run's task, waiting on what the task waited on, when open tasks'
+// allowed_paths hold every file; it cancels the task with it and closes q as answered by fanin, all in one
+// transaction; "" means a rule kept the task and nothing was written (SCENARIOS SC-14, SC-15, SC-16).
 func (s *Scheduler) replaceOwned(ctx context.Context, p config.Project, run model.Run, files []string,
 	q *model.OwnerQuestion) (model.TaskID, error) {
 	var guard []string
@@ -80,7 +176,7 @@ func (s *Scheduler) replaceOwned(ctx context.Context, p config.Project, run mode
 		ids := joinTaskIDs(owners)
 		repl, err = intake.Queue(ctx, tx, s.d.Config, intake.TaskRequest{Project: task.Project,
 			Task:  task.Prompt + fmt.Sprintf(scopeReplacedLine, task.ID, strings.Join(files, ", "), ids),
-			Model: task.OwnerModel, Worker: task.WorkerKind, After: owners, AllowedPaths: allowed,
+			Model: task.OwnerModel, Worker: task.WorkerKind, After: task.After, AllowedPaths: allowed,
 			Priority: task.Priority, Labels: task.Labels, Milestone: task.Milestone, Size: task.Size})
 		if err != nil {
 			return err
