@@ -55,7 +55,7 @@ func TestNoStateLiteralsOutsideModel(t *testing.T) {
 				}
 				return nil
 			}
-			if !strings.HasSuffix(path, ".go") {
+			if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, ".gen.go") {
 				return nil
 			}
 			scanned++

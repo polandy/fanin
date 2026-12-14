@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fails when a non-test .go file exceeds the line limit and is not on the exception list.
+# Fails when a non-test .go file exceeds the line limit and is not on the exception list; generated files are skipped.
 # usage: check-file-size.sh <max-lines> <exceptions-file> [dir...]   (default dirs: cmd internal pkg)
 set -uo pipefail
 
@@ -15,6 +15,7 @@ while IFS= read -r f; do
   f=${f#./}
   lines=$(grep -c '' "$f")
   [ "$lines" -le "$max" ] && continue
+  grep -qE '^// Code generated .* DO NOT EDIT\.$' "$f" && continue
   if [ -f "$exceptions" ] && grep -qxF "$f" <(grep -vE '^[[:space:]]*(#|$)' "$exceptions"); then
     continue
   fi
