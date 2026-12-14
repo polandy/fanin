@@ -110,7 +110,8 @@ last report), slot metrics (by host, no project) in their hour. Percentiles are 
 rows were recomputed from, in the same update; a rebuild recomputes everything not yet compacted. Rows do not
 depend on the order of updates.
 
-Retention (owner decision of 2026-12-02): facts and CI runs 400 days (`model.FactsRetention`, `model.CIRetention`),
+Retention (owner decision of 2026-12-02): facts and CI counts 400 days (`model.FactsRetention`, `model.CIRetention`;
+single CI runs for `model.CIDetailRetention`, 30 days, then as daily counts, [store](store.md)),
 hourly rows 90 days (`model.HourlyRetention`), daily rows unlimited. Once per new day (the first update after the
 cutoff, `now - 90 days` rounded down to midnight UTC, moves) the hours before the cutoff are summed into
 `stats_daily` and deleted, with the matching `slot_hourly` rows, and facts of tasks finished over 400 days ago are
@@ -126,7 +127,8 @@ the boundary once: at `from` in the window before, at now in this one. Series bu
 `today`, UTC days above, the first one clipped to the window.
 
 Rolling windows do not align with `stats_hourly`, so the routes compute from the rows themselves: `task_facts` by
-`finished_at`, the token ledger by booking time, PR check runs (`ci_runs`, branch `pr`) by finish and `slot_hourly`
+`finished_at`, the token ledger by booking time, PR check runs (`ci_runs` with the head's branch `pr`, by finish; before the
+detail cutoff each `ci_daily` count as that many runs at the day's start, without a task) and `slot_hourly`
 weighted by the part of each hour inside the window. `model.Compute` is the one formula; series, breakdown and
 drill-down call it on a narrower scope, so the drill-down's samples add up to the summary's. Each value carries its
 samples and coverage (share of candidate rows that yielded a sample, null without candidates); a ratio, percentile
