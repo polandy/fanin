@@ -158,6 +158,11 @@ func Write(ctx context.Context, w *bytes.Buffer, src Source, opts ...Option) err
 		"# TYPE fanin_model_quota_limited_total counter\nfanin_model_quota_limited_total %d\n", o.loop.QuotaLimits())
 	fmt.Fprintf(w, "# HELP fanin_model_quota_warning_total Usage windows past their warn_pct, once per window.\n"+
 		"# TYPE fanin_model_quota_warning_total counter\nfanin_model_quota_warning_total %d\n", o.loop.QuotaWarnings())
+	fmt.Fprint(w, "# HELP fanin_token_over_budget_total Runs past a multiple of the measured token budget, once per run and level.\n"+
+		"# TYPE fanin_token_over_budget_total counter\n")
+	for _, level := range model.AllBudgetLevels {
+		fmt.Fprintf(w, "fanin_token_over_budget_total{level=%q} %d\n", level, o.loop.TokenOverBudgets(level))
+	}
 	fmt.Fprintf(w, "# HELP fanin_stall_alarms_total Stalled project loops raised to the owner.\n"+
 		"# TYPE fanin_stall_alarms_total counter\nfanin_stall_alarms_total %d\n", o.loop.StallAlarms())
 	fmt.Fprint(w, "# HELP fanin_reconcile_loops_total Reconcile repairs that kept failing and went to the owner, per reason.\n"+

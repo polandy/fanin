@@ -26,6 +26,7 @@ const TITLES = { q1: 'Base of the chain', q2: 'Urgent fix', q3: 'Asks first', x1
 function fresh() {
   const s = {
     ready: [{ id: 'q2', priority: 'high', rank: 1024 }, { id: 'q1', priority: 'normal', rank: 2048 }, { id: 'q3', priority: 'normal', rank: 3072 }],
+    waiting: [{ id: 'w1', priority: 'normal', rank: 4096 }],
     refuse: null,
     rev: 1,
   };
@@ -34,14 +35,15 @@ function fresh() {
     { project: 'p', paused: false, slots: 1, max_parallel: 2, entries: [
       ...order().map((t, i) => ({ id: t.id, title: TITLES[t.id], priority: t.priority, rank: t.rank, position: i + 1,
         wait: { kind: 'slots_busy', class: 'self', short: 'slot full', text: 'slot full (detail)' } })),
-      { id: 'w1', title: 'Second link', priority: 'normal', rank: 4096, position: 0, after: ['q1'],
+      { id: 'w1', title: 'Second link', priority: s.waiting[0].priority, rank: s.waiting[0].rank, position: 0, after: ['q1'],
         wait: { kind: 'predecessor', class: 'self', short: 'blocked by q1', text: 'blocked by q1 (detail)', blocked_by: 'q1' } },
     ] },
     { project: 'q', paused: false, slots: 0, max_parallel: 1, entries: [{ id: 'x1', title: 'Other project', priority: 'normal', rank: 1024, position: 1 }] },
   ] });
-  const byRank = () => [...s.ready].sort((a, b) => a.rank - b.rank).map((x) => x.id);
+  const all = () => [...s.ready, ...s.waiting];
+  const byRank = () => all().sort((a, b) => a.rank - b.rank).map((x) => x.id);
   const move = (t, body) => {
-    const others = [...s.ready].filter((x) => x !== t).sort((a, b) => a.rank - b.rank);
+    const others = all().filter((x) => x !== t).sort((a, b) => a.rank - b.rank);
     if (body.place === 'top') t.rank = others[0].rank - 1024;
     else if (body.place === 'bottom') t.rank = others[others.length - 1].rank + 1024;
     else {
@@ -61,7 +63,7 @@ function fresh() {
     const prio = [];
     const moved = new Set();
     for (const op of body.ops) {
-      const t = s.ready.find((x) => x.id === op.task);
+      const t = all().find((x) => x.id === op.task);
       if (op.priority) {
         if (op.priority !== t.priority && !prio.some((u) => u.task === t.id)) prio.push({ task: t.id, priority: t.priority });
         t.priority = op.priority;
@@ -154,7 +156,8 @@ test('UI-R31 row actions, details sheet and Undo in the Queue view', async (t) =
       await page.locator('.qv-effect', { hasText: 'q1 keeps pick #2' }).waitFor();
       await page.locator('#qv-toast .qv-undo').click();
       await page.waitForFunction(() => !document.querySelector('#qv-toast'));
-      assert.deepStrictEqual(daemon.posts.slice(2).map((p) => p.body), [{ ops: [op('q1', 'top')] }, { revision: 4, ops: [op('q1', 'after', 'q2')] }]);
+      assert.deepStrictEqual(daemon.posts.slice(2).map((p) => p.body), [{ ops: [op('q1', 'top'), op('w1', 'after', 'q1')] },
+        { revision: 4, ops: [op('q1', 'after', 'q2'), op('w1', 'after', 'q3')] }], 'q1 moves with its chain and comes back with it');
     });
   });
 
@@ -217,14 +220,14 @@ test('UI-R31 row actions, details sheet and Undo in the Queue view', async (t) =
       assert.strictEqual(await page.locator('.qv-row[aria-current="true"]').getAttribute('data-id'), 'q1');
       await page.keyboard.press('Alt+ArrowDown');
       await settled(page, ['q2', 'q3', 'q1']);
-      assert.deepStrictEqual(daemon.posts[0].body, { ops: [op('q1', 'after', 'q3')] });
+      assert.deepStrictEqual(daemon.posts[0].body, { ops: [op('q1', 'after', 'q3'), op('w1', 'after', 'q1')] }, 'the chain travels along (UI-R36)');
       await page.keyboard.press('z');
       await settled(page, ['q2', 'q1', 'q3']);
       await page.keyboard.press('t');
       await page.locator('.qv-effect', { hasText: 'keeps pick #2' }).waitFor();
       await page.keyboard.press('p');
       await page.waitForFunction(() => document.querySelector('.qv-row[data-id="q1"] .qv-high'));
-      assert.deepStrictEqual(daemon.posts.slice(-2).map((p) => p.body), [{ ops: [op('q1', 'top')] }, { ops: [{ task: 'q1', priority: 'high' }] }]);
+      assert.deepStrictEqual(daemon.posts.slice(-2).map((p) => p.body), [{ ops: [op('q1', 'top'), op('w1', 'after', 'q1')] }, { ops: [{ task: 'q1', priority: 'high' }] }]);
       await page.keyboard.press('Enter');
       assert.ok(await page.locator('.qv-sheet').isVisible());
     });

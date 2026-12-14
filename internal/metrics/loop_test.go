@@ -78,6 +78,22 @@ func TestStallMetrics(t *testing.T) {
 		}
 	})
 
+	t.Run("AW-61_token_over_budget_is_counted_per_level", func(t *testing.T) {
+		loop := &metrics.Loop{}
+		loop.TokenOverBudget(model.BudgetLevel3x.Name)
+		loop.TokenOverBudget(model.BudgetLevel3x.Name)
+		loop.TokenOverBudget(model.BudgetLevel6x.Name)
+		body := scrapeWith(t, openStore(t), metrics.WithLoop(loop, clock.NewManual(time.Time{})))
+		for _, want := range []string{
+			`fanin_token_over_budget_total{level="3x"} 2`,
+			`fanin_token_over_budget_total{level="6x"} 1`,
+		} {
+			if !hasLine(body, want) {
+				t.Errorf("metrics lack %q:\n%s", want, body)
+			}
+		}
+	})
+
 	t.Run("OB-11_the_loop_values_and_the_gate_age_at_scrape_time", func(t *testing.T) {
 		t0 := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
 		clk := clock.NewManual(t0)

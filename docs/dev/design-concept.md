@@ -187,6 +187,10 @@ active and disabled; the table names what is specific.
 | **Terminal** | captured output | `--term-bg` and `--term-fg` in both themes, mono, wraps by default. |
 | **Time** | a moment or a span | `<time>` with relative text and the absolute time as title, and visible where it matters (section 7). |
 | **Project marker** | which project | 4 px rule in the project colour, then the name in 700. |
+| **Drag grip** | the handle that moves a row of an ordered list (the Queue view) | `⠿` in muted text, `cursor: grab`, `touch-action: none`, 44 px on a coarse pointer, `aria-hidden` (the keys and the row's action bar are the accessible way to move). Touch drags only from the grip, so the rest of the row scrolls; a mouse also from the row's plain parts. Rows that cannot move have none. |
+| **Drag ghost and effect pill** | the dragged row under the pointer | A copy of the row on `--overlay` with `--shadow-2`, `pointer-events: none`, `aria-hidden`; the row's own place is left empty and the other rows slide apart to open a gap where it would land, their numbers updating live. A pill above the ghost (below it near the screen top) states the effect in words: "#6 → #2 · normal → high · passes 4". Refused: red border and pill with the reason ("✕ running and gated tasks stay on top"); the drop slides the ghost back and the row shows the reason as a result line. |
+| **Lane bands** | the lanes of an ordered list while dragging | Each row of a lane gets a 3 px inner left edge in the lane colour (fix lane `--bad`, high `--warn`, normal `--line`); the first row of a lane carries the lane name as a small outlined label on its top border; the lane the drop would join is tinted. Shown only while a drag is live, only in the dragged list. |
+| **Inline confirm bar** | a confirmation that belongs to one row | Directly under the row, dashed top rule: one sentence that names count, scope and effect ("Move c1 and the 5 tasks chained to it (6 in all) to pick #4?"), the acting button that repeats the count ("Move 6 tasks"), then Cancel. Never a dialog over the list; Cancel returns focus to the row's Actions button. Used for a queue move of 6 or more tasks and for expedite (with its required reason). |
 
 ## 5. Interaction
 
@@ -213,6 +217,7 @@ active and disabled; the table names what is specific.
 | One item, cannot be taken back | Confirm button (armed for 4 s) with the effect in its label | Go, Cancel task, Lift hold, Resume project |
 | Many items at once | Dialog (desktop) or sheet (phone) that names count and scope | Accept all decisions |
 | Could be undone by the API | prefer Undo in the result line over a confirmation | moving a task in the queue |
+| Many items of one row, undoable | inline confirm bar on that row, then Undo | a queue move that takes a chain of 6 or more tasks along |
 
   A dangerous action is never the primary button, sits last or in its own block under a rule, and never in a list row.
 - **Feedback for an action that takes time.** On press the button turns busy at once and its siblings are disabled.
@@ -221,6 +226,10 @@ active and disabled; the table names what is specific.
   input is kept, and nothing is retried silently. A read that takes longer than a moment shows a skeleton (first
   read) or keeps the old data (refresh). A dropped connection shows the stale notice and turns the actions off, with
   the reason.
+- **Drag.** Pointer events, one path for mouse, touch and pen. A drag starts after 4 px, so a press stays a click.
+  While it lasts, repaints wait and the page scrolls near the top and bottom edge; Escape cancels. A target that is not
+  allowed is shown before the drop (red ghost and reason), never discovered after it. Under reduced motion the rows
+  jump and the ghost does not slide back. Every drag has a button or key equivalent.
 - **Drafts survive.** Typed text is never lost to a live update, a dropped connection or a sign-in round trip.
 
 ## 6. Accessibility

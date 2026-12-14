@@ -92,6 +92,8 @@ type Config struct {
 	StatsRead StatsReader
 	// CacheLoss reads the runs that lost the prompt cache while waiting; without it GET /api/v1/stats/cache-loss answers 500.
 	CacheLoss CacheLossReader
+	// Lessons reads and trims the lessons memory; without it the lessons routes answer 500.
+	Lessons LessonsMemory
 	// AfterWindows reads the after-edges and events of GET /api/v1/stats/after-windows; without it the route answers 500.
 	AfterWindows AfterWindowReader
 	// StatsMarkers keeps the change markers of the stats compare; without it the marker routes and the compare answer 500.

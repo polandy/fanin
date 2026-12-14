@@ -221,6 +221,17 @@ answers 201. `GET /api/v1/stats/series` carries the markers of its range in `mar
 `summary`, `breakdown` (merged by project, tokens by model) and `health`, with no computation of its own, so a fixed
 set of API answers gives the same bytes. It replaces the separate weekly report (fanin-269).
 
+## Lessons memory (RC-14)
+
+`GET /api/v1/stats/lessons[?project=P]` answers each project's lessons memory ([prompt](prompt.md#lessons-memory)):
+its entries most-hit first with every field (`cause`, `rule`, `why`, `bad`, `good`, `trigger`, `check`) and their
+provenance (`task_id`, `pr`, `merged_at`, `hits`, `last_hit`), the characters they take in a prompt (`chars`, what
+`lessons.memory_chars` caps) and the outcome counts since the memory began (`counts`: `added`, `strengthened`,
+`malformed`, `rejected`, `evicted`, from `learn_counts`). It is not range-bound: the memory is what the next worker
+reads now. An unreadable store is a 500. `fanin stats lessons` and `fanin lessons` print it; the Stats view's Lessons
+memory card shows it, read on its own so a failure stays in the card. `DELETE /api/v1/lessons/{project}/{id}` (owner)
+removes one entry, `fanin lessons rm <project> <id>` calls it.
+
 ## Prompt cache lost while waiting (SF-45 to SF-47)
 
 A run that idles longer than the prompt cache TTL pays to rewrite its context on the next call. The stats read this
