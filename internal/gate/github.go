@@ -117,11 +117,14 @@ func redAll(conflict bool, bad []string, reviewed bool, verdict string) (Result,
 	return res, true
 }
 
+// NoReviewPrefix leads the reason of a head without any review; the head follows (SCENARIOS WD-28).
+const NoReviewPrefix = "no review for head "
+
 // reviewReason is why the review keeps the PR red, or "" when it is ready for this head.
 func reviewReason(review *forge.Check, head string) string {
 	switch {
 	case review == nil:
-		return fmt.Sprintf("no review for head %s", head)
+		return NoReviewPrefix + head
 	case review.State == forge.CheckSuccess:
 		return ""
 	case review.State == forge.CheckPending || review.State == forge.CheckSkipped:
