@@ -39,6 +39,8 @@ type fakeReviewer struct {
 	since []string
 	errs  []error
 	posts []forge.PR
+	// failPosts answers the forge with the PR at index i when review i fails, before the failure is reported.
+	failPosts map[int]forge.PR
 	// findings are what every review returns.
 	findings []model.Finding
 	// verdict is what every review that posts returns; empty is ready.
@@ -88,6 +90,9 @@ func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run
 		}
 	}
 	if i < len(r.errs) && r.errs[i] != nil {
+		if pr, ok := r.failPosts[i]; ok {
+			r.f.answer(pr)
+		}
 		return ReviewOutcome{}, r.errs[i]
 	}
 	if i < len(r.posts) && r.posts[i].HeadSHA != "" {
@@ -459,15 +464,13 @@ func TestFaninReviewCap(t *testing.T) {
 		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), forge.PR{}, forge.PR{}, forge.PR{}, forge.PR{},
 			greenAt(headPushed))
 		rv.errs = []error{errReview, errReview, errReview, errReview}
+		rv.failPosts = map[int]forge.PR{ReviewAttempts - 2: noReviewPR(headPushed)}
 		r.start()
 		run := r.startPR("a1", "")
 		r.report(run, donePR)
 		failures := r.failures()
 		for i := 1; i <= 4; i++ {
-			r.until(func() bool { return failures() == i })
-			if i == ReviewAttempts-1 {
-				r.f.answer(noReviewPR(headPushed))
-			}
+			r.until(func() bool { return failures() >= i })
 			r.advance(gate.RetryInterval)
 		}
 		r.until(r.taskIn("a1", model.TaskDone))
