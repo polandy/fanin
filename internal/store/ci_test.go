@@ -53,7 +53,6 @@ func TestCIRunsStoredOnce(t *testing.T) {
 		}
 		want := red
 		want.Project, want.TaskID, want.PR = project, "a1", 7
-		got[0].ID = 0
 		if diff := cmp.Diff(want, got[0]); diff != "" {
 			t.Errorf("CI-1: stored run (-want +got):\n%s", diff)
 		}
@@ -118,22 +117,6 @@ func TestCIRevert(t *testing.T) {
 }
 
 func TestCIRetention(t *testing.T) {
-	t.Run("CI-5_PruneCI_deletes_rows_past_retention", func(t *testing.T) {
-		s, clk := newStore(t)
-		observe(t, s, "h1", ciTitle, ciRun(ciCheck, "h1", model.CIConclusionFailure, t0))
-		clk.Advance(model.CIRetention + time.Hour)
-		observe(t, s, "h2", "feat: y", ciRun(ciCheck, "h2", model.CIConclusionSuccess, clk.Now()))
-		if got := ciRuns(t, s); len(got) != 2 {
-			t.Fatalf("CI-5: RecordCI pruned: runs = %+v, want both until the retention pass", got)
-		}
-		if err := s.PruneCI(context.Background()); err != nil {
-			t.Fatal(err)
-		}
-		got := ciRuns(t, s)
-		if len(got) != 1 || got[0].Head != "h2" {
-			t.Errorf("CI-5: runs after retention = %+v, want only head h2", got)
-		}
-	})
 	t.Run("CI-5_PruneCI_deletes_old_reverts", func(t *testing.T) {
 		s, clk := newStore(t)
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
@@ -150,7 +133,7 @@ func TestCIRetention(t *testing.T) {
 		}
 	})
 	t.Run("CI-5_PruneCI_failure_is_an_error", func(t *testing.T) {
-		for _, table := range []string{ciRunsTable, ciRevertsTable} {
+		for _, table := range []string{ciDailyTable, ciRevertsTable} {
 			s, _ := newStore(t)
 			if _, err := s.db.Exec(`DROP TABLE ` + table); err != nil {
 				t.Fatal(err)
@@ -182,9 +165,8 @@ func TestCIRecordOnce(t *testing.T) {
 			t.Errorf("CI-1: CIPending committed a write")
 		}
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.RecordCI(ctx, obs) })
-		var id int64
-		if err := s.db.QueryRow(`SELECT MAX(id) FROM ci_runs`).Scan(&id); err != nil || id != 1 {
-			t.Errorf("CI-1: highest ci_runs id = %d, %v; want 1 (no ignored insert burned an id)", id, err)
+		if got := ciRuns(t, s); len(got) != 1 {
+			t.Errorf("CI-1: runs after two records = %+v, want 1", got)
 		}
 	})
 	t.Run("CI-1_a_new_check_on_a_known_head_is_pending_and_a_re_run_is_stored", func(t *testing.T) {

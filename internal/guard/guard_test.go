@@ -127,7 +127,9 @@ func newRig(t *testing.T) *rig {
 		git:    cleanGit(), prs: &fakePRs{pr: forge.PR{Mergeable: forge.MergeableYes}, files: []string{"a.go"}}}
 	cfg := config.Config{Projects: []config.Project{{Name: testProject, Base: testBase}}}
 	svc, err := New(Deps{Config: cfg, Runs: r.runs, Verify: r.verify, Runner: r.git, PRs: r.prs,
-		Tree: func(config.Project, model.Task, string) (string, bool) { return testTree, true }})
+		Tree: func(context.Context, config.Project, model.Task, string) (string, bool, error) {
+			return testTree, true, nil
+		}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -700,9 +702,23 @@ func TestDependencyLinkGuard(t *testing.T) {
 	}
 	t.Run("GD-11_a_run_without_a_worktree_is_not_checked", func(t *testing.T) {
 		r := newRig(t)
-		r.svc.d.Tree = func(config.Project, model.Task, string) (string, bool) { return "", false }
+		r.svc.d.Tree = func(context.Context, config.Project, model.Task, string) (string, bool, error) { return "", false, nil }
 		if ans := r.command(t, "ln -s /srv/main/node_modules node_modules"); ans.Deny {
 			t.Errorf("answer = %+v, want no denial", ans)
+		}
+	})
+	t.Run("GD-11_an_unreadable_worktree_resolver_is_an_error_not_an_allow", func(t *testing.T) {
+		r := newRig(t)
+		errBoom := errors.New("store gone")
+		r.svc.d.Tree = func(context.Context, config.Project, model.Task, string) (string, bool, error) {
+			return "", false, errBoom
+		}
+		if _, err := r.svc.Command(t.Context(), testRun, testToken, "ln -s /srv/main/node_modules node_modules"); !errors.Is(err, errBoom) {
+			t.Errorf("Command = %v, want the resolver error", err)
+		}
+		r.runs.run.Result = &model.Result{Kind: model.ResultDonePR, PR: 7}
+		if _, err := r.svc.Stop(t.Context(), testRun, testToken); !errors.Is(err, errBoom) {
+			t.Errorf("Stop = %v, want the resolver error", err)
 		}
 	})
 	t.Run("GD-11_an_unconfigured_project_denies_fail_closed", func(t *testing.T) {

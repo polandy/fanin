@@ -37,9 +37,6 @@ func TestCIRunsFromGate(t *testing.T) {
 			Conclusion: model.CIConclusionFailure, Reason: model.CIReasonOther, Branch: model.CIBranchPR,
 			StartedAt: pr.Checks[0].StartedAt, FinishedAt: epoch, Duration: 3 * time.Minute}}
 		got := r.ciRuns()
-		for i := range got {
-			got[i].ID = 0
-		}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("ci_runs (-want +got):\n%s", diff)
 		}
@@ -52,8 +49,8 @@ func TestCIRunsFromGate(t *testing.T) {
 		r.redRound(run, 1)
 		r.redRound(run, 2)
 		got := r.ciRuns()
-		if len(got) != 1 || got[0].ID != 1 {
-			t.Errorf("CI-1: ci_runs after two reads = %+v, want one row with id 1", got)
+		if len(got) != 1 {
+			t.Errorf("CI-1: ci_runs after two reads = %+v, want one row", got)
 		}
 	})
 

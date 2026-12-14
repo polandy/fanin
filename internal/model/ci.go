@@ -1,6 +1,8 @@
 package model
 
 import (
+	"errors"
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -40,8 +42,79 @@ const (
 	CIReasonOther     CIReason = "other"
 )
 
-// CIRetention is how long ci_runs and reverts are kept.
+// CIRetention is how long reverts and the daily CI counts are kept.
 const CIRetention = 400 * 24 * time.Hour
+
+// CIDetailRetention is how long single CI runs are kept before they are folded into daily counts.
+const CIDetailRetention = 30 * 24 * time.Hour
+
+// CIDetailCutoff is the UTC midnight before which runs are kept as daily counts only.
+func CIDetailCutoff(now time.Time) time.Time { return now.Add(-CIDetailRetention).Truncate(Day) }
+
+// ErrCICode is a CI conclusion or reason without a stored code, or a stored code without a value.
+var ErrCICode = errors.New("unknown CI code")
+
+// ciConclusionCodes are the stored codes of the conclusions; a code is never reused.
+var ciConclusionCodes = []CIConclusion{1: CIConclusionSuccess, 2: CIConclusionFailure, 3: CIConclusionCancelled}
+
+// ciReasonCodes are the stored codes of the reasons; 0 is none, a code is never reused.
+var ciReasonCodes = []CIReason{0: "", 1: CIReasonTest, 2: CIReasonLint, 3: CIReasonBuild, 4: CIReasonSpecGuard,
+	5: CIReasonInfra, 6: CIReasonTimeout, 7: CIReasonOther}
+
+func ciCode[T comparable](table []T, v T, what string) (int, error) {
+	for i, x := range table {
+		if x == v && (i > 0 || what == ciReasonWhat) {
+			return i, nil
+		}
+	}
+	return 0, fmt.Errorf("%w: CI %s %v has no stored code; add it to the %s table in internal/model", ErrCICode, what, v, what)
+}
+
+func ciValue[T any](table []T, code int, what string) (T, error) {
+	var zero T
+	if code < 0 || code >= len(table) || (code == 0 && what != ciReasonWhat) {
+		return zero, fmt.Errorf("%w: stored CI %s code %d is unknown; this build reads codes up to %d", ErrCICode, what,
+			code, len(table)-1)
+	}
+	return table[code], nil
+}
+
+const (
+	ciConclusionWhat = "conclusion"
+	ciReasonWhat     = "reason"
+)
+
+// CIConclusions are the stored conclusions in code order.
+func CIConclusions() []CIConclusion { return append([]CIConclusion(nil), ciConclusionCodes[1:]...) }
+
+// CIConclusionCode is the stored code of a conclusion.
+func CIConclusionCode(c CIConclusion) (int, error) {
+	return ciCode(ciConclusionCodes, c, ciConclusionWhat)
+}
+
+// CIConclusionOf is the conclusion of a stored code.
+func CIConclusionOf(code int) (CIConclusion, error) {
+	return ciValue(ciConclusionCodes, code, ciConclusionWhat)
+}
+
+// CIReasonCode is the stored code of a reason; none is 0.
+func CIReasonCode(r CIReason) (int, error) { return ciCode(ciReasonCodes, r, ciReasonWhat) }
+
+// CIReasonOf is the reason of a stored code.
+func CIReasonOf(code int) (CIReason, error) { return ciValue(ciReasonCodes, code, ciReasonWhat) }
+
+// CIDay is the runs of one check, conclusion and reason in a project on one UTC day, folded from the single runs.
+type CIDay struct {
+	Day        time.Time
+	Project    string
+	Check      string
+	Conclusion CIConclusion
+	Reason     CIReason
+	Runs       int
+	Flakes     int
+	// DurationSum adds the durations of the day's runs; a run without a start adds zero.
+	DurationSum time.Duration
+}
 
 // RevertWindow is how long after a merge a revert PR counts against it.
 const RevertWindow = 24 * time.Hour
@@ -83,7 +156,6 @@ func ClassifyCI(check string, c CIConclusion) CIReason {
 
 // CIRun is one stored check run of a PR head.
 type CIRun struct {
-	ID         int64
 	Project    string
 	TaskID     TaskID
 	PR         int

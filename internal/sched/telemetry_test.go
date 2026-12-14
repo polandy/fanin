@@ -232,19 +232,20 @@ func TestCIRetentionPass(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
 		h.until(h.logged(telemetryPruned))
-		h.sql(`INSERT INTO ci_runs (project, task_id, pr, head, check_name, conclusion, reason, branch, started_at,
-			finished_at, duration_ns) VALUES ('alpha', 'a1', 1, 'h', 'ci', 'failure', 'other', 'pr', 0, 1, 0)`)
-		h.fault("ci_runs", "DELETE")
+		h.sql(`INSERT INTO ci_checks (name) VALUES ('ci')`)
+		h.sql(`INSERT INTO ci_daily (day, project, check_id, conclusion, reason, runs, flakes, duration_sum_ns)
+			VALUES (0, 'alpha', 1, 1, 1, 1, 0, 0)`)
+		h.fault("ci_daily", "DELETE")
 		h.advance(RetentionEvery + time.Hour)
 		h.until(h.logged(ciRetentionFailed))
 		if strings.Contains(h.logs.String(), stepFailed) {
 			t.Errorf("logs carry %q: a failed retention pass is no step failure", stepFailed)
 		}
-		h.clearFault("ci_runs", "DELETE")
+		h.clearFault("ci_daily", "DELETE")
 		h.advance(RetentionRetry)
 		h.until(func() bool {
-			runs, err := h.st.CIRuns(t.Context(), "alpha")
-			return err == nil && len(runs) == 0
+			days, err := h.st.CIDaily(t.Context(), "alpha")
+			return err == nil && len(days) == 0
 		})
 	})
 }

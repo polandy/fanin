@@ -253,11 +253,11 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	reports.RefuseCommits(commitKinds(live))
 	defer startResultWatch(ctx, cfg.Store, st, reports, log, d)()
 	defer startSelfDeploy(ctx, cfg, st, log, d)()
-	verifier, err := newVerifier(live, reports, log, d)
+	verifier, err := newVerifier(live, reports, st, log, d)
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
-	if err := errors.Join(useGuard(live, reports, verifier, parts.forges, log, d), usePermissions(live, reports, st, svc, log)); err != nil {
+	if err := errors.Join(useGuard(live, reports, verifier, st, parts.forges, log, d), usePermissions(live, reports, st, svc, log)); err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
 	asker, decider, reserver, err := workerServices(live, reports, svc, st, parts.forges, log)
@@ -316,9 +316,9 @@ func drainDaemon(live *config.Live, loopDone <-chan struct{}, log *slog.Logger, 
 }
 
 // newVerifier runs the verify steps of fanin_verify through d's runner, one heavy step per host (AW-17, AW-19).
-func newVerifier(cfg config.Source, reports *report.Service, log *slog.Logger, d deps) (*verify.Service, error) {
+func newVerifier(cfg config.Source, reports *report.Service, st *store.Store, log *slog.Logger, d deps) (*verify.Service, error) {
 	return verify.New(verify.Deps{Config: cfg, Runs: reports, Runner: runnerOf(d), Clock: d.clock,
-		Leases: verify.NewLeases(), Tree: sched.WorktreeOf, Log: log, Book: d.book})
+		Leases: verify.NewLeases(), Tree: sched.WorktreeOf(st), Log: log, Book: d.book})
 }
 
 // fanin names the projects with loop: fanin.
