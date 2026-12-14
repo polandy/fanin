@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-
-	"github.com/polandy/fanin/internal/textcut"
 )
 
 // Limits of the external calls, by kind; a caller picks the one that fits its command.
@@ -106,7 +104,7 @@ func (e *ExitError) Error() string {
 // Tail returns the trailing StderrTailLimit bytes of stderr without the final newline.
 func Tail(stderr []byte) string {
 	if len(stderr) > StderrTailLimit {
-		return strings.TrimRight(textcut.Tail(string(stderr), StderrTailLimit), "\n")
+		return strings.TrimRight(CutTail(string(stderr), StderrTailLimit), "\n")
 	}
 	return strings.TrimRight(string(stderr), "\n")
 }
@@ -132,7 +130,7 @@ const ArgvShownMax = 160
 func argvShown(argv []string) string {
 	s := strings.Join(argv, " ")
 	if len(s) > ArgvShownMax {
-		return textcut.Head(s, ArgvShownMax) + "…"
+		return CutHead(s, ArgvShownMax) + "…"
 	}
 	return s
 }

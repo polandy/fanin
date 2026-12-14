@@ -17,7 +17,6 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/screen"
-	"github.com/polandy/fanin/internal/textcut"
 )
 
 // The start and prompt limits (see SCENARIOS SP-2, SP-6).
@@ -368,7 +367,7 @@ func decode(out []byte, v any) error {
 func tail(out []byte) string {
 	s := strings.TrimSpace(string(out))
 	if len(s) > AnswerTail {
-		s = textcut.Head(s, AnswerTail)
+		s = runtime.CutHead(s, AnswerTail)
 	}
 	return s
 }
