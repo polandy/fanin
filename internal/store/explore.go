@@ -14,7 +14,7 @@ import (
 
 // Explore run statuses.
 const (
-	ExploreRunRunning  = "running"
+	ExploreRunRunning  = string(model.TaskRunning) // spelled once, in internal/model
 	ExploreRunFinished = "finished"
 	ExploreRunErrored  = "errored"
 )
