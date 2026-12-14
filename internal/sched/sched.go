@@ -173,7 +173,7 @@ type Scheduler struct {
 	// spawning holds the cancel of each run's worker start in flight, closing the runs whose worker close is.
 	spawning map[model.RunID]context.CancelFunc
 	closing  map[model.RunID]bool
-	// saving: tasks whose paused work is saved (stuck question waits); salvaging: cancelled work pushed (SP-35).
+	// saving: tasks whose paused work is saved (stuck question waits); salvaging: cancelled work pushed (SP-36).
 	saving, salvaging map[model.TaskID]bool
 	budgets           budgetPass
 	// picking holds the slot of each task whose picker or planner runs.

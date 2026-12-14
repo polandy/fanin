@@ -225,7 +225,7 @@ func (g GitBranchWork) MergeFacts(ctx context.Context, p config.Project, tree st
 }
 
 // Salvager reads what a run changed and saves a cancelled run's work; an optional part of a BranchWork (SCENARIOS
-// SC-22, SP-35).
+// SC-27, SP-36).
 type Salvager interface {
 	// Changed lists the files of tree's commits past origin's base plus its uncommitted and untracked files.
 	Changed(ctx context.Context, p config.Project, tree string) ([]string, error)

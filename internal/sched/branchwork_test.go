@@ -216,7 +216,7 @@ func TestGitBranchWork(t *testing.T) {
 	})
 }
 
-// see SCENARIOS SC-22, SP-35
+// see SCENARIOS SC-27, SP-36
 // The files the salvager tests change.
 const (
 	fileA = "a.go"
@@ -235,7 +235,7 @@ func TestGitSalvager(t *testing.T) {
 	const msg = "wip: cancelled"
 	push := git("push", "--no-verify", "origin", "HEAD:refs/heads/"+wipA1)
 
-	t.Run("SC-22_changed_lists_committed_uncommitted_and_untracked_files_once", func(t *testing.T) {
+	t.Run("SC-27_changed_lists_committed_uncommitted_and_untracked_files_once", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(committed, testutil.Reply{Stdout: fileB + "\n" + fileA + "\n"})
 		r.Expect(dirty, testutil.Reply{Stdout: fileA + "\n"})
@@ -246,14 +246,14 @@ func TestGitSalvager(t *testing.T) {
 			t.Errorf("Changed = %v, %v (-want +got):\n%s", got, err, d)
 		}
 	})
-	t.Run("SC-22_an_unreadable_diff_is_an_error", func(t *testing.T) {
+	t.Run("SC-27_an_unreadable_diff_is_an_error", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(committed, testutil.Reply{ExitCode: 128})
 		if _, err := (GitBranchWork{Runner: r}).Changed(t.Context(), p, treeA1); err == nil {
 			t.Error("Changed with an unreadable diff = nil, want an error")
 		}
 	})
-	t.Run("SP-35_uncommitted_work_is_committed_and_pushed_to_the_wip_branch", func(t *testing.T) {
+	t.Run("SP-36_uncommitted_work_is_committed_and_pushed_to_the_wip_branch", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(status, testutil.Reply{Stdout: " M " + fileA + "\n"})
 		r.Expect(git("add", "-A"), testutil.Reply{})
@@ -266,7 +266,7 @@ func TestGitSalvager(t *testing.T) {
 			t.Errorf("Salvage = %v, %v; want pushed", pushed, err)
 		}
 	})
-	t.Run("SP-35_a_clean_tree_without_commits_pushes_nothing", func(t *testing.T) {
+	t.Run("SP-36_a_clean_tree_without_commits_pushes_nothing", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(status, testutil.Reply{})
 		r.Expect(past, testutil.Reply{Stdout: "0\n"})
@@ -276,7 +276,7 @@ func TestGitSalvager(t *testing.T) {
 			t.Errorf("Salvage = %v, %v; want nothing pushed", pushed, err)
 		}
 	})
-	t.Run("SP-35_a_failed_git_step_is_an_error", func(t *testing.T) {
+	t.Run("SP-36_a_failed_git_step_is_an_error", func(t *testing.T) {
 		for name, script := range map[string][][2]any{
 			"status":   {{status, testutil.Reply{ExitCode: 128}}},
 			"commit":   {{status, testutil.Reply{Stdout: "?? x\n"}}, {git("add", "-A"), testutil.Reply{ExitCode: 1}}},

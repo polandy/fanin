@@ -52,7 +52,7 @@ func deniedEditPaths() []string {
 }
 
 // startReplace reads the files run changed off the loop, then replaces its task for the requested files it changed
-// (SCENARIOS SC-22); a refusal, or changes that cannot be read, run fallback. It reports whether it started.
+// (SCENARIOS SC-27); a refusal, or changes that cannot be read, run fallback. It reports whether it started.
 func (s *Scheduler) startReplace(ctx context.Context, p config.Project, run model.Run, files []string,
 	q *model.OwnerQuestion, fallback func(context.Context) error) (bool, error) {
 	sv, ok := s.d.Branches.(Salvager)

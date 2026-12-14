@@ -46,9 +46,9 @@ func (r *mergeRig) preparedFor(branch string) []worktree.Tree {
 	return slices.DeleteFunc(slices.Clone(r.wt.trees), func(t worktree.Tree) bool { return t.Branch != branch })
 }
 
-// see SCENARIOS SC-21
+// see SCENARIOS SC-26
 func TestScopeReplacementKeepsTheLane(t *testing.T) {
-	t.Run("SC-21_a_fix_lane_task_replaced_for_its_scope_keeps_the_lane_and_its_place_and_gains_no_wait", func(t *testing.T) {
+	t.Run("SC-26_a_fix_lane_task_replaced_for_its_scope_keeps_the_lane_and_its_place_and_gains_no_wait", func(t *testing.T) {
 		r, run := replaceRig(t, widenConfig(), plainFiles, nil)
 		r.tx(func(ctx context.Context, tx *store.Tx) error {
 			_, _, err := tx.EnterFixLane(ctx, "a1", true, model.FixCause{Key: "red"}, true)
@@ -67,9 +67,9 @@ func TestScopeReplacementKeepsTheLane(t *testing.T) {
 	})
 }
 
-// see SCENARIOS SC-22
+// see SCENARIOS SC-27
 func TestScopeReplacementNarrows(t *testing.T) {
-	t.Run("SC-22_the_replacement_takes_only_the_requested_files_the_run_changed", func(t *testing.T) {
+	t.Run("SC-27_the_replacement_takes_only_the_requested_files_the_run_changed", func(t *testing.T) {
 		r, run := replaceRig(t, widenConfig(), plainFiles, nil)
 		r.bw.mu.Lock()
 		r.bw.changed = []string{readmeFile, scopeDir + "x.go"}
@@ -85,8 +85,8 @@ func TestScopeReplacementNarrows(t *testing.T) {
 		changed []string
 		err     error
 	}{
-		{name: "SC-22_a_run_that_changed_none_of_the_files", changed: []string{scopeDir + "x.go"}},
-		{name: "SC-22_changes_that_cannot_be_read", err: errors.New("git diff failed")},
+		{name: "SC-27_a_run_that_changed_none_of_the_files", changed: []string{scopeDir + "x.go"}},
+		{name: "SC-27_changes_that_cannot_be_read", err: errors.New("git diff failed")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name+"_keeps_the_owner_question", func(t *testing.T) {
@@ -106,7 +106,7 @@ func TestScopeReplacementNarrows(t *testing.T) {
 			}
 		})
 	}
-	t.Run("SC-22_a_push_refused_on_files_the_run_did_not_change_raises_the_scope_question", func(t *testing.T) {
+	t.Run("SC-27_a_push_refused_on_files_the_run_did_not_change_raises_the_scope_question", func(t *testing.T) {
 		r, run := replaceRig(t, widenConfig(), plainFiles, nil)
 		r.bw.mu.Lock()
 		r.bw.changed = nil
@@ -123,9 +123,9 @@ func TestScopeReplacementNarrows(t *testing.T) {
 	})
 }
 
-// see SCENARIOS SP-35
+// see SCENARIOS SP-36
 func TestReplacementContinuesTheSalvagedWork(t *testing.T) {
-	t.Run("SP-35_the_replaced_run's_work_is_pushed_to_a_wip_branch_before_the_replacement_starts_on_it", func(t *testing.T) {
+	t.Run("SP-36_the_replaced_run's_work_is_pushed_to_a_wip_branch_before_the_replacement_starts_on_it", func(t *testing.T) {
 		r, run := replaceRig(t, widenConfig(), plainFiles, nil)
 		hold := make(chan struct{})
 		r.bw.mu.Lock()
@@ -154,7 +154,7 @@ func TestReplacementContinuesTheSalvagedWork(t *testing.T) {
 			t.Errorf("worktrees on %s = %+v, want one adopted", wipA1, trees)
 		}
 	})
-	t.Run("SP-35_a_failed_push_is_logged_and_the_replacement_starts_fresh", func(t *testing.T) {
+	t.Run("SP-36_a_failed_push_is_logged_and_the_replacement_starts_fresh", func(t *testing.T) {
 		r, run := replaceRig(t, widenConfig(), plainFiles, nil)
 		r.bw.mu.Lock()
 		r.bw.salvageErr = errPushRefused
@@ -167,7 +167,7 @@ func TestReplacementContinuesTheSalvagedWork(t *testing.T) {
 			t.Errorf("replacement branch = %q, want none", b)
 		}
 	})
-	t.Run("SP-35_a_cancel_without_replacement_pushes_the_kept_worktree_to_wip", func(t *testing.T) {
+	t.Run("SP-36_a_cancel_without_replacement_pushes_the_kept_worktree_to_wip", func(t *testing.T) {
 		r, run := replaceRig(t, widenConfig(), plainFiles, nil)
 		r.bw.mu.Lock()
 		r.bw.pushed = true
@@ -182,9 +182,9 @@ func TestReplacementContinuesTheSalvagedWork(t *testing.T) {
 	})
 }
 
-// see SCENARIOS SP-36
+// see SCENARIOS SP-37
 func TestReplacementWaitsForTheBranch(t *testing.T) {
-	t.Run("SP-36_an_owner_replacement_on_a_running_task's_branch_waits_then_continues_its_work", func(t *testing.T) {
+	t.Run("SP-37_an_owner_replacement_on_a_running_task's_branch_waits_then_continues_its_work", func(t *testing.T) {
 		r, run := replaceRig(t, widenConfig(), plainFiles, func(a *model.Task) { a.Branch = branchB })
 		r.bw.mu.Lock()
 		r.bw.pushed = true

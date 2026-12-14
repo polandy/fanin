@@ -126,7 +126,7 @@ classed by `model.ClassOf` as the PR lane does (CH-19, CH-20, CH-26). The fix ta
 refused by `fixLaneBusy`; `fill` lets it take one physical slot past `max_parallel + fix_lane_slots`
 (`holdFixExtraSlots`), given to no other lane task (CH-28). A ready lane task that waits for a slot gets the skip
 `fix_lane` (waiting kind `fix_lane`), whose reason names the lane tasks that hold the slots (CH-27). An unreadable
-hold answer fails the step and starts nothing (CH-29). Waiting lane tasks start in lane
+hold answer fails the step and starts nothing (CH-29). A lane task that fixes a running lane task (`--fix-for`, found by `fixDepth` through `FixWaiters`) is not refused by `fixLaneBusy` for a full lane, one level deep (`model.MaxFixDepth`, CH-55); a deeper one is never started and gets `fix_blocked` with the reason `depth` and one owner question (CH-56). Waiting lane tasks start in lane
 order, `tasks.fix_lane_seq` (set once when the task joins the lane, migration 0043, so a restart keeps it); `Expedite`
 never refuses for a full lane, the task queues behind the others (CH-21, CH-22) and a store error is returned (CH-23). `--fix-for <task|pr|hold>` records a suspect test and a wait for the target, so
 `resumeFixWaiters` queues it again once when the fix merges (BR-6); a hold target only marks the lane.
@@ -198,9 +198,9 @@ or an unreadable store fails the spawn with that cause.
 A queued task that continues a branch never meets a live holder: `branchWait` keeps it from every pick (the ready
 queue, the fix lane and the hold-fix slot) while another task of the project that is `running`, `needs_owner` or
 `paused` holds its branch (the task's `branch`, a run's branch or its worktree's branch), so an owner replacement on a running task's branch
-stays queued and can be named in `task cancel --replacement` (SP-36).
+stays queued and can be named in `task cancel --replacement` (SP-37).
 
-A cancelled task's kept worktree is salvaged before the reaper or a replacement touches it (SP-35):
+A cancelled task's kept worktree is salvaged before the reaper or a replacement touches it (SP-36):
 `salvageCancelled`, on `task_cancelled` before the panes close, stops the last run's live worker and, off the loop,
 runs `Salvager.Salvage` (`GitBranchWork.Salvage`: commit the uncommitted work with hooks skipped, push `HEAD` to the
 branch without force when it holds commits past `origin/<base>`). The branch is `wip/<task>`, or the replacement's

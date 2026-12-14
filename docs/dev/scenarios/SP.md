@@ -117,7 +117,7 @@ These scenarios cover starting a worker and handing it its prompt.
 - Given: a task names `branch` (and optionally `pr`) of a pushed branch to continue.
 - Then: `Worktrees.Prepare` adopts `origin/<branch>` as the run's branch: a worktree that already has it at the
   run's path is reused, else a fresh one checks it out from origin. A branch another worktree has checked out is
-  `ErrInUse` unless SP-19 releases it, a branch origin lacks `ErrBranchMissing`, a local branch without a worktree is checked out at the run's path when it equals
+  `ErrInUse` unless SP-19 releases it (SP-35 adopts a clean unowned one), a branch origin lacks `ErrBranchMissing`, a local branch without a worktree is checked out at the run's path when it equals
   `origin/<branch>`, else `ErrBranchExists`; each fails the spawn before the start. `pr` needs `branch`; both are for owner tasks, not on the base branch, not for
   opencode.
 - Source: honeycomb #465 (a handover merged the old branch into a new one and closed the old PR). Test:
@@ -250,6 +250,16 @@ These scenarios cover starting a worker and handing it its prompt.
 - Source: owner task fanin-947. Test: `internal/runtime/gitlock_test.go`. Mark: NEW.
 
 **SP-35**
+- Given: a task's branch is checked out in a worktree of the same project at another path than the run's (e.g. after a
+  `worktree_dir` change), and no other task of the project owns that worktree.
+- Then: when the worktree is clean (`Worktrees.Adoptable`) and no other live run of the task exists, the run adopts that
+  path: it is registered as the run's worktree (a later `treeFor` finds it), prepared there and the worker starts in it.
+  A dirty worktree (`ErrDirty`), one a live run of the task owns, a git failure or an unreadable store fails the spawn on
+  `ErrInUse`, naming the worktree and the fix. The project's primary checkout is never adopted (`ErrInUse`). A worktree of another task keeps SP-19.
+- Source: owner task fanin-981. Test: `internal/worktree/adopt_integration_test.go`, `internal/sched/worktree_test.go`.
+  Mark: NEW.
+
+**SP-36**
 - Given: a task is cancelled (by the owner or by fanind's replacement) while its last run's worktree is still open.
 - Then: off the loop the scheduler stops the run's live worker, commits what is uncommitted (hooks skipped) and,
   when `HEAD` holds commits past `origin/<base>`, pushes it to `wip/<task>`, or to the replacement's branch when the
@@ -259,10 +269,10 @@ These scenarios cover starting a worker and handing it its prompt.
 - Source: owner task fanin-971 (2026-12-14: two finished commits stayed in a kept worktree).
   Test: `internal/sched/replace_keep_test.go`, `internal/sched/branchwork_test.go`. Mark: CHANGES (C-LOOP).
 
-**SP-36**
+**SP-37**
 - Given: a queued task continues branch B (`--branch`) while another `running`, `needs_owner` or `paused` task of the
   project holds B (its `branch`, a run's branch or its worktree's branch).
 - Then: the task is not dispatched and stays queued, so it can be named in `task cancel --replacement`; once that
-  task is cancelled and its work pushed (SP-35), it starts and SP-19 releases the old worktree.
+  task is cancelled and its work pushed (SP-36), it starts and SP-19 releases the old worktree.
 - Source: owner task fanin-971 (2026-12-14: a replacement on a running task's branch failed at once).
   Test: `internal/sched/replace_keep_test.go`. Mark: CHANGES (C-LOOP).

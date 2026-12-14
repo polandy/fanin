@@ -27,6 +27,10 @@ type Learn struct {
 	MinTasks int `yaml:"min_tasks"`
 	// MinDrop is the fall in percent of the cause's reds per task that makes a fix effective.
 	MinDrop int `yaml:"min_drop"`
+	// CurateAfter is how many learn merges since the last curate task queue the next one (LR-15).
+	CurateAfter int `yaml:"curate_after"`
+	// InstructionBudget is the most characters of Markdown under AllowedPaths before a curate task; 0 is none (LR-16).
+	InstructionBudget int `yaml:"instruction_budget,omitempty"`
 	// AllowedPaths are the learn task's allowed_paths.
 	AllowedPaths []string `yaml:"allowed_paths,omitempty"`
 }

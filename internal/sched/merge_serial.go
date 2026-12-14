@@ -56,8 +56,9 @@ type Cleaner interface {
 // Worktrees creates or reuses a run's worktree and branch; *worktree.Maker is the real one (SCENARIOS SP-12).
 type Worktrees interface {
 	Prepare(ctx context.Context, p config.Project, t worktree.Tree) error
-	// Release removes the clean, pushed worktree at path and its local branch (SCENARIOS SP-19).
+	// Release removes the clean, pushed worktree at path and its local branch (SP-19).
 	Release(ctx context.Context, p config.Project, path, branch string) error
+	Adoptable(ctx context.Context, p config.Project, path string) error // nil when the worktree at path is clean (SP-35)
 	ReapTrees
 }
 

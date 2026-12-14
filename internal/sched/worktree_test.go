@@ -41,6 +41,15 @@ type fakeWorktrees struct {
 	dirty bool
 	// keep fails Remove of one path with its error.
 	keep map[string]error
+	// adoptErr fails Adoptable; the prepare of an adopted path succeeds as the fake has no git.
+	adoptErr error
+}
+
+func (f *fakeWorktrees) Adoptable(_ context.Context, _ config.Project, _ string) error {
+	offLoop("Worktrees.Adoptable")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.adoptErr
 }
 
 var errCheckedOut = errors.New("error: cannot delete branch checked out at a worktree")
@@ -50,7 +59,7 @@ func (f *fakeWorktrees) Prepare(_ context.Context, _ config.Project, t worktree.
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.trees = append(f.trees, t)
-	if f.held != "" {
+	if f.held != "" && t.Path != f.held {
 		return &worktree.HeldError{Branch: t.Branch, Holder: f.held}
 	}
 	if len(f.errs) > 0 {
@@ -334,7 +343,7 @@ func TestSpawnContinuedBranch(t *testing.T) {
 // seedEarlier stores task alpha-3 in state with one run on hint, before the loop starts.
 func (h *harness) seedEarlier(state model.TaskState, hint string) string {
 	h.t.Helper()
-	h.addTask(model.Task{ID: "alpha-3", Title: "earlier", Prompt: hint, OwnerTask: true})
+	h.addTask(model.Task{ID: earlierTask, Title: "earlier", Prompt: hint, OwnerTask: true})
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
 		return tx.CreateRun(ctx, model.Run{ID: RunID("alpha-3", 1), TaskID: "alpha-3", Number: 1, Hint: hint,
 			Token: "t", Worker: model.Worker{Agent: AgentName("alpha-3", 1), Pane: "pane-alpha-3-1"}})
@@ -349,10 +358,15 @@ func (h *harness) seedEarlier(state model.TaskState, hint string) string {
 	return worktree.For(alphaProject(h.t, h.cfg), "alpha-3", false, hint).Path
 }
 
+const (
+	earlierBranch = "fix/3-earlier-work"
+	earlierTask   = "alpha-3"
+)
+
 func TestSpawnHeldBranch(t *testing.T) {
 	const hint = "fix: earlier work"
 	continued := model.Task{ID: "alpha-8", Title: "finish it", Prompt: "finish the old PR", OwnerTask: true,
-		Branch: "fix/3-earlier-work", PR: 41}
+		Branch: earlierBranch, PR: 41}
 	for _, state := range []model.TaskState{model.TaskDone, model.TaskCanceled, model.TaskFailed} {
 		t.Run("SP-19_a_worktree_left_by_a_"+string(state)+"_task_is_released_and_the_spawn_goes_on", func(t *testing.T) {
 			h := newHarness(t, testConfig())
@@ -392,7 +406,7 @@ func TestSpawnHeldBranch(t *testing.T) {
 		})
 	}
 	for _, state := range []model.TaskState{model.TaskPaused, model.TaskRunning} {
-		t.Run("SP-36_a_worktree_of_a_"+string(state)+"_task_is_never_released_and_the_task_waits_queued", func(t *testing.T) {
+		t.Run("SP-37_a_worktree_of_a_"+string(state)+"_task_is_never_released_and_the_task_waits_queued", func(t *testing.T) {
 			h := newHarness(t, testConfig())
 			h.wt.held = h.seedEarlier(state, hint)
 			h.start()
@@ -421,14 +435,103 @@ func TestSpawnHeldBranch(t *testing.T) {
 			t.Errorf("released = %v, want none", got)
 		}
 	})
-	t.Run("SP-19_a_worktree_no_task_of_fanin_owns_is_never_released", func(t *testing.T) {
+	t.Run("SP-35_a_clean_worktree_no_task_owns_is_adopted_and_the_run_starts_there", func(t *testing.T) {
 		h := newHarness(t, testConfig())
-		h.wt.held = "/srv/alpha-by-hand"
+		const byHand = "/srv/alpha-moved/alpha-8-finish-it"
+		h.wt.held = byHand
 		h.start()
 		h.addTask(continued)
-		h.until(h.taskIn("alpha-8", model.TaskFailed))
+		h.until(h.runIn(RunID("alpha-8", 1), model.RunWorking))
 		if got := h.wt.releasedTrees(); len(got) != 0 {
 			t.Errorf("released = %v, want none", got)
 		}
+		if starts := h.rt.starts(); len(starts) != 1 || starts[0].Worktree != byHand {
+			t.Errorf("starts = %+v, want one in %s", starts, byHand)
+		}
+		if got := h.openWorktrees("alpha-8"); got[len(got)-1] != byHand {
+			t.Errorf("open worktrees = %v, want the adopted %s last", got, byHand)
+		}
 	})
+	t.Run("SP-35_a_failed_prepare_of_the_adopted_worktree_fails_the_spawn", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.wt.held, h.wt.errs = "/srv/alpha-by-hand", []error{errWorktree}
+		h.start()
+		h.addTask(continued)
+		h.until(h.taskIn("alpha-8", model.TaskFailed))
+		if n := len(h.rt.starts()); n != 0 {
+			t.Errorf("starts = %d, want none", n)
+		}
+	})
+	t.Run("SP-35_the_primary_checkout_is_never_adopted", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.wt.held = alphaProject(t, h.cfg).Path
+		h.start()
+		h.addTask(continued)
+		h.until(h.taskIn("alpha-8", model.TaskFailed))
+		if got := h.events("alpha-8", model.EventTaskState); !strings.Contains(got[len(got)-1], "primary checkout") {
+			t.Errorf("task detail = %q, want it to name the primary checkout", got[len(got)-1])
+		}
+		if n := len(h.rt.starts()); n != 0 {
+			t.Errorf("starts = %d, want none", n)
+		}
+	})
+	t.Run("SP-35_a_dirty_worktree_no_task_owns_is_never_adopted", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.wt.held, h.wt.adoptErr = "/srv/alpha-by-hand", worktree.ErrDirty
+		h.start()
+		h.addTask(continued)
+		h.until(h.taskIn("alpha-8", model.TaskFailed))
+		if got := h.events("alpha-8", model.EventTaskState); !strings.Contains(got[len(got)-1], "/srv/alpha-by-hand") {
+			t.Errorf("task detail = %q, want it to name the worktree", got[len(got)-1])
+		}
+		if n := len(h.rt.starts()); n != 0 {
+			t.Errorf("starts = %d, want none", n)
+		}
+	})
+	t.Run("SP-35_a_worktree_a_live_run_of_the_task_owns_is_never_adopted", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.seedEarlier(model.TaskRunning, hint)
+		h.start()
+		spec := runtime.RunSpec{TaskID: earlierTask, RunID: RunID("alpha-3", 2), Branch: earlierBranch,
+			Worktree: "/srv/alpha-3-new"}
+		held := &worktree.HeldError{Branch: spec.Branch, Holder: "/srv/alpha-moved/alpha-3"}
+		var err error
+		h.onLoop(func(ctx context.Context) { err = h.s.adoptHeld(ctx, h.alpha(), &spec, held) })
+		if !errors.Is(err, worktree.ErrInUse) {
+			t.Errorf("adoptHeld = %v, want ErrInUse", err)
+		}
+		if spec.Worktree != "/srv/alpha-3-new" {
+			t.Errorf("worktree = %s, want it unchanged", spec.Worktree)
+		}
+	})
+	t.Run("SP-35_an_unreadable_run_list_fails_the_adoption", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.seedEarlier(model.TaskDone, hint)
+		h.sql(`UPDATE runs SET result = '{' WHERE task_id = 'alpha-3'`)
+		h.start()
+		spec := runtime.RunSpec{TaskID: earlierTask, RunID: RunID("alpha-3", 2), Branch: earlierBranch}
+		var err error
+		h.onLoop(func(ctx context.Context) {
+			err = h.s.adoptHeld(ctx, h.alpha(), &spec, &worktree.HeldError{Branch: spec.Branch, Holder: "/srv/x"})
+		})
+		if err == nil || !strings.Contains(err.Error(), "alpha-3") {
+			t.Errorf("adoptHeld = %v, want an error naming alpha-3", err)
+		}
+	})
+}
+
+// openWorktrees lists the open worktree locators of task, oldest first.
+func (h *harness) openWorktrees(task model.TaskID) []string {
+	h.t.Helper()
+	rs, err := h.st.OpenResources(h.t.Context(), projAlpha)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	var out []string
+	for _, r := range rs {
+		if r.Kind == model.ResourceWorktree && r.TaskID == task {
+			out = append(out, r.Locator)
+		}
+	}
+	return out
 }

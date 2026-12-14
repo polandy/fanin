@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	// WipBranchPrefix leads the branch a cancelled task's unpushed work is pushed to; the task ID follows (SP-35).
+	// WipBranchPrefix leads the branch a cancelled task's unpushed work is pushed to; the task ID follows (SP-36).
 	WipBranchPrefix = "wip/"
 	// salvageMessage is the commit message of the uncommitted work of a cancelled run.
 	salvageMessage = "chore(wip): save the work of cancelled run %d"
@@ -25,7 +25,7 @@ const (
 // salvageCancelled stops the live worker of cancelled task id and pushes the work its kept worktree holds to
 // wip/<id>, or to the branch its replacement continues when that is the run's branch; a queued replacement without
 // a branch or a run then continues the pushed branch. The replacement is not dispatched until the push answered
-// (SCENARIOS SP-35).
+// (SCENARIOS SP-36).
 func (s *Scheduler) salvageCancelled(ctx context.Context, p config.Project, id model.TaskID) error {
 	task, err := s.d.Store.Task(ctx, id)
 	if err != nil {
@@ -142,11 +142,11 @@ func (s *Scheduler) continueSalvaged(ctx context.Context, repl model.TaskID, bra
 	return nil
 }
 
-// holdingStates are the states of a task whose worker works or may work again in its worktree (SP-36).
+// holdingStates are the states of a task whose worker works or may work again in its worktree (SP-37).
 var holdingStates = []model.TaskState{model.TaskRunning, model.TaskNeedsOwner, model.TaskPaused}
 
 // branchWait reports whether task t may not start yet: the work of the task it replaces is being pushed, or another
-// task of p that is running, needs the owner or is paused holds the branch t continues (SCENARIOS SP-35, SP-36).
+// task of p that is running, needs the owner or is paused holds the branch t continues (SCENARIOS SP-36, SP-37).
 func (s *Scheduler) branchWait(ctx context.Context, p config.Project, t model.Task) (bool, error) {
 	if s.salvaging[t.ID] {
 		return true, nil

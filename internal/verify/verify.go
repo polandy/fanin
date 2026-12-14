@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -194,11 +196,22 @@ func (s *Service) scope(ctx context.Context, p config.Project, task model.Task, 
 	if len(out) == 0 {
 		return pass, nil
 	}
-	follow, err := s.importFollowUps(ctx, p, tree, task.AllowedPaths, out)
+	patches, err := s.diffPatches(ctx, p, tree, slices.Concat(out, scope.RegistryFiles()))
 	if err != nil {
 		return faninmcp.VerifyResult{}, err
 	}
-	if out = slices.DeleteFunc(out, func(o string) bool { return slices.Contains(follow, o) }); len(out) == 0 {
+	follow := scope.ImportFollowUps(task.AllowedPaths, out, patches)
+	out = slices.DeleteFunc(out, func(o string) bool { return slices.Contains(follow, o) })
+	facts := scope.Facts{Allowed: task.AllowedPaths, Text: task.Prompt,
+		Read: func(rel string) ([]byte, error) { return os.ReadFile(filepath.Join(tree, rel)) }}
+	if p.Quality != nil {
+		facts.Guard = p.Quality.GuardPaths
+	}
+	out, _, err = scope.Resolve(facts, out, patches)
+	if err != nil {
+		return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q: %w", p.Name, err)
+	}
+	if len(out) == 0 {
 		return pass, nil
 	}
 	return faninmcp.VerifyResult{Outcome: faninmcp.OutcomeFail, Step: StepScope,
@@ -208,10 +221,10 @@ func (s *Service) scope(ctx context.Context, p config.Project, task model.Task, 
 			"reason needs_decision and widen_paths naming the paths; fanind then widens the scope or asks the owner."}, nil
 }
 
-// importFollowUps lists the files of out whose diff only rewrites imports of in-scope packages (SCENARIOS SC-18).
-func (s *Service) importFollowUps(ctx context.Context, p config.Project, tree string, allowed, out []string) (
-	[]string, error) {
-	argv := append([]string{gitProgram, "diff", "--no-renames", "-U0", remote + "/" + p.Base + "...HEAD", "--"}, out...)
+// diffPatches reads the branch's diff of paths against the base (SCENARIOS SC-18, SC-21..SC-23).
+func (s *Service) diffPatches(ctx context.Context, p config.Project, tree string, paths []string) (
+	[]forge.FilePatch, error) {
+	argv := append([]string{gitProgram, "diff", "--no-renames", "-U0", remote + "/" + p.Base + "...HEAD", "--"}, paths...)
 	res, err := s.d.Runner.Run(ctx, runtime.Cmd{Argv: argv, Dir: tree, Timeout: scopeDiffTimeout})
 	if err != nil {
 		return nil, fmt.Errorf("verify: project %q: read the diff of the paths outside allowed_paths: %w; "+
@@ -224,7 +237,7 @@ func (s *Service) importFollowUps(ctx context.Context, p config.Project, tree st
 	if err != nil {
 		return nil, fmt.Errorf("verify: project %q: %w", p.Name, err)
 	}
-	return scope.ImportFollowUps(allowed, out, patches), nil
+	return patches, nil
 }
 
 // step runs one step, under the host lease when it is heavy.

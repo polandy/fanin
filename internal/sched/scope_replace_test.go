@@ -74,7 +74,7 @@ func (r *mergeRig) checkReplaced(files []string) model.Task {
 		r.t.Errorf("task_cancelled = %+v, want one starting %q", got, want)
 	}
 	if len(repl.After) != 0 {
-		r.t.Errorf("replacement after = %v, want none: a1 waited on nothing (SC-21)", repl.After)
+		r.t.Errorf("replacement after = %v, want none: a1 waited on nothing (SC-26)", repl.After)
 	}
 	if d := cmp.Diff(append(slices.Clone(widenBase), files...), repl.AllowedPaths); d != "" {
 		r.t.Errorf("replacement allowed_paths (-want +got):\n%s", d)
