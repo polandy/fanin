@@ -7,8 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
+	"strings"
 
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/scope"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
@@ -68,6 +71,18 @@ func (s *Service) Ask(ctx context.Context, id model.RunID, token string, in fani
 	if in.Class != "" && !faninmcp.IsNonRoutine(in.Class) {
 		return faninmcp.AskAnswer{}, fmt.Errorf("%w: class %q; use one of %s, or leave it out and use fanin_decide",
 			model.ErrInvalidQuestion, in.Class, faninmcp.NonRoutineKeys())
+	}
+	if scoped {
+		in.WidenPaths = widenCandidates(in)
+		if outside := scope.Outside(task.AllowedPaths, in.WidenPaths); len(task.AllowedPaths) > 0 {
+			if len(outside) == 0 {
+				s.d.Log.InfoContext(ctx, "ask: scope question names only allowed paths", "task_id", string(task.ID),
+					"run_id", string(id), "project", task.Project)
+				return faninmcp.AskAnswer{Routine: true,
+					Answer: fmt.Sprintf(faninmcp.AskScopeAllowedFmt, strings.Join(in.WidenPaths, ", "))}, nil
+			}
+			in.WidenPaths = outside
+		}
 	}
 	q, err := toQuestion(task, id, in)
 	if err != nil {
@@ -136,4 +151,32 @@ func answer(q model.OwnerQuestion) faninmcp.AskAnswer {
 		}
 	}
 	return a
+}
+
+// widenCandidates is the widen_paths of in plus every path or glob its text names, without duplicates.
+func widenCandidates(in faninmcp.Ask) []string {
+	out := slices.Clone(in.WidenPaths)
+	texts := []string{in.Question}
+	for _, o := range in.Options {
+		texts = append(texts, o.Label, o.Description)
+	}
+	for _, t := range texts {
+		for _, f := range strings.Fields(t) {
+			f = strings.Trim(f, "`'\"“”‘’.,;:?!()<>")
+			if looksLikePath(f) && !slices.Contains(out, f) {
+				out = append(out, f)
+			}
+		}
+	}
+	return out
+}
+
+// looksLikePath reports whether a word is a repo-relative path or glob: a slash plus a glob star, a trailing slash
+// or a dotted last segment, so "and/or" is no path.
+func looksLikePath(w string) bool {
+	if !strings.Contains(w, "/") || strings.Contains(w, "://") || scope.Validate([]string{w}) != nil {
+		return false
+	}
+	last := w[strings.LastIndex(w, "/")+1:]
+	return last == "" || strings.ContainsAny(last, "*.")
 }

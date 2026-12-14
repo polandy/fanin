@@ -155,3 +155,11 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   the reconciliation pass adopts a late `done_pr` (the run back to `working`, the PR as its result, gated) or asks
   the owner once for any other kind; logged as `reconciled`.
 - Source: owner task fanin-924. Test: `internal/sched/scope_resume_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-21**
+- A worker's `fanin_ask` scope question offers every path or glob the worker names (its `widen_paths` and the paths
+  in the question and option text), minus those the task's `allowed_paths` already covers. A request naming an
+  allowed and a new path offers only the new one, and answering `Widen allowed_paths` adds exactly those. A request
+  naming only allowed paths opens no question: the tool answers that the paths are already allowed and the worker
+  goes on.
+- Source: owner task fanin-973. Test: `internal/ask/ask_test.go`. Mark: CHANGES (C-LOOP).
