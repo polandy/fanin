@@ -147,7 +147,7 @@ func TestSelectVF16(t *testing.T) {
 			all, Selection{Mode: Run, Features: []Feature{login}}},
 		{"FV-9 formal skill dir only is exempt", []string{".claude/skills/formal-verify-gate-loop/coverage.md"}, all,
 			Selection{Mode: Exempt}},
-		{"FV-9 both skill dirs only are exempt", []string{".claude/skills/formal-verify-a/SKILL.md", ".claude/skills/verify-app/SKILL.md"},
+		{"FV-9 both skill dirs only are exempt", []string{".claude/skills/formal-verify-a/SKILL.md", ".claude/skills/verify-app/features/b.md"},
 			all, Selection{Mode: Exempt}},
 		{"FV-9 formal skill dir plus code is not exempt", []string{".claude/skills/formal-verify-a/SKILL.md", "web/login/x.ts"},
 			all, Selection{Mode: Run, Features: []Feature{login}}},

@@ -229,7 +229,7 @@ func TestFV7MissingOrUnreadableSectionFails(t *testing.T) {
 		"null section":          "null",
 		"area missing":          `{"other":{"outcome":"pass"}}`,
 		"unknown outcome":       `{"gate-loop":{"outcome":"green"}}`,
-		"unknown field":         `{"gate-loop":{"outcome":"pass","note":"x"}}`,
+		"unknown extra field":   `{"gate-loop":{"outcome":"pass","note":"x"}}`,
 		"violation no steps":    `{"gate-loop":{"outcome":"violation","counterexample":[]}}`,
 		"pass with steps":       `{"gate-loop":{"outcome":"pass","counterexample":["x"]}}`,
 		"entry not an object":   `{"gate-loop":"pass"}`,
