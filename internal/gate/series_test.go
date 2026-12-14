@@ -78,6 +78,18 @@ func TestSeriesGuard(t *testing.T) {
 		}
 	})
 
+	t.Run("MG-30_a_reader_without_the_forwarded_interfaces_is_an_error_naming_the_remedy", func(t *testing.T) {
+		_, err := gate.Read(context.Background(), answer(pending), seriesTarget(t))
+		if !errors.Is(err, gate.ErrUnreadable) {
+			t.Fatalf("Read err = %v, want ErrUnreadable", err)
+		}
+		for _, want := range []string{"forge.BaseSync", "forge.AddedFiles", "a wrapper must forward them"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("err = %q, want it to contain %q", err, want)
+			}
+		}
+	})
+
 	t.Run("MG-30_distinct_numbers_keep_the_verdict", func(t *testing.T) {
 		f := &seriesForge{fakeForge: answer(openPR()), added: []string{migOther},
 			diff: forge.BaseDiff{Commits: 1, Added: []string{migMain}}}
