@@ -19,6 +19,8 @@ the two phone frames. A button that would leave the view shows a toast that says
 - The phone frames show four tabs. The real tab bar keeps its tabs (Now, Projects, Queue, Decisions, Hosts).
 - The mockup is dark only. The build uses the theme tokens of the app in both themes; the hex values in the file are
   not the source.
+- The mockup draws the pause the owner set as an amber "Needs you" block. Since the approval such a pause no longer
+  counts as "needs you"; the spec draws it as a neutral block with the same text and button.
 - The mockup was not checked in a browser before the approval.
 
 ## Known defect, to fix in the build

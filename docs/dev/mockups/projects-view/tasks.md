@@ -105,6 +105,8 @@ Acceptance at 390x844 and 1180x820:
 - `design-concept.md` and its reference page carry the type mapping and the two components.
 - The bottleneck text is the daemon's, uncut; a project with `kind: error` shows it.
 - The needs-you button runs its action; a project without an owner item has no block.
+- A project the owner paused shows the neutral "Paused" block with Resume and no owner colour; an automatic pause
+  shows the amber block.
 
 ### 7. Open state and the list switch (opus)
 
