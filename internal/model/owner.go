@@ -95,8 +95,12 @@ func (k QuestionKind) AnswerInResult() bool {
 	return k == QuestionTool || k == QuestionPermission || k == QuestionScope
 }
 
+// QuestionLearn tells the owner that a learn task waits in the backlog for learn.allowed_paths; the answer only
+// acknowledges it (see SCENARIOS LR-6).
+const QuestionLearn QuestionKind = "learn"
+
 // AllQuestionKinds lists every QuestionKind.
-var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck, QuestionTool, QuestionPermission, QuestionStalled, QuestionParked, QuestionMockup, QuestionGated, QuestionBlocker, QuestionScope, QuestionMilestone, QuestionBudget}
+var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck, QuestionTool, QuestionPermission, QuestionStalled, QuestionParked, QuestionMockup, QuestionGated, QuestionBlocker, QuestionScope, QuestionMilestone, QuestionLearn, QuestionBudget}
 
 // ParseQuestionKind reads a stored question kind; an unknown value is ErrUnknownValue.
 func ParseQuestionKind(s string) (QuestionKind, error) {

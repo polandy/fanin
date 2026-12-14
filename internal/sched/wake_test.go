@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/model"
 )
 
 // jumpClock moves its Manual by jump, once, right before the next wake it arms, as a test's Advance can.
@@ -63,6 +64,44 @@ func TestLoopWake(t *testing.T) {
 			}
 		}
 	})
+	t.Run("WD-8_quiet_gives_up_at_once_while_a_failed_step_holds_the_loop", func(t *testing.T) {
+		h, run := measuredHarness(t, 100, 100, 100, 100, 100)
+		h.sql(`CREATE TRIGGER fault_over_budget BEFORE INSERT ON events WHEN NEW.type = 'token_over_budget'
+			BEGIN SELECT RAISE(ABORT, 'injected fault'); END`)
+		h.spend(run.ID, model.Budget{BillableTokens: 300})
+		h.until(h.logged(stepFailed))
+		var got string
+		h.onStuck = func(msg string) { got = msg }
+		h.quiet()
+		for _, want := range []string{t.Name(), "held by a failed step", "held=map[" + projAlpha + ":"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("give-up message = %q, want it to hold %q", got, want)
+			}
+		}
+	})
+}
+
+// see SCENARIOS WD-8
+func TestLoopStateHeldPast(t *testing.T) {
+	now := epoch.Add(time.Hour)
+	for _, tc := range []struct {
+		name string
+		l    *loopState
+		want bool
+	}{
+		{"no state", nil, false},
+		{"not held", &loopState{now: now}, false},
+		{"retry later", &loopState{now: now, retry: now.Add(time.Second)}, true},
+		{"retry due", &loopState{now: now, retry: now}, false},
+		{"hold later", &loopState{now: now, held: map[string]time.Time{projAlpha: now.Add(time.Second)}}, true},
+		{"hold due", &loopState{now: now, held: map[string]time.Time{projAlpha: now}}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.l.heldPast(now); got != tc.want {
+				t.Errorf("heldPast(%v, %s) = %v, want %v", tc.l, now, got, tc.want)
+			}
+		})
+	}
 }
 
 // see SCENARIOS WD-8

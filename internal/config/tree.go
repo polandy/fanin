@@ -356,6 +356,9 @@ func (t tree) build() (Config, error) {
 		if err := decodeStrict(d.path, merged, &p); err != nil {
 			return Config{}, err
 		}
+		if err := p.Learn.validate(d.path, p.Quality); err != nil {
+			return Config{}, err
+		}
 		p.Name = projectName(d.path)
 		p.applyRoles()
 		cfg.Projects = append(cfg.Projects, p)

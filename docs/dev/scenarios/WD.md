@@ -64,7 +64,10 @@ These scenarios cover how a hung loop is detected and killed.
   that starts a base read; a gate timer while a read or the task's own merge is in flight. The loop arms its wake
   at the absolute due time, so a pass, retry or hold falls due even when the clock moves while the loop arms it.
   The harness's `until` fails with the test's name and the loop's state at its latest wait after a bounded number
-  of steps, or at once when the loop parks on a wake armed after work that was already due.
+  of steps, or at once when the loop parks on a wake armed after work that was already due. Its `quiet` fails the
+  same way at once while a failed step holds the loop or a project past the test clock's now: no step reads the
+  marker until the test moves the clock. A ledger the test books into a running loop is written on the loop, so no
+  step dispatches a half-booked task.
 - Source: —; the wake: the WD-25 hang on PR #368. Test: `internal/sched/progress_test.go`,
   `internal/sched/invariant_test.go`, `internal/sched/wake_test.go`, `internal/clock/clock_test.go`. Mark: NEW.
 

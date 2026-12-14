@@ -100,6 +100,7 @@ fanin stats rebuild            # re-derive the metrics facts from the event log 
 fanin stats report             # weekly report from the stats API: metrics against targets and the previous window, and the runs that lost the prompt cache while waiting; --range, --project
 fanin stats after-windows      # overlap windows of after-edges, from the event log; --project P, --since 14d
 fanin stats breakdown          # owner interventions per project; --by kind, --range 24h, --project P, --metric M
+fanin stats learn              # learn tasks: cause, state, PR, the cause's reds before and after the merge; --project P
 fanin pause alpha              # stop alpha before its next worker; stays stopped until resume
 fanin pause alpha --for 2h     # same, and resume by itself after 2 hours
 fanin resume alpha             # let alpha start workers again
@@ -1086,6 +1087,21 @@ with no green verdict, is listed without a window and left out of the sums; a mu
 parent. Events older than 30 days before `--since` are not read, and pruned events leave their edges out. An event
 row fanind cannot read fails the report; it never counts as zero.
 Details: `docs/dev/spec/stats.md`.
+
+### Learning from recurring reds
+
+A project with `learn.allowed_paths` learns from its own red gate verdicts. When one cause (`lint`, `test`, `coverage`,
+`review`, ...; never `infra` or `other`) is red `learn.threshold` times (default 5) within `lessons.window`, fanind
+queues one task `learn: prevent recurring <cause> reds` with label `learn`. Its text carries the cause, the count and the
+newest verdict texts as fenced data, and asks for the smallest durable prevention: a check before prose, never a
+loosened guard, workflow, coverage ratchet or branch protection. Such a finding comes back to you as a `blocked` report;
+everything else merges through the normal gate and review without you. The learn PR's body must end with a
+`## Learned` section (cause, evidence, what now prevents it, `Expected effect: <cause> count drops below <n> per
+window`) and the trailer `Learned-Cause: <cause>`; the gate holds the PR red until it has them, so the merge commit
+names the cause. `fanin stats learn` (or `GET /api/v1/stats/learn`, the Stats view's Learning card) lists each learn
+task with the count that queued it and the reds of its cause since the merge. With `learn.enabled: true` and no
+`allowed_paths` the task waits in the backlog and one question names the missing key; set it and the next red of the
+cause queues the task. Details: `docs/dev/spec/learn.md`.
 
 ## Worktrees and logs
 

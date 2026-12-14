@@ -91,7 +91,7 @@ func TestEventAttrs(t *testing.T) {
 func TestQuestionClass(t *testing.T) {
 	for _, k := range AllQuestionKinds {
 		want := QuestionReal
-		if k == QuestionStalled || k == QuestionParked || k == QuestionBudget {
+		if k == QuestionStalled || k == QuestionParked || k == QuestionLearn || k == QuestionBudget {
 			want = QuestionArtefact
 		}
 		t.Run("EA-5_"+string(k), func(t *testing.T) {

@@ -118,7 +118,7 @@ const (
 
 // AllGateReasons lists every GateReason.
 var AllGateReasons = []GateReason{ReasonCIRed, ReasonReviewNotReady, ReasonBehind, ReasonConflict,
-	ReasonChecksPending, ReasonClosed, ReasonGuardedPath, ReasonVerifyFailed}
+	ReasonChecksPending, ReasonClosed, ReasonGuardedPath, ReasonVerifyFailed, ReasonLearned}
 
 // ReviewFailed is the verdict of a review_result whose review run failed or timed out.
 const ReviewFailed ReviewVerdict = "failed"
@@ -228,7 +228,7 @@ const (
 
 // Class is the class of a question of kind k: the stalled and parked kinds only ask for an acknowledgement.
 func (k QuestionKind) Class() QuestionClass {
-	if k == QuestionStalled || k == QuestionParked || k == QuestionBudget {
+	if k == QuestionStalled || k == QuestionParked || k == QuestionLearn || k == QuestionBudget {
 		return QuestionArtefact
 	}
 	return QuestionReal

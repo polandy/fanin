@@ -85,6 +85,8 @@
     "/settings/host": "projects/beta.yaml:2",
     "/settings/intake/min_text_chars": "default",
     "/settings/intake/strict": "default",
+    "/settings/learn/evidence": "default",
+    "/settings/learn/threshold": "default",
     "/settings/lessons/max": "default",
     "/settings/lessons/memory_chars": "default",
     "/settings/lessons/window": "default",
@@ -175,6 +177,10 @@
     "intake": {
       "min_text_chars": 600,
       "strict": false
+    },
+    "learn": {
+      "evidence": 5,
+      "threshold": 5
     },
     "lessons": {
       "max": 5,

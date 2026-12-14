@@ -285,6 +285,7 @@ type Project struct {
 	ModelRules ModelRules `yaml:"model_rules,omitempty"`
 	// Lessons is the checklist of recent red causes in the worker prompt and the fix nudge (RC-2).
 	Lessons Lessons `yaml:"lessons"`
+	Learn   Learn   `yaml:"learn"` // Learn queues a learn task for a red cause that recurs (LR-1).
 	// Instructions and InstructionsFile are the standing rules of every worker prompt; at most one is set (WI-1).
 	Instructions     string `yaml:"instructions,omitempty"`
 	InstructionsFile string `yaml:"instructions_file,omitempty"`
@@ -309,14 +310,6 @@ type Project struct {
 	Milestones *Milestones `yaml:"milestones,omitempty"`
 	// Color overrides the colour derived from the name; empty means derived (SCENARIOS UI-4, UI-5).
 	Color string `yaml:"color,omitempty"`
-}
-
-// Milestones is a project's milestones block.
-type Milestones struct {
-	// Acceptance is the instructions of each milestone's acceptance task (SCENARIOS MS-5).
-	Acceptance string `yaml:"acceptance"`
-	// Release is the instructions of the release task after an approved acceptance; empty means no release (MS-8).
-	Release string `yaml:"release,omitempty"`
 }
 
 // ReviewCheckRender is the review check kind that attaches a CI artifact's screenshots (SCENARIOS OC-10).
