@@ -157,6 +157,36 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
 - Source: owner task fanin-924. Test: `internal/sched/scope_resume_test.go`. Mark: CHANGES (C-LOOP).
 
 **SC-21**
+- A test file outside `allowed_paths` is inside when the file it tests (same directory and stem: Go `x_test.go` →
+  `x.go`, JS `x.test.js` → `x.js`) is inside, new test files included. A test file with another stem, or one whose
+  sibling lies outside, stays red. A protected path (`quality.guard_paths`, a workflow directory,
+  `scope.CIGuardPaths`, `scope.ProtectedPaths`: `.github/`, `Makefile`, `secrets/`, ...) is never implied, whatever
+  rule would reach it. `fanin/scope`, `fanin_verify` and the push guard (GD-10) apply it with the same function
+  (`scope.Resolve`); the status description lists the files as `implied by the task: <files>`.
+- Source: owner task fanin-978. Test: `internal/scope/implied_test.go`, `internal/verify/verify_test.go`.
+  Mark: CHANGES (C-LOOP).
+
+**SC-22**
+- The scenario file of each scenario ID the task text cites (`LR-10` → `docs/dev/scenarios/LR.md`, when it exists and
+  holds that ID) and the spec page it links first (`../spec/learn.md`) are inside. A scenario file no cited ID
+  points to, another spec page, a protected path and a page that cannot be read (an error, never a verdict) are
+  not.
+- Source: owner task fanin-978. Test: `internal/scope/implied_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-23**
+- A fixture that lists every value of an enum is inside when the PR's diff adds a constant of that enum to the file
+  declaring it; the mapping enum → fixtures is `scope.Registries` (`EventType` → `scripts/render/stream-types.json`,
+  `internal/api/testdata/snapshot.golden.json`, the OpenAPI copies). A diff that adds nothing to the enum (a
+  comment, another type, another file) leaves the fixtures red.
+- Source: owner task fanin-978 (fanin-612). Test: `internal/scope/implied_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-24**
+- fanind records the files a posted `fanin/scope` took as implied as one decision by `fanind` on the run (question
+  `count <files> as inside the allowed_paths of <task>?`, the reason naming each file and its rule), so the reviewer
+  and the stats see them; no scope question is raised for them. A head with no implied file records nothing.
+- Source: owner task fanin-978. Test: `internal/sched/scope_widen_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-25**
 - A worker's `fanin_ask` scope question offers every path or glob the worker names (its `widen_paths` and the paths
   in the question and option text), minus those the task's `allowed_paths` already covers. A request naming an
   allowed and a new path offers only the new one, and answering `Widen allowed_paths` adds exactly those. A request

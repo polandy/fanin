@@ -333,7 +333,7 @@ func (e *env) allow(t *testing.T, paths ...string) {
 
 func TestAskScopeOffersOnlyNewPaths(t *testing.T) {
 	ctx := context.Background()
-	t.Run("SC-21_request_naming_an_allowed_and_a_new_path_offers_only_the_new_one", func(t *testing.T) {
+	t.Run("SC-25_request_naming_an_allowed_and_a_new_path_offers_only_the_new_one", func(t *testing.T) {
 		e := newEnv(t)
 		e.allow(t, allowedDigest)
 		in := scopeQuestion(allowedDigest)
@@ -358,7 +358,7 @@ func TestAskScopeOffersOnlyNewPaths(t *testing.T) {
 			t.Errorf("allowed_paths = %v, want the old glob plus exactly %s", task.AllowedPaths, newSched)
 		}
 	})
-	t.Run("SC-21_request_naming_only_allowed_paths_opens_no_question", func(t *testing.T) {
+	t.Run("SC-25_request_naming_only_allowed_paths_opens_no_question", func(t *testing.T) {
 		e := newEnv(t)
 		e.allow(t, allowedDigest)
 		a, err := e.svc.Ask(ctx, runID, testToken, scopeQuestion("internal/digest/x.go", allowedDigest))
