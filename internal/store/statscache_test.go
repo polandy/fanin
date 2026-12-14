@@ -32,9 +32,7 @@ func seedStatsCache(t *testing.T, s *Store, minutes ...int) {
 		exec(`INSERT INTO token_usage (project, task_id, run_id, shape, model, phase, label, input_tokens,
 			cache_creation_tokens, cache_read_tokens, output_tokens, missing, at, usd_eq)
 			VALUES ('p', ?, 'r1', 'pr', ?, 'implementation', ?, 100, 0, 0, 10, 0, ?, NULL)`, id, usageModelB, id, at)
-		exec(`INSERT INTO ci_runs (project, task_id, pr, head, check_name, conclusion, reason, branch, started_at,
-			finished_at, duration_ns) VALUES ('p', ?, 1, ?, 'ci', 'failure', '', ?, 0, ?, 0)`,
-			id, id, string(model.CIBranchPR), at)
+		seedCIRun(t, s, id, id, model.CIConclusionFailure, model.CIBranchPR, fromDB(at))
 		awEvent(t, s, model.EventOwnerIntervened, id, m, "", "", `{"kind":"`+model.InterventionHoldAdd+`"}`)
 		awEvent(t, s, model.EventQuestionAsked, id, m, "", "", `{"arbiter":"true"}`)
 		awEvent(t, s, model.EventQuestionAnswered, id, m, "", "", `{"arbiter_agreed":"true"}`)
