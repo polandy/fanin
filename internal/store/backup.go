@@ -192,7 +192,7 @@ func diskFree(dir string) (uint64, error) {
 	if err := syscall.Statfs(dir, &st); err != nil {
 		return 0, fmt.Errorf("statfs %s: %w", dir, err)
 	}
-	return st.Bavail * uint64(st.Bsize), nil //nolint:gosec // Bsize is positive
+	return st.Bavail * uint64(st.Bsize), nil
 }
 
 // ListMigrationBackups lists the pre-N-to-M.bak files next to the database at path, oldest first. Only the exact
