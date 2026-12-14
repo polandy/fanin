@@ -19,7 +19,7 @@ func seedFilterEvents(t *testing.T, s *Store) []int64 {
 		for _, ev := range []model.Event{
 			{Type: model.EventProgress, Project: project, TaskID: holderA},
 			{Type: model.EventWorkerNudged, Project: project, TaskID: holderA},
-			{Type: model.EventProgress, Project: "proj-b", TaskID: holderB},
+			{Type: model.EventProgress, Project: projectB, TaskID: holderB},
 			{Type: model.EventProgress, Project: project, TaskID: holderB},
 		} {
 			seq, err := tx.AppendEvent(ctx, ev)
@@ -44,8 +44,8 @@ func TestAC34EventsFiltered(t *testing.T) {
 		want []int64
 	}{
 		{"AC-34_type", EventsQuery{Type: model.EventWorkerNudged, Limit: 100}, []int64{seqs[1]}},
-		{"AC-34_task", EventsQuery{Task: holderB, Limit: 100}, []int64{seqs[2], seqs[3]}},
-		{"AC-34_project", EventsQuery{Project: "proj-b", Limit: 100}, []int64{seqs[2]}},
+		{"AC-34_task_and_type", EventsQuery{Task: holderB, Type: model.EventProgress, Limit: 100}, []int64{seqs[2], seqs[3]}},
+		{"AC-34_project", EventsQuery{Project: projectB, Limit: 100}, []int64{seqs[2]}},
 		{"AC-34_type_and_project", EventsQuery{Type: model.EventProgress, Project: project, Limit: 100},
 			[]int64{seqs[0], seqs[3]}},
 		{"AC-34_after_is_exclusive", EventsQuery{After: seqs[0], Type: model.EventProgress, Limit: 100},

@@ -136,9 +136,22 @@ func registerTasks(r *Registry) {
 				serveTaskHistory(s, w, r)
 				return
 			}
-			if q.Has(paramLimit) || q.Has(paramCursor) {
-				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, "limit and cursor page the history; add "+
+			if q.Has(paramCursor) {
+				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, "cursor pages the history; add "+
 					paramState+"=done, failed or canceled")
+				return
+			}
+			status, err := openStatus(q.Get(keyStatus))
+			if err == nil {
+				err = s.projectFilter(q.Get(keyProject))
+			}
+			var limit int
+			var notice string
+			if err == nil && q.Has(paramLimit) {
+				limit, notice, err = clampLimit(q.Get(paramLimit), 0, wire.ListPageMax)
+			}
+			if err != nil {
+				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
 				return
 			}
 			ts, err := s.Source().OpenTasks(r.Context())
@@ -146,11 +159,14 @@ func registerTasks(r *Registry) {
 				writeOwnerError(s, w, r, err)
 				return
 			}
-			project := r.URL.Query().Get("project")
-			out := wire.Tasks{Tasks: []wire.Task{}}
+			project := q.Get(keyProject)
+			out := wire.Tasks{Tasks: []wire.Task{}, Limit: limit, Notice: notice}
 			for _, t := range ts {
-				if project != "" && t.Project != project {
+				if (project != "" && t.Project != project) || (status != "" && t.State != status) {
 					continue
+				}
+				if limit > 0 && len(out.Tasks) == limit {
+					break
 				}
 				dto := taskDTO(t)
 				s.resolveAfter(r.Context(), t, &dto)

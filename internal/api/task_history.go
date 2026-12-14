@@ -169,6 +169,13 @@ func serveTaskEvents(s *Server, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, _, err := decodeCursor(q.Get(paramCursor), cursorEvents)
+	if err == nil && q.Has(keyAfter) {
+		if q.Has(paramCursor) {
+			err = fmt.Errorf("parameters %s and %s are both set; pass one", keyAfter, paramCursor)
+		} else {
+			c.Seq, err = afterSeq(q.Get(keyAfter))
+		}
+	}
 	if err != nil {
 		WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
 		return

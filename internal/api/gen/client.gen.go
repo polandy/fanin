@@ -188,6 +188,39 @@ func (e PostRunsIdReportJSONBodyReason) Valid() bool {
 	}
 }
 
+// Defines values for GetTasksParamsStatus.
+const (
+	Backlog    GetTasksParamsStatus = "backlog"
+	Gating     GetTasksParamsStatus = "gating"
+	NeedsOwner GetTasksParamsStatus = "needs_owner"
+	Paused     GetTasksParamsStatus = "paused"
+	PostMerge  GetTasksParamsStatus = "post_merge"
+	Queued     GetTasksParamsStatus = "queued"
+	Running    GetTasksParamsStatus = "running"
+)
+
+// Valid indicates whether the value is a known member of the GetTasksParamsStatus enum.
+func (e GetTasksParamsStatus) Valid() bool {
+	switch e {
+	case Backlog:
+		return true
+	case Gating:
+		return true
+	case NeedsOwner:
+		return true
+	case Paused:
+		return true
+	case PostMerge:
+		return true
+	case Queued:
+		return true
+	case Running:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetTasksParamsState.
 const (
 	Canceled GetTasksParamsState = "canceled"
@@ -571,6 +604,20 @@ type Event struct {
 	Seq     int       `json:"seq"`
 	TaskId  string    `json:"task_id"`
 	Type    string    `json:"type"`
+}
+
+// EventLog EventLog is the answer of GET /api/v1/events/log: a page of the event log in seq order (AC-29).
+type EventLog struct {
+	Events []Event `json:"events"`
+
+	// Limit The page size served, after clamping.
+	Limit int `json:"limit"`
+
+	// NextCursor The seq to pass as after for the next page; absent on the last page.
+	NextCursor *string `json:"next_cursor,omitempty"`
+
+	// Notice Says why the page size differs from the asked one.
+	Notice *string `json:"notice,omitempty"`
 }
 
 // EventPage EventPage is the data of the page event that ends a replay page: Next is the cursor to resume from.
@@ -1223,6 +1270,11 @@ type RunProgress struct {
 
 	// VerifyStep VerifyStep is the verify step running; FailedStep the step the newest fail or timeout ended; VerifyOutcome the newest outcome. Each is empty when none.
 	VerifyStep *string `json:"verify_step,omitempty"`
+}
+
+// Runs Runs is the answer of GET /api/v1/tasks/{id}/runs: the task's runs by number, without report tokens (AC-24).
+type Runs struct {
+	Runs []Run `json:"runs"`
 }
 
 // ScopeRequest ScopeRequest is the body of POST /api/v1/tasks/{id}/scope: the globs to add to the task's allowed_paths (SCENARIOS SC-3).
@@ -2159,6 +2211,24 @@ type GetEventsParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// GetEventsLogParams defines parameters for GetEventsLog.
+type GetEventsLogParams struct {
+	// After Event sequence to read after; 0 is the start.
+	After *int `form:"after,omitempty" json:"after,omitempty"`
+
+	// Type Only events of this type.
+	Type *string `form:"type,omitempty" json:"type,omitempty"`
+
+	// Task Only events of this task.
+	Task *string `form:"task,omitempty" json:"task,omitempty"`
+
+	// Project Only events of this configured project.
+	Project *string `form:"project,omitempty" json:"project,omitempty"`
+
+	// Limit Events per page, default 100, clamped to 1000.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // GetMilestonesParams defines parameters for GetMilestones.
 type GetMilestonesParams struct {
 	// Project Only the milestones of this project.
@@ -2169,6 +2239,15 @@ type GetMilestonesParams struct {
 type GetProjectsPVerifyFeaturesNameHistoryParams struct {
 	// Limit How many runs, 1 to 200; default 20.
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetQuestionsParams defines parameters for GetQuestions.
+type GetQuestionsParams struct {
+	// Project Only the questions of this configured project.
+	Project *string `form:"project,omitempty" json:"project,omitempty"`
+
+	// Task Only the questions of this task.
+	Task *string `form:"task,omitempty" json:"task,omitempty"`
 }
 
 // PostRunsIdAskJSONBody defines body for PostRunsIdAsk for application/json ContentType.
@@ -2367,18 +2446,24 @@ type GetStatsViewParams struct {
 
 // GetTasksParams defines parameters for GetTasks.
 type GetTasksParams struct {
-	// Project Only the tasks of this project.
+	// Project Only the tasks of this configured project.
 	Project *string `form:"project,omitempty" json:"project,omitempty"`
+
+	// Status Only the open tasks in this state (not with state).
+	Status *GetTasksParamsStatus `form:"status,omitempty" json:"status,omitempty"`
 
 	// State List the history of this ended state instead of the open tasks.
 	State *GetTasksParamsState `form:"state,omitempty" json:"state,omitempty"`
 
-	// Limit Tasks per page with state; default 50, clamped to 200.
+	// Limit Tasks per page with state, default 50; without state the most open tasks to list, none cut by default; clamped to 200.
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 
 	// Cursor The opaque next_cursor of the previous page.
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
+
+// GetTasksParamsStatus defines parameters for GetTasks.
+type GetTasksParamsStatus string
 
 // GetTasksParamsState defines parameters for GetTasks.
 type GetTasksParamsState string
@@ -2677,6 +2762,13 @@ type ClientInterface interface {
 	// Corresponds with GET /api/v1/events (the `GetEvents` operationId).
 	GetEvents(ctx context.Context, params *GetEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetEventsLog A JSON page of the event log
+	//
+	// The event log in seq order, narrowed by type, task and project, at most limit events (default 100, clamped to 1000 and said in notice); next_cursor is the seq to pass as after for the next page. GET /api/v1/events stays the stream (SCENARIOS AC-29).
+	//
+	// Corresponds with GET /api/v1/events/log (the `GetEventsLog` operationId).
+	GetEventsLog(ctx context.Context, params *GetEventsLogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetHealth Daemon health
 	//
 	// Corresponds with GET /api/v1/health (the `GetHealth` operationId).
@@ -2865,8 +2957,10 @@ type ClientInterface interface {
 
 	// GetQuestions Open owner questions
 	//
+	// Narrowed by project and task when given (SCENARIOS AC-28); an unknown project is a 400.
+	//
 	// Corresponds with GET /api/v1/questions (the `GetQuestions` operationId).
-	GetQuestions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetQuestions(ctx context.Context, params *GetQuestionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetQueue Each project's queue in pick order
 	//
@@ -2881,6 +2975,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/v1/reap (the `PostReap` operationId).
 	PostReap(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRunsId One run, never with its report token
+	//
+	// The run record without tail or progress; GET /api/v1/tasks/{id} carries those (SCENARIOS AC-25).
+	//
+	// Corresponds with GET /api/v1/runs/{id} (the `GetRunsId` operationId).
+	GetRunsId(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostRunsIdAskWithBody Ask the owner a question; blocks until it is closed
 	//
@@ -3147,7 +3248,7 @@ type ClientInterface interface {
 
 	// GetTasks Open tasks, or a page of the ended ones
 	//
-	// Without state the open tasks, unpaged. With state a page of the tasks in that ended state, newest first by (finished_at, id), at most limit of them; next_cursor continues it (SCENARIOS AC-13, AC-15). A malformed state, limit or cursor, or limit or cursor without state, is a 400 naming the parameter; a limit over 200 is clamped and said in limit and notice.
+	// Without state the open tasks, narrowed by project and status and cut at limit when one is given (SCENARIOS AC-27). With state a page of the tasks in that ended state, newest first by (finished_at, id), at most limit of them; next_cursor continues it (SCENARIOS AC-13, AC-15). A malformed or unknown state, status, project, limit or cursor, or cursor without state, is a 400 naming the parameter; a limit over 200 is clamped and said in limit and notice.
 	//
 	// Corresponds with GET /api/v1/tasks (the `GetTasks` operationId).
 	GetTasks(ctx context.Context, params *GetTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3237,7 +3338,7 @@ type ClientInterface interface {
 
 	// GetTasksIdEvents Server-sent event stream of one task, or a JSON page of its events
 	//
-	// The event stream of GET /api/v1/events limited to this task; `after`, Last-Event-ID and `limit` work the same. With `Accept: application/json` (and not text/event-stream) it answers a JSON page of the task's events instead, oldest first by seq: `limit` defaults to 50 and is clamped to 200, `cursor` is the opaque next_cursor of the previous page, `after` is ignored; it takes no stream slot (SCENARIOS AC-14 to AC-16).
+	// The event stream of GET /api/v1/events limited to this task; `after`, Last-Event-ID and `limit` work the same. With `Accept: application/json` (and not text/event-stream) it answers a JSON page of the task's events instead, oldest first by seq: `limit` defaults to 50 and is clamped to 200, `cursor` is the opaque next_cursor of the previous page, `after` is the event sequence to read after instead of a cursor (both is a 400); it takes no stream slot (SCENARIOS AC-14 to AC-16, AC-26).
 	//
 	// Corresponds with GET /api/v1/tasks/{id}/events (the `GetTasksIdEvents` operationId).
 	GetTasksIdEvents(ctx context.Context, id string, params *GetTasksIdEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3379,6 +3480,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/v1/tasks/{id}/resume (the `PostTasksIdResume` operationId).
 	PostTasksIdResume(ctx context.Context, id string, body PostTasksIdResumeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetTasksIdRuns The runs of one task by number
+	//
+	// Report tokens are never part of the answer (SCENARIOS AC-24).
+	//
+	// Corresponds with GET /api/v1/tasks/{id}/runs (the `GetTasksIdRuns` operationId).
+	GetTasksIdRuns(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostTasksIdScopeWithBody Add globs to a live task's allowed_paths and post fanin/scope again on its PR head
 	//
@@ -3642,6 +3750,23 @@ func (c *Client) PostDrainCancel(ctx context.Context, reqEditors ...RequestEdito
 // Corresponds with GET /api/v1/events (the `GetEvents` operationId).
 func (c *Client) GetEvents(ctx context.Context, params *GetEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetEventsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetEventsLog A JSON page of the event log
+//
+// The event log in seq order, narrowed by type, task and project, at most limit events (default 100, clamped to 1000 and said in notice); next_cursor is the seq to pass as after for the next page. GET /api/v1/events stays the stream (SCENARIOS AC-29).
+//
+// Corresponds with GET /api/v1/events/log (the `GetEventsLog` operationId).
+func (c *Client) GetEventsLog(ctx context.Context, params *GetEventsLogParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetEventsLogRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -4120,9 +4245,11 @@ func (c *Client) PostProjectsPVerifyInit(ctx context.Context, p string, body Pos
 
 // GetQuestions Open owner questions
 //
+// Narrowed by project and task when given (SCENARIOS AC-28); an unknown project is a 400.
+//
 // Corresponds with GET /api/v1/questions (the `GetQuestions` operationId).
-func (c *Client) GetQuestions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetQuestionsRequest(c.Server)
+func (c *Client) GetQuestions(ctx context.Context, params *GetQuestionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetQuestionsRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -4157,6 +4284,23 @@ func (c *Client) GetQueue(ctx context.Context, reqEditors ...RequestEditorFn) (*
 // Corresponds with POST /api/v1/reap (the `PostReap` operationId).
 func (c *Client) PostReap(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostReapRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRunsId One run, never with its report token
+//
+// The run record without tail or progress; GET /api/v1/tasks/{id} carries those (SCENARIOS AC-25).
+//
+// Corresponds with GET /api/v1/runs/{id} (the `GetRunsId` operationId).
+func (c *Client) GetRunsId(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRunsIdRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -4762,7 +4906,7 @@ func (c *Client) GetStatsView(ctx context.Context, params *GetStatsViewParams, r
 
 // GetTasks Open tasks, or a page of the ended ones
 //
-// Without state the open tasks, unpaged. With state a page of the tasks in that ended state, newest first by (finished_at, id), at most limit of them; next_cursor continues it (SCENARIOS AC-13, AC-15). A malformed state, limit or cursor, or limit or cursor without state, is a 400 naming the parameter; a limit over 200 is clamped and said in limit and notice.
+// Without state the open tasks, narrowed by project and status and cut at limit when one is given (SCENARIOS AC-27). With state a page of the tasks in that ended state, newest first by (finished_at, id), at most limit of them; next_cursor continues it (SCENARIOS AC-13, AC-15). A malformed or unknown state, status, project, limit or cursor, or cursor without state, is a 400 naming the parameter; a limit over 200 is clamped and said in limit and notice.
 //
 // Corresponds with GET /api/v1/tasks (the `GetTasks` operationId).
 func (c *Client) GetTasks(ctx context.Context, params *GetTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -4972,7 +5116,7 @@ func (c *Client) PostTasksIdDrop(ctx context.Context, id string, body PostTasksI
 
 // GetTasksIdEvents Server-sent event stream of one task, or a JSON page of its events
 //
-// The event stream of GET /api/v1/events limited to this task; `after`, Last-Event-ID and `limit` work the same. With `Accept: application/json` (and not text/event-stream) it answers a JSON page of the task's events instead, oldest first by seq: `limit` defaults to 50 and is clamped to 200, `cursor` is the opaque next_cursor of the previous page, `after` is ignored; it takes no stream slot (SCENARIOS AC-14 to AC-16).
+// The event stream of GET /api/v1/events limited to this task; `after`, Last-Event-ID and `limit` work the same. With `Accept: application/json` (and not text/event-stream) it answers a JSON page of the task's events instead, oldest first by seq: `limit` defaults to 50 and is clamped to 200, `cursor` is the opaque next_cursor of the previous page, `after` is the event sequence to read after instead of a cursor (both is a 400); it takes no stream slot (SCENARIOS AC-14 to AC-16, AC-26).
 //
 // Corresponds with GET /api/v1/tasks/{id}/events (the `GetTasksIdEvents` operationId).
 func (c *Client) GetTasksIdEvents(ctx context.Context, id string, params *GetTasksIdEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -5315,6 +5459,23 @@ func (c *Client) PostTasksIdResumeWithBody(ctx context.Context, id string, conte
 // Corresponds with POST /api/v1/tasks/{id}/resume (the `PostTasksIdResume` operationId).
 func (c *Client) PostTasksIdResume(ctx context.Context, id string, body PostTasksIdResumeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostTasksIdResumeRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetTasksIdRuns The runs of one task by number
+//
+// Report tokens are never part of the answer (SCENARIOS AC-24).
+//
+// Corresponds with GET /api/v1/tasks/{id}/runs (the `GetTasksIdRuns` operationId).
+func (c *Client) GetTasksIdRuns(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTasksIdRunsRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -5817,6 +5978,108 @@ func NewGetEventsRequest(server string, params *GetEventsParams) (*http.Request,
 		if params.Task != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "task", *params.Task, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetEventsLogRequest constructs an http.Request for the GetEventsLog method
+func NewGetEventsLogRequest(server string, params *GetEventsLogParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/events/log"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Type != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "type", *params.Type, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Task != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "task", *params.Task, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Project != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -6656,7 +6919,7 @@ func NewPostProjectsPVerifyInitRequestWithBody(server string, p string, contentT
 }
 
 // NewGetQuestionsRequest constructs an http.Request for the GetQuestions method
-func NewGetQuestionsRequest(server string) (*http.Request, error) {
+func NewGetQuestionsRequest(server string, params *GetQuestionsParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -6672,6 +6935,45 @@ func NewGetQuestionsRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Project != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Task != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "task", *params.Task, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -6729,6 +7031,40 @@ func NewPostReapRequest(server string) (*http.Request, error) {
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetRunsIdRequest constructs an http.Request for the GetRunsId method
+func NewGetRunsIdRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/runs/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -8130,6 +8466,18 @@ func NewGetTasksRequest(server string, params *GetTasksParams) (*http.Request, e
 
 		}
 
+		if params.Status != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "status", *params.Status, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.State != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
@@ -9108,6 +9456,40 @@ func NewPostTasksIdResumeRequestWithBody(server string, id string, contentType s
 	return req, nil
 }
 
+// NewGetTasksIdRunsRequest constructs an http.Request for the GetTasksIdRuns method
+func NewGetTasksIdRunsRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/tasks/" + pathParam0 + "/runs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewPostTasksIdScopeRequest calls the generic PostTasksIdScope builder with application/json body
 func NewPostTasksIdScopeRequest(server string, id string, body PostTasksIdScopeJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -9541,6 +9923,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/v1/events (the `GetEvents` operationId).
 	GetEventsWithResponse(ctx context.Context, params *GetEventsParams, reqEditors ...RequestEditorFn) (*GetEventsResponse, error)
 
+	// GetEventsLogWithResponse A JSON page of the event log
+	//
+	// The event log in seq order, narrowed by type, task and project, at most limit events (default 100, clamped to 1000 and said in notice); next_cursor is the seq to pass as after for the next page. GET /api/v1/events stays the stream (SCENARIOS AC-29).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/events/log (the `GetEventsLog` operationId).
+	GetEventsLogWithResponse(ctx context.Context, params *GetEventsLogParams, reqEditors ...RequestEditorFn) (*GetEventsLogResponse, error)
+
 	// GetHealthWithResponse Daemon health
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -9749,10 +10140,12 @@ type ClientWithResponsesInterface interface {
 
 	// GetQuestionsWithResponse Open owner questions
 	//
+	// Narrowed by project and task when given (SCENARIOS AC-28); an unknown project is a 400.
+	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /api/v1/questions (the `GetQuestions` operationId).
-	GetQuestionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetQuestionsResponse, error)
+	GetQuestionsWithResponse(ctx context.Context, params *GetQuestionsParams, reqEditors ...RequestEditorFn) (*GetQuestionsResponse, error)
 
 	// GetQueueWithResponse Each project's queue in pick order
 	//
@@ -9771,6 +10164,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/reap (the `PostReap` operationId).
 	PostReapWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*PostReapResponse, error)
+
+	// GetRunsIdWithResponse One run, never with its report token
+	//
+	// The run record without tail or progress; GET /api/v1/tasks/{id} carries those (SCENARIOS AC-25).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/runs/{id} (the `GetRunsId` operationId).
+	GetRunsIdWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetRunsIdResponse, error)
 
 	// PostRunsIdAskWithBodyWithResponse Ask the owner a question; blocks until it is closed
 	//
@@ -10067,7 +10469,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetTasksWithResponse Open tasks, or a page of the ended ones
 	//
-	// Without state the open tasks, unpaged. With state a page of the tasks in that ended state, newest first by (finished_at, id), at most limit of them; next_cursor continues it (SCENARIOS AC-13, AC-15). A malformed state, limit or cursor, or limit or cursor without state, is a 400 naming the parameter; a limit over 200 is clamped and said in limit and notice.
+	// Without state the open tasks, narrowed by project and status and cut at limit when one is given (SCENARIOS AC-27). With state a page of the tasks in that ended state, newest first by (finished_at, id), at most limit of them; next_cursor continues it (SCENARIOS AC-13, AC-15). A malformed or unknown state, status, project, limit or cursor, or cursor without state, is a 400 naming the parameter; a limit over 200 is clamped and said in limit and notice.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -10161,7 +10563,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetTasksIdEventsWithResponse Server-sent event stream of one task, or a JSON page of its events
 	//
-	// The event stream of GET /api/v1/events limited to this task; `after`, Last-Event-ID and `limit` work the same. With `Accept: application/json` (and not text/event-stream) it answers a JSON page of the task's events instead, oldest first by seq: `limit` defaults to 50 and is clamped to 200, `cursor` is the opaque next_cursor of the previous page, `after` is ignored; it takes no stream slot (SCENARIOS AC-14 to AC-16).
+	// The event stream of GET /api/v1/events limited to this task; `after`, Last-Event-ID and `limit` work the same. With `Accept: application/json` (and not text/event-stream) it answers a JSON page of the task's events instead, oldest first by seq: `limit` defaults to 50 and is clamped to 200, `cursor` is the opaque next_cursor of the previous page, `after` is the event sequence to read after instead of a cursor (both is a 400); it takes no stream slot (SCENARIOS AC-14 to AC-16, AC-26).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -10317,6 +10719,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/tasks/{id}/resume (the `PostTasksIdResume` operationId).
 	PostTasksIdResumeWithResponse(ctx context.Context, id string, body PostTasksIdResumeJSONRequestBody, reqEditors ...RequestEditorFn) (*PostTasksIdResumeResponse, error)
+
+	// GetTasksIdRunsWithResponse The runs of one task by number
+	//
+	// Report tokens are never part of the answer (SCENARIOS AC-24).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/tasks/{id}/runs (the `GetTasksIdRuns` operationId).
+	GetTasksIdRunsWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetTasksIdRunsResponse, error)
 
 	// PostTasksIdScopeWithBodyWithResponse Add globs to a live task's allowed_paths and post fanin/scope again on its PR head
 	//
@@ -10888,6 +11299,61 @@ func (r GetEventsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetEventsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetEventsLogResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *EventLog
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetEventsLogResponse) GetJSON200() *EventLog {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetEventsLogResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetEventsLogResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetEventsLogResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetEventsLogResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetEventsLogResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetEventsLogResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -12028,6 +12494,8 @@ type GetQuestionsResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *Questions
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
 	// JSON500 the response for an HTTP 500 `application/json` response
 	JSON500 *Error500
 }
@@ -12035,6 +12503,11 @@ type GetQuestionsResponse struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r GetQuestionsResponse) GetJSON200() *Questions {
 	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetQuestionsResponse) GetJSON400() *Error400 {
+	return r.JSON400
 }
 
 // GetJSON500 returns the response for an HTTP 500 `application/json` response
@@ -12161,6 +12634,68 @@ func (r PostReapResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PostReapResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetRunsIdResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Run
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRunsIdResponse) GetJSON200() *Run {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetRunsIdResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetRunsIdResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetRunsIdResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRunsIdResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRunsIdResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRunsIdResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRunsIdResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -15136,6 +15671,68 @@ func (r PostTasksIdResumeResponse) ContentType() string {
 	return ""
 }
 
+type GetTasksIdRunsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Runs
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetTasksIdRunsResponse) GetJSON200() *Runs {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetTasksIdRunsResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetTasksIdRunsResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetTasksIdRunsResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetTasksIdRunsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetTasksIdRunsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetTasksIdRunsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetTasksIdRunsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type PostTasksIdScopeResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -15742,6 +16339,21 @@ func (c *ClientWithResponses) GetEventsWithResponse(ctx context.Context, params 
 	return ParseGetEventsResponse(rsp)
 }
 
+// GetEventsLogWithResponse A JSON page of the event log
+//
+// The event log in seq order, narrowed by type, task and project, at most limit events (default 100, clamped to 1000 and said in notice); next_cursor is the seq to pass as after for the next page. GET /api/v1/events stays the stream (SCENARIOS AC-29).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/events/log (the `GetEventsLog` operationId).
+func (c *ClientWithResponses) GetEventsLogWithResponse(ctx context.Context, params *GetEventsLogParams, reqEditors ...RequestEditorFn) (*GetEventsLogResponse, error) {
+	rsp, err := c.GetEventsLog(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetEventsLogResponse(rsp)
+}
+
 // GetHealthWithResponse Daemon health
 //
 // Returns a wrapper object for the known response body format(s).
@@ -16118,11 +16730,13 @@ func (c *ClientWithResponses) PostProjectsPVerifyInitWithResponse(ctx context.Co
 
 // GetQuestionsWithResponse Open owner questions
 //
+// Narrowed by project and task when given (SCENARIOS AC-28); an unknown project is a 400.
+//
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /api/v1/questions (the `GetQuestions` operationId).
-func (c *ClientWithResponses) GetQuestionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetQuestionsResponse, error) {
-	rsp, err := c.GetQuestions(ctx, reqEditors...)
+func (c *ClientWithResponses) GetQuestionsWithResponse(ctx context.Context, params *GetQuestionsParams, reqEditors ...RequestEditorFn) (*GetQuestionsResponse, error) {
+	rsp, err := c.GetQuestions(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -16157,6 +16771,21 @@ func (c *ClientWithResponses) PostReapWithResponse(ctx context.Context, reqEdito
 		return nil, err
 	}
 	return ParsePostReapResponse(rsp)
+}
+
+// GetRunsIdWithResponse One run, never with its report token
+//
+// The run record without tail or progress; GET /api/v1/tasks/{id} carries those (SCENARIOS AC-25).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/runs/{id} (the `GetRunsId` operationId).
+func (c *ClientWithResponses) GetRunsIdWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetRunsIdResponse, error) {
+	rsp, err := c.GetRunsId(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRunsIdResponse(rsp)
 }
 
 // PostRunsIdAskWithBodyWithResponse Ask the owner a question; blocks until it is closed
@@ -16652,7 +17281,7 @@ func (c *ClientWithResponses) GetStatsViewWithResponse(ctx context.Context, para
 
 // GetTasksWithResponse Open tasks, or a page of the ended ones
 //
-// Without state the open tasks, unpaged. With state a page of the tasks in that ended state, newest first by (finished_at, id), at most limit of them; next_cursor continues it (SCENARIOS AC-13, AC-15). A malformed state, limit or cursor, or limit or cursor without state, is a 400 naming the parameter; a limit over 200 is clamped and said in limit and notice.
+// Without state the open tasks, narrowed by project and status and cut at limit when one is given (SCENARIOS AC-27). With state a page of the tasks in that ended state, newest first by (finished_at, id), at most limit of them; next_cursor continues it (SCENARIOS AC-13, AC-15). A malformed or unknown state, status, project, limit or cursor, or cursor without state, is a 400 naming the parameter; a limit over 200 is clamped and said in limit and notice.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -16818,7 +17447,7 @@ func (c *ClientWithResponses) PostTasksIdDropWithResponse(ctx context.Context, i
 
 // GetTasksIdEventsWithResponse Server-sent event stream of one task, or a JSON page of its events
 //
-// The event stream of GET /api/v1/events limited to this task; `after`, Last-Event-ID and `limit` work the same. With `Accept: application/json` (and not text/event-stream) it answers a JSON page of the task's events instead, oldest first by seq: `limit` defaults to 50 and is clamped to 200, `cursor` is the opaque next_cursor of the previous page, `after` is ignored; it takes no stream slot (SCENARIOS AC-14 to AC-16).
+// The event stream of GET /api/v1/events limited to this task; `after`, Last-Event-ID and `limit` work the same. With `Accept: application/json` (and not text/event-stream) it answers a JSON page of the task's events instead, oldest first by seq: `limit` defaults to 50 and is clamped to 200, `cursor` is the opaque next_cursor of the previous page, `after` is the event sequence to read after instead of a cursor (both is a 400); it takes no stream slot (SCENARIOS AC-14 to AC-16, AC-26).
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -17099,6 +17728,21 @@ func (c *ClientWithResponses) PostTasksIdResumeWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParsePostTasksIdResumeResponse(rsp)
+}
+
+// GetTasksIdRunsWithResponse The runs of one task by number
+//
+// Report tokens are never part of the answer (SCENARIOS AC-24).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/tasks/{id}/runs (the `GetTasksIdRuns` operationId).
+func (c *ClientWithResponses) GetTasksIdRunsWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetTasksIdRunsResponse, error) {
+	rsp, err := c.GetTasksIdRuns(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetTasksIdRunsResponse(rsp)
 }
 
 // PostTasksIdScopeWithBodyWithResponse Add globs to a live task's allowed_paths and post fanin/scope again on its PR head
@@ -17576,6 +18220,46 @@ func ParseGetEventsResponse(rsp *http.Response) (*GetEventsResponse, error) {
 	}
 
 	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetEventsLogResponse parses an HTTP response from a GetEventsLogWithResponse call
+func ParseGetEventsLogResponse(rsp *http.Response) (*GetEventsLogResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetEventsLogResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EventLog
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest Error400
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -18463,6 +19147,13 @@ func ParseGetQuestionsResponse(rsp *http.Response) (*GetQuestionsResponse, error
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Error500
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -18528,6 +19219,53 @@ func ParsePostReapResponse(rsp *http.Response) (*PostReapResponse, error) {
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRunsIdResponse parses an HTTP response from a GetRunsIdWithResponse call
+func ParseGetRunsIdResponse(rsp *http.Response) (*GetRunsIdResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRunsIdResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Run
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Error500
@@ -20828,6 +21566,53 @@ func ParsePostTasksIdResumeResponse(rsp *http.Response) (*PostTasksIdResumeRespo
 			return nil, err
 		}
 		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetTasksIdRunsResponse parses an HTTP response from a GetTasksIdRunsWithResponse call
+func ParseGetTasksIdRunsResponse(rsp *http.Response) (*GetTasksIdRunsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetTasksIdRunsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Runs
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
 
 	}
 

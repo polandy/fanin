@@ -21,13 +21,30 @@ import (
 // runSecret is a seeded report token (fillTaskRead); no new endpoint may print it.
 const runSecret = "run-secret"
 
+// The query strings, paths and failure names the targeted read tests repeat.
+const (
+	qLimitZero         = "limit=0"
+	qLimitX            = "limit=x"
+	qProjectNope       = "project=nope"
+	nope               = "nope"
+	pathT1Runs         = "/api/v1/tasks/t1/runs"
+	pathT1EventsAfter  = "/api/v1/tasks/t1/events?after=0"
+	pathTasksRunning   = "/api/v1/tasks?status=running"
+	pathRun1           = "/api/v1/runs/r1"
+	pathQuestionsAlpha = "/api/v1/questions?project=alpha"
+	failTask           = "task"
+	failRuns           = "runs"
+	failQuestions      = "questions"
+	failTaskEvents     = "task_events"
+)
+
 // fillTargeted is fillTaskRead plus a queued gamma task t2 with an open question q3.
 func fillTargeted(t *testing.T) *env {
 	t.Helper()
 	e := newEnv(t)
 	fillTaskRead(t, e, "tail")
 	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-		if err := tx.CreateTask(ctx, model.Task{ID: "t2", Project: projGamma, Title: "other", Shape: model.ShapePR}); err != nil {
+		if err := tx.CreateTask(ctx, model.Task{ID: "t2", Project: projGamma, Title: "second", Shape: model.ShapePR}); err != nil {
 			return err
 		}
 		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{ID: "q3", TaskID: "t2", Question: "gamma: which?",
@@ -78,7 +95,7 @@ func wantBad(t *testing.T, r reply, parts ...string) {
 func TestAC24TaskRuns(t *testing.T) {
 	e := fillTargeted(t)
 	var got wire.Runs
-	if r := e.get(t, "/api/v1/tasks/t1/runs", &got, nil); r.StatusCode != http.StatusOK {
+	if r := e.get(t, pathT1Runs, &got, nil); r.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d: %s", r.StatusCode, r.Body)
 	}
 	if d := cmp.Diff([]string{"r1", "r2"}, ids(got.Runs, func(r wire.Run) string { return r.ID })); d != "" {
@@ -97,7 +114,7 @@ func TestAC24TaskRuns(t *testing.T) {
 func TestAC25RunRead(t *testing.T) {
 	e := fillTargeted(t)
 	var got wire.Run
-	r := e.get(t, "/api/v1/runs/r1", &got, nil)
+	r := e.get(t, pathRun1, &got, nil)
 	if r.StatusCode != http.StatusOK || got.ID != "r1" || got.TaskID != "t1" || got.Number != 1 {
 		t.Fatalf("run = %d %+v, want r1 of t1", r.StatusCode, got)
 	}
@@ -141,11 +158,11 @@ func TestAC26TaskEventsAfter(t *testing.T) {
 		})
 	}
 	for _, tc := range []struct{ name, query, key string }{
-		{"AC-26_after_not_a_number", "after=x", "after"},
-		{"AC-26_after_negative", "after=-1", "after"},
-		{"AC-26_limit_zero", "limit=0", "limit"},
-		{"AC-26_limit_not_a_number", "limit=x", "limit"},
-		{"AC-26_after_and_cursor", "after=1&cursor=" + eventsCursor(1), "after"},
+		{"AC-26_after_not_a_number", "after=x", keyAfter},
+		{"AC-26_after_negative", "after=-1", keyAfter},
+		{"AC-26_limit_zero", qLimitZero, paramLimit},
+		{"AC-26_limit_not_a_number", qLimitX, paramLimit},
+		{"AC-26_after_and_cursor", "after=1&cursor=" + eventsCursor(1), keyAfter},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			wantBad(t, e.get(t, "/api/v1/tasks/t1/events?"+tc.query, nil, jsonAccept), tc.key)
@@ -195,10 +212,10 @@ func TestAC27TaskListFilters(t *testing.T) {
 	}{
 		{"AC-27_unknown_status", "status=bogus", []string{"status", "bogus", "queued", "running"}},
 		{"AC-27_ended_status", "status=done", []string{"status", "done", "state=done"}},
-		{"AC-27_unknown_project", "project=nope", []string{"project", "nope", "alpha", "gamma"}},
-		{"AC-27_limit_zero", "limit=0", []string{"limit", "0"}},
-		{"AC-27_limit_negative", "limit=-3", []string{"limit", "-3"}},
-		{"AC-27_limit_not_a_number", "limit=x", []string{"limit", "x"}},
+		{"AC-27_unknown_project", qProjectNope, []string{keyProject, nope, projAlpha, projGamma}},
+		{"AC-27_limit_zero", qLimitZero, []string{paramLimit, "0"}},
+		{"AC-27_limit_negative", "limit=-3", []string{paramLimit, "-3"}},
+		{"AC-27_limit_not_a_number", qLimitX, []string{paramLimit, "x"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) { wantBad(t, e.get(t, "/api/v1/tasks?"+tc.query, nil, nil), tc.parts...) })
 	}
@@ -253,8 +270,8 @@ func TestAC29EventLog(t *testing.T) {
 	})
 	t.Run("AC-29_filters", func(t *testing.T) {
 		for q, ok := range map[string]func(wire.Event) bool{
-			"task=t2":                       func(ev wire.Event) bool { return ev.TaskID == "t2" },
-			"project=gamma":                 func(ev wire.Event) bool { return ev.Project == projGamma },
+			"task=t2":           func(ev wire.Event) bool { return ev.TaskID == "t2" },
+			"project=gamma":     func(ev wire.Event) bool { return ev.Project == projGamma },
 			"type=gate_verdict": func(ev wire.Event) bool { return ev.Type == string(model.EventGateVerdict) },
 		} {
 			var p wire.EventLog
@@ -304,13 +321,13 @@ func TestAC29EventLog(t *testing.T) {
 		name, query string
 		parts       []string
 	}{
-		{"AC-29_after_not_a_number", "after=x", []string{"after", "x"}},
-		{"AC-29_after_negative", "after=-1", []string{"after", "-1"}},
-		{"AC-29_limit_zero", "limit=0", []string{"limit", "0"}},
-		{"AC-29_limit_not_a_number", "limit=x", []string{"limit", "x"}},
+		{"AC-29_after_not_a_number", "after=x", []string{keyAfter, "x"}},
+		{"AC-29_after_negative", "after=-1", []string{keyAfter, "-1"}},
+		{"AC-29_limit_zero", qLimitZero, []string{paramLimit, "0"}},
+		{"AC-29_limit_not_a_number", qLimitX, []string{paramLimit, "x"}},
 		{"AC-29_unknown_type", "type=nope", []string{"type", "nope", string(model.EventTaskState)}},
-		{"AC-29_unknown_project", "project=nope", []string{"project", "nope", "alpha", "gamma"}},
-		{"AC-29_bad_task", "task=a%20b", []string{"task"}},
+		{"AC-29_unknown_project", qProjectNope, []string{keyProject, nope, projAlpha, projGamma}},
+		{"AC-29_bad_task", "task=a%20b", []string{keyTask}},
 	} {
 		t.Run(tc.name, func(t *testing.T) { wantBad(t, e.get(t, "/api/v1/events/log?"+tc.query, nil, nil), tc.parts...) })
 	}
@@ -319,8 +336,8 @@ func TestAC29EventLog(t *testing.T) {
 // see SCENARIOS AC-30: no new endpoint answers a run report token, and each needs the owner.
 func TestAC30NewReadsHideTheTokenAndNeedTheOwner(t *testing.T) {
 	e := fillTargeted(t)
-	for _, path := range []string{"/api/v1/tasks/t1/runs", "/api/v1/runs/r1", "/api/v1/runs/r2",
-		"/api/v1/tasks/t1/events?after=0", "/api/v1/tasks?status=running", "/api/v1/questions?project=alpha",
+	for _, path := range []string{pathT1Runs, pathRun1, "/api/v1/runs/r2",
+		pathT1EventsAfter, pathTasksRunning, pathQuestionsAlpha,
 		"/api/v1/events/log"} {
 		t.Run(path, func(t *testing.T) {
 			r := e.get(t, path, nil, jsonAccept)
@@ -344,14 +361,14 @@ type failingTargeted struct {
 }
 
 func (f failingTargeted) Task(ctx context.Context, id model.TaskID) (model.Task, error) {
-	if f.failAt == "task" {
+	if f.failAt == failTask {
 		return model.Task{}, errStore
 	}
 	return f.Store.Task(ctx, id)
 }
 
 func (f failingTargeted) Runs(ctx context.Context, id model.TaskID) ([]model.Run, error) {
-	if f.failAt == "runs" {
+	if f.failAt == failRuns {
 		return nil, errStore
 	}
 	return f.Store.Runs(ctx, id)
@@ -372,14 +389,14 @@ func (f failingTargeted) OpenTasks(ctx context.Context) ([]model.Task, error) {
 }
 
 func (f failingTargeted) OpenQuestions(ctx context.Context) ([]model.OwnerQuestion, error) {
-	if f.failAt == "questions" {
+	if f.failAt == failQuestions {
 		return nil, errStore
 	}
 	return f.Store.OpenQuestions(ctx)
 }
 
 func (f failingTargeted) TaskEventsAfter(ctx context.Context, id model.TaskID, seq int64, n int) ([]model.Event, error) {
-	if f.failAt == "task_events" {
+	if f.failAt == failTaskEvents {
 		return nil, errStore
 	}
 	return f.Store.TaskEventsAfter(ctx, id, seq, n)
@@ -396,9 +413,9 @@ func (f failingTargeted) EventsFiltered(ctx context.Context, q store.EventsQuery
 func TestAC31NewReadsFailClosed(t *testing.T) {
 	e := fillTargeted(t)
 	for _, tc := range []struct{ failAt, path string }{
-		{"task", "/api/v1/tasks/t1/runs"}, {"runs", "/api/v1/tasks/t1/runs"}, {"run", "/api/v1/runs/r1"},
-		{"open", "/api/v1/tasks?status=running"}, {"questions", "/api/v1/questions?project=alpha"},
-		{"task_events", "/api/v1/tasks/t1/events?after=0"}, {"log", "/api/v1/events/log"},
+		{failTask, pathT1Runs}, {failRuns, pathT1Runs}, {"run", pathRun1},
+		{"open", pathTasksRunning}, {failQuestions, pathQuestionsAlpha},
+		{failTaskEvents, pathT1EventsAfter}, {"log", "/api/v1/events/log"},
 	} {
 		t.Run(tc.failAt+" "+tc.path, func(t *testing.T) {
 			reg := NewRegistry()
@@ -455,12 +472,12 @@ func TestAC33NewReadsMatchSchemas(t *testing.T) {
 	e := fillTargeted(t)
 	schemas := specSchemas(t)
 	for path, schema := range map[string]string{
-		"/api/v1/tasks/t1/runs":            "Runs",
-		"/api/v1/runs/r1":                  "Run",
-		"/api/v1/tasks/t1/events?after=0":  "TaskEvents",
-		"/api/v1/tasks?status=running":     "Tasks",
-		"/api/v1/questions?project=alpha":  "Questions",
-		"/api/v1/events/log?limit=2":       "EventLog",
+		pathT1Runs:                           "Runs",
+		pathRun1:                             "Run",
+		pathT1EventsAfter:                    "TaskEvents",
+		pathTasksRunning:                     "Tasks",
+		pathQuestionsAlpha:                   "Questions",
+		"/api/v1/events/log?limit=2":         "EventLog",
 		"/api/v1/events/log?type=task_state": "EventLog",
 	} {
 		t.Run(path, func(t *testing.T) {
@@ -472,7 +489,7 @@ func TestAC33NewReadsMatchSchemas(t *testing.T) {
 			if err := json.Unmarshal(r.Body, &v); err != nil {
 				t.Fatal(err)
 			}
-			if msg := validate(schemas, map[string]any{"$ref": schemaPre + schema}, v, "$"); msg != "" {
+			if msg := validate(schemas, map[string]any{refKey: schemaPre + schema}, v, "$"); msg != "" {
 				t.Errorf("GET %s against %s: %s", path, schema, msg)
 			}
 		})

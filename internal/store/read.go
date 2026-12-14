@@ -276,6 +276,42 @@ func (s *Store) EventsAfter(ctx context.Context, seq int64, limit int) ([]model.
 	return scanAll(rows, scanEvent)
 }
 
+// EventsQuery selects a page of EventsFiltered; an empty Type, Task or Project does not narrow.
+type EventsQuery struct {
+	After   int64
+	Type    model.EventType
+	Task    model.TaskID
+	Project string
+	Limit   int
+}
+
+// eventsFilteredSQL builds the query and arguments of q.
+func eventsFilteredSQL(q EventsQuery) (string, []any) {
+	where, args := []string{"seq > ?"}, []any{q.After}
+	if q.Type != "" {
+		where, args = append(where, "type = ?"), append(args, string(q.Type))
+	}
+	if q.Task != "" {
+		where, args = append(where, "task_id = ?"), append(args, string(q.Task))
+	}
+	if q.Project != "" {
+		where, args = append(where, "project = ?"), append(args, q.Project)
+	}
+	return `SELECT seq, type, project, task_id, run_id, at, detail, from_state, to_state, actor, attrs FROM events WHERE ` +
+		strings.Join(where, " AND ") + ` ORDER BY seq LIMIT ?`, append(args, q.Limit)
+}
+
+// EventsFiltered returns up to q.Limit events above q.After that match the filters, in append order (SCENARIOS AC-34).
+func (s *Store) EventsFiltered(ctx context.Context, q EventsQuery) ([]model.Event, error) {
+	text, args := eventsFilteredSQL(q)
+	rows, err := s.db.QueryContext(ctx, text, args...)
+	if err != nil {
+		return nil, fmt.Errorf("store: read the event log after %d (type %q, task %q, project %q): %w", q.After, q.Type,
+			q.Task, q.Project, err)
+	}
+	return scanAll(rows, scanEvent)
+}
+
 // LastTaskEvent returns the newest event of type typ of task; none is ErrNotFound.
 func (s *Store) LastTaskEvent(ctx context.Context, task model.TaskID, typ model.EventType) (model.Event, error) {
 	ev, err := scanEvent(s.db.QueryRowContext(ctx, `SELECT seq, type, project, task_id, run_id, at, detail, from_state,
