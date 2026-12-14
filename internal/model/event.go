@@ -82,6 +82,14 @@ const (
 	// EventFixOrigin records on a fix task of a red base branch the merged PR and the commit that went red; its pr
 	// attr is absent when the head names no PR (SCENARIOS UI-30).
 	EventFixOrigin EventType = "fix_origin"
+	// EventSharedRedOpened records on the fix task the ci hold a red cause shared by several PRs opened, or a cause
+	// it folded into a standing one (SCENARIOS FX-3).
+	EventSharedRedOpened EventType = "shared_red_opened"
+	// EventSharedRedLifted records on the fix task the lift of a shared-red hold (SCENARIOS FX-3).
+	EventSharedRedLifted EventType = "shared_red_lifted"
+	// EventSharedRedUnreadable records on a PR task a red whose failed log was unreadable, so it counted toward no
+	// shared red (SCENARIOS FX-3).
+	EventSharedRedUnreadable EventType = "shared_red_unreadable"
 	// EventClashDetected records a clash between the yielding task's PR and an earlier one; the detail is the clash
 	// key (SCENARIOS CH-34).
 	EventClashDetected EventType = "clash_detected"
@@ -270,6 +278,7 @@ var AllEventTypes = []EventType{
 	EventOwnerIntervened, EventNothingOffTopic, EventDrainEnded, EventRateExceeded, EventForgeOutage,
 	EventSuppressed, EventTaskEdited, EventWorkSaved, EventTriaged, EventFixOrigin,
 	EventFixQueued, EventFixAdmitted, EventFixBlocked, EventTokenOverBudget, EventBudgetExceeded,
+	EventSharedRedOpened, EventSharedRedLifted, EventSharedRedUnreadable,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).
@@ -333,7 +342,8 @@ var EventClasses = map[EventType]EventClass{
 	EventForgeOutage: EventClassState, EventSuppressed: EventClassState, EventWorkSaved: EventClassState,
 	EventTriaged: EventClassState, EventFixOrigin: EventClassState,
 	EventFixQueued: EventClassState, EventFixAdmitted: EventClassState, EventFixBlocked: EventClassState,
-	EventBudgetExceeded: EventClassState,
+	EventBudgetExceeded:  EventClassState,
+	EventSharedRedOpened: EventClassState, EventSharedRedLifted: EventClassState, EventSharedRedUnreadable: EventClassState,
 }
 
 // Class returns the class of t; a type missing from EventClasses is an observation.

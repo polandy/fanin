@@ -24,6 +24,10 @@ const HoldCheckKey = "check:"
 // HoldParkedFix is the part of a hold-parked task's detail that names the hold's fix task; the argument is its ID.
 const HoldParkedFix = "until fix %s merges"
 
+// SharedRedPrefix leads the reason of a ci hold that a red shared by several PRs on a green base opened, followed
+// by the red checks: "fix red CI shared by PRs: <checks>" (SCENARIOS FX-3).
+const SharedRedPrefix = "fix red CI shared by PRs: "
+
 // CIFixPrefix leads the title of a task that fixes a red base branch: "fix red CI on <base>: <checks>".
 const CIFixPrefix = "fix red CI on "
 
