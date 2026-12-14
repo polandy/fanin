@@ -5,9 +5,14 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
 	"strings"
+	"syscall"
 
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -141,7 +146,136 @@ func syncPath(path string) error {
 	return errors.Join(f.Sync(), f.Close())
 }
 
-// preMigrationBackup is the file Open writes before it migrates the database at path from one version to another.
-func preMigrationBackup(path string, from, to int) string {
+// MigrationBackupsKept is how many pre-N-to-M.bak files stay next to the database after a migration.
+const MigrationBackupsKept = 2
+
+// BackupMarginBytes is the free space a pre-migration backup needs beyond the size of the database.
+const BackupMarginBytes = 64 << 20
+
+// backupSuffixPattern matches exactly the tail of a pre-migration backup name: .pre-N-to-M.bak.
+const backupSuffixPattern = `\.pre-([0-9]+)-to-([0-9]+)\.bak`
+
+// BackupFile is one pre-migration backup next to the database.
+type BackupFile struct {
+	Path string
+	Size int64
+}
+
+// preMigrationBackupPath is the file Open writes before it migrates the database at path from one version to another.
+func preMigrationBackupPath(path string, from, to int) string {
 	return fmt.Sprintf("%s.pre-%d-to-%d.bak", path, from, to)
+}
+
+// preMigrationBackup checks that the backup fits next to the database, then writes it.
+func (s *Store) preMigrationBackup(ctx context.Context, from, to int) error {
+	dest := preMigrationBackupPath(s.path, from, to)
+	dir := filepath.Dir(dest)
+	info, err := os.Stat(s.path)
+	if err != nil {
+		return fmt.Errorf("store: size of %s: %w", s.path, err)
+	}
+	free, err := s.freeSpace(dir)
+	if err != nil {
+		return fmt.Errorf("store: free space of %s: %w; fix the directory or free space there", dir, err)
+	}
+	need := uint64(info.Size()) + BackupMarginBytes
+	if free < need {
+		return fmt.Errorf("store: backup to %s needs %d bytes (database %d plus a %d margin) but %s has %d bytes free; "+
+			"free disk space or delete old *.bak files there, then restart", dest, need, info.Size(), BackupMarginBytes, dir, free)
+	}
+	return s.Backup(ctx, dest)
+}
+
+// diskFree reports the bytes an unprivileged writer can still use in dir.
+func diskFree(dir string) (uint64, error) {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(dir, &st); err != nil {
+		return 0, fmt.Errorf("statfs %s: %w", dir, err)
+	}
+	return st.Bavail * uint64(st.Bsize), nil //nolint:gosec // Bsize is positive
+}
+
+// ListMigrationBackups lists the pre-N-to-M.bak files next to the database at path, oldest first. Only the exact
+// name <db>.pre-N-to-M.bak counts.
+func ListMigrationBackups(path string) ([]BackupFile, error) {
+	dir, base := filepath.Split(path)
+	if dir == "" {
+		dir = "."
+	}
+	re := regexp.MustCompile(`^` + regexp.QuoteMeta(base) + backupSuffixPattern + `$`)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, fmt.Errorf("store: list backups of %s: %w", path, err)
+	}
+	type found struct {
+		BackupFile
+		from, to int
+	}
+	var fs []found
+	for _, e := range entries {
+		m := re.FindStringSubmatch(e.Name())
+		if m == nil || !e.Type().IsRegular() {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			return nil, fmt.Errorf("store: stat backup %s: %w", e.Name(), err)
+		}
+		from, _ := strconv.Atoi(m[1])
+		to, _ := strconv.Atoi(m[2])
+		fs = append(fs, found{BackupFile{Path: filepath.Join(dir, e.Name()), Size: info.Size()}, from, to})
+	}
+	sort.Slice(fs, func(i, j int) bool {
+		if fs[i].to != fs[j].to {
+			return fs[i].to < fs[j].to
+		}
+		return fs[i].from < fs[j].from
+	})
+	out := make([]BackupFile, len(fs))
+	for i, f := range fs {
+		out[i] = f.BackupFile
+	}
+	return out, nil
+}
+
+// removeBackup deletes one backup file; tests replace it.
+var removeBackup = os.Remove
+
+// rotateMigrationBackups deletes all but the newest MigrationBackupsKept backups of the database at path. A
+// failure is logged and never fails Open.
+func rotateMigrationBackups(log *slog.Logger, path string) {
+	files, err := ListMigrationBackups(path)
+	if err != nil {
+		log.Warn("store: rotate pre-migration backups: list failed", "error", err)
+		return
+	}
+	for len(files) > MigrationBackupsKept {
+		old := files[0]
+		files = files[1:]
+		if err := removeBackup(old.Path); err != nil {
+			log.Warn("store: delete an old pre-migration backup failed", "file", old.Path, "error", err)
+			continue
+		}
+		log.Info("store: deleted an old pre-migration backup", "file", old.Path, "bytes", old.Size)
+	}
+}
+
+// WithFreeSpace replaces the probe that reports the free bytes of a directory before a pre-migration backup; for tests.
+func WithFreeSpace(f func(dir string) (uint64, error)) Option {
+	return func(c *openConfig) { c.freeSpace = f }
+}
+
+// WithLogger sets the logger for the pre-migration backup rotation; the default is slog.Default().
+func WithLogger(l *slog.Logger) Option { return func(c *openConfig) { c.log = l } }
+
+// backupDeps returns the free-space probe and the logger, with their defaults.
+func (c *openConfig) backupDeps() (func(string) (uint64, error), *slog.Logger) {
+	free, log := c.freeSpace, c.log
+	if free == nil {
+		free = diskFree
+	}
+	if log == nil {
+		log = slog.Default()
+	}
+	return free, log
 }
