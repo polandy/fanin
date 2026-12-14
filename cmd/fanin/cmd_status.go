@@ -171,6 +171,7 @@ func statusLine(snap wire.Snapshot, project string) (string, error) {
 		if h.FixTask != "" {
 			item += " (fix " + h.FixTask + ")"
 		}
+		item += holdScopeNote(h)
 		if h.PR > 0 {
 			item += fmt.Sprintf(" (waits for #%d)", h.PR)
 		}

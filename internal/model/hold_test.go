@@ -1,6 +1,9 @@
 package model
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 // fixID is the fix task of the ci holds below.
 const fixID TaskID = "fix1"
@@ -24,6 +27,30 @@ func TestHoldStopsMerge(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := tc.hold.StopsMerge(tc.task, tc.pr); got != tc.want {
 				t.Errorf("StopsMerge(%s, %d) = %t, want %t", tc.task, tc.pr, got, tc.want)
+			}
+		})
+	}
+}
+
+// see SCENARIOS FX-2
+func TestParseHoldScope(t *testing.T) {
+	for _, tc := range []struct {
+		in      string
+		want    HoldScope
+		wantErr bool
+	}{
+		{"base", HoldScopeBase, false},
+		{"branches", HoldScopeBranches, false},
+		{"", "", true},
+		{"everything", "", true},
+	} {
+		t.Run("FX-2_scope_"+tc.in, func(t *testing.T) {
+			got, err := ParseHoldScope(tc.in)
+			if (err != nil) != tc.wantErr || got != tc.want {
+				t.Errorf("ParseHoldScope(%q) = %q %v, want %q (error %t)", tc.in, got, err, tc.want, tc.wantErr)
+			}
+			if tc.wantErr && !errors.Is(err, ErrUnknownValue) {
+				t.Errorf("ParseHoldScope(%q) error = %v, want ErrUnknownValue", tc.in, err)
 			}
 		})
 	}
