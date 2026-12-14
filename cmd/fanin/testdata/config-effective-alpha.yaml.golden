@@ -94,6 +94,9 @@ settings:
     window: 168h0m0s # default
     max: 5 # default
     memory_chars: 1500 # default
+  learn:
+    threshold: 5 # default
+    evidence: 5 # default
   permissions:
     allow: # default
       - Read

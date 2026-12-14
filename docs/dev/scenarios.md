@@ -99,6 +99,7 @@ One file per area under `scenarios/`, named by the ID prefix. Each file starts w
 - [`QD`](scenarios/QD.md): 55. Quota-aware dispatch
 - [`RC`](scenarios/RC.md): 56. Red-cause lessons
 - [`FX`](scenarios/FX.md): 57. Fix admission
+- [`LR`](scenarios/LR.md): 57. Learning loop
 
 ## Adding a scenario
 

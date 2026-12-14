@@ -262,7 +262,7 @@ type TaskHistoryQuery struct {
 func (c *Client) TaskHistory(ctx context.Context, q TaskHistoryQuery) (wire.Tasks, error) {
 	v := url.Values{"state": {q.State}}
 	if q.Project != "" {
-		v.Set("project", q.Project)
+		v.Set(queryProject, q.Project)
 	}
 	pageQuery(v, q.Limit, q.Cursor)
 	var ts wire.Tasks

@@ -49,6 +49,12 @@ func splitTrailers(text string) (string, []Trailer) {
 	return strings.TrimRight(head, " \t\n"), ts
 }
 
+// BodyTrailers is the trailer paragraph that ends a PR body, comments removed; none is nil.
+func BodyTrailers(body string) []Trailer {
+	_, ts := splitTrailers(strings.TrimSpace(commentRe.ReplaceAllString(body, "")))
+	return ts
+}
+
 // CommitTrailers is the trailers of the last paragraph of each commit message; a subject alone has none.
 func CommitTrailers(messages []string) []Trailer {
 	var all []Trailer

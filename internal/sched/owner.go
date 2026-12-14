@@ -57,7 +57,7 @@ type OwnerDelivery struct {
 func (o OwnerDelivery) Deliver(ctx context.Context, d owner.Delivery) error {
 	q := d.Question
 	if q.Kind == model.QuestionPlan || q.Kind == model.QuestionStalled || q.Kind == model.QuestionParked ||
-		q.Kind == model.QuestionGated || q.Kind == model.QuestionBlocker {
+		q.Kind == model.QuestionGated || q.Kind == model.QuestionBlocker || q.Kind == model.QuestionLearn {
 		return nil
 	}
 	if q.RunID == "" {
