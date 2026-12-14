@@ -629,6 +629,8 @@ CI renders every view from fixture data, so the review sees pictures of the page
   tasks (chains, a long queue), four idle. `scripts/ci-ui.sh` serves it on `127.0.0.1:7422`; `pipeline-large` shoots it at
   1440x900 and fails unless all eight lane heads are visible without vertical scrolling, `pipeline-phone-large` at 390 px
   fails above a page height of 2400 px. The 1440 viewport is used by that view only.
+  A vertical-scroll failure also lists the overflow (`scrollHeight - innerHeight`) and the `offsetHeight` of
+  `body > header`, `main` and each direct child of `main`, so the element that makes the page too tall is named.
 - **Failing the render.** A page error, a request that answers 4xx or 5xx or fails, or a page or its body wider than its
   viewport (`scrollWidth > innerWidth`; the body never scrolls sideways) fails the run with the view, width and cause. The event stream
   (`/api/v1/events`) stays open by design and is the one request whose abort is not a failure.
