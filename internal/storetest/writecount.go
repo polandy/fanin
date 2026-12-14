@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"hash/fnv"
 	"maps"
 	"slices"
 	"strings"
@@ -129,8 +130,8 @@ func (w *WriteCount) snapshot(ctx context.Context) (map[string]map[int64]string,
 		return nil, 0, err
 	}
 	out := make(map[string]map[int64]string, len(tables))
-	for _, table := range tables {
-		rows, err := w.rows(ctx, table)
+	for table, keyless := range tables {
+		rows, err := w.rows(ctx, table, keyless)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -143,19 +144,22 @@ func (w *WriteCount) snapshot(ctx context.Context) (map[string]map[int64]string,
 	return out, seq, nil
 }
 
-func (w *WriteCount) tables(ctx context.Context) (out []string, err error) {
-	rows, err := w.db.QueryContext(ctx, `SELECT name FROM sqlite_master WHERE type = 'table'
+// tables lists the tables, each with whether it is WITHOUT ROWID.
+func (w *WriteCount) tables(ctx context.Context) (out map[string]bool, err error) {
+	rows, err := w.db.QueryContext(ctx, `SELECT name, sql LIKE '%WITHOUT ROWID%' FROM sqlite_master WHERE type = 'table'
 		AND name NOT LIKE 'sqlite_%' AND sql NOT LIKE 'CREATE VIRTUAL%' ORDER BY name`)
 	if err != nil {
 		return nil, fmt.Errorf("list the tables: %w", err)
 	}
 	defer closeRows(rows, &err)
+	out = map[string]bool{}
 	for rows.Next() {
 		var name string
-		if err := rows.Scan(&name); err != nil {
+		var keyless bool
+		if err := rows.Scan(&name, &keyless); err != nil {
 			return nil, fmt.Errorf("list the tables: %w", err)
 		}
-		out = append(out, name)
+		out[name] = keyless
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("list the tables: %w", err)
@@ -163,9 +167,14 @@ func (w *WriteCount) tables(ctx context.Context) (out []string, err error) {
 	return out, nil
 }
 
-// rows reads table as rowid to the printed row.
-func (w *WriteCount) rows(ctx context.Context, table string) (out map[int64]string, err error) {
-	rows, err := w.db.QueryContext(ctx, `SELECT rowid, * FROM "`+table+`"`)
+// rows reads table as rowid to the printed row; a WITHOUT ROWID table is keyed by a hash of the row, so a changed
+// row counts as one deleted and one added.
+func (w *WriteCount) rows(ctx context.Context, table string, keyless bool) (out map[int64]string, err error) {
+	q := `SELECT rowid, * FROM "` + table + `"`
+	if keyless {
+		q = `SELECT 0, * FROM "` + table + `"`
+	}
+	rows, err := w.db.QueryContext(ctx, q)
 	if err != nil {
 		return nil, fmt.Errorf("read table %s: %w", table, err)
 	}
@@ -185,7 +194,13 @@ func (w *WriteCount) rows(ctx context.Context, table string) (out map[int64]stri
 		if err := rows.Scan(dst...); err != nil {
 			return nil, fmt.Errorf("read a row of %s: %w", table, err)
 		}
-		out[id] = fmt.Sprintf("%q", vals)
+		row := fmt.Sprintf("%q", vals)
+		if keyless {
+			h := fnv.New64a()
+			h.Write([]byte(row))
+			id = int64(h.Sum64())
+		}
+		out[id] = row
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read table %s: %w", table, err)
