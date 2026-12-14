@@ -222,15 +222,16 @@ func (t *Tx) CreateRun(ctx context.Context, run model.Run) error {
 		run.StartedAt = t.now
 	}
 	b, w := run.Budget, run.Worker
+	hint, isPrompt := model.StoredHint(run.Hint, task.Prompt)
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO runs (id, task_id, number, slot, branch, token, fix_rounds,
 		review_nudges, stalls, input_tokens, output_tokens, total_tokens, state, result, started_at, ended_at,
-		host, agent, workspace, tab, pane, context_pct, footer_waits, continue_nudges, secure_nudges, hint, tail,
+		host, agent, workspace, tab, pane, context_pct, footer_waits, continue_nudges, secure_nudges, hint, hint_is_prompt, tail,
 		seen_input, seen_output, runtime, billable_tokens, compactions, compacting, effort)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		string(run.ID), string(run.TaskID), run.Number, run.Slot, run.Branch, string(run.Token), b.FixRounds,
 		b.ReviewNudges, b.Stalls, b.InputTokens, b.OutputTokens, b.TotalTokens, string(run.State),
 		toDB(run.StartedAt), w.Host, w.Agent, w.Workspace, w.Tab, w.Pane, b.ContextPct, b.FooterWaits,
-		b.ContinueNudges, b.SecureNudges, model.CapHint(run.Hint), run.Tail, b.SeenInput, b.SeenOutput, w.Runtime, b.BillableTokens,
+		b.ContinueNudges, b.SecureNudges, hint, isPrompt, run.Tail, b.SeenInput, b.SeenOutput, w.Runtime, b.BillableTokens,
 		b.Compactions, b.Compacting, b.Effort); err != nil {
 		return fmt.Errorf("store: create run %q of task %q: %w", run.ID, run.TaskID, err)
 	}
