@@ -159,7 +159,7 @@ type Source interface {
 }
 
 // WorktreeOf names the worktree of a run of a task; sched.WorktreeOf is the real one.
-type WorktreeOf func(p config.Project, task model.Task, hint string) (string, bool)
+type WorktreeOf func(ctx context.Context, p config.Project, task model.Task, hint string) (string, bool, error)
 
 // StateFromStore finds the owner of a worktree among the tasks of the project, through of.
 func StateFromStore(src Source, of WorktreeOf) StateOf {
@@ -174,7 +174,11 @@ func StateFromStore(src Source, of WorktreeOf) StateOf {
 				return "", false, fmt.Errorf("read the runs of %s: %w", t.ID, err)
 			}
 			for _, run := range runs {
-				if tree, ok := of(p, t, run.Hint); ok && filepath.Clean(tree) == filepath.Clean(path) {
+				tree, ok, err := of(ctx, p, t, run.Hint)
+				if err != nil {
+					return "", false, fmt.Errorf("resolve the worktree of %s: %w", t.ID, err)
+				}
+				if ok && filepath.Clean(tree) == filepath.Clean(path) {
 					return t.State, true, nil
 				}
 			}

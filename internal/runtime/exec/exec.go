@@ -46,6 +46,9 @@ func (r Runner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error
 type process struct{ secrets []string }
 
 func (p process) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
+	if err := cmd.CheckDir(); err != nil {
+		return runtime.Result{}, err
+	}
 	c := osexec.CommandContext(ctx, cmd.Argv[0], cmd.Argv[1:]...)
 	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	c.Cancel = func() error { return syscall.Kill(-c.Process.Pid, syscall.SIGKILL) }

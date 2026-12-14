@@ -59,7 +59,7 @@ type Deps struct {
 	Verify Verifier
 	Runner runtime.Runner
 	// Tree returns the worktree path of a run of task with hint, false when the run has none.
-	Tree func(p config.Project, task model.Task, hint string) (string, bool)
+	Tree func(ctx context.Context, p config.Project, task model.Task, hint string) (string, bool, error)
 	// PRs lets a run stop behind its base when the PR does not overlap it; nil means every behind branch refuses.
 	PRs PRs
 	// Log defaults to slog.Default.
@@ -116,7 +116,10 @@ func (s *Service) Command(ctx context.Context, id model.RunID, token, command st
 	if !ok {
 		return denyAnswer(fmt.Sprintf("fanin: project %q of this run is not configured; ask the owner", task.Project)), nil
 	}
-	tree, ok := s.d.Tree(p, task, run.Hint)
+	tree, ok, err := s.d.Tree(ctx, p, task, run.Hint)
+	if err != nil {
+		return faninmcp.HookAnswer{}, fmt.Errorf("guard: resolve the worktree of task %s: %w", task.ID, err)
+	}
 	if !ok {
 		return faninmcp.HookAnswer{}, nil
 	}
