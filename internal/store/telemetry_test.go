@@ -397,7 +397,7 @@ func TestSQ19FailedBeatFoldRollsBack(t *testing.T) {
 func TestSQ20MigrationFoldsBeatRows(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "fanin.db")
 	ctx := context.Background()
-	old, err := open(ctx, path, clock.NewManual(t0), migrationsBefore(t, "0088"))
+	old, err := open(ctx, path, clock.NewManual(t0), migrationsBefore(t, "0089"))
 	if err != nil {
 		t.Fatal(err)
 	}

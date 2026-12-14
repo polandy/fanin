@@ -112,7 +112,7 @@
 **SQ-20**
 - Migration 0046 moves the `progress` events `hook` and `heartbeat` and every `token_usage` event into `telemetry`
   (time, project, task, run kept; a moved `token_usage` keeps its summary line as `detail`). Every other event stays
-  with its seq; the gaps stay and nothing renumbers. Migration 0088 folds the beat rows into `telemetry_beat` per
+  with its seq; the gaps stay and nothing renumbers. Migration 0089 folds the beat rows into `telemetry_beat` per
   run, kind and day and deletes them.
 - Source: `docs/dev/spec/store.md`. Test: `internal/store/telemetry_test.go`, `internal/store/budgetcheck_test.go`.
   Mark: CHANGES (new).

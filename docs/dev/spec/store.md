@@ -291,7 +291,7 @@ step and reaches no SSE client; `AppendEvent` inside it is `ErrInvalid`. `LastSe
 than `before` and every beat row whose `last_at` is older into `telemetry_daily`, beats as a count per run, kind and UTC
 day, token_usage as sums per project, model and day, and deletes them, in one transaction; a failed delete rolls the
 sums back too. It deletes no event. Migration 0046 moved the existing `progress` events with detail `heartbeat` or
-`hook` and the `token_usage` events to telemetry; their seqs stay as gaps. Migration 0088 folded the per-beat rows into
+`hook` and the `token_usage` events to telemetry; their seqs stay as gaps. Migration 0089 folded the per-beat rows into
 `telemetry_beat` and dropped the index `telemetry_run_at`, which only served `LastSeen`; `telemetry_at` (prune) and
 `telemetry_task` (`TaskTelemetry`) stay. The per-beat time inside the retention window is gone: the newest beat per day
 and the count are what readers use (`internal/stats` and the UI read no single beat).
