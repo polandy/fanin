@@ -2,6 +2,7 @@ package learn
 
 import (
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -98,6 +99,29 @@ func TestLR4Evidence(t *testing.T) {
 		}
 		if strings.Count(text, "\n```") != 2 {
 			t.Errorf("Text has %d fence lines, want exactly the opening and the closing one", strings.Count(text, "\n```"))
+		}
+	})
+	t.Run("LR-4_the_stored_lessons_of_the_cause_follow_fenced_and_redacted", func(t *testing.T) {
+		text, _ := Text(Vars{Project: projAlpha, Cause: model.RedLint, Count: 5, Threshold: 5, Window: week,
+			Evidence: []model.RedEvidence{{TaskID: "a1", Text: "lint red"}},
+			Lessons: []model.LearnEntry{
+				{ID: 1, Cause: model.RedLint, Rule: "Wrap errors with %w.", Check: "golangci-lint run token=" + fakeToken},
+				{ID: 2, Cause: model.RedTest, Rule: "Run every package."},
+			}})
+		_, after, ok := strings.Cut(text, fmt.Sprintf(EvidenceHeading, model.RedLint))
+		if !ok || !strings.Contains(after, "Wrap errors with %w.") || !strings.HasPrefix(after, "\n```") {
+			t.Fatalf("Text lacks the fenced stored lint lesson after the verdicts:\n%s", text)
+		}
+		if strings.Contains(text, "Run every package.") || strings.Contains(text, fakeToken) {
+			t.Errorf("Text keeps a lesson of another cause or the token:\n%s", text)
+		}
+	})
+	t.Run("LR-4_no_stored_lesson_of_the_cause_adds_nothing", func(t *testing.T) {
+		v := Vars{Project: projAlpha, Cause: model.RedLint, Count: 5, Threshold: 5, Window: week}
+		bare, _ := Text(v)
+		v.Lessons = []model.LearnEntry{{ID: 2, Cause: model.RedTest, Rule: "Run every package."}}
+		if got, _ := Text(v); got != bare {
+			t.Errorf("Text with only other causes' lessons differs:\n%s", got)
 		}
 	})
 	t.Run("LR-4_an_excerpt_is_capped", func(t *testing.T) {

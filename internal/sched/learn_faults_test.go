@@ -23,6 +23,7 @@ const (
 	qRedCauses   = "(? = '' OR project = ?)"
 	qRedEvidence = "ORDER BY seq DESC"
 	qNextTaskID  = "SELECT COUNT(*) FROM tasks WHERE project = ?"
+	qLessons     = "FROM learn_entries WHERE"
 )
 
 // learnRig is a bare scheduler on its own store whose read hook fails the nth query holding frag.
@@ -139,12 +140,15 @@ func TestLearnFaults(t *testing.T) {
 		{"LR-1_unreadable_evidence", qRedEvidence, 1},
 		{"LR-1_unreadable_learn_rows_in_the_transaction", qLearnRows, 2},
 		{"LR-1_unreadable_task_count", qNextTaskID, 1},
+		{"LR-4_unreadable_lessons_memory", qLessons, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newLearnRig(t, nil)
 			r.reds(3, model.RedLint)
 			r.failQuery(tc.frag, tc.nth)
-			if err := r.s.learn(t.Context(), learnProject(), model.RedLint); !errors.Is(err, errStoreFault) {
+			p := learnProject()
+			p.Lessons.MemoryChars = 1500
+			if err := r.s.learn(t.Context(), p, model.RedLint); !errors.Is(err, errStoreFault) {
 				t.Errorf("learn = %v, want the store fault", err)
 			}
 			r.failQuery("", 0)

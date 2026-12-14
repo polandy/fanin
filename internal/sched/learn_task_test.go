@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -88,6 +89,35 @@ func TestLearnTrigger(t *testing.T) {
 		}
 		if got := h.learnRows(model.RedTest); len(got) != 0 {
 			t.Errorf("test rows = %v, want none below the threshold", got)
+		}
+	})
+	t.Run("LR-4_the_stored_lessons_of_the_cause_join_the_evidence", func(t *testing.T) {
+		cfg := learnConfig(testConfig())
+		cfg.Projects[0].Lessons.MemoryChars = 1500
+		h := newHarness(t, cfg)
+		h.lintReds(3)
+		h.seedMemory(projAlpha)
+		h.start()
+		h.learnOn(h.s.projects[0], model.RedLint)
+		rows := h.learnRows(model.RedLint)
+		if len(rows) != 1 {
+			t.Fatalf("learn rows = %+v, want one", rows)
+		}
+		prompt := h.task(rows[0].TaskID).Prompt
+		if _, after, ok := strings.Cut(prompt, fmt.Sprintf(learn.EvidenceHeading, model.RedLint)); !ok ||
+			!strings.Contains(after, memoryRule) {
+			t.Errorf("prompt lacks the stored lint lesson:\n%s", prompt)
+		}
+	})
+	t.Run("LR-4_the_memory_turned_off_adds_no_lesson", func(t *testing.T) {
+		h := newHarness(t, learnConfig(testConfig()))
+		h.lintReds(3)
+		h.seedMemory(projAlpha)
+		h.start()
+		h.learnOn(h.s.projects[0], model.RedLint)
+		rows := h.learnRows(model.RedLint)
+		if len(rows) != 1 || strings.Contains(h.task(rows[0].TaskID).Prompt, memoryRule) {
+			t.Errorf("learn rows = %+v; want one whose prompt has no lesson while the memory is off", rows)
 		}
 	})
 	t.Run("LR-1_below_the_threshold_nothing_is_queued", func(t *testing.T) {
