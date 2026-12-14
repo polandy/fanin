@@ -69,6 +69,22 @@ field or a `violation` without a counterexample is unreadable (FV-4).
 
 A run past `formal_verify.timeout` is killed and is `skill_broken` with that reason (FV-10).
 
+## Stored results and API
+
+Each run's per-area result is stored in `formal_results` (migration 0084): run, area, project, outcome, tool, tool
+version, bounds, counterexample JSON, state graph JSON, sync commit, head sha and `checked_at` (the store's clock).
+Counterexample JSON is capped at `model.FormalCounterexampleMax` (64 KiB) and state graph JSON at
+`model.FormalStateGraphMax` (256 KiB); data over a cap is refused with an error naming the cap (FV-12). The graph is
+`{"nodes": [{id, label}], "edges": [{from, to, label}]}`.
+
+| Route | Answer |
+|---|---|
+| `GET /api/v1/projects/{p}/formal` | the coverage properties of the base branch (statement, harm, tool, bounds, coverage, sync commit) with the latest stored outcome of their area; `stale` is true when that outcome is `stale` |
+| `GET /api/v1/runs/{id}/formal` | the run's results with counterexample steps and state graph |
+
+An unknown project or a run without results is 404; an unreadable store, coverage file or stored JSON is 500
+(FV-13). Nothing writes results yet; the run's `result.json` parser (FV-4) will.
+
 ## Sync commit
 
 `sync_commit` moves forward only in a run that confirmed the model matches the code, and only through the
