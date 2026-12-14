@@ -26,8 +26,8 @@ const list = (items, cls) => (items && items.length ? items.flatMap((x, i) => [i
 export const fmChip = (project) => el('a', { class: 'chip fm-chip', href: '#formal/' + encodeURIComponent(project), title: 'Verified properties of ' + project }, 'formal');
 
 function propertyCard(p) {
-  const badge = p.stale ? el('span', { class: 'fm-badge stale', title: 'The model no longer matches the code' }, 'stale')
-    : p.outcome ? el('span', { class: 'fm-badge current' }, 'current') : null;
+  const badge = p.stale ? el('span', { class: 'chip stale', title: 'The model no longer matches the code' }, 'stale')
+    : p.outcome ? el('span', { class: 'chip' }, 'current') : null;
   const rows = [['Statement', p.statement], ['Harm if it fails', p.harm], ['Tool', p.tool + (p.tool_version ? ' ' + p.tool_version : '')],
     ['Bounds', p.bounds], ['Covered files', list(p.coverage)], ['Covered functions', list(p.functions)],
     ['Sync commit', el('span', { class: 'vf-sha' }, vfSha(p.sync_commit))],
@@ -80,9 +80,9 @@ export function stateChart(graph) {
       svg('text', { x: n.x + FORMAL_NODE_W / 2, y: n.y + FORMAL_NODE_H / 2 + 4, 'text-anchor': 'middle' }, n.label));
     s.append(node);
   }
-  root.append(el('div', { class: 'fm-scroll' }, s));
+  root.append(el('div', { class: 'fm-scroll', tabindex: '0', role: 'group', 'aria-label': 'State chart, scrolls sideways' }, s));
   if (g.truncated) {
-    root.append(el('figcaption', { class: 'fm-truncated', role: 'status' },
+    root.append(el('p', { class: 'fm-truncated', role: 'status' },
       'Truncated: showing the first ' + g.nodes.length + ' of ' + g.total + ' states and ' + g.edges.length + ' of ' + g.edgeTotal + ' steps.'));
   }
   return root;

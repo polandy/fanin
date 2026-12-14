@@ -34,7 +34,7 @@ test('FV-14 to FV-16 the formal views', async (t) => {
       assert.match(first, /gate_loop_liveness[\s\S]*violation/);
       assert.match(first, /tla 1\.7\.4[\s\S]*1 run, 2 results[\s\S]*internal\/gate\/\*\.go[\s\S]*fireGate[\s\S]*abc1234/);
       assert.strictEqual(await cards.nth(0).locator('a[href="#formal-run/r1"]').count(), 1);
-      assert.strictEqual(await cards.nth(1).locator('.fm-badge.stale').count(), 1);
+      assert.strictEqual(await cards.nth(1).locator('.chip.stale').count(), 1);
       assert.match(await cards.nth(2).innerText(), /never checked/);
       assert.strictEqual(await page.locator('.fm-prop img').count(), 0, 'the statement is text, not markup');
       assert.match(first, /<img src=x onerror=window\.__pwned=1>/);
