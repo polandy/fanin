@@ -16,11 +16,11 @@ const taskColumns = `id, project, title, prompt, shape, state, owner_task, after
 	labels, upgrade, chosen_model, model_rule, fix_lane, superseded_by, fix_lane_seq, milestone, size, duplicate_of, rank,
 	COALESCE(NULLIF(state_since, 0), created_at), intake_warnings`
 
-// runColumns reads a run; an empty stored hint is the task's prompt (SCENARIOS SQ-40), NULL when the task row is gone.
+// runColumns reads a run; a run flagged hint_is_prompt reads the task's prompt (SCENARIOS SQ-40), NULL when the task row is gone.
 const runColumns = `id, task_id, number, slot, branch, token, fix_rounds, review_nudges, stalls, input_tokens,
 	output_tokens, total_tokens, state, result, started_at, ended_at, host, agent, workspace, tab, pane, context_pct,
 	footer_waits, continue_nudges, secure_nudges,
-	CASE WHEN hint = '' THEN (SELECT prompt FROM tasks WHERE tasks.id = runs.task_id) ELSE hint END, tail, seen_input, seen_output, runtime,
+	CASE WHEN hint_is_prompt = 1 THEN (SELECT prompt FROM tasks WHERE tasks.id = runs.task_id) ELSE hint END, tail, seen_input, seen_output, runtime,
 	billable_tokens, compactions, compacting, effort`
 
 type scanner interface{ Scan(dest ...any) error }

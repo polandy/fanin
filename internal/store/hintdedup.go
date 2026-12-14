@@ -49,10 +49,10 @@ func (s *Store) dedupHintBatch(ctx context.Context, after string) (int, string, 
 		}
 		for _, r := range batch {
 			last = r.id
-			if model.StoredHint(r.hint, r.prompt) != "" {
+			if _, same := model.StoredHint(r.hint, r.prompt); !same {
 				continue
 			}
-			if _, err := tx.tx.ExecContext(ctx, `UPDATE runs SET hint = '' WHERE id = ?`, r.id); err != nil {
+			if _, err := tx.tx.ExecContext(ctx, `UPDATE runs SET hint = '', hint_is_prompt = 1 WHERE id = ?`, r.id); err != nil {
 				return fmt.Errorf("store: empty the hint of run %q: %w", r.id, err)
 			}
 		}

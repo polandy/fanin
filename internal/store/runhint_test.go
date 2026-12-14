@@ -60,6 +60,28 @@ func TestRunHintStorage(t *testing.T) {
 			t.Errorf("Run hint = %q, %v; want the prompt", r.Hint, err)
 		}
 	})
+	t.Run("SQ-40_an_empty_hint_stays_empty_and_survives_a_prompt_edit", func(t *testing.T) {
+		s := newTask(t)
+		id := startHintRun(t, s, "t1", 1, "")
+		check := func(when string) {
+			t.Helper()
+			if r, err := s.Run(ctx, id); err != nil || r.Hint != "" {
+				t.Errorf("%s: Run hint = %q, %v; want none", when, r.Hint, err)
+			}
+		}
+		check("created")
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			cur, err := tx.Task(ctx, "t1")
+			if err != nil {
+				return err
+			}
+			next := cur.Text()
+			next.Prompt = "a new prompt"
+			_, err = tx.EditTask(ctx, "t1", cur.Revision, next)
+			return err
+		})
+		check("after a prompt edit")
+	})
 	t.Run("SQ-40_a_differing_hint_is_stored_and_read", func(t *testing.T) {
 		s := newTask(t)
 		id := startHintRun(t, s, "t1", 1, ownHintA)
@@ -148,8 +170,11 @@ func TestDedupRunHintsMigration(t *testing.T) {
 	total := hintDedupBatch*2 + 5
 	for i := 1; i <= total; i++ {
 		hint := hintPrompt
-		if i%10 == 0 {
+		switch {
+		case i%10 == 0:
 			hint = ownHintB
+		case i%7 == 0:
+			hint = ""
 		}
 		if _, err := old.db.ExecContext(ctx, `INSERT INTO runs (id, task_id, number, slot, branch, token, fix_rounds,
 			review_nudges, stalls, input_tokens, output_tokens, total_tokens, state, result, started_at, ended_at, host,
@@ -168,11 +193,14 @@ func TestDedupRunHintsMigration(t *testing.T) {
 		t.Fatalf("Open: %v", err)
 	}
 	closeOnCleanup(t, s)
-	for _, i := range []int{1, hintDedupBatch, hintDedupBatch + 1, total - 5, total} {
+	for _, i := range []int{1, 7, 14, hintDedupBatch, hintDedupBatch + 1, total - 5, total} {
 		id := model.RunID(fmt.Sprintf("r%04d", i))
 		want, wantRaw := hintPrompt, ""
-		if i%10 == 0 {
+		switch {
+		case i%10 == 0:
 			want, wantRaw = ownHintB, ownHintB
+		case i%7 == 0:
+			want, wantRaw = "", ""
 		}
 		if got := rawHint(t, s, id); got != wantRaw {
 			t.Errorf("run %d stored hint %q, want %q", i, got, wantRaw)

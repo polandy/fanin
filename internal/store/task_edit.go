@@ -61,8 +61,8 @@ func (t *Tx) EditTask(ctx context.Context, id model.TaskID, rev int64, next mode
 		return nil, fmt.Errorf("store: encode after of task %q: %w", id, err)
 	}
 	if next.Prompt != task.Prompt {
-		// runs that read the old prompt through an empty hint keep it as their own hint
-		if _, err := t.tx.ExecContext(ctx, `UPDATE runs SET hint = ? WHERE task_id = ? AND hint = ''`,
+		// runs that read the old prompt keep it as their own hint
+		if _, err := t.tx.ExecContext(ctx, `UPDATE runs SET hint = ?, hint_is_prompt = 0 WHERE task_id = ? AND hint_is_prompt = 1`,
 			model.CapHint(task.Prompt), string(id)); err != nil {
 			return nil, fmt.Errorf("store: keep the prompt of task %q as the hint of its runs: %w", id, err)
 		}

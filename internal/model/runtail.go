@@ -36,11 +36,12 @@ func CapHint(hint string) string {
 	return cut
 }
 
-// StoredHint is the hint a run row keeps: empty when hint is the task's prompt (or its capped form), else the hint
-// capped at RunHintCap (SCENARIOS SQ-40).
-func StoredHint(hint, prompt string) string {
-	if hint == prompt || hint == CapHint(prompt) {
-		return ""
+// StoredHint is the hint a run row keeps and whether the run reads the task's prompt instead: a non-empty hint equal
+// to the prompt (or its capped form) is not stored; any other hint, empty included, is, capped at RunHintCap
+// (SCENARIOS SQ-40).
+func StoredHint(hint, prompt string) (stored string, isPrompt bool) {
+	if hint != "" && (hint == prompt || hint == CapHint(prompt)) {
+		return "", true
 	}
-	return CapHint(hint)
+	return CapHint(hint), false
 }
