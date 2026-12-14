@@ -263,7 +263,7 @@ press without movement stays a click.
 - **Drop.** A valid drop sends one queue batch (as the row actions do, so the 6+ confirm, the effect line, the Undo
   toast and the FLIP from where the ghost was apply). A waiting row's drop is one op `before` the next task of its chain
   (else `after` the last); its effect line names its new place in the chain.
-- **Repaints.** While a drag is live, repaints wait (`holdRender` in `app.js`); the last one asked for runs at the drop.
+- **Repaints.** From the press on a row (before the drag lifts, UI-R35) until the drop or the release, repaints wait (`holdRender` in `app.js`), so a live update cannot replace the pressed row; the last one asked for runs at the end.
 - **Reduced motion.** Under `prefers-reduced-motion: reduce` the rows jump instead of sliding and the ghost is removed
   at once instead of sliding back; the ghost still follows the pointer.
 
