@@ -64,7 +64,7 @@ func TestBehind(t *testing.T) {
 }
 
 // see SCENARIOS DP-16: the merge of a task records it as pending once, with its newest merge commit; recording a
-// deploy clears every pending task and keeps the commits; a corrupt record is an error.
+// deploy clears the pending tasks it covers and keeps the commits; a corrupt record is an error.
 const (
 	c1 = "aaa1"
 	c2 = "aaa2"
@@ -87,7 +87,10 @@ func TestDP16PendingMergedTasks(t *testing.T) {
 			State{Merged: c3, Pending: []Pending{{Task: "t1", Commit: c3}, {Task: "t2", Commit: c2}}}},
 		{"no task", func() error { return MarkMerged(dir, c4, "") },
 			State{Merged: c4, Pending: []Pending{{Task: "t1", Commit: c3}, {Task: "t2", Commit: c2}}}},
-		{"deployed", func() error { return Mark(dir, c4, true) }, State{Merged: c4, Deployed: c4}},
+		{"deployed", func() error { return Mark(dir, c4, true) },
+			State{Merged: c4, Deployed: c4, Pending: []Pending{{Task: "t1", Commit: c3}, {Task: "t2", Commit: c2}}}},
+		{"deployed covering", func() error { return MarkDeployed(dir, c4, func(string) (bool, error) { return true, nil }) },
+			State{Merged: c4, Deployed: c4}},
 	}
 	for _, c := range steps {
 		t.Run(c.name, func(t *testing.T) {
@@ -111,5 +114,57 @@ func TestDP16PendingMergedTasks(t *testing.T) {
 	}
 	if err := MarkMerged(t.TempDir(), "main", "t3"); !errors.Is(err, ErrBadCommit) {
 		t.Errorf("MarkMerged(main) = %v, want ErrBadCommit", err)
+	}
+}
+
+// see SCENARIOS DP-16: recording a deploy clears only the pending tasks whose merge the deployed commit covers; a
+// task merged after the built commit stays pending; a covered-check error keeps the record unchanged.
+func TestDP16DeployedKeepsLaterMerges(t *testing.T) {
+	dir := t.TempDir()
+	for _, m := range [][2]string{{c1, "t1"}, {c2, "t2"}, {c3, "t3"}} {
+		if err := MarkMerged(dir, m[0], m[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	covered := func(commit string) (bool, error) { return commit != c3, nil }
+	if err := MarkDeployed(dir, c2, covered); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Read(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := State{Merged: c3, Deployed: c2, Pending: []Pending{{Task: "t3", Commit: c3}}}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Fatalf("state (-want +got):\n%s", diff)
+	}
+	boom := errors.New("git failed")
+	failing := func(string) (bool, error) { return false, boom }
+	if err := MarkDeployed(dir, c3, failing); !errors.Is(err, boom) {
+		t.Fatalf("MarkDeployed with a failing check = %v, want %v", err, boom)
+	}
+	if after, _ := Read(dir); !cmp.Equal(want, after) {
+		t.Errorf("a failed check changed the record: %+v", after)
+	}
+	if err := MarkDeployed(dir, "main", covered); !errors.Is(err, ErrBadCommit) {
+		t.Errorf("MarkDeployed(main) = %v, want ErrBadCommit", err)
+	}
+}
+
+// see SCENARIOS DP-16: without a covered check only the entries at the deployed commit are cleared.
+func TestDP16DeployedWithoutCheck(t *testing.T) {
+	dir := t.TempDir()
+	for _, m := range [][2]string{{c1, "t1"}, {c2, "t2"}} {
+		if err := MarkMerged(dir, m[0], m[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Mark(dir, c1, true); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := Read(dir)
+	want := State{Merged: c2, Deployed: c1, Pending: []Pending{{Task: "t2", Commit: c2}}}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Fatalf("state (-want +got):\n%s", diff)
 	}
 }
