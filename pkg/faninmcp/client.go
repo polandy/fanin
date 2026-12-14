@@ -177,6 +177,19 @@ func (c *Client) Decide(ctx context.Context, in Decide) (DecideAnswer, error) {
 	return res, nil
 }
 
+// Reserve takes the next number of a numbered series for the run's task through fanind (SCENARIOS CH-52).
+func (c *Client) Reserve(ctx context.Context, in Reserve) (ReserveAnswer, error) {
+	var res ReserveAnswer
+	if err := c.post(ctx, ReservePath(c.run), in, &res); err != nil {
+		return ReserveAnswer{}, err
+	}
+	if res.Number == "" {
+		return ReserveAnswer{}, fmt.Errorf("%w: POST %s answered without a number; update fanin",
+			ErrAnswer, ReservePath(c.run))
+	}
+	return res, nil
+}
+
 // post sends body; a 2xx answer is decoded into out, or discarded when out is nil.
 func (c *Client) post(ctx context.Context, path string, body, out any) error {
 	b, err := json.Marshal(body)

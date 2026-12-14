@@ -7,6 +7,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/reserve"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/sched"
 )
@@ -38,6 +39,20 @@ func (f *forges) BaseFiles(ctx context.Context, p config.Project) ([]string, err
 		return nil, fmt.Errorf("list the files of origin/%s of %s at %s: %w", p.Base, p.Name, p.Path, err)
 	}
 	return strings.Split(strings.TrimSpace(string(res.Stdout)), "\n"), nil
+}
+
+// freshBase lists the files of origin/<base> after fetching it, so a reservation counts what merged a moment ago.
+type freshBase struct{ f *forges }
+
+var _ reserve.Base = freshBase{}
+
+// BaseFiles fetches origin/<base> into p's checkout and lists its paths (SCENARIOS CH-48).
+func (b freshBase) BaseFiles(ctx context.Context, p config.Project) ([]string, error) {
+	argv := []string{gitProgram, "-C", p.Path, gitFetch, "--quiet", mirrorRemote, p.Base}
+	if _, err := b.f.runner.Run(ctx, runtime.Cmd{Argv: argv, Timeout: runtime.GitNetTimeout}); err != nil {
+		return nil, fmt.Errorf("fetch origin/%s of %s at %s: %w", p.Base, p.Name, p.Path, err)
+	}
+	return b.f.BaseFiles(ctx, p)
 }
 
 // PostClash posts fanin/clash on head of PR pr of p (SCENARIOS CH-37).

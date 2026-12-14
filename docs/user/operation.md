@@ -874,6 +874,10 @@ for each run; without them the command refuses to start and names the missing va
   high-impact label refuses it and the worker uses `fanin_ask`. Only five classes still come to you through
   `fanin_ask`: a secret or credential, deleting data, a release, a prod deploy and an irreversible step outside the
   worker's worktree; a `fanin_ask` for anything else opens no question and tells the worker to use `fanin_decide`.
+- `fanin_reserve` (`series`: the pattern the prompt lists, or a path of a file of the series): in a project with
+  `reserve_numbers: true`, the worker takes the number of each new migration or ADR from fanind instead of its
+  checkout, so two parallel PRs never take the same one. A task that is canceled or done gives its numbers back; a
+  PR whose new numbered file uses a number its task did not reserve is RED `reserve` until the worker renames it.
 
 A report counts only with the token of the task's current run; a report from an older run is refused and logged.
 A worker without MCP writes `result.json` (the same fields plus `"token"`) into its run directory instead. fanind

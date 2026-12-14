@@ -19,11 +19,9 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/api"
-	"github.com/polandy/fanin/internal/ask"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/dbsize"
-	"github.com/polandy/fanin/internal/decide"
 	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/eventrate"
 	"github.com/polandy/fanin/internal/fleet"
@@ -262,11 +260,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err := errors.Join(useGuard(live, reports, verifier, parts.forges, log, d), usePermissions(live, reports, st, svc, log)); err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
-	asker, err := ask.New(ask.Deps{Runs: reports, Questions: svc, Log: log})
-	if err != nil {
-		return fmt.Errorf("fanind: %w", err)
-	}
-	decider, err := decide.New(decide.Deps{Runs: reports, Store: st, Log: log})
+	asker, decider, reserver, err := workerServices(live, reports, svc, st, parts.forges, log)
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
@@ -282,7 +276,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	h, err := api.New(api.Config{Source: st.Reader(), OwnerToken: token, QueueToken: queueToken, Clock: d.clock, Logger: log, Registry: reg,
 		Projects: projectsOf(live), ConfigGeneration: live.Generation, Kinds: runKinds(live), ProjectInfo: projectInfo(live), Placement: placementOf(live), Fleet: fleet.New(fleet.Deps{Config: live, Runner: runnerOf(d), Clock: d.clock, Managed: managedAgents(st), Log: log}), Owner: svc, Intake: in, Milestones: ms,
 		VerifyInit: vinit, VerifyViews: vviews, Webhooks: hooks, Reports: reports, Reload: reloadCommand{svc: reloader},
-		Verify: verifier, Ask: asker, Decide: decider, Decisions: svc, Stats: statsRebuilder{st: st},
+		Verify: verifier, Ask: asker, Decide: decider, Reserve: reserver, Decisions: svc, Stats: statsRebuilder{st: st},
 		StatsRead: st, CacheLoss: newCacheLossReader(st, live), AfterWindows: st, StatsMarkers: st, StatsTargets: statsTargetsOf(live), Metrics: metrics.Gate(prometheusOn(live), metrics.Handler(st, log, metrics.WithLoop(loop, d.clock), metrics.WithFacts(st), metrics.WithSuppressed(st.SuppressedCounts), metrics.WithDBSize(sizeWatch.Last), metrics.WithStreams(streams), metrics.WithTimings(timings))), ForgeTokens: forgeTokens(cfg, d.getenv), StoreProblems: sizeWatch.Problems, LoopProblems: d.loops.Problems,
 		MaxStreams: cfg.API.MaxStreams, StreamWriteTimeout: cfg.API.StreamWriteTimeout.Std(), Streams: streams,
 		Screens: parts.screens, MaxLiveViewers: cfg.API.LiveViewers,
