@@ -78,8 +78,8 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
 - A widening that would leave `allowed_paths` over 20 entries (the owner's `Widen allowed_paths` answer,
   `fanin task scope --add`, fanind's own widening) compacts the merged list first, deterministically: exact files of
   one directory with a common basename prefix and extension become `dir/prefix*.ext` (`x.go` + `x_test.go` →
-  `x*.go`), then exact files of one directory with one extension become `dir/*.ext`. A glob never reaches past one
-  directory level and never covers a `quality.guard_paths` file, a workflow directory or `scripts/check-*`. Only a
+  `x*.go`), then exact files of one directory with one extension become `dir/*.ext`, then, while still over the cap, the entries under the deepest directory holding two or more
+  become `dir/**` (narrowest first; never a `{a,b}` brace glob, the matcher has none). A glob never covers a `quality.guard_paths` file, a workflow directory or `scripts/check-*`. Only a
   list still over the cap is refused.
 - Source: —. Test: `internal/scope/compact_test.go`, `internal/owner/scope_test.go`,
   `internal/sched/scope_widen_test.go`. Mark: CHANGES (C-LOOP).
