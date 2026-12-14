@@ -158,7 +158,12 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
 ### Lint
 
 - golangci-lint v2, pinned in the flake. It runs the default set (errcheck, govet, ineffassign, staticcheck,
-  unused) plus errorlint, revive (exported doc comments), gocritic, misspell, nilerr, bodyclose and goconst.
+  unused) plus errorlint, revive (exported doc comments), gocritic, misspell, nilerr, bodyclose, goconst and sloglint.
+- sloglint: key-value arguments only (no `slog.String(...)` attrs), snake_case keys, a static message, and the
+  `...Context` variant where a `ctx` is in scope. `issues.new-from-merge-base: origin/main` limits it to lines
+  that differ from `origin/main`, so the 18 findings in existing code do not fail the build; fix them when you touch
+  the line. CI checks out full history, so the merge base exists; locally run `git fetch origin` first.
+  `scripts/test-checks.sh` proves a mixed-style call fails (fixtures in `scripts/testdata/sloglint/`).
 - errcheck excludes only `(*os.File).Close` on read paths and `os.Remove` in cleanup.
 - gosec stays off as in skipper; `govulncheck` covers dependencies.
 - Format with `gofmt` (no gofumpt).
