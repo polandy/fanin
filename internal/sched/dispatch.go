@@ -126,12 +126,8 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 				continue
 			}
 		}
-		_, held, err := s.dispatchHold(ctx, p, t)
-		if err != nil {
-			return model.Task{}, false, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
-		}
-		if !held {
-			return t, true, nil
+		if held, err := s.heldBack(ctx, p, t, s.dispatchHold); err != nil || !held {
+			return t, err == nil, err
 		}
 	}
 	return model.Task{}, false, s.watchParked(ctx, p, open, ceiling, true)
