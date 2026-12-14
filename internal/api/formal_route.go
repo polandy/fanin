@@ -70,7 +70,8 @@ func (s *Server) serveFormalProject(w http.ResponseWriter, r *http.Request) {
 	out := wire.FormalProject{Project: project, Properties: []wire.FormalProperty{}}
 	for _, rec := range recs {
 		p := wire.FormalProperty{Area: rec.Area, Property: rec.Property, Statement: rec.Statement, Harm: rec.Harm,
-			Tool: rec.Tool, Bounds: rec.Bounds, SyncCommit: rec.SyncCommit, Coverage: append([]string{}, rec.Files...)}
+			Tool: rec.Tool, ToolVersion: rec.ToolVersion, Bounds: rec.Bounds, SyncCommit: rec.SyncCommit,
+			Coverage: append([]string{}, rec.Files...), Functions: append([]string{}, rec.Functions...)}
 		if f, ok := latest[rec.Area]; ok {
 			at := f.CheckedAt
 			p.Outcome, p.Stale, p.CheckedAt, p.RunID = f.Outcome, f.Outcome == model.FormalStale, &at, string(f.RunID)

@@ -5764,7 +5764,7 @@ components:
     FormalProperty:
       type: object
       description: FormalProperty is one property of a project's formal coverage with its area's latest result.
-      required: [area, property, statement, harm, tool, bounds, sync_commit, coverage, outcome, stale]
+      required: [area, property, statement, harm, tool, tool_version, bounds, sync_commit, coverage, functions, outcome, stale]
       properties:
         area:
           type: string
@@ -5776,11 +5776,17 @@ components:
           type: string
         tool:
           type: string
+        tool_version:
+          type: string
         bounds:
           type: string
         sync_commit:
           type: string
         coverage:
+          type: array
+          items:
+            type: string
+        functions:
           type: array
           items:
             type: string

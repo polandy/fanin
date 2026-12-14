@@ -164,6 +164,7 @@ active and disabled; the table names what is specific.
 | **Pill** | a task state | Lower-case word on its tinted ground. Only for a state of the daemon's state table; never a button. |
 | **Chip** | a neutral fact (host, kind, PR, slots) | Outlined. `warn`: a limit is reached. `bad`: hold, stale. `lock`: merge lock. A PR chip is a link and stays out of the row's click. |
 | **Badge** | a count | Accent; `owner` for the Needs you counter. Absent at zero. Its text is in the accessible name of its link. |
+| **State chart** | a TLA+ state graph (Formal run view) | Inline SVG in a bordered scroll box: a state is a `--card` box with `--line` stroke and its label, a step an arrow in `--muted` with its label; at most 40 states, a cut graph says "Truncated: showing the first 40 of N states" below. The staleness of a property is a chip (`stale` on the failed tint, else `current`), not a new badge; the `formal` chip on a lane head is a plain chip link. |
 | **Card** | one thing with a border | Default, `warn`, `bad`, `sel`. No nested cards: a box inside a card is a Now box or a table. |
 | **Row** | one item of a list | Project marker and title, then the state as a coloured word and the reason. At most one button, at the right, that navigates and says where (Answer, Review, Open). Hover (if it is a link), `sel`. |
 | **Pipeline node** | a task in the graph | Default, hover, focus, `sel` (accent outline), `owner` (amber ring), `failed` (red ring), `watch` (warn border), `done` (muted title), fold ("3 done · show"). A count badge says how many tasks it blocks. |
