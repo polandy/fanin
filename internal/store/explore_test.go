@@ -122,7 +122,9 @@ func TestExploreDuplicateFingerprintEX11(t *testing.T) {
 		t.Fatalf("first sight = %+v created=%v, want a new row seen once at t0", first, created)
 	}
 	finishExploreRun(t, s, r1, ExploreRunFinished, "")
-	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.SetFindingStatus(ctx, project, "fp1", FindingIgnored) })
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		return tx.SetFindingStatus(ctx, project, "fp1", FindingIgnored)
+	})
 	clk.Advance(24 * time.Hour)
 	r2 := startExploreRun(t, s, project)
 	again, created := upsertFinding(t, s, r2, "fp1")
