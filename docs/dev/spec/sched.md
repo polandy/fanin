@@ -973,7 +973,7 @@ hold add ci` (see [owner](owner.md)).
 A ci hold has a `scope` (SCENARIOS FX-2): `base` (default) is lifted by a green base head or its fix merge; `branches`
 only by its fix merge. `recheck` reads no base for a branches hold, `liftGreen` refuses it, and `liftBecause` cancels no
 queued fix task of it. `holds.scope` and `holds.prs` (comma-separated PR numbers a branches hold covers) come from
-migration 0082; the snapshot shows both.
+migration 0083; the snapshot shows both.
 
 Boundaries of the base watch:
 
