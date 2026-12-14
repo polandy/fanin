@@ -55,10 +55,10 @@ func TestStatsLearnLR9(t *testing.T) {
 			t.Fatalf("learn = %d %s", resp.StatusCode, resp.Body)
 		}
 		want := wire.StatsLearn{Project: projAlpha, Tasks: []wire.StatsLearnTask{
-			{Task: "alpha-9", Project: projAlpha, Cause: "lint", State: "done", PR: 12, Before: 6, Threshold: 5,
+			{Task: "alpha-9", Project: projAlpha, Cause: "lint", State: string(model.TaskDone), PR: 12, Before: 6, Threshold: 5,
 				WindowSeconds: 7 * 24 * 3600, After: &after, CreatedAt: t0.Add(-2 * time.Hour), MergeCommit: learnHead,
 				MergedAt: &merged},
-			{Task: "alpha-3", Project: projAlpha, Cause: "test", State: "queued", Before: 5, Threshold: 5,
+			{Task: "alpha-3", Project: projAlpha, Cause: "test", State: string(model.TaskQueued), Before: 5, Threshold: 5,
 				WindowSeconds: 3600, Dropped: 1, CreatedAt: t0.Add(-3 * time.Hour)},
 		}}
 		if f.project != projAlpha {
