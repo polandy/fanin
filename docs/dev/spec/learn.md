@@ -120,7 +120,7 @@ merged learn task once, from its own counts, in the reconcile pass (the same pas
    - `effective` when the rate after is at most `(100 - learn.min_drop)` percent of the rate before.
    - `ineffective` otherwise.
 
-The verdict, the number of inconclusive evaluations and the time are columns of `learn_tasks` (migration 0084).
+The verdict, the number of inconclusive evaluations and the time are columns of `learn_tasks` (migration 0085).
 
 ### Follow-up and revert
 
