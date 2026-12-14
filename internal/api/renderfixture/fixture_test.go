@@ -567,6 +567,29 @@ func TestUIR20_FixtureServesStatsMarkers(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RC-14: the fixture serves its lessons memory, narrowed to a project, and refuses a removal.
+func TestRC14_FixtureServesLessons(t *testing.T) {
+	fx := loadTestFixture(t)
+	fx.Lessons = []model.LearnEntry{{ID: 1, Project: "p", Cause: model.RedLint, Rule: "Wrap errors.", Hits: 2},
+		{ID: 2, Project: "q", Cause: model.RedTest, Rule: "Run all.", Hits: 1}}
+	h, err := fx.Handler(Token)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	var all, one wire.StatsLessons
+	if code := get(t, srv, "/api/v1/stats/lessons", &all); code != http.StatusOK || len(all.Projects) != 2 {
+		t.Fatalf("lessons = %d, %+v; want 200 with two projects", code, all)
+	}
+	if code := get(t, srv, "/api/v1/stats/lessons?project=q", &one); code != http.StatusOK || len(one.Projects) != 1 {
+		t.Errorf("lessons of q = %d, %+v; want q only", code, one)
+	}
+	if err := (lessonsReader{fx}).DeleteLearnEntry(context.Background(), "p", 1); err == nil {
+		t.Error("DeleteLearnEntry on the fixture = nil error, want a refusal")
+	}
+}
+
 // see SCENARIOS VF-40: the fixture has no evidence, and the task page's evidence read still answers 200 with no runs.
 func TestVF40_FixtureEvidenceListIsEmptyNot500(t *testing.T) {
 	fx := loadTestFixture(t)

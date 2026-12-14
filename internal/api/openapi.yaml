@@ -1887,6 +1887,62 @@ paths:
           $ref: '#/components/responses/Error400'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/stats/lessons:
+    get:
+      summary: The lessons memory of every project
+      description: >-
+        Each project's lessons memory, the structured lessons workers wrote into their PRs' Lessons section after a fix round: the entries most-hit first with their fields and provenance, the characters they take in a prompt, and what the memory did with the lessons it was given per outcome (added, strengthened, malformed, rejected, evicted). An unreadable store is a 500, never an empty list (SCENARIOS RC-14).
+      operationId: get_stats_lessons
+      x-fanin-auth: read
+      parameters:
+        - name: project
+          in: query
+          required: false
+          description: 'Narrow to one project; empty is all projects.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsLessons'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/lessons/{project}/{id}:
+    delete:
+      summary: Remove one entry of a project's lessons memory
+      description: >-
+        The entry no longer reaches a worker prompt; a later lesson may add it again (SCENARIOS RC-13).
+      operationId: delete_lesson
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      parameters:
+        - name: project
+          in: path
+          required: true
+          description: Project name.
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          description: Entry id, as the stats route and fanin lessons list it.
+          schema:
+            type: integer
+      responses:
+        '204':
+          description: removed
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/stats/view:
     get:
       summary: Everything the full Stats view shows
@@ -5527,6 +5583,70 @@ components:
           description: 'USDEq is the estimated extra cost of the lost waits; Unpriced counts the lost runs it leaves out.'
         unpriced:
           type: integer
+    StatsLessons:
+      type: object
+      description: >-
+        StatsLessons is the lessons memory of every project, or of the one asked for (SCENARIOS RC-14).
+      required: [project, projects]
+      properties:
+        project:
+          type: string
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/LessonsProject'
+    LessonsProject:
+      type: object
+      description: >-
+        LessonsProject is one project's lessons memory: its entries most-hit first, the characters they take in a prompt and what the memory did with the lessons it was given, per outcome.
+      required: [project, chars, entries, counts]
+      properties:
+        project:
+          type: string
+        chars:
+          type: integer
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/LessonEntry'
+        counts:
+          type: object
+          additionalProperties:
+            type: integer
+    LessonEntry:
+      type: object
+      description: >-
+        LessonEntry is one entry of a lessons memory with its provenance.
+      required: [id, cause, rule, task_id, pr, merged_at, hits, last_hit]
+      properties:
+        id:
+          type: integer
+        cause:
+          type: string
+        rule:
+          type: string
+        why:
+          type: string
+        bad:
+          type: string
+        good:
+          type: string
+        trigger:
+          type: string
+        check:
+          type: string
+        task_id:
+          type: string
+        pr:
+          type: integer
+        merged_at:
+          type: string
+          format: date-time
+        hits:
+          type: integer
+        last_hit:
+          type: string
+          format: date-time
     StatsHealth:
       type: object
       description: >-

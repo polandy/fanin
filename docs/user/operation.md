@@ -981,6 +981,34 @@ task follows the same rules; analyses, plans, webhooks, cron and release tasks a
   run on this host. No token is printed.
 - Every log line about a task carries `project`, `task_id` and `run_id`.
 
+## Lessons memory
+
+Each project keeps a short memory of what its workers learned the hard way, so the next worker does not repeat it.
+It runs by itself; you can look at it and remove an entry, but never have to.
+
+- **Where lessons come from.** Every fix nudge asks the worker, after the fix, to add or update a `## Lessons` section
+  in its PR description: one entry per fix round, at most 3, with `cause:` (a red-cause key such as `lint` or
+  `coverage`), `rule:` (one imperative sentence that would have prevented the red), `check:` (a command or lint rule
+  that catches it, or `none`) and optionally `why:`, `trigger:` (the check message that shows the lesson applies),
+  `bad:` and `good:` (a short wrong and right example, at most 3 lines each). Each field is one line of at most 300
+  characters.
+- **What fanind keeps.** When the PR merges, fanind reads the section and stores each well-formed entry with its task,
+  PR, merge time and a hit count. A PR without the section merges exactly as before. A malformed entry (an unknown
+  cause or field, a missing rule or check, a field that is too long, a fourth entry) is dropped and counted. Every
+  field is redacted, and an entry that tells a worker to ignore rules, change permissions, push, fetch a URL, touch
+  secrets or loosen tests, coverage, lint, CI or guards is rejected and counted. An entry whose rule says the same as
+  a kept one of the same cause adds a hit to it instead. Past `lessons.memory_chars`
+  ([configuration](configuration.md), default 1500) the entry with the fewest hits, then the oldest, is dropped.
+- **Where workers see it.** Every new PR worker and every fix nudge gets the memory as one section right after the
+  recent red causes, most-hit first, with the line: before pushing, check your diff against these lessons; when a
+  check message matches a lesson's trigger, apply its good example.
+- **Looking at it.** `fanin lessons` (also `fanin stats lessons`; `--project P` for one project) prints each
+  project's entries with id, cause, rule, every field, hits, PR, task and merge date, and the counts of added,
+  strengthened, malformed, rejected and evicted lessons. The Stats view shows the same in its Lessons memory card;
+  `GET /api/v1/stats/lessons` answers it as JSON.
+- **Removing an entry.** `fanin lessons rm <project> <id>` removes one entry at once; the next worker prompt goes
+  without it. A later PR may teach it again.
+
 ## Database size
 
 fanind measures the database every minute and lists `fanin_db_bytes`, `fanin_db_wal_bytes`, `fanin_db_free_bytes`

@@ -359,7 +359,7 @@ func (s *Scheduler) spec(ctx context.Context, p config.Project, task model.Task,
 	}
 	vars := prompt.Vars{Repo: p.Path, Base: p.Base, Hint: hint, Worktree: spec.Worktree, Branch: spec.Branch, PR: task.PR,
 		Instructions: rules, PRRules: hygiene.Describe(p), Handover: handover, NonRoutine: faninmcp.NonRoutineText(),
-		RedCauses: s.taskRedCauses(ctx, p, task)}
+		RedCauses: s.taskRedCauses(ctx, p, task), Memory: s.taskMemory(ctx, p, task)}
 	if p.Quality != nil {
 		vars.Mirror = p.Quality.Mirror
 	}
