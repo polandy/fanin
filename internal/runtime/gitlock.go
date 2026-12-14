@@ -8,6 +8,9 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
+
+	"github.com/polandy/fanin/internal/clock"
 )
 
 const (
@@ -19,8 +22,15 @@ const (
 // refUpdating are the git subcommands that write refs or worktree metadata in a clone's shared git dir.
 var refUpdating = []string{"fetch", "pull", "push", "worktree", "branch", "update-ref", "tag", "remote", "gc", "pack-refs"}
 
+const (
+	// GitLockRetries is how often a ref-updating git call that met a held lock is run again before the error surfaces.
+	GitLockRetries = 3
+	// GitLockRetryDelay is the pause on the injected clock before each such retry.
+	GitLockRetryDelay = 2 * time.Second
+)
+
 // refLockMarkers are the stderr texts of a git call that met a lock held by another process.
-var refLockMarkers = []string{"cannot lock ref", "Unable to create '", ".lock': File exists"}
+var refLockMarkers = []string{"cannot lock ref", "unable to update local ref", "Unable to create '", ".lock': File exists"}
 
 // IsRefLockError reports whether err is a git failure over a ref or file lock held by another process.
 func IsRefLockError(err error) bool {
@@ -37,11 +47,15 @@ var gitLocks = struct {
 	locks map[string]chan struct{}
 }{locks: map[string]chan struct{}{}}
 
-type serialised struct{ inner Runner }
+type serialised struct {
+	inner Runner
+	clk   clock.Clock
+}
 
 // SerialiseGit wraps inner so ref-updating git calls in one clone, its worktrees included, run one at a time.
-// Calls in other clones and every other command pass through.
-func SerialiseGit(inner Runner) Runner { return serialised{inner: inner} }
+// A call that still meets a held lock (another process) is retried GitLockRetries times, GitLockRetryDelay
+// apart on clk, with the clone's lock released while it waits. Calls in other clones and every other command pass through.
+func SerialiseGit(inner Runner, clk clock.Clock) Runner { return serialised{inner: inner, clk: clk} }
 
 // Run waits for the clone's lock before a ref-updating git call and releases it when the call ends.
 func (s serialised) Run(ctx context.Context, cmd Cmd) (Result, error) {
@@ -50,6 +64,20 @@ func (s serialised) Run(ctx context.Context, cmd Cmd) (Result, error) {
 		return s.inner.Run(ctx, cmd)
 	}
 	lock := gitLock(commonDir(dir))
+	for attempt := 0; ; attempt++ {
+		res, err := s.once(ctx, lock, cmd)
+		if err == nil || attempt >= GitLockRetries || !IsRefLockError(err) {
+			return res, err
+		}
+		select {
+		case <-s.clk.After(GitLockRetryDelay):
+		case <-ctx.Done():
+			return res, context.Cause(ctx)
+		}
+	}
+}
+
+func (s serialised) once(ctx context.Context, lock chan struct{}, cmd Cmd) (Result, error) {
 	select {
 	case lock <- struct{}{}:
 	case <-ctx.Done():
