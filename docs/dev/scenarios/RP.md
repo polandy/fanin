@@ -188,7 +188,8 @@ again, no second worker is started, no second run exists.
 - Then:
   - Before the forge merge (lock, re-gate, holds), the merge runs again after a backoff of 1, 2 and 4 min.
   - After a successful forge merge, only the record (merged event, `post_merge`, hook) is retried; `Merger.Merge`
-    is never called again, so the PR merges once and records one `merged` event.
+    is never called again, so the PR merges once and records one `merged` event. This holds as well when the
+    append of the `merged` event itself fails (a failing insert): the record is retried.
   - Each retry is a `merge_retried` event with `attempt` and `reason=store_error` and counts in
     `fanin_merge_retries_total{reason}`; after the last attempt the merge is a failed step as before (WD-25).
 - Source: arch review E04. Test: `internal/sched/merge_retry_test.go`. Mark: NEW.
