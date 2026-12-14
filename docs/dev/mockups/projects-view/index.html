@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fanin Projects view, round 2</title>
+<style>
+:root {
+  color-scheme: dark;
+  /* surfaces */
+  --bg: #14161a; --card: #1d2026; --open: #222733; --band: #2c3342; --sheet: #272c35;
+  --line: #363c48; --line2: #2b303a;
+  /* text */
+  --fg: #e8e8e8; --muted: #a0a6ae; --zero: #868d98;
+  /* the one accent, and the two status colours that carry meaning */
+  --accent: #7aa2ff; --you: #ffc565; --you-bg: #3a2a0c; --bad: #ff8a8f;
+  /* three text sizes */
+  --s: 13px; --m: 15px; --l: 19px;
+  --target: 44px; --gut: 16px;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: #0c0d10; color: var(--fg); font: var(--m)/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ---------- mockup chrome (not part of the design) ---------- */
+.lab { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); background: #101216; }
+.lab h1 { margin: 0; font-size: var(--m); font-weight: 650; }
+.lab .hint { color: var(--muted); font-size: var(--s); flex: 1 1 260px; }
+.seg { display: none; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { min-height: 40px; padding: 0 14px; border: 0; background: transparent; color: var(--muted); font-size: var(--s); font-weight: 600; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--sheet); color: var(--fg); }
+.stage { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; padding: 24px 16px 48px; overflow-x: auto; }
+.col-dev { flex: none; }
+.cap { font-size: var(--s); color: var(--muted); margin: 0 0 8px 2px; }
+.device { position: relative; background: var(--bg); border: 1px solid #3c4250; border-radius: 14px; overflow: hidden; }
+.device.phone { width: 392px; }
+.device.desk { width: 1180px; }
+.screen { container: app / inline-size; height: 780px; overflow-y: auto; overscroll-behavior: contain; }
+.device.desk .screen { height: 820px; }
+
+/* a real phone sees the phone design edge to edge, one frame at a time */
+@media (max-width: 640px) {
+  .seg { display: inline-flex; }
+  .col-dev.desk, .cap { display: none; }
+  body[data-view="a"] .col-dev.b, body[data-view="b"] .col-dev.a { display: none; }
+  .col-dev { flex: 1 1 auto; min-width: 0; }
+  .stage { padding: 0; display: block; overflow: visible; }
+  .device.phone { width: auto; border: 0; border-radius: 0; overflow: visible; }
+  .device.phone .screen { height: auto; overflow: visible; padding-bottom: 60px; }
+  .device.phone .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; }
+  .device.phone .overlay, .device.phone .toast { position: fixed; }
+}
+
+/* ---------- the design ---------- */
+.apphead { display: flex; align-items: center; gap: 12px; padding: 10px var(--gut); border-bottom: 1px solid var(--line); }
+.apphead .brand { font-weight: 700; font-size: var(--l); }
+.apphead nav { display: none; gap: 20px; font-size: var(--m); color: var(--muted); }
+.apphead nav b { color: var(--fg); font-weight: 600; box-shadow: 0 2px 0 var(--accent); padding-bottom: 3px; }
+.apphead .live { margin-left: auto; font-size: var(--s); color: var(--muted); }
+.page { padding: 12px 12px 24px; }
+.pagehead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 2px 4px 12px; }
+.pagehead h2 { margin: 0; font-size: var(--l); }
+.pagehead .tot { font-size: var(--s); color: var(--muted); }
+.jump { min-height: var(--target); padding: 0 14px; border-radius: 999px; border: 0; background: var(--you-bg); color: var(--you); font-size: var(--s); font-weight: 650; margin-left: auto; }
+
+/* --- project card, collapsed --- */
+.pc { background: var(--card); border: 1px solid var(--line); border-radius: 10px; margin: 0 0 12px; }
+.pc-top { display: contents; }
+.pc-head { display: flex; align-items: center; }
+.pc-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 8px 6px var(--gut); border: 0; background: none; text-align: left; }
+.pc-toggle .bar { flex: none; width: 4px; height: 20px; border-radius: 2px; background: var(--pc); }
+.pc-toggle .pn { font-size: var(--l); font-weight: 650; overflow-wrap: anywhere; }
+.pc-toggle .mark { font-size: var(--s); color: var(--muted); }
+.pc-toggle .sp { flex: 1; }
+.pc-acts { display: flex; align-items: center; gap: 4px; padding-right: 6px; }
+.pc-menu { width: var(--target); height: var(--target); border: 0; background: none; color: var(--muted); font-size: var(--l); line-height: 1; border-radius: 8px; }
+.pc-menu:hover { color: var(--fg); }
+.cv { flex: none; display: inline-block; width: 9px; height: 9px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); }
+.cv.go { transform: rotate(-45deg); }
+.cv.dn { transform: translateY(-2px) rotate(45deg); }
+.cv.up { transform: translateY(3px) rotate(-135deg); }
+[aria-expanded="true"] > .cv.dn { transform: translateY(3px) rotate(-135deg); }
+.pc-toggle .cv { margin: 0 10px; }
+.pc-close { display: inline-flex; align-items: center; gap: 10px; min-height: var(--target); padding: 0 14px 0 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; font-size: var(--s); font-weight: 650; }
+.pc-close .cv { border-color: var(--fg); }
+
+/* 1. what needs you */
+.calls { margin: 0 var(--gut); }
+.calls:empty { display: none; }
+.you { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 12px; align-items: center; margin-bottom: 12px; padding: 12px; border-radius: 8px; background: var(--you-bg); }
+.you .yt { display: grid; gap: 3px; min-width: 0; }
+.you .k { font-size: var(--s); font-weight: 650; color: var(--you); }
+.you .t { font-weight: 600; overflow-wrap: anywhere; line-height: 1.35; }
+.you .q { overflow-wrap: anywhere; margin-top: 4px; }
+.you .m { font-size: var(--s); color: var(--muted); margin-top: 4px; }
+.you.full { grid-template-columns: minmax(0, 1fr); }
+.you.full .btn { justify-self: start; min-width: 128px; }
+.btn { min-height: var(--target); min-width: 88px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--line); background: transparent; font-size: var(--m); font-weight: 650; }
+.btn.primary { background: var(--you); border-color: var(--you); color: #201400; }
+.fixline { margin: 0 0 12px; font-size: var(--s); color: var(--muted); overflow-wrap: anywhere; }
+.fixline b { color: var(--fg); font-weight: 600; }
+
+/* 2. what runs: the approved count cells, drawn as one strip */
+.cells { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 var(--gut) 12px; border: 1px solid var(--line); border-radius: 8px; }
+.cell { display: grid; align-content: center; gap: 1px; min-height: 56px; padding: 6px 10px; border: 0; background: none; text-align: left; }
+.cell + .cell { border-left: 1px solid var(--line); }
+.cell:first-child { border-radius: 7px 0 0 7px; } .cell:last-child { border-radius: 0 7px 7px 0; }
+.cell .n { font-size: var(--l); font-weight: 650; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.cell .c { font-size: var(--s); color: var(--muted); white-space: nowrap; }
+.cell.zero .n { color: var(--zero); font-weight: 400; }
+.cell.sel { background: var(--band); box-shadow: inset 0 -3px 0 var(--accent); }
+.cell.sel .c { color: var(--fg); }
+
+/* 3. why the rest waits */
+.why { margin: 0 var(--gut) 14px; overflow-wrap: anywhere; }
+.why .h { display: block; font-weight: 650; }
+.why .d { display: block; color: var(--muted); }
+.pips { display: inline-flex; gap: 3px; margin-left: 8px; color: var(--muted); }
+.pips i { width: 8px; height: 8px; border-radius: 2px; background: currentColor; }
+.pips i.off { background: transparent; box-shadow: inset 0 0 0 1px currentColor; }
+.newtask { margin: 0 var(--gut) 14px; }
+
+/* --- project card, open: other surface, accent frame, sticky head, own collapse buttons --- */
+.pc.open { background: var(--open); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 14px 36px rgba(0, 0, 0, .55); margin: 20px 0 28px; }
+.pc.open:first-of-type { margin-top: 4px; }
+.pc.open .pc-head { position: sticky; top: 0; z-index: 4; background: var(--band); border-bottom: 1px solid var(--line); border-radius: 9px 9px 0 0; margin-bottom: 12px; }
+.pc.open .cells { background: var(--open); }
+.pc.open .cell.sel { background: var(--band); }
+.pc-body { border-top: 1px solid var(--line); }
+.sec-h { margin: 0; padding: 14px var(--gut) 8px; font-size: var(--s); color: var(--muted); }
+.sec-h b { color: var(--fg); font-weight: 650; margin-right: 6px; }
+.calls .sec-h { padding: 0 0 8px; }
+.calls .rows { margin: 0 calc(-1 * var(--gut)) 12px; }
+
+/* one row anatomy everywhere: title, one meta line, one action */
+.row { display: grid; grid-template-columns: minmax(0, 1fr) 20px; grid-template-areas: "t a" "m a"; gap: 2px 12px; align-items: center; width: 100%; min-height: 58px; padding: 9px var(--gut); border: 0; border-top: 1px solid var(--line2); background: none; text-align: left; }
+.row:hover { background: rgba(255, 255, 255, .03); }
+.row.lead { grid-template-columns: 2.4em minmax(0, 1fr) 20px; grid-template-areas: "n t a" "n m a"; }
+.row .rn { grid-area: n; font-size: var(--l); font-weight: 650; font-variant-numeric: tabular-nums; }
+.row .rt { grid-area: t; align-self: end; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.row .rm { grid-area: m; align-self: start; font-size: var(--s); color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; }
+.row .rm .bad { color: var(--bad); }
+.row .cv { grid-area: a; justify-self: center; }
+.sub { margin-left: var(--gut); border-left: 2px solid var(--line); }
+.sub .row { padding-left: 12px; }
+.more { display: block; width: 100%; min-height: var(--target); padding: 0 var(--gut); border: 0; border-top: 1px solid var(--line2); background: none; color: var(--accent); font-weight: 600; text-align: left; }
+.sub .more { padding-left: 12px; }
+.quiet { margin: 0; padding: 4px var(--gut) 16px; color: var(--muted); }
+.pc-foot { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; padding: 12px 12px 12px var(--gut); border-top: 1px solid var(--line); font-size: var(--s); color: var(--muted); }
+.pc-foot span { flex: 1 1 200px; }
+.pc-foot .pc-close { color: var(--fg); }
+.idle-line { margin: 4px 6px 0; font-size: var(--s); color: var(--muted); }
+
+.tabbar { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--card); border-top: 1px solid var(--line); }
+.tab { position: relative; display: grid; place-items: center; min-height: 52px; font-size: var(--s); font-weight: 600; color: var(--muted); }
+.tab.active { color: var(--fg); box-shadow: inset 0 -2px 0 var(--accent); }
+.tab .badge { margin-left: 6px; color: var(--you); }
+.device.desk .tabbar { display: none; }
+
+/* project menu: a bottom sheet on the phone, an anchored menu on the desktop (kept from round 1) */
+.overlay { position: absolute; inset: 0; z-index: 20; background: rgba(5, 6, 8, .6); display: flex; align-items: flex-end; }
+.overlay[hidden] { display: none; }
+.sheet { width: 100%; background: var(--sheet); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; padding: 8px 12px calc(12px + env(safe-area-inset-bottom)); }
+.sheet .grab { width: 40px; height: 4px; border-radius: 2px; background: #4a5262; margin: 0 auto 8px; }
+.sheet h4 { margin: 0 12px 6px; font-size: var(--s); color: var(--muted); font-weight: 600; }
+.mi { display: grid; gap: 1px; width: 100%; min-height: 52px; padding: 8px 12px; border: 0; border-radius: 8px; background: none; text-align: left; font-weight: 600; }
+.mi small { font-size: var(--s); font-weight: 400; color: var(--muted); }
+.mi:hover { background: #313744; }
+.mi.cancel { text-align: center; justify-items: center; align-content: center; color: var(--muted); border: 1px solid var(--line); margin-top: 6px; min-height: var(--target); }
+.device.desk .overlay { background: transparent; }
+.device.desk .overlay:not([hidden]) { display: block; }
+.device.desk .sheet { position: absolute; width: 300px; border: 1px solid var(--line); border-radius: 10px; padding: 6px; box-shadow: 0 12px 32px rgba(0, 0, 0, .5); }
+.device.desk .sheet .grab, .device.desk .mi.cancel { display: none; }
+.toast { position: absolute; left: 12px; right: 12px; bottom: 64px; z-index: 30; padding: 10px 14px; border-radius: 8px; background: #e8e8e8; color: #14161a; font-size: var(--s); font-weight: 600; }
+.toast[hidden] { display: none; }
+.device.desk .toast { left: auto; right: 16px; bottom: 16px; max-width: 420px; }
+
+/* ---------- desktop width: the summary is one row and that whole row is the sticky head ---------- */
+@container app (min-width: 900px) {
+  .apphead { padding: 10px 24px; gap: 28px; }
+  .apphead nav { display: flex; }
+  .page { padding: 16px 24px 32px; }
+  .pc-top { display: grid; grid-template-columns: 200px 380px minmax(0, 1fr) auto; grid-template-areas: "name cells why acts" "call call call call"; align-items: center; column-gap: 20px; }
+  .pc-head { display: contents; }
+  .pc-toggle { grid-area: name; }
+  .pc-acts { grid-area: acts; }
+  .cells { grid-area: cells; margin: 10px 0; }
+  .why { grid-area: why; margin: 10px 0; }
+  .calls { grid-area: call; }
+  .pc.open .pc-top { position: sticky; top: 0; z-index: 4; background: var(--band); border-bottom: 1px solid var(--line); border-radius: 9px 9px 0 0; }
+  .pc.open .pc-top .cells { background: var(--open); }
+  .pc.open .pc-top .cell.sel { background: var(--card); }
+  .pc-body { border-top: 0; }
+  .pc-body > .calls { margin-top: 16px; }
+  .you.full { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+  .you.full .yt { max-width: 860px; }
+  .row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 20px; grid-template-areas: "t m a"; gap: 0 20px; min-height: var(--target); }
+  .row.lead { grid-template-columns: 2.4em minmax(0, 1fr) minmax(0, 1fr) 20px; grid-template-areas: "n t m a"; }
+  .row .rt, .row .rm { align-self: center; }
+}
+</style>
+</head>
+<body data-view="a">
+
+<div class="lab">
+  <h1>fanin · Projects view · round 2</h1>
+  <span class="hint">One project is open at a time. Tap a project or a count to open it; the counts switch the list inside. Buttons that would leave this view show where they lead.</span>
+  <span class="seg" id="view"><button type="button" data-v="a">All collapsed</button><button type="button" data-v="b">fanin open</button></span>
+</div>
+
+<div class="stage">
+  <div class="col-dev phone a"><p class="cap">Phone · 390 px · all projects collapsed</p>
+    <div class="device phone" data-frame="a"><div class="screen"></div>
+      <div class="tabbar" aria-hidden="true"><span class="tab">Now<span class="badge">2</span></span><span class="tab active">Projects</span><span class="tab">Decisions<span class="badge">4</span></span><span class="tab">Hosts</span></div>
+      <div class="overlay" hidden></div><div class="toast" role="status" hidden></div>
+    </div></div>
+  <div class="col-dev phone b"><p class="cap">Phone · 390 px · fanin open</p>
+    <div class="device phone" data-frame="b"><div class="screen"></div>
+      <div class="tabbar" aria-hidden="true"><span class="tab">Now<span class="badge">2</span></span><span class="tab active">Projects</span><span class="tab">Decisions<span class="badge">4</span></span><span class="tab">Hosts</span></div>
+      <div class="overlay" hidden></div><div class="toast" role="status" hidden></div>
+    </div></div>
+  <div class="col-dev desk"><p class="cap">Desktop · 1180 px · fanin open on Waiting, chains unfolded</p>
+    <div class="device desk" data-frame="desk"><div class="screen"></div>
+      <div class="overlay" hidden></div><div class="toast" role="status" hidden></div>
+    </div></div>
+</div>
+
+<script>
+'use strict';
+// Sample data. Every field is in /api/v1/snapshot today or is a count over it, except where NOTES.md says "needs API".
+const PROJECTS = [
+  { id: 'fanin', color: '#7ea2ff',
+    need: { kind: 'Question', title: 'Chain view API: list the members of a chain', act: 'Answer', to: 'Opens #task/fanin-749 with the question and its answers',
+      q: 'Your PR #566 already adds internal/api/chain.go, which this task would create too. Build on your PR, or wait until it merges?',
+      meta: 'fanin-749 · asked 25 min ago · 6 tasks wait on your answer' },
+    fixing: [],
+    run: [
+      ['fanin-702', 'Event detail stops polling after the drawer closes', 'Running 14 min · PR #561, review round 2'],
+      ['fanin-731', 'Reload classes: apply token_file without a restart', 'Running 41 min'],
+      ['fanin-760', 'Fix: main is red after the sched merge (CH-37 flake)', 'Running 6 min · urgent fix']],
+    gate: [
+      ['fanin-688', 'Generate Go client and wire it into the CLI', 'CI running · 9 min in gate · PR #558'],
+      ['fanin-715', 'Stats: cycle time by project', 'Review open · 22 min in gate · PR #563']],
+    wait: { total: 155, groups: [
+      { k: 'pr', n: 90, label: 'Wait for a free PR place', meta: 'Next in line: Hosts view: show the stale reason',
+        tasks: [['fanin-766', 'Hosts view: show the stale reason'], ['fanin-767', 'Decisions: keep the Reviewed fold across reloads'], ['fanin-768', 'Gate: name the failing check in the verdict'],
+          ['fanin-770', 'CLI: fanin wait prints the owner event as one line'], ['fanin-771', 'Store: index events by task and seq']] },
+      { k: 'chain', n: 64, label: 'Wait in 3 chains', meta: 'Each task starts when the one before it merges',
+        chains: [
+          { k: 'c1', name: 'Typed API clients', n: 51, meta: '50 wait behind “Generate Go client and wire it into the CLI”, which is in the gate',
+            steps: [['Generate Go client and wire it into the CLI', 'In gate, CI running'], ['Generate TypeScript client for the web UI', 'Next: starts when step 1 merges'],
+              ['Replace hand-written fetch calls in now.js', 'After step 2'], ['Replace hand-written fetch calls in stats.js', 'After step 2']] },
+          { k: 'c2', name: 'Config reload', n: 9, meta: '8 wait behind “Reload classes: apply token_file without a restart”, which is running',
+            steps: [['Reload classes: apply token_file without a restart', 'Running 41 min'], ['Reload: timing relation checks on change', 'Next: starts when step 1 merges'], ['Reload: report the applied class in fanin status', 'After step 2']] },
+          { k: 'c3', name: 'Chain view', n: 7, meta: '6 wait behind “Chain view API: list the members of a chain”, which asks you',
+            steps: [['Chain view API: list the members of a chain', 'Asks you'], ['Projects view: name each chain and its head', 'Next: starts when step 1 merges'], ['Projects view: chain steps on demand', 'After step 2']] }] },
+      { k: 'fix', n: 1, label: 'Waits for the urgent-fix worker', meta: 'Starts when the running fix for main is done',
+        tasks: [['fanin-761', 'Fix: gate reads a cancelled CI run as red']] }] },
+    done: { count: 98, newest: [['fanin-741', 'Do not judge a worker stopped while its Stop hook still runs', 'PR #547 · merged 12 min ago'], ['fanin-738', 'Top-level reload classes and timing relation checks', 'PR #546 · merged 1 h ago'],
+      ['fanin-733', 'Keep the store import rule strict', 'PR #544 · merged 2 h ago'], ['fanin-729', 'Provisioned skills never trip a project lint', 'PR #542 · merged 3 h ago']] },
+    why: { head: 'PR limit reached', pips: [5, 5], text: '5 of 5 PRs are open, so 90 tasks wait for a free place. The next one starts when a PR merges.' },
+    foot: 'Workers: 2 of 3 busy, plus the urgent-fix worker · Host: coolermaster', verify: 'passing' },
+
+  { id: 'honeycomb', color: '#e6a43a',
+    fixing: [
+      ['hc-212', 'Hive list: virtual scroll for more than 500 rows', '<span class="bad">CI red</span> · fix round 2, 18 min · PR #212', 'CI red on PR #212'],
+      ['hc-214', 'Export: CSV with the selected columns', '<span class="bad">Conflict with main</span> · a worker rebases it, 7 min · PR #214', 'a conflict on PR #214']],
+    run: [],
+    gate: [
+      ['hc-217', 'Settings: remember the last tab', 'Review open · 31 min in gate · PR #217'],
+      ['hc-219', 'Login: clearer message for an expired link', 'CI running · 4 min in gate · PR #219']],
+    wait: { total: 13, groups: [
+      { k: 'pr', n: 11, label: 'Wait for a free PR place', meta: 'Next in line: Hive detail: show the last inspection',
+        tasks: [['hc-221', 'Hive detail: show the last inspection'], ['hc-222', 'Search: match on the hive label'], ['hc-223', 'Import: skip rows without an id']] },
+      { k: 'chain', n: 2, label: 'Wait in 1 chain', meta: 'Each task starts when the one before it merges',
+        chains: [{ k: 'c1', name: 'Login links', n: 3, meta: '2 wait behind “Login: clearer message for an expired link”, which is in the gate',
+          steps: [['Login: clearer message for an expired link', 'In gate, CI running'], ['Login: resend the link from the error page', 'Next: starts when step 1 merges'], ['Login: rate-limit resends', 'After step 2']] }] }] },
+    done: { count: 17, newest: [['hc-209', 'Hive list: sort by last inspection', 'PR #209 · merged 1 h ago'], ['hc-207', 'Fix the date format in exports', 'PR #207 · merged 3 h ago']] },
+    why: { head: 'PR limit reached', pips: [4, 4], text: '4 of 4 PRs are open and 2 of them are red, so nothing merges yet. 11 tasks wait for a free place.' },
+    foot: 'Workers: 2 of 2 busy, both on fixes · Host: nuc', verify: 'passing' },
+
+  { id: 'stella', color: '#3cc4b4', paused: true,
+    need: { kind: 'Paused', title: 'You paused this project at 14:05, 2 hours ago.', act: 'Resume', to: 'Confirmation: “Resume stella · 4 tasks start”', q: '', meta: 'No end time is set.' },
+    fixing: [], run: [], gate: [],
+    wait: { total: 6, groups: [{ k: 'paused', n: 6, label: 'Wait for the project to resume', meta: 'Next in line: Calendar: weekly view on a phone',
+      tasks: [['stella-88', 'Calendar: weekly view on a phone'], ['stella-89', 'Shopping list: undo for a checked item'], ['stella-90', 'Reminders: quiet hours'], ['stella-91', 'Photos: albums per year']] }] },
+    done: { count: 41, newest: [['stella-86', 'Calendar: all-day events span the row', 'PR #131 · merged yesterday']] },
+    why: { head: 'Nothing starts while paused', text: '6 tasks wait. Resuming starts 4 of them right away; 2 follow in a chain.' },
+    foot: 'Workers: 0 of 2 busy · Host: coolermaster', verify: 'passing' },
+
+  { id: 'notes-sync', color: '#b98af5', empty: true, fixing: [], run: [], gate: [], wait: { total: 0, groups: [] }, done: { count: 0, newest: [] },
+    why: { head: 'Nothing queued', text: 'Last merge 3 days ago. Queue work with “New task” or fanin task add.' } },
+];
+const IDLE = ['scratch', 'dotfiles'];
+const TABS = [['run', 'Running', 'workers on a task right now'], ['gate', 'In gate', 'CI and review before the merge'], ['wait', 'Waiting', 'grouped by what they wait for'], ['done', 'Done', 'merged in this batch, newest first']];
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const count = (p, k) => (k === 'run' ? p.run.length : k === 'gate' ? p.gate.length : k === 'wait' ? p.wait.total : p.done.count);
+const firstTab = (p) => (TABS.find(([k]) => k !== 'done' && count(p, k)) || TABS[0])[0];
+
+// The one row anatomy: optional count, title, one meta line, one action (go to the task, or unfold in place).
+function row(o) {
+  const fold = o.k != null;
+  const attrs = fold ? `aria-expanded="${o.open}" data-act="sec" data-k="${o.k}" data-fk="${o.k}"` : `data-act="go" data-to="${esc(o.to)}"`;
+  return `<button class="row${o.n != null ? ' lead' : ''}" type="button" ${attrs}>${o.n != null ? `<span class="rn">${o.n}</span>` : ''}
+    <span class="rt">${esc(o.title)}</span><span class="rm">${o.meta}</span><span class="cv ${fold ? 'dn' : 'go'}" aria-hidden="true"></span></button>`;
+}
+const taskRow = ([id, title, meta]) => row({ title, meta: `${meta} · ${id}`, to: 'Opens #task/' + id });
+
+// What needs you, and what is being fixed. Collapsed: one line each. Open: the same block, grown in place.
+function attention(p, open) {
+  let out = '';
+  const n = p.need;
+  if (n) {
+    out += `<div class="you${open ? ' full' : ''}"><div class="yt"><span class="k">Needs you · ${esc(n.kind)}</span><span class="t">${esc(n.title)}</span>
+      ${open ? (n.q ? `<span class="q">${esc(n.q)}</span>` : '') + `<span class="m">${esc(n.meta)}</span>` : ''}</div>
+      <button class="btn primary" type="button" data-act="go" data-to="${esc(n.to)}">${esc(n.act)}</button></div>`;
+  }
+  if (p.fixing.length && !open) {
+    out += `<p class="fixline"><b>${p.fixing.length} being fixed</b>, no action needed: ${p.fixing.map((f) => esc(f[3])).join(', ')}.</p>`;
+  }
+  if (p.fixing.length && open) {
+    out += `<p class="sec-h"><b>Being fixed</b>${p.fixing.length} · workers handle it, no action needed</p><div class="rows">${p.fixing.map(taskRow).join('')}</div>`;
+  }
+  return out;
+}
+
+function cells(p, open, tab) {
+  return `<div class="cells"${open ? ' role="tablist" aria-label="Lists in ' + p.id + '"' : ''}>` + TABS.map(([k, label]) => {
+    const n = count(p, k), sel = open && tab === k;
+    return `<button type="button" class="cell${n ? '' : ' zero'}${sel ? ' sel' : ''}" ${open ? `role="tab" aria-selected="${sel}"` : `aria-label="${n} ${label.toLowerCase()} in ${p.id}, open"`}
+      data-act="cell" data-p="${p.id}" data-tab="${k}" data-fk="${p.id}/cell/${k}"><span class="n">${n}</span><span class="c">${label}</span></button>`;
+  }).join('') + `</div>`;
+}
+
+function why(p) {
+  const w = p.why;
+  const pips = w.pips ? `<span class="pips" aria-hidden="true">${Array.from({ length: w.pips[1] }, (_, i) => `<i class="${i < w.pips[0] ? '' : 'off'}"></i>`).join('')}</span>` : '';
+  return `<div class="why"><span class="h">${esc(w.head)}${pips}</span><span class="d">${esc(w.text)}</span></div>`;
+}
+
+function waitingRows(p, st) {
+  let out = '';
+  for (const g of p.wait.groups) {
+    const key = `${p.id}/grp/${g.k}`, open = st.sec.has(key);
+    out += row({ n: g.n, title: g.label, meta: esc(g.meta), k: key, open });
+    if (!open) continue;
+    out += `<div class="sub">`;
+    for (const c of g.chains || []) {
+      const ck = `${p.id}/chain/${c.k}`, copen = st.sec.has(ck);
+      out += row({ title: `${c.name} · ${c.n} tasks`, meta: esc(c.meta), k: ck, open: copen });
+      if (copen) {
+        out += `<div class="sub">` + c.steps.map(([title, meta], i) => row({ title: `${i + 1}. ${title}`, meta: esc(meta), to: 'Opens the task page' })).join('')
+          + (c.n > c.steps.length ? `<button class="more" type="button" data-act="go" data-to="Lists all ${c.n} steps in place">Show all ${c.n} steps</button>` : '') + `</div>`;
+      }
+    }
+    if (g.tasks) {
+      out += g.tasks.map(([id, title], i) => row({ title, meta: `${g.k === 'pr' ? 'Place ' + (i + 1) + ' in line · ' : ''}${id}`, to: 'Opens #task/' + id })).join('');
+      if (g.n > g.tasks.length) out += `<button class="more" type="button" data-act="go" data-to="Lists all ${g.n} in place, 20 at a time">Show all ${g.n}</button>`;
+    }
+    out += `</div>`;
+  }
+  return out;
+}
+
+function panel(p, st) {
+  const [k, label, note] = TABS.find(([t]) => t === st.tab);
+  const n = count(p, k);
+  let rows = '';
+  if (k === 'run') rows = p.run.map(taskRow).join('');
+  if (k === 'gate') rows = p.gate.map(taskRow).join('');
+  if (k === 'wait') rows = waitingRows(p, st);
+  if (k === 'done') rows = p.done.newest.map(taskRow).join('') + (n > p.done.newest.length ? `<button class="more" type="button" data-act="go" data-to="Opens #stats?project=${p.id}">All ${n} in Stats</button>` : '');
+  const none = { run: p.paused ? 'Nothing runs while the project is paused.' : 'No worker is on a task right now.', gate: 'No PR is in the gate.', wait: 'Nothing waits.', done: 'Nothing merged in this batch yet.' }[k];
+  return `<div class="panel" role="tabpanel" aria-label="${label}"><p class="sec-h"><b>${label}</b>${n ? `${n} · ${note}` : ''}</p>${n ? rows : `<p class="quiet">${none}</p>`}</div>`;
+}
+
+function card(p, st, desk) {
+  const open = st.open === p.id && !p.empty;
+  const toggle = p.empty
+    ? `<span class="pc-toggle"><span class="bar"></span><span class="pn">${esc(p.id)}</span><span class="mark">No open tasks</span></span>`
+    : `<button class="pc-toggle" type="button" aria-expanded="${open}" data-act="proj" data-p="${p.id}" data-fk="${p.id}/toggle">
+        <span class="bar"></span><span class="pn">${esc(p.id)}</span>${p.paused ? '<span class="mark">Paused</span>' : ''}<span class="sp"></span>${open ? '' : '<span class="cv dn" aria-hidden="true"></span>'}</button>`;
+  const head = `<div class="pc-head">${toggle}<div class="pc-acts">
+      <button class="pc-menu" type="button" aria-haspopup="menu" aria-label="${esc(p.id)}: project actions" data-act="menu" data-p="${p.id}" data-fk="${p.id}/menu">⋯</button>
+      ${open ? `<button class="pc-close" type="button" data-act="proj" data-p="${p.id}" data-fk="${p.id}/toggle">Collapse<span class="cv up" aria-hidden="true"></span></button>` : ''}</div></div>`;
+  if (p.empty) {
+    return `<section class="pc" style="--pc:${p.color}" data-p="${p.id}"><div class="pc-top">${head}<span class="cells" style="visibility:hidden;height:0;min-height:0;margin:0;border:0" aria-hidden="true"></span>${why(p)}</div>
+      <div class="newtask"><button class="btn" type="button" data-act="go" data-to="Opens #new with ${p.id} preselected">New task</button></div></section>`;
+  }
+  const att = attention(p, open);
+  // Open on the desktop: the summary row is the sticky head, so the grown needs-you block starts the body.
+  const body = open ? `<div class="pc-body">${desk && att ? `<div class="calls">${att}</div>` : ''}${panel(p, st)}
+      <div class="pc-foot"><span>${esc(p.foot)}</span><button class="pc-close" type="button" data-act="proj" data-p="${p.id}" data-fk="${p.id}/toggle">Collapse ${esc(p.id)}<span class="cv up" aria-hidden="true"></span></button></div></div>` : '';
+  return `<section class="pc${open ? ' open' : ''}" style="--pc:${p.color}" data-p="${p.id}">
+    <div class="pc-top">${head}<div class="calls">${open && desk ? '' : att}</div>${cells(p, open, st.tab)}${why(p)}</div>${body}</section>`;
+}
+
+function page(st, desk) {
+  const needs = PROJECTS.filter((p) => p.need).length;
+  return `<header class="apphead"><span class="brand">fanin</span>
+      <nav aria-hidden="true"><span>Pipeline</span><b>Projects</b><span>Decisions</span><span>Stats</span><span>Hosts</span></nav><span class="live">live</span></header>
+    <div class="page"><div class="pagehead"><h2>Projects</h2><span class="tot">${PROJECTS.length} active · ${IDLE.length} idle</span>
+      ${needs ? `<button class="jump" type="button" data-act="go" data-to="Opens the review pass (#needs)">${needs} need you</button>` : ''}</div>
+    ${PROJECTS.map((p) => card(p, st, desk)).join('')}
+    <p class="idle-line">Idle, never had work: ${IDLE.join(', ')}</p></div>`;
+}
+
+const MENU = (p) => `<div class="sheet" role="menu" aria-label="${p.id} actions"><div class="grab"></div><h4>${esc(p.id)}</h4>
+  ${p.paused ? `<button class="mi" role="menuitem" type="button" data-to="Confirmation: “Resume ${p.id} · 4 tasks start”">Resume project<small>4 tasks start right away</small></button>`
+    : `<button class="mi" role="menuitem" type="button" data-to="Confirmation: “Pause ${p.id}?” with an optional reason and end time">Pause project<small>Running tasks finish; nothing new starts</small></button>`}
+  <button class="mi" role="menuitem" type="button" data-to="Opens #new with ${p.id} preselected">New task<small>Queue work in this project</small></button>
+  <button class="mi" role="menuitem" type="button" data-to="Opens #verify/${p.id}">Verification${p.verify ? ' · ' + esc(p.verify) : ''}<small>Features and their last verify run</small></button>
+  <button class="mi" role="menuitem" type="button" data-to="Opens #stats?project=${p.id}">Stats<small>Throughput and cycle time</small></button>
+  <button class="mi cancel" type="button">Close</button></div>`;
+
+function mount(device, st) {
+  const screen = device.querySelector('.screen');
+  const overlay = device.querySelector('.overlay');
+  const toastEl = device.querySelector('.toast');
+  const desk = device.dataset.frame === 'desk';
+  let toastTimer = 0, menuFrom = null;
+  const draw = (focusKey) => {
+    const top = screen.scrollTop;
+    screen.innerHTML = page(st, desk);
+    screen.scrollTop = top;
+    if (focusKey) { const f = screen.querySelector(`[data-fk="${focusKey}"]`); if (f) f.focus({ preventScroll: true }); }
+  };
+  // Bring a card's head to the top when it opened or closed out of sight (the frame scrolls, or the page on a real phone).
+  const align = (id) => {
+    const el = screen.querySelector(`.pc[data-p="${id}"]`);
+    if (!el) return;
+    const framed = getComputedStyle(screen).overflowY !== 'visible';
+    const top = el.getBoundingClientRect().top - (framed ? screen.getBoundingClientRect().top : 0);
+    const h = framed ? screen.clientHeight : window.innerHeight;
+    if (top >= 0 && top <= h * 0.4) return;
+    if (framed) screen.scrollTop += top - 8; else window.scrollBy(0, top - 8);
+  };
+  const toast = (msg) => { toastEl.textContent = 'Mockup: ' + msg; toastEl.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastEl.hidden = true; }, 2600); };
+  const closeMenu = () => { if (overlay.hidden) return; overlay.hidden = true; overlay.innerHTML = ''; if (menuFrom) { const f = screen.querySelector(`[data-fk="${menuFrom}"]`); if (f) f.focus({ preventScroll: true }); } };
+  const openMenu = (btn) => {
+    const p = PROJECTS.find((x) => x.id === btn.dataset.p);
+    menuFrom = btn.dataset.fk;
+    overlay.innerHTML = MENU(p);
+    overlay.hidden = false;
+    const sheet = overlay.firstElementChild;
+    if (desk) { // anchored under the button, right-aligned, inside the frame
+      const b = btn.getBoundingClientRect(), d = device.getBoundingClientRect();
+      sheet.style.top = Math.min(b.bottom - d.top + 4, d.height - sheet.offsetHeight - 8) + 'px';
+      sheet.style.left = Math.max(8, b.right - d.left - 300) + 'px';
+    }
+    sheet.querySelector('.mi').focus({ preventScroll: true });
+  };
+  overlay.addEventListener('click', (e) => {
+    const mi = e.target.closest('.mi');
+    if (mi && mi.dataset.to) toast(mi.dataset.to);
+    if (mi || e.target === overlay) closeMenu();
+  });
+  device.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+  screen.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const act = b.dataset.act, id = b.dataset.p;
+    if (act === 'go') return toast(b.dataset.to);
+    if (act === 'menu') return openMenu(b);
+    if (act === 'sec') { st.sec.has(b.dataset.k) ? st.sec.delete(b.dataset.k) : st.sec.add(b.dataset.k); return draw(b.dataset.fk); }
+    if (act === 'proj') { // one project open at a time
+      if (st.open === id) st.open = null;
+      else { st.open = id; st.tab = firstTab(PROJECTS.find((x) => x.id === id)); }
+      draw(b.dataset.fk);
+      return align(id);
+    }
+    if (act === 'cell') { // a count opens the project on that list, or switches the list when it is open
+      const was = st.open;
+      st.open = id; st.tab = b.dataset.tab;
+      draw(b.dataset.fk);
+      if (was !== id) align(id);
+    }
+  });
+  draw();
+}
+
+mount(document.querySelector('[data-frame="a"]'), { open: null, tab: 'run', sec: new Set() });
+mount(document.querySelector('[data-frame="b"]'), { open: 'fanin', tab: 'run', sec: new Set() });
+mount(document.querySelector('[data-frame="desk"]'), { open: 'fanin', tab: 'wait', sec: new Set(['fanin/grp/chain']) });
+
+const viewSeg = document.getElementById('view');
+const setView = (v) => { document.body.dataset.view = v; viewSeg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v))); window.scrollTo(0, 0); };
+viewSeg.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setView(b.dataset.v); });
+setView('a');
+</script>
+</body>
+</html>
