@@ -13,17 +13,18 @@ import (
 // Loop holds the numbers only the scheduler loop knows. The loop sets them, a scrape reads them; every method
 // takes a nil receiver, so a daemon without a loop passes none.
 type Loop struct {
-	noDriver  atomic.Int64
-	avoided   atomic.Int64
-	deferred  atomic.Int64
-	gateSince atomic.Int64
-	stalled   atomic.Int64
-	alarms    atomic.Int64
-	quota     atomic.Int64
-	quotaWarn atomic.Int64
-	mu        sync.Mutex
-	loops     map[string]int64
-	retries   map[string]int64
+	noDriver   atomic.Int64
+	avoided    atomic.Int64
+	deferred   atomic.Int64
+	gateSince  atomic.Int64
+	stalled    atomic.Int64
+	alarms     atomic.Int64
+	quota      atomic.Int64
+	quotaWarn  atomic.Int64
+	mu         sync.Mutex
+	loops      map[string]int64
+	retries    map[string]int64
+	overBudget map[string]int64
 }
 
 // MergeRetry counts a merge step started again for reason (SCENARIOS MG-22, RP-27).
@@ -47,6 +48,29 @@ func (l *Loop) MergeRetries(reason string) int64 {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.retries[reason]
+}
+
+// TokenOverBudget counts a run that crossed level of its measured token budget (SCENARIOS AW-61).
+func (l *Loop) TokenOverBudget(level string) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.overBudget == nil {
+		l.overBudget = map[string]int64{}
+	}
+	l.overBudget[level]++
+}
+
+// TokenOverBudgets is the number of crossings of level since the process started.
+func (l *Loop) TokenOverBudgets(level string) int64 {
+	if l == nil {
+		return 0
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.overBudget[level]
 }
 
 // ReconcileLoop counts a repair of reason that kept failing and went to the owner.
