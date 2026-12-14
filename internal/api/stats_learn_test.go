@@ -43,10 +43,11 @@ func TestStatsLearnLR9(t *testing.T) {
 	merged, after := t0.Add(-time.Hour), 1
 	rows := []model.LearnRow{
 		{LearnTask: model.LearnTask{TaskID: "alpha-9", Project: projAlpha, Cause: model.RedLint, Count: 6, Threshold: 5,
-			Window: 7 * 24 * time.Hour, CreatedAt: t0.Add(-2 * time.Hour), MergeCommit: learnHead, MergedAt: merged},
+			Window: 7 * 24 * time.Hour, CreatedAt: t0.Add(-2 * time.Hour), MergeCommit: learnHead, MergedAt: merged, Kind: model.LearnFix, Verdict: model.VerdictEffective},
 			State: model.TaskDone, PR: 12, After: &after},
 		{LearnTask: model.LearnTask{TaskID: "alpha-3", Project: projAlpha, Cause: model.RedTest, Count: 5, Threshold: 5,
-			Window: time.Hour, Dropped: 1, CreatedAt: t0.Add(-3 * time.Hour)}, State: model.TaskQueued},
+			Window: time.Hour, Dropped: 1, CreatedAt: t0.Add(-3 * time.Hour), Kind: model.LearnFollowUp,
+			Parent: "alpha-0"}, State: model.TaskQueued},
 	}
 	t.Run("LR-9_learn_tasks_with_before_and_after", func(t *testing.T) {
 		f := &fakeLearn{rows: rows}
@@ -57,9 +58,9 @@ func TestStatsLearnLR9(t *testing.T) {
 		want := wire.StatsLearn{Project: projAlpha, Tasks: []wire.StatsLearnTask{
 			{Task: "alpha-9", Project: projAlpha, Cause: "lint", State: string(model.TaskDone), PR: 12, Before: 6, Threshold: 5,
 				WindowSeconds: 7 * 24 * 3600, After: &after, CreatedAt: t0.Add(-2 * time.Hour), MergeCommit: learnHead,
-				MergedAt: &merged},
+				MergedAt: &merged, Kind: "fix", Verdict: "effective"},
 			{Task: "alpha-3", Project: projAlpha, Cause: "test", State: string(model.TaskQueued), Before: 5, Threshold: 5,
-				WindowSeconds: 3600, Dropped: 1, CreatedAt: t0.Add(-3 * time.Hour)},
+				WindowSeconds: 3600, Dropped: 1, CreatedAt: t0.Add(-3 * time.Hour), Kind: "follow_up", Parent: "alpha-0"},
 		}}
 		if f.project != projAlpha {
 			t.Errorf("reader asked for %q, want %s", f.project, projAlpha)
