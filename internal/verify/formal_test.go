@@ -127,7 +127,7 @@ func TestFV4PromptNamesAreasAndContract(t *testing.T) {
 	f := newFormalRig(t)
 	var prompt string
 	f.runner.claude = func(c runtime.Cmd) (runtime.Result, error) {
-		prompt = strings.Join(c.Argv, " ")
+		prompt = string(c.Stdin)
 		f.writeRun(`{"verdict":"pass","reasons":["x"],"formal":`+f.area("pass", "")+`}`,
 			f.manifest(entry{vShot, vKindShot, vFeature}))
 		return runtime.Result{Stdout: []byte(vOKJSON)}, nil

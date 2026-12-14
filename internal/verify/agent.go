@@ -123,6 +123,9 @@ type Result struct {
 	Reasons []string
 	// Features are the features the run was given.
 	Features []string
+	// FormalAreas are the formal areas the run was given.
+	FormalAreas []string
+	formal      []formalArea
 	// FeatureResults are the per-feature results the run reported, if any; BaseSHA is the base head it fetched.
 	FeatureResults []model.FeatureResult
 	BaseSHA        string
@@ -138,6 +141,7 @@ type Verifier struct {
 	events Events
 	locks  Locks
 	cfg    Config
+	formal *FormalDeps
 }
 
 // NewVerifier returns a Verifier; Verify checks cfg.
@@ -163,7 +167,7 @@ func (v *Verifier) Verify(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 	holder := holderPrefix + string(req.RunID)
-	lock := store.LockRequest{Project: lockPrefix + req.Project, Holder: holder, Lease: v.cfg.Timeout + LockGrace}
+	lock := store.LockRequest{Project: lockPrefix + req.Project, Holder: holder, Lease: v.cfg.Timeout + v.formalTimeout() + LockGrace}
 	if err := v.locks.AcquireLock(ctx, lock); err != nil {
 		if errors.Is(err, store.ErrLockHeld) {
 			return Result{}, fmt.Errorf("%w: project %q: %w; verify again once it ends", ErrRunBusy, req.Project, err)
@@ -269,6 +273,12 @@ func (v *Verifier) drive(ctx context.Context, req Request, pr forge.PR, wt, base
 	for _, f := range sel.Features {
 		res.Features = append(res.Features, f.Name)
 	}
+	if res.formal, err = v.selectFormal(ctx, req, pr, files); err != nil {
+		return res, err
+	}
+	for _, a := range res.formal {
+		res.FormalAreas = append(res.FormalAreas, a.name)
+	}
 	return v.agent(ctx, req, pr, wt, res)
 }
 
@@ -306,14 +316,14 @@ func (v *Verifier) agent(ctx context.Context, req Request, pr forge.PR, wt strin
 // attempt is one claude run and the verdict it left. mistakes are the calls the run made outside the rules and were
 // refused, set only when the run ended without a verdict for that reason and no error is raised yet.
 func (v *Verifier) attempt(ctx context.Context, req Request, pr forge.PR, wt string, res Result, refused []string) (_ Result, mistakes []string, err error) {
-	out, err := v.rt.Run(ctx, headless.Spec{Model: v.cfg.Model, Prompt: v.prompt(req, pr, wt, res.Features, refused), Dir: wt,
+	out, err := v.rt.Run(ctx, headless.Spec{Model: v.cfg.Model, Prompt: v.prompt(req, pr, wt, res, refused), Dir: wt,
 		AllowedTools: Tools(v.cfg.Skill, wt), DisallowedTools: DeniedTools, AddDirs: []string{req.Evidence, skills.Dir(wt)},
-		PermissionMode: headless.PermissionAcceptEdits, Timeout: v.cfg.Timeout,
+		PermissionMode: headless.PermissionAcceptEdits, Timeout: v.runTimeout(res),
 		Env: []string{LFSSkipEnv, EvidenceEnv + "=" + req.Evidence}})
 	switch {
 	case errors.Is(err, headless.ErrTimeout):
 		res.Verdict = VerdictFail
-		res.Reasons = []string{fmt.Sprintf(reasonTimeoutTemplate, v.cfg.Timeout)}
+		res.Reasons = []string{v.timeoutReason(res)}
 		return res, nil, v.finish(ctx, req, pr, res, req.Evidence, forge.StatusFailure, DescriptionFail)
 	case err != nil:
 		return res, nil, runError(req, err)
@@ -333,11 +343,21 @@ func (v *Verifier) attempt(ctx context.Context, req Request, pr forge.PR, wt str
 		return res, nil, err
 	}
 	res.Verdict, res.Reasons, res.FeatureResults = d.Verdict, d.Reasons, d.Features
-	switch d.Verdict {
+	failDesc := DescriptionFail
+	if len(res.formal) > 0 && d.Verdict != VerdictSkillBroken {
+		var desc string
+		if res, desc, err = v.applyFormal(ctx, req, pr, res, d.Formal); err != nil {
+			return res, nil, err
+		}
+		if desc != "" && d.Verdict != VerdictFail {
+			failDesc = truncate(desc)
+		}
+	}
+	switch res.Verdict {
 	case VerdictPass:
 		return res, nil, v.finish(ctx, req, pr, res, req.Evidence, forge.StatusSuccess, DescriptionPass)
 	case VerdictFail:
-		return res, nil, v.finish(ctx, req, pr, res, req.Evidence, forge.StatusFailure, DescriptionFail)
+		return res, nil, v.finish(ctx, req, pr, res, req.Evidence, forge.StatusFailure, failDesc)
 	}
 	return res, nil, v.record(ctx, req, pr, res, req.Evidence)
 }
@@ -397,4 +417,20 @@ func (v *Verifier) recordUsage(ctx context.Context, req Request, u headless.Usag
 		return fmt.Errorf("verify: record the usage of %s#%d: %w", req.Repo, req.Number, err)
 	}
 	return nil
+}
+
+// runTimeout is the bound of the agent run: verify_run.timeout, plus formal_verify.timeout when areas are selected.
+func (v *Verifier) runTimeout(res Result) time.Duration {
+	if len(res.formal) > 0 {
+		return v.cfg.Timeout + v.formalTimeout()
+	}
+	return v.cfg.Timeout
+}
+
+func (v *Verifier) timeoutReason(res Result) string {
+	if len(res.formal) == 0 {
+		return fmt.Sprintf(reasonTimeoutTemplate, v.cfg.Timeout)
+	}
+	return fmt.Sprintf("the run was killed after %s (verify_run.timeout %s plus formal_verify.timeout %s) without ending",
+		v.runTimeout(res), v.cfg.Timeout, v.formalTimeout())
 }

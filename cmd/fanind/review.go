@@ -162,6 +162,13 @@ func (e storeEvents) RecordVerifyRun(ctx context.Context, r model.VerifyRun) err
 	return e.st.RecordVerifyRun(ctx, r)
 }
 
+// RecordFormalResult stores the formal result of one area of a verify run.
+func (e storeEvents) RecordFormalResult(ctx context.Context, r model.FormalResult) error {
+	return e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		return tx.RecordFormalResult(ctx, r)
+	})
+}
+
 // RegisterResource records a review worktree before its creation.
 func (e storeEvents) RegisterResource(ctx context.Context, r model.Resource) error {
 	return e.st.RegisterResource(ctx, r)

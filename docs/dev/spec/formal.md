@@ -1,7 +1,8 @@
 # Formal verification
 
-Status: design only; built are the `formal_verify` config key (FV-1, FV-2) and the `coverage.md` parser with
-area selection and staleness (`internal/verify/formal`, FV-3). Decision:
+Status: built are the `formal_verify` config key (FV-1, FV-2), the `coverage.md` parser with area selection and
+staleness (`internal/verify/formal`, FV-3) and the formal stage of the verify run (below, FV-4, FV-5, FV-7, FV-9, FV-10);
+the maintenance task and the sync-commit and rules guards are open. Decision:
 [ADR-0013](../adr/0013-formal-verification-skills.md). Scenarios: FV-1 to FV-11
 ([`scenarios/FV.md`](../scenarios/FV.md)); the unbuilt ones are open marks in `scripts/scenario-open.txt`.
 
@@ -40,7 +41,7 @@ file (FV-3).
 
 ## Result
 
-The run writes a `formal` section into its `result.json`, one entry per area:
+The verify run writes a `formal` section into its `verify.json`, one entry per area:
 
 ```json
 {"formal": {"<area>": {"outcome": "violation", "counterexample": ["step 1", "step 2"]}}}
@@ -83,7 +84,33 @@ Counterexample JSON is capped at `model.FormalCounterexampleMax` (64 KiB) and st
 | `GET /api/v1/runs/{id}/formal` | the run's results with counterexample steps and state graph |
 
 An unknown project or a run without results is 404; an unreadable store, coverage file or stored JSON is 500
-(FV-13). Nothing writes results yet; the run's `result.json` parser (FV-4) will.
+(FV-13). The verify run writes them (FV-4).
+
+## In the verify run
+
+The stage lives in the [verify run](verify.md) (`internal/verify`, `Verifier.WithFormal`), same agent, same worktree:
+
+- **Selection.** After the features are selected, the coverage of `origin/<base>` (never the head's, so a PR cannot
+  edit its own bar) is loaded and `formal.Select` picks the areas whose `files` match the diff; `formal.Staleness`
+  is read for each at the head. Unreadable coverage or git is an error and posts nothing (FV-7).
+- **Contract.** The prompt names each area's skill and properties and asks for a `formal` object in `verify.json`
+  (the run's result file) with the entry shape above plus an optional `state_graph`. The agent never decides the gate.
+- **Bound.** The agent's timeout is `verify_run.timeout` plus `formal_verify.timeout` when areas are selected; a kill
+  is a `fail` with the reason (FV-10).
+- **Mapping, by fanind.** A missing section, a missing or unreadable entry (unknown outcome or field, a violation
+  without steps, steps on another outcome, a counterexample or graph over its cap, a bad graph) is a `fail` naming the
+  area and stores nothing (FV-7). `violation`: status failure with the counterexample in the description (cut at 140
+  characters) and the findings, so the worker is nudged as for any verify failure (FV-5). `pass` is green, except
+  that an area whose covered files changed since its `sync_commit` is `stale` whatever the agent says: a covered diff
+  past the sync commit is never green. `model_error` and `stale` post no status (the run's verdict is
+  `formal_maintenance`, the gate holds with `no_verify`), nudge nobody and call the maintenance hook
+  (`verify.Maintenance`; a stub until the task is built, FV-6). `skill_broken` is the run's `skill_broken`.
+  Precedence: fail, then skill_broken, then formal_maintenance, then pass. A run whose own verdict is `skill_broken`
+  skips the stage.
+- **Storage.** Each readable result is stored in `formal_results` (FV-12) and written to
+  `<attempt evidence dir>/formal/<area>.json`.
+- **Bootstrap.** A diff only under `.claude/skills/formal-verify-*/` (or `verify-*/`) is exempt: success `bootstrap`,
+  no run (FV-9).
 
 ## Sync commit
 
@@ -155,7 +182,7 @@ within a bounded number of ticks.
 
 ## Coverage gaps today
 
-Only the config key is built. Open: FV-3 to FV-11 (parsers, runner, gate cause, task, guards).
+Open: FV-6 (gate cause, task), FV-8 and FV-11 (guards).
 
 ## Create skill
 

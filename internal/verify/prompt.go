@@ -15,7 +15,8 @@ func addUsage(a, b headless.Usage) headless.Usage {
 }
 
 // prompt is the run's prompt: the skill, then fanin's rules for the run.
-func (v *Verifier) prompt(req Request, pr forge.PR, wt string, features []string, refused []string) string {
+func (v *Verifier) prompt(req Request, pr forge.PR, wt string, res Result, refused []string) string {
+	features := res.Features
 	var b strings.Builder
 	fmt.Fprintf(&b, "/%s\n\n", v.cfg.Skill)
 	fmt.Fprintf(&b, "fanin rules for this run: verify only. The current directory is head %s of branch %s, checked out "+
@@ -42,5 +43,8 @@ func (v *Verifier) prompt(req Request, pr forge.PR, wt string, features []string
 		"list only the evidence files you saved; never list %s, %s or %s.\n", ManifestFile, pr.HeadSHA, PidsFile, VerdictFile, ManifestFile)
 	fmt.Fprintf(&b, "Append the PID of every process you start to %s, one per line; fanin stops those groups when you "+
 		"end. Never delete evidence. No commits, no pushes, no sudo.\n", filepath.Join(req.Evidence, PidsFile))
+	if len(res.formal) > 0 {
+		b.WriteString(formalPrompt(res.formal))
+	}
 	return b.String()
 }

@@ -42,6 +42,8 @@ const (
 	VerdictFail = model.VerifyFail
 	// VerdictSkillBroken is a skill that failed, not the head.
 	VerdictSkillBroken = model.VerifySkillBroken
+	// VerdictFormalMaintenance is a head whose formal model is stale or wrong; the agent never writes it.
+	VerdictFormalMaintenance = model.VerifyFormalMaintenance
 )
 
 // Kind is what an evidence file shows.
@@ -67,6 +69,8 @@ type verdictDoc struct {
 	Verdict  Verdict               `json:"verdict"`
 	Reasons  []string              `json:"reasons"`
 	Features []model.FeatureResult `json:"features,omitempty"`
+	// Formal is the per-area formal section, parsed by readFormal so a bad one fails the area, not the file.
+	Formal json.RawMessage `json:"formal,omitempty"`
 }
 
 type manifestDoc struct {

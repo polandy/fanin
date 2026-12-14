@@ -31,6 +31,7 @@ const (
 	fileExt     = ".md"
 	fenceLine   = "---"
 	exemptGlob  = ".claude/skills/verify-*/"
+	formalGlob  = ".claude/skills/formal-verify-*/"
 	frontmatter = "frontmatter"
 )
 
@@ -134,7 +135,7 @@ const (
 	Run Mode = "run"
 	// Skip is a docs-only diff: no run (status success, "docs only").
 	Skip Mode = "skip"
-	// Exempt is a diff that only touches the verify skill: no run (status success, "bootstrap").
+	// Exempt is a diff that only touches a verify or formal-verify skill: no run (status success, "bootstrap").
 	Exempt Mode = "exempt"
 )
 
@@ -148,7 +149,7 @@ type Selection struct {
 // the features whose paths match a changed file run, in map order; a code file that matches no feature (or no
 // files at all) means unclear, so every feature runs.
 func Select(files []string, features []Feature) Selection {
-	if len(files) > 0 && !slices.ContainsFunc(files, func(f string) bool { return !scope.Match(exemptGlob, f) }) {
+	if len(files) > 0 && !slices.ContainsFunc(files, func(f string) bool { return !bootstrapFile(f) }) {
 		return Selection{Mode: Exempt}
 	}
 	if gate.DocsOnly(files) {
@@ -160,11 +161,14 @@ func Select(files []string, features []Feature) Selection {
 	return Selection{Mode: Run, Features: touched(files, features)}
 }
 
+// bootstrapFile reports whether f is in a verify or formal-verify skill, which the run it changes would verify itself.
+func bootstrapFile(f string) bool { return scope.Match(exemptGlob, f) || scope.Match(formalGlob, f) }
+
 // Unmapped lists the code files that match no feature's paths, in input order; docs and skill files never count.
 func Unmapped(files []string, features []Feature) []string {
 	var out []string
 	for _, f := range files {
-		if !gate.DocsOnly([]string{f}) && !scope.Match(exemptGlob, f) && !slices.ContainsFunc(features, func(ft Feature) bool { return covers(ft, f) }) {
+		if !gate.DocsOnly([]string{f}) && !bootstrapFile(f) && !slices.ContainsFunc(features, func(ft Feature) bool { return covers(ft, f) }) {
 			out = append(out, f)
 		}
 	}

@@ -13,6 +13,8 @@ const (
 	VerifyFail VerifyVerdict = "fail"
 	// VerifySkillBroken is a skill that failed, not the head.
 	VerifySkillBroken VerifyVerdict = "skill_broken"
+	// VerifyFormalMaintenance is a head whose formal model is stale or wrong: no verdict on the head, the model is maintained.
+	VerifyFormalMaintenance VerifyVerdict = "formal_maintenance"
 )
 
 // FeatureVerdict is the outcome of one feature in a verify run.
@@ -33,9 +35,9 @@ func (v FeatureVerdict) Valid() bool {
 	return v == FeaturePass || v == FeatureFail || v == FeatureSkipped
 }
 
-// Valid reports whether v is one of the three verdicts.
+// Valid reports whether v is one of the verdicts.
 func (v VerifyVerdict) Valid() bool {
-	return v == VerifyPass || v == VerifyFail || v == VerifySkillBroken
+	return v == VerifyPass || v == VerifyFail || v == VerifySkillBroken || v == VerifyFormalMaintenance
 }
 
 // VerifyRunsMax bounds every list of verify runs.

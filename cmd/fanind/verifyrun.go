@@ -22,7 +22,7 @@ type verifyRuns struct {
 	forges  *forges
 	rt      *headless.Runtime
 	runner  runtime.Runner
-	events  verify.Events
+	events  storeEvents
 	locks   verify.Locks
 	runsDir string
 }
@@ -61,7 +61,9 @@ func (v *verifyRuns) Verify(ctx context.Context, p config.Project, run model.Run
 	if err != nil {
 		return sched.VerifyOutcome{}, err
 	}
-	res, err := verify.NewVerifier(v.rt, v.runner, f, v.events, v.locks, cfg).Verify(ctx, verify.Request{
+	vr := verify.NewVerifier(v.rt, v.runner, f, v.events, v.locks, cfg).WithFormal(verify.FormalDeps{
+		Timeout: p.FormalVerify.Timeout.Std(), Store: v.events, Maintenance: verify.NoMaintenance{}})
+	res, err := vr.Verify(ctx, verify.Request{
 		Project: p.Name, TaskID: run.TaskID, RunID: run.ID, Repo: repo, Number: pr, Head: head, Dir: p.Path,
 		Evidence: dir})
 	if err != nil {

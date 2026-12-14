@@ -54,6 +54,9 @@ filled in (VF-4). Go: `config.Project.VerifyRun` (`*config.VerifyRun`); the defa
   whose paths match no file on `origin/<base>` (a stale map) and fails an unreadable one (VF-44).
 - **Bootstrap exemption.** A PR whose changed files all lie under `.claude/skills/verify-*/` is not verified: the
   skill it changes is the one that would verify it. The status is success with the description `bootstrap` (VF-9).
+- **Formal areas.** A project with `formal-verify-*` skills on its base branch also has the areas its diff touches
+  verified in the same run; see [formal verification](formal.md#in-the-verify-run). A diff only under
+  `.claude/skills/formal-verify-*/` is exempt like `verify-*/`.
 - **Status.** The status context is `fanin/verify`, set by the verdict. A `pending` status at run start is not built yet (VF-10).
 - **Gate.** `fanin/verify` is a required context for a PR of a project with `verify_run` whose diff matches
   `required_for` (`gate.Target.VerifyRequired`). The stage sits between CI and the review: CI first, then verify,
