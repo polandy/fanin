@@ -102,6 +102,9 @@ the run's pane, [sched](sched.md)); without one it keeps `owner.NoDeliverer`, an
 | `Pause(project)` | sets the one-shot pause flag; the scheduler's `Tx.ConsumePause` stops before the next worker and marks the flag consumed; the project stays stopped, across a restart too, until `Resume` (SCENARIOS FP-2, CH-3). Returns false when already set or stopped |
 | `Resume(project)` | clears the flag |
 
+The class table that widens `AutoAnswer` to every routine stop, its limits, owner settings, away and the digest are
+specified, not built: [autopilot](autopilot.md).
+
 ## Waiting
 
 `GET /api/v1/wait?owner=true&after=<seq>` returns one `wire.Event` and ends (SCENARIOS WA-2). Without `after` (or
