@@ -8,7 +8,6 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
@@ -83,19 +82,18 @@ func TestHook(t *testing.T) {
 		}
 	})
 
-	t.Run("OB-15_heartbeat_of_a_stalled_run_is_an_event", func(t *testing.T) {
+	t.Run("OB-15_heartbeat_of_a_stalled_run_moves_it_back_with_a_run_state_event", func(t *testing.T) {
 		e := newEnv(t)
-		if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
-			return tx.SetRunState(ctx, "r2", model.RunStalled, "stalled: quiet")
-		}); err != nil {
-			t.Fatal(err)
-		}
+		e.stall(t)
 		e.hook(t, faninmcp.Hook{Event: faninmcp.HookTool})
-		if diff := cmp.Diff([]string{model.ProgressHook}, e.details(t, model.EventProgress)); diff != "" {
-			t.Errorf("progress (-want +got):\n%s", diff)
+		if got := e.events(t, model.EventProgress); len(got) != 0 {
+			t.Errorf("progress events = %+v, want none", got)
 		}
-		if got := e.kinds(t); len(got) != 0 {
-			t.Errorf("telemetry = %v, want none; the event moves the run back", got)
+		if got := e.unstalls(t); len(got) != 1 {
+			t.Errorf("un-stall events = %+v, want one", got)
+		}
+		if diff := cmp.Diff([]model.TelemetryKind{model.TelemetryHookProgress}, e.kinds(t)); diff != "" {
+			t.Errorf("telemetry (-want +got):\n%s", diff)
 		}
 	})
 
@@ -109,8 +107,8 @@ func TestHook(t *testing.T) {
 			t.Errorf("stop after the refusal = %+v, want it let through", ans)
 		}
 		e.hook(t, faninmcp.Hook{Event: faninmcp.HookEnd, Reason: "other"})
-		if diff := cmp.Diff([]string{model.ProgressStopRefused}, e.details(t, model.EventProgress)); diff != "" {
-			t.Errorf("progress (-want +got):\n%s", diff)
+		if p, ok := e.record(t); !ok || p.Note != model.ProgressStopRefused || p.Notes != 1 {
+			t.Errorf("record = %+v (%t), want one refused stop", p, ok)
 		}
 		want := []string{model.StopNoResult, model.StopSessionEnd + "other"}
 		if diff := cmp.Diff(want, e.details(t, model.EventWorkerStopped)); diff != "" {
@@ -234,8 +232,8 @@ func TestHookGuard(t *testing.T) {
 		if ans := e.hook(t, faninmcp.Hook{Event: faninmcp.HookStop, Active: true}); ans.Block || g.stops != 1 {
 			t.Errorf("stop after the refusal = %+v after %d checks, want it let through unchecked", ans, g.stops)
 		}
-		if diff := cmp.Diff([]string{model.ProgressStopRefused}, e.details(t, model.EventProgress)); diff != "" {
-			t.Errorf("progress (-want +got):\n%s", diff)
+		if p, ok := e.record(t); !ok || p.Note != model.ProgressStopRefused || p.Notes != 1 {
+			t.Errorf("record = %+v (%t), want one refused stop", p, ok)
 		}
 	})
 

@@ -210,3 +210,31 @@ test('UI-R29 the live view', async (t) => {
     });
   }
 });
+
+// SCENARIOS OB-15: a run from after the progress record sends no progress event; the page reads its notes from the record.
+test('OB-15 the task page reads the notes of a run from its progress record', async (t) => {
+  const daemon = await H.startDaemon({ snapshot: () => {
+    const snap = snapshotOf();
+    snap.runs[0].progress = { at: iso('2026-12-05T10:58:00Z'), note: 'verify: test', notes: 9, recent: [
+      { at: iso('2026-12-05T10:40:00Z'), note: 'verify: lint' }, { at: iso('2026-12-05T10:58:00Z'), note: 'verify: test' }] };
+    return snap;
+  } });
+  daemon.state.events.run1 = [ev(1, 'run_started', '2026-12-05T10:22:00Z'), ev(2, 'token_usage', '2026-12-05T10:45:00Z', '9 tokens')];
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); daemon.close(); });
+  const { context, page, errors } = await open(browser, daemon, DESKTOP);
+  try {
+    assert.match(await text(page, '.tp-reports summary'), /^3 reports/, 'the kept notes join the reports');
+    await page.locator('.tp-reports summary').click();
+    const rows = await page.locator('.tp-reports li').allInnerTexts();
+    assert.match(rows[0], /verify: test/, 'newest first');
+    assert.match(rows[2], /verify: lint/);
+    await startLive(page, daemon);
+    assert.strictEqual(await text(page, '#live-view .live-note'), 'NOTE verify: test');
+    assert.deepStrictEqual(errors, []);
+  } finally {
+    await page.locator('#live-view .live-close').click().catch(() => {});
+    await daemon.liveUntil(() => daemon.liveOpen() === 0);
+    await context.close();
+  }
+});
