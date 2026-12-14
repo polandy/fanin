@@ -115,7 +115,8 @@ func (h *harness) sparedTimer(ctx context.Context, t store.Timer, logged string)
 		return strings.Contains(logged, stallSpared)
 	case t.Kind == TimerTimeout:
 		return strings.Contains(logged, timeoutSpared)
-	case t.Kind == TimerAwait:
+	case t.Kind == TimerAwait, t.Kind == TimerStateBudget:
+		// A state budget only watches; its alarm is a budget_exceeded (SCENARIOS WD-28).
 		return true
 	case t.Kind == TimerCIHold:
 		// The timer starts a base read whose end is the progress.

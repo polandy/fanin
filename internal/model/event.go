@@ -269,7 +269,7 @@ var AllEventTypes = []EventType{
 	EventClashDetected, EventFixDuplicate, EventHoldPassed, EventMergeAdmitted, EventPlanRequeued,
 	EventOwnerIntervened, EventNothingOffTopic, EventDrainEnded, EventRateExceeded, EventForgeOutage,
 	EventSuppressed, EventTaskEdited, EventWorkSaved, EventTriaged, EventFixOrigin,
-	EventFixQueued, EventFixAdmitted, EventFixBlocked, EventTokenOverBudget,
+	EventFixQueued, EventFixAdmitted, EventFixBlocked, EventTokenOverBudget, EventBudgetExceeded,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).
@@ -333,6 +333,7 @@ var EventClasses = map[EventType]EventClass{
 	EventForgeOutage: EventClassState, EventSuppressed: EventClassState, EventWorkSaved: EventClassState,
 	EventTriaged: EventClassState, EventFixOrigin: EventClassState,
 	EventFixQueued: EventClassState, EventFixAdmitted: EventClassState, EventFixBlocked: EventClassState,
+	EventBudgetExceeded: EventClassState,
 }
 
 // Class returns the class of t; a type missing from EventClasses is an observation.
