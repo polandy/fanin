@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>fanin · Autopilot (mockup)</title>
+<style>
+/* tokens copied from internal/api/web/style.css */
+:root {
+  --bg: #fafafa; --fg: #1a1a1a; --muted: #666; --card: #fff; --line: #d8d8d8;
+  --accent: #2557d6; --warn: #b45309; --bad: #b91c1c; --ok: #15803d; --overlay: var(--card);
+  --fs-meta: 12px; --fs-sec: 13px; --fs-body: 15px; --fs-title: 18px;
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --r-1: 6px; --r-2: 10px;
+  --target: 44px;
+  --s-queued: #5b6472; --s-queued-bg: #eceef2; --s-running: #1d5fd1; --s-running-bg: #e3ecfd;
+  --s-gating: #6d3fd6; --s-gating-bg: #efe8fd; --s-ready: #12733f; --s-ready-bg: #def5e6;
+  --s-owner: #9a5a00; --s-owner-bg: #fff1d6; --s-failed: #b4232a; --s-failed-bg: #fde3e3;
+  --pal-blue: #2f5bd8; --pal-amber: #b87309; --pal-teal: #0f8a7e;
+  --scrim: rgba(0, 0, 0, .35);
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #14161a; --fg: #e8e8e8; --muted: #9aa0a6; --card: #1d2026; --line: #333842;
+  --accent: #7aa2ff; --warn: #f0a04b; --bad: #f08080; --ok: #6fcf97; --overlay: #272c35;
+  --s-queued: #aab2c0; --s-queued-bg: #252a33; --s-running: #8db4ff; --s-running-bg: #1a2a4a;
+  --s-gating: #c2a6ff; --s-gating-bg: #2a2045; --s-ready: #6fdc9b; --s-ready-bg: #143222;
+  --s-owner: #ffc565; --s-owner-bg: #3a2a0c; --s-failed: #ff8a8f; --s-failed-bg: #3d1a1d;
+  --pal-blue: #7ea2ff; --pal-amber: #e6a43a; --pal-teal: #3cc4b4;
+  --scrim: rgba(0, 0, 0, .55);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: var(--fs-body)/1.45 system-ui, sans-serif; }
+a { color: var(--accent); }
+button, input, select { font: inherit; color: var(--fg); }
+button { cursor: pointer; border: 1px solid var(--line); background: var(--card); border-radius: var(--r-1); padding: .4rem .7rem; }
+button:hover, button:focus-visible { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+input[type="number"], input[type="time"] { width: 5.5rem; padding: .3rem .4rem; border: 1px solid var(--line); border-radius: var(--r-1); background: var(--card); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1, h2, h3, p { margin: 0; }
+.muted { color: var(--muted); }
+.num { font-variant-numeric: tabular-nums; }
+
+/* mockup controls: not part of the product */
+.mockbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) var(--sp-4);
+  border-bottom: 1px dashed var(--line); font-size: var(--fs-sec); color: var(--muted); }
+.mockbar b { color: var(--fg); }
+.seg { display: inline-flex; gap: var(--sp-1); flex-wrap: wrap; }
+.seg button { padding: var(--sp-1) var(--sp-3); font-size: var(--fs-sec); }
+button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
+
+.device { container-type: inline-size; position: relative; margin: 0 auto; background: var(--bg); min-height: 80vh; }
+.device.phone { width: 390px; max-width: 100%; margin: var(--sp-4) auto; border: 1px solid var(--line); border-radius: 24px; overflow: hidden; min-height: 780px; }
+.app-head { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 1rem; padding: .6rem 1rem; background: var(--bg); border-bottom: 1px solid var(--line); }
+.app-head h1 { font-size: var(--fs-title); }
+.app-head nav { display: flex; gap: 1rem; flex: 1; }
+.app-head nav a { color: var(--muted); text-decoration: none; padding: .2rem 0; border-bottom: 2px solid transparent; }
+.app-head nav a.active { color: var(--fg); border-bottom-color: var(--accent); }
+.app-head .sp { flex: 1; display: none; }
+.hpill { font-size: var(--fs-sec); border-radius: 999px; padding: 2px 10px; text-decoration: none; white-space: nowrap; }
+.hpill.needs { color: var(--s-owner); background: var(--s-owner-bg); }
+.hpill.away { color: var(--s-queued); background: var(--s-queued-bg); }
+.gear { padding: .25rem .55rem; text-decoration: none; border: 1px solid var(--line); border-radius: var(--r-1); color: var(--fg); background: var(--card); }
+.gear.active { border-color: var(--accent); }
+main { max-width: 64rem; margin: 0 auto; padding: 1rem; }
+.tabbar { display: none; }
+
+.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); margin-bottom: var(--sp-3); }
+.head h2 { font-size: var(--fs-title); }
+.head p { font-size: var(--fs-sec); color: var(--muted); }
+.back { display: none; font-size: var(--fs-sec); margin-bottom: var(--sp-2); }
+.dot { display: inline-block; flex: none; width: .65rem; height: .65rem; border-radius: 50%; background: var(--pc, var(--muted)); margin-right: var(--sp-1); }
+
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-1); padding: .8rem 1rem; min-width: 0; margin-bottom: var(--sp-3); }
+.card > h3 { font-size: var(--fs-body); margin-bottom: var(--sp-1); }
+.card > .lead { font-size: var(--fs-sec); color: var(--muted); margin-bottom: var(--sp-3); }
+.rowline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) 0; }
+.rowline + .rowline { border-top: 1px solid var(--line); }
+.rowline .grow { flex: 1; min-width: 9rem; }
+.rowline .src { font-size: var(--fs-meta); color: var(--muted); min-width: 6.5rem; }
+.linkish { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; font-size: inherit; }
+
+.switch { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.switch button { min-width: 4.2rem; }
+.radios { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+.radio { text-align: left; padding: .7rem .9rem; display: block; }
+.radio b { display: block; }
+.radio small { display: block; color: var(--muted); font-size: var(--fs-sec); margin-top: 2px; }
+.radio[aria-checked="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.limit { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); align-items: center; padding: var(--sp-2) 0; }
+.limit + .limit { border-top: 1px solid var(--line); }
+.limit small { color: var(--muted); font-size: var(--fs-sec); }
+.err { color: var(--bad); font-size: var(--fs-sec); grid-column: 2; }
+
+.pill { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border-radius: 999px; font-size: var(--fs-meta); font-weight: 600; line-height: 20px;
+  color: var(--pcol); background: var(--pbg); white-space: nowrap; width: fit-content; }
+.p-auto { --pcol: var(--s-running); --pbg: var(--s-running-bg); }
+.p-owner { --pcol: var(--s-owner); --pbg: var(--s-owner-bg); }
+.p-limit { --pcol: var(--warn); --pbg: var(--s-owner-bg); }
+.p-fanin { --pcol: var(--s-gating); --pbg: var(--s-gating-bg); }
+.p-worker { --pcol: var(--s-queued); --pbg: var(--s-queued-bg); }
+.p-imp { --pcol: var(--s-failed); --pbg: var(--s-failed-bg); }
+.p-ok { --pcol: var(--s-ready); --pbg: var(--s-ready-bg); }
+
+table { width: 100%; border-collapse: collapse; font-size: var(--fs-sec); }
+th, td { padding: var(--sp-1) var(--sp-2); text-align: left; vertical-align: top; }
+thead th { font-size: var(--fs-meta); color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); }
+tbody tr + tr > * { border-top: 1px solid var(--line); }
+.tablewrap { overflow-x: auto; }
+details > summary { cursor: pointer; font-weight: 600; min-height: 28px; }
+
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.kpi { display: flex; flex-direction: column; gap: var(--sp-1); align-items: flex-start; text-align: left; background: var(--card);
+  border: 1px solid var(--line); border-top: 3px solid var(--st, var(--line)); border-radius: var(--r-1); padding: .7rem .9rem; min-width: 0; }
+.kpi .l { font-size: var(--fs-sec); font-weight: 600; }
+.kpi .v { font-size: 1.6rem; font-weight: 700; line-height: 1.15; }
+.kpi .s { font-size: var(--fs-meta); color: var(--muted); }
+
+.item { padding: var(--sp-2) 0; }
+.item + .item { border-top: 1px solid var(--line); }
+.item .meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); font-size: var(--fs-sec); color: var(--muted); }
+.item .q { font-weight: 600; margin-top: 2px; overflow-wrap: anywhere; }
+.item .why { font-size: var(--fs-sec); color: var(--muted); }
+.item .acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
+.opt { border: 1px solid var(--line); border-radius: var(--r-1); padding: 0 6px; font-size: var(--fs-sec); }
+.sechead { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2) var(--sp-3); }
+.sechead h3 { font-size: var(--fs-body); flex: 1; }
+.sub { font-size: var(--fs-meta); font-weight: 600; color: var(--muted); margin: var(--sp-3) 0 var(--sp-1); }
+.tl { list-style: none; margin: 0; padding: 0; font-size: var(--fs-sec); }
+.tl li { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr); gap: var(--sp-2); padding: 3px 0; }
+.tl time { color: var(--muted); }
+.tl .lim { color: var(--warn); font-weight: 600; }
+pre.note { margin: var(--sp-2) 0 0; padding: var(--sp-2) var(--sp-3); border: 1px dashed var(--line); border-radius: var(--r-1); white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+.lane { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) 0; font-size: var(--fs-sec); }
+.lane + .lane { border-top: 1px solid var(--line); }
+.lane .name { font-weight: 600; min-width: 7rem; font-size: var(--fs-body); }
+.chip { border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; font-size: var(--fs-meta); line-height: 20px; color: var(--muted); white-space: nowrap; }
+
+.scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 20; display: grid; place-items: center; padding: var(--sp-4); }
+.sheet { background: var(--overlay); border: 1px solid var(--line); border-radius: var(--r-2); padding: var(--sp-4); max-width: 30rem; width: 100%; }
+.sheet h3 { font-size: var(--fs-body); margin-bottom: var(--sp-2); }
+.sheet p { font-size: var(--fs-sec); }
+.sheet .acts { display: flex; justify-content: flex-end; gap: var(--sp-2); margin-top: var(--sp-3); }
+.notice { position: sticky; top: 0; z-index: 30; padding: .5rem 1rem; background: var(--ok); color: var(--bg); font-size: var(--fs-sec); }
+.errbox { border: 1px solid var(--bad); border-radius: var(--r-1); padding: var(--sp-3); }
+
+@container (max-width: 1099px) {
+  .app-head nav, .app-head .needs { display: none; }
+  .app-head .sp { display: block; }
+  .back { display: block; }
+  main { padding-bottom: 5rem; }
+  .tabbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: sticky; bottom: 0; z-index: 6; background: var(--bg); border-top: 1px solid var(--line); }
+  .tabbar span { min-height: var(--target); display: grid; place-items: center; font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
+  .kpi .v { font-size: 1.3rem; }
+  .radios { grid-template-columns: 1fr; }
+  button, .gear, details > summary { min-height: var(--target); }
+  .gear { display: inline-grid; place-items: center; min-width: var(--target); }
+  .rowline .src { min-width: 0; }
+  .limit { grid-template-columns: 5.5rem minmax(0, 1fr); }
+  input[type="number"], input[type="time"] { min-height: var(--target); }
+  input[type="number"] { width: 5rem; }
+  input[type="time"] { width: 7rem; }
+  .scrim { place-items: end center; padding: 0; }
+  .sheet { border-radius: var(--r-2) var(--r-2) 0 0; }
+}
+</style>
+</head>
+<body>
+<div class="mockbar" role="group" aria-label="Mockup controls">
+  <span><b>Mockup</b> · Autopilot · sample data, nothing is sent</span>
+  <span class="seg" role="group" aria-label="View">
+    <button type="button" data-view="settings">Settings</button>
+    <button type="button" data-view="digest">Digest</button>
+    <button type="button" data-view="needs">Needs you</button>
+    <button type="button" data-view="decisions">Decisions</button>
+    <button type="button" data-view="lanes">Pipeline chips</button>
+  </span>
+  <span class="seg" role="group" aria-label="Device">
+    <button type="button" data-device="desktop" aria-pressed="true">Desktop</button>
+    <button type="button" data-device="phone" aria-pressed="false">Phone 390</button>
+  </span>
+  <span class="seg" role="group" aria-label="Theme">
+    <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+    <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+  </span>
+  <span class="seg" role="group" aria-label="State">
+    <button type="button" data-fail aria-pressed="false">Settings read error</button>
+  </span>
+</div>
+<div class="device" id="device">
+  <div id="notice" class="notice" role="status" hidden></div>
+  <header class="app-head">
+    <h1>fanin</h1>
+    <nav aria-label="Views">
+      <a href="#lanes" data-nav="lanes">Pipeline</a><a href="#lanes">Queue</a><a href="#decisions" data-nav="decisions">Decisions</a>
+      <a href="#lanes">Stats</a><a href="#lanes">Hosts</a>
+    </nav>
+    <span class="sp"></span>
+    <a class="hpill away" id="awaypill" href="#settings" hidden>Away · pushes off</a>
+    <a class="hpill needs" href="#needs" id="needspill"></a>
+    <a class="gear" href="#settings" id="gear" aria-label="Settings" title="Settings">⚙</a>
+  </header>
+  <main id="main" tabindex="-1"></main>
+  <div class="tabbar" aria-hidden="true"><span>Now</span><span>Projects</span><span>Queue</span><span>Decisions</span><span>Hosts</span></div>
+  <div id="overlay"></div>
+</div>
+
+<script>
+'use strict';
+const COLORS = { fanin: '--pal-blue', stella: '--pal-amber', 'skipper-cd': '--pal-teal' };
+const state = {
+  view: 'settings', fail: false, away: false, until: '',
+  def: 'autopilot',
+  projects: { fanin: { policy: 'autopilot', src: 'default' }, stella: { policy: 'ask', src: 'config' }, 'skipper-cd': { policy: 'autopilot', src: 'default' } },
+  limits: { answers_per_task: 4, resumes_per_task: 2, new_tasks_per_run: 10, merges_per_run: 30 },
+  digestAt: '07:00', whenEmpty: false, filter: 'all', limitOpen: true,
+};
+const LIMITS = [
+  ['resumes_per_task', 'resumes per task', n => `fanin resumes a task at most ${n} times, then asks you.`],
+  ['answers_per_task', 'answers per task', n => `fanin answers at most ${n} stops of one task itself, resumes included.`],
+  ['new_tasks_per_run', 'new tasks per run', n => `fanin queues at most ${n} tasks of its own per project until you act again.`],
+  ['merges_per_run', 'merges per run', n => `fanin merges at most ${n} PRs per project until you act again.`],
+];
+const OWNER_ONLY = [
+  ['deploy', 'A prod deploy'], ['release', 'A release, a release PR, a milestone release'], ['delete', 'Deleting data'],
+  ['secret', 'A secret or credential'], ['irreversible', 'An irreversible step outside the worktree'],
+  ['guard', 'Loosening a guard, CI, branch protection or a permission; lifting a hold; accepting a review blocker'],
+  ['rework', 'Costly rework; cancelling a task or releasing what waits on it'],
+  ['project', 'Starting a new project or a paused one'],
+  ['approval', 'Approving a mockup, a concept or a plan. Work that depends on it waits'],
+  ['high-impact', 'Any task you labelled high-impact'],
+];
+const NEEDS = [
+  { p: 'fanin', id: 'fanin-910', chip: ['approval: mockup', 'p-owner'], q: 'Approve mockup docs/dev/mockups/autopilot/index.html?', why: 'A mockup is never approved automatically. 17 tasks wait on it.', acts: ['Approve', 'Request changes', 'Reject'] },
+  { p: 'skipper-cd', id: 'skipper-cd-88', chip: ['release', 'p-owner'], q: 'Release PR #212 "release 0.9.0" is green. Give the go?', why: 'Release PRs always wait for your go.', acts: ['Go', 'Later'] },
+  { p: 'fanin', id: 'fanin-897', chip: ['limit: resumed 2×', 'p-limit'], q: 'CI stays red on TestMergeSerial after two resumes. What now?', why: 'fanin resumed this task 2 times; the next one is yours.', acts: ['Resume', 'Cancel', 'Open task'] },
+  { p: 'stella', id: 'stella', limit: true, chip: ['limit: 30 merges', 'p-limit'], q: 'stella: fanin merged 30 PRs since you last acted. Continue?', why: '2 green PRs wait at the gate with "merge limit". Workers keep working.', acts: ['Continue', 'Pause project'] },
+];
+const DECISIONS = [
+  { by: 'worker', imp: true, p: 'fanin', id: 'fanin-902', ago: '6 h ago', q: 'The stats rollup needs a new column; add a migration or derive it on read?', chose: 'Derive on read', why: 'no schema change, update equals rebuild' },
+  { by: 'fanin', cls: 'worker', p: 'fanin', id: 'fanin-889', ago: '5 h ago', q: 'fanin-889 stalled without a status after the nudge ladder. Resume with a fresh worker?', chose: 'resume', why: 'routine: worker, 1 of 1' },
+  { by: 'fanin', cls: 'gate', p: 'skipper-cd', id: 'skipper-cd-91', ago: '5 h ago', q: 'The gate of PR #214 could not be read (forge 502). Retry the gate?', chose: 'retry gate', why: 'routine: gate, 1 of 2' },
+  { by: 'worker', p: 'stella', id: 'stella-340', ago: '4 h ago', q: 'Empty state of the recipe list: illustration or one line of text?', chose: 'One line of text', why: 'matches the other lists' },
+  { by: 'fanin', cls: 'scope', p: 'fanin', id: 'fanin-895', ago: '3 h ago', q: 'PR #640 changes internal/model/attrs.go outside its allowed_paths. Widen?', chose: 'Widen allowed_paths', why: 'routine: scope, exact file, no guard path' },
+  { by: 'fanin', cls: 'pane', p: 'stella', id: 'stella-338', ago: '2 h ago', q: 'The worker asked in its pane "Which date format?". Send it back to fanin_decide?', chose: 'redirect: decide yourself and record it', why: 'routine: pane, 1 of 1 for this run' },
+];
+const TIMELINE = [
+  ['fanin-889 · search index rebuild', [['02:14', 'resumed after the worker stalled (worker, 1 of 1)'], ['03:02', 'merged #638']]],
+  ['fanin-897 · merge under the project lock', [['01:40', 'resumed: CI red on its own tests (own_red, 1 of 1)'], ['02:55', 'resumed: run budget spent (budget, 1 of 1)'], ['04:31', 'limit: resumed 2 times. Asked you', true]]],
+  ['skipper-cd-91 · retry policy', [['02:40', 'retried the gate after a forge read error (gate, 1 of 2)'], ['02:44', 'merged #214']]],
+  ['stella', [['05:10', 'limit: 30 merges since you last acted. Asked you', true]]],
+];
+const MERGED = { fanin: ['#638 search index rebuild', '#640 typed gate attrs', '#642 queue fold fix'], stella: ['#501 recipe list empty state', '#503 date format', '#504 import retry', '#505 share sheet'], 'skipper-cd': ['#214 retry policy', '#215 log scrub'] };
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const dot = p => `<span class="dot" style="--pc: var(${COLORS[p] || '--muted'})"></span>`;
+const polLabel = p => p === 'autopilot' ? 'Autopilot' : 'Ask me';
+const openFanin = () => DECISIONS.filter(d => !d.done);
+let notifyTimer;
+function notice(text) { const n = $('#notice'); n.textContent = text; n.hidden = false; clearTimeout(notifyTimer); notifyTimer = setTimeout(() => { n.hidden = true; }, 3500); }
+function confirmSheet(title, body, yes, run) {
+  $('#overlay').innerHTML = `<div class="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh"><h3 id="sh">${esc(title)}</h3><p>${esc(body)}</p>
+    <div class="acts"><button type="button" id="no">Cancel</button><button type="button" class="primary" id="yes">${esc(yes)}</button></div></div></div>`;
+  const close = () => { $('#overlay').innerHTML = ''; };
+  $('#no').onclick = close; $('#yes').onclick = () => { close(); run(); render(); }; $('#yes').focus();
+}
+
+function settings() {
+  if (state.fail) return `<div class="head"><h2>Settings</h2></div><div class="errbox" role="alert"><b>Could not read the settings.</b>
+    <p class="muted">fanin answers nothing itself until it can read them. No value is shown, so none is guessed.</p><p style="margin-top:8px"><button type="button" data-fail-off>Retry</button></p></div>`;
+  const rows = Object.entries(state.projects).map(([p, v]) => `<div class="rowline"><span class="grow">${dot(p)}<b>${p}</b></span>
+    <span class="seg" role="group" aria-label="Policy of ${p}">${['autopilot', 'ask'].map(k => `<button type="button" data-pol="${p}:${k}" aria-pressed="${v.policy === k}">${polLabel(k)}</button>`).join('')}</span>
+    <span class="src">${v.src === 'owner' ? `set here · <button type="button" class="linkish" data-reset="${p}">Reset</button>` : v.src === 'config' ? 'from config' : 'default'}</span></div>`).join('');
+  const lim = LIMITS.map(([k, label, text]) => { const v = state.limits[k]; const bad = !(v >= 1);
+    return `<div class="limit"><input type="number" min="1" step="1" value="${Number.isFinite(v) ? v : ''}" data-limit="${k}" aria-label="${label}" ${bad ? 'aria-invalid="true"' : ''}>
+      <span><b>${label}</b><br><small>${bad ? '' : text(v)}</small></span>${bad ? '<span class="err">Give a number of at least 1. A limit cannot be switched off.</span>' : ''}</div>`; }).join('');
+  return `<a class="back" href="#lanes">← Now</a>
+  <div class="head"><h2>Settings</h2><p>How much fanin does without you, and how it tells you.</p></div>
+  <section class="card" aria-labelledby="h-away"><h3 id="h-away">Away</h3>
+    <p class="lead">Away silences pushes. fanin decides the same things either way; the daily digest still arrives.</p>
+    <div class="rowline"><span class="switch" role="group" aria-label="Away"><button type="button" data-away="off" aria-pressed="${!state.away}">Here</button><button type="button" data-away="on" aria-pressed="${state.away}">Away</button></span>
+      <label class="muted" style="font-size:var(--fs-sec)">until <input type="time" id="until" value="${state.until}" aria-label="Away until"></label>
+      <span class="muted" style="font-size:var(--fs-sec)">${state.away ? 'Pushes are off. You get one digest when you are back.' : 'You get a push for what only you can do.'}</span></div></section>
+  <section class="card" aria-labelledby="h-def"><h3 id="h-def">Default policy</h3><p class="lead">For every project that sets nothing else.</p>
+    <div class="radios" role="radiogroup" aria-labelledby="h-def">
+      <button type="button" class="radio" role="radio" data-def="autopilot" aria-checked="${state.def === 'autopilot'}"><b>Autopilot</b><small>fanin handles routine stops itself and records them. You get releases, deploys, deletions, secrets, guards, rework, projects and approvals.</small></button>
+      <button type="button" class="radio" role="radio" data-def="ask" aria-checked="${state.def === 'ask'}"><b>Ask me</b><small>fanin answers nothing itself. Workers still decide routine choices and record them.</small></button>
+    </div></section>
+  <section class="card" aria-labelledby="h-proj"><h3 id="h-proj">Projects</h3><p class="lead">A project follows the default until you set it here or in its config file.</p>${rows}</section>
+  <section class="card" aria-labelledby="h-lim"><h3 id="h-lim">Limits</h3><p class="lead">When a limit is reached fanin stops and asks you once. It never retries past a limit.</p>${lim}</section>
+  <section class="card" aria-labelledby="h-dig"><h3 id="h-dig">Daily digest</h3>
+    <div class="rowline"><label>Send at <input type="time" id="digat" value="${state.digestAt}"></label>
+      <label style="font-size:var(--fs-sec)"><input type="checkbox" id="empty" ${state.whenEmpty ? 'checked' : ''}> also when nothing happened</label>
+      <a href="#digest">Open today's digest</a></div></section>
+  <section class="card"><details><summary>What always waits for you (${OWNER_ONLY.length})</summary>
+    <p class="lead" style="margin-top:8px">No setting changes this list.</p>
+    <div class="tablewrap"><table><thead><tr><th>Class</th><th>What</th></tr></thead><tbody>${OWNER_ONLY.map(([k, t]) => `<tr><td><span class="pill p-owner">${k}</span></td><td>${t}</td></tr>`).join('')}</tbody></table></div></details></section>`;
+}
+
+function needItem(n) {
+  return `<div class="item"><div class="meta">${dot(n.p)}<span>${n.p}</span>${n.limit ? '' : `<a href="#needs">${n.id}</a>`}<span class="pill ${n.chip[1]}">${n.chip[1] === 'p-limit' ? '⏸' : '!'} ${n.chip[0]}</span></div>
+    <div class="q">${esc(n.q)}</div><div class="why">${esc(n.why)}</div>
+    <div class="acts">${n.acts.map((a, i) => `<button type="button" ${i === 0 ? 'class="primary"' : ''} data-need="${n.id}:${a}">${a}</button>`).join('')}</div></div>`;
+}
+const needs = () => NEEDS.filter(n => !n.limit || state.limitOpen);
+function needsView() {
+  return `<a class="back" href="#lanes">← Now</a><div class="head"><h2>Needs you (${needs().length})</h2><p>Each item says why it is yours: an owner-only class, or a limit fanin reached.</p></div>
+    <section class="card">${needs().map(needItem).join('') || '<p class="muted">Nothing needs you.</p>'}</section>`;
+}
+
+function decItem(d) {
+  return `<div class="item"><div class="meta">${dot(d.p)}<span>${d.p}</span><a href="#decisions">${d.id}</a>
+    <span class="pill ${d.by === 'fanin' ? 'p-fanin' : 'p-worker'}">${d.by === 'fanin' ? '⟳ fanin · ' + d.cls : 'worker'}</span>${d.imp ? '<span class="pill p-imp">important</span>' : ''}${d.done ? `<span class="pill p-ok">${d.done}</span>` : ''}<span>${d.ago}</span></div>
+    <div class="q">${esc(d.q)}</div><div>Chose: <span class="opt">${esc(d.chose)}</span></div><div class="why">Why: ${esc(d.why)}</div>
+    ${d.done ? '' : `<div class="acts"><button type="button" data-dec="${d.id}:confirmed">Confirm</button><button type="button" data-dec="${d.id}:overturned">Overturn…</button></div>`}</div>`;
+}
+function decisionsView() {
+  const shown = DECISIONS.filter(d => state.filter === 'all' || d.by === state.filter);
+  const open = shown.filter(d => !d.done);
+  return `<div class="head"><h2>Decisions (${openFanin().length} open)</h2><p>What workers and fanin decided without you. Overturn sends your correction to the worker or queues a follow-up.</p></div>
+    <div class="rowline" style="margin-bottom:8px"><span class="seg" role="group" aria-label="Decided by">${[['all', 'All'], ['worker', 'Workers'], ['fanin', 'fanin']].map(([k, l]) => `<button type="button" data-filter="${k}" aria-pressed="${state.filter === k}">${l}</button>`).join('')}</span>
+      ${open.length ? `<button type="button" data-acceptall>Accept all (${open.length})</button>` : ''}</div>
+    <section class="card">${shown.map(decItem).join('') || '<p class="muted">No decisions.</p>'}</section>`;
+}
+
+function digestView() {
+  const decs = DECISIONS, imp = decs.filter(d => d.imp).length, iv = TIMELINE.reduce((n, [, r]) => n + r.filter(x => !/^merged/.test(x[1])).length, 0);
+  const merged = Object.values(MERGED).reduce((n, a) => n + a.length, 0);
+  const k = (l, v, s, st, to) => `<a class="kpi" href="#${to}" style="--st: var(${st}); text-decoration:none; color:inherit" data-jump="${to}"><span class="l">${l}</span><span class="v num">${v}</span><span class="s">${s}</span></a>`;
+  const group = by => decs.filter(d => d.by === by).map(decItem).join('');
+  return `<a class="back" href="#lanes">← Now</a>
+  <div class="head"><h2>Digest · Mon 14 Dec</h2><p>Since yesterday 07:00 · <a href="#digest">← Sun 13 Dec</a></p></div>
+  <div class="kpis">${k('Need you', needs().length, 'owner-only or a limit', '--s-owner', 'd-needs')}${k('Decided', decs.length, imp + ' important', '--s-gating', 'd-dec')}${k('Interventions', iv, '2 limits reached', '--s-running', 'd-iv')}${k('Merged', merged, '3 projects', '--s-ready', 'd-run')}</div>
+  <section class="card" id="d-needs"><div class="sechead"><h3>Needs you</h3><a href="#needs">Review all</a></div>${needs().map(needItem).join('') || '<p class="muted">Nothing needs you.</p>'}</section>
+  <section class="card" id="d-dec"><div class="sechead"><h3>Decided by itself</h3><button type="button" data-acceptall>Accept all (${decs.filter(d => !d.done).length})</button></div>
+    <p class="sub">Workers</p>${group('worker')}<p class="sub">fanin</p>${group('fanin')}</section>
+  <section class="card" id="d-iv"><h3>Interventions</h3><p class="lead">What fanin did to keep work moving, and where it stopped.</p>
+    ${TIMELINE.map(([t, rows]) => `<p class="sub">${esc(t)}</p><ul class="tl">${rows.map(([at, text, lim]) => `<li><time>${at}</time><span class="${lim ? 'lim' : ''}">${lim ? '⏸ ' : ''}${esc(text)}</span></li>`).join('')}</ul>`).join('')}</section>
+  <section class="card" id="d-run"><h3>Ran and merged</h3>
+    ${Object.entries(MERGED).map(([p, a]) => `<p class="sub">${dot(p)}${p} · ${a.length} merged</p><ul class="tl">${a.map(t => `<li><time>PR</time><span>${esc(t)}</span></li>`).join('')}</ul>`).join('')}
+    <p class="lead" style="margin-top:12px">11 tasks finished · 0 failed · 4 still running</p></section>
+  <section class="card"><h3>The push you get</h3><p class="lead">One message, counts only, one link.</p>
+    <pre class="note">[coolhost/fanin] fanin digest: ${needs().length} need you · ${decs.length} decided (${imp} important) · ${iv} interventions · ${merged} merged
+https://fanin.example/#digest/2026-12-14</pre></section>`;
+}
+
+function lanesView() {
+  return `<div class="head"><h2>Pipeline</h2><p>Only the lane heads: each project names its policy.</p></div><section class="card">
+    ${Object.entries(state.projects).map(([p, v]) => `<div class="lane"><span class="name">${dot(p)}${p}</span><span class="chip">2 of 3 slots</span><span class="chip">PRs 1/2</span>
+      <a href="#settings" class="pill ${v.policy === 'autopilot' ? 'p-auto' : 'p-owner'}" style="text-decoration:none" title="${v.src === 'owner' ? 'set in Settings' : v.src === 'config' ? 'from the config file' : 'the default'}">${v.policy === 'autopilot' ? '⟳ Autopilot' : '! Asks you'}</a>
+      ${p === 'stella' && state.limitOpen ? '<span class="pill p-limit">⏸ merge limit · 2 PRs wait</span>' : ''}</div>`).join('')}</section>
+    <section class="card"><h3>Task page, activity</h3><ul class="tl"><li><time>02:14</time><span>fanin: resume (worker, 1 of 1) · <a href="#decisions">decision</a></span></li><li><time>02:13</time><span>stalled without a status; nudge ladder spent</span></li></ul></section>`;
+}
+
+const VIEWS = { settings, digest: digestView, needs: needsView, decisions: decisionsView, lanes: lanesView };
+function render() {
+  $('#main').innerHTML = VIEWS[state.view]();
+  $('#awaypill').hidden = !state.away;
+  $('#needspill').textContent = `Needs you (${needs().length})`;
+  $('#gear').classList.toggle('active', state.view === 'settings');
+  document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === state.view));
+  document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === state.view));
+  document.querySelector('[data-fail]').setAttribute('aria-pressed', state.fail);
+}
+function go(view) { if (VIEWS[view]) { state.view = view; render(); } }
+window.addEventListener('hashchange', () => go(location.hash.slice(1).split('/')[0]));
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('button, a'); if (!t) return; const d = t.dataset;
+  if (d.view) { location.hash = d.view; go(d.view); }
+  else if (d.device) { $('#device').classList.toggle('phone', d.device === 'phone'); document.querySelectorAll('[data-device]').forEach(b => b.setAttribute('aria-pressed', b === t)); }
+  else if (d.themeSet) { document.documentElement.dataset.theme = d.themeSet; document.querySelectorAll('[data-theme-set]').forEach(b => b.setAttribute('aria-pressed', b === t)); }
+  else if ('fail' in d) { state.fail = !state.fail; go('settings'); }
+  else if ('failOff' in d) { state.fail = false; render(); }
+  else if (d.away) { state.away = d.away === 'on'; render(); notice(state.away ? 'Away: pushes are off. Decisions and limits are unchanged.' : 'Back: one digest over the time you were away is on its way.'); }
+  else if (d.def) { if (d.def !== state.def) confirmSheet('Change the default policy?', d.def === 'autopilot' ? 'Projects that follow the default: fanin will answer routine stops itself. Owner-only classes still wait for you.' : 'Projects that follow the default: fanin will answer nothing itself. Every stop waits for you.', 'Set ' + polLabel(d.def), () => { state.def = d.def; Object.values(state.projects).forEach(v => { if (v.src === 'default') v.policy = d.def; }); notice('Default policy: ' + polLabel(d.def)); }); }
+  else if (d.pol) { const [p, k] = d.pol.split(':'); if (state.projects[p].policy !== k) confirmSheet(`Set ${p} to ${polLabel(k)}?`, k === 'autopilot' ? `${p}: fanin will answer routine stops itself. Owner-only classes still wait for you.` : `${p}: fanin will answer nothing itself. Every stop waits for you.`, 'Set ' + polLabel(k), () => { state.projects[p] = { policy: k, src: 'owner' }; notice(`${p}: ${polLabel(k)}, set here`); }); }
+  else if (d.reset) { state.projects[d.reset] = { policy: d.reset === 'stella' ? 'ask' : state.def, src: d.reset === 'stella' ? 'config' : 'default' }; render(); notice(`${d.reset}: back to ${d.reset === 'stella' ? 'its config file' : 'the default'}`); }
+  else if (d.filter) { state.filter = d.filter; render(); }
+  else if (d.dec) { const [id, to] = d.dec.split(':'); DECISIONS.find(x => x.id === id).done = to; render(); notice(to === 'confirmed' ? `${id}: confirmed` : `${id}: overturned; your correction goes to the worker or a follow-up task`); }
+  else if ('acceptall' in d) { const open = DECISIONS.filter(x => !x.done && (state.view === 'digest' || state.filter === 'all' || x.by === state.filter)); confirmSheet(`Accept ${open.length} decisions?`, 'Owner questions stay one by one.', 'Accept all', () => { open.forEach(x => { x.done = 'confirmed'; }); notice(`${open.length} decisions confirmed`); }); }
+  else if (d.need) { const [id, a] = d.need.split(':'); if (id === 'stella' && a === 'Continue') confirmSheet('Continue merging in stella?', 'The 2 waiting PRs merge and the count starts again at 0.', 'Continue', () => { state.limitOpen = false; notice('stella: continued; a new unattended run starts'); }); else notice(`${id}: "${a}" would go through the usual confirmation`); }
+  else if (d.jump) { e.preventDefault(); document.getElementById(d.jump).scrollIntoView({ behavior: 'smooth' }); }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.limit) { state.limits[t.dataset.limit] = t.value === '' ? NaN : Math.floor(Number(t.value)); render(); if (state.limits[t.dataset.limit] >= 1) notice('Limit saved'); }
+  else if (t.id === 'until') state.until = t.value;
+  else if (t.id === 'digat') { state.digestAt = t.value; notice('Digest at ' + t.value); }
+  else if (t.id === 'empty') state.whenEmpty = t.checked;
+});
+if (matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.dataset.theme = 'dark';
+go(location.hash.slice(1).split('/')[0] || 'settings'); render();
+</script>
+</body>
+</html>
