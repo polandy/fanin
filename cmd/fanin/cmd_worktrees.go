@@ -44,7 +44,7 @@ func runWorktrees(ctx context.Context, g Globals, out cli.Output, args []string)
 		return fmt.Errorf("worktrees: open the store %s: %w", cfg.Store, err)
 	}
 	defer func() { _ = st.Close() }()
-	b := sweep.Backlog{Runner: worktreesRunner, StateOf: sweep.StateFromStore(st, sched.WorktreeOf)}
+	b := sweep.Backlog{Runner: worktreesRunner, StateOf: sweep.StateFromStore(st, sched.WorktreeOf(st))}
 	var rows, sb strings.Builder
 	rows.WriteString("PROJECT\tPATH\tBRANCH\tSTATE\tPUSHED\n")
 	for _, p := range cfg.Projects {
