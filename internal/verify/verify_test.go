@@ -101,8 +101,8 @@ func project(name, host string, steps ...config.VerifyStep) config.Project {
 func newService(t *testing.T, r runtime.Runner, clk clock.Clock, runs *fakeRuns, ps ...config.Project) *Service {
 	t.Helper()
 	s, err := New(Deps{Config: config.Config{Projects: ps}, Runs: runs, Runner: r, Clock: clk, Leases: NewLeases(),
-		Tree: func(p config.Project, _ model.Task, _ string) (string, bool) {
-			return testTree, p.WorkerKind != intake.KindOpencode
+		Tree: func(_ context.Context, p config.Project, _ model.Task, _ string) (string, bool, error) {
+			return testTree, p.WorkerKind != intake.KindOpencode, nil
 		}})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -245,6 +245,18 @@ func TestVerifyRefusals(t *testing.T) {
 				t.Errorf("Run = %v after %d calls, want %v and no command", err, len(r.Calls()), tc.want)
 			}
 		})
+	}
+}
+
+func TestVerifyFailsClosedOnAnUnreadableResolver(t *testing.T) {
+	errBoom := errors.New("store gone")
+	s := newService(t, testutil.NewRecordingRunner(t), clock.NewManual(time.Time{}),
+		runsOf(map[model.RunID]string{"r1": projAlpha}), project(projAlpha, config.HostLocal, lint))
+	s.d.Tree = func(context.Context, config.Project, model.Task, string) (string, bool, error) {
+		return "", false, errBoom
+	}
+	if _, err := s.Run(context.Background(), "r1", testToken); !errors.Is(err, errBoom) {
+		t.Errorf("Run = %v, want the resolver error", err)
 	}
 }
 

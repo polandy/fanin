@@ -94,7 +94,9 @@ func TestHandoverShowsTheStepTheProducerWrote(t *testing.T) {
 		r.Expect([]string{"sh", "-c", "make lint"}, testutil.Reply{})
 		r.Expect([]string{"sh", "-c", "make test"}, testutil.Reply{ExitCode: 1})
 		svc, err := verify.New(verify.Deps{Config: cfg, Runs: storeRuns{h}, Runner: r, Clock: clock.NewManual(time.Time{}),
-			Leases: verify.NewLeases(), Tree: func(config.Project, model.Task, string) (string, bool) { return "/tree", true }})
+			Leases: verify.NewLeases(), Tree: func(context.Context, config.Project, model.Task, string) (string, bool, error) {
+				return "/tree", true, nil
+			}})
 		if err != nil {
 			t.Fatal(err)
 		}

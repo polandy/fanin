@@ -51,3 +51,29 @@ func TestExitErrorKeepsStderrCause(t *testing.T) {
 		t.Errorf("Error() = %q, want short argv then the cause", got)
 	}
 }
+
+func TestCmdCheckDirNamesTheMissingDirectory(t *testing.T) {
+	missing := t.TempDir() + "/gone"
+	for name, tc := range map[string]struct {
+		dir     string
+		wantErr bool
+	}{
+		"unset_dir_is_fine":    {dir: ""},
+		"existing_dir_is_fine": {dir: t.TempDir()},
+		"missing_dir_is_named": {dir: missing, wantErr: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := runtime.Cmd{Argv: []string{"git"}, Dir: tc.dir}.CheckDir()
+			if !tc.wantErr {
+				if err != nil {
+					t.Fatalf("CheckDir = %v, want nil", err)
+				}
+				return
+			}
+			if !errors.Is(err, runtime.ErrDirMissing) || !strings.Contains(err.Error(), missing) ||
+				strings.Contains(err.Error(), "git") {
+				t.Fatalf("CheckDir = %v, want ErrDirMissing naming %s and not the program", err, missing)
+			}
+		})
+	}
+}
