@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
+	"github.com/polandy/fanin/internal/runtail"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -26,8 +28,11 @@ const (
 
 // The details the ladder leaves on a task or run.
 const (
-	BlockedDetail     = "blocked "
-	PausedDetail      = "paused "
+	BlockedDetail = "blocked "
+	PausedDetail  = "paused "
+	// TailNotKept and TailNotRead log a pane tail file that could not be written or read (SCENARIOS SQ-42).
+	TailNotKept       = "sched: cannot keep the pane tail"
+	TailNotRead       = "sched: cannot read the pane tail"
 	NudgeFailedDetail = model.DetailNudgeFailed
 	StalledDetail     = model.DetailStalled
 	// MessageNotSubmitted names the cause of a message fanind typed into a pane that stayed unsent.
@@ -61,14 +66,13 @@ func (s *Scheduler) stall(ctx context.Context, p config.Project, id model.RunID,
 	moved := false
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		var err error
-		if run, moved, err = markStalled(ctx, tx, id, detail, why); err != nil || tail == "" {
-			return err
-		}
-		return tx.SetRunTail(ctx, id, tail)
+		run, moved, err = markStalled(ctx, tx, id, detail, why)
+		return err
 	})
 	if err != nil {
 		return fmt.Errorf("sched: mark run %s stalled: %w", id, err)
 	}
+	s.keepTail(ctx, s.logFor(p.Name, run.TaskID, id), id, tail)
 	if !moved {
 		s.logFor(p.Name, run.TaskID, id).InfoContext(ctx, "sched: stall spared: run already stalled")
 		return nil
@@ -87,10 +91,10 @@ func (s *Scheduler) onStall(ctx context.Context, p config.Project, run model.Run
 		return s.nudge(ctx, p, run, prompt.NudgeStall, nil)
 	}
 	reason := fmt.Sprintf("no progress for %s after the stall nudge; tail: %s", p.StallAfter.Std(),
-		s.lastWords(run))
+		s.lastWords(ctx, run))
 	if why == model.StallUnsentInput {
 		reason = fmt.Sprintf("%s: fanin's text stayed in the input box after the Enter retries; tail: %s",
-			MessageNotSubmitted, s.lastWords(run))
+			MessageNotSubmitted, s.lastWords(ctx, run))
 	}
 	return s.handOver(ctx, p, run, reason, model.RolloverStall, model.TaskNeedsOwner)
 }
@@ -102,14 +106,7 @@ func (s *Scheduler) silentStop(ctx context.Context, p config.Project, w *watch, 
 		return s.quotaStop(ctx, p, w, ev)
 	}
 	log := s.logFor(p.Name, w.run.TaskID, w.run.ID)
-	if ev.Tail != "" {
-		err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-			return tx.SetRunTail(ctx, w.run.ID, ev.Tail)
-		})
-		if err != nil {
-			return fmt.Errorf("sched: store the tail of run %s: %w", w.run.ID, err)
-		}
-	}
+	s.keepTail(ctx, log, w.run.ID, ev.Tail)
 	run, ok, err := s.liveRun(ctx, w.run.TaskID, w.run.ID)
 	if err != nil || !ok || run.State == model.RunReported {
 		return err
@@ -341,11 +338,31 @@ func endRun(ctx context.Context, tx *store.Tx, id model.RunID, detail string) er
 }
 
 // lastWords is the worker's last words from its newest event, cut to one field.
-func (s *Scheduler) lastWords(run model.Run) string {
+func (s *Scheduler) lastWords(ctx context.Context, run model.Run) string {
 	if w := s.watched[run.ID]; w != nil && w.last.LastWords != "" {
 		return model.CapField(w.last.LastWords)
 	}
-	return model.CapField(lastLines(run.Tail, 1))
+	return model.CapField(lastLines(s.readTail(ctx, run), 1))
+}
+
+// keepTail writes a non-empty pane tail to the tail file of run's directory, never to the store; a failed write is
+// logged and the step goes on, since no decision reads the file (SCENARIOS SQ-41, SQ-42).
+func (s *Scheduler) keepTail(ctx context.Context, log *slog.Logger, run model.RunID, tail string) {
+	if tail == "" {
+		return
+	}
+	if err := runtail.Write(s.d.Files.RunDir(run), tail); err != nil {
+		log.WarnContext(ctx, TailNotKept, "err", err)
+	}
+}
+
+// readTail is the tail file of run; an unreadable one is logged and read as empty (SCENARIOS SQ-41).
+func (s *Scheduler) readTail(ctx context.Context, run model.Run) string {
+	tail, err := runtail.Read(s.d.Files.RunDir(run.ID))
+	if err != nil {
+		s.d.Log.WarnContext(ctx, TailNotRead, "task_id", string(run.TaskID), "run_id", string(run.ID), "err", err)
+	}
+	return tail
 }
 
 // lastLines is the last n non-empty lines of text.

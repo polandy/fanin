@@ -32,6 +32,7 @@ import (
 	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/report"
+	"github.com/polandy/fanin/internal/runtail"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/exec"
 	"github.com/polandy/fanin/internal/runtime/quota"
@@ -100,8 +101,8 @@ type deps struct {
 	book  *verify.Book // verify outcomes the forges post per head; serveDaemon sets it (GT-14)
 }
 
-// RunsDir is the directory next to the store that holds the per-run files (MCP config).
-const RunsDir = "runs"
+// RunsDir is the directory next to the store that holds the per-run files (MCP config, pane tail).
+const RunsDir = runtail.RunsDirName
 
 // StateDir is the directory next to the store where the post-merge hooks run and the pre-go checks keep their
 // worktrees.

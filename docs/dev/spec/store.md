@@ -72,7 +72,7 @@ tags C-STORE and C-LOCK.
 |---|---|---|
 | `tasks` | `id` | `model.Task`; `after_ids` is a JSON array, `worker_kind` (0003) the owner's worker kind or empty; `revision` (0008) counts the row's writes; `branch` and `pr` (0010) are the branch and PR the task continues, empty and 0 for none; `priority` (0014) is `high` or `normal` (CH-6); `labels` (JSON array) and `upgrade` (0024) feed the model rules, `chosen_model` and `model_rule` (0024) are the model a run started with and the rule that chose it (MC-5) |
 | `queue_revisions` | `project` | `revision` (0079) of the project's queue: triggers on `tasks` bump it on an insert or delete of a queued or paused task and on a change of `state`, `rank`, `priority`, `fix_lane`, `after_ids` or `project` of a task that is or was queued or paused, whatever code wrote it; a project without a row is at 0. `QueueRevision` reads it, `Tx.QueueOrder` lists the queued and paused tasks by rank (SCENARIOS OA-61) |
-| `runs` | `id`, unique (`task_id`, `number`) | `model.Run` with its budget columns; `result` is the JSON report or empty; host, agent, workspace, tab and pane (0004, `Tx.SetRunWorker`); `context_pct`, the ladder counts `footer_waits`, `continue_nudges`, `secure_nudges`, the `hint` and `hint_is_prompt` (0086; the `hint` is empty and the flag set when it equals the task's prompt, SQ-40) and the pane `tail` (0005); `seen_input`, `seen_output`, the last counted status-line snapshot (0006); `runtime`, the terminal runtime the run started in, empty for herdr (0020, HC-17); `billable_tokens`, `compactions`, `compacting` (0028, AW-37, AW-38); the `tail` is whole only while the run lives and the `hint` is capped at `model.RunHintCap` (SQ-34, see Retention); the run facts (0071, RP-32): `result_seq` and `state_seq` (its newest `result_reported` and `run_state`), `progress` (its newest `progress` detail), `verify_outcome` (its newest verify note's outcome, AW-56), written by `Tx.AppendEvent` |
+| `runs` | `id`, unique (`task_id`, `number`) | `model.Run` with its budget columns; `result` is the JSON report or empty; host, agent, workspace, tab and pane (0004, `Tx.SetRunWorker`); `context_pct`, the ladder counts `footer_waits`, `continue_nudges`, `secure_nudges`, the `hint` and `hint_is_prompt` (0086; the `hint` is empty and the flag set when it equals the task's prompt, SQ-40); the pane `tail` (0005) was dropped by 0088 (SQ-43), the tail is the file `tail.txt` of the run directory (SQ-41); `seen_input`, `seen_output`, the last counted status-line snapshot (0006); `runtime`, the terminal runtime the run started in, empty for herdr (0020, HC-17); `billable_tokens`, `compactions`, `compacting` (0028, AW-37, AW-38); the `hint` is capped at `model.RunHintCap` (SQ-34, see Retention); the run facts (0071, RP-32): `result_seq` and `state_seq` (its newest `result_reported` and `run_state`), `progress` (its newest `progress` detail), `verify_outcome` (its newest verify note's outcome, AW-56), written by `Tx.AppendEvent` |
 | `events` | `seq` (autoincrement) | the append-only `model.Event` log; `task_id` is empty for project events; `from_state` and `to_state` (0018) are the states a `task_state` event moves its task between, empty on every other event and on rows written before; `actor` (0029) is who ran the command that appended it, empty for events the daemon appends itself; `attrs` (0030) the typed attributes of the event as sorted-key JSON, empty for none (SCENARIOS EA-1, `model.Attrs`) |
 | `project_locks` | `project` | holder, `acquired_at`, `expires_at` |
 | `holds` | `id` | `model.Hold`; `lifted_at = 0` while active; `base_sha` (0025) is the base head a ci hold opened for, `Store.LastCIBase` reads the newest, `Tx.SetHoldFix` re-points a ci hold (MG-8) |
@@ -143,7 +143,7 @@ transaction appends. Each `Tx` write appends its event in the same transaction:
 | `SetRunState` and `SetRunStateAttrs` (checked by `model.RunState.CanTransition`; a terminal state sets `ended_at`; the latter puts attrs such as the stall or rollover `reason` on the event) | `run_state` |
 | `SetRunResult` (normalised and validated) | `result_reported` |
 | `SetRunBudget` (the run's running total; it queues a budget check, `Store.BudgetChecks` / `ClearBudgetCheck`, UI-R09) | none |
-| `SetRunCounts` (only the ladder and compaction counts, never the tokens), `SetRunTail`, `SetRunBranch` (the scheduler's own bookkeeping) | none |
+| `SetRunCounts` (only the ladder and compaction counts, never the tokens), `SetRunBranch` (the scheduler's own bookkeeping) | none |
 | `SetHold` / `LiftHold` | `hold_set` / `hold_lifted` |
 | `AskQuestion` (validated) / `AnswerQuestion` (with `model.AnsweredBy`) | `question_asked` / `question_answered` |
 | `CloseTaskQuestions(task, kind, answer)` (fanin's own close of every open question of a kind, none is fine) | `question_answered` per question |
@@ -294,18 +294,21 @@ overlapping readers no checkpoint completes and SQLite never shrinks the WAL by 
 In incremental mode a freelist above `VacuumFreelistMin` pages is cut by `incremental_vacuum(VacuumPageCap)`; the cap
 keeps the write lock short. The scheduler logs one line per pass (`wal_before`, `wal_after`, `pages_freed`) and runs a
 busy or failed pass again after `RetentionRetry`.
-The pane `tail` of a run is the exception among runs columns (SQ-34). It was the largest grower after the event log
-(about 13 KB per run) and nothing reads it weeks later. `SetRunStateAttrs` into a terminal state replaces it by its
-last `model.RunTailLines` (40) non-blank lines in the same transaction, so a failing trim rolls the state change back;
-`SetRunTail` of an ended run trims likewise, and `CreateRun` cuts the `hint` to `model.RunHintCap` (8 KiB) at a rune
-boundary. The handover reads the run before its transition and takes the same 40 lines, so trim and handover agree.
+The pane tail of a run is not in the store (SQ-41 to SQ-43). Rewriting it (about 240 lines, 13 KB) into the `runs`
+row on every pane event was the largest single source of write volume, and it is a screen capture, not state. It is
+the file `tail.txt` in the run directory (`internal/runtail`: `Read(runDir)`, `Write(runDir, text)`), replaced by
+temp file and rename on each pane event that carries a tail, with no store write; a missing file is an empty tail. The
+file lives and goes with the run directory (SW-20). `CreateRun` cuts the `hint` to `model.RunHintCap` (8 KiB) at a
+rune boundary.
 A run's `hint` is stored only when it differs from its task's prompt (SQ-40): a run with `hint_is_prompt` reads
 the task's prompt in the `runs` select itself, and an empty hint stays "no hint"; a run whose task row is gone reads
 as `ErrCorrupt`. A follow-up run copies what it read, so it stores the same. A prompt edit first copies the old prompt
 into the `hint` of the task's flagged runs, so an edit never changes what an earlier run was given. Migration 0086 adds the flag; `Open` then empties the non-empty hints equal to their prompt and flags them once, in
 transactions of 200 runs.
-Migration 0064 is a marker: `Open` trims the tails of runs that ended over a day ago once after the upgrade, in
-transactions of 200 runs. The run's earlier screens are not kept elsewhere.
+Migration 0088 drops `runs.tail`. Before it, right after the pre-migration backup, `Open` writes the stored tail of
+each live run whose run directory exists (the runs directory next to the store file, `runtail.RunsDir`) to its
+`tail.txt`; the tails of ended runs go with the column. A run directory that cannot be written fails the open, so
+nothing is migrated (SQ-43). The 0064 marker and its trim of ended tails are gone with the column.
 Four tables are working state, not history: a `timers` row is deleted when its timer is disarmed (SQ-35; no reader
 needs a disarmed timer, the event log records what a timer caused), a `project_locks` row is deleted on release, a `task_loop` row is
 replaced on every change and deleted once the loop holds nothing for its task, and an `event_cursors` row is

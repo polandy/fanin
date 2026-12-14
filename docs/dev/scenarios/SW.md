@@ -129,3 +129,9 @@ fanind's reaper removes what a finished task leaves behind; `fanin sweep` shows 
 - Then: `scripts/check-docker-user.sh` (in `make ci-checks`) fails unless it passes `--user`, so no container leaves
   root-owned files in a worktree; `scripts/ci-ui.sh` runs as the caller's uid:gid with `HOME=/tmp`.
 - Source: as SW-17. Test: `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**SW-20**
+- Given: a task with a run whose pane tail was written to its run directory ends `done` or `canceled`.
+- Then: the reaper removes the run directory `RunDirRetain` after the task's last change, and the tail goes with it;
+  the store holds no tail of the run.
+- Source: owner task fanin-750 (2026-12-14). Test: `internal/sched/runtail_test.go`. Mark: NEW.

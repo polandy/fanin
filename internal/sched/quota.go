@@ -130,12 +130,8 @@ func (s *Scheduler) holdRun(ctx context.Context, p config.Project, run model.Run
 		return err
 	}
 	s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, QuotaHeldLog, "agent", run.Worker.Agent, "until", until)
+	s.keepTail(ctx, s.logFor(p.Name, run.TaskID, run.ID), run.ID, tail)
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if tail != "" {
-			if err := tx.SetRunTail(ctx, run.ID, tail); err != nil {
-				return err
-			}
-		}
 		for _, t := range timers {
 			if t.Kind == TimerQuotaResume {
 				if !t.DueAt.Before(until) {
@@ -293,7 +289,7 @@ func (s *Scheduler) quotaDefersAgent(ctx context.Context, p config.Project, id m
 // limit back to running and holds the run until the reset; it reports whether it did (SCENARIOS GH-70).
 func (s *Scheduler) resumeQuotaBlocked(ctx context.Context, p config.Project, t model.Task, run model.Run,
 	detail string) (bool, error) {
-	notice, ok := quota.Find(run.Tail)
+	notice, ok := quota.Find(s.readTail(ctx, run))
 	if !ok || (run.State != model.RunWorking && run.State != model.RunStalled) ||
 		!strings.HasPrefix(detail, BlockedDetail) || !strings.Contains(detail, ": "+NoStatus+";") {
 		return false, nil

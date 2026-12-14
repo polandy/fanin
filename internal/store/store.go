@@ -15,6 +15,7 @@ import (
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtail"
 
 	"modernc.org/sqlite"
 )
@@ -226,15 +227,16 @@ func (s *Store) init(ctx context.Context, path string, migrations fs.FS, readOnl
 		return err
 	}
 	from, to, err := migrate(ctx, s.db, migrations, func(from, to int) error {
-		return s.Backup(ctx, preMigrationBackup(path, from, to))
+		if err := s.Backup(ctx, preMigrationBackup(path, from, to)); err != nil {
+			return err
+		}
+		if from >= tailColumnMigration && from < tailFileMigration && to >= tailFileMigration {
+			return s.exportLiveTails(ctx, runtail.RunsDir(path))
+		}
+		return nil
 	})
 	if err != nil {
 		return err
-	}
-	if from > 0 && from < tailTrimMigration && to >= tailTrimMigration {
-		if err := s.trimEndedTails(ctx); err != nil {
-			return err
-		}
 	}
 	if from > 0 && from < hintDedupMigration && to >= hintDedupMigration {
 		return s.dedupRunHints(ctx)

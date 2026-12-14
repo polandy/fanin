@@ -12,6 +12,7 @@ import (
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtail"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -130,8 +131,7 @@ func buildTaskDetail(ctx context.Context, s *Server, id model.TaskID) (wire.Task
 	for _, run := range runs {
 		dto := runDTO(run, t, s.cfg.Kinds)
 		dto.Nudges = nudges[run.ID]
-		dto.Tail, dto.TailTruncated = capTail(run.Tail)
-		dto.TailTruncated = dto.TailTruncated || trimmedTail(run)
+		dto.Tail, dto.TailTruncated = capTail(s.runTail(ctx, run))
 		d.Runs = append(d.Runs, dto)
 	}
 	for _, q := range questions {
@@ -151,9 +151,18 @@ func buildTaskDetail(ctx context.Context, s *Server, id model.TaskID) (wire.Task
 	return d, nil
 }
 
-// trimmedTail says an ended run's tail is at the line limit the store trims it to, so older lines may be gone.
-func trimmedTail(run model.Run) bool {
-	return run.State.Terminal() && strings.Count(run.Tail, "\n")+1 >= model.RunTailLines
+// runTail is the tail file in the run directory of run below RunsDir; without RunsDir, or when the file cannot be
+// read, the tail is empty and the rest of the task still answers (SCENARIOS SQ-41).
+func (s *Server) runTail(ctx context.Context, run model.Run) string {
+	if s.cfg.RunsDir == "" {
+		return ""
+	}
+	tail, err := runtail.Read(runtail.RunDir(s.cfg.RunsDir, run.ID))
+	if err != nil {
+		s.Logger().WarnContext(ctx, "api: task read: tail unreadable", "task_id", string(run.TaskID),
+			"run_id", string(run.ID), "err", err)
+	}
+	return tail
 }
 
 // capTail keeps the newest MaxTailBytes of tail, from a line start when the kept part has one.
