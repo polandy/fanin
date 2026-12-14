@@ -30,6 +30,7 @@ func projectInfo(project string, pause *store.Pause, resolve ProjectResolver) wi
 	info.Name, info.Paused = project, pause != nil
 	if pause != nil {
 		info.PausedSince = &pause.RequestedAt
+		info.PauseSource = wire.PauseSourceOwner
 		if !pause.ResumeAt.IsZero() {
 			info.ResumeAt = &pause.ResumeAt
 		}
