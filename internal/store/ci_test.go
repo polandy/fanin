@@ -51,7 +51,6 @@ func TestCIRunsStoredOnce(t *testing.T) {
 		}
 		want := red
 		want.Project, want.TaskID, want.PR = project, "a1", 7
-		got[0].ID = 0
 		if diff := cmp.Diff(want, got[0]); diff != "" {
 			t.Errorf("CI-1: stored run (-want +got):\n%s", diff)
 		}
