@@ -145,9 +145,15 @@ func (c *Client) SetHoldFix(ctx context.Context, id, task string) (wire.Ack, err
 
 // AddCIHold calls POST /api/v1/projects/{p}/holds/ci; the ack detail names the new hold (SCENARIOS MG-8).
 func (c *Client) AddCIHold(ctx context.Context, project, fix, reason string) (wire.Ack, error) {
+	return c.AddCIHoldScoped(ctx, project, fix, reason, "", nil)
+}
+
+// AddCIHoldScoped is AddCIHold with a scope, base or branches ("" is base), and the PRs a branches hold covers
+// (SCENARIOS FX-2).
+func (c *Client) AddCIHoldScoped(ctx context.Context, project, fix, reason, scope string, prs []int) (wire.Ack, error) {
 	var ack wire.Ack
 	err := c.Post(ctx, "/api/v1/projects/"+url.PathEscape(project)+"/holds/ci",
-		wire.CIHoldRequest{Fix: fix, Reason: reason}, &ack)
+		wire.CIHoldRequest{Fix: fix, Reason: reason, Scope: scope, PRs: prs}, &ack)
 	return ack, err
 }
 

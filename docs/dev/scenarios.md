@@ -98,6 +98,7 @@ One file per area under `scenarios/`, named by the ID prefix. Each file starts w
 - [`TR`](scenarios/TR.md): 54. Failure triage
 - [`QD`](scenarios/QD.md): 55. Quota-aware dispatch
 - [`RC`](scenarios/RC.md): 56. Red-cause lessons
+- [`FX`](scenarios/FX.md): 57. Fix admission
 
 ## Adding a scenario
 

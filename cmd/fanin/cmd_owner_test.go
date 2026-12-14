@@ -92,6 +92,8 @@ func ownerRun(t *testing.T, url string, args ...string) (int, string, string) {
 	return runArgs(t, defaultRegistry, map[string]string{envURL: url, envToken: statusToken}, args...)
 }
 
+const fixCITitle = "fix CI"
+
 func TestAnswerCommand(t *testing.T) {
 	t.Run("OA-1_option_number_is_delivered", func(t *testing.T) {
 		_, del, url := startOwnerDaemon(t)
@@ -223,7 +225,7 @@ func TestGoHoldPauseCommands(t *testing.T) {
 	t.Run("MG-8_hold_add_ci_opens_a_ci_hold_for_a_queued_task", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
-			return tx.CreateTask(ctx, model.Task{ID: fixOne, Project: projAlpha, Title: "fix CI", Shape: model.ShapePR})
+			return tx.CreateTask(ctx, model.Task{ID: fixOne, Project: projAlpha, Title: fixCITitle, Shape: model.ShapePR})
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -243,13 +245,17 @@ func TestGoHoldPauseCommands(t *testing.T) {
 	t.Run("FX-2_hold_add_ci_scope_branches_opens_a_branches_hold_and_an_unknown_scope_fails", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
-			return tx.CreateTask(ctx, model.Task{ID: fixOne, Project: projAlpha, Title: "fix CI", Shape: model.ShapePR})
+			return tx.CreateTask(ctx, model.Task{ID: fixOne, Project: projAlpha, Title: fixCITitle, Shape: model.ShapePR})
 		}); err != nil {
 			t.Fatal(err)
 		}
 		if code, _, _ := ownerRun(t, url, holdCmd, holdAdd, "ci", "--project", projAlpha, "--fix", fixOne,
 			"--scope", "everything"); code == cli.ExitOK {
 			t.Error("hold add ci --scope everything succeeded, want a failure")
+		}
+		if code, _, _ := ownerRun(t, url, holdCmd, holdAdd, "ci", "--project", projAlpha, "--fix", fixOne,
+			"--scope", "branches", "--prs", "12,x"); code == cli.ExitOK {
+			t.Error("hold add ci --prs 12,x succeeded, want a failure")
 		}
 		code, out, errOut := ownerRun(t, url, holdCmd, holdAdd, "ci", "--project", projAlpha, "--fix", fixOne,
 			"--scope", "branches", "--prs", "12,15")
@@ -281,7 +287,7 @@ func TestGoHoldPauseCommands(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
 			for _, id := range []model.TaskID{fixOne, "fix2"} {
-				if err := tx.CreateTask(ctx, model.Task{ID: id, Project: projAlpha, Title: "fix CI", Shape: model.ShapePR}); err != nil {
+				if err := tx.CreateTask(ctx, model.Task{ID: id, Project: projAlpha, Title: fixCITitle, Shape: model.ShapePR}); err != nil {
 					return err
 				}
 			}
