@@ -252,7 +252,7 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
 ## 5. CI mirror for the fanin repo
 
 `make ci` runs inside `nix develop`. GitHub CI runs the same checks as separate jobs, each with its own signal:
-`lint` (`make ci-lint`), `checks` (`make ci-checks`), `test` (`make ci-test`), `coverage` (`make ci-coverage`),
+`lint` (`make ci-lint`), `checks` (`make ci-checks`), `test` (`make ci-test`, run as the four parts `test-sched`, `test-rest`, `test-shuffle-sched` and `test-shuffle-rest`, each its own job under 20 minutes; `test` itself only gates on all four, so the required check name stays), `coverage` (`make ci-coverage`),
 `integration` and `flake` (`nix flake check`), next to `render`. `make ci` is `fast` (fmt-check, vet, lint) followed by
 the other groups, so lint, the most common red check, fails first; run `make fast` for that stage alone, before a push.
 
