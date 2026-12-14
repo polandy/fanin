@@ -603,6 +603,19 @@ A follow-up task a review queued works on its own prompt, never on an item picke
 Agent names longer than herdr's 32 characters are shortened to a prefix plus a hash of the task ID. A spawn that
 herdr refuses as invalid is not retried, and the tab of a failed spawn is closed.
 
+### State budgets
+
+Each project's `budgets.state` bounds how long an open task may sit in one phase of its state without progress
+(see [configuration](configuration.md)): a reported run that does not reach the gate (2 minutes), a gate read
+without an answer (2 minutes), a PR whose review does not start (10 minutes), pending CI without a new verdict
+(2 hours), a queued task behind its `after` tasks, the PR limit or the parked ceiling (24 hours). Past the budget
+fanind writes one `budget_exceeded` event, counts `fanin_state_budget_exceeded_total{phase}` and asks you once: a
+`budget` question whose recommended option names what to check or run. It never recommends a resume, since
+nothing about the task changed; answering only acknowledges it. A task that waits on you and is not retryable gets
+one reminder note after 24 hours instead. It asks again only after the task made progress and stalls anew; a
+restart keeps every deadline. A PR waiting for your go has no budget: its age shows in the web UI and in
+`fanin_task_state_age_seconds`.
+
 ## Stuck reviews and the arbiter
 
 When a PR's review makes no progress for two rounds, hits the round cap, or the worker disputes a blocker with a line
@@ -955,7 +968,7 @@ task follows the same rules; analyses, plans, webhooks, cron and release tasks a
   `fanin_merge_retries_total{reason}` (a pre-go check or merge retried after an expired lease or a store error;
   restarts at 0 with the daemon),
   `fanin_tasks_without_driver`, `fanin_nudges_avoided_total`, `fanin_reconcile_deferrals_total` (passes that waited for unread store events; both restart at 0 with the daemon) and
-  `fanin_oldest_gate_episode_seconds`, `fanin_task_state_age_seconds{project,state}` (age of the oldest open task in a state; the web UI shows each task's age and marks it `over` past `worker_max_wall` or `review_timeout`), `fanin_stalled_projects` and `fanin_stall_alarms_total`;
+  `fanin_oldest_gate_episode_seconds`, `fanin_task_state_age_seconds{project,state}` (age of the oldest open task in a state; the web UI shows each task's age and marks it `over` past `worker_max_wall` or `review_timeout`), `fanin_stalled_projects`, `fanin_stall_alarms_total` and `fanin_state_budget_exceeded_total{phase}` (tasks past a `budgets.state` limit);
   `fanin_review_findings_total{project,rule,layer}` counts the findings of posted reviews: the review comment
   carries them in a `fanin-findings` JSON block, fanind stores each as a `review_finding` event, and a comment
   without a readable block is retried once and then fails like a comment without a verdict.

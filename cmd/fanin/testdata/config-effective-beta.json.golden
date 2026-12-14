@@ -58,6 +58,12 @@
     "/settings/budgets/max_runs_per_task": "fanin.yaml:12",
     "/settings/budgets/max_tokens_per_run": "default",
     "/settings/budgets/rollover_pct": "default",
+    "/settings/budgets/state/ci_pending": "default",
+    "/settings/budgets/state/gate_read": "default",
+    "/settings/budgets/state/owner_reminder": "default",
+    "/settings/budgets/state/queued_blocked": "default",
+    "/settings/budgets/state/reported": "default",
+    "/settings/budgets/state/review_start": "default",
     "/settings/fix_lane_slots": "default",
     "/settings/fix_lint_lines": "default",
     "/settings/forge": "projects/beta.yaml:3",
@@ -126,7 +132,15 @@
       "fix_rounds_per_run": 2,
       "max_runs_per_task": 3,
       "max_tokens_per_run": 3000000,
-      "rollover_pct": 75
+      "rollover_pct": 75,
+      "state": {
+        "ci_pending": "2h0m0s",
+        "gate_read": "2m0s",
+        "owner_reminder": "24h0m0s",
+        "queued_blocked": "24h0m0s",
+        "reported": "2m0s",
+        "review_start": "10m0s"
+      }
     },
     "fix_lane_slots": 2,
     "fix_lint_lines": 60,

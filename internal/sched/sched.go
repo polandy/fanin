@@ -178,6 +178,8 @@ type Scheduler struct {
 	closing  map[model.RunID]bool
 	// saving holds the tasks whose paused run's work is being saved; their stuck question waits for it.
 	saving map[model.TaskID]bool
+	// budgetOwed are the tasks whose state budget could not be armed; the next timer pass arms them (WD-28).
+	budgetOwed map[model.TaskID]bool
 	// picking holds the slot of each task whose picker or planner runs.
 	picking map[model.TaskID]reservation
 	// changed caches the changed files of each active PR, read off the loop (SCENARIOS CH-25, CH-41).
@@ -285,7 +287,7 @@ type Scheduler struct {
 
 // New returns a scheduler of the projects with loop: fanin; each must run on fanind's own host.
 func New(d Deps) (*Scheduler, error) {
-	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, saving: map[model.TaskID]bool{}, picking: map[model.TaskID]reservation{}, changed: map[prKey]prFiles{},
+	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, saving: map[model.TaskID]bool{}, budgetOwed: map[model.TaskID]bool{}, picking: map[model.TaskID]reservation{}, changed: map[prKey]prFiles{},
 		stopped: map[string]bool{}, done: make(chan func(context.Context)), drainStart: d.Drain.Started(), drainStop: d.Drain.Stopping(),
 		gates: map[model.TaskID]gate.State{}, headReads: map[model.TaskID]int{}, netDown: map[model.TaskID]netOutage{}, hygieneDown: map[model.TaskID]netOutage{}, filesReads: map[model.TaskID]int{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{}, slotWaits: map[model.TaskID]*slotWait{}, drainHeld: map[model.TaskID]*slotWait{},
@@ -355,6 +357,9 @@ func (s *Scheduler) Run(ctx context.Context) error {
 		}
 	}
 	s.askAllStuck(ctx)
+	if err := s.armAllBudgets(ctx); err != nil {
+		return err
+	}
 	// A stop wins over any work picked alongside it: no step runs on a cancelled ctx.
 	for ctx.Err() == nil {
 		changed, resumed := s.d.Store.Changed(), s.armDrainStart()

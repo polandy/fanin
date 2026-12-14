@@ -96,7 +96,7 @@ func (k QuestionKind) AnswerInResult() bool {
 }
 
 // AllQuestionKinds lists every QuestionKind.
-var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck, QuestionTool, QuestionPermission, QuestionStalled, QuestionParked, QuestionMockup, QuestionGated, QuestionBlocker, QuestionScope, QuestionMilestone}
+var AllQuestionKinds = []QuestionKind{QuestionTranscript, QuestionDialog, QuestionPlan, QuestionStuck, QuestionTool, QuestionPermission, QuestionStalled, QuestionParked, QuestionMockup, QuestionGated, QuestionBlocker, QuestionScope, QuestionMilestone, QuestionBudget}
 
 // ParseQuestionKind reads a stored question kind; an unknown value is ErrUnknownValue.
 func ParseQuestionKind(s string) (QuestionKind, error) {

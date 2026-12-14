@@ -258,3 +258,27 @@ These scenarios cover how a hung loop is detected and killed.
   holds table that cannot be read is an error and `store_unreadable`, never "lane free".
 - Source: owner task fanin-610 (2026-12-13). Test: `internal/model/liveness_fix_test.go`,
   `internal/sched/fix_block_test.go`. Mark: NEW.
+
+**WD-28**
+- Given: a project whose `budgets.state` sets a budget per phase (defaults: `reported` 2m, `gate_read` 2m,
+  `review_start` 10m, `ci_pending` 2h, `queued_blocked` 24h, `owner_reminder` 24h) and an open task in one phase:
+  a running task whose latest run reported (`reported`); a gating task without a verdict of this gating stay and
+  without a CI wait (`gate_read`); a gating task whose verdict misses only the review, no review run in flight
+  (`review_start`); a gating task whose gate waits on pending checks (`ci_pending`); a queued task waiting on its
+  `after` tasks, the active PR limit or the parked ceiling (`queued_blocked`); a `needs_owner` or `paused` task
+  that is not retryable (`owner_wait`).
+- Then: one `state_budget` timer per task, armed on every task state change and on every progress event of the
+  phase (`result_reported`, `gate_verdict`, `gate_retried`, a review end, `queue_waiting`, `task_released`,
+  `task_edited`, `question_answered`, ...) at the phase's start or newest progress plus its budget. `reconciled`
+  never moves it. At the deadline the loop decides the phase again: not yet due, it arms the new end; due, it
+  appends exactly one `budget_exceeded` (attrs `phase`, `budget_s`, `since`), counts
+  `fanin_state_budget_exceeded_total{phase}` and asks exactly one `budget` question (acknowledge only; the text and
+  the recommended option name the command per phase, never a resume without a changed input). An `owner_wait`
+  gets a reminder note instead of a question, the task already has its question. No later firing and no restart
+  asks again for the same phase and start; a progress event before the deadline moves it, and one after closes
+  the open budget question. A restart keeps each deadline. A gating task waiting for the go (green, ready) and a
+  task whose lease (merge, pre-go, verify, review) drives it have no budget; their age shows only in
+  `fanin_task_state_age_seconds` (fanin-536, OB-37). A failed arm never fails the applied event: the task is
+  owed and the next timer pass arms it.
+- Source: owner task fanin-657. Test: `internal/sched/state_budget_test.go`, `internal/config/config_test.go`.
+  Mark: NEW.

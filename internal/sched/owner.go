@@ -41,6 +41,10 @@ type Questions interface {
 	ClosePark(ctx context.Context, task model.TaskID) error
 	// CloseGated closes the open gated questions of a task whose PR merged or got the go (MG-15, MG-16).
 	CloseGated(ctx context.Context, task model.TaskID) error
+	// AskNoteWith is AskNote that first runs before in the same transaction (WD-28); CloseBudget closes its
+	// budget questions once the task made progress.
+	AskNoteWith(ctx context.Context, q model.OwnerQuestion, before func(ctx context.Context, tx *store.Tx) error) (string, error)
+	CloseBudget(ctx context.Context, task model.TaskID) error
 }
 
 // OwnerDelivery is the owner.Deliverer into the question's run: a key, typed text or a prompt (OA-1 to OA-3, OA-21).
@@ -57,7 +61,7 @@ type OwnerDelivery struct {
 func (o OwnerDelivery) Deliver(ctx context.Context, d owner.Delivery) error {
 	q := d.Question
 	if q.Kind == model.QuestionPlan || q.Kind == model.QuestionStalled || q.Kind == model.QuestionParked ||
-		q.Kind == model.QuestionGated || q.Kind == model.QuestionBlocker {
+		q.Kind == model.QuestionGated || q.Kind == model.QuestionBlocker || q.Kind == model.QuestionBudget {
 		return nil
 	}
 	if q.RunID == "" {

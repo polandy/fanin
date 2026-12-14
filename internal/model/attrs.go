@@ -228,7 +228,7 @@ const (
 
 // Class is the class of a question of kind k: the stalled and parked kinds only ask for an acknowledgement.
 func (k QuestionKind) Class() QuestionClass {
-	if k == QuestionStalled || k == QuestionParked {
+	if k == QuestionStalled || k == QuestionParked || k == QuestionBudget {
 		return QuestionArtefact
 	}
 	return QuestionReal
@@ -317,6 +317,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventFixQueued:       {AttrSource: valueSet(AllFixSources)},
 	EventFixBlocked:      {AttrReason: valueSet(AllFixBlockReasons)},
 	EventTokenOverBudget: {AttrBudgetLevel: {values: AllBudgetLevels}, AttrBudgetMedian: {integer: true}, AttrBudgetTokens: {integer: true}},
+	EventBudgetExceeded:  {AttrBudgetPhase: valueSet(AllBudgetPhases), AttrBudgetSeconds: {integer: true}, AttrBudgetSince: {}},
 	EventMerged:          {AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}},
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds), AttrEffort: {}},
 	EventRunState: {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates),

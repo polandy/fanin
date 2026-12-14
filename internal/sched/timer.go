@@ -30,8 +30,16 @@ const (
 // TimeoutDetail leads the detail of a run the worker_timeout timer ended (SCENARIOS WD-1).
 const TimeoutDetail = model.DetailTimeout
 
-// onStoreEvent applies one store event of a scheduled project.
+// onStoreEvent applies one store event of a scheduled project, then arms its task's state budget again.
 func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
+	if err := s.applyStoreEvent(ctx, ev); err != nil {
+		return err
+	}
+	return s.budgetOnEvent(ctx, ev)
+}
+
+// applyStoreEvent applies one store event of a scheduled project.
+func (s *Scheduler) applyStoreEvent(ctx context.Context, ev model.Event) error {
 	p, ok := s.project(ev.Project)
 	if !ok {
 		return nil
@@ -189,6 +197,9 @@ const TimerFiredLog = "sched: timer fired"
 
 // fireTimers handles every due timer of a scheduled project.
 func (s *Scheduler) fireTimers(ctx context.Context) error {
+	if err := s.payBudgets(ctx); err != nil {
+		return err
+	}
 	timers, err := s.d.Store.DueTimers(ctx)
 	if err != nil {
 		return fmt.Errorf("sched: read the due timers: %w", err)
@@ -323,7 +334,7 @@ func (s *Scheduler) rearm(ctx context.Context, t store.Timer, due time.Time,
 }
 
 // taskTimers returns the armed timers of task's runs; the ci hold timer belongs to the hold, the auto resume and
-// spawn retry timers to the queued task.
+// spawn retry timers to the queued task, the state budget to the task (armStateBudget).
 func (s *Scheduler) taskTimers(ctx context.Context, task model.TaskID) ([]store.Timer, error) {
 	all, err := s.d.Store.ArmedTimers(ctx)
 	if err != nil {
@@ -331,7 +342,8 @@ func (s *Scheduler) taskTimers(ctx context.Context, task model.TaskID) ([]store.
 	}
 	var out []store.Timer
 	for _, t := range all {
-		if t.TaskID == task && t.Kind != TimerCIHold && t.Kind != TimerAutoResume && t.Kind != TimerSpawnRetry {
+		if t.TaskID == task && t.Kind != TimerCIHold && t.Kind != TimerAutoResume && t.Kind != TimerSpawnRetry &&
+			t.Kind != TimerStateBudget {
 			out = append(out, t)
 		}
 	}

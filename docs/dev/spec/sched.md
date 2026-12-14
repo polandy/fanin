@@ -287,6 +287,34 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   status still spares it; a run without a sign of work for `worker_timeout` still times out.
 - **When a result arrives**: on `result_reported` the run moves to reported and both timers are disarmed. The
   slot stays held until the task leaves running.
+- **`state_budget` (WD-28)**: one timer per open task bounds how long it sits in one phase of its state without
+  progress, per the project's `budgets.state`. `phaseOf` (`internal/sched/state_budget.go`, a pure function of the
+  stored facts) decides the phase and since when it ran without progress:
+
+  | Phase | Task | Since (the newest of) | Budget key, default |
+  |---|---|---|---|
+  | `reported` | running, latest run `reported` | `state_since`, `result_reported` | `reported`, 2m |
+  | `gate_read` | gating, no verdict at or after `since`, no CI wait timer | `state_since`, `gate_retried` | `gate_read`, 2m |
+  | `review_start` | gating, the current verdict is red only for `no review for head` | the verdict, `review_failed`, `review_timed_out` | `review_start`, 10m |
+  | `ci_pending` | gating, a `gate_wait`, `gate_poll` or `gate_settle` timer armed | `state_since`, `gate_retried`, the current verdict | `ci_pending`, 2h |
+  | `queued_blocked` | queued, recorded wait `predecessor`, `active_pr` or `parked_ceiling` | `state_since`, `queue_waiting`, `task_released`, `task_edited` | `queued_blocked`, 24h |
+  | `owner_wait` | `needs_owner` or `paused`, newest `task_state` not retryable | `state_since`, `question_answered` | `owner_reminder`, 24h |
+
+  A gating task whose current verdict is green and ready (the go wait) or that holds a merge, pre-go, verify or
+  review lease has no budget: its age is `fanin_task_state_age_seconds` (fanin-536) only. Every other state has
+  none either. The timer is armed after the event handlers of `task_created`, `task_state`, `result_reported`,
+  `gate_verdict`, `gate_retried`, the review ends, `queue_waiting`, `task_released`, `task_edited`,
+  `question_answered`, `owner_go` and `task_resumed`, and at start for every open task; a timer already due at
+  the same time stays, so a restart keeps each deadline. `reconciled` never arms it. A phase change without an
+  event (a gate wait armed after a pending read) is found when the timer fires: the loop decides the phase again
+  and, not yet due, arms the new end. Past it, in one transaction, it disarms the timer, appends `budget_exceeded`
+  (`phase`, `budget_s`, `since`) and asks one `budget` question (`AskNoteWith`, no task moves; options `Act` with
+  the phase's command, recommended, and `Acknowledged`); the counter `fanin_state_budget_exceeded_total{phase}`
+  counts it. No phase recommends a resume: none changed the task's input. An `owner_wait`, or a daemon without an
+  owner channel, gets a note (`notified`) instead. A `budget_exceeded` of the same phase and `since` keeps the
+  budget off, so neither a later firing nor a restart asks again; once the task makes progress, the open budget
+  question closes (`the task moved on`). An arm that cannot read the store is logged and owed: the applied event
+  stands and the next timer pass arms it; failing there holds the project like any timer error.
 
 ## Owner dialogs (AW-9, WA-3, OA-1 to OA-3)
 
