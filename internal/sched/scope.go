@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
@@ -11,12 +12,42 @@ import (
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/scope"
+	"github.com/polandy/fanin/internal/store"
 )
 
-// ScopeChecks posts fanin/scope on head of PR pr of p from the task's allowed paths and returns the state it
-// posted (SCENARIOS SC-2).
+// ScopeChecks posts fanin/scope on head of PR pr of p from the task's allowed paths and prompt and returns the
+// verdict it posted (SCENARIOS SC-2, SC-21).
 type ScopeChecks interface {
-	PostScope(ctx context.Context, p config.Project, pr int, head string, allowed []string) (forge.StatusState, error)
+	PostScope(ctx context.Context, p config.Project, pr int, head string, task model.Task) (scope.Verdict, error)
+}
+
+const (
+	// scopeImpliedQuestion is the question of the decision fanind records for the files the task's scope implies.
+	scopeImpliedQuestion = "count %s as inside the allowed_paths of %s?"
+	// scopeImpliedWhy leads the reason of that decision.
+	scopeImpliedWhy = "no guard path, workflow or CI file; implied by the task's own scope: "
+)
+
+// recordImplied records one fanind decision on run for the files its task's scope implies (SCENARIOS SC-24).
+func (s *Scheduler) recordImplied(ctx context.Context, run model.Run, implied []scope.Implied) error {
+	if len(implied) == 0 {
+		return nil
+	}
+	files := strings.Join(scope.ImpliedPaths(implied), ", ")
+	question := fmt.Sprintf(scopeImpliedQuestion, files, run.TaskID)
+	why := scopeImpliedWhy
+	for i, im := range implied {
+		if i > 0 {
+			why += "; "
+		}
+		why += im.Path + " (" + string(im.Rule) + ")"
+	}
+	return s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.AddDecision(ctx, model.Decision{TaskID: run.TaskID, RunID: run.ID, Question: question,
+			Options: []model.Option{{Label: model.ScopeWiden}, {Label: model.ScopeLeave}}, Chosen: 0, Why: why,
+			DecidedBy: model.ActorFanind})
+		return err
+	})
 }
 
 // scopeHead posts fanin/scope on the head in the background, then starts the gate from the head with that status;
@@ -35,7 +66,8 @@ func (s *Scheduler) scopeHead(ctx context.Context, p config.Project, run model.R
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
-		state, err := s.d.Scopes.PostScope(ctx, p, pr, head.HeadSHA, task.AllowedPaths)
+		verdict, err := s.d.Scopes.PostScope(ctx, p, pr, head.HeadSHA, task)
+		state := verdict.State
 		var outside []string
 		var filesErr error
 		if err == nil && state != forge.StatusSuccess && r != nil {
@@ -56,7 +88,9 @@ func (s *Scheduler) scopeHead(ctx context.Context, p config.Project, run model.R
 				err = s.widenOrAsk(ctx, p, run, outside, fmt.Sprintf(widenWhyGate, pr), entryGate)
 			default:
 				log.InfoContext(ctx, "sched: fanin scope posted", "pr", pr, "head", head.HeadSHA, "state", state)
-				err = s.startGate(ctx, p, run, pr, withScope(head, state, s.d.Clock.Now()))
+				if err = s.recordImplied(ctx, run, verdict.Implied); err == nil {
+					err = s.startGate(ctx, p, run, pr, withScope(head, state, s.d.Clock.Now()))
+				}
 			}
 			if err != nil {
 				s.fail(ctx, fmt.Errorf("sched: scope the head of %s of %s: %w", ref, run.TaskID, err))
@@ -114,10 +148,11 @@ func (s *Scheduler) repostScope(ctx context.Context, p config.Project, id model.
 	log := s.logFor(p.Name, id, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
 		head, err := r.PR(ctx, target.Repo, target.Number)
-		var state forge.StatusState
+		var verdict scope.Verdict
 		if err == nil {
-			state, err = s.d.Scopes.PostScope(ctx, p, pr, head.HeadSHA, task.AllowedPaths)
+			verdict, err = s.d.Scopes.PostScope(ctx, p, pr, head.HeadSHA, task)
 		}
+		state := verdict.State
 		s.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil || s.gone(ctx, id) {
 				return

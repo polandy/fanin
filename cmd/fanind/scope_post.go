@@ -1,0 +1,30 @@
+package main
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/scope"
+)
+
+// PostScope posts fanin/scope on head of PR pr of p from the task's allowed paths and prompt (SCENARIOS SC-2, SC-21).
+func (f *forges) PostScope(ctx context.Context, p config.Project, pr int, head string, task model.Task) (
+	scope.Verdict, error) {
+	client, _, err := f.res.For(p.Name)
+	if err != nil {
+		return scope.Verdict{}, err
+	}
+	repo, err := f.repo(ctx, p)
+	if err != nil {
+		return scope.Verdict{}, err
+	}
+	var guard []string
+	if p.Quality != nil {
+		guard = p.Quality.GuardPaths
+	}
+	return scope.PostFor(ctx, client, repo, pr, head, scope.Facts{Allowed: task.AllowedPaths, Text: task.Prompt,
+		Guard: guard, Read: func(path string) ([]byte, error) { return os.ReadFile(filepath.Join(p.Path, path)) }})
+}

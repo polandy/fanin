@@ -33,6 +33,8 @@ type fakeScopes struct {
 	// stateFor, when set, answers the state from the allowed paths of each post.
 	stateFor func(allowed []string) forge.StatusState
 	err      error
+	// implied is the verdict's implied files.
+	implied []scope.Implied
 	// signal receives each post so a test can wait on the background goroutine that makes it.
 	signal chan struct{}
 }
@@ -40,7 +42,8 @@ type fakeScopes struct {
 func newFakeScopes() *fakeScopes { return &fakeScopes{signal: make(chan struct{}, 16)} }
 
 func (f *fakeScopes) PostScope(_ context.Context, _ config.Project, pr int, head string,
-	allowed []string) (forge.StatusState, error) {
+	task model.Task) (scope.Verdict, error) {
+	allowed := task.AllowedPaths
 	offLoop("Scopes.PostScope")
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -52,9 +55,9 @@ func (f *fakeScopes) PostScope(_ context.Context, _ config.Project, pr int, head
 		}
 	}
 	if f.stateFor != nil {
-		return f.stateFor(allowed), f.err
+		return scope.Verdict{State: f.stateFor(allowed), Implied: f.implied}, f.err
 	}
-	return f.state, f.err
+	return scope.Verdict{State: f.state, Implied: f.implied}, f.err
 }
 
 // waitPosts blocks until n posts were made.
