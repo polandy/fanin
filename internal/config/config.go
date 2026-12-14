@@ -338,26 +338,6 @@ type ReviewCheck struct {
 	MaxBytes int64  `yaml:"max_bytes"`
 }
 
-// Budgets bound a run and a task (C-BUDGET).
-type Budgets struct {
-	FixRoundsPerRun int   `yaml:"fix_rounds_per_run"`
-	RolloverPct     int   `yaml:"rollover_pct"`
-	MaxTokensPerRun int64 `yaml:"max_tokens_per_run"`
-	MaxRunsPerTask  int   `yaml:"max_runs_per_task"`
-	// State bounds how long a task may sit in one phase of its state without progress (SCENARIOS WD-28).
-	State StateBudgets `yaml:"state"`
-}
-
-// StateBudgets are the progress budgets per task phase; the schema fills them, zero (tests only) turns one off (SCENARIOS WD-28).
-type StateBudgets struct {
-	Reported      Duration `yaml:"reported"`
-	GateRead      Duration `yaml:"gate_read"`
-	ReviewStart   Duration `yaml:"review_start"`
-	CIPending     Duration `yaml:"ci_pending"`
-	QueuedBlocked Duration `yaml:"queued_blocked"`
-	OwnerReminder Duration `yaml:"owner_reminder"`
-}
-
 // Load reads the config directory dir, validates every file against its embedded schema and the references
 // between the files, and applies the defaults.
 func Load(dir string) (Config, error) {

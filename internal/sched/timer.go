@@ -30,14 +30,6 @@ const (
 // TimeoutDetail leads the detail of a run the worker_timeout timer ended (SCENARIOS WD-1).
 const TimeoutDetail = model.DetailTimeout
 
-// onStoreEvent applies one store event of a scheduled project, then arms its task's state budget again.
-func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
-	if err := s.applyStoreEvent(ctx, ev); err != nil {
-		return err
-	}
-	return s.budgetOnEvent(ctx, ev)
-}
-
 // applyStoreEvent applies one store event of a scheduled project.
 func (s *Scheduler) applyStoreEvent(ctx context.Context, ev model.Event) error {
 	p, ok := s.project(ev.Project)
@@ -342,8 +334,7 @@ func (s *Scheduler) taskTimers(ctx context.Context, task model.TaskID) ([]store.
 	}
 	var out []store.Timer
 	for _, t := range all {
-		if t.TaskID == task && t.Kind != TimerCIHold && t.Kind != TimerAutoResume && t.Kind != TimerSpawnRetry &&
-			t.Kind != TimerStateBudget {
+		if t.TaskID == task && t.Kind != TimerCIHold && t.Kind != TimerAutoResume && t.Kind != TimerSpawnRetry && t.Kind != TimerStateBudget {
 			out = append(out, t)
 		}
 	}
@@ -363,15 +354,6 @@ func armTimers(ctx context.Context, tx *store.Tx, p config.Project, task model.T
 		}
 		if _, err := tx.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: task, Kind: kind,
 			DueAt: now.Add(limit)}); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func disarm(ctx context.Context, tx *store.Tx, timers []store.Timer) error {
-	for _, t := range timers {
-		if err := tx.DisarmTimer(ctx, t.ID); err != nil {
 			return err
 		}
 	}

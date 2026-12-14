@@ -129,65 +129,6 @@ func stateBudget(p config.Project, phase model.BudgetPhase) time.Duration {
 	return 0
 }
 
-// budgetOnEvent arms the budget of the task of ev again when ev is a progress event of a scheduled project with
-// budgets. A failed arm never fails the applied event: the task is owed and the next timer pass arms it.
-func (s *Scheduler) budgetOnEvent(ctx context.Context, ev model.Event) error {
-	p, ok := s.project(ev.Project)
-	if !ok || ev.TaskID == "" || !hasBudgets(p) || !slices.Contains(budgetEvents, ev.Type) {
-		return nil
-	}
-	if err := s.armStateBudget(ctx, p, ev.TaskID); err != nil {
-		if ctx.Err() != nil {
-			return err
-		}
-		s.logFor(p.Name, ev.TaskID, "").ErrorContext(ctx, budgetOwedLog, "err", err)
-		s.budgetOwed[ev.TaskID] = true
-	}
-	return nil
-}
-
-// budgetOwedLog is logged when a task's state budget could not be armed; the next timer pass arms it.
-const budgetOwedLog = "sched: cannot arm the state budget; the next timer pass arms it"
-
-// payBudgets arms the owed state budgets; a task that fails again stays owed and fails the pass.
-func (s *Scheduler) payBudgets(ctx context.Context) error {
-	for id := range s.budgetOwed {
-		task, err := s.d.Store.Task(ctx, id)
-		if err != nil {
-			return fmt.Errorf("sched: read task %s for its owed state budget: %w", id, err)
-		}
-		if p, ok := s.project(task.Project); ok {
-			if err := s.armStateBudget(ctx, p, id); err != nil {
-				return err
-			}
-		}
-		delete(s.budgetOwed, id)
-	}
-	return nil
-}
-
-// hasBudgets reports whether p sets any state budget.
-func hasBudgets(p config.Project) bool {
-	return p.Budgets.State != config.StateBudgets{}
-}
-
-// armAllBudgets arms the budget of every open task of the scheduled projects at start; a timer already due at the
-// same time is kept, so a restart keeps each deadline.
-func (s *Scheduler) armAllBudgets(ctx context.Context) error {
-	tasks, err := s.d.Store.OpenTasks(ctx)
-	if err != nil {
-		return fmt.Errorf("sched: read the open tasks for their state budgets: %w", err)
-	}
-	for _, t := range tasks {
-		if p, ok := s.project(t.Project); ok && hasBudgets(p) {
-			if err := s.armStateBudget(ctx, p, t.ID); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
 // budgetMark is the phase and since of the newest budget_exceeded of a task; ok is false when it has none.
 type budgetMark struct {
 	phase model.BudgetPhase
@@ -200,44 +141,6 @@ func (m budgetMark) is(phase model.BudgetPhase, since time.Time) bool {
 }
 
 func sinceAttr(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
-
-// armStateBudget arms the task's budget at the end of its current phase, disarms it when the phase has none or ran
-// over already, and closes a budget question the task has moved past (SCENARIOS WD-28).
-func (s *Scheduler) armStateBudget(ctx context.Context, p config.Project, id model.TaskID) error {
-	phase, since, mark, armed, err := s.budgetState(ctx, id)
-	if err != nil {
-		return err
-	}
-	if mark.ok && !mark.is(phase, since) {
-		if err := s.closeBudget(ctx, id); err != nil {
-			return err
-		}
-	}
-	limit := stateBudget(p, phase)
-	var due time.Time
-	if limit > 0 && !mark.is(phase, since) {
-		due = since.Add(limit)
-	}
-	if armed == nil && due.IsZero() || armed != nil && armed.DueAt.Equal(due) {
-		return nil
-	}
-	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if armed != nil {
-			if err := tx.DisarmTimer(ctx, armed.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
-				return err
-			}
-		}
-		if due.IsZero() {
-			return nil
-		}
-		_, err := tx.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: id, Kind: TimerStateBudget, DueAt: due})
-		return err
-	})
-	if err != nil {
-		return fmt.Errorf("sched: arm the state budget of %s: %w", id, err)
-	}
-	return nil
-}
 
 // budgetState reads the phase of task id, the newest budget_exceeded and the armed budget timer, nil if none.
 func (s *Scheduler) budgetState(ctx context.Context, id model.TaskID) (model.BudgetPhase, time.Time, budgetMark,
@@ -432,24 +335,6 @@ func (s *Scheduler) exceedBudget(ctx context.Context, p config.Project, t store.
 		Recommended: recommendAct}
 	if _, err := s.d.Owner.AskNoteWith(ctx, q, record); err != nil {
 		return fmt.Errorf("sched: ask the owner about the exceeded state budget of %s: %w", t.TaskID, err)
-	}
-	return nil
-}
-
-// closeBudget closes the budget questions of a task that made progress.
-func (s *Scheduler) closeBudget(ctx context.Context, id model.TaskID) error {
-	if s.d.Owner == nil {
-		return nil
-	}
-	qs, err := s.d.Store.OpenQuestions(ctx)
-	if err != nil {
-		return fmt.Errorf("sched: read the open questions for the budget of %s: %w", id, err)
-	}
-	if !slices.ContainsFunc(qs, func(q model.OwnerQuestion) bool { return q.TaskID == id && q.Kind == model.QuestionBudget }) {
-		return nil
-	}
-	if err := s.d.Owner.CloseBudget(ctx, id); err != nil {
-		return fmt.Errorf("sched: close the budget question of %s: %w", id, err)
 	}
 	return nil
 }
