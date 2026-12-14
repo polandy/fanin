@@ -37,9 +37,6 @@ func TestCIRunsFromGate(t *testing.T) {
 			Conclusion: model.CIConclusionFailure, Reason: model.CIReasonOther, Branch: model.CIBranchPR,
 			StartedAt: pr.Checks[0].StartedAt, FinishedAt: epoch, Duration: 3 * time.Minute}}
 		got := r.ciRuns()
-		for i := range got {
-			got[i].ID = 0
-		}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("ci_runs (-want +got):\n%s", diff)
 		}

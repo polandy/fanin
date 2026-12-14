@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"strings"
 	"time"
 )
@@ -66,6 +68,18 @@ func (c Cmd) Validate() error {
 		return ErrEmptyArgv
 	case c.Timeout <= 0:
 		return fmt.Errorf("%w: %q has timeout %s", ErrNoTimeout, c.Argv, c.Timeout)
+	}
+	return nil
+}
+
+// CheckDir refuses a Cmd whose Dir does not exist, naming the directory: without it the failed chdir surfaces as
+// a missing program.
+func (c Cmd) CheckDir() error {
+	if c.Dir == "" {
+		return nil
+	}
+	if _, err := os.Stat(c.Dir); errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%w: working directory %s does not exist; the worktree was moved or removed", ErrDirMissing, c.Dir)
 	}
 	return nil
 }

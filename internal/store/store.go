@@ -246,9 +246,11 @@ func (s *Store) init(ctx context.Context, path string, migrations fs.FS, readOnl
 		}
 	}
 	if from > 0 && from < hintDedupMigration && to >= hintDedupMigration {
-		return s.dedupRunHints(ctx)
+		if err := s.dedupRunHints(ctx); err != nil {
+			return err
+		}
 	}
-	return nil
+	return s.moveLegacyCIRuns(ctx)
 }
 
 // querier is what *sql.DB and *sql.Tx share, so reads work inside and outside a transaction.
