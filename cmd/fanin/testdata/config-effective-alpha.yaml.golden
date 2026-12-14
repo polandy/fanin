@@ -31,6 +31,7 @@ settings:
   max_active_prs: 1 # default
   max_parked_prs: 2 # default
   fix_lane_slots: 2 # default
+  return_slots: 0 # default
   fix_lint_lines: 60 # default
   budgets:
     fix_rounds_per_run: 2 # projects/alpha.yaml:9
