@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/scope"
 )
 
@@ -65,8 +66,5 @@ func readGiteaMirror(ctx context.Context, r Reader, t Target) (Result, string, e
 
 // tail is the last n bytes of s.
 func tail(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[len(s)-n:]
+	return runtime.CutTail(s, n)
 }

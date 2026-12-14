@@ -84,7 +84,8 @@ func (s *Scheduler) fireCIHold(ctx context.Context, p config.Project, t store.Ti
 	return nil
 }
 
-// recheck reads the base of hold h off the loop and lifts h when the head is green; readErr is an unreadable base.
+// recheck lifts hold h when its fix merged, or, for a base hold, when the base head is green; readErr is an
+// unreadable PR or base. A branches hold never reads the base (SCENARIOS FX-2).
 func (s *Scheduler) recheck(ctx context.Context, p config.Project, h model.Hold) (lifted bool, readErr, err error) {
 	merged, pr, readErr := s.fixMerged(ctx, h)
 	if readErr != nil {
@@ -93,6 +94,9 @@ func (s *Scheduler) recheck(ctx context.Context, p config.Project, h model.Hold)
 	if merged {
 		lifted, err = s.liftBecause(ctx, p, h, fmt.Sprintf("%s%d", CIFixMergedNote, pr))
 		return lifted, nil, err
+	}
+	if h.Scope == model.HoldScopeBranches {
+		return false, nil, nil
 	}
 	head, readErr := s.d.BaseCI.BaseChecks(ctx, p)
 	if readErr != nil {

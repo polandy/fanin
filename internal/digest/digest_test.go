@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/google/go-cmp/cmp"
 
@@ -56,6 +57,17 @@ func TestParse(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("GH-21_a_long_excerpt_line_is_cut_on_a_rune_boundary", func(t *testing.T) {
+		for pad := range 3 {
+			line := strings.Repeat("x", pad) + strings.Repeat("─", digest.MaxLine)
+			d := digest.Parse("--- FAIL: TestX (0.00s)\n    " + line + "\nFAIL\texample.com/p\t0.1s\n")
+			out := d.Render(digest.MaxBytes)
+			if !utf8.ValidString(out) {
+				t.Errorf("pad %d: digest is not valid UTF-8: %q", pad, out)
+			}
+		}
+	})
 
 	t.Run("GH-21_a_lint_job_has_no_tests_but_an_excerpt", func(t *testing.T) {
 		d := digest.Parse(sample(t, "gotest.log"))

@@ -5,8 +5,12 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"strconv"
+	"strings"
 
+	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/cli"
+	"github.com/polandy/fanin/internal/model"
 )
 
 // Hold actions; add takes the kind of the hold, ci or release.
@@ -20,7 +24,7 @@ const (
 )
 
 const holdUsage = "hold needs an action: fanin hold lift <hold id> | fanin hold fix <hold id> <task> | fanin hold add ci --project <p> --fix <task> " +
-	"[--reason TEXT] | fanin hold add release --project <p> --pr <n> [--reason TEXT]"
+	"[--reason TEXT] [--scope base|branches] [--prs 12,15] | fanin hold add release --project <p> --pr <n> [--reason TEXT]"
 
 func init() {
 	register(Command{
@@ -80,22 +84,47 @@ func runHoldAddCI(ctx context.Context, g Globals, out cli.Output, args []string)
 	project := fs.String("project", "", "project whose base CI is red")
 	fix := fs.String("fix", "", "queued task that fixes the base")
 	reason := fs.String("reason", "", "why the base is red")
+	scope := fs.String("scope", string(model.HoldScopeBase), "what lifts the hold: base (green base or fix merge) or branches (fix merge only)")
+	prList := fs.String("prs", "", "comma-separated open PRs a branches hold covers")
 	if err := fs.Parse(args[1:]); err != nil {
 		return cli.Usagef("%v", err)
 	}
 	if fs.NArg() != 0 || *project == "" || *fix == "" {
 		return cli.Usagef("hold add ci needs --project and --fix: %s", holdUsage)
 	}
+	if _, err := model.ParseHoldScope(*scope); err != nil {
+		return cli.Usagef("hold add ci --scope: %v", err)
+	}
+	prs, err := parsePRList(*prList)
+	if err != nil {
+		return cli.Usagef("hold add ci --prs: %v", err)
+	}
 	c, err := daemonClient(g, "hold add")
 	if err != nil {
 		return err
 	}
-	ack, err := c.AddCIHold(ctx, *project, *fix, *reason)
+	ack, err := c.AddCIHoldScoped(ctx, *project, *fix, *reason, *scope, prs)
 	if err != nil {
 		return fmt.Errorf("hold add ci on %s: %w", *project, err)
 	}
 	out.Println(*project + ": " + ack.Detail)
 	return nil
+}
+
+// parsePRList reads comma-separated PR numbers of 1 or more; "" is none.
+func parsePRList(s string) ([]int, error) {
+	if s == "" {
+		return nil, nil
+	}
+	var prs []int
+	for _, part := range strings.Split(s, ",") {
+		pr, err := strconv.Atoi(strings.TrimSpace(part))
+		if err != nil || pr < 1 {
+			return nil, fmt.Errorf("%q is not a PR number of 1 or more; use e.g. --prs 12,15", part)
+		}
+		prs = append(prs, pr)
+	}
+	return prs, nil
 }
 
 // runHoldAddRelease runs fanin hold add release --project P --pr N [--reason TEXT]: every other merge of P waits
@@ -122,4 +151,20 @@ func runHoldAddRelease(ctx context.Context, g Globals, out cli.Output, args []st
 	}
 	out.Println(*project + ": " + ack.Detail)
 	return nil
+}
+
+// holdScopeNote names the scope and PR list of a branches hold, " (scope branches, PRs #12, #15)"; "" for the rest.
+func holdScopeNote(h wire.Hold) string {
+	if h.Scope != string(model.HoldScopeBranches) {
+		return ""
+	}
+	note := " (scope " + h.Scope
+	if len(h.PRs) > 0 {
+		refs := make([]string, len(h.PRs))
+		for i, pr := range h.PRs {
+			refs[i] = "#" + strconv.Itoa(pr)
+		}
+		note += ", PRs " + strings.Join(refs, ", ")
+	}
+	return note + ")"
 }

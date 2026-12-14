@@ -96,6 +96,7 @@ func renderBoard(b wire.BoardProject) string {
 		if h.FixTask != "" {
 			line += " (fix " + h.FixTask + ")"
 		}
+		line += holdScopeNote(h)
 		if h.PR > 0 {
 			line += fmt.Sprintf(" (waits for #%d)", h.PR)
 		}
