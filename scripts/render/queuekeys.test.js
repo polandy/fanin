@@ -10,6 +10,8 @@ const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch:
 const READY = '#queue[data-ready]';
 const TARGET_PX = 44;
 const BATCH = '/api/v1/projects/p/queue/batch';
+// W1 is the op that keeps the waiting w1 behind q1 when q1 moves (SCENARIOS UI-R36).
+const W1 = { task: 'w1', place: 'after', ref: 'q1' };
 const WAIT = { kind: 'slots_busy', class: 'self', short: 'slot full', text: 'slot full (detail)' };
 
 const snapshot = () => H.snapshotOf({ projects: ['p'], tasks: [
@@ -23,16 +25,18 @@ const snapshot = () => H.snapshotOf({ projects: ['p'], tasks: [
 // fresh is a stub queue that applies a queue batch like the API (SCENARIOS OA-61): pick order is high first, then
 // rank; the answer carries the revision and the inverse batch.
 function fresh() {
-  const s = { rev: 1, ready: [{ id: 'q2', priority: 'high', rank: 1024 }, { id: 'q1', priority: 'normal', rank: 2048 }, { id: 'q3', priority: 'normal', rank: 3072 }] };
+  const s = { rev: 1, ready: [{ id: 'q2', priority: 'high', rank: 1024 }, { id: 'q1', priority: 'normal', rank: 2048 }, { id: 'q3', priority: 'normal', rank: 3072 }],
+    waiting: [{ id: 'w1', priority: 'normal', rank: 4096 }] };
   const order = () => [...s.ready].sort((a, b) => (a.priority === 'high' ? 0 : 1) - (b.priority === 'high' ? 0 : 1) || a.rank - b.rank);
   s.queue = () => ({ projects: [{ project: 'p', paused: false, slots: 1, max_parallel: 2, entries: [
     ...order().map((t, i) => ({ id: t.id, title: t.id, priority: t.priority, rank: t.rank, position: i + 1, wait: WAIT })),
-    { id: 'w1', title: 'Second link', priority: 'normal', rank: 4096, position: 0, after: ['q1'],
+    { id: 'w1', title: 'Second link', priority: s.waiting[0].priority, rank: s.waiting[0].rank, position: 0, after: ['q1'],
       wait: { kind: 'predecessor', class: 'self', short: 'blocked by q1', text: 'blocked by q1 (detail)', blocked_by: 'q1' } },
   ] }] });
-  const byRank = () => [...s.ready].sort((a, b) => a.rank - b.rank).map((x) => x.id);
+  const all = () => [...s.ready, ...s.waiting];
+  const byRank = () => all().sort((a, b) => a.rank - b.rank).map((x) => x.id);
   const move = (t, body) => {
-    const others = s.ready.filter((x) => x !== t).sort((a, b) => a.rank - b.rank);
+    const others = all().filter((x) => x !== t).sort((a, b) => a.rank - b.rank);
     if (body.place === 'top') t.rank = others[0].rank - 1024;
     else if (body.place === 'bottom') t.rank = others[others.length - 1].rank + 1024;
     else {
@@ -48,7 +52,7 @@ function fresh() {
     const prio = [];
     const moved = new Set();
     for (const op of body.ops) {
-      const t = s.ready.find((x) => x.id === op.task);
+      const t = all().find((x) => x.id === op.task);
       if (op.priority) {
         if (op.priority !== t.priority) prio.push({ task: t.id, priority: t.priority });
         t.priority = op.priority;
@@ -92,10 +96,10 @@ test('UI-R32 Queue view keyboard shortcuts and their help', async (t) => {
       assert.deepStrictEqual(await selected(page), ['q1']);
       await page.keyboard.press('Alt+ArrowDown');
       await settled(page, ['q2', 'q3', 'q1']);
-      assert.deepStrictEqual(daemon.posts[0], { url: BATCH, body: { ops: [{ task: 'q1', place: 'after', ref: 'q3' }] } });
+      assert.deepStrictEqual(daemon.posts[0], { url: BATCH, body: { ops: [{ task: 'q1', place: 'after', ref: 'q3' }, W1] } }, 'the chain travels along (UI-R36)');
       await page.keyboard.press('Alt+ArrowUp');
       await settled(page, ['q2', 'q1', 'q3']);
-      assert.deepStrictEqual(daemon.posts[1].body, { ops: [{ task: 'q1', place: 'before', ref: 'q3' }] });
+      assert.deepStrictEqual(daemon.posts[1].body, { ops: [{ task: 'q1', place: 'before', ref: 'q3' }, W1] });
       await page.keyboard.press('j');
       await page.keyboard.press('t');
       await settled(page, ['q2', 'q3', 'q1']);
