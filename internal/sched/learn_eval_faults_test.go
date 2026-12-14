@@ -62,7 +62,7 @@ func evalRig(t *testing.T) *learnRig {
 }
 
 // TestLearnEvaluationFaults: an unreadable or unwritable store leaves the fix and the entry unjudged and is an
-// error of the pass (SCENARIOS LR-10, LR-13).
+// error of the pass (SCENARIOS LR-11, LR-14).
 func TestLearnEvaluationFaults(t *testing.T) {
 	p := learnProject()
 	p.Learn.MinTasks, p.Learn.MinDrop = 2, 50
@@ -71,14 +71,14 @@ func TestLearnEvaluationFaults(t *testing.T) {
 		name, frag string
 		nth        int
 	}{
-		{"LR-10_unreadable_merged_rows", qLearnRows, 1},
-		{"LR-10_unreadable_red_causes_before", qRedCauses, 1},
-		{"LR-10_unreadable_red_causes_after", qRedCauses, 2},
-		{"LR-10_unreadable_task_count_before", qTaskCount, 1},
-		{"LR-10_unreadable_task_count_after", qTaskCount, 2},
-		{"LR-11_unreadable_evidence", qRedEvidence, 1},
-		{"LR-11_unreadable_learn_rows_in_the_transaction", qLearnRows, 2},
-		{"LR-11_unreadable_task_id", qNextTaskID, 1},
+		{"LR-11_unreadable_merged_rows", qLearnRows, 1},
+		{"LR-11_unreadable_red_causes_before", qRedCauses, 1},
+		{"LR-11_unreadable_red_causes_after", qRedCauses, 2},
+		{"LR-11_unreadable_task_count_before", qTaskCount, 1},
+		{"LR-11_unreadable_task_count_after", qTaskCount, 2},
+		{"LR-12_unreadable_evidence", qRedEvidence, 1},
+		{"LR-12_unreadable_learn_rows_in_the_transaction", qLearnRows, 2},
+		{"LR-12_unreadable_task_id", qNextTaskID, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := evalRig(t)
@@ -93,7 +93,7 @@ func TestLearnEvaluationFaults(t *testing.T) {
 			}
 		})
 	}
-	t.Run("LR-11_an_unwritable_follow_up_is_an_error", func(t *testing.T) {
+	t.Run("LR-12_an_unwritable_follow_up_is_an_error", func(t *testing.T) {
 		r := evalRig(t)
 		r.sql(`CREATE TRIGGER fault_tasks BEFORE INSERT ON tasks BEGIN SELECT RAISE(ABORT, 'injected fault'); END`)
 		if err := r.s.evaluateFixes(t.Context(), p); err == nil {
@@ -103,7 +103,7 @@ func TestLearnEvaluationFaults(t *testing.T) {
 			t.Errorf("learn rows = %+v, want none queued", rows)
 		}
 	})
-	t.Run("LR-11_an_unwritable_verdict_is_an_error", func(t *testing.T) {
+	t.Run("LR-12_an_unwritable_verdict_is_an_error", func(t *testing.T) {
 		r := evalRig(t)
 		r.sql(`CREATE TRIGGER fault_verdict BEFORE UPDATE OF verdict ON learn_tasks BEGIN SELECT RAISE(ABORT, 'injected fault'); END`)
 		if err := r.s.evaluateFixes(t.Context(), p); err == nil {
@@ -117,9 +117,9 @@ func TestLearnEvaluationFaults(t *testing.T) {
 		name, frag string
 		nth        int
 	}{
-		{"LR-13_unreadable_entries", qLessons, 1},
-		{"LR-13_unreadable_red_causes", qRedCauses, 1},
-		{"LR-13_unreadable_task_count", qTaskCount, 1},
+		{"LR-14_unreadable_entries", qLessons, 1},
+		{"LR-14_unreadable_red_causes", qRedCauses, 1},
+		{"LR-14_unreadable_task_count", qTaskCount, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := evalRig(t)
@@ -133,14 +133,14 @@ func TestLearnEvaluationFaults(t *testing.T) {
 			}
 		})
 	}
-	t.Run("LR-13_an_unwritable_removal_is_an_error", func(t *testing.T) {
+	t.Run("LR-14_an_unwritable_removal_is_an_error", func(t *testing.T) {
 		r := evalRig(t)
 		r.sql(`CREATE TRIGGER fault_entry BEFORE DELETE ON learn_entries BEGIN SELECT RAISE(ABORT, 'injected fault'); END`)
 		if err := r.s.evaluateEntries(t.Context(), p); err == nil {
 			t.Error("evaluateEntries with an unwritable removal = nil, want an error")
 		}
 	})
-	t.Run("LR-10_the_pass_logs_and_goes_on_when_a_project_fails", func(t *testing.T) {
+	t.Run("LR-11_the_pass_logs_and_goes_on_when_a_project_fails", func(t *testing.T) {
 		r := evalRig(t)
 		r.s.projects = append(r.s.projects, p)
 		r.failQuery(qLearnRows, 1)

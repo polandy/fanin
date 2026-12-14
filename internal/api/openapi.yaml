@@ -5478,7 +5478,7 @@ components:
           type: string
         verdict:
           type: string
-          description: 'Verdict is effective, ineffective or inconclusive once the merged fix was evaluated; empty before (LR-10).'
+          description: 'Verdict is effective, ineffective or inconclusive once the merged fix was evaluated; empty before (LR-11).'
     StatsLearn:
       type: object
       description: >-

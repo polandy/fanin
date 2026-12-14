@@ -33,7 +33,7 @@ func TestLearn(t *testing.T) {
 			t.Error("On = false with allowed_paths, want learning on")
 		}
 	})
-	t.Run("LR-10_min_tasks_and_min_drop_are_set_and_bounded", func(t *testing.T) {
+	t.Run("LR-11_min_tasks_and_min_drop_are_set_and_bounded", func(t *testing.T) {
 		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "learn:\n  min_tasks: 8\n  min_drop: 30\n"}))
 		if got := mustProject(t, cfg, "alpha").Learn; got.MinTasks != 8 || got.MinDrop != 30 {
 			t.Errorf("Learn = %+v, want min_tasks 8 and min_drop 30", got)

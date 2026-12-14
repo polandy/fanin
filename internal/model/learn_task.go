@@ -11,7 +11,7 @@ const ReasonLearned GateReason = "learned_section"
 // TrailerLearnedCause is the squash commit trailer that names the red cause a learn PR prevents (SCENARIOS LR-8).
 const TrailerLearnedCause = "Learned-Cause"
 
-// LearnVerdict is what the evaluation of a merged learn fix found (SCENARIOS LR-10).
+// LearnVerdict is what the evaluation of a merged learn fix found (SCENARIOS LR-11).
 type LearnVerdict string
 
 // The learn verdicts; the empty verdict is a fix not evaluated yet.
@@ -25,7 +25,7 @@ const (
 type LearnKind string
 
 // The kinds of learn task: the first fix of a recurring cause, the follow-up after an ineffective fix and the
-// revert after an ineffective follow-up (SCENARIOS LR-11, LR-12).
+// revert after an ineffective follow-up (SCENARIOS LR-12, LR-13).
 const (
 	LearnFix      LearnKind = "fix"
 	LearnFollowUp LearnKind = "follow_up"

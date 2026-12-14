@@ -14,8 +14,8 @@ Per project, in the project settings ([config](config.md)):
 | `learn.enabled` | on when `learn.allowed_paths` is set, else off | `false` turns learning off; `true` without `allowed_paths` asks the owner (below) |
 | `learn.threshold` | `5` (2–100) | red verdicts of one cause inside `lessons.window` that queue a learn task |
 | `learn.evidence` | `5` (1–10) | the most recent red verdict texts the task carries |
-| `learn.min_tasks` | `5` (1–1000) | tasks that must run in the project after a learn merge before its fix is judged (LR-10) |
-| `learn.min_drop` | `50` (1–100) | fall in percent of the cause's reds per task that makes a fix `effective` (LR-10) |
+| `learn.min_tasks` | `5` (1–1000) | tasks that must run in the project after a learn merge before its fix is judged (LR-11) |
+| `learn.min_drop` | `50` (1–100) | fall in percent of the cause's reds per task that makes a fix `effective` (LR-11) |
 | `learn.allowed_paths` | none | the learn task's `allowed_paths`, e.g. `AGENTS.md`, `CLAUDE.md`, `.claude/skills/`, `scripts/lint/` |
 
 The window is `lessons.window` (default `168h`). Config refuses an `allowed_paths` entry that is not a valid scope
@@ -37,6 +37,19 @@ After fanind records a red `gate_verdict` with cause `c` (RC-1) for project `p`,
 
 A store read that fails leaves the verdict as recorded, logs a warning and queues nothing; the next red of the cause
 evaluates again.
+
+### Owner workarounds as a cause source
+
+A recurring owner workaround is one more cause source, with no second mechanism (LR-10). After an `owner_intervened`
+event of project `p` with kind key `k` ([owner](owner.md), OA-52), fanind runs the same evaluation with `k` as the
+cause: learning on for `p` (step 1, except that `k` need not be a lesson cause), the same open/cooldown rule (step 2),
+the same window and counter (step 3) and the same `learn.threshold`, counting the `owner_intervened` events of kind
+`k`; the learn task and row are created as in step 4. The title is `learn: automate the recurring owner workaround <k>`
+and the text is `internal/learn/task_intervention.md`: it lists the newest `learn.evidence` interventions, one line
+`- task <id>, <time>, <command>` each, and asks for a structural change so fanind does it itself. The PR passes the
+`learned` check below with `Learned-Cause: <k>`; `fanin stats learn` counts `after` as the interventions of `k` since
+the merge. An unreadable event read is logged as a failed trigger and queues nothing; the next intervention of `k`
+evaluates again. The queued task still goes through the normal gate, review and auto-merge as for a red cause.
 
 ## The learn task
 
@@ -89,7 +102,7 @@ commit.
 `GET /api/v1/stats/learn[?project=p]` and `fanin stats learn [--project p]` list the learn tasks, newest first, with
 task state, PR, cause, `before` (the count that queued it), `after` (the reds of the cause since the merge, capped
 at one window; null before the merge), `kind` and `verdict` (below). The Stats view shows the same as the card
-"Learning" (LR-9, LR-10).
+"Learning" (LR-9, LR-11).
 
 ## Did the fix work: the verdict
 
@@ -97,7 +110,7 @@ A learn merge restarts the counter, but nothing yet says the cause really stoppe
 merged learn task once, from its own counts, in the reconcile pass (the same pass that reaps resources):
 
 1. **Due.** A fix is due when a full window (the row's own `window`) has passed since its merge. Before that nothing is
-   judged, whatever happened (LR-10).
+   judged, whatever happened (LR-11).
 2. **Rates.** The rate is the reds of the cause per task: reds of `(p, c)` over the tasks of `p` created in the span,
    learn tasks excluded. *Before* is the window up to the merge, *after* the span from the merge to now. A *before* span
    without a task counts as one.
@@ -111,7 +124,7 @@ The verdict, the number of inconclusive evaluations and the time are columns of 
 
 ### Follow-up and revert
 
-An `ineffective` fix queues one more learn task for the same cause in the same transaction as its verdict (LR-11):
+An `ineffective` fix queues one more learn task for the same cause in the same transaction as its verdict (LR-12):
 
 - Same shape, gate, `allowed_paths` and writing rules as the first learn task; the row records `kind` `follow_up`
   and the `parent` task. The text (`internal/learn/followup.md`, golden `testdata/followup.golden`) names the first
@@ -120,7 +133,7 @@ An `ineffective` fix queues one more learn task for the same cause in the same t
   help. The PR body keeps the `## Learned` section and trailer (LR-8).
 - Nothing is queued, and the verdict is not recorded, while a learn task of the cause is open or `learn.allowed_paths`
   is empty; the next pass judges again (a warning is logged).
-- A follow-up that is itself `ineffective` queues one task of kind `revert` instead (LR-12): it reverts the
+- A follow-up that is itself `ineffective` queues one task of kind `revert` instead (LR-13): it reverts the
   instruction changes (project instructions and skills) of both fixes and keeps only mechanical checks
   (`internal/learn/revert.md`, golden `testdata/revert.golden`). The owner gets a note, no question. A revert that is
   `ineffective` queues nothing: the chain ends.
@@ -128,7 +141,7 @@ An `ineffective` fix queues one more learn task for the same cause in the same t
 ### Lessons memory entries
 
 Every entry of the lessons memory ([prompt](prompt.md#lessons-memory)) is judged the same way, from its own merge
-time and its cause, while `lessons.memory_chars` > 0 (independent of `learn.enabled`) (LR-13):
+time and its cause, while `lessons.memory_chars` > 0 (independent of `learn.enabled`) (LR-14):
 
 - `ineffective`: the entry is removed from the memory, logged with the reason and the four counts.
 - `effective`: the entry is marked judged and never judged again.

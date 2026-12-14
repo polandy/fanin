@@ -1,4 +1,4 @@
--- The verdict of a merged learn fix and the lineage of follow-up learn tasks (SCENARIOS LR-10 to LR-13).
+-- The verdict of a merged learn fix and the lineage of follow-up learn tasks (SCENARIOS LR-11 to LR-14).
 
 ALTER TABLE learn_tasks ADD COLUMN kind TEXT NOT NULL DEFAULT 'fix';
 ALTER TABLE learn_tasks ADD COLUMN parent TEXT NOT NULL DEFAULT '';

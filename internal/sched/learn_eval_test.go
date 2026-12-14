@@ -99,9 +99,9 @@ func TestLearnEvaluation(t *testing.T) {
 		verdict           model.LearnVerdict
 		followUps, evalsN int
 	}{
-		{"LR-10_effective_when_the_rate_fell_by_half", 2, 10, model.VerdictEffective, 0, 0},
-		{"LR-10_inconclusive_with_too_few_tasks", 0, 1, model.VerdictInconclusive, 0, 1},
-		{"LR-11_ineffective_queues_one_follow_up", 5, 10, model.VerdictIneffective, 1, 0},
+		{"LR-11_effective_when_the_rate_fell_by_half", 2, 10, model.VerdictEffective, 0, 0},
+		{"LR-11_inconclusive_with_too_few_tasks", 0, 1, model.VerdictInconclusive, 0, 1},
+		{"LR-12_ineffective_queues_one_follow_up", 5, 10, model.VerdictIneffective, 1, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t, evalConfig())
@@ -120,7 +120,7 @@ func TestLearnEvaluation(t *testing.T) {
 			}
 		})
 	}
-	t.Run("LR-10_nothing_is_judged_before_the_window_has_passed", func(t *testing.T) {
+	t.Run("LR-11_nothing_is_judged_before_the_window_has_passed", func(t *testing.T) {
 		h := newHarness(t, evalConfig())
 		h.start()
 		h.doneTasks("b", 10)
@@ -139,7 +139,7 @@ func TestLearnEvaluation(t *testing.T) {
 			t.Errorf("verdict = %q after the window, want effective", v)
 		}
 	})
-	t.Run("LR-10_an_inconclusive_fix_is_judged_again_each_window_at_most_three_times", func(t *testing.T) {
+	t.Run("LR-11_an_inconclusive_fix_is_judged_again_each_window_at_most_three_times", func(t *testing.T) {
 		h := newHarness(t, evalConfig())
 		h.start()
 		h.fixHistory("l1", model.LearnFix, "", 0, 1)
@@ -160,7 +160,7 @@ func TestLearnEvaluation(t *testing.T) {
 			t.Errorf("verdict = %q (%d), want it final after %d evaluations", v, n, learn.MaxEvaluations)
 		}
 	})
-	t.Run("LR-11_the_follow_up_names_the_first_fix_and_keeps_gate_and_paths", func(t *testing.T) {
+	t.Run("LR-12_the_follow_up_names_the_first_fix_and_keeps_gate_and_paths", func(t *testing.T) {
 		h := newHarness(t, evalConfig())
 		h.start()
 		h.fixHistory("l1", model.LearnFix, "", 5, 10)
@@ -183,7 +183,7 @@ func TestLearnEvaluation(t *testing.T) {
 			t.Errorf("notes = %+v, want none for a follow-up", got)
 		}
 	})
-	t.Run("LR-12_a_second_ineffective_queues_one_revert_and_notifies_without_a_question", func(t *testing.T) {
+	t.Run("LR-13_a_second_ineffective_queues_one_revert_and_notifies_without_a_question", func(t *testing.T) {
 		h := newHarness(t, evalConfig())
 		h.start()
 		h.fixHistory("l1", model.LearnFix, "", 5, 10)
@@ -231,7 +231,7 @@ func TestLearnEvaluation(t *testing.T) {
 			t.Errorf("revert verdict = %q with %d rows, want ineffective and no further task", v, len(h.learnRows(model.RedLint)))
 		}
 	})
-	t.Run("LR-11_an_open_learn_task_of_the_cause_defers_the_follow_up", func(t *testing.T) {
+	t.Run("LR-12_an_open_learn_task_of_the_cause_defers_the_follow_up", func(t *testing.T) {
 		h := newHarness(t, evalConfig())
 		h.start()
 		h.addTask(model.Task{ID: "open1", Labels: []string{model.LabelLearn}, State: model.TaskBacklog})
@@ -245,7 +245,7 @@ func TestLearnEvaluation(t *testing.T) {
 			t.Errorf("verdict = %q, want none recorded while a learn task of the cause is open", v)
 		}
 	})
-	t.Run("LR-11_no_allowed_paths_queues_no_follow_up_and_keeps_the_verdict_open", func(t *testing.T) {
+	t.Run("LR-12_no_allowed_paths_queues_no_follow_up_and_keeps_the_verdict_open", func(t *testing.T) {
 		cfg := evalConfig()
 		on := true
 		cfg.Projects[0].Learn.AllowedPaths, cfg.Projects[0].Learn.Enabled = nil, &on
@@ -258,7 +258,7 @@ func TestLearnEvaluation(t *testing.T) {
 				len(h.learnRows(model.RedLint)))
 		}
 	})
-	t.Run("LR-10_learning_off_judges_no_fix", func(t *testing.T) {
+	t.Run("LR-11_learning_off_judges_no_fix", func(t *testing.T) {
 		cfg := evalConfig()
 		off := false
 		cfg.Projects[0].Learn.Enabled = &off
@@ -279,7 +279,7 @@ func TestLearnEntryEvaluation(t *testing.T) {
 		return cfg
 	}
 	entry := func(h *harness) { h.seedMergedEntry() }
-	t.Run("LR-13_an_entry_whose_cause_did_not_drop_is_removed", func(t *testing.T) {
+	t.Run("LR-14_an_entry_whose_cause_did_not_drop_is_removed", func(t *testing.T) {
 		h := newHarness(t, memCfg())
 		h.start()
 		h.doneTasks("b", 10)
@@ -294,7 +294,7 @@ func TestLearnEntryEvaluation(t *testing.T) {
 			t.Errorf("memory = %+v, want the ineffective entry removed", got)
 		}
 	})
-	t.Run("LR-13_an_effective_entry_stays_and_is_not_judged_again", func(t *testing.T) {
+	t.Run("LR-14_an_effective_entry_stays_and_is_not_judged_again", func(t *testing.T) {
 		h := newHarness(t, memCfg())
 		h.start()
 		h.doneTasks("b", 10)
@@ -316,7 +316,7 @@ func TestLearnEntryEvaluation(t *testing.T) {
 			t.Errorf("memory = %+v, want the effective entry kept", got)
 		}
 	})
-	t.Run("LR-13_too_few_tasks_keep_the_entry_and_count_the_evaluation", func(t *testing.T) {
+	t.Run("LR-14_too_few_tasks_keep_the_entry_and_count_the_evaluation", func(t *testing.T) {
 		h := newHarness(t, memCfg())
 		h.start()
 		entry(h)
@@ -327,7 +327,7 @@ func TestLearnEntryEvaluation(t *testing.T) {
 			t.Errorf("memory = %+v, want the entry kept after one inconclusive evaluation", got)
 		}
 	})
-	t.Run("LR-13_no_evaluation_before_the_window", func(t *testing.T) {
+	t.Run("LR-14_no_evaluation_before_the_window", func(t *testing.T) {
 		h := newHarness(t, memCfg())
 		h.start()
 		h.doneTasks("b", 10)
@@ -342,7 +342,7 @@ func TestLearnEntryEvaluation(t *testing.T) {
 			t.Errorf("memory = %+v, want the entry untouched before its window", got)
 		}
 	})
-	t.Run("LR-13_the_memory_off_judges_no_entry", func(t *testing.T) {
+	t.Run("LR-14_the_memory_off_judges_no_entry", func(t *testing.T) {
 		h := newHarness(t, evalConfig())
 		h.start()
 		entry(h)

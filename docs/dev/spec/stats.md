@@ -232,7 +232,7 @@ reads now. An unreadable store is a 500. `fanin stats lessons` and `fanin lesson
 memory card shows it, read on its own so a failure stays in the card. `DELETE /api/v1/lessons/{project}/{id}` (owner)
 removes one entry, `fanin lessons rm <project> <id>` calls it.
 
-## Learn tasks and their verdict (LR-9, LR-10)
+## Learn tasks and their verdict (LR-9, LR-11)
 
 `GET /api/v1/stats/learn[?project=P]` lists the learn tasks newest first: `task`, `project`, `cause`, `state`, `pr`,
 `before` (the count that queued it), `threshold`, `window_seconds`, `after` (the cause's reds since the merge, at most

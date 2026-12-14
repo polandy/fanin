@@ -12,8 +12,8 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// TestLR10Evaluate: see SCENARIOS LR-10; the verdict from the reds per task before and after a merged fix.
-func TestLR10Evaluate(t *testing.T) {
+// TestLR11Evaluate: see SCENARIOS LR-11; the verdict from the reds per task before and after a merged fix.
+func TestLR11Evaluate(t *testing.T) {
 	tests := []struct {
 		name          string
 		before, after Rate
@@ -31,7 +31,7 @@ func TestLR10Evaluate(t *testing.T) {
 		{"no_reds_before_and_some_after_is_ineffective", Rate{0, 5}, Rate{1, 5}, model.VerdictIneffective},
 	}
 	for _, tc := range tests {
-		t.Run("LR-10_"+tc.name, func(t *testing.T) {
+		t.Run("LR-11_"+tc.name, func(t *testing.T) {
 			if got := Evaluate(tc.before, tc.after, 5, 50); got != tc.want {
 				t.Errorf("Evaluate(%+v, %+v) = %q, want %q", tc.before, tc.after, got, tc.want)
 			}
@@ -39,8 +39,8 @@ func TestLR10Evaluate(t *testing.T) {
 	}
 }
 
-// TestLR10Due: see SCENARIOS LR-10; nothing is judged before a full window has passed since the merge.
-func TestLR10Due(t *testing.T) {
+// TestLR11Due: see SCENARIOS LR-11; nothing is judged before a full window has passed since the merge.
+func TestLR11Due(t *testing.T) {
 	merged := t0
 	tests := []struct {
 		name   string
@@ -56,7 +56,7 @@ func TestLR10Due(t *testing.T) {
 		{"never_merged_is_never_due", time.Time{}, 0, merged.Add(10 * week), false},
 	}
 	for _, tc := range tests {
-		t.Run("LR-10_"+tc.name, func(t *testing.T) {
+		t.Run("LR-11_"+tc.name, func(t *testing.T) {
 			if got := Due(tc.merged, week, tc.evals, tc.now); got != tc.want {
 				t.Errorf("Due = %v, want %v", got, tc.want)
 			}
@@ -91,8 +91,8 @@ func followUp() FollowUp {
 	}
 }
 
-// TestLR11FollowUpGolden: see SCENARIOS LR-11; the follow-up text names the first fix and what to do with it.
-func TestLR11FollowUpGolden(t *testing.T) {
+// TestLR12FollowUpGolden: see SCENARIOS LR-12; the follow-up text names the first fix and what to do with it.
+func TestLR12FollowUpGolden(t *testing.T) {
 	text, dropped := FollowUpText(followUp())
 	if dropped != 0 {
 		t.Errorf("dropped = %d, want 0", dropped)
@@ -100,8 +100,8 @@ func TestLR11FollowUpGolden(t *testing.T) {
 	goldenCheck(t, "followup.golden", text)
 }
 
-// TestLR12RevertGolden: see SCENARIOS LR-12; the revert text names both fixes and keeps only mechanical checks.
-func TestLR12RevertGolden(t *testing.T) {
+// TestLR13RevertGolden: see SCENARIOS LR-13; the revert text names both fixes and keeps only mechanical checks.
+func TestLR13RevertGolden(t *testing.T) {
 	f := followUp()
 	f.Second = model.LearnRow{LearnTask: model.LearnTask{TaskID: "alpha-19", MergeCommit: "def5678"}, PR: 52}
 	f.Before, f.After = Rate{Reds: 5, Tasks: 10}, Rate{Reds: 6, Tasks: 12}
@@ -109,9 +109,9 @@ func TestLR12RevertGolden(t *testing.T) {
 	goldenCheck(t, "revert.golden", text)
 }
 
-// TestLR11FollowUpTextEdges: see SCENARIOS LR-11; a merge outside fanin has no commit and a secret-like excerpt is
+// TestLR12FollowUpTextEdges: see SCENARIOS LR-12; a merge outside fanin has no commit and a secret-like excerpt is
 // dropped and counted.
-func TestLR11FollowUpTextEdges(t *testing.T) {
+func TestLR12FollowUpTextEdges(t *testing.T) {
 	f := followUp()
 	f.First = model.LearnRow{LearnTask: model.LearnTask{TaskID: "alpha-7"}}
 	f.Evidence = []model.RedEvidence{{TaskID: "a", Text: "-----BEGIN RSA PRIVATE KEY-----"}}

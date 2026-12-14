@@ -21,8 +21,8 @@ const learnTaskSelect = `SELECT l.task_id, l.project, l.cause, l.count, l.thresh
 
 // CreateLearn records the learn row of a task created in the same transaction (SCENARIOS LR-1).
 func (t *Tx) CreateLearn(ctx context.Context, l model.LearnTask) error {
-	if l.TaskID == "" || l.Project == "" || !l.Cause.Lesson() {
-		return fmt.Errorf("%w: learn row of task %q project %q cause %q; set the task, the project and a lesson cause",
+	if l.TaskID == "" || l.Project == "" || !l.Cause.LearnCause() {
+		return fmt.Errorf("%w: learn row of task %q project %q cause %q; set the task, the project and a lesson cause or an owner workaround kind",
 			ErrInvalid, l.TaskID, l.Project, l.Cause)
 	}
 	kind := cmp.Or(l.Kind, model.LearnFix)
@@ -66,11 +66,10 @@ func (s *Store) LearnRows(ctx context.Context, project string, now time.Time) ([
 		if now.Before(to) {
 			to = now
 		}
-		reds, err := s.RedCauses(ctx, l.Project, l.MergedAt, to)
+		n, err := s.causeCount(ctx, l.Project, l.Cause, l.MergedAt, to)
 		if err != nil {
 			return nil, err
 		}
-		n := len(slices.DeleteFunc(reds, func(r model.RedCauseRow) bool { return r.Cause != l.Cause }))
 		out[i].After = &n
 	}
 	return out, nil
@@ -160,7 +159,7 @@ func (s *Store) RedEvidence(ctx context.Context, project string, cause model.Red
 	return out, nil
 }
 
-// LearnMerged reads the merged learn rows of project, oldest merge first; After stays nil (SCENARIOS LR-10).
+// LearnMerged reads the merged learn rows of project, oldest merge first; After stays nil (SCENARIOS LR-11).
 func (s *Store) LearnMerged(ctx context.Context, project string) ([]model.LearnRow, error) {
 	rows, err := s.db.QueryContext(ctx, learnTaskSelect+` WHERE l.project = ? AND l.merged_at > 0 ORDER BY l.merged_at,
 		l.task_id`, project)
@@ -168,7 +167,7 @@ func (s *Store) LearnMerged(ctx context.Context, project string) ([]model.LearnR
 }
 
 // SetLearnVerdict records the evaluation of learn task id: its verdict, how many evaluations found it inconclusive
-// and when it ran (SCENARIOS LR-10).
+// and when it ran (SCENARIOS LR-11).
 func (t *Tx) SetLearnVerdict(ctx context.Context, id model.TaskID, v model.LearnVerdict, evaluations int) error {
 	res, err := t.tx.ExecContext(ctx, `UPDATE learn_tasks SET verdict = ?, evaluations = ?, evaluated_at = ?
 		WHERE task_id = ?`, string(v), evaluations, toDB(t.now), string(id))
@@ -183,7 +182,7 @@ func (t *Tx) SetLearnVerdict(ctx context.Context, id model.TaskID, v model.Learn
 }
 
 // TasksCreated counts the tasks of project created in (from, to] that are not learn tasks: the work a cause is
-// counted against (SCENARIOS LR-10).
+// counted against (SCENARIOS LR-11).
 func (s *Store) TasksCreated(ctx context.Context, project string, from, to time.Time) (int, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tasks WHERE project = ? AND created_at > ?
@@ -192,4 +191,19 @@ func (s *Store) TasksCreated(ctx context.Context, project string, from, to time.
 		return 0, fmt.Errorf("store: count the tasks of %s: %w", project, err)
 	}
 	return n, nil
+}
+
+// causeCount counts the red verdicts of cause, or the owner interventions of its kind, in (from, to].
+func (s *Store) causeCount(ctx context.Context, project string, cause model.RedCause, from, to time.Time) (int, error) {
+	if cause.Intervention() {
+		rows, err := s.Interventions(ctx, project, from, to)
+		return len(slices.DeleteFunc(rows, func(r model.InterventionRow) bool { return r.Kind != string(cause) })), err
+	}
+	reds, err := s.RedCauses(ctx, project, from, to)
+	return len(slices.DeleteFunc(reds, func(r model.RedCauseRow) bool { return r.Cause != cause })), err
+}
+
+// CauseCount counts the red verdicts of cause, or the owner interventions of its kind, in (from, to] (SCENARIOS LR-11).
+func (s *Store) CauseCount(ctx context.Context, project string, cause model.RedCause, from, to time.Time) (int, error) {
+	return s.causeCount(ctx, project, cause, from, to)
 }

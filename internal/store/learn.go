@@ -150,7 +150,7 @@ func (s *Store) LearnCounts(ctx context.Context, project string) (_ map[string]m
 }
 
 // SetLearnEntryEvaluation records the evaluation of entry id: how many evaluations found it inconclusive and, for
-// an effective one, when it was judged (SCENARIOS LR-13).
+// an effective one, when it was judged (SCENARIOS LR-14).
 func (t *Tx) SetLearnEntryEvaluation(ctx context.Context, project string, id int64, evaluations int,
 	effective bool) error {
 	at := int64(0)

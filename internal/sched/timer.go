@@ -70,8 +70,8 @@ func (s *Scheduler) applyStoreEvent(ctx context.Context, ev model.Event) error {
 		s.onStuckAt(ctx, ev.TaskID, ev.Seq)
 	case model.EventProjectResumed:
 		delete(s.stopped, ev.Project)
-	case model.EventOwnerGo:
-		return s.ownerGo(ctx, p, ev.TaskID)
+	case model.EventOwnerIntervened, model.EventOwnerGo:
+		return s.ownerEvent(ctx, p, ev)
 	case model.EventHoldSet:
 		if err := s.armHolds(ctx, ev.Project); err != nil {
 			return err

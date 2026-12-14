@@ -24,7 +24,7 @@ type LearnEntry struct {
 	Hits     int
 	LastHit  time.Time
 	// Evaluations counts the inconclusive evaluations of the entry's cause since its merge; EvaluatedAt is when the
-	// entry was judged effective, zero before (SCENARIOS LR-13).
+	// entry was judged effective, zero before (SCENARIOS LR-14).
 	Evaluations int
 	EvaluatedAt time.Time
 }

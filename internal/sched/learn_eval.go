@@ -13,7 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// Log messages and reasons of the learn evaluation (SCENARIOS LR-10 to LR-13).
+// Log messages and reasons of the learn evaluation (SCENARIOS LR-11 to LR-14).
 const (
 	learnEvaluated   = "learn fix evaluated"
 	entryEvaluated   = "lessons entry evaluated"
@@ -23,7 +23,7 @@ const (
 )
 
 // evaluateLearn judges the merged learn fixes and the lessons entries of every project whose window has passed.
-// Evaluation is advisory: an unreadable store is logged and judged again next pass (SCENARIOS LR-10).
+// Evaluation is advisory: an unreadable store is logged and judged again next pass (SCENARIOS LR-11).
 func (s *Scheduler) evaluateLearn(ctx context.Context) {
 	for _, p := range s.projects {
 		log := s.logFor(p.Name, "", "")
@@ -51,7 +51,7 @@ func (s *Scheduler) rates(ctx context.Context, project string, cause model.RedCa
 }
 
 func (s *Scheduler) rate(ctx context.Context, project string, cause model.RedCause, from, to time.Time) (learn.Rate, error) {
-	reds, err := s.d.Store.RedCauses(ctx, project, from, to)
+	reds, err := s.d.Store.CauseCount(ctx, project, cause, from, to)
 	if err != nil {
 		return learn.Rate{}, err
 	}
@@ -59,8 +59,7 @@ func (s *Scheduler) rate(ctx context.Context, project string, cause model.RedCau
 	if err != nil {
 		return learn.Rate{}, err
 	}
-	return learn.Rate{Reds: len(slices.DeleteFunc(reds, func(r model.RedCauseRow) bool { return r.Cause != cause })),
-		Tasks: n}, nil
+	return learn.Rate{Reds: reds, Tasks: n}, nil
 }
 
 func (s *Scheduler) evaluateFixes(ctx context.Context, p config.Project) error {
@@ -90,7 +89,7 @@ func (s *Scheduler) evaluateFixes(ctx context.Context, p config.Project) error {
 }
 
 // judgeFix records verdict v of fix r; an ineffective fix also queues its follow-up or revert task in the same
-// transaction, unless a learn task of the cause is open, which leaves the fix for the next pass (LR-11, LR-12).
+// transaction, unless a learn task of the cause is open, which leaves the fix for the next pass (LR-12, LR-13).
 func (s *Scheduler) judgeFix(ctx context.Context, p config.Project, r model.LearnRow, v model.LearnVerdict,
 	before, after learn.Rate) error {
 	evals := r.Evaluations
@@ -186,7 +185,7 @@ func (s *Scheduler) queueFollowUp(ctx context.Context, tx *store.Tx, p config.Pr
 }
 
 // evaluateEntries removes every lessons entry whose cause did not drop after its window; an effective entry is
-// marked judged and an inconclusive one tried again next window, at most learn.MaxEvaluations times (LR-13).
+// marked judged and an inconclusive one tried again next window, at most learn.MaxEvaluations times (LR-14).
 func (s *Scheduler) evaluateEntries(ctx context.Context, p config.Project) error {
 	now, window := s.d.Clock.Now(), p.Lessons.Window.Std()
 	entries, err := s.d.Store.LearnEntries(ctx, p.Name)

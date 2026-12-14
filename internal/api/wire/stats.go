@@ -349,7 +349,7 @@ type StatsLearnTask struct {
 	// Kind is fix, follow_up or revert; Parent is the learn task a follow-up or revert answers.
 	Kind   string `json:"kind"`
 	Parent string `json:"parent,omitempty"`
-	// Verdict is effective, ineffective or inconclusive once the merged fix was evaluated; empty before (LR-10).
+	// Verdict is effective, ineffective or inconclusive once the merged fix was evaluated; empty before (LR-11).
 	Verdict string `json:"verdict,omitempty"`
 }
 

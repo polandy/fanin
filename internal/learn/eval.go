@@ -17,7 +17,7 @@ type Rate struct {
 	Reds, Tasks int
 }
 
-// Evaluate compares the rate after a fix with the rate before it (SCENARIOS LR-10): inconclusive while fewer than
+// Evaluate compares the rate after a fix with the rate before it (SCENARIOS LR-11): inconclusive while fewer than
 // minTasks tasks ran after it, effective when the reds per task fell by at least minDrop percent, else ineffective.
 // A span before the fix with no task counts as one task.
 func Evaluate(before, after Rate, minTasks, minDrop int) model.LearnVerdict {
@@ -32,7 +32,7 @@ func Evaluate(before, after Rate, minTasks, minDrop int) model.LearnVerdict {
 }
 
 // Due reports whether the evaluation after evaluations earlier inconclusive ones is due at now: one more full
-// window has passed since merged (SCENARIOS LR-10).
+// window has passed since merged (SCENARIOS LR-11).
 func Due(merged time.Time, window time.Duration, evaluations int, now time.Time) bool {
 	return !merged.IsZero() && !now.Before(merged.Add(time.Duration(evaluations+1)*window))
 }
@@ -65,10 +65,10 @@ func RevertTitle(cause model.RedCause) string {
 }
 
 // FollowUpText renders the follow-up task text after an ineffective fix and how many evidence excerpts it dropped
-// (SCENARIOS LR-11).
+// (SCENARIOS LR-12).
 func FollowUpText(f FollowUp) (string, int) { return f.text(followUpTemplate) }
 
-// RevertText renders the revert task text after a second ineffective fix (SCENARIOS LR-12).
+// RevertText renders the revert task text after a second ineffective fix (SCENARIOS LR-13).
 func RevertText(f FollowUp) (string, int) { return f.text(revertTemplate) }
 
 func (f FollowUp) text(tmpl string) (string, int) {
