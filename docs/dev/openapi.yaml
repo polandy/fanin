@@ -1856,6 +1856,37 @@ paths:
           $ref: '#/components/responses/Error400'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/stats/cache-loss:
+    get:
+      summary: Runs that lost the prompt cache while waiting
+      description: >-
+        The runs whose idle waits (owner question, CI wait, backoff) outlived their worker kind's prompt cache TTL over the range, and an estimate of the extra cost (SCENARIOS SF-47).
+      operationId: get_stats_cache_loss
+      x-fanin-auth: read
+      parameters:
+        - name: range
+          in: query
+          required: false
+          description: 'today, 1h, 12h, 24h, 2d, 7d or 30d: a rolling window (from, now]; today starts at 00:00 UTC. Default 7d; any other value is a 400.'
+          schema:
+            type: string
+        - name: project
+          in: query
+          required: false
+          description: 'Narrow to one project; empty is all projects.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsCacheLoss'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/stats/view:
     get:
       summary: Everything the full Stats view shows
@@ -5407,6 +5438,43 @@ components:
           description: The splits of the view in a fixed order; find one by metric and by.
           items:
             $ref: '#/components/schemas/StatsBreakdown'
+    StatsCacheLoss:
+      type: object
+      description: >-
+        StatsCacheLoss is the runs whose idle waits (owner question, CI wait, backoff) outlived the prompt cache TTL over a range, and an estimate of the extra cost (SCENARIOS SF-47).
+      required: [range, from, to, project, runs_with_waits, runs_lost, waits, lost, wait_seconds, by_kind, usd_eq, unpriced]
+      properties:
+        range:
+          type: string
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        project:
+          type: string
+        runs_with_waits:
+          type: integer
+          description: 'RunsWithWaits counts the runs with an idle wait; RunsLost those with a wait longer than their kind''s TTL.'
+        runs_lost:
+          type: integer
+        waits:
+          type: integer
+        lost:
+          type: integer
+        wait_seconds:
+          type: integer
+        by_kind:
+          type: object
+          description: 'ByKind counts the lost waits by kind: owner, ci, backoff.'
+          additionalProperties:
+            type: integer
+        usd_eq:
+          type: number
+          description: 'USDEq is the estimated extra cost of the lost waits; Unpriced counts the lost runs it leaves out.'
+        unpriced:
+          type: integer
     StatsHealth:
       type: object
       description: >-

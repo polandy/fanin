@@ -47,6 +47,16 @@ func (t CostTable) USD(name string, at time.Time, c TokenCount) (float64, bool) 
 	if c.Total() == 0 {
 		return 0, true
 	}
+	best, ok := t.PriceAt(name, at)
+	if !ok {
+		return 0, false
+	}
+	return c.USD(Price{Input: best.Input, CacheWrite: best.CacheWrite, CacheRead: best.CacheRead,
+		Output: best.Output}), true
+}
+
+// PriceAt is the latest list price of the normalised model name whose day has begun at at.
+func (t CostTable) PriceAt(name string, at time.Time) (ListPrice, bool) {
 	name = t.Normalize(name)
 	var best *ListPrice
 	for i := range t.Prices {
@@ -56,8 +66,7 @@ func (t CostTable) USD(name string, at time.Time, c TokenCount) (float64, bool) 
 		}
 	}
 	if best == nil {
-		return 0, false
+		return ListPrice{}, false
 	}
-	return c.USD(Price{Input: best.Input, CacheWrite: best.CacheWrite, CacheRead: best.CacheRead,
-		Output: best.Output}), true
+	return *best, true
 }

@@ -88,7 +88,12 @@ type Files struct {
 	DaemonURL string
 	// Command is the fanin CLI; empty means DefaultCommand.
 	Command string
+	// Kinds are the worker kinds by name; a kind with a 1h cache_ttl switches the 1h prompt cache on (SCENARIOS SF-46).
+	Kinds map[string]config.WorkerKind
 }
+
+// EnvPromptCache1H is the Claude Code switch for the 1h prompt cache.
+const EnvPromptCache1H = "ENABLE_PROMPT_CACHING_1H"
 
 // RunDir is <Dir>/<run ID>/.
 func (f Files) RunDir(run model.RunID) string {
@@ -152,6 +157,7 @@ type claudeSettings struct {
 	StatusLine  statusLine             `json:"statusLine"`
 	Hooks       map[string][]hookGroup `json:"hooks"`
 	Permissions permissions            `json:"permissions"`
+	Env         map[string]string      `json:"env,omitempty"`
 }
 
 type opencodeConfig struct {
@@ -184,6 +190,9 @@ func (f Files) Prepare(_ context.Context, p config.Project, run model.Run) (RunP
 	line := fmt.Sprintf("%s %s %s", shellQuote(cmd), WorkerUsageArg, shellQuote(paths.MCPConfig))
 	settings := claudeSettings{StatusLine: statusLine{Type: StatusLineType, Command: line},
 		Hooks: map[string][]hookGroup{}, Permissions: permissions{Allow: slices.Clone(p.Permissions.Allow), Deny: deniedClaude}}
+	if f.Kinds[p.WorkerKind].CacheTTLDuration() == model.CacheTTLLong {
+		settings.Env = map[string]string{EnvPromptCache1H: "1"}
+	}
 	for _, h := range hookSignals {
 		hook := fmt.Sprintf("%s %s %s %s", shellQuote(cmd), WorkerHookArg, h.signal, shellQuote(paths.MCPConfig))
 		timeout := HookTimeoutSec
