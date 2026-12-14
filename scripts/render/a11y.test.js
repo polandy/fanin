@@ -254,3 +254,25 @@ test('UI-R14a pipeline focus order and focus ring', async (t) => {
     });
   });
 });
+
+// SCENARIOS FV-14 to FV-16: axe finds no violation in the formal views (UI-R14a).
+test('UI-R14a axe-core finds no violation in the formal views', async (t) => {
+  const prop = { area: 'gate-loop', property: 'gate_loop_liveness', statement: 'gating leads to a read', harm: 'a run hangs', tool: 'tla', tool_version: '1.7.4',
+    bounds: '1 run', sync_commit: 'abc1234', coverage: ['internal/gate/*.go'], functions: ['fireGate'], outcome: 'violation', stale: true, checked_at: '2026-12-06T14:00:00Z', run_id: 'r1' };
+  const nodes = Array.from({ length: 50 }, (_, i) => ({ id: 's' + i, label: 'state ' + i }));
+  const daemon = await H.startDaemon({ snapshot: snapshotOf });
+  daemon.state.formal.projects.a = { project: 'a', properties: [prop] };
+  daemon.state.formal.runs.r1 = { run_id: 'r1', results: [{ area: 'gate-loop', outcome: 'violation', tool: 'tla', tool_version: '1.7.4', bounds: '1 run',
+    counterexample: ['tick', 'read'], sync_commit: 'abc1234', head_sha: 'fff0000', checked_at: '2026-12-06T14:00:00Z',
+    state_graph: { nodes, edges: nodes.slice(1).map((n, i) => ({ from: 's' + i, to: n.id, label: 'Tick' })) } }] };
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); daemon.close(); });
+  for (const [name, hash, ready] of [['formal properties', '#formal/a', '.fm-prop'], ['formal run', '#formal-run/r1', '.fm-truncated']]) {
+    await t.test(name, async () => {
+      await H.withPage(browser, daemon.base, { hash, ready, viewport: DESKTOP, bypassCSP: true }, async ({ page, errors }) => {
+        assert.deepStrictEqual(await axe(page), [], name);
+        assert.deepStrictEqual(errors, []);
+      });
+    });
+  }
+});
