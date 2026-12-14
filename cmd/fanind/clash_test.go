@@ -14,7 +14,7 @@ import (
 // error, never a stale listing.
 func TestFreshBase(t *testing.T) {
 	p := config.Project{Name: project, Path: readsDir, Base: baseBranch}
-	fetch := []string{gitProgram, "-C", p.Path, gitFetch, "--quiet", mirrorRemote, baseBranch}
+	fetch := freshFetchArgv(p)
 	list := []string{gitProgram, "-C", p.Path, "ls-tree", "-r", "--name-only", mirrorRemote + "/" + baseBranch}
 	t.Run("CH-48_fetches_then_lists", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
@@ -40,9 +40,14 @@ func TestFreshBase(t *testing.T) {
 }
 
 // TestFreshClashes covers SCENARIOS CH-57: the clash check lists origin/<base> after a fetch, never a stale ref.
+// freshFetchArgv is the fetch a fresh base listing runs first.
+func freshFetchArgv(p config.Project) []string {
+	return []string{gitProgram, "-C", p.Path, gitFetch, "--quiet", mirrorRemote, p.Base}
+}
+
 func TestFreshClashes(t *testing.T) {
 	p := config.Project{Name: project, Path: readsDir, Base: baseBranch}
-	fetch := []string{gitProgram, "-C", p.Path, gitFetch, "--quiet", mirrorRemote, baseBranch}
+	fetch := freshFetchArgv(p)
 	list := []string{gitProgram, "-C", p.Path, "ls-tree", "-r", "--name-only", mirrorRemote + "/" + baseBranch}
 	t.Run("CH-57_the_clash_check_fetches_before_it_lists", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
