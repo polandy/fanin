@@ -14,13 +14,15 @@ import (
 // kinds lists the kinds of e's telemetry rows of task t1.
 func (e *env) kinds(t *testing.T) []model.TelemetryKind {
 	t.Helper()
-	rows, err := e.st.TaskTelemetry(context.Background(), "t1")
+	rows, err := e.st.TaskBeats(context.Background(), "t1")
 	if err != nil {
-		t.Fatalf("TaskTelemetry: %v", err)
+		t.Fatalf("TaskBeats: %v", err)
 	}
 	var out []model.TelemetryKind
 	for _, r := range rows {
-		out = append(out, r.Kind)
+		for range r.Beats {
+			out = append(out, r.Kind)
+		}
 	}
 	return out
 }

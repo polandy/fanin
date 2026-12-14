@@ -419,8 +419,8 @@ func TestProgress(t *testing.T) {
 	if d := p.Note; len([]rune(d)) != model.FieldCap || !strings.HasPrefix(d, "running tests y") {
 		t.Errorf("note = %q, want one line of %d", d, model.FieldCap)
 	}
-	rows, err := e.st.TaskTelemetry(ctx, "t1")
-	if err != nil || len(rows) != 1 || rows[0].Kind != model.TelemetryHeartbeat || rows[0].RunID != "r2" {
+	rows, err := e.st.TaskBeats(ctx, "t1")
+	if err != nil || len(rows) != 1 || rows[0].Beats != 1 || rows[0].Kind != model.TelemetryHeartbeat || rows[0].RunID != "r2" {
 		t.Errorf("telemetry = %+v, %v; want one heartbeat of r2", rows, err)
 	}
 }

@@ -90,16 +90,18 @@
 - Source: `docs/dev/spec/store.md`. Test: `internal/store/nohook_test.go`. Mark: CHANGES (new).
 
 **SQ-17**
-- A telemetry row (`heartbeat`, `hook_progress`, `token_usage`) is written in a quiet transaction: it appends no
+- A telemetry write (`heartbeat`, `hook_progress`, `token_usage`) is made in a quiet transaction: it appends no
   event, keeps the event seq and does not signal `Changed`. A quiet transaction refuses an event, a row of an
   unknown kind is `model.ErrUnknownValue`. A headless call's token reading (pick, plan, review, arbiter) is a
-  `token_usage` telemetry row with label, model and counts, never an event.
+  `token_usage` telemetry row with label, model and counts, never an event. Beats of one run and kind on one UTC
+  day are one `telemetry_beat` row (`beats` = N, `last_at` = the newest); a beat after midnight UTC opens a new
+  row; `LastSeen` is the newest beat across days.
 - Source: `docs/dev/spec/store.md`. Test: `internal/store/telemetry_test.go`. Mark: CHANGES (new).
 
 **SQ-18**
-- `PruneTelemetry(before)` rolls every telemetry row older than `before` into `telemetry_daily` (per UTC day: the
-  liveness kinds counted per run, `token_usage` summed per project and model) and deletes those rows, in one
-  transaction. Newer rows stay; a later pass adds to an existing day. It deletes no event.
+- `PruneTelemetry(before)` rolls every telemetry row and beat row older than `before` into `telemetry_daily` (per UTC day:
+  the liveness kinds counted per run, `token_usage` summed per project and model) and deletes those rows,
+  in one transaction. Newer rows stay; a later pass adds to an existing day. It deletes no event.
 - Source: `docs/dev/spec/store.md`. Test: `internal/store/telemetry_test.go`. Mark: CHANGES (new).
 
 **SQ-19**
@@ -110,7 +112,8 @@
 **SQ-20**
 - Migration 0046 moves the `progress` events `hook` and `heartbeat` and every `token_usage` event into `telemetry`
   (time, project, task, run kept; a moved `token_usage` keeps its summary line as `detail`). Every other event stays
-  with its seq; the gaps stay and nothing renumbers.
+  with its seq; the gaps stay and nothing renumbers. Migration 0089 folds the beat rows into `telemetry_beat` per
+  run, kind and day and deletes them.
 - Source: `docs/dev/spec/store.md`. Test: `internal/store/telemetry_test.go`, `internal/store/budgetcheck_test.go`.
   Mark: CHANGES (new).
 
@@ -200,14 +203,10 @@
 - Source: owner task fanin-738 (2026-12-08). Test: `internal/doctor/doctor_test.go`. Mark: CHANGES (new).
 
 **SQ-34**
-- A run's pane tail is kept whole only while the run lives. A transition into a terminal state replaces the tail by
-  its last `model.RunTailLines` (40, the handover's `HandoverTailLines`) non-blank lines in the same transaction; a
-  failing trim rolls the state change back. A handover read before the transition still carries its lines. A late
-  `SetRunTail` of an ended run is trimmed too. `CreateRun` caps the hint at `model.RunHintCap` (8 KiB). Migration
-  0064 trims, once after the upgrade and in batches of `tailTrimBatch` runs, the tails of runs that ended over a day
-  ago and leaves live and recent runs whole. The task read sets `tail_truncated` for an ended run at the line limit.
-- Source: owner task fanin-740 (2026-12-08). Test: `internal/store/runtail_test.go`,
-  `internal/sched/handover_attrs_test.go`, `internal/api/task_read_test.go`. Mark: CHANGES (new).
+- `CreateRun` caps the hint at `model.RunHintCap` (8 KiB). The pane tail is no longer in the store (SQ-41); the
+  trim of ended tails that migration 0064 marked is gone with the column.
+- Source: owner task fanin-740 (2026-12-08), owner task fanin-750 (2026-12-14). Test:
+  `internal/store/runtail_test.go`. Mark: CHANGES (new).
 
 **SQ-35**
 - A timer that is disarmed, after it fired or because it is no longer wanted, leaves no row in `timers`; only armed
@@ -249,3 +248,28 @@
   edit copies the old prompt into the hints of the task's flagged runs first. Migration 0086 flags and empties, once after the
   upgrade and in batches of `hintDedupBatch` runs, the hints equal to their task's prompt and keeps different ones.
 - Source: owner task fanin-746 (2026-12-14). Test: `internal/store/runhint_test.go`. Mark: CHANGES (new).
+
+**SQ-41**
+- A run's pane tail is the file `tail.txt` in its run directory (`runtail`), never a store row. Each pane event that
+  carries a tail (a silent stop, a stall, a quota hold) replaces the file atomically, temp file and rename, and writes
+  nothing to the store. `runtail.Read` of a missing file or a missing run directory is an empty tail, not an error;
+  an unreadable file is an error for the caller. The task read shows the file of each run (capped as in UI-10); without
+  a runs directory, or with an unreadable file, the tail is empty and the rest of the task still answers.
+- Source: owner task fanin-750 (2026-12-14). Test: `internal/runtail/runtail_test.go`,
+  `internal/sched/runtail_test.go`, `internal/api/task_read_test.go`. Mark: NEW.
+
+**SQ-42**
+- A half-written temp file next to `tail.txt` is never read: a reader sees the last whole write. A write into a
+  missing or unwritable run directory fails, creates no directory, logs `sched: cannot keep the pane tail` and never
+  fails the scheduler step: the stop ladder goes on and the run stays live.
+- Source: owner task fanin-750 (2026-12-14). Test: `internal/runtail/runtail_test.go`,
+  `internal/sched/runtail_test.go`. Mark: NEW.
+
+**SQ-43**
+- Migration 0090 drops `runs.tail`. Before it, after the pre-migration backup, `Open` writes the stored tail of every
+  live run (a state that is not terminal) whose run directory exists into its `tail.txt`; a run without a directory
+  is skipped and none is created. The tails of ended runs go with the column. A run directory that cannot be written
+  fails the open with the run and the fix named, and the schema stays at the old version. The store writes no file
+  itself: `store.WithTailKeeper` (fanind and `fanin doctor` pass `runtail.Keeper`) does; an open without one fails
+  with `ErrNoTailKeeper` while a live run holds a tail and migrates when none does.
+- Source: owner task fanin-750 (2026-12-14). Test: `internal/store/runtail_test.go`. Mark: NEW.

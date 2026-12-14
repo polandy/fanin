@@ -119,7 +119,7 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Then: the worker's last words are logged (input box and footer dropped) and the full tail goes to
   `state/<agent>.tail`. The unpushed scan covers only this lane's branches.
 - Source: `loop.sh last_said, unpushed_work`. Test: `internal/runtime/herdr/observe_test.go`, `internal/sched/budget_test.go`, `internal/sched/unpushed_test.go`. Mark: CHANGES (C-STORE, C-SLOTS).
-  The tail is stored per run; the scan is per run branch.
+  The tail is kept per run in `tail.txt` of its run directory (SQ-41); the scan is per run branch.
 
 **AW-13**
 - Given: any nudge that herdr cannot deliver.

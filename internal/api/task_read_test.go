@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtail"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -35,9 +37,19 @@ func serveSource(t *testing.T, src Source) *client.Client {
 	return client.New(srv.URL, ownerToken, nil)
 }
 
-// fillTaskRead stores task t1 with two runs, an answered and an open question, a gate verdict and a long tail.
+// fillTaskRead stores task t1 with two runs, an answered and an open question, a gate verdict, and writes tail as
+// the tail file of r1 when the env has a runs directory.
 func fillTaskRead(t *testing.T, e *env, tail string) {
 	t.Helper()
+	if e.runsDir != "" {
+		dir := runtail.RunDir(e.runsDir, "r1")
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := runtail.Write(dir, tail); err != nil {
+			t.Fatal(err)
+		}
+	}
 	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: projAlpha, Title: "read me", Shape: model.ShapePR}); err != nil {
 			return err
@@ -52,9 +64,6 @@ func fillTaskRead(t *testing.T, e *env, tail string) {
 			if err := tx.CreateRun(ctx, r); err != nil {
 				return err
 			}
-		}
-		if err := tx.SetRunTail(ctx, "r1", tail); err != nil {
-			return err
 		}
 		if _, err := tx.AskQuestion(ctx, model.OwnerQuestion{ID: "q1", TaskID: "t1", RunID: "r1",
 			Question: "alpha: which?", Options: []model.Option{{Label: "a"}, {Label: "b"}}}); err != nil {
@@ -75,7 +84,7 @@ func fillTaskRead(t *testing.T, e *env, tail string) {
 
 // TestTaskReadAnswersTheWholeTask: runs with tail, question history, verdicts, events (see SCENARIOS UI-10).
 func TestTaskReadAnswersTheWholeTask(t *testing.T) {
-	e := newEnv(t)
+	e := tailEnv(t)
 	fillTaskRead(t, e, "line one\nline two")
 	got, err := client.New(e.srv.URL, ownerToken, nil).Task(context.Background(), "t1")
 	if err != nil {
@@ -119,7 +128,7 @@ func TestTaskReadAnswersTheWholeTask(t *testing.T) {
 
 // TestTaskReadCapsTheTail keeps the newest MaxTailBytes, flagged as cut (see SCENARIOS UI-10).
 func TestTaskReadCapsTheTail(t *testing.T) {
-	e := newEnv(t)
+	e := tailEnv(t)
 	tail := strings.Repeat("old line ü\n", MaxTailBytes/5) + "newest line"
 	fillTaskRead(t, e, tail)
 	got, err := client.New(e.srv.URL, ownerToken, nil).Task(context.Background(), "t1")
@@ -359,22 +368,49 @@ func TestTaskReadFailsClosedOnAnUnreadableStore(t *testing.T) {
 	}
 }
 
-// TestTaskReadMarksATrimmedTail: an ended run with the kept number of lines is marked, a live run is not (SQ-34).
-func TestTaskReadMarksATrimmedTail(t *testing.T) {
-	lines := strings.TrimSuffix(strings.Repeat("l\n", model.RunTailLines), "\n")
-	for _, tc := range []struct {
-		name string
-		run  model.Run
-		want bool
-	}{
-		{"SQ-34_ended_at_the_limit", model.Run{State: model.RunSucceeded, Tail: lines}, true},
-		{"SQ-34_ended_below_the_limit", model.Run{State: model.RunSucceeded, Tail: "l\nl"}, false},
-		{"SQ-34_live_at_the_limit", model.Run{State: model.RunWorking, Tail: lines}, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := trimmedTail(tc.run); got != tc.want {
-				t.Errorf("trimmedTail = %v, want %v", got, tc.want)
-			}
-		})
-	}
+// tailEnv is newEnv with a runs directory the task read takes the tails from (SCENARIOS SQ-41).
+func tailEnv(t *testing.T) *env {
+	t.Helper()
+	runs := t.TempDir()
+	return newEnvConfig(t, func(c *Config) { c.RunsDir = runs })
+}
+
+// TestTaskReadTailFile: the task read shows the tail file of a live run and an empty tail without one (SQ-41).
+func TestTaskReadTailFile(t *testing.T) {
+	t.Run("SQ-41_the_task_read_shows_the_tail_file_of_a_live_run", func(t *testing.T) {
+		e := tailEnv(t)
+		fillTaskRead(t, e, "⏺ working\nscreen")
+		got, err := client.New(e.srv.URL, ownerToken, nil).Task(context.Background(), "t1")
+		if err != nil {
+			t.Fatalf("Task: %v", err)
+		}
+		if got.Runs[0].Tail != "⏺ working\nscreen" || got.Runs[1].Tail != "" {
+			t.Errorf("tails = %q, %q; want the file of r1 and none for r2", got.Runs[0].Tail, got.Runs[1].Tail)
+		}
+	})
+
+	t.Run("SQ-41_without_a_runs_directory_every_tail_is_empty", func(t *testing.T) {
+		e := newEnv(t)
+		fillTaskRead(t, e, "screen")
+		got, err := client.New(e.srv.URL, ownerToken, nil).Task(context.Background(), "t1")
+		if err != nil || got.Runs[0].Tail != "" {
+			t.Errorf("Task = %v, tail %q; want an empty tail", err, got.Runs[0].Tail)
+		}
+	})
+
+	t.Run("SQ-41_an_unreadable_tail_file_is_an_empty_tail_and_the_rest_answers", func(t *testing.T) {
+		e := tailEnv(t)
+		fillTaskRead(t, e, "screen")
+		path := runtail.Path(runtail.RunDir(e.runsDir, "r1"))
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		got, err := client.New(e.srv.URL, ownerToken, nil).Task(context.Background(), "t1")
+		if err != nil || got.Runs[0].Tail != "" || len(got.Runs) != 2 {
+			t.Errorf("Task = %v, %d runs, tail %q; want both runs and an empty tail", err, len(got.Runs), got.Runs[0].Tail)
+		}
+	})
 }

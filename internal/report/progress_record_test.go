@@ -183,9 +183,8 @@ func TestProgressRecord(t *testing.T) {
 		if _, ok := e.record(t); ok {
 			t.Error("a heartbeat wrote a progress record; it is no note")
 		}
-		rows, err := e.st.TaskTelemetry(ctx, "t1")
-		if err != nil || len(rows) != 1 || rows[0].Kind != model.TelemetryHeartbeat {
-			t.Errorf("telemetry = %+v, %v; want one heartbeat", rows, err)
+		if _, ok, err := e.st.LastSeen(ctx, "r2", model.TelemetryHeartbeat); err != nil || !ok {
+			t.Errorf("LastSeen(heartbeat) = %t, %v; want the heartbeat beat", ok, err)
 		}
 	})
 
