@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -58,9 +59,11 @@ type Store struct {
 	// maint is the connection the WAL checkpoint runs on, so a reader it waits for never holds db.
 	maint *sql.DB
 	// path is the database file.
-	path   string
-	limits openLimits
-	clock  clock.Clock
+	path      string
+	freeSpace func(dir string) (uint64, error) // see WithFreeSpace
+	log       *slog.Logger                     // see WithLogger
+	limits    openLimits
+	clock     clock.Clock
 	// readOnly is set by ReadOnly; Backup reads it.
 	readOnly bool
 	// cost answers the aliases and prices the ledger books with; nil is an empty table.
@@ -95,6 +98,8 @@ type openConfig struct {
 	writeHook func(n int, op string) error
 	readHook  func(query string) error
 	limits    openLimits
+	freeSpace func(dir string) (uint64, error)
+	log       *slog.Logger
 }
 
 // WithoutSync stops SQLite from fsyncing each commit; for tests, a crash may lose the file.
@@ -196,6 +201,7 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 		maint.SetMaxOpenConns(1)
 	}
 	s := &Store{db: db, maint: maint, path: path, limits: cfg.limits, reader: reader, cache: cache, clock: clk, readOnly: cfg.readOnly, cost: cfg.cost, writeHook: cfg.writeHook, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}, budget: newEventBudget()}
+	s.freeSpace, s.log = cfg.backupDeps()
 	if err := s.init(ctx, path, migrations, cfg.readOnly); err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
@@ -227,7 +233,7 @@ func (s *Store) init(ctx context.Context, path string, migrations fs.FS, readOnl
 		return err
 	}
 	from, to, err := migrate(ctx, s.db, migrations, func(from, to int) error {
-		if err := s.Backup(ctx, preMigrationBackup(path, from, to)); err != nil {
+		if err := s.preMigrationBackup(ctx, from, to); err != nil {
 			return err
 		}
 		if from >= tailColumnMigration && from < tailFileMigration && to >= tailFileMigration {
@@ -238,29 +244,11 @@ func (s *Store) init(ctx context.Context, path string, migrations fs.FS, readOnl
 	if err != nil {
 		return err
 	}
+	if from > 0 && from < to {
+		rotateMigrationBackups(s.log, path)
+	}
 	if from > 0 && from < hintDedupMigration && to >= hintDedupMigration {
 		return s.dedupRunHints(ctx)
-	}
-	return nil
-}
-
-// OnLockWait sets fn to be called each time WaitLock blocks; set it before the first WaitLock.
-func (s *Store) OnLockWait(fn func()) { s.waiting = fn }
-
-// Close closes the database.
-func (s *Store) Close() error {
-	var rerr error
-	if s.reads != nil {
-		rerr = s.reads.Close()
-	}
-	if s.reader != s.db {
-		rerr = errors.Join(rerr, s.reader.Close())
-	}
-	if s.maint != s.db {
-		rerr = errors.Join(rerr, s.maint.Close())
-	}
-	if err := errors.Join(s.db.Close(), rerr); err != nil {
-		return fmt.Errorf("store: close: %w", err)
 	}
 	return nil
 }
