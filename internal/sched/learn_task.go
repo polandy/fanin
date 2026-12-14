@@ -33,6 +33,15 @@ func (s *Scheduler) learnOnRed(ctx context.Context, p config.Project, cause mode
 	}
 }
 
+// ownerEvent applies an owner_go or owner_intervened event.
+func (s *Scheduler) ownerEvent(ctx context.Context, p config.Project, ev model.Event) error {
+	if ev.Type == model.EventOwnerGo {
+		return s.ownerGo(ctx, p, ev.TaskID)
+	}
+	s.learnOnIntervened(ctx, p, ev.Attrs[model.AttrKind])
+	return nil
+}
+
 // learnOnIntervened evaluates the learn trigger of p and the owner workaround kind after an owner_intervened event;
 // learning is advisory, so an unreadable store is logged and queues nothing (SCENARIOS LR-10).
 func (s *Scheduler) learnOnIntervened(ctx context.Context, p config.Project, kind string) {
