@@ -41,7 +41,7 @@ func TestDaemonScopes(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.Expect(originArgv, testutil.Reply{ExitCode: 128, Stderr: notARepo})
-		if st, err := f.PostScope(t.Context(), betaOf(t, cfg), ghPRNumber, "abc123", nil); err == nil {
+		if st, err := f.PostScope(t.Context(), betaOf(t, cfg), ghPRNumber, "abc123", model.Task{}); err == nil {
 			t.Errorf("PostScope = %s, nil; want an error", st)
 		}
 	})
@@ -52,7 +52,7 @@ func TestDaemonScopes(t *testing.T) {
 			t.Fatal(err)
 		}
 		alpha, _ := cfg.Project(project)
-		if _, err := f.PostScope(t.Context(), alpha, ghPRNumber, "abc123", nil); !errors.Is(err,
+		if _, err := f.PostScope(t.Context(), alpha, ghPRNumber, "abc123", model.Task{}); !errors.Is(err,
 			forge.ErrUnknownProject) {
 			t.Errorf("PostScope(alpha) = %v, want ErrUnknownProject", err)
 		}

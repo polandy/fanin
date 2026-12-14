@@ -190,9 +190,11 @@ Settings, in a project file or under `defaults`:
 | `unknown_status_limit` | duration | `30m` | a worker status unknown this long opens an owner question (WD-11) |
 | `max_active_prs` | int ≥ 1 | `1` | most active PRs of the project; a further ordinary task waits (CH-8). Gating PRs count here but take no slot; `config validate` warns when it is not greater than `max_parallel` (CH-12) |
 | `fix_lint_lines` | int ≥ 1 | `60` | most lint findings a fix nudge carries (GH-71) |
+| `shared_red_min_prs` | int ≥ 0 | `2` | open PRs red on one cause key that open a branches ci hold with one fix; 0 is off (FX-3) |
 | `intake.min_text_chars` | int ≥ 0 | `600` | a task text shorter than this draws an intake warning; `0` turns the length check off ([intake](intake.md#thin-task-check-scenarios-in-14-to-in-18), IN-14) |
 | `intake.strict` | bool | `false` | any thin-task finding refuses the task with the list instead of queueing it with warnings (IN-15) |
 | `fix_lane_slots` | int ≥ 1 | `2` | most running fix-lane tasks; a parked one holds no slot; a further one, expedites included, waits in lane order (CH-19 to CH-22) |
+| `return_slots` | int ≥ 0 | `0` | slots past `max_parallel` only gate returns use; new work never takes them; sized from `return_slot_wait_p50`/`p85` (CH-54) |
 | `max_parked_prs` | int ≥ 0 | `2` | most parked PRs; at the ceiling no ordinary task starts; the owner is asked only about a parked PR without its own question (CH-8) |
 | `loop_stall_after` | duration | `30m` | a project with a ready task, no worker and no event this long opens a stalled-loop owner question (WD-13) |
 | `scope_auto_widen` | bool | `true` | fanind adds exact files outside a task's `allowed_paths` itself when `scope.CheckWiden` passes; off, every widening is a scope question ([gate](gate.md#fanind-widens-on-its-own-scenarios-sc-4-to-sc-8), SC-4, SC-5) |
@@ -202,10 +204,24 @@ Settings, in a project file or under `defaults`:
 | `lessons.max` | 0–8 | `5` | most red causes the checklist names; `0` turns it off (RC-2, RC-5) |
 | `lessons.memory_chars` | 0–16000 | `1500` | budget of the project's lessons memory in rendered characters; past it the entry with the fewest hits, then the oldest, is evicted; `0` turns the memory off ([prompt](prompt.md#lessons-memory), RC-11) |
 | `lessons.lines.<cause>` | string, one line, ≤ 200 | none | the project's own rule for a cause in place of the shipped template; `<cause>` is a lesson key, never `infra` or `other` (RC-3) |
+| `learn.enabled` | bool | on with `learn.allowed_paths` | `false` turns learning off; `true` without `allowed_paths` parks the learn task in the backlog and asks the owner ([learn](learn.md), LR-6) |
+| `learn.threshold` | 2–100 | `5` | red verdicts of one cause within `lessons.window` that queue a learn task (LR-1, LR-2) |
+| `learn.evidence` | 1–10 | `5` | newest red verdict texts the learn task carries (LR-4) |
+| `learn.min_tasks` | 1–1000 | `5` | tasks that must run in the project after a learn merge before its fix is judged; fewer is `inconclusive` (LR-11) |
+| `learn.min_drop` | 1–100 | `50` | fall in percent of the cause's reds per task that makes a learn fix `effective` (LR-11) |
+| `learn.curate_after` | 1–100 | `5` | learn merges since the last curate task that queue the next one ([learn](learn.md#curate-task), LR-15) |
+| `learn.instruction_budget` | ≥ 1 | none | characters of the Markdown files (instructions and skills) under `learn.allowed_paths` above which a curate task is queued once a learn task merged since the last one; unset means no budget trigger (LR-16) |
+| `learn.allowed_paths` | scope paths | none | the learn task's `allowed_paths`; an entry that reaches a workflow directory, `scripts/check-*`, `quality.guard_paths` or `secrets/` is a config error (LR-7) |
 | `budgets.fix_rounds_per_run` | integer ≥ 0 | `2` | C-BUDGET |
 | `budgets.rollover_pct` | 1–100 | `75` | context use that rolls over to a fresh run |
 | `budgets.max_tokens_per_run` | integer ≥ 1 | `3000000` | billable-weighted tokens ([handover](handover.md)) |
 | `budgets.max_runs_per_task` | integer ≥ 1 | `3` | |
+| `budgets.state.reported` | duration | `2m` | a reported run whose task does not reach the gate (WD-28) |
+| `budgets.state.gate_read` | duration | `2m` | a gating task without a verdict or a CI wait (WD-28) |
+| `budgets.state.review_start` | duration | `10m` | a head that misses only the review, with no review run (WD-28) |
+| `budgets.state.ci_pending` | duration | `2h` | pending checks without a new verdict (WD-28) |
+| `budgets.state.queued_blocked` | duration | `24h` | a queued task behind its `after` tasks, the active PR limit or the parked ceiling (WD-28) |
+| `budgets.state.owner_reminder` | duration | `24h` | a non-retryable `needs_owner` or `paused` task: a reminder note (WD-28) |
 | `stop_requires_base` | `always` \| `overlap` | `overlap` | a run with an open PR that is behind the base may stop: `overlap` refuses only when the forge reports the PR conflicting or the base's new commits touch a file the PR changes (an unreadable answer refuses); `always` refuses every behind branch (GD-9) |
 | `post_merge_fail` | `hold_merges` \| `stop_all` | `hold_merges` | what a failed `post_merge_hook` holds: merges, or merges and new workers (MG-9) |
 | `post_merge_hook_timeout` | duration | `30m` | a `post_merge_hook` past this is killed and counts as failed (MG-10) |
@@ -285,7 +301,7 @@ for the top-level keys and fails on a class that names no key, CR-12):
 
 | Class | Keys | Why |
 |---|---|---|
-| live: in effect at the reload | `models`, `prices`, `hosts`, `worker_kinds`; a project added or removed; per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `fix_lane_slots`, `fix_lint_lines`, `budgets`, `clash_series`, `clash_gapless`, `reserve_numbers`, `merge`, `intake`, `loop_stall_after`, `scope_auto_widen`, `auto_answer`, `auto_answer_grace`, `lessons`, `gate`, `quality`, `permissions`, `color` | read from the current config on every scheduler step, API call or hook call; nothing is copied at start. A lowered limit stops no worker (CR-6), a raised one starts queued tasks on the next step (CR-7) |
+| live: in effect at the reload | `models`, `prices`, `hosts`, `worker_kinds`; a project added or removed; per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `shared_red_min_prs`, `fix_lane_slots`, `return_slots`, `fix_lint_lines`, `budgets`, `clash_series`, `clash_gapless`, `reserve_numbers`, `merge`, `intake`, `loop_stall_after`, `scope_auto_widen`, `auto_answer`, `auto_answer_grace`, `lessons`, `learn`, `gate`, `quality`, `permissions`, `color` | read from the current config on every scheduler step, API call or hook call; nothing is copied at start. A lowered limit stops no worker (CR-6), a raised one starts queued tasks on the next step (CR-7) |
 | next run: in effect for runs started after the reload | per project `worker_kind`, `worker_runtime`, `fallback`, `model`, the `review_*` keys, `stall_after`, `worker_timeout`, `worker_max_wall`, `unknown_status_limit`, `oc_merge`, `post_merge_*`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_timeout`, `push_verify_timeout`, `verify_run`, `explore`, `formal_verify`, `todo_file`, `worktree_dir`, `roles`, `model_rules`, `instructions`, `instructions_file`, `review_checks`, `review_skip_paths`, `review_screenshot_hosts` | copied into the run (its prompt, worker, timers, worktree) when it starts; a live run keeps what it started with |
 | restart only: kept at the old value, named in the answer | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `notify`, `redaction`, `trusted_proxy`, `self_deploy`, `forges` (a `token_file` is the exception: its content is re-read at each reload), `picker`, `triggers`; per project `path`, `host`, `forge`, `base`, `loop` | they shape what is built once at start: the listener, the store, the logger, the forge clients and their tokens, the trusted proxy, the self-deploy trigger, the picker, the webhook and cron loops, each project's checkout and the scheduler's project set |
 

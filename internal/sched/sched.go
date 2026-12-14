@@ -41,9 +41,6 @@ const (
 	TimerSpawnRetry = "spawn_retry"
 )
 
-// BGFooterMax is how long a worker's own background-shell footer spares it from the timeout (SCENARIOS WD-2).
-const BGFooterMax = 180 * time.Minute
-
 // EventBatch is how many store events one step reads at a time.
 const EventBatch = 256
 
@@ -176,8 +173,9 @@ type Scheduler struct {
 	// spawning holds the cancel of each run's worker start in flight, closing the runs whose worker close is.
 	spawning map[model.RunID]context.CancelFunc
 	closing  map[model.RunID]bool
-	// saving holds the tasks whose paused run's work is being saved; their stuck question waits for it.
-	saving map[model.TaskID]bool
+	// saving: tasks whose paused work is saved (stuck question waits); salvaging: cancelled work pushed (SP-36).
+	saving, salvaging map[model.TaskID]bool
+	budgets           budgetPass
 	// picking holds the slot of each task whose picker or planner runs.
 	picking map[model.TaskID]reservation
 	// changed caches the changed files of each active PR, read off the loop (SCENARIOS CH-25, CH-41).
@@ -251,6 +249,8 @@ type Scheduler struct {
 	// ciReading marks a ci hold whose base read runs off the loop, ciUnread one whose last read failed, releaseReading
 	// a project whose release PR read runs off the loop (MG-31).
 	ciReading, ciUnread, releaseReading map[string]bool
+	// sharedReds is the red cause each PR task was last gated red on, for the shared-red hold (SCENARIOS FX-3).
+	sharedReds map[model.TaskID]sharedSeen
 	// outageReading marks a task whose forge outage status poll runs off the loop (SCENARIOS GH-56).
 	outageReading map[model.TaskID]bool
 	// baseReading marks a project whose base watch reads off the loop, baseUnread one whose last watch read failed.
@@ -285,7 +285,7 @@ type Scheduler struct {
 
 // New returns a scheduler of the projects with loop: fanin; each must run on fanind's own host.
 func New(d Deps) (*Scheduler, error) {
-	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, saving: map[model.TaskID]bool{}, picking: map[model.TaskID]reservation{}, changed: map[prKey]prFiles{},
+	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, saving: map[model.TaskID]bool{}, salvaging: map[model.TaskID]bool{}, picking: map[model.TaskID]reservation{}, changed: map[prKey]prFiles{},
 		stopped: map[string]bool{}, done: make(chan func(context.Context)), drainStart: d.Drain.Started(), drainStop: d.Drain.Stopping(),
 		gates: map[model.TaskID]gate.State{}, headReads: map[model.TaskID]int{}, netDown: map[model.TaskID]netOutage{}, hygieneDown: map[model.TaskID]netOutage{}, filesReads: map[model.TaskID]int{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{}, slotWaits: map[model.TaskID]*slotWait{}, drainHeld: map[model.TaskID]*slotWait{},
@@ -294,7 +294,7 @@ func New(d Deps) (*Scheduler, error) {
 		hookResults: map[model.TaskID]string{}, reviewed: map[model.TaskID]string{},
 		verified: map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{}, verifyWaits: map[model.TaskID]string{},
 		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, descReview: map[model.TaskID]string{}, descOnly: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, reviewDrain: map[model.TaskID]string{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
-		ciReading: map[string]bool{}, ciUnread: map[string]bool{}, releaseReading: map[string]bool{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{}, baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
+		ciReading: map[string]bool{}, sharedReds: map[model.TaskID]sharedSeen{}, ciUnread: map[string]bool{}, releaseReading: map[string]bool{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{}, baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
 		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}, stalled: map[string]bool{}, deadlocked: map[string]bool{}, fixBlocked: map[model.TaskID]model.FixBlockReason{}, gateSince: map[model.TaskID]time.Time{}}
 	s.quota, s.d.Quota = newQuotaHolds(), orBackoff(d.Quota)
 	if err := checkMergeDeps(d); err != nil {

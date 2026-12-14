@@ -19,7 +19,6 @@ import (
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/sched"
-	"github.com/polandy/fanin/internal/scope"
 	"github.com/polandy/fanin/internal/verify"
 )
 
@@ -37,9 +36,8 @@ type forges struct {
 	projects map[string]string
 	required requiredCache
 	// tokens is the token of each forge with a client; Apply replaces the ones read from a token_file (CR-13).
-	tokens map[string]forge.Secret
-	// readFile reads a token_file.
-	readFile func(string) ([]byte, error)
+	tokens   map[string]forge.Secret
+	readFile func(string) ([]byte, error) // reads a token_file
 	// pending are the token_file values Check read, applied by Apply.
 	pending map[string]string
 	// mirrors runs the CI mirror of Gitea projects on PR heads (SCENARIOS GT-11).
@@ -47,6 +45,7 @@ type forges struct {
 	// book holds the verify outcomes posted on PR heads; nil posts none (SCENARIOS GT-14).
 	book         *verify.Book
 	reservations prReservations // the numbers a PR's task reserved; nil checks none (CH-53)
+	learns       prLearnCause   // the cause of a PR's learn task; nil checks none (LR-8)
 }
 
 var (
@@ -383,18 +382,4 @@ func (f *forges) repo(ctx context.Context, p config.Project) (string, error) {
 		return "", fmt.Errorf("origin of %s at %s: %w", p.Name, p.Path, err)
 	}
 	return repo, nil
-}
-
-// PostScope posts fanin/scope on head of PR pr of p from the task's allowed paths (SCENARIOS SC-2).
-func (f *forges) PostScope(ctx context.Context, p config.Project, pr int, head string, allowed []string) (
-	forge.StatusState, error) {
-	client, _, err := f.res.For(p.Name)
-	if err != nil {
-		return "", err
-	}
-	repo, err := f.repo(ctx, p)
-	if err != nil {
-		return "", err
-	}
-	return scope.Post(ctx, client, repo, pr, head, allowed)
 }

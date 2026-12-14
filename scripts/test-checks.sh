@@ -336,6 +336,10 @@ expect fail "claude-shared check rejects a source that differs from upstream" en
 expect pass "claude-shared check accepts a source equal to upstream" env CLAUDE_SHARED_UPSTREAM=$cs/source scripts/claude-shared.sh check $cs/source $cs/overlay $cs/good
 expect pass "claude-shared check passes on the repo tree" scripts/claude-shared.sh check shared/claude .claude/overlay .claude
 
+# cmd/fanin outgrew the single-package shuffle timeout under load (fanin-982): it runs sharded, like internal/owner
+expect pass "shuffle shards cmd/fanin" bash -c 'make -pn test-shuffle-rest 2>/dev/null | grep -E "^SHARDED_PKGS " | grep -q "\./cmd/fanin"'
+expect pass "ci-test-shuffle-rest runs the cmd/fanin shards" bash -c 'make -n ci-test-shuffle-rest 2>/dev/null | grep -q "for pkg in ./cmd/fanin"'
+
 # test-shards
 sh=./scripts/testdata/shards
 expect pass "test-shards check accepts a package split in two" scripts/test-shards.sh check $sh 2
@@ -387,5 +391,27 @@ gitr add -A; gitr commit -qm "drop markers, vendor one stays"
 expect pass "PH-17 merge-check ignores vendor/" "$mc" markers "$tmp/mc"
 expect error "PH-17 merge-check errors on a directory that is no repository" "$mc" all "$tmp"
 expect error "PH-17 merge-check errors on an unknown mode" "$mc" bogus "$tmp/mc"
+
+# start-ready (the render job's fixture start): readiness is the server's own line; a server that never listens fails fast with its log
+sr=scripts/start-ready.sh
+expect_out() { # expect_out <name> <text> <command...>: the command fails within 10 s and its stderr names <text>
+  local name=$1 want=$2 out
+  shift 2
+  if out=$(timeout 10 "$@" 2>&1 >/dev/null); then echo "FAIL $name: wanted a failure" >&2; failures=$((failures + 1)); return; fi
+  if [[ "$out" == *"$want"* ]]; then echo "ok   $name"; else echo "FAIL $name: no '$want' in: $out" >&2; failures=$((failures + 1)); fi
+}
+expect_out "start-ready: a server that exits at start fails fast with its exit status" "exited with status 3" \
+  "$sr" 50 "listening on" "$tmp/crash.log" sh -c 'echo "listen tcp 127.0.0.1:7421: bind: address already in use"; exit 3'
+expect_out "start-ready: a server that exits at start shows its log" "bind: address already in use" \
+  "$sr" 50 "listening on" "$tmp/crash.log" sh -c 'echo "listen tcp 127.0.0.1:7421: bind: address already in use"; exit 3'
+expect_out "start-ready: a server that never listens times out with its log" "still starting" \
+  "$sr" 1 "listening on" "$tmp/hang.log" sh -c 'echo still starting; exec tail -f /dev/null'
+if pid=$("$sr" 50 "listening on" "$tmp/up.log" sh -c 'echo "listening on http://127.0.0.1:1/ui/"; exec tail -f /dev/null') && kill -0 "$pid" 2>/dev/null; then
+  echo "ok   start-ready: a listening server is ready and keeps running"
+  kill "$pid"
+else
+  echo "FAIL start-ready: a listening server was not reported ready" >&2; failures=$((failures + 1))
+fi
+expect error "start-ready: errors on a missing command" "$sr" 50 "listening on" "$tmp/none.log"
 
 [ "$failures" -eq 0 ]

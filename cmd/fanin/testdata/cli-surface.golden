@@ -46,7 +46,9 @@ cmd_deploy_drain.go runDeployDrain: --for duration
 cmd_drain.go runDrain: --cancel bool
 cmd_hold.go runHoldAddCI: --fix string
 cmd_hold.go runHoldAddCI: --project string
+cmd_hold.go runHoldAddCI: --prs string
 cmd_hold.go runHoldAddCI: --reason string
+cmd_hold.go runHoldAddCI: --scope string
 cmd_hold.go runHoldAddRelease: --pr int
 cmd_hold.go runHoldAddRelease: --project string
 cmd_hold.go runHoldAddRelease: --reason string
@@ -74,6 +76,7 @@ cmd_stats.go runStatsBreakdown: --by string
 cmd_stats.go runStatsBreakdown: --metric string
 cmd_stats.go runStatsBreakdown: --project string
 cmd_stats.go runStatsBreakdown: --range string
+cmd_stats_learn.go runStatsLearn: --project string
 cmd_stats_report.go runStatsReport: --project string
 cmd_stats_report.go runStatsReport: --range string
 cmd_sweep.go runSweep: --now bool

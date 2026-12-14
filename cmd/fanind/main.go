@@ -253,11 +253,11 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	reports.RefuseCommits(commitKinds(live))
 	defer startResultWatch(ctx, cfg.Store, st, reports, log, d)()
 	defer startSelfDeploy(ctx, cfg, st, log, d)()
-	verifier, err := newVerifier(live, reports, log, d)
+	verifier, err := newVerifier(live, reports, st, log, d)
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
-	if err := errors.Join(useGuard(live, reports, verifier, parts.forges, log, d), usePermissions(live, reports, st, svc, log)); err != nil {
+	if err := errors.Join(useGuard(live, reports, verifier, st, parts.forges, log, d), usePermissions(live, reports, st, svc, log)); err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
 	asker, decider, reserver, err := workerServices(live, reports, svc, st, parts.forges, log)
@@ -277,7 +277,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		Projects: projectsOf(live), ConfigGeneration: live.Generation, Kinds: runKinds(live), ProjectInfo: projectInfo(live), Placement: placementOf(live), Fleet: fleet.New(fleet.Deps{Config: live, Runner: runnerOf(d), Clock: d.clock, Managed: managedAgents(st), Log: log}), Owner: svc, Intake: in, Milestones: ms,
 		VerifyInit: vinit, VerifyViews: vviews, Webhooks: hooks, Reports: reports, Reload: reloadCommand{svc: reloader},
 		Verify: verifier, Ask: asker, Decide: decider, Reserve: reserver, Decisions: svc, Stats: statsRebuilder{st: st},
-		StatsRead: st, CacheLoss: newCacheLossReader(st, live), AfterWindows: st, Lessons: st, StatsMarkers: st, StatsTargets: statsTargetsOf(live), Metrics: metrics.Gate(prometheusOn(live), metrics.Handler(st, log, metrics.WithLoop(loop, d.clock), metrics.WithFacts(st), metrics.WithSuppressed(st.SuppressedCounts), metrics.WithDBSize(sizeWatch.Last), metrics.WithStreams(streams), metrics.WithTimings(timings))), ForgeTokens: forgeTokens(cfg, d.getenv), StoreProblems: sizeWatch.Problems, LoopProblems: d.loops.Problems,
+		StatsRead: st, CacheLoss: newCacheLossReader(st, live), AfterWindows: st, Learn: st, Lessons: st, Formal: st, FormalCoverage: formalCoverage{cfg: live, runner: runnerOf(d)}, StatsMarkers: st, StatsTargets: statsTargetsOf(live), Metrics: metrics.Gate(prometheusOn(live), metrics.Handler(st, log, metrics.WithLoop(loop, d.clock), metrics.WithFacts(st), metrics.WithSuppressed(st.SuppressedCounts), metrics.WithDBSize(sizeWatch.Last), metrics.WithStreams(streams), metrics.WithTimings(timings))), ForgeTokens: forgeTokens(cfg, d.getenv), StoreProblems: sizeWatch.Problems, LoopProblems: d.loops.Problems,
 		MaxStreams: cfg.API.MaxStreams, StreamWriteTimeout: cfg.API.StreamWriteTimeout.Std(), Streams: streams,
 		Screens: parts.screens, MaxLiveViewers: cfg.API.LiveViewers,
 		PRLinks: prLinks(live), ForgeLinks: forgeLinks(live, parts.forges.repo), TrustedProxy: proxy, OIDC: oidc, Queue: queuesOf(parts.sched), Drain: d.drain, Reap: d.reap, ForgeLimits: parts.forges.rateLimits, ModelLimits: d.modelLimits,
@@ -316,9 +316,9 @@ func drainDaemon(live *config.Live, loopDone <-chan struct{}, log *slog.Logger, 
 }
 
 // newVerifier runs the verify steps of fanin_verify through d's runner, one heavy step per host (AW-17, AW-19).
-func newVerifier(cfg config.Source, reports *report.Service, log *slog.Logger, d deps) (*verify.Service, error) {
+func newVerifier(cfg config.Source, reports *report.Service, st *store.Store, log *slog.Logger, d deps) (*verify.Service, error) {
 	return verify.New(verify.Deps{Config: cfg, Runs: reports, Runner: runnerOf(d), Clock: d.clock,
-		Leases: verify.NewLeases(), Tree: sched.WorktreeOf, Log: log, Book: d.book})
+		Leases: verify.NewLeases(), Tree: sched.WorktreeOf(st), Log: log, Book: d.book})
 }
 
 // fanin names the projects with loop: fanin.

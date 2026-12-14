@@ -44,6 +44,24 @@ type StateSince struct {
 	Since          time.Time
 }
 
+// ciCountsSQL is every stored CI run, single and folded: project, conclusion code, runs n and flakes.
+const ciCountsSQL = `SELECT h.project, r.conclusion, 1 AS n, r.flake != 0 AS flakes FROM ci_runs r
+	JOIN ci_heads h ON h.id = r.head_id
+	UNION ALL SELECT project, conclusion, runs, flakes FROM ci_daily`
+
+// ciConclusionLabel names the conclusion code; an unknown code is NULL and fails the scan.
+var ciConclusionLabel = func() string {
+	q := "CASE conclusion"
+	for _, c := range model.CIConclusions() {
+		code, err := model.CIConclusionCode(c)
+		if err != nil {
+			panic(err)
+		}
+		q += fmt.Sprintf(" WHEN %d THEN '%s'", code, c)
+	}
+	return q + " END"
+}()
+
 // MetricsData reads the derived rows of the metrics endpoint.
 func (s *Store) MetricsData(ctx context.Context) (MetricsData, error) {
 	var d MetricsData
@@ -64,8 +82,10 @@ func (s *Store) MetricsData(ctx context.Context) (MetricsData, error) {
 	}{
 		{&d.Reviews, "reviews per verdict", `SELECT project, COALESCE(CASE WHEN json_valid(attrs) THEN json_extract(attrs, '$.verdict') END, ''), COUNT(*)
 			FROM events WHERE type = '` + string(model.EventReviewResult) + `' GROUP BY 1, 2 ORDER BY 1, 2`},
-		{&d.CIRuns, "CI runs per conclusion", `SELECT project, conclusion, COUNT(*) FROM ci_runs GROUP BY 1, 2 ORDER BY 1, 2`},
-		{&d.CIFlakes, "CI flakes", `SELECT project, '', COUNT(*) FROM ci_runs WHERE flake != 0 GROUP BY 1 ORDER BY 1`},
+		{&d.CIRuns, "CI runs per conclusion", `SELECT project, ` + ciConclusionLabel + `, SUM(n) FROM (` + ciCountsSQL +
+			`) GROUP BY 1, 2 ORDER BY 1, 2`},
+		{&d.CIFlakes, "CI flakes", `SELECT project, '', SUM(flakes) FROM (` + ciCountsSQL +
+			`) GROUP BY 1 HAVING SUM(flakes) > 0 ORDER BY 1`},
 		{&d.CIReverts, "CI reverts", `SELECT project, '', COUNT(*) FROM ci_reverts GROUP BY 1 ORDER BY 1`},
 	} {
 		if *q.dst, err = s.counts(ctx, q.what, q.query); err != nil {

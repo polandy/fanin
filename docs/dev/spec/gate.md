@@ -137,7 +137,7 @@ turn starts on a `done_pr` report or on a new PR head without one (see [sched](s
 A head equal to `gated_head` starts no turn, so a webhook and a reconcile pass that see the same head give one
 `gate_started`. A head that cannot be read starts nothing and records no verdict.
 
-## Task scope (SCENARIOS SC-1 to SC-16)
+## Task scope (SCENARIOS SC-1 to SC-27)
 
 `internal/scope` owns a task's `allowed_paths`. `scope.Validate` takes at most `scope.MaxPaths` (20) entries, each
 repo-relative: none empty, absolute, with a drive prefix, a backslash, a `..` segment, a control character or a
@@ -169,9 +169,21 @@ qualifier renames and every changed import points into the scope (the package mo
 directories). `fanin/scope` then reads the PR's patches and succeeds with `import follow-up: <files>` in its
 description; the push guard reads `git diff -U0` of the outside paths. Any other changed line keeps the file red.
 
+`scope.Resolve` (SC-21..SC-23) takes files outside the scope as in scope when the task's own scope implies them, so a
+worker never asks to widen for them: the test file of an allowed file (same directory and stem, Go `_test.go`, JS
+`.test.js`), the scenario file of each scenario ID the task text cites with the spec page it links first, and the
+fixtures of an enum (`scope.Registries`, the one enum → fixtures table) whose declaring file the diff adds a constant
+to. It never implies a `quality.guard_paths` file, a workflow directory, `scope.CIGuardPaths` or
+`scope.ProtectedPaths` (`.github/`, `.gitea/`, `.forgejo/`, `.claude/`, `Makefile`, `secrets/`). `fanin/scope`
+(`scope.PostFor`), `fanin_verify` and the push guard call it after the import follow-ups; the description lists
+`implied by the task: <files>`, and the scheduler records the files as one decision by fanind on the run (SC-24). The
+scenario pages are read from the project's checkout; a page that cannot be read is an error.
+
 `scope.Merge` is the one merge of every widening: over `scope.MaxPaths` entries it runs `scope.Compact` (SC-10):
 exact files of one directory sharing a basename prefix (up to the first `_` or `.`) and extension become
-`dir/prefix*.ext`, then those sharing an extension become `dir/*.ext`, each glob at the place of its first file.
+`dir/prefix*.ext`, then those sharing an extension become `dir/*.ext`, each glob at the place of its first file;
+still over the cap, the entries under the deepest directory holding two or more become `dir/**`, repeated until the
+list fits (never a brace glob).
 A glob that could reach a `quality.guard_paths` file, a workflow directory (`scope.WorkflowDirs`) or
 `scope.CIGuardPaths` is not made; globs and directories already in the list stay. A list still over the cap is
 `scope.ErrInvalid`. `sched.widenOrAsk` checks `scope.Merge` before offering `Widen allowed_paths`: when it would
@@ -209,16 +221,23 @@ a worker's own question stays open for the owner. `Widen allowed_paths` widens a
 goes on without a second question. `Leave as is` changes nothing: a `done_pr` run is gated with `fanin/scope` red
 and nudged, a `blocked` run goes to the stuck question.
 
-A refusal for another open task's scope (`scope.RefusedOtherTask`) first tries `sched.replaceOwned` (SC-14). It acts
+A refusal for another open task's scope (`scope.RefusedOtherTask`) first narrows the files (SC-27):
+`sched.startReplace` reads the run's changed files off the loop through the optional `sched.Salvager` of
+`Deps.Branches` (`GitBranchWork.Changed`: the diff of `origin/<base>...HEAD`, the uncommitted and the untracked files)
+and posts back `replaceChanged`, which keeps of the requested files and globs only the changed files outside the
+task's `allowed_paths`. No such file, an unreadable list or no `Salvager` takes no replacement and goes on as below
+(the worker's scope question stays open; a refused push raises the scope question); a run that ended or a question
+answered meanwhile takes nothing. Then `sched.replaceOwned` (SC-14) runs on the narrowed files. It acts
 only when every file lies in the `allowed_paths` of other open tasks of the project, none is a guarded path
 (`quality.guard_paths`, `scope.WorkflowDirs`, the `Edit(...)` globs of the worker deny list `sched.deniedClaude`) and
 the task is a `pr` task with no PR, no pushed branch (no `branch`/`pr` on the task, no run result `pushed`,
 `done_pr` or with a PR), no `high` priority and none of the labels `release`, `secrets`, `deletion`, `deploy`.
 Then one transaction queues the replacement through `intake.Queue` (the task's prompt plus a line naming the owning
-tasks, `after` them, `allowed_paths` the task's list merged with the files, model, worker, priority, labels and
-milestone carried over), records a decision by `fanind`, answers the open scope question by `fanin` and cancels
+tasks, the task's own `after` and never the owning tasks (SC-26), `allowed_paths` the task's list merged with the
+narrowed files, model, worker, priority, labels and milestone carried over), records a decision by `fanind`, answers the open scope question by `fanin` and cancels
 the task with `owner.CancelReplacedTx` and reason `scope owned by <tasks>`, so `superseded_by` and the dependents
-move to the replacement as in OA-49 and the reaper ends the worker. A rule that fails, an intake refusal or a bad
+move to the replacement as in OA-49, the fix lane, fix-for links and priority are inherited (OA-63), and the cancel
+pushes the run's work for the replacement to continue (SP-36). A rule that fails, an intake refusal or a bad
 replacement (a wait cycle) rolls the transaction back and the scope question stays with the owner as above
 (SC-15); a store error rolls back the replacement, the cancel and the answer together and is an error (SC-16).
 
@@ -228,7 +247,7 @@ Every RED carries its cause (`gate.Cause`): `closed` (not open, or another base)
 checks; on Gitea any other RED), `no_verify` and `verify` (the verify stage after CI, VF-10), `no_review` (a GitHub head without any review, every other check green), `review`
 (none with a verdict, or a failed one), `timeout` (a wait or poll limit) or `unposted` (a GitHub wait limit
 reached while a required check was never posted, GH-20) or `never_started` and `behind` (a required check absent
-after `required_wait` with nothing running, on a current head or one behind the base, GH-59) or `series` (MG-30) or `reserve` (a new numbered file whose number the PR's task did not reserve, CH-53) or `forge_outage` (runs of the head ended in `startup_failure`, GH-56). A conflict wins over failed checks. The scheduler picks the nudge by it.
+after `required_wait` with nothing running, on a current head or one behind the base, GH-59) or `series` (MG-30) or `reserve` (a new numbered file whose number the PR's task did not reserve, CH-53) or `learned` (a learn task's PR whose body lacks its `## Learned` section or `Learned-Cause` trailer, [learn](learn.md), LR-8) or `forge_outage` (runs of the head ended in `startup_failure`, GH-56). A conflict wins over failed checks. The scheduler picks the nudge by it.
 `Result.Also` lists the causes the reasons name besides `Cause`, in the order `conflict`, `ci`, `review`
 (GH-17); `Cause` is the first of them. A RED with one cause has none. A `ci` RED with no other cause whose failed
 checks are all named by the project's active ci hold parks the task on that hold instead of a nudge (GH-49).

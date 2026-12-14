@@ -88,7 +88,9 @@
         "max_active_prs": {"description": "a project has at most this many active PRs (running, gating or queued for their own resume); a further ordinary task waits, a fix-lane task does not (CH-8)", "type": "integer", "minimum": 1, "default": 1},
         "max_parked_prs": {"description": "a project has at most this many parked PRs (paused, needs_owner, failed or merge-held); at the ceiling no ordinary task starts and the owner is asked (CH-8)", "type": "integer", "minimum": 0, "default": 2},
         "fix_lint_lines": {"description": "a fix nudge for a red lint check carries at most this many findings (one per rule and message); the rest is a count (GH-71)", "type": "integer", "minimum": 1, "default": 60},
+        "shared_red_min_prs": {"description": "this many open PRs red on the same red cause (checks, kind and failing tests) while the base is green open one branches-scoped ci hold and one fix task; the PRs park on it; 0 turns it off (FX-3)", "type": "integer", "minimum": 0, "default": 2},
         "fix_lane_slots": {"description": "a project runs at most this many fix-lane tasks at once, past max_parallel; a parked one frees its slot and an expedite beyond it waits in lane order (CH-19)", "type": "integer", "minimum": 1, "default": 2},
+        "return_slots": {"description": "slots past max_parallel that only a gate return (a fix, review, conflict or regate nudge of a gating task) may use; new work never takes them; size it from return_slot_wait_p50/p85 (CH-54)", "type": "integer", "minimum": 0, "default": 0},
         "loop_stall_after": {"description": "a project with ready tasks, no worker and no event for this long logs why each task was skipped and opens one owner question (WD-13)", "$ref": "#/$defs/duration", "default": "30m"},
         "scope_auto_widen": {"description": "fanind adds exact files outside a task's allowed_paths on its own, logs a decision and asks the owner only for a glob, a guard path, a workflow file, a file another open task holds or past 10 such files per task (SC-4, SC-5)", "type": "boolean", "default": true},
         "auto_answer": {"description": "fanind answers a routine stuck question (resume, retry gate) with its own recommendation once auto_answer_grace has passed; never a cancel, release, mark done, high-priority or high-impact task (OA-23, OA-25)", "type": "boolean", "default": true},
@@ -117,6 +119,26 @@
               "type": "object",
               "propertyNames": {"enum": ["lint", "test", "coverage", "scope", "commit-order", "screenshots", "e2e", "conflict", "review", "verify"]},
               "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[^\\n\\r]+$"}
+            }
+          }
+        },
+        "learn": {
+          "description": "a red cause that recurs inside lessons.window queues one learn task that lands a durable prevention (LR-1)",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {"description": "false turns learning off; unset means on exactly when allowed_paths is set; true without allowed_paths parks the learn task and asks the owner (LR-6)", "type": "boolean"},
+            "threshold": {"description": "red verdicts of one cause inside lessons.window that queue a learn task", "type": "integer", "minimum": 2, "maximum": 100, "default": 5},
+            "evidence": {"description": "the newest red verdict texts the learn task carries", "type": "integer", "minimum": 1, "maximum": 10, "default": 5},
+            "min_tasks": {"description": "tasks that must run in the project after a learn merge before its fix is judged; fewer is inconclusive (LR-11)", "type": "integer", "minimum": 1, "maximum": 1000, "default": 5},
+            "min_drop": {"description": "fall in percent of the cause's reds per task that makes a learn fix effective (LR-11)", "type": "integer", "minimum": 1, "maximum": 100, "default": 50},
+            "curate_after": {"description": "learn merges since the last curate task that queue the next curate task (LR-15)", "type": "integer", "minimum": 1, "maximum": 100, "default": 5},
+            "instruction_budget": {"description": "characters of the Markdown files under allowed_paths (instructions and skills) above which a curate task is queued; unset means no budget (LR-16)", "type": "integer", "minimum": 1},
+            "allowed_paths": {
+              "description": "the learn task's allowed_paths; an entry that reaches a workflow, a CI guard path, quality.guard_paths or secrets/ is refused (LR-7)",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {"type": "string", "minLength": 1}
             }
           }
         },
@@ -168,7 +190,20 @@
             "fix_rounds_per_run": {"type": "integer", "minimum": 0, "default": 2},
             "rollover_pct": {"type": "integer", "minimum": 1, "maximum": 100, "default": 75},
             "max_tokens_per_run": {"type": "integer", "minimum": 1, "default": 3000000},
-            "max_runs_per_task": {"type": "integer", "minimum": 1, "default": 3}
+            "max_runs_per_task": {"type": "integer", "minimum": 1, "default": 3},
+            "state": {
+              "description": "longest time a task may sit in one phase of its state without progress before fanind records budget_exceeded and asks the owner once (WD-28)",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "reported": {"description": "a reported result that does not reach the gate", "$ref": "#/$defs/duration", "default": "2m"},
+                "gate_read": {"description": "a gating task without a gate verdict or a CI wait", "$ref": "#/$defs/duration", "default": "2m"},
+                "review_start": {"description": "a head whose only missing check is the review, with no review run", "$ref": "#/$defs/duration", "default": "10m"},
+                "ci_pending": {"description": "pending CI checks without a new gate verdict", "$ref": "#/$defs/duration", "default": "2h"},
+                "queued_blocked": {"description": "a queued task waiting on its after tasks, the active PR limit or the parked ceiling", "$ref": "#/$defs/duration", "default": "24h"},
+                "owner_reminder": {"description": "a needs_owner or paused task that is not retryable: a reminder note, no question", "$ref": "#/$defs/duration", "default": "24h"}
+              }
+            }
           }
         },
         "gate": {

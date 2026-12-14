@@ -118,7 +118,7 @@ const (
 
 // AllGateReasons lists every GateReason.
 var AllGateReasons = []GateReason{ReasonCIRed, ReasonReviewNotReady, ReasonBehind, ReasonConflict,
-	ReasonChecksPending, ReasonClosed, ReasonGuardedPath, ReasonVerifyFailed}
+	ReasonChecksPending, ReasonClosed, ReasonGuardedPath, ReasonVerifyFailed, ReasonLearned}
 
 // ReviewFailed is the verdict of a review_result whose review run failed or timed out.
 const ReviewFailed ReviewVerdict = "failed"
@@ -228,7 +228,7 @@ const (
 
 // Class is the class of a question of kind k: the stalled and parked kinds only ask for an acknowledgement.
 func (k QuestionKind) Class() QuestionClass {
-	if k == QuestionStalled || k == QuestionParked {
+	if k == QuestionStalled || k == QuestionParked || k == QuestionLearn || k == QuestionBudget {
 		return QuestionArtefact
 	}
 	return QuestionReal
@@ -306,18 +306,18 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventGateVerdict: {AttrVerdict: verdictSpec, AttrReason: valueSet(AllGateReasons),
 		AttrReady: {values: []string{AttrTrue}}, AttrPR: {integer: true}, AttrSummary: {}, AttrGate: {}, AttrRepo: {},
 		AttrHead: {}, AttrRed: {}, AttrCause: {}, AttrRepeat: {values: []string{AttrTrue}}, AttrReviewer: {}, AttrRedCause: valueSet(AllRedCauses)},
-	EventClashDetected:   {AttrNote: {}},
-	EventHoldSet:         holdSpec,
-	EventHoldLifted:      holdSpec,
-	EventProgress:        {AttrVerifyStep: {}, AttrVerifyOutcome: {}},
-	EventReviewResult:    {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}},
-	EventTriaged:         {AttrTriageClass: valueSet(AllTriageClasses), AttrHead: {}},
-	EventFixOrigin:       {AttrPR: {integer: true}, AttrHead: {}},
+	EventClashDetected: {AttrNote: {}},
+	EventHoldSet:       holdSpec, EventHoldLifted: holdSpec,
+	EventProgress:     {AttrVerifyStep: {}, AttrVerifyOutcome: {}},
+	EventReviewResult: {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}},
+	EventTriaged:      {AttrTriageClass: valueSet(AllTriageClasses), AttrHead: {}},
+	EventFixOrigin:    {AttrPR: {integer: true}, AttrHead: {}}, EventSharedRedOpened: {AttrHoldID: {}, AttrCause: {}},
+	EventSharedRedLifted: {AttrHoldID: {}, AttrReason: {}}, EventSharedRedUnreadable: {AttrPR: {integer: true}, AttrHead: {}},
 	EventLateResult:      {AttrPR: {integer: true}},
 	EventFixQueued:       {AttrSource: valueSet(AllFixSources)},
 	EventFixBlocked:      {AttrReason: valueSet(AllFixBlockReasons)},
 	EventTokenOverBudget: {AttrBudgetLevel: {values: AllBudgetLevels}, AttrBudgetMedian: {integer: true}, AttrBudgetTokens: {integer: true}},
-	EventMerged:          {AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}},
+	EventMerged:          {AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}}, EventBudgetExceeded: {AttrBudgetPhase: valueSet(AllBudgetPhases), AttrBudgetSeconds: {integer: true}, AttrBudgetSince: {}},
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds), AttrEffort: {}},
 	EventRunState: {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates),
 		AttrRunFrom: valueSet(AllRunStates)},

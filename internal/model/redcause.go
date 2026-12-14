@@ -43,6 +43,13 @@ func (c RedCause) Lesson() bool {
 	return c != RedInfra && c != RedOther && slices.Contains(AllRedCauses, c)
 }
 
+// Intervention reports whether c is the kind key of an owner workaround, the cause of a learn task that no red
+// verdict feeds (SCENARIOS LR-10).
+func (c RedCause) Intervention() bool { return slices.Contains(AllInterventionKinds, string(c)) }
+
+// LearnCause reports whether a learn task may be queued for c: a lesson cause or an owner workaround kind.
+func (c RedCause) LearnCause() bool { return c.Lesson() || c.Intervention() }
+
 // checkRules map a fragment of a failed check name or its failing step to a cause, in priority order.
 var checkRules = []struct {
 	cause RedCause
@@ -77,7 +84,7 @@ func ClassifyRed(reason GateReason, checks []string, text string) RedCause {
 		return RedVerify
 	case ReasonChecksPending:
 		return RedInfra
-	case ReasonClosed, ReasonGuardedPath:
+	case ReasonClosed, ReasonGuardedPath, ReasonLearned:
 		return RedOther
 	case "":
 		if len(checks) == 0 {

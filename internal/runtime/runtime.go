@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"strings"
 	"time"
 )
@@ -70,6 +72,18 @@ func (c Cmd) Validate() error {
 	return nil
 }
 
+// CheckDir refuses a Cmd whose Dir does not exist, naming the directory: without it the failed chdir surfaces as
+// a missing program.
+func (c Cmd) CheckDir() error {
+	if c.Dir == "" {
+		return nil
+	}
+	if _, err := os.Stat(c.Dir); errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%w: working directory %s does not exist; the worktree was moved or removed", ErrDirMissing, c.Dir)
+	}
+	return nil
+}
+
 // Result is the captured output of a process that exited 0.
 type Result struct {
 	Stdout []byte
@@ -98,13 +112,13 @@ type ExitError struct {
 
 // Error names the command, the exit code and the stderr tail.
 func (e *ExitError) Error() string {
-	return fmt.Sprintf("runtime: %s exited with code %d: %s", strings.Join(e.Argv, " "), e.Code, e.StderrTail)
+	return fmt.Sprintf("runtime: %s exited with code %d: %s", argvShown(e.Argv), e.Code, e.StderrTail)
 }
 
 // Tail returns the trailing StderrTailLimit bytes of stderr without the final newline.
 func Tail(stderr []byte) string {
 	if len(stderr) > StderrTailLimit {
-		stderr = stderr[len(stderr)-StderrTailLimit:]
+		return strings.TrimRight(CutTail(string(stderr), StderrTailLimit), "\n")
 	}
 	return strings.TrimRight(string(stderr), "\n")
 }
@@ -123,3 +137,14 @@ func (e *TimeoutError) Error() string {
 
 // Is matches ErrTimeout.
 func (e *TimeoutError) Is(target error) bool { return target == ErrTimeout }
+
+// ArgvShownMax caps the argv an ExitError names, so a long prompt argument never pushes the stderr cause out of view.
+const ArgvShownMax = 160
+
+func argvShown(argv []string) string {
+	s := strings.Join(argv, " ")
+	if len(s) > ArgvShownMax {
+		return CutHead(s, ArgvShownMax) + "…"
+	}
+	return s
+}

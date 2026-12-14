@@ -324,3 +324,37 @@ type LessonEntry struct {
 	Hits     int       `json:"hits"`
 	LastHit  time.Time `json:"last_hit"`
 }
+
+// StatsLearnTask is one learn task: the red cause that queued it, the count before and the reds of the cause after its
+// merge (SCENARIOS LR-9).
+type StatsLearnTask struct {
+	Task    string `json:"task"`
+	Project string `json:"project"`
+	Cause   string `json:"cause"`
+	State   string `json:"state"`
+	// PR is the task's pull request; 0 before it has one.
+	PR int `json:"pr"`
+	// Before is the count of red verdicts of Cause that queued the task; Threshold is the learn.threshold then.
+	Before    int `json:"before"`
+	Threshold int `json:"threshold"`
+	// WindowSeconds is the window the counts span.
+	WindowSeconds int64 `json:"window_seconds"`
+	// After counts the reds of Cause from the merge on, at most one window; null before the merge.
+	After *int `json:"after"`
+	// Dropped counts the evidence excerpts left out because they still looked like a secret.
+	Dropped     int        `json:"dropped"`
+	CreatedAt   time.Time  `json:"created_at"`
+	MergeCommit string     `json:"merge_commit,omitempty"`
+	MergedAt    *time.Time `json:"merged_at,omitempty"`
+	// Kind is fix, follow_up or revert; Parent is the learn task a follow-up or revert answers.
+	Kind   string `json:"kind"`
+	Parent string `json:"parent,omitempty"`
+	// Verdict is effective, ineffective or inconclusive once the merged fix was evaluated; empty before (LR-11).
+	Verdict string `json:"verdict,omitempty"`
+}
+
+// StatsLearn is the answer of GET /api/v1/stats/learn: the learn tasks, newest first.
+type StatsLearn struct {
+	Project string           `json:"project,omitempty"`
+	Tasks   []StatsLearnTask `json:"tasks"`
+}

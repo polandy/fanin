@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"testing/fstest"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -262,4 +263,33 @@ func run(ctx context.Context, r runtime.Runner, rec Record, args ...string) (run
 
 func splitLines(s string) []string {
 	return slices.DeleteFunc(strings.Split(s, "\n"), func(l string) bool { return l == "" })
+}
+
+// LoadRef reads the coverage files of ref (a commit or branch) in the checkout dir through git, so a skill on the
+// base branch is read without a working tree. A git failure is ErrGit, never an empty answer.
+func LoadRef(ctx context.Context, r runtime.Runner, dir, ref string) ([]Record, error) {
+	rec := Record{Repo: dir}
+	res, err := run(ctx, r, rec, "ls-tree", "-r", "--name-only", ref, "--", ".claude/skills")
+	if err != nil {
+		return nil, err
+	}
+	fsys := fstest.MapFS{}
+	for _, f := range splitLines(string(res.Stdout)) {
+		if ok, _ := path.Match(coverageGlob, f); !ok {
+			continue
+		}
+		blob, err := run(ctx, r, rec, "show", ref+":"+f)
+		if err != nil {
+			return nil, err
+		}
+		fsys[f] = &fstest.MapFile{Data: blob.Stdout}
+	}
+	recs, err := Load(fsys)
+	if err != nil {
+		return nil, err
+	}
+	for i := range recs {
+		recs[i].Repo = dir
+	}
+	return recs, nil
 }

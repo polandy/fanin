@@ -94,8 +94,14 @@ type Config struct {
 	CacheLoss CacheLossReader
 	// Lessons reads and trims the lessons memory; without it the lessons routes answer 500.
 	Lessons LessonsMemory
+	// Formal reads the stored formal results; without it the formal routes answer 500.
+	Formal FormalStore
+	// FormalCoverage reads a project's formal properties; without it the project formal route answers 500.
+	FormalCoverage FormalCoverage
 	// AfterWindows reads the after-edges and events of GET /api/v1/stats/after-windows; without it the route answers 500.
 	AfterWindows AfterWindowReader
+	// Learn reads the learn tasks of GET /api/v1/stats/learn; without it the route answers 500.
+	Learn LearnReader
 	// StatsMarkers keeps the change markers of the stats compare; without it the marker routes and the compare answer 500.
 	StatsMarkers StatsMarkers
 	// StatsTargets answers the live stats targets; nil means model.DefaultTargets.
@@ -178,6 +184,7 @@ type Owner interface {
 	LiftHold(ctx context.Context, id string) error
 	SetCIHoldFix(ctx context.Context, id string, fix model.TaskID) error
 	AddCIHold(ctx context.Context, project string, fix model.TaskID, reason string) (string, error)
+	AddCIHoldScoped(ctx context.Context, project string, fix model.TaskID, reason, scope string, prs []int) (string, error)
 	AddReleaseHold(ctx context.Context, project string, pr int, reason string) (string, error)
 	Pause(ctx context.Context, project string) (bool, error)
 	PauseFor(ctx context.Context, project string, span time.Duration) (bool, error)

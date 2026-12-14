@@ -31,12 +31,21 @@ settings:
   max_active_prs: 1 # default
   max_parked_prs: 2 # default
   fix_lane_slots: 2 # default
+  return_slots: 0 # default
   fix_lint_lines: 60 # default
+  shared_red_min_prs: 2 # default
   budgets:
     fix_rounds_per_run: 2 # projects/alpha.yaml:9
     rollover_pct: 75 # default
     max_tokens_per_run: 3000000 # default
     max_runs_per_task: 3 # fanin.yaml:12
+    state:
+      reported: 2m0s # default
+      gate_read: 2m0s # default
+      review_start: 10m0s # default
+      ci_pending: 2h0m0s # default
+      queued_blocked: 24h0m0s # default
+      owner_reminder: 24h0m0s # default
   merge:
     lock_wait: 1h0m0s # default
     lock_lease: 10m0s # default
@@ -93,6 +102,12 @@ settings:
     window: 168h0m0s # default
     max: 5 # default
     memory_chars: 1500 # default
+  learn:
+    threshold: 5 # default
+    evidence: 5 # default
+    min_tasks: 5 # default
+    min_drop: 50 # default
+    curate_after: 5 # default
   permissions:
     allow: # default
       - Read

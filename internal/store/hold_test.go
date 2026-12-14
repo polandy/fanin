@@ -453,3 +453,105 @@ func TestLastTaskEvent(t *testing.T) {
 		}
 	})
 }
+
+func TestHoldScope(t *testing.T) {
+	ctx := context.Background()
+	t.Run("FX-2_a_hold_without_a_scope_is_a_base_hold", func(t *testing.T) {
+		s, _ := newStore(t)
+		setHold(t, s, model.Hold{Project: project, Kind: model.HoldCI, FixTask: fixTask})
+		holds, err := s.Holds(ctx, project)
+		if err != nil || len(holds) != 1 || holds[0].Scope != model.HoldScopeBase || len(holds[0].PRs) != 0 {
+			t.Errorf("holds = %+v %v, want one base hold without PRs", holds, err)
+		}
+	})
+	t.Run("FX-2_a_branches_hold_keeps_its_scope_and_PR_list", func(t *testing.T) {
+		s, _ := newStore(t)
+		setHold(t, s, model.Hold{Project: project, Kind: model.HoldCI, FixTask: fixTask,
+			Scope: model.HoldScopeBranches, PRs: []int{12, 15}})
+		holds, err := s.Holds(ctx, project)
+		if err != nil || len(holds) != 1 {
+			t.Fatalf("holds = %+v %v, want one hold", holds, err)
+		}
+		if diff := cmp.Diff([]int{12, 15}, holds[0].PRs); diff != "" || holds[0].Scope != model.HoldScopeBranches {
+			t.Errorf("hold = %+v (PRs -want +got):\n%s", holds[0], diff)
+		}
+	})
+	t.Run("FX-2_an_unknown_scope_is_invalid", func(t *testing.T) {
+		s, _ := newStore(t)
+		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
+			_, err := tx.SetHold(ctx, model.Hold{Project: project, Kind: model.HoldCI, FixTask: fixTask, Scope: "everything"})
+			return err
+		})
+		if !errors.Is(err, ErrInvalid) {
+			t.Errorf("SetHold(scope everything) = %v, want ErrInvalid", err)
+		}
+	})
+	t.Run("FX-2_a_PR_number_below_1_is_invalid", func(t *testing.T) {
+		s, _ := newStore(t)
+		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
+			_, err := tx.SetHold(ctx, model.Hold{Project: project, Kind: model.HoldCI, FixTask: fixTask,
+				Scope: model.HoldScopeBranches, PRs: []int{0}})
+			return err
+		})
+		if !errors.Is(err, ErrInvalid) {
+			t.Errorf("SetHold(PR 0) = %v, want ErrInvalid", err)
+		}
+	})
+}
+
+func TestSharedRedHold(t *testing.T) {
+	ctx := context.Background()
+	shared := model.Hold{Project: project, Kind: model.HoldCI, FixTask: fixTask, Scope: model.HoldScopeBranches,
+		PRs: []int{12}, Reason: model.SharedRedPrefix + "build"}
+	t.Run("FX-3_the_PR_list_of_a_shared_red_hold_grows", func(t *testing.T) {
+		s, _ := newStore(t)
+		id := setHold(t, s, shared)
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.SetHoldPRs(ctx, id, []int{12, 15}) })
+		holds, err := s.Holds(ctx, project)
+		if err != nil || len(holds) != 1 {
+			t.Fatalf("holds = %+v %v, want one", holds, err)
+		}
+		if diff := cmp.Diff([]int{12, 15}, holds[0].PRs); diff != "" {
+			t.Errorf("PRs (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("FX-3_a_PR_number_below_1_or_a_lifted_hold_is_refused", func(t *testing.T) {
+		s, _ := newStore(t)
+		id := setHold(t, s, shared)
+		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error { return tx.SetHoldPRs(ctx, id, []int{0}) })
+		if !errors.Is(err, ErrInvalid) {
+			t.Errorf("SetHoldPRs(0) = %v, want ErrInvalid", err)
+		}
+		liftHold(t, s, id)
+		err = s.Transition(ctx, func(ctx context.Context, tx *Tx) error { return tx.SetHoldPRs(ctx, id, []int{3}) })
+		if !errors.Is(err, ErrNotFound) {
+			t.Errorf("SetHoldPRs on a lifted hold = %v, want ErrNotFound", err)
+		}
+	})
+	t.Run("FX-3_the_lift_of_a_shared_red_hold_appends_shared_red_lifted", func(t *testing.T) {
+		s, _ := newStore(t)
+		id := setHold(t, s, shared)
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.LiftHoldBecause(ctx, id, "fix PR merged #9") })
+		evs, err := s.Events(ctx, fixTask)
+		if err != nil {
+			t.Fatal(err)
+		}
+		last := evs[len(evs)-1]
+		if last.Type != model.EventSharedRedLifted || last.Attrs[model.AttrHoldID] != id ||
+			last.Attrs[model.AttrReason] != "fix PR merged #9" {
+			t.Errorf("last event = %+v, want shared_red_lifted of %s", last, id)
+		}
+	})
+	t.Run("FX-3_the_lift_of_another_ci_hold_appends_no_shared_red_lifted", func(t *testing.T) {
+		s, _ := newStore(t)
+		id := setHold(t, s, model.Hold{Project: project, Kind: model.HoldCI, FixTask: fixTask, Reason: "main is red"})
+		liftHold(t, s, id)
+		evs, err := s.Events(ctx, fixTask)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if last := evs[len(evs)-1]; last.Type != model.EventHoldLifted {
+			t.Errorf("last event = %s, want hold_lifted", last.Type)
+		}
+	})
+}

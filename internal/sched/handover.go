@@ -258,7 +258,7 @@ func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Tas
 	s.spawning[run.ID] = cancel
 	s.goCounted(ctx, log, func(ctx context.Context) {
 		defer cancel()
-		err := s.prepareTree(sctx, p, spec)
+		err := s.prepareTree(sctx, p, &spec)
 		if err == nil {
 			s.removeLegacySkills(sctx, log, spec)
 			spec.SkillDir, err = s.provisionSkills(sctx, task, spec)
@@ -313,8 +313,9 @@ func (s *Scheduler) removeLegacySkills(ctx context.Context, log *slog.Logger, sp
 	}
 }
 
-// prepareTree creates or reuses the worktree of a spec with a branch (SCENARIOS SP-12).
-func (s *Scheduler) prepareTree(ctx context.Context, p config.Project, spec runtime.RunSpec) error {
+// prepareTree creates or reuses the worktree of a spec with a branch (SCENARIOS SP-12); a branch checked out in
+// a clean worktree no task owns moves the spec there (SP-35).
+func (s *Scheduler) prepareTree(ctx context.Context, p config.Project, spec *runtime.RunSpec) error {
 	if spec.Branch == "" {
 		return nil
 	}
@@ -327,8 +328,10 @@ func (s *Scheduler) prepareTree(ctx context.Context, p config.Project, spec runt
 	var held *worktree.HeldError
 	if errors.As(err, &held) {
 		var released bool
-		if released, err = s.releaseHeld(ctx, p, spec, held, err); released {
+		if released, err = s.releaseHeld(ctx, p, *spec, held, err); released {
 			err = s.d.Worktrees.Prepare(ctx, p, tree)
+		} else if errors.Is(err, errUnowned) {
+			err = s.adoptHeld(ctx, p, spec, held)
 		}
 	}
 	if err != nil {
@@ -347,7 +350,7 @@ func (s *Scheduler) releaseHeld(ctx context.Context, p config.Project, spec runt
 	}
 	switch {
 	case holder.ID == "":
-		return false, heldErr
+		return false, fmt.Errorf("%w: %w", errUnowned, heldErr)
 	case holder.State != model.TaskDone && holder.State != model.TaskCanceled && holder.State != model.TaskFailed:
 		return false, fmt.Errorf("%w; task %s (%s) still owns that worktree: finish, cancel or fail it first", heldErr,
 			holder.ID, holder.State)

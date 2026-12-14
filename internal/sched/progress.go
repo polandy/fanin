@@ -131,6 +131,7 @@ func (s *Scheduler) reconcileAll(ctx context.Context) error {
 	s.pollHeads(ctx, pr)
 	s.d.Stats.SetNoDriver(s.driverless)
 	s.reap(ctx)
+	s.evaluateLearn(ctx)
 	s.sampleRows(ctx)
 	s.reconcileAt = now.Add(ReconcileEvery)
 	return nil
@@ -179,7 +180,7 @@ func (s *Scheduler) readProgress(ctx context.Context) (progress, error) {
 		return pr, fmt.Errorf("sched: reconcile: read the armed timers: %w", err)
 	}
 	for _, t := range armed {
-		if t.Kind != TimerCIHold && t.Kind != TimerBaseWatch && t.Kind != TimerReleaseHold && t.Kind != TimerAutoResume && t.Kind != TimerSpawnRetry && ownTimer(t.Kind) {
+		if t.Kind != TimerCIHold && t.Kind != TimerBaseWatch && t.Kind != TimerReleaseHold && t.Kind != TimerAutoResume && t.Kind != TimerSpawnRetry && t.Kind != TimerStateBudget && ownTimer(t.Kind) {
 			pr.timers[t.TaskID] = append(pr.timers[t.TaskID], t)
 		}
 	}

@@ -87,7 +87,8 @@ type Run struct {
 	Number int
 	Slot   int
 	Branch string
-	// Hint is the task hint the run's prompt carried; a follow-up run takes it over.
+	// Hint is the task hint the run's prompt carried; a follow-up run takes it over. The store keeps it only when it
+	// differs from the task's prompt and reads the prompt otherwise (SCENARIOS SQ-40).
 	Hint   string
 	Token  Token
 	Budget Budget

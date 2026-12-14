@@ -299,7 +299,7 @@ func ciHold(s *Server, r *http.Request) (wire.Ack, error) {
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		return wire.Ack{}, &bodyError{shape: shapeCIHold, err: err}
 	}
-	id, err := s.cfg.Owner.AddCIHold(r.Context(), p, model.TaskID(req.Fix), req.Reason)
+	id, err := s.cfg.Owner.AddCIHoldScoped(r.Context(), p, model.TaskID(req.Fix), req.Reason, req.Scope, req.PRs)
 	return wire.Ack{Detail: detailCIHold + id}, err
 }
 
@@ -376,7 +376,7 @@ func writeOwnerError(s *Server, w http.ResponseWriter, r *http.Request, err erro
 		WriteError(w, http.StatusRequestEntityTooLarge, wire.CodeTooLarge,
 			fmt.Sprintf("the body is over %d bytes; send a shorter body", MaxBodyBytes))
 	case errors.As(err, &badBody), errors.Is(err, owner.ErrInvalidAnswer), errors.Is(err, store.ErrInvalid),
-		errors.Is(err, model.ErrInvalidQuestion), errors.Is(err, owner.ErrInvalidPriority), errors.Is(err, owner.ErrInvalidPlacement), errors.Is(err, owner.ErrInvalidBatch), errors.Is(err, owner.ErrReasonRequired), errors.Is(err, owner.ErrBadFixTask), errors.Is(err, owner.ErrBadReleasePR),
+		errors.Is(err, model.ErrInvalidQuestion), errors.Is(err, owner.ErrInvalidPriority), errors.Is(err, owner.ErrInvalidPlacement), errors.Is(err, owner.ErrInvalidBatch), errors.Is(err, owner.ErrReasonRequired), errors.Is(err, owner.ErrBadFixTask), errors.Is(err, owner.ErrBadReleasePR), errors.Is(err, model.ErrUnknownValue),
 		errors.Is(err, scope.ErrInvalid), errors.Is(err, owner.ErrNoGlobs):
 		WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, errUnknownProject):

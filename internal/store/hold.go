@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/polandy/fanin/internal/model"
@@ -28,13 +29,25 @@ func (t *Tx) SetHold(ctx context.Context, hold model.Hold) (string, error) {
 		return "", fmt.Errorf("%w: %s hold of project %q has no PR; set Hold.PR to the release PR", ErrInvalid,
 			hold.Kind, hold.Project)
 	}
+	if hold.Scope == "" {
+		hold.Scope = model.HoldScopeBase
+	}
+	if _, err := model.ParseHoldScope(string(hold.Scope)); err != nil {
+		return "", fmt.Errorf("%w: hold: %w", ErrInvalid, err)
+	}
+	for _, pr := range hold.PRs {
+		if pr < 1 {
+			return "", fmt.Errorf("%w: hold of project %q lists PR %d; use PR numbers of 1 or more", ErrInvalid,
+				hold.Project, pr)
+		}
+	}
 	if hold.ID == "" {
 		hold.ID = rand.Text()
 	}
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO holds (id, project, kind, reason, fix_task, created_at, lifted_at,
-		base_sha, pr) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`, hold.ID, hold.Project, string(hold.Kind),
+		base_sha, pr, scope, prs) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`, hold.ID, hold.Project, string(hold.Kind),
 		model.CapText(hold.Reason, model.HoldReasonCap), string(hold.FixTask), toDB(t.now), hold.BaseSHA,
-		hold.PR); err != nil {
+		hold.PR, string(hold.Scope), joinPRs(hold.PRs)); err != nil {
 		return "", fmt.Errorf("store: set %s hold of project %q: %w", hold.Kind, hold.Project, err)
 	}
 	if err := t.markFixLane(ctx, hold.Kind, hold.FixTask); err != nil {
@@ -89,11 +102,40 @@ func (t *Tx) LiftHoldBecause(ctx context.Context, id, why string) error {
 	if why != "" {
 		detail += ": " + why
 	}
-	_, err = t.AppendEvent(ctx, model.Event{
+	if _, err = t.AppendEvent(ctx, model.Event{
 		Type: model.EventHoldLifted, Project: hold.Project, TaskID: hold.FixTask, Detail: detail,
 		Attrs: holdAttrs(hold.Kind, id, why),
-	})
+	}); err != nil || hold.Kind != model.HoldCI || !strings.HasPrefix(hold.Reason, model.SharedRedPrefix) {
+		return err
+	}
+	attrs := model.Attrs{model.AttrHoldID: id}
+	if why != "" {
+		attrs[model.AttrReason] = why
+	}
+	_, err = t.AppendEvent(ctx, model.Event{Type: model.EventSharedRedLifted, Project: hold.Project,
+		TaskID: hold.FixTask, Detail: detail, Attrs: attrs})
 	return err
+}
+
+// SetHoldPRs rewrites the PR list of one active hold, as a shared red folding in another cause does (SCENARIOS FX-3).
+func (t *Tx) SetHoldPRs(ctx context.Context, id string, prs []int) error {
+	for _, pr := range prs {
+		if pr < 1 {
+			return fmt.Errorf("%w: hold %s lists PR %d; use PR numbers of 1 or more", ErrInvalid, id, pr)
+		}
+	}
+	res, err := t.tx.ExecContext(ctx, `UPDATE holds SET prs = ? WHERE id = ? AND lifted_at = 0`, joinPRs(prs), id)
+	if err != nil {
+		return fmt.Errorf("store: set the PRs of hold %q: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("store: set the PRs of hold %q: %w", id, err)
+	}
+	if n == 0 {
+		return notFound(sql.ErrNoRows, "active hold", id)
+	}
+	return nil
 }
 
 // SetHoldFix names task as the fix task of one active ci hold and appends hold_set, which arms the hold's re-read
@@ -154,21 +196,52 @@ func (t *Tx) SetHoldReason(ctx context.Context, id, reason string) error {
 	return nil
 }
 
-const holdColumns = `id, project, kind, reason, fix_task, created_at, lifted_at, base_sha, pr`
+const holdColumns = `id, project, kind, reason, fix_task, created_at, lifted_at, base_sha, pr, scope, prs`
+
+// joinPRs stores a PR list as comma-separated numbers.
+func joinPRs(prs []int) string {
+	parts := make([]string, len(prs))
+	for i, pr := range prs {
+		parts[i] = strconv.Itoa(pr)
+	}
+	return strings.Join(parts, ",")
+}
+
+func splitPRs(id, s string) ([]int, error) {
+	if s == "" {
+		return nil, nil
+	}
+	var prs []int
+	for _, part := range strings.Split(s, ",") {
+		pr, err := strconv.Atoi(part)
+		if err != nil {
+			return nil, corrupt("hold", id, fmt.Errorf("PR list %q: %w", s, err))
+		}
+		prs = append(prs, pr)
+	}
+	return prs, nil
+}
 
 func scanHold(sc scanner) (model.Hold, error) {
 	var (
 		h               model.Hold
 		kind, fix       string
+		scope, prs      string
 		created, lifted int64
 	)
 	if err := sc.Scan(&h.ID, &h.Project, &kind, &h.Reason, &fix, &created, &lifted, &h.BaseSHA,
-		&h.PR); err != nil {
+		&h.PR, &scope, &prs); err != nil {
 		return model.Hold{}, err
 	}
 	var err error
 	if h.Kind, err = model.ParseHoldKind(kind); err != nil {
 		return model.Hold{}, corrupt("hold", h.ID, err)
+	}
+	if h.Scope, err = model.ParseHoldScope(scope); err != nil {
+		return model.Hold{}, corrupt("hold", h.ID, err)
+	}
+	if h.PRs, err = splitPRs(h.ID, prs); err != nil {
+		return model.Hold{}, err
 	}
 	h.FixTask, h.CreatedAt, h.LiftedAt = model.TaskID(fix), fromDB(created), fromDB(lifted)
 	return h, nil

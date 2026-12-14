@@ -94,7 +94,11 @@
     "fix_queued",
     "fix_admitted",
     "fix_blocked",
-    "token_over_budget"
+    "token_over_budget",
+    "budget_exceeded",
+    "shared_red_opened",
+    "shared_red_lifted",
+    "shared_red_unreadable"
   ],
   "heartbeat_event": "heartbeat",
   "heartbeat_ms": 25000,
@@ -191,6 +195,10 @@
     "fix_queued",
     "fix_admitted",
     "fix_blocked",
-    "token_over_budget"
+    "token_over_budget",
+    "budget_exceeded",
+    "shared_red_opened",
+    "shared_red_lifted",
+    "shared_red_unreadable"
   ]
 }

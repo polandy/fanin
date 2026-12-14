@@ -32,6 +32,7 @@ event. A store error is a 500 with the cause; the endpoint never answers with pa
 | `fanin_oldest_gate_episode_seconds` | gauge | | age at scrape time of the oldest open gate episode, 0 without one (OB-11) |
 | `fanin_stalled_projects` | gauge | | projects the loop raised as stalled (ready task, no worker, no event for `loop_stall_after`) that have not recovered (WD-13) |
 | `fanin_stall_alarms_total` | counter | | stalled project loops raised to the owner; counted in the process, so it restarts at 0 (WD-13) |
+| `fanin_state_budget_exceeded_total` | counter | `phase` | tasks past a `budgets.state` limit without progress, one per phase and start; counted in the process, so it restarts at 0. The age itself is `fanin_task_state_age_seconds` (WD-28) |
 | `fanin_adapter_errors_total` | counter | `adapter` (`hook`, `notify`), `project` | `hook_failed`, `notify_failed` events |
 | `fanin_events_suppressed_total` | counter | `type` | events the store's write budget dropped, every observation type listed; counted in the process, so it restarts at 0 (SQ-22) |
 
@@ -49,7 +50,7 @@ loses nothing (OB-23); retention that deletes old facts lowers them. Labels are 
 | `fanin_task_cycle_duration_seconds{project}`, `fanin_task_stage_duration_seconds{stage}` | histogram | cycle time and its queue, implementation and gate stages |
 | `fanin_tasks_finished_total{outcome}` | counter | finished tasks |
 | `fanin_reviews_total{verdict}`, `fanin_first_reviews_total{verdict}` | counter | review results, first review per task |
-| `fanin_ci_runs_total{project,conclusion}`, `fanin_ci_flakes_total`, `fanin_reverts_total` | counter | stored CI data only |
+| `fanin_ci_runs_total{project,conclusion}`, `fanin_ci_flakes_total`, `fanin_reverts_total` | counter | stored CI data only: single runs plus the folded daily counts |
 | `fanin_nudges_by_kind_total{kind}`, `fanin_owner_questions_total{kind}`, `fanin_owner_question_wait_seconds` | counter, histogram | nudges, real owner questions and their wait |
 | `fanin_billable_tokens_total{project,phase}`, `fanin_model_billable_tokens_total{model}`, `fanin_cost_usd_total{project}` | counter | tokens, and USD-eq at list price |
 | `fanin_slots_busy`, `fanin_slots_capacity`, `fanin_slot_busy_seconds_total` | gauge, counter | per host |
@@ -150,6 +151,7 @@ per shape, model and phase; a missing reading is flagged) and its worker tokens 
 |---|---|---|
 | `config` | | `config.Load`; an invalid config fails every dependent row |
 | `store` | | the file exists and opens with its migrations |
+| `store-backups` | | the `<db>.pre-N-to-M.bak` files next to the store and their total size (SQ-11) |
 | `store-events` | | the database size (file plus WAL) and the events of the last hour per type, most frequent first (OB-26) |
 | `herdr` | | `herdr workspace list`; `skip` when no worker kind runs in herdr |
 | `forge-auth` | project | `gh auth status`, or an authenticated `GET /api/v1/user` on a Gitea forge |
@@ -183,7 +185,7 @@ the watcher already reported is not reported twice.
 
 The database once grew from 50 MB to 1.6 GB, its WAL past 400 MB, unnoticed. `internal/dbsize` samples
 `Store.Size` every minute on the injected clock, on the store's reader connection: `PRAGMA page_size`, `page_count`,
-`freelist_count`, the WAL file size and `MAX(rowid)` of `events`, `timers`, `runs`, `ci_runs`, `telemetry` and
+`freelist_count`, the WAL file size and `MAX(rowid)` of `events`, `timers`, `runs`, `ci_heads` (`ci_runs` has no rowid), `telemetry` and
 `tasks` (an index-less b-tree end read; a test asserts no plan scans a table). `Store.TableBytes` reads `dbstat`
 per table, but it walks every page, so only `fanin doctor` calls it, and only when the driver build has the module.
 

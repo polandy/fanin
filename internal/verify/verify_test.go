@@ -101,8 +101,8 @@ func project(name, host string, steps ...config.VerifyStep) config.Project {
 func newService(t *testing.T, r runtime.Runner, clk clock.Clock, runs *fakeRuns, ps ...config.Project) *Service {
 	t.Helper()
 	s, err := New(Deps{Config: config.Config{Projects: ps}, Runs: runs, Runner: r, Clock: clk, Leases: NewLeases(),
-		Tree: func(p config.Project, _ model.Task, _ string) (string, bool) {
-			return testTree, p.WorkerKind != intake.KindOpencode
+		Tree: func(_ context.Context, p config.Project, _ model.Task, _ string) (string, bool, error) {
+			return testTree, p.WorkerKind != intake.KindOpencode, nil
 		}})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -245,6 +245,18 @@ func TestVerifyRefusals(t *testing.T) {
 				t.Errorf("Run = %v after %d calls, want %v and no command", err, len(r.Calls()), tc.want)
 			}
 		})
+	}
+}
+
+func TestVerifyFailsClosedOnAnUnreadableResolver(t *testing.T) {
+	errBoom := errors.New("store gone")
+	s := newService(t, testutil.NewRecordingRunner(t), clock.NewManual(time.Time{}),
+		runsOf(map[model.RunID]string{"r1": projAlpha}), project(projAlpha, config.HostLocal, lint))
+	s.d.Tree = func(context.Context, config.Project, model.Task, string) (string, bool, error) {
+		return "", false, errBoom
+	}
+	if _, err := s.Run(context.Background(), "r1", testToken); !errors.Is(err, errBoom) {
+		t.Errorf("Run = %v, want the resolver error", err)
 	}
 }
 
@@ -411,7 +423,8 @@ var scopeDiff = []string{"git", "diff", "--name-only", "--no-renames", "-z", "or
 
 // scopePatch is the git call that reads the hunks of the paths outside the scope.
 func scopePatch(paths ...string) []string {
-	return append([]string{"git", "diff", "--no-renames", "-U0", "origin/main...HEAD", "--"}, paths...)
+	return slices.Concat([]string{"git", "diff", "--no-renames", "-U0", "origin/main...HEAD", "--"}, paths,
+		scope.RegistryFiles())
 }
 
 const importPatch = "diff --git a/cmd/z.go b/cmd/z.go\n--- a/cmd/z.go\n+++ b/cmd/z.go\n@@ -3 +3 @@\n" +
@@ -467,6 +480,24 @@ func TestVerifyScopeGD10(t *testing.T) {
 		got, err := scopedService(t, r, scopedRuns("internal/a/", "internal/old/"), lint).Run(ctx, "r1", testToken)
 		if err != nil || got.Outcome != faninmcp.OutcomePass {
 			t.Fatalf("Run = %+v, %v, want pass", got, err)
+		}
+	})
+	t.Run("SC-21_test_sibling_is_inside_and_a_non_sibling_test_is_not", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(scopeDiff, testutil.Reply{Stdout: "cmd/z.go\x00cmd/z_test.go\x00"})
+		r.Expect(scopePatch("cmd/z_test.go"), testutil.Reply{})
+		r.Expect(sh("make lint"), testutil.Reply{})
+		got, err := scopedService(t, r, scopedRuns("cmd/z.go"), lint).Run(ctx, "r1", testToken)
+		if err != nil || got.Outcome != faninmcp.OutcomePass {
+			t.Fatalf("Run = %+v, %v, want pass", got, err)
+		}
+		r = testutil.NewRecordingRunner(t)
+		r.Expect(scopeDiff, testutil.Reply{Stdout: "cmd/z.go\x00cmd/other_test.go\x00.github/workflows/ci_test.go\x00"})
+		r.Expect(scopePatch("cmd/other_test.go", ".github/workflows/ci_test.go"), testutil.Reply{})
+		got, err = scopedService(t, r, scopedRuns("cmd/z.go"), lint).Run(ctx, "r1", testToken)
+		if err != nil || got.Outcome != faninmcp.OutcomeFail || !strings.Contains(got.Text(), "cmd/other_test.go") ||
+			!strings.Contains(got.Text(), ".github/workflows/ci_test.go") || strings.Contains(got.Text(), "cmd/z_test.go") {
+			t.Fatalf("Run = %+v, %v, want fail naming both outside tests", got, err)
 		}
 	})
 	t.Run("SC-18_unreadable_patch_diff_is_an_error_not_a_verdict", func(t *testing.T) {

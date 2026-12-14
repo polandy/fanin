@@ -92,3 +92,16 @@ func hookHold(p config.Project) (model.HoldKind, string) {
 	}
 	return model.HoldMerge, "merging"
 }
+
+// heldBack reports whether hold or a branch wait (SP-36, SP-37) keeps task t from a fresh worker.
+func (s *Scheduler) heldBack(ctx context.Context, p config.Project, t model.Task,
+	hold func(context.Context, config.Project, model.Task) (model.Hold, bool, error)) (bool, error) {
+	_, held, err := hold(ctx, p, t)
+	if err != nil {
+		return false, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
+	}
+	if held {
+		return true, nil
+	}
+	return s.branchWait(ctx, p, t)
+}

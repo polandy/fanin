@@ -44,6 +44,9 @@ The desktop starts on `#pipeline`; its nav has Pipeline, Decisions, Stats and Ho
 The agents list (`#agents`) and the agent page (`#agent/<run>`) with screen, prompt box, dialogs and takeover are
 specified, not built: [agent-ui](agent-ui.md).
 
+The Settings view (`#settings`), the Digest view (`#digest`), the policy chip and the reason chips of Needs you are
+specified, not built: [autopilot](autopilot.md), views in its [concept](../mockups/autopilot/concept.md).
+
 ### Worker decisions (`snapshot.worker_decisions`)
 
 Every routine decision a worker recorded (`wire.Decision`, state `open`, `confirmed` or `overturned`), oldest first. The `#decisions` view shows one card (`.dcard`, 15 px body font) per decision (SCENARIOS UI-R17):
@@ -432,7 +435,7 @@ press without movement stays a click.
 - **Drop.** A valid drop sends one queue batch (as the row actions do, so the 6+ confirm, the effect line, the Undo
   toast and the FLIP from where the ghost was apply). A waiting row's drop is one op `before` the next task of its chain
   (else `after` the last); its effect line names its new place in the chain.
-- **Repaints.** While a drag is live, repaints wait (`holdRender` in `app.js`); the last one asked for runs at the drop.
+- **Repaints.** From the press on a row (before the drag lifts, UI-R35) until the drop or the release, repaints wait (`holdRender` in `app.js`), so a live update cannot replace the pressed row; the last one asked for runs at the end.
 - **Reduced motion.** Under `prefers-reduced-motion: reduce` the rows jump instead of sliding and the ghost is removed
   at once instead of sliding back; the ghost still follows the pointer.
 
@@ -795,6 +798,8 @@ CI renders every view from fixture data, so the review sees pictures of the page
   tasks (chains, a long queue), four idle. `scripts/ci-ui.sh` serves it on `127.0.0.1:7422`; `pipeline-large` shoots it at
   1440x900 and fails unless all eight lane heads are visible without vertical scrolling, `pipeline-phone-large` at 390 px
   fails above a page height of 2400 px. The 1440 viewport is used by that view only.
+  A vertical-scroll failure also lists the overflow (`scrollHeight - innerHeight`) and the `offsetHeight` of
+  `body > header`, `main` and each direct child of `main`, so the element that makes the page too tall is named.
 - **Failing the render.** A page error, a request that answers 4xx or 5xx or fails, or a page or its body wider than its
   viewport (`scrollWidth > innerWidth`; the body never scrolls sideways) fails the run with the view, width and cause. The event stream
   (`/api/v1/events`) stays open by design and is the one request whose abort is not a failure.
@@ -809,6 +814,10 @@ CI renders every view from fixture data, so the review sees pictures of the page
   `viewports.test.js`), which need Node and no browser. `make ci-ui` (`scripts/ci-ui.sh`) builds and starts the
   fixture, runs the browser tests (`npm run test:ui`) and the shooter in the pinned container. A PR that touches
   `internal/api/web` needs a green `ci-ui`; the `render` CI job runs the same script on every PR. The browser test files run one after another (`--test-concurrency=1`): the fixture's next-answer switch is global.
+- **Fixture start.** `scripts/ci-ui.sh` starts each fixture through `scripts/start-ready.sh`, which waits for the
+  server's own `listening on` line (printed after it bound the port), never a fixed wait. A fixture that exits first
+  fails the job at once with its exit status and log; one that prints nothing within 50 s fails with its log. On any
+  red the script prints both fixture logs. `scripts/test-checks.sh` proves both failure paths.
 - **CI.** The `render` job in `.github/workflows/ci.yml` runs `scripts/ci-ui.sh`: the fixture, then the tests and the
   shooter in `mcr.microsoft.com/playwright:v1.65.1-noble` with `--network host`, and uploads `render/` as the artifact
   `fanin-render`. A project turns the check on with `review_checks: [{kind: render, artifact: fanin-render,

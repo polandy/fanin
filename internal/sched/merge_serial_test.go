@@ -249,6 +249,8 @@ type mergeRig struct {
 	f     *fakeForge
 	waits chan struct{}
 	waitN atomic.Int32
+	// bw is the branch work a rig that reads a run's changes wires in.
+	bw *fakeBranchWork
 }
 
 func newMergeRig(t *testing.T, cfg config.Config) *mergeRig {

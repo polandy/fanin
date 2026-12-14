@@ -37,6 +37,43 @@ type fakeBranchWork struct {
 	logErr  error
 	saves   []savedWork
 	during  func() // runs inside Save, before it answers
+	// changed and changedErr answer Changed; pushed and salvageErr answer Salvage, which records salvages.
+	changed    []string
+	changedErr error
+	pushed     bool
+	salvageErr error
+	salvages   []savedWork
+	// hold, when set, keeps Salvage from answering until it is closed.
+	hold chan struct{}
+}
+
+func (f *fakeBranchWork) Changed(context.Context, config.Project, string) ([]string, error) {
+	offLoop("BranchWork.Changed")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.changed), f.changedErr
+}
+
+func (f *fakeBranchWork) Salvage(_ context.Context, _ config.Project, tree, branch, message string) (bool, error) {
+	offLoop("BranchWork.Salvage")
+	stopped := f.rt.stops()
+	f.mu.Lock()
+	f.salvages = append(f.salvages, savedWork{tree: tree, branch: branch, message: message, stopped: stopped})
+	hold := f.hold
+	f.mu.Unlock()
+	if hold != nil {
+		<-hold
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.pushed, f.salvageErr
+}
+
+// salvaged lists the Salvage calls so far.
+func (f *fakeBranchWork) salvaged() []savedWork {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.salvages)
 }
 
 // savedWork is one Save call and the workers stopped when it came.
@@ -143,7 +180,7 @@ func TestHandoverFacts(t *testing.T) {
 			}
 			tc.spend(h, run)
 			h.until(h.runIn(RunID("a1", 2), model.RunWorking))
-			tree, _ := WorktreeOf(h.cfg.Projects[0], h.task("a1"), run.Hint)
+			tree := h.treeOf(run.Hint)
 			saves := bw.calls()
 			if len(saves) != 1 {
 				t.Fatalf("saves = %+v, want one", saves)

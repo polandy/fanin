@@ -110,7 +110,8 @@ last report), slot metrics (by host, no project) in their hour. Percentiles are 
 rows were recomputed from, in the same update; a rebuild recomputes everything not yet compacted. Rows do not
 depend on the order of updates.
 
-Retention (owner decision of 2026-12-02): facts and CI runs 400 days (`model.FactsRetention`, `model.CIRetention`),
+Retention (owner decision of 2026-12-02): facts and CI counts 400 days (`model.FactsRetention`, `model.CIRetention`;
+single CI runs for `model.CIDetailRetention`, 30 days, then as daily counts, [store](store.md)),
 hourly rows 90 days (`model.HourlyRetention`), daily rows unlimited. Once per new day (the first update after the
 cutoff, `now - 90 days` rounded down to midnight UTC, moves) the hours before the cutoff are summed into
 `stats_daily` and deleted, with the matching `slot_hourly` rows, and facts of tasks finished over 400 days ago are
@@ -126,7 +127,8 @@ the boundary once: at `from` in the window before, at now in this one. Series bu
 `today`, UTC days above, the first one clipped to the window.
 
 Rolling windows do not align with `stats_hourly`, so the routes compute from the rows themselves: `task_facts` by
-`finished_at`, the token ledger by booking time, PR check runs (`ci_runs`, branch `pr`) by finish and `slot_hourly`
+`finished_at`, the token ledger by booking time, PR check runs (`ci_runs` with the head's branch `pr`, by finish; before the
+detail cutoff each `ci_daily` count as that many runs at the day's start, without a task) and `slot_hourly`
 weighted by the part of each hour inside the window. `model.Compute` is the one formula; series, breakdown and
 drill-down call it on a narrower scope, so the drill-down's samples add up to the summary's. Each value carries its
 samples and coverage (share of candidate rows that yielded a sample, null without candidates); a ratio, percentile
@@ -217,7 +219,7 @@ answers 201. `GET /api/v1/stats/series` carries the markers of its range in `mar
   fewer samples than `targets.regression.min_sample` (then no change). `projects` is the mix of finished tasks per
   project on each side.
 
-`fanin stats report [--range 7d] [--project p]` (M13, SF-38) is the weekly report: a plain-text rendering of
+`fanin stats report [--range 7d] [--project p]` (M13, SF-37) is the weekly report: a plain-text rendering of
 `summary`, `breakdown` (merged by project, tokens by model) and `health`, with no computation of its own, so a fixed
 set of API answers gives the same bytes. It replaces the separate weekly report (fanin-269).
 
@@ -231,6 +233,16 @@ provenance (`task_id`, `pr`, `merged_at`, `hits`, `last_hit`), the characters th
 reads now. An unreadable store is a 500. `fanin stats lessons` and `fanin lessons` print it; the Stats view's Lessons
 memory card shows it, read on its own so a failure stays in the card. `DELETE /api/v1/lessons/{project}/{id}` (owner)
 removes one entry, `fanin lessons rm <project> <id>` calls it.
+
+## Learn tasks and their verdict (LR-9, LR-11)
+
+`GET /api/v1/stats/learn[?project=P]` lists the learn tasks newest first: `task`, `project`, `cause`, `state`, `pr`,
+`before` (the count that queued it), `threshold`, `window_seconds`, `after` (the cause's reds since the merge, at most
+one window; null before it), `dropped`, `created_at`, `merge_commit`, `merged_at`, `kind` (`fix`, `follow_up`,
+`revert`), `parent` (the learn task a follow-up or revert answers) and `verdict` (`effective`, `ineffective` or
+`inconclusive`; absent until the fix was judged, see [learn](learn.md#did-the-fix-work-the-verdict)). An unreadable
+store is a 500. `fanin stats learn` prints the verdict at the end of each line and the Learning card shows it in its
+Verdict column (`pending` for a merged fix not judged yet).
 
 ## Prompt cache lost while waiting (SF-45 to SF-47)
 

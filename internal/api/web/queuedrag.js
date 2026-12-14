@@ -24,6 +24,7 @@ export function grabFrom(ev, opts) {
   ev.preventDefault();
   const d = { ...opts, id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, x: ev.clientX, y: ev.clientY, live: false };
   drag = d;
+  holdRender(true);
   const move = (e) => { if (e.pointerId === d.id) moved(d, e); };
   const up = (e) => { if (e.pointerId === d.id) dropped(d, false); };
   const cancel = (e) => { if (e.pointerId === d.id) dropped(d, true); };
@@ -66,10 +67,9 @@ function segments(list, state) {
   });
 }
 
-// lift turns the press into a drag: the row leaves its place, the ghost appears and the page holds its repaints.
+// lift turns the press into a drag: the row leaves its place, the ghost appears (the page holds its repaints from the press on).
 function lift(d) {
   d.live = true;
-  holdRender(true);
   d.root = d.row.closest('#queue');
   d.section = d.row.closest('.qv-proj');
   d.list = d.kind === 'ready' ? d.section.querySelector('.qv-rows') : d.row.closest('.qv-kids');
@@ -163,7 +163,7 @@ function edgeScroll(d) {
 function dropped(d, cancel) {
   d.off();
   drag = null;
-  if (!d.live) return;
+  if (!d.live) { holdRender(false); return; }
   cancelAnimationFrame(d.scroll);
   const plan = cancel ? { refused: '' } : d.plan;
   if (!plan || plan.refused !== undefined || plan.noop) {

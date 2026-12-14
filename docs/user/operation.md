@@ -94,12 +94,14 @@ fanin decision confirm --all [--project alpha]  # accept every open decision (of
 fanin decision overturn d1 --text "use a table"  # correct it: sent to the running worker, else queued as a follow-up task
 fanin hold lift h1             # lift a hold after the cause is fixed
 fanin hold add ci --project alpha --fix t5 --reason "CI job timeout"  # main is red, no ci hold: t5 fixes it
+fanin hold add ci --project alpha --fix t5 --scope branches --prs 12,15  # lifted only by t5's merge, never by a green main
 fanin hold fix h1 t7           # the ci hold h1 waits for t7's merge, an existing task, instead of its fix task
 fanin hold add release --project alpha --pr 88 --reason "v1.4.0"  # freeze alpha's merges until release PR #88 ends
 fanin stats rebuild            # re-derive the metrics facts from the event log and the ledger; prints the counts
 fanin stats report             # weekly report from the stats API: metrics against targets and the previous window, and the runs that lost the prompt cache while waiting; --range, --project
 fanin stats after-windows      # overlap windows of after-edges, from the event log; --project P, --since 14d
 fanin stats breakdown          # owner interventions per project; --by kind, --range 24h, --project P, --metric M
+fanin stats learn              # learn tasks: cause, state, PR, the cause's reds before and after the merge, verdict; --project P
 fanin pause alpha              # stop alpha before its next worker; stays stopped until resume
 fanin pause alpha --for 2h     # same, and resume by itself after 2 hours
 fanin resume alpha             # let alpha start workers again
@@ -152,7 +154,8 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   and `max_parked_prs` parked ones (default 2: paused, needs-owner, failed, or gating with its merge held). The PR
   limit is apart from the slots (`max_parallel`): a task in gating takes no slot, so the next queued task starts
   while CI and review run, as long as `max_active_prs` is above `max_parallel` (`fanin config validate` warns when
-  it is not). A red PR that goes back to its worker waits for a free slot and starts before queued new work. While
+  it is not). A red PR that goes back to its worker waits for a free slot and starts before queued new work; with
+  `return_slots` set it starts at once on one of those extra slots, which new tasks never take. While
   the active limit is full, the overview and the board list the other tasks under Next with
   `waits (active PR #<n> of <task>)`. A parked PR does not block new work until the parked limit is reached; then
   no ordinary task starts and the waiting tasks show `parked PRs at the ceiling`. The board and `fanin overview` tell a task that waits as planned (behind PR #n under `max_active_prs`, behind its
@@ -165,7 +168,7 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   ceiling. A task that continues a PR (`--branch`, `--pr`), a plan and the fix lane still start; a stack added with
   `--after` counts like any other task. Merge or cancel the task to free its PR.
 - The fix lane starts regardless of both limits and `max_parallel`, up to `fix_lane_slots` running tasks per project
-  (default 2); a lane task that parks (paused, needs-owner, failed, or gating behind a hold that stops its merge) frees its slot, and the fix task of an active ci hold always starts, on one extra slot past the lane's if need be; a lane task that waits for a slot says which lane tasks hold them: the fix task of a ci hold, the
+  (default 2); a lane task that parks (paused, needs-owner, failed, or gating behind a hold that stops its merge) frees its slot, and the fix task of an active ci hold always starts, on one extra slot past the lane's if need be; a task added with `--fix-for` a running lane task starts without a free lane slot, one level deep (a fix of that fix is refused and you get one question, `fix_blocked` reason `depth`); a lane task that waits for a slot says which lane tasks hold them: the fix task of a ci hold, the
   suspect fix fanind queues (not for a test that passes on main: then the red is the branch's own and its worker is nudged instead), and `fanin task add --project <p> --task "..." --fix-for <task|pr|hold>`. With a task
   or PR, that task waits until the fix merges and is then queued again once. If a fix-lane task parks, you get a
   question naming the chain it blocks. If main's CI goes red on its own, fanind opens the ci hold itself within 5
@@ -207,8 +210,9 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   tasks of its project. Ranks are spaced 1024 apart; a move takes the midpoint, and when no gap is left fanind
   renumbers the project in one transaction. A running or finished task, another project's task or a missing token is
   refused. fanind logs `task_moved`. The board and `fanin overview` list the next 5 queued tasks of each project in
-  start order with priority, position and, for a task that waits, why ("waits on t1"); `--after` waits are not
-  changed by a move.
+  start order with priority, position and, for a task that waits, why ("waits on t1"); the order includes the
+  milestone, owner-task and fix-lane keys but not the overlap with an active PR, which the scheduler ranks after the
+  owner-task key; `--after` waits are not changed by a move.
   `task batch <project> <task>=top|bottom|before:<t>|after:<t>|high|normal ...` applies several moves and priority
   changes of one project at once, all or none (a chain moves as one block: its head first, then each kid
   `after:<the one before>`), and prints an `undo:` line: the `fanin task batch` command that puts the queue back. That
@@ -603,6 +607,19 @@ A follow-up task a review queued works on its own prompt, never on an item picke
 Agent names longer than herdr's 32 characters are shortened to a prefix plus a hash of the task ID. A spawn that
 herdr refuses as invalid is not retried, and the tab of a failed spawn is closed.
 
+### State budgets
+
+Each project's `budgets.state` bounds how long an open task may sit in one phase of its state without progress
+(see [configuration](configuration.md)): a reported run that does not reach the gate (2 minutes), a gate read
+without an answer (2 minutes), a PR whose review does not start (10 minutes), pending CI without a new verdict
+(2 hours), a queued task behind its `after` tasks, the PR limit or the parked ceiling (24 hours). Past the budget
+fanind writes one `budget_exceeded` event, counts `fanin_state_budget_exceeded_total{phase}` and asks you once: a
+`budget` question whose recommended option names what to check or run. It never recommends a resume, since
+nothing about the task changed; answering only acknowledges it. A task that waits on you and is not retryable gets
+one reminder note after 24 hours instead. It asks again only after the task made progress and stalls anew; a
+restart keeps every deadline. A PR waiting for your go has no budget: its age shows in the web UI and in
+`fanin_task_state_age_seconds`.
+
 ## Stuck reviews and the arbiter
 
 When a PR's review makes no progress for two rounds, hits the round cap, or the worker disputes a blocker with a line
@@ -794,7 +811,7 @@ Migration: an unauthenticated `GET` now answers 401. Give Prometheus a bearer to
 Without an `oidc` block the web UI cannot sign in unless a trusted proxy supplies the user; it then shows a notice.
 
 `GET /api/v1/snapshot` lists each project in `project_info`: host, forge, worker kind and runtime, `max_parallel`,
-`slots_used` (runs that work), `active_prs` and `parked_prs` (the PR lane, counted apart), whether it is paused, and its colour with `color_source` (`derived` or `override`). A project whose config cannot be
+`return_slots` (when set), `slots_used` (runs that work), `active_prs` and `parked_prs` (the PR lane, counted apart), whether it is paused, and its colour with `color_source` (`derived` or `override`). A project whose config cannot be
 read, or that left the config, keeps its entry with `error` saying why.
 
 ## Terminal client
@@ -955,7 +972,7 @@ task follows the same rules; analyses, plans, webhooks, cron and release tasks a
   `fanin_merge_retries_total{reason}` (a pre-go check or merge retried after an expired lease or a store error;
   restarts at 0 with the daemon),
   `fanin_tasks_without_driver`, `fanin_nudges_avoided_total`, `fanin_reconcile_deferrals_total` (passes that waited for unread store events; both restart at 0 with the daemon) and
-  `fanin_oldest_gate_episode_seconds`, `fanin_task_state_age_seconds{project,state}` (age of the oldest open task in a state; the web UI shows each task's age and marks it `over` past `worker_max_wall` or `review_timeout`), `fanin_stalled_projects` and `fanin_stall_alarms_total`;
+  `fanin_oldest_gate_episode_seconds`, `fanin_task_state_age_seconds{project,state}` (age of the oldest open task in a state; the web UI shows each task's age and marks it `over` past `worker_max_wall` or `review_timeout`), `fanin_stalled_projects`, `fanin_stall_alarms_total` and `fanin_state_budget_exceeded_total{phase}` (tasks past a `budgets.state` limit);
   `fanin_review_findings_total{project,rule,layer}` counts the findings of posted reviews: the review comment
   carries them in a `fanin-findings` JSON block, fanind stores each as a `review_finding` event, and a comment
   without a readable block is retried once and then fails like a comment without a verdict.
@@ -1073,6 +1090,40 @@ parent. Events older than 30 days before `--since` are not read, and pruned even
 row fanind cannot read fails the report; it never counts as zero.
 Details: `docs/dev/spec/stats.md`.
 
+### Learning from recurring reds
+
+A project with `learn.allowed_paths` learns from its own red gate verdicts. When one cause (`lint`, `test`, `coverage`,
+`review`, ...; never `infra` or `other`) is red `learn.threshold` times (default 5) within `lessons.window`, fanind
+queues one task `learn: prevent recurring <cause> reds` with label `learn`. Its text carries the cause, the count and the
+newest verdict texts as fenced data, and asks for the smallest durable prevention: a check before prose, never a
+loosened guard, workflow, coverage ratchet or branch protection. Such a finding comes back to you as a `blocked` report;
+everything else merges through the normal gate and review without you. The learn PR's body must end with a
+`## Learned` section (cause, evidence, what now prevents it, `Expected effect: <cause> count drops below <n> per
+window`) and the trailer `Learned-Cause: <cause>`; the gate holds the PR red until it has them, so the merge commit
+names the cause. `fanin stats learn` (or `GET /api/v1/stats/learn`, the Stats view's Learning card) lists each learn
+task with the count that queued it, the reds of its cause since the merge and a verdict. With `learn.enabled: true` and no
+`allowed_paths` the task waits in the backlog and one question names the missing key; set it and the next red of the
+cause queues the task. Details: `docs/dev/spec/learn.md`.
+
+A learn fix is judged once a full `lessons.window` has passed since its merge and at least `learn.min_tasks` tasks ran
+in the project since (default 5): the cause's reds per task before and after are compared. The verdict is `effective`
+(the rate fell by at least `learn.min_drop`, default 50 percent), `ineffective`, or `inconclusive` (too few tasks; judged
+again a window later, at most 3 times). An `ineffective` fix queues one follow-up learn task for the same cause that
+names the first fix and asks for a mechanical check instead, or for the rule that did not help to be removed. If the
+follow-up is `ineffective` as well, fanind queues one task that reverts both fixes' instruction changes and keeps only
+mechanical checks, and sends you a note; it asks no question. Entries of the project's lessons memory are judged the
+same way, and an entry whose cause did not drop is removed from the memory, with the reason in the log. All of these
+tasks pass the normal gate, review and merge like any learn task.
+
+Learned rules pile up, so fanind keeps them short with a curate task (`learn: curate the learned project
+instructions`, labels `learn` and `curate`). It is queued once `learn.curate_after` learn tasks (default 5) merged since
+the last curate task, or once the instruction and skill files under `learn.allowed_paths` exceed
+`learn.instruction_budget` characters and a learn task merged since; never two at once. Its text lists those merges
+(cause, merge commit, verdict) and the lessons memory. The worker merges duplicate rules, replaces prose by checks where
+it can, and removes a learned rule only when a check now enforces it or its learn task was `ineffective`; lines no learn
+task added stay untouched. The PR body lists each removed rule under `## Removed rules` and each memory entry it
+folded under `## Folded lessons`; fanind drops those entries after the merge. It merges on green like any learn task.
+
 ## Worktrees and logs
 
 fanind records every worktree, review worktree, pane, local branch and run directory it creates, before it creates
@@ -1138,8 +1189,11 @@ fanin --config /etc/fanin backup --dir /srv/b --keep 30
 - `fanin-backup.timer` runs it daily, and after a missed run at the next boot (`Persistent=true`); see
   [Install](install.md#enable-the-unit). Copy the backups off the host yourself if you need that.
 - Before `fanind` applies pending migrations it writes `<store>.pre-<from>-to-<to>.bak` next to the store (for
-  example `fanin.db.pre-41-to-42.bak`). If that backup fails, no migration runs and `fanind` does not start. Delete
-  old `.bak` files by hand once the new version runs well.
+  example `fanin.db.pre-41-to-42.bak`). If that backup fails, no migration runs and `fanind` does not start. Before it
+  writes the backup, `fanind` checks that the directory has free space for the database plus 64 MiB; with less, it
+  stops with `store: migration failed` naming both sizes: free disk space and start again. After a migration
+  `fanind` keeps the newest two `pre-N-to-M.bak` files and deletes older ones (it logs each deletion); other files are
+  never touched. `fanin doctor` lists them in its `store-backups` row with their total size.
 - On every start `fanind` runs `PRAGMA quick_check`. A damaged file stops the start with
   `store: corrupt data: <file>: ...; stop fanind and restore a backup, see
   docs/user/operation.md#backup-and-restore`.

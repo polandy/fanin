@@ -787,6 +787,56 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/projects/{p}/formal:
+    get:
+      summary: The formal properties of a project with their latest results
+      description: >-
+        The properties of the project's formal-verification coverage files on the base branch (statement, harm, tool, bounds, covered files, sync commit), each with the latest stored outcome of its area and a stale flag that is true when that outcome is stale. An unknown project is a 404; an unreadable coverage file or store is a 500, never an empty list (SCENARIOS FV-13).
+      operationId: get_projects_p_formal
+      x-fanin-auth: read
+      parameters:
+        - name: p
+          in: path
+          required: true
+          description: Project name.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FormalProject'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/runs/{id}/formal:
+    get:
+      summary: The formal results of one run
+      description: >-
+        One result per checked area of the run: outcome, tool, version, bounds, the counterexample steps, the state graph, the sync commit, the head sha and when it was checked. A run without results is a 404; an unreadable store is a 500, never an empty list (SCENARIOS FV-13).
+      operationId: get_runs_id_formal
+      x-fanin-auth: read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Run id.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FormalRun'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/projects/{p}/verify:
     get:
       summary: The verify feature map of a project with results and coverage gaps
@@ -2003,6 +2053,29 @@ paths:
                 $ref: '#/components/schemas/StatsAfterWindows'
         '400':
           $ref: '#/components/responses/Error400'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/stats/learn:
+    get:
+      summary: Learn tasks with their red cause counts
+      description: >-
+        The learn tasks fanind queued for a recurring red cause, newest first: the cause, the task state and PR, the count of red verdicts that queued it and the reds of the cause from its merge on, at most one window. An unreadable store is a 500, never an empty list (SCENARIOS LR-9).
+      operationId: get_stats_learn
+      x-fanin-auth: read
+      parameters:
+        - name: project
+          in: query
+          required: false
+          description: 'Narrow to one project; empty is all projects.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsLearn'
         '500':
           $ref: '#/components/responses/Error500'
   /api/v1/holds/{id}/fix:
@@ -3325,6 +3398,12 @@ components:
           type: string
         reason:
           type: string
+        scope:
+          type: string
+        prs:
+          type: array
+          items:
+            type: integer
     ReleaseHoldRequest:
       type: object
       description: >-
@@ -3644,7 +3723,7 @@ components:
       type: object
       description: >-
         Hold is an active project hold.
-      required: [id, project, kind, reason, fix_task, created_at]
+      required: [id, project, kind, reason, fix_task, scope, created_at]
       properties:
         id:
           type: string
@@ -3658,6 +3737,12 @@ components:
           type: string
         pr:
           type: integer
+        scope:
+          type: string
+        prs:
+          type: array
+          items:
+            type: integer
         created_at:
           type: string
           format: date-time
@@ -3974,6 +4059,9 @@ components:
           description: 'MaxActivePRs and MaxParkedPRs are the project''s PR limits (SCENARIOS CH-8); 0 reads as the default.'
         max_parked_prs:
           type: integer
+        return_slots:
+          type: integer
+          description: 'ReturnSlots are the slots past MaxParallel that only gate returns use (SCENARIOS CH-54).'
         slots_used:
           type: integer
           description: 'SlotsUsed counts the runs that hold a slot of max_parallel; a gating task holds none (SCENARIOS CH-9).'
@@ -5393,6 +5481,66 @@ components:
           description: 'Kind is stale_facts, events_behind, legacy_facts, unpriced_tokens or no_capacity.'
         count:
           type: integer
+    StatsLearnTask:
+      type: object
+      description: >-
+        StatsLearnTask is one learn task: the red cause that queued it, the count before and the reds of the cause after its merge (SCENARIOS LR-9).
+      required: [task, project, cause, state, pr, before, threshold, window_seconds, after, dropped, created_at, kind]
+      properties:
+        task:
+          type: string
+        project:
+          type: string
+        cause:
+          type: string
+        state:
+          type: string
+        pr:
+          type: integer
+          description: 'PR is the task''s pull request; 0 before it has one.'
+        before:
+          type: integer
+          description: 'Before is the count of red verdicts of Cause that queued the task; Threshold is the learn.threshold then.'
+        threshold:
+          type: integer
+        window_seconds:
+          type: integer
+          description: 'WindowSeconds is the window the counts span.'
+        after:
+          type: integer
+          nullable: true
+          description: 'After counts the reds of Cause from the merge on, at most one window; null before the merge.'
+        dropped:
+          type: integer
+          description: 'Dropped counts the evidence excerpts left out because they still looked like a secret.'
+        created_at:
+          type: string
+          format: date-time
+        merge_commit:
+          type: string
+        merged_at:
+          type: string
+          format: date-time
+        kind:
+          type: string
+          description: 'Kind is fix, follow_up or revert; Parent is the learn task a follow-up or revert answers.'
+        parent:
+          type: string
+        verdict:
+          type: string
+          description: 'Verdict is effective, ineffective or inconclusive once the merged fix was evaluated; empty before (LR-11).'
+    StatsLearn:
+      type: object
+      description: >-
+        StatsLearn is the answer of GET /api/v1/stats/learn: the learn tasks, newest first.
+      required: [tasks]
+      properties:
+        project:
+          type: string
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsLearnTask'
     StatsAfterWindowEdge:
       type: object
       description: >-
@@ -5602,6 +5750,122 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/LessonsProject'
+    FormalProject:
+      type: object
+      description: FormalProject is a project's formal properties with their latest results (SCENARIOS FV-13).
+      required: [project, properties]
+      properties:
+        project:
+          type: string
+        properties:
+          type: array
+          items:
+            $ref: '#/components/schemas/FormalProperty'
+    FormalProperty:
+      type: object
+      description: FormalProperty is one property of a project's formal coverage with its area's latest result.
+      required: [area, property, statement, harm, tool, bounds, sync_commit, coverage, outcome, stale]
+      properties:
+        area:
+          type: string
+        property:
+          type: string
+        statement:
+          type: string
+        harm:
+          type: string
+        tool:
+          type: string
+        bounds:
+          type: string
+        sync_commit:
+          type: string
+        coverage:
+          type: array
+          items:
+            type: string
+        outcome:
+          type: string
+          description: The area's latest outcome; empty when no run has checked it.
+        stale:
+          type: boolean
+        checked_at:
+          type: string
+          format: date-time
+        run_id:
+          type: string
+    FormalGraph:
+      type: object
+      description: FormalGraph is the state graph of a check, the states and the steps between them.
+      required: [nodes, edges]
+      properties:
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/FormalNode'
+        edges:
+          type: array
+          items:
+            $ref: '#/components/schemas/FormalEdge'
+    FormalNode:
+      type: object
+      description: FormalNode is one state of a FormalGraph.
+      required: [id, label]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+    FormalEdge:
+      type: object
+      description: FormalEdge is one step between two states of a FormalGraph.
+      required: [from, to, label]
+      properties:
+        from:
+          type: string
+        to:
+          type: string
+        label:
+          type: string
+    FormalRun:
+      type: object
+      description: FormalRun is the formal results of one run (SCENARIOS FV-13).
+      required: [run_id, results]
+      properties:
+        run_id:
+          type: string
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/FormalResult'
+    FormalResult:
+      type: object
+      description: FormalResult is one area's stored result of a run.
+      required: [area, outcome, tool, tool_version, bounds, counterexample, sync_commit, head_sha, checked_at]
+      properties:
+        area:
+          type: string
+        outcome:
+          type: string
+        tool:
+          type: string
+        tool_version:
+          type: string
+        bounds:
+          type: string
+        counterexample:
+          type: array
+          items:
+            type: string
+        state_graph:
+          $ref: '#/components/schemas/FormalGraph'
+        sync_commit:
+          type: string
+        head_sha:
+          type: string
+        checked_at:
+          type: string
+          format: date-time
     LessonsProject:
       type: object
       description: >-

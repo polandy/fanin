@@ -218,7 +218,10 @@ func TestLoad(t *testing.T) {
 		}
 	})
 	t.Run("ST-4_schema_defaults_fill_the_rest", func(t *testing.T) {
-		want := Budgets{FixRoundsPerRun: 4, RolloverPct: 75, MaxTokensPerRun: 3000000, MaxRunsPerTask: 3}
+		want := Budgets{FixRoundsPerRun: 4, RolloverPct: 75, MaxTokensPerRun: 3000000, MaxRunsPerTask: 3,
+			State: StateBudgets{Reported: Duration(2 * time.Minute), GateRead: Duration(2 * time.Minute),
+				ReviewStart: Duration(10 * time.Minute), CIPending: Duration(2 * time.Hour),
+				QueuedBlocked: Duration(24 * time.Hour), OwnerReminder: Duration(24 * time.Hour)}}
 		if diff := cmp.Diff(want, beta.Budgets); diff != "" {
 			t.Errorf("budgets (-want +got):\n%s", diff)
 		}

@@ -126,9 +126,11 @@ func fixBlockedText(b model.FixBlock) string {
 		cause = "a stop hold keeps it from starting"
 	case model.FixBlockNoSlot:
 		cause = "no physical slot is free"
+	case model.FixBlockDepth:
+		cause = "it fixes a fix of a running lane task, and only one level is admitted past the lane limit"
 	default:
 		cause = "the store could not say whether the lane is free"
 	}
-	return fmt.Sprintf("Fix lane task %s is ready and has a lane slot, but %s (%s). Recommended: %s.", b.Task, cause,
+	return fmt.Sprintf("Fix lane task %s is ready, but %s (%s). Recommended: %s.", b.Task, cause,
 		b.Reason, strings.TrimSuffix(b.Action, "."))
 }

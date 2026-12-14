@@ -171,6 +171,9 @@ func (s *Scheduler) reapTaskOf(ctx context.Context, tasks map[model.TaskID]reapT
 // worktree, branch and logs, since a requeue may need them.
 func (s *Scheduler) reapDue(r model.Resource, rt reapTask) bool {
 	runScoped := r.Kind == model.ResourcePane || r.Kind == model.ResourceReviewWorktree
+	if s.salvaging[r.TaskID] && (r.Kind == model.ResourceWorktree || r.Kind == model.ResourceLocalBranch) {
+		return false
+	}
 	switch rt.task.State {
 	case model.TaskDone, model.TaskCanceled:
 		return r.Kind != model.ResourceRunDir || !s.d.Clock.Now().Before(rt.task.UpdatedAt.Add(RunDirRetain))

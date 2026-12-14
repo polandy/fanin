@@ -221,17 +221,20 @@ type Project struct {
 	ArbiterModel  string   `yaml:"arbiter_model"`
 	ReviewTimeout Duration `yaml:"review_timeout"`
 	MaxParallel   int      `yaml:"max_parallel"`
-	// MaxActivePRs and MaxParkedPRs limit the unmerged PRs that run or wait on a trigger (CH-8); FixLaneSlots caps its fix lane (CH-19); FixLintLines caps the lint findings of a fix nudge (GH-71).
-	MaxActivePRs  int      `yaml:"max_active_prs"`
-	MaxParkedPRs  int      `yaml:"max_parked_prs"`
-	FixLaneSlots  int      `yaml:"fix_lane_slots"`
-	FixLintLines  int      `yaml:"fix_lint_lines"`
-	Budgets       Budgets  `yaml:"budgets"`
-	Merge         Merge    `yaml:"merge"`
-	Intake        Intake   `yaml:"intake"` // thin-task checks of owner intake (SCENARIOS IN-14, IN-15)
-	StallAfter    Duration `yaml:"stall_after"`
-	WorkerTimeout Duration `yaml:"worker_timeout"`
-	WorkerMaxWall Duration `yaml:"worker_max_wall"`
+	// MaxActivePRs and MaxParkedPRs limit the unmerged PRs that run or wait on a trigger (CH-8); FixLaneSlots caps its fix lane (CH-19); FixLintLines caps the lint findings of a fix nudge (GH-71); ReturnSlots are the slots past max_parallel only gate returns use (CH-54).
+	MaxActivePRs int `yaml:"max_active_prs"`
+	MaxParkedPRs int `yaml:"max_parked_prs"`
+	FixLaneSlots int `yaml:"fix_lane_slots"`
+	ReturnSlots  int `yaml:"return_slots"`
+	FixLintLines int `yaml:"fix_lint_lines"`
+	// SharedRedMinPRs is how many open PRs red on one cause open a branches ci hold with one fix; 0 is off (FX-3).
+	SharedRedMinPRs int      `yaml:"shared_red_min_prs"`
+	Budgets         Budgets  `yaml:"budgets"`
+	Merge           Merge    `yaml:"merge"`
+	Intake          Intake   `yaml:"intake"` // thin-task checks of owner intake (SCENARIOS IN-14, IN-15)
+	StallAfter      Duration `yaml:"stall_after"`
+	WorkerTimeout   Duration `yaml:"worker_timeout"`
+	WorkerMaxWall   Duration `yaml:"worker_max_wall"`
 	// UnknownStatusLimit is how long a worker status may stay unknown before the owner is asked (SCENARIOS WD-11).
 	UnknownStatusLimit Duration `yaml:"unknown_status_limit"`
 	// LoopStallAfter is how long a project with ready tasks and no worker may see no event before the owner is asked
@@ -284,6 +287,7 @@ type Project struct {
 	ModelRules ModelRules `yaml:"model_rules,omitempty"`
 	// Lessons is the checklist of recent red causes in the worker prompt and the fix nudge (RC-2).
 	Lessons Lessons `yaml:"lessons"`
+	Learn   Learn   `yaml:"learn"` // Learn queues a learn task for a red cause that recurs (LR-1).
 	// Instructions and InstructionsFile are the standing rules of every worker prompt; at most one is set (WI-1).
 	Instructions     string `yaml:"instructions,omitempty"`
 	InstructionsFile string `yaml:"instructions_file,omitempty"`
@@ -310,14 +314,6 @@ type Project struct {
 	Color string `yaml:"color,omitempty"`
 }
 
-// Milestones is a project's milestones block.
-type Milestones struct {
-	// Acceptance is the instructions of each milestone's acceptance task (SCENARIOS MS-5).
-	Acceptance string `yaml:"acceptance"`
-	// Release is the instructions of the release task after an approved acceptance; empty means no release (MS-8).
-	Release string `yaml:"release,omitempty"`
-}
-
 // ReviewCheckRender is the review check kind that attaches a CI artifact's screenshots (SCENARIOS OC-10).
 const ReviewCheckRender = "render"
 
@@ -336,14 +332,6 @@ type ReviewCheck struct {
 	Widths   []int  `yaml:"widths"`
 	MaxFiles int    `yaml:"max_files"`
 	MaxBytes int64  `yaml:"max_bytes"`
-}
-
-// Budgets bound a run and a task (C-BUDGET).
-type Budgets struct {
-	FixRoundsPerRun int   `yaml:"fix_rounds_per_run"`
-	RolloverPct     int   `yaml:"rollover_pct"`
-	MaxTokensPerRun int64 `yaml:"max_tokens_per_run"`
-	MaxRunsPerTask  int   `yaml:"max_runs_per_task"`
 }
 
 // Load reads the config directory dir, validates every file against its embedded schema and the references

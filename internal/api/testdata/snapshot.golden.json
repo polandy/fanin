@@ -177,6 +177,7 @@
       "kind": "ci",
       "reason": "main is red",
       "fix_task": "t9",
+      "scope": "base",
       "created_at": "2026-03-04T05:06:07Z"
     }
   ],
@@ -255,6 +256,7 @@
           "kind": "ci",
           "reason": "main is red",
           "fix_task": "t9",
+          "scope": "base",
           "created_at": "2026-03-04T05:06:07Z"
         }
       ],
@@ -639,7 +641,11 @@
       "fix_queued",
       "fix_admitted",
       "fix_blocked",
-      "token_over_budget"
+      "token_over_budget",
+      "budget_exceeded",
+      "shared_red_opened",
+      "shared_red_lifted",
+      "shared_red_unreadable"
     ],
     "refresh_types": [
       "task_created",
@@ -734,7 +740,11 @@
       "fix_queued",
       "fix_admitted",
       "fix_blocked",
-      "token_over_budget"
+      "token_over_budget",
+      "budget_exceeded",
+      "shared_red_opened",
+      "shared_red_lifted",
+      "shared_red_unreadable"
     ]
   },
   "last_seq": 13

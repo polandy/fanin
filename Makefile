@@ -7,7 +7,7 @@ COVERAGE_PKGS := $(shell awk '$$1 !~ /^#/ && NF { print $$1 }' $(COVERAGE_FLOORS
 COVERAGE_STABLE_PKGS := internal/sched
 COVERAGE_EXISTING := $(sort $(patsubst %/,%,$(dir $(wildcard $(addsuffix /*.go,$(COVERAGE_PKGS))))))
 
-.PHONY: ci fast ci-static ci-test ci-coverage ci-lint ci-checks check-ratchet build vet test test-shuffle test-crash check-test-shards coverage coverage-stable integration fmt-check shell-check script-test union-lists-check merge-markers-check check-no-sleeps check-docker-user \
+.PHONY: ci fast ci-static ci-test ci-test-sched ci-test-rest ci-test-shuffle-sched ci-test-shuffle-rest test-sched test-rest test-shuffle-rest test-shuffle-sched test-shuffle-owner test-shuffle-fanin ci-coverage ci-lint ci-checks check-ratchet build vet test test-shuffle test-crash check-test-shards coverage coverage-stable integration fmt-check shell-check script-test union-lists-check merge-markers-check check-no-sleeps check-docker-user \
 	check-file-size docs-check skills-check claude-shared-check private-check private-check-history scenario-check vendor-check lint vuln schema-check workflow-lint api-breaking \
 	ui-unit ci-ui
 
@@ -18,6 +18,11 @@ fast: fmt-check vet lint
 # The CI jobs, one signal each; `ci` is their union, lint first.
 ci-lint: fast
 ci-test: build test test-shuffle test-crash
+# The CI test jobs, each well under its limit; their union is ci-test (the `test` job gates on all of them).
+ci-test-sched: test-sched
+ci-test-rest: build test-rest
+ci-test-shuffle-sched: test-shuffle-sched test-crash
+ci-test-shuffle-rest: test-shuffle-rest test-shuffle-owner test-shuffle-fanin
 ci-coverage: coverage
 ci-checks: shell-check workflow-lint script-test union-lists-check merge-markers-check ui-unit check-no-sleeps check-docker-user check-test-shards check-file-size docs-check skills-check claude-shared-check vendor-check \
 	check-ratchet vuln schema-check private-check private-check-history scenario-check api-breaking
@@ -59,21 +64,42 @@ COVERAGE_SHARDS ?= 4
 COVERAGE_TIMEOUT ?= 300
 INTEGRATION_TIMEOUT ?= 120
 
-test:
-	go test -race -count=1 $(RACE_GCFLAGS) $(GO_PKGS)
+test: test-sched test-rest
+
+# The plain race run, split so the CI jobs run side by side: internal/sched alone, then every other package.
+test-sched:
+	go test -race -count=1 $(RACE_GCFLAGS) ./internal/sched
+
+test-rest:
+	go test -race -count=1 $(RACE_GCFLAGS) $$(go list $(GO_PKGS) | grep -vxF "$$(go list ./internal/sched)")
 
 # The shuffle run shards the packages in SHARDED_PKGS by test name, each shard under its own SHUFFLE_TIMEOUT.
-SHARDED_PKGS := ./internal/sched ./internal/owner
+SHARDED_PKGS := ./internal/sched ./internal/owner ./cmd/fanin
 SHUFFLE_SHARDS ?= 8
 SHUFFLE_PKGS = $(shell go list $(GO_PKGS) | grep -vxF "$$(go list $(SHARDED_PKGS))")
 
-test-shuffle:
+# The shuffle run in parts the CI jobs run side by side: the unsharded packages, then each sharded package.
+test-shuffle: test-shuffle-rest test-shuffle-sched test-shuffle-owner test-shuffle-fanin
+
+test-shuffle-rest:
 	scripts/check-test-time.sh $(SHUFFLE_TIMEOUT) $(TEST_TIME_WARN) go test -race -count=1 $(RACE_GCFLAGS) -shuffle=on -timeout=$(SHUFFLE_TIMEOUT)s $(SHUFFLE_PKGS)
-	@for pkg in $(SHARDED_PKGS); do for i in $$(seq 0 $$(($(SHUFFLE_SHARDS) - 1))); do \
-	  echo "shard $$((i + 1))/$(SHUFFLE_SHARDS) of $$pkg"; \
-	  scripts/check-test-time.sh $(SHUFFLE_TIMEOUT) $(TEST_TIME_WARN) go test -race -count=1 $(RACE_GCFLAGS) -shuffle=on -timeout=$(SHUFFLE_TIMEOUT)s \
-	    -run "$$(scripts/test-shards.sh regex $$pkg $(SHUFFLE_SHARDS) $$i)" $$pkg || exit 1; \
-	done; done
+
+test-shuffle-sched:
+	@$(call shuffle-shards,./internal/sched)
+
+test-shuffle-owner:
+	@$(call shuffle-shards,./internal/owner)
+
+test-shuffle-fanin:
+	@$(call shuffle-shards,./cmd/fanin)
+
+define shuffle-shards
+for pkg in $(1); do for i in $$(seq 0 $$(($(SHUFFLE_SHARDS) - 1))); do \
+  echo "shard $$((i + 1))/$(SHUFFLE_SHARDS) of $$pkg"; \
+  scripts/check-test-time.sh $(SHUFFLE_TIMEOUT) $(TEST_TIME_WARN) go test -race -count=1 $(RACE_GCFLAGS) -shuffle=on -timeout=$(SHUFFLE_TIMEOUT)s \
+    -run "$$(scripts/test-shards.sh regex $$pkg $(SHUFFLE_SHARDS) $$i)" $$pkg || exit 1; \
+done; done
+endef
 
 # RP-12 at full size: TestCrashOrder replays every write index without -race or cover, part k of CRASH_PARTS per go test.
 CRASH_PARTS ?= 4
