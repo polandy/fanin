@@ -19,6 +19,7 @@ import { renderVerify } from './verify.js';
 import { renderFormal } from './formal.js';
 import { renderQueue } from './queueview.js';
 import { createPainter, createSplash, realClock } from './splash.js';
+import { place } from './keyed.js';
 
 export const API = '/api/v1';
 const LOGIN_PATH = '/auth/login';
@@ -574,7 +575,9 @@ export function render() {
   for (const id of ['tab-hosts', 'nav-hosts']) document.getElementById(id).hidden = snap.hosts.length === 0;
   const views = { now: nowView, projects: renderProjects, pipeline: renderProjects, queue: renderQueue, decisions: renderDecisions, stats: renderStats, hosts: renderHosts, needs: reviewView, new: renderNewTask, task: split ? renderSplit : renderTask, verify: renderVerify, formal: renderFormal };
   renderShell(r.view === 'task' ? 'task/' + r.id : location.hash, () => {
-    main.replaceChildren(...views[r.view](r));
+    const kids = views[r.view](r);
+    // place keeps a node the view hands back again (the keyed pipeline) where it is.
+    if (kids.every((k) => k instanceof Node)) place(main, kids); else main.replaceChildren(...kids);
     tpScroll(r);
     renderDrawer();
     renderNeeds();

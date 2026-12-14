@@ -10,6 +10,7 @@ import { vfChip } from './verify.js';
 import { fmChip } from './formal.js';
 import { queueHref } from './queueview.js';
 import { prChip } from './prchip.js';
+import { KEY, KEYED, patch } from './keyed.js';
 // The pipeline view: draws Pipeline.layout of the snapshot (docs/dev/mockups/pipeline/concept.md); pipeline-drawer.js opens a node.
 
 const PIPE_SVG_NS = 'http://www.w3.org/2000/svg';
@@ -118,13 +119,13 @@ function pipeQueue(q, rows, byId, project) {
       const n = rows.get(id);
       const t = n.task;
       const ps = Pipeline.pillState(t, byId);
-      kids.push(el('a', { class: 'qrow' + (t.id === pipeSel ? ' sel' : ''), style: at(n.x, n.y, n.w) + ';padding-left:' + (QROW_PAD + n.depth * Pipeline.QINDENT) + 'px',
+      kids.push(el('a', { class: 'qrow' + (t.id === pipeSel ? ' sel' : ''), [KEY]: 't:' + t.id, style: at(n.x, n.y, n.w) + ';padding-left:' + (QROW_PAD + n.depth * Pipeline.QINDENT) + 'px',
         'data-id': t.id, 'data-group': g.key, href: '#task/' + encodeURIComponent(t.id), 'aria-label': (t.title || t.id) + pipeName(t, ps, Pipeline.openDownstream(t.id, byId).length),
         onclick: pipeClick(t.id) }, el('span', { class: 'qid' }, t.id), prChip(t), el('span', { class: 'qti' }, t.title || t.id)));
     }
   }
-  kids.push(el('a', { class: 'qv-link', href: queueHref(project) }, 'Open in Queue →'));
-  return el('div', { class: 'qblock', style: 'left:' + q.x + 'px;top:' + q.y + 'px;width:' + q.w + 'px;height:' + q.h + 'px' }, kids);
+  kids.push(el('a', { class: 'qv-link', [KEY]: 'qv', href: queueHref(project) }, 'Open in Queue →'));
+  return el('div', { class: 'qblock', [KEY]: 'queue:' + project, [KEYED]: true, style: 'left:' + q.x + 'px;top:' + q.y + 'px;width:' + q.w + 'px;height:' + q.h + 'px' }, kids);
 }
 
 function pipeNode(n, byId, doneTop) {
@@ -133,7 +134,7 @@ function pipeNode(n, byId, doneTop) {
     const queued = n.fold === 'queued';
     const backlog = n.fold === 'backlog';
     const fold = queued ? pipeQueued : backlog ? pipeBacklog : pipeDone;
-    return el('button', { class: 'node fold' + (queued ? ' queued-fold' : '') + (backlog ? ' backlog-fold' : ''), style, 'aria-expanded': String(n.open), 'data-fold': n.project,
+    return el('button', { class: 'node fold' + (queued ? ' queued-fold' : '') + (backlog ? ' backlog-fold' : ''), style, 'aria-expanded': String(n.open), 'data-fold': n.project, [KEY]: 'fold:' + n.id,
       'aria-label': queued && !n.open ? foldLabel(n) : null,
       'data-fold-id': n.id, onclick: () => { fold.toggle(n.project); render(); } },
     (queued ? '+' + n.count + ' queued' : backlog ? n.count + ' backlog' : n.count + ' done'), el('span', { class: 'muted' }, n.open ? ' · hide' : ' · show'),
@@ -157,7 +158,7 @@ function pipeNode(n, byId, doneTop) {
     const age = t.state === 'queued' || t.state === 'backlog' ? null : stateAge(t);
     kids.push(el('div', { class: 'sub' }, pipeSub(t, ps, byId, blocks), age ? ' · ' : null, age));
   }
-  const node = el('a', { class: cls.join(' '), style, 'data-id': t.id, href: '#task/' + encodeURIComponent(t.id),
+  const node = el('a', { class: cls.join(' '), style, 'data-id': t.id, [KEY]: 't:' + t.id, href: '#task/' + encodeURIComponent(t.id),
     onclick: pipeClick(t.id) }, kids);
   if (blocks && owned) node.append(el('span', { class: 'ring', title: 'blocks ' + blocks + ' open tasks', 'aria-hidden': 'true' }, blocks));
   return node;
@@ -197,7 +198,7 @@ function pipeLaneHead(lane) {
 function pipeCompactLane(lane) {
   const info = snap.project_info.find((p) => p.name === lane.project) || { name: lane.project };
   const merged = lane.lastMerge ? ['last merge ', timeEl(lane.lastMerge)] : 'nothing merged yet';
-  return el('div', { class: 'lane compact', 'data-project': lane.project, style: 'top:' + lane.y + 'px;height:' + lane.h + 'px' },
+  return el('div', { class: 'lane compact', 'data-project': lane.project, [KEY]: 'lane:' + lane.project, style: 'top:' + lane.y + 'px;height:' + lane.h + 'px' },
     el('button', { class: 'lanehead', type: 'button', 'aria-expanded': 'false', style: '--pc:var(--pal-' + (info.color || 'blue') + ')',
       onclick: () => { pipeIdle.toggle(lane.project); render(); } },
     el('h2', {}, lane.project), el('span', { class: 'muted' }, 'idle · ', merged), el('span', { class: 'muted' }, ' · show')));
@@ -234,7 +235,7 @@ function pipeIdleRow(idle, y) {
     return el('span', { class: 'idle-chip', title: info.max_parallel > 0 ? '0 of ' + info.max_parallel + ' slots' : null },
       el('span', { class: 'dot', style: 'background:var(--pal-' + (info.color || 'blue') + ')' }), name);
   });
-  return el('div', { class: 'idle-projects' + (y === null ? ' flow' : ''), style: (y === null ? '' : 'top:' + y + 'px;') + 'height:' + Pipeline.COMPACT_H + 'px' }, 'Idle:', ...chips);
+  return el('div', { class: 'idle-projects' + (y === null ? ' flow' : ''), [KEY]: 'idle', style: (y === null ? '' : 'top:' + y + 'px;') + 'height:' + Pipeline.COMPACT_H + 'px' }, 'Idle:', ...chips);
 }
 
 export function renderPipeline() {
@@ -250,14 +251,14 @@ export function renderPipeline() {
       ...(L.idle.length ? [pipeIdleRow(L.idle, null)] : [])];
   }
   const gateLevel = needsItems(snap).length - (L.cols.find((c) => c.key === 'owner') || { count: 0 }).count;
-  const head = el('div', { class: 'colhead' }, L.cols.map((c) => el('div', { style: 'width:' + c.w + 'px', class: c.stub ? 'stub' + (c.count ? '' : ' zero') : null,
+  const head = el('div', { class: 'colhead', [KEY]: 'colhead' }, L.cols.map((c) => el('div', { style: 'width:' + c.w + 'px', class: c.stub ? 'stub' + (c.count ? '' : ' zero') : null,
     title: c.stub ? c.label + ': empty' : c.key === 'owner' && gateLevel > 0 ? gateLevel + ' more wait at the gate or project level' : null }, c.label, el('span', { class: 'c' }, c.count))));
-  const canvas = el('div', { class: 'canvas', style: 'width:' + L.W + 'px;height:' + L.H + 'px' });
+  const canvas = el('div', { class: 'canvas', [KEY]: 'canvas', [KEYED]: true, style: 'width:' + L.W + 'px;height:' + L.H + 'px' });
   // Each lane is followed by its nodes, column by column and top to bottom: the reading and tab order.
   const order = (a, b) => a.x - b.x || a.y - b.y;
   for (const lane of L.lanes) {
     if (lane.compact) { canvas.append(pipeCompactLane(lane)); continue; }
-    canvas.append(el('div', { class: 'lane', 'data-project': lane.project, style: 'top:' + lane.y + 'px;height:' + lane.h + 'px' },
+    canvas.append(el('div', { class: 'lane', 'data-project': lane.project, [KEY]: 'lane:' + lane.project, style: 'top:' + lane.y + 'px;height:' + lane.h + 'px' },
       L.cols.filter((c) => !c.stub).map((c) => el('div', { class: 'colbg', style: 'left:' + (c.x + c.w - 1) + 'px' })), pipeLaneHead(lane)));
     const mine = L.nodes.filter((x) => x.project === lane.project);
     for (const n of mine.filter((x) => !x.qrow).sort(order)) {
@@ -266,7 +267,7 @@ export function renderPipeline() {
     }
   }
   if (L.idle.length) canvas.append(pipeIdleRow(L.idle, L.idleY));
-  const svg = pipeSvg('svg', { class: 'edges', width: L.W, height: L.H });
+  const svg = pipeSvg('svg', { class: 'edges', [KEY]: 'edges', width: L.W, height: L.H });
   const defs = pipeSvg('defs');
   for (const k of ['', 'hot', 'dead']) {
     const m = pipeSvg('marker', { id: 'ah' + (k ? '-' + k : ''), class: k, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto' });
@@ -275,9 +276,11 @@ export function renderPipeline() {
   }
   svg.append(defs);
   canvas.append(svg);
-  const scaler = el('div', { class: 'scaler' }, head, canvas);
-  const pipe = el('div', { class: 'pipe' + (pipeSel ? ' with-drawer' : ''), id: 'pipe', 'data-widths': L.cols.map((c) => c.w).join(' ') }, scaler);
-  pipeAfterRender(pipe, scaler, canvas, svg, L, keep, strip);
+  const scaler = el('div', { class: 'scaler', [KEY]: 'scaler', [KEYED]: true }, head, canvas);
+  const fresh = el('div', { class: 'pipe' + (pipeSel ? ' with-drawer' : ''), id: 'pipe', [KEYED]: true, 'data-widths': L.cols.map((c) => c.w).join(' ') }, scaler);
+  // The live pipe takes the fresh build: only changed rows are replaced (UI-R39).
+  const pipe = patch(old, fresh);
+  pipeAfterRender(pipe, pipe.querySelector('.scaler'), pipe.querySelector('.canvas'), pipe.querySelector('svg.edges'), L, keep, strip);
   return [strip, pipe];
 }
 
