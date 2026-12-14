@@ -215,3 +215,82 @@ func TestGitBranchWork(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS SC-22, SP-35
+// The files the salvager tests change.
+const (
+	fileA = "a.go"
+	fileB = "b.go"
+	fileC = "c.go"
+)
+
+func TestGitSalvager(t *testing.T) {
+	p := testConfig().Projects[0]
+	git := func(args ...string) []string { return append([]string{gitBin, "-C", treeA1}, args...) }
+	committed := git("diff", "--name-only", "origin/"+p.Base+"...HEAD", "--")
+	dirty := git("diff", "--name-only", "HEAD", "--")
+	untracked := git("ls-files", "--others", "--exclude-standard")
+	status := git("status", "--porcelain")
+	past := git("rev-list", "--count", "origin/"+p.Base+"..HEAD")
+	const msg = "wip: cancelled"
+	push := git("push", "--no-verify", "origin", "HEAD:refs/heads/"+wipA1)
+
+	t.Run("SC-22_changed_lists_committed_uncommitted_and_untracked_files_once", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(committed, testutil.Reply{Stdout: fileB + "\n" + fileA + "\n"})
+		r.Expect(dirty, testutil.Reply{Stdout: fileA + "\n"})
+		r.Expect(untracked, testutil.Reply{Stdout: fileC + "\n"})
+		got, err := GitBranchWork{Runner: r}.Changed(t.Context(), p, treeA1)
+		r.Done()
+		if d := cmp.Diff([]string{fileA, fileB, fileC}, got); err != nil || d != "" {
+			t.Errorf("Changed = %v, %v (-want +got):\n%s", got, err, d)
+		}
+	})
+	t.Run("SC-22_an_unreadable_diff_is_an_error", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(committed, testutil.Reply{ExitCode: 128})
+		if _, err := (GitBranchWork{Runner: r}).Changed(t.Context(), p, treeA1); err == nil {
+			t.Error("Changed with an unreadable diff = nil, want an error")
+		}
+	})
+	t.Run("SP-35_uncommitted_work_is_committed_and_pushed_to_the_wip_branch", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(status, testutil.Reply{Stdout: " M " + fileA + "\n"})
+		r.Expect(git("add", "-A"), testutil.Reply{})
+		r.Expect(git("commit", "--no-verify", "-m", msg), testutil.Reply{})
+		r.Expect(past, testutil.Reply{Stdout: "2\n"})
+		r.Expect(push, testutil.Reply{})
+		pushed, err := GitBranchWork{Runner: r}.Salvage(t.Context(), p, treeA1, wipA1, msg)
+		r.Done()
+		if err != nil || !pushed {
+			t.Errorf("Salvage = %v, %v; want pushed", pushed, err)
+		}
+	})
+	t.Run("SP-35_a_clean_tree_without_commits_pushes_nothing", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(status, testutil.Reply{})
+		r.Expect(past, testutil.Reply{Stdout: "0\n"})
+		pushed, err := GitBranchWork{Runner: r}.Salvage(t.Context(), p, treeA1, wipA1, msg)
+		r.Done()
+		if err != nil || pushed {
+			t.Errorf("Salvage = %v, %v; want nothing pushed", pushed, err)
+		}
+	})
+	t.Run("SP-35_a_failed_git_step_is_an_error", func(t *testing.T) {
+		for name, script := range map[string][][2]any{
+			"status":   {{status, testutil.Reply{ExitCode: 128}}},
+			"commit":   {{status, testutil.Reply{Stdout: "?? x\n"}}, {git("add", "-A"), testutil.Reply{ExitCode: 1}}},
+			"count":    {{status, testutil.Reply{}}, {past, testutil.Reply{ExitCode: 128}}},
+			"garbled":  {{status, testutil.Reply{}}, {past, testutil.Reply{Stdout: "many"}}},
+			"rejected": {{status, testutil.Reply{}}, {past, testutil.Reply{Stdout: "1"}}, {push, testutil.Reply{ExitCode: 1}}},
+		} {
+			r := testutil.NewRecordingRunner(t)
+			for _, s := range script {
+				r.Expect(s[0].([]string), s[1].(testutil.Reply))
+			}
+			if pushed, err := (GitBranchWork{Runner: r}).Salvage(t.Context(), p, treeA1, wipA1, msg); err == nil || pushed {
+				t.Errorf("%s: Salvage = %v, %v; want an error", name, pushed, err)
+			}
+		}
+	})
+}

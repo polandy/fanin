@@ -18,6 +18,8 @@ func replaceRig(t *testing.T, cfg config.Config, owned []string, edit func(*mode
 	t.Helper()
 	r, _ := widenRig(t, cfg, nil)
 	r.withOwner()
+	r.bw = &fakeBranchWork{rt: r.rt, changed: append(slices.Clone(plainFiles), "CHANGELOG.md", ".github/workflows/ci.yml")}
+	r.branches = r.bw
 	r.start()
 	b := ownerTask("b1")
 	b.AllowedPaths = owned
@@ -71,8 +73,8 @@ func (r *mergeRig) checkReplaced(files []string) model.Task {
 		!strings.HasPrefix(got[0].Detail, want) {
 		r.t.Errorf("task_cancelled = %+v, want one starting %q", got, want)
 	}
-	if d := cmp.Diff([]model.TaskID{"b1"}, repl.After); d != "" {
-		r.t.Errorf("replacement after (-want +got):\n%s", d)
+	if len(repl.After) != 0 {
+		r.t.Errorf("replacement after = %v, want none: a1 waited on nothing (SC-21)", repl.After)
 	}
 	if d := cmp.Diff(append(slices.Clone(widenBase), files...), repl.AllowedPaths); d != "" {
 		r.t.Errorf("replacement allowed_paths (-want +got):\n%s", d)
