@@ -26,8 +26,8 @@ func sharedRig(t *testing.T, fails *fakeFailLog, maxActive int) *mergeRig {
 	return r
 }
 
-// fixTasks are the fix-lane tasks of alpha.
-func (r *mergeRig) fixTasks() []model.Task {
+// laneTasks are the fix-lane tasks of alpha.
+func (r *mergeRig) laneTasks() []model.Task {
 	r.t.Helper()
 	tasks, err := r.st.ProjectTasks(r.t.Context(), projAlpha)
 	if err != nil {
@@ -77,7 +77,7 @@ func TestSharedRed(t *testing.T) {
 		if waits, err := r.st.TaskSuspectWaits(t.Context(), "a1"); err != nil || len(waits) == 0 {
 			t.Errorf("suspect waits of a1 = %v (%v), want one", waits, err)
 		}
-		fixes := r.fixTasks()
+		fixes := r.laneTasks()
 		if len(fixes) != 1 || fixes[0].ID != h.FixTask {
 			t.Fatalf("fix tasks = %+v, want one, the hold's %s", fixes, h.FixTask)
 		}
@@ -95,7 +95,7 @@ func TestSharedRed(t *testing.T) {
 		}
 		r.reportRed(run4, 53, checkBuild)
 		r.holdParked(run4)
-		if got := len(r.fixTasks()); got != 1 {
+		if got := len(r.laneTasks()); got != 1 {
 			t.Errorf("fix tasks after a fourth red PR = %d, want 1", got)
 		}
 		if got := len(r.holds()); got != 1 {
@@ -142,7 +142,7 @@ func TestSharedRed(t *testing.T) {
 		if got := r.events("f1", model.EventSharedRedOpened); len(got) != 2 {
 			t.Errorf("shared_red_opened = %v, want the open and the fold", got)
 		}
-		if fx := r.fixTasks(); len(fx) != 1 {
+		if fx := r.laneTasks(); len(fx) != 1 {
 			t.Errorf("fix tasks = %+v, want only f1", fx)
 		}
 	})
@@ -157,7 +157,7 @@ func TestSharedRed(t *testing.T) {
 		if hs := r.holds(); len(hs) != 0 {
 			t.Errorf("holds = %+v, want none", hs)
 		}
-		if fx := r.fixTasks(); len(fx) != 0 {
+		if fx := r.laneTasks(); len(fx) != 0 {
 			t.Errorf("fix tasks = %+v, want none", fx)
 		}
 	})
@@ -174,7 +174,7 @@ func TestSharedRed(t *testing.T) {
 		if hs := r.holds(); len(hs) != 0 {
 			t.Errorf("holds = %+v, want none", hs)
 		}
-		if fx := r.fixTasks(); len(fx) != 0 {
+		if fx := r.laneTasks(); len(fx) != 0 {
 			t.Errorf("fix tasks = %+v, want none", fx)
 		}
 	})
@@ -244,7 +244,7 @@ func TestSharedRed(t *testing.T) {
 		if hs := r.holds(); len(hs) != 0 {
 			t.Errorf("holds = %+v, want none", hs)
 		}
-		if fx := r.fixTasks(); len(fx) != 0 {
+		if fx := r.laneTasks(); len(fx) != 0 {
 			t.Errorf("fix tasks = %+v, want none: the fix and the hold are one transaction", fx)
 		}
 		if got := r.task("a2").State; got == model.TaskPaused {
