@@ -210,8 +210,9 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   tasks of its project. Ranks are spaced 1024 apart; a move takes the midpoint, and when no gap is left fanind
   renumbers the project in one transaction. A running or finished task, another project's task or a missing token is
   refused. fanind logs `task_moved`. The board and `fanin overview` list the next 5 queued tasks of each project in
-  start order with priority, position and, for a task that waits, why ("waits on t1"); `--after` waits are not
-  changed by a move.
+  start order with priority, position and, for a task that waits, why ("waits on t1"); the order includes the
+  milestone, owner-task and fix-lane keys but not the overlap with an active PR, which the scheduler ranks after the
+  owner-task key; `--after` waits are not changed by a move.
   `task batch <project> <task>=top|bottom|before:<t>|after:<t>|high|normal ...` applies several moves and priority
   changes of one project at once, all or none (a chain moves as one block: its head first, then each kid
   `after:<the one before>`), and prints an `undo:` line: the `fanin task batch` command that puts the queue back. That
