@@ -450,10 +450,11 @@ function learnTable(tasks) {
   const after = (t) => (t.after == null ? el('span', { class: 'muted' }, 'not merged') : el('span', {
     class: 'stats-change ' + (t.after < t.threshold ? 'better' : 'worse') }, String(t.after)));
   return el('table', { class: 'stats-learn-table' },
-    el('thead', {}, el('tr', {}, ['Cause', 'Task', 'State', 'PR', 'Before', 'After'].map((h) => el('th', { scope: 'col' }, h)))),
+    el('thead', {}, el('tr', {}, ['Cause', 'Task', 'State', 'PR', 'Before', 'After', 'Verdict'].map((h) => el('th', { scope: 'col' }, h)))),
     el('tbody', {}, tasks.map((t) => el('tr', { 'data-task': t.task, 'data-cause': t.cause },
       el('th', { scope: 'row' }, t.cause), el('td', {}, t.project + ' · ' + t.task), el('td', {}, t.state),
-      el('td', {}, t.pr ? '#' + t.pr : NO_SAMPLE), el('td', {}, String(t.before)), el('td', {}, after(t))))));
+      el('td', {}, t.pr ? '#' + t.pr : NO_SAMPLE), el('td', {}, String(t.before)), el('td', {}, after(t)),
+      el('td', { class: 'stats-verdict' }, t.verdict || (t.after == null ? NO_SAMPLE : 'pending'))))));
 }
 
 // learnCard lists the learn tasks of the project filter; it reads on its own, so a failure stays in the card.

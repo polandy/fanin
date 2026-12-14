@@ -13,7 +13,7 @@ func TestLearn(t *testing.T) {
 	t.Run("LR-1_off_by_default_with_threshold_five", func(t *testing.T) {
 		cfg, _ := mustLoad(t, with(nil))
 		got := mustProject(t, cfg, "alpha").Learn
-		if diff := cmp.Diff(Learn{Threshold: 5, Evidence: 5}, got); diff != "" {
+		if diff := cmp.Diff(Learn{Threshold: 5, Evidence: 5, MinTasks: 5, MinDrop: 50}, got); diff != "" {
 			t.Errorf("Learn (-want +got):\n%s", diff)
 		}
 		if got.On() {
@@ -24,13 +24,24 @@ func TestLearn(t *testing.T) {
 		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML +
 			"learn:\n  threshold: 3\n  evidence: 2\n  allowed_paths: [AGENTS.md, CLAUDE.md, .claude/skills/, scripts/lint/**]\n"}))
 		got := mustProject(t, cfg, "alpha").Learn
-		want := Learn{Threshold: 3, Evidence: 2,
+		want := Learn{Threshold: 3, Evidence: 2, MinTasks: 5, MinDrop: 50,
 			AllowedPaths: []string{"AGENTS.md", "CLAUDE.md", ".claude/skills/", "scripts/lint/**"}}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("Learn (-want +got):\n%s", diff)
 		}
 		if !got.On() {
 			t.Error("On = false with allowed_paths, want learning on")
+		}
+	})
+	t.Run("LR-11_min_tasks_and_min_drop_are_set_and_bounded", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "learn:\n  min_tasks: 8\n  min_drop: 30\n"}))
+		if got := mustProject(t, cfg, "alpha").Learn; got.MinTasks != 8 || got.MinDrop != 30 {
+			t.Errorf("Learn = %+v, want min_tasks 8 and min_drop 30", got)
+		}
+		for _, bad := range []string{"learn:\n  min_tasks: 0\n", "learn:\n  min_drop: 0\n", "learn:\n  min_drop: 101\n"} {
+			if _, err := Load(writeTree(t, with(map[string]string{fileAlpha: alphaYAML + bad}))); err == nil {
+				t.Errorf("Load of %q = nil error, want the range refused", bad)
+			}
 		}
 	})
 	t.Run("LR-1_enabled_false_turns_it_off", func(t *testing.T) {
