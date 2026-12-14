@@ -117,17 +117,27 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
 **OB-15**
 - Given: a working run whose worker calls `fanin_progress` without a note, or whose hooks send a tool-call beat.
 - Then: the heartbeat is a telemetry row (`heartbeat`, `hook_progress`), never an event; it signals no store
-  change, so it reaches no SSE client. A heartbeat of a `stalled` run is still a `progress` event, which moves the
-  run back to `working`. A progress note with text and the refused stop stay events.
+  change, so it reaches no SSE client. A progress note with text, and the refused stop, update the run's one
+  `run_progress` record in place (the newest note, the verify fold, the note count and the newest
+  `store.ProgressNotesKept` notes) and append no event; for a run that is not `stalled` the write signals no
+  change. A heartbeat, note or refused stop of a `stalled` run moves it back to `working` in the same
+  transaction, and that `run_state` event (detail `progress`) is the only event it appends. A wrong run token
+  changes nothing; a failed write fails the report call. The task read carries the record as `progress` of each
+  run, and the task page reads its current note and kept notes from it. Since a note sends no stream event, an open
+  task page whose newest run has not ended reads the task again every 20 s (`TP_NOTE_POLL_MS`), so a new note
+  reaches its reports and the live view without a reload. `progress` events stored before the record
+  stay until event retention removes them, and the readers still take them.
 - Source: `docs/dev/spec/observability.md`. Test: `internal/report/hook_test.go`, `internal/report/report_test.go`,
-  `internal/api/hook_route_test.go`. Mark: CHANGES (new).
+  `internal/report/progress_record_test.go`, `internal/store/run_progress_test.go`, `internal/api/task_read_test.go`,
+  `internal/api/hook_route_test.go`, `scripts/render/live.test.js`. Mark: CHANGES (new).
 
 **OB-16**
 - Given: heartbeats written as telemetry.
-- Then: they wake no scheduler step. The stall timer counts the newest liveness row as activity, so a run that only
-  sends heartbeats is not stalled; a `hook_progress` row makes the run hooked, so its quiet pane is no stall, while a
-  bare `heartbeat` is no hook.
-- Source: `docs/dev/spec/observability.md`. Test: `internal/sched/telemetry_test.go`, `internal/sched/hook_test.go`.
+- Then: they wake no scheduler step. The stall timer counts the newest liveness row and the `at` of the run's
+  `run_progress` record as activity, so a run that only sends heartbeats or notes is not stalled; a `hook_progress`
+  row makes the run hooked, so its quiet pane is no stall, while a bare `heartbeat` is no hook.
+- Source: `docs/dev/spec/observability.md`. Test: `internal/sched/telemetry_test.go`, `internal/sched/hook_test.go`,
+  `internal/sched/progress_record_test.go`.
   Mark: CHANGES (new).
 
 **OB-17**

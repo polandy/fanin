@@ -16,6 +16,8 @@ import { queueHref, queuePick } from './queueview.js';
 const TP_TIMELINE = 5;
 const TP_REPORT_TYPES = ['progress', 'token_usage'];
 const TP_MINUTE_MS = 60000;
+// A run's notes are quiet writes (OB-15): the page re-reads a live run's task this often to show them.
+const TP_NOTE_POLL_MS = 20000;
 const TP_MINUTES_PER_HOUR = 60;
 const TP_HOURS_PER_DAY = 24;
 const TP_SEP = ' · ';
@@ -104,7 +106,7 @@ const tpEventRow = (task) => (e) => el('li', { class: 'tp-ev' }, tpTime(e.at), e
 
 // tpFacts is the line under the state: context, tokens and the last sign of life.
 function tpFacts(d, run) {
-  const last = d.events.reduce((a, e) => (!a || Date.parse(e.at) > Date.parse(a) ? e.at : a), '');
+  const last = [...d.events, ...tpNotes(d)].reduce((a, e) => (!a || Date.parse(e.at) > Date.parse(a) ? e.at : a), '');
   const facts = [run && run.context_pct ? 'context ' + run.context_pct + '%' : '',
     run && run.budget && run.budget.total_tokens ? tpNumber(run.budget.total_tokens) + ' tokens' : '',
     last ? 'last sign of life ' + tpAgo(last) : ''].filter(Boolean);
@@ -151,16 +153,24 @@ function tpLiveAct(box, t) {
   acts.prepend(liveButton(t, () => tpLiveInfo(t.id)));
 }
 
-// tpLiveInfo is what the live view shows of the page's last read: the newest run and progress note.
+// tpLiveInfo is what the live view shows of the page's last read: the newest run and its note, from the run's
+// progress record, else from the newest progress event of a run from before the record (OB-15).
 function tpLiveInfo(id) {
   const d = tpEntry && tpEntry.id === id && tpEntry.detail;
   if (!d) return {};
+  const run = tpLatestRun(d.runs);
+  if (run && run.progress) return { run, note: run.progress.note };
   const note = d.events.filter((e) => e.type === 'progress').reduce((a, e) => (!a || e.seq > a.seq ? e : a), null);
-  return { run: tpLatestRun(d.runs), note: note ? note.detail : '' };
+  return { run, note: note ? note.detail : '' };
 }
 
+// tpNotes are the kept notes of each run's progress record as progress rows, for the reports list.
+const tpNotes = (d) => d.runs.flatMap((r) => ((r.progress && r.progress.recent) || []).map((n) =>
+  ({ type: 'progress', at: n.at, detail: n.note, run_id: r.id })));
+
 function tpActivity(d) {
-  const reports = d.events.filter((e) => TP_REPORT_TYPES.includes(e.type));
+  const reports = [...d.events.filter((e) => TP_REPORT_TYPES.includes(e.type)), ...tpNotes(d)]
+    .sort((a, b) => new Date(a.at) - new Date(b.at));
   const rest = d.events.filter((e) => !TP_REPORT_TYPES.includes(e.type)).reverse();
   const run = tpLatestRun(d.runs);
   const out = [el('h3', {}, 'Activity'),
@@ -276,6 +286,19 @@ async function tpLoad(root, id) {
   tpRepaint(root, id);
   liveRefresh(id, () => tpLiveInfo(id));
   if (entry.detail) tpOpenStream(id);
+  tpPollNotes(root, id);
+}
+
+// tpPollNotes schedules the next read of a task whose newest run still lives; each read replaces the last schedule.
+function tpPollNotes(root, id) {
+  clearTimeout(tpPollTimer);
+  const run = tpEntry.detail && tpLatestRun(tpEntry.detail.runs);
+  if (!run || TP_RUN_ENDED.includes(run.state) || tpStreamId !== id) return;
+  tpPollTimer = setTimeout(() => {
+    if (tpStreamId !== id || !root.isConnected) return;
+    if (document.visibilityState === 'hidden') { tpPollNotes(root, id); return; }
+    tpLoad(root, id);
+  }, TP_NOTE_POLL_MS);
 }
 
 export function renderTask(r) {
@@ -312,6 +335,7 @@ let tpStream = null;
 let tpStreamId = '';
 let tpStreamFailures = 0;
 let tpStreamTimer = 0;
+let tpPollTimer = 0;
 let tpWant = '';
 
 // tpCursor is the highest event sequence the page shows.
@@ -337,6 +361,7 @@ export function tpSettle() {
 
 function tpCloseStream() {
   clearTimeout(tpStreamTimer);
+  clearTimeout(tpPollTimer);
   if (tpStream) tpStream.close();
   tpStream = null;
   tpStreamId = '';
