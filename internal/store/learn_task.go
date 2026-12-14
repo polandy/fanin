@@ -1,0 +1,154 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/polandy/fanin/internal/model"
+)
+
+// learnTaskSelect reads learn rows with their task's state and the PR of the task or its newest run that reported one.
+const learnTaskSelect = `SELECT l.task_id, l.project, l.cause, l.count, l.threshold, l.window_seconds, l.dropped,
+	l.created_at, l.merge_commit, l.merged_at, t.state, COALESCE(NULLIF(t.pr, 0), (SELECT json_extract(r.result, '$.PR')
+	FROM runs r WHERE r.task_id = t.id AND json_valid(r.result) AND json_extract(r.result, '$.PR') > 0
+	ORDER BY r.started_at DESC LIMIT 1), 0)
+	FROM learn_tasks l JOIN tasks t ON t.id = l.task_id`
+
+// CreateLearn records the learn row of a task created in the same transaction (SCENARIOS LR-1).
+func (t *Tx) CreateLearn(ctx context.Context, l model.LearnTask) error {
+	if l.TaskID == "" || l.Project == "" || !l.Cause.Lesson() {
+		return fmt.Errorf("%w: learn row of task %q project %q cause %q; set the task, the project and a lesson cause",
+			ErrInvalid, l.TaskID, l.Project, l.Cause)
+	}
+	if _, err := t.tx.ExecContext(ctx, `INSERT INTO learn_tasks (task_id, project, cause, count, threshold,
+		window_seconds, dropped, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, string(l.TaskID), l.Project,
+		string(l.Cause), l.Count, l.Threshold, int64(l.Window/time.Second), l.Dropped, toDB(t.now)); err != nil {
+		return fmt.Errorf("store: create the learn row of %s: %w", l.TaskID, err)
+	}
+	return nil
+}
+
+// LearnOf reads the learn rows of project and cause inside the transaction, oldest first; After stays nil.
+func (t *Tx) LearnOf(ctx context.Context, project string, cause model.RedCause) ([]model.LearnRow, error) {
+	rows, err := t.tx.QueryContext(ctx, learnTaskSelect+` WHERE l.project = ? AND l.cause = ? ORDER BY l.created_at,
+		l.task_id`, project, string(cause))
+	return scanLearnTasks(rows, err, project)
+}
+
+// LearnOf reads the learn rows of project and cause, oldest first; After stays nil.
+func (s *Store) LearnOf(ctx context.Context, project string, cause model.RedCause) ([]model.LearnRow, error) {
+	rows, err := s.db.QueryContext(ctx, learnTaskSelect+` WHERE l.project = ? AND l.cause = ? ORDER BY l.created_at,
+		l.task_id`, project, string(cause))
+	return scanLearnTasks(rows, err, project)
+}
+
+// LearnRows reads the learn rows of project ("" for all), newest first, each merged one with the red verdicts of its
+// cause from the merge up to now, at most its window (SCENARIOS LR-9).
+func (s *Store) LearnRows(ctx context.Context, project string, now time.Time) ([]model.LearnRow, error) {
+	rows, err := s.db.QueryContext(ctx, learnTaskSelect+` WHERE (? = '' OR l.project = ?) ORDER BY l.created_at DESC,
+		l.task_id DESC`, project, project)
+	out, err := scanLearnTasks(rows, err, project)
+	if err != nil {
+		return nil, err
+	}
+	for i, l := range out {
+		if !l.Merged() {
+			continue
+		}
+		to := l.MergedAt.Add(l.Window)
+		if now.Before(to) {
+			to = now
+		}
+		reds, err := s.RedCauses(ctx, l.Project, l.MergedAt, to)
+		if err != nil {
+			return nil, err
+		}
+		n := len(slices.DeleteFunc(reds, func(r model.RedCauseRow) bool { return r.Cause != l.Cause }))
+		out[i].After = &n
+	}
+	return out, nil
+}
+
+func scanLearnTasks(rows *sql.Rows, err error, project string) ([]model.LearnRow, error) {
+	if err != nil {
+		return nil, fmt.Errorf("store: read the learn tasks of %q: %w", project, err)
+	}
+	out, err := scanAll(rows, func(sc scanner) (model.LearnRow, error) {
+		var (
+			l                       model.LearnRow
+			id, cause, state        string
+			window, created, merged int64
+		)
+		err := sc.Scan(&id, &l.Project, &cause, &l.Count, &l.Threshold, &window, &l.Dropped, &created,
+			&l.MergeCommit, &merged, &state, &l.PR)
+		l.TaskID, l.Cause, l.State = model.TaskID(id), model.RedCause(cause), model.TaskState(state)
+		l.Window, l.CreatedAt, l.MergedAt = time.Duration(window)*time.Second, fromDB(created), fromDB(merged)
+		return l, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: read the learn tasks of %q: %w", project, err)
+	}
+	return out, nil
+}
+
+// MarkLearnMerged records the merge of task's PR at commit on its learn row; a task without one is left alone and a
+// row that merged before keeps its first merge (SCENARIOS LR-5).
+func (t *Tx) MarkLearnMerged(ctx context.Context, task model.TaskID, commit string) error {
+	if _, err := t.tx.ExecContext(ctx, `UPDATE learn_tasks SET merge_commit = ?, merged_at = ?
+		WHERE task_id = ? AND merged_at = 0`, commit, toDB(t.now), string(task)); err != nil {
+		return fmt.Errorf("store: record the merge of learn task %s: %w", task, err)
+	}
+	return nil
+}
+
+// PRLearnCause is the cause of the open learn task whose PR is pr, "" when the PR belongs to none (SCENARIOS LR-8).
+func (s *Store) PRLearnCause(ctx context.Context, project string, pr int) (model.RedCause, error) {
+	var cause string
+	err := s.db.QueryRowContext(ctx, `SELECT l.cause FROM learn_tasks l JOIN tasks t ON t.id = l.task_id
+		WHERE t.project = ? AND t.state NOT IN (?, ?, ?) AND (t.pr = ? OR EXISTS (SELECT 1 FROM runs r
+		WHERE r.task_id = t.id AND json_valid(r.result) AND json_extract(r.result, '$.PR') = ?))
+		ORDER BY t.created_at DESC LIMIT 1`, project, string(model.TaskDone), string(model.TaskCanceled),
+		string(model.TaskFailed), pr, pr).Scan(&cause)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("store: read the learn task of %s PR #%d: %w", project, pr, err)
+	}
+	return model.RedCause(cause), nil
+}
+
+// RedEvidence returns the newest n red verdicts of project with cause in (from, to], newest first, each with its
+// task, PR and the verdict's cause and summary text (SCENARIOS LR-4).
+func (s *Store) RedEvidence(ctx context.Context, project string, cause model.RedCause, from, to time.Time,
+	n int) ([]model.RedEvidence, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT seq, type, project, task_id, run_id, at, detail, from_state, to_state,
+		actor, attrs FROM events WHERE type = ? AND at > ? AND at <= ? AND project = ? ORDER BY seq DESC`,
+		string(model.EventGateVerdict), toDB(from), toDB(to), project)
+	if err != nil {
+		return nil, fmt.Errorf("store: read the red evidence of %s %s: %w", project, cause, err)
+	}
+	evs, err := scanAll(rows, scanEvent)
+	if err != nil {
+		return nil, fmt.Errorf("store: read the red evidence of %s %s: %w", project, cause, err)
+	}
+	var out []model.RedEvidence
+	for _, ev := range evs {
+		if len(out) >= n {
+			break
+		}
+		if c, ok := model.RedCauseOf(ev); !ok || c != cause {
+			continue
+		}
+		e := model.RedEvidence{TaskID: ev.TaskID, At: ev.At}
+		if v, err := model.GateVerdictOf(ev); err == nil {
+			e.PR, e.Text = v.PR, v.Cause+" "+v.Summary
+		}
+		out = append(out, e)
+	}
+	return out, nil
+}

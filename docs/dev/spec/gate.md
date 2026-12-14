@@ -171,7 +171,9 @@ description; the push guard reads `git diff -U0` of the outside paths. Any other
 
 `scope.Merge` is the one merge of every widening: over `scope.MaxPaths` entries it runs `scope.Compact` (SC-10):
 exact files of one directory sharing a basename prefix (up to the first `_` or `.`) and extension become
-`dir/prefix*.ext`, then those sharing an extension become `dir/*.ext`, each glob at the place of its first file.
+`dir/prefix*.ext`, then those sharing an extension become `dir/*.ext`, each glob at the place of its first file;
+still over the cap, the entries under the deepest directory holding two or more become `dir/**`, repeated until the
+list fits (never a brace glob).
 A glob that could reach a `quality.guard_paths` file, a workflow directory (`scope.WorkflowDirs`) or
 `scope.CIGuardPaths` is not made; globs and directories already in the list stay. A list still over the cap is
 `scope.ErrInvalid`. `sched.widenOrAsk` checks `scope.Merge` before offering `Widen allowed_paths`: when it would
@@ -228,7 +230,7 @@ Every RED carries its cause (`gate.Cause`): `closed` (not open, or another base)
 checks; on Gitea any other RED), `no_verify` and `verify` (the verify stage after CI, VF-10), `no_review` (a GitHub head without any review, every other check green), `review`
 (none with a verdict, or a failed one), `timeout` (a wait or poll limit) or `unposted` (a GitHub wait limit
 reached while a required check was never posted, GH-20) or `never_started` and `behind` (a required check absent
-after `required_wait` with nothing running, on a current head or one behind the base, GH-59) or `series` (MG-30) or `reserve` (a new numbered file whose number the PR's task did not reserve, CH-53) or `forge_outage` (runs of the head ended in `startup_failure`, GH-56). A conflict wins over failed checks. The scheduler picks the nudge by it.
+after `required_wait` with nothing running, on a current head or one behind the base, GH-59) or `series` (MG-30) or `reserve` (a new numbered file whose number the PR's task did not reserve, CH-53) or `learned` (a learn task's PR whose body lacks its `## Learned` section or `Learned-Cause` trailer, [learn](learn.md), LR-8) or `forge_outage` (runs of the head ended in `startup_failure`, GH-56). A conflict wins over failed checks. The scheduler picks the nudge by it.
 `Result.Also` lists the causes the reasons name besides `Cause`, in the order `conflict`, `ci`, `review`
 (GH-17); `Cause` is the first of them. A RED with one cause has none. A `ci` RED with no other cause whose failed
 checks are all named by the project's active ci hold parks the task on that hold instead of a nudge (GH-49).

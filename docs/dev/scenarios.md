@@ -50,7 +50,7 @@ One file per area under `scenarios/`, named by the ID prefix. Each file starts w
 - [`CF`](scenarios/CF.md): 6. Conflicts
 - [`MG`](scenarios/MG.md): 7. Merge lock, post-merge hook, merge hold
 - [`LN`](scenarios/LN.md): 8. Lanes
-- [`CH`](scenarios/CH.md): 39. Chain
+- [`CH`](scenarios/CH.md): 40. Chain
 - [`WA`](scenarios/WA.md): 10. watch-agents, arm/park/check, Stop hook
 - [`WD`](scenarios/WD.md): 18. Watchdog
 - [`OC`](scenarios/OC.md): 12. Opencode path + review
@@ -98,6 +98,7 @@ One file per area under `scenarios/`, named by the ID prefix. Each file starts w
 - [`TR`](scenarios/TR.md): 54. Failure triage
 - [`QD`](scenarios/QD.md): 55. Quota-aware dispatch
 - [`RC`](scenarios/RC.md): 56. Red-cause lessons
+- [`LR`](scenarios/LR.md): 57. Learning loop
 
 ## Adding a scenario
 

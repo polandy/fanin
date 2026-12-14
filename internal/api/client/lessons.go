@@ -15,7 +15,7 @@ func (c *Client) StatsLessons(ctx context.Context, project string) (wire.StatsLe
 	var l wire.StatsLessons
 	path := "/api/v1/stats/lessons"
 	if project != "" {
-		path += "?" + url.Values{"project": {project}}.Encode()
+		path += "?" + url.Values{queryProject: {project}}.Encode()
 	}
 	err := c.do(ctx, http.MethodGet, path, nil, &l)
 	return l, err

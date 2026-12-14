@@ -664,3 +664,28 @@ func TestUIR30_FixtureServesQueue(t *testing.T) {
 		t.Errorf("the fixture queue has %d ready and %d waiting entries, want both", ready, waiting)
 	}
 }
+
+// see SCENARIOS LR-9: the fixture serves its learn tasks, narrowed to the asked project.
+func TestLR9_FixtureServesLearnTasks(t *testing.T) {
+	fx := loadTestFixture(t)
+	fx.Learn = []model.LearnRow{
+		{LearnTask: model.LearnTask{TaskID: "a-1", Project: "alpha", Cause: model.RedLint, Count: 5}},
+		{LearnTask: model.LearnTask{TaskID: "b-1", Project: "beta", Cause: model.RedTest, Count: 6}},
+	}
+	h, err := fx.Handler(Token)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	var all, alpha wire.StatsLearn
+	if code := get(t, srv, "/api/v1/stats/learn", &all); code != http.StatusOK {
+		t.Fatalf("learn status = %d, want 200", code)
+	}
+	if code := get(t, srv, "/api/v1/stats/learn?project=alpha", &alpha); code != http.StatusOK {
+		t.Fatalf("learn alpha status = %d, want 200", code)
+	}
+	if len(all.Tasks) != 2 || len(alpha.Tasks) != 1 || alpha.Tasks[0].Task != "a-1" {
+		t.Errorf("learn all/alpha = %+v / %+v, want both / only a-1", all.Tasks, alpha.Tasks)
+	}
+}
