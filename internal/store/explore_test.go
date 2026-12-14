@@ -239,3 +239,58 @@ func TestExploreMigrationOnExistingDatabaseEX24(t *testing.T) {
 		t.Fatal("the finding was not created on the migrated database")
 	}
 }
+
+// TestExploreReadFailuresEX24 covers an unreadable store: a read is an error, never an empty answer.
+func TestExploreReadFailuresEX24(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newStore(t)
+	id := startExploreRun(t, s, project)
+	upsertFinding(t, s, id, "fp1")
+	if _, err := s.db.ExecContext(ctx, `UPDATE explore_findings SET screenshots = 'nope'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ListFindings(ctx, project); err == nil {
+		t.Fatal("ListFindings over a corrupt row returned no error")
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ListFindings(ctx, project); err == nil {
+		t.Fatal("ListFindings on a closed store returned no error")
+	}
+	if _, err := s.LastExploreRun(ctx, project); err == nil || errors.Is(err, ErrNotFound) {
+		t.Fatalf("LastExploreRun on a closed store = %v, want a read error", err)
+	}
+}
+
+// TestExploreWriteFailuresEX24 covers write errors from a missing table.
+func TestExploreWriteFailuresEX24(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newStore(t)
+	id := startExploreRun(t, s, project)
+	errRollback := errors.New("roll back")
+	err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
+		if _, err := tx.tx.ExecContext(ctx, `DROP TABLE explore_findings`); err != nil {
+			return err
+		}
+		if _, err := tx.tx.ExecContext(ctx, `DROP TABLE explore_runs`); err != nil {
+			return err
+		}
+		if _, err := tx.StartExploreRun(ctx, ExploreRun{Project: project}); err == nil {
+			t.Error("StartExploreRun without a table returned no error")
+		}
+		if err := tx.FinishExploreRun(ctx, id, ExploreRunFinished, ""); err == nil {
+			t.Error("FinishExploreRun without a table returned no error")
+		}
+		if _, _, err := tx.UpsertExploreFinding(ctx, ExploreFinding{Project: project, RunID: id, Fingerprint: "f"}); err == nil {
+			t.Error("UpsertExploreFinding without a table returned no error")
+		}
+		if err := tx.SetFindingTask(ctx, project, "f", "t"); err == nil || errors.Is(err, ErrNotFound) {
+			t.Errorf("SetFindingTask without a table = %v, want a write error", err)
+		}
+		return errRollback
+	})
+	if !errors.Is(err, errRollback) {
+		t.Fatalf("Transition = %v, want the rollback error", err)
+	}
+}
