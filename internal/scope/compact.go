@@ -28,7 +28,8 @@ func Merge(allowed, paths, guard []string) ([]string, error) {
 // Compact shrinks the exact files of paths deterministically: files of one directory sharing a basename prefix
 // (up to the first "_" or ".") and extension become "dir/prefix*.ext", and when that is not enough the files of
 // one directory sharing an extension become "dir/*.ext". A glob replaces its files where the first of them stood.
-// It never reaches past one directory level and never covers a path of guard, WorkflowDirs or CIGuardPaths; globs
+// Last, while still over the cap, the entries under the deepest directory holding two or more become "dir/**"
+// (never a brace glob). It never covers a path of guard, WorkflowDirs or CIGuardPaths; globs
 // and directories already in paths stay as they are (SCENARIOS SC-10).
 func Compact(paths, guard []string) []string {
 	guards := slices.Concat(guard, WorkflowDirs, CIGuardPaths)
@@ -39,7 +40,61 @@ func Compact(paths, guard []string) []string {
 		}
 		out = group(out, guards, key)
 	}
+	for len(out) > MaxPaths {
+		next, ok := collapseDir(out, guards)
+		if !ok {
+			break
+		}
+		out = next
+	}
 	return out
+}
+
+// collapseDir replaces the entries under the deepest directory that holds two or more of them (ties: most entries,
+// then name) by "dir/**", at the place of the first. It reports false when no such directory is safe to glob.
+func collapseDir(paths, guards []string) ([]string, bool) {
+	count := map[string]int{}
+	for _, p := range paths {
+		for _, d := range dirsOf(p) {
+			count[d]++
+		}
+	}
+	best := ""
+	for d, n := range count {
+		if n < 2 || touchesGuard(d+"/**", guards) {
+			continue
+		}
+		depth, bestDepth := strings.Count(d, "/"), strings.Count(best, "/")
+		if best == "" || depth > bestDepth || depth == bestDepth && (n > count[best] || n == count[best] && d < best) {
+			best = d
+		}
+	}
+	if best == "" {
+		return paths, false
+	}
+	glob := best + "/**"
+	var out []string
+	placed := false
+	for _, p := range paths {
+		if !slices.Contains(dirsOf(p), best) {
+			out = append(out, p)
+			continue
+		}
+		if !placed {
+			placed = true
+			out = append(out, glob)
+		}
+	}
+	return out, true
+}
+
+// dirsOf lists the glob-free directories above p, from its own directory up to the top directory.
+func dirsOf(p string) []string {
+	var dirs []string
+	for d := path.Dir(p); d != "." && d != "/" && !strings.ContainsAny(d, globChars); d = path.Dir(d) {
+		dirs = append(dirs, d)
+	}
+	return dirs
 }
 
 // prefixKey is the glob of base's prefix group: "x*.go" for x.go and x_test.go; empty when base has none.

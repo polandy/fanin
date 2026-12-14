@@ -3,6 +3,8 @@ package scope
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -90,6 +92,32 @@ func TestMerge(t *testing.T) {
 		_, err := Merge(singles(11), singles(22)[11:], nil)
 		if !errors.Is(err, ErrInvalid) {
 			t.Errorf("Merge = %v, want %v", err, ErrInvalid)
+		}
+	})
+
+	t.Run("SC-10_a_widen_of_11_files_onto_18_entries_is_accepted_within_the_cap_and_has_no_brace_glob", func(t *testing.T) {
+		allowed := singles(18)
+		var add []string
+		for i := range 11 {
+			add = append(add, fmt.Sprintf("internal/deep/sub%02d/f.go", i))
+		}
+		got, err := Merge(allowed, add, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) > MaxPaths {
+			t.Errorf("%d entries, want at most %d: %v", len(got), MaxPaths, got)
+		}
+		for _, g := range got {
+			if strings.ContainsAny(g, "{}") {
+				t.Errorf("entry %q is a brace glob", g)
+			}
+		}
+		if !slices.Contains(got, "internal/deep/**") {
+			t.Errorf("merged %v lacks internal/deep/**", got)
+		}
+		if outside := Outside(got, concat(allowed, add)); len(outside) > 0 {
+			t.Errorf("compacted list no longer covers %v", outside)
 		}
 	})
 
