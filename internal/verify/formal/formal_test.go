@@ -13,14 +13,17 @@ import (
 )
 
 const (
-	covPath  = ".claude/skills/formal-verify-gate/coverage.md"
-	syncSHA  = "0123abc"
-	headSHA  = "fedcba9"
-	srcFile  = "internal/gate/gate.go"
-	areaGate = "gate"
-	gateGlob = "internal/gate/**"
-	gitDiff  = "diff"
-	gitRev   = "rev-parse"
+	covPath   = ".claude/skills/formal-verify-gate/coverage.md"
+	syncSHA   = "0123abc"
+	headSHA   = "fedcba9"
+	srcFile   = "internal/gate/gate.go"
+	areaGate  = "gate"
+	gateGlob  = "internal/gate/**"
+	gitDiff   = "diff"
+	gitRev    = "rev-parse"
+	gitLsTree = "ls-tree"
+	gitShow   = "show"
+	repoDir   = "/repo"
 )
 
 func block(extra string) string {
@@ -158,7 +161,7 @@ func exit(code int) error { return &runtime.ExitError{Code: code} }
 
 // TestStalenessFV3 (see SCENARIOS FV-3): stale when covered files changed past sync_commit.
 func TestStalenessFV3(t *testing.T) {
-	rec := Record{Area: areaGate, Property: "p1", Files: []string{gateGlob}, SyncCommit: syncSHA, Repo: "/repo"}
+	rec := Record{Area: areaGate, Property: "p1", Files: []string{gateGlob}, SyncCommit: syncSHA, Repo: repoDir}
 	ok := call{out: syncSHA + "\n"}
 	tests := []struct {
 		name       string
@@ -203,10 +206,44 @@ func TestStalenessFV3(t *testing.T) {
 				t.Errorf("verdict mismatch (-want +got):\n%s", diff)
 			}
 			for _, d := range fr.dirs {
-				if d != "/repo" {
+				if d != repoDir {
 					t.Errorf("git ran in %q, want /repo", d)
 				}
 			}
 		})
 	}
+}
+
+// TestLoadRefFV13 (see SCENARIOS FV-13): the coverage files of a ref are read through git; a git failure is an error.
+func TestLoadRefFV13(t *testing.T) {
+	ls := covPath + "\nREADME.md\n.claude/skills/formal-verify-gate/SKILL.md\n"
+	t.Run("FV-13 reads the coverage files of the ref", func(t *testing.T) {
+		fr := &fakeRunner{by: map[string]call{gitLsTree: {out: ls}, gitShow: {out: block("")}}}
+		got, err := LoadRef(context.Background(), fr, repoDir, "origin/main")
+		if err != nil || len(got) != 1 || got[0].Area != areaGate || got[0].Repo != repoDir {
+			t.Fatalf("LoadRef = %+v, %v", got, err)
+		}
+	})
+	t.Run("FV-13 no skills is an empty answer", func(t *testing.T) {
+		fr := &fakeRunner{by: map[string]call{gitLsTree: {}}}
+		if got, err := LoadRef(context.Background(), fr, repoDir, "origin/main"); err != nil || len(got) != 0 {
+			t.Errorf("LoadRef = %+v, %v", got, err)
+		}
+	})
+	for name, by := range map[string]map[string]call{
+		"ls-tree fails": {gitLsTree: {err: exit(128)}},
+		"show fails":    {gitLsTree: {out: ls}, gitShow: {err: exit(128)}},
+	} {
+		t.Run("FV-13 "+name+" is ErrGit", func(t *testing.T) {
+			if _, err := LoadRef(context.Background(), &fakeRunner{by: by}, repoDir, "origin/main"); !errors.Is(err, ErrGit) {
+				t.Errorf("error = %v, want ErrGit", err)
+			}
+		})
+	}
+	t.Run("FV-13 a bad coverage file is ErrInvalid", func(t *testing.T) {
+		fr := &fakeRunner{by: map[string]call{gitLsTree: {out: ls}, gitShow: {out: "no frontmatter"}}}
+		if _, err := LoadRef(context.Background(), fr, repoDir, "origin/main"); !errors.Is(err, ErrInvalid) {
+			t.Errorf("error = %v, want ErrInvalid", err)
+		}
+	})
 }
