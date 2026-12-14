@@ -490,6 +490,7 @@ func TestPRHead(t *testing.T) {
 type fakeFailLog struct {
 	mu   sync.Mutex
 	log  string
+	byPR map[int]string // the log of a PR, in place of log
 	err  error
 	asks []int
 }
@@ -499,6 +500,9 @@ func (f *fakeFailLog) FailedLog(_ context.Context, _ config.Project, pr int) (st
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.asks = append(f.asks, pr)
+	if l, ok := f.byPR[pr]; ok {
+		return l, f.err
+	}
 	return f.log, f.err
 }
 

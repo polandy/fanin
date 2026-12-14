@@ -17,3 +17,21 @@ A fix task never waits behind a limit that the very red state it fixes occupies.
   `internal/store/hold_test.go`, `internal/model/hold_test.go`, `internal/owner/commands_test.go`,
   `internal/api/owner_routes_test.go`, `internal/api/hold_dto_test.go`, `cmd/fanin/cmd_owner_test.go`,
   `cmd/fanin/cmd_overview_test.go`. Mark: NEW.
+
+**FX-3**
+- Given: `projects.<p>.shared_red_min_prs` (default 2, `0` off) and a green base; open PR tasks of the project gated
+  red on CI alone.
+- When: that many of them are red on the same cause key (the digest of the failed log: checks, kind and failing
+  tests; never the check name alone) and no ci hold stands.
+- Then: one transaction opens a ci hold with scope `branches` (reason `fix red CI shared by PRs: <checks>`, the PRs
+  listed) on one fix task: the open fix-lane task that fixes the same cause, else a new owner task in the fix lane of
+  priority high whose prompt names the PRs and carries the digest; `shared_red_opened` is appended on it. The PRs
+  park on the hold through the park-on-hold path without a fix round (a PR gated red before the hold took its round
+  and parks on its next red); a further PR red on the cause parks and adds no fix. One red PR, or PRs red on the
+  same check for different tests, open nothing. A red whose failed log is unreadable counts toward none and appends
+  `shared_red_unreadable`. A second cause that reaches the count folds into the standing shared-red hold: its checks,
+  PRs and fix cause grow and the fix task's prompt names it while the task has not started. The fix task runs past
+  `max_active_prs` in the next fill; its merge lifts the hold (`shared_red_lifted`) and the parked PRs are gated
+  again, with no owner question.
+- Source: owner task fanin-612. Test: `internal/sched/shared_red_test.go`, `internal/store/hold_test.go`,
+  `internal/config/shared_red_test.go`. Mark: NEW.

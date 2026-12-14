@@ -191,6 +191,7 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 	}
 	delete(s.slotWaits, run.TaskID)
 	delete(s.drainHeld, run.TaskID)
+	delete(s.sharedReds, run.TaskID)
 	s.bindReady(run.TaskID, res.Head)
 	if asked, err := s.mockupGate(ctx, p, task, run, v.PR); asked || err != nil {
 		return err
@@ -289,6 +290,9 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 		return s.forgeOutage(ctx, p, run, pr, res)
 	default:
 		return s.blockAnalysis(ctx, p, run, why)
+	}
+	if err := s.sharedRed(ctx, p, cur, pr, res); err != nil {
+		return err
 	}
 	if parked, err := s.parkOnHold(ctx, p, cur, pr, res); parked || err != nil {
 		return err
