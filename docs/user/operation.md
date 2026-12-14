@@ -97,7 +97,7 @@ fanin hold add ci --project alpha --fix t5 --reason "CI job timeout"  # main is 
 fanin hold fix h1 t7           # the ci hold h1 waits for t7's merge, an existing task, instead of its fix task
 fanin hold add release --project alpha --pr 88 --reason "v1.4.0"  # freeze alpha's merges until release PR #88 ends
 fanin stats rebuild            # re-derive the metrics facts from the event log and the ledger; prints the counts
-fanin stats report             # weekly report from the stats API: metrics against targets and the previous window; --range, --project
+fanin stats report             # weekly report from the stats API: metrics against targets and the previous window, and the runs that lost the prompt cache while waiting; --range, --project
 fanin stats after-windows      # overlap windows of after-edges, from the event log; --project P, --since 14d
 fanin stats breakdown          # owner interventions per project; --by kind, --range 24h, --project P, --metric M
 fanin pause alpha              # stop alpha before its next worker; stays stopped until resume
@@ -128,6 +128,7 @@ fanin task release t2 --drop-after t1                               # drop only 
 fanin task priority t3 high                                         # let queued t3 overtake the normal tasks
 fanin task edit t3 --task-file t3.md --priority high              # change queued t3 before its first run starts
 fanin task move t3 --before t1                                      # put queued t3 in front of t1 in its project
+fanin task batch alpha t4=top t5=after:t4 t3=high                 # several moves and priorities in one go; prints the undo
 fanin task expedite t3 --reason "unblocks the release"              # start t3 now through the fix lane
 fanin task scope t3 --add docs/dev/ --add "cmd/**"                  # widen t3's allowed_paths
 fanin task add --backlog --project alpha --task "try a faster index" # file an idea; it is never picked
@@ -208,6 +209,11 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   refused. fanind logs `task_moved`. The board and `fanin overview` list the next 5 queued tasks of each project in
   start order with priority, position and, for a task that waits, why ("waits on t1"); `--after` waits are not
   changed by a move.
+  `task batch <project> <task>=top|bottom|before:<t>|after:<t>|high|normal ...` applies several moves and priority
+  changes of one project at once, all or none (a chain moves as one block: its head first, then each kid
+  `after:<the one before>`), and prints an `undo:` line: the `fanin task batch` command that puts the queue back. That
+  undo carries `--revision N` and is refused ("the queue changed") once anything else changed the project's queue,
+  for example a task started or was added; read the queue again and move from there.
   `task priority` changes it on a queued task only; a running or finished task is refused. A plan's tasks take the
   plan task's priority. `task list` and `fanin overview` mark the high and low tasks.
 - `task edit <task>` changes the text (`--task` or `--task-file`), `--title`, `--model`, `--priority` or the waits
@@ -830,6 +836,7 @@ in the session's MCP config with `FANIN_URL` and `FANIN_TOKEN` in its environmen
 - `fanin_task_list` (optional `project`): the open tasks as JSON, same as `fanin task list`.
 - `fanin_resume` and `fanin_release` (`task`, optional `reason`; release also `drop_after`): same as `fanin task resume` and `fanin task release`.
 - `fanin_priority` (`task`, `priority`): same as `fanin task priority`.
+- `fanin_queue_batch` (`project`, `ops` with `task`, `priority`, `place`, `ref`, optional `revision`): same as `fanin task batch`; answers the revision and the undo batch to send back as is.
 - `fanin_task_edit` (`task`, optional `text`, `title`, `model`, `priority`, `after`): same as `fanin task edit`.
 - `fanin_status` (optional `project`): tasks, runs, questions, holds, locks and the newest events, as JSON.
 - `fanin_why` (`task`): what holds the task, as `reason_code`, `sentence` and `since`; same as `fanin why`.

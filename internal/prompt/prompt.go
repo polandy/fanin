@@ -106,6 +106,8 @@ type Vars struct {
 	Mirror string
 	// Series, when set, are the project's numbered series a worker reserves numbers of through fanin_reserve (CH-52).
 	Series []string
+	// RedCauses, when set, are the project's recent red causes, appended after PRRules as one capped section (RC-5).
+	RedCauses []Lesson
 	// NonRoutine is the text for {{NON_ROUTINE}}: the question classes a worker asks the owner; a template that uses it needs it set.
 	NonRoutine string
 }
@@ -197,6 +199,13 @@ func expand(fsys fs.FS, name Name, p string, v Vars) (string, error) {
 			out += "- `" + sr + "`\n"
 		}
 		out += SeriesInstruction + "\n"
+	}
+	if len(v.RedCauses) > 0 {
+		heading := LessonsHeading
+		if name == NudgeFix {
+			heading = LessonsHeadingFix
+		}
+		out += lessonsSection(heading, v.RedCauses)
 	}
 	if v.Review != "" {
 		out += "\n" + ReviewHeading + "\n" + strings.TrimRight(v.Review, "\n") + "\n"

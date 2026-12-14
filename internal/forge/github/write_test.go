@@ -220,6 +220,16 @@ func TestSquashMerge(t *testing.T) {
 			t.Errorf("err = %v, want ErrHeadMoved", err)
 		}
 	})
+	t.Run("MG-6_a_422_for_an_expected_head_sha_mismatch_is_a_moved_head", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
+		r.Expect(mergeArgv, testutil.Reply{ExitCode: 1,
+			Stderr: "gh: Expected head sha didn't match current head ref. (HTTP 422)"})
+		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
+		if err := c.SquashMerge(context.Background(), squash); !errors.Is(err, forge.ErrHeadMoved) {
+			t.Errorf("err = %v, want ErrHeadMoved", err)
+		}
+	})
 	t.Run("MG-6_non_network_failure_is_not_retried", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
