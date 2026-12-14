@@ -147,6 +147,23 @@ func TestSnapshotQueue(t *testing.T) {
 			t.Errorf("queue ids (-want +got):\n%s", d)
 		}
 	})
+	t.Run("CH-42_the_board_order_orders_fix_lane_tasks_by_their_lane_place", func(t *testing.T) {
+		e := newEnv(t)
+		for _, id := range []model.TaskID{"q2", "q3"} {
+			e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+				return tx.CreateTask(ctx, model.Task{ID: id, Project: projAlpha, Title: "fix", Shape: model.ShapePR,
+					FixLane: true, OwnerTask: true})
+			})
+		}
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error { return tx.MoveTask(ctx, "q3", model.PlaceTop, "") })
+		var got []string
+		for _, q := range queueOf(t, e) {
+			got = append(got, q.ID)
+		}
+		if d := cmp.Diff([]string{"q2", "q3"}, got); d != "" {
+			t.Errorf("queue ids (-want +got):\n%s", d)
+		}
+	})
 	t.Run("CH-42_a_low_task_closes_the_queue_and_carries_its_rank", func(t *testing.T) {
 		e := newEnv(t)
 		e.tx(t, mk("q1", model.PriorityLow))
