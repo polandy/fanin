@@ -237,6 +237,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		return err
 	}
 	defer stopIntake()
+	defer startExplore(ctx, cfg, st, log, d)()
 	if parts.sched != nil {
 		hooks.UseHeads(parts.sched)
 	}

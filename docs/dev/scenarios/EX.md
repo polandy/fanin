@@ -12,23 +12,23 @@ Scheduled exploration runs ([spec](../spec/explore.md), [ADR-0012](../adr/0012-e
 
 **EX-3**
 - Launch must print exactly one base URL. No line, two lines, a non-URL, a non-zero exit or no answer within `launch_timeout` makes the run `errored`; nothing is fuzzed and cleanup runs.
-- Source: issue #179. Test: —. Mark: CHANGES (explore).
+- Source: issue #179. Test: `internal/explore/runner_test.go` `TestRunLaunchFailsEX3`. Mark: CHANGES (explore).
 
 **EX-4**
 - A URL matching production is refused. A launch URL that matches `deny_urls` or the project's production URLs, or cannot be parsed, is refused with the URL, the pattern and the fix; nothing is fuzzed, cleanup runs. An empty deny list does not disable the check.
-- Source: issue #179. Test: —. Mark: CHANGES (explore).
+- Source: issue #179. Test: `internal/explore/runner_test.go` `TestRunProductionURLNeverStartsToolEX4`. Mark: CHANGES (explore).
 
 **EX-5**
 - Cleanup always runs. After a finished run, a violation, a launch error, a tool error, a timeout and a cancel `cleanup` runs once with `FANIN_EXPLORE_URL`; a cleanup failure is shown in the run row and never changes the verdict.
-- Source: issue #179. Test: —. Mark: CHANGES (explore).
+- Source: issue #179. Test: `internal/explore/runner_test.go` `TestRunCleanRunEX5`, `TestRunToolFailureStillCleansUpEX5`, `TestRunCancelStillCleansUpEX5`, `TestRunCleanupFailureKeepsVerdictEX5`. Mark: CHANGES (explore).
 
 **EX-6**
 - Nightly grid on the injected Clock. The timer row `explore:<project>` fires at the `schedule` grid points of the manual clock; no wall-clock read is involved.
-- Source: issue #179. Test: —. Mark: CHANGES (explore).
+- Source: issue #179. Test: `internal/explore/sched_test.go` `TestSchedulerNightlyGridEX6`, `TestSchedulerRunLoopEX6`. Mark: CHANGES (explore).
 
 **EX-7**
 - A missed night fires once. A daemon down across several grid points fires one run on start and re-arms at the next grid point after now.
-- Source: issue #179. Test: —. Mark: CHANGES (explore).
+- Source: issue #179. Test: `internal/explore/sched_test.go` `TestSchedulerMissedNightsFireOnceEX7`. Mark: CHANGES (explore).
 
 **EX-8**
 - Run now, pause and resume. `fanin explore run <project>` sets the timer to now; `pause` stops firing and keeps findings, `resume` re-arms from the grid.
@@ -40,7 +40,7 @@ Scheduled exploration runs ([spec](../spec/explore.md), [ADR-0012](../adr/0012-e
 
 **EX-10**
 - Fingerprint is stable and property-specific. The same bug with different digits, ids or query strings has one fingerprint; two properties never share one.
-- Source: issue #179. Test: —. Mark: CHANGES (explore).
+- Source: issue #179. Test: `internal/explore/runner_test.go` `TestFingerprintEX10`. Mark: CHANGES (explore).
 
 **EX-11**
 - Dedupe by fingerprint. A violation with a known fingerprint updates `last_seen`, `seen_count` and `last_run_id`, creates no row and no task; an `ignored` fingerprint stays ignored.

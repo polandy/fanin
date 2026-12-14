@@ -1,6 +1,6 @@
 # Scheduled exploration runs (Bombadil pilot)
 
-Status: design; slice 1 config block (EX-1) is built, the rest is not. Decision: [ADR-0012](../adr/0012-explore-bombadil.md). Scenarios: EX-1 to
+Status: design; slice 1 config block (EX-1) and the `internal/explore` runner and scheduler (EX-3 to EX-7, EX-10) are built; the CLI, host lease row, confirm, redaction and doctor rows are not. Decision: [ADR-0012](../adr/0012-explore-bombadil.md). Scenarios: EX-1 to
 EX-24 ([`scenarios/EX.md`](../scenarios/EX.md)); until the slices below land they are open marks in
 `scripts/scenario-open.txt`.
 
@@ -179,6 +179,18 @@ needs a new ADR; until then EX-19 holds.
 `verify-*` and no gate cause. The doctor gets its own rows (`explore-launch`, `explore-tool`, `explore-host`,
 EX-20) in the shape of `verify-skill` and `verify-host`. If a later task feeds findings into a PR's verify evidence,
 it does so through the evidence the verify agent reads, never through the gate.
+
+## Built so far (`internal/explore`)
+
+- `Runner.Run` takes the per-host lock (in memory, one run per host; the `host_locks` row with a TTL is not built),
+  records the run, launches, checks the URL (http(s) with a host, `deny_urls`), runs the pinned tool, always runs
+  cleanup on a context that survives a cancel, reads violations with `bombadil trace --json` (JSONL lines of
+  `type: violation` with `property`, `message`, `url`; UNVERIFIED against the real tool) and records findings.
+  Exit 2 with no readable violation is `errored`, never a pass. The run row's reason carries a cleanup failure.
+- Run directories: `<state>/explore/<project>/run-<id>`, built as `.run-<id>.tmp` and renamed in; removed at once
+  when the run made no new finding; findings' directories are pruned by `keep_days` and `keep_bytes` per project.
+- `Scheduler` arms `explore:<project>` on the daily grid and fires missed nights once. The run uses the project's
+  `path` as its directory, not yet a worktree of the base head.
 
 ## Slices
 
