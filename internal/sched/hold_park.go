@@ -50,6 +50,9 @@ func (s *Scheduler) parkOnHold(ctx context.Context, p config.Project, run model.
 // holdChecks are the base checks ci hold h names in its reason; a reason set by hand names none.
 func holdChecks(p config.Project, h model.Hold) []string {
 	rest, ok := strings.CutPrefix(h.Reason, CIFixTitle+p.Base+": ")
+	if !ok {
+		rest, ok = strings.CutPrefix(h.Reason, model.SharedRedPrefix)
+	}
 	if !ok || rest == "" {
 		return nil
 	}
