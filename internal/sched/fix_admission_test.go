@@ -83,4 +83,17 @@ func TestFixOfRunningLaneTask(t *testing.T) {
 		h.cancelTask("f1")
 		h.until(h.runIn(RunID("f3", 1), model.RunWorking))
 	})
+
+	t.Run("CH-56_an_unreadable_fix_link_is_an_error_never_a_free_lane", func(t *testing.T) {
+		h := newHarness(t, laneConfig())
+		h.start()
+		restore := h.renamed("suspect_waits")
+		h.laneTask("g1")
+		var err error
+		h.onLoop(func(ctx context.Context) { _, _, err = h.s.livenessInput(ctx, h.alpha()) })
+		restore()
+		if err == nil {
+			t.Error("livenessInput = nil, want the read error of the fix links")
+		}
+	})
 }

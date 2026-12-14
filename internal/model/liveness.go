@@ -69,6 +69,8 @@ type LivenessInput struct {
 	Asked bool
 	// NoSlot is true when no physical slot is left for a lane task: max_parallel, the lane slots and the hold-fix slot are taken.
 	NoSlot bool
+	// FixDepth is how many running lane tasks a lane task fixes in a chain: 1 is a fix of a running lane task, more is refused.
+	FixDepth map[TaskID]int
 	// LaneUnreadable is true when the store could not say whether the lane is free.
 	LaneUnreadable bool
 }
@@ -81,10 +83,14 @@ const (
 	FixBlockStopHold        FixBlockReason = "stop_hold"
 	FixBlockNoSlot          FixBlockReason = "no_slot"
 	FixBlockStoreUnreadable FixBlockReason = "store_unreadable"
+	FixBlockDepth           FixBlockReason = "depth"
 )
 
+// MaxFixDepth is how many fix levels a running lane task admits past the lane limit: its fix, not the fix of that fix.
+const MaxFixDepth = 1
+
 // AllFixBlockReasons lists every FixBlockReason.
-var AllFixBlockReasons = []FixBlockReason{FixBlockStopHold, FixBlockNoSlot, FixBlockStoreUnreadable}
+var AllFixBlockReasons = []FixBlockReason{FixBlockStopHold, FixBlockNoSlot, FixBlockStoreUnreadable, FixBlockDepth}
 
 // FixSource is who queued a fix-lane task.
 type FixSource string
@@ -147,6 +153,9 @@ func skipOf(in LivenessInput, t Task) (Skip, bool) {
 			Live: o.Class == ClassActive && !deadRed(in, o), Detail: adm.Reason(), Wait: o,
 			Action: fmt.Sprintf("merge or close PR %s, or cancel %s", o.Label(), o.Task)}, true
 	}
+	if in.FixDepth[t.ID] > MaxFixDepth {
+		return depthSkip(t), true
+	}
 	if sk, ok := laneSkip(in, t); ok {
 		return sk, true
 	}
@@ -160,7 +169,7 @@ func skipOf(in LivenessInput, t Task) (Skip, bool) {
 
 // laneSkip says why fix-lane task t waits for a lane slot; the fix task of an active ci hold never does.
 func laneSkip(in LivenessInput, t Task) (Skip, bool) {
-	if !in.FixLane[t.ID] || in.LaneSlots <= 0 ||
+	if !in.FixLane[t.ID] || in.LaneSlots <= 0 || in.FixDepth[t.ID] > 0 ||
 		slices.ContainsFunc(in.Holds, func(h Hold) bool { return h.Kind == HoldCI && h.FixTask == t.ID }) {
 		return Skip{}, false
 	}
@@ -176,6 +185,14 @@ func laneSkip(in LivenessInput, t Task) (Skip, bool) {
 		Detail: "waits (fix lane full: " + strings.Join(names, ", ") + ")",
 		Action: "wait for " + strings.Join(names, ", ") + ", or cancel one"}, true
 }
+
+// depthSkip says why a fix of a fix of a running lane task is refused; only the owner can clear it.
+func depthSkip(t Task) Skip {
+	return Skip{Task: t.ID, Kind: SkipFixLane, Class: ReasonOwner, Event: "the owner decides",
+		Detail: "refused (fix of a fix of a running lane task)", Action: depthAction}
+}
+
+const depthAction = "cancel this task, or fix its target in an owner session"
 
 func holdSkip(in LivenessInput, t Task, h Hold) Skip {
 	sk := Skip{Task: t.ID, Kind: SkipHold, Class: ReasonOwner, Event: "hold " + h.ID + " lifted",
@@ -226,6 +243,10 @@ func fixBlocks(in LivenessInput) []FixBlock {
 	var out []FixBlock
 	for _, t := range in.Ready {
 		if !in.FixLane[t.ID] || in.LaneSlots <= 0 {
+			continue
+		}
+		if in.FixDepth[t.ID] > MaxFixDepth {
+			out = append(out, FixBlock{Task: t.ID, Reason: FixBlockDepth, Action: depthAction})
 			continue
 		}
 		if _, full := laneSkip(in, t); full {
