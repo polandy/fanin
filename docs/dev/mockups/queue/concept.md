@@ -1,7 +1,7 @@
 # Queue view: design concept
 
-Status: concept approved by the owner (mockup v2, 2026-12-09); steps 1 to 4 of the implementation list are built,
-the rest is not. Builds on the [Pipeline concept](../pipeline/concept.md). Data: [api](../../spec/api.md) `GET /api/v1/queue`.
+Status: concept approved by the owner (mockup v2, 2026-12-09); steps 1 to 6 of the implementation list are built.
+Builds on the [Pipeline concept](../pipeline/concept.md). Data: [api](../../spec/api.md) `GET /api/v1/queue`.
 
 ## What the view answers
 
@@ -19,7 +19,7 @@ Which task starts next in each project, and why does each other one wait. Order 
 
 ## Moving
 
-Row buttons, keyboard and later drag. The moved row slides in place (FLIP 200 ms, none under
+Row buttons, keyboard and drag (a grip; on the phone only the grip starts a drag). The moved row slides in place (FLIP 200 ms, none under
 `prefers-reduced-motion`); after a move an inline effect line and an Undo toast, never a sheet over the list. The
 details sheet is non-modal (right panel on the desktop, half-height in-flow sheet on the phone).
 
@@ -62,5 +62,9 @@ paused) keeps its place in that order and carries its `wait`.
    position and the effect line the real one after the read, so a server preview adds nothing yet (revisit if the
    preview proves often wrong). Spec: [api](../../spec/api.md), [owner](../../spec/owner.md),
    [store](../../spec/store.md), SCENARIOS OA-61, OA-62.
-6. Later PRs: chains travelling as one block with the confirm bar (one batch per drop), drag. The keys incl.
-   left/right and the shortcut help are done (UI-R32).
+6. `feat(ui)`: drag and drop with a grip (pointer events; on a phone only the grip starts a drag), auto-scroll, ghost
+   with the effect pill, opening gap, lane bands, live numbers, refused targets with snap back; chains travel along as
+   further ops of one batch (toggle "Chains travel along"), 6 or more tasks wait for an inline confirm; a drop above the
+   fix lane opens the expedite confirm. Spec in [ui.md "Drag and drop"](../../spec/ui.md#drag-and-drop-scenarios-ui-r35)
+   and ["Chains travel along"](../../spec/ui.md#chains-travel-along-scenarios-ui-r36). The keys incl. left/right and
+   the shortcut help are done (UI-R32).
