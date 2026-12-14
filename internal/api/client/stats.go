@@ -74,3 +74,11 @@ func (c *Client) Queue(ctx context.Context) (wire.QueueView, error) {
 	err := c.do(ctx, http.MethodGet, "/api/v1/queue", nil, &q)
 	return q, err
 }
+
+// StatsCacheLoss calls GET /api/v1/stats/cache-loss: the runs that lost the prompt cache while waiting over the range,
+// for one project when project is set (SCENARIOS SF-47).
+func (c *Client) StatsCacheLoss(ctx context.Context, rng, project string) (wire.StatsCacheLoss, error) {
+	var l wire.StatsCacheLoss
+	err := c.do(ctx, http.MethodGet, "/api/v1/stats/cache-loss"+statsQuery(url.Values{}, rng, project), nil, &l)
+	return l, err
+}
