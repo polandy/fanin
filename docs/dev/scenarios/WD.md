@@ -7,7 +7,7 @@ These scenarios cover how a hung loop is detected and killed.
   idle, done or gone.
 - Then: kill the loop's process subtree (found through the lock's `/proc` fd openers), write the `.watchdog`
   mark, and log `watchdog: … hung`.
-- Source: `watchdog.sh`. Test: `watchdog.sh#2,#5,#8`. Mark: CHANGES (C-LOCK).
+- Source: `watchdog.sh`. Test: `internal/sched/faults_test.go`, `internal/sched/timer_test.go`. Mark: CHANGES (C-LOCK).
   fanin has no loop processes. A run without a heartbeat or result for `worker_timeout` is ended by the timer.
   fanin itself is supervised by systemd.
 
@@ -17,17 +17,17 @@ These scenarios cover how a hung loop is detected and killed.
   - A working or blocked worker.
   - A merge lock held by the loop.
   - A worker's own bg footer, up to 180 min.
-- Source: `watchdog.sh`. Test: `watchdog.sh#1,#3,#4,#10`. Mark: PARITY (as run-timeout exceptions).
+- Source: `watchdog.sh`. Test: `internal/sched/timer_test.go`. Mark: PARITY (as run-timeout exceptions).
 
 **WD-3**
 - Given: an unreadable worker status (no jq) or a corrupt event date.
 - Then: the watchdog dies loudly or reports the lane unreadable. It never kills.
-- Source: `watchdog.sh`. Test: `watchdog.sh#6,#6b,#9`. Mark: PARITY (fail closed: an unknown state never ends a
+- Source: `watchdog.sh`. Test: `internal/sched/branch_faults_test.go`, `internal/sched/faults_test.go`, `internal/sched/timer_test.go`. Mark: PARITY (fail closed: an unknown state never ends a
   run).
 
 **WD-4**
 - It works when started by systemd with a bare environment.
-- Test: `watchdog.sh#7`. Mark: PARITY (fanin's unit, `deploy/systemd/fanind.service`).
+- Test: `cmd/fanind/bare_env_test.go`. Mark: PARITY (fanin's unit, `deploy/systemd/fanind.service`).
 
 **WD-5**
 - Given: a run that is still working `worker_max_wall` (90 min) after its start.
@@ -64,7 +64,10 @@ These scenarios cover how a hung loop is detected and killed.
   that starts a base read; a gate timer while a read or the task's own merge is in flight. The loop arms its wake
   at the absolute due time, so a pass, retry or hold falls due even when the clock moves while the loop arms it.
   The harness's `until` fails with the test's name and the loop's state at its latest wait after a bounded number
-  of steps, or at once when the loop parks on a wake armed after work that was already due.
+  of steps, or at once when the loop parks on a wake armed after work that was already due. Its `quiet` fails the
+  same way at once while a failed step holds the loop or a project past the test clock's now: no step reads the
+  marker until the test moves the clock. A ledger the test books into a running loop is written on the loop, so no
+  step dispatches a half-booked task.
 - Source: —; the wake: the WD-25 hang on PR #368. Test: `internal/sched/progress_test.go`,
   `internal/sched/invariant_test.go`, `internal/sched/wake_test.go`, `internal/clock/clock_test.go`. Mark: NEW.
 
@@ -242,3 +245,43 @@ These scenarios cover how a hung loop is detected and killed.
 - Then: an adapter call on the loop goroutine fails the test, unless it is one of the known inline calls listed in
   `docs/dev/spec/sched.md` "Loop goroutine"; each of those is a follow-up to move off the loop.
 - Source: owner task fanin-692 (2026-12-07). Test: `internal/sched/loopguard_test.go`. Mark: NEW.
+
+**WD-27**
+- Given: a ready fix-lane task that has a lane slot (fewer than `fix_lane_slots` other lane tasks hold one) and is
+  not the fix task of a ci hold.
+- Then: when a stop hold, a missing physical slot (`max_parallel` plus the lane slots taken) or an unreadable store
+  keeps it from starting, `model.Evaluate` reports it in `FixBlocked` at once, with no wait for `loop_stall_after`:
+  the task gets one `fix_blocked` event (`reason` attr `stop_hold`, `no_slot` or `store_unreadable`) and the project
+  one `stalled` owner question naming the cause and the command that clears it; the next pass raises neither again.
+  A lane task that waits for a lane slot behind running lane tasks is not blocked and raises nothing. An active PR
+  with a red gate, no running run and no running fix-lane task is not a live reason (a deadlock when nothing else
+  runs). A task joining the lane gets `fix_queued` once (`source` attr `ci`, `owner` or `expedite`) and a starting
+  lane task `fix_admitted`. The snapshot's per-project `fix_lane` is `{task, target, since, blocked_reason}` of the
+  oldest open lane task; `blocked_reason` is set while a `fix_blocked` is newer than the last `fix_admitted`. A
+  holds table that cannot be read is an error and `store_unreadable`, never "lane free".
+- Source: owner task fanin-610 (2026-12-13). Test: `internal/model/liveness_fix_test.go`,
+  `internal/sched/fix_block_test.go`. Mark: NEW.
+
+**WD-28**
+- Given: a project whose `budgets.state` sets a budget per phase (defaults: `reported` 2m, `gate_read` 2m,
+  `review_start` 10m, `ci_pending` 2h, `queued_blocked` 24h, `owner_reminder` 24h) and an open task in one phase:
+  a running task whose latest run reported (`reported`); a gating task without a verdict of this gating stay and
+  without a CI wait (`gate_read`); a gating task whose verdict misses only the review, no review run in flight
+  (`review_start`); a gating task whose gate waits on pending checks (`ci_pending`); a queued task waiting on its
+  `after` tasks, the active PR limit or the parked ceiling (`queued_blocked`); a `needs_owner` or `paused` task
+  that is not retryable (`owner_wait`).
+- Then: one `state_budget` timer per task, armed on every task state change and on every progress event of the
+  phase (`result_reported`, `gate_verdict`, `gate_retried`, a review end, `queue_waiting`, `task_released`,
+  `task_edited`, `question_answered`, ...) at the phase's start or newest progress plus its budget. `reconciled`
+  never moves it. At the deadline the loop decides the phase again: not yet due, it arms the new end; due, it
+  appends exactly one `budget_exceeded` (attrs `phase`, `budget_s`, `since`), counts
+  `fanin_state_budget_exceeded_total{phase}` and asks exactly one `budget` question (acknowledge only; the text and
+  the recommended option name the command per phase, never a resume without a changed input). An `owner_wait`
+  gets a reminder note instead of a question, the task already has its question. No later firing and no restart
+  asks again for the same phase and start; a progress event before the deadline moves it, and one after closes
+  the open budget question. A restart keeps each deadline. A gating task waiting for the go (green, ready) and a
+  task whose lease (merge, pre-go, verify, review) drives it have no budget; their age shows only in
+  `fanin_task_state_age_seconds` (fanin-536, OB-37). A failed arm never fails the applied event: the task is
+  owed and the next timer pass arms it.
+- Source: owner task fanin-657. Test: `internal/sched/state_budget_test.go`, `internal/config/config_test.go`.
+  Mark: NEW.

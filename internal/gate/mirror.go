@@ -6,11 +6,15 @@ import (
 	"strings"
 
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/scope"
 )
 
 // MirrorCheck names the synthetic check a mirror run is in the gate's verdict.
 const MirrorCheck = "fanin/mirror"
+
+// VerifyEntryPrefix leads the commit status fanind posts per verify entry on a head (SCENARIOS GT-14).
+const VerifyEntryPrefix = VerifyContext + "/"
 
 // MirrorLogMax caps the mirror log carried in a RED reason.
 const MirrorLogMax = 2000
@@ -62,8 +66,5 @@ func readGiteaMirror(ctx context.Context, r Reader, t Target) (Result, string, e
 
 // tail is the last n bytes of s.
 func tail(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[len(s)-n:]
+	return runtime.CutTail(s, n)
 }

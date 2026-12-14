@@ -95,6 +95,18 @@ func TestHeadGate(t *testing.T) {
 		}
 	})
 
+	t.Run("GH-61_a_fix_push_after_a_nudge_gates_again_without_a_report", func(t *testing.T) {
+		r, _ := pushedRig(t)
+		before := len(r.events("a1", model.EventResultReported))
+		r.f.answer(headed(greenPR(), headSecond))
+		r.advance(ReconcileEvery)
+		r.gateStarts(2)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if got := len(r.events("a1", model.EventResultReported)); got != before {
+			t.Errorf("result_reported events = %d, want %d: the re-gate needs no report", got, before)
+		}
+	})
+
 	t.Run("GH-40_webhook_and_reconcile_on_the_same_head_start_one_gate_turn", func(t *testing.T) {
 		r, _ := pushedRig(t)
 		r.f.answer(headed(pendingPR(), headSecond))

@@ -38,8 +38,8 @@ const (
 	EventNotifyFailed     EventType = "notify_failed"
 	EventTaskCancelled    EventType = "task_cancelled"
 	EventTaskResumed      EventType = "task_resumed"
-	// EventAutoResumed records fanin queueing a task again by itself after its worker could not be reached; the
-	// detail names the cause (SCENARIOS AW-50).
+	// EventAutoResumed records fanin queueing a task again by itself after its worker could not be reached (AW-50)
+	// or stalled without a status (kind stall, AW-60); the detail names the cause.
 	EventAutoResumed  EventType = "auto_resumed"
 	EventTaskReleased EventType = "task_released"
 	// EventMilestoneState records a milestone's move from one state to another; the detail says why (MS-1).
@@ -56,8 +56,17 @@ const (
 	// EventFixDuplicate records a fix task held out of the fix lane because an open lane task fixes the same cause
 	// (SCENARIOS CH-39).
 	EventFixDuplicate EventType = "fix_duplicate"
+	// EventFixQueued records a task joining the fix lane, once per task; the source attr names who queued it.
+	EventFixQueued EventType = "fix_queued"
+	// EventFixAdmitted records a lane task starting.
+	EventFixAdmitted EventType = "fix_admitted"
+	// EventFixBlocked records a ready lane task that a stop hold, a missing slot or an unreadable store keeps from
+	// starting; the reason attr names the cause.
+	EventFixBlocked EventType = "fix_blocked"
 	// EventHoldPassed records an expedited fix-lane task starting past a ci hold, once per task (SCENARIOS MG-8).
 	EventHoldPassed EventType = "hold_passed"
+	// EventMergeAdmitted records a fix-lane merge that passed a ci hold of its project (SCENARIOS MG-19).
+	EventMergeAdmitted EventType = "merge_admitted"
 	// EventOwnerIntervened records an owner workaround, with its kind key in the kind attr (SCENARIOS OA-52).
 	EventOwnerIntervened EventType = "owner_intervened"
 	// EventScopeWidened records the owner adding globs to a live task's allowed_paths (SCENARIOS SC-3).
@@ -67,6 +76,20 @@ const (
 	// EventBreakerOpened records the red-cause breaker: a diagnosis run or a pause for a cause that came back
 	// (SCENARIOS GH-33).
 	EventBreakerOpened EventType = "breaker_opened"
+	// EventTriaged records the triage of a run that failed its fix rounds; the class is the triage_class attr
+	// (SCENARIOS TR-6).
+	EventTriaged EventType = "triaged"
+	// EventFixOrigin records on a fix task of a red base branch the merged PR and the commit that went red; its pr
+	// attr is absent when the head names no PR (SCENARIOS UI-30).
+	EventFixOrigin EventType = "fix_origin"
+	// EventSharedRedOpened records on the fix task the ci hold a red cause shared by several PRs opened, or a cause
+	// it folded into a standing one (SCENARIOS FX-3).
+	EventSharedRedOpened EventType = "shared_red_opened"
+	// EventSharedRedLifted records on the fix task the lift of a shared-red hold (SCENARIOS FX-3).
+	EventSharedRedLifted EventType = "shared_red_lifted"
+	// EventSharedRedUnreadable records on a PR task a red whose failed log was unreadable, so it counted toward no
+	// shared red (SCENARIOS FX-3).
+	EventSharedRedUnreadable EventType = "shared_red_unreadable"
 	// EventClashDetected records a clash between the yielding task's PR and an earlier one; the detail is the clash
 	// key (SCENARIOS CH-34).
 	EventClashDetected EventType = "clash_detected"
@@ -142,6 +165,19 @@ const (
 	// EventForgeRateLimited records a gate step deferred until a forge rate limit lifts; its detail names the wait
 	// (SCENARIOS GH-35).
 	EventForgeRateLimited EventType = "forge_rate_limited"
+	// EventModelQuotaLimited records a run held or an agent deferred until the model's usage limit lifts; its detail
+	// names the reset (SCENARIOS GH-65).
+	EventModelQuotaLimited EventType = "model_quota_limited"
+	// EventModelQuotaPlanned records a run start held because its runway is short or unknown; its detail names the
+	// window and the reset (SCENARIOS QD-4, QD-5).
+	EventModelQuotaPlanned EventType = "model_quota_planned"
+	// EventModelQuotaFallback records a run moved to a quota_fallback candidate (SCENARIOS QD-6).
+	EventModelQuotaFallback EventType = "model_quota_fallback"
+	// EventModelQuotaWarning records a usage window past its warn_pct (SCENARIOS QD-8).
+	EventModelQuotaWarning EventType = "model_quota_warning"
+	// EventTokenOverBudget records a run past 3x or 6x the ledger median of its project, shape and model; its attrs
+	// carry the level, the median and the tokens (SCENARIOS AW-61).
+	EventTokenOverBudget EventType = "token_over_budget"
 	// EventDeployWaiting records why the self-deploy waits; its attr reason is a DeployWait, its detail the
 	// blockers (SCENARIOS DP-9).
 	EventDeployWaiting EventType = "deploy_waiting"
@@ -172,6 +208,9 @@ const (
 
 // ResumeShip is the kind of a task_resumed whose next run only ships the branch as a PR (SCENARIOS AW-52).
 const ResumeShip = "ship"
+
+// AutoResumeStall is the kind of an auto_resumed after a run stalled without a status (SCENARIOS AW-60).
+const AutoResumeStall = "stall"
 
 // OutageStep is one step of a forge CI outage (SCENARIOS GH-56).
 type OutageStep string
@@ -234,10 +273,12 @@ var AllEventTypes = []EventType{
 	EventPermissionApproved, EventPermissionAsked, EventReviewFinding, EventConfigReloaded, EventReviewResult, EventWorkerDecided,
 	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened, EventCapacityChanged, EventResourceKept,
 	EventDrainStarted, EventActivityCut, EventMilestoneState, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,
-	EventForgeRateLimited, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
-	EventClashDetected, EventFixDuplicate, EventHoldPassed, EventPlanRequeued,
+	EventForgeRateLimited, EventModelQuotaLimited, EventModelQuotaPlanned, EventModelQuotaFallback, EventModelQuotaWarning, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
+	EventClashDetected, EventFixDuplicate, EventHoldPassed, EventMergeAdmitted, EventPlanRequeued,
 	EventOwnerIntervened, EventNothingOffTopic, EventDrainEnded, EventRateExceeded, EventForgeOutage,
-	EventSuppressed, EventTaskEdited, EventWorkSaved,
+	EventSuppressed, EventTaskEdited, EventWorkSaved, EventTriaged, EventFixOrigin,
+	EventFixQueued, EventFixAdmitted, EventFixBlocked, EventTokenOverBudget, EventBudgetExceeded,
+	EventSharedRedOpened, EventSharedRedLifted, EventSharedRedUnreadable,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).
@@ -292,12 +333,17 @@ var EventClasses = map[EventType]EventClass{
 	EventCapacityChanged: EventClassState, EventResourceKept: EventClassState, EventDrainStarted: EventClassState,
 	EventActivityCut: EventClassState, EventMilestoneState: EventClassState, EventBreakerOpened: EventClassState,
 	EventMergeRetried: EventClassState, EventDeployWaiting: EventClassState,
-	EventForgeRateLimited: EventClassObservation, EventDeployStarted: EventClassState,
+	EventForgeRateLimited: EventClassObservation, EventModelQuotaLimited: EventClassObservation, EventModelQuotaPlanned: EventClassObservation,
+	EventModelQuotaFallback: EventClassObservation, EventModelQuotaWarning: EventClassObservation, EventTokenOverBudget: EventClassState, EventDeployStarted: EventClassState,
 	EventDeployFailed: EventClassState, EventDeployed: EventClassState, EventSlotWaitStarted: EventClassState,
 	EventQueueWaiting: EventClassObservation, EventClashDetected: EventClassState, EventFixDuplicate: EventClassState,
-	EventHoldPassed: EventClassState, EventPlanRequeued: EventClassState, EventOwnerIntervened: EventClassState,
+	EventHoldPassed: EventClassState, EventMergeAdmitted: EventClassState, EventPlanRequeued: EventClassState, EventOwnerIntervened: EventClassState,
 	EventNothingOffTopic: EventClassState, EventDrainEnded: EventClassState, EventRateExceeded: EventClassState,
 	EventForgeOutage: EventClassState, EventSuppressed: EventClassState, EventWorkSaved: EventClassState,
+	EventTriaged: EventClassState, EventFixOrigin: EventClassState,
+	EventFixQueued: EventClassState, EventFixAdmitted: EventClassState, EventFixBlocked: EventClassState,
+	EventBudgetExceeded:  EventClassState,
+	EventSharedRedOpened: EventClassState, EventSharedRedLifted: EventClassState, EventSharedRedUnreadable: EventClassState,
 }
 
 // Class returns the class of t; a type missing from EventClasses is an observation.

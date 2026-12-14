@@ -109,6 +109,8 @@ func testConfig() config.Config {
 
 // harness runs one scheduler on a real store with the manual clock; until steps it to a condition.
 type harness struct {
+	// seeded counts the ledger runs seedLedger booked.
+	seeded     int
 	t          *testing.T
 	cfg        config.Config
 	path       string
@@ -122,6 +124,7 @@ type harness struct {
 	busy       BusyProbe
 	nt         *fakeNotifier
 	gates      PRGates
+	opener     BranchOpener
 	merger     Merger
 	cleaner    Cleaner
 	baseCI     BaseCI
@@ -140,12 +143,17 @@ type harness struct {
 	verifier PRVerifier
 	arbiter  Arbiter
 	scopes   ScopeChecks
+	// usage reads the worker kinds' usage windows (SCENARIOS QD-4).
+	usageReader UsageReader
 	// beforeSpawn is the spawn's sync point (SCENARIOS IN-9).
 	beforeSpawn func(id model.TaskID)
 	clashes     ClashChecks
 	baseSync    BaseSync
 	hygiene     PRHygiene
 	outages     ForgeOutages
+	// triager and ciRerun run the failure triage and its flaky rerun (SCENARIOS TR-1, TR-3).
+	triager Triager
+	ciRerun CIReruns
 	// questions takes the workers' dialogs and pane answers.
 	questions Questions
 	// hookRun, when set, runs the post-merge hook through a real hook.Hook on the current store.
@@ -159,12 +167,15 @@ type harness struct {
 	reap   *ReapTrigger
 	files  RunFiles
 	skills Provisioner
+	legacy LegacySkills
 	// beatFn feeds Deps.Beat; stats is the loop's counters.
 	beatFn func()
 	stats  *metrics.Loop
-	logs   *syncBuffer
-	s      *Scheduler
-	cancel context.CancelFunc
+	// timings receives the loop's duration histograms (SCENARIOS OB-31 to OB-36).
+	timings *metrics.Timings
+	logs    *syncBuffer
+	s       *Scheduler
+	cancel  context.CancelFunc
 	// cancelOnLoop posts cancel to the loop, so it runs between two steps.
 	cancelOnLoop func()
 	waiting      chan struct{}
@@ -183,6 +194,8 @@ type harness struct {
 	// onViolation, when set, takes each violation instead of failing the test; onStuck takes until's give-up.
 	onViolation func(string)
 	onStuck     func(string)
+	// beforeCheck, when set, runs on the loop goroutine as a progress check begins.
+	beforeCheck func()
 	// maxSteps bounds the loop steps of one until; zero is untilSteps, negative gives up before the first.
 	maxSteps int
 	// waits counts the loop's waits, each after its progress check.
@@ -208,11 +221,17 @@ type harness struct {
 // parallelTests holds the tests that already run in parallel; a test may build several harnesses.
 var parallelTests sync.Map
 
-func newHarness(t *testing.T, cfg config.Config) *harness {
-	t.Helper()
+// parallel runs t in parallel once, however many harnesses it builds. A heavy top-level test calls it so it
+// overlaps the others instead of holding the sequential phase of the package.
+func parallel(t *testing.T) {
 	if _, again := parallelTests.LoadOrStore(t, true); !again {
 		t.Parallel()
 	}
+}
+
+func newHarness(t *testing.T, cfg config.Config) *harness {
+	t.Helper()
+	parallel(t)
 	clk := clock.NewManual(epoch)
 	// A fuzz corpus entry's name holds '#', which a store path refuses; t.TempDir would carry it.
 	dir, err := os.MkdirTemp("", "fanin-sched-")
@@ -238,7 +257,7 @@ func newHarness(t *testing.T, cfg config.Config) *harness {
 		t.Fatal(err)
 	}
 	h := &harness{t: t, cfg: cfg, path: path, st: st, clk: clk, rt: newFakeRuntime(), wt: &fakeWorktrees{}, pk: &fakePicker{},
-		up: &fakeUnpushed{}, nt: &fakeNotifier{}, files: Files{Dir: t.TempDir(), DaemonURL: "http://127.0.0.1:1"}, logs: &syncBuffer{}, stats: &metrics.Loop{}, seen: map[string]bool{}}
+		up: &fakeUnpushed{}, nt: &fakeNotifier{}, files: Files{Dir: t.TempDir(), DaemonURL: "http://127.0.0.1:1"}, logs: &syncBuffer{}, stats: &metrics.Loop{}, timings: metrics.NewTimings(), seen: map[string]bool{}}
 	t.Cleanup(func() {
 		h.stop()
 		if err := h.st.Close(); err != nil {
@@ -269,19 +288,20 @@ func (h *harness) start() {
 		clk, armed = h.loopClk, h.loopClk.Armed
 	}
 	s, err := New(Deps{Config: h.cfg, Store: h.st, Runtime: h.rt, Picker: h.pk, Planner: h.planner, Files: h.files, Clock: clk,
-		Unpushed: h.up, Busy: h.busy, Notify: h.nt, Gates: h.gates, Merger: h.merger, Cleaner: h.cleaner, Hook: post, BaseCI: h.baseCI, Outages: h.outages, CIFixes: h.ciFixes, FailLog: h.failLog, MainTests: h.mainTests, ReviewText: h.reviewText, PreGo: h.preGo, Branches: h.branches, PRs: h.prs,
-		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Verifier: h.verifier, Arbiter: h.arbiter, Scopes: h.scopes, Clashes: h.clashes, BaseSync: h.baseSync, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees, Skills: h.skills, Beat: h.beatFn, BeforeSpawn: h.beforeSpawn, Stats: h.stats, Drain: h.drainSw, Reap: h.reap,
+		Unpushed: h.up, Busy: h.busy, Notify: h.nt, Gates: h.gates, Opener: h.opener, Merger: h.merger, Cleaner: h.cleaner, Hook: post, BaseCI: h.baseCI, Outages: h.outages, Triage: h.triager, CIRerun: h.ciRerun, CIFixes: h.ciFixes, FailLog: h.failLog, MainTests: h.mainTests, ReviewText: h.reviewText, PreGo: h.preGo, Branches: h.branches, PRs: h.prs,
+		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Verifier: h.verifier, Arbiter: h.arbiter, Scopes: h.scopes, Usage: h.usageReader, Clashes: h.clashes, BaseSync: h.baseSync, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees, Skills: h.skills, Legacy: h.legacy, Beat: h.beatFn, BeforeSpawn: h.beforeSpawn, Stats: h.stats, Timings: h.timings, Drain: h.drainSw, Reap: h.reap,
 		Log: slog.New(slog.NewTextHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})), Waiting: func() {
 			h.inWait.Store(true)
 			changed := h.st.Changed()
-			h.parks.Store(changed == h.lastChanged && h.s.background.Load() == 0)
+			bg := h.s.background.Load()
+			h.parks.Store(changed == h.lastChanged && bg == 0)
 			h.lastChanged = changed
 			h.cursor.Store(h.s.cursor)
 			seq, err := h.st.LastEventSeq(ctx)
 			h.idle.Store(err == nil && seq == h.s.cursor && len(h.s.inflight) == 0)
 			h.held.Store(!h.s.retryAt.IsZero() || len(h.s.errHold) > 0)
 			h.last.Store(&loopState{now: h.clk.Now(), pass: h.s.reconcileAt, retry: h.s.retryAt, held: maps.Clone(h.s.errHold),
-				armed: armed(), cursor: h.s.cursor, seq: seq, inflight: len(h.s.inflight)})
+				armed: armed(), cursor: h.s.cursor, seq: seq, background: bg, inflight: len(h.s.inflight)})
 			h.checkProgress(ctx)
 			h.inWait.Store(false)
 			if h.onWait != nil {
@@ -391,8 +411,13 @@ const untilSteps = 100_000
 type loopState struct {
 	now, pass, retry, armed time.Time
 	held                    map[string]time.Time
-	cursor, seq             int64
+	cursor, seq, background int64
 	inflight                int
+}
+
+// settled says the loop waited with every event read, no lease activity in flight and no background goroutine.
+func (l *loopState) settled() bool {
+	return l != nil && l.seq == l.cursor && l.inflight == 0 && l.background == 0
 }
 
 // parkedLate says the loop waits on a wake armed after now while work of its own was due at now.
@@ -412,27 +437,56 @@ func (l *loopState) parkedLate() bool {
 	return false
 }
 
+// heldPast says a failed step holds the loop or a project past now: no step reads an event until the clock moves.
+func (l *loopState) heldPast(now time.Time) bool {
+	if l == nil {
+		return false
+	}
+	if l.retry.After(now) {
+		return true
+	}
+	for _, at := range l.held {
+		if at.After(now) {
+			return true
+		}
+	}
+	return false
+}
+
 func (l *loopState) String() string {
 	if l == nil {
 		return "no wait yet"
 	}
-	return fmt.Sprintf("now=%s pass_due=%s retry_at=%s held=%v wake_armed=%s cursor=%d last_seq=%d inflight=%d",
+	return fmt.Sprintf("now=%s pass_due=%s retry_at=%s held=%v wake_armed=%s cursor=%d last_seq=%d inflight=%d background=%d",
 		l.now.Format(time.RFC3339), l.pass.Format(time.RFC3339), l.retry.Format(time.RFC3339), l.held,
-		l.armed.Format(time.RFC3339), l.cursor, l.seq, l.inflight)
+		l.armed.Format(time.RFC3339), l.cursor, l.seq, l.inflight, l.background)
 }
 
 // until lets the loop step until cond holds. It fails with the test's name and the loop's state at its latest wait
 // past untilSteps, or once the loop parks on a wake armed after work that was due.
 func (h *harness) until(cond func() bool) {
 	h.t.Helper()
+	h.untilRead(cond, false)
+}
+
+// untilRead is until; with read, cond needs a step that reads events, so it also fails at once while a failed step
+// holds the loop past the test clock's now, which only the test can move (a fault harness moves it in settle).
+func (h *harness) untilRead(cond func() bool, read bool) {
+	h.t.Helper()
 	limit := h.maxSteps
 	if limit == 0 {
 		limit = untilSteps
 	}
 	for steps := 0; !cond(); steps++ {
-		if last := h.last.Load(); steps >= limit || last.parkedLate() {
-			msg := fmt.Sprintf("%s: until gave up after %d steps; background=%d; loop at its latest wait: %s",
-				h.t.Name(), steps, h.s.background.Load(), last)
+		last := h.last.Load()
+		held := read && h.faults == nil && h.loopClk == nil && last.heldPast(h.clk.Now())
+		if steps >= limit || last.parkedLate() || held {
+			why := ""
+			if held {
+				why = " held by a failed step; move the clock past its retry first"
+			}
+			msg := fmt.Sprintf("%s: until gave up after %d steps%s; background=%d; loop at its latest wait: %s",
+				h.t.Name(), steps, why, h.s.background.Load(), last)
 			if h.onStuck != nil {
 				h.onStuck(msg)
 				return
@@ -489,11 +543,11 @@ func (h *harness) advance(d time.Duration) {
 }
 
 // quiet appends a marker event and waits until a step read it: every step before it is done, the positive
-// signal for an absence assertion.
+// signal for an absence assertion. It fails at once while a failed step holds the loop past the clock's now.
 func (h *harness) quiet() {
 	h.t.Helper()
 	seq := h.marker()
-	h.until(func() bool { return h.cursor.Load() >= seq })
+	h.untilRead(func() bool { return h.cursor.Load() >= seq }, true)
 }
 
 // marker appends a marker event and returns its seq.

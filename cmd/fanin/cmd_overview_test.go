@@ -117,6 +117,28 @@ func TestOverview(t *testing.T) {
 		}
 	})
 
+	t.Run("MG-31_a_release_hold_names_the_PR_it_waits_for", func(t *testing.T) {
+		snap := overviewSnapshot()
+		snap.Board[0].Holds = append(snap.Board[0].Holds, wire.Hold{ID: "h3", Project: projAlpha, Kind: holdRelease,
+			Reason: "release v1.2.0", PR: 7})
+		code, out, _ := runArgs(t, defaultRegistry, map[string]string{envURL: serveSnapshot(t, snap)}, "overview", projAlpha)
+		want := "release hold h3: release v1.2.0 (waits for #7); lift with: fanin hold lift h3"
+		if code != 0 || !strings.Contains(out, want) {
+			t.Errorf("overview = %d %q, want a line with %q", code, out, want)
+		}
+	})
+
+	t.Run("FX-2_a_branches_hold_names_its_scope_and_PRs", func(t *testing.T) {
+		snap := overviewSnapshot()
+		snap.Board[0].Holds = append(snap.Board[0].Holds, wire.Hold{ID: "h4", Project: projAlpha, Kind: "ci",
+			Reason: "red on two PRs", Scope: "branches", PRs: []int{12, 15}})
+		code, out, _ := runArgs(t, defaultRegistry, map[string]string{envURL: serveSnapshot(t, snap)}, "overview", projAlpha)
+		want := "red on two PRs (scope branches, PRs #12, #15)"
+		if code != 0 || !strings.Contains(out, want) {
+			t.Errorf("overview = %d %q, want a line with %q", code, out, want)
+		}
+	})
+
 	t.Run("OA-32_an_expedited_task_is_marked_as_fix_lane", func(t *testing.T) {
 		snap := overviewSnapshot()
 		snap.Board[0].Next[0].FixLane = true
@@ -224,4 +246,14 @@ func TestOverview(t *testing.T) {
 			t.Errorf("overview = %d %q, want usage error naming %s", code, errOut, envURL)
 		}
 	})
+}
+
+func TestOverviewCountsIntakeWarningsIN18(t *testing.T) {
+	got := renderBoard(wire.BoardProject{Project: projAlpha, IntakeWarned: 2})
+	if !strings.Contains(got, "intake warnings (2)") {
+		t.Errorf("board = %q; want the intake warning count", got)
+	}
+	if got := renderBoard(wire.BoardProject{Project: projAlpha}); strings.Contains(got, "intake warnings") {
+		t.Errorf("board = %q; want no line without warnings", got)
+	}
 }

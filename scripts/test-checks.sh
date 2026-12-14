@@ -22,6 +22,11 @@ printf 'package clock\n\nimport "time"\n\nfunc Wait() { <-time.After(time.Second
 expect pass "no-sleeps allows time.After in internal/clock" scripts/check-no-sleeps.sh "$tmp/clock"
 expect pass "no-sleeps passes on the repo tree" scripts/check-no-sleeps.sh
 
+# check-docker-user
+expect fail "docker-user rejects a mounting docker run without --user" scripts/check-docker-user.sh scripts/testdata/docker-user/bad.sh
+expect pass "docker-user accepts a docker run with --user" scripts/check-docker-user.sh scripts/testdata/docker-user/good.sh
+expect pass "docker-user passes on the repo tree" scripts/check-docker-user.sh
+
 # check-file-size
 mkdir -p "$tmp/size"
 for n in 400 401; do
@@ -42,22 +47,42 @@ expect pass "file-size skips a generated file" scripts/check-file-size.sh 400 "$
 expect fail "file-size rejects 401 lines in a directory" scripts/check-file-size.sh 400 "$tmp/none.txt" "$tmp/size401"
 
 # check-ratchet
-base='{"lint":{"revive":2},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4}'
+base='{"lint":{"revive":2},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4,"scenario_open":7}'
 echo "$base" > "$tmp/base.json"
 echo "$base" > "$tmp/same.json"
-echo '{"lint":{"revive":3},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4}' > "$tmp/worse.json"
-echo '{"lint":{"revive":2,"gocritic":1},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4}' > "$tmp/worse-rule.json"
-echo '{"lint":{"revive":2},"nolint":2,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4}' > "$tmp/better.json"
-echo '{"lint":{},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4}' > "$tmp/better-rule.json"
+echo '{"lint":{"revive":3},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4,"scenario_open":7}' > "$tmp/worse.json"
+echo '{"lint":{"revive":2,"gocritic":1},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4,"scenario_open":7}' > "$tmp/worse-rule.json"
+echo '{"lint":{"revive":2},"nolint":2,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4,"scenario_open":7}' > "$tmp/better.json"
+echo '{"lint":{},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4,"scenario_open":7}' > "$tmp/better-rule.json"
 expect pass "ratchet accepts equal numbers" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/same.json"
 expect fail "ratchet rejects a worse number" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/worse.json"
 expect fail "ratchet rejects a new lint rule" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/worse-rule.json"
 expect fail "ratchet rejects a better number with the baseline not lowered" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/better.json"
 expect fail "ratchet rejects a vanished lint rule left in the baseline" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/better-rule.json"
 expect pass "ratchet accepts the lowered baseline" scripts/check-ratchet.sh "$tmp/better.json" "$tmp/better.json"
+echo '{"lint":{"revive":2},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4,"scenario_open":8}' > "$tmp/open-worse.json"
+echo '{"lint":{"revive":2},"nolint":3,"skipped_tests":1,"file_size_exceptions":0,"scenario_exceptions":4,"scenario_open":6}' > "$tmp/open-better.json"
+expect fail "QL-23 ratchet rejects a raised scenario_open" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/open-worse.json"
+expect fail "QL-23 ratchet rejects a lowered scenario_open left in the baseline" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/open-better.json"
+expect pass "QL-23 ratchet accepts an unchanged scenario_open" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/same.json"
+measure_has_open() { scripts/ratchet-measure.sh | jq -e '.scenario_open | type == "number"'; }
+expect pass "QL-23 ratchet-measure reports scenario_open" measure_has_open
+baseline_open_matches() { [ "$(jq .scenario_open quality/baseline.json)" = "$(grep -cvE '^[[:space:]]*(#|$)' scripts/scenario-open.txt)" ]; }
+expect pass "QL-23 baseline holds the open-scenario count" baseline_open_matches
 echo 'not json' > "$tmp/bad.json"
 expect error "ratchet errors on unreadable numbers" scripts/check-ratchet.sh "$tmp/base.json" "$tmp/bad.json"
 expect error "ratchet errors on a missing baseline" scripts/check-ratchet.sh "$tmp/nope.json" "$tmp/same.json"
+
+# check-union-lists
+mkdir -p "$tmp/union"
+printf '# header\n# header\nA-1\treason\nA-2\treason\n' > "$tmp/union/good.txt"
+printf 'A-1\treason\nA-2\treason\nA-1\treason\n' > "$tmp/union/dup.txt"
+printf '# Areas\n\n- [PK](a.md): 1\n- [SP](b.md): 2\n\n- [PK](a.md): 1\n' > "$tmp/union/dup.md"
+expect pass "union-lists accepts unique entries and repeated comments" scripts/check-union-lists.sh "$tmp/union/good.txt"
+expect fail "union-lists rejects a duplicated entry line" scripts/check-union-lists.sh "$tmp/union/dup.txt"
+expect fail "union-lists rejects a duplicated list item in a markdown file" scripts/check-union-lists.sh "$tmp/union/dup.md"
+expect error "union-lists errors on a missing file" scripts/check-union-lists.sh "$tmp/union/nope.txt"
+expect pass "union-lists passes on the repo's union files" scripts/check-union-lists.sh
 
 # check-test-time
 warned() { # warned <yes|no> <name> <command...>: whether the command's output holds a test-time warning
@@ -81,16 +106,21 @@ example.com/m/internal/gate/a.go:1.1,2.2 8 1
 example.com/m/internal/gate/a.go:3.1,4.2 2 0
 example.com/m/internal/sched/b.go:1.1,2.2 5 0
 PROFILE
-expect pass "coverage accepts 80% at threshold 80" scripts/check-coverage.sh "$tmp/cover.out" 80 internal/gate
-expect fail "coverage rejects 80% at threshold 90" scripts/check-coverage.sh "$tmp/cover.out" 90 internal/gate
-expect fail "coverage rejects an uncovered package" scripts/check-coverage.sh "$tmp/cover.out" 90 internal/sched
-expect pass "coverage accepts 80% at threshold 90 with 10 points headroom" env COVERAGE_HEADROOM=10 scripts/check-coverage.sh "$tmp/cover.out" 90 internal/gate
-expect fail "coverage rejects 80% at threshold 90 with 5 points headroom" env COVERAGE_HEADROOM=5 scripts/check-coverage.sh "$tmp/cover.out" 90 internal/gate
-expect error "coverage errors on a non-numeric headroom" env COVERAGE_HEADROOM=x scripts/check-coverage.sh "$tmp/cover.out" 90 internal/gate
+printf 'internal/gate 80.0\n' > "$tmp/floors-ok.txt"
+printf 'internal/gate 80.1\n' > "$tmp/floors-high.txt"
+printf 'internal/sched 50.0\n' > "$tmp/floors-uncovered.txt"
+printf 'internal/gate eighty\n' > "$tmp/floors-bad.txt"
+printf 'internal/hook 90.0\n' > "$tmp/floors-nocode.txt"
+printf 'internal/store 90.0\n' > "$tmp/floors-notests.txt"
+expect pass "coverage accepts 80% at floor 80.0" scripts/check-coverage.sh "$tmp/cover.out" "$tmp/floors-ok.txt"
+expect fail "coverage rejects 80% at floor 80.1" scripts/check-coverage.sh "$tmp/cover.out" "$tmp/floors-high.txt"
+expect fail "coverage rejects an uncovered package" scripts/check-coverage.sh "$tmp/cover.out" "$tmp/floors-uncovered.txt"
+expect error "coverage errors on a malformed floor line" scripts/check-coverage.sh "$tmp/cover.out" "$tmp/floors-bad.txt"
+expect error "coverage errors on a missing floor file" scripts/check-coverage.sh "$tmp/cover.out" "$tmp/no-floors.txt"
 mkdir -p "$tmp/w/internal/store"
 echo "package store" > "$tmp/w/internal/store/s.go"
-expect pass "coverage skips a package without code" bash -c "cd '$tmp/w' && '$PWD/scripts/check-coverage.sh' '$tmp/cover.out' 90 internal/hook"
-expect fail "coverage rejects a package with code but no tests" bash -c "cd '$tmp/w' && '$PWD/scripts/check-coverage.sh' '$tmp/cover.out' 90 internal/store"
+expect pass "coverage skips a package without code" bash -c "cd '$tmp/w' && '$PWD/scripts/check-coverage.sh' '$tmp/cover.out' '$tmp/floors-nocode.txt'"
+expect fail "coverage rejects a package with code but no tests" bash -c "cd '$tmp/w' && '$PWD/scripts/check-coverage.sh' '$tmp/cover.out' '$tmp/floors-notests.txt'"
 
 # check-coverage-stable
 sed 's/a.go:3.1,4.2 2 0/a.go:3.1,4.2 2 3/' "$tmp/cover.out" > "$tmp/cover2.out"
@@ -101,6 +131,12 @@ expect pass "coverage-stable ignores another package's blocks" scripts/check-cov
 expect fail "coverage-stable rejects the same count over other blocks" bash -c "sed 's/a.go:3.1,4.2 2 0/a.go:3.1,4.2 8 1/; s/a.go:1.1,2.2 8 1/a.go:1.1,2.2 8 0/' '$tmp/cover.out' > '$tmp/cover4.out' && scripts/check-coverage-stable.sh '$tmp/cover.out' '$tmp/cover4.out' internal/gate"
 expect error "coverage-stable errors on a missing profile" scripts/check-coverage-stable.sh "$tmp/cover.out" "$tmp/none.out" internal/gate
 expect error "coverage-stable errors on a package without statements" scripts/check-coverage-stable.sh "$tmp/cover.out" "$tmp/cover.out" internal/hook
+
+# merge-coverage
+expect pass "merge-coverage keeps a block covered by any input" bash -c "scripts/merge-coverage.sh '$tmp/merged.out' '$tmp/cover.out' '$tmp/cover2.out' && scripts/check-coverage-stable.sh '$tmp/cover2.out' '$tmp/merged.out' internal/gate"
+expect error "merge-coverage errors on a missing profile" scripts/merge-coverage.sh "$tmp/merged.out" "$tmp/cover.out" "$tmp/none.out"
+printf 'mode: count\n' > "$tmp/cover-count.out"
+expect error "merge-coverage errors on mixed modes" scripts/merge-coverage.sh "$tmp/merged.out" "$tmp/cover.out" "$tmp/cover-count.out"
 
 # check-docs-links
 expect pass "docs-links accepts links outside docs/dev" scripts/check-docs-links.sh scripts/testdata/docs-good
@@ -295,6 +331,11 @@ expect pass "claude-shared write renders what check accepts" csrender check $cs/
 mkdir -p "$tmp/cs-bad"
 printf 'project=demo\n<!-- slot:nope -->x<!-- /slot -->\n' > "$tmp/cs-bad/pr-review.md"
 expect fail "claude-shared rejects an overlay slot the source lacks" csrender check $cs/source "$tmp/cs-bad" $cs/good
+mkdir -p "$tmp/cs-two/source" "$tmp/cs-two/overlay"
+printf -- '---\nname: x\n---\n<!-- slot:ci -->a<!-- /slot -->\n<!-- slot:ui -->b<!-- /slot -->\n' > "$tmp/cs-two/source/x.base.md"
+printf 'project=demo\n<!-- slot:ui -->U<!-- /slot -->\n<!-- slot:ci -->C<!-- /slot -->\n' > "$tmp/cs-two/overlay/x.md"
+csrender write "$tmp/cs-two/source" "$tmp/cs-two/overlay" "$tmp/cs-two/out" >/dev/null 2>&1
+expect pass "claude-shared fills two slots whose names share a middle letter" grep -qx U "$tmp/cs-two/out/skills/x/SKILL.md"
 expect error "claude-shared rejects a missing source directory" csrender check scripts/testdata/nope $cs/overlay $cs/good
 cp -r $cs/source "$tmp/cs-up"
 printf 'x\n' >> "$tmp/cs-up/settings.base.json"
@@ -317,5 +358,63 @@ if [ "$3" = ".*" ]; then printf 'TestA\nTestB\nok  x 0s\n'; else printf 'TestA\n
 FAKE
 chmod +x "$tmp/bin/go"
 expect fail "test-shards check rejects shards that miss a test" env PATH="$tmp/bin:$PATH" scripts/test-shards.sh check $sh 1
+
+# merge check: fixture repos with a clean merge, a merge committed with markers and a merge dropping a branch file
+mc=internal/mergecheck/check.sh
+gitr() { git -C "$tmp/mc" -c user.name=t -c user.email=t@t -c commit.gpgsign=false "$@"; }
+mkdir -p "$tmp/mc"
+gitr init -q -b main
+printf 'one\ntwo\n' > "$tmp/mc/a.txt"
+gitr add -A; gitr commit -qm base
+gitr checkout -qb feat
+printf 'new\n' > "$tmp/mc/added.go"
+gitr add -A; gitr commit -qm "feat: add"
+gitr checkout -q main
+printf 'one\ntwo\nmain\n' > "$tmp/mc/a.txt"
+gitr add -A; gitr commit -qm "main moves"
+gitr checkout -qb clean feat
+gitr merge -q --no-edit main
+expect pass "PH-17 merge-check accepts a clean merge" "$mc" all "$tmp/mc"
+gitr checkout -qb dropped feat
+gitr merge -q --no-edit main
+gitr rm -q added.go
+gitr commit -q --amend --no-edit
+expect fail "PH-17 merge-check rejects a merge that drops a branch-added file" "$mc" dropped "$tmp/mc"
+gitr commit -q --amend -m "chore: merge main, added.go is gone on purpose"
+expect pass "PH-17 merge-check accepts a drop the merge message names" "$mc" dropped "$tmp/mc"
+gitr checkout -qb marked feat
+gitr merge -q --no-edit main
+printf 'one\n<<<<<<< HEAD\ntwo\n=======\nmain\n>>>>>>> origin/main\n' > "$tmp/mc/a.txt"
+gitr add -A; gitr commit -q --amend --no-edit
+expect fail "PH-17 merge-check rejects conflict markers in a tracked file" "$mc" markers "$tmp/mc"
+mkdir -p "$tmp/mc/vendor/x"
+printf '<<<<<<< x\n=======\n>>>>>>> y\n' > "$tmp/mc/vendor/x/v.txt"
+gitr rm -q a.txt
+gitr add -A; gitr commit -qm "drop markers, vendor one stays"
+expect pass "PH-17 merge-check ignores vendor/" "$mc" markers "$tmp/mc"
+expect error "PH-17 merge-check errors on a directory that is no repository" "$mc" all "$tmp"
+expect error "PH-17 merge-check errors on an unknown mode" "$mc" bogus "$tmp/mc"
+
+# start-ready (the render job's fixture start): readiness is the server's own line; a server that never listens fails fast with its log
+sr=scripts/start-ready.sh
+expect_out() { # expect_out <name> <text> <command...>: the command fails within 10 s and its stderr names <text>
+  local name=$1 want=$2 out
+  shift 2
+  if out=$(timeout 10 "$@" 2>&1 >/dev/null); then echo "FAIL $name: wanted a failure" >&2; failures=$((failures + 1)); return; fi
+  if [[ "$out" == *"$want"* ]]; then echo "ok   $name"; else echo "FAIL $name: no '$want' in: $out" >&2; failures=$((failures + 1)); fi
+}
+expect_out "start-ready: a server that exits at start fails fast with its exit status" "exited with status 3" \
+  "$sr" 50 "listening on" "$tmp/crash.log" sh -c 'echo "listen tcp 127.0.0.1:7421: bind: address already in use"; exit 3'
+expect_out "start-ready: a server that exits at start shows its log" "bind: address already in use" \
+  "$sr" 50 "listening on" "$tmp/crash.log" sh -c 'echo "listen tcp 127.0.0.1:7421: bind: address already in use"; exit 3'
+expect_out "start-ready: a server that never listens times out with its log" "still starting" \
+  "$sr" 1 "listening on" "$tmp/hang.log" sh -c 'echo still starting; exec tail -f /dev/null'
+if pid=$("$sr" 50 "listening on" "$tmp/up.log" sh -c 'echo "listening on http://127.0.0.1:1/ui/"; exec tail -f /dev/null') && kill -0 "$pid" 2>/dev/null; then
+  echo "ok   start-ready: a listening server is ready and keeps running"
+  kill "$pid"
+else
+  echo "FAIL start-ready: a listening server was not reported ready" >&2; failures=$((failures + 1))
+fi
+expect error "start-ready: errors on a missing command" "$sr" 50 "listening on" "$tmp/none.log"
 
 [ "$failures" -eq 0 ]

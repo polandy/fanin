@@ -155,3 +155,22 @@ func TestUIR09ClientEventsFollowsThePages(t *testing.T) {
 		}
 	}
 }
+
+// see SCENARIOS AC-19: the client skips a heartbeat event, whether or not its empty data line carries a space, and goes on.
+func TestAC19ClientSkipsHeartbeats(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("event: " + wire.HeartbeatType + "\ndata:\n\nevent: " + wire.HeartbeatType + "\ndata: \n\n" +
+			"id: 7\nevent: task_created\ndata: {\"seq\":7,\"type\":\"task_created\",\"task_id\":\"t1\"}\n\n"))
+	}))
+	t.Cleanup(srv.Close)
+	stop := errors.New("stop")
+	var got []wire.Event
+	err := client.New(srv.URL, token, srv.Client()).Events(context.Background(), 0, nil, func(ev wire.Event) error {
+		got = append(got, ev)
+		return stop
+	})
+	if !errors.Is(err, stop) || len(got) != 1 || got[0].Seq != 7 {
+		t.Errorf("Events = %v with %+v, want only the task_created event", err, got)
+	}
+}

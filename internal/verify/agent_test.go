@@ -22,6 +22,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/headless"
+	"github.com/polandy/fanin/internal/skills"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/verify"
 	"github.com/polandy/fanin/internal/verify/featuremap"
@@ -42,6 +43,8 @@ const (
 	claudeBin    = "claude"
 	killBin      = "kill"
 	vFeature     = "login"
+	vTask        = "t-1"
+	vBase        = "b45e0000b45e0000b45e0000b45e0000b45e0000"
 	vShot        = "login/shot.png"
 	vKindShot    = "screenshot"
 	vKindTerm    = "terminal"
@@ -77,14 +80,17 @@ func (f *fakeRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, 
 			key = cmd.Argv[3]
 		}
 	}
+	if key == "rev-parse" && slices.Contains(cmd.Argv, "--verify") {
+		key = "rev-parse-base"
+	}
 	if err := f.failOn[key]; err != nil {
 		return runtime.Result{}, err
 	}
 	switch {
 	case cmd.Argv[0] == claudeBin:
 		return f.claude(cmd)
-	case key == "rev-parse":
-		return runtime.Result{Stdout: []byte(filepath.Join(f.dir, "exclude") + "\n")}, nil
+	case key == "rev-parse-base":
+		return runtime.Result{Stdout: []byte(vBase + "\n")}, nil
 	case key == "worktree" && cmd.Argv[4] == "add":
 		wt := cmd.Argv[len(cmd.Argv)-2]
 		feat := filepath.Join(wt, ".claude", "skills", vSkill, "features")
@@ -140,7 +146,19 @@ func (f *vForge) PostStatus(_ context.Context, st forge.Status) error {
 	return nil
 }
 
-type vEvents struct{ got []model.TokenUsage }
+type vEvents struct {
+	got    []model.TokenUsage
+	rows   []model.VerifyRun
+	rowErr error
+}
+
+func (e *vEvents) RecordVerifyRun(_ context.Context, r model.VerifyRun) error {
+	if e.rowErr != nil {
+		return e.rowErr
+	}
+	e.rows = append(e.rows, r)
+	return nil
+}
 
 func (e *vEvents) RecordUsage(_ context.Context, u model.TokenUsage) error {
 	e.got = append(e.got, u)
@@ -184,7 +202,7 @@ func newRig(t *testing.T) *rig {
 		files: []string{"web/app.js"},
 	}, events: &vEvents{}, locks: &vLocks{}}
 	r.runner = &fakeRunner{t: t, dir: dir, failOn: map[string]error{}}
-	r.req = verify.Request{Project: vProject, TaskID: "t-1", RunID: vRun, Repo: vRepo, Number: vNumber, Head: vHead,
+	r.req = verify.Request{Project: vProject, TaskID: vTask, RunID: vRun, Repo: vRepo, Number: vNumber, Head: vHead,
 		Dir: filepath.Join(dir, "repo"), Evidence: filepath.Join(dir, "runs", string(vRun), "evidence"),
 		EvidenceURL: "https://fanin.example/runs/r-9/evidence"}
 	r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
@@ -309,13 +327,13 @@ func TestVF7FreshRunPostsPassOnTheHead(t *testing.T) {
 		}
 	}
 	wantClaude := []string{claudeBin, "-p", "--output-format", "json", "--model", vModel,
-		"--permission-mode", headless.PermissionAcceptEdits, "--add-dir", r.req.Evidence,
+		"--permission-mode", headless.PermissionAcceptEdits, "--add-dir", r.req.Evidence, "--add-dir", skills.Dir(r.wt()),
 		"--allowedTools", strings.Join(verify.Tools(vSkill, r.wt()), ","),
 		"--disallowedTools", strings.Join(verify.DeniedTools, ",")}
 	if diff := cmp.Diff(wantClaude, claude); diff != "" {
 		t.Errorf("claude argv (-want +got):\n%s", diff)
 	}
-	if !r.runner.has(gitBin, "-C", r.req.Dir, "fetch", "-q", "origin", vBranch) ||
+	if !r.runner.has(gitBin, "-C", r.req.Dir, "fetch", "-q", "origin", vBranch, "main") ||
 		!r.runner.has(gitBin, "-C", r.req.Dir, "worktree", "add", "-q", "--detach", r.wt(), vHead) {
 		t.Errorf("fetch and detached add missing: %q", argv)
 	}
@@ -649,7 +667,14 @@ func TestWorktreeRemovedOnEveryError(t *testing.T) {
 		setup func(r *rig)
 		want  error
 	}{
-		{"provision fails", func(r *rig) { r.runner.failOn["rev-parse"] = errForge }, errForge},
+		{"provision fails", func(r *rig) {
+			if err := os.MkdirAll(filepath.Dir(r.wt()), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(skills.Dir(r.wt()), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}, skills.ErrProvision},
 		{"files unreadable", func(r *rig) { r.forge.filesErr = errForge }, errForge},
 		{"forge post fails", func(r *rig) { r.forge.postErr = errForge }, errForge},
 		{"claude fails", func(r *rig) {
@@ -879,7 +904,7 @@ func TestVerifyBooksTokenUsage(t *testing.T) {
 	if _, err := r.verify(); err != nil {
 		t.Fatal(err)
 	}
-	want := []model.TokenUsage{{Project: vProject, TaskID: "t-1", RunID: vRun, Model: vModel, Phase: verify.PhaseVerify,
+	want := []model.TokenUsage{{Project: vProject, TaskID: vTask, RunID: vRun, Model: vModel, Phase: verify.PhaseVerify,
 		Label: "verify of acme/widget#42", TokenCount: model.TokenCount{Input: 100, CacheCreation: 3, CacheRead: 7, Output: 20}}}
 	if diff := cmp.Diff(want, r.events.got); diff != "" {
 		t.Errorf("usage (-want +got):\n%s", diff)
@@ -923,6 +948,111 @@ func TestVF39ForgeNeverReceivesEvidence(t *testing.T) {
 			if strings.Contains(st.Description+st.TargetURL, leak) {
 				t.Errorf("status %+v leaks %q to the forge", st, leak)
 			}
+		}
+	}
+}
+
+// see SCENARIOS VF-56
+func TestVF56_RefusedCallOutsideTheAllowlistIsRetriedOnce(t *testing.T) {
+	const mistake = "echo $EVIDENCE_DIR"
+	refused := func(cmd string) string {
+		return `{"is_error":false,"result":"blocked","permission_denials":[{"tool_name":"Bash",` +
+			`"tool_input":{"command":"` + cmd + `"}}]}`
+	}
+	t.Run("VF-56_refused_echo_then_pass_ends_green_after_one_retry", func(t *testing.T) {
+		r := newRig(t)
+		var prompts []string
+		r.runner.claude = func(c runtime.Cmd) (runtime.Result, error) {
+			prompts = append(prompts, string(c.Stdin))
+			if len(prompts) == 1 {
+				r.writeRun(`{"verdict":"skill_broken","reasons":["blocked"]}`, "")
+				return runtime.Result{Stdout: []byte(refused(mistake))}, nil
+			}
+			r.writeRun(vPassJSON, r.manifest(entry{vShot, vKindShot, vFeature}))
+			return runtime.Result{Stdout: []byte(vOKJSON)}, nil
+		}
+		res, err := r.verify()
+		if err != nil || res.Verdict != verify.VerdictPass {
+			t.Fatalf("verify = %+v, %v; want pass", res, err)
+		}
+		if len(prompts) != 2 {
+			t.Fatalf("claude ran %d times, want 2", len(prompts))
+		}
+		if !strings.Contains(prompts[1], "do not call "+mistake+"; it is refused") {
+			t.Errorf("retry prompt does not name the refused call:\n%s", prompts[1])
+		}
+		if strings.Contains(prompts[0], "do not call") {
+			t.Errorf("first prompt names a refused call:\n%s", prompts[0])
+		}
+	})
+	t.Run("VF-56_a_pipe_into_a_tool_outside_the_list_is_the_runs_mistake", func(t *testing.T) {
+		r := newRig(t)
+		runs := 0
+		r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
+			runs++
+			if runs == 1 {
+				r.writeRun("", "")
+				return runtime.Result{Stdout: []byte(refused("bash .claude/skills/verify-web/helpers/start.sh 2>&1 | tail -20"))}, nil
+			}
+			r.writeRun(vPassJSON, r.manifest(entry{vShot, vKindShot, vFeature}))
+			return runtime.Result{Stdout: []byte(vOKJSON)}, nil
+		}
+		if res, err := r.verify(); err != nil || res.Verdict != verify.VerdictPass || runs != 2 {
+			t.Fatalf("verify = %+v, %v after %d runs; want pass after 2", res, err, runs)
+		}
+	})
+	t.Run("VF-56_a_second_refusal_is_the_config_error", func(t *testing.T) {
+		r := newRig(t)
+		runs := 0
+		r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
+			runs++
+			r.writeRun(`{"verdict":"skill_broken","reasons":["blocked"]}`, "")
+			return runtime.Result{Stdout: []byte(refused(mistake))}, nil
+		}
+		if _, err := r.verify(); !errors.Is(err, verify.ErrPermissionDenied) || runs != 2 {
+			t.Fatalf("err = %v after %d runs, want ErrPermissionDenied after 2", err, runs)
+		}
+		r.assertNoStatus()
+	})
+	for _, c := range []struct{ name, cmd string }{
+		{"a_skill_helper", "bash .claude/skills/verify-web/helpers/start.sh"},
+		{"an_allowed_tools_entry", "make test"},
+	} {
+		t.Run("VF-56_refused_"+c.name+"_stays_a_config_error_at_once", func(t *testing.T) {
+			r := newRig(t)
+			runs := 0
+			r.runner.claude = func(runtime.Cmd) (runtime.Result, error) {
+				runs++
+				r.writeRun(`{"verdict":"skill_broken","reasons":["blocked"]}`, "")
+				return runtime.Result{Stdout: []byte(refused(c.cmd))}, nil
+			}
+			if _, err := r.verify(); !errors.Is(err, verify.ErrPermissionDenied) || runs != 1 {
+				t.Fatalf("err = %v after %d runs, want ErrPermissionDenied after 1", err, runs)
+			}
+		})
+	}
+}
+
+// see SCENARIOS VF-56
+func TestVF56_PromptNamesTheAllowedCallsFromVerifyTools(t *testing.T) {
+	r := newRig(t)
+	var stdin string
+	inner := r.runner.claude
+	r.runner.claude = func(c runtime.Cmd) (runtime.Result, error) {
+		stdin = string(c.Stdin)
+		return inner(c)
+	}
+	if _, err := r.verify(); err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range verify.Tools(vSkill, r.wt()) {
+		if !strings.Contains(stdin, tool) {
+			t.Errorf("prompt lacks the allowed call %q:\n%s", tool, stdin)
+		}
+	}
+	for _, want := range []string{"one command per call", "Read", "never echo"} {
+		if !strings.Contains(stdin, want) {
+			t.Errorf("prompt lacks %q:\n%s", want, stdin)
 		}
 	}
 }

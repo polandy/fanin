@@ -9,11 +9,11 @@ These scenarios cover sandboxed opencode workers and the PR review.
   - It opens the PR once, with the commit subject, and the body names the reviewer.
   - It reuses the open PR on fix commits.
   - It refuses a non-`oc/` branch, a missing remote, a Gitea project, or a branch the clone lacks.
-- Source: `oc-pr.sh`, `loop.sh:481-485`. Test: `oc-pr.sh#1-#6`. Mark: PARITY.
+- Source: `oc-pr.sh`, `loop.sh:481-485`. Test: `internal/sched/oc_push_test.go`, `internal/sched/shape_oc_test.go`. Mark: PARITY.
 
 **OC-2**
 - `COMMITTED` from a Claude worker is an ERROR, once the nudge of OC-22 is used up.
-- Source: `loop.sh:482`. Test: `loop.sh#9`. Mark: PARITY.
+- Source: `loop.sh:482`. Test: `internal/sched/shape_oc_test.go`. Mark: PARITY.
 
 **OC-3**
 - Claude review:
@@ -27,7 +27,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
   - A head that only merges the base into a head with a ready `fanin/review`, without conflicts or own changes,
     gets `fanin/review` ready without a run; CI still gates it. A head with own changes is reviewed. The third failed run on one head
     goes to the owner instead.
-- Source: `review.sh`. Test: `review.sh#1-#4`. Mark: PARITY (ADDENDUM: a headless run with usage accounting).
+- Source: `review.sh`. Test: `cmd/fanind/review_test.go`, `internal/config/config_test.go`, `internal/forge/github/branch_test.go`, `internal/forge/github/read_test.go`, `internal/review/basemerge_test.go`, `internal/review/review_test.go`, `internal/sched/review_test.go`. Mark: PARITY (ADDENDUM: a headless run with usage accounting).
 
 **OC-4**
 - Opencode review:
@@ -35,28 +35,28 @@ These scenarios cover sandboxed opencode workers and the PR review.
   - The diff is capped at 60000 bytes, with a note.
   - The clone must be at the PR head and unchanged after the review, else nothing is posted.
   - Posted with a model footer.
-- Source: `review.sh`. Test: `review.sh#5-#7`. Mark: PARITY.
+- Source: `review.sh`. Test: `internal/forge/github/write_test.go`, `internal/review/opencode_test.go`. Mark: PARITY.
 
 **OC-5**
 - A review without the header or verdict is retried once with a correction note.
 - Accepted: a preamble, fences and reworded verdicts.
 - Failures (no text, no mark, a sudo password prompt naming the sudoers line) give ERROR.
-- Source: `review.sh`. Test: `review.sh#8-#10`. Mark: PARITY.
+- Source: `review.sh`. Test: `internal/review/opencode_test.go`, `internal/review/review_test.go`. Mark: PARITY.
 
 **OC-6**
 - A refused push or a failed review stops with ERROR before the gate.
-- Source: `loop.sh:484-488`. Test: `loop.sh#8`. Mark: PARITY.
+- Source: `loop.sh:484-488`. Test: `internal/review/opencode_test.go`, `internal/sched/shape_oc_test.go`. Mark: PARITY.
 
 **OC-7**
 - Opencode GREEN with `oc-merge: auto`: merged via finish.sh `(opencode, auto)`. Without it: `ready`.
-- Source: `loop.sh:493-499`. Test: `loop.sh#9a`. Mark: CHANGES.
+- Source: `loop.sh:493-499`. Test: `internal/sched/shape_pr_test.go`. Mark: CHANGES.
   The owner decision "GitHub auto-merges on green" makes auto the default for every GitHub worker kind; the
   per-project switch stays in YAML.
 
 **OC-8**
 - Opencode RED: `NUDGE_OC_FIX`. A review RED sends the reviewer's text with it, and the next commit is reviewed
   again. The fix budget is 2.
-- Source: `loop.sh:500-505`. Test: `loop.sh#6,#7,#9b`. Mark: CHANGES (C-BUDGET).
+- Source: `loop.sh:500-505`. Test: `internal/sched/shape_pr_test.go`. Mark: CHANGES (C-BUDGET).
 
 **OC-9**
 - The review prompt has two parts: evidence fanind read itself (the head's checks and, when one failed, the
@@ -218,11 +218,12 @@ These scenarios cover sandboxed opencode workers and the PR review.
 **OC-30**
 - Given: a review of a PR whose title or body was edited after the gate read it, or whose only open blockers rest on
   the description (class `description`).
+  A not-ready verdict of any kind, with or without blockers, records the description it saw.
 - Then: the review prompt carries the PR title and body read at review time, and a blocker that rests only on that
   text is class `description`; it blocks but never parks the PR. The nudge tells the worker to fix the title or body
   (`gh pr edit`), and when the live title or body differs from the one the review saw, the gate runs the review again
   on the same head instead of re-reading the PR until it pauses the task. The fingerprint is stored with the
-  ledger, so a fanind restart keeps it: a body fixed after the restart reviews again, an unchanged one does not.
+  ledger, so a fanind restart keeps it: a body fixed after the restart reviews again, an unchanged one does not. The same holds for any not-ready verdict: a body edit on an unchanged head runs a new review (no nudge, no park), no edit runs none.
 - Source: the owner's task 422 and 582. Test: `internal/review/prompt_test.go`, `internal/review/blockers_test.go`, `internal/sched/review_description_test.go`. Mark: CHANGES.
 
 **OC-31**
@@ -326,7 +327,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Given: arbiter questions and owner answers inside the stats window.
 - Then: per project `arbiter_rulings`, `arbiter_answered`, `arbiter_agreed` count them and `arbiter_agreement` is
   agreed over answered (no value without an answer); rows outside the window are not counted.
-- Source: the same task. Test: `internal/stats/arbiter_test.go`, `internal/store/arbiter_answer_test.go`.
+- Source: the same task. Test: `internal/model/stats_arbiter_test.go`, `internal/store/arbiter_answer_test.go`.
   Mark: CHANGES.
 
 **OC-44**
@@ -392,6 +393,26 @@ These scenarios cover sandboxed opencode workers and the PR review.
   - The task is never routed to the arbiter for an accepted blocker, and no stuck question follows (OA-54).
   - A status post that fails is an error, never a verdict: the task goes to `needs_owner` with the gate error
     detail naming the head; the acceptance stays recorded and nothing merges.
+  - While the arbiter of the task rules in this process, a red review is not nudged: the gate polls the PR again
+    later, so the arbiter's park keeps the reported run the answer gates again.
+  - A `task_state` or `task_created` event handled after a question of its task was answered asks no stuck question:
+    the check shares the transaction of the ask, and the answer's own event handles the task.
 - Source: owner task fanin-729 (an accepted blocker parked the task on the arbiter's ruling). Test:
   `internal/sched/blocker_accept_test.go`, `internal/ledger/ledger_test.go`, `internal/review/accept_test.go`,
   `internal/review/blockers_test.go`, `cmd/fanind/review_test.go`. Mark: CHANGES.
+
+**OC-51**
+- Given: a PR body with a `Screenshots` heading (any level) whose section names image URLs (`![..](url)`,
+  `<img src>`, or a bare URL with an image extension or on an allowed host), and a review sandbox without network.
+- Then: before the run fanind fetches each URL into `<worktree>/.fanin-screenshots/pr-screenshot-<n>.<ext>` and
+  writes `manifest.json` there with URL, HTTP status, content type, bytes, SHA-256 and problem of each. The prompt
+  names each local file with its hash and tells the review to open those, never the URLs, and to name each on the
+  `Inspected:` line; it never calls a fetched screenshot unverifiable.
+- A URL that is not https, not on `review_screenshot_hosts` (default `raw.githubusercontent.com` and
+  `github.com/user-attachments/`), past the 10th fetch, not 200, not an image content type, over 10 MiB or whose bytes
+  are no image of that type is a finding `screenshot <url>: <problem>`; the comment must carry it (one retry, then
+  ERROR). A network failure, a 5xx or a 429 is an ERROR; nothing is posted.
+- A body whose screenshots all fetch gets no screenshot finding.
+- Source: owner task fanin-918 (honeycomb PR #814: the reviewer held "screenshots not verifiable" for four rounds).
+  Test: `internal/review/screenshots_test.go`, `internal/config/config_test.go`, `cmd/fanind/review_test.go`.
+  Mark: CHANGES.

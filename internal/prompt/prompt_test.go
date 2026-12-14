@@ -194,11 +194,16 @@ func TestPrompt(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-18_a_red_PR_nudge_asks_for_done_pr_with_the_PR_number", func(t *testing.T) {
-		want := "`fanin_report` once with `done_pr` and this PR's number"
-		for _, n := range []Name{NudgeFix, NudgeReview, NudgeConflict, NudgeRegate} {
-			if out := mustRender(t, n, vars); !strings.Contains(out, want) {
-				t.Errorf("%s = %q, want it to contain %q", n, out, want)
+	t.Run("GH-60_a_red_PR_nudge_asks_only_for_a_push_and_no_report", func(t *testing.T) {
+		for _, n := range []Name{NudgeFix, NudgeReview, NudgeVerify, NudgeConflict, NudgeRegate} {
+			out := mustRender(t, n, vars)
+			for _, banned := range []string{"done_pr", "fanin_report", "fanin report"} {
+				if strings.Contains(out, banned) {
+					t.Errorf("%s = %q, must not mention %q", n, out, banned)
+				}
+			}
+			if !strings.Contains(out, "Push") && !strings.Contains(out, "push") {
+				t.Errorf("%s = %q, want it to ask for a push", n, out)
 			}
 		}
 	})
@@ -277,4 +282,50 @@ func TestWorkerPromptsAskForScope(t *testing.T) {
 			}
 		})
 	}
+}
+
+// see SCENARIOS QL-28
+func TestPromptLessons(t *testing.T) {
+	block := "Lessons from past reviews:\n- do a (rule a, 3 hits, last 2026-12-06)\n"
+	t.Run("QL-28_lessons_follow_the_rules_and_precede_the_handover", func(t *testing.T) {
+		v := vars
+		v.Lessons, v.PRRules, v.Handover = block, "titles: conventional", "## Handover\nnext"
+		for _, n := range Names {
+			out := mustRender(t, n, v)
+			at, rules, ho := strings.Index(out, block), strings.Index(out, "titles: conventional"), strings.Index(out, "## Handover")
+			if at < 0 || at < rules || at > ho {
+				t.Errorf("%s: lessons at %d, rules at %d, handover at %d; want rules < lessons < handover", n, at, rules, ho)
+			}
+		}
+	})
+	t.Run("QL-28_no_lessons_no_block", func(t *testing.T) {
+		if out := mustRender(t, Worker, vars); strings.Contains(out, "Lessons from") {
+			t.Errorf("prompt without lessons has a lessons block")
+		}
+	})
+}
+
+// see SCENARIOS CH-52
+func TestPromptReservedSeries(t *testing.T) {
+	series := []string{`adr/(\d{4})-`, `migrations/(\d{4})_`}
+	t.Run("CH-52_every_worker_prompt_names_the_series_and_fanin_reserve", func(t *testing.T) {
+		v := vars
+		v.Series = series
+		for _, n := range Names {
+			out := mustRender(t, n, v)
+			if !strings.Contains(out, SeriesHeading) || !strings.Contains(out, "`fanin_reserve`") {
+				t.Errorf("%s: no reserve block:\n%s", n, out)
+			}
+			for _, s := range series {
+				if !strings.Contains(out, "`"+s+"`") {
+					t.Errorf("%s does not name the series %s", n, s)
+				}
+			}
+		}
+	})
+	t.Run("CH-52_no_series_no_block", func(t *testing.T) {
+		if out := mustRender(t, Worker, vars); strings.Contains(out, SeriesHeading) {
+			t.Errorf("prompt without series has a reserve block")
+		}
+	})
 }

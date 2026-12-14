@@ -28,6 +28,12 @@ func (r *mergeRig) queuedFixHold() model.Hold { return r.queuedFixHoldPR(0) }
 // queuedFixHoldPR is queuedFixHold whose fix task f1 has PR pr, and with a second queued fix task d1.
 func (r *mergeRig) queuedFixHoldPR(pr int) model.Hold {
 	r.t.Helper()
+	return r.queuedFixHoldScoped(pr, model.HoldScopeBase)
+}
+
+// queuedFixHoldScoped is queuedFixHoldPR whose hold has scope.
+func (r *mergeRig) queuedFixHoldScoped(pr int, scope model.HoldScope) model.Hold {
+	r.t.Helper()
 	var id string
 	r.tx(func(ctx context.Context, tx *store.Tx) error {
 		gone := ownerTask("a0")
@@ -53,11 +59,11 @@ func (r *mergeRig) queuedFixHoldPR(pr int) model.Hold {
 		}
 		var err error
 		id, err = tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: CIFixTitle + baseMain,
-			FixTask: "f1"})
+			FixTask: "f1", Scope: scope})
 		return err
 	})
 	r.until(func() bool { _, ok := r.timers("f1")[TimerCIHold]; return ok })
-	return model.Hold{ID: id, Project: projAlpha, Kind: model.HoldCI, FixTask: "f1"}
+	return model.Hold{ID: id, Project: projAlpha, Kind: model.HoldCI, FixTask: "f1", Scope: scope}
 }
 
 func (r *mergeRig) loggedN(line string, n int) func() bool {

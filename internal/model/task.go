@@ -199,6 +199,10 @@ type Task struct {
 	Revision  int64
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	// StateSince is when the task entered its current state; only a state change moves it (see SCENARIOS OB-37).
+	StateSince time.Time
+	// Warnings are the thin-task findings intake recorded when it queued the task (SCENARIOS IN-14).
+	Warnings []IntakeWarning
 }
 
 // ExpediteDetail starts the task_expedited detail; the owner's reason follows (SCENARIOS OA-32).
@@ -216,4 +220,10 @@ func (t Task) Model() string {
 		}
 	}
 	return ""
+}
+
+// IntakeWarning is one thin-task finding: a stable Code and a Message that names the fix (SCENARIOS IN-14).
+type IntakeWarning struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
 }

@@ -28,6 +28,8 @@ const VIEWS = [
   // A queued task that never started: the Edit action and its edit history (SCENARIOS IN-13).
   { name: 'task-edit', hash: '#task/fanin-cutover-3', ready: '.tp-edits' },
   { name: 'hosts', hash: '#hosts' },
+  // The Queue view has no mockup in the tree: dark shots without one (UI-R30).
+  { name: 'queue', hash: '#queue', ready: '#queue[data-ready]', dark: true },
   // No approved mockup has the stats view: it gets the dark shots without a mockup beside them (UI-R20).
   { name: 'stats', hash: '#stats', ready: '.stats-kpi', dark: true },
   { name: 'stats-drill', hash: '#stats/cycle_time_p50', ready: '.stats-drill-row', dark: true },
@@ -41,6 +43,8 @@ const VIEWS = [
 const PHONE_LARGE_BUDGET_PX = 2400;
 const LARGE_LANES = 8;
 
+// PHONE_TABS are Now, Projects, Queue, Decisions and Hosts.
+const PHONE_TABS = 5;
 const PIPELINE_COLUMNS = ['Queued', 'Needs you', 'Running', 'Gating', 'Merging', 'Done'];
 
 // checkPipeline reads the rendered pipeline view and returns what is missing: the six stage columns in order, a
@@ -105,18 +109,37 @@ async function checkEdgeGeometry(page) {
 // viewportsOf is the viewports a view runs at: its own list, else every one but the large desktop.
 const viewportsOf = (v) => v.viewports || VIEWPORTS.map((x) => x.name).filter((n) => n !== LARGE_VIEWPORT);
 
+// verticalScrollProblem is the failure text of a page taller than the viewport, naming the heights that add up to it; null when it fits.
+async function verticalScrollProblem(page) {
+  const info = await page.evaluate(() => {
+    const label = (n) => n.tagName.toLowerCase() + (n.id ? `#${n.id}` : '') + [...n.classList].map((c) => `.${c}`).join('');
+    const main = document.querySelector('main');
+    return {
+      scroll: document.documentElement.scrollHeight,
+      inner: window.innerHeight,
+      boxes: [
+        ['body > header', document.querySelector('body > header')],
+        ['main', main],
+        ...(main ? [...main.children].map((c) => [`main > ${label(c)}`, c]) : []),
+      ].filter(([, n]) => n).map(([sel, n]) => `${sel} ${n.offsetHeight}px`),
+    };
+  });
+  if (info.scroll <= info.inner) return null;
+  return [`the page scrolls vertically: scrollHeight ${info.scroll} > ${info.inner}`, `overflow ${info.scroll - info.inner}px`, ...info.boxes].join('\n    ');
+}
+
 // checkPipelineLarge needs every lane head on the first screen: no vertical scrolling at 1440x900.
 async function checkPipelineLarge(page) {
   const info = await page.evaluate(() => ({
     heads: [...document.querySelectorAll('.lanehead')].map((h) => h.getBoundingClientRect().bottom),
     inner: window.innerHeight,
-    scroll: document.documentElement.scrollHeight,
   }));
   const problems = [];
   if (info.heads.length !== LARGE_LANES) problems.push(`the large pipeline has ${info.heads.length} lane heads, want ${LARGE_LANES}`);
   const hidden = info.heads.filter((b) => b > info.inner).length;
   if (hidden) problems.push(`${hidden} lane heads lie below the first screen (${info.inner} px)`);
-  if (info.scroll > info.inner) problems.push(`the page scrolls vertically: scrollHeight ${info.scroll} > ${info.inner}`);
+  const tall = await verticalScrollProblem(page);
+  if (tall) problems.push(tall);
   // with every queue unfolded (more than 20 tasks) the arrowheads still do not stack
   const closed = '.node.queued-fold[aria-expanded="false"]';
   const folds = await page.locator(closed).count();
@@ -147,7 +170,7 @@ async function checkPipelinePhone(page) {
   if (info.cards.filter((c) => c.open).length !== 1 || (info.cards[0] && !info.cards[0].open)) problems.push('only the first project card should be open');
   if (info.cards.some((c) => c.summary === 0)) problems.push('a project card has no summary count');
   if (info.rows === 0) problems.push('the open project card has no task row');
-  if (info.tabs !== 4) problems.push(`the tab bar has ${info.tabs} entries, want 4`);
+  if (info.tabs !== PHONE_TABS) problems.push(`the tab bar has ${info.tabs} entries, want ${PHONE_TABS}`);
   if (info.canvas !== 0) problems.push('the phone draws the graph canvas');
   return problems;
 }
@@ -233,7 +256,7 @@ async function main(argv) {
   return 0;
 }
 
-module.exports = { viewportsOf, inspect, compareViews, sidewaysScroll, VIEWS, VIEWPORTS };
+module.exports = { viewportsOf, inspect, compareViews, sidewaysScroll, verticalScrollProblem, VIEWS, VIEWPORTS };
 
 if (require.main === module) {
   main(process.argv).then((code) => process.exit(code), (err) => { console.error(err); process.exit(1); });

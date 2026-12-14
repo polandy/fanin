@@ -3,6 +3,7 @@ package owner
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -241,6 +242,28 @@ func TestAddCIHold(t *testing.T) {
 			t.Errorf("second AddCIHold = %v, want ErrBadFixTask", err)
 		}
 	})
+	t.Run("FX-2_opens_a_branches_hold_with_its_PR_list", func(t *testing.T) {
+		e := newEnv(t)
+		queue(t, e, model.Task{ID: fixTask, Project: proj, Title: fixTitle, Shape: model.ShapePR})
+		if _, err := e.svc.AddCIHoldScoped(ctx, proj, fixTask, "red on two PRs", "branches", []int{12, 15}); err != nil {
+			t.Fatal(err)
+		}
+		holds, err := e.st.Holds(ctx, proj)
+		if err != nil || len(holds) != 1 || holds[0].Scope != model.HoldScopeBranches ||
+			!slices.Equal(holds[0].PRs, []int{12, 15}) {
+			t.Errorf("holds = %+v %v, want one branches hold with PRs 12 and 15", holds, err)
+		}
+	})
+	t.Run("FX-2_an_unknown_scope_is_refused", func(t *testing.T) {
+		e := newEnv(t)
+		queue(t, e, model.Task{ID: fixTask, Project: proj, Title: fixTitle, Shape: model.ShapePR})
+		if _, err := e.svc.AddCIHoldScoped(ctx, proj, fixTask, "", "everything", nil); !errors.Is(err, model.ErrUnknownValue) {
+			t.Errorf("AddCIHoldScoped = %v, want ErrUnknownValue", err)
+		}
+		if holds, err := e.st.Holds(ctx, proj); err != nil || len(holds) != 0 {
+			t.Errorf("holds = %+v %v, want none", holds, err)
+		}
+	})
 	t.Run("MG-8_unknown_fix_task", func(t *testing.T) {
 		e := newEnv(t)
 		if _, err := e.svc.AddCIHold(ctx, proj, "nope", ""); !errors.Is(err, store.ErrNotFound) {
@@ -264,6 +287,37 @@ func TestAddCIHold(t *testing.T) {
 		}
 		if _, err := e.svc.AddCIHold(ctx, proj, fixTask, ""); !errors.Is(err, ErrBadFixTask) {
 			t.Errorf("AddCIHold = %v, want ErrBadFixTask", err)
+		}
+		if holds, err := e.st.Holds(ctx, proj); err != nil || len(holds) != 0 {
+			t.Errorf("holds = %v %v, want none", holds, err)
+		}
+	})
+}
+
+// see SCENARIOS MG-31
+func TestAddReleaseHold(t *testing.T) {
+	ctx := context.Background()
+	t.Run("MG-31_opens_a_release_hold_on_the_PR", func(t *testing.T) {
+		e := newEnv(t)
+		id, err := e.svc.AddReleaseHold(ctx, proj, 7, "release v1.2.0")
+		if err != nil || id == "" {
+			t.Fatalf("AddReleaseHold = %q %v, want an ID", id, err)
+		}
+		holds, err := e.st.Holds(ctx, proj)
+		if err != nil || len(holds) != 1 || holds[0].Kind != model.HoldRelease || holds[0].PR != 7 ||
+			holds[0].Reason != "release v1.2.0" {
+			t.Errorf("holds = %+v %v, want one release hold on PR 7", holds, err)
+		}
+		if _, err := e.svc.AddReleaseHold(ctx, proj, 7, ""); !errors.Is(err, ErrBadReleasePR) {
+			t.Errorf("second AddReleaseHold = %v, want ErrBadReleasePR", err)
+		}
+	})
+	t.Run("MG-31_a_PR_number_below_one_is_refused", func(t *testing.T) {
+		e := newEnv(t)
+		for _, pr := range []int{0, -3} {
+			if _, err := e.svc.AddReleaseHold(ctx, proj, pr, ""); !errors.Is(err, ErrBadReleasePR) {
+				t.Errorf("AddReleaseHold(%d) = %v, want ErrBadReleasePR", pr, err)
+			}
 		}
 		if holds, err := e.st.Holds(ctx, proj); err != nil || len(holds) != 0 {
 			t.Errorf("holds = %v %v, want none", holds, err)

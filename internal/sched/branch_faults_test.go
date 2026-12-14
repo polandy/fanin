@@ -79,6 +79,7 @@ func TestUnreadableStoreBranches(t *testing.T) {
 		qsQuery     = "FROM owner_questions"
 		dupsQuery   = "WHERE duplicate_of"
 		readTaskA1  = "read task a1"
+		readHolds   = "read the holds"
 	)
 	for _, c := range []struct {
 		name  string
@@ -99,10 +100,13 @@ func TestUnreadableStoreBranches(t *testing.T) {
 			"read the ready tasks"},
 		{"holds_fail_the_fix_lane_pick", addLaneTask, holdsQuery, 0,
 			func(h *harness, ctx context.Context) error { _, _, err := h.s.fixLaneTask(ctx, h.alpha()); return err },
-			"read the holds"},
+			readHolds},
 		{"task_fails_the_fix_lane_holders", addLaneTask, taskQuery, 0,
 			func(h *harness, ctx context.Context) error { _, _, err := h.s.fixLaneTask(ctx, h.alpha()); return err },
 			errStoreFault.Error()},
+		{"runs_fail_the_fix_lane_holders", addLaneTask, runsQuery, 0,
+			func(h *harness, ctx context.Context) error { _, _, err := h.s.fixLaneTask(ctx, h.alpha()); return err },
+			"read the runs of l1"},
 		{"tasks_fail_a_fill", withOwner, tasksQuery, 0,
 			func(h *harness, ctx context.Context) error { return h.s.fill(ctx, h.alpha()) }, errStoreFault.Error()},
 		{"open_questions_fail_the_next_auto_answer", withOwner, qsQuery, 0,
@@ -113,7 +117,16 @@ func TestUnreadableStoreBranches(t *testing.T) {
 		{"holds_fail_a_hook_end_without_a_result_file", nil, holdsQuery, 0,
 			func(h *harness, ctx context.Context) error {
 				return h.s.hookEnded(ctx, mergeJob{p: h.alpha(), run: model.Run{ID: RunID("a1", 1), TaskID: "a1"}, pr: 7})
-			}, "read the holds"},
+			}, readHolds},
+		{"holds_fail_a_nothing_report", nil, holdsQuery, 0,
+			func(h *harness, ctx context.Context) error {
+				return h.s.nothingReported(ctx, h.alpha(), model.Run{ID: RunID("a1", 1), TaskID: "a1"}, "none")
+			}, readHolds},
+		{"tasks_fail_the_holder_read", nil, tasksQuery, 0,
+			func(h *harness, ctx context.Context) error {
+				_, err := h.s.holderOf(ctx, h.alpha(), "a1", "/held")
+				return err
+			}, "read the tasks of"},
 		{"tasks_fail_the_clash_read", nil, tasksQuery, 0,
 			func(h *harness, ctx context.Context) error { _, err := h.s.clashRead(ctx, h.alpha(), 7); return err },
 			"read the tasks of"},

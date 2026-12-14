@@ -45,10 +45,24 @@ const doneDetail = {
   events: [ev(1, 'task_created', '2026-12-05T09:50:00Z', '', { task_id: 'old1' }), ev(2, 'merged', '2026-12-05T10:41:00Z', 'PR #9', { task_id: 'old1' })],
 };
 
+const LINKS = { pr: 'https://forge.test/o/r/pulls/', commit: 'https://forge.test/o/r/commit/', branch: 'https://forge.test/o/r/src/branch/', run: 'https://forge.test/o/r/actions/runs/' };
+const HEAD = '0123abc4567def89';
+const linkedDetail = (links) => ({
+  task: H.task('lnk1', 'p', 'done', { title: 'A linked task', prompt: 'text', branch: 'feat/lnk', pr: 12, forge_links: links, known_shas: [HEAD],
+    gate_verdict: { gate: 'gitea', state: 'green', ready: false, pr: 12, head: HEAD, summary: 'ok', at: iso('2026-12-05T10:40:00Z') } }),
+  runs: [{ id: 'r12', task_id: 'lnk1', number: 1, state: 'done', branch: 'feat/lnk', started_at: iso('2026-12-05T10:00:00Z'), result: { pr: 12 } }],
+  events: [ev(1, 'task_created', '2026-12-05T09:50:00Z', '', { task_id: 'lnk1' }),
+    ev(2, 'worker_nudged', '2026-12-05T10:30:00Z', 'rebase onto base at head 0123abc, not deadbeef1234', { task_id: 'lnk1' }),
+    ev(3, 'merged', '2026-12-05T10:41:00Z', 'PR #12', { task_id: 'lnk1' })],
+});
+
 async function stub() {
   const daemon = await H.startDaemon({ snapshot: snapshotOf });
   daemon.state.events.run1 = runEvents();
   daemon.state.details.old1 = doneDetail;
+  daemon.state.details.lnk1 = linkedDetail(LINKS);
+  daemon.state.details.nolnk = linkedDetail(undefined);
+  daemon.state.details.nolnk.task.id = 'nolnk';
   return daemon;
 }
 
@@ -98,6 +112,26 @@ test('UI-R10 the task page', async (t) => {
       assert.match(meta, /feat\/page · PR #7/, 'separators between branch and PR');
       assert.strictEqual(await page.locator('.tp-meta a[href="https://forge.test/p/pulls/7"]').count(), 1, 'the PR is a link');
       assert.deepStrictEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
+  await t.test('UI-29 the PR, head SHA and branch link to the forge; a SHA of the task in an event is linked, other hex is not', async () => {
+    const { context, page, errors } = await open(browser, daemon, '#task/lnk1', TOUCH);
+    try {
+      const a = (sel) => page.locator(sel).evaluateAll((ns) => ns.map((n) => [n.textContent, n.getAttribute('href'), n.getAttribute('target')]));
+      assert.deepStrictEqual(await a('.tp-meta a'), [['feat/lnk', LINKS.branch + 'feat/lnk', '_blank'], ['PR #12', LINKS.pr + '12', '_blank'], ['head 0123abc', LINKS.commit + HEAD, '_blank']]);
+      assert.deepStrictEqual(await a('.tp-detail a'), [['PR #12', LINKS.pr + '12', '_blank'], ['0123abc', LINKS.commit + '0123abc', '_blank']]);
+      assert.match(await text(page, '.tp-detail >> nth=1'), /rebase onto base at head 0123abc, not deadbeef1234/, 'the text is kept, the other hex word is left alone');
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no sideways scroll on a phone');
+      assert.deepStrictEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
+  await t.test('UI-29 a project without a forge URL shows plain text', async () => {
+    const { context, page } = await open(browser, daemon, '#task/nolnk');
+    try {
+      assert.strictEqual(await page.locator('.tp-meta a, .tp-detail a').count(), 0);
+      assert.match(await text(page, '.tp-meta'), /feat\/lnk · PR #12 · head 0123abc/);
     } finally { await context.close(); }
   });
 

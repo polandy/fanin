@@ -6,23 +6,23 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - One task per line (`model|task`), run as `loop.sh --task` in order with the line's model.
 - `#` and blank lines are skipped but still counted.
 - The file is re-read before every task.
-- Source: `chain.sh`. Test: `chain.sh#1,#4`. Mark: CHANGES.
+- Source: `chain.sh`. Test: `cmd/fanin/cmd_task_test.go`, `internal/intake/intake_test.go`. Mark: CHANGES.
   A chain becomes queued tasks with `after:` dependencies in the store; edits to the file are re-imported.
 
 **CH-2**
 - Given: a non-done task.
 - Then: the chain stops and prints a resume command (`--start n --resume-first`). Nothing after it runs.
-- Source: `chain.sh`. Test: `chain.sh#2,#3`. Mark: CHANGES.
+- Source: `chain.sh`. Test: `internal/store/status_test.go`. Mark: CHANGES.
   Dependent tasks stay queued; the rest of the queue runs.
 
 **CH-3**
 - The `.chain.stop` file ends the chain before the next task and is consumed.
 - Usage errors and a missing file die before any loop runs.
-- Source: `chain.sh`. Test: `chain.sh#5,#6`. Mark: CHANGES (`fanin pause`).
+- Source: `chain.sh`. Test: `cmd/fanin/cmd_owner_test.go`, `internal/api/owner_routes_test.go`, `internal/owner/commands_test.go`, `internal/store/pause_test.go`. Mark: CHANGES (`fanin pause`).
 
 **CH-4**
 - `--lane b`: every loop call carries the lane, and the log lines are tagged.
-- Source: `chain.sh`. Test: `chain.sh#7`. Mark: CHANGES (C-SLOTS).
+- Source: `chain.sh`. Test: —. Mark: CHANGES (C-SLOTS).
 
 **CH-5**
 - The hc-chain templates (`docs/dev/lanes-hc-chain/`) add:
@@ -32,7 +32,7 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   - CI-red-outside-diff, which sets a CI hold and sends one Signal note.
   - `lane.sh` waits on holds and stop files and restarts on a changed tasks file.
   - A lint of the tasks file.
-- Source: `docs/dev/lanes-hc-chain/`. Test: `hc-chain.sh#1-#12`, `hc-lane.sh#1-#14`, `lint-tasks.sh#1-#4`.
+- Source: `docs/dev/lanes-hc-chain/`. Test: —.
   Mark: CHANGES.
   These are the reference for fanin's dependency, park and retry rules (`max_runs_per_task`), and its
   CI-hold-on-foreign-red rule.
@@ -254,8 +254,10 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 
 **CH-32**
 - Given: a clash between two PRs.
-- Then: the PR with the higher number, opened later, yields; the earlier keeps the slot, whichever PR was gated
-  first. The yielding worker's note names the other task and PR, the path or number, and for a number the next
+- Then: the PR that is green and ready (reported, gating or merging, no hold) keeps the slot, then the one of
+  higher priority, then the older (lower number); the other yields and gets the renumber note, whichever PR was
+  gated first. A worker never reports a clash as blocked: it keeps its number and
+  reports `done_pr`. The yielding worker's note names the other task and PR, the path or number, and for a number the next
   free number: one above every number of the series on the base and in every open PR's added files.
 - Source: owner addition 2026-12-06. Test: `internal/clash/clash_test.go`, `internal/sched/clash_test.go`.
   Mark: CHANGES (new).
@@ -347,7 +349,136 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   resolve by ID. Priority and rank only order the queue: `max_parallel`, the PR limits and holds still apply, and a
   task with `--after` stays queued until its waits are done whatever its rank. The board and the snapshot list per
   project the first 5 queued tasks in this order (`board[].queue`; one comparator, `model.CompareHead`, `CompareLane`,
-  `CompareRank`, serves both, but the board cannot see the overlap with an active PR that the scheduler ranks after the owner-task key) with priority, 1-based position, rank and, for a
+  `CompareRank`, serves both, the board orders by the milestone, owner-task and fix-lane keys too, but cannot see the overlap with an active PR that the scheduler ranks after the owner-task key) with priority, 1-based position, rank and, for a
   task that cannot start, its reason ("waits on X").
 - Source: owner task fanin-402 (2026-12-07). Test: `internal/sched/rank_test.go`, `internal/store/rank_test.go`,
   `internal/api/move_route_test.go`. Mark: CHANGES (new).
+
+**CH-43**
+- Given: timing keys that contradict each other: `stall_after` not below `worker_timeout`, `worker_timeout` above
+  `worker_max_wall`, a non-zero `loop_stall_after` below `stall_after`, `verify_timeout` above
+  `push_verify_timeout`, `drain_timeout` below a project's `review_timeout` or not below the unit's
+  `TimeoutStopSec`.
+- Then: `Config.TimingViolations` reports each as one violation that names the project, both keys with their values
+  and the fix; the defaults violate nothing, and a key at zero (off) breaks no relation. The list is in the
+  [config spec](../spec/config.md#timing-relations).
+- Source: owner task fanin-504 (arch review E28). Test: `internal/config/timing_test.go`. Mark: CHANGES (new).
+
+**CH-44**
+- Given: a config with a timing violation (CH-43).
+- Then: `fanin config validate` prints each violation and exits non-zero; the warnings of CH-12 stay warnings.
+- Source: owner task fanin-504. Test: `cmd/fanin/cmd_config_test.go`. Mark: CHANGES (new).
+
+**CH-45**
+- Given: a series in `clash_gapless` (default `migrations/(\d{4})_`, which the store checks for gaps), two open PRs
+  that add the same number in it, and the later PR's task, working or reported.
+- Then: the later task does not renumber past an unmerged PR. fanind records one `clash_detected` event and one
+  `merge_held` event (`clash wait: renumbering <slot> waits for PR #<n> of task <id> to merge or close`), tells the
+  worker nothing, asks no owner question, and posts `fanin/clash` failure as in CH-37. When every earlier open PR of
+  the series has merged, closed or failed, fanind appends `clash_detected` (`clash wait over: ...`) and tells the task
+  `merge main and renumber to <main's next number>` as in CH-35 or CH-36 (no note when its number is free). Waiting
+  tasks go in PR-open order: a PR waits for every earlier open PR that adds to the series, a waiting one included. A
+  series outside `clash_gapless` keeps CH-32: the later PR renumbers at once to the next free number.
+- Source: owner task fanin-826 (fanin-536 / PR #527 renumbered past PR #519 to a number the store refuses).
+  Test: `internal/sched/clash_test.go`. Mark: CHANGES (new).
+
+**CH-46**
+- Given: a task whose clash (CH-35) paused it on a spent run budget, and the owner resumed it.
+- Then: the next run's prompt lists the recorded clash note (the PR it clashes with and the free number) as an open
+  item. A `done_pr` or `pushed` of a task with a recorded clash is read against the open PRs first: while the PR
+  still adds the clashing file, fanind sends `nudge-clash` again at once, starts no gate and waits for no CI. After
+  `ClashNudges` (3) nudges the run is handed over as in CH-36. A renumbered file, a clash that is gone (the earlier
+  PR merged or closed) or an unreadable listing lets the report go on to the gate (the backstop of CH-45 still holds).
+- Source: owner task fanin-822 (fanin-433 / PR #519 paused twice by the same clash). Test:
+  `internal/sched/clash_hold_test.go`. Mark: CHANGES (new).
+
+**CH-47**
+- Given: a project with queued tasks: ready ones of different priority, rank, fix-lane order and overlap with an active
+  PR, a task that waits on an `after`, and a project that is paused or has all slots busy.
+- Then: `GET /api/v1/queue` lists per project the ready tasks in the order `nextTask` tries them (one function,
+  `sortPickOrder`, serves both) with a 1-based `position` and `overlap`, then the tasks that wait on an `after` with
+  position 0. Each task that cannot start carries `wait`: the kind (`predecessor` with `blocked_by`, `slots_busy`,
+  `project_paused`, `owner_question`, `active_pr`, `hold`, ...), the class and the lines. The scheduler publishes
+  the view after each dispatch pass, so it never reads the store or forge itself. A project the scheduler has not
+  published yet lists no entries; without a scheduler the route answers 500.
+- Source: owner task fanin-803 (queue view 1/7, 2026-12-09). Test: `internal/sched/queue_view_test.go`,
+  `internal/api/queue_route_test.go`. Mark: CHANGES (new).
+
+
+**CH-48**
+- Given: a project with `reserve_numbers: true` and its numbered series (`clash_series`, default `adr/(\d{4})-` and
+  `migrations/(\d{4})_`), and a running task that calls `fanin_reserve`.
+- Then: fanind fetches `origin/<base>`, lists it, and records for the task the lowest number of the series above
+  the base's highest that no task holds: max(base, reserved) + 1, or a number a canceled task gave back. The answer
+  is zero-padded to the widest number of the series on the base (4 when it has none). A second call reserves a
+  further number. `reserve_numbers` is live and off by default.
+- Source: owner task fanin-896. Test: `internal/store/reservation_test.go`, `internal/reserve/reserve_test.go`,
+  `internal/config/reserve_numbers_test.go`, `cmd/fanind/clash_test.go`. Mark: CHANGES (new).
+
+**CH-49**
+- Given: two tasks of one project that reserve a number of the same series at the same moment.
+- Then: each gets a different number; the store's write transaction serialises them and the primary key
+  (project, series, number) refuses a second holder.
+- Source: owner task fanin-896. Test: `internal/store/reservation_test.go`. Mark: CHANGES (new).
+
+**CH-50**
+- Given: a task holding reserved numbers.
+- Then: when the task moves to `canceled` or `done` (merged or closed without merge) its numbers are released in the
+  same transaction; a merged number is on the base by then. A `failed` task keeps its numbers, it may be queued
+  again. The next reservation takes a released number before a higher one.
+- Source: owner task fanin-896. Test: `internal/store/reservation_test.go`, `internal/reserve/reserve_test.go`.
+  Mark: CHANGES (new).
+
+**CH-51**
+- Given: a PR number of a project.
+- Then: `store.PRReservations` finds the open task whose PR it is (the task's `pr` or a run result's PR) and the
+  numbers it holds; a PR of no open task has none.
+- Source: owner task fanin-896. Test: `internal/store/reservation_test.go`. Mark: CHANGES (new).
+
+**CH-52**
+- Given: a worker of a project with `reserve_numbers: true`.
+- Then: its prompt lists the series and tells it to take every number of them from `fanin_reserve`, never from its
+  checkout. `fanin_reserve` takes the series pattern or a path of a file of the series and answers the number;
+  `POST /api/v1/runs/{id}/reserve` checks the run token. A project without `reserve_numbers` or an unknown series is
+  400, an unreadable base 503 (never a number), an unreadable store 500; a refusal reserves nothing.
+- Source: owner task fanin-896. Test: `pkg/faninmcp/reserve_test.go`, `internal/api/reserve_routes_test.go`,
+  `internal/reserve/reserve_test.go`, `internal/prompt/prompt_test.go`, `internal/sched/reserve_test.go`.
+  Mark: CHANGES (new).
+
+**CH-53**
+- Given: a PR of a task in a project with `reserve_numbers: true` that adds a file of a series.
+- Then: when the file's number is not one the task reserved, the gate is RED `reserve` on the head, naming the
+  file, the number, the task's numbers and the fix (`fanin_reserve`, then rename); the scheduler sends the fix
+  nudge. Reserved numbers keep the verdict. An unreadable file list or store is an error, never a verdict. A PR of no
+  open task and a project without `reserve_numbers` read nothing; the clash detection (CH-30 to CH-47) stays the
+  fallback for them.
+- Source: owner task fanin-896. Test: `internal/gate/reserve_test.go`, `cmd/fanind/required_test.go`,
+  `internal/sched/attrs_test.go`. Mark: CHANGES (new).
+
+**CH-54**
+- Given: a project with `return_slots` (integer >= 0, default 0), every `max_parallel` slot held and a gating task
+  whose red verdict needs a fix nudge.
+- Then: the gate return goes `running` at once on one of the `return_slots` past `max_parallel`, with no
+  `slot_wait_started`; a queued new task still waits, because new work never takes a return slot. Once
+  `max_parallel + return_slots` slots are held, a further return waits as in CH-10; a fix-lane return gets
+  `return_slots` on top of the lane's slots. `return_slots: 0` keeps CH-10 as it is, a negative value is a config
+  error naming `/return_slots`. The snapshot's `project_info` carries `return_slots`, and `slots_note` says a gate
+  return uses one while the slots in use stay within `max_parallel + return_slots`. The owner sizes it from the
+  measured `return_slot_wait_p50`/`p85` (SF-29).
+- Source: owner task fanin-658. Test: `internal/sched/return_slots_test.go`, `internal/config/return_slots_test.go`,
+  `internal/api/attention_test.go`. Mark: CHANGES (new).
+
+**CH-55**
+- Given: every `fix_lane_slots` slot held by a running lane task, and a task added with `--fix-for` one of them (a
+  fix of a running lane task, one level deep: `model.MaxFixDepth`).
+- Then: the fix starts although no lane slot is free; the lane limit itself holds as before for a lane task without
+  `--fix-for` (CH-19). It still waits for a physical slot and for a stop hold (WD-27).
+- Source: owner task fanin-659 (ADR-0021). Test: `internal/sched/fix_admission_test.go`, `internal/model/liveness_fix_test.go`.
+  Mark: CHANGES (new).
+
+**CH-56**
+- Given: the same lane, and a task added with `--fix-for` the fix of CH-55 (a fix of a fix of a running lane task).
+- Then: it never starts, even with a free lane slot. fanind records `fix_blocked` with the reason `depth` once and
+  asks the owner once, naming the task and the command that clears it (cancel it, or fix the target in an owner
+  session); the ask is not repeated until the task leaves and re-enters the state.
+- Source: owner task fanin-659 (ADR-0021). Test: `internal/sched/fix_admission_test.go`. Mark: CHANGES (new).

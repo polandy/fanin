@@ -56,8 +56,9 @@ type Cleaner interface {
 // Worktrees creates or reuses a run's worktree and branch; *worktree.Maker is the real one (SCENARIOS SP-12).
 type Worktrees interface {
 	Prepare(ctx context.Context, p config.Project, t worktree.Tree) error
-	// Release removes the clean, pushed worktree at path and its local branch (SCENARIOS SP-19).
+	// Release removes the clean, pushed worktree at path and its local branch (SP-19).
 	Release(ctx context.Context, p config.Project, path, branch string) error
+	Adoptable(ctx context.Context, p config.Project, path string) error // nil when the worktree at path is clean (SP-35)
 	ReapTrees
 }
 
@@ -100,10 +101,9 @@ type mergeEnd struct {
 	red *gate.Result
 	// pending re-reads the gate; the merge follows its green.
 	pending bool
-	// draft is a re-gate that still reads a draft PR: it waits for the owner again.
-	draft bool
-	// moved is a head other than the one the merge was for: the new head waits for a new gate and go.
-	moved bool
+	draft   bool   // a re-gate that still reads a draft PR: it waits for the owner again
+	moved   bool   // a head other than the one the merge was for: the new head waits for a new gate and go
+	carry   string // the moved head the go still covers (MG-33)
 	// policy is a merge the base branch policy refused for head: the gate is read again once (GH-25).
 	policy bool
 	// head is the refused head of policy, or the merged head of a record retry (RP-27).
@@ -285,7 +285,7 @@ func (s *Scheduler) mergeLocked(ctx context.Context, j mergeJob, regate bool) me
 	}
 	err = s.d.Merger.Merge(ctx, j.p, j.pr, head)
 	if errors.Is(err, forge.ErrHeadMoved) {
-		return mergeEnd{moved: true}
+		return mergeEnd{moved: true, carry: s.carriedHead(ctx, j, head)}
 	}
 	detail := mergeFailDetail(j, err)
 	switch {
@@ -358,7 +358,7 @@ func (s *Scheduler) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 	case end.draft:
 		err = s.gateTurn(ctx, j.p, j.run, j.pr)
 	case end.moved:
-		delete(s.goHead, j.run.TaskID)
+		s.keepGo(j.run.TaskID, end.carry)
 		err = s.gateTurn(ctx, j.p, j.run, j.pr)
 	case end.conflict:
 		delete(s.policyRefused, j.run.TaskID)
@@ -378,7 +378,7 @@ func (s *Scheduler) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 
 // heldStill retries a held merge whose hold was lifted before the loop recorded it as held.
 func (s *Scheduler) heldStill(ctx context.Context, j mergeJob) error {
-	_, held, err := s.d.Store.MergeHold(ctx, j.p.Name, j.run.TaskID)
+	_, held, err := s.d.Store.MergeHold(ctx, j.p.Name, j.run.TaskID, j.pr)
 	if err != nil || held {
 		return err
 	}

@@ -10,7 +10,6 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/stats"
 )
 
 const (
@@ -50,7 +49,7 @@ func statsRig(t *testing.T) *Store {
 	return s
 }
 
-func factsOf(t *testing.T, s *Store) (stats.TaskFacts, []stats.RunFacts) {
+func factsOf(t *testing.T, s *Store) (model.TaskFacts, []model.RunFacts) {
 	t.Helper()
 	ctx := context.Background()
 	tf, ok, err := s.TaskFacts(ctx, "t1")
@@ -74,7 +73,7 @@ func TestUpdateStats(t *testing.T) {
 			t.Fatalf("UpdateStats = %+v, %v; want 1 task, 1 run", res, err)
 		}
 		tf, rf := factsOf(t, s)
-		if tf.Outcome != stats.OutcomeMerged || tf.Runs != 1 || tf.BillableTokens != 100 || tf.Version != stats.FactsVersion {
+		if tf.Outcome != model.OutcomeMerged || tf.Runs != 1 || tf.BillableTokens != 100 || tf.Version != model.FactsVersion {
 			t.Errorf("task facts = %+v", tf)
 		}
 		if len(rf) != 1 || rf[0].Host != "h1" || rf[0].Model != "m" || rf[0].Implementation != 100 {
@@ -82,8 +81,8 @@ func TestUpdateStats(t *testing.T) {
 		}
 		last, err := s.LastEventSeq(ctx)
 		seq, ver, serr := s.StatsState(ctx)
-		if err != nil || serr != nil || seq != last || ver != stats.FactsVersion {
-			t.Errorf("StatsState = %d, %d, %v; want %d, %d", seq, ver, serr, last, stats.FactsVersion)
+		if err != nil || serr != nil || seq != last || ver != model.FactsVersion {
+			t.Errorf("StatsState = %d, %d, %v; want %d, %d", seq, ver, serr, last, model.FactsVersion)
 		}
 		again, err := s.UpdateStats(ctx)
 		if err != nil || again.Tasks != 0 {
@@ -211,8 +210,8 @@ func TestRebuildStats(t *testing.T) {
 			t.Fatal(err)
 		}
 		tf, _ := factsOf(t, s)
-		if _, ver, _ := s.StatsState(ctx); ver != stats.FactsVersion || tf.Runs != 1 {
-			t.Errorf("after the update: version %d, runs %d; want %d, 1", ver, tf.Runs, stats.FactsVersion)
+		if _, ver, _ := s.StatsState(ctx); ver != model.FactsVersion || tf.Runs != 1 {
+			t.Errorf("after the update: version %d, runs %d; want %d, 1", ver, tf.Runs, model.FactsVersion)
 		}
 	})
 	t.Run("SF-6_update_does_not_rebuild_at_the_current_version", func(t *testing.T) {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -19,6 +20,7 @@ const (
 	// EvidenceEnv names the evidence directory in the run's environment: claude allows no call past a VAR=value
 	// prefix or an export, so fanin sets it (SCENARIOS VF-47).
 	EvidenceEnv = "EVIDENCE_DIR"
+	bashTool    = "Bash"
 )
 
 // ErrPermissionDenied is a run that could not end because fanin's permission rules refused a call: a fanin config
@@ -72,6 +74,61 @@ func deniedCalls(out headless.Result, reasons []string) string {
 		}
 	}
 	return strings.Join(calls, "; ")
+}
+
+var segmentSplit = regexp.MustCompile(`&&|\|\||[;|\n]`)
+
+// runMistakes are the refused calls that are the run's own mistake: every denial is a Bash call with a part no
+// AllowedTools entry or skill helper rule allows. Any other denial (an allowed call, a non-Bash tool, a denial
+// without a call) makes it fanin's config error, and the result is empty.
+func runMistakes(out headless.Result, skill, wt string) []string {
+	if len(out.Denials) == 0 {
+		return nil
+	}
+	rules := Tools(skill, wt)
+	var calls []string
+	for _, d := range out.Denials {
+		if d.Tool != bashTool || d.Command == "" || allowedCall(rules, d.Command) {
+			return nil
+		}
+		call := d.Command
+		if r := []rune(call); len(r) > DeniedCallCap {
+			call = string(r[:DeniedCallCap])
+		}
+		if !slices.Contains(calls, call) {
+			calls = append(calls, call)
+		}
+	}
+	return calls
+}
+
+// allowedCall reports whether every part of a compound command matches a Bash rule.
+func allowedCall(rules []string, command string) bool {
+	for _, part := range segmentSplit.Split(command, -1) {
+		part = strings.TrimSpace(part)
+		if part == "" || strings.HasPrefix(part, "cd ") {
+			continue
+		}
+		if !slices.ContainsFunc(rules, func(rule string) bool { return ruleMatches(rule, part) }) {
+			return false
+		}
+	}
+	return true
+}
+
+func ruleMatches(rule, part string) bool {
+	body, ok := strings.CutPrefix(rule, bashTool+"(")
+	if !ok {
+		return false
+	}
+	body = strings.TrimSuffix(body, ")")
+	if prefix, ok := strings.CutSuffix(body, ":*"); ok {
+		return part == prefix || strings.HasPrefix(part, prefix+" ")
+	}
+	if prefix, ok := strings.CutSuffix(body, "*"); ok {
+		return strings.HasPrefix(part, prefix)
+	}
+	return part == body
 }
 
 func permissionError(req Request, denied string, cause error) error {

@@ -152,7 +152,9 @@ func TestAnalysisEndToEnd(t *testing.T) {
 			On(append(gitC, "worktree", "prune")).
 			OnPrefix(append(gitC, "show-ref"), fakebin.Answer{Exit: showRefMissing}).
 			OnPrefix(append(gitC, "fetch")).
-			OnPrefix(append(gitC, "worktree", "add", "-b"))
+			OnPrefix(append(gitC, "worktree", "add", "-b")).
+			OnPrefix([]string{"-C", "/path/to/beta-1-analysis-find-why-the", "rev-parse", "--git-path"},
+				fakebin.Answer{Stdout: "/path/to/beta/.git/info/exclude\n"})
 		bin.Install()
 
 		dir := faninConfig(t)

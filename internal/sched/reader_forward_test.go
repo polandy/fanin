@@ -54,7 +54,7 @@ func TestGateReaderWrappersKeepOptionalForgeInterfaces(t *testing.T) {
 			}
 		})
 		t.Run("MG-30_"+name+"_over_a_forge_without_the_compare_is_unreadable", func(t *testing.T) {
-			f := &fakeForge{prs: []forge.PR{pr}}
+			f := struct{ gate.Reader }{&fakeForge{prs: []forge.PR{pr}}}
 			_, err := gate.Read(t.Context(), wrap(f), seriesGateTarget(t))
 			if !errors.Is(err, gate.ErrUnreadable) {
 				t.Errorf("Read err = %v, want ErrUnreadable", err)

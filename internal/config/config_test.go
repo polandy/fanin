@@ -218,7 +218,10 @@ func TestLoad(t *testing.T) {
 		}
 	})
 	t.Run("ST-4_schema_defaults_fill_the_rest", func(t *testing.T) {
-		want := Budgets{FixRoundsPerRun: 4, RolloverPct: 75, MaxTokensPerRun: 3000000, MaxRunsPerTask: 3}
+		want := Budgets{FixRoundsPerRun: 4, RolloverPct: 75, MaxTokensPerRun: 3000000, MaxRunsPerTask: 3,
+			State: StateBudgets{Reported: Duration(2 * time.Minute), GateRead: Duration(2 * time.Minute),
+				ReviewStart: Duration(10 * time.Minute), CIPending: Duration(2 * time.Hour),
+				QueuedBlocked: Duration(24 * time.Hour), OwnerReminder: Duration(24 * time.Hour)}}
 		if diff := cmp.Diff(want, beta.Budgets); diff != "" {
 			t.Errorf("budgets (-want +got):\n%s", diff)
 		}
@@ -260,12 +263,23 @@ func TestLoadMergePolicyMG12(t *testing.T) {
 	alpha, _ := cfg.Project(projAlpha)
 	beta, _ := cfg.Project("beta")
 	want := Merge{LockWait: Duration(time.Hour), LockLease: Duration(10 * time.Minute), Policy: MergePolicyGo,
-		RetryAttempts: 3, ConflictRuns: 2, AutoPaths: []string{"docs/", "**/*.md"}}
+		RetryAttempts: 3, ConflictRuns: 2, AutoPaths: []string{"docs/", "**/*.md"}, ReleaseFreeze: ReleaseFreezeOff}
 	if diff := cmp.Diff(want, alpha.Merge); diff != "" {
 		t.Errorf("alpha merge (-want +got):\n%s", diff)
 	}
 	if beta.Merge.Policy != MergePolicyAuto || len(beta.Merge.AutoPaths) != 0 {
 		t.Errorf("beta merge = %+v, want policy %s without auto_paths", beta.Merge, MergePolicyAuto)
+	}
+}
+
+// TestLoadReleaseFreezeMG31 covers SCENARIOS MG-31: merge.release_freeze defaults to off, a project sets auto.
+func TestLoadReleaseFreezeMG31(t *testing.T) {
+	cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "merge:\n  release_freeze: auto\n"}))
+	alpha, _ := cfg.Project(projAlpha)
+	beta, _ := cfg.Project("beta")
+	if alpha.Merge.ReleaseFreeze != ReleaseFreezeAuto || beta.Merge.ReleaseFreeze != ReleaseFreezeOff {
+		t.Errorf("release_freeze alpha %q beta %q, want %q and %q", alpha.Merge.ReleaseFreeze,
+			beta.Merge.ReleaseFreeze, ReleaseFreezeAuto, ReleaseFreezeOff)
 	}
 }
 
@@ -291,6 +305,18 @@ func TestLoadReviewChecksOC10(t *testing.T) {
 	}
 	if len(beta.ReviewChecks) != 0 {
 		t.Errorf("beta review_checks = %+v, want none", beta.ReviewChecks)
+	}
+}
+
+func TestLoadReviewScreenshotHostsOC51(t *testing.T) {
+	cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML +
+		"review_screenshot_hosts: [img.example, github.com/user-attachments/]\n"}))
+	alpha, beta := cfg.Projects[0], cfg.Projects[1]
+	if diff := cmp.Diff([]string{"img.example", "github.com/user-attachments/"}, alpha.ReviewScreenshotHosts); diff != "" {
+		t.Errorf("review_screenshot_hosts (-want +got):\n%s", diff)
+	}
+	if len(beta.ReviewScreenshotHosts) != 0 {
+		t.Errorf("beta review_screenshot_hosts = %v, want none (the review's default)", beta.ReviewScreenshotHosts)
 	}
 }
 
@@ -348,6 +374,8 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 			"    widths: [0]\n"}, alpha, []string{"/review_checks/0/widths/0"}},
 		{"OC-10_render_unknown_key", map[string]string{alpha: alphaYAML + "review_checks:\n  - kind: render\n" +
 			"    colour: blue\n"}, alpha, []string{"/review_checks/0"}},
+		{"OC-51_screenshot_host_with_a_scheme", map[string]string{alpha: alphaYAML +
+			"review_screenshot_hosts: [\"https://img.example\"]\n"}, alpha, []string{"/review_screenshot_hosts/0"}},
 		{"OC-10_review_checks_not_a_default", map[string]string{fileFanin: faninYAML + "  review_checks: []\n"},
 			fileFanin, []string{ptrDefaults}},
 		{"ST-4_bad_duration", map[string]string{alpha: alphaYAML + "stall_after: soon\n"}, alpha,
@@ -367,6 +395,12 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 			[]string{"/post_merge_fail"}},
 		{"MG-10_bad_post_merge_hook_timeout", map[string]string{alpha: alphaYAML + "post_merge_hook_timeout: soon\n"},
 			alpha, []string{"/post_merge_hook_timeout"}},
+		{"GT-13_pre_go_host_without_check", map[string]string{alpha: alphaYAML + "pre_go_check_host: nixos-box\n"}, alpha,
+			[]string{"/pre_go_check_host", rulePreGoHost}},
+		{"GT-13_pre_go_timeout_without_check", map[string]string{alpha: alphaYAML + "pre_go_check_timeout: 5m\n"}, alpha,
+			[]string{"/pre_go_check_timeout", rulePreGoHost}},
+		{"GT-13_bad_pre_go_timeout", map[string]string{alpha: alphaYAML + "pre_go_check: x\npre_go_check_timeout: soon\n"},
+			alpha, []string{"/pre_go_check_timeout"}},
 		{"RP-26_hook_retry_not_a_bool", map[string]string{alpha: alphaYAML + "hook:\n  retry: maybe\n"}, alpha,
 			[]string{"/hook/retry"}},
 		{"MG-12_unknown_merge_policy", map[string]string{alpha: alphaYAML + "merge:\n  policy: later\n"}, alpha,
@@ -375,6 +409,8 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 			alpha, []string{"/merge/auto_paths/0", `"../x"`, ruleGlob}},
 		{"MG-13_release_branch_bad_glob", map[string]string{alpha: alphaYAML + "merge:\n  release_branches: [\"rel/[\"]\n"},
 			alpha, []string{"/merge/release_branches/0", ruleGlob}},
+		{"MG-31_unknown_release_freeze", map[string]string{alpha: alphaYAML + "merge:\n  release_freeze: always\n"},
+			alpha, []string{"/merge/release_freeze"}},
 		{"MG-12_auto_path_bad_glob", map[string]string{alpha: alphaYAML + "merge:\n  auto_paths: [\"docs/[\"]\n"},
 			alpha, []string{"/merge/auto_paths/0", ruleGlob}},
 		{"MG-6_merge_trailer_without_a_key", map[string]string{alpha: alphaYAML + "merge:\n  trailers: [\"no colon\"]\n"},

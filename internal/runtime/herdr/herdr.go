@@ -284,6 +284,9 @@ func (r *Runtime) startArgv(spec runtime.RunSpec, pane string) []string {
 	if spec.Settings != "" {
 		argv = append(argv, "--settings", spec.Settings)
 	}
+	if spec.SkillDir != "" {
+		argv = append(argv, "--add-dir", spec.SkillDir)
+	}
 	if spec.Model != "" {
 		argv = append(argv, "--model", spec.Model)
 	}
@@ -364,7 +367,7 @@ func decode(out []byte, v any) error {
 func tail(out []byte) string {
 	s := strings.TrimSpace(string(out))
 	if len(s) > AnswerTail {
-		s = s[:AnswerTail]
+		s = runtime.CutHead(s, AnswerTail)
 	}
 	return s
 }

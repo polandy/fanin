@@ -6,19 +6,19 @@ These scenarios cover how merges are serialised and what happens after one.
 - One merge (re-gate, finish, hook) at a time per project, across lanes.
 - With no contention, the hook runs once in `STATE_DIR` with `ORCH_PROJECT`/`PR`/`LANE`; there is no re-gate and
   no wait.
-- Source: `loop.sh:285-316`. Test: `loop.sh#17`. Mark: CHANGES (C-LOCK).
+- Source: `loop.sh:285-316`. Test: `cmd/fanind/merge_test.go`, `internal/hook/hook_test.go`, `internal/sched/merge_bind_test.go`, `internal/sched/merge_serial_test.go`, `internal/store/lock_test.go`. Mark: CHANGES (C-LOCK).
   The lock is a `project_locks` row with holder and lease; the hook gets the same environment.
 
 **MG-2**
 - Given: the lock is taken.
 - Then: wait up to 3600 s, re-gate after the other merge's hook ended, then merge. A red re-gate gives a nudge
   instead, and the merge happens on the next green. A timeout gives `ERROR: merge lock … held for over …s by …`.
-- Source: `loop.sh:293-301,340-345,359`. Test: `loop.sh#19,#23,#24`. Mark: CHANGES (C-LOCK).
+- Source: `loop.sh:293-301,340-345,359`. Test: `internal/sched/merge_serial_test.go`, `internal/store/lock_test.go`. Mark: CHANGES (C-LOCK).
 
 **MG-3**
 - Given: the lock holder dies in finish.sh.
 - Then: the lock frees and the next merge proceeds.
-- Source: `flock` semantics. Test: `loop.sh#21`. Mark: CHANGES (C-LOCK).
+- Source: `flock` semantics. Test: `internal/sched/merge_serial_test.go`, `internal/store/lock_test.go`. Mark: CHANGES (C-LOCK).
   The lease expires, or the holding run is known dead.
 
 **MG-4**
@@ -27,13 +27,13 @@ These scenarios cover how merges are serialised and what happens after one.
   - The PR counts as merged, and the loop ends `ERROR … merging held for all lanes until rm <hold>`.
   - The hold says `failed: <last line>`.
   - Every other merge pauses with `paused #n: merge held (…) (worker still open)`.
-- Source: `loop.sh:346-358`, `merge_serial`. Test: `loop.sh#18,#20`. Mark: CHANGES (C-STORE).
+- Source: `loop.sh:346-358`, `merge_serial`. Test: `cmd/fanin/cmd_owner_test.go`, `cmd/fanind/merge_test.go`, `internal/api/owner_routes_test.go`, `internal/hook/hook_test.go`, `internal/owner/commands_test.go`, `internal/sched/merge_serial_test.go`, `internal/store/hold_test.go`. Mark: CHANGES (C-STORE).
   The hold is a `holds` row, lifted by `fanin hold lift` or the UI.
 
 **MG-5**
 - Given: the holder dies inside its hook.
 - Then: the deploy state is unknown, the hold stays, and the others pause.
-- Source: `merge_serial` (the hold is written before the hook). Test: `loop.sh#22`. Mark: PARITY (write the hold
+- Source: `merge_serial` (the hold is written before the hook). Test: `internal/hook/hook_test.go`, `internal/sched/merge_serial_test.go`, `internal/sched/restart_test.go`. Mark: PARITY (write the hold
   before the hook runs).
 
 **MG-6**
@@ -48,11 +48,14 @@ These scenarios cover how merges are serialised and what happens after one.
   - A title without a Conventional Commit type merges nothing.
   - The merge is bound to the gated head with `--match-head-commit` (GitHub) or `head_commit_id` (Gitea); a head
     that moved, seen before the merge or refused by the forge, merges nothing and is gated again.
+  - A merge command that fails is followed by a re-read of the PR: a PR that is merged is success whatever the exit
+    said; only a PR still open (or an unreadable re-read) keeps the error. The forge's stderr in the error is
+    printable and cut to 512 bytes.
   - On GitHub, network failures are retried at 10/30/60 s, and the PR is checked for MERGED before a retry merges
     again.
   - Gitea uses `delete_branch`.
   - A view without a head branch dies before the merge.
-- Source: `finish.sh`. Test: `finish.sh#1-#5`. Mark: PARITY.
+- Source: `finish.sh`. Test: `cmd/fanind/merge_test.go`, `internal/config/config_test.go`, `internal/forge/forge_test.go`, `internal/forge/gitea/read_test.go`, `internal/forge/gitea/write_test.go`, `internal/forge/github/read_test.go`, `internal/forge/github/write_test.go`, `internal/sched/merge_policy_test.go`. Mark: PARITY.
 
 **MG-7**
 - After a merge: delete the remote branch on the forge, release the task's worktree and local branch through the
@@ -60,7 +63,7 @@ These scenarios cover how merges are serialised and what happens after one.
   - A clean checkout on the base is fast-forwarded.
   - A dirty worktree, or a checkout off base or diverged, stays as it is, with a warning.
 - Then close the pane (never the tab). The bash tab title restore is not carried over.
-- Source: `finish.sh`, `remote/cleanup-branch.sh`. Test: `remote.sh#1-#5`. Mark: PARITY.
+- Source: `finish.sh`, `remote/cleanup-branch.sh`. Test: `cmd/fanind/merge_test.go`, `internal/cleanup/cleanup_test.go`, `internal/runtime/hc/input_test.go`, `internal/runtime/herdr/agent_test.go`, `internal/sched/merge_cleanup_test.go`. Mark: PARITY.
 
 **MG-8**
 - CI hold:
@@ -70,7 +73,7 @@ These scenarios cover how merges are serialised and what happens after one.
     from merging: it takes one slot past `max_parallel`.
   - An expedited fix-lane task (`fanin task expedite`: `tasks.fix_lane` and a `task_expedited` event) starts
     while the hold stands, so the daemon's own repairs never queue behind it; the scheduler logs the pass and
-    records `hold_passed` (`<detail> <hold id>`) once per task. Its merge stays held until the hold lifts,
+    records `hold_passed` (`<detail> <hold id>`) once per task. Its merge is admitted past the hold (MG-19),
     `fix_lane_slots` still apply, and a stop hold still keeps it. A fix-lane task that was not expedited and any
     other task wait as before.
   - The fix's merge lifts the hold and nudges the other workers with `NUDGE_CI_FIXED`.
@@ -111,7 +114,7 @@ These scenarios cover how merges are serialised and what happens after one.
   - A gating task whose PR the forge shows merged (by anyone but fanind) ends `done` with `merged outside fanind:
     #<n>`, lifts the ci hold it fixed and runs no hook; a closed unmerged or unreadable PR goes to the owner.
 - Source: `loop.sh:298,319-329,415-418,457`, owner addition 2026-11-30 (a hold reflects the base as it is now).
-  Test: `loop.sh#42`, `hc-chain.sh#6-#8c`, `hc-lane.sh#13,#14`, `internal/sched/dispatch_test.go`,
+  Test: `internal/sched/dispatch_test.go`,
   `internal/sched/hold_expedite_test.go`,
   `internal/sched/merge_ci_test.go`, `internal/sched/ci_adopt_test.go`, `internal/sched/ci_stop_test.go`, `cmd/fanind/cifixes_test.go`, `internal/store/hold_test.go`, `internal/owner/stuck_test.go`, `internal/owner/commands_test.go`,
   `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`.
@@ -187,6 +190,13 @@ These scenarios cover how merges are serialised and what happens after one.
   lands in ready for go when it needs a go. Nothing waits for the hold's re-read timer.
 - Source: incident 2026-12-04 (fanin-386, PR #223, stuck 10 hours). Test: `internal/sched/gate_go_test.go`.
   Mark: NEW.
+
+**MG-19**
+- Given: a ci hold names fix task A, and the PR of task B (fix lane, not A) or of task C (not fix lane) is green.
+- Then: B's merge passes the ci hold with a `merge_admitted` event (`merge admitted past ci hold <id>: fix lane`);
+  C stays held. A `merge` or `stop` hold still holds B. The ci hold stays until its own recheck lifts it.
+- Source: incident 2026-12-13 (the coverage-timeout fix held by the hold whose fix PR timed out). Test:
+  `internal/sched/merge_fixlane_test.go`. Mark: NEW.
 
 **MG-15**
 - Given: a green PR whose merge needs the owner's go: a guard loosening (QL-6), a release PR or `merge.policy: go`.
@@ -353,3 +363,41 @@ These scenarios cover how merges are serialised and what happens after one.
   already has as <path>; renumber <path> after merging <base>`, and the worker gets a fix nudge. An unreadable compare
   is an error, never a verdict; distinct numbers keep the verdict.
 - Source: owner task fanin-728. Test: `internal/gate/series_test.go`. Mark: NEW.
+
+**MG-31**
+- Given: a project whose release PR `#<n>` waits for its CI while other PRs keep merging and regenerating it.
+- When: the owner runs `fanin hold add release --project <p> --pr <n> [--reason TEXT]`, or gives the go on a release
+  PR (MG-13) of a project with `merge.release_freeze: auto` (default `off`).
+- Then:
+  - A `release` hold opens that names `#<n>`. Every merge of the project but PR `#<n>`'s is held
+    (`merge_held … (release hold <id>: …)`); PR `#<n>` itself merges as usual. Workers keep running and no task is
+    parked or started again; the held tasks wait in `gating`. A PR number below 1, or a second release hold on the
+    same PR, is refused.
+  - `fanin status`, `fanin overview` and the snapshot show the hold with `(waits for #<n>)` (`pr` on the wire).
+  - It lifts itself once `#<n>` is merged (by fanind, at once, or by anyone, on the next read) or closed unmerged:
+    fanind reads the PR every `ReleaseHoldRecheck` (2 min); the lift names `release PR merged #<n>` or `release PR
+    closed unmerged #<n>`. An unreadable PR is logged and keeps the hold. `fanin hold lift <id>` lifts it by hand.
+  - On the lift every held merge starts again at once with a re-gate (MG-14).
+- Source: owner task fanin-640 (the orchestrator froze a busy project with `fanin pause` and a ci hold on an
+  unrelated task). Test: `internal/sched/release_hold_test.go`, `internal/store/hold_test.go`,
+  `internal/model/hold_test.go`, `internal/owner/commands_test.go`, `internal/api/owner_routes_test.go`,
+  `cmd/fanin/cmd_owner_test.go`, `cmd/fanin/cmd_status_test.go`, `cmd/fanin/cmd_overview_test.go`,
+  `internal/config/config_test.go`. Mark: NEW.
+
+**MG-32**
+- Given: a merge attempt that ends after its context was cancelled, after its lease ended, or after its task ended.
+- Then: the end is dropped. The retry attempts of the task are kept (no `retryDone`) and no state changes; a live
+  lease is ended only when the context is live. Each branch is driven directly, so the statement stays covered
+  whatever the timing of a harness shutdown (`make coverage-stable`).
+- Source: owner task fanin-940 (PR #614 went red on a block only a racing merge end reached). Test:
+  `internal/sched/merge_ended_test.go`. Mark: NEW.
+
+**MG-33**
+- Given: an owner's go (or mockup approval) for head H, and a squash-merge the forge refuses because the head moved
+  (`gh` 422 "Expected head sha didn't match current head ref", "Head branch was modified", Gitea's equivalent).
+- Then: the refusal is never an owner question. fanind gates the new head and merges it once it is green and
+  reviewed. The go stands when the new head only adds merge commits on top of H (the worker merged the base); any
+  other new commit, or a history that cannot be read, drops the go and asks again. An open, mergeable PR's stuck
+  question never recommends cancel.
+- Source: owner task fanin-900. Test: `internal/forge/github/write_test.go`, `internal/sched/carry_go_test.go`,
+  `internal/sched/branchwork_test.go`, `internal/owner/stuck_test.go`. Mark: NEW.

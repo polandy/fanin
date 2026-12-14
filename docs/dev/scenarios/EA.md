@@ -27,7 +27,7 @@
 - Source: —. Test: `internal/sched/attrs_test.go`. Mark: CHANGES (metrics step 1).
 
 **EA-5**
-- A `question_asked` carries `kind` (`real`, or `artefact` for a stalled or parked question), `question` (its ID) and
+- A `question_asked` carries `kind` (`real`, or `artefact` for a stalled, parked or learn question), `question` (its ID) and
   `task_revision`; a
   `question_answered` also carries `answered_by` (`owner`, `orchestrator` for the pane, `auto` for fanin).
 - Source: —. Test: `internal/model/attrs_test.go`, `internal/store/attrs_test.go`. Mark: CHANGES (metrics step 1).
@@ -54,23 +54,44 @@
 **EA-9**
 - A `progress` event of a verify run carries `verify_step` (the step it starts) or `verify_outcome` (`pass`, `fail`,
   `timeout` or `busy`). The handover reads the failing step from them; a reworded `detail`, or a step named like an
-  outcome, does not change the result. Until the verify service writes them, every verify note takes the legacy parse.
-- Source: —. Test: `internal/sched/handover_attrs_test.go`. Mark: CHANGES (read typed attrs).
+  outcome, does not change the result. The verify service writes them (EA-13); a note stored before it takes the legacy parse (EA-14).
+  The store folds them into the task's verify facts when it appends the event (SCENARIOS RP-32).
+- Source: —. Test: `internal/store/restartfacts_test.go`, `internal/sched/handover_attrs_test.go`. Mark: CHANGES (read typed attrs).
 
 **EA-10**
 - An event written before attrs (no attrs at all) goes through one fallback parse per reader, in a function named
   `legacy…`: the ready note, the hold note and the verify progress. Those functions are the only place that parses a
   `detail`.
-- Source: —. Test: `internal/notify/relay_attrs_test.go`, `internal/sched/handover_attrs_test.go`. Mark: CHANGES (read typed attrs).
+- Source: —. Test: `internal/notify/relay_attrs_test.go`, `internal/store/restartfacts_test.go`. Mark: CHANGES (read typed attrs).
 
 **EA-11**
 - A malformed attr is an error that wraps `model.ErrInvalidAttrs`, never a zero value: a `pr` that is not a whole
   number of 1 or more, a hold without `hold_kind` or `hold_id`, a `hold_kind` or `verify_outcome` outside its list,
-  or a progress event with both a step and an outcome.
-- Source: —. Test: `internal/notify/relay_attrs_test.go`, `internal/sched/handover_attrs_test.go`, `internal/store/hold_test.go`. Mark: CHANGES (read typed attrs).
+  or a progress event with both a step and an outcome; the store refuses to append such a progress event.
+- Source: —. Test: `internal/notify/relay_attrs_test.go`, `internal/store/restartfacts_test.go`, `internal/store/hold_test.go`. Mark: CHANGES (read typed attrs).
 
 **EA-12**
 - No `strings.Cut`, `Split` or `Fields`, and no `fmt.Sscanf`, takes a field named `Detail` in `internal/notify` or
   `internal/sched` outside a function named `legacy…`, and no `model.Attrs` literal in the producing packages has a
   string-literal key.
 - Source: —. Test: `internal/model/attrs_lint_test.go`. Mark: CHANGES (read typed attrs).
+
+**EA-13**
+- Every `progress` event of a verify run, written through the real verify service and `report.Service`, carries
+  `verify_step` (the step it starts) or `verify_outcome` (the run's end) as attrs next to its `verify: <note>`
+  detail. The handover's next prompt names the failed step and outcome from them.
+- Source: —. Test: `internal/verify/verify_test.go`, `internal/report/report_test.go`, `internal/sched/handover_attrs_test.go`. Mark: CHANGES (write typed attrs).
+
+**EA-14**
+- A verify `progress` event stored before attrs (no attrs, `verify: <note>` detail) is still read: the handover names
+  its failed step. The fallback stays until no stored event predates the attrs (retention pruned or backfilled).
+- Source: —. Test: `internal/sched/handover_attrs_test.go`. Mark: CHANGES (write typed attrs).
+
+**EA-15**
+- For `gate_verdict`, `review_result` and `run_state`, `detail` is the short text for people and holds no value that
+  is an attr. A new `gate_verdict` keeps gate, PR, repo, head, reason, red checks, cause, repeat, reviewer, ready and
+  state as attrs and only its summary as detail; `review_result` keeps the head as attr and `#<pr>` plus an error as
+  detail; `run_state` keeps the from and to state as attrs and no default detail. `model.EventLine` builds the line
+  of a row from both (one function per type); a row stored before the change still renders and parses through the
+  old shape, and a malformed attr is `ErrInvalidAttrs`. A lint test fails when a writer passes an attr value in `detail`.
+- Source: —. Test: `internal/model/event_line_test.go`, `internal/model/attrs_detail_lint_test.go`. Mark: CHANGES (write typed attrs).

@@ -19,11 +19,9 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/api"
-	"github.com/polandy/fanin/internal/ask"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/dbsize"
-	"github.com/polandy/fanin/internal/decide"
 	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/eventrate"
 	"github.com/polandy/fanin/internal/fleet"
@@ -36,6 +34,7 @@ import (
 	"github.com/polandy/fanin/internal/report"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/exec"
+	"github.com/polandy/fanin/internal/runtime/quota"
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/sched"
 	"github.com/polandy/fanin/internal/shadow"
@@ -92,10 +91,13 @@ type deps struct {
 	secrets []string
 	// drain is the drain switch the scheduler and the API share; serveDaemon sets it (SCENARIOS RP-16 to RP-20).
 	drain *drain.State
+	// quota is the model quota backoff the loop keeps and status reads (SCENARIOS GH-69).
+	quota *quota.Backoff
 	// reap asks the scheduler for a reaper pass; serveDaemon sets it (SCENARIOS SW-16).
 	reap *sched.ReapTrigger
 	// loops starts the long-lived loops whose panic stops fanind; serveDaemon sets it (SCENARIOS FP-17 to FP-19).
 	loops *loops
+	book  *verify.Book // verify outcomes the forges post per head; serveDaemon sets it (GT-14)
 }
 
 // RunsDir is the directory next to the store that holds the per-run files (MCP config).
@@ -153,7 +155,8 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	log := cfg.Logger(d.logOut)
 	d.secrets = childSecrets(cfg)
 	d.drain = drain.New()
-	d.reap = sched.NewReapTrigger()
+	d.quota = &quota.Backoff{}
+	d.reap, d.book = sched.NewReapTrigger(), verify.NewBook()
 	d.loops = newLoops(cancel, log)
 	token := d.getenv(cfg.OwnerTokenEnv)
 	if token == "" {
@@ -210,8 +213,9 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	})
 	ms := milestone.New(live, st, svc, d.clock)
 	svc.SetMilestones(ms)
-	loop := &metrics.Loop{}
-	parts, stopSched, err := startSched(ctx, live, st, notifier, svc, ms, loop, log, d)
+	loop, timings := &metrics.Loop{}, metrics.NewTimings()
+	st.SetObserver(timings)
+	parts, stopSched, err := startSched(ctx, live, st, notifier, svc, ms, loop, timings, log, d)
 	if err != nil {
 		return fmt.Errorf("fanind: %w; fix the project files or forges.yaml of %s", err, *cfgPath)
 	}
@@ -241,6 +245,10 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err != nil {
 		return err
 	}
+	vviews, err := newVerifyViews(live, st, d)
+	if err != nil {
+		return err
+	}
 	reports := report.New(st, d.clock, log)
 	reports.RefuseCommits(commitKinds(live))
 	defer startResultWatch(ctx, cfg.Store, st, reports, log, d)()
@@ -252,11 +260,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err := errors.Join(useGuard(live, reports, verifier, parts.forges, log, d), usePermissions(live, reports, st, svc, log)); err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
-	asker, err := ask.New(ask.Deps{Runs: reports, Questions: svc, Log: log})
-	if err != nil {
-		return fmt.Errorf("fanind: %w", err)
-	}
-	decider, err := decide.New(decide.Deps{Runs: reports, Store: st, Log: log})
+	asker, decider, reserver, err := workerServices(live, reports, svc, st, parts.forges, log)
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
@@ -268,12 +272,15 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
-	h, err := api.New(api.Config{Source: st, OwnerToken: token, QueueToken: queueToken, Clock: d.clock, Logger: log, Registry: reg,
-		Projects: projectsOf(live), Kinds: runKinds(live), ProjectInfo: projectInfo(live), Placement: placementOf(live), Fleet: fleet.New(fleet.Deps{Config: live, Runner: runnerOf(d), Clock: d.clock, Managed: managedAgents(st), Log: log}), Owner: svc, Intake: in, Milestones: ms,
-		VerifyInit: vinit, Webhooks: hooks, Reports: reports, Reload: reloadCommand{svc: reloader},
-		Verify: verifier, Ask: asker, Decide: decider, Decisions: svc, Stats: statsRebuilder{st: st},
-		StatsRead: st, AfterWindows: st, StatsMarkers: st, StatsTargets: statsTargetsOf(live), Metrics: metrics.Gate(prometheusOn(live), metrics.Handler(st, log, metrics.WithLoop(loop, d.clock), metrics.WithFacts(st), metrics.WithSuppressed(st.SuppressedCounts), metrics.WithDBSize(sizeWatch.Last))), ForgeTokens: forgeTokens(cfg, d.getenv), StoreProblems: sizeWatch.Problems, LoopProblems: d.loops.Problems,
-		PRLinks: prLinks(live), TrustedProxy: proxy, OIDC: oidc, Drain: d.drain, Reap: d.reap, ForgeLimits: parts.forges.rateLimits,
+	streams := &metrics.Streams{}
+	h, err := api.New(api.Config{Source: st.Reader(), OwnerToken: token, QueueToken: queueToken, Clock: d.clock, Logger: log, Registry: reg,
+		Projects: projectsOf(live), ConfigGeneration: live.Generation, Kinds: runKinds(live), ProjectInfo: projectInfo(live), Placement: placementOf(live), Fleet: fleet.New(fleet.Deps{Config: live, Runner: runnerOf(d), Clock: d.clock, Managed: managedAgents(st), Log: log}), Owner: svc, Intake: in, Milestones: ms,
+		VerifyInit: vinit, VerifyViews: vviews, Webhooks: hooks, Reports: reports, Reload: reloadCommand{svc: reloader},
+		Verify: verifier, Ask: asker, Decide: decider, Reserve: reserver, Decisions: svc, Stats: statsRebuilder{st: st},
+		StatsRead: st, CacheLoss: newCacheLossReader(st, live), AfterWindows: st, Learn: st, Lessons: st, Formal: st, FormalCoverage: formalCoverage{cfg: live, runner: runnerOf(d)}, StatsMarkers: st, StatsTargets: statsTargetsOf(live), Metrics: metrics.Gate(prometheusOn(live), metrics.Handler(st, log, metrics.WithLoop(loop, d.clock), metrics.WithFacts(st), metrics.WithSuppressed(st.SuppressedCounts), metrics.WithDBSize(sizeWatch.Last), metrics.WithStreams(streams), metrics.WithTimings(timings))), ForgeTokens: forgeTokens(cfg, d.getenv), StoreProblems: sizeWatch.Problems, LoopProblems: d.loops.Problems,
+		MaxStreams: cfg.API.MaxStreams, StreamWriteTimeout: cfg.API.StreamWriteTimeout.Std(), Streams: streams,
+		Screens: parts.screens, MaxLiveViewers: cfg.API.LiveViewers,
+		PRLinks: prLinks(live), ForgeLinks: forgeLinks(live, parts.forges.repo), TrustedProxy: proxy, OIDC: oidc, Queue: queuesOf(parts.sched), Drain: d.drain, Reap: d.reap, ForgeLimits: parts.forges.rateLimits, ModelLimits: d.modelLimits,
 		RunsDir: filepath.Join(filepath.Dir(cfg.Store), RunsDir), StateDir: filepath.Join(filepath.Dir(cfg.Store), StateDir)})
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
@@ -311,7 +318,7 @@ func drainDaemon(live *config.Live, loopDone <-chan struct{}, log *slog.Logger, 
 // newVerifier runs the verify steps of fanin_verify through d's runner, one heavy step per host (AW-17, AW-19).
 func newVerifier(cfg config.Source, reports *report.Service, log *slog.Logger, d deps) (*verify.Service, error) {
 	return verify.New(verify.Deps{Config: cfg, Runs: reports, Runner: runnerOf(d), Clock: d.clock,
-		Leases: verify.NewLeases(), Tree: sched.WorktreeOf, Log: log})
+		Leases: verify.NewLeases(), Tree: sched.WorktreeOf, Log: log, Book: d.book})
 }
 
 // fanin names the projects with loop: fanin.

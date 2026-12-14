@@ -9,21 +9,21 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
-	"github.com/polandy/fanin/internal/stats"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
 
 // StatsMarkers keeps the change markers the stats compare is made around (SCENARIOS SF-38).
 type StatsMarkers interface {
-	AddStatsMarker(ctx context.Context, m stats.Marker) (stats.Marker, error)
-	StatsMarkers(ctx context.Context, from, to time.Time) ([]stats.Marker, error)
-	StatsMarker(ctx context.Context, id int64) (stats.Marker, error)
+	AddStatsMarker(ctx context.Context, m model.Marker) (model.Marker, error)
+	StatsMarkers(ctx context.Context, from, to time.Time) ([]model.Marker, error)
+	StatsMarker(ctx context.Context, id int64) (model.Marker, error)
 }
 
 // errNoMarkerStore is the 500 of a fanind built without the marker store.
 var errNoMarkerStore = errors.New("fanind runs without the stats marker store; build api.Config with StatsMarkers")
 
-func markerDTO(m stats.Marker) wire.StatsMarker {
+func markerDTO(m model.Marker) wire.StatsMarker {
 	return wire.StatsMarker{ID: m.ID, At: m.At, Kind: string(m.Kind), Label: m.Label}
 }
 
@@ -69,12 +69,12 @@ func statsMarkerCreate(s *Server) http.Handler {
 				`body: send {"label": "<text>", "kind": "release|config|manual", "at": "<RFC 3339>"}: `+err.Error())
 			return
 		}
-		kind, err := stats.ParseMarkerKind(req.Kind)
+		kind, err := model.ParseMarkerKind(req.Kind)
 		if err != nil {
 			WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, "kind: "+err.Error())
 			return
 		}
-		m := stats.Marker{Kind: kind, Label: req.Label}
+		m := model.Marker{Kind: kind, Label: req.Label}
 		if req.At != "" {
 			if m.At, err = time.Parse(time.RFC3339, req.At); err != nil {
 				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, "at: "+err.Error()+"; use an RFC 3339 time")
@@ -100,7 +100,7 @@ func statsCompare(ctx context.Context, q statsQuery) (any, error) {
 	if err != nil {
 		return nil, &badParam{name: "marker", err: errors.New("send the numeric ID of a marker from GET /api/v1/stats/markers")}
 	}
-	span, err := stats.ParseSpan(q.params.Get("window"))
+	span, err := model.ParseSpan(q.params.Get("window"))
 	if err != nil {
 		return nil, &badParam{name: "window", err: err}
 	}
@@ -114,7 +114,7 @@ func statsCompare(ctx context.Context, q statsQuery) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	before, after, err := stats.CompareWindows(m.At, q.now, span)
+	before, after, err := model.CompareWindows(m.At, q.now, span)
 	if err != nil {
 		return nil, &badParam{name: "marker", err: err}
 	}
@@ -124,21 +124,21 @@ func statsCompare(ctx context.Context, q statsQuery) (any, error) {
 	}
 	window := q.params.Get("window")
 	if window == "" {
-		window = string(stats.DefaultRange)
+		window = string(model.DefaultRange)
 	}
 	out := wire.StatsCompare{Marker: markerDTO(m), Window: window, SpanSeconds: int64(before.To.Sub(before.From).Seconds()),
 		Project: q.project, MinSample: q.targets.Regression.MinSample,
 		Before:  wire.StatsCompareWindow{From: before.From, To: before.To},
 		After:   wire.StatsCompareWindow{From: after.From, To: after.To},
 		Metrics: []wire.StatsCompareMetric{}, Projects: []wire.StatsCompareProject{}}
-	for _, meas := range stats.Measures {
-		c := stats.CompareMeasure(meas, d, before, after, q.targets.Regression.MinSample)
+	for _, meas := range model.Measures {
+		c := model.CompareMeasure(meas, d, before, after, q.targets.Regression.MinSample)
 		out.Metrics = append(out.Metrics, wire.StatsCompareMetric{Metric: string(meas), Unit: string(meas.Unit()),
 			LowerIsBetter: meas.LowerIsBetter(), Change: c.Change, TooLittleData: c.TooLittleData,
 			Before: wire.StatsCompareSide{Value: c.Before.Value, Samples: c.Before.Samples, USDEq: c.Before.USD},
 			After:  wire.StatsCompareSide{Value: c.After.Value, Samples: c.After.Samples, USDEq: c.After.USD}})
 	}
-	for _, e := range stats.ProjectMix(d, before, after) {
+	for _, e := range model.ProjectMix(d, before, after) {
 		out.Projects = append(out.Projects, wire.StatsCompareProject{Project: e.Project, Before: e.Before, After: e.After})
 	}
 	return out, nil

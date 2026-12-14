@@ -55,6 +55,7 @@ func (f *fakeRunner) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, er
 func healthy() *fakeRunner {
 	return &fakeRunner{answers: map[string]string{
 		"herdr workspace list":    "[]",
+		cmdPgrepHerdr:             "7\n",
 		"systemctl is-active":     "active\n",
 		"systemctl show fanind":   "Environment=PATH=/unit/bin\n",
 		"git -C /r/alpha remote":  "git@github.com:acme/alpha.git\n",
@@ -111,7 +112,13 @@ func env(name string) string {
 
 func run(t *testing.T, dir string, r runtime.Runner, getenv func(string) string) []doctor.Result {
 	t.Helper()
-	return doctor.Run(context.Background(), doctor.Deps{ConfigDir: dir, Runner: r, Getenv: getenv,
+	return doctor.Run(context.Background(), doctor.Deps{ConfigDir: dir, Runner: r, Getenv: getenv, Cgroups: fakeCgroups{7: cgroupUser},
+		FindInPath: func(name, _ string) (string, error) { return "/unit/bin/" + name, nil }})
+}
+
+func runCgroups(t *testing.T, dir string, r runtime.Runner, c doctor.CgroupReader) []doctor.Result {
+	t.Helper()
+	return doctor.Run(context.Background(), doctor.Deps{ConfigDir: dir, Runner: r, Getenv: env, Cgroups: c,
 		FindInPath: func(name, _ string) (string, error) { return "/unit/bin/" + name, nil }})
 }
 

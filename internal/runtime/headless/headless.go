@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/runtime/quota"
 )
 
 // Command is the claude binary, resolved on PATH.
@@ -35,7 +37,9 @@ type Spec struct {
 	AddDirs []string
 	// PermissionMode is claude's --permission-mode; empty keeps claude's default.
 	PermissionMode string
-	Timeout        time.Duration
+	// MaxTurns caps the agentic turns of the run (--max-turns); 0 leaves claude's default.
+	MaxTurns int
+	Timeout  time.Duration
 	// Env entries (KEY=value) are added to the process environment.
 	Env []string
 }
@@ -110,6 +114,9 @@ func (s Spec) validate() error {
 
 func (s Spec) argv() []string {
 	argv := []string{Command, "-p", "--output-format", "json", "--model", s.Model}
+	if s.MaxTurns > 0 {
+		argv = append(argv, "--max-turns", strconv.Itoa(s.MaxTurns))
+	}
 	if s.PermissionMode != "" {
 		argv = append(argv, "--permission-mode", s.PermissionMode)
 	}
@@ -135,9 +142,28 @@ func (r *Runtime) Run(ctx context.Context, spec Spec) (Result, error) {
 		return Result{}, fmt.Errorf("%w after %s: output tail: %s", ErrTimeout, spec.Timeout, runtime.Tail(res.Stdout))
 	}
 	if err != nil {
+		if lerr := limited(res); lerr != nil {
+			return Result{}, fmt.Errorf("headless %s run in %s: %w", spec.Model, spec.Dir, lerr)
+		}
 		return Result{}, fmt.Errorf("headless %s run in %s: %w", spec.Model, spec.Dir, err)
 	}
-	return parse(res.Stdout)
+	out, err := parse(res.Stdout)
+	if err != nil {
+		if lerr := limited(res); lerr != nil {
+			return Result{}, fmt.Errorf("headless %s run in %s: %w", spec.Model, spec.Dir, lerr)
+		}
+	}
+	return out, err
+}
+
+// limited is the usage-limit error of a failed run whose output shows the notice, else nil (SCENARIOS GH-64).
+func limited(res runtime.Result) error {
+	for _, out := range [][]byte{res.Stdout, res.Stderr} {
+		if n, ok := quota.Find(strings.ReplaceAll(string(out), `\n`, "\n")); ok {
+			return &quota.LimitedError{Notice: n}
+		}
+	}
+	return nil
 }
 
 func parse(stdout []byte) (Result, error) {

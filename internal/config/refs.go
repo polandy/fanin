@@ -153,6 +153,9 @@ func (c Config) checkProject(path string, p Project) error {
 		return refErr(path, "/fallback", p.Fallback, ruleKindKnown, "not a kind of "+fileWorkerKinds,
 			"add it to "+fileWorkerKinds)
 	}
+	if err := c.checkQuotaFallback(path, p); err != nil {
+		return err
+	}
 	if err := checkRuntimeKind(path, p); err != nil {
 		return err
 	}
@@ -167,6 +170,9 @@ func (c Config) checkProject(path string, p Project) error {
 			return refErr(path, pointer("/merge/release_branches", fmt.Sprint(i)), g, ruleGlob, "no valid glob ("+err.Error()+")",
 				"give a branch glob such as release/*")
 		}
+	}
+	if err := checkPreGo(path, p); err != nil {
+		return err
 	}
 	if err := checkVerifyRun(path, p); err != nil {
 		return err
@@ -212,6 +218,22 @@ func refErr(path, ptr, value, rule, what, fix string) error {
 	return fmt.Errorf("%w: %s: at %s: %q is %s (rule %s); %s", ErrInvalid, path, ptr, value, what, rule, fix)
 }
 
+// checkPreGo refuses a pre_go_check host or timeout that has no pre_go_check to apply to.
+func checkPreGo(path string, p Project) error {
+	if p.PreGoCheck != "" {
+		return nil
+	}
+	if p.PreGoCheckHost != "" {
+		return refErr(path, "/pre_go_check_host", p.PreGoCheckHost, rulePreGoHost, "set without a pre_go_check",
+			"set pre_go_check to the command to run there or drop the key")
+	}
+	if p.PreGoCheckTimeout != 0 {
+		return refErr(path, "/pre_go_check_timeout", p.PreGoCheckTimeout.Std().String(), rulePreGoHost,
+			"set without a pre_go_check", "set pre_go_check or drop the key")
+	}
+	return nil
+}
+
 // checkVerifyRun refuses a verify_run on a remote host and a required_for entry that is no valid glob.
 func checkVerifyRun(path string, p Project) error {
 	v := p.VerifyRun
@@ -237,6 +259,24 @@ func checkPermissions(path string, p Project) error {
 		if _, err := allowrule.Parse(entry); err != nil {
 			return refErr(path, pointer("/permissions/allow", fmt.Sprint(i)), entry, ruleAllowRule,
 				"no valid allowlist rule ("+err.Error()+")", "write Tool or Tool(pattern), such as Bash(make lint*)")
+		}
+	}
+	return nil
+}
+
+// checkQuotaFallback refuses a quota_fallback candidate whose kind is unknown or whose model the kind does not take
+// (SCENARIOS QD-1).
+func (c Config) checkQuotaFallback(path string, p Project) error {
+	for i, q := range p.QuotaFallback {
+		at := pointer("/quota_fallback", fmt.Sprint(i))
+		k, ok := c.WorkerKinds[q.Kind]
+		if !ok {
+			return refErr(path, at+"/kind", q.Kind, ruleKindKnown, "not a kind of "+fileWorkerKinds,
+				"add it to "+fileWorkerKinds)
+		}
+		if q.Model != "" && !slices.Contains(k.Models, q.Model) {
+			return refErr(path, at+"/model", q.Model, ruleModelKnown, "not a model of kind "+q.Kind,
+				"use one of its models in "+fileWorkerKinds+", or none for a kind without models")
 		}
 	}
 	return nil

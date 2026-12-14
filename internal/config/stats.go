@@ -7,7 +7,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/polandy/fanin/internal/stats"
+	"github.com/polandy/fanin/internal/model"
 )
 
 // ruleStatsTarget is a stats target whose min lies above its max.
@@ -65,22 +65,22 @@ type Stats struct {
 	Regression StatsRegression `yaml:"regression"`
 }
 
-func (t StatsTargets) byMeasure() map[stats.Measure]Bound {
-	return map[stats.Measure]Bound{
-		stats.MeasureCycleP50: t.CycleTimeP50, stats.MeasureCycleP85: t.CycleTimeP85,
-		stats.MeasureFirstReview: t.FirstReviewReadyRatio, stats.MeasureZeroTouch: t.ZeroTouchRatio,
-		stats.MeasureTokensPerMerge: t.TokensPerMerge, stats.MeasureCIRed: t.CIRedRatio,
-		stats.MeasureSlotUtilisation: t.SlotUtilisation,
+func (t StatsTargets) byMeasure() map[model.Measure]Bound {
+	return map[model.Measure]Bound{
+		model.MeasureCycleP50: t.CycleTimeP50, model.MeasureCycleP85: t.CycleTimeP85,
+		model.MeasureFirstReview: t.FirstReviewReadyRatio, model.MeasureZeroTouch: t.ZeroTouchRatio,
+		model.MeasureTokensPerMerge: t.TokensPerMerge, model.MeasureCIRed: t.CIRedRatio,
+		model.MeasureSlotUtilisation: t.SlotUtilisation,
 	}
 }
 
 // StatsTargets is the targets the stats API judges against: the defaults with the configured ones laid over them
 // (SCENARIOS SF-27).
-func (c Config) StatsTargets() stats.Targets {
-	out := stats.DefaultTargets()
+func (c Config) StatsTargets() model.Targets {
+	out := model.DefaultTargets()
 	for m, b := range c.Stats.Targets.byMeasure() {
 		if b.set() {
-			out.Bounds[m] = stats.Bound{Min: b.Min.float(), Max: b.Max.float()}
+			out.Bounds[m] = model.Bound{Min: b.Min.float(), Max: b.Max.float()}
 		}
 	}
 	if v := c.Stats.Regression.Relative; v != nil {

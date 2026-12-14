@@ -128,6 +128,32 @@ func TestBlockedEnvBrokenDaemonRestart(t *testing.T) {
 	})
 }
 
+// untrackedBranches answers that git tracks no path: a red outside the diff names fanin's own file.
+type untrackedBranches struct{ fakeBranchWork }
+
+func (*untrackedBranches) Tracked(context.Context, string, string) (bool, error) { return false, nil }
+
+func TestBlockedVerifyRedUntracked(t *testing.T) {
+	t.Run("VF-57_an_untracked_path_queues_no_project_task_however_often_it_is_named", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.branches = &untrackedBranches{}
+		r.withOwner()
+		r.start()
+		a1 := r.startPR("a1", "")
+		a2 := r.startPR("a2", "")
+		r.report(a1, verifyRed("12"))
+		r.nudgedWith(a1, 1)
+		r.report(a2, verifyRed("40"))
+		r.nudgedWith(a2, 1)
+		if got := r.fixTasks(); len(got) != 0 {
+			t.Errorf("fix tasks = %v, want none for a path git does not track", got)
+		}
+		if got := r.events("a1", model.EventSuspectTest); len(got) != 0 {
+			t.Errorf("suspect_test events = %q, want none", got)
+		}
+	})
+}
+
 func TestBlockedVerifyRed(t *testing.T) {
 	t.Run("BR-2_a_first_naming_records_the_test_and_nudges_the_worker_to_open_the_PR", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
@@ -539,4 +565,57 @@ func TestOpenNamingTaskStates(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestBlockedEnvBrokenRepeated(t *testing.T) {
+	envBroken := model.Result{Kind: model.ResultBlocked, Reason: model.ReasonEnvBroken, Text: "eslint: command not found"}
+	t.Run("BR-14_a_second_env_broken_on_the_same_cause_asks_a_distinct_explained_question", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, envBroken)
+		r.until(r.taskIn("a1", model.TaskPaused))
+		first := r.lastDetail("a1")
+		if strings.Contains(first, RepeatedEnvDetail) {
+			t.Fatalf("first detail = %q, want the plain env_broken pause", first)
+		}
+		r.resumeTask("a1")
+		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
+		run2 := r.run(RunID("a1", 2))
+		again := envBroken
+		again.Text = "  ESLint: Command not found "
+		r.report(run2, again)
+		r.until(r.taskIn("a1", model.TaskPaused))
+		want := PausedDetail + run2.Worker.Agent + ": " + RepeatedEnvDetail + strings.TrimSpace(again.Text)
+		if got := r.lastDetail("a1"); got != want {
+			t.Errorf("task detail = %q, want %q", got, want)
+		}
+		q := r.stuckQuestion("a1")
+		if !strings.Contains(q.Question, RepeatedEnvDetail) || !strings.Contains(q.Question, "ESLint") {
+			t.Errorf("question = %q, want the repeated-cause explanation and the cause", q.Question)
+		}
+		if got := labels(q); !slices.Equal(got, []string{owner.StuckResume, owner.StuckCancel}) {
+			t.Errorf("options = %q, want resume and cancel", got)
+		}
+	})
+	t.Run("BR-14_a_second_env_broken_on_another_cause_pauses_plainly", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, envBroken)
+		r.until(r.taskIn("a1", model.TaskPaused))
+		r.resumeTask("a1")
+		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
+		run2 := r.run(RunID("a1", 2))
+		other := envBroken
+		other.Text = "go is missing"
+		r.report(run2, other)
+		r.until(r.taskIn("a1", model.TaskPaused))
+		want := PausedDetail + run2.Worker.Agent + ": " + string(model.ReasonEnvBroken) + ": go is missing"
+		if got := r.lastDetail("a1"); got != want {
+			t.Errorf("task detail = %q, want %q", got, want)
+		}
+	})
 }

@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/stats"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -35,7 +34,7 @@ var (
 var questionKinds = []model.QuestionClass{model.QuestionReal, model.QuestionArtefact}
 
 // outcomes are the finished outcomes fanin_tasks_finished_total lists per project.
-var outcomes = []stats.Outcome{stats.OutcomeMerged, stats.OutcomeDone, stats.OutcomeFailed, stats.OutcomeCanceled}
+var outcomes = []model.Outcome{model.OutcomeMerged, model.OutcomeDone, model.OutcomeFailed, model.OutcomeCanceled}
 
 // runPhases are the phases a run's tokens are booked in.
 var runPhases = []model.Phase{model.PhaseImplementation, model.PhaseFix, model.PhaseNudge}
@@ -68,7 +67,7 @@ func writeFacts(ctx context.Context, w *bytes.Buffer, src FactsSource, o options
 	finished, firstReviews := map[string]map[string]int{}, map[string]int{}
 	nudges, questions := map[string]int{}, map[string]int{}
 	for _, t := range d.Tasks {
-		if t.Outcome != stats.OutcomeOpen {
+		if t.Outcome != model.OutcomeOpen {
 			bump(finished, t.Project, string(t.Outcome))
 		}
 		if t.FirstReview != "" {
@@ -79,7 +78,7 @@ func writeFacts(ctx context.Context, w *bytes.Buffer, src FactsSource, o options
 		}
 		questions[string(model.QuestionReal)] += t.RealQuestions
 		questions[string(model.QuestionArtefact)] += t.ArtefactQuestions
-		if t.Outcome != stats.OutcomeMerged {
+		if t.Outcome != model.OutcomeMerged {
 			continue
 		}
 		merged[t.Project] = max(merged[t.Project], t.FinishedAt.Unix())
@@ -170,6 +169,7 @@ func writeFacts(ctx context.Context, w *bytes.Buffer, src FactsSource, o options
 	since, _ := o.loop.OldestGate()
 	gaugeRows(w, "fanin_oldest_gate_episode_timestamp_seconds", "Unix time the oldest open gate episode began, 0 without one.",
 		func(emit emitFn) { emit("", unix(since)) })
+	writeStateAge(w, d, projects, o)
 	gaugeRows(w, "fanin_stats_rollup_last_success_timestamp_seconds",
 		"Unix time of the last event the stats rollup reached, 0 before its first update.",
 		func(emit emitFn) { emit("", unix(d.RollupAt)) })
@@ -289,12 +289,12 @@ func histogram(w *bytes.Buffer, name, help, label string, values []string, bucke
 }
 
 func histogramSeries(w *bytes.Buffer, name, label, value string, buckets []float64, samples []sample) {
-	prefix, suffix := "", ""
+	prefix := ""
 	if label != "" {
-		prefix, suffix = fmt.Sprintf("%s=%q,", label, value), fmt.Sprintf("{%s=%q}", label, value)
+		prefix = fmt.Sprintf("%s=%q,", label, value)
 	}
 	var sum float64
-	counts := make([]int, len(buckets))
+	counts := make([]int64, len(buckets))
 	for _, s := range samples {
 		sum += s.seconds
 		for i, le := range buckets {
@@ -303,11 +303,7 @@ func histogramSeries(w *bytes.Buffer, name, label, value string, buckets []float
 			}
 		}
 	}
-	for i, le := range buckets {
-		fmt.Fprintf(w, "%s_bucket{%sle=%q} %d\n", name, prefix, strconv.FormatFloat(le, 'g', -1, 64), counts[i])
-	}
-	fmt.Fprintf(w, "%s_bucket{%sle=\"+Inf\"} %d\n%s_sum%s %s\n%s_count%s %d\n", name, prefix, len(samples),
-		name, suffix, strconv.FormatFloat(sum, 'g', -1, 64), name, suffix, len(samples))
+	writeSeries(w, name, prefix, buckets, counts, sum, int64(len(samples)))
 }
 
 // span is the seconds from a to b; ok is false when either is unset or b is before a.
@@ -350,6 +346,9 @@ func factProjects(d store.MetricsData) []string {
 	for _, r := range d.Runs {
 		set[r.Project] = true
 	}
+	for _, r := range d.StateSince {
+		set[r.Project] = true
+	}
 	for _, g := range [][]store.Count{d.Reviews, d.CIRuns, d.CIFlakes, d.CIReverts} {
 		for _, c := range g {
 			set[c.Project] = true
@@ -360,4 +359,25 @@ func factProjects(d store.MetricsData) []string {
 		out = append(out, "")
 	}
 	return out
+}
+
+// writeStateAge renders the longest time a task of each project has been in each open state, at scrape time.
+func writeStateAge(w *bytes.Buffer, d store.MetricsData, projects []string, o options) {
+	age := map[string]int64{}
+	for _, r := range d.StateSince {
+		if o.clk != nil {
+			age[r.Project+"\x00"+r.State] = max(0, int64(o.clk.Now().Sub(r.Since)/time.Second))
+		}
+	}
+	gaugeRows(w, "fanin_task_state_age_seconds", "Seconds the longest-waiting task of a project has been in its state.",
+		func(emit emitFn) {
+			for _, p := range projects {
+				for _, s := range model.AllTaskStates {
+					if s == model.TaskDone || s == model.TaskCanceled {
+						continue
+					}
+					emit(fmt.Sprintf("project=%q,state=%q", p, s), age[p+"\x00"+string(s)])
+				}
+			}
+		})
 }

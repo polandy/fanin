@@ -8,7 +8,6 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/stats"
 )
 
 // metricsTables are the tables MetricsData reads; dropping one must fail the read.
@@ -23,7 +22,7 @@ func TestMetricsData(t *testing.T) {
 	t.Run("OB-22_reads_facts_capacity_queue_and_ci_counts", func(t *testing.T) {
 		ctx := context.Background()
 		s := statsRig(t)
-		if _, err := s.RecordCapacity(ctx, []stats.HostCapacity{
+		if _, err := s.RecordCapacity(ctx, []model.HostCapacity{
 			{Host: "h1", Slots: 2, Reachable: true}, {Host: "h2", Slots: 3, Reachable: false}}); err != nil {
 			t.Fatalf("RecordCapacity: %v", err)
 		}

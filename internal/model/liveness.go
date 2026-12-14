@@ -67,6 +67,49 @@ type LivenessInput struct {
 	CITimers map[TaskID]bool
 	// Asked is true when the project has an open owner question that is not a stalled-loop question.
 	Asked bool
+	// NoSlot is true when no physical slot is left for a lane task: max_parallel, the lane slots and the hold-fix slot are taken.
+	NoSlot bool
+	// FixDepth is how many running lane tasks a lane task fixes in a chain: 1 is a fix of a running lane task, more is refused.
+	FixDepth map[TaskID]int
+	// LaneUnreadable is true when the store could not say whether the lane is free.
+	LaneUnreadable bool
+}
+
+// FixBlockReason names why a ready fix-lane task that has a lane slot still cannot start.
+type FixBlockReason string
+
+// The fix block reasons.
+const (
+	FixBlockStopHold        FixBlockReason = "stop_hold"
+	FixBlockNoSlot          FixBlockReason = "no_slot"
+	FixBlockStoreUnreadable FixBlockReason = "store_unreadable"
+	FixBlockDepth           FixBlockReason = "depth"
+)
+
+// MaxFixDepth is how many fix levels a running lane task admits past the lane limit: its fix, not the fix of that fix.
+const MaxFixDepth = 1
+
+// AllFixBlockReasons lists every FixBlockReason.
+var AllFixBlockReasons = []FixBlockReason{FixBlockStopHold, FixBlockNoSlot, FixBlockStoreUnreadable, FixBlockDepth}
+
+// FixSource is who queued a fix-lane task.
+type FixSource string
+
+// The fix sources.
+const (
+	FixSourceCI       FixSource = "ci"
+	FixSourceOwner    FixSource = "owner"
+	FixSourceExpedite FixSource = "expedite"
+)
+
+// AllFixSources lists every FixSource.
+var AllFixSources = []FixSource{FixSourceCI, FixSourceOwner, FixSourceExpedite}
+
+// FixBlock is a ready lane task that has a lane slot and still cannot start, with the command that clears the cause.
+type FixBlock struct {
+	Task   TaskID
+	Reason FixBlockReason
+	Action string
 }
 
 // Liveness is the verdict of the liveness invariant for one project.
@@ -76,6 +119,8 @@ type Liveness struct {
 	Startable bool
 	// Deadlock is true when ready tasks wait, nothing works, and no reason is live.
 	Deadlock bool
+	// FixBlocked are the ready lane tasks that cannot start although the lane has room; each is a deadlock at once.
+	FixBlocked []FixBlock
 }
 
 // Evaluate checks the invariant: for a project the owner has not stopped, a ready task means a worker or picker
@@ -90,6 +135,7 @@ func Evaluate(in LivenessInput) Liveness {
 		}
 		v.Skips = append(v.Skips, sk)
 	}
+	v.FixBlocked = fixBlocks(in)
 	if len(in.Ready) == 0 || in.Busy > 0 || v.Startable {
 		return v
 	}
@@ -104,8 +150,11 @@ func skipOf(in LivenessInput, t Task) (Skip, bool) {
 	case !adm.Admit:
 		o := adm.Wait
 		return Skip{Task: t.ID, Kind: SkipActivePR, Class: ReasonSelf, Event: "merge of PR " + o.Label(),
-			Live: o.Class == ClassActive, Detail: adm.Reason(), Wait: o,
+			Live: o.Class == ClassActive && !deadRed(in, o), Detail: adm.Reason(), Wait: o,
 			Action: fmt.Sprintf("merge or close PR %s, or cancel %s", o.Label(), o.Task)}, true
+	}
+	if in.FixDepth[t.ID] > MaxFixDepth {
+		return depthSkip(t), true
 	}
 	if sk, ok := laneSkip(in, t); ok {
 		return sk, true
@@ -120,7 +169,7 @@ func skipOf(in LivenessInput, t Task) (Skip, bool) {
 
 // laneSkip says why fix-lane task t waits for a lane slot; the fix task of an active ci hold never does.
 func laneSkip(in LivenessInput, t Task) (Skip, bool) {
-	if !in.FixLane[t.ID] || in.LaneSlots <= 0 ||
+	if !in.FixLane[t.ID] || in.LaneSlots <= 0 || in.FixDepth[t.ID] > 0 ||
 		slices.ContainsFunc(in.Holds, func(h Hold) bool { return h.Kind == HoldCI && h.FixTask == t.ID }) {
 		return Skip{}, false
 	}
@@ -136,6 +185,14 @@ func laneSkip(in LivenessInput, t Task) (Skip, bool) {
 		Detail: "waits (fix lane full: " + strings.Join(names, ", ") + ")",
 		Action: "wait for " + strings.Join(names, ", ") + ", or cancel one"}, true
 }
+
+// depthSkip says why a fix of a fix of a running lane task is refused; only the owner can clear it.
+func depthSkip(t Task) Skip {
+	return Skip{Task: t.ID, Kind: SkipFixLane, Class: ReasonOwner, Event: "the owner decides",
+		Detail: "refused (fix of a fix of a running lane task)", Action: depthAction}
+}
+
+const depthAction = "cancel this task, or fix its target in an owner session"
 
 func holdSkip(in LivenessInput, t Task, h Hold) Skip {
 	sk := Skip{Task: t.ID, Kind: SkipHold, Class: ReasonOwner, Event: "hold " + h.ID + " lifted",
@@ -173,4 +230,44 @@ func ceilingSkip(in LivenessInput, t Task, adm Admission) Skip {
 	}
 	return Skip{Task: t.ID, Kind: SkipParkedCeiling, Class: ReasonOwner, Detail: adm.Reason(), Live: in.Asked,
 		Event: strings.Join(events, ", "), Action: "resolve a parked PR: fix what it waits on, or cancel its task"}
+}
+
+// deadRed is true for an active PR with a red gate that no run and no fix drives: nothing will change it.
+func deadRed(in LivenessInput, o OpenPR) bool {
+	return o.RedGate && !o.Running && !slices.ContainsFunc(in.Tasks, func(t Task) bool { return t.FixLane && driven(t) })
+}
+
+// fixBlocks lists the ready lane tasks that a stop hold, a missing physical slot or an unreadable store keep from
+// starting although the lane has a free slot. A task that waits for a lane slot is not one (SCENARIOS CH-19).
+func fixBlocks(in LivenessInput) []FixBlock {
+	var out []FixBlock
+	for _, t := range in.Ready {
+		if !in.FixLane[t.ID] || in.LaneSlots <= 0 {
+			continue
+		}
+		if in.FixDepth[t.ID] > MaxFixDepth {
+			out = append(out, FixBlock{Task: t.ID, Reason: FixBlockDepth, Action: depthAction})
+			continue
+		}
+		if _, full := laneSkip(in, t); full {
+			continue
+		}
+		fixHolds := slices.ContainsFunc(in.Holds, func(h Hold) bool { return h.Kind == HoldCI && h.FixTask == t.ID })
+		var b FixBlock
+		switch {
+		case in.LaneUnreadable:
+			b = FixBlock{Reason: FixBlockStoreUnreadable, Action: "fix the store (see the fanind log); the lane starts again by itself"}
+		case slices.ContainsFunc(in.Holds, func(h Hold) bool { return h.Kind == HoldStop }):
+			i := slices.IndexFunc(in.Holds, func(h Hold) bool { return h.Kind == HoldStop })
+			b = FixBlock{Reason: FixBlockStopHold,
+				Action: fmt.Sprintf("fix the cause of hold %s and run fanin hold lift", in.Holds[i].ID)}
+		case in.NoSlot && !fixHolds:
+			b = FixBlock{Reason: FixBlockNoSlot, Action: "cancel or finish a running task to free a slot, or raise max_parallel"}
+		default:
+			continue
+		}
+		b.Task = t.ID
+		out = append(out, b)
+	}
+	return out
 }

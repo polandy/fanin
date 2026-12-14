@@ -1,0 +1,109 @@
+package config
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+)
+
+// TestLearn: see SCENARIOS LR-1, LR-6, LR-7; the learn block, its defaults and the guarded paths it refuses.
+func TestLearn(t *testing.T) {
+	t.Run("LR-1_off_by_default_with_threshold_five", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(nil))
+		got := mustProject(t, cfg, "alpha").Learn
+		if diff := cmp.Diff(Learn{Threshold: 5, Evidence: 5, MinTasks: 5, MinDrop: 50, CurateAfter: 5}, got); diff != "" {
+			t.Errorf("Learn (-want +got):\n%s", diff)
+		}
+		if got.On() {
+			t.Error("On = true without allowed_paths, want learning off by default")
+		}
+	})
+	t.Run("LR-1_on_with_allowed_paths", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML +
+			"learn:\n  threshold: 3\n  evidence: 2\n  allowed_paths: [AGENTS.md, CLAUDE.md, .claude/skills/, scripts/lint/**]\n"}))
+		got := mustProject(t, cfg, "alpha").Learn
+		want := Learn{Threshold: 3, Evidence: 2, MinTasks: 5, MinDrop: 50, CurateAfter: 5,
+			AllowedPaths: []string{"AGENTS.md", "CLAUDE.md", ".claude/skills/", "scripts/lint/**"}}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("Learn (-want +got):\n%s", diff)
+		}
+		if !got.On() {
+			t.Error("On = false with allowed_paths, want learning on")
+		}
+	})
+	t.Run("LR-11_min_tasks_and_min_drop_are_set_and_bounded", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "learn:\n  min_tasks: 8\n  min_drop: 30\n"}))
+		if got := mustProject(t, cfg, "alpha").Learn; got.MinTasks != 8 || got.MinDrop != 30 {
+			t.Errorf("Learn = %+v, want min_tasks 8 and min_drop 30", got)
+		}
+		for _, bad := range []string{"learn:\n  min_tasks: 0\n", "learn:\n  min_drop: 0\n", "learn:\n  min_drop: 101\n"} {
+			if _, err := Load(writeTree(t, with(map[string]string{fileAlpha: alphaYAML + bad}))); err == nil {
+				t.Errorf("Load of %q = nil error, want the range refused", bad)
+			}
+		}
+	})
+	t.Run("LR-15_curate_after_and_instruction_budget_are_set_and_bounded", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML +
+			"learn:\n  curate_after: 3\n  instruction_budget: 20000\n"}))
+		if got := mustProject(t, cfg, "alpha").Learn; got.CurateAfter != 3 || got.InstructionBudget != 20000 {
+			t.Errorf("Learn = %+v, want curate_after 3 and instruction_budget 20000", got)
+		}
+		for _, bad := range []string{"learn:\n  curate_after: 0\n", "learn:\n  curate_after: 101\n",
+			"learn:\n  instruction_budget: 0\n"} {
+			if _, err := Load(writeTree(t, with(map[string]string{fileAlpha: alphaYAML + bad}))); err == nil {
+				t.Errorf("Load of %q = nil error, want the range refused", bad)
+			}
+		}
+	})
+	t.Run("LR-1_enabled_false_turns_it_off", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML +
+			"learn:\n  enabled: false\n  allowed_paths: [CLAUDE.md]\n"}))
+		if mustProject(t, cfg, "alpha").Learn.On() {
+			t.Error("On = true with enabled false")
+		}
+	})
+	t.Run("LR-6_enabled_without_paths_loads", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "learn:\n  enabled: true\n"}))
+		l := mustProject(t, cfg, "alpha").Learn
+		if !l.On() || len(l.AllowedPaths) != 0 {
+			t.Errorf("Learn = %+v, want on without paths", l)
+		}
+	})
+	t.Run("LR-1_learn_is_live", func(t *testing.T) {
+		if got := projectClasses["learn"]; got != ClassLive {
+			t.Errorf("class = %v, want %v", got, ClassLive)
+		}
+	})
+	for _, tc := range []struct{ name, yaml string }{
+		{"LR-7_a_workflow_dir_is_refused", "learn:\n  allowed_paths: [.github/workflows/]\n"},
+		{"LR-7_a_glob_over_workflows_is_refused", "learn:\n  allowed_paths: [.github/**]\n"},
+		{"LR-7_everything_is_refused", "learn:\n  allowed_paths: [\"**\"]\n"},
+		{"LR-7_a_ci_guard_script_is_refused", "learn:\n  allowed_paths: [scripts/check-coverage.sh]\n"},
+		{"LR-7_secrets_are_refused", "learn:\n  allowed_paths: [secrets/forge.token]\n"},
+		{"LR-7_a_quality_guard_path_is_refused", qualityMirrorYAML + "  guard_paths: [.golangci.yml]\n" +
+			"learn:\n  allowed_paths: [\"*.yml\"]\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := writeTree(t, with(map[string]string{fileAlpha: alphaYAML + tc.yaml}))
+			_, err := Load(dir)
+			if !errors.Is(err, ErrLearnPath) || !strings.Contains(err.Error(), "learn.allowed_paths") {
+				t.Errorf("Load = %v, want ErrLearnPath naming learn.allowed_paths", err)
+			}
+		})
+	}
+	for _, tc := range []struct{ name, yaml string }{
+		{"LR-1_threshold_below_two_is_refused", "learn:\n  threshold: 1\n"},
+		{"LR-1_evidence_above_ten_is_refused", "learn:\n  evidence: 11\n"},
+		{"LR-1_an_unknown_key_is_refused", "learn:\n  cooldown: 3h\n"},
+		{"LR-7_an_absolute_path_is_refused", "learn:\n  allowed_paths: [/etc/passwd]\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := writeTree(t, with(map[string]string{fileAlpha: alphaYAML + tc.yaml}))
+			if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "learn") {
+				t.Errorf("Load = %v, want an error naming learn", err)
+			}
+		})
+	}
+}

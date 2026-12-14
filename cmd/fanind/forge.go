@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"maps"
 	"net/http"
 	"path"
 	"strings"
@@ -20,7 +19,7 @@ import (
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/sched"
-	"github.com/polandy/fanin/internal/scope"
+	"github.com/polandy/fanin/internal/verify"
 )
 
 // GiteaTimeout bounds one call to a Gitea or Forgejo API.
@@ -36,8 +35,17 @@ type forges struct {
 	// projects is the forge name of each loop: fanin project the resolver serves; a reload replaces it.
 	projects map[string]string
 	required requiredCache
+	// tokens is the token of each forge with a client; Apply replaces the ones read from a token_file (CR-13).
+	tokens   map[string]forge.Secret
+	readFile func(string) ([]byte, error) // reads a token_file
+	// pending are the token_file values Check read, applied by Apply.
+	pending map[string]string
 	// mirrors runs the CI mirror of Gitea projects on PR heads (SCENARIOS GT-11).
 	mirrors *mirrorRuns
+	// book holds the verify outcomes posted on PR heads; nil posts none (SCENARIOS GT-14).
+	book         *verify.Book
+	reservations prReservations // the numbers a PR's task reserved; nil checks none (CH-53)
+	learns       prLearnCause   // the cause of a PR's learn task; nil checks none (LR-8)
 }
 
 var (
@@ -53,7 +61,7 @@ var (
 
 // newForges builds a client for each forge a loop: fanin project names; a Gitea forge without its token is an
 // error wrapping forge.ErrNoSecret, a GitHub forge without one leaves gh on its own login.
-func newForges(cfg config.Config, runner runtime.Runner, getenv func(string) string, clk clock.Clock,
+func newForges(cfg config.Config, runner runtime.Runner, getenv func(string) string, readFile func(string) ([]byte, error), clk clock.Clock,
 	log *slog.Logger, opts ...github.Option) (*forges, error) {
 	named := map[string]forge.Named{}
 	scrub, err := newScrubber(cfg.Redaction)
@@ -61,6 +69,7 @@ func newForges(cfg config.Config, runner runtime.Runner, getenv func(string) str
 		return nil, err
 	}
 	projects := map[string]string{}
+	tokens := map[string]forge.Secret{}
 	lookup := func(k string) (string, bool) { v := getenv(k); return v, v != "" }
 	for _, p := range cfg.Projects {
 		if p.Loop != config.LoopFanin {
@@ -74,15 +83,22 @@ func newForges(cfg config.Config, runner runtime.Runner, getenv func(string) str
 		if !ok {
 			continue
 		}
+		value, err := f.Token(getenv, readFile)
+		if err != nil {
+			return nil, fmt.Errorf("forge %q of project %s: %w", p.Forge, p.Name, err)
+		}
+		token := forge.NewSecret(value)
+		tokens[p.Forge] = token
 		switch forge.Kind(f.Kind) {
 		case forge.KindGitHub:
 			named[p.Forge] = forge.Named{Kind: forge.KindGitHub, Client: github.New(runner, clk, log, append([]github.Option{
-				github.WithScrubber(scrub), github.WithToken(forge.NewSecret(getenv(f.TokenEnv))),
+				github.WithScrubber(scrub), github.WithToken(token),
 			}, opts...)...)}
 		case forge.KindGitea:
-			token, err := forge.SecretFromEnv(f.TokenEnv, lookup)
-			if err != nil {
-				return nil, fmt.Errorf("forge %q of project %s: %w", p.Forge, p.Name, err)
+			if f.TokenFile == "" {
+				if _, err := forge.SecretFromEnv(f.TokenEnv, lookup); err != nil {
+					return nil, fmt.Errorf("forge %q of project %s: %w", p.Forge, p.Name, err)
+				}
 			}
 			c, err := gitea.New(&http.Client{Timeout: GiteaTimeout}, f.URL, token, log, gitea.WithScrubber(scrub))
 			if err != nil {
@@ -95,7 +111,7 @@ func newForges(cfg config.Config, runner runtime.Runner, getenv func(string) str
 	if err != nil {
 		return nil, fmt.Errorf("fix forges.yaml: %w", err)
 	}
-	return &forges{res: res, runner: runner, clock: clk, log: log, projects: projects,
+	return &forges{res: res, runner: runner, clock: clk, log: log, projects: projects, tokens: tokens, readFile: readFile,
 		mirrors: newMirrorRuns(runner, log)}, nil
 }
 
@@ -108,23 +124,6 @@ func faninForges(cfg config.Config) map[string]string {
 		}
 	}
 	return out
-}
-
-// Check refuses a config whose loop: fanin project names a forge without a client (clients are built at start,
-// CR-8). It already lets the resolver serve the added projects next to the old ones, so the scheduler never asks
-// for a project the resolver does not know; Apply drops the removed ones.
-func (f *forges) Check(next config.Config) error {
-	union := maps.Clone(f.projects)
-	maps.Copy(union, faninForges(next))
-	return f.res.SetProjects(union)
-}
-
-// Apply narrows the resolver to the projects of next; Check made every forge of it known.
-func (f *forges) Apply(next config.Config) {
-	f.projects = faninForges(next)
-	if err := f.res.SetProjects(f.projects); err != nil {
-		f.log.Error("forges: project set after the reload", "err", err)
-	}
 }
 
 // newScrubber builds the filter of every forge post from the redaction config.
@@ -337,7 +336,7 @@ func (f *forges) Merge(ctx context.Context, p config.Project, pr int, head strin
 	if err != nil {
 		return err
 	}
-	return client.SquashMerge(ctx, req)
+	return mergeGuarded(ctx, client, f.book, p.Name, view, req)
 }
 
 // HeadBranch reads the head branch of PR pr of p; a merged PR keeps it.
@@ -383,18 +382,4 @@ func (f *forges) repo(ctx context.Context, p config.Project) (string, error) {
 		return "", fmt.Errorf("origin of %s at %s: %w", p.Name, p.Path, err)
 	}
 	return repo, nil
-}
-
-// PostScope posts fanin/scope on head of PR pr of p from the task's allowed paths (SCENARIOS SC-2).
-func (f *forges) PostScope(ctx context.Context, p config.Project, pr int, head string, allowed []string) (
-	forge.StatusState, error) {
-	client, _, err := f.res.For(p.Name)
-	if err != nil {
-		return "", err
-	}
-	repo, err := f.repo(ctx, p)
-	if err != nil {
-		return "", err
-	}
-	return scope.Post(ctx, client, repo, pr, head, allowed)
 }

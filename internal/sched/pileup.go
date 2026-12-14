@@ -38,10 +38,11 @@ func (s *Scheduler) openPRsOf(ctx context.Context, p config.Project, v projectVi
 		)
 		held := false
 		if t.State == model.TaskGating {
-			if hold, held, err = s.d.Store.MergeHold(ctx, p.Name, t.ID); err != nil {
+			if hold, held, err = s.d.Store.MergeHold(ctx, p.Name, t.ID, o.PR); err != nil {
 				return nil, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
 			}
 		}
+		o.Ready, o.Priority = (t.State == model.TaskGating && !held) || reportedPR(t, v.runs[t.ID]), model.PriorityOrder(t.Priority)
 		if o.Class = model.ClassOf(t.State, held); o.Class == model.ClassParked {
 			if o.Reason, o.Unpark, err = s.parkOf(ctx, t, hold, held); err != nil {
 				return nil, err
@@ -50,6 +51,16 @@ func (s *Scheduler) openPRsOf(ctx context.Context, p config.Project, v projectVi
 		open = append(open, o)
 	}
 	return open, nil
+}
+
+// reportedPR is true for a running task whose newest run recorded a done_pr, whether or not the loop has moved the
+// run to reported yet.
+func reportedPR(t model.Task, runs []model.Run) bool {
+	if t.State != model.TaskRunning || len(runs) == 0 {
+		return false
+	}
+	r := runs[len(runs)-1]
+	return r.Result != nil && r.Result.Kind == model.ResultDonePR
 }
 
 // parkOf says why parked task t waits and what unparks it: a merge hold or a red base check until the hold is lifted,
@@ -137,6 +148,13 @@ func (s *Scheduler) laneBusyCheck(ctx context.Context, p config.Project,
 		if err != nil || fix {
 			return false, err
 		}
+		depth, err := s.fixDepth(ctx, except, holders)
+		if err != nil {
+			return false, err
+		}
+		if depth > 0 {
+			return depth > model.MaxFixDepth, nil
+		}
 		return laneFull(holders, except, laneSlots(p)), nil
 	}, nil
 }
@@ -148,6 +166,41 @@ func laneFull(holders []model.TaskID, except model.TaskID, slots int) bool {
 		n--
 	}
 	return n >= slots
+}
+
+// fixDepth counts how many running lane tasks in a chain task id fixes, up to one past model.MaxFixDepth: 0 for a task
+// that fixes none, 1 for the fix of a running lane task.
+func (s *Scheduler) fixDepth(ctx context.Context, id model.TaskID, holders []model.TaskID) (int, error) {
+	depth := 0
+	for cur := id; depth <= model.MaxFixDepth; depth++ {
+		targets, err := s.d.Store.FixWaiters(ctx, cur)
+		if err != nil {
+			return 0, fmt.Errorf("sched: read the targets of fix task %s: %w", cur, err)
+		}
+		i := slices.IndexFunc(targets, func(t model.TaskID) bool { return t != cur && slices.Contains(holders, t) })
+		if i < 0 {
+			return depth, nil
+		}
+		cur = targets[i]
+	}
+	return depth, nil
+}
+
+// fixDepths is fixDepth of every ready lane task, for the liveness input.
+func (s *Scheduler) fixDepths(ctx context.Context, ready []model.Task, fixes map[model.TaskID]bool,
+	holders []model.TaskID) (map[model.TaskID]int, error) {
+	out := map[model.TaskID]int{}
+	for _, t := range ready {
+		if !fixes[t.ID] {
+			continue
+		}
+		d, err := s.fixDepth(ctx, t.ID, holders)
+		if err != nil {
+			return nil, err
+		}
+		out[t.ID] = d
+	}
+	return out, nil
 }
 
 // isHoldFix is true when task is the fix task of an active ci hold of the project.
@@ -182,7 +235,11 @@ func (s *Scheduler) laneHolders(ctx context.Context, p config.Project, fixes map
 		}
 		var held bool
 		if t.State == model.TaskGating {
-			if _, held, err = s.d.Store.MergeHold(ctx, p.Name, id); err != nil {
+			pr, err := s.taskPR(ctx, t)
+			if err != nil {
+				return nil, err
+			}
+			if _, held, err = s.d.Store.MergeHold(ctx, p.Name, id, pr); err != nil {
 				return nil, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
 			}
 		}
@@ -211,7 +268,7 @@ func (s *Scheduler) holdFixTask(ctx context.Context, p config.Project) (model.Ta
 		return model.Task{}, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
 	}
 	for _, t := range ready {
-		if _, ok := s.picking[t.ID]; ok {
+		if _, ok := s.picking[t.ID]; ok || s.quotaSkips(t.ID) {
 			continue
 		}
 		fix, err := s.isHoldFix(ctx, p, t.ID)
@@ -255,7 +312,7 @@ func (s *Scheduler) fixLaneTask(ctx context.Context, p config.Project) (model.Ta
 		return model.Task{}, false, err
 	}
 	for _, t := range ready {
-		if _, ok := s.picking[t.ID]; ok || !fixes[t.ID] {
+		if _, ok := s.picking[t.ID]; ok || !fixes[t.ID] || s.quotaSkips(t.ID) {
 			continue
 		}
 		busy, err := laneBusy(ctx, t.ID)

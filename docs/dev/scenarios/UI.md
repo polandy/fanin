@@ -21,7 +21,10 @@
 - A project's derived colour is `PALETTE[fnv1a32(name) % 8]` over the UTF-8 bytes of its name, with the palette
   `blue`, `amber`, `violet`, `teal`, `rose`, `green`, `orange`, `cyan` in that order. It depends only on the name,
   so it is the same on every start and in every view; `color` in `projects/<name>.yaml` overrides it.
-- Source: —. Test: `internal/palette/palette_test.go`, `internal/config/config_test.go`. Mark: CHANGES (new).
+- Derived colours do not collide while the palette suffices: configured colours count as taken, then projects in
+  name order get their hashed colour if free, else the next free one in palette order; with more projects than
+  colours the repeats are spread evenly. The result depends only on the set of projects and the config.
+- Source: —. Test: `internal/palette/palette_test.go`, `internal/config/config_test.go`, `cmd/fanind/projectinfo_test.go`. Mark: CHANGES (new).
 
 **UI-5**
 - A `color` override must be one of the eight palette names, lower case. Any other value, an empty one or another
@@ -115,7 +118,8 @@
 - The web UI has a "Needs you (n)" header link, on every view, whose count is the length of the triage queue and
   which stays at zero. It opens the review page (UI-R13b) that walks the queue one item at a time in a fixed order:
   open questions (oldest first), PRs ready for go, failed runs, dead waits (not when the upstream is itself a failed
-  run in the queue), holds, paused projects. Each item shows the drawer's Now box and what it blocks. After an
+  run in the queue), holds, paused projects (only an automatic pause, `project_info[].pause_source` `auto`, or an owner
+  pause whose `resume_at` has passed; an owner pause with no deadline shows as paused on Projects and Hosts, not here). Each item shows the drawer's Now box and what it blocks. After an
   owner action resolves the item the card turns into "Resolved: <action>" and the mode advances to the next pending
   item (at once under reduced motion, else after 500 ms); a refused action leaves the card. Later skips an item
   until the end; progress is the text "3 of 8" and one dot per item (done, later, current, pending), the dots are no buttons; the end state
@@ -369,7 +373,9 @@
   `review_open` (summary has "review: not ready" or "no review for head", "review has no verdict"; reason "Review not ready yet: the reviewer
   or the worker continues"), `conflict` ("CONFLICTING"; "Merge conflict: the worker rebases") `ci_red` (summary has
   "failed: "; "CI red: the worker fixes it") or `gate_red` (anything else, e.g. a timeout; "Gate red: the worker looks
-  into it"); none is the owner's. One label table (`Pipeline.RED_KINDS`) gives the pill
+  into it"); none is the owner's. The verdict carries its gate `reason` (`ci_red`, `conflict`, `review_not_ready`,
+  else `gate_red`, so a closed PR or a wrong base is never CI red); only a verdict recorded without a reason is read
+  by its summary (`TestUIR13RedGateKindFromReason`). One label table (`Pipeline.RED_KINDS`) gives the pill
   "review open", "conflict" or "CI red" on the node, the Now row and the task page; only the checks-failure task shows
   "CI red", and a pill never cuts in a commit hash (UI-R13 tests: `attention_test.go` `TestUIR13RedGateKind`,
   `scripts/render/pipeline.test.js`, `redgate.test.js`, `now.test.js`, `taskpage.test.js`).
@@ -434,7 +440,7 @@
 **UI-R10**
 - The task page loads the task through `GET /api/v1/tasks/{id}`, not the snapshot, so a done or canceled task shows its
   title, "merged 10:41", the PR link, its runs and its history; an id the daemon does not know says "unknown task id".
-  The read carries the whole title (not the 80-character cut of the list) and the gate verdict with the PR link. On a
+  The read carries the whole title (not the 80-rune cut of the list, which ends at a word boundary with "…") and the gate verdict with the PR link. On a
   phone a row opens the page as route `#task/<id>`: the system back gesture returns to the list at its scroll position;
   back from a deep link lands on the start page. The sheet stays as the desktop side panel; it keeps its scroll to itself
   and locks the page behind it. The page starts with the stage bar and the Now box ("Running for 38 min · run 1",
@@ -499,7 +505,7 @@
 **UI-R08**
 - Event flow and snapshot cost. `GET /api/v1/events` takes `?task=<id>` (also `GET /api/v1/tasks/{id}/events`) and
   streams only that task's events; on a reconnect `Last-Event-ID` wins over `?after=`. The snapshot carries an `ETag`
-  from a hash of the encoded body (a change without an event, such as drain, changes it), and answers 304 to a matching `If-None-Match`. Its runs and nudge counts are read in
+  (AC-18: sequence, config generation and body hash), and answers 304 to a matching `If-None-Match`. Its runs and nudge counts are read in
   one batch each, not per task. JSON is gzipped (never the event stream), embedded static files carry an `ETag` from
   the build hash and content, and the HTTP server has an `IdleTimeout`. In the browser, `progress` and `token_usage`
   trigger no snapshot read; a 304 repaints nothing and counts as fresh data (UI-R16); the task page opens its stream
@@ -510,10 +516,19 @@
   `internal/api/event_flow_test.go`, `internal/store/eventflow_test.go`, `cmd/fanind/idle_test.go`,
   `scripts/render/eventflow.test.js`. Mark: CHANGES (new).
 
+**UI-R28**
+- Live refresh from the server's event list. The board stream listens only to the snapshot's `stream.refresh_types`
+  and its heartbeat; app.js keeps no list of event types. A refresh type reads the snapshot (200 ms debounce); a
+  heartbeat, `progress` or `token_usage` reads nothing. The task page's stream listens to every `stream.event_types`.
+  Every heartbeat or refresh event re-arms a watchdog of two `heartbeat_ms`; when it runs out the header shows
+  "reconnecting" and the stream is reopened (no watchdog while `heartbeat_ms` is 0).
+- Source: owner's task fanin-652 (arch review E16, merged fanin-351). Test: `scripts/render/livestream.test.js`
+  (`make ui-unit`), `scripts/render/eventflow.test.js`, `scripts/render/app-requests.test.js`. Mark: CHANGES (new).
+
 **UI-R20**
 - Stats is a top-level desktop nav entry: Pipeline, Decisions, Stats, Hosts (only with host data), then "Needs you".
-  `#stats` is a known route (no unknown-route hint), titled "Stats · fanin". It reads `GET /api/v1/stats/summary` and
-  `breakdown?metric=merged&by=project` for the range and project of the URL (`#stats?range=7d&project=q`; ranges 1h,
+  `#stats` is a known route (no unknown-route hint), titled "Stats · fanin". It reads `GET /api/v1/stats/view` (summary,
+  health and breakdowns in one round trip, SF-44) for the range and project of the URL (`#stats?range=7d&project=q`; ranges 1h,
   12h, 24h, 2d, 7d, 30d, default 24h, an unknown one falls back); a range or project click replaces the history entry.
   Six headline cards (merged PRs, cycle time p50 with p85, first review ready, zero-touch merges, tokens per merged PR
   with the USD equivalent, slot utilisation) show value, target and status; the throughput card has the total and one
@@ -631,3 +646,133 @@
   line whether or not it carries a badge or is active; the badge sits on the icon's corner without moving either. The
   slots label counts running fix-lane tasks apart: `1 of 1 slots · 1 fix`, never `2 of 1 slots`.
 - Source: owner's task fanin-772 (phone report of 2026-12-08). Test: `scripts/render/phone-card.test.js`. Mark: CHANGES (new).
+
+**UI-R27**
+- Given: a running task past its project's budget (`project_info[].state_budgets`: `worker_max_wall` for running,
+  `review_timeout` for gating and post_merge) and one within it.
+- Then: the age in the task's state shows as a relative time with the absolute time in its `title`: in the sub line
+  of a pipeline node after ` · `, in the detail of a Running and Being fixed row on Now, and as `In this state since`
+  in the Now box of the drawer and the task page. Past the budget it reads `over 3h` in the warn colour; the node
+  gets no red and no ring for it. A queued node shows no age; the task page does.
+- Source: owner task fanin-536 (2026-12-05 revision). Test: `scripts/render/stateage.test.js` (1440x900 and 390x844).
+  Mark: CHANGES (new).
+
+**UI-R29**
+- Given: the task page of a running task, on a 390 px phone and on a 1440 px desktop, in light and dark.
+- Then: the action row has a `Live` button with a green dot; it opens the live view (docs/dev/spec/ui.md "Live view"):
+  on the phone a bottom sheet at half height under the visible task header with no sideways page scroll, a handle
+  that toggles it tall and a full-screen button; on the desktop a 480 px panel on the right beside the still usable
+  task page. Header "Live", task id, "read-only", the connection pill, wrap, full screen and close as 44 px targets;
+  run state, elapsed time, viewers and the newest note; the screen with tinted tool, diff and thinking lines, wrapped
+  by default; it follows the bottom and, scrolled up, offers "Jump to latest (n new)"; the footer "Read-only ·
+  nothing stored". A hidden tab pauses it (the stream closes) and a visible one resumes it; the end of the run shows
+  Ended with the last screen; a full cap shows Full with "Try again", a failure Error with "Retry now"; close and
+  leaving the task page end the stream.
+- Source: owner's task fanin-782 (mockup variant A approved). Test: `scripts/render/live.test.js`,
+  `scripts/render/livetext.test.js`. Mark: CHANGES (new).
+
+**UI-R30**
+- Given: `GET /api/v1/queue` (CH-47) with a project that has running and gating tasks, ready tasks with pick positions
+  and wait reasons, tasks waiting on an `after` (one behind a task that is not listed), a paused project and an idle
+  one; a 1400 px desktop and a 390 px phone.
+- Then: `#queue` (docs/dev/spec/ui.md "Queue view") is a nav entry after Pipeline and a tab on the phone. Per project
+  with rows: the running and gated tasks first, then the ready ones in pick order numbered `#n`, each row with id,
+  title (a link to the task page), `high` and its wait's `short`; waiting tasks fold under the task they wait for
+  ("n waiting behind", indented, `aria-expanded`), a group headed by a task that is not listed reads "not in the
+  queue"; Open all and Fold all. Project, state and priority (only normal and high) filter the list and live in the
+  URL; search over id and title opens the matching chains and dims their dependency; `/` focuses the search. The
+  phone puts the filters behind a disclosure, every target is at least 44 px and nothing scrolls sideways. The
+  Pipeline's open queue and the phone card's open queue link `#queue?project=<p>`; a queued task's page shows
+  "pick #n". A queue that cannot be read is an error with Retry, never an empty list. Moves: UI-R31.
+- Source: owner task fanin-804 (queue view 2/7, mockup v2 approved 2026-12-09). Test:
+  `scripts/render/queueview.test.js`, `internal/api/renderfixture/fixture_test.go` (the fixture's queue for the
+  `queue` render shot). Mark: CHANGES (new).
+
+**UI-R31**
+- Given: the UI-R30 queue with ready tasks q2 (high), q1 and q3 in a project and one ready task in another; a 1400 px
+  desktop and a 390 px phone; a stub API that applies `move` and `priority` like the real one.
+- Then: a row's Actions button opens one action bar (docs/dev/spec/ui.md "Row actions, details and Undo"): Top, Up,
+  Down, High/Normal and "Move before…" with only the project's other ready tasks, each button naming the pick position
+  it leads to (a normal task never passes the high one). A command posts a one-op queue batch
+  (`/projects/{p}/queue/batch`, OA-61), the queue is read again, the row slides (FLIP; not under reduced motion), an
+  inline effect line names the real new position and an Undo toast sends back the inverse batch the API answered,
+  with its revision (a chain head's move carries its chain, UI-R36); when the queue changed meanwhile the Undo is refused with "Not undone: the queue changed since
+  this move ..." and nothing moves. A refusal leaves the row and shows its reason. `j`/`k`, `Alt+↑/↓`, `t`, `p`, `z` and `Enter` do the same by keyboard.
+  Details opens a non-modal sheet: a right panel beside the list on the desktop, in flow and at most half the
+  screen on the phone. Targets are at least 44 px on the phone, the toast clears the tab bar, nothing scrolls
+  sideways, axe finds nothing.
+- Source: owner task fanin-807 (queue view 3/7, mockup v2 approved 2026-12-09); the batch and its Undo: fanin-805
+  (queue view 4/7). Test: `scripts/render/queueactions.test.js`. Mark: CHANGES (new).
+
+**UI-R32**
+- Given: the UI-R31 queue plus a chain (w1 waits for q1); a 1400 px desktop and a 390 px phone.
+- Then: outside a field and without Ctrl or Meta, `j`/`k` select the next or previous row, `Alt+↑`/`Alt+↓` move the
+  selected ready row, `t` tops it, `p` toggles its priority, `z` undoes, `→` opens and `←` folds the chain of the
+  selected row (on a waiting row it folds its head and selects it; no command is sent), `Enter` opens the details and
+  `/` focuses the search. `?` opens and closes the shortcut help (`#qv-keys`, a disclosure under the filters listing
+  every key, 44 px summary on the phone). In a field the keys type, with a modifier or on another view they do nothing.
+- Source: owner task fanin-809 (queue view 7/7). Test: `scripts/render/queuekeys.test.js`. Mark: CHANGES (new).
+
+**UI-R34**
+- Given: the UI-R31 queue with a fix lane task, high and normal ready tasks; a 1400 px desktop and a 390 px phone; a stub
+  API that applies `expedite` like the real one.
+- Then: a ready task outside the fix lane has Expedite… in its action bar (a fix lane task has none). It opens an inline
+  confirm under the bar that says it cannot be undone and keeps "Expedite now" disabled until a non-blank reason is typed;
+  Cancel sends nothing. Confirming (or Enter) posts `/tasks/{id}/expedite` with the reason, the queue is read again, the
+  row gets the fix lane mark and slides to its place behind the lane's tasks (not under reduced motion), the effect line
+  names the new pick and says it cannot be undone, and no Undo toast is shown. A refusal or a duplicate answer leaves the
+  row and shows its reason. On the phone the confirm fits the screen with targets of at least 44 px; axe finds nothing.
+- Source: owner task fanin-808 (queue view 5/7, mockup v2 approved 2026-12-09). Test: `scripts/render/queueexpedite.test.js`. Mark: CHANGES (new).
+
+**UI-R35**
+- Given: a project with a running task, a fix lane task, two high and several normal ready tasks, a chain of three
+  waiting tasks (one behind another) and a second project; a 1400 px desktop (also 400 px high) and a 390 px touch
+  phone; a stub API that applies queue batches like the real one.
+- Then: (docs/dev/spec/ui.md "Drag and drop") a ready row outside the fix lane and a waiting row have a grip; a running
+  and a fix lane row have none. A real mouse drag lifts the row: a ghost follows the pointer with the pill
+  "#6 → #2 · normal → high · passes 4", the rows open a gap where it would land, their `#n` update live, the lanes show
+  and the target lane is tinted; the drop sends one queue batch (priority and place), the effect line and Undo follow.
+  A drop at the old place sends nothing. Over another project or a running row the ghost turns red with the reason;
+  dropped there it slides back (none under reduced motion) and the row says "<id> stays where it was: <reason>."; a
+  waiting row moves inside its chain only and never before what it waits for. Near the bottom edge the page scrolls;
+  Escape cancels. Under reduced motion the rows jump and the ghost does not slide back. On the phone a CDP touch drag
+  from the grip moves the task, a swipe on the rest of the row scrolls the page, grips are 44 px and nothing scrolls
+  sideways; axe finds nothing.
+- Source: owner task fanin-806 (queue view 6/7, mockup v2 approved 2026-12-09). Test: `scripts/render/queuedrag.test.js`,
+  `scripts/render/queueplan.test.js`. Mark: CHANGES (new).
+
+**UI-R36**
+- Given: the UI-R35 queue, whose task c1 has a chain of five waiting tasks.
+- Then: (docs/dev/spec/ui.md "Chains travel along") "Chains travel along" is on by default: Down on a chain head sends
+  its op and one `after` op per chained task in one batch, the effect line adds "with its 3 chained tasks" and Undo
+  puts all of them back; off, the task moves alone. A move of 6 or more tasks (drag or `t`) shows an inline confirm on
+  the row ("Move c1 and the 5 tasks chained to it (6 in all) to pick #4?") and sends nothing until "Move 6 tasks";
+  Cancel sends nothing. A drop above the fix lane opens the expedite confirm on the row. On the phone the confirm and
+  the toggle are 44 px targets inside the screen; axe finds nothing.
+- Source: owner task fanin-806 (queue view 6/7). Test: `scripts/render/queuedrag.test.js`,
+  `scripts/render/queueplan.test.js`, `scripts/render/queueactions.test.js`, `scripts/render/queuekeys.test.js`. Mark:
+  CHANGES (new).
+
+**UI-29**
+- Given: a project whose forge (`forges.yaml`, kind `github` or `gitea`, `url` for Gitea) has a base URL, and a task
+  with a branch, a PR and gate verdicts naming a head commit.
+- Then: `GET /api/v1/tasks/{id}` carries `forge_links` (the URL prefixes for `pr`, `commit`, `branch`, `run`; GitHub
+  `pull/`, `tree/`, Gitea `pulls/`, `src/branch/`) and `known_shas` (the heads of the task's verdicts). The task page
+  links the branch, the PR and `head <short sha>` in the header, the branch in the runs, and in every event detail a
+  SHA that is a short or full form of a `known_shas` entry and the task's own `PR #n`, each in a new tab with its text
+  kept. A hex-like word that is no SHA of the task is left alone. A project without a forge URL, or without a repo,
+  has no `forge_links` and the page shows plain text.
+- Source: owner task fanin-780. Test: `internal/forge/links_test.go`, `internal/api/forge_links_test.go`,
+  `cmd/fanind/forgelinks_test.go`, `scripts/render/forgelinks.test.js`, `scripts/render/taskpage.test.js`. Mark: CHANGES (new).
+
+**UI-30**
+- Given: tasks with and without a PR on a project whose forge has a base URL, one of them queued, running and in a
+  decision; a fix task fanind created for a red base branch whose head headline ends in `(#41)`.
+- Then: the snapshot and the task read carry `pr_url` of every task with a PR. The web UI shows `#<n>` linked to it (new
+  tab) beside the task id on the pipeline node, the queue row, the phone row, the decision item and the task page head,
+  which adds the PR state (open, merged, closed) and the short head; a task without a PR shows none. On a phone (390 px)
+  and a desktop (1280 px) the chip stays inside its row, on one line, overlapping neither pill nor title. The fix task
+  records a `fix_origin` event (`head`, `pr`) and its task read shows `fixes red main after #41` with the PR linked; a head
+  without a PR number records the commit only.
+- Source: owner task fanin-784. Test: `scripts/render/pr-chip.test.js`, `internal/api/forge_links_test.go`,
+  `internal/sched/ci_hold_digest_test.go`, `internal/forge/github/branch_test.go`. Mark: CHANGES (new).

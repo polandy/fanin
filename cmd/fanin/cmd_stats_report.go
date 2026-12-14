@@ -5,13 +5,15 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/api/client"
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/cli"
-	"github.com/polandy/fanin/internal/stats"
+	"github.com/polandy/fanin/internal/model"
 )
 
 // The report action and its layout (SCENARIOS SF-37).
@@ -42,7 +44,7 @@ var reportGapHints = map[string]string{
 func runStatsReport(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	fs := flag.NewFlagSet(statsCmd+" "+statsReport, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	rng := fs.String("range", string(stats.DefaultRange), "rolling window the report covers")
+	rng := fs.String("range", string(model.DefaultRange), "rolling window the report covers")
 	project := fs.String("project", "", "narrow the report to one project")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
 		return cli.Usagef("%s", statsReportUsage)
@@ -65,11 +67,15 @@ func buildStatsReport(ctx context.Context, c *client.Client, rng, project string
 	if err != nil {
 		return "", err
 	}
-	merged, err := c.StatsBreakdown(ctx, string(stats.MeasureMerged), reportByProject, rng, project)
+	merged, err := c.StatsBreakdown(ctx, string(model.MeasureMerged), reportByProject, rng, project)
 	if err != nil {
 		return "", err
 	}
-	models, err := c.StatsBreakdown(ctx, string(stats.MeasureTokens), reportByModel, rng, project)
+	models, err := c.StatsBreakdown(ctx, string(model.MeasureTokens), reportByModel, rng, project)
+	if err != nil {
+		return "", err
+	}
+	loss, err := c.StatsCacheLoss(ctx, rng, project)
 	if err != nil {
 		return "", err
 	}
@@ -77,10 +83,10 @@ func buildStatsReport(ctx context.Context, c *client.Client, rng, project string
 	if err != nil {
 		return "", err
 	}
-	return renderStatsReport(sum, merged, models, health), nil
+	return renderStatsReport(sum, merged, models, loss, health), nil
 }
 
-func renderStatsReport(sum wire.StatsSummary, merged, models wire.StatsBreakdown, health wire.StatsHealth) string {
+func renderStatsReport(sum wire.StatsSummary, merged, models wire.StatsBreakdown, loss wire.StatsCacheLoss, health wire.StatsHealth) string {
 	var b strings.Builder
 	scope := reportAllProject
 	if sum.Project != "" {
@@ -101,8 +107,28 @@ func renderStatsReport(sum wire.StatsSummary, merged, models wire.StatsBreakdown
 	}
 	b.WriteString("\nTokens per model\n")
 	writeGroups(&b, models)
+	b.WriteString("\n" + renderCacheLoss(loss))
 	b.WriteString("\n" + gapsLine(health.Gaps) + "\n")
 	return b.String()
+}
+
+// renderCacheLoss is the report section of the runs that lost the prompt cache while waiting (SCENARIOS SF-47).
+func renderCacheLoss(l wire.StatsCacheLoss) string {
+	head := "Prompt cache lost while waiting\n"
+	if l.RunsLost == 0 {
+		return head + "  none\n"
+	}
+	kinds := slices.Sorted(maps.Keys(l.ByKind))
+	parts := make([]string, 0, len(kinds))
+	for _, k := range kinds {
+		parts = append(parts, fmt.Sprintf("%s %d", k, l.ByKind[k]))
+	}
+	line := fmt.Sprintf("  %d of %d runs with idle waits outlived the cache TTL: %d lost waits (%s), about $%.2f extra",
+		l.RunsLost, l.RunsWithWaits, l.Lost, strings.Join(parts, ", "), l.USDEq)
+	if l.Unpriced > 0 {
+		line += fmt.Sprintf(", %d unpriced", l.Unpriced)
+	}
+	return head + line + "\n"
 }
 
 func writeGroups(b *strings.Builder, bd wire.StatsBreakdown) {
@@ -152,10 +178,10 @@ func sleLine(s wire.StatsSLE) string {
 	if s.Met != nil {
 		verdict = map[bool]string{true: "met", false: "missed"}[*s.Met]
 	}
-	line := fmt.Sprintf("Cycle time SLE: %s %s against %s, %s", p, fmtValue(string(stats.UnitSeconds), s.ObservedSeconds, nil),
-		fmtValue(string(stats.UnitSeconds), s.TargetSeconds, nil), verdict)
+	line := fmt.Sprintf("Cycle time SLE: %s %s against %s, %s", p, fmtValue(string(model.UnitSeconds), s.ObservedSeconds, nil),
+		fmtValue(string(model.UnitSeconds), s.TargetSeconds, nil), verdict)
 	if s.WithinTarget != nil {
-		line += fmt.Sprintf("; %s of %d merged within the target", fmtValue(string(stats.UnitRatio), s.WithinTarget, nil), s.Samples)
+		line += fmt.Sprintf("; %s of %d merged within the target", fmtValue(string(model.UnitRatio), s.WithinTarget, nil), s.Samples)
 	}
 	return line
 }
@@ -178,17 +204,17 @@ func fmtValue(unit string, v, usd *float64) string {
 	if v == nil {
 		return reportNone
 	}
-	switch stats.Unit(unit) {
-	case stats.UnitSeconds:
+	switch model.Unit(unit) {
+	case model.UnitSeconds:
 		return fmtDuration(*v)
-	case stats.UnitRatio:
+	case model.UnitRatio:
 		return fmt.Sprintf("%.0f%%", *v*reportPercent)
-	case stats.UnitTokens:
+	case model.UnitTokens:
 		if usd != nil {
 			return fmt.Sprintf("$%.2f (%s)", *usd, fmtTokens(*v))
 		}
 		return fmtTokens(*v)
-	case stats.UnitSlots:
+	case model.UnitSlots:
 		return fmt.Sprintf("%.1f", *v)
 	default:
 		return fmt.Sprintf("%.0f", *v)

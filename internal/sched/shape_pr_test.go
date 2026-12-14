@@ -490,6 +490,7 @@ func TestPRHead(t *testing.T) {
 type fakeFailLog struct {
 	mu   sync.Mutex
 	log  string
+	byPR map[int]string // the log of a PR, in place of log
 	err  error
 	asks []int
 }
@@ -499,6 +500,9 @@ func (f *fakeFailLog) FailedLog(_ context.Context, _ config.Project, pr int) (st
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.asks = append(f.asks, pr)
+	if l, ok := f.byPR[pr]; ok {
+		return l, f.err
+	}
 	return f.log, f.err
 }
 
@@ -1058,6 +1062,9 @@ func TestPRWriteFaults(t *testing.T) {
 	}
 }
 
+// oldBranch is a task branch other than the PR head.
+const oldBranch = "feat/old"
+
 func TestPRContinuedHead(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -1067,8 +1074,8 @@ func TestPRContinuedHead(t *testing.T) {
 	}{
 		{name: "GH-15_a_PR_other_than_the_tasks_is_blocked", branch: headBranch, pr: 7,
 			want: "#42 is not the task's PR #7"},
-		{name: "GH-15_a_head_other_than_the_tasks_branch_is_blocked", branch: "feat/old", pr: 42,
-			want: "#42 heads feat/alpha-42, not the task's branch feat/old"},
+		{name: "GH-15_a_head_other_than_the_tasks_branch_is_blocked", branch: oldBranch, pr: 42,
+			want: "#42 heads feat/alpha-42, not the task's branch " + oldBranch},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1155,5 +1162,119 @@ func TestPRFromNewBranchIsAdopted(t *testing.T) {
 		if got := r.task("a1").Branch; got != "" {
 			t.Errorf("task branch = %q, want none for a blocked PR", got)
 		}
+	})
+}
+
+// lintFindingsLog is a failed lint job with n findings: n distinct messages, each reported twice.
+func lintFindingsLog(n int) string {
+	var b strings.Builder
+	for i := 0; i < n; i++ {
+		fmt.Fprintf(&b, "lint\tgolangci-lint\t2026-12-01T10:00:02Z internal/x/f%d.go:%d:2: use X instead of Y%d (forbidigo)\n", i, i+1, i)
+		fmt.Fprintf(&b, "lint\tgolangci-lint\t2026-12-01T10:00:02Z internal/x/g%d.go:%d:2: use X instead of Y%d (forbidigo)\n", i, i+1, i)
+	}
+	return b.String()
+}
+
+func TestPRRedLintFindings(t *testing.T) {
+	t.Run("GH-71_a_red_lint_check_hands_its_findings_and_the_instruction_to_the_worker", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), redPR())
+		r.failLog = &fakeFailLog{log: lintFindingsLog(3)}
+		r.start()
+		text := r.redRound(r.startPR("a1", ""), 1)
+		for i := 0; i < 3; i++ {
+			if want := fmt.Sprintf("internal/x/f%d.go:%d:2: use X instead of Y%d (forbidigo)", i, i+1, i); !strings.Contains(text, want) {
+				t.Errorf("fix nudge = %q, want the finding %q", text, want)
+			}
+		}
+		if !strings.Contains(text, prompt.LintInstruction) {
+			t.Errorf("fix nudge = %q, want %q", text, prompt.LintInstruction)
+		}
+	})
+
+	t.Run("GH-71_200_findings_are_capped_to_the_setting_and_the_rest_is_counted", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), redPR())
+		r.failLog = &fakeFailLog{log: lintFindingsLog(200)}
+		r.start()
+		text := r.redRound(r.startPR("a1", ""), 1)
+		_, block, _ := strings.Cut(text, prompt.LintHeading)
+		if got := strings.Count(block, "(forbidigo)"); got != 60 {
+			t.Errorf("findings in the fix nudge = %d, want the default 60", got)
+		}
+		if !strings.Contains(text, "140 more findings") {
+			t.Errorf("fix nudge = %q, want the count of the 140 left out", text)
+		}
+	})
+
+	t.Run("GH-71_an_unreadable_log_leaves_the_prompt_as_it_was", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), redPR())
+		r.failLog = &fakeFailLog{err: errors.New("gh down")}
+		r.start()
+		text := r.redRound(r.startPR("a1", ""), 1)
+		if strings.Contains(text, prompt.LintInstruction) || strings.Contains(text, "(forbidigo)") {
+			t.Errorf("fix nudge = %q, want no lint block", text)
+		}
+	})
+}
+
+func TestPRForeignBranchIsAdoptedOrRefused(t *testing.T) {
+	foreign := func(t *testing.T) (*mergeRig, model.OwnerQuestion) {
+		r := prRig(t, mergeConfig(), greenPR())
+		r.withOwner()
+		r.start()
+		task := ownerTask("a1")
+		task.Branch = oldBranch
+		r.addTask(task)
+		r.until(r.runIn(RunID("a1", 1), model.RunWorking))
+		r.report(r.run(RunID("a1", 1)), donePR)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		var q model.OwnerQuestion
+		r.until(func() bool {
+			var err error
+			q, err = r.st.OpenTaskQuestion(t.Context(), "a1")
+			return err == nil && q.Kind == model.QuestionStuck
+		})
+		return r, q
+	}
+	t.Run("GH-64_a_PR_on_a_foreign_branch_asks_adopt_or_close_never_retry_gate", func(t *testing.T) {
+		r, q := foreign(t)
+		var got []string
+		for _, o := range q.Options {
+			got = append(got, o.Label)
+		}
+		want := []string{"adopt branch " + headBranch, "close PR, keep branch", "cancel"}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("options (-want +got):\n%s", diff)
+		}
+		if q.Retryable {
+			t.Errorf("question is retryable, want a refusal no retry clears")
+		}
+		if q.Options[q.Recommended].Label != want[0] {
+			t.Errorf("recommended %q, want %q", q.Options[q.Recommended].Label, want[0])
+		}
+		r.noMerge()
+	})
+	t.Run("GH-64_adopt_sets_the_branch_and_PR_and_the_gate_reads_the_new_PR", func(t *testing.T) {
+		r, _ := foreign(t)
+		if _, err := r.owner().Answer(t.Context(), "a1", "1", owner.Ref{}); err != nil {
+			t.Fatal(err)
+		}
+		r.until(r.taskIn("a1", model.TaskDone))
+		if got := r.task("a1"); got.Branch != headBranch || got.PR != 42 {
+			t.Errorf("task branch, PR = %q, %d, want %q, 42", got.Branch, got.PR, headBranch)
+		}
+		if got := r.run(RunID("a1", 1)).Branch; got != headBranch {
+			t.Errorf("run branch = %q, want %q", got, headBranch)
+		}
+	})
+	t.Run("GH-64_close_PR_keeps_the_branch_and_resumes_the_task", func(t *testing.T) {
+		r, _ := foreign(t)
+		if _, err := r.owner().Answer(t.Context(), "a1", "2", owner.Ref{}); err != nil {
+			t.Fatal(err)
+		}
+		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
+		if got := r.task("a1"); got.Branch != oldBranch || got.PR != 0 {
+			t.Errorf("task branch, PR = %q, %d, want feat/old, 0", got.Branch, got.PR)
+		}
+		r.noMerge()
 	})
 }

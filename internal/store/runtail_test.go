@@ -131,18 +131,18 @@ func TestTrimEndedTailsMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	total := tailTrimBatch*2 + 5
-	mustTx(t, old, func(ctx context.Context, tx *Tx) error {
-		if err := tx.CreateTask(ctx, task("t1")); err != nil {
-			return err
+	// raw rows: the old schema has no state_since, which CreateRun reads
+	mustTx(t, old, func(ctx context.Context, tx *Tx) error { return tx.CreateTask(ctx, task("t1")) })
+	for i := 1; i <= total+2; i++ {
+		if _, err := old.db.ExecContext(ctx, `INSERT INTO runs (id, task_id, number, slot, branch, token, fix_rounds,
+			review_nudges, stalls, input_tokens, output_tokens, total_tokens, state, result, started_at, ended_at, host,
+			agent, workspace, tab, pane, context_pct, footer_waits, continue_nudges, secure_nudges, hint, tail,
+			seen_input, seen_output, runtime, billable_tokens, compactions, compacting)
+			VALUES (?, 't1', ?, ?, '', '', 0, 0, 0, 0, 0, 0, 'working', '', ?, 0, '', '', '', '', '', 0, 0, 0, 0, '', '',
+			0, 0, '', 0, 0, 0)`, fmt.Sprintf("r%04d", i), i, i, toDB(t0)); err != nil {
+			t.Fatal(err)
 		}
-		for i := 1; i <= total+2; i++ {
-			run := model.Run{ID: model.RunID(fmt.Sprintf("r%04d", i)), TaskID: "t1", Number: i, Slot: i, State: model.RunWorking}
-			if err := tx.CreateRun(ctx, run); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	}
 	full := screen(300)
 	ended, recent := toDB(t0.Add(-48*tailTrimAge)), toDB(t0)
 	exec := func(q string, args ...any) {

@@ -38,9 +38,35 @@ func (c *Client) StatsAfterWindows(ctx context.Context, project, since string) (
 	return a, err
 }
 
+// StatsLearn calls GET /api/v1/stats/learn: the learn tasks, of one project when project is set (SCENARIOS LR-9).
+func (c *Client) StatsLearn(ctx context.Context, project string) (wire.StatsLearn, error) {
+	var l wire.StatsLearn
+	err := call("GET /api/v1/stats/learn", &l, func() (*http.Response, error) {
+		return c.gen.GetStatsLearn(ctx, &gen.GetStatsLearnParams{Project: strPtr(project)})
+	})
+	return l, err
+}
+
 // StatsHealth calls GET /api/v1/stats/health: how far the stats reach and what they miss.
 func (c *Client) StatsHealth(ctx context.Context) (wire.StatsHealth, error) {
 	var h wire.StatsHealth
 	err := call("GET /api/v1/stats/health", &h, func() (*http.Response, error) { return c.gen.GetStatsHealth(ctx, nil) })
 	return h, err
+}
+
+// Queue calls GET /api/v1/queue: each project's queued tasks in the scheduler's pick order with the reason each waits.
+func (c *Client) Queue(ctx context.Context) (wire.QueueView, error) {
+	var q wire.QueueView
+	err := call("GET /api/v1/queue", &q, func() (*http.Response, error) { return c.gen.GetQueue(ctx) })
+	return q, err
+}
+
+// StatsCacheLoss calls GET /api/v1/stats/cache-loss: the runs that lost the prompt cache while waiting over the range,
+// for one project when project is set (SCENARIOS SF-47).
+func (c *Client) StatsCacheLoss(ctx context.Context, rng, project string) (wire.StatsCacheLoss, error) {
+	var l wire.StatsCacheLoss
+	err := call("GET /api/v1/stats/cache-loss", &l, func() (*http.Response, error) {
+		return c.gen.GetStatsCacheLoss(ctx, &gen.GetStatsCacheLossParams{Range: strPtr(rng), Project: strPtr(project)})
+	})
+	return l, err
 }

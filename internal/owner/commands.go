@@ -151,8 +151,22 @@ func checkFixTask(ctx context.Context, tx *store.Tx, project string, fix model.T
 // (see SCENARIOS MG-8, CH-8). The fix task must be an unfinished task of the project; a project holds one ci hold
 // per fix task.
 func (s *Service) AddCIHold(ctx context.Context, project string, fix model.TaskID, reason string) (string, error) {
+	return s.AddCIHoldScoped(ctx, project, fix, reason, string(model.HoldScopeBase), nil)
+}
+
+// AddCIHoldScoped is AddCIHold whose hold has scope, base or branches, and the open PRs prs a branches hold covers;
+// "" is base and an unknown scope is model.ErrUnknownValue (see SCENARIOS FX-2).
+func (s *Service) AddCIHoldScoped(ctx context.Context, project string, fix model.TaskID, reason, scope string,
+	prs []int) (string, error) {
+	if scope == "" {
+		scope = string(model.HoldScopeBase)
+	}
+	sc, err := model.ParseHoldScope(scope)
+	if err != nil {
+		return "", fmt.Errorf("owner: add ci hold on project %q: %w", project, err)
+	}
 	var id string
-	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	err = s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := checkFixTask(ctx, tx, project, fix); err != nil {
 			return err
 		}
@@ -166,13 +180,45 @@ func (s *Service) AddCIHold(ctx context.Context, project string, fix model.TaskI
 					ErrBadFixTask, fix, h.ID, h.ID)
 			}
 		}
-		if id, err = tx.SetHold(ctx, model.Hold{Project: project, Kind: model.HoldCI, Reason: reason, FixTask: fix}); err != nil {
+		if id, err = tx.SetHold(ctx, model.Hold{Project: project, Kind: model.HoldCI, Reason: reason, FixTask: fix,
+			Scope: sc, PRs: prs}); err != nil {
 			return err
 		}
 		return intervene(ctx, tx, project, fix, model.InterventionHoldAdd)
 	})
 	if err != nil {
 		return "", fmt.Errorf("owner: add ci hold on project %q: %w", project, err)
+	}
+	return id, nil
+}
+
+// AddReleaseHold opens a release hold on project: every merge of the project but PR pr's waits until pr is merged
+// or closed or the hold is lifted; workers keep running. A project holds one release hold per PR (see SCENARIOS MG-31).
+func (s *Service) AddReleaseHold(ctx context.Context, project string, pr int, reason string) (string, error) {
+	if pr <= 0 {
+		return "", fmt.Errorf("owner: add release hold on project %q: %w: PR %d; name the release PR with --pr <n>",
+			project, ErrBadReleasePR, pr)
+	}
+	var id string
+	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		holds, err := tx.Holds(ctx, project)
+		if err != nil {
+			return err
+		}
+		for _, h := range holds {
+			if h.Kind == model.HoldRelease && h.PR == pr {
+				return fmt.Errorf("%w: release hold %s already waits for #%d; lift it with fanin hold lift %s",
+					ErrBadReleasePR, h.ID, pr, h.ID)
+			}
+		}
+		if id, err = tx.SetHold(ctx, model.Hold{Project: project, Kind: model.HoldRelease, Reason: reason,
+			PR: pr}); err != nil {
+			return err
+		}
+		return intervene(ctx, tx, project, "", model.InterventionHoldAdd)
+	})
+	if err != nil {
+		return "", fmt.Errorf("owner: add release hold on project %q: %w", project, err)
 	}
 	return id, nil
 }

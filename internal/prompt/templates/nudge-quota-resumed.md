@@ -1,0 +1,1 @@
+The usage limit has lifted. Carry on with your task from where you stopped. When it is done, call the MCP tool `fanin_report` once with your result (or run `fanin report` if you have no MCP), then end with your status line.

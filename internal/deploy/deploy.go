@@ -3,6 +3,7 @@
 package deploy
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,8 +11,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/polandy/fanin/internal/atomicfile"
+	"github.com/polandy/fanin/internal/runtime"
 )
 
 // FileName is the record's file inside the state directory.
@@ -71,7 +74,8 @@ func Write(stateDir string, s State) error {
 	return nil
 }
 
-// Mark records commit as the merged head (deployed false) or as deployed (true); the other field stays.
+// Mark records commit as the merged head (deployed false) or as deployed (true); the other field stays. A deploy
+// clears only the pending entries at commit itself; MarkDeployed clears those the commit covers.
 func Mark(stateDir, commit string, deployed bool) error {
 	if err := CheckCommit(commit); err != nil {
 		return err
@@ -82,10 +86,35 @@ func Mark(stateDir, commit string, deployed bool) error {
 	}
 	if deployed {
 		s.Deployed = commit
-		s.Pending = nil
+		s.Pending = slices.DeleteFunc(s.Pending, func(p Pending) bool { return Same(p.Commit, commit) })
 	} else {
 		s.Merged = commit
 	}
+	return Write(stateDir, s)
+}
+
+// MarkDeployed records commit as deployed and clears the pending entries covered reports as built into it; a task
+// merged after commit stays pending. An error from covered leaves the record unchanged.
+func MarkDeployed(stateDir, commit string, covered func(merge string) (bool, error)) error {
+	if err := CheckCommit(commit); err != nil {
+		return err
+	}
+	s, err := Read(stateDir)
+	if err != nil {
+		return err
+	}
+	var keep []Pending
+	for _, p := range s.Pending {
+		ok, err := covered(p.Commit)
+		if err != nil {
+			return fmt.Errorf("deploy: is the merge of task %s (%s) covered by %s: %w", p.Task, p.Commit, commit, err)
+		}
+		if !ok {
+			keep = append(keep, p)
+		}
+	}
+	s.Deployed = commit
+	s.Pending = keep
 	return Write(stateDir, s)
 }
 
@@ -131,4 +160,28 @@ func Same(a, b string) bool {
 // known, so the daemon is not shown as behind.
 func Behind(running string, s State) bool {
 	return s.Merged != "" && !Same(running, s.Merged)
+}
+
+// gitTimeout bounds one git ancestry check.
+const gitTimeout = 30 * time.Second
+
+// gitNotAncestor is the exit code of git merge-base --is-ancestor for "not an ancestor".
+const gitNotAncestor = 1
+
+// GitCovered returns the covered check of MarkDeployed: whether a merge commit is an ancestor of deployed in repo.
+func GitCovered(ctx context.Context, r runtime.Runner, repo, deployed string) func(string) (bool, error) {
+	return func(merge string) (bool, error) {
+		_, err := r.Run(ctx, runtime.Cmd{
+			Argv:    []string{"git", "-C", repo, "merge-base", "--is-ancestor", merge, deployed},
+			Timeout: gitTimeout,
+		})
+		var xe *runtime.ExitError
+		switch {
+		case err == nil:
+			return true, nil
+		case errors.As(err, &xe) && xe.Code == gitNotAncestor:
+			return false, nil
+		}
+		return false, fmt.Errorf("git merge-base in %s: %w; fix the repository path", repo, err)
+	}
 }

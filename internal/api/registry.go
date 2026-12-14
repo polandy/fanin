@@ -32,6 +32,8 @@ type Route struct {
 	Auth    Auth
 	// StartsWork marks a command that starts work; in drain it answers 503 (SCENARIOS RP-20).
 	StartsWork bool
+	// MaxBody overrides MaxBodyBytes for this route when it is larger; zero keeps the default.
+	MaxBody int64
 }
 
 // Registry collects the routes of the API. Each file adds its own, so strands never edit one shared list.

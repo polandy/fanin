@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>fanin · Learning (mockup)</title>
+<style>
+/* tokens copied from internal/api/web/style.css */
+:root {
+  --bg: #fafafa; --fg: #1a1a1a; --muted: #666; --card: #fff; --line: #d8d8d8;
+  --accent: #2557d6; --warn: #b45309; --bad: #b91c1c; --ok: #15803d; --overlay: var(--card);
+  --fs-meta: 12px; --fs-sec: 13px; --fs-body: 15px; --fs-title: 18px;
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --r-1: 6px; --r-2: 10px;
+  --target: 44px;
+  --s-queued: #5b6472; --s-queued-bg: #eceef2; --s-running: #1d5fd1; --s-running-bg: #e3ecfd;
+  --s-gating: #6d3fd6; --s-gating-bg: #efe8fd; --s-ready: #12733f; --s-ready-bg: #def5e6;
+  --s-owner: #9a5a00; --s-owner-bg: #fff1d6; --s-failed: #b4232a; --s-failed-bg: #fde3e3;
+  --pal-blue: #2f5bd8; --pal-amber: #b87309; --pal-teal: #0f8a7e;
+  --scrim: rgba(0, 0, 0, .35);
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #14161a; --fg: #e8e8e8; --muted: #9aa0a6; --card: #1d2026; --line: #333842;
+  --accent: #7aa2ff; --warn: #f0a04b; --bad: #f08080; --ok: #6fcf97; --overlay: #272c35;
+  --s-queued: #aab2c0; --s-queued-bg: #252a33; --s-running: #8db4ff; --s-running-bg: #1a2a4a;
+  --s-gating: #c2a6ff; --s-gating-bg: #2a2045; --s-ready: #6fdc9b; --s-ready-bg: #143222;
+  --s-owner: #ffc565; --s-owner-bg: #3a2a0c; --s-failed: #ff8a8f; --s-failed-bg: #3d1a1d;
+  --pal-blue: #7ea2ff; --pal-amber: #e6a43a; --pal-teal: #3cc4b4;
+  --scrim: rgba(0, 0, 0, .55);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: var(--fs-body)/1.45 system-ui, sans-serif; }
+a { color: var(--accent); }
+button { font: inherit; cursor: pointer; border: 1px solid var(--line); background: var(--card); color: var(--fg);
+  border-radius: var(--r-1); padding: .4rem .7rem; }
+button:hover, button:focus-visible { border-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1, h2, h3, p { margin: 0; }
+.muted { color: var(--muted); }
+.num { font-variant-numeric: tabular-nums; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* mockup controls: not part of the product */
+.mockbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) var(--sp-4);
+  border-bottom: 1px dashed var(--line); font-size: var(--fs-sec); color: var(--muted); }
+.mockbar b { color: var(--fg); }
+.seg { display: inline-flex; gap: var(--sp-1); }
+.seg button { padding: var(--sp-1) var(--sp-3); font-size: var(--fs-sec); }
+button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
+
+/* the device: its width, not the window's, picks the layout */
+.device { container-type: inline-size; position: relative; margin: 0 auto; background: var(--bg); min-height: 80vh; }
+.device.phone { width: 390px; max-width: 100%; margin: var(--sp-4) auto; border: 1px solid var(--line); border-radius: 24px; overflow: hidden; min-height: 780px; }
+.app-head { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 1.5rem; padding: .6rem 1rem; background: var(--bg); border-bottom: 1px solid var(--line); }
+.app-head h1 { font-size: var(--fs-title); }
+.app-head nav { display: flex; gap: 1rem; flex: 1; }
+.app-head nav a { color: var(--muted); text-decoration: none; padding: .2rem 0; border-bottom: 2px solid transparent; }
+.app-head nav a.active { color: var(--fg); border-bottom-color: var(--accent); }
+.app-head .needs { font-size: var(--fs-sec); color: var(--s-owner); background: var(--s-owner-bg); border-radius: 999px; padding: 2px 10px; text-decoration: none; }
+main { max-width: 72rem; margin: 0 auto; padding: 1rem; }
+.tabbar { display: none; }
+
+.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); }
+.head h2 { font-size: var(--fs-title); }
+.head p { font-size: var(--fs-sec); color: var(--muted); }
+.back { display: none; font-size: var(--fs-sec); margin-bottom: var(--sp-2); }
+.tools { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); margin: var(--sp-3) 0; }
+.tools .seg { max-width: 100%; overflow-x: auto; white-space: nowrap; }
+.dot { display: inline-block; flex: none; width: .65rem; height: .65rem; border-radius: 50%; background: var(--pc, var(--muted)); margin-right: var(--sp-1); }
+
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); }
+.kpi { display: flex; flex-direction: column; gap: var(--sp-1); align-items: flex-start; text-align: left; background: var(--card);
+  border: 1px solid var(--line); border-top: 3px solid var(--st, var(--line)); border-radius: var(--r-1); padding: .7rem .9rem; min-width: 0; }
+.kpi .l { font-size: var(--fs-sec); font-weight: 600; }
+.kpi .v { font-size: 1.6rem; font-weight: 700; line-height: 1.15; }
+.kpi .s { font-size: var(--fs-meta); color: var(--muted); }
+.sumline { margin: var(--sp-2) 0 0; font-size: var(--fs-sec); color: var(--muted); }
+
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-1); padding: .7rem .9rem; min-width: 0; }
+.list { list-style: none; margin: var(--sp-3) 0 0; padding: 0; display: grid; gap: var(--sp-2); }
+.row { display: grid; grid-template-columns: 10.5rem minmax(0, 1fr) minmax(0, 15rem) 4.5rem; gap: var(--sp-1) var(--sp-3); align-items: center;
+  width: 100%; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-1); padding: .6rem .9rem; }
+.row .t { font-weight: 600; overflow-wrap: anywhere; }
+.row .m { font-size: var(--fs-meta); color: var(--muted); }
+.row .e { font-size: var(--fs-sec); }
+.row .age { font-size: var(--fs-meta); color: var(--muted); text-align: right; }
+.pill { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border-radius: 999px; font-size: var(--fs-meta); font-weight: 600; line-height: 20px;
+  color: var(--pcol); background: var(--pbg); white-space: nowrap; width: fit-content; }
+.p-queued, .p-reverted { --pcol: var(--s-queued); --pbg: var(--s-queued-bg); }
+.p-pr { --pcol: var(--s-gating); --pbg: var(--s-gating-bg); }
+.p-measuring { --pcol: var(--s-running); --pbg: var(--s-running-bg); }
+.p-kept { --pcol: var(--s-ready); --pbg: var(--s-ready-bg); }
+.p-owner { --pcol: var(--s-owner); --pbg: var(--s-owner-bg); }
+.kind { font-size: var(--fs-meta); border: 1px solid var(--line); border-radius: var(--r-1); padding: 0 6px; color: var(--muted); white-space: nowrap; }
+.good { color: var(--ok); } .worse { color: var(--bad); }
+.prog { height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; margin-top: 4px; }
+.prog span { display: block; height: 100%; background: var(--s-running); }
+
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: var(--sp-3); margin-top: var(--sp-3); }
+.card h3 { font-size: var(--fs-body); margin-bottom: var(--sp-1); }
+table { width: 100%; border-collapse: collapse; font-size: var(--fs-sec); }
+th, td { padding: var(--sp-1) var(--sp-2); text-align: left; vertical-align: top; }
+thead th { font-size: var(--fs-meta); color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); }
+tbody th { font-weight: normal; }
+tbody tr + tr > * { border-top: 1px solid var(--line); }
+.tablewrap { overflow-x: auto; }
+.linkish { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; font-size: inherit; }
+
+/* detail: drawer on a wide device, page on a narrow one */
+.scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 20; }
+.detail { background: var(--overlay); }
+.detail.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(46rem, 92vw); z-index: 21; overflow-y: auto;
+  border-left: 1px solid var(--line); padding: var(--sp-4) var(--sp-5) var(--sp-5); }
+.detail.page { background: none; }
+.dhead { display: flex; gap: var(--sp-3); align-items: flex-start; }
+.dhead h2 { font-size: var(--fs-title); flex: 1; overflow-wrap: anywhere; }
+.dmeta { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; margin: var(--sp-2) 0 var(--sp-3); font-size: var(--fs-sec); }
+.sec { border-top: 1px solid var(--line); padding: var(--sp-3) 0; }
+.sec h3 { font-size: var(--fs-meta); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin-bottom: var(--sp-2); }
+.sec p + p { margin-top: var(--sp-2); }
+.note { font-size: var(--fs-sec); color: var(--muted); margin-top: var(--sp-2); }
+.caveat { font-size: var(--fs-sec); color: var(--warn); margin-top: var(--sp-2); }
+.diff { margin: var(--sp-2) 0 0; border: 1px solid var(--line); border-radius: var(--r-1); overflow-x: auto; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.diff div { padding: 0 var(--sp-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff .fh { color: var(--muted); border-bottom: 1px solid var(--line); padding: var(--sp-1) var(--sp-2); }
+.diff .add { background: var(--s-ready-bg); color: var(--s-ready); }
+.diff .del { background: var(--s-failed-bg); color: var(--s-failed); }
+.chart { width: 100%; max-width: 30rem; height: auto; display: block; margin-top: var(--sp-2); }
+.chart text { font: 10px system-ui, sans-serif; fill: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: var(--sp-3); font-size: var(--fs-meta); color: var(--muted); margin-top: var(--sp-1); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+.tl { list-style: none; margin: 0; padding: 0; font-size: var(--fs-sec); }
+.tl li { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: var(--sp-2); padding: 2px 0; }
+.tl time { color: var(--muted); }
+.acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.confirm { margin-top: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--warn); border-radius: var(--r-1); font-size: var(--fs-sec); }
+.confirm .acts { margin-top: var(--sp-2); }
+.opts { display: grid; gap: var(--sp-2); }
+.opts button { text-align: left; }
+.opts button small { display: block; color: var(--muted); font-size: var(--fs-meta); }
+.opts button.rec { border-color: var(--accent); }
+.notice { position: sticky; top: 0; z-index: 30; padding: .5rem 1rem; background: var(--ok); color: var(--bg); font-size: var(--fs-sec); }
+pre.report { margin: var(--sp-2) 0 0; white-space: pre-wrap; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+@container (max-width: 1099px) {
+  .app-head nav, .app-head .needs { display: none; }
+  .back { display: block; }
+  main { padding-bottom: 5rem; }
+  .tabbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: sticky; bottom: 0; z-index: 6; background: var(--bg); border-top: 1px solid var(--line); }
+  .tabbar span { min-height: var(--target); display: grid; place-items: center; font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
+  .kpi .v { font-size: 1.3rem; }
+  .tools { flex-direction: column; }
+  .tools button, .acts button, .opts button, .dhead button { min-height: var(--target); }
+  .row { grid-template-columns: minmax(0, 1fr) auto; min-height: var(--target); }
+  .row .c-state { grid-column: 1; } .row .age { grid-column: 2; grid-row: 1; }
+  .row .c-what, .row .e { grid-column: 1 / -1; }
+  .tl li { grid-template-columns: 5.5rem minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: no-preference) { .detail.drawer { animation: in .16s ease-out; } }
+@keyframes in { from { transform: translateX(24px); } to { transform: none; } }
+</style>
+</head>
+<body>
+<div class="mockbar" role="group" aria-label="Mockup controls">
+  <span><b>Mockup</b> · Learning view · sample data, nothing is sent</span>
+  <span class="seg" role="group" aria-label="Device">
+    <button type="button" data-device="desktop" aria-pressed="true">Desktop</button>
+    <button type="button" data-device="phone" aria-pressed="false">Phone 390</button>
+  </span>
+  <span class="seg" role="group" aria-label="Theme">
+    <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+    <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+  </span>
+</div>
+<div class="device" id="device">
+  <div id="notice" class="notice" role="status" hidden></div>
+  <header class="app-head">
+    <h1>fanin</h1>
+    <nav aria-label="Views">
+      <a href="#learning">Pipeline</a><a href="#learning">Decisions</a><a href="#learning">Stats</a>
+      <a href="#learning" class="active" aria-current="page">Learning</a><a href="#learning">Hosts</a>
+    </nav>
+    <a class="needs" href="#learning/L-035">Needs you (1)</a>
+  </header>
+  <main id="main" tabindex="-1"></main>
+  <div class="tabbar" aria-hidden="true"><span>Now</span><span>Projects</span><span>Queue</span><span>Decisions</span><span>Hosts</span></div>
+  <div id="overlay"></div>
+</div>
+
+<script>
+'use strict';
+const PROJECTS = { fanin: '--pal-blue', stella: '--pal-amber', 'skipper-cd': '--pal-teal' };
+const STATES = {
+  owner: ['needs you', 'p-owner', '!'], measuring: ['measuring', 'p-measuring', '◔'], pr: ['in PR', 'p-pr', '⇡'],
+  queued: ['queued', 'p-queued', '…'], kept: ['kept', 'p-kept', '✓'], reverted: ['reverted', 'p-reverted', '↩'],
+};
+const ORDER = ['owner', 'measuring', 'pr', 'queued', 'kept', 'reverted'];
+const KINDS = { lesson: 'lesson', instruction: 'project instruction', prompt: 'prompt part', skill: 'skill text', model: 'model', effort: 'effort', guard: 'hard limit' };
+
+const LEARNINGS = [
+  { id: 'L-035', state: 'owner', kind: 'guard', project: 'fanin', age: '2h', when: 'Dec 13, 09:10',
+    title: 'The coverage floor is the top red cause. fanin does not lower it.',
+    why: 'Red CI cause <b>coverage</b>: 9 of 24 reds in 14 days (38%) in fanin · pr. Threshold: one cause at 25% of the reds with at least 5 reds.',
+    scope: 'fanin · pr · all models', stats: 'red_causes',
+    hyp: 'None. The only change that removes this cause sits behind a hard limit (coverage settings are a guarded path), so fanin opens no PR and asks you.',
+    options: [
+      ['Add a prompt part: "run the coverage check before the first push"', 'fanin may do this by itself; measured against red CI on PRs', true],
+      ['Queue a task that adds the missing tests in internal/sched', 'normal owner task; the floor stays'],
+      ['Leave it', 'the signal rests for 30 days'],
+    ],
+    timeline: [['Dec 11', 'Signal first seen: coverage 8 of 22 reds'], ['Dec 12', 'Signal sustained: 9 of 24 reds'], ['Dec 13', 'Stopped at the hard limit; asked you']] },
+
+  { id: 'L-034', state: 'measuring', kind: 'prompt', project: 'fanin', age: '3d', when: 'Dec 10, 14:22',
+    title: 'Workers run the docs link check before the first push',
+    why: 'Red CI cause <b>lint</b> (docs links): 11 of 31 reds in 14 days (35%), still on top one week after the red-cause checklist named it.',
+    scope: 'fanin · pr · all models · worker prompt v21', stats: 'ci_red_ratio',
+    hyp: 'With the check named as a step, red CI on PRs falls from 18% to 14% or lower (at least 10% better) within 20 PR check runs. Guards: first review ready, tokens per merged PR, cycle time p85.',
+    change: { what: 'Worker prompt part', from: 'v21', to: 'v22', file: '.fanin/learned/prompt/worker-verify.md', pr: 641,
+      diff: [' Before every push, run the project\'s checks with the fanin_verify tool', ' until it answers pass.', '+A change under docs/ also needs `make check-docs-links`: it is not', '+part of the fast checks and is the most frequent red of this project.'] },
+    effect: { label: 'Red CI on PRs', unit: '%', better: 'down', target: 10, before: { v: 18, n: 61 }, after: { v: 9, n: 22 }, need: 20, have: 22, second: 'First review ready', sneed: 20, shave: 14,
+      b: [16, 21, 19, 14, 22, 17, 20, 18, 15, 19, 21, 16, 18, 17], a: [12, 8, 10, 7],
+      rows: [['Red CI on PRs', '18%', 61, '9%', 22, '−50%', 'good'], ['First review ready', '58%', 26, '64%', 14, 'too few runs', ''], ['Tokens per merged PR', '1.31M', 24, '1.33M', 11, 'within noise', ''], ['Cycle time p85', '1 h 52 min', 24, '1 h 41 min', 11, '−10%', 'good']],
+      due: 'Verdict when the guard "First review ready" has 20 reviewed PRs: 14 of 20, about Dec 16.' },
+    timeline: [['Dec 8', 'Signal first seen'], ['Dec 9', 'Signal sustained; learn task fanin-912 queued'], ['Dec 10, 11:05', 'PR #641 opened'], ['Dec 10, 14:22', 'Merged on green; marker "learn L-034" set'], ['Dec 13', 'Measuring: 22 check runs, 14 reviewed PRs']] },
+
+  { id: 'L-033', state: 'measuring', round: 2, kind: 'skill', project: 'stella', age: '5d', when: 'Dec 8, 08:40',
+    title: 'pr-review reads the diff once, then only the files it has findings in',
+    why: 'Tokens per merged PR: <b>2.4M</b> (n=23), target ≤ 1.5M. 41% of them were spent in review runs.',
+    scope: 'stella · pr · pr-review v8', stats: 'tokens_per_merge',
+    hyp: 'Tokens per merged PR fall by at least 10% within 20 merges, with first review ready and the findings per review unchanged.',
+    change: { what: 'Skill pr-review, slot "reading order"', from: 'v9', to: 'v10', file: '.claude/overlays/pr-review.md', pr: 633,
+      diff: [' ## Reading order', '-Read `gh pr diff` once. Open a file in full only when a finding needs it.', '+Read `gh pr diff` once. Open a file in full only when a finding needs its', '+surrounding code, and never re-read a file you already opened.'] },
+    effect: { label: 'Tokens per merged PR', unit: 'M', better: 'down', target: 1.5, before: { v: 2.3, n: 20 }, after: { v: 2.0, n: 9 }, need: 20, have: 9,
+      b: [2.5, 2.2, 2.4, 2.6, 2.3, 2.2, 2.4, 2.3, 2.2, 2.3], a: [2.1, 1.9, 2.0],
+      rows: [['Tokens per merged PR', '2.3M', 20, '2.0M', 9, 'too few runs', ''], ['First review ready', '63%', 22, '67%', 9, 'too few runs', '']],
+      note: 'Round 1 (v8 → v9, PR #611) gave −4% on 21 merges: better, but below the 10% it promised. fanin adjusted the text once; round 2 decides.',
+      due: 'Verdict at 20 merges: 9 of 20, about Dec 21.' },
+    timeline: [['Nov 24', 'Signal sustained; learn task queued'], ['Nov 25', 'PR #611 merged; marker set (round 1)'], ['Dec 7', 'Round 1: −4% (n=21), below the minimum effect: adjust'], ['Dec 8', 'PR #633 merged; marker set (round 2)']] },
+
+  { id: 'L-036', state: 'pr', kind: 'effort', project: 'fanin', age: '40 min', when: 'Dec 13, 10:35',
+    title: 'Plan tasks start at high effort',
+    why: 'Reruns per merge on plan tasks: <b>1.8</b> (n=21), 14 days before 1.2 (n=24). 13 of 21 plan runs raised the effort after their first red gate.',
+    scope: 'fanin · plan · opus', stats: 'runs_per_merge',
+    hyp: 'Starting plan tasks at high effort lowers reruns per merge by at least 10% within 20 plan tasks. Guard: tokens per merged PR may rise by at most 5%.',
+    change: { what: 'Model rule, shape plan', from: 'v3', to: 'v4', file: '.fanin/learned/model.yaml', pr: 648,
+      diff: [' shapes:', '   plan:', '     model: opus', '-    effort: medium', '+    effort: high'] },
+    timeline: [['Dec 12', 'Signal sustained; learn task fanin-921 queued'], ['Dec 13, 10:35', 'PR #648 opened; checks running']] },
+
+  { id: 'L-031', state: 'kept', kind: 'lesson', project: 'fanin', age: '12d', when: 'Dec 1, 16:02',
+    title: 'Test names cite the scenario ID',
+    why: 'First review ready: <b>41%</b> (n=27), target ≥ 60%. 9 of 16 not-ready reviews named the rule <code>scenario-id-missing</code>; the lesson reached 2 hits twice after decaying.',
+    scope: 'fanin · pr · all models', stats: 'first_review_ready_ratio',
+    hyp: 'As a durable lesson, the rule stops costing a fix round: first review ready rises by at least 10% within 20 reviewed PRs.',
+    change: { what: 'Durable lesson', from: 'v19', to: 'v20', file: '.fanin/learned/lessons.md', pr: 598,
+      diff: [' # Learned lessons (do not decay while kept)', '+- L-031: A new test names its scenario ID (`TestGate_QL6_...`); the', '+  review marks a test without one as not ready.'] },
+    effect: { label: 'First review ready', unit: '%', better: 'up', target: 60, before: { v: 41, n: 27 }, after: { v: 66, n: 21 }, need: 20, have: 21,
+      b: [44, 38, 40, 45, 36, 42, 39, 43, 41, 40, 44, 38], a: [58, 63, 70, 66, 68, 65, 69],
+      rows: [['First review ready', '41%', 27, '66%', 21, '+61%', 'good'], ['Fix rounds per merge', '1.4', 25, '0.8', 20, '−43%', 'good'], ['Tokens per merged PR', '1.52M', 25, '1.29M', 20, '−15%', 'good'], ['Red CI on PRs', '17%', 58, '18%', 49, 'within noise', '']] },
+    timeline: [['Nov 29', 'Signal sustained; learn task queued'], ['Dec 1, 16:02', 'PR #598 merged; marker set'], ['Dec 9', 'Verdict: kept (+61%, n=21, guards fine)']] },
+
+  { id: 'L-029', state: 'reverted', kind: 'model', project: 'fanin', age: '16d', when: 'Nov 27, 09:15',
+    title: 'Analysis tasks run on sonnet instead of opus',
+    why: 'Tokens per finished analysis: <b>1.9M</b> (n=22), 3.1× the median of the other shapes.',
+    scope: 'fanin · analysis', stats: 'tokens_per_merge',
+    hyp: 'Analysis on sonnet costs at least 25% less per task, with real owner questions and reruns unchanged.',
+    change: { what: 'Model rule, shape analysis', from: 'v2', to: 'v3', file: '.fanin/learned/model.yaml', pr: 571,
+      diff: [' shapes:', '   analysis:', '-    model: opus', '+    model: sonnet'] },
+    effect: { label: 'Tokens per finished analysis', unit: 'M', better: 'down', target: null, before: { v: 1.9, n: 22 }, after: { v: 1.2, n: 12 }, need: 20, have: 12,
+      b: [2.0, 1.8, 1.9, 2.1, 1.8, 1.9, 2.0, 1.9], a: [1.1, 1.3, 1.2, 1.2],
+      rows: [['Tokens per finished analysis', '1.9M', 22, '1.2M', 12, 'too few runs', ''], ['Runs per finished task', '1.1', 22, '1.9', 12, 'too few runs', ''], ['Real owner questions', '2', 22, '9', 12, '+350%', 'worse']],
+      note: 'Stopped early at 12 of 20 tasks: the guard "real owner questions" regressed (2 → 9). Cheaper per task, but it cost you nine questions. Revert PR #589 merged Dec 4; the signal rests until Jan 3.' },
+    timeline: [['Nov 27', 'PR #571 merged; marker set'], ['Dec 4, 07:30', 'Guard regressed at 12 of 20 samples: early stop'], ['Dec 4, 08:12', 'Revert PR #589 merged; marker "revert L-029" set']] },
+
+  { id: 'L-027', state: 'kept', kind: 'instruction', project: 'stella', age: '19d', when: 'Nov 24, 13:30',
+    title: 'Merge origin/main before the first push',
+    why: 'Conflict nudges per merge: <b>0.8</b> (n=24), 14 days before 0.3 (n=21). Red cause <code>conflict</code>: 7 of 19 reds.',
+    scope: 'stella · pr', stats: 'conflict_nudges_per_merge',
+    hyp: 'Conflict nudges per merge fall by at least 10% within 20 merges; cycle time p85 does not rise.',
+    change: { what: 'CLAUDE.md, section Learned', from: 'v4', to: 'v5', file: 'CLAUDE.md', pr: 212,
+      diff: [' ## Learned', '+- Before the first push, merge `origin/main` into your branch and re-run', '+  the checks: three PRs a day touch `app/routes`, so an old base conflicts.'] },
+    effect: { label: 'Conflict nudges per merge', unit: '', better: 'down', target: null, before: { v: 0.8, n: 24 }, after: { v: 0.2, n: 20 }, need: 20, have: 20,
+      b: [0.7, 0.9, 0.8, 0.6, 0.9, 0.8, 0.7, 0.9], a: [0.3, 0.2, 0.1, 0.2, 0.2],
+      rows: [['Conflict nudges per merge', '0.8', 24, '0.2', 20, '−75%', 'good'], ['Cycle time p85', '2 h 10 min', 24, '1 h 38 min', 20, '−25%', 'good']],
+      caveat: 'fanind 0.41 was released during the after window (Nov 30).' },
+    timeline: [['Nov 24', 'PR #212 merged; marker set'], ['Dec 5', 'Verdict: kept (−75%, n=20)']] },
+
+  { id: 'L-026', state: 'reverted', kind: 'prompt', project: 'skipper-cd', age: '23d', when: 'Nov 20, 10:00',
+    title: 'State the plan in the PR body before coding',
+    why: 'Zero-touch merges: <b>31%</b> (n=26), target ≥ 40%.',
+    scope: 'skipper-cd · pr', stats: 'zero_touch_ratio',
+    hyp: 'A stated plan catches scope mistakes early: zero-touch merges rise by at least 10% within 20 merges.',
+    change: { what: 'Worker prompt part', from: 'v11', to: 'v12', file: '.fanin/learned/prompt/worker-task.md', pr: 97,
+      diff: [' Implement it yourself, in the worktree prepared for you.', '+Write your plan as the first section of the PR body before the first commit.'] },
+    effect: { label: 'Zero-touch merges', unit: '%', better: 'up', target: 40, before: { v: 31, n: 26 }, after: { v: 32, n: 21 }, need: 20, have: 21,
+      b: [30, 33, 29, 32, 31, 30, 33, 31], a: [33, 30, 32, 31, 33, 32],
+      rows: [['Zero-touch merges', '31%', 26, '32%', 21, 'within noise', ''], ['Tokens per merged PR', '0.94M', 26, '1.01M', 21, '+7%', 'worse']],
+      note: 'No effect after 21 merges, and 7% more tokens. Revert PR #104 merged Dec 3; the signal rests until Jan 2.' },
+    timeline: [['Nov 20', 'PR #97 merged; marker set'], ['Dec 3', 'Verdict: reverted (within noise, n=21); revert PR #104 merged']] },
+
+  { id: 'L-022', state: 'kept', kind: 'prompt', project: 'fanin', age: '27d', when: 'Nov 16, 11:45',
+    title: 'The planner puts docs/user/configuration.md into the scope of config tasks',
+    why: 'Owner interventions of kind <b>task_scope_add</b>: 5 in 14 days in fanin, all for the same file.',
+    scope: 'fanin · plan', stats: 'owner_interventions',
+    hyp: 'Scope interventions for that file stop: at most 1 within the next 20 planned tasks.',
+    change: { what: 'Plan prompt part', from: 'v7', to: 'v8', file: '.fanin/learned/prompt/plan-scope.md', pr: 540,
+      diff: [' Give each task the smallest `allowed_paths` that holds its change.', '+A task that adds or renames a config key also lists', '+`docs/user/configuration.md` and `docs/dev/spec/config.md`.'] },
+    effect: { label: 'Owner interventions (scope added)', unit: '', better: 'down', target: null, before: { v: 5, n: 23 }, after: { v: 0, n: 22 }, need: 20, have: 22,
+      b: [1, 0, 1, 0, 1, 1, 0, 1], a: [0, 0, 0, 0, 0, 0],
+      rows: [['Owner interventions (scope added)', '5', 23, '0', 22, '−100%', 'good'], ['Real owner questions', '6', 23, '4', 22, '−33%', 'good']] },
+    timeline: [['Nov 16', 'PR #540 merged; marker set'], ['Nov 29', 'Verdict: kept (5 → 0, n=22)']] },
+];
+
+const SKILLS = [
+  { name: 'Worker prompt', project: 'fanin', ver: 'v22', hash: '4c1e9a02', runs: 31, key: 'First review ready 64% (n=14)',
+    hist: [['v22', 'Dec 10', 31, 'L-034', 'measuring'], ['v21', 'Dec 4', 58, 'L-029 revert', 'reverted'], ['v20', 'Dec 1', 23, 'L-031', 'kept'], ['v19', 'Nov 16', 96, 'L-022', 'kept']] },
+  { name: 'pr-review', project: 'stella', ver: 'v10', hash: 'a77b03de', runs: 11, key: 'Tokens per merged PR 2.0M (n=9)',
+    hist: [['v10', 'Dec 8', 11, 'L-033 round 2', 'measuring'], ['v9', 'Nov 25', 24, 'L-033 round 1', 'adjusted'], ['v8', 'Oct 30', 71, 'owner', '']] },
+  { name: 'pr-review', project: 'fanin', ver: 'v14', hash: '09f2c6b1', runs: 212, key: 'First review ready 66% (n=21)',
+    hist: [['v14', 'Nov 2', 212, 'owner', '']] },
+  { name: 'Model rule', project: 'fanin', ver: 'v3', hash: 'e31d5570', runs: 88, key: 'Tokens per merged PR 1.33M (n=11)',
+    hist: [['v4', 'in PR #648', 0, 'L-036', 'in PR'], ['v3', 'Dec 4', 88, 'L-029 revert', 'reverted'], ['v2', 'Nov 27', 19, 'L-029', 'reverted']] },
+  { name: 'Worker prompt', project: 'skipper-cd', ver: 'v13', hash: '5be08d44', runs: 40, key: 'Zero-touch merges 32% (n=21)',
+    hist: [['v13', 'Dec 3', 40, 'L-026 revert', 'reverted'], ['v12', 'Nov 20', 27, 'L-026', 'reverted']] },
+];
+
+const SIGNALS = [
+  ['Red CI cause: coverage', 'fanin · pr', '38% of reds', '≥ 25%', '9 reds', 'Hard limit: asked you', 'L-035'],
+  ['Red CI cause: lint (docs links)', 'fanin · pr', '35% of reds', '≥ 25%', '11 reds', 'Acted', 'L-034'],
+  ['Reruns per merge', 'fanin · plan · opus', '1.8', '1.2 before (+50%)', 'n=21 / 24', 'Acted', 'L-036'],
+  ['Tokens per merged PR', 'stella · pr', '2.0M', 'target ≤ 1.5M', 'n=9', 'Acted', 'L-033'],
+  ['First review ready', 'fanin · pr', '64%', 'target ≥ 60%', 'n=14', 'On target', ''],
+  ['Fix rounds per merge', 'stella · pr', '1.3', 'limit 1.0', 'n=12 of 20', 'Too few runs yet', ''],
+  ['Zero-touch merges', 'skipper-cd · pr', '32%', 'target ≥ 40%', 'n=21', 'Cool-down until Jan 2', 'L-026'],
+  ['Time in gating p85', 'fanin · pr', '34 min', 'budget 30 min (+13%)', 'n=38', 'Seen once; needs a second day', ''],
+  ['Cache-loss tokens per merge', 'fanin · pr', '0.21M', '0.17M before (+24%)', 'n=24 / 26', 'Waits: one change per measure (L-034 guards it)', 'L-034'],
+  ['Owner interventions: task_resume', 'stella', '2', '3 of one kind', '14 days', 'Below threshold', ''],
+];
+
+const ui = { tab: 'changes', project: '', state: '', confirm: '' };
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const device = $('#device');
+const narrow = () => device.clientWidth < 1100;
+const pill = l => { const [w, c, i] = STATES[l.state]; return `<span class="pill ${c}"><span aria-hidden="true">${i}</span>${w}${l.round ? ' · round ' + l.round : ''}</span>`; };
+const proj = p => `<span class="dot" style="--pc: var(${PROJECTS[p]})"></span>${esc(p)}`;
+const fmt = (v, u) => u === '%' ? v + '%' : v + u;
+
+function effectLine(l) {
+  const e = l.effect;
+  if (!e) return l.state === 'owner' ? '<span class="muted">waits for your decision</span>' : '<span class="muted">not merged yet</span>';
+  const up = e.after.v > e.before.v, good = up === (e.better === 'up'), same = l.state === 'reverted';
+  let s = `<span class="num">${esc(e.label)}: ${fmt(e.before.v, e.unit)} → <b class="${same ? '' : good ? 'good' : 'worse'}">${fmt(e.after.v, e.unit)}</b></span> <span class="muted">n=${e.after.n}</span>`;
+  if (l.state === 'measuring') s += `<div class="prog" role="progressbar" aria-label="Samples" aria-valuemin="0" aria-valuemax="${e.sneed || e.need}" aria-valuenow="${e.shave || e.have}"><span style="width:${Math.min(100, (e.shave || e.have) / (e.sneed || e.need) * 100)}%"></span></div><span class="m muted">${e.shave || e.have} of ${e.sneed || e.need} runs</span>`;
+  return s;
+}
+
+function visible() {
+  return LEARNINGS.filter(l => (!ui.project || l.project === ui.project) && (!ui.state || l.state === ui.state))
+    .sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));
+}
+
+function renderList() {
+  const inP = LEARNINGS.filter(l => !ui.project || l.project === ui.project), n = s => inP.filter(l => l.state === s).length;
+  const kpi = (s, label, sub, st) => `<button type="button" class="kpi" style="--st: var(${st})" data-state="${s}" aria-pressed="${ui.state === s}">
+    <span class="l">${label}</span><span class="v num">${n(s)}</span><span class="s">${sub}</span></button>`;
+  const decided = n('kept') + n('reverted');
+  let body;
+  if (ui.tab === 'changes') {
+    const rows = visible();
+    body = rows.length ? `<ul class="list">${rows.map(l => `<li><button type="button" class="row" data-open="${l.id}">
+      <span class="c-state">${pill(l)}</span>
+      <span class="c-what"><span class="t">${esc(l.title)}</span><br><span class="m">${proj(l.project)} · <span class="kind">${KINDS[l.kind]}</span>${l.change ? ' · PR #' + l.change.pr : ''} · ${l.id}</span></span>
+      <span class="e">${effectLine(l)}</span>
+      <span class="age" title="${l.when}">${l.age}</span></button></li>`).join('')}</ul>`
+      : `<p class="card" style="margin-top:var(--sp-3)">No change in this state${ui.project ? ' for ' + esc(ui.project) : ''}. <button type="button" class="linkish" data-state="">Show all</button></p>`;
+  } else if (ui.tab === 'skills') {
+    const sk = SKILLS.filter(s => !ui.project || s.project === ui.project);
+    body = `<div class="grid2">${sk.map(s => `<section class="card"><h3>${esc(s.name)} <span class="kind">${s.ver}</span></h3>
+      <p class="m muted" style="font-size:var(--fs-sec)">${proj(s.project)} · ${s.runs} runs on this version · ${esc(s.key)} · <span title="content hash of the text a run was handed">#${s.hash}</span></p>
+      <div class="tablewrap"><table><thead><tr><th>Version</th><th>Since</th><th>Runs</th><th>Made by</th></tr></thead><tbody>
+      ${s.hist.map(h => { const id = h[3].split(' ')[0]; return `<tr><th>${h[0]}</th><td>${h[1]}</td><td class="num">${h[2]}</td><td>${id.startsWith('L-') ? `<button type="button" class="linkish" data-open="${id}">${esc(h[3])}</button>` : esc(h[3])}${h[4] ? ` <span class="muted">· ${h[4]}</span>` : ''}</td></tr>`; }).join('')}
+      </tbody></table></div></section>`).join('')}</div>
+      <p class="note">Every run records the versions it was handed, so each Stats measure can be read per version.</p>`;
+  } else {
+    const sg = SIGNALS.filter(s => !ui.project || s[1].startsWith(ui.project));
+    body = `<section class="card" style="margin-top:var(--sp-3)"><h3>What fanin looked at today</h3>
+      <p class="note" style="margin:0 0 var(--sp-2)">Evaluated Dec 13, 00:04 UTC over 14 days against the 14 days before. A signal needs 20 samples on both sides, two days in a row.</p>
+      <div class="tablewrap"><table><thead><tr><th>Measure</th><th>Scope</th><th>Now</th><th>Against</th><th>Samples</th><th>Status</th></tr></thead><tbody>
+      ${sg.map(s => `<tr><th>${esc(s[0])}</th><td>${esc(s[1])}</td><td class="num">${esc(s[2])}</td><td class="num">${esc(s[3])}</td><td class="num">${esc(s[4])}</td>
+        <td>${esc(s[5])}${s[6] ? ` · <button type="button" class="linkish" data-open="${s[6]}">${s[6]}</button>` : ''}</td></tr>`).join('')}
+      </tbody></table></div></section>`;
+  }
+  $('#main').innerHTML = `
+    <a class="back" href="#learning">← Now</a>
+    <div class="head"><h2>Learning</h2><p>What fanin changed by itself, why, and whether it helped.</p></div>
+    <div class="tools">
+      <span class="seg" role="group" aria-label="Section">${[['changes', 'Changes'], ['skills', 'Skills'], ['signals', 'Signals']].map(([k, t]) => `<button type="button" data-tab="${k}" aria-pressed="${ui.tab === k}">${t}</button>`).join('')}</span>
+      <span class="seg" role="group" aria-label="Project"><button type="button" data-project="" aria-pressed="${!ui.project}">All projects</button>${Object.keys(PROJECTS).map(p => `<button type="button" data-project="${p}" aria-pressed="${ui.project === p}">${proj(p)}</button>`).join('')}</span>
+    </div>
+    <div class="kpis" role="group" aria-label="Filter by state">
+      ${kpi('measuring', 'Measuring', 'merged, proof running', '--s-running')}${kpi('kept', 'Kept', 'last 30 days', '--s-ready')}
+      ${kpi('reverted', 'Reverted', 'last 30 days', '--s-queued')}${kpi('owner', 'Needs you', 'behind a hard limit', '--s-owner')}
+    </div>
+    <p class="sumline">${decided} decided in 30 days: ${n('kept')} kept, ${n('reverted')} reverted. ${n('pr') + n('queued')} on the way. <a href="#learning">Open the markers in Stats</a></p>
+    ${body}
+    <section class="card" style="margin-top:var(--sp-4)"><h3>In the weekly report</h3>
+      <pre class="report">Learning: 2 merged, 1 kept, 0 reverted, 2 measuring, 1 needs you. Best: first review ready 41% -> 66% (fanin, lesson L-031).</pre></section>`;
+}
+
+function chart(e) {
+  const W = 340, H = 120, L = 30, R = 8, T = 10, B = 18, all = e.b.concat(e.a, e.target == null ? [] : [e.target]);
+  const max = Math.max(...all) * 1.15, min = Math.min(0, ...all), n = e.b.length + e.a.length;
+  const x = i => L + (W - L - R) * (i + .5) / n, y = v => T + (H - T - B) * (1 - (v - min) / (max - min)), mx = L + (W - L - R) * e.b.length / n;
+  const dots = (arr, off, col) => arr.map((v, i) => `<circle cx="${x(i + off).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3" fill="var(${col})"/>`).join('');
+  const mean = (arr, off, col) => { const m = arr.reduce((a, b) => a + b, 0) / arr.length; return `<line x1="${x(off) - 6}" x2="${x(off + arr.length - 1) + 6}" y1="${y(m)}" y2="${y(m)}" stroke="var(${col})" stroke-width="2"/>`; };
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(e.label)} per day: ${fmt(e.before.v, e.unit)} before the change, ${fmt(e.after.v, e.unit)} after">
+    <line x1="${L}" x2="${W - R}" y1="${y(min)}" y2="${y(min)}" stroke="var(--line)"/>
+    <text x="${L - 4}" y="${y(min) + 3}" text-anchor="end">${min}</text><text x="${L - 4}" y="${y(max / 1.15) + 3}" text-anchor="end">${+(max / 1.15).toFixed(1)}</text>
+    ${e.target == null ? '' : `<line x1="${L}" x2="${W - R}" y1="${y(e.target)}" y2="${y(e.target)}" stroke="var(--muted)" stroke-dasharray="2 4"/><text x="${W - R}" y="${y(e.target) + 11}" text-anchor="end">target ${fmt(e.target, e.unit)}</text>`}
+    <line x1="${mx}" x2="${mx}" y1="${T - 4}" y2="${H - B}" stroke="var(--accent)" stroke-dasharray="4 3"/>
+    <text x="${mx - 4}" y="${H - 5}" text-anchor="end">before</text><text x="${mx + 4}" y="${H - 5}">after the merge</text>
+    ${mean(e.b, 0, '--muted')}${mean(e.a, e.b.length, '--accent')}${dots(e.b, 0, '--muted')}${dots(e.a, e.b.length, '--accent')}</svg>
+    <div class="legend"><span><i style="background:var(--muted)"></i>day before</span><span><i style="background:var(--accent)"></i>day after</span><span>line: mean of the window · dashed: learn marker</span></div>`;
+}
+
+function detailHTML(l, asPage) {
+  const e = l.effect, c = l.change;
+  const acts = l.state === 'owner'
+    ? `<div class="opts">${l.options.map((o, i) => `<button type="button" class="${o[2] ? 'rec' : ''}" data-act="Answer recorded: ${esc(o[0])}">${i + 1}. ${esc(o[0])}${o[2] ? ' (recommended)' : ''}<small>${esc(o[1])}</small></button>`).join('')}</div>`
+    : `<div class="acts">${l.state === 'measuring' || l.state === 'kept' ? `<button type="button" data-confirm="revert">Revert now</button>` : ''}<button type="button" data-confirm="pause">Pause learning in ${esc(l.project)}</button></div>
+       ${ui.confirm ? `<div class="confirm" role="alertdialog" aria-label="Confirm">${ui.confirm === 'revert' ? `fanin opens a revert PR for #${c.pr}; it merges on green and ${l.id} ends as reverted.` : `fanin queues no new learn task in ${esc(l.project)} until you resume. Running measurements finish.`}
+         <div class="acts"><button type="button" data-act="${ui.confirm === 'revert' ? 'Revert of ' + l.id + ' queued' : 'Learning paused in ' + esc(l.project)}">Confirm</button><button type="button" data-confirm="">Cancel</button></div></div>` : ''}`;
+  return `<div class="dhead">${asPage ? '' : ''}<h2 id="dtitle" tabindex="-1">${esc(l.title)}</h2>${asPage ? '' : '<button type="button" data-close aria-label="Close">✕</button>'}</div>
+    <div class="dmeta">${pill(l)}<span class="kind">${KINDS[l.kind]}</span><span>${proj(l.project)}</span><span class="muted">${l.id}</span>${c ? `<a href="#learning/${l.id}">PR #${c.pr}</a>` : ''}</div>
+    <section class="sec"><h3>Why</h3><p>${l.why}</p><p class="note">Scope: ${esc(l.scope)} · <a href="#learning/${l.id}" title="#stats/${l.stats}?range=30d&amp;project=${l.project}">Open in Stats</a></p></section>
+    <section class="sec"><h3>Hypothesis</h3><p>${esc(l.hyp)}</p></section>
+    ${c ? `<section class="sec"><h3>What changed</h3><p>${esc(c.what)} <span class="kind">${c.from} → ${c.to}</span> · <a href="#learning/${l.id}">PR #${c.pr}</a></p>
+      <div class="diff" role="group" aria-label="Diff of ${esc(c.file)}"><div class="fh">${esc(c.file)}</div>${c.diff.map(d => `<div class="${d[0] === '+' ? 'add' : d[0] === '-' ? 'del' : ''}">${esc(d[0] === '-' ? '−' + d.slice(1) : d)}</div>`).join('')}</div></section>` : ''}
+    ${e ? `<section class="sec"><h3>${l.state === 'measuring' ? 'Effect so far' : 'Measured effect'}</h3>${chart(e)}
+      <div class="tablewrap"><table style="margin-top:var(--sp-2)"><thead><tr><th>Measure</th><th>Before</th><th>After</th><th>Change</th></tr></thead><tbody>
+      ${e.rows.map(r => `<tr><th>${esc(r[0])}</th><td class="num">${r[1]} <span class="muted">n=${r[2]}</span></td><td class="num">${r[3]} <span class="muted">n=${r[4]}</span></td><td class="num ${r[6]}">${r[5]}</td></tr>`).join('')}
+      </tbody></table></div>
+      ${e.due ? `<p class="note">${esc(e.due)}</p>` : ''}${e.note ? `<p class="note">${esc(e.note)}</p>` : ''}${e.caveat ? `<p class="caveat">Caveat: ${esc(e.caveat)}</p>` : ''}
+      <p class="note"><a href="#learning/${l.id}">Compare in Stats with this marker</a></p></section>` : ''}
+    <section class="sec"><h3>History</h3><ol class="tl">${l.timeline.map(t => `<li><time>${t[0]}</time><span>${esc(t[1])}</span></li>`).join('')}</ol></section>
+    <section class="sec"><h3>${l.state === 'owner' ? 'Your decision' : 'Owner actions'}</h3>${acts}</section>`;
+}
+
+let opener = null;
+function render() {
+  const id = (location.hash.match(/^#learning\/(L-\d+)/) || [])[1], l = LEARNINGS.find(x => x.id === id);
+  const ov = $('#overlay');
+  ov.innerHTML = '';
+  if (l && narrow()) {
+    $('#main').innerHTML = `<a class="back" href="#learning">← Learning</a><article class="detail page">${detailHTML(l, true)}</article>`;
+  } else {
+    renderList();
+    if (l) ov.innerHTML = `<div class="scrim" data-close></div><aside class="detail drawer" role="dialog" aria-modal="true" aria-labelledby="dtitle">${detailHTML(l, false)}</aside>`;
+  }
+  return l;
+}
+function route(focus) {
+  ui.confirm = '';
+  const l = render();
+  if (l && focus) $('#dtitle').focus(); else if (!l && opener) { const b = $(`[data-open="${opener}"]`); if (b) b.focus(); opener = null; }
+  if (l && narrow()) window.scrollTo(0, device.offsetTop);
+}
+function notice(text) { const n = $('#notice'); n.textContent = text + ' (mockup: nothing was sent)'; n.hidden = false; setTimeout(() => { n.hidden = true; }, 4000); }
+
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('button, [data-close]'); if (!t) return;
+  const d = t.dataset;
+  if ('open' in d) { opener = d.open; location.hash = '#learning/' + d.open; }
+  else if ('close' in d) location.hash = '#learning';
+  else if ('tab' in d) { ui.tab = d.tab; ui.state = ''; render(); }
+  else if ('project' in d) { ui.project = d.project; render(); }
+  else if ('state' in d) { ui.state = ui.state === d.state ? '' : d.state; ui.tab = 'changes'; render(); }
+  else if ('confirm' in d) { ui.confirm = d.confirm; render(); }
+  else if ('act' in d) { notice(d.act); location.hash = '#learning'; }
+  else if ('device' in d) { device.classList.toggle('phone', d.device === 'phone'); document.querySelectorAll('[data-device]').forEach(b => b.setAttribute('aria-pressed', b === t)); render(); }
+  else if ('themeSet' in d) setTheme(d.themeSet);
+});
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && location.hash.startsWith('#learning/')) location.hash = '#learning'; });
+window.addEventListener('hashchange', () => route(true));
+let wasNarrow = narrow();
+window.addEventListener('resize', () => { if (narrow() !== wasNarrow) { wasNarrow = narrow(); render(); } });
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  document.querySelectorAll('[data-theme-set]').forEach(b => b.setAttribute('aria-pressed', b.dataset.themeSet === t));
+}
+setTheme(matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+if (!location.hash.startsWith('#learning')) history.replaceState(null, '', '#learning');
+route(false);
+</script>
+</body>
+</html>

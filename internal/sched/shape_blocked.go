@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/digest"
@@ -28,6 +27,10 @@ const (
 	RestartResumeDetail = "resumed: env_broken during a daemon restart: "
 	// RestartResumes is how many env_broken blocks of one task a daemon restart explains; the next pauses it (BR-7).
 	RestartResumes = 1
+	// RepeatedEnvDetail leads the paused detail of a task whose run reported the same env_broken cause as an earlier run:
+	// resuming it again would meet the same environment (BR-14).
+	RepeatedEnvDetail = "env_broken again on the same cause, a plain resume repeats it; fix the worker environment " +
+		"first (remove a broken dependency link, run the project's install command), then resume: "
 	// restartScanPage is how many events one read of the restart scan takes.
 	restartScanPage = 1000
 	// PredecessorMarker in a blocked text says the task found its predecessor missing from main (BR-8).
@@ -36,6 +39,8 @@ const (
 	ParkedDetail = "parked after "
 	// verifyRedDetail names the cause of a task paused on a suspect test.
 	verifyRedDetail = "verify red outside the diff: "
+	// faninFileDetail names the cause of a task paused on a red path git does not track.
+	faninFileDetail = "red path is untracked, fanin's own file, not a project test: "
 	// FixMergedDetail is the task_resumed detail of a task paused on a suspect test whose fix task merged.
 	FixMergedDetail = "resumed: fix task %s merged, %s was red outside the diff"
 )
@@ -49,8 +54,17 @@ func (s *Scheduler) blocked(ctx context.Context, p config.Project, task model.Ta
 		if resumed, err := s.restartResume(ctx, p, task, run, res); resumed || err != nil {
 			return err
 		}
-		return s.toOwner(ctx, p, run, model.TaskPaused,
-			PausedDetail+run.Worker.Agent+": "+string(res.Reason)+": "+res.Text)
+		again, err := s.envBrokenBefore(ctx, task.ID, res.Text)
+		if err != nil {
+			return err
+		}
+		lead := string(res.Reason) + ": "
+		if again {
+			lead = RepeatedEnvDetail
+		}
+		_, err = s.toOwnerWith(ctx, p, run, model.TaskPaused, model.Attrs{model.AttrCause: normalizeCause(res.Text)},
+			fixedDetail(PausedDetail+run.Worker.Agent+": "+lead+res.Text))
+		return err
 	case model.ReasonVerifyRedOutsideDiff:
 		return s.verifyRed(ctx, p, task, run, res)
 	default:
@@ -74,75 +88,6 @@ func (s *Scheduler) blocked(ctx context.Context, p config.Project, task model.Ta
 	}
 }
 
-// restartResume queues the task again, once, when its env_broken block fell in a daemon restart: fanind recorded a
-// drain since the run started (BR-7). It reports whether it did.
-func (s *Scheduler) restartResume(ctx context.Context, p config.Project, task model.Task, run model.Run,
-	res model.Result) (bool, error) {
-	evs, err := s.d.Store.Events(ctx, task.ID)
-	if err != nil {
-		return false, fmt.Errorf("sched: read the events of %s: %w", task.ID, err)
-	}
-	n := 0
-	for _, ev := range evs {
-		if ev.Type == model.EventTaskResumed && strings.HasPrefix(ev.Detail, RestartResumeDetail) {
-			n++
-		}
-	}
-	if n >= RestartResumes {
-		return false, nil
-	}
-	restarted, err := s.restartedSince(ctx, run.StartedAt)
-	if err != nil || !restarted {
-		return false, err
-	}
-	detail := RestartResumeDetail + run.Worker.Agent + ": " + res.Text
-	timers, err := s.taskTimers(ctx, task.ID)
-	if err != nil {
-		return false, err
-	}
-	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if err := tx.SetTaskState(ctx, task.ID, model.TaskQueued, detail); err != nil {
-			return err
-		}
-		if err := endRun(ctx, tx, run.ID, detail); err != nil {
-			return err
-		}
-		if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskResumed, Project: p.Name, TaskID: task.ID,
-			RunID: run.ID, Detail: detail}); err != nil {
-			return err
-		}
-		return disarm(ctx, tx, timers)
-	})
-	if err != nil {
-		return false, fmt.Errorf("sched: queue %s again after a daemon restart: %w", task.ID, err)
-	}
-	s.logFor(p.Name, task.ID, run.ID).WarnContext(ctx, "sched: "+detail, "agent", run.Worker.Agent)
-	if run.Worker.Pane != "" {
-		s.closePane(ctx, p, run)
-	}
-	return true, nil
-}
-
-// restartedSince reports whether a drain_started event was recorded at or after since.
-func (s *Scheduler) restartedSince(ctx context.Context, since time.Time) (bool, error) {
-	var after int64
-	for {
-		evs, err := s.d.Store.EventsAfter(ctx, after, restartScanPage)
-		if err != nil {
-			return false, fmt.Errorf("sched: read the daemon events: %w", err)
-		}
-		for _, ev := range evs {
-			if ev.Type == model.EventDrainStarted && !ev.At.Before(since) {
-				return true, nil
-			}
-		}
-		if len(evs) < restartScanPage {
-			return false, nil
-		}
-		after = evs[len(evs)-1].Seq
-	}
-}
-
 // verifyRed records the suspect test and nudges a PR worker on, else pauses the task (SCENARIOS BR-2, BR-5).
 func (s *Scheduler) verifyRed(ctx context.Context, p config.Project, task model.Task, run model.Run,
 	res model.Result) error {
@@ -152,6 +97,13 @@ func (s *Scheduler) verifyRed(ctx context.Context, p config.Project, task model.
 		return err
 	}
 	nudge := task.Shape == model.ShapePR && n < VerifyRedNudges
+	own, err := s.untracked(ctx, p, task, run, key)
+	if err != nil {
+		return err
+	}
+	if own {
+		return s.faninFileRed(ctx, p, run, key, res.Text, nudge)
+	}
 	var fix model.TaskID
 	now := s.d.Clock.Now()
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
@@ -182,6 +134,48 @@ func (s *Scheduler) verifyRed(ctx context.Context, p config.Project, task model.
 	}
 	run.State = model.RunWorking
 	return s.nudgeWith(ctx, p, run, prompt.NudgeVerifyRed, prompt.Vars{Hint: key}, nil, nil)
+}
+
+// untracked reports whether git does not track path in the run's worktree: a file fanin or the machine put there, never
+// a project test. Without a worktree or a TrackedFiles branch work the path counts as the project's (SCENARIOS VF-57).
+func (s *Scheduler) untracked(ctx context.Context, p config.Project, task model.Task, run model.Run,
+	path string) (bool, error) {
+	tf, ok := s.d.Branches.(TrackedFiles)
+	if !ok {
+		return false, nil
+	}
+	tree, has, err := s.treeFor(ctx, p, task, run.Hint)
+	if err != nil || !has {
+		return false, err
+	}
+	tracked, err := tf.Tracked(ctx, tree.Path, path)
+	if err != nil {
+		return false, fmt.Errorf("sched: is %s tracked in %s: %w", path, tree.Path, err)
+	}
+	return !tracked, nil
+}
+
+// faninFileRed handles a verify_red_outside_diff naming a path git does not track: no suspect test and no project
+// fix task, the path is named as fanin's own file; the worker is nudged once, then the owner is told.
+func (s *Scheduler) faninFileRed(ctx context.Context, p config.Project, run model.Run, path, text string,
+	nudge bool) error {
+	s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: red path is untracked, fanin's own file; no project task",
+		"path", path)
+	if !nudge {
+		detail := PausedDetail + run.Worker.Agent + ": " + faninFileDetail + path + ": " + text
+		return s.toOwner(ctx, p, run, model.TaskPaused, detail)
+	}
+	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.SetRunState(ctx, run.ID, model.RunWorking, string(prompt.NudgeVerifyRed)); err != nil {
+			return err
+		}
+		return armTimers(ctx, tx, p, run.TaskID, s.d.Clock.Now(), TimerStall, TimerTimeout)
+	})
+	if err != nil {
+		return fmt.Errorf("sched: nudge %s past untracked %s: %w", run.TaskID, path, err)
+	}
+	run.State = model.RunWorking
+	return s.nudgeWith(ctx, p, run, prompt.NudgeVerifyRed, prompt.Vars{Hint: path}, nil, nil)
 }
 
 // queueSuspectFix creates key's fix task, with digestText of the failed log when one is at hand, on the SuspectRepeats-th naming without a live one; it returns its ID or empty. An open task naming the test, or a lane task that fixes the same test or file is returned instead of a second task (SCENARIOS CH-39); causeKey is the digest cause key or "".

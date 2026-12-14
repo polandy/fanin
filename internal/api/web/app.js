@@ -6,13 +6,17 @@ import { renderNeeds, reviewDispose, reviewView } from './pipeline-review.js';
 import { nowView, renderSplit } from './now.js';
 import { MS_PER_SECOND, drafts, pruneDrafts, setDraft } from './confirm.js';
 import { renderShell } from './shell.js';
+import { taskPRChip } from './prchip.js';
 import { actionAcceptAll, actionConfirmDecision, actionOverturn } from './actions.js';
 import { renderTask, tpEntry, tpScroll, tpSettle } from './taskpage.js';
+import { liveStream } from './livestream.js';
 import { NO_PROJECTS, timeEl } from './times.js';
 import { themeInit } from './theme.js';
 import { renderHosts } from './hosts.js';
 import { renderStats } from './stats.js';
 import { renderNewTask } from './newtask.js';
+import { renderVerify } from './verify.js';
+import { renderQueue } from './queueview.js';
 import { createPainter, createSplash, realClock } from './splash.js';
 
 export const API = '/api/v1';
@@ -25,23 +29,27 @@ const PENDING_MAX_AGE_MS = 10 * 60 * 1000;
 // SIGNIN_LOOP_MS stops a sign-in that comes back still refused from redirecting again at once.
 const SIGNIN_LOOP_MS = 30 * 1000;
 const REFRESH_DELAY_MS = 200;
-const VIEWS = ['now', 'projects', 'pipeline', 'decisions', 'stats', 'hosts', 'needs', 'new'];
+const VIEWS = ['now', 'projects', 'pipeline', 'queue', 'decisions', 'stats', 'hosts', 'needs', 'new'];
 // REDIRECTS are the retired views and where their bookmarks land.
 const REDIRECTS = ['inbox', 'board'];
 // ROUTE_ECHO_MAX cuts an unknown route to the length the hint repeats.
 const ROUTE_ECHO_MAX = 40;
 // TASK_ROUTES are the hash prefixes of a task page; notifications use the second (internal/notify taskPath).
 const TASK_ROUTES = ['task/', '/task/'];
+// VERIFY_ROUTE is the hash prefix of the verify views: verify/<project> and verify/<project>/<feature>.
+const VERIFY_ROUTE = 'verify/';
 // RETRY_MS is the backoff of a failed snapshot read and of a closed event stream; the last step repeats.
 export const RETRY_MS = [1000, 2000, 5000, 10000];
 // STALE_MS is how long the view may go without data, with the stream down or the read failing, before actions wait.
 const STALE_MS = 60 * 1000;
 const FRESH_TICK_MS = 1000;
+// DRAIN_NOTICE is api.DrainNotice, the line fanin drain prints too.
+const DRAIN_NOTICE = 'Draining: no new runs. Gates and merges continue.';
 const DONE_MS = 4000;
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
 // VIEW_TITLE names each view in the document title; a task page uses the task's title.
-const VIEW_TITLE = { now: 'Now', projects: 'Projects', pipeline: 'Pipeline', decisions: 'Decisions', stats: 'Stats', hosts: 'Hosts', needs: 'Needs you', new: 'New task' };
+const VIEW_TITLE = { now: 'Now', projects: 'Projects', pipeline: 'Pipeline', queue: 'Queue', decisions: 'Decisions', stats: 'Stats', hosts: 'Hosts', needs: 'Needs you', new: 'New task', verify: 'Verify' };
 const APP_TITLE = 'fanin';
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 // DONE_TEXT is the brief confirmation of a command, by the last segment of its path.
@@ -305,6 +313,7 @@ export async function refresh() {
   loadNote = '';
   lastDataAt = Date.now();
   if (!stream || streamBlind) openStream();
+  if (live) live.listen(snap.stream);
   const open = new Set(snap.questions.map((q) => q.id));
   for (const [id, err] of answerErrors) {
     if (open.has(id)) continue;
@@ -366,7 +375,7 @@ function setFrozen(reason) {
   }
 }
 
-// paintFresh shows the header mark, the load note, the stale band and the first-load state; it runs every second.
+// paintFresh shows the header mark, the load note, the stale band, the drain notice and the first-load state; it runs every second.
 function paintFresh() {
   const now = Date.now();
   const live = document.getElementById('live');
@@ -381,6 +390,10 @@ function paintFresh() {
   band.textContent = stale ? 'State of ' + since + ', reconnecting' : '';
   band.hidden = !stale;
   setFrozen(stale ? 'State of ' + since + ': reconnecting. Actions wait for fresh data.' : '');
+  const draining = Boolean(snap && snap.drain && snap.drain.draining);
+  const drain = document.getElementById('drainnote');
+  drain.textContent = draining ? DRAIN_NOTICE : '';
+  drain.hidden = !draining;
   if (!snap && loadFailures > 0) paintEmpty();
 }
 
@@ -390,6 +403,8 @@ function scheduleRefresh() {
 }
 
 let stream = null;
+// live wires the open stream to the snapshot's event lists and heartbeat (livestream.js).
+let live = null;
 // streamState is the header word: offline before the first open, then live or reconnecting.
 let streamState = 'offline';
 let streamFailures = 0;
@@ -401,6 +416,7 @@ let streamBlind = false;
 function openStream() {
   clearTimeout(streamTimer);
   if (stream) stream.close();
+  if (live) live.stop();
   streamBlind = snap === null;
   const es = new EventSource(API + '/events?after=' + (snap ? snap.last_seq : 0));
   stream = es;
@@ -422,8 +438,22 @@ function openStream() {
     }
   };
   es.onmessage = scheduleRefresh;
-  // The server names each SSE event after its type; listen to every one, quiet ones change no snapshot.
-  for (const type of EVENT_TYPES) es.addEventListener(type, QUIET_EVENTS.includes(type) ? () => {} : scheduleRefresh);
+  // The snapshot names the event types that change it; app.js keeps no list of its own (UI-R28).
+  live = liveStream(es, { after: afterMs, onRefresh: scheduleRefresh, onStale: streamStale });
+  if (snap) live.listen(snap.stream);
+}
+
+// afterMs runs fn after ms and returns its cancel.
+function afterMs(ms, fn) {
+  const t = setTimeout(fn, ms);
+  return () => clearTimeout(t);
+}
+
+// streamStale shows a stream whose heartbeats stopped as reconnecting and opens it again.
+function streamStale() {
+  streamState = 'reconnecting';
+  paintFresh();
+  openStream();
 }
 
 // resync reads the snapshot and reopens the stream when the tab comes back or the network does.
@@ -432,29 +462,12 @@ export function resync() {
   openStream();
 }
 
-// QUIET_EVENTS change nothing the snapshot shows, so they trigger no refresh.
-export const QUIET_EVENTS = ['progress', 'token_usage'];
-
 // streamStatus sets the header word from a stream other than the main one (the task page's).
 export function streamStatus(state) {
   streamState = state;
   if (state === 'live') lastDataAt = Date.now();
   paintFresh();
 }
-
-// EVENT_TYPES lists every event type the server names on the wire.
-export const EVENT_TYPES = [
-  'task_created', 'task_state', 'run_started', 'run_state', 'progress', 'token_usage', 'result_reported',
-  'gate_verdict', 'gate_started', 'question_asked', 'question_answered', 'permission_approved', 'permission_asked', 'hold_set', 'hold_lifted', 'hook_started',
-  'hook_finished', 'hook_failed', 'worker_nudged', 'pr_opened', 'merged', 'merge_held', 'owner_go',
-  'project_paused', 'project_resumed', 'pause_consumed', 'notified', 'notify_failed', 'task_cancelled',
-  'task_resumed', 'auto_resumed', 'task_released', 'task_superseded', 'task_prioritized', 'task_edited', 'task_moved', 'worker_decided', 'decision_reviewed', 'task_expedited', 'fix_duplicate', 'hold_passed', 'scope_widened', 'clash_detected', 'gate_retried', 'task_marked_done', 'review_posted', 'review_result', 'review_finding', 'review_failed', 'arbiter_ruled', 'capacity_changed',
-  'review_timed_out', 'reconciled', 'reconcile_loop', 'suspect_test', 'suspect_wait', 'worker_stopped', 'late_result',
-  'event_quarantined', 'resource_kept',
-  'pick_fallback', 'auto_answered', 'auto_refused', 'config_reloaded', 'drain_started', 'drain_ended', 'activity_cut', 'milestone_state', 'breaker_opened', 'merge_retried', 'forge_rate_limited',
-  'plan_requeued', 'deploy_waiting', 'deploy_started', 'deploy_failed', 'deployed', 'slot_wait_started', 'queue_waiting',
-  'owner_intervened', 'nothing_off_topic', 'event_rate_exceeded', 'forge_outage', 'event_suppressed', 'work_saved',
-];
 
 // defaultView is Now on a phone, the pipeline elsewhere.
 export function defaultView() {
@@ -476,12 +489,16 @@ const viewPart = (h) => {
 };
 
 // isKnownRoute is true for a view, a retired view or a task page.
-const isKnownRoute = (h) => VIEWS.includes(viewPart(h)) || REDIRECTS.includes(h) || TASK_ROUTES.some((p) => h.startsWith(p));
+const isKnownRoute = (h) => VIEWS.includes(viewPart(h)) || REDIRECTS.includes(h) || TASK_ROUTES.some((p) => h.startsWith(p)) || h.startsWith(VERIFY_ROUTE);
 
 export function route() {
   const h = location.hash.replace(/^#/, '');
   for (const prefix of TASK_ROUTES) {
     if (h.startsWith(prefix)) return { view: 'task', id: decodeURIComponent(h.slice(prefix.length)) };
+  }
+  if (h.startsWith(VERIFY_ROUTE)) {
+    const [project, feature] = h.slice(VERIFY_ROUTE.length).split('/').map(decodeURIComponent);
+    return { view: 'verify', project, feature };
   }
   return { view: viewFor(h) };
 }
@@ -515,8 +532,19 @@ export function taskLink(id, title) {
   return el('a', { href: '#task/' + encodeURIComponent(id) }, title || id);
 }
 
+// renderHeld defers every repaint while a drag holds the page (holdRender); renderDeferred says one was asked for.
+let renderHeld = false;
+let renderDeferred = false;
+
+// holdRender(true) defers repaints so a drag keeps its rows; holdRender(false) paints once if one was deferred.
+export function holdRender(on) {
+  renderHeld = on;
+  if (!on && renderDeferred) { renderDeferred = false; render(); }
+}
+
 export function render() {
   if (!snap) return;
+  if (renderHeld) { renderDeferred = true; return; }
   const h = location.hash.replace(/^#/, '');
   if (h && !isKnownRoute(h)) {
     notice('There is no page "' + h.slice(0, ROUTE_ECHO_MAX) + '". This is the start view.');
@@ -527,7 +555,7 @@ export function render() {
   const r = route();
   if (r.view !== 'needs') reviewDispose();
   const split = pipeSplit() && ['now', 'task'].includes(r.view);
-  const tab = (r.view === 'needs' && pipePhone()) || split ? 'now' : r.view;
+  const tab = r.view === 'verify' ? 'pipeline' : (r.view === 'needs' && pipePhone()) || split ? 'now' : r.view;
   for (const a of document.querySelectorAll('nav a')) {
     a.classList.toggle('active', a.dataset.view === tab);
     if (a.dataset.view === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -538,7 +566,7 @@ export function render() {
   main.classList.toggle('split-main', split);
   renderDecisionCount();
   for (const id of ['tab-hosts', 'nav-hosts']) document.getElementById(id).hidden = snap.hosts.length === 0;
-  const views = { now: nowView, projects: renderProjects, pipeline: renderProjects, decisions: renderDecisions, stats: renderStats, hosts: renderHosts, needs: reviewView, new: renderNewTask, task: split ? renderSplit : renderTask };
+  const views = { now: nowView, projects: renderProjects, pipeline: renderProjects, queue: renderQueue, decisions: renderDecisions, stats: renderStats, hosts: renderHosts, needs: reviewView, new: renderNewTask, task: split ? renderSplit : renderTask, verify: renderVerify };
   renderShell(r.view === 'task' ? 'task/' + r.id : location.hash, () => {
     main.replaceChildren(...views[r.view](r));
     tpScroll(r);
@@ -576,7 +604,7 @@ function decisionCard(d) {
   const info = (snap.project_info || []).find((p) => p.name === d.project) || {};
   return el('article', { class: 'card dcard', 'data-id': d.id },
     el('div', { class: 'dmeta' },
-      el('span', { class: 'dproj', style: '--pc:var(--pal-' + (info.color || 'blue') + ')' }, d.project), taskLink(d.task_id),
+      el('span', { class: 'dproj', style: '--pc:var(--pal-' + (info.color || 'blue') + ')' }, d.project), taskLink(d.task_id), taskPRChip(d.task_id),
       statePill(d.state, DECISION_STATE_COLOR[d.state] || 'queued'), d.important ? statePill('important', 'failed') : null,
       timeEl(d.decided_at)),
     el('p', { class: 'dq' }, d.question),

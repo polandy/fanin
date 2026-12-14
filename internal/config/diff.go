@@ -42,6 +42,7 @@ var topLevel = []struct {
 	{"drain_timeout", ClassRestart, func(c Config) any { return c.DrainTimeout }},
 	{"event_rate", ClassRestart, func(c Config) any { return c.EventRate }},
 	{"store_budget", ClassRestart, func(c Config) any { return c.StoreBudget }},
+	{"api", ClassRestart, func(c Config) any { return c.API }},
 	{"self_deploy", ClassRestart, func(c Config) any { return c.SelfDeploy }},
 	{"models", ClassLive, func(c Config) any { return c.Models }},
 	{"prices", ClassLive, func(c Config) any { return c.Prices }},
@@ -61,20 +62,20 @@ var topLevel = []struct {
 var projectClasses = map[string]Class{
 	"path": ClassRestart, "host": ClassRestart, "forge": ClassRestart, "base": ClassRestart, "loop": ClassRestart,
 
-	"max_parallel": ClassLive, "max_active_prs": ClassLive, "max_parked_prs": ClassLive, "fix_lane_slots": ClassLive, "budgets": ClassLive,
-	"merge": ClassLive, "hook": ClassLive, "loop_stall_after": ClassLive, "auto_answer": ClassLive, "scope_auto_widen": ClassLive, "auto_answer_grace": ClassLive,
-	"gate": ClassLive, "clash_series": ClassLive, "pr_title_pattern": ClassLive, "commit_trailers": ClassLive, "quality": ClassLive, "permissions": ClassLive, "color": ClassLive,
-	"milestones": ClassLive,
+	"max_parallel": ClassLive, "max_active_prs": ClassLive, "max_parked_prs": ClassLive, "fix_lane_slots": ClassLive, "return_slots": ClassLive, "fix_lint_lines": ClassLive, "shared_red_min_prs": ClassLive, "budgets": ClassLive,
+	"merge": ClassLive, "intake": ClassLive, "hook": ClassLive, "loop_stall_after": ClassLive, "auto_answer": ClassLive, "scope_auto_widen": ClassLive, "lessons": ClassLive, "learn": ClassLive, "auto_answer_grace": ClassLive,
+	"gate": ClassLive, "clash_series": ClassLive, "clash_gapless": ClassLive, "reserve_numbers": ClassLive, "pr_title_pattern": ClassLive, "commit_trailers": ClassLive, "quality": ClassLive, "permissions": ClassLive, "color": ClassLive,
+	"milestones": ClassLive, "quota_fallback": ClassLive,
 
 	"fallback": ClassNextRun, "worker_kind": ClassNextRun, "worker_runtime": ClassNextRun, "model": ClassNextRun,
 	"review_skill": ClassNextRun, "review_model": ClassNextRun, "review_kind": ClassNextRun, "arbiter": ClassNextRun, "arbiter_model": ClassNextRun,
 	"review_timeout": ClassNextRun, "stall_after": ClassNextRun, "worker_timeout": ClassNextRun,
 	"worker_max_wall": ClassNextRun, "unknown_status_limit": ClassNextRun, "oc_merge": ClassNextRun,
 	"post_merge_hook": ClassNextRun, "post_merge_fail": ClassNextRun, "stop_requires_base": ClassNextRun, "post_merge_hook_timeout": ClassNextRun,
-	"pre_go_check": ClassNextRun, "verify": ClassNextRun, "verify_timeout": ClassNextRun,
+	"pre_go_check": ClassNextRun, "pre_go_check_host": ClassNextRun, "pre_go_check_timeout": ClassNextRun, "verify": ClassNextRun, "verify_timeout": ClassNextRun,
 	"push_verify_timeout": ClassNextRun, "verify_run": ClassNextRun, "explore": ClassNextRun, "formal_verify": ClassNextRun, "todo_file": ClassNextRun,
 	"worktree_dir": ClassNextRun, "roles": ClassNextRun, "model_rules": ClassNextRun, "instructions": ClassNextRun,
-	"instructions_file": ClassNextRun, "review_checks": ClassNextRun, "review_skip_paths": ClassNextRun,
+	"instructions_file": ClassNextRun, "review_checks": ClassNextRun, "review_skip_paths": ClassNextRun, "review_screenshot_hosts": ClassNextRun,
 }
 
 // Diff lists every key whose value differs between old and next, top-level keys first in file order, then the
@@ -136,6 +137,7 @@ func KeepRestartOnly(next, old Config) Config {
 	out.QueueTokenEnv = old.QueueTokenEnv
 	out.Notify, out.Redaction, out.Forges, out.Picker, out.Triggers = old.Notify, old.Redaction, old.Forges, old.Picker, old.Triggers
 	out.TrustedProxy, out.OIDC, out.DrainTimeout, out.SelfDeploy = old.TrustedProxy, old.OIDC, old.DrainTimeout, old.SelfDeploy
+	out.API = old.API
 	out.Projects = make([]Project, len(next.Projects))
 	typ := reflect.TypeFor[Project]()
 	for i, p := range next.Projects {

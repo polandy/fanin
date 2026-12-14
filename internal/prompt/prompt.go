@@ -61,6 +61,8 @@ const (
 	NudgeScopeWidened Name = "nudge-scope-widened"
 	// NudgeHygiene names the broken pr_title_pattern or commit_trailers rule in its hint (SCENARIOS PH-10).
 	NudgeHygiene Name = "nudge-hygiene"
+	// NudgeQuotaResumed tells a worker the model's usage limit has lifted, so it carries on (SCENARIOS GH-67).
+	NudgeQuotaResumed Name = "nudge-quota-resumed"
 )
 
 // Names lists every shipped worker template.
@@ -68,7 +70,7 @@ var Names = []Name{Worker, WorkerOC, WorkerGitea, WorkerAnalyze, WorkerGiteaAnal
 
 // Nudges lists every shipped nudge.
 var Nudges = []Name{NudgeContinue, NudgeSecure, NudgeSecurePR, NudgeSecured, NudgeStall, NudgeRegate, NudgeCIFixed,
-	NudgeFix, NudgeReview, NudgeVerify, NudgeConflict, NudgePushed, NudgeLate, NudgeVerifyRed, NudgeClash, NudgeScopeWidened, NudgeHygiene}
+	NudgeFix, NudgeReview, NudgeVerify, NudgeConflict, NudgePushed, NudgeLate, NudgeVerifyRed, NudgeClash, NudgeScopeWidened, NudgeHygiene, NudgeQuotaResumed}
 
 // ErrTemplate is a template or include part that is missing or unreadable.
 var ErrTemplate = errors.New("prompt: template unavailable")
@@ -92,12 +94,22 @@ type Vars struct {
 	Review string
 	// Log, when set, is appended in a code fence: the digest of the failed CI log.
 	Log string
+	// Lint, when set, is appended after Log with LintInstruction: the findings of a red lint check.
+	Lint string
 	// Instructions, when set, are the project's standing rules, appended after the template (WI-5).
 	Instructions string
+	// Lessons, when set, is appended as it is: the project's hot lessons (SCENARIOS QL-28).
+	Lessons string
 	// Handover, when set, is appended as it is: a follow-up run's handover document (Handover.Markdown).
 	Handover string
 	// Mirror, when set, is the project's quality.mirror for {{MIRROR}}: the worker prompt names it instead of guessing the CI mirror (QL-4).
 	Mirror string
+	// Series, when set, are the project's numbered series a worker reserves numbers of through fanin_reserve (CH-52).
+	Series []string
+	// RedCauses, when set, are the project's recent red causes, appended after PRRules as one capped section (RC-5).
+	RedCauses []Lesson
+	// Memory, when set, is appended as it is right after RedCauses: the project's lessons memory (SCENARIOS RC-12).
+	Memory string
 	// NonRoutine is the text for {{NON_ROUTINE}}: the question classes a worker asks the owner; a template that uses it needs it set.
 	NonRoutine string
 }
@@ -105,8 +117,22 @@ type Vars struct {
 // ReviewHeading leads the review comment a nudge carries besides its reasons.
 const ReviewHeading = "The review comment, to address in the same round:"
 
+// LintHeading leads the lint findings of a fix nudge.
+const LintHeading = "Lint findings of the red check (file:line: message (rule)), one per rule and message:"
+
+// LintInstruction follows the lint findings of a fix nudge.
+const LintInstruction = "Fix each finding the way its message says; do not disable a rule to make the check pass."
+
 // PRRulesHeading leads the PR rules block of a worker prompt.
 const PRRulesHeading = "PR rules of this project:"
+
+// SeriesHeading leads the reserved-numbers block of a worker prompt.
+const SeriesHeading = "Numbered series of this project (reserve each number):"
+
+// SeriesInstruction follows the series of the reserved-numbers block.
+const SeriesInstruction = "For every new file of one of these series, call `fanin_reserve` with the series and name the " +
+	"file with the number it returns, once per file; never take a number from your checkout or from main. The gate " +
+	"turns a PR RED whose new numbered file uses a number this task did not reserve."
 
 // InstructionsHeading leads the standing-rules block of a worker prompt.
 const InstructionsHeading = "Standing rules of this project:"
@@ -169,20 +195,48 @@ func expand(fsys fs.FS, name Name, p string, v Vars) (string, error) {
 	if v.PRRules != "" {
 		out += "\n" + PRRulesHeading + "\n" + strings.TrimRight(v.PRRules, "\n") + "\n"
 	}
+	if len(v.Series) > 0 {
+		out += "\n" + SeriesHeading + "\n"
+		for _, sr := range v.Series {
+			out += "- `" + sr + "`\n"
+		}
+		out += SeriesInstruction + "\n"
+	}
+	if len(v.RedCauses) > 0 {
+		heading := LessonsHeading
+		if name == NudgeFix {
+			heading = LessonsHeadingFix
+		}
+		out += lessonsSection(heading, v.RedCauses)
+	}
+	if v.Memory != "" {
+		out += "\n" + strings.TrimRight(v.Memory, "\n") + "\n"
+	}
 	if v.Review != "" {
 		out += "\n" + ReviewHeading + "\n" + strings.TrimRight(v.Review, "\n") + "\n"
 	}
 	if v.Log != "" {
-		fence := "```"
-		for strings.Contains(v.Log, fence) {
-			fence += "`"
-		}
-		out += "\nFailing checks (digest of the CI log):\n" + fence + "\n" + strings.TrimRight(v.Log, "\n") + "\n" + fence + "\n"
+		out += "\nFailing checks (digest of the CI log):\n" + fenced(v.Log)
+	}
+	if v.Lint != "" {
+		out += "\n" + LintHeading + "\n" + fenced(v.Lint) + LintInstruction + "\n"
+	}
+	if v.Lessons != "" {
+		out += "\n" + strings.TrimRight(v.Lessons, "\n") + "\n"
 	}
 	if v.Handover != "" {
 		out += "\n" + strings.TrimRight(v.Handover, "\n") + "\n"
 	}
 	return out, nil
+}
+
+// fenced wraps s in a code fence it cannot close, ending in a newline.
+func fenced(s string) string {
+	fence := "```"
+	for strings.Contains(s, fence) {
+		fence += "`"
+	}
+	return fence + "\n" + strings.TrimRight(s, "\n") + "\n" + fence + "\n"
 }
 
 func unknownPlaceholder(p string) string {

@@ -11,6 +11,9 @@ import (
 	"github.com/polandy/fanin/internal/deploy"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/runtime/exec"
+	"github.com/polandy/fanin/internal/runtime/quota"
 )
 
 // deployCommand is the name of the deploy command.
@@ -43,14 +46,17 @@ func runDeploy(ctx context.Context, g Globals, out cli.Output, args []string) er
 	}
 	switch args[0] {
 	case deployMerged, deployDeployed:
-		if len(args) != 3 && (len(args) != 4 || args[0] != deployMerged) {
+		if len(args) != 3 && len(args) != 4 {
 			return cli.Usagef("deploy %s needs the state dir and the commit: fanin deploy %s <state dir> <commit>"+
-				" (merged takes the merged task's id as a last argument)", args[0], args[0])
+				" (merged takes the merged task's id, deployed the repository path as a last argument)", args[0], args[0])
 		}
 		var err error
-		if args[0] == deployMerged {
+		switch {
+		case args[0] == deployMerged:
 			err = deploy.MarkMerged(args[1], args[2], strings.Join(args[3:], ""))
-		} else {
+		case len(args) == 4:
+			err = deploy.MarkDeployed(args[1], args[2], deploy.GitCovered(ctx, deployRunner, args[3], args[2]))
+		default:
 			err = deploy.Mark(args[1], args[2], true)
 		}
 		if err != nil {
@@ -78,6 +84,9 @@ func runDeploy(ctx context.Context, g Globals, out cli.Output, args []string) er
 	return cli.Usagef("unknown deploy action %q; %s", args[0], usage)
 }
 
+// deployRunner runs git for the covered check; tests replace it.
+var deployRunner runtime.Runner = exec.Runner{}
+
 // phases reads the phases a restart would cut off from the snapshot; a stale lock is left out.
 func phases(snap wire.Snapshot) deploy.Phases {
 	var p deploy.Phases
@@ -86,8 +95,11 @@ func phases(snap wire.Snapshot) deploy.Phases {
 	}
 	p.Verifying = snap.Drain.Verifying
 	for _, t := range snap.Tasks {
-		if t.State == string(model.TaskPostMerge) {
+		switch t.State {
+		case string(model.TaskPostMerge):
 			p.PostMerge = append(p.PostMerge, t.ID)
+		case string(model.TaskGating):
+			p.Gating = append(p.Gating, t.ID)
 		}
 	}
 	for _, l := range snap.Locks {
@@ -118,16 +130,20 @@ func notRestartSafe(snap wire.Snapshot) []string {
 	return deploy.Texts(deploy.Blockers(phases(snap)))
 }
 
-// inFlight names the daemon-owned activities in flight, one reason each: the leased ones and the verify runs.
-func inFlight(snap wire.Snapshot) []string {
-	return deploy.Texts(deploy.InFlight(phases(snap)))
-}
-
 // limitLines renders one line per forge account that waits out a rate limit.
 func limitLines(limits []wire.ForgeLimit) []string {
 	var out []string
 	for _, l := range limits {
 		out = append(out, fmt.Sprintf("forge %s rate limited until %s", l.Forge, l.Until.UTC().Format(forge.RateLimitClockFormat)))
+	}
+	return out
+}
+
+// quotaLines renders one line per model quota that waits out a usage limit (SCENARIOS GH-69).
+func quotaLines(limits []wire.ModelLimit) []string {
+	var out []string
+	for _, l := range limits {
+		out = append(out, quota.Describe(l.Kind, l.Until))
 	}
 	return out
 }

@@ -8,8 +8,8 @@ import (
 	"github.com/polandy/fanin/internal/drain"
 )
 
-// detailDrain is the Ack detail of POST /api/v1/drain.
-const detailDrain = "fanind drains: no new work starts; what is in flight runs to completion"
+// DrainNotice is what fanin drain, the drain's Ack and the web UI say while fanind drains (SCENARIOS DP-7).
+const DrainNotice = "Draining: no new runs. Gates and merges continue."
 
 // The Ack details of POST /api/v1/drain/cancel.
 const (
@@ -32,7 +32,7 @@ func registerDrain(r *Registry) {
 				return
 			}
 			s.cfg.Drain.Start()
-			WriteJSON(w, http.StatusOK, wire.Ack{Status: wire.StatusOK, Detail: detailDrain})
+			WriteJSON(w, http.StatusOK, wire.Ack{Status: wire.StatusOK, Detail: DrainNotice})
 		})
 	}})
 	r.Add(Route{Pattern: "POST /api/v1/drain/cancel", Handler: func(s *Server) http.Handler {

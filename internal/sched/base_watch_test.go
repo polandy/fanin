@@ -2,7 +2,9 @@ package sched
 
 import (
 	"context"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/polandy/fanin/internal/config"
@@ -170,5 +172,58 @@ func TestBaseWatchOpensNoHold(t *testing.T) {
 		base.fail(errBaseCI)
 		r.advance(BaseWatchEvery)
 		r.until(func() bool { return r.notesOf("") == 2 })
+	})
+}
+
+// pendingThenLog answers the failed log of a commit with ErrRunPending until the run concludes, then with log.
+type pendingThenLog struct {
+	fakeBaseLog
+	pending int
+}
+
+func (f *pendingThenLog) FailedLogOn(ctx context.Context, p config.Project, sha string) (string, error) {
+	f.mu.Lock()
+	wait := f.pending > 0
+	if wait {
+		f.pending--
+	}
+	f.mu.Unlock()
+	if wait {
+		return "", fmt.Errorf("%w: a run on %s has not concluded", forge.ErrRunPending, sha)
+	}
+	return f.fakeBaseLog.FailedLogOn(ctx, p, sha)
+}
+
+// see SCENARIOS GH-74
+func TestBaseWatchWaitsForTheRunLog(t *testing.T) {
+	const failLines = "--- FAIL: TestClashMergeBackstop/CH-37 (0.01s)\n    clash_test.go:263: want 1 got 0\nFAIL\n"
+	t.Run("GH-74_a_run_that_concludes_after_the_red_check_gives_a_fix_task_with_its_log", func(t *testing.T) {
+		fl := &pendingThenLog{fakeBaseLog: fakeBaseLog{log: failLines}, pending: 1}
+		r := watchRig(t, &fakeBaseCI{answers: []forge.BranchHead{redBase()}}, nil)
+		r.failLog = fl
+		r.start()
+		r.tick(1)
+		r.until(r.loggedN(BaseWatchPendingLog, 1))
+		if hs, ids := r.holds(), r.taskIDs(); len(hs) != 0 || len(ids) != 0 {
+			t.Fatalf("holds = %+v, tasks = %v, want none while the run has not concluded", hs, ids)
+		}
+		r.tick(2)
+		r.until(func() bool { return len(r.holds()) == 1 })
+		fix := r.task(r.holds()[0].FixTask)
+		if !strings.Contains(fix.Prompt, "TestClashMergeBackstop/CH-37") || strings.Contains(fix.Prompt, "unreadable") {
+			t.Errorf("prompt = %q, want the failing test and no unreadable text", fix.Prompt)
+		}
+	})
+
+	t.Run("GH-74_a_red_with_no_run_at_all_still_says_unreadable", func(t *testing.T) {
+		fl := &fakeBaseLog{err: fmt.Errorf("%w: no failed run", forge.ErrNotFound)}
+		r := watchRig(t, &fakeBaseCI{answers: []forge.BranchHead{redBase()}}, nil)
+		r.failLog = fl
+		r.start()
+		r.tick(1)
+		r.until(func() bool { return len(r.holds()) == 1 })
+		if p := r.task(r.holds()[0].FixTask).Prompt; !strings.Contains(p, "unreadable") {
+			t.Errorf("prompt = %q, want the unreadable text", p)
+		}
 	})
 }

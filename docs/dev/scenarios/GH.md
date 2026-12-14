@@ -6,7 +6,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Given: the PR is open and mergeable, checks passed (skipped is fine), and the last "PR quality review" comment
   has a "Merge readiness" verdict of ready, updated after the head commit.
 - Then: `GREEN <title>`.
-- Source: `pr-gate.sh:30-60`. Test: `pr-gate.sh#1,#4`. Mark: PARITY.
+- Source: `pr-gate.sh:30-60`. Test: `cmd/fanind/sched_test.go`, `internal/gate/github_test.go`. Mark: PARITY.
 
 **GH-2**
 - Then RED for each of these:
@@ -14,80 +14,80 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   - The verdict is "not ready" below the heading.
   - There is no verdict, or no review at all.
   - Only the last review comment counts.
-- Source: `pr-gate.sh`. Test: `pr-gate.sh#2,#3,#5,#6`. Mark: PARITY.
+- Source: `pr-gate.sh`. Test: `internal/gate/github_test.go`. Mark: PARITY.
 
 **GH-3**
 - Then PENDING for each of these:
   - Checks running (review findings wait until CI settles).
   - No checks yet.
   - `mergeable=UNKNOWN`.
-- Source: `pr-gate.sh`. Test: `pr-gate.sh#7-#9`. Mark: PARITY.
+- Source: `pr-gate.sh`. Test: `internal/gate/github_test.go`. Mark: PARITY.
 
 **GH-4**
 - Then RED for each of these:
   - A failed or cancelled check, ahead of running ones, with the review reasons appended.
   - `CONFLICTING`.
   - The PR is not open.
-- Source: `pr-gate.sh`. Test: `pr-gate.sh#10,#11`. Mark: PARITY.
+- Source: `pr-gate.sh`. Test: `cmd/fanind/sched_test.go`, `internal/gate/github_test.go`. Mark: PARITY.
 
 **GH-5**
 - Given: the PR, the review edit time or the PR JSON cannot be read.
 - Then: an error and a non-zero exit, never a verdict.
-- Source: `pr-gate.sh`. Test: `pr-gate.sh#12-#14`. Mark: PARITY.
+- Source: `pr-gate.sh`. Test: `cmd/fanind/sched_test.go`, `internal/forge/github/read_test.go`, `internal/forge/github/write_test.go`, `internal/gate/github_test.go`. Mark: PARITY.
 
 **GH-6**
 - Given: the gate itself fails or prints nothing.
 - Then: retry with doubling backoff (60 s, 2 min, 4 min, 8 min; 5 reads in all), then `ERROR: gate unreachable`.
   Nobody is nudged.
-- Source: `loop.sh:193-203`. Test: `loop.sh#34`. Mark: PARITY.
+- Source: `loop.sh:193-203`. Test: `internal/gate/wait_test.go`. Mark: PARITY.
 
 **GH-7**
 - Given: PENDING.
 - Then: wait with `gh pr checks --watch` (at most 1800 s, 20 s settle), up to 12 waits, then
   `RED: still … after 12 waits`. Network failures of the watch use up no wait (GH-57).
-- Source: `loop.sh:206-219`. Test: `loop.sh#1,#35`. Mark: CHANGES.
+- Source: `loop.sh:206-219`. Test: `internal/gate/helpers_test.go`, `internal/gate/wait_test.go`, `internal/sched/shape_pr_test.go`. Mark: CHANGES.
   fanin polls through `timers` every 30 s within each wait; the limits become config.
 
 **GH-8**
 - Given: DONE, and the worker ended right after its review.
 - Then: the loop waits for CI itself and merges without a nudge.
-- Source: `loop.sh:467-480`. Test: `loop.sh#1`. Mark: PARITY.
+- Source: `loop.sh:467-480`. Test: `internal/sched/shape_pr_test.go`. Mark: PARITY.
 
 **GH-9**
 - Given: RED from CI.
 - Then: a fix nudge with the reason and the digest (at most 4 KB, redacted) of the failed CI log (GH-21), up to 2, then
   `paused #n: … (worker <a> still open)`. The log goes in as the GH-21 digest; a log that cannot be read is warned
   about and the digest says so.
-- Source: `loop.sh:237-266`. Test: `loop.sh#3`. Mark: CHANGES (C-BUDGET).
+- Source: `loop.sh:237-266`. Test: `internal/forge/github/workflows_test.go`, `internal/prompt/handover_test.go`, `internal/sched/shape_pr_test.go`. Mark: CHANGES (C-BUDGET).
   After 2 fix rounds in a run, a fresh run starts with a handover; after 3 runs, `paused`. A fresh run that reports the same head with the same red check is GH-32, not another round.
 
 **GH-10**
 - Given: a review-only RED.
 - Then: the review nudge carries the review comment's whole text, Blockers first, then Findings (the gate's reasons if it is unreadable), does not use the fix budget, up to 3, then `paused`, the detail listing the open blockers.
 - And: a review text already nudged on the same PR head is not nudged again and not counted; the gate reads the PR again every 30 s (20 times, then `paused`) until a new head or a new review text arrives. Exactly one nudge goes out per review text and head.
-- Source: `loop.sh:237-266`. Test: `loop.sh#2,#4`. Mark: CHANGES (C-BUDGET), same as GH-9.
+- Source: `loop.sh:237-266`. Test: `internal/prompt/handover_test.go`, `internal/review/review_test.go`, `internal/sched/shape_pr_test.go`. Mark: CHANGES (C-BUDGET), same as GH-9.
 
 **GH-11**
 - Given: an analysis DONE PR that is GREEN but changes more than docs.
 - Then: `ready` for the owner's go, no merge.
-- Source: `loop.sh:472-476`. Test: `docs-only.sh`. Mark: PARITY.
+- Source: `loop.sh:472-476`. Test: `internal/sched/analysis_test.go`. Mark: PARITY.
 
 **GH-12**
 - The docs-only rule: the file list is non-empty and every path matches `^docs/|\.md$`, except any `CLAUDE.md`
   and anything under `.claude/` (that counts as code).
-- Source: `lib.sh:26-34`. Test: `docs-only.sh`. Mark: PARITY.
+- Source: `lib.sh:26-34`. Test: `internal/gate/gitea_test.go`, `internal/sched/analysis_test.go`. Mark: PARITY.
 
 **GH-13**
 - Given: a GitHub DONE PR that is GREEN.
 - Then: it merges without the owner (merge grant).
-- Source: `loop.sh:477`, `SKILL.md` ground rules. Test: `loop.sh#1`. Mark: PARITY (owner decision: GitHub
+- Source: `loop.sh:477`, `SKILL.md` ground rules. Test: `internal/sched/shape_pr_test.go`. Mark: PARITY (owner decision: GitHub
   auto-merges on green).
 
 **GH-14**
 - Given: a DONE line without a PR number, a PR that another lane's worker claims, or a PR that heads the base
   branch.
 - Then: `blocked` with the line, never gated or merged.
-- Source: `loop.sh:378-395`. Test: `loop.sh#37,#41`. Mark: CHANGES (C-REPORT).
+- Source: `loop.sh:378-395`. Test: `internal/api/report_routes_test.go`, `internal/forge/github/read_test.go`, `internal/report/report_test.go`, `internal/sched/shape_pr_test.go`. Mark: CHANGES (C-REPORT).
   `fanin_report` carries the PR number; fanin checks that the PR's head is the run's branch.
 
 **GH-15**
@@ -127,16 +127,15 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Given: a worker of a PR task whose PR is known (the run reported `done_pr` before, or the task names `pr`)
   reports `pushed`, e.g. after it pushed review fixes to that PR.
 - Then: the report is stored as `done_pr` for that PR and gated again; a `pushed` without a known PR keeps GH-16.
-  The red-PR nudges (`nudge-fix`, `nudge-review`, `nudge-conflict`, `nudge-regate`) ask for `done_pr` with this
-  PR's number.
+  The red-PR nudges ask for no report (GH-59).
 - Source: the journal (a task was blocked as pushed without a PR after a review nudge). Test:
-  `internal/report/report_test.go`, `internal/prompt/prompt_test.go`. Mark: CHANGES.
+  `internal/report/report_test.go`. Mark: CHANGES (GH-59).
 
 **GH-20**
 - Given: a gate that cannot reach a verdict: fanin's review failed on every attempt on one head, or a required
   status check nobody posts (GitHub `EXPECTED`) keeps the PR pending past the wait limit.
 - Then: the forge reads an `EXPECTED` status as a pending check marked expected; the wait limit ends RED with cause
-  `unposted`, `required check <name> never posted after <n> waits` (GitHub, nothing running: `never started on <sha>` after `required_wait`, GH-25; runs that ended in `startup_failure` are a forge outage instead, GH-56). The scheduler sets one `stop` hold on the
+  `unposted`, `required check <name> never posted after <n> waits` (GitHub, nothing running: `never started on <sha>` after `required_wait` is scoped to its PR instead, GH-59; runs that ended in `startup_failure` are a forge outage instead, GH-56). The scheduler sets one `stop` hold on the
   project (or reuses the active one) and moves the task to `needs_owner` with one question that names the cause
   and `fanin hold lift <id>`. No fresh worker of that project starts, not even one the one-open-PR cap lets through;
   other projects go on; more ticks ask no second question and set no second hold. The lift starts the project's
@@ -225,8 +224,8 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Then: the gate reads the required checks of the base branch (rulesets and branch protection, next to
   `gate.required_checks`; cached per project for 10 minutes; an unreadable answer is a gate error, never "none"). A
   required check absent on the head is PENDING `required checks not started`, never GREEN. After
-  `gate.github.required_wait` (default 15 m) without a run the gate ends RED `unposted` with `required check <name>
-  never started on <sha>` (`required checks <a>, <b> …` for more), which holds the project like GH-20. A merge the
+  `gate.github.required_wait` (default 15 m) without a run the gate ends RED `never_started` with `required check
+  <name> never started on <sha>` (`required checks <a>, <b> …` for more), which holds only that PR (GH-59). A merge the
   base branch policy refuses (`the base branch policy prohibits the merge`, `forge.ErrMergePolicy`) reads the gate
   again instead of going to `needs_owner`; a second refusal of the same head with the gate green asks the owner.
 - Source: owner addition 2026-12-04 (#211, head 6e3bbbb: GREEN, then `gh pr merge` refused by the base branch
@@ -322,6 +321,67 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   rate_limit` (free) and logs `forge: API budget low` with the resource (`core`, `graphql`), `remaining` and `limit`
   for each resource below `forge.BudgetLowThreshold`, so the cause of a high spend is visible.
 - Source: owner addition 2026-12-06 (#619). Test: `internal/forge/github/ratelimit_test.go`. Mark: CHANGES.
+
+**GH-64**
+- Given: a worker's idle or stalled pane (herdr or hc), or the output of a failing `claude -p` run (review, verify,
+  arbiter), shows Claude's usage-limit notice in its last `quota.NoticeLines` lines: `5-hour limit reached ∙ resets
+  3pm`, `weekly limit reached ∙ resets Mon 9am`, `usage limit reached` or `Claude AI usage limit reached|<epoch>`.
+- Then: the event carries the notice line (`RunEvent.Quota`), the headless error wraps `quota.ErrLimited`. The
+  reset is the epoch, else the next such clock time in the zone the notice names (else the host's), else
+  `quota.DefaultWait` from now; never before now plus `quota.MinWait`, never beyond `quota.MaxWait` (5 h), so a
+  longer limit is probed again. A notice higher up in the scrollback is no notice.
+- Source: owner task fanin-861 (2026-12-12). Test: `internal/runtime/quota/quota_test.go`,
+  `internal/runtime/herdr/observe_test.go`, `internal/runtime/hc/observe_test.go`,
+  `internal/runtime/headless/headless_test.go`. Mark: NEW.
+
+**GH-65**
+- Given: a live Claude run whose idle or stalled event carries the usage-limit notice.
+- Then: fanind opens (or extends) one daemon-wide Claude quota backoff to the reset and holds the run: it stays
+  live, its task stays `running`, no nudge is sent, no ladder count (`FooterWaits`, `ContinueNudges`,
+  `SecureNudges`, `Stalls`) moves, no `needs_owner`, no handover. Its stall, worker_timeout and await timers that
+  fall due during the hold move to the reset, and the held time is added to its worker_max_wall. A
+  `model_quota_limited` event names the reset (`claude quota exhausted until HH:MM UTC`).
+- Given: an idle without the notice while no backoff lasts.
+- Then: the silent-stop ladder of AW-11 runs unchanged.
+- Source: owner task fanin-861 (2026-12-12). Test: `internal/sched/quota_test.go`. Mark: NEW.
+
+**GH-66**
+- Given: the Claude quota backoff lasts.
+- Then: no project fills a slot (no pick, no new run), no fanin review, verify or arbiter run starts (the gate is
+  read again at the reset), and every other Claude run that stops or stalls is held as in GH-65 with no ladder
+  step. A nudge other than the ladder's (a fix round, a review nudge) is not sent and counts nothing; it is sent,
+  and counted, at the reset in place of the resume nudge. No fix round, review attempt, verify attempt or
+  `max_runs_per_task` is spent.
+- Source: owner task fanin-861 (2026-12-12). Test: `internal/sched/quota_test.go`. Mark: NEW.
+
+**GH-67**
+- Given: the reset of the Claude quota backoff passes (`quota_resume` timer of each held run).
+- Then: each held run gets one `nudge-quota-resumed` ("the usage limit has lifted, carry on where you stopped"),
+  or its deferred nudge, and a fresh stall window; then the loop fills slots again. A run that shows the notice
+  again extends the backoff and is held again, without a ladder step. A resume timer that fires while an extended
+  backoff lasts waits for the new reset.
+- Source: owner task fanin-861 (2026-12-12). Test: `internal/sched/quota_test.go`. Mark: NEW.
+
+**GH-68**
+- Given: a fanin review, verify or arbiter run fails with `quota.ErrLimited`.
+- Then: the backoff opens or extends as in GH-65; the run counts toward no `ReviewAttempts` or `VerifyAttempts`,
+  an escalated arbiter run asks no owner, and the gate is read again at the reset.
+- Source: owner task fanin-861 (2026-12-12). Test: `internal/sched/quota_test.go`. Mark: NEW.
+
+**GH-69**
+- Given: the Claude quota backoff lasts.
+- Then: `fanin status` and `fanin overview` print `claude quota exhausted until HH:MM UTC` (snapshot
+  `model_limits`), the owner gets one notification per backoff (not a question; an extension or a re-probe within
+  `quota.EpisodeGap` of the last reset sends none), and `fanin_model_quota_limited_total` counts each backoff.
+- Source: owner task fanin-861 (2026-12-12). Test: `internal/sched/quota_test.go`,
+  `cmd/fanin/cmd_status_test.go`. Mark: NEW.
+
+**GH-70**
+- Given: fanind starts with a `needs_owner` task blocked as `no status` whose live latest run's stored tail shows
+  the usage-limit notice.
+- Then: the task goes back to `running`, its stuck question closes and the run is held as in GH-65 until the
+  reset, where it gets the resume nudge. Without the notice the task stays blocked.
+- Source: owner task fanin-861 (2026-12-12). Test: `internal/sched/quota_test.go`. Mark: NEW.
 
 **GH-38**
 - Given: a CI log that ends in a go test timeout (`panic: test timed out after 10m0s`) with the hung tests listed
@@ -522,3 +582,124 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   with the cause.
 - Source: owner task fanin-787 (2026-12-08: a branch red in `TestNoStateLiteralsOutsideModel` queued a fix task whose
   worker found main green). Test: `internal/sched/main_tests_test.go`. Mark: CHANGES (GH-21).
+
+**GH-59**
+- Given: a GitHub PR head on which a required check is absent after `gate.github.required_wait` while every workflow
+  run of the head has completed (none queued or in progress, none in `startup_failure`).
+- Then: the gate compares the head with the base. A head behind the base (a branch older than a CI change that
+  added the check) ends RED `behind` (`required check <name> never started on <sha>; the head is <n> commits behind
+  <base>: merge <base> into the branch and push`): the worker gets that hint as a fix nudge from the fix budget, and
+  no hold is set. A head current with the base ends RED `never_started`: the task goes to `needs_owner` with the
+  reason, no `stop` hold is set and the project's other tasks start and merge. An unreadable run list or base compare
+  is a gate error retried like any unreadable read, never a verdict.
+- Source: owner task fanin-442 (2026-12-10, follow-up to #434: a project stop hold for one old branch that lacked a
+  new CI workflow). Test: `internal/gate/required_test.go`, `internal/sched/never_started_test.go`. Mark: CHANGES
+  (GH-20, GH-27).
+
+**GH-60**
+- Given: a red PR nudge (`nudge-fix`, `nudge-review`, `nudge-verify`, `nudge-conflict`, `nudge-regate`) rendered for a worker.
+- Then: it asks only to push the fix to the PR branch; it never mentions `done_pr` or `fanin_report`.
+- Source: arch review E01. Test: `internal/prompt/prompt_test.go`. Mark: CHANGES (GH-18).
+
+**GH-61**
+- Given: a PR task whose worker was nudged and pushes a fix without any report.
+- Then: the head trigger (GH-39) gates the new head; no `result_reported` event is written for the fix round.
+- Source: arch review E01. Test: `internal/sched/head_gate_test.go`. Mark: NEW.
+
+**GH-62**
+- Given: a task whose gate verdict, nudges and review rounds are recorded, then its event log is gone.
+- Then: the stall check's verdict, the nudge counts and the next review round come from `task_loop` as before.
+- Source: arch review E14. Test: `internal/sched/loopfacts_test.go`. Mark: NEW.
+
+**GH-63**
+- Given: a task without a `task_loop` row.
+- Then: the latest verdict, the nudge count, the late PR check and the review end are errors wrapping
+  `store.ErrNotFound`, never a default decision; no review event is written.
+- Source: arch review E14. Test: `internal/sched/loopfacts_test.go`. Mark: NEW.
+
+**GH-64**
+- Given: a task's run reports a PR whose head is not the task's own branch or PR (GH-15) and is no other task's, a
+  PR the task did not name.
+- Then: the task is `needs_owner` with a non-retryable `stuck` question: `adopt branch <head>` (recommended; the task's
+  branch and PR and the run's branch become the PR's, the PR is gated again), `close PR, keep branch` (the task is
+  queued again on its own branch; the owner closes the PR) and `cancel`; never `retry gate`. fanin never auto-answers
+  it. The worker prompt states that the PR comes from the task's branch.
+- Source: owner task fanin-372 (follow-up to fanin-301 and fanin-331). Test: `internal/sched/shape_pr_test.go`. Mark: NEW.
+
+**GH-71**
+- Given: a RED from CI whose failed run log fanind can read, with a lint or static-analysis job (job or step name
+  with lint, vet, static, check or analy) or a log without job columns.
+- Then: the fix nudge carries the findings of that job (`file:line: message (rule)`), one per rule and message, at most
+  `fix_lint_lines` (default 60, integer >= 1) in log order, the rest as `… and N more findings`, and the line
+  `Fix each finding the way its message says; do not disable a rule to make the check pass.` A log that cannot be read
+  leaves the nudge as GH-21 has it, with no findings block.
+- Source: owner addition 2026-12-06 (projects write lint messages that state the fix). Test:
+  `internal/digest/digest_test.go`, `internal/prompt/handover_test.go`, `internal/sched/shape_pr_test.go`,
+  `internal/config/fix_lane_test.go`. Mark: CHANGES (GH-21).
+
+**GH-72**
+- Given: a task paused on a ci hold as in GH-49 (its suspect waits are all `check:<name>` keys and the project has
+  an active ci hold with a fix task).
+- Then: fanind asks the owner no stuck question about it: the hold names its own lift (GH-50). A task paused on a
+  test, or on a base check once no ci hold stands, is asked as before.
+- Source: owner task fanin-714 (2026-12-12). Test: `internal/owner/hold_park_test.go`. Mark: NEW.
+
+**GH-73**
+- Given: tasks parked on a ci hold as in GH-49, and `fanin hold fix <id> <task>` names another fix task.
+- Then: the waits of those tasks follow the hold to the new fix task, and each parked message is written again
+  naming it (`until fix <task> merges`), so the merge of the new fix task lifts them (GH-50).
+- Source: owner task fanin-714 (2026-12-12). Test: `internal/store/hold_park_test.go`. Mark: NEW.
+
+**GH-74**
+- Given: a red check on a head (the base branch's, for a ci fix task) whose workflow run has not concluded (empty
+  conclusion), or whose failed run lies far down the run list.
+- Then: the forge answers `ErrRunPending`, not `ErrNotFound`. The base watch opens no hold and queues no task, logs
+  `the failed run has not concluded` and reads again on its next tick (the scheduler's clock); once the run
+  concluded the fix task carries the failing test lines. The `The CI log is unreadable (...)` text stays only for a
+  red with no failed run at all or an unreadable answer.
+- Source: owner task fanin-843 (fanin-842 queued without the log of run 48552072955). Test:
+  `internal/sched/base_watch_test.go`, `internal/forge/github/workflows_test.go`. Mark: NEW.
+
+**GH-75**
+- Given: a red-gate nudge (fix, review, conflict, hygiene) whose worker terminal no longer exists (hc `not_found`,
+  `ErrTerminalGone`), against a live terminal that merely does not answer (`ErrUnreachable`).
+- Then: a gone terminal hands the task over at once to a fresh run on the same branch and PR (rollover `lost`), and
+  the undelivered nudge text is the first instruction in its handover; no owner question is asked. At most one fresh
+  run starts per nudge; when none can start (`max_runs_per_task`) or the hand-over fails, the task goes to the owner
+  as before. A terminal that does not answer fails the run and follows AW-50.
+- Source: owner task fanin-921. Test: `internal/sched/gone_gate_test.go`. Mark: NEW.
+
+**GH-76**
+- Given: a red check whose job has completed and failed while other jobs of the same workflow run are still going
+  (`gh run view --log` refuses until the whole run is done).
+- Then: the forge reads that job's own log (`repos/<repo>/actions/jobs/<id>/logs`) at once, keeps the lines of its
+  failed step (the whole job log when no step is marked failed), redacted and cut to `forge.FailLogMax`, in the
+  `job<TAB>step<TAB>line` form of `--log-failed`. The digest strips ANSI codes and keeps, beside the tail, up to
+  `digest.MaxErrors` distinct error lines of each step: coverage thresholds (`ERROR: Coverage ... does not meet`),
+  compiler errors (`error TS…`, `file:line:col: …`, `error[E…]`) and lint errors; the fix round and the diagnosis
+  run get that digest. A run still in progress without a completed failed job stays `ErrRunPending` (GH-74); a log
+  endpoint or job list that answers an error is an error, never pending. The owner question of a repeated red
+  (GH-33, GH-53) names the cause's text (`errors: …`, else the first error or last log line of each step) or, when
+  no log can be read, `no CI log could be read: <reason>`; it never names a repeated cause by its check alone.
+- Source: owner task fanin-919 (honeycomb PR #814, 2026-12-13). Test: `internal/forge/github/failed_jobs_test.go`,
+  `internal/digest/errors_test.go`, `internal/sched/breaker_cause_text_test.go`. Mark: NEW.
+
+**GH-77**
+- Given: a PR task whose CI stays red on the same head after a fix round (GH-32).
+- Then: the owner question names the red step and its first error line (`red step: <job / step>: <line>`). A
+  deterministic red in the PR's own code (every failed step names failing tests in test files, or lint or
+  static-analysis findings in files, inside the task's `allowed_paths`; no scope owns every file) recommends
+  `resume`, and the resumed run carries the failing lines (GH-53). Any other repeated red (a timeout, infra, an
+  unreadable log, a file outside the scope) recommends `retry gate`; `cancel` is never the recommendation of a
+  repeated red on a task with a PR.
+- Source: owner task fanin-876 (honeycomb PR #792, 2026-12-13). Test: `internal/sched/repeat_red_ask_test.go`,
+  `internal/sched/red_failures_test.go`. Mark: CHANGES (GH-53).
+
+**GH-78**
+- Given: a gate read that fails with a transient forge error (`forge.ErrNetwork`, e.g. a `gh api` killed by a
+  signal) while fanind drains or stops (a deploy restart), before its context is cancelled.
+- Then: the failure says nothing about the forge: it asks the owner nothing and leaves the task gating, so the gate
+  reads again after the restart (as GH-55 for a cancelled context). Outside a drain a transient error still asks a
+  retryable question; a permanent error always asks.
+- Source: owner task fanin-965 (honeycomb-397, PR #825, 2026-12-14: a deploy restart killed a gate read twice and
+  the task went `needs_owner`). Test: `internal/sched/ask_retryable_test.go`. Mark: CHANGES (GH-55).

@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/cli"
-	"github.com/polandy/fanin/internal/stats"
+	"github.com/polandy/fanin/internal/model"
 )
 
 // The stats command and its actions.
@@ -17,15 +17,16 @@ const (
 	statsRebuild   = "rebuild"
 	statsBreakdown = "breakdown"
 	statsAfterWins = "after-windows"
+	statsLessons   = "lessons"
 )
 
-const statsUsage = "stats needs an action: fanin stats rebuild, fanin stats report [--range 7d] [--project P], or fanin stats breakdown [--metric M] [--by project|kind] [--range R] [--project P], or fanin stats after-windows [--project P] [--since 14d]"
+const statsUsage = "stats needs an action: fanin stats rebuild, fanin stats report [--range 7d] [--project P], or fanin stats breakdown [--metric M] [--by project|kind] [--range R] [--project P], or fanin stats after-windows [--project P] [--since 14d], fanin stats learn [--project P], or fanin stats lessons [--project P]"
 
 func init() {
 	register(Command{
 		Name: statsCmd,
 		Summary: "rebuild the metrics facts from the event log and the ledger, or break a measure down by project or kind: " +
-			"stats rebuild | stats breakdown | stats after-windows; stats report prints the weekly report",
+			"stats rebuild | stats breakdown | stats after-windows | stats learn | stats lessons; stats report prints the weekly report",
 		Run: runStats,
 	})
 }
@@ -46,6 +47,10 @@ func runStats(ctx context.Context, g Globals, out cli.Output, args []string) err
 		return runStatsBreakdown(ctx, g, out, args[1:])
 	case statsAfterWins:
 		return runStatsAfterWindows(ctx, g, out, args[1:])
+	case statsLearn:
+		return runStatsLearn(ctx, g, out, args[1:])
+	case statsLessons:
+		return runLessonsList(ctx, g, out, statsCmd+" "+statsLessons, args[1:])
 	}
 	return cli.Usagef("%s", statsUsage)
 }
@@ -67,8 +72,8 @@ func runStatsRebuild(ctx context.Context, g Globals, out cli.Output) error {
 func runStatsBreakdown(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	fs := flag.NewFlagSet("stats breakdown", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	metric := fs.String("metric", string(stats.MeasureOwnerInterventions), "the measure to break down")
-	by := fs.String("by", string(stats.DimProject), "the dimension to group by")
+	metric := fs.String("metric", string(model.MeasureOwnerInterventions), "the measure to break down")
+	by := fs.String("by", string(model.DimProject), "the dimension to group by")
 	rng := fs.String("range", "", "the window, e.g. 24h or 7d (default 7d)")
 	project := fs.String("project", "", "only this project")
 	if err := fs.Parse(args); err != nil {
@@ -127,7 +132,7 @@ func runStatsAfterWindows(ctx context.Context, g Globals, out cli.Output, args [
 			secs(p.UnchangedGrossSeconds), secs(p.UnchangedUncoveredSeconds))
 	}
 	for _, e := range a.Edges {
-		if e.Status != string(stats.AfterEdgeMerged) {
+		if e.Status != string(model.AfterEdgeMerged) {
 			out.Printf("  %s: %s after %s, %s\n", e.Project, e.Child, e.Parent, e.Status)
 			continue
 		}

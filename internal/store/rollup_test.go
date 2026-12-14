@@ -11,7 +11,6 @@ import (
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/stats"
 )
 
 // clockOf is the manual clock newStore gave the store.
@@ -19,7 +18,7 @@ func clockOf(s *Store) *clock.Manual { return s.clock.(*clock.Manual) }
 
 var farFuture = t0.Add(10000 * 24 * time.Hour)
 
-func hourly(t *testing.T, s *Store) []stats.RollupRow {
+func hourly(t *testing.T, s *Store) []model.RollupRow {
 	t.Helper()
 	rows, err := s.StatsHourly(context.Background(), time.Time{}, farFuture)
 	if err != nil {
@@ -28,7 +27,7 @@ func hourly(t *testing.T, s *Store) []stats.RollupRow {
 	return rows
 }
 
-func daily(t *testing.T, s *Store) []stats.RollupRow {
+func daily(t *testing.T, s *Store) []model.RollupRow {
 	t.Helper()
 	rows, err := s.StatsDaily(context.Background(), time.Time{}, farFuture)
 	if err != nil {
@@ -38,7 +37,7 @@ func daily(t *testing.T, s *Store) []stats.RollupRow {
 }
 
 // total adds up one metric over rows.
-func total(rows []stats.RollupRow, metric string) int64 {
+func total(rows []model.RollupRow, metric string) int64 {
 	var n int64
 	for _, r := range rows {
 		if r.Metric == metric {
@@ -57,10 +56,10 @@ func TestRollupSF14(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := hourly(t, s)
-	if total(first, stats.MetricFinished) != 1 || total(first, stats.MetricZeroTouch) != 1 || total(first, stats.MetricTokens) != 100 {
+	if total(first, model.MetricFinished) != 1 || total(first, model.MetricZeroTouch) != 1 || total(first, model.MetricTokens) != 100 {
 		t.Fatalf("rows = %+v; want one finished, one zero-touch and 100 tokens", first)
 	}
-	if total(first, stats.MetricSlotBusy) == 0 {
+	if total(first, model.MetricSlotBusy) == 0 {
 		t.Errorf("rows = %+v; want slot busy seconds", first)
 	}
 	if _, err := s.UpdateStats(ctx); err != nil {
@@ -90,7 +89,7 @@ func TestRollupSF14(t *testing.T) {
 		t.Fatal(err)
 	}
 	inc := hourly(t, s)
-	if total(inc, stats.MetricFinished) != 2 || total(inc, stats.MetricTokens) != 140 {
+	if total(inc, model.MetricFinished) != 2 || total(inc, model.MetricTokens) != 140 {
 		t.Fatalf("rows = %+v; want two finished and 140 tokens", inc)
 	}
 	if _, err := s.RebuildStats(ctx); err != nil {
@@ -119,7 +118,7 @@ func TestRollupSF15(t *testing.T) {
 		t.Errorf("hourly rows = %+v; want none older than 90 days", rows)
 	}
 	days := daily(t, s)
-	for _, m := range []string{stats.MetricFinished, stats.MetricTokens, stats.MetricSlotBusy} {
+	for _, m := range []string{model.MetricFinished, model.MetricTokens, model.MetricSlotBusy} {
 		if total(days, m) != total(before, m) || total(days, m) == 0 {
 			t.Errorf("daily %s = %d, hourly was %d; want the same, not 0", m, total(days, m), total(before, m))
 		}
@@ -168,7 +167,7 @@ func TestRollupSF16(t *testing.T) {
 		if rf, err := s.RunFacts(ctx, "t1"); err != nil || len(rf) != 0 {
 			t.Errorf("after %s RunFacts = %v, %v; want none", step, rf, err)
 		}
-		if n := total(daily(t, s), stats.MetricFinished); n != 1 {
+		if n := total(daily(t, s), model.MetricFinished); n != 1 {
 			t.Errorf("after %s daily finished = %d; want 1", step, n)
 		}
 	}
@@ -190,7 +189,7 @@ func TestRollupSF17(t *testing.T) {
 	if n, err := s.PruneEvents(ctx, farFuture); err != nil || n != 0 || count() != all {
 		t.Fatalf("PruneEvents before the first update = %d, %v, %d events left of %d; want none pruned", n, err, count(), all)
 	}
-	if _, err := s.RecordCapacity(ctx, []stats.HostCapacity{{Host: "h1", Slots: 1, Reachable: true}}); err != nil {
+	if _, err := s.RecordCapacity(ctx, []model.HostCapacity{{Host: "h1", Slots: 1, Reachable: true}}); err != nil {
 		t.Fatal(err)
 	}
 	createTasks(t, s, "open")
@@ -234,7 +233,7 @@ func TestRollupSF17(t *testing.T) {
 	if _, err := s.RebuildStats(ctx); err != nil {
 		t.Fatalf("RebuildStats after pruning: %v", err)
 	}
-	if tf, ok, err := s.TaskFacts(ctx, "t1"); err != nil || !ok || tf.Outcome != stats.OutcomeMerged {
+	if tf, ok, err := s.TaskFacts(ctx, "t1"); err != nil || !ok || tf.Outcome != model.OutcomeMerged {
 		t.Errorf("facts of the pruned task = %+v, %v, %v; want them kept", tf, ok, err)
 	}
 }

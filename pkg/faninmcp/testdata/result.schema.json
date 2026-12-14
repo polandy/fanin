@@ -69,6 +69,38 @@
     "content": {
       "type": "string",
       "description": "the body of the result file; the MCP tool fills it from file, result.json carries it inline"
+    },
+    "attachments": {
+      "type": [
+        "null",
+        "array"
+      ],
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "path of the file, .html (self-contained), .png, .jpg, .gif or .webp"
+          },
+          "content": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            },
+            "description": "the bytes of the file; the MCP tool fills it from file, result.json carries it inline"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "additionalProperties": false
+      },
+      "description": "done_pr, pushed and committed only: up to 10 html or image files (a mockup) fanind shows read-only under the task"
     }
   },
   "required": [

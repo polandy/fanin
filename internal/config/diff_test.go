@@ -2,6 +2,7 @@ package config
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -119,23 +120,75 @@ func hasClass(changes []Change, c Class) bool {
 	return false
 }
 
-// TestDiffClassifiesEveryTopLevelKey covers SCENARIOS CR-4: every key of fanin.yaml except defaults (which the
-// projects carry) has an explicit class, so a new key cannot slip through a reload unclassified.
-func TestDiffClassifiesEveryTopLevelKey(t *testing.T) {
+// topLevelKeys are the top-level keys of the config: those of fanin.yaml without defaults, hosts, forges, the
+// worker kinds (their file's kinds key is the Config's worker_kinds), the picker and the triggers file.
+func topLevelKeys() []string {
+	var keys []string
+	for _, typ := range []reflect.Type{reflect.TypeFor[faninFile](), reflect.TypeFor[hostsFile](), reflect.TypeFor[forgesFile](), reflect.TypeFor[kindsFile]()} {
+		for i := range typ.NumField() {
+			switch key := yamlKey(typ.Field(i)); key {
+			case keyDefaults:
+			case "kinds":
+				keys = append(keys, "worker_kinds")
+			default:
+				keys = append(keys, key)
+			}
+		}
+	}
+	return append(keys, "triggers")
+}
+
+// topLevelClassGaps returns the keys without a class and the classed keys that are no key; defaults is classified
+// by the projects that carry it.
+func topLevelClassGaps(classes map[string]Class, keys []string) (missing, unknown []string) {
+	for _, key := range keys {
+		if _, ok := classes[key]; !ok {
+			missing = append(missing, key)
+		}
+	}
+	for key := range classes {
+		if !slices.Contains(keys, key) {
+			unknown = append(unknown, key)
+		}
+	}
+	slices.Sort(unknown)
+	return missing, unknown
+}
+
+func topLevelClasses() map[string]Class {
 	classes := map[string]Class{}
 	for _, k := range topLevel {
 		classes[k.key] = k.class
 	}
-	typ := reflect.TypeFor[faninFile]()
-	for i := range typ.NumField() {
-		key := yamlKey(typ.Field(i))
-		if key == keyDefaults {
-			continue
+	return classes
+}
+
+// TestDiffClassifiesEveryTopLevelKey covers SCENARIOS CR-12: every top-level key except defaults (which the
+// projects carry) has an explicit class and every class is a key, so a new key cannot slip through a reload
+// unclassified and a removed key leaves no stale class.
+func TestDiffClassifiesEveryTopLevelKey(t *testing.T) {
+	t.Run("CR-12_every_key_has_a_class_and_every_class_is_a_key", func(t *testing.T) {
+		missing, unknown := topLevelClassGaps(topLevelClasses(), topLevelKeys())
+		if len(missing) > 0 || len(unknown) > 0 {
+			t.Errorf("top-level keys without a class: %v; classes without a key: %v", missing, unknown)
 		}
-		if _, ok := classes[key]; !ok {
-			t.Errorf("fanin.yaml key %q has no class", key)
+	})
+	t.Run("CR-12_a_key_without_a_class_is_reported", func(t *testing.T) {
+		classes := topLevelClasses()
+		delete(classes, "listen")
+		missing, _ := topLevelClassGaps(classes, topLevelKeys())
+		if !slices.Equal(missing, []string{"listen"}) {
+			t.Errorf("missing = %v, want [listen]", missing)
 		}
-	}
+	})
+	t.Run("CR-12_a_class_without_a_key_is_reported", func(t *testing.T) {
+		classes := topLevelClasses()
+		classes["retired_key"] = ClassLive
+		_, unknown := topLevelClassGaps(classes, topLevelKeys())
+		if !slices.Equal(unknown, []string{"retired_key"}) {
+			t.Errorf("unknown = %v, want [retired_key]", unknown)
+		}
+	})
 }
 
 // TestKeepRestartOnlyTrustedProxyCR4 covers SCENARIOS CR-4: trusted_proxy is built once at start and is kept.

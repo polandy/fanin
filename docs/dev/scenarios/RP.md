@@ -102,9 +102,9 @@ again, no second worker is started, no second run exists.
 
 **RP-16**
 - Given: fanind in drain (`fanin drain` or a stop).
-- Then: the scheduler records one `drain_started` event, takes no new lease (each refusal is logged and counted) and
-  spawns no worker; a reported head's PR hygiene, a finished run's gate read, a review, a pre-go check, the picker, a
-  plan and a post-merge hook do not start.
+- Then: the scheduler records one `drain_started` event, takes no new lease but a gate read's and a merge's (RP-41;
+  each refusal is logged and counted) and spawns no worker; a reported head's PR hygiene, a review, a pre-go check,
+  the picker, a plan and a triage do not start. In a stop no gate read or merge starts either.
 - Source: —. Test: `internal/sched/drain_test.go`. Mark: CHANGES (new).
 
 **RP-17**
@@ -188,7 +188,8 @@ again, no second worker is started, no second run exists.
 - Then:
   - Before the forge merge (lock, re-gate, holds), the merge runs again after a backoff of 1, 2 and 4 min.
   - After a successful forge merge, only the record (merged event, `post_merge`, hook) is retried; `Merger.Merge`
-    is never called again, so the PR merges once and records one `merged` event.
+    is never called again, so the PR merges once and records one `merged` event. This holds as well when the
+    append of the `merged` event itself fails (a failing insert): the record is retried.
   - Each retry is a `merge_retried` event with `attempt` and `reason=store_error` and counts in
     `fanin_merge_retries_total{reason}`; after the last attempt the merge is a failed step as before (WD-25).
 - Source: arch review E04. Test: `internal/sched/merge_retry_test.go`. Mark: NEW.
@@ -198,3 +199,98 @@ again, no second worker is started, no second run exists.
 - Then: `Run` returns nil before its next step; no step, flush or wake runs on the cancelled ctx, so a stop never
   turns into failed store calls.
 - Source: fanin-758 (coverage that moved between runs). Test: `internal/sched/stop_test.go`. Mark: NEW.
+
+**RP-29**
+- Given: a task whose events set its decision facts (newest gate verdict, review rounds, nudges per name, runs that
+  reported since the last move), then a loop state drop and a fanind restart.
+- Then: `Store.DecisionFacts` answers the facts the event log gives, from the `task_loop` row; the facts-only row is no
+  loop state.
+- Source: arch review E14. Test: `internal/store/loopfacts_test.go`. Mark: NEW.
+
+**RP-30**
+- Given: a store from before migration 0069 with a running task's events and loop state.
+- Then: the migration backfills the facts of every task from its events, so they match what the event log gives
+  (the fixture DB), and the loop state rows stay as they were.
+- Source: arch review E14. Test: `internal/store/loopfacts_test.go`. Mark: NEW.
+
+**RP-31**
+- Given: an unknown task, a known task without a `task_loop` row, or one whose `nudges` or `reported_runs` JSON is broken.
+- Then: the unknown task has no facts (its log has no events); the others are `ErrNotFound` or `ErrCorrupt`; an event onto a broken fact fails its transaction.
+- Source: arch review E14. Test: `internal/store/loopfacts_test.go`. Mark: NEW.
+
+**RP-32**
+- Given: a task whose events set its timer, handover and restart facts (newest result or gate retry, newest owner go,
+  merged head and post-merge hook state, verify step and last failed step, newest run errors) and its runs' facts
+  (newest result, run state, progress and verify outcome), then a loop state drop and a fanind restart.
+- Then: `Store.DecisionFacts` and `Store.RunDecisionFacts` answer the facts the event log gives, from the `task_loop` and
+  `runs` rows.
+- Source: arch review E14. Test: `internal/store/restartfacts_test.go`. Mark: NEW.
+
+**RP-33**
+- Given: a store from before migration 0071 with a task's and its runs' events.
+- Then: the migration backfills those facts from the events once, so a restart resumes exactly as before; a task
+  without events keeps empty facts.
+- Source: arch review E14. Test: `internal/store/restartfacts_test.go`. Mark: NEW.
+
+**RP-34**
+- Given: an unknown run, a task without a `task_loop` row, a broken `run_errors` JSON, or a verify progress event with
+  both a step and an outcome or an unknown outcome.
+- Then: `ErrNotFound`, `ErrNotFound`, `ErrCorrupt` (an error onto it fails its transaction), and the append fails
+  with `model.ErrInvalidAttrs`; never a default fact.
+- Source: arch review E14. Test: `internal/store/restartfacts_test.go`. Mark: NEW.
+
+**RP-35**
+- Given: a task's facts are stored and its event log is gone.
+- Then: the gate-read cut-off, the go while down, the result resume, the post-merge hook resume and the handover
+  decide from `task_loop` and `runs`; none reads `Store.Events`.
+- Source: arch review E14. Test: `internal/sched/restartfacts_test.go`. Mark: NEW.
+
+**RP-36**
+- Given: a task without a `task_loop` row.
+- Then: the gate-read cut-off, the go while down, the post-merge hook resume and the handover fail with
+  `store.ErrNotFound`, never a default decision.
+- Source: arch review E14. Test: `internal/sched/restartfacts_test.go`. Mark: NEW.
+
+**RP-37**
+- Given: a stalled run and its progress event, applied by a fanind that crashes while applying it, five times.
+- Then: each start counted its attempt in `event_failures` before the apply, so the sixth start quarantines the event
+  (`event_quarantined`) without applying it, deletes the row and moves the cursor past it; the in-memory counter is gone.
+- Source: arch review E38. Test: `internal/sched/event_failures_test.go`, `internal/store/eventfailures_test.go`. Mark: NEW.
+
+**RP-38**
+- Given: an event whose apply crashed fewer than `EventAttempts` times, then succeeds.
+- Then: its `event_failures` row is deleted with the save of the cursor past it and no `event_quarantined` event is written.
+- Source: arch review E38. Test: `internal/sched/event_failures_test.go`, `internal/store/eventfailures_test.go`. Mark: NEW.
+
+**RP-39**
+- Given: the store refuses the write that counts an event's attempt.
+- Then: the step fails and holds the project without applying the event (no apply without a counted attempt); once the
+  store writes again, the event is applied.
+- Source: arch review E38. Test: `internal/sched/event_failures_test.go`. Mark: NEW.
+
+**RP-40**
+- Given: an event whose apply is cut short by a stop of ctx (or held by a drain, `drain.ErrDraining`).
+- Then: the attempt counted before the apply is given back, so `event_failures` holds no more attempts than before and
+  repeated holds or graceful shutdowns never quarantine an event that did not fail.
+- Source: PR review of RP-37..34. Test: `internal/sched/event_failures_test.go`, `internal/store/eventfailures_test.go`. Mark: NEW.
+
+**RP-41**
+- Given: fanind in a drain without a stop (`fanin drain`).
+- Then: a finished run's gate is read and a PR whose gate is green merges, post-merge hook included; no
+  `drain_started`-refusal is logged for them. A queued task starts no worker. A merge that fails is reported as
+  without a drain and the drain goes on. In a stop neither a gate read nor a merge starts, so the stop ends once
+  what is in flight did.
+- Source: owner task fanin-923. Test: `internal/sched/drain_test.go`. Mark: NEW.
+
+**RP-42**
+- Given: a red gate of a PR task while fanind drains.
+- Then: no worker fix round starts (no nudge, no fix round counted); the gate is read again every `SlotRepoll` and
+  the round starts on the first red read after the drain ended.
+- Source: owner task fanin-923. Test: `internal/sched/drain_test.go`. Mark: NEW.
+
+**RP-43**
+- Given: the reconciliation pass repairs a gate wait without a gate read, and the gate read's lease is refused
+  (drain or a lease still held).
+- Then: no `reconciled` event is written and the repair is not counted; the pass goes on with the next task, and
+  the next pass tries the repair again. A repair that went through writes `reconciled` after the read started.
+- Source: owner gate analysis 2026-12-13. Test: `internal/sched/reconcile_loop_test.go`. Mark: NEW.

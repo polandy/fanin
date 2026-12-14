@@ -9,24 +9,29 @@ LARGE_ADDR=127.0.0.1:7422
 OUT="${1:-render}"
 cd "$(git rev-parse --show-toplevel)"
 
+READY_TIMEOUT_S=50
 tmp="$(mktemp -d)"
 fixture_pid=""
 large_pid=""
 cleanup() {
+  status=$?
   [ -z "$fixture_pid" ] || kill "$fixture_pid" 2>/dev/null || true
   [ -z "$large_pid" ] || kill "$large_pid" 2>/dev/null || true
+  if [ "$status" -ne 0 ]; then
+    for f in "$tmp"/*.log; do [ -e "$f" ] && { echo "--- fixture log $f:"; cat "$f"; }; done
+  fi
   rm -rf "$tmp"
 }
 trap cleanup EXIT
 
 go build -tags render -o "$tmp/fixture" ./internal/api/renderfixture/serve
-"$tmp/fixture" -addr "$ADDR" > "$tmp/fixture.log" 2>&1 &
-fixture_pid=$!
-"$tmp/fixture" -addr "$LARGE_ADDR" -fixture internal/api/testdata/render/large.json > "$tmp/large.log" 2>&1 &
-large_pid=$!
+# Ready means the server printed its "listening on" line after it bound the port.
+fixture_pid=$(scripts/start-ready.sh "$READY_TIMEOUT_S" "listening on" "$tmp/fixture.log" "$tmp/fixture" -addr "$ADDR")
+large_pid=$(scripts/start-ready.sh "$READY_TIMEOUT_S" "listening on" "$tmp/large.log" \
+  "$tmp/fixture" -addr "$LARGE_ADDR" -fixture internal/api/testdata/render/large.json)
 for a in "$ADDR" "$LARGE_ADDR"; do
-  curl -fsS --retry 50 --retry-connrefused --retry-delay 1 "http://$a/api/v1/health" > /dev/null || { cat "$tmp"/*.log; exit 1; }
+  curl -fsS "http://$a/api/v1/health" > /dev/null
 done
 
-docker run --rm --network host -e "FIXTURE_BASE=http://$ADDR" -v "$PWD:/work" -w /work/scripts/render "$IMAGE" \
+docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -e "FIXTURE_BASE=http://$ADDR" -v "$PWD:/work" -w /work/scripts/render "$IMAGE" \
   sh -c "npm ci && npm run test:ui && node shoot.js --base=http://$ADDR --large-base=http://$LARGE_ADDR --out=../../$OUT"

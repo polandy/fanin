@@ -16,7 +16,6 @@ import (
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/palette"
-	"github.com/polandy/fanin/internal/stats"
 )
 
 const fixturePath = "../testdata/render/fixture.json"
@@ -545,9 +544,9 @@ func TestUIR21_FixtureServesDrill(t *testing.T) {
 // see SCENARIOS UI-R20: the fixture serves the stats marker list from its marker rows, narrowed to the asked window.
 func TestUIR20_FixtureServesStatsMarkers(t *testing.T) {
 	fx := loadTestFixture(t)
-	fx.Markers = []stats.Marker{
-		{ID: 1, At: fx.Now.Add(-2 * time.Hour), Kind: stats.MarkerRelease, Label: "v1.2.0"},
-		{ID: 2, At: fx.Now.Add(-48 * time.Hour), Kind: stats.MarkerManual, Label: "older"},
+	fx.Markers = []model.Marker{
+		{ID: 1, At: fx.Now.Add(-2 * time.Hour), Kind: model.MarkerRelease, Label: "v1.2.0"},
+		{ID: 2, At: fx.Now.Add(-48 * time.Hour), Kind: model.MarkerManual, Label: "older"},
 	}
 	h, err := fx.Handler(Token)
 	if err != nil {
@@ -565,6 +564,29 @@ func TestUIR20_FixtureServesStatsMarkers(t *testing.T) {
 	}
 	if len(all.Markers) != 2 || len(day.Markers) != 1 || day.Markers[0].Label != "v1.2.0" {
 		t.Errorf("markers all/24h = %+v / %+v, want both / only v1.2.0", all.Markers, day.Markers)
+	}
+}
+
+// see SCENARIOS RC-14: the fixture serves its lessons memory, narrowed to a project, and refuses a removal.
+func TestRC14_FixtureServesLessons(t *testing.T) {
+	fx := loadTestFixture(t)
+	fx.Lessons = []model.LearnEntry{{ID: 1, Project: "p", Cause: model.RedLint, Rule: "Wrap errors.", Hits: 2},
+		{ID: 2, Project: "q", Cause: model.RedTest, Rule: "Run all.", Hits: 1}}
+	h, err := fx.Handler(Token)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	var all, one wire.StatsLessons
+	if code := get(t, srv, "/api/v1/stats/lessons", &all); code != http.StatusOK || len(all.Projects) != 2 {
+		t.Fatalf("lessons = %d, %+v; want 200 with two projects", code, all)
+	}
+	if code := get(t, srv, "/api/v1/stats/lessons?project=q", &one); code != http.StatusOK || len(one.Projects) != 1 {
+		t.Errorf("lessons of q = %d, %+v; want q only", code, one)
+	}
+	if err := (lessonsReader{fx}).DeleteLearnEntry(context.Background(), "p", 1); err == nil {
+		t.Error("DeleteLearnEntry on the fixture = nil error, want a refusal")
 	}
 }
 
@@ -604,5 +626,66 @@ func TestIN13_FixtureServesAnEditableTaskWithEdits(t *testing.T) {
 	if !d.Task.Editable || len(d.Edits) != 1 || d.Edits[0].Actor != model.ActorOwner || d.Edits[0].Before.Text == "" {
 		t.Errorf("task = editable %v, edits %+v; want an editable task with one owner edit that keeps the old text",
 			d.Task.Editable, d.Edits)
+	}
+}
+
+// see SCENARIOS UI-R30: the fixture serves a queue per project, the ready tasks numbered from 1, then the waiting ones.
+func TestUIR30_FixtureServesQueue(t *testing.T) {
+	fx := loadTestFixture(t)
+	h, err := fx.Handler(Token)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	var q wire.QueueView
+	if code := get(t, srv, "/api/v1/queue", &q); code != http.StatusOK {
+		t.Fatalf("queue status = %d, want 200", code)
+	}
+	if len(q.Projects) != len(fx.Projects) {
+		t.Fatalf("queue lists %d projects, want %d", len(q.Projects), len(fx.Projects))
+	}
+	ready, waiting := 0, 0
+	for _, p := range q.Projects {
+		next := 1
+		for _, e := range p.Entries {
+			switch {
+			case e.Position == next:
+				next++
+				ready++
+			case e.Position == 0 && e.Wait != nil && e.Wait.Kind == string(model.WaitPredecessor) && e.Wait.BlockedBy != "":
+				waiting++
+			default:
+				t.Errorf("%s: entry %s has position %d (want %d) or a wait %+v that is no predecessor", p.Project, e.ID, e.Position, next, e.Wait)
+			}
+		}
+	}
+	if ready == 0 || waiting == 0 {
+		t.Errorf("the fixture queue has %d ready and %d waiting entries, want both", ready, waiting)
+	}
+}
+
+// see SCENARIOS LR-9: the fixture serves its learn tasks, narrowed to the asked project.
+func TestLR9_FixtureServesLearnTasks(t *testing.T) {
+	fx := loadTestFixture(t)
+	fx.Learn = []model.LearnRow{
+		{LearnTask: model.LearnTask{TaskID: "a-1", Project: "alpha", Cause: model.RedLint, Count: 5}},
+		{LearnTask: model.LearnTask{TaskID: "b-1", Project: "beta", Cause: model.RedTest, Count: 6}},
+	}
+	h, err := fx.Handler(Token)
+	if err != nil {
+		t.Fatalf("Handler: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	var all, alpha wire.StatsLearn
+	if code := get(t, srv, "/api/v1/stats/learn", &all); code != http.StatusOK {
+		t.Fatalf("learn status = %d, want 200", code)
+	}
+	if code := get(t, srv, "/api/v1/stats/learn?project=alpha", &alpha); code != http.StatusOK {
+		t.Fatalf("learn alpha status = %d, want 200", code)
+	}
+	if len(all.Tasks) != 2 || len(alpha.Tasks) != 1 || alpha.Tasks[0].Task != "a-1" {
+		t.Errorf("learn all/alpha = %+v / %+v, want both / only a-1", all.Tasks, alpha.Tasks)
 	}
 }

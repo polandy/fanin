@@ -214,13 +214,20 @@ type Target struct {
 	ReviewParallel bool
 	// Series are the numbered series a PR must not share with what Base added since the branch point (MG-30).
 	Series []clash.Series
+	// Reserved, when set, holds the numbers the PR's task reserved; every new file of Series must use one (CH-53).
+	Reserved *Reserved
+	// Learned is the red cause of the PR's learn task; its body must carry the Learned section and trailer (LR-8).
+	Learned string
 }
 
 // Read reads t once and returns its verdict; a read that fails is an error wrapping ErrUnreadable.
 func Read(ctx context.Context, r Reader, t Target) (Result, error) {
 	res, head, err := read(ctx, r, t)
 	if err == nil && res.Verdict != Red && head != "" && len(t.Series) > 0 {
-		res, err = seriesGuard(ctx, r, t, res, head)
+		res, err = numberGuards(ctx, r, t, res, head)
+	}
+	if err == nil && res.Verdict != Red && head != "" && t.Learned != "" {
+		res, err = learnedGuard(ctx, r, t, res, head)
 	}
 	if err != nil || !res.Verdict.IsGreen() || (len(t.GuardPaths) == 0 && t.OwnerPathsFile == "") || t.GuardGo {
 		return res, err
@@ -369,30 +376,4 @@ func red(c Cause, reasons ...string) Result { return Result{Verdict: Red, Cause:
 func pending(w Wait) Result                 { return Result{Verdict: Pending, Wait: w, Reasons: []string{string(w)}} }
 func green(v Verdict, title, head string) Result {
 	return Result{Verdict: v, Title: title, Head: head}
-}
-
-// pendingNames lists the pending checks that are jobs, in forge order.
-func pendingNames(checks []forge.Check) []string {
-	var names []string
-	for _, c := range checks {
-		if c.State == forge.CheckPending && !c.Expected {
-			names = append(names, c.Name)
-		}
-	}
-	return names
-}
-
-// advisory names the pending checks that branch protection does not need: with required checks configured, every
-// pending job outside them. Without any, every check counts as required (fail closed).
-func advisory(checks []forge.Check, required []string) []string {
-	if len(required) == 0 {
-		return nil
-	}
-	var names []string
-	for _, c := range checks {
-		if c.State == forge.CheckPending && !c.Expected && !slices.Contains(required, c.Name) {
-			names = append(names, c.Name)
-		}
-	}
-	return names
 }

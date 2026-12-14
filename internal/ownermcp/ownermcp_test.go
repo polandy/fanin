@@ -28,6 +28,7 @@ const (
 
 	argConfirm = "confirm"
 	argProject = "project"
+	argOps     = "ops"
 	argBogus   = "bogus"
 	argBy      = "by"
 	argReason  = "reason"
@@ -104,6 +105,7 @@ func TestOwnerMCPConnectionError(t *testing.T) {
 		ToolRelease:   {argTask: "a2"},
 		ToolPriority:  {argTask: "a2", argPriority: priorityHigh},
 		ToolSupersede: {argTask: "a1", argBy: "a2"},
+		ToolWhy:       {argTask: "a1"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
@@ -254,18 +256,20 @@ type hints struct{ readOnly, destructive, idempotent bool }
 func TestOA27OwnerToolsAreClassified(t *testing.T) {
 	t.Run("OA-27_every_tool_is_classified", func(t *testing.T) {
 		want := map[string]hints{
-			ToolQuestions: {true, false, true},
-			ToolStatus:    {true, false, true},
-			ToolTaskList:  {true, false, true},
-			ToolAnswer:    {false, false, false},
-			ToolGo:        {false, true, false},
-			ToolCancel:    {false, true, false},
-			ToolResume:    {false, false, false},
-			ToolRelease:   {false, false, true},
-			ToolPriority:  {false, false, true},
-			ToolTaskAdd:   {false, false, false},
-			ToolSupersede: {false, false, true},
-			ToolTaskEdit:  {false, false, true},
+			ToolQuestions:  {true, false, true},
+			ToolStatus:     {true, false, true},
+			ToolTaskList:   {true, false, true},
+			ToolWhy:        {true, false, true},
+			ToolAnswer:     {false, false, false},
+			ToolGo:         {false, true, false},
+			ToolCancel:     {false, true, false},
+			ToolResume:     {false, false, false},
+			ToolRelease:    {false, false, true},
+			ToolPriority:   {false, false, true},
+			ToolTaskAdd:    {false, false, false},
+			ToolSupersede:  {false, false, true},
+			ToolTaskEdit:   {false, false, true},
+			ToolQueueBatch: {false, false, false},
 		}
 		cs := connect(t, client.New("http://127.0.0.1:1", "", nil), "http://127.0.0.1:1")
 		res, err := cs.ListTools(context.Background(), nil)
@@ -313,7 +317,7 @@ func TestOA28UnknownArgumentIsInvalidParamsWithoutSideEffects(t *testing.T) {
 		url := rec.start(t)
 		cs := connect(t, client.New(url, "tok", nil), url)
 		for _, tool := range []string{ToolQuestions, ToolAnswer, ToolGo, ToolStatus, ToolResume, ToolRelease, ToolPriority,
-			ToolTaskAdd, ToolTaskList, ToolCancel, ToolSupersede, ToolTaskEdit} {
+			ToolTaskAdd, ToolTaskList, ToolCancel, ToolSupersede, ToolTaskEdit, ToolWhy} {
 			t.Run(tool, func(t *testing.T) {
 				_, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tool,
 					Arguments: map[string]any{argTask: "a1", argBogus: 1, argConfirm: true}})
@@ -502,6 +506,72 @@ func TestOA48SupersedePassesTheReplacementAndReason(t *testing.T) {
 		for _, args := range []map[string]any{{argTask: "", argBy: "a2"}, {argTask: "a1", argBy: ""}} {
 			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolSupersede, Arguments: args})
 			if err != nil || !res.IsError || !strings.Contains(resultText(res), "needs task and by") {
+				t.Errorf("%v: %v %q; want the missing-argument error", args, err, resultText(res))
+			}
+		}
+	})
+}
+
+// TestST7WhyAnswersTheSentence: fanin_why reads GET /api/v1/tasks/{id}/why and answers its sentence (SCENARIOS ST-7).
+func TestST7WhyAnswersTheSentence(t *testing.T) {
+	t.Run("ST-7_why_tool_answers_the_sentence", func(t *testing.T) {
+		rec := &recorder{body: `{"reason_code":"project_paused","sentence":"project alpha is paused, so task a1 does not start.","since":"2026-12-10T09:00:00Z"}`}
+		url := rec.start(t)
+		cs := connect(t, client.New(url, "tok", nil), url)
+		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolWhy,
+			Arguments: map[string]any{argTask: "a1"}})
+		if err != nil || res.IsError || !strings.Contains(resultText(res), "project alpha is paused") ||
+			!strings.Contains(resultText(res), "project_paused") {
+			t.Fatalf("CallTool = %v %q", err, resultText(res))
+		}
+		if d := cmp.Diff([]string{"GET /api/v1/tasks/a1/why"}, rec.paths); d != "" {
+			t.Errorf("daemon requests (-want +got):\n%s", d)
+		}
+	})
+	t.Run("ST-7_why_tool_needs_a_task", func(t *testing.T) {
+		cs := connect(t, client.New("http://127.0.0.1:1", "", nil), "http://127.0.0.1:1")
+		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolWhy,
+			Arguments: map[string]any{argTask: ""}})
+		if err != nil || !res.IsError || !strings.Contains(resultText(res), "needs a task") {
+			t.Errorf("%v %q; want the missing-argument error", err, resultText(res))
+		}
+	})
+}
+
+func TestOA60QueueBatchPassesTheOpsAndAnswersTheUndo(t *testing.T) {
+	var (
+		got  wire.QueueBatchRequest
+		path string
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(wire.QueueBatchResult{Status: wire.StatusOK, Revision: 7,
+			Undo: wire.QueueBatchRequest{Revision: 7, Ops: []wire.QueueOp{{Task: "a2", Place: "top"}}}})
+	}))
+	t.Cleanup(srv.Close)
+	cs := connect(t, client.New(srv.URL, "tok", nil), srv.URL)
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolQueueBatch, Arguments: map[string]any{
+		argProject: "alpha", "revision": 3, argOps: []map[string]any{{argTask: "a2", "place": "after", "ref": "a1"}, {argTask: "a2", argPriority: priorityHigh}}}})
+	if err != nil || res.IsError {
+		t.Fatalf("CallTool = %v %q", err, resultText(res))
+	}
+	want := wire.QueueBatchRequest{Revision: 3, Ops: []wire.QueueOp{{Task: "a2", Place: "after", Ref: "a1"}, {Task: "a2", Priority: priorityHigh}}}
+	if d := cmp.Diff(want, got); path != "/api/v1/projects/alpha/queue/batch" || d != "" {
+		t.Errorf("path %q, body (-want +got):\n%s", path, d)
+	}
+	if text := resultText(res); !strings.Contains(text, `"revision": 7`) || !strings.Contains(text, `"undo"`) {
+		t.Errorf("text %q; want the revision and the undo batch", text)
+	}
+	t.Run("a_missing_argument_calls_no_daemon", func(t *testing.T) {
+		cs := connect(t, client.New("http://127.0.0.1:1", "", nil), "http://127.0.0.1:1")
+		for _, args := range []map[string]any{{argProject: "", argOps: []map[string]any{{argTask: "a1", "place": "top"}}}, {argProject: "alpha", argOps: []map[string]any{}}} {
+			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolQueueBatch, Arguments: args})
+			if err != nil || !res.IsError || !strings.Contains(resultText(res), "needs project and ops") {
 				t.Errorf("%v: %v %q; want the missing-argument error", args, err, resultText(res))
 			}
 		}

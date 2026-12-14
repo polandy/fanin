@@ -157,6 +157,17 @@ func TestObserveStatus(t *testing.T) {
 		w.expect(t, runtime.RunEventIdle)
 		f.runner.Done()
 	})
+	t.Run("GH-64_idle_with_the_usage_limit_notice_carries_it", func(t *testing.T) {
+		f := newFixture(t)
+		limited := screen("⏺ Usage limit reached ∙ resets 3pm", "", footer)
+		f.runner.Expect(readArgv(hc.ScreenLines), testutil.Reply{Stdout: limited})
+		w := f.observe(t)
+		w.send(snapshot(w.next(), "live", root("done")))
+		if ev := w.expect(t, runtime.RunEventIdle)[0]; ev.Quota != "⏺ Usage limit reached ∙ resets 3pm" {
+			t.Errorf("idle = %+v, want the notice in Quota", ev)
+		}
+		f.runner.Done()
+	})
 	t.Run("HC-9_error_is_idle_with_status_error", func(t *testing.T) {
 		f := newFixture(t)
 		f.runner.Expect(readArgv(hc.ScreenLines), testutil.Reply{Stdout: idleScreen})

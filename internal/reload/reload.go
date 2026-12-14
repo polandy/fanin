@@ -12,7 +12,6 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/stats"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -179,10 +178,10 @@ func (s *Service) markChange(ctx context.Context, applied []config.Change) error
 		return nil
 	}
 	label := markerLabel + strings.Join(keys, ", ")
-	if len(label) > stats.MaxMarkerLabel {
-		label = label[:stats.MaxMarkerLabel-len(markerEllipsis)] + markerEllipsis
+	if len(label) > model.MaxMarkerLabel {
+		label = label[:model.MaxMarkerLabel-len(markerEllipsis)] + markerEllipsis
 	}
-	_, err := s.Store.AddStatsMarker(ctx, stats.Marker{Kind: stats.MarkerConfig, Label: label})
+	_, err := s.Store.AddStatsMarker(ctx, model.Marker{Kind: model.MarkerConfig, Label: label})
 	return err
 }
 

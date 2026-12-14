@@ -34,6 +34,8 @@ type watch struct {
 	// activity is the newest runtime sign of work; bgSince is when own background work began to hold the worker.
 	activity time.Time
 	bgSince  time.Time
+	// verifyAwaited is set when a stop waited on the run's verify; the next judged stop reads its outcome (AW-56).
+	verifyAwaited bool
 	// dialogAt is when the newest dialog event arrived.
 	dialogAt time.Time
 	// owed is the newest dialog or pane answer not yet handed to the owner channel.
@@ -45,7 +47,7 @@ type watch struct {
 }
 
 // SpawnFailedDetail leads the detail of a run whose worker did not start.
-const SpawnFailedDetail = "spawn failed "
+const SpawnFailedDetail = model.DetailSpawnFailed
 
 // started records the live worker and arms its timers, or fails the run; the pane of a run cancelled meanwhile
 // is closed, and a stop by ctx changes nothing.
@@ -223,6 +225,12 @@ func (s *Scheduler) onRunEvent(ctx context.Context, w *watch, ev runtime.RunEven
 			break
 		}
 		w.bgSince = time.Time{}
+		if s.holdsOnQuota(w, ev) {
+			if p, ok := s.project(w.project); ok {
+				err = s.holdOnQuota(ctx, p, w, ev)
+			}
+			break
+		}
 		if !w.hooked && ev.Reason == runtime.StallQuiet {
 			// A hook beat is telemetry and reaches onStoreEvent no more (SCENARIOS OB-16).
 			if _, w.hooked, err = s.d.Store.LastSeen(ctx, w.run.ID, model.TelemetryHookProgress); err != nil {
@@ -251,7 +259,9 @@ func (s *Scheduler) onRunEvent(ctx context.Context, w *watch, ev runtime.RunEven
 	case runtime.RunEventIdle:
 		w.found()
 		w.bgSince = time.Time{}
-		if p, ok := s.project(w.project); ok {
+		if p, ok := s.project(w.project); ok && s.holdsOnQuota(w, ev) {
+			err = s.quotaStop(ctx, p, w, ev)
+		} else if ok {
 			stop := func(ctx context.Context) error { return s.silentStop(ctx, p, w, ev) }
 			if !s.submitUnsent(ctx, p, w, ev, stop) {
 				err = stop(ctx)

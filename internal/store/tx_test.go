@@ -35,6 +35,7 @@ func TestTaskRoundTripAndStateEvents(t *testing.T) {
 	want := in
 	want.State, want.CreatedAt, want.UpdatedAt = model.TaskRunning, t0, t0.Add(time.Minute)
 	want.Revision, want.Rank = model.FirstRevision+1, model.RankGap
+	want.StateSince = t0.Add(time.Minute)
 	if d := cmp.Diff(want, got); d != "" {
 		t.Errorf("task (-want +got):\n%s", d)
 	}
@@ -317,6 +318,9 @@ func TestRunFailures(t *testing.T) {
 		}, ErrNotFound},
 		{"tail of missing run", func(ctx context.Context, tx *Tx) error {
 			return tx.SetRunTail(ctx, "nope", "tail")
+		}, ErrNotFound},
+		{"PR of missing task", func(ctx context.Context, tx *Tx) error {
+			return tx.SetTaskPR(ctx, "nope", 7)
 		}, ErrNotFound},
 		{"branch of missing run", func(ctx context.Context, tx *Tx) error {
 			return tx.SetRunBranch(ctx, "nope", "feat/x")

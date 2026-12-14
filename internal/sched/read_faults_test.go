@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -48,9 +49,11 @@ type storeFault struct {
 	at    atomic.Int64
 	calls atomic.Int64
 	fired atomic.Bool
+	// mu guards next and skip: wire sets them while the store's background goroutines may already call f.
+	mu sync.Mutex
 	// next is the write hook a write runs after the fault's own check.
 	next func(n int, op string) error
-	// skip reports a call that belongs to no step, such as the harness's wait hook.
+	// skip reports a loop call that belongs to no step, such as the harness's wait hook; a job's call is never skipped.
 	skip func() bool
 	// wholePass keeps f armed past the loop's next wait until its fault fired.
 	wholePass bool
@@ -62,7 +65,8 @@ type storeFault struct {
 
 // onLoop counts a call of the harness's loop while armed and fails the at-th.
 func (f *storeFault) onLoop() error {
-	if !f.armed.Load() || (f.skip != nil && f.skip()) {
+	_, skip := f.hooks()
+	if !f.armed.Load() || (skip != nil && !f.jobs && skip()) {
 		return nil
 	}
 	if !f.counts() {
@@ -81,10 +85,24 @@ func (f *storeFault) write(n int, op string) error {
 	if err := f.onLoop(); err != nil {
 		return err
 	}
-	if f.next != nil {
-		return f.next(n, op)
+	if next, _ := f.hooks(); next != nil {
+		return next(n, op)
 	}
 	return nil
+}
+
+// hooks returns f's write hook and skip func.
+func (f *storeFault) hooks() (func(int, string) error, func() bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.next, f.skip
+}
+
+// wire sets f's write hook and skip func.
+func (f *storeFault) wire(next func(int, string) error, skip func() bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.next, f.skip = next, skip
 }
 
 // arm counts the loop's calls from zero and fails call at; 0 fails none.
@@ -110,7 +128,7 @@ func (h *harness) faultPass(f *storeFault, at int64) int64 {
 // and moves the clock past each pending retry and hold; without wholePass it disarms at every wait.
 func faultedIdle(t *testing.T, f *storeFault, opt store.Option) *idleRig {
 	r := idleFixture(t, opt)
-	f.next, f.skip = r.wc.Hook, r.inWait.Load
+	f.wire(r.wc.Hook, r.inWait.Load)
 	r.fixedPoint()
 	r.retryFaults(f)
 	r.unchecked.Store(true)
@@ -200,9 +218,10 @@ func faultEvents() []model.Event {
 
 // see SCENARIOS WD-8
 func TestStoreFaultSweep(t *testing.T) {
+	parallel(t)
 	t.Run("WD-8_each_unreadable_read_of_a_reconcile_pass_is_a_failed_step_and_retried", func(t *testing.T) {
 		h := newHarness(t, testConfig())
-		f := &storeFault{t: t, skip: h.inWait.Load}
+		f := newSkipFault(t, h.inWait.Load)
 		h.storeOpts = append(h.storeOpts, store.WithReadHook(f.read))
 		h.reopen()
 		h.start()
@@ -314,7 +333,7 @@ func actUnder(t *testing.T, rig faultRig, opt func(*storeFault) store.Option, ac
 	want model.TaskState) faultEnd {
 	t.Helper()
 	h, begin := rig(t)
-	f := &storeFault{t: t, skip: h.inWait.Load}
+	f := newSkipFault(t, h.inWait.Load)
 	h.storeOpts = append(h.storeOpts, opt(f))
 	h.reopen()
 	h.start()
@@ -375,6 +394,7 @@ func ownerResults() []struct {
 
 // see SCENARIOS WD-8
 func TestResultFaultSweep(t *testing.T) {
+	parallel(t)
 	for _, c := range []struct {
 		name string
 		opt  func(*storeFault) store.Option
@@ -407,4 +427,11 @@ func TestResultFaultSweep(t *testing.T) {
 			})
 		}
 	}
+}
+
+// newSkipFault is a storeFault that skips the loop calls skip reports.
+func newSkipFault(t *testing.T, skip func() bool) *storeFault {
+	f := &storeFault{t: t}
+	f.wire(nil, skip)
+	return f
 }

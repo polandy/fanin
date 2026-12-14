@@ -131,6 +131,34 @@ type StatsGap struct {
 	Count int64  `json:"count"`
 }
 
+// StatsView is what the full Stats view shows, in one answer: the summary, the health and the view's breakdowns,
+// each equal to its own route's answer (SCENARIOS SF-44).
+type StatsView struct {
+	Summary    StatsSummary     `json:"summary"`
+	Health     StatsHealth      `json:"health"`
+	Breakdowns []StatsBreakdown `json:"breakdowns"`
+}
+
+// StatsCacheLoss is the runs whose idle waits (owner question, CI wait, backoff) outlived the prompt cache TTL over a
+// range, and an estimate of the extra cost (SCENARIOS SF-47).
+type StatsCacheLoss struct {
+	Range   string    `json:"range"`
+	From    time.Time `json:"from"`
+	To      time.Time `json:"to"`
+	Project string    `json:"project"`
+	// RunsWithWaits counts the runs with an idle wait; RunsLost those with a wait longer than their kind's TTL.
+	RunsWithWaits int   `json:"runs_with_waits"`
+	RunsLost      int   `json:"runs_lost"`
+	Waits         int   `json:"waits"`
+	Lost          int   `json:"lost"`
+	WaitSeconds   int64 `json:"wait_seconds"`
+	// ByKind counts the lost waits by kind: owner, ci, backoff.
+	ByKind map[string]int `json:"by_kind"`
+	// USDEq is the estimated extra cost of the lost waits; Unpriced counts the lost runs it leaves out.
+	USDEq    float64 `json:"usd_eq"`
+	Unpriced int     `json:"unpriced"`
+}
+
 // StatsHealth is how far the stats reach and what they miss over the last 30 days (SCENARIOS SF-23).
 type StatsHealth struct {
 	// LastSeq is the newest event the facts include; EventSeq the newest event; Behind their difference.
@@ -263,4 +291,70 @@ type StatsAfterWindows struct {
 	Project  string                    `json:"project,omitempty"`
 	Edges    []StatsAfterWindowEdge    `json:"edges"`
 	Projects []StatsAfterWindowProject `json:"projects"`
+}
+
+// StatsLessons is the lessons memory of every project, or of the one asked for (SCENARIOS RC-14).
+type StatsLessons struct {
+	Project  string           `json:"project"`
+	Projects []LessonsProject `json:"projects"`
+}
+
+// LessonsProject is one project's lessons memory: its entries most-hit first, the characters they take in a
+// prompt and what the memory did with the lessons it was given, per outcome.
+type LessonsProject struct {
+	Project string         `json:"project"`
+	Chars   int            `json:"chars"`
+	Entries []LessonEntry  `json:"entries"`
+	Counts  map[string]int `json:"counts"`
+}
+
+// LessonEntry is one entry of a lessons memory with its provenance.
+type LessonEntry struct {
+	ID       int64     `json:"id"`
+	Cause    string    `json:"cause"`
+	Rule     string    `json:"rule"`
+	Why      string    `json:"why,omitempty"`
+	Bad      string    `json:"bad,omitempty"`
+	Good     string    `json:"good,omitempty"`
+	Trigger  string    `json:"trigger,omitempty"`
+	Check    string    `json:"check,omitempty"`
+	TaskID   string    `json:"task_id"`
+	PR       int       `json:"pr"`
+	MergedAt time.Time `json:"merged_at"`
+	Hits     int       `json:"hits"`
+	LastHit  time.Time `json:"last_hit"`
+}
+
+// StatsLearnTask is one learn task: the red cause that queued it, the count before and the reds of the cause after its
+// merge (SCENARIOS LR-9).
+type StatsLearnTask struct {
+	Task    string `json:"task"`
+	Project string `json:"project"`
+	Cause   string `json:"cause"`
+	State   string `json:"state"`
+	// PR is the task's pull request; 0 before it has one.
+	PR int `json:"pr"`
+	// Before is the count of red verdicts of Cause that queued the task; Threshold is the learn.threshold then.
+	Before    int `json:"before"`
+	Threshold int `json:"threshold"`
+	// WindowSeconds is the window the counts span.
+	WindowSeconds int64 `json:"window_seconds"`
+	// After counts the reds of Cause from the merge on, at most one window; null before the merge.
+	After *int `json:"after"`
+	// Dropped counts the evidence excerpts left out because they still looked like a secret.
+	Dropped     int        `json:"dropped"`
+	CreatedAt   time.Time  `json:"created_at"`
+	MergeCommit string     `json:"merge_commit,omitempty"`
+	MergedAt    *time.Time `json:"merged_at,omitempty"`
+	// Kind is fix, follow_up or revert; Parent is the learn task a follow-up or revert answers.
+	Kind   string `json:"kind"`
+	Parent string `json:"parent,omitempty"`
+	// Verdict is effective, ineffective or inconclusive once the merged fix was evaluated; empty before (LR-11).
+	Verdict string `json:"verdict,omitempty"`
+}
+
+// StatsLearn is the answer of GET /api/v1/stats/learn: the learn tasks, newest first.
+type StatsLearn struct {
+	Project string           `json:"project,omitempty"`
+	Tasks   []StatsLearnTask `json:"tasks"`
 }

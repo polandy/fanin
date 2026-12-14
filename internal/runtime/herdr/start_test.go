@@ -105,6 +105,23 @@ func TestStart(t *testing.T) {
 		}
 	})
 
+	t.Run("VF-19_claude_gets_the_skill_dir_as_add_dir", func(t *testing.T) {
+		f := newFixture(t)
+		f.setup()
+		s := spec
+		s.SkillDir = "/wt-skills"
+		f.runner.Expect(hd("agent", "start", agent, "--pane", pane, "--timeout", "120000", "--kind", "claude", "--",
+			"--permission-mode", "auto", "--strict-mcp-config", "--mcp-config", mcpFile,
+			"--add-dir", s.SkillDir, "--name", session), testutil.Reply{})
+		f.runner.Expect(promptArgv, testutil.Reply{})
+		f.runner.Expect(getArgv, testutil.Reply{Stdout: working})
+		f.runner.Expect(inputArgv, testutil.Reply{Stdout: sentBox})
+
+		if _, _, err := f.start(t, s); err != nil {
+			t.Fatalf("Start: %v", err)
+		}
+	})
+
 	t.Run("SP-2_a_later_try_succeeds", func(t *testing.T) {
 		f := newFixture(t)
 		f.setup()

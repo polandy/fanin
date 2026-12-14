@@ -90,6 +90,8 @@ type Result struct {
 	File string `json:",omitempty"`
 	// Content is the body of File; fanind stores it apart from the run's result, so it is never serialised.
 	Content string `json:"-"`
+	// Attachments are the files of a PR report; fanind stores them apart from the run's result.
+	Attachments []Attachment `json:"-"`
 	// Text is the reason of nothing, the question of blocked, or a note on any kind.
 	Text string
 	// Reason is the class of blocked.
@@ -159,6 +161,9 @@ func (r Result) Validate() error {
 		return fmt.Errorf("%w: kind %q needs %s", ErrInvalidResult, r.Kind, missing)
 	}
 	if err := r.validReason(); err != nil {
+		return err
+	}
+	if err := validAttachments(r.Kind, r.Attachments); err != nil {
 		return err
 	}
 	return validIssueURL(r.IssueURL)

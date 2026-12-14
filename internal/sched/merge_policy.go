@@ -62,6 +62,9 @@ func (s *Scheduler) ownerGo(ctx context.Context, p config.Project, id model.Task
 	if err := s.closeGated(ctx, id); err != nil {
 		return err
 	}
+	if err := s.freezeOnGo(ctx, p, task); err != nil {
+		return err
+	}
 	return s.startMerge(ctx, p, id, false)
 }
 

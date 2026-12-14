@@ -23,14 +23,14 @@ func autoResumable(cause error) bool {
 		(errors.Is(cause, runtime.ErrUnreachable) || errors.Is(cause, runtime.ErrPromptRefused))
 }
 
-// autoResumeSpent reports whether task id was already resumed by itself once.
+// autoResumeSpent reports whether task id was already resumed by itself once after an unreachable worker.
 func (s *Scheduler) autoResumeSpent(ctx context.Context, id model.TaskID) (bool, error) {
 	evs, err := s.d.Store.Events(ctx, id)
 	if err != nil {
 		return false, fmt.Errorf("sched: read the events of %s: %w", id, err)
 	}
 	for _, ev := range evs {
-		if ev.Type == model.EventAutoResumed {
+		if ev.Type == model.EventAutoResumed && !isStallResume(ev) {
 			return true, nil
 		}
 	}

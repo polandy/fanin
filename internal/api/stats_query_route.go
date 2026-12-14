@@ -8,14 +8,14 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/notify"
-	"github.com/polandy/fanin/internal/stats"
 )
 
 // StatsReader reads what the stats queries compute over a window and how far the derived tables reach.
 type StatsReader interface {
-	StatsData(ctx context.Context, from, to time.Time) (stats.Data, error)
-	StatsWatermark(ctx context.Context) (stats.Watermark, error)
+	StatsData(ctx context.Context, from, to time.Time) (model.Data, error)
+	StatsWatermark(ctx context.Context) (model.Watermark, error)
 }
 
 func init() { RegisterBuiltin(registerStatsQueries) }
@@ -30,22 +30,25 @@ func registerStatsQueries(r *Registry) {
 	r.Add(Route{Pattern: "GET /api/v1/stats/compare", Handler: statsHandler(statsCompare)})
 	r.Add(Route{Pattern: "POST /api/v1/stats/markers", Handler: statsMarkerCreate})
 	r.Add(Route{Pattern: "GET /api/v1/stats/health", Handler: statsHandler(statsHealth)})
+	r.Add(Route{Pattern: "GET /api/v1/stats/cache-loss", Handler: statsHandler(statsCacheLoss)})
+	r.Add(Route{Pattern: "GET /api/v1/stats/view", Handler: statsHandler(statsView)})
 }
 
 // statsQuery is a parsed stats request: the range, its window ending now and the project filter.
 type statsQuery struct {
-	rng     stats.Range
-	window  stats.Window
+	rng     model.Range
+	window  model.Window
 	project string
 	reader  StatsReader
 	params  url.Values
-	targets stats.Targets
+	targets model.Targets
 	markers StatsMarkers
 	now     time.Time
+	loss    CacheLossReader
 }
 
 // load reads the data of (from, to], narrowed to the project when one was asked for.
-func (q statsQuery) load(ctx context.Context, from, to time.Time) (stats.Data, error) {
+func (q statsQuery) load(ctx context.Context, from, to time.Time) (model.Data, error) {
 	d, err := q.reader.StatsData(ctx, from, to)
 	if err != nil || q.project == "" {
 		return d, err
@@ -62,14 +65,14 @@ func statsHandler(serve func(ctx context.Context, q statsQuery) (any, error)) fu
 					"fanind runs without the stats reader; build api.Config with StatsRead")
 				return
 			}
-			rng, err := stats.ParseRange(r.URL.Query().Get("range"))
+			rng, err := model.ParseRange(r.URL.Query().Get("range"))
 			if err != nil {
 				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, "range: "+err.Error())
 				return
 			}
 			q := statsQuery{rng: rng, window: rng.Window(s.Clock().Now()), project: r.URL.Query().Get("project"),
-				reader: s.cfg.StatsRead, params: r.URL.Query(), targets: stats.DefaultTargets(),
-				markers: s.cfg.StatsMarkers, now: s.Clock().Now()}
+				reader: s.cfg.StatsRead, params: r.URL.Query(), targets: model.DefaultTargets(),
+				markers: s.cfg.StatsMarkers, now: s.Clock().Now(), loss: s.cfg.CacheLoss}
 			if s.cfg.StatsTargets != nil {
 				q.targets = s.cfg.StatsTargets()
 			}
@@ -101,8 +104,8 @@ func (e *badParam) Error() string { return e.name + ": " + e.err.Error() }
 func (e *badParam) Unwrap() error { return e.err }
 
 // metric parses the required metric parameter.
-func (q statsQuery) metric() (stats.Measure, error) {
-	m, err := stats.ParseMeasure(q.params.Get("metric"))
+func (q statsQuery) metric() (model.Measure, error) {
+	m, err := model.ParseMeasure(q.params.Get("metric"))
 	if err != nil {
 		return "", &badParam{name: "metric", err: err}
 	}
@@ -110,15 +113,20 @@ func (q statsQuery) metric() (stats.Measure, error) {
 }
 
 func statsSummary(ctx context.Context, q statsQuery) (any, error) {
-	prev := q.window.Previous()
-	d, err := q.load(ctx, prev.From, q.window.To)
+	d, err := q.load(ctx, q.window.Previous().From, q.window.To)
 	if err != nil {
 		return nil, err
 	}
+	return q.summaryOf(d), nil
+}
+
+// summaryOf answers every measure over the window and the span before it from d.
+func (q statsQuery) summaryOf(d model.Data) wire.StatsSummary {
+	prev := q.window.Previous()
 	out := wire.StatsSummary{Range: string(q.rng), From: q.window.From, To: q.window.To, Project: q.project,
 		Metrics: []wire.StatsMetric{}}
-	for _, m := range stats.Measures {
-		cur, before := stats.Compute(m, d, q.window.Whole()), stats.Compute(m, d, prev.Whole())
+	for _, m := range model.Measures {
+		cur, before := model.Compute(m, d, q.window.Whole()), model.Compute(m, d, prev.Whole())
 		a := q.targets.Assess(m, cur, before)
 		wm := wire.StatsMetric{Metric: string(m), Unit: string(m.Unit()), Value: cur.Value,
 			Previous: before.Value, Samples: cur.Samples, Coverage: cur.Coverage, USDEq: cur.USD,
@@ -131,7 +139,7 @@ func statsSummary(ctx context.Context, q statsQuery) (any, error) {
 	sle := q.targets.SLE(d, q.window.Whole())
 	out.SLE = wire.StatsSLE{Percentile: sle.Percentile, TargetSeconds: sle.TargetSeconds,
 		ObservedSeconds: sle.Observed, WithinTarget: sle.WithinTarget, Samples: sle.Samples, Met: sle.Met}
-	return out, nil
+	return out
 }
 
 func statsSeries(ctx context.Context, q statsQuery) (any, error) {
@@ -145,7 +153,7 @@ func statsSeries(ctx context.Context, q statsQuery) (any, error) {
 	}
 	out := wire.StatsSeries{Metric: string(m), Unit: string(m.Unit()), Range: string(q.rng), Project: q.project,
 		Bucket: q.rng.BucketName(), From: q.window.From, To: q.window.To, Points: []wire.StatsPoint{}}
-	for _, p := range stats.Series(m, d, q.window, q.rng.Unit()) {
+	for _, p := range model.Series(m, d, q.window, q.rng.Unit()) {
 		out.Points = append(out.Points, wire.StatsPoint{Start: p.Start, Value: p.Value.Value, Samples: p.Samples,
 			USDEq: p.USD})
 	}
@@ -163,7 +171,7 @@ func statsBreakdown(ctx context.Context, q statsQuery) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	by, err := stats.ParseDimension(m, q.params.Get("by"))
+	by, err := model.ParseDimension(m, q.params.Get("by"))
 	if err != nil {
 		return nil, &badParam{name: "by", err: err}
 	}
@@ -171,13 +179,18 @@ func statsBreakdown(ctx context.Context, q statsQuery) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	return q.breakdownOf(m, by, d), nil
+}
+
+// breakdownOf splits measure m by dimension by over the window from d.
+func (q statsQuery) breakdownOf(m model.Measure, by model.Dimension, d model.Data) wire.StatsBreakdown {
 	out := wire.StatsBreakdown{Metric: string(m), Unit: string(m.Unit()), By: string(by), Range: string(q.rng),
 		Project: q.project, From: q.window.From, To: q.window.To, Groups: []wire.StatsGroup{}}
-	for _, g := range stats.Breakdown(m, by, d, q.window.Whole()) {
+	for _, g := range model.Breakdown(m, by, d, q.window.Whole()) {
 		out.Groups = append(out.Groups, wire.StatsGroup{Key: g.Key, Value: g.Value.Value, Samples: g.Samples,
 			Coverage: g.Coverage, USDEq: g.USD})
 	}
-	return out, nil
+	return out
 }
 
 func statsTasks(ctx context.Context, q statsQuery) (any, error) {
@@ -193,7 +206,7 @@ func statsTasks(ctx context.Context, q statsQuery) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := stats.Drill(m, d, sc)
+	rows, err := model.Drill(m, d, sc)
 	if err != nil {
 		return nil, &badParam{name: "metric", err: err}
 	}
@@ -211,28 +224,76 @@ func statsTasks(ctx context.Context, q statsQuery) (any, error) {
 	return out, nil
 }
 
-// statsHealth ignores range: coverage and gaps are always over stats.HealthRange.
+// statsHealth ignores range: coverage and gaps are always over model.HealthRange.
 func statsHealth(ctx context.Context, q statsQuery) (any, error) {
 	wm, err := q.reader.StatsWatermark(ctx)
 	if err != nil {
 		return nil, err
 	}
-	win := stats.HealthRange.Window(q.window.To)
+	win := q.healthWindow()
 	d, err := q.load(ctx, win.From, win.To)
 	if err != nil {
 		return nil, err
 	}
+	return q.healthOf(wm, d), nil
+}
+
+// healthWindow is the window health measures over, whatever the range.
+func (q statsQuery) healthWindow() model.Window { return model.HealthRange.Window(q.window.To) }
+
+// healthOf answers the watermark, coverage and gaps over the health window from d.
+func (q statsQuery) healthOf(wm model.Watermark, d model.Data) wire.StatsHealth {
+	win := q.healthWindow()
 	out := wire.StatsHealth{LastSeq: wm.LastSeq, EventSeq: wm.EventSeq, Behind: max(wm.EventSeq-wm.LastSeq, 0),
-		FactsVersion: wm.FactsVersion, WantVersion: stats.FactsVersion, CompactedTo: wm.CompactedTo,
+		FactsVersion: wm.FactsVersion, WantVersion: model.FactsVersion, CompactedTo: wm.CompactedTo,
 		SlotHorizon: wm.SlotHorizon, From: win.From, To: win.To, Coverage: []wire.StatsCoverage{},
 		Gaps: []wire.StatsGap{}}
-	for _, m := range stats.Measures {
-		v := stats.Compute(m, d, win.Whole())
+	for _, m := range model.Measures {
+		v := model.Compute(m, d, win.Whole())
 		out.Coverage = append(out.Coverage, wire.StatsCoverage{Metric: string(m), Samples: v.Samples,
 			Coverage: v.Coverage})
 	}
-	for _, g := range stats.Gaps(wm, d) {
+	for _, g := range model.Gaps(wm, d) {
 		out.Gaps = append(out.Gaps, wire.StatsGap{Kind: string(g.Kind), Count: g.Count})
+	}
+	return out
+}
+
+// statsViewBreakdown is one split the full Stats view shows.
+type statsViewBreakdown struct {
+	metric model.Measure
+	by     model.Dimension
+}
+
+// statsViewBreakdowns are the splits GET /api/v1/stats/view answers, in this order (SCENARIOS SF-44).
+var statsViewBreakdowns = []statsViewBreakdown{
+	{model.MeasureSlotUtilisation, model.DimHost}, {model.MeasureTokens, model.DimModel},
+	{model.MeasureCIRed, model.DimProject}, {model.MeasureArbiterRulings, model.DimProject},
+	{model.MeasureArbiterAnswered, model.DimProject}, {model.MeasureArbiterAgreed, model.DimProject},
+	{model.MeasureArbiterAgreement, model.DimProject}, {model.MeasureMerged, model.DimProject},
+}
+
+// statsView answers the summary, health and breakdowns of the full view from one store read over the widest window
+// they need; each part is cut to its own window, so it equals its own route's answer (SCENARIOS SF-44).
+func statsView(ctx context.Context, q statsQuery) (any, error) {
+	wm, err := q.reader.StatsWatermark(ctx)
+	if err != nil {
+		return nil, err
+	}
+	prev, health := q.window.Previous(), q.healthWindow()
+	from := prev.From
+	if health.From.Before(from) {
+		from = health.From
+	}
+	d, err := q.load(ctx, from, q.window.To)
+	if err != nil {
+		return nil, err
+	}
+	out := wire.StatsView{Summary: q.summaryOf(d.Window(prev.From, q.window.To)),
+		Health: q.healthOf(wm, d.Window(health.From, health.To)), Breakdowns: []wire.StatsBreakdown{}}
+	cur := d.Window(q.window.From, q.window.To)
+	for _, b := range statsViewBreakdowns {
+		out.Breakdowns = append(out.Breakdowns, q.breakdownOf(b.metric, b.by, cur))
 	}
 	return out, nil
 }

@@ -91,6 +91,8 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
 
 - Foundation packages `model`, `clock`, `safego`, `atomicfile`, `palette`, `forge` (the package itself, not `forge/github` or `forge/gitea`), `version`, `digest` and `prompt` import no other fanin package.
 - `store` imports only `model` and `clock` (plus the SQLite driver).
+  A pure function the store needs at write time (derivation, rollup) lives in `internal/model`; the store's allow list
+  does not grow (QL-21).
 - `runtime` and its adapters (`runtime/...`) import only `clock`, `model`, `safego` and `atomicfile` (and each other): nothing else from fanin.
 - `sched` is the top of the stack: only code under `cmd/` imports it.
 - `pkg/faninmcp` imports nothing from `internal/`.
@@ -147,9 +149,11 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
   hand next to the code (`fake_test.go`, shared fakes in `internal/<pkg>/testutil`).
 - Table-driven tests with `t.Run(name, …)`. Test names cite their scenario: `TestGate/GH-2_review_older_than_head`.
 - `go test -race` in the mirror, plus a plain `-count=1 -shuffle=on` pass.
-- Coverage: no global gate. `internal/gate`, `internal/sched`, `internal/store` and `internal/hook` must be at
-  least 90 % lines (see Conflicts 9). `make coverage` allows `COVERAGE_HEADROOM` (1.0 point, in the Makefile) below
-  that, so a run that measures 89.3 to 89.9 % does not turn a PR red; a package under 89 % fails.
+- Coverage: no global gate. Each gated package has its own floor in `quality/coverage.txt` (`<pkg> <percent>`
+  lines): gate, sched, store, hook, permission, report, owner, review and watchdog. A floor is the value `make
+  coverage` measured, truncated to one decimal. A package below its floor fails; one more than 1.0 point above it
+  prints a hint to raise the floor (no failure). Floors only rise: a PR may raise a line, never lower one, and a new
+  gated package starts at its measured value.
 
 ### Lint
 
@@ -182,7 +186,7 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
 | 6 | Open-PR limit: 1 (JIT-Pack), 1 per session (glissando), 2 (Stella) | One open feature PR per worker; the orchestrator's slot count bounds the total |
 | 7 | Spec-only PRs and "ADR before" (framehive, honeycomb) vs same PR / ADR only for a tradeoff (skipper, JIT-Pack) | Specs and ADRs ship with their code. Exception: step-0 style design docs in `docs/dev/` may land alone because they are inputs, not decisions on code |
 | 8 | File size: 300 / 350 / 400 / 800 with a ratchet / none | Soft cap of 400 lines per `.go` file (tests excluded), checked by `scripts/check-file-size.sh` with a shrinking exception list |
-| 9 | Coverage: 95/90 (honeycomb), 75/90 (JIT-Pack), ≥90 + mutation (framehive), none (skipper, glissando) | No global gate; ≥90 % lines for gate, sched, store and hook, enforced in the mirror. Mutation testing is not adopted for now |
+| 9 | Coverage: 95/90 (honeycomb), 75/90 (JIT-Pack), ≥90 + mutation (framehive), none (skipper, glissando) | No global gate; per-package floors in `quality/coverage.txt` (measured values), enforced in the mirror. Mutation testing is not adopted for now |
 | 10 | Docs: `docs/user` + `docs/dev` (5 repos) vs flat `docs/` + `dev-docs/` (JIT-Pack); ADR naming `NNNN-slug` vs `ADR-NNN_Title` vs a decision log | `docs/user` + `docs/dev`, ADRs at `docs/dev/adr/NNNN-slug.md` (owner global rule) |
 | 11 | Trailers judged per commit (framehive) vs per PR (honeycomb) | No spec trailers. The PR body names the scenario IDs it covers; a check fails on an unknown ID |
 | 12 | Mocks: none (glissando, JIT-Pack) vs framework mocks allowed (honeycomb PHP) | Hand-written fakes only |
@@ -214,6 +218,7 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
 - Specs and ADRs ship with their code. ADRs only for a real tradeoff: `docs/dev/adr/NNNN-slug.md`
   (check the next free number on origin/main).
 - Docs: `docs/user/` (install, operation, configuration) and `docs/dev/` only.
+- Append-only lists (`docs/dev/scenarios.md`, `scripts/scenario-open.txt`, `scripts/scenario-exceptions.txt`) use `merge=union` in `.gitattributes`, so parallel PRs that each add a line don't conflict; `make union-lists-check` fails on a duplicated entry. Add a file there only if nothing but appending matters.
 
 ## Code
 
@@ -247,7 +252,7 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
 ## 5. CI mirror for the fanin repo
 
 `make ci` runs inside `nix develop`. GitHub CI runs the same checks as separate jobs, each with its own signal:
-`lint` (`make ci-lint`), `checks` (`make ci-checks`), `test` (`make ci-test`), `coverage` (`make ci-coverage`),
+`lint` (`make ci-lint`), `checks` (`make ci-checks`), `test` (`make ci-test`, run as the four parts `test-sched`, `test-rest`, `test-shuffle-sched` and `test-shuffle-rest`, each its own job under 20 minutes; `test` itself only gates on all four, so the required check name stays), `coverage` (`make ci-coverage`),
 `integration` and `flake` (`nix flake check`), next to `render`. `make ci` is `fast` (fmt-check, vet, lint) followed by
 the other groups, so lint, the most common red check, fails first; run `make fast` for that stage alone, before a push.
 
@@ -260,7 +265,7 @@ the repo lists `CodeQL` as required (`gate.required_checks` names the CI jobs on
 ```make
 GO_PKGS := ./cmd/... ./internal/... ./pkg/...
 
-ci: fast ci-checks ci-test ci-coverage   # the groups hold: check-no-sleeps check-file-size vendor-check test test-shuffle coverage check-ratchet vuln schema-check scenario-check
+ci: fast ci-checks ci-test ci-coverage   # the groups hold: check-no-sleeps check-file-size vendor-check test test-shuffle test-crash coverage check-ratchet vuln schema-check scenario-check
 
 fmt-check:       ; test -z "$$(gofmt -l cmd internal pkg)"
 vet:             ; go vet $(GO_PKGS)
@@ -269,8 +274,9 @@ check-file-size: ; scripts/check-file-size.sh 400 scripts/file-size-exceptions.t
 vendor-check:    ; go mod tidy && go mod vendor && git diff --exit-code -- go.mod go.sum vendor
 test:            ; go test -race -coverprofile=cover.out $(GO_PKGS)
 test-shuffle:    ; scripts/check-test-time.sh 120 75 go test -race -count=1 -shuffle=on -timeout=120s $(SHUFFLE_PKGS)   # then SHARDED_PKGS in shards
+test-crash:      ; for k in 0 1 2 3; do go test -count=1 -timeout=120s -run '^TestCrashOrder$$' ./internal/sched -sched.part=$$k/4; done
 check-test-shards: ; for p in $(SHARDED_PKGS); do scripts/test-shards.sh check $$p $(SHUFFLE_SHARDS); done
-coverage:        ; scripts/check-coverage.sh cover.out 90 internal/gate internal/sched internal/store internal/hook
+coverage:        ; scripts/check-coverage.sh cover.out quality/coverage.txt
 lint:            ; golangci-lint config verify && golangci-lint run
 vuln:            ; govulncheck $(GO_PKGS)
 schema-check:    ; go run ./internal/config/cmd/schemacheck config/examples   # every example config validates
@@ -295,15 +301,29 @@ Notes on the targets:
   store fault sweeps of `sched` (WD-8) fail every store call of a step, one fresh rig each, only without `-race`
   (the `coverage` run); under `-race` a sweep visits two fault points per case, and the result, step and timer
   sweeps every fourth case (`faultStride`, `racedOut`).
-- **Sharded shuffle run.** A CI runner varies 1.5 to 2x in speed for the same code, and `sched` and `owner` ran
-  within 10% of the 120s timeout on a slow one. `test-shuffle` runs every package but `SHARDED_PKGS` (`sched`,
-  `owner`) in one `go test`, then each of those in `SHUFFLE_SHARDS` (4) separate `go test -run` invocations, each
+- **Coverage-run speed.** Sharding (below) splits `sched` by top-level test, but `TestCrashOrder` alone was two
+  thirds of its CPU, all in one shard: it replayed every write index of 4 seeds, and `FuzzSchedOrder` repeated the
+  32 seeds `TestRandomOrder` runs. Under cover
+  the crash replay takes part 0 of 4 of the write indexes and the fuzz corpus the first 4 seeds; both cover the
+  same statements as the full size. `make test-crash` (in `ci-test`) replays every index without `-race` or cover,
+  one part per `go test` under `SHUFFLE_TIMEOUT`. The heavy top-level tests of `sched` (the crash, random-order and
+  fault-sweep drivers) call `parallel(t)`, so they overlap instead of running one after another. The harness
+  reopens the store file on each restart on purpose: a restart is what the crash tests model.
+- **Sharded shuffle run.** A CI runner varies 1.5 to 2x in speed for the same code, and a host shared with
+  other workers (load average 30 on 16 cores) up to 5x; `sched` and `owner` ran within 10% of the 120s timeout on a
+  slow one, and four shards timed out on the shared host (task fanin-901). `test-shuffle` runs every package but `SHARDED_PKGS` (`sched`,
+  `owner`) in one `go test`, then each of those in `SHUFFLE_SHARDS` (8) separate `go test -run` invocations, each
   with its own 120s `SHUFFLE_TIMEOUT` and time warning. `scripts/test-shards.sh regex` takes every n-th top-level
   test of the sorted `go test -list` output, so a new test lands in a shard without an edit. `check-test-shards`
   (in `ci-checks`) fails unless the shards run every top-level test exactly once. The timeout stays 120s
-  per `go test` invocation, so each shard has its own 120s and a sharded package may take up to 4x120s in total.
+  per `go test` invocation, so each shard has its own 120s and a sharded package may take up to 8x120s in total.
   That is a deliberate loosening of the per-package budget: 120s still catches one hung or slow shard, and
   shuffle never mixes tests across shards. The owner accepted this on 2026-12-09 (PR 501).
+- **Sharded coverage run.** The unsharded `sched` coverage run took 253 to 265s of its 300s `COVERAGE_TIMEOUT` and
+  timed out once a merge added tests (task fanin-901). `coverage` and `coverage-stable` run `COVERAGE_SHARDED`
+  (`internal/sched`) through `scripts/cover-sharded.sh` in `COVERAGE_SHARDS` (4) `go test -run` shards, each under its
+  own `COVERAGE_TIMEOUT`, and `scripts/merge-coverage.sh` merges the profiles (a block is covered when any shard
+  covered it), so the floor and the stable-coverage check still see the whole package.
 - **Test-time warning.** `test-shuffle`, `coverage` and `integration` run through `scripts/check-test-time.sh`,
   which prints a GitHub `::warning` (and a job-summary line) for each package past 75% of the run's timeout
   (`SHUFFLE_TIMEOUT` 120s, `COVERAGE_TIMEOUT` 300s, `INTEGRATION_TIMEOUT` 120s). It never fails the job: a

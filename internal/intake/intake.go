@@ -22,9 +22,6 @@ import (
 // KindOpencode is the name of the worker kind that runs in the opencode sandbox (see SCENARIOS SP-9).
 const KindOpencode = "opencode"
 
-// maxTitleRunes caps the title taken from the first line of a task text.
-const maxTitleRunes = 80
-
 // The intake errors; the API maps them to status codes.
 var (
 	// ErrInvalid is a request that breaks a rule; nothing was queued.
@@ -72,6 +69,8 @@ type TaskRequest struct {
 	// Milestone names the milestone the task joins and Size its size class (SCENARIOS MS-4, MS-12).
 	Milestone model.MilestoneID
 	Size      model.Size
+	// Check runs the thin-task checks of the project's intake block; the owner sources set it (SCENARIOS IN-14).
+	Check bool
 }
 
 // Service queues requests in the store, checked against the config.
@@ -234,6 +233,12 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 		}
 	}
 	task := r.task()
+	if r.Check {
+		task.Warnings = r.findings(p.Intake)
+		if p.Intake.Strict && len(task.Warnings) > 0 {
+			return "", refuseThin(task.Warnings)
+		}
+	}
 	if err := refuseNamedPredecessor(ctx, tx, r, task.Prompt); err != nil {
 		return "", err
 	}
@@ -351,45 +356,5 @@ func defaultPriority(pr int) model.Priority {
 
 func title(text string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
-	if r := []rune(line); len(r) > maxTitleRunes {
-		return string(r[:maxTitleRunes])
-	}
-	return line
-}
-
-// refuseDuplicateFix refuses a CI fix task of a base and checks that an open task of the project already fixes, so
-// a hand-queued and an auto-queued fix never both run (SCENARIOS GH-32).
-func refuseDuplicateFix(ctx context.Context, tx *store.Tx, task model.Task) error {
-	base, checks, ok := model.FixChecks(task.Title)
-	if !ok {
-		return nil
-	}
-	tasks, err := tx.ProjectTasks(ctx, task.Project)
-	if err != nil {
-		return err
-	}
-	for _, t := range tasks {
-		b, c, ok := model.FixChecks(t.Title)
-		if ok && b == base && slices.Equal(c, checks) && !t.State.Terminal() {
-			return invalidf("a fix of %s on %s is already queued as task %s; wait for it or cancel it first", strings.Join(checks, ", "),
-				base, t.ID)
-		}
-	}
-	return nil
-}
-
-// refuseNamedPredecessor refuses a text that says it needs an open task of the project that r.After does not name,
-// so the task does not start, find its predecessor missing and ask the owner (SCENARIOS IN-6).
-func refuseNamedPredecessor(ctx context.Context, tx *store.Tx, r TaskRequest, text string) error {
-	tasks, err := tx.ProjectTasks(ctx, r.Project)
-	if err != nil {
-		return err
-	}
-	for _, p := range model.NamedPredecessors(text, tasks) {
-		if p.ID == r.ID || slices.Contains(r.After, p.ID) || strings.TrimSpace(r.Replaces) == string(p.ID) {
-			continue
-		}
-		return invalidf("the text needs task %s (%s), which is still open; queue it with --after %s", p.ID, p.Title, p.ID)
-	}
-	return nil
+	return cutTitle(line)
 }

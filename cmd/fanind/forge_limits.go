@@ -13,3 +13,15 @@ func (f *forges) rateLimits() []wire.ForgeLimit {
 	}
 	return out
 }
+
+// modelLimits lists the model quotas that wait for their reset, for status and overview (SCENARIOS GH-69).
+func (d *deps) modelLimits() []wire.ModelLimit {
+	out := []wire.ModelLimit{}
+	if d.quota == nil {
+		return out
+	}
+	for _, l := range d.quota.Active(d.clock.Now()) {
+		out = append(out, wire.ModelLimit{Kind: l.Kind, Until: l.Until})
+	}
+	return out
+}

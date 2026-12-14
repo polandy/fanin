@@ -340,25 +340,27 @@ func TestReportPushedWithKnownPR(t *testing.T) {
 			},
 			want: pushed},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			e := newEnv(t)
-			if tc.task.ID != "" {
-				e = newEnvTask(t, tc.task)
-			}
-			tc.setup(t, e)
-			if err := e.svc.Report(context.Background(), "r2", curToken, pushed); err != nil {
-				t.Fatalf("Report pushed: %v", err)
-			}
-			if diff := cmp.Diff(&tc.want, e.result(t, "r2")); diff != "" {
-				t.Errorf("result (-want +got):\n%s", diff)
-			}
-			evs := e.events(t, model.EventResultReported)
-			if got := evs[len(evs)-1].Detail; got != string(tc.want.Kind) {
-				t.Errorf("result_reported = %q, want %q", got, tc.want.Kind)
-			}
-		})
-	}
+	t.Run("GH-18_pushed_is_done_pr_for_a_known_PR", func(t *testing.T) {
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				e := newEnv(t)
+				if tc.task.ID != "" {
+					e = newEnvTask(t, tc.task)
+				}
+				tc.setup(t, e)
+				if err := e.svc.Report(context.Background(), "r2", curToken, pushed); err != nil {
+					t.Fatalf("Report pushed: %v", err)
+				}
+				if diff := cmp.Diff(&tc.want, e.result(t, "r2")); diff != "" {
+					t.Errorf("result (-want +got):\n%s", diff)
+				}
+				evs := e.events(t, model.EventResultReported)
+				if got := evs[len(evs)-1].Detail; got != string(tc.want.Kind) {
+					t.Errorf("result_reported = %q, want %q", got, tc.want.Kind)
+				}
+			})
+		}
+	})
 }
 
 func TestReportAnalysisKinds(t *testing.T) {
@@ -415,6 +417,24 @@ func TestProgress(t *testing.T) {
 	if err != nil || len(rows) != 1 || rows[0].Kind != model.TelemetryHeartbeat || rows[0].RunID != "r2" {
 		t.Errorf("telemetry = %+v, %v; want one heartbeat of r2", rows, err)
 	}
+}
+
+// TestProgressAttrs: a progress note with attrs is stored with them (SCENARIOS EA-13).
+func TestProgressAttrs(t *testing.T) {
+	t.Run("EA-13_progress_stores_the_verify_attrs_on_the_event", func(t *testing.T) {
+		e := newEnv(t)
+		attrs := model.Attrs{model.AttrVerifyStep: "lint"}
+		if err := e.svc.ProgressAttrs(context.Background(), "r2", curToken, "verify: lint", attrs); err != nil {
+			t.Fatalf("ProgressAttrs: %v", err)
+		}
+		evs := e.events(t, model.EventProgress)
+		if len(evs) != 1 {
+			t.Fatalf("progress events = %v, want 1", evs)
+		}
+		if diff := cmp.Diff(attrs, evs[0].Attrs); diff != "" {
+			t.Errorf("attrs (-want +got):\n%s", diff)
+		}
+	})
 }
 
 func TestFromWire(t *testing.T) {

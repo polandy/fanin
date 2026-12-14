@@ -109,6 +109,22 @@ func (c *Client) Report(ctx context.Context, r Report) error {
 		}
 		r.File, r.Content = filepath.Base(r.File), string(data)
 	}
+	if len(r.Attachments) > 0 {
+		as := make([]Attachment, len(r.Attachments))
+		for i, a := range r.Attachments {
+			if a.Content == nil {
+				data, err := os.ReadFile(a.File)
+				if err != nil {
+					return fmt.Errorf("%w: %w; name the path of an existing .html or image file in attachments",
+						ErrResultFile, err)
+				}
+				a.Content = data
+			}
+			a.File = filepath.Base(a.File)
+			as[i] = a
+		}
+		r.Attachments = as
+	}
 	return c.post(ctx, ReportPath(c.run), r, nil)
 }
 
@@ -157,6 +173,19 @@ func (c *Client) Decide(ctx context.Context, in Decide) (DecideAnswer, error) {
 	if res.DecisionID == "" {
 		return DecideAnswer{}, fmt.Errorf("%w: POST %s answered without a decision ID; update fanin",
 			ErrAnswer, DecidePath(c.run))
+	}
+	return res, nil
+}
+
+// Reserve takes the next number of a numbered series for the run's task through fanind (SCENARIOS CH-52).
+func (c *Client) Reserve(ctx context.Context, in Reserve) (ReserveAnswer, error) {
+	var res ReserveAnswer
+	if err := c.post(ctx, ReservePath(c.run), in, &res); err != nil {
+		return ReserveAnswer{}, err
+	}
+	if res.Number == "" {
+		return ReserveAnswer{}, fmt.Errorf("%w: POST %s answered without a number; update fanin",
+			ErrAnswer, ReservePath(c.run))
 	}
 	return res, nil
 }

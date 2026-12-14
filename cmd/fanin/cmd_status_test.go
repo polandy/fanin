@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -166,6 +167,22 @@ func TestStatus(t *testing.T) {
 		}
 	})
 
+	t.Run("MG-31_a_release_hold_names_the_PR_it_waits_for", func(t *testing.T) {
+		st, _, url := startDaemon(t)
+		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.SetHold(ctx, model.Hold{ID: "h3", Project: projAlpha, Kind: model.HoldRelease,
+				Reason: "release v1.2.0", PR: 7})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		code, lines, errOut := statusRun(t, url)
+		want := "open: release hold (waits for #7) (release v1.2.0)"
+		if code != cli.ExitOK || !slices.ContainsFunc(lines, func(l string) bool { return strings.HasSuffix(l, want) }) {
+			t.Errorf("status = %d %q %s, want a line ending %q", code, lines, errOut, want)
+		}
+	})
+
 	t.Run("ST-5_a_failed_task_and_its_stranded_dependent_are_counted", func(t *testing.T) {
 		st, _, url := startDaemon(t)
 		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
@@ -230,6 +247,23 @@ func TestStatus(t *testing.T) {
 		}
 	})
 
+	t.Run("AW-61_a_run_over_its_measured_token_budget_shows_its_level", func(t *testing.T) {
+		st, _, url := startDaemon(t)
+		fillStatus(t, st)
+		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTokenOverBudget, Project: projAlpha, TaskID: "a1",
+				RunID: "r1", Attrs: model.Attrs{model.AttrBudgetLevel: "6x", model.AttrBudgetMedian: "100",
+					model.AttrBudgetTokens: "700"}})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		_, lines, _ := statusRun(t, url, projAlpha)
+		if len(lines) != 1 || !strings.Contains(lines[0], "token budget 6x (a1)") {
+			t.Errorf("status alpha = %q, want one line with token budget 6x (a1)", lines)
+		}
+	})
+
 	t.Run("ST-1_lock_after_its_lease_ran_out_is_stale", func(t *testing.T) {
 		st, clk, url := startDaemon(t)
 		fillStatus(t, st)
@@ -283,6 +317,16 @@ func TestLimitLines(t *testing.T) {
 		}
 		if got := limitLines(nil); len(got) != 0 {
 			t.Errorf("limitLines(nil) = %q, want none", got)
+		}
+	})
+	t.Run("GH-69_status_names_the_model_quota_and_its_reset", func(t *testing.T) {
+		got := quotaLines([]wire.ModelLimit{{Kind: kindClaude, Until: time.Date(2026, 12, 12, 15, 0, 0, 0, time.UTC)}})
+		want := []string{"claude quota exhausted until 15:00 UTC"}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("quotaLines mismatch (-want +got):\n%s", diff)
+		}
+		if got := quotaLines(nil); len(got) != 0 {
+			t.Errorf("quotaLines(nil) = %q, want none", got)
 		}
 	})
 }

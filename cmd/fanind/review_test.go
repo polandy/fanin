@@ -111,13 +111,13 @@ func TestDaemonReviewer(t *testing.T) {
 		const shots = "shots"
 		p := config.Project{ReviewSkill: "/pr-review", ReviewModel: "sonnet", ReviewTimeout: config.Duration(time.Minute),
 			ReviewChecks: []config.ReviewCheck{{Kind: config.ReviewCheckRender, Artifact: shots, Widths: []int{1280, 390},
-				MaxFiles: 4, MaxBytes: 1000}}}
+				MaxFiles: 4, MaxBytes: 1000}}, ReviewScreenshotHosts: []string{"img.example"}}
 		got, err := reviewConfig(p)
 		if err != nil {
 			t.Fatal(err)
 		}
 		want := review.Config{Skill: "/pr-review", Model: "sonnet", Timeout: time.Minute, Render: []review.RenderCheck{
-			{Artifact: shots, Widths: []int{1280, 390}, MaxFiles: 4, MaxBytes: 1000}}}
+			{Artifact: shots, Widths: []int{1280, 390}, MaxFiles: 4, MaxBytes: 1000}}, ScreenshotHosts: []string{"img.example"}}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("config (-want +got):\n%s", diff)
 		}

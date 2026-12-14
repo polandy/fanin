@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 	"slices"
 
@@ -22,21 +23,27 @@ import (
 // ErrNoSkills is a verify-init run spawned without Deps.Skills; it fails closed (SCENARIOS VF-24).
 var ErrNoSkills = errors.New("sched: no skill provisioner")
 
-// Provisioner writes the named embedded skills into a run's worktree; skills.Provision is the real one.
+// Provisioner writes the named embedded skills beside a run's worktree and returns the directory to hand to the
+// agent; skills.Provision is the real one.
 type Provisioner interface {
-	Provision(ctx context.Context, worktree string, names ...string) error
+	Provision(ctx context.Context, worktree string, names ...string) (string, error)
+}
+
+// LegacySkills removes the skill copies older fanin versions left in a worktree; skills.RemoveLegacy is the real one.
+type LegacySkills interface {
+	RemoveLegacy(ctx context.Context, log *slog.Logger, worktree string) error
 }
 
 // What a handover carries over from the task's earlier runs (spec: docs/dev/spec/handover.md).
 const (
 	// HandoverErrors is how many of the latest errors a handover lists.
-	HandoverErrors = 5
+	HandoverErrors = store.RunErrorsKept
 	// HandoverTailLines is how many lines of the spent run's tail a handover keeps.
 	HandoverTailLines = model.RunTailLines
 )
 
 // RolledOverDetail leads the detail of a run that was replaced by a fresh one.
-const RolledOverDetail = "rolled over: "
+const RolledOverDetail = model.DetailRolledOver
 
 // The notes a handover lists as open.
 const (
@@ -61,9 +68,6 @@ const (
 // savedNote is the open note of a spent run's work that fanind committed as hash and pushed to branch.
 func savedNote(hash, branch string) string { return fmt.Sprintf(openSaved, hash, branch) }
 
-// errorDetails lead the run_state details a handover lists as errors.
-var errorDetails = []string{StalledDetail, SpawnFailedDetail, TimeoutDetail, RolledOverDetail, NudgeFailedDetail}
-
 // handOver replaces a spent run by a fresh run in the same slot that carries the handover in its prompt; once the
 // task has used max_runs_per_task runs, the task moves to fallback instead and the worker stays open.
 func (s *Scheduler) handOver(ctx context.Context, p config.Project, run model.Run, reason string,
@@ -74,6 +78,14 @@ func (s *Scheduler) handOver(ctx context.Context, p config.Project, run model.Ru
 // handOverWith is handOver with opts.
 func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run model.Run, reason string,
 	why model.RolloverReason, fallback model.TaskState, o handOpts) error {
+	diag, triaged, err := s.capabilityTriage(ctx, run)
+	if err != nil {
+		return err
+	}
+	if triaged {
+		reason = TriageLead + string(model.TriageCapability) + ": " + reason
+		o.notes = append(slices.Clone(o.notes), fmt.Sprintf(TriageNote, diag))
+	}
 	runs, err := s.d.Store.Runs(ctx, run.TaskID)
 	if err != nil {
 		return fmt.Errorf("sched: read the runs of %s: %w", run.TaskID, err)
@@ -101,7 +113,10 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 	if err != nil {
 		return err
 	}
-	tree, hasTree := treeOf(p, task, run.Hint)
+	tree, hasTree, err := s.treeFor(ctx, p, task, run.Hint)
+	if err != nil {
+		return err
+	}
 	if hasTree {
 		ho.Worktree, ho.Branch = tree.Path, cmp.Or(ho.Branch, tree.Branch)
 	}
@@ -109,7 +124,7 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 		task = diagnosisTask(task)
 	}
 	ho.Open = append(ho.Open, o.notes...)
-	if _, _, err := s.spec(p, task, run.Hint, "", ho.Markdown()); err != nil {
+	if _, _, err := s.spec(ctx, p, task, run.Hint, "", ho.Markdown()); err != nil {
 		return err
 	}
 	timers, err := s.taskTimers(ctx, run.TaskID)
@@ -172,6 +187,9 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 		if o.failures && pr != 0 {
 			ho.Failures = s.ciDigest(ctx, p, run, pr).Render(digest.MaxBytes)
 		}
+		if o.diagnosis && hasTree {
+			ho.Merge = s.mergeFacts(ctx, p, tree.Path)
+		}
 		s.post(ctx, func(ctx context.Context) {
 			delete(s.closing, run.ID)
 			if stopErr == nil {
@@ -185,33 +203,24 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 	return nil
 }
 
-// handover gathers what run leaves its follow-up run.
+// handover gathers what run leaves its follow-up run from the facts of its task and of run (SCENARIOS RP-35).
 func (s *Scheduler) handover(ctx context.Context, run model.Run, reason string) (prompt.Handover, error) {
-	evs, err := s.d.Store.Events(ctx, run.TaskID)
+	f, err := s.d.Store.DecisionFacts(ctx, run.TaskID)
 	if err != nil {
-		return prompt.Handover{}, fmt.Errorf("sched: read the events of %s: %w", run.TaskID, err)
+		return prompt.Handover{}, fmt.Errorf("sched: read the facts of %s: %w", run.TaskID, err)
 	}
-	h := prompt.Handover{FromRun: run.Number, Reason: reason, Branch: run.Branch,
+	rf, err := s.d.Store.RunDecisionFacts(ctx, run.ID)
+	if err != nil {
+		return prompt.Handover{}, fmt.Errorf("sched: read the facts of %s: %w", run.ID, err)
+	}
+	h := prompt.Handover{FromRun: run.Number, Reason: reason, Branch: run.Branch, State: rf.Progress,
 		Tail: lastLines(run.Tail, HandoverTailLines)}
-	var step string
-	for _, ev := range evs {
-		u, isVerify, err := verifyProgress(ev)
-		if err != nil {
-			return prompt.Handover{}, fmt.Errorf("sched: read the verify progress of %s: %w", run.TaskID, err)
-		}
-		switch {
-		case isVerify:
-			step, h.FailedStep = verifyStep(u, step, h.FailedStep)
-			if ev.RunID == run.ID {
-				h.State = ev.Detail
-			}
-		case ev.RunID == run.ID && ev.Type == model.EventProgress:
-			h.State = ev.Detail
-		case ev.Type == model.EventRunState && hasAnyPrefix(ev.Detail, errorDetails):
-			h.Errors = append(h.Errors, fmt.Sprintf("run %s: %s", ev.RunID, ev.Detail))
-		}
+	if f.FailedOutcome != "" {
+		h.FailedStep = fmt.Sprintf(failedStep, f.FailedStep, f.FailedOutcome)
 	}
-	h.Errors = h.Errors[max(0, len(h.Errors)-HandoverErrors):]
+	for _, e := range f.RunErrors {
+		h.Errors = append(h.Errors, fmt.Sprintf("run %s: %s", e.Run, e.Detail))
+	}
 	if res := run.Result; res != nil {
 		if h.State == "" {
 			h.State = fmt.Sprintf("Last report: %s %s", res.Kind, res.Text)
@@ -249,9 +258,10 @@ func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Tas
 	s.spawning[run.ID] = cancel
 	s.goCounted(ctx, log, func(ctx context.Context) {
 		defer cancel()
-		err := s.prepareTree(sctx, p, spec)
+		err := s.prepareTree(sctx, p, &spec)
 		if err == nil {
-			err = s.provisionSkills(sctx, task, spec)
+			s.removeLegacySkills(sctx, log, spec)
+			spec.SkillDir, err = s.provisionSkills(sctx, task, spec)
 		}
 		if err != nil {
 			s.post(ctx, func(ctx context.Context) { s.started(ctx, p, run, runtime.RunHandle{}, err) })
@@ -262,34 +272,50 @@ func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Tas
 	})
 }
 
-// verifySkill is the skill a task's labels call for: create for verify-init, maintain for verify-maintain, "" for none.
-func verifySkill(task model.Task) string {
+// verifySkills are the skills a task's labels call for: create (verify and formal) for verify-init, maintain for
+// verify-maintain, none otherwise.
+func verifySkills(task model.Task) []string {
 	switch {
 	case slices.Contains(task.Labels, model.LabelVerifyInit):
-		return skills.CreateVerify
+		return []string{skills.CreateVerify, skills.CreateFormalVerification}
 	case slices.Contains(task.Labels, model.LabelVerifyMaintain):
-		return skills.MaintainVerify
-	}
-	return ""
-}
-
-// provisionSkills puts the verify skill a task's labels call for into its worktree (SCENARIOS VF-24, VF-27).
-func (s *Scheduler) provisionSkills(ctx context.Context, task model.Task, spec runtime.RunSpec) error {
-	name := verifySkill(task)
-	if name == "" {
-		return nil
-	}
-	if s.d.Skills == nil {
-		return fmt.Errorf("%w: task %s needs %s in %s; wire Deps.Skills", ErrNoSkills, task.ID, name, spec.Worktree)
-	}
-	if err := s.d.Skills.Provision(ctx, spec.Worktree, name); err != nil {
-		return fmt.Errorf("sched: provision %s for task %s: %w", name, task.ID, err)
+		return []string{skills.MaintainVerify}
 	}
 	return nil
 }
 
-// prepareTree creates or reuses the worktree of a spec with a branch (SCENARIOS SP-12).
-func (s *Scheduler) prepareTree(ctx context.Context, p config.Project, spec runtime.RunSpec) error {
+// provisionSkills writes the verify skill a task's labels call for beside its worktree and returns that directory, or
+// "" when no skill is called for (SCENARIOS VF-24, VF-27).
+func (s *Scheduler) provisionSkills(ctx context.Context, task model.Task, spec runtime.RunSpec) (string, error) {
+	names := verifySkills(task)
+	if len(names) == 0 {
+		return "", nil
+	}
+	if s.d.Skills == nil {
+		return "", fmt.Errorf("%w: task %s needs %v in %s; wire Deps.Skills", ErrNoSkills, task.ID, names, spec.Worktree)
+	}
+	dir, err := s.d.Skills.Provision(ctx, spec.Worktree, names...)
+	if err != nil {
+		return "", fmt.Errorf("sched: provision %v for task %s: %w", names, task.ID, err)
+	}
+	return dir, nil
+}
+
+// removeLegacySkills clears fanin's old in-worktree skill copies from a run's worktree; a failure is logged and the
+// run starts anyway (SCENARIOS VF-58).
+func (s *Scheduler) removeLegacySkills(ctx context.Context, log *slog.Logger, spec runtime.RunSpec) {
+	if s.d.Legacy == nil || spec.Branch == "" {
+		return
+	}
+	if err := s.d.Legacy.RemoveLegacy(ctx, log, spec.Worktree); err != nil {
+		log.WarnContext(ctx, "sched: legacy skill cleanup failed; the run starts anyway", "worktree", spec.Worktree,
+			"error", err)
+	}
+}
+
+// prepareTree creates or reuses the worktree of a spec with a branch (SCENARIOS SP-12); a branch checked out in
+// a clean worktree no task owns moves the spec there (SP-35).
+func (s *Scheduler) prepareTree(ctx context.Context, p config.Project, spec *runtime.RunSpec) error {
 	if spec.Branch == "" {
 		return nil
 	}
@@ -302,8 +328,10 @@ func (s *Scheduler) prepareTree(ctx context.Context, p config.Project, spec runt
 	var held *worktree.HeldError
 	if errors.As(err, &held) {
 		var released bool
-		if released, err = s.releaseHeld(ctx, p, spec, held, err); released {
+		if released, err = s.releaseHeld(ctx, p, *spec, held, err); released {
 			err = s.d.Worktrees.Prepare(ctx, p, tree)
+		} else if errors.Is(err, errUnowned) {
+			err = s.adoptHeld(ctx, p, spec, held)
 		}
 	}
 	if err != nil {
@@ -312,16 +340,20 @@ func (s *Scheduler) prepareTree(ctx context.Context, p config.Project, spec runt
 	return nil
 }
 
-// releaseHeld frees a branch held by the worktree of another done or canceled task of p; a holder that is live,
-// failed (it may be requeued) or no task's keeps heldErr (SCENARIOS SP-19).
+// releaseHeld frees a branch held by the worktree of another done, canceled or failed task of p; a live holder or no
+// task's keeps heldErr (SCENARIOS SP-19).
 func (s *Scheduler) releaseHeld(ctx context.Context, p config.Project, spec runtime.RunSpec,
 	held *worktree.HeldError, heldErr error) (bool, error) {
 	holder, err := s.holderOf(ctx, p, spec.TaskID, held.Holder)
 	if err != nil {
 		return false, err
 	}
-	if holder.ID == "" || (holder.State != model.TaskDone && holder.State != model.TaskCanceled) {
-		return false, heldErr
+	switch {
+	case holder.ID == "":
+		return false, fmt.Errorf("%w: %w", errUnowned, heldErr)
+	case holder.State != model.TaskDone && holder.State != model.TaskCanceled && holder.State != model.TaskFailed:
+		return false, fmt.Errorf("%w; task %s (%s) still owns that worktree: finish, cancel or fail it first", heldErr,
+			holder.ID, holder.State)
 	}
 	if err := s.d.Worktrees.Release(ctx, p, held.Holder, held.Branch); err != nil {
 		return false, fmt.Errorf("sched: release worktree %s of %s task %s for branch %s: %w", held.Holder,
@@ -348,7 +380,9 @@ func (s *Scheduler) holderOf(ctx context.Context, p config.Project, self model.T
 			return model.Task{}, fmt.Errorf("sched: read the runs of %s: %w", t.ID, err)
 		}
 		for _, run := range runs {
-			if tree, ok := WorktreeOf(p, t, run.Hint); ok && filepath.Clean(tree) == filepath.Clean(path) {
+			if tree, ok, err := s.treeFor(ctx, p, t, run.Hint); err != nil {
+				return model.Task{}, err
+			} else if ok && filepath.Clean(tree.Path) == filepath.Clean(path) {
 				return t, nil
 			}
 		}

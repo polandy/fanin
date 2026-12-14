@@ -82,8 +82,42 @@ type DeployDrainRequest struct {
 	For string `json:"for"`
 }
 
+// ReleaseHoldRequest is the body of POST /api/v1/projects/{p}/holds/release: the release PR every other merge of
+// the project waits for (SCENARIOS MG-31).
+type ReleaseHoldRequest struct {
+	PR     int    `json:"pr"`
+	Reason string `json:"reason,omitempty"`
+}
+
 // CIHoldRequest is the body of POST /api/v1/projects/{p}/holds/ci: the queued task that fixes a red base (SCENARIOS MG-8).
 type CIHoldRequest struct {
 	Fix    string `json:"fix"`
 	Reason string `json:"reason,omitempty"`
+	// Scope is base (default) or branches; PRs are the open PRs a branches hold covers (SCENARIOS FX-2).
+	Scope string `json:"scope,omitempty"`
+	PRs   []int  `json:"prs,omitempty"`
+}
+
+// QueueOp is one op of a queue batch: a priority change of Task, a move (Place before, after, top or bottom; Ref
+// names the other task of before and after), or both, priority first (SCENARIOS OA-61).
+type QueueOp struct {
+	Task     string `json:"task"`
+	Priority string `json:"priority,omitempty"`
+	Place    string `json:"place,omitempty"`
+	Ref      string `json:"ref,omitempty"`
+}
+
+// QueueBatchRequest is the body of POST /api/v1/projects/{p}/queue/batch: ops applied in one transaction, all or
+// none. A Revision above 0 must still be the project's queue revision, else 409 stale (SCENARIOS OA-61).
+type QueueBatchRequest struct {
+	Revision int64     `json:"revision,omitempty"`
+	Ops      []QueueOp `json:"ops"`
+}
+
+// QueueBatchResult answers a queue batch: the queue revision it left and the batch that undoes it, guarded by that
+// revision (SCENARIOS OA-61).
+type QueueBatchResult struct {
+	Status   string            `json:"status"`
+	Revision int64             `json:"revision"`
+	Undo     QueueBatchRequest `json:"undo"`
 }

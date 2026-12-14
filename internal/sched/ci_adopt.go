@@ -2,12 +2,14 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -21,14 +23,14 @@ type CIFixes interface {
 
 // openCIHold opens the ci hold of a red base head: none when a lifted hold already stood for that head, else on an
 // existing fix task or a new one; lookErr is a fix PR that cannot be read, which opens no hold (SCENARIOS MG-8).
-func (s *Scheduler) openCIHold(ctx context.Context, p config.Project, log *slog.Logger, sha string,
+func (s *Scheduler) openCIHold(ctx context.Context, p config.Project, log *slog.Logger, head forge.BranchHead,
 	red []string) (lookErr, err error) {
 	last, err := s.d.Store.LastCIBase(ctx, p.Name)
 	if err != nil {
 		return nil, err
 	}
-	if last == sha {
-		log.InfoContext(ctx, CIHoldSkippedLog, "sha", sha)
+	if last == head.SHA {
+		log.InfoContext(ctx, CIHoldSkippedLog, "sha", head.SHA)
 		return nil, nil
 	}
 	fix, lookErr := s.adoptableFix(ctx, p, red)
@@ -36,9 +38,12 @@ func (s *Scheduler) openCIHold(ctx context.Context, p config.Project, log *slog.
 		return lookErr, nil
 	}
 	if fix != "" {
-		s.logFor(p.Name, fix, "").InfoContext(ctx, CIFixAdoptedLog, "sha", sha)
+		s.logFor(p.Name, fix, "").InfoContext(ctx, CIFixAdoptedLog, "sha", head.SHA)
 	}
-	_, err = s.setCIHold(ctx, p, red, sha, fix)
+	_, err = s.setCIHold(ctx, p, red, head, fix)
+	if errors.Is(err, forge.ErrRunPending) {
+		return err, nil
+	}
 	return nil, err
 }
 

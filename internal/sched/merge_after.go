@@ -28,6 +28,9 @@ func (s *Scheduler) afterMerge(ctx context.Context, j mergeJob, fixFor, head str
 			TaskID: j.run.TaskID, RunID: j.run.ID, Detail: detail, Attrs: attrs}); err != nil {
 			return err
 		}
+		if err := tx.MarkLearnMerged(ctx, j.run.TaskID, j.mergedHead); err != nil {
+			return err
+		}
 		if fixFor != "" {
 			if err := tx.LiftHold(ctx, fixFor); err != nil {
 				return err
@@ -38,6 +41,8 @@ func (s *Scheduler) afterMerge(ctx context.Context, j mergeJob, fixFor, head str
 	if err != nil {
 		return mergeEnd{err: fmt.Errorf("record the merge of %s: %w", j.run.TaskID, err), retry: retryRecord, head: head}
 	}
+	s.observeMerge(ctx, j.p.Name, j.run)
+	s.learnFrom(ctx, j)
 	var lift string
 	if fixFor != "" {
 		if lift, err = s.ciFixed(ctx, j, fixFor); err != nil {
@@ -173,10 +178,14 @@ func (s *Scheduler) mergedOutside(ctx context.Context, p config.Project, run mod
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMerged, Project: p.Name, TaskID: run.TaskID,
 			RunID: run.ID, Detail: detail})
+		if err == nil {
+			err = tx.MarkLearnMerged(ctx, run.TaskID, "")
+		}
 		return err
 	})
 	if err != nil {
 		return fmt.Errorf("record the outside merge of %s: %w", run.TaskID, err)
 	}
+	s.observeMerge(ctx, p.Name, run)
 	return s.mergeDone(ctx, j, detail)
 }

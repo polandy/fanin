@@ -52,6 +52,7 @@ herdr starts therefore never inherits the owner token or a forge token from fani
 | `issue_url` | string | optional; absolute `http(s)` with a host, no whitespace, at most 400 characters; never cut, refused instead |
 | `file` | string | required for `file`, refused on any other kind; the path of the result file, `.html` or `.md`; the MCP tool reads it and sends its base name in `file` and its body in `content` (at most 2 MiB, `model.MaxResultFileBytes`); fanind stores the body with the task, not in the run's result (SCENARIOS AF-1) |
 | `content` | string | the body of `file`; `result.json` carries it inline, the MCP tool fills it from the path |
+| `attachments` | array | `done_pr`, `pushed` and `committed` only: up to 10 objects `{file, content}` of `.html`, `.png`, `.jpg`, `.gif` or `.webp` files, at most 2 MiB each (`model.MaxAttachments`, `model.MaxResultFileBytes`); the MCP tool reads each `file` path and sends its base name with the bytes in `content` (base64); fanind stores them with the task and serves them read-only (SCENARIOS AF-5); the report route takes a body of `api.MaxReportBodyBytes`, every other route 1 MiB |
 | `text` | string | required for `nothing` and `blocked`; one line, at most 400 characters (SCENARIOS AW-2) |
 | `reason` | string | required for `blocked`, refused on any other kind; one of `verify_red_outside_diff`, `needs_secret`, `needs_decision`, `env_broken` (SCENARIOS BR-1) |
 | `test` | string | required for `verify_red_outside_diff`, refused otherwise; the red test's repo path, `:<line>` optional; capped like `text` |
@@ -68,6 +69,10 @@ herdr starts therefore never inherits the owner token or a forge token from fani
   `result_reported`, so the scheduler does not take it as the run's report (SCENARIOS WD-10). The
   [reconciliation pass](sched.md#reconciliation-wd-8) decides on it. A wrong token, and a run that failed, was
   canceled or succeeded, stay refused; progress, usage and hooks of an ended run stay refused too.
+- A different report of a `reported` run is kept as `late_result` too (WD-15), its PR as the event's `pr` attr,
+  and the run's result stands. It is never dropped: when the run is sent back to work (a scope widening, SC-19) a
+  late `done_pr` becomes its result, and the [reconciliation pass](sched.md#reconciliation-wd-8) adopts it or
+  asks the owner once when nothing else moves the task (SC-20).
 - A report is normalised (kind as a trimmed lower-case word, text fields cut to one line, the PR as its number) and
   compared with the run's last recorded result. While the result is held (the run is `reported` or its task is
   `gating`) or the run is timed out or handed over, an identical report is 200 `{"status":"unchanged"}`: no event,
@@ -75,7 +80,11 @@ herdr starts therefore never inherits the owner token or a forge token from fani
   most once per run and kind, enforced by a unique index on `events (run_id, detail)` for that type; the
   violation is taken as already recorded and is 200 `unchanged` too (WD-20). A different result is handled as
   before (WD-15, WD-19). A store error while checking is a 5xx, never `unchanged` (WD-21).
-- The review nudge asks the worker to answer each blocker in the `text` of its `done_pr`, one line per blocker, led by the blocker's ID: `<id>: done in <sha>` or `<id>: disputed: <reason>`. The next review reads these lines as the worker's answers per blocker (OC-24).
+- `done_pr` is a one-time report: report it once, when the PR exists; later pushes to it need no report (the red-PR
+  nudges ask only for a push, GH-60). A live run that already reported `done_pr` for PR #n and reports #n again
+  gets 200 `{"status":"unchanged"}` whatever its `text`, with no event (AW-54); another PR number is handled as
+  before (AW-55).
+- A worker that does answer review blockers in the `text` of a `done_pr` (one line per blocker, led by the blocker's ID: `<id>: done in <sha>` or `<id>: disputed: <reason>`) is read by the next review (OC-24); the review nudge no longer asks for it.
 - `fanin_progress` takes an optional `text`, capped the same way, and appends a `progress` event (detail
   `heartbeat` when empty).
 
@@ -87,6 +96,7 @@ herdr starts therefore never inherits the owner token or a forge token from fani
 {"name": "fanin_report", "arguments": {"kind": "blocked", "reason": "verify_red_outside_diff", "test": "tests/e2e/login.spec.ts:43", "text": "red on main too"}}
 {"name": "fanin_progress", "arguments": {"text": "tests running"}}
 {"name": "fanin_verify", "arguments": {}}
+{"name": "fanin_reserve", "arguments": {"series": "migrations/(\\d{4})_"}}
 {"name": "fanin_ask", "arguments": {"question": "Which database should the cache use?", "options": [{"label": "redis", "description": "new service"}, {"label": "sqlite"}], "recommended": 2, "allow_text": true}}
 ```
 
@@ -104,6 +114,7 @@ URL, `$FANIN_URL` and the `result.json` fallback.
 | `POST /api/v1/runs/{id}/verify` | `{}` | `faninmcp.VerifyResult`, once the steps end |
 | `POST /api/v1/runs/{id}/hook` | `{"event": "tool"\|"stop"\|"end", "active": bool, "reason": "..."}` | `faninmcp.HookAnswer` `{"block": bool, "reason": "..."}` |
 | `POST /api/v1/runs/{id}/ask` | `faninmcp.Ask` | `faninmcp.AskAnswer`, once the question is closed |
+| `POST /api/v1/runs/{id}/reserve` | `faninmcp.Reserve` `{"series": "..."}` | `faninmcp.ReserveAnswer` `{"series": "...", "number": "0080"}` |
 
 - Auth is the run token as `Authorization: Bearer <token>` (`api.AuthRun`), not the owner token. Webhook headers
   are a 403 and the body cap is 1 MiB, as on every command route.
@@ -119,6 +130,8 @@ URL, `$FANIN_URL` and the `result.json` fallback.
 | a body over 1 MiB | 413 `too_large` |
 | verify: a project without `verify` steps, or a run without a worktree (opencode) | 409 `conflict` |
 | ask: a question that breaks a rule of [Ask](#ask) | 400 `bad_request` |
+| reserve: a project without `reserve_numbers`, or a series it does not have ([Reserve](#reserve)) | 400 `bad_request` |
+| reserve: the base branch could not be fetched or listed | 503 `busy` |
 | an unreadable store, a verify step that cannot be started, fanind stopping while a question waits, or no report, verify or ask service configured | 500 `internal` |
 
 A refused token or stale run is logged at Warn with `task_id`, `run_id` and `project`, never with a token.
@@ -157,7 +170,7 @@ in the run's worktree, each with `sh -c`, `FANIN_PROJECT` set and `verify_timeou
 
 A worker never stops for a question it can answer with its own recommendation, in any project (SCENARIOS OA-40, OA-45): every design, UI, wording, scope-detail or implementation choice, and also a choice that leaves the task's scope, contradicts its spec, needs costly rework, changes an API or schema incompatibly or has no clear recommendation. It takes its recommendation, records it with `fanin_decide` and works on. Such a weighty decision is flagged `important`, so `fanin overview`, `fanin decision list` and the web UI list it first for the owner's review (SCENARIOS OA-46).
 
-`fanin_ask` stays for five owner-only classes, one list (`faninmcp.NonRoutineClasses`, each with a key) shared by the worker prompts, both tool descriptions and the refusal text: `secret` (a secret or credential), `delete` (deleting data), `release`, `deploy` (a prod deploy), `irreversible` (an irreversible step outside the worker's worktree). A `fanin_ask` with `widen_paths` (repo-relative paths or globs, through `scope.Validate`) is a scope question: it needs no class, and its option named `Widen allowed_paths` widens the task by those paths when the owner picks it (SCENARIOS SC-3). A `fanin_ask` without one of these keys in `class` and without `widen_paths` is routine: the tool answers with the instruction to use `fanin_decide`, opens no question and moves no task; an unknown key is 400.
+`fanin_ask` stays for five owner-only classes, one list (`faninmcp.NonRoutineClasses`, each with a key) shared by the worker prompts, both tool descriptions and the refusal text: `secret` (a secret or credential), `delete` (deleting data), `release`, `deploy` (a prod deploy), `irreversible` (an irreversible step outside the worker's worktree). A `fanin_ask` with `widen_paths` (repo-relative paths or globs, through `scope.Validate`) is a scope question: it needs no class, and its option named `Widen allowed_paths` widens the task by those paths when the owner picks it (SCENARIOS SC-3). fanind builds its `widen_paths` from the `widen_paths` argument plus every path or glob (a word with a slash and a glob star, a trailing slash or a dotted last segment) the question and option text name, minus what the task's `allowed_paths` already covers; when nothing is left it opens no question and answers that the paths are already allowed (SC-25). A `fanin_ask` without one of these keys in `class` and without `widen_paths` is routine: the tool answers with the instruction to use `fanin_decide`, opens no question and moves no task; an unknown key is 400.
 
 A planner and a reviewer have no `fanin_decide`; their prompts carry the same rule: a routine choice is decided, not asked, and the decision is named in the plan's summary or risks, or in the verdict comment.
 
@@ -171,6 +184,14 @@ A planner and a reviewer have no `fanin_decide`; their prompts carry the same ru
 - `internal/decide` checks the run token, refuses a task with a label in `owner.HighImpactLabels` (409, "ask the owner with fanin_ask instead") and a call not marked routine (400), validates and stores the decision as `open` and logs `worker_decided` (owner attention). A refusal records nothing (SCENARIOS OA-41).
 - It never blocks: no question is opened and the task keeps its state. The answer is `decision_id`.
 - The owner reviews afterwards, see [owner](owner.md): confirm, or overturn with a correction.
+
+## Reserve
+
+A worker of a project with `reserve_numbers: true` takes every number of the project's numbered series
+(migrations, ADRs) from `fanin_reserve`, never from its checkout (SCENARIOS CH-48, CH-52). The argument `series` is
+the pattern the prompt lists or a path of a file of the series; the answer names the number, zero-padded like the
+series on the base. Each call reserves one more number. The gate checks that every new numbered file of the PR uses
+a number its task reserved (CH-53); see [sched](sched.md#reserved-numbers-ch-48-to-ch-53).
 
 ## Ask
 

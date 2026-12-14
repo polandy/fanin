@@ -177,6 +177,7 @@ func (o *observer) fail(ctx context.Context, err error) {
 
 func (o *observer) emit(ctx context.Context, ev runtime.RunEvent) {
 	ev.Status, ev.At = o.state, o.r.clock.Now()
+	ev.Quota = runtime.QuotaNotice(ev)
 	select {
 	case o.ch <- ev:
 	case <-ctx.Done():

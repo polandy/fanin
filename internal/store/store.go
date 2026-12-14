@@ -52,6 +52,8 @@ type Store struct {
 	// reader is a query-only connection the stats update derives on, so it never holds db (SCENARIOS SF-35).
 	reader *sql.DB
 	cache  *cacheConnector
+	// reads is the read-only store Reader serves from, a pool of ReadPoolConns; nil on a read-only store.
+	reads *Store
 	// maint is the connection the WAL checkpoint runs on, so a reader it waits for never holds db.
 	maint *sql.DB
 	// path is the database file.
@@ -71,8 +73,15 @@ type Store struct {
 	// writeHook and writes are WithWriteHook's hook and the count of the writes it saw.
 	writeHook func(n int, op string) error
 	writes    atomic.Int64
+	// committed counts the committed writes of inTx and exec (WriteCount).
+	committed atomic.Uint64
+	// stats is the base StatsData keeps; statsLoads counts its reads of the tables (SCENARIOS SF-43).
+	stats      statsCache
+	statsLoads atomic.Int64
 	// budget is the write budget of the observation events (SCENARIOS SQ-22).
 	budget *eventBudget
+	// observe receives the write waits and the states tasks leave; nil observes nothing (SCENARIOS OB-33, OB-35).
+	observe atomic.Pointer[Observer]
 }
 
 // Option tunes how Open sets up the database.
@@ -153,8 +162,11 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 	}
 	cache := &cacheConnector{Connector: base, readHook: cfg.readHook}
 	db := sql.OpenDB(cache)
-	// One connection: the store is the only writer, and SQLite serialises writers anyway.
+	// One writer connection, as SQLite serialises writers anyway; a read-only store is a read pool.
 	db.SetMaxOpenConns(1)
+	if cfg.readOnly {
+		db.SetMaxOpenConns(ReadPoolConns)
+	}
 	reader := db
 	if !cfg.readOnly {
 		rc, err := sqlite.NewConnector(fmt.Sprintf("file:%s?_pragma=busy_timeout(%d)&_pragma=query_only(1)",
@@ -185,6 +197,13 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 	s := &Store{db: db, maint: maint, path: path, limits: cfg.limits, reader: reader, cache: cache, clock: clk, readOnly: cfg.readOnly, cost: cfg.cost, writeHook: cfg.writeHook, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}, budget: newEventBudget()}
 	if err := s.init(ctx, path, migrations, cfg.readOnly); err != nil {
 		return nil, errors.Join(err, s.Close())
+	}
+	if !cfg.readOnly {
+		reads, err := open(ctx, path, clk, migrations, ReadOnly(), WithCost(cfg.cost))
+		if err != nil {
+			return nil, errors.Join(fmt.Errorf("store: open the read pool of %s: %w", path, err), s.Close())
+		}
+		s.reads = reads
 	}
 	return s, nil
 }
@@ -224,8 +243,11 @@ func (s *Store) OnLockWait(fn func()) { s.waiting = fn }
 // Close closes the database.
 func (s *Store) Close() error {
 	var rerr error
+	if s.reads != nil {
+		rerr = s.reads.Close()
+	}
 	if s.reader != s.db {
-		rerr = s.reader.Close()
+		rerr = errors.Join(rerr, s.reader.Close())
 	}
 	if s.maint != s.db {
 		rerr = errors.Join(rerr, s.maint.Close())
@@ -245,10 +267,12 @@ type querier interface {
 
 // inTx runs fn in one write transaction and commits it when fn returns nil; op names the write for the write hook.
 func (s *Store) inTx(ctx context.Context, op func() string, fn func(tx *sql.Tx) error) error {
+	asked := s.clock.Now()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("store: begin: %w", err)
 	}
+	s.observer().StoreWait(s.clock.Now().Sub(asked))
 	err = fn(tx)
 	if err == nil {
 		err = s.beforeWrite(op())
@@ -262,8 +286,13 @@ func (s *Store) inTx(ctx context.Context, op func() string, fn func(tx *sql.Tx) 
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("store: commit: %w", err)
 	}
+	s.committed.Add(1)
 	return nil
 }
+
+// WriteCount counts the committed writes since Open, so a reader can tell that state changed without an event,
+// such as a lock or a lease (SCENARIOS AC-18).
+func (s *Store) WriteCount() uint64 { return s.committed.Load() }
 
 // named is the op of a write named after its Store method.
 func named(op string) func() string { return func() string { return op } }
@@ -284,7 +313,11 @@ func (s *Store) exec(ctx context.Context, op, query string, args ...any) (sql.Re
 	if err := s.beforeWrite(op); err != nil {
 		return nil, err
 	}
-	return s.db.ExecContext(ctx, query, args...)
+	res, err := s.db.ExecContext(ctx, query, args...)
+	if err == nil {
+		s.committed.Add(1)
+	}
+	return res, err
 }
 
 func toDB(t time.Time) int64 {

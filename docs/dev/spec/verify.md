@@ -108,6 +108,50 @@ meets an earlier verdict (VF-49). A `verify.json` or `evidence.json` already in 
 against a fanin bug: the scheduler logs `VerifyStale`, counts no attempt, asks nobody, sets no hold and runs a fresh
 attempt on the next gate tick (VF-50).
 
+## Per-feature results and the run record
+
+`verify.json` may carry a `features` list, one entry per selected feature:
+`{"name", "verdict": "pass|fail|skipped", "reasons": [...]}` (VU-1). The strict parser rejects, as `ErrUnreadable`, a
+feature outside the selected set, a feature listed twice, an unknown verdict or field, a failed feature without reasons
+and a run verdict that disagrees with the list: `pass` with a failed feature, `fail` with none (VU-2, VU-3).
+`skill_broken` takes any list. A `verify.json` without the list is valid and records no features.
+
+The Verifier stores one `verify_runs` row per run (`store.RecordVerifyRun`, [store](store.md)) with the project, task,
+run, PR, head, the base branch's head it fetched (`git rev-parse --verify origin/<base>`), verdict, feature results and
+evidence directory. It writes the row before the `fanin/verify` post, so a run that cannot store its row returns the
+error and posts nothing (VU-7); a failed post leaves the row, a record of what the run found. A `skill_broken` run is
+stored too; a docs-only or bootstrap head is stored as a `pass` without features or evidence dir (VU-9). An unreadable
+`verify.json` or manifest stores nothing. The row is a record only: the feature map never reads it.
+
+## Read views
+
+The read API shows the feature map and the runs of the record ([api](api.md#verify-read-views-scenarios-vu-10-to-vu-18)).
+`internal/verifyview` builds the views; git runs through `runtime.Runner` in the project's checkout, never in a worker
+worktree.
+
+- **Map.** The feature files are `.claude/skills/<verify_run.skill>/features/*.md` at `origin/<base>`, read with
+  `git ls-tree` and `git show` into `featuremap.Load`. No feature file, or an invalid one, is an error (the API
+  answers 500), never an empty map. A feature's detail comes from the `## User path` (text), `## Gotchas` and
+  `## Sub-features` (`- ` bullets) sections of its body, matched case-insensitively; a missing section is empty.
+- **Last result.** A feature's result is the newest pass or fail among the project's last 200 runs; a skipped result
+  was not driven and does not count. A feature without one is in `gaps.never_verified`.
+- **Gaps.** `gaps.unmapped` is `featuremap.Unmapped` over `git ls-tree -r --name-only` of the base commit (docs and
+  `verify-*` skill files never count), cut at 200 files with `unmapped_total` counting all. The tree is cached per
+  project by base commit (VU-18).
+- **Task view.** Of the task's newest row: the diff is `git diff --name-only <base_sha>...<head>`; `featuremap.Select`
+  gives the mode (`run`, `docs_only`, `bootstrap`) and the touched features. The map is the head's when the diff
+  changes a feature file (`map_source` `head`), else the base's. Reasons and manifest entries come from the evidence
+  directory; a removed one is `evidence.swept`. A task without a row is `never_verified`.
+- **History and regression.** A run is a regression when the feature failed in it and the next older driven result
+  of the feature passed. A skipped result is never one and is passed over when looking for the older result.
+- **Not configured.** A project without `verify_run` answers `configured: false` with a message, not an empty view.
+- **Failures.** An unreadable git, skill, store or evidence file is an error and a 5xx, never a verdict or an empty
+  list (VU-16).
+- **Evidence files.** Served only from the run's manifest by exact name: no path outside the attempt directory (read
+  through `os.Root`), size and sha256 checked against the manifest (a mismatch is 500). The type comes from the kind:
+  `text/plain` for a terminal capture, else png, jpg, txt, log and json by extension; the answer carries
+  `nosniff`, a sandbox CSP and `no-store` (VU-14, VU-15).
+
 ## Evidence
 
 Each attempt writes below `runs/<run>/evidence/<n>/`; earlier attempts stay as they are:
@@ -138,19 +182,26 @@ run (VF-14) is not built yet. The runner never deletes evidence.
 ## Skill provisioning
 
 fanin embeds `create-verify-skill` (`internal/skills/create-verify-skill/SKILL.md`, `go:embed`) and
-provisions it into a run's worktree with `skills.Provision(ctx, runner, worktree, names...)`. The setup run (the run
+provisions it beside a run's worktree with `skills.Provision(worktree, names...)`. The setup run (the run
 that writes a project's verify skill) and the verify run call it before the agent starts.
 
-- **Mechanism, tested 2026-12-03 with `claude -p` 2.1.310.** Both ways work: a skill in the worktree under
-  `.claude/skills/<name>/SKILL.md` and a `--plugin-dir` plugin (`fanintest:verify-plug`); in both the `Skill` tool
-  found the skill and ran its text. fanin uses the worktree directory: it is where a project's own
-  `verify_run.skill` lives (`.claude/skills/<skill>/`), so one lookup path serves both, and no extra flag or plugin
-  manifest is needed.
-- **Never in a PR.** `Provision` adds `/.claude/skills/<name>/` to the repository's `info/exclude`
-  (`git rev-parse --git-path info/exclude`, which for a linked worktree is the shared main one), once, keeping the
-  lines already there. `git status` stays clean and the skill never lands in a PR (VF-19).
-- **Writes.** The skill file and the exclude file are written atomically (`internal/atomicfile`); git runs only
-  through `runtime.Runner`.
+- **Mechanism, tested 2026-12-03 with `claude -p` 2.1.310 and again for `--add-dir` on 2026-12-10.** The `Skill` tool
+  finds a skill under `.claude/skills/<name>/SKILL.md` in the worktree, in a `--plugin-dir` plugin and in the
+  `.claude/skills/` of a `--add-dir` directory. fanin uses the last: `Provision` writes
+  `<worktree>-skills/.claude/skills/<name>/SKILL.md` (`skills.Dir(worktree)`) and returns that directory, and the run
+  gets it as `--add-dir` (`runtime.RunSpec.SkillDir` for herdr and hc, `headless.Spec.AddDirs` for the verify run). The
+  skill names stay the same and no plugin manifest is needed.
+- **Never in the worktree.** Nothing is written into the worktree or the repository's `info/exclude`, so no project
+  tool that globs the tree (markdownlint `**/*.md`, a line-length check) can see a provisioned skill, and it never
+  lands in a PR (VF-19). The verify run removes its directory with its worktree; a task run's directory stays
+  beside its worktree (a few kilobytes) and is rewritten by the next run. A project's own `verify_run.skill` still lives in the worktree.
+- **Legacy copies (VF-58).** Worktrees provisioned before #542 hold `.claude/skills/<name>/` (git-excluded). Before each
+  start of a run with a worktree the scheduler calls `skills.RemoveLegacy`: for each embedded skill name it removes the
+  directory only when git does not track it and it holds just the embedded `SKILL.md`; a tracked or edited one is kept
+  and logged. It then drops fanin's `/.claude/skills/<name>/` lines from the repository's `info/exclude` (found with
+  `git rev-parse --git-path info/exclude`), keeping the line of an edited untracked copy. A failure is logged and the
+  run starts anyway.
+- **Writes.** The skill file is written atomically (`internal/atomicfile`).
 - **Failure.** Any failure is an error matching `skills.ErrProvision`, naming the path and the cause, and the run
   does not start (VF-20).
 

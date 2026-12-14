@@ -17,6 +17,24 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for BudgetOverBudget.
+const (
+	N3x BudgetOverBudget = "3x"
+	N6x BudgetOverBudget = "6x"
+)
+
+// Valid indicates whether the value is a known member of the BudgetOverBudget enum.
+func (e BudgetOverBudget) Valid() bool {
+	switch e {
+	case N3x:
+		return true
+	case N6x:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DecisionResultStatus.
 const (
 	DecisionResultStatusConfirmed DecisionResultStatus = "confirmed"
@@ -35,6 +53,81 @@ func (e DecisionResultStatus) Valid() bool {
 	case DecisionResultStatusNotFound:
 		return true
 	case DecisionResultStatusResolved:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FixLaneBlockedReason.
+const (
+	FixLaneBlockedReasonNoSlot          FixLaneBlockedReason = "no_slot"
+	FixLaneBlockedReasonStopHold        FixLaneBlockedReason = "stop_hold"
+	FixLaneBlockedReasonStoreUnreadable FixLaneBlockedReason = "store_unreadable"
+)
+
+// Valid indicates whether the value is a known member of the FixLaneBlockedReason enum.
+func (e FixLaneBlockedReason) Valid() bool {
+	switch e {
+	case FixLaneBlockedReasonNoSlot:
+		return true
+	case FixLaneBlockedReasonStopHold:
+		return true
+	case FixLaneBlockedReasonStoreUnreadable:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WhyReasonCode.
+const (
+	WhyReasonCodeAfterTasks    WhyReasonCode = "after_tasks"
+	WhyReasonCodeGate          WhyReasonCode = "gate"
+	WhyReasonCodeHold          WhyReasonCode = "hold"
+	WhyReasonCodeLease         WhyReasonCode = "lease"
+	WhyReasonCodeNoDriver      WhyReasonCode = "no_driver"
+	WhyReasonCodeNoSlot        WhyReasonCode = "no_slot"
+	WhyReasonCodeOwnerAction   WhyReasonCode = "owner_action"
+	WhyReasonCodeOwnerQuestion WhyReasonCode = "owner_question"
+	WhyReasonCodePrLimit       WhyReasonCode = "pr_limit"
+	WhyReasonCodeProjectPaused WhyReasonCode = "project_paused"
+	WhyReasonCodeReady         WhyReasonCode = "ready"
+	WhyReasonCodeTerminal      WhyReasonCode = "terminal"
+	WhyReasonCodeTimer         WhyReasonCode = "timer"
+	WhyReasonCodeWorkerRunning WhyReasonCode = "worker_running"
+)
+
+// Valid indicates whether the value is a known member of the WhyReasonCode enum.
+func (e WhyReasonCode) Valid() bool {
+	switch e {
+	case WhyReasonCodeAfterTasks:
+		return true
+	case WhyReasonCodeGate:
+		return true
+	case WhyReasonCodeHold:
+		return true
+	case WhyReasonCodeLease:
+		return true
+	case WhyReasonCodeNoDriver:
+		return true
+	case WhyReasonCodeNoSlot:
+		return true
+	case WhyReasonCodeOwnerAction:
+		return true
+	case WhyReasonCodeOwnerQuestion:
+		return true
+	case WhyReasonCodePrLimit:
+		return true
+	case WhyReasonCodeProjectPaused:
+		return true
+	case WhyReasonCodeReady:
+		return true
+	case WhyReasonCodeTerminal:
+		return true
+	case WhyReasonCodeTimer:
+		return true
+	case WhyReasonCodeWorkerRunning:
 		return true
 	default:
 		return false
@@ -95,6 +188,27 @@ func (e PostRunsIdReportJSONBodyReason) Valid() bool {
 	}
 }
 
+// Defines values for GetTasksParamsState.
+const (
+	Canceled GetTasksParamsState = "canceled"
+	Done     GetTasksParamsState = "done"
+	Failed   GetTasksParamsState = "failed"
+)
+
+// Valid indicates whether the value is a known member of the GetTasksParamsState enum.
+func (e GetTasksParamsState) Valid() bool {
+	switch e {
+	case Canceled:
+		return true
+	case Done:
+		return true
+	case Failed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Ack Ack is the answer of an owner command; Detail says what it did.
 type Ack struct {
 	Detail *string `json:"detail,omitempty"`
@@ -109,6 +223,15 @@ type AnswerRequest struct {
 
 	// Text Text is typed into a dialog's free-text option; Answer may name that option or stay empty.
 	Text *string `json:"text,omitempty"`
+}
+
+// Attachment Attachment is a file a PR run reported, served at URL.
+type Attachment struct {
+	// Name Name is the file name.
+	Name string `json:"name"`
+
+	// Url URL is the route that serves the file.
+	Url string `json:"url"`
 }
 
 // Attention Attention is why a task needs the owner (owner) or is stuck without them (SCENARIOS UI-R13).
@@ -180,6 +303,9 @@ type BoardProject struct {
 	// Holds Holds are the project's active CI and merge holds; each can be lifted.
 	Holds []Hold `json:"holds"`
 
+	// IntakeWarned IntakeWarned counts the queued and backlog tasks that carry intake warnings (SCENARIOS IN-18).
+	IntakeWarned *int `json:"intake_warned,omitempty"`
+
 	// Next Next are the queued tasks that have not started.
 	Next    []BoardTask `json:"next"`
 	Project string      `json:"project"`
@@ -192,6 +318,9 @@ type BoardProject struct {
 
 	// Running Running are the running tasks that are not decisions, each with its latest run (SCENARIOS UI-7).
 	Running []BoardRun `json:"running"`
+
+	// Verify BoardVerify is a project's verify summary on the board.
+	Verify *BoardVerify `json:"verify,omitempty"`
 
 	// Waiting Waiting are the tasks that wait on the owner: needs_owner, paused or failed.
 	Waiting []BoardTask `json:"waiting"`
@@ -265,20 +394,41 @@ type BoardTask struct {
 	WaitOn *string `json:"wait_on,omitempty"`
 }
 
+// BoardVerify BoardVerify is a project's verify summary on the board.
+type BoardVerify struct {
+	Failing int `json:"failing"`
+
+	// Last VerifyRunInfo is a project's newest verify run.
+	Last *VerifyRunInfo `json:"last,omitempty"`
+}
+
 // Budget Budget is the usage of one run.
 type Budget struct {
-	FixRounds    int `json:"fix_rounds"`
-	InputTokens  int `json:"input_tokens"`
-	OutputTokens int `json:"output_tokens"`
-	ReviewNudges int `json:"review_nudges"`
-	Stalls       int `json:"stalls"`
-	TotalTokens  int `json:"total_tokens"`
+	// Effort Effort is the reasoning effort the run was raised to, empty before the step (SCENARIOS AW-58).
+	Effort       *string `json:"effort,omitempty"`
+	FixRounds    int     `json:"fix_rounds"`
+	InputTokens  int     `json:"input_tokens"`
+	OutputTokens int     `json:"output_tokens"`
+
+	// OverBudget OverBudget is the highest level of the measured token budget the run crossed; absent while under it (SCENARIOS AW-61).
+	OverBudget   *BudgetOverBudget `json:"over_budget,omitempty"`
+	ReviewNudges int               `json:"review_nudges"`
+	Stalls       int               `json:"stalls"`
+
+	// TokenMedian TokenMedian is the ledger median that level was measured against, absent without one (SCENARIOS AW-61).
+	TokenMedian *int `json:"token_median,omitempty"`
+	TotalTokens int  `json:"total_tokens"`
 }
+
+// BudgetOverBudget OverBudget is the highest level of the measured token budget the run crossed; absent while under it (SCENARIOS AW-61).
+type BudgetOverBudget string
 
 // CIHoldRequest CIHoldRequest is the body of POST /api/v1/projects/{p}/holds/ci: the queued task that fixes a red base (SCENARIOS MG-8).
 type CIHoldRequest struct {
 	Fix    string  `json:"fix"`
+	Prs    *[]int  `json:"prs,omitempty"`
 	Reason *string `json:"reason,omitempty"`
+	Scope  *string `json:"scope,omitempty"`
 }
 
 // CancelRequest CancelRequest is the optional body of POST /api/v1/tasks/{id}/cancel; an empty reason is the default one. A non-empty Replacement takes over the waits on the canceled task; Cascade cancels the tasks that wait on it too and excludes a replacement (SCENARIOS OA-22).
@@ -459,10 +609,42 @@ type EvidenceRun struct {
 	Verdict string         `json:"verdict"`
 }
 
+// FixLane FixLane is the oldest open fix lane task of a project (SCENARIOS WD-27).
+type FixLane struct {
+	// BlockedReason BlockedReason is set while the task is ready and cannot start.
+	BlockedReason *FixLaneBlockedReason `json:"blocked_reason,omitempty"`
+
+	// Since Since is when the task joined the lane.
+	Since time.Time `json:"since"`
+
+	// Target Target is the title of the task, which names what it fixes.
+	Target string `json:"target"`
+	Task   string `json:"task"`
+}
+
+// FixLaneBlockedReason BlockedReason is set while the task is ready and cannot start.
+type FixLaneBlockedReason string
+
+// FixOrigin FixOrigin is the merge that turned a base branch red, as its fix task records it (SCENARIOS UI-30).
+type FixOrigin struct {
+	Detail string  `json:"detail"`
+	Head   *string `json:"head,omitempty"`
+	Pr     *int    `json:"pr,omitempty"`
+	PrUrl  *string `json:"pr_url,omitempty"`
+}
+
 // ForgeLimit ForgeLimit is a forge account that waits for its rate limit to lift.
 type ForgeLimit struct {
 	Forge string    `json:"forge"`
 	Until time.Time `json:"until"`
+}
+
+// ForgeLinks ForgeLinks are the URL prefixes of one repository on its forge; a reference's URL is the prefix plus the PR number, commit SHA, branch name or CI run id (SCENARIOS UI-29).
+type ForgeLinks struct {
+	Branch string `json:"branch"`
+	Commit string `json:"commit"`
+	Pr     string `json:"pr"`
+	Run    string `json:"run"`
 }
 
 // ForgeToken ForgeToken is whether the daemon holds the token of one forge.
@@ -473,6 +655,71 @@ type ForgeToken struct {
 
 	// Set Set is true when that variable is non-empty in the daemon's environment.
 	Set bool `json:"set"`
+}
+
+// FormalEdge FormalEdge is one step between two states of a FormalGraph.
+type FormalEdge struct {
+	From  string `json:"from"`
+	Label string `json:"label"`
+	To    string `json:"to"`
+}
+
+// FormalGraph FormalGraph is the state graph of a check, the states and the steps between them.
+type FormalGraph struct {
+	Edges []FormalEdge `json:"edges"`
+	Nodes []FormalNode `json:"nodes"`
+}
+
+// FormalNode FormalNode is one state of a FormalGraph.
+type FormalNode struct {
+	Id    string `json:"id"`
+	Label string `json:"label"`
+}
+
+// FormalProject FormalProject is a project's formal properties with their latest results (SCENARIOS FV-13).
+type FormalProject struct {
+	Project    string           `json:"project"`
+	Properties []FormalProperty `json:"properties"`
+}
+
+// FormalProperty FormalProperty is one property of a project's formal coverage with its area's latest result.
+type FormalProperty struct {
+	Area      string     `json:"area"`
+	Bounds    string     `json:"bounds"`
+	CheckedAt *time.Time `json:"checked_at,omitempty"`
+	Coverage  []string   `json:"coverage"`
+	Harm      string     `json:"harm"`
+
+	// Outcome The area's latest outcome; empty when no run has checked it.
+	Outcome    string  `json:"outcome"`
+	Property   string  `json:"property"`
+	RunId      *string `json:"run_id,omitempty"`
+	Stale      bool    `json:"stale"`
+	Statement  string  `json:"statement"`
+	SyncCommit string  `json:"sync_commit"`
+	Tool       string  `json:"tool"`
+}
+
+// FormalResult FormalResult is one area's stored result of a run.
+type FormalResult struct {
+	Area           string    `json:"area"`
+	Bounds         string    `json:"bounds"`
+	CheckedAt      time.Time `json:"checked_at"`
+	Counterexample []string  `json:"counterexample"`
+	HeadSha        string    `json:"head_sha"`
+	Outcome        string    `json:"outcome"`
+
+	// StateGraph FormalGraph is the state graph of a check, the states and the steps between them.
+	StateGraph  *FormalGraph `json:"state_graph,omitempty"`
+	SyncCommit  string       `json:"sync_commit"`
+	Tool        string       `json:"tool"`
+	ToolVersion string       `json:"tool_version"`
+}
+
+// FormalRun FormalRun is the formal results of one run (SCENARIOS FV-13).
+type FormalRun struct {
+	Results []FormalResult `json:"results"`
+	RunId   string         `json:"run_id"`
 }
 
 // GateVerdict GateVerdict is a gate's structured answer for one PR head (SCENARIOS UI-11).
@@ -486,6 +733,9 @@ type GateVerdict struct {
 
 	// Ready Ready is set when the PR waits for the owner's go.
 	Ready bool `json:"ready"`
+
+	// Reason Reason is the gate reason of a red verdict, empty for an older one.
+	Reason *string `json:"reason,omitempty"`
 
 	// Reviewer Reviewer is the review context that passed, empty when the gate names none.
 	Reviewer *string `json:"reviewer,omitempty"`
@@ -517,8 +767,11 @@ type Hold struct {
 	FixTask   string    `json:"fix_task"`
 	Id        string    `json:"id"`
 	Kind      string    `json:"kind"`
+	Pr        *int      `json:"pr,omitempty"`
 	Project   string    `json:"project"`
+	Prs       *[]int    `json:"prs,omitempty"`
 	Reason    string    `json:"reason"`
+	Scope     string    `json:"scope"`
 }
 
 // Host Host is one machine, its agents and its load (SCENARIOS UI-9). A non-empty Warning means the host could not be read; Workers is then empty, the load stays and Reachable is false.
@@ -543,6 +796,12 @@ type Host struct {
 	Workers   []Worker `json:"workers"`
 }
 
+// IntakeWarning IntakeWarning is one thin-task finding: a stable code and a message that names the fix (SCENARIOS IN-14).
+type IntakeWarning struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
 // Lease Lease is one daemon-owned activity in flight under a store lease.
 type Lease struct {
 	ExpiresAt time.Time `json:"expires_at"`
@@ -553,6 +812,50 @@ type Lease struct {
 	Subject *string   `json:"subject,omitempty"`
 	TakenAt time.Time `json:"taken_at"`
 	TaskId  string    `json:"task_id"`
+}
+
+// LessonEntry LessonEntry is one entry of a lessons memory with its provenance.
+type LessonEntry struct {
+	Bad      *string   `json:"bad,omitempty"`
+	Cause    string    `json:"cause"`
+	Check    *string   `json:"check,omitempty"`
+	Good     *string   `json:"good,omitempty"`
+	Hits     int       `json:"hits"`
+	Id       int       `json:"id"`
+	LastHit  time.Time `json:"last_hit"`
+	MergedAt time.Time `json:"merged_at"`
+	Pr       int       `json:"pr"`
+	Rule     string    `json:"rule"`
+	TaskId   string    `json:"task_id"`
+	Trigger  *string   `json:"trigger,omitempty"`
+	Why      *string   `json:"why,omitempty"`
+}
+
+// LessonsProject LessonsProject is one project's lessons memory: its entries most-hit first, the characters they take in a prompt and what the memory did with the lessons it was given, per outcome.
+type LessonsProject struct {
+	Chars   int            `json:"chars"`
+	Counts  map[string]int `json:"counts"`
+	Entries []LessonEntry  `json:"entries"`
+	Project string         `json:"project"`
+}
+
+// LiveEnd LiveEnd closes the live view of a run that ended.
+type LiveEnd struct {
+	RunId string `json:"run_id"`
+	State string `json:"state"`
+}
+
+// LiveScreen LiveScreen is one frame of the live view: the newest screen of the run as plain text (escapes stripped).
+type LiveScreen struct {
+	At    time.Time `json:"at"`
+	RunId string    `json:"run_id"`
+	Text  string    `json:"text"`
+
+	// Truncated Truncated says older lines were cut to the byte cap.
+	Truncated *bool `json:"truncated,omitempty"`
+
+	// Viewers Viewers is how many live views are open in fanind, this one included.
+	Viewers int `json:"viewers"`
 }
 
 // Lock Lock is a project lock. It is stale when its lease ran out or its holder is no open task or live run.
@@ -624,6 +927,12 @@ type Milestones struct {
 	Milestones []Milestone `json:"milestones"`
 }
 
+// ModelLimit ModelLimit is a model quota that waits for its usage limit to lift (SCENARIOS GH-69).
+type ModelLimit struct {
+	Kind  string    `json:"kind"`
+	Until time.Time `json:"until"`
+}
+
 // MoveRequest MoveRequest is the body of POST /api/v1/tasks/{id}/move: where the task goes in its project's queue; Ref names the other task of a before or after move (SCENARIOS OA-55).
 type MoveRequest struct {
 	// Place Place is before, after, top or bottom.
@@ -673,8 +982,11 @@ type ProjectInfo struct {
 
 	// Error Error says why the project's config could not be read.
 	Error *string `json:"error,omitempty"`
-	Forge *string `json:"forge,omitempty"`
-	Host  *string `json:"host,omitempty"`
+
+	// FixLane FixLane is the oldest open fix lane task of a project (SCENARIOS WD-27).
+	FixLane *FixLane `json:"fix_lane,omitempty"`
+	Forge   *string  `json:"forge,omitempty"`
+	Host    *string  `json:"host,omitempty"`
 
 	// MaxActivePrs MaxActivePRs and MaxParkedPRs are the project's PR limits (SCENARIOS CH-8); 0 reads as the default.
 	MaxActivePrs *int   `json:"max_active_prs,omitempty"`
@@ -683,13 +995,19 @@ type ProjectInfo struct {
 	Name         string `json:"name"`
 	ParkedPrs    int    `json:"parked_prs"`
 
+	// PauseSource PauseSource is PauseSourceOwner or PauseSourceAuto (a breaker, hold or limit); absent while not paused.
+	PauseSource *string `json:"pause_source,omitempty"`
+
 	// Paused Paused is true while a pause is requested or in force, until the project is resumed.
 	Paused bool `json:"paused"`
 
 	// PausedSince PausedSince is when the pause was requested and ResumeAt when it ends by itself; both are absent while the project is not paused, ResumeAt also for a pause without an end (SCENARIOS FP-16).
 	PausedSince *time.Time `json:"paused_since,omitempty"`
 	ResumeAt    *time.Time `json:"resume_at,omitempty"`
-	Runtime     *string    `json:"runtime,omitempty"`
+
+	// ReturnSlots ReturnSlots are the slots past MaxParallel that only gate returns use (SCENARIOS CH-54).
+	ReturnSlots *int    `json:"return_slots,omitempty"`
+	Runtime     *string `json:"runtime,omitempty"`
 
 	// SlotsNote SlotsNote names why SlotsUsed is above MaxParallel; empty while it is not (SCENARIOS UI-R13).
 	SlotsNote *string `json:"slots_note,omitempty"`
@@ -697,9 +1015,21 @@ type ProjectInfo struct {
 	// SlotsUsed SlotsUsed counts the runs that hold a slot of max_parallel; a gating task holds none (SCENARIOS CH-9).
 	SlotsUsed int `json:"slots_used"`
 
+	// StateBudgets StateBudgets maps a task state to the seconds the project allows it before the UI marks its age as over budget; a state without an entry has no budget (SCENARIOS UI-R27).
+	StateBudgets *map[string]int `json:"state_budgets,omitempty"`
+
 	// WhyNothing WhyNothing is the one line why nothing starts: the project has ready tasks but no worker (SCENARIOS UI-R15).
 	WhyNothing *string `json:"why_nothing,omitempty"`
 	WorkerKind *string `json:"worker_kind,omitempty"`
+}
+
+// ProjectQueue defines model for ProjectQueue.
+type ProjectQueue struct {
+	Entries     []QueueEntry `json:"entries"`
+	MaxParallel int          `json:"max_parallel"`
+	Paused      bool         `json:"paused"`
+	Project     string       `json:"project"`
+	Slots       int          `json:"slots"`
 }
 
 // Question Question is an owner question; it is open while AnsweredAt is zero.
@@ -735,6 +1065,44 @@ type Questions struct {
 	Questions []Question `json:"questions"`
 }
 
+// QueueBatchRequest QueueBatchRequest is the body of POST /api/v1/projects/{p}/queue/batch: ops applied in one transaction, all or none. A Revision above 0 must still be the project's queue revision, else 409 stale (SCENARIOS OA-61).
+type QueueBatchRequest struct {
+	Ops      []QueueOp `json:"ops"`
+	Revision *int64    `json:"revision,omitempty"`
+}
+
+// QueueBatchResult QueueBatchResult answers a queue batch: the queue revision it left and the batch that undoes it, guarded by that revision (SCENARIOS OA-61).
+type QueueBatchResult struct {
+	Revision int64  `json:"revision"`
+	Status   string `json:"status"`
+
+	// Undo QueueBatchRequest is the body of POST /api/v1/projects/{p}/queue/batch: ops applied in one transaction, all or none. A Revision above 0 must still be the project's queue revision, else 409 stale (SCENARIOS OA-61).
+	Undo QueueBatchRequest `json:"undo"`
+}
+
+// QueueEntry defines model for QueueEntry.
+type QueueEntry struct {
+	After   *[]string `json:"after,omitempty"`
+	FixLane *bool     `json:"fix_lane,omitempty"`
+	Id      string    `json:"id"`
+	Overlap *bool     `json:"overlap,omitempty"`
+
+	// Position 1-based pick position among the ready tasks; 0 for a task that waits on an after.
+	Position int        `json:"position"`
+	Priority string     `json:"priority"`
+	Rank     int64      `json:"rank"`
+	Title    string     `json:"title"`
+	Wait     *QueueWait `json:"wait,omitempty"`
+}
+
+// QueueOp QueueOp is one op of a queue batch: a priority change of Task, a move (Place before, after, top or bottom; Ref names the other task of before and after), or both, priority first (SCENARIOS OA-61).
+type QueueOp struct {
+	Place    *string `json:"place,omitempty"`
+	Priority *string `json:"priority,omitempty"`
+	Ref      *string `json:"ref,omitempty"`
+	Task     string  `json:"task"`
+}
+
 // QueueTask QueueTask is a queued task at its place in the project's dispatch order (SCENARIOS CH-42).
 type QueueTask struct {
 	Id string `json:"id"`
@@ -749,10 +1117,30 @@ type QueueTask struct {
 	Title  string  `json:"title"`
 }
 
+// QueueView QueueView is the answer of GET /api/v1/queue: each project's queued tasks as the scheduler's picker orders them.
+type QueueView struct {
+	Projects []ProjectQueue `json:"projects"`
+}
+
+// QueueWait defines model for QueueWait.
+type QueueWait struct {
+	BlockedBy *string `json:"blocked_by,omitempty"`
+	Class     string  `json:"class"`
+	Kind      string  `json:"kind"`
+	Short     string  `json:"short"`
+	Text      string  `json:"text"`
+}
+
 // ReasonRequest ReasonRequest is the body of POST /api/v1/tasks/{id}/resume and /release, where it is optional, and of /expedite, where the reason is required, and of /promote and /drop, where it is optional (SCENARIOS OA-11, OA-12, OA-32, CH-14).
 type ReasonRequest struct {
 	// Force Force makes /expedite enter the fix lane although an open lane task fixes the same cause (SCENARIOS CH-39).
 	Force  *bool   `json:"force,omitempty"`
+	Reason *string `json:"reason,omitempty"`
+}
+
+// ReleaseHoldRequest ReleaseHoldRequest is the body of POST /api/v1/projects/{p}/holds/release: the release PR every other merge of the project waits for (SCENARIOS MG-31).
+type ReleaseHoldRequest struct {
+	Pr     int     `json:"pr"`
 	Reason *string `json:"reason,omitempty"`
 }
 
@@ -853,11 +1241,17 @@ type Snapshot struct {
 	// Milestones Milestones are the planned and open milestones of every project with their progress (SCENARIOS MS-14).
 	Milestones []Milestone `json:"milestones"`
 
+	// ModelLimits ModelLimits are the model quotas that wait out a usage limit, by kind (SCENARIOS GH-69).
+	ModelLimits []ModelLimit `json:"model_limits"`
+
 	// ProjectInfo ProjectInfo is one entry per name in Projects, in that order (SCENARIOS UI-6).
 	ProjectInfo []ProjectInfo `json:"project_info"`
 	Projects    []string      `json:"projects"`
 	Questions   []Question    `json:"questions"`
 	Runs        []Run         `json:"runs"`
+
+	// Stream Stream describes the event stream: the heartbeat, every event type it sends, and those that change the snapshot.
+	Stream Stream `json:"stream"`
 
 	// TaskTokens TaskTokens are the newest tasks' tokens per model with their quality record (SCENARIOS OB-9, OB-10).
 	TaskTokens []TaskTokens `json:"task_tokens"`
@@ -934,6 +1328,27 @@ type StatsBreakdown struct {
 	Range   string       `json:"range"`
 	To      time.Time    `json:"to"`
 	Unit    string       `json:"unit"`
+}
+
+// StatsCacheLoss StatsCacheLoss is the runs whose idle waits (owner question, CI wait, backoff) outlived the prompt cache TTL over a range, and an estimate of the extra cost (SCENARIOS SF-47).
+type StatsCacheLoss struct {
+	// ByKind ByKind counts the lost waits by kind: owner, ci, backoff.
+	ByKind   map[string]int `json:"by_kind"`
+	From     time.Time      `json:"from"`
+	Lost     int            `json:"lost"`
+	Project  string         `json:"project"`
+	Range    string         `json:"range"`
+	RunsLost int            `json:"runs_lost"`
+
+	// RunsWithWaits RunsWithWaits counts the runs with an idle wait; RunsLost those with a wait longer than their kind's TTL.
+	RunsWithWaits int       `json:"runs_with_waits"`
+	To            time.Time `json:"to"`
+	Unpriced      int       `json:"unpriced"`
+
+	// UsdEq USDEq is the estimated extra cost of the lost waits; Unpriced counts the lost runs it leaves out.
+	UsdEq       float32 `json:"usd_eq"`
+	WaitSeconds int     `json:"wait_seconds"`
+	Waits       int     `json:"waits"`
 }
 
 // StatsCompare StatsCompare is every measure before and after a marker over two windows of equal length.
@@ -1035,6 +1450,51 @@ type StatsHealth struct {
 	SlotHorizon time.Time `json:"slot_horizon"`
 	To          time.Time `json:"to"`
 	WantVersion int       `json:"want_version"`
+}
+
+// StatsLearn StatsLearn is the answer of GET /api/v1/stats/learn: the learn tasks, newest first.
+type StatsLearn struct {
+	Project *string          `json:"project,omitempty"`
+	Tasks   []StatsLearnTask `json:"tasks"`
+}
+
+// StatsLearnTask StatsLearnTask is one learn task: the red cause that queued it, the count before and the reds of the cause after its merge (SCENARIOS LR-9).
+type StatsLearnTask struct {
+	// After After counts the reds of Cause from the merge on, at most one window; null before the merge.
+	After *int `json:"after"`
+
+	// Before Before is the count of red verdicts of Cause that queued the task; Threshold is the learn.threshold then.
+	Before    int       `json:"before"`
+	Cause     string    `json:"cause"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Dropped Dropped counts the evidence excerpts left out because they still looked like a secret.
+	Dropped int `json:"dropped"`
+
+	// Kind Kind is fix, follow_up or revert; Parent is the learn task a follow-up or revert answers.
+	Kind        string     `json:"kind"`
+	MergeCommit *string    `json:"merge_commit,omitempty"`
+	MergedAt    *time.Time `json:"merged_at,omitempty"`
+	Parent      *string    `json:"parent,omitempty"`
+
+	// Pr PR is the task's pull request; 0 before it has one.
+	Pr        int    `json:"pr"`
+	Project   string `json:"project"`
+	State     string `json:"state"`
+	Task      string `json:"task"`
+	Threshold int    `json:"threshold"`
+
+	// Verdict Verdict is effective, ineffective or inconclusive once the merged fix was evaluated; empty before (LR-11).
+	Verdict *string `json:"verdict,omitempty"`
+
+	// WindowSeconds WindowSeconds is the window the counts span.
+	WindowSeconds int `json:"window_seconds"`
+}
+
+// StatsLessons StatsLessons is the lessons memory of every project, or of the one asked for (SCENARIOS RC-14).
+type StatsLessons struct {
+	Project  string           `json:"project"`
+	Projects []LessonsProject `json:"projects"`
 }
 
 // StatsMarker StatsMarker is a change marker: a release, a behaviour config change or a manual note (SCENARIOS SF-38).
@@ -1166,6 +1626,29 @@ type StatsTasks struct {
 	Unit    string      `json:"unit"`
 }
 
+// StatsView StatsView is what the full Stats view shows, in one answer: the summary, the health and the view's breakdowns, each equal to its own route's answer (SCENARIOS SF-44).
+type StatsView struct {
+	// Breakdowns The splits of the view in a fixed order; find one by metric and by.
+	Breakdowns []StatsBreakdown `json:"breakdowns"`
+
+	// Health StatsHealth is how far the stats reach and what they miss over the last 30 days (SCENARIOS SF-23).
+	Health StatsHealth `json:"health"`
+
+	// Summary StatsSummary is every measure over the rolling window (from, to] (SCENARIOS SF-18, SF-19).
+	Summary StatsSummary `json:"summary"`
+}
+
+// Stream Stream describes the event stream: the heartbeat, every event type it sends, and those that change the snapshot.
+type Stream struct {
+	// EventTypes EventTypes are every event type the stream names; RefreshTypes those after which the snapshot reads differently.
+	EventTypes     []string `json:"event_types"`
+	HeartbeatEvent string   `json:"heartbeat_event"`
+
+	// HeartbeatMs HeartbeatMS is how often an idle stream sends HeartbeatEvent.
+	HeartbeatMs  int      `json:"heartbeat_ms"`
+	RefreshTypes []string `json:"refresh_types"`
+}
+
 // SupersedeRequest SupersedeRequest is the body of POST /api/v1/tasks/{id}/supersede: By takes over every wait on the failed or canceled task (SCENARIOS OA-48).
 type SupersedeRequest struct {
 	By     string  `json:"by"`
@@ -1181,6 +1664,9 @@ type Task struct {
 
 	// AllowedPaths AllowedPaths is the task's file scope; empty means none.
 	AllowedPaths *[]string `json:"allowed_paths,omitempty"`
+
+	// Attachments Attachments are the html and image files a PR run reported, served read-only (SCENARIOS AF-5).
+	Attachments *[]Attachment `json:"attachments,omitempty"`
 
 	// Attention Attention is why a task needs the owner (owner) or is stuck without them (SCENARIOS UI-R13).
 	Attention *Attention `json:"attention,omitempty"`
@@ -1201,10 +1687,19 @@ type Task struct {
 	// FixLaneSeq FixLaneSeq is the task's place in the fix lane's queue; 0 outside the lane (SCENARIOS CH-21).
 	FixLaneSeq *int `json:"fix_lane_seq,omitempty"`
 
+	// FixOrigin FixOrigin is the merge that turned a base branch red, as its fix task records it (SCENARIOS UI-30).
+	FixOrigin *FixOrigin `json:"fix_origin,omitempty"`
+
+	// ForgeLinks ForgeLinks are the URL prefixes of one repository on its forge; a reference's URL is the prefix plus the PR number, commit SHA, branch name or CI run id (SCENARIOS UI-29).
+	ForgeLinks *ForgeLinks `json:"forge_links,omitempty"`
+
 	// GateVerdict GateVerdict is a gate's structured answer for one PR head (SCENARIOS UI-11).
 	GateVerdict *GateVerdict `json:"gate_verdict,omitempty"`
 	Id          string       `json:"id"`
-	Labels      *[]string    `json:"labels,omitempty"`
+
+	// KnownShas KnownSHAs are the commits the task's gate verdicts name, oldest first; set only by the task read.
+	KnownShas *[]string `json:"known_shas,omitempty"`
+	Labels    *[]string `json:"labels,omitempty"`
 
 	// Milestone Milestone is the milestone the task belongs to and Size its size class; empty when unset (SCENARIOS MS-4).
 	Milestone *string `json:"milestone,omitempty"`
@@ -1237,24 +1732,41 @@ type Task struct {
 	Size     *string `json:"size,omitempty"`
 
 	// Stage Stage is the pipeline stage of the task: queued, owner, running, gating, merging or done (SCENARIOS UI-R13).
-	Stage     string    `json:"stage"`
-	State     string    `json:"state"`
-	Title     string    `json:"title"`
+	Stage string `json:"stage"`
+	State string `json:"state"`
+
+	// StateSince StateSince is when the task entered its current state; a write that keeps the state leaves it (SCENARIOS OB-37).
+	StateSince time.Time `json:"state_since"`
+	Title      string    `json:"title"`
+
+	// Triage Triage is the class of the task's latest failure triage; empty before one (SCENARIOS TR-6).
+	Triage    *string   `json:"triage,omitempty"`
 	UpdatedAt time.Time `json:"updated_at"`
 	Upgrade   *bool     `json:"upgrade,omitempty"`
 
 	// Waiting Waiting is the reason one queued task waits (SCENARIOS UI-R15).
 	Waiting *Waiting `json:"waiting,omitempty"`
-	Worker  *string  `json:"worker,omitempty"`
+
+	// Warnings Warnings are the thin-task findings intake recorded for the task (SCENARIOS IN-14).
+	Warnings *[]IntakeWarning `json:"warnings,omitempty"`
+	Worker   *string          `json:"worker,omitempty"`
 }
 
-// TaskDetail TaskDetail is one task with its runs, questions, verdicts and events, oldest first (GET /api/v1/tasks/{id}).
+// TaskDetail TaskDetail is one task with its runs, questions, every gate verdict and its newest 50 events, oldest first (GET /api/v1/tasks/{id}).
 type TaskDetail struct {
 	// Edits Edits are the edits of the task before its first run, oldest first, each with the values it replaced (IN-7).
-	Edits     []TaskEdit `json:"edits"`
-	Events    []Event    `json:"events"`
-	Questions []Question `json:"questions"`
-	Runs      []Run      `json:"runs"`
+	Edits []TaskEdit `json:"edits"`
+
+	// Events The newest 50 events of the task, oldest first (AC-14). Before fanin-509 this held every event; page older ones with GET /api/v1/tasks/{id}/events.
+	Events []Event `json:"events"`
+
+	// EventsNextCursor Continues the event page after the newest event shown; absent when the task has none.
+	EventsNextCursor *string `json:"events_next_cursor,omitempty"`
+
+	// EventsTruncated Older events were left out; GET /api/v1/tasks/{id}/events pages them.
+	EventsTruncated *bool      `json:"events_truncated,omitempty"`
+	Questions       []Question `json:"questions"`
+	Runs            []Run      `json:"runs"`
 
 	// Task Task is one task of a project.
 	Task     Task    `json:"task"`
@@ -1270,6 +1782,20 @@ type TaskEdit struct {
 	Before EditText `json:"before"`
 	Fields []string `json:"fields"`
 	Seq    int64    `json:"seq"`
+}
+
+// TaskEvents TaskEvents is the JSON answer of GET /api/v1/tasks/{id}/events: a page of the task's events, oldest first (AC-14).
+type TaskEvents struct {
+	Events []Event `json:"events"`
+
+	// Limit The page size served, after clamping.
+	Limit int `json:"limit"`
+
+	// NextCursor Continues after the last event of the page; absent on the last page.
+	NextCursor *string `json:"next_cursor,omitempty"`
+
+	// Notice Says why the page size differs from the asked one.
+	Notice *string `json:"notice,omitempty"`
 }
 
 // TaskMilestoneRequest TaskMilestoneRequest is the body of POST /api/v1/tasks/{id}/milestone: Milestone moves the task ("" moves it out, absent leaves it) and Size sets its size class ("" leaves it).
@@ -1340,9 +1866,17 @@ type TaskTokens struct {
 	UsdEq *float32 `json:"usd_eq"`
 }
 
-// Tasks Tasks is the answer of GET /api/v1/tasks.
+// Tasks Tasks is the answer of GET /api/v1/tasks: the open tasks, or with state a page of the ended ones (AC-13).
 type Tasks struct {
-	Tasks []Task `json:"tasks"`
+	// Limit The page size served, after clamping; absent for the open tasks.
+	Limit *int `json:"limit,omitempty"`
+
+	// NextCursor Continues a history page; absent on the last page and for the open tasks.
+	NextCursor *string `json:"next_cursor,omitempty"`
+
+	// Notice Says why the page size differs from the asked one.
+	Notice *string `json:"notice,omitempty"`
+	Tasks  []Task  `json:"tasks"`
 }
 
 // TokenTotal TokenTotal is the tokens of one project, task shape, model and phase. Billable weights cache creation 1.25, cache read 0.1 and output 5 against uncached input; Missing counts usage readings that never came, not zero tokens.
@@ -1370,15 +1904,128 @@ type TokenTotal struct {
 	UsdEq *float32 `json:"usd_eq"`
 }
 
+// VerifyEvidence VerifyEvidence is the evidence of a run, or swept when its directory is gone.
+type VerifyEvidence struct {
+	Error *string        `json:"error,omitempty"`
+	Files []EvidenceFile `json:"files"`
+	Swept bool           `json:"swept"`
+}
+
+// VerifyFeature VerifyFeature is one feature of the map with its newest result; last is null for a feature never verified.
+type VerifyFeature struct {
+	File    string   `json:"file"`
+	Gotchas []string `json:"gotchas"`
+
+	// Last VerifyResult is the newest driven result of a feature.
+	Last        VerifyResult `json:"last"`
+	Name        string       `json:"name"`
+	Paths       []string     `json:"paths"`
+	SubFeatures []string     `json:"sub_features"`
+	UserPath    string       `json:"user_path"`
+}
+
+// VerifyFeatureResult VerifyFeatureResult is one driven feature of a run.
+type VerifyFeatureResult struct {
+	Name    string   `json:"name"`
+	Reasons []string `json:"reasons"`
+	Verdict string   `json:"verdict"`
+}
+
+// VerifyGaps VerifyGaps are the coverage gaps of a feature map.
+type VerifyGaps struct {
+	NeverVerified []string `json:"never_verified"`
+	Unmapped      []string `json:"unmapped"`
+	UnmappedTotal int      `json:"unmapped_total"`
+}
+
+// VerifyHistory VerifyHistory is a feature's recent runs, newest first.
+type VerifyHistory struct {
+	Configured bool               `json:"configured"`
+	Feature    string             `json:"feature"`
+	Message    *string            `json:"message,omitempty"`
+	Project    string             `json:"project"`
+	Regression bool               `json:"regression"`
+	Runs       []VerifyHistoryRun `json:"runs"`
+}
+
+// VerifyHistoryRun VerifyHistoryRun is one run in a feature's history.
+type VerifyHistoryRun struct {
+	At         time.Time `json:"at"`
+	Head       string    `json:"head"`
+	Reasons    []string  `json:"reasons"`
+	Regression bool      `json:"regression"`
+	Run        string    `json:"run"`
+	Task       string    `json:"task"`
+	Verdict    string    `json:"verdict"`
+}
+
 // VerifyInitRequest VerifyInitRequest is the body of POST /api/v1/projects/{p}/verify/init.
 type VerifyInitRequest struct {
 	// App App names the app whose verify skill to write; empty takes it from verify_run.skill.
 	App *string `json:"app,omitempty"`
 }
 
+// VerifyProject VerifyProject is the verify view of a project; a project without verify_run has configured false and a message.
+type VerifyProject struct {
+	Base       *string          `json:"base,omitempty"`
+	BaseSha    *string          `json:"base_sha,omitempty"`
+	Configured bool             `json:"configured"`
+	Features   *[]VerifyFeature `json:"features,omitempty"`
+
+	// Gaps VerifyGaps are the coverage gaps of a feature map.
+	Gaps *VerifyGaps `json:"gaps,omitempty"`
+
+	// LastRun VerifyRunInfo is a project's newest verify run.
+	LastRun *VerifyRunInfo `json:"last_run,omitempty"`
+	Message *string        `json:"message,omitempty"`
+	Project string         `json:"project"`
+	Skill   *string        `json:"skill,omitempty"`
+}
+
+// VerifyResult VerifyResult is the newest driven result of a feature.
+type VerifyResult struct {
+	At      time.Time `json:"at"`
+	Head    string    `json:"head"`
+	Run     string    `json:"run"`
+	Verdict string    `json:"verdict"`
+}
+
+// VerifyRunInfo VerifyRunInfo is a project's newest verify run.
+type VerifyRunInfo struct {
+	At      time.Time `json:"at"`
+	Head    string    `json:"head"`
+	Pr      int       `json:"pr"`
+	Run     string    `json:"run"`
+	Task    string    `json:"task"`
+	Verdict string    `json:"verdict"`
+}
+
+// VerifyTask VerifyTask is the verify view of a task's newest verify run.
+type VerifyTask struct {
+	At         *time.Time            `json:"at,omitempty"`
+	BaseSha    *string               `json:"base_sha,omitempty"`
+	Configured bool                  `json:"configured"`
+	Driven     []VerifyFeatureResult `json:"driven"`
+
+	// Evidence VerifyEvidence is the evidence of a run, or swept when its directory is gone.
+	Evidence  VerifyEvidence `json:"evidence"`
+	Head      *string        `json:"head,omitempty"`
+	MapSource *string        `json:"map_source,omitempty"`
+	Message   *string        `json:"message,omitempty"`
+	Mode      *string        `json:"mode,omitempty"`
+	Pr        *int           `json:"pr,omitempty"`
+	Project   string         `json:"project"`
+	Reasons   []string       `json:"reasons"`
+	Run       *string        `json:"run,omitempty"`
+	State     *string        `json:"state,omitempty"`
+	TaskId    string         `json:"task_id"`
+	Touched   []string       `json:"touched"`
+	Verdict   *string        `json:"verdict,omitempty"`
+}
+
 // Waiting Waiting is the reason one queued task waits (SCENARIOS UI-R15).
 type Waiting struct {
-	// Kind Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question, fix_lane or duplicate.
+	// Kind Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question, fix_lane, duplicate or model_quota.
 	Kind string `json:"kind"`
 
 	// Root Root is the task a chain member finally waits for; empty for the other kinds.
@@ -1415,6 +2062,18 @@ type WhoAmI struct {
 	// User User is the authenticated actor: "owner" for the owner token, else the signed-in or proxy user; empty when the request is not authenticated.
 	User *string `json:"user,omitempty"`
 }
+
+// Why Why names in one sentence what holds a task, for fanin why (SCENARIOS BR-12, ST-7).
+type Why struct {
+	ReasonCode WhyReasonCode `json:"reason_code"`
+	Sentence   string        `json:"sentence"`
+
+	// Since Since is when the reason began.
+	Since time.Time `json:"since"`
+}
+
+// WhyReasonCode defines model for Why.ReasonCode.
+type WhyReasonCode string
 
 // Worker Worker is one agent on a host. Kind is "managed" for a fanin worker and "owner" for an owner session.
 type Worker struct {
@@ -1480,6 +2139,12 @@ type GetMilestonesParams struct {
 	Project *string `form:"project,omitempty" json:"project,omitempty"`
 }
 
+// GetProjectsPVerifyFeaturesNameHistoryParams defines parameters for GetProjectsPVerifyFeaturesNameHistory.
+type GetProjectsPVerifyFeaturesNameHistoryParams struct {
+	// Limit How many runs, 1 to 200; default 20.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // PostRunsIdAskJSONBody defines body for PostRunsIdAsk for application/json ContentType.
 type PostRunsIdAskJSONBody struct {
 	AllowText *bool `json:"allow_text,omitempty"`
@@ -1537,6 +2202,11 @@ type PostRunsIdReportJSONBodyKind string
 // PostRunsIdReportJSONBodyReason defines model for PostRunsIdReportJSONBody.Reason.
 type PostRunsIdReportJSONBodyReason string
 
+// PostRunsIdReserveJSONBody defines body for PostRunsIdReserve for application/json ContentType.
+type PostRunsIdReserveJSONBody struct {
+	Series string `json:"series"`
+}
+
 // PostRunsIdUsageJSONBody defines body for PostRunsIdUsage for application/json ContentType.
 type PostRunsIdUsageJSONBody = map[string]any
 
@@ -1563,16 +2233,25 @@ type GetStatsAfterWindowsParams struct {
 
 // GetStatsBreakdownParams defines parameters for GetStatsBreakdown.
 type GetStatsBreakdownParams struct {
-	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, arbiter_rulings, arbiter_answered, arbiter_agreed or arbiter_agreement; any other value is a 400.
+	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement or red_causes; any other value is a 400.
 	Metric string `form:"metric" json:"metric"`
 
-	// By project for every metric but slot_utilisation and peak_workers, host for those two, model for tokens, class (fresh, gate_return, fix_lane) for slot_occupancy, kind (a queue wait kind) for queued_wait, kind (an intervention kind) for owner_interventions; any other is a 400.
+	// By project for every metric but slot_utilisation and peak_workers, host for those two, model for tokens, class (fresh, gate_return, fix_lane) for slot_occupancy, kind (a queue wait kind) for queued_wait, kind (an intervention kind) for owner_interventions, kind (a red cause: lint, test, coverage, scope, commit-order, screenshots, e2e, conflict, review, verify, infra or other) for red_causes; any other is a 400.
 	By string `form:"by" json:"by"`
 
 	// Range today, 1h, 12h, 24h, 2d, 7d or 30d: a rolling window (from, now]; today starts at 00:00 UTC. Default 7d; any other value is a 400.
 	Range *string `form:"range,omitempty" json:"range,omitempty"`
 
 	// Project Narrow to one project; empty is all projects. Slot utilisation is fleet-wide and ignores it.
+	Project *string `form:"project,omitempty" json:"project,omitempty"`
+}
+
+// GetStatsCacheLossParams defines parameters for GetStatsCacheLoss.
+type GetStatsCacheLossParams struct {
+	// Range today, 1h, 12h, 24h, 2d, 7d or 30d: a rolling window (from, now]; today starts at 00:00 UTC. Default 7d; any other value is a 400.
+	Range *string `form:"range,omitempty" json:"range,omitempty"`
+
+	// Project Narrow to one project; empty is all projects.
 	Project *string `form:"project,omitempty" json:"project,omitempty"`
 }
 
@@ -1597,6 +2276,18 @@ type GetStatsHealthParams struct {
 	Project *string `form:"project,omitempty" json:"project,omitempty"`
 }
 
+// GetStatsLearnParams defines parameters for GetStatsLearn.
+type GetStatsLearnParams struct {
+	// Project Narrow to one project; empty is all projects.
+	Project *string `form:"project,omitempty" json:"project,omitempty"`
+}
+
+// GetStatsLessonsParams defines parameters for GetStatsLessons.
+type GetStatsLessonsParams struct {
+	// Project Narrow to one project; empty is all projects.
+	Project *string `form:"project,omitempty" json:"project,omitempty"`
+}
+
 // GetStatsMarkersParams defines parameters for GetStatsMarkers.
 type GetStatsMarkersParams struct {
 	// Range today, 1h, 12h, 24h, 2d, 7d or 30d: only the markers inside that rolling window; without it all markers up to now. Any other value is a 400.
@@ -1605,7 +2296,7 @@ type GetStatsMarkersParams struct {
 
 // GetStatsSeriesParams defines parameters for GetStatsSeries.
 type GetStatsSeriesParams struct {
-	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, arbiter_rulings, arbiter_answered, arbiter_agreed or arbiter_agreement; any other value is a 400.
+	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement or red_causes; any other value is a 400.
 	Metric string `form:"metric" json:"metric"`
 
 	// Range today, 1h, 12h, 24h, 2d, 7d or 30d: a rolling window (from, now]; today starts at 00:00 UTC. Default 7d; any other value is a 400.
@@ -1626,7 +2317,7 @@ type GetStatsSummaryParams struct {
 
 // GetStatsTasksParams defines parameters for GetStatsTasks.
 type GetStatsTasksParams struct {
-	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, arbiter_rulings, arbiter_answered, arbiter_agreed or arbiter_agreement; any other value is a 400.
+	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement or red_causes; any other value is a 400.
 	Metric string `form:"metric" json:"metric"`
 
 	// Range today, 1h, 12h, 24h, 2d, 7d or 30d: a rolling window (from, now]; today starts at 00:00 UTC. Default 7d; any other value is a 400.
@@ -1639,19 +2330,43 @@ type GetStatsTasksParams struct {
 	Bucket *string `form:"bucket,omitempty" json:"bucket,omitempty"`
 }
 
+// GetStatsViewParams defines parameters for GetStatsView.
+type GetStatsViewParams struct {
+	// Range today, 1h, 12h, 24h, 2d, 7d or 30d: a rolling window (from, now]; today starts at 00:00 UTC. Default 7d; any other value is a 400.
+	Range *string `form:"range,omitempty" json:"range,omitempty"`
+
+	// Project Narrow to one project; empty is all projects. Slot utilisation is fleet-wide and ignores it.
+	Project *string `form:"project,omitempty" json:"project,omitempty"`
+}
+
 // GetTasksParams defines parameters for GetTasks.
 type GetTasksParams struct {
 	// Project Only the tasks of this project.
 	Project *string `form:"project,omitempty" json:"project,omitempty"`
+
+	// State List the history of this ended state instead of the open tasks.
+	State *GetTasksParamsState `form:"state,omitempty" json:"state,omitempty"`
+
+	// Limit Tasks per page with state; default 50, clamped to 200.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The opaque next_cursor of the previous page.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
+
+// GetTasksParamsState defines parameters for GetTasks.
+type GetTasksParamsState string
 
 // GetTasksIdEventsParams defines parameters for GetTasksIdEvents.
 type GetTasksIdEventsParams struct {
 	// After Event sequence to read after.
 	After *int `form:"after,omitempty" json:"after,omitempty"`
 
-	// Limit Events one replay sends before the page event; default 500, at most 2000.
+	// Limit Events one replay sends before the page event; default 500, at most 2000. For the JSON page: events per page, default 50, clamped to 200.
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor JSON page only; the opaque next_cursor of the previous page.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
 // GetTasksIdEvidenceRunNameParams defines parameters for GetTasksIdEvidenceRunName.
@@ -1693,8 +2408,14 @@ type PostMilestonesIdProposeJSONRequestBody = ReasonRequest
 // PostProjectsPHoldsCiJSONRequestBody defines body for PostProjectsPHoldsCi for application/json ContentType.
 type PostProjectsPHoldsCiJSONRequestBody = CIHoldRequest
 
+// PostProjectsPHoldsReleaseJSONRequestBody defines body for PostProjectsPHoldsRelease for application/json ContentType.
+type PostProjectsPHoldsReleaseJSONRequestBody = ReleaseHoldRequest
+
 // PostProjectsPPauseJSONRequestBody defines body for PostProjectsPPause for application/json ContentType.
 type PostProjectsPPauseJSONRequestBody = PauseRequest
+
+// PostProjectsPQueueBatchJSONRequestBody defines body for PostProjectsPQueueBatch for application/json ContentType.
+type PostProjectsPQueueBatchJSONRequestBody = QueueBatchRequest
 
 // PostProjectsPVerifyInitJSONRequestBody defines body for PostProjectsPVerifyInit for application/json ContentType.
 type PostProjectsPVerifyInitJSONRequestBody = VerifyInitRequest
@@ -1713,6 +2434,9 @@ type PostRunsIdProgressJSONRequestBody PostRunsIdProgressJSONBody
 
 // PostRunsIdReportJSONRequestBody defines body for PostRunsIdReport for application/json ContentType.
 type PostRunsIdReportJSONRequestBody PostRunsIdReportJSONBody
+
+// PostRunsIdReserveJSONRequestBody defines body for PostRunsIdReserve for application/json ContentType.
+type PostRunsIdReserveJSONRequestBody PostRunsIdReserveJSONBody
 
 // PostRunsIdUsageJSONRequestBody defines body for PostRunsIdUsage for application/json ContentType.
 type PostRunsIdUsageJSONRequestBody = PostRunsIdUsageJSONBody
@@ -1951,6 +2675,13 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/holds/{id}/lift (the `PostHoldsIdLift` operationId).
 	PostHoldsIdLift(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeleteLesson Remove one entry of a project's lessons memory
+	//
+	// The entry no longer reaches a worker prompt; a later lesson may add it again (SCENARIOS RC-13).
+	//
+	// Corresponds with DELETE /api/v1/lessons/{project}/{id} (the `DeleteLesson` operationId).
+	DeleteLesson(ctx context.Context, project string, id int, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetMilestones The milestones with their progress and forecast
 	//
 	// Corresponds with GET /api/v1/milestones (the `GetMilestones` operationId).
@@ -2010,6 +2741,13 @@ type ClientInterface interface {
 	// Corresponds with GET /api/v1/openapi.yaml (the `GetOpenapi` operationId).
 	GetOpenapi(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetProjectsPFormal The formal properties of a project with their latest results
+	//
+	// The properties of the project's formal-verification coverage files on the base branch (statement, harm, tool, bounds, covered files, sync commit), each with the latest stored outcome of its area and a stale flag that is true when that outcome is stale. An unknown project is a 404; an unreadable coverage file or store is a 500, never an empty list (SCENARIOS FV-13).
+	//
+	// Corresponds with GET /api/v1/projects/{p}/formal (the `GetProjectsPFormal` operationId).
+	GetProjectsPFormal(ctx context.Context, p string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// PostProjectsPHoldsCiWithBody Open a ci hold
 	//
 	// Takes any type of body and a specified content type.
@@ -2023,6 +2761,20 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/v1/projects/{p}/holds/ci (the `PostProjectsPHoldsCi` operationId).
 	PostProjectsPHoldsCi(ctx context.Context, p string, body PostProjectsPHoldsCiJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostProjectsPHoldsReleaseWithBody Open a release hold
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/projects/{p}/holds/release (the `PostProjectsPHoldsRelease` operationId).
+	PostProjectsPHoldsReleaseWithBody(ctx context.Context, p string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostProjectsPHoldsRelease Open a release hold
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/projects/{p}/holds/release (the `PostProjectsPHoldsRelease` operationId).
+	PostProjectsPHoldsRelease(ctx context.Context, p string, body PostProjectsPHoldsReleaseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostProjectsPPauseWithBody Pause a project
 	//
@@ -2038,10 +2790,38 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/projects/{p}/pause (the `PostProjectsPPause` operationId).
 	PostProjectsPPause(ctx context.Context, p string, body PostProjectsPPauseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// PostProjectsPQueueBatchWithBody Change priorities and move tasks of one project's queue in one transaction
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/projects/{p}/queue/batch (the `PostProjectsPQueueBatch` operationId).
+	PostProjectsPQueueBatchWithBody(ctx context.Context, p string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostProjectsPQueueBatch Change priorities and move tasks of one project's queue in one transaction
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/projects/{p}/queue/batch (the `PostProjectsPQueueBatch` operationId).
+	PostProjectsPQueueBatch(ctx context.Context, p string, body PostProjectsPQueueBatchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// PostProjectsPResume Resume a project
 	//
 	// Corresponds with POST /api/v1/projects/{p}/resume (the `PostProjectsPResume` operationId).
 	PostProjectsPResume(ctx context.Context, p string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetProjectsPVerify The verify feature map of a project with results and coverage gaps
+	//
+	// The features of the verify skill on the base branch (name, paths, sub-features, user path, gotchas), each with its newest driven result, and the coverage gaps: features never verified and code files of the base branch that no feature covers. A project without verify_run answers 200 with `configured` false and a message. An unreadable git, skill or store is a 500, never an empty list.
+	//
+	// Corresponds with GET /api/v1/projects/{p}/verify (the `GetProjectsPVerify` operationId).
+	GetProjectsPVerify(ctx context.Context, p string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetProjectsPVerifyFeaturesNameHistory The recent verify runs of one feature
+	//
+	// Newest run first, with the regression flag: a fail whose next older driven result is a pass.
+	//
+	// Corresponds with GET /api/v1/projects/{p}/verify/features/{name}/history (the `GetProjectsPVerifyFeaturesNameHistory` operationId).
+	GetProjectsPVerifyFeaturesNameHistory(ctx context.Context, p string, name string, params *GetProjectsPVerifyFeaturesNameHistoryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostProjectsPVerifyInitWithBody Queue the task that writes the project verify skill
 	//
@@ -2061,6 +2841,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /api/v1/questions (the `GetQuestions` operationId).
 	GetQuestions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetQueue Each project's queue in pick order
+	//
+	// Per project the queued tasks in the order the scheduler's picker tries them (fix lane, priority, open PR, milestone, owner task, overlap with an active PR, rank, id), each with its 1-based position and why it waits: blocked by a task, slots full, project paused, held, or waiting for the owner's answer. A task that waits on an after has position 0 and follows the ready ones. Published by the scheduler's own pass, so the view cannot disagree with it (SCENARIOS CH-47).
+	//
+	// Corresponds with GET /api/v1/queue (the `GetQueue` operationId).
+	GetQueue(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostReap Ask for a reaper pass now
 	//
@@ -2104,6 +2891,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/v1/runs/{id}/decide (the `PostRunsIdDecide` operationId).
 	PostRunsIdDecide(ctx context.Context, id string, body PostRunsIdDecideJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRunsIdFormal The formal results of one run
+	//
+	// One result per checked area of the run: outcome, tool, version, bounds, the counterexample steps, the state graph, the sync commit, the head sha and when it was checked. A run without results is a 404; an unreadable store is a 500, never an empty list (SCENARIOS FV-13).
+	//
+	// Corresponds with GET /api/v1/runs/{id}/formal (the `GetRunsIdFormal` operationId).
+	GetRunsIdFormal(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostRunsIdHookWithBody Ask fanind about a worker hook event
 	//
@@ -2154,6 +2948,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/v1/runs/{id}/report (the `PostRunsIdReport` operationId).
 	PostRunsIdReport(ctx context.Context, id string, body PostRunsIdReportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostRunsIdReserveWithBody Reserve the next number of a numbered series for the run's task
+	//
+	// The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. A project without reserve_numbers or a series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/runs/{id}/reserve (the `PostRunsIdReserve` operationId).
+	PostRunsIdReserveWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostRunsIdReserve Reserve the next number of a numbered series for the run's task
+	//
+	// The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. A project without reserve_numbers or a series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/runs/{id}/reserve (the `PostRunsIdReserve` operationId).
+	PostRunsIdReserve(ctx context.Context, id string, body PostRunsIdReserveJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostRunsIdUsageWithBody Report the token usage of a run
 	//
@@ -2212,6 +3024,13 @@ type ClientInterface interface {
 	// Corresponds with GET /api/v1/stats/breakdown (the `GetStatsBreakdown` operationId).
 	GetStatsBreakdown(ctx context.Context, params *GetStatsBreakdownParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetStatsCacheLoss Runs that lost the prompt cache while waiting
+	//
+	// The runs whose idle waits (owner question, CI wait, backoff) outlived their worker kind's prompt cache TTL over the range, and an estimate of the extra cost (SCENARIOS SF-47).
+	//
+	// Corresponds with GET /api/v1/stats/cache-loss (the `GetStatsCacheLoss` operationId).
+	GetStatsCacheLoss(ctx context.Context, params *GetStatsCacheLossParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetStatsCompare Every stats metric before and after a marker
 	//
 	// Each metric over two windows of equal length that meet at the marker, with the samples of both sides, a too_little_data flag below the configured minimum sample and the project mix of both sides. A marker younger than the window shrinks both sides to its age; a marker that has not yet passed is a 400 (SCENARIOS SF-39).
@@ -2225,6 +3044,20 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /api/v1/stats/health (the `GetStatsHealth` operationId).
 	GetStatsHealth(ctx context.Context, params *GetStatsHealthParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetStatsLearn Learn tasks with their red cause counts
+	//
+	// The learn tasks fanind queued for a recurring red cause, newest first: the cause, the task state and PR, the count of red verdicts that queued it and the reds of the cause from its merge on, at most one window. An unreadable store is a 500, never an empty list (SCENARIOS LR-9).
+	//
+	// Corresponds with GET /api/v1/stats/learn (the `GetStatsLearn` operationId).
+	GetStatsLearn(ctx context.Context, params *GetStatsLearnParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetStatsLessons The lessons memory of every project
+	//
+	// Each project's lessons memory, the structured lessons workers wrote into their PRs' Lessons section after a fix round: the entries most-hit first with their fields and provenance, the characters they take in a prompt, and what the memory did with the lessons it was given per outcome (added, strengthened, malformed, rejected, evicted). An unreadable store is a 500, never an empty list (SCENARIOS RC-14).
+	//
+	// Corresponds with GET /api/v1/stats/lessons (the `GetStatsLessons` operationId).
+	GetStatsLessons(ctx context.Context, params *GetStatsLessonsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetStatsMarkers List the change markers
 	//
@@ -2279,12 +3112,23 @@ type ClientInterface interface {
 	// Corresponds with GET /api/v1/stats/tasks (the `GetStatsTasks` operationId).
 	GetStatsTasks(ctx context.Context, params *GetStatsTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetTasks Open tasks
+	// GetStatsView Everything the full Stats view shows
+	//
+	// The summary, the health and the breakdowns of the full Stats view in one answer, each equal to its own route's answer, from one store read over the widest window they need; an unreadable store is a 500, never a partial view (SCENARIOS SF-44).
+	//
+	// Corresponds with GET /api/v1/stats/view (the `GetStatsView` operationId).
+	GetStatsView(ctx context.Context, params *GetStatsViewParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetTasks Open tasks, or a page of the ended ones
+	//
+	// Without state the open tasks, unpaged. With state a page of the tasks in that ended state, newest first by (finished_at, id), at most limit of them; next_cursor continues it (SCENARIOS AC-13, AC-15). A malformed state, limit or cursor, or limit or cursor without state, is a 400 naming the parameter; a limit over 200 is clamped and said in limit and notice.
 	//
 	// Corresponds with GET /api/v1/tasks (the `GetTasks` operationId).
 	GetTasks(ctx context.Context, params *GetTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostTasksWithBody Add a task
+	//
+	// The answer lists the thin-task findings in warnings and the task is queued anyway; under the project's intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -2292,6 +3136,8 @@ type ClientInterface interface {
 	PostTasksWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostTasks Add a task
+	//
+	// The answer lists the thin-task findings in warnings and the task is queued anyway; under the project's intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -2363,9 +3209,9 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/tasks/{id}/drop (the `PostTasksIdDrop` operationId).
 	PostTasksIdDrop(ctx context.Context, id string, body PostTasksIdDropJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetTasksIdEvents Server-sent event stream of one task
+	// GetTasksIdEvents Server-sent event stream of one task, or a JSON page of its events
 	//
-	// The event stream of GET /api/v1/events limited to this task; `after`, Last-Event-ID and `limit` work the same.
+	// The event stream of GET /api/v1/events limited to this task; `after`, Last-Event-ID and `limit` work the same. With `Accept: application/json` (and not text/event-stream) it answers a JSON page of the task's events instead, oldest first by seq: `limit` defaults to 50 and is clamped to 200, `cursor` is the opaque next_cursor of the previous page, `after` is ignored; it takes no stream slot (SCENARIOS AC-14 to AC-16).
 	//
 	// Corresponds with GET /api/v1/tasks/{id}/events (the `GetTasksIdEvents` operationId).
 	GetTasksIdEvents(ctx context.Context, id string, params *GetTasksIdEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2398,10 +3244,24 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/tasks/{id}/expedite (the `PostTasksIdExpedite` operationId).
 	PostTasksIdExpedite(ctx context.Context, id string, body PostTasksIdExpediteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetTasksIdFilesName A file a PR task reported
+	//
+	// An `.html` page or a `.png`, `.jpg`, `.gif` or `.webp` image a PR report attached, served read-only with its own content type, `nosniff`, `no-store` and the content security policy of the result file: no script, no network, sandboxed (SCENARIOS AF-5).
+	//
+	// Corresponds with GET /api/v1/tasks/{id}/files/{name} (the `GetTasksIdFilesName` operationId).
+	GetTasksIdFilesName(ctx context.Context, id string, name string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// PostTasksIdGo Release a gating task to merge
 	//
 	// Corresponds with POST /api/v1/tasks/{id}/go (the `PostTasksIdGo` operationId).
 	PostTasksIdGo(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetTasksIdLive Server-sent stream of a running worker's screen, read-only and never stored
+	//
+	// The live view (SCENARIOS AC-20 to AC-23): while the stream is open fanind reads the screen of the task's newest run with the pane read of its runtime at most once a second and sends a `screen` event (LiveScreen) only when the text or the viewer count changed; terminal escapes are stripped and the text is cut to the newest 16 KiB. The stream ends with an `ended` event (LiveEnd) once the run ended, an `error` event (Error) when a read failed, or when the client leaves. Nothing is written to the store, the event log or the run directory. At most `api.live_viewers` (default 3) views are open at once; the next one is 503 busy with Retry-After. A task without a working run in a pane is 409. It also takes a stream slot of `api.max_streams`.
+	//
+	// Corresponds with GET /api/v1/tasks/{id}/live (the `GetTasksIdLive` operationId).
+	GetTasksIdLive(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostTasksIdMilestoneWithBody Move a task into or out of a milestone and set its size
 	//
@@ -2521,6 +3381,20 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/v1/tasks/{id}/supersede (the `PostTasksIdSupersede` operationId).
 	PostTasksIdSupersede(ctx context.Context, id string, body PostTasksIdSupersedeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetTasksIdVerify The verify result of a task's newest verify run
+	//
+	// The features the diff touched, the features the run drove, the verdict and reasons, the manifest entries with their evidence URLs and the source of the feature map (`head` when the diff changed a feature file, else `base`). A task without a run is `never_verified`; a project without verify_run answers `configured` false.
+	//
+	// Corresponds with GET /api/v1/tasks/{id}/verify (the `GetTasksIdVerify` operationId).
+	GetTasksIdVerify(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetTasksIdWhy Name in one sentence what holds a task
+	//
+	// The first reason that applies, as a constant code: terminal, owner_question, owner_action, hold, project_paused, after_tasks, pr_limit, no_slot, worker_running, lease, gate, timer, ready, and no_driver, which is a bug and is logged. An unreadable store answers 500, never a guessed reason (SCENARIOS BR-12, BR-13, ST-7).
+	//
+	// Corresponds with GET /api/v1/tasks/{id}/why (the `GetTasksIdWhy` operationId).
+	GetTasksIdWhy(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetWait Wait for the next event
 	//
@@ -2816,6 +3690,23 @@ func (c *Client) PostHoldsIdLift(ctx context.Context, id string, reqEditors ...R
 	return c.Client.Do(req)
 }
 
+// DeleteLesson Remove one entry of a project's lessons memory
+//
+// The entry no longer reaches a worker prompt; a later lesson may add it again (SCENARIOS RC-13).
+//
+// Corresponds with DELETE /api/v1/lessons/{project}/{id} (the `DeleteLesson` operationId).
+func (c *Client) DeleteLesson(ctx context.Context, project string, id int, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteLessonRequest(c.Server, project, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetMilestones The milestones with their progress and forecast
 //
 // Corresponds with GET /api/v1/milestones (the `GetMilestones` operationId).
@@ -2965,6 +3856,23 @@ func (c *Client) GetOpenapi(ctx context.Context, reqEditors ...RequestEditorFn) 
 	return c.Client.Do(req)
 }
 
+// GetProjectsPFormal The formal properties of a project with their latest results
+//
+// The properties of the project's formal-verification coverage files on the base branch (statement, harm, tool, bounds, covered files, sync commit), each with the latest stored outcome of its area and a stale flag that is true when that outcome is stale. An unknown project is a 404; an unreadable coverage file or store is a 500, never an empty list (SCENARIOS FV-13).
+//
+// Corresponds with GET /api/v1/projects/{p}/formal (the `GetProjectsPFormal` operationId).
+func (c *Client) GetProjectsPFormal(ctx context.Context, p string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetProjectsPFormalRequest(c.Server, p)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // PostProjectsPHoldsCiWithBody Open a ci hold
 //
 // Takes any type of body and a specified content type.
@@ -2989,6 +3897,40 @@ func (c *Client) PostProjectsPHoldsCiWithBody(ctx context.Context, p string, con
 // Corresponds with POST /api/v1/projects/{p}/holds/ci (the `PostProjectsPHoldsCi` operationId).
 func (c *Client) PostProjectsPHoldsCi(ctx context.Context, p string, body PostProjectsPHoldsCiJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostProjectsPHoldsCiRequest(c.Server, p, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostProjectsPHoldsReleaseWithBody Open a release hold
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/projects/{p}/holds/release (the `PostProjectsPHoldsRelease` operationId).
+func (c *Client) PostProjectsPHoldsReleaseWithBody(ctx context.Context, p string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostProjectsPHoldsReleaseRequestWithBody(c.Server, p, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostProjectsPHoldsRelease Open a release hold
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/projects/{p}/holds/release (the `PostProjectsPHoldsRelease` operationId).
+func (c *Client) PostProjectsPHoldsRelease(ctx context.Context, p string, body PostProjectsPHoldsReleaseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostProjectsPHoldsReleaseRequest(c.Server, p, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3033,11 +3975,79 @@ func (c *Client) PostProjectsPPause(ctx context.Context, p string, body PostProj
 	return c.Client.Do(req)
 }
 
+// PostProjectsPQueueBatchWithBody Change priorities and move tasks of one project's queue in one transaction
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/projects/{p}/queue/batch (the `PostProjectsPQueueBatch` operationId).
+func (c *Client) PostProjectsPQueueBatchWithBody(ctx context.Context, p string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostProjectsPQueueBatchRequestWithBody(c.Server, p, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostProjectsPQueueBatch Change priorities and move tasks of one project's queue in one transaction
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/projects/{p}/queue/batch (the `PostProjectsPQueueBatch` operationId).
+func (c *Client) PostProjectsPQueueBatch(ctx context.Context, p string, body PostProjectsPQueueBatchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostProjectsPQueueBatchRequest(c.Server, p, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // PostProjectsPResume Resume a project
 //
 // Corresponds with POST /api/v1/projects/{p}/resume (the `PostProjectsPResume` operationId).
 func (c *Client) PostProjectsPResume(ctx context.Context, p string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostProjectsPResumeRequest(c.Server, p)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetProjectsPVerify The verify feature map of a project with results and coverage gaps
+//
+// The features of the verify skill on the base branch (name, paths, sub-features, user path, gotchas), each with its newest driven result, and the coverage gaps: features never verified and code files of the base branch that no feature covers. A project without verify_run answers 200 with `configured` false and a message. An unreadable git, skill or store is a 500, never an empty list.
+//
+// Corresponds with GET /api/v1/projects/{p}/verify (the `GetProjectsPVerify` operationId).
+func (c *Client) GetProjectsPVerify(ctx context.Context, p string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetProjectsPVerifyRequest(c.Server, p)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetProjectsPVerifyFeaturesNameHistory The recent verify runs of one feature
+//
+// Newest run first, with the regression flag: a fail whose next older driven result is a pass.
+//
+// Corresponds with GET /api/v1/projects/{p}/verify/features/{name}/history (the `GetProjectsPVerifyFeaturesNameHistory` operationId).
+func (c *Client) GetProjectsPVerifyFeaturesNameHistory(ctx context.Context, p string, name string, params *GetProjectsPVerifyFeaturesNameHistoryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetProjectsPVerifyFeaturesNameHistoryRequest(c.Server, p, name, params)
 	if err != nil {
 		return nil, err
 	}
@@ -3087,6 +4097,23 @@ func (c *Client) PostProjectsPVerifyInit(ctx context.Context, p string, body Pos
 // Corresponds with GET /api/v1/questions (the `GetQuestions` operationId).
 func (c *Client) GetQuestions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetQuestionsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetQueue Each project's queue in pick order
+//
+// Per project the queued tasks in the order the scheduler's picker tries them (fix lane, priority, open PR, milestone, owner task, overlap with an active PR, rank, id), each with its 1-based position and why it waits: blocked by a task, slots full, project paused, held, or waiting for the owner's answer. A task that waits on an after has position 0 and follows the ready ones. Published by the scheduler's own pass, so the view cannot disagree with it (SCENARIOS CH-47).
+//
+// Corresponds with GET /api/v1/queue (the `GetQueue` operationId).
+func (c *Client) GetQueue(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetQueueRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -3180,6 +4207,23 @@ func (c *Client) PostRunsIdDecideWithBody(ctx context.Context, id string, conten
 // Corresponds with POST /api/v1/runs/{id}/decide (the `PostRunsIdDecide` operationId).
 func (c *Client) PostRunsIdDecide(ctx context.Context, id string, body PostRunsIdDecideJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostRunsIdDecideRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRunsIdFormal The formal results of one run
+//
+// One result per checked area of the run: outcome, tool, version, bounds, the counterexample steps, the state graph, the sync commit, the head sha and when it was checked. A run without results is a 404; an unreadable store is a 500, never an empty list (SCENARIOS FV-13).
+//
+// Corresponds with GET /api/v1/runs/{id}/formal (the `GetRunsIdFormal` operationId).
+func (c *Client) GetRunsIdFormal(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRunsIdFormalRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -3290,6 +4334,44 @@ func (c *Client) PostRunsIdReportWithBody(ctx context.Context, id string, conten
 // Corresponds with POST /api/v1/runs/{id}/report (the `PostRunsIdReport` operationId).
 func (c *Client) PostRunsIdReport(ctx context.Context, id string, body PostRunsIdReportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostRunsIdReportRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostRunsIdReserveWithBody Reserve the next number of a numbered series for the run's task
+//
+// The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. A project without reserve_numbers or a series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/runs/{id}/reserve (the `PostRunsIdReserve` operationId).
+func (c *Client) PostRunsIdReserveWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostRunsIdReserveRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostRunsIdReserve Reserve the next number of a numbered series for the run's task
+//
+// The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. A project without reserve_numbers or a series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/runs/{id}/reserve (the `PostRunsIdReserve` operationId).
+func (c *Client) PostRunsIdReserve(ctx context.Context, id string, body PostRunsIdReserveJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostRunsIdReserveRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3427,6 +4509,23 @@ func (c *Client) GetStatsBreakdown(ctx context.Context, params *GetStatsBreakdow
 	return c.Client.Do(req)
 }
 
+// GetStatsCacheLoss Runs that lost the prompt cache while waiting
+//
+// The runs whose idle waits (owner question, CI wait, backoff) outlived their worker kind's prompt cache TTL over the range, and an estimate of the extra cost (SCENARIOS SF-47).
+//
+// Corresponds with GET /api/v1/stats/cache-loss (the `GetStatsCacheLoss` operationId).
+func (c *Client) GetStatsCacheLoss(ctx context.Context, params *GetStatsCacheLossParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetStatsCacheLossRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetStatsCompare Every stats metric before and after a marker
 //
 // Each metric over two windows of equal length that meet at the marker, with the samples of both sides, a too_little_data flag below the configured minimum sample and the project mix of both sides. A marker younger than the window shrinks both sides to its age; a marker that has not yet passed is a 400 (SCENARIOS SF-39).
@@ -3451,6 +4550,40 @@ func (c *Client) GetStatsCompare(ctx context.Context, params *GetStatsComparePar
 // Corresponds with GET /api/v1/stats/health (the `GetStatsHealth` operationId).
 func (c *Client) GetStatsHealth(ctx context.Context, params *GetStatsHealthParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetStatsHealthRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetStatsLearn Learn tasks with their red cause counts
+//
+// The learn tasks fanind queued for a recurring red cause, newest first: the cause, the task state and PR, the count of red verdicts that queued it and the reds of the cause from its merge on, at most one window. An unreadable store is a 500, never an empty list (SCENARIOS LR-9).
+//
+// Corresponds with GET /api/v1/stats/learn (the `GetStatsLearn` operationId).
+func (c *Client) GetStatsLearn(ctx context.Context, params *GetStatsLearnParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetStatsLearnRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetStatsLessons The lessons memory of every project
+//
+// Each project's lessons memory, the structured lessons workers wrote into their PRs' Lessons section after a fix round: the entries most-hit first with their fields and provenance, the characters they take in a prompt, and what the memory did with the lessons it was given per outcome (added, strengthened, malformed, rejected, evicted). An unreadable store is a 500, never an empty list (SCENARIOS RC-14).
+//
+// Corresponds with GET /api/v1/stats/lessons (the `GetStatsLessons` operationId).
+func (c *Client) GetStatsLessons(ctx context.Context, params *GetStatsLessonsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetStatsLessonsRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -3584,7 +4717,26 @@ func (c *Client) GetStatsTasks(ctx context.Context, params *GetStatsTasksParams,
 	return c.Client.Do(req)
 }
 
-// GetTasks Open tasks
+// GetStatsView Everything the full Stats view shows
+//
+// The summary, the health and the breakdowns of the full Stats view in one answer, each equal to its own route's answer, from one store read over the widest window they need; an unreadable store is a 500, never a partial view (SCENARIOS SF-44).
+//
+// Corresponds with GET /api/v1/stats/view (the `GetStatsView` operationId).
+func (c *Client) GetStatsView(ctx context.Context, params *GetStatsViewParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetStatsViewRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetTasks Open tasks, or a page of the ended ones
+//
+// Without state the open tasks, unpaged. With state a page of the tasks in that ended state, newest first by (finished_at, id), at most limit of them; next_cursor continues it (SCENARIOS AC-13, AC-15). A malformed state, limit or cursor, or limit or cursor without state, is a 400 naming the parameter; a limit over 200 is clamped and said in limit and notice.
 //
 // Corresponds with GET /api/v1/tasks (the `GetTasks` operationId).
 func (c *Client) GetTasks(ctx context.Context, params *GetTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -3600,6 +4752,8 @@ func (c *Client) GetTasks(ctx context.Context, params *GetTasksParams, reqEditor
 }
 
 // PostTasksWithBody Add a task
+//
+// The answer lists the thin-task findings in warnings and the task is queued anyway; under the project's intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).
 //
 // Takes any type of body and a specified content type.
 //
@@ -3617,6 +4771,8 @@ func (c *Client) PostTasksWithBody(ctx context.Context, contentType string, body
 }
 
 // PostTasks Add a task
+//
+// The answer lists the thin-task findings in warnings and the task is queued anyway; under the project's intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -3788,9 +4944,9 @@ func (c *Client) PostTasksIdDrop(ctx context.Context, id string, body PostTasksI
 	return c.Client.Do(req)
 }
 
-// GetTasksIdEvents Server-sent event stream of one task
+// GetTasksIdEvents Server-sent event stream of one task, or a JSON page of its events
 //
-// The event stream of GET /api/v1/events limited to this task; `after`, Last-Event-ID and `limit` work the same.
+// The event stream of GET /api/v1/events limited to this task; `after`, Last-Event-ID and `limit` work the same. With `Accept: application/json` (and not text/event-stream) it answers a JSON page of the task's events instead, oldest first by seq: `limit` defaults to 50 and is clamped to 200, `cursor` is the opaque next_cursor of the previous page, `after` is ignored; it takes no stream slot (SCENARIOS AC-14 to AC-16).
 //
 // Corresponds with GET /api/v1/tasks/{id}/events (the `GetTasksIdEvents` operationId).
 func (c *Client) GetTasksIdEvents(ctx context.Context, id string, params *GetTasksIdEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -3873,11 +5029,45 @@ func (c *Client) PostTasksIdExpedite(ctx context.Context, id string, body PostTa
 	return c.Client.Do(req)
 }
 
+// GetTasksIdFilesName A file a PR task reported
+//
+// An `.html` page or a `.png`, `.jpg`, `.gif` or `.webp` image a PR report attached, served read-only with its own content type, `nosniff`, `no-store` and the content security policy of the result file: no script, no network, sandboxed (SCENARIOS AF-5).
+//
+// Corresponds with GET /api/v1/tasks/{id}/files/{name} (the `GetTasksIdFilesName` operationId).
+func (c *Client) GetTasksIdFilesName(ctx context.Context, id string, name string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTasksIdFilesNameRequest(c.Server, id, name)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // PostTasksIdGo Release a gating task to merge
 //
 // Corresponds with POST /api/v1/tasks/{id}/go (the `PostTasksIdGo` operationId).
 func (c *Client) PostTasksIdGo(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostTasksIdGoRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetTasksIdLive Server-sent stream of a running worker's screen, read-only and never stored
+//
+// The live view (SCENARIOS AC-20 to AC-23): while the stream is open fanind reads the screen of the task's newest run with the pane read of its runtime at most once a second and sends a `screen` event (LiveScreen) only when the text or the viewer count changed; terminal escapes are stripped and the text is cut to the newest 16 KiB. The stream ends with an `ended` event (LiveEnd) once the run ended, an `error` event (Error) when a read failed, or when the client leaves. Nothing is written to the store, the event log or the run directory. At most `api.live_viewers` (default 3) views are open at once; the next one is 503 busy with Retry-After. A task without a working run in a pane is 409. It also takes a stream slot of `api.max_streams`.
+//
+// Corresponds with GET /api/v1/tasks/{id}/live (the `GetTasksIdLive` operationId).
+func (c *Client) GetTasksIdLive(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTasksIdLiveRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -4167,6 +5357,40 @@ func (c *Client) PostTasksIdSupersedeWithBody(ctx context.Context, id string, co
 // Corresponds with POST /api/v1/tasks/{id}/supersede (the `PostTasksIdSupersede` operationId).
 func (c *Client) PostTasksIdSupersede(ctx context.Context, id string, body PostTasksIdSupersedeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostTasksIdSupersedeRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetTasksIdVerify The verify result of a task's newest verify run
+//
+// The features the diff touched, the features the run drove, the verdict and reasons, the manifest entries with their evidence URLs and the source of the feature map (`head` when the diff changed a feature file, else `base`). A task without a run is `never_verified`; a project without verify_run answers `configured` false.
+//
+// Corresponds with GET /api/v1/tasks/{id}/verify (the `GetTasksIdVerify` operationId).
+func (c *Client) GetTasksIdVerify(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTasksIdVerifyRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetTasksIdWhy Name in one sentence what holds a task
+//
+// The first reason that applies, as a constant code: terminal, owner_question, owner_action, hold, project_paused, after_tasks, pr_limit, no_slot, worker_running, lease, gate, timer, ready, and no_driver, which is a bug and is logged. An unreadable store answers 500, never a guessed reason (SCENARIOS BR-12, BR-13, ST-7).
+//
+// Corresponds with GET /api/v1/tasks/{id}/why (the `GetTasksIdWhy` operationId).
+func (c *Client) GetTasksIdWhy(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTasksIdWhyRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -4710,6 +5934,47 @@ func NewPostHoldsIdLiftRequest(server string, id string) (*http.Request, error) 
 	return req, nil
 }
 
+// NewDeleteLessonRequest constructs an http.Request for the DeleteLesson method
+func NewDeleteLessonRequest(server string, project string, id int) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "project", project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/lessons/" + pathParam0 + "/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetMilestonesRequest constructs an http.Request for the GetMilestones method
 func NewGetMilestonesRequest(server string, params *GetMilestonesParams) (*http.Request, error) {
 	var err error
@@ -4959,6 +6224,40 @@ func NewGetOpenapiRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewGetProjectsPFormalRequest constructs an http.Request for the GetProjectsPFormal method
+func NewGetProjectsPFormalRequest(server string, p string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "p", p, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/projects/" + pathParam0 + "/formal"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewPostProjectsPHoldsCiRequest calls the generic PostProjectsPHoldsCi builder with application/json body
 func NewPostProjectsPHoldsCiRequest(server string, p string, body PostProjectsPHoldsCiJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -4987,6 +6286,53 @@ func NewPostProjectsPHoldsCiRequestWithBody(server string, p string, contentType
 	}
 
 	operationPath := "/api/v1/projects/" + pathParam0 + "/holds/ci"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewPostProjectsPHoldsReleaseRequest calls the generic PostProjectsPHoldsRelease builder with application/json body
+func NewPostProjectsPHoldsReleaseRequest(server string, p string, body PostProjectsPHoldsReleaseJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostProjectsPHoldsReleaseRequestWithBody(server, p, "application/json", bodyReader)
+}
+
+// NewPostProjectsPHoldsReleaseRequestWithBody constructs an http.Request for the PostProjectsPHoldsRelease method, with any body, and a specified content type
+func NewPostProjectsPHoldsReleaseRequestWithBody(server string, p string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "p", p, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/projects/" + pathParam0 + "/holds/release"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -5053,6 +6399,53 @@ func NewPostProjectsPPauseRequestWithBody(server string, p string, contentType s
 	return req, nil
 }
 
+// NewPostProjectsPQueueBatchRequest calls the generic PostProjectsPQueueBatch builder with application/json body
+func NewPostProjectsPQueueBatchRequest(server string, p string, body PostProjectsPQueueBatchJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostProjectsPQueueBatchRequestWithBody(server, p, "application/json", bodyReader)
+}
+
+// NewPostProjectsPQueueBatchRequestWithBody constructs an http.Request for the PostProjectsPQueueBatch method, with any body, and a specified content type
+func NewPostProjectsPQueueBatchRequestWithBody(server string, p string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "p", p, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/projects/" + pathParam0 + "/queue/batch"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewPostProjectsPResumeRequest constructs an http.Request for the PostProjectsPResume method
 func NewPostProjectsPResumeRequest(server string, p string) (*http.Request, error) {
 	var err error
@@ -5080,6 +6473,108 @@ func NewPostProjectsPResumeRequest(server string, p string) (*http.Request, erro
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetProjectsPVerifyRequest constructs an http.Request for the GetProjectsPVerify method
+func NewGetProjectsPVerifyRequest(server string, p string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "p", p, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/projects/" + pathParam0 + "/verify"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetProjectsPVerifyFeaturesNameHistoryRequest constructs an http.Request for the GetProjectsPVerifyFeaturesNameHistory method
+func NewGetProjectsPVerifyFeaturesNameHistoryRequest(server string, p string, name string, params *GetProjectsPVerifyFeaturesNameHistoryParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "p", p, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/projects/" + pathParam0 + "/verify/features/" + pathParam1 + "/history"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -5144,6 +6639,33 @@ func NewGetQuestionsRequest(server string) (*http.Request, error) {
 	}
 
 	operationPath := "/api/v1/questions"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetQueueRequest constructs an http.Request for the GetQueue method
+func NewGetQueueRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/queue"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -5282,6 +6804,40 @@ func NewPostRunsIdDecideRequestWithBody(server string, id string, contentType st
 	return req, nil
 }
 
+// NewGetRunsIdFormalRequest constructs an http.Request for the GetRunsIdFormal method
+func NewGetRunsIdFormalRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/runs/" + pathParam0 + "/formal"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewPostRunsIdHookRequest calls the generic PostRunsIdHook builder with application/json body
 func NewPostRunsIdHookRequest(server string, id string, body PostRunsIdHookJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -5404,6 +6960,53 @@ func NewPostRunsIdReportRequestWithBody(server string, id string, contentType st
 	}
 
 	operationPath := "/api/v1/runs/" + pathParam0 + "/report"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewPostRunsIdReserveRequest calls the generic PostRunsIdReserve builder with application/json body
+func NewPostRunsIdReserveRequest(server string, id string, body PostRunsIdReserveJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostRunsIdReserveRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewPostRunsIdReserveRequestWithBody constructs an http.Request for the PostRunsIdReserve method, with any body, and a specified content type
+func NewPostRunsIdReserveRequestWithBody(server string, id string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/runs/" + pathParam0 + "/reserve"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -5734,6 +7337,72 @@ func NewGetStatsBreakdownRequest(server string, params *GetStatsBreakdownParams)
 	return req, nil
 }
 
+// NewGetStatsCacheLossRequest constructs an http.Request for the GetStatsCacheLoss method
+func NewGetStatsCacheLossRequest(server string, params *GetStatsCacheLossParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/stats/cache-loss"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Range != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "range", *params.Range, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Project != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetStatsCompareRequest constructs an http.Request for the GetStatsCompare method
 func NewGetStatsCompareRequest(server string, params *GetStatsCompareParams) (*http.Request, error) {
 	var err error
@@ -5847,6 +7516,114 @@ func NewGetStatsHealthRequest(server string, params *GetStatsHealthParams) (*htt
 			}
 
 		}
+
+		if params.Project != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetStatsLearnRequest constructs an http.Request for the GetStatsLearn method
+func NewGetStatsLearnRequest(server string, params *GetStatsLearnParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/stats/learn"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Project != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetStatsLessonsRequest constructs an http.Request for the GetStatsLessons method
+func NewGetStatsLessonsRequest(server string, params *GetStatsLessonsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/stats/lessons"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
 
 		if params.Project != nil {
 
@@ -6221,6 +7998,72 @@ func NewGetStatsTasksRequest(server string, params *GetStatsTasksParams) (*http.
 	return req, nil
 }
 
+// NewGetStatsViewRequest constructs an http.Request for the GetStatsView method
+func NewGetStatsViewRequest(server string, params *GetStatsViewParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/stats/view"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Range != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "range", *params.Range, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Project != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetTasksRequest constructs an http.Request for the GetTasks method
 func NewGetTasksRequest(server string, params *GetTasksParams) (*http.Request, error) {
 	var err error
@@ -6252,6 +8095,42 @@ func NewGetTasksRequest(server string, params *GetTasksParams) (*http.Request, e
 		if params.Project != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -6596,6 +8475,18 @@ func NewGetTasksIdEventsRequest(server string, id string, params *GetTasksIdEven
 
 		}
 
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -6766,6 +8657,47 @@ func NewPostTasksIdExpediteRequestWithBody(server string, id string, contentType
 	return req, nil
 }
 
+// NewGetTasksIdFilesNameRequest constructs an http.Request for the GetTasksIdFilesName method
+func NewGetTasksIdFilesNameRequest(server string, id string, name string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/tasks/" + pathParam0 + "/files/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewPostTasksIdGoRequest constructs an http.Request for the PostTasksIdGo method
 func NewPostTasksIdGoRequest(server string, id string) (*http.Request, error) {
 	var err error
@@ -6793,6 +8725,40 @@ func NewPostTasksIdGoRequest(server string, id string) (*http.Request, error) {
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetTasksIdLiveRequest constructs an http.Request for the GetTasksIdLive method
+func NewGetTasksIdLiveRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/tasks/" + pathParam0 + "/live"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -7210,6 +9176,74 @@ func NewPostTasksIdSupersedeRequestWithBody(server string, id string, contentTyp
 	return req, nil
 }
 
+// NewGetTasksIdVerifyRequest constructs an http.Request for the GetTasksIdVerify method
+func NewGetTasksIdVerifyRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/tasks/" + pathParam0 + "/verify"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetTasksIdWhyRequest constructs an http.Request for the GetTasksIdWhy method
+func NewGetTasksIdWhyRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/tasks/" + pathParam0 + "/why"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetWaitRequest constructs an http.Request for the GetWait method
 func NewGetWaitRequest(server string, params *GetWaitParams) (*http.Request, error) {
 	var err error
@@ -7509,6 +9543,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/v1/holds/{id}/lift (the `PostHoldsIdLift` operationId).
 	PostHoldsIdLiftWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*PostHoldsIdLiftResponse, error)
 
+	// DeleteLessonWithResponse Remove one entry of a project's lessons memory
+	//
+	// The entry no longer reaches a worker prompt; a later lesson may add it again (SCENARIOS RC-13).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/v1/lessons/{project}/{id} (the `DeleteLesson` operationId).
+	DeleteLessonWithResponse(ctx context.Context, project string, id int, reqEditors ...RequestEditorFn) (*DeleteLessonResponse, error)
+
 	// GetMilestonesWithResponse The milestones with their progress and forecast
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -7574,6 +9617,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/v1/openapi.yaml (the `GetOpenapi` operationId).
 	GetOpenapiWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetOpenapiResponse, error)
 
+	// GetProjectsPFormalWithResponse The formal properties of a project with their latest results
+	//
+	// The properties of the project's formal-verification coverage files on the base branch (statement, harm, tool, bounds, covered files, sync commit), each with the latest stored outcome of its area and a stale flag that is true when that outcome is stale. An unknown project is a 404; an unreadable coverage file or store is a 500, never an empty list (SCENARIOS FV-13).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/projects/{p}/formal (the `GetProjectsPFormal` operationId).
+	GetProjectsPFormalWithResponse(ctx context.Context, p string, reqEditors ...RequestEditorFn) (*GetProjectsPFormalResponse, error)
+
 	// PostProjectsPHoldsCiWithBodyWithResponse Open a ci hold
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -7587,6 +9639,20 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/projects/{p}/holds/ci (the `PostProjectsPHoldsCi` operationId).
 	PostProjectsPHoldsCiWithResponse(ctx context.Context, p string, body PostProjectsPHoldsCiJSONRequestBody, reqEditors ...RequestEditorFn) (*PostProjectsPHoldsCiResponse, error)
+
+	// PostProjectsPHoldsReleaseWithBodyWithResponse Open a release hold
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/projects/{p}/holds/release (the `PostProjectsPHoldsRelease` operationId).
+	PostProjectsPHoldsReleaseWithBodyWithResponse(ctx context.Context, p string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostProjectsPHoldsReleaseResponse, error)
+
+	// PostProjectsPHoldsReleaseWithResponse Open a release hold
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/projects/{p}/holds/release (the `PostProjectsPHoldsRelease` operationId).
+	PostProjectsPHoldsReleaseWithResponse(ctx context.Context, p string, body PostProjectsPHoldsReleaseJSONRequestBody, reqEditors ...RequestEditorFn) (*PostProjectsPHoldsReleaseResponse, error)
 
 	// PostProjectsPPauseWithBodyWithResponse Pause a project
 	//
@@ -7602,12 +9668,44 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/v1/projects/{p}/pause (the `PostProjectsPPause` operationId).
 	PostProjectsPPauseWithResponse(ctx context.Context, p string, body PostProjectsPPauseJSONRequestBody, reqEditors ...RequestEditorFn) (*PostProjectsPPauseResponse, error)
 
+	// PostProjectsPQueueBatchWithBodyWithResponse Change priorities and move tasks of one project's queue in one transaction
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/projects/{p}/queue/batch (the `PostProjectsPQueueBatch` operationId).
+	PostProjectsPQueueBatchWithBodyWithResponse(ctx context.Context, p string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostProjectsPQueueBatchResponse, error)
+
+	// PostProjectsPQueueBatchWithResponse Change priorities and move tasks of one project's queue in one transaction
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/projects/{p}/queue/batch (the `PostProjectsPQueueBatch` operationId).
+	PostProjectsPQueueBatchWithResponse(ctx context.Context, p string, body PostProjectsPQueueBatchJSONRequestBody, reqEditors ...RequestEditorFn) (*PostProjectsPQueueBatchResponse, error)
+
 	// PostProjectsPResumeWithResponse Resume a project
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /api/v1/projects/{p}/resume (the `PostProjectsPResume` operationId).
 	PostProjectsPResumeWithResponse(ctx context.Context, p string, reqEditors ...RequestEditorFn) (*PostProjectsPResumeResponse, error)
+
+	// GetProjectsPVerifyWithResponse The verify feature map of a project with results and coverage gaps
+	//
+	// The features of the verify skill on the base branch (name, paths, sub-features, user path, gotchas), each with its newest driven result, and the coverage gaps: features never verified and code files of the base branch that no feature covers. A project without verify_run answers 200 with `configured` false and a message. An unreadable git, skill or store is a 500, never an empty list.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/projects/{p}/verify (the `GetProjectsPVerify` operationId).
+	GetProjectsPVerifyWithResponse(ctx context.Context, p string, reqEditors ...RequestEditorFn) (*GetProjectsPVerifyResponse, error)
+
+	// GetProjectsPVerifyFeaturesNameHistoryWithResponse The recent verify runs of one feature
+	//
+	// Newest run first, with the regression flag: a fail whose next older driven result is a pass.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/projects/{p}/verify/features/{name}/history (the `GetProjectsPVerifyFeaturesNameHistory` operationId).
+	GetProjectsPVerifyFeaturesNameHistoryWithResponse(ctx context.Context, p string, name string, params *GetProjectsPVerifyFeaturesNameHistoryParams, reqEditors ...RequestEditorFn) (*GetProjectsPVerifyFeaturesNameHistoryResponse, error)
 
 	// PostProjectsPVerifyInitWithBodyWithResponse Queue the task that writes the project verify skill
 	//
@@ -7629,6 +9727,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /api/v1/questions (the `GetQuestions` operationId).
 	GetQuestionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetQuestionsResponse, error)
+
+	// GetQueueWithResponse Each project's queue in pick order
+	//
+	// Per project the queued tasks in the order the scheduler's picker tries them (fix lane, priority, open PR, milestone, owner task, overlap with an active PR, rank, id), each with its 1-based position and why it waits: blocked by a task, slots full, project paused, held, or waiting for the owner's answer. A task that waits on an after has position 0 and follows the ready ones. Published by the scheduler's own pass, so the view cannot disagree with it (SCENARIOS CH-47).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/queue (the `GetQueue` operationId).
+	GetQueueWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetQueueResponse, error)
 
 	// PostReapWithResponse Ask for a reaper pass now
 	//
@@ -7674,6 +9781,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/runs/{id}/decide (the `PostRunsIdDecide` operationId).
 	PostRunsIdDecideWithResponse(ctx context.Context, id string, body PostRunsIdDecideJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRunsIdDecideResponse, error)
+
+	// GetRunsIdFormalWithResponse The formal results of one run
+	//
+	// One result per checked area of the run: outcome, tool, version, bounds, the counterexample steps, the state graph, the sync commit, the head sha and when it was checked. A run without results is a 404; an unreadable store is a 500, never an empty list (SCENARIOS FV-13).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/runs/{id}/formal (the `GetRunsIdFormal` operationId).
+	GetRunsIdFormalWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetRunsIdFormalResponse, error)
 
 	// PostRunsIdHookWithBodyWithResponse Ask fanind about a worker hook event
 	//
@@ -7724,6 +9840,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/runs/{id}/report (the `PostRunsIdReport` operationId).
 	PostRunsIdReportWithResponse(ctx context.Context, id string, body PostRunsIdReportJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRunsIdReportResponse, error)
+
+	// PostRunsIdReserveWithBodyWithResponse Reserve the next number of a numbered series for the run's task
+	//
+	// The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. A project without reserve_numbers or a series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/runs/{id}/reserve (the `PostRunsIdReserve` operationId).
+	PostRunsIdReserveWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostRunsIdReserveResponse, error)
+
+	// PostRunsIdReserveWithResponse Reserve the next number of a numbered series for the run's task
+	//
+	// The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. A project without reserve_numbers or a series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/runs/{id}/reserve (the `PostRunsIdReserve` operationId).
+	PostRunsIdReserveWithResponse(ctx context.Context, id string, body PostRunsIdReserveJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRunsIdReserveResponse, error)
 
 	// PostRunsIdUsageWithBodyWithResponse Report the token usage of a run
 	//
@@ -7788,6 +9922,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/v1/stats/breakdown (the `GetStatsBreakdown` operationId).
 	GetStatsBreakdownWithResponse(ctx context.Context, params *GetStatsBreakdownParams, reqEditors ...RequestEditorFn) (*GetStatsBreakdownResponse, error)
 
+	// GetStatsCacheLossWithResponse Runs that lost the prompt cache while waiting
+	//
+	// The runs whose idle waits (owner question, CI wait, backoff) outlived their worker kind's prompt cache TTL over the range, and an estimate of the extra cost (SCENARIOS SF-47).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/stats/cache-loss (the `GetStatsCacheLoss` operationId).
+	GetStatsCacheLossWithResponse(ctx context.Context, params *GetStatsCacheLossParams, reqEditors ...RequestEditorFn) (*GetStatsCacheLossResponse, error)
+
 	// GetStatsCompareWithResponse Every stats metric before and after a marker
 	//
 	// Each metric over two windows of equal length that meet at the marker, with the samples of both sides, a too_little_data flag below the configured minimum sample and the project mix of both sides. A marker younger than the window shrinks both sides to its age; a marker that has not yet passed is a 400 (SCENARIOS SF-39).
@@ -7805,6 +9948,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /api/v1/stats/health (the `GetStatsHealth` operationId).
 	GetStatsHealthWithResponse(ctx context.Context, params *GetStatsHealthParams, reqEditors ...RequestEditorFn) (*GetStatsHealthResponse, error)
+
+	// GetStatsLearnWithResponse Learn tasks with their red cause counts
+	//
+	// The learn tasks fanind queued for a recurring red cause, newest first: the cause, the task state and PR, the count of red verdicts that queued it and the reds of the cause from its merge on, at most one window. An unreadable store is a 500, never an empty list (SCENARIOS LR-9).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/stats/learn (the `GetStatsLearn` operationId).
+	GetStatsLearnWithResponse(ctx context.Context, params *GetStatsLearnParams, reqEditors ...RequestEditorFn) (*GetStatsLearnResponse, error)
+
+	// GetStatsLessonsWithResponse The lessons memory of every project
+	//
+	// Each project's lessons memory, the structured lessons workers wrote into their PRs' Lessons section after a fix round: the entries most-hit first with their fields and provenance, the characters they take in a prompt, and what the memory did with the lessons it was given per outcome (added, strengthened, malformed, rejected, evicted). An unreadable store is a 500, never an empty list (SCENARIOS RC-14).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/stats/lessons (the `GetStatsLessons` operationId).
+	GetStatsLessonsWithResponse(ctx context.Context, params *GetStatsLessonsParams, reqEditors ...RequestEditorFn) (*GetStatsLessonsResponse, error)
 
 	// GetStatsMarkersWithResponse List the change markers
 	//
@@ -7869,7 +10030,18 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/v1/stats/tasks (the `GetStatsTasks` operationId).
 	GetStatsTasksWithResponse(ctx context.Context, params *GetStatsTasksParams, reqEditors ...RequestEditorFn) (*GetStatsTasksResponse, error)
 
-	// GetTasksWithResponse Open tasks
+	// GetStatsViewWithResponse Everything the full Stats view shows
+	//
+	// The summary, the health and the breakdowns of the full Stats view in one answer, each equal to its own route's answer, from one store read over the widest window they need; an unreadable store is a 500, never a partial view (SCENARIOS SF-44).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/stats/view (the `GetStatsView` operationId).
+	GetStatsViewWithResponse(ctx context.Context, params *GetStatsViewParams, reqEditors ...RequestEditorFn) (*GetStatsViewResponse, error)
+
+	// GetTasksWithResponse Open tasks, or a page of the ended ones
+	//
+	// Without state the open tasks, unpaged. With state a page of the tasks in that ended state, newest first by (finished_at, id), at most limit of them; next_cursor continues it (SCENARIOS AC-13, AC-15). A malformed state, limit or cursor, or limit or cursor without state, is a 400 naming the parameter; a limit over 200 is clamped and said in limit and notice.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -7878,12 +10050,16 @@ type ClientWithResponsesInterface interface {
 
 	// PostTasksWithBodyWithResponse Add a task
 	//
+	// The answer lists the thin-task findings in warnings and the task is queued anyway; under the project's intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).
+	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /api/v1/tasks (the `PostTasks` operationId).
 	PostTasksWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostTasksResponse, error)
 
 	// PostTasksWithResponse Add a task
+	//
+	// The answer lists the thin-task findings in warnings and the task is queued anyway; under the project's intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -7957,9 +10133,9 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/v1/tasks/{id}/drop (the `PostTasksIdDrop` operationId).
 	PostTasksIdDropWithResponse(ctx context.Context, id string, body PostTasksIdDropJSONRequestBody, reqEditors ...RequestEditorFn) (*PostTasksIdDropResponse, error)
 
-	// GetTasksIdEventsWithResponse Server-sent event stream of one task
+	// GetTasksIdEventsWithResponse Server-sent event stream of one task, or a JSON page of its events
 	//
-	// The event stream of GET /api/v1/events limited to this task; `after`, Last-Event-ID and `limit` work the same.
+	// The event stream of GET /api/v1/events limited to this task; `after`, Last-Event-ID and `limit` work the same. With `Accept: application/json` (and not text/event-stream) it answers a JSON page of the task's events instead, oldest first by seq: `limit` defaults to 50 and is clamped to 200, `cursor` is the opaque next_cursor of the previous page, `after` is ignored; it takes no stream slot (SCENARIOS AC-14 to AC-16).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -7998,12 +10174,30 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/v1/tasks/{id}/expedite (the `PostTasksIdExpedite` operationId).
 	PostTasksIdExpediteWithResponse(ctx context.Context, id string, body PostTasksIdExpediteJSONRequestBody, reqEditors ...RequestEditorFn) (*PostTasksIdExpediteResponse, error)
 
+	// GetTasksIdFilesNameWithResponse A file a PR task reported
+	//
+	// An `.html` page or a `.png`, `.jpg`, `.gif` or `.webp` image a PR report attached, served read-only with its own content type, `nosniff`, `no-store` and the content security policy of the result file: no script, no network, sandboxed (SCENARIOS AF-5).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/tasks/{id}/files/{name} (the `GetTasksIdFilesName` operationId).
+	GetTasksIdFilesNameWithResponse(ctx context.Context, id string, name string, reqEditors ...RequestEditorFn) (*GetTasksIdFilesNameResponse, error)
+
 	// PostTasksIdGoWithResponse Release a gating task to merge
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /api/v1/tasks/{id}/go (the `PostTasksIdGo` operationId).
 	PostTasksIdGoWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*PostTasksIdGoResponse, error)
+
+	// GetTasksIdLiveWithResponse Server-sent stream of a running worker's screen, read-only and never stored
+	//
+	// The live view (SCENARIOS AC-20 to AC-23): while the stream is open fanind reads the screen of the task's newest run with the pane read of its runtime at most once a second and sends a `screen` event (LiveScreen) only when the text or the viewer count changed; terminal escapes are stripped and the text is cut to the newest 16 KiB. The stream ends with an `ended` event (LiveEnd) once the run ended, an `error` event (Error) when a read failed, or when the client leaves. Nothing is written to the store, the event log or the run directory. At most `api.live_viewers` (default 3) views are open at once; the next one is 503 busy with Retry-After. A task without a working run in a pane is 409. It also takes a stream slot of `api.max_streams`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/tasks/{id}/live (the `GetTasksIdLive` operationId).
+	GetTasksIdLiveWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetTasksIdLiveResponse, error)
 
 	// PostTasksIdMilestoneWithBodyWithResponse Move a task into or out of a milestone and set its size
 	//
@@ -8125,6 +10319,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/tasks/{id}/supersede (the `PostTasksIdSupersede` operationId).
 	PostTasksIdSupersedeWithResponse(ctx context.Context, id string, body PostTasksIdSupersedeJSONRequestBody, reqEditors ...RequestEditorFn) (*PostTasksIdSupersedeResponse, error)
+
+	// GetTasksIdVerifyWithResponse The verify result of a task's newest verify run
+	//
+	// The features the diff touched, the features the run drove, the verdict and reasons, the manifest entries with their evidence URLs and the source of the feature map (`head` when the diff changed a feature file, else `base`). A task without a run is `never_verified`; a project without verify_run answers `configured` false.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/tasks/{id}/verify (the `GetTasksIdVerify` operationId).
+	GetTasksIdVerifyWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetTasksIdVerifyResponse, error)
+
+	// GetTasksIdWhyWithResponse Name in one sentence what holds a task
+	//
+	// The first reason that applies, as a constant code: terminal, owner_question, owner_action, hold, project_paused, after_tasks, pr_limit, no_slot, worker_running, lease, gate, timer, ready, and no_driver, which is a bug and is logged. An unreadable store answers 500, never a guessed reason (SCENARIOS BR-12, BR-13, ST-7).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/tasks/{id}/why (the `GetTasksIdWhy` operationId).
+	GetTasksIdWhyWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetTasksIdWhyResponse, error)
 
 	// GetWaitWithResponse Wait for the next event
 	//
@@ -8814,6 +11026,68 @@ func (r PostHoldsIdLiftResponse) ContentType() string {
 	return ""
 }
 
+type DeleteLessonResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error401
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r DeleteLessonResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r DeleteLessonResponse) GetJSON401() *Error401 {
+	return r.JSON401
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r DeleteLessonResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r DeleteLessonResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteLessonResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteLessonResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteLessonResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteLessonResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetMilestonesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -9165,6 +11439,61 @@ func (r GetOpenapiResponse) ContentType() string {
 	return ""
 }
 
+type GetProjectsPFormalResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FormalProject
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetProjectsPFormalResponse) GetJSON200() *FormalProject {
+	return r.JSON200
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetProjectsPFormalResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetProjectsPFormalResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetProjectsPFormalResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetProjectsPFormalResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetProjectsPFormalResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetProjectsPFormalResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type PostProjectsPHoldsCiResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -9227,6 +11556,68 @@ func (r PostProjectsPHoldsCiResponse) ContentType() string {
 	return ""
 }
 
+type PostProjectsPHoldsReleaseResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Ack
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostProjectsPHoldsReleaseResponse) GetJSON200() *Ack {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r PostProjectsPHoldsReleaseResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r PostProjectsPHoldsReleaseResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r PostProjectsPHoldsReleaseResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r PostProjectsPHoldsReleaseResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostProjectsPHoldsReleaseResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostProjectsPHoldsReleaseResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostProjectsPHoldsReleaseResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type PostProjectsPPauseResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -9276,6 +11667,75 @@ func (r PostProjectsPPauseResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PostProjectsPPauseResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PostProjectsPQueueBatchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *QueueBatchResult
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error409
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostProjectsPQueueBatchResponse) GetJSON200() *QueueBatchResult {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r PostProjectsPQueueBatchResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r PostProjectsPQueueBatchResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r PostProjectsPQueueBatchResponse) GetJSON409() *Error409 {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r PostProjectsPQueueBatchResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r PostProjectsPQueueBatchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostProjectsPQueueBatchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostProjectsPQueueBatchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostProjectsPQueueBatchResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -9338,6 +11798,123 @@ func (r PostProjectsPResumeResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PostProjectsPResumeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetProjectsPVerifyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *VerifyProject
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetProjectsPVerifyResponse) GetJSON200() *VerifyProject {
+	return r.JSON200
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetProjectsPVerifyResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetProjectsPVerifyResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetProjectsPVerifyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetProjectsPVerifyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetProjectsPVerifyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetProjectsPVerifyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetProjectsPVerifyFeaturesNameHistoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *VerifyHistory
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetProjectsPVerifyFeaturesNameHistoryResponse) GetJSON200() *VerifyHistory {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetProjectsPVerifyFeaturesNameHistoryResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetProjectsPVerifyFeaturesNameHistoryResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetProjectsPVerifyFeaturesNameHistoryResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetProjectsPVerifyFeaturesNameHistoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetProjectsPVerifyFeaturesNameHistoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetProjectsPVerifyFeaturesNameHistoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetProjectsPVerifyFeaturesNameHistoryResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -9462,6 +12039,54 @@ func (r GetQuestionsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetQuestionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetQueueResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *QueueView
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetQueueResponse) GetJSON200() *QueueView {
+	return r.JSON200
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetQueueResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetQueueResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetQueueResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetQueueResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetQueueResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -9683,6 +12308,61 @@ func (r PostRunsIdDecideResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PostRunsIdDecideResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetRunsIdFormalResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FormalRun
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRunsIdFormalResponse) GetJSON200() *FormalRun {
+	return r.JSON200
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetRunsIdFormalResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetRunsIdFormalResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRunsIdFormalResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRunsIdFormalResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRunsIdFormalResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRunsIdFormalResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -9930,6 +12610,95 @@ func (r PostRunsIdReportResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PostRunsIdReportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PostRunsIdReserveResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Number string `json:"number"`
+		Series string `json:"series"`
+	}
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error401
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Error403
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *Error503
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostRunsIdReserveResponse) GetJSON200() *struct {
+	Number string `json:"number"`
+	Series string `json:"series"`
+} {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r PostRunsIdReserveResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r PostRunsIdReserveResponse) GetJSON401() *Error401 {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r PostRunsIdReserveResponse) GetJSON403() *Error403 {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r PostRunsIdReserveResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r PostRunsIdReserveResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r PostRunsIdReserveResponse) GetJSON503() *Error503 {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r PostRunsIdReserveResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostRunsIdReserveResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostRunsIdReserveResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostRunsIdReserveResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -10274,6 +13043,61 @@ func (r GetStatsBreakdownResponse) ContentType() string {
 	return ""
 }
 
+type GetStatsCacheLossResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *StatsCacheLoss
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetStatsCacheLossResponse) GetJSON200() *StatsCacheLoss {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetStatsCacheLossResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetStatsCacheLossResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetStatsCacheLossResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetStatsCacheLossResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetStatsCacheLossResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetStatsCacheLossResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetStatsCompareResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -10385,6 +13209,102 @@ func (r GetStatsHealthResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetStatsHealthResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetStatsLearnResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *StatsLearn
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetStatsLearnResponse) GetJSON200() *StatsLearn {
+	return r.JSON200
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetStatsLearnResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetStatsLearnResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetStatsLearnResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetStatsLearnResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetStatsLearnResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetStatsLessonsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *StatsLessons
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetStatsLessonsResponse) GetJSON200() *StatsLessons {
+	return r.JSON200
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetStatsLessonsResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetStatsLessonsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetStatsLessonsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetStatsLessonsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetStatsLessonsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -10714,11 +13634,68 @@ func (r GetStatsTasksResponse) ContentType() string {
 	return ""
 }
 
+type GetStatsViewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *StatsView
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetStatsViewResponse) GetJSON200() *StatsView {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetStatsViewResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetStatsViewResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetStatsViewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetStatsViewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetStatsViewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetStatsViewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetTasksResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *Tasks
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
 	// JSON500 the response for an HTTP 500 `application/json` response
 	JSON500 *Error500
 }
@@ -10726,6 +13703,11 @@ type GetTasksResponse struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r GetTasksResponse) GetJSON200() *Tasks {
 	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetTasksResponse) GetJSON400() *Error400 {
+	return r.JSON400
 }
 
 // GetJSON500 returns the response for an HTTP 500 `application/json` response
@@ -11186,13 +14168,34 @@ func (r PostTasksIdDropResponse) ContentType() string {
 type GetTasksIdEventsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TaskEvents
 	// JSON400 the response for an HTTP 400 `application/json` response
 	JSON400 *Error400
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetTasksIdEventsResponse) GetJSON200() *TaskEvents {
+	return r.JSON200
 }
 
 // GetJSON400 returns the response for an HTTP 400 `application/json` response
 func (r GetTasksIdEventsResponse) GetJSON400() *Error400 {
 	return r.JSON400
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetTasksIdEventsResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetTasksIdEventsResponse) GetJSON500() *Error500 {
+	return r.JSON500
 }
 
 // GetBody returns the raw response body bytes
@@ -11431,6 +14434,61 @@ func (r PostTasksIdExpediteResponse) ContentType() string {
 	return ""
 }
 
+type GetTasksIdFilesNameResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetTasksIdFilesNameResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetTasksIdFilesNameResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetTasksIdFilesNameResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetTasksIdFilesNameResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetTasksIdFilesNameResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetTasksIdFilesNameResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetTasksIdFilesNameResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type PostTasksIdGoResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -11494,6 +14552,75 @@ func (r PostTasksIdGoResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PostTasksIdGoResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetTasksIdLiveResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error409
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *Error503
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetTasksIdLiveResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetTasksIdLiveResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r GetTasksIdLiveResponse) GetJSON409() *Error409 {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetTasksIdLiveResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r GetTasksIdLiveResponse) GetJSON503() *Error503 {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetTasksIdLiveResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetTasksIdLiveResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetTasksIdLiveResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetTasksIdLiveResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -12121,6 +15248,130 @@ func (r PostTasksIdSupersedeResponse) ContentType() string {
 	return ""
 }
 
+type GetTasksIdVerifyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *VerifyTask
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetTasksIdVerifyResponse) GetJSON200() *VerifyTask {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetTasksIdVerifyResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetTasksIdVerifyResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetTasksIdVerifyResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetTasksIdVerifyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetTasksIdVerifyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetTasksIdVerifyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetTasksIdVerifyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetTasksIdWhyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Why
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetTasksIdWhyResponse) GetJSON200() *Why {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetTasksIdWhyResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetTasksIdWhyResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetTasksIdWhyResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetTasksIdWhyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetTasksIdWhyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetTasksIdWhyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetTasksIdWhyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetWaitResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -12517,6 +15768,21 @@ func (c *ClientWithResponses) PostHoldsIdLiftWithResponse(ctx context.Context, i
 	return ParsePostHoldsIdLiftResponse(rsp)
 }
 
+// DeleteLessonWithResponse Remove one entry of a project's lessons memory
+//
+// The entry no longer reaches a worker prompt; a later lesson may add it again (SCENARIOS RC-13).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/v1/lessons/{project}/{id} (the `DeleteLesson` operationId).
+func (c *ClientWithResponses) DeleteLessonWithResponse(ctx context.Context, project string, id int, reqEditors ...RequestEditorFn) (*DeleteLessonResponse, error) {
+	rsp, err := c.DeleteLesson(ctx, project, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteLessonResponse(rsp)
+}
+
 // GetMilestonesWithResponse The milestones with their progress and forecast
 //
 // Returns a wrapper object for the known response body format(s).
@@ -12636,6 +15902,21 @@ func (c *ClientWithResponses) GetOpenapiWithResponse(ctx context.Context, reqEdi
 	return ParseGetOpenapiResponse(rsp)
 }
 
+// GetProjectsPFormalWithResponse The formal properties of a project with their latest results
+//
+// The properties of the project's formal-verification coverage files on the base branch (statement, harm, tool, bounds, covered files, sync commit), each with the latest stored outcome of its area and a stale flag that is true when that outcome is stale. An unknown project is a 404; an unreadable coverage file or store is a 500, never an empty list (SCENARIOS FV-13).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/projects/{p}/formal (the `GetProjectsPFormal` operationId).
+func (c *ClientWithResponses) GetProjectsPFormalWithResponse(ctx context.Context, p string, reqEditors ...RequestEditorFn) (*GetProjectsPFormalResponse, error) {
+	rsp, err := c.GetProjectsPFormal(ctx, p, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetProjectsPFormalResponse(rsp)
+}
+
 // PostProjectsPHoldsCiWithBodyWithResponse Open a ci hold
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -12660,6 +15941,32 @@ func (c *ClientWithResponses) PostProjectsPHoldsCiWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParsePostProjectsPHoldsCiResponse(rsp)
+}
+
+// PostProjectsPHoldsReleaseWithBodyWithResponse Open a release hold
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/projects/{p}/holds/release (the `PostProjectsPHoldsRelease` operationId).
+func (c *ClientWithResponses) PostProjectsPHoldsReleaseWithBodyWithResponse(ctx context.Context, p string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostProjectsPHoldsReleaseResponse, error) {
+	rsp, err := c.PostProjectsPHoldsReleaseWithBody(ctx, p, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostProjectsPHoldsReleaseResponse(rsp)
+}
+
+// PostProjectsPHoldsReleaseWithResponse Open a release hold
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/projects/{p}/holds/release (the `PostProjectsPHoldsRelease` operationId).
+func (c *ClientWithResponses) PostProjectsPHoldsReleaseWithResponse(ctx context.Context, p string, body PostProjectsPHoldsReleaseJSONRequestBody, reqEditors ...RequestEditorFn) (*PostProjectsPHoldsReleaseResponse, error) {
+	rsp, err := c.PostProjectsPHoldsRelease(ctx, p, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostProjectsPHoldsReleaseResponse(rsp)
 }
 
 // PostProjectsPPauseWithBodyWithResponse Pause a project
@@ -12688,6 +15995,32 @@ func (c *ClientWithResponses) PostProjectsPPauseWithResponse(ctx context.Context
 	return ParsePostProjectsPPauseResponse(rsp)
 }
 
+// PostProjectsPQueueBatchWithBodyWithResponse Change priorities and move tasks of one project's queue in one transaction
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/projects/{p}/queue/batch (the `PostProjectsPQueueBatch` operationId).
+func (c *ClientWithResponses) PostProjectsPQueueBatchWithBodyWithResponse(ctx context.Context, p string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostProjectsPQueueBatchResponse, error) {
+	rsp, err := c.PostProjectsPQueueBatchWithBody(ctx, p, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostProjectsPQueueBatchResponse(rsp)
+}
+
+// PostProjectsPQueueBatchWithResponse Change priorities and move tasks of one project's queue in one transaction
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/projects/{p}/queue/batch (the `PostProjectsPQueueBatch` operationId).
+func (c *ClientWithResponses) PostProjectsPQueueBatchWithResponse(ctx context.Context, p string, body PostProjectsPQueueBatchJSONRequestBody, reqEditors ...RequestEditorFn) (*PostProjectsPQueueBatchResponse, error) {
+	rsp, err := c.PostProjectsPQueueBatch(ctx, p, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostProjectsPQueueBatchResponse(rsp)
+}
+
 // PostProjectsPResumeWithResponse Resume a project
 //
 // Returns a wrapper object for the known response body format(s).
@@ -12699,6 +16032,36 @@ func (c *ClientWithResponses) PostProjectsPResumeWithResponse(ctx context.Contex
 		return nil, err
 	}
 	return ParsePostProjectsPResumeResponse(rsp)
+}
+
+// GetProjectsPVerifyWithResponse The verify feature map of a project with results and coverage gaps
+//
+// The features of the verify skill on the base branch (name, paths, sub-features, user path, gotchas), each with its newest driven result, and the coverage gaps: features never verified and code files of the base branch that no feature covers. A project without verify_run answers 200 with `configured` false and a message. An unreadable git, skill or store is a 500, never an empty list.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/projects/{p}/verify (the `GetProjectsPVerify` operationId).
+func (c *ClientWithResponses) GetProjectsPVerifyWithResponse(ctx context.Context, p string, reqEditors ...RequestEditorFn) (*GetProjectsPVerifyResponse, error) {
+	rsp, err := c.GetProjectsPVerify(ctx, p, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetProjectsPVerifyResponse(rsp)
+}
+
+// GetProjectsPVerifyFeaturesNameHistoryWithResponse The recent verify runs of one feature
+//
+// Newest run first, with the regression flag: a fail whose next older driven result is a pass.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/projects/{p}/verify/features/{name}/history (the `GetProjectsPVerifyFeaturesNameHistory` operationId).
+func (c *ClientWithResponses) GetProjectsPVerifyFeaturesNameHistoryWithResponse(ctx context.Context, p string, name string, params *GetProjectsPVerifyFeaturesNameHistoryParams, reqEditors ...RequestEditorFn) (*GetProjectsPVerifyFeaturesNameHistoryResponse, error) {
+	rsp, err := c.GetProjectsPVerifyFeaturesNameHistory(ctx, p, name, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetProjectsPVerifyFeaturesNameHistoryResponse(rsp)
 }
 
 // PostProjectsPVerifyInitWithBodyWithResponse Queue the task that writes the project verify skill
@@ -12738,6 +16101,21 @@ func (c *ClientWithResponses) GetQuestionsWithResponse(ctx context.Context, reqE
 		return nil, err
 	}
 	return ParseGetQuestionsResponse(rsp)
+}
+
+// GetQueueWithResponse Each project's queue in pick order
+//
+// Per project the queued tasks in the order the scheduler's picker tries them (fix lane, priority, open PR, milestone, owner task, overlap with an active PR, rank, id), each with its 1-based position and why it waits: blocked by a task, slots full, project paused, held, or waiting for the owner's answer. A task that waits on an after has position 0 and follows the ready ones. Published by the scheduler's own pass, so the view cannot disagree with it (SCENARIOS CH-47).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/queue (the `GetQueue` operationId).
+func (c *ClientWithResponses) GetQueueWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetQueueResponse, error) {
+	rsp, err := c.GetQueue(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetQueueResponse(rsp)
 }
 
 // PostReapWithResponse Ask for a reaper pass now
@@ -12813,6 +16191,21 @@ func (c *ClientWithResponses) PostRunsIdDecideWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParsePostRunsIdDecideResponse(rsp)
+}
+
+// GetRunsIdFormalWithResponse The formal results of one run
+//
+// One result per checked area of the run: outcome, tool, version, bounds, the counterexample steps, the state graph, the sync commit, the head sha and when it was checked. A run without results is a 404; an unreadable store is a 500, never an empty list (SCENARIOS FV-13).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/runs/{id}/formal (the `GetRunsIdFormal` operationId).
+func (c *ClientWithResponses) GetRunsIdFormalWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetRunsIdFormalResponse, error) {
+	rsp, err := c.GetRunsIdFormal(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRunsIdFormalResponse(rsp)
 }
 
 // PostRunsIdHookWithBodyWithResponse Ask fanind about a worker hook event
@@ -12899,6 +16292,36 @@ func (c *ClientWithResponses) PostRunsIdReportWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParsePostRunsIdReportResponse(rsp)
+}
+
+// PostRunsIdReserveWithBodyWithResponse Reserve the next number of a numbered series for the run's task
+//
+// The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. A project without reserve_numbers or a series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/runs/{id}/reserve (the `PostRunsIdReserve` operationId).
+func (c *ClientWithResponses) PostRunsIdReserveWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostRunsIdReserveResponse, error) {
+	rsp, err := c.PostRunsIdReserveWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostRunsIdReserveResponse(rsp)
+}
+
+// PostRunsIdReserveWithResponse Reserve the next number of a numbered series for the run's task
+//
+// The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. A project without reserve_numbers or a series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/runs/{id}/reserve (the `PostRunsIdReserve` operationId).
+func (c *ClientWithResponses) PostRunsIdReserveWithResponse(ctx context.Context, id string, body PostRunsIdReserveJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRunsIdReserveResponse, error) {
+	rsp, err := c.PostRunsIdReserve(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostRunsIdReserveResponse(rsp)
 }
 
 // PostRunsIdUsageWithBodyWithResponse Report the token usage of a run
@@ -13006,6 +16429,21 @@ func (c *ClientWithResponses) GetStatsBreakdownWithResponse(ctx context.Context,
 	return ParseGetStatsBreakdownResponse(rsp)
 }
 
+// GetStatsCacheLossWithResponse Runs that lost the prompt cache while waiting
+//
+// The runs whose idle waits (owner question, CI wait, backoff) outlived their worker kind's prompt cache TTL over the range, and an estimate of the extra cost (SCENARIOS SF-47).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/stats/cache-loss (the `GetStatsCacheLoss` operationId).
+func (c *ClientWithResponses) GetStatsCacheLossWithResponse(ctx context.Context, params *GetStatsCacheLossParams, reqEditors ...RequestEditorFn) (*GetStatsCacheLossResponse, error) {
+	rsp, err := c.GetStatsCacheLoss(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetStatsCacheLossResponse(rsp)
+}
+
 // GetStatsCompareWithResponse Every stats metric before and after a marker
 //
 // Each metric over two windows of equal length that meet at the marker, with the samples of both sides, a too_little_data flag below the configured minimum sample and the project mix of both sides. A marker younger than the window shrinks both sides to its age; a marker that has not yet passed is a 400 (SCENARIOS SF-39).
@@ -13034,6 +16472,36 @@ func (c *ClientWithResponses) GetStatsHealthWithResponse(ctx context.Context, pa
 		return nil, err
 	}
 	return ParseGetStatsHealthResponse(rsp)
+}
+
+// GetStatsLearnWithResponse Learn tasks with their red cause counts
+//
+// The learn tasks fanind queued for a recurring red cause, newest first: the cause, the task state and PR, the count of red verdicts that queued it and the reds of the cause from its merge on, at most one window. An unreadable store is a 500, never an empty list (SCENARIOS LR-9).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/stats/learn (the `GetStatsLearn` operationId).
+func (c *ClientWithResponses) GetStatsLearnWithResponse(ctx context.Context, params *GetStatsLearnParams, reqEditors ...RequestEditorFn) (*GetStatsLearnResponse, error) {
+	rsp, err := c.GetStatsLearn(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetStatsLearnResponse(rsp)
+}
+
+// GetStatsLessonsWithResponse The lessons memory of every project
+//
+// Each project's lessons memory, the structured lessons workers wrote into their PRs' Lessons section after a fix round: the entries most-hit first with their fields and provenance, the characters they take in a prompt, and what the memory did with the lessons it was given per outcome (added, strengthened, malformed, rejected, evicted). An unreadable store is a 500, never an empty list (SCENARIOS RC-14).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/stats/lessons (the `GetStatsLessons` operationId).
+func (c *ClientWithResponses) GetStatsLessonsWithResponse(ctx context.Context, params *GetStatsLessonsParams, reqEditors ...RequestEditorFn) (*GetStatsLessonsResponse, error) {
+	rsp, err := c.GetStatsLessons(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetStatsLessonsResponse(rsp)
 }
 
 // GetStatsMarkersWithResponse List the change markers
@@ -13141,7 +16609,24 @@ func (c *ClientWithResponses) GetStatsTasksWithResponse(ctx context.Context, par
 	return ParseGetStatsTasksResponse(rsp)
 }
 
-// GetTasksWithResponse Open tasks
+// GetStatsViewWithResponse Everything the full Stats view shows
+//
+// The summary, the health and the breakdowns of the full Stats view in one answer, each equal to its own route's answer, from one store read over the widest window they need; an unreadable store is a 500, never a partial view (SCENARIOS SF-44).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/stats/view (the `GetStatsView` operationId).
+func (c *ClientWithResponses) GetStatsViewWithResponse(ctx context.Context, params *GetStatsViewParams, reqEditors ...RequestEditorFn) (*GetStatsViewResponse, error) {
+	rsp, err := c.GetStatsView(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetStatsViewResponse(rsp)
+}
+
+// GetTasksWithResponse Open tasks, or a page of the ended ones
+//
+// Without state the open tasks, unpaged. With state a page of the tasks in that ended state, newest first by (finished_at, id), at most limit of them; next_cursor continues it (SCENARIOS AC-13, AC-15). A malformed state, limit or cursor, or limit or cursor without state, is a 400 naming the parameter; a limit over 200 is clamped and said in limit and notice.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -13156,6 +16641,8 @@ func (c *ClientWithResponses) GetTasksWithResponse(ctx context.Context, params *
 
 // PostTasksWithBodyWithResponse Add a task
 //
+// The answer lists the thin-task findings in warnings and the task is queued anyway; under the project's intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).
+//
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /api/v1/tasks (the `PostTasks` operationId).
@@ -13168,6 +16655,8 @@ func (c *ClientWithResponses) PostTasksWithBodyWithResponse(ctx context.Context,
 }
 
 // PostTasksWithResponse Add a task
+//
+// The answer lists the thin-task findings in warnings and the task is queued anyway; under the project's intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -13301,9 +16790,9 @@ func (c *ClientWithResponses) PostTasksIdDropWithResponse(ctx context.Context, i
 	return ParsePostTasksIdDropResponse(rsp)
 }
 
-// GetTasksIdEventsWithResponse Server-sent event stream of one task
+// GetTasksIdEventsWithResponse Server-sent event stream of one task, or a JSON page of its events
 //
-// The event stream of GET /api/v1/events limited to this task; `after`, Last-Event-ID and `limit` work the same.
+// The event stream of GET /api/v1/events limited to this task; `after`, Last-Event-ID and `limit` work the same. With `Accept: application/json` (and not text/event-stream) it answers a JSON page of the task's events instead, oldest first by seq: `limit` defaults to 50 and is clamped to 200, `cursor` is the opaque next_cursor of the previous page, `after` is ignored; it takes no stream slot (SCENARIOS AC-14 to AC-16).
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -13372,6 +16861,21 @@ func (c *ClientWithResponses) PostTasksIdExpediteWithResponse(ctx context.Contex
 	return ParsePostTasksIdExpediteResponse(rsp)
 }
 
+// GetTasksIdFilesNameWithResponse A file a PR task reported
+//
+// An `.html` page or a `.png`, `.jpg`, `.gif` or `.webp` image a PR report attached, served read-only with its own content type, `nosniff`, `no-store` and the content security policy of the result file: no script, no network, sandboxed (SCENARIOS AF-5).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/tasks/{id}/files/{name} (the `GetTasksIdFilesName` operationId).
+func (c *ClientWithResponses) GetTasksIdFilesNameWithResponse(ctx context.Context, id string, name string, reqEditors ...RequestEditorFn) (*GetTasksIdFilesNameResponse, error) {
+	rsp, err := c.GetTasksIdFilesName(ctx, id, name, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetTasksIdFilesNameResponse(rsp)
+}
+
 // PostTasksIdGoWithResponse Release a gating task to merge
 //
 // Returns a wrapper object for the known response body format(s).
@@ -13383,6 +16887,21 @@ func (c *ClientWithResponses) PostTasksIdGoWithResponse(ctx context.Context, id 
 		return nil, err
 	}
 	return ParsePostTasksIdGoResponse(rsp)
+}
+
+// GetTasksIdLiveWithResponse Server-sent stream of a running worker's screen, read-only and never stored
+//
+// The live view (SCENARIOS AC-20 to AC-23): while the stream is open fanind reads the screen of the task's newest run with the pane read of its runtime at most once a second and sends a `screen` event (LiveScreen) only when the text or the viewer count changed; terminal escapes are stripped and the text is cut to the newest 16 KiB. The stream ends with an `ended` event (LiveEnd) once the run ended, an `error` event (Error) when a read failed, or when the client leaves. Nothing is written to the store, the event log or the run directory. At most `api.live_viewers` (default 3) views are open at once; the next one is 503 busy with Retry-After. A task without a working run in a pane is 409. It also takes a stream slot of `api.max_streams`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/tasks/{id}/live (the `GetTasksIdLive` operationId).
+func (c *ClientWithResponses) GetTasksIdLiveWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetTasksIdLiveResponse, error) {
+	rsp, err := c.GetTasksIdLive(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetTasksIdLiveResponse(rsp)
 }
 
 // PostTasksIdMilestoneWithBodyWithResponse Move a task into or out of a milestone and set its size
@@ -13606,6 +17125,36 @@ func (c *ClientWithResponses) PostTasksIdSupersedeWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParsePostTasksIdSupersedeResponse(rsp)
+}
+
+// GetTasksIdVerifyWithResponse The verify result of a task's newest verify run
+//
+// The features the diff touched, the features the run drove, the verdict and reasons, the manifest entries with their evidence URLs and the source of the feature map (`head` when the diff changed a feature file, else `base`). A task without a run is `never_verified`; a project without verify_run answers `configured` false.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/tasks/{id}/verify (the `GetTasksIdVerify` operationId).
+func (c *ClientWithResponses) GetTasksIdVerifyWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetTasksIdVerifyResponse, error) {
+	rsp, err := c.GetTasksIdVerify(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetTasksIdVerifyResponse(rsp)
+}
+
+// GetTasksIdWhyWithResponse Name in one sentence what holds a task
+//
+// The first reason that applies, as a constant code: terminal, owner_question, owner_action, hold, project_paused, after_tasks, pr_limit, no_slot, worker_running, lease, gate, timer, ready, and no_driver, which is a bug and is logged. An unreadable store answers 500, never a guessed reason (SCENARIOS BR-12, BR-13, ST-7).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/tasks/{id}/why (the `GetTasksIdWhy` operationId).
+func (c *ClientWithResponses) GetTasksIdWhyWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetTasksIdWhyResponse, error) {
+	rsp, err := c.GetTasksIdWhy(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetTasksIdWhyResponse(rsp)
 }
 
 // GetWaitWithResponse Wait for the next event
@@ -14133,6 +17682,56 @@ func ParsePostHoldsIdLiftResponse(rsp *http.Response) (*PostHoldsIdLiftResponse,
 	return response, nil
 }
 
+// ParseDeleteLessonResponse parses an HTTP response from a DeleteLessonWithResponse call
+func ParseDeleteLessonResponse(rsp *http.Response) (*DeleteLessonResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteLessonResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error401
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetMilestonesResponse parses an HTTP response from a GetMilestonesWithResponse call
 func ParseGetMilestonesResponse(rsp *http.Response) (*GetMilestonesResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -14394,6 +17993,46 @@ func ParseGetOpenapiResponse(rsp *http.Response) (*GetOpenapiResponse, error) {
 	return response, nil
 }
 
+// ParseGetProjectsPFormalResponse parses an HTTP response from a GetProjectsPFormalWithResponse call
+func ParseGetProjectsPFormalResponse(rsp *http.Response) (*GetProjectsPFormalResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetProjectsPFormalResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FormalProject
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParsePostProjectsPHoldsCiResponse parses an HTTP response from a PostProjectsPHoldsCiWithResponse call
 func ParsePostProjectsPHoldsCiResponse(rsp *http.Response) (*PostProjectsPHoldsCiResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -14403,6 +18042,53 @@ func ParsePostProjectsPHoldsCiResponse(rsp *http.Response) (*PostProjectsPHoldsC
 	}
 
 	response := &PostProjectsPHoldsCiResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Ack
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePostProjectsPHoldsReleaseResponse parses an HTTP response from a PostProjectsPHoldsReleaseWithResponse call
+func ParsePostProjectsPHoldsReleaseResponse(rsp *http.Response) (*PostProjectsPHoldsReleaseResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostProjectsPHoldsReleaseResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -14481,6 +18167,60 @@ func ParsePostProjectsPPauseResponse(rsp *http.Response) (*PostProjectsPPauseRes
 	return response, nil
 }
 
+// ParsePostProjectsPQueueBatchResponse parses an HTTP response from a PostProjectsPQueueBatchWithResponse call
+func ParsePostProjectsPQueueBatchResponse(rsp *http.Response) (*PostProjectsPQueueBatchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostProjectsPQueueBatchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest QueueBatchResult
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error409
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParsePostProjectsPResumeResponse parses an HTTP response from a PostProjectsPResumeWithResponse call
 func ParsePostProjectsPResumeResponse(rsp *http.Response) (*PostProjectsPResumeResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -14522,6 +18262,93 @@ func ParsePostProjectsPResumeResponse(rsp *http.Response) (*PostProjectsPResumeR
 			return nil, err
 		}
 		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetProjectsPVerifyResponse parses an HTTP response from a GetProjectsPVerifyWithResponse call
+func ParseGetProjectsPVerifyResponse(rsp *http.Response) (*GetProjectsPVerifyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetProjectsPVerifyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest VerifyProject
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetProjectsPVerifyFeaturesNameHistoryResponse parses an HTTP response from a GetProjectsPVerifyFeaturesNameHistoryWithResponse call
+func ParseGetProjectsPVerifyFeaturesNameHistoryResponse(rsp *http.Response) (*GetProjectsPVerifyFeaturesNameHistoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetProjectsPVerifyFeaturesNameHistoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest VerifyHistory
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
 
 	}
 
@@ -14605,6 +18432,39 @@ func ParseGetQuestionsResponse(rsp *http.Response) (*GetQuestionsResponse, error
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Questions
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetQueueResponse parses an HTTP response from a GetQueueWithResponse call
+func ParseGetQueueResponse(rsp *http.Response) (*GetQueueResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetQueueResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest QueueView
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -14778,6 +18638,46 @@ func ParsePostRunsIdDecideResponse(rsp *http.Response) (*PostRunsIdDecideRespons
 			return nil, err
 		}
 		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetRunsIdFormalResponse parses an HTTP response from a GetRunsIdFormalWithResponse call
+func ParseGetRunsIdFormalResponse(rsp *http.Response) (*GetRunsIdFormalResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRunsIdFormalResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FormalRun
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Error500
@@ -14981,6 +18881,77 @@ func ParsePostRunsIdReportResponse(rsp *http.Response) (*PostRunsIdReportRespons
 			return nil, err
 		}
 		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePostRunsIdReserveResponse parses an HTTP response from a PostRunsIdReserveWithResponse call
+func ParsePostRunsIdReserveResponse(rsp *http.Response) (*PostRunsIdReserveResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostRunsIdReserveResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Number string `json:"number"`
+			Series string `json:"series"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error401
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error403
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error503
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
 
 	}
 
@@ -15259,6 +19230,46 @@ func ParseGetStatsBreakdownResponse(rsp *http.Response) (*GetStatsBreakdownRespo
 	return response, nil
 }
 
+// ParseGetStatsCacheLossResponse parses an HTTP response from a GetStatsCacheLossWithResponse call
+func ParseGetStatsCacheLossResponse(rsp *http.Response) (*GetStatsCacheLossResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetStatsCacheLossResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest StatsCacheLoss
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetStatsCompareResponse parses an HTTP response from a GetStatsCompareWithResponse call
 func ParseGetStatsCompareResponse(rsp *http.Response) (*GetStatsCompareResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -15333,6 +19344,72 @@ func ParseGetStatsHealthResponse(rsp *http.Response) (*GetStatsHealthResponse, e
 			return nil, err
 		}
 		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetStatsLearnResponse parses an HTTP response from a GetStatsLearnWithResponse call
+func ParseGetStatsLearnResponse(rsp *http.Response) (*GetStatsLearnResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetStatsLearnResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest StatsLearn
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetStatsLessonsResponse parses an HTTP response from a GetStatsLessonsWithResponse call
+func ParseGetStatsLessonsResponse(rsp *http.Response) (*GetStatsLessonsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetStatsLessonsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest StatsLessons
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Error500
@@ -15579,6 +19656,46 @@ func ParseGetStatsTasksResponse(rsp *http.Response) (*GetStatsTasksResponse, err
 	return response, nil
 }
 
+// ParseGetStatsViewResponse parses an HTTP response from a GetStatsViewWithResponse call
+func ParseGetStatsViewResponse(rsp *http.Response) (*GetStatsViewResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetStatsViewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest StatsView
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetTasksResponse parses an HTTP response from a GetTasksWithResponse call
 func ParseGetTasksResponse(rsp *http.Response) (*GetTasksResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -15599,6 +19716,13 @@ func ParseGetTasksResponse(rsp *http.Response) (*GetTasksResponse, error) {
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Error500
@@ -15957,12 +20081,36 @@ func ParseGetTasksIdEventsResponse(rsp *http.Response) (*GetTasksIdEventsRespons
 	}
 
 	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TaskEvents
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest Error400
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	case rsp.StatusCode == 200:
+		// Content-type (text/event-stream) unsupported
 
 	}
 
@@ -16134,6 +20282,46 @@ func ParsePostTasksIdExpediteResponse(rsp *http.Response) (*PostTasksIdExpediteR
 	return response, nil
 }
 
+// ParseGetTasksIdFilesNameResponse parses an HTTP response from a GetTasksIdFilesNameWithResponse call
+func ParseGetTasksIdFilesNameResponse(rsp *http.Response) (*GetTasksIdFilesNameResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetTasksIdFilesNameResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParsePostTasksIdGoResponse parses an HTTP response from a PostTasksIdGoWithResponse call
 func ParsePostTasksIdGoResponse(rsp *http.Response) (*PostTasksIdGoResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -16154,6 +20342,60 @@ func ParsePostTasksIdGoResponse(rsp *http.Response) (*PostTasksIdGoResponse, err
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error409
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error503
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetTasksIdLiveResponse parses an HTTP response from a GetTasksIdLiveWithResponse call
+func ParseGetTasksIdLiveResponse(rsp *http.Response) (*GetTasksIdLiveResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetTasksIdLiveResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Error404
@@ -16661,6 +20903,100 @@ func ParsePostTasksIdSupersedeResponse(rsp *http.Response) (*PostTasksIdSupersed
 			return nil, err
 		}
 		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetTasksIdVerifyResponse parses an HTTP response from a GetTasksIdVerifyWithResponse call
+func ParseGetTasksIdVerifyResponse(rsp *http.Response) (*GetTasksIdVerifyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetTasksIdVerifyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest VerifyTask
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetTasksIdWhyResponse parses an HTTP response from a GetTasksIdWhyWithResponse call
+func ParseGetTasksIdWhyResponse(rsp *http.Response) (*GetTasksIdWhyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetTasksIdWhyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Why
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Error500

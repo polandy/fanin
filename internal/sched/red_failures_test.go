@@ -6,7 +6,7 @@ import (
 	"github.com/polandy/fanin/internal/digest"
 )
 
-func TestOwnTestFailure(t *testing.T) {
+func TestOwnCodeFailure(t *testing.T) {
 	scope := []string{"internal/gate/**"}
 	fail := func(files ...string) digest.Job {
 		return digest.Job{Kind: digest.KindFail, Tests: []string{"TestX"}, Files: files}
@@ -27,12 +27,28 @@ func TestOwnTestFailure(t *testing.T) {
 		{"GH-53_a_job_without_test_names_is_not_own", digest.Digest{Jobs: []digest.Job{{Kind: digest.KindFail}}},
 			scope, false},
 		{"GH-53_an_unreadable_log_is_not_own", digest.Digest{Unreadable: "HTTP 502"}, scope, false},
+		{"GH-77_lint_findings_in_scope_are_own", digest.Digest{Jobs: []digest.Job{{Kind: digest.KindFail,
+			Findings: []string{"internal/gate/a.go:3:1: SA4006 unused"}}}}, scope, true},
+		{"GH-77_lint_findings_outside_the_scope_are_not_own", digest.Digest{Jobs: []digest.Job{{Kind: digest.KindFail,
+			Findings: []string{"internal/sched/a.go:3:1: SA4006 unused"}}}}, scope, false},
+		{"GH-77_a_failure_without_tests_or_findings_is_not_own", digest.Digest{Jobs: []digest.Job{{Kind: digest.KindFail,
+			Errors: []string{"boom"}}}}, scope, false},
 		{"GH-53_no_failed_job_is_not_own", digest.Digest{}, scope, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := ownTestFailure(tc.d, tc.paths); got != tc.want {
-				t.Errorf("ownTestFailure = %v, want %v", got, tc.want)
+			if got := ownCodeFailure(tc.d, tc.paths); got != tc.want {
+				t.Errorf("ownCodeFailure = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestRedStep(t *testing.T) {
+	d := digest.Digest{Jobs: []digest.Job{{Name: "ci", Step: "vet", FirstError: "SA4006 unused"}}}
+	if got, want := redStep(d), "ci / vet: SA4006 unused"; got != want {
+		t.Errorf("GH-77 redStep = %q, want %q", got, want)
+	}
+	if got := redStep(digest.Digest{}); got != "" {
+		t.Errorf("GH-77 redStep of an empty digest = %q", got)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/scope"
 )
 
@@ -38,6 +39,15 @@ func (f *forges) For(ctx context.Context, p config.Project, pr int) (gate.Reader
 	if err != nil {
 		return nil, gate.Target{}, err
 	}
+	if f.book != nil && f.book.HasUnposted(p.Name) {
+		view, err := client.PR(ctx, repo, pr)
+		if err != nil {
+			return nil, gate.Target{}, fmt.Errorf("read %s#%d to post its verify statuses: %w", repo, pr, err)
+		}
+		if _, err := postVerify(ctx, client, f.book, p.Name, repo, view); err != nil {
+			return nil, gate.Target{}, err
+		}
+	}
 	t := gate.Target{Kind: kind, Repo: repo, Number: pr, Base: p.Base, Now: f.clock.Now(),
 		OwnerPathsFile: p.Gate.OwnerPathsFile}
 	if t.Required, err = f.requiredChecks(ctx, client, p, repo); err != nil {
@@ -51,6 +61,17 @@ func (f *forges) For(ctx context.Context, p config.Project, pr int) (gate.Reader
 	}
 	if t.Series, err = clash.ParseSeries(p.ClashSeries); err != nil {
 		return nil, gate.Target{}, err
+	}
+	if t.Reserved, err = f.reserved(ctx, p, pr); err != nil {
+		return nil, gate.Target{}, err
+	}
+	if f.learns != nil {
+		cause, err := f.learns.PRLearnCause(ctx, p.Name, pr)
+		if err != nil {
+			return nil, gate.Target{}, fmt.Errorf("read the learn task of %s PR #%d: %w; the gate cannot tell a learn "+
+				"PR from another", p.Name, pr, err)
+		}
+		t.Learned = string(cause)
 	}
 	if kind == forge.KindGitea {
 		t.Mirror = f.mirrors.For(p)
@@ -111,4 +132,31 @@ func (f *forges) requiredChecks(ctx context.Context, client forge.Forge, p confi
 		}
 	}
 	return out, nil
+}
+
+// prLearnCause reads the red cause of a PR's open learn task, "" for none (store.Store, SCENARIOS LR-8).
+type prLearnCause interface {
+	PRLearnCause(ctx context.Context, project string, pr int) (model.RedCause, error)
+}
+
+// prReservations reads the open task of a PR and the series numbers it reserved (store.Store).
+type prReservations interface {
+	PRReservations(ctx context.Context, project string, pr int) (model.TaskID, map[string][]int, error)
+}
+
+// reserved returns the numbers the task of PR pr reserved when p reserves numbers; nil for a project without
+// reserve_numbers or a PR of no open task (SCENARIOS CH-53).
+func (f *forges) reserved(ctx context.Context, p config.Project, pr int) (*gate.Reserved, error) {
+	if !p.ReserveNumbers || f.reservations == nil {
+		return nil, nil
+	}
+	task, numbers, err := f.reservations.PRReservations(ctx, p.Name, pr)
+	if err != nil {
+		return nil, fmt.Errorf("read the reserved numbers of %s PR #%d: %w; the gate cannot tell a reserved number "+
+			"from a taken one", p.Name, pr, err)
+	}
+	if task == "" {
+		return nil, nil
+	}
+	return &gate.Reserved{Task: string(task), Numbers: numbers}, nil
 }

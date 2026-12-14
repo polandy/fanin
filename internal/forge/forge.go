@@ -17,6 +17,8 @@ var (
 	ErrNotFound = errors.New("forge: not found")
 	// ErrAuth is a forge that refuses the credentials: a retry cannot help, the owner must fix the login or token.
 	ErrAuth = errors.New("forge: authentication failed")
+	// ErrRunPending is a red check whose workflow run has not concluded yet: its log is read once it has.
+	ErrRunPending = errors.New("forge: run not concluded")
 	// ErrUnreadable is an answer that cannot be parsed or misses a required field.
 	ErrUnreadable = errors.New("forge: unreadable answer")
 	// ErrChecksUnreadable is a readable PR whose checks or statuses cannot be read; a gate reads it as pending.
@@ -29,6 +31,8 @@ var (
 	ErrRunFailed = errors.New("forge: workflow run failed")
 	// ErrMergePolicy is a merge the base branch's protection refuses, such as one with a required check missing.
 	ErrMergePolicy = errors.New("forge: base branch policy refuses the merge")
+	// ErrChecksMissing is a merge fanin stops because the head lacks a successful status for a required context.
+	ErrChecksMissing = errors.New("forge: required status checks missing on the head")
 	// ErrHeadMoved is a merge of a PR whose head is no longer the head the merge was for.
 	ErrHeadMoved = errors.New("forge: PR head moved")
 	// ErrNotMergeable is a merge of a PR that no longer merges cleanly into its base.
@@ -197,6 +201,8 @@ type RunState struct {
 	LastActivity time.Time
 	// StartupFailed are the ids of the completed runs that ended in startup_failure (see SCENARIOS GH-56).
 	StartupFailed []int64
+	// Failed are the ids of the completed runs that ended in failure, which a flaky triage reruns (SCENARIOS TR-3).
+	Failed []int64
 }
 
 // RunReader reads the workflow runs of a commit.
@@ -209,6 +215,12 @@ type RunReader interface {
 type Rerunner interface {
 	// Rerun reruns every job of run id in repo.
 	Rerun(ctx context.Context, repo string, id int64) error
+}
+
+// FailedRerunner reruns the failed jobs of a finished workflow run (see SCENARIOS TR-3).
+type FailedRerunner interface {
+	// RerunFailed reruns the failed jobs of run id in repo.
+	RerunFailed(ctx context.Context, repo string, id int64) error
 }
 
 // BranchChecks reads the checks on the head of a branch, such as the base branch before a merge (see SCENARIOS
@@ -224,6 +236,14 @@ type RequiredChecks interface {
 	RequiredChecks(ctx context.Context, repo, branch string) ([]string, error)
 }
 
+// RequiredContexts reads the commit status contexts a branch's protection requires before a merge (SCENARIOS
+// GT-15).
+type RequiredContexts interface {
+	// RequiredContexts returns the required contexts, each an exact name or a glob; none for a branch without
+	// protection or status checks. A read that fails is an error, never an empty list.
+	RequiredContexts(ctx context.Context, repo, branch string) ([]string, error)
+}
+
 // FileReader reads one file of a repository at a ref, such as a list the gate reads from the base branch (see
 // SCENARIOS QL-16).
 type FileReader interface {
@@ -233,7 +253,9 @@ type FileReader interface {
 
 // BranchHead is the head commit of a branch and the checks on it.
 type BranchHead struct {
-	SHA    string
+	SHA string
+	// Title is the head commit's headline; empty when the forge does not give it.
+	Title  string
 	Checks []Check
 }
 
@@ -243,7 +265,8 @@ const FailLogMax = 256 << 10
 // FailLogs reads the log of the failed CI steps of a commit.
 type FailLogs interface {
 	// FailedLog returns at most max bytes from the end of the failed steps' log of the newest failed run on sha,
-	// redacted; ErrNotFound when no run on sha failed.
+	// else of the failed jobs of a run still in progress, redacted; ErrRunPending when a run on sha has not
+	// concluded and no job failed, ErrNotFound when no run failed.
 	FailedLog(ctx context.Context, repo, sha string, max int) (string, error)
 }
 

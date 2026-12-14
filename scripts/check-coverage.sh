@@ -1,24 +1,25 @@
 #!/usr/bin/env bash
-# Fails when a package's statement coverage in a Go cover profile is below the threshold.
+# Fails when a package's statement coverage in a Go cover profile is below its floor in the floors file.
 # A package directory without Go code (not written yet) is skipped; one with code but no profile entries fails.
-# COVERAGE_HEADROOM (points, default 0) is how far below <min-percent> a package may measure before it fails.
-# usage: check-coverage.sh <cover.out> <min-percent> <pkg-dir>...   (e.g. internal/gate)
+# A package more than HINT_MARGIN points above its floor prints a hint to raise it; floors only rise.
+# usage: check-coverage.sh <cover.out> <floors-file>   (lines: <pkg-dir> <percent>, e.g. "internal/gate 98.1")
 set -uo pipefail
 
-[ $# -ge 3 ] || { echo "usage: $0 <cover.out> <min-percent> <pkg-dir>..." >&2; exit 2; }
-profile=$1
-min=$2
-shift 2
-[ -f "$profile" ] || { echo "check-coverage: $profile not found; run go test -coverprofile first" >&2; exit 2; }
+HINT_MARGIN=1.0
 
-headroom=${COVERAGE_HEADROOM:-0}
-case $headroom in
-  '' | *[!0-9.]* | *.*.*) echo "check-coverage: COVERAGE_HEADROOM=$headroom is not a number of points; set e.g. 1.0" >&2; exit 2 ;;
-esac
-floor=$(awk -v m="$min" -v h="$headroom" 'BEGIN { print m - h }')
+[ $# -eq 2 ] || { echo "usage: $0 <cover.out> <floors-file>" >&2; exit 2; }
+profile=$1
+floors=$2
+[ -f "$profile" ] || { echo "check-coverage: $profile not found; run go test -coverprofile first" >&2; exit 2; }
+[ -f "$floors" ] || { echo "check-coverage: $floors not found; list one '<pkg-dir> <percent>' line per package" >&2; exit 2; }
 
 fail=0
-for pkg in "$@"; do
+while read -r pkg floor extra; do
+  case $pkg in '' | '#'*) continue ;; esac
+  case $floor in
+    '' | *[!0-9.]* | *.*.*) echo "check-coverage: $floors: '$pkg $floor' needs a percent such as 90.5" >&2; exit 2 ;;
+  esac
+  [ -z "$extra" ] || { echo "check-coverage: $floors: '$pkg $floor $extra' has extra fields; use '<pkg-dir> <percent>'" >&2; exit 2; }
   read -r total covered < <(awk -v pkg="$pkg" '
     NR > 1 {
       split($1, a, ":"); file = a[1]; sub(/\/[^\/]*$/, "", file)
@@ -36,12 +37,21 @@ for pkg in "$@"; do
     fi
     continue
   fi
-  pct=$(awk -v c="$covered" -v t="$total" 'BEGIN { printf "%.1f", 100 * c / t }')
-  if awk -v p="$pct" -v m="$floor" 'BEGIN { exit !(p < m) }'; then
-    echo "check-coverage: $pkg covers $pct% of statements, below $min% minus $headroom points headroom" >&2
-    fail=1
-  else
-    echo "check-coverage: $pkg $pct% (min $min%, floor $floor%)"
-  fi
-done
+  # Tenths of a percent, truncated, so a floor taken from this output never rounds above the measurement.
+  verdict=$(awk -v c="$covered" -v t="$total" -v f="$floor" -v h="$HINT_MARGIN" 'BEGIN {
+    p = int(1000 * c / t); fl = int(f * 10 + 0.5); hm = int(h * 10 + 0.5)
+    printf "%.1f ", p / 10
+    print (p < fl) ? "below" : (p - fl > hm) ? "raise" : "ok"
+  }')
+  pct=${verdict% *}
+  case ${verdict#* } in
+    below)
+      echo "check-coverage: $pkg covers $pct% of statements, below its floor $floor% in $floors; add tests" >&2
+      fail=1 ;;
+    raise)
+      echo "check-coverage: $pkg $pct% (floor $floor%); raise the floor in $floors to $pct" ;;
+    *)
+      echo "check-coverage: $pkg $pct% (floor $floor%)" ;;
+  esac
+done < "$floors"
 exit "$fail"

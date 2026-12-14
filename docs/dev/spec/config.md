@@ -29,7 +29,7 @@ Projects are listed (and `fanin status` shows them) in file-name order.
 3. It is decoded with `KnownFields(true)`.
 4. Each project is merged: schema defaults, then `defaults` of `fanin.yaml`, then the project file. Maps merge
    key by key; any other value replaces. The schema is the only place a default value lives.
-5. References are checked: host, forge, worker kind, fallback kind and models; in `triggers.yaml` the projects,
+5. References are checked: host, forge, worker kind, fallback kind, `quota_fallback` kinds and models, and models; in `triggers.yaml` the projects,
    the models of their worker kinds and the release section.
 
 Errors: `config.ErrRead` for an unreadable directory or `fanin.yaml`; `config.ErrInvalid` for everything else.
@@ -68,6 +68,9 @@ secret-name rule is not repeated, since it may be a pasted token.
 | `trusted_proxy.user_header` | header name | none | required with `cidrs`; the header the proxy sets to the user |
 | `trusted_proxy.secret_header` | header name | none | set together with `secret_env`; a fixed header the proxy adds with a shared secret (PA-6) |
 | `trusted_proxy.secret_env` | env var name | none | set together with `secret_header`; the variable holding the secret, empty at start is a `fanind` error |
+| `api.max_streams` | integer ≥ 1 | `32` | SSE streams and waits open at once; the next one gets 503 with `Retry-After: 5`, see [api](api.md#stream-bounds-scenarios-ac-10ac-12); restart-only |
+| `api.stream_write_timeout` | duration | `30s` | write deadline of each write to an SSE stream or wait; restart-only |
+| `api.live_viewers` | integer ≥ 1 | `3` | live views of running workers open at once; the next one gets 503 with `Retry-After: 5`, see [api](api.md#live-view-scenarios-ac-20ac-23); restart-only |
 | `self_deploy.project` | project name | none | fanind's own project; a merge of it triggers `command` ([daemon](daemon.md#self-deploy-trigger-internalselfdeploy-scenarios-dp-8-to-dp-12)); an unknown project is refused (`project-known`) |
 | `self_deploy.command` | string, required with `project` | none | run through `sh -c` in the state directory with `FANIN_STATE_DIR`; must detach the deploy |
 | `self_deploy.retry_after` | duration > 0 | `20m` | the wait after a failed deploy before the next trigger |
@@ -90,7 +93,13 @@ and may not be listed.
 |---|---|---|---|
 | `forges.<name>.kind` | `github` \| `gitea` | required | |
 | `forges.<name>.url` | `http(s)://…` | none | required for `gitea` |
-| `forges.<name>.token_env` | secret name | required | variable that holds the forge token |
+| `forges.<name>.token_env` | secret name | one of the two | variable that holds the forge token, read once at start |
+| `forges.<name>.token_file` | absolute path | one of the two | file that holds the forge token; read at start and again on every reload (CR-13) |
+
+Exactly one of `token_env` and `token_file` (CR-15). A process cannot change its own environment, so a rotated
+token reaches a running `fanind` only through the file. `config.Forge.Token` returns the trimmed file content; a
+file that is unreadable or empty is `config.ErrTokenFile` (CR-14). The forge clients share one `forge.Secret` per
+forge, so `Secret.Replace` reaches every copy.
 
 ## worker-kinds.yaml
 
@@ -100,6 +109,13 @@ and may not be listed.
 | `kinds.<name>.models` | list of strings | none | without it the kind takes no model (opencode: the sandbox fixes it) |
 | `kinds.<name>.default_model` | string | none | one of `models`; needs `models` |
 | `kinds.<name>.opt_in_models` | list | none | models of `models` that only an explicit `--model` selects (MC-7); never a default, picker, project or rule model; needs `models` |
+| `kinds.<name>.cache_ttl` | `5m`\|`1h` | `5m` | prompt cache TTL the kind's runs ask for; `1h` sets `ENABLE_PROMPT_CACHING_1H=1` in the run's Claude settings and is the TTL the cache-loss stats judge the kind's waits against (SF-46) |
+| `kinds.<name>.effort_ladder` | list | none (off) | reasoning levels, low to high, of a Claude kind (e.g. `[medium, high]`); with two or more, a run's first red gate sends `/effort <second level>` in the warm session before the fix nudge, once per run; a red after it rolls over (AW-58) |
+| `kinds.<name>.usage.command` | list of strings | required with `usage` | argv that prints the kind's usage reading as JSON (`quota.ParseReading`); quota-aware dispatch (QD-1) |
+| `kinds.<name>.usage.five_hour_tokens`, `.weekly_tokens` | int ≥ 1 | required with `usage` | billable tokens a full 5-hour or weekly window holds |
+| `kinds.<name>.usage.need_tokens` | int ≥ 1 | required with `usage` | a run's need while the ledger has fewer than `quota.MinNeedRuns` finished runs of its project, shape and model |
+| `kinds.<name>.usage.warn_pct` | 1 to 100 | `80` (`config.DefaultUsageWarnPct`) | window share past which the owner is warned once per window (QD-8) |
+| `kinds.<name>.usage.recheck` | duration | `10m` (`config.DefaultUsageRecheck`) | how long an unknown reading holds dispatch before it is read again (QD-4) |
 | `picker.kind` | kind name | required with `picker` | |
 | `picker.model` | string | required with `picker` | one of the kind's `models` |
 
@@ -118,13 +134,16 @@ Project-only keys (not allowed under `defaults`):
 | `forge` | name | required | a forge of `forges.yaml` |
 | `max_parallel` | integer ≥ 1 | required | workers that work at once (a gating task takes no slot, CH-9); replaces lanes (LN-2) |
 | `fallback` | kind name | none | kind used when `worker_kind` is unavailable |
+| `quota_fallback` | list of `{kind, model}` | none | candidates, in order, a run moves to when its own runway is too short (QD-6); each kind is a kind of `worker-kinds.yaml`, each model one of its `models` (none for a kind without models), no duplicates; live |
 | `post_merge_hook` | string | none | command run after a merge, under the project lock |
 | `pre_go_check` | string | none | command whose output goes with a ready PR before the owner's go |
+| `pre_go_check_host` | ssh destination | none | run the check there over ssh with the branch and head SHA as arguments (GT-13); needs `pre_go_check` (rule `pre-go-host-needs-check`) |
+| `pre_go_check_timeout` | duration | `30m` | kills a check past it (GT-13); needs `pre_go_check` |
 | `verify` | list | none | the fast checks a worker runs with `fanin_verify`: each entry has `name`, `run` (a `sh -c` command in the run's worktree) and optional `heavy: true`, which runs it only while no other heavy step runs on the same host ([worker contract](worker-contract.md#verify), AW-17, AW-19) |
 | `formal_verify` | map | `{timeout: 20m}` | the formal verification run: `timeout` (`20m`, positive); a project key only, never under `defaults`, an unknown key is an error ([formal spec](formal.md), FV-1, FV-2) |
 | `verify_run` | map | none | opt-in fresh verify agent per PR head: `skill` (required), `required_for` (globs, `["**"]`), `host` (`local` only), `timeout` (`30m`), `model` ([verify spec](verify.md), VF-1 to VF-4); not the `verify` step list |
 | `explore` | map | none | opt-in scheduled exploration run: `tool` (`bombadil`), `launch` and `cleanup` (required; a list or a string split on whitespace), `specs` (`[]`), `schedule` (daily `M H * * *`, `0 2 * * *`), `time_limit` (`20m`, at most `max_time_limit`, which is `2h` and at most 24h), `launch_timeout`, `deny_urls`, `confirm`, `keep_days`, `keep_bytes` ([explore spec](explore.md), EX-1); never under `defaults` |
-| `quality` | map | none | quality ladder: `mirror` (required), `preset`, `report`, `api_paths`, `guard_paths`, `promote_after` (`2`), `nightly`, `auto_task_limit` (`3`) ([quality spec](quality.md), QL-1 to QL-3) |
+| `quality` | map | none | quality ladder: `mirror` (required), `preset`, `report`, `api_paths`, `guard_paths`, `promote_after` (`2`), `nightly`, `auto_task_limit` (`3`), `lesson_decay_weeks` (`8`), `lesson_budget_bytes` (`2048`) ([quality spec](quality.md), QL-1 to QL-3) |
 | `pr_title_pattern` | regexp | none | the PR title must match it; fanind checks the title on each reported head and nudges the worker with the correction before the gate, no fix round counted (PH-9, PH-10) |
 | `commit_trailers` | list of keys | none | trailer keys (`Spec`, ...) that at least one commit of the PR must each carry; checked like `pr_title_pattern`. Both rules are named in the worker prompt; after 3 nudges on one task the head is gated anyway (PH-12, PH-13) |
 | `todo_file` | relative path | `TODO.md` | the checklist the picker reads: `- [ ] <ID> <title>` per open item, `- [x]` when done (PK-9) |
@@ -132,9 +151,12 @@ Project-only keys (not allowed under `defaults`):
 | `instructions` | string | none | standing rules appended to every worker prompt, at most 16 KiB; not with `instructions_file` (WI-1) |
 | `instructions_file` | relative path | none | file of the checkout whose text is appended to every worker prompt; missing, empty, over 16 KiB or linked out of the checkout fails the task (WI-3, WI-4) |
 | `review_checks` | list | none | extra review evidence; kind `render` attaches CI screenshots ([review spec](review.md), OC-10) |
+| `clash_gapless` | list of regexes | `migrations/(\d{4})_` | the `clash_series` patterns whose numbers must stay gapless: the later PR of a clash waits, parked without a question, until the earlier open PRs of the series merge or close, then renumbers to main's next number (CH-45) |
+| `reserve_numbers` | bool | `false` | workers reserve the numbers of the `clash_series` through `fanin_reserve`, and the gate turns a PR RED whose new numbered file uses a number its task did not reserve; off, clashes are repaired by renumbering ([sched](sched.md#reserved-numbers-ch-48-to-ch-53), CH-48 to CH-53) |
 | `clash_series` | list of regexes | `adr/(\d{4})-`, `migrations/(\d{4})_` | numbered series with one capture group for the number; two open PRs that add the same number in a series clash ([sched spec](sched.md), CH-31) |
 | `review_skip_paths` | list of patterns | none | a PR whose files all match is ready without a review run ([review spec](review.md), OC-17) |
-| `color` | palette name | derived from the name | the project's colour in every view: `blue`, `amber`, `violet`, `teal`, `rose`, `green`, `orange` or `cyan`; without it `internal/palette` derives `PALETTE[fnv1a32(name) % 8]` (UI-4, UI-5) |
+| `review_screenshot_hosts` | list of host or host/path-prefix | `raw.githubusercontent.com`, `github.com/user-attachments/` | hosts fanind fetches the PR body's screenshots from for the review ([review spec](review.md), OC-51) |
+| `color` | palette name | derived from the name | the project's colour in every view: `blue`, `amber`, `violet`, `teal`, `rose`, `green`, `orange` or `cyan`; without it `internal/palette` derives `PALETTE[fnv1a32(name) % 8]`, or the next free colour when another project holds it (UI-4, UI-5) |
 
 Settings, in a project file or under `defaults`:
 
@@ -167,16 +189,39 @@ Settings, in a project file or under `defaults`:
 | `worker_max_wall` | duration | `90m` | a working run this long past its start hands over to a fresh run (WD-5) |
 | `unknown_status_limit` | duration | `30m` | a worker status unknown this long opens an owner question (WD-11) |
 | `max_active_prs` | int ≥ 1 | `1` | most active PRs of the project; a further ordinary task waits (CH-8). Gating PRs count here but take no slot; `config validate` warns when it is not greater than `max_parallel` (CH-12) |
+| `fix_lint_lines` | int ≥ 1 | `60` | most lint findings a fix nudge carries (GH-71) |
+| `shared_red_min_prs` | int ≥ 0 | `2` | open PRs red on one cause key that open a branches ci hold with one fix; 0 is off (FX-3) |
+| `intake.min_text_chars` | int ≥ 0 | `600` | a task text shorter than this draws an intake warning; `0` turns the length check off ([intake](intake.md#thin-task-check-scenarios-in-14-to-in-18), IN-14) |
+| `intake.strict` | bool | `false` | any thin-task finding refuses the task with the list instead of queueing it with warnings (IN-15) |
 | `fix_lane_slots` | int ≥ 1 | `2` | most running fix-lane tasks; a parked one holds no slot; a further one, expedites included, waits in lane order (CH-19 to CH-22) |
+| `return_slots` | int ≥ 0 | `0` | slots past `max_parallel` only gate returns use; new work never takes them; sized from `return_slot_wait_p50`/`p85` (CH-54) |
 | `max_parked_prs` | int ≥ 0 | `2` | most parked PRs; at the ceiling no ordinary task starts; the owner is asked only about a parked PR without its own question (CH-8) |
 | `loop_stall_after` | duration | `30m` | a project with a ready task, no worker and no event this long opens a stalled-loop owner question (WD-13) |
 | `scope_auto_widen` | bool | `true` | fanind adds exact files outside a task's `allowed_paths` itself when `scope.CheckWiden` passes; off, every widening is a scope question ([gate](gate.md#fanind-widens-on-its-own-scenarios-sc-4-to-sc-8), SC-4, SC-5) |
 | `auto_answer` | bool | `true` | fanind answers a routine `stuck` question (`resume`, `retry gate`) with its recommendation after `auto_answer_grace` (OA-23, OA-25) |
 | `auto_answer_grace` | duration | `5m` | how long such a question waits for the owner first (OA-23) |
+| `lessons.window` | duration | `168h` | how far back the red gate verdicts are counted for the worker checklist ([prompt](prompt.md#lessons), RC-2) |
+| `lessons.max` | 0–8 | `5` | most red causes the checklist names; `0` turns it off (RC-2, RC-5) |
+| `lessons.memory_chars` | 0–16000 | `1500` | budget of the project's lessons memory in rendered characters; past it the entry with the fewest hits, then the oldest, is evicted; `0` turns the memory off ([prompt](prompt.md#lessons-memory), RC-11) |
+| `lessons.lines.<cause>` | string, one line, ≤ 200 | none | the project's own rule for a cause in place of the shipped template; `<cause>` is a lesson key, never `infra` or `other` (RC-3) |
+| `learn.enabled` | bool | on with `learn.allowed_paths` | `false` turns learning off; `true` without `allowed_paths` parks the learn task in the backlog and asks the owner ([learn](learn.md), LR-6) |
+| `learn.threshold` | 2–100 | `5` | red verdicts of one cause within `lessons.window` that queue a learn task (LR-1, LR-2) |
+| `learn.evidence` | 1–10 | `5` | newest red verdict texts the learn task carries (LR-4) |
+| `learn.min_tasks` | 1–1000 | `5` | tasks that must run in the project after a learn merge before its fix is judged; fewer is `inconclusive` (LR-11) |
+| `learn.min_drop` | 1–100 | `50` | fall in percent of the cause's reds per task that makes a learn fix `effective` (LR-11) |
+| `learn.curate_after` | 1–100 | `5` | learn merges since the last curate task that queue the next one ([learn](learn.md#curate-task), LR-15) |
+| `learn.instruction_budget` | ≥ 1 | none | characters of the Markdown files (instructions and skills) under `learn.allowed_paths` above which a curate task is queued once a learn task merged since the last one; unset means no budget trigger (LR-16) |
+| `learn.allowed_paths` | scope paths | none | the learn task's `allowed_paths`; an entry that reaches a workflow directory, `scripts/check-*`, `quality.guard_paths` or `secrets/` is a config error (LR-7) |
 | `budgets.fix_rounds_per_run` | integer ≥ 0 | `2` | C-BUDGET |
 | `budgets.rollover_pct` | 1–100 | `75` | context use that rolls over to a fresh run |
 | `budgets.max_tokens_per_run` | integer ≥ 1 | `3000000` | billable-weighted tokens ([handover](handover.md)) |
 | `budgets.max_runs_per_task` | integer ≥ 1 | `3` | |
+| `budgets.state.reported` | duration | `2m` | a reported run whose task does not reach the gate (WD-28) |
+| `budgets.state.gate_read` | duration | `2m` | a gating task without a verdict or a CI wait (WD-28) |
+| `budgets.state.review_start` | duration | `10m` | a head that misses only the review, with no review run (WD-28) |
+| `budgets.state.ci_pending` | duration | `2h` | pending checks without a new verdict (WD-28) |
+| `budgets.state.queued_blocked` | duration | `24h` | a queued task behind its `after` tasks, the active PR limit or the parked ceiling (WD-28) |
+| `budgets.state.owner_reminder` | duration | `24h` | a non-retryable `needs_owner` or `paused` task: a reminder note (WD-28) |
 | `stop_requires_base` | `always` \| `overlap` | `overlap` | a run with an open PR that is behind the base may stop: `overlap` refuses only when the forge reports the PR conflicting or the base's new commits touch a file the PR changes (an unreadable answer refuses); `always` refuses every behind branch (GD-9) |
 | `post_merge_fail` | `hold_merges` \| `stop_all` | `hold_merges` | what a failed `post_merge_hook` holds: merges, or merges and new workers (MG-9) |
 | `post_merge_hook_timeout` | duration | `30m` | a `post_merge_hook` past this is killed and counts as failed (MG-10) |
@@ -188,12 +233,13 @@ Settings, in a project file or under `defaults`:
 | `merge.policy` | `auto` \| `go` | `auto` | `auto` merges a green PR without the owner except a release PR (MG-13) and a guard loosening (QL-6); `go` turns every verdict that would merge on its own into a ready verdict for the owner's go (MG-12) |
 | `merge.auto_paths` | list of globs | none | under `go`, a PR whose changed files all match merges without the go; each entry is checked like `allowed_paths` (rule `glob-valid`) (MG-12) |
 | `merge.trailers` | list of strings | none | `Key: Value` lines (schema pattern `^[A-Za-z0-9-]+: \S.*$`) that end every squash commit body (MG-6) |
+| `merge.release_freeze` | `off` \| `auto` | `off` | `auto` opens a `release` hold on the PR of the owner's go on a release PR (MG-31) |
 | `merge.release_branches` | list of globs | none | head branches of release PRs besides `release-please--branches--*`; such a PR waits for the go (MG-13) |
 | `merge.head_only_checks` | list of strings | none | check names that judge only the head commit; a base red on these alone opens no ci hold and does not hold a merge (MG-8) |
 | `gate.github.watch_timeout` | duration | `30m` | length of one wait on pending checks, read every 30 s (GH-7) |
 | `gate.github.settle` | duration | `20s` | pause before the re-read once pending checks settled |
 | `gate.github.advisory_wait` | duration | `20m` | wait on a pending check outside `gate.required_checks`, then the gate goes on and notes it (GH-23) |
-| `gate.github.required_wait` | duration | `15m` | longest wait on a required check that has not started on the head, then the gate ends RED `unposted` (`required check <name> never started on <sha>`); never ends while a workflow run of the head is queued or in progress (GH-29); required checks are `gate.required_checks` plus those the base branch's protection and rulesets require (GH-27) |
+| `gate.github.required_wait` | duration | `15m` | longest wait on a required check that has not started on the head, then the gate ends RED `never_started` (`required check <name> never started on <sha>`) for that PR only, or asks the worker to merge the base when the head is behind it (GH-59); never ends while a workflow run of the head is queued or in progress (GH-29); required checks are `gate.required_checks` plus those the base branch's protection and rulesets require (GH-27) |
 | `gate.github.max_waits` | integer ≥ 1 | `12` | pending waits before RED; see [`gate.md`](gate.md) |
 | `gate.github.status_url` | URL | `https://www.githubstatus.com/api/v2/components.json` | Statuspage components endpoint polled during a forge CI outage (runs ended in `startup_failure`); unreadable keeps the merge hold (GH-56) |
 | `gate.github.status_component` | string | `Actions` | component of `status_url` that must report `operational` before the failed runs are rerun once and the merge hold lifts (GH-56) |
@@ -239,7 +285,9 @@ one-shot commands pass the value. A reload (`internal/reload`, SCENARIOS CR-1 to
    a truncated file, a missing `fanin.yaml`) is `reload.ErrConfig`: nothing is applied, no event is written (CR-2, CR-3).
 2. `config.Diff(old, next)` lists every changed key with its class (table below). Restart-only keys are copied back
    from the old config (`config.KeepRestartOnly`) and reported as kept (CR-4); the reload never half-applies.
-3. The consumers check the config before anyone takes it: without a scheduler a `loop: fanin` project is refused
+3. The consumers check the config before anyone takes it: the forge hook re-reads the `token_file` of every forge
+   with a client and refuses the reload naming the path when one is unreadable or empty (CR-14; the old tokens
+   stay, the new ones replace them only in `Apply`, CR-13); without a scheduler a `loop: fanin` project is refused
    naming the restart (CR-10); the forge resolver refuses a project whose forge has no client (clients are built at
    start). Then the scheduler takes it on its loop (`Scheduler.Reconfigure`, [sched](sched.md#reconfigure-cr-5-to-cr-8))
    or refuses it as `sched.ErrLiveTasks`. Every refusal is `reload.ErrRefused` and leaves the old config everywhere.
@@ -248,13 +296,14 @@ one-shot commands pass the value. A reload (`internal/reload`, SCENARIOS CR-1 to
    `live: projects.beta.max_parallel; next run: projects.beta.model; kept until restart: listen` or `no changes`.
    A reload applied but not recorded is `reload.ErrUnrecorded` (500).
 
-Key classes (`internal/config/diff.go`; `TestDiffClassifiesEveryProjectKey` keeps every project key classified):
+Key classes (`internal/config/diff.go`; `TestDiffClassifiesEveryProjectKey` keeps every project key classified; `TestDiffClassifiesEveryTopLevelKey` does the same
+for the top-level keys and fails on a class that names no key, CR-12):
 
 | Class | Keys | Why |
 |---|---|---|
-| live: in effect at the reload | `models`, `prices`, `hosts`, `worker_kinds`; a project added or removed; per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `fix_lane_slots`, `budgets`, `clash_series`, `merge`, `loop_stall_after`, `scope_auto_widen`, `auto_answer`, `auto_answer_grace`, `gate`, `quality`, `permissions`, `color` | read from the current config on every scheduler step, API call or hook call; nothing is copied at start. A lowered limit stops no worker (CR-6), a raised one starts queued tasks on the next step (CR-7) |
-| next run: in effect for runs started after the reload | per project `worker_kind`, `worker_runtime`, `fallback`, `model`, the `review_*` keys, `stall_after`, `worker_timeout`, `worker_max_wall`, `unknown_status_limit`, `oc_merge`, `post_merge_*`, `pre_go_check`, `verify`, `verify_timeout`, `push_verify_timeout`, `verify_run`, `explore`, `formal_verify`, `todo_file`, `worktree_dir`, `roles`, `model_rules`, `instructions`, `instructions_file`, `review_checks`, `review_skip_paths` | copied into the run (its prompt, worker, timers, worktree) when it starts; a live run keeps what it started with |
-| restart only: kept at the old value, named in the answer | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `notify`, `redaction`, `trusted_proxy`, `self_deploy`, `forges`, `picker`, `triggers`; per project `path`, `host`, `forge`, `base`, `loop` | they shape what is built once at start: the listener, the store, the logger, the forge clients and their tokens, the trusted proxy, the self-deploy trigger, the picker, the webhook and cron loops, each project's checkout and the scheduler's project set |
+| live: in effect at the reload | `models`, `prices`, `hosts`, `worker_kinds`; a project added or removed; per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `shared_red_min_prs`, `fix_lane_slots`, `return_slots`, `fix_lint_lines`, `budgets`, `clash_series`, `clash_gapless`, `reserve_numbers`, `merge`, `intake`, `loop_stall_after`, `scope_auto_widen`, `auto_answer`, `auto_answer_grace`, `lessons`, `learn`, `gate`, `quality`, `permissions`, `color` | read from the current config on every scheduler step, API call or hook call; nothing is copied at start. A lowered limit stops no worker (CR-6), a raised one starts queued tasks on the next step (CR-7) |
+| next run: in effect for runs started after the reload | per project `worker_kind`, `worker_runtime`, `fallback`, `model`, the `review_*` keys, `stall_after`, `worker_timeout`, `worker_max_wall`, `unknown_status_limit`, `oc_merge`, `post_merge_*`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_timeout`, `push_verify_timeout`, `verify_run`, `explore`, `formal_verify`, `todo_file`, `worktree_dir`, `roles`, `model_rules`, `instructions`, `instructions_file`, `review_checks`, `review_skip_paths`, `review_screenshot_hosts` | copied into the run (its prompt, worker, timers, worktree) when it starts; a live run keeps what it started with |
+| restart only: kept at the old value, named in the answer | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `notify`, `redaction`, `trusted_proxy`, `self_deploy`, `forges` (a `token_file` is the exception: its content is re-read at each reload), `picker`, `triggers`; per project `path`, `host`, `forge`, `base`, `loop` | they shape what is built once at start: the listener, the store, the logger, the forge clients and their tokens, the trusted proxy, the self-deploy trigger, the picker, the webhook and cron loops, each project's checkout and the scheduler's project set |
 
 A project enters or leaves the scheduler only while it has no task past `queued` (CR-5, CR-8); the forge of a new
 `loop: fanin` project must already have a client, so a new forge needs a restart. A project on a remote host
@@ -292,3 +341,23 @@ loads each directory it is given and exits 1 on the first error.
 `store_budget` in `fanin.yaml` (not under `store`, which is the database path) sets the budgets of the database size
 alarm ([observability](observability.md#database-size-budget-scenarios-ob-27-to-ob-29), OB-28): `size_mb` (default
 500), `wal_mb` (default 64) and `growth_per_day_mb` (default 50), each an integer of at least 1. Restart class.
+
+## Timing relations
+
+`Config.TimingViolations` (`internal/config/timing.go`) checks every relation below in one place; `fanin config
+validate` prints each broken one as an error naming the project, both keys with their values and the fix, and exits
+1 (CH-43, CH-44). `config.Load` does not refuse them, so a running config is never made invalid by a relation added
+later; `drain_timeout` against the unit's stop timeout is also a load rule (`drain-timeout`). A key at zero is off
+and breaks no relation.
+
+| Relation | Why |
+|---|---|
+| `stall_after` < `worker_timeout` | a run is called stalled before it is ended |
+| `worker_timeout` ≤ `worker_max_wall` | the timeout can still end a run before the hand-over to a fresh one |
+| `loop_stall_after` ≥ `stall_after` | the watchdog does not ask the owner before a stalled run is detected |
+| `verify_timeout` ≤ `push_verify_timeout` | one verify step fits in the push guard hook that runs all steps |
+| `drain_timeout` ≥ `review_timeout` (each project) | a stop does not cut a review that was still within its limit |
+| `drain_timeout` < `TimeoutStopSec` (`config.StopTimeout`, 45m) | systemd does not kill `fanind` mid-drain |
+
+Not a key, so not checked: the lease of a background activity is its own limit plus `sched.LeaseSlack` (10m,
+WD-9), derived in code, and there is no reconcile interval key.

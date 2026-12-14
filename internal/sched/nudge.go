@@ -2,8 +2,9 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"strings"
+	"slices"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
@@ -27,8 +28,8 @@ const (
 const (
 	BlockedDetail     = "blocked "
 	PausedDetail      = "paused "
-	NudgeFailedDetail = "nudge to "
-	StalledDetail     = "stalled: "
+	NudgeFailedDetail = model.DetailNudgeFailed
+	StalledDetail     = model.DetailStalled
 	// MessageNotSubmitted names the cause of a message fanind typed into a pane that stayed unsent.
 	MessageNotSubmitted = "message not submitted"
 	// NoStatus names the cause of a worker that stopped without a result.
@@ -97,6 +98,9 @@ func (s *Scheduler) onStall(ctx context.Context, p config.Project, run model.Run
 // silentStop climbs the ladder of a worker that stopped without a result: a live footer is awaited again, then
 // NUDGE_CONTINUE, then NUDGE_SECURE while commits may be unpushed, then the task waits for the owner (AW-11).
 func (s *Scheduler) silentStop(ctx context.Context, p config.Project, w *watch, ev runtime.RunEvent) error {
+	if s.holdsOnQuota(w, ev) {
+		return s.quotaStop(ctx, p, w, ev)
+	}
 	log := s.logFor(p.Name, w.run.TaskID, w.run.ID)
 	if ev.Tail != "" {
 		err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
@@ -110,23 +114,42 @@ func (s *Scheduler) silentStop(ctx context.Context, p config.Project, w *watch, 
 	if err != nil || !ok || run.State == model.RunReported {
 		return err
 	}
+	if taken, err := s.takeStored(ctx, p, run); err != nil || taken {
+		return err
+	}
 	log.InfoContext(ctx, "sched: worker stopped without a result", "agent", run.Worker.Agent,
 		"last_words", ev.LastWords)
+	if slices.Contains(s.d.Drain.Verifying(), string(run.ID)) {
+		w.verifyAwaited = true
+		return s.awaitFooter(ctx, p, run, false)
+	}
+	passed := false
+	if w.verifyAwaited {
+		w.verifyAwaited = false
+		if passed, err = s.verifyPassed(ctx, run); err != nil {
+			return err
+		}
+	}
 	b := run.Budget
 	switch {
 	case ev.BGFooter && b.FooterWaits < MaxFooterWaits:
-		return s.awaitFooter(ctx, p, run)
-	case b.ContinueNudges < ContinueNudges:
+		return s.awaitFooter(ctx, p, run, true)
+	case b.ContinueNudges < ContinueNudges && !passed:
 		return s.nudge(ctx, p, run, prompt.NudgeContinue, func(b *model.Budget) { b.ContinueNudges++ })
 	}
 	h := handle(p.Name, run)
+	tree, err := s.stallTreeOf(ctx, p, run)
+	if err != nil {
+		return err
+	}
 	s.goCounted(ctx, log, func(ctx context.Context) {
-		commits, err := []string(nil), ErrNoScan
+		sc := scan{err: ErrNoScan}
 		if s.d.Unpushed != nil {
-			commits, err = s.d.Unpushed.Unpushed(ctx, p, run.Branch)
+			sc.commits, sc.err = s.d.Unpushed.Unpushed(ctx, p, run.Branch)
 		}
+		sc.treeErr = s.treeIntact(ctx, tree)
 		s.post(ctx, func(ctx context.Context) {
-			if err := s.afterScan(ctx, p, h, ev, commits, err); err != nil {
+			if err := s.afterScan(ctx, p, h, ev, sc); err != nil {
 				s.fail(ctx, err)
 			}
 		})
@@ -134,47 +157,21 @@ func (s *Scheduler) silentStop(ctx context.Context, p config.Project, w *watch, 
 	return nil
 }
 
-// afterScan sends NUDGE_SECURE once while commits are unpushed or unknown, else asks the owner (AW-11, AW-12, AW-49).
-func (s *Scheduler) afterScan(ctx context.Context, p config.Project, h runtime.RunHandle, ev runtime.RunEvent,
-	commits []string, scanErr error) error {
-	w := s.watched[h.RunID]
-	if w == nil || w.last.Type != runtime.RunEventIdle {
-		return nil
-	}
-	run, ok, err := s.liveRun(ctx, h.TaskID, h.RunID)
-	if err != nil || !ok || run.State == model.RunReported {
-		return err
-	}
-	unpushed := strings.Join(commits, ", ")
-	switch {
-	case scanErr != nil:
-		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: unpushed commits unknown", "err", scanErr)
-		unpushed = unpushedUnknown
-	case len(commits) == 0:
-		unpushed = unpushedNone
-	}
-	if run.Budget.SecureNudges < SecureNudges && unpushed != unpushedNone {
-		name, err := s.secureNudge(ctx, p, run)
-		if err != nil {
-			return err
-		}
-		return s.nudge(ctx, p, run, name, func(b *model.Budget) { b.SecureNudges++ })
-	}
-	cause, unsent := NoStatus, unsentIn(ev)
-	if unsent {
-		cause = MessageNotSubmitted
-	}
-	attrs, err := s.keepWorkAttrs(ctx, run.TaskID, unsent || unpushed != unpushedNone)
+// verifyPassed reports whether the newest verify note of run is a pass: the worker's Stop hook found it green, so
+// only an unpushed head is left to do (AW-56).
+func (s *Scheduler) verifyPassed(ctx context.Context, run model.Run) (bool, error) {
+	f, err := s.d.Store.RunDecisionFacts(ctx, run.ID)
 	if err != nil {
-		return err
+		return false, fmt.Errorf("sched: read the verify outcome of %s: %w", run.ID, err)
 	}
-	_, err = s.toOwnerWith(ctx, p, run, model.TaskNeedsOwner, attrs, fixedDetail(fmt.Sprintf(
-		"%s%s: %s; unpushed: %s; tail: %s", BlockedDetail, run.Worker.Agent, cause, unpushed, model.CapField(ev.LastWords))))
-	return err
+	return f.VerifyOutcome == model.VerifyOutcomePass, nil
 }
 
-// logReader reads a log tail for a nudge off the loop's goroutine; "" leaves the log out.
-type logReader func(ctx context.Context) string
+// failText is what a logReader reads: the CI log digest and the lint findings; "" leaves a part out.
+type failText struct{ Log, Lint string }
+
+// logReader reads the failed log for a nudge off the loop's goroutine.
+type logReader func(ctx context.Context) failText
 
 // nudge counts the nudge with count, records worker_nudged and sends the text in the background; a nudge that
 // cannot be delivered fails the run at once (AW-13).
@@ -185,7 +182,14 @@ func (s *Scheduler) nudge(ctx context.Context, p config.Project, run model.Run, 
 
 // nudgeWith is nudge with hint filled into the template.
 func (s *Scheduler) nudgeWith(ctx context.Context, p config.Project, run model.Run, name prompt.Name, v prompt.Vars,
-	failLog logReader, count func(*model.Budget)) error {
+	failLog logReader, count func(*model.Budget), opts ...nudgeOpt) error {
+	deferred, err := s.deferNudge(ctx, p, run, name, func(ctx context.Context) error {
+		return s.nudgeWith(ctx, p, run, name, v, failLog, count, opts...)
+	})
+	if err != nil || deferred {
+		return err
+	}
+	o := newPlan(opts)
 	v.Repo, v.Base = p.Path, p.Base
 	text, err := prompt.Render(name, v)
 	if err != nil {
@@ -203,12 +207,20 @@ func (s *Scheduler) nudgeWith(ctx context.Context, p config.Project, run model.R
 		before := cur.Budget.FixRounds
 		if count != nil {
 			count(&cur.Budget)
+		}
+		if o.effort != "" {
+			cur.Budget.Effort = o.effort
+		}
+		if count != nil || o.effort != "" {
 			if err := tx.SetRunCounts(ctx, run.ID, cur.Budget); err != nil {
 				return err
 			}
 		}
-		phase, label := nudgePhase(name, before, cur.Budget.FixRounds)
+		phase, label := nudgePhase(name, before, cur.Budget.FixRounds, cur.Budget.Effort)
 		if err := tx.BeginPhase(ctx, run.ID, phase, label); err != nil {
+			return err
+		}
+		if err := o.record(ctx, tx, p, run); err != nil {
 			return err
 		}
 		_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventWorkerNudged, Project: p.Name, TaskID: run.TaskID,
@@ -223,29 +235,25 @@ func (s *Scheduler) nudgeWith(ctx context.Context, p config.Project, run model.R
 	h := handle(p.Name, run)
 	s.goCounted(ctx, log, func(ctx context.Context) {
 		if failLog != nil {
-			if tail := failLog(ctx); tail != "" {
-				v.Log = tail
+			if tail := failLog(ctx); tail != (failText{}) {
+				v.Log, v.Lint = tail.Log, tail.Lint
 				if withLog, rerr := prompt.Render(name, v); rerr == nil {
 					text = withLog
 				}
 			}
 		}
-		err := promptSubmitted(ctx, s.d.Runtime, log, h, text)
+		err := o.send(ctx, s.d.Runtime, log, h, text)
 		s.post(ctx, func(ctx context.Context) {
-			if err != nil && ctx.Err() == nil {
-				s.nudgeFailed(ctx, p, run, err)
+			if err == nil || ctx.Err() != nil {
+				return
 			}
+			if o.goneHandover && errors.Is(err, runtime.ErrTerminalGone) && s.nudgeGone(ctx, p, run, err, text) {
+				return
+			}
+			s.nudgeFailed(ctx, p, run, err)
 		})
 	})
 	return nil
-}
-
-// nudgePhase names the token phase a nudge opens: a fix round when it counted one, else the nudge itself.
-func nudgePhase(name prompt.Name, roundsBefore, roundsAfter int) (model.Phase, string) {
-	if roundsAfter > roundsBefore {
-		return model.PhaseFix, fmt.Sprintf("fix-%d", roundsAfter)
-	}
-	return model.PhaseNudge, string(name)
 }
 
 // toOwner moves the run's task to state with detail and disarms its timers; a pause also ends the run canceled,

@@ -42,7 +42,7 @@ var (
 	// authMarkers are gh's answers to a login or token the forge refuses.
 	authMarkers = []string{"HTTP 401", "HTTP 403", "Bad credentials", "gh auth login"}
 	// headMovedMarkers are gh's answers to a merge whose --match-head-commit is no longer the head.
-	headMovedMarkers = []string{"Head branch was modified"}
+	headMovedMarkers = []string{"Head branch was modified", "xpected head sha didn't match"}
 	// mergePolicyMarkers are gh's answers to a merge the base branch's protection refuses.
 	mergePolicyMarkers = []string{"base branch policy prohibits the merge"}
 	// tokenScopeMarkers are gh's answers to a call the token's scopes do not allow; they win over the 403 of authMarkers.
@@ -123,7 +123,7 @@ func (c *Client) gh(ctx context.Context, stdin []byte, args ...string) ([]byte, 
 		return nil, forge.RedactError(fmt.Errorf("forge: %s: %w", op, err))
 	}
 	// The ExitError is not wrapped: its argv and stderr would reach callers unredacted.
-	tail := c.token.Scrub(exit.StderrTail)
+	tail := forge.BoundText(c.token.Scrub(exit.StderrTail))
 	switch {
 	case containsAny(tail, rateLimitMarkers):
 		until := c.clock.Now().Add(rateLimitWait(tail, c.clock.Now()))

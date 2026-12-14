@@ -100,6 +100,16 @@ Claude workers run in the herdr server of the user that owns it, so `fanind` mus
 a keyring login under systemd; put the GitHub token into the `EnvironmentFile` under the forge's `token_env`, and
 fanin hands it to gh as `GH_TOKEN`.
 
+### hc and herdr outside the unit
+
+Workers survive a `fanind` stop or restart only when hc and herdr run outside the unit's cgroup. Run them as their
+own user service (or a login session), never started by `fanind`'s unit: with a `KillMode` that kills the control
+group, a stop would take the workers with it. For example `systemd-run --user --unit=herdr herdr server`.
+
+Check it: `systemctl status fanind` must not list the `hc` or `herdr` server, and `systemctl --user status` shows
+them under their own unit. `fanin doctor` does the same in its `service-cgroup` row: FAIL when a server sits in
+`fanind.service`, warn when none is found.
+
 ### Stopping drains
 
 A stop of the unit drains `fanind` (see [Stopping and draining](operation.md#stopping-and-draining)). Two settings
@@ -146,6 +156,14 @@ reviewed head without conflicts gets `fanin/review` without a new run; `ci` stil
 only, so a ruleset shows as a `FAIL` row. To enforce `--allow` scopes, add `fanin/scope` as a required check too;
 fanind posts it on every PR head it gates, success for a task without a scope. A check that never reports keeps the PR blocked (Gitea projects end in
 `NOCI` after `gate.gitea.noci_after_polls` polls without a status).
+
+A Gitea project without an Actions runner can require fanin's own verify instead: after a verify tier ran on a clean
+head (the push guard runs it before each push), fanind posts one status per `verify` entry on that head once it is a
+PR head, `fanin/verify/<name>` (with `quality.mirror` the one entry is `fanin/verify/mirror`). Require them as
+`fanin/verify/*` or by name. Before every merge fanind reads the rule's required status checks and compares them with
+the head's statuses; a missing or failed one stops the merge and asks you with the missing names, and `retry gate`
+merges once they are posted. A Gitea 405 for required checks is answered the same way. fanind never force-merges and
+never edits branch protection.
 
 ## Upgrade
 

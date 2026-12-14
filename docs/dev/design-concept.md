@@ -1,0 +1,376 @@
+# Design concept
+
+Status: binding for every change to the web UI (`internal/api/web`) and to a UI mockup under `docs/dev/mockups`.
+Owner decision 2026-12-03: each UI project has one binding UX design concept; this is fanin's.
+Reference: [`design-concept/index.html`](design-concept/index.html), one self-contained page with every token, every
+shared component in all its states and three key screens, with a theme and a device toggle. Where this text and
+the page disagree, this text wins and the page is wrong.
+
+This concept consolidates what exists; it does not redesign. It was written from the UI rendered at 390, 820 and
+1440 px in light and dark (fixture daemon, every view), from `style.css`, `live.css` and `verify.css`, and from the
+documents below. Those stay valid for what they specify (data, routes, behaviour of one view); for look, wording
+and interaction rules this concept is the first source and they are secondary.
+
+| Secondary source | Holds |
+|---|---|
+| [spec/ui.md](spec/ui.md), [spec/web-splash.md](spec/web-splash.md), [spec/agent-ui.md](spec/agent-ui.md) | views, routes, data, per-view behaviour, tests |
+| [scenarios/UI.md](scenarios/UI.md) | acceptance scenarios (UI-*, UI-R*) |
+| [mockups/](mockups/) (v3, pipeline, queue, verify, splash) | approved designs of single views |
+| [reviews/ui-review-2026-11-28.md](reviews/ui-review-2026-11-28.md) | the review the current UI grew from, with owner decisions |
+| [adr/0009](adr/0009-web-ui-without-a-build-step-es-modules.md), [adr/0008](adr/0008-web-ui-exposure-and-authentication.md) | no build step, ES modules; exposure and sign-in |
+| [spec/tui.md](spec/tui.md) | the terminal client: its own colours and layout; it shares section 7 (words) with this concept |
+
+Sections: [1 Principles](#1-principles) · [2 Layout](#2-layout-grid-and-breakpoints) · [3 Tokens](#3-tokens) ·
+[4 Components](#4-components-and-patterns) · [5 Interaction](#5-interaction) · [6 Accessibility](#6-accessibility) ·
+[7 Copy and tone](#7-copy-and-tone) · [8 Checklist](#8-checking-a-ui-change) · [9 Decisions](#9-decisions-in-this-concept) ·
+[10 Follow-up items](#10-follow-up-items)
+
+## Who it is for
+
+One person, the owner, who supervises workers across several projects. Three jobs, in this order:
+
+1. See what needs me and settle it in seconds, mostly on a phone.
+2. See what is moving, what is stuck, why, and what it holds up.
+3. Trust the numbers (stats, hosts, verify) enough to change how the system is run.
+
+## 1. Principles
+
+| # | Principle | Do | Don't |
+|---|---|---|---|
+| P1 | **What needs the owner comes first.** | Put the owner counter in the header and the first tab; open the phone on Now with Needs you on top. | Show an owner item as one row among equals, or only inside a project. |
+| P2 | **The daemon decides, the page draws.** | Take stage, attention, reason and counts from the API and print them. | Derive a state, a stage or a "stuck" rule in the browser, or reword an API reason. |
+| P3 | **A state is a word and a colour; a colour has one meaning.** | Amber + "asks you"; red + "failed"; the same token for the same state in every view. | Signal by colour alone, or reuse amber for something that does not wait for the owner. |
+| P4 | **Nothing moves unless the owner moved it.** | Keep focus, scroll, drafts and folds across a live update; lay an overlay over the page. | Reflow the graph for a drawer, shift a row when a number changes, steal focus on a refresh. |
+| P5 | **Lists show, details act, and every action answers.** | One button per row that navigates; the action in the Now box; a result line after each command. | A Go or Lift in a list row; a second primary button; a press with no visible effect. |
+| P6 | **An unreadable answer is an error, never an empty view.** | Say what failed, keep the last data marked stale, offer Retry. | Draw "none" for a failed read, or keep actions armed on stale data. |
+
+## 2. Layout grid and breakpoints
+
+Three layouts, switched by width alone. The constants are `PHONE_MAX_W` (1099) and `SPLIT_MIN_W` (700).
+
+| Layout | Width | Navigation | Start view | Detail |
+|---|---|---|---|---|
+| Phone | up to 699 px (works from 320) | tab bar at the bottom, "⋯" menu in the header | Now | task page, sheets |
+| Tablet | 700 to 1099 px | tab bar | Now at 360 px, task page beside it | right column, sheets |
+| Desktop | from 1100 px | links in the header | Pipeline | drawer at the right (360 px; 400 px from 1200) |
+
+- **Only these breakpoints.** 700 and 1100 for width, 480 for height (a short screen gets a 44 px header and tab bar).
+  A view that must adapt in between uses fluid grids (`auto-fit`, `minmax`), not a breakpoint of its own.
+- **Base unit 4 px.** Every gap, padding and size is a step of the space scale (section 3).
+- **Page.** Header (sticky, top), notice line, `main`, tab bar (fixed, phone and tablet). `main` has a 16 px gutter plus
+  the safe-area insets and one of four content widths: reading 56 rem (task, decisions, hosts, verify), review
+  45 rem, form 40 rem, data 80 rem (stats); the pipeline alone uses the full width.
+- **Grids.** Card grids are `repeat(auto-fit, minmax(…, 1fr))` with a 12 px gap; lists are one column with an 8 px gap;
+  label and value pairs are `auto minmax(0, 1fr)`. Every flex or grid child that holds text can shrink (`min-width: 0`).
+- **The page never scrolls sideways.** Only the pipeline canvas, a wide table and a terminal scroll inside their own box.
+- **The pipeline is never zoomed.** It keeps its column widths, turns empty columns into stubs and scrolls sideways
+  under a lane head that stays at the left edge.
+
+## 3. Tokens
+
+A rule names a token, never a literal colour, size, radius, shadow or layer. Tokens live in `style.css` in one
+`:root` block per kind; a view's stylesheet adds none of its own. Light is the base; the dark set stands twice
+(`prefers-color-scheme: dark` unless `data-theme="light"`, and `data-theme="dark"`) and both copies change together.
+
+### Colour
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `--bg` | `#fafafa` | `#14161a` | page; the text colour on a filled accent or state ground |
+| `--card` | `#fff` | `#1d2026` | cards, rows, nodes, the tab bar |
+| `--overlay` | `#fff` | `#272c35` | drawer, sheet, dialog, menu |
+| `--fg` | `#1a1a1a` | `#e8e8e8` | text |
+| `--muted` | `#666` | `#9aa0a6` | secondary text (at least 4.5:1 on every surface) |
+| `--line` | `#d8d8d8` | `#333842` | separators and the outline of cards (decoration) |
+| `--line-strong` | `#868b94` | `#7a8294` | the outline of a control: buttons, fields, options (3:1) |
+| `--accent` | `#2557d6` | `#7aa2ff` | links, focus ring, primary button, the current place, selection |
+| `--ok` `--warn` `--bad` | `#15803d` `#b45309` `#b91c1c` | `#6fcf97` `#f0a04b` `#f08080` | status of a number or a connection, as text or a dot |
+| `--scrim` | `rgba(10, 12, 16, .4)` | same | behind a modal sheet or dialog |
+| `--term-bg` `--term-fg` | `#111318` `#e3e6eb` | same | terminal output, dark in both themes |
+| `--mark` `--brand-amber` | `#12141a` `#e8930c` | `#eceef2` `#ffb020` | the splash and the logo only |
+
+**Task state.** Each state has a text colour `--s-<state>` and a tinted ground `--s-<state>-bg`; a pill uses both, a
+state word on a card uses the text colour. All pairs reach 4.5:1.
+
+| State token | Light text / ground | Dark text / ground | Words it carries |
+|---|---|---|---|
+| `queued` | `#5b6472` / `#eceef2` | `#aab2c0` / `#252a33` | queued; neutral notices; "never verified" |
+| `blocked` | `#6b5b45` / `#f1ece4` | `#d2b994` / `#2e2820` | blocked |
+| `running` | `#1d5fd1` / `#e3ecfd` | `#8db4ff` / `#1a2a4a` | running; the current stage |
+| `gating` | `#6d3fd6` / `#efe8fd` | `#c2a6ff` / `#2a2045` | gating, review open; a broken verify skill |
+| `ready` | `#12733f` / `#def5e6` | `#6fdc9b` / `#143222` | ready for go; verify passed; success notice |
+| `owner` | `#9a5a00` / `#fff1d6` | `#ffc565` / `#3a2a0c` | asks you, needs you; the owner counter; warning notice |
+| `paused` | `#a8460c` / `#fde8dc` | `#ffab78` / `#3b2213` | paused, conflict |
+| `failed` | `#b4232a` / `#fde3e3` | `#ff8a8f` / `#3d1a1d` | failed, CI red, gate red; holds; error notice; verify failed |
+| `merging` | `#0b7285` / `#dcf3f6` | `#6fd6e6` / `#123238` | merging; the merge lock |
+| `done` | `#4f6b5a` / `#e8efe9` | `#9fc0aa` / `#1d2a22` | done, canceled, backlog; passed stages |
+
+Amber (`owner`) means "waits for you" and nothing else. A task that is stuck while a worker or the daemon handles it
+("being fixed") uses `--warn` as a border or text, never the owner ground.
+
+**Project palette.** `--pal-blue, -amber, -violet, -teal, -rose, -green, -orange, -cyan`, derived by hash with an
+optional `color` override (owner decision 2026-11-28). It marks a project as a 4 px rule, a dot or a bar, always
+beside the name, and is never a text colour or a state.
+
+### Type
+
+- **Family.** `system-ui, sans-serif` (`--font`); `ui-monospace, SFMono-Regular, Menlo, Consolas, monospace` (`--mono`)
+  for task ids, SHAs, branches and logs only. No web font: the UI is embedded in the binary and needs no network.
+- **Scale.** Desktop in px; at 1099 px and below in rem, so the system font size applies.
+
+| Token | Desktop | Phone and tablet | Use |
+|---|---|---|---|
+| `--fs-meta` | 12 px | 0.8125 rem (13) | pills, chips, node text, captions, eyebrows |
+| `--fs-sec` | 13 px | 0.875 rem (14) | secondary lines, table cells, button labels |
+| `--fs-body` | 15 px | 1 rem (16) | body, section headings (700) |
+| `--fs-title` | 18 px | 1.25 rem (20) | view and card titles |
+| `--fs-display` | 26 px | 1.3125 rem (21) | the value of a KPI, nothing else |
+
+- **Weights** 400, 600 and 700. **Line height** 1.45; titles 1.3; display 1.15.
+- **Eyebrow** (column heads, box labels such as "Now"): meta size, 700, upper case, 0.07 em tracking, muted.
+- A form field is `max(16px, 1rem)` so iOS does not zoom. Numbers that change in place use `tabular-nums`.
+
+### Space, radius, elevation, layers, motion, targets
+
+| Kind | Tokens |
+|---|---|
+| Space | `--sp-1` 4, `--sp-2` 8, `--sp-3` 12, `--sp-4` 16, `--sp-5` 24, `--sp-6` 32 px |
+| Radius | `--r-1` 6 px (controls, chips), `--r-2` 10 px (cards, rows, nodes, tiles), `--r-3` 12 px (overlays, the pipeline frame), `--r-pill` (pills, badges, meters) |
+| Elevation | 0: border only (page, cards). 1: `--shadow-1` (a side panel that pushes content, the live view). 2: `--shadow-2` on `--overlay` (drawer, sheet, dialog, menu). A card never has a shadow. |
+| Layers | `--z-sticky` 10, `--z-header` 30, `--z-tabbar` 35, `--z-overlay` 40, `--z-menu` 45, `--z-sheet` 50, `--z-skip` 60, `--z-splash` 70 |
+| Motion | `--dur-1` 120 ms (colour, border), `--dur-2` 200 ms (position, chevron), `--ease`; nothing loops except a loading skeleton |
+| Targets | `--target` 44 px, `--target-main` 52 px, `--target-gap` 8 px, `--target-fine` 32 px (mouse) |
+
+### Platform variables
+
+fanin lives in no host UI; it is its own page and an installable web app. What it takes from the platform:
+
+- `prefers-color-scheme` (theme "system"), `prefers-reduced-motion`, `(pointer: coarse)` and `(hover: none)`;
+- `env(safe-area-inset-*)` on the header, `main`, the tab bar and every sheet; `100dvh` for full-height areas;
+- `<meta name="theme-color">` per scheme, equal to `--bg`;
+- `color-scheme` on the root, so native controls and scrollbars follow the theme.
+
+## 4. Components and patterns
+
+A view is built from these. A new component needs a reason the existing ones cannot serve, and it is added here and
+to the reference page in the same PR. Every interactive component has the states default, hover, focus-visible,
+active and disabled; the table names what is specific.
+
+| Component | What it is | States and rules |
+|---|---|---|
+| **Button** | default, `primary` (filled accent), `danger` (bad text), `quiet` (link-like), `icon` (44 px, with `aria-label`); `main` is the 52 px size | Hover: accent border. Active: page ground. Disabled: 50 %, with the reason in text beside it. Busy: `aria-busy`, label "Sending…", same width. One primary per surface. Labels are centred. |
+| **Confirm button** | a button that sends on the second press | Armed: filled, "Confirm go · 3 s", counts down 4 s, then disarms. One armed at a time; a refresh never sends. |
+| **Answer options** | the answers to a question | Default, recommended (accent border and the word), picked (2 px ring), sending (all disabled), refused (message in place). Mouse: a click sends. Keyboard: digit picks, Enter sends. Touch: radios, the recommended one preselected, one "Send: <choice>" button. |
+| **Pill** | a task state | Lower-case word on its tinted ground. Only for a state of the daemon's state table; never a button. |
+| **Chip** | a neutral fact (host, kind, PR, slots) | Outlined. `warn`: a limit is reached. `bad`: hold, stale. `lock`: merge lock. A PR chip is a link and stays out of the row's click. |
+| **Badge** | a count | Accent; `owner` for the Needs you counter. Absent at zero. Its text is in the accessible name of its link. |
+| **Card** | one thing with a border | Default, `warn`, `bad`, `sel`. No nested cards: a box inside a card is a Now box or a table. |
+| **Row** | one item of a list | Project marker and title, then the state as a coloured word and the reason. At most one button, at the right, that navigates and says where (Answer, Review, Open). Hover (if it is a link), `sel`. |
+| **Pipeline node** | a task in the graph | Default, hover, focus, `sel` (accent outline), `owner` (amber ring), `failed` (red ring), `watch` (warn border), `done` (muted title), fold ("3 done · show"). A count badge says how many tasks it blocks. |
+| **Header nav, tab bar, back link** | where am I, where can I go | Current: `aria-current="page"` plus underline (nav) or accent and bar (tab). A tab is an icon (inline SVG) and a one-line label. A back link names its target ("← Now"). |
+| **Live indicator** | the state of the event stream | Dot and words: "live · updated 4 s ago", "reconnecting…", "offline · last data 10:42". |
+| **Notice** | one line under the header | Tones info, ok, warn, bad on the tinted state grounds. Starts with a word (Loading, Sent, Stale, Not sent), then cause and next step, then at most one button. Success leaves after 4 s; warn and bad stay. |
+| **Drawer** | detail beside the graph (desktop) | Non-modal `<dialog>`; never moves or rescales what is under it. Head: id, close, title, chips. |
+| **Sheet** | detail or confirmation on phone and tablet | Modal over `--scrim`, from the bottom, safe-area padding, actions in a row of 52 px buttons. |
+| **Dialog** | a bulk confirmation on the desktop | Modal `<dialog>`, at most 28 rem wide, the safe choice first, the acting button last and primary. |
+| **Menu** | "More actions", the project "⋯", the header "⋯" | One pattern: a button with `aria-expanded`, a list on `--overlay` with `--shadow-2`, 44 px items, the dangerous one last after a rule. |
+| **Form field** | label above, control, hint below | Default, hover, focus, filled, disabled, invalid (`aria-invalid`, the message replaces the hint and is tied by `aria-describedby`). A refusal keeps every input. |
+| **Segmented control** | a small set of exclusive filters | `aria-pressed`; the pressed one changes border and colour, not weight. Scrolls sideways instead of wrapping. |
+| **Meter, slots, progress** | a share of a whole | Always with its number or words beside it. Empty, partial, full, over (warn plus the word). |
+| **Stage bar** | where a task is in its life | Past (ticked), current, current waiting for you, failed, skipped, ahead. Six in a row; three per row where it is narrow. |
+| **Now box** | what the task's state means and what to do | Eyebrow "Now", the daemon's reason as a sentence, facts, then the actions. The one place for owner actions on a task. |
+| **Disclosure** | a fold | Marker, label and count ("Reviewed (14)"). Its open state survives a live update. |
+| **KPI card, stat line** | a number with its target | Value, target, status as a dot and a word (on target, target missed, worse than before, too little data); loading skeleton; read error with Retry. |
+| **Table** | rows of numbers | Header in meta size, numbers right-aligned and tabular, scrolls inside its own box. |
+| **Empty state** | nothing to show | One muted line in a section; a dashed box for a whole view. Cause and next step (section 7). |
+| **Skeleton** | a first read is running | In the shape of what comes; `aria-busy`; no shimmer under reduced motion. Never used for a refresh: old data stays. |
+| **Terminal** | captured output | `--term-bg` and `--term-fg` in both themes, mono, wraps by default. |
+| **Time** | a moment or a span | `<time>` with relative text and the absolute time as title, and visible where it matters (section 7). |
+| **Project marker** | which project | 4 px rule in the project colour, then the name in 700. |
+| **Drag grip** | the handle that moves a row of an ordered list (the Queue view) | `⠿` in muted text, `cursor: grab`, `touch-action: none`, 44 px on a coarse pointer, `aria-hidden` (the keys and the row's action bar are the accessible way to move). Touch drags only from the grip, so the rest of the row scrolls; a mouse also from the row's plain parts. Rows that cannot move have none. |
+| **Drag ghost and effect pill** | the dragged row under the pointer | A copy of the row on `--overlay` with `--shadow-2`, `pointer-events: none`, `aria-hidden`; the row's own place is left empty and the other rows slide apart to open a gap where it would land, their numbers updating live. A pill above the ghost (below it near the screen top) states the effect in words: "#6 → #2 · normal → high · passes 4". Refused: red border and pill with the reason ("✕ running and gated tasks stay on top"); the drop slides the ghost back and the row shows the reason as a result line. |
+| **Lane bands** | the lanes of an ordered list while dragging | Each row of a lane gets a 3 px inner left edge in the lane colour (fix lane `--bad`, high `--warn`, normal `--line`); the first row of a lane carries the lane name as a small outlined label on its top border; the lane the drop would join is tinted. Shown only while a drag is live, only in the dragged list. |
+| **Inline confirm bar** | a confirmation that belongs to one row | Directly under the row, dashed top rule: one sentence that names count, scope and effect ("Move c1 and the 5 tasks chained to it (6 in all) to pick #4?"), the acting button that repeats the count ("Move 6 tasks"), then Cancel. Never a dialog over the list; Cancel returns focus to the row's Actions button. Used for a queue move of 6 or more tasks and for expedite (with its required reason). |
+
+## 5. Interaction
+
+- **Targets.** 44 px on a coarse pointer and at 1099 px and below; 52 px for the main action; 8 px between two
+  targets. With a mouse a control is at least 32 px high and never under 24 px.
+- **Keyboard.** Everything works without a mouse. Tab order is reading order (header, notice, content by lane and
+  column, tab bar). "Skip to content" is the first stop. Single-key shortcuts exist only in the review pass (`j` `k`
+  `1`-`9` `g` `l` `o` `Esc`) and are shown as `kbd` hints, hidden on touch. Escape closes the top overlay.
+- **Focus.** One ring for everything: `2px solid var(--accent)`, offset 2 px, on `:focus-visible` only. Opening an
+  overlay or a routed page moves focus to its title; closing returns it to the control that opened it, or to `main`
+  when that is gone. Focus never lands on something hidden.
+- **No hover-only action or information.** Hover may add emphasis. Whatever a `title` says is also reachable by touch
+  and keyboard: visible text, or the detail one tap away. A `title` holds only the longer form of what is visible
+  (the absolute time of "3 h", a full id).
+- **No layout shift.** A live update changes text and numbers in place. Reserve the space of what may appear (a
+  badge, a countdown label, a busy label); selection changes colour, not weight or size; an overlay lies over the
+  page. The one render shell keeps focus, caret, scroll and drafts.
+- **Confirm and undo.**
+
+| Kind of action | Rule | Examples |
+|---|---|---|
+| Navigates or shows | no confirmation | Open, Review, Live, a filter |
+| Reversible by one more press | no confirmation, a result line | Later, a fold, the theme |
+| One item, cannot be taken back | Confirm button (armed for 4 s) with the effect in its label | Go, Cancel task, Lift hold, Resume project |
+| Many items at once | Dialog (desktop) or sheet (phone) that names count and scope | Accept all decisions |
+| Could be undone by the API | prefer Undo in the result line over a confirmation | moving a task in the queue |
+| Many items of one row, undoable | inline confirm bar on that row, then Undo | a queue move that takes a chain of 6 or more tasks along |
+
+  A dangerous action is never the primary button, sits last or in its own block under a rule, and never in a list row.
+- **Feedback for an action that takes time.** On press the button turns busy at once and its siblings are disabled.
+  On success a notice says what was done, in the past tense, with the object ("Sent: answer 2 for quill-cdn-1").
+  On refusal the API's message appears where the owner acted (at the field, in the Now box) or in the notice, the
+  input is kept, and nothing is retried silently. A read that takes longer than a moment shows a skeleton (first
+  read) or keeps the old data (refresh). A dropped connection shows the stale notice and turns the actions off, with
+  the reason.
+- **Drag.** Pointer events, one path for mouse, touch and pen. A drag starts after 4 px, so a press stays a click.
+  While it lasts, repaints wait and the page scrolls near the top and bottom edge; Escape cancels. A target that is not
+  allowed is shown before the drop (red ghost and reason), never discovered after it. Under reduced motion the rows
+  jump and the ghost does not slide back. Every drag has a button or key equivalent.
+- **Drafts survive.** Typed text is never lost to a live update, a dropped connection or a sign-in round trip.
+
+## 6. Accessibility
+
+- **Contrast.** Text 4.5:1 on its surface in both themes, large text (title, display) 3:1; the outline of a control
+  and the focus ring 3:1; state is never colour alone. Text on a filled accent or state ground is `--bg`. The
+  project palette is never text. Opacity is not used to mute text; `--muted` is.
+- **Reduced motion.** With `prefers-reduced-motion: reduce` there is no transition, no shimmer and no splash animation;
+  every state is reachable without motion.
+- **Screen readers.** Landmarks `header`, `nav` (labelled), `main`, and a heading per view and per card.
+  `aria-current="page"` on the current nav item. A node's name is its title, then state and id. Counts are in the
+  name of their link ("Decisions, 2 open"). The error notice is `role="alert"`, the others `role="status"`. A busy
+  region has `aria-busy`. Icons and decorative marks are `aria-hidden`; an icon-only button has an `aria-label`
+  that says what it does. `document.title` is `(n) <View> · fanin`.
+- **Text.** Page text is set as text, never as HTML. The page works at 200 % zoom and at 320 px without sideways scroll.
+- **Gate.** axe-core runs on every fixture view at desktop and phone width with zero violations (`a11y.test.js`); a new
+  view joins the fixture and that test.
+
+## 7. Copy and tone
+
+Plain, short, specific; written from the owner's side. The same rules hold for the CLI and the TUI words.
+
+- **Language.** English. Sentence case everywhere: headings, buttons, labels ("Needs you", "Queue task"). State words
+  in pills are lower case. No exclamation marks, no "please", no "successfully", no daemon jargon (`needs_owner`,
+  `post_merge`, event type names).
+- **Buttons** are a verb and its object, and say the effect when it matters: "Go · merge #112", "Lift hold · 18 tasks
+  start". The result line repeats the verb in the past tense.
+- **Errors** say what happened and what to do next, and name the thing: "The daemon refused the go: the gate verdict is
+  older than the head. Open the task and check the gate." An API message is shown as it is.
+- **Empty states** give the cause and the next step in one or two sentences ending with a full stop: "No open
+  decisions. A worker records one here when it decides a question itself."
+- **Numbers and times.** Relative: `just now`, `5 min`, `3 h`, `2 d`, with "ago" for a moment and without for a span;
+  two units at most (`1 h 30 min`), days from 48 h. Absolute: `28 Nov 10:58`, 24-hour clock, the same in every view,
+  never the browser's locale format. A missing time shows nothing, never an age. A space between number and unit
+  and between thousands (`820 000 tokens`), `%` without a space in data (`61%`).
+- **Glossary.** One word per thing, in every view, the CLI and the docs.
+
+| Term | Means | Not |
+|---|---|---|
+| **owner** / **you** | the person the UI is for; the UI says "you" | user, admin |
+| **Needs you** | everything that waits for the owner: questions, PRs ready for go, failed runs, dead waits, holds, paused projects | inbox, waiting on you, needs owner |
+| **asks you** (pill), **Question** (item) | a worker asked the owner a question | needs owner |
+| **ready for go** (pill), **go** | a green PR that merges when the owner says so; the owner's release | approve, your go as a state |
+| **being fixed** | stuck, and a worker or the daemon is on it; nothing for the owner to do | stuck, watch |
+| **decision** | a choice a worker made itself and recorded for review; Confirm or Overturn | question |
+| **task**, **run** | a unit of work; one attempt of a worker on it | job, story |
+| **project**, **host**, **worker**, **slot** | a repository fanin works on; a machine; an agent session; one parallel place for a worker | lane (as a noun for capacity), agent (in the UI) |
+| **queued**, **blocked**, **running**, **verify**, **gating**, **merging**, **done** | the stages, in this order and with these words | in review, post-merge |
+| **hold**, **paused**, **lock** | merges of a project are stopped; a project starts nothing; one PR holds the merge turn | freeze, suspended |
+| **gate**, **review open**, **CI red**, **gate red**, **conflict** | the checks before a merge and the four ways it is not green | failing, broken |
+| **Pipeline**, **Now**, **Projects**, **Decisions**, **Stats**, **Hosts** | the views | board, dashboard, inbox |
+
+## 8. Checking a UI change
+
+For a reviewer, in minutes. Open the render shots of the PR (or the page at 390 and 1280 px, light and dark) and the diff.
+
+1. **Tokens.** No literal colour, font size, radius, shadow or z-index in the diff; spacing is a step of the scale; a new
+   token is in section 3 and in both dark blocks.
+2. **Reuse.** Every element is a component of section 4. A new one is justified, listed there and drawn on the reference page.
+3. **States.** Each touched view has its loading, empty and error state, and each new control its hover, focus,
+   disabled and busy state; an error is never drawn as empty.
+4. **Layout.** Phone (390, also 320), tablet (820) and desktop (1280): no sideways scroll, nothing clipped, no breakpoint
+   other than 700 and 1100.
+5. **No shift.** A live update, a selection or a busy button moves nothing; an overlay lies over the page.
+6. **Interaction.** Targets 44 px on touch, 8 px apart; everything reachable by keyboard in reading order; one focus ring;
+   focus goes into an overlay and back; nothing only on hover.
+7. **Actions.** One primary button; an action that cannot be taken back is confirmed by the rule of section 5; lists hold
+   no command; each command has a result line and a visible refusal.
+8. **Words.** Sentence case, glossary terms, verb-first buttons, cause and next step in errors and empty states, times
+   in the one format.
+9. **Accessibility.** Contrast holds in light and dark; state is word plus colour; names, roles and `aria-current` are set;
+   reduced motion is respected; `a11y.test.js` covers the view.
+10. **Principles.** The owner's item is first (P1), the browser adds no state rule (P2), amber still means only "waits for
+    you" (P3).
+
+## 9. Decisions in this concept
+
+Today's UI answers these in more than one way; from here on there is one answer.
+
+| # | Question | Decision | Why |
+|---|---|---|---|
+| D1 | Which breakpoints? Today 600, 700, 1099, 1100 px. | 700 and 1100 only (plus 480 px height). | Three layouts are specified; two extra cut-offs create states nobody designed or tests. |
+| D2 | Font sizes outside the four steps (KPI 1.6 rem, literals 12 to 18 px). | A fifth step `--fs-display` for KPI values; everything else maps to a step. | The KPI value is a real role; the literals are drift. |
+| D3 | Radius: 3, 4, 6, 9, 10, 12, 14, 16 px in use. | Three steps by role: 6 control, 10 container, 12 overlay; plus pill. | Radius should tell the kind of object, not the author. |
+| D4 | Spacing in rem, px literals and tokens side by side. | The 4 px scale, extended by 32. | One rhythm; rem paddings drift with the phone type scale. |
+| D5 | Shadows, scrims and z-indexes as literals. | Tokens with three elevation levels and eight named layers. | Overlays must stack predictably (drawer, menu, sheet, live view). |
+| D6 | Two semantic colour sets (`--ok-bg` … in `verify.css`, `--s-*` in `style.css`) with equal values. | The state tokens are the one set; verdicts map to `ready`, `failed`, `gating`, `queued`. | Same meaning, same token (P3). |
+| D7 | Control outlines at 1.4:1 (`--line`). | `--line-strong` (3:1) for controls; `--line` stays for separators and cards. | WCAG 1.4.11; a field must be findable. |
+| D8 | Five pill-like components (`.pill`, `.vf-pill`, `.live-pill`, `.stats-pill`, `.ev-badge`). | Pill (state), chip (fact), badge (count). | Three roles exist; five looks do not help. |
+| D9 | What marks a node that waits for the owner? Today a red ring like a failed one. | Amber ring; red only for failed. The blocks-count badge follows the ring. | A question is not a failure; red loses meaning when it also means "waits". |
+| D10 | Colour of the Needs you counter: accent blue in nav and tab, amber in strip and tiles. | Amber (`badge.owner`) everywhere; other counts stay accent. | Amber is "waits for you" (P3). |
+| D11 | Notice bars: filled warn or ok colour with page-colour text. | Tinted state ground, text in `--fg`, a leading word in the state colour. | Calmer, readable, and the lead word carries the kind without colour. |
+| D12 | Primary action expressed four ways (`.send`, `.tp-live`, `.go` border, `.recommended` border). | One `primary` variant; "recommended" is an option state, not a button variant. | One primary per surface needs one look. |
+| D13 | The base `button` is left-aligned and re-centred in a dozen places. | Buttons are centred; the answer option is its own left-aligned component. | Removes the overrides and the odd one that was missed. |
+| D14 | Three menus and two drawers built differently. | One menu pattern, and `<dialog>` for every drawer, sheet and dialog. | Same keyboard and focus behaviour for free. |
+| D15 | Tab icons as Unicode glyphs. | Inline SVG, 22 px, `currentColor`. | Glyphs differ per platform font and cannot be aligned with the badge. |
+| D16 | Time formats ("14 d ago", "3h", "357 h 28 min", US locale strings). | The one format of section 7. | A time is read at a glance only when it always looks the same. |
+| D17 | Words for the owner's queue ("Needs you", "waiting on you", "needs owner", "your go"). | The glossary of section 7. | One thing, one word. |
+| D18 | Done nodes dimmed by opacity. | Muted title, full opacity. | Opacity lowers contrast below 4.5:1 and dims the pill too. |
+| D19 | Terminal colours: three sets. | `--term-bg`, `--term-fg`. | One terminal look. |
+| D20 | A web font or icon library? | No: system fonts, inline SVG. | No build step, no network, embedded in the binary (ADR 0009). |
+
+Kept as it is, on purpose: the system font stack, the colour values of every existing token, the four-step type
+scale and its rem switch, the 44/52 px targets, the two-press confirmation, the Now box, the tab bar, the drawer
+that never reflows the graph, theme by `data-theme`, and no service worker.
+
+## 10. Follow-up items
+
+Found in today's UI while writing this concept; not fixed in the PR that adds it. One line each, by file or screen.
+
+- Task page: the stage bar renders as a plain list (`.stages` is styled only under `.drawer`, `style.css:214`).
+- Task page, review pass, nodes: a missing state time shows as an age ("In this state since 739962d", `times.js` `stateAge`).
+- Task page: the line "⚠ needs owner: …" repeats the Now sentence and uses the state id (`pipeline-drawer.js:218`).
+- `style.css:338`, `style.css:673`: `var(--text)` is not defined (chain fold, New task fields); use `--fg`.
+- `style.css`: literal font sizes (`.ins`, `.idle-projects`, `.idle-line`, `.qhead`, `.qrow`, `.fold-why`, `.drawer .dh`, `.now-more`), `live.css` (`.live-btn`, `.live-term`), `verify.css` (`.mono`, `.vf-detail`, `.vf-table`, `.vf-cell b`); KPI values in rem without a token (D2).
+- `style.css`: weights 560, 650 and 800 (`.node .ti`, `.mrow .mt`, `.chain-h`, `.node .ring`); use 600 or 700.
+- All three stylesheets: radius literals 3, 4, 9, 12, 14, 16 px; map to `--r-1..3` (D3).
+- `style.css`: paddings and gaps in rem and off-scale px (`.card`, `button`, `.now`, `.dz`, `.tp-*`); `live.css:8` falls back to 14 px for `--sp-4` (D4).
+- `style.css:199`, `:516`, `:630`, `live.css`: shadow, scrim and z-index literals; only `--z-splash` and `--z-live` are tokens (D5).
+- `verify.css`: `--ok-bg`, `--bad-bg`, `--warn-bg`, `--skill`, `--never` duplicate state tokens; `style.css:217` reads `--warn-bg` from the other file (D6).
+- `verify.css`: `--never` on `--never-bg` is 2.8:1 in light.
+- Fields, buttons, options: outline in `--line` (1.4:1 light, 1.5:1 dark) (D7).
+- `.vf-pill`, `.live-pill`, `.stats-pill`, `.ev-badge`: fold into pill, chip, badge (D8).
+- Pipeline: a node that asks the owner has the red ring of a failed one (`.node.stuck`); dark theme: white count on `--s-failed` is 2.3:1 (`.node .ring`) (D9).
+- Header nav, tab bar: the Needs you badge is accent blue; insight strip and tiles are amber (D10).
+- Decisions view: the heading shows a filled "0" badge at zero.
+- `index.html`, `style.css`: four filled notice bars with page-colour text (D11).
+- `button.send`, `.tp-live`, `.live-jump`, `.now button.go`, `button.recommended`: four looks of a primary action (D12).
+- `style.css:59`: base `button` is left-aligned; about a dozen rules re-centre it (D13).
+- Header "⋯" (`.more-menu`), "More actions" and project "⋯" (`details.more`, on `--bg`, no shadow): three menus (D14).
+- Stats drill-down: an `aside role="dialog"` with its own scrim instead of `<dialog>` (`stats.js:543`) (D14).
+- Tab bar: Unicode glyph icons, the badge covers the Now icon (`index.html`, `.tab-icon`) (D15).
+- Stats head and compare markers: `toLocaleString()` without a locale (`stats.js:427`, `:444`, `times.js:10`); Now box: "Running for 357 h 28 min"; lane head: "paused 739962 d 8 h" (D16).
+- Hosts: "waiting on you"; Now tile "Needs you" against strip "need you"; node sub line "your go" (D17).
+- Review pass: the item kind ("Question") is drawn as a state pill (`pipeline-review.js:215`); Now draws it as a coloured word.
+- Review pass: the `kbd` hint of an option sits on its own line under the description.
+- Pipeline: `.node.done` is dimmed by opacity .78 (D18).
+- `live.css`, `verify.css` (`.vf-term`, `.tp-verify .ev-term`), `.ev-term`: three terminal colour sets (D19).
+- Pipeline lane head at 1440 px: "0 of 1 slots" wraps to three lines beside the chips (Stella lane of the fixture).
+- Hosts on a phone: the task link sits right of the status in one row and under the name in the others (`.host-worker`).
+- Stats: the pressed range and project buttons turn 600 and shift their neighbours (`style.css:539`).
+- Breakpoints: `max-width: 600px` (header wrap, `.dreview`, splash label), `verify.css` `max-width: 700px` overlapping the split at 700, targets at `max-width: 1100px` against layouts at 1099 (D1).
+- Hover-only information: the over-capacity note of the slots, "N more wait at the gate or project level", the merged-today titles, "PR limit reached…", the stub column's "<name>: empty".
+- `.now-more:focus-visible` and the touch radio set their own focus outline without the 2 px offset.

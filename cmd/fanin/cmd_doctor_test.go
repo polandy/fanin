@@ -28,6 +28,8 @@ func (f doctorFake) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, err
 		return runtime.Result{}, err
 	}
 	switch cmd.Argv[0] {
+	case "pgrep":
+		return runtime.Result{}, errors.New("no process found")
 	case "systemctl":
 		return runtime.Result{Stdout: []byte("active\n")}, nil
 	case gitProgram:

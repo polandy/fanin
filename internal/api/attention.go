@@ -107,6 +107,18 @@ func attentionOf(t wire.Task, snap *wire.Snapshot, byID map[string]wire.Task) *w
 
 // gateRedKind is the attention kind and reason of a red verdict: a conflict, an open review, failed checks, else a plain red gate.
 func gateRedKind(g *wire.GateVerdict) (kind, reason string) {
+	if g.Reason != "" {
+		switch model.GateReason(g.Reason) {
+		case model.ReasonConflict:
+			return wire.AttentionConflict, reasonConflict
+		case model.ReasonReviewNotReady:
+			return wire.AttentionReviewOpen, reasonReviewOpen
+		case model.ReasonCIRed:
+			return wire.AttentionCIRed, reasonCIRed
+		}
+		return wire.AttentionGateRed, reasonGateRed
+	}
+	// A verdict recorded before it carried a reason is read by its summary.
 	switch {
 	case strings.Contains(g.Summary, summaryConflicting):
 		return wire.AttentionConflict, reasonConflict
@@ -214,6 +226,9 @@ func slotsNote(info wire.ProjectInfo, tasks []wire.Task) string {
 		if t.Project == info.Name && t.FixLane && t.State == string(model.TaskRunning) {
 			return head + "a fix-lane task passes max_parallel"
 		}
+	}
+	if info.ReturnSlots > 0 && info.SlotsUsed <= info.MaxParallel+info.ReturnSlots {
+		return head + fmt.Sprintf("a gate return uses one of the %d return_slots past max_parallel", info.ReturnSlots)
 	}
 	return head + "max_parallel was lowered below the runs in flight; no new task starts until they end"
 }

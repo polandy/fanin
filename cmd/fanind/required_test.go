@@ -11,6 +11,8 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
@@ -141,4 +143,86 @@ func TestForgesVerifyRequired(t *testing.T) {
 			}
 		})
 	}
+}
+
+// fakeReservations answers PRReservations with task, numbers and err.
+type fakeReservations struct {
+	task    model.TaskID
+	numbers map[string][]int
+	err     error
+}
+
+func (f fakeReservations) PRReservations(context.Context, string, int) (model.TaskID, map[string][]int, error) {
+	return f.task, f.numbers, f.err
+}
+
+// see SCENARIOS CH-53
+func TestForgesReserved(t *testing.T) {
+	ctx := context.Background()
+	held := map[string][]int{`migrations/(\d{4})_`: {80}}
+	t.Run("CH-53_the_target_carries_the_task's_numbers", func(t *testing.T) {
+		fs, _, p := requiredRig(t, &requiredForge{}, 1)
+		p.ReserveNumbers = true
+		fs.reservations = fakeReservations{task: "t1", numbers: held}
+		_, tg, err := fs.For(ctx, p, 7)
+		if diff := cmp.Diff(&gate.Reserved{Task: "t1", Numbers: held}, tg.Reserved); err != nil || diff != "" {
+			t.Errorf("Reserved = %+v, %v (-want +got):\n%s", tg.Reserved, err, diff)
+		}
+	})
+	t.Run("CH-53_off_or_a_PR_of_no_task_checks_nothing", func(t *testing.T) {
+		fs, _, p := requiredRig(t, &requiredForge{}, 2)
+		fs.reservations = fakeReservations{task: "t1", numbers: held}
+		if _, tg, err := fs.For(ctx, p, 7); err != nil || tg.Reserved != nil {
+			t.Errorf("off: Reserved = %+v, %v; want nil", tg.Reserved, err)
+		}
+		p.ReserveNumbers = true
+		fs.reservations = fakeReservations{}
+		if _, tg, err := fs.For(ctx, p, 7); err != nil || tg.Reserved != nil {
+			t.Errorf("no task: Reserved = %+v, %v; want nil", tg.Reserved, err)
+		}
+	})
+	t.Run("CH-53_an_unreadable_store_is_an_error_never_a_target", func(t *testing.T) {
+		fs, _, p := requiredRig(t, &requiredForge{}, 1)
+		p.ReserveNumbers = true
+		fs.reservations = fakeReservations{err: errors.New("disk I/O error")}
+		if _, _, err := fs.For(ctx, p, 7); err == nil {
+			t.Error("For over an unreadable store: no error")
+		}
+	})
+}
+
+// fakeLearns answers PRLearnCause with cause and err.
+type fakeLearns struct {
+	cause model.RedCause
+	err   error
+}
+
+func (f fakeLearns) PRLearnCause(context.Context, string, int) (model.RedCause, error) {
+	return f.cause, f.err
+}
+
+// see SCENARIOS LR-8
+func TestForgesLearned(t *testing.T) {
+	ctx := context.Background()
+	t.Run("LR-8_the_target_carries_the_learn_cause", func(t *testing.T) {
+		fs, _, p := requiredRig(t, &requiredForge{}, 1)
+		fs.learns = fakeLearns{cause: model.RedLint}
+		if _, tg, err := fs.For(ctx, p, 7); err != nil || tg.Learned != string(model.RedLint) {
+			t.Errorf("Learned = %q, %v; want lint", tg.Learned, err)
+		}
+	})
+	t.Run("LR-8_a_PR_of_no_learn_task_checks_nothing", func(t *testing.T) {
+		fs, _, p := requiredRig(t, &requiredForge{}, 1)
+		fs.learns = fakeLearns{}
+		if _, tg, err := fs.For(ctx, p, 7); err != nil || tg.Learned != "" {
+			t.Errorf("Learned = %q, %v; want none", tg.Learned, err)
+		}
+	})
+	t.Run("LR-8_an_unreadable_store_is_an_error_never_a_target", func(t *testing.T) {
+		fs, _, p := requiredRig(t, &requiredForge{}, 1)
+		fs.learns = fakeLearns{err: errors.New("disk I/O error")}
+		if _, _, err := fs.For(ctx, p, 7); err == nil {
+			t.Error("For over an unreadable store: no error")
+		}
+	})
 }

@@ -16,7 +16,7 @@ function snapshotOf() {
     tasks: [H.task('ask', 'p', 'needs_owner', { created_at: at(1) }), H.task('rdy', 'p', 'gating', { pr: 7, gate_verdict: gate, created_at: at(2) }),
       H.task('bad', 'p', 'failed', { created_at: at(3) })],
     holds: [{ id: 'h1', project: 'p', kind: 'ci', reason: 'main is red', fix_task: 'bad', created_at: at(0) }],
-    project_info: [{ name: 'p', max_parallel: 2, color: 'blue' }, { name: 'z', max_parallel: 1, paused: true, color: 'red' }],
+    project_info: [{ name: 'p', max_parallel: 2, color: 'blue' }, { name: 'z', max_parallel: 1, paused: true, pause_source: 'auto', color: 'red' }],
     questions: [H.question('q1', 'ask', { kind: 'stuck', question: 'ask waits on canceled up', asked_at: at(1), recommended: 1,
       options: [{ label: 'release', description: RELEASE }, { label: 'cancel', description: 'Cancel this task; nothing else waits on it' }] })],
     board: [H.emptyBoard('p')],
@@ -74,11 +74,11 @@ test('UI-R13 one owner view', async (t) => {
     }
   });
 
-  await t.test('the desktop nav has Pipeline, Decisions, Stats and Needs you, no Inbox or Board; Hosts only with host data (UI-R20)', async () => {
+  await t.test('the desktop nav has Pipeline, Queue, Decisions, Stats and Needs you, no Inbox or Board; Hosts only with host data (UI-R20)', async () => {
     const { context, page } = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]' });
     try {
       const nav = await page.locator('header nav a').evaluateAll((ns) => ns.filter((n) => n.getClientRects().length).map((n) => n.textContent.trim().replace(/\s+\d+$/, '')));
-      assert.deepStrictEqual(nav, ['Pipeline', 'Decisions', 'Stats', 'Needs you']);
+      assert.deepStrictEqual(nav, ['Pipeline', 'Queue', 'Decisions', 'Stats', 'Needs you']);
     } finally { await context.close(); }
   });
 });

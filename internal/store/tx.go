@@ -27,6 +27,8 @@ type Tx struct {
 	budget  *eventBudget
 	staged  map[budgetKey]budgetState
 	dropped map[model.EventType]int64
+	// left lists the states this transaction's transitions leave, observed on commit (SCENARIOS OB-33).
+	left []stateLeft
 }
 
 // Now is the time the transaction stamps on its rows and events.
@@ -42,6 +44,7 @@ func (s *Store) Transition(ctx context.Context, fn func(ctx context.Context, tx 
 	})
 	if err == nil {
 		s.budget.apply(t.now, t.staged, t.dropped)
+		s.observeLeft(t.left)
 		s.signalChanged()
 	}
 	return err
@@ -85,6 +88,9 @@ func (t *Tx) AppendEvent(ctx context.Context, ev model.Event) (int64, error) {
 	seq, err := res.LastInsertId()
 	if err != nil {
 		return 0, fmt.Errorf("store: append event %q of task %q: %w", ev.Type, ev.TaskID, err)
+	}
+	if err := t.noteFact(ctx, ev, seq); err != nil {
+		return 0, err
 	}
 	return seq, nil
 }
@@ -132,6 +138,12 @@ func (t *Tx) CreateTask(ctx context.Context, task model.Task) error {
 		model.RankGap, task.Project); err != nil {
 		return fmt.Errorf("store: create task %q: %w", task.ID, err)
 	}
+	if err := t.createFacts(ctx, task.ID); err != nil {
+		return err
+	}
+	if err := t.setIntakeWarnings(ctx, task.ID, task.Warnings); err != nil {
+		return err
+	}
 	_, err = t.AppendEvent(ctx, model.Event{
 		Type: model.EventTaskCreated, Project: task.Project, TaskID: task.ID, Detail: task.Title,
 	})
@@ -162,12 +174,18 @@ func (t *Tx) setTaskState(ctx context.Context, task model.Task, rev int64, to mo
 	if err := task.State.CanTransition(to); err != nil {
 		return fmt.Errorf("store: task %q: %w", id, err)
 	}
-	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET state = ?, updated_at = ?, revision = revision + 1
-		WHERE id = ?`, string(to), toDB(t.now), string(id)); err != nil {
+	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET state = ?, updated_at = ?, state_since = ?,
+		revision = revision + 1 WHERE id = ?`, string(to), toDB(t.now), toDB(t.now), string(id)); err != nil {
 		return fmt.Errorf("store: set state of task %q: %w", id, err)
+	}
+	if err := t.stageLeft(ctx, task); err != nil {
+		return err
 	}
 	if to == model.TaskDone || to == model.TaskCanceled {
 		if err := t.endOpenRuns(ctx, id, to); err != nil {
+			return err
+		}
+		if err := t.releaseNumbers(ctx, id); err != nil {
 			return err
 		}
 	}
@@ -179,31 +197,6 @@ func (t *Tx) setTaskState(ctx context.Context, task model.Task, rev int64, to mo
 		Attrs: attrs,
 	})
 	return err
-}
-
-// Task reads one task inside the transaction.
-func (t *Tx) Task(ctx context.Context, id model.TaskID) (model.Task, error) {
-	return readTask(ctx, t.tx, id)
-}
-
-// ProjectTasks reads the tasks of project inside the transaction, oldest first.
-func (t *Tx) ProjectTasks(ctx context.Context, project string) ([]model.Task, error) {
-	rows, err := t.tx.QueryContext(ctx, `SELECT `+taskColumns+` FROM tasks WHERE project = ?
-		ORDER BY created_at, id`, project)
-	if err != nil {
-		return nil, fmt.Errorf("store: read tasks of project %q: %w", project, err)
-	}
-	return scanAll(rows, scanTask)
-}
-
-// LastTaskEvent reads the newest event of type typ of task id inside the transaction; none is ErrNotFound.
-func (t *Tx) LastTaskEvent(ctx context.Context, id model.TaskID, typ model.EventType) (model.Event, error) {
-	ev, err := scanEvent(t.tx.QueryRowContext(ctx, `SELECT seq, type, project, task_id, run_id, at, detail, from_state, to_state, actor,
-		attrs FROM events WHERE task_id = ? AND type = ? ORDER BY seq DESC LIMIT 1`, string(id), string(typ)))
-	if err != nil {
-		return model.Event{}, notFound(err, "event "+string(typ)+" of task", string(id))
-	}
-	return ev, nil
 }
 
 // CreateRun inserts run (state starting when empty, started now) with its worker and appends run_started.
@@ -232,13 +225,13 @@ func (t *Tx) CreateRun(ctx context.Context, run model.Run) error {
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO runs (id, task_id, number, slot, branch, token, fix_rounds,
 		review_nudges, stalls, input_tokens, output_tokens, total_tokens, state, result, started_at, ended_at,
 		host, agent, workspace, tab, pane, context_pct, footer_waits, continue_nudges, secure_nudges, hint, tail,
-		seen_input, seen_output, runtime, billable_tokens, compactions, compacting)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		seen_input, seen_output, runtime, billable_tokens, compactions, compacting, effort)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		string(run.ID), string(run.TaskID), run.Number, run.Slot, run.Branch, string(run.Token), b.FixRounds,
 		b.ReviewNudges, b.Stalls, b.InputTokens, b.OutputTokens, b.TotalTokens, string(run.State),
 		toDB(run.StartedAt), w.Host, w.Agent, w.Workspace, w.Tab, w.Pane, b.ContextPct, b.FooterWaits,
 		b.ContinueNudges, b.SecureNudges, model.CapHint(run.Hint), run.Tail, b.SeenInput, b.SeenOutput, w.Runtime, b.BillableTokens,
-		b.Compactions, b.Compacting); err != nil {
+		b.Compactions, b.Compacting, b.Effort); err != nil {
 		return fmt.Errorf("store: create run %q of task %q: %w", run.ID, run.TaskID, err)
 	}
 	_, err = t.AppendEvent(ctx, model.Event{
@@ -280,10 +273,7 @@ func (t *Tx) SetRunStateAttrs(ctx context.Context, id model.RunID, to model.RunS
 			return err
 		}
 	}
-	if detail == "" {
-		detail = fmt.Sprintf("%s -> %s", run.State, to)
-	}
-	attrs = attrs.With(model.AttrRunState, string(to))
+	attrs = attrs.With(model.AttrRunState, string(to)).With(model.AttrRunFrom, string(run.State))
 	_, err = t.AppendEvent(ctx, model.Event{
 		Type: model.EventRunState, Project: project, TaskID: run.TaskID, RunID: id, Detail: detail, Attrs: attrs,
 	})
@@ -348,9 +338,9 @@ func (t *Tx) SetRunBudget(ctx context.Context, id model.RunID, b model.Budget) e
 // event; the token and context columns stay as SetRunBudget last wrote them.
 func (t *Tx) SetRunCounts(ctx context.Context, id model.RunID, b model.Budget) error {
 	return t.setRun(ctx, id, "counts", `UPDATE runs SET fix_rounds = ?, review_nudges = ?, stalls = ?,
-		footer_waits = ?, continue_nudges = ?, secure_nudges = ?, compactions = ?, compacting = ? WHERE id = ?`,
+		footer_waits = ?, continue_nudges = ?, secure_nudges = ?, compactions = ?, compacting = ?, effort = ? WHERE id = ?`,
 		b.FixRounds, b.ReviewNudges, b.Stalls, b.FooterWaits, b.ContinueNudges, b.SecureNudges, b.Compactions,
-		b.Compacting, string(id))
+		b.Compacting, b.Effort, string(id))
 }
 
 func (t *Tx) writeBudget(ctx context.Context, id model.RunID, b model.Budget) error {

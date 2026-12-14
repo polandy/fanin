@@ -42,7 +42,7 @@ func runConfig(ctx context.Context, g Globals, out cli.Output, args []string) er
 }
 
 // configValidate loads the directory and prints one ok line and a warning for each setting that defeats its
-// purpose; an invalid config is an error naming file, key path and rule.
+// purpose, or each broken timing relation as an error; an invalid config is an error naming file, key path and rule.
 func configValidate(g Globals, out cli.Output, args []string) error {
 	if len(args) > 1 {
 		return cli.Usagef("config validate takes at most one directory, got %s", strings.Join(args, " "))
@@ -58,10 +58,17 @@ func configValidate(g Globals, out cli.Output, args []string) error {
 	if err != nil {
 		return err
 	}
-	out.Printf("%s: ok (%d projects)\n", dir, len(cfg.Projects))
 	for _, w := range cfg.Warnings() {
 		out.Printf("warning: %s\n", w)
 	}
+	vs := cfg.TimingViolations()
+	for _, v := range vs {
+		out.Printf("error: %s\n", v)
+	}
+	if len(vs) > 0 {
+		return fmt.Errorf("config validate: %d timing violation(s) in %s; change the keys named above", len(vs), dir)
+	}
+	out.Printf("%s: ok (%d projects)\n", dir, len(cfg.Projects))
 	return nil
 }
 

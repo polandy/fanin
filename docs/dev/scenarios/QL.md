@@ -46,8 +46,9 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 
 **QL-7**
 - Given: a finding seen `quality.promote_after` times.
-- Then: it is proposed as a check one rung down the ladder.
-- Source: issue Q-01. Mark: CHANGES (new).
+- Then: it is proposed as a check one rung down the ladder: a lesson whose rung is `compiler` or `check` opens a
+  check task (QL-29).
+- Source: issue Q-01. Test: `internal/sched/lesson_test.go`. Mark: CHANGES (new).
 
 **QL-8**
 - Given: `quality.nightly` lists a kind.
@@ -56,8 +57,8 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 
 **QL-9**
 - Given: more findings than `quality.auto_task_limit`.
-- Then: fanin opens that many tasks at once; the rest wait.
-- Source: issue Q-01. Mark: CHANGES (new).
+- Then: fanin opens that many tasks at once; the rest wait. Built for the check tasks of lessons (QL-29).
+- Source: issue Q-01. Test: `internal/sched/lesson_test.go`. Mark: CHANGES (new).
 
 **QL-10**
 - Given: a quality requirement fanin proposes.
@@ -105,3 +106,98 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Source: task fanin-636. Test: `internal/gate/owner_paths_test.go`, `internal/sched/gate_go_test.go`,
   `internal/forge/github/read_test.go`, `internal/forge/gitea/read_test.go`, `internal/config/config_test.go`,
   `cmd/fanind/required_test.go`. Mark: CHANGES (new).
+
+**QL-17**
+- Given: a cover profile and `quality/coverage.txt` (`<pkg> <percent>` lines).
+- Then: `scripts/check-coverage.sh` passes a package at or above its floor and fails one below it, naming the package,
+  its measure and the floor; a malformed floor line or missing floors file is a usage error, never a pass.
+- Source: arch review E39. Test: `internal/coveragefloor/script_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**QL-18**
+- Given: a floor line for a package that has code but no statements in the profile.
+- Then: the script fails and tells to add tests (fail closed); a package without code yet is skipped.
+- Source: arch review E39. Test: `internal/coveragefloor/script_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**QL-19**
+- Given: a package more than 1.0 point above its floor.
+- Then: the script prints a hint to raise the floor and still passes; floors only rise
+  ([guidelines](guidelines.md)).
+- Source: arch review E39. Test: `internal/coveragefloor/script_test.go`. Mark: CHANGES (new).
+
+**QL-20**
+- Given: `quality/coverage.txt`.
+- Then: it holds a floor for gate, sched, store, hook, permission, report, owner, review and watchdog; `make coverage`
+  reads its packages from it.
+- Source: arch review E39. Test: `internal/coveragefloor/script_test.go`. Mark: CHANGES (new).
+
+**QL-21**
+- Given: `.golangci.yml`, the depguard `store` rule.
+- Then: its allow list is exactly `$gostd`, `internal/model`, `internal/clock` and the SQLite driver; it never
+  grows for a pure function the store needs at write time, which lives in `internal/model`
+  ([guidelines](guidelines.md)).
+- Source: arch review E36. Test: `internal/model/layering_test.go`. Mark: CHANGES (new).
+
+**QL-22**
+- Given: `internal/stats` as a package.
+- Then: it does not exist; the derivation code the store calls (`Derive`, `Rollup`, `AfterWindows`, the stats
+  types) lives in `internal/model` and behaves as before: the moved tests stay green.
+- Source: arch review E36. Test: `internal/model/layering_test.go`. Mark: CHANGES (new).
+
+**QL-23**
+- Given: `quality/baseline.json`, `scripts/scenario-open.txt`.
+- Then: the baseline holds `scenario_open`, the count of open scenarios; `ratchet-measure.sh` measures it and
+  `check-ratchet.sh` fails when it rises (and when it falls with the baseline not lowered).
+- Source: arch review E40. Test: `internal/scenariocheck/ratchet_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**QL-24**
+- Given: the Test field of every scenario under `docs/dev/scenarios/`.
+- Then: it names a fanin test or `—`, never a test of the retired bash orchestrator (`loop.sh#21`); the Source field
+  keeps the origin.
+- Source: arch review E40. Test: `internal/scenariocheck/ratchet_test.go`. Mark: CHANGES (new).
+
+**QL-25**
+- Given: a project with `quality` and a posted review whose findings name rules, some with a one-line `lesson`.
+- Then: each finding's rule is a lesson of the project in the transaction of `review_posted`: a new rule gets its
+  first date, the source `review:<task>`, its layer, its text (the `lesson`, else the rule key) and one hit; a known
+  rule gets one more hit and a new last-hit date, keeps its first date and source, and takes a new non-empty text. A
+  project without `quality` records none.
+- Source: task fanin-874. Test: `internal/store/lesson_test.go`, `internal/sched/lesson_test.go`. Mark: CHANGES (new).
+
+**QL-26**
+- Given: lessons of a project and `quality.lesson_decay_weeks` (default 8).
+- Then: a lesson whose last hit is that many weeks old or older moves to the cold archive; a younger one stays. A
+  new hit on an archived lesson brings it back with its count kept and one more hit.
+- Source: task fanin-874. Test: `internal/lesson/lesson_test.go`, `internal/store/lesson_test.go`,
+  `internal/sched/lesson_test.go`. Mark: CHANGES (new).
+
+**QL-27**
+- Given: the hot prose lessons of a project and `quality.lesson_budget_bytes` (default 2048).
+- Then: they are ordered by hits, then by last hit (newer first), then by rule; lines are taken in that order while
+  the rendered block stays within the budget, and the first lesson that does not fit and every one after it move
+  to the archive.
+- Source: task fanin-874. Test: `internal/lesson/lesson_test.go`. Mark: CHANGES (new).
+
+**QL-28**
+- Given: a worker run of a project with hot prose lessons.
+- Then: its prompt ends with a `Lessons from past reviews` block, one line per lesson in the QL-27 order with its
+  hits and last-hit date; a project without `quality`, or without hot prose lessons, gets no block. A store read that
+  fails refuses the spawn, never a prompt without lessons.
+- Source: task fanin-874. Test: `internal/prompt/prompt_test.go`, `internal/sched/lesson_test.go`. Mark: CHANGES (new).
+
+**QL-29**
+- Given: a lesson whose layer is `compiler` or `check`.
+- Then: it is never prose in a prompt. Once it has `quality.promote_after` hits it opens one owner PR task
+  `check: enforce <rule>` naming the rule, its text, layer and hits, and the lesson keeps that task; it opens no second
+  one. While `quality.auto_task_limit` such tasks are open, a further one waits for a later hit.
+- Source: task fanin-874. Test: `internal/sched/lesson_test.go`. Mark: CHANGES (new).
+
+**QL-30**
+- Given: a milestone of a project with `quality` closes.
+- Then: each rule that review findings named on two or more of its tasks gets one hit with the source
+  `retro:<milestone>`.
+- Source: task fanin-874, ADR-0010. Test: `internal/milestone/lesson_test.go`. Mark: CHANGES (new).
+
+**QL-31**
+- Given: a finding with a `lesson` that is not a string, holds a line break or is longer than 200 bytes.
+- Then: the review comment is unreadable (QL-13); a finding without `lesson` stays readable.
+- Source: task fanin-874. Test: `internal/review/findings_test.go`. Mark: CHANGES (new).

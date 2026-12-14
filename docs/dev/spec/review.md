@@ -168,6 +168,32 @@ with the correction note naming the missing files, then `review.ErrUnreadable`. 
 with their hashes, by width, then name. Any failure here posts nothing; the next gate tick tries again. A project with a render check
 gets no carried review: a base merge can change what renders, so its head is reviewed.
 
+## The PR body's screenshots (SCENARIOS OC-51)
+
+The review sandbox has no network, so it cannot open a screenshot URL in the PR body. fanind, which has, fetches
+them before the run and hands the review local files.
+
+- The section: every heading `Screenshot` or `Screenshots` (any level, any case) up to the next heading of the same or
+  a higher level. Its URLs are those of `![alt](url)`, `<img src="url">` and bare URLs whose path ends in an image
+  extension or whose host is allowed, in order, each once.
+- The bounds: https only; host, or host and path prefix, on the project's `review_screenshot_hosts` (default
+  `raw.githubusercontent.com` and `github.com/user-attachments/`); at most `review.MaxScreenshots` (10) fetches of
+  at most `review.MaxScreenshotBytes` (10 MiB) each; `review.ScreenshotTimeout` per fetch; at most three
+  redirects, https only. Content types `image/png`, `image/jpeg`, `image/gif` and `image/webp`, and the sniffed
+  bytes must match the declared type.
+- The files: `<worktree>/.fanin-screenshots/pr-screenshot-<n>.<ext>`, `<n>` the URL's place in the section, plus
+  `manifest.json` (URL, HTTP status, content type, bytes, SHA-256, path, problem). `.fanin-screenshots` must not
+  exist before (a path the PR tracks is `review.ErrEvidence`).
+- The prompt lists each fetched file with bytes, hash and source URL, says to open these, never the URLs, and that
+  none is unverifiable, and asks for each on an `Inspected:` line, checked like the render files.
+- A URL that gave no image is a finding `screenshot <url>: <problem>` (`not https`, `host <host> not in
+  review_screenshot_hosts`, `over the limit of 10 screenshots`, `HTTP <code>`, `content type <type>, not an image`,
+  `more than <n> bytes`, `body is <type>, not the <type> it claims`). The prompt asks for each as a blocker of class
+  `description`; a comment that does not carry each line is unreadable: one retry naming them, then
+  `review.ErrUnreadable`.
+- A transport failure, a 5xx or a 429 is `forge.ErrNetwork`: nothing is posted, the next gate tick tries again.
+- The fetch is unauthenticated: an image of a private repo answers 404 and becomes a finding.
+
 The opencode review (below) gets neither evidence nor claims yet.
 
 ## The verdict (SCENARIOS OC-5)
@@ -212,10 +238,10 @@ does not block is a `follow-up` blocker, queued as a task, never a gate return.
   unchanged head fanind posts `fanin/review` success through `PRReviewer.Accept` instead of a second review; a new
   head is reviewed with the answer as a waiver. A failed post goes to `needs_owner` as a gate error. An
   escalation moves the task to `needs_owner`. Pausing wins when both apply.
-  The review reads the live PR title and body (`review.Fingerprint` of them is stored with the ledger and survives a restart). When every open
-  blocker is a `description` one, the nudge adds the `gh pr edit` hint and, once the live title or body differs from the
-  one the review saw, the gate reviews the same head again instead of nudging or pausing (OC-30); an unreadable PR
-  is no change.
+  The review reads the live PR title and body (`review.Fingerprint` of them is stored with every not-ready verdict and survives a restart). Once the live title or body differs from the
+  one a not-ready review saw, the gate reviews the same head again instead of nudging or pausing, whatever the
+  blockers were (OC-30); an unchanged description starts no review, and an unreadable PR is no change. When every open
+  blocker is a `description` one, the nudge also adds the `gh pr edit` hint.
 
 ## The arbiter and the escalation ladder (SCENARIOS OC-31 to OC-37)
 

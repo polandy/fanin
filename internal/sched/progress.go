@@ -30,6 +30,8 @@ const (
 	ReconcileLateAdopted    = "late result adopted: "
 	ReconcileLateSuperseded = "late result superseded by a newer result, dropped: "
 	ReconcileLateKept       = "late result kept, not adopted: "
+	// ReconcileLateAsked leads the reason of a reported run's late result fanind cannot adopt; the owner decides.
+	ReconcileLateAsked = "late result of a reported run, owner asked: "
 	// ReconcileStaleTimer leads the reason of a disarmed timer; the timer's kind follows.
 	ReconcileStaleTimer = "timer no longer needed: disarmed "
 )
@@ -129,6 +131,8 @@ func (s *Scheduler) reconcileAll(ctx context.Context) error {
 	s.pollHeads(ctx, pr)
 	s.d.Stats.SetNoDriver(s.driverless)
 	s.reap(ctx)
+	s.evaluateLearn(ctx)
+	s.sampleRows(ctx)
 	s.reconcileAt = now.Add(ReconcileEvery)
 	return nil
 }
@@ -176,7 +180,7 @@ func (s *Scheduler) readProgress(ctx context.Context) (progress, error) {
 		return pr, fmt.Errorf("sched: reconcile: read the armed timers: %w", err)
 	}
 	for _, t := range armed {
-		if t.Kind != TimerCIHold && t.Kind != TimerBaseWatch && t.Kind != TimerAutoResume && t.Kind != TimerSpawnRetry && ownTimer(t.Kind) {
+		if t.Kind != TimerCIHold && t.Kind != TimerBaseWatch && t.Kind != TimerReleaseHold && t.Kind != TimerAutoResume && t.Kind != TimerSpawnRetry && t.Kind != TimerStateBudget && ownTimer(t.Kind) {
 			pr.timers[t.TaskID] = append(pr.timers[t.TaskID], t)
 		}
 	}
@@ -250,23 +254,13 @@ func (s *Scheduler) gapsOf(t model.Task, runs []model.Run, timers []store.Timer,
 	return g
 }
 
-// reconcileTask closes the timers task no longer needs and gives it back the driver it lacks.
-func (s *Scheduler) reconcileTask(ctx context.Context, p config.Project, t model.Task, runs []model.Run,
-	timers []store.Timer, asked, leased bool) error {
-	before, had := s.repairs[t.ID]
-	err := s.reconcileGaps(ctx, p, t, runs, timers, asked, leased)
-	if err != nil && had {
-		s.repairs[t.ID] = before
-	} else if err != nil {
-		delete(s.repairs, t.ID)
-	}
-	return err
-}
-
 // reconcileGaps repairs the gaps of one task; a failed step leaves the repair counts as they were.
 func (s *Scheduler) reconcileGaps(ctx context.Context, p config.Project, t model.Task, runs []model.Run,
 	timers []store.Timer, asked, leased bool) error {
 	if err := s.adoptLate(ctx, p, t, runs); err != nil {
+		return err
+	}
+	if err := s.adoptReportedLate(ctx, p, t, runs, asked); err != nil {
 		return err
 	}
 	g := s.gapsOf(t, runs, timers, asked, leased)
@@ -302,11 +296,13 @@ func (s *Scheduler) reconcileGaps(ctx context.Context, p config.Project, t model
 			return err
 		}
 		if run, pr, ok := gatedPR(runs); ok {
-			err := s.recordReconciled(ctx, p, t.ID, run.ID, ReconcileNoGate, nil)
-			if err != nil {
+			if err := s.gateTurn(ctx, p, run, pr); err != nil {
+				if leaseRefused(err) {
+					return errRepairRefused
+				}
 				return err
 			}
-			return s.gateTurn(ctx, p, run, pr)
+			return s.recordReconciled(ctx, p, t.ID, run.ID, ReconcileNoGate, nil)
 		}
 		due := s.d.Clock.Now()
 		return s.recordReconciled(ctx, p, t.ID, g.run.ID, ReconcileNoGate, func(ctx context.Context, tx *store.Tx) error {

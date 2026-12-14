@@ -49,6 +49,17 @@ func TestBranchChecks(t *testing.T) {
 			t.Errorf("BranchChecks err %v (-want +got):\n%s", err, diff)
 		}
 	})
+	t.Run("UI-30_the_head_carries_its_commit_headline", func(t *testing.T) {
+		c, r := newClient(t)
+		doc := branchDoc(false)
+		target := doc["data"].(map[string]any)["repository"].(map[string]any)["ref"].(map[string]any)["target"].(map[string]any)
+		target["messageHeadline"] = "feat: x (#41)"
+		r.Expect(argv, testutil.Reply{Stdout: marshal(t, doc)})
+		got, err := c.BranchChecks(context.Background(), repo, baseBranch)
+		if err != nil || got.Title != "feat: x (#41)" {
+			t.Errorf("BranchChecks = %#v, %v; want the headline as Title", got, err)
+		}
+	})
 	t.Run("MG-8_no_rollup_is_no_checks", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(argv, testutil.Reply{Stdout: marshal(t, branchDoc(false))})

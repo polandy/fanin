@@ -7,9 +7,9 @@ import (
 
 	"github.com/polandy/fanin/internal/api"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/reload"
 	"github.com/polandy/fanin/internal/sched"
-	"github.com/polandy/fanin/internal/stats"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -20,6 +20,8 @@ type reloadParts struct {
 	forges *forges
 	// loopDone is closed once the scheduler loop has ended; nil without a scheduler.
 	loopDone <-chan struct{}
+	// screens reads a running worker's screen for the live view; nil without a scheduler.
+	screens api.LiveScreens
 }
 
 // newReloader builds the reload service of fanind over dir (SCENARIOS CR-1 to CR-10).
@@ -77,8 +79,8 @@ func projectsOf(src config.Source) func() []string {
 }
 
 // statsTargetsOf answers the current config's stats targets, so a live reload changes what the stats API judges.
-func statsTargetsOf(src config.Source) func() stats.Targets {
-	return func() stats.Targets { return src.Current().StatsTargets() }
+func statsTargetsOf(src config.Source) func() model.Targets {
+	return func() model.Targets { return src.Current().StatsTargets() }
 }
 
 // prometheusOn answers whether the current config serves GET /metrics, so a live reload switches it.
@@ -89,4 +91,12 @@ func prometheusOn(src config.Source) func() bool {
 // placementOf lists the placement of the current config's projects (UI-9, CR-8).
 func placementOf(src config.Source) func() []api.ProjectPlacement {
 	return func() []api.ProjectPlacement { return placement(src.Current()) }
+}
+
+// queuesOf is the API's queue source: the scheduler's published queues, nil without a scheduler.
+func queuesOf(s *sched.Scheduler) func() []model.ProjectQueue {
+	if s == nil {
+		return nil
+	}
+	return s.Queues
 }

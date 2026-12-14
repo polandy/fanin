@@ -4,6 +4,7 @@ import { review } from './pipeline-review.js';
 import { answerUI, confirmDisarm } from './confirm.js';
 import { actionAnswer, actionCancel, actionDo, actionEdit, actionGo, actionLift, actionMenu, actionRelease, actionResumeTask, reasonField } from './actions.js';
 import { tpOpen } from './taskpage.js';
+import { stateAge } from './times.js';
 import { el, main, openQuestions, questionNote, route, snap, snapIndex } from './app.js';
 // The pipeline view's detail drawer (docs/dev/mockups/pipeline/concept.md "Detail panel"): a fixed overlay that never
 // reflows the graph. The owner actions are the actions.js POSTs.
@@ -185,7 +186,9 @@ export function pipeNow(t, ps) {
   }
   if (t.editable) (acts.length ? more : acts).push(actionEdit(t));
   if (more.length) dz.push(actionMenu('more:' + t.id, 'More actions', more));
-  return el('section', { class: 'now why' }, el('h3', {}, 'Now'), ...parts, acts.length ? el('div', { class: 'acts' }, acts) : null,
+  const since = stateAge(t);
+  const when = since ? el('dl', { class: 'facts' }, el('dt', {}, 'In this state since'), el('dd', {}, since)) : null;
+  return el('section', { class: 'now why' }, el('h3', {}, 'Now'), ...parts, when, acts.length ? el('div', { class: 'acts' }, acts) : null,
     dz.length ? el('div', { class: 'dz' }, dz) : null);
 }
 

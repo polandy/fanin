@@ -43,7 +43,7 @@ func runOverview(ctx context.Context, g Globals, out cli.Output, args []string) 
 				p, strings.Join(snap.Projects, ", "))
 		}
 	}
-	for _, l := range limitLines(snap.ForgeLimits) {
+	for _, l := range append(limitLines(snap.ForgeLimits), quotaLines(snap.ModelLimits)...) {
 		out.Println(l)
 	}
 	if l := deployLine(snap.Deploy); l != "" {
@@ -96,10 +96,17 @@ func renderBoard(b wire.BoardProject) string {
 		if h.FixTask != "" {
 			line += " (fix " + h.FixTask + ")"
 		}
+		line += holdScopeNote(h)
+		if h.PR > 0 {
+			line += fmt.Sprintf(" (waits for #%d)", h.PR)
+		}
 		holds = append(holds, line+"; lift with: fanin hold lift "+h.ID)
 	}
 	section("holds", len(b.Holds), holds)
 	section("decisions", len(b.Decisions), taskLines(b.Decisions))
+	if b.IntakeWarned > 0 {
+		fmt.Fprintf(&sb, "%sintake warnings (%d): queued tasks with thin text; see the task view\n", overviewIndent, b.IntakeWarned)
+	}
 	if len(b.Backlog) > 0 {
 		ideas := slices.Clone(b.Backlog)
 		for i := range ideas {

@@ -14,6 +14,7 @@ import (
 	"github.com/polandy/fanin/internal/plan"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/triage"
 )
 
 // LeaseSlack is added to an activity's own time limit to form its lease term; a gate read has no limit of its own
@@ -53,11 +54,13 @@ func leaseTerm(p config.Project, kind model.LeaseKind) time.Duration {
 			own = p.VerifyRun.Timeout.Std()
 		}
 	case model.LeasePreGo:
-		own = hook.PreGoTimeout
+		own = cmp.Or(p.PreGoCheckTimeout.Std(), hook.PreGoTimeout)
 	case model.LeasePick:
 		own = pick.DefaultTimeout
 	case model.LeasePlan:
 		own = plan.DefaultTimeout
+	case model.LeaseTriage:
+		own = triage.DefaultTimeout
 	case model.LeaseMerge:
 		own = p.Merge.LockWait.Std() + cmp.Or(p.PostMergeHookTimeout.Std(), hook.DefaultTimeout)
 	}
@@ -74,8 +77,10 @@ func (s *Scheduler) takeLease(ctx context.Context, p config.Project, id model.Ta
 // takeLeaseAt is takeLease for an activity that leaves its result in the file result, read at the next start.
 func (s *Scheduler) takeLeaseAt(ctx context.Context, p config.Project, id model.TaskID, kind model.LeaseKind,
 	subject, result string, expired func(context.Context) error) (store.Lease, context.Context, error) {
-	if err := s.refuseInDrain(ctx, p, id, string(kind), subject); err != nil {
-		return store.Lease{}, nil, fmt.Errorf("sched: take the %s lease of task %s: %w", kind, id, err)
+	if !kind.GoesOnInDrain() || s.stopping() {
+		if err := s.refuseInDrain(ctx, p, id, string(kind), subject); err != nil {
+			return store.Lease{}, nil, fmt.Errorf("sched: take the %s lease of task %s: %w", kind, id, err)
+		}
 	}
 	l, err := s.d.Store.TakeLease(ctx, store.LeaseRequest{Project: p.Name, TaskID: id, Kind: kind, Subject: subject,
 		Result: result, Term: leaseTerm(p, kind)})

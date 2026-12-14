@@ -6,12 +6,12 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
-	"github.com/polandy/fanin/internal/stats"
+	"github.com/polandy/fanin/internal/model"
 )
 
 // AfterWindowReader reads the after-edges and the events the overlap windows are computed from.
 type AfterWindowReader interface {
-	AfterWindowData(ctx context.Context, project string, since time.Time) (stats.AfterWindowInput, error)
+	AfterWindowData(ctx context.Context, project string, since time.Time) (model.AfterWindowInput, error)
 }
 
 func init() { RegisterBuiltin(registerAfterWindows) }
@@ -25,7 +25,7 @@ func registerAfterWindows(r *Registry) {
 					"fanind runs without the after-window reader; build api.Config with AfterWindows")
 				return
 			}
-			span, err := stats.ParseSince(r.URL.Query().Get("since"))
+			span, err := model.ParseSince(r.URL.Query().Get("since"))
 			if err != nil {
 				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, "since: "+err.Error())
 				return
@@ -37,7 +37,7 @@ func registerAfterWindows(r *Registry) {
 				return
 			}
 			in.ActiveLimit = s.activeLimits()
-			rows, sums := stats.AfterWindows(in)
+			rows, sums := model.AfterWindows(in)
 			WriteJSON(w, http.StatusOK, afterWindowsDTO(rows, sums, now.Add(-span), now, project))
 		})
 	}})
@@ -58,7 +58,7 @@ func (s *Server) activeLimits() map[string]int {
 	return limits
 }
 
-func afterWindowsDTO(rows []stats.AfterEdgeRow, sums []stats.AfterWindowSum, since, now time.Time, project string) wire.StatsAfterWindows {
+func afterWindowsDTO(rows []model.AfterEdgeRow, sums []model.AfterWindowSum, since, now time.Time, project string) wire.StatsAfterWindows {
 	out := wire.StatsAfterWindows{Since: since, To: now, Project: project, Edges: []wire.StatsAfterWindowEdge{},
 		Projects: []wire.StatsAfterWindowProject{}}
 	for _, r := range rows {

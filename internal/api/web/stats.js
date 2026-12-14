@@ -65,6 +65,12 @@ const STATS_FLOW = [
 const statsCache = new Map();
 const drillCache = new Map();
 const compareCache = new Map();
+// learnCache holds the learn task reads by project (SCENARIOS LR-9).
+const learnCache = new Map();
+const lessonsCache = new Map();
+// LESSON_FIELDS are the fields of a lessons-memory entry the card shows under its rule, in order.
+const LESSON_FIELDS = ['why', 'trigger', 'bad', 'good', 'check'];
+const LESSON_OUTCOMES = ['added', 'strengthened', 'malformed', 'rejected', 'evicted'];
 // compareChoice is the marker and window the compare card shows; no marker means the newest.
 const compareChoice = { marker: null, window: '7d' };
 const COMPARE_WINDOWS = ['1h', '12h', '24h', '2d', '7d', '30d'];
@@ -96,7 +102,8 @@ async function statsRead(route, params) {
 
 const rangeParams = (range, project) => (project ? { range, project } : { range });
 
-// STATS_BREAKDOWNS are the splits the full view reads beside the summary: the name in the answer, metric and by.
+// STATS_BREAKDOWNS are the splits the full view shows beside the summary: its name for it, metric and by, as
+// GET /api/v1/stats/view answers them.
 const STATS_BREAKDOWNS = [
   ['hosts', 'slot_utilisation', 'host'], ['models', 'tokens', 'model'], ['red', 'ci_red_ratio', 'project'],
   ['arbiterRulings', 'arbiter_rulings', 'project'], ['arbiterAnswered', 'arbiter_answered', 'project'],
@@ -124,16 +131,16 @@ function cachedRead(cache, key, read) {
   return entry;
 }
 
-// statsLoad reads the summary of range and project; full adds the breakdowns and the health of the full view.
+// statsLoad reads the summary of range and project; full reads the whole view (summary, health and breakdowns) in
+// one round trip instead (SCENARIOS SF-44).
 function statsLoad(range, project, full) {
   const p = rangeParams(range, project);
   return cachedRead(statsCache, range + '\u0000' + project + '\u0000' + full, async () => {
-    const [summary, health, ...splits] = await Promise.all([
-      statsRead('summary', p),
-      full ? statsRead('health', p) : null,
-      ...(full ? STATS_BREAKDOWNS : []).map(([, metric, by]) => statsRead('breakdown', { metric, by, ...p })),
-    ]);
-    return { summary, health, ...Object.fromEntries(splits.map((b, i) => [STATS_BREAKDOWNS[i][0], b])) };
+    if (!full) return { summary: await statsRead('summary', p), health: null };
+    const v = await statsRead('view', p);
+    const split = (metric, by) => (v.breakdowns || []).find((b) => b.metric === metric && b.by === by) || { groups: [] };
+    return { summary: v.summary, health: v.health,
+      ...Object.fromEntries(STATS_BREAKDOWNS.map(([name, metric, by]) => [name, split(metric, by)])) };
   });
 }
 
@@ -149,6 +156,8 @@ function drillLoad(metric, range, project) {
 function statsRetry() {
   statsCache.clear();
   drillCache.clear();
+  learnCache.clear();
+  lessonsCache.clear();
   render();
 }
 
@@ -436,6 +445,52 @@ function compareCard(f) {
   return statsCard('stats-compare', title, hint, el('div', { class: 'stats-compare-pick' }, pick, win), result);
 }
 
+// learnTable is one row per learn task: cause, task, state, PR and the cause's reds before and after its merge.
+function learnTable(tasks) {
+  const after = (t) => (t.after == null ? el('span', { class: 'muted' }, 'not merged') : el('span', {
+    class: 'stats-change ' + (t.after < t.threshold ? 'better' : 'worse') }, String(t.after)));
+  return el('table', { class: 'stats-learn-table' },
+    el('thead', {}, el('tr', {}, ['Cause', 'Task', 'State', 'PR', 'Before', 'After', 'Verdict'].map((h) => el('th', { scope: 'col' }, h)))),
+    el('tbody', {}, tasks.map((t) => el('tr', { 'data-task': t.task, 'data-cause': t.cause },
+      el('th', { scope: 'row' }, t.cause), el('td', {}, t.project + ' · ' + t.task), el('td', {}, t.state),
+      el('td', {}, t.pr ? '#' + t.pr : NO_SAMPLE), el('td', {}, String(t.before)), el('td', {}, after(t)),
+      el('td', { class: 'stats-verdict' }, t.verdict || (t.after == null ? NO_SAMPLE : 'pending'))))));
+}
+
+// learnCard lists the learn tasks of the project filter; it reads on its own, so a failure stays in the card.
+function learnCard(f) {
+  const title = 'Learning';
+  const hint = 'Learn tasks fanin queued for a recurring red cause: its reds before the task and after its merge, per window.';
+  const c = cachedRead(learnCache, f.project, () => statsRead('learn', f.project ? { project: f.project } : {}));
+  if (c.error) return statsCard('stats-learn', title, hint, el('p', { class: 'muted stats-none', role: 'alert' }, c.error));
+  if (!c.data) return statsCard('stats-learn', title, hint, el('p', { class: 'muted stats-none' }, 'Loading the learn tasks…'));
+  const tasks = c.data.tasks || [];
+  if (!tasks.length) return statsCard('stats-learn', title, hint, el('p', { class: 'muted stats-none' }, 'No learn task yet: a red cause that reaches learn.threshold within the window queues one.'));
+  return statsCard('stats-learn', title, hint, learnTable(tasks));
+}
+
+const lessonEntry = (e) => el('li', { class: 'stats-lesson', 'data-id': String(e.id), 'data-cause': e.cause },
+  el('p', {}, el('span', { class: 'stats-pill' }, e.cause), ' ', e.rule,
+    el('small', { class: 'muted' }, ' · ' + counted(e.hits, ['hit', 'hits']) + ' · PR #' + e.pr + ' · ' + e.task_id + ' · id ' + e.id)),
+  LESSON_FIELDS.some((k) => e[k]) ? el('dl', { class: 'stats-lesson-fields' }, LESSON_FIELDS.filter((k) => e[k]).map((k) =>
+    el('div', { 'data-field': k }, el('dt', {}, k), el('dd', {}, k === 'bad' || k === 'good' ? el('pre', {}, e[k]) : e[k])))) : null);
+
+// lessonsCard lists the lessons memory per project (SCENARIOS RC-14); it reads on its own, so a failure stays in the card.
+function lessonsCard(f) {
+  const title = 'Lessons memory';
+  const hint = 'What workers wrote down after a fix round; every new worker and fix nudge reads it. Remove an entry with fanin lessons rm <project> <id>.';
+  const c = cachedRead(lessonsCache, f.project, () => statsRead('lessons', f.project ? { project: f.project } : {}));
+  if (c.error) return statsCard('stats-lessons', title, hint, el('p', { class: 'muted stats-none', role: 'alert' }, c.error));
+  if (!c.data) return statsCard('stats-lessons', title, hint, el('p', { class: 'muted stats-none' }, 'Loading the lessons…'));
+  const projects = c.data.projects || [];
+  if (!projects.length) return statsCard('stats-lessons', title, hint, el('p', { class: 'muted stats-none' }, 'No lesson stored yet.'));
+  return statsCard('stats-lessons', title, hint, projects.map((p) => el('div', { class: 'stats-lessons-project', 'data-project': p.project },
+    subhead(p.project + ' · ' + p.chars + ' chars'),
+    el('p', { class: 'stats-hint muted' }, LESSON_OUTCOMES.map((o) => o + ' ' + ((p.counts || {})[o] || 0)).join(' · ')),
+    (p.entries || []).length ? el('ul', { class: 'stats-lesson-list' }, p.entries.map(lessonEntry))
+      : el('p', { class: 'muted stats-none' }, 'No entry kept.'))));
+}
+
 // statsEmpty is true when nothing finished in the range: no measure but the slot hours has a sample.
 const statsEmpty = (s) => (s.metrics || []).every((m) => STATS_IGNORED_FOR_EMPTY.includes(m.metric) || !m.samples);
 
@@ -482,6 +537,8 @@ function body(c, f) {
     el('div', { class: 'stats-cards' }, throughputCard(s, c.data.breakdown, f), flowCard(s, f)),
     moreCards(c.data, f),
     compareCard(f),
+    learnCard(f),
+    lessonsCard(f),
   ];
 }
 

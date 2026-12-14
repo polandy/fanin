@@ -16,17 +16,41 @@ checks are built; the behaviour is tracked in `scripts/scenario-open.txt`.
 ## Review findings
 
 The pr-review comment ends with one fenced `fanin-findings` block before the verdict line: a JSON array of
-`{rule, layer, path, severity}`. `layer` is a ladder rung (`compiler`, `check`, `verify`, `review`, `human`),
+`{rule, layer, path, severity}` with an optional one-line `lesson` (QL-31). `layer` is a ladder rung (`compiler`, `check`, `verify`, `review`, `human`),
 `severity` is `blocker`, `major` or `minor`, `rule` a catalogue id or a new key. `review.ParseFindings` reads it; a
 missing, repeated, unclosed or malformed block is `ErrUnreadable`, so the run retries once and then fails: a review
 never turns into a verdict without findings. fanind stores each finding as a `review_finding` event (detail: the
 finding as JSON) in the transaction of `review_posted` and `/metrics` counts them as
 `fanin_review_findings_total{project,rule,layer}` (QL-12 to QL-15).
 
+## Lessons
+
+A project with `quality` keeps lessons in the store table `lessons`, one row per rule: text, layer, source (where it
+was first seen: `review:<task>` or `retro:<milestone>`), first date, last-hit date, hit count, archive date and the
+check task it opened (`model.Lesson`, SCENARIOS QL-25 to QL-31).
+
+- **Feed.** Each finding of a posted review is a hit on its rule, in the transaction of `review_posted`. A finding may
+  carry an optional `lesson`, one line of at most 200 bytes; a non-empty one replaces the text, which starts as the
+  rule key. A milestone close counts one hit, source `retro:<id>`, for each rule that findings named on two or more of
+  its tasks (the retrospective's lessons, ADR-0010).
+- **Decay and budget.** `lesson.Sweep` orders the hot lessons by hits, then last hit (newer first), then rule. A
+  lesson whose last hit is `lesson_decay_weeks` old moves to the cold archive; so does the first prose lesson whose
+  line would take the rendered block past `lesson_budget_bytes`, and every prose lesson after it. Each recording
+  sweeps; a hit on an archived lesson brings it back with its count kept.
+- **Injection.** A worker prompt (all worker templates) ends, before any handover, with the block `lesson.Render`
+  makes from the same sweep at the spawn's clock, so a lesson that decayed since the last recording is left out. An
+  unreadable store refuses the spawn.
+- **Checks, not prose.** A lesson whose rung is `compiler` or `check` is never prose. At `promote_after` hits it opens
+  one owner PR task `check: enforce <rule>` (QL-7) and keeps its ID; while `auto_task_limit` of these tasks are open,
+  the next one waits for a later hit (QL-9).
+
+The archive is kept, never deleted; a project without `quality` records and injects nothing.
+
 ## Ratchet
 
 `quality/baseline.json` holds one number per check: lint findings per rule, `//nolint` comments, skipped tests
-(`t.Skip*`), and the entries in `scripts/file-size-exceptions.txt` and `scripts/scenario-exceptions.txt`.
+(`t.Skip*`), and the entries in `scripts/file-size-exceptions.txt`, `scripts/scenario-exceptions.txt` and
+`scripts/scenario-open.txt` (`scenario_open`, QL-23).
 `make check-ratchet` (part of `make ci`) measures them with `scripts/ratchet-measure.sh` and
 `scripts/check-ratchet.sh` fails when a number is worse than the baseline, and also when it is better: the same PR
 must lower the baseline, so a gain cannot slip back. Regenerate with `scripts/ratchet-measure.sh > quality/baseline.json`.
@@ -44,6 +68,8 @@ quality:
   promote_after: 2
   nightly: [mutation]
   auto_task_limit: 3
+  lesson_decay_weeks: 8
+  lesson_budget_bytes: 2048
 ```
 
 | Key | Type | Default | Notes |
@@ -56,6 +82,8 @@ quality:
 | `promote_after` | integer, at least 1 | `2` | how often a finding recurs before it moves one rung down |
 | `nightly` | list of `mutation`, `bombadil`, `formal` | none | the nightly checks the project's CI runs |
 | `auto_task_limit` | integer, at least 1 | `3` | most tasks fanin opens by itself from quality findings at once |
+| `lesson_decay_weeks` | integer, at least 1 | `8` | weeks without a hit after which a lesson moves to the cold archive |
+| `lesson_budget_bytes` | integer, 256 to 16384 | `2048` | most bytes of the lessons block of a worker prompt |
 
 An absent `quality` changes nothing. The block is a project key only, never under `defaults`; an unknown key inside
 it is an error (QL-2). `config effective` prints it with its defaults filled in (QL-3). Go: `config.Project.Quality`
@@ -74,7 +102,8 @@ go test ./internal/sched -run 'TestRandomOrder$' -sched.seed=N -sched.steps=M
 ```
 
 `-sched.steps` defaults to that size; cut it down to the failing step to shorten the trace. `FuzzSchedOrder` feeds the
-seed through the same driver, with the 32 seeds as corpus: `go test ./internal/sched -run '^$' -fuzz FuzzSchedOrder`.
+seed through the same driver, with the 32 seeds as corpus (the first 4 in the coverage pass, where `TestRandomOrder`
+runs all 32): `go test ./internal/sched -run '^$' -fuzz FuzzSchedOrder`.
 A seed whose violation needs more than a small fix goes into `knownFailing` with a one-line reason; the test fails
 once that seed passes, so the entry is removed with the fix. The same seed always gives the same trace (RP-10): the
 driver settles until the loop and its background goroutines are done, and timers due at the same instant fire in a
@@ -84,8 +113,10 @@ fixed order.
 (SCENARIOS RP-12): once per write index n with `storetest.CrashAt(n)` (write n and all later ones fail; the harness
 stops the scheduler, reopens the DB file and starts a fresh one) and once with `storetest.FailAt(n, err)` (write n
 alone fails). After the restart it checks the invariants plus at most one merge call per PR head, one hook run per
-merge and one green verdict per head. `make ci` runs 4 seeds of 40 steps with every index in its plain pass; the
-`-race` passes run 1 seed of 12 steps and every 4th index. `-sched.crash=all` replays every seed. A failure prints
+merge and one green verdict per head. `make ci` runs 4 seeds of 40 steps with every index in `make test-crash`
+(in `ci-test`, without `-race` or cover): `-sched.part=k/4` replays the indexes i with (i-1)%4 == k, one part per
+`go test`. The coverage pass replays part 0 of the same seeds and covers the same statements; the `-race` passes
+run 1 seed of 12 steps and part 0. `-sched.crash=all` replays every seed. A failure prints
 the replay command; replay one index with
 
 ```sh
@@ -121,7 +152,9 @@ each of its writes (RP-13, RP-14). The hook (`store.WithWriteHook`) is test-only
   - anything else that is not a comment, a blank line, a removed exception, an added enable or an added step is
     ambiguous and counts as a loosening, as does a guarded file the forge gave no hunks for.
   A diff with none of these passes. A forge that cannot read the diff, or an unreadable diff, is an error.
-- **Promotion** (QL-7): a finding seen `promote_after` times is proposed as a check one rung down.
+- **Promotion** (QL-7): a finding seen `promote_after` times is proposed as a check one rung down. Built for
+  lessons whose rung is `compiler` or `check` ([Lessons](#lessons)).
 - **Nightly** (QL-8): fanin reads the nightly result of each `nightly` kind from CI and shows a red one; it runs none.
-- **Auto tasks** (QL-9): fanin opens at most `auto_task_limit` tasks from findings at once; the rest wait.
+- **Auto tasks** (QL-9): fanin opens at most `auto_task_limit` tasks from findings at once; the rest wait. Built for
+  the check tasks of lessons.
 - **Placement** (QL-10): a requirement fanin proposes names the lowest rung that can hold it.

@@ -7,12 +7,16 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/hook"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
@@ -32,6 +36,9 @@ const StepScope = "scope"
 // scopeDiffTimeout bounds the git diff of the scope check, which lists a rename as its old and its new path.
 const scopeDiffTimeout = 30 * time.Second
 
+// headReadTimeout bounds each git read of the worktree's head and state for the Book.
+const headReadTimeout = 30 * time.Second
+
 // Refusals of a verify call; no command ran.
 var (
 	// ErrNotConfigured is a project without verify steps.
@@ -45,7 +52,7 @@ var (
 // Runs checks a run's token and records its heartbeats (internal/report).
 type Runs interface {
 	Current(ctx context.Context, id model.RunID, token string) (model.Run, model.Task, error)
-	Progress(ctx context.Context, id model.RunID, token, text string) error
+	ProgressAttrs(ctx context.Context, id model.RunID, token, text string, attrs model.Attrs) error
 }
 
 // Deps are the Service's collaborators; all are required.
@@ -59,6 +66,8 @@ type Deps struct {
 	Tree func(p config.Project, task model.Task, hint string) (string, bool)
 	// Log defaults to slog.Default.
 	Log *slog.Logger
+	// Book, when set, records the outcome of each step run on a clean head (SCENARIOS GT-14).
+	Book *Book
 }
 
 // Service runs verify tiers.
@@ -101,17 +110,24 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 	if res, err := s.scope(ctx, p, task, tree); err != nil || res.Outcome != faninmcp.OutcomePass {
 		if err == nil {
 			log.WarnContext(ctx, "verify: paths outside allowed_paths", "detail", res.Detail)
-			err = s.d.Runs.Progress(ctx, id, token, ProgressPrefix+string(res.Outcome))
+			err = s.d.Runs.ProgressAttrs(ctx, id, token, ProgressPrefix+string(res.Outcome),
+				model.Attrs{model.AttrVerifyOutcome: string(res.Outcome)})
 		}
 		return res, err
 	}
 	if len(steps) == 0 {
 		return faninmcp.VerifyResult{}, notConfigured
 	}
+	head, err := s.cleanHead(ctx, tree)
+	if err != nil {
+		return faninmcp.VerifyResult{}, err
+	}
 	limit := p.VerifyTimeout.Std()
 	res := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}
+	var book []StepStatus
 	for _, step := range steps {
-		if err := s.d.Runs.Progress(ctx, id, token, ProgressPrefix+step.Name); err != nil {
+		if err := s.d.Runs.ProgressAttrs(ctx, id, token, ProgressPrefix+step.Name,
+			model.Attrs{model.AttrVerifyStep: step.Name}); err != nil {
 			return faninmcp.VerifyResult{}, err
 		}
 		out, err := s.step(ctx, p, step, tree, limit)
@@ -121,12 +137,39 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 		if out.Outcome != faninmcp.OutcomePass {
 			out.Passed = res.Passed
 			res = out
+			book = append(book, StepStatus{Name: step.Name, State: forge.StatusFailure, Summary: out.Detail})
 			break
 		}
 		res.Passed = append(res.Passed, step.Name)
+		book = append(book, StepStatus{Name: step.Name, State: forge.StatusSuccess, Summary: DescriptionPass})
+	}
+	if head != "" && res.Outcome != faninmcp.OutcomeBusy {
+		s.d.Book.Record(p.Name, head, book)
 	}
 	log.InfoContext(ctx, "verify: done", "outcome", string(res.Outcome), "step", res.Step)
-	return res, s.d.Runs.Progress(ctx, id, token, ProgressPrefix+string(res.Outcome))
+	return res, s.d.Runs.ProgressAttrs(ctx, id, token, ProgressPrefix+string(res.Outcome),
+		model.Attrs{model.AttrVerifyOutcome: string(res.Outcome)})
+}
+
+// cleanHead is the worktree's head commit when Book is set and the tree has no uncommitted change, else empty.
+func (s *Service) cleanHead(ctx context.Context, tree string) (string, error) {
+	if s.d.Book == nil {
+		return "", nil
+	}
+	head, err := s.d.Runner.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, "rev-parse", "HEAD"}, Dir: tree,
+		Timeout: headReadTimeout})
+	if err != nil {
+		return "", fmt.Errorf("verify: read the head of %s: %w", tree, err)
+	}
+	dirty, err := s.d.Runner.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, "status", "--porcelain"}, Dir: tree,
+		Timeout: headReadTimeout})
+	if err != nil {
+		return "", fmt.Errorf("verify: read the state of %s: %w", tree, err)
+	}
+	if strings.TrimSpace(string(dirty.Stdout)) != "" {
+		return "", nil
+	}
+	return strings.TrimSpace(string(head.Stdout)), nil
 }
 
 // scope compares the branch's changed paths with the task's allowed_paths, read now, with the matcher the gate's
@@ -153,11 +196,48 @@ func (s *Service) scope(ctx context.Context, p config.Project, task model.Task, 
 	if len(out) == 0 {
 		return pass, nil
 	}
+	patches, err := s.diffPatches(ctx, p, tree, slices.Concat(out, scope.RegistryFiles()))
+	if err != nil {
+		return faninmcp.VerifyResult{}, err
+	}
+	follow := scope.ImportFollowUps(task.AllowedPaths, out, patches)
+	out = slices.DeleteFunc(out, func(o string) bool { return slices.Contains(follow, o) })
+	facts := scope.Facts{Allowed: task.AllowedPaths, Text: task.Prompt,
+		Read: func(rel string) ([]byte, error) { return os.ReadFile(filepath.Join(tree, rel)) }}
+	if p.Quality != nil {
+		facts.Guard = p.Quality.GuardPaths
+	}
+	out, _, err = scope.Resolve(facts, out, patches)
+	if err != nil {
+		return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q: %w", p.Name, err)
+	}
+	if len(out) == 0 {
+		return pass, nil
+	}
 	return faninmcp.VerifyResult{Outcome: faninmcp.OutcomeFail, Step: StepScope,
 		Detail: fmt.Sprintf("changed paths outside allowed_paths: %d", len(out)),
 		Log: "outside allowed_paths " + strings.Join(task.AllowedPaths, ", ") + ":\n" + strings.Join(out, "\n") +
 			"\nRevert the change to each path (a rename or deletion counts by both paths), or report blocked with " +
 			"reason needs_decision and widen_paths naming the paths; fanind then widens the scope or asks the owner."}, nil
+}
+
+// diffPatches reads the branch's diff of paths against the base (SCENARIOS SC-18, SC-21..SC-23).
+func (s *Service) diffPatches(ctx context.Context, p config.Project, tree string, paths []string) (
+	[]forge.FilePatch, error) {
+	argv := append([]string{gitProgram, "diff", "--no-renames", "-U0", remote + "/" + p.Base + "...HEAD", "--"}, paths...)
+	res, err := s.d.Runner.Run(ctx, runtime.Cmd{Argv: argv, Dir: tree, Timeout: scopeDiffTimeout})
+	if err != nil {
+		return nil, fmt.Errorf("verify: project %q: read the diff of the paths outside allowed_paths: %w; "+
+			"fetch the base branch and try again", p.Name, err)
+	}
+	if strings.TrimSpace(string(res.Stdout)) == "" {
+		return nil, nil
+	}
+	patches, err := forge.SplitDiff(string(res.Stdout))
+	if err != nil {
+		return nil, fmt.Errorf("verify: project %q: %w", p.Name, err)
+	}
+	return patches, nil
 }
 
 // step runs one step, under the host lease when it is heavy.

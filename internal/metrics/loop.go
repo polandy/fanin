@@ -13,15 +13,19 @@ import (
 // Loop holds the numbers only the scheduler loop knows. The loop sets them, a scrape reads them; every method
 // takes a nil receiver, so a daemon without a loop passes none.
 type Loop struct {
-	noDriver  atomic.Int64
-	avoided   atomic.Int64
-	deferred  atomic.Int64
-	gateSince atomic.Int64
-	stalled   atomic.Int64
-	alarms    atomic.Int64
-	mu        sync.Mutex
-	loops     map[string]int64
-	retries   map[string]int64
+	noDriver   atomic.Int64
+	avoided    atomic.Int64
+	deferred   atomic.Int64
+	gateSince  atomic.Int64
+	stalled    atomic.Int64
+	alarms     atomic.Int64
+	quota      atomic.Int64
+	quotaWarn  atomic.Int64
+	mu         sync.Mutex
+	loops      map[string]int64
+	retries    map[string]int64
+	overBudget map[string]int64
+	exceeded   map[model.BudgetPhase]int64
 }
 
 // MergeRetry counts a merge step started again for reason (SCENARIOS MG-22, RP-27).
@@ -45,6 +49,52 @@ func (l *Loop) MergeRetries(reason string) int64 {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.retries[reason]
+}
+
+// TokenOverBudget counts a run that crossed level of its measured token budget (SCENARIOS AW-61).
+func (l *Loop) TokenOverBudget(level string) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.overBudget == nil {
+		l.overBudget = map[string]int64{}
+	}
+	l.overBudget[level]++
+}
+
+// TokenOverBudgets is the number of crossings of level since the process started.
+func (l *Loop) TokenOverBudgets(level string) int64 {
+	if l == nil {
+		return 0
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.overBudget[level]
+}
+
+// BudgetExceeded counts a task that ran over the state budget of phase (SCENARIOS WD-28).
+func (l *Loop) BudgetExceeded(phase model.BudgetPhase) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.exceeded == nil {
+		l.exceeded = map[model.BudgetPhase]int64{}
+	}
+	l.exceeded[phase]++
+}
+
+// StateBudgetExceeded is the number of tasks that ran over the budget of phase since the process started.
+func (l *Loop) StateBudgetExceeded(phase model.BudgetPhase) int64 {
+	if l == nil {
+		return 0
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.exceeded[phase]
 }
 
 // ReconcileLoop counts a repair of reason that kept failing and went to the owner.
@@ -83,6 +133,36 @@ func (l *Loop) Stalled() int {
 		return 0
 	}
 	return int(l.stalled.Load())
+}
+
+// QuotaLimited counts a model quota backoff the loop opened (SCENARIOS GH-69).
+func (l *Loop) QuotaLimited() {
+	if l != nil {
+		l.quota.Add(1)
+	}
+}
+
+// QuotaWarned counts a usage window that passed its warn_pct (SCENARIOS QD-8).
+func (l *Loop) QuotaWarned() {
+	if l != nil {
+		l.quotaWarn.Add(1)
+	}
+}
+
+// QuotaWarnings is the number of usage-window warnings since the process started.
+func (l *Loop) QuotaWarnings() int64 {
+	if l == nil {
+		return 0
+	}
+	return l.quotaWarn.Load()
+}
+
+// QuotaLimits is the number of model quota backoffs since the process started.
+func (l *Loop) QuotaLimits() int64 {
+	if l == nil {
+		return 0
+	}
+	return l.quota.Load()
 }
 
 // StallAlarm counts a stalled project the loop raised.
@@ -178,6 +258,8 @@ type options struct {
 	facts      FactsSource
 	suppressed func() map[model.EventType]int64
 	dbSize     func() (store.Size, bool)
+	streams    *Streams
+	timings    *Timings
 }
 
 // WithSuppressed adds fanin_events_suppressed_total, read from counts at each scrape (SCENARIOS SQ-22).

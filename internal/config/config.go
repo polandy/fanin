@@ -70,6 +70,12 @@ const (
 	MergePolicyGo   = "go"
 )
 
+// merge.release_freeze values: auto opens a release hold on the owner's go for a release PR (SCENARIOS MG-31).
+const (
+	ReleaseFreezeOff  = "off"
+	ReleaseFreezeAuto = "auto"
+)
+
 // review_kind values: who reviews an opencode PR, the headless Claude review or the sandbox (SCENARIOS OC-11).
 const (
 	ReviewKindClaude   = "claude"
@@ -135,6 +141,8 @@ type Config struct {
 	EventRate EventRate
 	// StoreBudget is the alarm on a growing database (SCENARIOS OB-28).
 	StoreBudget StoreBudget
+	// API bounds the SSE streams and waits (SCENARIOS AC-10, AC-11).
+	API API
 	// SelfDeploy triggers the deploy of fanind's own project after a merge; nil leaves it off (DP-8).
 	SelfDeploy *SelfDeploy
 	// lines maps each file (relative to Dir) to the line of every key in it, for the effective config.
@@ -186,22 +194,6 @@ type Host struct {
 	Observe bool   `yaml:"observe,omitempty"`
 }
 
-// Forge is a code forge; TokenEnv names the variable that holds its token.
-type Forge struct {
-	Kind     string `yaml:"kind"`
-	URL      string `yaml:"url,omitempty"`
-	TokenEnv string `yaml:"token_env"`
-}
-
-// WorkerKind is one way to run a worker; a kind without Models takes no model.
-type WorkerKind struct {
-	Runtime      string   `yaml:"runtime"`
-	Models       []string `yaml:"models,omitempty"`
-	DefaultModel string   `yaml:"default_model,omitempty"`
-	// OptInModels are models of Models that only an explicit owner model may select (MC-7).
-	OptInModels []string `yaml:"opt_in_models,omitempty"`
-}
-
 // Picker is the worker kind and model of the picker run.
 type Picker struct {
 	Kind  string `yaml:"kind"`
@@ -210,32 +202,39 @@ type Picker struct {
 
 // Project is one project file with the daemon and schema defaults applied.
 type Project struct {
-	Name          string `yaml:"-"`
-	Path          string `yaml:"path"`
-	Host          string `yaml:"host"`
-	Forge         string `yaml:"forge"`
-	Base          string `yaml:"base"`
-	Fallback      string `yaml:"fallback,omitempty"`
-	WorkerKind    string `yaml:"worker_kind"`
-	WorkerRuntime string `yaml:"worker_runtime"`
-	Model         string `yaml:"model,omitempty"`
-	ReviewSkill   string `yaml:"review_skill"`
-	ReviewModel   string `yaml:"review_model"`
-	ReviewKind    string `yaml:"review_kind"`
+	Name     string `yaml:"-"`
+	Path     string `yaml:"path"`
+	Host     string `yaml:"host"`
+	Forge    string `yaml:"forge"`
+	Base     string `yaml:"base"`
+	Fallback string `yaml:"fallback,omitempty"`
+	// QuotaFallback are the kinds and models a run may move to when its own runway is too short, in order (QD-6).
+	QuotaFallback []QuotaCandidate `yaml:"quota_fallback,omitempty"`
+	WorkerKind    string           `yaml:"worker_kind"`
+	WorkerRuntime string           `yaml:"worker_runtime"`
+	Model         string           `yaml:"model,omitempty"`
+	ReviewSkill   string           `yaml:"review_skill"`
+	ReviewModel   string           `yaml:"review_model"`
+	ReviewKind    string           `yaml:"review_kind"`
 	// Arbiter is how far a stuck review's arbiter reaches, recommend or decide; ArbiterModel is its model (OC-31).
 	Arbiter       string   `yaml:"arbiter"`
 	ArbiterModel  string   `yaml:"arbiter_model"`
 	ReviewTimeout Duration `yaml:"review_timeout"`
 	MaxParallel   int      `yaml:"max_parallel"`
-	// MaxActivePRs and MaxParkedPRs limit the unmerged PRs that run or wait on a trigger (CH-8); FixLaneSlots caps its fix lane (CH-19).
-	MaxActivePRs  int      `yaml:"max_active_prs"`
-	MaxParkedPRs  int      `yaml:"max_parked_prs"`
-	FixLaneSlots  int      `yaml:"fix_lane_slots"`
-	Budgets       Budgets  `yaml:"budgets"`
-	Merge         Merge    `yaml:"merge"`
-	StallAfter    Duration `yaml:"stall_after"`
-	WorkerTimeout Duration `yaml:"worker_timeout"`
-	WorkerMaxWall Duration `yaml:"worker_max_wall"`
+	// MaxActivePRs and MaxParkedPRs limit the unmerged PRs that run or wait on a trigger (CH-8); FixLaneSlots caps its fix lane (CH-19); FixLintLines caps the lint findings of a fix nudge (GH-71); ReturnSlots are the slots past max_parallel only gate returns use (CH-54).
+	MaxActivePRs int `yaml:"max_active_prs"`
+	MaxParkedPRs int `yaml:"max_parked_prs"`
+	FixLaneSlots int `yaml:"fix_lane_slots"`
+	ReturnSlots  int `yaml:"return_slots"`
+	FixLintLines int `yaml:"fix_lint_lines"`
+	// SharedRedMinPRs is how many open PRs red on one cause open a branches ci hold with one fix; 0 is off (FX-3).
+	SharedRedMinPRs int      `yaml:"shared_red_min_prs"`
+	Budgets         Budgets  `yaml:"budgets"`
+	Merge           Merge    `yaml:"merge"`
+	Intake          Intake   `yaml:"intake"` // thin-task checks of owner intake (SCENARIOS IN-14, IN-15)
+	StallAfter      Duration `yaml:"stall_after"`
+	WorkerTimeout   Duration `yaml:"worker_timeout"`
+	WorkerMaxWall   Duration `yaml:"worker_max_wall"`
 	// UnknownStatusLimit is how long a worker status may stay unknown before the owner is asked (SCENARIOS WD-11).
 	UnknownStatusLimit Duration `yaml:"unknown_status_limit"`
 	// LoopStallAfter is how long a project with ready tasks and no worker may see no event before the owner is asked
@@ -260,6 +259,10 @@ type Project struct {
 	// Hook is the post-merge hook's contract block (SCENARIOS MG-21, RP-26).
 	Hook       Hook   `yaml:"hook"`
 	PreGoCheck string `yaml:"pre_go_check,omitempty"`
+	// PreGoCheckHost is the ssh destination that runs the pre_go_check instead of this host (SCENARIOS GT-13).
+	PreGoCheckHost string `yaml:"pre_go_check_host,omitempty"`
+	// PreGoCheckTimeout kills a pre_go_check past it; zero means the default of 30m (GT-13).
+	PreGoCheckTimeout Duration `yaml:"pre_go_check_timeout,omitempty"`
 	// Verify is the fast tier the fanin_verify tool runs in a run's worktree (SCENARIOS AW-17).
 	Verify []VerifyStep `yaml:"verify,omitempty"`
 	// VerifyTimeout bounds each verify step and a heavy step's wait for the host lease (AW-18, AW-19).
@@ -282,6 +285,9 @@ type Project struct {
 	Roles Roles `yaml:"roles,omitempty"`
 	// ModelRules choose the worker model per task by fixed rules (MC-1).
 	ModelRules ModelRules `yaml:"model_rules,omitempty"`
+	// Lessons is the checklist of recent red causes in the worker prompt and the fix nudge (RC-2).
+	Lessons Lessons `yaml:"lessons"`
+	Learn   Learn   `yaml:"learn"` // Learn queues a learn task for a red cause that recurs (LR-1).
 	// Instructions and InstructionsFile are the standing rules of every worker prompt; at most one is set (WI-1).
 	Instructions     string `yaml:"instructions,omitempty"`
 	InstructionsFile string `yaml:"instructions_file,omitempty"`
@@ -291,25 +297,21 @@ type Project struct {
 	CommitTrailers []string `yaml:"commit_trailers,omitempty"`
 	// ReviewChecks is the extra evidence the review of each head gets (SCENARIOS OC-10).
 	ReviewChecks []ReviewCheck `yaml:"review_checks,omitempty"`
-	// ClashSeries are the numbered series (regexes with one capture group for the number) whose sequence number two
-	// open PRs may not both add; none means the defaults adr/NNNN- and migrations/NNNN_ (SCENARIOS CH-31, MG-30).
-	ClashSeries []string `yaml:"clash_series,omitempty"`
+	// ClashSeries are numbered series; ClashGapless those whose later PR waits, not a gap number (CH-31, CH-45).
+	ClashSeries  []string `yaml:"clash_series,omitempty"`
+	ClashGapless []string `yaml:"clash_gapless,omitempty"`
+	// ReserveNumbers makes workers reserve the ClashSeries numbers through fanind; the gate checks them (CH-48).
+	ReserveNumbers bool `yaml:"reserve_numbers,omitempty"`
 	// ReviewSkipPaths are the low-risk path patterns whose PRs get no review run (SCENARIOS OC-17).
 	ReviewSkipPaths []string `yaml:"review_skip_paths,omitempty"`
+	// ReviewScreenshotHosts allow-lists the PR body's screenshot hosts; empty means the review's default (OC-51).
+	ReviewScreenshotHosts []string `yaml:"review_screenshot_hosts,omitempty"`
 	// Permissions is what fanind approves of a worker's permission prompts (SCENARIOS PM-1).
 	Permissions Permissions `yaml:"permissions"`
 	// Milestones turns on the project's increments; nil means the project has none (SCENARIOS MS-1).
 	Milestones *Milestones `yaml:"milestones,omitempty"`
 	// Color overrides the colour derived from the name; empty means derived (SCENARIOS UI-4, UI-5).
 	Color string `yaml:"color,omitempty"`
-}
-
-// Milestones is a project's milestones block.
-type Milestones struct {
-	// Acceptance is the instructions of each milestone's acceptance task (SCENARIOS MS-5).
-	Acceptance string `yaml:"acceptance"`
-	// Release is the instructions of the release task after an approved acceptance; empty means no release (MS-8).
-	Release string `yaml:"release,omitempty"`
 }
 
 // ReviewCheckRender is the review check kind that attaches a CI artifact's screenshots (SCENARIOS OC-10).
@@ -330,14 +332,6 @@ type ReviewCheck struct {
 	Widths   []int  `yaml:"widths"`
 	MaxFiles int    `yaml:"max_files"`
 	MaxBytes int64  `yaml:"max_bytes"`
-}
-
-// Budgets bound a run and a task (C-BUDGET).
-type Budgets struct {
-	FixRoundsPerRun int   `yaml:"fix_rounds_per_run"`
-	RolloverPct     int   `yaml:"rollover_pct"`
-	MaxTokensPerRun int64 `yaml:"max_tokens_per_run"`
-	MaxRunsPerTask  int   `yaml:"max_runs_per_task"`
 }
 
 // Load reads the config directory dir, validates every file against its embedded schema and the references

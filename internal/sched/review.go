@@ -12,9 +12,11 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/lesson"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime/headless"
+	"github.com/polandy/fanin/internal/runtime/quota"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -86,6 +88,9 @@ func (s *Scheduler) review(ctx context.Context, p config.Project, run model.Run,
 	if s.reviewDrain[run.TaskID] != "" {
 		return nil
 	}
+	if deferred, err := s.quotaDefersAgent(ctx, p, run.TaskID); err != nil || deferred {
+		return err
+	}
 	// A re-gate armed up front starts the review again after a restart; one that fires mid-run starts nothing.
 	if err := s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now().Add(gate.RetryInterval)); err != nil {
 		return err
@@ -109,7 +114,9 @@ func (s *Scheduler) review(ctx context.Context, p config.Project, run model.Run,
 	log.InfoContext(ctx, "sched: fanin review started", "pr", pr, "head", head, "since", since)
 	lctx := ctx
 	s.goCounted(actx, log, func(ctx context.Context) {
+		began := s.d.Clock.Now()
 		out, err := s.d.Reviewer.Review(ctx, p, run, pr, head, since)
+		s.d.Timings.Review(s.d.Clock.Now().Sub(began))
 		if err == nil {
 			s.writeReviewResult(ctx, p, result, run, pr, out)
 		}
@@ -162,6 +169,13 @@ func (s *Scheduler) reviewFailed(ctx context.Context, p config.Project, run mode
 		return s.reviewEnd(ctx, p, run, model.EventReviewFailed, detail, s.d.Clock.Now().Add(gate.WatchInterval),
 			reviewResult{})
 	}
+	if notice, ok := quota.NoticeOf(cause); ok {
+		until, err := s.quotaLimited(ctx, p.Name, run.TaskID, run.ID, notice)
+		if err != nil {
+			return err
+		}
+		return s.reviewEnd(ctx, p, run, model.EventReviewFailed, detail, until, reviewResult{})
+	}
 	typ, msg := model.EventReviewFailed, ReviewFailed
 	if errors.Is(cause, headless.ErrTimeout) {
 		typ, msg = model.EventReviewTimedOut, ReviewTimedOut
@@ -175,11 +189,11 @@ func (s *Scheduler) reviewFailed(ctx context.Context, p config.Project, run mode
 		log.ErrorContext(ctx, msg, "pr", pr, "head", head, "attempt", f.n, "err", cause)
 		s.reviewFails[run.TaskID] = f
 		return s.reviewEnd(ctx, p, run, typ, detail, s.d.Clock.Now().Add(gate.RetryInterval),
-			reviewResult{verdict: model.ReviewFailed, head: head})
+			reviewResult{verdict: model.ReviewFailed, head: head, note: reviewResultDetail(pr, cause)})
 	}
 	log.ErrorContext(ctx, ReviewCapped, "pr", pr, "head", head, "attempt", f.n, "err", cause)
 	delete(s.reviewFails, run.TaskID)
-	failed := reviewResult{verdict: model.ReviewFailed, head: head}
+	failed := reviewResult{verdict: model.ReviewFailed, head: head, note: reviewResultDetail(pr, cause)}
 	if err := s.reviewEnd(ctx, p, run, typ, detail, time.Time{}, failed); err != nil {
 		return err
 	}
@@ -195,32 +209,40 @@ func reviewDetail(pr int, head string, err error) string {
 	return fmt.Sprintf("#%d head %s: %v", pr, head, err)
 }
 
+// reviewResultDetail is the detail of a review_result event: the PR and the error of a failed run; the head is an attr.
+func reviewResultDetail(pr int, err error) string {
+	if err == nil {
+		return fmt.Sprintf("#%d", pr)
+	}
+	return fmt.Sprintf("#%d: %v", pr, err)
+}
+
 // reviewResult is the outcome a review end records as a review_result event; an empty verdict records none, as
 // for a head that was not settled.
 type reviewResult struct {
 	verdict model.ReviewVerdict
 	head    string
+	// note is the detail of the review_result event; empty takes the detail of the review end event.
+	note string
 	// round is the blocker ledger round of PR pr to store with the result; nil stores none.
 	round *blockerRound
-	// pr is the PR whose stored reviewed description a round-less review clears; zero touches none.
+	// desc is the description fingerprint a round-less not-ready review saw.
+	desc string
+	// pr is the PR whose stored reviewed description a round-less review sets to desc; zero touches none.
 	pr int
 }
 
 // reviewEnd records how a review run ended, its review_result and its findings, each as a review_finding event,
-// and, unless due is zero, arms the gate read at due, in one transaction. The round is the review_result count
-// of the task plus one.
+// and, unless due is zero, arms the gate read at due, in one transaction. The round is the task's stored review
+// round count plus one.
 func (s *Scheduler) reviewEnd(ctx context.Context, p config.Project, run model.Run, typ model.EventType,
 	detail string, due time.Time, res reviewResult, findings ...model.Finding) error {
-	evs, err := s.d.Store.Events(ctx, run.TaskID)
+	f, err := s.d.Store.DecisionFacts(ctx, run.TaskID)
 	if err != nil {
-		return fmt.Errorf("sched: read the events of %s: %w", run.TaskID, err)
+		return fmt.Errorf("sched: read the facts of %s: %w", run.TaskID, err)
 	}
-	round := 1
-	for _, ev := range evs {
-		if ev.Type == model.EventReviewResult {
-			round++
-		}
-	}
+	round := f.ReviewRounds + 1
+	resultDetail := detail
 	err = s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if _, err := tx.AppendEvent(ctx, model.Event{Type: typ, Project: p.Name, TaskID: run.TaskID, RunID: run.ID,
 			Detail: detail}); err != nil {
@@ -229,8 +251,21 @@ func (s *Scheduler) reviewEnd(ctx context.Context, p config.Project, run model.R
 		if res.verdict != "" {
 			attrs := model.Attrs{model.AttrVerdict: string(res.verdict), model.AttrRound: strconv.Itoa(round),
 				model.AttrHead: res.head}
+			if res.note != "" {
+				resultDetail = res.note
+			}
 			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventReviewResult, Project: p.Name,
-				TaskID: run.TaskID, RunID: run.ID, Detail: detail, Attrs: attrs}); err != nil {
+				TaskID: run.TaskID, RunID: run.ID, Detail: resultDetail, Attrs: attrs}); err != nil {
+				return err
+			}
+		}
+		if p.Quality != nil {
+			hits := make([]model.LessonHit, 0, len(findings))
+			for _, f := range findings {
+				hits = append(hits, model.LessonHit{Rule: f.Rule, Text: f.Lesson, Layer: f.Layer,
+					Source: model.LessonSourceReview + string(run.TaskID)})
+			}
+			if err := lesson.Record(ctx, tx, p.Name, *p.Quality, hits); err != nil {
 				return err
 			}
 		}
@@ -258,7 +293,7 @@ func (s *Scheduler) reviewEnd(ctx context.Context, p config.Project, run model.R
 			}
 		}
 		if res.round == nil && res.pr != 0 {
-			if err := tx.SaveDescriptionSeen(ctx, p.Name, res.pr, ""); err != nil {
+			if err := tx.SaveDescriptionSeen(ctx, p.Name, res.pr, res.desc); err != nil {
 				return err
 			}
 		}

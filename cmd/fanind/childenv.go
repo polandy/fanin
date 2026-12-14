@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"slices"
 
 	"github.com/polandy/fanin/internal/config"
@@ -22,8 +23,13 @@ func projectForgeToken(cfg config.Config, project string, getenv func(string) st
 	if !ok {
 		return forge.Secret{}
 	}
-	if env := cfg.Forges[p.Forge].TokenEnv; env != "" {
-		return forge.NewSecret(getenv(env))
+	f := cfg.Forges[p.Forge]
+	if f.TokenEnv == "" && f.TokenFile == "" {
+		return forge.Secret{}
 	}
-	return forge.Secret{}
+	token, err := f.Token(getenv, os.ReadFile)
+	if err != nil {
+		return forge.Secret{}
+	}
+	return forge.NewSecret(token)
 }

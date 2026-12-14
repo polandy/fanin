@@ -7,10 +7,10 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
-	"github.com/polandy/fanin/internal/stats"
+	"github.com/polandy/fanin/internal/model"
 )
 
-func boundOf(b stats.Bound) [2]float64 {
+func boundOf(b model.Bound) [2]float64 {
 	var out [2]float64
 	if b.Min != nil {
 		out[0] = *b.Min
@@ -24,7 +24,7 @@ func boundOf(b stats.Bound) [2]float64 {
 func TestStatsConfig(t *testing.T) {
 	t.Run("SF-27_unset_keeps_the_defaults", func(t *testing.T) {
 		cfg, _ := mustLoad(t, baseTree())
-		if diff := cmp.Diff(stats.DefaultTargets(), cfg.StatsTargets()); diff != "" {
+		if diff := cmp.Diff(model.DefaultTargets(), cfg.StatsTargets()); diff != "" {
 			t.Errorf("targets (-want +got):\n%s", diff)
 		}
 	})
@@ -34,19 +34,19 @@ func TestStatsConfig(t *testing.T) {
 			"    slot_utilisation: {min: 0.4, max: 0.9}\n  regression: {relative: 0.1, min_sample: 5}\n"
 		cfg, _ := mustLoad(t, with(map[string]string{fileFanin: yml}))
 		got := cfg.StatsTargets()
-		if v := boundOf(got.Bounds[stats.MeasureCycleP50]); v != [2]float64{0, (30 * time.Minute).Seconds()} {
+		if v := boundOf(got.Bounds[model.MeasureCycleP50]); v != [2]float64{0, (30 * time.Minute).Seconds()} {
 			t.Errorf("cycle p50 = %v", v)
 		}
-		if v := boundOf(got.Bounds[stats.MeasureZeroTouch]); v != [2]float64{0.5, 0} {
+		if v := boundOf(got.Bounds[model.MeasureZeroTouch]); v != [2]float64{0.5, 0} {
 			t.Errorf("zero touch = %v", v)
 		}
-		if v := boundOf(got.Bounds[stats.MeasureSlotUtilisation]); v != [2]float64{0.4, 0.9} {
+		if v := boundOf(got.Bounds[model.MeasureSlotUtilisation]); v != [2]float64{0.4, 0.9} {
 			t.Errorf("slots = %v", v)
 		}
-		if v := boundOf(got.Bounds[stats.MeasureCycleP85]); v != [2]float64{0, (2 * time.Hour).Seconds()} {
+		if v := boundOf(got.Bounds[model.MeasureCycleP85]); v != [2]float64{0, (2 * time.Hour).Seconds()} {
 			t.Errorf("cycle p85 = %v, want the default", v)
 		}
-		if got.Regression != (stats.Regression{Relative: 0.1, MinSample: 5}) {
+		if got.Regression != (model.Regression{Relative: 0.1, MinSample: 5}) {
 			t.Errorf("regression = %+v", got.Regression)
 		}
 	})

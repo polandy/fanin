@@ -5,9 +5,7 @@ AW-34	no real BusyProbe adapter yet: nothing wires Deps.Busy, so only the lease 
 VF-8	no feature selection yet
 VF-14	no PID cleanup yet
 QL-5	no quality report reader yet
-QL-7	no promotion of recurring findings yet
 QL-8	no nightly result reader yet
-QL-9	no automatic quality tasks yet
 QL-10	no ladder placement in proposals yet
 QL-11	the gate does not run quality.mirror yet
 TU-3	no fanin tui yet (TUI PR 5)
@@ -79,7 +77,6 @@ EX-21	explore pilot is not built yet (docs/dev/spec/explore.md)
 EX-22	explore pilot is not built yet (docs/dev/spec/explore.md)
 EX-23	explore pilot is not built yet (docs/dev/spec/explore.md)
 EX-24	explore pilot is not built yet (docs/dev/spec/explore.md)
-FV-3	formal skill layout and coverage.md frontmatter are not parsed yet (docs/dev/spec/formal.md)
 FV-4	result.json formal section is not parsed yet (docs/dev/spec/formal.md)
 FV-5	a formal violation does not fail the gate yet (docs/dev/spec/formal.md)
 FV-6	formal_maintenance gate cause and the maintain-formal-verification task are not built yet (docs/dev/spec/formal.md)

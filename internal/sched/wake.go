@@ -40,6 +40,9 @@ func (s *Scheduler) nextWake(ctx context.Context) (<-chan time.Time, error) {
 			}
 		}
 	}
+	if until, active := s.quotaUntil(); active {
+		next = earliest(next, until)
+	}
 	if at := s.nextObserveWake(); !at.IsZero() && (next.IsZero() || at.Before(next)) {
 		next = at
 	}
@@ -52,6 +55,7 @@ func (s *Scheduler) nextWake(ctx context.Context) (<-chan time.Time, error) {
 	}
 	next = earliest(next, s.deployDrainUntil)
 	next = earliest(next, s.stallWake)
+	next = earliest(next, s.nextQuotaWake())
 	next = earliest(next, s.drainUntil)
 	next = earliest(next, s.retentionAt)
 	if next.IsZero() {

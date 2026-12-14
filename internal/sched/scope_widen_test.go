@@ -53,13 +53,22 @@ func widenRig(t *testing.T, cfg config.Config, files []string) (*mergeRig, *fake
 	return r, sc
 }
 
-// drained waits for an idle loop and no background goroutine, waking the loop each round with a marker.
+// drained waits for a loop wait after a marker that is settled: the events the loop appended itself are read too,
+// and no background goroutine is left. Each unsettled wait appends a new marker to wake the loop again.
 func (r *mergeRig) drained() {
 	r.t.Helper()
-	r.quiet()
-	for r.s.background.Load() != 0 {
-		r.quiet()
-	}
+	seq := r.marker()
+	r.until(func() bool {
+		l := r.last.Load()
+		if l == nil || l.cursor < seq {
+			return false
+		}
+		if l.settled() {
+			return true
+		}
+		seq = r.marker()
+		return false
+	})
 }
 
 // fullEvents lists the task's events of typ with their actor.
@@ -682,6 +691,40 @@ func TestScopeBlockedBeforeWidening(t *testing.T) {
 		}
 		if got := r.task("a1").State; got != model.TaskRunning {
 			t.Errorf("task state = %s, want %s", got, model.TaskRunning)
+		}
+	})
+}
+
+// TestScopeImpliedSC24 covers SCENARIOS SC-24: the files the task's scope implies are recorded on the run as one
+// decision by fanind, and the gate goes on without a scope question.
+func TestScopeImpliedSC24(t *testing.T) {
+	t.Run("SC-24_implied_files_are_recorded_and_the_task_merges", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.scopes = &fakeScopes{state: forge.StatusSuccess, implied: []scope.Implied{
+			{Path: "internal/scope/a_test.go", Rule: scope.RuleTestSibling}}}
+		r.start()
+		run := r.startScoped("a1", []string{"internal/scope/a.go"})
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		ds, err := r.st.Decisions(t.Context(), false)
+		if err != nil {
+			t.Fatalf("Decisions = %v", err)
+		}
+		if len(ds) != 1 || ds[0].DecidedBy != model.ActorFanind || ds[0].RunID != run.ID ||
+			!strings.Contains(ds[0].Question, "internal/scope/a_test.go") ||
+			!strings.Contains(ds[0].Why, string(scope.RuleTestSibling)) {
+			t.Fatalf("decisions = %+v, want one by fanind on %s naming a_test.go and its rule", ds, run.ID)
+		}
+	})
+	t.Run("SC-24_no_implied_file_records_nothing", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.scopes = &fakeScopes{state: forge.StatusSuccess}
+		r.start()
+		run := r.startScoped("a1", []string{"internal/scope/a.go"})
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if ds, err := r.st.Decisions(t.Context(), false); err != nil || len(ds) != 0 {
+			t.Fatalf("decisions = %+v, %v, want none", ds, err)
 		}
 	})
 }

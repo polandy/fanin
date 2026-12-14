@@ -70,6 +70,8 @@ const (
 	ruleGlob       = "glob-valid"
 	// ruleVerifyHost is a verify_run.host that is not the local host.
 	ruleVerifyHost = "verify-host-local"
+	// rulePreGoHost is a pre_go_check_host or pre_go_check_timeout without a pre_go_check.
+	rulePreGoHost = "pre-go-host-needs-check"
 	// ruleAllowRule is a permissions.allow entry that is no valid, non-blanket rule.
 	ruleAllowRule = "allow-rule"
 	// ruleProxyCIDR is a trusted_proxy cidr that does not parse or trusts every address.
@@ -243,6 +245,7 @@ type faninFile struct {
 	SelfDeploy         *SelfDeploy `yaml:"self_deploy"`
 	EventRate          EventRate   `yaml:"event_rate"`
 	StoreBudget        StoreBudget `yaml:"store_budget"`
+	API                API         `yaml:"api"`
 }
 
 type hostsFile struct {
@@ -275,6 +278,9 @@ func (t tree) build() (Config, error) {
 		StoreBudget: StoreBudget{SizeMB: cmp.Or(f.StoreBudget.SizeMB, DefaultStoreSizeMB),
 			WALMB:          cmp.Or(f.StoreBudget.WALMB, DefaultStoreWALMB),
 			GrowthPerDayMB: cmp.Or(f.StoreBudget.GrowthPerDayMB, DefaultStoreGrowthDayMB)},
+		API: API{MaxStreams: cmp.Or(f.API.MaxStreams, DefaultAPIMaxStreams),
+			StreamWriteTimeout: cmp.Or(f.API.StreamWriteTimeout, Duration(DefaultAPIStreamWriteTimeout)),
+			LiveViewers:        cmp.Or(f.API.LiveViewers, DefaultAPILiveViewers)},
 		Hosts: map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
 	for i := range cfg.Prices {
 		cfg.Prices[i].From = strings.TrimSuffix(cfg.Prices[i].From, yamlMidnight)
@@ -316,7 +322,12 @@ func (t tree) build() (Config, error) {
 		cfg.Hosts[name] = Host{Name: name, Address: h.Address, Observe: h.Observe}
 	}
 	maps.Copy(cfg.Forges, forges.Forges)
-	maps.Copy(cfg.WorkerKinds, kinds.Kinds)
+	for name, k := range kinds.Kinds {
+		if u := k.Usage; u != nil {
+			u.WarnPct, u.Recheck = cmp.Or(u.WarnPct, DefaultUsageWarnPct), cmp.Or(u.Recheck, Duration(DefaultUsageRecheck))
+		}
+		cfg.WorkerKinds[name] = k
+	}
 	cfg.Picker = kinds.Picker
 	base, err := settingsDefaults()
 	if err != nil {
@@ -343,6 +354,9 @@ func (t tree) build() (Config, error) {
 		merged := merge(merge(merge(map[string]any{}, base), daemonDefaults), m)
 		var p Project
 		if err := decodeStrict(d.path, merged, &p); err != nil {
+			return Config{}, err
+		}
+		if err := p.Learn.validate(d.path, p.Quality); err != nil {
 			return Config{}, err
 		}
 		p.Name = projectName(d.path)

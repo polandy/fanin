@@ -7,16 +7,15 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/stats"
 )
 
 // MetricsData is what the Prometheus endpoint adds to the event counts: derived rows read at scrape time, so a
 // restart changes no series.
 type MetricsData struct {
 	// Tasks are the facts of every task.
-	Tasks []stats.TaskFacts
+	Tasks []model.TaskFacts
 	// Runs are the run facts.
-	Runs []stats.RunFacts
+	Runs []model.RunFacts
 	// Reviews counts review_result events per project and verdict.
 	Reviews []Count
 	// CIRuns counts stored CI runs per project and conclusion.
@@ -33,8 +32,16 @@ type MetricsData struct {
 	SlotBusySeconds map[string]int64
 	// OldestQueued is when the oldest queued task was created; zero without one.
 	OldestQueued time.Time
+	// StateSince lists, per project and open state, since when its longest-waiting task has been in it (OB-37).
+	StateSince []StateSince
 	// RollupAt is the time the slot hours are computed up to; zero before the first update.
 	RollupAt time.Time
+}
+
+// StateSince is the oldest state_since among a project's open tasks in one state.
+type StateSince struct {
+	Project, State string
+	Since          time.Time
 }
 
 // MetricsData reads the derived rows of the metrics endpoint.
@@ -71,6 +78,20 @@ func (s *Store) MetricsData(ctx context.Context) (MetricsData, error) {
 	if err := s.slotMetrics(ctx, &d); err != nil {
 		return d, err
 	}
+	ages, err := s.db.QueryContext(ctx, `SELECT project, state, MIN(COALESCE(NULLIF(state_since, 0), created_at)) FROM tasks WHERE state NOT IN (?, ?)
+		GROUP BY project, state ORDER BY project, state`, string(model.TaskDone), string(model.TaskCanceled))
+	if err != nil {
+		return d, fmt.Errorf("store: read the state ages for the metrics: %w", err)
+	}
+	if d.StateSince, err = scanAll(ages, func(sc scanner) (StateSince, error) {
+		var r StateSince
+		var at int64
+		err := sc.Scan(&r.Project, &r.State, &at)
+		r.Since = fromDB(at)
+		return r, err
+	}); err != nil {
+		return d, fmt.Errorf("store: read the state ages for the metrics: %w", err)
+	}
 	var oldest, horizon int64
 	err = s.db.QueryRowContext(ctx, `SELECT COALESCE(MIN(created_at), 0),
 		(SELECT slot_horizon FROM stats_state WHERE id = 1) FROM tasks WHERE state = ?`, string(model.TaskQueued)).
@@ -82,7 +103,7 @@ func (s *Store) MetricsData(ctx context.Context) (MetricsData, error) {
 	return d, nil
 }
 
-func (s *Store) allRunFacts(ctx context.Context) ([]stats.RunFacts, error) {
+func (s *Store) allRunFacts(ctx context.Context) ([]model.RunFacts, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT run_id, task_id, project, host, model, started_at, ended_at, state,
 		implementation_tokens, fix_tokens, nudge_tokens, billable_tokens, usd_eq, facts_version FROM run_facts
 		ORDER BY started_at, run_id`)
@@ -113,7 +134,7 @@ func (s *Store) questionWaits(ctx context.Context) ([]float64, error) {
 		for j < len(evs) && evs[j].TaskID == evs[i].TaskID {
 			j++
 		}
-		for _, w := range stats.QuestionWaits(evs[i:j]) {
+		for _, w := range model.QuestionWaits(evs[i:j]) {
 			out = append(out, w.Seconds())
 		}
 		i = j

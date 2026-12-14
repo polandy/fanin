@@ -5,6 +5,9 @@ import { pipeSel, pipeSelect, setPipeTasks } from './pipeline-drawer.js';
 import { reviewOpenAt } from './pipeline-review.js';
 import { pauseText } from './times.js';
 import { el, newestQuestion, render, snap } from './app.js';
+import { vfChip } from './verify.js';
+import { queueHref } from './queueview.js';
+import { prChip } from './prchip.js';
 // The pipeline view on a phone (docs/dev/mockups/pipeline/concept.md "Mobile"): one collapsible card per project
 // instead of the graph. A row opens the same detail as a bottom sheet (pipeline-drawer.js).
 
@@ -81,7 +84,7 @@ function phoneRow(t, byId, pos) {
       el('span', { class: 'mt' }, t.title || t.id),
       el('span', { class: 'ms' },
         el('span', { class: 'pill', style: '--sc:' + color + ';--sb:var(--s-' + stateColor(ps) + '-bg)' }, stateLabel(ps)),
-        t.pr ? el('span', { class: 'tid' }, '#' + t.pr) : null,
+        prChip(t),
         attention && blocks ? el('span', { class: 'bad' }, 'blocks ' + blocks) : null),
       attention ? el('span', { class: 'why' }, phoneReason(t, ps, byId, blocks))
         : t.waiting && t.waiting.short ? el('span', { class: 'why wait' }, t.waiting.short) : null),
@@ -160,7 +163,7 @@ function phoneCard(project, ctx) {
     slotsLabel(info, 'slotlbl'), prsLabel(info), el('span', { class: 'chev' + (isOpen ? ' open' : '') }, '›')), sum);
   const card = el('section', { class: 'card mproj' + (isOpen ? ' open' : ''), 'data-project': project }, head);
   if (!isOpen) return card;
-  card.append(...phoneBanners(project, info), el('div', { class: 'acts mproj-acts' }, actionProjectMenu(project, !!info.paused)));
+  card.append(...phoneBanners(project, info), el('div', { class: 'acts mproj-acts' }, actionProjectMenu(project, !!info.paused), vfChip(project, 'chip')));
   const showQueued = phoneQueuedOpen.has(project);
   const showBacklog = phoneBacklogOpen.has(project);
   const shown = (t) => phoneBucket(t, byId) === 'backlog' ? showBacklog : showQueued || phoneBucket(t, byId) !== 'queued';
@@ -178,6 +181,7 @@ function phoneCard(project, ctx) {
       onclick: () => { if (showQueued) phoneQueuedOpen.delete(project); else phoneQueuedOpen.add(project); render(); } },
     el('span', { class: 'rail only' }, el('i')), el('span', { class: 'mstub-t' }, counts.queued + ' queued · ' + (showQueued ? 'hide' : 'show'),
       showQueued ? null : el('span', { class: 'fold-why' }, whyText(queuedWhy(mine.filter((t) => phoneBucket(t, byId) === 'queued'))))))));
+    if (showQueued) card.append(el('a', { class: 'qv-link', href: queueHref(project) }, 'Open in Queue →'));
   }
   if (counts.backlog > 0) {
     card.append(el('div', { class: 'chain singles' }, el('button', { class: 'mstub', type: 'button', 'aria-expanded': String(showBacklog),

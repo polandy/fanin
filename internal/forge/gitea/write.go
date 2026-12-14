@@ -186,13 +186,19 @@ func (c *Client) SquashMerge(ctx context.Context, req forge.MergeRequest) error 
 	}
 }
 
-// mergeNow merges and, when Gitea refuses for another reason than the network, re-reads the PR to tell a moved head.
+// mergeNow merges and, when Gitea refuses, re-reads the PR: a merged PR is success, else a moved head is told apart.
 func (c *Client) mergeNow(ctx context.Context, req forge.MergeRequest) error {
 	err := c.merge(ctx, req, false)
-	if err == nil || errors.Is(err, forge.ErrNetwork) {
-		return err
+	if err == nil {
+		return nil
 	}
 	pr, rerr := c.pull(ctx, req.Repo, req.Number)
+	if rerr == nil && pr.State == forge.StateMerged {
+		return nil
+	}
+	if errors.Is(err, forge.ErrNetwork) {
+		return err
+	}
 	if rerr == nil && pr.State == forge.StateOpen && pr.HeadSHA != req.HeadSHA {
 		return fmt.Errorf("%w (refused: %w)", headMoved(req, pr.HeadSHA), err)
 	}
@@ -215,7 +221,11 @@ func (c *Client) merge(ctx context.Context, req forge.MergeRequest, whenGreen bo
 	}
 	body := mergeJSON{Do: mergeStyleSquash, MergeTitleField: req.Subject, MergeMessageField: req.Body,
 		HeadCommitID: req.HeadSHA, DeleteBranchAfterMerge: true, MergeWhenChecksSucceed: whenGreen}
-	return c.do(ctx, call{method: http.MethodPost, path: base + "/merge", body: body})
+	err = c.do(ctx, call{method: http.MethodPost, path: base + "/merge", body: body})
+	if errors.Is(err, errNotAllowed) {
+		return fmt.Errorf("%w: %w", forge.ErrMergePolicy, err)
+	}
+	return err
 }
 
 // PostStatus posts a commit status on st.SHA.

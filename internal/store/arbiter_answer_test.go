@@ -8,7 +8,6 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/stats"
 )
 
 // TestArbiterAnswerAgreementOC42 covers SCENARIOS OC-42: an owner answer to a question raised from an arbiter
@@ -96,11 +95,11 @@ func TestStatsDataArbiterOC43(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got []stats.ArbiterOutcome
+	var got []model.ArbiterOutcome
 	for _, r := range d.Arbiter {
 		got = append(got, r.Outcome)
 	}
-	want := []stats.ArbiterOutcome{stats.ArbiterRaised, stats.ArbiterRaised, stats.ArbiterAgreed, stats.ArbiterDiffered}
+	want := []model.ArbiterOutcome{model.ArbiterRaised, model.ArbiterRaised, model.ArbiterAgreed, model.ArbiterDiffered}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("arbiter rows (-want +got):\n%s", diff)
 	}

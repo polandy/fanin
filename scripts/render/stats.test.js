@@ -82,14 +82,14 @@ const rows = (page) => page.evaluate(() => [...document.querySelectorAll('#main 
 const readsOf = (daemon, route) => daemon.statsReads.filter((r) => r.route === route);
 const lastRead = (daemon, route) => [...daemon.statsReads].reverse().find((r) => r.route === route);
 
-test('UI-R20 the main nav: Pipeline, Decisions, Stats, Hosts and Needs you; Hosts hidden without host data', async (t) => {
+test('UI-R20 the main nav: Pipeline, Queue, Decisions, Stats, Hosts and Needs you; Hosts hidden without host data', async (t) => {
   const { daemon, browser } = await setup(t);
   await H.withPage(browser, daemon.base, { hash: '#pipeline', ready: '#main .insight', ...DESKTOP }, async ({ page }) => {
-    assert.deepStrictEqual(await navTexts(page), ['Pipeline', 'Decisions', 'Stats', 'Needs you']);
+    assert.deepStrictEqual(await navTexts(page), ['Pipeline', 'Queue', 'Decisions', 'Stats', 'Needs you']);
   });
   daemon.state.snapshot = snap({ hosts: [{ name: 'nuc', reachable: true, capacity: 2, used: 0, projects: ['p'], workers: [] }] });
   await H.withPage(browser, daemon.base, { hash: '#pipeline', ready: '#main .insight', ...DESKTOP }, async ({ page }) => {
-    assert.deepStrictEqual(await navTexts(page), ['Pipeline', 'Decisions', 'Stats', 'Hosts', 'Needs you']);
+    assert.deepStrictEqual(await navTexts(page), ['Pipeline', 'Queue', 'Decisions', 'Stats', 'Hosts', 'Needs you']);
   });
 });
 
@@ -102,7 +102,7 @@ test('UI-R20 #stats is a known route with its title, active link and the 24h def
     assert.strictEqual(await page.locator('body > header nav a[data-view=stats]').getAttribute('aria-current'), 'page');
     assert.deepStrictEqual(await page.locator('.stats-range button').allInnerTexts(), ['1h', '12h', '24h', '2d', '7d', '30d']);
     assert.strictEqual(await page.locator('.stats-range button[aria-pressed=true]').innerText(), '24h');
-    assert.deepStrictEqual(lastRead(daemon, 'summary').params, { range: '24h' });
+    assert.deepStrictEqual(lastRead(daemon, 'view').params, { range: '24h' });
     assert.strictEqual(await page.locator('.tp-back').count(), 0, 'the desktop has the nav, no back link');
     assert.deepStrictEqual(errors, []);
   });
@@ -119,9 +119,9 @@ test('UI-R20 range and project live in the URL, replace the history entry and na
     await page.waitForFunction(() => location.hash === '#stats?range=7d&project=q');
     await page.locator('.stats-tp-row[data-project=q]').waitFor();
     assert.strictEqual(await page.evaluate(() => history.length), depth, 'a filter click adds no history entry');
-    assert.deepStrictEqual(lastRead(daemon, 'summary').params, { range: '7d', project: 'q' });
-    assert.deepStrictEqual(readsOf(daemon, 'breakdown').filter((r) => r.params.metric === 'merged').at(-1).params,
-      { metric: 'merged', by: 'project', range: '7d', project: 'q' }, 'the breakdowns load concurrently: pick the merged read');
+    assert.deepStrictEqual(lastRead(daemon, 'view').params, { range: '7d', project: 'q' });
+    assert.deepStrictEqual(['summary', 'health', 'breakdown'].flatMap((r) => readsOf(daemon, r)), [],
+      'the full view is one view read, no summary, health or breakdown read (SF-44)');
     assert.deepStrictEqual((await rows(page)).map((r) => r.project), ['q'], 'the project filter narrows the throughput rows');
     await page.locator('.stats-projects button', { hasText: 'All projects' }).click();
     await page.waitForFunction(() => location.hash === '#stats?range=7d');
@@ -130,7 +130,7 @@ test('UI-R20 range and project live in the URL, replace the history entry and na
     assert.strictEqual(await page.locator('#notice').isHidden(), true);
     assert.strictEqual(await page.locator('.stats-range button[aria-pressed=true]').innerText(), '2d');
     assert.strictEqual(await page.locator('.stats-projects button[aria-pressed=true]').innerText(), 'z');
-    assert.deepStrictEqual(lastRead(daemon, 'summary').params, { range: '2d', project: 'z' });
+    assert.deepStrictEqual(lastRead(daemon, 'view').params, { range: '2d', project: 'z' });
   });
   await H.withPage(browser, daemon.base, { hash: '#stats?range=1y', ready: '.stats-kpi', ...DESKTOP }, async ({ page }) => {
     assert.strictEqual(await page.locator('.stats-range button[aria-pressed=true]').innerText(), '24h', 'an unknown range falls back to 24h');
@@ -279,6 +279,78 @@ test('UI-R24 the compare card without a marker says so, and a failed read stays 
   const failing = await setup(t, { stats: (route, params) => (route === 'markers' ? { status: 500, body: { error: 'down' } } : fullStats(route, params)) });
   await H.withPage(failing.browser, failing.daemon.base, { hash: '#stats', ready: '.stats-compare .stats-none', ...DESKTOP }, async ({ page }) => {
     assert.match(await page.locator('.stats-compare').innerText(), /could not be read/);
+    assert.ok(await page.locator('.stats-kpi').count() > 0, 'the rest of the page still shows');
+  });
+});
+
+const LEARN = [
+  { task: 'p-9', project: 'p', cause: 'lint', state: 'done', pr: 12, before: 6, threshold: 5, window_seconds: 604800, after: 1, dropped: 0, created_at: H.at(-7200), merge_commit: 'abc', merged_at: H.at(-3600), kind: 'fix', verdict: 'effective' },
+  { task: 'p-3', project: 'p', cause: 'test', state: 'queued', pr: 0, before: 5, threshold: 5, window_seconds: 604800, after: null, dropped: 0, created_at: H.at(-600) },
+];
+const learnStats = (route, params) => (route === 'learn' ? { tasks: LEARN.filter((l) => !params.project || l.project === params.project) } : fullStats(route, params));
+
+test('LR-9 the learning card lists each learn task with its cause, PR and the reds before and after its merge', async (t) => {
+  const { daemon, browser } = await setup(t, { stats: learnStats });
+  await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-learn-table', ...DESKTOP }, async ({ page, errors }) => {
+    const row = (id) => page.locator('.stats-learn-table tr[data-task="' + id + '"]').innerText().then((x) => x.replace(/\s+/g, ' ').trim());
+    assert.strictEqual(await row('p-9'), 'lint p · p-9 done #12 6 1 effective');
+    assert.strictEqual(await row('p-3'), 'test p · p-3 queued – 5 not merged –');
+    assert.match(await page.locator('.stats-learn-table tr[data-task="p-9"] .stats-change').getAttribute('class'), /better/);
+    assert.deepStrictEqual(errors, []);
+  });
+  await H.withPage(browser, daemon.base, { hash: '#stats?project=q', ready: '.stats-learn .stats-none', ...DESKTOP }, async ({ page }) => {
+    assert.match(await page.locator('.stats-learn').innerText(), /No learn task yet/);
+    assert.deepStrictEqual(lastRead(daemon, 'learn').params, { project: 'q' });
+  });
+});
+
+test('LR-9 a failed learn read stays inside the learning card', async (t) => {
+  const { daemon, browser } = await setup(t, { stats: (route, params) => (route === 'learn' ? { status: 500, body: { error: 'down' } } : fullStats(route, params)) });
+  await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-learn [role=alert]', ...DESKTOP }, async ({ page }) => {
+    assert.match(await page.locator('.stats-learn').innerText(), /could not be read/);
+    assert.ok(await page.locator('.stats-kpis').count(), 'the rest of the view still renders');
+  });
+});
+
+const LESSONS = {
+  project: '',
+  projects: [{
+    project: 'p', chars: 412, counts: { added: 2, strengthened: 1, rejected: 1 },
+    entries: [
+      { id: 7, cause: 'lint', rule: 'Wrap errors with %w.', why: 'errorlint flags %v.', trigger: 'non-wrapping format verb',
+        bad: 'fmt.Errorf("%v", err)', good: 'fmt.Errorf("%w", err)', check: 'golangci-lint run', task_id: 'p-3', pr: 12,
+        merged_at: H.at(-3600), hits: 3, last_hit: H.at(-60) },
+      { id: 8, cause: 'test', rule: 'Run every package.', task_id: 'p-4', pr: 13, merged_at: H.at(-60), hits: 1, last_hit: H.at(-60) },
+    ],
+  }],
+};
+
+test('RC-14 the lessons card lists each project memory with counts, fields and provenance', async (t) => {
+  const { daemon, browser } = await setup(t, { stats: (route, params) => (route === 'lessons' ? LESSONS : fullStats(route, params)) });
+  await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-lesson', ...DESKTOP }, async ({ page, errors }) => {
+    const card = await page.locator('.stats-lessons').innerText();
+    assert.match(card, /p · 412 chars/);
+    assert.match(card, /added 2 · strengthened 1 · malformed 0 · rejected 1 · evicted 0/);
+    const first = await page.locator('.stats-lesson[data-id="7"]').innerText();
+    for (const want of ['Wrap errors with %w.', '3 hits', 'PR #12', 'p-3', 'id 7', 'errorlint flags', 'non-wrapping', 'golangci-lint run']) {
+      assert.ok(first.includes(want), 'entry lacks ' + want + ': ' + first);
+    }
+    assert.strictEqual(await page.locator('.stats-lesson[data-id="8"] dl').count(), 0, 'an entry without fields shows only its rule');
+    assert.deepStrictEqual(errors, []);
+  });
+  await H.withPage(browser, daemon.base, { hash: '#stats?range=24h&project=p', ready: '.stats-lesson', ...DESKTOP }, async () => {
+    assert.deepStrictEqual(lastRead(daemon, 'lessons').params, { project: 'p' });
+  });
+});
+
+test('RC-14 the lessons card without a memory says so, and a failed read stays inside the card', async (t) => {
+  const { daemon, browser } = await setup(t);
+  await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-lessons .stats-none', ...DESKTOP }, async ({ page }) => {
+    assert.match(await page.locator('.stats-lessons').innerText(), /No lesson stored yet/);
+  });
+  const failing = await setup(t, { stats: (route, params) => (route === 'lessons' ? { status: 500, body: { error: 'down' } } : fullStats(route, params)) });
+  await H.withPage(failing.browser, failing.daemon.base, { hash: '#stats', ready: '.stats-lessons [role=alert]', ...DESKTOP }, async ({ page }) => {
+    assert.match(await page.locator('.stats-lessons').innerText(), /could not be read/);
     assert.ok(await page.locator('.stats-kpi').count() > 0, 'the rest of the page still shows');
   });
 });

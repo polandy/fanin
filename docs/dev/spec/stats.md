@@ -6,7 +6,7 @@ ships with M03: the derivation, the watermark, the rebuild and the legacy parser
 ## Truth and derivation
 
 The event log and the token ledger are the only truth. `task_facts` and `run_facts` are a derived layer that can be
-dropped and rebuilt at any time. `stats.Derive(Input) (TaskFacts, []RunFacts)` is a pure function of one task's
+dropped and rebuilt at any time. `model.Derive(Input) (TaskFacts, []RunFacts)` is a pure function of one task's
 events, its run rows and its ledger rows; it reads no clock and no store.
 
 - Outcome: a `merged` event gives `merged` (`finished_at` is the last one); otherwise the last `done`, `failed` or
@@ -27,7 +27,7 @@ the last event, in the same transaction as the facts. Worker-phase ledger rows a
 on `token_usage` adds a mark for the task to `stats_dirty` (one row per change, with a growing `id`); `UpdateStats`
 re-derives those tasks too and clears the marks it read, up to that `id`, in the same transaction. A cost backfill that
 re-prices rows marks them the same way. A failed update leaves facts and watermark as they were.
-A stored version other than `stats.FactsVersion` makes `UpdateStats` rebuild; the migration seeds version 0, so a
+A stored version other than `model.FactsVersion` makes `UpdateStats` rebuild; the migration seeds version 0, so a
 database from before this feature is backfilled at its first start. fanind runs `UpdateStats` at start, where an
 error stops the start, and after committed transitions (`Store.Changed`), with no timer while nothing commits.
 
@@ -62,7 +62,7 @@ each host's slots, the `max_parallel` of the projects placed on it, at start and
 when they differ from the host's last event. There is no reachability probe yet, so `reachable` is always `true`;
 a probe only has to call `Store.RecordCapacity`.
 
-`slot_hourly(hour, host, busy_seconds, available_seconds, unreachable_seconds)` is derived by `stats.SlotHours` from
+`slot_hourly(hour, host, busy_seconds, available_seconds, unreachable_seconds)` is derived by `model.SlotHours` from
 the capacity events and the held spans of `slot_spans`, in the update of `UpdateStats`, up to the time of the last
 event (`stats_state.slot_horizon`). Busy is the time a run held a slot on the host (SF-32), available the time the
 slots existed, so utilisation is `sum(busy) / sum(available)` over any window and host set. Unreachable time stays in available and is
@@ -99,7 +99,7 @@ them with the other slot hours and retention deletes ended spans with the facts.
 
 ## Rollups, compaction and retention (metrics M06)
 
-Scenarios SF-13 to SF-17. `stats.Rollup` sums the facts, the ledger and `slot_hourly` into `stats_hourly(hour,
+Scenarios SF-13 to SF-17. `model.Rollup` sums the facts, the ledger and `slot_hourly` into `stats_hourly(hour,
 project, metric, dimension, sum, count)`; the metric names are constants in `stats/rollup.go`. Task metrics
 (`finished`, `zero_touch`, `nudges`, `questions`, `red_gates`) land in the hour the task finished, `tokens` (billable,
 by model) in the hour of the ledger row's last booking (a worker's row grows in place, so it lands in the hour of its
@@ -110,8 +110,8 @@ last report), slot metrics (by host, no project) in their hour. Percentiles are 
 rows were recomputed from, in the same update; a rebuild recomputes everything not yet compacted. Rows do not
 depend on the order of updates.
 
-Retention (owner decision of 2026-12-02): facts and CI runs 400 days (`stats.FactsRetention`, `model.CIRetention`),
-hourly rows 90 days (`stats.HourlyRetention`), daily rows unlimited. Once per new day (the first update after the
+Retention (owner decision of 2026-12-02): facts and CI runs 400 days (`model.FactsRetention`, `model.CIRetention`),
+hourly rows 90 days (`model.HourlyRetention`), daily rows unlimited. Once per new day (the first update after the
 cutoff, `now - 90 days` rounded down to midnight UTC, moves) the hours before the cutoff are summed into
 `stats_daily` and deleted, with the matching `slot_hourly` rows, and facts of tasks finished over 400 days ago are
 deleted. `stats_state.compacted_to` marks the cutoff; nothing recomputes before it, so a rebuild keeps the days it
@@ -127,7 +127,7 @@ the boundary once: at `from` in the window before, at now in this one. Series bu
 
 Rolling windows do not align with `stats_hourly`, so the routes compute from the rows themselves: `task_facts` by
 `finished_at`, the token ledger by booking time, PR check runs (`ci_runs`, branch `pr`) by finish and `slot_hourly`
-weighted by the part of each hour inside the window. `stats.Compute` is the one formula; series, breakdown and
+weighted by the part of each hour inside the window. `model.Compute` is the one formula; series, breakdown and
 drill-down call it on a narrower scope, so the drill-down's samples add up to the summary's. Each value carries its
 samples and coverage (share of candidate rows that yielded a sample, null without candidates); a ratio, percentile
 or mean without samples is null, a count is 0. Percentiles are nearest-rank.
@@ -152,19 +152,51 @@ or mean without samples is null, a count is 0. Percentiles are nearest-rank.
 | `owner_interventions` | count | `owner_intervened` events in the window, read from the event log at query time (OA-52); lower is better, no target |
 | `arbiter_rulings`, `arbiter_answered`, `arbiter_agreed` | count | `question_asked` events with the `arbiter` attr (a question raised from an arbiter ruling, OC-36), the owner's answers to them, and those that matched the recommended option (OC-42, OC-43) |
 | `arbiter_agreement` | ratio | `arbiter_agreed` over `arbiter_answered`; no value without an answer; read-only, nothing switches `arbiter` from it |
+| `red_causes` | count | red `gate_verdict` events in the window, read from the event log at query time with their cause key (`red_cause` attr, or derived for an older verdict; [prompt](prompt.md#lessons), RC-6); `infra` included; lower is better, no target |
 
 `project` filters every metric but slot utilisation and peak workers, which belong to hosts. `breakdown` takes
 `by=project` (all but those two), `host` (slot utilisation, peak workers), `model` (tokens), `class` (slot
 occupancy: `fresh`, `gate_return`, `fix_lane`) or `kind` (queued wait: the mean seconds per wait kind over the tasks
 that waited that kind; owner interventions: the count per kind key such as `task_resume`, `hold_add` or
-`answer_off_recommendation`, see [owner](owner.md)). The arbiter measures break down by project only; the Stats view's
+`answer_off_recommendation`, see [owner](owner.md); red causes: the count per cause key such as `lint`, `coverage` or
+`infra`, RC-6). The arbiter measures break down by project only; the Stats view's
 Arbiter card shows the four per project. `fanin stats breakdown [--metric M] [--by project|kind] [--range R]
 [--project P]` prints it, by default the owner interventions per project. `tasks` lists the tasks behind a metric, worst first, optionally for one series `bucket`;
 ledger rows without a task form one row without an ID, and slot utilisation, peak workers and slot occupancy have
-none. `health` reports the watermark against the newest event, the facts version against `stats.FactsVersion`,
+none. `health` reports the watermark against the newest event, the facts version against `model.FactsVersion`,
 `compacted_to`, `slot_horizon`, coverage per metric over 30 days and the gaps (`stale_facts`, `events_behind`,
 `legacy_facts`, `unpriced_tokens`, `no_capacity`). Bad parameters are a 400 naming the valid values; an unreadable
 store is a 500. Change markers and the before/after compare build on these routes, see below.
+
+`GET /api/v1/stats/view` answers the full `#stats` view in one round trip: the `summary`, the `health` and the
+breakdowns the view shows (slot utilisation by host, tokens by model, red CI, the four arbiter measures and merged by
+project), each equal to its own route's answer (SF-44). It reads the store once over the widest window its parts
+need (the previous window of the range or the 30 days of `health`, whichever starts earlier) and cuts each part's
+window from that read. The single routes stay for the drill-downs, the phone's Today section and the CLI.
+
+### Latency and the read cache
+
+Target: a warm stats read answers in under 100 ms on the store of the live daemon (4.5 million events, 30 days of
+facts), and the full view is one round trip. Each route used to take about 2.2 s because the arbiter rows were read
+with a `WHERE CASE json_valid(attrs) ...` that hid the event type from the planner, so every read scanned and
+JSON-parsed the whole event log; the query now narrows by `type IN (question_asked, question_answered)` first and
+searches the `events_type` index (SF-43).
+
+`Store.StatsData` keeps the base rows of its last read (SF-43). The rule:
+
+- A read of the tables covers every row from the window's start on, with no upper bound, and is tagged with the
+  store's committed-write count (`WriteCount`), taken before the read.
+- A later read is cut from the kept rows (`model.Data.Window`: `(from, to]` by row time, slot hours from the hour of
+  `from` up to `to`) when no write committed since and its window starts at or after the kept start. The cut equals
+  a read of the tables, since the kept rows include everything after the start and nothing changed.
+- Any committed write (a transition, a stats update, a ledger or CI row), a window that starts earlier, or a failed
+  read sends the next read to the tables again; a failed read is never kept. One lock serves concurrent reads, so a
+  cold view costs one read of the tables.
+- The cache only sees fanind's own writes: fanind is the single writer of its store. A read-only store
+  (`store.ReadOnly`, the CLI's offline commands) does not cache.
+
+Freshness is unchanged: the answer is what a read of the tables gives at that moment, and the facts still follow the
+event log as described under "Watermark and update".
 
 ## Change markers and compare (metrics M12)
 
@@ -185,16 +217,48 @@ answers 201. `GET /api/v1/stats/series` carries the markers of its range in `mar
   fewer samples than `targets.regression.min_sample` (then no change). `projects` is the mix of finished tasks per
   project on each side.
 
-`fanin stats report [--range 7d] [--project p]` (M13, SF-38) is the weekly report: a plain-text rendering of
+`fanin stats report [--range 7d] [--project p]` (M13, SF-37) is the weekly report: a plain-text rendering of
 `summary`, `breakdown` (merged by project, tokens by model) and `health`, with no computation of its own, so a fixed
 set of API answers gives the same bytes. It replaces the separate weekly report (fanin-269).
+
+## Lessons memory (RC-14)
+
+`GET /api/v1/stats/lessons[?project=P]` answers each project's lessons memory ([prompt](prompt.md#lessons-memory)):
+its entries most-hit first with every field (`cause`, `rule`, `why`, `bad`, `good`, `trigger`, `check`) and their
+provenance (`task_id`, `pr`, `merged_at`, `hits`, `last_hit`), the characters they take in a prompt (`chars`, what
+`lessons.memory_chars` caps) and the outcome counts since the memory began (`counts`: `added`, `strengthened`,
+`malformed`, `rejected`, `evicted`, from `learn_counts`). It is not range-bound: the memory is what the next worker
+reads now. An unreadable store is a 500. `fanin stats lessons` and `fanin lessons` print it; the Stats view's Lessons
+memory card shows it, read on its own so a failure stays in the card. `DELETE /api/v1/lessons/{project}/{id}` (owner)
+removes one entry, `fanin lessons rm <project> <id>` calls it.
+
+## Learn tasks and their verdict (LR-9, LR-11)
+
+`GET /api/v1/stats/learn[?project=P]` lists the learn tasks newest first: `task`, `project`, `cause`, `state`, `pr`,
+`before` (the count that queued it), `threshold`, `window_seconds`, `after` (the cause's reds since the merge, at most
+one window; null before it), `dropped`, `created_at`, `merge_commit`, `merged_at`, `kind` (`fix`, `follow_up`,
+`revert`), `parent` (the learn task a follow-up or revert answers) and `verdict` (`effective`, `ineffective` or
+`inconclusive`; absent until the fix was judged, see [learn](learn.md#did-the-fix-work-the-verdict)). An unreadable
+store is a 500. `fanin stats learn` prints the verdict at the end of each line and the Learning card shows it in its
+Verdict column (`pending` for a merged fix not judged yet).
+
+## Prompt cache lost while waiting (SF-45 to SF-47)
+
+A run that idles longer than the prompt cache TTL pays to rewrite its context on the next call. The stats read this
+from the event log at query time (no stored facts, so a changed `cache_ttl` applies to old runs too):
+`GET /api/v1/stats/cache-loss` and the report section list the runs whose idle waits (real owner question, gating
+stretch, requeue gap) were longer than the TTL of their worker kind (`cache_ttl`, 5m or 1h), by wait kind, with the
+estimate `mean context per call x (cache write price - cache read price)` per lost wait. The context is the run's
+cache creation plus cache read tokens over its transcript model calls; the prices are the dated list prices of the
+run's model. It is an estimate: the real context at the wait differs from the mean, and 1h cache writes are priced
+higher than 5m ones by the provider, which the table of list prices does not model.
 
 ## Targets, regression and the service level expectation (metrics M08)
 
 `fanin.yaml` takes a live `stats` section: `targets.<measure>: {min, max}` for `cycle_time_p50`, `cycle_time_p85`,
 `first_review_ready_ratio`, `zero_touch_ratio`, `tokens_per_merge`, `ci_red_ratio` and `slot_utilisation` (cycle times
 as durations such as `45m`, read as seconds), and `regression: {relative, min_sample}`. An unset target keeps the
-owner's initial value of 2026-12-02 (`stats.DefaultTargets`, to revisit after four weeks): cycle p50 at most 45 min,
+owner's initial value of 2026-12-02 (`model.DefaultTargets`, to revisit after four weeks): cycle p50 at most 45 min,
 p85 at most 2 h, first-review ready at least 60 %, zero-touch at least 40 %, tokens per merge at most 1.5M, red CI at
 most 10 %, utilisation 35 to 80 %; regression is 20 % worse than the window before with at least 20 samples.
 
@@ -213,5 +277,5 @@ older than the target is not part of it.
 an event only if its sequence is at or below `last_seq`, `at` is before `before`, and it belongs to a task whose facts
 show it finished before `before` and that has no event above the watermark (so a rebuild never sees half a task).
 Daemon events without a task are pruned by age, except `capacity_changed`, which the slot hours need to carry a
-host's slots forward. While the stored facts version differs from `stats.FactsVersion` it deletes nothing, since a
+host's slots forward. While the stored facts version differs from `model.FactsVersion` it deletes nothing, since a
 rebuild would still need the log. Nothing calls it yet: UI-R09's retention policy decides when.

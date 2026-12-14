@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"strconv"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/intake"
@@ -74,6 +75,9 @@ func (s *Scheduler) checkBudget(ctx context.Context, p config.Project, ev model.
 	if err != nil || !ok || run.State == model.RunReported {
 		return err
 	}
+	if err := s.measuredBudget(ctx, p, run); err != nil {
+		return err
+	}
 	b, lim := run.Budget, p.Budgets
 	if b.Compacting && b.ContextPct < lim.RolloverPct {
 		return s.compacted(ctx, run)
@@ -95,6 +99,68 @@ func (s *Scheduler) checkBudget(ctx context.Context, p config.Project, ev model.
 		}
 	}
 	return s.handOver(ctx, p, run, reason, why, model.TaskPaused)
+}
+
+// measuredBudget warns once per level when run's billable tokens reach 3x or 6x the ledger median of its project,
+// shape and model; fewer than model.MinBudgetSamples finished runs measure nothing (SCENARIOS AW-61). It is a
+// warning only: the hard stop stays max_tokens_per_run.
+func (s *Scheduler) measuredBudget(ctx context.Context, p config.Project, run model.Run) error {
+	if run.Budget.BillableTokens <= 0 {
+		return nil
+	}
+	task, err := s.d.Store.Task(ctx, run.TaskID)
+	if err != nil {
+		return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
+	}
+	median, known, err := s.d.Store.NeedTokens(ctx, p.Name, task.Shape, task.Model(), model.MinBudgetSamples)
+	if err != nil {
+		return fmt.Errorf("sched: measure the token budget of run %s: %w", run.ID, err)
+	}
+	if !known {
+		return nil
+	}
+	levels := model.OverBudget(run.Budget.BillableTokens, median)
+	if len(levels) == 0 {
+		return nil
+	}
+	prior, err := s.d.Store.TaskEventsOfType(ctx, run.TaskID, model.EventTokenOverBudget)
+	if err != nil {
+		return fmt.Errorf("sched: read the token budget warnings of %s: %w", run.TaskID, err)
+	}
+	warned := map[string]bool{}
+	for _, ev := range prior {
+		if ev.RunID == run.ID {
+			warned[ev.Attrs[model.AttrBudgetLevel]] = true
+		}
+	}
+	for _, l := range levels {
+		if warned[l.Name] {
+			continue
+		}
+		if err := s.warnOverBudget(ctx, p, run, l, median); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// warnOverBudget appends the token_over_budget event of level l and counts it.
+func (s *Scheduler) warnOverBudget(ctx context.Context, p config.Project, run model.Run, l model.BudgetLevel,
+	median int64) error {
+	tokens := run.Budget.BillableTokens
+	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTokenOverBudget, Project: p.Name, TaskID: run.TaskID,
+			RunID: run.ID, Detail: model.DescribeOverBudget(l, tokens, median),
+			Attrs: model.Attrs{model.AttrBudgetLevel: l.Name, model.AttrBudgetMedian: strconv.FormatInt(median, 10),
+				model.AttrBudgetTokens: strconv.FormatInt(tokens, 10)}})
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("sched: record the %s token budget warning of run %s: %w", l.Name, run.ID, err)
+	}
+	s.d.Stats.TokenOverBudget(l.Name)
+	s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: "+model.DescribeOverBudget(l, tokens, median))
+	return nil
 }
 
 // compactable says whether run may compact its full context in place: a Claude run with compactions left.

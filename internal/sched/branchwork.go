@@ -9,6 +9,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/mergecheck"
 	"github.com/polandy/fanin/internal/runtime"
 )
 
@@ -48,6 +49,17 @@ type PRViews interface {
 // BaseContainers tells whether a branch already holds the base head; an optional part of a BranchWork.
 type BaseContainers interface {
 	ContainsBase(ctx context.Context, p config.Project, tree, branch string) (bool, error)
+}
+
+// BaseMerges tells whether a branch moved from one head to another only by merge commits; an optional part of a
+// BranchWork.
+type BaseMerges interface {
+	OnlyMerges(ctx context.Context, tree, from, to string) (bool, error)
+}
+
+// TrackedFiles tells whether git tracks a path in a worktree; an optional part of a BranchWork.
+type TrackedFiles interface {
+	Tracked(ctx context.Context, tree, path string) (bool, error)
 }
 
 // GitBranchWork runs git in the run's worktree, through the runner.
@@ -131,6 +143,15 @@ func (g GitBranchWork) Log(ctx context.Context, p config.Project, tree string) (
 	return l, nil
 }
 
+// Head names the branch tree has checked out; a detached HEAD or an unreadable worktree is an error (AW-60).
+func (g GitBranchWork) Head(ctx context.Context, tree string) (string, error) {
+	out, err := g.git(ctx, tree, "symbolic-ref", "--short", "HEAD")
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
+}
+
 // ContainsBase fetches the base and the branch in tree and reports whether origin's branch holds origin's base head.
 func (g GitBranchWork) ContainsBase(ctx context.Context, p config.Project, tree, branch string) (bool, error) {
 	if _, err := g.git(ctx, tree, "fetch", "origin", p.Base, branch); err != nil {
@@ -145,4 +166,59 @@ func (g GitBranchWork) ContainsBase(ctx context.Context, p config.Project, tree,
 		return false, fmt.Errorf("sched: git rev-list --count in %s answered %q, want a number", tree, out)
 	}
 	return n == 0, nil
+}
+
+// OnlyMerges fetches origin in tree and reports whether to descends from from with merge commits alone on its
+// first-parent line: the push only brought the base in.
+func (g GitBranchWork) OnlyMerges(ctx context.Context, tree, from, to string) (bool, error) {
+	if _, err := g.git(ctx, tree, "fetch", "origin"); err != nil {
+		return false, err
+	}
+	behind, err := g.git(ctx, tree, "rev-list", "--count", to+".."+from)
+	if err != nil {
+		return false, err
+	}
+	if strings.TrimSpace(behind) != "0" {
+		return false, nil
+	}
+	own, err := g.git(ctx, tree, "rev-list", "--first-parent", "--no-merges", "--count", from+".."+to)
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(own) == "0", nil
+}
+
+// Tracked reports whether git tracks path in tree; a path git excludes or does not know is not tracked.
+func (g GitBranchWork) Tracked(ctx context.Context, tree, path string) (bool, error) {
+	out, err := g.git(ctx, tree, "ls-files", "--", path)
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(out) != "", nil
+}
+
+// MergeInspector reports what the last merge commit of a branch dropped or left conflicted; an optional part of a
+// BranchWork.
+type MergeInspector interface {
+	// MergeFacts is "" when the branch has no merge past the base or its last merge is clean, else the findings.
+	MergeFacts(ctx context.Context, p config.Project, tree string) (string, error)
+}
+
+// MergeFacts runs the merge check on the newest merge commit of HEAD past origin's base, which names the branch
+// file a merge dropped and the markers it kept.
+func (g GitBranchWork) MergeFacts(ctx context.Context, p config.Project, tree string) (string, error) {
+	out, err := g.git(ctx, tree, "rev-list", "--merges", "--max-count=1", "origin/"+p.Base+"..HEAD", "--")
+	if err != nil {
+		return "", err
+	}
+	rev := strings.TrimSpace(out)
+	if rev == "" {
+		return "", nil
+	}
+	err = mergecheck.CheckRev(ctx, g.Runner, tree, mergecheck.All, rev)
+	if errors.Is(err, mergecheck.ErrBadMerge) {
+		return fmt.Sprintf("merge commit %s: %s", rev[:min(shortSHA, len(rev))], strings.TrimPrefix(err.Error(),
+			mergecheck.ErrBadMerge.Error()+": ")), nil
+	}
+	return "", err
 }

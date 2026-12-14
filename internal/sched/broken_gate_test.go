@@ -74,28 +74,6 @@ func TestBrokenGate(t *testing.T) {
 				}
 				return r
 			}},
-		{"GH-20_a_required_check_nobody_posts_stops_the_project", "required check " + unpostedCheck + " never started",
-			func(t *testing.T) *mergeRig {
-				r := prRig(t, brokenGateConfig(), unpostedPR())
-				r.withOwner()
-				r.start()
-				run := r.startPR("a1", "")
-				r.report(run, donePR)
-				r.until(r.logged(GateWaits))
-				r.advance(30 * time.Minute)
-				return r
-			}},
-		{"GH-20_an_analysis_PR_with_a_required_check_nobody_posts_stops_the_project", "required check " + unpostedCheck + " never started",
-			func(t *testing.T) *mergeRig {
-				r := prRig(t, brokenGateConfig(), unpostedPR())
-				r.withOwner()
-				r.start()
-				run := r.startAnalysis("a1")
-				r.report(run, donePR)
-				r.until(r.logged(GateWaits))
-				r.advance(30 * time.Minute)
-				return r
-			}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := tc.rig(t)

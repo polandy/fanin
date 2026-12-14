@@ -1,0 +1,272 @@
+# Autopilot spec
+
+Status: spec of record, not implemented. Its requirements are AU-1 to AU-40 below; each moves into
+[`scenarios.md`](../scenarios.md) (area `AU`) with the PR that implements it, together with its test.
+Concept, views and the task list: [concept](../mockups/autopilot/concept.md); mockup:
+[`index.html`](../mockups/autopilot/index.html). Builds on
+[ADR-0018](../adr/0018-automatic-owner-answers-and-workers-never-ask.md) (fixed rules in code, never a model's
+judgement), [ADR-0014](../adr/0014-fanin-merges-green-prs-itself.md), the [owner channel](owner.md), the
+[worker contract](worker-contract.md#decide), [sched](sched.md#stuck-tasks-oa-13-oa-14-oa-16-to-oa-18) and
+[notify](notify.md).
+
+Owner decision of 2026-12-14: fanin needs the owner as little as possible. Handling a routine stop by itself is the
+default of every project, not a mode to switch on.
+
+## Terms
+
+- **Stop**: a task that waits for someone. Every stop is an open owner question ([owner](owner.md)); a task never
+  stops without one (OA-13).
+- **Self-help**: fanin closes a stop itself, with the question's recommended option, as `fanin`.
+- **Policy**: `autopilot` (self-help for every routine class, the default) or `ask` (fanin answers no stop itself).
+- **Unattended run**: per project, the time since the newest event with the actor `owner` (`model.ActorOwner`): an
+  answer, a command, a decision review, a queued task, a settings change. Reading the UI is no event and ends nothing.
+
+This is not a second decision system. It widens the one that exists: `owner.Service.AutoAnswer` and its
+`autoRefusal` rules become the class table below, an answer is still an `auto_answered` event, a refusal still
+`ErrAutoRefused` and `auto_refused`, and the record the owner reviews is still a `model.Decision`
+(`DecidedBy: fanind`, as SC-4 writes today) in the Decisions view.
+
+## Classes
+
+Every stop has exactly one class. `owner.Classify(question, task, project)` is a pure function over the question's
+kind, its **cause**, its recommended option, the task's labels and the project's guard paths. The cause is a constant
+(`model.StopCause`) that every scheduler site passes when it hands a task to the owner (`toOwner`, `askOwner`,
+`askOwnerErr`, `AskStuck`); it replaces the `Retryable` flag (`transient` is its old `true`) and is stored on the
+question. A site without a cause does not compile; the cause `other` is owner-only.
+
+The owner-only rows are checked first. A stop that matches no routine row is the owner's: both lists are closed,
+and a new kind of stop waits for the owner until a row in code names it (AU-1, AU-2).
+
+### Owner-only: always waits, whatever the policy
+
+| Class key | What | How fanin knows |
+|---|---|---|
+| `deploy` | a prod deploy | `fanin_ask` class `deploy`; task label `deploy`; deploy commands are owner commands |
+| `release` | a release, a release PR, a milestone's release | `fanin_ask` class `release`; label `release`; the go of a release PR (ADR-0014, `IsReleaseBranch`); a `milestone` question |
+| `delete` | deleting data | `fanin_ask` class `delete`; label `deletion` |
+| `secret` | a secret or credential | `fanin_ask` class `secret`; label `secrets`; a `blocked` report with reason `needs_secret` |
+| `irreversible` | an irreversible step outside the worktree | `fanin_ask` class `irreversible` |
+| `guard` | loosening a guard, CI or branch protection | new `fanin_ask` class `guard`; a scope question that fails the SC-4 rule (a path under `quality.guard_paths`, a forge workflow directory, a glob); a `permission` question (PM-4); the stuck options `lift ci hold` and `mark done`; the blocker option `Accept as it is` (OC-29); the go of a PR that loosens a quality guard (ADR-0014) |
+| `rework` | costly rework: throwing away merged or reviewed work, or redoing a task from the start | new `fanin_ask` class `rework`; the stuck options `cancel`, `release` and `release dependents` (work is dropped or runs without what it waited for) |
+| `project` | starting a new project or a paused one | `owner.Service.Resume` and the first `loop: fanin` of a project are owner commands; fanin never clears a pause the owner set (a `resume_at` the owner gave still ends by itself, FP-13); a `stalled` question (WD-13) |
+| `approval` | approving a mockup, a concept or a plan | a `mockup` question (MG-13), a `plan` question (PL-3), a milestone start (MS-3). Never approved automatically; tasks queued `--after` it stay blocked |
+| `high-impact` | a task the owner marked | a label of `owner.HighImpactLabels` on the task: no question of it is answered and `fanin_decide` is refused (OA-41) |
+| `other` | a cause no row names | the default |
+
+`cancel`, `mark done`, `release`, `lift ci hold`, `adopt branch`, `close PR, keep branch`, `redirect` and `open pr`
+are never picked by fanin, also when a question recommends them. The merge policy is not part of this:
+`merge.policy: go` and `merge.auto_paths` stay what the owner set. An owner-only question waits without a bound
+(AW-32 stays open); the digest lists it every day until it is answered.
+
+Today's refusal of every high-priority task (`autoRefusal`) is dropped: a high priority orders the queue, and a task
+the owner wants first should not be the one that waits. The label `high-impact` is the owner's mark for "ask me".
+
+### Routine: fanin decides by the recommendation and records it
+
+Under `autopilot`, after `auto_answer_grace` (5 min, so an owner who is there answers first), fanin answers the stop
+with the option named here, only when the question recommends it.
+
+| Class key | The stop | fanin's answer | Per task |
+|---|---|---|---|
+| `choice` | a worker's routine design, wording, scope-detail or implementation choice | none needed: the worker records `fanin_decide` and works on (exists, OA-40) | not limited; a planner or reviewer names it in its result |
+| `transient` | a forge or store read failed (cause `transient`) | `resume` or `retry gate` (exists, OA-23) | 2 |
+| `budget` | the task is `paused` because its run budget is spent (`max_runs_per_task`, review or fix nudges) | `resume`: one more run with the handover | 1 |
+| `worker` | the worker ended without a result, cannot be reached, stalled, its status stayed unknown past `unknown_status_limit` (WD-11), or the reconcile pass gave up (WD-16) | `resume`: a fresh worker on the same branch with the handover. The existing `auto_resumed` (AW-50, AW-60) counts here | 1 per cause |
+| `undecided` | a run reported `blocked` with `needs_decision` and no owner-only class | `resume`; the handover tells the worker to take its recommendation and record it with `fanin_decide`, `important` | 1 |
+| `env` | a run reported `blocked` with `env_broken` (BR-4) | `resume` once; the re-queue after a restart drain (BR-7) counts, and a repeated cause (BR-14) waits | 1 |
+| `own_red` | CI stays red on the task's own tests (GH-53) | `resume` with the failed-log digest | 1 |
+| `gate` | a `needs_owner` task whose latest run reported `done_pr` and whose gate could not be read or posted | `retry gate` | 2 |
+| `scope` | a scope question whose paths pass the SC-4 rule | `Widen allowed_paths` (exists as fanind's own widening; the worker's scope question joins it) | the SC-4 caps |
+| `blocker` | a review's owner-decision blocker (OC-29) | `Fix it in this PR`, never `Accept as it is` | 1 per blocker |
+| `parked` | a `parked` question (CH-8) | its recommendation: `Keep waiting`, or queue the parked fix-lane task | 1 |
+| `pane` | a worker's dialog or transcript question, which carries no class | never an option. fanin sends one fixed text (`nudge-decide`: take your recommendation and record it with `fanin_decide`; use `fanin_ask` for the owner-only classes) as a prompt, or into the dialog's free-text option | 1 per run; a dialog without a free-text option waits |
+| `failed` | a `failed` task whose cause is `worker` or `transient` | `resume` | 1 |
+
+Each answer runs the option's existing owner command with the reason `fanin answered question <id>` and, in the
+same transaction, appends `auto_answered` (attrs `class`, `cause`) and stores one `model.Decision` with
+`DecidedBy: fanind`: the question, its options, the option taken, why (`routine: <class>, <n> of <limit>`), state
+`open`. Confirm and Overturn work as for a worker decision (OA-42 to OA-44): an overturn sends the correction to
+the live worker or queues a follow-up task (AU-3, AU-4).
+
+Under `ask` fanin answers nothing: `AutoAnswer` refuses every question with the reason `policy ask`, which is today's
+`auto_answer: false` (OA-26). The worker rule is not part of the policy: a worker records routine choices with
+`fanin_decide` under either policy, and `fanin_ask` refuses a question without an owner-only class (AU-5).
+
+### Worker classes
+
+`faninmcp.NonRoutineClasses` gains `guard` and `rework`; the worker prompt part `worker-ask.md`, both tool
+descriptions and the refusal text read the one list, as today. `fanin_decide` drops "costly rework" from what a
+worker may decide with `important`: that is a `fanin_ask` now. Scope outside the task, a spec contradiction, an
+incompatible API or schema change and "no clear recommendation" stay `important` decisions (AU-6).
+
+## Bounded self-help
+
+No limit is ever answered with a retry. A limit that is hit ends in exactly one open question for the owner.
+
+### Per task
+
+| Limit | Key (`autonomy.limits`) | Default | Counts |
+|---|---|---|---|
+| answers | `answers_per_task` | 4 | every `auto_answered` and `auto_resumed` event of the task |
+| resumes | `resumes_per_task` | 2 | those of them that started a new run (`resume`, `auto_resumed`) |
+| per class | none, a constant per row | the "Per task" column | `auto_answered` events of the task with that `class` (and `cause` for `worker`) |
+
+Counts are read from the task's events, so a restart keeps them and no counter row can drift (AU-7). A stop past a
+limit is refused with `ErrAutoRefused`: the question stays open, its text gains the limit that was hit
+(`fanin resumed this task 2 times; the next one is yours`), `auto_refused` carries `limit=<key>`, and the note goes
+out at high priority. The scheduler does not offer a refused question again (OA-25), also after a restart, because
+the refusal is derived from the same counts (AU-8, AU-9). The same cause twice in a row on one task is a limit of
+its own (`same_cause`): a resume that led to the same stop is not tried again (AU-10).
+
+### Per unattended run
+
+| Limit | Key (`autonomy.limits`) | Default | Counts, per project, since the newest owner event |
+|---|---|---|---|
+| new tasks | `new_tasks_per_run` | 10 | `task_created` events with the actor `fanind`: ci-hold fix tasks, red-test fix tasks, quality and learn tasks. Tasks of a plan the owner approved, of an input module or with the actor `owner` or `queue` do not count |
+| merges | `merges_per_run` | 30 | `merged` events |
+
+At the limit fanin opens one `limit` question on the project (a new `model.QuestionLimit`, no task state changes):
+`<project>: fanin merged 30 PRs since you last acted. Continue?` with the options `continue` (recommended) and
+`pause project`. Until it is answered:
+
+- at the task limit fanin queues no further task of its own; what it would have queued is listed in the question
+  and queued on `continue` (a ci hold without its fix task keeps holding, so nothing merges on a red base);
+- at the merge limit a green PR stays `gating` with the waiting reason `merge limit` and merges nothing; workers
+  keep working.
+
+`continue` is an owner event, so it starts a new unattended run. fanin never answers a `limit` question, and it
+opens one per project and limit, not one per task (AU-11 to AU-14). Any owner action in the project resets both
+counts, so an owner who looks in daily meets a limit only when something runs away.
+
+## Owner away
+
+`away` is one owner setting for the whole daemon, with an optional end (`until`). It changes the push channel and
+nothing else:
+
+- While away, `notify` sends no note. Every note that would have gone out is kept as its event, as today, and shows
+  in the digest. The digest note itself is still sent.
+- When `away` ends (by the owner, or at `until`), fanin sends one digest over the away period at once.
+- `owner.Classify`, `AutoAnswer`, the limits and the merge path take no `away` input. The same store with `away`
+  on and off produces the same decisions, refusals and merges; only `notified` events differ (AU-15, AU-16).
+- Away is not a pause: projects run on. Pausing stays `fanin pause`.
+
+## Digest
+
+One digest per day and owner, at `digest.at` (local time, default `07:00`), over the time since the last digest.
+`digest.Build(events, questions, decisions, window)` is a pure function; the note, the CLI and the UI render its one
+answer (AU-17).
+
+| Section | Holds | Source |
+|---|---|---|
+| Needs you | the open stops of an owner-only class and every limit that was hit, oldest first, each with its class and reason | open questions, `auto_refused` |
+| Decided by itself | decisions recorded in the window, `important` first: workers' (`worker_decided`) and fanin's (`DecidedBy: fanind`) apart | `decisions` |
+| Interventions | what fanin did to keep work moving: resumes, gate retries, widenings, redirects (`auto_answered`, `auto_resumed`), and what the owner did by hand (`owner_intervened`, OA-52) | events |
+| Ran and merged | per project: merged PRs with title, tasks finished, tasks failed, tasks still running | `merged`, `task_state` |
+
+The note is one message through the configured notifier, at default priority:
+`fanin digest: 2 need you · 14 decided (1 important) · 5 interventions · 9 merged` and one link,
+`<ui_url>/#digest/<date>`. It carries no task text, so nothing private leaves the host that a question note would
+not already carry. A window without any event sends no note unless `digest.when_empty` is set; a failed send is
+`notify_failed` and the digest stays readable in the UI and the CLI (AU-18 to AU-20). The timer is a store row, so a
+restart neither loses nor repeats a digest; `digest_sent` records the window.
+
+`fanin digest [--date D] [--json]` prints the same sections as text. `GET /api/v1/digest?date=` serves them; without
+a date it serves the window that is open now ("since the last digest").
+
+## Settings
+
+### Config
+
+```yaml
+defaults:
+  autonomy:
+    policy: autopilot        # autopilot | ask
+    limits:
+      answers_per_task: 4
+      resumes_per_task: 2
+      new_tasks_per_run: 10
+      merges_per_run: 30
+projects:
+  stella:
+    autonomy: {policy: ask}  # any key overrides the default
+digest:
+  at: "07:00"
+  when_empty: false
+```
+
+- `autonomy` is allowed under `defaults` and per project; a missing key takes the default, a missing default the
+  built-in value above. Every limit is an integer of at least 1: there is no "unlimited" (AU-21).
+- `auto_answer` stays readable for one release: `false` means `policy: ask`, `true` nothing; `config validate` warns
+  and names `autonomy.policy`. Both keys with contradicting values are an error. `auto_answer_grace` stays (AU-22).
+- `autonomy` is live at a reload ([config](config.md)); `digest` applies from the next digest.
+
+### Owner settings
+
+The owner changes the policy without editing a file. An owner setting is a store row (`owner_settings`: scope
+`global` or a project, key, value, set at) that wins over the config file:
+
+effective value = owner setting of the project, else the project's config, else the owner's global setting, else
+`defaults`, else the built-in value.
+
+| Command | Effect |
+|---|---|
+| `SetAutonomy(scope, policy, limits)` | stores the override and logs `autonomy_set` (`<scope>: policy ask -> autopilot`) with the actor; an unknown policy or a limit below 1 is `ErrInvalidSetting` and changes nothing |
+| `ResetAutonomy(scope)` | deletes the override, so the config value applies again |
+| `SetAway(on, until)` | sets or clears `away`; logs `away_set` |
+
+Routes: `GET /api/v1/settings` (the effective value per project with its source: `built-in`, `config`,
+`owner`), `PUT /api/v1/settings/autonomy`, `PUT /api/v1/projects/{p}/autonomy`, their `DELETE`, and
+`PUT /api/v1/settings/away`. CLI: `fanin autonomy [show|set|reset] [--project P]`, `fanin away [on|off] [--until T]`.
+All are owner commands: the owner token only, never the queue token, and the worker's settings deny
+`Bash(fanin autonomy *)`, `Bash(fanin away *)` and the owner MCP tools for them, as they deny `fanin answer`
+(AU-23, AU-24). An unreadable setting is an error and fanin answers nothing until it reads again (fail closed, AU-25).
+
+The UI is specified in the [concept](../mockups/autopilot/concept.md#the-views).
+
+## Requirements
+
+Each becomes a scenario with a deterministic test (manual clock, real SQLite, no sleeps). "Never" rows are the
+failure paths: each asserts the refusal next to a positive signal (`auto_refused`, the open question).
+
+| ID | Requirement |
+|---|---|
+| AU-1 | Every stop has a cause; a question without one is refused by the store. The cause `other` is owner-only |
+| AU-2 | For every owner-only class, under `autopilot`, with every limit unused: `AutoAnswer` is `ErrAutoRefused`, the question stays open, no command runs, `auto_refused` names the class. One table test row per class key and per detector in the table |
+| AU-3 | For every routine class: the answer is the named option, the command runs, `auto_answered` carries class and cause, a `fanind` decision is stored, all in one transaction. A failed command leaves the question open and stores no decision |
+| AU-4 | A routine row whose question recommends another option than the row's is refused |
+| AU-5 | `policy: ask` refuses every class; a worker's `fanin_decide` still records |
+| AU-6 | `fanin_ask` accepts `guard` and `rework`; `fanin_decide` text and prompt no longer list costly rework; golden files |
+| AU-7 | Counts come from events: after a restart the next answer sees the same counts |
+| AU-8 | `answers_per_task` hit: refused, question text names the limit, `auto_refused` has `limit=answers_per_task`, one high-priority note |
+| AU-9 | `resumes_per_task` hit: the same, and no run starts |
+| AU-10 | The same cause twice in a row: refused with `limit=same_cause` |
+| AU-11 | `new_tasks_per_run` hit: no task is created, one `limit` question lists what waits, a second trigger opens no second question |
+| AU-12 | `merges_per_run` hit: the green PR stays `gating` with reason `merge limit`, nothing merges, one `limit` question |
+| AU-13 | `continue` queues the waiting tasks or merges the waiting PRs and starts a new unattended run; `pause project` pauses |
+| AU-14 | fanin never answers a `limit` question; an owner event in the project resets both counts |
+| AU-15 | Away: no note is sent, each is still an event; the digest note is sent |
+| AU-16 | The same event sequence with away on and off gives the same answers, refusals, merges and decisions |
+| AU-17 | `digest.Build` is pure: the same input gives the same sections; note, CLI and API agree |
+| AU-18 | The digest note has the four counts and exactly one link; no task text |
+| AU-19 | An empty window sends nothing unless `when_empty`; away ending sends one digest over the away period |
+| AU-20 | A failed digest send is `notify_failed`; a restart neither repeats nor skips a digest |
+| AU-21 | Config: unknown policy, a limit below 1 and an unknown key are errors naming key, value and fix |
+| AU-22 | `auto_answer: false` reads as `ask` with a warning; a contradiction with `autonomy.policy` is an error |
+| AU-23 | The effective value follows the order above; `GET /settings` names the source |
+| AU-24 | The queue token and a worker cannot change autonomy or away (403, denied command) |
+| AU-25 | An unreadable setting answers nothing and is an error, never a default |
+| AU-26 | A mockup, plan or milestone question is never answered by fanin and its dependents stay queued, under either policy and with `merge.policy: auto` |
+| AU-27 | A release PR and a guard-loosening PR wait for the go under `autopilot` |
+| AU-28 | A paused project is never resumed by fanin except at the owner's own `resume_at` |
+| AU-29 | A task with a high-impact label: no answer of any class, `fanin_decide` refused |
+| AU-30 | `pane`: one `nudge-decide` per run; a second dialog of the run waits; a dialog without a free-text option waits; fanin never presses an option |
+| AU-31 | `scope`: a path that fails the SC-4 rule is `guard` and waits |
+| AU-32 | `blocker`: `Accept as it is` recommended is refused |
+| AU-33 | A `failed` task with another cause than `worker` or `transient` waits |
+| AU-34 | Settings view: effective policy and source per project, change through the one confirmation, reset; read error shows no value |
+| AU-35 | The lane chip and the task page name the policy; a waiting item names its class or the limit that was hit |
+| AU-36 | Digest view: four sections from the API answer; each count links to its list; empty and error states |
+| AU-37 | Decisions view: fanin's decisions carry "fanin" and their class; Accept all covers them |
+| AU-38 | Away switch in the header; while away the header says so on every view |
+| AU-39 | `fanin overview` and `fanin why <task>` name the class and the limit of a waiting item |
+| AU-40 | Stats: `auto_answers`, `auto_refusals` by class and limit, and `owner_wait` per class, beside the autonomy measures of the [Stats v2 concept](../mockups/stats-v2/concept.md), so the table can be tuned from numbers |

@@ -26,12 +26,22 @@ const (
 	AttrRound = "round"
 	// AttrHead is the PR head commit a review_result is for, or the head a merged event merged.
 	AttrHead = "head"
+	// AttrSource is who queued a fix_queued task: ci, owner or expedite.
+	AttrSource = "source"
 	// AttrKind is the kind of a nudge or the class of a question.
 	AttrKind = "kind"
+	// AttrEffort is the reasoning effort level an effort nudge raised the run to.
+	AttrEffort = "effort"
 	// AttrRetryable marks a task_state into an owner wait whose cause a retry can clear; its value is AttrTrue.
 	AttrRetryable = "retryable"
 	// AttrResume marks a task_state into an owner wait whose recommended answer is resume; its value is AttrTrue.
 	AttrResume = "resume"
+	// AttrTriageClass is the class of a triaged event (SCENARIOS TR-6).
+	AttrTriageClass = "triage_class"
+	// AttrAdoptBranch is the head branch of a PR the task's run reported that is not the task's own; it marks the owner wait that offers to adopt it.
+	AttrAdoptBranch = "adopt_branch"
+	// AttrAdoptPR is the number of that PR.
+	AttrAdoptPR = "adopt_pr"
 	// AttrQuestion is the ID of the question a question_asked event opened.
 	AttrQuestion = "question"
 	// AttrTaskRevision is the task revision a question_asked event was raised at.
@@ -81,6 +91,8 @@ const (
 	AttrAttempt = "attempt"
 	// AttrCommits is how many commits past the base a work_saved found.
 	AttrCommits = "commits"
+	// AttrNote is the clash note a clash_detected event carries for the next run of its task.
+	AttrNote = "note"
 )
 
 // AttrTrue is the value of a flag attr.
@@ -106,7 +118,7 @@ const (
 
 // AllGateReasons lists every GateReason.
 var AllGateReasons = []GateReason{ReasonCIRed, ReasonReviewNotReady, ReasonBehind, ReasonConflict,
-	ReasonChecksPending, ReasonClosed, ReasonGuardedPath, ReasonVerifyFailed}
+	ReasonChecksPending, ReasonClosed, ReasonGuardedPath, ReasonVerifyFailed, ReasonLearned}
 
 // ReviewFailed is the verdict of a review_result whose review run failed or timed out.
 const ReviewFailed ReviewVerdict = "failed"
@@ -135,12 +147,15 @@ const (
 	NudgeKindClash     NudgeKind = "clash"
 	NudgeKindScope     NudgeKind = "scope"
 	NudgeKindVerify    NudgeKind = "verify"
+	NudgeKindEffort    NudgeKind = "effort"
+	// NudgeKindQuota resumes a run the model's usage limit held (SCENARIOS GH-67).
+	NudgeKindQuota NudgeKind = "quota"
 )
 
 // AllNudgeKinds lists every NudgeKind.
 var AllNudgeKinds = []NudgeKind{NudgeKindFix, NudgeKindReview, NudgeKindStall, NudgeKindContinue,
 	NudgeKindVerifyRed, NudgeKindConflict, NudgeKindSecure, NudgeKindRegate, NudgeKindCIFixed, NudgeKindPushed,
-	NudgeKindLate, NudgeKindCompact, NudgeKindDiagnosis, NudgeKindClash, NudgeKindScope, NudgeKindVerify, NudgeKindHygiene}
+	NudgeKindLate, NudgeKindCompact, NudgeKindDiagnosis, NudgeKindClash, NudgeKindScope, NudgeKindVerify, NudgeKindHygiene, NudgeKindQuota, NudgeKindEffort}
 
 // StallReason says why a run moved to stalled.
 type StallReason string
@@ -213,7 +228,7 @@ const (
 
 // Class is the class of a question of kind k: the stalled and parked kinds only ask for an acknowledgement.
 func (k QuestionKind) Class() QuestionClass {
-	if k == QuestionStalled || k == QuestionParked {
+	if k == QuestionStalled || k == QuestionParked || k == QuestionLearn || k == QuestionBudget {
 		return QuestionArtefact
 	}
 	return QuestionReal
@@ -289,19 +304,29 @@ var (
 // attrSchema lists the attrs keys of every event type that carries any.
 var attrSchema = map[EventType]map[string]attrSpec{
 	EventGateVerdict: {AttrVerdict: verdictSpec, AttrReason: valueSet(AllGateReasons),
-		AttrReady: {values: []string{AttrTrue}}, AttrPR: {integer: true}, AttrSummary: {}},
-	EventHoldSet:      holdSpec,
-	EventHoldLifted:   holdSpec,
+		AttrReady: {values: []string{AttrTrue}}, AttrPR: {integer: true}, AttrSummary: {}, AttrGate: {}, AttrRepo: {},
+		AttrHead: {}, AttrRed: {}, AttrCause: {}, AttrRepeat: {values: []string{AttrTrue}}, AttrReviewer: {}, AttrRedCause: valueSet(AllRedCauses)},
+	EventClashDetected: {AttrNote: {}},
+	EventHoldSet:       holdSpec, EventHoldLifted: holdSpec,
 	EventProgress:     {AttrVerifyStep: {}, AttrVerifyOutcome: {}},
 	EventReviewResult: {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}},
-	EventMerged:       {AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}},
-	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds)},
-	EventRunState:     {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates)},
-	EventTaskState: {AttrRetryable: {values: []string{AttrTrue}}, AttrResume: {values: []string{AttrTrue}},
-		AttrReason: valueSet(AllRolloverReasons)},
+	EventTriaged:      {AttrTriageClass: valueSet(AllTriageClasses), AttrHead: {}},
+	EventFixOrigin:    {AttrPR: {integer: true}, AttrHead: {}}, EventSharedRedOpened: {AttrHoldID: {}, AttrCause: {}},
+	EventSharedRedLifted: {AttrHoldID: {}, AttrReason: {}}, EventSharedRedUnreadable: {AttrPR: {integer: true}, AttrHead: {}},
+	EventLateResult:      {AttrPR: {integer: true}},
+	EventFixQueued:       {AttrSource: valueSet(AllFixSources)},
+	EventFixBlocked:      {AttrReason: valueSet(AllFixBlockReasons)},
+	EventTokenOverBudget: {AttrBudgetLevel: {values: AllBudgetLevels}, AttrBudgetMedian: {integer: true}, AttrBudgetTokens: {integer: true}},
+	EventMerged:          {AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}}, EventBudgetExceeded: {AttrBudgetPhase: valueSet(AllBudgetPhases), AttrBudgetSeconds: {integer: true}, AttrBudgetSince: {}},
+	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds), AttrEffort: {}},
+	EventRunState: {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates),
+		AttrRunFrom: valueSet(AllRunStates)},
+	EventTaskState: {AttrRetryable: {values: []string{AttrTrue}}, AttrResume: {values: []string{AttrTrue}}, AttrCause: {},
+		AttrReason: valueSet(AllRolloverReasons), AttrAdoptBranch: {}, AttrAdoptPR: {integer: true}},
 	EventQueueWaiting: {AttrKind: valueSet(AllWaitKinds)}, EventSuppressed: {AttrSuppressedType: {}, AttrDropped: {integer: true}},
 	EventOwnerIntervened: {AttrKind: {values: AllInterventionKinds}},
 	EventWorkSaved:       {AttrCommits: countSpec}, EventTaskResumed: {AttrKind: {values: []string{ResumeShip}}},
+	EventAutoResumed:  {AttrKind: {values: []string{AutoResumeStall}}},
 	EventMergeRetried: {AttrAttempt: {integer: true}, AttrReason: valueSet(AllMergeRetryReasons)},
 	EventCapacityChanged: {AttrHost: {}, AttrSlots: {integer: true, zero: true},
 		AttrReachable: {values: []string{"true", "false"}}},

@@ -109,10 +109,14 @@ An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
 - Source: —. Test: `cmd/fanin/cmd_drain_test.go`. Mark: CHANGES (new).
 
 **DP-7**
-- `fanin drain` puts fanind into drain without stopping it (RP-16, RP-20) and prints what is still in flight, or
-  `drained`; an unreachable fanind fails. `deploy-self.sh deploy` calls it before it waits on `fanin deploy ready`; a
+- `fanin drain` puts fanind into drain without stopping it (RP-16, RP-20, RP-41) and prints `Draining: no new runs.
+  Gates and merges continue.`, then `drained` or `waiting for:` with the activities and starting runs the drain waits
+  for, then `gates and merges continue:` with the gate reads and merges in flight and the gating tasks; gate reads and
+  merges never keep it from `drained`. The web UI shows the same notice while fanind drains. An unreachable fanind
+  fails. `deploy-self.sh deploy` calls it before it waits on `fanin deploy ready`; a
   failed drain (an older fanin) is a warning, and deploy ready still guards the restart.
-- Source: —. Test: `cmd/fanin/cmd_drain_test.go`, `internal/upgrade/deploy_self_integration_test.go`. Mark: CHANGES (new).
+- Source: —. Test: `cmd/fanin/cmd_drain_test.go`, `internal/api/web_routes_test.go`,
+  `internal/upgrade/deploy_self_integration_test.go`. Mark: CHANGES (new).
 
 **DP-8**
 - With `self_deploy` set in `fanin.yaml`, fanind itself triggers the deploy of its own project: once a merge of
@@ -180,7 +184,7 @@ An upgrade script and a stamped version ([install](../user/install.md#upgrade)).
   is not in a terminal state.
 - Then: the post-merge record (`scripts/deploy-self.sh record`, which passes the hook's `FANIN_TASK_ID`, MG-21;
   `fanin deploy merged <state dir> <commit> <task id>`) adds the task and its merge commit to the deploy record's
-  `pending` list, once per task; recording a deploy clears the whole list. `fanin deploy ready` names `run <r> of
+  `pending` list, once per task; recording a deploy (`fanin deploy deployed <state dir> <commit> [<repo>]`; the script passes the repository) clears only the tasks whose merge commit is an ancestor of the deployed commit (`git merge-base --is-ancestor` in `<repo>`; without `<repo>`, only entries at that very commit); a task merged after the built commit stays pending, and a failing git check is an error that leaves the record unchanged. `fanin deploy ready` names `run <r> of
   merged task <t> is still live; its fix is not deployed` for every live run of a pending task (wait class
   `activity`), also when the task is done. It is ready once those runs ended. A live run of any other task does
   not block: it survives the restart and is adopted (DP-9, RP-1 to RP-7). An unreadable record is an error, never

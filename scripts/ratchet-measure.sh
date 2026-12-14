@@ -17,4 +17,5 @@ skips=$(grep -rE '\bt\.Skip(f|Now)?\(' --include='*_test.go' "${dirs[@]}" | grep
 jq -n -S --argjson lint "$lint_json" --argjson nolint "$nolint" --argjson skips "$skips" \
   --argjson size "$(count_lines scripts/file-size-exceptions.txt)" \
   --argjson scen "$(count_lines scripts/scenario-exceptions.txt)" \
-  '{lint: $lint, nolint: $nolint, skipped_tests: $skips, file_size_exceptions: $size, scenario_exceptions: $scen}'
+  --argjson open "$(count_lines scripts/scenario-open.txt)" \
+  '{lint: $lint, nolint: $nolint, skipped_tests: $skips, file_size_exceptions: $size, scenario_exceptions: $scen, scenario_open: $open}'

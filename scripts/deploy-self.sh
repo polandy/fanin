@@ -72,7 +72,7 @@ case $1 in
     echo "deploy-self: deploying $head"
     "$(dirname "$0")/upgrade.sh" "$head"
     drained=0 # upgrade.sh restarted fanind, which ends the drain
-    "$cli" deploy deployed "$state_dir" "$head"
+    "$cli" deploy deployed "$state_dir" "$head" "$repo"
     echo "deploy-self: deployed $head"
     [ -z "${FANIN_DEPLOY_EVENT_CMD:-}" ] || "$FANIN_DEPLOY_EVENT_CMD" deployed "$head" ||
       echo "deploy-self: reporting the deploy through $FANIN_DEPLOY_EVENT_CMD failed" >&2 ;;

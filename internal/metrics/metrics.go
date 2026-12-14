@@ -154,6 +154,20 @@ func Write(ctx context.Context, w *bytes.Buffer, src Source, opts ...Option) err
 	loopGauge(w, "fanin_tasks_without_driver", "Open tasks the last reconciliation pass found without a driver.", int64(o.loop.NoDriver()))
 	loopGauge(w, "fanin_oldest_gate_episode_seconds", "Age of the oldest open gate episode.", o.age())
 	loopGauge(w, "fanin_stalled_projects", "Projects with ready tasks, no worker and no event for loop_stall_after.", int64(o.loop.Stalled()))
+	fmt.Fprintf(w, "# HELP fanin_model_quota_limited_total Model quota backoffs opened on a usage-limit notice.\n"+
+		"# TYPE fanin_model_quota_limited_total counter\nfanin_model_quota_limited_total %d\n", o.loop.QuotaLimits())
+	fmt.Fprintf(w, "# HELP fanin_model_quota_warning_total Usage windows past their warn_pct, once per window.\n"+
+		"# TYPE fanin_model_quota_warning_total counter\nfanin_model_quota_warning_total %d\n", o.loop.QuotaWarnings())
+	fmt.Fprint(w, "# HELP fanin_token_over_budget_total Runs past a multiple of the measured token budget, once per run and level.\n"+
+		"# TYPE fanin_token_over_budget_total counter\n")
+	for _, level := range model.AllBudgetLevels {
+		fmt.Fprintf(w, "fanin_token_over_budget_total{level=%q} %d\n", level, o.loop.TokenOverBudgets(level))
+	}
+	fmt.Fprint(w, "# HELP fanin_state_budget_exceeded_total Tasks past a budgets.state limit without progress, per phase.\n"+
+		"# TYPE fanin_state_budget_exceeded_total counter\n")
+	for _, phase := range model.AllBudgetPhases {
+		fmt.Fprintf(w, "fanin_state_budget_exceeded_total{phase=%q} %d\n", phase, o.loop.StateBudgetExceeded(phase))
+	}
 	fmt.Fprintf(w, "# HELP fanin_stall_alarms_total Stalled project loops raised to the owner.\n"+
 		"# TYPE fanin_stall_alarms_total counter\nfanin_stall_alarms_total %d\n", o.loop.StallAlarms())
 	fmt.Fprint(w, "# HELP fanin_reconcile_loops_total Reconcile repairs that kept failing and went to the owner, per reason.\n"+
@@ -170,6 +184,10 @@ func Write(ctx context.Context, w *bytes.Buffer, src Source, opts ...Option) err
 		"# TYPE fanin_nudges_avoided_total counter\nfanin_nudges_avoided_total %d\n", o.loop.NudgesAvoided())
 	fmt.Fprintf(w, "# HELP fanin_reconcile_deferrals_total Reconciliation passes that waited for unread store events.\n"+
 		"# TYPE fanin_reconcile_deferrals_total counter\nfanin_reconcile_deferrals_total %d\n", o.loop.ReconcileDeferrals())
+	loopGauge(w, "fanin_api_streams_open", "SSE streams and waits of the API holding a slot.", o.streams.Open())
+	fmt.Fprintf(w, "# HELP fanin_api_streams_refused_total SSE streams and waits refused over api.max_streams.\n"+
+		"# TYPE fanin_api_streams_refused_total counter\nfanin_api_streams_refused_total %d\n", o.streams.RefusedTotal())
+	writeTimings(w, o.timings)
 	if o.suppressed != nil {
 		writeSuppressed(w, o.suppressed())
 	}

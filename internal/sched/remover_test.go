@@ -218,6 +218,21 @@ func TestReaperLeftoverAndTrigger(t *testing.T) {
 		h.reap.Request()
 		h.until(func() bool { return len(h.wt.removedAll()) > 0 })
 	})
+	t.Run("SW-16_requests_before_the_read_are_one_signal", func(t *testing.T) {
+		tr := NewReapTrigger()
+		tr.Request()
+		tr.Request()
+		select {
+		case <-tr.C():
+		default:
+			t.Fatal("no pending signal after two requests")
+		}
+		select {
+		case <-tr.C():
+			t.Error("a second signal is pending, want the requests merged into one")
+		default:
+		}
+	})
 	t.Run("SW-16_a_nil_trigger_never_fires", func(t *testing.T) {
 		var tr *ReapTrigger
 		tr.Request()

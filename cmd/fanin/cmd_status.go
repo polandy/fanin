@@ -46,7 +46,7 @@ func runStatus(ctx context.Context, g Globals, out cli.Output, args []string) er
 		return fmt.Errorf("status: read the snapshot from %s: %w", g.DaemonURL, err)
 	}
 	out.Println("fanind " + snap.Version + " (" + snap.Commit + ")")
-	for _, l := range limitLines(snap.ForgeLimits) {
+	for _, l := range append(limitLines(snap.ForgeLimits), quotaLines(snap.ModelLimits)...) {
 		out.Println(l)
 	}
 	if l := deployLine(snap.Deploy); l != "" {
@@ -136,6 +136,7 @@ func statusLine(snap wire.Snapshot, project string) (string, error) {
 		}
 	}
 	workers := 0
+	var overBudget []string
 	for _, r := range snap.Runs {
 		state, err := model.ParseRunState(r.State)
 		if err != nil {
@@ -143,6 +144,9 @@ func statusLine(snap wire.Snapshot, project string) (string, error) {
 		}
 		if tasks[r.TaskID] && !state.Terminal() {
 			workers++
+			if r.Budget.OverBudget != "" {
+				overBudget = append(overBudget, fmt.Sprintf("token budget %s (%s)", r.Budget.OverBudget, r.TaskID))
+			}
 		}
 	}
 	loop := loopIdle
@@ -158,6 +162,7 @@ func statusLine(snap wire.Snapshot, project string) (string, error) {
 	if note := pauseNote(snap, project); note != "" {
 		items = append(items, note)
 	}
+	items = append(items, overBudget...)
 	for _, h := range snap.Holds {
 		if h.Project != project {
 			continue
@@ -165,6 +170,10 @@ func statusLine(snap wire.Snapshot, project string) (string, error) {
 		item := h.Kind + " hold"
 		if h.FixTask != "" {
 			item += " (fix " + h.FixTask + ")"
+		}
+		item += holdScopeNote(h)
+		if h.PR > 0 {
+			item += fmt.Sprintf(" (waits for #%d)", h.PR)
 		}
 		if h.Kind != string(model.HoldCI) && h.Reason != "" {
 			item += " (" + h.Reason + ")"

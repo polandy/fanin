@@ -78,8 +78,8 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
 - A widening that would leave `allowed_paths` over 20 entries (the owner's `Widen allowed_paths` answer,
   `fanin task scope --add`, fanind's own widening) compacts the merged list first, deterministically: exact files of
   one directory with a common basename prefix and extension become `dir/prefix*.ext` (`x.go` + `x_test.go` →
-  `x*.go`), then exact files of one directory with one extension become `dir/*.ext`. A glob never reaches past one
-  directory level and never covers a `quality.guard_paths` file, a workflow directory or `scripts/check-*`. Only a
+  `x*.go`), then exact files of one directory with one extension become `dir/*.ext`, then, while still over the cap, the entries under the deepest directory holding two or more
+  become `dir/**` (narrowest first; never a `{a,b}` brace glob, the matcher has none). A glob never covers a `quality.guard_paths` file, a workflow directory or `scripts/check-*`. Only a
   list still over the cap is refused.
 - Source: —. Test: `internal/scope/compact_test.go`, `internal/owner/scope_test.go`,
   `internal/sched/scope_widen_test.go`. Mark: CHANGES (C-LOOP).
@@ -131,3 +131,65 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   already covers nudges the worker on instead of raising the stuck question. `GET /api/v1/tasks/{id}` and the
   question lists carry `state` (`open` or `answered`) on every question.
 - Source: owner task fanin-726. Test: `internal/sched/scope_widen_test.go`, `internal/api/owner_routes_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-18**
+- A file outside `allowed_paths` whose diff holds only import lines and qualifier renames (`stats.X` to `model.X`),
+  every changed import pointing to a package inside `allowed_paths`, counts as in scope: `fanin/scope` and the push
+  guard (GD-10) let it through, and the scope detail lists it as `import follow-up: <files>`. An import rewrite
+  with any other changed line, an import of a package outside the scope, or a diff that cannot be read stays red
+  (an unreadable diff is an error, never a verdict).
+- Source: owner task fanin-846. Test: `internal/scope/imports_test.go`, `internal/verify/verify_test.go`.
+  Mark: CHANGES (C-LOOP).
+
+**SC-19**
+- A `blocked` run with a scope question and further open questions (a worker tool question, a permission prompt)
+  answered in any order: once the last answer sets the task running, a `Widen allowed_paths` answer sends the run
+  back to work with a `run_state` event and `nudge-scope-widened`, and its next `done_pr` is a `result_reported`
+  that gates the PR. A `done_pr` the worker reports between the scope answer and the last answer is kept as
+  `late_result` with its PR and becomes the run's result then, with no nudge. `Leave as is` never sends the run back.
+- Source: owner task fanin-924. Test: `internal/sched/scope_resume_test.go`,
+  `internal/store/late_report_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-20**
+- A running task whose live run is `reported`, with no open question and a `late_result` newer than its report:
+  the reconciliation pass adopts a late `done_pr` (the run back to `working`, the PR as its result, gated) or asks
+  the owner once for any other kind; logged as `reconciled`.
+- Source: owner task fanin-924. Test: `internal/sched/scope_resume_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-21**
+- A test file outside `allowed_paths` is inside when the file it tests (same directory and stem: Go `x_test.go` →
+  `x.go`, JS `x.test.js` → `x.js`) is inside, new test files included. A test file with another stem, or one whose
+  sibling lies outside, stays red. A protected path (`quality.guard_paths`, a workflow directory,
+  `scope.CIGuardPaths`, `scope.ProtectedPaths`: `.github/`, `Makefile`, `secrets/`, ...) is never implied, whatever
+  rule would reach it. `fanin/scope`, `fanin_verify` and the push guard (GD-10) apply it with the same function
+  (`scope.Resolve`); the status description lists the files as `implied by the task: <files>`.
+- Source: owner task fanin-978. Test: `internal/scope/implied_test.go`, `internal/verify/verify_test.go`.
+  Mark: CHANGES (C-LOOP).
+
+**SC-22**
+- The scenario file of each scenario ID the task text cites (`LR-10` → `docs/dev/scenarios/LR.md`, when it exists and
+  holds that ID) and the spec page it links first (`../spec/learn.md`) are inside. A scenario file no cited ID
+  points to, another spec page, a protected path and a page that cannot be read (an error, never a verdict) are
+  not.
+- Source: owner task fanin-978. Test: `internal/scope/implied_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-23**
+- A fixture that lists every value of an enum is inside when the PR's diff adds a constant of that enum to the file
+  declaring it; the mapping enum → fixtures is `scope.Registries` (`EventType` → `scripts/render/stream-types.json`,
+  `internal/api/testdata/snapshot.golden.json`, the OpenAPI copies). A diff that adds nothing to the enum (a
+  comment, another type, another file) leaves the fixtures red.
+- Source: owner task fanin-978 (fanin-612). Test: `internal/scope/implied_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-24**
+- fanind records the files a posted `fanin/scope` took as implied as one decision by `fanind` on the run (question
+  `count <files> as inside the allowed_paths of <task>?`, the reason naming each file and its rule), so the reviewer
+  and the stats see them; no scope question is raised for them. A head with no implied file records nothing.
+- Source: owner task fanin-978. Test: `internal/sched/scope_widen_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-25**
+- A worker's `fanin_ask` scope question offers every path or glob the worker names (its `widen_paths` and the paths
+  in the question and option text), minus those the task's `allowed_paths` already covers. A request naming an
+  allowed and a new path offers only the new one, and answering `Widen allowed_paths` adds exactly those. A request
+  naming only allowed paths opens no question: the tool answers that the paths are already allowed and the worker
+  goes on.
+- Source: owner task fanin-973. Test: `internal/ask/ask_test.go`. Mark: CHANGES (C-LOOP).

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/stats"
 )
 
 // awEvent inserts an event row with raw attrs, so a test can store one the model refuses.
@@ -42,12 +41,12 @@ func seedAfterWindow(t *testing.T, s *Store) {
 func TestAfterWindowDataSF42(t *testing.T) {
 	ctx := context.Background()
 	since := t0.Add(-time.Hour)
-	run := func(s *Store, project string) ([]stats.AfterEdgeRow, error) {
+	run := func(s *Store, project string) ([]model.AfterEdgeRow, error) {
 		in, err := s.AfterWindowData(ctx, project, since)
 		if err != nil {
 			return nil, err
 		}
-		rows, _ := stats.AfterWindows(in)
+		rows, _ := model.AfterWindows(in)
 		return rows, nil
 	}
 	t.Run("SF-42_edges_and_events_of_the_project", func(t *testing.T) {

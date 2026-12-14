@@ -3,6 +3,7 @@ package github_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -142,6 +143,31 @@ func TestFailedLog(t *testing.T) {
 		}
 	})
 
+	t.Run("GH-74_a_run_that_has_not_concluded_is_pending_not_missing", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(listArgv, testutil.Reply{Stdout: `[{"databaseId":3,"conclusion":""},{"databaseId":1,"conclusion":"success"}]`})
+		r.Expect(jobsArgv, testutil.Reply{Stdout: `{"jobs":[]}`})
+		_, err := c.FailedLog(context.Background(), repo, headSHA, forge.FailLogMax)
+		if !errors.Is(err, forge.ErrRunPending) || errors.Is(err, forge.ErrNotFound) {
+			t.Errorf("FailedLog = %v; want ErrRunPending and not ErrNotFound", err)
+		}
+	})
+
+	t.Run("GH-74_a_failed_run_far_down_the_list_is_found", func(t *testing.T) {
+		c, r := newClient(t)
+		var b strings.Builder
+		b.WriteString("[")
+		for i := 20; i > 2; i-- {
+			fmt.Fprintf(&b, `{"databaseId":%d,"conclusion":"success"},`, i+100)
+		}
+		b.WriteString(`{"databaseId":2,"conclusion":"failure"}]`)
+		r.Expect(listArgv, testutil.Reply{Stdout: b.String()})
+		r.Expect(viewArgv, testutil.Reply{Stdout: "FAIL TestY\n"})
+		if got, err := c.FailedLog(context.Background(), repo, headSHA, forge.FailLogMax); err != nil || got != "FAIL TestY\n" {
+			t.Errorf("FailedLog = %q, %v; want the failed run's log", got, err)
+		}
+	})
+
 	t.Run("GH-9_gh_failures_are_errors", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(listArgv, testutil.Reply{Stdout: runs})
@@ -172,7 +198,18 @@ func TestRuns(t *testing.T) {
 			`"updatedAt":"2026-11-25T10:00:00Z"},{"status":"completed","conclusion":"failure","databaseId":8,` +
 			`"updatedAt":"2026-11-25T10:00:00Z"}]`})
 		got, err := c.Runs(context.Background(), repo, headSHA)
-		want := forge.RunState{LastActivity: start, StartupFailed: []int64{7}}
+		want := forge.RunState{LastActivity: start, StartupFailed: []int64{7}, Failed: []int64{8}}
+		if diff := cmp.Diff(want, got); err != nil || diff != "" {
+			t.Fatalf("Runs (-want +got):\n%s err %v", diff, err)
+		}
+	})
+	t.Run("TR-3_completed_runs_that_failed_are_named_for_the_flaky_rerun", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(argv, testutil.Reply{Stdout: `[{"status":"completed","conclusion":"failure","databaseId":8,` +
+			`"updatedAt":"2026-11-25T10:00:00Z"},{"status":"completed","conclusion":"success","databaseId":9,` +
+			`"updatedAt":"2026-11-25T10:00:00Z"}]`})
+		got, err := c.Runs(context.Background(), repo, headSHA)
+		want := forge.RunState{LastActivity: start, Failed: []int64{8}}
 		if diff := cmp.Diff(want, got); err != nil || diff != "" {
 			t.Fatalf("Runs (-want +got):\n%s err %v", diff, err)
 		}

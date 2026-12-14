@@ -153,7 +153,7 @@ func TestToolsForwardToTheDaemon(t *testing.T) {
 		t.Errorf("%s = %q (error %v), want progress noted", ToolProgress, text, isErr)
 	}
 	want := []request{
-		{Path: "/api/v1/runs/r2/report", Auth: "Bearer " + testToken, Body: `{"kind":"done_pr","pr":42}`},
+		{Path: reportURL, Auth: "Bearer " + testToken, Body: `{"kind":"done_pr","pr":42}`},
 		{Path: "/api/v1/runs/r2/progress", Auth: "Bearer " + testToken, Body: `{"text":"tests running"}`},
 	}
 	if diff := cmp.Diff(want, fake.got); diff != "" {
@@ -248,6 +248,41 @@ func TestParseResultFile(t *testing.T) {
 	}
 }
 
+const reportURL = "/api/v1/runs/r2/report"
+
+func TestReportReadsAttachments(t *testing.T) {
+	t.Run("AF-5_the_client_sends_each_attachment_name_and_bytes", func(t *testing.T) {
+		fake := &fakeDaemon{status: http.StatusOK, body: okBody}
+		srv := httptest.NewServer(fake)
+		t.Cleanup(srv.Close)
+		dir := t.TempDir()
+		path := filepath.Join(dir, "mock.html")
+		if err := os.WriteFile(path, []byte("<p>m</p>"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		err := newClient(t, srv.URL).Report(context.Background(),
+			Report{Kind: KindDonePR, PR: 3, Attachments: []Attachment{{File: path}}})
+		if err != nil {
+			t.Fatalf("Report: %v", err)
+		}
+		want := []request{{Path: reportURL, Auth: "Bearer " + testToken,
+			Body: `{"kind":"done_pr","pr":3,"attachments":[{"file":"mock.html","content":"PHA+bTwvcD4="}]}`}}
+		if diff := cmp.Diff(want, fake.got); diff != "" {
+			t.Errorf("requests (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("AF-5_an_unreadable_attachment_is_ErrResultFile_and_sends_nothing", func(t *testing.T) {
+		fake := &fakeDaemon{status: http.StatusOK}
+		srv := httptest.NewServer(fake)
+		t.Cleanup(srv.Close)
+		err := newClient(t, srv.URL).Report(context.Background(),
+			Report{Kind: KindDonePR, PR: 3, Attachments: []Attachment{{File: "/nonexistent/m.html"}}})
+		if !errors.Is(err, ErrResultFile) || len(fake.got) != 0 {
+			t.Errorf("Report = %v, sent %d requests; want ErrResultFile and none", err, len(fake.got))
+		}
+	})
+}
+
 func TestReportReadsTheResultFile(t *testing.T) {
 	t.Run("AF-1_the_client_sends_the_file_name_and_body", func(t *testing.T) {
 		fake := &fakeDaemon{status: http.StatusOK, body: okBody}
@@ -260,7 +295,7 @@ func TestReportReadsTheResultFile(t *testing.T) {
 		if err := newClient(t, srv.URL).Report(context.Background(), Report{Kind: KindFile, File: path}); err != nil {
 			t.Fatalf("Report: %v", err)
 		}
-		want := []request{{Path: "/api/v1/runs/r2/report", Auth: "Bearer " + testToken,
+		want := []request{{Path: reportURL, Auth: "Bearer " + testToken,
 			Body: `{"kind":"file","file":"report.html","content":"\u003cp\u003ehi\u003c/p\u003e"}`}}
 		if diff := cmp.Diff(want, fake.got); diff != "" {
 			t.Errorf("requests (-want +got):\n%s", diff)

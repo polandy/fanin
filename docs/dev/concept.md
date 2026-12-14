@@ -72,6 +72,8 @@ It grew out of a bash orchestrator built on loops, pane scraping and a Markdown 
 
 ### D4. The forge merges (variant D)
 
+Superseded by [ADR-0014](adr/0014-fanin-merges-green-prs-itself.md): fanin merges green PRs itself. The text below is history.
+
 fanin does not run merges itself. It combines existing building blocks and stays a thin layer above them:
 
 - **GitHub:** branch protection on the base branch with required checks, auto-merge set on the PR, and a merge

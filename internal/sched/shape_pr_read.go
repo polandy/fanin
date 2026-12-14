@@ -14,17 +14,11 @@ import (
 
 // nudgesOf counts the nudges called name the task got over all its runs.
 func (s *Scheduler) nudgesOf(ctx context.Context, id model.TaskID, name prompt.Name) (int, error) {
-	evs, err := s.d.Store.Events(ctx, id)
+	f, err := s.d.Store.DecisionFacts(ctx, id)
 	if err != nil {
-		return 0, fmt.Errorf("sched: read the events of %s: %w", id, err)
+		return 0, fmt.Errorf("sched: read the facts of %s: %w", id, err)
 	}
-	n := 0
-	for _, ev := range evs {
-		if ev.Type == model.EventWorkerNudged && ev.Detail == string(name) {
-			n++
-		}
-	}
-	return n, nil
+	return f.Nudges[string(name)], nil
 }
 
 // headReader answers the gate's first PR read with the head the scheduler already read.
@@ -108,9 +102,9 @@ func (s *Scheduler) staleConflict(ctx context.Context, p config.Project, run mod
 	if err != nil {
 		return false, fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
 	}
-	tree, hasTree := WorktreeOf(p, task, run.Hint)
-	if !hasTree {
-		return false, nil
+	tree, hasTree, err := s.treeFor(ctx, p, task, run.Hint)
+	if err != nil || !hasTree {
+		return false, err
 	}
-	return bc.ContainsBase(ctx, p, tree, fresh.HeadBranch)
+	return bc.ContainsBase(ctx, p, tree.Path, fresh.HeadBranch)
 }

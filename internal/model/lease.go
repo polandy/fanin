@@ -19,10 +19,16 @@ const (
 	LeasePlan LeaseKind = "plan"
 	// LeaseMerge covers one merge attempt, its post-merge hook included.
 	LeaseMerge LeaseKind = "merge"
+	// LeaseTriage covers one triage run of a failed run (SCENARIOS TR-1).
+	LeaseTriage LeaseKind = "triage"
 )
 
 // AllLeaseKinds lists every LeaseKind.
-var AllLeaseKinds = []LeaseKind{LeaseGate, LeaseReview, LeaseVerify, LeasePreGo, LeasePick, LeasePlan, LeaseMerge}
+var AllLeaseKinds = []LeaseKind{LeaseGate, LeaseReview, LeaseVerify, LeasePreGo, LeasePick, LeasePlan, LeaseMerge, LeaseTriage}
 
 // ParseLeaseKind reads a stored lease kind; an unknown value is ErrUnknownValue.
 func ParseLeaseKind(s string) (LeaseKind, error) { return parse("lease kind", s, AllLeaseKinds) }
+
+// GoesOnInDrain reports whether a drain without a stop still starts work of kind: a gate read and a merge are short
+// and a restart cannot leave them half-done (SCENARIOS RP-41).
+func (k LeaseKind) GoesOnInDrain() bool { return k == LeaseGate || k == LeaseMerge }

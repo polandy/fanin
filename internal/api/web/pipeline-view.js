@@ -3,9 +3,12 @@ import { Pipeline, stateColor, stateLabel, whyText } from './pipeline.js';
 import { pipePhone, renderPipelinePhone } from './pipeline-phone.js';
 import { pipeReveal, pipeSel, pipeSelect, setPipeOnSelect, setPipeTasks } from './pipeline-drawer.js';
 import { needsItems } from './pipeline-review.js';
-import { pauseText, timeEl } from './times.js';
+import { pauseText, stateAge, timeEl } from './times.js';
 import { insightFit, renderInsight } from './insight.js';
 import { el, render, snap, snapIndex } from './app.js';
+import { vfChip } from './verify.js';
+import { queueHref } from './queueview.js';
+import { prChip } from './prchip.js';
 // The pipeline view: draws Pipeline.layout of the snapshot (docs/dev/mockups/pipeline/concept.md); pipeline-drawer.js opens a node.
 
 const PIPE_SVG_NS = 'http://www.w3.org/2000/svg';
@@ -104,8 +107,8 @@ const pipeClick = (id) => (ev) => { if (!ev.metaKey && !ev.ctrlKey && !ev.shiftK
 
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-// pipeQueue is the open queue of a lane: a head per cause group, then one compact row per task.
-function pipeQueue(q, rows, byId) {
+// pipeQueue is the open queue of a lane: a head per cause group, one compact row per task, a link to the Queue view last.
+function pipeQueue(q, rows, byId, project) {
   const at = (x, y, w) => 'left:' + (x - q.x) + 'px;top:' + (y - q.y) + 'px;width:' + w + 'px';
   const kids = [];
   for (const g of q.groups) {
@@ -116,9 +119,10 @@ function pipeQueue(q, rows, byId) {
       const ps = Pipeline.pillState(t, byId);
       kids.push(el('a', { class: 'qrow' + (t.id === pipeSel ? ' sel' : ''), style: at(n.x, n.y, n.w) + ';padding-left:' + (QROW_PAD + n.depth * Pipeline.QINDENT) + 'px',
         'data-id': t.id, 'data-group': g.key, href: '#task/' + encodeURIComponent(t.id), 'aria-label': (t.title || t.id) + pipeName(t, ps, Pipeline.openDownstream(t.id, byId).length),
-        onclick: pipeClick(t.id) }, el('span', { class: 'qid' }, t.id), el('span', { class: 'qti' }, t.title || t.id)));
+        onclick: pipeClick(t.id) }, el('span', { class: 'qid' }, t.id), prChip(t), el('span', { class: 'qti' }, t.title || t.id)));
     }
   }
+  kids.push(el('a', { class: 'qv-link', href: queueHref(project) }, 'Open in Queue →'));
   return el('div', { class: 'qblock', style: 'left:' + q.x + 'px;top:' + q.y + 'px;width:' + q.w + 'px;height:' + q.h + 'px' }, kids);
 }
 
@@ -146,9 +150,12 @@ function pipeNode(n, byId, doneTop) {
   // The name comes from the content: title first, then state and id from the hidden text; the pill only repeats them.
   const top = el('div', { class: 'top', 'aria-hidden': 'true' },
     el('span', { class: 'pill', style: '--sc:var(--s-' + stateColor(ps) + ');--sb:var(--s-' + stateColor(ps) + '-bg)' }, stateLabel(ps)),
-    t.pr ? el('span', { class: 'tid' }, '#' + t.pr) : null);
+    prChip(t));
   const kids = [top, el('div', { class: 'ti', title: t.title }, t.title || t.id, el('span', { class: 'sr-only' }, pipeName(t, ps, blocks)))];
-  if (n.col !== 'done') kids.push(el('div', { class: 'sub' }, pipeSub(t, ps, byId, blocks)));
+  if (n.col !== 'done') {
+    const age = t.state === 'queued' || t.state === 'backlog' ? null : stateAge(t);
+    kids.push(el('div', { class: 'sub' }, pipeSub(t, ps, byId, blocks), age ? ' · ' : null, age));
+  }
   const node = el('a', { class: cls.join(' '), style, 'data-id': t.id, href: '#task/' + encodeURIComponent(t.id),
     onclick: pipeClick(t.id) }, kids);
   if (blocks && owned) node.append(el('span', { class: 'ring', title: 'blocks ' + blocks + ' open tasks', 'aria-hidden': 'true' }, blocks));
@@ -168,6 +175,8 @@ function pipeLaneHead(lane) {
   }
   const ms = milestoneChip(lane.project, 'chip');
   if (ms) chips.push(ms);
+  const vf = vfChip(lane.project, 'chip');
+  if (vf) chips.push(vf);
   if (info.host) chips.push(el('span', { class: 'chip' }, info.host));
   if (info.worker_kind) chips.push(el('span', { class: 'chip' }, info.worker_kind));
   for (const l of snap.locks.filter((x) => x.project === lane.project)) {
@@ -251,7 +260,7 @@ export function renderPipeline() {
     const mine = L.nodes.filter((x) => x.project === lane.project);
     for (const n of mine.filter((x) => !x.qrow).sort(order)) {
       canvas.append(pipeNode(n, L.byId));
-      if (lane.queue && n.fold === 'queued') canvas.append(pipeQueue(lane.queue, new Map(mine.filter((x) => x.qrow).map((x) => [x.id, x])), L.byId));
+      if (lane.queue && n.fold === 'queued') canvas.append(pipeQueue(lane.queue, new Map(mine.filter((x) => x.qrow).map((x) => [x.id, x])), L.byId, lane.project));
     }
   }
   if (L.idle.length) canvas.append(pipeIdleRow(L.idle, L.idleY));

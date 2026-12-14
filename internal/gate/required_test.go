@@ -28,7 +28,7 @@ func TestRequiredCheckNeverRan(t *testing.T) {
 		tg := githubTarget()
 		tg.Required = []string{ciCheck, "render"}
 		step, armed := drive(t, answer(openPR(codeql, ready)), limits(), tg)
-		want := redFor(gate.CauseUnposted, "required checks ci, render never started on "+headSHA)
+		want := redFor(gate.CauseNeverStarted, "required checks ci, render never started on "+headSHA)
 		want.Head = headSHA
 		if diff := cmp.Diff(want, step.Result); diff != "" || step.Err != nil {
 			t.Fatalf("final (-want +got):\n%s err %v", diff, step.Err)
@@ -41,7 +41,7 @@ func TestRequiredCheckNeverRan(t *testing.T) {
 		tg := githubTarget()
 		tg.Required = []string{ciCheck}
 		step, _ := drive(t, answer(openPR(codeql, ready)), limits(), tg)
-		want := redFor(gate.CauseUnposted, "required check ci never started on "+headSHA)
+		want := redFor(gate.CauseNeverStarted, "required check ci never started on "+headSHA)
 		want.Head = headSHA
 		if diff := cmp.Diff(want, step.Result); diff != "" {
 			t.Errorf("final (-want +got):\n%s", diff)
@@ -83,4 +83,58 @@ func TestRequiredCheckWhileRunActive(t *testing.T) {
 			t.Fatalf("Read err = %v, want gate.ErrUnreadable", err)
 		}
 	})
+}
+
+// see SCENARIOS GH-59
+func TestNeverStartedBehindBase(t *testing.T) {
+	codeql := check("CodeQL", forge.CheckSuccess, 0)
+	ready := review(forge.CheckSuccess, 1, "")
+	tg := githubTarget()
+	tg.Required = []string{ciCheck}
+	completed := &forge.RunState{LastActivity: start}
+	t.Run("GH-59_runs_completed_check_absent_head_behind_asks_to_catch_up", func(t *testing.T) {
+		f := answer(openPR(codeql, ready))
+		f.runs, f.behind = completed, 3
+		step, armed := drive(t, f, limits(), tg)
+		want := redAt(gate.CauseBehind, "required check ci never started on "+headSHA+
+			"; the head is 3 commits behind main: merge main into the branch and push")
+		if diff := cmp.Diff(want, step.Result); diff != "" || step.Err != nil {
+			t.Fatalf("final (-want +got):\n%s err %v", diff, step.Err)
+		}
+		if last := armed[len(armed)-1].DueAt.Sub(start); last > 16*time.Minute {
+			t.Errorf("held until %s, want the 15m required_wait", last)
+		}
+	})
+	t.Run("GH-59_runs_completed_check_absent_head_current_is_the_PR_verdict", func(t *testing.T) {
+		f := answer(openPR(codeql, ready))
+		f.runs = completed
+		step, _ := drive(t, f, limits(), tg)
+		want := redAt(gate.CauseNeverStarted, "required check ci never started on "+headSHA)
+		if diff := cmp.Diff(want, step.Result); diff != "" || step.Err != nil {
+			t.Fatalf("final (-want +got):\n%s err %v", diff, step.Err)
+		}
+	})
+	for _, tc := range []struct {
+		name string
+		set  func(f *fakeForge)
+	}{
+		{"GH-59_an_unreadable_run_list_is_an_error_not_a_verdict", func(f *fakeForge) {
+			f.runs, f.runsErr = completed, errors.New("runs: HTTP 422")
+		}},
+		{"GH-59_an_unreadable_base_compare_is_an_error_not_a_verdict", func(f *fakeForge) {
+			f.runs, f.baseErr = completed, errors.New("compare: HTTP 422")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := answer(openPR(codeql, ready))
+			tc.set(f)
+			step, _ := drive(t, f, limits(), tg)
+			if !errors.Is(step.Err, gate.ErrUnreachable) || !errors.Is(step.Err, gate.ErrUnreadable) {
+				t.Fatalf("err = %v, want gate.ErrUnreachable wrapping gate.ErrUnreadable", step.Err)
+			}
+			if step.Result.Verdict != "" {
+				t.Errorf("result = %+v, want no verdict", step.Result)
+			}
+		})
+	}
 }

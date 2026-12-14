@@ -5,14 +5,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/polandy/fanin/internal/stats"
+	"github.com/polandy/fanin/internal/model"
 )
 
 // TestReloadMarkerSF41: see SCENARIOS SF-41. A reload that changes a behaviour key records one config marker naming
 // the keys; one that changes only stats, metrics or price keys, or nothing, records none.
 func TestReloadMarkerSF41(t *testing.T) {
 	e := newEnv(t)
-	markers := func() []stats.Marker {
+	markers := func() []model.Marker {
 		t.Helper()
 		ms, err := e.st.StatsMarkers(t.Context(), time.Time{}, t0.Add(time.Hour))
 		if err != nil {
@@ -31,7 +31,7 @@ func TestReloadMarkerSF41(t *testing.T) {
 		t.Fatal(err)
 	}
 	ms := markers()
-	if len(ms) != 1 || ms[0].Kind != stats.MarkerConfig || !strings.Contains(ms[0].Label, "projects.alpha.max_parallel") {
+	if len(ms) != 1 || ms[0].Kind != model.MarkerConfig || !strings.Contains(ms[0].Label, "projects.alpha.max_parallel") {
 		t.Fatalf("markers = %+v; want one config marker naming projects.alpha.max_parallel", ms)
 	}
 }

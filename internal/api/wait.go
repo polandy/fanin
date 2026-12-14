@@ -17,7 +17,7 @@ func init() { RegisterBuiltin(registerWait) }
 
 func registerWait(r *Registry) {
 	r.Add(Route{Pattern: "GET /api/v1/wait", Handler: func(s *Server) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { wait(s, w, r) })
+		return s.stream(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { wait(s, w, r) }))
 	}})
 }
 

@@ -181,33 +181,94 @@ type Forge interface {
 	PostStatus(ctx context.Context, st forge.Status) error
 }
 
+// Verdict is what Post posted and the files it took as implied by the task.
+type Verdict struct {
+	State   forge.StatusState
+	Implied []Implied
+}
+
 // Post posts fanin/scope on head of PR number: failure when the PR changes a file outside paths, success
 // otherwise or when paths is empty. A file list or post that fails is an error and nothing is posted on a failed
 // read (fail closed).
 func Post(ctx context.Context, f Forge, repo string, number int, head string, paths []string) (forge.StatusState,
 	error) {
+	v, err := PostFor(ctx, f, repo, number, head, Facts{Allowed: paths})
+	return v.State, err
+}
+
+// PostFor is Post with the task's facts: a file the task's own scope implies (Resolve) stays inside and is listed in
+// the description and the verdict (SCENARIOS SC-21..SC-23).
+func PostFor(ctx context.Context, f Forge, repo string, number int, head string, facts Facts) (Verdict, error) {
+	paths := facts.Allowed
 	if head == "" {
-		return "", fmt.Errorf("%w: %s on %s#%d without a head SHA; read the PR first", forge.ErrInvalidRequest,
+		return Verdict{}, fmt.Errorf("%w: %s on %s#%d without a head SHA; read the PR first", forge.ErrInvalidRequest,
 			Context, repo, number)
 	}
 	if err := Validate(paths); err != nil {
-		return "", err
+		return Verdict{}, err
 	}
-	st := forge.Status{Repo: repo, SHA: head, Context: Context, State: forge.StatusSuccess, Description: DescriptionNone}
+	v := Verdict{State: forge.StatusSuccess}
+	st := forge.Status{Repo: repo, SHA: head, Context: Context, State: v.State, Description: DescriptionNone}
 	if len(paths) > 0 {
 		files, err := f.Files(ctx, repo, number)
 		if err != nil {
-			return "", fmt.Errorf("scope: read the files of %s#%d: %w", repo, number, err)
+			return Verdict{}, fmt.Errorf("scope: read the files of %s#%d: %w", repo, number, err)
 		}
 		st.Description = DescriptionInside
 		if out := Outside(paths, files); len(out) > 0 {
-			st.State, st.Description = forge.StatusFailure, cut(DescriptionOutside+strings.Join(out, ", "))
+			patches, err := patchesOf(ctx, f, repo, number)
+			if err != nil {
+				return Verdict{}, err
+			}
+			follow := ImportFollowUps(paths, out, patches)
+			out = slices.DeleteFunc(out, func(o string) bool { return slices.Contains(follow, o) })
+			out, v.Implied, err = Resolve(facts, out, patches)
+			if err != nil {
+				return Verdict{}, err
+			}
+			var notes []string
+			if len(follow) > 0 {
+				notes = append(notes, DescriptionFollowUp+strings.Join(follow, ", "))
+			}
+			if len(v.Implied) > 0 {
+				notes = append(notes, DescriptionImplied+strings.Join(ImpliedPaths(v.Implied), ", "))
+			}
+			if len(out) > 0 {
+				v.State = forge.StatusFailure
+				st.Description = cut(DescriptionOutside + strings.Join(out, ", "))
+			} else if len(notes) > 0 {
+				st.Description = cut(DescriptionInside + "; " + strings.Join(notes, "; "))
+			}
 		}
 	}
+	st.State = v.State
 	if err := f.PostStatus(ctx, st); err != nil {
-		return "", fmt.Errorf("scope: post %s on %s@%s: %w", Context, repo, head, err)
+		return Verdict{}, fmt.Errorf("scope: post %s on %s@%s: %w", Context, repo, head, err)
 	}
-	return st.State, nil
+	return v, nil
+}
+
+// ImpliedPaths lists the paths of im.
+func ImpliedPaths(im []Implied) []string {
+	out := make([]string, 0, len(im))
+	for _, i := range im {
+		out = append(out, i.Path)
+	}
+	return out
+}
+
+// patchesOf reads the PR's per-file diff; a forge without patches has none, an unreadable diff is an error (fail
+// closed).
+func patchesOf(ctx context.Context, f Forge, repo string, number int) ([]forge.FilePatch, error) {
+	pf, ok := f.(forge.Patches)
+	if !ok {
+		return nil, nil
+	}
+	patches, err := pf.Patches(ctx, repo, number)
+	if err != nil {
+		return nil, fmt.Errorf("scope: read the diff of %s#%d: %w", repo, number, err)
+	}
+	return patches, nil
 }
 
 // cut shortens s to MaxDescription runes.

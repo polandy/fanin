@@ -2,9 +2,14 @@ import { Pipeline, stateColor, stateLabel } from './pipeline.js';
 import { pipeNow, pipeStages, pipeTasks, setPipeTasks } from './pipeline-drawer.js';
 import { renderNeeds } from './pipeline-review.js';
 import { evidencePanel, evidenceRead, verifyStageState } from './evidence.js';
-import { API, EVENT_TYPES, RETRY_MS, defaultView, el, needSignIn, newestQuestion, snap, snapIndex, streamStatus, taskLink } from './app.js';
+import { verifyBlock, verifyRead } from './verifytask.js';
+import { API, RETRY_MS, defaultView, el, needSignIn, newestQuestion, snap, snapIndex, streamStatus, taskLink } from './app.js';
 import { captureState, restoreState } from './shell.js';
 import { editHistory, editPanel } from './taskedit.js';
+import { fixOrigin, prChip, prState } from './prchip.js';
+import { linkSegments, refHref, shortSha } from './forgelinks.js';
+import { closeLive, liveButton, liveRefresh, liveTaskId } from './live.js';
+import { queueHref, queuePick } from './queueview.js';
 // The task page (docs/dev/spec/ui.md "Task page"): one task from GET /api/v1/tasks/{id}, open or done. On a phone a row
 // opens it as the route #task/<id>; the desktop keeps the side panel.
 
@@ -61,9 +66,29 @@ function tpJoin(parts) {
   return parts.filter(Boolean).flatMap((p, i) => (i ? [TP_SEP, p] : [p]));
 }
 
+// tpLink is label as a link to url in a new tab, or the plain label when the forge gives no url.
+function tpLink(url, label, cls) {
+  return url ? el('a', { href: url, target: '_blank', rel: 'noopener', ...(cls ? { class: cls } : {}) }, label) : label;
+}
+
 function tpPRLink(t, pr) {
-  const label = 'PR #' + pr;
-  return t.pr_url && pr === t.pr ? el('a', { href: t.pr_url, target: '_blank', rel: 'noopener' }, label) : label;
+  const url = t.pr_url && pr === t.pr ? t.pr_url : refHref(t.forge_links, 'pr', pr);
+  return tpLink(url, 'PR #' + pr);
+}
+
+// tpBranchLink is the branch name linked to its tree page when the task read has forge links.
+const tpBranchLink = (t, branch) => (branch ? tpLink(refHref(t.forge_links, 'branch', branch), branch) : null);
+
+// tpHeadLink is the short head SHA of the task's latest gate verdict, linked to its commit page.
+function tpHeadLink(t) {
+  const head = t.gate_verdict && t.gate_verdict.head;
+  return head ? tpLink(refHref(t.forge_links, 'commit', head), 'head ' + shortSha(head)) : null;
+}
+
+// tpText is free text with the task's own SHAs and PR reference linked.
+function tpText(t, text) {
+  return linkSegments(text, { links: t.forge_links, shas: t.known_shas, pr: t.pr })
+    .map((seg) => (seg.href ? tpLink(seg.href, seg.text) : seg.text));
 }
 
 function tpPill(t, open) {
@@ -74,9 +99,8 @@ function tpPill(t, open) {
 
 const tpLatestRun = (runs) => runs.reduce((a, b) => (!a || b.number > a.number ? b : a), null);
 
-function tpEventRow(e) {
-  return el('li', { class: 'tp-ev' }, tpTime(e.at), el('span', { class: 'pill tp-type' }, e.type.replace(/_/g, ' ')), el('span', { class: 'tp-detail' }, e.detail));
-}
+const tpEventRow = (task) => (e) => el('li', { class: 'tp-ev' }, tpTime(e.at), el('span', { class: 'pill tp-type' }, e.type.replace(/_/g, ' ')),
+  el('span', { class: 'tp-detail' }, ...tpText(task, e.detail)));
 
 // tpFacts is the line under the state: context, tokens and the last sign of life.
 function tpFacts(d, run) {
@@ -110,7 +134,29 @@ function tpNow(d, open) {
       el('ul', { class: 'plain' }, behind.map((id) => el('li', {}, taskLink(id, (pipeTasks.get(id) || {}).title))))));
   }
   for (const x of extra.filter(Boolean)) box.insertBefore(x, before);
+  if (t.state === 'running' && run && !TP_RUN_ENDED.includes(run.state)) tpLiveAct(box, t);
   return box;
+}
+
+// Run states after which no worker is left to watch.
+const TP_RUN_ENDED = ['succeeded', 'failed', 'timed_out', 'rolled_over', 'canceled'];
+
+// tpLiveAct puts the Live button first in the Now box's action row (UI-R29).
+function tpLiveAct(box, t) {
+  let acts = box.querySelector('.acts');
+  if (!acts) {
+    acts = el('div', { class: 'acts' });
+    box.insertBefore(acts, box.querySelector('.dz'));
+  }
+  acts.prepend(liveButton(t, () => tpLiveInfo(t.id)));
+}
+
+// tpLiveInfo is what the live view shows of the page's last read: the newest run and progress note.
+function tpLiveInfo(id) {
+  const d = tpEntry && tpEntry.id === id && tpEntry.detail;
+  if (!d) return {};
+  const note = d.events.filter((e) => e.type === 'progress').reduce((a, e) => (!a || e.seq > a.seq ? e : a), null);
+  return { run: tpLatestRun(d.runs), note: note ? note.detail : '' };
 }
 
 function tpActivity(d) {
@@ -118,15 +164,15 @@ function tpActivity(d) {
   const rest = d.events.filter((e) => !TP_REPORT_TYPES.includes(e.type)).reverse();
   const run = tpLatestRun(d.runs);
   const out = [el('h3', {}, 'Activity'),
-    rest.length ? el('ul', { class: 'plain tp-timeline tp-recent' }, rest.slice(0, TP_TIMELINE).map(tpEventRow)) : el('p', { class: 'muted' }, 'none')];
+    rest.length ? el('ul', { class: 'plain tp-timeline tp-recent' }, rest.slice(0, TP_TIMELINE).map(tpEventRow(d.task))) : el('p', { class: 'muted' }, 'none')];
   if (rest.length > TP_TIMELINE) {
     out.push(el('details', { class: 'tp-older' }, el('summary', {}, 'Earlier activity (' + (rest.length - TP_TIMELINE) + ')'),
-      el('ul', { class: 'plain tp-timeline' }, rest.slice(TP_TIMELINE).map(tpEventRow))));
+      el('ul', { class: 'plain tp-timeline' }, rest.slice(TP_TIMELINE).map(tpEventRow(d.task)))));
   }
   if (reports.length) {
     const tokens = run && run.budget && run.budget.total_tokens ? ', last ' + tpNumber(run.budget.total_tokens) + ' tokens' : '';
     out.push(el('details', { class: 'tp-reports' }, el('summary', {}, reports.length + ' reports' + tokens),
-      el('ul', { class: 'plain tp-timeline' }, [...reports].reverse().map(tpEventRow))));
+      el('ul', { class: 'plain tp-timeline' }, [...reports].reverse().map(tpEventRow(d.task)))));
   }
   return out;
 }
@@ -134,7 +180,7 @@ function tpActivity(d) {
 function tpRuns(d) {
   if (!d.runs.length) return [el('h3', {}, 'Runs'), el('p', { class: 'muted' }, 'none')];
   return [el('h3', {}, 'Runs'), el('ul', { class: 'plain' }, d.runs.map((x) => el('li', { class: 'row' },
-    ...tpJoin(['run ' + x.number, x.state, x.branch, x.result && x.result.pr ? tpPRLink(d.task, x.result.pr) : null]))))];
+    ...tpJoin(['run ' + x.number, x.state, tpBranchLink(d.task, x.branch), x.result && x.result.pr ? tpPRLink(d.task, x.result.pr) : null]))))];
 }
 
 // tpBack goes back to the list the task was opened from, else to the start view.
@@ -145,20 +191,39 @@ function tpBack(ev) {
 }
 
 // tpBody is the page of task read d; ev is its evidence read, {list} or {error}.
-function tpBody(d, ev) {
+// tpIntakeWarnings lists the thin-task findings intake recorded for the task (IN-18).
+function tpIntakeWarnings(t) {
+  const ws = t.warnings || [];
+  if (!ws.length) return null;
+  return el('section', { class: 'card tp-intake warn-text', role: 'status' }, el('strong', {}, 'Intake warnings'),
+    el('ul', {}, ws.map((w) => el('li', { 'data-code': w.code }, w.message))));
+}
+
+// tpPick is a queued task's pick position as a link to its project's queue, or null.
+function tpPick(open) {
+  const p = open && open.state === 'queued' ? queuePick(open.id) : null;
+  return p ? el('a', { class: 'tp-pick', href: queueHref(p.project), title: 'fanind tries it as number ' + p.position + ' of its project' }, 'pick #' + p.position) : null;
+}
+
+function tpBody(d, ev, vf) {
   const open = snapIndex().taskById.get(d.task.id);
   if (open) setPipeTasks(Pipeline.layout(snap).byId);
   const t = open || d.task;
   return [el('a', { class: 'tp-back', href: '#' + defaultView(), onclick: tpBack }, '← Back'),
     el('section', { class: 'card tp-head' },
-      el('div', { class: 'row' }, tpPill(t, !!open), el('strong', {}, t.project), el('span', { class: 'tid' }, t.id + (t.revision ? TP_SEP + 'rev ' + t.revision : ''))),
+      el('div', { class: 'row' }, tpPill(t, !!open), el('strong', {}, t.project), el('span', { class: 'tid' }, t.id + (t.revision ? TP_SEP + 'rev ' + t.revision : '')),
+        prChip(t.pr_url || !d.task.pr_url ? t : { ...t, pr_url: d.task.pr_url }), t.pr ? el('span', { class: 'pr-state muted' }, prState(t)) : null),
       el('h2', { class: 'tp-title', tabindex: '-1' }, d.task.title || t.id),
-      el('p', { class: 'tp-meta muted' }, ...tpJoin([t.shape, t.model, t.branch, t.pr ? tpPRLink(t, t.pr) : null,
-      d.task.result_url ? el('a', { href: d.task.result_url, target: '_blank', rel: 'noopener' }, 'Result') : null]))),
+      el('p', { class: 'tp-meta muted' }, ...tpJoin([tpPick(open), t.shape, t.model, tpBranchLink(d.task, t.branch), t.pr ? tpPRLink(d.task, t.pr) : null, tpHeadLink(d.task),
+      d.task.result_url ? el('a', { href: d.task.result_url, target: '_blank', rel: 'noopener' }, 'Result') : null,
+      ...(d.task.attachments || []).map((a) => el('a', { href: a.url, target: '_blank', rel: 'noopener' }, a.name))])),
+      fixOrigin(d.task)),
     open ? pipeStages(t, verifyStageState(ev)) : null,
     tpNow(d, open),
+    tpIntakeWarnings(d.task),
     editPanel(d, () => tpLoad(document.getElementById('taskpage'), d.task.id)),
     ...tpActivity(d),
+    verifyBlock(vf),
     evidencePanel(ev),
     el('details', { class: 'tp-prompt' }, el('summary', {}, 'Task text'), el('div', { class: 'tp-text' }, d.task.prompt)),
     editHistory(d),
@@ -171,7 +236,7 @@ function tpPaint(root, id) {
   if (!e) root.replaceChildren(el('p', { class: 'muted' }, 'Loading the task…'));
   else if (e.missing) root.replaceChildren(el('p', { class: 'tp-missing' }, 'unknown task id: ' + id + '. The id is wrong, or the task never existed.'));
   else if (e.error) root.replaceChildren(el('p', { class: 'tp-missing qerr', role: 'alert' }, 'The task could not be read: ' + e.error));
-  else root.replaceChildren(...tpBody(e.detail, e.evidence));
+  else root.replaceChildren(...tpBody(e.detail, e.evidence, e.verify));
   if (e) root.setAttribute('data-ready', '');
   renderNeeds();
   tpFocusHead();
@@ -202,13 +267,14 @@ async function tpLoad(root, id) {
     if (resp.status === 404) entry = { id, missing: true };
     else if (!resp.ok) entry = { id, error: resp.status + ' ' + resp.statusText };
     else entry = { id, detail: await resp.json() };
-    if (entry.detail) entry.evidence = await evidenceRead(id);
+    if (entry.detail) [entry.evidence, entry.verify] = await Promise.all([evidenceRead(id), verifyRead(id)]);
   } catch (e) {
     entry = { id, error: e.message };
   }
   if (mine !== tpReads || !root.isConnected) return;
   tpEntry = entry;
   tpRepaint(root, id);
+  liveRefresh(id, () => tpLiveInfo(id));
   if (entry.detail) tpOpenStream(id);
 }
 
@@ -265,6 +331,7 @@ function tpOpenStream(id) {
 // tpSettle ends the stream when the render just done shows no task page; renderShell's caller runs it after each paint.
 export function tpSettle() {
   if (tpStream && tpWant !== tpStreamId) tpCloseStream();
+  if (liveTaskId() && tpWant !== liveTaskId()) closeLive();
   tpWant = '';
 }
 
@@ -292,7 +359,8 @@ function tpConnect() {
     streamStatus('reconnecting');
     if (es.readyState === EventSource.CLOSED) tpStreamTimer = setTimeout(tpConnect, RETRY_MS[Math.min(tpStreamFailures++, RETRY_MS.length - 1)]);
   };
-  for (const type of EVENT_TYPES) es.addEventListener(type, (m) => tpOnEvent(id, m));
+  // The snapshot names every event type the stream sends (UI-R28).
+  for (const type of snap && snap.stream ? snap.stream.event_types : []) es.addEventListener(type, (m) => tpOnEvent(id, m));
 }
 
 // tpOnEvent appends one streamed event to the page, or re-reads the task when it changes a run.
@@ -307,4 +375,5 @@ function tpOnEvent(id, m) {
   if (events.some((e) => e.seq === ev.seq)) return;
   events.push(ev);
   tpRepaint(root, id);
+  liveRefresh(id, () => tpLiveInfo(id));
 }

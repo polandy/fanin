@@ -40,6 +40,15 @@ Work through all sections in order, collect findings, fix what the sections say 
 Flag new violations of the rules in `CLAUDE.md`.
 <!-- /slot -->
 
+## 3a. UI against the design concept
+
+<!-- slot:ui -->
+- Trigger: the diff touches UI (templates, components, styles, tokens, icons, copy on screen, layout). Else the verdict says "UI: not touched".
+- Read only the relevant section of the project's design concept, never the whole doc. Check tokens, reuse of existing components, interaction rules, wording and responsive behaviour (from the PR's screenshots).
+- A deviation that no ADR or approved mockup covers is a blocker; a deliberate new pattern updates the concept in the same PR.
+- The verdict names the concept sections checked. Without a concept, say so, check consistency against the existing UI and do not block on it.
+<!-- /slot -->
+
 ## 4. Tests
 
 <!-- slot:tests -->
@@ -62,12 +71,13 @@ Flag new violations of the rules in `CLAUDE.md`.
 ## 7. Verdict
 
 1. **Summary**: what the PR does.
-2. **Findings** per section: ok / issue (file:line) / fixed by me (commit).
+2. **Findings** per section: ok / issue (file:line) / fixed by me (commit). Section 3a names the concept sections checked, or "UI: not touched".
 3. **Blockers**: what must change and you could not fix.
 4. **Findings block**: one fenced block labelled `fanin-findings` before the verdict line, a JSON array with one
    object per finding: `rule` (a catalogue id or a new key), `layer` (`compiler`, `check`, `verify`, `review`,
    `human`: the lowest rung that could hold the rule), `path` (repo path) and `severity` (`blocker`, `major`,
-   `minor`). `[]` when there are none. fanind reads it; a missing or malformed block makes the review unreadable.
+   `minor`), plus an optional `lesson`: one line of at most 200 bytes, the rule as a later worker should follow it.
+   `[]` when there are none. fanind reads it; a missing or malformed block makes the review unreadable.
 5. **Merge readiness**: ready / not ready. Never merge: the owner merges (squash, hand-written Conventional Commit, no attribution lines).
 
 ## 8. Post the verdict

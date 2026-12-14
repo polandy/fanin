@@ -171,10 +171,42 @@
       "readOnlyHint": false,
       "title": "Report the run result"
     },
-    "description": "Report this run's result to fanin once the work is done or cannot go on. Each kind needs one field: done_pr a pr number, pushed and committed a branch, issue an issue number, nothing and blocked a text, file the path of an .html or .md result file (an analysis's only result). Report again after a fix round; the newest report counts.",
+    "description": "Report this run's result to fanin once the work is done or cannot go on. Each kind needs one field: done_pr a pr number, pushed and committed a branch, issue an issue number, nothing and blocked a text, file the path of an .html or .md result file (an analysis's only result). Report done_pr once, when the PR exists; later pushes to it need no report.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "attachments": {
+          "description": "done_pr, pushed and committed only: up to 10 html or image files (a mockup) fanind shows read-only under the task",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "content": {
+                "description": "the bytes of the file; the MCP tool fills it from file, result.json carries it inline",
+                "items": {
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "file": {
+                "description": "path of the file, .html (self-contained), .png, .jpg, .gif or .webp",
+                "type": "string"
+              }
+            },
+            "required": [
+              "file"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
         "branch": {
           "description": "branch name; required for pushed and committed",
           "type": "string"
@@ -248,6 +280,31 @@
     },
     "name": "fanin_report",
     "title": "Report the run result"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Reserve a series number"
+    },
+    "description": "Reserve the next number of a numbered series (a migration, an ADR) for this task. Use it whenever you add a file of a series the prompt lists, never derive the number from your checkout: fanind hands each task its own number, so parallel PRs never take the same one. Call it once per file.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "series": {
+          "description": "the series pattern as the prompt lists it, or a path of a file of that series",
+          "type": "string"
+        }
+      },
+      "required": [
+        "series"
+      ],
+      "type": "object"
+    },
+    "name": "fanin_reserve",
+    "title": "Reserve a series number"
   },
   {
     "annotations": {

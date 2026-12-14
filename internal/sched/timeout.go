@@ -11,6 +11,9 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+// BGFooterMax is how long a worker's own background-shell footer spares it from the timeout (SCENARIOS WD-2).
+const BGFooterMax = 180 * time.Minute
+
 // timeoutGateLog is logged when a timed-out run had reported a PR, which is gated instead (SCENARIOS WD-6).
 const timeoutGateLog = "sched: worker timed out after reporting a PR; gating the PR"
 
@@ -25,7 +28,7 @@ func (s *Scheduler) fireTimeout(ctx context.Context, p config.Project, t store.T
 	limit := p.WorkerTimeout.Std()
 	now := s.d.Clock.Now()
 	log := s.logFor(p.Name, task.ID, run.ID)
-	wall := run.StartedAt.Add(p.WorkerMaxWall.Std())
+	wall := run.StartedAt.Add(p.WorkerMaxWall.Std() + s.quotaWall(run.ID))
 	walled := !wall.After(now)
 	if due := act.Add(limit); due.After(now) {
 		if !walled {

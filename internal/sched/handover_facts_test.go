@@ -134,7 +134,7 @@ func TestHandoverFacts(t *testing.T) {
 			h.until(h.runIn(RunID("a1", 1), model.RunWorking))
 			run := h.run(RunID("a1", 1))
 			h.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunBranch(ctx, run.ID, branchA1) })
-			for _, d := range []string{"verify: lint", verifyTest, "verify: fail"} {
+			for _, d := range []string{"verify: lint", verifyTest, verifyFail} {
 				h.tx(func(ctx context.Context, tx *store.Tx) error {
 					_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventProgress, Project: projAlpha,
 						TaskID: "a1", RunID: run.ID, Detail: d})
@@ -219,7 +219,7 @@ func TestHandoverFacts(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
 		run := h.startOwner("a1")
-		for _, d := range []string{verifyTest, "verify: fail", verifyTest, "verify: pass"} {
+		for _, d := range []string{verifyTest, verifyFail, verifyTest, "verify: pass"} {
 			h.tx(func(ctx context.Context, tx *store.Tx) error {
 				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventProgress, Project: projAlpha,
 					TaskID: "a1", RunID: run.ID, Detail: d})

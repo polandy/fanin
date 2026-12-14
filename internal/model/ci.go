@@ -138,3 +138,16 @@ type CIObservation struct {
 	Title   string
 	Runs    []CIRun
 }
+
+// ShortSHA is how many characters of a commit SHA the owner sees.
+const ShortSHA = 7
+
+// TitlePR reports the PR number a squash-merge headline ends with, the last #N of the title.
+func TitlePR(title string) (int, bool) {
+	all := prNumber.FindAllStringSubmatch(title, -1)
+	if len(all) == 0 {
+		return 0, false
+	}
+	n, err := strconv.Atoi(all[len(all)-1][1])
+	return n, err == nil && n > 0
+}

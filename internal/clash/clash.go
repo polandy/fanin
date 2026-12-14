@@ -3,6 +3,7 @@
 package clash
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"regexp"
@@ -16,6 +17,10 @@ import (
 // migrations numbered `migrations/NNNN_` (SCENARIOS MG-30).
 var DefaultSeries = []string{`adr/(\d{4})-`, `migrations/(\d{4})_`}
 
+// DefaultGapless is the series a project without clash_gapless keeps gapless: the store refuses a migration number
+// that leaves a gap.
+var DefaultGapless = []string{`migrations/(\d{4})_`}
+
 // ErrSeries is a clash_series entry that is no regexp with exactly one capture group.
 var ErrSeries = errors.New("clash: invalid series pattern")
 
@@ -23,6 +28,7 @@ var ErrSeries = errors.New("clash: invalid series pattern")
 type Series struct {
 	pattern string
 	re      *regexp.Regexp
+	gapless bool
 }
 
 // ParseSeries compiles the patterns; none means DefaultSeries.
@@ -45,6 +51,64 @@ func ParseSeries(patterns []string) ([]Series, error) {
 	return out, nil
 }
 
+// MarkGapless returns series with every one whose pattern is in patterns (none means DefaultGapless) marked gapless:
+// its numbers go to PRs in the order they open, so a PR waits for the earlier ones instead of taking a gap number.
+func MarkGapless(series []Series, patterns []string) []Series {
+	if len(patterns) == 0 {
+		patterns = DefaultGapless
+	}
+	out := slices.Clone(series)
+	for i := range out {
+		out[i].gapless = slices.Contains(patterns, out[i].pattern)
+	}
+	return out
+}
+
+// Gapless reports whether the series with pattern is configured and gapless.
+func Gapless(series []Series, pattern string) bool {
+	return slices.ContainsFunc(series, func(s Series) bool { return s.pattern == pattern && s.gapless })
+}
+
+// Blockers returns the entries opened before the PR yield that add a file of the series with pattern, oldest first:
+// the PRs a gapless series' later PR waits for.
+func Blockers(series []Series, pattern string, entries []Entry, yield int) []Entry {
+	var out []Entry
+	for _, s := range series {
+		if s.pattern != pattern {
+			continue
+		}
+		for _, e := range entries {
+			if e.PR < yield && slices.ContainsFunc(e.Added, func(f string) bool { _, ok := s.number(f); return ok }) {
+				out = append(out, e)
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b Entry) int { return a.PR - b.PR })
+	return out
+}
+
+// Numbered returns the number every file of files carries in the series with pattern.
+func Numbered(series []Series, pattern string, files []string) []string {
+	var out []string
+	for _, s := range series {
+		if s.pattern != pattern {
+			continue
+		}
+		for _, f := range files {
+			if n, ok := s.number(f); ok {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
+}
+
+// Pattern is the regexp of the series.
+func (s Series) Pattern() string { return s.pattern }
+
+// Number returns the number path carries in the series.
+func (s Series) Number(path string) (string, bool) { return s.number(path) }
+
 // number returns the number path carries in the series.
 func (s Series) number(path string) (string, bool) {
 	m := s.re.FindStringSubmatch(path)
@@ -59,6 +123,25 @@ type Entry struct {
 	Task  model.TaskID
 	PR    int
 	Added []string
+	// Ready is true for a PR whose task reported it and waits for its gate or merge; such a PR keeps a slot first.
+	Ready bool
+	// Priority is the dispatch order of the task's priority (model.PriorityOrder): lower keeps a slot first.
+	Priority int
+}
+
+// before reports whether a keeps a contested slot over b: ready, then higher priority, then the older PR.
+func (a Entry) before(b Entry) bool {
+	return cmp.Or(
+		cmp.Compare(boolRank(b.Ready), boolRank(a.Ready)),
+		cmp.Compare(a.Priority, b.Priority),
+		cmp.Compare(a.PR, b.PR)) < 0
+}
+
+func boolRank(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // Slot is what two PRs both take: Path, or Number of the series with pattern Series.
@@ -76,7 +159,7 @@ func (s Slot) String() string {
 	return fmt.Sprintf("number %s of series %s", s.Number, s.Series)
 }
 
-// Clash is a slot two PRs take; Keep opened first and keeps it, Yield opened later and must move.
+// Clash is a slot two PRs take; Keep ranks first (ready, priority, age) and keeps it, Yield must move.
 type Clash struct {
 	Keep, Yield Entry
 	Slot        Slot
@@ -93,9 +176,18 @@ func (c Clash) Key() string {
 	return fmt.Sprintf("%d/%d/%s", c.Keep.PR, c.Yield.PR, slot)
 }
 
-// Detect returns every clash among entries, ordered by pair, then paths before numbers.
+// Detect returns every clash among entries, ordered by pair, then paths before numbers; of two clashing PRs the
+// one that is ready, then of higher priority, then older keeps the slot (SCENARIOS CH-32).
 func Detect(series []Series, entries []Entry) []Clash {
-	sorted := slices.SortedFunc(slices.Values(entries), func(a, b Entry) int { return a.PR - b.PR })
+	sorted := slices.SortedFunc(slices.Values(entries), func(a, b Entry) int {
+		switch {
+		case a.before(b):
+			return -1
+		case b.before(a):
+			return 1
+		}
+		return 0
+	})
 	var out []Clash
 	for i, keep := range sorted {
 		for _, yield := range sorted[i+1:] {
@@ -105,7 +197,7 @@ func Detect(series []Series, entries []Entry) []Clash {
 	return out
 }
 
-// pair returns the clashes of the earlier PR keep with the later PR yield.
+// pair returns the clashes of the PR keep, which ranks first, with the PR yield.
 func pair(series []Series, keep, yield Entry) []Clash {
 	var out []Clash
 	for _, path := range keep.Added {

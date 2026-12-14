@@ -49,6 +49,14 @@ timer) is repaired then, not at the next `ReconcileEvery` (RP-15). Only an unrea
   `event_quarantined` event naming its seq, type, run and error is written with the project's cursor past it, the
   owner gets the same text as a note (`notified` or `notify_failed`), and `sched: event quarantined` is logged.
   The project's later events then move. A stop by ctx counts no failure.
+- **Persisted attempts (RP-37..39).** The count lives in `event_failures` (`seq`, `project`, `attempts`,
+  `last_error`), not in memory. Before it applies an event the scheduler commits `attempts + 1` in its own
+  transaction (no signal), so a crash during the apply counts; if that write fails the step fails and the event is
+  not applied. The save of the project cursor past an applied event deletes its row in the same transaction (no write of its own per event); a failure stores its error. At the `EventAttempts`-th failure,
+  or on a start that finds more than `EventAttempts` attempts counted (every earlier one crashed), the event is
+  quarantined and its row deleted in the same transaction. A stop by ctx or a drain hold gives its counted attempt
+  back (RP-40): such an event never failed, so neither a hold retried every step nor a graceful shutdown consumes
+  quarantine attempts.
 
 ## Slots (C-SLOTS)
 
@@ -69,7 +77,9 @@ gate poll; `fill` reserves a slot for each waiting return before it starts a que
 new work, and arms the poll at once when a slot frees. The first `awaitSlot` of a wait appends `slot_wait_started`
 (the run of the return) with the reason `ready task skipped: no slot` and logs `ready task skipped` (class `self`, event
 `a slot frees`); a re-poll of the same wait appends nothing, a restart may append it again, and the stats
-derivation counts a repeat inside an open wait once. The wait ends at the task's next state change (SF-29). The
+derivation counts a repeat inside an open wait once. `returnMax` lets a gate return use `max_parallel + return_slots`
+(plus `fix_lane_slots` for a fix-lane task), while `fill` starts new work only below `max_parallel`, so the
+`return_slots` are for returns alone; with the default 0 a return waits as above (CH-54). The wait ends at the task's next state change (SF-29). The
 liveness check of every project, paused ones too, appends `queue_waiting` (attr `kind`, a `model.WaitKind` from
 `model.WaitingOf`) when the dominant wait kind of a queued task changes (SF-31). The last recorded kind is the `queue_wait` row of the task: the store upserts it and appends the event in one
 transaction only when the kind differs, and deletes the row once the task leaves `queued`. A pass over one project
@@ -116,7 +126,7 @@ classed by `model.ClassOf` as the PR lane does (CH-19, CH-20, CH-26). The fix ta
 refused by `fixLaneBusy`; `fill` lets it take one physical slot past `max_parallel + fix_lane_slots`
 (`holdFixExtraSlots`), given to no other lane task (CH-28). A ready lane task that waits for a slot gets the skip
 `fix_lane` (waiting kind `fix_lane`), whose reason names the lane tasks that hold the slots (CH-27). An unreadable
-hold answer fails the step and starts nothing (CH-29). Waiting lane tasks start in lane
+hold answer fails the step and starts nothing (CH-29). A lane task that fixes a running lane task (`--fix-for`, found by `fixDepth` through `FixWaiters`) is not refused by `fixLaneBusy` for a full lane, one level deep (`model.MaxFixDepth`, CH-55); a deeper one is never started and gets `fix_blocked` with the reason `depth` and one owner question (CH-56). Waiting lane tasks start in lane
 order, `tasks.fix_lane_seq` (set once when the task joins the lane, migration 0043, so a restart keeps it); `Expedite`
 never refuses for a full lane, the task queues behind the others (CH-21, CH-22) and a store error is returned (CH-23). `--fix-for <task|pr|hold>` records a suspect test and a wait for the target, so
 `resumeFixWaiters` queues it again once when the fix merges (BR-6); a hold target only marks the lane.
@@ -158,6 +168,8 @@ comes first: it keeps even the tasks the limits let through.
 
 ## Spawn
 
+A Claude worker starts with `--permission-mode auto` and the run's deny list and hooks ([ADR-0019](../adr/0019-workers-in-permission-mode-auto.md)).
+
 One transaction writes the run row in state `starting`:
 
 - ID `<task>-run-<n>`;
@@ -172,21 +184,25 @@ Then, in the background:
 3. `WorkerRuntime.Start` starts the worker there.
 
 A task with `branch` continues that pushed branch (SP-17): its tree has the usual path but `Adopt` set, so `Prepare`
-checks out `origin/<branch>` (after `ls-remote` proves it exists) instead of branching from the base.
+checks out `origin/<branch>` (after `ls-remote` proves it exists) instead of branching from the base. A local branch
+without a worktree that equals `origin/<branch>` is checked out at the path as is; a diverging one is `ErrBranchExists`.
 
 When another worktree has the branch checked out, `Prepare` returns `*worktree.HeldError` (an `ErrInUse`) naming
 that holder (SP-19). The scheduler looks for the task of the project, other than the spawning one, with a run whose
-worktree is the holder. Only a `done` or `canceled` holder is released: `Worktrees.Release` refuses a dirty tree
+worktree is the holder. Only a `done`, `canceled` or `failed` holder is released: `Worktrees.Release` refuses a dirty tree
 (`ErrDirty`) or one whose `HEAD` `origin/<branch>` lacks after a fetch (`ErrUnpushed`), else removes the tree and
-deletes the local branch, and `Prepare` runs once more. A `failed` holder may be requeued and keeps its tree, as do
-a live one and a path no task has; the spawn then fails on the original `ErrInUse`. A refused release, a git failure
+deletes the local branch, and `Prepare` runs once more. A live holder keeps its tree, as does a path no task has; the spawn then fails on the original `ErrInUse`, naming
+the holder task and its state. A refused release, a git failure
 or an unreadable store fails the spawn with that cause.
 
 The worktree is `<dir>/<repo>-<slug>` on branch `<type>/<slug>`. `<dir>` is the project's `worktree_dir`, else the
 checkout's parent. `<slug>` is the task ID without its `<project>-` prefix plus at most four words of the hint (else
 the task title), cut at 40 characters. `<type>` is the hint's Conventional Commit type, else `feat`; an analysis
 or answer task gets `docs` and `analysis` leads its words. The task ID keeps two slots of one project apart, and the
-name is a function of task and hint, so a follow-up run gets the same tree. `Prepare` takes one lock per checkout and
+name is a function of task and hint, so a follow-up run gets the same tree. A task keeps the path its worktree was registered at
+(the open `worktree` resource of the task, `treeFor`): every later step (save the work, verify, gate, reaper) uses it, so a
+`worktree_dir` reload (`ClassNextRun`) reaches only a task without an open worktree. Tasks of an earlier fanind need no
+migration: launch registered their worktree already (SW-10). `Prepare` takes one lock per checkout and
 reads `git worktree list --porcelain`: the tree with that branch at that path is reused. A path that has another
 branch, a branch checked out elsewhere (`ErrInUse`) or a local branch without a worktree (`ErrBranchExists`) is
 refused; else `git fetch origin <base>` and `git worktree add -b <branch> <path> origin/<base>` create both. Any git
@@ -260,6 +276,12 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   deadlock; `checkLiveness` then logs the skips and raises the `stalled` question at once, without waiting for
   `loop_stall_after`. The vocabulary (`self`/`owner`, the event text) is the one the UI shows as a waiting reason;
   the board puts the class in `reason_class`.
+- **Blocked lane tasks (WD-27)**: `model.Evaluate` also returns `FixBlocked`, the ready lane tasks that have a lane
+  slot and are kept from starting by a stop hold, a full physical slot count (`NoSlot`) or an unreadable holds read
+  (`LaneUnreadable`). `liveness` appends `fix_blocked{reason}` and opens one `stalled` question per task and reason
+  (deduped in memory until the block clears) and raises no project deadlock question on top. `fix_queued{source}` is
+  appended once for each task that joins the lane and `fix_admitted` when a lane task starts. An active PR with a red
+  gate, no working run and no driven lane task is not a live reason.
 - **`worker_max_wall` (WD-5)**: the `worker_timeout` timer looks again at `worker_max_wall` after the run's start
   at the latest. A run past it whose worker is working, or that shows a sign of work while no other spare holds,
   is handed over ([handover](handover.md)) with `wall time spent: running for <d>, limit <max>`, or its task is
@@ -267,6 +289,34 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   status still spares it; a run without a sign of work for `worker_timeout` still times out.
 - **When a result arrives**: on `result_reported` the run moves to reported and both timers are disarmed. The
   slot stays held until the task leaves running.
+- **`state_budget` (WD-28)**: one timer per open task bounds how long it sits in one phase of its state without
+  progress, per the project's `budgets.state`. `phaseOf` (`internal/sched/state_budget.go`, a pure function of the
+  stored facts) decides the phase and since when it ran without progress:
+
+  | Phase | Task | Since (the newest of) | Budget key, default |
+  |---|---|---|---|
+  | `reported` | running, latest run `reported` | `state_since`, `result_reported` | `reported`, 2m |
+  | `gate_read` | gating, no verdict at or after `since`, no CI wait timer | `state_since`, `gate_retried` | `gate_read`, 2m |
+  | `review_start` | gating, the current verdict is red only for `no review for head` | the verdict, `review_failed`, `review_timed_out` | `review_start`, 10m |
+  | `ci_pending` | gating, a `gate_wait`, `gate_poll` or `gate_settle` timer armed | `state_since`, `gate_retried`, the current verdict | `ci_pending`, 2h |
+  | `queued_blocked` | queued, recorded wait `predecessor`, `active_pr` or `parked_ceiling` | `state_since`, `queue_waiting`, `task_released`, `task_edited` | `queued_blocked`, 24h |
+  | `owner_wait` | `needs_owner` or `paused`, newest `task_state` not retryable | `state_since`, `question_answered` | `owner_reminder`, 24h |
+
+  A gating task whose current verdict is green and ready (the go wait) or that holds a merge, pre-go, verify or
+  review lease has no budget: its age is `fanin_task_state_age_seconds` (fanin-536) only. Every other state has
+  none either. The timer is armed after the event handlers of `task_created`, `task_state`, `result_reported`,
+  `gate_verdict`, `gate_retried`, the review ends, `queue_waiting`, `task_released`, `task_edited`,
+  `question_answered`, `owner_go` and `task_resumed`, and at start for every open task; a timer already due at
+  the same time stays, so a restart keeps each deadline. `reconciled` never arms it. A phase change without an
+  event (a gate wait armed after a pending read) is found when the timer fires: the loop decides the phase again
+  and, not yet due, arms the new end. Past it, in one transaction, it disarms the timer, appends `budget_exceeded`
+  (`phase`, `budget_s`, `since`) and asks one `budget` question (`AskNoteWith`, no task moves; options `Act` with
+  the phase's command, recommended, and `Acknowledged`); the counter `fanin_state_budget_exceeded_total{phase}`
+  counts it. No phase recommends a resume: none changed the task's input. An `owner_wait`, or a daemon without an
+  owner channel, gets a note (`notified`) instead. A `budget_exceeded` of the same phase and `since` keeps the
+  budget off, so neither a later firing nor a restart asks again; once the task makes progress, the open budget
+  question closes (`the task moved on`). An arm that cannot read the store is logged and owed: the applied event
+  stands and the next timer pass arms it; failing there holds the project like any timer error.
 
 ## Owner dialogs (AW-9, WA-3, OA-1 to OA-3)
 
@@ -324,12 +374,94 @@ question recommends resume, never cancel (AW-48).
      <last words>`. Its timers are disarmed, and the pane stays open.
      The question recommends `resume` when the task has a PR, commits are unpushed or unknown, or the tail shows unsent
      input, else `cancel` (AW-49).
+  5. Stall auto-resume (AW-60). Before step 4 asks, a block that would recommend `resume` for `no status` (not
+     unsent input) is resumed by fanind once instead: the run ends canceled, its pane closes, the task is queued with
+     `auto-resumed after a stall: <the step 4 detail>` and `auto_resumed` (`kind=stall`), and the next run continues
+     the branch like an owner's resume. It needs an intact run: a pane, an unpushed scan that read the branch, and a
+     worktree whose `HEAD` is the run's branch (`TreeHeads`, an optional part of `Deps.Branches`; none, or an error,
+     fails closed). Step 4 asks as before on a second stall auto-resume of the task, after any rolled-over run, at
+     `max_runs_per_task` runs, and while a Claude usage-limit backoff is active.
 
   A run that ends without `fanin_report` or `result.json` takes the same path: its worker goes idle unreported.
+- **Stored result (AW-57).** A live run can hold a result no `result_reported` event delivered: a fix round keeps
+  the first `done_pr`, and the worker's repeat is `unchanged` (WD-18). Before step 1 the idle path re-reads the run; a `working` or `stalled` run with a stored `done_pr` is taken as reported
+  (`reported`, then the PR gate) and gets no nudge. On start, a `needs_owner` task blocked as `no status` whose live
+  latest run holds a `done_pr` goes back to `running` (`result stored, gated: #<pr>`), its stuck question is closed
+  and the result is gated.
 - **Tail (AW-12).** Each `idle` or quiet `stalled` event stores its `Tail` on the run (`Tx.SetRunTail`), and the
   last words are logged. `GitUnpushed` runs `git -C <path> log refs/heads/<branch> --not --remotes` through the
   runner, so the scan covers only this run's branch. The branch is stored from the run's first report that names
   one (`Tx.SetRunBranch`).
+
+## Model quota (GH-64 to GH-70)
+
+The Claude subscription's usage limit is waited out like a forge rate limit: no question, no counted step, and the
+runs it stopped carry on by themselves after the reset.
+
+- **Detection (GH-64).** `quota.Find` looks for the notice (`5-hour limit reached ∙ resets 3pm`, `weekly limit
+  reached`, `usage limit reached`, `Claude AI usage limit reached|<epoch>`) in the last `quota.NoticeLines` (12)
+  non-empty lines; a notice further up the scrollback is history. The herdr and hc adapters set `RunEvent.Quota` on
+  `idle` and `stalled` events; `headless.Run` wraps `quota.ErrLimited` (`*quota.LimitedError`) when the failed
+  `claude -p` output shows it, so review, verify and arbiter runs report it. `quota.Until` reads the reset: the
+  epoch, else the next such clock time (an optional weekday, `am`/`pm`, a `(Zone/Name)`, else the clock's zone),
+  else `quota.DefaultWait` (15 min), bounded to `quota.MinWait` (1 min) and `quota.MaxWait` (5 h); a longer limit
+  is probed again at the cap.
+- **Backoff (GH-65, GH-66).** One daemon-wide `quota.Backoff` per kind (`claude`; fanind has one account) lives in
+  `Deps.Quota` and is extended, never shortened. While it lasts: `dispatch` fills no slot in any project (the picker
+  is Claude too), the loop-stall watch raises nothing, `review`, `verify` and `arbitrate` arm a re-gate at the reset
+  instead of starting, and every `idle`, quiet `stalled`, stall-timer or timeout-timer step of a live run holds the
+  run instead of judging it. A run is held in memory (`quotaHolds`): its tail is stored, a `quota_resume` timer is
+  armed at the reset, its `stall`, `worker_timeout` and `await` timers that fall due move past the reset
+  (`sched: timer held on the model quota`), and the held time is added to its `worker_max_wall`. No ladder count,
+  stall, fix round, review or verify attempt and no run of `max_runs_per_task` is spent. A nudge due meanwhile
+  (`nudgeWith`) is kept and sent, and counted, at the reset in place of the resume nudge. An `idle` without the
+  notice while no backoff lasts takes the silent-stop ladder unchanged; a reported run or one with a stored result
+  is left to the gate (AW-57).
+- **Reset (GH-67).** `quota_resume` re-arms itself while an extended backoff lasts. Then it restarts the run's stall
+  window (activity now, fresh `stall` and `worker_timeout` timers) and sends the owed nudge or `nudge-quota-resumed`
+  (`worker_nudged` kind `quota`). The loop wakes at the reset and fills slots again. A run that shows the notice
+  again extends the backoff and is held again.
+- **Agents (GH-68).** A review, verify or arbiter run that fails with `quota.ErrLimited` extends the backoff and
+  arms the re-gate at the reset; it counts toward no `ReviewAttempts` or `VerifyAttempts` and an escalated arbiter
+  run asks no owner.
+- **Visibility (GH-69).** Each hold or deferral appends `model_quota_limited` (observation) with `claude quota
+  exhausted until HH:MM UTC`. A backoff that opens while none lasts and more than `quota.EpisodeGap` (30 min) after
+  the last notified reset sends one owner note (key `quota:claude`, not a question) and counts
+  `fanin_model_quota_limited_total`. `Snapshot.model_limits` lists the lasting backoffs; `fanin status` and `fanin
+  overview` print `claude quota exhausted until HH:MM UTC`.
+- **Restart (GH-70).** The backoff and the holds are in memory; the pane re-shows the notice on the first
+  observation. On start a `needs_owner` task blocked as `no status` whose live latest run has no stored `done_pr`
+  but a tail with the notice goes back to `running` (`usage limit, held until the reset`), its stuck question
+  closes and the run is held until the reset.
+
+## Quota-aware dispatch (QD-1 to QD-9)
+
+The backoff above reacts once a limit is hit; this gate acts before a run starts. It applies to a task whose worker
+kind has a `usage` block; any other kind starts as before (QD-9).
+- **Reading (QD-2).** `Deps.Usage` (`UsageReader`; fanind wires `CommandUsage`, the kind's `usage.command` through
+  `runtime.Runner` with `quota.ReadTimeout`) returns a `quota.Reading`. The read runs off the loop and posts its answer;
+  a reading serves for `quota.ReadEvery` (1 min). A failed command, bad output, a missing `five_hour` or `weekly`
+  window, a `used_pct` outside 0 to 100 or a missing reset is `quota.ErrUsageUnknown`. While a read runs, the task is
+  skipped without an event.
+- **Gate (QD-3 to QD-5).** In `fill`, after the next task is chosen and before the pick, `quotaGate` takes the task's
+  kind and the model `chooseModel` gives without a pick. The need is `Store.NeedTokens` (median billable tokens of the
+  worker phases of the finished runs of project, shape and model, once `quota.MinNeedRuns` exist), else
+  `usage.need_tokens`. `Reading.Short` compares it with each window that applies to the model: runway is
+  `(100 - used_pct)%` of `five_hour_tokens` or `weekly_tokens`; of several short windows the latest reset wins. An
+  unknown reading waits `usage.recheck` from the read. A short or unknown runway is a planned wait in memory
+  (`quotaPlan.waits`): one `model_quota_planned` event (observation) per new reason, the queue wait kind `model_quota`
+  (planned; `fanin why` shows `timer`), no state change, no run, no count. `nextTask` and the fix-lane pickers skip the
+  task until the wait ends; the loop wakes then (`nextQuotaWake`), and the loop-stall watch raises nothing for the
+  project meanwhile.
+- **Fallback (QD-6, QD-7).** A short or unknown runway walks the project's `quota_fallback` in order, skipping the
+  task's own kind and model. The first candidate whose own runway covers its need is taken: `model_quota_fallback`
+  names the move, and `spec` starts the run with that kind and model (rule `RuleQuotaFallback`, stored as the task's
+  model choice). A candidate kind without `usage` is not gated; an unknown or short one is skipped. Without a list
+  nothing else is taken.
+- **Warning (QD-8).** Each window of a reading at or past `usage.warn_pct` appends `model_quota_warning`, counts
+  `fanin_model_quota_warning_total` and sends one owner note (key `quota-warn:<kind>:<window>:<model>`), once per
+  window reset.
+- **Restart.** Readings, waits and warnings are in memory; after a restart the first dispatch reads again.
 
 ## Budgets (C-BUDGET)
 
@@ -340,6 +472,12 @@ AW-14):
 - `max_tokens_per_run`, on billable-weighted tokens (AW-38);
 - `rollover_pct` of the context;
 - `fix_rounds_per_run`.
+
+Next to the fixed cap, a measured budget warns (AW-61): the median billable tokens of the finished runs of the run's
+project, shape and model (the ledger median of QD-3, `Store.NeedTokens`) once `model.MinBudgetSamples` (5) exist. A run
+reaching 3x or 6x of it appends `token_over_budget` (attrs `level`, `median`, `tokens`) and counts
+`fanin_token_over_budget_total{level}`, once per run and level; the median is read at every check. The newest event
+shows as `budget.over_budget` and `budget.token_median` in the snapshot and in `fanin status`. It never stops a run.
 
 A spent budget on a live latest run hands the run over. A run that is gating returns its task to running. Once
 the task has used `max_runs_per_task` runs, it moves to `paused` with `paused <agent>: <reason>; <n> of <m> runs
@@ -394,6 +532,10 @@ nothing drives, a predecessor that is canceled, failed, parked or itself stuck).
 - `env_broken` in a daemon restart (BR-7): when fanind recorded a `drain_started` at or after the run's start, the
   first such block of a task is not paused: the run ends canceled and the task is queued again with a
   `task_resumed` event (`resumed: env_broken during a daemon restart: ...`). The second pauses as above.
+- `verify_red_outside_diff` naming a path git does not track in the run's worktree (`TrackedFiles.Tracked`,
+  `git ls-files`; a file fanin or the machine put there, VF-57): no suspect test and no fix task. The path is named as
+  fanin's own file in the log and the nudge; a PR task is nudged once (`nudge-verify-red`), a repeat pauses it with
+  `paused <agent>: red path is untracked, fanin's own file, not a project test: <path>: <text>`.
 - `verify_red_outside_diff`: the test's key (`model.SuspectKey`, the path without `:<line>`) is recorded in
   `suspect_tests` (event `suspect_test`). When it is the `SuspectRepeats` (2) naming since the test's last fix
   task and no fix task of it is live, one fix task is queued: shape PR, priority high, title
@@ -420,6 +562,8 @@ test outside them, the red is the PR's own and the normal fix round runs; an unr
 `holdPark` records, per check, a suspect test `check:<name>` fixed by the hold's fix task and a suspect wait, and
 pauses the task with `parked on ci hold <id> until fix <task> merges or the base is green: red only on <checks>`.
 Its timers disarm; the run stays `reported` and the worker stays open, so the park spends no budget.
+No stuck question is asked about such a task (GH-72): the hold names its lift. `fanin hold fix <id> <task>` moves the
+waits to the new fix task and rewrites the parked message to name it (GH-73).
 
 When the hold is lifted (`hold_lifted`, by the fix merge or a green base) or its fix task merges, `resumeFixWaiters`
 drops every wait on the fix's keys and moves each still paused waiter on once: a waiter whose latest run reported
@@ -458,6 +602,11 @@ On `done_pr` the PR is read once (the head check, GH-14). It goes to the owner a
   #<pr>`, `#<n> heads <head>, not the task's branch <branch>`;
 - another live task's latest run has that branch or reported that PR: `#<n> is claimed by task <id>`.
 
+The GH-15 case with an unclaimed head asks the owner instead (GH-64): the `task_state` carries `adopt_branch` and
+`adopt_pr`, and the `stuck` question offers `adopt branch <head>` (sets the task's branch and PR and the run's branch,
+appends `gate_retried`), `close PR, keep branch` (resume; the owner closes the PR on the forge) and `cancel`, never
+`retry gate`; `AutoAnswer` refuses it.
+
 A run takes the PR's head as its branch, even when the worker opened the PR from a branch other than the one it was
 given (GH-31); the task then continues on that branch, so the next worktree is prepared on it (SP-17), unless it already
 names one. `Deps.Hygiene` then repairs the PR's title and a behind base
@@ -476,7 +625,7 @@ an analysis. A final answer decides:
 | Gitea `NOCI` | `ready #<n>: …; no CI, the owner's go merges` |
 | opencode `GREEN` | auto with `(opencode, auto)`; with `oc_merge: manual` ready with `oc_merge manual, …` |
 | RED, CI, only on the checks of an active ci hold | parked on the hold before any nudge (`parkOnHold`, GH-49): no nudge, no fix round, no diagnosis; see Parked on a ci hold |
-| RED, CI | `nudge-fix` with the digest (≤ 4 KB, GH-21) of the failed CI log from `Deps.FailLog`; its failing tests also go to the suspect-test table, each first read on the base head through `Deps.MainTests` (`CIMainTests`: green checks or a failed log that does not name it mean it passes; a pass skips the table and the fix task, prefixes the digest with a passes-on-main note and logs a `suspect_test` event with the head; an unreadable result queues as before and is warned about, GH-58), and a suspect fix task's prompt carries the same digest; a go test timeout (GH-38) puts the hung tests in the digest's headline; the fix round counts against `fix_rounds_per_run` |
+| RED, CI | `nudge-fix` with the digest (≤ 4 KB, GH-21) of the failed CI log from `Deps.FailLog`; its failing tests also go to the suspect-test table, each first read on the base head through `Deps.MainTests` (`CIMainTests`: green checks or a failed log that does not name it mean it passes; a pass skips the table and the fix task, prefixes the digest with a passes-on-main note and logs a `suspect_test` event with the head; an unreadable result queues as before and is warned about, GH-58), and a suspect fix task's prompt carries the same digest; a go test timeout (GH-38) puts the hung tests in the digest's headline; the findings of its lint job (≤ `fix_lint_lines`, deduplicated by rule and message) follow with the instruction to fix them as their messages say, and a log fanind cannot read leaves the nudge as it was (GH-71); the fix round counts against `fix_rounds_per_run` |
 | RED, conflict | one `nudge-conflict`, from the same fix budget; a further conflict is read again first: one that is gone, or a branch that already holds the base head, is gated again after `ReviewRepoll` (CF-5, CF-6), a confirmed one nudges again, never a pause for the owner (CF-2) |
 | RED, no verify | fanin's verify of the head in the background (`LeaseVerify`, see verify.md), up to `VerifyAttempts` failed runs per head (a held project verify lock waits and counts none, VF-51); without `Deps.Verifier`, as RED (VF-10, VF-30) |
 | RED, verify | `nudge-verify` with the findings and the evidence directory, from the fix budget; a `skill_broken` run nudges nobody: one maintenance task, the owner asked once (VF-11, VF-12) |
@@ -484,6 +633,8 @@ an analysis. A final answer decides:
 | RED, review | `nudge-review` with the newest review comment's text (whole, Blockers first, then Findings, from `Deps.ReviewText`; the gate's reasons when it is unreadable), up to 3 per run (`review_nudges`, not the fix budget); the next pauses the task, its detail listing the open blockers |
 | RED, closed or timed out | blocked to the owner |
 | RED, unposted | broken gate: the project stops (see Broken gate) |
+| RED, behind | `nudge-fix` whose hint asks to merge the base and push, from the fix budget; no hold (GH-59) |
+| RED, never started | blocked to the owner for this PR only, like a timeout: `needs_owner`, no hold, the project's other tasks go on (GH-59) |
 | RED, forge outage | merges of the project held until the forge reports operational (see Forge CI outage) |
 
 Auto-merge is the default (MG-13): a project merges on GREEN without the owner. GREEN already means CI, a ready review
@@ -515,7 +666,9 @@ text when a review is among them and the failed CI log's digest when CI is. It c
 The gate names the cause of a RED (`gate.Result.Cause`). A nudge moves the run back to `working` and the task to
 `running` with the verdict as detail, arms the stall and timeout timers again and sends the gate's reasons as
 `HINT`. A fix round past `fix_rounds_per_run` hands the run over, or pauses the task once `max_runs_per_task` runs
-are used (see Budgets). A paused review reads `paused <agent>: #<n> RED <reasons>; review nudges
+are used (see Budgets). With an `effort_ladder` on the worker kind, the run's first red first sends `/effort <ladder[1]>`
+to the warm session (a `worker_nudged` event `kind=effort`, ledger label `fix-N/<level>`, AW-58); a red after that hands the run
+over at once. A paused review reads `paused <agent>: #<n> RED <reasons>; review nudges
 spent: 3 of 3`; a conflict pauses only through the spent fix budget.
 
 A review nudge opens with one checklist of every open blocking blocker (must-fix, critical, description) of the PR's
@@ -544,6 +697,35 @@ task's last `RunawayRepeats` (2) runs: the first worker question of a run (`tool
 A redirect queues the task with the text as its `task_resumed` reason, which the next handover carries; runs up to the
 one the question names no longer count.
 
+### Failure triage
+
+Failure triage (TR-1 to TR-7; idea adopted from herdr-spec-kit's triage skill): a CI or verify red that would end in
+a failure handover (the run used `DiagnosisAfterFixRounds` fix rounds, its next fix round spends
+`fix_rounds_per_run`, or its red cause repeats as in GH-33) first gets one triage of the run, when `Deps.Triage` is
+set. The triage is a headless run (`internal/triage`) on the picker model (`roles.picker.model`, else
+`picker.model`) in the project directory, read-only (`Read`, `Glob`, `Grep`), capped at `triage.MaxTurns` (8) turns
+and `triage.DefaultTimeout` (5 min), under a `triage` lease. Its prompt carries the task text, the red and the red
+cause key (failing step and first error). Its last line must be `TRIAGE <class>: <diagnosis>`; its tokens are fix
+usage labelled `triage`. While it runs, a red of the task waits for it; a run is triaged once.
+
+The cause key's first error skips nix progress lines (`copying path`, `building`, download sizes) and, when the first error
+line is the `make: ***` or `##[error]` terminator, is the last non-progress line before it (TR-7); only a real fetch
+error (`unable to download`, an HTTP error) reads as an environment cause.
+
+| Class | What follows |
+|---|---|
+| `brief`, `environment` | No new run: `needs_owner` with `blocked <agent>: triage <class>: <diagnosis>; evidence: <cause>; recommended: <fix>, then resume`; the stuck question recommends `resume`. |
+| `flaky` | `CIReruns.RerunFailed` reruns the failed jobs of the head's failed workflow runs once, off the loop, and the gate reads again after `TriageRerunWait` (1 min). A green rerun is a flake mark of the CI statistics (`fanin_ci_flakes_total`). A red on the same head records `capability` and takes today's path. A verify red, no rerunner or a refused rerun is `capability`. |
+| `capability` | Today's path (diagnosis run, breaker, fix nudge or `fix_budget` rollover). A handover of the run carries `Triage (capability): <diagnosis>` as an open item, and its reason starts with `triage capability: `. The breaker then compares the red with the one before the triaged head, as without the triage. |
+| `failed` | A failed or timed-out run, junk, an unknown class or a lease an earlier fanind left: today's path, unchanged. Never a pass. |
+
+A new fix task of a red base branch gets a `fix_origin` event (UI-30): the `head` attr is the red commit, the `pr` attr the
+PR number its headline ends with (`BranchHead.Title`, GitHub only), and the detail `fixes red <base> after #<pr>`, or
+`fixes red <base> at <short sha>` without a PR number.
+
+Each outcome appends a `triaged` event of the run with the class in `triage_class`, the red head in `head` and the
+diagnosis as detail; the snapshot's and task read's `task.triage` is the latest class.
+
 A ready PR waits gating for the owner's go. A red re-gate under the merge (see Merge) takes the same nudges; the
 go stands, so a ready PR after the fix merges without a new go; a conflict there is CF-3. A re-gate that finds a
 head without a review that fanin has not reviewed starts fanin's review as the gate turn does and nudges nobody;
@@ -569,7 +751,8 @@ read or a gate read in flight is read by the next pass.
 - an empty `gated_head` (a task gated before the column existed) takes the head read without a turn.
 
 `gated_head` is set in the transaction of the `gate_started` event, survives a restart with the loop state and is
-dropped when the task ends. A `done_pr` that comes after a head-triggered turn starts no second turn: the task is
+dropped when the task ends. This trigger is how a fix push after a nudge is gated again: the nudges ask for no
+report (GH-60). A `done_pr` that comes after a head-triggered turn starts no second turn: the task is
 already `gating` and its gate timers stay armed (GH-41).
 
 ## Review run (OC-3, concept D5)
@@ -622,7 +805,8 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
 
 A gate that cannot reach a verdict stops its project instead of freeing the slot for the next task. Two causes
 count: the review run failed on every attempt on one head (`ReviewAttempts`), and a required check nobody posts
-(RED `unposted`, see [`gate.md`](gate.md)), for a PR or an analysis task. In one transaction the scheduler:
+while a run of the head was active (RED `unposted`, see [`gate.md`](gate.md); one that never started with nothing
+running is RED `never_started` or `behind`, scoped to its PR, GH-59), for a PR or an analysis task. In one transaction the scheduler:
 
 - sets a `stop` hold on the project with reason `broken gate #<n>: <cause>`, or reuses the project's active
   `stop` hold, so a second broken gate sets no second hold;
@@ -686,7 +870,7 @@ fanind wires `OCPush` on the project's forge as `Deps.OCDeliver` and `review.Ope
 
 The owner's go (`owner_go`) on a gating task whose latest run reported `done_pr` merges it, when `Deps.Merger` is
 set. `Deps.Merger` needs `Deps.Hook` and `Deps.StateDir`, else `New` returns `ErrMergeDeps`. One merge per project
-runs at a time:
+runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)):
 
 - The merge takes the project lock (`store.AcquireLock`, holder the task ID, lease `merge.lock_lease`) and renews it
   every half lease. A held lock is waited for up to `merge.lock_wait`; a longer wait goes to the owner as
@@ -760,7 +944,7 @@ command there with `FANIN_PROJECT`, `FANIN_PR`, `FANIN_BASE`, `FANIN_BRANCH` and
 is removed. The check runs off the loop under a `pre_go` lease (see Activity leases); the lease marks the task and
 a go that arrives meanwhile is kept as the standing go and merges after the verdict. Its stdout (lines joined with `; `, at most 600 runes) ends the ready
 detail. A failed check, a fetch or worktree error, a missing `Deps.PreGo` or an empty run branch goes to the owner as
-`pre-go check #<n>: ...` and never merges (FP-6). User interface: `docs/user/pre-go-check.md`.
+`pre-go check #<n>: ...` and never merges (FP-6). With `pre_go_check_host` the check runs over ssh instead (GT-13, see [gate](gate.md#pre-go-check-on-another-host-scenarios-gt-13)). User interface: `docs/user/pre-go-check.md`.
 
 ### CI hold (MG-8)
 
@@ -818,6 +1002,26 @@ does nothing. An unreadable base, or a fix PR `adoptableFix` cannot read, is log
 to the owner once per project until a read succeeds; it is never a hold. The owner can still open one with `fanin
 hold add ci` (see [owner](owner.md)).
 
+A ci hold has a `scope` (SCENARIOS FX-2): `base` (default) is lifted by a green base head or its fix merge; `branches`
+only by its fix merge. `recheck` reads no base for a branches hold, `liftGreen` refuses it, and `liftBecause` cancels no
+queued fix task of it. `holds.scope` and `holds.prs` (comma-separated PR numbers a branches hold covers) come from
+migration 0083; the snapshot shows both.
+
+The shared-red detector (SCENARIOS FX-3, `shared_red.go`) opens a branches hold on its own. In `redPR`, before
+`parkOnHold`, a pure CI red (no further cause) of a PR is reduced to the digest cause key of its failed log (checks,
+kind and failing tests; a red without a test or with an unreadable log counts toward none, the latter appends
+`shared_red_unreadable`). The loop keeps the last key per PR task (`sharedReds`, in memory; a green verdict, another
+cause or the task's end drops it). When `projects.<p>.shared_red_min_prs` open PR tasks hold the same key and no ci
+hold stands, one transaction opens a ci hold with scope `branches`, reason `model.SharedRedPrefix` plus the checks
+and the PR list, on one fix task: the open lane task `LaneMatch` finds for the cause, else a new owner task (fix lane,
+priority high, prompt with the PRs and the digest). Each PR's tests are linked to the fix task in `suspect_tests`, so
+`parkOnHold` (which reads the checks after either reason prefix) parks a PR red only on them and nudges one red on
+another test. A standing shared-red hold folds a further cause in: its checks, PRs and fix cause grow, the fix task's
+prompt names it while the task has not started, and `shared_red_opened` is appended again; a base hold is never
+touched. A PR gated red before the hold opened took its fix round and parks on its next red. The lift is the
+branches hold's (fix merge only); `LiftHoldBecause` appends `shared_red_lifted` for a hold with the shared-red reason,
+whoever lifts it. The in-memory keys start empty after a restart, so a restart delays a detection and never causes one.
+
 Boundaries of the base watch:
 
 - fanin-610: everything after the hold is open (fix task, parked PRs, lift, nudges) stays fanin-610's; the base
@@ -838,6 +1042,9 @@ A fix task that reports `nothing` while its hold stands goes to `needs_owner` wi
 stays: <text>`; the hold stays, so the red head is not held again. A base red only on checks named in
 `merge.head_only_checks` (they judge the head commit, so only the next merge turns them green) opens no hold, and a
 merge goes through a standing ci hold then (`Store.MergeHoldThrough`); a `merge` or `stop` hold still holds it.
+The merge of a task with `fix_lane` set also passes a ci hold of its project, its fix task or any other lane task
+(`admitFixLane`, MG-19): `mergeHeld` appends `merge_admitted` (`merge admitted past ci hold <id>: fix lane`) and asks
+`MergeHoldThrough` again, so a `merge` or `stop` hold still holds it. The ci hold stays until its own recheck lifts it.
 
 A PR the gate reads as not open (`closed`) is read once through `CIFixes.Merged`: merged outside fanind, the task
 ends `done` with `merged outside fanind: #<n>` (a `merged` event, the ci hold it fixed lifted, no post-merge hook);
@@ -849,7 +1056,22 @@ An unreadable base CI is never a verdict. Before a merge it goes to the owner as
 unreadable: <cause>`; on the timer it is logged and the owner gets one note per hold until a read succeeds again.
 Without `Deps.BaseCI` nothing is read, the timer only re-arms and no hold is lifted but by its fix or by hand.
 
-## Clashes (CH-30 to CH-37)
+### Release hold (MG-31)
+
+A `release` hold (`model.HoldRelease`) carries the release PR in `holds.pr` (migration 0074). `model.Hold.StopsMerge`
+is the one merge rule of every hold kind: a ci hold spares its fix task (and `mergeHeld` admits any fix-lane task past it, MG-19), a release hold the task whose PR is its PR;
+`Store.MergeHold` takes the task's PR for it, and the snapshot's PR classes and `why` use the same rule. A release
+hold never stops a fresh worker (`DispatchHold` ignores it), so nothing is parked and no run starts again.
+
+It opens by hand through `Owner.AddReleaseHold` (`POST /api/v1/projects/{p}/holds/release`, `fanin hold add
+release`), one per PR, or in `ownerGo` (`freezeOnGo`) when `merge.release_freeze` is `auto` and the go is for a
+release PR (`IsReleaseBranch` or the milestone release role). Its hold_set arms one project timer
+`TimerReleaseHold`; every `ReleaseHoldRecheck` it reads each release PR through `Deps.PRs` off the loop and lifts a
+hold whose PR is `MERGED` or `CLOSED`. A failed read is logged (`ReleaseUnreadLog`) and keeps the hold; the timer
+disarms once no release hold stands. A fanind merge lifts the hold of its PR at once (`laneMerged`,
+`releaseMerged`). Every lift goes through hold_lifted, so `retryHeld` restarts the held merges with a re-gate.
+
+## Clashes (CH-30 to CH-37, CH-45, CH-46, CH-48 to CH-53)
 
 Parallel tasks of one project must not add the same path or the same number of a numbered series (`clash_series`,
 default `adr/(\d{4})-` and `migrations/(\d{4})_`; see [config](config.md)). `internal/clash` is the pure check; `ClashChecks` (`Deps.Clashes`,
@@ -870,6 +1092,52 @@ counts), the files of `origin/<base>`, and posts `fanin/clash`.
   When it is the yielding side, `fanin/clash` is posted as failure (`clash with #<n>: <slot>`), nothing merges, the
   worker is told as above (also when the event exists) and the standing go merges the next green head. Otherwise the
   status is posted as success.
+
+### Gapless series (CH-45)
+
+A series in `clash_gapless` (default `migrations/(\d{4})_`) is numbered in PR-open order, so the later PR of a clash
+does not take "the next free number": an earlier open PR still holds the number before it, and the store refuses a
+gap. `clashNote.wait` lists the earlier open PRs that add to the series (`clash.Blockers`). `clashTell` then appends
+the `clash_detected` event and one `merge_held` event (`ClashWaitDetail`) and sends no note, so the task parks with a
+reason and without an owner question; `clashBackstop` still posts `fanin/clash` failure. On `merged`,
+`task_cancelled` and a task that failed, `clashResumeScan` reads the waiting tasks (`clashWaiting`: the last
+`merge_held` of the task is a clash wait with no `clash_detected` `ClashResumedDetail` after it). A task with no earlier
+open PR left in its series gets that event and, when its number is not main's next free one, the note
+`merge main and renumber to <n>` through the CH-35 and CH-36 delivery.
+
+### Resumed clash (CH-46)
+
+`recordClash` stores the note in the `clash_detected` event (`note` attr); `continuation` lists the latest one as an
+open item of the resumed run's handover. `clashHold` sits in front of the gate for `done_pr` (PR and analysis shapes)
+and `pushed`: for a task with a recorded clash it reads `clashRead` in the background and, while the PR still yields,
+sets the run working and sends `nudge-clash` (`ClashNudges` at most, then `clashNudgeText` hands over). Otherwise
+`release` runs the original path.
+
+### Reserved numbers (CH-48 to CH-53)
+
+A project with `reserve_numbers: true` prevents a series clash instead of repairing it. `internal/reserve` hands
+out the numbers of the project's series (`clash_series`, or the defaults) to tasks; the clash detection above stays
+the fallback for projects without it and for a PR of no open task.
+
+- The worker prompt lists the series (`prompt.Vars.Series`, `SeriesHeading`) and tells the worker to take every
+  number of them from `fanin_reserve`, once per file, never from its checkout.
+- `fanin_reserve` (`POST /api/v1/runs/{id}/reserve`) checks the run token, picks the series by its pattern or a
+  path of one of its files, fetches `origin/<base>` into the project checkout and lists it (an unreadable base is an
+  error, never a number), and records with `Tx.ReserveNumber` the lowest number above the base's highest that no
+  task holds: max(base, reserved) + 1, or a number a canceled task gave back. The write transaction serialises two
+  tasks that reserve at once; the primary key refuses a second holder.
+- A task that moves to `done` or `canceled` releases its numbers in the same transaction (`setTaskState`); a merged
+  number is on the base by then. A `failed` task keeps them, it may be queued again.
+- The gate (`gate.Target.Reserved`, filled by `forges.For` from `store.PRReservations`) reads the files the PR adds
+  and is RED `reserve` for each file of a series whose number the PR's task did not reserve: "call fanin_reserve
+  ... and rename the file". The scheduler sends the fix nudge, as for `series`.
+
+## Learn trigger (LR-1 to LR-6)
+
+After a red `gate_verdict` is recorded, the scheduler evaluates the learn trigger of the project and the verdict's red
+cause and may queue one learn task, or queue a backlog one whose `learn.allowed_paths` are now set; the merge of a
+learn PR records its head and time on the learn row in the `merged` transaction. A store error there is logged and
+queues nothing. Spec: [learn](learn.md).
 
 ## Resume and release (OA-11, OA-12)
 
@@ -907,7 +1175,7 @@ failed wait was resumed) closes with `no longer stuck: <task> is <state>`; a `do
 every open question. On start the loop runs `CloseStale` once for every task of its projects with an open question
 (OA-18).
 
-Each step also calls `Questions.AutoAnswer` for the open `stuck` questions of projects with `auto_answer` on whose
+Each step also (decision: [ADR-0018](../adr/0018-automatic-owner-answers-and-workers-never-ask.md)) calls `Questions.AutoAnswer` for the open `stuck` questions of projects with `auto_answer` on whose
 `auto_answer_grace` has passed since they were asked (OA-23); the loop wakes at the earliest such time. An
 `owner.ErrAutoRefused` leaves the question to the owner and the loop does not offer it again until it restarts
 (OA-25); a question that is not `Retryable` is refused before its grace period ends and logs `auto_refused` once.
@@ -923,7 +1191,20 @@ A `gate_retried` event (the owner's `retry gate`, OA-17) gates the reported run'
 `result_reported` would. A `task_marked_done` event (`mark done`) drops the loop's state of the task and closes the
 pane of the run it ended, as `task_resumed` does.
 
+## Scope question answers (SC-6, SC-17, SC-19)
+
+A run may wait on several questions at once (fanind's scope question, a worker tool question, a permission prompt)
+and the owner answers them in any order. The scheduler acts on the scope answer once the task is `running` again
+and the run is still `reported`: on the run's newest answered scope question whose `question_answered` event is newer
+than the run's last `result_reported`, whatever question was answered last. `Widen allowed_paths` on a `blocked`
+run sends it back to work with a `run_state` event: a `done_pr` the worker reported while the run still waited
+(a `late_result` with its `pr` attr) becomes the run's result and is gated, else the worker gets
+`nudge-scope-widened`. Its next `fanin_report` is an ordinary `result_reported`. `Leave as is` never sends the run
+back: a `blocked` run goes to the stuck question, a `done_pr` is gated with `fanin/scope` red (SC-6).
+
 ## Reconciliation (WD-8)
+
+The decision: [ADR-0016](../adr/0016-activity-leases-and-the-reconcile-pass.md).
 
 The reactor is edge-triggered: a lost event or a cut-off turn can leave an open task with nothing that moves it.
 A level-triggered pass guards against that: it runs at the first step and every `ReconcileEvery` (60 s, on the
@@ -968,6 +1249,11 @@ transaction with the repair where the repair is a store write:
   `pushed` branch is sent to it as `nudge-late` (`late result adopted: <run> (<kind>)`). Any other kind, or a task
   of another shape, is kept as it is (`late result kept, not adopted: ...`). Each late result is decided once, by
   its `reconciled` event; until a live current run exists the pass looks again. No LLM call.
+- A running task whose live run is `reported`, with no open question and a `late_result` newer than the run's last
+  `result_reported` (SC-20): a late `done_pr` with its `pr` attr sends the run back to work (`run_state` to
+  `working`, `late done_pr adopted`) and stores the PR as its result, so the usual `result_reported` handling gates
+  it (`late result adopted: <run> (<kind>)`); any other kind raises the stuck question once (`late result of a
+  reported run, owner asked: <run> (<kind>)`). Decided once, by its `reconciled` event.
 - A `stall`, `worker_timeout` or `await` timer whose task has ended or whose latest run has ended or reported, and a
   gate timer of a task that is not gating and has no gate turn in flight: disarmed (`timer no longer needed:
   disarmed <kind>`). The `ci_hold` timer belongs to its hold and is left alone.
@@ -1081,6 +1367,8 @@ reload and the scheduler never disagree about the config. On the loop:
 
 ## Restart (SP-10, SP-11, SP-18, SP-20)
 
+The decision to resume from store rows: [ADR-0017](../adr/0017-restart-resumption-from-store-rows.md).
+
 `Run` first resumes every non-ended latest run of a scheduled project:
 
 - A run with a stored agent and pane is observed again with its stored handle. Its missing timers are armed again
@@ -1124,7 +1412,7 @@ nothing of the following, because every piece of it is a store row or a terminal
 - **Events committed while fanind was down** are applied once when it comes back (RP-7): a result row stored meanwhile
   gates once and merges once.
 
-### Drain (RP-16 to RP-20)
+### Drain (RP-16 to RP-20, RP-41 to RP-43)
 
 `Deps.Drain` is the drain switch fanind's API and scheduler share (`internal/drain`); nil never drains.
 `drain.Start` (`POST /api/v1/drain`, `fanin drain`) drains without stopping; `drain.Stop` (fanind's stop signal)
@@ -1134,9 +1422,17 @@ drains and then ends `Run`.
   answers `drain.ErrStopping` after a `Stop`. The loop reads `Started()` afresh while not draining and wakes on
   `Resumed()`, so held work starts at once and a later drain records `drain_started` again.
 - On the first of either the loop records one `drain_started` daemon event (no project, no task).
-- In drain the dispatcher spawns nothing, and `takeLease` refuses every new lease and PR hygiene every reported
-  head with `drain.ErrDraining`, counted and logged as `sched: draining, background work not started`, so no PR
-  hygiene, gate read, review, pre-go check, pick, plan or merge starts (RP-16). An event whose handler is refused holds its project without counting a failure or quarantining it: its
+- In drain the dispatcher spawns nothing, and `takeLease` refuses every new lease but a gate read's and a merge's
+  (`model.LeaseKind.GoesOnInDrain`) and PR hygiene every reported head with `drain.ErrDraining`, counted and logged
+  as `sched: draining, background work not started`, so no PR hygiene, review, verify, pre-go check, pick, plan or
+  triage starts (RP-16). Gate reads and merges go on: they are short and a restart cannot leave them half-done, so a
+  drain never freezes a green PR (RP-41). After `Stop` they are refused too, so the stop ends once what is in flight
+  did. A red gate's worker round (a fix, conflict, verify, review or re-gate nudge) waits in `awaitSlot` while
+  draining: the gate is read again every `SlotRepoll` and the round starts on the first red read after the drain
+  (RP-42).
+- The reconciliation pass starts a stranded gate read first and records `reconciled` only once it started; a
+  refused lease (`drain.ErrDraining`, `store.ErrLeaseHeld`) records nothing, counts no repair and ends only that
+  task's repairs, not the pass (RP-43). An event whose handler is refused holds its project without counting a failure or quarantining it: its
   cursor stays, so the event is applied again after the restart.
 - Activities in flight run to completion or to their lease and post their results as usual.
 - After `Stop`, `Run` returns nil once no lease and no spawn is in flight (RP-17). `drain_timeout` (default 40m,
@@ -1157,12 +1453,14 @@ state is in the store, so a restart keeps it; it never changes `fanin deploy rea
 
 ### Activity leases (WD-9)
 
+Why leases and a level-triggered pass: [ADR-0016](../adr/0016-activity-leases-and-the-reconcile-pass.md).
+
 Every background activity holds a row in the store's `leases` table while it runs, one per task and kind:
 `gate_read` (a gate turn), `review` (fanin's review run), `pre_go` (the pre-go check), `pick` (the picker), `plan`
-(a plan run) and `merge` (a merge with its hook). There is no in-memory flag for a review, pre-go check or merge in
+(a plan run), `merge` (a merge with its hook) and `triage` (a failure triage, TR-1). There is no in-memory flag for a review, pre-go check or merge in
 flight; the lease is the flag, and a second activity of the same kind waits for it to end. A lease expires after
 the activity's own limit plus `LeaseSlack` (10 min): the review timeout (`review_timeout`, default 30 min),
-`hook.PreGoTimeout`, `pick.DefaultTimeout`, `plan.DefaultTimeout`, the merge's `merge.lock_wait` plus its
+`hook.PreGoTimeout`, `pick.DefaultTimeout`, `plan.DefaultTimeout`, `triage.DefaultTimeout`, the merge's `merge.lock_wait` plus its
 `post_merge_hook_timeout` (default 30 min), and `LeaseSlack` alone for a gate read.
 
 The activity runs under a ctx that ends with its lease. When it returns, the loop ends the lease by its token
@@ -1228,6 +1526,39 @@ again, which finds the hold again. The row holds:
 - a held merge with its `merge_held` detail, a standing go, and `merging` while a merge is in flight;
 - under `merge.policy: go`, the head of the ready verdict (`ready_head`) and the head the go was for (`go_head`).
 
+### Decision facts (RP-29 to RP-31, GH-62, GH-63)
+
+The gate and review steps read no event log: the facts they decide on live in the task's `task_loop` row
+(`store.DecisionFacts`), which `Tx.AppendEvent` updates in the transaction of the event each comes from, so a
+pruned or long log changes no decision:
+
+| Fact | From | Read by |
+|---|---|---|
+| the newest gate verdict (`verdict_seq`, `verdict_detail`, `verdict_at`) | `gate_verdict` | `latestVerdict`, the stall check (MG-16) |
+| the review round count (`review_rounds`) | `review_result` | `reviewEnd`: the next round is the count plus one |
+| the nudges per template name (`nudges`) | `worker_nudged` | `nudgesOf`, every nudge cap |
+| the runs that reported since the task's last move (`reported_runs`, cleared by `task_state`) | `result_reported` | `takeLatePR` (OC-19, OA-51) |
+
+An unknown task has no facts, as its log has no events. A known task without a row is an error wrapping
+`store.ErrNotFound`, never a default decision (GH-63): no verdict, nudge count, round or late PR is guessed.
+
+The handover and the restart read no event log either (RP-32 to RP-36). Their task facts live in the same row,
+their run facts in the run's `runs` row (`store.RunDecisionFacts`):
+
+| Fact | From | Read by |
+|---|---|---|
+| the newest result or gate retry (`asked_seq`) | `result_reported`, `gate_retried` | `readCutOff`: a gate read cut off when it is newer than `verdict_seq` |
+| the newest go (`go_seq`) | `owner_go` | `goWhileDown`: applied when newer than `verdict_seq` and not past the event cursor (MG-12) |
+| the merged head, the hook starts since it and the last hook event with its detail (`merged_head`, `hook_starts`, `hook_status`, `hook_detail`; reset by `merged`) | `merged`, `hook_started`, `hook_finished`, `hook_failed` | `resumePostMerge` (RP-24, RP-26) |
+| the running and the last failed verify step (`verify_step`, `failed_step`, `failed_outcome`; cleared by a pass) | verify `progress` notes | the handover's last failing step |
+| the newest `store.RunErrorsKept` (5) run errors (`run_errors`, JSON) | `run_state` with a `model.RunErrorDetails` prefix | the handover's last errors |
+| per run: the newest result and run state (`result_seq`, `state_seq`) and the newest progress detail (`progress`) | `result_reported`, `run_state`, `progress` | `resumeResult`, the handover's state |
+| per run: the newest verify outcome (`verify_outcome`) | verify `progress` notes | `verifyPassed`, the Stop judge (AW-56) |
+
+Migration 0071 backfilled them once from the events; a restart on backfilled columns resumes as before (RP-33).
+A progress event whose verify attrs are invalid is refused with `model.ErrInvalidAttrs` (EA-11). A run without a
+row is `store.ErrNotFound`.
+
 A stop by ctx writes nothing, so the row keeps what was in flight. After the run resume, `Run` loads the rows of
 the open tasks of scheduled projects and re-derives each task from the store and the forge:
 
@@ -1250,7 +1581,7 @@ the open tasks of scheduled projects and re-derives each task from the store and
   clears the review worktree and runs the review again at once; a head whose review was posted is not reviewed
   again. The failed runs counted on the head stay counted, so the cap hands the
   task to the owner on the same run as without the restart.
-- `post_merge`: the task's events after its last `merged` decide. A `hook_finished` ends the task `merged #<n>`,
+- `post_merge`: the hook facts since the task's last `merged` decide. A `hook_finished` ends the task `merged #<n>`,
   a `hook_failed` ends it `ERROR #<n>: <hook_failed detail>`. A `hook_started` without an end applies the hook's result file
   once when it has one (RP-24). Without one it is a hook cut off by the stop. With `hook.retry` true (the default),
   one `hook_started` since the `merged` and the merged head recorded on the `merged` event, the stale merge lock is
@@ -1285,6 +1616,9 @@ the open tasks of scheduled projects and re-derives each task from the store and
 
 ## Open
 
+- The permission mode is not set where the spawn writes the run's settings (`internal/sched/files.go` only writes the
+  deny list, the allowlist and the hooks): the herdr and hc adapters pass `--permission-mode auto` on the command
+  line ([ADR-0019](../adr/0019-workers-in-permission-mode-auto.md)).
 - The MCP config path of a remote worker and a forge seam for the picker request.
 - The sandbox review takes its model from `review_model` only; the LLM policy's `cloud-fallback` model is not
   read by fanind yet.
@@ -1292,7 +1626,7 @@ the open tasks of scheduled projects and re-derives each task from the store and
 - A pending pause does not stop a handover; the fresh run continues the task.
 - The CI hold counts every check on the base head as required; fanin reads no branch protection.
 - AP-32b: the forge's auto-merge and the wait for `MERGED`, the go as the commit status `fanin/owner-go`,
-  remote git through the host runner (FP-4). Until then a green PR merges through `Deps.Merger`, and without one it stays gating.
+  remote git through the host runner (FP-4). Until then a green PR merges through `Deps.Merger` ([ADR-0014](../adr/0014-fanin-merges-green-prs-itself.md)), and without one it stays gating.
 - After a merge the pane closes, then `Deps.Cleaner` (`internal/cleanup`) deletes the PR's head branch on the forge,
   removes the worktree that has it checked out, prunes, deletes the local branch and prunes the remote (MG-7). A
   branch, worktree or pane that is already gone counts as done; any other failed step is logged as `CleanupFailed`

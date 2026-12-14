@@ -17,9 +17,9 @@ import (
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/drain"
+	"github.com/polandy/fanin/internal/metrics"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
-	"github.com/polandy/fanin/internal/stats"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
@@ -27,56 +27,20 @@ import (
 // MaxBodyBytes caps the body of a command request.
 const MaxBodyBytes = 1 << 20
 
+// MaxReportBodyBytes caps a worker report: every attachment as base64 in JSON, plus room for the other fields.
+const MaxReportBodyBytes = model.MaxAttachments*(model.MaxResultFileBytes+2)/3*4 + MaxBodyBytes
+
+// bodyLimit returns the body cap of the route.
+func (rt Route) bodyLimit() int64 {
+	return max(rt.MaxBody, MaxBodyBytes)
+}
+
 // ErrNoOwnerToken is returned by New when no owner token is configured.
 var ErrNoOwnerToken = errors.New("api: no owner token")
 
-// Source is what the API reads: the store, or a fake in tests.
+// Source is what the GET routes, the snapshot and the event stream read: the store's Reader, or a fake in tests.
 type Source interface {
-	OpenTasks(ctx context.Context) ([]model.Task, error)
-	// Task reads one task in any state; a missing one is store.ErrNotFound.
-	Task(ctx context.Context, id model.TaskID) (model.Task, error)
-	Runs(ctx context.Context, task model.TaskID) ([]model.Run, error)
-	OpenQuestions(ctx context.Context) ([]model.OwnerQuestion, error)
-	// Question reads one owner question, open or closed; a missing one is store.ErrNotFound.
-	Question(ctx context.Context, id string) (model.OwnerQuestion, error)
-	// TaskQuestions returns every question of a task, open or answered, oldest first.
-	TaskQuestions(ctx context.Context, task model.TaskID) ([]model.OwnerQuestion, error)
-	// TaskFile reads the result file of a task; a task without one is store.ErrNotFound.
-	TaskFile(ctx context.Context, id model.TaskID) (model.TaskFile, error)
-	// DoneSince returns the newest limit done tasks finished since, oldest first, and how many done ones it leaves out.
-	DoneSince(ctx context.Context, since time.Time, limit int) ([]model.Task, int, error)
-	// DoneIDsOf returns the tasks of ids that are done, in one read.
-	DoneIDsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]bool, error)
-	// LatestVerdictsOf returns the newest gate verdict event of each task of ids in one read; a task without one is absent.
-	LatestVerdictsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]model.Event, error)
-	AllHolds(ctx context.Context) ([]model.Hold, error)
-	Locks(ctx context.Context) ([]model.Lock, error)
-	LatestEvents(ctx context.Context) ([]model.Event, error)
-	Events(ctx context.Context, task model.TaskID) ([]model.Event, error)
-	// TaskEdits reads the edits of a never-started task, oldest first (SCENARIOS IN-7).
-	TaskEdits(ctx context.Context, task model.TaskID) ([]model.TaskEdit, error)
-	// NudgeCounts counts the worker_nudged events of each run of task by nudge template.
-	NudgeCounts(ctx context.Context, task model.TaskID) (map[model.RunID]map[string]int, error)
-	// TokenTotals sums the token ledger per project, task shape, model and phase.
-	TokenTotals(ctx context.Context) ([]model.TokenTotal, error)
-	// TaskTokens returns the newest tasks' tokens per model with their quality record, at most limit of them.
-	TaskTokens(ctx context.Context, limit int) ([]model.TaskTokens, error)
-	// Pauses lists the projects with a pause requested or in force, with their start and deadline (SCENARIOS UI-6, FP-16).
-	Pauses(ctx context.Context) ([]store.Pause, error)
-	// Leases returns the daemon-owned activities in flight, oldest first (SCENARIOS DP-6).
-	Leases(ctx context.Context) ([]store.Lease, error)
-	// DeployDrain reads the deploy drain; on is false when none holds (SCENARIOS DP-19).
-	DeployDrain(ctx context.Context) (d store.DeployDrain, on bool, err error)
-	// RunsOf reads the runs of all the tasks by number in one read; a task without runs is absent.
-	RunsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID][]model.Run, error)
-	// NudgeCountsOf is NudgeCounts for all the tasks in one read, keyed by run.
-	NudgeCountsOf(ctx context.Context, ids []model.TaskID) (map[model.RunID]map[string]int, error)
-	EventsAfter(ctx context.Context, seq int64, limit int) ([]model.Event, error)
-	// TaskEventsAfter is EventsAfter for the events of one task.
-	TaskEventsAfter(ctx context.Context, task model.TaskID, seq int64, limit int) ([]model.Event, error)
-	LastEventSeq(ctx context.Context) (int64, error)
-	// Changed returns a channel closed after the next committed change.
-	Changed() <-chan struct{}
+	store.Reader
 }
 
 // Fleet lists the worker hosts and their agents. A host it cannot read comes back with Warning set; an error means
@@ -112,6 +76,8 @@ type Config struct {
 	Registry   *Registry
 	// Projects answers the configured project names in config order, as of the last reload (SCENARIOS CR-8).
 	Projects func() []string
+	// ConfigGeneration counts the config reloads; the snapshot's ETag names it (SCENARIOS AC-18). Nil is always 0.
+	ConfigGeneration func() uint64
 	// Kinds resolves the kind and runtime of a run; without it both stay empty.
 	Kinds KindResolver
 	// ProjectInfo resolves the snapshot's project info; without it each entry has only name, pause and colour.
@@ -124,18 +90,30 @@ type Config struct {
 	Stats StatsRebuilder
 	// StatsRead reads the stats the GET /api/v1/stats routes compute; without it they answer 500.
 	StatsRead StatsReader
+	// CacheLoss reads the runs that lost the prompt cache while waiting; without it GET /api/v1/stats/cache-loss answers 500.
+	CacheLoss CacheLossReader
+	// Lessons reads and trims the lessons memory; without it the lessons routes answer 500.
+	Lessons LessonsMemory
+	// Formal reads the stored formal results; without it the formal routes answer 500.
+	Formal FormalStore
+	// FormalCoverage reads a project's formal properties; without it the project formal route answers 500.
+	FormalCoverage FormalCoverage
 	// AfterWindows reads the after-edges and events of GET /api/v1/stats/after-windows; without it the route answers 500.
 	AfterWindows AfterWindowReader
+	// Learn reads the learn tasks of GET /api/v1/stats/learn; without it the route answers 500.
+	Learn LearnReader
 	// StatsMarkers keeps the change markers of the stats compare; without it the marker routes and the compare answer 500.
 	StatsMarkers StatsMarkers
-	// StatsTargets answers the live stats targets; nil means stats.DefaultTargets.
-	StatsTargets func() stats.Targets
+	// StatsTargets answers the live stats targets; nil means model.DefaultTargets.
+	StatsTargets func() model.Targets
 	// Verify runs a run's verify tier; without it POST /api/v1/runs/{id}/verify answers 500 and runs nothing.
 	Verify Verifier
 	// Ask asks the owner a run's question; without it POST /api/v1/runs/{id}/ask answers 500 and asks nothing.
 	Ask Asker
 	// Decide records a worker's routine decision; without it POST /api/v1/runs/{id}/decide answers 500.
 	Decide Decider
+	// Reserve hands out series numbers to a run's task; without it POST /api/v1/runs/{id}/reserve answers 500.
+	Reserve Reserver
 	// Decisions reviews the recorded decisions; without it the decision routes answer 500.
 	Decisions DecisionReview
 	// Fleet feeds the hosts view; without it the snapshot lists no hosts.
@@ -148,6 +126,8 @@ type Config struct {
 	Milestones Milestones
 	// VerifyInit queues a project's verify setup task; without it POST /api/v1/projects/{p}/verify/init answers 500.
 	VerifyInit VerifyInit
+	// VerifyViews builds the verify read views; without it the verify GET routes answer 500 and the board has no summary.
+	VerifyViews VerifyViews
 	// Webhooks checks and maps signed deliveries; without it every webhook name is unknown.
 	Webhooks Webhooks
 	// Metrics serves GET /metrics; without it the route answers 500.
@@ -162,6 +142,9 @@ type Config struct {
 	StateDir string
 	// PRLinks links a gate verdict's PR on its forge; without it every pr_url stays empty.
 	PRLinks PRLinker
+	// ForgeLinks gives the forge links of project's repo (the verdict's, else the project's own when repo is empty);
+	// without it the task read carries none.
+	ForgeLinks ForgeLinker
 	// Reload runs the config reload; without it POST /api/v1/config/reload answers 500 and reloads nothing.
 	Reload Reloader
 	// TrustedProxy lets an authenticating reverse proxy stand in for the owner token; nil leaves it off.
@@ -170,10 +153,28 @@ type Config struct {
 	OIDC *OIDC
 	// ForgeLimits lists the forge accounts that wait out a rate limit; nil lists none.
 	ForgeLimits func() []wire.ForgeLimit
+	// ModelLimits lists the model quotas that wait out a usage limit; nil lists none.
+	ModelLimits func() []wire.ModelLimit
+	// Queue answers each project's queue as the scheduler's picker orders it; nil answers 500 on GET /api/v1/queue (SCENARIOS CH-47).
+	Queue func() []model.ProjectQueue
 	// Drain is fanind's drain switch; nil never drains and POST /api/v1/drain answers 500 (SCENARIOS RP-20).
 	Drain *drain.State
 	// Reap asks the scheduler for a reaper pass; nil answers POST /api/v1/reap with 500 (SCENARIOS SW-16).
 	Reap Reaper
+	// MaxStreams caps the open SSE streams and waits together; zero means DefaultMaxStreams (SCENARIOS AC-10).
+	MaxStreams int
+	// StreamWriteTimeout bounds each stream write; zero means DefaultStreamWriteTimeout (SCENARIOS AC-11).
+	StreamWriteTimeout time.Duration
+	// DeadlineClock sets the stream write deadlines, which the connection compares to the wall clock; nil means clock.Real.
+	DeadlineClock clock.Clock
+	// Streams counts the open and refused streams for /metrics; nil counts nothing.
+	Streams *metrics.Streams
+	// Screens reads a running worker's screen for the live view; without it GET /api/v1/tasks/{id}/live answers 500.
+	Screens LiveScreens
+	// MaxLiveViewers caps the open live views; zero means DefaultMaxLiveViewers (SCENARIOS AC-22).
+	MaxLiveViewers int
+	// LiveTicker paces each live view's reads; nil ticks every LiveEvery on Clock.
+	LiveTicker LiveTicker
 }
 
 // Owner is the owner channel the command endpoints call (internal/owner).
@@ -183,6 +184,8 @@ type Owner interface {
 	LiftHold(ctx context.Context, id string) error
 	SetCIHoldFix(ctx context.Context, id string, fix model.TaskID) error
 	AddCIHold(ctx context.Context, project string, fix model.TaskID, reason string) (string, error)
+	AddCIHoldScoped(ctx context.Context, project string, fix model.TaskID, reason, scope string, prs []int) (string, error)
+	AddReleaseHold(ctx context.Context, project string, pr int, reason string) (string, error)
 	Pause(ctx context.Context, project string) (bool, error)
 	PauseFor(ctx context.Context, project string, span time.Duration) (bool, error)
 	DeployDrain(ctx context.Context, span time.Duration) (store.DeployDrain, error)
@@ -194,6 +197,7 @@ type Owner interface {
 	ReleaseTask(ctx context.Context, task, drop model.TaskID, reason string) error
 	SetPriority(ctx context.Context, task model.TaskID, p model.Priority) error
 	MoveTask(ctx context.Context, task model.TaskID, place model.Placement, ref model.TaskID) error
+	QueueBatch(ctx context.Context, project string, b model.QueueBatch) (model.QueueBatchResult, error)
 	ExpediteMatched(ctx context.Context, task model.TaskID, reason string, force bool) (model.FixMatch, error)
 	WidenScope(ctx context.Context, task model.TaskID, globs []string, reason string) error
 	Drop(ctx context.Context, task model.TaskID, reason string) error
@@ -216,6 +220,12 @@ type Server struct {
 	// seen is when a snapshot last read each host reachable.
 	seenMu sync.Mutex
 	seen   map[string]time.Time
+	// slots holds one token per open stream, at most MaxStreams.
+	slots chan struct{}
+	// live holds one token per open live view, at most MaxLiveViewers.
+	live chan struct{}
+	// snap is the last built snapshot (SCENARIOS AC-18).
+	snap snapCache
 }
 
 // Source returns the read side of the store.
@@ -267,8 +277,10 @@ func New(cfg Config) (http.Handler, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
+	streamDefaults(&cfg)
 	s := &Server{cfg: cfg, sessionKey: sessionKey(cfg.OwnerToken), tokenHash: sha256.Sum256([]byte(cfg.OwnerToken)), unparsed: map[int64]bool{},
-		seen: map[string]time.Time{}, oidc: oc}
+		seen: map[string]time.Time{}, oidc: oc, slots: make(chan struct{}, cfg.MaxStreams),
+		live: make(chan struct{}, cfg.MaxLiveViewers)}
 	s.queueSet = cfg.QueueToken != ""
 	s.queueHash = sha256.Sum256([]byte(cfg.QueueToken))
 	mux := http.NewServeMux()
@@ -284,7 +296,7 @@ func New(cfg Config) (http.Handler, error) {
 		switch {
 		case rt.Auth == AuthPublic:
 		case isCommand(rt.Pattern):
-			h = s.guard(rt.Auth, h)
+			h = s.guard(rt.Auth, rt.bodyLimit(), h)
 		default:
 			h = s.readGuard(h)
 		}
@@ -303,10 +315,10 @@ func isCommand(pattern string) bool {
 }
 
 // guard checks the token auth asks for, refuses webhook deliveries outside AuthWebhook and caps the body.
-func (s *Server) guard(auth Auth, next http.Handler) http.Handler {
+func (s *Server) guard(auth Auth, limit int64, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if auth == AuthWebhook {
-			r.Body = http.MaxBytesReader(w, r.Body, MaxBodyBytes)
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -329,7 +341,7 @@ func (s *Server) guard(auth Auth, next http.Handler) http.Handler {
 				"a webhook delivery cannot call a command endpoint; send webhooks to their own intake route")
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, MaxBodyBytes)
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next.ServeHTTP(w, r)
 	})
 }

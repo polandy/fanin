@@ -62,6 +62,8 @@ var (
 	ErrDirty = errors.New("worktree: dirty")
 	// ErrUnpushed is a worktree whose HEAD origin's branch does not have.
 	ErrUnpushed = errors.New("worktree: unpushed commits")
+	// ErrLeftover is a directory of a finished worktree that could not be deleted.
+	ErrLeftover = errors.New("worktree: leftover directory")
 	// ErrGit is a git command that failed or could not run.
 	ErrGit = errors.New("worktree: git failed")
 )
@@ -149,13 +151,17 @@ type Maker struct {
 	r     runtime.Runner
 	mu    sync.Mutex
 	locks map[string]*sync.Mutex
+	// removeAll deletes a leftover directory; tests replace it.
+	removeAll func(string) error
 }
 
 // New returns a Maker that runs git through r.
-func New(r runtime.Runner) *Maker { return &Maker{r: r, locks: map[string]*sync.Mutex{}} }
+func New(r runtime.Runner) *Maker {
+	return &Maker{r: r, locks: map[string]*sync.Mutex{}, removeAll: os.RemoveAll}
+}
 
 // Prepare makes t ready in p's checkout: a worktree that already has t.Branch at t.Path is reused (a follow-up
-// run); else origin/<base> is fetched and `git worktree add -b` creates both. A path or branch taken by another
+// run) after its dependency links that lead outside it are removed (SP-33); else origin/<base> is fetched and `git worktree add -b` creates both. A path or branch taken by another
 // worktree is ErrInUse, a local branch without a worktree ErrBranchExists, any git failure ErrGit. With t.Adopt the
 // new worktree checks out origin/<t.Branch> instead; a branch origin lacks is ErrBranchMissing (SP-17).
 func (m *Maker) Prepare(ctx context.Context, p config.Project, t Tree) error {
@@ -169,6 +175,9 @@ func (m *Maker) Prepare(ctx context.Context, p config.Project, t Tree) error {
 	at, of := lookup(string(res.Stdout), t)
 	switch {
 	case at == t.Branch:
+		if _, err := RepairLinks(t.Path); err != nil {
+			return err
+		}
 		return nil
 	case at != "":
 		return fmt.Errorf("%w: project %s: %s has branch %s checked out, not %s; remove that worktree with "+
@@ -181,6 +190,8 @@ func (m *Maker) Prepare(ctx context.Context, p config.Project, t Tree) error {
 	_, err = m.git(ctx, p, "show-ref", "--verify", "--quiet", headsRef+t.Branch)
 	var exit *runtime.ExitError
 	switch {
+	case err == nil && t.Adopt:
+		return m.adoptLocal(ctx, p, t)
 	case err == nil:
 		return fmt.Errorf("%w: project %s: branch %s exists without a worktree; check it out at %s with "+
 			"`git worktree add %s %s` or delete it with `git branch -D %s`", ErrBranchExists, p.Name, t.Branch, t.Path,
@@ -202,6 +213,30 @@ func (m *Maker) Prepare(ctx context.Context, p config.Project, t Tree) error {
 	return err
 }
 
+// adoptLocal checks out the local branch t.Branch at t.Path when it equals origin's; a diverging one is ErrBranchExists.
+func (m *Maker) adoptLocal(ctx context.Context, p config.Project, t Tree) error {
+	if err := m.onRemote(ctx, p, t.Branch); err != nil {
+		return err
+	}
+	if _, err := m.git(ctx, p, "fetch", "--quiet", remote, t.Branch); err != nil {
+		return err
+	}
+	local, err := m.git(ctx, p, "rev-parse", "--verify", headsRef+t.Branch)
+	if err != nil {
+		return err
+	}
+	origin, err := m.git(ctx, p, "rev-parse", "--verify", remoteRef+t.Branch)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(string(local.Stdout)) != strings.TrimSpace(string(origin.Stdout)) {
+		return fmt.Errorf("%w: project %s: local branch %s differs from %s/%s; push or discard its commits, or delete "+
+			"it with `git branch -D %s`", ErrBranchExists, p.Name, t.Branch, remote, t.Branch, t.Branch)
+	}
+	_, err = m.git(ctx, p, "worktree", "add", t.Path, t.Branch)
+	return err
+}
+
 // Release removes the worktree at path and its local branch so another worktree can check the branch out. A worktree
 // with uncommitted files is ErrDirty, one whose HEAD origin's branch lacks ErrUnpushed, any git failure ErrGit; each
 // leaves worktree and branch as they were (SP-19).
@@ -209,18 +244,13 @@ func (m *Maker) Release(ctx context.Context, p config.Project, path, branch stri
 	lock := m.lock(p.Path)
 	lock.Lock()
 	defer lock.Unlock()
-	res, err := m.gitIn(ctx, p, path, "status", "--porcelain")
-	if err != nil {
+	if err := m.Adoptable(ctx, p, path); err != nil {
 		return err
-	}
-	if strings.TrimSpace(string(res.Stdout)) != "" {
-		return fmt.Errorf("%w: project %s: %s has uncommitted files; commit or discard them, or remove it with "+
-			"`git worktree remove --force %s`", ErrDirty, p.Name, path, path)
 	}
 	if _, err := m.git(ctx, p, "fetch", "--quiet", remote, branch); err != nil {
 		return err
 	}
-	_, err = m.gitIn(ctx, p, path, "merge-base", "--is-ancestor", "HEAD", remoteRef+branch)
+	_, err := m.gitIn(ctx, p, path, "merge-base", "--is-ancestor", "HEAD", remoteRef+branch)
 	var exit *runtime.ExitError
 	switch {
 	case errors.As(err, &exit) && exit.Code == notAncestor:
@@ -236,16 +266,9 @@ func (m *Maker) Release(ctx context.Context, p config.Project, path, branch stri
 	return err
 }
 
-// Remove removes the worktree at path for the reaper: one git no longer lists is gone and nil, a dirty one ErrDirty,
-// one with commits no remote-tracking branch has ErrUnpushed; each refusal leaves it as it was (SCENARIOS SW-6, SW-9).
-func (m *Maker) Remove(ctx context.Context, p config.Project, path string) error {
-	lock := m.lock(p.Path)
-	lock.Lock()
-	defer lock.Unlock()
-	listed, err := m.listed(ctx, p, path)
-	if err != nil || !listed {
-		return err
-	}
+// Adoptable is nil when the worktree at path has no uncommitted or untracked files, so a run may work there; else
+// ErrDirty (SP-35).
+func (m *Maker) Adoptable(ctx context.Context, p config.Project, path string) error {
 	res, err := m.gitIn(ctx, p, path, "status", "--porcelain")
 	if err != nil {
 		return err
@@ -253,86 +276,6 @@ func (m *Maker) Remove(ctx context.Context, p config.Project, path string) error
 	if strings.TrimSpace(string(res.Stdout)) != "" {
 		return fmt.Errorf("%w: project %s: %s has uncommitted files; commit or discard them, or remove it with "+
 			"`git worktree remove --force %s`", ErrDirty, p.Name, path, path)
-	}
-	if err := m.pushed(ctx, p, path, "HEAD"); err != nil {
-		return err
-	}
-	_, err = m.git(ctx, p, "worktree", "remove", path)
-	return err
-}
-
-// RemoveDetached force-removes the detached worktree at path, such as a review's, and prunes; a directory git does
-// not list is deleted, gone is nil.
-func (m *Maker) RemoveDetached(ctx context.Context, p config.Project, path string) error {
-	lock := m.lock(p.Path)
-	lock.Lock()
-	defer lock.Unlock()
-	listed, err := m.listed(ctx, p, path)
-	if err != nil {
-		return err
-	}
-	if listed {
-		if _, err := m.git(ctx, p, "worktree", "remove", "--force", path); err != nil {
-			return err
-		}
-	}
-	if _, err := m.git(ctx, p, "worktree", "prune"); err != nil {
-		return err
-	}
-	if listed {
-		return nil
-	}
-	if err := os.RemoveAll(path); err != nil {
-		return fmt.Errorf("worktree: project %s: delete the leftover directory %s: %w; remove it by hand", p.Name,
-			path, err)
-	}
-	return nil
-}
-
-// DeleteBranch deletes the local branch for the reaper: a missing one is nil, one with commits no remote-tracking
-// branch has ErrUnpushed, one a worktree has checked out ErrGit.
-func (m *Maker) DeleteBranch(ctx context.Context, p config.Project, branch string) error {
-	lock := m.lock(p.Path)
-	lock.Lock()
-	defer lock.Unlock()
-	_, err := m.git(ctx, p, "show-ref", "--verify", "--quiet", headsRef+branch)
-	var exit *runtime.ExitError
-	switch {
-	case errors.As(err, &exit) && exit.Code == showRefMissing:
-		return nil
-	case err != nil:
-		return err
-	}
-	if err := m.pushed(ctx, p, p.Path, headsRef+branch); err != nil {
-		return err
-	}
-	_, err = m.git(ctx, p, "branch", "-D", branch)
-	return err
-}
-
-// listed reports whether git lists a worktree at path.
-func (m *Maker) listed(ctx context.Context, p config.Project, path string) (bool, error) {
-	res, err := m.git(ctx, p, "worktree", "list", "--porcelain")
-	if err != nil {
-		return false, err
-	}
-	for _, line := range strings.Split(string(res.Stdout), "\n") {
-		if tree, ok := strings.CutPrefix(line, keyWorktree); ok && filepath.Clean(tree) == filepath.Clean(path) {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
-// pushed is nil when every commit of rev is on a remote-tracking branch, ErrUnpushed when one is not.
-func (m *Maker) pushed(ctx context.Context, p config.Project, dir, rev string) error {
-	res, err := m.gitIn(ctx, p, dir, "rev-list", "--max-count=1", rev, "--not", "--remotes")
-	if err != nil {
-		return err
-	}
-	if strings.TrimSpace(string(res.Stdout)) != "" {
-		return fmt.Errorf("%w: project %s: %s in %s has commits no remote branch has; push them or delete it by hand",
-			ErrUnpushed, p.Name, rev, dir)
 	}
 	return nil
 }

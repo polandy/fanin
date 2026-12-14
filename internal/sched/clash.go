@@ -24,6 +24,13 @@ const (
 	clashOK = "no clash with another open PR"
 	// maxStatusDesc is the longest status description the forges take.
 	maxStatusDesc = 140
+	// ClashWaitDetail leads the merge_held event that parks the yielding task of a gapless series; %s is the slot, the
+	// blockers follow (SCENARIOS CH-45).
+	ClashWaitDetail = "clash wait: renumbering %s waits for "
+	// ClashResumedDetail leads the clash_detected event that ends the wait.
+	ClashResumedDetail = "clash wait over: "
+	// clashRenumberNote is the note of a resumed task: main's next number of the series.
+	clashRenumberNote = "merge main and renumber to "
 )
 
 // ClashChecks reads what open PRs add and posts fanin/clash; nil turns the clash check off (SCENARIOS CH-30).
@@ -40,23 +47,46 @@ type ClashChecks interface {
 type clashNote struct {
 	c    clash.Clash
 	next string
+	// wait are the earlier open PRs of a gapless series the yielding task waits for; none for any other clash.
+	wait []clash.Entry
+}
+
+// waitText names the PRs a task of a gapless series waits for.
+func waitText(wait []clash.Entry) string {
+	parts := make([]string, 0, len(wait))
+	for _, e := range wait {
+		parts = append(parts, fmt.Sprintf("PR #%d of task %s", e.PR, e.Task))
+	}
+	return strings.Join(parts, ", ") + " to merge or close"
 }
 
 // text is the note the yielding worker gets: who it clashes with, on what, and the next free number.
 func (n clashNote) text() string {
 	text := fmt.Sprintf("your PR adds %s, which clashes with PR #%d of task %s (%s); PR #%d was opened first, so yours yields",
 		n.c.YieldPath, n.c.Keep.PR, n.c.Keep.Task, n.c.Slot, n.c.Keep.PR)
+	if len(n.wait) > 0 {
+		return text + "; the series is gapless: wait for " + waitText(n.wait)
+	}
 	if n.next != "" {
 		text += "; the next free number is " + n.next
 	}
 	return text
 }
 
-// clashRead lists the clashes of the open PRs of p that involve PR pr, with the next free number of each.
-func (s *Scheduler) clashRead(ctx context.Context, p config.Project, pr int) ([]clashNote, error) {
+// clashSeries parses the numbered series of p with its gapless ones marked.
+func clashSeries(p config.Project) ([]clash.Series, error) {
 	series, err := clash.ParseSeries(p.ClashSeries)
 	if err != nil {
 		return nil, fmt.Errorf("sched: project %s clash_series: %w", p.Name, err)
+	}
+	return clash.MarkGapless(series, p.ClashGapless), nil
+}
+
+// clashRead lists the clashes of the open PRs of p that involve PR pr, with the next free number of each.
+func (s *Scheduler) clashRead(ctx context.Context, p config.Project, pr int) ([]clashNote, error) {
+	series, err := clashSeries(p)
+	if err != nil {
+		return nil, err
 	}
 	open, err := s.openPRs(ctx, p)
 	if err != nil {
@@ -71,7 +101,7 @@ func (s *Scheduler) clashRead(ctx context.Context, p config.Project, pr int) ([]
 		if err != nil {
 			return nil, fmt.Errorf("sched: read what PR #%d of %s adds: %w", o.PR, o.Task, err)
 		}
-		entries = append(entries, clash.Entry{Task: o.Task, PR: o.PR, Added: added})
+		entries = append(entries, clash.Entry{Task: o.Task, PR: o.PR, Added: added, Ready: o.Ready, Priority: o.Priority})
 	}
 	var found []clash.Clash
 	for _, c := range clash.Detect(series, entries) {
@@ -91,7 +121,11 @@ func (s *Scheduler) clashRead(ctx context.Context, p config.Project, pr int) ([]
 	}
 	notes := make([]clashNote, 0, len(found))
 	for _, c := range found {
-		notes = append(notes, clashNote{c: c, next: clash.NextFree(series, c.Slot, base)})
+		n := clashNote{c: c, next: clash.NextFree(series, c.Slot, base)}
+		if clash.Gapless(series, c.Slot.Series) {
+			n.wait = clash.Blockers(series, c.Slot.Series, entries, c.Yield.PR)
+		}
+		notes = append(notes, n)
 	}
 	return notes, nil
 }
@@ -133,11 +167,22 @@ func (s *Scheduler) clashTell(ctx context.Context, p config.Project, notes []cla
 		seen := slices.ContainsFunc(evs, func(ev model.Event) bool {
 			return ev.Type == model.EventClashDetected && ev.Detail == key
 		})
+		if len(n.wait) > 0 {
+			if !seen {
+				if err := s.recordClash(ctx, p, id, key, n.text()); err != nil {
+					return err
+				}
+			}
+			if err := s.clashPark(ctx, p, id, n, evs); err != nil {
+				return err
+			}
+			continue
+		}
 		if seen && !force {
 			continue
 		}
 		if !seen {
-			if err := s.recordClash(ctx, p, id, key); err != nil {
+			if err := s.recordClash(ctx, p, id, key, n.text()); err != nil {
 				return err
 			}
 		}
@@ -148,11 +193,11 @@ func (s *Scheduler) clashTell(ctx context.Context, p config.Project, notes []cla
 	return nil
 }
 
-// recordClash appends the one clash_detected event of a pair and slot to the yielding task.
-func (s *Scheduler) recordClash(ctx context.Context, p config.Project, id model.TaskID, key string) error {
+// recordClash appends the one clash_detected event of a pair and slot to the yielding task, with the note it was told.
+func (s *Scheduler) recordClash(ctx context.Context, p config.Project, id model.TaskID, key, note string) error {
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventClashDetected, Project: p.Name, TaskID: id,
-			Detail: key})
+			Detail: key, Attrs: model.Attrs{model.AttrNote: note}})
 		return err
 	})
 	if err != nil {
@@ -165,6 +210,11 @@ func (s *Scheduler) recordClash(ctx context.Context, p config.Project, id model.
 // reported and is over
 // (SCENARIOS CH-35, CH-36).
 func (s *Scheduler) clashNudge(ctx context.Context, p config.Project, id model.TaskID, n clashNote) error {
+	return s.clashNudgeText(ctx, p, id, n.text())
+}
+
+// clashNudgeText is clashNudge for a note already written.
+func (s *Scheduler) clashNudgeText(ctx context.Context, p config.Project, id model.TaskID, note string) error {
 	task, err := s.d.Store.Task(ctx, id)
 	if err != nil {
 		return fmt.Errorf("sched: read task %s: %w", id, err)
@@ -176,7 +226,7 @@ func (s *Scheduler) clashNudge(ctx context.Context, p config.Project, id model.T
 	if task.State.Terminal() || len(runs) == 0 {
 		return nil
 	}
-	run, note := runs[len(runs)-1], n.text()
+	run := runs[len(runs)-1]
 	switch run.State {
 	case model.RunWorking, model.RunStalled:
 		return s.nudgeWith(ctx, p, run, prompt.NudgeClash, prompt.Vars{Hint: note}, nil, nil)

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -31,6 +32,26 @@ func (t *Tx) SetLateResult(ctx context.Context, id model.RunID, res model.Result
 	return t.setResult(ctx, id, res, model.EventLateResult)
 }
 
+// RecordLateResult appends late_result for a further result of a reported run and leaves the run's result as it
+// is; the event keeps the kind as detail and a PR as its pr attr, so the scheduler can adopt it (SCENARIOS SC-19).
+func (t *Tx) RecordLateResult(ctx context.Context, id model.RunID, res model.Result) error {
+	res = res.Normalize()
+	if err := res.Validate(); err != nil {
+		return fmt.Errorf("store: result of run %q: %w", id, err)
+	}
+	run, project, err := t.runWithProject(ctx, id)
+	if err != nil {
+		return err
+	}
+	var attrs model.Attrs
+	if res.PR > 0 {
+		attrs = model.Attrs{model.AttrPR: strconv.Itoa(res.PR)}
+	}
+	_, err = t.AppendEvent(ctx, model.Event{Type: model.EventLateResult, Project: project, TaskID: run.TaskID,
+		RunID: id, Detail: string(res.Kind), Attrs: attrs})
+	return err
+}
+
 func (t *Tx) setResult(ctx context.Context, id model.RunID, res model.Result, typ model.EventType) error {
 	res = res.Normalize()
 	if err := res.Validate(); err != nil {
@@ -49,6 +70,9 @@ func (t *Tx) setResult(ctx context.Context, id model.RunID, res model.Result, ty
 	}
 	if typ == model.EventResultReported {
 		if err := t.putTaskFile(ctx, run, res); err != nil {
+			return err
+		}
+		if err := t.putAttachments(ctx, run, res); err != nil {
 			return err
 		}
 	}

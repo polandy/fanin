@@ -26,22 +26,26 @@ type slotWait struct {
 	woken bool
 }
 
-// returnMax is the slots task id may use for a gate return: max_parallel, plus the extra slot of the fix lane.
+// returnMax is the slots task id may use for a gate return: max_parallel and return_slots, plus the fix lane's slots.
 func (s *Scheduler) returnMax(ctx context.Context, p config.Project, id model.TaskID) (int, error) {
 	fixes, err := s.fixLane(ctx, p)
 	if err != nil {
 		return 0, err
 	}
+	max := p.MaxParallel + p.ReturnSlots
 	if fixes[id] {
-		return p.MaxParallel + laneSlots(p), nil
+		max += laneSlots(p)
 	}
-	return p.MaxParallel, nil
+	return max, nil
 }
 
 // awaitSlot reports whether the gate return of run waits: a return from gating to running needs a free slot like
 // any start (SCENARIOS CH-10). A waiting task stays in gating, keeps a slot reserved against queued new work and has
 // its gate read again.
 func (s *Scheduler) awaitSlot(ctx context.Context, p config.Project, run model.Run) (bool, error) {
+	if held, err := s.drainHolds(ctx, p, run); held || err != nil {
+		return held, err
+	}
 	max, err := s.returnMax(ctx, p, run.TaskID)
 	if err != nil {
 		return false, err

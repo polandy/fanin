@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/polandy/fanin/internal/model"
 )
@@ -25,6 +26,9 @@ type BusyProbe interface {
 // busyReason says why a run with no heartbeat is busy, or "": its task holds an unexpired lease (a verification
 // or other background activity) or the probe sees a tool call or a working child process (AW-33).
 func (s *Scheduler) busyReason(ctx context.Context, id model.TaskID, run model.Run) (string, error) {
+	if slices.Contains(s.d.Drain.Verifying(), string(run.ID)) {
+		return spareVerify, nil
+	}
 	now := s.d.Clock.Now()
 	leases, err := s.d.Store.Leases(ctx)
 	if err != nil {

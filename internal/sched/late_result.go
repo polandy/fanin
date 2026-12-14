@@ -48,7 +48,7 @@ func (s *Scheduler) adoptLate(ctx context.Context, p config.Project, t model.Tas
 
 // isLateReason reports whether a reconciled detail decided on a late result.
 func isLateReason(detail string) bool {
-	for _, lead := range []string{ReconcileLateAdopted, ReconcileLateSuperseded, ReconcileLateKept} {
+	for _, lead := range []string{ReconcileLateAdopted, ReconcileLateSuperseded, ReconcileLateKept, ReconcileLateAsked} {
 		if strings.HasPrefix(detail, lead) {
 			return true
 		}

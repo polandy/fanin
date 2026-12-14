@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/polandy/fanin/internal/api/gen"
@@ -166,9 +167,23 @@ func (c *Client) SetHoldFix(ctx context.Context, id, task string) (wire.Ack, err
 
 // AddCIHold calls POST /api/v1/projects/{p}/holds/ci; the ack detail names the new hold (SCENARIOS MG-8).
 func (c *Client) AddCIHold(ctx context.Context, project, fix, reason string) (wire.Ack, error) {
-	return ack("POST /api/v1/projects/{p}/holds/ci", wire.CIHoldRequest{Fix: fix, Reason: reason},
+	return c.AddCIHoldScoped(ctx, project, fix, reason, "", nil)
+}
+
+// AddCIHoldScoped is AddCIHold with a scope, base or branches ("" is base), and the PRs a branches hold covers
+// (SCENARIOS FX-2).
+func (c *Client) AddCIHoldScoped(ctx context.Context, project, fix, reason, scope string, prs []int) (wire.Ack, error) {
+	return ack("POST /api/v1/projects/{p}/holds/ci", wire.CIHoldRequest{Fix: fix, Reason: reason, Scope: scope, PRs: prs},
 		func(ct string, b io.Reader) (*http.Response, error) {
 			return c.gen.PostProjectsPHoldsCiWithBody(ctx, project, ct, b)
+		})
+}
+
+// AddReleaseHold calls POST /api/v1/projects/{p}/holds/release; the ack detail names the new hold (SCENARIOS MG-31).
+func (c *Client) AddReleaseHold(ctx context.Context, project string, pr int, reason string) (wire.Ack, error) {
+	return ack("POST /api/v1/projects/{p}/holds/release", wire.ReleaseHoldRequest{PR: pr, Reason: reason},
+		func(ct string, b io.Reader) (*http.Response, error) {
+			return c.gen.PostProjectsPHoldsReleaseWithBody(ctx, project, ct, b)
 		})
 }
 
@@ -250,6 +265,48 @@ func (c *Client) Tasks(ctx context.Context, project string) (wire.Tasks, error) 
 	return ts, err
 }
 
+// TaskHistoryQuery selects one page of GET /api/v1/tasks?state=; a zero Limit asks for the server's default.
+type TaskHistoryQuery struct {
+	State, Project, Cursor string
+	Limit                  int
+}
+
+// TaskHistory calls GET /api/v1/tasks?state=: one page of ended tasks, newest first (SCENARIOS AC-13).
+func (c *Client) TaskHistory(ctx context.Context, q TaskHistoryQuery) (wire.Tasks, error) {
+	v := url.Values{"state": {q.State}}
+	if q.Project != "" {
+		v.Set(queryProject, q.Project)
+	}
+	pageQuery(v, q.Limit, q.Cursor)
+	var ts wire.Tasks
+	err := c.do(ctx, http.MethodGet, "/api/v1/tasks?"+v.Encode(), nil, &ts)
+	return ts, err
+}
+
+// TaskEvents calls GET /api/v1/tasks/{id}/events as JSON: one page of the task's events, oldest first (SCENARIOS
+// AC-14); a zero limit asks for the server's default.
+func (c *Client) TaskEvents(ctx context.Context, task string, limit int, cursor string) (wire.TaskEvents, error) {
+	v := url.Values{}
+	pageQuery(v, limit, cursor)
+	path := "/api/v1/tasks/" + url.PathEscape(task) + "/events"
+	if len(v) > 0 {
+		path += "?" + v.Encode()
+	}
+	var p wire.TaskEvents
+	err := c.do(ctx, http.MethodGet, path, nil, &p)
+	return p, err
+}
+
+// pageQuery adds limit and cursor to v when set.
+func pageQuery(v url.Values, limit int, cursor string) {
+	if limit != 0 {
+		v.Set("limit", strconv.Itoa(limit))
+	}
+	if cursor != "" {
+		v.Set("cursor", cursor)
+	}
+}
+
 // VerifyInit calls POST /api/v1/projects/{p}/verify/init: the verify setup task of project, for app or, when it is
 // empty, the app of verify_run.skill (SCENARIOS VF-21).
 func (c *Client) VerifyInit(ctx context.Context, project, app string) (wire.Task, error) {
@@ -296,4 +353,21 @@ func (c *Client) OverturnDecision(ctx context.Context, id, text string) (wire.Ac
 		func(ct string, b io.Reader) (*http.Response, error) {
 			return c.gen.PostDecisionsIdOverturnWithBody(ctx, id, ct, b)
 		})
+}
+
+// Why calls GET /api/v1/tasks/{id}/why (SCENARIOS ST-7).
+func (c *Client) Why(ctx context.Context, task string) (wire.Why, error) {
+	var w wire.Why
+	err := call("GET /api/v1/tasks/{id}/why", &w, func() (*http.Response, error) { return c.gen.GetTasksIdWhy(ctx, task) })
+	return w, err
+}
+
+// QueueBatch calls POST /api/v1/projects/{p}/queue/batch: priority changes and moves of one project's queue in one
+// transaction; the answer carries the batch that undoes it (SCENARIOS OA-61).
+func (c *Client) QueueBatch(ctx context.Context, project string, req wire.QueueBatchRequest) (wire.QueueBatchResult, error) {
+	var out wire.QueueBatchResult
+	err := sendJSON("POST /api/v1/projects/{p}/queue/batch", req, &out, func(ct string, b io.Reader) (*http.Response, error) {
+		return c.gen.PostProjectsPQueueBatchWithBody(ctx, project, ct, b)
+	})
+	return out, err
 }

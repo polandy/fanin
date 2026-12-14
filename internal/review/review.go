@@ -3,8 +3,6 @@ package review
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -17,7 +15,6 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/headless"
-	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 // The review run's limits (SCENARIOS OC-3, OC-5); the defaults of its settings live in the config schema.
@@ -101,6 +98,9 @@ type Config struct {
 	SkipPaths []string
 	// VerifySkill is the project's verify_run skill; "" (no verify_run) turns the feature map check off (VF-41).
 	VerifySkill string
+	// ScreenshotHosts is review_screenshot_hosts, the allow-list of the PR body's screenshots; empty means
+	// DefaultScreenshotHosts (SCENARIOS OC-51).
+	ScreenshotHosts []string
 }
 
 // Request is the review of one PR of one project.
@@ -146,8 +146,10 @@ type Result struct {
 	Usage    headless.Usage
 	// Description is the Fingerprint of the PR title and body the review saw.
 	Description string
-	// Files are the render files the review was given and named as inspected.
+	// Files are the render files and fetched screenshots the review was given and named as inspected.
 	Files []File
+	// Screenshots are the image URLs of the PR body's screenshots section and what their fetch gave (OC-51).
+	Screenshots []Screenshot
 }
 
 // Reviewer runs reviews through a headless runtime and git through a runtime.Runner.
@@ -157,11 +159,16 @@ type Reviewer struct {
 	forge  Forge
 	events Events
 	cfg    Config
+	http   HTTPDoer
 }
 
 // New returns a Reviewer; Review checks cfg.
-func New(rt *headless.Runtime, runner runtime.Runner, f Forge, ev Events, cfg Config) *Reviewer {
-	return &Reviewer{rt: rt, runner: runner, forge: f, events: ev, cfg: cfg}
+func New(rt *headless.Runtime, runner runtime.Runner, f Forge, ev Events, cfg Config, opts ...Option) *Reviewer {
+	r := &Reviewer{rt: rt, runner: runner, forge: f, events: ev, cfg: cfg, http: NewScreenshotClient()}
+	for _, o := range opts {
+		o(r)
+	}
+	return r
 }
 
 // Worktree is the path of the detached worktree a review of PR number runs in.
@@ -243,6 +250,9 @@ func (r *Reviewer) validate(req Request) error {
 	if err := validateSkip(req.Project, r.cfg.SkipPaths); err != nil {
 		return err
 	}
+	if err := validateScreenshotHosts(req.Project, r.cfg.ScreenshotHosts); err != nil {
+		return err
+	}
 	return validateRender(req.Project, r.cfg.Render)
 }
 
@@ -283,7 +293,7 @@ func (r *Reviewer) git(ctx context.Context, dir string, env []string, args ...st
 // verdict.
 func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string, before []forge.Comment,
 	ev evidence, inc *earlier) (Result, error) {
-	res := Result{HeadSHA: pr.HeadSHA, Files: ev.files, Description: Fingerprint(pr)}
+	res := Result{HeadSHA: pr.HeadSHA, Files: ev.files, Screenshots: ev.shots, Description: Fingerprint(pr)}
 	base := Prompt(r.cfg.Skill, pr) + ev.text
 	if inc != nil {
 		res.Since, base = inc.head, base+incrementalNote(inc, pr.HeadSHA)
@@ -323,6 +333,9 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 			err = uninspected(c.Body, ev.files)
 		}
 		if err == nil {
+			err = unreported(c.Body, ev.shots)
+		}
+		if err == nil {
 			res.Verdict, res.CommentURL, res.Text = verdict, c.URL, oneLine(text, TextLimit)
 			return res, nil
 		}
@@ -355,42 +368,4 @@ func runError(req Request, err error) error {
 			"review skill or give it a NOPASSWD sudoers line: %w", ErrSudoPassword, req.Repo, req.Number, err)
 	}
 	return fmt.Errorf("review of %s#%d: %w", req.Repo, req.Number, err)
-}
-
-// routineRule keeps a reviewer from asking the owner about a routine choice.
-var routineRule = "Ask the owner nothing about a routine choice (design, UI, wording, scope detail, implementation): " +
-	"decide it with your own recommendation and state the decision and why in the verdict comment. Only a question where " +
-	faninmcp.NonRoutineText() + " is the owner's.\n"
-
-// Prompt is the review run's prompt: the skill with the PR number, then fanin's rules for the run.
-func Prompt(skill string, pr forge.PR) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "%s %d\n\n", skill, pr.Number)
-	fmt.Fprintf(&b, "fanin rules for this run: review only. The current directory is head %s of branch %s, "+
-		"checked out detached.\n", pr.HeadSHA, pr.HeadBranch)
-	fmt.Fprintf(&b, "Post the verdict comment as the skill says: first line `## %s`, last line `%s: %s` or `%s: %s`.\n",
-		CommentMark, VerdictLabel, Ready, VerdictLabel, NotReady)
-	b.WriteString(descriptionNote(pr))
-	b.WriteString(findingsInstruction)
-	b.WriteString(blockersInstruction)
-	b.WriteString("For the skill's sections: skip the fix step (report findings, fix none), do not run make ci, " +
-		"skip the CI status and branch freshness sections.\n")
-	b.WriteString(routineRule)
-	fmt.Fprintf(&b, "Change nothing: no commits, no pushes, no merge of %s into the branch, no CI re-runs, "+
-		"no other worktrees.\n", pr.BaseBranch)
-	return b.String()
-}
-
-// Fingerprint names the title and body of pr, so a later read tells whether the description changed (OC-30).
-func Fingerprint(pr forge.PR) string {
-	sum := sha256.Sum256([]byte(pr.Title + "\x00" + pr.Body))
-	return hex.EncodeToString(sum[:])
-}
-
-// descriptionNote gives the run the PR title and body as read now and the class of a blocker that rests on them.
-func descriptionNote(pr forge.PR) string {
-	return fmt.Sprintf("The PR title and body as of this review (read live; judge these, not an earlier copy):\n"+
-		"Title: %s\nBody:\n%s\n"+
-		"A blocker that rests only on this title or body text has class `%s`: the worker edits the description, "+
-		"the owner is not asked.\n", pr.Title, pr.Body, model.BlockerDescription)
 }

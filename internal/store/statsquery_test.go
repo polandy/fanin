@@ -9,7 +9,6 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/stats"
 )
 
 // lastTask is the task that finished exactly at the end of the window.
@@ -59,16 +58,16 @@ func TestStatsDataWindowSF18(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(d.Tasks) != 1 || d.Tasks[0].TaskID != lastTask || d.Tasks[0].Outcome != stats.OutcomeMerged {
+	if len(d.Tasks) != 1 || d.Tasks[0].TaskID != lastTask || d.Tasks[0].Outcome != model.OutcomeMerged {
 		t.Errorf("tasks = %+v; want only the one finished at to", d.Tasks)
 	}
 	quarter := 0.25
-	want := []stats.TokenRow{{TaskID: lastTask, Project: "p", Model: usageModelB, At: to,
+	want := []model.TokenRow{{TaskID: lastTask, Project: "p", Model: usageModelB, At: to,
 		Billable: model.TokenCount{Input: 100, Output: 10}.Billable(), USD: &quarter}}
 	if diff := cmp.Diff(want, d.Tokens); diff != "" {
 		t.Errorf("ledger rows (-want +got):\n%s", diff)
 	}
-	if diff := cmp.Diff([]stats.CIRow{{TaskID: lastTask, Project: "p", At: to, Red: true}}, d.CI); diff != "" {
+	if diff := cmp.Diff([]model.CIRow{{TaskID: lastTask, Project: "p", At: to, Red: true}}, d.CI); diff != "" {
 		t.Errorf("CI rows (-want +got):\n%s", diff)
 	}
 	if len(d.Slots) != 1 || d.Slots[0].Busy != 60 {
@@ -88,7 +87,7 @@ func TestStatsWatermarkSF23(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := stats.Watermark{LastSeq: 4, FactsVersion: 3, CompactedTo: t0, SlotHorizon: t0.Add(time.Hour)}
+	want := model.Watermark{LastSeq: 4, FactsVersion: 3, CompactedTo: t0, SlotHorizon: t0.Add(time.Hour)}
 	if diff := cmp.Diff(want, w); diff != "" {
 		t.Errorf("watermark (-want +got):\n%s", diff)
 	}
@@ -138,7 +137,7 @@ func TestStatsDataInterventionsOA52(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []stats.InterventionRow{{TaskID: "t1", Project: project, Kind: model.InterventionHoldAdd, At: t0.Add(2 * time.Minute)}}
+	want := []model.InterventionRow{{TaskID: "t1", Project: project, Kind: model.InterventionHoldAdd, At: t0.Add(2 * time.Minute)}}
 	if d := cmp.Diff(want, got.Interventions); d != "" {
 		t.Errorf("interventions (-want +got):\n%s", d)
 	}

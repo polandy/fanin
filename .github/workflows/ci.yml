@@ -43,9 +43,15 @@ jobs:
       - name: make ci-checks
         run: nix develop -c make ci-checks
 
-  test:
+  # The test run in four parts side by side (make ci-test is their union); `test` below gates on all four.
+  test-parts:
+    name: test-${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [sched, rest, shuffle-sched, shuffle-rest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,10 +61,22 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/go-build
-          key: go-build-${{ runner.os }}-${{ github.job }}-${{ hashFiles('go.sum') }}
-          restore-keys: go-build-${{ runner.os }}-${{ github.job }}-
-      - name: make ci-test
-        run: nix develop -c make ci-test
+          key: go-build-${{ runner.os }}-test-${{ matrix.part }}-${{ hashFiles('go.sum') }}
+          restore-keys: go-build-${{ runner.os }}-test-${{ matrix.part }}-
+      - name: make ci-test-${{ matrix.part }}
+        run: nix develop -c make ci-test-${{ matrix.part }}
+
+  # Keeps the required check name `test`: green only when every part is.
+  test:
+    needs: test-parts
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: every test part passed
+        env:
+          RESULT: ${{ needs.test-parts.result }}
+        run: test "$RESULT" = success
 
   coverage:
     runs-on: ubuntu-latest

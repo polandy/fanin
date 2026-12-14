@@ -8,13 +8,12 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/stats"
 )
 
 // rollupPlan is the stats_hourly rows from the hour from on.
 type rollupPlan struct {
 	from time.Time
-	rows []stats.RollupRow
+	rows []model.RollupRow
 }
 
 // planRollup recomputes stats_hourly from the first hour a change can touch, with the plan's tasks and slot rows in
@@ -35,11 +34,11 @@ func planRollup(ctx context.Context, q querier, p *statsPlan, seq int64) (*rollu
 			in.Tasks = append(in.Tasks, storedFacts(d.tf))
 		}
 	}
-	return &rollupPlan{from: from, rows: stats.Rollup(in, from)}, nil
+	return &rollupPlan{from: from, rows: model.Rollup(in, from)}, nil
 }
 
 // writeRollup replaces the hourly rows from the plan's first hour on, then folds the hours past
-// stats.HourlyRetention into days and deletes what is past its retention (SCENARIOS SF-14 to SF-16).
+// model.HourlyRetention into days and deletes what is past its retention (SCENARIOS SF-14 to SF-16).
 func writeRollup(ctx context.Context, tx *sql.Tx, now time.Time, rp *rollupPlan, compacted time.Time) error {
 	if rp != nil {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM stats_hourly WHERE hour >= ?`, toDB(rp.from)); err != nil {
@@ -52,7 +51,7 @@ func writeRollup(ctx context.Context, tx *sql.Tx, now time.Time, rp *rollupPlan,
 			}
 		}
 	}
-	cutoff := now.Add(-stats.HourlyRetention).Truncate(stats.Day)
+	cutoff := now.Add(-model.HourlyRetention).Truncate(model.Day)
 	if !cutoff.After(compacted) {
 		return nil
 	}
@@ -91,8 +90,8 @@ func rollupSince(ctx context.Context, q querier, p *statsPlan, seq int64, writte
 
 // rollupInput reads the stored facts, the ledger and the slot rows from the hour from on, without the facts of
 // written and with the slot rows of sp, when set, from its first hour on. The caller adds the written facts.
-func rollupInput(ctx context.Context, q querier, from time.Time, sp *slotPlan, written map[model.TaskID]*derivedTask) (stats.RollupInput, error) {
-	in := stats.RollupInput{}
+func rollupInput(ctx context.Context, q querier, from time.Time, sp *slotPlan, written map[model.TaskID]*derivedTask) (model.RollupInput, error) {
+	in := model.RollupInput{}
 	rows, err := q.QueryContext(ctx, taskFactsSQL+` WHERE finished_at >= ? AND finished_at > 0`, toDB(from))
 	if err != nil {
 		return in, fmt.Errorf("store: read the facts to roll up: %w", err)
@@ -119,7 +118,7 @@ func rollupInput(ctx context.Context, q querier, from time.Time, sp *slotPlan, w
 		return in, err
 	}
 	for _, r := range ledger {
-		in.Tokens = append(in.Tokens, stats.TokenAt{Project: projects[r.id], Model: r.model, At: r.at, Billable: r.count.Billable()})
+		in.Tokens = append(in.Tokens, model.TokenAt{Project: projects[r.id], Model: r.model, At: r.at, Billable: r.count.Billable()})
 	}
 	slotWhere, slotArgs := `hour >= ?`, []any{toDB(from)}
 	if sp != nil {
@@ -130,8 +129,8 @@ func rollupInput(ctx context.Context, q querier, from time.Time, sp *slotPlan, w
 	if err != nil {
 		return in, fmt.Errorf("store: read the slot_hourly rows to roll up: %w", err)
 	}
-	if in.Slots, err = scanAll(rows, func(sc scanner) (stats.SlotHour, error) {
-		var r stats.SlotHour
+	if in.Slots, err = scanAll(rows, func(sc scanner) (model.SlotHour, error) {
+		var r model.SlotHour
 		var h int64
 		err := sc.Scan(&h, &r.Host, &r.Busy, &r.Available, &r.Unreachable)
 		r.Hour = fromDB(h)
@@ -183,14 +182,14 @@ func ledgerProjects(ctx context.Context, q querier, from int64) (map[int64]strin
 }
 
 // compactStats folds the hours before cutoff into stats_daily, drops the slot hours before it, deletes the facts
-// past stats.FactsRetention and moves the compaction mark.
+// past model.FactsRetention and moves the compaction mark.
 func compactStats(ctx context.Context, tx *sql.Tx, now, cutoff time.Time) error {
 	c := toDB(cutoff)
 	if _, err := tx.ExecContext(ctx, `INSERT INTO stats_daily (day, project, metric, dimension, sum, count)
 		SELECT hour - hour % ?, project, metric, dimension, SUM(sum), SUM(count) FROM stats_hourly WHERE hour < ?
 		GROUP BY 1, 2, 3, 4
 		ON CONFLICT (day, project, metric, dimension) DO UPDATE SET sum = sum + excluded.sum, count = count + excluded.count`,
-		int64(stats.Day), c); err != nil {
+		int64(model.Day), c); err != nil {
 		return fmt.Errorf("store: fold the hourly rollup into days: %w", err)
 	}
 	for _, table := range []string{"stats_hourly", "slot_hourly", "slot_class_hourly"} {
@@ -207,9 +206,9 @@ func compactStats(ctx context.Context, tx *sql.Tx, now, cutoff time.Time) error 
 	return nil
 }
 
-// deleteOldFacts deletes the facts of tasks that finished before now minus stats.FactsRetention.
+// deleteOldFacts deletes the facts of tasks that finished before now minus model.FactsRetention.
 func deleteOldFacts(ctx context.Context, tx *sql.Tx, now time.Time) error {
-	cut := toDB(now.Add(-stats.FactsRetention))
+	cut := toDB(now.Add(-model.FactsRetention))
 	if _, err := tx.ExecContext(ctx, `DELETE FROM run_facts WHERE task_id IN
 		(SELECT task_id FROM task_facts WHERE finished_at > 0 AND finished_at < ?)`, cut); err != nil {
 		return fmt.Errorf("store: delete the old run facts: %w", err)
@@ -230,14 +229,14 @@ func maxTime(a, b time.Time) time.Time {
 	return b
 }
 
-func readRollup(ctx context.Context, q querier, table, col string, from, to time.Time) ([]stats.RollupRow, error) {
+func readRollup(ctx context.Context, q querier, table, col string, from, to time.Time) ([]model.RollupRow, error) {
 	rows, err := q.QueryContext(ctx, `SELECT `+col+`, project, metric, dimension, sum, count FROM `+table+`
 		WHERE `+col+` >= ? AND `+col+` < ? ORDER BY `+col+`, project, metric, dimension`, toDB(from), toDB(to))
 	if err != nil {
 		return nil, fmt.Errorf("store: read %s: %w", table, err)
 	}
-	return scanAll(rows, func(sc scanner) (stats.RollupRow, error) {
-		var r stats.RollupRow
+	return scanAll(rows, func(sc scanner) (model.RollupRow, error) {
+		var r model.RollupRow
 		var at int64
 		err := sc.Scan(&at, &r.Project, &r.Metric, &r.Dimension, &r.Sum, &r.Count)
 		r.Start = fromDB(at)
@@ -246,13 +245,13 @@ func readRollup(ctx context.Context, q querier, table, col string, from, to time
 }
 
 // StatsHourly returns the hourly rollup rows of the hours from the one containing from up to to.
-func (s *Store) StatsHourly(ctx context.Context, from, to time.Time) ([]stats.RollupRow, error) {
+func (s *Store) StatsHourly(ctx context.Context, from, to time.Time) ([]model.RollupRow, error) {
 	return readRollup(ctx, s.db, "stats_hourly", "hour", from.Truncate(time.Hour), to)
 }
 
 // StatsDaily returns the compacted daily rows of the days from the one containing from up to to.
-func (s *Store) StatsDaily(ctx context.Context, from, to time.Time) ([]stats.RollupRow, error) {
-	return readRollup(ctx, s.db, "stats_daily", "day", from.Truncate(stats.Day), to)
+func (s *Store) StatsDaily(ctx context.Context, from, to time.Time) ([]model.RollupRow, error) {
+	return readRollup(ctx, s.db, "stats_daily", "day", from.Truncate(model.Day), to)
 }
 
 // PruneEvents deletes the events before the given time that the stats layer has already consumed and will not
@@ -268,7 +267,7 @@ func (s *Store) PruneEvents(ctx context.Context, before time.Time) (int, error) 
 			Scan(&last, &version); err != nil {
 			return fmt.Errorf("store: read the stats watermark: %w", err)
 		}
-		if version != stats.FactsVersion {
+		if version != model.FactsVersion {
 			return nil
 		}
 		res, err := tx.ExecContext(ctx, `DELETE FROM events WHERE seq <= ?1 AND at < ?2 AND type != ?3

@@ -101,7 +101,7 @@ For every action capture three things: the action itself (command, request, clic
 resulting state (screenshot, response body, file or row as the user would see it) and the side effects (logs, files
 written, messages sent, processes started). Save them below `$EVIDENCE_DIR/<feature>/` with names that say what they
 show. Evidence is read by a person who was not there: a claim without a file is not evidence. Write the verdict and
-the manifest as the run prompt names them (`verify.json`, then `evidence.json` last).
+the manifest as the run prompt names them (`verify.json`, with a result per feature, then `evidence.json` last).
 
 ### Cleanup
 

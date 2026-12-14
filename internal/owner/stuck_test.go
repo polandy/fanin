@@ -817,3 +817,62 @@ func TestStuckRecommendation(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS OA-59
+func TestStuckFixLaneRecommendation(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		pr   bool
+		want string
+	}{
+		{"OA-59_a_stuck_fix_lane_task_with_a_PR_recommends_retry_gate_not_cancel", true, StuckRetryGate},
+		{"OA-59_a_stuck_fix_lane_task_without_a_PR_recommends_resume_not_cancel", false, StuckResume},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.retryable = false
+			if tc.pr {
+				e.reportPR(t)
+			}
+			e.to(t, "parked on the arbiter's ruling: B1", model.TaskNeedsOwner)
+			if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+				return tx.SetTaskFixLane(ctx, taskID, false)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if got := e.recommendedOf(t); got != tc.want {
+				t.Errorf("recommended = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// see SCENARIOS OA-60
+func TestStuckOpenPRRecommendation(t *testing.T) {
+	t.Run("OA-60_a_failed_task_with_an_open_PR_recommends_resume_not_cancel", func(t *testing.T) {
+		e := newEnv(t)
+		e.retryable = false
+		e.reportPR(t)
+		e.to(t, "nudge to a1-1 failed: terminal busy", model.TaskFailed)
+		if got := e.recommendedOf(t); got != StuckResume {
+			t.Errorf("recommended = %q, want %q", got, StuckResume)
+		}
+	})
+	t.Run("OA-60_a_merge_error_of_an_open_PR_never_recommends_cancel", func(t *testing.T) {
+		e := newEnv(t)
+		e.retryable = false
+		e.reportPR(t)
+		e.to(t, "ERROR #42: merge failed: expected head sha didn't match", model.TaskNeedsOwner)
+		if got := e.recommendedOf(t); got == StuckCancel {
+			t.Errorf("recommended = %q, want anything but cancel", got)
+		}
+	})
+	t.Run("OA-60_a_failed_task_without_a_PR_still_recommends_cancel", func(t *testing.T) {
+		e := newEnv(t)
+		e.retryable = false
+		e.to(t, "nudge to a1-1 failed: terminal busy", model.TaskFailed)
+		if got := e.recommendedOf(t); got != StuckCancel {
+			t.Errorf("recommended = %q, want %q", got, StuckCancel)
+		}
+	})
+}

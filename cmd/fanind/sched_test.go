@@ -271,7 +271,7 @@ func forgeSeam(t *testing.T, dir string, env map[string]string) (*forges, config
 	}
 	r := testutil.NewRecordingRunner(t)
 	t.Cleanup(r.Done)
-	f, err := newForges(cfg, r, func(k string) string { return env[k] }, clock.NewManual(t0),
+	f, err := newForges(cfg, r, func(k string) string { return env[k] }, os.ReadFile, clock.NewManual(t0),
 		slog.New(slog.DiscardHandler))
 	return f, cfg, r, err
 }
