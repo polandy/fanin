@@ -151,6 +151,7 @@ per shape, model and phase; a missing reading is flagged) and its worker tokens 
 |---|---|---|
 | `config` | | `config.Load`; an invalid config fails every dependent row |
 | `store` | | the file exists and opens with its migrations |
+| `store-backups` | | the `<db>.pre-N-to-M.bak` files next to the store and their total size (SQ-11) |
 | `store-events` | | the database size (file plus WAL) and the events of the last hour per type, most frequent first (OB-26) |
 | `herdr` | | `herdr workspace list`; `skip` when no worker kind runs in herdr |
 | `forge-auth` | project | `gh auth status`, or an authenticated `GET /api/v1/user` on a Gitea forge |

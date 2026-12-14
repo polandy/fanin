@@ -56,7 +56,11 @@
 - Before a migrating `Open` applies pending migrations from version N to M (N > 0) it writes
   `<db>.pre-N-to-M.bak` with `Backup`. When that backup fails, no migration runs, `Open` returns the error and the
   schema version is unchanged. Without pending migrations no backup is written.
-- Source: `docs/dev/spec/store.md`. Test: `internal/store/backup_test.go`. Mark: CHANGES (new).
+- Before the backup the free space of the target directory must cover the database size plus a margin; otherwise
+  `Open` returns `ErrMigration` naming both sizes and the fix, writes no backup and runs no migration. After a
+  successful migration only the newest two files named exactly `<db>.pre-N-to-M.bak` stay; each deletion is logged, a
+  failed one is logged and does not fail `Open`. `fanin doctor` lists the backups and their total size.
+- Source: `docs/dev/spec/store.md`. Test: `internal/store/backup_test.go`, `internal/store/backup_rotate_test.go`, `internal/doctor/doctor_test.go`. Mark: CHANGES (new).
 
 **SQ-12**
 - `fanin backup` opens the store read-only and writes `fanin-<UTC timestamp>.db` into `--dir`, by default
