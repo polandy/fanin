@@ -521,3 +521,32 @@ func TestStoreAutoVacuumSQ33(t *testing.T) {
 		t.Errorf("store-events = %q; want the auto_vacuum mode", got.Detail)
 	}
 }
+
+// TestStoreBackupsSQ11 see SCENARIOS SQ-11: doctor lists the pre-migration backups and their total size.
+func TestStoreBackupsSQ11(t *testing.T) {
+	dir := writeConfig(t, nil)
+	db := filepath.Join(dir, "fanin.db")
+	st, err := store.Open(context.Background(), db, clock.Real{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	env := func(string) string { return "" }
+	got := find(t, run(t, dir, healthy(), env), doctor.CheckStoreBackups, "")
+	if got.Status != doctor.OK || !strings.Contains(got.Detail, "no pre-migration backups") {
+		t.Errorf("store-backups = %s %q; want ok without backups", got.Status, got.Detail)
+	}
+	for _, n := range []string{".pre-1-to-2.bak", ".pre-2-to-3.bak"} {
+		if err := os.WriteFile(db+n, make([]byte, 2048), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got = find(t, run(t, dir, healthy(), env), doctor.CheckStoreBackups, "")
+	for _, w := range []string{"2 files", "4.0 KiB total", "fanin.db.pre-1-to-2.bak"} {
+		if got.Status != doctor.OK || !strings.Contains(got.Detail, w) {
+			t.Errorf("store-backups = %s %q; want ok naming %q", got.Status, got.Detail, w)
+		}
+	}
+}
