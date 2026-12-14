@@ -107,7 +107,8 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
 - A scope refusal because the files lie in another open task's `allowed_paths` (a worker's scope question, or a
   `blocked` report whose `widen_paths` a push was refused on) where every file lies in the `allowed_paths` of other
   open tasks of the project replaces the task in one transaction: a replacement with the same prompt plus a line
-  naming the owning tasks, `after` them, `allowed_paths` the task's list merged with the files; the original
+  naming the owning tasks, the original's `after` (never the owning tasks, SC-26), `allowed_paths` the task's list
+  merged with the files the run changed (SC-27); the original
   canceled with that replacement (`superseded_by`, OA-49) and reason `scope owned by <tasks>`; its scope question
   answered by `fanin`; one decision by `fanind`. The cancel ends the original's worker.
 - Source: owner task 2026-12-07 (fanin-644). Test: `internal/sched/scope_replace_test.go`. Mark: CHANGES (C-LOOP).
@@ -193,3 +194,22 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   naming only allowed paths opens no question: the tool answers that the paths are already allowed and the worker
   goes on.
 - Source: owner task fanin-973. Test: `internal/ask/ask_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-26**
+- Given: fanind replaces a task for its scope (SC-14), and the task is in the fix lane, expedited or of higher
+  priority than normal.
+- Then: the replacement keeps the fix lane at the original's place, its fix cause, the fix-for links and the
+  priority (OA-63), and waits only on what the original waited on: it gains no `after` on the owning tasks.
+- Source: owner task fanin-971 (2026-12-14: a fix-lane replacement queued as normal after 33 unrelated tasks).
+  Test: `internal/sched/replace_keep_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-27**
+- Given: a scope refusal for another open task's scope (SC-14).
+- Then: before it looks for owning tasks fanind reads the files the run changed in its worktree, off the loop
+  (commits past `origin/<base>`, uncommitted and untracked files), and keeps of the requested files and globs only
+  the changed files outside the task's `allowed_paths`; the owning tasks and the replacement's `allowed_paths`
+  follow from those. No such file, or a change list that cannot be read, takes no replacement: the scope question
+  stays with the owner, or is raised as in SC-5 for a refused push. A run that ended, or a question answered while
+  the list was read, takes nothing.
+- Source: owner task fanin-971. Test: `internal/sched/replace_keep_test.go`, `internal/sched/branchwork_test.go`.
+  Mark: CHANGES (C-LOOP).

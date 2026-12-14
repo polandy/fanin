@@ -406,17 +406,18 @@ func TestSpawnHeldBranch(t *testing.T) {
 		})
 	}
 	for _, state := range []model.TaskState{model.TaskPaused, model.TaskRunning} {
-		t.Run("SP-19_a_worktree_of_a_"+string(state)+"_task_is_never_released", func(t *testing.T) {
+		t.Run("SP-37_a_worktree_of_a_"+string(state)+"_task_is_never_released_and_the_task_waits_queued", func(t *testing.T) {
 			h := newHarness(t, testConfig())
 			h.wt.held = h.seedEarlier(state, hint)
 			h.start()
 			h.addTask(continued)
-			h.until(h.taskIn("alpha-8", model.TaskFailed))
+			h.quiet()
+			h.quiet()
 			if got := h.wt.releasedTrees(); len(got) != 0 {
 				t.Errorf("released = %v, want none", got)
 			}
-			if got := h.events("alpha-8", model.EventTaskState); !strings.Contains(got[len(got)-1], "alpha-3") {
-				t.Errorf("task detail = %q, want it to name the holder task alpha-3", got[len(got)-1])
+			if got := h.task("alpha-8").State; got != model.TaskQueued || len(h.wt.prepared()) != 0 {
+				t.Errorf("alpha-8 %s with prepares %v, want it queued with none", got, h.wt.prepared())
 			}
 		})
 	}
