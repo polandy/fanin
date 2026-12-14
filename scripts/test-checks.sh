@@ -336,6 +336,10 @@ expect fail "claude-shared check rejects a source that differs from upstream" en
 expect pass "claude-shared check accepts a source equal to upstream" env CLAUDE_SHARED_UPSTREAM=$cs/source scripts/claude-shared.sh check $cs/source $cs/overlay $cs/good
 expect pass "claude-shared check passes on the repo tree" scripts/claude-shared.sh check shared/claude .claude/overlay .claude
 
+# cmd/fanin outgrew the single-package shuffle timeout under load (fanin-982): it runs sharded, like internal/owner
+expect pass "shuffle shards cmd/fanin" bash -c 'make -pn test-shuffle-rest 2>/dev/null | grep -E "^SHARDED_PKGS " | grep -q "\./cmd/fanin"'
+expect pass "ci-test-shuffle-rest runs the cmd/fanin shards" bash -c 'make -n ci-test-shuffle-rest 2>/dev/null | grep -q "for pkg in ./cmd/fanin"'
+
 # test-shards
 sh=./scripts/testdata/shards
 expect pass "test-shards check accepts a package split in two" scripts/test-shards.sh check $sh 2
