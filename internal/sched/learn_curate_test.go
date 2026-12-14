@@ -124,18 +124,12 @@ func TestCurateTrigger(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := r.curates()
-		if len(got) != 1 {
-			t.Fatalf("curate tasks = %d, want the merges l3 and l4 counted from the first curate task's creation, "+
-				"which came after them", len(got))
-		}
-		r.merged("l5", model.RedLint)
-		r.merged("l6", model.RedLint)
-		if err := r.curate(p); err != nil {
-			t.Fatal(err)
-		}
-		got = r.curates()
-		if len(got) != 2 || strings.Contains(got[1].Prompt, "task l1,") || !strings.Contains(got[1].Prompt, "task l6") {
+		if len(got) != 2 || strings.Contains(got[1].Prompt, "task l1,") || !strings.Contains(got[1].Prompt, "task l4") {
 			t.Fatalf("curate tasks = %+v, want a second listing only the merges since the first", got)
+		}
+		r.sql(`UPDATE tasks SET state = 'failed' WHERE id = '` + string(got[1].ID) + `'`)
+		if err := r.curate(p); err != nil || len(r.curates()) != 2 {
+			t.Fatalf("curate with no merge since the last = %v, %d tasks; want still two", err, len(r.curates()))
 		}
 	})
 	t.Run("LR-16_the_instruction_budget_trips_with_one_new_merge", func(t *testing.T) {
@@ -321,4 +315,72 @@ func TestCurateFoldsLessons(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestCurateFoldFaults: an unreadable task or memory, or an unwritable removal, is an error of the fold and drops
+// nothing (SCENARIOS LR-19).
+func TestCurateFoldFaults(t *testing.T) {
+	seed := func(r *learnRig) int64 {
+		var id int64
+		err := r.st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.CreateTask(ctx, model.Task{ID: "c1", Project: projAlpha, Shape: model.ShapePR,
+				Labels: []string{model.LabelLearn, model.LabelCurate}}); err != nil {
+				return err
+			}
+			var err error
+			id, err = tx.AddLearnEntry(ctx, model.LearnEntry{Project: projAlpha, Cause: model.RedLint, Rule: memoryRule,
+				TaskID: "z0"})
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	run := func(r *learnRig, task model.TaskID, body string) error {
+		return r.st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
+			_, err := fold(ctx, tx, projAlpha, task, body)
+			return err
+		})
+	}
+	for _, tc := range []struct {
+		name  string
+		task  model.TaskID
+		frag  string
+		fault string
+	}{
+		{"LR-19_an_unknown_task_is_an_error", "nope", "", ""},
+		{"LR-19_an_unreadable_memory_is_an_error", "c1", qLessons, ""},
+		{"LR-19_an_unwritable_removal_is_an_error", "c1", "",
+			`CREATE TRIGGER fault_entry BEFORE DELETE ON learn_entries BEGIN SELECT RAISE(ABORT, 'injected fault'); END`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newLearnRig(t, nil)
+			id := seed(r)
+			if tc.fault != "" {
+				r.sql(tc.fault)
+			}
+			r.failQuery(tc.frag, 1)
+			body := curatePR(strconv.FormatInt(id, 10)).Body
+			if err := run(r, tc.task, body); err == nil {
+				t.Error("fold = nil error, want one")
+			}
+			r.failQuery("", 0)
+			if got, err := r.st.LearnEntries(t.Context(), projAlpha); err != nil || len(got) != 1 {
+				t.Errorf("entries = %+v, %v; want the entry kept", got, err)
+			}
+		})
+	}
+	t.Run("LR-19_an_unknown_or_repeated_id_is_skipped", func(t *testing.T) {
+		r := newLearnRig(t, nil)
+		id := seed(r)
+		body := "## Folded lessons\n- lesson " + strconv.FormatInt(id, 10) + ": a\n- lesson " +
+			strconv.FormatInt(id, 10) + ": again\n- lesson 999: unknown\n"
+		if err := run(r, "c1", body); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := r.st.LearnEntries(t.Context(), projAlpha); err != nil || len(got) != 0 {
+			t.Errorf("entries = %+v, %v; want the folded one dropped once", got, err)
+		}
+	})
 }

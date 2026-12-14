@@ -90,9 +90,9 @@ func (brokenFS) Open(string) (fs.File, error) { return nil, errBroken }
 // TestLR15CurateDue: see SCENARIOS LR-15, LR-16; either trigger trips, and the budget only with a new learn merge.
 func TestLR15CurateDue(t *testing.T) {
 	tests := []struct {
-		name                        string
+		name                         string
 		merges, after, chars, budget int
-		want                        bool
+		want                         bool
 	}{
 		{"LR-15_below_curate_after", 4, 5, 0, 0, false},
 		{"LR-15_at_curate_after", 5, 5, 0, 0, true},
@@ -120,5 +120,26 @@ func TestLR19Folded(t *testing.T) {
 	}
 	if got := Folded("## Summary\nnothing\n"); len(got) != 0 {
 		t.Errorf("Folded without the section = %v, want none", got)
+	}
+}
+
+// TestLR18CurateTextFences: see SCENARIOS LR-18; no merges read as none and a lesson holding a fence gets a longer one.
+func TestLR18CurateTextFences(t *testing.T) {
+	c := curate()
+	c.Merges = nil
+	c.Lessons = []model.LearnEntry{{ID: 1, Cause: model.RedLint, Rule: "Close the ``` fence.", TaskID: "a"}}
+	text := CurateText(c)
+	if !contains(text, "```text\n- none\n```") || !contains(text, "````\n- lesson 1:") {
+		t.Errorf("text lacks the empty merge list or the longer fence:\n%s", text)
+	}
+}
+
+// TestLR16Root: see SCENARIOS LR-16; the walk starts at the directory before the first wildcard.
+func TestLR16Root(t *testing.T) {
+	for in, want := range map[string]string{"*.md": ".", "docs/*.md": "docs", "a/b/": "a/b", "CLAUDE.md": "CLAUDE.md",
+		"/": "."} {
+		if got := root(in); got != want {
+			t.Errorf("root(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
