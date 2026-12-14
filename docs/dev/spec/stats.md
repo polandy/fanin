@@ -217,7 +217,7 @@ answers 201. `GET /api/v1/stats/series` carries the markers of its range in `mar
   fewer samples than `targets.regression.min_sample` (then no change). `projects` is the mix of finished tasks per
   project on each side.
 
-`fanin stats report [--range 7d] [--project p]` (M13, SF-38) is the weekly report: a plain-text rendering of
+`fanin stats report [--range 7d] [--project p]` (M13, SF-37) is the weekly report: a plain-text rendering of
 `summary`, `breakdown` (merged by project, tokens by model) and `health`, with no computation of its own, so a fixed
 set of API answers gives the same bytes. It replaces the separate weekly report (fanin-269).
 
