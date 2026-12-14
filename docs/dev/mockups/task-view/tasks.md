@@ -109,7 +109,8 @@ survive).
   effect line (`description`) with a fixed place; one send button directly under the options names the choice
   ("Send: <label>"). A click or digit selects, the button or Enter sends. The plain reason (TV-2) heads the card;
   the needs-owner sentence appears once on the page. Update UI-R07's answer rule in `docs/dev/spec/ui.md` and its
-  tests.
+  tests, and in the same PR `docs/dev/design-concept.md` section 4 (Answer options: a click or digit selects, the
+  send button or Enter sends, on every device) and the reference page `docs/dev/design-concept/index.html`.
 - Tests: button text equals the chosen option after every change; a click on an option sends nothing; a free-text
   draft and the selection survive a live re-render; review pass still advances after an answer.
 
@@ -119,7 +120,10 @@ Model: Opus (a wrong step cancels a task).
 
 - With `options[].destructive` (TV-3): the option outlined red when chosen, the button outlined with "…"; pressing it
   replaces the button by a confirm block with the consequence in words, "Keep the task" left and "Yes, cancel it"
-  right. Only "Yes" sends. Cancel task leaves the armed button of UI-R07; Go, Lift and Resume keep it. Update UI-R07.
+  right. Only "Yes" sends. Cancel task leaves the armed button of UI-R07; Go, Lift and Resume keep it. Update UI-R07,
+  and in the same PR `docs/dev/design-concept.md` section 4 (a new Confirm block component; the Confirm button no
+  longer serves Cancel) and section 5 (the confirm table: Cancel task and destructive answers use the confirm block),
+  with the confirm block drawn on the reference page `docs/dev/design-concept/index.html`.
 - Tests: one press never sends; "Keep" restores the button and sends nothing; a live re-render with the block open
   keeps it open and sends nothing; changing the option closes the block; a refused command shows the API message.
 

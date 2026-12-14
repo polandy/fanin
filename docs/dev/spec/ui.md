@@ -382,6 +382,12 @@ destructive answer**: on a phone a double tap on the same spot confirms an armed
 are short for reading a consequence. Go, hold Lift, Resume and project Resume keep the armed button. The UI never
 guesses destructiveness from a label: without the flag an option is not destructive.
 
+**Design concept.** Select then send and the confirm block change binding rules of
+[`design-concept.md`](../design-concept.md): section 4 (the Confirm button and Answer options components, plus a new
+Confirm block component) and section 5 (the confirm rule, where Cancel task leaves the armed button for the confirm
+block), and the [reference page](../design-concept/index.html) draws them. TV-10 and TV-11 update both in their own
+PR, since the rule changes when the code does.
+
 **Failed and paused tasks use the same card.** Resume and Cancel are two options with effects ("Resume: start run 3
 of 5", "Cancel the task…"), not a button plus the "More actions" menu of UI-R22; the optional "Reason (logged)" field
 shows only while Resume is chosen. The menu stays for running and gating tasks.
@@ -428,7 +434,7 @@ closed).
 |---|---|---|---|
 | TV-1 | API: title cap on edit and read, `runs_max` | Sonnet | Two additive fields with a clear rule |
 | TV-2 | API: plain `attention.reason` per kind and forge cause, `attention.detail` | Opus | Wording rules in `internal/api/attention.go`; an unknown cause must fail closed, not read as harmless |
-| TV-3 | API: `options[].destructive`, descriptions on daemon questions | Opus | Touches every question producer (`internal/owner`, `milestone`, `permission`, `ask`); a missing flag on Cancel defeats TV-10 |
+| TV-3 | API: `options[].destructive`, descriptions on daemon questions | Opus | Touches every question producer (`internal/owner`, `milestone`, `permission`, `ask`); a missing flag on Cancel defeats TV-11 |
 | TV-4 | API: `gate_verdict.checks[]` and review round | Opus | Gate and forge reads; an unreadable check must stay an error |
 | TV-5 | UI: page end reserves tab bar plus safe area | Sonnet | One CSS rule and its render test |
 | TV-6 | UI: head (meta line, clamped title, state sentence); chips row and warning line go | Sonnet | Markup and CSS from the mockup |
