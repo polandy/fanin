@@ -1,9 +1,23 @@
 #!/usr/bin/env bash
 # The browser tests and the render shots against the render fixture server, in the pinned Playwright container
 # (docs/dev/spec/ui.md "Render check"). Usage: scripts/ci-ui.sh [out-dir]; the shots land in out-dir (default render).
+# `scripts/ci-ui.sh image` prints the pinned image; `scripts/ci-ui.sh load <tarball>` loads it from the CI cache tarball,
+# or pulls it once and saves the tarball when the cache missed.
 set -euo pipefail
 
 IMAGE=mcr.microsoft.com/playwright:v1.65.1-noble
+case "${1:-}" in
+  image) echo "$IMAGE"; exit 0 ;;
+  load)
+    tarball="${2:?usage: scripts/ci-ui.sh load <tarball>}"
+    if [ -s "$tarball" ]; then
+      docker load -i "$tarball"
+    else
+      docker pull "$IMAGE"
+      docker save -o "$tarball" "$IMAGE"
+    fi
+    exit 0 ;;
+esac
 ADDR=127.0.0.1:7421
 LARGE_ADDR=127.0.0.1:7422
 OUT="${1:-render}"
