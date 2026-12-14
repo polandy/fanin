@@ -269,8 +269,12 @@ func questionDTO(q model.OwnerQuestion) wire.Question {
 }
 
 func holdDTO(h model.Hold) wire.Hold {
+	scope := h.Scope
+	if scope == "" {
+		scope = model.HoldScopeBase
+	}
 	return wire.Hold{ID: h.ID, Project: h.Project, Kind: string(h.Kind), Reason: h.Reason, FixTask: string(h.FixTask),
-		PR: h.PR, CreatedAt: h.CreatedAt}
+		PR: h.PR, Scope: string(scope), PRs: h.PRs, CreatedAt: h.CreatedAt}
 }
 
 // eventDTO is the wire form of ev; its detail is the line EventLine builds from attrs and detail (SCENARIOS UI-11, EA-15).

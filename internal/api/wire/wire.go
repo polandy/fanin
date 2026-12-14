@@ -222,18 +222,6 @@ type Question struct {
 	AnsweredBy string    `json:"answered_by,omitempty"`
 }
 
-// Hold is an active project hold.
-type Hold struct {
-	ID      string `json:"id"`
-	Project string `json:"project"`
-	Kind    string `json:"kind"`
-	Reason  string `json:"reason"`
-	FixTask string `json:"fix_task"`
-	// PR is the release PR a release hold waits for; 0 for the other kinds (SCENARIOS MG-31).
-	PR        int       `json:"pr,omitempty"`
-	CreatedAt time.Time `json:"created_at"`
-}
-
 // Lock is a project lock. It is stale when its lease ran out or its holder is no open task or live run.
 type Lock struct {
 	Project    string    `json:"project"`

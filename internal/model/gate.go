@@ -41,6 +41,23 @@ var AllHoldKinds = []HoldKind{HoldMerge, HoldCI, HoldStop, HoldRelease}
 // ParseHoldKind reads a stored hold kind; an unknown value is ErrUnknownValue.
 func ParseHoldKind(s string) (HoldKind, error) { return parse("hold kind", s, AllHoldKinds) }
 
+// HoldScope says what lifts a ci hold.
+type HoldScope string
+
+// The hold scopes.
+const (
+	// HoldScopeBase lifts a ci hold when the base head is green or its fix task merges (the default).
+	HoldScopeBase HoldScope = "base"
+	// HoldScopeBranches lifts a ci hold only when its fix task merges: a green base never does (see SCENARIOS FX-2).
+	HoldScopeBranches HoldScope = "branches"
+)
+
+// AllHoldScopes lists every HoldScope.
+var AllHoldScopes = []HoldScope{HoldScopeBase, HoldScopeBranches}
+
+// ParseHoldScope reads a hold scope; an unknown value is ErrUnknownValue.
+func ParseHoldScope(s string) (HoldScope, error) { return parse("hold scope", s, AllHoldScopes) }
+
 // Hold stops further merges (and, for HoldCI and HoldStop, fresh workers) of one project until it is lifted.
 type Hold struct {
 	ID      string
@@ -52,7 +69,11 @@ type Hold struct {
 	// PR is the release PR a HoldRelease waits for; 0 for the other kinds.
 	PR int
 	// BaseSHA is the base head a ci hold opened for; empty for a hold opened by hand.
-	BaseSHA   string
+	BaseSHA string
+	// Scope says what lifts a ci hold; the zero value reads as HoldScopeBase.
+	Scope HoldScope
+	// PRs are the open PRs whose red a HoldScopeBranches hold covers.
+	PRs       []int
 	CreatedAt time.Time
 	LiftedAt  time.Time
 }
