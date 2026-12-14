@@ -260,8 +260,8 @@ These scenarios cover starting a worker and handing it its prompt.
   Test: `internal/sched/replace_keep_test.go`, `internal/sched/branchwork_test.go`. Mark: CHANGES (C-LOOP).
 
 **SP-36**
-- Given: a queued task continues branch B (`--branch`) while another started, not finished task of the project holds
-  B (its `branch`, a run's branch or its worktree's branch).
+- Given: a queued task continues branch B (`--branch`) while another `running`, `needs_owner` or `paused` task of the
+  project holds B (its `branch`, a run's branch or its worktree's branch).
 - Then: the task is not dispatched and stays queued, so it can be named in `task cancel --replacement`; once that
   task is cancelled and its work pushed (SP-35), it starts and SP-19 releases the old worktree.
 - Source: owner task fanin-971 (2026-12-14: a replacement on a running task's branch failed at once).

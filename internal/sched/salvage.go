@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
@@ -141,8 +142,11 @@ func (s *Scheduler) continueSalvaged(ctx context.Context, repl model.TaskID, bra
 	return nil
 }
 
+// holdingStates are the states of a task whose worker works or may work again in its worktree (SP-36).
+var holdingStates = []model.TaskState{model.TaskRunning, model.TaskNeedsOwner, model.TaskPaused}
+
 // branchWait reports whether task t may not start yet: the work of the task it replaces is being pushed, or another
-// open task of p holds the branch t continues (SCENARIOS SP-35, SP-36).
+// task of p that is running, needs the owner or is paused holds the branch t continues (SCENARIOS SP-35, SP-36).
 func (s *Scheduler) branchWait(ctx context.Context, p config.Project, t model.Task) (bool, error) {
 	if s.salvaging[t.ID] {
 		return true, nil
@@ -155,7 +159,7 @@ func (s *Scheduler) branchWait(ctx context.Context, p config.Project, t model.Ta
 		return false, fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
 	}
 	for _, o := range tasks {
-		if o.ID == t.ID || o.State.Terminal() || o.State == model.TaskQueued || o.State == model.TaskBacklog {
+		if o.ID == t.ID || !slices.Contains(holdingStates, o.State) {
 			continue
 		}
 		if o.Branch == t.Branch {

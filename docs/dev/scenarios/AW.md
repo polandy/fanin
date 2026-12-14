@@ -7,8 +7,9 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Then: a holder task that is `done`, `canceled` or `failed` has its worktree released when it is clean and origin has its
   `HEAD`: the tree is removed, the local branch deleted, and the spawn goes on. A dirty tree (`ErrDirty`), unpushed
   commits (`ErrUnpushed`), a git failure or an unreadable store fails the spawn before the start, naming the tree
-  and the fix. A holder that is live (its error names the task and its state), and a tree no task has, are never released;
-  the spawn fails on `ErrInUse`.
+  and the fix. A holder that is live, and a tree no task has, are never released: a `running`, `needs_owner` or
+  `paused` task whose branch is the adopted one keeps the task queued (SP-36); any other live holder (its error names the task and its
+  state) or a tree no task has fails the spawn on `ErrInUse`.
 - Source: fanin task 138 (a follow-up of a finished task's PR failed with `branch is checked out in` the old worktree).
   Test: `internal/worktree/worktree_test.go`, `internal/sched/worktree_test.go`. Mark: CHANGES.
 

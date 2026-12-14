@@ -196,8 +196,8 @@ the holder task and its state. A refused release, a git failure
 or an unreadable store fails the spawn with that cause.
 
 A queued task that continues a branch never meets a live holder: `branchWait` keeps it from every pick (the ready
-queue, the fix lane and the hold-fix slot) while another started, unfinished task of the project holds its branch
-(the task's `branch`, a run's branch or its worktree's branch), so an owner replacement on a running task's branch
+queue, the fix lane and the hold-fix slot) while another task of the project that is `running`, `needs_owner` or
+`paused` holds its branch (the task's `branch`, a run's branch or its worktree's branch), so an owner replacement on a running task's branch
 stays queued and can be named in `task cancel --replacement` (SP-36).
 
 A cancelled task's kept worktree is salvaged before the reaper or a replacement touches it (SP-35):
