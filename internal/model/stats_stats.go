@@ -73,6 +73,8 @@ type LedgerRow struct {
 	Phase Phase
 	Model string
 	Count TokenCount
+	// Calls counts the transcript model calls behind Count; 0 when unknown.
+	Calls int64
 	// USD is the list-price equivalent; nil when the model had no price.
 	USD *float64
 }

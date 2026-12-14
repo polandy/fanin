@@ -240,3 +240,11 @@ These scenarios cover starting a worker and handing it its prompt.
   fills a real directory. Links inside the worktree, real directories and other names stay; a missing worktree has
   nothing to repair; a tree or link that cannot be read or removed fails the prepare with `ErrRepair` naming the fix.
 - Source: owner task fanin-814. Test: `internal/worktree/deplinks_test.go`. Mark: CHANGES (new).
+
+**SP-34**
+- Given: a ref-updating git call (SP-26) that fails with a ref-lock error (`cannot lock ref`,
+  `unable to update local ref`, `Unable to create ...lock`), e.g. a fetch racing a git process outside fanind.
+- Then: the runner runs it again up to three times, two seconds apart on the injected clock, with the clone's lock
+  free while it waits; the error that still stands afterwards surfaces unchanged with its text (SP-28 follows). Any
+  other error is not retried; a waiter whose context ends returns at once.
+- Source: owner task fanin-947. Test: `internal/runtime/gitlock_test.go`. Mark: NEW.

@@ -299,3 +299,27 @@
   breakdowns of the view, each equal to its own route's answer, from one store read over the widest window they
   need. An unreadable store is a 500, never a partial view. The single routes stay for the drill-downs and the CLI.
 - Source: —. Test: `internal/api/stats_query_route_test.go`. Mark: CHANGES (metrics M07).
+
+**SF-45**
+- A run's idle waits are derived from its task's events: a real owner question from `question_asked` to its answer, a
+  gating stretch (the CI wait) and a requeue gap between running stretches (backoff); an artefact question and a wait
+  still open count nothing. A wait longer than the prompt cache TTL (strictly) loses the cache, one at the TTL or below
+  keeps it. The estimate per lost wait is the run's mean context per transcript call (cache creation plus cache read
+  tokens over model calls) times the cache write price minus the cache read price of the run's model on the day the
+  wait began; a model without a price or a run without a call count has no estimate and is counted unpriced. A run
+  without any wait has no row; the sum counts runs, lost waits by kind and the estimate over the priced runs.
+- Source: —. Test: `internal/model/cachewait_test.go`. Mark: CHANGES (cache waits).
+
+**SF-46**
+- A worker kind takes `cache_ttl: 5m|1h` (default 5m, any other value is refused at load). A project's runs are judged
+  against the TTL of its kind, and a kind with `1h` writes `ENABLE_PROMPT_CACHING_1H=1` into the run's Claude settings
+  `env`, so its runs ask for the long cache; a kind with `5m`, none or an unknown kind writes none.
+- Source: —. Test: `internal/config/cachettl_test.go`, `internal/sched/cachettl_test.go`, `cmd/fanind/cacheloss_test.go`. Mark: CHANGES (cache waits).
+
+**SF-47**
+- `GET /api/v1/stats/cache-loss[?range=&project=]` sums, over the waits that ended in the range, the runs with idle
+  waits, the runs and waits that lost the cache (lost waits by kind), the wait seconds and the estimated extra cost
+  with the count of runs left unpriced; `Store.CacheWaitInputs` reads every task with an event in the window. An
+  unreadable store or a daemon without the reader is a 500, never zeros. `fanin stats report` prints the section
+  "Prompt cache lost while waiting" from it, or `none`.
+- Source: —. Test: `internal/store/cachewait_test.go`, `internal/api/stats_cacheloss_test.go`, `cmd/fanin/cmd_stats_report_test.go`. Mark: CHANGES (cache waits).

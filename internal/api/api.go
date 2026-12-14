@@ -90,6 +90,8 @@ type Config struct {
 	Stats StatsRebuilder
 	// StatsRead reads the stats the GET /api/v1/stats routes compute; without it they answer 500.
 	StatsRead StatsReader
+	// CacheLoss reads the runs that lost the prompt cache while waiting; without it GET /api/v1/stats/cache-loss answers 500.
+	CacheLoss CacheLossReader
 	// AfterWindows reads the after-edges and events of GET /api/v1/stats/after-windows; without it the route answers 500.
 	AfterWindows AfterWindowReader
 	// StatsMarkers keeps the change markers of the stats compare; without it the marker routes and the compare answer 500.
@@ -184,6 +186,7 @@ type Owner interface {
 	ReleaseTask(ctx context.Context, task, drop model.TaskID, reason string) error
 	SetPriority(ctx context.Context, task model.TaskID, p model.Priority) error
 	MoveTask(ctx context.Context, task model.TaskID, place model.Placement, ref model.TaskID) error
+	QueueBatch(ctx context.Context, project string, b model.QueueBatch) (model.QueueBatchResult, error)
 	ExpediteMatched(ctx context.Context, task model.TaskID, reason string, force bool) (model.FixMatch, error)
 	WidenScope(ctx context.Context, task model.TaskID, globs []string, reason string) error
 	Drop(ctx context.Context, task model.TaskID, reason string) error
