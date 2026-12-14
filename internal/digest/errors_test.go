@@ -91,3 +91,44 @@ func TestErrorLines(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS TR-7
+func TestFirstErrorSkipsNixProgress(t *testing.T) {
+	nix := []string{
+		"copying path '/nix/store/abc-perl5.40-Test-Fatal-0.017' from 'https://cache.nixos.org'...",
+		"building '/nix/store/def-failed-tests.drv'...",
+		"these 12 paths will be fetched (3.4 MiB download, 20.1 MiB unpacked):",
+	}
+	log := func(lines ...string) string {
+		var b strings.Builder
+		for _, l := range lines {
+			fmt.Fprintf(&b, "Coverage\tcoverage\t2026-12-13T10:00:00.1234567Z %s\n", l)
+		}
+		return b.String()
+	}
+	cov := "check-coverage-stable: internal/sched covers 8908 statements, first only: internal/sched/merge_after.go:28.86,30.4"
+	tests := []struct{ name, log, want string }{
+		{"TR-7_coverage_line_before_make_error_beats_nix_fetch_lines",
+			log(append(append([]string{}, nix...), cov, "make: *** [Makefile:104: coverage-stable] Error 1")...), cov},
+		{"TR-7_coverage_line_before_the_error_marker",
+			log(append(append([]string{}, nix...), cov, "##[error]Process completed with exit code 2.")...), cov},
+		{"TR-7_a_real_fetch_failure_stays_the_first_error",
+			log(nix[0], "error: unable to download 'https://cache.nixos.org/abc.narinfo': HTTP error 503",
+				"make: *** [Makefile:104: coverage-stable] Error 1"),
+			"error: unable to download 'https://cache.nixos.org/abc.narinfo': HTTP error 503"},
+		{"TR-7_only_a_terminator_is_its_own_error",
+			log(nix[0], "make: *** [Makefile:104: coverage-stable] Error 1"),
+			"make: *** [Makefile:104: coverage-stable] Error 1"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			d := digest.Parse(tc.log)
+			if len(d.Jobs) != 1 {
+				t.Fatalf("jobs = %d, want 1", len(d.Jobs))
+			}
+			if got := d.Jobs[0].FirstError; got != tc.want {
+				t.Errorf("FirstError = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
