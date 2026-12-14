@@ -206,3 +206,31 @@ func TestLR1TitleAndSpan(t *testing.T) {
 		t.Errorf("Span(48h) = %q, want 2d", got)
 	}
 }
+
+// TestLR10InterventionText: the learn task of an owner workaround kind lists the interventions and passes the
+// learned check (SCENARIOS LR-10).
+func TestLR10InterventionText(t *testing.T) {
+	at := time.Date(2026, 12, 1, 9, 30, 0, 0, time.UTC)
+	cause := model.RedCause(model.InterventionHoldAdd)
+	text, dropped := Text(Vars{Project: projAlpha, Cause: cause, Count: 3, Threshold: 3, Window: week,
+		AllowedPaths: []string{"CLAUDE.md"}, Interventions: []model.InterventionRow{
+			{TaskID: "alpha-12", Kind: model.InterventionHoldAdd, At: at},
+			{TaskID: "alpha-9", Kind: model.InterventionHoldAdd, At: at.Add(-time.Hour)}}})
+	if dropped != 0 {
+		t.Errorf("dropped = %d, want 0", dropped)
+	}
+	for _, want := range []string{"workaround `hold_add`", "- task alpha-12, 2026-12-01T09:30:00Z, fanin hold add",
+		"- task alpha-9, 2026-12-01T08:30:00Z, fanin hold add", "fanind does it itself", "Learned-Cause: hold_add",
+		"Expected effect: hold_add count drops below 3 per window", "needs_decision"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("Text lacks %q:\n%s", want, text)
+		}
+	}
+	if got := Missing("## Learned\n- Expected effect: hold_add count drops below 3 per window\n\nLearned-Cause: hold_add", cause); len(got) != 0 {
+		t.Errorf("Missing(own text) = %v, want none", got)
+	}
+	if !strings.Contains(Title(cause), "workaround") || !cause.LearnCause() || model.RedCause("bogus").LearnCause() ||
+		!model.RedLint.LearnCause() || model.RedInfra.LearnCause() {
+		t.Errorf("Title = %q; LearnCause is wrong", Title(cause))
+	}
+}

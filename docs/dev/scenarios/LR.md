@@ -78,3 +78,15 @@ A red cause that keeps coming back in one project becomes one learn task through
   inside the card.
 - Test: `internal/api/stats_learn_test.go`, `cmd/fanin/cmd_stats_learn_test.go`, `internal/store/learn_task_test.go`,
   `internal/api/renderfixture/fixture_test.go`, `scripts/render/stats.test.js`. Mark: NEW.
+
+**LR-10**
+- Given: learning is on and an owner workaround kind `k` (`hold_add`, `task_resume`, ...) was logged as
+  `owner_intervened` events of the project.
+- Then: after each such event fanind runs the same learn trigger with the kind key as the cause: the same
+  `learn.threshold`, window, open/cooldown rule and counter restart; at the threshold it queues one learn task
+  `learn: automate the recurring owner workaround <k>` whose text lists the newest `learn.evidence` interventions
+  (task id, time, command) and asks for a structural change so fanind does it itself. A kind below the threshold
+  queues nothing; a second pass while that task is open or cooling down adds none; the PR passes the `learned` check
+  of LR-8 with `Learned-Cause: <k>`. An unreadable event read is logged and queues nothing.
+- Test: `internal/sched/learn_intervention_test.go`, `internal/learn/task_test.go`, `internal/store/learn_task_test.go`.
+  Mark: NEW.
