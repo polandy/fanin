@@ -14,7 +14,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 )
 
-const exploreMigration = "0086_explore.sql"
+const exploreMigration = "0087_explore.sql"
 
 func startExploreRun(t *testing.T, s *Store, p string) int64 {
 	t.Helper()
