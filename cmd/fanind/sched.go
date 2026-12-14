@@ -140,7 +140,7 @@ func schedDepsForges(cfg config.Config, st *store.Store, notifier notify.Notifie
 		OCReview:  ocReviews{forges: fg, runner: runner},
 		Scopes:    fg,
 		Outages:   fg,
-		Clashes:   fg,
+		Clashes:   freshClashes{fg},
 		BaseSync:  fg,
 		Hygiene:   fg,
 		Planner:   plan.New(headless.New(exec.Runner{Clock: d.clock, Secrets: d.secrets}), 0),

@@ -38,3 +38,31 @@ func TestFreshBase(t *testing.T) {
 		r.Done()
 	})
 }
+
+// TestFreshClashes covers SCENARIOS CH-57: the clash check lists origin/<base> after a fetch, never a stale ref.
+func TestFreshClashes(t *testing.T) {
+	p := config.Project{Name: project, Path: readsDir, Base: baseBranch}
+	fetch := []string{gitProgram, "-C", p.Path, gitFetch, "--quiet", mirrorRemote, baseBranch}
+	list := []string{gitProgram, "-C", p.Path, "ls-tree", "-r", "--name-only", mirrorRemote + "/" + baseBranch}
+	t.Run("CH-57_the_clash_check_fetches_before_it_lists", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(fetch, testutil.Reply{})
+		r.Expect(list, testutil.Reply{Stdout: "migrations/0079_a.sql\n"})
+		got, err := freshClashes{&forges{runner: r}}.BaseFiles(context.Background(), p)
+		if err != nil {
+			t.Fatalf("BaseFiles: %v", err)
+		}
+		if diff := cmp.Diff([]string{"migrations/0079_a.sql"}, got); diff != "" {
+			t.Errorf("files (-want +got):\n%s", diff)
+		}
+		r.Done()
+	})
+	t.Run("CH-57_a_failed_fetch_is_an_error", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(fetch, testutil.Reply{ExitCode: 128, Stderr: "Could not resolve host"})
+		if _, err := (freshClashes{&forges{runner: r}}).BaseFiles(context.Background(), p); err == nil {
+			t.Error("BaseFiles after a failed fetch: no error")
+		}
+		r.Done()
+	})
+}
