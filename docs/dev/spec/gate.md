@@ -169,6 +169,16 @@ qualifier renames and every changed import points into the scope (the package mo
 directories). `fanin/scope` then reads the PR's patches and succeeds with `import follow-up: <files>` in its
 description; the push guard reads `git diff -U0` of the outside paths. Any other changed line keeps the file red.
 
+`scope.Resolve` (SC-21..SC-23) takes files outside the scope as in scope when the task's own scope implies them, so a
+worker never asks to widen for them: the test file of an allowed file (same directory and stem, Go `_test.go`, JS
+`.test.js`), the scenario file of each scenario ID the task text cites with the spec page it links first, and the
+fixtures of an enum (`scope.Registries`, the one enum → fixtures table) whose declaring file the diff adds a constant
+to. It never implies a `quality.guard_paths` file, a workflow directory, `scope.CIGuardPaths` or
+`scope.ProtectedPaths` (`.github/`, `.gitea/`, `.forgejo/`, `.claude/`, `Makefile`, `secrets/`). `fanin/scope`
+(`scope.PostFor`), `fanin_verify` and the push guard call it after the import follow-ups; the description lists
+`implied by the task: <files>`, and the scheduler records the files as one decision by fanind on the run (SC-24). The
+scenario pages are read from the project's checkout; a page that cannot be read is an error.
+
 `scope.Merge` is the one merge of every widening: over `scope.MaxPaths` entries it runs `scope.Compact` (SC-10):
 exact files of one directory sharing a basename prefix (up to the first `_` or `.`) and extension become
 `dir/prefix*.ext`, then those sharing an extension become `dir/*.ext`, each glob at the place of its first file;
