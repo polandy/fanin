@@ -22,10 +22,11 @@ func (s *Scheduler) askOwnerErr(ctx context.Context, p config.Project, run model
 	return s.askOwnerRetry(ctx, p, run, forge.Transient(err), fixedDetail(detail))
 }
 
-// readCancelled reports a read cut off by shutdown, which says nothing about the forge: the gate reads again after
-// the restart.
+// readCancelled reports a read cut off by shutdown (a cancelled context, or a call killed while fanind drains),
+// which says nothing about the forge: the gate reads again after the restart.
 func (s *Scheduler) readCancelled(ctx context.Context, p config.Project, run model.Run, err error) bool {
-	if ctx.Err() == nil && !errors.Is(err, context.Canceled) {
+	killedInDrain := s.d.Drain.On() && forge.Transient(err)
+	if ctx.Err() == nil && !errors.Is(err, context.Canceled) && !killedInDrain {
 		return false
 	}
 	s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, ReadCancelledLog, "err", err)
