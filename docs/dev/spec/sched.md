@@ -195,6 +195,22 @@ deletes the local branch, and `Prepare` runs once more. A live holder keeps its 
 the holder task and its state. A refused release, a git failure
 or an unreadable store fails the spawn with that cause.
 
+A queued task that continues a branch never meets a live holder: `branchWait` keeps it from every pick (the ready
+queue, the fix lane and the hold-fix slot) while another started, unfinished task of the project holds its branch
+(the task's `branch`, a run's branch or its worktree's branch), so an owner replacement on a running task's branch
+stays queued and can be named in `task cancel --replacement` (SP-36).
+
+A cancelled task's kept worktree is salvaged before the reaper or a replacement touches it (SP-35):
+`salvageCancelled`, on `task_cancelled` before the panes close, stops the last run's live worker and, off the loop,
+runs `Salvager.Salvage` (`GitBranchWork.Salvage`: commit the uncommitted work with hooks skipped, push `HEAD` to the
+branch without force when it holds commits past `origin/<base>`). The branch is `wip/<task>`, or the replacement's
+branch when it continues the run's branch, so SP-19 can release the old tree. While the job runs, `salvaging` keeps
+the replacement from dispatch and the reaper from the worktree and the local branch; the scope replacement marks its
+replacement at once, before the event is read. On a push, a queued replacement with no branch and no run gets the
+pushed branch (`Tx.SetTaskBranch`) and adopts it. A failed push logs `SalvageFailedLog` and frees the replacement; the
+reaper then keeps the unpushed tree (SW-9). The mark lives in memory: after a restart mid-push the replacement
+starts fresh and the work stays in the kept tree.
+
 The worktree is `<dir>/<repo>-<slug>` on branch `<type>/<slug>`. `<dir>` is the project's `worktree_dir`, else the
 checkout's parent. `<slug>` is the task ID without its `<project>-` prefix plus at most four words of the hint (else
 the task title), cut at 40 characters. `<type>` is the hint's Conventional Commit type, else `feat`; an analysis

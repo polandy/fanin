@@ -37,6 +37,12 @@ task detail still carries the whole first line, for a cut title with or without 
 - An explicit `ID` that exists is `ErrExists`; without one the task gets `<project>-<n>` (`Tx.NextTaskID`).
 - `intake.Queue` runs these checks and creates the task in a caller's transaction; an approved plan queues its tasks
   through it (PL-4).
+- `Replaces` names a failed or canceled task the new one supersedes through `owner.SupersedeTx` in the same
+  transaction (OA-49): the new task inherits its unfinished milestone (MS-10) and, as an open replacement, its fix
+  lane place and cause, its fix-for links, its lane duplicates and its priority when that ranks higher (OA-63). It
+  gains no `after` of its own; fanind's scope replacement passes only the replaced task's `after` (SC-21). A
+  replacement that continues a running task's `branch` stays queued until that task is cancelled and its work
+  pushed (SP-35, SP-36).
 
 The API maps these to 400, 404 and 409; `fanin task add` turns a 400 into a usage error (exit 2).
 

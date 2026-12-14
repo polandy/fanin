@@ -236,10 +236,11 @@ func (s *Scheduler) holdFixTask(ctx context.Context, p config.Project) (model.Ta
 		if !fix {
 			continue
 		}
-		if _, held, err := s.d.Store.DispatchHold(ctx, p.Name, t.ID); err != nil {
-			return model.Task{}, false, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
-		} else if !held {
-			return t, true, nil
+		plain := func(ctx context.Context, p config.Project, t model.Task) (model.Hold, bool, error) {
+			return s.d.Store.DispatchHold(ctx, p.Name, t.ID)
+		}
+		if held, err := s.heldBack(ctx, p, t, plain); err != nil || !held {
+			return t, err == nil, err
 		}
 	}
 	return model.Task{}, false, nil
@@ -280,12 +281,8 @@ func (s *Scheduler) fixLaneTask(ctx context.Context, p config.Project) (model.Ta
 		if busy {
 			continue
 		}
-		_, held, err := s.dispatchHold(ctx, p, t)
-		if err != nil {
-			return model.Task{}, false, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
-		}
-		if !held {
-			return t, true, nil
+		if held, err := s.heldBack(ctx, p, t, s.dispatchHold); err != nil || !held {
+			return t, err == nil, err
 		}
 	}
 	return model.Task{}, false, nil
