@@ -8,33 +8,11 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// heartbeat writes a telemetry row of kind, which wakes nothing (SCENARIOS OB-15). A stalled run's heartbeat is a
-// progress event with detail instead, so the scheduler moves the run back to working.
-func (s *Service) heartbeat(ctx context.Context, id model.RunID, token string, kind model.TelemetryKind,
-	detail string) error {
-	stalled := false
-	err := s.st.Quiet(ctx, func(ctx context.Context, tx *store.Tx) error {
-		run, project, err := s.current(ctx, tx, id, token)
-		if err != nil {
-			return err
-		}
-		if stalled = run.State == model.RunStalled; stalled {
-			return nil
-		}
+// heartbeat writes a telemetry row of kind, which wakes nothing (SCENARIOS OB-15). A stalled run's heartbeat also
+// moves the run back to working.
+func (s *Service) heartbeat(ctx context.Context, id model.RunID, token string, kind model.TelemetryKind) error {
+	return s.signOfWork(ctx, id, token, func(ctx context.Context, tx *store.Tx, run model.Run, project string) error {
 		return tx.AddTelemetry(ctx, model.Telemetry{Project: project, TaskID: run.TaskID, RunID: id, Kind: kind})
-	})
-	if err != nil || !stalled {
-		return err
-	}
-	return s.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		run, project, err := s.current(ctx, tx, id, token)
-		if err != nil {
-			return err
-		}
-		_, err = tx.AppendEvent(ctx, model.Event{
-			Type: model.EventProgress, Project: project, TaskID: run.TaskID, RunID: id, Detail: detail,
-		})
-		return err
 	})
 }
 

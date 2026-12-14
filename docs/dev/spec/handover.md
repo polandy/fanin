@@ -140,7 +140,8 @@ verify step `<step>`: <fail|timeout>
 ```
 ````
 
-- **State** is the spent run's newest `progress` detail (`progress` on its `runs` row), else its last report.
+- **State** is the spent run's newest note: the `note` of its `run_progress` record, else for a run from before the
+  record its newest `progress` detail (`progress` on its `runs` row), else its last report.
 - **Open** lists the PR of a `done_pr` report, the question of a `blocked` report, and a note on unpushed commits
   once the run got `NUDGE_SECURE`.
 - **Branch** is the run's branch: the one stored on the run, else the branch of its first report, else the
@@ -158,7 +159,8 @@ verify step `<step>`: <fail|timeout>
   when the merge has a finding; every other handover leaves the section out.
 - **Review findings** is the text of the review when its check is red, else `No open review findings.`
 - **Last failing step** is the verify step of the task's last `verify: fail` or `verify: timeout` progress note,
-  cleared by a later `verify: pass` (`failed_step` on its `task_loop` row). Without one it says `No failed verify step since the last green one.`
+  cleared by a later `verify: pass` (`failed_step` on its `task_loop` row, which a note in the progress record and a
+  `progress` event from before it fold alike). Without one it says `No failed verify step since the last green one.`
 - **Worktree** is the path fanind prepared for the task (SP-12), the follow-up run's too. Without one, the section
   tells the worker to find it with `git worktree list`.
 - **Last errors** are the newest `HandoverErrors` (5) `run_state` details of the task that start with `stalled: `,
