@@ -94,7 +94,7 @@ func TestUI6_ProjectInfo(t *testing.T) {
 		if !strings.Contains(got.Error, errProjectConfig.Error()) {
 			t.Errorf("gamma error = %q, want it to name %q", got.Error, errProjectConfig)
 		}
-		want := wire.ProjectInfo{Name: projGamma, Paused: true, PausedSince: got.PausedSince, Color: palette.Derived(projGamma),
+		want := wire.ProjectInfo{Name: projGamma, Paused: true, PausedSince: got.PausedSince, PauseSource: wire.PauseSourceOwner, Color: palette.Derived(projGamma),
 			ColorSource: wire.ColorDerived, Error: got.Error}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("gamma (-want +got):\n%s", diff)

@@ -97,7 +97,7 @@ fanin hold add ci --project alpha --fix t5 --reason "CI job timeout"  # main is 
 fanin hold fix h1 t7           # the ci hold h1 waits for t7's merge, an existing task, instead of its fix task
 fanin hold add release --project alpha --pr 88 --reason "v1.4.0"  # freeze alpha's merges until release PR #88 ends
 fanin stats rebuild            # re-derive the metrics facts from the event log and the ledger; prints the counts
-fanin stats report             # weekly report from the stats API: metrics against targets and the previous window; --range, --project
+fanin stats report             # weekly report from the stats API: metrics against targets and the previous window, and the runs that lost the prompt cache while waiting; --range, --project
 fanin stats after-windows      # overlap windows of after-edges, from the event log; --project P, --since 14d
 fanin stats breakdown          # owner interventions per project; --by kind, --range 24h, --project P, --metric M
 fanin pause alpha              # stop alpha before its next worker; stays stopped until resume
@@ -128,6 +128,7 @@ fanin task release t2 --drop-after t1                               # drop only 
 fanin task priority t3 high                                         # let queued t3 overtake the normal tasks
 fanin task edit t3 --task-file t3.md --priority high              # change queued t3 before its first run starts
 fanin task move t3 --before t1                                      # put queued t3 in front of t1 in its project
+fanin task batch alpha t4=top t5=after:t4 t3=high                 # several moves and priorities in one go; prints the undo
 fanin task expedite t3 --reason "unblocks the release"              # start t3 now through the fix lane
 fanin task scope t3 --add docs/dev/ --add "cmd/**"                  # widen t3's allowed_paths
 fanin task add --backlog --project alpha --task "try a faster index" # file an idea; it is never picked
@@ -208,6 +209,11 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   refused. fanind logs `task_moved`. The board and `fanin overview` list the next 5 queued tasks of each project in
   start order with priority, position and, for a task that waits, why ("waits on t1"); `--after` waits are not
   changed by a move.
+  `task batch <project> <task>=top|bottom|before:<t>|after:<t>|high|normal ...` applies several moves and priority
+  changes of one project at once, all or none (a chain moves as one block: its head first, then each kid
+  `after:<the one before>`), and prints an `undo:` line: the `fanin task batch` command that puts the queue back. That
+  undo carries `--revision N` and is refused ("the queue changed") once anything else changed the project's queue,
+  for example a task started or was added; read the queue again and move from there.
   `task priority` changes it on a queued task only; a running or finished task is refused. A plan's tasks take the
   plan task's priority. `task list` and `fanin overview` mark the high and low tasks.
 - `task edit <task>` changes the text (`--task` or `--task-file`), `--title`, `--model`, `--priority` or the waits
@@ -412,7 +418,10 @@ their ids, and the Needs you list of the web UI shows them with a Lift button. F
 A run that reports the same PR head with the same red check as an earlier run gets no successor. If the base branch
 fails that check too, fanind opens a ci hold on the one fix task (an existing `fix red CI on <base>: <checks>` task
 is reused) and pauses the task until the fix merges. If only the PR fails it, the worker gets one more fix round, then
-the owner is asked. Queueing a second fix task for the same base and checks is refused with the first task's id.
+the owner is asked. The question names the red step and its first error line. A red in the PR's own code (failing
+tests or lint findings in files inside the task's paths) recommends `resume`, and the resumed run gets the failing
+lines; any other repeated red (infra, a timeout, an unreadable log) recommends `retry gate`. A repeated red never
+recommends `cancel`. Queueing a second fix task for the same base and checks is refused with the first task's id.
 While the hold stands, any PR whose only red checks are the ones the hold names is parked on it at once: no fix
 round, no nudge, no automatic answer. When the hold lifts (fix merged or main green), each such PR is caught up with
 main and gated again.
@@ -835,6 +844,7 @@ in the session's MCP config with `FANIN_URL` and `FANIN_TOKEN` in its environmen
 - `fanin_task_list` (optional `project`): the open tasks as JSON, same as `fanin task list`.
 - `fanin_resume` and `fanin_release` (`task`, optional `reason`; release also `drop_after`): same as `fanin task resume` and `fanin task release`.
 - `fanin_priority` (`task`, `priority`): same as `fanin task priority`.
+- `fanin_queue_batch` (`project`, `ops` with `task`, `priority`, `place`, `ref`, optional `revision`): same as `fanin task batch`; answers the revision and the undo batch to send back as is.
 - `fanin_task_edit` (`task`, optional `text`, `title`, `model`, `priority`, `after`): same as `fanin task edit`.
 - `fanin_status` (optional `project`): tasks, runs, questions, holds, locks and the newest events, as JSON.
 - `fanin_why` (`task`): what holds the task, as `reason_code`, `sentence` and `since`; same as `fanin why`.
@@ -872,6 +882,10 @@ for each run; without them the command refuses to start and names the missing va
   high-impact label refuses it and the worker uses `fanin_ask`. Only five classes still come to you through
   `fanin_ask`: a secret or credential, deleting data, a release, a prod deploy and an irreversible step outside the
   worker's worktree; a `fanin_ask` for anything else opens no question and tells the worker to use `fanin_decide`.
+- `fanin_reserve` (`series`: the pattern the prompt lists, or a path of a file of the series): in a project with
+  `reserve_numbers: true`, the worker takes the number of each new migration or ADR from fanind instead of its
+  checkout, so two parallel PRs never take the same one. A task that is canceled or done gives its numbers back; a
+  PR whose new numbered file uses a number its task did not reserve is RED `reserve` until the worker renames it.
 
 A report counts only with the token of the task's current run; a report from an older run is refused and logged.
 A worker without MCP writes `result.json` (the same fields plus `"token"`) into its run directory instead. fanind
@@ -974,6 +988,34 @@ task follows the same rules; analyses, plans, webhooks, cron and release tasks a
   `cancel`. It prints a table and exits 1 when any row says `FAIL`. A `skip` row is a check that cannot
   run on this host. No token is printed.
 - Every log line about a task carries `project`, `task_id` and `run_id`.
+
+## Lessons memory
+
+Each project keeps a short memory of what its workers learned the hard way, so the next worker does not repeat it.
+It runs by itself; you can look at it and remove an entry, but never have to.
+
+- **Where lessons come from.** Every fix nudge asks the worker, after the fix, to add or update a `## Lessons` section
+  in its PR description: one entry per fix round, at most 3, with `cause:` (a red-cause key such as `lint` or
+  `coverage`), `rule:` (one imperative sentence that would have prevented the red), `check:` (a command or lint rule
+  that catches it, or `none`) and optionally `why:`, `trigger:` (the check message that shows the lesson applies),
+  `bad:` and `good:` (a short wrong and right example, at most 3 lines each). Each field is one line of at most 300
+  characters.
+- **What fanind keeps.** When the PR merges, fanind reads the section and stores each well-formed entry with its task,
+  PR, merge time and a hit count. A PR without the section merges exactly as before. A malformed entry (an unknown
+  cause or field, a missing rule or check, a field that is too long, a fourth entry) is dropped and counted. Every
+  field is redacted, and an entry that tells a worker to ignore rules, change permissions, push, fetch a URL, touch
+  secrets or loosen tests, coverage, lint, CI or guards is rejected and counted. An entry whose rule says the same as
+  a kept one of the same cause adds a hit to it instead. Past `lessons.memory_chars`
+  ([configuration](configuration.md), default 1500) the entry with the fewest hits, then the oldest, is dropped.
+- **Where workers see it.** Every new PR worker and every fix nudge gets the memory as one section right after the
+  recent red causes, most-hit first, with the line: before pushing, check your diff against these lessons; when a
+  check message matches a lesson's trigger, apply its good example.
+- **Looking at it.** `fanin lessons` (also `fanin stats lessons`; `--project P` for one project) prints each
+  project's entries with id, cause, rule, every field, hits, PR, task and merge date, and the counts of added,
+  strengthened, malformed, rejected and evicted lessons. The Stats view shows the same in its Lessons memory card;
+  `GET /api/v1/stats/lessons` answers it as JSON.
+- **Removing an entry.** `fanin lessons rm <project> <id>` removes one entry at once; the next worker prompt goes
+  without it. A later PR may teach it again.
 
 ## Database size
 

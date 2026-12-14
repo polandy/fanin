@@ -1,6 +1,10 @@
 package config
 
-import "time"
+import (
+	"time"
+
+	"github.com/polandy/fanin/internal/model"
+)
 
 // WorkerKind is one way to run a worker; a kind without Models takes no model.
 type WorkerKind struct {
@@ -9,6 +13,8 @@ type WorkerKind struct {
 	DefaultModel string   `yaml:"default_model,omitempty"`
 	OptInModels  []string `yaml:"opt_in_models,omitempty"` // only an explicit owner model selects these (MC-7)
 	EffortLadder []string `yaml:"effort_ladder,omitempty"` // low to high; empty is off (AW-58)
+	// CacheTTL is the prompt cache TTL the kind's runs ask for, 5m or 1h; empty is 5m (SCENARIOS SF-46).
+	CacheTTL string `yaml:"cache_ttl,omitempty"`
 	// Usage, when set, gates each run of the kind on its usage windows (SCENARIOS QD-1).
 	Usage *Usage `yaml:"usage,omitempty"`
 }
@@ -38,4 +44,12 @@ type Usage struct {
 type QuotaCandidate struct {
 	Kind  string `yaml:"kind"`
 	Model string `yaml:"model,omitempty"`
+}
+
+// CacheTTLDuration is the prompt cache TTL of the kind; Load has checked the value.
+func (k WorkerKind) CacheTTLDuration() time.Duration {
+	if k.CacheTTL == model.CacheTTLLongName {
+		return model.CacheTTLLong
+	}
+	return model.CacheTTLShort
 }

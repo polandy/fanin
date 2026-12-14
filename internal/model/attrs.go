@@ -305,7 +305,7 @@ var (
 var attrSchema = map[EventType]map[string]attrSpec{
 	EventGateVerdict: {AttrVerdict: verdictSpec, AttrReason: valueSet(AllGateReasons),
 		AttrReady: {values: []string{AttrTrue}}, AttrPR: {integer: true}, AttrSummary: {}, AttrGate: {}, AttrRepo: {},
-		AttrHead: {}, AttrRed: {}, AttrCause: {}, AttrRepeat: {values: []string{AttrTrue}}, AttrReviewer: {}},
+		AttrHead: {}, AttrRed: {}, AttrCause: {}, AttrRepeat: {values: []string{AttrTrue}}, AttrReviewer: {}, AttrRedCause: valueSet(AllRedCauses)},
 	EventClashDetected: {AttrNote: {}},
 	EventHoldSet:       holdSpec,
 	EventHoldLifted:    holdSpec,
@@ -313,6 +313,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventReviewResult:  {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}},
 	EventTriaged:       {AttrTriageClass: valueSet(AllTriageClasses), AttrHead: {}},
 	EventFixOrigin:     {AttrPR: {integer: true}, AttrHead: {}},
+	EventLateResult:    {AttrPR: {integer: true}},
 	EventFixQueued:     {AttrSource: valueSet(AllFixSources)},
 	EventFixBlocked:    {AttrReason: valueSet(AllFixBlockReasons)},
 	EventTokenOverBudget: {AttrBudgetLevel: {values: AllBudgetLevels}, AttrBudgetMedian: {integer: true},

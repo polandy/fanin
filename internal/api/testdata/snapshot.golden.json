@@ -517,6 +517,7 @@
       "parked_prs": 0,
       "paused": true,
       "paused_since": "2026-03-04T05:06:07Z",
+      "pause_source": "owner",
       "color": "orange",
       "color_source": "override"
     },
@@ -623,6 +624,7 @@
       "clash_detected",
       "fix_duplicate",
       "hold_passed",
+      "merge_admitted",
       "plan_requeued",
       "owner_intervened",
       "nothing_off_topic",
@@ -717,6 +719,7 @@
       "clash_detected",
       "fix_duplicate",
       "hold_passed",
+      "merge_admitted",
       "plan_requeued",
       "owner_intervened",
       "nothing_off_topic",

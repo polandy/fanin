@@ -98,10 +98,18 @@ type Vars struct {
 	Lint string
 	// Instructions, when set, are the project's standing rules, appended after the template (WI-5).
 	Instructions string
+	// Lessons, when set, is appended as it is: the project's hot lessons (SCENARIOS QL-28).
+	Lessons string
 	// Handover, when set, is appended as it is: a follow-up run's handover document (Handover.Markdown).
 	Handover string
 	// Mirror, when set, is the project's quality.mirror for {{MIRROR}}: the worker prompt names it instead of guessing the CI mirror (QL-4).
 	Mirror string
+	// Series, when set, are the project's numbered series a worker reserves numbers of through fanin_reserve (CH-52).
+	Series []string
+	// RedCauses, when set, are the project's recent red causes, appended after PRRules as one capped section (RC-5).
+	RedCauses []Lesson
+	// Memory, when set, is appended as it is right after RedCauses: the project's lessons memory (SCENARIOS RC-12).
+	Memory string
 	// NonRoutine is the text for {{NON_ROUTINE}}: the question classes a worker asks the owner; a template that uses it needs it set.
 	NonRoutine string
 }
@@ -117,6 +125,14 @@ const LintInstruction = "Fix each finding the way its message says; do not disab
 
 // PRRulesHeading leads the PR rules block of a worker prompt.
 const PRRulesHeading = "PR rules of this project:"
+
+// SeriesHeading leads the reserved-numbers block of a worker prompt.
+const SeriesHeading = "Numbered series of this project (reserve each number):"
+
+// SeriesInstruction follows the series of the reserved-numbers block.
+const SeriesInstruction = "For every new file of one of these series, call `fanin_reserve` with the series and name the " +
+	"file with the number it returns, once per file; never take a number from your checkout or from main. The gate " +
+	"turns a PR RED whose new numbered file uses a number this task did not reserve."
 
 // InstructionsHeading leads the standing-rules block of a worker prompt.
 const InstructionsHeading = "Standing rules of this project:"
@@ -179,6 +195,23 @@ func expand(fsys fs.FS, name Name, p string, v Vars) (string, error) {
 	if v.PRRules != "" {
 		out += "\n" + PRRulesHeading + "\n" + strings.TrimRight(v.PRRules, "\n") + "\n"
 	}
+	if len(v.Series) > 0 {
+		out += "\n" + SeriesHeading + "\n"
+		for _, sr := range v.Series {
+			out += "- `" + sr + "`\n"
+		}
+		out += SeriesInstruction + "\n"
+	}
+	if len(v.RedCauses) > 0 {
+		heading := LessonsHeading
+		if name == NudgeFix {
+			heading = LessonsHeadingFix
+		}
+		out += lessonsSection(heading, v.RedCauses)
+	}
+	if v.Memory != "" {
+		out += "\n" + strings.TrimRight(v.Memory, "\n") + "\n"
+	}
 	if v.Review != "" {
 		out += "\n" + ReviewHeading + "\n" + strings.TrimRight(v.Review, "\n") + "\n"
 	}
@@ -187,6 +220,9 @@ func expand(fsys fs.FS, name Name, p string, v Vars) (string, error) {
 	}
 	if v.Lint != "" {
 		out += "\n" + LintHeading + "\n" + fenced(v.Lint) + LintInstruction + "\n"
+	}
+	if v.Lessons != "" {
+		out += "\n" + strings.TrimRight(v.Lessons, "\n") + "\n"
 	}
 	if v.Handover != "" {
 		out += "\n" + strings.TrimRight(v.Handover, "\n") + "\n"

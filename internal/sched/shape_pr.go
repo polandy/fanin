@@ -223,7 +223,7 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 	return s.ready(ctx, p, run, v)
 }
 
-// redVerdict records the red gate result res of v's PR as a gate_verdict with its reason (SCENARIOS EA-3).
+// redVerdict records the red gate result res of v's PR as a gate_verdict with its reason and cause (SCENARIOS EA-3, RC-1).
 func (s *Scheduler) redVerdict(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
 	res gate.Result) error {
 	reason, err := gateReason(res.Cause)
@@ -235,6 +235,7 @@ func (s *Scheduler) redVerdict(ctx context.Context, p config.Project, run model.
 	if err != nil {
 		return fmt.Errorf("sched: %w", err)
 	}
+	attrs[model.AttrRedCause] = string(model.ClassifyRed(reason, v.Red, v.Cause+"\n"+v.Summary))
 	return s.recordVerdict(ctx, p, run, v, detail, attrs)
 }
 
@@ -272,7 +273,7 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 		}
 		s.nudgedReview[run.ID] = reviewNudged{key: key}
 		return s.nudgeRed(ctx, p, cur, prompt.NudgeReview, prompt.Vars{Hint: hint}, nil, func(b *model.Budget) { b.ReviewNudges++ })
-	case gate.CauseConflict, gate.CauseCI, gate.CauseVerify, gate.CauseSeries, gate.CauseBehind:
+	case gate.CauseConflict, gate.CauseCI, gate.CauseVerify, gate.CauseSeries, gate.CauseReserve, gate.CauseBehind:
 	case gate.CauseOwner:
 		s.bindReady(run.TaskID, res.Head)
 		return s.blockAnalysis(ctx, p, run, why)
@@ -334,6 +335,10 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 		logTail = func(ctx context.Context) failText { return s.failLog(ctx, p, run, pr) }
 	}
 	v := prompt.Vars{Hint: why, Review: s.alsoReview(ctx, p, run, pr, res)}
+	if name == prompt.NudgeFix {
+		v.RedCauses = s.redCauses(ctx, p)
+		v.Memory = s.memory(ctx, p)
+	}
 	opts, err := s.effortOpts(ctx, p, cur)
 	if err != nil {
 		return err

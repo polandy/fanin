@@ -139,6 +139,26 @@ type StatsView struct {
 	Breakdowns []StatsBreakdown `json:"breakdowns"`
 }
 
+// StatsCacheLoss is the runs whose idle waits (owner question, CI wait, backoff) outlived the prompt cache TTL over a
+// range, and an estimate of the extra cost (SCENARIOS SF-47).
+type StatsCacheLoss struct {
+	Range   string    `json:"range"`
+	From    time.Time `json:"from"`
+	To      time.Time `json:"to"`
+	Project string    `json:"project"`
+	// RunsWithWaits counts the runs with an idle wait; RunsLost those with a wait longer than their kind's TTL.
+	RunsWithWaits int   `json:"runs_with_waits"`
+	RunsLost      int   `json:"runs_lost"`
+	Waits         int   `json:"waits"`
+	Lost          int   `json:"lost"`
+	WaitSeconds   int64 `json:"wait_seconds"`
+	// ByKind counts the lost waits by kind: owner, ci, backoff.
+	ByKind map[string]int `json:"by_kind"`
+	// USDEq is the estimated extra cost of the lost waits; Unpriced counts the lost runs it leaves out.
+	USDEq    float64 `json:"usd_eq"`
+	Unpriced int     `json:"unpriced"`
+}
+
 // StatsHealth is how far the stats reach and what they miss over the last 30 days (SCENARIOS SF-23).
 type StatsHealth struct {
 	// LastSeq is the newest event the facts include; EventSeq the newest event; Behind their difference.
@@ -271,4 +291,36 @@ type StatsAfterWindows struct {
 	Project  string                    `json:"project,omitempty"`
 	Edges    []StatsAfterWindowEdge    `json:"edges"`
 	Projects []StatsAfterWindowProject `json:"projects"`
+}
+
+// StatsLessons is the lessons memory of every project, or of the one asked for (SCENARIOS RC-14).
+type StatsLessons struct {
+	Project  string           `json:"project"`
+	Projects []LessonsProject `json:"projects"`
+}
+
+// LessonsProject is one project's lessons memory: its entries most-hit first, the characters they take in a
+// prompt and what the memory did with the lessons it was given, per outcome.
+type LessonsProject struct {
+	Project string         `json:"project"`
+	Chars   int            `json:"chars"`
+	Entries []LessonEntry  `json:"entries"`
+	Counts  map[string]int `json:"counts"`
+}
+
+// LessonEntry is one entry of a lessons memory with its provenance.
+type LessonEntry struct {
+	ID       int64     `json:"id"`
+	Cause    string    `json:"cause"`
+	Rule     string    `json:"rule"`
+	Why      string    `json:"why,omitempty"`
+	Bad      string    `json:"bad,omitempty"`
+	Good     string    `json:"good,omitempty"`
+	Trigger  string    `json:"trigger,omitempty"`
+	Check    string    `json:"check,omitempty"`
+	TaskID   string    `json:"task_id"`
+	PR       int       `json:"pr"`
+	MergedAt time.Time `json:"merged_at"`
+	Hits     int       `json:"hits"`
+	LastHit  time.Time `json:"last_hit"`
 }

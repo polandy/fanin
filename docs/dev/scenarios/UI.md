@@ -118,7 +118,8 @@
 - The web UI has a "Needs you (n)" header link, on every view, whose count is the length of the triage queue and
   which stays at zero. It opens the review page (UI-R13b) that walks the queue one item at a time in a fixed order:
   open questions (oldest first), PRs ready for go, failed runs, dead waits (not when the upstream is itself a failed
-  run in the queue), holds, paused projects. Each item shows the drawer's Now box and what it blocks. After an
+  run in the queue), holds, paused projects (only an automatic pause, `project_info[].pause_source` `auto`, or an owner
+  pause whose `resume_at` has passed; an owner pause with no deadline shows as paused on Projects and Hosts, not here). Each item shows the drawer's Now box and what it blocks. After an
   owner action resolves the item the card turns into "Resolved: <action>" and the mode advances to the next pending
   item (at once under reduced motion, else after 500 ms); a refused action leaves the card. Later skips an item
   until the end; progress is the text "3 of 8" and one dot per item (done, later, current, pending), the dots are no buttons; the end state
@@ -692,15 +693,16 @@
   desktop and a 390 px phone; a stub API that applies `move` and `priority` like the real one.
 - Then: a row's Actions button opens one action bar (docs/dev/spec/ui.md "Row actions, details and Undo"): Top, Up,
   Down, High/Normal and "Move before…" with only the project's other ready tasks, each button naming the pick position
-  it leads to (a normal task never passes the high one). A command posts `/tasks/{id}/move` or `/priority`, the queue
-  is read again, the row slides (FLIP; not under reduced motion), an inline effect line names the real new position
-  and an Undo toast sends the inverse single command (`before` the old successor or `bottom`; the old priority). A
-  refusal leaves the row and shows its reason. `j`/`k`, `Alt+↑/↓`, `t`, `p`, `z` and `Enter` do the same by keyboard.
+  it leads to (a normal task never passes the high one). A command posts a one-op queue batch
+  (`/projects/{p}/queue/batch`, OA-61), the queue is read again, the row slides (FLIP; not under reduced motion), an
+  inline effect line names the real new position and an Undo toast sends back the inverse batch the API answered,
+  with its revision (a chain head's move carries its chain, UI-R36); when the queue changed meanwhile the Undo is refused with "Not undone: the queue changed since
+  this move ..." and nothing moves. A refusal leaves the row and shows its reason. `j`/`k`, `Alt+↑/↓`, `t`, `p`, `z` and `Enter` do the same by keyboard.
   Details opens a non-modal sheet: a right panel beside the list on the desktop, in flow and at most half the
   screen on the phone. Targets are at least 44 px on the phone, the toast clears the tab bar, nothing scrolls
   sideways, axe finds nothing.
-- Source: owner task fanin-807 (queue view 3/7, mockup v2 approved 2026-12-09). Test:
-  `scripts/render/queueactions.test.js`. Mark: CHANGES (new).
+- Source: owner task fanin-807 (queue view 3/7, mockup v2 approved 2026-12-09); the batch and its Undo: fanin-805
+  (queue view 4/7). Test: `scripts/render/queueactions.test.js`. Mark: CHANGES (new).
 
 **UI-R32**
 - Given: the UI-R31 queue plus a chain (w1 waits for q1); a 1400 px desktop and a 390 px phone.
@@ -721,6 +723,35 @@
   names the new pick and says it cannot be undone, and no Undo toast is shown. A refusal or a duplicate answer leaves the
   row and shows its reason. On the phone the confirm fits the screen with targets of at least 44 px; axe finds nothing.
 - Source: owner task fanin-808 (queue view 5/7, mockup v2 approved 2026-12-09). Test: `scripts/render/queueexpedite.test.js`. Mark: CHANGES (new).
+
+**UI-R35**
+- Given: a project with a running task, a fix lane task, two high and several normal ready tasks, a chain of three
+  waiting tasks (one behind another) and a second project; a 1400 px desktop (also 400 px high) and a 390 px touch
+  phone; a stub API that applies queue batches like the real one.
+- Then: (docs/dev/spec/ui.md "Drag and drop") a ready row outside the fix lane and a waiting row have a grip; a running
+  and a fix lane row have none. A real mouse drag lifts the row: a ghost follows the pointer with the pill
+  "#6 → #2 · normal → high · passes 4", the rows open a gap where it would land, their `#n` update live, the lanes show
+  and the target lane is tinted; the drop sends one queue batch (priority and place), the effect line and Undo follow.
+  A drop at the old place sends nothing. Over another project or a running row the ghost turns red with the reason;
+  dropped there it slides back (none under reduced motion) and the row says "<id> stays where it was: <reason>."; a
+  waiting row moves inside its chain only and never before what it waits for. Near the bottom edge the page scrolls;
+  Escape cancels. Under reduced motion the rows jump and the ghost does not slide back. On the phone a CDP touch drag
+  from the grip moves the task, a swipe on the rest of the row scrolls the page, grips are 44 px and nothing scrolls
+  sideways; axe finds nothing.
+- Source: owner task fanin-806 (queue view 6/7, mockup v2 approved 2026-12-09). Test: `scripts/render/queuedrag.test.js`,
+  `scripts/render/queueplan.test.js`. Mark: CHANGES (new).
+
+**UI-R36**
+- Given: the UI-R35 queue, whose task c1 has a chain of five waiting tasks.
+- Then: (docs/dev/spec/ui.md "Chains travel along") "Chains travel along" is on by default: Down on a chain head sends
+  its op and one `after` op per chained task in one batch, the effect line adds "with its 3 chained tasks" and Undo
+  puts all of them back; off, the task moves alone. A move of 6 or more tasks (drag or `t`) shows an inline confirm on
+  the row ("Move c1 and the 5 tasks chained to it (6 in all) to pick #4?") and sends nothing until "Move 6 tasks";
+  Cancel sends nothing. A drop above the fix lane opens the expedite confirm on the row. On the phone the confirm and
+  the toggle are 44 px targets inside the screen; axe finds nothing.
+- Source: owner task fanin-806 (queue view 6/7). Test: `scripts/render/queuedrag.test.js`,
+  `scripts/render/queueplan.test.js`, `scripts/render/queueactions.test.js`, `scripts/render/queuekeys.test.js`. Mark:
+  CHANGES (new).
 
 **UI-29**
 - Given: a project whose forge (`forges.yaml`, kind `github` or `gitea`, `url` for Gitea) has a base URL, and a task

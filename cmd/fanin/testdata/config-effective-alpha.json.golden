@@ -76,6 +76,9 @@
     "/settings/host": "projects/alpha.yaml:2",
     "/settings/intake/min_text_chars": "default",
     "/settings/intake/strict": "default",
+    "/settings/lessons/max": "default",
+    "/settings/lessons/memory_chars": "default",
+    "/settings/lessons/window": "default",
     "/settings/loop": "default",
     "/settings/loop_stall_after": "default",
     "/settings/max_active_prs": "default",
@@ -160,6 +163,11 @@
     "intake": {
       "min_text_chars": 600,
       "strict": false
+    },
+    "lessons": {
+      "max": 5,
+      "memory_chars": 1500,
+      "window": "168h0m0s"
     },
     "loop": "bash",
     "loop_stall_after": "30m0s",

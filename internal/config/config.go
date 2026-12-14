@@ -282,6 +282,8 @@ type Project struct {
 	Roles Roles `yaml:"roles,omitempty"`
 	// ModelRules choose the worker model per task by fixed rules (MC-1).
 	ModelRules ModelRules `yaml:"model_rules,omitempty"`
+	// Lessons is the checklist of recent red causes in the worker prompt and the fix nudge (RC-2).
+	Lessons Lessons `yaml:"lessons"`
 	// Instructions and InstructionsFile are the standing rules of every worker prompt; at most one is set (WI-1).
 	Instructions     string `yaml:"instructions,omitempty"`
 	InstructionsFile string `yaml:"instructions_file,omitempty"`
@@ -294,6 +296,8 @@ type Project struct {
 	// ClashSeries are numbered series; ClashGapless those whose later PR waits, not a gap number (CH-31, CH-45).
 	ClashSeries  []string `yaml:"clash_series,omitempty"`
 	ClashGapless []string `yaml:"clash_gapless,omitempty"`
+	// ReserveNumbers makes workers reserve the ClashSeries numbers through fanind; the gate checks them (CH-48).
+	ReserveNumbers bool `yaml:"reserve_numbers,omitempty"`
 	// ReviewSkipPaths are the low-risk path patterns whose PRs get no review run (SCENARIOS OC-17).
 	ReviewSkipPaths []string `yaml:"review_skip_paths,omitempty"`
 	// ReviewScreenshotHosts allow-lists the PR body's screenshot hosts; empty means the review's default (OC-51).

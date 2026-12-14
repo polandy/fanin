@@ -16,6 +16,7 @@ const (
 	ToolVerify   = "fanin_verify"
 	ToolAsk      = "fanin_ask"
 	ToolDecide   = "fanin_decide"
+	ToolReserve  = "fanin_reserve"
 )
 
 // ServerName is the implementation name the worker server announces.
@@ -96,6 +97,18 @@ func NewServer(c *Client, version string) (*mcp.Server, error) {
 		res, err := c.Decide(ctx, in)
 		if err != nil {
 			return fail(ToolDecide, c.BaseURL(), err), nil, nil
+		}
+		return text(res.Text()), nil, nil
+	})
+	mcp.AddTool(srv, WriteTool(&mcp.Tool{
+		Name: ToolReserve,
+		Description: "Reserve the next number of a numbered series (a migration, an ADR) for this task. Use it " +
+			"whenever you add a file of a series the prompt lists, never derive the number from your checkout: " +
+			"fanind hands each task its own number, so parallel PRs never take the same one. Call it once per file.",
+	}, "Reserve a series number", false, false), func(ctx context.Context, _ *mcp.CallToolRequest, in Reserve) (*mcp.CallToolResult, any, error) {
+		res, err := c.Reserve(ctx, in)
+		if err != nil {
+			return fail(ToolReserve, c.BaseURL(), err), nil, nil
 		}
 		return text(res.Text()), nil, nil
 	})

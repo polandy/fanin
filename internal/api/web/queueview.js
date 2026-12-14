@@ -3,6 +3,8 @@
 import { pipePhone } from './pipeline-phone.js';
 import { stateColor, stateLabel } from './pipeline.js';
 import { API, el, needSignIn, post, readError, render, route, snap } from './app.js';
+import { grabFrom } from './queuedrag.js';
+import { CHAIN_CONFIRM_MIN, LANE_KEYS, LANE_LABELS, chainNote, chainOps, laneOf, planDrop, planKidDrop } from './queueplan.js';
 
 // RUN_STAGES are the snapshot stages listed above the queue, in this order.
 const RUN_STAGES = ['running', 'gating', 'merging'];
@@ -23,6 +25,8 @@ const PLACE_BEFORE = 'before';
 const PLACE_AFTER = 'after';
 const SEARCH_ID = 'qv-search';
 const FILTER_KEYS = ['project', 'state', 'priority'];
+const CODE_STALE = 'stale';
+const STALE_UNDO = 'Not undone: the queue changed since this move (a task started, was added or moved). Check the new order and move again.';
 
 // cache is the last read of GET /api/v1/queue and the snapshot it was read for; a new snapshot reads again.
 let cache = { snap: undefined, loading: false, data: null, error: null };
@@ -43,6 +47,10 @@ let flip = null;
 let reveal = false;
 // expediting is the open expedite confirm: the task and the reason typed so far.
 let expediting = null;
+// travel is the "Chains travel along" toggle: a move takes the waiting chain of the task along (page session).
+let travel = true;
+// confirming is the open confirm of a move of CHAIN_CONFIRM_MIN or more tasks: the task, project and command.
+let confirming = null;
 const REASON_ID = 'qv-exp-reason';
 // DUPLICATE_PREFIX starts the Ack detail of an expedite that matched an open fix lane task (docs/dev/spec/api.md).
 const DUPLICATE_PREFIX = 'duplicate of fix task';
@@ -89,7 +97,7 @@ export function queuePick(id) {
 }
 
 // classOf ranks the lanes the picker tries in order: fix lane, high, the rest; a move never crosses a lane border.
-const classOf = (e) => (e.fix_lane ? 0 : e.priority === PRIORITY_HIGH ? 1 : 2);
+const classOf = laneOf;
 
 // readyOf is the ready entries of a project in pick order, from the last read.
 function readyOf(project) {
@@ -132,51 +140,141 @@ async function reloadNow() {
   }
 }
 
-// change sends one command for a ready task, then shows its effect and an Undo; a refusal leaves the row where it is.
-async function change(e, project, cmd) {
+// headKids is the waiting chain folded under a head row, in fold order.
+function headKids(project, id) {
+  const pq = ((cache.data && cache.data.projects) || []).find((x) => x.project === project);
+  const h = pq ? projectRows(pq).find((x) => x.id === id) : null;
+  return h ? h.kids : [];
+}
+
+// chainKids is the chain that travels along with a move of id: its waiting chain, or none with the toggle off.
+const chainKids = (project, id) => (travel ? headKids(project, id) : []);
+
+// run sends a command, unless it moves CHAIN_CONFIRM_MIN or more tasks: then the row shows a confirm first.
+function run(e, project, cmd, top) {
+  if ((cmd.block || 1) >= CHAIN_CONFIRM_MIN) {
+    confirming = { id: e.id, e, project, cmd };
+    selected = e.id;
+    expediting = null;
+    effect = null;
+    refused = null;
+    render();
+    document.querySelector('.qa-chain-go')?.focus({ preventScroll: true });
+    return;
+  }
+  change(e, project, cmd, top);
+}
+
+// change sends a command for a ready task as a queue batch (docs/dev/spec/api.md, SCENARIOS OA-61), then shows its
+// effect and an Undo with the inverse batch the API answered; a refusal leaves the row where it is.
+async function change(e, project, cmd, fromTop) {
   const ready = readyOf(project);
   const was = e.position;
   const first = document.querySelector('.qv-row[data-id="' + CSS.escape(e.id) + '"]');
-  const top = first ? first.getBoundingClientRect().top : null;
+  const top = fromTop !== undefined ? fromTop : first ? first.getBoundingClientRect().top : null;
   refused = null;
-  const ok = await post('/tasks/' + encodeURIComponent(e.id) + '/' + cmd.path, cmd.body, null, {
-    onFail: (f) => { refused = { id: e.id, text: e.id + ' was not changed: ' + f.msg }; render(); },
+  let undo = null;
+  const ok = await post('/projects/' + encodeURIComponent(project) + '/queue/batch', cmd.batch, null, {
+    onOk: (d) => { undo = d && d.undo && d.undo.ops && d.undo.ops.length ? d.undo : null; },
+    onFail: (f) => { refused = { id: e.id, text: cmd.isUndo && f.code === CODE_STALE ? STALE_UNDO : e.id + ' was not changed: ' + f.msg }; render(); },
   });
   if (!ok) return;
   const read = await reloadNow();
   const now = read ? readyOf(project).find((x) => x.id === e.id) : null;
   const pos = now ? now.position : cmd.preview(ready);
   effect = { id: e.id, text: cmd.text(pos, was) };
-  toast = cmd.undo ? { id: e.id, project, text: effect.text, undo: cmd.undo(ready, e) } : null;
-  if (cmd.isUndo) effect = { id: e.id, text: 'Undone: ' + e.id + ' is back at pick #' + pos + '.' };
+  toast = !cmd.isUndo && undo ? { id: e.id, project, text: effect.text, undo: undoCmd(e, undo) } : null;
+  if (cmd.isUndo) effect = { id: e.id, text: 'Undone: ' + e.id + (pos > 0 ? ' is back at pick #' + pos : ' is back where it was') + '.' };
   if (top !== null) flip = { id: e.id, top };
   reveal = true;
   render();
 }
 
-// moveCmd builds the move command, its position preview, its effect line and its inverse single move.
-function moveCmd(e, body, undo = true) {
+// moveText is the effect line of a move: where it landed and the chain it took along.
+const moveText = (id, pos, was, chained) => (pos === was ? id + ' keeps pick #' + pos : id + ' moved to pick #' + pos + ' (was #' + was + ')') + chainNote(chained) + '.';
+
+// moveCmd builds a move batch (the task, then its chain when it travels along), its position preview and effect line.
+function moveCmd(e, place, ref, project) {
+  const kids = chainKids(project, e.id);
   return {
-    path: 'move', body,
-    preview: (ready) => previewMove(ready, e.id, body.place, body.ref),
-    text: (pos, was) => (pos === was ? e.id + ' keeps pick #' + pos + '.' : e.id + ' moved to pick #' + pos + ' (was #' + was + ').'),
-    undo: undo ? (ready, me) => {
-      const next = ready[ready.findIndex((x) => x.id === me.id) + 1];
-      return moveCmd(me, next ? { place: PLACE_BEFORE, ref: next.id } : { place: PLACE_BOTTOM }, false);
-    } : null,
-    isUndo: !undo,
+    batch: { ops: [{ task: e.id, place, ...(ref ? { ref } : {}) }, ...chainOps(e.id, kids, '')] },
+    block: 1 + kids.length,
+    preview: (ready) => previewMove(ready, e.id, place, ref),
+    text: (pos, was) => moveText(e.id, pos, was, kids.length),
   };
 }
 
-// priorityCmd builds the priority command and its inverse (the old priority).
-function priorityCmd(e, priority, undo = true) {
+// dropCmd builds the batch of a drop on a ready row from its plan (docs/dev/spec/ui.md "Drag and drop").
+function dropCmd(e, plan) {
   return {
-    path: 'priority', body: { priority },
+    batch: { ops: plan.ops },
+    block: plan.block,
+    preview: () => plan.to,
+    text: (pos, was) => (plan.priority ? e.id + ' is now ' + plan.priority + ': pick #' + pos + ' (was #' + was + ')' + chainNote(plan.chained) + '.'
+      : moveText(e.id, pos, was, plan.chained)),
+  };
+}
+
+// kidCmd builds the batch of a drop inside a chain; the effect line names the place in the chain after the read.
+function kidCmd(e, project, plan) {
+  return {
+    batch: { ops: plan.ops },
+    preview: () => 0,
+    text: () => e.id + ' moved to #' + (headKids(project, plan.head).findIndex((k) => k.id === e.id) + 1) + ' in the chain of ' + plan.head + ' (was #' + plan.from + ').',
+  };
+}
+
+// gapAt turns the gap the drag shows (the row after it, else the one before it) into a slot of list without id.
+function gapAt(list, id, t) {
+  const rest = list.filter((x) => x.id !== id);
+  if (t.before) return rest.findIndex((x) => x.id === t.before);
+  return t.after ? rest.findIndex((x) => x.id === t.after) + 1 : 0;
+}
+
+// dragOpts are the drag hooks of a row: the plan for a gap, and what a drop or a refusal does.
+function dragOpts(r, project, head) {
+  const onRefuse = (reason) => { refused = { id: r.id, text: r.id + ' stays where it was: ' + reason + '.' }; effect = null; render(); };
+  if (r.kind === ROW_WAITING) {
+    const kids = () => headKids(project, head);
+    return { kind: ROW_WAITING, head, onRefuse, planAt: (t) => planKidDrop(kids(), r.id, gapAt(kids(), r.id, t), head),
+      onDrop: (plan) => change(r, project, kidCmd(r, project, plan)) };
+  }
+  return { kind: ROW_READY, onRefuse, planAt: (t) => planDrop(readyOf(project), r.id, gapAt(readyOf(project), r.id, t), chainKids(project, r.id)),
+    onDrop: (plan, top) => {
+      if (!plan.expedite) { run(r, project, dropCmd(r, plan), top); return; }
+      selected = r.id;
+      expediting = { id: r.id, reason: '' };
+      confirming = null;
+      effect = null;
+      refused = null;
+      render();
+      document.getElementById(REASON_ID)?.focus();
+    } };
+}
+
+// chainConfirm is the inline confirm of a move that takes CHAIN_CONFIRM_MIN or more tasks along.
+function chainConfirm(r) {
+  const c = confirming;
+  const n = c.cmd.block;
+  return el('div', { class: 'qv-confirm qv-chain-confirm', role: 'group', 'aria-label': 'Confirm moving ' + r.id + ' with its chain', 'data-for': r.id },
+    el('p', {}, 'Move ' + r.id + ' and the ' + (n - 1) + ' tasks chained to it (' + n + ' in all) to pick #' + c.cmd.preview(readyOf(c.project)) + '?'),
+    el('button', { class: 'qv-btn qa-chain-go', type: 'button', onclick: () => { confirming = null; render(); change(c.e, c.project, c.cmd); } }, 'Move ' + n + ' tasks'),
+    el('button', { class: 'qv-btn qa-chain-cancel', type: 'button', onclick: () => { confirming = null; render(); focusActions(r.id); } }, 'Cancel'));
+}
+
+// priorityCmd builds a one-op priority batch.
+function priorityCmd(e, priority) {
+  return {
+    batch: { ops: [{ task: e.id, priority }] },
     preview: (ready) => previewPriority(ready, e.id, priority),
     text: (pos, was) => e.id + ' is now ' + priority + ': pick #' + pos + ' (was #' + was + ').',
-    undo: undo ? (ready, me) => priorityCmd(me, me.priority || PRIORITY_NORMAL, false) : null,
-    isUndo: !undo,
   };
+}
+
+// undoCmd sends back the inverse batch the API answered; it carries the queue revision, so the API refuses it once
+// anything else changed the queue.
+function undoCmd(e, batch) {
+  return { batch, isUndo: true, preview: () => e.position, text: () => '' };
 }
 
 // expedite sends the expedite with the typed reason; the row joins the fix lane band. It has no Undo.
@@ -237,7 +335,8 @@ function undoLast() {
   const t = toast;
   if (!t) return;
   toast = null;
-  const e = readyOf(t.project).find((x) => x.id === t.id);
+  const p = ((cache.data && cache.data.projects) || []).find((x) => x.project === t.project);
+  const e = p ? p.entries.find((x) => x.id === t.id) : null;
   if (e) change(e, t.project, t.undo);
   else render();
 }
@@ -257,15 +356,15 @@ function runFlip(f) {
 function bar(r, project) {
   const ready = r.kind === ROW_READY ? readyOf(project) : [];
   const i = ready.findIndex((x) => x.id === r.id);
-  const btn = (cls, label, to, cmd, disabled) => el('button', { class: 'qv-btn ' + cls, type: 'button', disabled: !!disabled, onclick: () => change(r, project, cmd) },
+  const btn = (cls, label, to, cmd, disabled) => el('button', { class: 'qv-btn ' + cls, type: 'button', disabled: !!disabled, onclick: () => run(r, project, cmd) },
     label + (disabled ? '' : to === r.position ? ' · stays #' + to : ' → #' + to));
   const kids = [];
   if (i >= 0) {
     const prev = ready[i - 1];
     const next = ready[i + 1];
-    const topC = moveCmd(r, { place: PLACE_TOP });
-    const upC = prev ? moveCmd(r, { place: PLACE_BEFORE, ref: prev.id }) : null;
-    const downC = next ? moveCmd(r, { place: PLACE_AFTER, ref: next.id }) : null;
+    const topC = moveCmd(r, PLACE_TOP, '', project);
+    const upC = prev ? moveCmd(r, PLACE_BEFORE, prev.id, project) : null;
+    const downC = next ? moveCmd(r, PLACE_AFTER, next.id, project) : null;
     const other = r.priority === PRIORITY_HIGH ? PRIORITY_NORMAL : PRIORITY_HIGH;
     const prioC = priorityCmd(r, other);
     kids.push(
@@ -274,13 +373,13 @@ function bar(r, project) {
       btn('qa-down', 'Down', downC ? downC.preview(ready) : 0, downC, !downC),
       btn('qa-prio', other === PRIORITY_HIGH ? 'High' : 'Normal', prioC.preview(ready), prioC),
       el('label', { class: 'qv-sel' }, el('span', { class: 'sr-only' }, 'Move ' + r.id + ' before'),
-        el('select', { class: 'qa-before', onchange: (ev) => { if (ev.target.value) change(r, project, moveCmd(r, { place: PLACE_BEFORE, ref: ev.target.value })); } },
+        el('select', { class: 'qa-before', onchange: (ev) => { if (ev.target.value) run(r, project, moveCmd(r, PLACE_BEFORE, ev.target.value, project)); } },
           el('option', { value: '' }, 'Move before…'),
           ready.filter((x) => x.id !== r.id).map((x) => el('option', { value: x.id }, x.id + ' · #' + x.position)))));
   }
   if (i >= 0 && !r.fix_lane) {
     kids.push(el('button', { class: 'qv-btn qa-expedite', type: 'button', 'aria-expanded': String(!!expediting && expediting.id === r.id),
-      onclick: () => { expediting = { id: r.id, reason: '' }; effect = null; refused = null; render(); document.getElementById(REASON_ID)?.focus(); } }, 'Expedite…'));
+      onclick: () => { expediting = { id: r.id, reason: '' }; confirming = null; effect = null; refused = null; render(); document.getElementById(REASON_ID)?.focus(); } }, 'Expedite…'));
   }
   kids.push(el('button', { class: 'qv-btn qa-details', type: 'button', onclick: () => { sheetOpen = true; render(); } }, 'Details'));
   return el('div', { class: 'qv-acts', role: 'group', 'aria-label': 'Actions for ' + r.id, 'data-for': r.id }, kids);
@@ -321,6 +420,7 @@ function toastEl() {
 function choose(id) {
   selected = selected === id ? '' : id;
   expediting = null;
+  confirming = null;
   effect = null;
   refused = null;
   render();
@@ -354,7 +454,7 @@ function projectRows(pq) {
   const running = snap.tasks.filter((t) => t.project === pq.project && RUN_STAGES.includes(t.stage))
     .sort((a, b) => RUN_STAGES.indexOf(a.stage) - RUN_STAGES.indexOf(b.stage))
     .map((t) => ({ id: t.id, title: t.title, kind: ROW_RUNNING, task: t, priority: t.priority || PRIORITY_NORMAL, fix_lane: t.fix_lane }));
-  const ready = pq.entries.filter((e) => e.position > 0).map((e) => ({ ...e, kind: ROW_READY }));
+  const ready = pq.entries.filter((e) => e.position > 0).map((e, i, all) => ({ ...e, kind: ROW_READY, bandStart: !i || laneOf(all[i - 1]) !== laneOf(e) }));
   const heads = [...running, ...ready];
   const byId = new Map(heads.map((h) => [h.id, h]));
   for (const h of heads) h.kids = [];
@@ -397,13 +497,18 @@ function pill(r) {
   return el('span', { class: 'qv-pos muted' }, r.kind === ROW_WAITING ? 'after' : 'behind');
 }
 
-// row is one task: its place, id and title as a link to the task page, its marks and why it waits.
+// row is one task: its grip, place, id and title as a link to the task page, its marks and why it waits. A ready row
+// outside the fix lane and a waiting row can be dragged (docs/dev/spec/ui.md "Drag and drop").
 function row(r, opts) {
+  const drag = (r.kind === ROW_READY && !r.fix_lane) || r.kind === ROW_WAITING ? dragOpts(r, opts.project, opts.head) : null;
+  const grab = (grip) => (ev) => grabFrom(ev, { ...drag, row: ev.currentTarget.closest('.qv-row'), grip });
   const act = r.kind === 'behind' ? null : el('button', { class: 'qv-act', type: 'button', 'aria-expanded': String(selected === r.id), 'aria-label': 'Actions for ' + r.id,
     onclick: () => choose(r.id) }, 'Actions');
   const why = r.kind === ROW_RUNNING ? null : r.kind === 'behind' ? (r.task ? stateLabel(r.task.state) : 'not in the queue') : r.wait ? r.wait.short : 'starts when a worker slot is free';
   return el('div', { class: 'qv-row' + (opts.ctx ? ' ctx' : '') + (selected === r.id ? ' sel' : '') + (r.kind === 'behind' ? ' qv-behind' : ''), 'data-id': r.id, 'data-state': r.kind === 'behind' ? ROW_WAITING : r.kind, 'aria-current': selected === r.id ? 'true' : null,
-    style: r.depth ? '--qd:' + r.depth : '' },
+    style: r.depth ? '--qd:' + r.depth : '', 'data-band': r.kind === ROW_READY ? LANE_KEYS[laneOf(r)] : null,
+    'data-band-label': r.bandStart ? LANE_LABELS[laneOf(r)] : null, 'data-band-start': !!r.bandStart, onpointerdown: drag ? grab(false) : null },
+  drag ? el('span', { class: 'qv-grip', 'aria-hidden': 'true', title: 'Drag to move ' + r.id, onpointerdown: grab(true) }, '⠿') : el('span', { class: 'qv-grip-none' }),
   pill(r),
   el('a', { class: 'qv-title', href: '#task/' + encodeURIComponent(r.id) }, el('span', { class: 'qv-id' }, r.id), r.title ? el('span', { class: 'qv-tt' }, r.title) : null),
   el('span', { class: 'qv-marks' },
@@ -419,6 +524,7 @@ function rowWith(r, opts, project) {
   const out = [row(r, opts)];
   if (selected === r.id && r.kind !== 'behind') out.push(bar(r, project));
   if (expediting && expediting.id === r.id && selected === r.id) out.push(confirmBar(r, project));
+  if (confirming && confirming.id === r.id) out.push(chainConfirm(r));
   if (refused && refused.id === r.id) out.push(el('p', { class: 'qv-refused', role: 'alert' }, refused.text));
   else if (effect && effect.id === r.id) out.push(el('p', { class: 'qv-effect', role: 'status' }, effect.text));
   return out;
@@ -442,10 +548,10 @@ function projectSection(pq, f, needle) {
         if (forced) { if (expanded) shut.add(key); else shut.delete(key); } else if (expanded) open.delete(key); else open.add(key);
         render();
       } }, h.kids.length + ' waiting behind') : null;
-    out.push(...rowWith(h, { ctx: active && !hit, fold }, pq.project));
+    out.push(...rowWith(h, { ctx: active && !hit, fold, project: pq.project }, pq.project));
     if (h.kids.length) {
       out.push(el('div', { class: 'qv-kids', id: kidsId, 'data-for': h.id, hidden: !expanded },
-        (forced ? kidsHit : h.kids).flatMap((k) => rowWith(k, {}, pq.project))));
+        (forced ? kidsHit : h.kids).flatMap((k) => rowWith(k, { project: pq.project, head: h.id }, pq.project))));
     }
   }
   if (!out.length) return null;
@@ -479,7 +585,9 @@ function toolbar(f, projects) {
         select('qv-priority', 'Priority', f.priority, PRIORITY_FILTERS, 'priority'))),
     el('div', { class: 'qv-tools' },
       el('button', { id: 'qv-open-all', type: 'button', onclick: all((k) => open.add(k)) }, 'Open all'),
-      el('button', { id: 'qv-fold-all', type: 'button', onclick: all((k) => open.delete(k)) }, 'Fold all')),
+      el('button', { id: 'qv-fold-all', type: 'button', onclick: all((k) => open.delete(k)) }, 'Fold all'),
+      el('label', { class: 'qv-travel' }, el('input', { id: 'qv-travel', type: 'checkbox', checked: travel, onchange: (ev) => { travel = ev.target.checked; render(); } }),
+        'Chains travel along')),
     keysHelp());
 }
 
@@ -503,7 +611,7 @@ export function renderQueue() {
     root.append(toolbar(f, projects), el('div', { class: 'qv-body' },
       sections.length ? el('div', { class: 'qv-list' }, sections)
         : el('p', { class: 'muted qv-empty' }, active ? 'No queued task matches the filters or the search.' : 'Nothing queued or running.'),
-      sheetOpen && selected ? sheet(c.data.projects) : null), toastEl());
+      sheetOpen && selected ? sheet(c.data.projects) : null), toastEl() || '');
     if (flip) { const fl = flip; flip = null; requestAnimationFrame(() => runFlip(fl)); }
     if (reveal) {
       reveal = false;
@@ -575,8 +683,8 @@ document.addEventListener('keydown', (ev) => {
     const ready = readyOf(proj());
     const i = ready.findIndex((x) => x.id === e.id);
     const to = ev.altKey && ev.key === 'ArrowUp' ? ready[i - 1] : ev.altKey && ev.key === 'ArrowDown' ? ready[i + 1] : null;
-    if (to) go(() => change(e, proj(), moveCmd(e, { place: ev.key === 'ArrowUp' ? PLACE_BEFORE : PLACE_AFTER, ref: to.id })));
-    else if (!ev.altKey && ev.key === 't' && i > 0) go(() => change(e, proj(), moveCmd(e, { place: PLACE_TOP })));
+    if (to) go(() => run(e, proj(), moveCmd(e, ev.key === 'ArrowUp' ? PLACE_BEFORE : PLACE_AFTER, to.id, proj())));
+    else if (!ev.altKey && ev.key === 't' && i > 0) go(() => run(e, proj(), moveCmd(e, PLACE_TOP, '', proj())));
     else if (!ev.altKey && ev.key === 'p') go(() => change(e, proj(), priorityCmd(e, e.priority === PRIORITY_HIGH ? PRIORITY_NORMAL : PRIORITY_HIGH)));
   }
 });

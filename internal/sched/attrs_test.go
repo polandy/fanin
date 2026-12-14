@@ -67,21 +67,23 @@ func TestGateVerdictAttrs(t *testing.T) {
 		name   string
 		pr     forge.PR
 		reason model.GateReason
+		cause  model.RedCause
 		nudge  model.NudgeKind
 	}{
-		{"EA-3_red_CI_is_a_red_verdict_with_reason_ci_red_and_a_fix_nudge", redPR(), model.ReasonCIRed,
-			model.NudgeKindFix},
-		{"EA-3_a_conflict_is_a_red_verdict_with_reason_conflict_and_a_conflict_nudge", conflictPR(),
-			model.ReasonConflict, model.NudgeKindConflict},
-		{"EA-3_a_red_review_is_a_red_verdict_with_reason_review_not_ready_and_a_review_nudge", reviewRedPR(),
-			model.ReasonReviewNotReady, model.NudgeKindReview},
+		{"EA-3_RC-1_red_CI_is_a_red_verdict_with_reason_ci_red_and_a_fix_nudge", redPR(), model.ReasonCIRed,
+			model.RedOther, model.NudgeKindFix},
+		{"EA-3_RC-1_a_conflict_is_a_red_verdict_with_reason_conflict_and_a_conflict_nudge", conflictPR(),
+			model.ReasonConflict, model.RedConflict, model.NudgeKindConflict},
+		{"EA-3_RC-1_a_red_review_is_a_red_verdict_with_reason_review_not_ready_and_a_review_nudge", reviewRedPR(),
+			model.ReasonReviewNotReady, model.RedReview, model.NudgeKindReview},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := prRig(t, mergeConfig(), tc.pr)
 			r.start()
 			run := r.startPR("a1", "")
 			r.redRound(run, 1)
-			want := model.Attrs{model.AttrVerdict: string(model.VerdictRed), model.AttrReason: string(tc.reason)}
+			want := model.Attrs{model.AttrVerdict: string(model.VerdictRed), model.AttrReason: string(tc.reason),
+				model.AttrRedCause: string(tc.cause)}
 			wantAttrsSubset(t, want, r.attrs("a1", model.EventGateVerdict))
 			wantNudge := []model.Attrs{{model.AttrKind: string(tc.nudge)}}
 			if diff := cmp.Diff(wantNudge, r.attrs("a1", model.EventWorkerNudged)); diff != "" {
@@ -270,4 +272,13 @@ func wantAttrsSubset(t *testing.T, want model.Attrs, got []model.Attrs) {
 			t.Errorf("gate_verdict attr %q = %q, want %q (all: %v)", k, got[0][k], v, got[0])
 		}
 	}
+}
+
+func TestGateReasonReserve(t *testing.T) {
+	t.Run("CH-53_a_reserve_cause_is_a_conflict_reason", func(t *testing.T) {
+		got, err := gateReason(gate.CauseReserve)
+		if err != nil || got != model.ReasonConflict {
+			t.Fatalf("gateReason = %q, %v; want %q", got, err, model.ReasonConflict)
+		}
+	})
 }

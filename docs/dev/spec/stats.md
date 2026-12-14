@@ -152,12 +152,14 @@ or mean without samples is null, a count is 0. Percentiles are nearest-rank.
 | `owner_interventions` | count | `owner_intervened` events in the window, read from the event log at query time (OA-52); lower is better, no target |
 | `arbiter_rulings`, `arbiter_answered`, `arbiter_agreed` | count | `question_asked` events with the `arbiter` attr (a question raised from an arbiter ruling, OC-36), the owner's answers to them, and those that matched the recommended option (OC-42, OC-43) |
 | `arbiter_agreement` | ratio | `arbiter_agreed` over `arbiter_answered`; no value without an answer; read-only, nothing switches `arbiter` from it |
+| `red_causes` | count | red `gate_verdict` events in the window, read from the event log at query time with their cause key (`red_cause` attr, or derived for an older verdict; [prompt](prompt.md#lessons), RC-6); `infra` included; lower is better, no target |
 
 `project` filters every metric but slot utilisation and peak workers, which belong to hosts. `breakdown` takes
 `by=project` (all but those two), `host` (slot utilisation, peak workers), `model` (tokens), `class` (slot
 occupancy: `fresh`, `gate_return`, `fix_lane`) or `kind` (queued wait: the mean seconds per wait kind over the tasks
 that waited that kind; owner interventions: the count per kind key such as `task_resume`, `hold_add` or
-`answer_off_recommendation`, see [owner](owner.md)). The arbiter measures break down by project only; the Stats view's
+`answer_off_recommendation`, see [owner](owner.md); red causes: the count per cause key such as `lint`, `coverage` or
+`infra`, RC-6). The arbiter measures break down by project only; the Stats view's
 Arbiter card shows the four per project. `fanin stats breakdown [--metric M] [--by project|kind] [--range R]
 [--project P]` prints it, by default the owner interventions per project. `tasks` lists the tasks behind a metric, worst first, optionally for one series `bucket`;
 ledger rows without a task form one row without an ID, and slot utilisation, peak workers and slot occupancy have
@@ -218,6 +220,28 @@ answers 201. `GET /api/v1/stats/series` carries the markers of its range in `mar
 `fanin stats report [--range 7d] [--project p]` (M13, SF-38) is the weekly report: a plain-text rendering of
 `summary`, `breakdown` (merged by project, tokens by model) and `health`, with no computation of its own, so a fixed
 set of API answers gives the same bytes. It replaces the separate weekly report (fanin-269).
+
+## Lessons memory (RC-14)
+
+`GET /api/v1/stats/lessons[?project=P]` answers each project's lessons memory ([prompt](prompt.md#lessons-memory)):
+its entries most-hit first with every field (`cause`, `rule`, `why`, `bad`, `good`, `trigger`, `check`) and their
+provenance (`task_id`, `pr`, `merged_at`, `hits`, `last_hit`), the characters they take in a prompt (`chars`, what
+`lessons.memory_chars` caps) and the outcome counts since the memory began (`counts`: `added`, `strengthened`,
+`malformed`, `rejected`, `evicted`, from `learn_counts`). It is not range-bound: the memory is what the next worker
+reads now. An unreadable store is a 500. `fanin stats lessons` and `fanin lessons` print it; the Stats view's Lessons
+memory card shows it, read on its own so a failure stays in the card. `DELETE /api/v1/lessons/{project}/{id}` (owner)
+removes one entry, `fanin lessons rm <project> <id>` calls it.
+
+## Prompt cache lost while waiting (SF-45 to SF-47)
+
+A run that idles longer than the prompt cache TTL pays to rewrite its context on the next call. The stats read this
+from the event log at query time (no stored facts, so a changed `cache_ttl` applies to old runs too):
+`GET /api/v1/stats/cache-loss` and the report section list the runs whose idle waits (real owner question, gating
+stretch, requeue gap) were longer than the TTL of their worker kind (`cache_ttl`, 5m or 1h), by wait kind, with the
+estimate `mean context per call x (cache write price - cache read price)` per lost wait. The context is the run's
+cache creation plus cache read tokens over its transcript model calls; the prices are the dated list prices of the
+run's model. It is an estimate: the real context at the wait differs from the mean, and 1h cache writes are priced
+higher than 5m ones by the provider, which the table of list prices does not model.
 
 ## Targets, regression and the service level expectation (metrics M08)
 

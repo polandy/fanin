@@ -42,14 +42,15 @@ const (
 	MeasureArbiterAgreed Measure = "arbiter_agreed"
 	// MeasureArbiterAgreement is the share of the owner answers that matched the recommended option.
 	MeasureArbiterAgreement Measure = "arbiter_agreement"
+	MeasureRedCauses        Measure = "red_causes" // red gate verdicts, by kind per RedCause (SCENARIOS RC-6)
 )
 
 // Measures lists every measure in summary order.
 var Measures = []Measure{MeasureMerged, MeasureCycleP50, MeasureCycleP85, MeasureLeadP50, MeasureFirstReview,
 	MeasureZeroTouch, MeasureRunsPerMerge, MeasureTokensPerMerge, MeasureTokens, MeasureRealQuestions, MeasureCIRed,
 	MeasureSlotUtilisation, MeasureReturnWaitP50, MeasureReturnWaitP85, MeasurePROpenP50, MeasurePROpenP85,
-	MeasureQueuedWait, MeasureConflictNudges, MeasureSlotOccupancy, MeasurePeakWorkers,
-	MeasureOwnerInterventions, MeasureArbiterRulings, MeasureArbiterAnswered, MeasureArbiterAgreed, MeasureArbiterAgreement}
+	MeasureQueuedWait, MeasureConflictNudges, MeasureSlotOccupancy, MeasurePeakWorkers, MeasureOwnerInterventions,
+	MeasureArbiterRulings, MeasureArbiterAnswered, MeasureArbiterAgreed, MeasureArbiterAgreement, MeasureRedCauses}
 
 // ParseMeasure reads a metric parameter.
 func ParseMeasure(s string) (Measure, error) {
@@ -96,7 +97,7 @@ func (m Measure) LowerIsBetter() bool {
 	switch m {
 	case MeasureCycleP50, MeasureCycleP85, MeasureLeadP50, MeasureRunsPerMerge, MeasureTokensPerMerge, MeasureTokens,
 		MeasureRealQuestions, MeasureCIRed, MeasureReturnWaitP50, MeasureReturnWaitP85, MeasurePROpenP50, MeasurePROpenP85,
-		MeasureQueuedWait, MeasureConflictNudges, MeasureOwnerInterventions:
+		MeasureQueuedWait, MeasureConflictNudges, MeasureOwnerInterventions, MeasureRedCauses:
 		return true
 	}
 	return false
@@ -118,7 +119,7 @@ const (
 func (m Measure) perHost() bool { return m == MeasureSlotUtilisation || m == MeasurePeakWorkers }
 
 // ParseDimension reads a by parameter for m: project for every measure but the per-host ones, host for
-// slot_utilisation and peak_workers, model for tokens, class for slot_occupancy, kind for queued_wait and owner_interventions.
+// slot_utilisation and peak_workers, model for tokens, class for slot_occupancy, kind for the per-kind counts.
 func ParseDimension(m Measure, s string) (Dimension, error) {
 	d := Dimension(s)
 	ok := false
@@ -132,11 +133,11 @@ func ParseDimension(m Measure, s string) (Dimension, error) {
 	case DimClass:
 		ok = m == MeasureSlotOccupancy
 	case DimKind:
-		ok = m == MeasureQueuedWait || m == MeasureOwnerInterventions
+		ok = m == MeasureQueuedWait || m == MeasureOwnerInterventions || m == MeasureRedCauses
 	}
 	if !ok {
 		return "", fmt.Errorf("%w by %q for metric %s; use project (host for slot_utilisation and peak_workers, model "+
-			"for tokens, class for slot_occupancy, kind for queued_wait and owner_interventions)", ErrUnknownDimension, s, m)
+			"for tokens, class for slot_occupancy, kind for queued_wait, owner_interventions and red_causes)", ErrUnknownDimension, s, m)
 	}
 	return d, nil
 }
@@ -187,6 +188,8 @@ type Data struct {
 	Interventions []InterventionRow
 	// Arbiter are the arbiter questions and their owner answers by time.
 	Arbiter []ArbiterRow
+	// RedCauses are the red gate verdicts with their cause by time.
+	RedCauses []RedCauseRow
 }
 
 // ForProject keeps the rows of project; empty keeps all. Host slot hours belong to hosts and stay.
@@ -223,6 +226,11 @@ func (d Data) ForProject(project string) Data {
 	for _, r := range d.Arbiter {
 		if r.Project == project {
 			out.Arbiter = append(out.Arbiter, r)
+		}
+	}
+	for _, r := range d.RedCauses {
+		if r.Project == project {
+			out.RedCauses = append(out.RedCauses, r)
 		}
 	}
 	return out
@@ -337,6 +345,8 @@ func Compute(m Measure, d Data, sc Scope) Value {
 		return computePeak(d.Slots, sc)
 	case MeasureOwnerInterventions:
 		return computeInterventions(d.Interventions, sc)
+	case MeasureRedCauses:
+		return computeRedCauses(d.RedCauses, sc)
 	case MeasureArbiterRulings, MeasureArbiterAnswered, MeasureArbiterAgreed, MeasureArbiterAgreement:
 		return computeArbiter(m, d.Arbiter, sc)
 	}

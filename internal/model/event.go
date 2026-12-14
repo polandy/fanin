@@ -65,6 +65,8 @@ const (
 	EventFixBlocked EventType = "fix_blocked"
 	// EventHoldPassed records an expedited fix-lane task starting past a ci hold, once per task (SCENARIOS MG-8).
 	EventHoldPassed EventType = "hold_passed"
+	// EventMergeAdmitted records a fix-lane merge that passed a ci hold of its project (SCENARIOS MG-19).
+	EventMergeAdmitted EventType = "merge_admitted"
 	// EventOwnerIntervened records an owner workaround, with its kind key in the kind attr (SCENARIOS OA-52).
 	EventOwnerIntervened EventType = "owner_intervened"
 	// EventScopeWidened records the owner adding globs to a live task's allowed_paths (SCENARIOS SC-3).
@@ -264,7 +266,7 @@ var AllEventTypes = []EventType{
 	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened, EventCapacityChanged, EventResourceKept,
 	EventDrainStarted, EventActivityCut, EventMilestoneState, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,
 	EventForgeRateLimited, EventModelQuotaLimited, EventModelQuotaPlanned, EventModelQuotaFallback, EventModelQuotaWarning, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
-	EventClashDetected, EventFixDuplicate, EventHoldPassed, EventPlanRequeued,
+	EventClashDetected, EventFixDuplicate, EventHoldPassed, EventMergeAdmitted, EventPlanRequeued,
 	EventOwnerIntervened, EventNothingOffTopic, EventDrainEnded, EventRateExceeded, EventForgeOutage,
 	EventSuppressed, EventTaskEdited, EventWorkSaved, EventTriaged, EventFixOrigin,
 	EventFixQueued, EventFixAdmitted, EventFixBlocked, EventTokenOverBudget,
@@ -326,7 +328,7 @@ var EventClasses = map[EventType]EventClass{
 	EventModelQuotaFallback: EventClassObservation, EventModelQuotaWarning: EventClassObservation, EventTokenOverBudget: EventClassState, EventDeployStarted: EventClassState,
 	EventDeployFailed: EventClassState, EventDeployed: EventClassState, EventSlotWaitStarted: EventClassState,
 	EventQueueWaiting: EventClassObservation, EventClashDetected: EventClassState, EventFixDuplicate: EventClassState,
-	EventHoldPassed: EventClassState, EventPlanRequeued: EventClassState, EventOwnerIntervened: EventClassState,
+	EventHoldPassed: EventClassState, EventMergeAdmitted: EventClassState, EventPlanRequeued: EventClassState, EventOwnerIntervened: EventClassState,
 	EventNothingOffTopic: EventClassState, EventDrainEnded: EventClassState, EventRateExceeded: EventClassState,
 	EventForgeOutage: EventClassState, EventSuppressed: EventClassState, EventWorkSaved: EventClassState,
 	EventTriaged: EventClassState, EventFixOrigin: EventClassState,

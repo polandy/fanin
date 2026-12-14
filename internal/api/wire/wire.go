@@ -319,6 +319,8 @@ type ProjectInfo struct {
 	// project is not paused, ResumeAt also for a pause without an end (SCENARIOS FP-16).
 	PausedSince *time.Time `json:"paused_since,omitempty"`
 	ResumeAt    *time.Time `json:"resume_at,omitempty"`
+	// PauseSource is PauseSourceOwner or PauseSourceAuto (a breaker, hold or limit); absent while not paused.
+	PauseSource string `json:"pause_source,omitempty"`
 	// Color is the effective palette name; ColorSource says whether it is derived or an override.
 	Color       string `json:"color"`
 	ColorSource string `json:"color_source"`

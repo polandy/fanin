@@ -358,9 +358,13 @@ func (s *Scheduler) spec(ctx context.Context, p config.Project, task model.Task,
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}
 	vars := prompt.Vars{Repo: p.Path, Base: p.Base, Hint: hint, Worktree: spec.Worktree, Branch: spec.Branch, PR: task.PR,
-		Instructions: rules, PRRules: hygiene.Describe(p), Handover: handover, NonRoutine: faninmcp.NonRoutineText()}
+		Instructions: rules, PRRules: hygiene.Describe(p), Handover: handover, NonRoutine: faninmcp.NonRoutineText(),
+		RedCauses: s.taskRedCauses(ctx, p, task), Memory: s.taskMemory(ctx, p, task)}
 	if p.Quality != nil {
 		vars.Mirror = p.Quality.Mirror
+	}
+	if err = s.promptExtras(ctx, p, &vars); err != nil {
+		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}
 	if name := promptName(kind, task.Shape, forgeKind); name == prompt.Worker {
 		spec.Prompt, err = prompt.RenderWorker(prompt.Facts{Explicit: task.OwnerTask,

@@ -988,6 +988,9 @@ A fix task that reports `nothing` while its hold stands goes to `needs_owner` wi
 stays: <text>`; the hold stays, so the red head is not held again. A base red only on checks named in
 `merge.head_only_checks` (they judge the head commit, so only the next merge turns them green) opens no hold, and a
 merge goes through a standing ci hold then (`Store.MergeHoldThrough`); a `merge` or `stop` hold still holds it.
+The merge of a task with `fix_lane` set also passes a ci hold of its project, its fix task or any other lane task
+(`admitFixLane`, MG-19): `mergeHeld` appends `merge_admitted` (`merge admitted past ci hold <id>: fix lane`) and asks
+`MergeHoldThrough` again, so a `merge` or `stop` hold still holds it. The ci hold stays until its own recheck lifts it.
 
 A PR the gate reads as not open (`closed`) is read once through `CIFixes.Merged`: merged outside fanind, the task
 ends `done` with `merged outside fanind: #<n>` (a `merged` event, the ci hold it fixed lifted, no post-merge hook);
@@ -1002,7 +1005,7 @@ Without `Deps.BaseCI` nothing is read, the timer only re-arms and no hold is lif
 ### Release hold (MG-31)
 
 A `release` hold (`model.HoldRelease`) carries the release PR in `holds.pr` (migration 0074). `model.Hold.StopsMerge`
-is the one merge rule of every hold kind: a ci hold spares its fix task, a release hold the task whose PR is its PR;
+is the one merge rule of every hold kind: a ci hold spares its fix task (and `mergeHeld` admits any fix-lane task past it, MG-19), a release hold the task whose PR is its PR;
 `Store.MergeHold` takes the task's PR for it, and the snapshot's PR classes and `why` use the same rule. A release
 hold never stops a fresh worker (`DispatchHold` ignores it), so nothing is parked and no run starts again.
 
@@ -1014,7 +1017,7 @@ hold whose PR is `MERGED` or `CLOSED`. A failed read is logged (`ReleaseUnreadLo
 disarms once no release hold stands. A fanind merge lifts the hold of its PR at once (`laneMerged`,
 `releaseMerged`). Every lift goes through hold_lifted, so `retryHeld` restarts the held merges with a re-gate.
 
-## Clashes (CH-30 to CH-37, CH-45, CH-46)
+## Clashes (CH-30 to CH-37, CH-45, CH-46, CH-48 to CH-53)
 
 Parallel tasks of one project must not add the same path or the same number of a numbered series (`clash_series`,
 default `adr/(\d{4})-` and `migrations/(\d{4})_`; see [config](config.md)). `internal/clash` is the pure check; `ClashChecks` (`Deps.Clashes`,
@@ -1055,6 +1058,25 @@ open item of the resumed run's handover. `clashHold` sits in front of the gate f
 and `pushed`: for a task with a recorded clash it reads `clashRead` in the background and, while the PR still yields,
 sets the run working and sends `nudge-clash` (`ClashNudges` at most, then `clashNudgeText` hands over). Otherwise
 `release` runs the original path.
+
+### Reserved numbers (CH-48 to CH-53)
+
+A project with `reserve_numbers: true` prevents a series clash instead of repairing it. `internal/reserve` hands
+out the numbers of the project's series (`clash_series`, or the defaults) to tasks; the clash detection above stays
+the fallback for projects without it and for a PR of no open task.
+
+- The worker prompt lists the series (`prompt.Vars.Series`, `SeriesHeading`) and tells the worker to take every
+  number of them from `fanin_reserve`, once per file, never from its checkout.
+- `fanin_reserve` (`POST /api/v1/runs/{id}/reserve`) checks the run token, picks the series by its pattern or a
+  path of one of its files, fetches `origin/<base>` into the project checkout and lists it (an unreadable base is an
+  error, never a number), and records with `Tx.ReserveNumber` the lowest number above the base's highest that no
+  task holds: max(base, reserved) + 1, or a number a canceled task gave back. The write transaction serialises two
+  tasks that reserve at once; the primary key refuses a second holder.
+- A task that moves to `done` or `canceled` releases its numbers in the same transaction (`setTaskState`); a merged
+  number is on the base by then. A `failed` task keeps them, it may be queued again.
+- The gate (`gate.Target.Reserved`, filled by `forges.For` from `store.PRReservations`) reads the files the PR adds
+  and is RED `reserve` for each file of a series whose number the PR's task did not reserve: "call fanin_reserve
+  ... and rename the file". The scheduler sends the fix nudge, as for `series`.
 
 ## Resume and release (OA-11, OA-12)
 
@@ -1108,6 +1130,17 @@ A `gate_retried` event (the owner's `retry gate`, OA-17) gates the reported run'
 `result_reported` would. A `task_marked_done` event (`mark done`) drops the loop's state of the task and closes the
 pane of the run it ended, as `task_resumed` does.
 
+## Scope question answers (SC-6, SC-17, SC-19)
+
+A run may wait on several questions at once (fanind's scope question, a worker tool question, a permission prompt)
+and the owner answers them in any order. The scheduler acts on the scope answer once the task is `running` again
+and the run is still `reported`: on the run's newest answered scope question whose `question_answered` event is newer
+than the run's last `result_reported`, whatever question was answered last. `Widen allowed_paths` on a `blocked`
+run sends it back to work with a `run_state` event: a `done_pr` the worker reported while the run still waited
+(a `late_result` with its `pr` attr) becomes the run's result and is gated, else the worker gets
+`nudge-scope-widened`. Its next `fanin_report` is an ordinary `result_reported`. `Leave as is` never sends the run
+back: a `blocked` run goes to the stuck question, a `done_pr` is gated with `fanin/scope` red (SC-6).
+
 ## Reconciliation (WD-8)
 
 The decision: [ADR-0016](../adr/0016-activity-leases-and-the-reconcile-pass.md).
@@ -1155,6 +1188,11 @@ transaction with the repair where the repair is a store write:
   `pushed` branch is sent to it as `nudge-late` (`late result adopted: <run> (<kind>)`). Any other kind, or a task
   of another shape, is kept as it is (`late result kept, not adopted: ...`). Each late result is decided once, by
   its `reconciled` event; until a live current run exists the pass looks again. No LLM call.
+- A running task whose live run is `reported`, with no open question and a `late_result` newer than the run's last
+  `result_reported` (SC-20): a late `done_pr` with its `pr` attr sends the run back to work (`run_state` to
+  `working`, `late done_pr adopted`) and stores the PR as its result, so the usual `result_reported` handling gates
+  it (`late result adopted: <run> (<kind>)`); any other kind raises the stuck question once (`late result of a
+  reported run, owner asked: <run> (<kind>)`). Decided once, by its `reconciled` event.
 - A `stall`, `worker_timeout` or `await` timer whose task has ended or whose latest run has ended or reported, and a
   gate timer of a task that is not gating and has no gate turn in flight: disarmed (`timer no longer needed:
   disarmed <kind>`). The `ci_hold` timer belongs to its hold and is left alone.

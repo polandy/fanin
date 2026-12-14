@@ -117,6 +117,7 @@ func schedDepsForges(cfg config.Config, st *store.Store, notifier notify.Notifie
 		return sched.Deps{}, nil, err
 	}
 	fg.book = d.book
+	fg.reservations = st
 	state := filepath.Join(filepath.Dir(cfg.Store), StateDir)
 	if err := os.MkdirAll(state, 0o700); err != nil {
 		return sched.Deps{}, nil, fmt.Errorf("make the state directory %s: %w; make it writable or move the store", state, err)
@@ -144,7 +145,8 @@ func schedDepsForges(cfg config.Config, st *store.Store, notifier notify.Notifie
 		Planner:   plan.New(headless.New(exec.Runner{Clock: d.clock, Secrets: d.secrets}), 0),
 		Triage:    triage.New(headless.New(exec.Runner{Clock: d.clock, Secrets: d.secrets}), cfg.Picker.Model, 0),
 		CIRerun:   fg,
-		Files:     sched.Files{Dir: filepath.Join(filepath.Dir(cfg.Store), RunsDir), DaemonURL: "http://" + cfg.Listen}}, fg, nil
+		Files: sched.Files{Dir: filepath.Join(filepath.Dir(cfg.Store), RunsDir), DaemonURL: "http://" + cfg.Listen,
+			Kinds: cfg.WorkerKinds}}, fg, nil
 }
 
 // realWorkers switches per project between the herdr runtime behind the opencode sandbox and hc, and the headless picker.

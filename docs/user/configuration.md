@@ -399,6 +399,8 @@ quality:
   promote_after: 2          # default 2
   nightly: [mutation]       # mutation, bombadil, formal
   auto_task_limit: 3        # default 3
+  lesson_decay_weeks: 8     # default 8
+  lesson_budget_bytes: 2048 # default 2048, 256 to 16384
 ```
 
 `mirror` is required; an unknown key under `quality` is an error. `fanin config effective <project>` shows the block
@@ -408,8 +410,15 @@ With `mirror`, a worker's `fanin_verify` and the push guard hook run that one co
 `verify` steps, and the worker prompt names it. `guard_paths` is enforced at the gate: a green PR whose diff loosens a matching file (a baseline number up, a rule
 disabled, an exception added, a check step removed, or any change fanin cannot tell from one) turns RED with cause
 `owner` and waits for your go for that PR; a tightening diff passes. To hold every change to a set of files, not only a loosening one, list
-them in the repo file `gate.owner_paths_file` names. The rest of the block is only read and checked
-for now.
+them in the repo file `gate.owner_paths_file` names.
+
+Lessons: each review finding counts a hit on its rule as a lesson of the project (with the reviewer's one-line
+`lesson`, if it gave one), and a milestone close counts one more for each rule found on two or more of its tasks. A
+lesson not hit for `lesson_decay_weeks` moves to a cold archive; a new hit brings it back. The most-hit lessons go into
+every worker prompt as a `Lessons from past reviews` block of at most `lesson_budget_bytes`; the rest wait in the
+archive. A lesson whose rung is `compiler` or `check` never goes into a prompt: once it has `promote_after` hits,
+fanin queues one task `check: enforce <rule>` to turn it into a check, at most `auto_task_limit` of them open at once.
+`report` and `nightly` are only read and checked for now.
 
 ## worker-kinds.yaml
 
@@ -419,6 +428,7 @@ kinds:
     runtime: herdr
     models: [haiku, sonnet, opus, fable]
     opt_in_models: [fable]          # only an explicit --model fable selects it
+    cache_ttl: 1h                   # optional: 5m (default) or 1h; 1h asks Claude for the long prompt cache, for kinds that wait on the owner
     effort_ladder: [medium, high]   # optional: a run's first red gate raises effort to high in the same session
     default_model: sonnet
   opencode:
@@ -535,6 +545,7 @@ Project-only keys (not allowed under `defaults`):
 | `instructions` | string | none | standing rules appended to every worker prompt, at most 16 KiB; not with `instructions_file` (WI-1) |
 | `instructions_file` | relative path | none | file of the checkout whose text is appended to every worker prompt; missing, empty, over 16 KiB or linked out of the checkout fails the task (WI-3, WI-4) |
 | `review_checks` | list | none | extra review evidence; kind `render` attaches the screenshots a CI artifact on the head carries (see Review checks) |
+| `reserve_numbers` | bool | `false` | workers reserve each number of the `clash_series` from fanind (`fanin_reserve`) when they add a file, so parallel PRs never take the same number; a PR whose new numbered file uses a number its task did not reserve is RED until the worker renames it. Off, the later PR of a clash renumbers |
 | `clash_series` | list of regexes | `adr/(\d{4})-`, `migrations/(\d{4})_` | numbered series (one capture group for the number): two open PRs that add the same number clash and the later one renumbers |
 | `clash_gapless` | list of regexes | `migrations/(\d{4})_` | the `clash_series` patterns whose numbers must stay gapless: the later PR of a clash does not take a gap number but waits until the earlier open PRs of the series merge or close, then renumbers to main's next number |
 | `review_skip_paths` | list of patterns | none | a PR whose changed files all match is ready without a review run (see Review checks) |
@@ -585,6 +596,10 @@ Settings, in a project file or under `defaults`:
 | `scope_auto_widen` | bool | `true` | a PR that changes a file outside the task's `allowed_paths`: fanind adds the files itself, records `scope_widened` by `fanind` and one decision for your review, and re-posts `fanin/scope`; it asks you instead when a path is a glob, matches `quality.guard_paths` or a forge workflow directory, sits in another open task's `allowed_paths`, or the task would pass 10 such files or 20 entries |
 | `auto_answer` | bool | `true` | fanind answers a routine stuck question (resume, retry gate) with its own recommendation once `auto_answer_grace` has passed, and logs `auto-answered <task>: <option>`; never a cancel, release, mark done, failed task, high-priority task or one labelled `release`, `high-impact`, `secrets`, `deletion` or `deploy`; at most twice per task |
 | `auto_answer_grace` | duration | `5m` | how long a routine stuck question waits for you before fanind answers it |
+| `lessons.window` | duration | `168h` | how far back fanind counts the project's red gate verdicts for the checklist of recent red causes it gives every new PR worker and every fix nudge |
+| `lessons.max` | 0–8 | `5` | most causes that checklist names, most frequent first; `0` turns it off. Infra reds (cancelled runs, rate limits, runner or network failures) are counted in `fanin stats` but never named |
+| `lessons.memory_chars` | 0–16000 | `1500` | size of the project's lessons memory: after a fix round a worker writes a `## Lessons` section into its PR, and on merge fanind keeps each lesson (cause, rule, why, check, trigger, a bad and a good example) for every later PR worker and fix nudge of the project. Past this many characters the lesson with the fewest hits, then the oldest, is dropped; `0` turns the memory off. See [operation](operation.md#lessons-memory) |
+| `lessons.lines.<cause>` | one line, ≤ 200 characters | shipped rule | your own rule for one cause, in place of the shipped line; causes: `lint`, `test`, `coverage`, `scope`, `commit-order`, `screenshots`, `e2e`, `conflict`, `review`, `verify`. Example: `lessons: {lines: {lint: "Run make lint-fix before every commit, because our linter is strict."}}` |
 | `worker_max_wall` | duration | `90m` | a run this long past its start hands over to a fresh run, even while it works; once `budgets.max_runs_per_task` runs are used, the task pauses |
 | `budgets.fix_rounds_per_run` | integer ≥ 0 | `2` | fix rounds one run may take; one more rolls over to a fresh run. A nudge that names several reasons (failed checks, a review not ready, a conflict) is one round |
 | `budgets.rollover_pct` | 1–100 | `75` | context use that rolls over to a fresh run |
@@ -766,7 +781,7 @@ config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model
 
 | When | Keys |
 |---|---|
-| at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `budgets`, `merge`, `intake`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `scope_auto_widen`, `gate`, `quality`, `permissions`, `color` |
+| at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `budgets`, `merge`, `intake`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `scope_auto_widen`, `lessons`, `gate`, `quality`, `permissions`, `color` |
 | for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_run`, `explore`), `todo_file`, `worktree_dir`, `instructions` |
 | after a restart only | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `drain_timeout`, `api`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml` (except that a `token_file` is read again at each reload), `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
 
