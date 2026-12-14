@@ -11,6 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/cli"
 	"github.com/polandy/fanin/internal/deploy"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtime/testutil"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/version"
 )
@@ -329,4 +330,38 @@ func TestDeployDrainCommand(t *testing.T) {
 			t.Errorf("ready with a post-merge task in a drain: exit %d, stderr %q, want not ready", code, errOut)
 		}
 	})
+}
+
+// see SCENARIOS DP-16: deploy deployed with a repository clears only the pending tasks whose merge is an ancestor of
+// the deployed commit; a git failure is an error and leaves the record.
+func TestDeployDeployedCoverage(t *testing.T) {
+	const repo = "/r/self"
+	ancestor := func(merge string) []string {
+		return []string{gitProgram, "-C", repo, "merge-base", "--is-ancestor", merge, "abc2"}
+	}
+	dir := t.TempDir()
+	for _, m := range [][]string{{"abc1", "t1"}, {"abc3", "t3"}} {
+		if err := deploy.MarkMerged(dir, m[0], m[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := testutil.NewRecordingRunner(t)
+	r.Expect(ancestor("abc1"), testutil.Reply{})
+	r.Expect(ancestor("abc3"), testutil.Reply{ExitCode: 1})
+	prev := deployRunner
+	deployRunner = r
+	t.Cleanup(func() { deployRunner = prev })
+	if code, _, errOut := runArgs(t, defaultRegistry, nil, deployCommand, "deployed", dir, "abc2", repo); code != cli.ExitOK {
+		t.Fatalf("deployed: exit %d, stderr %s", code, errOut)
+	}
+	got, err := deploy.Read(dir)
+	if err != nil || got.Deployed != "abc2" || len(got.Pending) != 1 || got.Pending[0].Task != "t3" {
+		t.Fatalf("record = %+v, %v", got, err)
+	}
+	r2 := testutil.NewRecordingRunner(t)
+	r2.Expect(ancestor("abc3"), testutil.Reply{ExitCode: 128})
+	deployRunner = r2
+	if code, _, _ := runArgs(t, defaultRegistry, nil, deployCommand, "deployed", dir, "abc2", repo); code == cli.ExitOK {
+		t.Error("a failing git check recorded the deploy")
+	}
 }
