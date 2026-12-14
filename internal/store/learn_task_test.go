@@ -250,3 +250,44 @@ func TestLR10InterventionCause(t *testing.T) {
 		t.Errorf("LearnRows = %+v, %v; want one intervention after the merge", rows, err)
 	}
 }
+
+// TestLR14EntryEvaluationAndCauseCount: an entry's evaluation count and judged time round-trip, an unknown entry is
+// ErrNotFound, and CauseCount counts reds of a cause in a span (SCENARIOS LR-14, LR-11).
+func TestLR14EntryEvaluationAndCauseCount(t *testing.T) {
+	s, clk := newStore(t)
+	ctx := context.Background()
+	var id int64
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		var err error
+		id, err = tx.AddLearnEntry(ctx, model.LearnEntry{Project: project, Cause: model.RedLint, Rule: "r", TaskID: "t", PR: 1,
+			MergedAt: tx.Now()})
+		return err
+	})
+	clk.Advance(time.Hour)
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		return tx.SetLearnEntryEvaluation(ctx, project, id, 2, false)
+	})
+	got, err := s.LearnEntries(ctx, project)
+	if err != nil || len(got) != 1 || got[0].Evaluations != 2 || !got[0].EvaluatedAt.IsZero() {
+		t.Fatalf("entries = %+v, %v; want two inconclusive evaluations and no judged time", got, err)
+	}
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		return tx.SetLearnEntryEvaluation(ctx, project, id, 2, true)
+	})
+	if got, _ := s.LearnEntries(ctx, project); !got[0].EvaluatedAt.Equal(clk.Now()) {
+		t.Errorf("EvaluatedAt = %v, want %v", got[0].EvaluatedAt, clk.Now())
+	}
+	err = s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
+		return tx.SetLearnEntryEvaluation(ctx, project, id+99, 1, false)
+	})
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("SetLearnEntryEvaluation(unknown) = %v, want ErrNotFound", err)
+	}
+	from := clk.Now()
+	clk.Advance(time.Minute)
+	learnRed(t, s, "t1", 1, model.RedLint, "a")
+	learnRed(t, s, "t2", 2, model.RedTest, "b")
+	if n, err := s.CauseCount(ctx, project, model.RedLint, from, clk.Now()); err != nil || n != 1 {
+		t.Errorf("CauseCount(lint) = %d, %v; want 1", n, err)
+	}
+}
