@@ -97,6 +97,9 @@ func (s *Scheduler) settleDuplicates(ctx context.Context, p config.Project, id m
 
 // laneCancelled runs the cancel follow-up of a task, settles its duplicates, then its fix-task follow-up.
 func (s *Scheduler) laneCancelled(ctx context.Context, p config.Project, id model.TaskID) error {
+	if err := s.salvageCancelled(ctx, p, id); err != nil {
+		return err
+	}
 	if err := s.cancelled(ctx, p, id); err != nil {
 		return err
 	}

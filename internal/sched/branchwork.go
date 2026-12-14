@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -221,4 +222,67 @@ func (g GitBranchWork) MergeFacts(ctx context.Context, p config.Project, tree st
 			mergecheck.ErrBadMerge.Error()+": ")), nil
 	}
 	return "", err
+}
+
+// Salvager reads what a run changed and saves a cancelled run's work; an optional part of a BranchWork (SCENARIOS
+// SC-27, SP-36).
+type Salvager interface {
+	// Changed lists the files of tree's commits past origin's base plus its uncommitted and untracked files.
+	Changed(ctx context.Context, p config.Project, tree string) ([]string, error)
+	// Salvage commits everything uncommitted in tree, hooks skipped, and pushes HEAD to branch when it holds commits
+	// past origin's base; it reports whether it pushed.
+	Salvage(ctx context.Context, p config.Project, tree, branch, message string) (bool, error)
+}
+
+// Changed lists the files tree changed against origin's base, committed or not, each once and sorted.
+func (g GitBranchWork) Changed(ctx context.Context, p config.Project, tree string) ([]string, error) {
+	var files []string
+	for _, args := range [][]string{
+		{"diff", "--name-only", "origin/" + p.Base + "...HEAD", "--"},
+		{"diff", "--name-only", "HEAD", "--"},
+		{"ls-files", "--others", "--exclude-standard"},
+	} {
+		out, err := g.git(ctx, tree, args...)
+		if err != nil {
+			return nil, err
+		}
+		for _, line := range strings.Split(out, "\n") {
+			if line = strings.TrimSpace(line); line != "" {
+				files = append(files, line)
+			}
+		}
+	}
+	slices.Sort(files)
+	return slices.Compact(files), nil
+}
+
+// Salvage commits the uncommitted work in tree and pushes HEAD to branch without force when HEAD holds commits past
+// origin's base.
+func (g GitBranchWork) Salvage(ctx context.Context, p config.Project, tree, branch, message string) (bool, error) {
+	status, err := g.git(ctx, tree, "status", "--porcelain")
+	if err != nil {
+		return false, err
+	}
+	if strings.TrimSpace(status) != "" {
+		for _, args := range [][]string{{"add", "-A"}, {"commit", "--no-verify", "-m", message}} {
+			if _, err := g.git(ctx, tree, args...); err != nil {
+				return false, err
+			}
+		}
+	}
+	out, err := g.git(ctx, tree, "rev-list", "--count", "origin/"+p.Base+"..HEAD")
+	if err != nil {
+		return false, err
+	}
+	n, convErr := strconv.Atoi(strings.TrimSpace(out))
+	if convErr != nil {
+		return false, fmt.Errorf("sched: git rev-list --count in %s answered %q, want a number", tree, out)
+	}
+	if n == 0 {
+		return false, nil
+	}
+	if _, err := g.git(ctx, tree, "push", "--no-verify", "origin", "HEAD:refs/heads/"+branch); err != nil {
+		return false, err
+	}
+	return true, nil
 }
