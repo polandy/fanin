@@ -20,6 +20,9 @@ const AskRoutineAnswer = "this is a routine question and fanin opened no questio
 	"your own recommendation, record it with fanin_decide (important: true for scope, a spec contradiction, costly rework, " +
 	"an incompatible API or schema change or no clear recommendation) and go on, do not wait"
 
+// AskScopeAllowedFmt is the answer to a scope question whose paths allowed_paths already covers; %s lists them.
+const AskScopeAllowedFmt = "these paths are already in allowed_paths, so fanin opened no question: %s; go on with your work"
+
 // AskPath is the daemon route that asks the owner a run's question and waits for the answer.
 func AskPath(run string) string { return "/api/v1/runs/" + url.PathEscape(run) + "/ask" }
 
@@ -48,7 +51,7 @@ type AskAnswer struct {
 	Option int `json:"option,omitempty"`
 	// Owner is true when the owner answered, false when fanin closed the question.
 	Owner bool `json:"owner,omitempty"`
-	// Routine is true when fanin refused the question as routine; Answer then tells the worker to use fanin_decide.
+	// Routine is true when fanin opened no question (routine, or a scope question with nothing left to widen); Answer tells the worker what to do.
 	Routine bool `json:"routine,omitempty"`
 }
 
