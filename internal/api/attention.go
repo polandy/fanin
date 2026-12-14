@@ -227,5 +227,8 @@ func slotsNote(info wire.ProjectInfo, tasks []wire.Task) string {
 			return head + "a fix-lane task passes max_parallel"
 		}
 	}
+	if info.ReturnSlots > 0 && info.SlotsUsed <= info.MaxParallel+info.ReturnSlots {
+		return head + fmt.Sprintf("a gate return uses one of the %d return_slots past max_parallel", info.ReturnSlots)
+	}
 	return head + "max_parallel was lowered below the runs in flight; no new task starts until they end"
 }

@@ -454,3 +454,16 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   fallback for them.
 - Source: owner task fanin-896. Test: `internal/gate/reserve_test.go`, `cmd/fanind/required_test.go`,
   `internal/sched/attrs_test.go`. Mark: CHANGES (new).
+
+**CH-54**
+- Given: a project with `return_slots` (integer >= 0, default 0), every `max_parallel` slot held and a gating task
+  whose red verdict needs a fix nudge.
+- Then: the gate return goes `running` at once on one of the `return_slots` past `max_parallel`, with no
+  `slot_wait_started`; a queued new task still waits, because new work never takes a return slot. Once
+  `max_parallel + return_slots` slots are held, a further return waits as in CH-10; a fix-lane return gets
+  `return_slots` on top of the lane's slots. `return_slots: 0` keeps CH-10 as it is, a negative value is a config
+  error naming `/return_slots`. The snapshot's `project_info` carries `return_slots`, and `slots_note` says a gate
+  return uses one while the slots in use stay within `max_parallel + return_slots`. The owner sizes it from the
+  measured `return_slot_wait_p50`/`p85` (SF-29).
+- Source: owner task fanin-658. Test: `internal/sched/return_slots_test.go`, `internal/config/return_slots_test.go`,
+  `internal/api/attention_test.go`. Mark: CHANGES (new).
