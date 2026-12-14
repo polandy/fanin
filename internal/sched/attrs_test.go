@@ -273,3 +273,12 @@ func wantAttrsSubset(t *testing.T, want model.Attrs, got []model.Attrs) {
 		}
 	}
 }
+
+func TestGateReasonReserve(t *testing.T) {
+	t.Run("CH-53_a_reserve_cause_is_a_conflict_reason", func(t *testing.T) {
+		got, err := gateReason(gate.CauseReserve)
+		if err != nil || got != model.ReasonConflict {
+			t.Fatalf("gateReason = %q, %v; want %q", got, err, model.ReasonConflict)
+		}
+	})
+}

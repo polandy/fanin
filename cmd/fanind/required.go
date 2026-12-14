@@ -11,6 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/scope"
 )
 
@@ -59,6 +60,9 @@ func (f *forges) For(ctx context.Context, p config.Project, pr int) (gate.Reader
 		t.GuardPaths = p.Quality.GuardPaths
 	}
 	if t.Series, err = clash.ParseSeries(p.ClashSeries); err != nil {
+		return nil, gate.Target{}, err
+	}
+	if t.Reserved, err = f.reserved(ctx, p, pr); err != nil {
 		return nil, gate.Target{}, err
 	}
 	if kind == forge.KindGitea {
@@ -120,4 +124,26 @@ func (f *forges) requiredChecks(ctx context.Context, client forge.Forge, p confi
 		}
 	}
 	return out, nil
+}
+
+// prReservations reads the open task of a PR and the series numbers it reserved (store.Store).
+type prReservations interface {
+	PRReservations(ctx context.Context, project string, pr int) (model.TaskID, map[string][]int, error)
+}
+
+// reserved returns the numbers the task of PR pr reserved when p reserves numbers; nil for a project without
+// reserve_numbers or a PR of no open task (SCENARIOS CH-53).
+func (f *forges) reserved(ctx context.Context, p config.Project, pr int) (*gate.Reserved, error) {
+	if !p.ReserveNumbers || f.reservations == nil {
+		return nil, nil
+	}
+	task, numbers, err := f.reservations.PRReservations(ctx, p.Name, pr)
+	if err != nil {
+		return nil, fmt.Errorf("read the reserved numbers of %s PR #%d: %w; the gate cannot tell a reserved number "+
+			"from a taken one", p.Name, pr, err)
+	}
+	if task == "" {
+		return nil, nil
+	}
+	return &gate.Reserved{Task: string(task), Numbers: numbers}, nil
 }

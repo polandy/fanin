@@ -1011,7 +1011,7 @@ hold whose PR is `MERGED` or `CLOSED`. A failed read is logged (`ReleaseUnreadLo
 disarms once no release hold stands. A fanind merge lifts the hold of its PR at once (`laneMerged`,
 `releaseMerged`). Every lift goes through hold_lifted, so `retryHeld` restarts the held merges with a re-gate.
 
-## Clashes (CH-30 to CH-37, CH-45, CH-46)
+## Clashes (CH-30 to CH-37, CH-45, CH-46, CH-48 to CH-53)
 
 Parallel tasks of one project must not add the same path or the same number of a numbered series (`clash_series`,
 default `adr/(\d{4})-` and `migrations/(\d{4})_`; see [config](config.md)). `internal/clash` is the pure check; `ClashChecks` (`Deps.Clashes`,
@@ -1052,6 +1052,25 @@ open item of the resumed run's handover. `clashHold` sits in front of the gate f
 and `pushed`: for a task with a recorded clash it reads `clashRead` in the background and, while the PR still yields,
 sets the run working and sends `nudge-clash` (`ClashNudges` at most, then `clashNudgeText` hands over). Otherwise
 `release` runs the original path.
+
+### Reserved numbers (CH-48 to CH-53)
+
+A project with `reserve_numbers: true` prevents a series clash instead of repairing it. `internal/reserve` hands
+out the numbers of the project's series (`clash_series`, or the defaults) to tasks; the clash detection above stays
+the fallback for projects without it and for a PR of no open task.
+
+- The worker prompt lists the series (`prompt.Vars.Series`, `SeriesHeading`) and tells the worker to take every
+  number of them from `fanin_reserve`, once per file, never from its checkout.
+- `fanin_reserve` (`POST /api/v1/runs/{id}/reserve`) checks the run token, picks the series by its pattern or a
+  path of one of its files, fetches `origin/<base>` into the project checkout and lists it (an unreadable base is an
+  error, never a number), and records with `Tx.ReserveNumber` the lowest number above the base's highest that no
+  task holds: max(base, reserved) + 1, or a number a canceled task gave back. The write transaction serialises two
+  tasks that reserve at once; the primary key refuses a second holder.
+- A task that moves to `done` or `canceled` releases its numbers in the same transaction (`setTaskState`); a merged
+  number is on the base by then. A `failed` task keeps them, it may be queued again.
+- The gate (`gate.Target.Reserved`, filled by `forges.For` from `store.PRReservations`) reads the files the PR adds
+  and is RED `reserve` for each file of a series whose number the PR's task did not reserve: "call fanin_reserve
+  ... and rename the file". The scheduler sends the fix nudge, as for `series`.
 
 ## Resume and release (OA-11, OA-12)
 

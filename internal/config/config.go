@@ -296,6 +296,8 @@ type Project struct {
 	// ClashSeries are numbered series; ClashGapless those whose later PR waits, not a gap number (CH-31, CH-45).
 	ClashSeries  []string `yaml:"clash_series,omitempty"`
 	ClashGapless []string `yaml:"clash_gapless,omitempty"`
+	// ReserveNumbers makes workers reserve the ClashSeries numbers through fanind; the gate checks them (CH-48).
+	ReserveNumbers bool `yaml:"reserve_numbers,omitempty"`
 	// ReviewSkipPaths are the low-risk path patterns whose PRs get no review run (SCENARIOS OC-17).
 	ReviewSkipPaths []string `yaml:"review_skip_paths,omitempty"`
 	// ReviewScreenshotHosts allow-lists the PR body's screenshot hosts; empty means the review's default (OC-51).
