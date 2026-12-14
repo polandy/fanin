@@ -244,6 +244,7 @@ func TestRestartFacts(t *testing.T) {
 		}
 		// CreateRun reads the current column lists; the old schema takes these later columns and drops them again.
 		for _, ddl := range []string{`ALTER TABLE runs ADD COLUMN effort TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE runs ADD COLUMN hint_is_prompt INTEGER NOT NULL DEFAULT 0`,
 			`ALTER TABLE tasks ADD COLUMN intake_warnings TEXT NOT NULL DEFAULT '[]'`} {
 			if _, err := old.db.ExecContext(ctx, ddl); err != nil {
 				t.Fatal(err)
@@ -251,8 +252,10 @@ func TestRestartFacts(t *testing.T) {
 		}
 		createTasks(t, old, holderA, holderB)
 		createFactRuns(t, old, holderA)
-		if _, err := old.db.ExecContext(ctx, `ALTER TABLE runs DROP COLUMN effort`); err != nil {
-			t.Fatal(err)
+		for _, col := range []string{"effort", "hint_is_prompt"} {
+			if _, err := old.db.ExecContext(ctx, `ALTER TABLE runs DROP COLUMN `+col); err != nil {
+				t.Fatal(err)
+			}
 		}
 		for _, ev := range restartFactEvents(holderA) {
 			attrs, err := ev.Attrs.Encode(ev.Type)
