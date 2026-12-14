@@ -688,16 +688,18 @@ type FormalProperty struct {
 	Bounds    string     `json:"bounds"`
 	CheckedAt *time.Time `json:"checked_at,omitempty"`
 	Coverage  []string   `json:"coverage"`
+	Functions []string   `json:"functions"`
 	Harm      string     `json:"harm"`
 
 	// Outcome The area's latest outcome; empty when no run has checked it.
-	Outcome    string  `json:"outcome"`
-	Property   string  `json:"property"`
-	RunId      *string `json:"run_id,omitempty"`
-	Stale      bool    `json:"stale"`
-	Statement  string  `json:"statement"`
-	SyncCommit string  `json:"sync_commit"`
-	Tool       string  `json:"tool"`
+	Outcome     string  `json:"outcome"`
+	Property    string  `json:"property"`
+	RunId       *string `json:"run_id,omitempty"`
+	Stale       bool    `json:"stale"`
+	Statement   string  `json:"statement"`
+	SyncCommit  string  `json:"sync_commit"`
+	Tool        string  `json:"tool"`
+	ToolVersion string  `json:"tool_version"`
 }
 
 // FormalResult FormalResult is one area's stored result of a run.
@@ -971,6 +973,12 @@ type PriorityRequest struct {
 	Priority string `json:"priority"`
 }
 
+// ProgressNote ProgressNote is one note of a run with when it arrived.
+type ProgressNote struct {
+	At   time.Time `json:"at"`
+	Note string    `json:"note"`
+}
+
 // ProjectInfo ProjectInfo is what the config says about one project, with its pause flag and colour (SCENARIOS UI-6). When Error is set the config part is empty; Name, Paused and the derived colour are always there.
 type ProjectInfo struct {
 	// ActivePrs ActivePRs and ParkedPRs count the project's open PRs by class, apart from the slots (SCENARIOS CH-12).
@@ -1184,6 +1192,9 @@ type Run struct {
 	Nudges *map[string]int `json:"nudges,omitempty"`
 	Number int             `json:"number"`
 
+	// Progress RunProgress is the progress record of a run: its current note and the fold of its verify notes (OB-15).
+	Progress *RunProgress `json:"progress,omitempty"`
+
 	// Result Result is the last report of a run.
 	Result    *Result   `json:"result,omitempty"`
 	Runtime   *string   `json:"runtime,omitempty"`
@@ -1194,9 +1205,24 @@ type Run struct {
 	// Tail Tail is the worker's pane tail at its latest stop; only a task read carries it, never the snapshot.
 	Tail *string `json:"tail,omitempty"`
 
-	// TailTruncated TailTruncated says the tail is only the newest part: the task read cut it, or the run ended and kept its last lines.
+	// TailTruncated TailTruncated says the task read cut the tail to its newest part.
 	TailTruncated *bool  `json:"tail_truncated,omitempty"`
 	TaskId        string `json:"task_id"`
+}
+
+// RunProgress RunProgress is the progress record of a run: its current note and the fold of its verify notes (OB-15).
+type RunProgress struct {
+	At         time.Time `json:"at"`
+	FailedStep *string   `json:"failed_step,omitempty"`
+	Note       string    `json:"note"`
+
+	// Notes Notes counts every note of the run; Recent are the newest of them, oldest first.
+	Notes         int            `json:"notes"`
+	Recent        []ProgressNote `json:"recent"`
+	VerifyOutcome *string        `json:"verify_outcome,omitempty"`
+
+	// VerifyStep VerifyStep is the verify step running; FailedStep the step the newest fail or timeout ended; VerifyOutcome the newest outcome. Each is empty when none.
+	VerifyStep *string `json:"verify_step,omitempty"`
 }
 
 // ScopeRequest ScopeRequest is the body of POST /api/v1/tasks/{id}/scope: the globs to add to the task's allowed_paths (SCENARIOS SC-3).
