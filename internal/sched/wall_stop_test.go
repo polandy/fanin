@@ -62,7 +62,7 @@ func TestWallStopKeepsTheWork(t *testing.T) {
 		run := h.startOwner("a1")
 		h.wallOut(run)
 		q := h.stuckQuestion("a1")
-		tree, _ := WorktreeOf(h.cfg.Projects[0], h.task("a1"), run.Hint)
+		tree := h.treeOf(run.Hint)
 		saves := bw.calls()
 		if len(saves) != 1 {
 			t.Fatalf("saves = %+v, want one", saves)
