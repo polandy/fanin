@@ -49,3 +49,14 @@ adopted from the triage skill of herdr-spec-kit.
   `capability`, `failed`) and the diagnosis in its detail; the task's status line (its state detail or rollover
   reason) names the class, and the snapshot's task carries the latest class as `triage`.
 - Source: fanin-866. Test: `internal/sched/triage_test.go`, `internal/api/triage_test.go`. Mark: NEW.
+
+**TR-7**
+- Given: a red CI job whose log has nix fetch progress lines (`copying path … from https://cache.nixos.org`,
+  `building '…'`, download sizes) before the failing step's own error, e.g. `check-coverage-stable: internal/sched
+  covers 8908 statements …` followed by `make: *** [Makefile:104: coverage-stable] Error 1`.
+- Then: the first error of the job (the red cause key and so the triage evidence) skips those progress lines; when the
+  first error line is the terminator (`make: ***` or `##[error]`), it is the last non-progress line before it. A real
+  fetch failure (`error: unable to download …`, an HTTP error, a non-zero fetch) stays the first error, so the triage
+  can still name `environment` for it and only for it.
+- Source: fanin-954 (fanin-943, PR #621, wrongly triaged `environment`). Test: `internal/digest/errors_test.go`.
+  Mark: NEW.

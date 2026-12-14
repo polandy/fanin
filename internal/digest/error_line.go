@@ -50,13 +50,30 @@ func NormaliseError(line string) string {
 	return line
 }
 
-// firstError is the normalised first line of lines that reads as an error, or "".
+// nixProgress matches nix fetch and build progress lines, which are normal output and never a failure.
+var nixProgress = regexp.MustCompile(`^\s*(?:copying path |building '|these \d+ (?:derivations|paths) will be |` +
+	`/nix/store/|(?:fetching|downloading|querying) |\d+(?:\.\d+)? [KMG]iB\b)`)
+
+// terminator matches the line that ends a failing step: make's `***` line or a runner's ##[error] marker.
+var terminator = regexp.MustCompile(`^(?:\S+: \*\*\* |##\[error\])`)
+
+// firstError is the normalised first error line of lines, "" for none. Nix progress lines never count; when the
+// first hit is the step's terminator, the last line before it names the failure, as in `check-x: ...` then `make: ***`.
 func firstError(lines []string) string {
+	var prev string
 	for _, l := range lines {
-		if errorLine.MatchString(l) {
-			if n := NormaliseError(l); n != "" {
-				return n
+		if nixProgress.MatchString(l) {
+			continue
+		}
+		n := NormaliseError(l)
+		if errorLine.MatchString(l) && n != "" {
+			if terminator.MatchString(strings.TrimSpace(l)) && prev != "" {
+				return prev
 			}
+			return n
+		}
+		if n != "" {
+			prev = n
 		}
 	}
 	return ""
