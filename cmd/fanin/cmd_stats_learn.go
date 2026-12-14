@@ -47,8 +47,12 @@ func runStatsLearn(ctx context.Context, g Globals, out cli.Output, args []string
 		if t.After != nil {
 			after = fmt.Sprintf("after %d since the merge (%s)", *t.After, t.MergeCommit)
 		}
-		out.Printf("%s %s: cause %s, %s, %s; before %d in %s (threshold %d), %s\n", t.Project, t.Task, t.Cause,
-			t.State, pr, t.Before, window, t.Threshold, after)
+		verdict := ""
+		if t.Verdict != "" {
+			verdict = ", verdict " + t.Verdict
+		}
+		out.Printf("%s %s: cause %s, %s, %s; before %d in %s (threshold %d), %s%s\n", t.Project, t.Task, t.Cause,
+			t.State, pr, t.Before, window, t.Threshold, after, verdict)
 	}
 	return nil
 }

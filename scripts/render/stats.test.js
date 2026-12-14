@@ -284,7 +284,7 @@ test('UI-R24 the compare card without a marker says so, and a failed read stays 
 });
 
 const LEARN = [
-  { task: 'p-9', project: 'p', cause: 'lint', state: 'done', pr: 12, before: 6, threshold: 5, window_seconds: 604800, after: 1, dropped: 0, created_at: H.at(-7200), merge_commit: 'abc', merged_at: H.at(-3600) },
+  { task: 'p-9', project: 'p', cause: 'lint', state: 'done', pr: 12, before: 6, threshold: 5, window_seconds: 604800, after: 1, dropped: 0, created_at: H.at(-7200), merge_commit: 'abc', merged_at: H.at(-3600), kind: 'fix', verdict: 'effective' },
   { task: 'p-3', project: 'p', cause: 'test', state: 'queued', pr: 0, before: 5, threshold: 5, window_seconds: 604800, after: null, dropped: 0, created_at: H.at(-600) },
 ];
 const learnStats = (route, params) => (route === 'learn' ? { tasks: LEARN.filter((l) => !params.project || l.project === params.project) } : fullStats(route, params));
@@ -293,8 +293,8 @@ test('LR-9 the learning card lists each learn task with its cause, PR and the re
   const { daemon, browser } = await setup(t, { stats: learnStats });
   await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-learn-table', ...DESKTOP }, async ({ page, errors }) => {
     const row = (id) => page.locator('.stats-learn-table tr[data-task="' + id + '"]').innerText().then((x) => x.replace(/\s+/g, ' ').trim());
-    assert.strictEqual(await row('p-9'), 'lint p · p-9 done #12 6 1');
-    assert.strictEqual(await row('p-3'), 'test p · p-3 queued – 5 not merged');
+    assert.strictEqual(await row('p-9'), 'lint p · p-9 done #12 6 1 effective');
+    assert.strictEqual(await row('p-3'), 'test p · p-3 queued – 5 not merged –');
     assert.match(await page.locator('.stats-learn-table tr[data-task="p-9"] .stats-change').getAttribute('class'), /better/);
     assert.deepStrictEqual(errors, []);
   });
