@@ -152,7 +152,8 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   and `max_parked_prs` parked ones (default 2: paused, needs-owner, failed, or gating with its merge held). The PR
   limit is apart from the slots (`max_parallel`): a task in gating takes no slot, so the next queued task starts
   while CI and review run, as long as `max_active_prs` is above `max_parallel` (`fanin config validate` warns when
-  it is not). A red PR that goes back to its worker waits for a free slot and starts before queued new work. While
+  it is not). A red PR that goes back to its worker waits for a free slot and starts before queued new work; with
+  `return_slots` set it starts at once on one of those extra slots, which new tasks never take. While
   the active limit is full, the overview and the board list the other tasks under Next with
   `waits (active PR #<n> of <task>)`. A parked PR does not block new work until the parked limit is reached; then
   no ordinary task starts and the waiting tasks show `parked PRs at the ceiling`. The board and `fanin overview` tell a task that waits as planned (behind PR #n under `max_active_prs`, behind its
@@ -807,7 +808,7 @@ Migration: an unauthenticated `GET` now answers 401. Give Prometheus a bearer to
 Without an `oidc` block the web UI cannot sign in unless a trusted proxy supplies the user; it then shows a notice.
 
 `GET /api/v1/snapshot` lists each project in `project_info`: host, forge, worker kind and runtime, `max_parallel`,
-`slots_used` (runs that work), `active_prs` and `parked_prs` (the PR lane, counted apart), whether it is paused, and its colour with `color_source` (`derived` or `override`). A project whose config cannot be
+`return_slots` (when set), `slots_used` (runs that work), `active_prs` and `parked_prs` (the PR lane, counted apart), whether it is paused, and its colour with `color_source` (`derived` or `override`). A project whose config cannot be
 read, or that left the config, keeps its entry with `error` saying why.
 
 ## Terminal client
