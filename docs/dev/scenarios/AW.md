@@ -197,7 +197,8 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 **AW-22**
 - Given: the worker ends its turn (Stop hook) or its session (SessionEnd hook).
 - Then: a stop before the run has a result is refused once: the hook prints Claude Code's `block` decision with a
-  reason that names `fanin_report`, and fanind records `progress` `hook: stop refused, no result`. The stop that
+  reason that names `fanin_report`, and fanind records the note `hook: stop refused, no result` in the run's
+  progress record with a `hook_progress` beat (OB-15). The stop that
   follows (`stop_hook_active`) is let through as `worker_stopped` `stop: no result`, so the session never loops; a
   stop with a result is `stop: reported`. A session end is `worker_stopped` `session end: <reason>`. A hook that
   cannot reach fanind or read its input exits 1, never 2, so it blocks nothing; a wrong token or older run records

@@ -253,6 +253,9 @@ const (
 	ProgressStallSparedBG = ProgressStallSparedPrefix + "bg"
 )
 
+// DetailUnstalled is the detail of the run_state event that moves a stalled run back to working on a sign of work.
+const DetailUnstalled = "progress"
+
 // The details of a worker_stopped event: the turn ended with or without a result, or the session ended.
 const (
 	StopReported   = "stop: reported"

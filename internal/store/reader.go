@@ -55,6 +55,8 @@ type Reader interface {
 	Events(ctx context.Context, task model.TaskID) ([]model.Event, error)
 	// TaskEdits reads the edits of a never-started task, oldest first (SCENARIOS IN-7).
 	TaskEdits(ctx context.Context, task model.TaskID) ([]model.TaskEdit, error)
+	// RunProgress reads the progress record of a run; ok is false when it has none (SCENARIOS OB-15).
+	RunProgress(ctx context.Context, id model.RunID) (RunProgress, bool, error)
 	// NudgeCounts counts the worker_nudged events of each run of task by nudge template.
 	NudgeCounts(ctx context.Context, task model.TaskID) (map[model.RunID]map[string]int, error)
 	// TokenTotals sums the token ledger per project, task shape, model and phase.

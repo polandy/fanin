@@ -42,7 +42,7 @@ func (s *Scheduler) applyStoreEvent(ctx context.Context, ev model.Event) error {
 		if w := s.watched[ev.RunID]; w != nil && fromHooks(ev.Detail) {
 			w.hooked = true
 		}
-		return s.moveRun(ctx, ev.RunID, model.RunStalled, model.RunWorking, "progress", nil)
+		return s.moveRun(ctx, ev.RunID, model.RunStalled, model.RunWorking, model.DetailUnstalled, nil)
 	case model.EventResultReported:
 		if err := s.reported(ctx, ev); err != nil {
 			return err
