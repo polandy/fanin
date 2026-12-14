@@ -31,7 +31,8 @@ func (s *Scheduler) taskMemory(ctx context.Context, p config.Project, task model
 	return s.memory(ctx, p)
 }
 
-// learnFrom stores the Lessons section of j's merged PR in the project's lessons memory (SCENARIOS RC-8). The merge
+// learnFrom stores the Lessons section of j's merged PR in the project's lessons memory and, for a curate task, drops
+// the lessons its body folds (SCENARIOS RC-8, LR-19). The merge
 // stands whatever happens here: an unreadable PR or store is logged and learns nothing.
 func (s *Scheduler) learnFrom(ctx context.Context, j mergeJob) {
 	if j.p.Lessons.MemoryChars <= 0 || s.d.Gates == nil {
@@ -49,7 +50,11 @@ func (s *Scheduler) learnFrom(ctx context.Context, j mergeJob) {
 		return
 	}
 	var res learn.Result
+	folded := 0
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) (err error) {
+		if folded, err = fold(ctx, tx, j.p.Name, j.run.TaskID, pr.Body); err != nil {
+			return err
+		}
 		res, err = learn.Learn(ctx, tx, learn.Source{Project: j.p.Name, Task: j.run.TaskID, PR: j.pr,
 			MergedAt: tx.Now()}, pr.Body, j.p.Lessons.MemoryChars)
 		return err
@@ -57,6 +62,9 @@ func (s *Scheduler) learnFrom(ctx context.Context, j mergeJob) {
 	if err != nil {
 		log.WarnContext(ctx, "sched: lessons not stored", "pr", j.ref(), "err", err)
 		return
+	}
+	if folded > 0 {
+		log.InfoContext(ctx, "sched: folded lessons dropped", "pr", j.ref(), "folded", folded)
 	}
 	if res != (learn.Result{}) {
 		log.InfoContext(ctx, "sched: lessons learned", "pr", j.ref(), "added", res.Added,
