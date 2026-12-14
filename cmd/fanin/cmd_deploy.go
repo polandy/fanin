@@ -51,11 +51,12 @@ func runDeploy(ctx context.Context, g Globals, out cli.Output, args []string) er
 				" (merged takes the merged task's id, deployed the repository path as a last argument)", args[0], args[0])
 		}
 		var err error
-		if args[0] == deployMerged {
+		switch {
+		case args[0] == deployMerged:
 			err = deploy.MarkMerged(args[1], args[2], strings.Join(args[3:], ""))
-		} else if len(args) == 4 {
+		case len(args) == 4:
 			err = deploy.MarkDeployed(args[1], args[2], deploy.GitCovered(ctx, deployRunner, args[3], args[2]))
-		} else {
+		default:
 			err = deploy.Mark(args[1], args[2], true)
 		}
 		if err != nil {

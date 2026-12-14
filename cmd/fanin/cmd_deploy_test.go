@@ -57,15 +57,18 @@ func TestDeployCurrentAndAbsent(t *testing.T) {
 }
 
 // see SCENARIOS DP-1: deploy merged and deployed write the record; a bad commit is an error.
+// commitAbc1 is the first commit of the deploy record tests.
+const commitAbc1 = "abc1"
+
 func TestDeployRecord(t *testing.T) {
 	dir := t.TempDir()
-	for _, a := range [][]string{{deployCommand, "merged", dir, "abc1"}, {deployCommand, "deployed", dir, "abc0"}} {
+	for _, a := range [][]string{{deployCommand, "merged", dir, commitAbc1}, {deployCommand, "deployed", dir, "abc0"}} {
 		if code, _, errOut := runArgs(t, defaultRegistry, nil, a...); code != cli.ExitOK {
 			t.Fatalf("%v: exit %d, stderr %s", a, code, errOut)
 		}
 	}
 	got, err := deploy.Read(dir)
-	if err != nil || got.Merged != "abc1" || got.Deployed != "abc0" || len(got.Pending) != 0 {
+	if err != nil || got.Merged != commitAbc1 || got.Deployed != "abc0" || len(got.Pending) != 0 {
 		t.Fatalf("record = %+v, %v", got, err)
 	}
 	if code, _, _ := runArgs(t, defaultRegistry, nil, deployCommand, "merged", dir, "main"); code == cli.ExitOK {
@@ -215,7 +218,7 @@ func TestDP16DeployReadyPendingTask(t *testing.T) {
 	if code, out, errOut := runArgs(t, defaultRegistry, env, deployCommand, "ready"); code != cli.ExitOK || out != readyLine {
 		t.Fatalf("task not pending: exit %d, out %q, stderr %s", code, out, errOut)
 	}
-	if code, _, errOut := runArgs(t, defaultRegistry, nil, deployCommand, "merged", dir, "abc1", "m1"); code != cli.ExitOK {
+	if code, _, errOut := runArgs(t, defaultRegistry, nil, deployCommand, "merged", dir, commitAbc1, "m1"); code != cli.ExitOK {
 		t.Fatalf("deploy merged: exit %d, stderr %s", code, errOut)
 	}
 	code, _, errOut := runArgs(t, defaultRegistry, env, deployCommand, "ready")
@@ -340,13 +343,13 @@ func TestDeployDeployedCoverage(t *testing.T) {
 		return []string{gitProgram, "-C", repo, "merge-base", "--is-ancestor", merge, "abc2"}
 	}
 	dir := t.TempDir()
-	for _, m := range [][]string{{"abc1", "t1"}, {"abc3", "t3"}} {
+	for _, m := range [][]string{{commitAbc1, "t1"}, {"abc3", "t3"}} {
 		if err := deploy.MarkMerged(dir, m[0], m[1]); err != nil {
 			t.Fatal(err)
 		}
 	}
 	r := testutil.NewRecordingRunner(t)
-	r.Expect(ancestor("abc1"), testutil.Reply{})
+	r.Expect(ancestor(commitAbc1), testutil.Reply{})
 	r.Expect(ancestor("abc3"), testutil.Reply{ExitCode: 1})
 	prev := deployRunner
 	deployRunner = r
