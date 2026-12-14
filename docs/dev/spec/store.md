@@ -304,8 +304,10 @@ needs a disarmed timer, the event log records what a timer caused), a `project_l
 replaced on every change and deleted once the loop holds nothing for its task, and an `event_cursors` row is
 replaced as its project's events are applied.
 
-`ci_runs` and `ci_reverts` are history with a limit: `Tx.RecordCI` deletes rows older than `model.CIRetention` (400
-days) in the transaction that stores a new observation (CI-5). The red-CI reason comes from an ordered default table of
+`ci_runs` and `ci_reverts` are history with a limit: `Store.PruneCI` deletes rows older than `model.CIRetention` (400
+days) in the daily retention pass (CI-5). `Tx.RecordCI` reads the stored `(head, check, finish)` keys of the PR head
+first and inserts only new runs; `Store.CIPending` makes the same read so the gate opens no write transaction for an
+observation the store already holds (CI-1). The red-CI reason comes from an ordered default table of
 check-name fragments in `model.ClassifyCI`; a project-config override is a later step.
 
 The derived stats layer has its own limits (SCENARIOS SF-15, SF-16): `task_facts` and `run_facts` 400 days,

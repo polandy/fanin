@@ -11,34 +11,113 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// RecordCI stores what one gate read saw on a PR head: each completed run once, the flake mark of a green run that
-// followed a red one on the same head, and a revert PR tied to the merge it undoes. It deletes what is past
-// model.CIRetention in the same transaction (SCENARIOS CI-1 to CI-5).
-func (t *Tx) RecordCI(ctx context.Context, obs model.CIObservation) error {
+// ciQuerier is the read side shared by a transaction and the store.
+type ciQuerier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+type ciKey struct {
+	check    string
+	finished int64
+}
+
+// knownCIRuns reads the keys of the runs already stored for the head of obs.
+func knownCIRuns(ctx context.Context, q ciQuerier, obs model.CIObservation) (map[ciKey]bool, error) {
+	rows, err := q.QueryContext(ctx, `SELECT check_name, finished_at FROM ci_runs WHERE project = ? AND head = ?`,
+		obs.Project, obs.Head)
+	if err != nil {
+		return nil, fmt.Errorf("store: read the stored CI runs of %s#%d: %w", obs.Project, obs.PR, err)
+	}
+	defer func() { _ = rows.Close() }()
+	known := map[ciKey]bool{}
+	for rows.Next() {
+		var k ciKey
+		if err := rows.Scan(&k.check, &k.finished); err != nil {
+			return nil, fmt.Errorf("store: scan the stored CI runs of %s#%d: %w", obs.Project, obs.PR, err)
+		}
+		known[k] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: read the stored CI runs of %s#%d: %w", obs.Project, obs.PR, err)
+	}
+	return known, nil
+}
+
+func checkCIObservation(obs model.CIObservation) error {
 	if obs.Project == "" || obs.Head == "" || obs.PR <= 0 {
 		return fmt.Errorf("%w: CI observation has project %q, PR %d, head %q; set all three", ErrInvalid, obs.Project,
 			obs.PR, obs.Head)
-	}
-	cutoff := toDB(t.now.Add(-model.CIRetention))
-	if _, err := t.tx.ExecContext(ctx, `DELETE FROM ci_runs WHERE finished_at < ?`, cutoff); err != nil {
-		return fmt.Errorf("store: prune CI runs: %w", err)
-	}
-	if _, err := t.tx.ExecContext(ctx, `DELETE FROM ci_reverts WHERE seen_at < ?`, cutoff); err != nil {
-		return fmt.Errorf("store: prune CI reverts: %w", err)
 	}
 	for _, r := range obs.Runs {
 		if r.Check == "" || r.Conclusion == "" || r.FinishedAt.IsZero() {
 			return fmt.Errorf("%w: CI run of %s#%d has check %q, conclusion %q, finish %v; set all three", ErrInvalid,
 				obs.Project, obs.PR, r.Check, r.Conclusion, r.FinishedAt)
 		}
-		if toDB(r.FinishedAt) < cutoff {
-			continue
+	}
+	return nil
+}
+
+// newCIRuns is the runs of obs inside the retention window that are not stored yet.
+func newCIRuns(obs model.CIObservation, known map[ciKey]bool, now time.Time) []model.CIRun {
+	cutoff := toDB(now.Add(-model.CIRetention))
+	var out []model.CIRun
+	for _, r := range obs.Runs {
+		if f := toDB(r.FinishedAt); f >= cutoff && !known[ciKey{r.Check, f}] {
+			out = append(out, r)
 		}
+	}
+	return out
+}
+
+// CIPending reports whether storing obs would write: a run not stored yet or a revert not stored yet. It reads only,
+// so a caller opens no write transaction for an observation the store already holds (SCENARIOS CI-1).
+func (s *Store) CIPending(ctx context.Context, obs model.CIObservation) (bool, error) {
+	if err := checkCIObservation(obs); err != nil {
+		return false, err
+	}
+	known, err := knownCIRuns(ctx, s.db, obs)
+	if err != nil {
+		return false, err
+	}
+	if len(newCIRuns(obs, known, s.clock.Now())) > 0 {
+		return true, nil
+	}
+	_, found, err := findRevert(ctx, s.db, obs, s.clock.Now())
+	return found, err
+}
+
+// RecordCI stores what one gate read saw on a PR head: each completed run once, the flake mark of a green run that
+// followed a red one on the same head, and a revert PR tied to the merge it undoes. It reads the stored keys of the
+// head first and writes only what is new; the retention prune is Store.PruneCI (SCENARIOS CI-1 to CI-5).
+func (t *Tx) RecordCI(ctx context.Context, obs model.CIObservation) error {
+	if err := checkCIObservation(obs); err != nil {
+		return err
+	}
+	known, err := knownCIRuns(ctx, t.tx, obs)
+	if err != nil {
+		return err
+	}
+	for _, r := range newCIRuns(obs, known, t.now) {
 		if err := t.recordRun(ctx, obs, r); err != nil {
 			return err
 		}
 	}
 	return t.recordRevert(ctx, obs)
+}
+
+// PruneCI deletes the CI runs and reverts past model.CIRetention; the daily retention pass calls it (SCENARIOS CI-5).
+func (s *Store) PruneCI(ctx context.Context) error {
+	cutoff := toDB(s.clock.Now().Add(-model.CIRetention))
+	return s.inTx(ctx, named("PruneCI"), func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM ci_runs WHERE finished_at < ?`, cutoff); err != nil {
+			return fmt.Errorf("store: prune CI runs: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM ci_reverts WHERE seen_at < ?`, cutoff); err != nil {
+			return fmt.Errorf("store: prune CI reverts: %w", err)
+		}
+		return nil
+	})
 }
 
 func (t *Tx) recordRun(ctx context.Context, obs model.CIObservation, r model.CIRun) error {
@@ -74,22 +153,48 @@ func (t *Tx) recordRun(ctx context.Context, obs model.CIObservation, r model.CIR
 	return nil
 }
 
-func (t *Tx) recordRevert(ctx context.Context, obs model.CIObservation) error {
+// revertFound is the merge a revert PR undoes, ready to store.
+type revertFound struct {
+	orig int
+	task string
+	at   int64
+}
+
+// findRevert reads the merge a not yet stored revert PR undoes; found is false for a PR that is no revert, one
+// already stored, or one with no merge in the window.
+func findRevert(ctx context.Context, q ciQuerier, obs model.CIObservation, now time.Time) (revertFound, bool, error) {
 	orig, ok := model.RevertOf(obs.Title)
 	if !ok {
-		return nil
+		return revertFound{}, false, nil
 	}
-	var task string
-	var at int64
-	err := t.tx.QueryRowContext(ctx, `SELECT task_id, at FROM events WHERE project = ? AND type = ? AND detail LIKE ?
+	var stored bool
+	if err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM ci_reverts WHERE project = ? AND pr = ?)`,
+		obs.Project, obs.PR).Scan(&stored); err != nil {
+		return revertFound{}, false, fmt.Errorf("store: read the stored revert %s#%d: %w", obs.Project, obs.PR, err)
+	}
+	if stored {
+		return revertFound{}, false, nil
+	}
+	rf := revertFound{orig: orig}
+	err := q.QueryRowContext(ctx, `SELECT task_id, at FROM events WHERE project = ? AND type = ? AND detail LIKE ?
 		AND at <= ? AND at >= ? ORDER BY seq DESC LIMIT 1`, obs.Project, string(model.EventMerged), "%#"+strconv.Itoa(orig),
-		toDB(t.now), toDB(t.now.Add(-model.RevertWindow))).Scan(&task, &at)
+		toDB(now), toDB(now.Add(-model.RevertWindow))).Scan(&rf.task, &rf.at)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil
+		return revertFound{}, false, nil
 	}
 	if err != nil {
-		return fmt.Errorf("store: find the merge of PR #%d reverted by %s#%d: %w", orig, obs.Project, obs.PR, err)
+		return revertFound{}, false, fmt.Errorf("store: find the merge of PR #%d reverted by %s#%d: %w", orig, obs.Project,
+			obs.PR, err)
 	}
+	return rf, true, nil
+}
+
+func (t *Tx) recordRevert(ctx context.Context, obs model.CIObservation) error {
+	rf, found, err := findRevert(ctx, t.tx, obs, t.now)
+	if err != nil || !found {
+		return err
+	}
+	orig, task, at := rf.orig, rf.task, rf.at
 	if _, err := t.tx.ExecContext(ctx, `INSERT OR IGNORE INTO ci_reverts (project, pr, task_id, reverted_pr,
 		reverted_task, merged_at, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)`, obs.Project, obs.PR, string(obs.TaskID), orig,
 		task, at, toDB(t.now)); err != nil {

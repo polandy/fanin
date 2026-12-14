@@ -24,6 +24,6 @@
 - Source: —. Test: `internal/store/ci_test.go`. Mark: CHANGES (metrics M05).
 
 **CI-5**
-- `ci_runs` and reverts older than 400 days are deleted when a new observation is stored. A forge read that
-  failed stores nothing. A store write that fails is logged and never changes the gate verdict.
+- `ci_runs` and reverts older than 400 days are deleted by the daily retention pass; a failed prune is logged and
+  retried after an hour and fails no step. A forge read that failed stores nothing. A store write that fails is logged and never changes the gate verdict.
 - Source: —. Test: `internal/store/ci_test.go`, `internal/sched/ci_test.go`. Mark: CHANGES (metrics M05).
