@@ -532,8 +532,19 @@ export function taskLink(id, title) {
   return el('a', { href: '#task/' + encodeURIComponent(id) }, title || id);
 }
 
+// renderHeld defers every repaint while a drag holds the page (holdRender); renderDeferred says one was asked for.
+let renderHeld = false;
+let renderDeferred = false;
+
+// holdRender(true) defers repaints so a drag keeps its rows; holdRender(false) paints once if one was deferred.
+export function holdRender(on) {
+  renderHeld = on;
+  if (!on && renderDeferred) { renderDeferred = false; render(); }
+}
+
 export function render() {
   if (!snap) return;
+  if (renderHeld) { renderDeferred = true; return; }
   const h = location.hash.replace(/^#/, '');
   if (h && !isKnownRoute(h)) {
     notice('There is no page "' + h.slice(0, ROUTE_ECHO_MAX) + '". This is the start view.');

@@ -315,10 +315,10 @@ Rules:
 | Resume effect ("4 tasks start") | Exists: the count behind the Resume confirmation in `actions.js` |
 | Workers, pause, host, Done fold, Verification word, question text, age | Exists: `slots_used`, `max_parallel`, `fix_lane`, `paused_since`, `resume_at`, `host`, `board[].done`, `board[].verify`, `snapshot.questions`, `state_since` |
 
-## Queue view (SCENARIOS UI-R30, UI-R31, UI-R32, UI-R33, UI-R34)
+## Queue view (SCENARIOS UI-R30, UI-R31, UI-R32, UI-R33, UI-R34, UI-R35, UI-R36)
 
-`queueview.js` (styles in `queue.css`); the [concept](../mockups/queue/concept.md) has the approved design
-and the steps still to come (chains as a block, drag). It reads `GET /api/v1/queue` (CH-47) once per snapshot: a new snapshot reads again,
+`queueview.js` (styles in `queue.css`; drag in `queuedrag.js`, its pure drop planning in `queueplan.js`); the
+[concept](../mockups/queue/concept.md) has the approved design. It reads `GET /api/v1/queue` (CH-47) once per snapshot: a new snapshot reads again,
 an unchanged one reuses the answer. A failed read shows "The queue could not be read: <cause>" with Retry, never an
 empty list.
 
@@ -349,8 +349,8 @@ one action bar under it, a second press closes it. A ready row's bar has Top, Up
 Normal, never `low`), "Move before…" (the other ready tasks of the same project, so another project is never
 offered) and Details; a running, gated or waiting row has Details only. Every command is a queue batch,
 `POST /projects/{p}/queue/batch` ([api](api.md), SCENARIOS OA-61), of one op: a move (`top`; `before` the ready task
-above for Up; `after` the one below for Down; `before` the chosen one) or a priority. Chain moves (a block of ops,
-step 4 of the [Queue concept](../mockups/queue/concept.md)) use the same call.
+above for Up; `after` the one below for Down; `before` the chosen one) or a priority. A move takes the task's chain
+along (see "Chains travel along" below), as further ops of the same batch.
 
 - **Preview.** Each button names the pick position it leads to ("Top → #2", "Down · stays #3"; a button with no
   neighbour is disabled), computed from the queue data alone: a task moves inside the ready order but never past the
@@ -380,6 +380,56 @@ step 4 of the [Queue concept](../mockups/queue/concept.md)) use the same call.
   key above; its summary is 44 px on the phone.
 - Phone: Actions, bar buttons, the move select and the toast buttons are at least 44 px; the bar wraps, nothing
   scrolls sideways.
+
+### Chains travel along (SCENARIOS UI-R36)
+
+The toolbar has a checkbox **Chains travel along** (`#qv-travel`, on by default, kept for the page session). While it is
+on, every move of a ready task (Top, Up, Down, Move before, `Alt+↑/↓`, `t`, a drop) takes the waiting tasks folded under
+it along: the batch holds the task's op, then one op per chained task, `after` the previous one in fold order, so the
+chain stays right behind its head by rank. A drop into another lane gives the chained tasks the new priority too; the
+priority toggle (High/Normal, `p`) changes the task alone. The effect line ends "with its n chained task(s)"; Undo
+sends back the inverse batch the API answered, which puts every moved task back. Off, a move sends the task's op alone.
+
+A move of 6 or more tasks (the task and its chain, `CHAIN_CONFIRM_MIN`) is not sent at once: the row gets an inline
+confirm bar (`.qv-chain-confirm`, never a dialog) "Move <id> and the n tasks chained to it (m in all) to pick #k?" with
+"Move m tasks" and Cancel; Cancel sends nothing and returns focus to the row's Actions button. Selecting another row
+closes it. On a phone the bar wraps and its buttons are at least 44 px.
+
+### Drag and drop (SCENARIOS UI-R35)
+
+Pointer events, so one code path for mouse, touch and pen. Every ready row outside the fix lane and every waiting row
+has a grip (`.qv-grip`, `⠿`, `aria-hidden`: the keys and the action bar are the accessible way to move). A mouse drags
+from the grip or from the row's plain parts (not its link or buttons); touch and pen only from the grip, which has
+`touch-action: none`, so a swipe anywhere else on the row scrolls the page. A drag starts after 4 px of movement; a
+press without movement stays a click.
+
+- **Ghost and pill.** The row leaves its place (`.qv-lifted`) and a copy of it (`.qv-ghost`, fixed, `aria-hidden`)
+  follows the pointer. Its pill names the effect: `#6 → #2 · normal → high · passes 4` (`lets n pass` downwards,
+  `+n chained` when the chain travels along; a waiting row: `#3 → #1 in the chain of n1`); it sits above the ghost and
+  below it when the ghost is near the top of the screen.
+- **Gap and live numbers.** The other rows of the list slide apart (translate, 150 ms) so a gap opens where the task
+  would land; their `#n` show the pick positions the drop would leave. The drop position is the gap between the rows
+  whose middles are above and below the pointer, measured once at the start, so the auto-scroll does not shift it.
+- **Lanes.** While dragging, the ready rows carry their lane (`data-band` fix, high, normal) as a coloured edge and the
+  first row of each lane a label; the lane the drop would join is tinted. A gap next to a row of the task's own lane
+  keeps the lane; a gap between two other lanes joins the less urgent of them. Joining high or normal changes the
+  priority (op `priority` plus a place `before` the next task of that lane, else `after` the last one); dropping above
+  the fix lane opens the expedite confirm (UI-R34) on the row and sends nothing until it is confirmed.
+- **Auto-scroll.** Within 56 px of the top or the bottom of the viewport (on a phone: of the tab bar) the page
+  scrolls, faster the closer the pointer is, as long as the drag lasts.
+- **Refused targets.** Another project ("the order is per project and o is another one"), a running or gated row or the
+  space above it ("running and gated tasks stay on top"), for a waiting row anything outside its chain ("it waits in
+  the chain of n1 and stays there"), a place before a task it waits for ("it waits for w1, so it cannot go before it")
+  or behind one that waits for it ("w2 waits for it, so it cannot go behind w2"). Over a refused target the ghost turns
+  red (`.no`), the pill shows the reason and the gap closes; dropped there, the ghost slides back to the row's place
+  (200 ms, `data-snap` while it runs) and the row shows "<id> stays where it was: <reason>." Nothing is sent.
+  `Escape` or a cancelled pointer ends the drag the same way without a message; a drop on the old place sends nothing.
+- **Drop.** A valid drop sends one queue batch (as the row actions do, so the 6+ confirm, the effect line, the Undo
+  toast and the FLIP from where the ghost was apply). A waiting row's drop is one op `before` the next task of its chain
+  (else `after` the last); its effect line names its new place in the chain.
+- **Repaints.** While a drag is live, repaints wait (`holdRender` in `app.js`); the last one asked for runs at the drop.
+- **Reduced motion.** Under `prefers-reduced-motion: reduce` the rows jump instead of sliding and the ghost is removed
+  at once instead of sliding back; the ghost still follows the pointer.
 
 ### Expedite (SCENARIOS UI-R34)
 
