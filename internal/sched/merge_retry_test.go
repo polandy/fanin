@@ -270,4 +270,26 @@ func TestMergeStoreRetry(t *testing.T) {
 			t.Errorf("fanin_merge_retries_total{reason=store_error} = %d, want 2", got)
 		}
 	})
+
+	t.Run("RP-27_a_failed_append_of_the_merged_event_retries_the_record", func(t *testing.T) {
+		r := newMergeRig(t, mergeRetryConfig())
+		r.start()
+		r.sql(`CREATE TRIGGER fault_merged BEFORE INSERT ON events WHEN NEW.type = 'merged'
+			BEGIN SELECT RAISE(ABORT, 'injected fault'); END`)
+		r.ready("a1", prNumber)
+		r.goMerge("a1")
+		r.until(func() bool { return len(r.retries("a1")) == 1 })
+		r.sql(`DROP TRIGGER fault_merged`)
+		r.advance(RetryBackoff)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if got := len(r.m.boundHeads()); got != 1 {
+			t.Errorf("merge calls = %d, want exactly 1", got)
+		}
+		if got := len(r.events("a1", model.EventMerged)); got != 1 {
+			t.Errorf("merged events = %d, want 1", got)
+		}
+		if diff := cmp.Diff(storeRetry, r.retries("a1")); diff != "" {
+			t.Errorf("retries (-want +got):\n%s", diff)
+		}
+	})
 }
