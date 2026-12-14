@@ -82,6 +82,7 @@
     "/settings/host": "projects/alpha.yaml:2",
     "/settings/intake/min_text_chars": "default",
     "/settings/intake/strict": "default",
+    "/settings/learn/curate_after": "default",
     "/settings/learn/evidence": "default",
     "/settings/learn/min_drop": "default",
     "/settings/learn/min_tasks": "default",
@@ -185,6 +186,7 @@
       "strict": false
     },
     "learn": {
+      "curate_after": 5,
       "evidence": 5,
       "min_drop": 50,
       "min_tasks": 5,

@@ -126,3 +126,46 @@ A red cause that keeps coming back in one project becomes one learn task through
   before its window has passed or while the memory is off.
 - Test: `internal/sched/learn_eval_test.go`. Mark: NEW.
 
+
+**LR-15**
+- Given: a project with learning on, `learn.allowed_paths` and `learn.curate_after` (default `5`).
+- Then: once that many learn tasks merged since the creation of the newest curate task (all of them before the first),
+  the reconcile pass queues one task `learn: curate the learned project instructions`, shape `pr`, labels `learn` and
+  `curate`, `allowed_paths` from `learn.allowed_paths`. Without `allowed_paths` nothing is queued; an unreadable store
+  or checkout queues nothing and the next pass checks again.
+- Test: `internal/learn/curate_test.go`, `internal/sched/learn_curate_test.go`, `internal/config/learn_test.go`.
+  Mark: NEW.
+
+**LR-16**
+- Given: `learn.instruction_budget` set.
+- Then: when the Markdown files under `learn.allowed_paths` hold more characters than the budget and at least one learn
+  task merged since the last curate task, a curate task is queued; at the budget, or without a new merge, nothing.
+  Unset means no budget trigger.
+- Test: `internal/learn/curate_test.go`, `internal/sched/learn_curate_test.go`. Mark: NEW.
+
+**LR-17**
+- Given: a curate task that has not ended.
+- Then: no second curate task is queued, whatever the triggers say. After it ends, the next one counts the merges from
+  its creation on and lists only those.
+- Test: `internal/sched/learn_curate_test.go`, `internal/store/learn_task_test.go`. Mark: NEW.
+
+**LR-18**
+- Given: a curate task is queued.
+- Then: its text names the trigger, lists each learn merge since the last curate task (task, PR, kind, cause, merge
+  commit, verdict) and the lessons memory with entry ids as fenced, redacted data, and asks to merge duplicate rules,
+  replace prose by checks, remove a learned rule only when a check enforces it or its learn task was `ineffective`,
+  leave lines no learn task added (the `Learned-Cause` trailer history) untouched, and list every removed rule with
+  its reason in the PR body.
+- Test: `internal/learn/curate_test.go` (golden `curate.golden`), `internal/sched/learn_curate_test.go`. Mark: NEW.
+
+**LR-19**
+- Given: a merged curate PR whose body has a `## Folded lessons` section and the lessons memory on.
+- Then: fanind drops the listed entries of the project after the merge; unknown or repeated ids are skipped, the
+  section of any other task's PR is ignored, and an unreadable task, memory or removal drops nothing.
+- Test: `internal/learn/curate_test.go`, `internal/sched/learn_curate_test.go`. Mark: NEW.
+
+**LR-20**
+- Given: a curate task.
+- Then: its `allowed_paths` are `learn.allowed_paths`, so a PR that touches a forge workflow or a CI guard path is
+  outside its scope and red by `fanin/scope`.
+- Test: `internal/sched/learn_curate_test.go` (`TestCurateScope`). Mark: NEW.
