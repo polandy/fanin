@@ -291,3 +291,42 @@ func TestLR14EntryEvaluationAndCauseCount(t *testing.T) {
 		t.Errorf("CauseCount(lint) = %d, %v; want 1", n, err)
 	}
 }
+
+// TestLR17LastLabeled: the newest task of a project carrying a label is read in and out of a transaction; none is
+// reported as such (SCENARIOS LR-17).
+func TestLR17LastLabeled(t *testing.T) {
+	s, clk := newStore(t)
+	ctx := context.Background()
+	if _, ok, err := s.LastLabeled(ctx, project, model.LabelCurate); err != nil || ok {
+		t.Fatalf("LastLabeled on an empty store = %v, %v; want none", ok, err)
+	}
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		for _, id := range []model.TaskID{"c1", "o1", "c2"} {
+			task := model.Task{ID: id, Project: project, Title: string(id), Shape: model.ShapePR}
+			if id != "o1" {
+				task.Labels = []string{model.LabelLearn, model.LabelCurate}
+			}
+			if err := tx.CreateTask(ctx, task); err != nil {
+				return err
+			}
+			clk.Advance(time.Minute)
+		}
+		return nil
+	})
+	got, ok, err := s.LastLabeled(ctx, project, model.LabelCurate)
+	if err != nil || !ok || got.ID != "c2" {
+		t.Errorf("LastLabeled = %+v, %v, %v; want c2", got.ID, ok, err)
+	}
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		got, ok, err := tx.LastLabeled(ctx, project, model.LabelCurate)
+		if err != nil || !ok || got.ID != "c2" {
+			t.Errorf("Tx.LastLabeled = %+v, %v, %v; want c2", got.ID, ok, err)
+		}
+		return nil
+	})
+	dead, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, _, err := s.LastLabeled(dead, project, model.LabelCurate); err == nil {
+		t.Error("LastLabeled on a dead context = nil error, want one")
+	}
+}
