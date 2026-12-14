@@ -34,7 +34,7 @@ func stepSweep(t *testing.T, rig stepRig, step loopStep) int64 {
 	t.Helper()
 	for at := int64(1); ; at += faultStride(0) {
 		r, begin := rig(t)
-		f := &storeFault{t: t, skip: r.inWait.Load}
+		f := newSkipFault(t, r.inWait.Load)
 		r.storeOpts = append(r.storeOpts, store.WithReadHook(f.read), store.WithWriteHook(f.write))
 		r.reopen()
 		r.start()
