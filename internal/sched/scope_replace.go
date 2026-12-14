@@ -142,9 +142,9 @@ func narrowTo(files, changed, allowed []string) []string {
 	return scope.Outside(allowed, out)
 }
 
-// replaceOwned queues a replacement of run's task, waiting on what the task waited on, when open tasks' allowed_paths
-// hold every file; it cancels the task with it and closes q as answered by fanin, all in one transaction; "" means a rule kept the task and
-// nothing was written (SCENARIOS SC-14, SC-15, SC-16).
+// replaceOwned queues a replacement of run's task, waiting on what the task waited on, when open tasks'
+// allowed_paths hold every file; it cancels the task with it and closes q as answered by fanin, all in one
+// transaction; "" means a rule kept the task and nothing was written (SCENARIOS SC-14, SC-15, SC-16).
 func (s *Scheduler) replaceOwned(ctx context.Context, p config.Project, run model.Run, files []string,
 	q *model.OwnerQuestion) (model.TaskID, error) {
 	var guard []string

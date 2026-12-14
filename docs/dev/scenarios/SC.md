@@ -107,8 +107,8 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
 - A scope refusal because the files lie in another open task's `allowed_paths` (a worker's scope question, or a
   `blocked` report whose `widen_paths` a push was refused on) where every file lies in the `allowed_paths` of other
   open tasks of the project replaces the task in one transaction: a replacement with the same prompt plus a line
-  naming the owning tasks, the original's `after` (never the owning tasks, SC-21), `allowed_paths` the task's list
-  merged with the files the run changed (SC-22); the original
+  naming the owning tasks, the original's `after` (never the owning tasks, SC-26), `allowed_paths` the task's list
+  merged with the files the run changed (SC-27); the original
   canceled with that replacement (`superseded_by`, OA-49) and reason `scope owned by <tasks>`; its scope question
   answered by `fanin`; one decision by `fanind`. The cancel ends the original's worker.
 - Source: owner task 2026-12-07 (fanin-644). Test: `internal/sched/scope_replace_test.go`. Mark: CHANGES (C-LOOP).
