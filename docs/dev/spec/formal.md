@@ -79,11 +79,11 @@ Counterexample JSON is capped at `model.FormalCounterexampleMax` (64 KiB) and st
 
 | Route | Answer |
 |---|---|
-| `GET /api/v1/projects/{p}/formal` | the coverage properties of the base branch (statement, harm, tool and version, bounds, coverage files and functions, sync commit) with the latest stored outcome of their area; `stale` is true when that outcome is `stale` |
+| `GET /api/v1/projects/{p}/formal` | the coverage properties of the base branch (statement, harm, tool, bounds, coverage, sync commit) with the latest stored outcome of their area; `stale` is true when that outcome is `stale` |
 | `GET /api/v1/runs/{id}/formal` | the run's results with counterexample steps and state graph |
 
 An unknown project or a run without results is 404; an unreadable store, coverage file or stored JSON is 500
-(FV-13). The web UI draws both routes ([ui.md](ui.md), FV-14 to FV-16). Nothing writes results yet; the run's `result.json` parser (FV-4) will.
+(FV-13). Nothing writes results yet; the run's `result.json` parser (FV-4) will.
 
 ## Sync commit
 
