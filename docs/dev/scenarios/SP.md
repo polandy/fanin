@@ -258,3 +258,21 @@ These scenarios cover starting a worker and handing it its prompt.
   `ErrInUse`, naming the worktree and the fix. The project's primary checkout is never adopted (`ErrInUse`). A worktree of another task keeps SP-19.
 - Source: owner task fanin-981. Test: `internal/worktree/adopt_integration_test.go`, `internal/sched/worktree_test.go`.
   Mark: NEW.
+
+**SP-36**
+- Given: a task is cancelled (by the owner or by fanind's replacement) while its last run's worktree is still open.
+- Then: off the loop the scheduler stops the run's live worker, commits what is uncommitted (hooks skipped) and,
+  when `HEAD` holds commits past `origin/<base>`, pushes it to `wip/<task>`, or to the replacement's branch when the
+  replacement continues the run's branch. A queued replacement without a branch and without a run then continues
+  the pushed branch. The replacement is not dispatched, and the reaper leaves the worktree and branch, until the push
+  answered. A failed push is logged, the worktree stays (SW-9) and the replacement starts fresh.
+- Source: owner task fanin-971 (2026-12-14: two finished commits stayed in a kept worktree).
+  Test: `internal/sched/replace_keep_test.go`, `internal/sched/branchwork_test.go`. Mark: CHANGES (C-LOOP).
+
+**SP-37**
+- Given: a queued task continues branch B (`--branch`) while another `running`, `needs_owner` or `paused` task of the
+  project holds B (its `branch`, a run's branch or its worktree's branch).
+- Then: the task is not dispatched and stays queued, so it can be named in `task cancel --replacement`; once that
+  task is cancelled and its work pushed (SP-36), it starts and SP-19 releases the old worktree.
+- Source: owner task fanin-971 (2026-12-14: a replacement on a running task's branch failed at once).
+  Test: `internal/sched/replace_keep_test.go`. Mark: CHANGES (C-LOOP).
