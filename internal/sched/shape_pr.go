@@ -237,11 +237,11 @@ func (s *Scheduler) redVerdict(ctx context.Context, p config.Project, run model.
 	}
 	cause := model.ClassifyRed(reason, v.Red, v.Cause+"\n"+v.Summary)
 	attrs[model.AttrRedCause] = string(cause)
-	if err := s.recordVerdict(ctx, p, run, v, detail, attrs); err != nil {
-		return err
+	err = s.recordVerdict(ctx, p, run, v, detail, attrs)
+	if err == nil {
+		s.learnOnRed(ctx, p, cause)
 	}
-	s.learnOnRed(ctx, p, cause)
-	return nil
+	return err
 }
 
 // redPR sends the worker back with a fix, conflict or review nudge while its budget lasts; a closed PR or a gate
