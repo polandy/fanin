@@ -12,10 +12,10 @@ case "${1:-}" in
     tarball="${2:?usage: scripts/ci-ui.sh load <tarball>}"
     if [ -s "$tarball" ]; then
       docker load -i "$tarball"
-    else
-      docker pull "$IMAGE"
-      docker save -o "$tarball" "$IMAGE"
+      ! docker image inspect "$IMAGE" > /dev/null 2>&1 || exit 0
     fi
+    docker pull "$IMAGE"
+    docker save -o "$tarball" "$IMAGE"
     exit 0 ;;
 esac
 ADDR=127.0.0.1:7421

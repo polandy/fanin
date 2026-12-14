@@ -780,6 +780,6 @@
 **UI-R37**
 - Given: the `render` CI job and the pinned Playwright image named in `scripts/ci-ui.sh`.
 - Then: `scripts/ci-ui.sh image` prints the reference (the cache key); `scripts/ci-ui.sh load <tarball>` runs `docker load`
-  when the Actions cache restored the tarball, and otherwise pulls once and `docker save`s it for the cache. The image,
+  when the Actions cache restored the tarball, and otherwise (or when the restored tarball lacks the pinned image) pulls once and `docker save`s it for the cache. The image,
   the tests and the timeouts are unchanged; a registry stall no longer reddens `render` once main has saved the cache.
 - Source: owner task fanin-986. Test: `scripts/test-checks.sh`. Mark: CHANGES (new).
