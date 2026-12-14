@@ -67,6 +67,8 @@ type fakeRunner struct {
 	claude func(cmd runtime.Cmd) (runtime.Result, error)
 	// removeCtxErr is ctx.Err() seen by the worktree remove call.
 	removeCtxErr error
+	// answer, when set, may answer a git call before the defaults; ok false falls through.
+	answer func(cmd runtime.Cmd) (res runtime.Result, ok bool)
 }
 
 func (f *fakeRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
@@ -85,6 +87,11 @@ func (f *fakeRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, 
 	}
 	if err := f.failOn[key]; err != nil {
 		return runtime.Result{}, err
+	}
+	if f.answer != nil {
+		if res, ok := f.answer(cmd); ok {
+			return res, nil
+		}
 	}
 	switch {
 	case cmd.Argv[0] == claudeBin:
