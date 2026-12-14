@@ -419,6 +419,7 @@ cu=scripts/ci-ui.sh
 if [[ "$("$cu" image)" == mcr.microsoft.com/playwright:v* ]]; then echo "ok   UI-R37 ci-ui image prints the pinned reference"
 else echo "FAIL UI-R37 ci-ui image prints the pinned reference" >&2; failures=$((failures + 1)); fi
 mkdir -p "$tmp/fakedocker"
+# shellcheck disable=SC2016 # the fake docker script expands its own variables
 printf '#!/bin/sh\necho "$@" >> "$FAKE_DOCKER_LOG"\n[ "$1" = save ] && echo img > "$3"\nexit 0\n' > "$tmp/fakedocker/docker"
 chmod +x "$tmp/fakedocker/docker"
 export FAKE_DOCKER_LOG="$tmp/docker.log"
