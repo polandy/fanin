@@ -287,6 +287,23 @@ test('UI-R35 drag and drop in the Queue view', async (t) => {
     });
   });
 
+  await t.test('UI-R35 a repaint between the press and the lift does not lose the row', async () => {
+    reset();
+    await desk(async ({ page, errors }) => {
+      const g = await box(page, row('n3') + ' .qv-grip');
+      await page.mouse.move(g.cx, g.cy);
+      await page.mouse.down();
+      await page.evaluate(() => window.dispatchEvent(new HashChangeEvent('hashchange')));
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      await page.mouse.move(g.cx, g.cy + 8, { steps: 2 });
+      await page.locator('.qv-ghost').waitFor();
+      await over(page, 'h1');
+      await page.mouse.up();
+      await settled(page, ['f1', 'n3', 'h1', 'h2', 'n1', 'n2', 'n4', 'n5', 'n6', 'n7', 'c1']);
+      assert.deepStrictEqual(errors, []);
+    });
+  });
+
   await t.test('UI-R14a axe-core finds no violation with grips, bands and the chain toggle', async () => {
     reset();
     const axe = async ({ page }) => {
