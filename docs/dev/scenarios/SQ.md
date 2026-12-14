@@ -263,7 +263,7 @@
   `internal/sched/runtail_test.go`. Mark: NEW.
 
 **SQ-43**
-- Migration 0088 drops `runs.tail`. Before it, after the pre-migration backup, `Open` writes the stored tail of every
+- Migration 0089 drops `runs.tail`. Before it, after the pre-migration backup, `Open` writes the stored tail of every
   live run (a state that is not terminal) whose run directory exists into its `tail.txt`; a run without a directory
   is skipped and none is created. The tails of ended runs go with the column. A run directory that cannot be written
   fails the open with the run and the fix named, and the schema stays at the old version. The store writes no file

@@ -15,7 +15,7 @@ import (
 )
 
 // tailFileMigrationName is the file name prefix of the migration that drops runs.tail.
-const tailFileMigrationName = "0088"
+const tailFileMigrationName = "0089"
 
 // TestRunHintCap: SQ-34, a run row caps its hint.
 func TestRunHintCap(t *testing.T) {
