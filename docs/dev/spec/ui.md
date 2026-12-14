@@ -39,7 +39,7 @@ The desktop starts on `#pipeline`; its nav has Pipeline, Decisions, Stats and Ho
 | `#verify/<project>/<feature>` | The history of one feature (VU-27, VU-28): a strip of runs (oldest left, regression outlined) and a run table, newest first, linking to `#task/<id>`. |
 | `#queue`, `#queue?project=&state=&priority=` | The Queue view (UI-R30), see "Queue view" below: per project what runs and what fanind picks next, in its order. A nav entry after Pipeline on the desktop, a tab on the phone and tablet. |
 | `#hosts` | One card per host (ST-3), see below. |
-| `#task/<id>` | One task, read through `GET /api/v1/tasks/{id}` (UI-R10), so a done task shows its PR, runs and history and an unknown id says "unknown task id". Head (state pill, project, id, PR chip and PR state, whole title, shape, model, branch, PR link, head SHA; a fix task of a red base adds `fixes red main after #<n>`, UI-30), stage bar, Now box (run time, context, tokens, last sign of life, "Waiting behind this", the actions, an open question answered in place), activity (last five events, 24 h clock, relative time with the absolute as tooltip; reports folded into one line), folded task text, runs. Forge links (UI-29, `forgelinks.js`): with the task read's `forge_links` the branch, the PR and `head <short sha>` of the latest verdict are links in a new tab, as are a SHA of `known_shas` (short or full) and the task's own `PR #n` inside an event detail; the text stays as it is, other hex-like words stay plain, and without `forge_links` everything stays plain text. It reads the task once, then follows `GET /api/v1/events?task=<id>&after=<last seq>`: events are appended, and a run, question or state event reads the task again (UI-R08). On a phone a row opens it and back returns to the list at its scroll position. From 700 to 1099 px it is the right column beside Now (UI-R18): selecting a row there updates the column and the route, focus moves to its heading, back returns to the previous selection. |
+| `#task/<id>` | Target layout: [Task view](#task-view-task-page-and-drawer-approved-2026-12-13) (TV-1 to TV-18). Today: one task, read through `GET /api/v1/tasks/{id}` (UI-R10), so a done task shows its PR, runs and history and an unknown id says "unknown task id". Head (state pill, project, id, PR chip and PR state, whole title, shape, model, branch, PR link, head SHA; a fix task of a red base adds `fixes red main after #<n>`, UI-30), stage bar, Now box (run time, context, tokens, last sign of life, "Waiting behind this", the actions, an open question answered in place), activity (last five events, 24 h clock, relative time with the absolute as tooltip; reports folded into one line), folded task text, runs. Forge links (UI-29, `forgelinks.js`): with the task read's `forge_links` the branch, the PR and `head <short sha>` of the latest verdict are links in a new tab, as are a SHA of `known_shas` (short or full) and the task's own `PR #n` inside an event detail; the text stays as it is, other hex-like words stay plain, and without `forge_links` everything stays plain text. It reads the task once, then follows `GET /api/v1/events?task=<id>&after=<last seq>`: events are appended, and a run, question or state event reads the task again (UI-R08). On a phone a row opens it and back returns to the list at its scroll position. From 700 to 1099 px it is the right column beside Now (UI-R18): selecting a row there updates the column and the route, focus moves to its heading, back returns to the previous selection. |
 
 The agents list (`#agents`) and the agent page (`#agent/<run>`) with screen, prompt box, dialogs and takeover are
 specified, not built: [agent-ui](agent-ui.md).
@@ -356,7 +356,9 @@ The task page and the drawer show at most one primary action button (resume of a
 wait, Edit of a task that never started); every other valid action (cancel, further releases) sits behind one "More actions" menu (`actionMenu` in
 `actions.js`). Resume and release carry the optional field "Reason (logged)"; an empty field sends no reason. Project pause
 and resume sit behind the "⋯" button at the end of the lane head (`actionProjectMenu`; on the phone at the top of the
-card's expanded part). A refused command shows the API's message in the notice. Pipeline nodes and Now rows carry no buttons.
+card's expanded part). A refused command shows the API's message in the notice. Pipeline nodes and Now rows carry no buttons. *For a failed
+or paused task the [Task view](#task-view-task-page-and-drawer-approved-2026-12-13) replaces the Resume button and the
+menu's Cancel by two options in the owner card (TV-12); the menu stays for running and gating tasks.*
 
 ## Confirmation and answers (SCENARIOS UI-R07)
 
@@ -368,17 +370,143 @@ card's expanded part). A refused command shows the API's message in the notice. 
   keeps or clears the state, never sends. Used by Go, Cancel task, hold Lift (drawer, task page, review) and project
   Resume. Lift and project Resume put the effect in the label ("Lift hold · 18 tasks start", "Resume project · 2 tasks
   start"): the project's queued tasks that wait for no open task. Cancel task is in its own block under the Now box,
-  never in the action row or the Now box.
+  never in the action row or the Now box. *Replaced for Cancel task and every destructive answer by the confirm block
+  of the [Task view](#task-view-task-page-and-drawer-approved-2026-12-13) (TV-11); Go, Lift, Resume and project
+  Resume keep this button.*
 - **Answers.** `answerUI` builds the options of a question. Mouse: an option is one click. Keyboard (review): a digit
   marks the option (`picked`), Enter sends it. Touch (`pointer: coarse`): the options are radios, the recommended one is
   preselected and labelled, and a button "Send: <choice>" sends; it sits in the Now box of the task page, the review footer or under
-  the review card. A tap on an option sends nothing. After an answer the task page stays on its task; review advances as before.
+  the review card. A tap on an option sends nothing. After an answer the task page stays on its task; review advances as before. *Replaced by select then
+  send on every device in the [Task view](#task-view-task-page-and-drawer-approved-2026-12-13) (TV-10): a click or a
+  digit only selects, the send button or Enter sends.*
 - **Lists and banners never act.** A phone row and a card banner hold one real button (44 px, right) that navigates and
   says where: Answer, Review or Open. Lift and Resume are in the Now box of the detail. The hold detail links the fix task with its
   state and age ("Fix task: fix · running · 5d old").
 - **Review footer.** One flex row inside the card, directly under the options: the item's main action, Later, and the link "Show in the pipeline". Previous and Next are buttons
   in the header beside "3 of 8"; the dots under it are not buttons. A swipe that starts within 30 px of the screen edge
   pages nothing.
+
+## Task view (task page and drawer, approved 2026-12-13)
+
+Target design of `#task/<id>` and the pipeline drawer, approved by the owner on 2026-12-13
+([mockup and notes](../mockups/task-view/README.md)). It is built by the tasks TV-1 to TV-18 below; until a task ships,
+the text above for that part (the `#task/<id>` row, UI-R07, UI-R22, UI-R14a) describes the running code. Each task
+updates this section to the code as built and adds its scenario IDs (`docs/dev/scenarios/UI.md`).
+
+**Order of the page.** Top to bottom, the same on the phone, the desktop page and the drawer:
+
+1. **Head.** Meta line: project and task id (`--fs-meta`). The short title (`--fs-title`, at most three lines with
+   ellipsis, full title as tooltip); never the prompt, which lives in "Task text".
+2. **State.** One sentence: the state word, since when, where ("Needs you · stopped 25 min ago, before the pull
+   request"). Under it a five-step bar: Queued, Running, Gate, Merge, Done. Passed steps carry a tick, the current one
+   is bold with a coloured bar (accent while moving, amber when it waits for the owner, red when failed). Every step
+   reserves the width of its bold label, so marking a step never shifts the layout. Verify is no step: it is a row
+   under the gate checks and in "Checks and evidence".
+3. **Owner card** in the place of today's Now box, when `attention.owner` is set: the plain reason
+   (`attention.reason`), the question, every option with its effect in one sentence (`options[].description`) under
+   its label, the recommended option preselected and labelled "Recommended", and one send button inside the card,
+   directly under the options, whose text names what it sends ("Send: Start a fresh run", "Resume: start run 3").
+   Changing the choice changes the button. A question without descriptions shows the label alone; the empty effect
+   line keeps its place so the gap is visible. When nothing needs the owner, the same place holds a neutral **Now
+   card**: the worker's latest progress report as the headline and three earlier ones under it (running), the gate
+   checks with their state (gating), the merge fact and PR link (merging, done).
+4. **Sections.** One bordered list of collapsed rows, each with a title, a one-line summary and a chevron (the row
+   anatomy of the Projects view); an open row takes the band colour. In this order: "N tasks wait behind this",
+   "Activity" (the five newest events in plain words, one label per event type, then "Show n earlier"), "Checks and
+   evidence" (verify block and evidence panel, VU-25, VU-26, VF-40), "Task text" (with "Edits (n)" inside), "Details".
+   A section without content is not drawn: no "none yet" cards.
+5. **Details** holds what the owner rarely reads: the raw error text (`attention.detail`), question id and kind,
+   revision, shape, model, branch, runs with their end state, context %, token count, number of reports, gate verdict
+   string and head, build hash. None of these appear elsewhere on the page.
+
+**The needs-owner sentence appears once.** The stage warning line goes; the state sentence and the amber step carry
+the state, the card carries the reason, and Activity names the event in a few words ("Opening the pull request
+failed") without the error body, which is in Details.
+
+**Select, then send, on every device.** The options are radios for mouse, keyboard and touch alike; a click or tap
+on an option only selects it. This replaces the mouse one-click answer of UI-R07 for the task page, the drawer and
+the review pass (one code path in `answerUI`). Drafts of a free-text answer and the selection survive a live
+re-render.
+
+**Destructive options ask again.** An option with `options[].destructive` (Cancel the task, and any other option
+whose effect cannot be undone) is outlined red when chosen; the send button loses its filled style and ends with "…".
+Pressing it opens a confirm block in the card in place of the button: the consequence in words ("The branch and the
+open pull request are closed; 3 tasks that wait for it stay queued without it."), "Keep the task" on the left, "Yes,
+cancel it" (red) on the right. Only "Yes" sends. **This replaces the armed button of UI-R07 for Cancel task and every
+destructive answer**: on a phone a double tap on the same spot confirms an armed button by accident, and four seconds
+are short for reading a consequence. Go, hold Lift, Resume and project Resume keep the armed button. The UI never
+guesses destructiveness from a label: without the flag an option is not destructive.
+
+**Design concept.** Select then send and the confirm block change binding rules of
+[`design-concept.md`](../design-concept.md): section 4 (the Confirm button and Answer options components, plus a new
+Confirm block component) and section 5 (the confirm rule, where Cancel task leaves the armed button for the confirm
+block), and the [reference page](../design-concept/index.html) draws them. TV-10 and TV-11 update both in their own
+PR, since the rule changes when the code does.
+
+**Failed and paused tasks use the same card.** Resume and Cancel are two options with effects ("Resume: start run 3
+of 5", "Cancel the task…"), not a button plus the "More actions" menu of UI-R22; the optional "Reason (logged)" field
+shows only while Resume is chosen. The menu stays for running and gating tasks.
+
+**Layout.**
+
+- **Phone (up to 1099 px).** One column. The page reserves the tab bar's height plus
+  `env(safe-area-inset-bottom)` at its end, so the tab bar never covers content: the last option and the send button
+  of the card can always scroll fully above it. Nothing is pinned over the page (send button variant A of the mockup).
+- **Desktop page.** Two columns: left the head, the state and the card; right (440 px) the sections with Activity
+  open. The options sit in two columns with tighter rows, so question, options and send button fit a 1440 x 900
+  window without scrolling.
+- **Drawer.** The same component in the phone layout at the drawer width (UI-R14a), with the close button and "Open as
+  a page"; the drawer's second implementation in `pipeline-drawer.js` goes. Focus, scroll and live re-render rules of
+  UI-R14a hold unchanged.
+- **Style.** As the approved Projects view: one accent, amber only for needs-you, red only for failed and destructive,
+  three text sizes from the existing scale (`--fs-meta`, `--fs-body`, `--fs-title`; form fields keep
+  `max(16px, 1rem)`), 44 px targets (options 56 px, the send button `--target-main` 52 px).
+
+**API needs.** The task read (`GET /api/v1/tasks/{id}`) and the snapshot gain, each additive (no field changes
+meaning for an old client except `attention.reason`, which becomes plainer):
+
+| Field | Content | Task |
+|---|---|---|
+| `title` | At most 80 runes for every task: an explicit title (edit) gets the cap intake gives the first line; a stored longer title is cut on read | TV-1 |
+| `runs_max` | `max_runs_per_task` of the project, for "run 2 of 3" | TV-1 |
+| `attention.reason` | One plain sentence per `attention.kind` and, for forge errors, per cause: what happened and whether waiting helps. An unknown cause gets the generic sentence of its kind, never a guess | TV-2 |
+| `attention.detail` | The raw text that `reason` carries today (HTTP status, ids, "auto-refused …"); empty when it equals the reason | TV-2 |
+| `options[].destructive` | true for an option whose effect cannot be undone; absent means false | TV-3 |
+| `options[].description` on daemon questions | Every question fanind raises itself fills the effect of each option, with the count of tasks waiting behind where it matters | TV-3 |
+| `gate_verdict.checks[]` | `{name, state}` per gate check ("3 of 4 passed" is a count over it) and `gate_verdict.review_round`; an unreadable check is state `error`, never `passed` | TV-4 |
+
+Event labels need no API: the UI keeps one plain label per `event.type` (TV-14) and shows failure events by label
+only; the event detail stays in Details.
+
+**Implementation tasks.** Serial in this order (each touches files the next one reads); the API tasks come first.
+Every task's acceptance holds a real-render browser check (`scripts/render`, Chromium) of `#task/<id>` at 390 x 844
+and at 1440 x 900 with fixtures for needs-you, running and failed, asserting that the owner card, its last option and
+its send button are fully visible above the tab bar (bounding boxes, after scrolling the card into view). The API
+tasks carry failure-path tests (unreadable store, forge or gate answer is an error, unknown cause or kind fails
+closed).
+
+| # | Task | Model | Why this model |
+|---|---|---|---|
+| TV-1 | API: title cap on edit and read, `runs_max` | Sonnet | Two additive fields with a clear rule |
+| TV-2 | API: plain `attention.reason` per kind and forge cause, `attention.detail` | Opus | Wording rules in `internal/api/attention.go`; an unknown cause must fail closed, not read as harmless |
+| TV-3 | API: `options[].destructive`, descriptions on daemon questions | Opus | Touches every question producer (`internal/owner`, `milestone`, `permission`, `ask`); a missing flag on Cancel defeats TV-11 |
+| TV-4 | API: `gate_verdict.checks[]` and review round | Opus | Gate and forge reads; an unreadable check must stay an error |
+| TV-5 | UI: page end reserves tab bar plus safe area | Sonnet | One CSS rule and its render test |
+| TV-6 | UI: head (meta line, clamped title, state sentence); chips row and warning line go | Sonnet | Markup and CSS from the mockup |
+| TV-7 | UI: five-step bar without layout shift; verify leaves the bar | Sonnet | `drawerStage` already gives the step |
+| TV-8 | UI: sections list with summaries and chevrons; empty sections hidden | Sonnet | Rearranges existing blocks |
+| TV-9 | UI: Details section; raw error, ids, runs, context, tokens, verdict, build move there | Sonnet | Moves existing output |
+| TV-10 | UI: owner card, select then send everywhere, effect lines, button names the choice; UI-R07 answers updated | Opus | Changes the one answer pattern of task page, drawer and review; drafts and live re-render must survive |
+| TV-11 | UI: destructive confirm block; Cancel leaves the armed button | Opus | A wrong step cancels a task |
+| TV-12 | UI: failed and paused as Resume and Cancel options with the reason field; UI-R22 updated | Sonnet | Maps two existing commands onto the TV-10 card |
+| TV-13 | UI: gate rows in the Now card from `checks[]` | Sonnet | Draws the TV-4 list |
+| TV-14 | UI: plain event labels per type in Activity | Sonnet | A table and its test |
+| TV-15 | UI: running Now card with the latest report as headline, live through the task stream | Sonnet | Stream and events exist |
+| TV-16 | UI: desktop page in two columns | Sonnet | Grid and the two-column options |
+| TV-17 | UI: drawer renders the task view component; second implementation in `pipeline-drawer.js` goes | Opus | Focus and scroll rules of UI-R14a must hold across the swap |
+| TV-18 | UI: render and a11y assertions over the whole view | Sonnet | Assertions over the fixtures |
+
+The full task texts, ready to queue, are in [`tasks.md`](../mockups/task-view/tasks.md).
 
 ## Sign-in and commands (SCENARIOS UI-R06)
 
