@@ -209,6 +209,8 @@ Settings, in a project file or under `defaults`:
 | `learn.evidence` | 1–10 | `5` | newest red verdict texts the learn task carries (LR-4) |
 | `learn.min_tasks` | 1–1000 | `5` | tasks that must run in the project after a learn merge before its fix is judged; fewer is `inconclusive` (LR-11) |
 | `learn.min_drop` | 1–100 | `50` | fall in percent of the cause's reds per task that makes a learn fix `effective` (LR-11) |
+| `learn.curate_after` | 1–100 | `5` | learn merges since the last curate task that queue the next one ([learn](learn.md#curate-task), LR-15) |
+| `learn.instruction_budget` | ≥ 1 | none | characters of the Markdown files (instructions and skills) under `learn.allowed_paths` above which a curate task is queued once a learn task merged since the last one; unset means no budget trigger (LR-16) |
 | `learn.allowed_paths` | scope paths | none | the learn task's `allowed_paths`; an entry that reaches a workflow directory, `scripts/check-*`, `quality.guard_paths` or `secrets/` is a config error (LR-7) |
 | `budgets.fix_rounds_per_run` | integer ≥ 0 | `2` | C-BUDGET |
 | `budgets.rollover_pct` | 1–100 | `75` | context use that rolls over to a fresh run |
