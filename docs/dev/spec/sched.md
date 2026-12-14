@@ -974,6 +974,11 @@ does nothing. An unreadable base, or a fix PR `adoptableFix` cannot read, is log
 to the owner once per project until a read succeeds; it is never a hold. The owner can still open one with `fanin
 hold add ci` (see [owner](owner.md)).
 
+A ci hold has a `scope` (SCENARIOS FX-2): `base` (default) is lifted by a green base head or its fix merge; `branches`
+only by its fix merge. `recheck` reads no base for a branches hold, `liftGreen` refuses it, and `liftBecause` cancels no
+queued fix task of it. `holds.scope` and `holds.prs` (comma-separated PR numbers a branches hold covers) come from
+migration 0083; the snapshot shows both.
+
 Boundaries of the base watch:
 
 - fanin-610: everything after the hold is open (fix task, parked PRs, lift, nudges) stays fanin-610's; the base

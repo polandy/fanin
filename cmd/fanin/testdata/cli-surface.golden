@@ -46,7 +46,9 @@ cmd_deploy_drain.go runDeployDrain: --for duration
 cmd_drain.go runDrain: --cancel bool
 cmd_hold.go runHoldAddCI: --fix string
 cmd_hold.go runHoldAddCI: --project string
+cmd_hold.go runHoldAddCI: --prs string
 cmd_hold.go runHoldAddCI: --reason string
+cmd_hold.go runHoldAddCI: --scope string
 cmd_hold.go runHoldAddRelease: --pr int
 cmd_hold.go runHoldAddRelease: --project string
 cmd_hold.go runHoldAddRelease: --reason string

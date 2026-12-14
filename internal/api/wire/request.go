@@ -93,6 +93,9 @@ type ReleaseHoldRequest struct {
 type CIHoldRequest struct {
 	Fix    string `json:"fix"`
 	Reason string `json:"reason,omitempty"`
+	// Scope is base (default) or branches; PRs are the open PRs a branches hold covers (SCENARIOS FX-2).
+	Scope string `json:"scope,omitempty"`
+	PRs   []int  `json:"prs,omitempty"`
 }
 
 // QueueOp is one op of a queue batch: a priority change of Task, a move (Place before, after, top or bottom; Ref
