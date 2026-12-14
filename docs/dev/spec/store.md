@@ -50,6 +50,12 @@ tags C-STORE and C-LOCK.
 - Before a migrating `Open` applies pending migrations from version N > 0 to M, it writes
   `<path>.pre-N-to-M.bak` with `Backup`. When that fails, no migration runs and `Open` returns the error wrapped in
   `ErrMigration` (SQ-11). A fresh database (version 0) and a current one write no backup.
+- Before `Backup` the free space of the target directory (an injected probe, `statfs` by default) must cover the
+  database size plus `store.BackupMarginBytes` (64 MiB). Otherwise `Open` returns `ErrMigration` naming the needed
+  and the free bytes and the directory; no backup is written and no migration runs. An unreadable probe is the same error.
+- After a successful migration `Open` keeps the newest `store.MigrationBackupsKept` (2) files named exactly
+  `<path>.pre-N-to-M.bak` (ordered by M, then N) and deletes older ones, logging each deletion. A failed deletion is
+  logged as a warning and never fails `Open`. Files with any other name are never touched.
 
 ## Backup and integrity
 
