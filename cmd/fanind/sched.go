@@ -118,6 +118,7 @@ func schedDepsForges(cfg config.Config, st *store.Store, notifier notify.Notifie
 	}
 	fg.book = d.book
 	fg.reservations = st
+	fg.learns = st
 	state := filepath.Join(filepath.Dir(cfg.Store), StateDir)
 	if err := os.MkdirAll(state, 0o700); err != nil {
 		return sched.Deps{}, nil, fmt.Errorf("make the state directory %s: %w; make it writable or move the store", state, err)

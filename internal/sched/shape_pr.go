@@ -235,8 +235,13 @@ func (s *Scheduler) redVerdict(ctx context.Context, p config.Project, run model.
 	if err != nil {
 		return fmt.Errorf("sched: %w", err)
 	}
-	attrs[model.AttrRedCause] = string(model.ClassifyRed(reason, v.Red, v.Cause+"\n"+v.Summary))
-	return s.recordVerdict(ctx, p, run, v, detail, attrs)
+	cause := model.ClassifyRed(reason, v.Red, v.Cause+"\n"+v.Summary)
+	attrs[model.AttrRedCause] = string(cause)
+	err = s.recordVerdict(ctx, p, run, v, detail, attrs)
+	if err == nil {
+		s.learnOnRed(ctx, p, cause)
+	}
+	return err
 }
 
 // redPR sends the worker back with a fix, conflict or review nudge while its budget lasts; a closed PR or a gate
@@ -273,7 +278,8 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 		}
 		s.nudgedReview[run.ID] = reviewNudged{key: key}
 		return s.nudgeRed(ctx, p, cur, prompt.NudgeReview, prompt.Vars{Hint: hint}, nil, func(b *model.Budget) { b.ReviewNudges++ })
-	case gate.CauseConflict, gate.CauseCI, gate.CauseVerify, gate.CauseSeries, gate.CauseReserve, gate.CauseBehind:
+	case gate.CauseConflict, gate.CauseCI, gate.CauseVerify, gate.CauseSeries, gate.CauseReserve, gate.CauseBehind,
+		gate.CauseLearned:
 	case gate.CauseOwner:
 		s.bindReady(run.TaskID, res.Head)
 		return s.blockAnalysis(ctx, p, run, why)

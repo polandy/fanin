@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -261,4 +262,30 @@ func (w *Watcher) giteaNext(st State, res Result) Step {
 func (w *Watcher) arm(st State, kind string, d time.Duration) Step {
 	return Step{State: st, Timer: store.Timer{Project: w.project, TaskID: w.task, Kind: kind,
 		DueAt: w.clock.Now().Add(d)}}
+}
+
+// pendingNames lists the pending checks that are jobs, in forge order.
+func pendingNames(checks []forge.Check) []string {
+	var names []string
+	for _, c := range checks {
+		if c.State == forge.CheckPending && !c.Expected {
+			names = append(names, c.Name)
+		}
+	}
+	return names
+}
+
+// advisory names the pending checks that branch protection does not need: with required checks configured, every
+// pending job outside them. Without any, every check counts as required (fail closed).
+func advisory(checks []forge.Check, required []string) []string {
+	if len(required) == 0 {
+		return nil
+	}
+	var names []string
+	for _, c := range checks {
+		if c.State == forge.CheckPending && !c.Expected && !slices.Contains(required, c.Name) {
+			names = append(names, c.Name)
+		}
+	}
+	return names
 }

@@ -163,6 +163,7 @@ const emptyStats = (route, params) => ({
   tasks: () => statsTasks(params.metric, [], params.range),
   health: () => statsHealth(),
   markers: () => ({ markers: [] }),
+  learn: () => ({ tasks: [] }),
   lessons: () => ({ project: params.project || '', projects: [] }),
 }[route] || (() => statsSummary(params.range || '7d', {}, params.project || '')))();
 
