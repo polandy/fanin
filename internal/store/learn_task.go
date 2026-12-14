@@ -20,8 +20,8 @@ const learnTaskSelect = `SELECT l.task_id, l.project, l.cause, l.count, l.thresh
 
 // CreateLearn records the learn row of a task created in the same transaction (SCENARIOS LR-1).
 func (t *Tx) CreateLearn(ctx context.Context, l model.LearnTask) error {
-	if l.TaskID == "" || l.Project == "" || !l.Cause.Lesson() {
-		return fmt.Errorf("%w: learn row of task %q project %q cause %q; set the task, the project and a lesson cause",
+	if l.TaskID == "" || l.Project == "" || !l.Cause.LearnCause() {
+		return fmt.Errorf("%w: learn row of task %q project %q cause %q; set the task, the project and a lesson cause or an owner workaround kind",
 			ErrInvalid, l.TaskID, l.Project, l.Cause)
 	}
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO learn_tasks (task_id, project, cause, count, threshold,
@@ -63,11 +63,10 @@ func (s *Store) LearnRows(ctx context.Context, project string, now time.Time) ([
 		if now.Before(to) {
 			to = now
 		}
-		reds, err := s.RedCauses(ctx, l.Project, l.MergedAt, to)
+		n, err := s.causeCount(ctx, l.Project, l.Cause, l.MergedAt, to)
 		if err != nil {
 			return nil, err
 		}
-		n := len(slices.DeleteFunc(reds, func(r model.RedCauseRow) bool { return r.Cause != l.Cause }))
 		out[i].After = &n
 	}
 	return out, nil
@@ -151,4 +150,14 @@ func (s *Store) RedEvidence(ctx context.Context, project string, cause model.Red
 		out = append(out, e)
 	}
 	return out, nil
+}
+
+// causeCount counts the red verdicts of cause, or the owner interventions of its kind, in (from, to].
+func (s *Store) causeCount(ctx context.Context, project string, cause model.RedCause, from, to time.Time) (int, error) {
+	if cause.Intervention() {
+		rows, err := s.Interventions(ctx, project, from, to)
+		return len(slices.DeleteFunc(rows, func(r model.InterventionRow) bool { return r.Kind != string(cause) })), err
+	}
+	reds, err := s.RedCauses(ctx, project, from, to)
+	return len(slices.DeleteFunc(reds, func(r model.RedCauseRow) bool { return r.Cause != cause })), err
 }
