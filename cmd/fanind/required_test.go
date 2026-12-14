@@ -190,3 +190,39 @@ func TestForgesReserved(t *testing.T) {
 		}
 	})
 }
+
+// fakeLearns answers PRLearnCause with cause and err.
+type fakeLearns struct {
+	cause model.RedCause
+	err   error
+}
+
+func (f fakeLearns) PRLearnCause(context.Context, string, int) (model.RedCause, error) {
+	return f.cause, f.err
+}
+
+// see SCENARIOS LR-8
+func TestForgesLearned(t *testing.T) {
+	ctx := context.Background()
+	t.Run("LR-8_the_target_carries_the_learn_cause", func(t *testing.T) {
+		fs, _, p := requiredRig(t, &requiredForge{}, 1)
+		fs.learns = fakeLearns{cause: model.RedLint}
+		if _, tg, err := fs.For(ctx, p, 7); err != nil || tg.Learned != string(model.RedLint) {
+			t.Errorf("Learned = %q, %v; want lint", tg.Learned, err)
+		}
+	})
+	t.Run("LR-8_a_PR_of_no_learn_task_checks_nothing", func(t *testing.T) {
+		fs, _, p := requiredRig(t, &requiredForge{}, 1)
+		fs.learns = fakeLearns{}
+		if _, tg, err := fs.For(ctx, p, 7); err != nil || tg.Learned != "" {
+			t.Errorf("Learned = %q, %v; want none", tg.Learned, err)
+		}
+	})
+	t.Run("LR-8_an_unreadable_store_is_an_error_never_a_target", func(t *testing.T) {
+		fs, _, p := requiredRig(t, &requiredForge{}, 1)
+		fs.learns = fakeLearns{err: errors.New("disk I/O error")}
+		if _, _, err := fs.For(ctx, p, 7); err == nil {
+			t.Error("For over an unreadable store: no error")
+		}
+	})
+}
