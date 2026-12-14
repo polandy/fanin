@@ -17,6 +17,9 @@ Rules: [spec/ui.md](../../spec/ui.md#projects-view-redesign-specified-not-built)
 - A view task has a browser test in `scripts/render/` against the fixture daemon, run with `make ci-ui`, at
   **390x844 and 1180x820**, light and dark: no sideways scroll, every target at least 44 px, and the task's own
   checks below. The PR shows the shots of both widths.
+- A view task uses only tokens of `docs/dev/design-concept.md` (no literal colour or font size). The task that
+  builds a new component or changes a concept rule (spec, "Colour, type and targets") updates the concept and its
+  reference page in the same PR.
 - An API task has failure-path tests: an unreadable input is an error, never a verdict.
 
 ## Tasks
@@ -91,12 +94,15 @@ Acceptance at 390x844 and 1180x820:
 
 Needs-you block with its button, the being-fixed line, the four count cells as one strip, the bottleneck with its
 marks, the empty project card, the idle line; every card starts collapsed. Colours and the three text sizes of the
-spec.
+spec, as tokens. Design concept: add the type mapping of the Projects card (`--fs-sec`, `--fs-body`, `--fs-title`),
+the components needs-you block and count cells, and the rule changes for Row and state colour.
 
 Acceptance at 390x844 and 1180x820:
 - Every card is collapsed after load; three fixture projects fit in two phone screens.
 - A zero cell stays and the four cells have the same x positions on every card.
-- The amber colour appears only inside the needs-you block; at most three computed font sizes inside a card.
+- The owner colour appears only inside the needs-you block. Text inside a card uses only `--fs-sec`, `--fs-body` and
+  `--fs-title`: at most three distinct computed sizes at each width, each equal to its token's value there.
+- `design-concept.md` and its reference page carry the type mapping and the two components.
 - The bottleneck text is the daemon's, uncut; a project with `kind: error` shows it.
 - The needs-you button runs its action; a project without an owner item has no block.
 
@@ -104,7 +110,8 @@ Acceptance at 390x844 and 1180x820:
 
 One project open at a time; accent frame, own surface, sticky head band; "Collapse" in the head and
 "Collapse <project>" in the footer; the cells as a `tablist` that switches one list; the row anatomy for Running,
-In gate, Done and Being fixed; needs-you grows in place; the footer line.
+In gate, Done and Being fixed; needs-you grows in place; the footer line. Design concept: add the open project card
+with its two surface tokens (light and dark) and the count cells as a `tablist`.
 
 Acceptance at 390x844 and 1180x820:
 - Only one card has the open class after opening a second one.
@@ -114,6 +121,8 @@ Acceptance at 390x844 and 1180x820:
 - No task id appears twice in the open card.
 - A live snapshot keeps the open project, the selected list, the scroll position and the focus.
 - Arrow keys move between the tabs; `aria-selected` and the panel label follow.
+- The open surface and the head band are tokens with a light and a dark value; text on both reaches 4.5:1.
+- `design-concept.md` and its reference page carry the open project card.
 
 ### 8. Waiting list by cause (sonnet)
 
@@ -154,6 +163,7 @@ marked implemented, the user docs updated.
 
 Acceptance at 390x844, 320x568 and 1180x820, light and dark, on the large fixture:
 - No sideways scroll, every target at least 44 px, axe-core without a violation, contrast of the meta text.
-- One open card at most, the head visible after scrolling, no id twice, three font sizes at most.
+- One open card at most, the head visible after scrolling, no id twice, only the three size tokens of the spec.
+- No literal colour or font size in the view's CSS; every component of the view is in `design-concept.md` section 4.
 - `shoot.js` writes `projects-<viewport>.png` and the mockup beside it.
 - No selector of the removed card (`mproj-acts`, `fold-why` on the phone) is left in `internal/api/web`.

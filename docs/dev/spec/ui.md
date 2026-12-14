@@ -226,11 +226,27 @@ Summary first, then one list at a time.
 
 ### Colour, type and targets
 
-- Neutral greys for surfaces, lines and text. **One accent** (the selected count, links, the open card's frame,
-  focus). **Amber only for "needs you"**. Red only for the words "CI red" and "Conflict". The project colour bar
-  stays as identity. Count numbers are not coloured. Colours are the theme tokens of the app, in both themes.
-- **Three text sizes** inside a card: 13 px (meta, labels), 15 px (titles, sentences, buttons), 19 px (project name,
-  counts). Hierarchy comes from size and weight.
+- Every colour and size is a token of [design-concept](../design-concept.md) section 3; the view has no literal
+  colour and no literal font size. The mockup's hex and px values are not the source.
+- Neutral greys for surfaces, lines and text: `--bg`, `--card`, `--overlay`, `--line`, `--fg`, `--muted`. **One
+  accent**, `--accent` (the selected count, links, the open card's frame, focus). **Amber only for "needs you"**:
+  `--s-owner` on `--s-owner-bg`. Red, `--s-failed` as text, only for the words "CI red" and "Conflict". The project
+  colour bar stays as identity. Count numbers are not coloured.
+- **Three text sizes** inside a card, the mockup's 13, 15 and 19 px mapped to the nearest step: `--fs-sec` (meta
+  lines, labels; 13 px on the desktop, 14 on the phone), `--fs-body` (titles, sentences, buttons; 15 and 16) and
+  `--fs-title` (project name, counts; 18 and 20). `--fs-meta` and `--fs-display` are not used in a card. Hierarchy
+  comes from size and weight (400, 600, 700). A test counts the distinct `font-size` tokens in use, so it holds on
+  the phone's rem sizes too.
+- **Changes to the design concept**, made in the concept and its reference page by the task that builds each one
+  (section 4 asks for that in the same PR):
+  - New components: the **needs-you block** (owner ground, label, title, one primary button; grows in place), the
+    **count cells** (a strip of four that is a `tablist` on the open card) and the **open project card** (accent
+    frame, lighter surface, sticky head band, Collapse buttons). The two new surface tones (open card, head band)
+    become tokens with a light and a dark value.
+  - Row: on this view the state is a plain word at the start of the meta line, not a coloured word, and the whole
+    row is the button.
+  - State colour: on this view "Conflict" is `--s-failed` text, not the `paused` tone, and "being fixed" is neutral
+    text with "no action needed", not `--warn`.
 - One box per card, plus the needs-you block and the cell strip. Rows are divided by hairlines; all text starts on
   the same 16 px line.
 - Every target is at least 44 px; no sideways scroll at 320 px and above.
