@@ -858,6 +858,15 @@ func TestStuckOpenPRRecommendation(t *testing.T) {
 			t.Errorf("recommended = %q, want %q", got, StuckResume)
 		}
 	})
+	t.Run("OA-60_a_merge_error_of_an_open_PR_never_recommends_cancel", func(t *testing.T) {
+		e := newEnv(t)
+		e.retryable = false
+		e.reportPR(t)
+		e.to(t, "ERROR #42: merge failed: expected head sha didn't match", model.TaskNeedsOwner)
+		if got := e.recommendedOf(t); got == StuckCancel {
+			t.Errorf("recommended = %q, want anything but cancel", got)
+		}
+	})
 	t.Run("OA-60_a_failed_task_without_a_PR_still_recommends_cancel", func(t *testing.T) {
 		e := newEnv(t)
 		e.retryable = false
