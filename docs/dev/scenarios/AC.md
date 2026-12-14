@@ -221,3 +221,65 @@ against the merge base with `origin/main` is `make api-breaking`, tested by `scr
 - Then: the run token and no token are 401 (the route is in the read tier: owner token, session or trusted proxy), and
   no route of the live view takes input (404); no screen is read.
 - Source: owner's task fanin-782. Test: `internal/api/live_test.go` (`TestAC23LiveNeedsTheOwner`). Mark: CHANGES (new).
+
+**AC-24**
+- Given: a task with runs, a task without runs, an unknown id and an id with whitespace.
+- Then: `GET /api/v1/tasks/{id}/runs` answers the runs by number (an empty list for none); an unknown task is 404 and a
+  malformed id 400.
+- Source: owner's task fanin-653. Test: `internal/api/targeted_reads_test.go` (`TestAC24TaskRuns`). Mark: CHANGES (new).
+
+**AC-25**
+- Given: a run with a seeded report token, an unknown run id and a malformed one.
+- Then: `GET /api/v1/runs/{id}` answers the run without its report token; unknown is 404, malformed 400.
+- Source: owner's task fanin-653. Test: `internal/api/targeted_reads_test.go` (`TestAC25RunRead`). Mark: CHANGES (new).
+
+**AC-26**
+- Given: `GET /api/v1/tasks/{id}/events` as JSON with `after=<seq>` and `limit=<n>`.
+- Then: the page holds the task's events with a seq above `after`, at most `limit` (default `ListPageSize`, clamped to
+  `ListPageMax` with a notice); a bad `after`, a bad `limit` or `after` together with `cursor` is a 400 naming the key.
+- Source: owner's task fanin-653. Test: `internal/api/targeted_reads_test.go` (`TestAC26TaskEventsAfter`). Mark: CHANGES (new).
+
+**AC-27**
+- Given: `GET /api/v1/tasks` with `project`, `status` (an open task state) and `limit` (at most `ListPageMax`).
+- Then: the open tasks are narrowed by each filter and cut at `limit`; a limit over the maximum is clamped with a
+  notice; an unknown project or status, an ended status or a limit below 1 is a 400 naming key, value and valid options.
+- Source: owner's task fanin-653. Test: `internal/api/targeted_reads_test.go` (`TestAC27TaskListFilters`). Mark: CHANGES (new).
+
+**AC-28**
+- Given: `GET /api/v1/questions` with `project` and `task`.
+- Then: the open questions are narrowed by both; an unknown project or a malformed task id is a 400 naming the key.
+- Source: owner's task fanin-653. Test: `internal/api/targeted_reads_test.go` (`TestAC28QuestionFilters`). Mark: CHANGES (new).
+
+**AC-29**
+- Given: `GET /api/v1/events/log` with `after`, `type`, `task`, `project` and `limit`.
+- Then: a JSON page of the log in seq order, narrowed by the filters, at most `limit` (default `EventLogSize`, clamped
+  to `EventLogMax` with a notice), with `next_cursor` (pass it as `after`) while more follow; a bad value is a 400 naming
+  key, value and valid options. `GET /api/v1/events` stays the stream.
+- Source: owner's task fanin-653. Test: `internal/api/targeted_reads_test.go` (`TestAC29EventLog`). Mark: CHANGES (new).
+
+**AC-30**
+- Given: a run with a seeded report token, and each new read.
+- Then: no answer holds the token, and the owner token is needed (no token and the run token are 401).
+- Source: owner's task fanin-653. Test: `internal/api/targeted_reads_test.go` (`TestAC30NewReadsHideTheTokenAndNeedTheOwner`). Mark: CHANGES (new).
+
+**AC-31**
+- Given: a store that cannot be read.
+- Then: each new read answers 500 `internal`, never a short or partial answer.
+- Source: owner's task fanin-653. Test: `internal/api/targeted_reads_test.go` (`TestAC31NewReadsFailClosed`). Mark: CHANGES (new).
+
+**AC-32**
+- Given: the Go client.
+- Then: it has a method for each new read.
+- Source: owner's task fanin-653. Test: `internal/api/targeted_reads_test.go` (`TestAC32ClientMethods`). Mark: CHANGES (new).
+
+**AC-33**
+- Given: the answers of the new reads.
+- Then: each validates against its schema in `docs/dev/openapi.yaml`.
+- Source: owner's task fanin-653. Test: `internal/api/targeted_reads_test.go` (`TestAC33NewReadsMatchSchemas`). Mark: CHANGES (new).
+
+**AC-34**
+- Given: events of several tasks, projects and types in the store.
+- Then: `EventsFiltered` narrows by type, task and project, pages after a seq and cuts at the limit, and each filter
+  reads through an index.
+- Source: owner's task fanin-653. Test: `internal/store/events_filter_test.go` (`TestAC34EventsFiltered`,
+  `TestAC34EventsFilteredUsesIndexes`). Mark: CHANGES (new).
