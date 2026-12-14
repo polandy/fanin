@@ -349,7 +349,7 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   resolve by ID. Priority and rank only order the queue: `max_parallel`, the PR limits and holds still apply, and a
   task with `--after` stays queued until its waits are done whatever its rank. The board and the snapshot list per
   project the first 5 queued tasks in this order (`board[].queue`; one comparator, `model.CompareHead`, `CompareLane`,
-  `CompareRank`, serves both, but the board cannot see the overlap with an active PR that the scheduler ranks after the owner-task key) with priority, 1-based position, rank and, for a
+  `CompareRank`, serves both, the board orders by the milestone, owner-task and fix-lane keys too, but cannot see the overlap with an active PR that the scheduler ranks after the owner-task key) with priority, 1-based position, rank and, for a
   task that cannot start, its reason ("waits on X").
 - Source: owner task fanin-402 (2026-12-07). Test: `internal/sched/rank_test.go`, `internal/store/rank_test.go`,
   `internal/api/move_route_test.go`. Mark: CHANGES (new).
