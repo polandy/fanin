@@ -59,8 +59,14 @@ func (s *Scheduler) learn(ctx context.Context, p config.Project, cause model.Red
 	if err != nil {
 		return err
 	}
+	var lessons []model.LearnEntry
+	if p.Lessons.MemoryChars > 0 {
+		if lessons, err = s.d.Store.LearnEntries(ctx, p.Name); err != nil {
+			return err
+		}
+	}
 	text, dropped := learn.Text(learn.Vars{Project: p.Name, Cause: cause, Count: count, Threshold: p.Learn.Threshold,
-		Window: window, AllowedPaths: p.Learn.AllowedPaths, Evidence: evidence})
+		Window: window, AllowedPaths: p.Learn.AllowedPaths, Evidence: evidence, Lessons: lessons})
 	var id model.TaskID
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		rows, err := tx.LearnOf(ctx, p.Name, cause)

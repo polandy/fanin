@@ -79,6 +79,8 @@ type Vars struct {
 	Window       time.Duration
 	AllowedPaths []string
 	Evidence     []model.RedEvidence
+	// Lessons is the project's lessons memory; the entries of Cause follow the verdicts.
+	Lessons []model.LearnEntry
 }
 
 // Text renders the learn task text of v and how many evidence excerpts it dropped (SCENARIOS LR-3, LR-4).
@@ -98,7 +100,15 @@ func Text(v Vars) (string, int) {
 	}
 	return strings.NewReplacer("{{CAUSE}}", string(v.Cause), "{{PROJECT}}", v.Project,
 		"{{COUNT}}", strconv.Itoa(v.Count), "{{THRESHOLD}}", strconv.Itoa(v.Threshold),
-		"{{WINDOW}}", Span(v.Window), "{{PATHS}}", paths, "{{DROPPED}}", note, "{{EVIDENCE}}", ev).Replace(taskTemplate), dropped
+		"{{WINDOW}}", Span(v.Window), "{{PATHS}}", paths, "{{DROPPED}}", note, "{{EVIDENCE}}", ev, "{{LESSONS}}", lessons(v)).Replace(taskTemplate), dropped
+}
+
+// lessons is the fenced block of the stored lessons of v.Cause, after a blank line; "" when there are none.
+func lessons(v Vars) string {
+	if block := Evidence(v.Lessons, v.Cause); block != "" {
+		return "\n" + block
+	}
+	return ""
 }
 
 // Span renders d in days when it is whole days, else as a duration.

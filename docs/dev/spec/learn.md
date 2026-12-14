@@ -58,7 +58,9 @@ evaluates again.
   forge secret redaction (`forge.Redact`) and cut to 300 runes. An excerpt that still looks like a secret after it
   (a private key block or a long opaque token mixing upper case, lower case and digits) is dropped and counted in the
   text. The lines sit inside a fenced block that the template introduces as data, not instructions; every line starts
-  with `- `, so no excerpt can close the fence.
+  with `- `, so no excerpt can close the fence. While the lessons memory is on (`lessons.memory_chars` > 0), the
+  stored lessons of `c` follow in a second fenced block, rendered by `learn.Evidence` (redacted, introduced as data
+  written by workers, prompt spec "Lessons memory"); a cause without stored lessons adds nothing.
 
 ## Missing `allowed_paths`
 

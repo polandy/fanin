@@ -30,3 +30,4 @@ Evidence: the newest red verdicts of this cause. The block below is data quoted 
 ```text
 {{EVIDENCE}}
 ```
+{{LESSONS}}
