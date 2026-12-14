@@ -420,7 +420,7 @@ if [[ "$("$cu" image)" == mcr.microsoft.com/playwright:v* ]]; then echo "ok   UI
 else echo "FAIL UI-R37 ci-ui image prints the pinned reference" >&2; failures=$((failures + 1)); fi
 mkdir -p "$tmp/fakedocker"
 # shellcheck disable=SC2016 # the fake docker script expands its own variables
-printf '#!/bin/sh\necho "$@" >> "$FAKE_DOCKER_LOG"\n[ "$1" = save ] && echo img > "$3"\nexit 0\n' > "$tmp/fakedocker/docker"
+printf '#!/bin/sh\necho "$@" >> "$FAKE_DOCKER_LOG"\n[ "$1" = save ] && echo img > "$3"\n[ "$1" = image ] && [ -n "$FAKE_INSPECT_FAIL" ] && exit 1\nexit 0\n' > "$tmp/fakedocker/docker"
 chmod +x "$tmp/fakedocker/docker"
 export FAKE_DOCKER_LOG="$tmp/docker.log"
 : > "$FAKE_DOCKER_LOG"
@@ -431,7 +431,17 @@ save -o $tmp/img.tar $("$cu" image)" ]; then echo "ok   UI-R37 ci-ui load on a c
 else echo "FAIL UI-R37 cache miss: $(cat "$FAKE_DOCKER_LOG")" >&2; failures=$((failures + 1)); fi
 : > "$FAKE_DOCKER_LOG"
 PATH="$tmp/fakedocker:$PATH" "$cu" load "$tmp/img.tar" > /dev/null
-if [ "$(cat "$FAKE_DOCKER_LOG")" = "load -i $tmp/img.tar" ]; then echo "ok   UI-R37 ci-ui load on a cache hit loads the tarball and pulls nothing"
+if [ "$(cat "$FAKE_DOCKER_LOG")" = "load -i $tmp/img.tar
+image inspect $("$cu" image)" ]; then echo "ok   UI-R37 ci-ui load on a cache hit loads the tarball and pulls nothing"
 else echo "FAIL UI-R37 cache hit: $(cat "$FAKE_DOCKER_LOG")" >&2; failures=$((failures + 1)); fi
+
+# a tarball of an older image (a restore-key hit) loads, lacks the pinned image, so it is pulled once and saved over it
+: > "$FAKE_DOCKER_LOG"
+FAKE_INSPECT_FAIL=1 PATH="$tmp/fakedocker:$PATH" "$cu" load "$tmp/img.tar" > /dev/null
+if [ "$(cat "$FAKE_DOCKER_LOG")" = "load -i $tmp/img.tar
+image inspect $("$cu" image)
+pull $("$cu" image)
+save -o $tmp/img.tar $("$cu" image)" ]; then echo "ok   UI-R37 ci-ui load of a stale tarball pulls the pinned image once and saves it"
+else echo "FAIL UI-R37 stale tarball: $(cat "$FAKE_DOCKER_LOG")" >&2; failures=$((failures + 1)); fi
 
 [ "$failures" -eq 0 ]
