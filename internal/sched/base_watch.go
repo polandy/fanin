@@ -80,6 +80,8 @@ func (s *Scheduler) firerOf(kind string) func(context.Context, config.Project, s
 		return s.fireSpawnRetry
 	case TimerQuotaResume:
 		return s.fireQuotaResume
+	case TimerStateBudget:
+		return s.fireStateBudget
 	}
 	return s.fire
 }

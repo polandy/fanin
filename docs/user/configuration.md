@@ -611,6 +611,12 @@ Settings, in a project file or under `defaults`:
 | `budgets.rollover_pct` | 1–100 | `75` | context use that rolls over to a fresh run |
 | `budgets.max_tokens_per_run` | integer ≥ 1 | `3000000` | billable-weighted tokens that roll over to a fresh run (the only cap; a project with longer runs sets it in its project file or under `defaults.budgets` in `fanin.yaml`): cache reads weigh 0.1, output 5 (see [operation](operation.md)) |
 | `budgets.max_runs_per_task` | integer ≥ 1 | `3` | runs per task; once used, a spent budget pauses the task and a second stall sets it needs-owner |
+| `budgets.state.reported` | duration | `2m` | a task whose run reported but whose PR has not reached the gate; past it fanind asks you once (see [operation](operation.md#state-budgets)) |
+| `budgets.state.gate_read` | duration | `2m` | a gating task with no gate answer and no CI wait |
+| `budgets.state.review_start` | duration | `10m` | a PR whose only missing check is the review, with no review running |
+| `budgets.state.ci_pending` | duration | `2h` | pending CI checks without a new gate verdict |
+| `budgets.state.queued_blocked` | duration | `24h` | a queued task behind its `after` tasks, the active PR limit or the parked ceiling |
+| `budgets.state.owner_reminder` | duration | `24h` | a task that waits on you and is not retryable gets a reminder note, no second question |
 | `stop_requires_base` | `always` \| `overlap` | `overlap` | whether a worker with an open PR must merge the base before it may stop: `overlap` only when the PR conflicts or shares a file with the base's new commits, `always` whenever it is behind (see Stopping behind the base) |
 | `post_merge_fail` | `hold_merges` \| `stop_all` | `hold_merges` | a failed `post_merge_hook` holds the project's merges; `stop_all` also starts no new worker until `fanin hold lift` (see Post-merge hook) |
 | `post_merge_hook_timeout` | duration | `30m` | a `post_merge_hook` past this is killed and counts as failed |

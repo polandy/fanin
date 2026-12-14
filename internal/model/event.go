@@ -277,7 +277,7 @@ var AllEventTypes = []EventType{
 	EventClashDetected, EventFixDuplicate, EventHoldPassed, EventMergeAdmitted, EventPlanRequeued,
 	EventOwnerIntervened, EventNothingOffTopic, EventDrainEnded, EventRateExceeded, EventForgeOutage,
 	EventSuppressed, EventTaskEdited, EventWorkSaved, EventTriaged, EventFixOrigin,
-	EventFixQueued, EventFixAdmitted, EventFixBlocked, EventTokenOverBudget,
+	EventFixQueued, EventFixAdmitted, EventFixBlocked, EventTokenOverBudget, EventBudgetExceeded,
 	EventSharedRedOpened, EventSharedRedLifted, EventSharedRedUnreadable,
 }
 
@@ -342,6 +342,7 @@ var EventClasses = map[EventType]EventClass{
 	EventForgeOutage: EventClassState, EventSuppressed: EventClassState, EventWorkSaved: EventClassState,
 	EventTriaged: EventClassState, EventFixOrigin: EventClassState,
 	EventFixQueued: EventClassState, EventFixAdmitted: EventClassState, EventFixBlocked: EventClassState,
+	EventBudgetExceeded:  EventClassState,
 	EventSharedRedOpened: EventClassState, EventSharedRedLifted: EventClassState, EventSharedRedUnreadable: EventClassState,
 }
 

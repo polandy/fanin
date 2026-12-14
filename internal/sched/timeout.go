@@ -11,6 +11,9 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+// BGFooterMax is how long a worker's own background-shell footer spares it from the timeout (SCENARIOS WD-2).
+const BGFooterMax = 180 * time.Minute
+
 // timeoutGateLog is logged when a timed-out run had reported a PR, which is gated instead (SCENARIOS WD-6).
 const timeoutGateLog = "sched: worker timed out after reporting a PR; gating the PR"
 

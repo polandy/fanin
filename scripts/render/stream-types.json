@@ -95,6 +95,7 @@
     "fix_admitted",
     "fix_blocked",
     "token_over_budget",
+    "budget_exceeded",
     "shared_red_opened",
     "shared_red_lifted",
     "shared_red_unreadable"
@@ -195,6 +196,7 @@
     "fix_admitted",
     "fix_blocked",
     "token_over_budget",
+    "budget_exceeded",
     "shared_red_opened",
     "shared_red_lifted",
     "shared_red_unreadable"

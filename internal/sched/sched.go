@@ -41,9 +41,6 @@ const (
 	TimerSpawnRetry = "spawn_retry"
 )
 
-// BGFooterMax is how long a worker's own background-shell footer spares it from the timeout (SCENARIOS WD-2).
-const BGFooterMax = 180 * time.Minute
-
 // EventBatch is how many store events one step reads at a time.
 const EventBatch = 256
 
@@ -177,7 +174,8 @@ type Scheduler struct {
 	spawning map[model.RunID]context.CancelFunc
 	closing  map[model.RunID]bool
 	// saving holds the tasks whose paused run's work is being saved; their stuck question waits for it.
-	saving map[model.TaskID]bool
+	saving  map[model.TaskID]bool
+	budgets budgetPass
 	// picking holds the slot of each task whose picker or planner runs.
 	picking map[model.TaskID]reservation
 	// changed caches the changed files of each active PR, read off the loop (SCENARIOS CH-25, CH-41).

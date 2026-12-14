@@ -25,6 +25,7 @@ type Loop struct {
 	loops      map[string]int64
 	retries    map[string]int64
 	overBudget map[string]int64
+	exceeded   map[model.BudgetPhase]int64
 }
 
 // MergeRetry counts a merge step started again for reason (SCENARIOS MG-22, RP-27).
@@ -71,6 +72,29 @@ func (l *Loop) TokenOverBudgets(level string) int64 {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.overBudget[level]
+}
+
+// BudgetExceeded counts a task that ran over the state budget of phase (SCENARIOS WD-28).
+func (l *Loop) BudgetExceeded(phase model.BudgetPhase) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.exceeded == nil {
+		l.exceeded = map[model.BudgetPhase]int64{}
+	}
+	l.exceeded[phase]++
+}
+
+// StateBudgetExceeded is the number of tasks that ran over the budget of phase since the process started.
+func (l *Loop) StateBudgetExceeded(phase model.BudgetPhase) int64 {
+	if l == nil {
+		return 0
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.exceeded[phase]
 }
 
 // ReconcileLoop counts a repair of reason that kept failing and went to the owner.
