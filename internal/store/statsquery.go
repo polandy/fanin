@@ -49,13 +49,8 @@ func (s *Store) statsDataBetween(ctx context.Context, lo, hi, hourLo int64) (mod
 	if d.CI, err = scanAll(rows, scanCIRow); err != nil {
 		return model.Data{}, fmt.Errorf("store: read the CI runs: %w", err)
 	}
-	rows, err = s.db.QueryContext(ctx, `SELECT task_id, project, COALESCE(CASE WHEN json_valid(attrs) THEN json_extract(attrs, '$.kind') END, ''), at FROM events
-		WHERE type = ? AND at > ? AND at <= ? ORDER BY seq`, string(model.EventOwnerIntervened), lo, hi)
-	if err != nil {
-		return model.Data{}, fmt.Errorf("store: read the owner interventions: %w", err)
-	}
-	if d.Interventions, err = scanAll(rows, scanInterventionRow); err != nil {
-		return model.Data{}, fmt.Errorf("store: read the owner interventions: %w", err)
+	if d.Interventions, err = s.interventionsBetween(ctx, "", lo, hi); err != nil {
+		return model.Data{}, err
 	}
 	asked, answered := string(model.EventQuestionAsked), string(model.EventQuestionAnswered)
 	rows, err = s.db.QueryContext(ctx, statsArbiterSQL, asked, answered, lo, hi, asked, model.AttrTrue, answered)
@@ -120,6 +115,27 @@ func (s *Store) StatsWatermark(ctx context.Context) (model.Watermark, error) {
 	}
 	w.CompactedTo, w.SlotHorizon = fromDB(compacted), fromDB(horizon)
 	return w, nil
+}
+
+// Interventions returns the owner_intervened events of project (every project when empty) in (from, to], oldest
+// first (SCENARIOS OA-52, LR-10).
+func (s *Store) Interventions(ctx context.Context, project string, from, to time.Time) ([]model.InterventionRow, error) {
+	return s.interventionsBetween(ctx, project, toDB(from), toDB(to))
+}
+
+// interventionsBetween reads the owner_intervened events of project ("" for all) at lo < at <= hi.
+func (s *Store) interventionsBetween(ctx context.Context, project string, lo, hi int64) ([]model.InterventionRow, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT task_id, project, COALESCE(CASE WHEN json_valid(attrs) THEN json_extract(attrs, '$.kind') END, ''), at FROM events
+		WHERE type = ? AND at > ? AND at <= ? AND (? = '' OR project = ?) ORDER BY seq`,
+		string(model.EventOwnerIntervened), lo, hi, project, project)
+	if err != nil {
+		return nil, fmt.Errorf("store: read the owner interventions: %w", err)
+	}
+	out, err := scanAll(rows, scanInterventionRow)
+	if err != nil {
+		return nil, fmt.Errorf("store: read the owner interventions: %w", err)
+	}
+	return out, nil
 }
 
 func scanInterventionRow(sc scanner) (model.InterventionRow, error) {

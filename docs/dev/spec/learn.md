@@ -36,6 +36,19 @@ After fanind records a red `gate_verdict` with cause `c` (RC-1) for project `p`,
 A store read that fails leaves the verdict as recorded, logs a warning and queues nothing; the next red of the cause
 evaluates again.
 
+### Owner workarounds as a cause source
+
+A recurring owner workaround is one more cause source, with no second mechanism (LR-10). After an `owner_intervened`
+event of project `p` with kind key `k` ([owner](owner.md), OA-52), fanind runs the same evaluation with `k` as the
+cause: learning on for `p` (step 1, except that `k` need not be a lesson cause), the same open/cooldown rule (step 2),
+the same window and counter (step 3) and the same `learn.threshold`, counting the `owner_intervened` events of kind
+`k`; the learn task and row are created as in step 4. The title is `learn: automate the recurring owner workaround <k>`
+and the text is `internal/learn/task_intervention.md`: it lists the newest `learn.evidence` interventions, one line
+`- task <id>, <time>, <command>` each, and asks for a structural change so fanind does it itself. The PR passes the
+`learned` check below with `Learned-Cause: <k>`; `fanin stats learn` counts `after` as the interventions of `k` since
+the merge. An unreadable event read is logged as a failed trigger and queues nothing; the next intervention of `k`
+evaluates again. The queued task still goes through the normal gate, review and auto-merge as for a red cause.
+
 ## The learn task
 
 - Shape `pr`, title `learn: prevent recurring <cause> reds`, priority normal, label `learn`, `allowed_paths` from
