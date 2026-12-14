@@ -241,7 +241,12 @@ func (s *Store) init(ctx context.Context, path string, migrations fs.FS, readOnl
 		rotateMigrationBackups(s.log, path)
 	}
 	if from > 0 && from < tailTrimMigration && to >= tailTrimMigration {
-		return s.trimEndedTails(ctx)
+		if err := s.trimEndedTails(ctx); err != nil {
+			return err
+		}
+	}
+	if from > 0 && from < hintDedupMigration && to >= hintDedupMigration {
+		return s.dedupRunHints(ctx)
 	}
 	return nil
 }
