@@ -34,7 +34,12 @@ const (
 	// widenWhyPush says why fanind widened on a blocked report naming the files a push was refused on: the run.
 	widenWhyPush = "push of run %s refused outside allowed_paths"
 	// widenWhyAsk says why fanind widened on a worker's scope question: the run.
-	widenWhyAsk = "scope question of run %s"
+	widenWhyAsk = "scope question of run %s: %s"
+	// scopeProtectedText ends a worker's scope question the owner must answer because paths are protected.
+	scopeProtectedText = " [fanind does not widen on its own, protected: %s]"
+	// scopeRaisedMarker is in every scope question fanind raises itself after its rule refused; fanind never weighs
+	// those again as a worker's question.
+	scopeRaisedMarker = ": fanin/scope is red on "
 	// scopeFilesDetail leads the owner note on PR files fanind could not read.
 	scopeFilesDetail = "files not read for %s: "
 	// widenAskDetail is the task_state detail of a task waiting on a refused widening.
@@ -197,12 +202,39 @@ func (s *Scheduler) scopeAsked(ctx context.Context, p config.Project, ev model.E
 	if run.State.Terminal() {
 		return nil
 	}
-	refusal, pending, err := s.autoWiden(ctx, p, run, q.WidenPaths, fmt.Sprintf(widenWhyAsk, run.ID), &q, nil)
+	if strings.Contains(q.Question, scopeRaisedMarker) {
+		return nil
+	}
+	if q.Recommended < 0 || q.Recommended >= len(q.Options) || q.Options[q.Recommended].Label != model.ScopeWiden {
+		return nil
+	}
+	refusal, pending, err := s.autoWiden(ctx, p, run, q.WidenPaths, fmt.Sprintf(widenWhyAsk, run.ID, q.Question), &q, nil)
 	if err != nil {
 		return err
 	}
+	if refusal == scope.RefusedProtected {
+		if err := s.nameProtected(ctx, p, q); err != nil {
+			return err
+		}
+	}
 	s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, "sched: scope question weighed by fanind",
 		"paths", q.WidenPaths, "rule", refusal, "replacement_pending", pending)
+	return nil
+}
+
+// nameProtected appends the protected paths of q to its text, once, so the owner sees why fanind left it open.
+func (s *Scheduler) nameProtected(ctx context.Context, p config.Project, q model.OwnerQuestion) error {
+	var guard []string
+	if p.Quality != nil {
+		guard = p.Quality.GuardPaths
+	}
+	text := q.Question + fmt.Sprintf(scopeProtectedText, strings.Join(scope.Protected(guard, q.WidenPaths), ", "))
+	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetQuestionText(ctx, q.ID, text)
+	})
+	if err != nil {
+		return fmt.Errorf("sched: name the protected paths in question %s of %s: %w", q.ID, q.TaskID, err)
+	}
 	return nil
 }
 

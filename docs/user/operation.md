@@ -317,7 +317,10 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   entries, and `scope_auto_widen` is on, it adds the files, logs `scope_widened` by `fanind`, records a decision
   (`fanin decision list`) and gates the PR again. Otherwise you get one scope question naming the files and the rule
   that refused: `Widen allowed_paths` widens and goes on, `Leave as is` sends the worker the red `fanin/scope`.
-  A worker's own scope question, a `blocked` report on a red scope and a `blocked` report whose `widen_paths` name the
+  A worker's own scope question that recommends `Widen allowed_paths` is answered by fanind too when no path is
+  protected (a guard path, a CI or workflow file, a verify script, lint or scope config, a secret-like file;
+  directories and globs are fine otherwise); a protected path keeps the question for you and its text names the
+  protected paths, and a question recommending `Leave as is` is never answered by fanind (SC-30). A `blocked` report on a red scope and a `blocked` report whose `widen_paths` name the
   files a push was refused on (before or after the PR exists) take the same rule; a widening nudges the worker to
   push again. When every file asked for belongs to the scope of other open tasks, fanind replaces the task instead
   of asking you: it queues the same prompt after those tasks with both scopes, cancels the original with that

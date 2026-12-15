@@ -25,6 +25,7 @@ const (
 	RefusedNotFile   Refusal = "not every path is an exact file path"
 	RefusedGuard     Refusal = "a path matches quality.guard_paths"
 	RefusedWorkflow  Refusal = "a path is in a forge workflow directory"
+	RefusedProtected Refusal = "a path is protected (CI, verify, guard, lint, scope or secret file)"
 	RefusedOtherTask Refusal = "a path is in the allowed_paths of another open task"
 	RefusedSelfCap   Refusal = "fanind would widen more than 10 files of this task on its own"
 	RefusedEntryCap  Refusal = "allowed_paths would hold more than 20 entries"
@@ -44,7 +45,49 @@ type WidenFacts struct {
 	Others [][]string
 	// Enabled is the project's scope_auto_widen.
 	Enabled bool
+	// Question marks the paths of a worker's scope question that recommends widening: globs and directories are
+	// allowed, every protected path is refused (SCENARIOS SC-30).
+	Question bool
 }
+
+// SecretLike are the secret-like paths no automatic widening takes.
+var SecretLike = []string{"secrets/", "**/*.pem", "**/*.key", "**/.env*", "**/*secret*", "**/id_rsa*"}
+
+// VerifyScripts are the verify and CI mirror scripts no automatic widening takes.
+var VerifyScripts = []string{"scripts/verify*", "scripts/ci*", "scripts/check-*"}
+
+// Protected lists the paths that touch a protected file: the project's guard paths, forge workflow directories and
+// other CI directories, verify scripts, lint and scope config, and secret-like files (SCENARIOS SC-30). A glob or
+// directory counts when it may cover one.
+func Protected(guard, paths []string) []string {
+	prot := slices.Concat(guard, WorkflowDirs, CIGuardPaths, ProtectedPaths, VerifyScripts, SecretLike)
+	return slices.DeleteFunc(slices.Clone(paths), func(p string) bool {
+		return !slices.ContainsFunc(prot, func(g string) bool { return Overlaps(g, p) })
+	})
+}
+
+// Overlaps reports whether patterns a and b may name a common file; a glob or directory is compared by its literal
+// prefix, so it errs on the side of overlapping.
+func Overlaps(a, b string) bool {
+	if Match(a, b) || Match(b, a) {
+		return true
+	}
+	la, lb := literal(a), literal(b)
+	if la == "" || lb == "" || !isPattern(a) && !isPattern(b) {
+		return false
+	}
+	return strings.HasPrefix(la, lb) || strings.HasPrefix(lb, la)
+}
+
+// literal is p up to its first glob character.
+func literal(p string) string {
+	if i := strings.IndexAny(p, globChars); i >= 0 {
+		return p[:i]
+	}
+	return p
+}
+
+func isPattern(p string) bool { return strings.ContainsAny(p, globChars) || strings.HasSuffix(p, "/") }
 
 // CheckWiden returns the first rule that keeps fanind from adding f.Paths to the scope on its own, or "" when it
 // may: switched on, exact files only, no guard path, no workflow file, none in another open task's scope, and both
@@ -53,8 +96,12 @@ func CheckWiden(f WidenFacts) Refusal {
 	if !f.Enabled {
 		return RefusedOff
 	}
-	if len(f.Paths) == 0 || slices.ContainsFunc(f.Paths, func(p string) bool { return !exactFile(p) }) {
+	if len(f.Paths) == 0 || Validate(f.Paths) != nil ||
+		!f.Question && slices.ContainsFunc(f.Paths, func(p string) bool { return !exactFile(p) }) {
 		return RefusedNotFile
+	}
+	if f.Question {
+		return f.checkQuestion()
 	}
 	if len(Inside(f.GuardPaths, f.Paths)) > 0 {
 		return RefusedGuard
@@ -65,6 +112,24 @@ func CheckWiden(f WidenFacts) Refusal {
 	if slices.ContainsFunc(f.Others, func(o []string) bool { return len(Inside(o, f.Paths)) > 0 }) {
 		return RefusedOtherTask
 	}
+	return f.checkCaps()
+}
+
+// checkQuestion is the protected and other-task rule for the paths of a worker's scope question.
+func (f WidenFacts) checkQuestion() Refusal {
+	if len(Protected(f.GuardPaths, f.Paths)) > 0 {
+		return RefusedProtected
+	}
+	for _, o := range f.Others {
+		if slices.ContainsFunc(f.Paths, func(p string) bool { return slices.ContainsFunc(o, func(g string) bool { return Overlaps(g, p) }) }) {
+			return RefusedOtherTask
+		}
+	}
+	return f.checkCaps()
+}
+
+// checkCaps is the self-widened and entry cap.
+func (f WidenFacts) checkCaps() Refusal {
 	added := Added(f.Allowed, f.Paths)
 	if f.SelfWidened+len(added) > MaxSelfWidened {
 		return RefusedSelfCap
