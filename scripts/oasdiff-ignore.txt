@@ -1,3 +1,3 @@
-# Deliberate breaks of /api/v1, each owner-decided (ADR-0022): go and cancel answer 202 with a confirmation, no longer 200.
+# Deliberate breaks of /api/v1, each owner-decided (ADR-0023): go and cancel answer 202 with a confirmation, no longer 200.
 POST /api/v1/tasks/{id}/go removed the success response with the status `200`
 POST /api/v1/tasks/{id}/cancel removed the success response with the status `200`

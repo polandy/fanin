@@ -1,4 +1,4 @@
-# ADR-0022: Go and cancel need a second step with a separate credential
+# ADR-0023: Go and cancel need a second step with a separate credential
 
 Status: accepted (owner task fanin-289-api-confirm-store, 2026-12-15)
 

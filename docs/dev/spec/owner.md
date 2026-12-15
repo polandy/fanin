@@ -116,7 +116,7 @@ specified, not built: [autopilot](autopilot.md).
 
 ## Confirmation of go and cancel
 
-`go` and `cancel` with the owner token act in two steps (ADR-0022). The owner token only asks; the confirm token
+`go` and `cancel` with the owner token act in two steps ([ADR-0023](../adr/0023-two-step-confirmation-with-a-separate-credential.md)). The owner token only asks; the confirm token
 (`owner_confirm_token_env`, a variable that differs from the owner token's) approves. `resume`, `answer`, `release` and the
 other commands stay immediate.
 
