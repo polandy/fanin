@@ -37,6 +37,9 @@ const (
 	widenWhyAsk = "scope question of run %s: %s"
 	// scopeProtectedText ends a worker's scope question the owner must answer because paths are protected.
 	scopeProtectedText = " [fanind does not widen on its own, protected: %s]"
+	// scopeRaisedMarker is in every scope question fanind raises itself after its rule refused; fanind never weighs
+	// those again as a worker's question.
+	scopeRaisedMarker = ": fanin/scope is red on "
 	// scopeFilesDetail leads the owner note on PR files fanind could not read.
 	scopeFilesDetail = "files not read for %s: "
 	// widenAskDetail is the task_state detail of a task waiting on a refused widening.
@@ -197,6 +200,9 @@ func (s *Scheduler) scopeAsked(ctx context.Context, p config.Project, ev model.E
 		return fmt.Errorf("sched: read run %s: %w", q.RunID, err)
 	}
 	if run.State.Terminal() {
+		return nil
+	}
+	if strings.Contains(q.Question, scopeRaisedMarker) {
 		return nil
 	}
 	if q.Recommended < 0 || q.Recommended >= len(q.Options) || q.Options[q.Recommended].Label != model.ScopeWiden {
