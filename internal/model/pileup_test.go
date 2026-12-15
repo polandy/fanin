@@ -128,9 +128,19 @@ func TestClassOf(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run("CH-8_"+string(c.state), func(t *testing.T) {
-			if got := ClassOf(c.state, c.held); got != c.want {
+			if got := ClassOf(c.state, c.held, false); got != c.want {
 				t.Errorf("ClassOf(%s, %v) = %s, want %s", c.state, c.held, got, c.want)
 			}
 		})
+	}
+	for _, state := range []TaskState{TaskRunning, TaskGating, TaskQueued} {
+		t.Run("WD-29_an_undriven_"+string(state)+"_task_holds_no_active_slot", func(t *testing.T) {
+			if got := ClassOf(state, false, true); got != ClassParked {
+				t.Errorf("ClassOf(%s, undriven) = %s, want parked", state, got)
+			}
+		})
+	}
+	if got := ClassOf(TaskDone, false, true); got != ClassFree {
+		t.Errorf("ClassOf(done, undriven) = %s, want free", got)
 	}
 }

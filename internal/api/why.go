@@ -27,6 +27,8 @@ const (
 	WhyGate          WhyCode = "gate"
 	WhyTimer         WhyCode = "timer"
 	WhyReady         WhyCode = "ready"
+	// WhyUndriven is a task the reconciliation pass flagged as undriven (SCENARIOS WD-29).
+	WhyUndriven WhyCode = "undriven"
 	// WhyNoDriver means no reason was found; that is a bug (SCENARIOS BR-13).
 	WhyNoDriver WhyCode = "no_driver"
 )
@@ -88,6 +90,14 @@ type WhyInput struct {
 	GateHead string
 	// Timers are the task's armed timers, by due time.
 	Timers []ArmedTimer
+	// Undriven is the task's open undriven episode; nil for none.
+	Undriven *UndrivenFlag
+}
+
+// UndrivenFlag is an open undriven episode: since when, and the repair it names.
+type UndrivenFlag struct {
+	Since  time.Time
+	Repair model.UndrivenRepair
 }
 
 // Why is the one reason that holds a task.

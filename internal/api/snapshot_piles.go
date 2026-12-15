@@ -71,7 +71,7 @@ func classify(tasks []model.Task, holds []model.Hold, open map[string][]model.Op
 	for project, prs := range open {
 		for _, o := range prs {
 			t := state[o.Task]
-			o.Class = model.ClassOf(t.State, t.State == model.TaskGating && mergeHeld(holds, project, t.ID, o.PR))
+			o.Class = model.ClassOf(t.State, t.State == model.TaskGating && mergeHeld(holds, project, t.ID, o.PR), false)
 			out[project] = append(out[project], o)
 		}
 	}

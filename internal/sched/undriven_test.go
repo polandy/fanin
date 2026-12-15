@@ -1,0 +1,154 @@
+package sched
+
+import (
+	"context"
+	"testing"
+
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
+)
+
+// see SCENARIOS WD-29
+func TestDriverOf(t *testing.T) {
+	working := model.Run{ID: "a1-1", State: model.RunWorking}
+	reported := model.Run{ID: "a1-1", State: model.RunReported}
+	cases := []struct {
+		name string
+		in   driverInput
+		want model.DriverKind
+	}{
+		{name: "WD-29_a_working_run_drives", in: driverInput{state: model.TaskRunning, run: working}, want: model.DriverRun},
+		{name: "WD-29_a_starting_run_drives", in: driverInput{state: model.TaskRunning,
+			run: model.Run{ID: "a1-1", State: model.RunStarting}}, want: model.DriverRun},
+		{name: "WD-29_an_armed_timer_drives", in: driverInput{state: model.TaskRunning, run: reported, timers: 1},
+			want: model.DriverTimer},
+		{name: "WD-29_a_reconcile_repair_in_backoff_drives", in: driverInput{state: model.TaskPostMerge, repairing: true},
+			want: model.DriverTimer},
+		{name: "WD-29_a_lease_drives", in: driverInput{state: model.TaskGating, run: reported, leased: true},
+			want: model.DriverLease},
+		{name: "WD-29_an_open_question_drives", in: driverInput{state: model.TaskRunning, run: reported, asked: true},
+			want: model.DriverQuestion},
+		{name: "WD-29_a_merge_hold_drives", in: driverInput{state: model.TaskGating, run: reported, mergeHeld: true},
+			want: model.DriverHold},
+		{name: "WD-29_an_after_task_drives", in: driverInput{state: model.TaskQueued, afterOpen: true},
+			want: model.DriverDependency},
+		{name: "WD-29_a_ready_pr_waits_for_the_go", in: driverInput{state: model.TaskGating, run: reported, ready: true},
+			want: model.DriverGo},
+		{name: "WD-29_a_queued_task_has_its_queue_slot", in: driverInput{state: model.TaskQueued}, want: model.DriverQueue},
+		{name: "WD-29_a_needs_owner_task_is_the_owners", in: driverInput{state: model.TaskNeedsOwner}, want: model.DriverOwner},
+		{name: "WD-29_a_paused_task_is_the_owners", in: driverInput{state: model.TaskPaused}, want: model.DriverOwner},
+		{name: "WD-29_the_fanin-567_shape_has_no_driver", in: driverInput{state: model.TaskRunning, run: reported}},
+		{name: "WD-29_a_working_run_whose_pane_is_gone_does_not_drive",
+			in: driverInput{state: model.TaskRunning, run: working, paneGone: true}},
+		{name: "WD-29_an_idle_gating_task_has_no_driver", in: driverInput{state: model.TaskGating, run: reported}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := driverOf(tc.in); got != tc.want {
+				t.Errorf("driverOf = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// lateKept leaves run reported with a late done_pr that SC-20 already decided to keep: the fanin-567 shape, a
+// running task with a reported run, a live pane and a late result nothing acts on.
+func (r *mergeRig) lateKept(run model.Run) {
+	r.t.Helper()
+	r.tx(func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.SetRunState(ctx, run.ID, model.RunReported, ""); err != nil {
+			return err
+		}
+		if err := tx.RecordLateResult(ctx, run.ID, donePR); err != nil {
+			return err
+		}
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventReconciled, Project: projAlpha,
+			TaskID: run.TaskID, RunID: run.ID, Detail: ReconcileLateKept + string(run.ID)})
+		return err
+	})
+	r.drained()
+}
+
+// see SCENARIOS WD-29, WD-30
+func TestUndriven(t *testing.T) {
+	t.Run("WD-29_the_fanin-567_shape_is_flagged_once_after_two_passes_and_counted", func(t *testing.T) {
+		r, _ := widenRig(t, guardConfig(), nil)
+		r.withOwner()
+		r.start()
+		run := r.startScoped("a1", widenBase)
+		r.lateKept(run)
+		r.advance(ReconcileEvery)
+		r.drained()
+		if got := r.fullEvents("a1", model.EventUndriven); len(got) != 0 {
+			t.Fatalf("undriven after one pass = %d, want none", len(got))
+		}
+		if got := r.stats.NoDriver(); got != 1 {
+			t.Errorf("tasks without driver = %d, want 1", got)
+		}
+		for range 4 {
+			r.advance(ReconcileEvery)
+			r.drained()
+		}
+		got := r.fullEvents("a1", model.EventUndriven)
+		if len(got) != 1 {
+			t.Fatalf("undriven events = %d, want exactly one", len(got))
+		}
+		if a := got[0].Attrs[model.AttrRepair]; a != string(model.RepairTakeReport) {
+			t.Errorf("repair = %q, want take_report", a)
+		}
+		if got[0].RunID != run.ID {
+			t.Errorf("undriven run = %s, want %s", got[0].RunID, run.ID)
+		}
+		if n := r.stats.NoDriver(); n != 1 {
+			t.Errorf("tasks without driver = %d, want 1", n)
+		}
+	})
+	t.Run("WD-30_take_the_report_adopts_the_late_done_pr_and_starts_the_gate", func(t *testing.T) {
+		r, _ := widenRig(t, guardConfig(), nil)
+		svc := r.withOwner()
+		r.start()
+		run := r.startScoped("a1", widenBase)
+		r.lateKept(run)
+		for range 2 {
+			r.advance(ReconcileEvery)
+			r.drained()
+		}
+		if _, err := svc.RepairUndriven(context.Background(), "a1"); err != nil {
+			t.Fatal(err)
+		}
+		r.until(r.hasEvent("a1", model.EventGateStarted))
+		r.drained()
+		if got := r.run(run.ID).Result; got == nil || got.Kind != model.ResultDonePR {
+			t.Errorf("run result = %+v, want done_pr", got)
+		}
+		if got := r.fullEvents("a1", model.EventDriven); len(got) != 1 {
+			t.Errorf("driven events = %d, want one", len(got))
+		}
+	})
+	t.Run("WD-29_a_task_that_gets_a_driver_back_is_marked_driven_once", func(t *testing.T) {
+		r, _ := widenRig(t, guardConfig(), nil)
+		svc := r.withOwner()
+		r.start()
+		run := r.startScoped("a1", widenBase)
+		r.lateKept(run)
+		for range 2 {
+			r.advance(ReconcileEvery)
+			r.drained()
+		}
+		if _, err := svc.Ask(context.Background(), model.OwnerQuestion{TaskID: "a1", RunID: run.ID,
+			Kind: model.QuestionDialog, Question: "go on?", Options: []model.Option{{Label: "yes"}, {Label: "no"}}}); err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			r.advance(ReconcileEvery)
+			r.drained()
+		}
+		got := r.fullEvents("a1", model.EventDriven)
+		if len(got) != 1 || got[0].Attrs[model.AttrDriver] != string(model.DriverQuestion) {
+			t.Errorf("driven events = %+v, want one naming the question", got)
+		}
+		if n := r.stats.NoDriver(); n != 0 {
+			t.Errorf("tasks without driver = %d, want 0", n)
+		}
+	})
+}

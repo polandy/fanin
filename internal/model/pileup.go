@@ -101,7 +101,7 @@ func HeldOpen(t Task, runs []Run, serial bool) (OpenPR, bool) {
 }
 
 // ClassOf returns the class of the PR a task in state holds; mergeHeld is true when a hold stops its merge.
-func ClassOf(state TaskState, mergeHeld bool) PRClass {
+func ClassOf(state TaskState, mergeHeld, undriven bool) PRClass {
 	switch state {
 	case TaskPaused, TaskNeedsOwner, TaskFailed:
 		return ClassParked

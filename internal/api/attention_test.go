@@ -103,6 +103,20 @@ func TestUIR13StageAndAttention(t *testing.T) {
 			task: wire.Task{ID: "a", State: string(model.TaskQueued), Waiting: &wire.Waiting{Kind: string(model.WaitHold), Short: "held"}},
 			want: &wire.Attention{Kind: wire.AttentionHeld, Reason: "held"},
 		},
+		{
+			name: "WD-29 an undriven running task needs you and names its repair", stage: wire.StageOwner,
+			task: wire.Task{ID: "a", State: string(model.TaskRunning), Undriven: &wire.Undriven{Since: asked,
+				Repair: string(model.RepairTakeReport), Detail: "run a-1 reported, nothing acts on its late done_pr"}},
+			want: &wire.Attention{Kind: wire.AttentionUndriven, Owner: true, Repair: string(model.RepairTakeReport),
+				Reason: "nothing drives it: run a-1 reported, nothing acts on its late done_pr; repair: fanin task repair a (take the report)"},
+		},
+		{
+			name: "WD-29 an open question outranks the undriven flag", stage: wire.StageOwner,
+			task: wire.Task{ID: "a", State: string(model.TaskGating), Undriven: &wire.Undriven{Since: asked,
+				Repair: string(model.RepairRetryGate), Detail: "idle"}},
+			snap: wire.Snapshot{Questions: []wire.Question{{ID: "q1", TaskID: "a", Question: askedTable, AskedAt: asked}}},
+			want: &wire.Attention{Kind: wire.AttentionQuestion, Owner: true, Reason: askedTable},
+		},
 		{name: "a task waiting for a slot is not stuck", stage: wire.StageQueued,
 			task: wire.Task{ID: "a", State: string(model.TaskQueued), Waiting: &wire.Waiting{Kind: string(model.WaitSlotsBusy), Short: "all 1 slots busy"}}},
 	}

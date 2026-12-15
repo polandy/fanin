@@ -34,6 +34,8 @@ const (
 	// AttentionGateRed is a red gate with none of those causes (a timeout, an unposted check, a closed PR).
 	AttentionGateRed = "gate_red"
 	AttentionHeld    = "held"
+	// AttentionUndriven is an open task nothing drives; the owner confirms its repair (SCENARIOS WD-29).
+	AttentionUndriven = "undriven"
 )
 
 // Attention is why a task needs the owner (Owner) or is stuck without them (SCENARIOS UI-R13).
@@ -44,6 +46,15 @@ type Attention struct {
 	Owner bool `json:"owner"`
 	// Dead names the dependencies of a dead_wait that will not finish.
 	Dead []string `json:"dead,omitempty"`
+	// Repair is the repair an undriven task's owner confirms with fanin task repair.
+	Repair string `json:"repair,omitempty"`
+}
+
+// Undriven is the open undriven episode of a task (SCENARIOS WD-29).
+type Undriven struct {
+	Since  time.Time `json:"since"`
+	Repair string    `json:"repair"`
+	Detail string    `json:"detail"`
 }
 
 // MergedTask is a task done today.

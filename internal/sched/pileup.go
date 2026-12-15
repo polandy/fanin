@@ -43,7 +43,7 @@ func (s *Scheduler) openPRsOf(ctx context.Context, p config.Project, v projectVi
 			}
 		}
 		o.Ready, o.Priority = (t.State == model.TaskGating && !held) || reportedPR(t, v.runs[t.ID]), model.PriorityOrder(t.Priority)
-		if o.Class = model.ClassOf(t.State, held); o.Class == model.ClassParked {
+		if o.Class = model.ClassOf(t.State, held, false); o.Class == model.ClassParked {
 			if o.Reason, o.Unpark, err = s.parkOf(ctx, t, hold, held); err != nil {
 				return nil, err
 			}
@@ -243,7 +243,7 @@ func (s *Scheduler) laneHolders(ctx context.Context, p config.Project, fixes map
 				return nil, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
 			}
 		}
-		if model.ClassOf(t.State, held) == model.ClassParked {
+		if model.ClassOf(t.State, held, false) == model.ClassParked {
 			continue
 		}
 		if t.State == model.TaskQueued {

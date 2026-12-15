@@ -1327,6 +1327,42 @@ Any other open task is driven by its dependencies, a hold, the dispatcher, a sta
 merge. A store read or write that fails fails the step and is retried after `RetryAfter`; nothing is repaired. A
 failed owner ask or close is logged and tried again by the next pass.
 
+### Driver invariant (WD-29, WD-30)
+
+The repairs above fix gaps fanin knows. The invariant names the other side: every open task has a driver, and a
+task without one is shown to the owner instead of left silent. After its repairs, the pass looks for the first
+driver of each open task, in this order (`model.DriverKind`): an open owner question (`question`); a
+`needs_owner`, `paused` or `failed` state, which the owner holds (`owner`); background work in flight: a live
+lease, a gate turn, a PR read, a picker, a work save or a pending retry (`lease`); a live run that is starting,
+working or stalled, its pane not gone (`run`); an armed timer of the task that the pass does not disarm, the
+`state_budget` watchdog excepted, or a WD-16 repair waiting out its backoff (`timer`); a merge hold of a gating task
+(`hold`); a green, ready verdict waiting for the go (`go`); a queued task's open `after` task (`dependency`); any
+other queued task, which the start pass takes (`queue`). Queued tasks are thus always driven (their stalls are
+WD-27 and WD-28), and so are the owner's states; a running, gating or `post_merge` task can be undriven. A task
+another repair is already working on counts as driven, so it raises no second alarm.
+
+A task without a driver counts in `fanin_tasks_without_driver` on that pass, together with the tasks that had a
+gap. On the second pass in a row without a driver the pass appends one `undriven` event: its run is the task's
+newest run, its attrs the repair, the task state and the run state, its detail what it found. The episode is the
+store's: it is open while the newest `undriven` is newer than the newest `driven`, so a restart neither forgets it
+nor flags it again. When a later pass finds a driver it appends one `driven` event (attr `driver`), which ends it.
+
+The repair is the owner's to confirm; nothing adopts on its own yet. The pass names it: `take_report` for a running
+task whose reported run has a late `done_pr` (the fanin-567 shape: the late result SC-20 kept, the pane still
+live), `retry_gate` for a task whose newest run is reported with a `done_pr`, else `resume`. The owner runs it with
+`fanin task repair <id>` (`POST /api/v1/tasks/{id}/repair`, no body): the owner service runs exactly the repair the
+event named and appends `driven` (driver `repair`) in the same transaction. `take_report` stores the late
+`done_pr` as the run's result and appends `gate_retried`, which gates it as any retried gate; `retry_gate` appends
+`gate_retried` (a gating task moves back to running first); `resume` cancels the open run and queues the task. A
+command and not an owner question, because an open question is itself a driver and would end the episode at once.
+The service refuses (`owner.ErrHasDriver`, HTTP 409, the message naming the cause) when no episode is open, an open
+question, a live lease or a driving timer exists, or the task's state or newest run moved since the flag.
+
+The episode shows everywhere the owner looks: one high note (`State` `undriven`, relay of the event), the task's
+`undriven` in the snapshot and its attention `undriven` (under "Needs you"; an open question still comes first),
+`fanin why` code `undriven`, and the PR class: an undriven task's PR is parked with unpark `owner`, so it no
+longer holds the active PR slot.
+
 ### Resource reaper (SW-6 to SW-11)
 
 `launch` registers each resource of a run before it creates any (`run_dir`, then `worktree` and `local_branch` when

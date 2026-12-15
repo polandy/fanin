@@ -98,3 +98,50 @@ func TestRelay(t *testing.T) {
 		t.Errorf("notes mismatch (-want +got):\n%s", diff)
 	}
 }
+
+// TestRelayUndriven see SCENARIOS WD-29: an undriven event is one high note; the driven event that ends it is none.
+func TestRelayUndriven(t *testing.T) {
+	ctx := context.Background()
+	st := storetest.Open(t, clock.NewManual(time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)))
+	tx := func(f func(ctx context.Context, tx *store.Tx) error) {
+		t.Helper()
+		if err := st.Transition(ctx, f); err != nil {
+			t.Fatalf("Transition: %v", err)
+		}
+	}
+	tx(func(ctx context.Context, tx *store.Tx) error {
+		return tx.CreateTask(ctx, model.Task{ID: taskStuck, Project: project, Shape: model.ShapePR, State: model.TaskRunning})
+	})
+	out := chanNotifier{notes: make(chan notify.Note, 16)}
+	r, err := notify.NewRelay(ctx, st, out, slog.Default())
+	if err != nil {
+		t.Fatalf("NewRelay: %v", err)
+	}
+	rctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() { r.Run(rctx); close(done) }()
+	t.Cleanup(func() { cancel(); <-done })
+	tx(func(ctx context.Context, tx *store.Tx) error {
+		if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventUndriven, Project: project, TaskID: taskStuck,
+			Detail: "nothing drives it", Attrs: model.Attrs{model.AttrRepair: string(model.RepairResume),
+				model.AttrTaskState: string(model.TaskRunning)}}); err != nil {
+			return err
+		}
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventDriven, Project: project, TaskID: taskStuck,
+			Detail: "driver back: run", Attrs: model.Attrs{model.AttrDriver: string(model.DriverRun)}})
+		return err
+	})
+	// The hold set after both is the positive signal that the driven event sent nothing.
+	tx(func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.SetHold(ctx, model.Hold{Project: project, Kind: model.HoldCI, FixTask: taskStuck, Reason: "main red"})
+		return err
+	})
+	want := notify.Note{Project: project, TaskID: taskStuck, Priority: notify.PriorityHigh, Key: notify.TaskKey(taskStuck),
+		State: "undriven", Text: "nothing drives it; repair: fanin task repair " + string(taskStuck)}
+	if diff := cmp.Diff(want, <-out.notes); diff != "" {
+		t.Errorf("undriven note (-want +got):\n%s", diff)
+	}
+	if n := <-out.notes; n.State != "hold_set" {
+		t.Errorf("next note = %+v, want the hold note", n)
+	}
+}
