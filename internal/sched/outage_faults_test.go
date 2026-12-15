@@ -60,7 +60,10 @@ func outageCalls(t *testing.T, state model.TaskState, held bool) (*harness, *Sch
 			if err := tx.SetTaskState(ctx, "a1", model.TaskRunning, "test"); err != nil {
 				return err
 			}
-			return tx.SetTaskState(ctx, "a1", model.TaskGating, "test")
+			if err := tx.SetTaskState(ctx, "a1", model.TaskGating, "test"); err != nil {
+				return err
+			}
+			return tx.SetTaskPR(ctx, "a1", prNumber)
 		})
 	}
 	tm := store.Timer{Project: projAlpha, TaskID: "a1", Kind: TimerForgeOutage, DueAt: h.clk.Now()}

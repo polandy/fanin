@@ -410,7 +410,10 @@ func TestRunBudgets(t *testing.T) {
 			if err := tx.SetRunResult(ctx, run.ID, model.Result{Kind: model.ResultDonePR, PR: 7}); err != nil {
 				return err
 			}
-			return tx.SetTaskState(ctx, "a1", model.TaskGating, "pr 7")
+			if err := tx.SetTaskState(ctx, "a1", model.TaskGating, "pr 7"); err != nil {
+				return err
+			}
+			return tx.SetTaskPR(ctx, "a1", 7)
 		})
 		h.until(h.runIn(run.ID, model.RunReported))
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
@@ -459,7 +462,10 @@ func TestRunBudgets(t *testing.T) {
 			if err := tx.SetRunResult(ctx, run.ID, model.Result{Kind: model.ResultDonePR, PR: 7}); err != nil {
 				return err
 			}
-			return tx.SetTaskState(ctx, "a1", model.TaskGating, "pr 7")
+			if err := tx.SetTaskState(ctx, "a1", model.TaskGating, "pr 7"); err != nil {
+				return err
+			}
+			return tx.SetTaskPR(ctx, "a1", 7)
 		})
 		h.until(h.runIn(run.ID, model.RunReported))
 		h.spend(run.ID, model.Budget{BillableTokens: 3_000_001})

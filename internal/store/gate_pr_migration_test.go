@@ -13,9 +13,13 @@ import (
 
 const gatePRMigration = "0092_gating_pr.sql"
 
-// TestGatingPRMigration covers SCENARIOS GH-44: an open gating task without a PR gets the newest PR its
+// TestGatingPRMigration covers SCENARIOS GH-81: an open gating task without a PR gets the newest PR its
 // gate_started events name; a task that already has one, and a queued task, keep theirs.
 func TestGatingPRMigration(t *testing.T) {
+	t.Run("GH-81_backfill_from_gate_started", gatingPRMigration)
+}
+
+func gatingPRMigration(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "fanin.db")
 	before := fstest.MapFS{}

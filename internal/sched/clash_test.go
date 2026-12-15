@@ -601,6 +601,9 @@ func (h *harness) seedPR(id model.TaskID, state model.TaskState, prio model.Prio
 		return tx.SetRunResult(ctx, run, model.Result{Kind: model.ResultDonePR, PR: pr, Branch: heldBranch})
 	})
 	h.sql(fmt.Sprintf(`UPDATE tasks SET state = '%s' WHERE id = '%s'`, state, id))
+	if state == model.TaskGating {
+		h.sql(fmt.Sprintf(`UPDATE tasks SET pr = %d WHERE id = '%s'`, pr, id))
+	}
 	h.sql(fmt.Sprintf(`UPDATE runs SET state = 'succeeded' WHERE task_id = '%s'`, id))
 }
 

@@ -36,6 +36,9 @@ func (h *harness) seedOpenPRAt(id model.TaskID, state model.TaskState, slot int)
 		return tx.SetRunResult(ctx, run, model.Result{Kind: model.ResultDonePR, PR: heldPR, Branch: heldBranch})
 	})
 	h.sql(fmt.Sprintf(`UPDATE tasks SET state = '%s' WHERE id = '%s'`, state, id))
+	if state == model.TaskGating {
+		h.sql(fmt.Sprintf(`UPDATE tasks SET pr = %d WHERE id = '%s'`, heldPR, id))
+	}
 	h.sql(fmt.Sprintf(`UPDATE runs SET state = 'succeeded' WHERE task_id = '%s'`, id))
 }
 
@@ -541,7 +544,7 @@ func TestParkedQuestionNeedsAPausedTask(t *testing.T) {
 		h.withOwner()
 		h.seedOpenPR("a1", model.TaskPaused)
 		fix := h.seedFix("a1")
-		h.sql(`UPDATE tasks SET state = 'gating' WHERE id = 'f1'`)
+		h.sql(`UPDATE tasks SET state = 'gating', pr = 5 WHERE id = 'f1'`)
 		stale := fix
 		stale.State = model.TaskPaused
 		h.start()
