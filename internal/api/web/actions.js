@@ -52,6 +52,15 @@ export function actionAnswer(q, text) {
     { answer: text, question_id: q.id, revision: q.task_revision }, q.id);
 }
 
+// REPAIR_LABELS word the repair an undriven task names (wire Attention.repair); the daemon runs exactly that one.
+const REPAIR_LABELS = { take_report: 'Take the report · gate the PR', retry_gate: 'Gate the reported PR again', resume: 'Start a new run' };
+
+// actionRepair confirms the repair the undriven task's open episode names (SCENARIOS WD-31).
+export function actionRepair(t) {
+  const repair = t.attention && t.attention.repair;
+  return confirmButton('repair:' + t.id, REPAIR_LABELS[repair] || 'Repair', 'Confirm repair', () => actionDo('repaired', () => post(taskPath(t, 'repair'))), 'repair');
+}
+
 export function actionGo(t) {
   return confirmButton('go:' + t.id, 'Go', 'Confirm go', () => actionDo('go sent', () => post(taskPath(t, 'go'))), 'go');
 }

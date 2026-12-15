@@ -811,3 +811,28 @@
   its new place in the order; the rows around it keep their identity.
 - Source: owner task fanin-511 (arch review E33). Test: `scripts/render/keyed.test.js`, `scripts/render/boardkeys.test.js`.
   Mark: CHANGES (new).
+
+**UI-32**
+- Given: gating tasks whose `gate` has each phase (CI runs, review runs, catching up, being fixed, held, gate unreadable, waits for merge turn, merging) and an undriven task and a task waiting for the go.
+- Then: the pipeline node pill is the daemon's `gate.word`; the sub line comes from `gate` (counts and eta while CI, review or the turn is waited on, else the sentence, and the sentence for an unreadable gate); the warn border sits on being fixed, held and unreadable only; the amber ring only on the undriven task (and the owner's go), never on another gate phase. A real browser at desktop width checks it.
+- Source: owner task fanin-996 (gate visibility series, mockup approved 2026-12-14). Test: `scripts/render/gatephase.test.js`. Mark: CHANGES (new).
+
+**UI-33**
+- Given: a gating task whose snapshot task has no `gate`.
+- Then: its node pill and sub line say "gate state unknown" in the gating colour with the warn border, its Now box says "Gate state unknown", and the page never says "waiting for the gate" nor shows a ready or done colour for it.
+- Source: owner task fanin-996. Test: `scripts/render/gatephase.test.js`. Mark: CHANGES (new).
+
+**UI-34**
+- Given: a gating task with a gate object and `gate_phase` events.
+- Then: the task page shows the sentence, the four-step condition bar and the condition rows (green count, open check names, usual minutes), "Where the time went" summed from the phase events, and the activity list shows each `gate_phase` event with its phase word as the pill.
+- Source: owner task fanin-996. Test: `scripts/render/gatephase.test.js`. Mark: CHANGES (new).
+
+**UI-35**
+- Given: a check list of 30 long names at a 700 px window, and the phone width.
+- Then: the task page has no sideways scroll and the condition rows stay inside their box; the phone Now list shows the phase word of the gating task and lists the undriven task under Needs you.
+- Source: owner task fanin-996. Test: `scripts/render/gatephase.test.js`. Mark: CHANGES (new).
+
+**UI-36**
+- Given: an open task with `attention.kind` `undriven` and its repair.
+- Then: its task page says nothing drives it, how long it was quiet and what was seen last, and offers one confirm button for the named repair that posts `/api/v1/tasks/{id}/repair` once; a refused repair (409) shows the daemon's message and keeps the box.
+- Source: owner task fanin-996. Test: `scripts/render/gatephase.test.js`. Mark: CHANGES (new).

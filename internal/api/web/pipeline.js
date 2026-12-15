@@ -28,7 +28,28 @@ export const STATES = {
   blocked: { label: 'blocked', color: 'blocked', column: 'queued' },
   ready: { label: 'ready for go', color: 'ready', column: 'gating' },
   asks: { label: 'asks you', color: 'owner', column: 'owner' },
+  undriven: { label: 'nothing drives this', color: 'owner', column: 'owner' },
 };
+
+// GATE_STYLES maps the daemon's gate phase (task.gate.phase) to its look and nothing else: the pill colour, whether the
+// node wears the warn border (a worker or the daemon is on it) and the time-split bucket. The phase and its word come
+// from the daemon (word repeats it only to place a gate_phase event, whose detail starts with it); amber (owner) is only undriven and waits_go. Unknown phases and a gating task without a gate object
+// fall to GATE_UNKNOWN: the gating colour with a warn border, never a green look.
+export const GATE_STYLES = {
+  undriven: { word: 'Nothing drives this', color: 'owner', watch: false, bucket: 'misc' },
+  waits_go: { word: 'Waits for your go', color: 'owner', watch: false, bucket: 'misc' },
+  unreadable: { word: 'Gate unreadable', color: 'gating', watch: true, bucket: 'misc' },
+  being_fixed: { word: 'Being fixed', color: 'failed', watch: true, bucket: 'fix' },
+  catching_up: { word: 'Catching up with main', color: 'gating', watch: false, bucket: 'ci' },
+  ci_runs: { word: 'CI runs', color: 'gating', watch: false, bucket: 'ci' },
+  review_runs: { word: 'Review runs', color: 'gating', watch: false, bucket: 'rev' },
+  held: { word: 'Held', color: 'gating', watch: true, bucket: 'misc' },
+  merge_turn: { word: 'Waits for merge turn', color: 'gating', watch: false, bucket: 'misc' },
+  merging: { word: 'Merging', color: 'merging', watch: false, bucket: 'misc' },
+};
+export const GATE_UNKNOWN = { color: 'gating', watch: true, bucket: 'misc' };
+export const GATE_UNKNOWN_WORD = 'gate state unknown';
+const GATE_PREFIX = 'gate_';
 
 // DEAD_STATES never finish; CLOSED_STATES are over.
 export const DEAD_STATES = ['failed', 'canceled'];
@@ -189,8 +210,14 @@ export const Pipeline = (() => {
     const kind = task.attention && task.attention.kind;
     if (RED_KINDS[kind]) return RED_KINDS[kind].state;
     if (kind === 'go') return 'ready';
+    if (kind === 'undriven') return 'undriven';
+    if (task.state === 'gating') return task.gate && GATE_STYLES[task.gate.phase] ? GATE_PREFIX + task.gate.phase : GATE_PREFIX + 'unknown';
     return task.state;
   }
+
+  // pillLabel is the word on the pill: the daemon's gate word for a gate phase, the state's own word otherwise.
+  const pillLabel = (task, ps) => (ps === GATE_PREFIX + 'unknown' ? GATE_UNKNOWN_WORD : ps.startsWith(GATE_PREFIX) ? task.gate.word : stateLabel(ps));
+  const isGateWatch = (ps) => ps.startsWith(GATE_PREFIX) && (GATE_STYLES[ps.slice(GATE_PREFIX.length)] || GATE_UNKNOWN).watch;
 
   const isStuck = (task) => stageOf(task) === 'owner';
 
@@ -507,9 +534,11 @@ export const Pipeline = (() => {
   }
 
   return { agoLabel, COLUMNS, STAGES, STUB_W, NODE_W, DONE_W, ROW_H, LANE_HEAD, LANE_PAD, COMPACT_H, QROW_H, QCOL_W, QCOL_GAP, QINDENT, QUEUED_FOLD_MIN, FOLD_ID, QUEUED_FOLD_ID, BACKLOG_FOLD_ID,
-    RED_KINDS, edgePath, isGateRed, stageOf, pillState, isStuck, openDownstream, chainsOf, layout };
+    RED_KINDS, edgePath, isGateRed, isGateWatch, pillLabel, stageOf, pillState, isStuck, openDownstream, chainsOf, layout };
 })();
 
 export const { STAGES, LANE_HEAD } = Pipeline;
 
+for (const [phase, g] of Object.entries(GATE_STYLES)) STATES[GATE_PREFIX + phase] = { label: g.word, color: g.color, column: 'gating' };
+STATES[GATE_PREFIX + 'unknown'] = { label: GATE_UNKNOWN_WORD, color: GATE_UNKNOWN.color, column: 'gating' };
 for (const r of Object.values(Pipeline.RED_KINDS)) STATES[r.state] = { label: r.label, color: r.color, column: 'gating' };

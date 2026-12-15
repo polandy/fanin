@@ -653,6 +653,13 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
   <div class="wide"><ol class="stages" aria-label="Stage"><li class="past">queued</li><li class="on stuck">running</li><li>verify</li><li>gating</li><li>merging</li><li>done</li></ol><span class="mk-cap">current stage waits for you</span></div>
 </div></section>
 
+<section class="mk-comp"><h3>Gate conditions, time split</h3><p>What a gating task waits for: the daemon's sentence, then four conditions in a stage bar and as rows (each value starts with its state as a word), and one bar for where the time went. Amber stays for "nothing drives this" and the owner's go; a missing gate answer is "gate state unknown", never a green look. Mockup: <code>docs/dev/mockups/gate-phase.html</code>.</p>
+<div class="mk-states">
+  <div class="wide"><ol class="stages gate" aria-label="Gate conditions"><li class="past">up to date</li><li class="on">CI</li><li class="past">review</li><li>merge turn</li></ol><span class="mk-cap">condition bar: past, current, failed (<code>fail</code>), ahead</span></div>
+  <div class="wide"><dl class="facts"><dt>CI</dt><dd><b>runs</b> · 9 of 12 green · still: test, e2e</dd><dt>Review</dt><dd><b>ready</b></dd></dl><span class="mk-cap">condition rows</span></div>
+  <div class="wide"><div style="display:flex;height:14px;border-radius:6px;overflow:hidden;background:var(--line)"><i style="width:45%;background:var(--s-failed)"></i><i style="width:49%;background:var(--s-gating)"></i><i style="width:6%;background:var(--s-running)"></i></div><span class="mk-cap">time split: worker fixes, CI, review</span></div>
+</div></section>
+
 <section class="mk-comp"><h3>KPI card, table, disclosure</h3><p>A number carries its target and its status as a dot and a word. Tables align numbers right and scroll inside their own box when they are too wide.</p>
 <div class="mk-states">
   <div class="card kpi" data-status="ok"><span class="label">Merged PRs</span><span class="value">24</span><span class="sub">in the last 24 h</span><span class="state">on target</span></div>

@@ -179,6 +179,8 @@ active and disabled; the table names what is specific.
 | **Segmented control** | a small set of exclusive filters | `aria-pressed`; the pressed one changes border and colour, not weight. Scrolls sideways instead of wrapping. |
 | **Meter, slots, progress** | a share of a whole | Always with its number or words beside it. Empty, partial, full, over (warn plus the word). |
 | **Stage bar** | where a task is in its life | Past (ticked), current, current waiting for you, failed, skipped, ahead. Six in a row; three per row where it is narrow. |
+| **Gate conditions** | the four things a PR needs to merge (gate phase, [mockup](mockups/gate-phase.html)) | A four-step bar (a stage bar: past, current, failed, ahead) over a facts list whose value starts with its state as a word (`ok`, `run`, `bad`, `wait`); check names wrap (`overflow-wrap: anywhere`). The words come from the daemon; the page maps a phase to a colour only. Amber stays for undriven and the owner's go. |
+| **Time split** | where a gating task's time went | One 14 px bar of buckets (worker fixes, CI and catching up, review, other waits) with the minutes in a legend beside it; inside a disclosure on the task page. |
 | **Now box** | what the task's state means and what to do | Eyebrow "Now", the daemon's reason as a sentence, facts, then the actions. The one place for owner actions on a task. |
 | **Disclosure** | a fold | Marker, label and count ("Reviewed (14)"). Its open state survives a live update. |
 | **KPI card, stat line** | a number with its target | Value, target, status as a dot and a word (on target, target missed, worse than before, too little data); loading skeleton; read error with Retry. |
@@ -334,6 +336,7 @@ Today's UI answers these in more than one way; from here on there is one answer.
 | D18 | Done nodes dimmed by opacity. | Muted title, full opacity. | Opacity lowers contrast below 4.5:1 and dims the pill too. |
 | D19 | Terminal colours: three sets. | `--term-bg`, `--term-fg`. | One terminal look. |
 | D20 | A web font or icon library? | No: system fonts, inline SVG. | No build step, no network, embedded in the binary (ADR 0009). |
+| D21 | How does a gating task show what it waits for (gate phase)? | The pill is the daemon's phase word in its colour; amber only for "nothing drives this" and the go; a missing gate object is "gate state unknown" in the gating colour with the warn border. | One phase at a time, from the daemon; a missing answer must not look green (P3). |
 
 Kept as it is, on purpose: the system font stack, the colour values of every existing token, the four-step type
 scale and its rem switch, the 44/52 px targets, the two-press confirmation, the Now box, the tab bar, the drawer
