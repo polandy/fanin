@@ -605,3 +605,11 @@ These scenarios cover how owner answers reach workers and what the owner session
   spec or concept document of the affected feature in the worker's PR, as for a decision of its own.
 - Source: owner task fanin-767. Test: `pkg/faninmcp/ask_test.go`. Mark: CHANGES.
 
+**OA-67**
+- Given: a replacement named by cancel `--replacement`, `task add --replaces`, `task supersede` or fanind's scope
+  replacement (SC-14), while the replacement is queued or paused.
+- Then: in the same transaction the replacement takes the rank (queue place) of the replaced task, so the tasks ranked
+  behind the old one stay behind the replacement; every `after` on the old task points at the replacement (OA-22). The
+  `task_superseded` detail ends with `; inherited rank <n>`. A replaced task without a rank (0) leaves the replacement
+  at its append place and the detail ends with `; replaced task has no rank, replacement keeps its own place`.
+- Source: owner task fanin-1028. Test: `internal/owner/rank_inherit_test.go`. Mark: CHANGES.

@@ -58,7 +58,7 @@ func TestSupersede(t *testing.T) {
 			t.Errorf("open questions of t2 = %v, want none once its wait resolves to the queued t5", qs)
 		}
 		ev := e.lastEvent(t, model.EventTaskSuperseded)
-		if want := "t1" + SupersededDetail + "t5: " + supersedeWhy; ev.Detail != want || ev.Actor != actorAndy {
+		if want := "t1" + SupersededDetail + "t5: " + supersedeWhy + RankInheritedDetail + "1024"; ev.Detail != want || ev.Actor != actorAndy {
 			t.Errorf("task_superseded = %q by %q, want %q by %q", ev.Detail, ev.Actor, want, actorAndy)
 		}
 		if d := cmp.Diff([]model.TaskID{taskID}, e.task(t, nextID).After); d != "" {
