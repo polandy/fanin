@@ -13,6 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/scope"
 	"github.com/polandy/fanin/internal/store"
@@ -728,4 +729,112 @@ func TestScopeImpliedSC24(t *testing.T) {
 			t.Fatalf("decisions = %+v, %v, want none", ds, err)
 		}
 	})
+}
+
+// askScope has the worker of run ask a scope question with paths whose option rec is recommended.
+func (r *mergeRig) askRecScope(svc *owner.Service, run model.Run, paths []string, rec int) {
+	r.t.Helper()
+	if _, err := svc.AskRun(r.t.Context(), model.OwnerQuestion{TaskID: "a1", RunID: run.ID, Project: projAlpha,
+		Kind: model.QuestionScope, Question: "alpha: the docs need a change too", WidenPaths: paths,
+		Recommended: rec,
+		Options:     []model.Option{{Label: model.ScopeWiden}, {Label: model.ScopeLeave}}}); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// openScopeQuestion reads the one scope question of a1 still open once the loop is settled.
+func (r *mergeRig) openScopeQuestion() model.OwnerQuestion {
+	r.t.Helper()
+	r.drained()
+	q, err := r.st.OpenTaskQuestion(r.t.Context(), "a1")
+	if err != nil {
+		r.t.Fatalf("open question of a1: %v", err)
+	}
+	return q
+}
+
+// see SCENARIOS SC-30
+func TestScopeQuestionRecommended(t *testing.T) {
+	t.Run("SC-30_a_keep_scope_recommendation_is_never_answered_by_fanind", func(t *testing.T) {
+		r, _ := widenRig(t, widenConfig(), nil)
+		svc := r.withOwner()
+		r.start()
+		run := r.startScoped("a1", widenBase)
+		r.askRecScope(svc, run, plainFiles, 1)
+		q := r.openScopeQuestion()
+		if q.Answer != "" || q.Question != "alpha: the docs need a change too" {
+			t.Errorf("question %+v, want it open and untouched", q)
+		}
+		if got := r.events("a1", model.EventScopeWidened); len(got) != 0 {
+			t.Errorf("scope_widened %q, want none", got)
+		}
+		if d := cmp.Diff(widenBase, r.task("a1").AllowedPaths); d != "" {
+			t.Errorf("allowed_paths (-want +got):\n%s", d)
+		}
+	})
+
+	t.Run("SC-30_one_protected_path_among_many_keeps_the_question_and_names_it", func(t *testing.T) {
+		r, _ := widenRig(t, widenConfig(), nil)
+		svc := r.withOwner()
+		r.start()
+		run := r.startScoped("a1", widenBase)
+		paths := []string{"docs/a.md", "docs/b.md", "Makefile", "docs/c.md"}
+		r.askRecScope(svc, run, paths, 0)
+		q := r.openScopeQuestion()
+		if !strings.Contains(q.Question, "Makefile") || strings.Contains(q.Question, "docs/a.md,") {
+			t.Errorf("question = %q, want the protected path Makefile named", q.Question)
+		}
+		if got := r.events("a1", model.EventScopeWidened); len(got) != 0 {
+			t.Errorf("scope_widened %q, want none", got)
+		}
+		if ds, err := r.st.Decisions(t.Context(), false); err != nil || len(ds) != 0 {
+			t.Errorf("decisions = %+v, %v; want none", ds, err)
+		}
+	})
+
+	t.Run("SC-30_a_workflow_directory_keeps_the_question", func(t *testing.T) {
+		r, _ := widenRig(t, widenConfig(), nil)
+		svc := r.withOwner()
+		r.start()
+		run := r.startScoped("a1", widenBase)
+		r.askRecScope(svc, run, []string{".github/"}, 0)
+		if q := r.openScopeQuestion(); !strings.Contains(q.Question, ".github/") {
+			t.Errorf("question = %q, want .github/ named", q.Question)
+		}
+	})
+
+	t.Run("SC-30_task_owned_directories_are_widened_without_an_owner_question_and_the_decision_is_recorded",
+		func(t *testing.T) {
+			r, _ := widenRig(t, widenConfig(), nil)
+			svc := r.withOwner()
+			r.start()
+			run := r.startScoped("a1", widenBase)
+			paths := []string{"docs/dev/", "internal/owner/*.go"}
+			r.askRecScope(svc, run, paths, 0)
+			r.until(func() bool { return len(r.events("a1", model.EventScopeWidened)) == 1 })
+			r.drained()
+			qs, err := r.st.TaskQuestions(t.Context(), "a1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(qs) != 1 || qs[0].Answer != model.ScopeWiden || qs[0].AnsweredBy != model.AnsweredByFanin {
+				t.Errorf("questions %+v, want one answered %q by %s", qs, model.ScopeWiden, model.AnsweredByFanin)
+			}
+			if d := cmp.Diff(append(slices.Clone(widenBase), paths...), r.task("a1").AllowedPaths); d != "" {
+				t.Errorf("allowed_paths (-want +got):\n%s", d)
+			}
+			ds, err := r.st.Decisions(t.Context(), false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(ds) != 1 || ds[0].DecidedBy != model.ActorFanind || ds[0].RunID != run.ID ||
+				!strings.Contains(ds[0].Question, "docs/dev/") || !strings.Contains(ds[0].Why, "the docs need a change too") {
+				t.Errorf("decisions = %+v, want one by %s with the paths and the worker's reason", ds, model.ActorFanind)
+			}
+			widened := r.fullEvents("a1", model.EventScopeWidened)
+			if len(widened) != 1 || widened[0].Actor != model.ActorFanind ||
+				!strings.Contains(widened[0].Detail, "the docs need a change too") {
+				t.Errorf("scope_widened = %+v, want one by %s with the worker's reason", widened, model.ActorFanind)
+			}
+		})
 }

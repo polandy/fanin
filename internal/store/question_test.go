@@ -525,3 +525,31 @@ func TestLastAnsweredQuestion(t *testing.T) {
 		t.Errorf("LastAnsweredQuestion = %q %q %v, want the one answered last, %q", got.ID, got.Answer, err, ids[0])
 	}
 }
+
+// see SCENARIOS SC-30
+func TestSetQuestionText(t *testing.T) {
+	s, _ := newStore(t)
+	createTasks(t, s, "t1")
+	var id string
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		var err error
+		id, err = tx.AskQuestion(ctx, question("t1"))
+		return err
+	})
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.SetQuestionText(ctx, id, "new text") })
+	q, err := s.Question(t.Context(), id)
+	if err != nil || q.Question != "new text" {
+		t.Fatalf("question = %+v, %v; want the new text", q, err)
+	}
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		return tx.AnswerQuestion(ctx, id, nowLabel, model.AnsweredByOwner)
+	})
+	err = s.Transition(t.Context(), func(ctx context.Context, tx *Tx) error { return tx.SetQuestionText(ctx, id, "late") })
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("answered question: err = %v, want ErrNotFound", err)
+	}
+	err = s.Transition(t.Context(), func(ctx context.Context, tx *Tx) error { return tx.SetQuestionText(ctx, "nope", "x") })
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("unknown question: err = %v, want ErrNotFound", err)
+	}
+}

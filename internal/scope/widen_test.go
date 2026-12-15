@@ -7,6 +7,12 @@ import (
 	"github.com/polandy/fanin/internal/scope"
 )
 
+const (
+	docsDev  = "docs/dev/"
+	makefile = "Makefile"
+	codecov  = "codecov.yml"
+)
+
 // see SCENARIOS SC-4, SC-5
 func TestCheckWidenSC4(t *testing.T) {
 	plain := []string{"docs/user/operation.md", "internal/sched/scope.go"}
@@ -47,6 +53,21 @@ func TestCheckWidenSC4(t *testing.T) {
 			f.Allowed, f.Paths = many(scope.MaxPaths-1), []string{"a/x.go", "b/y.go"}
 		},
 			scope.RefusedEntryCap},
+		{"SC-30 a question's directory passes", func(f *scope.WidenFacts) {
+			f.Question, f.Paths = true, []string{docsDev, "internal/owner/*.go"}
+		}, ""},
+		{"SC-30 a directory outside a question is still refused", func(f *scope.WidenFacts) {
+			f.Paths = []string{docsDev}
+		}, scope.RefusedNotFile},
+		{"SC-30 a question's protected file among plain ones", func(f *scope.WidenFacts) {
+			f.Question, f.Paths = true, []string{docsDev, makefile}
+		}, scope.RefusedProtected},
+		{"SC-30 a question's guard directory", func(f *scope.WidenFacts) {
+			f.Question, f.Paths, f.GuardPaths = true, []string{"docs/"}, []string{"docs/user/**"}
+		}, scope.RefusedProtected},
+		{"SC-30 a question's other open task", func(f *scope.WidenFacts) {
+			f.Question, f.Paths, f.Others = true, []string{docsDev}, [][]string{{"docs/dev/a.md"}}
+		}, scope.RefusedOtherTask},
 		{"SC-4 a path already allowed counts nothing", func(f *scope.WidenFacts) {
 			f.Allowed = append(many(scope.MaxPaths-2), plain[0])
 			f.SelfWidened = scope.MaxSelfWidened - 1
@@ -68,5 +89,42 @@ func TestAddedSC4(t *testing.T) {
 	got := scope.Added([]string{internalDir, readme}, []string{readme, aGo, aGo, "internal/x.go"})
 	if len(got) != 1 || got[0] != aGo {
 		t.Errorf("Added = %v, want [%s]", got, aGo)
+	}
+}
+
+// see SCENARIOS SC-30
+func TestProtectedSC30(t *testing.T) {
+	tests := []struct {
+		name  string
+		paths []string
+		guard []string
+		want  []string
+	}{
+		{"plain files", []string{aGo, "docs/dev/x.md"}, nil, nil},
+		{"workflow", []string{".github/workflows/ci.yml"}, nil, []string{".github/workflows/ci.yml"}},
+		{"gitea directory", []string{".gitea/"}, nil, []string{".gitea/"}},
+		{"verify script", []string{"scripts/verify.sh"}, nil, []string{"scripts/verify.sh"}},
+		{"check script", []string{"scripts/check-no-sleeps.sh"}, nil, []string{"scripts/check-no-sleeps.sh"}},
+		{"directory over scripts", []string{"scripts/"}, nil, []string{"scripts/"}},
+		{"lint config", []string{".golangci.yml"}, nil, []string{".golangci.yml"}},
+		{"secret", []string{"secrets/a.yaml", "deploy/server.pem", ".env.prod"}, nil,
+			[]string{"secrets/a.yaml", "deploy/server.pem", ".env.prod"}},
+		{"scope config", []string{".claude/settings.json"}, nil, []string{".claude/settings.json"}},
+		{"guard glob over a directory", []string{"docs/"}, []string{"docs/user/**"}, []string{"docs/"}},
+		{"guard file", []string{codecov}, []string{codecov}, []string{codecov}},
+		{"one among many", []string{"a.go", "b.go", makefile, "c.go"}, nil, []string{makefile}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := scope.Protected(tt.guard, tt.paths)
+			if len(got) != len(tt.want) {
+				t.Fatalf("Protected = %q, want %q", got, tt.want)
+			}
+			for i := range got {
+				if got[i] != tt.want[i] {
+					t.Errorf("Protected = %q, want %q", got, tt.want)
+				}
+			}
+		})
 	}
 }
