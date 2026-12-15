@@ -112,7 +112,7 @@ func pretty(t *testing.T, v any) string {
 	return string(b)
 }
 
-// TestOA81DefaultToolListIsReadOnlyGolden pins the schemas and checks no tool can change state.
+// see SCENARIOS OA-81. TestOA81DefaultToolListIsReadOnlyGolden pins the schemas and checks no tool can change state.
 func TestOA81DefaultToolListIsReadOnlyGolden(t *testing.T) {
 	cs := connect(t, client.New("http://127.0.0.1:1", "", nil), "http://127.0.0.1:1")
 	res, err := cs.ListTools(context.Background(), nil)
@@ -145,7 +145,7 @@ func TestOA81DefaultToolListIsReadOnlyGolden(t *testing.T) {
 	}
 }
 
-// TestOA82EveryToolMatchesTheClientOnTheSameFixtures compares each tool's text with the client call's JSON.
+// see SCENARIOS OA-82. TestOA82EveryToolMatchesTheClientOnTheSameFixtures compares each tool's text with the client call's JSON.
 func TestOA82EveryToolMatchesTheClientOnTheSameFixtures(t *testing.T) {
 	fx := &fixtures{}
 	srv := httptest.NewServer(fx)
@@ -206,6 +206,7 @@ type fakeReader struct{ Reader }
 
 func (fakeReader) Snapshot(context.Context) (wire.Snapshot, error) { return wire.Snapshot{}, nil }
 
+// see SCENARIOS OA-83.
 func TestOA83FailuresAreToolErrorsWithTheFix(t *testing.T) {
 	fx := &fixtures{}
 	srv := httptest.NewServer(fx)
@@ -248,6 +249,7 @@ func TestOA83FailuresAreToolErrorsWithTheFix(t *testing.T) {
 	})
 }
 
+// see SCENARIOS OA-81.
 func TestOA81UnknownArgumentsAreRefused(t *testing.T) {
 	cs := connect(t, fakeReader{}, "http://x")
 	if _, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolTasks, Arguments: map[string]any{"bogus": 1}}); err == nil ||

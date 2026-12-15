@@ -196,6 +196,7 @@ func TestMCPCommandUsage(t *testing.T) {
 	}
 }
 
+// see SCENARIOS OA-84.
 func TestOA84McpTierSelectsTheServer(t *testing.T) {
 	const url = "http://127.0.0.1:1"
 	toolNames := func(t *testing.T, srv *mcp.Server) []string {
