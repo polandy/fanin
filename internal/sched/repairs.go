@@ -95,7 +95,8 @@ func (s *Scheduler) markRepair(id model.TaskID, reason string, set func(*store.R
 // resetRepairs restarts the repair counts of the task ev belongs to when ev is a real event of it: not the pass's
 // own, and not one it caused in escalating (SCENARIOS WD-16).
 func (s *Scheduler) resetRepairs(ev model.Event) {
-	if ev.TaskID == "" || ev.Type == model.EventReconciled || ev.Type == model.EventReconcileLoop || ev.Seq <= s.quiet[ev.TaskID] {
+	if ev.TaskID == "" || ev.Type == model.EventReconciled || ev.Type == model.EventReconcileLoop ||
+		ev.Type == model.EventUndriven || ev.Type == model.EventDriven || ev.Seq <= s.quiet[ev.TaskID] {
 		return
 	}
 	delete(s.repairs, ev.TaskID)
@@ -327,4 +328,18 @@ func (s *Scheduler) reconcileTask(ctx context.Context, p config.Project, t model
 		return nil
 	}
 	return err
+}
+
+// missingRunTimers lists the stall and timeout timers a working or stalled run of a running task lacks.
+func missingRunTimers(t model.Task, run model.Run, timers []store.Timer) []string {
+	if t.State != model.TaskRunning || (run.State != model.RunWorking && run.State != model.RunStalled) {
+		return nil
+	}
+	var missing []string
+	for _, kind := range runTimers {
+		if !slices.ContainsFunc(timers, func(tm store.Timer) bool { return tm.Kind == kind }) {
+			missing = append(missing, kind)
+		}
+	}
+	return missing
 }

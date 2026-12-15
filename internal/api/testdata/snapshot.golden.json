@@ -647,7 +647,9 @@
       "shared_red_opened",
       "shared_red_lifted",
       "shared_red_unreadable",
-      "verify_maintain_skipped"
+      "verify_maintain_skipped",
+      "undriven",
+      "driven"
     ],
     "refresh_types": [
       "task_created",
@@ -748,7 +750,9 @@
       "shared_red_opened",
       "shared_red_lifted",
       "shared_red_unreadable",
-      "verify_maintain_skipped"
+      "verify_maintain_skipped",
+      "undriven",
+      "driven"
     ]
   },
   "last_seq": 13

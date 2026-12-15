@@ -2,6 +2,9 @@ package api
 
 import (
 	"cmp"
+	"context"
+	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/polandy/fanin/internal/api/wire"
@@ -9,8 +12,8 @@ import (
 )
 
 // pileUps returns why each queued task waits: behind its project's active PR or at its parked ceiling (SCENARIOS CH-8),
-// and with withHolds behind a hold that stops dispatch (SCENARIOS UI-R15).
-func pileUps(tasks []model.Task, holds []model.Hold, open map[string][]model.OpenPR,
+// and with withHolds behind a hold that stops dispatch (SCENARIOS UI-R15). An undriven task's PR is parked (WD-30).
+func pileUps(tasks []model.Task, holds []model.Hold, open map[string][]model.OpenPR, undriven map[model.TaskID]bool,
 	info []wire.ProjectInfo, withHolds bool) map[string]model.Skip {
 	fixes := map[model.TaskID]bool{}
 	state := map[model.TaskID]model.Task{}
@@ -23,7 +26,7 @@ func pileUps(tasks []model.Task, holds []model.Hold, open map[string][]model.Ope
 		limits[p.Name] = model.Limits{Active: cmp.Or(p.MaxActivePRs, model.DefaultMaxActivePRs),
 			Parked: cmp.Or(p.MaxParkedPRs, model.DefaultMaxParkedPRs), Serial: p.Serial}
 	}
-	classified := classify(tasks, holds, open)
+	classified := classify(tasks, holds, open, undriven)
 	out := map[string]model.Skip{}
 	for _, t := range tasks {
 		if t.State != model.TaskQueued {
@@ -62,7 +65,8 @@ func serialOpen(idx taskIndex, info []wire.ProjectInfo) map[string][]model.OpenP
 }
 
 // classify gives each open PR the class of its task (SCENARIOS CH-8).
-func classify(tasks []model.Task, holds []model.Hold, open map[string][]model.OpenPR) map[string][]model.OpenPR {
+func classify(tasks []model.Task, holds []model.Hold, open map[string][]model.OpenPR,
+	undriven map[model.TaskID]bool) map[string][]model.OpenPR {
 	state := map[model.TaskID]model.Task{}
 	for _, t := range tasks {
 		state[t.ID] = t
@@ -71,7 +75,8 @@ func classify(tasks []model.Task, holds []model.Hold, open map[string][]model.Op
 	for project, prs := range open {
 		for _, o := range prs {
 			t := state[o.Task]
-			o.Class = model.ClassOf(t.State, t.State == model.TaskGating && mergeHeld(holds, project, t.ID, o.PR))
+			o.Class = model.ClassOf(t.State, t.State == model.TaskGating && mergeHeld(holds, project, t.ID, o.PR),
+				undriven[t.ID])
 			out[project] = append(out[project], o)
 		}
 	}
@@ -83,4 +88,57 @@ func mergeHeld(holds []model.Hold, project string, task model.TaskID, pr int) bo
 	return slices.ContainsFunc(holds, func(h model.Hold) bool {
 		return h.Project == project && h.StopsMerge(task, pr)
 	})
+}
+
+// undrivenOf is the open undriven episode of task id, nil for none (SCENARIOS WD-30).
+func undrivenOf(f snapFacts, id model.TaskID) *wire.Undriven {
+	u, ok := f.undriven[id]
+	d, dok := f.driven[id]
+	if !model.UndrivenOpen(u, ok, d, dok) {
+		return nil
+	}
+	return &wire.Undriven{Since: u.At, Repair: u.Attrs[model.AttrRepair], Detail: u.Detail}
+}
+
+// undrivenIDs are the open tasks with an open undriven episode.
+func undrivenIDs(f snapFacts) map[model.TaskID]bool {
+	out := map[model.TaskID]bool{}
+	for id := range f.undriven {
+		if undrivenOf(f, id) != nil {
+			out[id] = true
+		}
+	}
+	return out
+}
+
+// doneWaits is the ids of the done tasks the open ones wait on: those of the window, and by one read the older ones.
+func (s *Server) doneWaits(ctx context.Context, f snapFacts) (map[model.TaskID]bool, error) {
+	out := make(map[model.TaskID]bool, len(f.done))
+	for _, t := range f.done {
+		out[t.ID] = true
+	}
+	var missing []model.TaskID
+	for _, t := range f.tasks {
+		for _, id := range t.After {
+			if !out[id] {
+				missing = append(missing, id)
+			}
+		}
+	}
+	older, err := s.Source().DoneIDsOf(ctx, missing)
+	if err != nil {
+		return nil, fmt.Errorf("read which waits are done: %w", err)
+	}
+	for id := range older {
+		out[id] = true
+	}
+	return out, nil
+}
+
+// errNoRepairer is an owner channel that cannot repair an undriven task; a build error, never a verdict.
+var errNoRepairer = errors.New("api: the owner channel has no RepairUndriven; build api.Config with internal/owner")
+
+// UndrivenRepairer runs the repair an undriven task names (SCENARIOS WD-31).
+type UndrivenRepairer interface {
+	RepairUndriven(ctx context.Context, task model.TaskID) (model.UndrivenRepair, error)
 }

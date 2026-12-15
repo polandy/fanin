@@ -272,12 +272,15 @@ type Attention struct {
 	// Dead Dead names the dependencies of a dead_wait that will not finish.
 	Dead *[]string `json:"dead,omitempty"`
 
-	// Kind Kind is question, go, failed, dead_wait, paused, asks, ci_red, review_open, conflict, gate_red or held.
+	// Kind Kind is question, go, failed, dead_wait, paused, asks, ci_red, review_open, conflict, gate_red, held or undriven.
 	Kind string `json:"kind"`
 
 	// Owner Owner is set when the owner has an action; a stuck task without one waits for something else.
 	Owner  bool   `json:"owner"`
 	Reason string `json:"reason"`
+
+	// Repair Repair is the repair an undriven task's owner confirms with fanin task repair.
+	Repair *string `json:"repair,omitempty"`
 }
 
 // BoardDone BoardDone is the Erledigt section: the tasks done in the project's current batch.
@@ -1821,7 +1824,10 @@ type Task struct {
 	Title      string    `json:"title"`
 
 	// Triage Triage is the class of the task's latest failure triage; empty before one (SCENARIOS TR-6).
-	Triage    *string   `json:"triage,omitempty"`
+	Triage *string `json:"triage,omitempty"`
+
+	// Undriven Undriven is the open undriven episode of a task (SCENARIOS WD-30).
+	Undriven  *Undriven `json:"undriven,omitempty"`
 	UpdatedAt time.Time `json:"updated_at"`
 	Upgrade   *bool     `json:"upgrade,omitempty"`
 
@@ -1983,6 +1989,13 @@ type TokenTotal struct {
 
 	// UsdEq USDEq is the list-price equivalent in USD; null when a row of the model has no price at its day (SCENARIOS OB-13).
 	UsdEq *float32 `json:"usd_eq"`
+}
+
+// Undriven Undriven is the open undriven episode of a task (SCENARIOS WD-30).
+type Undriven struct {
+	Detail string    `json:"detail"`
+	Repair string    `json:"repair"`
+	Since  time.Time `json:"since"`
 }
 
 // VerifyEvidence VerifyEvidence is the evidence of a run, or swept when its directory is gone.
@@ -3492,6 +3505,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/v1/tasks/{id}/release (the `PostTasksIdRelease` operationId).
 	PostTasksIdRelease(ctx context.Context, id string, body PostTasksIdReleaseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostTasksIdRepair Run the repair an undriven task names
+	//
+	// Runs exactly the repair the task's open undriven episode names (take_report, retry_gate or resume) and ends the episode; 409 when the task has a driver again (SCENARIOS WD-31).
+	//
+	// Corresponds with POST /api/v1/tasks/{id}/repair (the `PostTasksIdRepair` operationId).
+	PostTasksIdRepair(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetTasksIdResult The result file of a finished analysis task
 	//
@@ -5479,6 +5499,23 @@ func (c *Client) PostTasksIdReleaseWithBody(ctx context.Context, id string, cont
 // Corresponds with POST /api/v1/tasks/{id}/release (the `PostTasksIdRelease` operationId).
 func (c *Client) PostTasksIdRelease(ctx context.Context, id string, body PostTasksIdReleaseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostTasksIdReleaseRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostTasksIdRepair Run the repair an undriven task names
+//
+// Runs exactly the repair the task's open undriven episode names (take_report, retry_gate or resume) and ends the episode; 409 when the task has a driver again (SCENARIOS WD-31).
+//
+// Corresponds with POST /api/v1/tasks/{id}/repair (the `PostTasksIdRepair` operationId).
+func (c *Client) PostTasksIdRepair(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostTasksIdRepairRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -9493,6 +9530,40 @@ func NewPostTasksIdReleaseRequestWithBody(server string, id string, contentType 
 	return req, nil
 }
 
+// NewPostTasksIdRepairRequest constructs an http.Request for the PostTasksIdRepair method
+func NewPostTasksIdRepairRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/tasks/" + pathParam0 + "/repair"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetTasksIdResultRequest constructs an http.Request for the GetTasksIdResult method
 func NewGetTasksIdResultRequest(server string, id string) (*http.Request, error) {
 	var err error
@@ -10832,6 +10903,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/tasks/{id}/release (the `PostTasksIdRelease` operationId).
 	PostTasksIdReleaseWithResponse(ctx context.Context, id string, body PostTasksIdReleaseJSONRequestBody, reqEditors ...RequestEditorFn) (*PostTasksIdReleaseResponse, error)
+
+	// PostTasksIdRepairWithResponse Run the repair an undriven task names
+	//
+	// Runs exactly the repair the task's open undriven episode names (take_report, retry_gate or resume) and ends the episode; 409 when the task has a driver again (SCENARIOS WD-31).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/tasks/{id}/repair (the `PostTasksIdRepair` operationId).
+	PostTasksIdRepairWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*PostTasksIdRepairResponse, error)
 
 	// GetTasksIdResultWithResponse The result file of a finished analysis task
 	//
@@ -15787,6 +15867,75 @@ func (r PostTasksIdReleaseResponse) ContentType() string {
 	return ""
 }
 
+type PostTasksIdRepairResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Ack
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error409
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *Error503
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostTasksIdRepairResponse) GetJSON200() *Ack {
+	return r.JSON200
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r PostTasksIdRepairResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r PostTasksIdRepairResponse) GetJSON409() *Error409 {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r PostTasksIdRepairResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r PostTasksIdRepairResponse) GetJSON503() *Error503 {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r PostTasksIdRepairResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostTasksIdRepairResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostTasksIdRepairResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostTasksIdRepairResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetTasksIdResultResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -17964,6 +18113,21 @@ func (c *ClientWithResponses) PostTasksIdReleaseWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParsePostTasksIdReleaseResponse(rsp)
+}
+
+// PostTasksIdRepairWithResponse Run the repair an undriven task names
+//
+// Runs exactly the repair the task's open undriven episode names (take_report, retry_gate or resume) and ends the episode; 409 when the task has a driver again (SCENARIOS WD-31).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/tasks/{id}/repair (the `PostTasksIdRepair` operationId).
+func (c *ClientWithResponses) PostTasksIdRepairWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*PostTasksIdRepairResponse, error) {
+	rsp, err := c.PostTasksIdRepair(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostTasksIdRepairResponse(rsp)
 }
 
 // GetTasksIdResultWithResponse The result file of a finished analysis task
@@ -21831,6 +21995,60 @@ func ParsePostTasksIdReleaseResponse(rsp *http.Response) (*PostTasksIdReleaseRes
 			return nil, err
 		}
 		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePostTasksIdRepairResponse parses an HTTP response from a PostTasksIdRepairWithResponse call
+func ParsePostTasksIdRepairResponse(rsp *http.Response) (*PostTasksIdRepairResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostTasksIdRepairResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Ack
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error409
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error503
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
 
 	}
 

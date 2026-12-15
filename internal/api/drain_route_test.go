@@ -107,6 +107,7 @@ func TestDrainRoute(t *testing.T) {
 		{"/api/v1/tasks/a1/go", ""},
 		{"/api/v1/tasks/a1/resume", ""},
 		{"/api/v1/tasks/a1/promote", ""},
+		{"/api/v1/tasks/a1/repair", ""},
 		{"/api/v1/projects/alpha/resume", ""},
 		{tasksPath, `{"project": "alpha", "title": "x"}`},
 		{"/api/v1/projects/alpha/verify/init", ""},

@@ -81,6 +81,10 @@ func TestWhyOf(t *testing.T) {
 			Timers: []ArmedTimer{{Kind: whyTimerKind, DueAt: later.Add(time.Hour), CreatedAt: later}}}, WhyTimer, later,
 			[]string{whyTimerKind, "2026-12-10T11:00:00Z"}},
 		{"BR-12_ready_queued_task", WhyInput{Task: whyOfTask(model.TaskQueued)}, WhyReady, whyT0, []string{"next tick"}},
+		{"WD-30_an_undriven_task_names_its_repair_before_a_watchdog_timer", WhyInput{Task: whyOfTask(model.TaskRunning),
+			Undriven: &UndrivenFlag{Since: later, Repair: model.RepairTakeReport},
+			Timers:   []ArmedTimer{{Kind: whyTimerKind, DueAt: later.Add(time.Hour), CreatedAt: later}}}, WhyUndriven, later,
+			[]string{"no driver", "fanin task repair t1", "take the report"}},
 		{"BR-12_no_driver", WhyInput{Task: whyOfTask(model.TaskRunning)}, WhyNoDriver, whyT0,
 			[]string{"no driver", string(model.TaskRunning), "bug"}},
 	}

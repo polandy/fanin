@@ -32,6 +32,7 @@ const (
 	detailCancelled     = "cancelled"
 	detailSuperseded    = "superseded"
 	detailTaskResumed   = "queued for a fresh run"
+	detailRepaired      = "repaired: "
 	detailReleased      = "waits on failed or canceled tasks dropped"
 	detailPriority      = "priority "
 	detailMoved         = "moved "
@@ -97,6 +98,14 @@ func registerOwner(r *Registry) {
 	cmd("POST /api/v1/tasks/{id}/supersede", supersede)
 	startCmd("POST /api/v1/tasks/{id}/resume", withReason(detailTaskResumed, Owner.ResumeTask))
 	cmd("POST /api/v1/tasks/{id}/release", release)
+	startCmd("POST /api/v1/tasks/{id}/repair", func(s *Server, r *http.Request) (wire.Ack, error) {
+		rp, ok := s.cfg.Owner.(UndrivenRepairer)
+		if !ok {
+			return wire.Ack{}, errNoRepairer
+		}
+		repair, err := rp.RepairUndriven(r.Context(), model.TaskID(r.PathValue("id")))
+		return wire.Ack{Detail: detailRepaired + string(repair)}, err
+	})
 	cmd("POST /api/v1/tasks/{id}/priority", priority)
 	cmd("POST /api/v1/tasks/{id}/move", move)
 	cmd("POST /api/v1/tasks/{id}/scope", widenScope)
@@ -370,7 +379,7 @@ func writeOwnerError(s *Server, w http.ResponseWriter, r *http.Request, err erro
 	case errors.Is(err, owner.ErrNotReady), errors.Is(err, owner.ErrNotCancellable), errors.Is(err, owner.ErrBadReplacement),
 		errors.Is(err, owner.ErrNotResumable), errors.Is(err, owner.ErrNotStranded),
 		errors.Is(err, owner.ErrNotWaiting), errors.Is(err, owner.ErrAmbiguousAnswer), errors.Is(err, owner.ErrDecisionResolved), errors.Is(err, owner.ErrNoFollowUps), errors.Is(err, owner.ErrNotQueued), errors.Is(err, owner.ErrNotMovable), errors.Is(err, owner.ErrCrossProject), errors.Is(err, owner.ErrNotExpeditable), errors.Is(err, owner.ErrNotBacklog), errors.Is(err, owner.ErrScopeClosed),
-		errors.Is(err, model.ErrTransition):
+		errors.Is(err, model.ErrTransition), errors.Is(err, owner.ErrHasDriver):
 		WriteError(w, http.StatusConflict, wire.CodeConflict, err.Error())
 	case errors.Is(err, owner.ErrStaleAnswer), errors.Is(err, owner.ErrQueueChanged):
 		WriteError(w, http.StatusConflict, wire.CodeStale, err.Error())

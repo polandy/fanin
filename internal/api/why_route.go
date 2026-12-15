@@ -85,6 +85,9 @@ func (s *Server) whyInput(ctx context.Context, t model.Task) (WhyInput, error) {
 		if in.AfterOpen, err = s.openAfter(ctx, dto.After); err != nil {
 			return in, err
 		}
+		if u := dto.Undriven; u != nil {
+			in.Undriven = &UndrivenFlag{Since: u.Since, Repair: model.UndrivenRepair(u.Repair)}
+		}
 	}
 	if i := slices.IndexFunc(f.questions, func(q model.OwnerQuestion) bool { return q.TaskID == t.ID }); i >= 0 {
 		in.Question = &f.questions[i]

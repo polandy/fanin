@@ -57,6 +57,8 @@ type snapFacts struct {
 	fixBlocked, fixAdmitted map[model.TaskID]model.Event
 	// overBudget is the newest token_over_budget event of each open task (SCENARIOS AW-61).
 	overBudget map[model.TaskID]model.Event
+	// undriven and driven are the newest undriven and driven events of each open task (SCENARIOS WD-30).
+	undriven, driven map[model.TaskID]model.Event
 }
 
 // taskIndex is what the open tasks and their runs say about the rest of the snapshot.
@@ -154,32 +156,14 @@ func (s *Server) readFacts(ctx context.Context, window time.Duration) (snapFacts
 	if f.overBudget, err = src.LatestEventsOf(ctx, model.EventTokenOverBudget, ids); err != nil {
 		return f, fmt.Errorf("read the token_over_budget events of the open tasks: %w", err)
 	}
+	if f.undriven, err = src.LatestEventsOf(ctx, model.EventUndriven, ids); err != nil {
+		return f, fmt.Errorf("read the undriven events of the open tasks: %w", err)
+	}
+	if f.driven, err = src.LatestEventsOf(ctx, model.EventDriven, ids); err != nil {
+		return f, fmt.Errorf("read the driven events of the open tasks: %w", err)
+	}
 	f.doneIDs, err = s.doneWaits(ctx, f)
 	return f, err
-}
-
-// doneWaits is the ids of the done tasks the open ones wait on: those of the window, and by one read the older ones.
-func (s *Server) doneWaits(ctx context.Context, f snapFacts) (map[model.TaskID]bool, error) {
-	out := make(map[model.TaskID]bool, len(f.done))
-	for _, t := range f.done {
-		out[t.ID] = true
-	}
-	var missing []model.TaskID
-	for _, t := range f.tasks {
-		for _, id := range t.After {
-			if !out[id] {
-				missing = append(missing, id)
-			}
-		}
-	}
-	older, err := s.Source().DoneIDsOf(ctx, missing)
-	if err != nil {
-		return nil, fmt.Errorf("read which waits are done: %w", err)
-	}
-	for id := range older {
-		out[id] = true
-	}
-	return out, nil
 }
 
 // headSection sets the drains, leases, milestones and the deploy record.
@@ -238,6 +222,7 @@ func (s *Server) taskSection(ctx context.Context, snap *wire.Snapshot, f snapFac
 		if ev, ok := f.triages[t.ID]; ok {
 			dto.Triage = ev.Attrs[model.AttrTriageClass]
 		}
+		dto.Undriven = undrivenOf(f, t.ID)
 		snap.Tasks = append(snap.Tasks, dto)
 		idx.projects[t.Project] = true
 		idx.live[string(t.ID)] = true
@@ -311,7 +296,7 @@ func (s *Server) recordSection(ctx context.Context, snap *wire.Snapshot, f snapF
 // projectSection derives the per-project info, the waiting reasons, the board, the stages and merged_today.
 func (s *Server) projectSection(ctx context.Context, snap *wire.Snapshot, f snapFacts, idx taskIndex) error {
 	snap.Projects = projectOrder(s.Projects(), idx.projects)
-	lane := classify(f.tasks, f.holds, idx.open)
+	lane := classify(f.tasks, f.holds, idx.open, undrivenIDs(f))
 	for _, p := range snap.Projects {
 		info := projectInfo(p, pauseOf(f.pauses, p), s.cfg.ProjectInfo)
 		info.SlotsUsed = idx.slots[p]
@@ -328,10 +313,10 @@ func (s *Server) projectSection(ctx context.Context, snap *wire.Snapshot, f snap
 	}
 	open := serialOpen(idx, snap.ProjectInfo)
 	setWaiting(snap, waitFacts{tasks: f.tasks, done: f.doneIDs,
-		skips: pileUps(f.tasks, f.holds, open, snap.ProjectInfo, true), questions: f.questions, started: idx.started})
+		skips: pileUps(f.tasks, f.holds, open, undrivenIDs(f), snap.ProjectInfo, true), questions: f.questions, started: idx.started})
 	var err error
 	snap.Board, err = buildBoard(ctx, s.Source(), *snap, f.done, f.doneIDs, idx.unparsed,
-		pileUps(f.tasks, f.holds, open, snap.ProjectInfo, false))
+		pileUps(f.tasks, f.holds, open, undrivenIDs(f), snap.ProjectInfo, false))
 	if err != nil {
 		return err
 	}

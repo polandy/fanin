@@ -301,3 +301,41 @@ These scenarios cover how a hung loop is detected and killed.
   the pass that event wakes, and its question closes.
 - Source: owner task fanin-1017 (2026-12-15: about 30 events per second after an unpark). Test:
   `internal/sched/fix_block_test.go`. Mark: NEW.
+
+**WD-30**
+- Given: an open task and the reconciliation pass (WD-8). A task's drivers are, in this order: an open owner question
+  (`question`); a `needs_owner`, `paused` or `failed` state, which the owner holds (`owner`); background work in
+  flight: a live store lease, a gate turn, a PR read, a picker, a work save or a pending retry (`lease`); a live run
+  that is starting, working or stalled whose pane is not gone (`run`); an armed timer of the task other than its
+  `state_budget` watchdog and the stale ones the pass disarms, or a WD-16 repair waiting out its backoff (`timer`);
+  a hold that stops a gating task's merge (`hold`); a green, ready PR waiting for the go (`go`); a queued task's open
+  `after` task (`dependency`); any other queued task, which the start pass takes when a slot frees (`queue`).
+- Then: a task with none of them on two passes in a row gets exactly one `undriven` event (attrs `repair`,
+  `task_state`, `state` of the run the event names; the detail says what was found), whatever more passes find, and
+  a restart does not append it again. The task counts in `fanin_tasks_without_driver` on every pass it has no driver
+  (once per task, a gap of WD-8 or WD-25 counted too). The `repair` is `take_report` for a running task whose
+  reported run has a late `done_pr`, `retry_gate` for a task whose newest run is reported with a `done_pr`, else
+  `resume`. The `undriven` event sends one high note (`State` `undriven`, the text naming `fanin task repair
+  <id>`); the snapshot gives the task `undriven` `{since, repair, detail}` and the attention `undriven` (owner, so
+  under "Needs you"; an open question still comes first) whose `repair` and reason name the command; `fanin why`
+  answers `undriven` with the repair before any watchdog timer; the task's PR is parked (unpark `owner`), no
+  longer an active slot. When the task has a driver again the pass appends one `driven` event (attr `driver`), and
+  the attention, the flag and the parked class end. The exact fanin-567 shape (a running task, its run reported,
+  its pane live, a late `done_pr` SC-20 already decided to keep) is flagged with `take_report`. A task with any one
+  driver is never flagged.
+- Source: owner task fanin-994 (gate visibility series, 2026-12-14; the gate stall of #606 and the undriven
+  fanin-567). Test: `internal/sched/undriven_test.go`, `internal/model/pileup_test.go`,
+  `internal/api/attention_test.go`, `internal/api/why_test.go`, `internal/notify/relay_test.go`. Mark: NEW.
+
+**WD-31**
+- Given: a task with an open undriven episode (WD-30) and the owner's `fanin task repair <id>`
+  (`POST /api/v1/tasks/{id}/repair`).
+- Then: fanind runs exactly the repair the `undriven` event named, in one transaction, and appends one `driven`
+  event (attr `driver` `repair`): `take_report` stores the late `done_pr` as the run's result and appends
+  `gate_retried`, so the gate starts; `retry_gate` appends `gate_retried` on the reported `done_pr` (a gating task
+  moves back to running first); `resume` ends the open run canceled and queues the task. Nothing adopts on its own.
+  The repair is refused with `ErrHasDriver` (HTTP 409) and a message naming why when the task has no open episode,
+  a `driven` event came after it, an open question, a live lease or an armed driving timer exists, or the task's
+  state or newest run moved since the flag; then nothing changes.
+- Source: owner task fanin-994. Test: `internal/owner/undriven_test.go`, `internal/sched/undriven_test.go`,
+  `internal/api/repair_route_test.go`. Mark: NEW.

@@ -42,6 +42,11 @@ func (c *Client) Go(ctx context.Context, task string) (wire.Ack, error) {
 	return bare("POST /api/v1/tasks/{id}/go", func() (*http.Response, error) { return c.gen.PostTasksIdGo(ctx, task) })
 }
 
+// RepairTask calls POST /api/v1/tasks/{id}/repair: the repair the undriven task names runs (SCENARIOS WD-31).
+func (c *Client) RepairTask(ctx context.Context, task string) (wire.Ack, error) {
+	return bare("POST /api/v1/tasks/{id}/repair", func() (*http.Response, error) { return c.gen.PostTasksIdRepair(ctx, task) })
+}
+
 // Drain calls POST /api/v1/drain: fanind starts no new work until it restarts (SCENARIOS DP-7).
 func (c *Client) Drain(ctx context.Context) (wire.Ack, error) {
 	return bare("POST /api/v1/drain", func() (*http.Response, error) { return c.gen.PostDrain(ctx) })
