@@ -249,7 +249,9 @@ func readGate(ctx context.Context, src Source, t wire.Task, run wire.Run) (gateR
 		return gateRead{}, fmt.Errorf("read events of task %q: %w", t.ID, err)
 	}
 	wentGo := false
+	var started model.Event
 	for _, e := range slices.Backward(events) {
+		started = firstGateStart(started, e)
 		if e.Type == model.EventOwnerGo {
 			wentGo = true
 		}
@@ -259,6 +261,10 @@ func readGate(ctx context.Context, src Source, t wire.Task, run wire.Run) (gateR
 		g.gate.Verdict = e.Detail
 		v, err := model.GateVerdictOf(e)
 		if err != nil {
+			break
+		}
+		if verdictStale(e, v, started, started.Seq != 0) {
+			g.gate.Verdict = ""
 			break
 		}
 		g.gate.Verdict, g.gate.PR, g.gate.GateVerdict, g.gate.PRURL = v.Line(), v.PR, t.GateVerdict, t.PRURL
@@ -335,4 +341,12 @@ func queueTop(entries []queueEntry) []wire.QueueTask {
 // openWaits names each wait in after that is still open.
 func openWaits(after []string, open map[string]string) []string {
 	return slices.DeleteFunc(slices.Clone(after), func(id string) bool { return open[id] == "" })
+}
+
+// firstGateStart keeps the newest gate_started event of a backward walk: started once set, else e when it is one.
+func firstGateStart(started, e model.Event) model.Event {
+	if e.Type == model.EventGateStarted && started.Seq == 0 {
+		return e
+	}
+	return started
 }

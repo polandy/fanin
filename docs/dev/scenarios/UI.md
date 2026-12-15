@@ -777,6 +777,11 @@
 - Source: owner task fanin-784. Test: `scripts/render/pr-chip.test.js`, `internal/api/forge_links_test.go`,
   `internal/sched/ci_hold_digest_test.go`, `internal/forge/github/branch_test.go`. Mark: CHANGES (new).
 
+**UI-31**
+- Given: a gating task whose stored gate verdict names head A (ready or red), and a `gate_started` event after it that names head B.
+- Then: the snapshot shows no `gate_verdict`, no attention (no "ready for your go", no red-gate kind) and no board "ready" entry of head A for the task, and `fanin why` says the gate runs on the new head B and that the verdict of head A is old. A `gate_started` on the verdict's own head, or one that names no head, or no `gate_started` at all, changes nothing. A verdict whose head is empty counts as not current once a gate start is known (fail closed: it never shows "ready for go"). The next verdict of head B shows again.
+- Source: owner task fanin-990 (gate visibility series). Test: `internal/api/gate_head_test.go`. Mark: CHANGES (new).
+
 **UI-R37**
 - Given: the `render` CI job and the pinned Playwright image named in `scripts/ci-ui.sh`.
 - Then: `scripts/ci-ui.sh image` prints the reference (the cache key); `scripts/ci-ui.sh load <tarball>` runs `docker load`

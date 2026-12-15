@@ -266,6 +266,11 @@ fix lane, the slots), never in a client.
   `forge.PRURL`: `<url>/<repo>/pull/<n>` for GitHub (`url` defaults to `https://github.com`) and
   `<url>/<repo>/pulls/<n>` for Gitea. A forge without a base URL, an unknown project or forge, a verdict without
   a repo (old lines, no gate reader) or no `PRLinks` leaves it empty.
+- A verdict and its attention belong to one head (UI-31). When the task's newest `gate_started` event is newer than
+  its newest verdict and names another head (detail `#<pr> at <sha>`), the snapshot and the board show no verdict,
+  no attention and no `ready` entry of the old head, and `GET /api/v1/tasks/{id}/why` says the gate runs on the new
+  head and the verdict of the old one is old. A verdict with an empty head counts as not current once a gate start
+  is known (fail closed); a gate start without a head, or none at all, leaves the verdict standing.
 - A task with a PR (`pr`) carries `pr_url` in the snapshot and the task read even without a verdict (UI-30): the
   project's forge link of that PR number. A verdict's link wins.
 - The task read of a fix task of a red base branch carries `fix_origin` (UI-30): `pr` and `pr_url` (when the red head's

@@ -146,3 +146,10 @@ func (s *Server) logUnparsed(ctx context.Context, e model.Event, err error) {
 		s.Logger().WarnContext(ctx, unparsedLog, "task_id", e.TaskID, "project", e.Project, "seq", e.Seq, "err", err)
 	}
 }
+
+// staleVerdict reports whether verdict e is of an older head than the gate's newest start started (zero when none).
+// An unreadable verdict is not stale: it shows as unparsed.
+func (s *Server) staleVerdict(e, started model.Event) bool {
+	v, err := model.GateVerdictOf(e)
+	return err == nil && verdictStale(e, v, started, started.Seq != 0)
+}
