@@ -10,6 +10,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
@@ -28,7 +29,7 @@ func pushDialogEvent() runtime.RunEvent {
 // withOwner wires the real owner channel, delivering through the scheduler's runtime and noting through h.nt.
 func (h *harness) withOwner() *owner.Service {
 	svc := owner.New(h.st, OwnerDelivery{Store: h.st, Runtime: h.rt}, slog.New(slog.DiscardHandler))
-	svc.SetNotifier(h.nt)
+	svc.SetNotifier(notify.Questions{N: h.nt})
 	h.questions = svc
 	return svc
 }

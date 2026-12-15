@@ -219,3 +219,16 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Then: `gocognit` is enabled in `.golangci.yml` and `quality/baseline.json` holds the current count of existing
   offenders under `lint.gocognit`, with no `//nolint`.
 - Source: task fanin-818. Test: `internal/scenariocheck/gocognit_ratchet_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**QL-35**
+- Given: a domain service (`gate`, `review`, `owner`, `report`, `intake`, `scope`) imports an edge (`api`, `notify`,
+  `cli`) or `sched`.
+- Then: `make lint` fails with a depguard finding that names the layer rule; an import of a lower layer (`model`)
+  passes.
+- Source: task fanin-485 (arch review E37). Test: `internal/model/layering_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**QL-36**
+- Given: `internal/config` imports `internal/forge` or `internal/scope`.
+- Then: `make lint` fails with a depguard finding; on the repo tree `go list -deps ./internal/config` lists no
+  `internal/forge`.
+- Source: task fanin-485 (arch review E37). Test: `internal/model/layering_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).

@@ -1,6 +1,7 @@
 package scope
 
 import (
+	"github.com/polandy/fanin/internal/pathglob"
 	"path"
 	"slices"
 	"strings"
@@ -8,7 +9,7 @@ import (
 
 // CIGuardPaths are the CI paths compaction never globs over, besides the workflow directories and the project's
 // quality.guard_paths.
-var CIGuardPaths = []string{"scripts/check-*"}
+var CIGuardPaths = pathglob.CIGuardPaths
 
 // Merge returns allowed plus the entries of paths it does not hold yet, in input order. A list over MaxPaths is
 // compacted by Compact first; one still over the cap is an ErrInvalid error (SCENARIOS SC-10).
@@ -162,7 +163,7 @@ func touchesGuard(glob string, guards []string) bool {
 		if exactFile(g) {
 			continue
 		}
-		if Match(g, dir+"/x") || matchSegs(strings.Split(path.Dir(g), "/"), strings.Split(dir, "/")) {
+		if Match(g, dir+"/x") || Match(path.Dir(g), dir) {
 			return true
 		}
 	}

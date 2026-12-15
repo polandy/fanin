@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/polandy/fanin/internal/allowrule"
-	"github.com/polandy/fanin/internal/scope"
+	"github.com/polandy/fanin/internal/pathglob"
 )
 
 // checkRefs checks the references between the files: hosts, forges, worker kinds and models.
@@ -163,7 +163,7 @@ func (c Config) checkProject(path string, p Project) error {
 		return err
 	}
 	for i, g := range p.Merge.AutoPaths {
-		if err := scope.Validate([]string{g}); err != nil {
+		if err := pathglob.Validate([]string{g}); err != nil {
 			return refErr(path, pointer("/merge/auto_paths", fmt.Sprint(i)), g, ruleGlob, "no valid glob ("+err.Error()+")",
 				"give a repo-relative path or glob such as docs/")
 		}
@@ -257,7 +257,7 @@ func checkVerifyRun(path string, p Project) error {
 			"use host: "+HostLocal+" or drop the key")
 	}
 	for i, g := range v.RequiredFor {
-		if err := scope.Validate([]string{g}); err != nil {
+		if err := pathglob.Validate([]string{g}); err != nil {
 			return refErr(path, pointer("/"+keyVerifyRun+"/required_for", fmt.Sprint(i)), g, ruleGlob,
 				"no valid glob ("+err.Error()+")", "give a repo-relative path or glob such as web/**")
 		}

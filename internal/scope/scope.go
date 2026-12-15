@@ -4,14 +4,12 @@ package scope
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"path"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/pathglob"
 )
 
 // Context is the commit status fanind posts on every reported PR head; a branch protection may require it.
@@ -19,11 +17,9 @@ const Context = "fanin/scope"
 
 const (
 	// MaxPaths caps the allowed_paths of one task.
-	MaxPaths = 20
+	MaxPaths = pathglob.MaxPaths
 	// MaxDescription is the longest status description a forge takes (GitHub's limit).
 	MaxDescription = 140
-	// anyDirs is the glob segment that matches zero or more directories.
-	anyDirs = "**"
 	// ellipsis ends a description cut to MaxDescription.
 	ellipsis = "…"
 )
@@ -36,57 +32,14 @@ const (
 )
 
 // ErrInvalid is an allowed_paths entry that breaks a rule of Validate.
-var ErrInvalid = errors.New("scope: invalid allowed_paths")
+var ErrInvalid = pathglob.ErrInvalid
 
-// Validate checks paths: at most MaxPaths repo-relative paths or globs, none empty, absolute, with a drive
-// prefix, a backslash (so no UNC path), a ".." segment, a control character or a malformed glob.
-func Validate(paths []string) error {
-	if len(paths) > MaxPaths {
-		return fmt.Errorf("%w: %d entries; give at most %d paths or globs", ErrInvalid, len(paths), MaxPaths)
-	}
-	for _, p := range paths {
-		if err := validOne(p); err != nil {
-			return fmt.Errorf("%w: entry %q %s", ErrInvalid, p, err.Error())
-		}
-	}
-	return nil
-}
-
-func validOne(p string) error {
-	switch {
-	case strings.TrimSpace(p) == "":
-		return errors.New("is empty; give a repo-relative path such as internal/gate/")
-	case strings.IndexFunc(p, unicode.IsControl) >= 0:
-		return errors.New("holds a control character; remove it")
-	case strings.HasPrefix(p, "/"):
-		return errors.New("is absolute; give it relative to the repo root")
-	case strings.Contains(unescape(p), `\`):
-		return errors.New(`holds a backslash that escapes nothing (a UNC or Windows path); use / between directories, ` +
-			`and \[ \] \* \? for a literal bracket, star or question mark`)
-	case len(p) >= 2 && p[1] == ':':
-		return errors.New("has a drive prefix; give it relative to the repo root")
-	}
-	for _, seg := range strings.Split(p, "/") {
-		if seg == ".." {
-			return errors.New("has a .. segment; name a path inside the repo")
-		}
-		if _, err := path.Match(seg, ""); err != nil {
-			return fmt.Errorf("is no valid glob (%w); fix the pattern", err)
-		}
-	}
-	return nil
-}
-
-// unescape drops the backslash of each escaped glob metacharacter (\[ \] \* \?).
-func unescape(p string) string {
-	return escapes.Replace(p)
-}
-
-var escapes = strings.NewReplacer(`\[`, "[", `\]`, "]", `\*`, "*", `\?`, "?")
+// Validate checks paths with pathglob.Validate.
+func Validate(paths []string) error { return pathglob.Validate(paths) }
 
 // escapeBrackets escapes every bracket of p so path.Match reads it literally.
 func escapeBrackets(p string) string {
-	return strings.NewReplacer("[", `\[`, "]", `\]`).Replace(unescape(p))
+	return strings.NewReplacer("[", `\[`, "]", `\]`).Replace(pathglob.Unescape(p))
 }
 
 // CheckBrackets refuses a pattern with an unescaped bracket that matches none of the tracked files: path.Match
@@ -115,33 +68,8 @@ func hasBracket(p string) bool {
 	return false
 }
 
-// Match reports whether file is inside pattern: a path ending in "/" holds everything below it, "*" stays in one
-// directory and a "**" segment spans any number of directories.
-func Match(pattern, file string) bool {
-	if dir, ok := strings.CutSuffix(pattern, "/"); ok {
-		pattern = dir + "/" + anyDirs
-	}
-	return matchSegs(strings.Split(pattern, "/"), strings.Split(file, "/"))
-}
-
-func matchSegs(pat, segs []string) bool {
-	if len(pat) == 0 {
-		return len(segs) == 0
-	}
-	if pat[0] == anyDirs {
-		for i := 0; i <= len(segs); i++ {
-			if matchSegs(pat[1:], segs[i:]) {
-				return true
-			}
-		}
-		return false
-	}
-	if len(segs) == 0 {
-		return false
-	}
-	ok, err := path.Match(pat[0], segs[0])
-	return err == nil && ok && matchSegs(pat[1:], segs[1:])
-}
+// Match reports whether file is inside pattern (pathglob.Match).
+func Match(pattern, file string) bool { return pathglob.Match(pattern, file) }
 
 // Outside lists the files that match none of paths, in input order; no paths means no scope, so nil.
 func Outside(paths, files []string) []string {
