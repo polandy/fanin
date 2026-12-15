@@ -613,7 +613,7 @@ func (h *harness) seedHoldPark(fixState model.TaskState) {
 	h.sql(fmt.Sprintf(`UPDATE tasks SET state = '%s' WHERE id = 'a2'`, fixState))
 	h.sql(`UPDATE tasks SET state = 'paused' WHERE id = 'f1'`)
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
-		if _, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: "main is red",
+		if _, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: mainRed,
 			FixTask: "a2"}); err != nil {
 			return err
 		}
