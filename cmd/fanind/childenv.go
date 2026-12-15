@@ -33,3 +33,11 @@ func projectForgeToken(cfg config.Config, project string, getenv func(string) st
 	}
 	return forge.NewSecret(token)
 }
+
+// envValue is the value of the variable name, or "" when name is unset in the config.
+func envValue(getenv func(string) string, name string) string {
+	if name == "" {
+		return ""
+	}
+	return getenv(name)
+}
