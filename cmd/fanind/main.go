@@ -246,6 +246,9 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err != nil {
 		return err
 	}
+	if err := startVerifyMaintain(ctx, live, st, d, in, parts.forges, log); err != nil {
+		return err
+	}
 	vviews, err := newVerifyViews(live, st, d)
 	if err != nil {
 		return err

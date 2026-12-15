@@ -242,7 +242,8 @@ func checkPreGo(path string, p Project) error {
 	return nil
 }
 
-// checkVerifyRun refuses a verify_run on a remote host and a required_for entry that is no valid glob.
+// checkVerifyRun refuses a verify_run on a remote host, a required_for entry that is no valid glob and a maintain
+// schedule out of range.
 func checkVerifyRun(path string, p Project) error {
 	v := p.VerifyRun
 	if v == nil {
@@ -257,6 +258,10 @@ func checkVerifyRun(path string, p Project) error {
 			return refErr(path, pointer("/"+keyVerifyRun+"/required_for", fmt.Sprint(i)), g, ruleGlob,
 				"no valid glob ("+err.Error()+")", "give a repo-relative path or glob such as web/**")
 		}
+	}
+	if _, _, err := v.Maintain.Weekly(); err != nil {
+		return refErr(path, "/"+keyVerifyRun+"/maintain/schedule", v.Maintain.Schedule, ruleMaintainSchedule,
+			"no valid weekly time ("+err.Error()+")", `write "M H * * D", such as "0 3 * * 1", or off`)
 	}
 	return nil
 }

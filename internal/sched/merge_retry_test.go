@@ -2,6 +2,7 @@ package sched
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -261,6 +262,9 @@ func TestMergeStoreRetry(t *testing.T) {
 		}
 		if got, want := merged[0][model.AttrHead], r.m.boundHeads()[0]; got != want {
 			t.Errorf("merged head = %q, want the forge-merged %q (MG-21)", got, want)
+		}
+		if got, want := merged[0][model.AttrPR], strconv.Itoa(prNumber); got != want {
+			t.Errorf("merged pr = %q, want %q (VF-29)", got, want)
 		}
 		want := []string{storeRetry[0], string(model.RetryStoreError) + "/2"}
 		if diff := cmp.Diff(want, r.retries("a1")); diff != "" {

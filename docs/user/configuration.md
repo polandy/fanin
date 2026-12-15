@@ -326,12 +326,19 @@ verify_run:
   host: local               # default local; a remote host fails the load
   timeout: 30m              # default 30m
   model: opus               # default: the worker's model
+  maintain:                 # when fanind queues the skill's verify-maintain task
+    schedule: "0 3 * * 1"   # weekly "M H * * D", fanind's local time; default Monday 03:00; off for none
+    on_mapped_merge: true   # also after a merge that changes a path a feature maps; default true
 ```
 
 `skill` is required; an unknown key under `verify_run` is an error. `host` must be `local`: a remote host fails the
 load with the key, the value and the fix. `fanin config effective <project>` shows the block with its defaults, and
 `fanin doctor` adds the rows `verify-skill` (the skill dir exists on the base branch, else FAIL) and `verify-host`.
 The key is separate from `verify`, the list of fast steps behind `fanin_verify`.
+
+`maintain` is on by default once `verify_run` is set (see [Verify maintenance](operation.md#verify-maintenance)).
+`schedule` takes only a weekly cron, `M H * * D` with D 0-7 (0 and 7 are Sunday), or `off`; another form or a
+minute or hour out of range fails the load with `/verify_run/maintain/schedule`.
 
 What a verify skill may run: the run reads the repo, writes and edits files in the worktree and in its evidence
 directory (`runs/<run>/evidence/<attempt>/`, added as a working directory), runs its own helper scripts at any depth below

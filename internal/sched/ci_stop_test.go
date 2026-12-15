@@ -216,6 +216,9 @@ func TestMergedOutsideLeavesGating(t *testing.T) {
 		if evs := r.events("a1", model.EventMerged); len(evs) != 1 || evs[0] != MergedOutsideDetail+"42" {
 			t.Errorf("merged events = %q, want one %q", evs, MergedOutsideDetail+"42")
 		}
+		if got := r.attrs("a1", model.EventMerged); len(got) != 1 || got[0][model.AttrPR] != "42" {
+			t.Errorf("merged attrs = %v, want pr 42 (VF-29)", got)
+		}
 		if got := r.run(run.ID).State; got != model.RunSucceeded {
 			t.Errorf("run state = %s, want %s", got, model.RunSucceeded)
 		}
