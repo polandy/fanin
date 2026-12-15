@@ -84,6 +84,8 @@ type WhyInput struct {
 	Leases    []LeaseInFlight
 	// Verdict is the task's newest gate verdict; nil for none.
 	Verdict *model.GateVerdict
+	// GateHead is the head the gate runs on when it started after Verdict on another head; empty otherwise.
+	GateHead string
 	// Timers are the task's armed timers, by due time.
 	Timers []ArmedTimer
 }
@@ -142,7 +144,7 @@ func driverWhy(in WhyInput) Why {
 			l.TakenAt.UTC().Format(time.RFC3339))
 	}
 	if t.State == model.TaskGating {
-		return gateWhy(t, in.Verdict)
+		return gateWhy(t, in.Verdict, in.GateHead)
 	}
 	if len(in.Timers) > 0 {
 		tm := in.Timers[0]
@@ -219,14 +221,15 @@ func waitingWhy(in WhyInput) (Why, bool) {
 }
 
 // gateWhy names the gate phase a gating task waits in.
-func gateWhy(t model.Task, v *model.GateVerdict) Why {
+func gateWhy(t model.Task, v *model.GateVerdict, gateHead string) Why {
+	if v != nil && gateHead != "" {
+		return newWhy(WhyGate, v.At, "task %s waits for the gate, which runs on the new head %s of PR #%d; the verdict of head %s is old",
+			t.ID, shortSHA(gateHead), v.PR, shortSHA(v.Head))
+	}
 	if v == nil {
 		return newWhy(WhyGate, t.UpdatedAt, "task %s is gating and waits for its first gate read", t.ID)
 	}
-	head := v.Head
-	if len(head) > shortHead {
-		head = head[:shortHead]
-	}
+	head := shortSHA(v.Head)
 	var phase string
 	switch {
 	case v.State == model.VerdictPending:
@@ -248,4 +251,15 @@ func sentenceBody(text string) string {
 
 func newWhy(code WhyCode, since time.Time, format string, a ...any) Why {
 	return Why{Code: code, Since: since, Sentence: fmt.Sprintf(format, a...) + "."}
+}
+
+// shortSHA cuts a head to the short form a sentence shows; an empty head reads "unknown".
+func shortSHA(head string) string {
+	if head == "" {
+		return "unknown"
+	}
+	if len(head) > shortHead {
+		return head[:shortHead]
+	}
+	return head
 }

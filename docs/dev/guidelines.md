@@ -307,7 +307,11 @@ Notes on the targets:
   sorts its rows in a temp B-tree, one `malloc` per row under that lock, so the scheduler's per-step reads walk an
   index instead (SQ-21). `modernc.org/libc` stays instrumented: it synchronises goroutines itself, and without its
   happens-before edges the detector reported false races in `encoding/json`'s type cache. `store` tests seed each
-  fresh database from one migrated template file instead of migrating per test, as `sched`'s harness does. Budget:
+  fresh database from one migrated template file instead of migrating per test, as `sched`'s harness does; every
+  other package opens its test stores from that template through `storetest` (`Open`, `OpenFile`, `Path`,
+  `CopyTo`), and the test files that still migrate with `store.Open` are a baseline that only shrinks (SQ-44).
+  Migrating per subtest took `intake` past its 2m timeout under `-race -shuffle=on` on a loaded runner, with no
+  goroutine blocked: a package timeout with only a migration running is slowness, not a hang. Budget:
   every package at most half its run's timeout on a CI runner; the liveness property runs six fixed seeds. The
   store fault sweeps of `sched` (WD-8) fail every store call of a step, one fresh rig each, only without `-race`
   (the `coverage` run); under `-race` a sweep visits two fault points per case, and the result, step and timer
