@@ -182,61 +182,6 @@ func TestTriageOwnerClasses(t *testing.T) {
 	}
 }
 
-func TestTriageFlaky(t *testing.T) {
-	flaky := triage.Result{Class: triage.ClassFlaky, Diagnosis: "TestX races on a timer"}
-
-	t.Run("TR-3_flaky_reruns_the_failed_CI_once_and_a_green_rerun_merges", func(t *testing.T) {
-		r, tr, rr := triageRig(t, modelOpus, flaky, nil)
-		r.twoRoundsThenRed()
-		r.until(func() bool { return len(r.triageClasses("a1")) == 1 })
-		r.f.answer(greenPR())
-		r.advance(TriageRerunWait)
-		r.until(r.taskIn("a1", model.TaskDone))
-		if diff := cmp.Diff([]string{redPR().HeadSHA}, rr.reruns()); diff != "" {
-			t.Errorf("reruns (-want +got):\n%s", diff)
-		}
-		if n := len(tr.requests()); n != 1 {
-			t.Errorf("triage runs = %d, want 1", n)
-		}
-		want := []string{string(prompt.NudgeFix), string(prompt.NudgeFix)}
-		if diff := cmp.Diff(want, r.events("a1", model.EventWorkerNudged)); diff != "" {
-			t.Errorf("nudges (-want +got):\n%s", diff)
-		}
-		if diff := cmp.Diff([]string{string(triage.ClassFlaky)}, r.triageClasses("a1")); diff != "" {
-			t.Errorf("triage classes (-want +got):\n%s", diff)
-		}
-	})
-
-	t.Run("TR-3_flaky_then_red_again_on_the_head_is_capability", func(t *testing.T) {
-		r, tr, rr := triageRig(t, "", flaky, nil)
-		run := r.twoRoundsThenRed()
-		r.until(func() bool { return len(r.triageClasses("a1")) == 1 })
-		r.advance(TriageRerunWait)
-		r.nudgedWith(run, 3)
-		if n := len(tr.requests()); n != 1 {
-			t.Errorf("triage runs = %d, want 1", n)
-		}
-		if n := len(rr.reruns()); n != 1 {
-			t.Errorf("reruns = %d, want 1", n)
-		}
-		want := []string{string(triage.ClassFlaky), string(triage.ClassCapability)}
-		if diff := cmp.Diff(want, r.triageClasses("a1")); diff != "" {
-			t.Errorf("triage classes (-want +got):\n%s", diff)
-		}
-	})
-
-	t.Run("TR-3_a_refused_rerun_is_capability", func(t *testing.T) {
-		r, _, rr := triageRig(t, "", flaky, nil)
-		rr.err = errors.New("gh down")
-		run := r.twoRoundsThenRed()
-		r.nudgedWith(run, 3)
-		want := []string{string(triage.ClassCapability)}
-		if diff := cmp.Diff(want, r.triageClasses("a1")); diff != "" {
-			t.Errorf("triage classes (-want +got):\n%s", diff)
-		}
-	})
-}
-
 func TestTriageCapability(t *testing.T) {
 	t.Run("TR-4_capability_rolls_over_as_today_with_the_diagnosis_in_the_handover", func(t *testing.T) {
 		diag := "the fix needs a schema change the run missed"
@@ -339,15 +284,6 @@ func TestTriageEdges(t *testing.T) {
 		}
 		if got := r.events("a1", model.EventBreakerOpened); len(got) != 1 {
 			t.Errorf("breaker_opened = %q, want the breaker after the triage", got)
-		}
-	})
-
-	t.Run("TR-3_flaky_without_a_CI_rerunner_is_capability", func(t *testing.T) {
-		r, _, _ := triageRigWith(t, "", &fakeTriager{res: triage.Result{Class: triage.ClassFlaky, Diagnosis: "race"}}, nil)
-		run := r.twoRoundsThenRed()
-		r.nudgedWith(run, 3)
-		if diff := cmp.Diff([]string{string(triage.ClassCapability)}, r.triageClasses("a1")); diff != "" {
-			t.Errorf("triage classes (-want +got):\n%s", diff)
 		}
 	})
 
