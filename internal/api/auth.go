@@ -63,6 +63,21 @@ func (s *Server) commandActor(w http.ResponseWriter, r *http.Request, auth Auth)
 	return s.ownerActor(w, r, true)
 }
 
+// confirmActor returns the confirm actor for a request that carries the confirm token; the owner token, the queue
+// token, a session and a proxy user are refused with 401, and an unset confirm token matches nothing.
+func (s *Server) confirmActor(w http.ResponseWriter, r *http.Request) string {
+	if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), bearerPrefix); ok && token != "" && s.confirmSet {
+		sum := sha256.Sum256([]byte(token))
+		if subtle.ConstantTimeCompare(sum[:], s.confirmHash[:]) == 1 {
+			return model.ActorConfirm
+		}
+	}
+	WriteError(w, http.StatusUnauthorized, wire.CodeUnauthorized,
+		"approving or denying needs the confirm token; send it as 'Authorization: Bearer <token>' "+
+			"(owner_confirm_token_env); the owner token cannot approve")
+	return ""
+}
+
 // ownerActor returns who a request acts for. It writes the refusal and returns empty otherwise; a wrong token is
 // never rescued by a session or the proxy, and a command by session or proxy must come from the UI's own origin.
 func (s *Server) ownerActor(w http.ResponseWriter, r *http.Request, command bool) string {

@@ -29,6 +29,18 @@ func bare(op string, do func() (*http.Response, error)) (wire.Ack, error) {
 	return a, err
 }
 
+// StatusPending is the Ack status of a go or cancel that waits for the confirm token's approval.
+const StatusPending = "pending"
+
+// pendingAck is the Ack of a go or cancel the daemon holds for approval; the zero confirmation gives the zero Ack.
+func pendingAck(c wire.Confirmation) wire.Ack {
+	if c.ID == "" {
+		return wire.Ack{}
+	}
+	return wire.Ack{Status: StatusPending, Detail: "waits for the confirm token: " + c.ID + " until " +
+		c.ExpiresAt.UTC().Format(time.RFC3339) + "; approve it with POST /api/v1/confirmations/" + c.ID + "/approve"}
+}
+
 // Answer calls POST /api/v1/tasks/{id}/answer with an option number or free text, bound to a question and
 // revision when req names them.
 func (c *Client) Answer(ctx context.Context, task string, req wire.AnswerRequest) (wire.Ack, error) {
@@ -37,9 +49,11 @@ func (c *Client) Answer(ctx context.Context, task string, req wire.AnswerRequest
 	})
 }
 
-// Go calls POST /api/v1/tasks/{id}/go.
+// Go calls POST /api/v1/tasks/{id}/go. The daemon only stores a confirmation, so the Ack is pending and its detail
+// names the confirmation; the confirm token approves it (RequestGo returns it whole).
 func (c *Client) Go(ctx context.Context, task string) (wire.Ack, error) {
-	return bare("POST /api/v1/tasks/{id}/go", func() (*http.Response, error) { return c.gen.PostTasksIdGo(ctx, task) })
+	conf, err := c.RequestGo(ctx, task)
+	return pendingAck(conf), err
 }
 
 // Drain calls POST /api/v1/drain: fanind starts no new work until it restarts (SCENARIOS DP-7).
@@ -65,10 +79,8 @@ func (c *Client) Cancel(ctx context.Context, task, replacement, reason string) (
 
 // CancelWith is Cancel with the cascade flag: the tasks that wait on the task end canceled too.
 func (c *Client) CancelWith(ctx context.Context, task, replacement, reason string, cascade bool) (wire.Ack, error) {
-	return ack("POST /api/v1/tasks/{id}/cancel", wire.CancelRequest{Reason: reason, Replacement: replacement, Cascade: cascade},
-		func(ct string, b io.Reader) (*http.Response, error) {
-			return c.gen.PostTasksIdCancelWithBody(ctx, task, ct, b)
-		})
+	conf, err := c.RequestCancel(ctx, task, replacement, reason, cascade)
+	return pendingAck(conf), err
 }
 
 // Supersede calls POST /api/v1/tasks/{id}/supersede: by takes over the waits on the failed or canceled task.

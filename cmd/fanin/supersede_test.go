@@ -64,6 +64,7 @@ func TestTaskSupersedeCommand(t *testing.T) {
 		if code, _, errOut := ownerRun(t, url, argTask, taskCancel, "a1", "--replacement", "a3"); code != cli.ExitOK {
 			t.Fatalf("exit %d, stderr %q", code, errOut)
 		}
+		approveAll(t, url)
 		if task, err := st.Task(context.Background(), "a1"); err != nil || task.SupersededBy != "a3" {
 			t.Errorf("a1 = %+v %v, want superseded by a3", task, err)
 		}

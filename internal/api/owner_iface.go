@@ -1,0 +1,42 @@
+package api
+
+import (
+	"context"
+	"time"
+
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/store"
+)
+
+// Owner is the owner channel the command endpoints call (internal/owner).
+type Owner interface {
+	AnswerText(ctx context.Context, task model.TaskID, raw, text string, ref owner.Ref) (owner.Delivery, error)
+	Go(ctx context.Context, task model.TaskID) error
+	RequestGo(ctx context.Context, task model.TaskID) (model.Confirmation, error)
+	RequestCancel(ctx context.Context, task, replacement model.TaskID, reason string, cascade bool) (model.Confirmation, error)
+	Confirmations(ctx context.Context, status model.ConfirmStatus) ([]model.Confirmation, error)
+	Approve(ctx context.Context, id string) error
+	Deny(ctx context.Context, id string) error
+	LiftHold(ctx context.Context, id string) error
+	SetCIHoldFix(ctx context.Context, id string, fix model.TaskID) error
+	AddCIHold(ctx context.Context, project string, fix model.TaskID, reason string) (string, error)
+	AddCIHoldScoped(ctx context.Context, project string, fix model.TaskID, reason, scope string, prs []int) (string, error)
+	AddReleaseHold(ctx context.Context, project string, pr int, reason string) (string, error)
+	Pause(ctx context.Context, project string) (bool, error)
+	PauseFor(ctx context.Context, project string, span time.Duration) (bool, error)
+	DeployDrain(ctx context.Context, span time.Duration) (store.DeployDrain, error)
+	Resume(ctx context.Context, project string) error
+	Cancel(ctx context.Context, task, replacement model.TaskID, reason string) error
+	CancelWith(ctx context.Context, task, replacement model.TaskID, reason string, cascade bool) error
+	Supersede(ctx context.Context, task, by model.TaskID, reason string) error
+	ResumeTask(ctx context.Context, task model.TaskID, reason string) error
+	ReleaseTask(ctx context.Context, task, drop model.TaskID, reason string) error
+	SetPriority(ctx context.Context, task model.TaskID, p model.Priority) error
+	MoveTask(ctx context.Context, task model.TaskID, place model.Placement, ref model.TaskID) error
+	QueueBatch(ctx context.Context, project string, b model.QueueBatch) (model.QueueBatchResult, error)
+	ExpediteMatched(ctx context.Context, task model.TaskID, reason string, force bool) (model.FixMatch, error)
+	WidenScope(ctx context.Context, task model.TaskID, globs []string, reason string) error
+	Drop(ctx context.Context, task model.TaskID, reason string) error
+	Promote(ctx context.Context, task model.TaskID, reason string) error
+}

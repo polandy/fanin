@@ -129,6 +129,7 @@ func TestOwnerMCP(t *testing.T) {
 		if isErr || !strings.HasPrefix(text, "a1: ") {
 			t.Errorf("isError %v, text %q; want an ack for a1", isErr, text)
 		}
+		approveAll(t, url)
 		if ts := queued(t, st); len(ts) != 0 {
 			t.Errorf("open tasks %+v; want none after the cancel", ts)
 		}

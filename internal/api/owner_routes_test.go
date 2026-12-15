@@ -51,7 +51,7 @@ func newOwnerEnv(t *testing.T) *ownerEnv {
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
 	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clock.NewManual(t0), Registry: reg,
-		Projects: fixed(configured), Owner: owner.New(st, del, nil)})
+		Projects: fixed(configured), Owner: owner.New(st, del, nil), ConfirmToken: confirmToken})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -68,6 +68,32 @@ func newOwnerEnv(t *testing.T) *ownerEnv {
 		return tx.CreateRun(ctx, model.Run{ID: "r1", TaskID: "t1", Number: 1})
 	})
 	return e
+}
+
+// approveGo asks for the go on task and approves it with the confirm token.
+func (e *ownerEnv) approveGo(t *testing.T, task string) {
+	t.Helper()
+	c, err := e.c.RequestGo(context.Background(), task)
+	if err != nil {
+		t.Fatalf("RequestGo: %v", err)
+	}
+	if _, err := client.New(e.url, confirmToken, nil).Approve(context.Background(), c.ID); err != nil {
+		t.Fatalf("Approve: %v", err)
+	}
+}
+
+// approveCancel asks for the cancel of task and approves it with the confirm token.
+func (e *ownerEnv) approveCancel(t *testing.T, task, replacement, reason string, cascade bool) wire.Ack {
+	t.Helper()
+	c, err := e.c.RequestCancel(context.Background(), task, replacement, reason, cascade)
+	if err != nil {
+		t.Fatalf("RequestCancel: %v", err)
+	}
+	ack, err := client.New(e.url, confirmToken, nil).Approve(context.Background(), c.ID)
+	if err != nil {
+		t.Fatalf("Approve: %v", err)
+	}
+	return ack
 }
 
 func (e *ownerEnv) tx(t *testing.T, fn func(ctx context.Context, tx *store.Tx) error) {
@@ -299,21 +325,19 @@ func TestGoRoute(t *testing.T) {
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 			return tx.SetTaskState(ctx, "t1", model.TaskGating, "")
 		})
-		if _, err := e.c.Go(ctx, "t1"); err != nil {
-			t.Fatal(err)
-		}
+		e.approveGo(t, "t1")
 		if evs := e.events(t, model.EventOwnerGo); len(evs) != 1 || evs[0].TaskID != "t1" {
 			t.Errorf("owner_go events %+v, want one for t1", evs)
 		}
 	})
 	t.Run("go_on_a_running_task_is_a_conflict", func(t *testing.T) {
 		e := newOwnerEnv(t)
-		_, err := e.c.Go(ctx, "t1")
+		_, err := e.c.RequestGo(ctx, "t1")
 		wantAPIError(t, err, http.StatusConflict, wire.CodeConflict)
 	})
 	t.Run("go_on_an_unknown_task", func(t *testing.T) {
 		e := newOwnerEnv(t)
-		_, err := e.c.Go(ctx, "nope")
+		_, err := e.c.RequestGo(ctx, "nope")
 		wantAPIError(t, err, http.StatusNotFound, wire.CodeNotFound)
 	})
 }
@@ -322,12 +346,9 @@ func TestCancelRoute(t *testing.T) {
 	ctx := context.Background()
 	t.Run("OA-8_cancel_ends_the_task_with_its_reason_and_drops_it_from_the_open_tasks", func(t *testing.T) {
 		e := newOwnerEnv(t)
-		ack, err := e.c.Cancel(ctx, "t1", "", "merged outside fanind")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if ack.Status != wire.StatusOK || ack.Detail != detailCancelled {
-			t.Errorf("ack = %+v, want %s %q", ack, wire.StatusOK, detailCancelled)
+		ack := e.approveCancel(t, "t1", "", "merged outside fanind", false)
+		if ack.Status != wire.StatusOK || ack.Detail != detailApproved {
+			t.Errorf("ack = %+v, want %s %q", ack, wire.StatusOK, detailApproved)
 		}
 		evs := e.events(t, model.EventTaskCancelled)
 		if len(evs) != 1 || evs[0].TaskID != "t1" || evs[0].Detail != "merged outside fanind" {
@@ -347,9 +368,7 @@ func TestCancelRoute(t *testing.T) {
 			}
 			return tx.CreateTask(ctx, model.Task{ID: "t3", Project: projAlpha, Title: "redo", Shape: model.ShapePR})
 		})
-		if _, err := e.c.Cancel(ctx, "t1", "t3", "superseded"); err != nil {
-			t.Fatal(err)
-		}
+		e.approveCancel(t, "t1", "t3", "superseded", false)
 		task, err := e.st.Task(ctx, "t2")
 		if err != nil || !slices.Equal(task.After, []model.TaskID{"t3"}) {
 			t.Errorf("t2 after = %v %v, want [t3]", task.After, err)
@@ -361,9 +380,7 @@ func TestCancelRoute(t *testing.T) {
 			return tx.CreateTask(ctx, model.Task{ID: "t2", Project: projAlpha, Title: "waits on t1", Shape: model.ShapePR,
 				After: []model.TaskID{"t1"}})
 		})
-		if _, err := e.c.CancelWith(ctx, "t1", "", "obsolete", true); err != nil {
-			t.Fatal(err)
-		}
+		e.approveCancel(t, "t1", "", "obsolete", true)
 		task, err := e.st.Task(ctx, "t2")
 		if err != nil || task.State != model.TaskCanceled {
 			t.Errorf("t2 = %v %v, want %s", task.State, err, model.TaskCanceled)
@@ -379,7 +396,7 @@ func TestCancelRoute(t *testing.T) {
 			return tx.CreateTask(ctx, model.Task{ID: "t3", Project: projAlpha, Title: "redo", Shape: model.ShapePR,
 				After: []model.TaskID{"t2"}})
 		})
-		_, err := e.c.Cancel(ctx, "t1", "t3", "")
+		_, err := e.c.RequestCancel(ctx, "t1", "t3", "", false)
 		wantAPIError(t, err, http.StatusConflict, wire.CodeConflict)
 		if evs := e.events(t, model.EventTaskCancelled); len(evs) != 0 {
 			t.Errorf("task_cancelled events %+v, want none", evs)
@@ -393,12 +410,12 @@ func TestCancelRoute(t *testing.T) {
 			}
 			return tx.SetTaskState(ctx, "t1", model.TaskDone, "")
 		})
-		_, err := e.c.Cancel(ctx, "t1", "", "")
+		_, err := e.c.RequestCancel(ctx, "t1", "", "", false)
 		wantAPIError(t, err, http.StatusConflict, wire.CodeConflict)
 	})
 	t.Run("OA-8_cancel_of_an_unknown_task", func(t *testing.T) {
 		e := newOwnerEnv(t)
-		_, err := e.c.Cancel(ctx, "nope", "", "")
+		_, err := e.c.RequestCancel(ctx, "nope", "", "", false)
 		wantAPIError(t, err, http.StatusNotFound, wire.CodeNotFound)
 	})
 	t.Run("OA-8_cancel_needs_the_owner_token", func(t *testing.T) {

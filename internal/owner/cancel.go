@@ -49,10 +49,8 @@ func (s *Service) CancelWith(ctx context.Context, id, replacement model.TaskID, 
 	var asked []askedQuestion
 	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		var err error
-		if asked, err = cancelTx(ctx, tx, id, replacement, reason, cascade); err != nil || replacement == "" {
-			return err
-		}
-		return interveneTask(ctx, tx, id, model.InterventionTaskCancelReplace)
+		asked, err = cancelWithTx(ctx, tx, id, replacement, reason, cascade)
+		return err
 	})
 	if err != nil {
 		return fmt.Errorf("owner: cancel task %q: %w", id, err)
@@ -61,35 +59,55 @@ func (s *Service) CancelWith(ctx context.Context, id, replacement model.TaskID, 
 	return nil
 }
 
+// cancelWithTx is CancelWith inside tx; reason is already trimmed and not empty.
+func cancelWithTx(ctx context.Context, tx *store.Tx, id, replacement model.TaskID, reason string, cascade bool) (
+	[]askedQuestion, error) {
+	asked, err := cancelTx(ctx, tx, id, replacement, reason, cascade)
+	if err != nil || replacement == "" {
+		return asked, err
+	}
+	return asked, interveneTask(ctx, tx, id, model.InterventionTaskCancelReplace)
+}
+
 // CancelReplacedTx is Cancel of id with replacement inside tx, for a cancel fanind takes on its own (SCENARIOS SC-14).
 func CancelReplacedTx(ctx context.Context, tx *store.Tx, id, replacement model.TaskID, reason string) error {
 	_, err := cancelTx(ctx, tx, id, replacement, reason, false)
 	return err
 }
 
-// cancelTx is Cancel inside tx; it returns the questions it asked the dependents.
-func cancelTx(ctx context.Context, tx *store.Tx, id, replacement model.TaskID, reason string, cascade bool) (
-	[]askedQuestion, error) {
+// checkCancel refuses a cancel the owner service would refuse: a task that ended, a replacement together with a
+// cascade, or a bad replacement. It returns the task and the tasks that wait on it.
+func checkCancel(ctx context.Context, tx *store.Tx, id, replacement model.TaskID, cascade bool) (model.Task, []model.Task, error) {
 	task, err := tx.Task(ctx, id)
 	if err != nil {
-		return nil, err
+		return model.Task{}, nil, err
 	}
 	if task.State.Terminal() || task.State == model.TaskPostMerge {
-		return nil, fmt.Errorf("%w: task %q is %s; only an open task that is not merged can be cancelled",
+		return model.Task{}, nil, fmt.Errorf("%w: task %q is %s; only an open task that is not merged can be cancelled",
 			ErrNotCancellable, id, task.State)
 	}
 	if cascade && replacement != "" {
-		return nil, fmt.Errorf("%w: cancel of %q names replacement %q and a cascade; use one: the replacement keeps the "+
+		return model.Task{}, nil, fmt.Errorf("%w: cancel of %q names replacement %q and a cascade; use one: the replacement keeps the "+
 			"dependents, the cascade cancels them", ErrBadReplacement, id, replacement)
 	}
 	deps, err := dependents(ctx, tx, task)
 	if err != nil {
-		return nil, err
+		return model.Task{}, nil, err
 	}
 	if replacement != "" {
 		if err := checkReplacement(ctx, tx, task, replacement, deps); err != nil {
-			return nil, err
+			return model.Task{}, nil, err
 		}
+	}
+	return task, deps, nil
+}
+
+// cancelTx is Cancel inside tx; it returns the questions it asked the dependents.
+func cancelTx(ctx context.Context, tx *store.Tx, id, replacement model.TaskID, reason string, cascade bool) (
+	[]askedQuestion, error) {
+	task, deps, err := checkCancel(ctx, tx, id, replacement, cascade)
+	if err != nil {
+		return nil, err
 	}
 	if err := cancelRun(ctx, tx, id, reason); err != nil {
 		return nil, err

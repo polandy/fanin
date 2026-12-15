@@ -34,3 +34,18 @@ func (t tree) checkTrustedProxy(tp *TrustedProxy) error {
 	}
 	return nil
 }
+
+// checkConfirmToken refuses an owner_confirm_token_env that names the variable of the owner or the queue token: one
+// credential could then both ask for and approve a go or cancel.
+func (t tree) checkConfirmToken(c Config) error {
+	if c.OwnerConfirmTokenEnv == "" {
+		return nil
+	}
+	for _, other := range []string{c.OwnerTokenEnv, c.QueueTokenEnv} {
+		if other == c.OwnerConfirmTokenEnv {
+			return refErr(t.path(fileFanin), "/owner_confirm_token_env", c.OwnerConfirmTokenEnv, ruleConfirmToken,
+				"the variable of the owner or queue token", "name a variable of its own, such as FANIN_CONFIRM_TOKEN")
+		}
+	}
+	return nil
+}

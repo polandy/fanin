@@ -20,7 +20,6 @@ import (
 
 // Details of the owner commands' Ack.
 const (
-	detailGo            = "released"
 	detailLifted        = "lifted"
 	detailCIHold        = "ci hold "
 	detailReleaseHold   = "release hold "
@@ -29,7 +28,6 @@ const (
 	detailDeployDrain   = "deploy drain until "
 	detailAlreadyPaused = "already paused"
 	detailResumed       = "resumed"
-	detailCancelled     = "cancelled"
 	detailSuperseded    = "superseded"
 	detailTaskResumed   = "queued for a fresh run"
 	detailReleased      = "waits on failed or canceled tasks dropped"
@@ -90,10 +88,6 @@ func registerOwner(r *Registry) {
 		command(pattern, true, fn)
 	}
 	cmd("POST /api/v1/tasks/{id}/answer", answer)
-	startCmd("POST /api/v1/tasks/{id}/go", func(s *Server, r *http.Request) (wire.Ack, error) {
-		return wire.Ack{Detail: detailGo}, s.cfg.Owner.Go(r.Context(), model.TaskID(r.PathValue("id")))
-	})
-	cmd("POST /api/v1/tasks/{id}/cancel", cancel)
 	cmd("POST /api/v1/tasks/{id}/supersede", supersede)
 	startCmd("POST /api/v1/tasks/{id}/resume", withReason(detailTaskResumed, Owner.ResumeTask))
 	cmd("POST /api/v1/tasks/{id}/release", release)
@@ -170,16 +164,6 @@ func answer(s *Server, r *http.Request) (wire.Ack, error) {
 		return wire.Ack{Detail: fmt.Sprintf("option %d: %s", d.Option, d.Recorded())}, nil
 	}
 	return wire.Ack{Detail: d.Text}, nil
-}
-
-// cancel ends a task for good; the body with its reason and replacement may be left out (SCENARIOS OA-8, OA-22).
-func cancel(s *Server, r *http.Request) (wire.Ack, error) {
-	var req wire.CancelRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
-		return wire.Ack{}, &bodyError{shape: shapeCancel, err: err}
-	}
-	return wire.Ack{Detail: detailCancelled}, s.cfg.Owner.CancelWith(r.Context(), model.TaskID(r.PathValue("id")),
-		model.TaskID(req.Replacement), req.Reason, req.Cascade)
 }
 
 // errNoReplacement is a supersede body without the replacing task.
@@ -367,7 +351,7 @@ func writeOwnerError(s *Server, w http.ResponseWriter, r *http.Request, err erro
 		WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, errUnknownProject):
 		WriteError(w, http.StatusNotFound, wire.CodeNotFound, err.Error())
-	case errors.Is(err, owner.ErrNotReady), errors.Is(err, owner.ErrNotCancellable), errors.Is(err, owner.ErrBadReplacement),
+	case errors.Is(err, owner.ErrNotReady), errors.Is(err, owner.ErrConfirmClosed), errors.Is(err, owner.ErrConfirmExpired), errors.Is(err, owner.ErrNotCancellable), errors.Is(err, owner.ErrBadReplacement),
 		errors.Is(err, owner.ErrNotResumable), errors.Is(err, owner.ErrNotStranded),
 		errors.Is(err, owner.ErrNotWaiting), errors.Is(err, owner.ErrAmbiguousAnswer), errors.Is(err, owner.ErrDecisionResolved), errors.Is(err, owner.ErrNoFollowUps), errors.Is(err, owner.ErrNotQueued), errors.Is(err, owner.ErrNotMovable), errors.Is(err, owner.ErrCrossProject), errors.Is(err, owner.ErrNotExpeditable), errors.Is(err, owner.ErrNotBacklog), errors.Is(err, owner.ErrScopeClosed),
 		errors.Is(err, model.ErrTransition):

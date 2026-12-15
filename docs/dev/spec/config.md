@@ -47,6 +47,7 @@ secret-name rule is not repeated, since it may be a pasted token.
 | `log.format` | `json` \| `text` | `json` | |
 | `log.level` | `debug` \| `info` \| `warn` \| `error` | `info` | |
 | `owner_token_env` | secret name | required | variable that holds the owner token |
+| `owner_confirm_token_env` | secret name | none | variable that holds the confirm token: it approves or denies a go or cancel (`POST /api/v1/confirmations/{id}/approve`, `/deny`) and calls nothing else. It must differ from `owner_token_env` and `queue_token_env` (the loader refuses the same name, rule `confirm-token`; `api.New` refuses the same value). Unset or empty, `go` and `cancel` answer 500 and change nothing (OA-69); restart-only; `fanin doctor` fails when it is unset, empty or holds the owner token (OA-71) |
 | `queue_token_env` | secret name | none | variable that holds the queue token: it adds tasks (`POST /api/v1/tasks`) and calls nothing else; unset or empty, only the owner token adds tasks; restart-only; `fanin doctor` fails when it names an empty variable |
 | `notify.kind` | `log` \| `signal` \| `webhook` \| `ntfy` | `log` | push channel for owner questions, see [notify](notify.md) |
 | `notify.ui_url` | URI | none | UI base URL for the task link; required with `signal`, `webhook` and `ntfy` |
@@ -303,7 +304,7 @@ for the top-level keys and fails on a class that names no key, CR-12):
 |---|---|---|
 | live: in effect at the reload | `models`, `prices`, `hosts`, `worker_kinds`; a project added or removed; per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `shared_red_min_prs`, `fix_lane_slots`, `return_slots`, `fix_lint_lines`, `budgets`, `clash_series`, `clash_gapless`, `reserve_numbers`, `merge`, `intake`, `loop_stall_after`, `scope_auto_widen`, `auto_answer`, `auto_answer_grace`, `lessons`, `learn`, `gate`, `quality`, `permissions`, `color` | read from the current config on every scheduler step, API call or hook call; nothing is copied at start. A lowered limit stops no worker (CR-6), a raised one starts queued tasks on the next step (CR-7) |
 | next run: in effect for runs started after the reload | per project `worker_kind`, `worker_runtime`, `fallback`, `model`, the `review_*` keys, `stall_after`, `worker_timeout`, `worker_max_wall`, `unknown_status_limit`, `oc_merge`, `post_merge_*`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_timeout`, `push_verify_timeout`, `verify_run`, `explore`, `formal_verify`, `todo_file`, `worktree_dir`, `roles`, `model_rules`, `instructions`, `instructions_file`, `review_checks`, `review_skip_paths`, `review_screenshot_hosts` | copied into the run (its prompt, worker, timers, worktree) when it starts; a live run keeps what it started with |
-| restart only: kept at the old value, named in the answer | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `notify`, `redaction`, `trusted_proxy`, `self_deploy`, `forges` (a `token_file` is the exception: its content is re-read at each reload), `picker`, `triggers`; per project `path`, `host`, `forge`, `base`, `loop` | they shape what is built once at start: the listener, the store, the logger, the forge clients and their tokens, the trusted proxy, the self-deploy trigger, the picker, the webhook and cron loops, each project's checkout and the scheduler's project set |
+| restart only: kept at the old value, named in the answer | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `owner_confirm_token_env`, `notify`, `redaction`, `trusted_proxy`, `self_deploy`, `forges` (a `token_file` is the exception: its content is re-read at each reload), `picker`, `triggers`; per project `path`, `host`, `forge`, `base`, `loop` | they shape what is built once at start: the listener, the store, the logger, the forge clients and their tokens, the trusted proxy, the self-deploy trigger, the picker, the webhook and cron loops, each project's checkout and the scheduler's project set |
 
 A project enters or leaves the scheduler only while it has no task past `queued` (CR-5, CR-8); the forge of a new
 `loop: fanin` project must already have a client, so a new forge needs a restart. A project on a remote host
@@ -320,7 +321,7 @@ cannot get `loop: fanin` by a reload either.
 
 ## Secrets and the effective config
 
-The config holds secret names only (`owner_token_env`, `queue_token_env`, `token_env`; upper-case variable names).
+The config holds secret names only (`owner_token_env`, `queue_token_env`, `owner_confirm_token_env`, `token_env`; upper-case variable names).
 `Config.Effective(project, secrets)` resolves one project with its host, forge and worker kind; each secret
 appears as `{env, set}`, where `set` comes from the `config.Secrets` lookup. `Effective.WriteYAML` prints it and
 never holds a value (GT-10).

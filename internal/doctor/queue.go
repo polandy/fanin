@@ -4,6 +4,7 @@ import "fmt"
 
 // queueToken fails when queue_token_env names a variable that is empty; unconfigured it is skipped as off.
 func (d *doctor) queueToken() {
+	defer d.confirmToken()
 	env := d.cfg.QueueTokenEnv
 	switch {
 	case env == "":

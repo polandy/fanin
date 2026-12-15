@@ -90,6 +90,11 @@ const (
 	// EventSharedRedUnreadable records on a PR task a red whose failed log was unreadable, so it counted toward no
 	// shared red (SCENARIOS FX-3).
 	EventSharedRedUnreadable EventType = "shared_red_unreadable"
+	// EventConfirmationRequested records on a task a go or cancel that waits for the owner's confirmation (OA-64).
+	EventConfirmationRequested EventType = "confirmation_requested"
+	// EventConfirmationClosed records that a confirmation was approved, denied or expired; the detail names the
+	// confirmation, the status and why (OA-64).
+	EventConfirmationClosed EventType = "confirmation_closed"
 	// EventClashDetected records a clash between the yielding task's PR and an earlier one; the detail is the clash
 	// key (SCENARIOS CH-34).
 	EventClashDetected EventType = "clash_detected"
@@ -282,6 +287,7 @@ var AllEventTypes = []EventType{
 	EventSuppressed, EventTaskEdited, EventWorkSaved, EventTriaged, EventFixOrigin,
 	EventFixQueued, EventFixAdmitted, EventFixBlocked, EventTokenOverBudget, EventBudgetExceeded,
 	EventSharedRedOpened, EventSharedRedLifted, EventSharedRedUnreadable,
+	EventConfirmationRequested, EventConfirmationClosed,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).
@@ -347,6 +353,7 @@ var EventClasses = map[EventType]EventClass{
 	EventFixQueued: EventClassState, EventFixAdmitted: EventClassState, EventFixBlocked: EventClassState,
 	EventBudgetExceeded:  EventClassState,
 	EventSharedRedOpened: EventClassState, EventSharedRedLifted: EventClassState, EventSharedRedUnreadable: EventClassState,
+	EventConfirmationRequested: EventClassState, EventConfirmationClosed: EventClassState,
 }
 
 // Class returns the class of t; a type missing from EventClasses is an observation.

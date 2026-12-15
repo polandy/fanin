@@ -45,7 +45,7 @@ func (f doctorFake) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, err
 func doctorConfig(t *testing.T) string {
 	t.Helper()
 	dir := writeConfig(t, map[string]string{
-		mainConfigFile:        "listen: 127.0.0.1:7420\nstore: fanin.db\nowner_token_env: FANIN_OWNER_TOKEN\n",
+		mainConfigFile:        "listen: 127.0.0.1:7420\nstore: fanin.db\nowner_token_env: FANIN_OWNER_TOKEN\nowner_confirm_token_env: FANIN_CONFIRM_TOKEN\n",
 		"projects/alpha.yaml": "path: /r/alpha\nhost: local\nforge: github\nbase: main\nmax_parallel: 1\n",
 		"worker-kinds.yaml":   "kinds:\n  claude:\n    runtime: herdr\n",
 		"forges.yaml":         "forges:\n  github:\n    kind: github\n    token_env: GH_TOKEN\n",
@@ -65,7 +65,7 @@ func runDoctorCmd(t *testing.T, r runtime.Runner, global ...string) (int, string
 	prev := doctorRunner
 	doctorRunner = r
 	t.Cleanup(func() { doctorRunner = prev })
-	env := map[string]string{"GH_TOKEN": doctorToken, "FANIN_OWNER_TOKEN": "owner-secret"}
+	env := map[string]string{"GH_TOKEN": doctorToken, "FANIN_OWNER_TOKEN": "owner-secret", "FANIN_CONFIRM_TOKEN": "confirm-secret"}
 	return runArgs(t, defaultRegistry, env, append(global, "doctor")...)
 }
 

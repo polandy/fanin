@@ -77,7 +77,9 @@ the run's pane, [sched](sched.md)); without one it keeps `owner.NoDeliverer`, an
 
 | Call | Effect |
 |---|---|
-| `Go(task)` | the task must be in `gating`, else `ErrNotReady`; logs `owner_go` (SCENARIOS OA-6) |
+| `Go(task)` | the task must be in `gating`, else `ErrNotReady`; logs `owner_go` (SCENARIOS OA-6). The API no longer calls it on the owner token: it runs when an `Approve` applies a go ([Confirmation](#confirmation-of-go-and-cancel)) |
+| `RequestGo(task)`, `RequestCancel(task, replacement, reason, cascade)` | check the go or cancel as `Go` or `CancelWith` would (the same `ErrNotReady`, `ErrNotCancellable`, `ErrBadReplacement`, `store.ErrNotFound`) and store a pending confirmation; the task does not change (OA-64) |
+| `Approve(id)`, `Deny(id)`, `Confirmations(status)` | see [Confirmation](#confirmation-of-go-and-cancel) |
 | `Cancel(task, reason)` | ends an open task `canceled`: its open run is `canceled`, its open questions are answered with the cancel, and `task_cancelled` with the reason (default `DefaultCancelReason`) is logged last. A `done`, `post_merge` or `canceled` task is `ErrNotCancellable`. The scheduler then closes the worker's pane, frees a merge lock the task left and drops a go still waiting for the lock (SCENARIOS OA-8). A replacement also becomes the task's `superseded_by` through `SupersedeTx`; a title never names one, so without it each dependent drops its wait on the canceled task, with a decision record and `task_released`, and is asked nothing (OA-22, OA-47, OA-49). `CancelCascade` / `CancelWith(..., cascade)` also cancels the queued dependents recursively with the same reason; a cascade with a replacement is `ErrBadReplacement` |
 | `Supersede(old, by, reason)` | sets `old.superseded_by` to `by` and logs `task_superseded` (`<old> superseded by <by>[: <reason>]`, with the actor), then closes the open stuck questions of the project's queued tasks that are no longer stranded. `old` must be failed or canceled, `by` another, not canceled task of its project, and neither the chain nor the waits may cycle; else `ErrBadReplacement` naming the rule, and nothing changes. `SupersedeTx` is the same inside a transaction, shared by cancel and intake (`--replaces`). While `by` is open it also inherits through `Tx.InheritFix` what made `old` a fix: the fix lane at `old`'s place (the earlier `fix_lane_seq`) with its fix cause, the `fix_task` of the suspect tests and active ci holds, the lane duplicates, and `old`'s priority when it ranks higher (OA-63). Stuck checks and release resolve each wait through the chain (OA-48, CH-17) |
 | `ResumeTask(task, reason)` | queues a `paused`, `needs_owner` or `failed` task again: its open run ends `canceled` and its open questions are answered with the resume, and `task_resumed` with `resumed by the owner: <reason>` (`RunID`: the run it ended, if any) is logged last. Any other state is `ErrNotResumable` (SCENARIOS OA-11) |
@@ -111,3 +113,25 @@ specified, not built: [autopilot](autopilot.md).
 `Last-Event-ID`) it waits for events after the newest one. With `owner=true` only the events in
 `owner.AttentionEvents` count: `question_asked`, `result_reported`, `hold_set`, `hook_failed`,
 `pause_consumed`, `merged`. A `question_asked` whose question is closed by then is skipped (WA-7). It waits on `Store.Changed()` and the request context; nothing polls.
+
+## Confirmation of go and cancel
+
+`go` and `cancel` with the owner token act in two steps (ADR-0022). The owner token only asks; the confirm token
+(`owner_confirm_token_env`, a variable that differs from the owner token's) approves. `resume`, `answer`, `release` and the
+other commands stay immediate.
+
+- **Request** (OA-64): `RequestGo` and `RequestCancel` run the checks of the command and store a `confirmations` row
+  `pending` with `expires_at = now + model.ConfirmationTTL` (15 minutes, on the store's injected clock) and append
+  `confirmation_requested` on the task. The same request while one is pending returns that row. A request the command
+  would refuse is refused the same way (409/404) and stores nothing.
+- **Approve** (OA-64, OA-66, OA-67, OA-68): one store transaction reads the row and applies it. A row that is not
+  `pending` is `ErrConfirmClosed`; a row at or past `expires_at` is closed `expired` and is `ErrConfirmExpired`; a task
+  that no longer passes the command's check closes the row `denied` (`closed_reason` names the check) and returns the
+  command's own error (`ErrNotReady`, `ErrNotCancellable`, `ErrBadReplacement`). Otherwise the row closes `approved` and
+  the go (`owner_go`) or cancel (`task_cancelled`, with the stored reason, replacement and cascade) runs in the same
+  transaction, so a crash leaves either both or neither. Every close appends `confirmation_closed` (`<id> <status>: <why>`).
+  Approving twice therefore applies once.
+- **Deny** closes a pending row `denied`, applying nothing.
+- Pending rows are store rows: they survive a restart (OA-70). A pending row past its expiry reads as `expired`.
+- **Fail closed** (OA-69): without a confirm token, or with a store that cannot be written, `go` and `cancel` answer 500
+  and store nothing; there is no direct path.

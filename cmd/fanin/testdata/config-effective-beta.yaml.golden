@@ -10,6 +10,9 @@ daemon:
   queue_token:
     env: FANIN_QUEUE_TOKEN # fanin.yaml:8
     set: false # environment
+  owner_confirm_token:
+    env: "" # default
+    set: false # environment
   telemetry_retention: 336h0m0s # default
 project: beta # projects/beta.yaml
 settings:

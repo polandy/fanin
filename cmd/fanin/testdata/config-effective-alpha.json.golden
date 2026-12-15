@@ -5,6 +5,10 @@
       "format": "json",
       "level": "info"
     },
+    "owner_confirm_token": {
+      "env": "",
+      "set": false
+    },
     "owner_token": {
       "env": "FANIN_OWNER_TOKEN",
       "set": false
@@ -32,6 +36,8 @@
     "/daemon/listen": "fanin.yaml:2",
     "/daemon/log/format": "fanin.yaml:5",
     "/daemon/log/level": "fanin.yaml:6",
+    "/daemon/owner_confirm_token/env": "default",
+    "/daemon/owner_confirm_token/set": "environment",
     "/daemon/owner_token/env": "fanin.yaml:7",
     "/daemon/owner_token/set": "environment",
     "/daemon/queue_token/env": "fanin.yaml:8",

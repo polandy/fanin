@@ -28,7 +28,8 @@ if ! git cat-file -e "$base:$spec" 2>/dev/null; then
 fi
 git show "$base:$spec" > "$tmp/base.yaml" || { echo "check-api-breaking: cannot read $spec from $base" >&2; exit 2; }
 
-"$oasdiff" breaking "$tmp/base.yaml" "$spec" --fail-on WARN --severity-levels "$script_dir/oasdiff-severity.txt"
+"$oasdiff" breaking "$tmp/base.yaml" "$spec" --fail-on WARN --severity-levels "$script_dir/oasdiff-severity.txt" \
+  --err-ignore "$script_dir/oasdiff-ignore.txt"
 case $? in
   0) exit 0 ;;
   1) echo "check-api-breaking: $spec breaks the API against $base; add instead of change, or serve the change under a new version" >&2

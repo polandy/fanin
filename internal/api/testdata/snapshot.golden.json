@@ -645,7 +645,9 @@
       "budget_exceeded",
       "shared_red_opened",
       "shared_red_lifted",
-      "shared_red_unreadable"
+      "shared_red_unreadable",
+      "confirmation_requested",
+      "confirmation_closed"
     ],
     "refresh_types": [
       "task_created",
@@ -744,7 +746,9 @@
       "budget_exceeded",
       "shared_red_opened",
       "shared_red_lifted",
-      "shared_red_unreadable"
+      "shared_red_unreadable",
+      "confirmation_requested",
+      "confirmation_closed"
     ]
   },
   "last_seq": 13

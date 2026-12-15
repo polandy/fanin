@@ -29,6 +29,11 @@ client for the CLI). Direction: [concept](../concept.md), owner UI. Rules: [guid
   or anything `AuthOwner` takes. The queue token is compared in constant time and never logged. An unset queue token
   matches nothing, not even an empty bearer: only the owner token works. The queue token on any other command
   route, or on a GET, is a wrong token: 401 (SCENARIOS AC-4, AC-5). The webhook-header 403 and the body cap apply.
+- A route with `Auth: api.AuthConfirm` (`POST /api/v1/confirmations/{id}/approve` and `/deny`) takes only the confirm token
+  (`owner_confirm_token_env`, actor `owner-confirm`). The owner token, the queue token, a session and a proxy user are 401
+  `unauthorized`: an agent that holds the owner token cannot approve its own go or cancel (SCENARIOS OA-65). An unset
+  confirm token matches nothing, not even an empty bearer. The confirm token opens no other route. `New` refuses a
+  confirm token equal to the owner or queue token (`ErrConfirmTokenShared`). The webhook-header 403 and the body cap apply.
 - A route with `Auth: api.AuthRun` takes a worker's run token instead: the middleware only requires a non-empty
   bearer, and the handler checks it against the run inside the store transaction (see
   [worker contract](worker-contract.md)). The webhook-header 403 and the body cap apply as above.
@@ -114,8 +119,11 @@ none of the existing ones.
 | `POST /api/v1/tasks` | body `wire.TaskRequest`; 201 `wire.Task`. 400 for a request that breaks an intake rule, 404 unknown project, 409 task ID exists, see [intake](intake.md) |
 | `PATCH /api/v1/tasks/{id}` | queue tier; body `wire.EditTaskRequest` (`task`, `title`, `model`, `priority`, `after`; an absent field keeps its value); `wire.EditedTask` (`task`, `fields`, `warnings`). 400 for a value that breaks an intake rule or a wait cycle, 403 `forbidden` for the queue token on a task it did not queue, 404 unknown, 409 `conflict` when the task is not queued or backlog or has a run, see [intake](intake.md#edit-a-queued-task-scenarios-in-7in-13) (SCENARIOS IN-7..IN-11) |
 | `POST /api/v1/tasks/{id}/answer` | body `wire.AnswerRequest` (`answer`, optional `question_id` and `revision`); `wire.Ack`. 400 with the options, 404 no open question, 409 `stale` for an answer bound to a closed question or a past revision (SCENARIOS OA-9), 409 `conflict` for an answer without `question_id` when the task has several open questions (OA-53), 502 `delivery_failed` |
-| `POST /api/v1/tasks/{id}/go` | `wire.Ack`; 409 `conflict` when the task is not in `gating` |
-| `POST /api/v1/tasks/{id}/cancel` | optional body `wire.CancelRequest` (`reason`, `replacement`, `cascade`); `wire.Ack`; 409 `conflict` when the task is done, merged or canceled, or the replacement is unknown, dead, of another project or closes a wait cycle (OA-22), 404 when unknown, 400 on a body that is no JSON (SCENARIOS OA-8) |
+| `POST /api/v1/tasks/{id}/go` | owner tier; 202 `wire.Confirmation` (`id`, `action`, `task`, `expires_at`) and the event `confirmation_requested`: the task changes only when the confirm token approves it ([Confirmation](owner.md#confirmation-of-go-and-cancel), SCENARIOS OA-64). 409 `conflict` when the task is not in `gating`, 404 when unknown, 500 `internal` naming `owner_confirm_token_env` while no confirm token is configured, and nothing is stored (OA-69) |
+| `POST /api/v1/tasks/{id}/cancel` | owner tier; optional body `wire.CancelRequest` (`reason`, `replacement`, `cascade`); 202 `wire.Confirmation` as for go. 409 `conflict` when the task is done, merged or canceled, or the replacement is unknown, dead, of another project or closes a wait cycle (OA-22), 404 when unknown, 400 on a body that is no JSON (SCENARIOS OA-8), 500 without a confirm token (OA-69) |
+| `GET /api/v1/confirmations` | `wire.Confirmations`: the pending, unexpired confirmations, newest first (OA-64) |
+| `POST /api/v1/confirmations/{id}/approve` | confirm tier; `wire.Ack`. Checks the task again and runs the go or cancel in one transaction. 409 `conflict` for a confirmation that is closed (a second approve, OA-68), expired (OA-66, closed as `expired`) or whose task changed meanwhile (OA-67, closed as `denied`), 404 unknown id, 401 for any other token (OA-65); nothing is applied on a 409 |
+| `POST /api/v1/confirmations/{id}/deny` | confirm tier; `wire.Ack`; closes the confirmation as `denied` and applies nothing. 409 for a closed or expired one, 404, 401 as approve |
 | `POST /api/v1/tasks/{id}/resume` | optional body `wire.ReasonRequest` (`reason`); `wire.Ack`; 409 `conflict` when the task is not `paused`, `needs_owner` or `failed`, 404 when unknown, 400 on a body that is no JSON (SCENARIOS OA-11) |
 | `POST /api/v1/tasks/{id}/release` | optional body `wire.ReleaseRequest` (`reason`, `drop_after`); `wire.Ack`; 409 `conflict` when the task is not queued, waits on no failed or canceled task, or `drop_after` is not one of them, 404 when unknown, 400 on a body that is no JSON (SCENARIOS OA-12) |
 | `GET /api/v1/milestones?project=` | `wire.Milestones`: every milestone, optionally of one project, with progress and forecast (SCENARIOS MS-14, [milestone](milestone.md)) |

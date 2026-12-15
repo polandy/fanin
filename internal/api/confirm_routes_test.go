@@ -23,7 +23,11 @@ import (
 	"github.com/polandy/fanin/internal/storetest"
 )
 
-const confirmToken = "confirm-secret"
+const (
+	confirmToken = "confirm-secret"
+	confirmTitle = "build"
+	wrongToken   = "guess"
+)
 
 var errDiskGone = errors.New("disk gone")
 
@@ -55,7 +59,10 @@ func newConfirmEnv(t *testing.T, token string) *confirmEnv {
 	t.Cleanup(srv.Close)
 	e.url = srv.URL
 	if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
-		if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: projAlpha, Title: "build", Shape: model.ShapePR}); err != nil {
+		if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: projAlpha, Title: confirmTitle, Shape: model.ShapePR}); err != nil {
+			return err
+		}
+		if err := tx.SetTaskState(ctx, "t1", model.TaskRunning, ""); err != nil {
 			return err
 		}
 		return tx.SetTaskState(ctx, "t1", model.TaskGating, "")
@@ -142,7 +149,7 @@ func TestGoNeedsApproval(t *testing.T) {
 		if err := json.Unmarshal(r.Body, &got); err != nil {
 			t.Fatal(err)
 		}
-		if d := cmp.Diff([]string{"action", "expires_at", "id", "task"}, sortedKeys(got)); d != "" {
+		if d := cmp.Diff([]string{"action", "expires_at", "id", keyTask}, sortedKeys(got)); d != "" {
 			t.Errorf("answer keys (-want +got):\n%s", d)
 		}
 	})
@@ -210,7 +217,7 @@ func TestOwnerTokenCannotApprove(t *testing.T) {
 	for _, verb := range []string{"approve", "deny"} {
 		path := "/api/v1/confirmations/" + c.ID + "/" + verb
 		for _, tc := range []struct{ name, token string }{
-			{"none", ""}, {"wrong", "guess"}, {"owner", ownerToken}, {"queue", queueToken},
+			{"none", ""}, {"bad", wrongToken}, {tierOwner, ownerToken}, {tierQueue, queueToken},
 		} {
 			t.Run("OA-65_"+verb+"_with_the_"+tc.name+"_token_is_401", func(t *testing.T) {
 				if status, code, _ := e.post(t, path, tc.token); status != http.StatusUnauthorized || code != wire.CodeUnauthorized {
@@ -360,4 +367,43 @@ func sortedKeys(m map[string]any) []string {
 	}
 	slices.Sort(keys)
 	return keys
+}
+
+// see SCENARIOS OA-71
+func TestNewRefusesASharedConfirmToken(t *testing.T) {
+	for name, set := range map[string]func(*Config){
+		tierOwner: func(c *Config) { c.ConfirmToken = ownerToken },
+		tierQueue: func(c *Config) { c.ConfirmToken, c.QueueToken = queueToken, queueToken },
+	} {
+		t.Run("OA-71_the_"+name+"_token", func(t *testing.T) {
+			reg := NewRegistry()
+			RegisterBuiltins(reg)
+			cfg := Config{OwnerToken: ownerToken, Registry: reg}
+			set(&cfg)
+			if _, err := New(cfg); !errors.Is(err, ErrConfirmTokenShared) {
+				t.Errorf("New = %v, want ErrConfirmTokenShared", err)
+			}
+		})
+	}
+}
+
+// see SCENARIOS OA-64: the client's Go and Cancel stay callable and answer a pending ack naming the confirmation.
+func TestClientGoAndCancelAnswerPending(t *testing.T) {
+	ctx := context.Background()
+	e := newConfirmEnv(t, confirmToken)
+	ack, err := e.owner().Go(ctx, "t1")
+	if err != nil || ack.Status != client.StatusPending || !strings.Contains(ack.Detail, "cf-") {
+		t.Errorf("Go = %+v %v, want a pending ack naming the confirmation", ack, err)
+	}
+	ack, err = e.owner().Cancel(ctx, "t1", "", "later")
+	if err != nil || ack.Status != client.StatusPending {
+		t.Errorf("Cancel = %+v %v, want a pending ack", ack, err)
+	}
+	if _, err := e.owner().Go(ctx, "nope"); err == nil {
+		t.Error("Go on an unknown task: want the error")
+	}
+	ack, err = e.confirm().Deny(ctx, "cf-1")
+	if err != nil || ack.Status != wire.StatusOK {
+		t.Errorf("Deny = %+v %v, want ok", ack, err)
+	}
 }
