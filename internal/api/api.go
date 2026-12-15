@@ -114,6 +114,8 @@ type Config struct {
 	Decide Decider
 	// Reserve hands out series numbers to a run's task; without it POST /api/v1/runs/{id}/reserve answers 500.
 	Reserve Reserver
+	// PRImages pushes a run's PR images; without it POST /api/v1/runs/{id}/pr-images answers 500.
+	PRImages PRImager
 	// Decisions reviews the recorded decisions; without it the decision routes answer 500.
 	Decisions DecisionReview
 	// Fleet feeds the hosts view; without it the snapshot lists no hosts.

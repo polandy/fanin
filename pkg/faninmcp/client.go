@@ -72,6 +72,8 @@ type Client struct {
 	token string
 	http  *http.Client
 	timer Timer
+	// root is the worktree fanin_pr_images reads files from; empty refuses every file.
+	root string
 }
 
 // NewClient returns a client for run at baseURL (nil hc: http.DefaultClient); an empty argument is ErrConfig.
@@ -90,6 +92,12 @@ func NewClient(baseURL, run, token string, hc *http.Client) (*Client, error) {
 // WithTimer turns the retry on, timed by t, and returns c; a client without a timer tries once.
 func (c *Client) WithTimer(t Timer) *Client {
 	c.timer = t
+	return c
+}
+
+// WithRoot sets the worktree fanin_pr_images reads images from and returns c.
+func (c *Client) WithRoot(dir string) *Client {
+	c.root = dir
 	return c
 }
 

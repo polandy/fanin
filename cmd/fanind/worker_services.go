@@ -7,25 +7,38 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/decide"
 	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/primages"
 	"github.com/polandy/fanin/internal/report"
 	"github.com/polandy/fanin/internal/reserve"
 	"github.com/polandy/fanin/internal/store"
 )
 
-// workerServices builds the services behind the worker tools fanin_ask, fanin_decide and fanin_reserve.
+// workerSvcs are the services behind the worker tools fanin_ask, fanin_decide, fanin_reserve and fanin_pr_images.
+type workerSvcs struct {
+	ask      *ask.Service
+	decide   *decide.Service
+	reserve  *reserve.Service
+	prImages *primages.Service
+}
+
+// workerServices builds the services behind the worker tools.
 func workerServices(live config.Source, reports *report.Service, svc *owner.Service, st *store.Store, fg *forges,
-	log *slog.Logger) (*ask.Service, *decide.Service, *reserve.Service, error) {
-	asker, err := ask.New(ask.Deps{Runs: reports, Questions: svc, Log: log})
-	if err != nil {
-		return nil, nil, nil, err
+	log *slog.Logger) (workerSvcs, error) {
+	var (
+		w   workerSvcs
+		err error
+	)
+	if w.ask, err = ask.New(ask.Deps{Runs: reports, Questions: svc, Log: log}); err != nil {
+		return workerSvcs{}, err
 	}
-	decider, err := decide.New(decide.Deps{Runs: reports, Store: st, Log: log})
-	if err != nil {
-		return nil, nil, nil, err
+	if w.decide, err = decide.New(decide.Deps{Runs: reports, Store: st, Log: log}); err != nil {
+		return workerSvcs{}, err
 	}
-	reserver, err := reserve.New(reserve.Deps{Runs: reports, Store: st, Config: live, Base: freshBase{f: fg}, Log: log})
-	if err != nil {
-		return nil, nil, nil, err
+	if w.reserve, err = reserve.New(reserve.Deps{Runs: reports, Store: st, Config: live, Base: freshBase{f: fg}, Log: log}); err != nil {
+		return workerSvcs{}, err
 	}
-	return asker, decider, reserver, nil
+	if w.prImages, err = primages.New(primages.Deps{Runs: reports, Config: live, Forge: fg, Log: log}); err != nil {
+		return workerSvcs{}, err
+	}
+	return w, nil
 }
