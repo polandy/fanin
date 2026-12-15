@@ -1,6 +1,7 @@
 package model
 
 import (
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -250,6 +251,37 @@ func TestAfterWindowsSF42(t *testing.T) {
 			}
 			if d := cmp.Diff(want, sums); d != "" {
 				t.Errorf("sums (-want +got):\n%s", d)
+			}
+		})
+	}
+}
+
+func TestParseSinceSF42(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		want time.Duration
+		bad  bool
+	}{
+		{in: "", want: DefaultAfterSince},
+		{in: "14d", want: 14 * 24 * time.Hour},
+		{in: "36h", want: 36 * time.Hour},
+		{in: "1hd", bad: true},
+		{in: "1dh", bad: true},
+		{in: "2dd", bad: true},
+		{in: "3hh", bad: true},
+		{in: "d", bad: true},
+		{in: "0d", bad: true},
+	} {
+		t.Run("SF-42_"+tc.in, func(t *testing.T) {
+			got, err := ParseSince(tc.in)
+			if tc.bad {
+				if !errors.Is(err, ErrBadSince) {
+					t.Fatalf("ParseSince(%q) err = %v, want ErrBadSince", tc.in, err)
+				}
+				return
+			}
+			if err != nil || got != tc.want {
+				t.Errorf("ParseSince(%q) = %v, %v; want %v", tc.in, got, err, tc.want)
 			}
 		})
 	}
