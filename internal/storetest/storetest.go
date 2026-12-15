@@ -52,6 +52,14 @@ func Open(t testing.TB, clk clock.Clock) *store.Store {
 // Path copies the migrated template to a fresh t.TempDir and returns the copy's path.
 func Path(t testing.TB) string {
 	t.Helper()
+	dst := filepath.Join(t.TempDir(), dbFile)
+	CopyTo(t, dst)
+	return dst
+}
+
+// CopyTo writes a copy of the migrated template to dst, for a test that needs the database at a given path.
+func CopyTo(t testing.TB, dst string) {
+	t.Helper()
 	src, err := template()
 	if err != nil {
 		t.Fatalf("storetest: migrate template: %v", err)
@@ -60,11 +68,9 @@ func Path(t testing.TB) string {
 	if err != nil {
 		t.Fatalf("storetest: read template %s: %v", src, err)
 	}
-	dst := filepath.Join(t.TempDir(), dbFile)
 	if err := os.WriteFile(dst, b, 0o600); err != nil {
 		t.Fatalf("storetest: write %s: %v", dst, err)
 	}
-	return dst
 }
 
 // OpenFile opens the store at path with the write hook, if not nil, and closes it when the test ends.

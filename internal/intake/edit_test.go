@@ -3,7 +3,6 @@ package intake
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +12,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 const (
@@ -180,22 +180,13 @@ func testIN12StoreErrorKeepsOldText(t *testing.T) {
 	ctx := context.Background()
 	var armed bool
 	fail := errors.New("disk full")
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fanin.db"),
-		clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)),
-		store.WithWriteHook(func(_ int, op string) error {
+	st := storetest.OpenFile(t, storetest.Path(t), clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)),
+		func(_ int, op string) error {
 			if armed && strings.Contains(op, string(model.EventTaskEdited)) {
 				return fail
 			}
 			return nil
-		}))
-	if err != nil {
-		t.Fatalf("store.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := st.Close(); err != nil {
-			t.Errorf("Close: %v", err)
-		}
-	})
+		})
 	svc := New(testConfig(), st)
 	task := enqueueEditable(t, svc, ctx)
 	armed = true
