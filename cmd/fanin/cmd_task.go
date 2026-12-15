@@ -39,7 +39,7 @@ const (
 	taskScope = "scope"
 	// taskSupersede points a failed or canceled task at its replacement (SCENARIOS OA-48).
 	taskSupersede = "supersede"
-	// taskRepair runs the repair an undriven task names (SCENARIOS WD-30).
+	// taskRepair runs the repair an undriven task names (SCENARIOS WD-31).
 	taskRepair = "repair"
 )
 

@@ -11,7 +11,7 @@ import (
 // driverRun is the run of the driverOf cases.
 const driverRun model.RunID = "a1-1"
 
-// see SCENARIOS WD-29
+// see SCENARIOS WD-30
 func TestDriverOf(t *testing.T) {
 	working := model.Run{ID: driverRun, State: model.RunWorking}
 	reported := model.Run{ID: driverRun, State: model.RunReported}
@@ -20,30 +20,30 @@ func TestDriverOf(t *testing.T) {
 		in   driverInput
 		want model.DriverKind
 	}{
-		{name: "WD-29_a_working_run_drives", in: driverInput{state: model.TaskRunning, run: working}, want: model.DriverRun},
-		{name: "WD-29_a_starting_run_drives", in: driverInput{state: model.TaskRunning,
+		{name: "WD-30_a_working_run_drives", in: driverInput{state: model.TaskRunning, run: working}, want: model.DriverRun},
+		{name: "WD-30_a_starting_run_drives", in: driverInput{state: model.TaskRunning,
 			run: model.Run{ID: driverRun, State: model.RunStarting}}, want: model.DriverRun},
-		{name: "WD-29_an_armed_timer_drives", in: driverInput{state: model.TaskRunning, run: reported, timers: 1},
+		{name: "WD-30_an_armed_timer_drives", in: driverInput{state: model.TaskRunning, run: reported, timers: 1},
 			want: model.DriverTimer},
-		{name: "WD-29_a_reconcile_repair_in_backoff_drives", in: driverInput{state: model.TaskPostMerge, repairing: true},
+		{name: "WD-30_a_reconcile_repair_in_backoff_drives", in: driverInput{state: model.TaskPostMerge, repairing: true},
 			want: model.DriverTimer},
-		{name: "WD-29_a_lease_drives", in: driverInput{state: model.TaskGating, run: reported, leased: true},
+		{name: "WD-30_a_lease_drives", in: driverInput{state: model.TaskGating, run: reported, leased: true},
 			want: model.DriverLease},
-		{name: "WD-29_an_open_question_drives", in: driverInput{state: model.TaskRunning, run: reported, asked: true},
+		{name: "WD-30_an_open_question_drives", in: driverInput{state: model.TaskRunning, run: reported, asked: true},
 			want: model.DriverQuestion},
-		{name: "WD-29_a_merge_hold_drives", in: driverInput{state: model.TaskGating, run: reported, mergeHeld: true},
+		{name: "WD-30_a_merge_hold_drives", in: driverInput{state: model.TaskGating, run: reported, mergeHeld: true},
 			want: model.DriverHold},
-		{name: "WD-29_an_after_task_drives", in: driverInput{state: model.TaskQueued, afterOpen: true},
+		{name: "WD-30_an_after_task_drives", in: driverInput{state: model.TaskQueued, afterOpen: true},
 			want: model.DriverDependency},
-		{name: "WD-29_a_ready_pr_waits_for_the_go", in: driverInput{state: model.TaskGating, run: reported, ready: true},
+		{name: "WD-30_a_ready_pr_waits_for_the_go", in: driverInput{state: model.TaskGating, run: reported, ready: true},
 			want: model.DriverGo},
-		{name: "WD-29_a_queued_task_has_its_queue_slot", in: driverInput{state: model.TaskQueued}, want: model.DriverQueue},
-		{name: "WD-29_a_needs_owner_task_is_the_owners", in: driverInput{state: model.TaskNeedsOwner}, want: model.DriverOwner},
-		{name: "WD-29_a_paused_task_is_the_owners", in: driverInput{state: model.TaskPaused}, want: model.DriverOwner},
-		{name: "WD-29_the_fanin-567_shape_has_no_driver", in: driverInput{state: model.TaskRunning, run: reported}},
-		{name: "WD-29_a_working_run_whose_pane_is_gone_does_not_drive",
+		{name: "WD-30_a_queued_task_has_its_queue_slot", in: driverInput{state: model.TaskQueued}, want: model.DriverQueue},
+		{name: "WD-30_a_needs_owner_task_is_the_owners", in: driverInput{state: model.TaskNeedsOwner}, want: model.DriverOwner},
+		{name: "WD-30_a_paused_task_is_the_owners", in: driverInput{state: model.TaskPaused}, want: model.DriverOwner},
+		{name: "WD-30_the_fanin-567_shape_has_no_driver", in: driverInput{state: model.TaskRunning, run: reported}},
+		{name: "WD-30_a_working_run_whose_pane_is_gone_does_not_drive",
 			in: driverInput{state: model.TaskRunning, run: working, paneGone: true}},
-		{name: "WD-29_an_idle_gating_task_has_no_driver", in: driverInput{state: model.TaskGating, run: reported}},
+		{name: "WD-30_an_idle_gating_task_has_no_driver", in: driverInput{state: model.TaskGating, run: reported}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -72,9 +72,9 @@ func (r *mergeRig) lateKept(run model.Run) {
 	r.drained()
 }
 
-// see SCENARIOS WD-29, WD-30
+// see SCENARIOS WD-30, WD-31
 func TestUndriven(t *testing.T) {
-	t.Run("WD-29_the_fanin-567_shape_is_flagged_once_after_two_passes_and_counted", func(t *testing.T) {
+	t.Run("WD-30_the_fanin-567_shape_is_flagged_once_after_two_passes_and_counted", func(t *testing.T) {
 		r, _ := widenRig(t, guardConfig(), nil)
 		r.withOwner()
 		r.start()
@@ -106,7 +106,7 @@ func TestUndriven(t *testing.T) {
 			t.Errorf("tasks without driver = %d, want 1", n)
 		}
 	})
-	t.Run("WD-29_an_undriven_task_no_longer_holds_the_active_pr_slot", func(t *testing.T) {
+	t.Run("WD-30_an_undriven_task_no_longer_holds_the_active_pr_slot", func(t *testing.T) {
 		cfg := guardConfig()
 		cfg.Projects[0].MaxActivePRs, cfg.Projects[0].MaxParkedPRs = 1, 2
 		r, _ := widenRig(t, cfg, nil)
@@ -126,7 +126,7 @@ func TestUndriven(t *testing.T) {
 		}
 		r.until(r.runIn(RunID("a2", 1), model.RunWorking))
 	})
-	t.Run("WD-30_take_the_report_adopts_the_late_done_pr_and_starts_the_gate", func(t *testing.T) {
+	t.Run("WD-31_take_the_report_adopts_the_late_done_pr_and_starts_the_gate", func(t *testing.T) {
 		r, _ := widenRig(t, guardConfig(), nil)
 		svc := r.withOwner()
 		r.start()
@@ -148,7 +148,7 @@ func TestUndriven(t *testing.T) {
 			t.Errorf("driven events = %d, want one", len(got))
 		}
 	})
-	t.Run("WD-29_a_task_that_gets_a_driver_back_is_marked_driven_once", func(t *testing.T) {
+	t.Run("WD-30_a_task_that_gets_a_driver_back_is_marked_driven_once", func(t *testing.T) {
 		r, _ := widenRig(t, guardConfig(), nil)
 		svc := r.withOwner()
 		r.start()
@@ -174,7 +174,7 @@ func TestUndriven(t *testing.T) {
 			t.Errorf("tasks without driver = %d, want 0", n)
 		}
 	})
-	t.Run("WD-29_a_restart_does_not_flag_the_task_again", func(t *testing.T) {
+	t.Run("WD-30_a_restart_does_not_flag_the_task_again", func(t *testing.T) {
 		r, _ := widenRig(t, guardConfig(), nil)
 		r.withOwner()
 		r.start()
@@ -196,7 +196,7 @@ func TestUndriven(t *testing.T) {
 			t.Errorf("tasks without driver = %d, want 1", n)
 		}
 	})
-	t.Run("WD-29_an_idle_gating_task_names_retry_gate", func(t *testing.T) {
+	t.Run("WD-30_an_idle_gating_task_names_retry_gate", func(t *testing.T) {
 		r, _ := widenRig(t, guardConfig(), nil)
 		r.withOwner()
 		r.start()
@@ -220,7 +220,7 @@ func TestUndriven(t *testing.T) {
 			t.Errorf("undriven events = %+v, want one naming retry_gate; task %s, reconciled %q, driven %q", got, r.task("a1").State, r.events("a1", model.EventReconciled), r.events("a1", model.EventDriven))
 		}
 	})
-	t.Run("WD-29_a_reported_run_with_nothing_to_adopt_names_resume", func(t *testing.T) {
+	t.Run("WD-30_a_reported_run_with_nothing_to_adopt_names_resume", func(t *testing.T) {
 		r, _ := widenRig(t, guardConfig(), nil)
 		r.withOwner()
 		r.start()

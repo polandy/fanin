@@ -55,7 +55,7 @@ type progress struct {
 	// leases are the stored activity leases, leased the tasks with a live one (SCENARIOS WD-9).
 	leases []store.Lease
 	leased map[model.TaskID]bool
-	// armed are all armed timers of each task, whatever their kind; open marks the open tasks (SCENARIOS WD-29).
+	// armed are all armed timers of each task, whatever their kind; open marks the open tasks (SCENARIOS WD-30).
 	armed map[model.TaskID][]store.Timer
 	open  map[model.TaskID]bool
 }

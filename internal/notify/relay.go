@@ -111,7 +111,7 @@ const (
 	stateUndriven   = string(model.EventUndriven)
 )
 
-// RepairCommand is the command an undriven note names; the task id follows (SCENARIOS WD-30).
+// RepairCommand is the command an undriven note names; the task id follows (SCENARIOS WD-31).
 const RepairCommand = "fanin task repair "
 
 func (r *Relay) note(ctx context.Context, ev model.Event) (Note, bool, error) {

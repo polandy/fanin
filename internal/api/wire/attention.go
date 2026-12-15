@@ -34,7 +34,7 @@ const (
 	// AttentionGateRed is a red gate with none of those causes (a timeout, an unposted check, a closed PR).
 	AttentionGateRed = "gate_red"
 	AttentionHeld    = "held"
-	// AttentionUndriven is an open task nothing drives; the owner confirms its repair (SCENARIOS WD-29).
+	// AttentionUndriven is an open task nothing drives; the owner confirms its repair (SCENARIOS WD-30).
 	AttentionUndriven = "undriven"
 )
 
@@ -50,7 +50,7 @@ type Attention struct {
 	Repair string `json:"repair,omitempty"`
 }
 
-// Undriven is the open undriven episode of a task (SCENARIOS WD-29).
+// Undriven is the open undriven episode of a task (SCENARIOS WD-30).
 type Undriven struct {
 	Since  time.Time `json:"since"`
 	Repair string    `json:"repair"`

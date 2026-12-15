@@ -57,7 +57,7 @@ type snapFacts struct {
 	fixBlocked, fixAdmitted map[model.TaskID]model.Event
 	// overBudget is the newest token_over_budget event of each open task (SCENARIOS AW-61).
 	overBudget map[model.TaskID]model.Event
-	// undriven and driven are the newest undriven and driven events of each open task (SCENARIOS WD-29).
+	// undriven and driven are the newest undriven and driven events of each open task (SCENARIOS WD-30).
 	undriven, driven map[model.TaskID]model.Event
 }
 

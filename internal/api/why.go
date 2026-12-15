@@ -27,7 +27,7 @@ const (
 	WhyGate          WhyCode = "gate"
 	WhyTimer         WhyCode = "timer"
 	WhyReady         WhyCode = "ready"
-	// WhyUndriven is a task the reconciliation pass flagged as undriven (SCENARIOS WD-29).
+	// WhyUndriven is a task the reconciliation pass flagged as undriven (SCENARIOS WD-30).
 	WhyUndriven WhyCode = "undriven"
 	// WhyNoDriver means no reason was found; that is a bug (SCENARIOS BR-13).
 	WhyNoDriver WhyCode = "no_driver"

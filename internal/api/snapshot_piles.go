@@ -12,7 +12,7 @@ import (
 )
 
 // pileUps returns why each queued task waits: behind its project's active PR or at its parked ceiling (SCENARIOS CH-8),
-// and with withHolds behind a hold that stops dispatch (SCENARIOS UI-R15). An undriven task's PR is parked (WD-29).
+// and with withHolds behind a hold that stops dispatch (SCENARIOS UI-R15). An undriven task's PR is parked (WD-30).
 func pileUps(tasks []model.Task, holds []model.Hold, open map[string][]model.OpenPR, undriven map[model.TaskID]bool,
 	info []wire.ProjectInfo, withHolds bool) map[string]model.Skip {
 	fixes := map[model.TaskID]bool{}
@@ -90,7 +90,7 @@ func mergeHeld(holds []model.Hold, project string, task model.TaskID, pr int) bo
 	})
 }
 
-// undrivenOf is the open undriven episode of task id, nil for none (SCENARIOS WD-29).
+// undrivenOf is the open undriven episode of task id, nil for none (SCENARIOS WD-30).
 func undrivenOf(f snapFacts, id model.TaskID) *wire.Undriven {
 	u, ok := f.undriven[id]
 	d, dok := f.driven[id]
@@ -138,7 +138,7 @@ func (s *Server) doneWaits(ctx context.Context, f snapFacts) (map[model.TaskID]b
 // errNoRepairer is an owner channel that cannot repair an undriven task; a build error, never a verdict.
 var errNoRepairer = errors.New("api: the owner channel has no RepairUndriven; build api.Config with internal/owner")
 
-// UndrivenRepairer runs the repair an undriven task names (SCENARIOS WD-30).
+// UndrivenRepairer runs the repair an undriven task names (SCENARIOS WD-31).
 type UndrivenRepairer interface {
 	RepairUndriven(ctx context.Context, task model.TaskID) (model.UndrivenRepair, error)
 }

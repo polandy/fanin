@@ -1,13 +1,13 @@
 package model
 
 // EventUndriven records an open task the reconciliation pass found without a driver on two passes in a row; its
-// attrs name the repair the owner may confirm and the task and run state it was seen in (SCENARIOS WD-29).
+// attrs name the repair the owner may confirm and the task and run state it was seen in (SCENARIOS WD-30).
 const EventUndriven EventType = "undriven"
 
-// EventDriven ends an undriven episode: the task has a driver again, or the owner ran its repair (SCENARIOS WD-29).
+// EventDriven ends an undriven episode: the task has a driver again, or the owner ran its repair (SCENARIOS WD-30).
 const EventDriven EventType = "driven"
 
-// DriverKind names what moves an open task on (SCENARIOS WD-29).
+// DriverKind names what moves an open task on (SCENARIOS WD-30).
 type DriverKind string
 
 // The driver kinds, in the order the reconciliation pass looks for them.
@@ -38,7 +38,7 @@ const (
 var AllDriverKinds = []DriverKind{DriverQuestion, DriverOwner, DriverLease, DriverRun, DriverTimer, DriverHold, DriverGo,
 	DriverDependency, DriverQueue, DriverRepair}
 
-// UndrivenRepair is the owner-confirmed action that gives an undriven task its driver back (SCENARIOS WD-29).
+// UndrivenRepair is the owner-confirmed action that gives an undriven task its driver back (SCENARIOS WD-30).
 type UndrivenRepair string
 
 // The repairs of an undriven task.

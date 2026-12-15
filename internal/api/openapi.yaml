@@ -1195,7 +1195,7 @@ paths:
       summary: Run the repair an undriven task names
       description: >-
         Runs exactly the repair the task's open undriven episode names (take_report, retry_gate or resume) and ends
-        the episode; 409 when the task has a driver again (SCENARIOS WD-30).
+        the episode; 409 when the task has a driver again (SCENARIOS WD-31).
       operationId: post_tasks_id_repair
       x-fanin-auth: owner
       security:
@@ -4928,7 +4928,7 @@ components:
           description: 'Attention says why the task needs the owner or is stuck; nil when it moves on its own (SCENARIOS UI-R13).'
         undriven:
           $ref: '#/components/schemas/Undriven'
-          description: 'Undriven is set while nothing drives the open task (SCENARIOS WD-29).'
+          description: 'Undriven is set while nothing drives the open task (SCENARIOS WD-30).'
         editable:
           type: boolean
           description: 'Editable marks a queued or backlog task without a run: PATCH /api/v1/tasks/{id} may change it (SCENARIOS IN-7).'
@@ -5323,7 +5323,7 @@ components:
     Undriven:
       type: object
       description: >-
-        Undriven is the open undriven episode of a task (SCENARIOS WD-29).
+        Undriven is the open undriven episode of a task (SCENARIOS WD-30).
       required: [since, repair, detail]
       properties:
         since:

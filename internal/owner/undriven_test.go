@@ -41,10 +41,10 @@ func (e *env) tx(t *testing.T, fn func(context.Context, *store.Tx) error) {
 	}
 }
 
-// see SCENARIOS WD-30
+// see SCENARIOS WD-31
 func TestRepairUndriven(t *testing.T) {
 	ctx := context.Background()
-	t.Run("WD-30_take_the_report_adopts_the_late_done_pr_and_starts_the_gate", func(t *testing.T) {
+	t.Run("WD-31_take_the_report_adopts_the_late_done_pr_and_starts_the_gate", func(t *testing.T) {
 		e := newEnv(t)
 		e.undriven(t, model.RepairTakeReport)
 		got, err := e.svc.RepairUndriven(ctx, taskID)
@@ -68,7 +68,7 @@ func TestRepairUndriven(t *testing.T) {
 			t.Errorf("second repair = %v, want ErrHasDriver", err)
 		}
 	})
-	t.Run("WD-30_retry_gate_gates_the_reported_done_pr_again", func(t *testing.T) {
+	t.Run("WD-31_retry_gate_gates_the_reported_done_pr_again", func(t *testing.T) {
 		e := newEnv(t)
 		e.reportPR(t)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
@@ -84,7 +84,7 @@ func TestRepairUndriven(t *testing.T) {
 			t.Errorf("gate_retried events = %d, want 1", n)
 		}
 	})
-	t.Run("WD-30_resume_ends_the_open_run_and_queues_the_task", func(t *testing.T) {
+	t.Run("WD-31_resume_ends_the_open_run_and_queues_the_task", func(t *testing.T) {
 		e := newEnv(t)
 		e.undriven(t, model.RepairResume)
 		if _, err := e.svc.RepairUndriven(ctx, taskID); err != nil {
@@ -103,8 +103,8 @@ func TestRepairUndriven(t *testing.T) {
 		before func(t *testing.T, e *env)
 		want   string
 	}{
-		{name: "WD-30_a_repair_without_an_undriven_episode_is_refused", want: "not flagged undriven"},
-		{name: "WD-30_a_repair_after_the_driver_came_back_is_refused", want: "has a driver again",
+		{name: "WD-31_a_repair_without_an_undriven_episode_is_refused", want: "not flagged undriven"},
+		{name: "WD-31_a_repair_after_the_driver_came_back_is_refused", want: "has a driver again",
 			before: func(t *testing.T, e *env) {
 				e.undriven(t, model.RepairTakeReport)
 				e.tx(t, func(ctx context.Context, tx *store.Tx) error {
@@ -113,19 +113,19 @@ func TestRepairUndriven(t *testing.T) {
 					return err
 				})
 			}},
-		{name: "WD-30_a_repair_on_a_task_with_an_open_question_is_refused", want: "open question",
+		{name: "WD-31_a_repair_on_a_task_with_an_open_question_is_refused", want: "open question",
 			before: func(t *testing.T, e *env) {
 				e.undriven(t, model.RepairTakeReport)
 				e.ask(t, model.QuestionDialog, false)
 			}},
-		{name: "WD-30_a_repair_on_a_task_whose_state_moved_is_refused", want: "is gating",
+		{name: "WD-31_a_repair_on_a_task_whose_state_moved_is_refused", want: "is gating",
 			before: func(t *testing.T, e *env) {
 				e.undriven(t, model.RepairTakeReport)
 				e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 					return tx.SetTaskState(ctx, taskID, model.TaskGating, "")
 				})
 			}},
-		{name: "WD-30_a_repair_on_a_task_with_a_live_lease_is_refused", want: "lease",
+		{name: "WD-31_a_repair_on_a_task_with_a_live_lease_is_refused", want: "lease",
 			before: func(t *testing.T, e *env) {
 				e.undriven(t, model.RepairTakeReport)
 				if _, err := e.st.TakeLease(ctx, store.LeaseRequest{Kind: model.LeaseMerge, Project: proj, TaskID: taskID,
@@ -133,7 +133,7 @@ func TestRepairUndriven(t *testing.T) {
 					t.Fatal(err)
 				}
 			}},
-		{name: "WD-30_a_repair_on_a_task_with_a_driving_timer_is_refused", want: "timer",
+		{name: "WD-31_a_repair_on_a_task_with_a_driving_timer_is_refused", want: "timer",
 			before: func(t *testing.T, e *env) {
 				e.undriven(t, model.RepairTakeReport)
 				e.tx(t, func(ctx context.Context, tx *store.Tx) error {
@@ -142,7 +142,7 @@ func TestRepairUndriven(t *testing.T) {
 					return err
 				})
 			}},
-		{name: "WD-30_a_repair_on_a_task_whose_run_moved_is_refused", want: "it moved on",
+		{name: "WD-31_a_repair_on_a_task_whose_run_moved_is_refused", want: "it moved on",
 			before: func(t *testing.T, e *env) {
 				e.undriven(t, model.RepairTakeReport)
 				e.tx(t, func(ctx context.Context, tx *store.Tx) error {
@@ -165,7 +165,7 @@ func TestRepairUndriven(t *testing.T) {
 			}
 		})
 	}
-	t.Run("WD-30_a_state_budget_watchdog_is_no_driver", func(t *testing.T) {
+	t.Run("WD-31_a_state_budget_watchdog_is_no_driver", func(t *testing.T) {
 		e := newEnv(t)
 		e.undriven(t, model.RepairTakeReport)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
@@ -182,7 +182,7 @@ func TestRepairUndriven(t *testing.T) {
 		repair model.UndrivenRepair
 		setup  func(t *testing.T, e *env)
 	}{
-		{name: "WD-30_take_the_report_without_a_late_done_pr_is_refused", repair: model.RepairTakeReport,
+		{name: "WD-31_take_the_report_without_a_late_done_pr_is_refused", repair: model.RepairTakeReport,
 			setup: func(t *testing.T, e *env) {
 				e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 					if err := tx.SetRunState(ctx, runID, model.RunWorking, ""); err != nil {
@@ -191,7 +191,7 @@ func TestRepairUndriven(t *testing.T) {
 					return tx.SetRunState(ctx, runID, model.RunReported, "")
 				})
 			}},
-		{name: "WD-30_take_the_report_of_a_late_result_without_a_pr_is_refused", repair: model.RepairTakeReport,
+		{name: "WD-31_take_the_report_of_a_late_result_without_a_pr_is_refused", repair: model.RepairTakeReport,
 			setup: func(t *testing.T, e *env) {
 				e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 					if err := tx.SetRunState(ctx, runID, model.RunWorking, ""); err != nil {
@@ -203,7 +203,7 @@ func TestRepairUndriven(t *testing.T) {
 					return tx.RecordLateResult(ctx, runID, model.Result{Kind: model.ResultNothing, Text: "none"})
 				})
 			}},
-		{name: "WD-30_retry_gate_without_a_reported_pr_is_refused", repair: model.RepairRetryGate,
+		{name: "WD-31_retry_gate_without_a_reported_pr_is_refused", repair: model.RepairRetryGate,
 			setup: func(t *testing.T, e *env) {
 				e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 					if err := tx.SetRunState(ctx, runID, model.RunWorking, ""); err != nil {
@@ -231,7 +231,7 @@ func TestRepairUndriven(t *testing.T) {
 			}
 		})
 	}
-	t.Run("WD-30_retry_gate_moves_a_gating_task_back_to_running", func(t *testing.T) {
+	t.Run("WD-31_retry_gate_moves_a_gating_task_back_to_running", func(t *testing.T) {
 		e := newEnv(t)
 		e.reportPR(t)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {

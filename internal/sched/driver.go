@@ -28,7 +28,7 @@ type driverInput struct {
 // ownerStates are the states the owner holds a task in.
 var ownerStates = []model.TaskState{model.TaskNeedsOwner, model.TaskPaused, model.TaskFailed}
 
-// driverOf names the first driver of a task in model.DriverKind order; empty when nothing drives it (SCENARIOS WD-29).
+// driverOf names the first driver of a task in model.DriverKind order; empty when nothing drives it (SCENARIOS WD-30).
 func driverOf(in driverInput) model.DriverKind {
 	switch {
 	case in.asked:
@@ -58,7 +58,7 @@ func liveWorker(run model.Run) bool {
 	return run.State == model.RunStarting || run.State == model.RunWorking || run.State == model.RunStalled
 }
 
-// UndrivenPasses is how many passes in a row find an open task without a driver before it is flagged (SCENARIOS WD-29).
+// UndrivenPasses is how many passes in a row find an open task without a driver before it is flagged (SCENARIOS WD-30).
 const UndrivenPasses = 2
 
 // The details of the undriven and driven events.
@@ -67,7 +67,7 @@ const (
 	// UndrivenLateDetail follows UndrivenDetail when the reported run has a late done_pr nothing acts on.
 	UndrivenLateDetail = ", its late done_pr #%d not acted on"
 	DrivenDetail       = "driver back: "
-	// UndrivenParkReason is why an undriven task's PR is parked (SCENARIOS WD-29).
+	// UndrivenParkReason is why an undriven task's PR is parked (SCENARIOS WD-30).
 	UndrivenParkReason = "no driver: the owner confirms its repair"
 )
 
@@ -171,7 +171,7 @@ func (s *Scheduler) reconcileDriven(ctx context.Context, p config.Project, t mod
 
 // checkDriver looks for the driver of open task t after its repairs: a task without one counts as driverless
 // unless counted already, and on the second pass in a row gets its one undriven event; a flagged task that has a
-// driver again gets its driven event (SCENARIOS WD-29).
+// driver again gets its driven event (SCENARIOS WD-30).
 func (s *Scheduler) checkDriver(ctx context.Context, p config.Project, t model.Task, pr progress, asked, counted bool) error {
 	kind := driverOf(s.driverInputOf(t, pr, asked))
 	if kind != "" {

@@ -1826,7 +1826,7 @@ type Task struct {
 	// Triage Triage is the class of the task's latest failure triage; empty before one (SCENARIOS TR-6).
 	Triage *string `json:"triage,omitempty"`
 
-	// Undriven Undriven is the open undriven episode of a task (SCENARIOS WD-29).
+	// Undriven Undriven is the open undriven episode of a task (SCENARIOS WD-30).
 	Undriven  *Undriven `json:"undriven,omitempty"`
 	UpdatedAt time.Time `json:"updated_at"`
 	Upgrade   *bool     `json:"upgrade,omitempty"`
@@ -1991,7 +1991,7 @@ type TokenTotal struct {
 	UsdEq *float32 `json:"usd_eq"`
 }
 
-// Undriven Undriven is the open undriven episode of a task (SCENARIOS WD-29).
+// Undriven Undriven is the open undriven episode of a task (SCENARIOS WD-30).
 type Undriven struct {
 	Detail string    `json:"detail"`
 	Repair string    `json:"repair"`
@@ -3508,7 +3508,7 @@ type ClientInterface interface {
 
 	// PostTasksIdRepair Run the repair an undriven task names
 	//
-	// Runs exactly the repair the task's open undriven episode names (take_report, retry_gate or resume) and ends the episode; 409 when the task has a driver again (SCENARIOS WD-30).
+	// Runs exactly the repair the task's open undriven episode names (take_report, retry_gate or resume) and ends the episode; 409 when the task has a driver again (SCENARIOS WD-31).
 	//
 	// Corresponds with POST /api/v1/tasks/{id}/repair (the `PostTasksIdRepair` operationId).
 	PostTasksIdRepair(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5511,7 +5511,7 @@ func (c *Client) PostTasksIdRelease(ctx context.Context, id string, body PostTas
 
 // PostTasksIdRepair Run the repair an undriven task names
 //
-// Runs exactly the repair the task's open undriven episode names (take_report, retry_gate or resume) and ends the episode; 409 when the task has a driver again (SCENARIOS WD-30).
+// Runs exactly the repair the task's open undriven episode names (take_report, retry_gate or resume) and ends the episode; 409 when the task has a driver again (SCENARIOS WD-31).
 //
 // Corresponds with POST /api/v1/tasks/{id}/repair (the `PostTasksIdRepair` operationId).
 func (c *Client) PostTasksIdRepair(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10906,7 +10906,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostTasksIdRepairWithResponse Run the repair an undriven task names
 	//
-	// Runs exactly the repair the task's open undriven episode names (take_report, retry_gate or resume) and ends the episode; 409 when the task has a driver again (SCENARIOS WD-30).
+	// Runs exactly the repair the task's open undriven episode names (take_report, retry_gate or resume) and ends the episode; 409 when the task has a driver again (SCENARIOS WD-31).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -18117,7 +18117,7 @@ func (c *ClientWithResponses) PostTasksIdReleaseWithResponse(ctx context.Context
 
 // PostTasksIdRepairWithResponse Run the repair an undriven task names
 //
-// Runs exactly the repair the task's open undriven episode names (take_report, retry_gate or resume) and ends the episode; 409 when the task has a driver again (SCENARIOS WD-30).
+// Runs exactly the repair the task's open undriven episode names (take_report, retry_gate or resume) and ends the episode; 409 when the task has a driver again (SCENARIOS WD-31).
 //
 // Returns a wrapper object for the known response body format(s).
 //

@@ -316,7 +316,10 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
 - **Blocked lane tasks (WD-27)**: `model.Evaluate` also returns `FixBlocked`, the ready lane tasks that have a lane
   slot and are kept from starting by a stop hold, a full physical slot count (`NoSlot`) or an unreadable holds read
   (`LaneUnreadable`). `liveness` appends `fix_blocked{reason}` and opens one `stalled` question per task and reason
-  (deduped in memory until the block clears) and raises no project deadlock question on top. `fix_queued{source}` is
+  (deduped in memory per project until the block clears: one project's pass never forgets another's blocked task,
+  WD-29) and raises no project deadlock question on top. While the task stays blocked, `closeStalls` (the
+  `liveness` and `loop_stall_after` passes, which close a busy project's `stalled` questions with "the project moved
+  on") leaves its question open; a `no_slot` task starts on the pass that a freed slot's event wakes, with no retry. `fix_queued{source}` is
   appended once for each task that joins the lane and `fix_admitted` when a lane task starts. An active PR with a red
   gate, no working run and no driven lane task is not a live reason.
 - **`worker_max_wall` (WD-5)**: the `worker_timeout` timer looks again at `worker_max_wall` after the run's start
@@ -1327,7 +1330,7 @@ Any other open task is driven by its dependencies, a hold, the dispatcher, a sta
 merge. A store read or write that fails fails the step and is retried after `RetryAfter`; nothing is repaired. A
 failed owner ask or close is logged and tried again by the next pass.
 
-### Driver invariant (WD-29, WD-30)
+### Driver invariant (WD-30, WD-31)
 
 The repairs above fix gaps fanin knows. The invariant names the other side: every open task has a driver, and a
 task without one is shown to the owner instead of left silent. After its repairs, the pass looks for the first

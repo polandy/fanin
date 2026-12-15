@@ -293,6 +293,16 @@ These scenarios cover how a hung loop is detected and killed.
   Mark: NEW.
 
 **WD-29**
+- Given: a project with `loop_stall_after` set, a second scheduled project, every physical slot busy, and a ready
+  fix-lane task admitted past the full lane (a fix of a running lane task) that therefore gets `no_slot`.
+- Then: the task gets exactly one `fix_blocked` (`no_slot`) and one `stalled` question, and no further one on later
+  passes: another project's liveness pass does not forget it, and the stall check does not close its question with
+  "the project moved on" while no slot is free. When a slot frees (a running task ends), the lane task starts on
+  the pass that event wakes, and its question closes.
+- Source: owner task fanin-1017 (2026-12-15: about 30 events per second after an unpark). Test:
+  `internal/sched/fix_block_test.go`. Mark: NEW.
+
+**WD-30**
 - Given: an open task and the reconciliation pass (WD-8). A task's drivers are, in this order: an open owner question
   (`question`); a `needs_owner`, `paused` or `failed` state, which the owner holds (`owner`); background work in
   flight: a live store lease, a gate turn, a PR read, a picker, a work save or a pending retry (`lease`); a live run
@@ -317,8 +327,8 @@ These scenarios cover how a hung loop is detected and killed.
   fanin-567). Test: `internal/sched/undriven_test.go`, `internal/model/pileup_test.go`,
   `internal/api/attention_test.go`, `internal/api/why_test.go`, `internal/notify/relay_test.go`. Mark: NEW.
 
-**WD-30**
-- Given: a task with an open undriven episode (WD-29) and the owner's `fanin task repair <id>`
+**WD-31**
+- Given: a task with an open undriven episode (WD-30) and the owner's `fanin task repair <id>`
   (`POST /api/v1/tasks/{id}/repair`).
 - Then: fanind runs exactly the repair the `undriven` event named, in one transaction, and appends one `driven`
   event (attr `driver` `repair`): `take_report` stores the late `done_pr` as the run's result and appends

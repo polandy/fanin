@@ -23,7 +23,7 @@ event. A store error is a 500 with the cause; the endpoint never answers with pa
 | `fanin_resources_open` | gauge | `kind` | registered resources not yet released, summed over projects, every kind listed (SW-6) |
 | `fanin_pick_fallbacks_total` | counter | `project` | `pick_fallback` events (PK-11) |
 | `fanin_late_reports_total` | counter | `project` | `late_result` events (OB-11) |
-| `fanin_tasks_without_driver` | gauge | | open tasks the last reconciliation pass found without a driver (unobserved run, missing timers, unread gate, running without a live run, `post_merge` without its merge, gating idle after a merge error, or none of the drivers of WD-29), each task once; 0 until the first pass (OB-11, WD-29) |
+| `fanin_tasks_without_driver` | gauge | | open tasks the last reconciliation pass found without a driver (unobserved run, missing timers, unread gate, running without a live run, `post_merge` without its merge, gating idle after a merge error, or none of the drivers of WD-30), each task once; 0 until the first pass (OB-11, WD-30) |
 | `fanin_nudges_avoided_total` | counter | | nudges withheld because a budget (fix rounds, tokens, context, review or conflict nudges) was spent; counted in the process, so it restarts at 0 (OB-11) |
 | `fanin_reconcile_deferrals_total` | counter | | reconciliation passes that were due while store events were unread and waited, at most `ReconcileMaxDefer` (WD-8); counted in the process, so it restarts at 0 |
 | `fanin_api_streams_open` | gauge | | SSE streams and waits of the API holding a slot of `api.max_streams` (AC-10) |

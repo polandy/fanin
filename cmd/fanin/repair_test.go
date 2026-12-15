@@ -10,9 +10,9 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// see SCENARIOS WD-30
+// see SCENARIOS WD-31
 func TestTaskRepair(t *testing.T) {
-	t.Run("WD-30_task_repair_runs_the_named_repair", func(t *testing.T) {
+	t.Run("WD-31_task_repair_runs_the_named_repair", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
 			if err := tx.CreateTask(ctx, model.Task{ID: "u1", Project: projAlpha, Title: "stuck", Shape: model.ShapePR,
@@ -39,7 +39,7 @@ func TestTaskRepair(t *testing.T) {
 			t.Errorf("second repair exit %d, stderr %q; want refused with the reason", code, errOut)
 		}
 	})
-	t.Run("WD-30_task_repair_needs_one_task", func(t *testing.T) {
+	t.Run("WD-31_task_repair_needs_one_task", func(t *testing.T) {
 		_, _, url := startOwnerDaemon(t)
 		if code, _, _ := ownerRun(t, url, "task", "repair"); code != cli.ExitUsage {
 			t.Errorf("exit %d, want usage", code)

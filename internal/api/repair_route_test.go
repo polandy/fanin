@@ -52,10 +52,10 @@ func (e *ownerEnv) taskOf(t *testing.T, id string) wire.Task {
 	return wire.Task{}
 }
 
-// see SCENARIOS WD-29, WD-30
+// see SCENARIOS WD-30, WD-31
 func TestRepairRoute(t *testing.T) {
 	ctx := context.Background()
-	t.Run("WD-29_an_undriven_task_needs_you_and_why_names_the_repair", func(t *testing.T) {
+	t.Run("WD-30_an_undriven_task_needs_you_and_why_names_the_repair", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		e.undriven(t)
 		task := e.taskOf(t, "t1")
@@ -70,7 +70,7 @@ func TestRepairRoute(t *testing.T) {
 			t.Errorf("why = %+v, %v; want undriven naming the command", why, err)
 		}
 	})
-	t.Run("WD-30_repair_takes_the_report_once_then_answers_409", func(t *testing.T) {
+	t.Run("WD-31_repair_takes_the_report_once_then_answers_409", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		e.undriven(t)
 		ack, err := e.c.RepairTask(ctx, "t1")
@@ -89,7 +89,7 @@ func TestRepairRoute(t *testing.T) {
 			t.Errorf("error %q does not say why", err)
 		}
 	})
-	t.Run("WD-30_an_owner_channel_without_repair_answers_500", func(t *testing.T) {
+	t.Run("WD-31_an_owner_channel_without_repair_answers_500", func(t *testing.T) {
 		st := storetest.Open(t, clock.NewManual(t0))
 		reg := NewRegistry()
 		RegisterBuiltins(reg)

@@ -134,7 +134,7 @@ func TestClassOf(t *testing.T) {
 		})
 	}
 	for _, state := range []TaskState{TaskRunning, TaskGating, TaskQueued} {
-		t.Run("WD-29_an_undriven_"+string(state)+"_task_holds_no_active_slot", func(t *testing.T) {
+		t.Run("WD-30_an_undriven_"+string(state)+"_task_holds_no_active_slot", func(t *testing.T) {
 			if got := ClassOf(state, false, true); got != ClassParked {
 				t.Errorf("ClassOf(%s, undriven) = %s, want parked", state, got)
 			}

@@ -7,7 +7,7 @@ import (
 	"github.com/polandy/fanin/internal/cli"
 )
 
-// runTaskRepair confirms the repair an undriven task names (SCENARIOS WD-30).
+// runTaskRepair confirms the repair an undriven task names (SCENARIOS WD-31).
 func runTaskRepair(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	if len(args) != 1 {
 		return cli.Usagef("task repair needs exactly one task: fanin task repair <task>")

@@ -28,7 +28,7 @@ const (
 	reasonGateRed    = "Gate red: the worker looks into it"
 )
 
-// repairWords say what each repair of an undriven task does (SCENARIOS WD-30).
+// repairWords say what each repair of an undriven task does (SCENARIOS WD-31).
 var repairWords = map[model.UndrivenRepair]string{
 	model.RepairTakeReport: "take the report",
 	model.RepairRetryGate:  "gate the reported PR again",

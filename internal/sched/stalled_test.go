@@ -31,7 +31,7 @@ func stalledRig(t *testing.T) *harness {
 }
 
 // seedGatedPR seeds a1-like gating task id with an open PR whose gate is read again in a month: an active PR with a
-// driver, so the driver invariant leaves it holding the slot (SCENARIOS WD-29).
+// driver, so the driver invariant leaves it holding the slot (SCENARIOS WD-30).
 func (h *harness) seedGatedPR(id model.TaskID) {
 	h.t.Helper()
 	h.seedOpenPR(id, model.TaskGating)

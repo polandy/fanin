@@ -101,7 +101,7 @@ func HeldOpen(t Task, runs []Run, serial bool) (OpenPR, bool) {
 }
 
 // ClassOf returns the class of the PR a task in state holds; mergeHeld is true when a hold stops its merge and
-// undriven when nothing drives the task, which parks it for the owner's repair (SCENARIOS WD-29).
+// undriven when nothing drives the task, which parks it for the owner's repair (SCENARIOS WD-30).
 func ClassOf(state TaskState, mergeHeld, undriven bool) PRClass {
 	switch state {
 	case TaskGating, TaskRunning, TaskQueued:

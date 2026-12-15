@@ -99,7 +99,7 @@ func TestRelay(t *testing.T) {
 	}
 }
 
-// TestRelayUndriven see SCENARIOS WD-29: an undriven event is one high note; the driven event that ends it is none.
+// TestRelayUndriven see SCENARIOS WD-30: an undriven event is one high note; the driven event that ends it is none.
 func TestRelayUndriven(t *testing.T) {
 	ctx := context.Background()
 	st := storetest.Open(t, clock.NewManual(time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)))

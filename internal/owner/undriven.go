@@ -12,7 +12,7 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// ErrHasDriver refuses the repair of a task that is not undriven, or no longer (SCENARIOS WD-30).
+// ErrHasDriver refuses the repair of a task that is not undriven, or no longer (SCENARIOS WD-31).
 var ErrHasDriver = errors.New("owner: task has a driver")
 
 // RepairDetail leads the detail of the events an owner repair appends; the repair follows.
@@ -22,7 +22,7 @@ const RepairDetail = "owner repair of an undriven task: "
 const stateBudgetTimer = "state_budget"
 
 // RepairUndriven runs the repair the open undriven episode of task id names and ends the episode, in one
-// transaction; it refuses with ErrHasDriver when the task has a driver again (SCENARIOS WD-30).
+// transaction; it refuses with ErrHasDriver when the task has a driver again (SCENARIOS WD-31).
 func (s *Service) RepairUndriven(ctx context.Context, id model.TaskID) (model.UndrivenRepair, error) {
 	if err := s.liveDriver(ctx, id); err != nil {
 		return "", fmt.Errorf("owner: repair task %q: %w", id, err)
