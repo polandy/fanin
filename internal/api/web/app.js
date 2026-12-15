@@ -59,7 +59,8 @@ const APP_TITLE = 'fanin';
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 // DONE_TEXT is the brief confirmation of a command, by the last segment of its path.
 const DONE_TEXT = {
-  tasks: 'Task queued', answer: 'Answer sent', go: 'Go sent', resume: 'Resumed', cancel: 'Task cancelled', release: 'Wait dropped',
+  tasks: 'Task queued', answer: 'Answer sent', go: 'Go asked: approve it', resume: 'Resumed', cancel: 'Cancel asked: approve it', release: 'Wait dropped',
+  approve: 'Approved', deny: 'Denied', session: 'Approvals unlocked',
   pause: 'Project paused', lift: 'Hold lifted', confirm: 'Decision confirmed', overturn: 'Decision overturned',
 };
 
@@ -241,7 +242,7 @@ export async function readError(resp) {
 
 // post calls a command endpoint exactly like the CLI client; a failure is shown, never swallowed. hooks.onOk gets the
 // parsed answer; hooks.onFail({status, code, msg}) shows a refusal itself instead of the notice bar; hooks.method
-// sends a PATCH instead of a POST.
+// sends a PATCH instead of a POST; hooks.noSignIn hands a 401 to onFail instead of the sign-in (the confirm routes).
 export async function post(path, body, errorKey, hooks = {}) {
   const fail = (msg, retryable, status = 0, code = '') => {
     if (hooks.onFail) hooks.onFail({ status, code, msg });
@@ -269,7 +270,7 @@ export async function post(path, body, errorKey, hooks = {}) {
     if (hooks.onOk) hooks.onOk(data);
     return true;
   }
-  if (resp.status === 401) {
+  if (resp.status === 401 && !hooks.noSignIn) {
     await loadWho(true);
     if (signIn({ path, body: body || {}, errorKey, ...(hooks.method ? { method } : {}) })) return false;
   }

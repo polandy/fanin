@@ -61,7 +61,9 @@ test('UI-R42 at 1440x900 the confirmation counts in Needs you and is a review it
       await page.locator('#review .rnext').click();
     }
     assert.deepStrictEqual(kinds, ['Question', 'Ready for go', 'Confirm', 'Hold']);
-    const card = await H.reviewTo(page, 'Cancel task c1');
+    await page.locator('#review .rprev').click();
+    await page.locator('#review .rprev').click();
+    const card = page.locator('#review .rcard');
     assert.match(await card.innerText(), /Cancel task c1: 4 open tasks wait on it/);
     const approve = page.locator('#review .rmain button.cf-approve');
     const deny = page.locator('#review .rmain button.cf-deny');
@@ -118,7 +120,7 @@ test('UI-R42 a 401 opens Unlock approvals; the token goes once to the session ro
     assert.ok(daemon.posts.every((p) => p.auth === ''));
     const stored = await page.evaluate(() => JSON.stringify({ ...sessionStorage }) + JSON.stringify({ ...localStorage }) + location.href);
     assert.ok(!stored.includes(TOKEN), 'the token is never stored or put in the URL');
-    assert.strictEqual(await page.locator('dialog.unlock').count(), 0);
+    await page.waitForSelector('dialog.unlock', { state: 'detached' });
     assert.deepStrictEqual(errors.filter((e) => !/401/.test(e)), []);
   } finally { await context.close(); }
 });

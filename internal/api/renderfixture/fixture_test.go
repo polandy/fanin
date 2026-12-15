@@ -689,3 +689,32 @@ func TestLR9_FixtureServesLearnTasks(t *testing.T) {
 		t.Errorf("learn all/alpha = %+v / %+v, want both / only a-1", all.Tasks, alpha.Tasks)
 	}
 }
+
+// see SCENARIOS UI-R42: the fixture source lists its confirmations by status; a pending one past its expiry is expired.
+func TestUIR42_FixtureConfirmationsByStatus(t *testing.T) {
+	fx := loadTestFixture(t)
+	now := fx.Clock().Now()
+	fx.Confirmations = []model.Confirmation{
+		{ID: "cf-2", Action: model.ConfirmCancel, Task: "a", ExpiresAt: now.Add(time.Minute), Status: model.ConfirmPending},
+		{ID: "cf-1", Action: model.ConfirmGo, Task: "b", ExpiresAt: now, Status: model.ConfirmPending},
+		{ID: "cf-0", Action: model.ConfirmGo, Task: "c", ExpiresAt: now.Add(time.Hour), Status: model.ConfirmApproved},
+	}
+	ids := func(status model.ConfirmStatus) []string {
+		cs, err := fx.Source().Confirmations(context.Background(), status)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, c := range cs {
+			out = append(out, c.ID)
+		}
+		return out
+	}
+	for status, want := range map[model.ConfirmStatus][]string{
+		model.ConfirmPending: {"cf-2"}, model.ConfirmExpired: {"cf-1"}, model.ConfirmApproved: {"cf-0"},
+	} {
+		if got := ids(status); !slices.Equal(got, want) {
+			t.Errorf("%s = %v, want %v", status, got, want)
+		}
+	}
+}

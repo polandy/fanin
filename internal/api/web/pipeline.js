@@ -191,7 +191,7 @@ export const Pipeline = (() => {
 
   // pillState is the state shown on the node: asks, blocked, ready for go and a red gate's cause refine queued and gating.
   function pillState(task, byId) {
-    if (task.attention && task.attention.kind === 'question') return 'asks';
+    if (task.attention && ['question', 'confirm'].includes(task.attention.kind)) return 'asks';
     if (task.state === 'queued' && task.after.some((a) => byId.has(a) && stageOf(byId.get(a)) !== DONE_STAGE)) return 'blocked';
     const kind = task.attention && task.attention.kind;
     if (RED_KINDS[kind]) return RED_KINDS[kind].state;

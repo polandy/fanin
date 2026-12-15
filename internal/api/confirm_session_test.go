@@ -102,6 +102,13 @@ func TestOA79ConfirmSessionCookie(t *testing.T) {
 			}
 		}
 	})
+	t.Run("OA-79_a_body_that_is_no_json_is_400_and_sets_no_cookie", func(t *testing.T) {
+		e := newConfirmEnv(t, confirmToken)
+		r := e.send(t, ConfirmSessionPath, ownerToken, "token=x", secFetchSameOrigin)
+		if r.StatusCode != http.StatusBadRequest || len(r.Header.Values("Set-Cookie")) != 0 {
+			t.Errorf("unlock with a form body = %d %v, want 400 and no cookie", r.StatusCode, r.Header.Values("Set-Cookie"))
+		}
+	})
 	t.Run("OA-79_unlock_needs_the_owner", func(t *testing.T) {
 		e := newConfirmEnv(t, confirmToken)
 		body, _ := json.Marshal(wire.ConfirmSessionRequest{Token: confirmToken})

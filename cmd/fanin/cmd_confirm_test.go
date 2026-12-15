@@ -136,6 +136,14 @@ func TestOA76ConfirmFlowCommands(t *testing.T) {
 }
 
 // see SCENARIOS OA-77
+func TestOA77ConfirmNeedsTheDaemonURL(t *testing.T) {
+	code, out, errOut := runArgs(t, defaultRegistry, map[string]string{envConfirmToken: fakeConfirm}, "confirm", "cf-1")
+	if code != cli.ExitUsage || !strings.Contains(out+errOut, envURL) {
+		t.Errorf("exit %d, output %q; want a usage error naming %s", code, out+errOut, envURL)
+	}
+}
+
+// see SCENARIOS OA-77
 func TestOA77GoConfirmKeepsTheIDWhenTheApprovalFails(t *testing.T) {
 	d, url := newConfirmDaemon(t, map[string]fakeReply{
 		"POST /api/v1/tasks/a1/go":                {http.StatusAccepted, pendingGo},
