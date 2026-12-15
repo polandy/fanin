@@ -40,7 +40,7 @@ One person, the owner, who supervises workers across several projects. Three job
 | P1 | **What needs the owner comes first.** | Put the owner counter in the header and the first tab; open the phone on Now with Needs you on top. | Show an owner item as one row among equals, or only inside a project. |
 | P2 | **The daemon decides, the page draws.** | Take stage, attention, reason and counts from the API and print them. | Derive a state, a stage or a "stuck" rule in the browser, or reword an API reason. |
 | P3 | **A state is a word and a colour; a colour has one meaning.** | Amber + "asks you"; red + "failed"; the same token for the same state in every view. | Signal by colour alone, or reuse amber for something that does not wait for the owner. |
-| P4 | **Nothing moves unless the owner moved it.** | Keep focus, scroll, drafts and folds across a live update; lay an overlay over the page. | Reflow the graph for a drawer, shift a row when a number changes, steal focus on a refresh. |
+| P4 | **Nothing moves unless the owner moved it.** | Keep focus, scroll, drafts and folds across a live update; give a detail its own column or lay it over the page. | Reflow the board for a detail, change a column's width when it gets its first task, shift a row when a number changes, steal focus on a refresh. |
 | P5 | **Lists show, details act, and every action answers.** | One button per row that navigates; the action in the Now box; a result line after each command. | A Go or Lift in a list row; a second primary button; a press with no visible effect. |
 | P6 | **An unreadable answer is an error, never an empty view.** | Say what failed, keep the last data marked stale, offer Retry. | Draw "none" for a failed read, or keep actions armed on stale data. |
 
@@ -52,7 +52,7 @@ Three layouts, switched by width alone. The constants are `PHONE_MAX_W` (1099) a
 |---|---|---|---|---|
 | Phone | up to 699 px (works from 320) | tab bar at the bottom, "⋯" menu in the header | Now | task page, sheets |
 | Tablet | 700 to 1099 px | tab bar | Now at 360 px, task page beside it | right column, sheets |
-| Desktop | from 1100 px | links in the header | Pipeline | drawer at the right (360 px; 400 px from 1200) |
+| Desktop | from 1100 px | links in the header | Pipeline | inspector column at the right (360 px; 400 px from 1200) |
 
 - **Only these breakpoints.** 700 and 1100 for width, 480 for height (a short screen gets a 44 px header and tab bar).
   A view that must adapt in between uses fluid grids (`auto-fit`, `minmax`), not a breakpoint of its own.
@@ -62,9 +62,15 @@ Three layouts, switched by width alone. The constants are `PHONE_MAX_W` (1099) a
   45 rem, form 40 rem, data 80 rem (stats); the pipeline alone uses the full width.
 - **Grids.** Card grids are `repeat(auto-fit, minmax(…, 1fr))` with a 12 px gap; lists are one column with an 8 px gap;
   label and value pairs are `auto minmax(0, 1fr)`. Every flex or grid child that holds text can shrink (`min-width: 0`).
-- **The page never scrolls sideways.** Only the pipeline canvas, a wide table and a terminal scroll inside their own box.
-- **The pipeline is never zoomed.** It keeps its column widths, turns empty columns into stubs and scrolls sideways
-  under a lane head that stays at the left edge.
+- **The page never scrolls sideways.** Only a wide table and a terminal scroll inside their own box.
+- **The pipeline is never zoomed and never reflows.** It is a flow board of four columns: the Queued rail (184 px),
+  Running and Gate & merge (one fraction each of the rest) and the Done rail (152 px). No column collapses to a stub; an
+  empty centre column says so in one line. The owner tasks of a lane are a Needs-you band above its columns. The page
+  scrolls down under a sticky column head.
+- **The inspector is a column, not an overlay.** From 1100 px the page is a grid: the board, then the inspector (360 px,
+  400 px from 1200 px), sticky under the header with its own scroll. It is always there: empty it lists Needs you, Moving
+  now and Merged today; selecting a card swaps its content only. So the board keeps its column widths whether a task is
+  selected or not (owner choice of variant B, 2026-12-15).
 
 ## 3. Tokens
 
@@ -167,11 +173,13 @@ active and disabled; the table names what is specific.
 | **State chart** | a TLA+ state graph (Formal run view) | Inline SVG in a bordered scroll box: a state is a `--card` box with `--line` stroke and its label, a step an arrow in `--muted` with its label; at most 40 states, a cut graph says "Truncated: showing the first 40 of N states" below. The staleness of a property is a chip (`stale` on the failed tint, else `current`), not a new badge; the `formal` chip on a lane head is a plain chip link. |
 | **Card** | one thing with a border | Default, `warn`, `bad`, `sel`. No nested cards: a box inside a card is a Now box or a table. |
 | **Row** | one item of a list | Project marker and title, then the state as a coloured word and the reason. At most one button, at the right, that navigates and says where (Answer, Review, Open). Hover (if it is a link), `sel`. |
-| **Pipeline node** | a task in the graph | Default, hover, focus, `sel` (accent outline), `owner` (amber ring), `failed` (red ring), `watch` (warn border), `done` (muted title), fold ("3 done · show"). A count badge says how many tasks it blocks. |
+| **Pipeline node** | a task card on the board | Default, hover, focus, `sel` (accent outline), `owner` (amber ring), `failed` (red ring), `watch` (warn border). The title wraps to three lines, never cut; the pill is the state word (a gating card's is the gate phase word), the sub line the short reason. A count badge says how many tasks it blocks. No button on it. |
+| **Rail card** | the Queued or Done counter of a lane | The count in title size, the next (Queued) or newest (Done) task title on up to four lines, the reason line, and one drill-down link ("Open in Queue →", "Merged →"). |
+| **Lane band** | the owner tasks of a lane | Amber border on the owner ground, the heading "Needs you" with the count, the owner cards side by side above the lane's columns. |
 | **Header nav, tab bar, back link** | where am I, where can I go | Current: `aria-current="page"` plus underline (nav) or accent and bar (tab). A tab is an icon (inline SVG) and a one-line label. A back link names its target ("← Now"). |
 | **Live indicator** | the state of the event stream | Dot and words: "live · updated 4 s ago", "reconnecting…", "offline · last data 10:42". |
 | **Notice** | one line under the header | Tones info, ok, warn, bad on the tinted state grounds. Starts with a word (Loading, Sent, Stale, Not sent), then cause and next step, then at most one button. Success leaves after 4 s; warn and bad stay. |
-| **Drawer** | detail beside the graph (desktop) | Non-modal `<dialog>`; never moves or rescales what is under it. Head: id, close, title, chips. |
+| **Inspector** | detail beside the board (desktop) | A `<dialog>` that is a column of the page grid, always open on the pipeline; empty it lists Needs you, Moving now and Merged today, selected it shows the task (head: id, close, title, chips; stage bar; Now box). Selecting swaps its content only; it never covers or resizes the board. |
 | **Sheet** | detail or confirmation on phone and tablet | Modal over `--scrim`, from the bottom, safe-area padding, actions in a row of 52 px buttons. |
 | **Dialog** | a bulk confirmation on the desktop | Modal `<dialog>`, at most 28 rem wide, the safe choice first, the acting button last and primary. |
 | **Menu** | "More actions", the project "⋯", the header "⋯" | One pattern: a button with `aria-expanded`, a list on `--overlay` with `--shadow-2`, 44 px items, the dangerous one last after a rule. |
@@ -336,11 +344,12 @@ Today's UI answers these in more than one way; from here on there is one answer.
 | D18 | Done nodes dimmed by opacity. | Muted title, full opacity. | Opacity lowers contrast below 4.5:1 and dims the pill too. |
 | D19 | Terminal colours: three sets. | `--term-bg`, `--term-fg`. | One terminal look. |
 | D20 | A web font or icon library? | No: system fonts, inline SVG. | No build step, no network, embedded in the binary (ADR 0009). |
+| D22 | Where does the desktop detail sit, and how wide are the pipeline columns (iPad landscape)? | A permanent inspector column beside the board; four columns, two fixed rails and two fluid centre columns, no stubs; titles wrap to three lines. | An overlay hid half the board on a 1194 px iPad and stub columns made lanes jump sideways when a column got its first task (variant B, owner 2026-12-15). |
 | D21 | How does a gating task show what it waits for (gate phase)? | The pill is the daemon's phase word in its colour; amber only for "nothing drives this" and the go; a missing gate object is "gate state unknown" in the gating colour with the warn border. | One phase at a time, from the daemon; a missing answer must not look green (P3). |
 
 Kept as it is, on purpose: the system font stack, the colour values of every existing token, the four-step type
-scale and its rem switch, the 44/52 px targets, the two-press confirmation, the Now box, the tab bar, the drawer
-that never reflows the graph, theme by `data-theme`, and no service worker.
+scale and its rem switch, the 44/52 px targets, the two-press confirmation, the Now box, the tab bar, a detail
+that never reflows the board (now as the permanent inspector column), theme by `data-theme`, and no service worker.
 
 ## 10. Follow-up items
 
@@ -350,7 +359,7 @@ Found in today's UI while writing this concept; not fixed in the PR that adds it
 - Task page, review pass, nodes: a missing state time shows as an age ("In this state since 739962d", `times.js` `stateAge`).
 - Task page: the line "⚠ needs owner: …" repeats the Now sentence and uses the state id (`pipeline-drawer.js:218`).
 - `style.css:338`, `style.css:673`: `var(--text)` is not defined (chain fold, New task fields); use `--fg`.
-- `style.css`: literal font sizes (`.ins`, `.idle-projects`, `.idle-line`, `.qhead`, `.qrow`, `.fold-why`, `.drawer .dh`, `.now-more`), `live.css` (`.live-btn`, `.live-term`), `verify.css` (`.mono`, `.vf-detail`, `.vf-table`, `.vf-cell b`); KPI values in rem without a token (D2).
+- `style.css`: literal font sizes (`.ins`, `.idle-projects`, `.idle-line`, `.fold-why`, `.drawer .dh`), `live.css` (`.live-btn`, `.live-term`), `verify.css` (`.mono`, `.vf-detail`, `.vf-table`, `.vf-cell b`); KPI values in rem without a token (D2).
 - `style.css`: weights 560, 650 and 800 (`.node .ti`, `.mrow .mt`, `.chain-h`, `.node .ring`); use 600 or 700.
 - All three stylesheets: radius literals 3, 4, 9, 12, 14, 16 px; map to `--r-1..3` (D3).
 - `style.css`: paddings and gaps in rem and off-scale px (`.card`, `button`, `.now`, `.dz`, `.tp-*`); `live.css:8` falls back to 14 px for `--sp-4` (D4).
@@ -378,5 +387,5 @@ Found in today's UI while writing this concept; not fixed in the PR that adds it
 - Hosts on a phone: the task link sits right of the status in one row and under the name in the others (`.host-worker`).
 - Stats: the pressed range and project buttons turn 600 and shift their neighbours (`style.css:539`).
 - Breakpoints: `max-width: 600px` (header wrap, `.dreview`, splash label), `verify.css` `max-width: 700px` overlapping the split at 700, targets at `max-width: 1100px` against layouts at 1099 (D1).
-- Hover-only information: the over-capacity note of the slots, "N more wait at the gate or project level", the merged-today titles, "PR limit reached…", the stub column's "<name>: empty".
+- Hover-only information: the over-capacity note of the slots, the merged-today titles, "PR limit reached…".
 - `.now-more:focus-visible` and the touch radio set their own focus outline without the 2 px offset.

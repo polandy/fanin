@@ -10,7 +10,8 @@ const { at } = H;
 const DESKTOP = { width: 1440, height: 900 };
 const SNAPSHOT = (r) => r.url().endsWith('/api/v1/snapshot');
 const PROJECTS = ['alpha', 'beta', 'gamma'];
-const STATES = ['running', 'gating', 'queued', 'queued'];
+// Every state draws a card (queued tasks are a rail count, UI-R41).
+const STATES = ['running', 'gating', 'post_merge', 'needs_owner'];
 
 // tasksOf is four open tasks per project; over replaces fields of a task by id, drop leaves tasks out.
 function tasksOf(over = {}, drop = []) {
@@ -40,9 +41,8 @@ async function redraw(page, live, tasks) {
 
 // nodes is each task node by id: whether it is the marked node, and the lane it sits in.
 const nodes = (page) => page.evaluate(() => {
-  const lanes = [...document.querySelectorAll('#pipe .lane[data-project]')].map((l) => ({ p: l.dataset.project, top: l.offsetTop, bottom: l.offsetTop + l.offsetHeight }));
   return [...document.querySelectorAll('#pipe .node[data-id]')].map((n) => ({
-    id: n.dataset.id, kept: n.keyedMark === n.dataset.id, lane: (lanes.find((l) => n.offsetTop >= l.top && n.offsetTop < l.bottom) || {}).p,
+    id: n.dataset.id, kept: n.keyedMark === n.dataset.id, lane: (n.closest('.lane[data-project]') || { dataset: {} }).dataset.project,
   }));
 });
 

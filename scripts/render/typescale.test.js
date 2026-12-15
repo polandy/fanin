@@ -55,7 +55,7 @@ test('UI-R14b the desktop views use only 12, 13, 15 and 18 px, and the pipeline 
     await t.test(name, async () => {
       await H.withPage(browser, FIXTURE_UI, { hash, ready, ...DESKTOP }, async ({ page }) => {
         assert.deepStrictEqual(await sizesOutside(page, DESKTOP_SIZES), []);
-        if (name === 'pipeline') assert.strictEqual(await page.locator('.scaler').evaluate((e) => getComputedStyle(e).transform), 'none');
+        if (name === 'pipeline') assert.strictEqual(await page.locator('.canvas').evaluate((e) => getComputedStyle(e).transform), 'none');
       });
     });
   }
@@ -122,10 +122,10 @@ test('UI-R14b the 44 px rule also holds by width: a 1024 or 1100 px window witho
       assert.deepStrictEqual(await small(page, '.tp-back, #taskpage summary'), []);
     });
   });
-  await t.test('pipeline: the done and queued fold buttons', async () => {
+  await t.test('pipeline: the links of the queued and done rails (UI-R41)', async () => {
     await H.withPage(browser, FIXTURE_UI, { hash: '#pipeline', ready: '#pipe[data-ready]', ...NARROW_DESKTOP }, async ({ page }) => {
-      assert.ok(await count(page, '.node.fold') > 0, 'the fixture has fold buttons');
-      assert.deepStrictEqual(await small(page, '.node.fold'), []);
+      assert.ok(await count(page, '.rail-go') > 0, 'the fixture has rail links');
+      assert.deepStrictEqual(await small(page, '.rail-go, .rail-next'), []);
     });
   });
   await t.test('review: radio inputs of question options', async () => {

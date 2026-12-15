@@ -13,11 +13,11 @@ that drags along*. Every element earns its place by one of these questions:
 | Question | Element |
 |---|---|
 | What needs me right now? | Insight strip on top, ranked: questions, ready PRs, failed runs, red CI that blocks others, held merges, holds, paused projects, unreadable hosts. Each line has its action. |
-| Where is a task in the pipeline? | Stage columns **Queued · Needs you · Running · Gating · Merging · Done**, left to right. A task is a node in exactly one column. |
+| Where is a task in the pipeline? | Board columns **Queued rail · Running · Gate & merge · Done rail**, left to right, and a **Needs you** band per lane above them (see "Board columns" below). A moving or owner task is a card in exactly one place; queued and done tasks are counted in the rails. |
 | What waits for what? | `after` edges between nodes, drawn from the waiting task to the task it waits for; the arrowhead sits on the dependency. Red edge: that task is stuck. Dashed: dead wait (it failed or was canceled). |
 | What does a stuck task block? | Red badge with the count of open downstream tasks; downstream nodes get a red tint; the same number is in the insight line. |
 | Is the project saturated, locked, held, paused? | Lane header: slot dots (`used/max`, a red extra dot for the CI fix slot on max+1), host, worker kind, merge lock chip with holder PR and lease end, hold chip with lift, paused chip with resume. |
-| What is on the critical path? | Focus mode on one chain: the longest open path is drawn blue, the rest dims, columns nobody occupies collapse to stubs. |
+| What is on the critical path? | Focus mode on one chain: the longest open path is drawn blue, the rest dims. |
 
 ## Variants considered
 
@@ -46,15 +46,32 @@ Filters dim non-matching nodes instead of removing them, so the layout and the e
 jumps between "needs you" and "moving". The project filter hides whole lanes. Focus mode is the one filter that
 changes layout, and it says so in its bar (Esc exits).
 
+## Board columns (variant B, owner-approved 2026-12-15)
+
+Measured on an iPad in landscape (1194x834, 1180x820), the six stage columns with 56 px stubs used 35 % of the
+viewport, clipped the bottom row, cut every title to one line, moved lanes sideways when a column got its first task
+and lay a half-empty 360 px drawer over the board. The board is therefore a flow board of four columns:
+
+| Column | Width | Holds |
+|---|---|---|
+| Queued rail | 184 px | one card per lane: the queued count, the next task (the daemon's `board.next`, else the oldest without a wait), the reason line, the backlog count, "Open in Queue →" |
+| Running | 1 fr | the running cards, chain order (upstream first) |
+| Gate & merge | 1 fr | the gating and merging cards; the pill is the gate phase word, the sub line its short reason |
+| Done rail | 152 px | one card per lane: the done count, the newest done title, the last merge, "Merged →" (Stats merged drill-down) |
+
+The owner stage (needs you, paused, failed, a question) is a band above the lane's columns. No column collapses: a
+centre column without a task says "Nothing running." or "Nothing at the gate." Card titles wrap to three lines (rail
+titles four). The page scrolls; the column head sticks under the page header; nothing scrolls sideways.
+
 ## Detail panel
 
-Selecting a node opens the detail as a fixed drawer over the right edge of the graph (phone: a bottom sheet).
-The drawer never reflows the graph: the canvas keeps its width, zoom, pan and focus, so nothing jumps on open or
-close. On open the view is saved once; if the drawer or the viewport edge hides the selected node, the canvas
-scrolls by the smallest amount that uncovers it (smooth, so the eye can follow). Closing restores the saved
-scroll of canvas and page exactly, unless the owner zoomed meanwhile, in which case the new zoom stays. The right
-columns the drawer covers are Merging and Done, the ones that need the owner least. Sections, in the order the
-owner needs them:
+From 1100 px the detail is the inspector, a permanent column of the page grid beside the board (360 px, 400 px from
+1200 px; phone: a bottom sheet). It is not an overlay and the board never reflows for it: the inspector is always
+there, so selecting a card swaps its content only and the board keeps its column widths. Empty, it lists Needs you,
+Moving now and Merged today, each row a way to select the task. Selecting scrolls the page only when the card is off
+screen; closing (button or Esc) empties the inspector and restores the page scroll from before the first selection.
+Owner questions are answered in its Now box with the confirmation flow; the board carries no action button.
+Sections, in the order the owner needs them:
 
 1. Header: project monogram, id, title, state pill, revision, chips for shape, model, agent and host, PR, branch.
 2. Stage strip: queued · running · gating · merging · done with the passed stages ticked.
@@ -92,7 +109,9 @@ one, and it discloses progressively: the first screen is what needs the owner, t
 Tap a row for the bottom sheet; its primary action is a full-width button pinned at the bottom of the sheet,
 thumb-reachable; the sheet scrolls under it. The tab bar from v3 stays. Tablet (700 to 1099 px, owner-approved
 2026-12-05, UI-R18): two columns, Now at 360 px on the left and the selected task page on the right, with the same tab
-bar; Projects fills both columns. The desktop layout with the drawer starts at 1100 px.
+bar; Projects fills both columns. The left column is the stage list (Needs you, Running, Gate & merge, Being fixed,
+Queued with its counter, Done), the same list the phone's Now shows. The desktop board with the inspector starts at
+1100 px.
 
 ## Review mode: "Needs you" as a triage flow
 

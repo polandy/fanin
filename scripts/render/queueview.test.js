@@ -142,10 +142,9 @@ test('UI-R30 the Queue view', async (t) => {
     });
   });
 
-  await t.test('1400: the Pipeline queue block and the task page lead here', async () => {
+  await t.test('1400: the Pipeline queued rail and the task page lead here', async () => {
     await H.withPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: DESKTOP }, async ({ page }) => {
-      await page.locator('.queued-fold[data-fold="p"]').click();
-      const link = page.locator('.qblock a.qv-link');
+      const link = page.locator('.lane[data-project="p"] .rail-card[data-rail="queued"] a.rail-go');
       assert.strictEqual(await link.getAttribute('href'), '#queue?project=p');
       await link.click();
       await page.waitForSelector(READY);
