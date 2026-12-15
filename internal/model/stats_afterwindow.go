@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -22,7 +21,7 @@ func ParseSince(s string) (time.Duration, error) {
 		return DefaultAfterSince, nil
 	}
 	unit := map[string]time.Duration{"d": 24 * time.Hour, "h": time.Hour}[s[len(s)-1:]]
-	n, err := strconv.Atoi(strings.TrimSuffix(strings.TrimSuffix(s, "d"), "h"))
+	n, err := strconv.Atoi(s[:len(s)-1])
 	if unit == 0 || err != nil || n <= 0 {
 		return 0, fmt.Errorf("%w %q; use a positive number of days or hours such as 14d or 36h", ErrBadSince, s)
 	}
