@@ -22,7 +22,7 @@ func gatingOnHead(t *testing.T, e *env, id model.TaskID, ready bool, head string
 	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 		return tx.SetTaskState(ctx, id, model.TaskGating, "test")
 	})
-	attrs := model.Attrs{model.AttrGate: "github", model.AttrVerdict: string(model.VerdictGreen), model.AttrPR: "7"}
+	attrs := model.Attrs{model.AttrGate: forgeGH, model.AttrVerdict: string(model.VerdictGreen), model.AttrPR: "7"}
 	if ready {
 		attrs[model.AttrReady] = model.AttrTrue
 	}
