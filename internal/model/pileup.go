@@ -3,6 +3,7 @@ package model
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -181,17 +182,12 @@ func prLabels(prs []OpenPR) string {
 // ones than limits.Parked; the active limit is checked first. Only a PR the owner unparks counts as parked; one that
 // waits on a hold or a fix is named in the reason but never raises the ceiling (SCENARIOS CH-38).
 func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
-	if fixLane || t.FixLane || t.Shape == ShapePlan {
+	if fixLane || t.FixLane || t.Shape == ShapePlan || slices.ContainsFunc(prs, t.continues) {
 		return Admission{Admit: true}
 	}
 	var active int
 	var parked, waiting []OpenPR
 	var first OpenPR
-	for _, o := range prs {
-		if o.Task == t.ID || (t.PR > 0 && t.PR == o.PR) || (t.Branch != "" && t.Branch == o.Branch) {
-			return Admission{Admit: true}
-		}
-	}
 	for _, o := range prs {
 		if limits.Serial {
 			return Admission{Wait: o, Serial: true}
@@ -217,6 +213,11 @@ func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
 		return Admission{Ceiling: true, Parked: parked, Waiting: waiting}
 	}
 	return Admission{Admit: true}
+}
+
+// continues reports whether t is the holder of o or continues its PR by number or branch.
+func (t Task) continues(o OpenPR) bool {
+	return o.Task == t.ID || (t.PR > 0 && t.PR == o.PR) || (t.Branch != "" && t.Branch == o.Branch)
 }
 
 // HoldsSlot reports whether run r of task t counts against max_parallel (SCENARIOS CH-9, AW-30): the worker must be
