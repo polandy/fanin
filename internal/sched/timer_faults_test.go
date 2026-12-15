@@ -29,6 +29,9 @@ func lastRunConfig() config.Config {
 	return cfg
 }
 
+// timerCases is the number of timer cases per fault kind; the flat case index is i*timerCases+j.
+const timerCases = 4
+
 // see SCENARIOS WD-8
 func TestTimerFaultSweep(t *testing.T) {
 	parallel(t)
@@ -49,7 +52,7 @@ func TestTimerFaultSweep(t *testing.T) {
 			{"last_run_timeout", silentRig(lastRunConfig, stallAfter), workerTimeout - stallAfter},
 			{"wall_handover", silentRig(wallConfig, 0), wallMax},
 		} {
-			if racedOut(i + j) {
+			if racedOut(i*timerCases + j) {
 				continue
 			}
 			act := func(h *harness, _ model.Run) { h.advance(tc.wait) }
