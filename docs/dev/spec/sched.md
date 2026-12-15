@@ -613,7 +613,7 @@ test outside them, the red is the PR's own and the normal fix round runs; an unr
 pauses the task with `parked on ci hold <id> until fix <task> merges or the base is green: red only on <checks>`.
 Its timers disarm; the run stays `reported` and the worker stays open, so the park spends no budget.
 No stuck question is asked about such a task (GH-72): the hold names its lift. Nor is the parked (stuck fix lane)
-question asked about such a fix-lane task while the hold's fix task is queued, running or gating (GH-75); without a
+question asked about such a fix-lane task while the hold's fix task is queued, running or gating (GH-82); without a
 live fix task it is asked as before. `fanin hold fix <id> <task>` moves the
 waits to the new fix task and rewrites the parked message to name it (GH-73).
 

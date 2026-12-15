@@ -102,7 +102,7 @@ func (s *Scheduler) askFixPark(ctx context.Context, p config.Project, t model.Ta
 }
 
 // holdFixLive reports whether t waits only on base checks of an active ci hold whose fix task is another task that
-// is queued, running or gating: the hold lifts itself, so no question is asked (SCENARIOS GH-75).
+// is queued, running or gating: the hold lifts itself, so no question is asked (SCENARIOS GH-82).
 func (s *Scheduler) holdFixLive(ctx context.Context, t model.Task) (bool, error) {
 	waits, err := s.d.Store.TaskSuspectWaits(ctx, t.ID)
 	if err != nil || len(waits) == 0 {

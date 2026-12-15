@@ -623,7 +623,7 @@ func (h *harness) seedHoldPark(fixState model.TaskState) {
 
 func TestFixParkOnCIHold(t *testing.T) {
 	for _, st := range []model.TaskState{model.TaskQueued, model.TaskRunning, model.TaskGating} {
-		t.Run("GH-75_a_live_fix_task_"+string(st)+"_raises_no_question", func(t *testing.T) {
+		t.Run("GH-82_a_live_fix_task_"+string(st)+"_raises_no_question", func(t *testing.T) {
 			h := newHarness(t, testConfig())
 			h.withOwner()
 			h.seedHoldPark(st)
@@ -643,7 +643,7 @@ func TestFixParkOnCIHold(t *testing.T) {
 		})
 	}
 
-	t.Run("GH-75_a_hold_without_a_live_fix_task_still_asks", func(t *testing.T) {
+	t.Run("GH-82_a_hold_without_a_live_fix_task_still_asks", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.withOwner()
 		h.seedHoldPark(model.TaskFailed)
