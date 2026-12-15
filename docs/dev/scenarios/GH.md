@@ -644,6 +644,14 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   test, or on a base check once no ci hold stands, is asked as before.
 - Source: owner task fanin-714 (2026-12-12). Test: `internal/owner/hold_park_test.go`. Mark: NEW.
 
+**GH-82**
+- Given: a fix-lane task paused on a ci hold as in GH-49 (all its suspect waits are `check:<name>` keys), and the hold's
+  fix task is another task that is queued, running or gating.
+- Then: fanind raises no parked (stuck fix lane) question about it; the fix merge or a green base lifts it. When the
+  hold's fix task is not live (failed, canceled, paused, done) or the hold is gone, the question is asked as before.
+- Source: owner task fanin-1012 (fanin-1009 asked "unpark it" while fix fanin-1010 ran). Test:
+  `internal/sched/pileup_test.go`. Mark: NEW.
+
 **GH-73**
 - Given: tasks parked on a ci hold as in GH-49, and `fanin hold fix <id> <task>` names another fix task.
 - Then: the waits of those tasks follow the hold to the new fix task, and each parked message is written again
