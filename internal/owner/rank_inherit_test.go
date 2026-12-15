@@ -19,8 +19,12 @@ func (e *env) rankedQueue(t *testing.T) {
 
 func (e *env) queueOrder(t *testing.T) []model.TaskID {
 	t.Helper()
-	ids, err := e.st.QueueOrder(context.Background(), proj)
-	if err != nil {
+	var ids []model.TaskID
+	if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+		var err error
+		ids, err = tx.QueueOrder(ctx, proj)
+		return err
+	}); err != nil {
 		t.Fatal(err)
 	}
 	return ids
