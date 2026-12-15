@@ -120,6 +120,16 @@ func (s *Scheduler) runPlan(ctx context.Context, p config.Project, task model.Ta
 	if err != nil {
 		return err
 	}
+	cur, err := s.d.Store.Task(ctx, task.ID)
+	if err != nil {
+		s.endLease(ctx, l)
+		return fmt.Errorf("sched: re-read task %s after its plan lease: %w", task.ID, err)
+	}
+	if len(task.Text().Changed(cur.Text())) > 0 {
+		s.endLease(ctx, l)
+		editedSinceRead(ctx, s.logFor(p.Name, task.ID, ""), errEdited)
+		return nil
+	}
 	s.picking[task.ID] = reservation{project: p.Name, slot: slot}
 	req := plan.Request{Project: p.Name, Dir: p.Path, Base: p.Base, Model: mdl, Text: task.Prompt,
 		Previous: prev.JSON, Feedback: feedback}
