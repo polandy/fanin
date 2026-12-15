@@ -196,6 +196,27 @@ them before the run and hands the review local files.
 
 The opencode review (below) gets neither evidence nor claims yet.
 
+## Decisions reach the spec (SCENARIOS OC-52)
+
+Every decision about a project's behaviour, UX or architecture lives in the spec or concept document of the affected
+feature; there is no separate decision log. A worker that decides with `fanin_decide`, or gets an owner answer that
+decides behaviour, writes the chosen behaviour into that document in the same PR as normal spec text, and an
+architecture decision that needs a rationale gets an ADR in the repo's ADR folder that the spec links (see
+[worker contract](worker-contract.md#decide)). The PR description's `## Decisions (self)` section only names each
+decision and links the spec section it changed.
+
+- The section: the heading `Decisions (self)` (any level, any case) up to the next heading of the same or a higher
+  level; each list item (`-`, `*`, `+`, `1.` or `1)`) is one decision, indented lines continue it.
+- A spec or concept document is a Markdown file below a directory named `docs`, `doc`, `spec` or `specs`, or one whose
+  name contains `spec` or `concept`.
+- A decision is reflected when its text names the repo path of a spec document the PR changes (a relative link or a
+  forge URL both do). fanind reads the PR's files only when the section has decisions; an unreadable file list is an
+  error and posts nothing.
+- The decisions that are not reflected go into the prompt under `Decisions without a spec change`, with the order to
+  name them as a blocker and mark the PR not ready. A comment that is ready anyway is unreadable: one retry naming
+  them, then `review.ErrUnreadable`. Whether a linked spec change really states the chosen behaviour is the
+  reviewer's judgement.
+
 ## The verdict (SCENARIOS OC-5)
 
 The comment's first line is `## PR quality review`, its verdict a line `Merge readiness: Ready` or

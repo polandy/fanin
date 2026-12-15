@@ -336,6 +336,9 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 			err = unreported(c.Body, ev.shots)
 		}
 		if err == nil {
+			err = unspecified(verdict, ev.undocumented)
+		}
+		if err == nil {
 			res.Verdict, res.CommentURL, res.Text = verdict, c.URL, oneLine(text, TextLimit)
 			return res, nil
 		}

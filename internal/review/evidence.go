@@ -37,10 +37,12 @@ type evidence struct {
 	files []File
 	// shots are the PR body's screenshots; one with a Problem is a finding the review must report.
 	shots []Screenshot
+	// undocumented are the PR body's decisions without a spec change; the review must not be ready (OC-52).
+	undocumented []string
 }
 
-// collect reads the head's checks, the failed-step logs, the render files and the PR body's screenshots into the
-// prompt part of the run.
+// collect reads the head's checks, the failed-step logs, the render files, the PR body's screenshots and its decisions
+// without a spec change into the prompt part of the run.
 func (r *Reviewer) collect(ctx context.Context, req Request, pr forge.PR, wt string) (evidence, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "\n## %s\n\nfanind read this from the forge itself, for head %s.\n\nChecks:\n", EvidenceHeader,
@@ -77,9 +79,13 @@ func (r *Reviewer) collect(ctx context.Context, req Request, pr forge.PR, wt str
 	if err := r.writeFeatureMap(ctx, &b, req, wt); err != nil {
 		return evidence{}, err
 	}
+	missing, err := r.writeDecisionSpecs(ctx, &b, req, pr.Body)
+	if err != nil {
+		return evidence{}, err
+	}
 	writeWaivers(&b, req.Waivers)
 	writeClaim(&b, req.Claim)
-	return evidence{text: b.String(), files: files, shots: shots}, nil
+	return evidence{text: b.String(), files: files, shots: shots, undocumented: missing}, nil
 }
 
 func (r *Reviewer) writeLogs(ctx context.Context, b *strings.Builder, req Request, pr forge.PR) error {

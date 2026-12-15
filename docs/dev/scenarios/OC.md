@@ -416,3 +416,14 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Source: owner task fanin-918 (honeycomb PR #814: the reviewer held "screenshots not verifiable" for four rounds).
   Test: `internal/review/screenshots_test.go`, `internal/config/config_test.go`, `cmd/fanind/review_test.go`.
   Mark: CHANGES.
+
+**OC-52**
+- Given: a PR body whose `Decisions (self)` section lists decisions, and the PR's files.
+- Then: a decision whose text names no spec or concept document the PR changes (Markdown below `docs`, `doc`, `spec`
+  or `specs`, or named `*spec*`/`*concept*`) is listed in the prompt under `Decisions without a spec change` as a
+  blocker; a ready comment is retried once naming them, then is `review.ErrUnreadable`. A decision that links a
+  changed spec document adds nothing, a body without the section reads no files, and an unreadable file list posts
+  nothing.
+- Source: owner task fanin-767 (decisions live in the spec, not in a decision log). Test:
+  `internal/review/decisions_test.go`. Mark: CHANGES.
+

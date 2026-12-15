@@ -15,6 +15,10 @@ const (
 // askClosedHint tells the worker what to do once fanin closed its question without an owner answer.
 const askClosedHint = "decide yourself, or report blocked with reason needs_decision"
 
+// SpecHint follows an owner answer: an answer that decides behaviour belongs in the spec (SCENARIOS OA-66).
+const SpecHint = "when this answer decides how the project behaves, write it into the spec or concept document of " +
+	"the affected feature in your PR, as for a decision of your own"
+
 // AskRoutineAnswer is the answer to a fanin_ask without an owner-only class; fanin opened no question.
 const AskRoutineAnswer = "this is a routine question and fanin opened no question for the owner; decide it yourself with " +
 	"your own recommendation, record it with fanin_decide (important: true for scope, a spec contradiction, costly rework, " +
@@ -63,8 +67,8 @@ func (a AskAnswer) Text() string {
 	case !a.Owner:
 		return fmt.Sprintf("fanin closed the question without an owner answer: %s; %s", a.Answer, askClosedHint)
 	case a.Option > 0:
-		return fmt.Sprintf("the owner picked option %d: %s", a.Option, a.Answer)
+		return fmt.Sprintf("the owner picked option %d: %s; %s", a.Option, a.Answer, SpecHint)
 	default:
-		return "the owner answered: " + a.Answer
+		return "the owner answered: " + a.Answer + "; " + SpecHint
 	}
 }
