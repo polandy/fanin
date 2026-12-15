@@ -141,7 +141,7 @@ func TestWorkerModelFixTask(t *testing.T) {
 		wantRule    string
 	}{
 		{"MC-8_fix_task_gets_worker_model", modelOpus, model.Task{}, modelOpus, config.RuleWorkerModel},
-		{"MC-8_without_setting_todays_model", "", model.Task{}, modelHaiku, config.RulePicked},
+		{"MC-8_without_setting_todays_model", "", model.Task{}, modelSonnet, config.RuleDefault},
 		{"MC-8_explicit_model_kept", modelOpus, model.Task{OwnerModel: modelHaiku}, modelHaiku, config.RuleOwner},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
