@@ -20,7 +20,7 @@ func TestAskTool(t *testing.T) {
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)
 	text, isErr := call(t, connect(t, newClient(t, srv.URL)), ToolAsk, args)
-	if want := "the owner picked option 2: no"; isErr || text != want {
+	if want := "the owner picked option 2: no; " + SpecHint; isErr || text != want {
 		t.Errorf("%s = %q (error %v), want %q", ToolAsk, text, isErr, want)
 	}
 	want := []request{{Path: "/api/v1/runs/r2/ask", Auth: "Bearer " + testToken,
@@ -47,14 +47,15 @@ func TestAskTool(t *testing.T) {
 	})
 }
 
+// TestAskAnswerText covers the tool result per answer kind; an owner answer ends with the spec hint, see SCENARIOS OA-66.
 func TestAskAnswerText(t *testing.T) {
 	cases := []struct {
 		name string
 		in   AskAnswer
 		want string
 	}{
-		{"AW-24_option", AskAnswer{Answer: "ship", Option: 1, Owner: true}, "the owner picked option 1: ship"},
-		{"AW-25_free_text", AskAnswer{Answer: "use redis", Owner: true}, "the owner answered: use redis"},
+		{"AW-24 OA-66_option", AskAnswer{Answer: "ship", Option: 1, Owner: true}, "the owner picked option 1: ship; " + SpecHint},
+		{"AW-25 OA-66_free_text", AskAnswer{Answer: "use redis", Owner: true}, "the owner answered: use redis; " + SpecHint},
 		{"AW-26_closed_by_fanin", AskAnswer{Answer: "answered in the pane"},
 			"fanin closed the question without an owner answer: answered in the pane; " + askClosedHint},
 		{"OA-45_routine_refusal", AskAnswer{Routine: true, Answer: AskRoutineAnswer}, AskRoutineAnswer},
@@ -72,12 +73,12 @@ func TestAskAnswerText(t *testing.T) {
 func TestDecideTool(t *testing.T) {
 	args := map[string]any{"question": "name the helper?", "chosen": 1, "why": "matches the package", "routine": true,
 		"options": []any{map[string]any{optLabel: "parse"}, map[string]any{optLabel: "read"}}}
-	t.Run("OA-40_records_and_goes_on", func(t *testing.T) {
+	t.Run("OA-40 OA-64_records_names_the_spec_rule_and_goes_on", func(t *testing.T) {
 		fake := &fakeDaemon{status: http.StatusOK, body: `{"decision_id":"d1"}`}
 		srv := httptest.NewServer(fake)
 		t.Cleanup(srv.Close)
 		text, isErr := call(t, connect(t, newClient(t, srv.URL)), ToolDecide, args)
-		if isErr || !strings.Contains(text, "decision d1 recorded") {
+		if isErr || !strings.Contains(text, "decision d1 recorded") || !strings.Contains(text, DecisionSpecRule) {
 			t.Errorf("%s = %q (error %v), want the recorded note", ToolDecide, text, isErr)
 		}
 		want := []request{{Path: "/api/v1/runs/r2/decide", Auth: "Bearer " + testToken,

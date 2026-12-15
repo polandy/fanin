@@ -218,3 +218,19 @@ func TestScratchRule(t *testing.T) {
 		})
 	}
 }
+
+// TestDecisionSpecRuleOA64 covers SCENARIOS OA-64: the worker writes each decision into the spec of its PR.
+func TestDecisionSpecRuleOA64(t *testing.T) {
+	t.Run("OA-64_the_worker_prompt_names_the_spec_rule", func(t *testing.T) {
+		out, err := RenderWorker(Facts{Explicit: true}, vars)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"spec or concept document", "no decision log", "## Decisions (self)", "ADR",
+			"owner answer"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("worker prompt lacks %q", want)
+			}
+		}
+	})
+}
