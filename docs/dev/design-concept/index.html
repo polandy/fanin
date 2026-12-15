@@ -230,6 +230,10 @@ a.row:hover, .row.is-hover { border-color: var(--accent); }
 .sheet .grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line-strong); margin: 0 auto; }
 .sheet .acts .btn { flex: 1; min-height: var(--target-main); }
 dialog.dialog { padding: var(--sp-4); max-width: min(28rem, calc(100vw - 32px)); }
+.cf-card { display: grid; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--s-owner); border-radius: var(--r-2); background: var(--s-owner-bg); font-size: var(--fs-sec); }
+.cf-card p { margin: 0; } .cf-card .btn.approve { border-color: var(--accent); }
+.unlock-demo { position: static; display: grid; gap: var(--sp-2); padding: var(--sp-4); max-width: 28rem; font-size: var(--fs-sec); }
+.unlock-demo .acts .btn { flex: 1; }
 dialog.dialog::backdrop { background: var(--scrim); }
 dialog.dialog .acts { margin-top: var(--sp-4); justify-content: flex-end; }
 .menuwrap { position: relative; display: inline-block; }
@@ -525,6 +529,14 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
   <div><button class="btn armed" type="button">Confirm go · merge #112 · 3 s</button><span class="mk-cap">armed</span></div>
   <div><button class="btn danger" type="button" data-confirm="Confirm cancel">Cancel task</button><span class="mk-cap">live, danger</span></div>
   <div><button class="btn danger armed" type="button">Confirm cancel · 2 s</button><span class="mk-cap">armed, danger</span></div>
+</div></section>
+
+<section class="mk-comp"><h3>Confirmation card, unlock dialog</h3><p>A go or cancel asked from the page, the CLI or the MCP waits for the owner's approval (a two-step confirmation, not the armed button). The card says what the approval does, how long it waits, then Approve and Deny (keys 1 and 2 in the review, 52 px on touch). It is a Needs-you item, at the top of the task page and the drawer; an answered or expired one is gone with the next snapshot. The first Approve without the approval cookie opens the unlock dialog, which takes the confirm token once; the page never stores it.</p>
+<div class="mk-states">
+  <div class="w2"><div class="cf-card"><span class="eyebrow">Confirm</span><p><b>Cancel task orchard-sync-9: 4 open tasks wait on it</b></p><p class="muted">Waits for your approval; expires in 9 min.</p><div class="acts"><button class="btn approve" type="button">Approve</button><button class="btn" type="button">Deny</button></div></div><span class="mk-cap">confirmation card (task page, drawer, review)</span></div>
+  <div class="w2"><div class="cf-card"><span class="eyebrow">Confirm</span><p><b>Go for task harbor-status-4: PR #112 merges</b></p><p class="muted">Waits for your approval; expires in 2 min.</p><div class="acts"><button class="btn approve" type="button" disabled aria-busy="true">Sending…</button><button class="btn" type="button" disabled>Deny</button></div></div><span class="mk-cap">busy</span></div>
+  <div class="w2"><div class="notice bad" role="status"><b>Not done:</b> confirmation cf-1 is expired; ask again.</div><span class="mk-cap">refused (409): the API's message</span></div>
+  <div class="w2"><div class="dialog unlock-demo" role="group" aria-labelledby="unlock-demo-t"><h3 id="unlock-demo-t">Unlock approvals</h3><p class="muted">Approve and Deny need the confirm token (the variable owner_confirm_token_env names). fanind keeps an approval cookie in this browser for 8 hours; the page does not store the token.</p><div class="field"><label for="unlock-demo-in">Confirm token</label><input id="unlock-demo-in" type="password" autocomplete="off" aria-invalid="true" aria-describedby="unlock-demo-e"><span class="field-err" id="unlock-demo-e" role="alert">wrong confirm token</span></div><div class="acts"><button class="btn" type="button">Cancel</button><button class="btn primary" type="button">Unlock</button></div></div><span class="mk-cap">unlock dialog, refused: message under the field, field cleared</span></div>
 </div></section>
 
 <section class="mk-comp"><h3>Answer options</h3><p>With a mouse an option is one click; the digit marks it and Enter sends. On touch the options are radios, the recommended one preselected, and one Send button names the choice. Switch Device to see the touch form.</p>
