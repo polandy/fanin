@@ -66,7 +66,7 @@ func scopeOptions() []model.Option {
 
 // autoWiden runs owner.AutoWidenTx for files of run's task with the project's settings; q is the scope question
 // the widening answers, if any. A refusal for another open task's scope starts the replacement off the loop and
-// reports it pending: refused, it runs fallback (SCENARIOS SC-14, SC-27).
+// reports it pending: refused, it runs fallback (SCENARIOS SC-14, SC-27); never in a disjoint project (CH-62).
 func (s *Scheduler) autoWiden(ctx context.Context, p config.Project, run model.Run, files []string, why string,
 	q *model.OwnerQuestion, fallback func(context.Context) error) (scope.Refusal, bool, error) {
 	w := owner.AutoWiden{Task: run.TaskID, RunID: run.ID, Paths: files, Enabled: p.ScopeAutoWiden, Why: why,
@@ -83,8 +83,8 @@ func (s *Scheduler) autoWiden(ctx context.Context, p config.Project, run model.R
 	if err != nil {
 		return "", false, fmt.Errorf("sched: widen the scope of %s by %v: %w", run.TaskID, files, err)
 	}
-	if refusal != scope.RefusedOtherTask {
-		return refusal, false, nil
+	if refusal != scope.RefusedOtherTask || disjoint(p) {
+		return holderRefusal(p, refusal), false, nil
 	}
 	pending, err := s.startReplace(ctx, p, run, files, q, fallback)
 	return refusal, pending, err

@@ -511,3 +511,40 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   (AW-30) and B starts at once.
 - Source: owner task fanin-1011. Test: `internal/sched/serial_test.go`, `internal/model/serial_test.go`,
   `internal/api/serial_test.go`. Mark: CHANGES (new).
+
+**CH-60**
+- Given: a project with `serial: true` and `serial_parallel: disjoint`, `max_parallel` 2 or more, and holders: tasks
+  with a live run or an open PR (CH-58). B is a ready task of the project.
+- Then: B starts beside them when its `allowed_paths` share no path with the `allowed_paths` of any holder (CH-61)
+  and fewer than `max_parallel` tasks hold the project; `max_active_prs` and `max_parked_prs` do not apply, as under
+  plain `serial`. An overlapping B stays queued, no `run_started` event, while the holder runs or its PR is open; the
+  queue view (CH-47) shows `paths overlap A` (text `waits on A: paths overlap A, which holds the serial project`) and
+  B starts on the next step after A's merge or cancel. A B without `allowed_paths`, and a holder without them, never
+  count as disjoint (`waits on A: serial project, a task without allowed_paths runs alone` for such a B); at
+  `max_parallel` holders a disjoint B shows `waits on A: serial project, at most <n> disjoint tasks at a time through
+  their merge`. The fix lane, a plan task and a holder's continuation start as in CH-58. With `serial_parallel: off`
+  (the default) CH-58 holds unchanged.
+- Source: owner decision 2026-12-15 (fanin-1026). Test: `internal/model/serial_disjoint_test.go`,
+  `internal/sched/serial_disjoint_test.go`, `internal/config/serial_test.go`, `internal/api/serial_test.go`.
+  Mark: CHANGES (new).
+
+**CH-61**
+- Given: two `allowed_paths` lists compared for CH-60.
+- Then: they overlap when some path could match an entry of both (`scope.PathsOverlap`, built on `scope.Overlaps`):
+  the same file, a glob or directory and a file it matches (`src/**` and `src/a.vue`, `docs/` and `docs/user/a.md`),
+  or two globs whose literal prefixes nest (`src/*.go` and `src/x/**`, judged conservatively). Two different files
+  (`scripts/a.sh`, `scripts/b.sh`) and globs of sibling directories (`web/*.ts`, `api/*.go`) do not. An empty list
+  overlaps every list.
+- Source: owner decision 2026-12-15 (fanin-1026). Test: `internal/scope/disjoint_test.go`. Mark: CHANGES (new).
+
+**CH-62**
+- Given: the project of CH-60 and a running holder A whose scope is to widen into a path in the `allowed_paths` of
+  another open task: a `blocked` report whose `widen_paths` a push was refused on, a red `fanin/scope`, or the
+  worker's scope question that recommends widening.
+- Then: fanind does not widen and replaces nothing: no replacement task (SC-14), A neither canceled nor superseded.
+  A refused push or red scope raises the scope question with the rule `a path is in the allowed_paths of another
+  open task of this serial project (serial_parallel: disjoint)`; a worker's scope question stays open for the owner.
+  A widening into paths no other open task holds widens as in SC-4 and SC-30. The owner's own `fanin task scope`
+  widens as before.
+- Source: owner decision 2026-12-15 (fanin-1026, see fanin-1025). Test: `internal/sched/serial_disjoint_test.go`.
+  Mark: CHANGES (new).

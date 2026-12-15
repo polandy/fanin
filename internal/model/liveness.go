@@ -46,6 +46,9 @@ type Skip struct {
 	Wait OpenPR
 	// Serial is true when Wait holds a serial project, whatever its class (SCENARIOS CH-58).
 	Serial bool
+	// Overlap, Unscoped and Holders carry the serial_parallel disjoint refusal of Admission (SCENARIOS CH-60).
+	Overlap, Unscoped bool
+	Holders           int
 }
 
 // LivenessInput is what Liveness reads about one project right after dispatch.
@@ -156,8 +159,9 @@ func skipOf(in LivenessInput, t Task) (Skip, bool) {
 			class, live = ReasonOwner, in.Asked
 		}
 		return Skip{Task: t.ID, Kind: SkipActivePR, Class: class, Event: "merge of PR " + o.Label(),
-			Live: live, Detail: adm.Reason(), Wait: o, Serial: adm.Serial,
-			Action: fmt.Sprintf("merge or close PR %s, or cancel %s", o.Label(), o.Task)}, true
+			Live: live, Detail: adm.Reason(), Wait: o, Serial: adm.Serial, Overlap: adm.Overlap, Unscoped: adm.Unscoped,
+			Holders: adm.Holders,
+			Action:  fmt.Sprintf("merge or close PR %s, or cancel %s", o.Label(), o.Task)}, true
 	}
 	if in.FixDepth[t.ID] > MaxFixDepth {
 		return depthSkip(t), true

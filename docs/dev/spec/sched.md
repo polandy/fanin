@@ -91,6 +91,30 @@ reason, live while the project has an open owner question; without one the liven
 question as for the parked ceiling. The default `false` keeps the rules above; the API snapshot reports the setting
 as `project_info.serial` and applies the same rule to its waiting reasons.
 
+#### Disjoint tasks beside the holder (CH-60 to CH-62)
+
+`serial_parallel: disjoint` (default `off`, read only with `serial: true`) lets a serial project run more than one
+task through its merge when their files cannot meet. `limits(p)` sets `model.Limits.Disjoint`, `Slots`
+(`max_parallel`) and `Overlap` (`scope.PathsOverlap`); `openPRsOf` gives each holder its task's `allowed_paths`
+(`OpenPR.Paths`). `model.Admit` then admits a ready task beside the holders only when it has `allowed_paths`, every
+holder has them too, no holder's list overlaps its own (CH-61), and fewer than `max_parallel` tasks hold the project.
+The PR limits `max_active_prs` and `max_parked_prs` stay out of it, as under plain `serial`; every holder, a parked
+PR as much as a live run, counts against `max_parallel` until it merges, is canceled or ends, so the project never
+has more than `max_parallel` tasks in flight. A refusal is the serial `SkipActivePR` skip with `Overlap`
+(`waits (serial project: paths overlap <task>)`, queue view `paths overlap <task>`, text `waits on <task>: paths
+overlap <task>, which holds the serial project`), with `Unscoped` for a task without `allowed_paths` (`a task without
+allowed_paths runs alone`), or with `Holders` at `max_parallel` (`at most <n> disjoint tasks at a time through their
+merge`). The picker tries tasks in the same order as before and skips a refused one, so a disjoint task behind an
+overlapping one still starts. Fix lane, plan tasks and a holder's continuation pass as in CH-58. Without an
+overlap judge `Admit` treats every pair as overlapping (fail closed). The API snapshot reads the setting from
+`project_info.serial_parallel` (empty while off) and applies the same rule to its waiting reasons.
+
+A running holder's scope can grow (CH-62). fanind's own widening already refuses a file in another open task's
+`allowed_paths` (SC-4, SC-30); in a disjoint project that refusal becomes `scope.RefusedSerialHolder` and goes to the
+owner like any other refused widening (a scope question, or the worker's question left open) instead of the
+replacement of SC-14, so no running task is canceled or replaced for it. The owner's own `fanin task scope` stays the
+owner's call and widens as before; a task queued meanwhile is then judged against the widened list.
+
 A gate return (`gating` to `running`: a fix, review, conflict or regate nudge, or a diagnosis run) is a start and
 needs a free slot (CH-10). Without one, `redPR` leaves the task in `gating`, remembers it in `awaitSlot` and arms a
 gate poll; `fill` reserves a slot for each waiting return before it starts a queued task, so a red PR goes before
@@ -125,7 +149,8 @@ that a hold blocks. A ci hold lets its fix task through, and `dispatchHold` also
 `hold_passed` once per task. Its merge stays under `MergeHold` (MG-8).
 
 A project has at most `max_active_prs` active and `max_parked_prs` parked fanin PRs (SCENARIOS CH-8, ADR-0004); a
-serial project admits no second task while one holds it (see [Serial projects](#serial-projects-ch-58-ch-59)).
+serial project admits no second task while one holds it, unless `serial_parallel: disjoint` admits one whose paths
+overlap no holder's (see [Serial projects](#serial-projects-ch-58-ch-59)).
 The PR lane is separate from the slots: a gating PR holds a lane place but no slot, so `max_active_prs` must be
 greater than `max_parallel` for gating to free anything (`config validate` warns, CH-12).
 A started task that is not done, canceled or merging holds the PR its newest run reported (`done_pr`), else the `pr`

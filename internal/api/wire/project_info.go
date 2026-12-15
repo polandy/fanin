@@ -18,6 +18,8 @@ type ProjectInfo struct {
 	ReturnSlots int `json:"return_slots,omitempty"`
 	// Serial is true for a project that runs one task at a time through its merge (SCENARIOS CH-58).
 	Serial bool `json:"serial,omitempty"`
+	// SerialParallel is serial_parallel, empty while off; disjoint is its only other value (SCENARIOS CH-60).
+	SerialParallel string `json:"serial_parallel,omitempty"`
 	// SlotsUsed counts the runs that hold a slot of max_parallel; a gating task holds none (SCENARIOS CH-9).
 	// ActivePRs and ParkedPRs count the open PRs by class, apart from the slots (SCENARIOS CH-12).
 	SlotsUsed int `json:"slots_used"`
