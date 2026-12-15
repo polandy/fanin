@@ -249,7 +249,11 @@ func readGate(ctx context.Context, src Source, t wire.Task, run wire.Run) (gateR
 		return gateRead{}, fmt.Errorf("read events of task %q: %w", t.ID, err)
 	}
 	wentGo := false
+	var started model.Event
 	for _, e := range slices.Backward(events) {
+		if e.Type == model.EventGateStarted && started.Seq == 0 {
+			started = e
+		}
 		if e.Type == model.EventOwnerGo {
 			wentGo = true
 		}
@@ -259,6 +263,10 @@ func readGate(ctx context.Context, src Source, t wire.Task, run wire.Run) (gateR
 		g.gate.Verdict = e.Detail
 		v, err := model.GateVerdictOf(e)
 		if err != nil {
+			break
+		}
+		if verdictStale(e, v, started, started.Seq != 0) {
+			g.gate.Verdict = ""
 			break
 		}
 		g.gate.Verdict, g.gate.PR, g.gate.GateVerdict, g.gate.PRURL = v.Line(), v.PR, t.GateVerdict, t.PRURL

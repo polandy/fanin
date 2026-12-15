@@ -100,6 +100,9 @@ func (s *Server) whyInput(ctx context.Context, t model.Task) (WhyInput, error) {
 			return in, fmt.Errorf("read the gate verdict of task %q (event %d): %w", t.ID, ev.Seq, err)
 		}
 		in.Verdict = &v
+		if started := f.gateStarts[t.ID]; verdictStale(ev, v, started, started.Seq != 0) {
+			in.GateHead = gateStartedHead(started)
+		}
 	}
 	if in.Leases, err = s.leasesOf(ctx, t.ID); err != nil {
 		return in, err
