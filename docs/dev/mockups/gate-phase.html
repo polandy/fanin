@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fanin: what a gating task waits for (mockup)</title>
+<style>
+/* Mockup for the gate phase model. Tokens and components are copied from docs/dev/design-concept/index.html;
+   the only additions are marked "new". One file, no external request. */
+:root {
+  color-scheme: light dark;
+  --bg: #fafafa; --card: #fff; --overlay: #fff; --fg: #1a1a1a; --muted: #666; --line: #d8d8d8; --line-strong: #868b94;
+  --accent: #2557d6; --ok: #15803d; --warn: #b45309; --bad: #b91c1c;
+  --s-queued: #5b6472; --s-queued-bg: #eceef2; --s-blocked: #6b5b45; --s-blocked-bg: #f1ece4;
+  --s-running: #1d5fd1; --s-running-bg: #e3ecfd; --s-gating: #6d3fd6; --s-gating-bg: #efe8fd;
+  --s-ready: #12733f; --s-ready-bg: #def5e6; --s-owner: #9a5a00; --s-owner-bg: #fff1d6;
+  --s-paused: #a8460c; --s-paused-bg: #fde8dc; --s-failed: #b4232a; --s-failed-bg: #fde3e3;
+  --s-merging: #0b7285; --s-merging-bg: #dcf3f6; --s-done: #4f6b5a; --s-done-bg: #e8efe9;
+  --pal-blue: #2f5bd8; --pal-amber: #b87309; --pal-teal: #0f8a7e;
+  --shadow-2: 0 10px 30px rgba(0, 0, 0, .25);
+  --term-bg: #111318; --term-fg: #e3e6eb;
+  --font: system-ui, sans-serif; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --fs-meta: 12px; --fs-sec: 13px; --fs-body: 15px; --fs-title: 18px; --fs-display: 26px;
+  --lh: 1.45; --lh-tight: 1.3;
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
+  --r-1: 6px; --r-2: 10px; --r-3: 12px; --r-pill: 999px;
+  --target: 44px; --target-main: 52px; --target-fine: 32px;
+  --dur-1: 120ms; --ease: cubic-bezier(.2, 0, 0, 1);
+}
+:root[data-theme="light"] { color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #14161a; --card: #1d2026; --overlay: #272c35; --fg: #e8e8e8; --muted: #9aa0a6; --line: #333842; --line-strong: #7a8294;
+    --accent: #7aa2ff; --ok: #6fcf97; --warn: #f0a04b; --bad: #f08080;
+    --s-queued: #aab2c0; --s-queued-bg: #252a33; --s-blocked: #d2b994; --s-blocked-bg: #2e2820;
+    --s-running: #8db4ff; --s-running-bg: #1a2a4a; --s-gating: #c2a6ff; --s-gating-bg: #2a2045;
+    --s-ready: #6fdc9b; --s-ready-bg: #143222; --s-owner: #ffc565; --s-owner-bg: #3a2a0c;
+    --s-paused: #ffab78; --s-paused-bg: #3b2213; --s-failed: #ff8a8f; --s-failed-bg: #3d1a1d;
+    --s-merging: #6fd6e6; --s-merging-bg: #123238; --s-done: #9fc0aa; --s-done-bg: #1d2a22;
+    --pal-blue: #7ea2ff; --pal-amber: #e6a43a; --pal-teal: #3cc4b4;
+    --shadow-2: 0 10px 30px rgba(0, 0, 0, .55);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #14161a; --card: #1d2026; --overlay: #272c35; --fg: #e8e8e8; --muted: #9aa0a6; --line: #333842; --line-strong: #7a8294;
+  --accent: #7aa2ff; --ok: #6fcf97; --warn: #f0a04b; --bad: #f08080;
+  --s-queued: #aab2c0; --s-queued-bg: #252a33; --s-blocked: #d2b994; --s-blocked-bg: #2e2820;
+  --s-running: #8db4ff; --s-running-bg: #1a2a4a; --s-gating: #c2a6ff; --s-gating-bg: #2a2045;
+  --s-ready: #6fdc9b; --s-ready-bg: #143222; --s-owner: #ffc565; --s-owner-bg: #3a2a0c;
+  --s-paused: #ffab78; --s-paused-bg: #3b2213; --s-failed: #ff8a8f; --s-failed-bg: #3d1a1d;
+  --s-merging: #6fd6e6; --s-merging-bg: #123238; --s-done: #9fc0aa; --s-done-bg: #1d2a22;
+  --pal-blue: #7ea2ff; --pal-amber: #e6a43a; --pal-teal: #3cc4b4;
+  --shadow-2: 0 10px 30px rgba(0, 0, 0, .55);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: var(--fs-body)/var(--lh) var(--font); }
+.cq { container-type: inline-size; }
+.app { font: var(--fs-body)/var(--lh) var(--font); color: var(--fg); }
+@container (max-width: 1099px) {
+  .app { --fs-meta: .8125rem; --fs-sec: .875rem; --fs-body: 1rem; --fs-title: 1.25rem; --fs-display: 1.3125rem; --target-fine: 44px; }
+}
+.app h2, .app h3, .app p { margin: 0; }
+.app h2 { font-size: var(--fs-title); font-weight: 700; line-height: var(--lh-tight); }
+.app h3 { font-size: var(--fs-body); font-weight: 700; }
+:where(.app) a:not([class]) { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.muted { color: var(--muted); }
+.mono { font-family: var(--mono); }
+.eyebrow { font-size: var(--fs-meta); font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.stack { display: grid; gap: var(--sp-3); min-width: 0; }
+.cluster { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
+.grow { flex: 1; min-width: 0; }
+time, .num { font-variant-numeric: tabular-nums; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: var(--target-fine); padding: 0 var(--sp-3);
+  font: inherit; font-size: var(--fs-sec); color: var(--fg); background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--r-1);
+  text-decoration: none; cursor: pointer; transition: border-color var(--dur-1) var(--ease); }
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+.btn.main { min-height: var(--target-main); padding: 0 var(--sp-5); font-size: var(--fs-body); }
+.acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+
+.pill { display: inline-flex; align-items: center; padding: 0 7px; border-radius: var(--r-pill); font-size: var(--fs-meta); font-weight: 600; line-height: 18px; white-space: nowrap;
+  color: var(--sc, var(--fg)); background: var(--sb, var(--line)); }
+.s-queued { --sc: var(--s-queued); --sb: var(--s-queued-bg); } .s-blocked { --sc: var(--s-blocked); --sb: var(--s-blocked-bg); }
+.s-running { --sc: var(--s-running); --sb: var(--s-running-bg); } .s-gating { --sc: var(--s-gating); --sb: var(--s-gating-bg); }
+.s-ready { --sc: var(--s-ready); --sb: var(--s-ready-bg); } .s-owner { --sc: var(--s-owner); --sb: var(--s-owner-bg); }
+.s-paused { --sc: var(--s-paused); --sb: var(--s-paused-bg); } .s-failed { --sc: var(--s-failed); --sb: var(--s-failed-bg); }
+.s-merging { --sc: var(--s-merging); --sb: var(--s-merging-bg); } .s-done { --sc: var(--s-done); --sb: var(--s-done-bg); }
+.chip { display: inline-flex; align-items: center; padding: 0 7px; border: 1px solid var(--line); border-radius: var(--r-1); font-size: var(--fs-meta); line-height: 18px; white-space: nowrap; color: var(--fg); text-decoration: none; }
+.chip.warn { border-color: var(--warn); color: var(--warn); }
+.chip.bad { border-color: transparent; color: var(--s-failed); background: var(--s-failed-bg); }
+.chip.lock { color: var(--s-merging); }
+a.chip { color: var(--accent); }
+.badge { display: inline-flex; justify-content: center; min-width: 1.4em; padding: 0 .4em; border-radius: var(--r-pill); font-size: var(--fs-meta); font-weight: 700; line-height: 1.4;
+  font-variant-numeric: tabular-nums; background: var(--accent); color: var(--bg); }
+.badge.owner, .badge.blocks { background: var(--s-owner); }
+.tid { font-family: var(--mono); font-size: var(--fs-meta); color: var(--muted); }
+.proj { border-left: 4px solid var(--pc, var(--muted)); padding-left: var(--sp-2); font-weight: 700; }
+
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-2); padding: var(--sp-3) var(--sp-4); min-width: 0; }
+.rows { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-1) var(--sp-3); align-items: center; min-height: var(--target); padding: var(--sp-2) var(--sp-3);
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--r-2); }
+.row .l1 { display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; }
+.row .ti { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.row .l2 { grid-column: 1; display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); padding-left: var(--sp-3); font-size: var(--fs-sec); color: var(--muted); overflow-wrap: anywhere; }
+.row .word, .word { font-weight: 700; color: var(--sc); }
+.row .btn { grid-column: 2; grid-row: 1 / span 2; min-height: var(--target); min-width: 5.5rem; }
+@container (max-width: 699px) { .row .l1 { flex-wrap: wrap; row-gap: 0; } .row .ti { white-space: normal; flex-basis: 100%; padding-left: var(--sp-3); } }
+
+.node { display: block; width: 190px; padding: 6px 9px 7px; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-2);
+  font-size: var(--fs-meta); text-align: left; color: var(--fg); text-decoration: none; position: relative; }
+.node:hover { border-color: var(--accent); }
+.node .top { display: flex; align-items: center; gap: 6px; }
+.node .ti { display: block; margin: var(--sp-1) 0 2px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node .sub { display: block; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node.owner { box-shadow: 0 0 0 2px var(--s-owner); border-color: transparent; }
+.node.watch { border-color: var(--warn); }
+.node .blocks { position: absolute; right: -6px; top: -8px; }
+
+.notice { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-4); font-size: var(--fs-sec); color: var(--nc, var(--fg)); background: var(--nb, var(--card)); border: 1px solid var(--line); border-radius: var(--r-1); }
+.notice b { flex: none; }
+.notice p { flex: 1; min-width: 0; margin: 0; color: var(--fg); }
+.notice.info { --nc: var(--s-queued); --nb: var(--s-queued-bg); }
+.notice.warn { --nc: var(--s-owner); --nb: var(--s-owner-bg); }
+
+.stages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }
+.stages li { padding: var(--sp-1) 2px; border: 1px solid var(--line); border-radius: var(--r-1); font-size: var(--fs-meta); font-weight: 600; text-align: center; color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stages .past { color: var(--s-done); } .stages .past::before { content: "\2713\00a0"; }
+.stages .on { color: var(--s-running); background: var(--s-running-bg); border-color: transparent; }
+.stages .on.stuck { color: var(--s-owner); background: var(--s-owner-bg); }
+.stages .fail { color: var(--s-failed); background: var(--s-failed-bg); border-color: transparent; } .stages .fail::before { content: "\2717\00a0"; }
+@container (min-width: 700px) { .stages { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+/* new: the gate's four conditions reuse the stage bar, four in a row at every width */
+.stages.gate { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container (min-width: 520px) { .stages.gate { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+.fold > summary { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--target-fine); cursor: pointer; font-weight: 600; list-style: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::before { content: "\25B8"; color: var(--muted); width: 1em; }
+.fold[open] > summary::before { content: "\25BE"; }
+.tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-sec); }
+.tbl th { text-align: left; font-size: var(--fs-meta); font-weight: 600; color: var(--muted); }
+.tbl th, .tbl td { padding: var(--sp-2); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; vertical-align: top; }
+.tbl td.num, .tbl th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tblwrap { overflow-x: auto; }
+.term { margin: 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-1); background: var(--term-bg); color: var(--term-fg); font: var(--fs-meta)/1.55 var(--mono); white-space: pre; overflow-x: auto; }
+.term .d { color: #8b93a1; } .term .a { color: #ffc565; } .term .g { color: #6fdc9b; } .term .v { color: #c2a6ff; } .term .r { color: #ff8a8f; }
+
+.nowbox { display: grid; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-2); font-size: var(--fs-sec); }
+.nowbox > p { font-size: var(--fs-body); }
+.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px var(--sp-3); margin: 0; }
+.facts dt { color: var(--muted); } .facts dd { margin: 0; }
+/* new: a gate condition is a fact row whose value starts with its state as a word */
+.facts.gate { gap: var(--sp-2) var(--sp-3); padding: var(--sp-3) 0; border-block: 1px solid var(--line); }
+.facts.gate dt { font-weight: 600; color: var(--fg); }
+.facts.gate dd small { display: block; color: var(--muted); font-size: var(--fs-meta); }
+.w-ok { --sc: var(--s-done); } .w-run { --sc: var(--s-running); } .w-wait { --sc: var(--muted); } .w-bad { --sc: var(--s-failed); } .w-you { --sc: var(--s-owner); }
+
+.page { max-width: 56rem; margin: 0 auto; display: grid; gap: var(--sp-4); }
+.pipe { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-3); background: var(--card); }
+.lanehead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-height: 40px; padding: var(--sp-1) var(--sp-3); font-size: var(--fs-meta); }
+.lanehead h3 { font-size: var(--fs-sec); }
+.nodes { display: flex; flex-wrap: wrap; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3) var(--sp-3); }
+.tl { display: grid; margin: 0; padding: 0; list-style: none; }
+.tl li { display: grid; grid-template-columns: 7rem 8.5rem minmax(0, 1fr); gap: var(--sp-2); align-items: baseline; padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); font-size: var(--fs-sec); }
+.tl .pill { justify-self: start; }
+@container (max-width: 699px) { .tl li { grid-template-columns: minmax(0, 1fr) auto; } .tl li > :last-child { grid-column: 1 / -1; } }
+
+/* new: time by phase, one bar with its numbers in the legend */
+.split { display: flex; height: 14px; border-radius: var(--r-1); overflow: hidden; background: var(--line); }
+.split i { display: block; height: 100%; background: var(--c); border-right: 2px solid var(--card); }
+.split i:last-child { border-right: 0; }
+.legend { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--sp-1) var(--sp-4); margin: 0; padding: 0; list-style: none; font-size: var(--fs-sec); }
+.legend li { display: flex; align-items: baseline; gap: var(--sp-2); }
+.legend li::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 2px; background: var(--c); }
+.legend b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.c-ci { --c: var(--s-gating); } .c-fix { --c: var(--s-failed); } .c-rev { --c: var(--s-running); } .c-idle { --c: var(--s-paused); } .c-misc { --c: var(--line-strong); }
+
+/* the mockup page */
+.mk { max-width: 1180px; margin: 0 auto; padding: var(--sp-4) max(16px, env(safe-area-inset-left, 0px)) var(--sp-6); }
+.mk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); }
+.mk-bar h1 { margin: 0; font-size: var(--fs-title); }
+.mk-bar .grp { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-meta); color: var(--muted); }
+.mk h2.mk-h { margin: var(--sp-6) 0 var(--sp-1); font-size: 22px; }
+.mk-lead { margin: 0 0 var(--sp-3); max-width: 78ch; color: var(--muted); font-size: var(--fs-sec); }
+.mk-device { margin: 0 auto; width: var(--dev-w, 100%); max-width: 100%; border: 1px solid var(--line-strong); border-radius: var(--r-3); overflow: hidden; background: var(--bg); padding: var(--sp-4); }
+.mk-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--sp-4); align-items: start; }
+.mk-cap { font-size: var(--fs-meta); color: var(--muted); margin: var(--sp-2) 0 0; }
+.seg { display: inline-flex; gap: var(--sp-1); padding: 2px; }
+.seg button { min-height: 32px; padding: 0 var(--sp-3); font: inherit; font-size: var(--fs-sec); color: var(--fg); background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--r-1); cursor: pointer; }
+.seg button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); }
+.push { border: 1px solid var(--line); border-radius: var(--r-3); background: var(--overlay); padding: var(--sp-3) var(--sp-4); box-shadow: var(--shadow-2); max-width: 26rem; font-size: var(--fs-sec); }
+.push b { display: block; font-size: var(--fs-body); }
+.push .eyebrow { display: block; margin-bottom: 2px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="mk">
+
+<div class="mk-bar">
+  <h1>What a gating task waits for</h1>
+  <span class="grp">Theme <span class="seg" id="theme" role="group" aria-label="Theme"><button type="button" data-t="" aria-pressed="true">System</button><button type="button" data-t="light" aria-pressed="false">Light</button><button type="button" data-t="dark" aria-pressed="false">Dark</button></span></span>
+  <span class="grp">Width <span class="seg" id="width" role="group" aria-label="Width"><button type="button" data-w="" aria-pressed="true">Desktop</button><button type="button" data-w="820px" aria-pressed="false">Tablet</button><button type="button" data-w="390px" aria-pressed="false">Phone</button></span></span>
+</div>
+<p class="mk-lead" style="margin-top:var(--sp-3)">Mockup for the gate phase model in <span class="mono">report.md</span>. The data is the real morning of 13 Dec 2026 (PR #606, #605, #609, #602 and task fanin-567), redrawn as it would have looked at 11:25. Check counts, the estimate and the nodes #612 to #616 are made up to show every phase once. Tokens and components come from the design concept; the two additions are the four-step gate bar (a stage bar) and the condition rows (a facts list).</p>
+
+<!-- ===================== 1. task page ===================== -->
+<h2 class="mk-h">1 · Task page: one sentence, four conditions</h2>
+<p class="mk-lead">The daemon sends one phase with its sentence, and the four conditions a PR must meet to merge. The page draws them and derives nothing. The pill carries the phase word in the gating colour; amber stays reserved for what waits for you.</p>
+
+<div class="mk-device cq" data-dev>
+<div class="app">
+  <div class="page">
+    <div class="card stack">
+      <div class="cluster"><span class="pill s-gating">CI runs</span><span class="proj" style="--pc:var(--pal-blue)">fanin</span><span class="tid">fanin-914</span><a class="chip" href="#">#606</a><span class="chip">fix lane</span></div>
+      <h2>A ci hold never blocks the merge of a fix-lane PR in its project</h2>
+      <p class="muted">pr · sonnet · branch <span class="mono">fix/914-ci-hold-fix-lane</span></p>
+    </div>
+    <ol class="stages" aria-label="Stage"><li class="past">queued</li><li class="past">running</li><li class="past">verify</li><li class="on">gating</li><li>merging</li><li>done</li></ol>
+
+    <div class="nowbox">
+      <span class="eyebrow">Now</span>
+      <p><b>CI runs on the new head: 9 of 12 checks are green, <span class="mono">test</span> and <span class="mono">e2e</span> still run.</b> It is usually green after 13 min, so about 6 min to go. The review is ready, so this merges as soon as CI is green and its turn comes.</p>
+
+      <ol class="stages gate" aria-label="Gate conditions"><li class="past">up to date</li><li class="on">CI</li><li class="past">review</li><li>merge turn</li></ol>
+      <dl class="facts gate">
+        <dt>Up to date</dt><dd><span class="word w-ok">yes</span> · has main up to <span class="mono">102abdf</span>, no conflict<small>third catch-up today: main moved 3 times while this PR was gating</small></dd>
+        <dt>CI</dt><dd><span class="word w-run">runs</span> · 9 of 12 green · <span class="mono">test</span> 7 min, <span class="mono">e2e</span> 7 min<small>usually 13 min (last 20 green runs: 11 to 15 min) · started <time>11:18</time></small></dd>
+        <dt>Review</dt><dd><span class="word w-ok">ready</span> · 1 minor finding, none blocking<small>fanind's review of <span class="mono">bb8b927</span>, took 27 s</small></dd>
+        <dt>Merge turn</dt><dd><span class="word w-wait">3rd in line</span> · behind <a href="#">#605</a> and <a href="#">#609</a><small>merges are one at a time in a project; each one ahead costs one catch-up for this PR</small></dd>
+      </dl>
+
+      <dl class="facts">
+        <dt>In this phase</dt><dd><time title="13 Dec 2026, 11:18">7 min</time></dd>
+        <dt>Gating since</dt><dd><time title="13 Dec 2026, 09:50">1 h 35 min</time> · 5th head · 3 worker rounds (2 conflict, 1 review)</dd>
+        <dt>Head</dt><dd class="mono">bb8b927</dd>
+        <dt>Next look</dt><dd>when a check finishes, at the latest in 30 s</dd>
+      </dl>
+
+      <details class="fold" open>
+        <summary>Where the time went</summary>
+        <div class="stack">
+          <div class="split" role="img" aria-label="Time by phase since the PR opened">
+            <i class="c-fix" style="width:45%"></i><i class="c-ci" style="width:49%"></i><i class="c-rev" style="width:3%"></i><i class="c-misc" style="width:3%"></i>
+          </div>
+          <ul class="legend">
+            <li class="c-fix">Worker fixes (3 rounds)<b>43 min</b></li>
+            <li class="c-ci">CI (4 runs, 3 for nothing)<b>47 min</b></li>
+            <li class="c-rev">Review (5 heads)<b>2 min</b></li>
+            <li class="c-misc">Other waits<b>3 min</b></li>
+          </ul>
+        </div>
+      </details>
+    </div>
+
+    <h3>Activity</h3>
+    <ol class="tl">
+      <li><span><time>11:18</time> <span class="muted">7 min ago</span></span><span class="pill s-gating">CI runs</span><span>new head <span class="mono">bb8b927</span> after the worker solved the conflict · review ready after 27 s</span></li>
+      <li><span><time>11:07</time> <span class="muted">18 min ago</span></span><span class="pill s-failed">conflict</span><span>#608 merged at 11:06 and touches the same lines; CI run 3 was for nothing; the worker rebases (round 3, 11 min)</span></li>
+      <li><span><time>10:50</time> <span class="muted">35 min ago</span></span><span class="pill s-gating">catching up</span><span>green after 11 min of CI, but #592 merged at 10:49: fanind merged main into the branch, CI starts again (run 3), the review carries over</span></li>
+      <li><span><time>10:39</time> <span class="muted">46 min ago</span></span><span class="pill s-gating">catching up</span><span>green after 15 min of CI, but #607 merged at 10:34: fanind merged main into the branch, CI starts again (run 2), the review carries over</span></li>
+      <li><span><time>10:24</time> <span class="muted">1 h ago</span></span><span class="pill s-gating">CI runs</span><span>new head <span class="mono">f15020e</span> · review ready after 51 s</span></li>
+      <li><span><time>10:10</time> <span class="muted">1 h ago</span></span><span class="pill s-failed">gate red</span><span>review: 1 finding to fix (spec sync); the worker fixes it (round 2, 13 min)</span></li>
+      <li><span><time>09:50</time> <span class="muted">1 h ago</span></span><span class="pill s-failed">conflict</span><span>PR opened with a conflict against main; the worker rebases (round 1, 19 min)</span></li>
+    </ol>
+  </div>
+</div>
+</div>
+<p class="mk-cap">Today the same page shows the pill "gating", the last recorded verdict ("RED: CONFLICTING", from the head before) and no CI or review line. Between "gate started" and "gate green" the activity list is empty for 11 to 15 min.</p>
+
+<!-- ===================== 2. pipeline ===================== -->
+<h2 class="mk-h">2 · Pipeline: the phase is the node's pill, the wait is its sub line</h2>
+<p class="mk-lead">Every phase of the model, one node each. The pill says the phase, the sub line says what it waits for and how long. A warn border means a worker or the daemon is fixing it; the amber ring means it waits for you.</p>
+
+<div class="mk-device cq" data-dev>
+<div class="app stack">
+  <div class="notice info" role="status"><b>Draining</b><p>No new work starts. Open PRs are still gated and merged: 3 green PRs merge in their turn.</p></div>
+  <div class="pipe">
+    <div class="lanehead"><h3 class="proj" style="--pc:var(--pal-blue)">fanin</h3><span class="muted">gating 9</span><span class="chip">PRs 5/5</span><span class="chip lock">merge turn: #605</span><span class="chip">CI usually 13 min</span></div>
+    <div class="nodes">
+      <a class="node" href="#"><span class="top"><span class="pill s-merging">merging</span><span class="chip">#605</span></span><span class="ti">Resume a stalled run by itself</span><span class="sub">last check under the merge turn · 20 s</span></a>
+      <a class="node" href="#"><span class="top"><span class="pill s-gating">next to merge</span><span class="chip">#609</span></span><span class="ti">Stats view loads in one fast read</span><span class="sub">green · 2nd in line behind #605</span></a>
+      <a class="node" href="#"><span class="top"><span class="pill s-gating">CI runs</span><span class="chip">#606</span></span><span class="ti">A ci hold never blocks a fix-lane PR</span><span class="sub">9/12 · about 6 min · review ready</span></a>
+      <a class="node" href="#"><span class="top"><span class="pill s-gating">review runs</span><span class="chip">#612</span></span><span class="ti">Quota panel on the hosts view</span><span class="sub">review 40 s · CI 3/12</span></a>
+      <a class="node" href="#"><span class="top"><span class="pill s-gating">catching up</span><span class="chip">#602</span></span><span class="ti">Binding design concept</span><span class="sub">fanind merges main in · CI again</span></a>
+      <a class="node watch" href="#"><span class="top"><span class="pill s-failed">conflict</span><span class="chip">#613</span></span><span class="ti">Lease table in the hosts view</span><span class="sub">being fixed · round 2 · 9 min</span></a>
+      <a class="node watch" href="#"><span class="top"><span class="pill s-gating">held</span><span class="chip">#614</span></span><span class="ti">Retry budget per project</span><span class="sub">green · CI hold: main is red</span></a>
+      <a class="node watch" href="#"><span class="top"><span class="pill s-gating">gate unreadable</span><span class="chip">#615</span></span><span class="ti">Webhook secret rotation</span><span class="sub">forge answers 502 · retry in 2 min</span></a>
+      <a class="node owner" href="#"><span class="top"><span class="pill s-ready">ready for go</span><span class="chip">#616</span></span><span class="ti">Release notes for 0.9</span><span class="sub">your go · 12 min</span></a>
+    </div>
+    <div class="lanehead" style="border-top:1px solid var(--line)"><h3 class="proj" style="--pc:var(--pal-blue)">fanin</h3><span class="muted">running 1</span></div>
+    <div class="nodes">
+      <a class="node owner" href="#"><span class="top"><span class="pill s-owner">nothing drives this</span></span><span class="ti">Web UI: decisions view</span><span class="sub">no run, timer or question · 12 min</span><span class="badge blocks" title="holds up 85 tasks">85</span></a>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ===================== 3. now + needs you ===================== -->
+<h2 class="mk-h">3 · Phone: Now and Needs you</h2>
+<p class="mk-lead">The same words in rows. A task that nothing drives is an owner item after two quiet reconcile passes, not after a day.</p>
+<div class="mk-two">
+  <div class="mk-device cq" style="--dev-w:390px">
+  <div class="app stack">
+    <h3>Needs you</h3>
+    <ul class="rows">
+      <li class="row"><span class="l1"><span class="proj" style="--pc:var(--pal-blue)">fanin</span><span class="ti">Web UI: decisions view</span></span><span class="l2"><span class="word s-owner">Nothing drives this</span><span>the worker reported a PR after its question was answered · holds up 85 tasks</span></span><a class="btn" href="#">Review</a></li>
+      <li class="row"><span class="l1"><span class="proj" style="--pc:var(--pal-blue)">fanin</span><span class="ti">Release notes for 0.9</span></span><span class="l2"><span class="word s-owner">Ready for go</span><span>CI 12/12 green, review ready</span></span><a class="btn" href="#">Review</a></li>
+    </ul>
+    <h3>Gating</h3>
+    <ul class="rows">
+      <li class="row"><span class="l1"><span class="proj" style="--pc:var(--pal-blue)">fanin</span><span class="ti">Resume a stalled run by itself</span></span><span class="l2"><span class="word s-merging">merging</span><span>#605 · 20 s</span></span></li>
+      <li class="row"><span class="l1"><span class="proj" style="--pc:var(--pal-blue)">fanin</span><span class="ti">Stats view loads in one fast read</span></span><span class="l2"><span class="word s-gating">next to merge</span><span>#609 · behind #605</span></span></li>
+      <li class="row"><span class="l1"><span class="proj" style="--pc:var(--pal-blue)">fanin</span><span class="ti">A ci hold never blocks a fix-lane PR</span></span><span class="l2"><span class="word s-gating">CI runs</span><span>#606 · 9/12 · about 6 min</span></span></li>
+      <li class="row"><span class="l1"><span class="proj" style="--pc:var(--pal-blue)">fanin</span><span class="ti">Quota panel on the hosts view</span></span><span class="l2"><span class="word s-gating">review runs</span><span>#612 · 40 s</span></span></li>
+    </ul>
+    <h3>Being fixed</h3>
+    <ul class="rows">
+      <li class="row"><span class="l1"><span class="proj" style="--pc:var(--pal-blue)">fanin</span><span class="ti">Lease table in the hosts view</span></span><span class="l2"><span class="word s-failed">conflict</span><span>#613 · round 2 · 9 min</span></span></li>
+    </ul>
+  </div>
+  </div>
+
+  <div class="mk-device cq" style="--dev-w:390px">
+  <div class="app stack">
+    <div class="card stack">
+      <div class="cluster"><span class="pill s-owner">nothing drives this</span><span class="proj" style="--pc:var(--pal-blue)">fanin</span><span class="tid">fanin-567</span></div>
+      <h2>Web UI: decisions view</h2>
+    </div>
+    <ol class="stages" aria-label="Stage"><li class="past">queued</li><li class="on stuck">running</li><li>verify</li><li>gating</li><li>merging</li><li>done</li></ol>
+    <div class="nowbox">
+      <span class="eyebrow">Now</span>
+      <p><b>Nothing drives this task.</b> The worker reported a PR 11 min after its scope question was answered, but its run had already ended, so the report was set aside.</p>
+      <dl class="facts">
+        <dt>Quiet for</dt><dd><time title="12 Dec 2026, 11:30">12 min</time></dd>
+        <dt>Holds up</dt><dd>85 tasks (it counts as an open PR of 5)</dd>
+        <dt>Set aside</dt><dd>report "PR opened", <time>11:30</time></dd>
+      </dl>
+      <div class="acts"><button class="btn primary main" type="button">Take the report · gate the PR</button><button class="btn main" type="button">Start a new run</button></div>
+    </div>
+  </div>
+  </div>
+</div>
+<p class="mk-cap">On 12 Dec this task sat in "running" for 24 h 30 min with no sign; 85 queued tasks waited behind it.</p>
+
+<!-- ===================== 4. CLI ===================== -->
+<h2 class="mk-h">4 · CLI: the same words</h2>
+<div class="mk-two">
+<pre class="term"><span class="d">$ fanin status</span>
+fanin  loop=active  worker=1/3  PRs 5/5  merge turn: #605
+  <span class="a">needs you</span>
+    fanin-567  <span class="a">nothing drives this</span>  12 min   holds up 85
+    fanin-880  <span class="a">ready for go</span>         12 min   #616
+  gating
+    fanin-864  <span class="v">merging</span>          20 s     #605  last check under the merge turn
+    fanin-909  <span class="v">next to merge</span>    2 min    #609  behind #605
+    fanin-914  <span class="v">CI runs</span>          7 min    #606  9/12, about 6 min; review ready
+    fanin-917  <span class="v">review runs</span>      40 s     #612  CI 3/12
+    fanin-863  <span class="v">catching up</span>      10 s     #602  main moved, CI again
+    fanin-871  <span class="r">conflict</span>         9 min    #613  being fixed, round 2
+    fanin-866  <span class="v">held</span>             31 min   #614  CI hold: main is red
+  <span class="d">CI usually 13 min · 5 merged today</span></pre>
+<pre class="term"><span class="d">$ fanin why fanin-914</span>
+fanin-914  #606  gating 1 h 35 min  head bb8b927
+
+<span class="v">CI runs</span>: 9 of 12 checks green, test and e2e run (7 min).
+Usually green after 13 min: about 6 min to go.
+
+  up to date   <span class="g">yes</span>         has main up to 102abdf
+  CI           <span class="v">runs</span>        9/12 · test 7 min, e2e 7 min
+  review       <span class="g">ready</span>       1 minor finding · 27 s
+  merge turn   3rd in line  behind #605, #609
+
+5 heads, 3 worker rounds (2 conflict, 1 review)
+time so far: fixes 43 min · CI 47 min · review 2 min
+next look: when a check finishes, at the latest in 30 s</pre>
+</div>
+
+<!-- ===================== 5. notifications ===================== -->
+<h2 class="mk-h">5 · Owner channel: only when the wait is unusual</h2>
+<p class="mk-lead">A phase change is never a push. A push goes out when a phase runs past its usual time, when nothing drives a task, and (unchanged) when something waits for you.</p>
+<div class="mk-two app">
+  <div class="push"><span class="eyebrow">fanin · needs you</span><b>Nothing drives fanin-567</b>Web UI: decisions view has no run, timer or question for 10 min and holds up 85 tasks. Open the task to take the worker's report or start a new run.</div>
+  <div class="push"><span class="eyebrow">fanin · slow gate</span><b>#606 waits for CI for 31 min</b>CI is usually green after 13 min. <span class="mono">e2e</span> has run for 31 min. Nothing to do yet; fanind keeps looking.</div>
+</div>
+
+<!-- ===================== 6. phase catalogue ===================== -->
+<h2 class="mk-h">6 · The phases</h2>
+<p class="mk-lead">One phase at a time, chosen by the daemon in this order: the first line that applies wins. The word is the pill; the sentence is the Now box.</p>
+<div class="app tblwrap">
+<table class="tbl">
+  <thead><tr><th>Phase</th><th>Pill</th><th>Now sentence (pattern)</th><th>Who acts</th><th>Ends when</th></tr></thead>
+  <tbody>
+    <tr><td class="mono">undriven</td><td><span class="pill s-owner">nothing drives this</span></td><td>Nothing drives this task. <i>what was seen last</i>.</td><td>you</td><td>you pick a repair</td></tr>
+    <tr><td class="mono">go</td><td><span class="pill s-ready">ready for go</span></td><td>Ready for your go: CI n/n green, review ready.</td><td>you</td><td>go, or the head moves</td></tr>
+    <tr><td class="mono">unreadable</td><td><span class="pill s-gating">gate unreadable</span></td><td>The forge does not answer (<i>cause</i>). Next try in <i>t</i>.</td><td>fanind</td><td>a read succeeds</td></tr>
+    <tr><td class="mono">fixing</td><td><span class="pill s-failed">CI red</span> <span class="pill s-failed">gate red</span> <span class="pill s-failed">conflict</span></td><td><i>Cause</i>; the worker fixes it (round <i>n</i>).</td><td>worker</td><td>a new head arrives</td></tr>
+    <tr><td class="mono">catching_up</td><td><span class="pill s-gating">catching up</span></td><td>Main moved (<i>#n</i> merged): fanind merges main into the branch. CI runs again, the review carries over.</td><td>fanind</td><td>the new head is pushed</td></tr>
+    <tr><td class="mono">ci</td><td><span class="pill s-gating">CI runs</span> <span class="pill s-gating">CI queued</span></td><td>CI runs: <i>k</i> of <i>n</i> green, <i>names</i> still run. Usually <i>t</i>, about <i>r</i> to go.</td><td>CI</td><td>every required check is done</td></tr>
+    <tr><td class="mono">review</td><td><span class="pill s-gating">review runs</span></td><td>fanind reviews head <i>sha</i> (<i>t</i>). CI is green.</td><td>fanind</td><td>the review is posted</td></tr>
+    <tr><td class="mono">held</td><td><span class="pill s-gating">held</span></td><td>Green, but held: <i>the hold and its reason</i>.</td><td>the hold's owner</td><td>the hold lifts</td></tr>
+    <tr><td class="mono">turn</td><td><span class="pill s-gating">next to merge</span></td><td>Green. <i>n</i>th in line behind <i>#a, #b</i>.</td><td>fanind</td><td>its turn comes</td></tr>
+    <tr><td class="mono">merging</td><td><span class="pill s-merging">merging</span></td><td>Last check under the merge turn, then the merge.</td><td>fanind</td><td>merged, or the head is stale</td></tr>
+  </tbody>
+</table>
+</div>
+
+</div>
+<script>
+(function () {
+  function group(id, fn) {
+    var g = document.getElementById(id);
+    g.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      g.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+      fn(b);
+    });
+  }
+  group('theme', function (b) {
+    if (b.dataset.t) document.documentElement.setAttribute('data-theme', b.dataset.t);
+    else document.documentElement.removeAttribute('data-theme');
+  });
+  group('width', function (b) {
+    document.querySelectorAll('[data-dev]').forEach(function (d) { d.style.setProperty('--dev-w', b.dataset.w || '100%'); });
+  });
+})();
+</script>
+</body>
+</html>

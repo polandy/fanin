@@ -180,6 +180,38 @@ Rules: an unreadable gate is `unreadable` with the cause in the sentence, never 
 review whose state the gate cannot read is `unknown` (GH-89); the sentence carries the "min left" of the snapshot's
 time, so it is rebuilt with each snapshot.
 
+### Gate phase views (SCENARIOS UI-32 to UI-36)
+
+The owner approved the mockup [gate-phase](../mockups/gate-phase.html) on 2026-12-14; it is binding (its check
+counts, ETA and PRs are illustrative). The views draw `tasks[].gate` and nothing else: the page maps the phase to a
+style (`GATE_STYLES` in `pipeline.js`: pill colour, warn border, time-split bucket) and never derives a phase.
+
+- **Pipeline node (UI-32).** The pill says the daemon's `gate.word` in the phase's colour; the sub line is made of
+  `gate` too: while CI, the review or the merge turn is what it waits on (`waits_on` `ci`, `review`, `merge_turn`) the
+  numbers ("9/12 · about 6 min · review ready", "in line behind #605"), otherwise the daemon's sentence. A gate with
+  an `unknown` CI or review shows the sentence, never numbers. Amber (the `stuck` ring) is only `undriven` and the
+  owner's go; `being_fixed`, `unreadable` and `held` carry the warn border; every other phase is calm.
+- **Gate state unknown (UI-33).** A gating task without `gate` shows the pill and the sub line "gate state unknown"
+  in the gating colour with the warn border, and its Now box says so. It never shows "waiting for the gate" and never
+  a ready or green look.
+- **Task page and drawer (UI-34).** The Now box shows the sentence in bold, the four-step condition bar (up to date,
+  CI, review, merge turn; a step is past, current, failed or ahead by its state), the condition rows with the open and
+  failed check names and the usual CI minutes, the phase's age and the head, and on the task page "Where the time
+  went": a bar and legend of the span of each `gate_phase` event up to the next one (the last up to now), summed
+  into worker fixes, CI and catching up, review, other waits; hidden with fewer than two phase changes. A
+  `gate_phase` event in the activity list shows its phase word (the start of its detail) as the pill in the phase's
+  colour, not "gate phase".
+- **Phone (UI-35).** Now lists a gating task under Running with the phase word as its state word and its colour; the
+  phone row of the pipeline shows the same word as its pill and the gate line under it. Check names and sentences
+  wrap inside their box (`overflow-wrap: anywhere`); at 700 px nothing scrolls sideways.
+- **Nothing drives this (UI-36).** A task with `attention.kind` `undriven` is an owner item: pill "nothing drives
+  this" (amber), listed under Needs you and in the review pass. Its Now box says what the daemon saw last
+  (`undriven.detail`), how long it was quiet (`undriven.since`) and how many open tasks it holds up, and carries one
+  confirm button for the repair `attention.repair` names (`take_report` "Take the report · gate the PR", `retry_gate`
+  "Gate the reported PR again", `resume` "Start a new run"), which posts `POST /api/v1/tasks/{id}/repair`; the daemon
+  runs exactly that repair, so no second button is drawn. A refused repair (HTTP 409) shows its message in the notice
+  line and leaves the box as it was.
+
 ## Projects view redesign (specified, not built)
 
 The owner approved the mockup [projects-view](../mockups/projects-view/README.md) on 2026-12-13. This section is the

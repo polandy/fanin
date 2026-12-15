@@ -1,6 +1,6 @@
-import { Pipeline } from './pipeline.js';
+import { Pipeline, stateColor } from './pipeline.js';
 import { milestoneChip, prsFull, prsText, slotsLabel } from './pipeline-view.js';
-import { pipeSelect } from './pipeline-drawer.js';
+import { pipeSelect, pipeTasks } from './pipeline-drawer.js';
 import { pipeSplit } from './pipeline-phone.js';
 import { renderTask } from './taskpage.js';
 import { REVIEW_KIND_LABEL, needsItems, reviewOpen, reviewOpenAt } from './pipeline-review.js';
@@ -55,6 +55,11 @@ function nowRow({ id, sel, project, title, state, tone, detail, onclick }) {
   return el('li', { class: 'now-row' + (on ? ' sel' : ''), 'data-id': id }, onclick ? el('button', { type: 'button', onclick, 'aria-current': on ? 'true' : null }, body) : body);
 }
 
+// nowWord is the stage of a running task, and for a gating one the daemon's phase word.
+const nowWord = (t) => (t.stage === 'gating' ? Pipeline.pillLabel(t, Pipeline.pillState(t, pipeTasks)) : t.stage);
+// nowTone is the colour key of that word: the stage's, or the phase's own style for a gating task.
+const nowTone = (t) => (t.stage === 'gating' ? stateColor(Pipeline.pillState(t, pipeTasks)) : t.stage);
+
 // nowDuration is how long the task's latest run has been going, then how long it has been in its state.
 function nowDuration(t) {
   const runs = snap.runs.filter((r) => r.task_id === t.id);
@@ -76,7 +81,7 @@ function nowRows(key, g, sel) {
       tone: 'owner', detail: i.reason, onclick: sel !== undefined && i.task ? open(i.task) : () => reviewOpenAt(i.key) }));
   }
   if (key === 'running') {
-    return g.running.map((t) => nowRow({ id: t.id, sel, project: t.project, title: t.title || t.id, state: t.stage, tone: t.stage,
+    return g.running.map((t) => nowRow({ id: t.id, sel, project: t.project, title: t.title || t.id, state: nowWord(t), tone: nowTone(t),
       detail: nowDuration(t), onclick: open(t) }));
   }
   if (key === 'watch') {

@@ -1,4 +1,5 @@
 import { actionProjectMenu } from './actions.js';
+import { gateBrief } from './gatephase.js';
 import { PHONE_MAX_W, SPLIT_MIN_W, Pipeline, queuedWhy, stateColor, stateLabel, whyText } from './pipeline.js';
 import { foldSet, milestoneChip, pipeSub, prsFull, prsText, slotsLabel } from './pipeline-view.js';
 import { pipeSel, pipeSelect, setPipeTasks } from './pipeline-drawer.js';
@@ -61,7 +62,7 @@ function phoneChainOrder(chain) {
 // phoneGo labels the row's one button by where it leads: it only navigates, never acts.
 function phoneGo(t, ps) {
   if (t.state === 'needs_owner' && snap.questions.some((q) => q.task_id === t.id)) return 'Answer';
-  if (ps === 'ready' || t.state === 'failed' || t.state === 'paused' || t.state === 'canceled') return 'Review';
+  if (ps === 'ready' || ps === 'undriven' || t.state === 'failed' || t.state === 'paused' || t.state === 'canceled') return 'Review';
   return 'Open';
 }
 
@@ -83,11 +84,12 @@ function phoneRow(t, byId, pos) {
     el('span', { class: 'mb' },
       el('span', { class: 'mt' }, t.title || t.id),
       el('span', { class: 'ms' },
-        el('span', { class: 'pill', style: '--sc:' + color + ';--sb:var(--s-' + stateColor(ps) + '-bg)' }, stateLabel(ps)),
+        el('span', { class: 'pill', style: '--sc:' + color + ';--sb:var(--s-' + stateColor(ps) + '-bg)' }, Pipeline.pillLabel(t, ps)),
         prChip(t),
         attention && blocks ? el('span', { class: 'bad' }, 'blocks ' + blocks) : null),
       attention ? el('span', { class: 'why' }, phoneReason(t, ps, byId, blocks))
-        : t.waiting && t.waiting.short ? el('span', { class: 'why wait' }, t.waiting.short) : null),
+        : t.state === 'gating' ? el('span', { class: 'why wait' }, gateBrief(t.gate))
+          : t.waiting && t.waiting.short ? el('span', { class: 'why wait' }, t.waiting.short) : null),
     el('button', { class: 'mgo', type: 'button', onclick: () => pipeSelect(t.id) }, phoneGo(t, ps)));
 }
 

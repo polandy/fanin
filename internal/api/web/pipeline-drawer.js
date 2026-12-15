@@ -2,9 +2,10 @@ import { Pipeline, stateColor, stateLabel } from './pipeline.js';
 import { pipePhone } from './pipeline-phone.js';
 import { review } from './pipeline-review.js';
 import { answerUI, confirmDisarm } from './confirm.js';
-import { actionAnswer, actionCancel, actionDo, actionEdit, actionGo, actionLift, actionMenu, actionRelease, actionResumeTask, reasonField } from './actions.js';
+import { actionAnswer, actionCancel, actionDo, actionEdit, actionGo, actionLift, actionMenu, actionRelease, actionRepair, actionResumeTask, reasonField } from './actions.js';
 import { tpOpen } from './taskpage.js';
-import { stateAge } from './times.js';
+import { stateAge, timeEl } from './times.js';
+import { gateNowParts, spanText } from './gatephase.js';
 import { el, main, openQuestions, questionNote, route, snap, snapIndex } from './app.js';
 // The pipeline view's detail drawer (docs/dev/mockups/pipeline/concept.md "Detail panel"): a fixed overlay that never
 // reflows the graph. The owner actions are the actions.js POSTs.
@@ -125,6 +126,15 @@ function pipeVerdict(t) {
   return [el('p', {}, g.summary), el('dl', { class: 'facts' }, rows.flatMap((r) => [el('dt', {}, r[0]), el('dd', {}, r[1])]))];
 }
 
+// undrivenFacts says how long nothing has driven the task, what it holds up and what the daemon saw last.
+function undrivenFacts(t) {
+  const u = t.undriven;
+  const holds = Pipeline.openDownstream(t.id, pipeTasks).length;
+  const rows = [u ? ['Quiet for', el('time', { datetime: u.since, title: new Date(u.since).toLocaleString() }, spanText(Date.now() - Date.parse(u.since)))] : null,
+    holds ? ['Holds up', holds + (holds === 1 ? ' task' : ' tasks')] : null, u && u.detail ? ['Seen last', u.detail] : null].filter(Boolean);
+  return rows.length ? [el('dl', { class: 'facts' }, rows.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))] : [];
+}
+
 // pipeNow is the box that differs by state: what the task waits for and what the owner can do about it.
 export function pipeNow(t, ps) {
   const byId = pipeTasks;
@@ -140,13 +150,16 @@ export function pipeNow(t, ps) {
       parts.push(...ui.parts);
       acts.push(...ui.acts);
     }
+  } else if (ps === 'undriven') {
+    parts.push(el('p', {}, t.gate ? el('b', {}, t.gate.sentence) : [el('b', {}, 'Nothing drives this task.'), ' ' + t.attention.reason]), ...undrivenFacts(t));
+    acts.push(actionRepair(t));
   } else if (ps === 'ready') {
-    parts.push(el('p', {}, el('b', {}, 'Ready for your go.'), ' The gate is done; the PR waits for you.'), ...pipeVerdict(t));
+    parts.push(el('p', {}, el('b', {}, 'Ready for your go.'), ' The gate is done; the PR waits for you.'), ...gateNowParts(t).slice(1), ...pipeVerdict(t));
     acts.push(actionGo(t));
   } else if (Pipeline.isGateRed(ps)) {
-    parts.push(el('p', {}, el('b', {}, t.attention.reason), ' Nothing for you to do yet.'), ...pipeVerdict(t));
+    parts.push(el('p', {}, el('b', {}, t.attention.reason), ' Nothing for you to do yet.'), ...gateNowParts(t).slice(1), ...pipeVerdict(t));
   } else if (t.state === 'gating') {
-    parts.push(el('p', {}, el('b', {}, 'Waiting for the gate.')), ...pipeVerdict(t));
+    parts.push(...gateNowParts(t));
   } else if (t.state === 'failed' || t.state === 'paused') {
     const why = run && run.result && (run.result.text || run.result.reason);
     parts.push(el('p', {}, el('b', {}, t.state === 'failed' ? 'The run failed.' : 'The task is paused.'),
@@ -245,7 +258,7 @@ export function renderDrawer() {
       el('button', { class: 'dclose', 'aria-label': 'Close task details', onclick: pipeClose }, '×'),
       el('h2', { id: 'drawer-title', tabindex: '-1' }, t.title || t.id),
       el('div', { class: 'chips' },
-        el('span', { class: 'pill', style: '--sc:var(--s-' + stateColor(ps) + ');--sb:var(--s-' + stateColor(ps) + '-bg)' }, stateLabel(ps)),
+        el('span', { class: 'pill', style: '--sc:var(--s-' + stateColor(ps) + ');--sb:var(--s-' + stateColor(ps) + '-bg)' }, Pipeline.pillLabel(t, ps)),
         el('span', { class: 'chip' }, t.project),
         t.pr ? (t.pr_url ? el('a', { class: 'chip', href: t.pr_url, target: '_blank', rel: 'noopener' }, 'PR #' + t.pr) : el('span', { class: 'chip' }, 'PR #' + t.pr)) : null,
         chips.map((c) => el('span', { class: 'chip' }, c)), el('a', { href: '#task/' + encodeURIComponent(t.id) }, 'task page'))),

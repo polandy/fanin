@@ -2,6 +2,7 @@ import { actionProjectMenu } from './actions.js';
 import { Pipeline, stateColor, stateLabel, whyText } from './pipeline.js';
 import { pipePhone, renderPipelinePhone } from './pipeline-phone.js';
 import { pipeReveal, pipeSel, pipeSelect, setPipeOnSelect, setPipeTasks } from './pipeline-drawer.js';
+import { gateBrief } from './gatephase.js';
 import { needsItems } from './pipeline-review.js';
 import { pauseText, stateAge, timeEl } from './times.js';
 import { insightFit, renderInsight } from './insight.js';
@@ -85,12 +86,11 @@ function pipeSvg(tag, attrs) {
 // pipeSub is the one line under the title: why the task waits, or what it does.
 export function pipeSub(t, ps, byId, blocks) {
   const run = snapIndex().lastRunByTask.get(t.id);
-  const g = t.gate_verdict;
   if (t.attention && t.attention.owner && t.attention.kind !== 'go') return t.attention.reason;
   if (t.state === 'running') return run ? 'run ' + run.number + (run.agent ? ' · ' + run.agent : '') : 'starting';
   if (Pipeline.isGateRed(ps)) return stateLabel(ps) + (blocks ? ' · blocks ' + blocks : '');
   if (ps === 'ready') return 'your go';
-  if (t.state === 'gating') return g ? g.state : 'waiting for the gate';
+  if (t.state === 'gating') return gateBrief(t.gate);
   if (t.state === 'post_merge') return 'merge in flight';
   if (t.state === 'needs_owner') return 'asks you';
   if (t.state === 'failed') return 'run ' + (run ? run.state.replace('_', ' ') : 'failed') + (blocks ? ' · blocks ' + blocks : '');
@@ -102,7 +102,7 @@ export function pipeSub(t, ps, byId, blocks) {
 }
 
 // pipeName is what a screen reader adds after the title: state, id and the open tasks it blocks.
-const pipeName = (t, ps, blocks) => ', ' + stateLabel(ps) + ', ' + t.id + (blocks ? ', blocks ' + blocks : '');
+const pipeName = (t, ps, blocks) => ', ' + Pipeline.pillLabel(t, ps) + ', ' + t.id + (blocks ? ', blocks ' + blocks : '');
 
 // pipeClick selects the task on a plain click; a modified click follows the link.
 const pipeClick = (id) => (ev) => { if (!ev.metaKey && !ev.ctrlKey && !ev.shiftKey && ev.button === 0) { ev.preventDefault(); pipeSelect(id); } };
@@ -147,11 +147,11 @@ function pipeNode(n, byId, doneTop) {
   if (n.col === 'done') cls.push('done');
   const owned = Pipeline.isStuck(t);
   if (owned) cls.push('stuck');
-  else if (t.attention || Pipeline.isGateRed(ps)) cls.push('watch');
+  else if (t.attention || Pipeline.isGateRed(ps) || Pipeline.isGateWatch(ps)) cls.push('watch');
   if (t.id === pipeSel) cls.push('sel');
   // The name comes from the content: title first, then state and id from the hidden text; the pill only repeats them.
   const top = el('div', { class: 'top', 'aria-hidden': 'true' },
-    el('span', { class: 'pill', style: '--sc:var(--s-' + stateColor(ps) + ');--sb:var(--s-' + stateColor(ps) + '-bg)' }, stateLabel(ps)),
+    el('span', { class: 'pill', style: '--sc:var(--s-' + stateColor(ps) + ');--sb:var(--s-' + stateColor(ps) + '-bg)' }, Pipeline.pillLabel(t, ps)),
     prChip(t));
   const kids = [top, el('div', { class: 'ti', title: t.title }, t.title || t.id, el('span', { class: 'sr-only' }, pipeName(t, ps, blocks)))];
   if (n.col !== 'done') {
