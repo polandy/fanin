@@ -57,7 +57,7 @@ func TestQL34NoNolintGocognit(t *testing.T) {
 			return rerr
 		}
 		if strings.Contains(string(b), "nolint:"+gocognitKey) {
-			t.Errorf("%s suppresses %s with //nolint; lower the complexity or keep it in the baseline", p, gocognitKey)
+			t.Errorf("%s suppresses %s with a nolint directive; lower the complexity or keep it in the baseline", p, gocognitKey)
 		}
 		return nil
 	})
