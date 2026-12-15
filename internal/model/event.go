@@ -287,7 +287,7 @@ var AllEventTypes = []EventType{
 	EventSuppressed, EventTaskEdited, EventWorkSaved, EventTriaged, EventFixOrigin,
 	EventFixQueued, EventFixAdmitted, EventFixBlocked, EventTokenOverBudget, EventBudgetExceeded,
 	EventSharedRedOpened, EventSharedRedLifted, EventSharedRedUnreadable, EventVerifyMaintainSkipped,
-	EventUndriven, EventDriven,
+	EventUndriven, EventDriven, EventGatePhase,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).
@@ -354,7 +354,7 @@ var EventClasses = map[EventType]EventClass{
 	EventBudgetExceeded:  EventClassState,
 	EventSharedRedOpened: EventClassState, EventSharedRedLifted: EventClassState, EventSharedRedUnreadable: EventClassState,
 	EventVerifyMaintainSkipped: EventClassState,
-	EventUndriven:              EventClassState, EventDriven: EventClassState,
+	EventUndriven:              EventClassState, EventDriven: EventClassState, EventGatePhase: EventClassState,
 }
 
 // Class returns the class of t; a type missing from EventClasses is an observation.

@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -238,6 +239,7 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 				return
 			}
 			s.recordCI(ctx, p, run, tap)
+			readErr := readFailure(step, err)
 			if err == nil {
 				step.Result = tap.stampRed(step)
 				err = s.gated(ctx, p, run, task, target, step, files, filesErr)
@@ -248,6 +250,7 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 			if err == nil && again {
 				err = s.readAgain(ctx, p, run, pr, step.Final)
 			}
+			err = cmp.Or(err, s.noteReading(ctx, p.Name, run.TaskID, pr, target.Base, tap, step, readErr))
 			if err != nil {
 				// A failed step keeps the wait so the reconciler reads the gate again.
 				if _, waits := s.gates[run.TaskID]; !waits {

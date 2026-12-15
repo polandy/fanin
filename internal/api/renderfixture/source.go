@@ -61,6 +61,19 @@ func (s *source) LatestVerdictsOf(ctx context.Context, ids []model.TaskID) (map[
 	return s.LatestEventsOf(ctx, model.EventGateVerdict, ids)
 }
 
+func (s *source) GateRecordsOf(_ context.Context, ids []model.TaskID) (map[model.TaskID]model.GateRecord, error) {
+	out := map[model.TaskID]model.GateRecord{}
+	for _, r := range s.f.GateRecords {
+		if slices.Contains(ids, r.TaskID) {
+			out[r.TaskID] = r
+		}
+	}
+	return out, nil
+}
+
+// CIGreenSpans is empty: the fixture has no CI history, so no gate shows an ETA.
+func (s *source) CIGreenSpans(context.Context, string, int) ([]time.Duration, error) { return nil, nil }
+
 func (s *source) LatestEventsOf(ctx context.Context, typ model.EventType, ids []model.TaskID) (map[model.TaskID]model.Event,
 	error) {
 	out := map[model.TaskID]model.Event{}

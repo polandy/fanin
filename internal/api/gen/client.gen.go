@@ -80,6 +80,189 @@ func (e FixLaneBlockedReason) Valid() bool {
 	}
 }
 
+// Defines values for GatePhase.
+const (
+	GatePhaseBeingFixed GatePhase = "being_fixed"
+	GatePhaseCatchingUp GatePhase = "catching_up"
+	GatePhaseCiRuns     GatePhase = "ci_runs"
+	GatePhaseHeld       GatePhase = "held"
+	GatePhaseMergeTurn  GatePhase = "merge_turn"
+	GatePhaseMerging    GatePhase = "merging"
+	GatePhaseReviewRuns GatePhase = "review_runs"
+	GatePhaseUndriven   GatePhase = "undriven"
+	GatePhaseUnreadable GatePhase = "unreadable"
+	GatePhaseWaitsGo    GatePhase = "waits_go"
+)
+
+// Valid indicates whether the value is a known member of the GatePhase enum.
+func (e GatePhase) Valid() bool {
+	switch e {
+	case GatePhaseBeingFixed:
+		return true
+	case GatePhaseCatchingUp:
+		return true
+	case GatePhaseCiRuns:
+		return true
+	case GatePhaseHeld:
+		return true
+	case GatePhaseMergeTurn:
+		return true
+	case GatePhaseMerging:
+		return true
+	case GatePhaseReviewRuns:
+		return true
+	case GatePhaseUndriven:
+		return true
+	case GatePhaseUnreadable:
+		return true
+	case GatePhaseWaitsGo:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GateWaitsOn.
+const (
+	GateWaitsOnCi        GateWaitsOn = "ci"
+	GateWaitsOnFanin     GateWaitsOn = "fanin"
+	GateWaitsOnForge     GateWaitsOn = "forge"
+	GateWaitsOnHold      GateWaitsOn = "hold"
+	GateWaitsOnMergeTurn GateWaitsOn = "merge_turn"
+	GateWaitsOnOwner     GateWaitsOn = "owner"
+	GateWaitsOnReview    GateWaitsOn = "review"
+	GateWaitsOnWorker    GateWaitsOn = "worker"
+)
+
+// Valid indicates whether the value is a known member of the GateWaitsOn enum.
+func (e GateWaitsOn) Valid() bool {
+	switch e {
+	case GateWaitsOnCi:
+		return true
+	case GateWaitsOnFanin:
+		return true
+	case GateWaitsOnForge:
+		return true
+	case GateWaitsOnHold:
+		return true
+	case GateWaitsOnMergeTurn:
+		return true
+	case GateWaitsOnOwner:
+		return true
+	case GateWaitsOnReview:
+		return true
+	case GateWaitsOnWorker:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GateBaseState.
+const (
+	GateBaseStateBehind   GateBaseState = "behind"
+	GateBaseStateConflict GateBaseState = "conflict"
+	GateBaseStateUnknown  GateBaseState = "unknown"
+	GateBaseStateUpToDate GateBaseState = "up_to_date"
+)
+
+// Valid indicates whether the value is a known member of the GateBaseState enum.
+func (e GateBaseState) Valid() bool {
+	switch e {
+	case GateBaseStateBehind:
+		return true
+	case GateBaseStateConflict:
+		return true
+	case GateBaseStateUnknown:
+		return true
+	case GateBaseStateUpToDate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GateCIState.
+const (
+	GateCIStateGreen   GateCIState = "green"
+	GateCIStateNone    GateCIState = "none"
+	GateCIStateRed     GateCIState = "red"
+	GateCIStateRunning GateCIState = "running"
+	GateCIStateUnknown GateCIState = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the GateCIState enum.
+func (e GateCIState) Valid() bool {
+	switch e {
+	case GateCIStateGreen:
+		return true
+	case GateCIStateNone:
+		return true
+	case GateCIStateRed:
+		return true
+	case GateCIStateRunning:
+		return true
+	case GateCIStateUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GateReviewState.
+const (
+	GateReviewStateAdopted  GateReviewState = "adopted"
+	GateReviewStateNone     GateReviewState = "none"
+	GateReviewStateNotReady GateReviewState = "not_ready"
+	GateReviewStateReady    GateReviewState = "ready"
+	GateReviewStateRuns     GateReviewState = "runs"
+	GateReviewStateUnknown  GateReviewState = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the GateReviewState enum.
+func (e GateReviewState) Valid() bool {
+	switch e {
+	case GateReviewStateAdopted:
+		return true
+	case GateReviewStateNone:
+		return true
+	case GateReviewStateNotReady:
+		return true
+	case GateReviewStateReady:
+		return true
+	case GateReviewStateRuns:
+		return true
+	case GateReviewStateUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GateTurnState.
+const (
+	GateTurnStateMerging GateTurnState = "merging"
+	GateTurnStateNext    GateTurnState = "next"
+	GateTurnStateNone    GateTurnState = "none"
+	GateTurnStateQueued  GateTurnState = "queued"
+)
+
+// Valid indicates whether the value is a known member of the GateTurnState enum.
+func (e GateTurnState) Valid() bool {
+	switch e {
+	case GateTurnStateMerging:
+		return true
+	case GateTurnStateNext:
+		return true
+	case GateTurnStateNone:
+		return true
+	case GateTurnStateQueued:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WhyReasonCode.
 const (
 	WhyReasonCodeAfterTasks    WhyReasonCode = "after_tasks"
@@ -190,31 +373,31 @@ func (e PostRunsIdReportJSONBodyReason) Valid() bool {
 
 // Defines values for GetTasksParamsStatus.
 const (
-	Backlog    GetTasksParamsStatus = "backlog"
-	Gating     GetTasksParamsStatus = "gating"
-	NeedsOwner GetTasksParamsStatus = "needs_owner"
-	Paused     GetTasksParamsStatus = "paused"
-	PostMerge  GetTasksParamsStatus = "post_merge"
-	Queued     GetTasksParamsStatus = "queued"
-	Running    GetTasksParamsStatus = "running"
+	GetTasksParamsStatusBacklog    GetTasksParamsStatus = "backlog"
+	GetTasksParamsStatusGating     GetTasksParamsStatus = "gating"
+	GetTasksParamsStatusNeedsOwner GetTasksParamsStatus = "needs_owner"
+	GetTasksParamsStatusPaused     GetTasksParamsStatus = "paused"
+	GetTasksParamsStatusPostMerge  GetTasksParamsStatus = "post_merge"
+	GetTasksParamsStatusQueued     GetTasksParamsStatus = "queued"
+	GetTasksParamsStatusRunning    GetTasksParamsStatus = "running"
 )
 
 // Valid indicates whether the value is a known member of the GetTasksParamsStatus enum.
 func (e GetTasksParamsStatus) Valid() bool {
 	switch e {
-	case Backlog:
+	case GetTasksParamsStatusBacklog:
 		return true
-	case Gating:
+	case GetTasksParamsStatusGating:
 		return true
-	case NeedsOwner:
+	case GetTasksParamsStatusNeedsOwner:
 		return true
-	case Paused:
+	case GetTasksParamsStatusPaused:
 		return true
-	case PostMerge:
+	case GetTasksParamsStatusPostMerge:
 		return true
-	case Queued:
+	case GetTasksParamsStatusQueued:
 		return true
-	case Running:
+	case GetTasksParamsStatusRunning:
 		return true
 	default:
 		return false
@@ -773,6 +956,95 @@ type FormalRun struct {
 	Results []FormalResult `json:"results"`
 	RunId   string         `json:"run_id"`
 }
+
+// Gate Gate is what a gating task waits on, computed by the daemon only (SCENARIOS GH-84, docs/dev/spec/gate.md "Gate phase").
+type Gate struct {
+	// Base GateBase is the condition "up to date with the base branch".
+	Base GateBase `json:"base"`
+
+	// Ci GateCI is the condition of the head's checks.
+	Ci GateCI `json:"ci"`
+
+	// Eta ETA is when CI is usually green; absent without history of the project's green CI times (SCENARIOS GH-90).
+	Eta *time.Time `json:"eta,omitempty"`
+
+	// Head Head is the PR head the last gate read saw; empty before the first read.
+	Head string `json:"head"`
+
+	// Phase Phase is the first of these that holds, in this order (SCENARIOS GH-85).
+	Phase GatePhase `json:"phase"`
+
+	// Review GateReview is the condition of the head's fanin review.
+	Review GateReview `json:"review"`
+
+	// Sentence Sentence says what the task waits for, with numbers.
+	Sentence string `json:"sentence"`
+
+	// Since Since is when the phase began; zero when nothing says.
+	Since time.Time `json:"since"`
+
+	// Turn GateTurn is the merge turn of the task.
+	Turn    GateTurn    `json:"turn"`
+	WaitsOn GateWaitsOn `json:"waits_on"`
+
+	// Word Word is the phase in plain words.
+	Word string `json:"word"`
+}
+
+// GatePhase Phase is the first of these that holds, in this order (SCENARIOS GH-85).
+type GatePhase string
+
+// GateWaitsOn defines model for Gate.WaitsOn.
+type GateWaitsOn string
+
+// GateBase GateBase is the condition "up to date with the base branch".
+type GateBase struct {
+	// Behind Behind counts the base commits the head lacks; absent when not known.
+	Behind *int          `json:"behind,omitempty"`
+	State  GateBaseState `json:"state"`
+}
+
+// GateBaseState defines model for GateBase.State.
+type GateBaseState string
+
+// GateCI GateCI is the condition of the head's checks.
+type GateCI struct {
+	// Failed Failed names the red checks.
+	Failed *[]string `json:"failed,omitempty"`
+	Green  int       `json:"green"`
+
+	// Open Open names the checks still running or not posted.
+	Open  *[]string   `json:"open,omitempty"`
+	State GateCIState `json:"state"`
+	Total int         `json:"total"`
+
+	// UsualMinutes UsualMinutes is the median minutes of the project's green CI; absent without history.
+	UsualMinutes *int `json:"usual_minutes,omitempty"`
+}
+
+// GateCIState defines model for GateCI.State.
+type GateCIState string
+
+// GateReview GateReview is the condition of the head's fanin review.
+type GateReview struct {
+	State GateReviewState `json:"state"`
+}
+
+// GateReviewState defines model for GateReview.State.
+type GateReviewState string
+
+// GateTurn GateTurn is the merge turn of the task.
+type GateTurn struct {
+	// Ahead Ahead is the task that merges before this one; set when queued.
+	Ahead *string `json:"ahead,omitempty"`
+
+	// Position Position counts from 1 in the project's merge line; set when queued.
+	Position *int          `json:"position,omitempty"`
+	State    GateTurnState `json:"state"`
+}
+
+// GateTurnState defines model for GateTurn.State.
+type GateTurnState string
 
 // GateVerdict GateVerdict is a gate's structured answer for one PR head (SCENARIOS UI-11).
 type GateVerdict struct {
@@ -1776,6 +2048,9 @@ type Task struct {
 
 	// ForgeLinks ForgeLinks are the URL prefixes of one repository on its forge; a reference's URL is the prefix plus the PR number, commit SHA, branch name or CI run id (SCENARIOS UI-29).
 	ForgeLinks *ForgeLinks `json:"forge_links,omitempty"`
+
+	// Gate Gate is what a gating task waits on, computed by the daemon only (SCENARIOS GH-84, docs/dev/spec/gate.md "Gate phase").
+	Gate *Gate `json:"gate,omitempty"`
 
 	// GateVerdict GateVerdict is a gate's structured answer for one PR head (SCENARIOS UI-11).
 	GateVerdict *GateVerdict `json:"gate_verdict,omitempty"`

@@ -59,6 +59,8 @@ type snapFacts struct {
 	overBudget map[model.TaskID]model.Event
 	// undriven and driven are the newest undriven and driven events of each open task (SCENARIOS WD-30).
 	undriven, driven map[model.TaskID]model.Event
+	// gates is the stored gate record of each open task that has one (SCENARIOS GH-84).
+	gates map[model.TaskID]model.GateRecord
 }
 
 // taskIndex is what the open tasks and their runs say about the rest of the snapshot.
@@ -161,6 +163,9 @@ func (s *Server) readFacts(ctx context.Context, window time.Duration) (snapFacts
 	}
 	if f.driven, err = src.LatestEventsOf(ctx, model.EventDriven, ids); err != nil {
 		return f, fmt.Errorf("read the driven events of the open tasks: %w", err)
+	}
+	if f.gates, err = src.GateRecordsOf(ctx, ids); err != nil {
+		return f, fmt.Errorf("read the gate records of the open tasks: %w", err)
 	}
 	f.doneIDs, err = s.doneWaits(ctx, f)
 	return f, err
@@ -327,6 +332,9 @@ func (s *Server) projectSection(ctx context.Context, snap *wire.Snapshot, f snap
 		snap.ProjectInfo[i].SlotsNote = slotsNote(snap.ProjectInfo[i], snap.Tasks)
 	}
 	setStages(snap)
+	if err := s.setGates(ctx, snap, f); err != nil {
+		return err
+	}
 	snap.MergedToday = mergedToday(f.done, s.Clock().Now())
 	return nil
 }
