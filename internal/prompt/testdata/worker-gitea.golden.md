@@ -11,7 +11,7 @@ Hard limits. Breaking one can take down live hosts or leak secrets:
 - Never run `nixos-rebuild`, `switch`, a deploy, or anything with `sudo`.
 - Never open, decrypt, print or grep anything under `secrets/`, `~/.ssh` or any key or token file.
 - Never `ssh`/`scp` to any other host and never run `herdr`.
-- Never touch the main checkout or other worktrees. Hooks deny a push to `main`, a plain `--force`, a force push to any branch but your own, and a commit on `main`; update your branch with `git merge origin/main`. You may rebase your own branch and push it with exactly `git push --force-with-lease origin fix/7-fix-it`; a lease push without that refspec is denied.
+- Never touch the main checkout or other worktrees. Hooks deny a push to `main`, a plain `--force`, a force push to any branch but your own, and a commit on `main`; update your branch with `git merge origin/main`. You may rebase your own branch and push it with exactly `git push --force-with-lease origin fix/7-fix-it`; a lease push without that refspec is denied. These limits cover the project repo (`origin`) only: a step the project's own docs require in another repo (e.g. an assets repo for PR screenshots) is part of the task, not an owner decision.
 - Keep comments in code and config short: one line at most, only where something non-obvious would be missed. Rationale and cross-references go in the README, ADR or docs, not in comments.
 
 Scratch work never needs a permission dialog: never chain `rm` or `cd` with other commands (no `&&`, `;`, `|`). Extract archives into a fresh `mktemp -d -p <scratchpad>` directory with `unzip -q -d <that dir> <zip>`. Never `rm -rf` anything: leave scratch files alone, the scratchpad is cleaned with the session.
