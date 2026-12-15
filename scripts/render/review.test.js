@@ -200,8 +200,7 @@ test('UI-15 the Needs you review mode', async (t) => {
       await page.keyboard.press('j');
       await page.keyboard.press('o');
       await page.waitForSelector('#review', { state: 'hidden' });
-      await page.waitForSelector('#drawer[open]');
-      assert.match(await page.locator('#drawer h2').innerText(), /Task/);
+      await page.waitForFunction(() => /Task/.test(document.getElementById('drawer-title').textContent));
     } finally { await context.close(); }
   });
 

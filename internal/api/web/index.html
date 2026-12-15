@@ -52,7 +52,10 @@
 <p id="notice" class="notice" role="alert" hidden></p>
 <p id="loadnote" class="notice" role="status" hidden></p>
 <p id="done" class="notice done" role="status" hidden></p>
+<div id="workspace" class="workspace">
 <main id="main" tabindex="-1"></main>
+<dialog id="drawer" class="drawer" aria-labelledby="drawer-title"></dialog>
+</div>
 <footer><small id="build-id" class="build-id"></small></footer>
 <nav id="tabbar" class="tabbar" aria-label="Views">
   <a id="needs-tab" class="tab needs" href="#now" data-view="now"><span class="tab-icon" aria-hidden="true" data-icon="◉"></span><span class="tab-label">Now <span class="badge count">0</span><span class="sr-only count-sr"> need you</span></span></a>
@@ -61,7 +64,6 @@
   <a id="tab-decisions" class="tab" href="#decisions" data-view="decisions"><span class="tab-icon" aria-hidden="true" data-icon="✎"></span><span class="tab-label dlabel">Decisions</span></a>
   <a id="tab-hosts" class="tab" href="#hosts" data-view="hosts" hidden><span class="tab-icon" aria-hidden="true" data-icon="▤"></span><span class="tab-label">Hosts</span></a>
 </nav>
-<dialog id="drawer" class="drawer" aria-labelledby="drawer-title"></dialog>
 <script type="module" src="app.js"></script>
 </body>
 </html>

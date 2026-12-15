@@ -213,15 +213,15 @@ test('UI-R10 the task page', async (t) => {
     }
   });
 
-  await t.test('the desktop side panel keeps its scroll to itself and locks the page behind it', async () => {
+  await t.test('the desktop inspector keeps its scroll to itself and never locks the page beside it (UI-R41)', async () => {
     const { context, page } = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]' });
     try {
       await page.evaluate(() => document.querySelector('.node[data-id="ask"]').click());
-      await page.waitForSelector('#drawer[open]');
+      await page.waitForFunction(() => document.activeElement.id === 'drawer-title');
       assert.strictEqual(await page.locator('#drawer').evaluate((n) => getComputedStyle(n).overscrollBehaviorY), 'contain');
-      assert.strictEqual(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY), 'hidden');
+      assert.notStrictEqual(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY), 'hidden');
       await page.keyboard.press('Escape');
-      await page.waitForSelector('#drawer', { state: 'hidden' });
+      await page.waitForFunction(() => document.getElementById('drawer-title').textContent === 'Overview');
       assert.notStrictEqual(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY), 'hidden');
     } finally { await context.close(); }
   });

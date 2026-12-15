@@ -55,7 +55,6 @@
 .qv-toast > span { min-width: 0; overflow-wrap: anywhere; }
 .qv-kids[hidden] { display: none; }
 .qv-retry { margin-top: var(--sp-2); }
-.qblock .qv-link { position: absolute; top: 0; right: 0; font-size: var(--fs-meta); line-height: 24px; }
 .mproj .qv-link { display: flex; align-items: center; min-height: var(--target); padding: 0 var(--sp-3); }
 .tp-pick { font-weight: 600; }
 @media (max-width: 1099px) {

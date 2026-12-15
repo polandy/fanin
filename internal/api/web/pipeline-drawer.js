@@ -1,14 +1,15 @@
 import { Pipeline, stateColor, stateLabel } from './pipeline.js';
 import { pipePhone } from './pipeline-phone.js';
-import { review } from './pipeline-review.js';
+import { needsItems, review, reviewOpenAt } from './pipeline-review.js';
 import { answerUI, confirmDisarm } from './confirm.js';
 import { actionAnswer, actionCancel, actionDo, actionEdit, actionGo, actionLift, actionMenu, actionRelease, actionRepair, actionResumeTask, reasonField } from './actions.js';
 import { tpOpen } from './taskpage.js';
 import { stateAge, timeEl } from './times.js';
 import { gateNowParts, spanText } from './gatephase.js';
 import { el, main, openQuestions, questionNote, route, snap, snapIndex } from './app.js';
-// The pipeline view's detail drawer (docs/dev/mockups/pipeline/concept.md "Detail panel"): a fixed overlay that never
-// reflows the graph. The owner actions are the actions.js POSTs.
+// The pipeline view's inspector (docs/dev/mockups/pipeline/concept.md "Detail panel", SCENARIOS UI-R41): from 1100 px a
+// permanent column beside the board, empty or showing the selected task, so the board never changes width; on a phone
+// the same dialog is a modal sheet. The owner actions are the actions.js POSTs.
 
 const DRAWER_PAD = 16;
 const DRAWER_STAGES = ['queued', 'running', 'verify', 'gating', 'merging', 'done'];
@@ -23,18 +24,15 @@ export let pipeTasks = new Map();
 // setPipeTasks is the one writer of pipeTasks, the tasks by id the views last drew.
 export function setPipeTasks(m) { pipeTasks = m; }
 
-// pipeOnSelect runs after each selection change; the pipeline view draws the selected compact row's edges with it.
-let pipeOnSelect = () => {};
-export function setPipeOnSelect(fn) { pipeOnSelect = fn; }
-
 export const pipeReduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// pipeSelect opens the drawer on a node. The view is saved once, on open; the node scrolls into the uncovered part.
+// pipeSelect shows a task in the inspector; the page scroll is saved once, on the first selection, and the card
+// scrolls into view when it is off screen.
 export function pipeSelect(id) {
   if (pipePhone()) { tpOpen(id); return; }
   const pipe = document.getElementById('pipe');
   if (pipeSel === null && pipe) {
-    pipeSaved = { left: pipe.scrollLeft, x: window.scrollX, y: window.scrollY };
+    pipeSaved = { x: window.scrollX, y: window.scrollY };
   }
   pipeSel = id;
   confirmDisarm();
@@ -51,11 +49,11 @@ function pipeFocus(target) {
 // pipeFocusNode gives focus back to the node of id, or to the main content when the node is gone or not shown.
 function pipeFocusNode(id) {
   const sel = '[data-id="' + CSS.escape(id) + '"]';
-  const node = document.querySelector('.node' + sel + ', .qrow' + sel + ', .mrow' + sel + ' .mgo');
+  const node = document.querySelector('.node' + sel + ', .rail-next' + sel + ', .mrow' + sel + ' .mgo');
   pipeFocus(node && node.getClientRects().length ? node : main);
 }
 
-// pipeClose restores the scroll from before the drawer opened.
+// pipeClose empties the inspector (closes the phone sheet) and restores the page scroll from before the first selection.
 function pipeClose() {
   const saved = pipeSaved;
   const closed = pipeSel;
@@ -65,34 +63,23 @@ function pipeClose() {
   pipeSaved = null;
   confirmDisarm();
   renderDrawer();
-  const pipe = document.getElementById('pipe');
-  if (saved && pipe) {
-    pipe.scrollLeft = saved.left;
-    window.scrollTo(saved.x, saved.y);
-  }
+  if (saved && document.getElementById('pipe')) window.scrollTo(saved.x, saved.y);
   if (closed && had) pipeFocusNode(closed);
 }
 
-// pipeReveal scrolls by the smallest amount that uncovers the node: the page for the viewport, the graph for the drawer.
+// pipeReveal scrolls the page by the smallest amount that brings the card between the sticky column head and the
+// bottom of the viewport; the inspector covers nothing, so it never scrolls sideways.
 export function pipeReveal(id) {
   const pipe = document.getElementById('pipe');
-  const drawer = document.getElementById('drawer');
-  const node = pipe && pipe.querySelector('.node[data-id="' + CSS.escape(id) + '"], .qrow[data-id="' + CSS.escape(id) + '"]');
-  if (!node || !drawer) return;
-  const behavior = pipeReduceMotion() ? 'auto' : 'smooth';
-  const pr = pipe.getBoundingClientRect();
+  const node = pipe && pipe.querySelector('.node[data-id="' + CSS.escape(id) + '"]');
+  if (!node) return;
+  const head = pipe.querySelector('.colhead');
+  const top = (head ? head.getBoundingClientRect().bottom : document.querySelector('body > header').offsetHeight) + DRAWER_PAD;
   const nr = node.getBoundingClientRect();
-  const dr = drawer.getBoundingClientRect();
-  const top = document.querySelector('body > header').offsetHeight + DRAWER_PAD;
-  const right = Math.min(pr.right, dr.left) - DRAWER_PAD;
-  let dx = 0;
-  if (nr.right > right) dx = nr.right - right;
-  else if (nr.left < pr.left + DRAWER_PAD) dx = nr.left - pr.left - DRAWER_PAD;
   let dy = 0;
-  if (nr.bottom > window.innerHeight - DRAWER_PAD) dy = nr.bottom - window.innerHeight + DRAWER_PAD;
-  else if (nr.top < top) dy = nr.top - top;
-  if (dx) pipe.scrollBy({ left: dx, behavior });
-  if (dy) window.scrollBy({ top: dy, behavior });
+  if (nr.top < top) dy = nr.top - top;
+  else if (nr.bottom > window.innerHeight - DRAWER_PAD) dy = Math.min(nr.bottom - window.innerHeight + DRAWER_PAD, nr.top - top);
+  if (dy) window.scrollBy({ top: dy, behavior: pipeReduceMotion() ? 'auto' : 'smooth' });
 }
 
 function pipeHolds(t) {
@@ -234,19 +221,20 @@ export function pipeStages(t, verify = '') {
 // renderDrawer fills the drawer from the snapshot; a half-typed free-text answer lives in the draft store.
 export function renderDrawer() {
   const drawer = document.getElementById('drawer');
-  const pipe = document.getElementById('pipe');
+  const inspector = !pipePhone() && route().view === 'pipeline';
+  document.documentElement.classList.toggle('inspector', inspector);
   if (!PIPE_DRAWER_VIEWS.includes(route().view)) { pipeSel = null; pipeSaved = null; confirmDisarm(); }
   const t = pipeSel && pipeTasks.get(pipeSel);
   if (pipeSel && !t) { pipeClose(); return; }
-  if (pipe) pipe.classList.toggle('with-drawer', !!t);
-  for (const n of document.querySelectorAll('.node.sel, .qrow.sel, .mrow.sel')) n.classList.toggle('sel', n.dataset.id === pipeSel);
-  const node = t && document.querySelector(['.node', '.qrow', '.mrow'].map((c) => c + '[data-id="' + CSS.escape(pipeSel) + '"]').join(', '));
-  if (node) node.classList.add('sel');
-  pipeOnSelect();
-  const fresh = pipeShow(drawer, !!t);
-  document.documentElement.classList.toggle('drawer-open', !!t && !pipePhone());
-  if (!t) { drawer.replaceChildren(); return; }
+  for (const n of document.querySelectorAll(SELECTABLE.map((c) => c + '.sel').join(', '))) n.classList.toggle('sel', n.dataset.id === pipeSel);
+  if (t) for (const n of document.querySelectorAll(SELECTABLE.map((c) => c + '[data-id="' + CSS.escape(pipeSel) + '"]').join(', '))) n.classList.add('sel');
+  const fresh = pipeShow(drawer, !!t || inspector);
   const had = drawer.contains(document.activeElement);
+  if (!t) {
+    drawer.replaceChildren(...(inspector ? inspectorEmpty() : []));
+    if (had && !drawer.contains(document.activeElement)) pipeFocus(document.getElementById('drawer-title'));
+    return;
+  }
   const keep = had && drawerKeep(drawer);
   const ps = Pipeline.pillState(t, pipeTasks);
   const chips = [t.shape, t.model && t.model_rule ? t.model + ' (' + t.model_rule + ')' : t.model, t.priority === 'high' ? 'high priority' : '', t.branch].filter(Boolean);
@@ -270,6 +258,43 @@ export function renderDrawer() {
   if (fresh || (had && !drawer.contains(document.activeElement))) pipeFocus(document.getElementById('drawer-title'));
 }
 
+// SELECTABLE are the elements that mark the selected task: board cards, the queued rail's next task, phone rows.
+const SELECTABLE = ['.node', '.rail-next', '.mrow'];
+const MOVING_STAGES = ['running', 'gating', 'merging'];
+
+// inspRow is one line of the empty inspector: project bar, title and the state as a word; onclick selects, href links.
+function inspRow({ id, project, title, word, tone, onclick, href }) {
+  const info = (snap.project_info || []).find((p) => p.name === project);
+  const kids = [el('span', { class: 'now-bar', style: 'background:var(--pal-' + ((info && info.color) || 'blue') + ')' }),
+    el('span', { class: 'insp-main' }, el('span', { class: 'ti' }, title), el('span', { class: 'insp-sub' }, el('span', { class: 'now-state st-' + tone }, word), ' · ' + project))];
+  return el('li', { class: 'insp-row', 'data-id': id || null }, href ? el('a', { href }, kids) : el('button', { type: 'button', onclick }, kids));
+}
+
+// inspSection is a titled list of the empty inspector, one muted line when it has nothing.
+function inspSection(key, title, rows, empty) {
+  return el('section', { class: 'insp-sec', 'data-section': key }, el('h3', {}, title, el('span', { class: 'c' }, String(rows.length))),
+    rows.length ? el('ul', { class: 'insp-list' }, rows) : el('p', { class: 'muted' }, empty));
+}
+
+// inspectorEmpty is the inspector without a selection: what needs the owner, what moves and what merged today.
+function inspectorEmpty() {
+  const moving = snap.tasks.filter((t) => MOVING_STAGES.includes(t.stage))
+    .sort((a, b) => MOVING_STAGES.indexOf(a.stage) - MOVING_STAGES.indexOf(b.stage) || (a.created_at < b.created_at ? -1 : 1));
+  const merged = [...(snap.merged_today || [])].sort((a, b) => (a.merged_at < b.merged_at ? 1 : -1));
+  return [
+    el('div', { class: 'dh' }, el('h2', { id: 'drawer-title', tabindex: '-1' }, 'Overview'), el('p', { class: 'muted insp-hint' }, 'Pick a card to see its task here.')),
+    el('div', { class: 'body' },
+      inspSection('needs', 'Needs you', needsItems(snap).map((i) => inspRow({ id: i.task && i.task.id, project: i.project, title: i.task ? i.task.title || i.task.id : i.reason,
+        word: i.kind, tone: 'owner', onclick: () => (i.task ? pipeSelect(i.task.id) : reviewOpenAt(i.key)) })), 'Nothing needs you.'),
+      inspSection('moving', 'Moving now', moving.map((t) => {
+        const ps = Pipeline.pillState({ ...t, after: t.after || [] }, pipeTasks);
+        return inspRow({ id: t.id, project: t.project, title: t.title || t.id, word: Pipeline.pillLabel(t, ps), tone: t.stage === 'running' ? 'running' : stateColor(ps), onclick: () => pipeSelect(t.id) });
+      }), 'Nothing is running or at the gate.'),
+      inspSection('merged', 'Merged today', merged.map((m) => inspRow({ id: m.id, project: m.project, title: m.title || m.id, word: 'merged', tone: 'done', href: '#task/' + encodeURIComponent(m.id) })),
+        'Nothing merged today.')),
+  ];
+}
+
 // drawerKeep notes the scroll position and the child-index path of the focused element, so a live re-render restores both.
 function drawerKeep(drawer) {
   const path = [];
@@ -285,14 +310,15 @@ function drawerRestore(drawer, keep) {
   if (n && n.tagName === keep.tag) pipeFocus(n);
 }
 
-// pipeShow opens the drawer dialog beside the graph on the desktop and as a modal sheet on the phone; it reports
+// pipeShow opens the dialog as the inspector column on the desktop and as a modal sheet on the phone; it reports
 // whether it opened the dialog now.
 function pipeShow(drawer, open) {
   const modal = pipePhone();
   if (drawer.open && (!open || drawer.matches(':modal') !== modal)) drawer.close();
   if (!open || drawer.open) return false;
   drawer.setAttribute('aria-modal', modal ? 'true' : 'false');
-  if (modal) drawer.showModal(); else drawer.show();
+  // The inspector opens without the dialog focusing steps, so a render never moves focus or scroll.
+  if (modal) drawer.showModal(); else drawer.setAttribute('open', '');
   return true;
 }
 

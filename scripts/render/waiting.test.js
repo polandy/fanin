@@ -1,5 +1,5 @@
 'use strict';
-// SCENARIOS UI-R15: a waiting task shows its reason in the row and in the detail; the project says why nothing starts.
+// SCENARIOS UI-R15: a waiting task shows its reason in the detail, the queued rail names the next task; the project says why nothing starts.
 const test = require('node:test');
 const assert = require('node:assert');
 const { chromium } = require('playwright');
@@ -30,21 +30,22 @@ test('UI-R15 a waiting task shows its reason', async (t) => {
   const { context, page, errors } = await H.openPage(browser, daemon.base,
     { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: { width: 1280, height: 700 } });
   try {
-    const sub = (id) => page.locator(`.node[data-id="${id}"] .sub`).innerText();
-    assert.strictEqual(await sub('p-1'), 'waits on PR #159 of p-206');
-    assert.strictEqual(await sub('p-2'), 'after p-1');
-    assert.strictEqual(await sub('p-3'), 'starts when a worker slot is free', 'no reason, so the slot sentence');
+    // UI-R41: queued tasks are a rail count; the rail names the next task and the reasons of the rest
+    const rail = page.locator('.rail-card[data-rail="queued"]');
+    assert.strictEqual(await rail.locator('.rail-next').getAttribute('data-id'), 'p-3', 'the next task is the oldest without a reason');
+    assert.strictEqual(await page.locator('.node[data-id="p-1"]').count(), 0, 'a queued task has no card');
     assert.strictEqual(await page.locator('.lanehead .why-nothing').innerText(), WHY);
 
-    await page.evaluate(() => document.querySelector('.node[data-id="p-2"]').click());
+    await rail.locator('.rail-next').click();
+    await page.locator('.now.why', { hasText: 'Starts when a worker slot is free' }).waitFor();
+
+    await page.evaluate(() => { location.hash = '#task/p-2'; });
     const why = page.locator('.now.why p.waiting');
     await why.waitFor();
     assert.strictEqual(await why.getAttribute('data-kind'), 'predecessor');
     assert.match(await why.innerText(), /waits for p-1, which waits on open PR #159 of p-206/);
     assert.doesNotMatch(await page.locator('.now.why').innerText(), /next tick/);
 
-    await page.evaluate(() => document.querySelector('.node[data-id="p-3"]').click());
-    await page.locator('.now.why', { hasText: 'Starts when a worker slot is free' }).waitFor();
     assert.deepStrictEqual(errors, []);
   } finally {
     await context.close();
