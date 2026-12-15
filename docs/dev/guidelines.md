@@ -164,6 +164,12 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
   that differ from `origin/main`, so the 18 findings in existing code do not fail the build; fix them when you touch
   the line. CI checks out full history, so the merge base exists; locally run `git fetch origin` first.
   `scripts/test-checks.sh` proves a mixed-style call fails (fixtures in `scripts/testdata/sloglint/`).
+- gocognit: `min-complexity: 20` on production code (`_test.go` is excluded: table tests would swamp the count). The
+  existing offenders carry no `//nolint`; their count is `lint.gocognit` in `quality/baseline.json`, measured over the
+  whole tree by `scripts/ratchet-measure.sh`. `scripts/check-ratchet.sh` fails when the count rises, and `make lint`
+  flags a new or touched function over the limit. To lower the baseline, split an offender into smaller functions,
+  run `scripts/ratchet-measure.sh`, and put the new `lint.gocognit` number into `quality/baseline.json` in the same
+  PR; the ratchet also fails a lower count left in the baseline (scenarios QL-32 to QL-34).
 - errcheck excludes only `(*os.File).Close` on read paths and `os.Remove` in cleanup.
 - gosec stays off as in skipper; `govulncheck` covers dependencies.
 - Format with `gofmt` (no gofumpt).
