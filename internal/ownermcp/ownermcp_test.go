@@ -430,7 +430,7 @@ func TestOA29DestructiveToolsAskForConfirmation(t *testing.T) {
 		{ToolCancel, "POST /api/v1/tasks/a1/cancel"},
 	} {
 		t.Run(tc.tool+"/needs_confirm", func(t *testing.T) {
-			rec := &recorder{body: `{"status":"ok","detail":"done"}`}
+			rec := &recorder{body: `{"id":"cf-1","action":"go","task":"a1","expires_at":"2026-12-15T10:00:00Z"}`}
 			url := rec.start(t)
 			cs := connect(t, client.New(url, "tok", nil), url)
 			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tc.tool,
@@ -440,7 +440,7 @@ func TestOA29DestructiveToolsAskForConfirmation(t *testing.T) {
 			}
 			res, err = cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tc.tool,
 				Arguments: map[string]any{argTask: "a1", argConfirm: true}})
-			if err != nil || res.IsError || resultText(res) != "a1: done" || !slices.Equal(rec.paths, []string{tc.path}) {
+			if err != nil || res.IsError || !strings.Contains(resultText(res), "waits for the confirm token: cf-1") || !slices.Equal(rec.paths, []string{tc.path}) {
 				t.Errorf("%v %q sent %v; want the call %s", err, resultText(res), rec.paths, tc.path)
 			}
 		})
@@ -455,13 +455,14 @@ func TestOA30CancelPassesTheReplacementAndReason(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(wire.Ack{Status: wire.StatusOK, Detail: "stopped"})
+		w.WriteHeader(http.StatusAccepted)
+		_ = json.NewEncoder(w).Encode(wire.Confirmation{ID: "cf-1", Action: "cancel", Task: "a1"})
 	}))
 	t.Cleanup(srv.Close)
 	cs := connect(t, client.New(srv.URL, "tok", nil), srv.URL)
 	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolCancel, Arguments: map[string]any{
 		argTask: "a1", "replacement": "a2", "reason": "obsolete", "cascade": true, argConfirm: true}})
-	if err != nil || res.IsError || resultText(res) != "a1: stopped" {
+	if err != nil || res.IsError || !strings.Contains(resultText(res), "cf-1") {
 		t.Fatalf("CallTool = %v %q", err, resultText(res))
 	}
 	if got.Replacement != "a2" || got.Reason != "obsolete" || !got.Cascade {
