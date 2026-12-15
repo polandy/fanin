@@ -284,6 +284,9 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 	}
 	s.observeCIWait(ctx, p.Name, run)
 	delete(s.gates, run.TaskID)
+	if step.Err == nil {
+		step.Result, step.Err = s.stickyRed(ctx, run.TaskID, step.Result)
+	}
 	s.clashScan(ctx, p, run, pr, step.Err == nil)
 	switch {
 	case step.Err == nil && s.verifiable(run.TaskID, step.Result):

@@ -107,7 +107,7 @@ func TestTaskQuality(t *testing.T) {
 			model.TaskQuality{FirstReview: model.ReviewReady}},
 		{"OB-10_a_red_review_then_green_keeps_not_ready", []forge.PR{reviewRedPR(), greenPR()},
 			model.TaskQuality{FirstReview: model.ReviewNotReady, FixRounds: 1}},
-		{"OB-10_red_ci_runs_are_counted_and_leave_the_review_open", []forge.PR{redPR(), redPR(), greenPR()},
+		{"OB-10_red_ci_runs_are_counted_and_leave_the_review_open", []forge.PR{redPR(), redPR(), fixedHeadPR()},
 			model.TaskQuality{FirstReview: model.ReviewReady, FixRounds: 2, RedCI: 2}},
 	}
 	for _, tc := range cases {

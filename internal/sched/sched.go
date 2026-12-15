@@ -111,9 +111,8 @@ type Deps struct {
 	BaseCI BaseCI
 	// Outages reads the forge status and reruns runs an outage kept from starting; nil is a broken gate (GH-56).
 	Outages ForgeOutages
-	// Triage and CIRerun triage a repeat failure and rerun a flaky CI red; nil keeps today's path (TR-1, TR-3).
-	Triage  Triager
-	CIRerun CIReruns
+	// Triage triages a repeat failure; nil keeps today's path (TR-1, TR-3).
+	Triage Triager
 	// CIFixes adopts an existing fix PR when a ci hold opens and sees one merged by others; nil does neither (MG-8).
 	CIFixes CIFixes
 	// Quota is the daemon-wide quota backoff status reads, nil a fresh one (GH-66); Usage reads usage windows (QD-2).

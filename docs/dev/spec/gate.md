@@ -287,6 +287,18 @@ fanin never merges a head that lacks the current base: it updates the branch and
 newer review), and a PR adding a series number (`clash_series`) the base took since the branch point is RED `series`
 before CI: "renumber X after merging main".
 
+## A red head stays red (SCENARIOS GH-83)
+
+A red build is never flaky and never merges on a rerun. Once a gate read recorded a CI red on head H (a red
+`gate_verdict` with `reason` `ci_red` and its failed checks), every later green read of H, in the gate turn and in the
+re-gate under the merge lock, is turned back into that red: the failed checks and red cause of the earlier verdict,
+and the reasons end with "red earlier on this head; a later green attempt of the same head never counts, only a new
+head can turn the gate green". A green attempt of a rerun job, whoever started it, therefore changes nothing; only a
+new head (a fix commit or a branch update) can turn the gate green. fanind itself never reruns a red job: a flaky
+triage queues a fix task instead ([sched](sched.md#failure-triage)). Only CI reds stick: a review, conflict, behind,
+series, pending or verify red may turn green on the same head, as a new review or a new base can change them. A
+forge outage (`startup_failure`) is no red and is rerun as GH-56 says.
+
 ## Owner paths (SCENARIOS QL-16)
 
 `gate.owner_paths_file` names a file in the project's repo that lists the paths whose change needs the owner's go,

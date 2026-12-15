@@ -145,7 +145,6 @@ func schedDepsForges(cfg config.Config, st *store.Store, notifier notify.Notifie
 		Hygiene:   fg,
 		Planner:   plan.New(headless.New(exec.Runner{Clock: d.clock, Secrets: d.secrets}), 0),
 		Triage:    triage.New(headless.New(exec.Runner{Clock: d.clock, Secrets: d.secrets}), cfg.Picker.Model, 0),
-		CIRerun:   fg,
 		Files: sched.Files{Dir: filepath.Join(filepath.Dir(cfg.Store), RunsDir), DaemonURL: "http://" + cfg.Listen,
 			Kinds: cfg.WorkerKinds}}, fg, nil
 }

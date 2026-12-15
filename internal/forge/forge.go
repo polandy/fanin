@@ -201,7 +201,7 @@ type RunState struct {
 	LastActivity time.Time
 	// StartupFailed are the ids of the completed runs that ended in startup_failure (see SCENARIOS GH-56).
 	StartupFailed []int64
-	// Failed are the ids of the completed runs that ended in failure, which a flaky triage reruns (SCENARIOS TR-3).
+	// Failed are the ids of the completed runs that ended in failure; fanind never reruns them (SCENARIOS GH-83).
 	Failed []int64
 }
 
@@ -215,12 +215,6 @@ type RunReader interface {
 type Rerunner interface {
 	// Rerun reruns every job of run id in repo.
 	Rerun(ctx context.Context, repo string, id int64) error
-}
-
-// FailedRerunner reruns the failed jobs of a finished workflow run (see SCENARIOS TR-3).
-type FailedRerunner interface {
-	// RerunFailed reruns the failed jobs of run id in repo.
-	RerunFailed(ctx context.Context, repo string, id int64) error
 }
 
 // BranchChecks reads the checks on the head of a branch, such as the base branch before a merge (see SCENARIOS
