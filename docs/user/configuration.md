@@ -715,6 +715,8 @@ names. `fanind` refuses to start while the owner token variable or a webhook's s
 The confirm token (`owner_confirm_token_env`) approves what the owner token asks for: `go` and `cancel` with the owner token only
 store a confirmation (202), and the task changes when a holder of the confirm token approves it
 (`POST /api/v1/confirmations/{id}/approve`) within 15 minutes. Keep it where an agent that holds the owner token cannot read it.
+The CLI reads it from `FANIN_CONFIRM_TOKEN` (`fanin confirm`, `fanin deny`, `--confirm`); the web UI asks for it once per
+browser and keeps only an 8-hour cookie (see [operation](operation.md)).
 Name a variable that differs from the owner token's, or the config is refused. While it is unset or empty `go` and `cancel` answer
 500 and change nothing, and `fanin doctor` fails. `resume`, `answer` and `release` stay immediate.
 The queue token (`queue_token_env`) is optional: `fanin task add --token <queue token>` works with it, every other

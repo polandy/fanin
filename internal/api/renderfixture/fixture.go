@@ -42,9 +42,11 @@ type Fixture struct {
 	Done        []model.Task          `json:"done"`
 	Runs        []model.Run           `json:"runs"`
 	Questions   []model.OwnerQuestion `json:"questions"`
-	Holds       []model.Hold          `json:"holds"`
-	Locks       []model.Lock          `json:"locks"`
-	Events      []model.Event         `json:"events"`
+	// Confirmations are the go and cancel confirmations; the snapshot lists the pending ones (SCENARIOS UI-R42).
+	Confirmations []model.Confirmation `json:"confirmations"`
+	Holds         []model.Hold         `json:"holds"`
+	Locks         []model.Lock         `json:"locks"`
+	Events        []model.Event        `json:"events"`
 	// Edits are the edits of the never-started tasks the task page shows (SCENARIOS IN-7).
 	Edits []model.TaskEdit `json:"edits"`
 	Hosts []wire.Host      `json:"hosts"`

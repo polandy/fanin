@@ -9,9 +9,19 @@ type Confirmation struct {
 	Action    string    `json:"action"`
 	Task      string    `json:"task"`
 	ExpiresAt time.Time `json:"expires_at"`
+	// Reason, Replacement and Cascade are a cancel's options; empty for a go.
+	Reason      string `json:"reason,omitempty"`
+	Replacement string `json:"replacement,omitempty"`
+	Cascade     bool   `json:"cascade,omitempty"`
 }
 
 // Confirmations is the answer of GET /api/v1/confirmations: the pending ones, newest first.
 type Confirmations struct {
 	Confirmations []Confirmation `json:"confirmations"`
+}
+
+// ConfirmSessionRequest is the body of POST /api/v1/confirmations/session: the confirm token the owner typed into the
+// web UI, exchanged for the confirm session cookie (SCENARIOS OA-79).
+type ConfirmSessionRequest struct {
+	Token string `json:"token"`
 }

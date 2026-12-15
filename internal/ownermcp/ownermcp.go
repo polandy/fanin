@@ -142,7 +142,7 @@ func New(c *client.Client, baseURL, version string) *mcp.Server {
 	}, "Answer a question", false, false), s.answer)
 	mcp.AddTool(srv, faninmcp.WriteTool(&mcp.Tool{
 		Name:        ToolGo,
-		Description: "Release a ready task (state gating) for merge. Destructive: ask the owner, then pass confirm=true.",
+		Description: "Ask to release a ready task (state gating) for merge. Ask the owner, then pass confirm=true. It changes nothing: it answers a pending confirmation (id and expiry) that only the owner approves, with fanin confirm <id> or Approve in the web UI; no tool approves it.",
 	}, "Release a task for merge", true, false), s.goTask)
 	mcp.AddTool(srv, faninmcp.ReadOnlyTool(&mcp.Tool{
 		Name:        ToolStatus,
@@ -170,7 +170,7 @@ func New(c *client.Client, baseURL, version string) *mcp.Server {
 	}, "Open tasks"), s.taskList)
 	mcp.AddTool(srv, faninmcp.WriteTool(&mcp.Tool{
 		Name:        ToolCancel,
-		Description: "Cancel a task and end its run, optionally naming the task that takes over. Destructive: ask the owner, then pass confirm=true.",
+		Description: "Ask to cancel a task and end its run, optionally naming the task that takes over. Ask the owner, then pass confirm=true. It changes nothing: it answers a pending confirmation (id and expiry) that only the owner approves, with fanin confirm <id> or Approve in the web UI; no tool approves it.",
 	}, "Cancel a task", true, false), s.cancel)
 	mcp.AddTool(srv, faninmcp.WriteTool(&mcp.Tool{
 		Name:        ToolSupersede,
@@ -185,6 +185,12 @@ func New(c *client.Client, baseURL, version string) *mcp.Server {
 		Description: "Name in one sentence what holds a task: reason_code, sentence and since, as JSON.",
 	}, "Why a task does not move"), s.why)
 	return addQueueBatch(srv, s)
+}
+
+// pendingResult names the pending confirmation and says that only the owner approves it (SCENARIOS OA-78).
+func pendingResult(c wire.Confirmation) *mcp.CallToolResult {
+	return textResult(client.PendingLine(c) + "; tell the owner: only they approve it, with fanin confirm " + c.ID +
+		" or Approve in the web UI; no MCP tool can approve it")
 }
 
 // confirmed refuses a destructive call the owner has not agreed to: the agent asks the owner, then passes
@@ -225,11 +231,11 @@ func (s *server) cancel(ctx context.Context, _ *mcp.CallToolRequest, in CancelIn
 	if res := confirmed(ToolCancel, "cancel task "+in.Task, in.Confirm); res != nil {
 		return res, nil, nil
 	}
-	ack, err := s.c.CancelWith(ctx, in.Task, in.Replacement, in.Reason, in.Cascade)
+	c, err := s.c.RequestCancel(ctx, in.Task, in.Replacement, in.Reason, in.Cascade)
 	if err != nil {
 		return s.fail(ToolCancel+" "+in.Task, err), nil, nil
 	}
-	return textResult(in.Task + ": " + ack.Detail), nil, nil
+	return pendingResult(c), nil, nil
 }
 
 // supersede is the handler of fanin_supersede (SCENARIOS OA-48).
@@ -299,11 +305,11 @@ func (s *server) goTask(ctx context.Context, _ *mcp.CallToolRequest, in Confirme
 	if res := confirmed(ToolGo, "release task "+in.Task+" for merge", in.Confirm); res != nil {
 		return res, nil, nil
 	}
-	ack, err := s.c.Go(ctx, in.Task)
+	c, err := s.c.RequestGo(ctx, in.Task)
 	if err != nil {
 		return s.fail(ToolGo+" "+in.Task, err), nil, nil
 	}
-	return textResult(in.Task + ": " + ack.Detail), nil, nil
+	return pendingResult(c), nil, nil
 }
 
 func (s *server) status(ctx context.Context, _ *mcp.CallToolRequest, in StatusInput) (*mcp.CallToolResult, any, error) {

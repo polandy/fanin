@@ -40,6 +40,7 @@ func doneWindow(r *http.Request) (time.Duration, error) {
 type snapFacts struct {
 	tasks       []model.Task
 	questions   []model.OwnerQuestion
+	confirms    []model.Confirmation
 	done        []model.Task
 	doneIDs     map[model.TaskID]bool
 	doneOmitted int
@@ -86,7 +87,7 @@ func newSnapshot(s *Server, seq int64) wire.Snapshot {
 	snap := wire.Snapshot{
 		Version: version.Version,
 		Commit:  version.CommitID(),
-		Tasks:   []wire.Task{}, Runs: []wire.Run{}, Questions: []wire.Question{}, Holds: []wire.Hold{},
+		Tasks:   []wire.Task{}, Runs: []wire.Run{}, Questions: []wire.Question{}, Confirmations: []wire.Confirmation{}, Holds: []wire.Hold{},
 		Locks: []wire.Lock{}, Latest: []wire.Event{}, Board: []wire.BoardProject{}, Hosts: []wire.Host{},
 		MergedToday: []wire.MergedTask{}, Tokens: []wire.TokenTotal{}, ProjectInfo: []wire.ProjectInfo{}, LastSeq: seq,
 		Leases: []wire.Lease{}, Milestones: []wire.Milestone{}, WorkerDecisions: []wire.Decision{},
@@ -114,6 +115,9 @@ func (s *Server) readFacts(ctx context.Context, window time.Duration) (snapFacts
 	}
 	if f.questions, err = src.OpenQuestions(ctx); err != nil {
 		return f, fmt.Errorf("read questions: %w", err)
+	}
+	if f.confirms, err = src.Confirmations(ctx, model.ConfirmPending); err != nil {
+		return f, fmt.Errorf("read the pending confirmations: %w", err)
 	}
 	if f.done, f.doneOmitted, err = src.DoneSince(ctx, s.Clock().Now().Add(-window), DoneLimit); err != nil {
 		return f, fmt.Errorf("read done tasks: %w", err)
@@ -267,6 +271,9 @@ func (s *Server) recordSection(ctx context.Context, snap *wire.Snapshot, f snapF
 	for _, q := range f.questions {
 		snap.Questions = append(snap.Questions, questionDTO(q))
 		idx.projects[q.Project] = true
+	}
+	for _, c := range f.confirms {
+		snap.Confirmations = append(snap.Confirmations, confirmationDTO(c))
 	}
 	for _, h := range f.holds {
 		snap.Holds = append(snap.Holds, holdDTO(h))

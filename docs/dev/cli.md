@@ -8,6 +8,14 @@ Owner commands that only post to the daemon (`fanin go`, `fanin config reload`, 
 (`internal/api/client`) through `daemonClient` and print the ack's detail; a `*client.Error` becomes exit 1 with
 the server's message.
 
+`fanin go` and `fanin task cancel` call `RequestGo` and `RequestCancel` and print `client.PendingLine` with the
+two commands that answer it (OA-76). `fanin confirm <id>` and `fanin deny <id>` (`cmd/fanin/cmd_confirm.go`) and the
+`--confirm` flag of go and cancel build a second client with the confirm token from `FANIN_CONFIRM_TOKEN`
+(`confirmClient`); unset, they return a usage error that names the variable and the fix before any request (OA-77).
+`--confirm` requests, then approves with that client; a failed approval names the still pending id. The global
+`--token` never carries the confirm token. Tests: `cmd/fanin/cmd_confirm_test.go` (a fake daemon that records
+method, path and token per request).
+
 To add one, create `cmd/fanin/cmd_<name>.go` with an `init()` that calls `register(Command{...})`
 (see `cmd_version.go`). Return `cli.Usagef(...)` for bad arguments (exit 2) and any other error for a failure
 (exit 1); exit codes are constants in `internal/cli`. A bad flag or unknown subcommand is a usage error before

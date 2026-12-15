@@ -48,7 +48,7 @@
       "readOnlyHint": false,
       "title": "Cancel a task"
     },
-    "description": "Cancel a task and end its run, optionally naming the task that takes over. Destructive: ask the owner, then pass confirm=true.",
+    "description": "Ask to cancel a task and end its run, optionally naming the task that takes over. Ask the owner, then pass confirm=true. It changes nothing: it answers a pending confirmation (id and expiry) that only the owner approves, with fanin confirm \u003cid\u003e or Approve in the web UI; no tool approves it.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -89,7 +89,7 @@
       "readOnlyHint": false,
       "title": "Release a task for merge"
     },
-    "description": "Release a ready task (state gating) for merge. Destructive: ask the owner, then pass confirm=true.",
+    "description": "Ask to release a ready task (state gating) for merge. Ask the owner, then pass confirm=true. It changes nothing: it answers a pending confirmation (id and expiry) that only the owner approves, with fanin confirm \u003cid\u003e or Approve in the web UI; no tool approves it.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

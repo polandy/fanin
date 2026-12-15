@@ -36,6 +36,8 @@ const (
 	AttentionHeld    = "held"
 	// AttentionUndriven is an open task nothing drives; the owner confirms its repair (SCENARIOS WD-30).
 	AttentionUndriven = "undriven"
+	// AttentionConfirm is a go or cancel of the task that waits for the owner's confirmation (SCENARIOS UI-37).
+	AttentionConfirm = "confirm"
 )
 
 // Attention is why a task needs the owner (Owner) or is stuck without them (SCENARIOS UI-R13).

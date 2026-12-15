@@ -39,7 +39,8 @@ func (s *Server) confirmReady(w http.ResponseWriter) bool {
 
 // confirmationDTO is the wire form of a confirmation.
 func confirmationDTO(c model.Confirmation) wire.Confirmation {
-	return wire.Confirmation{ID: c.ID, Action: string(c.Action), Task: string(c.Task), ExpiresAt: c.ExpiresAt}
+	return wire.Confirmation{ID: c.ID, Action: string(c.Action), Task: string(c.Task), ExpiresAt: c.ExpiresAt,
+		Reason: c.Reason, Replacement: string(c.Replacement), Cascade: c.Cascade}
 }
 
 const noOwnerChannel = "fanind runs without the owner channel; build api.Config with Owner"
@@ -118,6 +119,7 @@ func registerConfirm(r *Registry) {
 	r.Add(Route{Pattern: "POST /api/v1/tasks/{id}/go", StartsWork: true, Handler: requestGoHandler})
 	r.Add(Route{Pattern: "POST /api/v1/tasks/{id}/cancel", Handler: requestCancelHandler})
 	r.Add(Route{Pattern: "GET /api/v1/confirmations", Handler: listConfirmationsHandler})
+	r.Add(Route{Pattern: "POST " + ConfirmSessionPath, Handler: confirmSessionHandler})
 	r.Add(Route{Pattern: "POST /api/v1/confirmations/{id}/approve", Auth: AuthConfirm, StartsWork: true,
 		Handler: decideHandler(detailApproved, func(o Owner, r *http.Request, id string) error { return o.Approve(r.Context(), id) })})
 	r.Add(Route{Pattern: "POST /api/v1/confirmations/{id}/deny", Auth: AuthConfirm,
