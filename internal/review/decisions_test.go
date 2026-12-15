@@ -1,0 +1,157 @@
+package review_test
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/review"
+	"github.com/polandy/fanin/internal/runtime/testutil"
+)
+
+const (
+	specDoc      = "docs/dev/spec/owner.md"
+	decisionItem = "Two policies, autopilot and ask: [owner spec](" + specDoc + "#policies)"
+	decisionBody = "## Summary\n\nAdds policies.\n\n## Decisions (self)\n\n1. " + decisionItem +
+		"\n\n## Test plan\n\n- make ci\n"
+)
+
+// decisionSetup is a review without render checks of a PR with body and files.
+func decisionSetup(t *testing.T, body string, files []string, comments ...[]forge.Comment) *renderSetup {
+	t.Helper()
+	r := newRenderSetup(t, comments...)
+	r.s.cfg.Render = nil
+	r.parents = true
+	r.f.pr.Body = body
+	r.f.prFiles = files
+	return r
+}
+
+// TestReviewDecisionSpecOC52 covers SCENARIOS OC-52: a self-taken decision needs a spec change in the same PR.
+func TestReviewDecisionSpecOC52(t *testing.T) {
+	t.Run("OC-52_a_decision_without_a_spec_diff_is_flagged", func(t *testing.T) {
+		r := decisionSetup(t, decisionBody, []string{"internal/owner/policy.go"}, nil,
+			[]forge.Comment{comment(9, readyBody)}, []forge.Comment{comment(9, notReadyBody)})
+		r.script(testutil.Reply{Stdout: okJSON}, testutil.Reply{Stdout: okJSON})
+		got, err := r.review()
+		if err != nil {
+			t.Fatalf("Review: %v", err)
+		}
+		r.rr.Done()
+		if got.Verdict != review.NotReady {
+			t.Errorf("verdict = %q, want %q", got.Verdict, review.NotReady)
+		}
+		first := promptOf(t, r.rr, 0)
+		for _, want := range []string{review.DecisionSpecHeader, "- " + decisionItem, "blocker"} {
+			if !strings.Contains(first, want) {
+				t.Errorf("prompt lacks %q:\n%s", want, first)
+			}
+		}
+		if retry := promptOf(t, r.rr, 1); !strings.Contains(retry, review.CorrectionNote) ||
+			!strings.Contains(retry, "spec change") {
+			t.Errorf("retry prompt does not name the missing spec change:\n%s", retry)
+		}
+	})
+	t.Run("OC-52_a_decision_with_its_spec_diff_passes", func(t *testing.T) {
+		r := decisionSetup(t, decisionBody, []string{"internal/owner/policy.go", specDoc}, nil,
+			[]forge.Comment{comment(9, readyBody)})
+		r.script(testutil.Reply{Stdout: okJSON})
+		got, err := r.review()
+		if err != nil {
+			t.Fatalf("Review: %v", err)
+		}
+		r.rr.Done()
+		if got.Verdict != review.Ready {
+			t.Errorf("verdict = %q, want %q", got.Verdict, review.Ready)
+		}
+		if p := promptOf(t, r.rr, 0); strings.Contains(p, review.DecisionSpecHeader) {
+			t.Errorf("prompt flags a decision whose spec changed:\n%s", p)
+		}
+	})
+	t.Run("OC-52_a_decision_linking_an_unchanged_spec_is_flagged", func(t *testing.T) {
+		r := decisionSetup(t, decisionBody, []string{"docs/dev/spec/ui.md"}, nil,
+			[]forge.Comment{comment(9, notReadyBody)})
+		r.script(testutil.Reply{Stdout: okJSON})
+		if _, err := r.review(); err != nil {
+			t.Fatalf("Review: %v", err)
+		}
+		r.rr.Done()
+		if p := promptOf(t, r.rr, 0); !strings.Contains(p, review.DecisionSpecHeader) {
+			t.Errorf("prompt does not flag the decision:\n%s", p)
+		}
+	})
+	t.Run("OC-52_a_body_without_decisions_adds_nothing", func(t *testing.T) {
+		r := decisionSetup(t, "## Summary\n\nNo decisions.\n", []string{"internal/x.go"}, nil,
+			[]forge.Comment{comment(9, readyBody)})
+		r.script(testutil.Reply{Stdout: okJSON})
+		if _, err := r.review(); err != nil {
+			t.Fatalf("Review: %v", err)
+		}
+		r.rr.Done()
+		if p := promptOf(t, r.rr, 0); strings.Contains(p, review.DecisionSpecHeader) {
+			t.Errorf("prompt has the decision section without decisions:\n%s", p)
+		}
+		if r.f.fileCalls != 0 {
+			t.Errorf("Files called %d times without decisions, want 0", r.f.fileCalls)
+		}
+	})
+	t.Run("OC-52_an_unreadable_file_list_posts_nothing", func(t *testing.T) {
+		r := decisionSetup(t, decisionBody, nil)
+		r.f.filesErr = forge.ErrUnreadable
+		r.script()
+		if _, err := r.review(); !errors.Is(err, forge.ErrUnreadable) {
+			t.Fatalf("err = %v, want forge.ErrUnreadable", err)
+		}
+		if st := r.f.posted(); len(st) != 0 {
+			t.Errorf("statuses = %+v, want none", st)
+		}
+	})
+}
+
+// TestDecisionsOC52 covers SCENARIOS OC-52: the decisions section and the spec-doc rule.
+func TestDecisionsOC52(t *testing.T) {
+	const one = "one"
+	tests := []struct {
+		name, body string
+		want       []string
+	}{
+		{"numbered_items", "## Decisions (self)\n\n1. one\n2) two\n", []string{one, "two"}},
+		{"bullets_and_continuation", "### decisions (self)\n- one\n  more\n* two\n", []string{"one more", "two"}},
+		{"ends_at_next_heading", "## Decisions (self)\n- one\n## Test plan\n- not one\n", []string{one}},
+		{"subheading_stays_inside", "## Decisions (self)\n### Spec\n- one\n", []string{one}},
+		{"no_section", "## Summary\n- one\n", nil},
+		{"empty_section", "## Decisions (self)\n\nNone.\n", nil},
+		{"crlf", "## Decisions (self)\r\n- one\r\n", []string{one}},
+	}
+	for _, tt := range tests {
+		t.Run("OC-52_"+tt.name, func(t *testing.T) {
+			if diff := cmp.Diff(tt.want, review.Decisions(tt.body)); diff != "" {
+				t.Errorf("Decisions (-want +got):\n%s", diff)
+			}
+		})
+	}
+	specs := []struct {
+		file string
+		want bool
+	}{
+		{"docs/dev/spec/owner.md", true},
+		{"docs/user/operation.md", true},
+		{"doc/design.md", true},
+		{"specs/api.md", true},
+		{"CONCEPT.md", true},
+		{"sub/spec-ui.md", true},
+		{"README.md", false},
+		{"docs/dev/spec/owner.go", false},
+		{"internal/docs/x.go", false},
+	}
+	for _, s := range specs {
+		t.Run("OC-52_spec_doc_"+s.file, func(t *testing.T) {
+			if got := review.IsSpecDoc(s.file); got != s.want {
+				t.Errorf("IsSpecDoc(%q) = %v, want %v", s.file, got, s.want)
+			}
+		})
+	}
+}

@@ -184,6 +184,14 @@ A planner and a reviewer have no `fanin_decide`; their prompts carry the same ru
 - `internal/decide` checks the run token, refuses a task with a label in `owner.HighImpactLabels` (409, "ask the owner with fanin_ask instead") and a call not marked routine (400), validates and stores the decision as `open` and logs `worker_decided` (owner attention). A refusal records nothing (SCENARIOS OA-41).
 - It never blocks: no question is opened and the task keeps its state. The answer is `decision_id`.
 - The owner reviews afterwards, see [owner](owner.md): confirm, or overturn with a correction.
+- A decision lives in the project's docs, not in a decision log (SCENARIOS OA-64): the worker writes the chosen
+  behaviour into the spec or concept document of the affected feature in the same PR, as normal spec text; an
+  architecture decision that needs a rationale gets an ADR in the repo's ADR folder, which the spec links. The PR
+  description's `## Decisions (self)` section only names each decision and links the spec section it changed, and
+  the review blocks a decision without that change ([review](review.md), OC-52). The tool's answer repeats the
+  rule (`faninmcp.DecisionSpecRule`).
+- An owner answer to `fanin_ask` that decides behaviour goes into the spec the same way; the tool result after the
+  owner's answer says so (`faninmcp.SpecHint`, OA-66).
 
 ## Reserve
 

@@ -91,7 +91,7 @@ fanin go t1                    # give the go for a task in its gates
 fanin decision list --open     # routine decisions workers took that you have not reviewed yet
 fanin decision confirm d1      # accept the worker's decision
 fanin decision confirm --all [--project alpha]  # accept every open decision (of one project): exactly those listed when it ran
-fanin decision overturn d1 --text "use a table"  # correct it: sent to the running worker, else queued as a follow-up task
+fanin decision overturn d1 --text "use a table"  # correct it: sent to the running worker, else queued as a follow-up task; either updates the spec
 fanin hold lift h1             # lift a hold after the cause is fixed
 fanin hold add ci --project alpha --fix t5 --reason "CI job timeout"  # main is red, no ci hold: t5 fixes it
 fanin hold add ci --project alpha --fix t5 --scope branches --prs 12,15  # lifted only by t5's merge, never by a green main
@@ -899,6 +899,13 @@ for each run; without them the command refuses to start and names the missing va
   high-impact label refuses it and the worker uses `fanin_ask`. Only five classes still come to you through
   `fanin_ask`: a secret or credential, deleting data, a release, a prod deploy and an irreversible step outside the
   worker's worktree; a `fanin_ask` for anything else opens no question and tells the worker to use `fanin_decide`.
+  Decisions live in the project's spec, not in a decision log: the worker writes the chosen behaviour into the spec
+  or concept document of the affected feature in the same PR (an architecture decision with a rationale also gets an
+  ADR, which the spec links), and the PR description's `## Decisions (self)` section only names each decision with a
+  link to the spec section it changed. fanin's review blocks a decision whose link names no spec or concept document
+  the PR changes (Markdown below `docs/`, `doc/`, `spec/` or `specs/`, or a file named `*spec*` or `*concept*`). Your
+  own answers to `fanin_ask` that decide behaviour go into the spec the same way, and `fanin decision overturn`
+  tells the worker, or the follow-up task, to update the spec to your correction.
 - `fanin_reserve` (`series`: the pattern the prompt lists, or a path of a file of the series): in a project with
   `reserve_numbers: true`, the worker takes the number of each new migration or ADR from fanind instead of its
   checkout, so two parallel PRs never take the same one. A task that is canceled or done gives its numbers back; a

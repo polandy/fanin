@@ -17,12 +17,16 @@ var (
 	ErrNoFollowUps = errors.New("owner: no follow-up queue")
 )
 
+// SpecUpdate is the part of every overturn that moves the spec to the corrected behaviour (SCENARIOS OA-65).
+const SpecUpdate = "Update the spec or concept document of the affected feature to the corrected behaviour in the same PR."
+
 // overturnPrompt is what a running worker is told when the owner overturns one of its decisions.
 const overturnPrompt = "The owner overturned your decision %q (you took %q). Correction: %s\nRework what depends on it " +
-	"and carry on."
+	"and carry on. " + SpecUpdate
 
 // followUpText is the task text of a follow-up that carries an overturn.
-const followUpText = "Follow-up to task %s: the owner overturned the worker's decision %q (it took %q). Correction: %s"
+const followUpText = "Follow-up to task %s: the owner overturned the worker's decision %q (it took %q). Correction: %s\n" +
+	SpecUpdate
 
 // FollowUps queues a follow-up task on a project; the daemon's intake service is behind it.
 type FollowUps interface {

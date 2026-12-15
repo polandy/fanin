@@ -584,3 +584,24 @@ These scenarios cover how owner answers reach workers and what the owner session
   links) and of the active ci holds, the lane tasks queued behind it (`duplicate_of`), and the old task's priority
   when it ranks higher. A done or merged replacement inherits nothing. A store error rolls back the whole write.
 - Source: owner task fanin-971. Test: `internal/owner/inherit_test.go`. Mark: CHANGES.
+
+**OA-64**
+- Given: a worker takes a decision with `fanin_decide`.
+- Then: the worker prompt and the tool's answer tell it to write the chosen behaviour into the spec or concept
+  document of the affected feature in the same PR as normal spec text (no decision log), an architecture decision with
+  a rationale into an ADR the spec links, and to name the decision under `## Decisions (self)` in the PR description
+  with a link to that spec section; the review enforces it (OC-52).
+- Source: owner task fanin-767. Test: `internal/prompt/worker_test.go`, `pkg/faninmcp/ask_test.go`. Mark: CHANGES.
+
+**OA-65**
+- Given: the owner overturns a decision (`fanin decision overturn`).
+- Then: the correction delivered to the live worker and the text of the follow-up task both say to update the spec
+  or concept document of the affected feature to the corrected behaviour in the same PR.
+- Source: owner task fanin-767. Test: `internal/owner/decision_test.go`. Mark: CHANGES.
+
+**OA-66**
+- Given: the owner answers a worker's `fanin_ask` question with an option or free text.
+- Then: the tool result after the answer says that an answer which decides how the project behaves goes into the
+  spec or concept document of the affected feature in the worker's PR, as for a decision of its own.
+- Source: owner task fanin-767. Test: `pkg/faninmcp/ask_test.go`. Mark: CHANGES.
+
