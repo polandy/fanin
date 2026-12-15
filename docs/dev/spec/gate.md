@@ -137,7 +137,7 @@ turn starts on a `done_pr` report or on a new PR head without one (see [sched](s
 A head equal to `gated_head` starts no turn, so a webhook and a reconcile pass that see the same head give one
 `gate_started`. A head that cannot be read starts nothing and records no verdict.
 
-## Task scope (SCENARIOS SC-1 to SC-28)
+## Task scope (SCENARIOS SC-1 to SC-29)
 
 `internal/scope` owns a task's `allowed_paths`. `scope.Validate` takes at most `scope.MaxPaths` (20) entries, each
 repo-relative: none empty, absolute, with a drive prefix, a backslash, a `..` segment, a control character or a
@@ -200,11 +200,19 @@ post goes to the owner like any scope post.
 
 `scope.CheckWiden` is the one rule. It passes only when `projects.<p>.scope_auto_widen` is on (default true), every
 path is an exact file (no glob character, no trailing `/`), none matches `quality.guard_paths` or a forge workflow
-directory (`scope.WorkflowDirs`), none lies in another open task's `allowed_paths`, the task's self-widened files
+directory (`scope.WorkflowDirs`), none lies in another started task's `allowed_paths` (SC-29), the task's self-widened files
 stay at most `scope.MaxSelfWidened` (10, summed over the task's life in `scope_self_widened`) and `allowed_paths`
 stays at most `scope.MaxPaths` after `scope.Merge` compacted it (SC-10). Otherwise it returns the first rule that failed (`scope.Refusal`).
 `owner.AutoWidenTx` applies it: on a pass it widens like `fanin task scope --add` (`scope_widened`, actor
 `fanind`), counts the files and records one decision with `decided_by: fanind`.
+
+A holder that never started does not count as another open task's scope (SC-29): `owner.scopeHolders` leaves out
+of the rule's other scopes every task that holds a requested file while it is `queued` or `backlog` with no run, no
+branch and no PR, and is not in the widening task's `after`. On a pass each such holder gains an `after` on the
+widened task, keeps its own `allowed_paths`, and the decision's reason names it (`<holders>, never started, now wait
+on <task>`). The running task keeps its run and its work; the holder starts once the task is done and takes its
+changes from `main`. A holder that is running, paused, waits for the owner or has a PR still refuses with
+`scope.RefusedOtherTask`, and the replacement below applies.
 
 It runs at four entries:
 
