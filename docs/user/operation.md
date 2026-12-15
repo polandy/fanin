@@ -902,13 +902,34 @@ The skills take the daemon only from the environment: `FANIN_URL` (or `--daemon-
 `FANIN_URL` is unset. No skill holds a host, address, port, user name or path, and `make ci` fails when a skill
 file contains an IP address or an absolute home path.
 
-## Owner MCP server
+## MCP server
 
-`fanin mcp` serves the owner tools over stdio, so an agent session answers questions without a shell. Register it
-in the session's MCP config with `FANIN_URL` and `FANIN_TOKEN` in its environment:
+`fanin mcp` serves MCP tools over stdio. By default it is read-only: it needs only `FANIN_URL`, holds no token and
+cannot change anything. Register it in the session's MCP config:
 
 ```json
-{"mcpServers": {"fanin": {"command": "fanin", "args": ["mcp"], "env": {"FANIN_URL": "http://127.0.0.1:7420", "FANIN_TOKEN": "<owner token>"}}}}
+{"mcpServers": {"fanin": {"command": "fanin", "args": ["mcp"], "env": {"FANIN_URL": "http://127.0.0.1:7420"}}}}
+```
+
+Read-only tools (each prints JSON, same as the API and the CLI):
+
+- `fanin_status`: the snapshot of what is open.
+- `fanin_tasks` (optional `project`, `status`, `limit`): the open tasks.
+- `fanin_task` (`task`): one task, open or closed, with its runs, questions, verdicts and events.
+- `fanin_runs` (`task` or `run`): the runs of a task, or one run.
+- `fanin_events` (optional `after`, `type`, `task`, `project`, `limit`): one page of the event log; pass `next_cursor` as `after` for the next page.
+- `fanin_questions` (optional `project`, `task`): the open questions.
+- `fanin_hosts`: the worker hosts with their agents.
+
+A failed call is a tool error with the status, code and message, or the daemon URL when fanind is unreachable.
+
+### Owner tools
+
+`fanin mcp --tier owner` serves the owner tools instead, so an agent session answers questions without a shell. It needs
+`FANIN_TOKEN` too (without it the command exits 2):
+
+```json
+{"mcpServers": {"fanin": {"command": "fanin", "args": ["mcp", "--tier", "owner"], "env": {"FANIN_URL": "http://127.0.0.1:7420", "FANIN_TOKEN": "<owner token>"}}}}
 ```
 
 - `fanin_questions`: the open questions with their options.

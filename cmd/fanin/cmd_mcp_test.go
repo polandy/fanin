@@ -23,6 +23,7 @@ const (
 
 	argConfirm = "confirm"
 	argProject = "project"
+	flagTier   = "--tier"
 )
 
 // mcpCall serves the owner server against url and calls one tool; it returns the text and the tool-error flag.
@@ -240,13 +241,13 @@ func TestOA84McpTierSelectsTheServer(t *testing.T) {
 		}
 	})
 	t.Run("the read tier ignores an owner token", func(t *testing.T) {
-		srv, err := newMCPServer(Globals{DaemonURL: url, Token: "secret"}, []string{"--tier", "read"})
+		srv, err := newMCPServer(Globals{DaemonURL: url, Token: "secret"}, []string{flagTier, "read"})
 		if err != nil || has(toolNames(t, srv), ownermcp.ToolAnswer) {
 			t.Errorf("err %v; want the read-only server", err)
 		}
 	})
 	t.Run("tier owner serves the owner tools and needs the token", func(t *testing.T) {
-		srv, err := newMCPServer(Globals{DaemonURL: url, Token: "secret"}, []string{"--tier", "owner"})
+		srv, err := newMCPServer(Globals{DaemonURL: url, Token: "secret"}, []string{flagTier, "owner"})
 		if err != nil {
 			t.Fatalf("newMCPServer: %v", err)
 		}
@@ -254,13 +255,13 @@ func TestOA84McpTierSelectsTheServer(t *testing.T) {
 		if !has(names, ownermcp.ToolAnswer) || has(names, "fanin_confirm") || has(names, "fanin_approve") {
 			t.Errorf("tools %v; want the owner tools and no approval tool", names)
 		}
-		if _, err := newMCPServer(Globals{DaemonURL: url}, []string{"--tier", "owner"}); !errors.Is(err, cli.ErrUsage) ||
+		if _, err := newMCPServer(Globals{DaemonURL: url}, []string{flagTier, "owner"}); !errors.Is(err, cli.ErrUsage) ||
 			!strings.Contains(err.Error(), "FANIN_TOKEN") {
 			t.Errorf("err %v; want a usage error naming FANIN_TOKEN", err)
 		}
 	})
 	t.Run("a bad tier or argument is a usage error", func(t *testing.T) {
-		for _, args := range [][]string{{"--tier", "root"}, {"extra"}} {
+		for _, args := range [][]string{{flagTier, "root"}, {argExtra}} {
 			if _, err := newMCPServer(Globals{DaemonURL: url, Token: "t"}, args); !errors.Is(err, cli.ErrUsage) {
 				t.Errorf("args %v: err %v; want a usage error", args, err)
 			}

@@ -705,3 +705,30 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Given: a daemon with a confirm token, a pending confirmation and an unlocked confirm session.
 - Then: no file of the embedded web UI, no snapshot, confirmations list or whoami answer contains the confirm token.
 - Source: owner task fanin-656. Test: `internal/api/confirm_session_test.go`. Mark: CHANGES (new).
+
+**OA-81**
+- Given: `fanin mcp` without `--tier` (the read-only tier, `internal/apimcp`).
+- Then: the tool list is exactly the pinned golden (`fanin_status`, `fanin_tasks`, `fanin_task`, `fanin_runs`,
+  `fanin_events`, `fanin_questions`, `fanin_hosts`); every tool has the `fanin_` prefix and `readOnlyHint` with a closed
+  world, so no tool can change state; an unknown argument is refused with -32602 naming it. The server's client is an
+  interface of read methods only (compile-time).
+- Source: owner task fanin-289. Test: `internal/apimcp/apimcp_test.go`. Mark: CHANGES (new).
+
+**OA-82**
+- Given: the same fixed daemon answers for the API client and for the read-only MCP tools.
+- Then: each tool's JSON equals the client call's JSON (`fanin_hosts` the snapshot's hosts, `[]` when none), with the
+  filters passed on, and no request carries an Authorization header.
+- Source: owner task fanin-289. Test: `internal/apimcp/apimcp_test.go`. Mark: CHANGES (new).
+
+**OA-83**
+- Given: a read-only tool whose daemon call fails, or a call without its required argument.
+- Then: an API error is an `IsError` result with status, code and message; an unreachable daemon names the URL and
+  `FANIN_URL`; a missing or conflicting argument is refused before any call.
+- Source: owner task fanin-289. Test: `internal/apimcp/apimcp_test.go`. Mark: CHANGES (new).
+
+**OA-84**
+- Given: `fanin mcp` with no flag, with `--tier read`, with `--tier owner` with and without `FANIN_TOKEN`, and with an
+  unknown tier or an argument.
+- Then: the default and `read` serve the read-only tools and ignore any token; `owner` serves the owner tools, none of
+  which approves a confirmation; `owner` without the token and every bad tier or argument exit 2 naming the fix.
+- Source: owner task fanin-289. Test: `cmd/fanin/cmd_mcp_test.go`. Mark: CHANGES (new).

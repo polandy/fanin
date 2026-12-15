@@ -1,10 +1,37 @@
 # Owner MCP server
 
-Status: implemented in `internal/ownermcp` (tools) and `cmd/fanin/cmd_mcp.go` (stdio). Direction:
+Status: implemented in `internal/apimcp` (read-only tier), `internal/ownermcp` (owner tier) and `cmd/fanin/cmd_mcp.go` (stdio). Direction:
 [concept](../concept.md), D1: the owner's MCP server lives in the `fanin` binary. User view:
 [operation](../../user/operation.md).
 
-## Design
+## Tiers
+
+`fanin mcp [--tier read|owner]` (SCENARIOS OA-84). The default is `read`; `--tier owner` serves the owner server below
+and needs the owner token (`FANIN_TOKEN`), else it exits 2 naming the variable. An unknown tier exits 2. The tiers are
+separate servers, not a superset: `fanin_status` and `fanin_questions` exist in both with different shapes, so one
+session registers one of them.
+
+### Read-only tier (`internal/apimcp`)
+
+- A sibling package of `ownermcp`, not a part of it: its client is the `apimcp.Reader` interface, which lists only the
+  read calls of the API client (`Snapshot`, `OpenTasks`, `Task`, `TaskRuns`, `Run`, `EventLog`, `QuestionsFor`).
+  A write tool does not compile, and the package imports nothing of `ownermcp`. `*client.Client` satisfies it (a
+  compile-time assertion).
+- Each tool is one `Reader` call and its JSON (`json.MarshalIndent`, as the owner tools): `fanin_status` (the
+  snapshot), `fanin_tasks` (`project`, `status`, `limit`), `fanin_task` (`task`: the task with runs, questions,
+  verdicts and events), `fanin_runs` (`task` for its runs, or `run` for one), `fanin_events` (`after` cursor,
+  `type`, `task`, `project`, `limit`; `next_cursor` is the next `after`), `fanin_questions` (`project`, `task`) and
+  `fanin_hosts` (the snapshot's hosts; `[]` without a fleet view).
+- The server holds no token: the client is built without one, so only the daemon's unauthenticated read routes
+  answer. Every tool is `faninmcp.ReadOnlyTool`; `internal/apimcp/testdata/tools.golden.json` pins the list and schemas
+  (`go test ./internal/apimcp -update`) and the test fails for a tool that is not read-only (OA-81).
+- Parity (OA-82): `TestOA82EveryToolMatchesTheClientOnTheSameFixtures` serves fixed answers, calls the client and the
+  tool and compares the JSON; it also asserts no request carried an Authorization header.
+- A failed call is an `IsError` result with status, code and message of the API error, or, for a connection failure,
+  the daemon URL and the fix (OA-83). Missing arguments are refused before any call; unknown arguments are -32602 as
+  below.
+
+## Design (owner tier)
 
 - `ownermcp.New(client, baseURL, version)` returns an `mcp.Server` of the official Go SDK (vendored). `fanin mcp`
   runs it on `mcp.StdioTransport`; tests run it on in-memory transports.

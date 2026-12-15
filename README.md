@@ -55,8 +55,8 @@ flowchart LR
 
 - `fanind`, a Go daemon, holds the scheduler, a SQLite store, the HTTP API with the web UI, and adapters for
   worker runtimes and forges (GitHub through `gh`, Gitea and Forgejo through their API).
-- `fanin`, the CLI, queues tasks, answers questions, gives the go and shows what runs. `fanin mcp` offers the
-  same to an agent session.
+- `fanin`, the CLI, queues tasks, answers questions, gives the go and shows what runs. `fanin mcp` offers the read side
+  to an agent session, and with `--tier owner` the owner commands.
 - Tasks come from `fanin task add`, from the `TODO.md` checklist of a project, or from webhooks and cron entries.
 - Workers report a structured result (`done_pr`, `pushed`, `blocked`, ...) through a small MCP tool; pane text is
   read only to spot dialogs and stalls. A permission prompt no allow rule covers becomes a question to you.

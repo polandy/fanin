@@ -22,9 +22,11 @@ import (
 var update = flag.Bool("update", false, "rewrite the golden files")
 
 const (
-	argTask    = "task"
-	argProject = "project"
-	projAlpha  = "alpha"
+	argTask     = "task"
+	argProject  = "project"
+	projAlpha   = "alpha"
+	stateQueued = "queued"
+	evQueued    = "task_queued"
 )
 
 // fixtures serves one fixed answer per read route and records the authorization header and query of each call.
@@ -42,10 +44,10 @@ func (f *fixtures) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var v any
 	switch r.URL.Path {
 	case "/api/v1/snapshot":
-		v = wire.Snapshot{Projects: []string{projAlpha}, Tasks: []wire.Task{{ID: "a1", Project: projAlpha, State: "queued"}},
+		v = wire.Snapshot{Projects: []string{projAlpha}, Tasks: []wire.Task{{ID: "a1", Project: projAlpha, State: stateQueued}},
 			Hosts: []wire.Host{{Name: "box", Capacity: 2, Reachable: true}}, LastSeq: 7}
 	case "/api/v1/tasks":
-		v = wire.Tasks{Tasks: []wire.Task{{ID: "a1", Project: projAlpha, State: "queued"}}}
+		v = wire.Tasks{Tasks: []wire.Task{{ID: "a1", Project: projAlpha, State: stateQueued}}}
 	case "/api/v1/tasks/a1":
 		v = wire.TaskDetail{Task: wire.Task{ID: "a1", Project: projAlpha}, Runs: []wire.Run{{ID: "r1", TaskID: "a1", Number: 1}}}
 	case "/api/v1/tasks/a1/runs":
@@ -53,12 +55,13 @@ func (f *fixtures) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/api/v1/runs/r1":
 		v = wire.Run{ID: "r1", TaskID: "a1", Number: 1}
 	case "/api/v1/events/log":
-		v = wire.EventLog{Events: []wire.Event{{Seq: 3, Type: "task_queued", TaskID: "a1"}}, NextCursor: "3", Limit: 1}
+		v = wire.EventLog{Events: []wire.Event{{Seq: 3, Type: evQueued, TaskID: "a1"}}, NextCursor: "3", Limit: 1}
 	case "/api/v1/questions":
 		v = wire.Questions{Questions: []wire.Question{{ID: "q1", TaskID: "a1", Project: projAlpha, Question: "Proceed?"}}}
 	default:
 		w.WriteHeader(http.StatusNotFound)
-		_ = json.NewEncoder(w).Encode(map[string]string{"code": "not_found", "message": "no such route; GET /api/v1/tasks lists them"})
+		_ = json.NewEncoder(w).Encode(wire.ErrorBody{Error: wire.Error{Code: wire.CodeNotFound,
+			Message: "no such route; GET /api/v1/tasks lists them"}})
 		return
 	}
 	_ = json.NewEncoder(w).Encode(v)
@@ -151,11 +154,11 @@ func TestOA82EveryToolMatchesTheClientOnTheSameFixtures(t *testing.T) {
 	cs := connect(t, c, srv.URL)
 	ctx := context.Background()
 	snap, _ := c.Snapshot(ctx)
-	tasks, _ := c.OpenTasks(ctx, client.OpenTasksQuery{Project: projAlpha, Status: "queued", Limit: 5})
+	tasks, _ := c.OpenTasks(ctx, client.OpenTasksQuery{Project: projAlpha, Status: stateQueued, Limit: 5})
 	detail, _ := c.Task(ctx, "a1")
 	runs, _ := c.TaskRuns(ctx, "a1")
 	run, _ := c.Run(ctx, "r1")
-	events, _ := c.EventLog(ctx, client.EventLogQuery{After: "2", Type: "task_queued", Task: "a1", Project: projAlpha, Limit: 1})
+	events, _ := c.EventLog(ctx, client.EventLogQuery{After: "2", Type: evQueued, Task: "a1", Project: projAlpha, Limit: 1})
 	qs, _ := c.QuestionsFor(ctx, projAlpha, "a1")
 	cases := []struct {
 		tool string
@@ -163,11 +166,11 @@ func TestOA82EveryToolMatchesTheClientOnTheSameFixtures(t *testing.T) {
 		want any
 	}{
 		{ToolStatus, nil, snap},
-		{ToolTasks, map[string]any{argProject: projAlpha, "status": "queued", "limit": 5}, tasks},
+		{ToolTasks, map[string]any{argProject: projAlpha, "status": stateQueued, "limit": 5}, tasks},
 		{ToolTask, map[string]any{argTask: "a1"}, detail},
 		{ToolRuns, map[string]any{argTask: "a1"}, runs},
 		{ToolRuns, map[string]any{"run": "r1"}, run},
-		{ToolEvents, map[string]any{"after": "2", "type": "task_queued", argTask: "a1", argProject: projAlpha, "limit": 1}, events},
+		{ToolEvents, map[string]any{"after": "2", "type": evQueued, argTask: "a1", argProject: projAlpha, "limit": 1}, events},
 		{ToolQuestions, map[string]any{argProject: projAlpha, argTask: "a1"}, qs},
 		{ToolHosts, nil, snap.Hosts},
 	}
@@ -230,14 +233,16 @@ func TestOA83FailuresAreToolErrorsWithTheFix(t *testing.T) {
 	})
 	t.Run("missing arguments are refused before a call", func(t *testing.T) {
 		cs := connect(t, fakeReader{}, url)
-		for tool, args := range map[string]map[string]any{
-			ToolTask: nil, ToolRuns: nil, ToolRuns + "2": nil,
+		for _, tc := range []struct {
+			tool string
+			args map[string]any
+		}{
+			{ToolTask, map[string]any{argTask: ""}},
+			{ToolRuns, map[string]any{}},
+			{ToolRuns, map[string]any{argTask: "a1", "run": "r1"}},
 		} {
-			if tool == ToolRuns+"2" {
-				args, tool = map[string]any{argTask: "a1", "run": "r1"}, ToolRuns
-			}
-			if res := call(t, cs, tool, args); !res.IsError || !strings.Contains(text(res), "needs") && !strings.Contains(text(res), "not both") {
-				t.Errorf("%s %v: isError %v text %q; want a refusal", tool, args, res.IsError, text(res))
+			if res := call(t, cs, tc.tool, tc.args); !res.IsError || !strings.Contains(text(res), "pass") {
+				t.Errorf("%s %v: isError %v text %q; want a refusal", tc.tool, tc.args, res.IsError, text(res))
 			}
 		}
 	})
