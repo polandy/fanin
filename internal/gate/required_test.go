@@ -98,6 +98,7 @@ func TestNeverStartedBehindBase(t *testing.T) {
 		step, armed := drive(t, f, limits(), tg)
 		want := redAt(gate.CauseBehind, "required check ci never started on "+headSHA+
 			"; the head is 3 commits behind main: merge main into the branch and push")
+		want.Behind = 3
 		if diff := cmp.Diff(want, step.Result); diff != "" || step.Err != nil {
 			t.Fatalf("final (-want +got):\n%s err %v", diff, step.Err)
 		}
