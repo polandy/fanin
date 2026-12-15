@@ -129,6 +129,8 @@ type Result struct {
 	Queued, Running Jobs
 	// Pending names the pending checks of a PENDING verdict, in forge order.
 	Pending []string
+	// Behind counts the base commits the head lacks, set for a CauseBehind RED.
+	Behind int
 	// Advisory names the pending checks outside Target.Required: they hold the gate for the advisory wait only; a
 	// verdict reached after it lists them as a note.
 	Advisory []string

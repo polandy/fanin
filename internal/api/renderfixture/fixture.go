@@ -56,7 +56,9 @@ type Fixture struct {
 	Learn []model.LearnRow `json:"learn"`
 	// Lessons are the lessons memory GET /api/v1/stats/lessons lists (SCENARIOS RC-14).
 	Lessons []model.LearnEntry `json:"lessons"`
-	clock   *clock.Manual
+	// GateRecords are the stored gate readings of the gating tasks (Go field names, SCENARIOS GH-84).
+	GateRecords []model.GateRecord `json:"gate_records"`
+	clock       *clock.Manual
 }
 
 // Project is a project's config as the fixture states it: Color is the override, empty for the derived colour.

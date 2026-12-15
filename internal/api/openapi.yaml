@@ -4929,6 +4929,9 @@ components:
         undriven:
           $ref: '#/components/schemas/Undriven'
           description: 'Undriven is set while nothing drives the open task (SCENARIOS WD-30).'
+        gate:
+          $ref: '#/components/schemas/Gate'
+          description: 'Gate is what a gating task waits on; set on every gating task, absent on the others (SCENARIOS GH-84).'
         editable:
           type: boolean
           description: 'Editable marks a queued or backlog task without a run: PATCH /api/v1/tasks/{id} may change it (SCENARIOS IN-7).'
@@ -5333,6 +5336,103 @@ components:
           type: string
         detail:
           type: string
+    Gate:
+      type: object
+      description: >-
+        Gate is what a gating task waits on, computed by the daemon only (SCENARIOS GH-84, docs/dev/spec/gate.md
+        "Gate phase").
+      required: [phase, word, sentence, waits_on, since, head, base, ci, review, turn]
+      properties:
+        phase:
+          type: string
+          enum: [undriven, waits_go, unreadable, being_fixed, catching_up, ci_runs, review_runs, held, merge_turn, merging]
+          description: 'Phase is the first of these that holds, in this order (SCENARIOS GH-85).'
+        word:
+          type: string
+          description: 'Word is the phase in plain words.'
+        sentence:
+          type: string
+          description: 'Sentence says what the task waits for, with numbers.'
+        waits_on:
+          type: string
+          enum: [owner, worker, fanin, forge, ci, review, hold, merge_turn]
+        since:
+          type: string
+          format: date-time
+          description: 'Since is when the phase began; zero when nothing says.'
+        head:
+          type: string
+          description: 'Head is the PR head the last gate read saw; empty before the first read.'
+        base:
+          $ref: '#/components/schemas/GateBase'
+        ci:
+          $ref: '#/components/schemas/GateCI'
+        review:
+          $ref: '#/components/schemas/GateReview'
+        turn:
+          $ref: '#/components/schemas/GateTurn'
+        eta:
+          type: string
+          format: date-time
+          description: 'ETA is when CI is usually green; absent without history of the project''s green CI times (SCENARIOS GH-90).'
+    GateBase:
+      type: object
+      description: 'GateBase is the condition "up to date with the base branch".'
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [up_to_date, behind, conflict, unknown]
+        behind:
+          type: integer
+          description: 'Behind counts the base commits the head lacks; absent when not known.'
+    GateCI:
+      type: object
+      description: 'GateCI is the condition of the head''s checks.'
+      required: [state, green, total]
+      properties:
+        state:
+          type: string
+          enum: [running, green, red, none, unknown]
+        green:
+          type: integer
+        total:
+          type: integer
+        open:
+          type: array
+          items:
+            type: string
+          description: 'Open names the checks still running or not posted.'
+        failed:
+          type: array
+          items:
+            type: string
+          description: 'Failed names the red checks.'
+        usual_minutes:
+          type: integer
+          description: 'UsualMinutes is the median minutes of the project''s green CI; absent without history.'
+    GateReview:
+      type: object
+      description: 'GateReview is the condition of the head''s fanin review.'
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [runs, ready, adopted, not_ready, none, unknown]
+    GateTurn:
+      type: object
+      description: 'GateTurn is the merge turn of the task.'
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [none, queued, next, merging]
+        position:
+          type: integer
+          description: 'Position counts from 1 in the project''s merge line; set when queued.'
+        ahead:
+          type: string
+          description: 'Ahead is the task that merges before this one; set when queued.'
     MergedTask:
       type: object
       description: 'MergedTask is a task done today.'

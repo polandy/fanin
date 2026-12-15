@@ -129,6 +129,65 @@ head and reviewer stay empty, `at` is the event's time, and the state is `green`
 note. Anything else is an error wrapping `model.ErrMalformedVerdict`, never a verdict: JSON that does not decode
 or names an unknown field, a state outside the three, a PR below 1, or a line without a PR number.
 
+## Gate phase (SCENARIOS GH-84 to GH-90)
+
+A gating task stays in the task state `gating`; what it waits on is its **gate phase**, a view the daemon computes and
+every client shows as it is (`tasks[].gate` of the snapshot, see [ui](ui.md#gate-object-tasksgate)). No client derives
+a phase.
+
+**Conditions.** Each gate turn (`gateRead`, pending answers included) derives four conditions from the PR it read
+(`gate.NewReading`):
+
+| Condition | Values | From |
+|---|---|---|
+| up to date with the base | `up_to_date`, `behind` (with the commit count when the gate compared), `conflict`, `unknown` | `Mergeable` (`CONFLICTING` is `conflict`, `MERGEABLE` is `up_to_date`, anything else `unknown`); a `behind` red (`Result.Behind`) or a base merge fanind runs before the review or verify (`catchUpThen`) is `behind` |
+| CI | `running` (n of m green and the open checks), `green`, `red` (the failed checks), `none` (no check), `unknown` | the latest check of each name except `fanin/review`, `fanin/verify` included; a required check nobody posted counts as open; a head without a needed verify verdict has `fanin/verify` open; a sticky red (GH-83) stays `red` with its failed checks |
+| review | `runs`, `ready`, `adopted`, `not_ready`, `none`, `unknown` | the newest `fanin/review` status of the head; a review lease in flight is `runs`; `adopted` is a success that no review run of this head posted (the base-merge carry, `review_skip_paths`, the owner's acceptance, `gate.ReviewAdopted`); a state outside success, pending and failure is `unknown` |
+| merge turn | `none` (not in line), `queued` (position from 1 and the task ahead), `next`, `merging` | the API: the task that holds its project's `merge` lease merges; every other gating task whose phase would be merging lines up behind it by the start of its phase |
+
+A read that fails (an error of the turn, a final `ErrUnreachable`, or a failed read the watcher retries) keeps the
+head of the reading before and sets every condition to `unknown` (`gate.UnreadableReading`).
+
+**Precedence.** The phase is the first row that holds (`gate.PhaseOf`); CI and a review that run at once are `ci_runs`:
+
+| Phase | Word | Holds when | Waits on |
+|---|---|---|---|
+| `undriven` | Nothing drives this | an open undriven episode (WD-30) | `owner` |
+| `waits_go` | Waits for your go | a ready verdict waits for the go, or an open owner question of the task | `owner` |
+| `unreadable` | Gate unreadable | no reading stored yet, a failed read, or CI or review `unknown` | `forge` |
+| `being_fixed` | Being fixed | CI `red`, base `conflict` or review `not_ready` | `worker` |
+| `catching_up` | Catching up with main | base `behind` | `fanin` |
+| `ci_runs` | CI runs | CI `running` | `ci` |
+| `review_runs` | Review runs | review `runs` or `none` (fanind starts it next) | `review` |
+| `held` | Held | an active hold that stops the task's merge (`Hold.StopsMerge`) | `hold` |
+| `merge_turn` | Waits for merge turn | turn `queued` | `merge_turn` |
+| `merging` | Merging | none of the above | `fanin` |
+
+A reading that is missing, unreadable or has an `unknown` CI or review never reaches a row below `unreadable`, so an
+unreadable forge answer never shows a green-looking phase (GH-88, GH-89). A base `unknown` (GitHub still computes
+`mergeable`) blocks nothing.
+
+**Record.** The scheduler stores the reading with the phase it gives on its own (`gate.ReadingPhase`, the rows from
+`unreadable` down without the hold and the turn) in `task_gate` (see [store](store.md#tables)). A read whose reading
+equals the stored one (`GateReading.SameAs`, the CI start time left out) writes nothing. A changed reading rewrites the
+row; a changed phase also sets `since` to now and appends one `gate_phase` event (attrs `gate_phase`, `head`; detail
+`<word> #<pr> at <head>`). The row is read from the store on each turn, so a restart neither loses the object nor
+appends an event for an unchanged read (GH-86, GH-87).
+
+**Object.** The API builds the gate object of every gating task from the stored record and the facts the snapshot
+already holds (the undriven episode, the verdict's `ready`, the open questions, the holds, the `merge` leases):
+`phase`, `word`, `sentence`, `waits_on`, `since` (the start of the fact that sets the phase: the undriven episode, the
+go or question, the hold, else the stored phase's `since`), `head`, the four conditions and `eta`. The sentence names
+the numbers, for example "CI runs on abc123d: 9 of 12 green, test and e2e still running. Usually green after 13 min,
+about 6 min left." It names at most three checks and counts the rest.
+
+**ETA (GH-90).** Only for `ci_runs` and only with history: the median CI time of the project's newest
+`gate.UsualHeads` (20) heads whose stored CI runs all passed, from the first start to the last finish
+(`Store.CIGreenSpans`), with at least `gate.UsualMinHeads` (3) of them. `eta` is the oldest open check's start plus
+that median; once it is past the sentence says "this run takes longer" and `eta` is absent. Without history, or
+without a start time, there is no `eta` and no `usual_minutes`. An unreadable history fails the snapshot, never a
+gate without it.
+
 ## Gate start (SCENARIOS GH-39 to GH-43)
 
 Each gate turn the scheduler starts appends one `gate_started` event, detail `#<n> at <head>`, in the transaction

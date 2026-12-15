@@ -156,6 +156,30 @@ The stats view (`stats.js`), built on [stats](stats.md).
   was last seen ("never" without `last_seen`) and shows its warning; the other cards are unaffected. The load reads
   "n of m slots" (UI-23); the card uses the type scale and tokens of UI-R14 and sits under the tab bar of UI-R13.
 
+### Gate object (`tasks[].gate`)
+
+Every task in `gating` carries `gate`, built by the daemon from the stored gate reading and the snapshot's own facts
+([gate](gate.md#gate-phase-scenarios-gh-84-to-gh-90)); a task in any other state has none (SCENARIOS GH-84). The task
+state stays `gating`; a view shows `gate.word` and `gate.sentence` as they are and never derives a phase itself.
+
+| Field | Meaning |
+|---|---|
+| `phase` | `undriven`, `waits_go`, `unreadable`, `being_fixed`, `catching_up`, `ci_runs`, `review_runs`, `held`, `merge_turn` or `merging`, the first that holds in this order (GH-85) |
+| `word` | the phase in plain words: "Nothing drives this", "Waits for your go", "Gate unreadable", "Being fixed", "Catching up with main", "CI runs", "Review runs", "Held", "Waits for merge turn", "Merging" |
+| `sentence` | what the task waits for, with numbers, the head (7 characters) and the cause: "CI runs on abc123d: 9 of 12 green, test and e2e still running. Usually green after 13 min, about 6 min left." |
+| `waits_on` | `owner`, `worker`, `fanin`, `forge`, `ci`, `review`, `hold` or `merge_turn` |
+| `since` | when the phase began |
+| `head` | the PR head the last gate read saw; empty before it |
+| `base` | `state` (`up_to_date`, `behind`, `conflict`, `unknown`) and `behind` (the commit count when known) |
+| `ci` | `state` (`running`, `green`, `red`, `none`, `unknown`), `green` and `total` checks, `open` and `failed` names, `usual_minutes` (only with history) |
+| `review` | `state`: `runs`, `ready`, `adopted`, `not_ready`, `none` or `unknown` |
+| `turn` | `state` (`none`, `queued`, `next`, `merging`), `position` and `ahead` (the task before) when queued |
+| `eta` | when CI is usually green; only in `ci_runs` with the project's CI history (GH-90) |
+
+Rules: an unreadable gate is `unreadable` with the cause in the sentence, never a green-looking phase (GH-88); a
+review whose state the gate cannot read is `unknown` (GH-89); the sentence carries the "min left" of the snapshot's
+time, so it is rebuilt with each snapshot.
+
 ## Projects view redesign (specified, not built)
 
 The owner approved the mockup [projects-view](../mockups/projects-view/README.md) on 2026-12-13. This section is the
@@ -323,6 +347,7 @@ Rules:
 | Chain name | Exists: the shared `milestone` of the members; no new field |
 | Place in the PR queue | Exists: `board[].queue[].position`; the waiting task checks that it matches the order in which `active_pr` waits end |
 | Resume effect ("4 tasks start") | Exists: the count behind the Resume confirmation in `actions.js` |
+| What a gating task waits on | New: `tasks[].gate`, [above](#gate-object-tasksgate) |
 | Workers, pause, host, Done fold, Verification word, question text, age | Exists: `slots_used`, `max_parallel`, `fix_lane`, `paused_since`, `resume_at`, `host`, `board[].done`, `board[].verify`, `snapshot.questions`, `state_since` |
 
 ## Queue view (SCENARIOS UI-R30, UI-R31, UI-R32, UI-R33, UI-R34, UI-R35, UI-R36)

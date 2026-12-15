@@ -649,7 +649,8 @@
       "shared_red_unreadable",
       "verify_maintain_skipped",
       "undriven",
-      "driven"
+      "driven",
+      "gate_phase"
     ],
     "refresh_types": [
       "task_created",
@@ -752,7 +753,8 @@
       "shared_red_unreadable",
       "verify_maintain_skipped",
       "undriven",
-      "driven"
+      "driven",
+      "gate_phase"
     ]
   },
   "last_seq": 13
