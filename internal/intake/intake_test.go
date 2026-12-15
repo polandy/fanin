@@ -3,7 +3,6 @@ package intake
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 const (
@@ -44,16 +44,7 @@ func testConfig() config.Config {
 
 func newService(t *testing.T) (*Service, *store.Store) {
 	t.Helper()
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fanin.db"),
-		clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)))
-	if err != nil {
-		t.Fatalf("store.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := st.Close(); err != nil {
-			t.Errorf("Close: %v", err)
-		}
-	})
+	st := storetest.Open(t, clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)))
 	return New(testConfig(), st), st
 }
 
@@ -456,12 +447,7 @@ func TestEnqueueBracketScopeSC13(t *testing.T) {
 	const file = "src/routes/(app)/contacts/[id]/+page.svelte"
 	cfg := testConfig()
 	cfg.Projects[0].Host = config.HostLocal
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fanin.db"),
-		clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)))
-	if err != nil {
-		t.Fatalf("store.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = st.Close() })
+	st := storetest.Open(t, clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)))
 	svc := New(cfg, st).WithTracked(func(context.Context, config.Project) ([]string, error) {
 		return []string{file, "README.md"}, nil
 	})
@@ -470,7 +456,7 @@ func TestEnqueueBracketScopeSC13(t *testing.T) {
 			AllowedPaths: []string{glob}})
 		return err
 	}
-	err = add("src/routes/(app)/contacts/[id]/**")
+	err := add("src/routes/(app)/contacts/[id]/**")
 	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), `src/routes/(app)/contacts/\[id\]/**`) {
 		t.Fatalf("unescaped: err = %v; want ErrInvalid showing the escaped form", err)
 	}

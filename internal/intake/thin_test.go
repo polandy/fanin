@@ -3,7 +3,6 @@ package intake
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 const thinMin = 100
@@ -26,16 +26,7 @@ var fullText = "Add the retry to the fetcher so a timeout is tried again before 
 
 func thinService(t *testing.T, strict bool) (*Service, *store.Store) {
 	t.Helper()
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fanin.db"),
-		clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)))
-	if err != nil {
-		t.Fatalf("store.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := st.Close(); err != nil {
-			t.Errorf("Close: %v", err)
-		}
-	})
+	st := storetest.Open(t, clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)))
 	cfg := testConfig()
 	cfg.Projects[0].Intake = config.Intake{MinTextChars: thinMin, Strict: strict}
 	return New(cfg, st), st

@@ -273,3 +273,12 @@
   itself: `store.WithTailKeeper` (fanind and `fanin doctor` pass `runtail.Keeper`) does; an open without one fails
   with `ErrNoTailKeeper` while a live run holds a tail and migrates when none does.
 - Source: owner task fanin-750 (2026-12-14). Test: `internal/store/runtail_test.go`. Mark: NEW.
+
+**SQ-44**
+- A test outside `store` and `storetest` opens its store from the migrated template (`storetest.Open`,
+  `storetest.OpenFile`, `storetest.Path`), not by migrating a fresh database with `store.Open`. The test files that
+  still call `store.Open` are a baseline that only shrinks: a new file fails, and a baseline file that no longer calls
+  it must leave the list. `internal/intake` is off it: migrating per subtest took the package past its 2m timeout
+  under `-race -shuffle=on` on a CI runner.
+- Source: owner task fanin-1014 (2026-12-15), `docs/dev/guidelines.md` (Race-run speed). Test:
+  `internal/storetest/fresh_test.go`. Mark: NEW.
