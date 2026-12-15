@@ -85,7 +85,7 @@ func TestAdmit(t *testing.T) {
 			if got.Admit != c.admit || got.Ceiling != c.ceiling {
 				t.Errorf("Admit = %+v, want admit %v ceiling %v", got, c.admit, c.ceiling)
 			}
-			if !got.Admit && !got.Ceiling && got.Wait != act {
+			if !got.Admit && !got.Ceiling && !cmp.Equal(got.Wait, act) {
 				t.Errorf("Wait = %+v, want %+v", got.Wait, act)
 			}
 		})

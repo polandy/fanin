@@ -52,6 +52,8 @@ type OpenPR struct {
 	Unpark Unpark
 	// RedGate is true when the PR's newest gate verdict is red; Running is true when a run of its task works.
 	RedGate, Running bool
+	// Paths are the holder's allowed_paths, which a serial_parallel disjoint project compares (SCENARIOS CH-60).
+	Paths []string
 }
 
 // Label names the PR for a reason line.
@@ -137,7 +139,15 @@ type Limits struct {
 	Active, Parked int
 	// Serial is the project's serial setting: any open PR of another task holds the project (SCENARIOS CH-58).
 	Serial bool
+	// Disjoint is serial_parallel disjoint: a serial project admits a task whose paths overlap no holder's, up to
+	// Slots (max_parallel) holders; Overlap judges two path lists, nil overlapping all (SCENARIOS CH-60).
+	Disjoint bool
+	Slots    int
+	Overlap  PathsOverlap
 }
+
+// PathsOverlap reports whether two allowed_paths lists may name a common file; an empty list overlaps every list.
+type PathsOverlap func(a, b []string) bool
 
 // Admission is the verdict of Admit.
 type Admission struct {
@@ -153,10 +163,23 @@ type Admission struct {
 	Waiting []OpenPR
 	// Serial is true when the refusal is the serial rule; Wait is then the task that holds the project.
 	Serial bool
+	// Overlap is a serial_parallel disjoint refusal for paths shared with Wait; Unscoped marks a task without
+	// allowed_paths, which never counts as disjoint. Holders, when set, is the count that fills max_parallel
+	// (SCENARIOS CH-60).
+	Overlap, Unscoped bool
+	Holders           int
 }
 
 // Reason says why the task waits, for the board, the log and the overview.
 func (a Admission) Reason() string {
+	switch {
+	case a.Unscoped:
+		return fmt.Sprintf("waits (serial project: %s is open; a task without allowed_paths runs alone)", a.Wait.Task)
+	case a.Overlap:
+		return fmt.Sprintf("waits (serial project: paths overlap %s)", a.Wait.Task)
+	case a.Holders > 0:
+		return fmt.Sprintf("waits (serial project: %d tasks hold it, max_parallel reached)", a.Holders)
+	}
 	if a.Serial && a.Wait.PR == 0 {
 		return fmt.Sprintf("waits (serial project: %s is open)", a.Wait.Task)
 	}
@@ -185,20 +208,20 @@ func prLabels(prs []OpenPR) string {
 // Admit decides whether ready task t may start (SCENARIOS CH-8). A fix-lane task, a plan task and a task that
 // continues a held PR (its own, or one it names by PR or branch) start whatever the counts. A high task passes the
 // parked ceiling but not the active limit. In a serial project any other open PR refuses it, whatever its class or
-// priority (SCENARIOS CH-58). Any other task needs fewer active PRs than limits.Active and fewer parked
+// priority (SCENARIOS CH-58), unless limits.Disjoint lets serialDisjoint admit it (SCENARIOS CH-60). Any other task needs fewer active PRs than limits.Active and fewer parked
 // ones than limits.Parked; the active limit is checked first. Only a PR the owner unparks counts as parked; one that
 // waits on a hold or a fix is named in the reason but never raises the ceiling (SCENARIOS CH-38).
 func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
 	if fixLane || t.FixLane || t.Shape == ShapePlan || slices.ContainsFunc(prs, t.continues) {
 		return Admission{Admit: true}
 	}
+	if limits.Serial && len(prs) > 0 {
+		return serialDisjoint(t, prs, limits)
+	}
 	var active int
 	var parked, waiting []OpenPR
 	var first OpenPR
 	for _, o := range prs {
-		if limits.Serial {
-			return Admission{Wait: o, Serial: true}
-		}
 		switch o.Class {
 		case ClassActive:
 			if active == 0 {
@@ -218,6 +241,26 @@ func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
 		return Admission{Wait: first}
 	case len(parked) >= limits.Parked && t.Priority != PriorityHigh:
 		return Admission{Ceiling: true, Parked: parked, Waiting: waiting}
+	}
+	return Admission{Admit: true}
+}
+
+// serialDisjoint admits t beside the holders prs of a serial project only under serial_parallel disjoint: its
+// allowed_paths overlap none of theirs and fewer than limits.Slots hold the project (SCENARIOS CH-60).
+func serialDisjoint(t Task, prs []OpenPR, limits Limits) Admission {
+	if !limits.Disjoint {
+		return Admission{Wait: prs[0], Serial: true}
+	}
+	if len(t.AllowedPaths) == 0 {
+		return Admission{Wait: prs[0], Serial: true, Overlap: true, Unscoped: true}
+	}
+	for _, o := range prs {
+		if len(o.Paths) == 0 || limits.Overlap == nil || limits.Overlap(t.AllowedPaths, o.Paths) {
+			return Admission{Wait: o, Serial: true, Overlap: true}
+		}
+	}
+	if len(prs) >= limits.Slots {
+		return Admission{Wait: prs[0], Serial: true, Holders: len(prs)}
 	}
 	return Admission{Admit: true}
 }

@@ -111,6 +111,9 @@ func skipWaiting(sk Skip, in WaitInput) Waiting {
 	switch sk.Kind {
 	case SkipActivePR:
 		if sk.Serial {
+			if w, ok := disjointWaiting(sk); ok {
+				return w
+			}
 			return Waiting{Kind: WaitActivePR, Class: sk.WaitClass(), Short: "waits on " + string(sk.Wait.Task),
 				Text: fmt.Sprintf("waits on %s: serial project, one task at a time through its merge", sk.Wait.Task)}
 		}
@@ -126,6 +129,26 @@ func skipWaiting(sk Skip, in WaitInput) Waiting {
 		return Waiting{Kind: WaitParkedCeiling, Short: "parked PRs at the ceiling", Text: sk.Detail}
 	}
 	return Waiting{Kind: WaitHold, Short: "held", Text: sk.Detail}
+}
+
+// disjointWaiting is the waiting line of a serial_parallel disjoint refusal; false for a plain serial one
+// (SCENARIOS CH-60).
+func disjointWaiting(sk Skip) (Waiting, bool) {
+	on := sk.Wait.Task
+	w := Waiting{Kind: WaitActivePR, Class: sk.WaitClass(), Short: "waits on " + string(on)}
+	switch {
+	case sk.Unscoped:
+		w.Text = fmt.Sprintf("waits on %s: serial project, a task without allowed_paths runs alone", on)
+	case sk.Overlap:
+		w.Short = "paths overlap " + string(on)
+		w.Text = fmt.Sprintf("waits on %s: paths overlap %s, which holds the serial project", on, on)
+	case sk.Holders > 0:
+		w.Text = fmt.Sprintf("waits on %s: serial project, at most %d disjoint tasks at a time through their merge",
+			on, sk.Holders)
+	default:
+		return Waiting{}, false
+	}
+	return w, true
 }
 
 // waitingOnChain names the root of t's chain when a task in After is not done.

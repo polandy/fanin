@@ -9,6 +9,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/scope"
 )
 
 // openPRs returns the PRs the project's started, unmerged tasks hold, each with its class and, for a parked one,
@@ -42,6 +43,7 @@ func (s *Scheduler) openPRsOf(ctx context.Context, p config.Project, v projectVi
 				return nil, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
 			}
 		}
+		o.Paths = t.AllowedPaths
 		o.Ready, o.Priority = (t.State == model.TaskGating && !held) || reportedPR(t, v.runs[t.ID]), model.PriorityOrder(t.Priority)
 		if o.Class = model.ClassOf(t.State, held, s.undriven.flagged[t.ID]); o.Class == model.ClassParked {
 			if o.Reason, o.Unpark, err = s.parkOf(ctx, t, hold, held); err != nil {
@@ -86,9 +88,24 @@ func (s *Scheduler) parkOf(ctx context.Context, t model.Task, hold model.Hold, h
 	return string(t.State), model.UnparkOwner, nil
 }
 
-// limits are the project's PR limits.
+// limits are the project's PR limits, with the serial_parallel disjoint rule of a serial project (SCENARIOS CH-60).
 func limits(p config.Project) model.Limits {
-	return model.Limits{Active: p.MaxActivePRs, Parked: p.MaxParkedPRs, Serial: p.Serial}
+	return model.Limits{Active: p.MaxActivePRs, Parked: p.MaxParkedPRs, Serial: p.Serial, Disjoint: disjoint(p),
+		Slots: p.MaxParallel, Overlap: scope.PathsOverlap}
+}
+
+// holderRefusal is refusal, or RefusedSerialHolder for another task's scope in a disjoint project, which the owner
+// answers instead of a replacement (SCENARIOS CH-62).
+func holderRefusal(p config.Project, refusal scope.Refusal) scope.Refusal {
+	if refusal == scope.RefusedOtherTask && disjoint(p) {
+		return scope.RefusedSerialHolder
+	}
+	return refusal
+}
+
+// disjoint is true for a serial project with serial_parallel disjoint.
+func disjoint(p config.Project) bool {
+	return p.Serial && p.SerialParallel == config.SerialParallelDisjoint
 }
 
 // admit decides whether task may start; an unreadable store admits nothing (SCENARIOS CH-8).

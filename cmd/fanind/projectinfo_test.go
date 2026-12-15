@@ -22,14 +22,14 @@ const (
 )
 
 // see SCENARIOS UI-6: the project info is read from the config; an unknown project or a colour the config cannot
-// resolve is an error, never an entry with made-up facts.
+// resolve is an error, never an entry with made-up facts. serial_parallel shows only when disjoint (CH-60).
 func TestUI6_ProjectInfo(t *testing.T) {
 	cfg := config.Config{
 		Projects: []config.Project{
 			{Name: projPlain, Host: hostNUC, Forge: forgeGitHub, WorkerKind: kindClaude, MaxParallel: 2,
-				WorkerMaxWall: config.Duration(90 * time.Minute), ReviewTimeout: config.Duration(30 * time.Minute)},
+				SerialParallel: config.SerialParallelOff, WorkerMaxWall: config.Duration(90 * time.Minute), ReviewTimeout: config.Duration(30 * time.Minute)},
 			{Name: projOverride, Host: config.HostLocal, Forge: forgeGitHub, WorkerKind: kindOC, MaxParallel: 1,
-				Color: palette.Teal},
+				Color: palette.Teal, Serial: true, SerialParallel: config.SerialParallelDisjoint},
 			{Name: projBadColor, Host: hostNUC, Forge: forgeGitHub, WorkerKind: kindMystery, Color: "Teal"},
 		},
 		WorkerKinds: map[string]config.WorkerKind{kindClaude: {Runtime: config.RuntimeHerdr}, kindOC: {Runtime: runtimeNoTTY}},
@@ -47,7 +47,7 @@ func TestUI6_ProjectInfo(t *testing.T) {
 				string(model.TaskPostMerge): 1800}}, nil},
 		{"override colour", projOverride, wire.ProjectInfo{Host: config.HostLocal, Forge: forgeGitHub,
 			WorkerKind: kindOC, Runtime: runtimeNoTTY, MaxParallel: 1, Color: palette.Teal,
-			ColorSource: wire.ColorOverride}, nil},
+			ColorSource: wire.ColorOverride, Serial: true, SerialParallel: config.SerialParallelDisjoint}, nil},
 		{"unresolvable colour", projBadColor, wire.ProjectInfo{}, palette.ErrUnknown},
 		{"left the config", projGone, wire.ProjectInfo{}, errProjectNotConfigured},
 	} {

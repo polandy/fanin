@@ -15,20 +15,30 @@ import (
 // timing reads the value of series from a scrape of the harness's timings; a missing series is -1.
 func (h *harness) timing(series string) float64 {
 	h.t.Helper()
+	return h.timingsOf(series)[0]
+}
+
+// timingsOf reads every series from one scrape, so a loop step between two reads cannot skew a difference.
+func (h *harness) timingsOf(series ...string) []float64 {
+	h.t.Helper()
 	var buf bytes.Buffer
 	if err := metrics.Write(h.t.Context(), &buf, h.st, metrics.WithTimings(h.timings)); err != nil {
 		h.t.Fatalf("metrics.Write: %v", err)
 	}
-	for _, line := range strings.Split(buf.String(), "\n") {
-		if v, ok := strings.CutPrefix(line, series+" "); ok {
-			n, err := strconv.ParseFloat(v, 64)
-			if err != nil {
-				h.t.Fatalf("series %s: %v", series, err)
+	out := make([]float64, len(series))
+	for i, name := range series {
+		out[i] = -1
+		for _, line := range strings.Split(buf.String(), "\n") {
+			if v, ok := strings.CutPrefix(line, name+" "); ok {
+				n, err := strconv.ParseFloat(v, 64)
+				if err != nil {
+					h.t.Fatalf("series %s: %v", name, err)
+				}
+				out[i] = n
 			}
-			return n
 		}
 	}
-	return -1
+	return out
 }
 
 func (h *harness) wantTimings(want map[string]float64) {
@@ -125,7 +135,8 @@ func TestLoopStepTimingOB34(t *testing.T) {
 		h.start()
 		h.startOwner("a1")
 		h.quiet()
-		slow := h.timing(`fanin_loop_step_seconds_bucket{le="5"}`) - h.timing(`fanin_loop_step_seconds_bucket{le="1"}`)
+		b := h.timingsOf(`fanin_loop_step_seconds_bucket{le="5"}`, `fanin_loop_step_seconds_bucket{le="1"}`)
+		slow := b[0] - b[1]
 		if slow != 1 {
 			t.Errorf("steps between 1 s and 5 s = %v, want the one step that spawned", slow)
 		}

@@ -1369,6 +1369,9 @@ type ProjectInfo struct {
 	// Serial Serial is true for a project that runs one task at a time through its merge (SCENARIOS CH-58).
 	Serial *bool `json:"serial,omitempty"`
 
+	// SerialParallel SerialParallel is serial_parallel, empty while off; disjoint is its only other value (SCENARIOS CH-60).
+	SerialParallel *string `json:"serial_parallel,omitempty"`
+
 	// SlotsNote SlotsNote names why SlotsUsed is above MaxParallel; empty while it is not (SCENARIOS UI-R13).
 	SlotsNote *string `json:"slots_note,omitempty"`
 

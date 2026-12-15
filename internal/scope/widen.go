@@ -29,6 +29,10 @@ const (
 	RefusedOtherTask Refusal = "a path is in the allowed_paths of another open task"
 	RefusedSelfCap   Refusal = "fanind would widen more than 10 files of this task on its own"
 	RefusedEntryCap  Refusal = "allowed_paths would hold more than 20 entries"
+	// RefusedSerialHolder replaces RefusedOtherTask in a serial_parallel disjoint project: the owner decides, and
+	// no task is replaced (SCENARIOS CH-62).
+	RefusedSerialHolder Refusal = "a path is in the allowed_paths of another open task of this serial project " +
+		"(serial_parallel: disjoint)"
 )
 
 // WidenFacts is what CheckWiden decides on.
@@ -77,6 +81,17 @@ func Overlaps(a, b string) bool {
 		return false
 	}
 	return strings.HasPrefix(la, lb) || strings.HasPrefix(lb, la)
+}
+
+// PathsOverlap reports whether some file could match an entry of a and one of b (Overlaps); an empty list is no
+// scope and overlaps every list (SCENARIOS CH-61).
+func PathsOverlap(a, b []string) bool {
+	if len(a) == 0 || len(b) == 0 {
+		return true
+	}
+	return slices.ContainsFunc(a, func(x string) bool {
+		return slices.ContainsFunc(b, func(y string) bool { return Overlaps(x, y) })
+	})
 }
 
 // literal is p up to its first glob character.
