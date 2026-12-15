@@ -737,3 +737,53 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   behind, pending or verify red on H does not stick.
 - Source: fanin-1015 (fanin-818 #700 merged on a same-head rerun after two reds). Test:
   `internal/sched/sticky_red_test.go`. Mark: NEW.
+
+**GH-84**
+- Given: a task is gating.
+- Then: its snapshot task carries `gate` with `phase`, `word`, `sentence`, `waits_on`, `since`, `head`, the four
+  conditions (`base`, `ci`, `review`, `turn`) and `eta` only with history; a task in any other state has none. The
+  daemon computes it from the stored gate reading (`gate.NewReading`, pending answers included) and the snapshot's
+  facts; the task state stays `gating` and no client derives a phase. A ready `fanin/review` that no review run of the
+  head posted is `adopted`.
+- Source: owner task fanin-993 (gate visibility series, approved 2026-12-14: the gate stall on #606 and the undriven
+  fanin-567). Test: `internal/gate/phase_test.go`, `internal/api/gate_view_test.go`. Mark: NEW.
+
+**GH-85**
+- Given: a gating task for which several phases hold at once.
+- Then: the phase is the first by the fixed precedence undriven > waits for your go > gate unreadable > being fixed >
+  catching up with main > CI runs > review runs > held > waiting for merge turn > merging; CI and a review that run at
+  once are "CI runs". A table test covers each row and each pair of neighbouring rows in both orders.
+- Source: owner task fanin-993. Test: `internal/gate/phase_test.go`, `internal/api/gate_view_test.go`. Mark: NEW.
+
+**GH-86**
+- Given: the gate reads a gating task's PR again and again.
+- Then: a read whose reading equals the stored one writes nothing; a changed reading rewrites `task_gate`; only a
+  changed phase moves `since` and appends one `gate_phase` event. Repeated identical reads append no event, asserted
+  next to the count of the forge reads that happened.
+- Source: owner task fanin-993. Test: `internal/sched/gate_phase_test.go`. Mark: NEW.
+
+**GH-87**
+- Given: fanind restarts while a task is gating.
+- Then: the stored gate record (phase, `since`, reading) is read back unchanged, and the first identical read after
+  the start appends no `gate_phase` event.
+- Source: owner task fanin-993. Test: `internal/store/gate_record_test.go`, `internal/sched/gate_phase_test.go`.
+  Mark: NEW.
+
+**GH-88**
+- Given: a gate read fails (an unreadable forge answer, retried or final), or no gate reading is stored yet.
+- Then: the phase is `unreadable` with every condition `unknown` and the cause in the sentence, never a green-looking
+  phase; the next good read records its own phase again.
+- Source: owner task fanin-993. Test: `internal/gate/phase_test.go`, `internal/sched/gate_phase_test.go`. Mark: NEW.
+
+**GH-89**
+- Given: the newest `fanin/review` status of the head has a state the gate does not know.
+- Then: the review condition is `unknown`, never `ready`, and the phase stays `unreadable`.
+- Source: owner task fanin-993. Test: `internal/gate/phase_test.go`. Mark: NEW.
+
+**GH-90**
+- Given: a gating task whose phase is "CI runs".
+- Then: with at least three green heads of the project's stored CI history the sentence says how long CI is usually
+  green after and about how much is left, and `eta` is set; without that history, or without a start time, there is
+  no `eta` and no `usual_minutes`. An unreadable history fails the snapshot.
+- Source: owner task fanin-993. Test: `internal/gate/phase_test.go`, `internal/store/gate_record_test.go`,
+  `internal/api/gate_view_test.go`. Mark: NEW.

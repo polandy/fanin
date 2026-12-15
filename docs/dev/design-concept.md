@@ -280,6 +280,8 @@ Plain, short, specific; written from the owner's side. The same rules hold for t
 | **project**, **host**, **worker**, **slot** | a repository fanin works on; a machine; an agent session; one parallel place for a worker | lane (as a noun for capacity), agent (in the UI) |
 | **queued**, **blocked**, **running**, **verify**, **gating**, **merging**, **done** | the stages, in this order and with these words | in review, post-merge |
 | **hold**, **paused**, **lock** | merges of a project are stopped; a project starts nothing; one PR holds the merge turn | freeze, suspended |
+| **gate phase**: **Nothing drives this**, **Waits for your go**, **Gate unreadable**, **Being fixed**, **Catching up with main**, **CI runs**, **Review runs**, **Held**, **Waits for merge turn**, **Merging** | what a gating PR waits on, one at a time by a fixed order; the daemon's `gate.word`, shown as it is | gating sub-state, status |
+| **up to date with main**, **CI**, **review**, **merge turn** | the four conditions a gate phase is read from; review **adopted** is a ready review no run of this head posted | mergeable, checks |
 | **gate**, **review open**, **CI red**, **gate red**, **conflict** | the checks before a merge and the four ways it is not green | failing, broken |
 | **Pipeline**, **Now**, **Projects**, **Decisions**, **Stats**, **Hosts** | the views | board, dashboard, inbox |
 
