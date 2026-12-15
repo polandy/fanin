@@ -235,3 +235,20 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   the owner, or with a PR) keeps the refusal, and the replacement of SC-14 stays.
 - Source: owner task fanin-1025 (2026-12-15: honeycomb-437 and honeycomb-440 were replaced for paths held only by
   queued tasks; 440's work was done). Test: `internal/sched/scope_holder_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-30**
+- Given: a running task's worker asks a scope question (`widen_paths` files, directories or globs) while
+  `scope_auto_widen` is on.
+- Then: when its recommended option is `Widen allowed_paths` and no path is protected, fanind answers it itself
+  (answered by `fanin`): it widens like SC-4, logs `scope_widened` by `fanind` with the worker's question as the
+  reason and records one decision taken by `fanind` (`fanin decision list`); no owner question. Protected: the
+  project's `quality.guard_paths`, forge workflow directories and other CI directories (`.github/`, `.gitea/`,
+  `.forgejo/`), verify and CI mirror scripts (`scripts/verify*`, `scripts/ci*`, `scripts/check-*`), lint, scope and
+  Claude config (`.golangci*`, `Makefile`, `.claude/`), and secret-like files (`secrets/`, `*.pem`, `*.key`, `.env*`);
+  a glob or directory that may cover one is protected too. One protected path among many keeps the question open and
+  its text names the protected paths; a recommendation to keep the scope is never answered by fanind. A path in
+  another open task's scope keeps the SC-14 and SC-29 rules; paths are repo-relative, so another project's files
+  cannot be named.
+- Source: owner task fanin-1007 (2026-12-15: cases fanin-577, honeycomb-453, fanin-485). Test:
+  `internal/scope/widen_test.go`, `internal/sched/scope_widen_test.go`, `internal/store/question_test.go`.
+  Mark: CHANGES (C-LOOP).

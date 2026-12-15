@@ -277,7 +277,13 @@ It runs at four entries:
 
 - The head check: when `fanin/scope` posts red and the PR's files leave the scope, `sched.widenOrAsk` takes the
   outside files instead of the gate. A pass is reposted and gated as above, no worker run and no question.
-- A worker's scope question (`question_asked` of kind `scope`): a pass answers it `Widen allowed_paths` by fanind.
+- A worker's scope question (`question_asked` of kind `scope`): when its recommended option is `Widen allowed_paths`
+  and no path is protected (SC-30), it is answered `Widen allowed_paths` by fanind; the paths may be directories or
+  globs. `scope.Protected` lists the protected paths: `quality.guard_paths`, `scope.WorkflowDirs`,
+  `scope.CIGuardPaths`, `scope.ProtectedPaths`, `scope.VerifyScripts` and `scope.SecretLike`, a glob or directory
+  counting when it may cover one (`scope.Overlaps`). A protected path (`scope.RefusedProtected`) leaves the question
+  open and `sched.nameProtected` appends the protected paths to its text; a recommendation to keep the scope is
+  never answered. The `scope_widened` event and the decision carry the worker's question as the reason.
 - A `blocked` report while the files of the PR the task holds leave the scope: a pass nudges the worker on with
   `nudge-scope-widened`, in place of the stuck question.
 - A `blocked` report whose `widen_paths` name files outside the scope (a push the verify scope step refused, with or

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -57,6 +58,18 @@ func (t *Tx) AskQuestion(ctx context.Context, q model.OwnerQuestion) (string, er
 		Attrs: attrs,
 	})
 	return q.ID, err
+}
+
+// SetQuestionText replaces the text of the open question id; an answered or unknown question is ErrNotFound.
+func (t *Tx) SetQuestionText(ctx context.Context, id, text string) error {
+	res, err := t.tx.ExecContext(ctx, `UPDATE owner_questions SET question = ? WHERE id = ? AND answered_at = 0`, text, id)
+	if err != nil {
+		return fmt.Errorf("store: set the text of question %q: %w", id, err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return notFound(sql.ErrNoRows, "open question", id)
+	}
+	return nil
 }
 
 // AnswerQuestion records an answer and its answerer and logs question_answered (see SCENARIOS OA-2, UI-10).

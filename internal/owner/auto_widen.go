@@ -18,7 +18,7 @@ const (
 	// autoWidenQuestion is the question of the decision fanind records for its widening: the task and the files.
 	autoWidenQuestion = "widen the allowed_paths of %s by %s?"
 	// autoWidenWhy leads the reason of that decision.
-	autoWidenWhy = "exact files outside every guard path, workflow directory and other started task's scope: "
+	autoWidenWhy = "no protected path and no other started task's scope: "
 	// autoWidenWaitWhy ends that reason when never-started tasks held the files: they and the widened task.
 	autoWidenWaitWhy = "; %s, never started, now wait on %s"
 )
@@ -61,7 +61,7 @@ func AutoWidenTx(ctx context.Context, tx *store.Tx, w AutoWiden) (scope.Refusal,
 		return "", err
 	}
 	if r := scope.CheckWiden(scope.WidenFacts{Paths: w.Paths, Allowed: task.AllowedPaths, SelfWidened: n,
-		GuardPaths: w.GuardPaths, Others: others, Enabled: w.Enabled}); r != "" {
+		GuardPaths: w.GuardPaths, Others: others, Enabled: w.Enabled, Question: w.Question != nil}); r != "" {
 		return r, nil
 	}
 	added := scope.Added(task.AllowedPaths, w.Paths)
