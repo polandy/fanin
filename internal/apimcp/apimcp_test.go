@@ -17,6 +17,7 @@ import (
 
 	"github.com/polandy/fanin/internal/api/client"
 	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/model"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files")
@@ -25,7 +26,7 @@ const (
 	argTask     = "task"
 	argProject  = "project"
 	projAlpha   = "alpha"
-	stateQueued = "queued"
+	stateQueued = string(model.TaskQueued)
 	evQueued    = "task_queued"
 )
 
