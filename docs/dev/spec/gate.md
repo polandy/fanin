@@ -137,7 +137,7 @@ turn starts on a `done_pr` report or on a new PR head without one (see [sched](s
 A head equal to `gated_head` starts no turn, so a webhook and a reconcile pass that see the same head give one
 `gate_started`. A head that cannot be read starts nothing and records no verdict.
 
-## Task scope (SCENARIOS SC-1 to SC-27)
+## Task scope (SCENARIOS SC-1 to SC-28)
 
 `internal/scope` owns a task's `allowed_paths`. `scope.Validate` takes at most `scope.MaxPaths` (20) entries, each
 repo-relative: none empty, absolute, with a drive prefix, a backslash, a `..` segment, a control character or a
@@ -220,6 +220,16 @@ A refusal raises one scope question (`sched.ScopeAskText`) with the files as `wi
 a worker's own question stays open for the owner. `Widen allowed_paths` widens and reposts as above, so the gate
 goes on without a second question. `Leave as is` changes nothing: a `done_pr` run is gated with `fanin/scope` red
 and nudged, a `blocked` run goes to the stuck question.
+
+An answered scope question stays the task's record (SC-28). An answer to a worker's scope question other than
+`Widen allowed_paths`, given by the owner or in the pane, binds every later run: `sched.spec` appends an `Owner answers
+(binding):` block (`prompt.OwnerAnswersHeading`), one `question → answer` line per such answer, to the run's prompt,
+a new run and a follow-up run alike, so the text of a started task, which `task edit` refuses to change, need not be
+amended. A later scope question of the same task whose paths all lie in the `widen_paths` of such an answer opens no
+question: `owner.AskRun` hands back the answered question, so the worker reads the recorded answer at once and the
+question count stays. A scope question for other paths is asked as before. A store that cannot be read refuses the
+spawn or the ask with an error; an answer that cannot be recorded is refused (`owner: record the answer`), never
+dropped.
 
 A refusal for another open task's scope (`scope.RefusedOtherTask`) first narrows the files (SC-27):
 `sched.startReplace` reads the run's changed files off the loop through the optional `sched.Salvager` of

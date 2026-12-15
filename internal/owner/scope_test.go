@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -248,6 +249,60 @@ func TestWidenClosesScopeQuestion(t *testing.T) {
 		}
 		if got := e.state(t); got != model.TaskNeedsOwner {
 			t.Errorf("task state = %s, want %s", got, model.TaskNeedsOwner)
+		}
+	})
+}
+
+// see SCENARIOS SC-28
+func TestScopeAnswerStands(t *testing.T) {
+	ctx := context.Background()
+	t.Run("SC-28_a_repeated_scope_question_is_answered_from_the_recorded_answer", func(t *testing.T) {
+		e := newEnv(t)
+		first := e.scopeQuestion(t, "playwright.config.ts")
+		if _, err := e.svc.Answer(ctx, taskID, "2", Ref{}); err != nil {
+			t.Fatal(err)
+		}
+		again, err := e.svc.AskRun(ctx, model.OwnerQuestion{TaskID: taskID, RunID: runID, Kind: model.QuestionScope,
+			Question: "alpha: widen again?", WidenPaths: []string{"playwright.config.ts"},
+			Options: []model.Option{{Label: model.ScopeWiden}, {Label: "Split"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if again != first {
+			t.Errorf("AskRun = %q, want the recorded question %q", again, first)
+		}
+		qs, err := e.st.TaskQuestions(ctx, taskID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(qs) != 1 || qs[0].Answer != "Split" {
+			t.Errorf("questions = %+v, want the one answered \"Split\"", qs)
+		}
+	})
+	t.Run("SC-28_a_widening_answer_does_not_stand_and_other_paths_are_asked", func(t *testing.T) {
+		e := newEnv(t)
+		e.scopeQuestion(t, "a/**")
+		if _, err := e.svc.Answer(ctx, taskID, "2", Ref{}); err != nil {
+			t.Fatal(err)
+		}
+		id := e.scopeQuestion(t, "b/**")
+		if q, err := e.st.Question(ctx, id); err != nil || q.Answer != "" {
+			t.Errorf("question for other paths = %+v %v, want it open", q, err)
+		}
+	})
+}
+
+func TestScopeAnswerUnreadable(t *testing.T) {
+	t.Run("SC-28_an_unreadable_record_refuses_the_scope_question", func(t *testing.T) {
+		e := newEnv(t)
+		if err := e.st.Close(); err != nil {
+			t.Fatal(err)
+		}
+		_, err := e.svc.AskRun(context.Background(), model.OwnerQuestion{TaskID: taskID, RunID: runID,
+			Kind: model.QuestionScope, Question: "alpha: widen?", WidenPaths: []string{"a/**"},
+			Options: []model.Option{{Label: model.ScopeWiden}, {Label: "Split"}}})
+		if err == nil || !strings.Contains(err.Error(), "recorded answers") {
+			t.Errorf("AskRun = %v, want a recorded-answers read error", err)
 		}
 	})
 }

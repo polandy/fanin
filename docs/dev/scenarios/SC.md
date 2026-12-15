@@ -213,3 +213,13 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   the list was read, takes nothing.
 - Source: owner task fanin-971. Test: `internal/sched/replace_keep_test.go`, `internal/sched/branchwork_test.go`.
   Mark: CHANGES (C-LOOP).
+
+**SC-28**
+- Given: a worker's scope question was answered with an option other than `Widen allowed_paths` (e.g. "Drop
+  Firefox") by the owner or in the pane.
+- Then: every later run of the task gets that answer in its prompt as a binding `question → answer` line under
+  `Owner answers (binding):`; a later scope question whose paths all lie in the answered question's `widen_paths`
+  is not asked again but answered with the recorded answer (no new question row). An unreadable answer record
+  refuses the spawn or the question with an error; a widening answer is not recorded as a constraint.
+- Source: owner task fanin-1009 (2026-12-15: honeycomb-431 asked the Firefox scope question again in run 3). Test:
+  `internal/sched/scope_answers_test.go`, `internal/owner/scope_test.go`. Mark: CHANGES (C-LOOP).
