@@ -56,8 +56,9 @@ Webhooks, cron and the release webhook queue the same `intake.TaskRequest` as th
 **IN-9**
 - Given: an edit and a spawn of the same task at once.
 - Then: either the spawn commits first and the edit is refused (the run has the old text), or the edit commits first
-  and the spawn writes nothing; the next pass starts the run on the new text. Never a run on replaced text.
-- Source: owner task fanin-774. Test: `internal/sched/edit_race_test.go`. Mark: CHANGES (new).
+  and the spawn writes nothing; the next pass starts the run on the new text. Never a run on replaced text. A plan task is guarded the same way: `runPlan` re-reads it after taking the plan
+  lease, and on changed text ends the lease and leaves the task queued for the next pass.
+- Source: owner task fanin-774, fanin-790. Test: `internal/sched/edit_race_test.go`. Mark: CHANGES (new).
 
 **IN-10**
 - Given: an edit with an unknown model or priority, an empty text or title, a wait on an unknown task, on another
