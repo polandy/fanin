@@ -220,4 +220,22 @@ func TestUndriven(t *testing.T) {
 			t.Errorf("undriven events = %+v, want one naming retry_gate; task %s, reconciled %q, driven %q", got, r.task("a1").State, r.events("a1", model.EventReconciled), r.events("a1", model.EventDriven))
 		}
 	})
+	t.Run("WD-29_a_reported_run_with_nothing_to_adopt_names_resume", func(t *testing.T) {
+		r, _ := widenRig(t, guardConfig(), nil)
+		r.withOwner()
+		r.start()
+		run := r.startScoped("a1", widenBase)
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetRunState(ctx, run.ID, model.RunReported, "")
+		})
+		r.drained()
+		for range 2 {
+			r.advance(ReconcileEvery)
+			r.drained()
+		}
+		got := r.fullEvents("a1", model.EventUndriven)
+		if len(got) != 1 || got[0].Attrs[model.AttrRepair] != string(model.RepairResume) {
+			t.Errorf("undriven events = %+v, want one naming resume", got)
+		}
+	})
 }
