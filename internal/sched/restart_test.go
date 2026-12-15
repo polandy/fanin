@@ -452,7 +452,10 @@ func TestRestart(t *testing.T) {
 			if err := tx.SetRunState(ctx, run.ID, model.RunReported, ""); err != nil {
 				return err
 			}
-			return tx.SetTaskState(ctx, "a1", model.TaskGating, "#42")
+			if err := tx.SetTaskState(ctx, "a1", model.TaskGating, "#42"); err != nil {
+				return err
+			}
+			return tx.SetTaskPR(ctx, "a1", prNumber)
 		})
 		r.restartWith(func(*fakeRuntime) {})
 		r.until(r.taskIn("a1", model.TaskDone))

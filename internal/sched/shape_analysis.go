@@ -42,6 +42,8 @@ const (
 	GateUnreadNote = model.GateUnreadNote
 	// GateNoPRDetail is the question of a gating task that has neither a result nor a PR to read.
 	GateNoPRDetail = "gating without a result or a PR to read"
+	// GateNoStoredPRDetail leads the gate_refused detail of a gating task whose PR is not stored.
+	GateNoStoredPRDetail = "gating task has no stored PR: "
 )
 
 // closeByHand is logged when an ended analysis's pane cannot be closed.
@@ -185,6 +187,9 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 	task, err := s.d.Store.Task(ctx, run.TaskID)
 	if err != nil {
 		return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
+	}
+	if task.State == model.TaskGating && task.PR <= 0 {
+		return s.refuseGate(ctx, p, run, ref)
 	}
 	if s.d.Gates == nil {
 		return s.verdict(ctx, p, run, model.GateVerdict{Gate: model.GateNone, State: model.VerdictPending, Ready: true,

@@ -118,7 +118,10 @@ func (s *Scheduler) mergedAfterFail(ctx context.Context, r gate.Reader, target g
 // hook and the clean-up are the ones of fanind's own merge (SCENARIOS PH-8).
 func (s *Scheduler) mergedOutsideHook(ctx context.Context, p config.Project, run model.Run, pr int) error {
 	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		return tx.SetTaskState(ctx, run.TaskID, model.TaskGating, MergedOutsideDetail+strconv.Itoa(pr))
+		if err := tx.SetTaskState(ctx, run.TaskID, model.TaskGating, MergedOutsideDetail+strconv.Itoa(pr)); err != nil {
+			return err
+		}
+		return tx.SetTaskPR(ctx, run.TaskID, pr)
 	})
 	if err != nil {
 		return fmt.Errorf("sched: gate the outside merge of %s: %w", run.TaskID, err)

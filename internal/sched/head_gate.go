@@ -239,6 +239,9 @@ func (s *Scheduler) regateHead(ctx context.Context, p config.Project, run model.
 		if err := disarm(ctx, tx, waits); err != nil {
 			return err
 		}
+		if err := tx.SetTaskPR(ctx, run.TaskID, pr); err != nil {
+			return err
+		}
 		return gateStarted(ctx, tx, p, run, pr, head.HeadSHA)
 	})
 	if err != nil {
@@ -276,6 +279,9 @@ func (s *Scheduler) startGate(ctx context.Context, p config.Project, run model.R
 	delete(s.heads.owed, id)
 	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.SetTaskState(ctx, id, model.TaskGating, GatingDetail+"#"+strconv.Itoa(pr)); err != nil {
+			return err
+		}
+		if err := tx.SetTaskPR(ctx, id, pr); err != nil {
 			return err
 		}
 		return gateStarted(ctx, tx, p, run, pr, sha)

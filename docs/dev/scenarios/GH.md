@@ -703,3 +703,18 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   retryable question; a permanent error always asks.
 - Source: owner task fanin-965 (honeycomb-397, PR #825, 2026-12-14: a deploy restart killed a gate read twice and
   the task went `needs_owner`). Test: `internal/sched/ask_retryable_test.go`. Mark: CHANGES (GH-55).
+
+**GH-79**
+- Given: a task reports `done_pr` (a fix task for a red base branch included), or its head moves, or its PR is merged outside fanind.
+- Then: the task's PR number is stored in the same transaction as the move to gating, so `pr_url` of the task read is set as soon as the PR exists.
+- Source: owner addition 2026-12-08. Test: `internal/sched/gate_pr_test.go`. Mark: CHANGES.
+
+**GH-80**
+- Given: a task is gating and has no stored PR.
+- Then: the gate starts no read; it logs the violation and records one `gate_refused` event, never a verdict for an unknown PR.
+- Source: owner addition 2026-12-08. Test: `internal/sched/gate_pr_test.go`. Mark: CHANGES.
+
+**GH-81**
+- Given: a store holds gating or post-merge tasks without a PR whose `gate_started` events name one.
+- Then: the migration stores the PR of the newest such event on the task; a task that has a PR keeps it.
+- Source: owner addition 2026-12-08. Test: `internal/store/gate_pr_migration_test.go`. Mark: CHANGES.

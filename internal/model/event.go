@@ -18,7 +18,9 @@ const (
 	EventLateResult  EventType = "late_result"
 	EventGateVerdict EventType = "gate_verdict"
 	// EventGateStarted records the start of a gate turn on a PR head; its detail is "#<pr> at <sha>" (GH-39).
-	EventGateStarted      EventType = "gate_started"
+	EventGateStarted EventType = "gate_started"
+	// EventGateRefused records a gate read refused because the gating task has no stored PR (SCENARIOS GH-80).
+	EventGateRefused      EventType = "gate_refused"
 	EventQuestionAsked    EventType = "question_asked"
 	EventQuestionAnswered EventType = "question_answered"
 	EventHoldSet          EventType = "hold_set"
@@ -266,7 +268,7 @@ const (
 // AllEventTypes lists every EventType.
 var AllEventTypes = []EventType{
 	EventTaskCreated, EventTaskState, EventRunStarted, EventRunState, EventProgress, EventTokenUsage,
-	EventResultReported, EventGateVerdict, EventGateStarted, EventQuestionAsked, EventQuestionAnswered, EventHoldSet, EventHoldLifted,
+	EventResultReported, EventGateVerdict, EventGateStarted, EventGateRefused, EventQuestionAsked, EventQuestionAnswered, EventHoldSet, EventHoldLifted,
 	EventHookStarted, EventHookFinished, EventHookFailed, EventWorkerNudged, EventPROpened, EventMerged,
 	EventMergeHeld, EventOwnerGo, EventProjectPaused, EventProjectResumed, EventPauseConsumed,
 	EventNotified, EventNotifyFailed, EventTaskCancelled, EventTaskResumed, EventTaskReleased, EventTaskSuperseded, EventAutoResumed,
@@ -325,7 +327,7 @@ var EventClasses = map[EventType]EventClass{
 	EventTaskResumed: EventClassState, EventTaskReleased: EventClassState, EventTaskSuperseded: EventClassState,
 	EventAutoResumed: EventClassState, EventTaskPrioritized: EventClassState, EventTaskMoved: EventClassState,
 	EventTaskExpedited: EventClassState, EventTaskEdited: EventClassState,
-	EventGateRetried: EventClassState, EventTaskMarkedDone: EventClassState, EventReviewPosted: EventClassState,
+	EventGateRefused: EventClassState, EventGateRetried: EventClassState, EventTaskMarkedDone: EventClassState, EventReviewPosted: EventClassState,
 	EventReviewFailed: EventClassState, EventReviewTimedOut: EventClassState, EventReconciled: EventClassObservation,
 	EventReconcileLoop: EventClassState, EventSuspectTest: EventClassState, EventSuspectWait: EventClassState,
 	EventWorkerStopped: EventClassState, EventQuarantined: EventClassState, EventLateResult: EventClassState,
