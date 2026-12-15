@@ -283,7 +283,7 @@ event log is the audit trail that status, overview and the per-project Markdown 
 small, so one file holds years of history; the event write budget (see Transactions) keeps a runaway writer of
 observation events from filling it. Archiving or pruning them, if it is ever needed, is a separate decision
 with its own ADR and runs as an explicit owner command.
-Archiving is proposed in [ADR-0022](adr/0022-archive-finished-tasks.md): a `done` or `canceled` task whose last state
+Archiving is proposed in [ADR-0022](../adr/0022-archive-finished-tasks.md): a `done` or `canceled` task whose last state
 change is older than `archive_after` (default 7 days) and that nothing live waits on moves to a separate archive file,
 and a tombstone stays live; `failed` tasks stay live. Until that ADR is accepted and implemented, the rule above holds.
 
