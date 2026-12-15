@@ -8,6 +8,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -59,7 +60,7 @@ func TestAskStuckNeedsOwner(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEnv(t)
 			fn := &fakeNotifier{}
-			e.svc.SetNotifier(fn)
+			e.svc.SetNotifier(notify.Questions{N: fn})
 			if tc.pr {
 				e.reportPR(t)
 			}

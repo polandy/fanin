@@ -238,3 +238,12 @@ func legacyHold(ev model.Event) (kind, id, reason string) {
 	_, reason, _ = strings.Cut(ev.Detail, "lifted: ")
 	return kind, id, reason
 }
+
+// Questions adapts N to the owner's question port: one high-priority note per new owner question.
+type Questions struct{ N Notifier }
+
+// NotifyQuestion sends the note about the stored question id of project.
+func (q Questions) NotifyQuestion(ctx context.Context, project, id string, oq model.OwnerQuestion) error {
+	return q.N.Notify(ctx, Note{Project: project, TaskID: oq.TaskID, Text: oq.Question, Priority: PriorityHigh,
+		Key: TaskKey(oq.TaskID), State: QuestionState(id)})
+}

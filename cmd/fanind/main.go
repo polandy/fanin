@@ -206,7 +206,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	sizeWatch := dbsize.New(st, notifier, d.clock, cfg.StoreBudget, log)
 	d.loops.Go(ctx, loopDBSize, sizeWatch.Run)
 	svc := owner.New(st, owner.NoDeliverer{}, log)
-	svc.SetNotifier(notifier)
+	svc.SetNotifier(notify.Questions{N: notifier})
 	svc.SetGuardPaths(func(project string) []string {
 		if p, ok := live.Current().Project(project); ok && p.Quality != nil {
 			return p.Quality.GuardPaths

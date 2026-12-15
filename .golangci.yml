@@ -31,10 +31,11 @@ linters:
             - "**/internal/version/**"
             - "**/internal/digest/**"
             - "**/internal/prompt/**"
+            - "**/internal/pathglob/**"
             - "!$test"
           deny:
             - pkg: github.com/polandy/fanin/
-              desc: "foundation packages (model, clock, safego, atomicfile, palette, forge, version, digest, prompt) import no other fanin package; move the shared type into model, or inject it from the caller (docs/dev/guidelines.md, Import layering)"
+              desc: "foundation packages (model, clock, safego, atomicfile, palette, forge, version, digest, prompt, pathglob) import no other fanin package; move the shared type into model, or inject it from the caller (docs/dev/guidelines.md, Import layering)"
         store:
           list-mode: strict
           files:
@@ -57,6 +58,35 @@ linters:
             - github.com/polandy/fanin/internal/clock
             - github.com/polandy/fanin/internal/safego
             - github.com/polandy/fanin/internal/atomicfile
+        domain-services:
+          list-mode: lax
+          files:
+            - "**/internal/gate/**"
+            - "**/internal/review/**"
+            - "**/internal/owner/**"
+            - "**/internal/report/**"
+            - "**/internal/intake/**"
+            - "**/internal/scope/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/polandy/fanin/internal/api
+              desc: "domain services (gate, review, owner, report, intake, scope) import no edge (api, notify, cli) and not sched; declare a port in the service and let cmd/fanind wire the edge (docs/dev/guidelines.md, Import layering)"
+            - pkg: github.com/polandy/fanin/internal/notify
+              desc: "domain services (gate, review, owner, report, intake, scope) import no edge (api, notify, cli) and not sched; declare a port in the service and let cmd/fanind wire the edge (docs/dev/guidelines.md, Import layering)"
+            - pkg: github.com/polandy/fanin/internal/cli
+              desc: "domain services (gate, review, owner, report, intake, scope) import no edge (api, notify, cli) and not sched; declare a port in the service and let cmd/fanind wire the edge (docs/dev/guidelines.md, Import layering)"
+            - pkg: github.com/polandy/fanin/internal/sched
+              desc: "domain services (gate, review, owner, report, intake, scope) import no edge (api, notify, cli) and not sched; declare a port in the service and let cmd/fanind wire the edge (docs/dev/guidelines.md, Import layering)"
+        config-no-forge:
+          list-mode: lax
+          files:
+            - "**/internal/config/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/polandy/fanin/internal/forge
+              desc: "configuration does not depend on the forge layer; path globs live in internal/pathglob (docs/dev/guidelines.md, Import layering)"
+            - pkg: github.com/polandy/fanin/internal/scope
+              desc: "internal/scope imports internal/forge; config uses internal/pathglob for path globs (docs/dev/guidelines.md, Import layering)"
         sched-is-top:
           list-mode: lax
           files:

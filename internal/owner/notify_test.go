@@ -27,7 +27,7 @@ func TestAskNotifies(t *testing.T) {
 	t.Run("OA-7_a_question_sends_a_note_and_logs_the_event_with_the_project", func(t *testing.T) {
 		e := newEnv(t)
 		fn := &fakeNotifier{}
-		e.svc.SetNotifier(fn)
+		e.svc.SetNotifier(notify.Questions{N: fn})
 		e.ask(t, model.QuestionTranscript, true)
 		if len(fn.got) != 1 {
 			t.Fatalf("notes = %d, want 1", len(fn.got))
@@ -51,7 +51,7 @@ func TestAskNotifies(t *testing.T) {
 	})
 	t.Run("OA-7_a_failed_send_logs_an_error_event_and_the_question_stays", func(t *testing.T) {
 		e := newEnv(t)
-		e.svc.SetNotifier(&fakeNotifier{err: errPush})
+		e.svc.SetNotifier(notify.Questions{N: &fakeNotifier{err: errPush}})
 		id := e.ask(t, model.QuestionTranscript, true)
 		if got := e.events(t, model.EventNotifyFailed); len(got) != 1 || !strings.Contains(got[0], errPush.Error()) {
 			t.Errorf("notify_failed events = %v, want one naming %q", got, errPush)

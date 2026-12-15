@@ -10,6 +10,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -266,7 +267,7 @@ func TestAskStuck(t *testing.T) {
 	t.Run("OA-13_a_failed_task_gets_one_stuck_question_and_a_note", func(t *testing.T) {
 		e := newEnv(t)
 		fn := &fakeNotifier{}
-		e.svc.SetNotifier(fn)
+		e.svc.SetNotifier(notify.Questions{N: fn})
 		e.to(t, failDetail, model.TaskFailed)
 		asked, err := e.svc.AskStuck(context.Background(), taskID)
 		if err != nil || !asked {
