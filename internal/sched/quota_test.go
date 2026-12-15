@@ -235,6 +235,16 @@ func TestQuotaAgents(t *testing.T) {
 	})
 }
 
+// untilResetArmed waits until the scheduler has re-armed the gate retry of task id at the quota reset, past the
+// fixed retry interval, so a clock jump never lands while the scheduler is still handling the limited run.
+func (r *mergeRig) untilResetArmed(id model.TaskID) {
+	r.t.Helper()
+	r.until(func() bool {
+		due, ok := r.timers(id)[gate.TimerRetry]
+		return ok && due.After(r.clk.Now().Add(gate.RetryInterval))
+	})
+}
+
 // limitedErr is a claude -p run that stopped on the usage limit.
 func limitedErr() error {
 	return fmt.Errorf("agent: %w", &quota.LimitedError{Notice: "5-hour limit reached ∙ resets 3pm"})
@@ -252,6 +262,7 @@ func TestQuotaVerifyAndArbiter(t *testing.T) {
 		r.report(run, donePR)
 		for i := 1; i <= VerifyAttempts; i++ {
 			r.until(func() bool { return len(r.events("a1", model.EventModelQuotaLimited)) == i })
+			r.untilResetArmed("a1")
 			r.advance(quota.MaxWait)
 		}
 		r.quiet()
