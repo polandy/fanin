@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/polandy/fanin/internal/scope"
+	"github.com/polandy/fanin/internal/pathglob"
 )
 
 // ErrLearnPath is a learn.allowed_paths entry that covers a guarded path.
@@ -46,7 +46,7 @@ func (l Learn) On() bool {
 // learnGuards are the paths a learn task never reaches: the workflow directories, the CI guard paths, secrets and
 // the project's quality.guard_paths.
 func learnGuards(q *Quality) []string {
-	out := slices.Concat(scope.WorkflowDirs, scope.CIGuardPaths, []string{SecretsDir})
+	out := slices.Concat(pathglob.WorkflowDirs, pathglob.CIGuardPaths, []string{SecretsDir})
 	if q != nil {
 		out = append(out, q.GuardPaths...)
 	}
@@ -55,12 +55,12 @@ func learnGuards(q *Quality) []string {
 
 // validate refuses an allowed_paths entry that is no scope path or that covers or sits inside a guarded path.
 func (l Learn) validate(file string, q *Quality) error {
-	if err := scope.Validate(l.AllowedPaths); err != nil {
+	if err := pathglob.Validate(l.AllowedPaths); err != nil {
 		return fmt.Errorf("%s: learn.allowed_paths: %w", file, err)
 	}
 	for _, e := range l.AllowedPaths {
 		for _, g := range learnGuards(q) {
-			if scope.Match(e, probe(g)) || scope.Match(g, probe(e)) {
+			if pathglob.Match(e, probe(g)) || pathglob.Match(g, probe(e)) {
 				return fmt.Errorf("%w: %s: learn.allowed_paths entry %q reaches %q; a learn task never touches "+
 					"workflows, CI guards, guard_paths or secrets, so name narrower paths", ErrLearnPath, file, e, g)
 			}

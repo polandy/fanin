@@ -7,6 +7,8 @@ Direction: [concept](../concept.md), owner UI. Scenarios: OA-7, OA-19, OA-33 to 
 
 `notify.Notifier.Notify(ctx, Note)` delivers a `Note{Project, TaskID, Text, To}` to the owner. `To` empty means the
 owner's own number; any other value is `notify.ErrForeignRecipient` and nothing is sent.
+`notify.Questions{N}` adapts a `Notifier` to the owner port `owner.Notifier`: one `PriorityHigh` note per new
+question, keyed `notify.TaskKey`, state `notify.QuestionState`.
 
 | Adapter | Config | Effect |
 |---|---|---|

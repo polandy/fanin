@@ -201,7 +201,10 @@ A head equal to `gated_head` starts no turn, so a webhook and a reconcile pass t
 `internal/scope` owns a task's `allowed_paths`. `scope.Validate` takes at most `scope.MaxPaths` (20) entries, each
 repo-relative: none empty, absolute, with a drive prefix, a backslash, a `..` segment, a control character or a
 malformed glob (`scope.ErrInvalid`). An entry ending in `/` holds everything below it, `*` stays inside one
-directory and a `**` segment spans any number of directories.
+directory and a `**` segment spans any number of directories. Validation and matching live in the leaf
+`internal/pathglob` (`scope.Validate`, `scope.Match`, `scope.ErrInvalid`, `scope.WorkflowDirs` and
+`scope.CIGuardPaths` re-export it), so `internal/config` checks globs without depending on the forge layer
+(SCENARIOS QL-36).
 
 `scope.Post` posts the commit status `fanin/scope` (`scope.Context`) on the PR head: failure with the files outside
 the scope (cut to 140 runes) when the PR's changed files (its diff against the base) leave it, success otherwise or

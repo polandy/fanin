@@ -145,3 +145,16 @@ func TestRelayUndriven(t *testing.T) {
 		t.Errorf("next note = %+v, want the hold note", n)
 	}
 }
+
+func TestQuestionsOA7(t *testing.T) {
+	c := chanNotifier{notes: make(chan notify.Note, 1)}
+	q := model.OwnerQuestion{TaskID: taskFailed, Question: "ship it?"}
+	if err := (notify.Questions{N: c}).NotifyQuestion(context.Background(), "p", "q-1", q); err != nil {
+		t.Fatal(err)
+	}
+	want := notify.Note{Project: "p", TaskID: taskFailed, Text: "ship it?", Priority: notify.PriorityHigh,
+		Key: notify.TaskKey(taskFailed), State: notify.QuestionState("q-1")}
+	if diff := cmp.Diff(want, <-c.notes); diff != "" {
+		t.Errorf("note (-want +got):\n%s", diff)
+	}
+}

@@ -1,6 +1,7 @@
 package scope
 
 import (
+	"github.com/polandy/fanin/internal/pathglob"
 	"slices"
 	"strings"
 )
@@ -10,7 +11,7 @@ import (
 const MaxSelfWidened = 10
 
 // WorkflowDirs are the forge workflow directories fanind never widens a scope into on its own.
-var WorkflowDirs = []string{".github/workflows/", ".gitea/workflows/", ".forgejo/workflows/"}
+var WorkflowDirs = pathglob.WorkflowDirs
 
 // globChars mark a path as a glob, not an exact file.
 const globChars = "*?["
@@ -152,5 +153,5 @@ func Added(allowed, paths []string) []string {
 
 // exactFile reports whether p names one file: valid, no glob character and no trailing "/".
 func exactFile(p string) bool {
-	return validOne(p) == nil && !strings.ContainsAny(p, globChars) && !strings.HasSuffix(p, "/")
+	return pathglob.Validate([]string{p}) == nil && !strings.ContainsAny(p, globChars) && !strings.HasSuffix(p, "/")
 }

@@ -89,13 +89,32 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
 
 `golangci-lint` enforces these import boundaries with depguard (`.golangci.yml`, test files exempt); a violation message names the allowed imports.
 
-- Foundation packages `model`, `clock`, `safego`, `atomicfile`, `palette`, `forge` (the package itself, not `forge/github` or `forge/gitea`), `version`, `digest` and `prompt` import no other fanin package.
+The layers, bottom to top; a package imports only from the layers below it (and the leaves):
+
+| Layer | Packages |
+|---|---|
+| base | `model`, `clock`, `safego`, `atomicfile` (and the other leaves below) |
+| store | `store` |
+| adapters | `runtime/...`, `forge/...` |
+| domain services | `gate`, `review`, `owner`, `report`, `intake`, `scope` |
+| scheduler | `sched` |
+| edges | `api`, `notify`, `cli`, `cmd/...` |
+
+- Foundation packages `model`, `clock`, `safego`, `atomicfile`, `palette`, `forge` (the package itself, not `forge/github` or `forge/gitea`), `version`, `digest`, `prompt` and `pathglob` import no other fanin package.
 - `store` imports only `model` and `clock` (plus the SQLite driver).
   A pure function the store needs at write time (derivation, rollup) lives in `internal/model`; the store's allow list
   does not grow (QL-21).
 - `runtime` and its adapters (`runtime/...`) import only `clock`, `model`, `safego` and `atomicfile` (and each other): nothing else from fanin.
+- A domain service imports no edge (`api`, `notify`, `cli`) and not `sched` (QL-35). It declares the port it needs
+  and `cmd/fanind` wires the edge into it: `owner.Notifier` is the question port, `notify.Questions` adapts the push
+  channel to it.
+- `config` does not depend on the forge layer, not even through `scope` (QL-36): the path globs it validates
+  (`pathglob.Validate`, `pathglob.Match`, `pathglob.WorkflowDirs`, `pathglob.CIGuardPaths`) live in the leaf
+  `internal/pathglob`, which `scope` re-exports.
 - `sched` is the top of the stack: only code under `cmd/` imports it.
 - `pkg/faninmcp` imports nothing from `internal/`.
+
+A change to `.golangci.yml` changes a quality guard: the PR description calls it out.
 
 ### Errors
 

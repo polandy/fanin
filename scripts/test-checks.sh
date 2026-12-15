@@ -478,4 +478,26 @@ expect fail "sloglint rejects a call that mixes kv and attr arguments and a came
 expect pass "sloglint is what rejects the mixed call" grep -q '(sloglint)' "$tmp/sloglint.out"
 expect pass "sloglint accepts a kv-only call with snake_case keys and a context" sl_lint scripts/testdata/sloglint/good.go.txt
 
+# depguard layer rules: a domain service imports no edge, config imports no forge (QL-35, QL-36)
+dg_lint() { # dg_lint <importer dir> <imported dir>: lints a fixture module where the first package imports the second
+  local d="$tmp/depguard"
+  rm -rf "$d"; mkdir -p "$d/$1" "$d/$2"
+  printf 'module github.com/polandy/fanin\n\ngo 1.22\n' > "$d/go.mod"
+  printf 'package %s\n\n// X is the imported symbol.\nconst X = 1\n' "$(basename "$2")" > "$d/$2/b.go"
+  printf 'package %s\n\nimport "github.com/polandy/fanin/%s"\n\n// Y uses the import.\nconst Y = %s.X\n' \
+    "$(basename "$1")" "$2" "$(basename "$2")" > "$d/$1/a.go"
+  sed '/^issues:/,$d' .golangci.yml > "$d/.golangci.yml"
+  (cd "$d" && golangci-lint run ./... > "$tmp/depguard.out" 2>&1)
+}
+expect fail "QL-35 lint rejects an import from internal/gate to internal/api" dg_lint internal/gate internal/api
+expect pass "QL-35 depguard is what rejects the gate import" grep -q '(depguard)' "$tmp/depguard.out"
+expect fail "QL-35 lint rejects an import from internal/owner to internal/notify" dg_lint internal/owner internal/notify
+expect fail "QL-35 lint rejects an import from internal/scope to internal/cli" dg_lint internal/scope internal/cli
+expect pass "QL-35 lint accepts an import from internal/gate to internal/model" dg_lint internal/gate internal/model
+expect fail "QL-36 lint rejects an import from internal/config to internal/forge" dg_lint internal/config internal/forge
+expect pass "QL-36 depguard is what rejects the config import" grep -q '(depguard)' "$tmp/depguard.out"
+expect fail "QL-36 lint rejects an import from internal/config to internal/scope" dg_lint internal/config internal/scope
+config_needs_forge() { go list -deps ./internal/config | grep -q 'internal/forge$'; }
+expect fail "QL-36 internal/config does not depend on internal/forge" config_needs_forge
+
 [ "$failures" -eq 0 ]
