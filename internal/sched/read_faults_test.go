@@ -139,6 +139,7 @@ func faultedIdle(t *testing.T, f *storeFault, opt store.Option) *idleRig {
 // without wholePass f disarms at every wait.
 func (h *harness) retryFaults(f *storeFault) {
 	h.t.Helper()
+	h.clockHook.Store(true)
 	wait := h.onWait
 	hook := func() {
 		if wait != nil {

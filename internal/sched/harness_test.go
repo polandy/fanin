@@ -190,6 +190,8 @@ type harness struct {
 	held atomic.Bool
 	// unchecked turns off the progress check for a test that removes a driver on purpose; seen dedupes reports.
 	unchecked atomic.Bool
+	// clockHook says retryFaults moves the clock past a failed step's retry at each wait.
+	clockHook atomic.Bool
 	seen      map[string]bool
 	// onViolation, when set, takes each violation instead of failing the test; onStuck takes until's give-up.
 	onViolation func(string)
@@ -479,7 +481,7 @@ func (h *harness) untilRead(cond func() bool, read bool) {
 	}
 	for steps := 0; !cond(); steps++ {
 		last := h.last.Load()
-		held := read && h.faults == nil && h.loopClk == nil && last.heldPast(h.clk.Now())
+		held := read && h.faults == nil && h.loopClk == nil && !h.clockHook.Load() && last.heldPast(h.clk.Now())
 		if steps >= limit || last.parkedLate() || held {
 			why := ""
 			if held {
