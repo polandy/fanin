@@ -84,6 +84,8 @@ function withStages(snap, force = false) {
     return { post_merge: 'merging', gating: 'gating', running: 'running' }[t.state] || 'queued';
   };
   const attentionOf = (t) => {
+    const cf = (snap.confirmations || []).find((c) => c.task === t.id);
+    if (cf) return { kind: 'confirm', owner: true, reason: cf.action + ' waits for your confirmation ' + cf.id };
     const qs = snap.questions.filter((q) => q.task_id === t.id);
     if (qs.length) return { kind: 'question', owner: true, reason: qs[qs.length - 1].question };
     if (t.undriven) return { kind: 'undriven', owner: true, repair: t.undriven.repair, reason: 'nothing drives it: ' + t.undriven.detail };
@@ -121,7 +123,7 @@ function withStages(snap, force = false) {
 function snapshotOf(over = {}) {
   const projects = over.projects || ['p'];
   return withStages({
-    version: 'test', last_seq: 1, projects, tasks: [], runs: [], locks: [], hosts: [], holds: [], questions: [], merged_today: [],
+    version: 'test', last_seq: 1, projects, tasks: [], runs: [], locks: [], hosts: [], holds: [], questions: [], confirmations: [], merged_today: [],
     project_info: projects.map((name) => ({ name, max_parallel: 1, paused: false, color: 'blue' })),
     board: projects.map(emptyBoard), stream: { ...STREAM, heartbeat_ms: 0 }, ...over,
   });
