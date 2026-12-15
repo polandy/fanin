@@ -311,6 +311,14 @@ A URL that answers no image (not https, another host, not 200, no image content 
 finding `screenshot <url>: <problem>` for the worker to fix in the PR body. The fetch sends no token, so an image
 of a private repository answers 404.
 
+If a CI check fetches every image of the PR body itself, name it in `review_screenshot_check`. Green on the reviewed
+head, it proves the URLs the review sandbox could not fetch (another host, over the limit), and the review does not
+block on them. A red or missing check changes nothing.
+
+```yaml
+review_screenshot_check: screenshots   # the check's name on the PR
+```
+
 fanind reviews each PR head once, after its checks are green. After a fix push on a not-ready review, it reviews
 only the diff since that review when the fix changes nothing but files the review named.
 A project with a render check gets no carried review for a base merge.
@@ -556,6 +564,7 @@ Project-only keys (not allowed under `defaults`):
 | `clash_series` | list of regexes | `adr/(\d{4})-`, `migrations/(\d{4})_` | numbered series (one capture group for the number): two open PRs that add the same number clash and the later one renumbers |
 | `clash_gapless` | list of regexes | `migrations/(\d{4})_` | the `clash_series` patterns whose numbers must stay gapless: the later PR of a clash does not take a gap number but waits until the earlier open PRs of the series merge or close, then renumbers to main's next number |
 | `review_skip_paths` | list of patterns | none | a PR whose changed files all match is ready without a review run (see Review checks) |
+| `review_screenshot_check` | string | unset | CI check whose green state on the head proves the PR body's image URLs (see Review checks) |
 | `review_screenshot_hosts` | list of host or host/path-prefix | `raw.githubusercontent.com`, `github.com/user-attachments/` | hosts fanind fetches the PR body's screenshots from for the review (see Review checks) |
 | `verify_run` | map | none | a fresh agent follows a project skill against each PR head and the gate waits for its verdict (see Verify run); not the `verify` step list |
 | `explore` | map | none | scheduled exploration run against a fresh seeded instance (see Explore) |

@@ -75,6 +75,7 @@ func (r *Reviewer) collect(ctx context.Context, req Request, pr forge.PR, wt str
 		return evidence{}, err
 	}
 	writeScreenshots(&b, shots)
+	writeScreenshotCheck(&b, shots, r.cfg.ScreenshotCheck, pr.HeadSHA)
 	files = append(files, screenshotFiles(shots)...)
 	if err := r.writeFeatureMap(ctx, &b, req, wt); err != nil {
 		return evidence{}, err
