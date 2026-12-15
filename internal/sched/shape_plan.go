@@ -105,6 +105,7 @@ func (s *Scheduler) runPlan(ctx context.Context, p config.Project, task model.Ta
 		return nil //nolint:nilerr // a refused plan task is ended failed, not a failed step
 	}
 	mdl := cmp.Or(p.Roles.Planner.Model, choice.Model)
+	s.beforeSpawn(task.ID)
 	l, actx, err := s.takeLease(ctx, p, task.ID, model.LeasePlan, "", func(ctx context.Context) error {
 		delete(s.picking, task.ID)
 		t, err := s.d.Store.Task(ctx, task.ID)
