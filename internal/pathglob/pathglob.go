@@ -100,3 +100,36 @@ func matchSegs(pat, segs []string) bool {
 	ok, err := path.Match(pat[0], segs[0])
 	return err == nil && ok && matchSegs(pat[1:], segs[1:])
 }
+
+// ExpandBraces expands each {a,b} group of p, as a shell does, into at most MaxPaths paths; ok is false for an
+// unbalanced or nested brace or more expansions, so the caller drops p. A path without a brace is itself.
+func ExpandBraces(p string) (paths []string, ok bool) {
+	open := strings.IndexByte(p, '{')
+	if open < 0 {
+		if strings.Contains(p, "}") {
+			return nil, false
+		}
+		return []string{p}, true
+	}
+	n := strings.IndexByte(p[open:], '}')
+	if n < 0 || strings.Contains(p[:open], "}") {
+		return nil, false
+	}
+	body := p[open+1 : open+n]
+	if strings.Contains(body, "{") {
+		return nil, false
+	}
+	rest, ok := ExpandBraces(p[open+n+1:])
+	if !ok {
+		return nil, false
+	}
+	for _, alt := range strings.Split(body, ",") {
+		for _, r := range rest {
+			if len(paths) == MaxPaths {
+				return nil, false
+			}
+			paths = append(paths, p[:open]+alt+r)
+		}
+	}
+	return paths, true
+}

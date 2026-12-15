@@ -70,14 +70,14 @@ func Protected(guard, paths []string) []string {
 	})
 }
 
-// Overlaps reports whether patterns a and b may name a common file; a glob or directory is compared by its literal
-// prefix, so it errs on the side of overlapping.
+// Overlaps reports whether patterns a and b may name a common file: an exact file only when the other matches it,
+// two globs or directories by their literal prefix, so it errs on the side of overlapping (SCENARIOS SC-31).
 func Overlaps(a, b string) bool {
 	if Match(a, b) || Match(b, a) {
 		return true
 	}
 	la, lb := literal(a), literal(b)
-	if la == "" || lb == "" || !isPattern(a) && !isPattern(b) {
+	if la == "" || lb == "" || !isPattern(a) || !isPattern(b) {
 		return false
 	}
 	return strings.HasPrefix(la, lb) || strings.HasPrefix(lb, la)
@@ -169,4 +169,22 @@ func Added(allowed, paths []string) []string {
 // exactFile reports whether p names one file: valid, no glob character and no trailing "/".
 func exactFile(p string) bool {
 	return pathglob.Validate([]string{p}) == nil && !strings.ContainsAny(p, globChars) && !strings.HasSuffix(p, "/")
+}
+
+// ExpandBraces expands each {a,b} group in paths and drops a path whose braces cannot be expanded, each result
+// once, in input order, so no brace pattern is stored as a literal path (SCENARIOS SC-31).
+func ExpandBraces(paths []string) []string {
+	var out []string
+	for _, p := range paths {
+		exp, ok := pathglob.ExpandBraces(p)
+		if !ok {
+			continue
+		}
+		for _, e := range exp {
+			if !slices.Contains(out, e) {
+				out = append(out, e)
+			}
+		}
+	}
+	return out
 }

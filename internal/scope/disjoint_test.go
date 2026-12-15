@@ -27,6 +27,10 @@ func TestPathsOverlapCH61(t *testing.T) {
 		{"CH-61_globs_of_sibling_directories_do_not_overlap", []string{"web/*.ts"}, []string{"api/*.go"}, false},
 		{"CH-61_a_star_glob_overlaps_a_deeper_glob_conservatively", []string{"src/*.go"}, []string{"src/x/**"}, true},
 		{"CH-61_one_overlapping_entry_of_many_overlaps", []string{"web/", goMod}, []string{dirAPI, goMod}, true},
+		{"SC-31_an_exact_file_overlaps_a_glob_only_when_it_matches", []string{"cmd/fanin/*.go"},
+			[]string{"cmd/fanin/testdata/a.golden"}, false},
+		{"SC-31_an_exact_file_a_glob_matches_overlaps", []string{"cmd/**/testdata/**"},
+			[]string{"cmd/fanin/testdata/a.golden"}, true},
 		{"CH-61_an_empty_list_overlaps_everything", nil, []string{dirAPI}, true},
 		{"CH-61_an_empty_other_list_overlaps_everything", []string{dirAPI}, nil, true},
 	}

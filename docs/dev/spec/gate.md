@@ -196,7 +196,7 @@ turn starts on a `done_pr` report or on a new PR head without one (see [sched](s
 A head equal to `gated_head` starts no turn, so a webhook and a reconcile pass that see the same head give one
 `gate_started`. A head that cannot be read starts nothing and records no verdict.
 
-## Task scope (SCENARIOS SC-1 to SC-29)
+## Task scope (SCENARIOS SC-1 to SC-31)
 
 `internal/scope` owns a task's `allowed_paths`. `scope.Validate` takes at most `scope.MaxPaths` (20) entries, each
 repo-relative: none empty, absolute, with a drive prefix, a backslash, a `..` segment, a control character or a
@@ -276,13 +276,23 @@ on <task>`). The running task keeps its run and its work; the holder starts once
 changes from `main`. A holder that is running, paused, waits for the owner or has a PR still refuses with
 `scope.RefusedOtherTask`, and the replacement below applies.
 
+On a worker's scope question a holder is a task whose `allowed_paths` overlap a requested path (`scope.Overlaps`),
+the same relation the question rule refuses on, so a never-started task with a broad glob (`cmd/**/testdata/**`,
+`config/**`) waits on the running task as above instead of sending the question to the owner (SC-31). An exact file
+overlaps a glob only when the glob matches it; only two globs or directories are compared by their literal prefix,
+so `cmd/fanin/*.go` holds no `cmd/fanin/testdata/` file and neither refuses nor waits. Because the never-started
+holders are left out before the rule runs, a widening they alone held passes, and the replacement (which refuses a
+high-priority task, a task with a branch or a PR) is never tried for it.
+
 It runs at four entries:
 
 - The head check: when `fanin/scope` posts red and the PR's files leave the scope, `sched.widenOrAsk` takes the
   outside files instead of the gate. A pass is reposted and gated as above, no worker run and no question.
 - A worker's scope question (`question_asked` of kind `scope`): when its recommended option is `Widen allowed_paths`
   and no path is protected (SC-30), it is answered `Widen allowed_paths` by fanind; the paths may be directories or
-  globs. `scope.Protected` lists the protected paths: `quality.guard_paths`, `scope.WorkflowDirs`,
+  globs. `ask.Service` expands each `{a,b}` group of `widen_paths` and of the paths the text names
+  (`scope.ExpandBraces`) and drops a nested, unbalanced or over-long brace pattern, so no brace pattern is stored as
+  a literal path; a question left with no path is refused as invalid (SC-31). `scope.Protected` lists the protected paths: `quality.guard_paths`, `scope.WorkflowDirs`,
   `scope.CIGuardPaths`, `scope.ProtectedPaths`, `scope.VerifyScripts` and `scope.SecretLike`, a glob or directory
   counting when it may cover one (`scope.Overlaps`). A protected path (`scope.RefusedProtected`) leaves the question
   open and `sched.nameProtected` appends the protected paths to its text; a recommendation to keep the scope is

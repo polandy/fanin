@@ -52,7 +52,7 @@ func AutoWidenTx(ctx context.Context, tx *store.Tx, w AutoWiden) (scope.Refusal,
 		return "", fmt.Errorf("%w: task %q is %s; only a live task takes a wider scope", ErrScopeClosed, w.Task,
 			task.State)
 	}
-	others, waiting, err := scopeHolders(ctx, tx, task, w.Paths)
+	others, waiting, err := scopeHolders(ctx, tx, task, w.Paths, w.Question != nil)
 	if err != nil {
 		return "", err
 	}
@@ -96,10 +96,11 @@ func AutoWidenTx(ctx context.Context, tx *store.Tx, w AutoWiden) (scope.Refusal,
 }
 
 // scopeHolders splits the allowed_paths of task's other open tasks: those of a task that holds a file of paths
-// and never started (queued or backlog, no run, no branch or PR, not one task waits on) are left out of the
-// returned scopes and listed as waiting instead (SCENARIOS SC-29).
-func scopeHolders(ctx context.Context, tx *store.Tx, task model.Task, paths []string) ([][]string, []model.TaskID,
-	error) {
+// (on a question, one that overlaps a path, as scope.CheckWiden weighs it) and never started (queued or backlog,
+// no run, no branch or PR, not one task waits on) are left out of the returned scopes and listed as waiting
+// instead (SCENARIOS SC-29, SC-31).
+func scopeHolders(ctx context.Context, tx *store.Tx, task model.Task, paths []string, question bool) ([][]string,
+	[]model.TaskID, error) {
 	tasks, err := tx.ProjectTasks(ctx, task.Project)
 	if err != nil {
 		return nil, nil, err
@@ -110,7 +111,7 @@ func scopeHolders(ctx context.Context, tx *store.Tx, task model.Task, paths []st
 		if t.ID == task.ID || t.State.Terminal() || len(t.AllowedPaths) == 0 {
 			continue
 		}
-		if len(scope.Inside(t.AllowedPaths, paths)) > 0 {
+		if holds(t.AllowedPaths, paths, question) {
 			idle, err := idleHolder(ctx, tx, t, task)
 			if err != nil {
 				return nil, nil, err
@@ -123,6 +124,16 @@ func scopeHolders(ctx context.Context, tx *store.Tx, task model.Task, paths []st
 		others = append(others, t.AllowedPaths)
 	}
 	return others, waiting, nil
+}
+
+// holds reports whether allowed holds a file of paths, or on a question overlaps a path of it.
+func holds(allowed, paths []string, question bool) bool {
+	if question {
+		return slices.ContainsFunc(allowed, func(a string) bool {
+			return slices.ContainsFunc(paths, func(p string) bool { return scope.Overlaps(a, p) })
+		})
+	}
+	return len(scope.Inside(allowed, paths)) > 0
 }
 
 // idleHolder reports whether holder is queued or in the backlog with no run, no branch and no PR, and task does
