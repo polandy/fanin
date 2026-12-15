@@ -12,6 +12,7 @@ import (
 	"github.com/polandy/fanin/internal/skills"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/verifyinit"
+	"github.com/polandy/fanin/internal/verifymaintain"
 	"github.com/polandy/fanin/internal/verifyview"
 )
 
@@ -22,6 +23,21 @@ func newVerifyInit(cfg config.Source, st *store.Store, d deps, in *intake.Servic
 		return nil, fmt.Errorf("fanind: %w", err)
 	}
 	return v, nil
+}
+
+// startVerifyMaintain runs the loop that queues each verify skill's maintain task; fg nil checks no merge (VF-29).
+func startVerifyMaintain(ctx context.Context, cfg config.Source, st *store.Store, d deps, in *intake.Service, fg *forges,
+	log *slog.Logger) error {
+	vd := verifymaintain.Deps{Config: cfg, Store: st, Runner: runnerOf(d), Intake: in, Clock: d.clock, Log: log}
+	if fg != nil {
+		vd.Files = fg
+	}
+	v, err := verifymaintain.New(vd)
+	if err != nil {
+		return fmt.Errorf("fanind: %w", err)
+	}
+	d.loops.Go(ctx, loopVerifyMaintain, v.Run)
+	return nil
 }
 
 // newVerifyViews builds the verify read views on the store's read pool and d's runner.

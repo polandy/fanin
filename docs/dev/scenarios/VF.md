@@ -169,10 +169,19 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Source: issue #190 (Q-16). Test: `internal/skills/skills_test.go`. Mark: CHANGES (new).
 
 **VF-29**
-- Given: a project with a verify skill, a week passing, or a merge that changes a path some feature maps.
-- Then: fanind queues one `verify-maintain` task with `allowed_paths` `.claude/skills/verify-*/**`, unless one is
-  queued, running or has an open PR.
-- Source: issue #190 (Q-16). Test: —. Mark: CHANGES (new), open in `scripts/scenario-open.txt`.
+- Given: a project with `verify_run` (its `maintain` block defaults to `schedule: "0 3 * * 1"` and
+  `on_mapped_merge: true`), and on the injected clock a week passing, or a merge whose PR (read from the forge) changes
+  a file that a feature of the skill's map on `origin/<base>` covers while no file of the map changed.
+- Then: fanind queues one PR task labelled `verify-maintain` with `allowed_paths` `.claude/skills/<skill>/**`, unless
+  a `verify-maintain` task of the project is not yet done (queued, running, or gating on its open PR). Missed weekly
+  dates fire once; a replayed trigger queues nothing more. `schedule: off` arms no weekly timer, `on_mapped_merge:
+  false` checks no merge, and a changed schedule re-arms on the new time. A skill dir missing on `origin/<base>` queues
+  no weekly task and records one `verify_maintain_skipped` event (owner attention) naming `fanin verify init`; a merge
+  then maps nothing and records none. An unreadable git, forge or store is an error, never a verdict: the due timer
+  and the merge stay and are tried again.
+- Source: issue #190 (Q-16), owner task fanin-792. Test: `internal/verifymaintain/verifymaintain_test.go`,
+  `internal/config/verifyrun_test.go`, `internal/sched/merge_retry_test.go`, `internal/sched/ci_stop_test.go`.
+  Mark: CHANGES (new).
 
 **VF-30**
 - Given: a head with cause `no_verify` and a verify run in a project with `verify_run`.

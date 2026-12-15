@@ -126,7 +126,7 @@ The newest verdict's attrs are kept in `task_loop.verdict_attrs` next to `verdic
 |---|---|
 | `gate_verdict` | `gate` (forge kind or `none`; marks the attrs shape), `pr`, `verdict` (`green`, `red`; none while pending), `reason` (a red one), `ready` (`true`) on a verdict that waits for the owner's go, `repo`, `head`, `red` (JSON list of failed checks), `cause`, `repeat` (`true`), `reviewer`; `detail` is the summary only (EA-15). A row before it has `verdict`, `reason` and, if ready, `ready`, `pr`, `summary` (EA-7) |
 | `review_result` | `verdict`, `round`, `head`; `detail` is `#<pr>` and the error of a failed run (EA-15) |
-| `merged` | `head`, the PR head the merge merged; none on a merge outside fanind seen by the gate (MG-8) or one recorded before it (MG-21); a merge outside fanind seen by PR hygiene (PH-8) has it |
+| `merged` | `head`, the PR head the merge merged; none on a merge outside fanind seen by the gate (MG-8) or one recorded before it (MG-21); a merge outside fanind seen by PR hygiene (PH-8) has it; `pr`, the merged PR's number, on every merge recorded since VF-29 |
 | `worker_nudged` | `kind` |
 | `run_state` | `state` (the state moved to), `from_state` (the state left; EA-15), `reason` (stall or rollover); the default `detail` is empty and the line is `<from> -> <to>` |
 | `question_asked` | `kind` |

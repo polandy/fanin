@@ -110,4 +110,4 @@ specified, not built: [autopilot](autopilot.md).
 `GET /api/v1/wait?owner=true&after=<seq>` returns one `wire.Event` and ends (SCENARIOS WA-2). Without `after` (or
 `Last-Event-ID`) it waits for events after the newest one. With `owner=true` only the events in
 `owner.AttentionEvents` count: `question_asked`, `result_reported`, `hold_set`, `hook_failed`,
-`pause_consumed`, `merged`. A `question_asked` whose question is closed by then is skipped (WA-7). It waits on `Store.Changed()` and the request context; nothing polls.
+`pause_consumed`, `merged`, `worker_decided`, `verify_maintain_skipped` (VF-29). A `question_asked` whose question is closed by then is skipped (WA-7). It waits on `Store.Changed()` and the request context; nothing polls.

@@ -27,6 +27,8 @@ const (
 	loopStats       = "stats"
 	loopShadow      = "shadow"
 	loopHangups     = "hangups"
+	// loopVerifyMaintain queues the verify-maintain tasks (SCENARIOS VF-29).
+	loopVerifyMaintain = "verify-maintain"
 )
 
 // loops starts fanind's long-lived loops. One that panics or ends on an error stops fanind through stop and stays

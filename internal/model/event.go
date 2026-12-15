@@ -92,6 +92,9 @@ const (
 	// EventSharedRedUnreadable records on a PR task a red whose failed log was unreadable, so it counted toward no
 	// shared red (SCENARIOS FX-3).
 	EventSharedRedUnreadable EventType = "shared_red_unreadable"
+	// EventVerifyMaintainSkipped records on a project a weekly verify-maintain task fanind could not queue; the detail
+	// names the cause and the fix (SCENARIOS VF-29).
+	EventVerifyMaintainSkipped EventType = "verify_maintain_skipped"
 	// EventClashDetected records a clash between the yielding task's PR and an earlier one; the detail is the clash
 	// key (SCENARIOS CH-34).
 	EventClashDetected EventType = "clash_detected"
@@ -283,7 +286,7 @@ var AllEventTypes = []EventType{
 	EventOwnerIntervened, EventNothingOffTopic, EventDrainEnded, EventRateExceeded, EventForgeOutage,
 	EventSuppressed, EventTaskEdited, EventWorkSaved, EventTriaged, EventFixOrigin,
 	EventFixQueued, EventFixAdmitted, EventFixBlocked, EventTokenOverBudget, EventBudgetExceeded,
-	EventSharedRedOpened, EventSharedRedLifted, EventSharedRedUnreadable,
+	EventSharedRedOpened, EventSharedRedLifted, EventSharedRedUnreadable, EventVerifyMaintainSkipped,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).
@@ -349,6 +352,7 @@ var EventClasses = map[EventType]EventClass{
 	EventFixQueued: EventClassState, EventFixAdmitted: EventClassState, EventFixBlocked: EventClassState,
 	EventBudgetExceeded:  EventClassState,
 	EventSharedRedOpened: EventClassState, EventSharedRedLifted: EventClassState, EventSharedRedUnreadable: EventClassState,
+	EventVerifyMaintainSkipped: EventClassState,
 }
 
 // Class returns the class of t; a type missing from EventClasses is an observation.

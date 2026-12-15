@@ -235,8 +235,36 @@ read by `internal/verify/featuremap`). It bakes in these rules (VF-18):
 `verify-maintain` (`model.LabelVerifyMaintain`) gets it provisioned into its worktree (VF-27). The skill edits only
 `.claude/skills/verify-*/`, drives every feature live and ends `clean` (no PR), `changed` (one PR, at most one open on
 the skill directory) or `blocked`. A product gap is a fix task through `fanin_task_add`, never a report or an edit of
-the map that hides it (VF-26). Fanind does not queue the task yet (VF-29, open); the owner does, weekly and after a merge
-on a mapped path.
+the map that hides it (VF-26).
+
+### Queueing the maintain task
+
+fanind queues the task itself (`internal/verifymaintain`, loop `verify-maintain`, SCENARIOS VF-29) for every project
+with `verify_run`, configured by `verify_run.maintain`:
+
+- **Weekly.** `schedule` is a weekly cron `M H * * D` in fanind's local time (D 0-7, 0 and 7 Sunday; default
+  `0 3 * * 1`) or `off`. Each project with a schedule keeps one timer row of kind `verify-maintain` on the injected
+  clock; a timer that no longer falls on the schedule is re-armed on the new time, one of a project without a schedule
+  is disarmed. A due timer queues the task and arms the next date after now, so missed dates fire once.
+- **After a mapped merge.** With `on_mapped_merge` (default `true`) the loop reads the project's `merged` events after
+  its own event cursor (row `verify-maintain:<project>` of `event_cursors`; a project without one starts at the newest
+  event, so no history is replayed). The `merged` event carries the PR number (attr `pr`); the loop reads the PR's
+  changed files from the forge and the feature map of the skill from `origin/<base>` (`git ls-tree`, `git show`) and
+  queues the task when `featuremap.TouchedWithoutUpdate` names a feature: a changed file a feature's paths match while
+  no file of the map changed. A merge without a map on the base maps nothing and is passed over silently; an invalid
+  map, or an event without a PR number, is logged and passed over (the weekly task covers both). The cursor moves past
+  each event checked.
+- **The task.** A PR task through intake, labelled `verify-maintain`, `allowed_paths` `.claude/skills/<skill>/**`, its
+  prompt naming `maintain-verify-skill` and why it was queued. Its ID names the trigger
+  (`<project>-verify-maintain-<due unix>`, `<project>-verify-maintain-m<event seq>`), so a replay after a crash queues
+  nothing more.
+- **Dedupe.** No task is queued while a `verify-maintain` task of the project is not in a terminal state (queued,
+  running, gating on its open PR, needs owner); this includes the repair task of a `skill_broken` verify run (VF-12).
+- **Skill dir missing.** A weekly trigger whose skill dir is not on `origin/<base>` queues nothing and records one
+  project event `verify_maintain_skipped` (in `owner.AttentionEvents`) whose detail names `fanin verify init` and
+  `schedule: off`.
+- **Failures.** An unreadable git, forge or store is an error, never a verdict: the pass is logged, the due timer and
+  the cursor stay, and the loop tries again after a minute.
 
 ### Intake of the originals
 

@@ -99,7 +99,8 @@
     "budget_exceeded",
     "shared_red_opened",
     "shared_red_lifted",
-    "shared_red_unreadable"
+    "shared_red_unreadable",
+    "verify_maintain_skipped"
   ],
   "heartbeat_event": "heartbeat",
   "heartbeat_ms": 25000,
@@ -201,6 +202,7 @@
     "budget_exceeded",
     "shared_red_opened",
     "shared_red_lifted",
-    "shared_red_unreadable"
+    "shared_red_unreadable",
+    "verify_maintain_skipped"
   ]
 }

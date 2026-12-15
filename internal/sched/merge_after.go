@@ -19,9 +19,12 @@ import (
 func (s *Scheduler) afterMerge(ctx context.Context, j mergeJob, fixFor, head string) mergeEnd {
 	detail := j.mergedDetail()
 	j.mergedHead = head
-	var attrs model.Attrs
+	attrs := model.Attrs{}
+	if j.pr > 0 {
+		attrs[model.AttrPR] = strconv.Itoa(j.pr)
+	}
 	if j.mergedHead != "" {
-		attrs = model.Attrs{model.AttrHead: j.mergedHead}
+		attrs[model.AttrHead] = j.mergedHead
 	}
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMerged, Project: j.p.Name,
@@ -177,7 +180,7 @@ func (s *Scheduler) mergedOutside(ctx context.Context, p config.Project, run mod
 	detail := MergedOutsideDetail + strconv.Itoa(pr)
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMerged, Project: p.Name, TaskID: run.TaskID,
-			RunID: run.ID, Detail: detail})
+			RunID: run.ID, Detail: detail, Attrs: model.Attrs{model.AttrPR: strconv.Itoa(pr)}})
 		if err == nil {
 			err = tx.MarkLearnMerged(ctx, run.TaskID, "")
 		}

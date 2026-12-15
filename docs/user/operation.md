@@ -509,17 +509,24 @@ Review and merge the PR like any other; the skill dir is exempt from the verify 
 
 ## Verify maintenance
 
-A verify skill needs upkeep as the app changes. Queue it weekly, and after a merge that changes a path some feature
-maps, with a task labelled `verify-maintain` that may only change the skill directory:
-
-```
-fanin task add --project alpha --label verify-maintain --allow '.claude/skills/verify-*/**' \
-  --task "Run maintain-verify-skill on verify-alpha"
-```
+A verify skill needs upkeep as the app changes. fanind queues it itself for every project with a `verify_run`
+block: once a week (default Monday 03:00 local time) and after a merge whose PR changes a file that a feature of
+the skill's map covers, unless the same PR also changed the map. Each time it queues one task labelled
+`verify-maintain` that may only change `.claude/skills/<skill>/**`, and none while such a task is still open (queued,
+running or with an open PR). Set the times with `verify_run.maintain` ([configuration](configuration.md#verify-run)).
 
 fanind provisions `maintain-verify-skill` into the worktree. The worker drives every feature live and ships at most
 one PR of proven corrections; with nothing to correct it ships none. A behavior that is broken in the product becomes
-a fix task, not a note. fanind does not queue this task itself yet: run the command from a timer.
+a fix task, not a note.
+
+When the skill dir is not on the base branch yet, the weekly run queues nothing and records a
+`verify_maintain_skipped` event, which `fanin wait --owner` shows: run `fanin verify init <project>`, or set
+`verify_run.maintain.schedule: off`. To queue an extra run by hand:
+
+```
+fanin task add --project alpha --label verify-maintain --allow '.claude/skills/verify-alpha/**' \
+  --task "Run maintain-verify-skill on verify-alpha"
+```
 
 ## Opencode PRs
 
