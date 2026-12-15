@@ -75,11 +75,11 @@ echo '{"lint":{"revive":2,"gocognit":4},"nolint":3,"skipped_tests":1,"file_size_
 expect fail "QL-32 ratchet rejects a new function over the gocognit limit" scripts/check-ratchet.sh "$tmp/cog-base.json" "$tmp/cog-worse.json"
 expect fail "QL-33 ratchet rejects a lower gocognit count left in the baseline" scripts/check-ratchet.sh "$tmp/cog-base.json" "$tmp/cog-better.json"
 expect pass "QL-33 ratchet accepts the lowered gocognit baseline" scripts/check-ratchet.sh "$tmp/cog-better.json" "$tmp/cog-better.json"
-cog_better_asks() { scripts/check-ratchet.sh "$tmp/cog-base.json" "$tmp/cog-better.json" 2>&1 | grep -q 'lint.gocognit is 4, baseline 5: it got better; lower'; }
+cog_better_asks() { local out; out=$(scripts/check-ratchet.sh "$tmp/cog-base.json" "$tmp/cog-better.json" 2>&1); grep -q 'lint.gocognit is 4, baseline 5: it got better; lower' <<<"$out"; }
 expect pass "QL-33 ratchet asks to lower the baseline on a lower gocognit count" cog_better_asks
 measure_has_gocognit() { scripts/ratchet-measure.sh | jq -e '.lint.gocognit | type == "number"'; }
 expect pass "QL-32 ratchet-measure reports the whole-tree gocognit count" measure_has_gocognit
-baseline_gocognit_matches() { [ "$(jq .lint.gocognit quality/baseline.json)" = "$(scripts/ratchet-measure.sh | jq .lint.gocognit)" ]; }
+baseline_gocognit_matches() { scripts/ratchet-measure.sh; [ "$(jq .lint.gocognit quality/baseline.json)" = "$(scripts/ratchet-measure.sh | jq .lint.gocognit)" ]; }
 expect pass "QL-34 baseline holds the current gocognit count" baseline_gocognit_matches
 lint_enables_gocognit() { golangci-lint linters 2>/dev/null | sed -n '/^Enabled/,/^Disabled/p' | grep -q '^gocognit'; }
 expect pass "QL-34 golangci-lint enables gocognit" lint_enables_gocognit

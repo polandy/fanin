@@ -14,7 +14,7 @@ golangci-lint run --output.json.path "$report" --output.text.path /dev/null >/de
 lint_json=$(jq -S '[.Issues[].FromLinter | select(. != "gocognit")] | group_by(.) | map({key: .[0], value: length}) | from_entries' "$report") || exit 2
 cog_report=$(mktemp)
 trap 'rm -f "$report" "$cog_report"' EXIT
-golangci-lint run --default=none --enable=gocognit --new-from-merge-base= --output.json.path "$cog_report" --output.text.path /dev/null >/dev/null 2>&1
+golangci-lint run --default=none --enable=gocognit --new-from-merge-base= --max-issues-per-linter=0 --max-same-issues=0 --output.json.path "$cog_report" --output.text.path /dev/null >/dev/null 2>&1
 [ -s "$cog_report" ] || { echo "ratchet-measure: golangci-lint wrote no gocognit report" >&2; exit 2; }
 cog=$(jq '[.Issues[] | select(.FromLinter == "gocognit")] | length' "$cog_report") || exit 2
 lint_json=$(jq -S --argjson cog "$cog" '. + {gocognit: $cog}' <<<"$lint_json") || exit 2
