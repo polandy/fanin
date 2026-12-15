@@ -101,6 +101,8 @@ type Config struct {
 	// ScreenshotHosts is review_screenshot_hosts, the allow-list of the PR body's screenshots; empty means
 	// DefaultScreenshotHosts (SCENARIOS OC-51).
 	ScreenshotHosts []string
+	// ScreenshotCheck is review_screenshot_check: a check green on the head proves the PR body's image URLs (OC-53).
+	ScreenshotCheck string
 }
 
 // Request is the review of one PR of one project.

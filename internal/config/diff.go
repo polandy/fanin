@@ -75,7 +75,7 @@ var projectClasses = map[string]Class{
 	"pre_go_check": ClassNextRun, "pre_go_check_host": ClassNextRun, "pre_go_check_timeout": ClassNextRun, "verify": ClassNextRun, "verify_timeout": ClassNextRun,
 	"push_verify_timeout": ClassNextRun, "verify_run": ClassNextRun, "explore": ClassNextRun, "formal_verify": ClassNextRun, "todo_file": ClassNextRun,
 	"worktree_dir": ClassNextRun, "roles": ClassNextRun, "model_rules": ClassNextRun, "instructions": ClassNextRun,
-	"instructions_file": ClassNextRun, "review_checks": ClassNextRun, "review_skip_paths": ClassNextRun, "review_screenshot_hosts": ClassNextRun,
+	"instructions_file": ClassNextRun, "review_checks": ClassNextRun, "review_skip_paths": ClassNextRun, "review_screenshot_hosts": ClassNextRun, "review_screenshot_check": ClassNextRun,
 }
 
 // Diff lists every key whose value differs between old and next, top-level keys first in file order, then the

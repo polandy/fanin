@@ -193,6 +193,12 @@ them before the run and hands the review local files.
   `review.ErrUnreadable`.
 - A transport failure, a 5xx or a 429 is `forge.ErrNetwork`: nothing is posted, the next gate tick tries again.
 - The fetch is unauthenticated: an image of a private repo answers 404 and becomes a finding.
+- The screenshot check (SCENARIOS OC-53): a project may name a CI check in `review_screenshot_check` that fetches every
+  linked image. When that check's latest state on the reviewed head is `success`, a URL fanind skipped by policy
+  (`not https`, host off the allow-list, over the limit) is marked `ci_verified` in the manifest and is no finding; the
+  prompt states "CI check <name> is success on head <sha>", that its URLs count as verified (200, image type) and that
+  "could not fetch" alone is never a blocker. A red, pending or missing check changes nothing: the findings stay.
+  A URL fanind fetched and found bad (`HTTP 404`, not an image) stays a finding either way.
 
 The opencode review (below) gets neither evidence nor claims yet.
 

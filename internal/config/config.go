@@ -310,6 +310,8 @@ type Project struct {
 	ReviewSkipPaths []string `yaml:"review_skip_paths,omitempty"`
 	// ReviewScreenshotHosts allow-lists the PR body's screenshot hosts; empty means the review's default (OC-51).
 	ReviewScreenshotHosts []string `yaml:"review_screenshot_hosts,omitempty"`
+	// ReviewScreenshotCheck names the CI check that fetches every image of the PR body; green on the head it proves them (OC-53).
+	ReviewScreenshotCheck string `yaml:"review_screenshot_check,omitempty"`
 	// Permissions is what fanind approves of a worker's permission prompts (SCENARIOS PM-1).
 	Permissions Permissions `yaml:"permissions"`
 	// Milestones turns on the project's increments; nil means the project has none (SCENARIOS MS-1).
