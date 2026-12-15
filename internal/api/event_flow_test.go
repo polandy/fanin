@@ -59,7 +59,7 @@ func appendFor(t *testing.T, e *env, id string) {
 
 // UI-R08: /events?task=<id> and GET /tasks/{id}/events stream only that task's events, replay and live.
 func TestUIR08TaskStream(t *testing.T) {
-	for _, path := range []string{"/api/v1/events?task=t1&after=0", "/api/v1/tasks/t1/events?after=0"} {
+	for _, path := range []string{"/api/v1/events?task=t1&after=0", pathT1EventsAfter} {
 		t.Run(path, func(t *testing.T) {
 			e := newEnv(t)
 			seedTasks(t, e, "t1", "t2")

@@ -272,7 +272,7 @@ func TestAC15PageParametersAreChecked(t *testing.T) {
 		{"limit zero", "/api/v1/tasks?state=done&limit=0", paramLimit},
 		{"events limit negative", "/api/v1/tasks/d000/events?limit=-1", paramLimit},
 		{"open state", "/api/v1/tasks?state=queued", "state"},
-		{"limit without state", "/api/v1/tasks?limit=5", "state"},
+		{"cursor without state", "/api/v1/tasks?cursor=x", "state"},
 	}
 	for _, tt := range tests {
 		t.Run("AC-15_"+tt.name, func(t *testing.T) {

@@ -97,7 +97,7 @@ none of the existing ones.
 | `GET /api/v1/tasks/{id}/live` | server-sent screen of the task's running worker while the client stays; never stored, read-only, at most `api.live_viewers` at once; see [Live view](#live-view-scenarios-ac-20ac-23) |
 | `GET /api/v1/whoami` | public; `wire.WhoAmI`: `proxy_user`, `user` (the signed-in session user), `oidc` (sign-in is configured) and `session` (the request carries a valid session); `{}` when none applies. The UI asks it to show the user and to tell an unconfigured sign-in from an expired session (PA-5, UI-R06) |
 | `GET /api/v1/queue` | `wire.QueueView`: per configured project (config order) `paused`, `slots` of `max_parallel`, and `entries`: its queued tasks, the ready ones first in the exact order the scheduler's picker tries them (`sortPickOrder`: priority, open PR, milestone, owner task, overlap with an active PR, fix-lane order, rank, id) with `position` (1-based), `overlap`, `fix_lane`, `rank`, then the tasks that wait on an `after` (position 0). `wait` (nil when nothing holds the task back) is the `model.WaitingOf` verdict the scheduler records as `queue_waiting`: `kind` (`predecessor` with `blocked_by`, `slots_busy`, `project_paused`, `owner_question` for a task that needs the owner's answer, `active_pr`, `parked_ceiling`, `hold`, `fix_lane`, `duplicate`), `class`, `short`, `text`. The scheduler publishes it after each dispatch pass from the same ready list, open PRs and overlap cache `nextTask` reads, so the view cannot disagree with the picker; a project not yet published lists no entries; 500 without a scheduler (SCENARIOS CH-47) |
-| `GET /api/v1/questions` | `wire.Questions`: the open owner questions, oldest first |
+| `GET /api/v1/questions?project=&task=` | `wire.Questions`: the open owner questions, oldest first, narrowed by a configured project and a task id; an unknown project or malformed task is a 400 (AC-28) |
 | `GET /api/v1/decisions?open=` | `wire.Decisions`: the worker decisions (only the open ones with `open=true`), oldest first (SCENARIOS OA-42) |
 | `POST /api/v1/decisions/{id}/confirm` | `wire.Ack`; 404 unknown, 409 `conflict` when already resolved (SCENARIOS OA-42, OA-43) |
 | `POST /api/v1/decisions/confirm` | body `wire.ConfirmDecisionsRequest` (`ids`, the decisions the owner saw); `wire.ConfirmDecisionsResult`: one `results` item per id in request order with `status` `confirmed`, `resolved` (already confirmed or overturned, the per-item 409), `not_found` or `error` (the write failed, the decision stays open; `detail` names the cause) and the count of each. Only the named ids are touched, a decision recorded afterwards stays open. One `decision_reviewed` per confirmed decision, as a single confirm. 200 whatever the items' statuses; 400 empty `ids` or a malformed body (SCENARIOS OA-56) |
@@ -105,7 +105,10 @@ none of the existing ones.
 | `POST /api/v1/runs/{id}/reserve` | run token; body `faninmcp.Reserve`, answer `faninmcp.ReserveAnswer`; 400 for a project without `reserve_numbers` or an unknown series, 503 for an unreadable base, see [worker contract](worker-contract.md#reserve) (SCENARIOS CH-52) |
 | `POST /api/v1/runs/{id}/decide` | run token; body `faninmcp.Decide`, answer `faninmcp.DecideAnswer`; 400 invalid or not routine, 409 for a high-impact task, see [worker contract](worker-contract.md#decide) (SCENARIOS OA-40, OA-41) |
 | `GET /api/v1/wait?owner=&after=` | one `wire.Event`, see [owner](owner.md) |
-| `GET /api/v1/tasks?project=` | `wire.Tasks`: the open tasks, optionally of one project |
+| `GET /api/v1/tasks?project=&status=&limit=` | `wire.Tasks`: the open tasks, narrowed by a configured project and an open `status`, cut at `limit` (no default cut; over `wire.ListPageMax` clamped with a `notice`); an unknown value or a limit below 1 is a 400 naming key, value and valid options (AC-27) |
+| `GET /api/v1/tasks/{id}/runs` | `wire.Runs`: the task's runs by number, never with report tokens; 404 unknown task (AC-24) |
+| `GET /api/v1/runs/{id}` | `wire.Run`: one run without tail or progress, never its report token; 404 unknown (AC-25) |
+| `GET /api/v1/events/log?after=&type=&task=&project=&limit=` | `wire.EventLog`: a JSON page of the event log in seq order, narrowed by event type, task and configured project; `limit` defaults to `wire.EventLogSize` (100), clamped to `wire.EventLogMax` (1000) with a `notice`; `next_cursor` is the seq to pass as `after` while more follow. `GET /api/v1/events` stays the stream (AC-29) |
 | `GET /api/v1/tasks?state=&limit=&cursor=` | `wire.Tasks`: a page of the task history, see [Paged history](#paged-history) (AC-13) |
 | `GET /api/v1/tasks/{id}` | `wire.TaskDetail`: one task, open or closed, see [Task read](#task-read) (UI-10) |
 | `POST /api/v1/tasks` | body `wire.TaskRequest`; 201 `wire.Task`. 400 for a request that breaks an intake rule, 404 unknown project, 409 task ID exists, see [intake](intake.md) |
@@ -325,16 +328,17 @@ The history reads page with a keyset cursor (SCENARIOS AC-13..AC-17):
 
 - `GET /api/v1/tasks?state=done|failed|canceled[&project=P]` lists the tasks in that state newest first by
   `(finished_at, id)`, where `finished_at` is when the task entered the state (`state_since`, index
-  `tasks_state_finished`). Without `state` the route lists the open tasks, unpaged, as before.
+  `tasks_state_finished`). Without `state` the route lists the open tasks, unpaged unless `limit` cuts them (AC-27).
 - `GET /api/v1/tasks/{id}/events` with `Accept: application/json` (and not `text/event-stream`) answers
-  `wire.TaskEvents`, the task's events oldest first by `seq`. Any other `Accept` keeps the event stream below; the
+  `wire.TaskEvents`, the task's events oldest first by `seq`; `after=<seq>` starts after that event instead of a
+  `cursor` (both is a 400, AC-26). Any other `Accept` keeps the event stream below; the
   JSON page takes no stream slot. An unknown task is a 404.
 - `limit` defaults to `wire.ListPageSize` (50); one over `wire.ListPageMax` (200) is clamped, and the answer says so
   in `limit` and `notice`. `next_cursor` is set while more rows follow; pass it back unchanged as `cursor`. A cursor
   is base64url JSON of the last row's position (`(finished_at, id)` or `seq`) and its listing; it is opaque to
   clients.
 - A malformed `state`, `limit` (no number, below 1) or `cursor` (no base64, no cursor, one of the other listing),
-  and `limit` or `cursor` on `GET /api/v1/tasks` without `state`, are a 400 `bad_request` naming the parameter. An
+  and `cursor` on `GET /api/v1/tasks` without `state`, are a 400 `bad_request` naming the parameter. An
   unreadable store is a 500 `internal`, never a short page.
 - The CLI pages through both: `fanin task list --state done [--project P] [--limit N]` and
   `fanin task events <id> [--limit N]` follow `next_cursor` with pages of `--limit` rows and print every row.
@@ -445,7 +449,8 @@ test; extend `validate` first.
 
 `client.New(baseURL, token, httpClient)`: `Health`, `Snapshot`, `Events(ctx, after, ready, fn)` and `Post(ctx, path,
 body, out)` for the typed calls other strands add. `Task(ctx, id)` reads one task. Owner calls: `Answer`, `Go`, `LiftHold`, `Pause`, `Resume`,
-`Questions` and `Wait(ctx, owner, after)` (`client.FromNow` for only new events). A failed call is a `*client.Error` (`errors.As`).
+`Questions`, the targeted reads `TaskRuns`, `Run`, `TaskEventsAfter`, `OpenTasks`, `QuestionsFor` and `EventLog`
+(AC-24..AC-29), and `Wait(ctx, owner, after)` (`client.FromNow` for only new events). A failed call is a `*client.Error` (`errors.As`).
 
 `internal/api/client` is the thin hand-written wrapper over `internal/api/gen`, the client `oapi-codegen` generates from
 `docs/dev/openapi.yaml` ([ADR-0012](../adr/0012-openapi-spec-first.md)). The wrapper keeps the method names, the
@@ -458,6 +463,10 @@ config in `internal/api/gen/oapi-codegen.yaml`; client and models only, no serve
 property (AC-10); a new endpoint is spec first: edit the YAML, `make gen`, then the wrapper method.
 
 ## Tests
+
+`targeted_reads_test.go` (AC-24..AC-33): the targeted reads with every filter and limit boundary, the seeded report
+token that never appears, 401 without the owner, 500 for each unreadable read, the client methods and the schema
+check; `internal/store/events_filter_test.go` (AC-34): the filtered event read and its index.
 
 `internal/api/api_test.go` (httptest, real SQLite): POST without a token 401 and with it 200; a webhook-shaped call
 refused; a route registered from its own function; the snapshot golden file (`go test ./internal/api -update`, with a paused project, an override colour and an unreadable project config); `projectinfo_test.go` for UI-6, including an unreadable pause table (500);

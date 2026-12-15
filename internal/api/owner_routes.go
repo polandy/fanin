@@ -140,20 +140,6 @@ func registerOwner(r *Registry) {
 		}
 		return wire.Ack{Detail: detailResumed}, s.cfg.Owner.Resume(r.Context(), p)
 	})
-	r.Add(Route{Pattern: "GET /api/v1/questions", Handler: func(s *Server) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			qs, err := s.Source().OpenQuestions(r.Context())
-			if err != nil {
-				writeOwnerError(s, w, r, err)
-				return
-			}
-			out := wire.Questions{Questions: []wire.Question{}}
-			for _, q := range qs {
-				out.Questions = append(out.Questions, questionDTO(q))
-			}
-			WriteJSON(w, http.StatusOK, out)
-		})
-	}})
 }
 
 // errUnknownProject is a project the config does not name.

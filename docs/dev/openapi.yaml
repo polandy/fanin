@@ -149,8 +149,22 @@ paths:
   /api/v1/questions:
     get:
       summary: Open owner questions
+      description: Narrowed by project and task when given (SCENARIOS AC-28); an unknown project is a 400.
       operationId: get_questions
       x-fanin-auth: read
+      parameters:
+        - name: project
+          in: query
+          required: false
+          description: Only the questions of this configured project.
+          schema:
+            type: string
+        - name: task
+          in: query
+          required: false
+          description: Only the questions of this task.
+          schema:
+            type: string
       responses:
         '200':
           description: ok
@@ -158,6 +172,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Questions'
+        '400':
+          $ref: '#/components/responses/Error400'
         '500':
           $ref: '#/components/responses/Error500'
   /api/v1/decisions:
@@ -363,19 +379,27 @@ paths:
     get:
       summary: Open tasks, or a page of the ended ones
       description: >-
-        Without state the open tasks, unpaged. With state a page of the tasks in that ended state, newest first by
-        (finished_at, id), at most limit of them; next_cursor continues it (SCENARIOS AC-13, AC-15). A malformed
-        state, limit or cursor, or limit or cursor without state, is a 400 naming the parameter; a limit over 200 is
-        clamped and said in limit and notice.
+        Without state the open tasks, narrowed by project and status and cut at limit when one is given (SCENARIOS
+        AC-27). With state a page of the tasks in that ended state, newest first by (finished_at, id), at most limit of
+        them; next_cursor continues it (SCENARIOS AC-13, AC-15). A malformed or unknown state, status, project, limit
+        or cursor, or cursor without state, is a 400 naming the parameter; a limit over 200 is clamped and said in
+        limit and notice.
       operationId: get_tasks
       x-fanin-auth: read
       parameters:
         - name: project
           in: query
           required: false
-          description: Only the tasks of this project.
+          description: Only the tasks of this configured project.
           schema:
             type: string
+        - name: status
+          in: query
+          required: false
+          description: Only the open tasks in this state (not with state).
+          schema:
+            type: string
+            enum: [backlog, queued, running, gating, post_merge, needs_owner, paused]
         - name: state
           in: query
           required: false
@@ -386,7 +410,7 @@ paths:
         - name: limit
           in: query
           required: false
-          description: Tasks per page with state; default 50, clamped to 200.
+          description: Tasks per page with state, default 50; without state the most open tasks to list, none cut by default; clamped to 200.
           schema:
             type: integer
             minimum: 1
@@ -607,7 +631,8 @@ paths:
         The event stream of GET /api/v1/events limited to this task; `after`, Last-Event-ID and `limit` work the same.
         With `Accept: application/json` (and not text/event-stream) it answers a JSON page of the task's events
         instead, oldest first by seq: `limit` defaults to 50 and is clamped to 200, `cursor` is the opaque
-        next_cursor of the previous page, `after` is ignored; it takes no stream slot (SCENARIOS AC-14 to AC-16).
+        next_cursor of the previous page, `after` is the event sequence to read after instead of a cursor (both is a 400); it
+        takes no stream slot (SCENARIOS AC-14 to AC-16, AC-26).
       operationId: get_tasks_id_events
       x-fanin-auth: read
       parameters:
@@ -652,6 +677,111 @@ paths:
           $ref: '#/components/responses/Error400'
         '404':
           $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/runs:
+    get:
+      summary: The runs of one task by number
+      description: Report tokens are never part of the answer (SCENARIOS AC-24).
+      operationId: get_tasks_id_runs
+      x-fanin-auth: read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task ID.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Runs'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/runs/{id}:
+    get:
+      summary: One run, never with its report token
+      description: The run record without tail or progress; GET /api/v1/tasks/{id} carries those (SCENARIOS AC-25).
+      operationId: get_runs_id
+      x-fanin-auth: read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Run ID.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Run'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/events/log:
+    get:
+      summary: A JSON page of the event log
+      description: >-
+        The event log in seq order, narrowed by type, task and project, at most limit events (default 100, clamped to
+        1000 and said in notice); next_cursor is the seq to pass as after for the next page. GET /api/v1/events stays
+        the stream (SCENARIOS AC-29).
+      operationId: get_events_log
+      x-fanin-auth: read
+      parameters:
+        - name: after
+          in: query
+          required: false
+          description: Event sequence to read after; 0 is the start.
+          schema:
+            type: integer
+            minimum: 0
+        - name: type
+          in: query
+          required: false
+          description: Only events of this type.
+          schema:
+            type: string
+        - name: task
+          in: query
+          required: false
+          description: Only events of this task.
+          schema:
+            type: string
+        - name: project
+          in: query
+          required: false
+          description: Only events of this configured project.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: Events per page, default 100, clamped to 1000.
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventLog'
+        '400':
+          $ref: '#/components/responses/Error400'
         '500':
           $ref: '#/components/responses/Error500'
   /api/v1/tasks/{id}/live:
@@ -4931,6 +5061,35 @@ components:
         notice:
           type: string
           description: Says why the page size differs from the asked one.
+    EventLog:
+      type: object
+      description: >-
+        EventLog is the answer of GET /api/v1/events/log: a page of the event log in seq order (AC-29).
+      required: [events, limit]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+        next_cursor:
+          type: string
+          description: The seq to pass as after for the next page; absent on the last page.
+        limit:
+          type: integer
+          description: The page size served, after clamping.
+        notice:
+          type: string
+          description: Says why the page size differs from the asked one.
+    Runs:
+      type: object
+      description: >-
+        Runs is the answer of GET /api/v1/tasks/{id}/runs: the task's runs by number, without report tokens (AC-24).
+      required: [runs]
+      properties:
+        runs:
+          type: array
+          items:
+            $ref: '#/components/schemas/Run'
     TaskEvents:
       type: object
       description: >-

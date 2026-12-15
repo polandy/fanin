@@ -90,6 +90,26 @@ func (s *source) Runs(_ context.Context, task model.TaskID) ([]model.Run, error)
 	return out, nil
 }
 
+func (s *source) Run(_ context.Context, id model.RunID) (model.Run, error) {
+	for _, r := range s.f.Runs {
+		if r.ID == id {
+			return r, nil
+		}
+	}
+	return model.Run{}, fmt.Errorf("%w: run %q is not in the fixture", store.ErrNotFound, id)
+}
+
+func (s *source) EventsFiltered(_ context.Context, q store.EventsQuery) ([]model.Event, error) {
+	var out []model.Event
+	for _, e := range s.f.Events {
+		if e.Seq > q.After && len(out) < q.Limit && (q.Type == "" || e.Type == q.Type) &&
+			(q.Task == "" || e.TaskID == q.Task) && (q.Project == "" || e.Project == q.Project) {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
 func (s *source) OpenQuestions(context.Context) ([]model.OwnerQuestion, error) {
 	return slices.Clone(s.f.Questions), nil
 }

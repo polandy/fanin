@@ -227,7 +227,7 @@ func (c *Client) Task(ctx context.Context, task string) (wire.TaskDetail, error)
 // Questions calls GET /api/v1/questions.
 func (c *Client) Questions(ctx context.Context) (wire.Questions, error) {
 	var qs wire.Questions
-	err := call("GET /api/v1/questions", &qs, func() (*http.Response, error) { return c.gen.GetQuestions(ctx) })
+	err := call("GET /api/v1/questions", &qs, func() (*http.Response, error) { return c.gen.GetQuestions(ctx, nil) })
 	return qs, err
 }
 
