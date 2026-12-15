@@ -2299,6 +2299,15 @@ type PostRunsIdHookJSONBody struct {
 	Tool    *string `json:"tool,omitempty"`
 }
 
+// PostRunsIdPrImagesJSONBody defines body for PostRunsIdPrImages for application/json ContentType.
+type PostRunsIdPrImagesJSONBody struct {
+	Images []struct {
+		Content []byte `json:"content"`
+		Name    string `json:"name"`
+	} `json:"images"`
+	Pr int `json:"pr"`
+}
+
 // PostRunsIdProgressJSONBody defines body for PostRunsIdProgress for application/json ContentType.
 type PostRunsIdProgressJSONBody struct {
 	Text *string `json:"text,omitempty"`
@@ -2555,6 +2564,9 @@ type PostRunsIdDecideJSONRequestBody PostRunsIdDecideJSONBody
 
 // PostRunsIdHookJSONRequestBody defines body for PostRunsIdHook for application/json ContentType.
 type PostRunsIdHookJSONRequestBody PostRunsIdHookJSONBody
+
+// PostRunsIdPrImagesJSONRequestBody defines body for PostRunsIdPrImages for application/json ContentType.
+type PostRunsIdPrImagesJSONRequestBody PostRunsIdPrImagesJSONBody
 
 // PostRunsIdProgressJSONRequestBody defines body for PostRunsIdProgress for application/json ContentType.
 type PostRunsIdProgressJSONRequestBody PostRunsIdProgressJSONBody
@@ -3059,6 +3071,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/v1/runs/{id}/hook (the `PostRunsIdHook` operationId).
 	PostRunsIdHook(ctx context.Context, id string, body PostRunsIdHookJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostRunsIdPrImagesWithBody Push a run's PR images to the PR's assets branch and answer their raw URLs
+	//
+	// The body is pkg/faninmcp PRImagesUpload, the answer its PRImagesAnswer. A refused image (count, name, type, size) or a forge that hosts no images is 400, a PR whose head is not the run's branch 409, a forge that could not be read or refused the push 503 with its cause; the body cap is api.MaxPRImagesBodyBytes (SCENARIOS AF-6 to AF-8).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/runs/{id}/pr-images (the `PostRunsIdPrImages` operationId).
+	PostRunsIdPrImagesWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostRunsIdPrImages Push a run's PR images to the PR's assets branch and answer their raw URLs
+	//
+	// The body is pkg/faninmcp PRImagesUpload, the answer its PRImagesAnswer. A refused image (count, name, type, size) or a forge that hosts no images is 400, a PR whose head is not the run's branch 409, a forge that could not be read or refused the push 503 with its cause; the body cap is api.MaxPRImagesBodyBytes (SCENARIOS AF-6 to AF-8).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/runs/{id}/pr-images (the `PostRunsIdPrImages` operationId).
+	PostRunsIdPrImages(ctx context.Context, id string, body PostRunsIdPrImagesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostRunsIdProgressWithBody Report what a run is doing
 	//
@@ -4455,6 +4485,44 @@ func (c *Client) PostRunsIdHookWithBody(ctx context.Context, id string, contentT
 // Corresponds with POST /api/v1/runs/{id}/hook (the `PostRunsIdHook` operationId).
 func (c *Client) PostRunsIdHook(ctx context.Context, id string, body PostRunsIdHookJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostRunsIdHookRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostRunsIdPrImagesWithBody Push a run's PR images to the PR's assets branch and answer their raw URLs
+//
+// The body is pkg/faninmcp PRImagesUpload, the answer its PRImagesAnswer. A refused image (count, name, type, size) or a forge that hosts no images is 400, a PR whose head is not the run's branch 409, a forge that could not be read or refused the push 503 with its cause; the body cap is api.MaxPRImagesBodyBytes (SCENARIOS AF-6 to AF-8).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/runs/{id}/pr-images (the `PostRunsIdPrImages` operationId).
+func (c *Client) PostRunsIdPrImagesWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostRunsIdPrImagesRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostRunsIdPrImages Push a run's PR images to the PR's assets branch and answer their raw URLs
+//
+// The body is pkg/faninmcp PRImagesUpload, the answer its PRImagesAnswer. A refused image (count, name, type, size) or a forge that hosts no images is 400, a PR whose head is not the run's branch 409, a forge that could not be read or refused the push 503 with its cause; the body cap is api.MaxPRImagesBodyBytes (SCENARIOS AF-6 to AF-8).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/runs/{id}/pr-images (the `PostRunsIdPrImages` operationId).
+func (c *Client) PostRunsIdPrImages(ctx context.Context, id string, body PostRunsIdPrImagesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostRunsIdPrImagesRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7268,6 +7336,53 @@ func NewPostRunsIdHookRequestWithBody(server string, id string, contentType stri
 	}
 
 	operationPath := "/api/v1/runs/" + pathParam0 + "/hook"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewPostRunsIdPrImagesRequest calls the generic PostRunsIdPrImages builder with application/json body
+func NewPostRunsIdPrImagesRequest(server string, id string, body PostRunsIdPrImagesJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostRunsIdPrImagesRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewPostRunsIdPrImagesRequestWithBody constructs an http.Request for the PostRunsIdPrImages method, with any body, and a specified content type
+func NewPostRunsIdPrImagesRequestWithBody(server string, id string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/runs/" + pathParam0 + "/pr-images"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -10311,6 +10426,24 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/v1/runs/{id}/hook (the `PostRunsIdHook` operationId).
 	PostRunsIdHookWithResponse(ctx context.Context, id string, body PostRunsIdHookJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRunsIdHookResponse, error)
 
+	// PostRunsIdPrImagesWithBodyWithResponse Push a run's PR images to the PR's assets branch and answer their raw URLs
+	//
+	// The body is pkg/faninmcp PRImagesUpload, the answer its PRImagesAnswer. A refused image (count, name, type, size) or a forge that hosts no images is 400, a PR whose head is not the run's branch 409, a forge that could not be read or refused the push 503 with its cause; the body cap is api.MaxPRImagesBodyBytes (SCENARIOS AF-6 to AF-8).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/runs/{id}/pr-images (the `PostRunsIdPrImages` operationId).
+	PostRunsIdPrImagesWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostRunsIdPrImagesResponse, error)
+
+	// PostRunsIdPrImagesWithResponse Push a run's PR images to the PR's assets branch and answer their raw URLs
+	//
+	// The body is pkg/faninmcp PRImagesUpload, the answer its PRImagesAnswer. A refused image (count, name, type, size) or a forge that hosts no images is 400, a PR whose head is not the run's branch 409, a forge that could not be read or refused the push 503 with its cause; the body cap is api.MaxPRImagesBodyBytes (SCENARIOS AF-6 to AF-8).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/runs/{id}/pr-images (the `PostRunsIdPrImages` operationId).
+	PostRunsIdPrImagesWithResponse(ctx context.Context, id string, body PostRunsIdPrImagesJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRunsIdPrImagesResponse, error)
+
 	// PostRunsIdProgressWithBodyWithResponse Report what a run is doing
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -13095,6 +13228,117 @@ func (r PostRunsIdHookResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PostRunsIdHookResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PostRunsIdPrImagesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Branch string `json:"branch"`
+		Commit string `json:"commit"`
+		Images []struct {
+			Name string `json:"name"`
+			Url  string `json:"url"`
+		} `json:"images"`
+	}
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error401
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Error403
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error409
+	// JSON413 the response for an HTTP 413 `application/json` response
+	JSON413 *Error413
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *Error503
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostRunsIdPrImagesResponse) GetJSON200() *struct {
+	Branch string `json:"branch"`
+	Commit string `json:"commit"`
+	Images []struct {
+		Name string `json:"name"`
+		Url  string `json:"url"`
+	} `json:"images"`
+} {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r PostRunsIdPrImagesResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r PostRunsIdPrImagesResponse) GetJSON401() *Error401 {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r PostRunsIdPrImagesResponse) GetJSON403() *Error403 {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r PostRunsIdPrImagesResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r PostRunsIdPrImagesResponse) GetJSON409() *Error409 {
+	return r.JSON409
+}
+
+// GetJSON413 returns the response for an HTTP 413 `application/json` response
+func (r PostRunsIdPrImagesResponse) GetJSON413() *Error413 {
+	return r.JSON413
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r PostRunsIdPrImagesResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r PostRunsIdPrImagesResponse) GetJSON503() *Error503 {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r PostRunsIdPrImagesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostRunsIdPrImagesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostRunsIdPrImagesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostRunsIdPrImagesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -17045,6 +17289,36 @@ func (c *ClientWithResponses) PostRunsIdHookWithResponse(ctx context.Context, id
 	return ParsePostRunsIdHookResponse(rsp)
 }
 
+// PostRunsIdPrImagesWithBodyWithResponse Push a run's PR images to the PR's assets branch and answer their raw URLs
+//
+// The body is pkg/faninmcp PRImagesUpload, the answer its PRImagesAnswer. A refused image (count, name, type, size) or a forge that hosts no images is 400, a PR whose head is not the run's branch 409, a forge that could not be read or refused the push 503 with its cause; the body cap is api.MaxPRImagesBodyBytes (SCENARIOS AF-6 to AF-8).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/runs/{id}/pr-images (the `PostRunsIdPrImages` operationId).
+func (c *ClientWithResponses) PostRunsIdPrImagesWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostRunsIdPrImagesResponse, error) {
+	rsp, err := c.PostRunsIdPrImagesWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostRunsIdPrImagesResponse(rsp)
+}
+
+// PostRunsIdPrImagesWithResponse Push a run's PR images to the PR's assets branch and answer their raw URLs
+//
+// The body is pkg/faninmcp PRImagesUpload, the answer its PRImagesAnswer. A refused image (count, name, type, size) or a forge that hosts no images is 400, a PR whose head is not the run's branch 409, a forge that could not be read or refused the push 503 with its cause; the body cap is api.MaxPRImagesBodyBytes (SCENARIOS AF-6 to AF-8).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/runs/{id}/pr-images (the `PostRunsIdPrImages` operationId).
+func (c *ClientWithResponses) PostRunsIdPrImagesWithResponse(ctx context.Context, id string, body PostRunsIdPrImagesJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRunsIdPrImagesResponse, error) {
+	rsp, err := c.PostRunsIdPrImages(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostRunsIdPrImagesResponse(rsp)
+}
+
 // PostRunsIdProgressWithBodyWithResponse Report what a run is doing
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -19683,6 +19957,95 @@ func ParsePostRunsIdHookResponse(rsp *http.Response) (*PostRunsIdHookResponse, e
 			return nil, err
 		}
 		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePostRunsIdPrImagesResponse parses an HTTP response from a PostRunsIdPrImagesWithResponse call
+func ParsePostRunsIdPrImagesResponse(rsp *http.Response) (*PostRunsIdPrImagesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostRunsIdPrImagesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Branch string `json:"branch"`
+			Commit string `json:"commit"`
+			Images []struct {
+				Name string `json:"name"`
+				Url  string `json:"url"`
+			} `json:"images"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error401
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error403
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error409
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Error413
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error503
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
 
 	}
 

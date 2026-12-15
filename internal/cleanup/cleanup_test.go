@@ -101,3 +101,19 @@ func TestCleanup(t *testing.T) {
 		})
 	}
 }
+
+// TestCleanupKeepsAssetsBranches covers SCENARIOS AF-10: a merged PR's cleanup deletes its head branch only, never
+// the assets branch that hosts the images of its PR body.
+func TestCleanupKeepsAssetsBranches(t *testing.T) {
+	t.Run("AF-10_only_the_head_branch_is_deleted", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(git("remote", "prune", "origin"), testutil.Reply{})
+		f := fakeForge{head: branch}
+		if err := New(r, &f, &fakeReleaser{}).Cleanup(t.Context(), config.Project{Name: "alpha", Path: repoPath}, taskID, 42); err != nil {
+			t.Fatalf("Cleanup = %v", err)
+		}
+		if len(f.deleted) != 1 || f.deleted[0] != branch {
+			t.Errorf("deleted = %v, want only the head branch %s and no assets/pr-42-* branch", f.deleted, branch)
+		}
+	})
+}

@@ -2793,6 +2793,77 @@ paths:
           $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/runs/{id}/pr-images:
+    post:
+      summary: Push a run's PR images to the PR's assets branch and answer their raw URLs
+      description: >-
+        The body is pkg/faninmcp PRImagesUpload, the answer its PRImagesAnswer. A refused image (count, name, type,
+        size) or a forge that hosts no images is 400, a PR whose head is not the run's branch 409, a forge that could
+        not be read or refused the push 503 with its cause; the body cap is api.MaxPRImagesBodyBytes
+        (SCENARIOS AF-6 to AF-8).
+      operationId: post_runs_id_pr_images
+      x-fanin-auth: run
+      security:
+        - runToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pr, images]
+              properties:
+                pr: {type: integer}
+                images:
+                  type: array
+                  items:
+                    type: object
+                    required: [name, content]
+                    properties:
+                      name: {type: string}
+                      content: {type: string, format: byte}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [branch, commit, images]
+                properties:
+                  branch: {type: string}
+                  commit: {type: string}
+                  images:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, url]
+                      properties:
+                        name: {type: string}
+                        url: {type: string}
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
   /api/v1/runs/{id}/reserve:
     post:
       summary: Reserve the next number of a numbered series for the run's task
