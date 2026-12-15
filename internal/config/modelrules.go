@@ -37,8 +37,8 @@ const (
 	RuleProject = "project"
 	// RuleWorkerModel is the rule of a project's worker_model.
 	RuleWorkerModel = "worker_model"
-	RulePicked  = "picked"
-	RuleDefault = "default"
+	RulePicked      = "picked"
+	RuleDefault     = "default"
 	// RuleNone is the rule of a worker kind that takes no model.
 	RuleNone         = "none"
 	ruleLabelPrefix  = "label:"
