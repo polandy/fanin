@@ -193,6 +193,14 @@ func (c Config) checkProject(path string, p Project) error {
 		return refErr(path, "/model", p.Model, ruleModelOptIn, "an opt-in model of kind "+p.WorkerKind,
 			"drop it; only --model selects it")
 	}
+	if slices.Contains(kind.OptInModels, p.WorkerModel) {
+		return refErr(path, "/worker_model", p.WorkerModel, ruleModelOptIn, "an opt-in model of kind "+p.WorkerKind,
+			"drop it; only --model selects it")
+	}
+	if p.WorkerModel != "" && len(kind.Models) > 0 && !slices.Contains(kind.Models, p.WorkerModel) {
+		return refErr(path, "/worker_model", p.WorkerModel, ruleModelKnown, "not a model of kind "+p.WorkerKind,
+			"use one of its models in "+fileWorkerKinds)
+	}
 	if p.Model != "" && len(kind.Models) > 0 && !slices.Contains(kind.Models, p.Model) {
 		return refErr(path, "/model", p.Model, ruleModelKnown, "not a model of kind "+p.WorkerKind,
 			"use one of its models in "+fileWorkerKinds)

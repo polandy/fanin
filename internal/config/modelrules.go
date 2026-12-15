@@ -35,8 +35,10 @@ const (
 	RuleOwner   = "owner"
 	RuleFlag    = "flag"
 	RuleProject = "project"
-	RulePicked  = "picked"
-	RuleDefault = "default"
+	// RuleWorkerModel is the rule of a project's worker_model.
+	RuleWorkerModel = "worker_model"
+	RulePicked      = "picked"
+	RuleDefault     = "default"
 	// RuleNone is the rule of a worker kind that takes no model.
 	RuleNone         = "none"
 	ruleLabelPrefix  = "label:"
@@ -78,6 +80,9 @@ func (c Config) ChooseModel(p Project, f ModelFacts) (ModelChoice, error) {
 		return ModelChoice{Rule: RuleNone}, nil
 	}
 	got := p.ModelRules.choose(f)
+	if p.WorkerModel != "" && got.Rule != RuleOwner && got.Rule != RuleFlag {
+		got = ModelChoice{p.WorkerModel, RuleWorkerModel}
+	}
 	if got.Model == "" {
 		for _, r := range []ModelChoice{{p.Model, RuleProject}, {f.Picked, RulePicked}, {kind.DefaultModel, RuleDefault}} {
 			if r.Model != "" {
