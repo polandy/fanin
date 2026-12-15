@@ -210,8 +210,8 @@ func TestAC27TaskListFilters(t *testing.T) {
 		name, query string
 		parts       []string
 	}{
-		{"AC-27_unknown_status", "status=bogus", []string{"status", "bogus", "queued", "running"}},
-		{"AC-27_ended_status", "status=done", []string{"status", "done", "state=done"}},
+		{"AC-27_unknown_status", "status=bogus", []string{"status", "bogus", string(model.TaskQueued), string(model.TaskRunning)}},
+		{"AC-27_ended_status", "status=done", []string{"status", string(model.TaskDone), "state=done"}},
 		{"AC-27_unknown_project", qProjectNope, []string{keyProject, nope, projAlpha, projGamma}},
 		{"AC-27_limit_zero", qLimitZero, []string{paramLimit, "0"}},
 		{"AC-27_limit_negative", "limit=-3", []string{paramLimit, "-3"}},
@@ -449,7 +449,7 @@ func TestAC32ClientMethods(t *testing.T) {
 	if run, err := c.Run(ctx, "r2"); err != nil || run.ID != "r2" {
 		t.Errorf("Run = %+v, %v; want r2", run, err)
 	}
-	if ts, err := c.OpenTasks(ctx, client.OpenTasksQuery{Project: projGamma, Status: "queued", Limit: 5}); err != nil ||
+	if ts, err := c.OpenTasks(ctx, client.OpenTasksQuery{Project: projGamma, Status: string(model.TaskQueued), Limit: 5}); err != nil ||
 		len(ts.Tasks) != 1 {
 		t.Errorf("OpenTasks = %+v, %v; want t2", ts, err)
 	}
