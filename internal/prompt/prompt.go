@@ -110,6 +110,8 @@ type Vars struct {
 	RedCauses []Lesson
 	// Memory, when set, is appended as it is right after RedCauses: the project's lessons memory (SCENARIOS RC-12).
 	Memory string
+	// OwnerAnswers, when set, are the owner's recorded scope answers, one "question → answer" line each, appended as a binding block (SCENARIOS SC-28).
+	OwnerAnswers []string
 	// NonRoutine is the text for {{NON_ROUTINE}}: the question classes a worker asks the owner; a template that uses it needs it set.
 	NonRoutine string
 }
@@ -133,6 +135,13 @@ const SeriesHeading = "Numbered series of this project (reserve each number):"
 const SeriesInstruction = "For every new file of one of these series, call `fanin_reserve` with the series and name the " +
 	"file with the number it returns, once per file; never take a number from your checkout or from main. The gate " +
 	"turns a PR RED whose new numbered file uses a number this task did not reserve."
+
+// OwnerAnswersHeading leads the recorded owner answers of a worker prompt.
+const OwnerAnswersHeading = "Owner answers (binding):"
+
+// OwnerAnswersInstruction follows the recorded owner answers.
+const OwnerAnswersInstruction = "These answers outrank the task text above: do not ask these questions again and do " +
+	"not do what an answer dropped."
 
 // InstructionsHeading leads the standing-rules block of a worker prompt.
 const InstructionsHeading = "Standing rules of this project:"
@@ -220,6 +229,13 @@ func expand(fsys fs.FS, name Name, p string, v Vars) (string, error) {
 	}
 	if v.Lint != "" {
 		out += "\n" + LintHeading + "\n" + fenced(v.Lint) + LintInstruction + "\n"
+	}
+	if len(v.OwnerAnswers) > 0 {
+		out += "\n" + OwnerAnswersHeading + "\n"
+		for _, a := range v.OwnerAnswers {
+			out += "- " + a + "\n"
+		}
+		out += OwnerAnswersInstruction + "\n"
 	}
 	if v.Lessons != "" {
 		out += "\n" + strings.TrimRight(v.Lessons, "\n") + "\n"

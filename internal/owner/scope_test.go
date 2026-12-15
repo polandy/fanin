@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -287,6 +288,21 @@ func TestScopeAnswerStands(t *testing.T) {
 		id := e.scopeQuestion(t, "b/**")
 		if q, err := e.st.Question(ctx, id); err != nil || q.Answer != "" {
 			t.Errorf("question for other paths = %+v %v, want it open", q, err)
+		}
+	})
+}
+
+func TestScopeAnswerUnreadable(t *testing.T) {
+	t.Run("SC-28_an_unreadable_record_refuses_the_scope_question", func(t *testing.T) {
+		e := newEnv(t)
+		if err := e.st.Close(); err != nil {
+			t.Fatal(err)
+		}
+		_, err := e.svc.AskRun(context.Background(), model.OwnerQuestion{TaskID: taskID, RunID: runID,
+			Kind: model.QuestionScope, Question: "alpha: widen?", WidenPaths: []string{"a/**"},
+			Options: []model.Option{{Label: model.ScopeWiden}, {Label: "Split"}}})
+		if err == nil || !strings.Contains(err.Error(), "recorded answers") {
+			t.Errorf("AskRun = %v, want a recorded-answers read error", err)
 		}
 	})
 }

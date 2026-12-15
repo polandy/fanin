@@ -201,11 +201,39 @@ func (s *Service) AskRun(ctx context.Context, q model.OwnerQuestion) (string, er
 	if err := scopeQuestionPaths(q); err != nil {
 		return "", fmt.Errorf("owner: ask the %s question of run %q: %w", q.Kind, q.RunID, err)
 	}
+	if bound, ok, err := s.boundScopeAnswer(ctx, q); err != nil {
+		return "", fmt.Errorf("owner: ask the %s question of run %q: %w", q.Kind, q.RunID, err)
+	} else if ok {
+		s.log.InfoContext(ctx, "owner: scope question answered from the task's recorded answer", "task_id", q.TaskID,
+			"run_id", q.RunID, "project", q.Project, "question_id", bound.ID)
+		return bound.ID, nil
+	}
 	id, err := s.askOnce(ctx, q, SupersededQuestionAnswer)
 	if err != nil {
 		return "", fmt.Errorf("owner: ask the %s question of run %q: %w", q.Kind, q.RunID, err)
 	}
 	return id, nil
+}
+
+// boundScopeAnswer finds the task's answered scope question that covers every path of scope question q; its
+// non-widening answer stands, so q is not asked again (SCENARIOS SC-28). An unreadable store is an error.
+func (s *Service) boundScopeAnswer(ctx context.Context, q model.OwnerQuestion) (model.OwnerQuestion, bool, error) {
+	if q.Kind != model.QuestionScope {
+		return model.OwnerQuestion{}, false, nil
+	}
+	qs, err := s.store.TaskQuestions(ctx, q.TaskID)
+	if err != nil {
+		return model.OwnerQuestion{}, false, fmt.Errorf("read the recorded answers of task %q: %w; nothing was asked, ask again", q.TaskID, err)
+	}
+	for i := len(qs) - 1; i >= 0; i-- {
+		old := qs[i]
+		if old.Binding() && len(q.WidenPaths) > 0 && !slices.ContainsFunc(q.WidenPaths, func(p string) bool {
+			return !slices.Contains(old.WidenPaths, p)
+		}) {
+			return old, true, nil
+		}
+	}
+	return model.OwnerQuestion{}, false, nil
 }
 
 // askOnce returns the run's open question of q's kind that equals q, or closes the others with superseded and

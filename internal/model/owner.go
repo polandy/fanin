@@ -149,6 +149,13 @@ type OwnerQuestion struct {
 	AnsweredBy AnsweredBy
 }
 
+// Binding reports whether q is a scope question the owner (or the worker's pane) answered with something other than
+// the widen option: its answer binds every later run of the task (SCENARIOS SC-28).
+func (q OwnerQuestion) Binding() bool {
+	return q.Kind == QuestionScope && q.Answer != "" && q.Answer != ScopeWiden &&
+		(q.AnsweredBy == AnsweredByOwner || q.AnsweredBy == AnsweredByPane)
+}
+
 // Validate checks kind, text, MinOptions..MaxOptions (MaxDialogOptions for a dialog) distinct options, recommendation.
 func (q OwnerQuestion) Validate() error {
 	if _, err := ParseQuestionKind(string(q.Kind)); err != nil {
