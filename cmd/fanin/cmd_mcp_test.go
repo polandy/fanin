@@ -241,7 +241,7 @@ func TestOA84McpTierSelectsTheServer(t *testing.T) {
 		}
 	})
 	t.Run("the read tier ignores an owner token", func(t *testing.T) {
-		srv, err := newMCPServer(Globals{DaemonURL: url, Token: "secret"}, []string{flagTier, "read"})
+		srv, err := newMCPServer(Globals{DaemonURL: url, Token: "secret"}, []string{flagTier, mcpTierRead})
 		if err != nil || has(toolNames(t, srv), ownermcp.ToolAnswer) {
 			t.Errorf("err %v; want the read-only server", err)
 		}
