@@ -5,7 +5,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/polandy/fanin/internal/scope"
+	"github.com/polandy/fanin/internal/pathglob"
 )
 
 // ModelRules choose the worker model of a task without a model call (SCENARIOS MC-1).
@@ -119,7 +119,7 @@ func (r ModelRules) choose(f ModelFacts) ModelChoice {
 		}
 	}
 	for _, pr := range r.Paths {
-		if slices.ContainsFunc(f.Paths, func(path string) bool { return scope.Match(pr.Glob, path) }) {
+		if slices.ContainsFunc(f.Paths, func(path string) bool { return pathglob.Match(pr.Glob, path) }) {
 			return ModelChoice{pr.Model, rulePathPrefix + pr.Glob}
 		}
 	}
@@ -157,7 +157,7 @@ func checkModelRules(path string, p Project, kind WorkerKind) error {
 		}
 	}
 	for i, pr := range r.Paths {
-		if err := scope.Validate([]string{pr.Glob}); err != nil {
+		if err := pathglob.Validate([]string{pr.Glob}); err != nil {
 			return refErr(path, pointer(modelRulesPtr+"/paths", fmt.Sprint(i), "glob"), pr.Glob, ruleGlob,
 				"no valid glob ("+err.Error()+")", "give a repo-relative path or glob such as internal/sched/**")
 		}

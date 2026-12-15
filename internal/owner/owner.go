@@ -12,7 +12,6 @@ import (
 	"sync"
 
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -142,7 +141,7 @@ type Service struct {
 	deliver Deliverer
 	log     *slog.Logger
 	// notifier gets a note per new question; nil sends none.
-	notifier notify.Notifier
+	notifier Notifier
 	// followUps queues the follow-up task of an overturned decision after its run ended; nil queues none.
 	followUps FollowUps
 	// milestones runs the answers to milestone questions; nil refuses them.
@@ -155,6 +154,11 @@ type Service struct {
 	answering sync.Mutex
 }
 
+// Notifier pushes a note to the owner about the stored question id; notify.Questions adapts a notify.Notifier.
+type Notifier interface {
+	NotifyQuestion(ctx context.Context, project, id string, q model.OwnerQuestion) error
+}
+
 // New returns the owner channel over st; log may be nil.
 func New(st *store.Store, d Deliverer, log *slog.Logger) *Service {
 	if log == nil {
@@ -164,7 +168,7 @@ func New(st *store.Store, d Deliverer, log *slog.Logger) *Service {
 }
 
 // SetNotifier sets the push channel that gets a note per new question; call it before serving.
-func (s *Service) SetNotifier(n notify.Notifier) { s.notifier = n }
+func (s *Service) SetNotifier(n Notifier) { s.notifier = n }
 
 // SetDeliverer sets the channel that hands answers to workers; call it before serving.
 func (s *Service) SetDeliverer(d Deliverer) { s.deliver = d }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -277,7 +278,7 @@ func TestAskDialog(t *testing.T) {
 	t.Run("AW-9_the_same_dialog_again_asks_once", func(t *testing.T) {
 		e := newEnv(t)
 		fn := &fakeNotifier{}
-		e.svc.SetNotifier(fn)
+		e.svc.SetNotifier(notify.Questions{N: fn})
 		d := Dialog{TaskID: taskID, RunID: runID, Text: "Allow git push? 1. Yes / 2. No", Options: yesNo()}
 		first, err := e.svc.AskDialog(context.Background(), d)
 		if err != nil {

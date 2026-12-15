@@ -29,7 +29,9 @@ Direction: [concept](../concept.md), C-LOOP, migration step 4.
 - `AskWith(ctx, q, before)` is `Ask` that first runs `before` in the same transaction, so a caller's own write (the
   plan revision) and the question land together or not at all (SCENARIOS PL-3).
 
-`Service.SetNotifier` sets the push channel ([notify](notify.md)). After the question is stored, `Ask` sends one
+`Service.SetNotifier` sets the push channel ([notify](notify.md)) through the port `owner.Notifier`
+(`NotifyQuestion(ctx, project, id, question)`); `cmd/fanind` wires `notify.Questions`, so `owner` imports no edge
+(SCENARIOS QL-35). After the question is stored, `Ask` sends one
 note and logs `notified` or `notify_failed` with the project; a failed send never undoes the question
 (SCENARIOS OA-7).
 

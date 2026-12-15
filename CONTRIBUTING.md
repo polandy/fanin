@@ -12,6 +12,7 @@ land.
   `fix`, `docs`, `chore`, `refactor`, `test` and `ci`. The PR title becomes the squash subject.
 - Never push to `main`, use a plain `--force` or rewrite another's branch. To catch up, merge `origin/main` into your branch; rebase your own branch only where it pays (e.g. to restore the test-first commit order) and push it with `git push --force-with-lease origin <branch>` (the refspec is required). A review is only valid for the head it saw, so a rewritten head is reviewed again.
 - Run `make ci` before every push. CI runs the same checks.
+- Any change to `.golangci.yml` counts as changing a quality guard: call it out in the PR description.
 - A behaviour change starts with its scenario in [`docs/dev/scenarios.md`](docs/dev/scenarios.md) and a failing
   test. The full rules are in [`docs/dev/guidelines.md`](docs/dev/guidelines.md).
 
