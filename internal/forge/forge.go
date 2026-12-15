@@ -201,7 +201,7 @@ type RunState struct {
 	LastActivity time.Time
 	// StartupFailed are the ids of the completed runs that ended in startup_failure (see SCENARIOS GH-56).
 	StartupFailed []int64
-	// Failed are the ids of the completed runs that ended in failure, which a flaky triage reruns (SCENARIOS TR-3).
+	// Failed are the ids of the completed runs that ended in failure; fanind never reruns them (SCENARIOS GH-83).
 	Failed []int64
 }
 

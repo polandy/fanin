@@ -383,9 +383,10 @@ scheduler's rules are in the model and sched specs of the fanin repository.
   recorded, and its second naming queues a high-priority task `fix(test): red outside the diff: <test>`.
   A run whose fix rounds keep its PR red is first triaged by a short read-only picker-model run: a wrong or vague
   task text (`triage brief: …`) or a broken environment (`triage environment: …`) lands here with the diagnosis,
-  the failing step and the fix it recommends; fix the cause, then answer `resume`. A flaky CI red is rerun once,
-  and the run is rolled over as before only when the model could not do the task (`triage capability`) or the
-  triage gave no answer. The task's `triage` field in the API names the latest class.
+  the failing step and the fix it recommends; fix the cause, then answer `resume`. A CI red that looks flaky is never
+  rerun: it stays red until a new head, and fanind queues a fix lane task for the suspect test with the run, the red
+  reads and the shuffle seeds (`triage flaky`). The run is rolled over as before only when the model could not do
+  the task (`triage capability`) or the triage gave no answer. The task's `triage` field in the API names the latest class.
 - `failed`: the run ended in an error, such as a nudge that could not be delivered. The reason is on the task;
   fix the cause, then `fanin task resume <task>`.
 - `canceled`: you ended the task with `fanin task cancel`. This is terminal.
