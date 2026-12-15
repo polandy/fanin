@@ -71,7 +71,7 @@ func healthy() *fakeRunner {
 func writeConfig(t *testing.T, mutate func(files map[string]string)) string {
 	t.Helper()
 	files := map[string]string{
-		"fanin.yaml": "listen: 127.0.0.1:7420\nstore: fanin.db\nowner_token_env: FANIN_OWNER_TOKEN\n",
+		"fanin.yaml": "listen: 127.0.0.1:7420\nstore: fanin.db\nowner_token_env: FANIN_OWNER_TOKEN\nowner_confirm_token_env: FANIN_CONFIRM_TOKEN\n",
 		"forges.yaml": "forges:\n  github:\n    kind: github\n    token_env: GH_TOKEN\n" +
 			"  gitea:\n    kind: gitea\n    url: https://git.example.com\n    token_env: GITEA_TOKEN\n",
 		"worker-kinds.yaml":   "kinds:\n  claude:\n    runtime: herdr\n",
@@ -101,6 +101,8 @@ func env(name string) string {
 		return ghToken
 	case "GITEA_TOKEN":
 		return giteaToken
+	case "FANIN_CONFIRM_TOKEN":
+		return "confirm-value"
 	}
 	return ""
 }

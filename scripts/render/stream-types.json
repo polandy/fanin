@@ -103,7 +103,9 @@
     "verify_maintain_skipped",
     "undriven",
     "driven",
-    "gate_phase"
+    "gate_phase",
+    "confirmation_requested",
+    "confirmation_closed"
   ],
   "heartbeat_event": "heartbeat",
   "heartbeat_ms": 25000,
@@ -209,6 +211,8 @@
     "verify_maintain_skipped",
     "undriven",
     "driven",
-    "gate_phase"
+    "gate_phase",
+    "confirmation_requested",
+    "confirmation_closed"
   ]
 }

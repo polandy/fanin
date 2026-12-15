@@ -24,6 +24,9 @@ func (t tree) checkRefs(c Config) error {
 		return refErr(t.path(fileFanin), "/drain_timeout", d.String(), ruleDrainTimeout,
 			"not between zero and the unit's TimeoutStopSec "+StopTimeout.String(), "set a shorter drain_timeout, e.g. 40m")
 	}
+	if err := t.checkConfirmToken(c); err != nil {
+		return err
+	}
 	if err := t.checkTrustedProxy(c.TrustedProxy); err != nil {
 		return err
 	}

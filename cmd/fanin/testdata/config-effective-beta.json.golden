@@ -5,6 +5,10 @@
       "format": "json",
       "level": "info"
     },
+    "owner_confirm_token": {
+      "env": "FANIN_CONFIRM_TOKEN",
+      "set": false
+    },
     "owner_token": {
       "env": "FANIN_OWNER_TOKEN",
       "set": false
@@ -34,9 +38,11 @@
     "/daemon/listen": "fanin.yaml:2",
     "/daemon/log/format": "fanin.yaml:5",
     "/daemon/log/level": "fanin.yaml:6",
+    "/daemon/owner_confirm_token/env": "fanin.yaml:8",
+    "/daemon/owner_confirm_token/set": "environment",
     "/daemon/owner_token/env": "fanin.yaml:7",
     "/daemon/owner_token/set": "environment",
-    "/daemon/queue_token/env": "fanin.yaml:8",
+    "/daemon/queue_token/env": "fanin.yaml:9",
     "/daemon/queue_token/set": "environment",
     "/daemon/store": "fanin.yaml:3",
     "/daemon/telemetry_retention": "default",
@@ -55,7 +61,7 @@
     "/settings/auto_answer_grace": "default",
     "/settings/base": "default",
     "/settings/budgets/fix_rounds_per_run": "default",
-    "/settings/budgets/max_runs_per_task": "fanin.yaml:12",
+    "/settings/budgets/max_runs_per_task": "fanin.yaml:13",
     "/settings/budgets/max_tokens_per_run": "default",
     "/settings/budgets/rollover_pct": "default",
     "/settings/budgets/state/ci_pending": "default",
@@ -114,7 +120,7 @@
     "/settings/return_slots": "default",
     "/settings/review_kind": "default",
     "/settings/review_model": "default",
-    "/settings/review_skill": "fanin.yaml:10",
+    "/settings/review_skill": "fanin.yaml:11",
     "/settings/review_timeout": "default",
     "/settings/scope_auto_widen": "default",
     "/settings/serial": "default",

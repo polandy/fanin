@@ -15,15 +15,16 @@ import (
 )
 
 const (
-	tierKey    = "x-fanin-auth"
-	tierPublic = "public"
-	tierRead   = "read"
-	tierOwner  = "owner"
-	tierQueue  = "queue"
-	tierRun    = "run"
-	tierHook   = "webhook"
-	specPath   = "/api/v1/openapi.yaml"
-	schemaPre  = "#/components/schemas/"
+	tierKey     = "x-fanin-auth"
+	tierPublic  = "public"
+	tierRead    = "read"
+	tierOwner   = "owner"
+	tierQueue   = "queue"
+	tierConfirm = "confirm"
+	tierRun     = "run"
+	tierHook    = "webhook"
+	specPath    = "/api/v1/openapi.yaml"
+	schemaPre   = "#/components/schemas/"
 )
 
 // tierOf is the auth tier the spec names for a route: the GET guard is "read", a command's token is its Auth.
@@ -35,6 +36,8 @@ func tierOf(method string, a Auth) string {
 		return tierRun
 	case a == AuthQueue:
 		return tierQueue
+	case a == AuthConfirm:
+		return tierConfirm
 	case a == AuthWebhook:
 		return tierHook
 	case method == http.MethodGet:

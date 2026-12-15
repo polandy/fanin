@@ -1163,7 +1163,11 @@ paths:
           $ref: '#/components/responses/Error502'
   /api/v1/tasks/{id}/go:
     post:
-      summary: Release a gating task to merge
+      summary: Ask to release a gating task to merge
+      description: >-
+        Validates the go as before (409 when the task is not in gating) and stores a pending confirmation; the task
+        changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset
+        (OA-73).
       operationId: post_tasks_id_go
       x-fanin-auth: owner
       security:
@@ -1176,12 +1180,12 @@ paths:
           schema:
             type: string
       responses:
-        '200':
-          description: ok
+        '202':
+          description: accepted, waiting for the approval
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Ack'
+                $ref: '#/components/schemas/Confirmation'
         '404':
           $ref: '#/components/responses/Error404'
         '409':
@@ -1224,7 +1228,11 @@ paths:
           $ref: '#/components/responses/Error503'
   /api/v1/tasks/{id}/cancel:
     post:
-      summary: Cancel a task
+      summary: Ask to cancel a task
+      description: >-
+        Validates the cancel as before (409 when the task ended or the replacement is bad) and stores a pending
+        confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when
+        owner_confirm_token_env is unset (OA-73).
       operationId: post_tasks_id_cancel
       x-fanin-auth: owner
       security:
@@ -1243,14 +1251,94 @@ paths:
             schema:
               $ref: '#/components/schemas/CancelRequest'
       responses:
+        '202':
+          description: accepted, waiting for the approval
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Confirmation'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/confirmations:
+    get:
+      summary: Pending confirmations of go and cancel
+      description: The confirmations that wait for the confirm token and have not expired, newest first (SCENARIOS OA-68).
+      operationId: get_confirmations
+      x-fanin-auth: read
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Confirmations'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /api/v1/confirmations/{id}/approve:
+    post:
+      summary: Approve a pending go or cancel
+      description: >-
+        Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and
+        runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70) or the task changed
+        (OA-71), and nothing is applied.
+      operationId: post_confirmations_id_approve
+      x-fanin-auth: confirm
+      security:
+        - confirmToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Confirmation ID.
+          schema:
+            type: string
+      responses:
         '200':
           description: ok
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Ack'
-        '400':
-          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /api/v1/confirmations/{id}/deny:
+    post:
+      summary: Deny a pending go or cancel
+      description: Takes only the confirm token (SCENARIOS OA-69); closes the confirmation and applies nothing.
+      operationId: post_confirmations_id_deny
+      x-fanin-auth: confirm
+      security:
+        - confirmToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Confirmation ID.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '401':
+          $ref: '#/components/responses/Error401'
         '404':
           $ref: '#/components/responses/Error404'
         '409':
@@ -3018,6 +3106,10 @@ components:
       type: http
       scheme: bearer
       description: The queue token of fanind (queue_token_env). It adds tasks (POST /api/v1/tasks) and calls no other endpoint.
+    confirmToken:
+      type: http
+      scheme: bearer
+      description: The confirm token of fanind (owner_confirm_token_env). It approves or denies a go or cancel (POST /api/v1/confirmations/{id}/approve and /deny) and calls no other endpoint.
     runToken:
       type: http
       scheme: bearer
@@ -3088,6 +3180,32 @@ components:
           type: string
         detail:
           type: string
+    Confirmation:
+      type: object
+      description: >-
+        Confirmation is a go or cancel that waits for the confirm token's approval (SCENARIOS OA-68): the answer of
+        POST /api/v1/tasks/{id}/go and /cancel and an entry of GET /api/v1/confirmations.
+      required: [id, action, task, expires_at]
+      properties:
+        id:
+          type: string
+        action:
+          type: string
+        task:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+    Confirmations:
+      type: object
+      description: >-
+        Confirmations is the answer of GET /api/v1/confirmations: the pending ones, newest first.
+      required: [confirmations]
+      properties:
+        confirmations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Confirmation'
     AnswerRequest:
       type: object
       description: >-

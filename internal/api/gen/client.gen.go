@@ -671,6 +671,19 @@ type ConfirmDecisionsResult struct {
 	Results   []DecisionResult `json:"results"`
 }
 
+// Confirmation Confirmation is a go or cancel that waits for the confirm token's approval (SCENARIOS OA-68): the answer of POST /api/v1/tasks/{id}/go and /cancel and an entry of GET /api/v1/confirmations.
+type Confirmation struct {
+	Action    string    `json:"action"`
+	ExpiresAt time.Time `json:"expires_at"`
+	Id        string    `json:"id"`
+	Task      string    `json:"task"`
+}
+
+// Confirmations Confirmations is the answer of GET /api/v1/confirmations: the pending ones, newest first.
+type Confirmations struct {
+	Confirmations []Confirmation `json:"confirmations"`
+}
+
 // Decision Decision is a routine question a worker decided itself; Chosen is the 1-based option it took and State is open, confirmed or overturned.
 type Decision struct {
 	Chosen    int       `json:"chosen"`
@@ -2982,6 +2995,27 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/config/reload (the `PostConfigReload` operationId).
 	PostConfigReload(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetConfirmations Pending confirmations of go and cancel
+	//
+	// The confirmations that wait for the confirm token and have not expired, newest first (SCENARIOS OA-68).
+	//
+	// Corresponds with GET /api/v1/confirmations (the `GetConfirmations` operationId).
+	GetConfirmations(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostConfirmationsIdApprove Approve a pending go or cancel
+	//
+	// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70) or the task changed (OA-71), and nothing is applied.
+	//
+	// Corresponds with POST /api/v1/confirmations/{id}/approve (the `PostConfirmationsIdApprove` operationId).
+	PostConfirmationsIdApprove(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostConfirmationsIdDeny Deny a pending go or cancel
+	//
+	// Takes only the confirm token (SCENARIOS OA-69); closes the confirmation and applies nothing.
+	//
+	// Corresponds with POST /api/v1/confirmations/{id}/deny (the `PostConfirmationsIdDeny` operationId).
+	PostConfirmationsIdDeny(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetDecisions Routine decisions workers took, for the owner's review
 	//
 	// With open=true only the decisions not confirmed or overturned yet; oldest first.
@@ -3629,14 +3663,18 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/tasks/{id}/answer (the `PostTasksIdAnswer` operationId).
 	PostTasksIdAnswer(ctx context.Context, id string, body PostTasksIdAnswerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// PostTasksIdCancelWithBody Cancel a task
+	// PostTasksIdCancelWithBody Ask to cancel a task
+	//
+	// Validates the cancel as before (409 when the task ended or the replacement is bad) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /api/v1/tasks/{id}/cancel (the `PostTasksIdCancel` operationId).
 	PostTasksIdCancelWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// PostTasksIdCancel Cancel a task
+	// PostTasksIdCancel Ask to cancel a task
+	//
+	// Validates the cancel as before (409 when the task ended or the replacement is bad) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -3699,7 +3737,9 @@ type ClientInterface interface {
 	// Corresponds with GET /api/v1/tasks/{id}/files/{name} (the `GetTasksIdFilesName` operationId).
 	GetTasksIdFilesName(ctx context.Context, id string, name string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// PostTasksIdGo Release a gating task to merge
+	// PostTasksIdGo Ask to release a gating task to merge
+	//
+	// Validates the go as before (409 when the task is not in gating) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 	//
 	// Corresponds with POST /api/v1/tasks/{id}/go (the `PostTasksIdGo` operationId).
 	PostTasksIdGo(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3885,6 +3925,57 @@ type ClientInterface interface {
 // Corresponds with POST /api/v1/config/reload (the `PostConfigReload` operationId).
 func (c *Client) PostConfigReload(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostConfigReloadRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetConfirmations Pending confirmations of go and cancel
+//
+// The confirmations that wait for the confirm token and have not expired, newest first (SCENARIOS OA-68).
+//
+// Corresponds with GET /api/v1/confirmations (the `GetConfirmations` operationId).
+func (c *Client) GetConfirmations(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetConfirmationsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostConfirmationsIdApprove Approve a pending go or cancel
+//
+// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70) or the task changed (OA-71), and nothing is applied.
+//
+// Corresponds with POST /api/v1/confirmations/{id}/approve (the `PostConfirmationsIdApprove` operationId).
+func (c *Client) PostConfirmationsIdApprove(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostConfirmationsIdApproveRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostConfirmationsIdDeny Deny a pending go or cancel
+//
+// Takes only the confirm token (SCENARIOS OA-69); closes the confirmation and applies nothing.
+//
+// Corresponds with POST /api/v1/confirmations/{id}/deny (the `PostConfirmationsIdDeny` operationId).
+func (c *Client) PostConfirmationsIdDeny(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostConfirmationsIdDenyRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -5412,7 +5503,9 @@ func (c *Client) PostTasksIdAnswer(ctx context.Context, id string, body PostTask
 	return c.Client.Do(req)
 }
 
-// PostTasksIdCancelWithBody Cancel a task
+// PostTasksIdCancelWithBody Ask to cancel a task
+//
+// Validates the cancel as before (409 when the task ended or the replacement is bad) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 //
 // Takes any type of body and a specified content type.
 //
@@ -5429,7 +5522,9 @@ func (c *Client) PostTasksIdCancelWithBody(ctx context.Context, id string, conte
 	return c.Client.Do(req)
 }
 
-// PostTasksIdCancel Cancel a task
+// PostTasksIdCancel Ask to cancel a task
+//
+// Validates the cancel as before (409 when the task ended or the replacement is bad) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -5582,7 +5677,9 @@ func (c *Client) GetTasksIdFilesName(ctx context.Context, id string, name string
 	return c.Client.Do(req)
 }
 
-// PostTasksIdGo Release a gating task to merge
+// PostTasksIdGo Ask to release a gating task to merge
+//
+// Validates the go as before (409 when the task is not in gating) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 //
 // Corresponds with POST /api/v1/tasks/{id}/go (the `PostTasksIdGo` operationId).
 func (c *Client) PostTasksIdGo(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -6032,6 +6129,101 @@ func NewPostConfigReloadRequest(server string) (*http.Request, error) {
 	}
 
 	operationPath := "/api/v1/config/reload"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetConfirmationsRequest constructs an http.Request for the GetConfirmations method
+func NewGetConfirmationsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/confirmations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPostConfirmationsIdApproveRequest constructs an http.Request for the PostConfirmationsIdApprove method
+func NewPostConfirmationsIdApproveRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/confirmations/" + pathParam0 + "/approve"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPostConfirmationsIdDenyRequest constructs an http.Request for the PostConfirmationsIdDeny method
+func NewPostConfirmationsIdDenyRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/confirmations/" + pathParam0 + "/deny"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -10294,6 +10486,33 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/v1/config/reload (the `PostConfigReload` operationId).
 	PostConfigReloadWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*PostConfigReloadResponse, error)
 
+	// GetConfirmationsWithResponse Pending confirmations of go and cancel
+	//
+	// The confirmations that wait for the confirm token and have not expired, newest first (SCENARIOS OA-68).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/confirmations (the `GetConfirmations` operationId).
+	GetConfirmationsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetConfirmationsResponse, error)
+
+	// PostConfirmationsIdApproveWithResponse Approve a pending go or cancel
+	//
+	// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70) or the task changed (OA-71), and nothing is applied.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/confirmations/{id}/approve (the `PostConfirmationsIdApprove` operationId).
+	PostConfirmationsIdApproveWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*PostConfirmationsIdApproveResponse, error)
+
+	// PostConfirmationsIdDenyWithResponse Deny a pending go or cancel
+	//
+	// Takes only the confirm token (SCENARIOS OA-69); closes the confirmation and applies nothing.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/confirmations/{id}/deny (the `PostConfirmationsIdDeny` operationId).
+	PostConfirmationsIdDenyWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*PostConfirmationsIdDenyResponse, error)
+
 	// GetDecisionsWithResponse Routine decisions workers took, for the owner's review
 	//
 	// With open=true only the decisions not confirmed or overturned yet; oldest first.
@@ -11015,14 +11234,18 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/v1/tasks/{id}/answer (the `PostTasksIdAnswer` operationId).
 	PostTasksIdAnswerWithResponse(ctx context.Context, id string, body PostTasksIdAnswerJSONRequestBody, reqEditors ...RequestEditorFn) (*PostTasksIdAnswerResponse, error)
 
-	// PostTasksIdCancelWithBodyWithResponse Cancel a task
+	// PostTasksIdCancelWithBodyWithResponse Ask to cancel a task
+	//
+	// Validates the cancel as before (409 when the task ended or the replacement is bad) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /api/v1/tasks/{id}/cancel (the `PostTasksIdCancel` operationId).
 	PostTasksIdCancelWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostTasksIdCancelResponse, error)
 
-	// PostTasksIdCancelWithResponse Cancel a task
+	// PostTasksIdCancelWithResponse Ask to cancel a task
+	//
+	// Validates the cancel as before (409 when the task ended or the replacement is bad) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -11093,7 +11316,9 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/v1/tasks/{id}/files/{name} (the `GetTasksIdFilesName` operationId).
 	GetTasksIdFilesNameWithResponse(ctx context.Context, id string, name string, reqEditors ...RequestEditorFn) (*GetTasksIdFilesNameResponse, error)
 
-	// PostTasksIdGoWithResponse Release a gating task to merge
+	// PostTasksIdGoWithResponse Ask to release a gating task to merge
+	//
+	// Validates the go as before (409 when the task is not in gating) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -11350,6 +11575,199 @@ func (r PostConfigReloadResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PostConfigReloadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetConfirmationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Confirmations
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetConfirmationsResponse) GetJSON200() *Confirmations {
+	return r.JSON200
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetConfirmationsResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetConfirmationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetConfirmationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetConfirmationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetConfirmationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PostConfirmationsIdApproveResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Ack
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error401
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error409
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *Error503
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostConfirmationsIdApproveResponse) GetJSON200() *Ack {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r PostConfirmationsIdApproveResponse) GetJSON401() *Error401 {
+	return r.JSON401
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r PostConfirmationsIdApproveResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r PostConfirmationsIdApproveResponse) GetJSON409() *Error409 {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r PostConfirmationsIdApproveResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r PostConfirmationsIdApproveResponse) GetJSON503() *Error503 {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r PostConfirmationsIdApproveResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostConfirmationsIdApproveResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostConfirmationsIdApproveResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostConfirmationsIdApproveResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PostConfirmationsIdDenyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Ack
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error401
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error409
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostConfirmationsIdDenyResponse) GetJSON200() *Ack {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r PostConfirmationsIdDenyResponse) GetJSON401() *Error401 {
+	return r.JSON401
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r PostConfirmationsIdDenyResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r PostConfirmationsIdDenyResponse) GetJSON409() *Error409 {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r PostConfirmationsIdDenyResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r PostConfirmationsIdDenyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostConfirmationsIdDenyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostConfirmationsIdDenyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostConfirmationsIdDenyResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -15193,8 +15611,8 @@ func (r PostTasksIdAnswerResponse) ContentType() string {
 type PostTasksIdCancelResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *Ack
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *Confirmation
 	// JSON400 the response for an HTTP 400 `application/json` response
 	JSON400 *Error400
 	// JSON404 the response for an HTTP 404 `application/json` response
@@ -15205,9 +15623,9 @@ type PostTasksIdCancelResponse struct {
 	JSON500 *Error500
 }
 
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r PostTasksIdCancelResponse) GetJSON200() *Ack {
-	return r.JSON200
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r PostTasksIdCancelResponse) GetJSON202() *Confirmation {
+	return r.JSON202
 }
 
 // GetJSON400 returns the response for an HTTP 400 `application/json` response
@@ -15655,8 +16073,8 @@ func (r GetTasksIdFilesNameResponse) ContentType() string {
 type PostTasksIdGoResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *Ack
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *Confirmation
 	// JSON404 the response for an HTTP 404 `application/json` response
 	JSON404 *Error404
 	// JSON409 the response for an HTTP 409 `application/json` response
@@ -15667,9 +16085,9 @@ type PostTasksIdGoResponse struct {
 	JSON503 *Error503
 }
 
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r PostTasksIdGoResponse) GetJSON200() *Ack {
-	return r.JSON200
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r PostTasksIdGoResponse) GetJSON202() *Confirmation {
+	return r.JSON202
 }
 
 // GetJSON404 returns the response for an HTTP 404 `application/json` response
@@ -16849,6 +17267,51 @@ func (c *ClientWithResponses) PostConfigReloadWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParsePostConfigReloadResponse(rsp)
+}
+
+// GetConfirmationsWithResponse Pending confirmations of go and cancel
+//
+// The confirmations that wait for the confirm token and have not expired, newest first (SCENARIOS OA-68).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/confirmations (the `GetConfirmations` operationId).
+func (c *ClientWithResponses) GetConfirmationsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetConfirmationsResponse, error) {
+	rsp, err := c.GetConfirmations(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetConfirmationsResponse(rsp)
+}
+
+// PostConfirmationsIdApproveWithResponse Approve a pending go or cancel
+//
+// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70) or the task changed (OA-71), and nothing is applied.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/confirmations/{id}/approve (the `PostConfirmationsIdApprove` operationId).
+func (c *ClientWithResponses) PostConfirmationsIdApproveWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*PostConfirmationsIdApproveResponse, error) {
+	rsp, err := c.PostConfirmationsIdApprove(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostConfirmationsIdApproveResponse(rsp)
+}
+
+// PostConfirmationsIdDenyWithResponse Deny a pending go or cancel
+//
+// Takes only the confirm token (SCENARIOS OA-69); closes the confirmation and applies nothing.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/confirmations/{id}/deny (the `PostConfirmationsIdDeny` operationId).
+func (c *ClientWithResponses) PostConfirmationsIdDenyWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*PostConfirmationsIdDenyResponse, error) {
+	rsp, err := c.PostConfirmationsIdDeny(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostConfirmationsIdDenyResponse(rsp)
 }
 
 // GetDecisionsWithResponse Routine decisions workers took, for the owner's review
@@ -18094,7 +18557,9 @@ func (c *ClientWithResponses) PostTasksIdAnswerWithResponse(ctx context.Context,
 	return ParsePostTasksIdAnswerResponse(rsp)
 }
 
-// PostTasksIdCancelWithBodyWithResponse Cancel a task
+// PostTasksIdCancelWithBodyWithResponse Ask to cancel a task
+//
+// Validates the cancel as before (409 when the task ended or the replacement is bad) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -18107,7 +18572,9 @@ func (c *ClientWithResponses) PostTasksIdCancelWithBodyWithResponse(ctx context.
 	return ParsePostTasksIdCancelResponse(rsp)
 }
 
-// PostTasksIdCancelWithResponse Cancel a task
+// PostTasksIdCancelWithResponse Ask to cancel a task
+//
+// Validates the cancel as before (409 when the task ended or the replacement is bad) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -18232,7 +18699,9 @@ func (c *ClientWithResponses) GetTasksIdFilesNameWithResponse(ctx context.Contex
 	return ParseGetTasksIdFilesNameResponse(rsp)
 }
 
-// PostTasksIdGoWithResponse Release a gating task to merge
+// PostTasksIdGoWithResponse Ask to release a gating task to merge
+//
+// Validates the go as before (409 when the task is not in gating) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -18615,6 +19084,154 @@ func ParsePostConfigReloadResponse(rsp *http.Response) (*PostConfigReloadRespons
 			return nil, err
 		}
 		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error409
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetConfirmationsResponse parses an HTTP response from a GetConfirmationsWithResponse call
+func ParseGetConfirmationsResponse(rsp *http.Response) (*GetConfirmationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetConfirmationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Confirmations
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePostConfirmationsIdApproveResponse parses an HTTP response from a PostConfirmationsIdApproveWithResponse call
+func ParsePostConfirmationsIdApproveResponse(rsp *http.Response) (*PostConfirmationsIdApproveResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostConfirmationsIdApproveResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Ack
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error401
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error409
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error503
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePostConfirmationsIdDenyResponse parses an HTTP response from a PostConfirmationsIdDenyWithResponse call
+func ParsePostConfirmationsIdDenyResponse(rsp *http.Response) (*PostConfirmationsIdDenyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostConfirmationsIdDenyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Ack
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error401
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
 		var dest Error409
@@ -21542,12 +22159,12 @@ func ParsePostTasksIdCancelResponse(rsp *http.Response) (*PostTasksIdCancelRespo
 	}
 
 	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest Ack
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest Confirmation
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
-		response.JSON200 = &dest
+		response.JSON202 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest Error400
@@ -21905,12 +22522,12 @@ func ParsePostTasksIdGoResponse(rsp *http.Response) (*PostTasksIdGoResponse, err
 	}
 
 	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest Ack
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest Confirmation
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
-		response.JSON200 = &dest
+		response.JSON202 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Error404

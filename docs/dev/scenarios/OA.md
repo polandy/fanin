@@ -613,3 +613,58 @@ These scenarios cover how owner answers reach workers and what the owner session
   `task_superseded` detail ends with `; inherited rank <n>`. A replaced task without a rank (0) leaves the replacement
   at its append place and the detail ends with `; replaced task has no rank, replacement keeps its own place`.
 - Source: owner task fanin-1028. Test: `internal/owner/rank_inherit_test.go`. Mark: CHANGES.
+
+**OA-68**
+- Given: the owner token's `POST /api/v1/tasks/{id}/go` or `/cancel` (the CLI, the web UI, an agent).
+- Then: the command is checked as before (409 and 404 unchanged) and stored as a pending confirmation: 202
+  `wire.Confirmation` (`id`, `action`, `task`, `expires_at`, 15 minutes on the injected clock) and a
+  `confirmation_requested` event. The task does not change until the confirm token calls
+  `POST /api/v1/confirmations/{id}/approve`, which re-checks the task and runs the go or cancel in one transaction; `/deny`
+  closes it without applying. `GET /api/v1/confirmations` lists the pending ones. `resume`, `answer` and `release` stay immediate.
+- Source: owner task fanin-289-api-confirm-store (ADR-0023). Test: `internal/store/confirmation_test.go`,
+  `internal/owner/confirm_test.go`, `internal/api/confirm_routes_test.go`, `internal/api/owner_routes_test.go`,
+  `cmd/fanin/cmd_owner_test.go`. Mark: CHANGES (new).
+
+**OA-69**
+- Given: a pending confirmation and the owner token, the queue token, no token or a wrong one.
+- Then: approve and deny answer 401 `unauthorized` and apply nothing; only the confirm token passes. The confirm token on
+  go, cancel or any other command is 401 too. A session and a proxy user are no confirm credential.
+- Source: owner task fanin-289-api-confirm-store. Test: `internal/api/confirm_routes_test.go`. Mark: CHANGES (new).
+
+**OA-70**
+- Given: a pending confirmation at or past its `expires_at`.
+- Then: approve is 409 `conflict` naming the expiry, applies nothing and closes the row `expired`; deny does the same.
+  A pending row past its expiry lists as `expired`, never as pending.
+- Source: owner task fanin-289-api-confirm-store. Test: `internal/store/confirmation_test.go`,
+  `internal/owner/confirm_test.go`, `internal/api/confirm_routes_test.go`. Mark: CHANGES (new).
+
+**OA-71**
+- Given: a pending confirmation whose task changed state before the approval (a go on a task no longer in gating, a cancel of
+  a task that ended).
+- Then: approve is 409 `conflict` with the go's or cancel's own reason, applies nothing and closes the row `denied`.
+- Source: owner task fanin-289-api-confirm-store. Test: `internal/owner/confirm_test.go`, `internal/api/confirm_routes_test.go`. Mark: CHANGES (new).
+
+**OA-72**
+- Given: a confirmation that was approved.
+- Then: a second approve is 409 `conflict` and appends no second `owner_go`; the go applied once.
+- Source: owner task fanin-289-api-confirm-store. Test: `internal/store/confirmation_test.go`,
+  `internal/owner/confirm_test.go`, `internal/api/confirm_routes_test.go`. Mark: CHANGES (new).
+
+**OA-73**
+- Given: no confirm token (`owner_confirm_token_env` unset or its variable empty), or a store that cannot be written.
+- Then: go and cancel answer 500 `internal` naming `owner_confirm_token_env` and the fix, store nothing and change nothing; an
+  empty bearer never matches the unset token.
+- Source: owner task fanin-289-api-confirm-store. Test: `internal/api/confirm_routes_test.go`. Mark: CHANGES (new).
+
+**OA-74**
+- Given: a pending confirmation and a restart of fanind.
+- Then: the row is still pending after the store reopens, with the same id and expiry.
+- Source: owner task fanin-289-api-confirm-store. Test: `internal/store/confirmation_test.go` (`TestConfirmationSurvivesReopen`). Mark: CHANGES (new).
+
+**OA-75**
+- Given: `owner_confirm_token_env` in `fanin.yaml`.
+- Then: it is an upper-case variable name that differs from `owner_token_env` and `queue_token_env`, else the config is invalid
+  (rule `confirm-token`). Its value is a secret for the workers' environment. `fanin doctor` fails when it is unset, empty or
+  holds the owner token's value; `api.New` refuses a confirm token equal to the owner or queue token.
+- Source: owner task fanin-289-api-confirm-store. Test: `internal/config/confirm_token_test.go`,
+  `internal/doctor/confirm_test.go`, `internal/api/confirm_routes_test.go`. Mark: CHANGES (new).

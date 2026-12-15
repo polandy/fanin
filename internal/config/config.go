@@ -111,6 +111,9 @@ type Config struct {
 	Log   Log
 	// OwnerTokenEnv and QueueTokenEnv name the variables of the owner token and the queue token (empty: none).
 	OwnerTokenEnv, QueueTokenEnv string
+	// OwnerConfirmTokenEnv names the variable of the confirm token, which approves a go or cancel (empty: none, so
+	// go and cancel answer 500); it differs from the owner and queue token variables.
+	OwnerConfirmTokenEnv string
 	// Notify is the push channel for owner notes.
 	Notify Notify
 	// Redaction is the operator part of the filter on text posted to a forge.

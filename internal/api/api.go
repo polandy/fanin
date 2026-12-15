@@ -19,7 +19,6 @@ import (
 	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/metrics"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
@@ -37,6 +36,9 @@ func (rt Route) bodyLimit() int64 {
 
 // ErrNoOwnerToken is returned by New when no owner token is configured.
 var ErrNoOwnerToken = errors.New("api: no owner token")
+
+// ErrConfirmTokenShared is returned by New when the confirm token equals the owner or the queue token.
+var ErrConfirmTokenShared = errors.New("api: confirm token is shared")
 
 // Source is what the GET routes, the snapshot and the event stream read: the store's Reader, or a fake in tests.
 type Source interface {
@@ -71,9 +73,12 @@ type Config struct {
 	OwnerToken string
 	// QueueToken lets a caller add tasks and nothing else; empty means only the owner token works. Never logged.
 	QueueToken string
-	Clock      clock.Clock
-	Logger     *slog.Logger
-	Registry   *Registry
+	// ConfirmToken approves or denies a go or cancel and nothing else; empty makes go and cancel answer 500. It must
+	// differ from OwnerToken and QueueToken. Never logged.
+	ConfirmToken string
+	Clock        clock.Clock
+	Logger       *slog.Logger
+	Registry     *Registry
 	// Projects answers the configured project names in config order, as of the last reload (SCENARIOS CR-8).
 	Projects func() []string
 	// ConfigGeneration counts the config reloads; the snapshot's ETag names it (SCENARIOS AC-18). Nil is always 0.
@@ -179,33 +184,6 @@ type Config struct {
 	LiveTicker LiveTicker
 }
 
-// Owner is the owner channel the command endpoints call (internal/owner).
-type Owner interface {
-	AnswerText(ctx context.Context, task model.TaskID, raw, text string, ref owner.Ref) (owner.Delivery, error)
-	Go(ctx context.Context, task model.TaskID) error
-	LiftHold(ctx context.Context, id string) error
-	SetCIHoldFix(ctx context.Context, id string, fix model.TaskID) error
-	AddCIHold(ctx context.Context, project string, fix model.TaskID, reason string) (string, error)
-	AddCIHoldScoped(ctx context.Context, project string, fix model.TaskID, reason, scope string, prs []int) (string, error)
-	AddReleaseHold(ctx context.Context, project string, pr int, reason string) (string, error)
-	Pause(ctx context.Context, project string) (bool, error)
-	PauseFor(ctx context.Context, project string, span time.Duration) (bool, error)
-	DeployDrain(ctx context.Context, span time.Duration) (store.DeployDrain, error)
-	Resume(ctx context.Context, project string) error
-	Cancel(ctx context.Context, task, replacement model.TaskID, reason string) error
-	CancelWith(ctx context.Context, task, replacement model.TaskID, reason string, cascade bool) error
-	Supersede(ctx context.Context, task, by model.TaskID, reason string) error
-	ResumeTask(ctx context.Context, task model.TaskID, reason string) error
-	ReleaseTask(ctx context.Context, task, drop model.TaskID, reason string) error
-	SetPriority(ctx context.Context, task model.TaskID, p model.Priority) error
-	MoveTask(ctx context.Context, task model.TaskID, place model.Placement, ref model.TaskID) error
-	QueueBatch(ctx context.Context, project string, b model.QueueBatch) (model.QueueBatchResult, error)
-	ExpediteMatched(ctx context.Context, task model.TaskID, reason string, force bool) (model.FixMatch, error)
-	WidenScope(ctx context.Context, task model.TaskID, globs []string, reason string) error
-	Drop(ctx context.Context, task model.TaskID, reason string) error
-	Promote(ctx context.Context, task model.TaskID, reason string) error
-}
-
 // Server is the state the route handlers share.
 type Server struct {
 	cfg       Config
@@ -213,6 +191,9 @@ type Server struct {
 	// queueHash is the hash of the queue token; queueSet is false for an empty one, which never matches.
 	queueHash [sha256.Size]byte
 	queueSet  bool
+	// confirmHash is the hash of the confirm token; confirmSet is false for an empty one, which never matches.
+	confirmHash [sha256.Size]byte
+	confirmSet  bool
 	// sessionKey signs the session and sign-in cookies; oidc is nil when sign-in is off.
 	sessionKey []byte
 	oidc       *oidcClient
@@ -264,6 +245,10 @@ func New(cfg Config) (http.Handler, error) {
 		return nil, fmt.Errorf("%w: set the owner token in the config; command endpoints stay shut without it",
 			ErrNoOwnerToken)
 	}
+	if cfg.ConfirmToken != "" && (cfg.ConfirmToken == cfg.OwnerToken || cfg.ConfirmToken == cfg.QueueToken) {
+		return nil, fmt.Errorf("%w: give owner_confirm_token_env a token of its own; one credential must not both ask "+
+			"for and approve a go or cancel", ErrConfirmTokenShared)
+	}
 	if cfg.TrustedProxy != nil {
 		if err := cfg.TrustedProxy.check(); err != nil {
 			return nil, err
@@ -285,6 +270,8 @@ func New(cfg Config) (http.Handler, error) {
 		live: make(chan struct{}, cfg.MaxLiveViewers)}
 	s.queueSet = cfg.QueueToken != ""
 	s.queueHash = sha256.Sum256([]byte(cfg.QueueToken))
+	s.confirmSet = cfg.ConfirmToken != ""
+	s.confirmHash = sha256.Sum256([]byte(cfg.ConfirmToken))
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, wire.CodeNotFound,
@@ -331,6 +318,12 @@ func (s *Server) guard(auth Auth, limit int64, next http.Handler) http.Handler {
 					"worker endpoints need the run token; send $"+faninmcp.EnvRunToken+" as 'Authorization: Bearer <token>'")
 				return
 			}
+		case AuthConfirm:
+			actor := s.confirmActor(w, r)
+			if actor == "" {
+				return
+			}
+			r = r.WithContext(model.WithActor(r.Context(), actor))
 		default:
 			actor := s.commandActor(w, r, auth)
 			if actor == "" {

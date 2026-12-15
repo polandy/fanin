@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/api"
+	"github.com/polandy/fanin/internal/api/client"
 	"github.com/polandy/fanin/internal/cli"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
@@ -61,7 +62,7 @@ func startOwnerDaemonWith(t *testing.T, options []string) (*store.Store, *cliDel
 	svc := owner.New(st, del, nil)
 	reg := api.NewRegistry()
 	api.RegisterBuiltins(reg)
-	h, err := api.New(api.Config{Source: st, OwnerToken: statusToken, Clock: clk, Registry: reg,
+	h, err := api.New(api.Config{Source: st, OwnerToken: statusToken, ConfirmToken: statusConfirm, Clock: clk, Registry: reg,
 		Projects: fixed([]string{projAlpha}), Owner: svc, Decisions: svc, Lessons: st})
 	if err != nil {
 		t.Fatalf("api.New: %v", err)
@@ -85,6 +86,24 @@ func startOwnerDaemonWith(t *testing.T, options []string) (*store.Store, *cliDel
 		t.Fatal(err)
 	}
 	return st, del, srv.URL
+}
+
+// statusConfirm is the confirm token of the owner daemon.
+const statusConfirm = "confirm-secret"
+
+// approveAll approves every pending confirmation of the daemon at url with the confirm token.
+func approveAll(t *testing.T, url string) {
+	t.Helper()
+	ctx := context.Background()
+	list, err := client.New(url, statusToken, nil).Confirmations(ctx)
+	if err != nil || len(list.Confirmations) == 0 {
+		t.Fatalf("Confirmations = %+v %v, want the pending go or cancel", list, err)
+	}
+	for _, c := range list.Confirmations {
+		if _, err := client.New(url, statusConfirm, nil).Approve(ctx, c.ID); err != nil {
+			t.Fatalf("Approve %s: %v", c.ID, err)
+		}
+	}
 }
 
 func ownerRun(t *testing.T, url string, args ...string) (int, string, string) {
@@ -199,6 +218,10 @@ func TestGoHoldPauseCommands(t *testing.T) {
 		if code, out, errOut := ownerRun(t, url, "go", "a1"); code != cli.ExitOK || !strings.HasPrefix(out, "a1: ") {
 			t.Errorf("go: exit %d, stdout %q, stderr %q", code, out, errOut)
 		}
+		if task, err := st.Task(context.Background(), "a1"); err != nil || task.State != model.TaskGating {
+			t.Errorf("task before the approval = %v %v, want gating", task.State, err)
+		}
+		approveAll(t, url)
 	})
 	t.Run("go_on_a_task_that_is_not_ready_fails", func(t *testing.T) {
 		_, _, url := startOwnerDaemon(t)
@@ -375,6 +398,7 @@ func TestTaskCancelCommand(t *testing.T) {
 		if code != cli.ExitOK || !strings.HasPrefix(out, "a1: ") {
 			t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
 		}
+		approveAll(t, url)
 		task, err := st.Task(context.Background(), "a1")
 		if err != nil || task.State != model.TaskCanceled {
 			t.Errorf("task = %v %v, want %s", task.State, err, model.TaskCanceled)
@@ -395,6 +419,7 @@ func TestTaskCancelCommand(t *testing.T) {
 		if code != cli.ExitOK || !strings.HasPrefix(out, "a1: ") {
 			t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
 		}
+		approveAll(t, url)
 		task, err := st.Task(context.Background(), "a2")
 		if err != nil || len(task.After) != 1 || task.After[0] != "a3" {
 			t.Errorf("a2 after = %v %v, want [a3]", task.After, err)
@@ -412,6 +437,7 @@ func TestTaskCancelCommand(t *testing.T) {
 		if code != cli.ExitOK || !strings.HasPrefix(out, "a1: ") {
 			t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
 		}
+		approveAll(t, url)
 		task, err := st.Task(context.Background(), "a2")
 		if err != nil || task.State != model.TaskCanceled {
 			t.Errorf("a2 = %v %v, want %s", task.State, err, model.TaskCanceled)

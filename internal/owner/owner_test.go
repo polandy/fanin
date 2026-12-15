@@ -50,6 +50,7 @@ type env struct {
 	st  *store.Store
 	del *fakeDeliverer
 	svc *Service
+	clk *clock.Manual
 	// retryable marks the task_state moves of the helpers as retryable; a test of a cause no retry helps clears it.
 	retryable bool
 }
@@ -64,8 +65,8 @@ func newEnv(t *testing.T) *env {
 		t.Parallel()
 	}
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fanin.db"),
-		clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)))
+	clk := clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC))
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fanin.db"), clk)
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
@@ -86,7 +87,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatalf("seed: %v", err)
 	}
 	del := &fakeDeliverer{}
-	return &env{st: st, del: del, svc: New(st, del, nil), retryable: true}
+	return &env{st: st, del: del, svc: New(st, del, nil), clk: clk, retryable: true}
 }
 
 func (e *env) ask(t *testing.T, kind model.QuestionKind, text bool) string {

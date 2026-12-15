@@ -15,6 +15,8 @@ const (
 	AuthOwner Auth = iota
 	// AuthQueue needs the queue token or anything AuthOwner accepts; the queue token opens no other route.
 	AuthQueue
+	// AuthConfirm needs the confirm token and nothing else: not the owner token, a session or the proxy user.
+	AuthConfirm
 	// AuthRun needs a bearer token that the handler checks against the run in the path.
 	AuthRun
 	// AuthWebhook needs no token: the handler checks the delivery's HMAC signature.

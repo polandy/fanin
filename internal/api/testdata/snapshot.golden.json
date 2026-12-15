@@ -650,7 +650,9 @@
       "verify_maintain_skipped",
       "undriven",
       "driven",
-      "gate_phase"
+      "gate_phase",
+      "confirmation_requested",
+      "confirmation_closed"
     ],
     "refresh_types": [
       "task_created",
@@ -754,7 +756,9 @@
       "verify_maintain_skipped",
       "undriven",
       "driven",
-      "gate_phase"
+      "gate_phase",
+      "confirmation_requested",
+      "confirmation_closed"
     ]
   },
   "last_seq": 13

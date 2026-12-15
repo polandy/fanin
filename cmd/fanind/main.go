@@ -168,6 +168,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if cfg.QueueTokenEnv != "" {
 		queueToken = d.getenv(cfg.QueueTokenEnv)
 	}
+	confirmToken := envValue(d.getenv, cfg.OwnerConfirmTokenEnv)
 	st, err := store.Open(ctx, cfg.Store, d.clock, store.WithTailKeeper(runtail.Keeper(runtail.RunsDir(cfg.Store))), store.WithCost(func() model.CostTable { return live.Current().CostTable() }))
 	if err != nil {
 		return fmt.Errorf("fanind: open the store %s: %w", cfg.Store, err)
@@ -277,7 +278,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		return fmt.Errorf("fanind: %w", err)
 	}
 	streams := &metrics.Streams{}
-	h, err := api.New(api.Config{Source: st.Reader(), OwnerToken: token, QueueToken: queueToken, Clock: d.clock, Logger: log, Registry: reg,
+	h, err := api.New(api.Config{Source: st.Reader(), OwnerToken: token, QueueToken: queueToken, ConfirmToken: confirmToken, Clock: d.clock, Logger: log, Registry: reg,
 		Projects: projectsOf(live), ConfigGeneration: live.Generation, Kinds: runKinds(live), ProjectInfo: projectInfo(live), Placement: placementOf(live), Fleet: fleet.New(fleet.Deps{Config: live, Runner: runnerOf(d), Clock: d.clock, Managed: managedAgents(st), Log: log}), Owner: svc, Intake: in, Milestones: ms,
 		VerifyInit: vinit, VerifyViews: vviews, Webhooks: hooks, Reports: reports, Reload: reloadCommand{svc: reloader},
 		Verify: verifier, Ask: workers.ask, Decide: workers.decide, Reserve: workers.reserve, PRImages: workers.prImages, Decisions: svc, Stats: statsRebuilder{st: st},

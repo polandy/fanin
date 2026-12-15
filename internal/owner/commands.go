@@ -16,23 +16,34 @@ const goDetail = "owner go: merge"
 
 // Go releases a task that waits in gating for the owner's go and appends owner_go (see SCENARIOS OA-6).
 func (s *Service) Go(ctx context.Context, id model.TaskID) error {
-	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		task, err := tx.Task(ctx, id)
-		if err != nil {
-			return err
-		}
-		if task.State != model.TaskGating {
-			return fmt.Errorf("%w: task %q is %s; go releases only a task in %s", ErrNotReady, id, task.State,
-				model.TaskGating)
-		}
-		_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventOwnerGo, Project: task.Project, TaskID: id,
-			Detail: goDetail})
-		return err
-	})
+	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error { return goTx(ctx, tx, id) })
 	if err != nil {
 		return fmt.Errorf("owner: go on task %q: %w", id, err)
 	}
 	return nil
+}
+
+// checkGo refuses a go on a task that is not in gating and returns the task.
+func checkGo(ctx context.Context, tx *store.Tx, id model.TaskID) (model.Task, error) {
+	task, err := tx.Task(ctx, id)
+	if err != nil {
+		return model.Task{}, err
+	}
+	if task.State != model.TaskGating {
+		return model.Task{}, fmt.Errorf("%w: task %q is %s; go releases only a task in %s", ErrNotReady, id, task.State,
+			model.TaskGating)
+	}
+	return task, nil
+}
+
+// goTx is Go inside tx.
+func goTx(ctx context.Context, tx *store.Tx, id model.TaskID) error {
+	task, err := checkGo(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventOwnerGo, Project: task.Project, TaskID: id, Detail: goDetail})
+	return err
 }
 
 // cancelRun ends the task's latest run canceled when it is still open.

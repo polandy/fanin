@@ -74,6 +74,8 @@ const (
 	rulePreGoHost = "pre-go-host-needs-check"
 	// ruleAllowRule is a permissions.allow entry that is no valid, non-blanket rule.
 	ruleAllowRule = "allow-rule"
+	// ruleConfirmToken is an owner_confirm_token_env that names the variable of the owner or the queue token.
+	ruleConfirmToken = "confirm-token"
 	// ruleProxyCIDR is a trusted_proxy cidr that does not parse or trusts every address.
 	ruleProxyCIDR = "proxy-cidr"
 	// ruleOIDC is an oidc block with an issuer that is not https, a relative secret file or a wrong redirect_url.
@@ -225,21 +227,23 @@ func decodeStrict(path string, m map[string]any, out any) error {
 }
 
 type faninFile struct {
-	Listen        string         `yaml:"listen"`
-	Store         string         `yaml:"store"`
-	Log           Log            `yaml:"log"`
-	OwnerTokenEnv string         `yaml:"owner_token_env"`
-	QueueTokenEnv string         `yaml:"queue_token_env"`
-	Notify        Notify         `yaml:"notify"`
-	Redaction     Redaction      `yaml:"redaction"`
-	Models        Models         `yaml:"models"`
-	Prices        []Price        `yaml:"prices"`
-	Stats         Stats          `yaml:"stats"`
-	Metrics       Metrics        `yaml:"metrics"`
-	Defaults      map[string]any `yaml:"defaults"`
-	TrustedProxy  *TrustedProxy  `yaml:"trusted_proxy"`
-	OIDC          *OIDC          `yaml:"oidc"`
-	DrainTimeout  *Duration      `yaml:"drain_timeout"`
+	Listen        string `yaml:"listen"`
+	Store         string `yaml:"store"`
+	Log           Log    `yaml:"log"`
+	OwnerTokenEnv string `yaml:"owner_token_env"`
+	QueueTokenEnv string `yaml:"queue_token_env"`
+	// OwnerConfirmTokenEnv names the variable of the token that approves a go or cancel.
+	OwnerConfirmTokenEnv string         `yaml:"owner_confirm_token_env"`
+	Notify               Notify         `yaml:"notify"`
+	Redaction            Redaction      `yaml:"redaction"`
+	Models               Models         `yaml:"models"`
+	Prices               []Price        `yaml:"prices"`
+	Stats                Stats          `yaml:"stats"`
+	Metrics              Metrics        `yaml:"metrics"`
+	Defaults             map[string]any `yaml:"defaults"`
+	TrustedProxy         *TrustedProxy  `yaml:"trusted_proxy"`
+	OIDC                 *OIDC          `yaml:"oidc"`
+	DrainTimeout         *Duration      `yaml:"drain_timeout"`
 	// TelemetryRetention zero means model.DefaultTelemetryRetention.
 	TelemetryRetention Duration    `yaml:"telemetry_retention"`
 	SelfDeploy         *SelfDeploy `yaml:"self_deploy"`
@@ -270,7 +274,7 @@ func (t tree) build() (Config, error) {
 	if err := decodeStrict(t.path(fileFanin), t.root[fileFanin].m, &f); err != nil {
 		return Config{}, err
 	}
-	cfg := Config{Dir: t.dir, lines: t.keyLines(), Listen: f.Listen, Store: f.Store, Log: f.Log, OwnerTokenEnv: f.OwnerTokenEnv, QueueTokenEnv: f.QueueTokenEnv, Notify: f.Notify, Redaction: f.Redaction,
+	cfg := Config{Dir: t.dir, lines: t.keyLines(), Listen: f.Listen, Store: f.Store, Log: f.Log, OwnerTokenEnv: f.OwnerTokenEnv, QueueTokenEnv: f.QueueTokenEnv, OwnerConfirmTokenEnv: f.OwnerConfirmTokenEnv, Notify: f.Notify, Redaction: f.Redaction,
 		Models: f.Models, Prices: f.Prices, Stats: f.Stats, Metrics: f.Metrics, TrustedProxy: f.TrustedProxy, OIDC: f.OIDC,
 		TelemetryRetention: cmp.Or(f.TelemetryRetention, Duration(model.DefaultTelemetryRetention)),
 		EventRate: EventRate{MaxPerType: cmp.Or(f.EventRate.MaxPerType, DefaultEventRateMax),

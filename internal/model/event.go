@@ -92,6 +92,11 @@ const (
 	// EventSharedRedUnreadable records on a PR task a red whose failed log was unreadable, so it counted toward no
 	// shared red (SCENARIOS FX-3).
 	EventSharedRedUnreadable EventType = "shared_red_unreadable"
+	// EventConfirmationRequested records on a task a go or cancel that waits for the owner's confirmation (OA-68).
+	EventConfirmationRequested EventType = "confirmation_requested"
+	// EventConfirmationClosed records that a confirmation was approved, denied or expired; the detail names the
+	// confirmation, the status and why (OA-68).
+	EventConfirmationClosed EventType = "confirmation_closed"
 	// EventVerifyMaintainSkipped records on a project a weekly verify-maintain task fanind could not queue; the detail
 	// names the cause and the fix (SCENARIOS VF-29).
 	EventVerifyMaintainSkipped EventType = "verify_maintain_skipped"
@@ -288,6 +293,7 @@ var AllEventTypes = []EventType{
 	EventFixQueued, EventFixAdmitted, EventFixBlocked, EventTokenOverBudget, EventBudgetExceeded,
 	EventSharedRedOpened, EventSharedRedLifted, EventSharedRedUnreadable, EventVerifyMaintainSkipped,
 	EventUndriven, EventDriven, EventGatePhase,
+	EventConfirmationRequested, EventConfirmationClosed,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).
@@ -353,6 +359,7 @@ var EventClasses = map[EventType]EventClass{
 	EventFixQueued: EventClassState, EventFixAdmitted: EventClassState, EventFixBlocked: EventClassState,
 	EventBudgetExceeded:  EventClassState,
 	EventSharedRedOpened: EventClassState, EventSharedRedLifted: EventClassState, EventSharedRedUnreadable: EventClassState,
+	EventConfirmationRequested: EventClassState, EventConfirmationClosed: EventClassState,
 	EventVerifyMaintainSkipped: EventClassState,
 	EventUndriven:              EventClassState, EventDriven: EventClassState, EventGatePhase: EventClassState,
 }

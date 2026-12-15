@@ -35,6 +35,7 @@ var topLevel = []struct {
 	{"log", ClassRestart, func(c Config) any { return c.Log }},
 	{"owner_token_env", ClassRestart, func(c Config) any { return c.OwnerTokenEnv }},
 	{"queue_token_env", ClassRestart, func(c Config) any { return c.QueueTokenEnv }},
+	{"owner_confirm_token_env", ClassRestart, func(c Config) any { return c.OwnerConfirmTokenEnv }},
 	{"notify", ClassRestart, func(c Config) any { return c.Notify }},
 	{"redaction", ClassRestart, func(c Config) any { return c.Redaction }},
 	{"trusted_proxy", ClassRestart, func(c Config) any { return c.TrustedProxy }},
@@ -134,7 +135,7 @@ func yamlKey(f reflect.StructField) string {
 func KeepRestartOnly(next, old Config) Config {
 	out := next
 	out.Listen, out.Store, out.Log, out.OwnerTokenEnv = old.Listen, old.Store, old.Log, old.OwnerTokenEnv
-	out.QueueTokenEnv = old.QueueTokenEnv
+	out.QueueTokenEnv, out.OwnerConfirmTokenEnv = old.QueueTokenEnv, old.OwnerConfirmTokenEnv
 	out.Notify, out.Redaction, out.Forges, out.Picker, out.Triggers = old.Notify, old.Redaction, old.Forges, old.Picker, old.Triggers
 	out.TrustedProxy, out.OIDC, out.DrainTimeout, out.SelfDeploy = old.TrustedProxy, old.OIDC, old.DrainTimeout, old.SelfDeploy
 	out.API = old.API
