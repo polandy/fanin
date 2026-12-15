@@ -373,3 +373,35 @@ func TestAskScopeOffersOnlyNewPaths(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS SC-31
+func TestAskScopeBraces(t *testing.T) {
+	ctx := context.Background()
+	const brace = "cmd/fanin/testdata/config-effective-{alpha,beta}.{json,yaml}.golden"
+	t.Run("SC-31_a_brace_pattern_is_stored_expanded_never_literally", func(t *testing.T) {
+		e := newEnv(t)
+		id, ch := e.askAsync(t, scopeQuestion("cmd/fanin/testdata/config-effective-alpha.json.golden", brace))
+		q, err := e.st.Question(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []string{"cmd/fanin/testdata/config-effective-alpha.json.golden",
+			"cmd/fanin/testdata/config-effective-alpha.yaml.golden",
+			"cmd/fanin/testdata/config-effective-beta.json.golden",
+			"cmd/fanin/testdata/config-effective-beta.yaml.golden"}
+		if d := cmp.Diff(want, q.WidenPaths); d != "" {
+			t.Errorf("widen_paths (-want +got):\n%s", d)
+		}
+		if _, err := e.owner.Answer(ctx, taskID, "2", owner.Ref{QuestionID: id}); err != nil {
+			t.Fatalf("Answer: %v", err)
+		}
+		<-ch
+	})
+	t.Run("SC-31_only_unexpandable_braces_are_refused", func(t *testing.T) {
+		e := newEnv(t)
+		if _, err := e.svc.Ask(ctx, runID, testToken, scopeQuestion("docs/{a,{b,c}}.md")); !errors.Is(err,
+			model.ErrInvalidQuestion) {
+			t.Fatalf("Ask = %v, want ErrInvalidQuestion", err)
+		}
+	})
+}

@@ -2,6 +2,8 @@ package pathglob_test
 
 import (
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/polandy/fanin/internal/pathglob"
@@ -71,5 +73,33 @@ func TestMatchSC2(t *testing.T) {
 func TestUnescape(t *testing.T) {
 	if got := pathglob.Unescape(`a\[b\]\*\?`); got != "a[b]*?" {
 		t.Errorf("Unescape = %q, want %q", got, "a[b]*?")
+	}
+}
+
+// see SCENARIOS SC-31
+func TestExpandBracesSC31(t *testing.T) {
+	many := "a/{" + strings.Repeat("x,", pathglob.MaxPaths) + "x}.go"
+	tests := []struct {
+		name, in string
+		want     []string
+		ok       bool
+	}{
+		{"no_brace_is_itself", "web/b.ts", []string{"web/b.ts"}, true},
+		{"one_group", "docs/{a,b}.md", []string{"docs/a.md", "docs/b.md"}, true},
+		{"two_groups", "t/{a,b}.{json,yaml}", []string{"t/a.json", "t/a.yaml", "t/b.json", "t/b.yaml"}, true},
+		{"nested_is_dropped", "docs/{a,{b,c}}.md", nil, false},
+		{"unclosed_is_dropped", "docs/{a,b.md", nil, false},
+		{"stray_close_is_dropped", "docs/a}.md", nil, false},
+		{"close_before_open_is_dropped", "docs/}{a,b}.md", nil, false},
+		{"stray_close_after_a_group_is_dropped", "docs/{a,b}.md}", nil, false},
+		{"more_than_max_paths_is_dropped", many, nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := pathglob.ExpandBraces(tt.in)
+			if ok != tt.ok || !slices.Equal(got, tt.want) {
+				t.Errorf("ExpandBraces(%q) = %q, %v; want %q, %v", tt.in, got, ok, tt.want, tt.ok)
+			}
+		})
 	}
 }

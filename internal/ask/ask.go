@@ -73,7 +73,11 @@ func (s *Service) Ask(ctx context.Context, id model.RunID, token string, in fani
 			model.ErrInvalidQuestion, in.Class, faninmcp.NonRoutineKeys())
 	}
 	if scoped {
-		in.WidenPaths = widenCandidates(in)
+		raw := in.WidenPaths
+		if in.WidenPaths = widenCandidates(in); len(in.WidenPaths) == 0 {
+			return faninmcp.AskAnswer{}, fmt.Errorf("%w: widen_paths %q hold no path once braces are expanded; name "+
+				"exact files or globs without nested or unbalanced braces", model.ErrInvalidQuestion, raw)
+		}
 		if outside := scope.Outside(task.AllowedPaths, in.WidenPaths); len(task.AllowedPaths) > 0 {
 			if len(outside) == 0 {
 				s.d.Log.InfoContext(ctx, "ask: scope question names only allowed paths", "task_id", string(task.ID),
@@ -153,7 +157,8 @@ func answer(q model.OwnerQuestion) faninmcp.AskAnswer {
 	return a
 }
 
-// widenCandidates is the widen_paths of in plus every path or glob its text names, without duplicates.
+// widenCandidates is the widen_paths of in plus every path or glob its text names, braces expanded, without
+// duplicates.
 func widenCandidates(in faninmcp.Ask) []string {
 	out := slices.Clone(in.WidenPaths)
 	texts := []string{in.Question}
@@ -168,7 +173,7 @@ func widenCandidates(in faninmcp.Ask) []string {
 			}
 		}
 	}
-	return out
+	return scope.ExpandBraces(out)
 }
 
 // looksLikePath reports whether a word is a repo-relative path or glob: a slash plus a glob star, a trailing slash
