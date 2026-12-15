@@ -93,6 +93,36 @@ func TestStateBudgetChain(t *testing.T) {
 		}
 	})
 
+	t.Run("WD-28_a_predecessor_canceled_later_arms_the_waiter_from_the_cancel", func(t *testing.T) {
+		r := newBudgetRig(t)
+		r.h.addTask(ownerTask("r0"))
+		r.sync()
+		r.do(func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskState(ctx, "r0", model.TaskRunning, "test")
+		})
+		r.queuedAfter("c1", "r0", model.WaitPredecessor)
+		r.at(10 * time.Hour)
+		r.do(func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskState(ctx, "r0", model.TaskCanceled, "test")
+		})
+		if got, want := r.h.timers("c1")[TimerStateBudget], epoch.Add(34*time.Hour); !got.Equal(want) {
+			t.Fatalf("state_budget of c1 due = %v, want %v: a day after its predecessor was canceled", got, want)
+		}
+		r.at(34 * time.Hour)
+		if got := r.budgetAsked(); len(got) != 1 || got[0] != "c1" {
+			t.Errorf("budget questions for %v, want one for c1", got)
+		}
+	})
+
+	t.Run("WD-28_an_unknown_predecessor_is_no_live_one", func(t *testing.T) {
+		r := newBudgetRig(t)
+		r.queuedAfter("c1", "ghost", model.WaitPredecessor)
+		r.at(24 * time.Hour)
+		if got := r.budgetAsked(); len(got) != 1 || got[0] != "c1" {
+			t.Errorf("budget questions for %v, want one for c1", got)
+		}
+	})
+
 	t.Run("WD-28_an_acknowledged_question_is_not_asked_again_when_the_wait_kind_changes", func(t *testing.T) {
 		r := newBudgetRig(t)
 		r.queuedAfter(budgetTask, "", model.WaitActivePR)

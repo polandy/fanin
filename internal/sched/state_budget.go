@@ -50,9 +50,14 @@ type budgetFacts struct {
 	// leased says a driving lease is held; ciWait that a gate timer waits on pending checks.
 	leased bool
 	ciWait bool
-	// wait is the recorded queue wait; waitAt the newest queue_waiting, task_released or task_edited.
-	wait   model.WaitKind
-	waitAt time.Time
+	// wait is the recorded queue wait; waitAt the newest queue_waiting, task_released or task_edited; movedAt the
+	// newest task_released or task_edited; livePred says the first open after task is open and drives itself,
+	// predAt is since when that after task is in its state.
+	wait     model.WaitKind
+	waitAt   time.Time
+	movedAt  time.Time
+	livePred bool
+	predAt   time.Time
 	// retryable is the attr of the newest task_state; answeredAt the newest question_answered.
 	retryable  bool
 	answeredAt time.Time
@@ -60,10 +65,7 @@ type budgetFacts struct {
 
 // phaseOf is the budget phase of the task in f and since when it ran without progress; "" has no budget.
 func phaseOf(f budgetFacts) (model.BudgetPhase, time.Time) {
-	since := f.task.StateSince
-	if since.IsZero() {
-		since = f.task.CreatedAt
-	}
+	since := stateSince(f.task)
 	switch f.task.State {
 	case model.TaskRunning:
 		if f.run == model.RunReported {
@@ -85,8 +87,8 @@ func phaseOf(f budgetFacts) (model.BudgetPhase, time.Time) {
 			return model.PhaseGateRead, since
 		}
 	case model.TaskQueued:
-		if slices.Contains(blockedWaits, f.wait) {
-			return model.PhaseQueuedBlocked, later(since, f.waitAt)
+		if slices.Contains(blockedWaits, f.wait) && (f.wait != model.WaitPredecessor || !f.livePred) {
+			return model.PhaseQueuedBlocked, later(later(since, f.waitAt), f.predAt)
 		}
 	case model.TaskNeedsOwner, model.TaskPaused:
 		if !f.retryable {
@@ -101,6 +103,19 @@ func noReview(v model.GateVerdict) bool {
 	return v.State == model.VerdictRed && v.Reason == model.ReasonReviewNotReady &&
 		strings.Contains(v.Summary, gate.NoReviewPrefix)
 }
+
+// stateSince is when t entered its state, its creation when unset.
+func stateSince(t model.Task) time.Time {
+	if t.StateSince.IsZero() {
+		return t.CreatedAt
+	}
+	return t.StateSince
+}
+
+// livePredStates are the states of an after task that carries its own budget or owner question, so a task behind
+// it waits as planned; backlog, failed and the terminal states drive nothing.
+var livePredStates = []model.TaskState{model.TaskQueued, model.TaskRunning, model.TaskGating, model.TaskPostMerge,
+	model.TaskNeedsOwner, model.TaskPaused}
 
 func later(a, b time.Time) time.Time {
 	if b.After(a) {
@@ -129,15 +144,26 @@ func stateBudget(p config.Project, phase model.BudgetPhase) time.Duration {
 	return 0
 }
 
-// budgetMark is the phase and since of the newest budget_exceeded of a task; ok is false when it has none.
+// budgetMark is the phase and since of the newest budget_exceeded of a task; ok is false when it has none. current
+// says it covers the task's current phase stretch, so it is neither asked again nor closed.
 type budgetMark struct {
-	phase model.BudgetPhase
-	since string
-	ok    bool
+	phase   model.BudgetPhase
+	since   string
+	ok      bool
+	current bool
 }
 
-func (m budgetMark) is(phase model.BudgetPhase, since time.Time) bool {
-	return m.ok && m.phase == phase && m.since == sinceAttr(since)
+// covers reports whether m covers phase since since; a queued_blocked mark covers the whole queued stay since
+// moved, so a new wait kind does not ask again.
+func (m budgetMark) covers(phase model.BudgetPhase, since, moved time.Time) bool {
+	if !m.ok || m.phase != phase {
+		return false
+	}
+	if m.since == sinceAttr(since) {
+		return true
+	}
+	at, err := time.Parse(time.RFC3339Nano, m.since)
+	return phase == model.PhaseQueuedBlocked && err == nil && !at.Before(moved)
 }
 
 func sinceAttr(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
@@ -182,6 +208,7 @@ func (s *Scheduler) budgetState(ctx context.Context, id model.TaskID) (model.Bud
 	}
 	f.ciWait = ciWait
 	phase, since := phaseOf(f)
+	mark.current = mark.covers(phase, since, later(stateSince(task), f.movedAt))
 	return phase, since, mark, armed, nil
 }
 
@@ -242,6 +269,14 @@ func (s *Scheduler) budgetFacts(ctx context.Context, task model.Task) (budgetFac
 			return f, fmt.Errorf("sched: %w", rerr)
 		}
 		f.wait = kinds[task.ID]
+		if f.wait == model.WaitPredecessor {
+			if f.livePred, f.predAt, err = s.livePredecessor(ctx, task); err != nil {
+				return f, err
+			}
+		}
+		if f.movedAt, err = newest(model.EventTaskReleased, model.EventTaskEdited); err != nil {
+			return f, err
+		}
 		f.waitAt, err = newest(model.EventQueueWaiting, model.EventTaskReleased, model.EventTaskEdited)
 	case model.TaskNeedsOwner, model.TaskPaused:
 		ev, ok, rerr := s.lastTaskEvent(ctx, task.ID, model.EventTaskState)
@@ -252,6 +287,23 @@ func (s *Scheduler) budgetFacts(ctx context.Context, task model.Task) (budgetFac
 		f.answeredAt, err = at(model.EventQuestionAnswered)
 	}
 	return f, err
+}
+
+// livePredecessor reports whether the first after task of t that is not done is in a live state, and since when it
+// is in its state; an unknown one is not live.
+func (s *Scheduler) livePredecessor(ctx context.Context, t model.Task) (bool, time.Time, error) {
+	for _, id := range t.After {
+		pred, err := s.d.Store.Task(ctx, id)
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			return false, time.Time{}, nil
+		case err != nil:
+			return false, time.Time{}, fmt.Errorf("sched: read after task %s of %s for its state budget: %w", id, t.ID, err)
+		case pred.State != model.TaskDone:
+			return slices.Contains(livePredStates, pred.State), stateSince(pred), nil
+		}
+	}
+	return false, time.Time{}, nil
 }
 
 // lastTaskEvent is the newest event of typ of task id; ok is false when it has none.
@@ -274,7 +326,7 @@ func (s *Scheduler) fireStateBudget(ctx context.Context, p config.Project, t sto
 		return err
 	}
 	limit := stateBudget(p, phase)
-	if limit == 0 || mark.is(phase, since) {
+	if limit == 0 || mark.current {
 		return s.rearm(ctx, t, time.Time{}, nil)
 	}
 	now := s.d.Clock.Now()

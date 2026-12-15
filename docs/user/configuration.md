@@ -620,7 +620,7 @@ Settings, in a project file or under `defaults`:
 | `budgets.state.gate_read` | duration | `2m` | a gating task with no gate answer and no CI wait |
 | `budgets.state.review_start` | duration | `10m` | a PR whose only missing check is the review, with no review running |
 | `budgets.state.ci_pending` | duration | `2h` | pending CI checks without a new gate verdict |
-| `budgets.state.queued_blocked` | duration | `24h` | a queued task behind its `after` tasks, the active PR limit or the parked ceiling |
+| `budgets.state.queued_blocked` | duration | `24h` | a queued task behind a stuck `after` task, the active PR limit or the parked ceiling; a wait behind a live `after` task (queued, running, gating) has none, its head carries the budget |
 | `budgets.state.owner_reminder` | duration | `24h` | a task that waits on you and is not retryable gets a reminder note, no second question |
 | `stop_requires_base` | `always` \| `overlap` | `overlap` | whether a worker with an open PR must merge the base before it may stop: `overlap` only when the PR conflicts or shares a file with the base's new commits, `always` whenever it is behind (see Stopping behind the base) |
 | `post_merge_fail` | `hold_merges` \| `stop_all` | `hold_merges` | a failed `post_merge_hook` holds the project's merges; `stop_all` also starts no new worker until `fanin hold lift` (see Post-merge hook) |

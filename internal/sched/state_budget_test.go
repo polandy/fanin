@@ -387,7 +387,7 @@ func TestStateBudget(t *testing.T) {
 	})
 }
 
-// see SCENARIOS WD-28: the loop arms the budget on the queue_waiting it records and fires it on its clock.
+// see SCENARIOS WD-28: the loop records the queue wait behind a live predecessor and arms no budget for it.
 func TestStateBudgetLoop(t *testing.T) {
 	t.Run("WD-28_the_loop_asks_nothing_about_a_task_queued_behind_a_live_predecessor", func(t *testing.T) {
 		cfg := testConfig()
@@ -568,6 +568,10 @@ func TestPhaseOf(t *testing.T) {
 			verdict: model.GateVerdict{State: model.VerdictGreen, Ready: true, At: at(2)}}, model.PhaseGateRead, at(3)},
 		{"WD-28_a_retryable_pause_has_no_budget", budgetFacts{task: task(model.TaskPaused), retryable: true}, "", time.Time{}},
 		{"WD-28_a_queued_task_waiting_on_slots_has_no_budget", budgetFacts{task: task(model.TaskQueued), wait: model.WaitSlotsBusy}, "", time.Time{}},
+		{"WD-28_a_wait_behind_a_live_predecessor_has_no_budget", budgetFacts{task: task(model.TaskQueued),
+			wait: model.WaitPredecessor, livePred: true}, "", time.Time{}},
+		{"WD-28_a_dead_predecessor_counts_from_its_state_change", budgetFacts{task: task(model.TaskQueued),
+			wait: model.WaitPredecessor, waitAt: at(2), predAt: at(7)}, model.PhaseQueuedBlocked, at(7)},
 		{"WD-28_a_paused_answer_moves_the_owner_wait", budgetFacts{task: task(model.TaskPaused), answeredAt: at(9)}, model.PhaseOwnerWait, at(9)},
 	}
 	for _, c := range cases {

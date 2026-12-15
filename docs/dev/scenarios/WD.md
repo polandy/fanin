@@ -282,6 +282,12 @@ These scenarios cover how a hung loop is detected and killed.
   the open budget question. A restart keeps each deadline. A gating task waiting for the go (green, ready) and a
   task whose lease (merge, pre-go, verify, review) drives it have no budget; their age shows only in
   `fanin_task_state_age_seconds` (fanin-536, OB-37). A failed arm never fails the applied event: the task is
-  owed and the next timer pass arms it.
-- Source: owner task fanin-657. Test: `internal/sched/state_budget_test.go`, `internal/config/config_test.go`.
+  owed and the next timer pass arms it. A queued task whose first open `after` task is live (queued, running,
+  gating, post_merge, needs_owner, paused) waits as planned and has no budget: a chain of 3 behind a running task
+  asks nothing past the budget, a chain whose head is stuck asks exactly once, for the head, and a waiter behind a
+  canceled, failed, backlog or unknown task is the head, its budget counted from that task's state change. A
+  `queued_blocked` question is asked once per queued stay: a new wait kind neither re-asks an acknowledged one nor
+  closes an open one; `task_released`, `task_edited` or a new state start a new stay (fanin-1008).
+- Source: owner task fanin-657. Test: `internal/sched/state_budget_test.go`,
+  `internal/sched/state_budget_chain_test.go`, `internal/config/config_test.go`.
   Mark: NEW.

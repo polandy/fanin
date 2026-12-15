@@ -315,12 +315,20 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   | `gate_read` | gating, no verdict at or after `since`, no CI wait timer | `state_since`, `gate_retried` | `gate_read`, 2m |
   | `review_start` | gating, the current verdict is red only for `no review for head` | the verdict, `review_failed`, `review_timed_out` | `review_start`, 10m |
   | `ci_pending` | gating, a `gate_wait`, `gate_poll` or `gate_settle` timer armed | `state_since`, `gate_retried`, the current verdict | `ci_pending`, 2h |
-  | `queued_blocked` | queued, recorded wait `predecessor`, `active_pr` or `parked_ceiling` | `state_since`, `queue_waiting`, `task_released`, `task_edited` | `queued_blocked`, 24h |
+  | `queued_blocked` | queued, recorded wait `predecessor` (its first open `after` task not live), `active_pr` or `parked_ceiling` | `state_since`, `queue_waiting`, `task_released`, `task_edited`, the `state_since` of that `after` task | `queued_blocked`, 24h |
   | `owner_wait` | `needs_owner` or `paused`, newest `task_state` not retryable | `state_since`, `question_answered` | `owner_reminder`, 24h |
 
   A gating task whose current verdict is green and ready (the go wait) or that holds a merge, pre-go, verify or
   review lease has no budget: its age is `fanin_task_state_age_seconds` (fanin-536) only. Every other state has
-  none either. The timer is armed after the event handlers of `task_created`, `task_state`, `result_reported`,
+  none either.
+
+  A queued task whose first `after` task that is not done is live (queued, running, gating, post_merge,
+  needs_owner or paused) waits as planned and has no budget: that task carries its own budget or owner question,
+  so a chain of waiters behind a running task asks nothing, and a chain whose head stalls asks once, for the head
+  (fanin-1008). An `after` task that is backlog, failed, canceled or unknown drives nothing: the first waiter behind
+  it is the head of the stuck chain and its `queued_blocked` counts from that task's `state_since`; the waiters
+  behind the head wait on a queued task and ask nothing. A `task_state` event therefore also arms the budget of
+  every queued task of the project that names the task in `after`, since its wait kind stays `predecessor`. The timer is armed after the event handlers of `task_created`, `task_state`, `result_reported`,
   `gate_verdict`, `gate_retried`, the review ends, `queue_waiting`, `task_released`, `task_edited`,
   `question_answered`, `owner_go` and `task_resumed`, and at start for every open task; a timer already due at
   the same time stays, so a restart keeps each deadline. `reconciled` never arms it. A phase change without an
@@ -330,7 +338,9 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   the phase's command, recommended, and `Acknowledged`); the counter `fanin_state_budget_exceeded_total{phase}`
   counts it. No phase recommends a resume: none changed the task's input. An `owner_wait`, or a daemon without an
   owner channel, gets a note (`notified`) instead. A `budget_exceeded` of the same phase and `since` keeps the
-  budget off, so neither a later firing nor a restart asks again; once the task makes progress, the open budget
+  budget off, so neither a later firing nor a restart asks again; a `queued_blocked` one keeps it off for the whole
+  queued stay, so a new wait kind (`queue_waiting`) neither re-asks an acknowledged question nor closes an open one;
+  only a new `state_since`, `task_released` or `task_edited` starts a new stay that may ask again; once the task makes progress, the open budget
   question closes (`the task moved on`). An arm that cannot read the store is logged and owed: the applied event
   stands and the next timer pass arms it; failing there holds the project like any timer error.
 
