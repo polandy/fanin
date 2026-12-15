@@ -487,7 +487,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - When: the hold is lifted, by the merge of its fix PR or by a green base.
 - Then: each such task is moved on once and its waits are forgotten. A task whose worker is still open with its
   reported `done_pr` runs again (`gate_retried`): the head is read, tidied (catch-up of the base) and gated anew on
-  the same run. A task whose worker is gone is queued again and continues on a new run. A task the owner already
+  the same run; the catch-up's new head is what can go green, the red head itself stays red (GH-83). A task whose worker is gone is queued again and continues on a new run. A task the owner already
   moved on is only forgotten.
 - Source: owner task fanin-608 (2026-12-06). Test: `internal/sched/hold_park_test.go`. Mark: CHANGES.
 
@@ -726,3 +726,14 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Given: a store holds gating or post-merge tasks without a PR whose `gate_started` events name one.
 - Then: the migration stores the PR of the newest such event on the task; a task that has a PR keeps it.
 - Source: owner addition 2026-12-08. Test: `internal/store/gate_pr_migration_test.go`. Mark: CHANGES.
+
+**GH-83**
+- Given: a PR task got a red CI verdict (`reason` `ci_red`, failed checks in `red`) on head H, and a later gate read of
+  H is green: a rerun of the failed job, by fanind, the owner or the forge, passed.
+- Then: the gate stays red on H. The read records a red `gate_verdict` on H with the earlier failed checks and red
+  cause and the summary ending in "red earlier on this head; a later green attempt of the same head never counts,
+  only a new head can turn the gate green"; nothing merges, the red path goes on (fix nudge, breaker, triage). The
+  re-gate under the merge lock reads it the same way. Only a new head turns the gate green. A review, conflict,
+  behind, pending or verify red on H does not stick.
+- Source: fanin-1015 (fanin-818 #700 merged on a same-head rerun after two reds). Test:
+  `internal/sched/sticky_red_test.go`. Mark: NEW.

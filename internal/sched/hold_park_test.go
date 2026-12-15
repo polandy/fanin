@@ -40,6 +40,13 @@ func holdPR(n int, red ...string) forge.PR {
 	return pr
 }
 
+// caughtUpPR is holdPR n green on the new head the lift's catch-up of the base pushes (SCENARIOS GH-50, GH-83).
+func caughtUpPR(n int) forge.PR {
+	pr := holdPR(n)
+	pr.HeadSHA += "-caught-up"
+	return pr
+}
+
 // holdRig is a merge rig whose PR tasks may each hold an active PR, with max_parked_prs 2.
 func holdRig(t *testing.T) *mergeRig {
 	t.Helper()
@@ -151,7 +158,7 @@ func TestHoldPark(t *testing.T) {
 		}
 		r.addTask(ownerTask("n1"))
 		for i := range runs {
-			r.f.answerFor(holdPR(50 + i))
+			r.f.answerFor(caughtUpPR(50 + i))
 		}
 		r.advance(CIHoldRecheck)
 		r.until(func() bool { return len(r.holds()) == 0 })
@@ -349,7 +356,7 @@ func TestHoldPark(t *testing.T) {
 			r.send(gone.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventGone})
 			r.closeFeed(gone.Worker.Agent)
 			for i := range runs {
-				r.f.answerFor(holdPR(50 + i))
+				r.f.answerFor(caughtUpPR(50 + i))
 			}
 			base.set(greenBase())
 			r.advance(CIHoldRecheck)

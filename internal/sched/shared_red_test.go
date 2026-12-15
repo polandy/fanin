@@ -216,7 +216,7 @@ func TestSharedRed(t *testing.T) {
 		runs, h := r.sharedHold()
 		r.until(r.runIn(RunID(h.FixTask, 1), model.RunWorking))
 		for i := range runs {
-			r.f.answerFor(holdPR(50 + i))
+			r.f.answerFor(caughtUpPR(50 + i))
 		}
 		r.f.answerFor(holdPR(holdFixPR))
 		r.reportOwnerPR(h.FixTask, holdFixPR)

@@ -101,7 +101,7 @@ func TestMergeTimingsOB32(t *testing.T) {
 	})
 
 	t.Run("OB-32_fix_rounds_sum_over_the_runs_of_the_merged_task", func(t *testing.T) {
-		r := prRig(t, mergeConfig(), redPR(), redPR(), greenPR())
+		r := prRig(t, mergeConfig(), redPR(), redPR(), fixedHeadPR())
 		r.start()
 		run := r.startPR("a1", "")
 		r.redRound(run, 1)
