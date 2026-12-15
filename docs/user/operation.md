@@ -920,6 +920,11 @@ for each run; without them the command refuses to start and names the missing va
   `reserve_numbers: true`, the worker takes the number of each new migration or ADR from fanind instead of its
   checkout, so two parallel PRs never take the same one. A task that is canceled or done gives its numbers back; a
   PR whose new numbered file uses a number its task did not reserve is RED `reserve` until the worker renames it.
+- `fanin_pr_images` (`pr`, `files`: 1 to 10 `.png` or `.jpg` paths inside the worker's worktree, at most 2 MiB
+  each): hosts the images of a PR body. fanind checks that the PR is the run's own, pushes the images in one commit
+  to the branch `assets/pr-<n>-<slug>` with its own forge login and answers their raw URLs, so a UI PR never blocks
+  on a worker pushing an assets branch. The URLs pin the assets commit. GitHub forges only; fanin never deletes
+  these branches, so a merged PR keeps its images.
 
 A report counts only with the token of the task's current run; a report from an older run is refused and logged.
 A worker without MCP writes `result.json` (the same fields plus `"token"`) into its run directory instead. fanind

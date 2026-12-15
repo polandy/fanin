@@ -114,6 +114,8 @@ type Config struct {
 	Decide Decider
 	// Reserve hands out series numbers to a run's task; without it POST /api/v1/runs/{id}/reserve answers 500.
 	Reserve Reserver
+	// PRImages pushes a run's PR images; without it POST /api/v1/runs/{id}/pr-images answers 500.
+	PRImages PRImager
 	// Decisions reviews the recorded decisions; without it the decision routes answer 500.
 	Decisions DecisionReview
 	// Fleet feeds the hosts view; without it the snapshot lists no hosts.
@@ -360,22 +362,6 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 
 // Reaper asks for one reaper pass now; *sched.ReapTrigger is the real one.
 type Reaper interface{ Request() }
-
-// writeDraining answers 503 to a command that would start work while fanind drains (SCENARIOS RP-20).
-func writeDraining(w http.ResponseWriter) {
-	WriteError(w, http.StatusServiceUnavailable, wire.CodeDraining, drain.ErrDraining.Error())
-}
-
-// refuseInDrain answers 503 instead of next while fanind drains (SCENARIOS RP-20).
-func (s *Server) refuseInDrain(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.cfg.Drain.On() {
-			writeDraining(w)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
-}
 
 // WriteError writes the JSON error format. The message names what was wrong and what to do.
 func WriteError(w http.ResponseWriter, status int, code, message string) {

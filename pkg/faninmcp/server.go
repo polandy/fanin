@@ -17,6 +17,7 @@ const (
 	ToolAsk      = "fanin_ask"
 	ToolDecide   = "fanin_decide"
 	ToolReserve  = "fanin_reserve"
+	ToolPRImages = "fanin_pr_images"
 )
 
 // ServerName is the implementation name the worker server announces.
@@ -112,6 +113,19 @@ func NewServer(c *Client, version string) (*mcp.Server, error) {
 		}
 		return text(res.Text()), nil, nil
 	})
+	mcp.AddTool(srv, WriteTool(&mcp.Tool{
+		Name: ToolPRImages,
+		Description: "Host images for your PR body (screenshots, rendered crops) without a git push: give the PR " +
+			"number and 1 to 10 .png or .jpg files inside your worktree, at most 2 MiB each. fanind pushes them " +
+			"to the branch assets/pr-<n>-<slug> with its own forge login and answers one Markdown image line per " +
+			"file for the PR body. Never push an assets branch yourself, and never commit the images.",
+	}, "Host PR images", false, false), func(ctx context.Context, _ *mcp.CallToolRequest, in PRImages) (*mcp.CallToolResult, any, error) {
+		res, err := c.PRImages(ctx, in)
+		if err != nil {
+			return fail(ToolPRImages, c.BaseURL(), err), nil, nil
+		}
+		return text(res.Text()), nil, nil
+	})
 	return srv, nil
 }
 
@@ -119,7 +133,7 @@ func NewServer(c *Client, version string) (*mcp.Server, error) {
 func fail(tool, baseURL string, err error) *mcp.CallToolResult {
 	var apiErr *Error
 	msg := fmt.Sprintf("%s: %v", tool, err)
-	if !errors.As(err, &apiErr) {
+	if !errors.As(err, &apiErr) && !errors.Is(err, ErrPRImage) {
 		msg = fmt.Sprintf("%s: cannot reach fanind at %s: %v; check $%s; fanind restarts for deploys, so wait a minute and call the tool again before you write %s in the run directory",
 			tool, baseURL, err, EnvURL, ResultFileName)
 	}

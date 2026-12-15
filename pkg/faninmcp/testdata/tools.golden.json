@@ -144,6 +144,42 @@
   {
     "annotations": {
       "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Host PR images"
+    },
+    "description": "Host images for your PR body (screenshots, rendered crops) without a git push: give the PR number and 1 to 10 .png or .jpg files inside your worktree, at most 2 MiB each. fanind pushes them to the branch assets/pr-\u003cn\u003e-\u003cslug\u003e with its own forge login and answers one Markdown image line per file for the PR body. Never push an assets branch yourself, and never commit the images.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "files": {
+          "description": "1 to 10 paths of .png or .jpg files inside your worktree, at most 2 MiB each",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "pr": {
+          "description": "the number of this task's pull request the images are for",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "pr",
+        "files"
+      ],
+      "type": "object"
+    },
+    "name": "fanin_pr_images",
+    "title": "Host PR images"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
       "idempotentHint": true,
       "openWorldHint": false,
       "readOnlyHint": false,
