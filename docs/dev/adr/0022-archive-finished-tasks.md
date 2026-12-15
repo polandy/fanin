@@ -45,7 +45,7 @@ the full rows of archived tasks. The live store keeps a tombstone.
 off), and which nothing live still points at:
 
 - no active hold, open question, lease or armed timer of the task;
-- the stats watermark is at or past the task's last event (its facts are final), and its `task_loop` row is gone;
+- the stats watermark is at or past the task's last event (its facts are final), and its `task_loop` row holds no loop state (`has_loop = 0`);
 - no `queued`/`paused`/`backlog` task names it in `after_ids` unresolved (a satisfied wait is fine, the tombstone
   answers it);
 - the project is not mid-merge for it (project lock not held for the task).
@@ -55,7 +55,8 @@ off), and which nothing live still points at:
 
 **What moves.** Per task: its `tasks` row, `runs`, `run_progress`, `events`, `owner_questions`, `holds` (lifted),
 `task_edits`, `task_files`, `task_attachments`, `verify_runs`, `run_transcript`, `decisions`, `plans`,
-`blocker_ledgers` and `formal_results`. Rows
+`blocker_ledgers` and `formal_results`. The facts-only `task_loop` row (`has_loop = 0`) is moved with them and
+deleted from the live file with the tombstone. Rows
 that are project-scoped aggregates or that stats, learn, CI and explore read stay live: `explore_*`, `task_facts`,
 `run_facts`, `stats_*`, `ci_*`, `learn_*`, `milestones`, `token_usage`/`telemetry*`, `suspect_*`.
 
