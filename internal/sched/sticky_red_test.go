@@ -69,6 +69,9 @@ func TestStickyRed(t *testing.T) {
 		if v.State != model.VerdictRed || v.Head != greenPR().HeadSHA || !slices.Equal(v.Red, []string{"ci"}) {
 			t.Errorf("last verdict = %+v, want red on %s naming ci", v, greenPR().HeadSHA)
 		}
+		if !strings.Contains(v.Summary, StickyRedNote) {
+			t.Errorf("last verdict summary = %q, want %q", v.Summary, StickyRedNote)
+		}
 		if got := r.task("a1").State; got == model.TaskDone {
 			t.Errorf("task state = %s, want it not merged", got)
 		}
@@ -101,7 +104,7 @@ func TestTriageFlakyNeverReruns(t *testing.T) {
 	flaky := triage.Result{Class: triage.ClassFlaky, Diagnosis: diag}
 
 	t.Run("TR-3_flaky_queues_a_fix_lane_task_tells_the_worker_and_never_reruns", func(t *testing.T) {
-		r, tr, rr := triageRig(t, "", flaky, nil)
+		r, tr := triageRig(t, "", flaky, nil)
 		run := r.twoRoundsThenRed()
 		text := r.nudgedWith(run, 3)
 		fixes := r.fixTasks()
@@ -120,9 +123,6 @@ func TestTriageFlakyNeverReruns(t *testing.T) {
 		if !strings.Contains(text, string(fix.ID)) {
 			t.Errorf("nudge 3 does not name the fix task %s:\n%s", fix.ID, text)
 		}
-		if n := len(rr.reruns()); n != 0 {
-			t.Errorf("reruns = %v, want none", rr.reruns())
-		}
 		if n := len(tr.requests()); n != 1 {
 			t.Errorf("triage runs = %d, want 1", n)
 		}
@@ -132,7 +132,7 @@ func TestTriageFlakyNeverReruns(t *testing.T) {
 	})
 
 	t.Run("TR-3_red_then_a_green_attempt_on_the_same_head_stays_red_and_a_new_head_merges", func(t *testing.T) {
-		r, _, rr := triageRig(t, "", flaky, nil)
+		r, _ := triageRig(t, "", flaky, nil)
 		run := r.twoRoundsThenRed()
 		r.nudgedWith(run, 3)
 		r.greenOnRedHead(run, 4)
@@ -141,9 +141,6 @@ func TestTriageFlakyNeverReruns(t *testing.T) {
 		}
 		if n := len(r.fixTasks()); n != 1 {
 			t.Errorf("fix tasks = %d, want the one queued", n)
-		}
-		if n := len(rr.reruns()); n != 0 {
-			t.Errorf("reruns = %v, want none", rr.reruns())
 		}
 		if want := []string{string(prompt.NudgeFix)}; !slices.Contains(r.events("a1", model.EventWorkerNudged), want[0]) {
 			t.Errorf("nudges = %q, want fix nudges", r.events("a1", model.EventWorkerNudged))

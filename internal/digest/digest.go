@@ -25,6 +25,8 @@ const (
 	MaxAssertLines = 40
 	// AssertBlockLines is how many assertion lines one failing test or go message keeps.
 	AssertBlockLines = 10
+	// SeedFlag leads the shuffle seed go test prints; rerunning with it replays the test order.
+	SeedFlag = "-test.shuffle "
 	// SuspectTimeoutHint tells a fix task which test a go test timeout panic means.
 	SuspectTimeoutHint = "On a go test timeout panic the hung test is the one listed under \"running tests:\"; " +
 		"goroutines parked in t.Parallel() only wait for it."
@@ -71,6 +73,8 @@ type Job struct {
 	Errors []string
 	// FirstError is the first error line of the step's log, normalised by NormaliseError; empty when none reads as one.
 	FirstError string
+	// Seeds are the distinct go test -shuffle seeds the step's log printed, in log order.
+	Seeds []string
 }
 
 // Label is "job / step", the job alone, or empty for a log without job columns.
@@ -103,6 +107,7 @@ var (
 	goRunning  = regexp.MustCompile(`^\s*running tests:\s*$`)
 	goHung     = regexp.MustCompile(`^\s+(\S+) \(([^)]+)\)\s*$`)
 	pytestFail = regexp.MustCompile(`^FAILED (\S+)`)
+	goSeed     = regexp.MustCompile(regexp.QuoteMeta(SeedFlag) + `(\d+)`)
 	playwright = regexp.MustCompile(`^\s*\d+\) (?:\[[^\]]+\] › )?([^\s:]+):\d+(?::\d+)? › (.+?)(?: ─+)?$`)
 )
 
@@ -164,6 +169,7 @@ func (g *group) add(msg string) {
 	g.lines = append(g.lines, msg)
 	g.lint(msg)
 	g.errorLines(msg)
+	g.seed(msg)
 	if g.timeoutLine(msg) || g.goContinued(msg) {
 		return
 	}
@@ -188,6 +194,13 @@ func (g *group) add(msg string) {
 		return
 	}
 	g.assertions(msg)
+}
+
+// seed keeps the shuffle seed msg prints, once.
+func (g *group) seed(msg string) {
+	if m := goSeed.FindStringSubmatch(msg); m != nil && !slices.Contains(g.job.Seeds, m[1]) {
+		g.job.Seeds = append(g.job.Seeds, m[1])
+	}
 }
 
 // timeoutLine takes the lines of a go test timeout panic: the panic line, the "running tests:" header and the
@@ -358,6 +371,9 @@ func renderJob(j Job, budget int) string {
 	b.WriteString("FAILED " + label + "\n")
 	if len(j.Tests) > 0 {
 		b.WriteString("  tests: " + strings.Join(j.Tests, ", ") + "\n")
+	}
+	if len(j.Seeds) > 0 {
+		b.WriteString("  seeds: " + SeedFlag + strings.Join(j.Seeds, ", "+SeedFlag) + "\n")
 	}
 	out := headOf(b.String(), budget-1)
 	if room := budget - 1 - len(out); room > 0 && len(j.Errors) > 0 {

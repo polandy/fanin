@@ -52,36 +52,14 @@ func (f *fakeTriager) requests() []triage.Request {
 	return slices.Clone(f.reqs)
 }
 
-// fakeCIRerun records the heads whose failed runs it reran and answers err.
-type fakeCIRerun struct {
-	mu    sync.Mutex
-	heads []string
-	err   error
-}
-
-func (f *fakeCIRerun) RerunFailed(_ context.Context, _ config.Project, head string) ([]int64, error) {
-	offLoop("CIReruns.RerunFailed")
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.heads = append(f.heads, head)
-	return []int64{7}, f.err
-}
-
-func (f *fakeCIRerun) reruns() []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return slices.Clone(f.heads)
-}
-
-// triageRig is diagnosisRig with a triager that answers res or err and a CI rerunner.
-func triageRig(t *testing.T, upgrade string, res triage.Result, err error) (*mergeRig, *fakeTriager, *fakeCIRerun) {
+// triageRig is diagnosisRig with a triager that answers res or err.
+func triageRig(t *testing.T, upgrade string, res triage.Result, err error) (*mergeRig, *fakeTriager) {
 	t.Helper()
-	return triageRigWith(t, upgrade, &fakeTriager{res: res, err: err}, &fakeCIRerun{})
+	return triageRigWith(t, upgrade, &fakeTriager{res: res, err: err})
 }
 
-// triageRigWith is triageRig with the given triager and rerunner; a nil rerunner leaves Deps.CIRerun unset.
-func triageRigWith(t *testing.T, upgrade string, tr *fakeTriager, rr *fakeCIRerun) (*mergeRig, *fakeTriager,
-	*fakeCIRerun) {
+// triageRigWith is triageRig with the given triager.
+func triageRigWith(t *testing.T, upgrade string, tr *fakeTriager) (*mergeRig, *fakeTriager) {
 	t.Helper()
 	cfg := mergeConfig()
 	p := &cfg.Projects[0]
@@ -90,11 +68,8 @@ func triageRigWith(t *testing.T, upgrade string, tr *fakeTriager, rr *fakeCIReru
 	p.ModelRules = config.ModelRules{Upgrade: upgrade}
 	r := prRig(t, cfg, redPR())
 	r.triager = tr
-	if rr != nil {
-		r.ciRerun = rr
-	}
 	r.start()
-	return r, tr, rr
+	return r, tr
 }
 
 // triageClasses lists the triage_class attr of each triaged event of task id.
@@ -143,7 +118,7 @@ func TestTriageOwnerClasses(t *testing.T) {
 	for _, class := range []triage.Class{triage.ClassBrief, triage.ClassEnvironment} {
 		t.Run("TR-2_"+string(class)+"_asks_the_owner_with_the_diagnosis_and_starts_no_run", func(t *testing.T) {
 			diag := "the cause of " + string(class)
-			r, tr, _ := triageRig(t, modelOpus, triage.Result{Class: class, Diagnosis: diag}, nil)
+			r, tr := triageRig(t, modelOpus, triage.Result{Class: class, Diagnosis: diag}, nil)
 			run := r.twoRoundsThenRed()
 			r.until(r.taskIn("a1", model.TaskNeedsOwner))
 			reqs := tr.requests()
@@ -185,7 +160,7 @@ func TestTriageOwnerClasses(t *testing.T) {
 func TestTriageCapability(t *testing.T) {
 	t.Run("TR-4_capability_rolls_over_as_today_with_the_diagnosis_in_the_handover", func(t *testing.T) {
 		diag := "the fix needs a schema change the run missed"
-		r, _, _ := triageRig(t, modelOpus, triage.Result{Class: triage.ClassCapability, Diagnosis: diag}, nil)
+		r, _ := triageRig(t, modelOpus, triage.Result{Class: triage.ClassCapability, Diagnosis: diag}, nil)
 		run := r.twoRoundsThenRed()
 		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
 		spec := r.startSpec(AgentName("a1", 2))
@@ -222,7 +197,7 @@ func TestTriageFailClosed(t *testing.T) {
 		{"unknown_class", triage.Result{Class: "luck", Diagnosis: "bad day"}, nil},
 	} {
 		t.Run("TR-5_"+tc.name+"_falls_back_to_todays_path", func(t *testing.T) {
-			r, tr, rr := triageRig(t, "", tc.res, tc.err)
+			r, tr := triageRig(t, "", tc.res, tc.err)
 			run := r.twoRoundsThenRed()
 			r.nudgedWith(run, 3)
 			want := []string{string(prompt.NudgeFix), string(prompt.NudgeFix), string(prompt.NudgeFix)}
@@ -234,9 +209,6 @@ func TestTriageFailClosed(t *testing.T) {
 			}
 			if n := len(tr.requests()); n != 1 {
 				t.Errorf("triage runs = %d, want 1", n)
-			}
-			if n := len(rr.reruns()); n != 0 {
-				t.Errorf("reruns = %d, want none", n)
 			}
 			if got := r.task("a1").State; got == model.TaskNeedsOwner {
 				t.Errorf("task state = %s, want no owner question", got)
@@ -256,7 +228,7 @@ func TestTriageFailClosed(t *testing.T) {
 
 // see SCENARIOS TR-1
 func TestTriageOncePerRun(t *testing.T) {
-	r, tr, _ := triageRig(t, "", triage.Result{Class: triage.ClassCapability, Diagnosis: "hard"}, nil)
+	r, tr := triageRig(t, "", triage.Result{Class: triage.ClassCapability, Diagnosis: "hard"}, nil)
 	run := r.twoRoundsThenRed()
 	r.nudgedWith(run, 3)
 	r.until(r.runIn(run.ID, model.RunWorking))
@@ -272,7 +244,7 @@ func TestTriageEdges(t *testing.T) {
 	capability := triage.Result{Class: triage.ClassCapability, Diagnosis: "hard"}
 
 	t.Run("TR-1_a_repeated_red_cause_is_triaged_before_the_breaker", func(t *testing.T) {
-		r, tr, _ := triageRig(t, "", capability, nil)
+		r, tr := triageRig(t, "", capability, nil)
 		run := r.startPR("a1", "")
 		r.causeRound(run, 1, "TestX")
 		r.f.answer(causePR("TestX", 2))
@@ -288,7 +260,7 @@ func TestTriageEdges(t *testing.T) {
 	})
 
 	t.Run("TR-5_a_triage_lease_an_earlier_fanind_left_is_failed", func(t *testing.T) {
-		r, tr, _ := triageRig(t, "", capability, nil)
+		r, tr := triageRig(t, "", capability, nil)
 		run := r.startPR("a1", "")
 		r.redRound(run, 1)
 		r.redRound(run, 2)
@@ -312,7 +284,7 @@ func TestTriageEdges(t *testing.T) {
 	t.Run("TR-1_a_triage_that_returns_after_the_task_ended_changes_nothing", func(t *testing.T) {
 		tr := &fakeTriager{res: triage.Result{Class: triage.ClassBrief, Diagnosis: diagVague},
 			held: make(chan struct{}, 1), release: make(chan struct{})}
-		r, _, _ := triageRigWith(t, "", tr, &fakeCIRerun{})
+		r, _ := triageRigWith(t, "", tr)
 		r.twoRoundsThenRed()
 		r.await(tr.held)
 		r.cancelTask("a1")
@@ -334,7 +306,7 @@ func TestTriageEdges(t *testing.T) {
 	t.Run("TR-5_a_triage_past_its_lease_is_failed_and_its_late_answer_dropped", func(t *testing.T) {
 		tr := &fakeTriager{res: triage.Result{Class: triage.ClassBrief, Diagnosis: diagVague},
 			held: make(chan struct{}, 1), release: make(chan struct{})}
-		r, _, _ := triageRigWith(t, "", tr, &fakeCIRerun{})
+		r, _ := triageRigWith(t, "", tr)
 		run := r.twoRoundsThenRed()
 		r.await(tr.held)
 		r.advance(triage.DefaultTimeout + LeaseSlack + time.Minute)
@@ -352,7 +324,7 @@ func TestTriageEdges(t *testing.T) {
 	t.Run("TR-5_a_triage_whose_lease_ended_in_the_store_drops_its_answer", func(t *testing.T) {
 		tr := &fakeTriager{res: triage.Result{Class: triage.ClassBrief, Diagnosis: diagVague},
 			held: make(chan struct{}, 1), release: make(chan struct{})}
-		r, _, _ := triageRigWith(t, "", tr, &fakeCIRerun{})
+		r, _ := triageRigWith(t, "", tr)
 		r.twoRoundsThenRed()
 		r.await(tr.held)
 		ls, err := r.st.Leases(t.Context())
@@ -380,7 +352,7 @@ func TestTriageUnwritable(t *testing.T) {
 		t.Run("TR-5_a_"+string(class)+"_triage_that_cannot_be_recorded_fails_the_step", func(t *testing.T) {
 			tr := &fakeTriager{res: triage.Result{Class: class, Diagnosis: "why"},
 				held: make(chan struct{}, 1), release: make(chan struct{})}
-			r, _, _ := triageRigWith(t, "", tr, &fakeCIRerun{})
+			r, _ := triageRigWith(t, "", tr)
 			r.twoRoundsThenRed()
 			r.await(tr.held)
 			r.fault("events", "INSERT")

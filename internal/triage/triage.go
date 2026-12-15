@@ -128,7 +128,7 @@ func Prompt(req Request) string {
 	b.WriteString("\nSort the failure into one class:\n")
 	fmt.Fprintf(&b, "- %s: the task text is wrong or ambiguous.\n", ClassBrief)
 	fmt.Fprintf(&b, "- %s: tooling, secrets, the host or the forge are broken; nix \"copying path\" lines are normal, only a real fetch error counts.\n", ClassEnvironment)
-	fmt.Fprintf(&b, "- %s: a nondeterministic test or CI; a rerun may pass.\n", ClassFlaky)
+	fmt.Fprintf(&b, "- %s: a nondeterministic test or CI (timeout, hang, crash); it stays red and gets a fix task, never a rerun.\n", ClassFlaky)
 	fmt.Fprintf(&b, "- %s: the task is sound and the model could not do it.\n", ClassCapability)
 	b.WriteString("End your answer with exactly one last line, nothing after it:\n")
 	fmt.Fprintf(&b, "TRIAGE %s: <diagnosis>\n", choices())

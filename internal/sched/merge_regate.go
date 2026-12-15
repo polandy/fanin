@@ -15,6 +15,9 @@ func (s *Scheduler) regate(ctx context.Context, j mergeJob) (end mergeEnd, head 
 	}
 	res, err := s.readGate(ctx, j)
 	if err == nil {
+		res, err = s.stickyRed(ctx, j.run.TaskID, res)
+	}
+	if err == nil {
 		switch {
 		case res.Verdict.IsGreen() && res.Draft:
 			return mergeEnd{draft: true}, "", true

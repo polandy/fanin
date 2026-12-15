@@ -217,12 +217,6 @@ type Rerunner interface {
 	Rerun(ctx context.Context, repo string, id int64) error
 }
 
-// FailedRerunner reruns the failed jobs of a finished workflow run (see SCENARIOS TR-3).
-type FailedRerunner interface {
-	// RerunFailed reruns the failed jobs of run id in repo.
-	RerunFailed(ctx context.Context, repo string, id int64) error
-}
-
 // BranchChecks reads the checks on the head of a branch, such as the base branch before a merge (see SCENARIOS
 // MG-8).
 type BranchChecks interface {
