@@ -838,3 +838,14 @@ func TestScopeQuestionRecommended(t *testing.T) {
 			}
 		})
 }
+
+// see SCENARIOS SC-30
+func TestScopeRaisedMarkerSC30(t *testing.T) {
+	for name, text := range map[string]string{"ask": ScopeAskText, "overflow": ScopeOverflowText} {
+		t.Run("SC-30_marker_in_"+name, func(t *testing.T) {
+			if !strings.Contains(text, scopeRaisedMarker) {
+				t.Errorf("%q lacks the marker %q fanind uses to skip its own questions", text, scopeRaisedMarker)
+			}
+		})
+	}
+}

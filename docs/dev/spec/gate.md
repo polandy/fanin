@@ -286,7 +286,8 @@ It runs at four entries:
   `scope.CIGuardPaths`, `scope.ProtectedPaths`, `scope.VerifyScripts` and `scope.SecretLike`, a glob or directory
   counting when it may cover one (`scope.Overlaps`). A protected path (`scope.RefusedProtected`) leaves the question
   open and `sched.nameProtected` appends the protected paths to its text; a recommendation to keep the scope is
-  never answered. The `scope_widened` event and the decision carry the worker's question as the reason.
+  never answered. A scope question fanind raised itself after a refusal (`sched.ScopeAskText`,
+  `sched.ScopeOverflowText`) is never weighed again, so the refusal stands until the owner answers. The `scope_widened` event and the decision carry the worker's question as the reason.
 - A `blocked` report while the files of the PR the task holds leave the scope: a pass nudges the worker on with
   `nudge-scope-widened`, in place of the stuck question.
 - A `blocked` report whose `widen_paths` name files outside the scope (a push the verify scope step refused, with or
