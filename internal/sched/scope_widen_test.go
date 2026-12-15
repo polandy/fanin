@@ -204,6 +204,7 @@ func TestScopeAutoWidenRefused(t *testing.T) {
 				b := ownerTask("b1")
 				b.AllowedPaths = tc.other
 				b.After = []model.TaskID{"a1"}
+				b.State = model.TaskPaused // a queued holder that never started yields instead (SC-29)
 				r.addTask(b)
 			}
 			r.report(run, donePR)
