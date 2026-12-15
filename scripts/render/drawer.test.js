@@ -1,5 +1,6 @@
 'use strict';
-// SCENARIOS UI-14: the pipeline view's detail drawer, in a real browser against a stub daemon.
+// SCENARIOS UI-14: the pipeline view's detail drawer, the permanent inspector of UI-R41, in a real browser against a
+// stub daemon.
 const test = require('node:test');
 const assert = require('node:assert');
 const { chromium } = require('playwright');
@@ -8,7 +9,7 @@ const H = require('./helpers.js');
 const { T0 } = H;
 const task = (id, state, extra = {}) => H.task(id, 'p', state, { created_at: new Date(T0).toISOString(), ...extra });
 
-// snapshotOf has 14 queued tasks, so the lower chains sit below the first screen.
+// snapshotOf has 14 queued tasks (one rail card) and an owner band above the cells, so the gate card sits below a short screen.
 function snapshotOf(two) {
   const tasks = [];
   for (let i = 0; i < 14; i++) tasks.push({ ...task('q' + i, 'queued'), created_at: new Date(T0 + i * 1000).toISOString() });
@@ -40,10 +41,12 @@ async function open(browser, base, height = 600) {
   return H.openPage(browser, base, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: { width: 1280, height } });
 }
 
+// emptied waits for the inspector to show its empty state after a close.
+const emptied = (page) => page.waitForFunction(() => document.getElementById('drawer-title').textContent === 'Overview');
 const pick = (page, id) => page.evaluate((i) => document.querySelector(`.node[data-id="${i}"]`).click(), id);
 const graph = (page) => page.evaluate(() => {
   const c = document.querySelector('.canvas').getBoundingClientRect();
-  return { w: c.width, transform: document.querySelector('.scaler').style.transform, top: Math.round(c.top + window.scrollY) };
+  return { w: c.width, transform: getComputedStyle(document.querySelector('.canvas')).transform, top: Math.round(c.top + window.scrollY) };
 });
 
 test('UI-14 the detail drawer', async (t) => {
@@ -51,7 +54,7 @@ test('UI-14 the detail drawer', async (t) => {
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); daemon.close(); });
 
-  await t.test('opening scrolls the node into view without moving the graph, closing restores the scroll', async () => {
+  await t.test('selecting scrolls the node into view without moving the board, closing restores the scroll', async () => {
     const { context, page, errors } = await open(browser, daemon.base, 200);
     try {
       // 120 px into the canvas, below the insight strip (UI-R19)
@@ -61,21 +64,22 @@ test('UI-14 the detail drawer', async (t) => {
       const sy = await page.evaluate(() => window.scrollY);
       assert.strictEqual(sy, y0);
 
-      await pick(page, 'rdy');
       await page.waitForSelector('#drawer[open]');
+      await pick(page, 'rdy');
+      await page.waitForFunction(() => document.getElementById('drawer-title').textContent === 'Task rdy');
       const seen = await page.evaluate(() => {
         const n = document.querySelector('.node[data-id="rdy"]').getBoundingClientRect();
         const d = document.getElementById('drawer').getBoundingClientRect();
         return { top: n.top, bottom: n.bottom, right: n.right, innerHeight: window.innerHeight, drawerLeft: d.left, drawerPosition: getComputedStyle(document.getElementById('drawer')).position };
       });
-      assert.strictEqual(seen.drawerPosition, 'fixed');
+      assert.strictEqual(seen.drawerPosition, 'sticky');
       assert.ok(seen.top >= 0 && seen.bottom <= seen.innerHeight, `node is in the viewport: ${JSON.stringify(seen)}`);
       assert.ok(seen.right <= seen.drawerLeft, 'node is not under the drawer');
       assert.notStrictEqual(await page.evaluate(() => window.scrollY), y0, 'opening scrolled the page');
       assert.deepStrictEqual(await graph(page), before, 'the graph did not move or rescale');
 
       await page.locator('#drawer .dclose').click();
-      await page.waitForSelector('#drawer', { state: 'hidden' });
+      await emptied(page);
       assert.strictEqual(await page.evaluate(() => window.scrollY), y0, 'closing restores the exact scroll');
       assert.deepStrictEqual(await graph(page), before);
       assert.deepStrictEqual(errors, []);
@@ -234,13 +238,16 @@ test('UI-14 the detail drawer', async (t) => {
     } finally { await context.close(); }
   });
 
-  await t.test('Escape closes the drawer', async () => {
+  await t.test('Escape empties the inspector; it stays open with Needs you, Moving now and Merged today', async () => {
     const { context, page } = await open(browser, daemon.base);
     try {
       await pick(page, 'fix');
-      await page.waitForSelector('#drawer[open]');
+      await page.waitForFunction(() => document.getElementById('drawer-title').textContent === 'Task fix');
       await page.keyboard.press('Escape');
-      await page.waitForSelector('#drawer', { state: 'hidden' });
+      await emptied(page);
+      assert.deepStrictEqual(await page.locator('#drawer .insp-sec h3').evaluateAll((ns) => ns.map((n) => n.firstChild.textContent)), ['Needs you', 'Moving now', 'Merged today']);
+      await page.locator('#drawer .insp-sec[data-section="moving"] button', { hasText: 'Task fix' }).click();
+      await page.waitForFunction(() => document.getElementById('drawer-title').textContent === 'Task fix');
     } finally { await context.close(); }
   });
 });
@@ -301,7 +308,7 @@ test('UI-R04b the drawer focus, live re-render and reveal', async (t) => {
     const { context, page } = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: { width: 1440, height: 900 } });
     try {
       await page.locator('.node[data-id="ask"]').click();
-      await page.waitForSelector('#drawer[open]');
+      await page.waitForFunction(() => document.getElementById('drawer-title').textContent === 'Ask one');
       assert.strictEqual(await active(page), 'drawer-title');
       assert.strictEqual(await page.evaluate(() => document.getElementById('drawer').getAttribute('aria-modal')), 'false');
       let stops = 0;
@@ -311,7 +318,7 @@ test('UI-R04b the drawer focus, live re-render and reveal', async (t) => {
       }
       assert.ok(stops < 5, 'an option button is within 5 Tab stops');
       await page.keyboard.press('Escape');
-      await page.waitForSelector('#drawer', { state: 'hidden' });
+      await emptied(page);
       assert.strictEqual(await active(page), 'ask');
     } finally { await context.close(); }
   });

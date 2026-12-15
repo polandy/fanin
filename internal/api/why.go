@@ -27,13 +27,15 @@ const (
 	WhyGate          WhyCode = "gate"
 	WhyTimer         WhyCode = "timer"
 	WhyReady         WhyCode = "ready"
+	// WhyUndriven is a task the reconciliation pass flagged as undriven (SCENARIOS WD-30).
+	WhyUndriven WhyCode = "undriven"
 	// WhyNoDriver means no reason was found; that is a bug (SCENARIOS BR-13).
 	WhyNoDriver WhyCode = "no_driver"
 )
 
 // AllWhyCodes lists every WhyCode in precedence order.
 var AllWhyCodes = []WhyCode{WhyTerminal, WhyOwnerQuestion, WhyOwnerAction, WhyHold, WhyProjectPaused, WhyAfterTasks,
-	WhyPRLimit, WhyNoSlot, WhyWorkerRunning, WhyLease, WhyGate, WhyTimer, WhyReady, WhyNoDriver}
+	WhyPRLimit, WhyNoSlot, WhyUndriven, WhyWorkerRunning, WhyLease, WhyGate, WhyTimer, WhyReady, WhyNoDriver}
 
 // waitWhy is the reason code each wait kind of a queued task shows as.
 var waitWhy = map[model.WaitKind]WhyCode{
@@ -84,8 +86,18 @@ type WhyInput struct {
 	Leases    []LeaseInFlight
 	// Verdict is the task's newest gate verdict; nil for none.
 	Verdict *model.GateVerdict
+	// GateHead is the head the gate runs on when it started after Verdict on another head; empty otherwise.
+	GateHead string
 	// Timers are the task's armed timers, by due time.
 	Timers []ArmedTimer
+	// Undriven is the task's open undriven episode; nil for none.
+	Undriven *UndrivenFlag
+}
+
+// UndrivenFlag is an open undriven episode: since when, and the repair it names.
+type UndrivenFlag struct {
+	Since  time.Time
+	Repair model.UndrivenRepair
 }
 
 // Why is the one reason that holds a task.
@@ -120,6 +132,10 @@ func WhyOf(in WhyInput) Why {
 	if w, ok := waitingWhy(in); ok {
 		return w
 	}
+	if u := in.Undriven; u != nil {
+		return newWhy(WhyUndriven, u.Since, "task %s is %s with no driver on two reconcile passes; the owner confirms the repair: %s",
+			t.ID, t.State, repairLine(string(t.ID), u.Repair))
+	}
 	return driverWhy(in)
 }
 
@@ -142,7 +158,7 @@ func driverWhy(in WhyInput) Why {
 			l.TakenAt.UTC().Format(time.RFC3339))
 	}
 	if t.State == model.TaskGating {
-		return gateWhy(t, in.Verdict)
+		return gateWhy(t, in.Verdict, in.GateHead)
 	}
 	if len(in.Timers) > 0 {
 		tm := in.Timers[0]
@@ -219,14 +235,15 @@ func waitingWhy(in WhyInput) (Why, bool) {
 }
 
 // gateWhy names the gate phase a gating task waits in.
-func gateWhy(t model.Task, v *model.GateVerdict) Why {
+func gateWhy(t model.Task, v *model.GateVerdict, gateHead string) Why {
+	if v != nil && gateHead != "" {
+		return newWhy(WhyGate, v.At, "task %s waits for the gate, which runs on the new head %s of PR #%d; the verdict of head %s is old",
+			t.ID, shortSHA(gateHead), v.PR, shortSHA(v.Head))
+	}
 	if v == nil {
 		return newWhy(WhyGate, t.UpdatedAt, "task %s is gating and waits for its first gate read", t.ID)
 	}
-	head := v.Head
-	if len(head) > shortHead {
-		head = head[:shortHead]
-	}
+	head := shortSHA(v.Head)
 	var phase string
 	switch {
 	case v.State == model.VerdictPending:
@@ -248,4 +265,15 @@ func sentenceBody(text string) string {
 
 func newWhy(code WhyCode, since time.Time, format string, a ...any) Why {
 	return Why{Code: code, Since: since, Sentence: fmt.Sprintf(format, a...) + "."}
+}
+
+// shortSHA cuts a head to the short form a sentence shows; an empty head reads "unknown".
+func shortSHA(head string) string {
+	if head == "" {
+		return "unknown"
+	}
+	if len(head) > shortHead {
+		return head[:shortHead]
+	}
+	return head
 }

@@ -85,6 +85,9 @@ func (s *Server) whyInput(ctx context.Context, t model.Task) (WhyInput, error) {
 		if in.AfterOpen, err = s.openAfter(ctx, dto.After); err != nil {
 			return in, err
 		}
+		if u := dto.Undriven; u != nil {
+			in.Undriven = &UndrivenFlag{Since: u.Since, Repair: model.UndrivenRepair(u.Repair)}
+		}
 	}
 	if i := slices.IndexFunc(f.questions, func(q model.OwnerQuestion) bool { return q.TaskID == t.ID }); i >= 0 {
 		in.Question = &f.questions[i]
@@ -100,6 +103,9 @@ func (s *Server) whyInput(ctx context.Context, t model.Task) (WhyInput, error) {
 			return in, fmt.Errorf("read the gate verdict of task %q (event %d): %w", t.ID, ev.Seq, err)
 		}
 		in.Verdict = &v
+		if started := f.gateStarts[t.ID]; verdictStale(ev, v, started, started.Seq != 0) {
+			in.GateHead = gateStartedHead(started)
+		}
 	}
 	if in.Leases, err = s.leasesOf(ctx, t.ID); err != nil {
 		return in, err

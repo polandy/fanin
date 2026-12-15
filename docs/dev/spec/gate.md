@@ -129,6 +129,65 @@ head and reviewer stay empty, `at` is the event's time, and the state is `green`
 note. Anything else is an error wrapping `model.ErrMalformedVerdict`, never a verdict: JSON that does not decode
 or names an unknown field, a state outside the three, a PR below 1, or a line without a PR number.
 
+## Gate phase (SCENARIOS GH-84 to GH-90)
+
+A gating task stays in the task state `gating`; what it waits on is its **gate phase**, a view the daemon computes and
+every client shows as it is (`tasks[].gate` of the snapshot, see [ui](ui.md#gate-object-tasksgate)). No client derives
+a phase.
+
+**Conditions.** Each gate turn (`gateRead`, pending answers included) derives four conditions from the PR it read
+(`gate.NewReading`):
+
+| Condition | Values | From |
+|---|---|---|
+| up to date with the base | `up_to_date`, `behind` (with the commit count when the gate compared), `conflict`, `unknown` | `Mergeable` (`CONFLICTING` is `conflict`, `MERGEABLE` is `up_to_date`, anything else `unknown`); a `behind` red (`Result.Behind`) or a base merge fanind runs before the review or verify (`catchUpThen`) is `behind` |
+| CI | `running` (n of m green and the open checks), `green`, `red` (the failed checks), `none` (no check), `unknown` | the latest check of each name except `fanin/review`, `fanin/verify` included; a required check nobody posted counts as open; a head without a needed verify verdict has `fanin/verify` open; a sticky red (GH-83) stays `red` with its failed checks |
+| review | `runs`, `ready`, `adopted`, `not_ready`, `none`, `unknown` | the newest `fanin/review` status of the head; a review lease in flight is `runs`; `adopted` is a success that no review run of this head posted (the base-merge carry, `review_skip_paths`, the owner's acceptance, `gate.ReviewAdopted`); a state outside success, pending and failure is `unknown` |
+| merge turn | `none` (not in line), `queued` (position from 1 and the task ahead), `next`, `merging` | the API: the task that holds its project's `merge` lease merges; every other gating task whose phase would be merging lines up behind it by the start of its phase |
+
+A read that fails (an error of the turn, a final `ErrUnreachable`, or a failed read the watcher retries) keeps the
+head of the reading before and sets every condition to `unknown` (`gate.UnreadableReading`).
+
+**Precedence.** The phase is the first row that holds (`gate.PhaseOf`); CI and a review that run at once are `ci_runs`:
+
+| Phase | Word | Holds when | Waits on |
+|---|---|---|---|
+| `undriven` | Nothing drives this | an open undriven episode (WD-30) | `owner` |
+| `waits_go` | Waits for your go | a ready verdict waits for the go, or an open owner question of the task | `owner` |
+| `unreadable` | Gate unreadable | no reading stored yet, a failed read, or CI or review `unknown` | `forge` |
+| `being_fixed` | Being fixed | CI `red`, base `conflict` or review `not_ready` | `worker` |
+| `catching_up` | Catching up with main | base `behind` | `fanin` |
+| `ci_runs` | CI runs | CI `running` | `ci` |
+| `review_runs` | Review runs | review `runs` or `none` (fanind starts it next) | `review` |
+| `held` | Held | an active hold that stops the task's merge (`Hold.StopsMerge`) | `hold` |
+| `merge_turn` | Waits for merge turn | turn `queued` | `merge_turn` |
+| `merging` | Merging | none of the above | `fanin` |
+
+A reading that is missing, unreadable or has an `unknown` CI or review never reaches a row below `unreadable`, so an
+unreadable forge answer never shows a green-looking phase (GH-88, GH-89). A base `unknown` (GitHub still computes
+`mergeable`) blocks nothing.
+
+**Record.** The scheduler stores the reading with the phase it gives on its own (`gate.ReadingPhase`, the rows from
+`unreadable` down without the hold and the turn) in `task_gate` (see [store](store.md#tables)). A read whose reading
+equals the stored one (`GateReading.SameAs`, the CI start time left out) writes nothing. A changed reading rewrites the
+row; a changed phase also sets `since` to now and appends one `gate_phase` event (attrs `gate_phase`, `head`; detail
+`<word> #<pr> at <head>`). The row is read from the store on each turn, so a restart neither loses the object nor
+appends an event for an unchanged read (GH-86, GH-87).
+
+**Object.** The API builds the gate object of every gating task from the stored record and the facts the snapshot
+already holds (the undriven episode, the verdict's `ready`, the open questions, the holds, the `merge` leases):
+`phase`, `word`, `sentence`, `waits_on`, `since` (the start of the fact that sets the phase: the undriven episode, the
+go or question, the hold, else the stored phase's `since`), `head`, the four conditions and `eta`. The sentence names
+the numbers, for example "CI runs on abc123d: 9 of 12 green, test and e2e still running. Usually green after 13 min,
+about 6 min left." It names at most three checks and counts the rest.
+
+**ETA (GH-90).** Only for `ci_runs` and only with history: the median CI time of the project's newest
+`gate.UsualHeads` (20) heads whose stored CI runs all passed, from the first start to the last finish
+(`Store.CIGreenSpans`), with at least `gate.UsualMinHeads` (3) of them. `eta` is the oldest open check's start plus
+that median; once it is past the sentence says "this run takes longer" and `eta` is absent. Without history, or
+without a start time, there is no `eta` and no `usual_minutes`. An unreadable history fails the snapshot, never a
+gate without it.
+
 ## Gate start (SCENARIOS GH-39 to GH-43)
 
 Each gate turn the scheduler starts appends one `gate_started` event, detail `#<n> at <head>`, in the transaction
@@ -137,7 +196,7 @@ turn starts on a `done_pr` report or on a new PR head without one (see [sched](s
 A head equal to `gated_head` starts no turn, so a webhook and a reconcile pass that see the same head give one
 `gate_started`. A head that cannot be read starts nothing and records no verdict.
 
-## Task scope (SCENARIOS SC-1 to SC-27)
+## Task scope (SCENARIOS SC-1 to SC-29)
 
 `internal/scope` owns a task's `allowed_paths`. `scope.Validate` takes at most `scope.MaxPaths` (20) entries, each
 repo-relative: none empty, absolute, with a drive prefix, a backslash, a `..` segment, a control character or a
@@ -200,11 +259,19 @@ post goes to the owner like any scope post.
 
 `scope.CheckWiden` is the one rule. It passes only when `projects.<p>.scope_auto_widen` is on (default true), every
 path is an exact file (no glob character, no trailing `/`), none matches `quality.guard_paths` or a forge workflow
-directory (`scope.WorkflowDirs`), none lies in another open task's `allowed_paths`, the task's self-widened files
+directory (`scope.WorkflowDirs`), none lies in another started task's `allowed_paths` (SC-29), the task's self-widened files
 stay at most `scope.MaxSelfWidened` (10, summed over the task's life in `scope_self_widened`) and `allowed_paths`
 stays at most `scope.MaxPaths` after `scope.Merge` compacted it (SC-10). Otherwise it returns the first rule that failed (`scope.Refusal`).
 `owner.AutoWidenTx` applies it: on a pass it widens like `fanin task scope --add` (`scope_widened`, actor
 `fanind`), counts the files and records one decision with `decided_by: fanind`.
+
+A holder that never started does not count as another open task's scope (SC-29): `owner.scopeHolders` leaves out
+of the rule's other scopes every task that holds a requested file while it is `queued` or `backlog` with no run, no
+branch and no PR, and is not in the widening task's `after`. On a pass each such holder gains an `after` on the
+widened task, keeps its own `allowed_paths`, and the decision's reason names it (`<holders>, never started, now wait
+on <task>`). The running task keeps its run and its work; the holder starts once the task is done and takes its
+changes from `main`. A holder that is running, paused, waits for the owner or has a PR still refuses with
+`scope.RefusedOtherTask`, and the replacement below applies.
 
 It runs at four entries:
 
@@ -220,6 +287,16 @@ A refusal raises one scope question (`sched.ScopeAskText`) with the files as `wi
 a worker's own question stays open for the owner. `Widen allowed_paths` widens and reposts as above, so the gate
 goes on without a second question. `Leave as is` changes nothing: a `done_pr` run is gated with `fanin/scope` red
 and nudged, a `blocked` run goes to the stuck question.
+
+An answered scope question stays the task's record (SC-28). An answer to a worker's scope question other than
+`Widen allowed_paths`, given by the owner or in the pane, binds every later run: `sched.spec` appends an `Owner answers
+(binding):` block (`prompt.OwnerAnswersHeading`), one `question → answer` line per such answer, to the run's prompt,
+a new run and a follow-up run alike, so the text of a started task, which `task edit` refuses to change, need not be
+amended. A later scope question of the same task whose paths all lie in the `widen_paths` of such an answer opens no
+question: `owner.AskRun` hands back the answered question, so the worker reads the recorded answer at once and the
+question count stays. A scope question for other paths is asked as before. A store that cannot be read refuses the
+spawn or the ask with an error; an answer that cannot be recorded is refused (`owner: record the answer`), never
+dropped.
 
 A refusal for another open task's scope (`scope.RefusedOtherTask`) first narrows the files (SC-27):
 `sched.startReplace` reads the run's changed files off the loop through the optional `sched.Salvager` of
@@ -276,6 +353,18 @@ ran is gated again, so a result for an older head never stands. `fanin doctor` r
 fanin never merges a head that lacks the current base: it updates the branch and gates the new head again (CI and a
 newer review), and a PR adding a series number (`clash_series`) the base took since the branch point is RED `series`
 before CI: "renumber X after merging main".
+
+## A red head stays red (SCENARIOS GH-83)
+
+A red build is never flaky and never merges on a rerun. Once a gate read recorded a CI red on head H (a red
+`gate_verdict` with `reason` `ci_red` and its failed checks), every later green read of H, in the gate turn and in the
+re-gate under the merge lock, is turned back into that red: the failed checks and red cause of the earlier verdict,
+and the reasons end with "red earlier on this head; a later green attempt of the same head never counts, only a new
+head can turn the gate green". A green attempt of a rerun job, whoever started it, therefore changes nothing; only a
+new head (a fix commit or a branch update) can turn the gate green. fanind itself never reruns a red job: a flaky
+triage queues a fix task instead ([sched](sched.md#failure-triage)). Only CI reds stick: a review, conflict, behind,
+series, pending or verify red may turn green on the same head, as a new review or a new base can change them. A
+forge outage (`startup_failure`) is no red and is rerun as GH-56 says.
 
 ## Owner paths (SCENARIOS QL-16)
 

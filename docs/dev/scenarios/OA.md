@@ -585,7 +585,7 @@ These scenarios cover how owner answers reach workers and what the owner session
   when it ranks higher. A done or merged replacement inherits nothing. A store error rolls back the whole write.
 - Source: owner task fanin-971. Test: `internal/owner/inherit_test.go`. Mark: CHANGES.
 
-**OA-64**
+**OA-68**
 - Given: the owner token's `POST /api/v1/tasks/{id}/go` or `/cancel` (the CLI, the web UI, an agent).
 - Then: the command is checked as before (409 and 404 unchanged) and stored as a pending confirmation: 202
   `wire.Confirmation` (`id`, `action`, `task`, `expires_at`, 15 minutes on the injected clock) and a
@@ -596,46 +596,75 @@ These scenarios cover how owner answers reach workers and what the owner session
   `internal/owner/confirm_test.go`, `internal/api/confirm_routes_test.go`, `internal/api/owner_routes_test.go`,
   `cmd/fanin/cmd_owner_test.go`. Mark: CHANGES (new).
 
-**OA-65**
+**OA-69**
 - Given: a pending confirmation and the owner token, the queue token, no token or a wrong one.
 - Then: approve and deny answer 401 `unauthorized` and apply nothing; only the confirm token passes. The confirm token on
   go, cancel or any other command is 401 too. A session and a proxy user are no confirm credential.
 - Source: owner task fanin-289-api-confirm-store. Test: `internal/api/confirm_routes_test.go`. Mark: CHANGES (new).
 
-**OA-66**
+**OA-70**
 - Given: a pending confirmation at or past its `expires_at`.
 - Then: approve is 409 `conflict` naming the expiry, applies nothing and closes the row `expired`; deny does the same.
   A pending row past its expiry lists as `expired`, never as pending.
 - Source: owner task fanin-289-api-confirm-store. Test: `internal/store/confirmation_test.go`,
   `internal/owner/confirm_test.go`, `internal/api/confirm_routes_test.go`. Mark: CHANGES (new).
 
-**OA-67**
+**OA-71**
 - Given: a pending confirmation whose task changed state before the approval (a go on a task no longer in gating, a cancel of
   a task that ended).
 - Then: approve is 409 `conflict` with the go's or cancel's own reason, applies nothing and closes the row `denied`.
 - Source: owner task fanin-289-api-confirm-store. Test: `internal/owner/confirm_test.go`, `internal/api/confirm_routes_test.go`. Mark: CHANGES (new).
 
-**OA-68**
+**OA-72**
 - Given: a confirmation that was approved.
 - Then: a second approve is 409 `conflict` and appends no second `owner_go`; the go applied once.
 - Source: owner task fanin-289-api-confirm-store. Test: `internal/store/confirmation_test.go`,
   `internal/owner/confirm_test.go`, `internal/api/confirm_routes_test.go`. Mark: CHANGES (new).
 
-**OA-69**
+**OA-73**
 - Given: no confirm token (`owner_confirm_token_env` unset or its variable empty), or a store that cannot be written.
 - Then: go and cancel answer 500 `internal` naming `owner_confirm_token_env` and the fix, store nothing and change nothing; an
   empty bearer never matches the unset token.
 - Source: owner task fanin-289-api-confirm-store. Test: `internal/api/confirm_routes_test.go`. Mark: CHANGES (new).
 
-**OA-70**
+**OA-74**
 - Given: a pending confirmation and a restart of fanind.
 - Then: the row is still pending after the store reopens, with the same id and expiry.
 - Source: owner task fanin-289-api-confirm-store. Test: `internal/store/confirmation_test.go` (`TestConfirmationSurvivesReopen`). Mark: CHANGES (new).
 
-**OA-71**
+**OA-75**
 - Given: `owner_confirm_token_env` in `fanin.yaml`.
 - Then: it is an upper-case variable name that differs from `owner_token_env` and `queue_token_env`, else the config is invalid
   (rule `confirm-token`). Its value is a secret for the workers' environment. `fanin doctor` fails when it is unset, empty or
   holds the owner token's value; `api.New` refuses a confirm token equal to the owner or queue token.
 - Source: owner task fanin-289-api-confirm-store. Test: `internal/config/confirm_token_test.go`,
   `internal/doctor/confirm_test.go`, `internal/api/confirm_routes_test.go`. Mark: CHANGES (new).
+
+**OA-64**
+- Given: a worker takes a decision with `fanin_decide`.
+- Then: the worker prompt and the tool's answer tell it to write the chosen behaviour into the spec or concept
+  document of the affected feature in the same PR as normal spec text (no decision log), an architecture decision with
+  a rationale into an ADR the spec links, and to name the decision under `## Decisions (self)` in the PR description
+  with a link to that spec section; the review enforces it (OC-52).
+- Source: owner task fanin-767. Test: `internal/prompt/worker_test.go`, `pkg/faninmcp/ask_test.go`. Mark: CHANGES.
+
+**OA-65**
+- Given: the owner overturns a decision (`fanin decision overturn`).
+- Then: the correction delivered to the live worker and the text of the follow-up task both say to update the spec
+  or concept document of the affected feature to the corrected behaviour in the same PR.
+- Source: owner task fanin-767. Test: `internal/owner/decision_test.go`. Mark: CHANGES.
+
+**OA-66**
+- Given: the owner answers a worker's `fanin_ask` question with an option or free text.
+- Then: the tool result after the answer says that an answer which decides how the project behaves goes into the
+  spec or concept document of the affected feature in the worker's PR, as for a decision of its own.
+- Source: owner task fanin-767. Test: `pkg/faninmcp/ask_test.go`. Mark: CHANGES.
+
+**OA-67**
+- Given: a replacement named by cancel `--replacement`, `task add --replaces`, `task supersede` or fanind's scope
+  replacement (SC-14), while the replacement is queued or paused.
+- Then: in the same transaction the replacement takes the rank (queue place) of the replaced task, so the tasks ranked
+  behind the old one stay behind the replacement; every `after` on the old task points at the replacement (OA-22). The
+  `task_superseded` detail ends with `; inherited rank <n>`. A replaced task without a rank (0) leaves the replacement
+  at its append place and the detail ends with `; replaced task has no rank, replacement keeps its own place`.
+- Source: owner task fanin-1028. Test: `internal/owner/rank_inherit_test.go`. Mark: CHANGES.

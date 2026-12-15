@@ -164,6 +164,12 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
   that differ from `origin/main`, so the 18 findings in existing code do not fail the build; fix them when you touch
   the line. CI checks out full history, so the merge base exists; locally run `git fetch origin` first.
   `scripts/test-checks.sh` proves a mixed-style call fails (fixtures in `scripts/testdata/sloglint/`).
+- gocognit: `min-complexity: 20` on production code (`_test.go` is excluded: table tests would swamp the count). The
+  existing offenders carry no `//nolint`; their count is `lint.gocognit` in `quality/baseline.json`, measured over the
+  whole tree by `scripts/ratchet-measure.sh`. `scripts/check-ratchet.sh` fails when the count rises, and `make lint`
+  flags a new or touched function over the limit. To lower the baseline, split an offender into smaller functions,
+  run `scripts/ratchet-measure.sh`, and put the new `lint.gocognit` number into `quality/baseline.json` in the same
+  PR; the ratchet also fails a lower count left in the baseline (scenarios QL-32 to QL-34).
 - errcheck excludes only `(*os.File).Close` on read paths and `os.Remove` in cleanup.
 - gosec stays off as in skipper; `govulncheck` covers dependencies.
 - Format with `gofmt` (no gofumpt).
@@ -301,7 +307,11 @@ Notes on the targets:
   sorts its rows in a temp B-tree, one `malloc` per row under that lock, so the scheduler's per-step reads walk an
   index instead (SQ-21). `modernc.org/libc` stays instrumented: it synchronises goroutines itself, and without its
   happens-before edges the detector reported false races in `encoding/json`'s type cache. `store` tests seed each
-  fresh database from one migrated template file instead of migrating per test, as `sched`'s harness does. Budget:
+  fresh database from one migrated template file instead of migrating per test, as `sched`'s harness does; every
+  other package opens its test stores from that template through `storetest` (`Open`, `OpenFile`, `Path`,
+  `CopyTo`), and the test files that still migrate with `store.Open` are a baseline that only shrinks (SQ-44).
+  Migrating per subtest took `intake` past its 2m timeout under `-race -shuffle=on` on a loaded runner, with no
+  goroutine blocked: a package timeout with only a migration running is slowness, not a hang. Budget:
   every package at most half its run's timeout on a CI runner; the liveness property runs six fixed seeds. The
   store fault sweeps of `sched` (WD-8) fail every store call of a step, one fresh rig each, only without `-race`
   (the `coverage` run); under `-race` a sweep visits two fault points per case, and the result, step and timer

@@ -71,6 +71,26 @@ or ended task counts against no slot but keeps its number until its worker is cl
 has one live run: a start cancels the task's earlier live runs and closes their workers, and the store refuses a run
 on a slot another live run of the project holds (SP-31). An unreadable run is an error, never a free slot.
 
+### Serial projects (CH-58, CH-59)
+
+A project with `serial: true` runs one task at a time through its merge. Every started task of the project that
+holds a PR (`model.HeldPR`: a reported `done_pr` or a continued `pr`, in any state but done, canceled or
+`post_merge`) or whose newest run is live (`model.HeldOpen`: not queued, not ended, run `starting`, `working`,
+`stalled` or `reported`) holds the project: running, asking the owner (`needs_owner`), `paused`, `failed` with its
+PR open, `gating`, waiting for a merge behind a hold, or in a fix round. `openPRsOf` adds such a PR-less holder for a
+serial project only, and `model.Admit` refuses every other ready task while any holder is open, whatever its PR class
+and priority (a `high` task no longer passes a parked PR) and whatever `max_parallel`, `max_active_prs` or
+`max_parked_prs` allow; AW-30 and CH-9 still free the slot count, but the serial rule holds the next task back. Let
+through, as in the PR lane, are the holder itself, a task that continues its PR (same `pr` or `branch`), a plan task
+and the fix lane, so the fix task of a ci hold still unblocks a merge-held holder (MG-8). The project frees on the
+holder's merge (`post_merge`), cancel, or once it ends without a PR or live run (done, or failed after its run
+ended); the next step then starts the next task. The refusal is a `SkipActivePR` skip with `Serial` set: its reason is
+`waits (serial project: PR #<n> of <task> is open)` (or `<task> is open` without a PR), the waiting text
+`waits on <task>: serial project, one task at a time through its merge`. A holder that waits on the owner is an owner
+reason, live while the project has an open owner question; without one the liveness check raises the deadlock
+question as for the parked ceiling. The default `false` keeps the rules above; the API snapshot reports the setting
+as `project_info.serial` and applies the same rule to its waiting reasons.
+
 A gate return (`gating` to `running`: a fix, review, conflict or regate nudge, or a diagnosis run) is a start and
 needs a free slot (CH-10). Without one, `redPR` leaves the task in `gating`, remembers it in `awaitSlot` and arms a
 gate poll; `fill` reserves a slot for each waiting return before it starts a queued task, so a red PR goes before
@@ -104,7 +124,8 @@ that a hold blocks. A ci hold lets its fix task through, and `dispatchHold` also
 (`tasks.fix_lane` and a `task_expedited` event) pass every ci hold, never a stop hold; its first pass logs and appends
 `hold_passed` once per task. Its merge stays under `MergeHold` (MG-8).
 
-A project has at most `max_active_prs` active and `max_parked_prs` parked fanin PRs (SCENARIOS CH-8, ADR-0004).
+A project has at most `max_active_prs` active and `max_parked_prs` parked fanin PRs (SCENARIOS CH-8, ADR-0004); a
+serial project admits no second task while one holds it (see [Serial projects](#serial-projects-ch-58-ch-59)).
 The PR lane is separate from the slots: a gating PR holds a lane place but no slot, so `max_active_prs` must be
 greater than `max_parallel` for gating to free anything (`config validate` warns, CH-12).
 A started task that is not done, canceled or merging holds the PR its newest run reported (`done_pr`), else the `pr`
@@ -295,7 +316,10 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
 - **Blocked lane tasks (WD-27)**: `model.Evaluate` also returns `FixBlocked`, the ready lane tasks that have a lane
   slot and are kept from starting by a stop hold, a full physical slot count (`NoSlot`) or an unreadable holds read
   (`LaneUnreadable`). `liveness` appends `fix_blocked{reason}` and opens one `stalled` question per task and reason
-  (deduped in memory until the block clears) and raises no project deadlock question on top. `fix_queued{source}` is
+  (deduped in memory per project until the block clears: one project's pass never forgets another's blocked task,
+  WD-29) and raises no project deadlock question on top. While the task stays blocked, `closeStalls` (the
+  `liveness` and `loop_stall_after` passes, which close a busy project's `stalled` questions with "the project moved
+  on") leaves its question open; a `no_slot` task starts on the pass that a freed slot's event wakes, with no retry. `fix_queued{source}` is
   appended once for each task that joins the lane and `fix_admitted` when a lane task starts. An active PR with a red
   gate, no working run and no driven lane task is not a live reason.
 - **`worker_max_wall` (WD-5)**: the `worker_timeout` timer looks again at `worker_max_wall` after the run's start
@@ -315,12 +339,20 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   | `gate_read` | gating, no verdict at or after `since`, no CI wait timer | `state_since`, `gate_retried` | `gate_read`, 2m |
   | `review_start` | gating, the current verdict is red only for `no review for head` | the verdict, `review_failed`, `review_timed_out` | `review_start`, 10m |
   | `ci_pending` | gating, a `gate_wait`, `gate_poll` or `gate_settle` timer armed | `state_since`, `gate_retried`, the current verdict | `ci_pending`, 2h |
-  | `queued_blocked` | queued, recorded wait `predecessor`, `active_pr` or `parked_ceiling` | `state_since`, `queue_waiting`, `task_released`, `task_edited` | `queued_blocked`, 24h |
+  | `queued_blocked` | queued, recorded wait `predecessor` (its first open `after` task not live), `active_pr` or `parked_ceiling` | `state_since`, `queue_waiting`, `task_released`, `task_edited`, the `state_since` of that `after` task | `queued_blocked`, 24h |
   | `owner_wait` | `needs_owner` or `paused`, newest `task_state` not retryable | `state_since`, `question_answered` | `owner_reminder`, 24h |
 
   A gating task whose current verdict is green and ready (the go wait) or that holds a merge, pre-go, verify or
   review lease has no budget: its age is `fanin_task_state_age_seconds` (fanin-536) only. Every other state has
-  none either. The timer is armed after the event handlers of `task_created`, `task_state`, `result_reported`,
+  none either.
+
+  A queued task whose first `after` task that is not done is live (queued, running, gating, post_merge,
+  needs_owner or paused) waits as planned and has no budget: that task carries its own budget or owner question,
+  so a chain of waiters behind a running task asks nothing, and a chain whose head stalls asks once, for the head
+  (fanin-1008). An `after` task that is backlog, failed, canceled or unknown drives nothing: the first waiter behind
+  it is the head of the stuck chain and its `queued_blocked` counts from that task's `state_since`; the waiters
+  behind the head wait on a queued task and ask nothing. A `task_state` event therefore also arms the budget of
+  every queued task of the project that names the task in `after`, since its wait kind stays `predecessor`. The timer is armed after the event handlers of `task_created`, `task_state`, `result_reported`,
   `gate_verdict`, `gate_retried`, the review ends, `queue_waiting`, `task_released`, `task_edited`,
   `question_answered`, `owner_go` and `task_resumed`, and at start for every open task; a timer already due at
   the same time stays, so a restart keeps each deadline. `reconciled` never arms it. A phase change without an
@@ -330,7 +362,9 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   the phase's command, recommended, and `Acknowledged`); the counter `fanin_state_budget_exceeded_total{phase}`
   counts it. No phase recommends a resume: none changed the task's input. An `owner_wait`, or a daemon without an
   owner channel, gets a note (`notified`) instead. A `budget_exceeded` of the same phase and `since` keeps the
-  budget off, so neither a later firing nor a restart asks again; once the task makes progress, the open budget
+  budget off, so neither a later firing nor a restart asks again; a `queued_blocked` one keeps it off for the whole
+  queued stay, so a new wait kind (`queue_waiting`) neither re-asks an acknowledged question nor closes an open one;
+  only a new `state_since`, `task_released` or `task_edited` starts a new stay that may ask again; once the task makes progress, the open budget
   question closes (`the task moved on`). An arm that cannot read the store is logged and owed: the applied event
   stands and the next timer pass arms it; failing there holds the project like any timer error.
 
@@ -581,7 +615,9 @@ test outside them, the red is the PR's own and the normal fix round runs; an unr
 `holdPark` records, per check, a suspect test `check:<name>` fixed by the hold's fix task and a suspect wait, and
 pauses the task with `parked on ci hold <id> until fix <task> merges or the base is green: red only on <checks>`.
 Its timers disarm; the run stays `reported` and the worker stays open, so the park spends no budget.
-No stuck question is asked about such a task (GH-72): the hold names its lift. `fanin hold fix <id> <task>` moves the
+No stuck question is asked about such a task (GH-72): the hold names its lift. Nor is the parked (stuck fix lane)
+question asked about such a fix-lane task while the hold's fix task is queued, running or gating (GH-82); without a
+live fix task it is asked as before. `fanin hold fix <id> <task>` moves the
 waits to the new fix task and rewrites the parked message to name it (GH-73).
 
 When the hold is lifted (`hold_lifted`, by the fix merge or a green base) or its fix task merges, `resumeFixWaiters`
@@ -734,7 +770,7 @@ error (`unable to download`, an HTTP error) reads as an environment cause.
 | Class | What follows |
 |---|---|
 | `brief`, `environment` | No new run: `needs_owner` with `blocked <agent>: triage <class>: <diagnosis>; evidence: <cause>; recommended: <fix>, then resume`; the stuck question recommends `resume`. |
-| `flaky` | `CIReruns.RerunFailed` reruns the failed jobs of the head's failed workflow runs once, off the loop, and the gate reads again after `TriageRerunWait` (1 min). A green rerun is a flake mark of the CI statistics (`fanin_ci_flakes_total`). A red on the same head records `capability` and takes today's path. A verify red, no rerunner or a refused rerun is `capability`. |
+| `flaky` | Nothing is rerun, not even to classify or gather data: the task stays red and only a new head can turn its gate green ([gate](gate.md#a-red-head-stays-red-scenarios-gh-83)). fanind queues one high-priority fix lane task `fix(test): red outside the diff: <suspect>` (the digest's first failing test, else the failed checks, else `fanin/verify`; an open task naming it or a lane task fixing it is named instead, CH-39). Its text names the task, run, PR, red head, red cause, the count of red reads of that head and the diagnosis, then the CI log digest, which lists each failed step's `-test.shuffle` seeds. The suspect is recorded for the run with that fix task. The red path then goes on as for `capability`, and the fix nudge of each red on that head ends with `triage flaky: <diagnosis>; fix task <id> queued for <suspect>; the red stands on head <H> until a new head`, so the worker knows the red stands. |
 | `capability` | Today's path (diagnosis run, breaker, fix nudge or `fix_budget` rollover). A handover of the run carries `Triage (capability): <diagnosis>` as an open item, and its reason starts with `triage capability: `. The breaker then compares the red with the one before the triaged head, as without the triage. |
 | `failed` | A failed or timed-out run, junk, an unknown class or a lease an earlier fanind left: today's path, unchanged. Never a pass. |
 
@@ -1293,6 +1329,42 @@ deletes the task's counts; the counts of a task that is no longer open are dropp
 Any other open task is driven by its dependencies, a hold, the dispatcher, a start or picker in flight, or a
 merge. A store read or write that fails fails the step and is retried after `RetryAfter`; nothing is repaired. A
 failed owner ask or close is logged and tried again by the next pass.
+
+### Driver invariant (WD-30, WD-31)
+
+The repairs above fix gaps fanin knows. The invariant names the other side: every open task has a driver, and a
+task without one is shown to the owner instead of left silent. After its repairs, the pass looks for the first
+driver of each open task, in this order (`model.DriverKind`): an open owner question (`question`); a
+`needs_owner`, `paused` or `failed` state, which the owner holds (`owner`); background work in flight: a live
+lease, a gate turn, a PR read, a picker, a work save or a pending retry (`lease`); a live run that is starting,
+working or stalled, its pane not gone (`run`); an armed timer of the task that the pass does not disarm, the
+`state_budget` watchdog excepted, or a WD-16 repair waiting out its backoff (`timer`); a merge hold of a gating task
+(`hold`); a green, ready verdict waiting for the go (`go`); a queued task's open `after` task (`dependency`); any
+other queued task, which the start pass takes (`queue`). Queued tasks are thus always driven (their stalls are
+WD-27 and WD-28), and so are the owner's states; a running, gating or `post_merge` task can be undriven. A task
+another repair is already working on counts as driven, so it raises no second alarm.
+
+A task without a driver counts in `fanin_tasks_without_driver` on that pass, together with the tasks that had a
+gap. On the second pass in a row without a driver the pass appends one `undriven` event: its run is the task's
+newest run, its attrs the repair, the task state and the run state, its detail what it found. The episode is the
+store's: it is open while the newest `undriven` is newer than the newest `driven`, so a restart neither forgets it
+nor flags it again. When a later pass finds a driver it appends one `driven` event (attr `driver`), which ends it.
+
+The repair is the owner's to confirm; nothing adopts on its own yet. The pass names it: `take_report` for a running
+task whose reported run has a late `done_pr` (the fanin-567 shape: the late result SC-20 kept, the pane still
+live), `retry_gate` for a task whose newest run is reported with a `done_pr`, else `resume`. The owner runs it with
+`fanin task repair <id>` (`POST /api/v1/tasks/{id}/repair`, no body): the owner service runs exactly the repair the
+event named and appends `driven` (driver `repair`) in the same transaction. `take_report` stores the late
+`done_pr` as the run's result and appends `gate_retried`, which gates it as any retried gate; `retry_gate` appends
+`gate_retried` (a gating task moves back to running first); `resume` cancels the open run and queues the task. A
+command and not an owner question, because an open question is itself a driver and would end the episode at once.
+The service refuses (`owner.ErrHasDriver`, HTTP 409, the message naming the cause) when no episode is open, an open
+question, a live lease or a driving timer exists, or the task's state or newest run moved since the flag.
+
+The episode shows everywhere the owner looks: one high note (`State` `undriven`, relay of the event), the task's
+`undriven` in the snapshot and its attention `undriven` (under "Needs you"; an open question still comes first),
+`fanin why` code `undriven`, and the PR class: an undriven task's PR is parked with unpark `owner`, so it no
+longer holds the active PR slot.
 
 ### Resource reaper (SW-6 to SW-11)
 

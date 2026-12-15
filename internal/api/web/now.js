@@ -1,6 +1,6 @@
-import { Pipeline } from './pipeline.js';
+import { Pipeline, stateColor } from './pipeline.js';
 import { milestoneChip, prsFull, prsText, slotsLabel } from './pipeline-view.js';
-import { pipeSelect } from './pipeline-drawer.js';
+import { pipeSelect, pipeTasks } from './pipeline-drawer.js';
 import { pipeSplit } from './pipeline-phone.js';
 import { renderTask } from './taskpage.js';
 import { REVIEW_KIND_LABEL, needsItems, reviewOpen, reviewOpenAt } from './pipeline-review.js';
@@ -11,7 +11,9 @@ import { el, render, snap } from './app.js';
 // The phone start page 'Now' (docs/dev/spec/ui.md "Now"): the work ordered by state, not by project. The daemon staged
 // every task and named its attention (internal/api/attention.go); this file only groups and draws.
 
-const NOW_RUN_STAGES = ['running', 'gating', 'merging'];
+const NOW_RUN_STAGE = 'running';
+const NOW_GATE_STAGES = ['gating', 'merging'];
+const NOW_QUEUED_STAGE = 'queued';
 const NOW_ATTENTION_WORD = { ...Object.fromEntries(Object.entries(Pipeline.RED_KINDS).map(([k, r]) => [k, r.label])), dead_wait: 'waits', paused: 'paused', asks: 'asks', held: 'held' };
 const NOW_MERGED_SHOWN = 5;
 // MERGED_TODAY labels the count of today's merges on Now and in the insight strip.
@@ -20,19 +22,23 @@ let nowMergedOpen = false; // page session only, so a live re-render keeps it
 const NOW_SECTIONS = [
   { key: 'needs', title: 'Needs you', empty: 'Nothing needs you. A question or a PR waiting for your go shows up here.' },
   { key: 'running', title: 'Running', empty: 'Nothing is running. Queued tasks start when a worker slot is free.' },
+  { key: 'gate', title: 'Gate & merge', empty: 'Nothing is at the gate. A PR whose run finished shows up here.' },
   { key: 'watch', title: 'Being fixed', empty: 'Nothing is being fixed. A red PR the worker repairs shows up here.' },
-  { key: 'merged', title: 'Merged today', empty: 'Nothing merged today. Merged PRs are listed here.' },
+  { key: 'queued', title: 'Queued', empty: 'Nothing is queued. Add a task with fanin task add.' },
+  { key: 'merged', title: 'Done', empty: 'Nothing merged today. Merged PRs are listed here.' },
 ];
 
-// nowGroups splits the snapshot into the sections of the page; a task sits in exactly one of them. The insight strip
-// above the desktop pipeline counts the same groups.
+// nowGroups splits the snapshot into the sections of the page (UI-R41 stage list); a task sits in at most one of them.
+// The insight strip above the desktop pipeline counts the same groups.
 export function nowGroups(s) {
   const needs = needsItems(s);
   const open = s.tasks.filter((t) => !t.attention);
   return {
     needs,
-    running: open.filter((t) => NOW_RUN_STAGES.includes(t.stage)),
+    running: open.filter((t) => t.stage === NOW_RUN_STAGE),
+    gate: open.filter((t) => NOW_GATE_STAGES.includes(t.stage)),
     watch: s.tasks.filter((t) => t.attention && !t.attention.owner),
+    queued: open.filter((t) => t.stage === NOW_QUEUED_STAGE),
     merged: s.merged_today || [],
   };
 }
@@ -55,6 +61,11 @@ function nowRow({ id, sel, project, title, state, tone, detail, onclick }) {
   return el('li', { class: 'now-row' + (on ? ' sel' : ''), 'data-id': id }, onclick ? el('button', { type: 'button', onclick, 'aria-current': on ? 'true' : null }, body) : body);
 }
 
+// nowWord is the stage of a running task, and for a gating one the daemon's phase word.
+const nowWord = (t) => (t.stage === 'gating' ? Pipeline.pillLabel(t, Pipeline.pillState(t, pipeTasks)) : t.stage);
+// nowTone is the colour key of that word: the stage's, or the phase's own style for a gating task.
+const nowTone = (t) => (t.stage === 'gating' ? stateColor(Pipeline.pillState(t, pipeTasks)) : t.stage);
+
 // nowDuration is how long the task's latest run has been going, then how long it has been in its state.
 function nowDuration(t) {
   const runs = snap.runs.filter((r) => r.task_id === t.id);
@@ -75,10 +86,11 @@ function nowRows(key, g, sel) {
     return g.needs.map((i) => nowRow({ id: i.task && i.task.id, sel, project: i.project, title: i.task ? i.task.title || i.task.id : i.kind, state: REVIEW_KIND_LABEL[i.kind],
       tone: 'owner', detail: i.reason, onclick: sel !== undefined && i.task ? open(i.task) : () => reviewOpenAt(i.key) }));
   }
-  if (key === 'running') {
-    return g.running.map((t) => nowRow({ id: t.id, sel, project: t.project, title: t.title || t.id, state: t.stage, tone: t.stage,
+  if (key === 'running' || key === 'gate') {
+    return g[key].map((t) => nowRow({ id: t.id, sel, project: t.project, title: t.title || t.id, state: nowWord(t), tone: nowTone(t),
       detail: nowDuration(t), onclick: open(t) }));
   }
+  if (key === 'queued') return nowQueued(g.queued, sel);
   if (key === 'watch') {
     return g.watch.map((t) => nowRow({ id: t.id, sel, project: t.project, title: t.title || t.id, state: NOW_ATTENTION_WORD[t.attention.kind] || t.attention.kind,
       tone: 'watch', detail: nowWithAge(t.attention.reason, t), onclick: open(t) }));
@@ -86,6 +98,15 @@ function nowRows(key, g, sel) {
   const byNewest = [...g.merged].sort((a, b) => new Date(b.merged_at) - new Date(a.merged_at));
   const shown = nowMergedOpen ? byNewest : byNewest.slice(0, NOW_MERGED_SHOWN);
   return shown.map((m) => nowRow({ project: m.project, title: m.title || m.id, state: 'merged', tone: 'done', detail: timeEl(m.merged_at) }));
+}
+
+// nowQueued is the Queued counter: the next task to start (the oldest without a wait) as a row; the rest are in the Queue view.
+function nowQueued(queued, sel) {
+  const byAge = (a, b) => (a.waiting ? 1 : 0) - (b.waiting ? 1 : 0) || (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0);
+  const next = [...queued].sort(byAge)[0];
+  if (!next) return [];
+  return [nowRow({ id: next.id, sel, project: next.project, title: next.title || next.id, state: 'next', tone: 'queued',
+    detail: queued.length > 1 ? (queued.length - 1) + ' more queued' : '', onclick: () => pipeSelect(next.id) })];
 }
 
 // nowMore is the fold toggle under the merged list; it redraws the page through render().
@@ -103,6 +124,7 @@ function nowSection(sec, g, sel) {
   }
   kids.push(rows.length ? el('ul', { class: 'now-list' }, rows) : el('p', { class: 'now-empty' }, sec.empty));
   if (sec.key === 'merged' && g.merged.length > NOW_MERGED_SHOWN) kids.push(nowMore(g.merged.length));
+  if (sec.key === 'queued' && rows.length) kids.push(el('a', { class: 'now-more now-queue', href: '#queue' }, 'Open the Queue (' + g.queued.length + ')'));
   return el('section', { class: 'now-sec', id: 'now-' + sec.key }, kids);
 }
 

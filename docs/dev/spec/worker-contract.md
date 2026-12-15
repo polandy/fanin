@@ -2,7 +2,7 @@
 
 Status: implemented in `pkg/faninmcp` (types, client, MCP tools), `cmd/fanin/cmd_workermcp.go` (stdio server),
 `internal/api/report_routes.go`, `internal/api/verify_route.go` and `internal/api/ask_route.go` (routes),
-`internal/report` (token check, store writes), `internal/verify` (`fanin_verify`), `internal/ask` (`fanin_ask`) and `internal/resultwatch` (the `result.json` fallback). Direction: [concept](../concept.md), D2 and C-REPORT.
+`internal/report` (token check, store writes), `internal/verify` (`fanin_verify`), `internal/ask` (`fanin_ask`), `internal/primages` and `internal/api/primages_route.go` (`fanin_pr_images`) and `internal/resultwatch` (the `result.json` fallback). Direction: [concept](../concept.md), D2 and C-REPORT.
 
 ## Design
 
@@ -13,6 +13,8 @@ Status: implemented in `pkg/faninmcp` (types, client, MCP tools), `cmd/fanin/cmd
 - A worker asks the owner a decision with `fanin_ask` (see [Ask](#ask)): fanind stores it as an owner question and
   answers with the owner's answer, so no pane text is read and no key is typed. Pane dialog detection stays for
   dialogs the agent raises by itself.
+- A worker hosts the images of its PR body with `fanin_pr_images` (see [PR images](#pr-images)): fanind pushes them
+  to the PR's assets branch with its own forge login, so the worker never pushes a branch for them.
 - A worker without MCP writes `result.json` into its run directory; `resultwatch.Watch` picks it up.
 - A report counts only with the token of the task's current run (SCENARIOS AW-1): the run with the highest
   number, in a state that is not terminal. The check and the write run in one store transaction.
@@ -52,7 +54,7 @@ herdr starts therefore never inherits the owner token or a forge token from fani
 | `issue_url` | string | optional; absolute `http(s)` with a host, no whitespace, at most 400 characters; never cut, refused instead |
 | `file` | string | required for `file`, refused on any other kind; the path of the result file, `.html` or `.md`; the MCP tool reads it and sends its base name in `file` and its body in `content` (at most 2 MiB, `model.MaxResultFileBytes`); fanind stores the body with the task, not in the run's result (SCENARIOS AF-1) |
 | `content` | string | the body of `file`; `result.json` carries it inline, the MCP tool fills it from the path |
-| `attachments` | array | `done_pr`, `pushed` and `committed` only: up to 10 objects `{file, content}` of `.html`, `.png`, `.jpg`, `.gif` or `.webp` files, at most 2 MiB each (`model.MaxAttachments`, `model.MaxResultFileBytes`); the MCP tool reads each `file` path and sends its base name with the bytes in `content` (base64); fanind stores them with the task and serves them read-only (SCENARIOS AF-5); the report route takes a body of `api.MaxReportBodyBytes`, every other route 1 MiB |
+| `attachments` | array | `done_pr`, `pushed` and `committed` only: up to 10 objects `{file, content}` of `.html`, `.png`, `.jpg`, `.gif` or `.webp` files, at most 2 MiB each (`model.MaxAttachments`, `model.MaxResultFileBytes`); the MCP tool reads each `file` path and sends its base name with the bytes in `content` (base64); fanind stores them with the task and serves them read-only (SCENARIOS AF-5); the report route takes a body of `api.MaxReportBodyBytes`, the pr-images route `api.MaxPRImagesBodyBytes`, every other route 1 MiB |
 | `text` | string | required for `nothing` and `blocked`; one line, at most 400 characters (SCENARIOS AW-2) |
 | `reason` | string | required for `blocked`, refused on any other kind; one of `verify_red_outside_diff`, `needs_secret`, `needs_decision`, `env_broken` (SCENARIOS BR-1) |
 | `test` | string | required for `verify_red_outside_diff`, refused otherwise; the red test's repo path, `:<line>` optional; capped like `text` |
@@ -97,6 +99,7 @@ herdr starts therefore never inherits the owner token or a forge token from fani
 {"name": "fanin_progress", "arguments": {"text": "tests running"}}
 {"name": "fanin_verify", "arguments": {}}
 {"name": "fanin_reserve", "arguments": {"series": "migrations/(\\d{4})_"}}
+{"name": "fanin_pr_images", "arguments": {"pr": 42, "files": ["shots/board.png", "shots/board-dark.png"]}}
 {"name": "fanin_ask", "arguments": {"question": "Which database should the cache use?", "options": [{"label": "redis", "description": "new service"}, {"label": "sqlite"}], "recommended": 2, "allow_text": true}}
 ```
 
@@ -115,9 +118,11 @@ URL, `$FANIN_URL` and the `result.json` fallback.
 | `POST /api/v1/runs/{id}/hook` | `{"event": "tool"\|"stop"\|"end", "active": bool, "reason": "..."}` | `faninmcp.HookAnswer` `{"block": bool, "reason": "..."}` |
 | `POST /api/v1/runs/{id}/ask` | `faninmcp.Ask` | `faninmcp.AskAnswer`, once the question is closed |
 | `POST /api/v1/runs/{id}/reserve` | `faninmcp.Reserve` `{"series": "..."}` | `faninmcp.ReserveAnswer` `{"series": "...", "number": "0080"}` |
+| `POST /api/v1/runs/{id}/pr-images` | `faninmcp.PRImagesUpload` `{"pr": 42, "images": [{"name": "a.png", "content": "<base64>"}]}` | `faninmcp.PRImagesAnswer` `{"branch": "...", "commit": "...", "images": [{"name": "a.png", "url": "..."}]}` |
 
 - Auth is the run token as `Authorization: Bearer <token>` (`api.AuthRun`), not the owner token. Webhook headers
-  are a 403 and the body cap is 1 MiB, as on every command route.
+  are a 403 and the body cap is 1 MiB, as on every command route, except the report route (`api.MaxReportBodyBytes`)
+  and the pr-images route (`api.MaxPRImagesBodyBytes`: ten 2 MiB images as base64 plus 1 MiB).
 - Unknown fields and trailing data are a 400.
 
 | Case | Status |
@@ -127,11 +132,14 @@ URL, `$FANIN_URL` and the `result.json` fallback.
 | a run that is not its task's current run, or has ended; a report of a timed-out or handed-over run is kept as a late result instead (see below) | 409 `conflict` |
 | an unknown run | 404 `not_found` |
 | a body that is not one report, an unknown kind or hook event, a blocked report without a known reason, a missing required field, a bad `issue_url`, a negative token count or a `context_pct` outside 0 to 100 | 400 `bad_request` |
-| a body over 1 MiB | 413 `too_large` |
+| a body over the route's cap (1 MiB on most routes) | 413 `too_large` |
 | verify: a project without `verify` steps, or a run without a worktree (opencode) | 409 `conflict` |
 | ask: a question that breaks a rule of [Ask](#ask) | 400 `bad_request` |
 | reserve: a project without `reserve_numbers`, or a series it does not have ([Reserve](#reserve)) | 400 `bad_request` |
 | reserve: the base branch could not be fetched or listed | 503 `busy` |
+| pr-images: an image refused by [PR images](#pr-images), no `pr`, or a project whose forge hosts no images | 400 `bad_request` |
+| pr-images: a PR whose head is not the run's branch | 409 `conflict` |
+| pr-images: the PR's head could not be read, or the forge refused the push (the message carries its cause) | 503 `busy` |
 | an unreadable store, a verify step that cannot be started, fanind stopping while a question waits, or no report, verify or ask service configured | 500 `internal` |
 
 A refused token or stale run is logged at Warn with `task_id`, `run_id` and `project`, never with a token.
@@ -184,6 +192,14 @@ A planner and a reviewer have no `fanin_decide`; their prompts carry the same ru
 - `internal/decide` checks the run token, refuses a task with a label in `owner.HighImpactLabels` (409, "ask the owner with fanin_ask instead") and a call not marked routine (400), validates and stores the decision as `open` and logs `worker_decided` (owner attention). A refusal records nothing (SCENARIOS OA-41).
 - It never blocks: no question is opened and the task keeps its state. The answer is `decision_id`.
 - The owner reviews afterwards, see [owner](owner.md): confirm, or overturn with a correction.
+- A decision lives in the project's docs, not in a decision log (SCENARIOS OA-64): the worker writes the chosen
+  behaviour into the spec or concept document of the affected feature in the same PR, as normal spec text; an
+  architecture decision that needs a rationale gets an ADR in the repo's ADR folder, which the spec links. The PR
+  description's `## Decisions (self)` section only names each decision and links the spec section it changed, and
+  the review blocks a decision without that change ([review](review.md), OC-52). The tool's answer repeats the
+  rule (`faninmcp.DecisionSpecRule`).
+- An owner answer to `fanin_ask` that decides behaviour goes into the spec the same way; the tool result after the
+  owner's answer says so (`faninmcp.SpecHint`, OA-66).
 
 ## Reserve
 
@@ -192,6 +208,34 @@ A worker of a project with `reserve_numbers: true` takes every number of the pro
 the pattern the prompt lists or a path of a file of the series; the answer names the number, zero-padded like the
 series on the base. Each call reserves one more number. The gate checks that every new numbered file of the PR uses
 a number its task reserved (CH-53); see [sched](sched.md#reserved-numbers-ch-48-to-ch-53).
+
+## PR images
+
+A worker whose PR body needs images (screenshots, rendered crops, e.g. for a repo whose `check-pr` wants a rendered
+image) never pushes an assets branch itself: the push guard denies any branch but its own (SCENARIOS AF-6 to AF-10).
+
+- `fanin_pr_images` takes `pr` (the task's PR) and `files`: 1 to 10 paths (`faninmcp.MaxPRImages`), relative to the
+  worktree or absolute. The worker MCP server's working directory is the run's worktree (the agent starts its MCP
+  servers there; `fanin worker-mcp` reads it at start) and the only root: a path whose real path, symlinks
+  resolved, lies outside it is refused, so is a missing file or a directory. Only `.png`, `.jpg` and `.jpeg` files
+  whose bytes are that format, not empty and at most 2 MiB each (`faninmcp.MaxPRImageBytes`), each base name once.
+  The server refuses a bad file itself and sends nothing; fanind checks the upload again (`faninmcp.CheckPRImages`).
+- fanind (`internal/primages`) checks the run token, reads the PR's head branch on the forge and refuses a PR
+  whose head is not the run's branch. It then pushes every image in one commit to `assets/pr-<n>-<slug>`: the slug
+  is the last segment of the run's branch in lower-case letters, digits and dashes, at most 60 characters
+  (`images` when nothing is left). The images sit at the branch root under their base names; a later call adds to
+  the branch, and a file of the same name replaces the older one.
+- On GitHub the push uses the git data API through gh with the forge's token (blobs, a tree on the tip's tree, a
+  commit whose parent is the tip or none for a new branch, then a fast-forward ref update or a new ref). The URLs
+  pin that commit, `https://raw.githubusercontent.com/<owner>/<repo>/<commit>/<name>`, so a later push or the
+  raw host's cache never changes an image an older PR body shows. The review fetches them like any PR body image
+  (`review_screenshot_hosts` allows `raw.githubusercontent.com` by default, [review](review.md)).
+- A Gitea or Forgejo forge hosts no images (`forge.ErrNoAssets`): the call is refused with 400 and the worker
+  leaves the image out or links it another way.
+- Any failed forge step is a tool error carrying the forge's cause, never URLs.
+- The tool answers one Markdown image line per file; the worker puts them into the PR body.
+- fanin never deletes an assets branch: the cleanup after a merge deletes the PR's head branch only, so a merged or
+  closed PR keeps its images. No repo convention deletes them; an owner who wants them gone deletes them by hand.
 
 ## Ask
 

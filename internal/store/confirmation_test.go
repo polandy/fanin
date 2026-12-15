@@ -24,10 +24,10 @@ func addConfirmation(t *testing.T, s *Store, task string) model.Confirmation {
 	return c
 }
 
-// see SCENARIOS OA-64
+// see SCENARIOS OA-68
 func TestConfirmationAdd(t *testing.T) {
 	ctx := context.Background()
-	t.Run("OA-64_a_request_stores_a_pending_row_with_an_expiry_and_one_event", func(t *testing.T) {
+	t.Run("OA-68_a_request_stores_a_pending_row_with_an_expiry_and_one_event", func(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, holderA)
 		c := addConfirmation(t, s, holderA)
@@ -50,7 +50,7 @@ func TestConfirmationAdd(t *testing.T) {
 			t.Errorf("confirmation_requested events = %d, want 1", n)
 		}
 	})
-	t.Run("OA-64_the_same_request_again_returns_the_pending_row", func(t *testing.T) {
+	t.Run("OA-68_the_same_request_again_returns_the_pending_row", func(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, holderA)
 		first, second := addConfirmation(t, s, holderA), addConfirmation(t, s, holderA)
@@ -58,7 +58,7 @@ func TestConfirmationAdd(t *testing.T) {
 			t.Errorf("second request id = %q, want the pending %q", second.ID, first.ID)
 		}
 	})
-	t.Run("OA-64_an_action_that_is_neither_go_nor_cancel_is_invalid", func(t *testing.T) {
+	t.Run("OA-68_an_action_that_is_neither_go_nor_cancel_is_invalid", func(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, holderA)
 		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
@@ -71,10 +71,10 @@ func TestConfirmationAdd(t *testing.T) {
 	})
 }
 
-// see SCENARIOS OA-66, OA-68
+// see SCENARIOS OA-70, OA-72
 func TestConfirmationClose(t *testing.T) {
 	ctx := context.Background()
-	t.Run("OA-68_a_pending_row_closes_once", func(t *testing.T) {
+	t.Run("OA-72_a_pending_row_closes_once", func(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, holderA)
 		c := addConfirmation(t, s, holderA)
@@ -90,7 +90,7 @@ func TestConfirmationClose(t *testing.T) {
 			t.Errorf("second close = %v, want ErrNotPending", err)
 		}
 	})
-	t.Run("OA-66_a_pending_row_past_its_expiry_reads_as_expired", func(t *testing.T) {
+	t.Run("OA-70_a_pending_row_past_its_expiry_reads_as_expired", func(t *testing.T) {
 		s, clk := newStore(t)
 		createTasks(t, s, holderA)
 		c := addConfirmation(t, s, holderA)
@@ -122,7 +122,7 @@ func TestConfirmationClose(t *testing.T) {
 	})
 }
 
-// see SCENARIOS OA-70
+// see SCENARIOS OA-74
 func TestConfirmationSurvivesReopen(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "fanin.db")
@@ -143,6 +143,6 @@ func TestConfirmationSurvivesReopen(t *testing.T) {
 		t.Fatalf("Confirmations after reopen = %+v %v, want the pending row", got, err)
 	}
 	if d := cmp.Diff(c, got[0]); d != "" {
-		t.Errorf("OA-70 row after the reopen (-want +got):\n%s", d)
+		t.Errorf("OA-74 row after the reopen (-want +got):\n%s", d)
 	}
 }

@@ -46,8 +46,8 @@ export function renderInsight(collapsed = false) {
   return el('section', { class: 'insight', 'aria-label': 'Summary' },
     insItem('needs', 'owner', g.needs.length, 'need you', 'Open the review', () => reviewOpen()),
     insItem('watch', 'warn', g.watch.length, 'being fixed', 'Show the first', show(g.watch[0])),
-    insItem('running', 'running', g.running.length, 'running', 'Show the first',
-      show(g.running.find((t) => t.stage === 'running') || g.running[0])),
+    insItem('running', 'running', g.running.length, 'running', 'Show the first', show(g.running[0])),
+    insItem('gate', 'gating', g.gate.length, 'in gate', 'Show the first', show(g.gate[0])),
     insItem('merged', 'done', g.merged.length, MERGED_TODAY, 'The last titles are in the tooltip', null,
       last.map((m) => m.title || m.id).join('\n') || null),
     full.length ? insightPrs(full, collapsed) : null);

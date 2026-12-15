@@ -144,3 +144,19 @@ func (s *Scheduler) resumeWidened(ctx context.Context, p config.Project, run mod
 		"pr", late.pr)
 	return nil
 }
+
+// ownerAnswers lists the task's binding scope answers as "question → answer" lines for the next run's prompt
+// (SCENARIOS SC-28); an unreadable store refuses the spawn.
+func (s *Scheduler) ownerAnswers(ctx context.Context, id model.TaskID) ([]string, error) {
+	qs, err := s.d.Store.TaskQuestions(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("read the recorded owner answers of %s: %w", id, err)
+	}
+	var out []string
+	for _, q := range qs {
+		if q.Binding() {
+			out = append(out, q.Question+" → "+q.Answer)
+		}
+	}
+	return out, nil
+}

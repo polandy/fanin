@@ -9,7 +9,7 @@ import (
 )
 
 // RequestGo calls POST /api/v1/tasks/{id}/go with the owner token: it stores a pending confirmation and changes
-// nothing until the confirm token approves it (SCENARIOS OA-64).
+// nothing until the confirm token approves it (SCENARIOS OA-68).
 func (c *Client) RequestGo(ctx context.Context, task string) (wire.Confirmation, error) {
 	var out wire.Confirmation
 	err := call("POST /api/v1/tasks/{id}/go", &out, func() (*http.Response, error) { return c.gen.PostTasksIdGo(ctx, task) })

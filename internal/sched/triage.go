@@ -3,12 +3,12 @@ package sched
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"slices"
-	"time"
+	"strings"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/digest"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -18,12 +18,6 @@ import (
 // Triager runs one triage run; *triage.Triager is the real one (SCENARIOS TR-1).
 type Triager interface {
 	Triage(ctx context.Context, req triage.Request) (triage.Result, error)
-}
-
-// CIReruns reruns the failed CI runs of a head that a triage found flaky (SCENARIOS TR-3).
-type CIReruns interface {
-	// RerunFailed reruns the failed workflow runs of head in p's repo and returns their ids.
-	RerunFailed(ctx context.Context, p config.Project, head string) ([]int64, error)
 }
 
 // The words and limits of the failure triage (SCENARIOS TR-1 to TR-6).
@@ -37,20 +31,17 @@ const (
 	TriageNote = "Triage (capability): %s"
 	// TriageUsageWhat labels the triage run's token usage.
 	TriageUsageWhat = "triage"
-	// TriageRerunWait is how long after a flaky rerun the gate reads the PR again.
-	TriageRerunWait = time.Minute
 	// TriageLostDetail is the diagnosis of a triage whose lease an earlier fanind left.
 	TriageLostDetail = "the triage of an earlier fanind did not return"
-	// TriageRerunRedDetail is the diagnosis of a flaky triage whose rerun went red again on head.
-	TriageRerunRedDetail = "red again on head %s after the flaky rerun: %s"
-	// TriageNoRerunDetail is the diagnosis of a flaky triage whose failing step fanind could not rerun.
-	TriageNoRerunDetail = "%s; the flaky step was not rerun: %v"
+	// TriageFlakyFixDetail ends the diagnosis of a flaky triage with the fix task it queued.
+	TriageFlakyFixDetail = "%s; fix task %s queued for %s; the red stands on head %s until a new head"
+	// FlakyFixText is the text of a flaky triage's fix task: the title, then the evidence.
+	FlakyFixText = "%s\n\nTask %s (run %s, PR #%d) went red on head %s: %s. Red reads of that head: %d. " +
+		"The triage found it flaky: %s. The red stands; fanind never reruns it to green. Find the root cause and fix " +
+		"it; do not skip, retry or loosen the test. "
 	// triageThenResume ends the advice of a brief or environment question.
 	triageThenResume = ", then resume"
 )
-
-// errNoRerun is a flaky red that fanind cannot rerun: a verify red, or no CI rerunner.
-var errNoRerun = errors.New("sched: no CI rerun for this red")
 
 // triageFix is the owner's fix a brief or environment triage recommends before the resume.
 var triageFix = map[triage.Class]string{
@@ -58,46 +49,39 @@ var triageFix = map[triage.Class]string{
 	triage.ClassEnvironment: "fix the tooling, secret, host or forge the evidence names",
 }
 
-// rerunOutcome is what a flaky triage's rerun did.
-type rerunOutcome struct {
-	ids []int64
-	err error
-}
-
 // triageRed starts one triage of run before a CI or verify red ends in a failure handover, and waits for it; a
-// triaged run goes on with today's path, a flaky run red again on its rerun head as capability. handled says redPR
-// must not go on (SCENARIOS TR-1, TR-3).
+// triaged run goes on with today's path. handled says redPR must not go on; note is the flaky triage of res.Head
+// that the fix nudge names (SCENARIOS TR-1, TR-3).
 func (s *Scheduler) triageRed(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result,
-	why string) (handled bool, err error) {
+	why string) (handled bool, note string, err error) {
 	if s.d.Triage == nil || (res.Cause != gate.CauseCI && res.Cause != gate.CauseVerify) {
-		return false, nil
+		return false, "", nil
 	}
 	if s.inFlight(run.TaskID, model.LeaseTriage) {
-		return true, nil
+		return true, "", nil
 	}
 	evs, err := s.d.Store.Events(ctx, run.TaskID)
 	if err != nil {
-		return false, fmt.Errorf("sched: read the events of %s: %w", run.TaskID, err)
+		return false, "", fmt.Errorf("sched: read the events of %s: %w", run.TaskID, err)
 	}
 	if last, ok := lastTriage(evs, run.ID); ok {
 		if model.TriageClass(last.Attrs[model.AttrTriageClass]) == triage.ClassFlaky &&
 			last.Attrs[model.AttrHead] == res.Head {
-			return false, s.recordTriage(ctx, p, run, triage.ClassCapability, res.Head,
-				fmt.Sprintf(TriageRerunRedDetail, res.Head, last.Detail))
+			note = "; " + TriageLead + string(triage.ClassFlaky) + ": " + last.Detail
 		}
-		return false, nil
+		return false, note, nil
 	}
 	if !triageDue(p, run, evs, res) {
-		return false, nil
+		return false, "", nil
 	}
 	held, err := s.hasLease(ctx, run.TaskID, model.LeaseTriage)
 	if err != nil || held {
 		if err == nil {
 			err = s.recordTriage(ctx, p, run, triage.ClassFailed, res.Head, TriageLostDetail)
 		}
-		return false, err
+		return false, "", err
 	}
-	return true, s.startTriage(ctx, p, run, pr, res, why)
+	return true, "", s.startTriage(ctx, p, run, pr, res, why)
 }
 
 // triageDue reports whether red res would end run in a failure handover: the diagnosis run's fix rounds are used,
@@ -136,7 +120,7 @@ func lastTriage(evs []model.Event, id model.RunID) (model.Event, bool) {
 	return model.Event{}, false
 }
 
-// startTriage runs the triage of run off the loop under a lease; a flaky CI red is rerun there too.
+// startTriage runs the triage of run off the loop under a lease; nothing is rerun (SCENARIOS TR-3).
 func (s *Scheduler) startTriage(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result,
 	why string) error {
 	task, err := s.d.Store.Task(ctx, run.TaskID)
@@ -146,7 +130,7 @@ func (s *Scheduler) startTriage(ctx context.Context, p config.Project, run model
 	req := triage.Request{Project: p.Name, Dir: p.Path, Model: p.Roles.Picker.Model, Task: task.Prompt, Red: why,
 		Evidence: res.RedKey}
 	l, actx, err := s.takeLease(ctx, p, run.TaskID, model.LeaseTriage, string(run.ID), func(ctx context.Context) error {
-		return s.triaged(ctx, p, run, pr, res, triage.Result{}, ErrLeaseExpired, rerunOutcome{})
+		return s.triaged(ctx, p, run, pr, res, triage.Result{}, ErrLeaseExpired)
 	})
 	if err != nil {
 		return err
@@ -154,15 +138,11 @@ func (s *Scheduler) startTriage(ctx context.Context, p config.Project, run model
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.goCounted(actx, log, func(ctx context.Context) {
 		tr, terr := s.d.Triage.Triage(ctx, req)
-		rr := rerunOutcome{err: errNoRerun}
-		if terr == nil && tr.Class == triage.ClassFlaky && res.Cause == gate.CauseCI && s.d.CIRerun != nil {
-			rr.ids, rr.err = s.d.CIRerun.RerunFailed(ctx, p, res.Head)
-		}
 		s.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil || !s.endLease(ctx, l) {
 				return
 			}
-			if err := s.triaged(ctx, p, run, pr, res, tr, terr, rr); err != nil {
+			if err := s.triaged(ctx, p, run, pr, res, tr, terr); err != nil {
 				s.failWith(ctx, log, fmt.Errorf("sched: apply the triage of %s: %w", run.ID, err))
 			}
 		})
@@ -170,10 +150,10 @@ func (s *Scheduler) startTriage(ctx context.Context, p config.Project, run model
 	return nil
 }
 
-// triaged applies a finished triage of run: brief and environment ask the owner, flaky reads the gate again after
-// the rerun, capability and a failed triage take today's path (SCENARIOS TR-2 to TR-5).
+// triaged applies a finished triage of run: brief and environment ask the owner, flaky queues a fix task, then flaky,
+// capability and a failed triage take today's path (SCENARIOS TR-2 to TR-5).
 func (s *Scheduler) triaged(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result,
-	tr triage.Result, terr error, rr rerunOutcome) error {
+	tr triage.Result, terr error) error {
 	if err := s.recordUsage(ctx, p, run.TaskID, model.PhaseFix, TriageUsageWhat,
 		cmp.Or(p.Roles.Picker.Model, s.d.Config.Picker.Model), tr.Usage); err != nil {
 		return err
@@ -191,7 +171,7 @@ func (s *Scheduler) triaged(ctx context.Context, p config.Project, run model.Run
 			"run_state", cur.State, "task_state", task.State)
 		return nil
 	}
-	class, diag := triageClass(tr, terr, rr)
+	class, diag := triageClass(tr, terr)
 	switch class {
 	case triage.ClassBrief, triage.ClassEnvironment:
 		detail := TriageLead + string(class) + ": " + diag + TriageEvidence + cmp.Or(res.RedKey, res.String()) +
@@ -202,7 +182,10 @@ func (s *Scheduler) triaged(ctx context.Context, p config.Project, run model.Run
 				return BlockedDetail + cur.Worker.Agent + ": " + detail, err
 			})
 	case triage.ClassFlaky:
-		return s.rerunGate(ctx, p, cur, res.Head, diag)
+		if err := s.flakyFix(ctx, p, cur, pr, res, diag); err != nil {
+			return err
+		}
+		return s.redPR(ctx, p, cur, pr, res)
 	}
 	if err := s.recordTriage(ctx, p, cur, class, res.Head, diag); err != nil {
 		return err
@@ -210,35 +193,87 @@ func (s *Scheduler) triaged(ctx context.Context, p config.Project, run model.Run
 	return s.redPR(ctx, p, cur, pr, res)
 }
 
-// triageClass is the class and diagnosis a triage gave: a failed run or an unknown class is failed, a flaky red
-// that was not rerun is capability.
-func triageClass(tr triage.Result, terr error, rr rerunOutcome) (triage.Class, string) {
+// triageClass is the class and diagnosis a triage gave: a failed run or an unknown class is failed.
+func triageClass(tr triage.Result, terr error) (triage.Class, string) {
 	switch {
 	case terr != nil:
 		return triage.ClassFailed, terr.Error()
 	case !slices.Contains(triage.Classes, tr.Class):
 		return triage.ClassFailed, fmt.Sprintf("%v: class %q: %s", triage.ErrBadTriage, tr.Class, tr.Diagnosis)
-	case tr.Class == triage.ClassFlaky && rr.err != nil:
-		return triage.ClassCapability, fmt.Sprintf(TriageNoRerunDetail, tr.Diagnosis, rr.err)
 	}
 	return tr.Class, tr.Diagnosis
 }
 
-// rerunGate records the flaky triage of run on head and reads the gate again once the rerun has started.
-func (s *Scheduler) rerunGate(ctx context.Context, p config.Project, run model.Run, head, diag string) error {
-	due := s.d.Clock.Now().Add(TriageRerunWait)
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if _, err := tx.AppendEvent(ctx, triageEvent(p, run, triage.ClassFlaky, head, diag)); err != nil {
+// flakyFix records the flaky triage of run on res.Head and queues the fix lane task of its suspect test with the
+// evidence, or names the open one; the red stands and nothing is rerun (SCENARIOS TR-3).
+func (s *Scheduler) flakyFix(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result,
+	diag string) error {
+	evs, err := s.d.Store.Events(ctx, run.TaskID)
+	if err != nil {
+		return fmt.Errorf("sched: read the events of %s: %w", run.TaskID, err)
+	}
+	var d digest.Digest
+	if res.Cause == gate.CauseCI && s.d.FailLog != nil {
+		d = s.ciDigest(ctx, p, run, pr)
+	}
+	key := flakyKey(d, res)
+	red := cmp.Or(res.RedKey, res.String())
+	text := fmt.Sprintf(FlakyFixText, SuspectFixTitle+key, run.TaskID, run.ID, pr, res.Head, red,
+		redReads(evs, res.Head)+1, diag)
+	if len(d.Jobs) > 0 {
+		text += "\n\nCI log digest:\n" + d.Render(digest.MaxBytes)
+	}
+	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		fix, err := queueFlakyFix(ctx, tx, p, run, key, text)
+		if err != nil {
 			return err
 		}
-		_, err := tx.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: run.TaskID, Kind: gate.TimerRetry, DueAt: due})
+		if err := tx.AddSuspectTest(ctx, model.SuspectTest{Project: p.Name, Test: key, TaskID: run.TaskID,
+			RunID: run.ID, FixTask: fix}); err != nil {
+			return err
+		}
+		_, err = tx.AppendEvent(ctx, triageEvent(p, run, triage.ClassFlaky, res.Head,
+			fmt.Sprintf(TriageFlakyFixDetail, diag, fix, key, res.Head)))
 		return err
 	})
 	if err != nil {
-		return fmt.Errorf("sched: record the flaky rerun of %s: %w", run.TaskID, err)
+		return fmt.Errorf("sched: queue the fix of the flaky red of %s: %w", run.TaskID, err)
 	}
-	s.gates[run.TaskID] = gate.State{}
 	return nil
+}
+
+// flakyKey is the suspect a flaky red names: the digest's first failing test, else the failed checks, else the
+// verify status.
+func flakyKey(d digest.Digest, res gate.Result) string {
+	if tests := d.Tests(); len(tests) > 0 {
+		return model.SuspectKey(tests[0])
+	}
+	if len(res.Failed) > 0 {
+		return strings.Join(res.Failed, ", ")
+	}
+	return gate.VerifyContext
+}
+
+// queueFlakyFix returns the open task that names key or the lane task that fixes it, else creates the fix lane task
+// with text (SCENARIOS TR-3, CH-39).
+func queueFlakyFix(ctx context.Context, tx *store.Tx, p config.Project, run model.Run, key,
+	text string) (model.TaskID, error) {
+	if open, err := openNamingTask(ctx, tx, p.Name, run.TaskID, key); err != nil || open != "" {
+		return open, err
+	}
+	cause := model.CauseOfText("", key).WithTests(key)
+	if m, dup, err := tx.LaneMatch(ctx, p.Name, "", cause); err != nil || dup {
+		return m.Task, err
+	}
+	id, err := tx.NextTaskID(ctx, p.Name)
+	if err != nil {
+		return "", err
+	}
+	if err := tx.CreateTask(ctx, model.Task{ID: id, Project: p.Name, Shape: model.ShapePR, Title: SuspectFixTitle + key,
+		Prompt: text, Priority: model.PriorityHigh, FixLane: true, OwnerTask: true}); err != nil {
+		return "", err
+	}
+	return id, tx.SetFixCause(ctx, id, cause)
 }
 
 // recordTriage appends the triaged event of run.

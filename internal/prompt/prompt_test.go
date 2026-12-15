@@ -185,6 +185,18 @@ func TestPrompt(t *testing.T) {
 		}
 	})
 
+	t.Run("AF-9_the_GitHub_worker_hosts_PR_images_through_fanind", func(t *testing.T) {
+		out := mustRender(t, Worker, vars)
+		for _, want := range []string{"`fanin_pr_images`", "never go through `git push`", "assets/pr-<n>-<slug>"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("worker prompt: %q missing", want)
+			}
+		}
+		if out := mustRender(t, WorkerGitea, vars); strings.Contains(out, "fanin_pr_images") {
+			t.Error("the Gitea prompt names fanin_pr_images, which Gitea forges do not host")
+		}
+	})
+
 	t.Run("SP-7_parts_included_once", func(t *testing.T) {
 		herdr := "run `herdr`"
 		for n, want := range map[Name]int{Worker: 1, WorkerAnalyze: 1, WorkerOC: 0, WorkerGitea: 1, WorkerGiteaAnalyze: 1} {

@@ -1,5 +1,5 @@
 'use strict';
-// SCENARIOS UI-R15: PR capacity in the project head and the reason line of the queued fold.
+// SCENARIOS UI-R15: PR capacity in the project head and the reason line of the queued rail.
 const test = require('node:test');
 const assert = require('node:assert');
 const { chromium } = require('playwright');
@@ -24,25 +24,25 @@ test('UI-R15 PR capacity and the queued reason', async (t) => {
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); daemon.close(); });
 
-  await t.test('1440x900: full chip in the lane head, reason line in the fold', async () => {
+  await t.test('1440x900: full chip in the lane head, reason line in the queued rail', async () => {
     await H.withPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: { width: 1440, height: 900 } }, async ({ page, errors }) => {
       const chip = page.locator('.lane[data-project="full"] .lanehead .chip.prs.full');
       assert.strictEqual((await chip.innerText()).replace(/\s+/g, ' '), 'PRs 4/4 · 1 parked');
       assert.match(await chip.getAttribute('title'), /PR limit reached/);
       assert.strictEqual(await page.locator('.lane[data-project="nolimit"] .lanehead .chip.prs').count(), 0, 'max_active_prs 0 shows no chip');
-      const fold = page.locator('.node.queued-fold[data-fold="full"]');
-      assert.strictEqual(await fold.locator('.fold-why').innerText(), '7 wait on PR limit · 2 in chains');
-      assert.match(await fold.getAttribute('aria-label'), /^9 queued tasks hidden: 7 wait on PR limit, 2 in chains\. Show$/);
-      assert.match(await fold.innerText(), /\+9 queued/);
+      const rail = page.locator('.lane[data-project="full"] .rail-card[data-rail="queued"]');
+      assert.strictEqual(await rail.locator('.fold-why').first().innerText(), '7 wait on PR limit · 2 in chains');
+      assert.strictEqual((await rail.locator('.rail-n').innerText()).replace(/\s+/g, ' '), '9 queued');
       assert.deepStrictEqual(errors, []);
     });
   });
 
   await t.test('1100x800: the lane head does not overflow or wrap', async () => {
     await H.withPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: { width: 1100, height: 800 } }, async ({ page }) => {
-      const m = await page.locator('.lane[data-project="full"] .lanehead').evaluate((n) => ({ sw: n.scrollWidth, cw: n.clientWidth, meta: n.querySelector('.meta').offsetHeight }));
+      const m = await page.locator('.lane[data-project="full"] .lanehead').evaluate((n) => ({ sw: n.scrollWidth, cw: n.clientWidth,
+        tops: [...new Set([...n.querySelector('.meta').children].map((c) => Math.round(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2)))] }));
       assert.ok(m.sw <= m.cw, `scrollWidth ${m.sw} > clientWidth ${m.cw}`);
-      assert.ok(m.meta <= 26, 'the chips stay on one line, got height ' + m.meta);
+      assert.strictEqual(m.tops.length, 1, 'the chips stay on one line, got centres ' + m.tops);
     });
   });
 

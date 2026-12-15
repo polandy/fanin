@@ -18,7 +18,9 @@ const (
 	EventLateResult  EventType = "late_result"
 	EventGateVerdict EventType = "gate_verdict"
 	// EventGateStarted records the start of a gate turn on a PR head; its detail is "#<pr> at <sha>" (GH-39).
-	EventGateStarted      EventType = "gate_started"
+	EventGateStarted EventType = "gate_started"
+	// EventGateRefused records a gate read refused because the gating task has no stored PR (SCENARIOS GH-80).
+	EventGateRefused      EventType = "gate_refused"
 	EventQuestionAsked    EventType = "question_asked"
 	EventQuestionAnswered EventType = "question_answered"
 	EventHoldSet          EventType = "hold_set"
@@ -90,11 +92,14 @@ const (
 	// EventSharedRedUnreadable records on a PR task a red whose failed log was unreadable, so it counted toward no
 	// shared red (SCENARIOS FX-3).
 	EventSharedRedUnreadable EventType = "shared_red_unreadable"
-	// EventConfirmationRequested records on a task a go or cancel that waits for the owner's confirmation (OA-64).
+	// EventConfirmationRequested records on a task a go or cancel that waits for the owner's confirmation (OA-68).
 	EventConfirmationRequested EventType = "confirmation_requested"
 	// EventConfirmationClosed records that a confirmation was approved, denied or expired; the detail names the
-	// confirmation, the status and why (OA-64).
+	// confirmation, the status and why (OA-68).
 	EventConfirmationClosed EventType = "confirmation_closed"
+	// EventVerifyMaintainSkipped records on a project a weekly verify-maintain task fanind could not queue; the detail
+	// names the cause and the fix (SCENARIOS VF-29).
+	EventVerifyMaintainSkipped EventType = "verify_maintain_skipped"
 	// EventClashDetected records a clash between the yielding task's PR and an earlier one; the detail is the clash
 	// key (SCENARIOS CH-34).
 	EventClashDetected EventType = "clash_detected"
@@ -271,7 +276,7 @@ const (
 // AllEventTypes lists every EventType.
 var AllEventTypes = []EventType{
 	EventTaskCreated, EventTaskState, EventRunStarted, EventRunState, EventProgress, EventTokenUsage,
-	EventResultReported, EventGateVerdict, EventGateStarted, EventQuestionAsked, EventQuestionAnswered, EventHoldSet, EventHoldLifted,
+	EventResultReported, EventGateVerdict, EventGateStarted, EventGateRefused, EventQuestionAsked, EventQuestionAnswered, EventHoldSet, EventHoldLifted,
 	EventHookStarted, EventHookFinished, EventHookFailed, EventWorkerNudged, EventPROpened, EventMerged,
 	EventMergeHeld, EventOwnerGo, EventProjectPaused, EventProjectResumed, EventPauseConsumed,
 	EventNotified, EventNotifyFailed, EventTaskCancelled, EventTaskResumed, EventTaskReleased, EventTaskSuperseded, EventAutoResumed,
@@ -286,7 +291,8 @@ var AllEventTypes = []EventType{
 	EventOwnerIntervened, EventNothingOffTopic, EventDrainEnded, EventRateExceeded, EventForgeOutage,
 	EventSuppressed, EventTaskEdited, EventWorkSaved, EventTriaged, EventFixOrigin,
 	EventFixQueued, EventFixAdmitted, EventFixBlocked, EventTokenOverBudget, EventBudgetExceeded,
-	EventSharedRedOpened, EventSharedRedLifted, EventSharedRedUnreadable,
+	EventSharedRedOpened, EventSharedRedLifted, EventSharedRedUnreadable, EventVerifyMaintainSkipped,
+	EventUndriven, EventDriven, EventGatePhase,
 	EventConfirmationRequested, EventConfirmationClosed,
 }
 
@@ -331,7 +337,7 @@ var EventClasses = map[EventType]EventClass{
 	EventTaskResumed: EventClassState, EventTaskReleased: EventClassState, EventTaskSuperseded: EventClassState,
 	EventAutoResumed: EventClassState, EventTaskPrioritized: EventClassState, EventTaskMoved: EventClassState,
 	EventTaskExpedited: EventClassState, EventTaskEdited: EventClassState,
-	EventGateRetried: EventClassState, EventTaskMarkedDone: EventClassState, EventReviewPosted: EventClassState,
+	EventGateRefused: EventClassState, EventGateRetried: EventClassState, EventTaskMarkedDone: EventClassState, EventReviewPosted: EventClassState,
 	EventReviewFailed: EventClassState, EventReviewTimedOut: EventClassState, EventReconciled: EventClassObservation,
 	EventReconcileLoop: EventClassState, EventSuspectTest: EventClassState, EventSuspectWait: EventClassState,
 	EventWorkerStopped: EventClassState, EventQuarantined: EventClassState, EventLateResult: EventClassState,
@@ -354,6 +360,8 @@ var EventClasses = map[EventType]EventClass{
 	EventBudgetExceeded:  EventClassState,
 	EventSharedRedOpened: EventClassState, EventSharedRedLifted: EventClassState, EventSharedRedUnreadable: EventClassState,
 	EventConfirmationRequested: EventClassState, EventConfirmationClosed: EventClassState,
+	EventVerifyMaintainSkipped: EventClassState,
+	EventUndriven:              EventClassState, EventDriven: EventClassState, EventGatePhase: EventClassState,
 }
 
 // Class returns the class of t; a type missing from EventClasses is an observation.

@@ -10,7 +10,7 @@ const WIDE = { width: 1440, height: 900 };
 const NARROW = { width: 1100, height: 768 };
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 const PIPE = { hash: '#pipeline', ready: '#pipe[data-ready]' };
-const KEYS = ['needs', 'watch', 'running', 'merged'];
+const KEYS = ['needs', 'watch', 'running', 'gate', 'merged'];
 
 const stripNumbers = (page) => page.locator('.insight .ins[data-key]').evaluateAll((ns, keys) =>
   Object.fromEntries(ns.filter((n) => keys.includes(n.dataset.key)).map((n) => [n.dataset.key, n.querySelector('b').textContent])), KEYS);
@@ -26,7 +26,7 @@ const full = (snap, names) => {
   return snap;
 };
 
-// A queued task waits on a failed one: it is being fixed and hides in the closed queued fold of its lane.
+// A queued task waits on a failed one: it is being fixed and, being queued, has no card on the board.
 function foldedSnapshot(extra = []) {
   const tasks = [H.task('bad', 'p', 'failed', { created_at: H.at(0) }), H.task('dead', 'p', 'queued', { after: ['bad'], created_at: H.at(1) })];
   for (let i = 0; i < 6; i++) tasks.push(H.task('q' + i, 'p', 'queued', { created_at: H.at(2 + i) }));
@@ -46,11 +46,13 @@ test('UI-R19 the insight strip against the render fixture', async (t) => {
     await H.withPage(browser, FIXTURE_UI, { ...PIPE, viewport: WIDE }, async ({ page, errors }) => {
       const b = await box(page, '.insight');
       assert.ok(b.h >= 40 && b.h <= 52, 'strip height ' + b.h);
-      assert.deepStrictEqual(await stripNumbers(page), tiles);
+      const { queued, ...counted } = tiles;
+      assert.ok(queued !== undefined, 'the phone has a Queued tile; the strip leaves the queue to the rails');
+      assert.deepStrictEqual(await stripNumbers(page), counted);
       assert.ok(Number(tiles.needs) > 0 && Number(tiles.running) > 0, 'the fixture has owner and running work');
       const pipe = await box(page, '#pipe');
       assert.ok(b.bottom <= pipe.top, 'the strip sits above the canvas');
-      assert.deepStrictEqual(await page.locator('.insight .ins').evaluateAll((ns) => ns.map((n) => n.dataset.key)).then((k) => k.slice(0, 4)), KEYS);
+      assert.deepStrictEqual(await page.locator('.insight .ins').evaluateAll((ns) => ns.map((n) => n.dataset.key)).then((k) => k.slice(0, 5)), KEYS);
       assert.deepStrictEqual(errors, []);
     });
   });
@@ -119,13 +121,12 @@ test('UI-R19 the insight strip against a stub daemon', async (t) => {
     } finally { live.snap = () => foldedSnapshot(); }
   });
 
-  await t.test('being fixed opens the closed fold first, then selects the task', async () => {
+  await t.test('being fixed selects a task without a card in the inspector', async () => {
     await desktop(async ({ page }) => {
-      assert.strictEqual(await page.locator('#pipe .node[data-id="dead"]').count(), 0, 'the task starts folded');
+      assert.strictEqual(await page.locator('#pipe .node[data-id="dead"]').count(), 0, 'a queued task has no card');
       await page.locator('.insight .ins[data-key="watch"]').click();
-      const node = page.locator('#pipe :is(.node, .qrow).sel[data-id="dead"]');
-      await node.waitFor();
-      assert.ok(inViewport(await box(page, '#pipe :is(.node, .qrow).sel[data-id="dead"]'), WIDE));
+      await page.waitForFunction(() => document.getElementById('drawer-title').textContent === 'Task dead');
+      assert.ok(inViewport(await box(page, '#drawer #drawer-title'), WIDE));
     });
   });
 

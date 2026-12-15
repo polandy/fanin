@@ -9,6 +9,7 @@
     "result_reported",
     "gate_verdict",
     "gate_started",
+    "gate_refused",
     "question_asked",
     "question_answered",
     "hold_set",
@@ -100,7 +101,11 @@
     "shared_red_lifted",
     "shared_red_unreadable",
     "confirmation_requested",
-    "confirmation_closed"
+    "confirmation_closed",
+    "verify_maintain_skipped",
+    "undriven",
+    "driven",
+    "gate_phase"
   ],
   "heartbeat_event": "heartbeat",
   "heartbeat_ms": 25000,
@@ -112,6 +117,7 @@
     "result_reported",
     "gate_verdict",
     "gate_started",
+    "gate_refused",
     "question_asked",
     "question_answered",
     "hold_set",
@@ -203,6 +209,10 @@
     "shared_red_lifted",
     "shared_red_unreadable",
     "confirmation_requested",
-    "confirmation_closed"
+    "confirmation_closed",
+    "verify_maintain_skipped",
+    "undriven",
+    "driven",
+    "gate_phase"
   ]
 }

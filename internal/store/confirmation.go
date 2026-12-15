@@ -44,7 +44,7 @@ func confirmationRow(id string) (int64, error) {
 }
 
 // AddConfirmation stores c as pending until its expiry, now plus ConfirmationTTL, and appends
-// confirmation_requested on its task. The same request while one is pending returns that one (SCENARIOS OA-64).
+// confirmation_requested on its task. The same request while one is pending returns that one (SCENARIOS OA-68).
 func (t *Tx) AddConfirmation(ctx context.Context, c model.Confirmation) (model.Confirmation, error) {
 	if c.Action != model.ConfirmGo && c.Action != model.ConfirmCancel {
 		return model.Confirmation{}, fmt.Errorf("%w: confirmation action %q; use go or cancel", ErrInvalid, c.Action)

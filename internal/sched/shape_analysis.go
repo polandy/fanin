@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -42,6 +43,8 @@ const (
 	GateUnreadNote = model.GateUnreadNote
 	// GateNoPRDetail is the question of a gating task that has neither a result nor a PR to read.
 	GateNoPRDetail = "gating without a result or a PR to read"
+	// GateNoStoredPRDetail leads the gate_refused detail of a gating task whose PR is not stored.
+	GateNoStoredPRDetail = "gating task has no stored PR: "
 )
 
 // closeByHand is logged when an ended analysis's pane cannot be closed.
@@ -186,6 +189,9 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 	if err != nil {
 		return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
 	}
+	if task.State == model.TaskGating && task.PR <= 0 {
+		return s.refuseGate(ctx, p, run, ref)
+	}
 	if s.d.Gates == nil {
 		return s.verdict(ctx, p, run, model.GateVerdict{Gate: model.GateNone, State: model.VerdictPending, Ready: true,
 			PR: pr, Summary: GateUnreadNote})
@@ -233,6 +239,7 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 				return
 			}
 			s.recordCI(ctx, p, run, tap)
+			readErr := readFailure(step, err)
 			if err == nil {
 				step.Result = tap.stampRed(step)
 				err = s.gated(ctx, p, run, task, target, step, files, filesErr)
@@ -243,6 +250,7 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 			if err == nil && again {
 				err = s.readAgain(ctx, p, run, pr, step.Final)
 			}
+			err = cmp.Or(err, s.noteReading(ctx, p.Name, run.TaskID, pr, target.Base, tap, step, readErr))
 			if err != nil {
 				// A failed step keeps the wait so the reconciler reads the gate again.
 				if _, waits := s.gates[run.TaskID]; !waits {
@@ -279,6 +287,9 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 	}
 	s.observeCIWait(ctx, p.Name, run)
 	delete(s.gates, run.TaskID)
+	if step.Err == nil {
+		step.Result, step.Err = s.stickyRed(ctx, run.TaskID, step.Result)
+	}
 	s.clashScan(ctx, p, run, pr, step.Err == nil)
 	switch {
 	case step.Err == nil && s.verifiable(run.TaskID, step.Result):

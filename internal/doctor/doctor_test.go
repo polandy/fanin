@@ -14,6 +14,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 const (
@@ -90,13 +91,7 @@ func writeConfig(t *testing.T, mutate func(files map[string]string)) string {
 			t.Fatal(err)
 		}
 	}
-	st, err := store.Open(context.Background(), filepath.Join(dir, "fanin.db"), clock.NewManual(time.Unix(0, 0)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := st.Close(); err != nil {
-		t.Fatal(err)
-	}
+	storetest.CopyTo(t, filepath.Join(dir, "fanin.db"))
 	return dir
 }
 

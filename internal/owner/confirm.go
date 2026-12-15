@@ -27,7 +27,7 @@ const (
 )
 
 // RequestGo validates a go on id as Go does and stores a pending confirmation of it; the task stays as it is until
-// Approve (SCENARIOS OA-64).
+// Approve (SCENARIOS OA-68).
 func (s *Service) RequestGo(ctx context.Context, id model.TaskID) (model.Confirmation, error) {
 	var c model.Confirmation
 	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
@@ -44,7 +44,7 @@ func (s *Service) RequestGo(ctx context.Context, id model.TaskID) (model.Confirm
 	return c, nil
 }
 
-// RequestCancel validates a cancel of id as CancelWith does and stores a pending confirmation of it (SCENARIOS OA-64).
+// RequestCancel validates a cancel of id as CancelWith does and stores a pending confirmation of it (SCENARIOS OA-68).
 func (s *Service) RequestCancel(ctx context.Context, id, replacement model.TaskID, reason string, cascade bool) (
 	model.Confirmation, error) {
 	reason = strings.TrimSpace(reason)
@@ -75,7 +75,7 @@ func (s *Service) Confirmations(ctx context.Context, status model.ConfirmStatus)
 
 // Approve applies a pending confirmation in one transaction: it checks the task again and then runs the go or the
 // cancel. A task that changed closes the confirmation and returns the go's or cancel's own error; an expired or
-// closed confirmation applies nothing (SCENARIOS OA-64, OA-66, OA-67, OA-68).
+// closed confirmation applies nothing (SCENARIOS OA-68, OA-70, OA-71, OA-72).
 func (s *Service) Approve(ctx context.Context, id string) error {
 	var (
 		asked   []askedQuestion
@@ -116,7 +116,7 @@ func (s *Service) Approve(ctx context.Context, id string) error {
 	return nil
 }
 
-// Deny closes a pending confirmation without applying it (SCENARIOS OA-64).
+// Deny closes a pending confirmation without applying it (SCENARIOS OA-68).
 func (s *Service) Deny(ctx context.Context, id string) error {
 	var refusal error
 	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {

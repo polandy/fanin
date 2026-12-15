@@ -31,10 +31,10 @@ func (e *env) requestGo(t *testing.T) model.Confirmation {
 	return c
 }
 
-// see SCENARIOS OA-64
+// see SCENARIOS OA-68
 func TestConfirmRequest(t *testing.T) {
 	ctx := context.Background()
-	t.Run("OA-64_go_waits_for_the_approval_and_changes_nothing", func(t *testing.T) {
+	t.Run("OA-68_go_waits_for_the_approval_and_changes_nothing", func(t *testing.T) {
 		e := newEnv(t)
 		e.gating(t)
 		c := e.requestGo(t)
@@ -51,7 +51,7 @@ func TestConfirmRequest(t *testing.T) {
 			t.Errorf("confirmation_requested events %v, want one", got)
 		}
 	})
-	t.Run("OA-64_a_request_the_go_would_refuse_stores_nothing", func(t *testing.T) {
+	t.Run("OA-68_a_request_the_go_would_refuse_stores_nothing", func(t *testing.T) {
 		e := newEnv(t)
 		if _, err := e.svc.RequestGo(ctx, taskID); !errors.Is(err, ErrNotReady) {
 			t.Errorf("RequestGo on a running task = %v, want ErrNotReady", err)
@@ -63,7 +63,7 @@ func TestConfirmRequest(t *testing.T) {
 			t.Errorf("pending = %+v %v, want none", got, err)
 		}
 	})
-	t.Run("OA-64_a_cancel_the_cancel_would_refuse_stores_nothing", func(t *testing.T) {
+	t.Run("OA-68_a_cancel_the_cancel_would_refuse_stores_nothing", func(t *testing.T) {
 		e := newEnv(t)
 		if _, err := e.svc.RequestCancel(ctx, taskID, "missing", "why", false); !errors.Is(err, store.ErrNotFound) &&
 			!errors.Is(err, ErrBadReplacement) {
@@ -81,10 +81,10 @@ func TestConfirmRequest(t *testing.T) {
 	})
 }
 
-// see SCENARIOS OA-64, OA-68
+// see SCENARIOS OA-68, OA-72
 func TestConfirmApprove(t *testing.T) {
 	ctx := context.Background()
-	t.Run("OA-64_approve_runs_the_go", func(t *testing.T) {
+	t.Run("OA-68_approve_runs_the_go", func(t *testing.T) {
 		e := newEnv(t)
 		e.gating(t)
 		c := e.requestGo(t)
@@ -98,7 +98,7 @@ func TestConfirmApprove(t *testing.T) {
 			t.Errorf("approved = %+v, want the row", got)
 		}
 	})
-	t.Run("OA-64_approve_runs_the_cancel_with_its_reason", func(t *testing.T) {
+	t.Run("OA-68_approve_runs_the_cancel_with_its_reason", func(t *testing.T) {
 		e := newEnv(t)
 		c, err := e.svc.RequestCancel(ctx, taskID, "", "stale idea", false)
 		if err != nil {
@@ -117,7 +117,7 @@ func TestConfirmApprove(t *testing.T) {
 			t.Errorf("task_cancelled events (-want +got):\n%s", d)
 		}
 	})
-	t.Run("OA-68_a_second_approve_applies_nothing", func(t *testing.T) {
+	t.Run("OA-72_a_second_approve_applies_nothing", func(t *testing.T) {
 		e := newEnv(t)
 		e.gating(t)
 		c := e.requestGo(t)
@@ -131,7 +131,7 @@ func TestConfirmApprove(t *testing.T) {
 			t.Errorf("owner_go events %v, want exactly one", got)
 		}
 	})
-	t.Run("OA-66_an_expired_confirmation_applies_nothing_and_closes", func(t *testing.T) {
+	t.Run("OA-70_an_expired_confirmation_applies_nothing_and_closes", func(t *testing.T) {
 		e := newEnv(t)
 		e.gating(t)
 		c := e.requestGo(t)
@@ -149,7 +149,7 @@ func TestConfirmApprove(t *testing.T) {
 			t.Errorf("Approve of the closed row = %v, want ErrConfirmClosed", err)
 		}
 	})
-	t.Run("OA-67_a_task_that_changed_closes_the_confirmation_and_stays_as_it_is", func(t *testing.T) {
+	t.Run("OA-71_a_task_that_changed_closes_the_confirmation_and_stays_as_it_is", func(t *testing.T) {
 		e := newEnv(t)
 		e.gating(t)
 		c := e.requestGo(t)
@@ -171,7 +171,7 @@ func TestConfirmApprove(t *testing.T) {
 			t.Errorf("Approve again = %v, want ErrConfirmClosed", err)
 		}
 	})
-	t.Run("OA-67_a_cancel_of_a_task_that_ended_is_refused", func(t *testing.T) {
+	t.Run("OA-71_a_cancel_of_a_task_that_ended_is_refused", func(t *testing.T) {
 		e := newEnv(t)
 		c, err := e.svc.RequestCancel(ctx, taskID, "", "", false)
 		if err != nil {
@@ -198,10 +198,10 @@ func TestConfirmApprove(t *testing.T) {
 	})
 }
 
-// see SCENARIOS OA-64
+// see SCENARIOS OA-68
 func TestConfirmDeny(t *testing.T) {
 	ctx := context.Background()
-	t.Run("OA-64_deny_closes_the_row_and_applies_nothing", func(t *testing.T) {
+	t.Run("OA-68_deny_closes_the_row_and_applies_nothing", func(t *testing.T) {
 		e := newEnv(t)
 		e.gating(t)
 		c := e.requestGo(t)
@@ -218,7 +218,7 @@ func TestConfirmDeny(t *testing.T) {
 			t.Errorf("Deny again = %v, want ErrConfirmClosed", err)
 		}
 	})
-	t.Run("OA-66_deny_after_the_expiry_closes_it_as_expired", func(t *testing.T) {
+	t.Run("OA-70_deny_after_the_expiry_closes_it_as_expired", func(t *testing.T) {
 		e := newEnv(t)
 		e.gating(t)
 		c := e.requestGo(t)

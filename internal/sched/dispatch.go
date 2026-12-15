@@ -359,6 +359,9 @@ func (s *Scheduler) spec(ctx context.Context, p config.Project, task model.Task,
 	if p.Quality != nil {
 		vars.Mirror = p.Quality.Mirror
 	}
+	if vars.OwnerAnswers, err = s.ownerAnswers(ctx, task.ID); err != nil {
+		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
+	}
 	if err = s.promptExtras(ctx, p, &vars); err != nil {
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}

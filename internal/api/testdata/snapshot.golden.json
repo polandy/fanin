@@ -556,6 +556,7 @@
       "result_reported",
       "gate_verdict",
       "gate_started",
+      "gate_refused",
       "question_asked",
       "question_answered",
       "hold_set",
@@ -646,6 +647,10 @@
       "shared_red_opened",
       "shared_red_lifted",
       "shared_red_unreadable",
+      "verify_maintain_skipped",
+      "undriven",
+      "driven",
+      "gate_phase",
       "confirmation_requested",
       "confirmation_closed"
     ],
@@ -657,6 +662,7 @@
       "result_reported",
       "gate_verdict",
       "gate_started",
+      "gate_refused",
       "question_asked",
       "question_answered",
       "hold_set",
@@ -747,6 +753,10 @@
       "shared_red_opened",
       "shared_red_lifted",
       "shared_red_unreadable",
+      "verify_maintain_skipped",
+      "undriven",
+      "driven",
+      "gate_phase",
       "confirmation_requested",
       "confirmation_closed"
     ]

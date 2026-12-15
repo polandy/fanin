@@ -36,6 +36,9 @@ func (h *harness) seedOpenPRAt(id model.TaskID, state model.TaskState, slot int)
 		return tx.SetRunResult(ctx, run, model.Result{Kind: model.ResultDonePR, PR: heldPR, Branch: heldBranch})
 	})
 	h.sql(fmt.Sprintf(`UPDATE tasks SET state = '%s' WHERE id = '%s'`, state, id))
+	if state == model.TaskGating {
+		h.sql(fmt.Sprintf(`UPDATE tasks SET pr = %d WHERE id = '%s'`, heldPR, id))
+	}
 	h.sql(fmt.Sprintf(`UPDATE runs SET state = 'succeeded' WHERE task_id = '%s'`, id))
 }
 
@@ -541,7 +544,7 @@ func TestParkedQuestionNeedsAPausedTask(t *testing.T) {
 		h.withOwner()
 		h.seedOpenPR("a1", model.TaskPaused)
 		fix := h.seedFix("a1")
-		h.sql(`UPDATE tasks SET state = 'gating' WHERE id = 'f1'`)
+		h.sql(`UPDATE tasks SET state = 'gating', pr = 5 WHERE id = 'f1'`)
 		stale := fix
 		stale.State = model.TaskPaused
 		h.start()
@@ -596,6 +599,69 @@ func TestParkedQuestionNeedsAPausedTask(t *testing.T) {
 		err := h.s.askFixPark(h.t.Context(), h.alpha(), fix)
 		if err == nil || !strings.Contains(err.Error(), string(fixID)) {
 			t.Errorf("askFixPark = %v, want an error naming %s", err, fixID)
+		}
+	})
+}
+
+// seedHoldPark parks fix-lane task fixID on a ci hold whose fix task is a2 in state fixState.
+func (h *harness) seedHoldPark(fixState model.TaskState) {
+	h.t.Helper()
+	fix := ownerTask(fixID)
+	fix.FixLane, fix.Priority = true, model.PriorityHigh
+	h.addTask(fix)
+	h.addTask(ownerTask("a2"))
+	h.sql(fmt.Sprintf(`UPDATE tasks SET state = '%s' WHERE id = 'a2'`, fixState))
+	h.sql(`UPDATE tasks SET state = 'paused' WHERE id = 'f1'`)
+	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		if _, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: mainRed,
+			FixTask: "a2"}); err != nil {
+			return err
+		}
+		return tx.AddSuspectWait(ctx, projAlpha, model.HoldCheckKey+"ci", fixID)
+	})
+}
+
+func TestFixParkOnCIHold(t *testing.T) {
+	for _, st := range []model.TaskState{model.TaskQueued, model.TaskRunning, model.TaskGating} {
+		t.Run("GH-82_a_live_fix_task_"+string(st)+"_raises_no_question", func(t *testing.T) {
+			h := newHarness(t, testConfig())
+			h.withOwner()
+			h.seedHoldPark(st)
+			h.unchecked.Store(true) // a hold-parked task has no stuck question by design (GH-72)
+			h.start()
+			h.onLoop(func(ctx context.Context) {
+				if err := h.s.askFixPark(ctx, h.alpha(), h.task(fixID)); err != nil {
+					t.Errorf("askFixPark = %v", err)
+				}
+			})
+			if n := len(h.parkedQuestions()); n != 0 {
+				t.Errorf("parked questions = %d, want none while fix task a2 is %s", n, st)
+			}
+			if got := h.events(fixID, model.EventQuestionAsked); len(got) != 0 {
+				t.Errorf("question_asked events = %v, want none", got)
+			}
+		})
+	}
+
+	t.Run("GH-82_a_hold_without_a_live_fix_task_still_asks", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.seedHoldPark(model.TaskFailed)
+		h.unchecked.Store(true)
+		h.start()
+		h.onLoop(func(ctx context.Context) {
+			if err := h.s.askFixPark(ctx, h.alpha(), h.task(fixID)); err != nil {
+				t.Errorf("askFixPark = %v", err)
+			}
+		})
+		n := 0
+		for _, q := range h.parkedQuestions() {
+			if q.TaskID == fixID {
+				n++
+			}
+		}
+		if n != 1 {
+			t.Errorf("parked questions of %s = %d, want one for a hold whose fix task failed", fixID, n)
 		}
 	})
 }

@@ -60,7 +60,7 @@ type daemon struct {
 	url    string
 	done   chan error
 	cancel context.CancelFunc
-	logs   *bytes.Buffer
+	logs   *lockedBuffer
 }
 
 func start(t *testing.T, cfgPath string, extra ...string) *daemon {
@@ -73,7 +73,7 @@ func startEnv(t *testing.T, cfgPath string, env map[string]string, extra ...stri
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	d := &daemon{done: make(chan error, 1), cancel: cancel, logs: &bytes.Buffer{}}
+	d := &daemon{done: make(chan error, 1), cancel: cancel, logs: &lockedBuffer{}}
 	ready := make(chan string, 1)
 	deps := deps{getenv: func(k string) string { return env[k] }, logOut: d.logs, clock: clock.NewManual(t0),
 		ready: func(addr string) { ready <- addr }, probe: freeLocks{}}

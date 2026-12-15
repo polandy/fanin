@@ -312,6 +312,14 @@ A URL that answers no image (not https, another host, not 200, no image content 
 finding `screenshot <url>: <problem>` for the worker to fix in the PR body. The fetch sends no token, so an image
 of a private repository answers 404.
 
+If a CI check fetches every image of the PR body itself, name it in `review_screenshot_check`. Green on the reviewed
+head, it proves the URLs the review sandbox could not fetch (another host, over the limit), and the review does not
+block on them. A red or missing check changes nothing.
+
+```yaml
+review_screenshot_check: screenshots   # the check's name on the PR
+```
+
 fanind reviews each PR head once, after its checks are green. After a fix push on a not-ready review, it reviews
 only the diff since that review when the fix changes nothing but files the review named.
 A project with a render check gets no carried review for a base merge.
@@ -327,12 +335,19 @@ verify_run:
   host: local               # default local; a remote host fails the load
   timeout: 30m              # default 30m
   model: opus               # default: the worker's model
+  maintain:                 # when fanind queues the skill's verify-maintain task
+    schedule: "0 3 * * 1"   # weekly "M H * * D", fanind's local time; default Monday 03:00; off for none
+    on_mapped_merge: true   # also after a merge that changes a path a feature maps; default true
 ```
 
 `skill` is required; an unknown key under `verify_run` is an error. `host` must be `local`: a remote host fails the
 load with the key, the value and the fix. `fanin config effective <project>` shows the block with its defaults, and
 `fanin doctor` adds the rows `verify-skill` (the skill dir exists on the base branch, else FAIL) and `verify-host`.
 The key is separate from `verify`, the list of fast steps behind `fanin_verify`.
+
+`maintain` is on by default once `verify_run` is set (see [Verify maintenance](operation.md#verify-maintenance)).
+`schedule` takes only a weekly cron, `M H * * D` with D 0-7 (0 and 7 are Sunday), or `off`; another form or a
+minute or hour out of range fails the load with `/verify_run/maintain/schedule`.
 
 What a verify skill may run: the run reads the repo, writes and edits files in the worktree and in its evidence
 directory (`runs/<run>/evidence/<attempt>/`, added as a working directory), runs its own helper scripts at any depth below
@@ -550,6 +565,7 @@ Project-only keys (not allowed under `defaults`):
 | `clash_series` | list of regexes | `adr/(\d{4})-`, `migrations/(\d{4})_` | numbered series (one capture group for the number): two open PRs that add the same number clash and the later one renumbers |
 | `clash_gapless` | list of regexes | `migrations/(\d{4})_` | the `clash_series` patterns whose numbers must stay gapless: the later PR of a clash does not take a gap number but waits until the earlier open PRs of the series merge or close, then renumbers to main's next number |
 | `review_skip_paths` | list of patterns | none | a PR whose changed files all match is ready without a review run (see Review checks) |
+| `review_screenshot_check` | string | unset | CI check whose green state on the head proves the PR body's image URLs (see Review checks) |
 | `review_screenshot_hosts` | list of host or host/path-prefix | `raw.githubusercontent.com`, `github.com/user-attachments/` | hosts fanind fetches the PR body's screenshots from for the review (see Review checks) |
 | `verify_run` | map | none | a fresh agent follows a project skill against each PR head and the gate waits for its verdict (see Verify run); not the `verify` step list |
 | `explore` | map | none | scheduled exploration run against a fresh seeded instance (see Explore) |
@@ -565,6 +581,7 @@ Settings, in a project file or under `defaults`:
 | `worker_kind` | kind name | `claude` | |
 | `worker_runtime` | `herdr` \| `hc` | `herdr` | terminal runtime of the project's interactive workers; `hc` needs hc 0.1.22 or newer and runs Claude kinds only (rule `runtime-kind`); a live run keeps the runtime it started in |
 | `model` | string | none | checked against the kind's `models` |
+| `worker_model` | string | none | model of every task without an explicit `--model`, so also the red-CI, ci-hold and red-outside-the-diff fix tasks, follow-ups and splits fanind creates; checked against the kind's `models`, never an opt-in model. It wins over `model_rules` and `model`; `--model` and `--upgrade` still win over it (MC-8) |
 | `review_skill` | string | `/pr-review` | |
 | `review_model` | string | `sonnet` | model of the review run; with `review_kind: opencode` an opencode model (`provider/model`) |
 | `review_timeout` | duration | `30m` | longest review run |
@@ -595,6 +612,7 @@ Settings, in a project file or under `defaults`:
 | `intake.strict` | boolean | `false` | `true` refuses a task that has any finding (no `allowed_paths`, a short text, no line naming tests, none naming docs, no `Recommended model` line) and lists them; `false` queues it with the warnings |
 | `fix_lane_slots` | integer ≥ 1 | `2` | fix-lane tasks (ci-hold fix, suspect fix, `--fix-for`, expedited) a project runs at once, past `max_parallel`; a parked one frees its slot, and a further one waits in lane order |
 | `return_slots` | integer ≥ 0 | `0` | slots past `max_parallel` that only a gate return uses: a gating PR that needs a fix, review, conflict or regate run starts it at once instead of waiting for a slot; new tasks never take them. Size it from the Stats measure `return_slot_wait_p50`/`p85`: a project whose red PRs wait long for a slot gains from one or two |
+| `serial` | bool | `false` | one task at a time through its merge. A task that has an open PR or a live worker holds the project while it works, asks you, is paused or failed with its PR open, gates, waits for its merge or gets a fix round; no other task starts, not even a `high` one, until it merges, you cancel it or it ends. Its own follow-up, a plan task and fix-lane tasks still start. The waiting task shows `waits on <task>: serial project, one task at a time through its merge`. Off, a task that waits on you frees its slot |
 | `loop_stall_after` | duration | `30m` | a project with ready tasks, no worker and no event for this long logs why each task is skipped and asks you one question with the cause and a recommended action |
 | `scope_auto_widen` | bool | `true` | a PR that changes a file outside the task's `allowed_paths`: fanind adds the files itself, records `scope_widened` by `fanind` and one decision for your review, and re-posts `fanin/scope`; it asks you instead when a path is a glob, matches `quality.guard_paths` or a forge workflow directory, sits in another open task's `allowed_paths`, or the task would pass 10 such files or 20 entries |
 | `auto_answer` | bool | `true` | fanind answers a routine stuck question (resume, retry gate) with its own recommendation once `auto_answer_grace` has passed, and logs `auto-answered <task>: <option>`; never a cancel, release, mark done, failed task, high-priority task or one labelled `release`, `high-impact`, `secrets`, `deletion` or `deploy`; at most twice per task |
@@ -620,7 +638,7 @@ Settings, in a project file or under `defaults`:
 | `budgets.state.gate_read` | duration | `2m` | a gating task with no gate answer and no CI wait |
 | `budgets.state.review_start` | duration | `10m` | a PR whose only missing check is the review, with no review running |
 | `budgets.state.ci_pending` | duration | `2h` | pending CI checks without a new gate verdict |
-| `budgets.state.queued_blocked` | duration | `24h` | a queued task behind its `after` tasks, the active PR limit or the parked ceiling |
+| `budgets.state.queued_blocked` | duration | `24h` | a queued task behind a stuck `after` task, the active PR limit or the parked ceiling; a wait behind a live `after` task (queued, running, gating) has none, its head carries the budget |
 | `budgets.state.owner_reminder` | duration | `24h` | a task that waits on you and is not retryable gets a reminder note, no second question |
 | `stop_requires_base` | `always` \| `overlap` | `overlap` | whether a worker with an open PR must merge the base before it may stop: `overlap` only when the PR conflicts or shares a file with the base's new commits, `always` whenever it is behind (see Stopping behind the base) |
 | `post_merge_fail` | `hold_merges` \| `stop_all` | `hold_merges` | a failed `post_merge_hook` holds the project's merges; `stop_all` also starts no new worker until `fanin hold lift` (see Post-merge hook) |
@@ -803,8 +821,8 @@ config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model
 
 | When | Keys |
 |---|---|
-| at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `shared_red_min_prs`, `budgets`, `merge`, `intake`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `scope_auto_widen`, `lessons`, `learn`, `gate`, `quality`, `permissions`, `color` |
-| for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_run`, `explore`), `todo_file`, `worktree_dir`, `instructions` |
+| at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `serial`, `shared_red_min_prs`, `budgets`, `merge`, `intake`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `scope_auto_widen`, `lessons`, `learn`, `gate`, `quality`, `permissions`, `color` |
+| for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `worker_model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_run`, `explore`), `todo_file`, `worktree_dir`, `instructions` |
 | after a restart only | `listen`, `store`, `log`, `owner_token_env`, `owner_confirm_token_env`, `queue_token_env`, `drain_timeout`, `api`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml` (except that a `token_file` is read again at each reload), `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
 
 A raised `max_parallel` starts queued tasks on the next scheduler step. A lowered one stops no running worker;

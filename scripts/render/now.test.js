@@ -42,7 +42,7 @@ test('UI-R13 the phone start page Now', async (t) => {
   await t.test('the phone opens on Now with its sections in the fixed order, Today above Projects (UI-R20)', async () => {
     const { context, page, errors } = await open();
     try {
-      assert.deepStrictEqual(await texts(page, '.now-sec > h2'), ['Needs you', 'Running', 'Being fixed', 'Merged today', 'Today', 'Projects']);
+      assert.deepStrictEqual(await texts(page, '.now-sec > h2'), ['Needs you', 'Running', 'Gate & merge', 'Being fixed', 'Queued', 'Done', 'Today', 'Projects']);
       assert.deepStrictEqual(errors, []);
     } finally { await context.close(); }
   });
@@ -59,13 +59,16 @@ test('UI-R13 the phone start page Now', async (t) => {
     } finally { await context.close(); }
   });
 
-  await t.test('Running shows project, state and duration; Being fixed holds the non-owner attention', async () => {
+  await t.test('UI-R41 Running and Gate & merge show project, state and duration; Being fixed holds the non-owner attention', async () => {
     const { context, page } = await open();
     try {
       const running = await texts(page, '#now-running .now-row');
-      assert.strictEqual(running.length, 3, running.join(' | ')); // running, gating, merging (red CI is stuck)
-      assert.match(running.find((r) => r.includes('run1')), /z .*running .*12m/);
-      assert.ok(running.some((r) => /mrg/.test(r) && /merging/.test(r)));
+      assert.strictEqual(running.length, 1, running.join(' | '));
+      assert.match(running[0], /z .*Task run1 .*running .*12m/);
+      const gate = await texts(page, '#now-gate .now-row');
+      assert.strictEqual(gate.length, 2, gate.join(' | ')); // gating and merging (red CI is being fixed)
+      assert.ok(gate.some((r) => /mrg/.test(r) && /merging/.test(r)));
+      assert.ok(gate.some((r) => /gate1/.test(r)));
       const stuck = await texts(page, '#now-watch .now-row');
       assert.ok(stuck.some((r) => /red/.test(r) && /CI red/.test(r)), stuck.join(' | '));
       assert.ok(stuck.some((r) => /down/.test(r) && /will not finish/.test(r)), stuck.join(' | '));
@@ -87,7 +90,19 @@ test('UI-R13 the phone start page Now', async (t) => {
     } finally { await context.close(); }
   });
 
-  await t.test('Merged today lists the done tasks newest first', async () => {
+  await t.test('UI-R41 Queued shows the next task and the way to the Queue', async () => {
+    live.snap = () => { const s = snapshotOf(); s.tasks.push(H.task('q1', 'p', 'queued', { created_at: at(20) }), H.task('q2', 'p', 'queued', { created_at: at(21) })); return H.snapshotOf(s); };
+    const { context, page } = await open();
+    try {
+      const rows = await texts(page, '#now-queued .now-row');
+      assert.strictEqual(rows.length, 1, rows.join(' | '));
+      assert.match(rows[0], /Task q1 .*next .*1 more queued/);
+      assert.strictEqual(await page.locator('#now-queued a.now-queue').getAttribute('href'), '#queue');
+      assert.ok((await page.locator('#now-queued a.now-queue').boundingBox()).height >= 44);
+    } finally { live.snap = snapshotOf; await context.close(); }
+  });
+
+  await t.test('Done lists the merges of today newest first', async () => {
     const { context, page } = await open();
     try {
       const rows = await texts(page, '#now-merged .now-row');
@@ -122,7 +137,7 @@ test('UI-R13 the phone start page Now', async (t) => {
         assert.strictEqual(await btn.innerText(), 'Show all 8');
         assert.strictEqual(await btn.getAttribute('aria-expanded'), 'false');
         assert.ok((await btn.boundingBox()).height >= 44);
-        assert.deepStrictEqual(await texts(page, '.now-tile[data-section="merged"]'), ['8 Merged today']);
+        assert.deepStrictEqual(await texts(page, '.now-tile[data-section="merged"]'), ['8 Done']);
         await btn.click();
         assert.strictEqual(await page.locator('#now-merged .now-row').count(), 8);
         assert.strictEqual(await btn.getAttribute('aria-expanded'), 'true');
@@ -163,7 +178,9 @@ test('UI-R13 the phone start page Now', async (t) => {
       assert.deepStrictEqual(await texts(page, '.now-empty'), [
         'Nothing needs you. A question or a PR waiting for your go shows up here.',
         'Nothing is running. Queued tasks start when a worker slot is free.',
+        'Nothing is at the gate. A PR whose run finished shows up here.',
         'Nothing is being fixed. A red PR the worker repairs shows up here.',
+        'Nothing is queued. Add a task with fanin task add.',
         'Nothing merged today. Merged PRs are listed here.',
       ]);
     } finally { live.snap = snapshotOf; await context.close(); }
@@ -189,7 +206,7 @@ test('UI-R13 the phone start page Now', async (t) => {
   await t.test('a summary tile jumps to its section', async () => {
     const { context, page } = await open();
     try {
-      assert.deepStrictEqual(await texts(page, '.now-tile'), ['3 Needs you', '3 Running', '5 Being fixed', '2 Merged today']);
+      assert.deepStrictEqual(await texts(page, '.now-tile'), ['3 Needs you', '1 Running', '2 Gate & merge', '5 Being fixed', '0 Queued', '2 Done']);
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
       await page.locator('.now-tile[data-section="needs"]').tap();
       await page.waitForFunction(() => document.getElementById('now-needs').getBoundingClientRect().top < 100);

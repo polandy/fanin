@@ -12,7 +12,7 @@ import { defaultView, el, focusBack, focusKey, pageTitle, render, route, snap, s
 const REVIEW_ADVANCE_MS = 500;
 const REVIEW_SWIPE_PX = 60;
 const REVIEW_SWIPE_RATIO = 1.5;
-export const REVIEW_KIND_LABEL = { question: 'Question', go: 'Ready for go', failed: 'Failed run', dead: 'Dead wait', hold: 'Hold', paused: 'Paused project' };
+export const REVIEW_KIND_LABEL = { question: 'Question', go: 'Ready for go', failed: 'Failed run', undriven: 'Nothing drives this', dead: 'Dead wait', hold: 'Hold', paused: 'Paused project' };
 const REVIEW_EDGE_PX = 30;
 const REVIEW_BLOCKS_SHOWN = 3;
 const REVIEW_HINT = '1-9 answer, J/K next/previous';
@@ -35,7 +35,7 @@ function pausedNeedsOwner(p) {
 }
 
 // needsItems is what needs the owner, the one source of the counter, the Now card order and the review pass. Its order
-// is fixed: questions, go, failed, dead waits, holds, paused projects. The daemon decides which tasks need the owner
+// is fixed: questions, go, failed, undriven, dead waits, holds, paused projects. The daemon decides which tasks need the owner
 // (task.attention.owner); this only orders and groups them.
 export function needsItems(s) {
   const byId = snapIndex().taskById;
@@ -47,6 +47,7 @@ export function needsItems(s) {
   }
   for (const t of asking('go')) out.push({ key: 'go:' + t.id, kind: 'go', task: t, project: t.project, reason: t.attention.reason });
   for (const t of asking('failed')) out.push({ key: 'failed:' + t.id, kind: 'failed', task: t, project: t.project, reason: t.attention.reason });
+  for (const t of asking('undriven')) out.push({ key: 'undriven:' + t.id, kind: 'undriven', task: t, project: t.project, reason: t.attention.reason });
   for (const t of asking('dead_wait')) {
     out.push({ key: 'dead:' + t.id, kind: 'dead', task: t, dead: t.attention.dead, project: t.project, reason: t.attention.reason });
   }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -23,10 +24,22 @@ func stalledRig(t *testing.T) *harness {
 	cfg.Projects[0].LoopStallAfter = config.Duration(stallLimit)
 	h := newHarness(t, cfg)
 	h.withOwner()
-	h.seedOpenPR("a1", model.TaskGating)
+	h.seedGatedPR("a1")
 	h.addTask(ownerTask("a2"))
 	h.start()
 	return h
+}
+
+// seedGatedPR seeds a1-like gating task id with an open PR whose gate is read again in a month: an active PR with a
+// driver, so the driver invariant leaves it holding the slot (SCENARIOS WD-30).
+func (h *harness) seedGatedPR(id model.TaskID) {
+	h.t.Helper()
+	h.seedOpenPR(id, model.TaskGating)
+	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.ArmTimer(ctx, store.Timer{Project: projAlpha, TaskID: id, Kind: gate.TimerRetry,
+			DueAt: h.clk.Now().Add(30 * 24 * time.Hour)})
+		return err
+	})
 }
 
 func (h *harness) stallQuestions() []model.OwnerQuestion {
@@ -83,7 +96,7 @@ func TestStalledLoop(t *testing.T) {
 		cfg.Projects[0].LoopStallAfter = config.Duration(stallLimit)
 		h := newHarness(t, cfg)
 		h.withOwner()
-		h.seedOpenPR("a1", model.TaskGating)
+		h.seedGatedPR("a1")
 		h.start()
 		h.advance(stallLimit)
 		h.advance(stallLimit)
@@ -99,7 +112,7 @@ func TestStalledLoop(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].LoopStallAfter = config.Duration(stallLimit)
 		h := newHarness(t, cfg)
-		h.seedOpenPR("a1", model.TaskGating)
+		h.seedGatedPR("a1")
 		h.addTask(ownerTask("a2"))
 		h.start()
 		h.clk.Advance(stallLimit)
@@ -202,7 +215,7 @@ func TestStalledLoopOwnerFails(t *testing.T) {
 		h := newHarness(t, cfg)
 		nf := &noteFault{Questions: h.withOwner()}
 		h.questions = nf
-		h.seedOpenPR("a1", model.TaskGating)
+		h.seedGatedPR("a1")
 		h.addTask(ownerTask("a2"))
 		return h, nf
 	}

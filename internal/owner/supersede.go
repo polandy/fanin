@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/polandy/fanin/internal/model"
@@ -13,6 +14,14 @@ import (
 // SupersededDetail joins the old and the new task in the task_superseded detail; the reason follows after ": "
 // (see SCENARIOS OA-48).
 const SupersededDetail = " superseded by "
+
+// The rank notes that close the task_superseded detail (SCENARIOS OA-67).
+const (
+	// RankInheritedDetail is followed by the rank the replacement took over.
+	RankInheritedDetail = "; inherited rank "
+	// RankKeptDetail notes that the replaced task had no rank, so the replacement keeps its own place.
+	RankKeptDetail = "; replaced task has no rank, replacement keeps its own place"
+)
 
 // Supersede points the failed or canceled task old at by, which takes over every wait on old: the stuck questions
 // of the tasks that no longer are stranded close and task_superseded is appended with the actor of ctx. A bad pair
@@ -40,7 +49,11 @@ func SupersedeTx(ctx context.Context, tx *store.Tx, old, by model.TaskID, reason
 	if err := inheritFixTx(ctx, tx, old, by); err != nil {
 		return err
 	}
-	detail := withReason(string(old)+SupersededDetail+string(by), reason)
+	note, err := inheritRankTx(ctx, tx, old, by)
+	if err != nil {
+		return err
+	}
+	detail := withReason(string(old)+SupersededDetail+string(by), reason) + note
 	if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskSuperseded, Project: task.Project, TaskID: old,
 		Detail: detail}); err != nil {
 		return err
@@ -58,6 +71,29 @@ func inheritFixTx(ctx context.Context, tx *store.Tx, old, by model.TaskID) error
 		return nil
 	}
 	return tx.InheritFix(ctx, old, by)
+}
+
+// inheritRankTx gives an open by the rank of old so the tasks ranked behind old stay behind by (OA-67). It returns
+// the detail note; an old without a rank leaves by in place.
+func inheritRankTx(ctx context.Context, tx *store.Tx, old, by model.TaskID) (string, error) {
+	repl, err := tx.Task(ctx, by)
+	if err != nil {
+		return "", err
+	}
+	if repl.State != model.TaskQueued && repl.State != model.TaskPaused {
+		return "", nil
+	}
+	prev, err := tx.Task(ctx, old)
+	if err != nil {
+		return "", err
+	}
+	if prev.Rank <= 0 {
+		return RankKeptDetail, nil
+	}
+	if err := tx.SetTaskRank(ctx, by, prev.Rank); err != nil {
+		return "", err
+	}
+	return RankInheritedDetail + strconv.FormatInt(prev.Rank, 10), nil
 }
 
 // checkSupersede returns old once old may be superseded by by: old is failed or canceled, by is another task of

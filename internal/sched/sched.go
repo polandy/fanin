@@ -111,9 +111,8 @@ type Deps struct {
 	BaseCI BaseCI
 	// Outages reads the forge status and reruns runs an outage kept from starting; nil is a broken gate (GH-56).
 	Outages ForgeOutages
-	// Triage and CIRerun triage a repeat failure and rerun a flaky CI red; nil keeps today's path (TR-1, TR-3).
-	Triage  Triager
-	CIRerun CIReruns
+	// Triage triages a repeat failure; nil keeps today's path (TR-1, TR-3).
+	Triage Triager
 	// CIFixes adopts an existing fix PR when a ci hold opens and sees one merged by others; nil does neither (MG-8).
 	CIFixes CIFixes
 	// Quota is the daemon-wide quota backoff status reads, nil a fresh one (GH-66); Usage reads usage windows (QD-2).
@@ -259,19 +258,20 @@ type Scheduler struct {
 	// autoRefused marks a question fanin must not answer on its own; it is not offered again (OA-25).
 	autoRefused map[string]bool
 	done        chan func(context.Context)
-	// gateSince is when each task's gate episode began; driverless counts the tasks the pass found driverless.
+	// gateSince: each gate episode's start; driverless, undriven: the pass's driverless tasks (WD-30); reapScans: SW-7.
 	gateSince  map[model.TaskID]time.Time
 	driverless int
-	// reapScans counts the open resources the reaper looked at, for tests (SCENARIOS SW-7).
-	reapScans int
-	sweepErr  map[string]string
+	undriven   undrivenState
+	reapScans  int
+	sweepErr   map[string]string
 	// reapCursor is the id of the last failed resource the reaper tried again (SCENARIOS SW-8).
 	reapCursor int64
 	// stalled marks each project raised as stalled until it recovers; stallWake is when the next one may be due.
 	stalled    map[string]bool
 	stallWake  time.Time
-	deadlocked map[string]bool                       // projects whose WD-14 alarm was counted
-	fixBlocked map[model.TaskID]model.FixBlockReason // lane tasks whose WD-27 question was raised
+	deadlocked map[string]bool // projects whose WD-14 alarm was counted
+	// fixBlocked holds, per project, the lane tasks whose WD-27 question was raised.
+	fixBlocked map[string]map[model.TaskID]model.FixBlockReason
 	// applied counts the runtime events and stream ends the loop handled; background the goroutines goCounted runs.
 	applied, background atomic.Int64
 	// refused counts the leases refused in drain; drainStart and drainStop are nil once seen (SCENARIOS RP-16).
@@ -295,7 +295,7 @@ func New(d Deps) (*Scheduler, error) {
 		verified: map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{}, verifyWaits: map[model.TaskID]string{},
 		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, descReview: map[model.TaskID]string{}, descOnly: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, reviewDrain: map[model.TaskID]string{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
 		ciReading: map[string]bool{}, sharedReds: map[model.TaskID]sharedSeen{}, ciUnread: map[string]bool{}, releaseReading: map[string]bool{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{}, baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
-		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}, stalled: map[string]bool{}, deadlocked: map[string]bool{}, fixBlocked: map[model.TaskID]model.FixBlockReason{}, gateSince: map[model.TaskID]time.Time{}}
+		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}, stalled: map[string]bool{}, deadlocked: map[string]bool{}, fixBlocked: map[string]map[model.TaskID]model.FixBlockReason{}, gateSince: map[model.TaskID]time.Time{}}
 	s.quota, s.d.Quota = newQuotaHolds(), orBackoff(d.Quota)
 	if err := checkMergeDeps(d); err != nil {
 		return nil, err

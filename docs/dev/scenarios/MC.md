@@ -42,3 +42,10 @@
   or a run override). A default, picker, rule, label, path, shape or upgrade never yields it: a config that names it
   there is an error naming the key, and a picked one is `ErrModel`. An unknown model is `ErrModel`.
 - Source: —. Test: `internal/config/optin_test.go`, `internal/sched/modelrules_test.go`. Mark: CHANGES (new key).
+
+**MC-8**
+- A project's `worker_model` is the model of every task without an explicit model (`--model`) and without the
+  `--upgrade` flag, so also the tasks fanind creates itself (ci-hold and red-outside-the-diff fixes, follow-ups,
+  splits); it wins over `model_rules` and `model`. Unset keeps MC-1. A value outside the kind's `models` or an
+  opt-in model is a config error naming `/worker_model`.
+- Source: —. Test: `internal/config/modelrules_test.go`, `internal/sched/modelrules_test.go`. Mark: CHANGES (new key).

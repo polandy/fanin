@@ -96,12 +96,12 @@ function askSnapshot() {
   });
 }
 
-test('UI-R13 a queued task with an open question is in the Needs you column', async (t) => {
+test('UI-R13 a queued task with an open question is in the Needs you band', async (t) => {
   const daemon = await H.startDaemon({ snapshot: askSnapshot });
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); daemon.close(); });
 
-  await t.test('desktop 1440x900: visible without a fold, pill "asks you", column count matches the header', async () => {
+  await t.test('desktop 1440x900: in the lane\'s Needs-you band, pill "asks you", the band counts the owner-stage tasks', async () => {
     const d = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: { width: 1440, height: 900 } });
     try {
       const node = d.page.locator('.node[data-id="ask"]');
@@ -111,11 +111,10 @@ test('UI-R13 a queued task with an open question is in the Needs you column', as
       assert.strictEqual(await node.locator('.sub').innerText(), 'Which table?');
       const header = Number(await d.page.locator('#needs-btn .count').innerText());
       const items = await d.page.evaluate(async () => { const a = await import('./app.js'); return (await import('./pipeline-review.js')).needsItems(a.snap).map((i) => i.kind); });
-      const head = d.page.locator('.colhead > div', { hasText: 'Needs you' });
-      const column = Number((await head.locator('.c').innerText()).trim());
+      assert.ok(await d.page.locator('.band-row .node[data-id="ask"]').isVisible(), 'the card sits in the band');
+      const band = Number((await d.page.locator('.lane[data-project="p"] .band-h .c').innerText()).trim());
       assert.strictEqual(header, items.length);
-      assert.strictEqual(column, items.filter((k) => ['question', 'failed', 'paused', 'needs_owner'].includes(k)).length);
-      assert.strictEqual(await head.getAttribute('title'), `${header - column} more wait at the gate or project level`);
+      assert.strictEqual(band, items.filter((k) => ['question', 'failed', 'paused', 'needs_owner'].includes(k)).length);
     } finally { await d.context.close(); }
   });
 

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -15,7 +16,7 @@ import (
 func init() {
 	register(Command{
 		Name: "worker-mcp",
-		Summary: "serve the worker MCP tools fanin_report, fanin_progress, fanin_verify, fanin_ask, fanin_decide and fanin_reserve over stdio for the run in $" +
+		Summary: "serve the worker MCP tools fanin_report, fanin_progress, fanin_verify, fanin_ask, fanin_decide, fanin_reserve and fanin_pr_images over stdio for the run in $" +
 			faninmcp.EnvRunID,
 		Run: runWorkerMCP,
 	})
@@ -42,6 +43,12 @@ func workerServer(g Globals) (*mcp.Server, error) {
 	if err != nil {
 		return nil, cli.Usagef("worker-mcp: %v", err)
 	}
+	// The agent starts its MCP servers in the run's worktree: fanin_pr_images reads images only below it.
+	wd, err := os.Getwd()
+	if err != nil {
+		return nil, fmt.Errorf("worker-mcp: read the working directory, the run's worktree: %w", err)
+	}
+	c.WithRoot(wd)
 	srv, err := faninmcp.NewServer(c, version.Version)
 	if err != nil {
 		return nil, fmt.Errorf("worker-mcp: %w", err)

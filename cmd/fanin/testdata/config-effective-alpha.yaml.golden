@@ -35,6 +35,7 @@ settings:
   max_parked_prs: 2 # default
   fix_lane_slots: 2 # default
   return_slots: 0 # default
+  serial: false # default
   fix_lint_lines: 60 # default
   shared_red_min_prs: 2 # default
   budgets:

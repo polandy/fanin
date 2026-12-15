@@ -193,9 +193,13 @@ func stalledText(project string, quiet time.Duration, skips []skip) string {
 	return b.String()
 }
 
-// closeStalls closes the open stalled-loop questions of a project that runs again or has nothing ready.
+// closeStalls closes the open stalled-loop questions of a project that runs again or has nothing ready; the question
+// of a lane task that is still fix-blocked stays open (SCENARIOS WD-29).
 func (s *Scheduler) closeStalls(ctx context.Context, p config.Project, open []model.OwnerQuestion) error {
 	for _, q := range open {
+		if _, blocked := s.fixBlocked[p.Name][q.TaskID]; blocked {
+			continue
+		}
 		if err := s.d.Owner.CloseNote(ctx, q.TaskID); err != nil {
 			return fmt.Errorf("sched: close the stalled-loop question of %s: %w", p.Name, err)
 		}

@@ -214,3 +214,15 @@ func TestDP7_WebDrainNoticeIsTheCLIs(t *testing.T) {
 		t.Errorf("web/app.js lacks the drain notice %q", DrainNotice)
 	}
 }
+
+// see SCENARIOS UI-32, UI-33, UI-34, UI-35, UI-36: the gate phase module is served and the page maps the phase to a
+// style only; scripts/render/gatephase.test.js checks the views in a browser at desktop and phone width.
+func TestUI32_GatePhaseModuleIsServed(t *testing.T) {
+	e := newEnv(t)
+	js := string(e.do(t, http.MethodGet, "/ui/gatephase.js", "", nil).Body)
+	for _, want := range []string{"gateBrief", "gateNowParts", "gateSplit", "Gate state unknown"} {
+		if !strings.Contains(js, want) {
+			t.Errorf("gatephase.js lacks %q", want)
+		}
+	}
+}

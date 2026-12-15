@@ -50,35 +50,24 @@ const HUNDREDS_LANES = 6;
 
 // PHONE_TABS are Now, Projects, Queue, Decisions and Hosts.
 const PHONE_TABS = 5;
-const PIPELINE_COLUMNS = ['Queued', 'Needs you', 'Running', 'Gating', 'Merging', 'Done'];
+const PIPELINE_COLUMNS = ['Queued', 'Running', 'Gate & merge', 'Done'];
 
-// checkPipeline reads the rendered pipeline view and returns what is missing: the six stage columns in order, a
-// lane with nodes per project, dependency edges, and a "n done" toggle that unfolds its lane's done tasks.
+// checkPipeline reads the rendered pipeline board (UI-R41) and returns what is missing: the four columns in order, a
+// lane per project with its two rail cards, task cards, edges on their cards, and a Done rail with its drill-down.
 async function checkPipeline(page) {
   const problems = [];
   const info = await page.evaluate(() => ({
     columns: [...document.querySelectorAll('.colhead > div')].map((d) => d.firstChild.textContent),
-    lanes: [...document.querySelectorAll('.lane')].map((l) => l.dataset.project),
-    nodes: document.querySelectorAll('.node:not(.fold)').length,
-    edges: document.querySelectorAll('path.edge').length,
-    folds: [...document.querySelectorAll('.node.fold')].map((f) => f.textContent),
-    laneNodes: [...document.querySelectorAll('.lane')].map((l) => {
-      const top = parseFloat(l.style.top);
-      const bottom = top + parseFloat(l.style.height);
-      return [...document.querySelectorAll('.node')].filter((n) => parseFloat(n.style.top) >= top && parseFloat(n.style.top) < bottom).length;
-    }),
+    lanes: [...document.querySelectorAll('.lane:not(.compact)')].map((l) => ({ p: l.dataset.project, rails: l.querySelectorAll('.rail-card').length })),
+    nodes: document.querySelectorAll('.node').length,
+    done: [...document.querySelectorAll('.rail-card[data-rail="done"]')].map((r) => ({ n: r.querySelector('.rail-n').textContent, go: !!r.querySelector('a.rail-go') })),
   }));
   if (info.columns.join() !== PIPELINE_COLUMNS.join()) problems.push(`pipeline columns ${info.columns} are not ${PIPELINE_COLUMNS}`);
   if (info.lanes.length === 0) problems.push('pipeline has no lane');
-  if (info.laneNodes.some((n) => n === 0)) problems.push('a pipeline lane has no node');
-  if (info.nodes === 0) problems.push('pipeline has no task node');
-  if (info.edges === 0) problems.push('pipeline draws no dependency edge');
+  if (info.lanes.some((l) => l.rails !== 2)) problems.push('a pipeline lane lacks its queued or done rail card');
+  if (info.nodes === 0) problems.push('pipeline has no task card');
   problems.push(...(await checkEdgeGeometry(page)));
-  if (!info.folds.some((f) => /^\d+ done/.test(f))) problems.push('pipeline has no "n done" toggle');
-  const before = await page.locator('.node.done').count();
-  await page.locator('.node.fold:not(.queued-fold)').first().click();
-  await page.waitForSelector('.node.done');
-  if ((await page.locator('.node.done').count()) <= before) problems.push('the "n done" toggle did not unfold the done tasks');
+  if (!info.done.some((d) => /^\d+ done/.test(d.n) && d.go)) problems.push('pipeline has no Done rail with a count and its drill-down');
   return problems;
 }
 
@@ -86,13 +75,15 @@ const EDGE_TOLERANCE_PX = 1.5;
 const ARROW_RADIUS_PX = 8;
 const ARROW_STACK_MAX = 3;
 
-// checkEdgeGeometry reads where every drawn edge starts and ends: both ends lie on their nodes (a folded queue draws no
-// edge to a point outside its target), and no more than ARROW_STACK_MAX arrowheads stack within ARROW_RADIUS_PX.
+// checkEdgeGeometry reads where every drawn edge starts and ends: both ends lie on their cards (in canvas coordinates),
+// and no more than ARROW_STACK_MAX arrowheads stack within ARROW_RADIUS_PX.
 async function checkEdgeGeometry(page) {
   const info = await page.evaluate(() => {
+    const origin = document.querySelector('#pipe .canvas').getBoundingClientRect();
     const box = (id) => {
       const n = document.querySelector(`.node[data-id="${CSS.escape(id)}"]`);
-      return n ? { x: n.offsetLeft, y: n.offsetTop, w: n.offsetWidth, h: n.offsetHeight } : null;
+      const r = n && n.getBoundingClientRect();
+      return r ? { x: r.left - origin.left, y: r.top - origin.top, w: r.width, h: r.height } : null;
     };
     return [...document.querySelectorAll('path.edge')].map((p) => {
       const end = p.getPointAtLength(p.getTotalLength());
@@ -133,46 +124,29 @@ async function verticalScrollProblem(page) {
   return [`the page scrolls vertically: scrollHeight ${info.scroll} > ${info.inner}`, `overflow ${info.scroll - info.inner}px`, ...info.boxes].join('\n    ');
 }
 
-// checkPipelineLarge needs every lane head on the first screen: no vertical scrolling at 1440x900.
+// checkPipelineLarge wants a lane head per project and the 120 queued tasks of harbor in one rail card, not as cards.
 async function checkPipelineLarge(page) {
   const info = await page.evaluate(() => ({
-    heads: [...document.querySelectorAll('.lanehead')].map((h) => h.getBoundingClientRect().bottom),
-    inner: window.innerHeight,
+    heads: document.querySelectorAll('.lanehead').length,
+    rail: (document.querySelector('.lane[data-project="harbor"] .rail-card[data-rail="queued"] .rail-n') || { textContent: '' }).textContent,
+    sideways: { root: document.documentElement.scrollWidth, body: document.body.scrollWidth, inner: window.innerWidth },
   }));
   const problems = [];
-  if (info.heads.length !== LARGE_LANES) problems.push(`the large pipeline has ${info.heads.length} lane heads, want ${LARGE_LANES}`);
-  const hidden = info.heads.filter((b) => b > info.inner).length;
-  if (hidden) problems.push(`${hidden} lane heads lie below the first screen (${info.inner} px)`);
-  const tall = await verticalScrollProblem(page);
-  if (tall) problems.push(tall);
-  // with every queue unfolded (more than 20 tasks) the arrowheads still do not stack
-  const closed = '.node.queued-fold[aria-expanded="false"]';
-  const folds = await page.locator(closed).count();
-  for (let i = 0; i < folds; i++) {
-    await page.locator(closed).first().evaluate((n) => n.click());
-    await page.waitForSelector('#pipe[data-ready]');
-  }
+  if (info.heads !== LARGE_LANES) problems.push(`the large pipeline has ${info.heads} lane heads, want ${LARGE_LANES}`);
+  if (!/^1\d\d\s+queued/.test(info.rail)) problems.push(`harbor's queued rail reads "${info.rail}", want over 100 queued`);
+  const sideways = sidewaysScroll(info.sideways);
+  if (sideways) problems.push(sideways);
   problems.push(...(await checkEdgeGeometry(page)));
   return problems;
 }
 
-// checkPipelineHundreds wants a lane per project with nodes, and after every queue is unfolded the edges still meet
-// their nodes and the page still does not scroll sideways.
+// checkPipelineHundreds wants a lane per project, no sideways scroll and the edges on their cards.
 async function checkPipelineHundreds(page) {
-  const lanes = () => page.evaluate(() => [...document.querySelectorAll('#pipe .lane:not(.compact)')].map((l) => l.dataset.project));
+  const lanes = await page.evaluate(() => [...document.querySelectorAll('#pipe .lane:not(.compact)')].map((l) => l.dataset.project));
   const problems = [];
-  const before = await lanes();
-  if (before.length !== HUNDREDS_LANES) problems.push(`the hundreds pipeline has ${before.length} lanes, want ${HUNDREDS_LANES}`);
-  const closed = '.node.queued-fold[aria-expanded="false"]';
-  const folds = await page.locator(closed).count();
-  for (let i = 0; i < folds; i++) {
-    await page.locator(closed).first().evaluate((n) => n.click());
-    await page.waitForSelector('#pipe[data-ready]');
-  }
-  const rows = await page.locator('#pipe .qrow').count();
-  if (folds && rows === 0) problems.push('the unfolded queues show no row');
+  if (lanes.length !== HUNDREDS_LANES) problems.push(`the hundreds pipeline has ${lanes.length} lanes, want ${HUNDREDS_LANES}`);
   const sideways = sidewaysScroll(await page.evaluate(() => ({ root: document.documentElement.scrollWidth, body: document.body.scrollWidth, inner: window.innerWidth })));
-  if (sideways) problems.push(`unfolded: ${sideways}`);
+  if (sideways) problems.push(sideways);
   problems.push(...(await checkEdgeGeometry(page)));
   return problems;
 }

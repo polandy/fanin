@@ -28,7 +28,7 @@ func (s *Scheduler) openPRsOf(ctx context.Context, p config.Project, v projectVi
 		if t.State.Terminal() || t.State == model.TaskPostMerge {
 			continue
 		}
-		o, ok := model.HeldPR(t, v.runs[t.ID])
+		o, ok := model.HeldOpen(t, v.runs[t.ID], p.Serial)
 		if !ok {
 			continue
 		}
@@ -43,7 +43,7 @@ func (s *Scheduler) openPRsOf(ctx context.Context, p config.Project, v projectVi
 			}
 		}
 		o.Ready, o.Priority = (t.State == model.TaskGating && !held) || reportedPR(t, v.runs[t.ID]), model.PriorityOrder(t.Priority)
-		if o.Class = model.ClassOf(t.State, held); o.Class == model.ClassParked {
+		if o.Class = model.ClassOf(t.State, held, s.undriven.flagged[t.ID]); o.Class == model.ClassParked {
 			if o.Reason, o.Unpark, err = s.parkOf(ctx, t, hold, held); err != nil {
 				return nil, err
 			}
@@ -69,6 +69,9 @@ func (s *Scheduler) parkOf(ctx context.Context, t model.Task, hold model.Hold, h
 	if held {
 		return fmt.Sprintf("hold %s: %s", hold.ID, hold.Reason), model.UnparkHold, nil
 	}
+	if s.undriven.flagged[t.ID] {
+		return UndrivenParkReason, model.UnparkOwner, nil
+	}
 	tests, err := s.d.Store.TaskSuspectWaits(ctx, t.ID)
 	if err != nil {
 		return "", "", fmt.Errorf("sched: read the suspect waits of %s: %w", t.ID, err)
@@ -85,7 +88,7 @@ func (s *Scheduler) parkOf(ctx context.Context, t model.Task, hold model.Hold, h
 
 // limits are the project's PR limits.
 func limits(p config.Project) model.Limits {
-	return model.Limits{Active: p.MaxActivePRs, Parked: p.MaxParkedPRs}
+	return model.Limits{Active: p.MaxActivePRs, Parked: p.MaxParkedPRs, Serial: p.Serial}
 }
 
 // admit decides whether task may start; an unreadable store admits nothing (SCENARIOS CH-8).
@@ -243,7 +246,7 @@ func (s *Scheduler) laneHolders(ctx context.Context, p config.Project, fixes map
 				return nil, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
 			}
 		}
-		if model.ClassOf(t.State, held) == model.ClassParked {
+		if model.ClassOf(t.State, held, false) == model.ClassParked {
 			continue
 		}
 		if t.State == model.TaskQueued {

@@ -42,14 +42,10 @@ test('UI-30 every task shows its PR', async (t) => {
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); daemon.close(); });
 
-  await t.test('desktop board node and queue row link the PR; a task without one shows none', async () => {
+  await t.test('desktop board card links the PR; a task without one shows none', async () => {
     await H.withPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: DESKTOP }, async ({ page }) => {
       assert.deepStrictEqual(await chip(page, '.node[data-id="withpr"]'), [{ text: '#7', href: PR_URL, target: '_blank' }]);
       assert.deepStrictEqual(await chip(page, '.node[data-id="nopr"]'), []);
-      await page.locator('.queued-fold[data-fold="p"]').click();
-      await page.waitForSelector('.qrow');
-      assert.deepStrictEqual((await chip(page, '.qrow[data-id="qpr"]')).map((c) => c.text), ['#8']);
-      assert.deepStrictEqual(await chip(page, '.qrow[data-id="qno"]'), []);
     });
   });
 

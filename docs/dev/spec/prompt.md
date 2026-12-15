@@ -31,7 +31,10 @@ facts and numbers the steps; `Render(Worker, ...)` is the first variant. The sch
 | continue (no PR) | `Continue`, `PR == 0` | carry on from the branch; open its PR when done |
 
 Every variant points verification to `fanin_verify`, every question except the five owner-only classes (`{{NON_ROUTINE}}`, filled from `faninmcp.NonRoutineClasses`) to `fanin_decide`, and only those to `fanin_ask`, and results to `fanin_report` with its
-reason classes. No variant tells the worker to update the branch, set a title, wait for CI or review: fanind does
+reason classes. It tells the worker to write each decision it takes, and each owner answer that decides behaviour,
+into the spec or concept document of the affected feature in the same PR (an ADR the spec links for an architecture
+decision with a rationale), and to only name and link it under `## Decisions (self)` in the PR description (SCENARIOS
+OA-64, review OC-52). No variant tells the worker to update the branch, set a title, wait for CI or review: fanind does
 (SP-7). Golden files `testdata/worker-variant-*.golden.md` pin each variant.
 
 The nudges (`prompt.Nudges`) are templates of their own: `nudge-stall` (no progress), `nudge-continue`

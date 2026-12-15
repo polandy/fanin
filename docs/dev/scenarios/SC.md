@@ -32,7 +32,7 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
 **SC-4**
 - A red `fanin/scope` on a reported PR head whose outside files pass fanind's widening rule is widened by fanind
   itself: every path an exact file (no glob, no directory), none under `quality.guard_paths` or a forge workflow
-  directory (`.github/workflows/`, `.gitea/workflows/`, `.forgejo/workflows/`), none in another open task's
+  directory (`.github/workflows/`, `.gitea/workflows/`, `.forgejo/workflows/`), none in another started task's
   `allowed_paths`, at most 10 self-widened files per task in all, at most 20 entries, and
   `projects.<p>.scope_auto_widen` on (default true). fanind widens like `fanin task scope --add`, logs
   `scope_widened` with actor `fanind` and the files, records one decision taken by `fanind`, posts `fanin/scope`
@@ -213,3 +213,25 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   the list was read, takes nothing.
 - Source: owner task fanin-971. Test: `internal/sched/replace_keep_test.go`, `internal/sched/branchwork_test.go`.
   Mark: CHANGES (C-LOOP).
+
+**SC-28**
+- Given: a worker's scope question was answered with an option other than `Widen allowed_paths` (e.g. "Drop
+  Firefox") by the owner or in the pane.
+- Then: every later run of the task gets that answer in its prompt as a binding `question → answer` line under
+  `Owner answers (binding):`; a later scope question whose paths all lie in the answered question's `widen_paths`
+  is not asked again but answered with the recorded answer (no new question row). An unreadable answer record
+  refuses the spawn or the question with an error; a widening answer is not recorded as a constraint.
+- Source: owner task fanin-1009 (2026-12-15: honeycomb-431 asked the Firefox scope question again in run 3). Test:
+  `internal/sched/scope_answers_test.go`, `internal/owner/scope_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-29**
+- Given: a running task asks to widen `allowed_paths` (a worker's scope question, or a `blocked` report whose
+  `widen_paths` a push was refused on), and every other open task whose `allowed_paths` hold a requested file never
+  started: `queued` or `backlog`, no run, no branch, no PR, and not in the task's `after`.
+- Then: those holders do not refuse the widening; when the rest of the rule passes (SC-4) fanind widens the running
+  task (its question answered `Widen allowed_paths` by `fanin`, a blocked run nudged on), and each holder gains an
+  `after` on the task in the same transaction, its `allowed_paths` unchanged; the decision's reason names the
+  holders. No replacement is queued and the task is not canceled. A holder that is running (or paused, waiting for
+  the owner, or with a PR) keeps the refusal, and the replacement of SC-14 stays.
+- Source: owner task fanin-1025 (2026-12-15: honeycomb-437 and honeycomb-440 were replaced for paths held only by
+  queued tasks; 440's work was done). Test: `internal/sched/scope_holder_test.go`. Mark: CHANGES (C-LOOP).

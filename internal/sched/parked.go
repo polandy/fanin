@@ -90,12 +90,44 @@ func (s *Scheduler) askFixPark(ctx context.Context, p config.Project, t model.Ta
 	if err != nil || asked {
 		return err
 	}
+	if live, err := s.holdFixLive(ctx, cur); err != nil || live {
+		return err
+	}
 	t = cur
 	text, err := s.fixParkText(ctx, p, t)
 	if err != nil {
 		return err
 	}
 	return s.askParked(ctx, p, t.ID, text, "Unpark "+string(t.ID))
+}
+
+// holdFixLive reports whether t waits only on base checks of an active ci hold whose fix task is another task that
+// is queued, running or gating: the hold lifts itself, so no question is asked (SCENARIOS GH-82).
+func (s *Scheduler) holdFixLive(ctx context.Context, t model.Task) (bool, error) {
+	waits, err := s.d.Store.TaskSuspectWaits(ctx, t.ID)
+	if err != nil || len(waits) == 0 {
+		return false, err
+	}
+	if slices.ContainsFunc(waits, func(k string) bool { return !strings.HasPrefix(k, model.HoldCheckKey) }) {
+		return false, nil
+	}
+	holds, err := s.d.Store.Holds(ctx, t.Project)
+	if err != nil {
+		return false, fmt.Errorf("sched: read the holds of %s: %w", t.Project, err)
+	}
+	for _, h := range holds {
+		if h.Kind != model.HoldCI || h.FixTask == "" || h.FixTask == t.ID {
+			continue
+		}
+		fix, err := s.d.Store.Task(ctx, h.FixTask)
+		if err != nil {
+			return false, fmt.Errorf("sched: read fix task %s of ci hold %s: %w", h.FixTask, h.ID, err)
+		}
+		if slices.Contains([]model.TaskState{model.TaskQueued, model.TaskRunning, model.TaskGating}, fix.State) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // keptWaiting reports whether the owner's newest parked answer for task is Keep waiting and the task is unchanged

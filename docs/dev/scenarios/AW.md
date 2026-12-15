@@ -214,7 +214,7 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Given: a worker calls `fanin_ask` with a question, 2 to 4 options and the number of its recommended option.
 - Then: fanind stores it as an owner question of kind `tool` of the run, moves the task to `needs_owner`, notifies
   the owner and holds the call open. The owner's option answer closes the question, moves the task back to
-  `running` and is the tool result (`the owner picked option 2: wait`); nothing is typed or pressed in the pane.
+  `running` and is the tool result (`the owner picked option 2: wait`, followed by the spec hint of OA-66); nothing is typed or pressed in the pane.
   The same question asked again while open waits on the open one; another question closes the open one
   `superseded by a newer question`.
 - Source: workers asked in pane text that fanin read back and answered by typing digits. Test:
@@ -224,7 +224,7 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 **AW-25**
 - Given: a `fanin_ask` question with `allow_text`.
 - Then: the owner may answer with free text instead of an option number; the text is the tool result
-  (`the owner answered: <text>`). Without `allow_text`, free text is refused as for any question and the call
+  (`the owner answered: <text>`, followed by the spec hint of OA-66). Without `allow_text`, free text is refused as for any question and the call
   keeps waiting.
 - Source: as AW-24. Test: `internal/owner/tool_test.go`, `internal/ask/ask_test.go`, `pkg/faninmcp/ask_test.go`.
   Mark: CHANGES (new).

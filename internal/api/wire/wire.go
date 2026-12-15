@@ -124,6 +124,10 @@ type Task struct {
 	Stage string `json:"stage"`
 	// Attention says why the task needs the owner or is stuck; nil when it moves on its own (SCENARIOS UI-R13).
 	Attention *Attention `json:"attention,omitempty"`
+	// Undriven is set while nothing drives the open task (SCENARIOS WD-30).
+	Undriven *Undriven `json:"undriven,omitempty"`
+	// Gate is what a gating task waits on; set on every gating task, nil on the others (SCENARIOS GH-84).
+	Gate *Gate `json:"gate,omitempty"`
 	// Editable marks a queued or backlog task without a run: PATCH /api/v1/tasks/{id} may change it (SCENARIOS IN-7).
 	Editable bool `json:"editable,omitempty"`
 }

@@ -199,14 +199,6 @@ func (c *Client) Rerun(ctx context.Context, repo string, id int64) error {
 	return nil
 }
 
-// RerunFailed reruns the failed jobs of run id in repo (see SCENARIOS TR-3).
-func (c *Client) RerunFailed(ctx context.Context, repo string, id int64) error {
-	if _, err := c.gh(ctx, nil, "run", "rerun", strconv.FormatInt(id, 10), "--failed", "--repo", repo); err != nil {
-		return fmt.Errorf("forge: rerun of the failed jobs of run %d in %s: %w", id, repo, err)
-	}
-	return nil
-}
-
 // WatchRun waits for the run to end; a run that did not succeed is forge.ErrRunFailed.
 func (c *Client) WatchRun(ctx context.Context, repo string, id int64) error {
 	argv := []string{Program, "run", "watch", strconv.FormatInt(id, 10), "--repo", repo, "--exit-status"}

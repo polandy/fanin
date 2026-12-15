@@ -86,20 +86,25 @@ func (s *Scheduler) appendFixEvent(ctx context.Context, p config.Project, id mod
 	return nil
 }
 
-// raiseFixBlocks records fix_blocked and asks the owner once for each lane task v blocks, and forgets the tasks that
-// are no longer blocked (SCENARIOS WD-27).
+// raiseFixBlocks records fix_blocked and asks the owner once for each lane task v blocks, and forgets the project's
+// tasks that are no longer blocked; another project's tasks stay (SCENARIOS WD-27, WD-29).
 func (s *Scheduler) raiseFixBlocks(ctx context.Context, p config.Project, v model.Liveness) error {
 	current := map[model.TaskID]bool{}
 	for _, b := range v.FixBlocked {
 		current[b.Task] = true
 	}
-	for id := range s.fixBlocked {
+	raised := s.fixBlocked[p.Name]
+	if raised == nil {
+		raised = map[model.TaskID]model.FixBlockReason{}
+		s.fixBlocked[p.Name] = raised
+	}
+	for id := range raised {
 		if !current[id] {
-			delete(s.fixBlocked, id)
+			delete(raised, id)
 		}
 	}
 	for _, b := range v.FixBlocked {
-		if s.fixBlocked[b.Task] == b.Reason {
+		if raised[b.Task] == b.Reason {
 			continue
 		}
 		if err := s.appendFixEvent(ctx, p, b.Task, model.EventFixBlocked, "fix lane task cannot start: "+string(b.Reason),
@@ -113,7 +118,7 @@ func (s *Scheduler) raiseFixBlocks(ctx context.Context, p config.Project, v mode
 				return fmt.Errorf("sched: ask the owner about the blocked fix lane task %s: %w", b.Task, err)
 			}
 		}
-		s.fixBlocked[b.Task] = b.Reason
+		raised[b.Task] = b.Reason
 		s.d.Stats.StallAlarm()
 	}
 	return nil

@@ -121,7 +121,7 @@ func TestDecisionReview(t *testing.T) {
 			t.Errorf("second confirm err = %v, want ErrDecisionResolved", err)
 		}
 	})
-	t.Run("OA-44_overturn_while_the_run_is_live_delivers_the_correction", func(t *testing.T) {
+	t.Run("OA-44 OA-65_overturn_while_the_run_is_live_delivers_the_correction", func(t *testing.T) {
 		e := newEnv(t)
 		fu := &fakeFollowUps{}
 		e.svc.SetFollowUps(fu)
@@ -135,14 +135,14 @@ func TestDecisionReview(t *testing.T) {
 			t.Errorf("follow-up = %q (%d calls), want none while the run is live", out.FollowUp, fu.calls)
 		}
 		if len(e.del.got) != 1 || e.del.got[0].Mode != DeliverPrompt || e.del.got[0].Question.RunID != runID ||
-			!strings.Contains(e.del.got[0].Prompt(), "use parse") {
+			!strings.Contains(e.del.got[0].Prompt(), "use parse") || !strings.Contains(e.del.got[0].Prompt(), SpecUpdate) {
 			t.Fatalf("deliveries = %+v, want one prompt with the correction to run %s", e.del.got, runID)
 		}
 		if d := e.decision(t, id); d.State != model.DecisionOverturned || d.Text != "use parse" || d.FollowUp != "" {
 			t.Errorf("decision = %+v, want overturned with the text and no follow-up", d)
 		}
 	})
-	t.Run("OA-44_overturn_after_the_run_queues_a_linked_follow_up", func(t *testing.T) {
+	t.Run("OA-44 OA-65_overturn_after_the_run_queues_a_linked_follow_up", func(t *testing.T) {
 		e := newEnv(t)
 		fu := &fakeFollowUps{}
 		e.svc.SetFollowUps(fu)
@@ -154,7 +154,7 @@ func TestDecisionReview(t *testing.T) {
 			t.Fatalf("OverturnDecision: %v", err)
 		}
 		if out.FollowUp != followUpID || fu.project != proj || !strings.Contains(fu.text, "use parse") ||
-			!strings.Contains(fu.text, "parse or read?") {
+			!strings.Contains(fu.text, "parse or read?") || !strings.Contains(fu.text, SpecUpdate) {
 			t.Errorf("follow-up = %q on %q with %q, want follow-up on %s with the question and the correction",
 				out.FollowUp, fu.project, fu.text, proj)
 		}

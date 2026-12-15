@@ -63,12 +63,12 @@ var topLevel = []struct {
 var projectClasses = map[string]Class{
 	"path": ClassRestart, "host": ClassRestart, "forge": ClassRestart, "base": ClassRestart, "loop": ClassRestart,
 
-	"max_parallel": ClassLive, "max_active_prs": ClassLive, "max_parked_prs": ClassLive, "fix_lane_slots": ClassLive, "return_slots": ClassLive, "fix_lint_lines": ClassLive, "shared_red_min_prs": ClassLive, "budgets": ClassLive,
+	"max_parallel": ClassLive, "max_active_prs": ClassLive, "max_parked_prs": ClassLive, "fix_lane_slots": ClassLive, "return_slots": ClassLive, "serial": ClassLive, "fix_lint_lines": ClassLive, "shared_red_min_prs": ClassLive, "budgets": ClassLive,
 	"merge": ClassLive, "intake": ClassLive, "hook": ClassLive, "loop_stall_after": ClassLive, "auto_answer": ClassLive, "scope_auto_widen": ClassLive, "lessons": ClassLive, "learn": ClassLive, "auto_answer_grace": ClassLive,
 	"gate": ClassLive, "clash_series": ClassLive, "clash_gapless": ClassLive, "reserve_numbers": ClassLive, "pr_title_pattern": ClassLive, "commit_trailers": ClassLive, "quality": ClassLive, "permissions": ClassLive, "color": ClassLive,
 	"milestones": ClassLive, "quota_fallback": ClassLive,
 
-	"fallback": ClassNextRun, "worker_kind": ClassNextRun, "worker_runtime": ClassNextRun, "model": ClassNextRun,
+	"fallback": ClassNextRun, "worker_kind": ClassNextRun, "worker_runtime": ClassNextRun, "model": ClassNextRun, "worker_model": ClassNextRun,
 	"review_skill": ClassNextRun, "review_model": ClassNextRun, "review_kind": ClassNextRun, "arbiter": ClassNextRun, "arbiter_model": ClassNextRun,
 	"review_timeout": ClassNextRun, "stall_after": ClassNextRun, "worker_timeout": ClassNextRun,
 	"worker_max_wall": ClassNextRun, "unknown_status_limit": ClassNextRun, "oc_merge": ClassNextRun,
@@ -76,7 +76,7 @@ var projectClasses = map[string]Class{
 	"pre_go_check": ClassNextRun, "pre_go_check_host": ClassNextRun, "pre_go_check_timeout": ClassNextRun, "verify": ClassNextRun, "verify_timeout": ClassNextRun,
 	"push_verify_timeout": ClassNextRun, "verify_run": ClassNextRun, "explore": ClassNextRun, "formal_verify": ClassNextRun, "todo_file": ClassNextRun,
 	"worktree_dir": ClassNextRun, "roles": ClassNextRun, "model_rules": ClassNextRun, "instructions": ClassNextRun,
-	"instructions_file": ClassNextRun, "review_checks": ClassNextRun, "review_skip_paths": ClassNextRun, "review_screenshot_hosts": ClassNextRun,
+	"instructions_file": ClassNextRun, "review_checks": ClassNextRun, "review_skip_paths": ClassNextRun, "review_screenshot_hosts": ClassNextRun, "review_screenshot_check": ClassNextRun,
 }
 
 // Diff lists every key whose value differs between old and next, top-level keys first in file order, then the

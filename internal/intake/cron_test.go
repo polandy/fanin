@@ -3,7 +3,6 @@ package intake
 import (
 	"context"
 	"log/slog"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -14,6 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 const (
@@ -46,15 +46,7 @@ func cronConfig() config.Config {
 func newCron(t *testing.T, cfg config.Config) (*Cron, *clock.Manual, *store.Store) {
 	t.Helper()
 	clk := clock.NewManual(cronStart)
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "fanin.db"), clk)
-	if err != nil {
-		t.Fatalf("store.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := st.Close(); err != nil {
-			t.Errorf("Close: %v", err)
-		}
-	})
+	st := storetest.Open(t, clk)
 	return &Cron{Config: cfg, Store: st, Intake: New(cfg, st), Clock: clk}, clk, st
 }
 

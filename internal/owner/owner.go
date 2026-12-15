@@ -196,18 +196,6 @@ func (s *Service) AskDialog(ctx context.Context, d Dialog) (string, error) {
 	return id, nil
 }
 
-// AskRun asks a run's tool question once and supersedes the run's other open tool questions (see SCENARIOS AW-24).
-func (s *Service) AskRun(ctx context.Context, q model.OwnerQuestion) (string, error) {
-	if err := scopeQuestionPaths(q); err != nil {
-		return "", fmt.Errorf("owner: ask the %s question of run %q: %w", q.Kind, q.RunID, err)
-	}
-	id, err := s.askOnce(ctx, q, SupersededQuestionAnswer)
-	if err != nil {
-		return "", fmt.Errorf("owner: ask the %s question of run %q: %w", q.Kind, q.RunID, err)
-	}
-	return id, nil
-}
-
 // askOnce returns the run's open question of q's kind that equals q, or closes the others with superseded and
 // asks q, with a note.
 func (s *Service) askOnce(ctx context.Context, q model.OwnerQuestion, superseded string) (string, error) {

@@ -55,3 +55,19 @@ func registerDrain(r *Registry) {
 		})
 	}})
 }
+
+// writeDraining answers 503 to a command that would start work while fanind drains (SCENARIOS RP-20).
+func writeDraining(w http.ResponseWriter) {
+	WriteError(w, http.StatusServiceUnavailable, wire.CodeDraining, drain.ErrDraining.Error())
+}
+
+// refuseInDrain answers 503 instead of next while fanind drains (SCENARIOS RP-20).
+func (s *Server) refuseInDrain(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.cfg.Drain.On() {
+			writeDraining(w)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}

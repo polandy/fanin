@@ -3,6 +3,7 @@ package owner
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/model"
@@ -17,7 +18,9 @@ const (
 	// autoWidenQuestion is the question of the decision fanind records for its widening: the task and the files.
 	autoWidenQuestion = "widen the allowed_paths of %s by %s?"
 	// autoWidenWhy leads the reason of that decision.
-	autoWidenWhy = "exact files outside every guard path, workflow directory and other open task's scope: "
+	autoWidenWhy = "exact files outside every guard path, workflow directory and other started task's scope: "
+	// autoWidenWaitWhy ends that reason when never-started tasks held the files: they and the widened task.
+	autoWidenWaitWhy = "; %s, never started, now wait on %s"
 )
 
 // AutoWiden is one widening fanind weighs on its own (SCENARIOS SC-4, SC-5).
@@ -49,15 +52,9 @@ func AutoWidenTx(ctx context.Context, tx *store.Tx, w AutoWiden) (scope.Refusal,
 		return "", fmt.Errorf("%w: task %q is %s; only a live task takes a wider scope", ErrScopeClosed, w.Task,
 			task.State)
 	}
-	tasks, err := tx.ProjectTasks(ctx, task.Project)
+	others, waiting, err := scopeHolders(ctx, tx, task, w.Paths)
 	if err != nil {
 		return "", err
-	}
-	var others [][]string
-	for _, t := range tasks {
-		if t.ID != task.ID && !t.State.Terminal() && len(t.AllowedPaths) > 0 {
-			others = append(others, t.AllowedPaths)
-		}
 	}
 	n, err := tx.SelfWidened(ctx, task.ID)
 	if err != nil {
@@ -75,11 +72,18 @@ func AutoWidenTx(ctx context.Context, tx *store.Tx, w AutoWiden) (scope.Refusal,
 	if err := tx.AddSelfWidened(ctx, task.ID, added); err != nil {
 		return "", err
 	}
+	why := autoWidenWhy + w.Why
+	if len(waiting) > 0 {
+		if err := waitOn(ctx, tx, waiting, task.ID); err != nil {
+			return "", err
+		}
+		why += fmt.Sprintf(autoWidenWaitWhy, joinIDs(waiting, ", "), task.ID)
+	}
 	files := strings.Join(w.Paths, ", ")
 	if _, err := tx.AddDecision(ctx, model.Decision{TaskID: task.ID, RunID: w.RunID,
 		Question: fmt.Sprintf(autoWidenQuestion, task.ID, files),
 		Options:  []model.Option{{Label: model.ScopeWiden}, {Label: model.ScopeLeave}}, Chosen: 0,
-		Why: autoWidenWhy + w.Why, DecidedBy: model.ActorFanind}); err != nil {
+		Why: why, DecidedBy: model.ActorFanind}); err != nil {
 		return "", err
 	}
 	if w.Question == nil {
@@ -89,4 +93,65 @@ func AutoWidenTx(ctx context.Context, tx *store.Tx, w AutoWiden) (scope.Refusal,
 		return "", err
 	}
 	return "", resumeTask(ctx, tx, *w.Question)
+}
+
+// scopeHolders splits the allowed_paths of task's other open tasks: those of a task that holds a file of paths
+// and never started (queued or backlog, no run, no branch or PR, not one task waits on) are left out of the
+// returned scopes and listed as waiting instead (SCENARIOS SC-29).
+func scopeHolders(ctx context.Context, tx *store.Tx, task model.Task, paths []string) ([][]string, []model.TaskID,
+	error) {
+	tasks, err := tx.ProjectTasks(ctx, task.Project)
+	if err != nil {
+		return nil, nil, err
+	}
+	var others [][]string
+	var waiting []model.TaskID
+	for _, t := range tasks {
+		if t.ID == task.ID || t.State.Terminal() || len(t.AllowedPaths) == 0 {
+			continue
+		}
+		if len(scope.Inside(t.AllowedPaths, paths)) > 0 {
+			idle, err := idleHolder(ctx, tx, t, task)
+			if err != nil {
+				return nil, nil, err
+			}
+			if idle {
+				waiting = append(waiting, t.ID)
+				continue
+			}
+		}
+		others = append(others, t.AllowedPaths)
+	}
+	return others, waiting, nil
+}
+
+// idleHolder reports whether holder is queued or in the backlog with no run, no branch and no PR, and task does
+// not wait on it.
+func idleHolder(ctx context.Context, tx *store.Tx, holder, task model.Task) (bool, error) {
+	if holder.State != model.TaskQueued && holder.State != model.TaskBacklog || holder.Branch != "" ||
+		holder.PR > 0 || slices.Contains(task.After, holder.ID) {
+		return false, nil
+	}
+	runs, err := tx.Runs(ctx, holder.ID)
+	if err != nil {
+		return false, err
+	}
+	return len(runs) == 0, nil
+}
+
+// waitOn adds an after on id to each task of ids that lacks one.
+func waitOn(ctx context.Context, tx *store.Tx, ids []model.TaskID, id model.TaskID) error {
+	for _, h := range ids {
+		t, err := tx.Task(ctx, h)
+		if err != nil {
+			return err
+		}
+		if slices.Contains(t.After, id) {
+			continue
+		}
+		if err := tx.SetTaskAfter(ctx, h, append(slices.Clone(t.After), id)); err != nil {
+			return err
+		}
+	}
+	return nil
 }

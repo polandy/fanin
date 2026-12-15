@@ -80,6 +80,189 @@ func (e FixLaneBlockedReason) Valid() bool {
 	}
 }
 
+// Defines values for GatePhase.
+const (
+	GatePhaseBeingFixed GatePhase = "being_fixed"
+	GatePhaseCatchingUp GatePhase = "catching_up"
+	GatePhaseCiRuns     GatePhase = "ci_runs"
+	GatePhaseHeld       GatePhase = "held"
+	GatePhaseMergeTurn  GatePhase = "merge_turn"
+	GatePhaseMerging    GatePhase = "merging"
+	GatePhaseReviewRuns GatePhase = "review_runs"
+	GatePhaseUndriven   GatePhase = "undriven"
+	GatePhaseUnreadable GatePhase = "unreadable"
+	GatePhaseWaitsGo    GatePhase = "waits_go"
+)
+
+// Valid indicates whether the value is a known member of the GatePhase enum.
+func (e GatePhase) Valid() bool {
+	switch e {
+	case GatePhaseBeingFixed:
+		return true
+	case GatePhaseCatchingUp:
+		return true
+	case GatePhaseCiRuns:
+		return true
+	case GatePhaseHeld:
+		return true
+	case GatePhaseMergeTurn:
+		return true
+	case GatePhaseMerging:
+		return true
+	case GatePhaseReviewRuns:
+		return true
+	case GatePhaseUndriven:
+		return true
+	case GatePhaseUnreadable:
+		return true
+	case GatePhaseWaitsGo:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GateWaitsOn.
+const (
+	GateWaitsOnCi        GateWaitsOn = "ci"
+	GateWaitsOnFanin     GateWaitsOn = "fanin"
+	GateWaitsOnForge     GateWaitsOn = "forge"
+	GateWaitsOnHold      GateWaitsOn = "hold"
+	GateWaitsOnMergeTurn GateWaitsOn = "merge_turn"
+	GateWaitsOnOwner     GateWaitsOn = "owner"
+	GateWaitsOnReview    GateWaitsOn = "review"
+	GateWaitsOnWorker    GateWaitsOn = "worker"
+)
+
+// Valid indicates whether the value is a known member of the GateWaitsOn enum.
+func (e GateWaitsOn) Valid() bool {
+	switch e {
+	case GateWaitsOnCi:
+		return true
+	case GateWaitsOnFanin:
+		return true
+	case GateWaitsOnForge:
+		return true
+	case GateWaitsOnHold:
+		return true
+	case GateWaitsOnMergeTurn:
+		return true
+	case GateWaitsOnOwner:
+		return true
+	case GateWaitsOnReview:
+		return true
+	case GateWaitsOnWorker:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GateBaseState.
+const (
+	GateBaseStateBehind   GateBaseState = "behind"
+	GateBaseStateConflict GateBaseState = "conflict"
+	GateBaseStateUnknown  GateBaseState = "unknown"
+	GateBaseStateUpToDate GateBaseState = "up_to_date"
+)
+
+// Valid indicates whether the value is a known member of the GateBaseState enum.
+func (e GateBaseState) Valid() bool {
+	switch e {
+	case GateBaseStateBehind:
+		return true
+	case GateBaseStateConflict:
+		return true
+	case GateBaseStateUnknown:
+		return true
+	case GateBaseStateUpToDate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GateCIState.
+const (
+	GateCIStateGreen   GateCIState = "green"
+	GateCIStateNone    GateCIState = "none"
+	GateCIStateRed     GateCIState = "red"
+	GateCIStateRunning GateCIState = "running"
+	GateCIStateUnknown GateCIState = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the GateCIState enum.
+func (e GateCIState) Valid() bool {
+	switch e {
+	case GateCIStateGreen:
+		return true
+	case GateCIStateNone:
+		return true
+	case GateCIStateRed:
+		return true
+	case GateCIStateRunning:
+		return true
+	case GateCIStateUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GateReviewState.
+const (
+	GateReviewStateAdopted  GateReviewState = "adopted"
+	GateReviewStateNone     GateReviewState = "none"
+	GateReviewStateNotReady GateReviewState = "not_ready"
+	GateReviewStateReady    GateReviewState = "ready"
+	GateReviewStateRuns     GateReviewState = "runs"
+	GateReviewStateUnknown  GateReviewState = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the GateReviewState enum.
+func (e GateReviewState) Valid() bool {
+	switch e {
+	case GateReviewStateAdopted:
+		return true
+	case GateReviewStateNone:
+		return true
+	case GateReviewStateNotReady:
+		return true
+	case GateReviewStateReady:
+		return true
+	case GateReviewStateRuns:
+		return true
+	case GateReviewStateUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GateTurnState.
+const (
+	GateTurnStateMerging GateTurnState = "merging"
+	GateTurnStateNext    GateTurnState = "next"
+	GateTurnStateNone    GateTurnState = "none"
+	GateTurnStateQueued  GateTurnState = "queued"
+)
+
+// Valid indicates whether the value is a known member of the GateTurnState enum.
+func (e GateTurnState) Valid() bool {
+	switch e {
+	case GateTurnStateMerging:
+		return true
+	case GateTurnStateNext:
+		return true
+	case GateTurnStateNone:
+		return true
+	case GateTurnStateQueued:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WhyReasonCode.
 const (
 	WhyReasonCodeAfterTasks    WhyReasonCode = "after_tasks"
@@ -190,31 +373,31 @@ func (e PostRunsIdReportJSONBodyReason) Valid() bool {
 
 // Defines values for GetTasksParamsStatus.
 const (
-	Backlog    GetTasksParamsStatus = "backlog"
-	Gating     GetTasksParamsStatus = "gating"
-	NeedsOwner GetTasksParamsStatus = "needs_owner"
-	Paused     GetTasksParamsStatus = "paused"
-	PostMerge  GetTasksParamsStatus = "post_merge"
-	Queued     GetTasksParamsStatus = "queued"
-	Running    GetTasksParamsStatus = "running"
+	GetTasksParamsStatusBacklog    GetTasksParamsStatus = "backlog"
+	GetTasksParamsStatusGating     GetTasksParamsStatus = "gating"
+	GetTasksParamsStatusNeedsOwner GetTasksParamsStatus = "needs_owner"
+	GetTasksParamsStatusPaused     GetTasksParamsStatus = "paused"
+	GetTasksParamsStatusPostMerge  GetTasksParamsStatus = "post_merge"
+	GetTasksParamsStatusQueued     GetTasksParamsStatus = "queued"
+	GetTasksParamsStatusRunning    GetTasksParamsStatus = "running"
 )
 
 // Valid indicates whether the value is a known member of the GetTasksParamsStatus enum.
 func (e GetTasksParamsStatus) Valid() bool {
 	switch e {
-	case Backlog:
+	case GetTasksParamsStatusBacklog:
 		return true
-	case Gating:
+	case GetTasksParamsStatusGating:
 		return true
-	case NeedsOwner:
+	case GetTasksParamsStatusNeedsOwner:
 		return true
-	case Paused:
+	case GetTasksParamsStatusPaused:
 		return true
-	case PostMerge:
+	case GetTasksParamsStatusPostMerge:
 		return true
-	case Queued:
+	case GetTasksParamsStatusQueued:
 		return true
-	case Running:
+	case GetTasksParamsStatusRunning:
 		return true
 	default:
 		return false
@@ -272,12 +455,15 @@ type Attention struct {
 	// Dead Dead names the dependencies of a dead_wait that will not finish.
 	Dead *[]string `json:"dead,omitempty"`
 
-	// Kind Kind is question, go, failed, dead_wait, paused, asks, ci_red, review_open, conflict, gate_red or held.
+	// Kind Kind is question, go, failed, dead_wait, paused, asks, ci_red, review_open, conflict, gate_red, held or undriven.
 	Kind string `json:"kind"`
 
 	// Owner Owner is set when the owner has an action; a stuck task without one waits for something else.
 	Owner  bool   `json:"owner"`
 	Reason string `json:"reason"`
+
+	// Repair Repair is the repair an undriven task's owner confirms with fanin task repair.
+	Repair *string `json:"repair,omitempty"`
 }
 
 // BoardDone BoardDone is the Erledigt section: the tasks done in the project's current batch.
@@ -485,7 +671,7 @@ type ConfirmDecisionsResult struct {
 	Results   []DecisionResult `json:"results"`
 }
 
-// Confirmation Confirmation is a go or cancel that waits for the confirm token's approval (SCENARIOS OA-64): the answer of POST /api/v1/tasks/{id}/go and /cancel and an entry of GET /api/v1/confirmations.
+// Confirmation Confirmation is a go or cancel that waits for the confirm token's approval (SCENARIOS OA-68): the answer of POST /api/v1/tasks/{id}/go and /cancel and an entry of GET /api/v1/confirmations.
 type Confirmation struct {
 	Action    string    `json:"action"`
 	ExpiresAt time.Time `json:"expires_at"`
@@ -784,6 +970,95 @@ type FormalRun struct {
 	RunId   string         `json:"run_id"`
 }
 
+// Gate Gate is what a gating task waits on, computed by the daemon only (SCENARIOS GH-84, docs/dev/spec/gate.md "Gate phase").
+type Gate struct {
+	// Base GateBase is the condition "up to date with the base branch".
+	Base GateBase `json:"base"`
+
+	// Ci GateCI is the condition of the head's checks.
+	Ci GateCI `json:"ci"`
+
+	// Eta ETA is when CI is usually green; absent without history of the project's green CI times (SCENARIOS GH-90).
+	Eta *time.Time `json:"eta,omitempty"`
+
+	// Head Head is the PR head the last gate read saw; empty before the first read.
+	Head string `json:"head"`
+
+	// Phase Phase is the first of these that holds, in this order (SCENARIOS GH-85).
+	Phase GatePhase `json:"phase"`
+
+	// Review GateReview is the condition of the head's fanin review.
+	Review GateReview `json:"review"`
+
+	// Sentence Sentence says what the task waits for, with numbers.
+	Sentence string `json:"sentence"`
+
+	// Since Since is when the phase began; zero when nothing says.
+	Since time.Time `json:"since"`
+
+	// Turn GateTurn is the merge turn of the task.
+	Turn    GateTurn    `json:"turn"`
+	WaitsOn GateWaitsOn `json:"waits_on"`
+
+	// Word Word is the phase in plain words.
+	Word string `json:"word"`
+}
+
+// GatePhase Phase is the first of these that holds, in this order (SCENARIOS GH-85).
+type GatePhase string
+
+// GateWaitsOn defines model for Gate.WaitsOn.
+type GateWaitsOn string
+
+// GateBase GateBase is the condition "up to date with the base branch".
+type GateBase struct {
+	// Behind Behind counts the base commits the head lacks; absent when not known.
+	Behind *int          `json:"behind,omitempty"`
+	State  GateBaseState `json:"state"`
+}
+
+// GateBaseState defines model for GateBase.State.
+type GateBaseState string
+
+// GateCI GateCI is the condition of the head's checks.
+type GateCI struct {
+	// Failed Failed names the red checks.
+	Failed *[]string `json:"failed,omitempty"`
+	Green  int       `json:"green"`
+
+	// Open Open names the checks still running or not posted.
+	Open  *[]string   `json:"open,omitempty"`
+	State GateCIState `json:"state"`
+	Total int         `json:"total"`
+
+	// UsualMinutes UsualMinutes is the median minutes of the project's green CI; absent without history.
+	UsualMinutes *int `json:"usual_minutes,omitempty"`
+}
+
+// GateCIState defines model for GateCI.State.
+type GateCIState string
+
+// GateReview GateReview is the condition of the head's fanin review.
+type GateReview struct {
+	State GateReviewState `json:"state"`
+}
+
+// GateReviewState defines model for GateReview.State.
+type GateReviewState string
+
+// GateTurn GateTurn is the merge turn of the task.
+type GateTurn struct {
+	// Ahead Ahead is the task that merges before this one; set when queued.
+	Ahead *string `json:"ahead,omitempty"`
+
+	// Position Position counts from 1 in the project's merge line; set when queued.
+	Position *int          `json:"position,omitempty"`
+	State    GateTurnState `json:"state"`
+}
+
+// GateTurnState defines model for GateTurn.State.
+type GateTurnState string
+
 // GateVerdict GateVerdict is a gate's structured answer for one PR head (SCENARIOS UI-11).
 type GateVerdict struct {
 	At time.Time `json:"at"`
@@ -1076,6 +1351,9 @@ type ProjectInfo struct {
 	// ReturnSlots ReturnSlots are the slots past MaxParallel that only gate returns use (SCENARIOS CH-54).
 	ReturnSlots *int    `json:"return_slots,omitempty"`
 	Runtime     *string `json:"runtime,omitempty"`
+
+	// Serial Serial is true for a project that runs one task at a time through its merge (SCENARIOS CH-58).
+	Serial *bool `json:"serial,omitempty"`
 
 	// SlotsNote SlotsNote names why SlotsUsed is above MaxParallel; empty while it is not (SCENARIOS UI-R13).
 	SlotsNote *string `json:"slots_note,omitempty"`
@@ -1784,6 +2062,9 @@ type Task struct {
 	// ForgeLinks ForgeLinks are the URL prefixes of one repository on its forge; a reference's URL is the prefix plus the PR number, commit SHA, branch name or CI run id (SCENARIOS UI-29).
 	ForgeLinks *ForgeLinks `json:"forge_links,omitempty"`
 
+	// Gate Gate is what a gating task waits on, computed by the daemon only (SCENARIOS GH-84, docs/dev/spec/gate.md "Gate phase").
+	Gate *Gate `json:"gate,omitempty"`
+
 	// GateVerdict GateVerdict is a gate's structured answer for one PR head (SCENARIOS UI-11).
 	GateVerdict *GateVerdict `json:"gate_verdict,omitempty"`
 	Id          string       `json:"id"`
@@ -1831,7 +2112,10 @@ type Task struct {
 	Title      string    `json:"title"`
 
 	// Triage Triage is the class of the task's latest failure triage; empty before one (SCENARIOS TR-6).
-	Triage    *string   `json:"triage,omitempty"`
+	Triage *string `json:"triage,omitempty"`
+
+	// Undriven Undriven is the open undriven episode of a task (SCENARIOS WD-30).
+	Undriven  *Undriven `json:"undriven,omitempty"`
 	UpdatedAt time.Time `json:"updated_at"`
 	Upgrade   *bool     `json:"upgrade,omitempty"`
 
@@ -1993,6 +2277,13 @@ type TokenTotal struct {
 
 	// UsdEq USDEq is the list-price equivalent in USD; null when a row of the model has no price at its day (SCENARIOS OB-13).
 	UsdEq *float32 `json:"usd_eq"`
+}
+
+// Undriven Undriven is the open undriven episode of a task (SCENARIOS WD-30).
+type Undriven struct {
+	Detail string    `json:"detail"`
+	Repair string    `json:"repair"`
+	Since  time.Time `json:"since"`
 }
 
 // VerifyEvidence VerifyEvidence is the evidence of a run, or swept when its directory is gone.
@@ -2296,6 +2587,15 @@ type PostRunsIdHookJSONBody struct {
 	Tool    *string `json:"tool,omitempty"`
 }
 
+// PostRunsIdPrImagesJSONBody defines body for PostRunsIdPrImages for application/json ContentType.
+type PostRunsIdPrImagesJSONBody struct {
+	Images []struct {
+		Content []byte `json:"content"`
+		Name    string `json:"name"`
+	} `json:"images"`
+	Pr int `json:"pr"`
+}
+
 // PostRunsIdProgressJSONBody defines body for PostRunsIdProgress for application/json ContentType.
 type PostRunsIdProgressJSONBody struct {
 	Text *string `json:"text,omitempty"`
@@ -2553,6 +2853,9 @@ type PostRunsIdDecideJSONRequestBody PostRunsIdDecideJSONBody
 // PostRunsIdHookJSONRequestBody defines body for PostRunsIdHook for application/json ContentType.
 type PostRunsIdHookJSONRequestBody PostRunsIdHookJSONBody
 
+// PostRunsIdPrImagesJSONRequestBody defines body for PostRunsIdPrImages for application/json ContentType.
+type PostRunsIdPrImagesJSONRequestBody PostRunsIdPrImagesJSONBody
+
 // PostRunsIdProgressJSONRequestBody defines body for PostRunsIdProgress for application/json ContentType.
 type PostRunsIdProgressJSONRequestBody PostRunsIdProgressJSONBody
 
@@ -2694,21 +2997,21 @@ type ClientInterface interface {
 
 	// GetConfirmations Pending confirmations of go and cancel
 	//
-	// The confirmations that wait for the confirm token and have not expired, newest first (SCENARIOS OA-64).
+	// The confirmations that wait for the confirm token and have not expired, newest first (SCENARIOS OA-68).
 	//
 	// Corresponds with GET /api/v1/confirmations (the `GetConfirmations` operationId).
 	GetConfirmations(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostConfirmationsIdApprove Approve a pending go or cancel
 	//
-	// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-65). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-68), expired (OA-66) or the task changed (OA-67), and nothing is applied.
+	// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70) or the task changed (OA-71), and nothing is applied.
 	//
 	// Corresponds with POST /api/v1/confirmations/{id}/approve (the `PostConfirmationsIdApprove` operationId).
 	PostConfirmationsIdApprove(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostConfirmationsIdDeny Deny a pending go or cancel
 	//
-	// Takes only the confirm token (SCENARIOS OA-65); closes the confirmation and applies nothing.
+	// Takes only the confirm token (SCENARIOS OA-69); closes the confirmation and applies nothing.
 	//
 	// Corresponds with POST /api/v1/confirmations/{id}/deny (the `PostConfirmationsIdDeny` operationId).
 	PostConfirmationsIdDeny(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3078,6 +3381,24 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/runs/{id}/hook (the `PostRunsIdHook` operationId).
 	PostRunsIdHook(ctx context.Context, id string, body PostRunsIdHookJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// PostRunsIdPrImagesWithBody Push a run's PR images to the PR's assets branch and answer their raw URLs
+	//
+	// The body is pkg/faninmcp PRImagesUpload, the answer its PRImagesAnswer. A refused image (count, name, type, size) or a forge that hosts no images is 400, a PR whose head is not the run's branch 409, a forge that could not be read or refused the push 503 with its cause; the body cap is api.MaxPRImagesBodyBytes (SCENARIOS AF-6 to AF-8).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/runs/{id}/pr-images (the `PostRunsIdPrImages` operationId).
+	PostRunsIdPrImagesWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostRunsIdPrImages Push a run's PR images to the PR's assets branch and answer their raw URLs
+	//
+	// The body is pkg/faninmcp PRImagesUpload, the answer its PRImagesAnswer. A refused image (count, name, type, size) or a forge that hosts no images is 400, a PR whose head is not the run's branch 409, a forge that could not be read or refused the push 503 with its cause; the body cap is api.MaxPRImagesBodyBytes (SCENARIOS AF-6 to AF-8).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/runs/{id}/pr-images (the `PostRunsIdPrImages` operationId).
+	PostRunsIdPrImages(ctx context.Context, id string, body PostRunsIdPrImagesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// PostRunsIdProgressWithBody Report what a run is doing
 	//
 	// Takes any type of body and a specified content type.
@@ -3344,7 +3665,7 @@ type ClientInterface interface {
 
 	// PostTasksIdCancelWithBody Ask to cancel a task
 	//
-	// Validates the cancel as before (409 when the task ended or the replacement is bad) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-64). 500 when owner_confirm_token_env is unset (OA-69).
+	// Validates the cancel as before (409 when the task ended or the replacement is bad) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -3353,7 +3674,7 @@ type ClientInterface interface {
 
 	// PostTasksIdCancel Ask to cancel a task
 	//
-	// Validates the cancel as before (409 when the task ended or the replacement is bad) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-64). 500 when owner_confirm_token_env is unset (OA-69).
+	// Validates the cancel as before (409 when the task ended or the replacement is bad) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -3418,7 +3739,7 @@ type ClientInterface interface {
 
 	// PostTasksIdGo Ask to release a gating task to merge
 	//
-	// Validates the go as before (409 when the task is not in gating) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-64). 500 when owner_confirm_token_env is unset (OA-69).
+	// Validates the go as before (409 when the task is not in gating) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 	//
 	// Corresponds with POST /api/v1/tasks/{id}/go (the `PostTasksIdGo` operationId).
 	PostTasksIdGo(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3499,6 +3820,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/v1/tasks/{id}/release (the `PostTasksIdRelease` operationId).
 	PostTasksIdRelease(ctx context.Context, id string, body PostTasksIdReleaseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostTasksIdRepair Run the repair an undriven task names
+	//
+	// Runs exactly the repair the task's open undriven episode names (take_report, retry_gate or resume) and ends the episode; 409 when the task has a driver again (SCENARIOS WD-31).
+	//
+	// Corresponds with POST /api/v1/tasks/{id}/repair (the `PostTasksIdRepair` operationId).
+	PostTasksIdRepair(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetTasksIdResult The result file of a finished analysis task
 	//
@@ -3609,7 +3937,7 @@ func (c *Client) PostConfigReload(ctx context.Context, reqEditors ...RequestEdit
 
 // GetConfirmations Pending confirmations of go and cancel
 //
-// The confirmations that wait for the confirm token and have not expired, newest first (SCENARIOS OA-64).
+// The confirmations that wait for the confirm token and have not expired, newest first (SCENARIOS OA-68).
 //
 // Corresponds with GET /api/v1/confirmations (the `GetConfirmations` operationId).
 func (c *Client) GetConfirmations(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -3626,7 +3954,7 @@ func (c *Client) GetConfirmations(ctx context.Context, reqEditors ...RequestEdit
 
 // PostConfirmationsIdApprove Approve a pending go or cancel
 //
-// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-65). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-68), expired (OA-66) or the task changed (OA-67), and nothing is applied.
+// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70) or the task changed (OA-71), and nothing is applied.
 //
 // Corresponds with POST /api/v1/confirmations/{id}/approve (the `PostConfirmationsIdApprove` operationId).
 func (c *Client) PostConfirmationsIdApprove(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -3643,7 +3971,7 @@ func (c *Client) PostConfirmationsIdApprove(ctx context.Context, id string, reqE
 
 // PostConfirmationsIdDeny Deny a pending go or cancel
 //
-// Takes only the confirm token (SCENARIOS OA-65); closes the confirmation and applies nothing.
+// Takes only the confirm token (SCENARIOS OA-69); closes the confirmation and applies nothing.
 //
 // Corresponds with POST /api/v1/confirmations/{id}/deny (the `PostConfirmationsIdDeny` operationId).
 func (c *Client) PostConfirmationsIdDeny(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -4533,6 +4861,44 @@ func (c *Client) PostRunsIdHook(ctx context.Context, id string, body PostRunsIdH
 	return c.Client.Do(req)
 }
 
+// PostRunsIdPrImagesWithBody Push a run's PR images to the PR's assets branch and answer their raw URLs
+//
+// The body is pkg/faninmcp PRImagesUpload, the answer its PRImagesAnswer. A refused image (count, name, type, size) or a forge that hosts no images is 400, a PR whose head is not the run's branch 409, a forge that could not be read or refused the push 503 with its cause; the body cap is api.MaxPRImagesBodyBytes (SCENARIOS AF-6 to AF-8).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/runs/{id}/pr-images (the `PostRunsIdPrImages` operationId).
+func (c *Client) PostRunsIdPrImagesWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostRunsIdPrImagesRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostRunsIdPrImages Push a run's PR images to the PR's assets branch and answer their raw URLs
+//
+// The body is pkg/faninmcp PRImagesUpload, the answer its PRImagesAnswer. A refused image (count, name, type, size) or a forge that hosts no images is 400, a PR whose head is not the run's branch 409, a forge that could not be read or refused the push 503 with its cause; the body cap is api.MaxPRImagesBodyBytes (SCENARIOS AF-6 to AF-8).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/runs/{id}/pr-images (the `PostRunsIdPrImages` operationId).
+func (c *Client) PostRunsIdPrImages(ctx context.Context, id string, body PostRunsIdPrImagesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostRunsIdPrImagesRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // PostRunsIdProgressWithBody Report what a run is doing
 //
 // Takes any type of body and a specified content type.
@@ -5139,7 +5505,7 @@ func (c *Client) PostTasksIdAnswer(ctx context.Context, id string, body PostTask
 
 // PostTasksIdCancelWithBody Ask to cancel a task
 //
-// Validates the cancel as before (409 when the task ended or the replacement is bad) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-64). 500 when owner_confirm_token_env is unset (OA-69).
+// Validates the cancel as before (409 when the task ended or the replacement is bad) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 //
 // Takes any type of body and a specified content type.
 //
@@ -5158,7 +5524,7 @@ func (c *Client) PostTasksIdCancelWithBody(ctx context.Context, id string, conte
 
 // PostTasksIdCancel Ask to cancel a task
 //
-// Validates the cancel as before (409 when the task ended or the replacement is bad) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-64). 500 when owner_confirm_token_env is unset (OA-69).
+// Validates the cancel as before (409 when the task ended or the replacement is bad) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -5313,7 +5679,7 @@ func (c *Client) GetTasksIdFilesName(ctx context.Context, id string, name string
 
 // PostTasksIdGo Ask to release a gating task to merge
 //
-// Validates the go as before (409 when the task is not in gating) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-64). 500 when owner_confirm_token_env is unset (OA-69).
+// Validates the go as before (409 when the task is not in gating) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 //
 // Corresponds with POST /api/v1/tasks/{id}/go (the `PostTasksIdGo` operationId).
 func (c *Client) PostTasksIdGo(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -5505,6 +5871,23 @@ func (c *Client) PostTasksIdReleaseWithBody(ctx context.Context, id string, cont
 // Corresponds with POST /api/v1/tasks/{id}/release (the `PostTasksIdRelease` operationId).
 func (c *Client) PostTasksIdRelease(ctx context.Context, id string, body PostTasksIdReleaseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostTasksIdReleaseRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostTasksIdRepair Run the repair an undriven task names
+//
+// Runs exactly the repair the task's open undriven episode names (take_report, retry_gate or resume) and ends the episode; 409 when the task has a driver again (SCENARIOS WD-31).
+//
+// Corresponds with POST /api/v1/tasks/{id}/repair (the `PostTasksIdRepair` operationId).
+func (c *Client) PostTasksIdRepair(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostTasksIdRepairRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -7420,6 +7803,53 @@ func NewPostRunsIdHookRequestWithBody(server string, id string, contentType stri
 	}
 
 	operationPath := "/api/v1/runs/" + pathParam0 + "/hook"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewPostRunsIdPrImagesRequest calls the generic PostRunsIdPrImages builder with application/json body
+func NewPostRunsIdPrImagesRequest(server string, id string, body PostRunsIdPrImagesJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostRunsIdPrImagesRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewPostRunsIdPrImagesRequestWithBody constructs an http.Request for the PostRunsIdPrImages method, with any body, and a specified content type
+func NewPostRunsIdPrImagesRequestWithBody(server string, id string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/runs/" + pathParam0 + "/pr-images"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -9567,6 +9997,40 @@ func NewPostTasksIdReleaseRequestWithBody(server string, id string, contentType 
 	return req, nil
 }
 
+// NewPostTasksIdRepairRequest constructs an http.Request for the PostTasksIdRepair method
+func NewPostTasksIdRepairRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/tasks/" + pathParam0 + "/repair"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetTasksIdResultRequest constructs an http.Request for the GetTasksIdResult method
 func NewGetTasksIdResultRequest(server string, id string) (*http.Request, error) {
 	var err error
@@ -10024,7 +10488,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetConfirmationsWithResponse Pending confirmations of go and cancel
 	//
-	// The confirmations that wait for the confirm token and have not expired, newest first (SCENARIOS OA-64).
+	// The confirmations that wait for the confirm token and have not expired, newest first (SCENARIOS OA-68).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -10033,7 +10497,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostConfirmationsIdApproveWithResponse Approve a pending go or cancel
 	//
-	// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-65). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-68), expired (OA-66) or the task changed (OA-67), and nothing is applied.
+	// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70) or the task changed (OA-71), and nothing is applied.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -10042,7 +10506,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostConfirmationsIdDenyWithResponse Deny a pending go or cancel
 	//
-	// Takes only the confirm token (SCENARIOS OA-65); closes the confirmation and applies nothing.
+	// Takes only the confirm token (SCENARIOS OA-69); closes the confirmation and applies nothing.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -10456,6 +10920,24 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/v1/runs/{id}/hook (the `PostRunsIdHook` operationId).
 	PostRunsIdHookWithResponse(ctx context.Context, id string, body PostRunsIdHookJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRunsIdHookResponse, error)
 
+	// PostRunsIdPrImagesWithBodyWithResponse Push a run's PR images to the PR's assets branch and answer their raw URLs
+	//
+	// The body is pkg/faninmcp PRImagesUpload, the answer its PRImagesAnswer. A refused image (count, name, type, size) or a forge that hosts no images is 400, a PR whose head is not the run's branch 409, a forge that could not be read or refused the push 503 with its cause; the body cap is api.MaxPRImagesBodyBytes (SCENARIOS AF-6 to AF-8).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/runs/{id}/pr-images (the `PostRunsIdPrImages` operationId).
+	PostRunsIdPrImagesWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostRunsIdPrImagesResponse, error)
+
+	// PostRunsIdPrImagesWithResponse Push a run's PR images to the PR's assets branch and answer their raw URLs
+	//
+	// The body is pkg/faninmcp PRImagesUpload, the answer its PRImagesAnswer. A refused image (count, name, type, size) or a forge that hosts no images is 400, a PR whose head is not the run's branch 409, a forge that could not be read or refused the push 503 with its cause; the body cap is api.MaxPRImagesBodyBytes (SCENARIOS AF-6 to AF-8).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/runs/{id}/pr-images (the `PostRunsIdPrImages` operationId).
+	PostRunsIdPrImagesWithResponse(ctx context.Context, id string, body PostRunsIdPrImagesJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRunsIdPrImagesResponse, error)
+
 	// PostRunsIdProgressWithBodyWithResponse Report what a run is doing
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -10754,7 +11236,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostTasksIdCancelWithBodyWithResponse Ask to cancel a task
 	//
-	// Validates the cancel as before (409 when the task ended or the replacement is bad) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-64). 500 when owner_confirm_token_env is unset (OA-69).
+	// Validates the cancel as before (409 when the task ended or the replacement is bad) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -10763,7 +11245,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostTasksIdCancelWithResponse Ask to cancel a task
 	//
-	// Validates the cancel as before (409 when the task ended or the replacement is bad) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-64). 500 when owner_confirm_token_env is unset (OA-69).
+	// Validates the cancel as before (409 when the task ended or the replacement is bad) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -10836,7 +11318,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostTasksIdGoWithResponse Ask to release a gating task to merge
 	//
-	// Validates the go as before (409 when the task is not in gating) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-64). 500 when owner_confirm_token_env is unset (OA-69).
+	// Validates the go as before (409 when the task is not in gating) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -10921,6 +11403,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/tasks/{id}/release (the `PostTasksIdRelease` operationId).
 	PostTasksIdReleaseWithResponse(ctx context.Context, id string, body PostTasksIdReleaseJSONRequestBody, reqEditors ...RequestEditorFn) (*PostTasksIdReleaseResponse, error)
+
+	// PostTasksIdRepairWithResponse Run the repair an undriven task names
+	//
+	// Runs exactly the repair the task's open undriven episode names (take_report, retry_gate or resume) and ends the episode; 409 when the task has a driver again (SCENARIOS WD-31).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/tasks/{id}/repair (the `PostTasksIdRepair` operationId).
+	PostTasksIdRepairWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*PostTasksIdRepairResponse, error)
 
 	// GetTasksIdResultWithResponse The result file of a finished analysis task
 	//
@@ -13430,6 +13921,117 @@ func (r PostRunsIdHookResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PostRunsIdHookResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PostRunsIdPrImagesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Branch string `json:"branch"`
+		Commit string `json:"commit"`
+		Images []struct {
+			Name string `json:"name"`
+			Url  string `json:"url"`
+		} `json:"images"`
+	}
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error401
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Error403
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error409
+	// JSON413 the response for an HTTP 413 `application/json` response
+	JSON413 *Error413
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *Error503
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostRunsIdPrImagesResponse) GetJSON200() *struct {
+	Branch string `json:"branch"`
+	Commit string `json:"commit"`
+	Images []struct {
+		Name string `json:"name"`
+		Url  string `json:"url"`
+	} `json:"images"`
+} {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r PostRunsIdPrImagesResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r PostRunsIdPrImagesResponse) GetJSON401() *Error401 {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r PostRunsIdPrImagesResponse) GetJSON403() *Error403 {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r PostRunsIdPrImagesResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r PostRunsIdPrImagesResponse) GetJSON409() *Error409 {
+	return r.JSON409
+}
+
+// GetJSON413 returns the response for an HTTP 413 `application/json` response
+func (r PostRunsIdPrImagesResponse) GetJSON413() *Error413 {
+	return r.JSON413
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r PostRunsIdPrImagesResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r PostRunsIdPrImagesResponse) GetJSON503() *Error503 {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r PostRunsIdPrImagesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostRunsIdPrImagesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostRunsIdPrImagesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostRunsIdPrImagesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -15958,6 +16560,75 @@ func (r PostTasksIdReleaseResponse) ContentType() string {
 	return ""
 }
 
+type PostTasksIdRepairResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Ack
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error409
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *Error503
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostTasksIdRepairResponse) GetJSON200() *Ack {
+	return r.JSON200
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r PostTasksIdRepairResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r PostTasksIdRepairResponse) GetJSON409() *Error409 {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r PostTasksIdRepairResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r PostTasksIdRepairResponse) GetJSON503() *Error503 {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r PostTasksIdRepairResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostTasksIdRepairResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostTasksIdRepairResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostTasksIdRepairResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetTasksIdResultResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -16600,7 +17271,7 @@ func (c *ClientWithResponses) PostConfigReloadWithResponse(ctx context.Context, 
 
 // GetConfirmationsWithResponse Pending confirmations of go and cancel
 //
-// The confirmations that wait for the confirm token and have not expired, newest first (SCENARIOS OA-64).
+// The confirmations that wait for the confirm token and have not expired, newest first (SCENARIOS OA-68).
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -16615,7 +17286,7 @@ func (c *ClientWithResponses) GetConfirmationsWithResponse(ctx context.Context, 
 
 // PostConfirmationsIdApproveWithResponse Approve a pending go or cancel
 //
-// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-65). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-68), expired (OA-66) or the task changed (OA-67), and nothing is applied.
+// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70) or the task changed (OA-71), and nothing is applied.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -16630,7 +17301,7 @@ func (c *ClientWithResponses) PostConfirmationsIdApproveWithResponse(ctx context
 
 // PostConfirmationsIdDenyWithResponse Deny a pending go or cancel
 //
-// Takes only the confirm token (SCENARIOS OA-65); closes the confirmation and applies nothing.
+// Takes only the confirm token (SCENARIOS OA-69); closes the confirmation and applies nothing.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -17356,6 +18027,36 @@ func (c *ClientWithResponses) PostRunsIdHookWithResponse(ctx context.Context, id
 	return ParsePostRunsIdHookResponse(rsp)
 }
 
+// PostRunsIdPrImagesWithBodyWithResponse Push a run's PR images to the PR's assets branch and answer their raw URLs
+//
+// The body is pkg/faninmcp PRImagesUpload, the answer its PRImagesAnswer. A refused image (count, name, type, size) or a forge that hosts no images is 400, a PR whose head is not the run's branch 409, a forge that could not be read or refused the push 503 with its cause; the body cap is api.MaxPRImagesBodyBytes (SCENARIOS AF-6 to AF-8).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/runs/{id}/pr-images (the `PostRunsIdPrImages` operationId).
+func (c *ClientWithResponses) PostRunsIdPrImagesWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostRunsIdPrImagesResponse, error) {
+	rsp, err := c.PostRunsIdPrImagesWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostRunsIdPrImagesResponse(rsp)
+}
+
+// PostRunsIdPrImagesWithResponse Push a run's PR images to the PR's assets branch and answer their raw URLs
+//
+// The body is pkg/faninmcp PRImagesUpload, the answer its PRImagesAnswer. A refused image (count, name, type, size) or a forge that hosts no images is 400, a PR whose head is not the run's branch 409, a forge that could not be read or refused the push 503 with its cause; the body cap is api.MaxPRImagesBodyBytes (SCENARIOS AF-6 to AF-8).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/runs/{id}/pr-images (the `PostRunsIdPrImages` operationId).
+func (c *ClientWithResponses) PostRunsIdPrImagesWithResponse(ctx context.Context, id string, body PostRunsIdPrImagesJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRunsIdPrImagesResponse, error) {
+	rsp, err := c.PostRunsIdPrImages(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostRunsIdPrImagesResponse(rsp)
+}
+
 // PostRunsIdProgressWithBodyWithResponse Report what a run is doing
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -17858,7 +18559,7 @@ func (c *ClientWithResponses) PostTasksIdAnswerWithResponse(ctx context.Context,
 
 // PostTasksIdCancelWithBodyWithResponse Ask to cancel a task
 //
-// Validates the cancel as before (409 when the task ended or the replacement is bad) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-64). 500 when owner_confirm_token_env is unset (OA-69).
+// Validates the cancel as before (409 when the task ended or the replacement is bad) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -17873,7 +18574,7 @@ func (c *ClientWithResponses) PostTasksIdCancelWithBodyWithResponse(ctx context.
 
 // PostTasksIdCancelWithResponse Ask to cancel a task
 //
-// Validates the cancel as before (409 when the task ended or the replacement is bad) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-64). 500 when owner_confirm_token_env is unset (OA-69).
+// Validates the cancel as before (409 when the task ended or the replacement is bad) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -18000,7 +18701,7 @@ func (c *ClientWithResponses) GetTasksIdFilesNameWithResponse(ctx context.Contex
 
 // PostTasksIdGoWithResponse Ask to release a gating task to merge
 //
-// Validates the go as before (409 when the task is not in gating) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-64). 500 when owner_confirm_token_env is unset (OA-69).
+// Validates the go as before (409 when the task is not in gating) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -18156,6 +18857,21 @@ func (c *ClientWithResponses) PostTasksIdReleaseWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParsePostTasksIdReleaseResponse(rsp)
+}
+
+// PostTasksIdRepairWithResponse Run the repair an undriven task names
+//
+// Runs exactly the repair the task's open undriven episode names (take_report, retry_gate or resume) and ends the episode; 409 when the task has a driver again (SCENARIOS WD-31).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/tasks/{id}/repair (the `PostTasksIdRepair` operationId).
+func (c *ClientWithResponses) PostTasksIdRepairWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*PostTasksIdRepairResponse, error) {
+	rsp, err := c.PostTasksIdRepair(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostTasksIdRepairResponse(rsp)
 }
 
 // GetTasksIdResultWithResponse The result file of a finished analysis task
@@ -20139,6 +20855,95 @@ func ParsePostRunsIdHookResponse(rsp *http.Response) (*PostRunsIdHookResponse, e
 	return response, nil
 }
 
+// ParsePostRunsIdPrImagesResponse parses an HTTP response from a PostRunsIdPrImagesWithResponse call
+func ParsePostRunsIdPrImagesResponse(rsp *http.Response) (*PostRunsIdPrImagesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostRunsIdPrImagesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Branch string `json:"branch"`
+			Commit string `json:"commit"`
+			Images []struct {
+				Name string `json:"name"`
+				Url  string `json:"url"`
+			} `json:"images"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error401
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error403
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error409
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Error413
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error503
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParsePostRunsIdProgressResponse parses an HTTP response from a PostRunsIdProgressWithResponse call
 func ParsePostRunsIdProgressResponse(rsp *http.Response) (*PostRunsIdProgressResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -22082,6 +22887,60 @@ func ParsePostTasksIdReleaseResponse(rsp *http.Response) (*PostTasksIdReleaseRes
 			return nil, err
 		}
 		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePostTasksIdRepairResponse parses an HTTP response from a PostTasksIdRepairWithResponse call
+func ParsePostTasksIdRepairResponse(rsp *http.Response) (*PostTasksIdRepairResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostTasksIdRepairResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Ack
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error409
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Error503
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
 
 	}
 

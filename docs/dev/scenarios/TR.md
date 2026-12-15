@@ -23,12 +23,18 @@ adopted from the triage skill of herdr-spec-kit.
 - Source: fanin-866. Test: `internal/sched/triage_test.go`. Mark: NEW.
 
 **TR-3**
-- Given: a triage run that answers `TRIAGE flaky: <diagnosis>` on a CI red.
-- Then: fanind reruns the failed workflow runs of the red head once and reads the gate again; no fix round is
-  counted. A green rerun on the same head is a flake mark of the CI run statistics, so `fanin_ci_flakes_total`
-  counts it (CI-1). A red on the same head after the rerun is treated as `capability` (TR-4). A flaky answer on a
-  verify red, which fanind cannot rerun, or a rerun the forge refuses, is also `capability`.
-- Source: fanin-866. Test: `internal/sched/triage_test.go`. Mark: NEW.
+- Given: a triage run that answers `TRIAGE flaky: <diagnosis>` on a CI or verify red (a timeout, hang or crash that
+  passes on main).
+- Then: nothing is rerun and the task stays red; a red is never flaky and never rerun to green (GH-83). fanind queues
+  one high-priority fix lane task `fix(test): red outside the diff: <suspect>` (the digest's first failing test,
+  else the failed checks, else `fanin/verify`) whose text names the task, the run, the PR, the red head, the red
+  cause, how many red reads that head had and the diagnosis, followed by the CI log digest with the `-test.shuffle`
+  seeds of each failed step. An open task naming the suspect or a lane task fixing it is named instead of a second
+  one (CH-39). The suspect is recorded for the run with that fix task. The `triaged` event's detail ends with
+  `fix task <id> queued for <suspect>; the red stands on head <H> until a new head`, and the red path goes on as for
+  `capability`: the worker's fix nudge carries `triage flaky: <that detail>` on every red of that head.
+- Source: fanin-866, fanin-1015 (no rerun to classify). Test: `internal/sched/sticky_red_test.go`,
+  `internal/digest/digest_test.go`. Mark: CHANGES.
 
 **TR-4**
 - Given: a triage run that answers `TRIAGE capability: <diagnosis>`.

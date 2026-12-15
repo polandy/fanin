@@ -14,7 +14,7 @@ const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile:
 // The axe gate: every view of the render fixture, desktop and phone, with zero violations.
 const AXE_VIEWS = [
   { name: 'pipeline', hash: '#pipeline', ready: '#pipe[data-ready]' },
-  { name: 'pipeline with the drawer', hash: '#pipeline', ready: '#pipe[data-ready]', open: (p) => p.locator('.node[data-id]').first().click(), done: 'dialog#drawer[open]' },
+  { name: 'pipeline with the drawer', hash: '#pipeline', ready: '#pipe[data-ready]', open: (p) => p.locator('.node[data-id]').first().click(), done: '#drawer .dclose' },
   { name: 'decisions', hash: '#decisions' },
   { name: 'hosts', hash: '#hosts' },
   { name: 'needs you', hash: '#needs', ready: '#review .rcard' },
@@ -62,6 +62,9 @@ function snapshotOf() {
   });
 }
 
+// emptied waits for the inspector to show its empty state again after a close.
+const emptied = (page) => page.waitForFunction(() => document.getElementById('drawer-title').textContent === 'Overview');
+
 const focused = (page) => page.evaluate(() => {
   const a = document.activeElement;
   return a ? a.tagName.toLowerCase() + (a.id ? '#' + a.id : '') + (a.dataset.id ? '[' + a.dataset.id + ']' : '') + ' ' + a.textContent.trim().slice(0, 40) : '';
@@ -74,24 +77,24 @@ test('UI-R14a focus, dialogs and names', async (t) => {
   const desktop = (fn) => H.withPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: DESKTOP }, fn);
   const phone = (fn) => H.withPage(browser, daemon.base, { hash: '#now', ready: '.now', ...PHONE }, fn);
 
-  await t.test('the drawer is a dialog: focus to its title on open, Escape closes, focus back to the node', async () => {
+  await t.test('the inspector is a dialog: focus to its title on select, Escape empties it, focus back to the node', async () => {
     await desktop(async ({ page, errors }) => {
+      await page.waitForSelector('dialog#drawer[open]');
+      assert.strictEqual(await page.evaluate(() => document.activeElement === document.body || document.activeElement.id === 'main'), true, 'the open inspector takes no focus');
       await page.locator('.node[data-id="a-bad"]').focus();
       await page.keyboard.press('Enter');
-      await page.waitForSelector('dialog#drawer[open]');
-      assert.strictEqual(await focused(page), 'h2#drawer-title Title of a-bad');
+      await page.waitForFunction(() => document.activeElement.id === 'drawer-title' && document.activeElement.textContent === 'Title of a-bad');
       const labelled = await page.evaluate(() => {
         const d = document.getElementById('drawer');
         return document.getElementById(d.getAttribute('aria-labelledby')).textContent;
       });
       assert.strictEqual(labelled, 'Title of a-bad');
       await page.keyboard.press('Escape');
-      await page.waitForSelector('#drawer', { state: 'hidden' });
+      await emptied(page);
       assert.match(await focused(page), /^a\[a-bad\]/);
       await page.locator('.node[data-id="a-run"]').click();
-      await page.waitForSelector('dialog#drawer[open]');
       await page.locator('#drawer .dclose').click();
-      await page.waitForSelector('#drawer', { state: 'hidden' });
+      await emptied(page);
       assert.match(await focused(page), /^a\[a-run\]/);
       assert.deepStrictEqual(errors, []);
     });
@@ -100,11 +103,11 @@ test('UI-R14a focus, dialogs and names', async (t) => {
   await t.test('the drawer moves focus to the new title when another node is picked while it is open', async () => {
     await desktop(async ({ page }) => {
       await page.locator('.node[data-id="a-run"]').click();
-      await page.waitForSelector('dialog#drawer[open]');
+      await page.waitForFunction(() => document.activeElement.textContent === 'Title of a-run');
       await page.locator('.node[data-id="b-run"]').click();
       await page.waitForFunction(() => document.activeElement.textContent === 'Title of b-run');
       await page.keyboard.press('Escape');
-      await page.waitForSelector('#drawer', { state: 'hidden' });
+      await emptied(page);
       assert.match(await focused(page), /^a\[b-run\]/);
     });
   });
@@ -147,16 +150,18 @@ test('UI-R14a focus, dialogs and names', async (t) => {
     });
   });
 
-  await t.test('nodes follow their lane head in the DOM, in lane and column order', async () => {
+  await t.test('cards follow their lane head in the DOM: the band, then column by column, top to bottom', async () => {
     await desktop(async ({ page }) => {
       const order = await page.evaluate(() => {
         const lanes = [...document.querySelectorAll('.lane')];
-        const laneOf = (n) => lanes.findIndex((l) => n.offsetTop >= l.offsetTop && n.offsetTop < l.offsetTop + l.offsetHeight);
-        return [...document.querySelectorAll('.canvas > .lane, .canvas > .node')].map((n) => (n.classList.contains('lane')
-          ? { lane: lanes.indexOf(n), head: true } : { lane: laneOf(n), x: n.offsetLeft, y: n.offsetTop }));
+        return [...document.querySelectorAll('.lanehead, .node')].map((n) => {
+          const r = n.getBoundingClientRect();
+          const cell = n.closest('.cell');
+          return { lane: lanes.indexOf(n.closest('.lane')), head: n.classList.contains('lanehead'), zone: cell ? 1 + [...cell.parentNode.children].indexOf(cell) : 0, x: r.left, y: r.top };
+        });
       });
-      const sorted = [...order].sort((p, q) => p.lane - q.lane || (q.head ? 1 : 0) - (p.head ? 1 : 0) || p.x - q.x || p.y - q.y);
-      assert.ok(order.filter((o) => !o.head).length >= 8, 'every task is a node');
+      const sorted = [...order].sort((p, q) => p.lane - q.lane || (q.head ? 1 : 0) - (p.head ? 1 : 0) || p.zone - q.zone || p.y - q.y || p.x - q.x);
+      assert.ok(order.filter((o) => !o.head).length >= 5, 'every moving or owner task is a card');
       assert.deepStrictEqual(order, sorted);
     });
   });
@@ -197,14 +202,14 @@ test('UI-R14a pipeline focus order and focus ring', async (t) => {
     await open(async ({ page }) => {
       const nodes = await page.evaluate(() => document.querySelectorAll('.node').length);
       const seen = [];
-      for (let i = 0; i < 60; i++) {
+      for (let i = 0; i < 120; i++) {
         await page.keyboard.press('Tab');
         const at = await page.evaluate(() => {
           const a = document.activeElement;
           if (!a || !a.classList.contains('node')) return null;
           const lanes = [...document.querySelectorAll('.lane')];
-          const lane = lanes.findIndex((l) => a.offsetTop >= l.offsetTop && a.offsetTop < l.offsetTop + l.offsetHeight);
-          return { id: a.dataset.id || a.dataset.foldId, lane, x: a.offsetLeft };
+          const cell = a.closest('.cell');
+          return { id: a.dataset.id, lane: lanes.indexOf(a.closest('.lane')), x: cell ? cell.getBoundingClientRect().left : 0 };
         });
         if (at && seen.some((x) => x.id === at.id)) break;
         if (at) seen.push(at);

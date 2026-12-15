@@ -1166,8 +1166,8 @@ paths:
       summary: Ask to release a gating task to merge
       description: >-
         Validates the go as before (409 when the task is not in gating) and stores a pending confirmation; the task
-        changes only when the confirm token approves it (SCENARIOS OA-64). 500 when owner_confirm_token_env is unset
-        (OA-69).
+        changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset
+        (OA-73).
       operationId: post_tasks_id_go
       x-fanin-auth: owner
       security:
@@ -1194,13 +1194,45 @@ paths:
           $ref: '#/components/responses/Error500'
         '503':
           $ref: '#/components/responses/Error503'
+  /api/v1/tasks/{id}/repair:
+    post:
+      summary: Run the repair an undriven task names
+      description: >-
+        Runs exactly the repair the task's open undriven episode names (take_report, retry_gate or resume) and ends
+        the episode; 409 when the task has a driver again (SCENARIOS WD-31).
+      operationId: post_tasks_id_repair
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
   /api/v1/tasks/{id}/cancel:
     post:
       summary: Ask to cancel a task
       description: >-
         Validates the cancel as before (409 when the task ended or the replacement is bad) and stores a pending
-        confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-64). 500 when
-        owner_confirm_token_env is unset (OA-69).
+        confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when
+        owner_confirm_token_env is unset (OA-73).
       operationId: post_tasks_id_cancel
       x-fanin-auth: owner
       security:
@@ -1236,7 +1268,7 @@ paths:
   /api/v1/confirmations:
     get:
       summary: Pending confirmations of go and cancel
-      description: The confirmations that wait for the confirm token and have not expired, newest first (SCENARIOS OA-64).
+      description: The confirmations that wait for the confirm token and have not expired, newest first (SCENARIOS OA-68).
       operationId: get_confirmations
       x-fanin-auth: read
       responses:
@@ -1252,9 +1284,9 @@ paths:
     post:
       summary: Approve a pending go or cancel
       description: >-
-        Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-65). Checks the task again and
-        runs the go or cancel; 409 when the confirmation is closed (OA-68), expired (OA-66) or the task changed
-        (OA-67), and nothing is applied.
+        Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and
+        runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70) or the task changed
+        (OA-71), and nothing is applied.
       operationId: post_confirmations_id_approve
       x-fanin-auth: confirm
       security:
@@ -1286,7 +1318,7 @@ paths:
   /api/v1/confirmations/{id}/deny:
     post:
       summary: Deny a pending go or cancel
-      description: Takes only the confirm token (SCENARIOS OA-65); closes the confirmation and applies nothing.
+      description: Takes only the confirm token (SCENARIOS OA-69); closes the confirmation and applies nothing.
       operationId: post_confirmations_id_deny
       x-fanin-auth: confirm
       security:
@@ -2849,6 +2881,77 @@ paths:
           $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/runs/{id}/pr-images:
+    post:
+      summary: Push a run's PR images to the PR's assets branch and answer their raw URLs
+      description: >-
+        The body is pkg/faninmcp PRImagesUpload, the answer its PRImagesAnswer. A refused image (count, name, type,
+        size) or a forge that hosts no images is 400, a PR whose head is not the run's branch 409, a forge that could
+        not be read or refused the push 503 with its cause; the body cap is api.MaxPRImagesBodyBytes
+        (SCENARIOS AF-6 to AF-8).
+      operationId: post_runs_id_pr_images
+      x-fanin-auth: run
+      security:
+        - runToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pr, images]
+              properties:
+                pr: {type: integer}
+                images:
+                  type: array
+                  items:
+                    type: object
+                    required: [name, content]
+                    properties:
+                      name: {type: string}
+                      content: {type: string, format: byte}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [branch, commit, images]
+                properties:
+                  branch: {type: string}
+                  commit: {type: string}
+                  images:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, url]
+                      properties:
+                        name: {type: string}
+                        url: {type: string}
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
   /api/v1/runs/{id}/reserve:
     post:
       summary: Reserve the next number of a numbered series for the run's task
@@ -3080,7 +3183,7 @@ components:
     Confirmation:
       type: object
       description: >-
-        Confirmation is a go or cancel that waits for the confirm token's approval (SCENARIOS OA-64): the answer of
+        Confirmation is a go or cancel that waits for the confirm token's approval (SCENARIOS OA-68): the answer of
         POST /api/v1/tasks/{id}/go and /cancel and an entry of GET /api/v1/confirmations.
       required: [id, action, task, expires_at]
       properties:
@@ -4310,6 +4413,9 @@ components:
         return_slots:
           type: integer
           description: 'ReturnSlots are the slots past MaxParallel that only gate returns use (SCENARIOS CH-54).'
+        serial:
+          type: boolean
+          description: 'Serial is true for a project that runs one task at a time through its merge (SCENARIOS CH-58).'
         slots_used:
           type: integer
           description: 'SlotsUsed counts the runs that hold a slot of max_parallel; a gating task holds none (SCENARIOS CH-9).'
@@ -4938,6 +5044,12 @@ components:
         attention:
           $ref: '#/components/schemas/Attention'
           description: 'Attention says why the task needs the owner or is stuck; nil when it moves on its own (SCENARIOS UI-R13).'
+        undriven:
+          $ref: '#/components/schemas/Undriven'
+          description: 'Undriven is set while nothing drives the open task (SCENARIOS WD-30).'
+        gate:
+          $ref: '#/components/schemas/Gate'
+          description: 'Gate is what a gating task waits on; set on every gating task, absent on the others (SCENARIOS GH-84).'
         editable:
           type: boolean
           description: 'Editable marks a queued or backlog task without a run: PATCH /api/v1/tasks/{id} may change it (SCENARIOS IN-7).'
@@ -5315,7 +5427,7 @@ components:
       properties:
         kind:
           type: string
-          description: 'Kind is question, go, failed, dead_wait, paused, asks, ci_red, review_open, conflict, gate_red or held.'
+          description: 'Kind is question, go, failed, dead_wait, paused, asks, ci_red, review_open, conflict, gate_red, held or undriven.'
         reason:
           type: string
         owner:
@@ -5326,6 +5438,119 @@ components:
           description: 'Dead names the dependencies of a dead_wait that will not finish.'
           items:
             type: string
+        repair:
+          type: string
+          description: 'Repair is the repair an undriven task''s owner confirms with fanin task repair.'
+    Undriven:
+      type: object
+      description: >-
+        Undriven is the open undriven episode of a task (SCENARIOS WD-30).
+      required: [since, repair, detail]
+      properties:
+        since:
+          type: string
+          format: date-time
+        repair:
+          type: string
+        detail:
+          type: string
+    Gate:
+      type: object
+      description: >-
+        Gate is what a gating task waits on, computed by the daemon only (SCENARIOS GH-84, docs/dev/spec/gate.md
+        "Gate phase").
+      required: [phase, word, sentence, waits_on, since, head, base, ci, review, turn]
+      properties:
+        phase:
+          type: string
+          enum: [undriven, waits_go, unreadable, being_fixed, catching_up, ci_runs, review_runs, held, merge_turn, merging]
+          description: 'Phase is the first of these that holds, in this order (SCENARIOS GH-85).'
+        word:
+          type: string
+          description: 'Word is the phase in plain words.'
+        sentence:
+          type: string
+          description: 'Sentence says what the task waits for, with numbers.'
+        waits_on:
+          type: string
+          enum: [owner, worker, fanin, forge, ci, review, hold, merge_turn]
+        since:
+          type: string
+          format: date-time
+          description: 'Since is when the phase began; zero when nothing says.'
+        head:
+          type: string
+          description: 'Head is the PR head the last gate read saw; empty before the first read.'
+        base:
+          $ref: '#/components/schemas/GateBase'
+        ci:
+          $ref: '#/components/schemas/GateCI'
+        review:
+          $ref: '#/components/schemas/GateReview'
+        turn:
+          $ref: '#/components/schemas/GateTurn'
+        eta:
+          type: string
+          format: date-time
+          description: 'ETA is when CI is usually green; absent without history of the project''s green CI times (SCENARIOS GH-90).'
+    GateBase:
+      type: object
+      description: 'GateBase is the condition "up to date with the base branch".'
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [up_to_date, behind, conflict, unknown]
+        behind:
+          type: integer
+          description: 'Behind counts the base commits the head lacks; absent when not known.'
+    GateCI:
+      type: object
+      description: 'GateCI is the condition of the head''s checks.'
+      required: [state, green, total]
+      properties:
+        state:
+          type: string
+          enum: [running, green, red, none, unknown]
+        green:
+          type: integer
+        total:
+          type: integer
+        open:
+          type: array
+          items:
+            type: string
+          description: 'Open names the checks still running or not posted.'
+        failed:
+          type: array
+          items:
+            type: string
+          description: 'Failed names the red checks.'
+        usual_minutes:
+          type: integer
+          description: 'UsualMinutes is the median minutes of the project''s green CI; absent without history.'
+    GateReview:
+      type: object
+      description: 'GateReview is the condition of the head''s fanin review.'
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [runs, ready, adopted, not_ready, none, unknown]
+    GateTurn:
+      type: object
+      description: 'GateTurn is the merge turn of the task.'
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [none, queued, next, merging]
+        position:
+          type: integer
+          description: 'Position counts from 1 in the project''s merge line; set when queued.'
+        ahead:
+          type: string
+          description: 'Ahead is the task that merges before this one; set when queued.'
     MergedTask:
       type: object
       description: 'MergedTask is a task done today.'

@@ -1,4 +1,5 @@
-import { Pipeline, stateColor, stateLabel } from './pipeline.js';
+import { Pipeline, stateColor } from './pipeline.js';
+import { eventPhase, gateSplit } from './gatephase.js';
 import { pipeNow, pipeStages, pipeTasks, setPipeTasks } from './pipeline-drawer.js';
 import { renderNeeds } from './pipeline-review.js';
 import { evidencePanel, evidenceRead, verifyStageState } from './evidence.js';
@@ -96,12 +97,20 @@ function tpText(t, text) {
 function tpPill(t, open) {
   const ps = open ? Pipeline.pillState(t, pipeTasks) : t.state;
   const color = stateColor(ps);
-  return el('span', { class: 'pill', style: '--sc:var(--s-' + color + ');--sb:var(--s-' + color + '-bg)' }, stateLabel(ps));
+  return el('span', { class: 'pill', style: '--sc:var(--s-' + color + ');--sb:var(--s-' + color + '-bg)' }, Pipeline.pillLabel(t, ps));
 }
 
 const tpLatestRun = (runs) => runs.reduce((a, b) => (!a || b.number > a.number ? b : a), null);
 
-const tpEventRow = (task) => (e) => el('li', { class: 'tp-ev' }, tpTime(e.at), el('span', { class: 'pill tp-type' }, e.type.replace(/_/g, ' ')),
+// tpEventPill is the type of an event; a gate_phase event shows its phase word in the phase's colour.
+function tpEventPill(e) {
+  const phase = eventPhase(e);
+  if (!phase) return el('span', { class: 'pill tp-type' }, e.type.replace(/_/g, ' '));
+  const c = phase.style.color;
+  return el('span', { class: 'pill tp-type', 'data-phase-word': phase.word, style: '--sc:var(--s-' + c + ');--sb:var(--s-' + c + '-bg)' }, phase.word);
+}
+
+const tpEventRow = (task) => (e) => el('li', { class: 'tp-ev' }, tpTime(e.at), tpEventPill(e),
   el('span', { class: 'tp-detail' }, ...tpText(task, e.detail)));
 
 // tpFacts is the line under the state: context, tokens and the last sign of life.
@@ -124,12 +133,13 @@ function tpNow(d, open) {
     return el('section', { class: 'now why' }, el('h3', {}, 'Now'),
       el('p', {}, el('b', {}, t.state === 'done' ? 'Done' : 'Canceled'), parts.length ? TP_SEP : '', ...parts));
   }
-  const box = pipeNow(t, Pipeline.pillState(t, pipeTasks));
-  if (t.state === 'running' && !newestQuestion(t.id)) {
+  const ps = Pipeline.pillState(t, pipeTasks);
+  const box = pipeNow(t, ps);
+  if (t.state === 'running' && ps !== 'undriven' && !newestQuestion(t.id)) {
     box.querySelector('p').replaceWith(el('p', {}, el('b', {}, run ? 'Running for ' + tpMinutes(Date.now() - Date.parse(run.started_at)) : 'Starting'), run ? TP_SEP + 'run ' + run.number : ''));
   }
   const before = box.querySelector('.acts');
-  const extra = [tpFacts(d, run)];
+  const extra = [tpFacts(d, run), t.state === 'gating' ? gateSplit(d.events) : null];
   const behind = Pipeline.openDownstream(t.id, pipeTasks);
   if (behind.length) {
     extra.push(el('div', { class: 'tp-behind' }, el('h4', {}, 'Waiting behind this'),

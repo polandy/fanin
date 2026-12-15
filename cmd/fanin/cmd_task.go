@@ -39,22 +39,24 @@ const (
 	taskScope = "scope"
 	// taskSupersede points a failed or canceled task at its replacement (SCENARIOS OA-48).
 	taskSupersede = "supersede"
+	// taskRepair runs the repair an undriven task names (SCENARIOS WD-31).
+	taskRepair = "repair"
 )
 
 func init() {
 	register(Command{
 		Name: cmdTask,
 		Summary: "queue, list, cancel, supersede, resume, release and prioritize tasks: " +
-			"task add|list|events|import|edit|cancel|supersede|resume|release|priority|move|batch|expedite|promote|drop|scope|milestone (--project, --task, --analyze or --plan, --reason, --state, --limit)",
+			"task add|list|events|import|edit|cancel|supersede|resume|release|priority|move|batch|expedite|promote|drop|scope|milestone|repair (--project, --task, --analyze or --plan, --reason, --state, --limit)",
 		Run: runTask,
 	})
 }
 
 func runTask(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	if len(args) == 0 {
-		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s", taskAdd, taskList,
+		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s", taskAdd, taskList,
 			taskEvents, taskImport, taskEdit, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskMove, taskBatch, taskExpedite, taskPromote,
-			taskDrop, taskScope, taskMilestone)
+			taskDrop, taskScope, taskMilestone, taskRepair)
 	}
 	switch args[0] {
 	case taskAdd:
@@ -93,10 +95,12 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 		return runTaskMilestone(ctx, g, out, args[1:])
 	case taskDrop:
 		return runTaskReason(ctx, g, out, args[1:], taskDrop, "why the idea is dropped", (*client.Client).DropTask)
+	case taskRepair:
+		return runTaskRepair(ctx, g, out, args[1:])
 	}
-	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s or %s", args[0],
+	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s or %s", args[0],
 		taskAdd, taskList, taskImport, taskEdit, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskMove, taskBatch,
-		taskExpedite, taskPromote, taskDrop, taskScope, taskMilestone)
+		taskExpedite, taskPromote, taskDrop, taskScope, taskMilestone, taskRepair)
 }
 
 // reasonCall is an owner command on one task that takes the owner's reason.

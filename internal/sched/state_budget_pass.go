@@ -35,17 +35,51 @@ func (s *Scheduler) budgetOnEvent(ctx context.Context, ev model.Event) error {
 	if !ok || ev.TaskID == "" || !hasBudgets(p) || !slices.Contains(budgetEvents, ev.Type) {
 		return nil
 	}
-	if err := s.armStateBudget(ctx, p, ev.TaskID); err != nil {
-		if ctx.Err() != nil {
-			return err
+	ids := []model.TaskID{ev.TaskID}
+	if ev.Type == model.EventTaskState {
+		waiters, err := s.queuedAfter(ctx, ev.Project, ev.TaskID)
+		if err != nil {
+			return s.oweBudget(ctx, p, ev.TaskID, err)
 		}
-		s.logFor(p.Name, ev.TaskID, "").ErrorContext(ctx, budgetOwedLog, "err", err)
-		if s.budgets.owed == nil {
-			s.budgets.owed = map[model.TaskID]bool{}
+		ids = append(ids, waiters...)
+	}
+	for _, id := range ids {
+		if err := s.armStateBudget(ctx, p, id); err != nil {
+			if err := s.oweBudget(ctx, p, id, err); err != nil {
+				return err
+			}
 		}
-		s.budgets.owed[ev.TaskID] = true
 	}
 	return nil
+}
+
+// oweBudget logs a failed arm of id's budget and owes it to the next timer pass; a canceled ctx is the error.
+func (s *Scheduler) oweBudget(ctx context.Context, p config.Project, id model.TaskID, err error) error {
+	if ctx.Err() != nil {
+		return err
+	}
+	s.logFor(p.Name, id, "").ErrorContext(ctx, budgetOwedLog, "err", err)
+	if s.budgets.owed == nil {
+		s.budgets.owed = map[model.TaskID]bool{}
+	}
+	s.budgets.owed[id] = true
+	return nil
+}
+
+// queuedAfter lists the queued tasks of project that name id as an after task: a state change of id can make their
+// wait planned or stuck.
+func (s *Scheduler) queuedAfter(ctx context.Context, project string, id model.TaskID) ([]model.TaskID, error) {
+	tasks, err := s.d.Store.OpenTasks(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("sched: read the open tasks for the waiters on %s: %w", id, err)
+	}
+	var out []model.TaskID
+	for _, t := range tasks {
+		if t.Project == project && t.State == model.TaskQueued && slices.Contains(t.After, id) {
+			out = append(out, t.ID)
+		}
+	}
+	return out, nil
 }
 
 // budgetOwedLog is logged when a task's state budget could not be armed; the next timer pass arms it.
@@ -104,14 +138,14 @@ func (s *Scheduler) armStateBudget(ctx context.Context, p config.Project, id mod
 	if err != nil {
 		return err
 	}
-	if mark.ok && !mark.is(phase, since) {
+	if mark.ok && !mark.current {
 		if err := s.closeBudget(ctx, id); err != nil {
 			return err
 		}
 	}
 	limit := stateBudget(p, phase)
 	var due time.Time
-	if limit > 0 && !mark.is(phase, since) {
+	if limit > 0 && !mark.current {
 		due = since.Add(limit)
 	}
 	if armed == nil && due.IsZero() || armed != nil && armed.DueAt.Equal(due) {

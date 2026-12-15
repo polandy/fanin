@@ -86,6 +86,7 @@ function withStages(snap, force = false) {
   const attentionOf = (t) => {
     const qs = snap.questions.filter((q) => q.task_id === t.id);
     if (qs.length) return { kind: 'question', owner: true, reason: qs[qs.length - 1].question };
+    if (t.undriven) return { kind: 'undriven', owner: true, repair: t.undriven.repair, reason: 'nothing drives it: ' + t.undriven.detail };
     const g = t.gate_verdict;
     if (t.state === 'failed') return { kind: 'failed', owner: true, reason: 'the run failed' };
     if (t.state === 'gating' && g && g.ready) return { kind: 'go', owner: true, reason: 'ready for your go: ' + (g.summary || '') };

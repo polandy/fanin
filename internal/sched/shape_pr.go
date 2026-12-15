@@ -321,9 +321,11 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 	if waits, err := s.awaitSlot(ctx, p, run); waits || err != nil {
 		return err
 	}
-	if handled, err := s.triageRed(ctx, p, cur, pr, res, why); handled || err != nil {
+	handled, note, err := s.triageRed(ctx, p, cur, pr, res, why)
+	if handled || err != nil {
 		return err
 	}
+	why += note
 	if handled, err := s.breakOrDiagnose(ctx, p, cur, pr, res, why); handled || err != nil {
 		return err
 	}

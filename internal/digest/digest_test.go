@@ -263,3 +263,26 @@ func TestLint(t *testing.T) {
 		}
 	})
 }
+
+func TestSeeds(t *testing.T) {
+	log := "test\tgo test\t2026-12-15T10:00:00.000Z -test.shuffle 1765792800123456789\n" +
+		"test\tgo test\t2026-12-15T10:00:01.000Z --- FAIL: TestX (0.01s)\n" +
+		"test\tgo test\t2026-12-15T10:00:02.000Z -test.shuffle 42\n" +
+		"test\tgo test\t2026-12-15T10:00:03.000Z -test.shuffle 42\n" +
+		"test\tgo test\t2026-12-15T10:00:04.000Z FAIL\tgithub.com/x/y\t0.1s\n"
+	t.Run("TR-3_the_digest_names_each_shuffle_seed_of_a_failed_step_once", func(t *testing.T) {
+		d := digest.Parse(log)
+		if diff := cmp.Diff([]string{"1765792800123456789", "42"}, d.Jobs[0].Seeds); diff != "" {
+			t.Errorf("seeds (-want +got):\n%s", diff)
+		}
+		if out := d.Render(digest.MaxBytes); !strings.Contains(out, "seeds: -test.shuffle 1765792800123456789, -test.shuffle 42") {
+			t.Errorf("digest = %q, want the seeds line", out)
+		}
+	})
+	t.Run("TR-3_a_log_without_shuffle_has_no_seeds_line", func(t *testing.T) {
+		d := digest.Parse(sample(t, "gotest.log"))
+		if out := d.Render(digest.MaxBytes); len(d.Jobs[0].Seeds) != 0 || strings.Contains(out, "seeds:") {
+			t.Errorf("digest = %q, seeds %v, want none", out, d.Jobs[0].Seeds)
+		}
+	})
+}

@@ -18,12 +18,12 @@ const (
 	detailDenied   = "denied, nothing applied"
 )
 
-// noConfirmToken is the 500 of go and cancel while no confirm token is configured (SCENARIOS OA-69).
+// noConfirmToken is the 500 of go and cancel while no confirm token is configured (SCENARIOS OA-73).
 const noConfirmToken = "go and cancel need a confirm token and fanind has none; set owner_confirm_token_env in fanin.yaml " +
 	"to a variable that holds a token different from the owner token, export it, and restart fanind"
 
 // confirmReady answers false and writes the 500 when the owner channel or the confirm token is missing; go and
-// cancel then change nothing (SCENARIOS OA-69).
+// cancel then change nothing (SCENARIOS OA-73).
 func (s *Server) confirmReady(w http.ResponseWriter) bool {
 	if s.cfg.Owner == nil {
 		WriteError(w, http.StatusInternalServerError, wire.CodeInternal,

@@ -32,7 +32,7 @@ Webhooks, cron and the release webhook queue the same `intake.TaskRequest` as th
 - Given: a task text (`task add`, `task import`) that says it needs another task ("Needs slice N (<title>) on main",
   "after <id>"), and that task is open in the same project but not in `--after`.
 - Then: the add is refused with a usage error that names the open task and the `--after` flag; nothing is queued.
-  A task is named only by its ID or its whole title, never by a title fragment or prose after the trigger word.
+  A task is named only by its ID or its whole title of at least two words, never by a title fragment, a single word or prose after the trigger word.
   With the edge given, a done predecessor or another project's task, the task is queued.
 - Source: owner task fanin-721 (2026-12-07; TUI slices queued without `after` started at once and asked the owner).
   Test: `internal/intake/intake_test.go`, `internal/model/predecessor_test.go`. Mark: CHANGES (new).
@@ -56,8 +56,9 @@ Webhooks, cron and the release webhook queue the same `intake.TaskRequest` as th
 **IN-9**
 - Given: an edit and a spawn of the same task at once.
 - Then: either the spawn commits first and the edit is refused (the run has the old text), or the edit commits first
-  and the spawn writes nothing; the next pass starts the run on the new text. Never a run on replaced text.
-- Source: owner task fanin-774. Test: `internal/sched/edit_race_test.go`. Mark: CHANGES (new).
+  and the spawn writes nothing; the next pass starts the run on the new text. Never a run on replaced text. A plan task is guarded the same way: `runPlan` re-reads it after taking the plan
+  lease, and on changed text ends the lease and leaves the task queued for the next pass.
+- Source: owner task fanin-774, fanin-790. Test: `internal/sched/edit_race_test.go`. Mark: CHANGES (new).
 
 **IN-10**
 - Given: an edit with an unknown model or priority, an empty text or title, a wait on an unknown task, on another

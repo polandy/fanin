@@ -51,10 +51,16 @@ type snapFacts struct {
 	nudges      map[model.RunID]map[string]int
 	verdicts    map[model.TaskID]model.Event
 	triages     map[model.TaskID]model.Event
+	// gateStarts is the newest gate_started event of each open task.
+	gateStarts map[model.TaskID]model.Event
 	// fixBlocked and fixAdmitted are the newest fix_blocked and fix_admitted event of each open lane task.
 	fixBlocked, fixAdmitted map[model.TaskID]model.Event
 	// overBudget is the newest token_over_budget event of each open task (SCENARIOS AW-61).
 	overBudget map[model.TaskID]model.Event
+	// undriven and driven are the newest undriven and driven events of each open task (SCENARIOS WD-30).
+	undriven, driven map[model.TaskID]model.Event
+	// gates is the stored gate record of each open task that has one (SCENARIOS GH-84).
+	gates map[model.TaskID]model.GateRecord
 }
 
 // taskIndex is what the open tasks and their runs say about the rest of the snapshot.
@@ -68,6 +74,8 @@ type taskIndex struct {
 	unparsed map[string]string
 	// open are the PRs the started, unmerged tasks of each project hold open (SCENARIOS CH-8).
 	open map[string][]model.OpenPR
+	// holding are the started tasks with a live run and no PR, which hold a serial project (SCENARIOS CH-58).
+	holding map[string][]model.OpenPR
 	// slots counts the runs that hold a slot of max_parallel per project (SCENARIOS CH-9).
 	slots   map[string]int
 	started map[model.TaskID]bool
@@ -135,6 +143,9 @@ func (s *Server) readFacts(ctx context.Context, window time.Duration) (snapFacts
 	if f.verdicts, err = src.LatestVerdictsOf(ctx, ids); err != nil {
 		return f, fmt.Errorf("read the gate verdicts of the open tasks: %w", err)
 	}
+	if f.gateStarts, err = src.LatestEventsOf(ctx, model.EventGateStarted, ids); err != nil {
+		return f, fmt.Errorf("read the gate starts of the open tasks: %w", err)
+	}
 	if f.triages, err = src.LatestEventsOf(ctx, model.EventTriaged, ids); err != nil {
 		return f, fmt.Errorf("read the triages of the open tasks: %w", err)
 	}
@@ -147,32 +158,17 @@ func (s *Server) readFacts(ctx context.Context, window time.Duration) (snapFacts
 	if f.overBudget, err = src.LatestEventsOf(ctx, model.EventTokenOverBudget, ids); err != nil {
 		return f, fmt.Errorf("read the token_over_budget events of the open tasks: %w", err)
 	}
+	if f.undriven, err = src.LatestEventsOf(ctx, model.EventUndriven, ids); err != nil {
+		return f, fmt.Errorf("read the undriven events of the open tasks: %w", err)
+	}
+	if f.driven, err = src.LatestEventsOf(ctx, model.EventDriven, ids); err != nil {
+		return f, fmt.Errorf("read the driven events of the open tasks: %w", err)
+	}
+	if f.gates, err = src.GateRecordsOf(ctx, ids); err != nil {
+		return f, fmt.Errorf("read the gate records of the open tasks: %w", err)
+	}
 	f.doneIDs, err = s.doneWaits(ctx, f)
 	return f, err
-}
-
-// doneWaits is the ids of the done tasks the open ones wait on: those of the window, and by one read the older ones.
-func (s *Server) doneWaits(ctx context.Context, f snapFacts) (map[model.TaskID]bool, error) {
-	out := make(map[model.TaskID]bool, len(f.done))
-	for _, t := range f.done {
-		out[t.ID] = true
-	}
-	var missing []model.TaskID
-	for _, t := range f.tasks {
-		for _, id := range t.After {
-			if !out[id] {
-				missing = append(missing, id)
-			}
-		}
-	}
-	older, err := s.Source().DoneIDsOf(ctx, missing)
-	if err != nil {
-		return nil, fmt.Errorf("read which waits are done: %w", err)
-	}
-	for id := range older {
-		out[id] = true
-	}
-	return out, nil
 }
 
 // headSection sets the drains, leases, milestones and the deploy record.
@@ -215,13 +211,14 @@ func (s *Server) headSection(ctx context.Context, snap *wire.Snapshot) error {
 // taskSection lists the open tasks and their runs, without the task text, and indexes what they say about the rest.
 func (s *Server) taskSection(ctx context.Context, snap *wire.Snapshot, f snapFacts) (taskIndex, error) {
 	idx := taskIndex{projects: map[string]bool{}, used: map[string]int{}, live: map[string]bool{},
-		unparsed: map[string]string{}, open: map[string][]model.OpenPR{}, slots: map[string]int{},
+		unparsed: map[string]string{}, open: map[string][]model.OpenPR{}, holding: map[string][]model.OpenPR{},
+		slots:   map[string]int{},
 		started: map[model.TaskID]bool{}}
 	for _, t := range f.tasks {
 		dto := taskDTO(t)
 		dto.Prompt = ""
 		s.resolveAfter(ctx, t, &dto)
-		if ev, ok := f.verdicts[t.ID]; ok {
+		if ev, ok := f.verdicts[t.ID]; ok && !s.staleVerdict(ev, f.gateStarts[t.ID]) {
 			if reason := s.applyVerdict(ctx, t, &dto, ev); reason != "" {
 				idx.unparsed[dto.ID] = reason
 			}
@@ -230,12 +227,15 @@ func (s *Server) taskSection(ctx context.Context, snap *wire.Snapshot, f snapFac
 		if ev, ok := f.triages[t.ID]; ok {
 			dto.Triage = ev.Attrs[model.AttrTriageClass]
 		}
+		dto.Undriven = undrivenOf(f, t.ID)
 		snap.Tasks = append(snap.Tasks, dto)
 		idx.projects[t.Project] = true
 		idx.live[string(t.ID)] = true
 		runs := f.runs[t.ID]
 		if o, ok := model.HeldPR(t, runs); ok {
 			idx.open[t.Project] = append(idx.open[t.Project], o)
+		} else if o, ok := model.HeldOpen(t, runs, true); ok {
+			idx.holding[t.Project] = append(idx.holding[t.Project], o)
 		}
 		idx.started[t.ID] = len(runs) > 0
 		snap.Tasks[len(snap.Tasks)-1].Editable = model.EditableState(t.State) && len(runs) == 0
@@ -301,7 +301,7 @@ func (s *Server) recordSection(ctx context.Context, snap *wire.Snapshot, f snapF
 // projectSection derives the per-project info, the waiting reasons, the board, the stages and merged_today.
 func (s *Server) projectSection(ctx context.Context, snap *wire.Snapshot, f snapFacts, idx taskIndex) error {
 	snap.Projects = projectOrder(s.Projects(), idx.projects)
-	lane := classify(f.tasks, f.holds, idx.open)
+	lane := classify(f.tasks, f.holds, idx.open, undrivenIDs(f))
 	for _, p := range snap.Projects {
 		info := projectInfo(p, pauseOf(f.pauses, p), s.cfg.ProjectInfo)
 		info.SlotsUsed = idx.slots[p]
@@ -316,11 +316,12 @@ func (s *Server) projectSection(ctx context.Context, snap *wire.Snapshot, f snap
 		info.FixLane = fixLaneOf(f, p)
 		snap.ProjectInfo = append(snap.ProjectInfo, info)
 	}
+	open := serialOpen(idx, snap.ProjectInfo)
 	setWaiting(snap, waitFacts{tasks: f.tasks, done: f.doneIDs,
-		skips: pileUps(f.tasks, f.holds, idx.open, snap.ProjectInfo, true), questions: f.questions, started: idx.started})
+		skips: pileUps(f.tasks, f.holds, open, undrivenIDs(f), snap.ProjectInfo, true), questions: f.questions, started: idx.started})
 	var err error
 	snap.Board, err = buildBoard(ctx, s.Source(), *snap, f.done, f.doneIDs, idx.unparsed,
-		pileUps(f.tasks, f.holds, idx.open, snap.ProjectInfo, false))
+		pileUps(f.tasks, f.holds, open, undrivenIDs(f), snap.ProjectInfo, false))
 	if err != nil {
 		return err
 	}
@@ -331,6 +332,9 @@ func (s *Server) projectSection(ctx context.Context, snap *wire.Snapshot, f snap
 		snap.ProjectInfo[i].SlotsNote = slotsNote(snap.ProjectInfo[i], snap.Tasks)
 	}
 	setStages(snap)
+	if err := s.setGates(ctx, snap, f); err != nil {
+		return err
+	}
 	snap.MergedToday = mergedToday(f.done, s.Clock().Now())
 	return nil
 }

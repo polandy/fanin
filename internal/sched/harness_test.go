@@ -151,9 +151,8 @@ type harness struct {
 	baseSync    BaseSync
 	hygiene     PRHygiene
 	outages     ForgeOutages
-	// triager and ciRerun run the failure triage and its flaky rerun (SCENARIOS TR-1, TR-3).
+	// triager runs the failure triage (SCENARIOS TR-1, TR-3).
 	triager Triager
-	ciRerun CIReruns
 	// questions takes the workers' dialogs and pane answers.
 	questions Questions
 	// hookRun, when set, runs the post-merge hook through a real hook.Hook on the current store.
@@ -190,6 +189,8 @@ type harness struct {
 	held atomic.Bool
 	// unchecked turns off the progress check for a test that removes a driver on purpose; seen dedupes reports.
 	unchecked atomic.Bool
+	// clockHook says retryFaults moves the clock past a failed step's retry at each wait.
+	clockHook atomic.Bool
 	seen      map[string]bool
 	// onViolation, when set, takes each violation instead of failing the test; onStuck takes until's give-up.
 	onViolation func(string)
@@ -288,7 +289,7 @@ func (h *harness) start() {
 		clk, armed = h.loopClk, h.loopClk.Armed
 	}
 	s, err := New(Deps{Config: h.cfg, Store: h.st, Runtime: h.rt, Picker: h.pk, Planner: h.planner, Files: h.files, Clock: clk,
-		Unpushed: h.up, Busy: h.busy, Notify: h.nt, Gates: h.gates, Opener: h.opener, Merger: h.merger, Cleaner: h.cleaner, Hook: post, BaseCI: h.baseCI, Outages: h.outages, Triage: h.triager, CIRerun: h.ciRerun, CIFixes: h.ciFixes, FailLog: h.failLog, MainTests: h.mainTests, ReviewText: h.reviewText, PreGo: h.preGo, Branches: h.branches, PRs: h.prs,
+		Unpushed: h.up, Busy: h.busy, Notify: h.nt, Gates: h.gates, Opener: h.opener, Merger: h.merger, Cleaner: h.cleaner, Hook: post, BaseCI: h.baseCI, Outages: h.outages, Triage: h.triager, CIFixes: h.ciFixes, FailLog: h.failLog, MainTests: h.mainTests, ReviewText: h.reviewText, PreGo: h.preGo, Branches: h.branches, PRs: h.prs,
 		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Verifier: h.verifier, Arbiter: h.arbiter, Scopes: h.scopes, Usage: h.usageReader, Clashes: h.clashes, BaseSync: h.baseSync, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees, Skills: h.skills, Legacy: h.legacy, Beat: h.beatFn, BeforeSpawn: h.beforeSpawn, Stats: h.stats, Timings: h.timings, Drain: h.drainSw, Reap: h.reap,
 		Log: slog.New(slog.NewTextHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})), Waiting: func() {
 			h.inWait.Store(true)
@@ -479,7 +480,7 @@ func (h *harness) untilRead(cond func() bool, read bool) {
 	}
 	for steps := 0; !cond(); steps++ {
 		last := h.last.Load()
-		held := read && h.faults == nil && h.loopClk == nil && last.heldPast(h.clk.Now())
+		held := read && h.faults == nil && h.loopClk == nil && !h.clockHook.Load() && last.heldPast(h.clk.Now())
 		if steps >= limit || last.parkedLate() || held {
 			why := ""
 			if held {

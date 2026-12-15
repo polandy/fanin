@@ -331,3 +331,52 @@ func TestReviewScreenshotEdgesOC51(t *testing.T) {
 		}
 	})
 }
+
+func TestReviewScreenshotCheckOC53(t *testing.T) {
+	const checkName = "screenshots"
+	offList := "![x](https://assets.example/b.png)\n"
+	finding := "screenshot https://assets.example/b.png: host assets.example not in review_screenshot_hosts"
+	setup := func(t *testing.T, ci []forge.Check) *renderSetup {
+		t.Helper()
+		srv := imageServer(t)
+		r := newShotSetup(t, srv, "## Screenshots\n\n"+offList, nil,
+			[]forge.Comment{comment(9, shotComment("- `"+finding+"`"))})
+		r.s.cfg.ScreenshotCheck = checkName
+		r.f.ci = ci
+		r.script(testutil.Reply{Stdout: okJSON})
+		return r
+	}
+	t.Run("OC-53_green_check_is_evidence_and_the_unfetched_url_is_no_blocker", func(t *testing.T) {
+		r := setup(t, []forge.Check{{Name: checkName, State: forge.CheckSuccess, UpdatedAt: start}})
+		if _, err := r.review(); err != nil {
+			t.Fatalf("Review: %v", err)
+		}
+		r.rr.Done()
+		prompt := promptOf(t, r.rr, 0)
+		for _, want := range []string{"CI check " + checkName + " is success on head " + r.f.pr.HeadSHA,
+			"could not fetch", "never a blocker"} {
+			if !strings.Contains(prompt, want) {
+				t.Errorf("prompt lacks %q:\n%s", want, prompt)
+			}
+		}
+		if strings.Contains(prompt, finding) {
+			t.Errorf("prompt asks for a finding the green check disproves:\n%s", prompt)
+		}
+	})
+	for name, ci := range map[string][]forge.Check{
+		"red":     {{Name: checkName, State: forge.CheckFailure, UpdatedAt: start}},
+		"missing": {{Name: "ci", State: forge.CheckSuccess, UpdatedAt: start}},
+	} {
+		t.Run("OC-53_"+name+"_check_keeps_the_blocker", func(t *testing.T) {
+			r := setup(t, ci)
+			if _, err := r.review(); err != nil {
+				t.Fatalf("Review: %v", err)
+			}
+			r.rr.Done()
+			prompt := promptOf(t, r.rr, 0)
+			if !strings.Contains(prompt, finding) || strings.Contains(prompt, "is success on head") {
+				t.Errorf("prompt does not keep the blocker:\n%s", prompt)
+			}
+		})
+	}
+}

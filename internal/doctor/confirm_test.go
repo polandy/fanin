@@ -7,7 +7,7 @@ import (
 	"github.com/polandy/fanin/internal/doctor"
 )
 
-// see SCENARIOS OA-71
+// see SCENARIOS OA-75
 func TestConfirmTokenCheck(t *testing.T) {
 	const same = "shared"
 	for _, tc := range []struct {
@@ -17,17 +17,17 @@ func TestConfirmTokenCheck(t *testing.T) {
 		want   doctor.Status
 		detail string
 	}{
-		{"OA-71_unset_fails", func(f map[string]string) {
+		{"OA-75_unset_fails", func(f map[string]string) {
 			f["fanin.yaml"] = "listen: 127.0.0.1:7420\nstore: fanin.db\nowner_token_env: FANIN_OWNER_TOKEN\n"
 		}, env, doctor.Fail, "owner_confirm_token_env is not set"},
-		{"OA-71_empty_variable_fails", nil, func(string) string { return "" }, doctor.Fail, "is empty"},
-		{"OA-71_the_owner_token_value_fails", nil, func(n string) string {
+		{"OA-75_empty_variable_fails", nil, func(string) string { return "" }, doctor.Fail, "is empty"},
+		{"OA-75_the_owner_token_value_fails", nil, func(n string) string {
 			if n == "FANIN_CONFIRM_TOKEN" || n == "FANIN_OWNER_TOKEN" {
 				return same
 			}
 			return ""
 		}, doctor.Fail, "holds the owner token"},
-		{"OA-71_a_distinct_value_is_ok", nil, env, doctor.OK, "is set"},
+		{"OA-75_a_distinct_value_is_ok", nil, env, doctor.OK, "is set"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := find(t, run(t, writeConfig(t, tc.mutate), healthy(), tc.env), doctor.CheckConfirmToken, "")

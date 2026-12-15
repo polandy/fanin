@@ -5,7 +5,7 @@ import "time"
 // ConfirmAction is the owner command a confirmation holds back.
 type ConfirmAction string
 
-// The actions that wait for a confirmation (SCENARIOS OA-64).
+// The actions that wait for a confirmation (SCENARIOS OA-68).
 const (
 	ConfirmGo     ConfirmAction = "go"
 	ConfirmCancel ConfirmAction = "cancel"
@@ -22,7 +22,7 @@ const (
 	ConfirmExpired  ConfirmStatus = "expired"
 )
 
-// ConfirmationTTL is how long a confirmation waits for its approval (SCENARIOS OA-66).
+// ConfirmationTTL is how long a confirmation waits for its approval (SCENARIOS OA-70).
 const ConfirmationTTL = 15 * time.Minute
 
 // ConfirmationPrefix starts the id of every confirmation.

@@ -38,6 +38,6 @@ func (w *Watcher) behindBase(ctx context.Context, res Result) (Result, error) {
 	}
 	out := red(CauseBehind, fmt.Sprintf("%s; the head is %d %s behind %s: merge %s into the branch and push",
 		strings.Join(res.Reasons, "; "), diff.Commits, noun, t.Base, t.Base))
-	out.Head = res.Head
+	out.Head, out.Behind = res.Head, diff.Commits
 	return out, nil
 }

@@ -1,4 +1,4 @@
--- A go or cancel of the owner token waits here until the confirm token approves it (SCENARIOS OA-64).
+-- A go or cancel of the owner token waits here until the confirm token approves it (SCENARIOS OA-68).
 CREATE TABLE confirmations (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   action        TEXT    NOT NULL CHECK (action IN ('go', 'cancel')),

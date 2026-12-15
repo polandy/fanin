@@ -2,7 +2,7 @@ package wire
 
 import "time"
 
-// Confirmation is a go or cancel that waits for the confirm token's approval (SCENARIOS OA-64): the answer of
+// Confirmation is a go or cancel that waits for the confirm token's approval (SCENARIOS OA-68): the answer of
 // POST /api/v1/tasks/{id}/go and /cancel and an entry of GET /api/v1/confirmations.
 type Confirmation struct {
 	ID        string    `json:"id"`

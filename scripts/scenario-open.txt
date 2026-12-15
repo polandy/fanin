@@ -30,7 +30,6 @@ TU-23	no fanin tui yet (TUI PR 9)
 TU-26	no fanin tui yet (TUI PR 11)
 TU-27	no fanin tui yet (TUI PR 11)
 TU-28	no fanin tui yet (TUI PR 11)
-VF-29	no weekly or merge trigger in fanind yet; the owner queues `fanin task add --label verify-maintain` from a timer
 IM-1	input modules slice 1 is not built yet (docs/dev/spec/modules.md)
 IM-2	input modules slice 1 is not built yet (docs/dev/spec/modules.md)
 IM-3	input modules slice 1 is not built yet (docs/dev/spec/modules.md)

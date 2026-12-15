@@ -62,7 +62,7 @@ const (
 	AttrReachable = "reachable"
 	// AttrReady marks a gate_verdict that says a PR waits for the owner's go; its value is AttrTrue.
 	AttrReady = "ready"
-	// AttrPR is the PR number of a ready gate_verdict.
+	// AttrPR is the PR number of a ready gate_verdict or of a merged event.
 	AttrPR = "pr"
 	// AttrSummary is the summary line of a ready gate_verdict.
 	AttrSummary = "summary"
@@ -317,7 +317,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventFixQueued:       {AttrSource: valueSet(AllFixSources)},
 	EventFixBlocked:      {AttrReason: valueSet(AllFixBlockReasons)},
 	EventTokenOverBudget: {AttrBudgetLevel: {values: AllBudgetLevels}, AttrBudgetMedian: {integer: true}, AttrBudgetTokens: {integer: true}},
-	EventMerged:          {AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}}, EventBudgetExceeded: {AttrBudgetPhase: valueSet(AllBudgetPhases), AttrBudgetSeconds: {integer: true}, AttrBudgetSince: {}},
+	EventMerged:          {AttrHead: {}, AttrPR: {integer: true}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}}, EventBudgetExceeded: {AttrBudgetPhase: valueSet(AllBudgetPhases), AttrBudgetSeconds: {integer: true}, AttrBudgetSince: {}},
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds), AttrEffort: {}},
 	EventRunState: {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates),
 		AttrRunFrom: valueSet(AllRunStates)},

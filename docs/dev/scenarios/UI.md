@@ -105,9 +105,9 @@
 - Source: concept "Pipeline view". Test: `internal/api/web_routes_test.go`, `scripts/render/app-requests.test.js`, `scripts/render/shoot.js` (the `render` CI job). Mark: CHANGES (new).
 
 **UI-14**
-- Selecting a pipeline node opens a detail drawer: a fixed overlay on the right that never moves or rescales the
-  graph. Opening scrolls the selected node into the part of the viewport the drawer does not cover; closing (the
-  close button or Escape) restores the exact scroll from before it opened. The drawer's "Now" box explains the
+- Selecting a pipeline card shows the task in the inspector, a permanent column beside the board (UI-R41) that never
+  moves or rescales the board. Selecting scrolls the card into view when it is off screen; closing (the close button
+  or Escape) empties the inspector and restores the page scroll from before the first selection. The "Now" box explains the
   node's state and offers the owner actions through the existing owner API: an open question's options and free
   text (answer with `question_id` and `revision`), go on a ready PR, lift on the hold a task is the fix for or a
   held merge, and resume on a failed or paused task, cancel on a failed one. Go, lift and cancel use the one confirmation (UI-R07).
@@ -167,14 +167,15 @@
 - The drawer head is a grid: row 1 the task id (one line, ellipsis, full id as tooltip) and the 44x44 px close button
   "Close task details" at the top right, row 2 the title, row 3 the chips (state pill, project, PR link). The drawer
   takes focus on open, Esc closes it and returns focus to the opener, a live re-render keeps the focused control and the
-  drawer scroll, the selected node is not covered, and the width is 400 px from 1200 px and 360 px below.
+  drawer scroll, the selected node is not covered (the inspector is a column of its own, UI-R41), and the width is
+  400 px from 1200 px and 360 px below.
 - Source: the UX review of 2026-12-05. Test: `scripts/render/drawer.test.js`. Mark: CHANGES (new).
 
 **UI-R04**
 - Layout fixes. The sticky rule applies to the page header only (`body > header`), so the drawer head is no second
   banner. The drawer head layout is UI-R04b. A dependency between two tasks of one column is drawn vertically from the top of the waiting node to the
   bottom of its predecessor (`Pipeline.edgePath`, the layout hands over `sameCol`). Render checks: no edge ends outside
-  its node, a folded queue draws none to a hidden task, and no more than three edge ends lie within 8 px of one point.
+  its node, a queued task (a rail count, UI-R41) draws none, and no more than three edge ends lie within 8 px of one point.
 - Source: the owner-approved web UI review of 2026-12-02 (D3, D2) and the UX review of 2026-12-05. Test:
   `scripts/render/pipeline.test.js`, `scripts/render/drawer.test.js`, `scripts/render/shoot.js`. Mark: CHANGES (new).
 
@@ -282,8 +283,9 @@
   (question card at 1440, 1024 and 390). Mark: CHANGES (new).
 
 **UI-R14a**
-- Focus, dialogs and names. The task drawer is a `<dialog>` labelled by its title (non-modal on the desktop, modal
-  on the phone): opening it moves focus to the title, Esc closes it and focus goes back to the node. The review pass
+- Focus, dialogs and names. The task drawer is a `<dialog>` labelled by its title (on the desktop the permanent
+  inspector of UI-R41, opened without moving focus; modal on the phone): selecting a task moves focus to the title, Esc
+  empties it and focus goes back to the node. The review pass
   stays a page (UI-R13b): entering it focuses the item heading, leaving it focuses the opener again, never a hidden
   button. The phone tab reads "Now 3 need you" to a screen reader. A node's name starts with its visible title, then
   state and id; nodes sit in the DOM in lane and column order. A skip link is the first tab stop, and each view has its
@@ -351,11 +353,12 @@
   aria-label="Summary">`, one row 44 px high, gap 8 px, outside the canvas so it neither scrolls sideways nor zooms.
   Its buttons, in this order: "<n> need you" (owner tone, opens the review like the header button), "<n> being fixed"
   (warn, selects the first task whose attention is not the owner's), "<n> running" (running, selects the first
-  running task), "<n> merged today" (done, no action; its title lists the last five merge titles), then one
+  running task), "<n> in gate" (gating, selects the first gating or merging task), "<n> merged today" (done, no
+  action; its title lists the last five merge titles), then one
   "PR limit: <project> <active>/<max>" per project whose `active_prs` reached `max_active_prs` > 0 (warn, scrolls to the
-  lane head), at most three, then "+N more". The four numbers are the counts of `nowGroups` (`now.js`), the same as the
-  phone's Now tiles. A zero item stays, muted. Selecting scrolls the node to the centre and selects it with
-  `pipeSelect`, opening a closed queued or backlog fold first. When the row overflows (1100 px), the labels of zero
+  lane head), at most three, then "+N more". The five numbers are the counts of `nowGroups` (`now.js`), the same as the
+  phone's Now tiles. A zero item stays, muted. Selecting scrolls the card to the centre and selects it with
+  `pipeSelect`; a task without a card (queued) shows in the inspector only. When the row overflows (1100 px), the labels of zero
   items go first, then the PR limit items collapse into "PR limit: n projects". Every button has a text label and an
   aria-label that starts with its visible text and adds the action ("3 need you. Open the review"); the strip comes
   before the nodes in the tab order, and a focused strip button keeps focus across a live re-render. The phone has no
@@ -388,8 +391,8 @@
   questions, the tasks with an owner attention, the holds and the paused projects) feeds the counter, the order of the
   cards and the review pass; one `actions.js` holds every owner action (request, confirmation, message), used by every
   view. Desktop: Pipeline is the start page, "Needs you" replaces the Inbox, the Board is gone and `#inbox` and
-  `#board` redirect to `#pipeline`. Phone: the start page is "Now" with the sections Needs you, Running, Being fixed, Merged
-  today and Projects in that order, an empty one saying so in one line, summary tiles that jump to their section, the
+  `#board` redirect to `#pipeline`. Phone: the start page is "Now" with the sections Needs you, Running, Gate & merge, Being
+  fixed, Queued (the next task and "Open the Queue (n)"), Done (merged today), Today and Projects in that order (UI-R41), an empty one saying so in one line, summary tiles that jump to their section, the
   review pass as a link in Needs you; the tab bar has Now (with the one counter), Projects and Hosts (only with host
   data). State is colour plus word; the project colour is a narrow bar beside the name. The drawer's stage bar derives
   the stage from the last run and shows a pause or failure as its own warning marker; slots over capacity are drawn in
@@ -414,15 +417,15 @@
   share a row when their column is free there; chains keep their own rows because the edges carry the information. The
   queued column of a lane with more than five queued tasks folds into one `+n queued · show` stub; the column head still
   counts them. A lane of a project without open work is one compact row (name, last merge) that expands on click; the
-  fold states are remembered. The pipeline is not zoomed (UI-R14b): when it is wider than the page it scrolls sideways under a
-  fixed lane head; node text is at least 12 px. A column without a node or fold in any lane collapses to a 56 px stub
-  with a rotated title (with Needs you and Merging empty the graph is 942 px) and expands with its first node. Phone: a chain folds into one row (`Chain · n tasks · next: <title>`) that a tap
+  fold states are remembered. The pipeline is not zoomed (UI-R14b) and fits the page width (UI-R41); node text is at
+  least 12 px. Queued tasks are counted in the Queued rail instead of drawn (UI-R41), so the queue never makes a lane
+  taller. Phone: a chain folds into one row (`Chain · n tasks · next: <title>`) that a tap
   opens; slots read `n of m slots` or `slots full`; the summary counts `running` and `in gate` apart and names one
   state word and one icon per state; a waiting row shows its reason (UI-R15). The render check runs a large fixture
-  (8 projects, about 120 open tasks in one) with a height budget: at 1440x900 every lane head is on the first screen,
-  at 390 px the page stays within its budget.
+  (8 projects, about 120 open tasks in one) with a height budget: the 120 queued tasks are one rail card, not 120
+  cards; at 390 px the page stays within its budget.
 - Source: the owner-approved web UI review of 2026-12-02 (D1, D4, E4 option c) and phone review (M3, M23, M4), owner
-  addition 2026-12-05. Test: `scripts/render/pipeline.test.js`, `scripts/render/stubs.test.js`, `scripts/render/phone.test.js`,
+  addition 2026-12-05, revised by UI-R41 (2026-12-15). Test: `scripts/render/pipeline.test.js`, `scripts/render/phone.test.js`,
   `scripts/render/shoot.js` (`pipeline-large`, `pipeline-phone-large`), `internal/api/renderfixture/fixture_test.go`.
   Mark: CHANGES (new).
 
@@ -442,8 +445,8 @@
   title, "merged 10:41", the PR link, its runs and its history; an id the daemon does not know says "unknown task id".
   The read carries the whole title (not the 80-rune cut of the list, which ends at a word boundary with "…") and the gate verdict with the PR link. On a
   phone a row opens the page as route `#task/<id>`: the system back gesture returns to the list at its scroll position;
-  back from a deep link lands on the start page. The sheet stays as the desktop side panel; it keeps its scroll to itself
-  and locks the page behind it. The page starts with the stage bar and the Now box ("Running for 38 min · run 1",
+  back from a deep link lands on the start page. On the desktop the detail is the inspector (UI-R41); it keeps its
+  scroll to itself and never locks the page beside it. The page starts with the stage bar and the Now box ("Running for 38 min · run 1",
   context, tokens, last sign of life, "Waiting behind this", the actions); an open question is shown and answered there.
   The activity is the last five events, newest first, with a 24 h clock (no date today) and the relative time with the
   absolute time as tooltip; `token_usage` and `progress` collapse into one line ("12 reports, last 320 958 tokens") that
@@ -455,7 +458,8 @@
 
 **UI-R18**
 - Tablet two-column layout. Below 700 px the phone layout stays. From 700 to 1099 px `#now` and `#task/<id>` are two
-  columns: Now at a fixed 360 px on the left, the task page (UI-R10) on the right with the rest of the width (768 px:
+  columns: Now at a fixed 360 px on the left (the stage list of UI-R41: Needs you, Running, Gate & merge, Being fixed,
+  Queued with its counter, Done), the task page (UI-R10) on the right with the rest of the width (768 px:
   360 + 408; 1024 px: 360 + 664), in its own scroll under the header. Without a selected task the right column shows
   the first Needs-you item that has a task, else the one line "Nothing needs you. Pick a task on the left." Every row
   with a task, a Needs-you row included, selects it: the right column and the route `#task/<id>` change, the row is
@@ -562,16 +566,14 @@
   Mark: CHANGES (new).
 
 **UI-R23**
-- The open queue of a lane with more than five queued tasks is a block of compact rows below the lane's graph rows on
-  the desktop pipeline, grouped by waiting cause: ready, wait on PR limit, in chains, then other kinds alphabetically;
-  each group has a head row with label and count, the labels shared with the fold's reason line. A row is 28 px high
-  (`QROW_H`): task id, then title, no pill. Rows fill 340 px columns top to bottom, then left to right, as many as the
-  visible width holds; within "in chains" a task follows its predecessor, indented per depth up to 3. No edge touches
-  a compact row until it is selected; then its edges are drawn and the drawer opens. Tab runs from the fold through
-  the rows by group, column, row. Five or fewer queued tasks keep their full nodes; the phone layout is unchanged. With
-  the large fixture open at 1440x900 the page stays under 2400 px.
-- Source: the owner's task fanin-524 (2026-12-06). Test: `scripts/render/pipeline.test.js` (`UI-R23 …`),
-  `scripts/render/queue.test.js`. Mark: CHANGES (new).
+- The queued tasks of a lane are one card in the Queued rail of the desktop board (UI-R41): the count, the next task
+  (the first of the daemon's `board.next` that is queued in the project, else the oldest queued task without a wait,
+  else the oldest) as a link that selects it in the inspector, the reason line of `queuedWhy` (the labels of `whyLabel`,
+  shared with the phone's fold), the backlog count, and "Open in Queue →" to the project's Queue view, which lists
+  every queued task in pick order. No queued task is a card on the board and none draws an edge; the phone layout is
+  unchanged. It replaces the open queue of compact rows inside the lane.
+- Source: the owner's task fanin-524 (2026-12-06), replaced by the rail of task fanin-1013 (2026-12-15). Test:
+  `scripts/render/pipeline.test.js` (`UI-R23 …`), `scripts/render/queue.test.js`. Mark: CHANGES (new).
 
 **UI-R22**
 - Resume, release and project pause or resume are buttons of the web UI, each one function of `actions.js`. The task page
@@ -777,6 +779,11 @@
 - Source: owner task fanin-784. Test: `scripts/render/pr-chip.test.js`, `internal/api/forge_links_test.go`,
   `internal/sched/ci_hold_digest_test.go`, `internal/forge/github/branch_test.go`. Mark: CHANGES (new).
 
+**UI-31**
+- Given: a gating task whose stored gate verdict names head A (ready or red), and a `gate_started` event after it that names head B.
+- Then: the snapshot shows no `gate_verdict`, no attention (no "ready for your go", no red-gate kind) and no board "ready" entry of head A for the task, and `fanin why` says the gate runs on the new head B and that the verdict of head A is old. A `gate_started` on the verdict's own head, or one that names no head, or no `gate_started` at all, changes nothing. A verdict whose head is empty counts as not current once a gate start is known (fail closed: it never shows "ready for go"). The next verdict of head B shows again.
+- Source: owner task fanin-990 (gate visibility series). Test: `internal/api/gate_head_test.go`. Mark: CHANGES (new).
+
 **UI-R37**
 - Given: the `render` CI job and the pinned Playwright image named in `scripts/ci-ui.sh`.
 - Then: `scripts/ci-ui.sh image` prints the reference (the cache key); `scripts/ci-ui.sh load <tarball>` runs `docker load`
@@ -800,9 +807,52 @@
 - Source: owner task fanin-511 (arch review E33). Test: `scripts/render/keyed.test.js`, `scripts/render/boardkeys.test.js`.
   Mark: CHANGES (new).
 
+**UI-R41**
+- Given: the desktop pipeline from 1100 px on an iPad in landscape (1194x834, 1180x820) and at 1440x900, two projects with
+  about 130 queued, 3 running and 127 done tasks and one long title.
+- Then: the board is a flow board of four columns, Queued rail (184 px), Running and Gate & merge (one fraction each of
+  the rest) and Done rail (152 px), with no stub column; a centre column without a task says so in one line ("Nothing
+  running.", "Nothing at the gate."); the owner tasks of a lane are a Needs-you band above its columns; Queued and Done
+  are counter cards with the next or newest task and a drill-down (Queue view, Stats merged). The inspector is a
+  permanent column of the page grid beside the board (360 px, 400 px from 1200 px), empty with Needs you, Moving now and
+  Merged today, or showing the selected task; selecting swaps its content only, so the column widths are the same with
+  the inspector empty and with a task selected, and with Gate & merge empty and filled. The page scrolls, the column
+  head sticks under the header, nothing scrolls sideways (`scrollWidth` equals `clientWidth`) at those widths, at
+  834x1194 and at 390x844. Card titles wrap to three lines (rail cards four) and no title is cut. At 1194x834 the three
+  running cards are on the first screen, no card lies below the board, and the board keeps at least half of the
+  viewport with the inspector showing a task. On a touch screen every link and button of the board and the inspector is
+  at least 44x44 px. Measured in WebKit with a touch screen, light and dark.
+- Source: owner task fanin-1013 (mockup variant B, permanent inspector, approved 2026-12-15). Test:
+  `scripts/render/ipadboard.test.js`, `scripts/render/pipeline.test.js`. Mark: CHANGES (new).
+
 **UI-R40**
 - Given: the keyed pipeline and a refresh in which a task is gone, or a task moved to another project or queue group.
 - Then: the removed task's row disappears with no stale copy; the moved task is drawn once, in its new lane or group, at
   its new place in the order; the rows around it keep their identity.
 - Source: owner task fanin-511 (arch review E33). Test: `scripts/render/keyed.test.js`, `scripts/render/boardkeys.test.js`.
   Mark: CHANGES (new).
+
+**UI-32**
+- Given: gating tasks whose `gate` has each phase (CI runs, review runs, catching up, being fixed, held, gate unreadable, waits for merge turn, merging) and an undriven task and a task waiting for the go.
+- Then: the pipeline node pill is the daemon's `gate.word`; the sub line comes from `gate` (counts and eta while CI, review or the turn is waited on, else the sentence, and the sentence for an unreadable gate); the warn border sits on being fixed, held and unreadable only; the amber ring only on the undriven task (and the owner's go), never on another gate phase. A real browser at desktop width checks it.
+- Source: owner task fanin-996 (gate visibility series, mockup approved 2026-12-14). Test: `scripts/render/gatephase.test.js`. Mark: CHANGES (new).
+
+**UI-33**
+- Given: a gating task whose snapshot task has no `gate`.
+- Then: its node pill and sub line say "gate state unknown" in the gating colour with the warn border, its Now box says "Gate state unknown", and the page never says "waiting for the gate" nor shows a ready or done colour for it.
+- Source: owner task fanin-996. Test: `scripts/render/gatephase.test.js`. Mark: CHANGES (new).
+
+**UI-34**
+- Given: a gating task with a gate object and `gate_phase` events.
+- Then: the task page shows the sentence, the four-step condition bar and the condition rows (green count, open check names, usual minutes), "Where the time went" summed from the phase events, and the activity list shows each `gate_phase` event with its phase word as the pill.
+- Source: owner task fanin-996. Test: `scripts/render/gatephase.test.js`. Mark: CHANGES (new).
+
+**UI-35**
+- Given: a check list of 30 long names at a 700 px window, and the phone width.
+- Then: the task page has no sideways scroll and the condition rows stay inside their box; the phone Now list shows the phase word of the gating task and lists the undriven task under Needs you.
+- Source: owner task fanin-996. Test: `scripts/render/gatephase.test.js`. Mark: CHANGES (new).
+
+**UI-36**
+- Given: an open task with `attention.kind` `undriven` and its repair.
+- Then: its task page says nothing drives it, how long it was quiet and what was seen last, and offers one confirm button for the named repair that posts `/api/v1/tasks/{id}/repair` once; a refused repair (409) shows the daemon's message and keeps the box.
+- Source: owner task fanin-996. Test: `scripts/render/gatephase.test.js`. Mark: CHANGES (new).

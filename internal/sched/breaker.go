@@ -39,10 +39,11 @@ func checksKey(failed []string) string {
 }
 
 // redKey is the red-cause key of the failed checks of res with the failing step and first error of each, read from
-// the failed CI log of PR pr; a check the log does not name, or an unreadable log, keeps the plain check name.
+// the failed CI log of PR pr; a check the log does not name, or an unreadable log, keeps the plain check name. A key
+// res already carries, as a sticky red does (GH-83), is kept.
 func (s *Scheduler) redKey(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result) string {
-	if res.Cause != gate.CauseCI || len(res.Failed) == 0 || s.d.FailLog == nil {
-		return ""
+	if res.RedKey != "" || res.Cause != gate.CauseCI || len(res.Failed) == 0 || s.d.FailLog == nil {
+		return res.RedKey
 	}
 	d := s.ciDigest(ctx, p, run, pr)
 	if d.Unreadable != "" {

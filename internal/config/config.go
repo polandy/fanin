@@ -216,9 +216,11 @@ type Project struct {
 	WorkerKind    string           `yaml:"worker_kind"`
 	WorkerRuntime string           `yaml:"worker_runtime"`
 	Model         string           `yaml:"model,omitempty"`
-	ReviewSkill   string           `yaml:"review_skill"`
-	ReviewModel   string           `yaml:"review_model"`
-	ReviewKind    string           `yaml:"review_kind"`
+	// WorkerModel is the model of every task without an explicit model, fanind's own fix tasks included; it wins over model_rules (MC-8).
+	WorkerModel string `yaml:"worker_model,omitempty"`
+	ReviewSkill string `yaml:"review_skill"`
+	ReviewModel string `yaml:"review_model"`
+	ReviewKind  string `yaml:"review_kind"`
 	// Arbiter is how far a stuck review's arbiter reaches, recommend or decide; ArbiterModel is its model (OC-31).
 	Arbiter       string   `yaml:"arbiter"`
 	ArbiterModel  string   `yaml:"arbiter_model"`
@@ -229,7 +231,9 @@ type Project struct {
 	MaxParkedPRs int `yaml:"max_parked_prs"`
 	FixLaneSlots int `yaml:"fix_lane_slots"`
 	ReturnSlots  int `yaml:"return_slots"`
-	FixLintLines int `yaml:"fix_lint_lines"`
+	// Serial runs one task at a time through its merge: an open PR or live run holds the project (CH-58).
+	Serial       bool `yaml:"serial"`
+	FixLintLines int  `yaml:"fix_lint_lines"`
 	// SharedRedMinPRs is how many open PRs red on one cause open a branches ci hold with one fix; 0 is off (FX-3).
 	SharedRedMinPRs int      `yaml:"shared_red_min_prs"`
 	Budgets         Budgets  `yaml:"budgets"`
@@ -309,6 +313,8 @@ type Project struct {
 	ReviewSkipPaths []string `yaml:"review_skip_paths,omitempty"`
 	// ReviewScreenshotHosts allow-lists the PR body's screenshot hosts; empty means the review's default (OC-51).
 	ReviewScreenshotHosts []string `yaml:"review_screenshot_hosts,omitempty"`
+	// ReviewScreenshotCheck names the CI check that fetches every image of the PR body; green on the head it proves them (OC-53).
+	ReviewScreenshotCheck string `yaml:"review_screenshot_check,omitempty"`
 	// Permissions is what fanind approves of a worker's permission prompts (SCENARIOS PM-1).
 	Permissions Permissions `yaml:"permissions"`
 	// Milestones turns on the project's increments; nil means the project has none (SCENARIOS MS-1).

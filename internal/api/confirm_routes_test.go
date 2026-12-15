@@ -110,10 +110,10 @@ func (e *confirmEnv) post(t *testing.T, path, token string) (int, string, string
 	return r.StatusCode, body.Error.Code, body.Error.Message
 }
 
-// see SCENARIOS OA-64
+// see SCENARIOS OA-68
 func TestGoNeedsApproval(t *testing.T) {
 	ctx := context.Background()
-	t.Run("OA-64_go_answers_202_and_changes_nothing_until_the_confirm_token_approves", func(t *testing.T) {
+	t.Run("OA-68_go_answers_202_and_changes_nothing_until_the_confirm_token_approves", func(t *testing.T) {
 		e := newConfirmEnv(t, confirmToken)
 		c, err := e.owner().RequestGo(ctx, "t1")
 		if err != nil {
@@ -139,7 +139,7 @@ func TestGoNeedsApproval(t *testing.T) {
 			t.Errorf("owner_go events = %d after the approval, want 1", got)
 		}
 	})
-	t.Run("OA-64_the_raw_go_answer_is_202_with_the_confirmation_shape", func(t *testing.T) {
+	t.Run("OA-68_the_raw_go_answer_is_202_with_the_confirmation_shape", func(t *testing.T) {
 		e := newConfirmEnv(t, confirmToken)
 		r := doRequest(t, e.url+"/api/v1/tasks/t1/go", ownerToken)
 		if r.StatusCode != http.StatusAccepted {
@@ -153,7 +153,7 @@ func TestGoNeedsApproval(t *testing.T) {
 			t.Errorf("answer keys (-want +got):\n%s", d)
 		}
 	})
-	t.Run("OA-64_cancel_answers_202_and_the_approval_cancels", func(t *testing.T) {
+	t.Run("OA-68_cancel_answers_202_and_the_approval_cancels", func(t *testing.T) {
 		e := newConfirmEnv(t, confirmToken)
 		c, err := e.owner().RequestCancel(ctx, "t1", "", "not needed", false)
 		if err != nil {
@@ -172,7 +172,7 @@ func TestGoNeedsApproval(t *testing.T) {
 			t.Errorf("state after the approval = %s, want canceled", got)
 		}
 	})
-	t.Run("OA-64_deny_closes_it_and_applies_nothing", func(t *testing.T) {
+	t.Run("OA-68_deny_closes_it_and_applies_nothing", func(t *testing.T) {
 		e := newConfirmEnv(t, confirmToken)
 		c, err := e.owner().RequestGo(ctx, "t1")
 		if err != nil {
@@ -185,7 +185,7 @@ func TestGoNeedsApproval(t *testing.T) {
 			t.Errorf("owner_go events = %d, want 0", got)
 		}
 	})
-	t.Run("OA-64_go_keeps_the_conflict_rules", func(t *testing.T) {
+	t.Run("OA-68_go_keeps_the_conflict_rules", func(t *testing.T) {
 		e := newConfirmEnv(t, confirmToken)
 		if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 			return tx.SetTaskState(ctx, "t1", model.TaskCanceled, "x")
@@ -207,7 +207,7 @@ func TestGoNeedsApproval(t *testing.T) {
 	})
 }
 
-// see SCENARIOS OA-65
+// see SCENARIOS OA-69
 func TestOwnerTokenCannotApprove(t *testing.T) {
 	e := newConfirmEnv(t, confirmToken)
 	c, err := e.owner().RequestGo(context.Background(), "t1")
@@ -219,14 +219,14 @@ func TestOwnerTokenCannotApprove(t *testing.T) {
 		for _, tc := range []struct{ name, token string }{
 			{"none", ""}, {"bad", wrongToken}, {tierOwner, ownerToken}, {tierQueue, queueToken},
 		} {
-			t.Run("OA-65_"+verb+"_with_the_"+tc.name+"_token_is_401", func(t *testing.T) {
+			t.Run("OA-69_"+verb+"_with_the_"+tc.name+"_token_is_401", func(t *testing.T) {
 				if status, code, _ := e.post(t, path, tc.token); status != http.StatusUnauthorized || code != wire.CodeUnauthorized {
 					t.Errorf("status = %d %q, want 401 unauthorized", status, code)
 				}
 			})
 		}
 	}
-	t.Run("OA-65_the_confirm_token_opens_no_other_command", func(t *testing.T) {
+	t.Run("OA-69_the_confirm_token_opens_no_other_command", func(t *testing.T) {
 		if status, _, _ := e.post(t, "/api/v1/tasks/t1/go", confirmToken); status != http.StatusUnauthorized {
 			t.Errorf("go with the confirm token = %d, want 401", status)
 		}
@@ -234,7 +234,7 @@ func TestOwnerTokenCannotApprove(t *testing.T) {
 			t.Errorf("cancel with the confirm token = %d, want 401", status)
 		}
 	})
-	t.Run("OA-65_nothing_was_applied", func(t *testing.T) {
+	t.Run("OA-69_nothing_was_applied", func(t *testing.T) {
 		if got := e.count(t, model.EventOwnerGo); got != 0 {
 			t.Errorf("owner_go events = %d, want 0", got)
 		}
@@ -244,10 +244,10 @@ func TestOwnerTokenCannotApprove(t *testing.T) {
 	})
 }
 
-// see SCENARIOS OA-66, OA-67, OA-68
+// see SCENARIOS OA-70, OA-71, OA-72
 func TestApproveFailures(t *testing.T) {
 	ctx := context.Background()
-	t.Run("OA-68_a_second_approve_is_409_and_applies_nothing", func(t *testing.T) {
+	t.Run("OA-72_a_second_approve_is_409_and_applies_nothing", func(t *testing.T) {
 		e := newConfirmEnv(t, confirmToken)
 		c, _ := e.owner().RequestGo(ctx, "t1")
 		if _, err := e.confirm().Approve(ctx, c.ID); err != nil {
@@ -261,7 +261,7 @@ func TestApproveFailures(t *testing.T) {
 			t.Errorf("owner_go events = %d, want 1", got)
 		}
 	})
-	t.Run("OA-66_an_approve_after_the_expiry_is_409_and_applies_nothing", func(t *testing.T) {
+	t.Run("OA-70_an_approve_after_the_expiry_is_409_and_applies_nothing", func(t *testing.T) {
 		e := newConfirmEnv(t, confirmToken)
 		c, _ := e.owner().RequestGo(ctx, "t1")
 		e.clk.Advance(model.ConfirmationTTL)
@@ -273,7 +273,7 @@ func TestApproveFailures(t *testing.T) {
 			t.Errorf("owner_go events = %d, want 0", got)
 		}
 	})
-	t.Run("OA-67_an_approve_after_the_task_changed_is_409_and_applies_nothing", func(t *testing.T) {
+	t.Run("OA-71_an_approve_after_the_task_changed_is_409_and_applies_nothing", func(t *testing.T) {
 		e := newConfirmEnv(t, confirmToken)
 		c, _ := e.owner().RequestGo(ctx, "t1")
 		if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
@@ -300,9 +300,9 @@ func TestApproveFailures(t *testing.T) {
 	})
 }
 
-// see SCENARIOS OA-69
+// see SCENARIOS OA-73
 func TestGoFailsClosed(t *testing.T) {
-	t.Run("OA-69_an_unset_confirm_token_makes_go_and_cancel_500_and_change_nothing", func(t *testing.T) {
+	t.Run("OA-73_an_unset_confirm_token_makes_go_and_cancel_500_and_change_nothing", func(t *testing.T) {
 		e := newConfirmEnv(t, "")
 		for _, path := range []string{"/api/v1/tasks/t1/go", "/api/v1/tasks/t1/cancel"} {
 			status, code, msg := e.post(t, path, ownerToken)
@@ -319,13 +319,13 @@ func TestGoFailsClosed(t *testing.T) {
 			t.Errorf("events = %d, want none", got)
 		}
 	})
-	t.Run("OA-69_an_unset_confirm_token_never_matches_an_empty_bearer", func(t *testing.T) {
+	t.Run("OA-73_an_unset_confirm_token_never_matches_an_empty_bearer", func(t *testing.T) {
 		e := newConfirmEnv(t, "")
 		if status, _, _ := e.post(t, "/api/v1/confirmations/cf-1/approve", ""); status != http.StatusUnauthorized {
 			t.Errorf("approve without a token = %d, want 401", status)
 		}
 	})
-	t.Run("OA-69_an_unwritable_store_makes_go_500_and_stores_nothing", func(t *testing.T) {
+	t.Run("OA-73_an_unwritable_store_makes_go_500_and_stores_nothing", func(t *testing.T) {
 		e := newConfirmEnv(t, confirmToken)
 		e.failing.Store(true)
 		if status, _, _ := e.post(t, "/api/v1/tasks/t1/go", ownerToken); status != http.StatusInternalServerError {
@@ -369,13 +369,13 @@ func sortedKeys(m map[string]any) []string {
 	return keys
 }
 
-// see SCENARIOS OA-71
+// see SCENARIOS OA-75
 func TestNewRefusesASharedConfirmToken(t *testing.T) {
 	for name, set := range map[string]func(*Config){
 		tierOwner: func(c *Config) { c.ConfirmToken = ownerToken },
 		tierQueue: func(c *Config) { c.ConfirmToken, c.QueueToken = queueToken, queueToken },
 	} {
-		t.Run("OA-71_the_"+name+"_token", func(t *testing.T) {
+		t.Run("OA-75_the_"+name+"_token", func(t *testing.T) {
 			reg := NewRegistry()
 			RegisterBuiltins(reg)
 			cfg := Config{OwnerToken: ownerToken, Registry: reg}
@@ -387,7 +387,7 @@ func TestNewRefusesASharedConfirmToken(t *testing.T) {
 	}
 }
 
-// see SCENARIOS OA-64: the client's Go and Cancel stay callable and answer a pending ack naming the confirmation.
+// see SCENARIOS OA-68: the client's Go and Cancel stay callable and answer a pending ack naming the confirmation.
 func TestClientGoAndCancelAnswerPending(t *testing.T) {
 	ctx := context.Background()
 	e := newConfirmEnv(t, confirmToken)

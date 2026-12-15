@@ -110,6 +110,10 @@ func ownWaiting(t Task, in WaitInput) (Waiting, bool) {
 func skipWaiting(sk Skip, in WaitInput) Waiting {
 	switch sk.Kind {
 	case SkipActivePR:
+		if sk.Serial {
+			return Waiting{Kind: WaitActivePR, Class: sk.WaitClass(), Short: "waits on " + string(sk.Wait.Task),
+				Text: fmt.Sprintf("waits on %s: serial project, one task at a time through its merge", sk.Wait.Task)}
+		}
 		limit := "one open PR per project"
 		if in.ActiveLimit > 1 {
 			limit = fmt.Sprintf("at most %d open PRs per project", in.ActiveLimit)
