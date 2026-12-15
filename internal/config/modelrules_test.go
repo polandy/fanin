@@ -171,3 +171,18 @@ func TestProjectWorkerModel(t *testing.T) {
 		}
 	})
 }
+
+// TestWorkerModelSchema covers SCENARIOS MC-8: worker_model is a project key of the schema, not a role key.
+func TestWorkerModelSchema(t *testing.T) {
+	t.Run("MC-8_role_refuses_worker_model", func(t *testing.T) {
+		_, err := Load(writeTree(t, with(map[string]string{fileAlpha: alphaYAML + "roles:\n  worker: {worker_model: opus}\n"})))
+		if err == nil {
+			t.Error("Load accepted worker_model inside a role")
+		}
+	})
+	t.Run("MC-8_project_takes_worker_model", func(t *testing.T) {
+		if _, err := Load(writeTree(t, with(map[string]string{fileAlpha: alphaYAML + "worker_model: opus\n"}))); err != nil {
+			t.Errorf("Load = %v, want worker_model accepted", err)
+		}
+	})
+}
