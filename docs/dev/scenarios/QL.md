@@ -206,16 +206,16 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Given: a function whose cognitive complexity is over 20 (`gocognit`, `min-complexity: 20`) is added.
 - Then: `make lint` flags it and `scripts/check-ratchet.sh` fails because `lint.gocognit` is above the baseline;
   `scripts/ratchet-measure.sh` counts the whole tree, not only the diff.
-- Source: task fanin-818. Test: `scripts/test-checks.sh`. Mark: CHANGES (new).
+- Source: task fanin-818. Test: `internal/scenariocheck/gocognit_ratchet_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
 
 **QL-33**
 - Given: a change that lowers the `lint.gocognit` count.
 - Then: `scripts/check-ratchet.sh` fails and asks to lower `quality/baseline.json` to the new count in the same PR; with
   the baseline lowered it passes.
-- Source: task fanin-818. Test: `scripts/test-checks.sh`. Mark: CHANGES (new).
+- Source: task fanin-818. Test: `internal/scenariocheck/gocognit_ratchet_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
 
 **QL-34**
 - Given: the repository at a head.
 - Then: `gocognit` is enabled in `.golangci.yml` and `quality/baseline.json` holds the current count of existing
   offenders under `lint.gocognit`, with no `//nolint`.
-- Source: task fanin-818. Test: `scripts/test-checks.sh`. Mark: CHANGES (new).
+- Source: task fanin-818. Test: `internal/scenariocheck/gocognit_ratchet_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
