@@ -13,7 +13,8 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "model": {"type": "string", "minLength": 1}
+        "worker_model": {"description": "model of every task without an explicit model, fanind-created fix tasks included; wins over model_rules", "type": "string", "minLength": 1},
+    "model": {"type": "string", "minLength": 1}
       }
     },
     "settings": {

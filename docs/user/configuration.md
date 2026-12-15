@@ -564,6 +564,7 @@ Settings, in a project file or under `defaults`:
 | `worker_kind` | kind name | `claude` | |
 | `worker_runtime` | `herdr` \| `hc` | `herdr` | terminal runtime of the project's interactive workers; `hc` needs hc 0.1.22 or newer and runs Claude kinds only (rule `runtime-kind`); a live run keeps the runtime it started in |
 | `model` | string | none | checked against the kind's `models` |
+| `worker_model` | string | none | model of every task without an explicit `--model`, so also the red-CI, ci-hold and red-outside-the-diff fix tasks, follow-ups and splits fanind creates; checked against the kind's `models`, never an opt-in model. It wins over `model_rules` and `model`; `--model` and `--upgrade` still win over it (MC-8) |
 | `review_skill` | string | `/pr-review` | |
 | `review_model` | string | `sonnet` | model of the review run; with `review_kind: opencode` an opencode model (`provider/model`) |
 | `review_timeout` | duration | `30m` | longest review run |
@@ -798,7 +799,7 @@ config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model
 | When | Keys |
 |---|---|
 | at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `shared_red_min_prs`, `budgets`, `merge`, `intake`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `scope_auto_widen`, `lessons`, `learn`, `gate`, `quality`, `permissions`, `color` |
-| for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_run`, `explore`), `todo_file`, `worktree_dir`, `instructions` |
+| for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `worker_model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_run`, `explore`), `todo_file`, `worktree_dir`, `instructions` |
 | after a restart only | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `drain_timeout`, `api`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml` (except that a `token_file` is read again at each reload), `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
 
 A raised `max_parallel` starts queued tasks on the next scheduler step. A lowered one stops no running worker;

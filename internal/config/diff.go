@@ -67,7 +67,7 @@ var projectClasses = map[string]Class{
 	"gate": ClassLive, "clash_series": ClassLive, "clash_gapless": ClassLive, "reserve_numbers": ClassLive, "pr_title_pattern": ClassLive, "commit_trailers": ClassLive, "quality": ClassLive, "permissions": ClassLive, "color": ClassLive,
 	"milestones": ClassLive, "quota_fallback": ClassLive,
 
-	"fallback": ClassNextRun, "worker_kind": ClassNextRun, "worker_runtime": ClassNextRun, "model": ClassNextRun,
+	"fallback": ClassNextRun, "worker_kind": ClassNextRun, "worker_runtime": ClassNextRun, "model": ClassNextRun, "worker_model": ClassNextRun,
 	"review_skill": ClassNextRun, "review_model": ClassNextRun, "review_kind": ClassNextRun, "arbiter": ClassNextRun, "arbiter_model": ClassNextRun,
 	"review_timeout": ClassNextRun, "stall_after": ClassNextRun, "worker_timeout": ClassNextRun,
 	"worker_max_wall": ClassNextRun, "unknown_status_limit": ClassNextRun, "oc_merge": ClassNextRun,

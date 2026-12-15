@@ -213,6 +213,8 @@ type Project struct {
 	WorkerKind    string           `yaml:"worker_kind"`
 	WorkerRuntime string           `yaml:"worker_runtime"`
 	Model         string           `yaml:"model,omitempty"`
+	// WorkerModel is the model of every task without an explicit model, fanind's own fix tasks included; it wins over model_rules (MC-8).
+	WorkerModel   string           `yaml:"worker_model,omitempty"`
 	ReviewSkill   string           `yaml:"review_skill"`
 	ReviewModel   string           `yaml:"review_model"`
 	ReviewKind    string           `yaml:"review_kind"`
