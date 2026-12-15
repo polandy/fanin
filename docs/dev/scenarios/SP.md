@@ -43,6 +43,8 @@ These scenarios cover starting a worker and handing it its prompt.
 - A hint is inserted literally. A missing part fails rather than leaving the include in.
 - The status-line sentence appears once, right before the format line. The worker runs no review of its own,
   neither of its local diff nor of the PR: fanind's `fanin/review` is the one review per head (OC-15).
+- The push limits (`worker-never-merge`, `hard-limits-hosts`) say they cover the project repo (`origin`) only; a step the
+  project's own docs require in another repo (e.g. PR screenshots to an assets repo) is part of the task, not an owner decision.
 - Source: `lib.sh render_prompt`, `prompts/`. Test: `internal/prompt/prompt_test.go`, `internal/prompt/worker_test.go`, `internal/sched/dispatch_test.go`. Mark: CHANGES (C-REPORT).
   Templates move to `internal/prompt`; the status-line part becomes "call `fanin_report`".
 

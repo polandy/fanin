@@ -116,6 +116,20 @@ func TestWorkerVariants(t *testing.T) {
 		}
 	})
 
+	t.Run("SP-7_push_limits_cover_the_project_repo_only", func(t *testing.T) {
+		const want = "These limits cover the project repo (`origin`) only: a step the project's own docs require in another repo"
+		for _, w := range workerVariants {
+			if out := renderVariant(t, w); !strings.Contains(out, want) {
+				t.Errorf("%s: %q missing", w.name, want)
+			}
+		}
+		for _, n := range []Name{WorkerGitea, WorkerGiteaAnalyze} {
+			if out := mustRender(t, n, vars); !strings.Contains(out, want) {
+				t.Errorf("%s: %q missing", n, want)
+			}
+		}
+	})
+
 	t.Run("SP-7_no_variant_mentions_a_step_fanind_does", func(t *testing.T) {
 		removed := []string{"git fetch && git merge", "git merge origin/", "up to date", "PR title", "becomes the PR", "Don't wait for CI",
 			"gh pr checks", "gh pr merge", "/pr-review"}
