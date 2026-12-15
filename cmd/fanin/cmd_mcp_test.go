@@ -11,6 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/cli"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/ownermcp"
+	"github.com/polandy/fanin/internal/store"
 )
 
 const (
@@ -121,6 +122,33 @@ func TestOwnerMCP(t *testing.T) {
 		}
 		if ts := queued(t, st); len(ts) != 1 || ts[0].State != model.TaskNeedsOwner {
 			t.Errorf("open tasks %+v; want a1 untouched in needs_owner", ts)
+		}
+	})
+	t.Run("OA-78_go_through_the_cli_and_the_mcp_names_the_same_pending_confirmation", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		if code, _, errOut := ownerRun(t, url, "answer", "a1", "1"); code != cli.ExitOK {
+			t.Fatalf("answer: exit %d %s", code, errOut)
+		}
+		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskState(ctx, "a1", model.TaskGating, "")
+		}); err != nil {
+			t.Fatal(err)
+		}
+		code, out, errOut := ownerRun(t, url, "go", "a1")
+		if code != cli.ExitOK {
+			t.Fatalf("go: exit %d %s", code, errOut)
+		}
+		cliLine, _, _ := strings.Cut(out, ";")
+		text, isErr := mcpCall(t, url, ownermcp.ToolGo, map[string]any{argTask: "a1", argConfirm: true})
+		mcpLine, _, _ := strings.Cut(text, ";")
+		if isErr || cliLine != mcpLine || !strings.HasPrefix(cliLine, "a1: go waits for the owner's confirmation cf-") {
+			t.Errorf("cli %q, mcp %q (error %v); want the same pending confirmation", cliLine, mcpLine, isErr)
+		}
+		if !strings.Contains(text, "no MCP tool can approve") {
+			t.Errorf("mcp %q; want it to say only the owner approves", text)
+		}
+		if task, err := st.Task(context.Background(), "a1"); err != nil || task.State != model.TaskGating {
+			t.Errorf("a1 = %v %v, want gating until the owner approves", task.State, err)
 		}
 	})
 	t.Run("OA-30_cancel_with_confirm_cancels_the_task", func(t *testing.T) {

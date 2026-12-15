@@ -5,6 +5,7 @@ import { ageText, answerPicks, confirmDisarm } from './confirm.js';
 import { pauseText } from './times.js';
 import { captureState, restoreState } from './shell.js';
 import { actionLabel, actionLift, actionRelease, actionResumeProject } from './actions.js';
+import { confirmCard, confirmSentence, pendingConfirmations } from './confirmcard.js';
 import { defaultView, el, focusBack, focusKey, pageTitle, render, route, snap, snapIndex } from './app.js';
 // The "Needs you" page (#needs, docs/dev/mockups/pipeline/concept.md "Review mode"): a routed view that walks every item
 // waiting for the owner, one at a time, under the shared header.
@@ -12,7 +13,7 @@ import { defaultView, el, focusBack, focusKey, pageTitle, render, route, snap, s
 const REVIEW_ADVANCE_MS = 500;
 const REVIEW_SWIPE_PX = 60;
 const REVIEW_SWIPE_RATIO = 1.5;
-export const REVIEW_KIND_LABEL = { question: 'Question', go: 'Ready for go', failed: 'Failed run', undriven: 'Nothing drives this', dead: 'Dead wait', hold: 'Hold', paused: 'Paused project' };
+export const REVIEW_KIND_LABEL = { question: 'Question', go: 'Ready for go', confirm: 'Confirm', failed: 'Failed run', undriven: 'Nothing drives this', dead: 'Dead wait', hold: 'Hold', paused: 'Paused project' };
 const REVIEW_EDGE_PX = 30;
 const REVIEW_BLOCKS_SHOWN = 3;
 const REVIEW_HINT = '1-9 answer, J/K next/previous';
@@ -46,6 +47,10 @@ export function needsItems(s) {
     out.push({ key: 'q:' + q.id, kind: 'question', task: byId.get(q.task_id), question: q, project: q.project, reason: q.question });
   }
   for (const t of asking('go')) out.push({ key: 'go:' + t.id, kind: 'go', task: t, project: t.project, reason: t.attention.reason });
+  for (const c of [...pendingConfirmations(s)].reverse()) {
+    const t = byId.get(c.task);
+    out.push({ key: 'cf:' + c.id, kind: 'confirm', task: t, confirmation: c, project: t ? t.project : '', reason: confirmSentence(c) });
+  }
   for (const t of asking('failed')) out.push({ key: 'failed:' + t.id, kind: 'failed', task: t, project: t.project, reason: t.attention.reason });
   for (const t of asking('undriven')) out.push({ key: 'undriven:' + t.id, kind: 'undriven', task: t, project: t.project, reason: t.attention.reason });
   for (const t of asking('dead_wait')) {
@@ -183,6 +188,7 @@ function reviewKbd(label, key) {
 // reviewNow is the Now box for an item: the drawer's box for a task, one of its own for dead waits, holds and pauses.
 function reviewNow(it) {
   const t = it.task;
+  if (it.kind === 'confirm') return confirmCard(it.confirmation, 'now why');
   if (it.kind === 'dead') {
     const acts = it.dead.map((a) => actionRelease(t, a));
     return el('section', { class: 'now why' }, el('h3', {}, 'Now'),
@@ -210,13 +216,13 @@ function reviewNow(it) {
     const ui = pipeQuestion(it.question);
     return el('section', { class: 'now why' }, el('h3', {}, 'Now'), ...ui.parts, ui.acts.length ? el('div', { class: 'acts' }, ui.acts) : null);
   }
-  return pipeNow(t, Pipeline.pillState(t, pipeTasks));
+  return pipeNow(t, Pipeline.pillState(t, pipeTasks), { review: true });
 }
 
 function reviewCard(it) {
   const t = it.task;
   const asks = it.kind === 'question';
-  const title = asks ? it.question.question : t ? (t.title || t.id) : (it.kind === 'paused' ? it.project : it.hold.reason);
+  const title = asks ? it.question.question : t ? (t.title || t.id) : it.kind === 'confirm' ? it.reason : (it.kind === 'paused' ? it.project : it.hold.reason);
   const tid = t ? el('a', { class: 'tid', href: '#task/' + encodeURIComponent(t.id) }, t.id + (t.revision ? ' · rev ' + t.revision : '')) : null;
   const head = el('header', { class: 'rh' },
     el('div', { class: 'rmeta' },

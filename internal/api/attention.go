@@ -90,9 +90,14 @@ func stageOf(t wire.Task, decision bool, a *wire.Attention) string {
 	return wire.StageQueued
 }
 
-// attentionOf is the first rule that applies to t: an open question, a failed run, a PR that waits for the go, a
+// attentionOf is the first rule that applies to t: a pending go or cancel confirmation, an open question, a failed run, a PR that waits for the go, a
 // red gate, the stuck states that need no action of the owner, then a queued task's dead or stalled wait.
 func attentionOf(t wire.Task, snap *wire.Snapshot, byID map[string]wire.Task) *wire.Attention {
+	for _, c := range snap.Confirmations {
+		if c.Task == t.ID {
+			return &wire.Attention{Kind: wire.AttentionConfirm, Owner: true, Reason: c.Action + " waits for your confirmation " + c.ID}
+		}
+	}
 	if q := newestQuestion(snap.Questions, t.ID); q != nil {
 		return &wire.Attention{Kind: wire.AttentionQuestion, Owner: true, Reason: oneLine(q.Question)}
 	}

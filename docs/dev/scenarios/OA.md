@@ -668,3 +668,40 @@ These scenarios cover how owner answers reach workers and what the owner session
   holds the owner token's value; `api.New` refuses a confirm token equal to the owner or queue token.
 - Source: owner task fanin-289-api-confirm-store. Test: `internal/config/confirm_token_test.go`,
   `internal/doctor/confirm_test.go`, `internal/api/confirm_routes_test.go`. Mark: CHANGES (new).
+
+**OA-76**
+- Given: `fanin go <task>` or `fanin task cancel <task>` with the owner token, and `fanin confirm <id>` or `fanin deny <id>`.
+- Then: go and cancel request the action and print `<task>: <action> waits for the owner's confirmation <id> until
+  <expiry>; approve: fanin confirm <id>, deny: fanin deny <id>`, exit 0, and change nothing. `fanin confirm` and
+  `fanin deny` send the approve or deny with the confirm token from `FANIN_CONFIRM_TOKEN` and print the daemon's
+  answer; a closed or expired confirmation exits 1 with the daemon's message. No output contains the token.
+- Source: owner task fanin-656. Test: `cmd/fanin/cmd_confirm_test.go`. Mark: CHANGES (new).
+
+**OA-77**
+- Given: `fanin confirm`, `fanin deny`, `fanin go --confirm` or `fanin task cancel --confirm` without `FANIN_CONFIRM_TOKEN`,
+  and `--confirm` with it.
+- Then: without the variable each exits 2 with the fix naming `FANIN_CONFIRM_TOKEN` and sends nothing. With it,
+  `--confirm` requests with the owner token and approves with the confirm token in one command; when the approval
+  fails it exits 1 and names the still pending id.
+- Source: owner task fanin-656. Test: `cmd/fanin/cmd_confirm_test.go`. Mark: CHANGES (new).
+
+**OA-78**
+- Given: `fanin_go` or `fanin_cancel` of the owner MCP with `confirm: true`.
+- Then: the tool only requests the action and answers the same pending line as the CLI, then that only the owner
+  approves it (`fanin confirm <id>` or Approve in the web UI) and that no MCP tool can approve it. There is no approve or
+  deny tool, and the task does not change.
+- Source: owner task fanin-656. Test: `cmd/fanin/cmd_mcp_test.go` (`TestOwnerMCP`), `internal/ownermcp/ownermcp_test.go`.
+  Mark: CHANGES (new).
+
+**OA-79**
+- Given: the web UI's `POST /api/v1/confirmations/session` with a token, then approve or deny with the cookie.
+- Then: the right confirm token sets `fanin_confirm` (HttpOnly, SameSite=Strict, path `/api/v1/confirmations`, 8 hours)
+  and the cookie approves from the UI's own origin without a bearer. A wrong, empty or owner token is 401 and sets no
+  cookie; without the owner it is 401; without a configured confirm token 500. The cookie is 403 cross-site, 401 beside
+  the owner bearer, 401 when signed with the owner token's key or expired; sign-out drops it (ADR-0024).
+- Source: owner task fanin-656. Test: `internal/api/confirm_session_test.go`. Mark: CHANGES (new).
+
+**OA-80**
+- Given: a daemon with a confirm token, a pending confirmation and an unlocked confirm session.
+- Then: no file of the embedded web UI, no snapshot, confirmations list or whoami answer contains the confirm token.
+- Source: owner task fanin-656. Test: `internal/api/confirm_session_test.go`. Mark: CHANGES (new).

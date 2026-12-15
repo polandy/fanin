@@ -25,6 +25,8 @@ type Reader interface {
 	// Run reads one run; a missing one is ErrNotFound.
 	Run(ctx context.Context, id model.RunID) (model.Run, error)
 	OpenQuestions(ctx context.Context) ([]model.OwnerQuestion, error)
+	// Confirmations lists the go and cancel confirmations with a status, newest first.
+	Confirmations(ctx context.Context, status model.ConfirmStatus) ([]model.Confirmation, error)
 	// Question reads one owner question, open or closed; a missing one is ErrNotFound.
 	Question(ctx context.Context, id string) (model.OwnerQuestion, error)
 	// TaskQuestions returns every question of a task, open or answered, oldest first.

@@ -235,6 +235,7 @@
       "detail": "run 1"
     }
   ],
+  "confirmations": [],
   "worker_decisions": [],
   "worker_decisions_total": 0,
   "done_omitted": 0,

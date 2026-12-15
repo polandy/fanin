@@ -52,25 +52,39 @@ func sessionKey(ownerToken string) []byte {
 }
 
 func (s *Server) mac(kind, payload string) string {
-	m := hmac.New(sha256.New, s.sessionKey)
+	return macWith(s.sessionKey, kind, payload)
+}
+
+func macWith(key []byte, kind, payload string) string {
+	m := hmac.New(sha256.New, key)
 	m.Write([]byte(kind + "." + payload))
 	return base64.RawURLEncoding.EncodeToString(m.Sum(nil))
 }
 
 // seal encodes v as a signed cookie value; kind keeps a flow cookie from passing as a session.
 func (s *Server) seal(kind string, v any) string {
+	return sealWith(s.sessionKey, kind, v)
+}
+
+// sealWith is seal with its own signing key.
+func sealWith(key []byte, kind string, v any) string {
 	raw, err := json.Marshal(v)
 	if err != nil {
 		panic("api: encode cookie payload: " + err.Error())
 	}
 	payload := base64.RawURLEncoding.EncodeToString(raw)
-	return payload + "." + s.mac(kind, payload)
+	return payload + "." + macWith(key, kind, payload)
 }
 
 // unseal checks the signature of value and decodes its payload into v.
 func (s *Server) unseal(kind, value string, v any) bool {
+	return unsealWith(s.sessionKey, kind, value, v)
+}
+
+// unsealWith is unseal with its own signing key.
+func unsealWith(key []byte, kind, value string, v any) bool {
 	payload, sig, found := strings.Cut(value, ".")
-	if !found || !hmac.Equal([]byte(sig), []byte(s.mac(kind, payload))) {
+	if !found || !hmac.Equal([]byte(sig), []byte(macWith(key, kind, payload))) {
 		return false
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(payload)

@@ -578,7 +578,7 @@
 **UI-R22**
 - Resume, release and project pause or resume are buttons of the web UI, each one function of `actions.js`. The task page
   and the drawer show at most one primary button (resume for a failed or paused task, release for a dead wait); the
-  other valid actions (cancel of a failed task, further releases) sit behind one "More actions" menu, at least 44 px
+  other valid actions (cancel of any task the daemon can cancel, UI-R43; further releases) sit behind one "More actions" menu, at least 44 px
   high on touch. Resume and release carry the optional field "Reason (logged)"; an empty field sends no reason. No
   button sits on a pipeline node or a Now row. A task in a state without the action shows no button for it. A refused
   command (409) shows the API's message. Pause and resume of a project sit behind the "⋯" button at the end of the
@@ -825,6 +825,23 @@
 - Source: owner task fanin-1013 (mockup variant B, permanent inspector, approved 2026-12-15). Test:
   `scripts/render/ipadboard.test.js`, `scripts/render/pipeline.test.js`. Mark: CHANGES (new).
 
+**UI-R42**
+- Given: a fixture with one pending cancel confirmation of a task four open tasks wait on, at 1440x900 and 390x844.
+- Then: the confirmation counts in the header "Needs you" number and the phone "Needs you" tile; it is an item of the
+  Needs you review after questions and go PRs and before holds, with the kind label "Confirm", the sentence of what
+  will happen ("Cancel task <id>: 4 open tasks wait on it") and the buttons Approve and Deny (keys 1 and 2; 52 px high
+  on touch); its task shows the pill "asks you" in the Needs you column; the task page and the drawer show the same
+  card at the top. Approve posts `/api/v1/confirmations/{id}/approve` with no Authorization header; a 401 opens the
+  "Unlock approvals" dialog, whose token goes once to `/api/v1/confirmations/session` and is then retried; a 409 shows
+  the API's message in the notice. There is no separate list, view or nav entry for confirmations.
+- Source: owner task fanin-656 (UX review 2026-12-05). Test: `scripts/render/confirmflow.test.js`. Mark: CHANGES (new).
+
+**UI-R43**
+- Given: a gating task ready for go and a running task, on the task page and in the pipeline drawer.
+- Then: Go and Cancel task request the action (`POST /api/v1/tasks/{id}/go`, `/cancel`, answered 202) and the next
+  snapshot shows the pending confirmation as the card with Approve and Deny at the top.
+- Source: owner task fanin-656 (moved from fanin-540). Test: `scripts/render/confirmflow.test.js`. Mark: CHANGES (new).
+
 **UI-R40**
 - Given: the keyed pipeline and a refresh in which a task is gone, or a task moved to another project or queue group.
 - Then: the removed task's row disappears with no stale copy; the moved task is drawn once, in its new lane or group, at
@@ -856,3 +873,10 @@
 - Given: an open task with `attention.kind` `undriven` and its repair.
 - Then: its task page says nothing drives it, how long it was quiet and what was seen last, and offers one confirm button for the named repair that posts `/api/v1/tasks/{id}/repair` once; a refused repair (409) shows the daemon's message and keeps the box.
 - Source: owner task fanin-996. Test: `scripts/render/gatephase.test.js`. Mark: CHANGES (new).
+
+**UI-37**
+- Given: a snapshot with a pending go or cancel confirmation of a task.
+- Then: the snapshot lists it in `confirmations` (with a cancel's reason, replacement and cascade) and the task's
+  attention is `confirm` with `owner` set ("<action> waits for your confirmation <id>"), before a question or a ready
+  go, and its stage is `owner`; an answered or expired confirmation is gone from the next snapshot.
+- Source: owner task fanin-656. Test: `internal/api/attention_test.go`, `internal/api/confirm_session_test.go`. Mark: CHANGES (new).

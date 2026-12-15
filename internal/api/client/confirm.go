@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
 )
@@ -45,4 +46,11 @@ func (c *Client) Deny(ctx context.Context, id string) (wire.Ack, error) {
 	return bare("POST /api/v1/confirmations/{id}/deny", func() (*http.Response, error) {
 		return c.gen.PostConfirmationsIdDeny(ctx, id)
 	})
+}
+
+// PendingLine is the one line that names a pending confirmation: "<task>: <action> waits for the owner's confirmation
+// <id> until <expiry>". The CLI and the owner MCP print it the same way (SCENARIOS OA-78).
+func PendingLine(c wire.Confirmation) string {
+	return c.Task + ": " + c.Action + " waits for the owner's confirmation " + c.ID + " until " +
+		c.ExpiresAt.UTC().Format(time.RFC3339)
 }

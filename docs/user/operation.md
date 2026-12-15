@@ -105,7 +105,10 @@ fanin answer t1 ship it today  # free text, only where the question allows it
 fanin answer t1 --text "use a table"   # types the text into the dialog's "Type something." option
 fanin answer t1 --question q1 --revision 4 2  # only if q1 is still t1's open question at revision 4
                                  # --question is required when t1 has several open questions
-fanin go t1                    # give the go for a task in its gates
+fanin go t1                    # ask for the go of a task in its gates; prints the pending confirmation id
+fanin confirm cf-…             # approve it with $FANIN_CONFIRM_TOKEN: the go (or cancel) runs now
+fanin deny cf-…                # deny it; nothing changes
+fanin go t1 --confirm          # ask and approve in one step, for you at a terminal with $FANIN_CONFIRM_TOKEN set
 fanin decision list --open     # routine decisions workers took that you have not reviewed yet
 fanin decision confirm d1      # accept the worker's decision
 fanin decision confirm --all [--project alpha]  # accept every open decision (of one project): exactly those listed when it ran
@@ -140,6 +143,7 @@ fanin task import batch.chain --project alpha                        # queue a c
 fanin task cancel t1 --reason "merged outside fanind"                # end a stale task for good
 fanin task cancel t1 --cascade                                    # cancel what waits on t1 too
 fanin task cancel t1 --replacement t7                               # tasks that waited on t1 wait on t7
+fanin task cancel t1 --reason "obsolete" --confirm                  # ask and approve at once ($FANIN_CONFIRM_TOKEN)
 fanin task supersede t1 t7 --reason "redo"                         # failed or canceled t1 is replaced by t7
 fanin task add --project alpha --task "redo the gate" --replaces t1 # the new task supersedes t1
 fanin task resume t1 --reason "budget raised"                       # queue a paused, blocked or failed task again
@@ -195,6 +199,15 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   question naming the chain it blocks. If main's CI goes red on its own, fanind opens the ci hold itself within 5
   minutes (see Holds and pauses); `fanin hold add ci --project <p> --fix <task>` opens one by hand at once.
 - A ready lane task that has a lane slot but cannot start (a stop hold, no free physical slot, an unreadable store) is reported at once: one `fix_blocked` event with the reason and one owner question naming the cause and the command that clears it (for a stop hold, `fanin hold lift`). A `no_slot` question stays open while no slot is free and closes when the task starts, which happens on its own as soon as a running task frees a slot; you need not answer it. A lane task that waits for a lane slot behind running lane tasks is not reported. The snapshot's per-project `fix_lane` shows the oldest lane task with its `blocked_reason`.
+- `go` and `task cancel` act in two steps (ADR-0023). With the owner token (`$FANIN_TOKEN`) they only ask: the
+  command checks the task as before (a refusal still exits 1) and prints `<task>: <go|cancel> waits for the owner's
+  confirmation <id> until <time>; approve: fanin confirm <id>, deny: fanin deny <id>`. Nothing changes until you run
+  `fanin confirm <id>` (or Approve in the web UI) within 15 minutes; `fanin deny <id>` drops it, and a confirmation
+  that expired or was already answered is refused with the daemon's message (exit 1). `fanin confirm`, `fanin deny`
+  and `--confirm` read the confirm token from `$FANIN_CONFIRM_TOKEN`: set it in your own terminal only, never in an
+  agent's or worker's environment. Unset, they print the fix (`export FANIN_CONFIRM_TOKEN=…`), exit 2 and send nothing.
+  `--confirm` on `go` and `task cancel` asks and approves in one command; when the approval fails the confirmation
+  stays pending and the command names its id.
 - `task cancel` ends a queued, running, gating or blocked task: its worker's pane closes and its slot goes to
   the next task. It merges nothing and leaves the PR as it is. A done or merged task is refused.
   `--replacement <id>` moves the waits of the queued tasks that waited on it to that task; a replacement that
@@ -785,7 +798,7 @@ refused when the worker reports.
 
 ## Web UI
 
-Open `http://<listen address>/ui/` in a browser. A task page is `#task/<id>`; the push note links to it. The desktop opens on the pipeline view, the phone on Now. "Needs you (n)" is the one counter of what waits for you: open questions (answer with one click; a task with several open questions shows each with its own buttons, and answering one leaves the others open), PRs ready for go, failed runs, dead waits, holds and paused projects. It opens a review mode that walks them one at a time. Now orders everything by state: Needs you, Running, Being fixed, Merged today, Projects; an empty section says why it is empty in one line, and the tiles at the top jump to a section. The pipeline view draws every task as a node in the columns Queued, Needs you, Running, Gating, Merging and Done, one lane per project, with a detail drawer per task; a project whose running tasks exceed its limit shows its slots in the warning colour. Decisions lists the routine decisions workers took, each with Confirm and Overturn; on a phone it is the end of Projects. The Hosts tab lists every machine of the setup: this host first (named `local`, with its hostname), then each host of `hosts.yaml`, with the agents `hc ls` shows there and the slots in use. Workers of unfinished runs are "managed", every other agent is an owner session; a host marked "observe only" (`observe: true` in `hosts.yaml`) is shown but never runs workers. A host that cannot be reached shows the error and its last-seen time while the rest of the page and the scheduler carry on; each host is asked with a 5 s limit and its answer is reused for 10 s. The hosts Times read as "3 h ago"; hover for the exact time. An address the UI does not know shows a short hint and lands on the start view. The theme button (the header on a desktop, the ⋯ menu on a phone) switches between the system scheme, dark and light and is remembered in the browser. The UI has a web manifest and icons, so "Add to Home Screen" opens it as an app without browser bars; there is no service worker and no offline mode.
+Open `http://<listen address>/ui/` in a browser. A task page is `#task/<id>`; the push note links to it. The desktop opens on the pipeline view, the phone on Now. "Needs you (n)" is the one counter of what waits for you: open questions (answer with one click; a task with several open questions shows each with its own buttons, and answering one leaves the others open), go and cancel confirmations, PRs ready for go, failed runs, dead waits, holds and paused projects. It opens a review mode that walks them one at a time. Now orders everything by state: Needs you, Running, Being fixed, Merged today, Projects; an empty section says why it is empty in one line, and the tiles at the top jump to a section. The pipeline view draws every task as a node in the columns Queued, Needs you, Running, Gating, Merging and Done, one lane per project, with a detail drawer per task; a project whose running tasks exceed its limit shows its slots in the warning colour. Decisions lists the routine decisions workers took, each with Confirm and Overturn; on a phone it is the end of Projects. The Hosts tab lists every machine of the setup: this host first (named `local`, with its hostname), then each host of `hosts.yaml`, with the agents `hc ls` shows there and the slots in use. Workers of unfinished runs are "managed", every other agent is an owner session; a host marked "observe only" (`observe: true` in `hosts.yaml`) is shown but never runs workers. A host that cannot be reached shows the error and its last-seen time while the rest of the page and the scheduler carry on; each host is asked with a 5 s limit and its answer is reused for 10 s. The hosts Times read as "3 h ago"; hover for the exact time. An address the UI does not know shows a short hint and lands on the start view. The theme button (the header on a desktop, the ⋯ menu on a phone) switches between the system scheme, dark and light and is remembered in the browser. The UI has a web manifest and icons, so "Add to Home Screen" opens it as an app without browser bars; there is no service worker and no offline mode.
 view lists the workers per host with its slots in use out of its capacity (the sum of `max_parallel` of
 its projects) and its projects; an unreachable host is marked stale with its warning and when it was last seen. The
 page updates live. A refused command stays on screen, at the question or in the banner, until you dismiss it.
@@ -813,6 +826,19 @@ lists them. The forge sees only the status `fanin/verify` with a short line; scr
 ### Verify views
 
 A project with a `verify_run` block shows a "verify" chip on its board lane (the failing feature count, else the last verdict). It opens `#verify/<project>`: counts, the feature tree with each feature's last verdict, the paths no feature covers and a banner when the verify skill is broken. A feature opens `#verify/<project>/<feature>`, its run history with regressions marked; a run links to its task. The task page shows a verify block above the evidence: verdict, features driven, reasons, screenshots, terminal captures and side-effect files. A project without `verify_run` says so; evidence the retention sweep removed says "evidence swept". The views are read-only and update by themselves.
+
+### Approving go and cancel in the web UI
+
+Go and Cancel task in the web UI ask like `fanin go` and `fanin task cancel`: the task then shows the pill "asks you",
+sits in the Needs you column and counts in "Needs you". The Needs you review lists the confirmation as "Confirm" with
+what will happen ("Cancel task t1: 4 open tasks wait on it") and the buttons Approve (key 1) and Deny (key 2); the task
+page and the drawer show the same card at the top. An expired or answered confirmation disappears with the next
+refresh; answering one that is no longer pending shows the daemon's message.
+
+The first Approve or Deny in a browser asks for the confirm token (the value of `owner_confirm_token_env`). fanind
+checks it and sets its own cookie for approvals only (`fanin_confirm`: HttpOnly, SameSite=Strict, `Secure` over HTTPS,
+path `/api/v1/confirmations`, 8 hours, signed with a key derived from the confirm token, so the owner token cannot
+forge it). The page never stores the token, and no page file or snapshot contains it. Sign-out drops that cookie too.
 
 ### Web sign-in
 
@@ -883,8 +909,8 @@ in the session's MCP config with `FANIN_URL` and `FANIN_TOKEN` in its environmen
 
 - `fanin_questions`: the open questions with their options.
 - `fanin_answer` (`task`, `answer` and/or `text`, optional `question_id`, `revision`): same rules as `fanin answer`; an invalid option is refused with the options, and with several open questions `question_id` is required (the refusal lists each question).
-- `fanin_go` (`task`, `confirm`): same as `fanin go`. Destructive: it refuses without `confirm: true`, which the agent passes after you agreed.
-- `fanin_cancel` (`task`, optional `replacement`, `reason`, `confirm`): same as `fanin task cancel`; destructive like `fanin_go`.
+- `fanin_go` (`task`, `confirm`): same as `fanin go`: it refuses without `confirm: true`, which the agent passes after you agreed, and then only asks. It answers the pending confirmation and that you must approve it with `fanin confirm <id>` or Approve in the web UI; no MCP tool approves.
+- `fanin_cancel` (`task`, optional `replacement`, `reason`, `confirm`): same as `fanin task cancel`; asks like `fanin_go`.
 - `fanin_supersede` (`task`, `by`, optional `reason`): same as `fanin task supersede`.
 - `fanin_task_add` (`project` and one of `task`, `analyze`, `plan`, plus the optional fields of `fanin task add`): queues a task and answers with it.
 - `fanin_task_list` (optional `project`): the open tasks as JSON, same as `fanin task list`.

@@ -194,6 +194,8 @@ type Server struct {
 	// confirmHash is the hash of the confirm token; confirmSet is false for an empty one, which never matches.
 	confirmHash [sha256.Size]byte
 	confirmSet  bool
+	// confirmKey signs the confirm cookie; it derives from the confirm token, never from the owner token.
+	confirmKey []byte
 	// sessionKey signs the session and sign-in cookies; oidc is nil when sign-in is off.
 	sessionKey []byte
 	oidc       *oidcClient
@@ -272,6 +274,7 @@ func New(cfg Config) (http.Handler, error) {
 	s.queueHash = sha256.Sum256([]byte(cfg.QueueToken))
 	s.confirmSet = cfg.ConfirmToken != ""
 	s.confirmHash = sha256.Sum256([]byte(cfg.ConfirmToken))
+	s.confirmKey = confirmKey(cfg.ConfirmToken)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, wire.CodeNotFound,

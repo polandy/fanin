@@ -1280,6 +1280,37 @@ paths:
                 $ref: '#/components/schemas/Confirmations'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/confirmations/session:
+    post:
+      summary: Unlock approvals in this browser
+      description: >-
+        The web UI sends the confirm token the owner typed once; fanind checks it and sets the HttpOnly, SameSite=Strict
+        cookie fanin_confirm on /api/v1/confirmations for 8 hours, signed with a key derived from the confirm token.
+        Approve and deny then take that cookie from the UI's own origin when no bearer is sent (SCENARIOS OA-79,
+        ADR-0024). A wrong token is 401 and sets nothing; the token is never echoed. Sign-out drops the cookie.
+      operationId: post_confirmations_session
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmSessionRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/confirmations/{id}/approve:
     post:
       summary: Approve a pending go or cancel
@@ -3196,6 +3227,24 @@ components:
         expires_at:
           type: string
           format: date-time
+        reason:
+          type: string
+          description: The cancel's reason; absent for a go.
+        replacement:
+          type: string
+          description: The cancel's replacement task; absent for a go.
+        cascade:
+          type: boolean
+          description: The cancel also cancels the tasks that wait on the task.
+    ConfirmSessionRequest:
+      type: object
+      description: >-
+        ConfirmSessionRequest is the body of POST /api/v1/confirmations/session: the confirm token the owner typed
+        into the web UI, exchanged for the confirm session cookie (SCENARIOS OA-79).
+      required: [token]
+      properties:
+        token:
+          type: string
     Confirmations:
       type: object
       description: >-
@@ -4778,7 +4827,7 @@ components:
         projects in config order, then any other project the store names, sorted. Latest holds the newest event
         of each project. LastSeq is the newest event the snapshot already reflects; open the event stream with
         after=LastSeq to see only later changes.
-      required: [version, commit, projects, tasks, runs, questions, holds, locks, latest, worker_decisions, worker_decisions_total, done_omitted, merged_today, board, hosts, tokens, task_tokens, project_info, leases, milestones, drain, forge_limits, model_limits, stream, last_seq]
+      required: [version, commit, projects, tasks, runs, questions, confirmations, holds, locks, latest, worker_decisions, worker_decisions_total, done_omitted, merged_today, board, hosts, tokens, task_tokens, project_info, leases, milestones, drain, forge_limits, model_limits, stream, last_seq]
       properties:
         version:
           type: string
@@ -4805,6 +4854,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Question'
+        confirmations:
+          type: array
+          description: The pending go and cancel confirmations, newest first (SCENARIOS UI-37).
+          items:
+            $ref: '#/components/schemas/Confirmation'
         holds:
           type: array
           items:
@@ -5427,7 +5481,7 @@ components:
       properties:
         kind:
           type: string
-          description: 'Kind is question, go, failed, dead_wait, paused, asks, ci_red, review_open, conflict, gate_red, held or undriven.'
+          description: 'Kind is confirm, question, go, failed, dead_wait, paused, asks, ci_red, review_open, conflict, gate_red, held or undriven.'
         reason:
           type: string
         owner:

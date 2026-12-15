@@ -142,7 +142,7 @@ func New(c *client.Client, baseURL, version string) *mcp.Server {
 	}, "Answer a question", false, false), s.answer)
 	mcp.AddTool(srv, faninmcp.WriteTool(&mcp.Tool{
 		Name:        ToolGo,
-		Description: "Release a ready task (state gating) for merge. Destructive: ask the owner, then pass confirm=true.",
+		Description: "Ask to release a ready task (state gating) for merge. Ask the owner, then pass confirm=true. It changes nothing: it answers a pending confirmation (id and expiry) that only the owner approves, with fanin confirm <id> or Approve in the web UI; no tool approves it.",
 	}, "Release a task for merge", true, false), s.goTask)
 	mcp.AddTool(srv, faninmcp.ReadOnlyTool(&mcp.Tool{
 		Name:        ToolStatus,
@@ -170,7 +170,7 @@ func New(c *client.Client, baseURL, version string) *mcp.Server {
 	}, "Open tasks"), s.taskList)
 	mcp.AddTool(srv, faninmcp.WriteTool(&mcp.Tool{
 		Name:        ToolCancel,
-		Description: "Cancel a task and end its run, optionally naming the task that takes over. Destructive: ask the owner, then pass confirm=true.",
+		Description: "Ask to cancel a task and end its run, optionally naming the task that takes over. Ask the owner, then pass confirm=true. It changes nothing: it answers a pending confirmation (id and expiry) that only the owner approves, with fanin confirm <id> or Approve in the web UI; no tool approves it.",
 	}, "Cancel a task", true, false), s.cancel)
 	mcp.AddTool(srv, faninmcp.WriteTool(&mcp.Tool{
 		Name:        ToolSupersede,
@@ -216,20 +216,6 @@ func (s *server) taskList(ctx context.Context, _ *mcp.CallToolRequest, in TaskLi
 		return s.fail(ToolTaskList, err), nil, nil
 	}
 	return jsonResult(ToolTaskList, ts)
-}
-
-func (s *server) cancel(ctx context.Context, _ *mcp.CallToolRequest, in CancelInput) (*mcp.CallToolResult, any, error) {
-	if in.Task == "" {
-		return failText("%s needs a task; pass its id", ToolCancel), nil, nil
-	}
-	if res := confirmed(ToolCancel, "cancel task "+in.Task, in.Confirm); res != nil {
-		return res, nil, nil
-	}
-	ack, err := s.c.CancelWith(ctx, in.Task, in.Replacement, in.Reason, in.Cascade)
-	if err != nil {
-		return s.fail(ToolCancel+" "+in.Task, err), nil, nil
-	}
-	return textResult(in.Task + ": " + ack.Detail), nil, nil
 }
 
 // supersede is the handler of fanin_supersede (SCENARIOS OA-48).
@@ -288,20 +274,6 @@ func (s *server) release(ctx context.Context, _ *mcp.CallToolRequest, in Release
 	ack, err := s.c.ReleaseTask(ctx, in.Task, in.DropAfter, in.Reason)
 	if err != nil {
 		return s.fail(ToolRelease+" "+in.Task, err), nil, nil
-	}
-	return textResult(in.Task + ": " + ack.Detail), nil, nil
-}
-
-func (s *server) goTask(ctx context.Context, _ *mcp.CallToolRequest, in ConfirmedTaskInput) (*mcp.CallToolResult, any, error) {
-	if in.Task == "" {
-		return failText("%s needs a task; pass its id", ToolGo), nil, nil
-	}
-	if res := confirmed(ToolGo, "release task "+in.Task+" for merge", in.Confirm); res != nil {
-		return res, nil, nil
-	}
-	ack, err := s.c.Go(ctx, in.Task)
-	if err != nil {
-		return s.fail(ToolGo+" "+in.Task, err), nil, nil
 	}
 	return textResult(in.Task + ": " + ack.Detail), nil, nil
 }

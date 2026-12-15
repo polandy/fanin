@@ -27,5 +27,12 @@ Status: implemented in `internal/ownermcp` (tools) and `cmd/fanin/cmd_mcp.go` (s
 - Confirmation (OA-29): `fanin_go` and `fanin_cancel` refuse without `confirm: true`, which the agent passes only
   after the owner agreed. Elicitation is not used: this SDK serves it as a multi-round-trip result from protocol
   2026-07-28 and as a request before, and the parameter works with every client.
+- Pending confirmation (OA-78, [ADR-0023](../adr/0023-two-step-confirmation-with-a-separate-credential.md)): with
+  `confirm: true`, `fanin_go` and `fanin_cancel` only request the action (`client.RequestGo`, `RequestCancel`); nothing
+  changes yet. The answer is the line `fanin go` and `fanin task cancel` print (`client.PendingLine`: `<task>: <action>
+  waits for the owner's confirmation <id> until <expiry>`), then that only the owner approves it, with
+  `fanin confirm <id>` or Approve in the web UI, and that no MCP tool can approve it. There is no approve or deny tool:
+  `fanin mcp` holds only the owner token, never the confirm token. `confirm: true` stays, so the tool schema is
+  unchanged; `TestOwnerMCP` checks that the CLI and the tool name the same confirmation.
 
 Rules for all fanin MCP servers: [mcp-conventions](../mcp-conventions.md).

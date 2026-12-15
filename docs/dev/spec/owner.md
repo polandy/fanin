@@ -135,5 +135,11 @@ other commands stay immediate.
   Approving twice therefore applies once.
 - **Deny** closes a pending row `denied`, applying nothing.
 - Pending rows are store rows: they survive a restart (OA-74). A pending row past its expiry reads as `expired`.
+- **Callers** (OA-76..OA-79): `fanin go` and `fanin task cancel` print the pending id; `fanin confirm <id>` and
+  `fanin deny <id>` answer it with the confirm token from `FANIN_CONFIRM_TOKEN`, and `--confirm` asks and approves in
+  one command ([operation](../../user/operation.md)). `fanin_go` and `fanin_cancel` only ask and say that the owner
+  approves ([owner-mcp](owner-mcp.md)); there is no approve tool. The web UI approves with its confirm cookie
+  ([ui](ui.md#pending-confirmations-scenarios-ui-r42), [ADR-0024](../adr/0024-web-ui-confirm-session-cookie.md)). In the snapshot a task with a
+  pending confirmation has the attention `confirm` (owner) and the stage `owner` (UI-37).
 - **Fail closed** (OA-73): without a confirm token, or with a store that cannot be written, `go` and `cancel` answer 500
   and store nothing; there is no direct path.

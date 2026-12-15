@@ -440,7 +440,8 @@ func TestOA29DestructiveToolsAskForConfirmation(t *testing.T) {
 			}
 			res, err = cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tc.tool,
 				Arguments: map[string]any{argTask: "a1", argConfirm: true}})
-			if err != nil || res.IsError || !strings.Contains(resultText(res), "waits for the confirm token: cf-1") || !slices.Equal(rec.paths, []string{tc.path}) {
+			if err != nil || res.IsError || !strings.Contains(resultText(res), "waits for the owner's confirmation cf-1") ||
+				!strings.Contains(resultText(res), "fanin confirm cf-1") || !slices.Equal(rec.paths, []string{tc.path}) {
 				t.Errorf("%v %q sent %v; want the call %s", err, resultText(res), rec.paths, tc.path)
 			}
 		})

@@ -75,7 +75,8 @@ test('UI-R22 a dead wait shows Release with its reason, a running task no action
   assert.deepStrictEqual(daemon.posts.map((p) => [p.url, p.body]), [['/api/v1/tasks/dw/release', { drop_after: 'gone', reason: 'dep is gone' }]]);
   const run = await taskPage(browser, daemon.base, 'run', { width: 1280, height: 800 });
   t.after(() => run.context.close());
-  assert.strictEqual(await run.page.locator('.now button.resume, .now button.release, .now details.more').count(), 0);
+  assert.strictEqual(await run.page.locator('.now .acts button').count(), 0, 'a running task has no primary action');
+  assert.deepStrictEqual((await run.page.locator('.now details.more .menu button').allTextContents()).map((s) => s.trim()), ['Cancel task'], 'only Cancel task, behind the menu (UI-R43)');
 });
 
 test('UI-R22 project pause sits behind the lane head menu and sends one request', async (t) => {
