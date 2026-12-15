@@ -389,7 +389,7 @@ func TestStateBudget(t *testing.T) {
 
 // see SCENARIOS WD-28: the loop arms the budget on the queue_waiting it records and fires it on its clock.
 func TestStateBudgetLoop(t *testing.T) {
-	t.Run("WD-28_the_loop_asks_once_about_a_task_queued_behind_an_open_PR_for_a_day", func(t *testing.T) {
+	t.Run("WD-28_the_loop_asks_nothing_about_a_task_queued_behind_a_live_predecessor", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Budgets.State = testStateBudgets
 		cfg.Projects[0].LoopStallAfter = config.Duration(1000 * time.Hour)
@@ -400,21 +400,13 @@ func TestStateBudgetLoop(t *testing.T) {
 		waiter.After = []model.TaskID{"a1"}
 		h.addTask(waiter)
 		h.start()
-		h.until(func() bool { return !h.timers("a2")[TimerStateBudget].IsZero() })
-		h.clk.Advance(24 * time.Hour)
-		budget := func() []model.OwnerQuestion {
-			var out []model.OwnerQuestion
-			for _, q := range h.openQuestions() {
-				if q.Kind == model.QuestionBudget && q.TaskID == "a2" {
-					out = append(out, q)
-				}
-			}
-			return out
+		h.until(func() bool { return len(h.eventsOf("a2", model.EventQueueWaiting)) > 0 })
+		h.advance(72 * time.Hour)
+		if n := len(h.eventsOf("a2", model.EventBudgetExceeded)); n != 0 {
+			t.Errorf("budget_exceeded of a2 = %d, want none: a1 drives the chain", n)
 		}
-		h.until(func() bool { return len(budget()) == 1 })
-		h.advance(48 * time.Hour)
-		if n := len(h.eventsOf("a2", model.EventBudgetExceeded)); n != 1 || len(budget()) != 1 {
-			t.Errorf("budget_exceeded = %d, budget questions = %d; want one each", n, len(budget()))
+		if due := h.timers("a2")[TimerStateBudget]; !due.IsZero() {
+			t.Errorf("state_budget of a2 armed at %v, want none", due)
 		}
 	})
 }
