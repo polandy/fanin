@@ -21,7 +21,7 @@ func pileUps(tasks []model.Task, holds []model.Hold, open map[string][]model.Ope
 	limits := map[string]model.Limits{}
 	for _, p := range info {
 		limits[p.Name] = model.Limits{Active: cmp.Or(p.MaxActivePRs, model.DefaultMaxActivePRs),
-			Parked: cmp.Or(p.MaxParkedPRs, model.DefaultMaxParkedPRs)}
+			Parked: cmp.Or(p.MaxParkedPRs, model.DefaultMaxParkedPRs), Serial: p.Serial}
 	}
 	classified := classify(tasks, holds, open)
 	out := map[string]model.Skip{}
@@ -42,6 +42,20 @@ func pileUps(tasks []model.Task, holds []model.Hold, open map[string][]model.Ope
 		}
 		if sk := model.Evaluate(in).Skips; len(sk) > 0 {
 			out[string(t.ID)] = sk[0]
+		}
+	}
+	return out
+}
+
+// serialOpen is the open PRs of each project plus, for a serial project, its PR-less holders (SCENARIOS CH-58).
+func serialOpen(idx taskIndex, info []wire.ProjectInfo) map[string][]model.OpenPR {
+	out := make(map[string][]model.OpenPR, len(idx.open))
+	for p, prs := range idx.open {
+		out[p] = prs
+	}
+	for _, p := range info {
+		if p.Serial {
+			out[p.Name] = append(slices.Clone(out[p.Name]), idx.holding[p.Name]...)
 		}
 	}
 	return out

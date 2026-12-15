@@ -28,7 +28,7 @@ func (s *Scheduler) openPRsOf(ctx context.Context, p config.Project, v projectVi
 		if t.State.Terminal() || t.State == model.TaskPostMerge {
 			continue
 		}
-		o, ok := model.HeldPR(t, v.runs[t.ID])
+		o, ok := model.HeldOpen(t, v.runs[t.ID], p.Serial)
 		if !ok {
 			continue
 		}
@@ -85,7 +85,7 @@ func (s *Scheduler) parkOf(ctx context.Context, t model.Task, hold model.Hold, h
 
 // limits are the project's PR limits.
 func limits(p config.Project) model.Limits {
-	return model.Limits{Active: p.MaxActivePRs, Parked: p.MaxParkedPRs}
+	return model.Limits{Active: p.MaxActivePRs, Parked: p.MaxParkedPRs, Serial: p.Serial}
 }
 
 // admit decides whether task may start; an unreadable store admits nothing (SCENARIOS CH-8).

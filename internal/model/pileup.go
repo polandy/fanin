@@ -3,6 +3,7 @@ package model
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -87,6 +88,18 @@ func HeldPR(t Task, runs []Run) (OpenPR, bool) {
 	return OpenPR{}, false
 }
 
+// HeldOpen is HeldPR that, in a serial project, also holds a started task whose newest run is live (SCENARIOS CH-58).
+func HeldOpen(t Task, runs []Run, serial bool) (OpenPR, bool) {
+	if o, ok := HeldPR(t, runs); ok || !serial {
+		return o, ok
+	}
+	if t.State.Terminal() || t.State == TaskPostMerge || t.State == TaskQueued || len(runs) == 0 ||
+		runs[len(runs)-1].State.Terminal() {
+		return OpenPR{}, false
+	}
+	return OpenPR{Task: t.ID}, true
+}
+
 // ClassOf returns the class of the PR a task in state holds; mergeHeld is true when a hold stops its merge.
 func ClassOf(state TaskState, mergeHeld bool) PRClass {
 	switch state {
@@ -115,6 +128,8 @@ const (
 type Limits struct {
 	// Active is max_active_prs and Parked is max_parked_prs.
 	Active, Parked int
+	// Serial is the project's serial setting: any open PR of another task holds the project (SCENARIOS CH-58).
+	Serial bool
 }
 
 // Admission is the verdict of Admit.
@@ -129,10 +144,18 @@ type Admission struct {
 	Parked []OpenPR
 	// Waiting are the parked PRs that wait on a hold or a fix and so do not count, set with Ceiling.
 	Waiting []OpenPR
+	// Serial is true when the refusal is the serial rule; Wait is then the task that holds the project.
+	Serial bool
 }
 
 // Reason says why the task waits, for the board, the log and the overview.
 func (a Admission) Reason() string {
+	if a.Serial && a.Wait.PR == 0 {
+		return fmt.Sprintf("waits (serial project: %s is open)", a.Wait.Task)
+	}
+	if a.Serial {
+		return fmt.Sprintf("waits (serial project: PR %s is open)", a.Wait.Label())
+	}
 	if a.Ceiling {
 		reason := "waits (parked ceiling reached: " + prLabels(a.Parked)
 		if len(a.Waiting) > 0 {
@@ -154,19 +177,20 @@ func prLabels(prs []OpenPR) string {
 
 // Admit decides whether ready task t may start (SCENARIOS CH-8). A fix-lane task, a plan task and a task that
 // continues a held PR (its own, or one it names by PR or branch) start whatever the counts. A high task passes the
-// parked ceiling but not the active limit. Any other task needs fewer active PRs than limits.Active and fewer parked
+// parked ceiling but not the active limit. In a serial project any other open PR refuses it, whatever its class or
+// priority (SCENARIOS CH-58). Any other task needs fewer active PRs than limits.Active and fewer parked
 // ones than limits.Parked; the active limit is checked first. Only a PR the owner unparks counts as parked; one that
 // waits on a hold or a fix is named in the reason but never raises the ceiling (SCENARIOS CH-38).
 func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
-	if fixLane || t.FixLane || t.Shape == ShapePlan {
+	if fixLane || t.FixLane || t.Shape == ShapePlan || slices.ContainsFunc(prs, t.continues) {
 		return Admission{Admit: true}
 	}
 	var active int
 	var parked, waiting []OpenPR
 	var first OpenPR
 	for _, o := range prs {
-		if o.Task == t.ID || (t.PR > 0 && t.PR == o.PR) || (t.Branch != "" && t.Branch == o.Branch) {
-			return Admission{Admit: true}
+		if limits.Serial {
+			return Admission{Wait: o, Serial: true}
 		}
 		switch o.Class {
 		case ClassActive:
@@ -189,6 +213,11 @@ func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
 		return Admission{Ceiling: true, Parked: parked, Waiting: waiting}
 	}
 	return Admission{Admit: true}
+}
+
+// continues reports whether t is the holder of o or continues its PR by number or branch.
+func (t Task) continues(o OpenPR) bool {
+	return o.Task == t.ID || (t.PR > 0 && t.PR == o.PR) || (t.Branch != "" && t.Branch == o.Branch)
 }
 
 // HoldsSlot reports whether run r of task t counts against max_parallel (SCENARIOS CH-9, AW-30): the worker must be

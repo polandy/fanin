@@ -228,7 +228,9 @@ type Project struct {
 	MaxParkedPRs int `yaml:"max_parked_prs"`
 	FixLaneSlots int `yaml:"fix_lane_slots"`
 	ReturnSlots  int `yaml:"return_slots"`
-	FixLintLines int `yaml:"fix_lint_lines"`
+	// Serial runs one task at a time through its merge: an open PR or live run holds the project (CH-58).
+	Serial       bool `yaml:"serial"`
+	FixLintLines int  `yaml:"fix_lint_lines"`
 	// SharedRedMinPRs is how many open PRs red on one cause open a branches ci hold with one fix; 0 is off (FX-3).
 	SharedRedMinPRs int      `yaml:"shared_red_min_prs"`
 	Budgets         Budgets  `yaml:"budgets"`

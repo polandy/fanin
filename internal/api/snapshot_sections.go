@@ -68,6 +68,8 @@ type taskIndex struct {
 	unparsed map[string]string
 	// open are the PRs the started, unmerged tasks of each project hold open (SCENARIOS CH-8).
 	open map[string][]model.OpenPR
+	// holding are the started tasks with a live run and no PR, which hold a serial project (SCENARIOS CH-58).
+	holding map[string][]model.OpenPR
 	// slots counts the runs that hold a slot of max_parallel per project (SCENARIOS CH-9).
 	slots   map[string]int
 	started map[model.TaskID]bool
@@ -215,7 +217,8 @@ func (s *Server) headSection(ctx context.Context, snap *wire.Snapshot) error {
 // taskSection lists the open tasks and their runs, without the task text, and indexes what they say about the rest.
 func (s *Server) taskSection(ctx context.Context, snap *wire.Snapshot, f snapFacts) (taskIndex, error) {
 	idx := taskIndex{projects: map[string]bool{}, used: map[string]int{}, live: map[string]bool{},
-		unparsed: map[string]string{}, open: map[string][]model.OpenPR{}, slots: map[string]int{},
+		unparsed: map[string]string{}, open: map[string][]model.OpenPR{}, holding: map[string][]model.OpenPR{},
+		slots:   map[string]int{},
 		started: map[model.TaskID]bool{}}
 	for _, t := range f.tasks {
 		dto := taskDTO(t)
@@ -236,6 +239,8 @@ func (s *Server) taskSection(ctx context.Context, snap *wire.Snapshot, f snapFac
 		runs := f.runs[t.ID]
 		if o, ok := model.HeldPR(t, runs); ok {
 			idx.open[t.Project] = append(idx.open[t.Project], o)
+		} else if o, ok := model.HeldOpen(t, runs, true); ok {
+			idx.holding[t.Project] = append(idx.holding[t.Project], o)
 		}
 		idx.started[t.ID] = len(runs) > 0
 		snap.Tasks[len(snap.Tasks)-1].Editable = model.EditableState(t.State) && len(runs) == 0
@@ -316,11 +321,12 @@ func (s *Server) projectSection(ctx context.Context, snap *wire.Snapshot, f snap
 		info.FixLane = fixLaneOf(f, p)
 		snap.ProjectInfo = append(snap.ProjectInfo, info)
 	}
+	open := serialOpen(idx, snap.ProjectInfo)
 	setWaiting(snap, waitFacts{tasks: f.tasks, done: f.doneIDs,
-		skips: pileUps(f.tasks, f.holds, idx.open, snap.ProjectInfo, true), questions: f.questions, started: idx.started})
+		skips: pileUps(f.tasks, f.holds, open, snap.ProjectInfo, true), questions: f.questions, started: idx.started})
 	var err error
 	snap.Board, err = buildBoard(ctx, s.Source(), *snap, f.done, f.doneIDs, idx.unparsed,
-		pileUps(f.tasks, f.holds, idx.open, snap.ProjectInfo, false))
+		pileUps(f.tasks, f.holds, open, snap.ProjectInfo, false))
 	if err != nil {
 		return err
 	}
