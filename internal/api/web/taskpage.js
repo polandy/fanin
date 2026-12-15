@@ -11,6 +11,7 @@ import { fixOrigin, prChip, prState } from './prchip.js';
 import { linkSegments, refHref, shortSha } from './forgelinks.js';
 import { closeLive, liveButton, liveRefresh, liveTaskId } from './live.js';
 import { queueHref, queuePick } from './queueview.js';
+import { confirmCard, confirmationOf } from './confirmcard.js';
 // The task page (docs/dev/spec/ui.md "Task page"): one task from GET /api/v1/tasks/{id}, open or done. On a phone a row
 // opens it as the route #task/<id>; the desktop keeps the side panel.
 
@@ -238,6 +239,7 @@ function tpBody(d, ev, vf) {
       d.task.result_url ? el('a', { href: d.task.result_url, target: '_blank', rel: 'noopener' }, 'Result') : null,
       ...(d.task.attachments || []).map((a) => el('a', { href: a.url, target: '_blank', rel: 'noopener' }, a.name))])),
       fixOrigin(d.task)),
+    open && confirmationOf(t.id) ? confirmCard(confirmationOf(t.id)) : null,
     open ? pipeStages(t, verifyStageState(ev)) : null,
     tpNow(d, open),
     tpIntakeWarnings(d.task),

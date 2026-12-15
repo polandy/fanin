@@ -62,7 +62,7 @@ export function actionRepair(t) {
 }
 
 export function actionGo(t) {
-  return confirmButton('go:' + t.id, 'Go', 'Confirm go', () => actionDo('go sent', () => post(taskPath(t, 'go'))), 'go');
+  return confirmButton('go:' + t.id, 'Go', 'Confirm go', () => actionDo('go asked', () => post(taskPath(t, 'go'))), 'go');
 }
 
 // reasonField is the optional "Reason (logged)" input of resume and release; value() is read when the action sends.
@@ -84,7 +84,7 @@ export function actionEdit(t) {
 }
 
 export function actionCancel(t) {
-  return confirmButton('cancel:' + t.id, 'Cancel task', 'Confirm cancel', () => actionDo('cancelled', () => post(taskPath(t, 'cancel'))), 'danger');
+  return confirmButton('cancel:' + t.id, 'Cancel task', 'Confirm cancel', () => actionDo('cancel asked', () => post(taskPath(t, 'cancel'))), 'danger');
 }
 
 // actionRelease drops the wait of t on its dead dependency dep.

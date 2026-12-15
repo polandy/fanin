@@ -784,3 +784,17 @@ main[aria-busy="true"]::after { content: "Loading the snapshot…"; color: var(-
 .glegend li { display: flex; align-items: baseline; gap: 8px; } .glegend li::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 2px; background: var(--c); }
 .glegend b { margin-left: auto; font-variant-numeric: tabular-nums; }
 .c-ci { --c: var(--s-gating); } .c-fix { --c: var(--s-failed); } .c-rev { --c: var(--s-running); } .c-misc { --c: var(--muted); }
+/* pending go and cancel confirmations (UI-R42) */
+.cf-card { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--s-owner); border-radius: 9px; background: var(--s-owner-bg); font-size: var(--fs-sec); display: grid; gap: 6px; }
+.cf-card h3 { margin: 0; font-size: var(--fs-meta); text-transform: uppercase; letter-spacing: .07em; }
+.cf-card p { margin: 0; }
+.cf-acts { display: flex; gap: var(--target-gap); flex-wrap: wrap; }
+.cf button.cf-approve { border-color: var(--accent); }
+@media (pointer: coarse) { .cf button, .review .rmain button.cf-approve, .review .rmain button.cf-deny { min-height: var(--target-main); } }
+.unlock { margin: auto; padding: 16px; max-width: min(28rem, calc(100vw - 32px)); color: var(--fg); background: var(--overlay); border: 1px solid var(--line); border-radius: 12px; }
+.unlock::backdrop { background: rgba(10, 12, 16, .4); }
+.unlock h2 { margin: 0 0 .4rem; font-size: var(--fs-body); }
+.unlock label { display: grid; gap: 4px; margin-top: 8px; font-size: var(--fs-sec); }
+.unlock input { min-height: var(--target); font-size: var(--fs-body); }
+.unlock .sheet-acts { display: flex; gap: 8px; margin-top: 12px; }
+.unlock .sheet-acts button { flex: 1; min-height: var(--target); text-align: center; }

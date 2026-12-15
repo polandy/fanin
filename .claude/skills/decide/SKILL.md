@@ -18,7 +18,9 @@ file or a command line you print.
 3. Run exactly the command the owner picked, nothing more:
    - `fanin answer <task> --question <id> --revision <task_revision> <n or text>` (bind to the question so a stale
      answer is refused)
-   - `fanin go <task>`
+   - `fanin go <task>` (and `fanin task cancel`): they only ask and print a pending confirmation id. Tell the owner to
+     approve it with `fanin confirm <id>` in their own terminal or Approve in the web UI; never run `fanin confirm`,
+     `fanin deny` or `--confirm` yourself (they need the confirm token, which an agent never holds).
    - `fanin hold lift <hold id>`, `fanin task resume|release|cancel <task> --reason "<why>"`
 4. Print the command's result. A refusal (stale question, task outside its gates) is reported as it is; re-read the
    item and ask again, never retry the same command.

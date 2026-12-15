@@ -21,7 +21,7 @@ Needs `$FANIN_URL` and `$FANIN_TOKEN` (or the fanin config); if they are unset, 
 1. Start from the newest event: `fanin wait --owner --after <seq>`, where `<seq>` is `last_seq` of
    `curl -fsS "$FANIN_URL/api/v1/snapshot"`. Run it with a timeout or in the background, so the session stays usable.
 2. It prints `<seq> <type> <project> <task> <run>: <detail>` and returns at the next event that needs the owner.
-   Surface that event at once: what happened, which task, the ready command (`fanin answer ...`, `fanin go ...`,
+   Surface that event at once: what happened, which task, the ready command (`fanin answer ...`, `fanin go ...` then the owner's own `fanin confirm <id>`,
    `fanin task resume ...`).
 3. Loop with `--after <that seq>`, so nothing between two waits is missed, until every queued task is `done` or
    `merged` (check `fanin task list --project <p>`) or the owner stops.

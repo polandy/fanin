@@ -109,7 +109,7 @@ test('UI-R16 action messages and load messages stay apart', async (t) => {
       await page.locator('#notice').waitFor({ state: 'hidden' });
       const done = page.locator('#done');
       assert.strictEqual(await done.getAttribute('role'), 'status');
-      assert.strictEqual(await done.innerText(), 'Go sent');
+      assert.strictEqual(await done.innerText(), 'Go asked: approve it');
       await page.clock.runFor(CONFIRM_MS);
       await done.waitFor({ state: 'hidden' });
     });

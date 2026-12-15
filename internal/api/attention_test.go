@@ -34,6 +34,24 @@ func TestUIR13StageAndAttention(t *testing.T) {
 		{name: "post_merge is merging", task: wire.Task{ID: "a", State: string(model.TaskPostMerge)}, stage: wire.StageMerging},
 		{name: "open decision task is the owner's", task: wire.Task{ID: "a", State: string(model.TaskRunning)}, decision: true, stage: wire.StageOwner},
 		{
+			name: "UI-37 a pending go confirmation comes before the go", task: wire.Task{ID: "a", State: string(model.TaskGating),
+				GateVerdict: &wire.GateVerdict{Ready: true, Summary: "GREEN fix"}}, stage: wire.StageOwner,
+			snap: wire.Snapshot{Confirmations: []wire.Confirmation{{ID: "cf-1", Action: string(model.ConfirmGo), Task: "a"}}},
+			want: &wire.Attention{Kind: wire.AttentionConfirm, Owner: true, Reason: "go waits for your confirmation cf-1"},
+		},
+		{
+			name: "UI-37 a pending cancel confirmation comes before a question", task: wire.Task{ID: "a", State: string(model.TaskRunning)},
+			stage: wire.StageOwner,
+			snap: wire.Snapshot{Confirmations: []wire.Confirmation{{ID: "cf-2", Action: string(model.ConfirmCancel), Task: "a"}},
+				Questions: []wire.Question{{ID: "q1", TaskID: "a", Question: askedTable, AskedAt: asked}}},
+			want: &wire.Attention{Kind: wire.AttentionConfirm, Owner: true, Reason: "cancel waits for your confirmation cf-2"},
+		},
+		{
+			name: "UI-37 another task's confirmation changes nothing", task: wire.Task{ID: "a", State: string(model.TaskRunning)},
+			stage: wire.StageRunning,
+			snap:  wire.Snapshot{Confirmations: []wire.Confirmation{{ID: "cf-3", Action: string(model.ConfirmGo), Task: "b"}}},
+		},
+		{
 			name: "an open question comes first", task: wire.Task{ID: "a", State: string(model.TaskNeedsOwner)}, stage: wire.StageOwner,
 			snap: wire.Snapshot{Questions: []wire.Question{
 				{ID: "q1", TaskID: "a", Question: "old?", AskedAt: asked},

@@ -166,6 +166,7 @@ func (s *Server) openFlow(r *http.Request) (flow, bool) {
 // owner token rotates (docs/dev/adr/0008).
 func (s *Server) logout(w http.ResponseWriter, _ *http.Request) {
 	s.endSession(w)
+	s.endConfirmSession(w)
 	w.WriteHeader(http.StatusNoContent)
 }
 

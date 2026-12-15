@@ -455,7 +455,7 @@ type Attention struct {
 	// Dead Dead names the dependencies of a dead_wait that will not finish.
 	Dead *[]string `json:"dead,omitempty"`
 
-	// Kind Kind is question, go, failed, dead_wait, paused, asks, ci_red, review_open, conflict, gate_red, held or undriven.
+	// Kind Kind is confirm, question, go, failed, dead_wait, paused, asks, ci_red, review_open, conflict, gate_red, held or undriven.
 	Kind string `json:"kind"`
 
 	// Owner Owner is set when the owner has an action; a stuck task without one waits for something else.
@@ -671,12 +671,26 @@ type ConfirmDecisionsResult struct {
 	Results   []DecisionResult `json:"results"`
 }
 
+// ConfirmSessionRequest ConfirmSessionRequest is the body of POST /api/v1/confirmations/session: the confirm token the owner typed into the web UI, exchanged for the confirm session cookie (SCENARIOS OA-79).
+type ConfirmSessionRequest struct {
+	Token string `json:"token"`
+}
+
 // Confirmation Confirmation is a go or cancel that waits for the confirm token's approval (SCENARIOS OA-68): the answer of POST /api/v1/tasks/{id}/go and /cancel and an entry of GET /api/v1/confirmations.
 type Confirmation struct {
-	Action    string    `json:"action"`
+	Action string `json:"action"`
+
+	// Cascade The cancel also cancels the tasks that wait on the task.
+	Cascade   *bool     `json:"cascade,omitempty"`
 	ExpiresAt time.Time `json:"expires_at"`
 	Id        string    `json:"id"`
-	Task      string    `json:"task"`
+
+	// Reason The cancel's reason; absent for a go.
+	Reason *string `json:"reason,omitempty"`
+
+	// Replacement The cancel's replacement task; absent for a go.
+	Replacement *string `json:"replacement,omitempty"`
+	Task        string  `json:"task"`
 }
 
 // Confirmations Confirmations is the answer of GET /api/v1/confirmations: the pending ones, newest first.
@@ -1581,6 +1595,9 @@ type Snapshot struct {
 
 	// Commit Commit is the commit fanind was built from.
 	Commit string `json:"commit"`
+
+	// Confirmations The pending go and cancel confirmations, newest first (SCENARIOS UI-37).
+	Confirmations []Confirmation `json:"confirmations"`
 
 	// Deploy Deploy is the running commit next to the newest merged one.
 	Deploy *Deploy `json:"deploy,omitempty"`
@@ -2808,6 +2825,9 @@ type GetWaitParams struct {
 	Owner *bool `form:"owner,omitempty" json:"owner,omitempty"`
 }
 
+// PostConfirmationsSessionJSONRequestBody defines body for PostConfirmationsSession for application/json ContentType.
+type PostConfirmationsSessionJSONRequestBody = ConfirmSessionRequest
+
 // PostDecisionsConfirmJSONRequestBody defines body for PostDecisionsConfirm for application/json ContentType.
 type PostDecisionsConfirmJSONRequestBody = ConfirmDecisionsRequest
 
@@ -3001,6 +3021,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /api/v1/confirmations (the `GetConfirmations` operationId).
 	GetConfirmations(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostConfirmationsSessionWithBody Unlock approvals in this browser
+	//
+	// The web UI sends the confirm token the owner typed once; fanind checks it and sets the HttpOnly, SameSite=Strict cookie fanin_confirm on /api/v1/confirmations for 8 hours, signed with a key derived from the confirm token. Approve and deny then take that cookie from the UI's own origin when no bearer is sent (SCENARIOS OA-79, ADR-0024). A wrong token is 401 and sets nothing; the token is never echoed. Sign-out drops the cookie.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/confirmations/session (the `PostConfirmationsSession` operationId).
+	PostConfirmationsSessionWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostConfirmationsSession Unlock approvals in this browser
+	//
+	// The web UI sends the confirm token the owner typed once; fanind checks it and sets the HttpOnly, SameSite=Strict cookie fanin_confirm on /api/v1/confirmations for 8 hours, signed with a key derived from the confirm token. Approve and deny then take that cookie from the UI's own origin when no bearer is sent (SCENARIOS OA-79, ADR-0024). A wrong token is 401 and sets nothing; the token is never echoed. Sign-out drops the cookie.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/confirmations/session (the `PostConfirmationsSession` operationId).
+	PostConfirmationsSession(ctx context.Context, body PostConfirmationsSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostConfirmationsIdApprove Approve a pending go or cancel
 	//
@@ -3942,6 +3980,44 @@ func (c *Client) PostConfigReload(ctx context.Context, reqEditors ...RequestEdit
 // Corresponds with GET /api/v1/confirmations (the `GetConfirmations` operationId).
 func (c *Client) GetConfirmations(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetConfirmationsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostConfirmationsSessionWithBody Unlock approvals in this browser
+//
+// The web UI sends the confirm token the owner typed once; fanind checks it and sets the HttpOnly, SameSite=Strict cookie fanin_confirm on /api/v1/confirmations for 8 hours, signed with a key derived from the confirm token. Approve and deny then take that cookie from the UI's own origin when no bearer is sent (SCENARIOS OA-79, ADR-0024). A wrong token is 401 and sets nothing; the token is never echoed. Sign-out drops the cookie.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/confirmations/session (the `PostConfirmationsSession` operationId).
+func (c *Client) PostConfirmationsSessionWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostConfirmationsSessionRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostConfirmationsSession Unlock approvals in this browser
+//
+// The web UI sends the confirm token the owner typed once; fanind checks it and sets the HttpOnly, SameSite=Strict cookie fanin_confirm on /api/v1/confirmations for 8 hours, signed with a key derived from the confirm token. Approve and deny then take that cookie from the UI's own origin when no bearer is sent (SCENARIOS OA-79, ADR-0024). A wrong token is 401 and sets nothing; the token is never echoed. Sign-out drops the cookie.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/confirmations/session (the `PostConfirmationsSession` operationId).
+func (c *Client) PostConfirmationsSession(ctx context.Context, body PostConfirmationsSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostConfirmationsSessionRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -6169,6 +6245,46 @@ func NewGetConfirmationsRequest(server string) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewPostConfirmationsSessionRequest calls the generic PostConfirmationsSession builder with application/json body
+func NewPostConfirmationsSessionRequest(server string, body PostConfirmationsSessionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostConfirmationsSessionRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPostConfirmationsSessionRequestWithBody constructs an http.Request for the PostConfirmationsSession method, with any body, and a specified content type
+func NewPostConfirmationsSessionRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/confirmations/session"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -10495,6 +10611,24 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/v1/confirmations (the `GetConfirmations` operationId).
 	GetConfirmationsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetConfirmationsResponse, error)
 
+	// PostConfirmationsSessionWithBodyWithResponse Unlock approvals in this browser
+	//
+	// The web UI sends the confirm token the owner typed once; fanind checks it and sets the HttpOnly, SameSite=Strict cookie fanin_confirm on /api/v1/confirmations for 8 hours, signed with a key derived from the confirm token. Approve and deny then take that cookie from the UI's own origin when no bearer is sent (SCENARIOS OA-79, ADR-0024). A wrong token is 401 and sets nothing; the token is never echoed. Sign-out drops the cookie.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/confirmations/session (the `PostConfirmationsSession` operationId).
+	PostConfirmationsSessionWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostConfirmationsSessionResponse, error)
+
+	// PostConfirmationsSessionWithResponse Unlock approvals in this browser
+	//
+	// The web UI sends the confirm token the owner typed once; fanind checks it and sets the HttpOnly, SameSite=Strict cookie fanin_confirm on /api/v1/confirmations for 8 hours, signed with a key derived from the confirm token. Approve and deny then take that cookie from the UI's own origin when no bearer is sent (SCENARIOS OA-79, ADR-0024). A wrong token is 401 and sets nothing; the token is never echoed. Sign-out drops the cookie.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/confirmations/session (the `PostConfirmationsSession` operationId).
+	PostConfirmationsSessionWithResponse(ctx context.Context, body PostConfirmationsSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*PostConfirmationsSessionResponse, error)
+
 	// PostConfirmationsIdApproveWithResponse Approve a pending go or cancel
 	//
 	// Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70) or the task changed (OA-71), and nothing is applied.
@@ -11623,6 +11757,68 @@ func (r GetConfirmationsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetConfirmationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PostConfirmationsSessionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Ack
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error401
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostConfirmationsSessionResponse) GetJSON200() *Ack {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r PostConfirmationsSessionResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r PostConfirmationsSessionResponse) GetJSON401() *Error401 {
+	return r.JSON401
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r PostConfirmationsSessionResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r PostConfirmationsSessionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostConfirmationsSessionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostConfirmationsSessionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostConfirmationsSessionResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -17284,6 +17480,36 @@ func (c *ClientWithResponses) GetConfirmationsWithResponse(ctx context.Context, 
 	return ParseGetConfirmationsResponse(rsp)
 }
 
+// PostConfirmationsSessionWithBodyWithResponse Unlock approvals in this browser
+//
+// The web UI sends the confirm token the owner typed once; fanind checks it and sets the HttpOnly, SameSite=Strict cookie fanin_confirm on /api/v1/confirmations for 8 hours, signed with a key derived from the confirm token. Approve and deny then take that cookie from the UI's own origin when no bearer is sent (SCENARIOS OA-79, ADR-0024). A wrong token is 401 and sets nothing; the token is never echoed. Sign-out drops the cookie.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/confirmations/session (the `PostConfirmationsSession` operationId).
+func (c *ClientWithResponses) PostConfirmationsSessionWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostConfirmationsSessionResponse, error) {
+	rsp, err := c.PostConfirmationsSessionWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostConfirmationsSessionResponse(rsp)
+}
+
+// PostConfirmationsSessionWithResponse Unlock approvals in this browser
+//
+// The web UI sends the confirm token the owner typed once; fanind checks it and sets the HttpOnly, SameSite=Strict cookie fanin_confirm on /api/v1/confirmations for 8 hours, signed with a key derived from the confirm token. Approve and deny then take that cookie from the UI's own origin when no bearer is sent (SCENARIOS OA-79, ADR-0024). A wrong token is 401 and sets nothing; the token is never echoed. Sign-out drops the cookie.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/confirmations/session (the `PostConfirmationsSession` operationId).
+func (c *ClientWithResponses) PostConfirmationsSessionWithResponse(ctx context.Context, body PostConfirmationsSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*PostConfirmationsSessionResponse, error) {
+	rsp, err := c.PostConfirmationsSession(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostConfirmationsSessionResponse(rsp)
+}
+
 // PostConfirmationsIdApproveWithResponse Approve a pending go or cancel
 //
 // Takes only the confirm token; the owner and queue tokens are 401 (SCENARIOS OA-69). Checks the task again and runs the go or cancel; 409 when the confirmation is closed (OA-72), expired (OA-70) or the task changed (OA-71), and nothing is applied.
@@ -19124,6 +19350,53 @@ func ParseGetConfirmationsResponse(rsp *http.Response) (*GetConfirmationsRespons
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePostConfirmationsSessionResponse parses an HTTP response from a PostConfirmationsSessionWithResponse call
+func ParsePostConfirmationsSessionResponse(rsp *http.Response) (*PostConfirmationsSessionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostConfirmationsSessionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Ack
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error401
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Error500

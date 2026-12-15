@@ -275,6 +275,8 @@ type Snapshot struct {
 	Holds     []Hold     `json:"holds"`
 	Locks     []Lock     `json:"locks"`
 	Latest    []Event    `json:"latest"`
+	// Confirmations are the pending go and cancel confirmations, newest first (SCENARIOS UI-37).
+	Confirmations []Confirmation `json:"confirmations"`
 	// WorkerDecisions are the routine decisions workers took, in any state, oldest first (SCENARIOS OA-42).
 	WorkerDecisions []Decision `json:"worker_decisions"`
 	// WorkerDecisionsTotal counts every recorded decision; WorkerDecisions lists the newest few and every open one.

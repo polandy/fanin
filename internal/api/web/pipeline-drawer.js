@@ -4,6 +4,7 @@ import { needsItems, review, reviewOpenAt } from './pipeline-review.js';
 import { answerUI, confirmDisarm } from './confirm.js';
 import { actionAnswer, actionCancel, actionDo, actionEdit, actionGo, actionLift, actionMenu, actionRelease, actionRepair, actionResumeTask, reasonField } from './actions.js';
 import { tpOpen } from './taskpage.js';
+import { confirmCard, confirmationOf } from './confirmcard.js';
 import { stateAge, timeEl } from './times.js';
 import { gateNowParts, spanText } from './gatephase.js';
 import { el, main, openQuestions, questionNote, route, snap, snapIndex } from './app.js';
@@ -13,6 +14,9 @@ import { el, main, openQuestions, questionNote, route, snap, snapIndex } from '.
 
 const DRAWER_PAD = 16;
 const DRAWER_STAGES = ['queued', 'running', 'verify', 'gating', 'merging', 'done'];
+
+// CANCELLABLE are the states whose task the menu offers to cancel (the daemon refuses the others).
+const CANCELLABLE = ['backlog', 'queued', 'running', 'gating', 'needs_owner', 'paused', 'failed'];
 
 // PIPE_DRAWER_VIEWS are the views whose rows open the drawer.
 const PIPE_DRAWER_VIEWS = ['pipeline', 'projects', 'now'];
@@ -122,8 +126,9 @@ function undrivenFacts(t) {
   return rows.length ? [el('dl', { class: 'facts' }, rows.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))] : [];
 }
 
-// pipeNow is the box that differs by state: what the task waits for and what the owner can do about it.
-export function pipeNow(t, ps) {
+// pipeNow is the box that differs by state: what the task waits for and what the owner can do about it. The review card
+// offers Cancel task only for a failed task; its other items keep one row of actions.
+export function pipeNow(t, ps, { review = false } = {}) {
   const byId = pipeTasks;
   const qs = openQuestions(t.id);
   const run = snapIndex().lastRunByTask.get(t.id);
@@ -154,9 +159,6 @@ export function pipeNow(t, ps) {
     const reason = reasonField();
     parts.push(reason.node);
     acts.push(actionResumeTask(t, reason.value));
-    if (t.state === 'failed') {
-      more.push(actionCancel(t));
-    }
   } else if (t.state === 'needs_owner') {
     parts.push(el('p', {}, el('b', {}, 'Asks you,'), ' but no open question is in the snapshot. It refreshes with the next event.'));
   } else if (t.state === 'queued' && t.waiting) {
@@ -185,6 +187,7 @@ export function pipeNow(t, ps) {
     acts.push(actionLift(h));
   }
   if (t.editable) (acts.length ? more : acts).push(actionEdit(t));
+  if (CANCELLABLE.includes(t.state) && !confirmationOf(t.id) && (!review || t.state === 'failed')) more.push(actionCancel(t));
   if (more.length) dz.push(actionMenu('more:' + t.id, 'More actions', more));
   const since = stateAge(t);
   const when = since ? el('dl', { class: 'facts' }, el('dt', {}, 'In this state since'), el('dd', {}, since)) : null;
@@ -250,7 +253,7 @@ export function renderDrawer() {
         el('span', { class: 'chip' }, t.project),
         t.pr ? (t.pr_url ? el('a', { class: 'chip', href: t.pr_url, target: '_blank', rel: 'noopener' }, 'PR #' + t.pr) : el('span', { class: 'chip' }, 'PR #' + t.pr)) : null,
         chips.map((c) => el('span', { class: 'chip' }, c)), el('a', { href: '#task/' + encodeURIComponent(t.id) }, 'task page'))),
-    el('div', { class: 'body' }, pipeStages(t), pipeNow(t, ps)));
+    el('div', { class: 'body' }, confirmationOf(t.id) ? confirmCard(confirmationOf(t.id)) : null, pipeStages(t), pipeNow(t, ps)));
   // On a phone the primary actions leave the Now box and stay pinned at the bottom of the sheet.
   const acts = pipePhone() && drawer.querySelector('.now .acts');
   if (acts) { acts.className = 'sheet-acts'; drawer.append(acts); }
