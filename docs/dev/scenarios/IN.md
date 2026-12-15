@@ -32,7 +32,7 @@ Webhooks, cron and the release webhook queue the same `intake.TaskRequest` as th
 - Given: a task text (`task add`, `task import`) that says it needs another task ("Needs slice N (<title>) on main",
   "after <id>"), and that task is open in the same project but not in `--after`.
 - Then: the add is refused with a usage error that names the open task and the `--after` flag; nothing is queued.
-  A task is named only by its ID or its whole title, never by a title fragment or prose after the trigger word.
+  A task is named only by its ID or its whole title of at least two words, never by a title fragment, a single word or prose after the trigger word.
   With the edge given, a done predecessor or another project's task, the task is queued.
 - Source: owner task fanin-721 (2026-12-07; TUI slices queued without `after` started at once and asked the owner).
   Test: `internal/intake/intake_test.go`, `internal/model/predecessor_test.go`. Mark: CHANGES (new).
