@@ -262,6 +262,8 @@ type Scheduler struct {
 	// gateSince is when each task's gate episode began; driverless counts the tasks the pass found driverless.
 	gateSince  map[model.TaskID]time.Time
 	driverless int
+	// undriven are the undriven episodes of the open tasks (SCENARIOS WD-29).
+	undriven undrivenState
 	// reapScans counts the open resources the reaper looked at, for tests (SCENARIOS SW-7).
 	reapScans int
 	sweepErr  map[string]string

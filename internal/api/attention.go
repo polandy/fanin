@@ -8,6 +8,7 @@ import (
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/notify"
 )
 
 // The fragments of a red gate summary (internal/gate/github.go) that name its cause; the verdict has no field for it.
@@ -26,6 +27,18 @@ const (
 	reasonCIRed      = "CI red: the worker fixes it"
 	reasonGateRed    = "Gate red: the worker looks into it"
 )
+
+// repairWords say what each repair of an undriven task does (SCENARIOS WD-30).
+var repairWords = map[model.UndrivenRepair]string{
+	model.RepairTakeReport: "take the report",
+	model.RepairRetryGate:  "gate the reported PR again",
+	model.RepairResume:     "resume with a fresh run",
+}
+
+// repairLine is the command that repairs undriven task id and what repair does.
+func repairLine(id string, repair model.UndrivenRepair) string {
+	return notify.RepairCommand + id + " (" + repairWords[repair] + ")"
+}
 
 // reasonMax cuts a reason to the one line a row shows.
 const reasonMax = 120
@@ -82,6 +95,10 @@ func stageOf(t wire.Task, decision bool, a *wire.Attention) string {
 func attentionOf(t wire.Task, snap *wire.Snapshot, byID map[string]wire.Task) *wire.Attention {
 	if q := newestQuestion(snap.Questions, t.ID); q != nil {
 		return &wire.Attention{Kind: wire.AttentionQuestion, Owner: true, Reason: oneLine(q.Question)}
+	}
+	if u := t.Undriven; u != nil {
+		return &wire.Attention{Kind: wire.AttentionUndriven, Owner: true, Repair: u.Repair,
+			Reason: "nothing drives it: " + u.Detail + "; repair: " + repairLine(t.ID, model.UndrivenRepair(u.Repair))}
 	}
 	g := t.GateVerdict
 	switch model.TaskState(t.State) {

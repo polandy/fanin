@@ -43,7 +43,7 @@ func (s *Scheduler) openPRsOf(ctx context.Context, p config.Project, v projectVi
 			}
 		}
 		o.Ready, o.Priority = (t.State == model.TaskGating && !held) || reportedPR(t, v.runs[t.ID]), model.PriorityOrder(t.Priority)
-		if o.Class = model.ClassOf(t.State, held, false); o.Class == model.ClassParked {
+		if o.Class = model.ClassOf(t.State, held, s.undriven.flagged[t.ID]); o.Class == model.ClassParked {
 			if o.Reason, o.Unpark, err = s.parkOf(ctx, t, hold, held); err != nil {
 				return nil, err
 			}
@@ -68,6 +68,9 @@ func reportedPR(t model.Task, runs []model.Run) bool {
 func (s *Scheduler) parkOf(ctx context.Context, t model.Task, hold model.Hold, held bool) (string, model.Unpark, error) {
 	if held {
 		return fmt.Sprintf("hold %s: %s", hold.ID, hold.Reason), model.UnparkHold, nil
+	}
+	if s.undriven.flagged[t.ID] {
+		return UndrivenParkReason, model.UnparkOwner, nil
 	}
 	tests, err := s.d.Store.TaskSuspectWaits(ctx, t.ID)
 	if err != nil {

@@ -68,13 +68,31 @@ answers `{reason_code, sentence, since}`. The first reason that applies wins:
 5. `after_tasks`: its after-tasks, resolved through `superseded_by`, are not done.
 6. `pr_limit`: it waits behind the project's open PR #n of task Y.
 7. `no_slot`: every worker slot is busy.
-8. `worker_running`: its worker runs; `lease`: fanind runs a lease (kind, since) for it.
-9. `gate`: it waits for CI, review, your go or a re-gate, on PR #n at head abc1234.
-10. `timer`: an armed timer and its next fire time; `ready`: nothing holds a queued task, the next tick starts it.
-11. `no_driver`: nothing moves it. That is a bug: fanind logs it as an error with the `task_id`.
+8. `undriven`: fanind found nothing driving the task on two reconcile passes; the sentence names the repair you
+   confirm with `fanin task repair <task>` (see "Undriven tasks").
+9. `worker_running`: its worker runs; `lease`: fanind runs a lease (kind, since) for it.
+10. `gate`: it waits for CI, review, your go or a re-gate, on PR #n at head abc1234.
+11. `timer`: an armed timer and its next fire time; `ready`: nothing holds a queued task, the next tick starts it.
+12. `no_driver`: nothing moves it. That is a bug: fanind logs it as an error with the `task_id`.
 
 An unknown task answers 404 (exit 1); a store that cannot be read answers 500, never a guessed reason. The owner MCP
 tool `fanin_why` (`task`) answers the same JSON.
+
+### Undriven tasks
+
+Every open task needs a driver: a working run, a timer, a lease, an open question, a hold, an after task, your go
+or its queue slot. When the reconcile pass finds a running, gating or merging task with none of them on two passes
+in a row, it flags the task `undriven` once: one push note, the task under "Needs you" with the attention
+`undriven`, `fanin why` code `undriven`, and its PR parked instead of holding the active PR slot. The attention
+names the repair, and nothing runs it on its own:
+
+- `take_report`: the run reported, then sent a late `done_pr`; the repair adopts that PR and starts the gate.
+- `retry_gate`: the run reported a PR that nothing gates; the repair gates it again.
+- `resume`: anything else; the repair ends the open run and queues the task for a fresh one.
+
+`fanin task repair <task>` (owner token, `POST /api/v1/tasks/{id}/repair`) runs exactly that repair. When the task
+got a driver meanwhile (a new run, a question, a lease, a timer, a changed state), it is refused with 409 and the
+reason, and nothing changes. A task that gets its driver back on its own leaves the list by itself.
 
 ## Owner commands
 
@@ -136,6 +154,7 @@ fanin task scope t3 --add docs/dev/ --add "cmd/**"                  # widen t3's
 fanin task add --backlog --project alpha --task "try a faster index" # file an idea; it is never picked
 fanin task promote t9 --reason "worth doing now"                    # backlog -> queued, the next tick may pick it
 fanin task drop t9 --reason "not needed"                            # cancel a backlog idea
+fanin task repair t5                                                # confirm the repair an undriven task names
 fanin milestone add --project alpha --title "search" --goal "find any doc by a word"  # file a planned milestone
 fanin task add --project alpha --task "index the docs" --milestone alpha-m1 --size L  # a task of the milestone
 fanin task milestone t9 --milestone alpha-m1 --size S              # move t9 in (--none moves it out)
@@ -987,7 +1006,7 @@ task follows the same rules; analyses, plans, webhooks, cron and release tasks a
   `fanin_reconcile_loops_total{reason}` (a repair that failed three times went to the owner; restarts at 0 with the daemon),
   `fanin_merge_retries_total{reason}` (a pre-go check or merge retried after an expired lease or a store error;
   restarts at 0 with the daemon),
-  `fanin_tasks_without_driver`, `fanin_nudges_avoided_total`, `fanin_reconcile_deferrals_total` (passes that waited for unread store events; both restart at 0 with the daemon) and
+  `fanin_tasks_without_driver` (open tasks the last reconcile pass found without a driver; one left so for two passes is flagged `undriven`), `fanin_nudges_avoided_total`, `fanin_reconcile_deferrals_total` (passes that waited for unread store events; both restart at 0 with the daemon) and
   `fanin_oldest_gate_episode_seconds`, `fanin_task_state_age_seconds{project,state}` (age of the oldest open task in a state; the web UI shows each task's age and marks it `over` past `worker_max_wall` or `review_timeout`), `fanin_stalled_projects`, `fanin_stall_alarms_total` and `fanin_state_budget_exceeded_total{phase}` (tasks past a `budgets.state` limit);
   `fanin_review_findings_total{project,rule,layer}` counts the findings of posted reviews: the review comment
   carries them in a `fanin-findings` JSON block, fanind stores each as a `review_finding` event, and a comment

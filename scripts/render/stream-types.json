@@ -100,7 +100,9 @@
     "shared_red_opened",
     "shared_red_lifted",
     "shared_red_unreadable",
-    "verify_maintain_skipped"
+    "verify_maintain_skipped",
+    "undriven",
+    "driven"
   ],
   "heartbeat_event": "heartbeat",
   "heartbeat_ms": 25000,
@@ -203,6 +205,8 @@
     "shared_red_opened",
     "shared_red_lifted",
     "shared_red_unreadable",
-    "verify_maintain_skipped"
+    "verify_maintain_skipped",
+    "undriven",
+    "driven"
   ]
 }

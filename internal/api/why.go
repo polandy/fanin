@@ -35,7 +35,7 @@ const (
 
 // AllWhyCodes lists every WhyCode in precedence order.
 var AllWhyCodes = []WhyCode{WhyTerminal, WhyOwnerQuestion, WhyOwnerAction, WhyHold, WhyProjectPaused, WhyAfterTasks,
-	WhyPRLimit, WhyNoSlot, WhyWorkerRunning, WhyLease, WhyGate, WhyTimer, WhyReady, WhyNoDriver}
+	WhyPRLimit, WhyNoSlot, WhyUndriven, WhyWorkerRunning, WhyLease, WhyGate, WhyTimer, WhyReady, WhyNoDriver}
 
 // waitWhy is the reason code each wait kind of a queued task shows as.
 var waitWhy = map[model.WaitKind]WhyCode{
@@ -131,6 +131,10 @@ func WhyOf(in WhyInput) Why {
 	}
 	if w, ok := waitingWhy(in); ok {
 		return w
+	}
+	if u := in.Undriven; u != nil {
+		return newWhy(WhyUndriven, u.Since, "task %s is %s with no driver on two reconcile passes; the owner confirms the repair: %s",
+			t.ID, t.State, repairLine(string(t.ID), u.Repair))
 	}
 	return driverWhy(in)
 }

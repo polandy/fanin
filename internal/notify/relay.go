@@ -108,7 +108,11 @@ const (
 	stateReady      = "ready"
 	stateHoldSet    = "hold_set"
 	stateHoldLifted = "hold_lifted"
+	stateUndriven   = string(model.EventUndriven)
 )
+
+// RepairCommand is the command an undriven note names; the task id follows (SCENARIOS WD-30).
+const RepairCommand = "fanin task repair "
 
 func (r *Relay) note(ctx context.Context, ev model.Event) (Note, bool, error) {
 	n := Note{Project: ev.Project, TaskID: ev.TaskID, Text: ev.Detail}
@@ -144,6 +148,10 @@ func (r *Relay) note(ctx context.Context, ev model.Event) (Note, bool, error) {
 	case model.EventHoldSet, model.EventHoldLifted:
 		n, err := holdNote(ev, n)
 		return n, err == nil, err
+	case model.EventUndriven:
+		n.Priority, n.Key, n.State = PriorityHigh, taskKey, stateUndriven
+		n.Text = ev.Detail + "; repair: " + RepairCommand + string(ev.TaskID)
+		return n, true, nil
 	}
 	return Note{}, false, nil
 }

@@ -95,7 +95,8 @@ func (s *Scheduler) markRepair(id model.TaskID, reason string, set func(*store.R
 // resetRepairs restarts the repair counts of the task ev belongs to when ev is a real event of it: not the pass's
 // own, and not one it caused in escalating (SCENARIOS WD-16).
 func (s *Scheduler) resetRepairs(ev model.Event) {
-	if ev.TaskID == "" || ev.Type == model.EventReconciled || ev.Type == model.EventReconcileLoop || ev.Seq <= s.quiet[ev.TaskID] {
+	if ev.TaskID == "" || ev.Type == model.EventReconciled || ev.Type == model.EventReconcileLoop ||
+		ev.Type == model.EventUndriven || ev.Type == model.EventDriven || ev.Seq <= s.quiet[ev.TaskID] {
 		return
 	}
 	delete(s.repairs, ev.TaskID)

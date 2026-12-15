@@ -103,6 +103,26 @@ func TestUndriven(t *testing.T) {
 			t.Errorf("tasks without driver = %d, want 1", n)
 		}
 	})
+	t.Run("WD-29_an_undriven_task_no_longer_holds_the_active_pr_slot", func(t *testing.T) {
+		cfg := guardConfig()
+		cfg.Projects[0].MaxActivePRs, cfg.Projects[0].MaxParkedPRs = 1, 2
+		r, _ := widenRig(t, cfg, nil)
+		r.withOwner()
+		r.start()
+		run := r.startScoped("a1", widenBase)
+		r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetTaskPR(ctx, "a1", prNumber) })
+		r.lateKept(run)
+		r.addTask(ownerTask("a2"))
+		r.drained()
+		if got := r.task("a2").State; got != model.TaskQueued {
+			t.Fatalf("a2 = %s before a1 is flagged, want queued behind the active PR", got)
+		}
+		for range 2 {
+			r.advance(ReconcileEvery)
+			r.drained()
+		}
+		r.until(r.runIn(RunID("a2", 1), model.RunWorking))
+	})
 	t.Run("WD-30_take_the_report_adopts_the_late_done_pr_and_starts_the_gate", func(t *testing.T) {
 		r, _ := widenRig(t, guardConfig(), nil)
 		svc := r.withOwner()

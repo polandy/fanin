@@ -32,6 +32,14 @@ func resumeKeeping(ctx context.Context, tx *store.Tx, id model.TaskID, reason st
 		return fmt.Errorf("%w: task %q is %s; resume takes a %s, %s or %s task, or a running one whose run never started",
 			ErrNotResumable, id, task.State, model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed)
 	}
+	return resumeBody(ctx, tx, task, reason, attrs, keep...)
+}
+
+// resumeBody cancels task's open run, closes its questions but those of the kinds keep, queues it and appends
+// task_resumed, whatever its state.
+func resumeBody(ctx context.Context, tx *store.Tx, task model.Task, reason string, attrs model.Attrs,
+	keep ...model.QuestionKind) error {
+	id := task.ID
 	detail := withReason(ResumeDetail, reason)
 	var runID model.RunID
 	run, err := tx.LatestRun(ctx, id)
