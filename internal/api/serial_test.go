@@ -55,3 +55,29 @@ func TestSnapshotSerialWaiting(t *testing.T) {
 		})
 	}
 }
+
+// see SCENARIOS CH-60: with serial_parallel disjoint the snapshot lets a disjoint task through and names the overlap.
+func TestSnapshotSerialDisjointWaiting(t *testing.T) {
+	e := newEnvConfig(t, func(c *Config) {
+		c.ProjectInfo = func(project string) (wire.ProjectInfo, error) {
+			info, err := serialInfo(true)(project)
+			if project == projAlpha {
+				info.SerialParallel = "disjoint"
+			}
+			return info, err
+		}
+	})
+	seedWait(t, e, model.Task{ID: "a1", State: model.TaskRunning, AllowedPaths: []string{"src/**"}},
+		model.Task{ID: "a2", AllowedPaths: []string{"src/a.vue"}}, model.Task{ID: "a3", AllowedPaths: []string{"web/"}})
+	snap := snapshot(t, e)
+	if got := projectInfoOf(t, snap, projAlpha).SerialParallel; got != "disjoint" {
+		t.Errorf("project_info.serial_parallel = %q, want disjoint", got)
+	}
+	want := "waits on a1: paths overlap a1, which holds the serial project"
+	if w := waitingOf(t, snap, "a2"); w == nil || w.Kind != string(model.WaitActivePR) || w.Text != want {
+		t.Errorf("a2 waiting = %+v, want text %q", w, want)
+	}
+	if w := waitingOf(t, snap, "a3"); w != nil {
+		t.Errorf("a3 waiting = %+v, want none: its paths are disjoint", w)
+	}
+}
