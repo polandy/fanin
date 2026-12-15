@@ -88,6 +88,8 @@ type Screenshot struct {
 	Bytes       int64  `json:"bytes,omitempty"`
 	// Path is the fetched file relative to the review worktree, with slashes; empty when Problem is set.
 	Path string `json:"path,omitempty"`
+	// CIVerified marks a URL fanind did not fetch because the project's screenshot CI check is green on the head.
+	CIVerified bool `json:"ci_verified,omitempty"`
 	// Problem is why the URL gave no image; the review reports it as "screenshot <url>: <problem>".
 	Problem string `json:"problem,omitempty"`
 }
@@ -174,11 +176,14 @@ func (r *Reviewer) collectScreenshots(ctx context.Context, pr forge.PR, wt strin
 		return nil, fmt.Errorf("review: create %s: %w", root, err)
 	}
 	shots := make([]Screenshot, 0, len(urls))
+	proven := r.screenshotCheckGreen(pr)
 	fetched := 0
 	for i, raw := range urls {
 		s := Screenshot{URL: raw}
 		u, err := url.Parse(raw)
 		switch {
+		case proven && (err != nil || u.Scheme != schemeHTTPS || !allowedHost(u, hosts) || fetched == MaxScreenshots):
+			s.CIVerified = true
 		case err != nil || u.Scheme != schemeHTTPS:
 			s.Problem = "not https"
 		case !allowedHost(u, hosts):
@@ -266,6 +271,28 @@ func screenshotFiles(shots []Screenshot) []File {
 		}
 	}
 	return files
+}
+
+// screenshotCheckGreen reports whether the project's screenshot check is green on the reviewed head.
+func (r *Reviewer) screenshotCheckGreen(pr forge.PR) bool {
+	if r.cfg.ScreenshotCheck == "" {
+		return false
+	}
+	for _, c := range forge.LatestPerCheck(pr.Checks) {
+		if c.Name == r.cfg.ScreenshotCheck {
+			return c.State == forge.CheckSuccess
+		}
+	}
+	return false
+}
+
+func writeScreenshotCheck(b *strings.Builder, shots []Screenshot, check, head string) {
+	if !slices.ContainsFunc(shots, func(s Screenshot) bool { return s.CIVerified }) {
+		return
+	}
+	fmt.Fprintf(b, "\nCI check %s is success on head %s. It fetches every image linked in the PR body, so the URLs "+
+		"it covers count as verified (200, image content type). \"could not fetch\" alone is never a blocker.\n",
+		oneLine(check, TextLimit), head)
 }
 
 func writeScreenshots(b *strings.Builder, shots []Screenshot) {

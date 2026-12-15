@@ -417,6 +417,13 @@ These scenarios cover sandboxed opencode workers and the PR review.
   Test: `internal/review/screenshots_test.go`, `internal/config/config_test.go`, `cmd/fanind/review_test.go`.
   Mark: CHANGES.
 
+**OC-53**
+- Given: a PR body with a `Screenshots` section naming a URL fanind skips (host off `review_screenshot_hosts`).
+- Then: with `review_screenshot_check` set and that check `success` on the reviewed head, the prompt carries "CI check
+  <name> is success on head <sha>" and that "could not fetch" alone is never a blocker, and asks for no finding for
+  the URL. With the check red or missing, the finding stays.
+- Test: `internal/review/screenshots_test.go`. Mark: CHANGES.
+
 **OC-52**
 - Given: a PR body whose `Decisions (self)` section lists decisions, and the PR's files.
 - Then: a decision whose text names no spec or concept document the PR changes (Markdown below `docs`, `doc`, `spec`
