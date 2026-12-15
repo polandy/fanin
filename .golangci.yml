@@ -11,6 +11,7 @@ linters:
     - goconst
     - depguard
     - sloglint
+    - gocognit
   settings:
     errcheck:
       exclude-functions:
@@ -74,6 +75,8 @@ linters:
           deny:
             - pkg: github.com/polandy/fanin/internal
               desc: "pkg/faninmcp is the public worker contract and imports nothing from internal/ (docs/dev/guidelines.md, Import layering)"
+    gocognit:
+      min-complexity: 20
     sloglint:
       kv-only: true
       context: scope
@@ -84,6 +87,10 @@ linters:
         - name: exported
   exclusions:
     presets: []
+    rules:
+      - path: _test\.go
+        linters:
+          - gocognit
 formatters:
   enable:
     - gofmt
