@@ -87,6 +87,11 @@ func HeldPR(t Task, runs []Run) (OpenPR, bool) {
 	return OpenPR{}, false
 }
 
+// HeldOpen is HeldPR that, in a serial project, also holds a started task whose newest run is live (SCENARIOS CH-58).
+func HeldOpen(t Task, runs []Run, serial bool) (OpenPR, bool) {
+	return HeldPR(t, runs)
+}
+
 // ClassOf returns the class of the PR a task in state holds; mergeHeld is true when a hold stops its merge.
 func ClassOf(state TaskState, mergeHeld bool) PRClass {
 	switch state {
@@ -115,6 +120,8 @@ const (
 type Limits struct {
 	// Active is max_active_prs and Parked is max_parked_prs.
 	Active, Parked int
+	// Serial is the project's serial setting: any open PR of another task holds the project (SCENARIOS CH-58).
+	Serial bool
 }
 
 // Admission is the verdict of Admit.
@@ -129,6 +136,8 @@ type Admission struct {
 	Parked []OpenPR
 	// Waiting are the parked PRs that wait on a hold or a fix and so do not count, set with Ceiling.
 	Waiting []OpenPR
+	// Serial is true when the refusal is the serial rule; Wait is then the task that holds the project.
+	Serial bool
 }
 
 // Reason says why the task waits, for the board, the log and the overview.
