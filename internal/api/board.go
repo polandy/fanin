@@ -251,9 +251,7 @@ func readGate(ctx context.Context, src Source, t wire.Task, run wire.Run) (gateR
 	wentGo := false
 	var started model.Event
 	for _, e := range slices.Backward(events) {
-		if e.Type == model.EventGateStarted && started.Seq == 0 {
-			started = e
-		}
+		started = firstGateStart(started, e)
 		if e.Type == model.EventOwnerGo {
 			wentGo = true
 		}
@@ -343,4 +341,12 @@ func queueTop(entries []queueEntry) []wire.QueueTask {
 // openWaits names each wait in after that is still open.
 func openWaits(after []string, open map[string]string) []string {
 	return slices.DeleteFunc(slices.Clone(after), func(id string) bool { return open[id] == "" })
+}
+
+// firstGateStart keeps the newest gate_started event of a backward walk: started once set, else e when it is one.
+func firstGateStart(started, e model.Event) model.Event {
+	if e.Type == model.EventGateStarted && started.Seq == 0 {
+		return e
+	}
+	return started
 }
