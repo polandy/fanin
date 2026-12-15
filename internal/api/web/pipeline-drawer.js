@@ -126,8 +126,9 @@ function undrivenFacts(t) {
   return rows.length ? [el('dl', { class: 'facts' }, rows.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))] : [];
 }
 
-// pipeNow is the box that differs by state: what the task waits for and what the owner can do about it.
-export function pipeNow(t, ps) {
+// pipeNow is the box that differs by state: what the task waits for and what the owner can do about it. The review card
+// offers Cancel task only for a failed task; its other items keep one row of actions.
+export function pipeNow(t, ps, { review = false } = {}) {
   const byId = pipeTasks;
   const qs = openQuestions(t.id);
   const run = snapIndex().lastRunByTask.get(t.id);
@@ -186,7 +187,7 @@ export function pipeNow(t, ps) {
     acts.push(actionLift(h));
   }
   if (t.editable) (acts.length ? more : acts).push(actionEdit(t));
-  if (CANCELLABLE.includes(t.state) && !confirmationOf(t.id)) more.push(actionCancel(t));
+  if (CANCELLABLE.includes(t.state) && !confirmationOf(t.id) && (!review || t.state === 'failed')) more.push(actionCancel(t));
   if (more.length) dz.push(actionMenu('more:' + t.id, 'More actions', more));
   const since = stateAge(t);
   const when = since ? el('dl', { class: 'facts' }, el('dt', {}, 'In this state since'), el('dd', {}, since)) : null;

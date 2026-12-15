@@ -46,6 +46,7 @@ cmd_decision.go runDecisionList: --open bool
 cmd_decision.go runDecisionOverturn: --text string
 cmd_deploy_drain.go runDeployDrain: --for duration
 cmd_drain.go runDrain: --cancel bool
+cmd_go.go runGo: --confirm bool
 cmd_hold.go runHoldAddCI: --fix string
 cmd_hold.go runHoldAddCI: --project string
 cmd_hold.go runHoldAddCI: --prs string
@@ -99,9 +100,6 @@ cmd_task.go runTaskAdd: --size string
 cmd_task.go runTaskAdd: --task string
 cmd_task.go runTaskAdd: --upgrade bool
 cmd_task.go runTaskAdd: --worker string
-cmd_task.go runTaskCancel: --cascade bool
-cmd_task.go runTaskCancel: --reason string
-cmd_task.go runTaskCancel: --replacement string
 cmd_task.go runTaskList: --limit int
 cmd_task.go runTaskList: --state string
 cmd_task.go runTaskReason: --reason string
@@ -109,6 +107,10 @@ cmd_task.go runTaskRelease: --drop-after string
 cmd_task.go runTaskRelease: --reason string
 cmd_task.go runTaskSupersede: --reason string
 cmd_task.go taskFlags: --project string
+cmd_task_cancel.go runTaskCancel: --cascade bool
+cmd_task_cancel.go runTaskCancel: --confirm bool
+cmd_task_cancel.go runTaskCancel: --reason string
+cmd_task_cancel.go runTaskCancel: --replacement string
 cmd_task_edit.go runTaskEdit: --after value
 cmd_task_edit.go runTaskEdit: --model string
 cmd_task_edit.go runTaskEdit: --priority string

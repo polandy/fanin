@@ -216,7 +216,7 @@ function reviewNow(it) {
     const ui = pipeQuestion(it.question);
     return el('section', { class: 'now why' }, el('h3', {}, 'Now'), ...ui.parts, ui.acts.length ? el('div', { class: 'acts' }, ui.acts) : null);
   }
-  return pipeNow(t, Pipeline.pillState(t, pipeTasks));
+  return pipeNow(t, Pipeline.pillState(t, pipeTasks), { review: true });
 }
 
 function reviewCard(it) {

@@ -578,7 +578,7 @@
 **UI-R22**
 - Resume, release and project pause or resume are buttons of the web UI, each one function of `actions.js`. The task page
   and the drawer show at most one primary button (resume for a failed or paused task, release for a dead wait); the
-  other valid actions (cancel of a failed task, further releases) sit behind one "More actions" menu, at least 44 px
+  other valid actions (cancel of any task the daemon can cancel, UI-R43; further releases) sit behind one "More actions" menu, at least 44 px
   high on touch. Resume and release carry the optional field "Reason (logged)"; an empty field sends no reason. No
   button sits on a pipeline node or a Now row. A task in a state without the action shows no button for it. A refused
   command (409) shows the API's message. Pause and resume of a project sit behind the "⋯" button at the end of the

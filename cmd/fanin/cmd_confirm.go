@@ -17,20 +17,22 @@ const envConfirmToken = "FANIN_CONFIRM_TOKEN"
 const (
 	cmdConfirm = "confirm"
 	cmdDeny    = "deny"
-	// flagConfirm makes go and task cancel approve their own request at once.
-	flagConfirm = "confirm"
 )
 
 func init() {
 	register(Command{
 		Name:    cmdConfirm,
 		Summary: "approve a pending go or cancel with the confirm token: confirm <id> ($" + envConfirmToken + ")",
-		Run:     func(ctx context.Context, g Globals, out cli.Output, args []string) error { return runDecide(ctx, g, out, args, cmdConfirm) },
+		Run: func(ctx context.Context, g Globals, out cli.Output, args []string) error {
+			return runDecide(ctx, g, out, args, cmdConfirm)
+		},
 	})
 	register(Command{
 		Name:    cmdDeny,
 		Summary: "deny a pending go or cancel with the confirm token: deny <id> ($" + envConfirmToken + ")",
-		Run:     func(ctx context.Context, g Globals, out cli.Output, args []string) error { return runDecide(ctx, g, out, args, cmdDeny) },
+		Run: func(ctx context.Context, g Globals, out cli.Output, args []string) error {
+			return runDecide(ctx, g, out, args, cmdDeny)
+		},
 	})
 }
 

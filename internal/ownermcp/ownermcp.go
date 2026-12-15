@@ -187,12 +187,6 @@ func New(c *client.Client, baseURL, version string) *mcp.Server {
 	return addQueueBatch(srv, s)
 }
 
-// pendingResult names the pending confirmation and says that only the owner approves it (SCENARIOS OA-78).
-func pendingResult(c wire.Confirmation) *mcp.CallToolResult {
-	return textResult(client.PendingLine(c) + "; tell the owner: only they approve it, with fanin confirm " + c.ID +
-		" or Approve in the web UI; no MCP tool can approve it")
-}
-
 // confirmed refuses a destructive call the owner has not agreed to: the agent asks the owner, then passes
 // confirm=true. It returns nil when confirmed, else the tool error to answer with; nothing is sent then.
 func confirmed(tool, what string, confirm bool) *mcp.CallToolResult {
@@ -222,20 +216,6 @@ func (s *server) taskList(ctx context.Context, _ *mcp.CallToolRequest, in TaskLi
 		return s.fail(ToolTaskList, err), nil, nil
 	}
 	return jsonResult(ToolTaskList, ts)
-}
-
-func (s *server) cancel(ctx context.Context, _ *mcp.CallToolRequest, in CancelInput) (*mcp.CallToolResult, any, error) {
-	if in.Task == "" {
-		return failText("%s needs a task; pass its id", ToolCancel), nil, nil
-	}
-	if res := confirmed(ToolCancel, "cancel task "+in.Task, in.Confirm); res != nil {
-		return res, nil, nil
-	}
-	c, err := s.c.RequestCancel(ctx, in.Task, in.Replacement, in.Reason, in.Cascade)
-	if err != nil {
-		return s.fail(ToolCancel+" "+in.Task, err), nil, nil
-	}
-	return pendingResult(c), nil, nil
 }
 
 // supersede is the handler of fanin_supersede (SCENARIOS OA-48).
@@ -296,20 +276,6 @@ func (s *server) release(ctx context.Context, _ *mcp.CallToolRequest, in Release
 		return s.fail(ToolRelease+" "+in.Task, err), nil, nil
 	}
 	return textResult(in.Task + ": " + ack.Detail), nil, nil
-}
-
-func (s *server) goTask(ctx context.Context, _ *mcp.CallToolRequest, in ConfirmedTaskInput) (*mcp.CallToolResult, any, error) {
-	if in.Task == "" {
-		return failText("%s needs a task; pass its id", ToolGo), nil, nil
-	}
-	if res := confirmed(ToolGo, "release task "+in.Task+" for merge", in.Confirm); res != nil {
-		return res, nil, nil
-	}
-	c, err := s.c.RequestGo(ctx, in.Task)
-	if err != nil {
-		return s.fail(ToolGo+" "+in.Task, err), nil, nil
-	}
-	return pendingResult(c), nil, nil
 }
 
 func (s *server) status(ctx context.Context, _ *mcp.CallToolRequest, in StatusInput) (*mcp.CallToolResult, any, error) {

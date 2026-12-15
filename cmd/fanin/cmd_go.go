@@ -23,7 +23,7 @@ func runGo(ctx context.Context, g Globals, out cli.Output, args []string) error 
 	usage := "go needs exactly one task: fanin go <task> [--confirm]"
 	fs := flag.NewFlagSet("go", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	confirm := fs.Bool(flagConfirm, false, "approve the request at once with $"+envConfirmToken)
+	confirm := fs.Bool("confirm", false, "approve the request at once with $"+envConfirmToken)
 	task, err := oneTaskArg(fs, args, usage)
 	if err != nil {
 		return err

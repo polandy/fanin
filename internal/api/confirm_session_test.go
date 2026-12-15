@@ -14,7 +14,10 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-const foreignSite = "cross-site"
+const (
+	foreignSite  = "cross-site"
+	snapshotPath = "/api/v1/snapshot"
+)
 
 // send posts body to path with the given bearer token, cookies and Sec-Fetch-Site.
 func (e *confirmEnv) send(t *testing.T, path, token, body, site string, cookies ...*http.Cookie) reply {
@@ -179,7 +182,7 @@ func TestOA80NoAssetOrSnapshotCarriesTheConfirmToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	paths := []string{"/api/v1/snapshot", "/api/v1/confirmations", "/api/v1/whoami", uiPath}
+	paths := []string{snapshotPath, confirmCookiePath, "/api/v1/whoami", uiPath}
 	if err := fs.WalkDir(files, ".", func(p string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
 			paths = append(paths, uiPath+p)

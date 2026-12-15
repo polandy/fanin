@@ -774,7 +774,8 @@ in `snapshot.confirmations` with the task's attention `confirm` (UI-37). `confir
   variable that outlives the request (`TestOA80NoAssetOrSnapshotCarriesTheConfirmToken`).
 - **Go and Cancel buttons (UI-R43).** Go stays the primary action of a PR ready for go (drawer, task page, review);
   Cancel task sits in "More actions" of the drawer and the task page for every task the daemon can cancel (backlog,
-  queued, running, gating, needs_owner, paused, failed) while no confirmation of it is pending. Both keep the arm and
+  queued, running, gating, needs_owner, paused, failed) while no confirmation of it is pending; the review card keeps
+  it for a failed task only, so the other items keep one row of actions. Both keep the arm and
   confirm click of UI-R07; their answer is the pending card.
 
 ## Sign-in and commands (SCENARIOS UI-R06)
