@@ -316,7 +316,10 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
 - **Blocked lane tasks (WD-27)**: `model.Evaluate` also returns `FixBlocked`, the ready lane tasks that have a lane
   slot and are kept from starting by a stop hold, a full physical slot count (`NoSlot`) or an unreadable holds read
   (`LaneUnreadable`). `liveness` appends `fix_blocked{reason}` and opens one `stalled` question per task and reason
-  (deduped in memory until the block clears) and raises no project deadlock question on top. `fix_queued{source}` is
+  (deduped in memory per project until the block clears: one project's pass never forgets another's blocked task,
+  WD-29) and raises no project deadlock question on top. While the task stays blocked, `closeStalls` (the
+  `liveness` and `loop_stall_after` passes, which close a busy project's `stalled` questions with "the project moved
+  on") leaves its question open; a `no_slot` task starts on the pass that a freed slot's event wakes, with no retry. `fix_queued{source}` is
   appended once for each task that joins the lane and `fix_admitted` when a lane task starts. An active PR with a red
   gate, no working run and no driven lane task is not a live reason.
 - **`worker_max_wall` (WD-5)**: the `worker_timeout` timer looks again at `worker_max_wall` after the run's start
