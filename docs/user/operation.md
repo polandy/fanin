@@ -158,7 +158,9 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   `return_slots` set it starts at once on one of those extra slots, which new tasks never take. While
   the active limit is full, the overview and the board list the other tasks under Next with
   `waits (active PR #<n> of <task>)`. A parked PR does not block new work until the parked limit is reached; then
-  no ordinary task starts and the waiting tasks show `parked PRs at the ceiling`. The board and `fanin overview` tell a task that waits as planned (behind PR #n under `max_active_prs`, behind its
+  no ordinary task starts and the waiting tasks show `parked PRs at the ceiling`. A project with `serial: true`
+  starts no second task while one has an open PR or a live worker, even while that one asks you or gates; the
+  next starts after its merge or cancel. The board and `fanin overview` tell a task that waits as planned (behind PR #n under `max_active_prs`, behind its
   after-task, a fix lane or a slot: it ends by itself) from a stuck one (no driver, a failed or canceled
   predecessor, an open question, a hold, a pause): `fanin overview` lists them in a `waiting as planned (n)` and a
   `stuck (n)` group, each naming the PR or task it waits behind, and the web queue shows the same two counts. You get one question only for a
@@ -818,7 +820,7 @@ Migration: an unauthenticated `GET` now answers 401. Give Prometheus a bearer to
 Without an `oidc` block the web UI cannot sign in unless a trusted proxy supplies the user; it then shows a notice.
 
 `GET /api/v1/snapshot` lists each project in `project_info`: host, forge, worker kind and runtime, `max_parallel`,
-`return_slots` (when set), `slots_used` (runs that work), `active_prs` and `parked_prs` (the PR lane, counted apart), whether it is paused, and its colour with `color_source` (`derived` or `override`). A project whose config cannot be
+`return_slots` (when set), `serial` (when on), `slots_used` (runs that work), `active_prs` and `parked_prs` (the PR lane, counted apart), whether it is paused, and its colour with `color_source` (`derived` or `override`). A project whose config cannot be
 read, or that left the config, keeps its entry with `error` saying why.
 
 ## Terminal client

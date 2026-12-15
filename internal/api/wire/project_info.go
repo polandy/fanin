@@ -16,6 +16,8 @@ type ProjectInfo struct {
 	MaxParkedPRs int `json:"max_parked_prs,omitempty"`
 	// ReturnSlots are the slots past MaxParallel that only gate returns use (SCENARIOS CH-54).
 	ReturnSlots int `json:"return_slots,omitempty"`
+	// Serial is true for a project that runs one task at a time through its merge (SCENARIOS CH-58).
+	Serial bool `json:"serial,omitempty"`
 	// SlotsUsed counts the runs that hold a slot of max_parallel; a gating task holds none (SCENARIOS CH-9).
 	// ActivePRs and ParkedPRs count the open PRs by class, apart from the slots (SCENARIOS CH-12).
 	SlotsUsed int `json:"slots_used"`

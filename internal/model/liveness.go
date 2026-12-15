@@ -44,6 +44,8 @@ type Skip struct {
 	Action string
 	// Wait is the active PR a SkipActivePR waits behind.
 	Wait OpenPR
+	// Serial is true when Wait holds a serial project, whatever its class (SCENARIOS CH-58).
+	Serial bool
 }
 
 // LivenessInput is what Liveness reads about one project right after dispatch.
@@ -149,8 +151,12 @@ func skipOf(in LivenessInput, t Task) (Skip, bool) {
 		return ceilingSkip(in, t, adm), true
 	case !adm.Admit:
 		o := adm.Wait
-		return Skip{Task: t.ID, Kind: SkipActivePR, Class: ReasonSelf, Event: "merge of PR " + o.Label(),
-			Live: o.Class == ClassActive && !deadRed(in, o), Detail: adm.Reason(), Wait: o,
+		class, live := ReasonSelf, o.Class == ClassActive && !deadRed(in, o)
+		if adm.Serial && o.Class != ClassActive {
+			class, live = ReasonOwner, in.Asked
+		}
+		return Skip{Task: t.ID, Kind: SkipActivePR, Class: class, Event: "merge of PR " + o.Label(),
+			Live: live, Detail: adm.Reason(), Wait: o, Serial: adm.Serial,
 			Action: fmt.Sprintf("merge or close PR %s, or cancel %s", o.Label(), o.Task)}, true
 	}
 	if in.FixDepth[t.ID] > MaxFixDepth {

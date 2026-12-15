@@ -47,6 +47,10 @@ func TestAdmitSerial(t *testing.T) {
 	if want := "waits (serial project: PR #7 of a1 is open)"; got.Reason() != want {
 		t.Errorf("CH-58 Reason = %q, want %q", got.Reason(), want)
 	}
+	got = Admit(high, []OpenPR{{Task: "a1", Class: ClassActive}}, serial, false)
+	if want := "waits (serial project: a1 is open)"; got.Reason() != want {
+		t.Errorf("CH-58 Reason = %q, want %q", got.Reason(), want)
+	}
 }
 
 // see SCENARIOS CH-58: a serial project also counts a started task with a live run and no PR yet.
@@ -77,6 +81,40 @@ func TestHeldOpen(t *testing.T) {
 			got, ok := HeldOpen(c.task, c.runs, c.serial)
 			if diff := cmp.Diff(c.want, got); diff != "" || ok != c.ok {
 				t.Errorf("HeldOpen = %v, want %v (-want +got):\n%s", ok, c.ok, diff)
+			}
+		})
+	}
+}
+
+// see SCENARIOS CH-58: the liveness check and the waiting reason name the serial holder.
+func TestSerialSkip(t *testing.T) {
+	ready := Task{ID: "a2", Shape: ShapePR, State: TaskQueued}
+	cases := []struct {
+		name   string
+		holder OpenPR
+		asked  bool
+		class  ReasonClass
+		live   bool
+	}{
+		{"CH-58_a_gating_holder_is_a_live_reason", OpenPR{Task: "a1", PR: 7, Class: ClassActive}, false, ReasonSelf, true},
+		{"CH-58_an_asking_holder_is_live_while_its_question_is_open", OpenPR{Task: "a1", Class: ClassParked, Unpark: UnparkOwner}, true, ReasonOwner, true},
+		{"CH-58_a_parked_holder_without_a_question_is_a_deadlock", OpenPR{Task: "a1", PR: 7, Class: ClassParked, Unpark: UnparkOwner}, false, ReasonOwner, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			v := Evaluate(LivenessInput{Ready: []Task{ready}, Open: []OpenPR{c.holder}, Asked: c.asked,
+				Limits: Limits{Active: 2, Parked: 2, Serial: true}})
+			if len(v.Skips) != 1 {
+				t.Fatalf("skips = %+v, want one", v.Skips)
+			}
+			sk := v.Skips[0]
+			if sk.Kind != SkipActivePR || !sk.Serial || sk.Class != c.class || sk.Live != c.live || v.Deadlock == c.live {
+				t.Errorf("skip = %+v deadlock %v, want serial, class %s, live %v", sk, v.Deadlock, c.class, c.live)
+			}
+			w, ok := WaitingOf(ready, WaitInput{Skips: map[TaskID]Skip{"a2": sk}, ActiveLimit: 2})
+			want := "waits on a1: serial project, one task at a time through its merge"
+			if !ok || w.Kind != WaitActivePR || w.Text != want || w.Short != "waits on a1" {
+				t.Errorf("waiting = %+v, want kind %s, text %q", w, WaitActivePR, want)
 			}
 		})
 	}

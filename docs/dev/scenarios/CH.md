@@ -493,3 +493,21 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   is an error and resumes nothing.
 - Source: owner task fanin-955 (fanin-896 / PR #626 held on #614, both 0079). Test: `cmd/fanind/clash_test.go`,
   `internal/sched/clash_test.go`. Mark: CHANGES (new).
+
+**CH-58**
+- Given: a project with `serial: true`, and task A of it with an open PR or a live run: it asks the owner (before
+  or after its PR), is paused, failed with its PR open, gates, or waits for its merge; B is a ready task of the same
+  project, even `high`, with `max_parallel`, `max_active_prs` and `max_parked_prs` all leaving room.
+- Then: B stays queued, no `run_started` event for it; its waiting reason names A (`waits on A: serial project, one
+  task at a time through its merge`), an owner reason while A waits on the owner. A's own continuation, a plan task
+  and the fix lane still start.
+- Source: owner task fanin-1011 (honeycomb-430 started in slot 2 on 2026-12-15 while honeycomb-433 asked with PR #860
+  open). Test: `internal/sched/serial_test.go`, `internal/model/serial_test.go`, `internal/api/serial_test.go`,
+  `internal/config/serial_test.go`. Mark: CHANGES (new).
+
+**CH-59**
+- Given: the serial project of CH-58 with B queued behind A.
+- Then: A's merge or cancel starts B on the next step. Without `serial` an asking task frees its slot as before
+  (AW-30) and B starts at once.
+- Source: owner task fanin-1011. Test: `internal/sched/serial_test.go`, `internal/model/serial_test.go`,
+  `internal/api/serial_test.go`. Mark: CHANGES (new).

@@ -71,6 +71,26 @@ or ended task counts against no slot but keeps its number until its worker is cl
 has one live run: a start cancels the task's earlier live runs and closes their workers, and the store refuses a run
 on a slot another live run of the project holds (SP-31). An unreadable run is an error, never a free slot.
 
+### Serial projects (CH-58, CH-59)
+
+A project with `serial: true` runs one task at a time through its merge. Every started task of the project that
+holds a PR (`model.HeldPR`: a reported `done_pr` or a continued `pr`, in any state but done, canceled or
+`post_merge`) or whose newest run is live (`model.HeldOpen`: not queued, not ended, run `starting`, `working`,
+`stalled` or `reported`) holds the project: running, asking the owner (`needs_owner`), `paused`, `failed` with its
+PR open, `gating`, waiting for a merge behind a hold, or in a fix round. `openPRsOf` adds such a PR-less holder for a
+serial project only, and `model.Admit` refuses every other ready task while any holder is open, whatever its PR class
+and priority (a `high` task no longer passes a parked PR) and whatever `max_parallel`, `max_active_prs` or
+`max_parked_prs` allow; AW-30 and CH-9 still free the slot count, but the serial rule holds the next task back. Let
+through, as in the PR lane, are the holder itself, a task that continues its PR (same `pr` or `branch`), a plan task
+and the fix lane, so the fix task of a ci hold still unblocks a merge-held holder (MG-8). The project frees on the
+holder's merge (`post_merge`), cancel, or once it ends without a PR or live run (done, or failed after its run
+ended); the next step then starts the next task. The refusal is a `SkipActivePR` skip with `Serial` set: its reason is
+`waits (serial project: PR #<n> of <task> is open)` (or `<task> is open` without a PR), the waiting text
+`waits on <task>: serial project, one task at a time through its merge`. A holder that waits on the owner is an owner
+reason, live while the project has an open owner question; without one the liveness check raises the deadlock
+question as for the parked ceiling. The default `false` keeps the rules above; the API snapshot reports the setting
+as `project_info.serial` and applies the same rule to its waiting reasons.
+
 A gate return (`gating` to `running`: a fix, review, conflict or regate nudge, or a diagnosis run) is a start and
 needs a free slot (CH-10). Without one, `redPR` leaves the task in `gating`, remembers it in `awaitSlot` and arms a
 gate poll; `fill` reserves a slot for each waiting return before it starts a queued task, so a red PR goes before
@@ -104,7 +124,8 @@ that a hold blocks. A ci hold lets its fix task through, and `dispatchHold` also
 (`tasks.fix_lane` and a `task_expedited` event) pass every ci hold, never a stop hold; its first pass logs and appends
 `hold_passed` once per task. Its merge stays under `MergeHold` (MG-8).
 
-A project has at most `max_active_prs` active and `max_parked_prs` parked fanin PRs (SCENARIOS CH-8, ADR-0004).
+A project has at most `max_active_prs` active and `max_parked_prs` parked fanin PRs (SCENARIOS CH-8, ADR-0004); a
+serial project admits no second task while one holds it (see [Serial projects](#serial-projects-ch-58-ch-59)).
 The PR lane is separate from the slots: a gating PR holds a lane place but no slot, so `max_active_prs` must be
 greater than `max_parallel` for gating to free anything (`config validate` warns, CH-12).
 A started task that is not done, canceled or merging holds the PR its newest run reported (`done_pr`), else the `pr`
