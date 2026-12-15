@@ -127,9 +127,9 @@ func TestModelRulesConfig(t *testing.T) {
 	})
 }
 
-// TestWorkerModel covers SCENARIOS MC-8: worker_model is the model of every task without an explicit model, ahead
+// TestProjectWorkerModel covers SCENARIOS MC-8: worker_model is the model of every task without an explicit model, ahead
 // of model_rules and model; the owner and the upgrade flag win; unset keeps MC-1; a bad value is a config error.
-func TestWorkerModel(t *testing.T) {
+func TestProjectWorkerModel(t *testing.T) {
 	cfg, p := rulesProject(t, rulesBlock+"worker_model: haiku\nmodel: opus\n")
 	for _, tc := range []struct {
 		name      string
