@@ -129,3 +129,37 @@ func TestOptInModelRun(t *testing.T) {
 		}
 	})
 }
+
+// TestWorkerModelFixTask covers SCENARIOS MC-8: a ci-hold fix task fanind created (no explicit model) runs on the
+// project's worker_model; without it, on today's model.
+func TestWorkerModelFixTask(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		workerModel string
+		task        model.Task
+		want        string
+		wantRule    string
+	}{
+		{"MC-8_fix_task_gets_worker_model", modelOpus, model.Task{}, modelOpus, config.RuleWorkerModel},
+		{"MC-8_without_setting_todays_model", "", model.Task{}, modelHaiku, config.RulePicked},
+		{"MC-8_explicit_model_kept", modelOpus, model.Task{OwnerModel: modelHaiku}, modelHaiku, config.RuleOwner},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := testConfig()
+			cfg.Projects[0].WorkerModel = tc.workerModel
+			h := newHarness(t, cfg)
+			h.pk.res = pick.Result{Task: flakyTask, Model: modelHaiku}
+			h.start()
+			task := tc.task
+			task.ID, task.Title, task.OwnerTask = "a1", titleLoop, true
+			h.addTask(task)
+			h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+			if got := h.rt.starts()[0].Model; got != tc.want {
+				t.Errorf("run model = %q, want %q", got, tc.want)
+			}
+			if got := h.task("a1"); got.ModelRule != tc.wantRule {
+				t.Errorf("model rule = %q, want %q", got.ModelRule, tc.wantRule)
+			}
+		})
+	}
+}

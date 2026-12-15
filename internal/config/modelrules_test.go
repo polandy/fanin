@@ -126,3 +126,48 @@ func TestModelRulesConfig(t *testing.T) {
 		}
 	})
 }
+
+// TestWorkerModel covers SCENARIOS MC-8: worker_model is the model of every task without an explicit model, ahead
+// of model_rules and model; the owner and the upgrade flag win; unset keeps MC-1; a bad value is a config error.
+func TestWorkerModel(t *testing.T) {
+	cfg, p := rulesProject(t, rulesBlock+"worker_model: haiku\nmodel: opus\n")
+	for _, tc := range []struct {
+		name      string
+		facts     ModelFacts
+		wantModel string
+		wantRule  string
+	}{
+		{"MC-8_plain_task", ModelFacts{Shape: "pr"}, modelHaiku, RuleWorkerModel},
+		{"MC-8_wins_over_label", ModelFacts{Shape: "pr", Labels: []string{labelRisky}}, modelHaiku, RuleWorkerModel},
+		{"MC-8_wins_over_picked", ModelFacts{Shape: "pr", Picked: modelSonnet}, modelHaiku, RuleWorkerModel},
+		{"MC-8_owner_wins", ModelFacts{Shape: "pr", Owner: modelSonnet}, modelSonnet, RuleOwner},
+		{"MC-8_flag_wins", ModelFacts{Shape: "pr", Upgrade: true}, modelOpus, RuleFlag},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := cfg.ChooseModel(p, tc.facts)
+			if err != nil || got.Model != tc.wantModel || got.Rule != tc.wantRule {
+				t.Errorf("ChooseModel = %+v, %v; want %s by %s", got, err, tc.wantModel, tc.wantRule)
+			}
+		})
+	}
+	t.Run("MC-8_unset_keeps_todays_choice", func(t *testing.T) {
+		cfg, p := rulesProject(t, "")
+		got, err := cfg.ChooseModel(p, ModelFacts{Shape: "pr"})
+		if err != nil || got.Model != modelSonnet || got.Rule != RuleDefault {
+			t.Errorf("ChooseModel = %+v, %v; want sonnet by %s", got, err, RuleDefault)
+		}
+	})
+	t.Run("MC-8_unknown_model_is_a_config_error", func(t *testing.T) {
+		_, err := Load(writeTree(t, with(map[string]string{fileAlpha: alphaYAML + "worker_model: gpt\n"})))
+		if err == nil || !strings.Contains(err.Error(), "/worker_model") {
+			t.Errorf("Load = %v, want an error naming /worker_model", err)
+		}
+	})
+	t.Run("MC-8_opt_in_model_is_a_config_error", func(t *testing.T) {
+		_, err := Load(writeTree(t, with(map[string]string{fileWorkerKinds: optInKinds,
+			fileAlpha: alphaYAML + "worker_model: fable\n"})))
+		if err == nil || !strings.Contains(err.Error(), "/worker_model") {
+			t.Errorf("Load = %v, want an error naming /worker_model", err)
+		}
+	})
+}
