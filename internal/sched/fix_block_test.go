@@ -5,7 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // see SCENARIOS WD-27
@@ -95,6 +97,57 @@ func TestFixBlocked(t *testing.T) {
 		}
 		if got := model.Evaluate(in).FixBlocked; len(got) != 1 || got[0].Reason != model.FixBlockStoreUnreadable {
 			t.Errorf("FixBlocked = %+v, want store_unreadable", got)
+		}
+	})
+}
+
+// see SCENARIOS WD-29
+func TestFixBlockedNoSlotWaits(t *testing.T) {
+	t.Run("WD-29_a_lane_task_without_a_slot_asks_once_and_starts_when_a_slot_frees", func(t *testing.T) {
+		cfg := laneConfig()
+		cfg.Projects[0].LoopStallAfter = config.Duration(stallLimit)
+		// a second project's liveness pass must not forget alpha's blocked lane task.
+		cfg.Projects = append(cfg.Projects, gammaProject(config.HostLocal))
+		h := newHarness(t, cfg)
+		h.withOwner()
+		h.addTask(ownerTask("a1"))
+		h.laneTask("f1")
+		h.laneTask("f2")
+		h.start()
+		for _, id := range []model.TaskID{"a1", "f1", "f2"} {
+			h.until(h.runIn(RunID(id, 1), model.RunWorking))
+		}
+		// f3 fixes running lane task f1, so it is admitted past the full lane but finds no physical slot.
+		h.laneTask("f3")
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.AddSuspectTest(ctx, model.SuspectTest{Project: projAlpha, Test: redTest, TaskID: "f1",
+				FixTask: "f3"}); err != nil {
+				return err
+			}
+			return tx.AddSuspectWait(ctx, projAlpha, redTest, "f1")
+		})
+		h.until(func() bool { return len(h.eventsOf("f3", model.EventFixBlocked)) > 0 })
+		for range 3 {
+			h.quiet()
+		}
+		if evs := h.eventsOf("f3", model.EventFixBlocked); len(evs) != 1 ||
+			evs[0].Attrs[model.AttrReason] != string(model.FixBlockNoSlot) {
+			t.Errorf("fix_blocked events = %d, want one no_slot", len(evs))
+		}
+		if n := len(h.eventsOf("f3", model.EventQuestionAsked)); n != 1 {
+			t.Errorf("question_asked events = %d, want 1", n)
+		}
+		if n := len(h.eventsOf("f3", model.EventQuestionAnswered)); n != 0 {
+			t.Errorf("question_answered events = %d, want none while no slot is free", n)
+		}
+		if qs := h.stallQuestions(); len(qs) != 1 || qs[0].TaskID != "f3" {
+			t.Errorf("open stalled questions = %+v, want one of f3", qs)
+		}
+		h.cancelTask("a1")
+		h.until(h.runIn(RunID("f3", 1), model.RunWorking))
+		h.quiet()
+		if qs := h.stallQuestions(); len(qs) != 0 {
+			t.Errorf("open stalled questions = %+v, want none once f3 started", qs)
 		}
 	})
 }
