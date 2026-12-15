@@ -9,6 +9,7 @@ import (
 
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/plan"
 )
 
 const raceText = "do a1 the edited way, with the tests for the queued and the started task"
@@ -57,6 +58,32 @@ func TestEditRacesSpawn(t *testing.T) {
 		}
 		if got := h.task("a1").Prompt; got != "do a1" {
 			t.Errorf("prompt = %q; want the text the run got", got)
+		}
+	})
+
+	t.Run("IN-9_an_edit_before_the_plan_lease_is_the_text_the_plan_run_gets", func(t *testing.T) {
+		pl := &fakePlanner{res: []plan.Result{{Plan: testPlan("")}}}
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.planner = pl
+		svc := intake.New(h.cfg, h.st)
+		var edited atomic.Bool
+		h.beforeSpawn = func(id model.TaskID) {
+			if edited.Swap(true) {
+				return
+			}
+			ctx := model.WithActor(context.Background(), model.ActorOwner)
+			text := raceText
+			if _, err := svc.Edit(ctx, id, intake.EditRequest{Task: &text}); err != nil {
+				t.Errorf("Edit between the plan read and its lease = %v; want it saved", err)
+			}
+		}
+		h.start()
+		h.addTask(planTask("p1"))
+		h.until(h.taskIn("p1", model.TaskNeedsOwner))
+		reqs := pl.requests()
+		if len(reqs) != 1 || reqs[0].Text != raceText {
+			t.Errorf("plan requests = %+v; want one run on the edited text", reqs)
 		}
 	})
 }

@@ -105,6 +105,7 @@ func (s *Scheduler) runPlan(ctx context.Context, p config.Project, task model.Ta
 		return nil //nolint:nilerr // a refused plan task is ended failed, not a failed step
 	}
 	mdl := cmp.Or(p.Roles.Planner.Model, choice.Model)
+	s.beforeSpawn(task.ID)
 	l, actx, err := s.takeLease(ctx, p, task.ID, model.LeasePlan, "", func(ctx context.Context) error {
 		delete(s.picking, task.ID)
 		t, err := s.d.Store.Task(ctx, task.ID)
@@ -118,6 +119,16 @@ func (s *Scheduler) runPlan(ctx context.Context, p config.Project, task model.Ta
 	})
 	if err != nil {
 		return err
+	}
+	cur, err := s.d.Store.Task(ctx, task.ID)
+	if err != nil {
+		s.endLease(ctx, l)
+		return fmt.Errorf("sched: re-read task %s after its plan lease: %w", task.ID, err)
+	}
+	if len(task.Text().Changed(cur.Text())) > 0 {
+		s.endLease(ctx, l)
+		editedSinceRead(ctx, s.logFor(p.Name, task.ID, ""), errEdited)
+		return nil
 	}
 	s.picking[task.ID] = reservation{project: p.Name, slot: slot}
 	req := plan.Request{Project: p.Name, Dir: p.Path, Base: p.Base, Model: mdl, Text: task.Prompt,
