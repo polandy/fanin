@@ -69,3 +69,9 @@ const (
 func UndrivenOpen(u Event, ok bool, d Event, dok bool) bool {
 	return ok && (!dok || u.Seq > d.Seq)
 }
+
+func init() {
+	attrSchema[EventUndriven] = map[string]attrSpec{AttrRepair: valueSet(AllUndrivenRepairs),
+		AttrTaskState: valueSet(AllTaskStates), AttrRunState: valueSet(AllRunStates)}
+	attrSchema[EventDriven] = map[string]attrSpec{AttrDriver: valueSet(AllDriverKinds)}
+}

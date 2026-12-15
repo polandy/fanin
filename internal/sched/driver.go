@@ -134,15 +134,15 @@ func (s *Scheduler) loadUndriven(ctx context.Context, tasks []model.Task) error 
 	return nil
 }
 
-// driverInputOf builds the driver input of open task t from the pass's view; open are the open tasks.
-func (s *Scheduler) driverInputOf(t model.Task, pr progress, asked bool, open map[model.TaskID]bool) driverInput {
+// driverInputOf builds the driver input of open task t from the pass's view.
+func (s *Scheduler) driverInputOf(t model.Task, pr progress, asked bool) driverInput {
 	runs := pr.runs[t.ID]
 	_, picking := s.picking[t.ID]
 	_, held := s.held[t.ID]
 	in := driverInput{state: t.State, asked: asked, mergeHeld: held, ready: s.readyHead[t.ID] != "",
 		leased: pr.leased[t.ID] || picking || s.busy[t.ID] != turnIdle || s.prReading[t.ID] || s.saving[t.ID] ||
 			s.catchingUp[t.ID],
-		afterOpen: slices.ContainsFunc(t.After, func(id model.TaskID) bool { return open[id] })}
+		afterOpen: slices.ContainsFunc(t.After, func(id model.TaskID) bool { return pr.open[id] })}
 	if len(runs) > 0 && !runs[len(runs)-1].State.Terminal() {
 		in.run = runs[len(runs)-1]
 		in.paneGone = s.paneGone(in.run.ID)
@@ -160,12 +160,20 @@ func (s *Scheduler) driverInputOf(t model.Task, pr progress, asked bool, open ma
 	return in
 }
 
+// reconcileDriven repairs the gaps of open task t, then checks that it has a driver.
+func (s *Scheduler) reconcileDriven(ctx context.Context, p config.Project, t model.Task, pr progress, asked bool) error {
+	counted := s.driverless
+	if err := s.reconcileTask(ctx, p, t, pr.runs[t.ID], pr.timers[t.ID], asked, pr.leased[t.ID]); err != nil {
+		return err
+	}
+	return s.checkDriver(ctx, p, t, pr, asked, s.driverless > counted)
+}
+
 // checkDriver looks for the driver of open task t after its repairs: a task without one counts as driverless
 // unless counted already, and on the second pass in a row gets its one undriven event; a flagged task that has a
 // driver again gets its driven event (SCENARIOS WD-29).
-func (s *Scheduler) checkDriver(ctx context.Context, p config.Project, t model.Task, pr progress, asked, counted bool,
-	open map[model.TaskID]bool) error {
-	kind := driverOf(s.driverInputOf(t, pr, asked, open))
+func (s *Scheduler) checkDriver(ctx context.Context, p config.Project, t model.Task, pr progress, asked, counted bool) error {
+	kind := driverOf(s.driverInputOf(t, pr, asked))
 	if kind != "" {
 		delete(s.undriven.passes, t.ID)
 		if !s.undriven.flagged[t.ID] {

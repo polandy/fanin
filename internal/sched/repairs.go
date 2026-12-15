@@ -329,3 +329,17 @@ func (s *Scheduler) reconcileTask(ctx context.Context, p config.Project, t model
 	}
 	return err
 }
+
+// missingRunTimers lists the stall and timeout timers a working or stalled run of a running task lacks.
+func missingRunTimers(t model.Task, run model.Run, timers []store.Timer) []string {
+	if t.State != model.TaskRunning || (run.State != model.RunWorking && run.State != model.RunStalled) {
+		return nil
+	}
+	var missing []string
+	for _, kind := range runTimers {
+		if !slices.ContainsFunc(timers, func(tm store.Timer) bool { return tm.Kind == kind }) {
+			missing = append(missing, kind)
+		}
+	}
+	return missing
+}

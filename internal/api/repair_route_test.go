@@ -3,12 +3,16 @@ package api
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 // undriven leaves t1 in the fanin-567 shape, flagged with take_report: its run reported, a late done_pr #7.
@@ -83,6 +87,23 @@ func TestRepairRoute(t *testing.T) {
 		wantAPIError(t, err, http.StatusConflict, wire.CodeConflict)
 		if !strings.Contains(err.Error(), "has a driver again") {
 			t.Errorf("error %q does not say why", err)
+		}
+	})
+	t.Run("WD-30_an_owner_channel_without_repair_answers_500", func(t *testing.T) {
+		st := storetest.Open(t, clock.NewManual(t0))
+		reg := NewRegistry()
+		RegisterBuiltins(reg)
+		h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clock.NewManual(t0), Registry: reg,
+			Projects: fixed(configured), Owner: struct{ Owner }{owner.New(st, &recordingDeliverer{}, nil)}})
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+		srv := httptest.NewServer(h)
+		t.Cleanup(srv.Close)
+		var e struct{ Error wire.Error }
+		if code := ownerCall(t, srv, http.MethodPost, "/api/v1/tasks/t1/repair", "", &e); code != http.StatusInternalServerError ||
+			!strings.Contains(e.Error.Message, "RepairUndriven") {
+			t.Errorf("POST repair = %d %+v, want 500 naming RepairUndriven", code, e.Error)
 		}
 	})
 }

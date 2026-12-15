@@ -99,7 +99,11 @@ func registerOwner(r *Registry) {
 	startCmd("POST /api/v1/tasks/{id}/resume", withReason(detailTaskResumed, Owner.ResumeTask))
 	cmd("POST /api/v1/tasks/{id}/release", release)
 	startCmd("POST /api/v1/tasks/{id}/repair", func(s *Server, r *http.Request) (wire.Ack, error) {
-		repair, err := s.cfg.Owner.RepairUndriven(r.Context(), model.TaskID(r.PathValue("id")))
+		rp, ok := s.cfg.Owner.(UndrivenRepairer)
+		if !ok {
+			return wire.Ack{}, errNoRepairer
+		}
+		repair, err := rp.RepairUndriven(r.Context(), model.TaskID(r.PathValue("id")))
 		return wire.Ack{Detail: detailRepaired + string(repair)}, err
 	})
 	cmd("POST /api/v1/tasks/{id}/priority", priority)

@@ -55,8 +55,9 @@ type progress struct {
 	// leases are the stored activity leases, leased the tasks with a live one (SCENARIOS WD-9).
 	leases []store.Lease
 	leased map[model.TaskID]bool
-	// armed are all armed timers of each task, whatever their kind (SCENARIOS WD-29).
+	// armed are all armed timers of each task, whatever their kind; open marks the open tasks (SCENARIOS WD-29).
 	armed map[model.TaskID][]store.Timer
+	open  map[model.TaskID]bool
 }
 
 // reconcileAll repairs every open task of a scheduled project that has no driver and closes the timers and
@@ -87,9 +88,6 @@ func (s *Scheduler) reconcileAll(ctx context.Context) error {
 	if err := s.expireLeases(ctx, pr.leases); err != nil {
 		return err
 	}
-	if err := s.loadUndriven(ctx, pr.tasks); err != nil {
-		return err
-	}
 	s.driverless = 0
 	open := map[model.TaskID]bool{}
 	asked := map[model.TaskID]bool{}
@@ -98,17 +96,11 @@ func (s *Scheduler) reconcileAll(ctx context.Context) error {
 	}
 	for _, t := range pr.tasks {
 		open[t.ID] = true
-	}
-	for _, t := range pr.tasks {
 		p, ok := s.project(t.Project)
 		if !ok {
 			continue
 		}
-		counted := s.driverless
-		if err := s.reconcileTask(ctx, p, t, pr.runs[t.ID], pr.timers[t.ID], asked[t.ID], pr.leased[t.ID]); err != nil {
-			return fmt.Errorf("sched: reconcile task %s: %w", t.ID, err)
-		}
-		if err := s.checkDriver(ctx, p, t, pr, asked[t.ID], s.driverless > counted, open); err != nil {
+		if err := s.reconcileDriven(ctx, p, t, pr, asked[t.ID]); err != nil {
 			return fmt.Errorf("sched: reconcile task %s: %w", t.ID, err)
 		}
 	}
@@ -173,13 +165,14 @@ func (s *Scheduler) observeGates() {
 // readProgress reads the open tasks, their runs, the armed timers and the open questions.
 func (s *Scheduler) readProgress(ctx context.Context) (progress, error) {
 	pr := progress{runs: map[model.TaskID][]model.Run{}, timers: map[model.TaskID][]store.Timer{},
-		leased: map[model.TaskID]bool{}, armed: map[model.TaskID][]store.Timer{}}
+		leased: map[model.TaskID]bool{}, armed: map[model.TaskID][]store.Timer{}, open: map[model.TaskID]bool{}}
 	var err error
 	if pr.tasks, err = s.d.Store.OpenTasks(ctx); err != nil {
 		return pr, fmt.Errorf("sched: reconcile: read the open tasks: %w", err)
 	}
 	var ids []model.TaskID
 	for _, t := range pr.tasks {
+		pr.open[t.ID] = true
 		if _, ok := s.project(t.Project); ok {
 			ids = append(ids, t.ID)
 		}
@@ -216,7 +209,7 @@ func (s *Scheduler) readProgress(ctx context.Context) (progress, error) {
 			return pr, fmt.Errorf("sched: reconcile: read the open questions: %w", err)
 		}
 	}
-	return pr, nil
+	return pr, s.loadUndriven(ctx, pr.tasks)
 }
 
 // gaps is what the reconciliation pass finds wrong with one open task; the zero value means it has a driver.
@@ -334,20 +327,6 @@ func (s *Scheduler) reconcileGaps(ctx context.Context, p config.Project, t model
 		return s.driveMergeError(ctx, p, t, runs)
 	}
 	return nil
-}
-
-// missingRunTimers lists the stall and timeout timers a working or stalled run of a running task lacks.
-func missingRunTimers(t model.Task, run model.Run, timers []store.Timer) []string {
-	if t.State != model.TaskRunning || (run.State != model.RunWorking && run.State != model.RunStalled) {
-		return nil
-	}
-	var missing []string
-	for _, kind := range runTimers {
-		if !slices.ContainsFunc(timers, func(tm store.Timer) bool { return tm.Kind == kind }) {
-			missing = append(missing, kind)
-		}
-	}
-	return missing
 }
 
 // disarmStale disarms timers, each with a reconciled event that names its kind.

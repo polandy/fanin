@@ -2,6 +2,9 @@ package api
 
 import (
 	"cmp"
+	"context"
+	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/polandy/fanin/internal/api/wire"
@@ -106,4 +109,36 @@ func undrivenIDs(f snapFacts) map[model.TaskID]bool {
 		}
 	}
 	return out
+}
+
+// doneWaits is the ids of the done tasks the open ones wait on: those of the window, and by one read the older ones.
+func (s *Server) doneWaits(ctx context.Context, f snapFacts) (map[model.TaskID]bool, error) {
+	out := make(map[model.TaskID]bool, len(f.done))
+	for _, t := range f.done {
+		out[t.ID] = true
+	}
+	var missing []model.TaskID
+	for _, t := range f.tasks {
+		for _, id := range t.After {
+			if !out[id] {
+				missing = append(missing, id)
+			}
+		}
+	}
+	older, err := s.Source().DoneIDsOf(ctx, missing)
+	if err != nil {
+		return nil, fmt.Errorf("read which waits are done: %w", err)
+	}
+	for id := range older {
+		out[id] = true
+	}
+	return out, nil
+}
+
+// errNoRepairer is an owner channel that cannot repair an undriven task; a build error, never a verdict.
+var errNoRepairer = errors.New("api: the owner channel has no RepairUndriven; build api.Config with internal/owner")
+
+// UndrivenRepairer runs the repair an undriven task names (SCENARIOS WD-30).
+type UndrivenRepairer interface {
+	RepairUndriven(ctx context.Context, task model.TaskID) (model.UndrivenRepair, error)
 }

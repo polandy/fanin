@@ -133,6 +133,22 @@ func TestRepairUndriven(t *testing.T) {
 					t.Fatal(err)
 				}
 			}},
+		{name: "WD-30_a_repair_on_a_task_with_a_driving_timer_is_refused", want: "timer",
+			before: func(t *testing.T, e *env) {
+				e.undriven(t, model.RepairTakeReport)
+				e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+					_, err := tx.ArmTimer(ctx, store.Timer{Project: proj, TaskID: taskID, Kind: "gate_retry",
+						DueAt: time.Date(2026, 3, 4, 6, 0, 0, 0, time.UTC)})
+					return err
+				})
+			}},
+		{name: "WD-30_a_repair_on_a_task_whose_run_moved_is_refused", want: "it moved on",
+			before: func(t *testing.T, e *env) {
+				e.undriven(t, model.RepairTakeReport)
+				e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+					return tx.SetRunState(ctx, runID, model.RunWorking, "")
+				})
+			}},
 	}
 	for _, tc := range refused {
 		t.Run(tc.name, func(t *testing.T) {
@@ -149,4 +165,89 @@ func TestRepairUndriven(t *testing.T) {
 			}
 		})
 	}
+	t.Run("WD-30_a_state_budget_watchdog_is_no_driver", func(t *testing.T) {
+		e := newEnv(t)
+		e.undriven(t, model.RepairTakeReport)
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.ArmTimer(ctx, store.Timer{Project: proj, TaskID: taskID, Kind: stateBudgetTimer,
+				DueAt: time.Date(2026, 3, 4, 6, 0, 0, 0, time.UTC)})
+			return err
+		})
+		if _, err := e.svc.RepairUndriven(ctx, taskID); err != nil {
+			t.Fatalf("RepairUndriven = %v, want the watchdog ignored", err)
+		}
+	})
+	mismatched := []struct {
+		name   string
+		repair model.UndrivenRepair
+		setup  func(t *testing.T, e *env)
+	}{
+		{name: "WD-30_take_the_report_without_a_late_done_pr_is_refused", repair: model.RepairTakeReport,
+			setup: func(t *testing.T, e *env) {
+				e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+					if err := tx.SetRunState(ctx, runID, model.RunWorking, ""); err != nil {
+						return err
+					}
+					return tx.SetRunState(ctx, runID, model.RunReported, "")
+				})
+			}},
+		{name: "WD-30_take_the_report_of_a_late_result_without_a_pr_is_refused", repair: model.RepairTakeReport,
+			setup: func(t *testing.T, e *env) {
+				e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+					if err := tx.SetRunState(ctx, runID, model.RunWorking, ""); err != nil {
+						return err
+					}
+					if err := tx.SetRunState(ctx, runID, model.RunReported, ""); err != nil {
+						return err
+					}
+					return tx.RecordLateResult(ctx, runID, model.Result{Kind: model.ResultNothing, Text: "none"})
+				})
+			}},
+		{name: "WD-30_retry_gate_without_a_reported_pr_is_refused", repair: model.RepairRetryGate,
+			setup: func(t *testing.T, e *env) {
+				e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+					if err := tx.SetRunState(ctx, runID, model.RunWorking, ""); err != nil {
+						return err
+					}
+					return tx.SetRunState(ctx, runID, model.RunReported, "")
+				})
+			}},
+	}
+	for _, tc := range mismatched {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			tc.setup(t, e)
+			e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventUndriven, Project: proj, TaskID: taskID,
+					RunID: runID, Detail: "no driver", Attrs: model.Attrs{model.AttrRepair: string(tc.repair),
+						model.AttrTaskState: string(model.TaskRunning), model.AttrRunState: string(model.RunReported)}})
+				return err
+			})
+			if _, err := e.svc.RepairUndriven(ctx, taskID); !errors.Is(err, ErrNotWaiting) {
+				t.Fatalf("RepairUndriven = %v, want ErrNotWaiting", err)
+			}
+			if d := e.events(t, model.EventDriven); len(d) != 0 {
+				t.Errorf("driven events = %q, want none after a refused repair", d)
+			}
+		})
+	}
+	t.Run("WD-30_retry_gate_moves_a_gating_task_back_to_running", func(t *testing.T) {
+		e := newEnv(t)
+		e.reportPR(t)
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.SetTaskState(ctx, taskID, model.TaskGating, ""); err != nil {
+				return err
+			}
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventUndriven, Project: proj, TaskID: taskID, RunID: runID,
+				Detail: "idle gate", Attrs: model.Attrs{model.AttrRepair: string(model.RepairRetryGate),
+					model.AttrTaskState: string(model.TaskGating), model.AttrRunState: string(model.RunReported)}})
+			return err
+		})
+		if _, err := e.svc.RepairUndriven(ctx, taskID); err != nil {
+			t.Fatal(err)
+		}
+		if s := e.state(t); s != model.TaskRunning {
+			t.Errorf("state = %s, want running", s)
+		}
+	})
 }

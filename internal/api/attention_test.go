@@ -113,7 +113,7 @@ func TestUIR13StageAndAttention(t *testing.T) {
 		{
 			name: "WD-29 an open question outranks the undriven flag", stage: wire.StageOwner,
 			task: wire.Task{ID: "a", State: string(model.TaskGating), Undriven: &wire.Undriven{Since: asked,
-				Repair: string(model.RepairRetryGate), Detail: "idle"}},
+				Repair: string(model.RepairRetryGate), Detail: askedTable}},
 			snap: wire.Snapshot{Questions: []wire.Question{{ID: "q1", TaskID: "a", Question: askedTable, AskedAt: asked}}},
 			want: &wire.Attention{Kind: wire.AttentionQuestion, Owner: true, Reason: askedTable},
 		},

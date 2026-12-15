@@ -202,7 +202,6 @@ type Owner interface {
 	WidenScope(ctx context.Context, task model.TaskID, globs []string, reason string) error
 	Drop(ctx context.Context, task model.TaskID, reason string) error
 	Promote(ctx context.Context, task model.TaskID, reason string) error
-	RepairUndriven(ctx context.Context, task model.TaskID) (model.UndrivenRepair, error)
 }
 
 // Server is the state the route handlers share.

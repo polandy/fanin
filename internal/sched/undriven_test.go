@@ -8,10 +8,13 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+// driverRun is the run of the driverOf cases.
+const driverRun model.RunID = "a1-1"
+
 // see SCENARIOS WD-29
 func TestDriverOf(t *testing.T) {
-	working := model.Run{ID: "a1-1", State: model.RunWorking}
-	reported := model.Run{ID: "a1-1", State: model.RunReported}
+	working := model.Run{ID: driverRun, State: model.RunWorking}
+	reported := model.Run{ID: driverRun, State: model.RunReported}
 	cases := []struct {
 		name string
 		in   driverInput
@@ -19,7 +22,7 @@ func TestDriverOf(t *testing.T) {
 	}{
 		{name: "WD-29_a_working_run_drives", in: driverInput{state: model.TaskRunning, run: working}, want: model.DriverRun},
 		{name: "WD-29_a_starting_run_drives", in: driverInput{state: model.TaskRunning,
-			run: model.Run{ID: "a1-1", State: model.RunStarting}}, want: model.DriverRun},
+			run: model.Run{ID: driverRun, State: model.RunStarting}}, want: model.DriverRun},
 		{name: "WD-29_an_armed_timer_drives", in: driverInput{state: model.TaskRunning, run: reported, timers: 1},
 			want: model.DriverTimer},
 		{name: "WD-29_a_reconcile_repair_in_backoff_drives", in: driverInput{state: model.TaskPostMerge, repairing: true},
@@ -169,6 +172,52 @@ func TestUndriven(t *testing.T) {
 		}
 		if n := r.stats.NoDriver(); n != 0 {
 			t.Errorf("tasks without driver = %d, want 0", n)
+		}
+	})
+	t.Run("WD-29_a_restart_does_not_flag_the_task_again", func(t *testing.T) {
+		r, _ := widenRig(t, guardConfig(), nil)
+		r.withOwner()
+		r.start()
+		run := r.startScoped("a1", widenBase)
+		r.lateKept(run)
+		for range 2 {
+			r.advance(ReconcileEvery)
+			r.drained()
+		}
+		r.restart()
+		for range 3 {
+			r.advance(ReconcileEvery)
+			r.drained()
+		}
+		if got := r.fullEvents("a1", model.EventUndriven); len(got) != 1 {
+			t.Errorf("undriven events after a restart = %d, want one", len(got))
+		}
+		if n := r.stats.NoDriver(); n != 1 {
+			t.Errorf("tasks without driver = %d, want 1", n)
+		}
+	})
+	t.Run("WD-29_an_idle_gating_task_names_retry_gate", func(t *testing.T) {
+		r, _ := widenRig(t, guardConfig(), nil)
+		r.withOwner()
+		r.start()
+		run := r.startScoped("a1", widenBase)
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.SetTaskState(ctx, "a1", model.TaskGating, ""); err != nil {
+				return err
+			}
+			if err := tx.SetRunState(ctx, run.ID, model.RunReported, ""); err != nil {
+				return err
+			}
+			return tx.SetRunResult(ctx, run.ID, donePR)
+		})
+		r.drained()
+		for range 2 {
+			r.advance(ReconcileEvery)
+			r.drained()
+		}
+		got := r.fullEvents("a1", model.EventUndriven)
+		if len(got) != 1 || got[0].Attrs[model.AttrRepair] != string(model.RepairRetryGate) {
+			t.Errorf("undriven events = %+v, want one naming retry_gate; task %s, reconciled %q, driven %q", got, r.task("a1").State, r.events("a1", model.EventReconciled), r.events("a1", model.EventDriven))
 		}
 	})
 }

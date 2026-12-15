@@ -166,30 +166,6 @@ func (s *Server) readFacts(ctx context.Context, window time.Duration) (snapFacts
 	return f, err
 }
 
-// doneWaits is the ids of the done tasks the open ones wait on: those of the window, and by one read the older ones.
-func (s *Server) doneWaits(ctx context.Context, f snapFacts) (map[model.TaskID]bool, error) {
-	out := make(map[model.TaskID]bool, len(f.done))
-	for _, t := range f.done {
-		out[t.ID] = true
-	}
-	var missing []model.TaskID
-	for _, t := range f.tasks {
-		for _, id := range t.After {
-			if !out[id] {
-				missing = append(missing, id)
-			}
-		}
-	}
-	older, err := s.Source().DoneIDsOf(ctx, missing)
-	if err != nil {
-		return nil, fmt.Errorf("read which waits are done: %w", err)
-	}
-	for id := range older {
-		out[id] = true
-	}
-	return out, nil
-}
-
 // headSection sets the drains, leases, milestones and the deploy record.
 func (s *Server) headSection(ctx context.Context, snap *wire.Snapshot) error {
 	src := s.Source()
