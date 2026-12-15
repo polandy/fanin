@@ -99,6 +99,11 @@ func (t *Tx) queueRanks(ctx context.Context, project string, skip model.TaskID) 
 	})
 }
 
+// SetTaskRank sets the rank of task id; a replacement takes the place of the task it replaces (SCENARIOS OA-67).
+func (t *Tx) SetTaskRank(ctx context.Context, id model.TaskID, rank int64) error {
+	return t.setRank(ctx, id, rank)
+}
+
 func (t *Tx) setRank(ctx context.Context, id model.TaskID, rank int64) error {
 	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET rank = ?, updated_at = ?, revision = revision + 1 WHERE id = ?`,
 		rank, toDB(t.now), string(id)); err != nil {
