@@ -8,6 +8,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
@@ -34,25 +35,40 @@ func decisionSetup(t *testing.T, body string, files []string, comments ...[]forg
 func TestReviewDecisionSpecOC52(t *testing.T) {
 	t.Run("OC-52_a_decision_without_a_spec_diff_is_flagged", func(t *testing.T) {
 		r := decisionSetup(t, decisionBody, []string{"internal/owner/policy.go"}, nil,
-			[]forge.Comment{comment(9, readyBody)}, []forge.Comment{comment(9, notReadyBody)})
-		r.script(testutil.Reply{Stdout: okJSON}, testutil.Reply{Stdout: okJSON})
-		got, err := r.review()
-		if err != nil {
+			[]forge.Comment{comment(9, notReadyBody)})
+		r.script(testutil.Reply{Stdout: okJSON})
+		if _, err := r.review(); err != nil {
 			t.Fatalf("Review: %v", err)
 		}
 		r.rr.Done()
-		if got.Verdict != review.NotReady {
-			t.Errorf("verdict = %q, want %q", got.Verdict, review.NotReady)
-		}
 		first := promptOf(t, r.rr, 0)
-		for _, want := range []string{review.DecisionSpecHeader, "- " + decisionItem, "blocker"} {
+		for _, want := range []string{review.DecisionSpecHeader, "- " + decisionItem, "blocker", "already says so"} {
 			if !strings.Contains(first, want) {
 				t.Errorf("prompt lacks %q:\n%s", want, first)
 			}
 		}
-		if retry := promptOf(t, r.rr, 1); !strings.Contains(retry, review.CorrectionNote) ||
-			!strings.Contains(retry, "spec change") {
-			t.Errorf("retry prompt does not name the missing spec change:\n%s", retry)
+	})
+	t.Run("OC-52_a_ready_verdict_becomes_not_ready_with_the_blocker", func(t *testing.T) {
+		r := decisionSetup(t, decisionBody, []string{"internal/owner/policy.go"}, nil,
+			[]forge.Comment{comment(9, readyBody)})
+		r.script(testutil.Reply{Stdout: okJSON})
+		got, err := r.review()
+		if err != nil {
+			t.Fatalf("Review: %v, want a not-ready verdict, never an unreadable review", err)
+		}
+		r.rr.Done()
+		if errors.Is(err, review.ErrUnreadable) {
+			t.Errorf("err = %v, want none", err)
+		}
+		if got.Verdict != review.NotReady {
+			t.Errorf("verdict = %q, want %q", got.Verdict, review.NotReady)
+		}
+		if len(got.Blockers) != 1 || got.Blockers[0].Class != model.BlockerMustFix || !got.Blockers[0].Open() ||
+			!strings.Contains(got.Blockers[0].Summary, decisionItem) {
+			t.Errorf("blockers = %+v, want one open must-fix naming %q", got.Blockers, decisionItem)
+		}
+		if !strings.Contains(got.Text, decisionItem) {
+			t.Errorf("text = %q, want it to name the decision", got.Text)
 		}
 	})
 	t.Run("OC-52_a_decision_with_its_spec_diff_passes", func(t *testing.T) {
