@@ -627,7 +627,7 @@ nothing drives, a predecessor that is canceled, failed, parked or itself stuck).
 - `verify_red_outside_diff`: the test's key (`model.SuspectKey`, the path without `:<line>`) is recorded in
   `suspect_tests` (event `suspect_test`). When it is the `SuspectRepeats` (2) naming since the test's last fix
   task and no fix task of it is live, one fix task is queued: shape PR, priority high, title
-  `fix(test): red outside the diff: <key>`, the prompt names the reporting tasks and says a go test timeout's hung test is the one under `running tests:`, not the goroutines parked in `t.Parallel()`. A PR task with fewer than
+  `fix(test): red outside the diff: <key>`, the prompt names the reporting tasks, carries the timing rule (`SuspectFixGuide`, QL-40) and says a go test timeout's hung test is the one under `running tests:`, not the goroutines parked in `t.Parallel()`. A PR task with fewer than
   Exception (BR-11): when another open task of the project (queued, running, gating or paused) names the key in
   its title or text, no fix task is queued. The reporting task waits on the key (`suspect_wait`) and a
   `suspect_test` event with the detail `no fix task queued: open task <id> already names <key>` is recorded; that
@@ -1081,7 +1081,7 @@ the fix with a hint or keep the hold (MG-17). A lifted hold never reopens for th
 
 A red that only the next merge can heal clears without the owner (MG-18). The fix task's prompt (`CIFixGuide`) asks it
 to land a commit of its own, e.g. a dated docs note, when no code fixes the red; its PR merges under the hold as the
-fix. Once the fix task reported `nothing` and the base is still on the head the hold opened for (`BaseSHA`), any PR
+fix. It ends with the timing rule (`prompt.TimingRule`, QL-40), as do the suspect-test and flaky-triage fix tasks. Once the fix task reported `nothing` and the base is still on the head the hold opened for (`BaseSHA`), any PR
 green on every gate merges under the hold (`healsRed`); the timer or the next merge lifts the hold on a green base.
 A base on another red head, or a fix task that reported nothing else, keeps the merges held.
 

@@ -344,7 +344,7 @@ Every RED carries its cause (`gate.Cause`): `closed` (not open, or another base)
 checks; on Gitea any other RED), `no_verify` and `verify` (the verify stage after CI, VF-10), `no_review` (a GitHub head without any review, every other check green), `review`
 (none with a verdict, or a failed one), `timeout` (a wait or poll limit) or `unposted` (a GitHub wait limit
 reached while a required check was never posted, GH-20) or `never_started` and `behind` (a required check absent
-after `required_wait` with nothing running, on a current head or one behind the base, GH-59) or `series` (MG-30) or `reserve` (a new numbered file whose number the PR's task did not reserve, CH-53) or `learned` (a learn task's PR whose body lacks its `## Learned` section or `Learned-Cause` trailer, [learn](learn.md), LR-8) or `forge_outage` (runs of the head ended in `startup_failure`, GH-56). A conflict wins over failed checks. The scheduler picks the nudge by it.
+after `required_wait` with nothing running, on a current head or one behind the base, GH-59) or `series` (MG-30) or `reserve` (a new numbered file whose number the PR's task did not reserve, CH-53) or `learned` (a learn task's PR whose body lacks its `## Learned` section or `Learned-Cause` trailer, [learn](learn.md), LR-8) or `timing_fix` (a diff that only loosens test timing, QL-39) or `forge_outage` (runs of the head ended in `startup_failure`, GH-56). A conflict wins over failed checks. The scheduler picks the nudge by it.
 `Result.Also` lists the causes the reasons name besides `Cause`, in the order `conflict`, `ci`, `review`
 (GH-17); `Cause` is the first of them. A RED with one cause has none. A `ci` RED with no other cause whose failed
 checks are all named by the project's active ci hold parks the task on that hold instead of a nudge (GH-49).
@@ -421,6 +421,39 @@ fails (network, auth) is an error wrapping `ErrUnreadable`, retried like any unr
 fanin's own list is [`.fanin/owner-paths`](../../../.fanin/owner-paths): scope checks and widening, the gate and its
 verdicts, quality guards, owner-only actions and their authorisation, merge policy, hold handling, the hooks that
 deny pushes, and the config code and schema that switch any of these.
+
+## Timing-only fixes (SCENARIOS QL-37 to QL-40)
+
+Owner rule: a timing failure is never fixed by a longer timeout, a retry, a sleep, `waitForTimeout`, `test.slow()`, a
+skip or fixme, or retry config; the fix gives the production code a deterministic seam (a completion signal, a
+settled state, an injected clock) and the test asserts on it. The gate enforces the mechanical part on every PR, not
+only on fix tasks: `cmd/fanind` sets `Target.TimingCheck` for every target.
+
+When every other check is green, or only the review is missing (`no_review`, so no review run is spent on such a
+diff), `gate.Read` reads the PR's diff (`forge.Patches`) and `timingfix.Only` judges it. A pending or otherwise red
+head reads nothing. The diff is timing-only when all of these hold:
+
+- every changed file is a test file (`_test.go`, `*.spec.*`/`*.test.*` scripts, `_test.py`, `test_*.py`,
+  `conftest.py`, a path under `test/`, `tests/`, `e2e/`, `__tests__/` or `testdata/`, or a Playwright, Vitest, Jest,
+  Cypress or Karma config) or a Markdown doc; any other file counts as a seam change;
+- every added code line of a test file is a timing line: it names a timeout, deadline, sleep, `.slow(`, retry or
+  retries, a skip call, fixme, flaky or a Go `time.Second`/`Millisecond`/`Minute`; blank and comment lines do not
+  count;
+- every removed code line is a timing line too, or an added timing line only extends it by one insertion
+  (`toBeVisible()` becoming `toBeVisible({ timeout: n })`);
+- at least one timing line is added, so removing a sleep is never flagged.
+
+Any other added or removed line (a new assertion, an emitted signal) counts as a seam and the gate stays as it was;
+so does a test file without hunks (binary or too large), which cannot be judged. A timing-only diff is RED with cause
+`timing_fix` (event reason `timing_fix`, red cause `test`), the head, its first five timing lines as `<file>: <line>`
+and `gate.TimingFixReason`. The scheduler treats it like a CI red: a `nudge-fix` round naming the reasons, no owner
+question. The check runs before the owner-path and guard checks, so the worker fixes the diff before the owner is
+asked for a go. A forge without `Patches` or a diff read that fails is an error wrapping `ErrUnreadable`, never a pass.
+
+The review prompt and every prompt that fixes a failing test carry the same rule (`prompt.TimingRule`, QL-40): the
+`nudge-fix` round, the ci hold fix task (`CIFixGuide`), the suspect-test fix task (`SuspectFixGuide`) and the flaky
+triage's fix task (`FlakyFixText`). They also require a `Root cause:` section in the PR description that names the
+cause, not the symptom. A diff that raises a timeout next to a real seam passes the gate; the review judges it.
 
 ## Docs-only (SCENARIOS GH-12)
 

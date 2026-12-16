@@ -310,6 +310,8 @@ func TestDaemonForges(t *testing.T) {
 			r.Expect(viewArgv, testutil.Reply{Stdout: ghView(tc.conclusion)})
 			if tc.want == gate.Green {
 				r.Expect(compareArgv, testutil.Reply{Stdout: `{"ahead_by":0,"files":[]}`})
+				r.Expect([]string{"gh", "pr", "diff", "7", "--repo", ghRepo},
+					testutil.Reply{Stdout: "diff --git a/main.go b/main.go\n--- a/main.go\n+++ b/main.go\n@@ -1 +1 @@\n+x\n"})
 			}
 			reader, target, err := f.For(t.Context(), betaOf(t, cfg), ghPRNumber)
 			if err != nil {
@@ -322,7 +324,7 @@ func TestDaemonForges(t *testing.T) {
 			got := target
 			got.Series = nil
 			want := gate.Target{Kind: forge.KindGitHub, Repo: ghRepo, Number: ghPRNumber, Base: baseBranch,
-				Now: time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)}
+				Now: time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC), TimingCheck: true}
 			if diff := cmp.Diff(want, got); diff != "" {
 				t.Errorf("target (-want +got):\n%s", diff)
 			}

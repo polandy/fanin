@@ -43,7 +43,7 @@ const (
 	CIFixGuide = "\n\nIf the red is not a code defect (a check that reads only the head commit of the base branch, " +
 		"say a commit trailer), do not report nothing: land a legitimate commit of your own as your PR, for example " +
 		"a dated docs note recording the missing decision, with the trailers the check wants. fanind merges the fix " +
-		"PR under the hold once its gate is green."
+		"PR under the hold once its gate is green.\n\n" + prompt.TimingRule
 	// CIFixCancelledLog is logged when the fix task of a ci hold is cancelled while its base is not green.
 	CIFixCancelledLog = "sched: fix task cancelled while its ci hold stands; asking the owner"
 )

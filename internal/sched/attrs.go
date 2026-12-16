@@ -67,6 +67,8 @@ func gateReason(c gate.Cause) (model.GateReason, error) {
 		return model.ReasonVerifyFailed, nil
 	case gate.CauseLearned:
 		return model.ReasonLearned, nil
+	case gate.CauseTimingFix:
+		return model.ReasonTimingFix, nil
 	}
 	return "", fmt.Errorf("%w: %q; add it to gateReason", ErrNoGateReason, c)
 }

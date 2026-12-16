@@ -228,6 +228,8 @@ type Target struct {
 	EarlierReds []EarlierRed
 	// Learned is the red cause of the PR's learn task; its body must carry the Learned section and trailer (LR-8).
 	Learned string
+	// TimingCheck turns on the check that turns a diff which only loosens test timing RED (QL-39).
+	TimingCheck bool
 }
 
 // Read reads t once and returns its verdict; a read that fails is an error wrapping ErrUnreadable.
@@ -238,6 +240,9 @@ func Read(ctx context.Context, r Reader, t Target) (Result, error) {
 	}
 	if err == nil && res.Verdict != Red && head != "" && t.Learned != "" {
 		res, err = learnedGuard(ctx, r, t, res, head)
+	}
+	if err == nil && timingCheck(t, res) {
+		res, err = timingGuard(ctx, r, t, res)
 	}
 	if err != nil || !res.Verdict.IsGreen() || (len(t.GuardPaths) == 0 && t.OwnerPathsFile == "") || t.GuardGo {
 		return res, err
