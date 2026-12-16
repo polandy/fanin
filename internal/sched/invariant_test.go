@@ -276,7 +276,9 @@ func (h *harness) checkPhases(ctx context.Context) {
 	if ctx.Err() != nil {
 		return
 	}
+	h.rawMu.RLock()
 	rows, err := h.st.PhaseRows(ctx)
+	h.rawMu.RUnlock()
 	if err != nil {
 		return
 	}

@@ -51,8 +51,13 @@ func (h *harness) exec(ctx context.Context, stmt string) error {
 	if err != nil {
 		return err
 	}
+	input := phaseInput.MatchString(stmt)
+	if input {
+		h.rawMu.Lock()
+		defer h.rawMu.Unlock()
+	}
 	_, err = db.ExecContext(ctx, stmt)
-	if err == nil && phaseInput.MatchString(stmt) {
+	if err == nil && input {
 		// The statement went past the store: derive the phases again, as its writes would (RP-47).
 		if _, err = db.ExecContext(ctx, `UPDATE tasks SET phase = ''`); err == nil {
 			_, err = h.st.BackfillPhases(ctx)

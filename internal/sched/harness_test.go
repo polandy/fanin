@@ -193,7 +193,9 @@ type harness struct {
 	clockHook atomic.Bool
 	seen      map[string]bool
 	// phaseMu guards phasesSeen, the stored phases checkPhases compared, by phase (SCENARIOS RP-48).
-	phaseMu    sync.Mutex
+	phaseMu sync.Mutex
+	// rawMu keeps checkPhases out while a raw statement and the phase re-derivation after it run (RP-48).
+	rawMu      sync.RWMutex
 	phasesSeen map[model.TaskPhase]int
 	// onViolation, when set, takes each violation instead of failing the test; onStuck takes until's give-up.
 	onViolation func(string)
