@@ -371,9 +371,9 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   | Phase | Task | Since (the newest of) | Budget key, default |
   |---|---|---|---|
   | `reported` | running, latest run `reported` | `state_since`, `result_reported` | `reported`, 2m |
-  | `gate_read` | gating, no verdict at or after `since`, no CI wait timer | `state_since`, `gate_retried` | `gate_read`, 2m |
+  | `gate_read` | gating, no verdict at or after `since`, no CI wait timer and no kept pending gate state | `state_since`, `gate_retried` | `gate_read`, 2m |
   | `review_start` | gating, the current verdict is red only for `no review for head` | the verdict, `review_failed`, `review_timed_out` | `review_start`, 10m |
-  | `ci_pending` | gating, a `gate_wait`, `gate_poll` or `gate_settle` timer armed | `state_since`, `gate_retried`, the current verdict | `ci_pending`, 2h |
+  | `ci_pending` | gating, a `gate_wait`, `gate_poll` or `gate_settle` timer armed, or the gate turn keeps a pending wait while it reads again | `state_since`, `gate_retried`, the current verdict | `ci_pending`, 2h |
   | `queued_blocked` | queued, recorded wait `predecessor` (its first open `after` task not live), `active_pr` or `parked_ceiling` | `state_since`, `queue_waiting`, `task_released`, `task_edited`, the `state_since` of that `after` task | `queued_blocked`, 24h |
   | `owner_wait` | `needs_owner` or `paused`, newest `task_state` not retryable | `state_since`, `question_answered` | `owner_reminder`, 24h |
 
