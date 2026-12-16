@@ -23,7 +23,9 @@ session registers one of them.
   `type`, `task`, `project`, `limit`; `next_cursor` is the next `after`), `fanin_questions` (`project`, `task`) and
   `fanin_hosts` (the snapshot's hosts; `[]` without a fleet view).
 - The server holds no token: the client is built without one, so only the daemon's unauthenticated read routes
-  answer. Every tool is `faninmcp.ReadOnlyTool`; `internal/apimcp/testdata/tools.golden.json` pins the list and schemas
+  answer. Known gap: the daemon's read tier needs the owner token, a session or a trusted proxy ([API](api.md#owner-token)),
+  so against such a daemon every tool answers a 401 tool error until the daemon opens a token-free read route or the
+  read-only server takes a read credential (follow-up; [user page](../../user/api.md#mcp) says so). Every tool is `faninmcp.ReadOnlyTool`; `internal/apimcp/testdata/tools.golden.json` pins the list and schemas
   (`go test ./internal/apimcp -update`) and the test fails for a tool that is not read-only (OA-81).
 - Parity (OA-82): `TestOA82EveryToolMatchesTheClientOnTheSameFixtures` serves fixed answers, calls the client and the
   tool and compares the JSON; it also asserts no request carried an Authorization header.
