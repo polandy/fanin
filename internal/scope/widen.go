@@ -13,6 +13,9 @@ const MaxSelfWidened = 10
 // WorkflowDirs are the forge workflow directories fanind never widens a scope into on its own.
 var WorkflowDirs = pathglob.WorkflowDirs
 
+// DocDirs are the documentation directories whose exact files fanind widens into even where scope_auto_widen is off.
+var DocDirs = []string{"docs/dev/", "docs/user/"}
+
 // globChars mark a path as a glob, not an exact file.
 const globChars = "*?["
 
@@ -108,7 +111,7 @@ func isPattern(p string) bool { return strings.ContainsAny(p, globChars) || stri
 // may: switched on, exact files only, no guard path, no workflow file, none in another open task's scope, and both
 // caps kept (SCENARIOS SC-4, SC-5).
 func CheckWiden(f WidenFacts) Refusal {
-	if !f.Enabled {
+	if !f.Enabled && !f.docsOnly() {
 		return RefusedOff
 	}
 	if len(f.Paths) == 0 || Validate(f.Paths) != nil ||
@@ -128,6 +131,13 @@ func CheckWiden(f WidenFacts) Refusal {
 		return RefusedOtherTask
 	}
 	return f.checkCaps()
+}
+
+// docsOnly reports whether every path is an exact file under DocDirs and none is protected or a guard path.
+func (f WidenFacts) docsOnly() bool {
+	return len(f.Paths) > 0 && !slices.ContainsFunc(f.Paths, func(p string) bool {
+		return !exactFile(p) || !slices.ContainsFunc(DocDirs, func(d string) bool { return strings.HasPrefix(p, d) })
+	}) && len(Protected(f.GuardPaths, f.Paths)) == 0
 }
 
 // checkQuestion is the protected and other-task rule for the paths of a worker's scope question.

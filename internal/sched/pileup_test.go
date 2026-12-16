@@ -671,13 +671,13 @@ func TestFixParkNeedsNoSecondQuestion(t *testing.T) {
 	ask := func(h *harness, svc *owner.Service, kind model.QuestionKind) {
 		h.t.Helper()
 		_, err := svc.AskNote(h.t.Context(), model.OwnerQuestion{ID: "q-" + string(kind), TaskID: fixID,
-			Project: projAlpha, Kind: kind, Question: "widen the scope?",
+			Project: projAlpha, Kind: kind, Question: "widen the scope?", WidenPaths: []string{"docs/dev/spec/sweep.md"},
 			Options: []model.Option{{Label: model.ScopeWiden}, {Label: model.ScopeLeave}}})
 		if err != nil {
 			h.t.Fatal(err)
 		}
 	}
-	for _, kind := range []model.QuestionKind{model.QuestionScope, model.QuestionStuck} {
+	for _, kind := range []model.QuestionKind{model.QuestionScope} {
 		t.Run("SC-32_an_open_"+string(kind)+"_question_raises_no_parked_question", func(t *testing.T) {
 			h := newHarness(t, testConfig())
 			svc := h.withOwner()

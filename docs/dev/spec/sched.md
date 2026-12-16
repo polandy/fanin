@@ -192,7 +192,7 @@ re-pointed to it). A store error reading the lane tasks or a cause aborts the tr
 
 `watchParked` (`internal/sched/parked.go`) raises one `parked` question when a ready task is refused at the ceiling
 and a parked PR that only the owner unparks has no open question of its own (`ownerParked`; the question names those
-PRs), and one per fix-lane task that parks, naming the chain it blocks; each closes once its cause is gone. The board
+PRs), and one per fix-lane task that parks, naming the chain it blocks, unless the task has an open scope question (SC-32): one question per cause. Each closes once its cause is gone. The board
 shows a waiting task under `next` with `blocked` and `waits (active PR #<n> of <task>)`. A `stop` hold (MG-9, GH-20)
 comes first: it keeps even the tasks the limits let through.
 
