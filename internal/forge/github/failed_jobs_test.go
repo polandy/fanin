@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/digest"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
@@ -101,6 +102,26 @@ func TestFailedLogOfARunInProgress(t *testing.T) {
 		r.Expect(jobsArgv, testutil.Reply{Stdout: notJSON})
 		if _, err := c.FailedLog(context.Background(), repo, headSHA, forge.FailLogMax); !errors.Is(err, forge.ErrUnreadable) {
 			t.Errorf("FailedLog = %v; want ErrUnreadable", err)
+		}
+	})
+}
+
+// see SCENARIOS TR-8
+func TestFailedLogReadsTheFailingAssertionWhileRunsPending(t *testing.T) {
+	t.Run("TR-8_the_job_log_not_the_run_level_log_names_the_expect_failure", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(pendingListArgv, testutil.Reply{Stdout: pendingRuns})
+		r.Expect(jobsArgv, testutil.Reply{Stdout: failedJobs})
+		r.Expect(jobLogArgv, testutil.Reply{Stdout: "2026-12-13T10:00:02.1000000Z Fontconfig error: no cache\n" +
+			"2026-12-13T10:00:03.1000000Z   1) [chromium] › tests/e2e/a.spec.ts:43:5 › board › shows ──\n" +
+			"2026-12-13T10:00:03.2000000Z     Error: expect(locator).toBeVisible()\n"})
+		got, err := c.FailedLog(context.Background(), repo, headSHA, forge.FailLogMax)
+		if err != nil {
+			t.Fatalf("FailedLog: %v", err)
+		}
+		d := digest.Parse(got)
+		if len(d.Jobs) != 1 || d.Jobs[0].FirstError != "Error: expect(locator).toBeVisible()" {
+			t.Errorf("digest = %+v, want the expect() failure as first error", d.Jobs)
 		}
 	})
 }

@@ -61,6 +61,12 @@ func triageRig(t *testing.T, upgrade string, res triage.Result, err error) (*mer
 // triageRigWith is triageRig with the given triager.
 func triageRigWith(t *testing.T, upgrade string, tr *fakeTriager) (*mergeRig, *fakeTriager) {
 	t.Helper()
+	return triageRigLog(t, upgrade, tr, nil)
+}
+
+// triageRigLog is triageRigWith with the failed CI log reader fl.
+func triageRigLog(t *testing.T, upgrade string, tr *fakeTriager, fl FailLogs) (*mergeRig, *fakeTriager) {
+	t.Helper()
 	cfg := mergeConfig()
 	p := &cfg.Projects[0]
 	p.Budgets.FixRoundsPerRun = 4
@@ -68,6 +74,9 @@ func triageRigWith(t *testing.T, upgrade string, tr *fakeTriager) (*mergeRig, *f
 	p.ModelRules = config.ModelRules{Upgrade: upgrade}
 	r := prRig(t, cfg, redPR())
 	r.triager = tr
+	if fl != nil {
+		r.failLog = fl
+	}
 	r.start()
 	return r, tr
 }
@@ -364,4 +373,47 @@ func TestTriageUnwritable(t *testing.T) {
 			}
 		})
 	}
+}
+
+// pwOwnLog is the failed job log of a Playwright run: a Fontconfig warning first, then the failing expect().
+const pwOwnLog = "web\te2e\t2026-12-16T09:00:00Z Fontconfig error: No writable cache directories\n" +
+	"web\te2e\t2026-12-16T09:00:01Z   1) [chromium] › tests/e2e/a.spec.ts:43:5 › board › shows the card ──────\n" +
+	"web\te2e\t2026-12-16T09:00:01Z     Error: expect(locator).toBeVisible()\n" +
+	"web\te2e\t2026-12-16T09:00:01Z     Expected: visible\n" +
+	"web\te2e\t2026-12-16T09:00:02Z   1 failed\n"
+
+func TestTriageReadsTheFailure(t *testing.T) {
+	t.Run("TR-8_a_failing_test_of_the_task_is_its_own_failure_not_environment", func(t *testing.T) {
+		r, tr := triageRigLog(t, modelOpus, &fakeTriager{res: triage.Result{Class: triage.ClassEnvironment, Diagnosis: "fontconfig"}},
+			&fakeFailLog{log: pwOwnLog})
+		r.twoRoundsThenRed()
+		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
+		if got := tr.requests(); len(got) != 0 {
+			t.Errorf("triage runs = %d, want none for a failure the log names", len(got))
+		}
+		if diff := cmp.Diff([]string{string(triage.ClassCapability)}, r.triageClasses("a1")); diff != "" {
+			t.Errorf("triage classes (-want +got):\n%s", diff)
+		}
+		got := r.events("a1", model.EventTriaged)
+		if len(got) != 1 || !strings.Contains(got[0], OwnTestFailure) ||
+			!strings.Contains(got[0], "Error: expect(locator).toBeVisible()") || strings.Contains(got[0], "Fontconfig") {
+			t.Errorf("triaged details = %q, want the extracted expect() failure", got)
+		}
+	})
+
+	t.Run("TR-9_an_unreadable_log_says_so_and_is_never_environment", func(t *testing.T) {
+		r, tr := triageRigLog(t, modelOpus, &fakeTriager{res: triage.Result{Class: triage.ClassEnvironment, Diagnosis: "x"}},
+			&fakeFailLog{err: errors.New("job log gone")})
+		r.twoRoundsThenRed()
+		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
+		if got := tr.requests(); len(got) != 0 {
+			t.Errorf("triage runs = %d, want none for an unreadable log", len(got))
+		}
+		if diff := cmp.Diff([]string{string(triage.ClassFailed)}, r.triageClasses("a1")); diff != "" {
+			t.Errorf("triage classes (-want +got):\n%s", diff)
+		}
+		if got := r.events("a1", model.EventTriaged); len(got) != 1 || !strings.Contains(got[0], LogsUnreadable) {
+			t.Errorf("triaged details = %q, want %q", got, LogsUnreadable)
+		}
+	})
 }

@@ -132,3 +132,29 @@ func TestFirstErrorSkipsNixProgress(t *testing.T) {
 		})
 	}
 }
+
+// see SCENARIOS TR-8
+func TestPlaywrightFailureBeforeNoise(t *testing.T) {
+	const pre = "web\te2e\t2026-12-16T09:00:00Z "
+	fontconfig := pre + "Fontconfig error: No writable cache directories\n"
+	for name, log := range map[string]string{
+		"numbered_header": fontconfig + pre + "  1) [chromium] › tests/e2e/a.spec.ts:43:5 › board › shows ──\n" +
+			pre + "    Error: expect(locator).toBeVisible()\n" + pre + "    Expected: visible\n",
+		"tick_line": fontconfig + pre + "  ✘  1 [chromium] › tests/e2e/a.spec.ts:43:5 › board › shows (5.0s)\n" +
+			pre + "    Error: expect(locator).toBeVisible()\n" + pre + "    Expected: visible\n",
+	} {
+		t.Run("TR-8_"+name, func(t *testing.T) {
+			d := digest.Parse(log)
+			j := d.Jobs[0]
+			if want := "Error: expect(locator).toBeVisible()"; j.FirstError != want {
+				t.Errorf("FirstError = %q, want %q", j.FirstError, want)
+			}
+			if diff := cmp.Diff([]string{"tests/e2e/a.spec.ts"}, j.Files); diff != "" {
+				t.Errorf("Files (-want +got):\n%s", diff)
+			}
+			if !strings.Contains(strings.Join(j.Assertions, "\n"), "Expected: visible") {
+				t.Errorf("Assertions = %q, want the expect diff", j.Assertions)
+			}
+		})
+	}
+}
