@@ -12,9 +12,13 @@ import (
 )
 
 const (
-	sha1 = "1111111111111111"
-	sha2 = "2222222222222222"
-	sha3 = "3333333333333333"
+	srcFile    = "internal/x/x.go"
+	testFile   = "internal/x/x_test.go"
+	specFile   = "docs/dev/spec/x.md"
+	readmeFile = "README.md"
+	wantOK     = "Test-first order: test first"
+	wantBroken = "Test-first order: broken"
+	isBroken   = "It is broken"
 )
 
 // logOf builds git log output: one record per commit, oldest first, each with its files.
@@ -52,21 +56,21 @@ func TestReviewTestFirstOrderOC60(t *testing.T) {
 		want    []string
 		notWant []string
 	}{
-		{"test_then_source_is_test_first", logOf([]string{"internal/x/x_test.go"}, []string{"internal/x/x.go", "docs/dev/spec/x.md"}),
-			[]string{review.CommitOrderHeader, "oldest first", "Test-first order: test first", "internal/x/x_test.go"},
-			[]string{"It is broken"}},
-		{"source_then_test_is_broken", logOf([]string{"internal/x/x.go"}, []string{"internal/x/x_test.go"}),
-			[]string{"Test-first order: broken", "source first changes in " + strings.Repeat("1", 12), "It is broken"}, nil},
-		{"one_commit_with_both_is_broken", logOf([]string{"internal/x/x.go", "internal/x/x_test.go"}),
-			[]string{"Test-first order: broken", "no commit of its own"}, nil},
-		{"source_without_any_test_is_broken", logOf([]string{"internal/x/x.go"}),
-			[]string{"Test-first order: broken", "no commit changes test files"}, nil},
-		{"docs_only_is_not_applicable", logOf([]string{"docs/dev/spec/x.md", "README.md"}),
-			[]string{"Test-first order: not applicable"}, []string{"It is broken"}},
-		{"a_merge_from_main_in_between_lists_no_files", logOf([]string{"internal/x/x_test.go"}, nil, []string{"internal/x/x.go"}),
-			[]string{"Test-first order: test first", "2. " + strings.Repeat("2", 16) + ": \n"}, []string{"It is broken"}},
-		{"docs_before_test_before_source_is_test_first", logOf([]string{"docs/dev/spec/x.md"}, []string{"testdata/a.golden"},
-			[]string{"cmd/x/main.go"}), []string{"Test-first order: test first"}, nil},
+		{"test_then_source_is_test_first", logOf([]string{testFile}, []string{srcFile, specFile}),
+			[]string{review.CommitOrderHeader, "oldest first", wantOK, testFile},
+			[]string{isBroken}},
+		{"source_then_test_is_broken", logOf([]string{srcFile}, []string{testFile}),
+			[]string{wantBroken, "source first changes in " + strings.Repeat("1", 12), isBroken}, nil},
+		{"one_commit_with_both_is_broken", logOf([]string{srcFile, testFile}),
+			[]string{wantBroken, "no commit of its own"}, nil},
+		{"source_without_any_test_is_broken", logOf([]string{srcFile}),
+			[]string{wantBroken, "no commit changes test files"}, nil},
+		{"docs_only_is_not_applicable", logOf([]string{specFile, readmeFile}),
+			[]string{"Test-first order: not applicable"}, []string{isBroken}},
+		{"a_merge_from_main_in_between_lists_no_files", logOf([]string{testFile}, nil, []string{srcFile}),
+			[]string{wantOK, "2. " + strings.Repeat("2", 16) + ": \n"}, []string{isBroken}},
+		{"docs_before_test_before_source_is_test_first", logOf([]string{specFile}, []string{"testdata/a.golden"},
+			[]string{"cmd/x/main.go"}), []string{wantOK}, nil},
 	}
 	for _, tt := range tests {
 		t.Run("OC-60_"+tt.name, func(t *testing.T) {
