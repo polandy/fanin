@@ -115,3 +115,26 @@ fanind repairs in Go what needs no judgement before any review or nudge; no LLM 
   cannot run is `ErrRun`, never a pass. `make ci` runs the marker check (`merge-markers-check`). A clean merge passes.
 - Source: owner task fanin-829 (PR #531: markers in `docs/dev/spec/ui.md`, a dropped `renderfixture/verify.go`).
   Test: `internal/hygiene/hygiene_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**PH-18**
+- Given: a reported PR head whose body names, on a line that says something is added, a migration file, a migration
+  or ADR number, or a scenario id that the head diff lacks (body names 0082, the diff has 0083 after a renumber).
+- Then: hygiene returns it as a violation naming the stale number and what the diff has, so the worker gets the
+  `nudge-hygiene` before any review or gate (no fix round, `RuleNudges` as PH-12). A matching body, a line that adds
+  nothing, a number whose series the diff does not touch and an empty body pass. An unreadable diff or tree is an
+  error, never a pass.
+- Source: owner task fanin-1040 (follow-up tasks 895, 903, 938, 941, 951, 960, 976, 977, 987, 988, 1029).
+  Test: `internal/hygiene/numbers_test.go`. Mark: CHANGES (new).
+
+**PH-19**
+- Given: a PR head in which two files carry the same number of a `clash_series` series (default `migrations/NNNN_`,
+  `adr/NNNN-`), at least one of them not on the base, as after a merge of the base into the branch.
+- Then: hygiene returns the duplicate as a violation (merge the base, renumber your file, push) before the gate; the
+  branch is never merged to the base with it. A duplicate that is already on the base is left alone.
+- Source: owner task fanin-1040. Test: `internal/hygiene/numbers_test.go`. Mark: CHANGES (new).
+
+**PH-20**
+- Given: a review run's prompt.
+- Then: it says fanind checked the numbers of the PR description against the diff (PH-18, PH-19) and that no
+  follow-up is filed for such a mismatch.
+- Source: owner task fanin-1040. Test: `internal/review/prompt_test.go`. Mark: CHANGES (new).

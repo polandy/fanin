@@ -485,7 +485,7 @@ within 30 s. A PENDING read after the wait has run out opens the next wait.
 An invalid target is final at once with `forge.ErrInvalidRequest`; a read refused as `forge.ErrAuth` or
 `forge.ErrNotFound` is final at once with that error, since no retry can help (GH-57).
 
-## PR hygiene (SCENARIOS PH-1 to PH-13)
+## PR hygiene (SCENARIOS PH-1 to PH-20)
 
 `internal/hygiene` and `sched.PRHygiene` run on every reported PR head after the head check and before the scope
 check and the gate, so no review or nudge is spent on what needs no judgement and no LLM is called:
@@ -506,6 +506,16 @@ check and the gate, so no review or nudge is spent on what needs no judgement an
   is `Report.Violations`: the scheduler sends one `nudge-hygiene` with the exact corrections, sets the task back to
   running and gates nothing; the nudge counts no fix round (PH-10). After `sched.RuleNudges` such nudges on a task the
   head is gated (PH-12). Unreadable commits are `hygiene.ErrCommits`, handled like any hygiene failure.
+- **Numbers (PH-18, PH-19).** `hygiene.Tidy.NumberCheck` (on in `cmd/fanind`) reads `origin/<branch>` against
+  `origin/<base>` in the same worktree after the catch-up. (a) `hygiene.BodyNumbers`: on a PR body line that says
+  something is added (add, new, create, introduce, renumber), a numbered file name (`0082_x.sql`), a `migration NNNN`
+  or `ADR-NNNN` number of a `clash_series` series the diff touches, or, on a line that says "scenario", a scenario id
+  (`GH-76`, `UI-R34`) must be in the diff; a stale one is a violation naming it and what the diff has. (b)
+  `hygiene.Duplicates`: two tracked files of one series with the same number, one of them not on the base (a merge of
+  the base kept a number the base took), is a violation to merge the base, renumber and push. Both ride the
+  `nudge-hygiene` path of the project rules (no fix round, `RuleNudges`), so the worker is sent back before the review
+  and nothing reaches the base. A git answer it cannot read is `ErrGit`, never a pass. The review prompt tells the
+  reviewer that fanind has checked these numbers and that no follow-up is filed for a mismatch (PH-20).
 - **Scope and required checks** stay Go too: `fanin/scope` is posted next (SC-2) and the gate holds a head without
   any CI check PENDING `no checks`, never green.
 

@@ -342,3 +342,5 @@ for a project with `review_kind: opencode`, in the sandbox clone named after the
 6. Parse as in The verdict, one retry with the correction note. Post the canonical text plus the model footer
    (`review.OCFooter`) with `gh pr comment --body-file -`, then the `fanin/review` status linking that comment.
    A failed comment post posts no status.
+
+The review prompt says that fanind checks the PR description's migration, ADR and scenario numbers against the diff before the review (gate spec, PH-18, PH-19), so the reviewer files no follow-up for such a mismatch (PH-20).

@@ -22,6 +22,12 @@ const TimingNotReady = "A PR that fixes a failing or timing-dependent test is no
 	"timing instead of adding a seam the test asserts on, or when its description lacks a `" + prompt.RootCauseLabel +
 	"` section that names the cause rather than the symptom."
 
+// NumbersNotFollowUp tells the review that fanind checks the PR body's migration, ADR and scenario numbers against
+// the diff before the review, so a mismatch is never a follow-up task (SCENARIOS PH-20).
+const NumbersNotFollowUp = "fanind has already checked the migration files, migration and ADR numbers and scenario ids " +
+	"the PR description names against the diff, and the duplicate series numbers after a merge of the base; file no " +
+	"follow-up for such a number mismatch."
+
 // timingRule is the timing rule as the review run reads it.
 var timingRule = prompt.TimingRule + " " + TimingNotReady + "\n"
 
@@ -40,6 +46,7 @@ func Prompt(skill string, pr forge.PR) string {
 		"skip the CI status and branch freshness sections.\n")
 	b.WriteString(routineRule)
 	b.WriteString(timingRule)
+	b.WriteString(NumbersNotFollowUp + "\n")
 	fmt.Fprintf(&b, "Change nothing: no commits, no pushes, no merge of %s into the branch, no CI re-runs, "+
 		"no other worktrees.\n", pr.BaseBranch)
 	return b.String()
