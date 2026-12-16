@@ -173,6 +173,11 @@ func (w *Watcher) networkFailed(st State, err error) Step {
 	return w.arm(st, TimerRetry, min(backoff, NetworkBackoffMax, ends.Sub(now)))
 }
 
+// Waiting reports whether the episode has seen pending checks and waits on them.
+func (st State) Waiting() bool {
+	return st.Waits > 0 || st.Polls > 0 || st.NoCheckPolls > 0 || !st.AdvisorySince.IsZero()
+}
+
 // githubNext waits on pending checks up to MaxWaits times of WatchTimeout each, reading every WatchInterval, then
 // settles once (see SCENARIOS GH-7).
 func (w *Watcher) githubNext(st State, res Result) Step {

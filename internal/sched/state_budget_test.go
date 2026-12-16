@@ -586,3 +586,45 @@ func TestPhaseOf(t *testing.T) {
 		t.Error("an unknown phase has a budget")
 	}
 }
+
+// gatingBudgetRig seeds budgetTask into a gating task whose gate_read budget runs from the epoch.
+func gatingBudgetRig(t *testing.T) *budgetRig {
+	t.Helper()
+	r := newBudgetRig(t)
+	r.h.addTask(ownerTask(budgetTask))
+	r.sync()
+	r.state(model.TaskRunning)
+	r.runTo(model.RunWorking, model.RunReported)
+	r.state(model.TaskGating)
+	return r
+}
+
+// see SCENARIOS WD-28
+func TestStateBudgetGatePending(t *testing.T) {
+	t.Run("WD-28_a_gate_waiting_on_pending_checks_between_two_reads_raises_no_gate_read_question", func(t *testing.T) {
+		r := gatingBudgetRig(t)
+		// The gate turn disarmed its timer and reads again; the last read left a pending wait until +30m.
+		r.s.gates[budgetTask] = gate.State{Waits: 1, WaitEnds: epoch.Add(30 * time.Minute)}
+		r.at(5 * time.Minute)
+		if n, q := len(r.exceeded()), len(r.questions()); n != 0 || q != 0 {
+			t.Errorf("after 5m of a pending wait: %d budget_exceeded, %d questions; want none", n, q)
+		}
+		if n := len(r.h.nt.sent()); n != 0 {
+			t.Errorf("notes = %+v, want none", r.h.nt.sent())
+		}
+		task, err := r.h.st.Task(t.Context(), budgetTask)
+		if err != nil || task.State != model.TaskGating {
+			t.Errorf("task = %v, %v; want still gating", task.State, err)
+		}
+	})
+
+	t.Run("WD-28_a_gate_read_that_never_gives_a_verdict_still_raises_the_question", func(t *testing.T) {
+		r := gatingBudgetRig(t)
+		r.s.gates[budgetTask] = gate.State{}
+		r.at(2 * time.Minute)
+		qs := r.questions()
+		if len(qs) != 1 || !strings.Contains(qs[0].Question, string(model.PhaseGateRead)) {
+			t.Errorf("budget questions = %+v, want one naming %s", qs, model.PhaseGateRead)
+		}
+	})
+}

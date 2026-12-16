@@ -268,7 +268,7 @@ These scenarios cover how a hung loop is detected and killed.
 - Given: a project whose `budgets.state` sets a budget per phase (defaults: `reported` 2m, `gate_read` 2m,
   `review_start` 10m, `ci_pending` 2h, `queued_blocked` 24h, `owner_reminder` 24h) and an open task in one phase:
   a running task whose latest run reported (`reported`); a gating task without a verdict of this gating stay and
-  without a CI wait (`gate_read`); a gating task whose verdict misses only the review, no review run in flight
+  without a CI wait (`gate_read`; a gate that waits on pending checks between two reads counts as waiting); a gating task whose verdict misses only the review, no review run in flight
   (`review_start`); a gating task whose gate waits on pending checks (`ci_pending`); a queued task waiting on its
   `after` tasks, the active PR limit or the parked ceiling (`queued_blocked`); a `needs_owner` or `paused` task
   that is not retryable (`owner_wait`).

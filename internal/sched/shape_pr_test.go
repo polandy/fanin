@@ -975,6 +975,26 @@ func TestPREnds(t *testing.T) {
 		r.noMerge()
 	})
 
+	t.Run("WD-28_a_pending_wait_that_runs_out_takes_the_pending_timeout_path_not_the_stall_question", func(t *testing.T) {
+		cfg := mergeConfig()
+		cfg.Projects[0].Gate = gateConfig().Projects[0].Gate
+		cfg.Projects[0].Budgets.State = testStateBudgets
+		r := prRig(t, cfg, pendingPR())
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(func() bool { _, ok := r.timers("a1")[gate.TimerWait]; return ok })
+		r.settled()
+		r.advance(30 * time.Minute)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		if got := r.lastDetail("a1"); !strings.HasPrefix(got, BlockedDetail+"a1-1: #42 RED: still checks running") {
+			t.Errorf("task detail = %q, want blocked on the wait", got)
+		}
+		if ev := r.events("a1", model.EventBudgetExceeded); len(ev) != 0 {
+			t.Errorf("budget_exceeded = %q, want none", ev)
+		}
+	})
+
 	t.Run("FP-6_a_project_without_gates_is_ready_with_the_gate_unread", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.gates = nil

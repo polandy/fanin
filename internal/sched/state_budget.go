@@ -206,7 +206,8 @@ func (s *Scheduler) budgetState(ctx context.Context, id model.TaskID) (model.Bud
 	if err != nil {
 		return "", time.Time{}, mark, nil, err
 	}
-	f.ciWait = ciWait
+	// The gate turn disarms its timer while it reads again; the kept pending state is the wait then.
+	f.ciWait = ciWait || s.gates[id].Waiting()
 	phase, since := phaseOf(f)
 	mark.current = mark.covers(phase, since, later(stateSince(task), f.movedAt))
 	return phase, since, mark, armed, nil
