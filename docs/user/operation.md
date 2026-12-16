@@ -520,6 +520,10 @@ granted by resuming show as `1 of 1 runs used, 1 extra granted by the owner`.
 `fanin resume <project>` clears it. Once the pause has stopped the project it stays stopped until you resume it,
 also across a `fanind` restart.
 
+A pause never holds an expedited fix-lane task: the fix lane still starts its tasks, one at a time, and nothing
+else. The pause survives them: a fix task's merge, failure or park does not lift it, only `fanin resume` or the
+expiry does. While the lane has an open task, `fanin status` shows `project paused (fix lane open)`.
+
 `fanin pause <project> --for 2h` (any Go duration: `90m`, `36h`) pauses with an expiry: the scheduler resumes the
 project at that time and records `project_resumed` with the detail `auto`. A manual `fanin resume` clears the
 expiry, and a `fanind` restart keeps it; an expiry that passed while `fanind` was down resumes the project on start.
