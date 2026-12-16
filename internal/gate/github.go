@@ -46,6 +46,12 @@ func GitHub(pr forge.PR, t Target) Result {
 	bad, queued, running := sortChecks(held, t.Now)
 	missing := notStarted(ci, slices.DeleteFunc(slices.Clone(t.Required), func(n string) bool { return n == VerifyContext }))
 	if res, ok := redAll(pr.Mergeable == forge.MergeableConflicted, bad, review != nil, verdict); ok {
+		if res.Cause == CauseCI && t.staleRed(pr.HeadSHA, slices.DeleteFunc(slices.Clone(held),
+			func(c forge.Check) bool { return !failed(c.State) })) {
+			wait := pending(WaitRerun)
+			wait.Head, wait.Rerun = pr.HeadSHA, &res
+			return wait
+		}
 		return res
 	}
 	if t.ReviewParallel && review != nil && reviewDone(review.State) && verdict != "" {

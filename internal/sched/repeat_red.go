@@ -125,3 +125,23 @@ func (s *Scheduler) parkOnFix(ctx context.Context, p config.Project, run model.R
 func containsAll(have, want []string) bool {
 	return !slices.ContainsFunc(want, func(n string) bool { return !slices.Contains(have, n) })
 }
+
+// earlierReds lists the red CI verdicts recorded for task id, so the gate can tell a check run the fix round has
+// not replaced from a new one (SCENARIOS GH-91).
+func (s *Scheduler) earlierReds(ctx context.Context, id model.TaskID) ([]gate.EarlierRed, error) {
+	evs, err := s.d.Store.Events(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("sched: read the events of %s: %w", id, err)
+	}
+	var out []gate.EarlierRed
+	for _, ev := range evs {
+		if ev.Type != model.EventGateVerdict {
+			continue
+		}
+		if v, err := model.GateVerdictOf(ev); err == nil && v.State == model.VerdictRed &&
+			v.Reason == model.ReasonCIRed && v.Head != "" && !v.At.IsZero() {
+			out = append(out, gate.EarlierRed{Head: v.Head, At: v.At})
+		}
+	}
+	return out, nil
+}

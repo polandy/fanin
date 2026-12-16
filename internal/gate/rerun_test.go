@@ -43,6 +43,9 @@ func TestGateRerunAfterFixRound(t *testing.T) {
 		if !step.Final || step.Result.Verdict != gate.Green {
 			t.Fatalf("final step %+v, want GREEN from the newer run", step)
 		}
+		if !step.Result.RerunGreen {
+			t.Errorf("RerunGreen = false, want true: the green follows an awaited re-run")
+		}
 	})
 
 	t.Run("GH-91_a_newer_run_that_is_red_again_is_red_at_once", func(t *testing.T) {

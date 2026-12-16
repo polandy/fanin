@@ -787,3 +787,14 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   no `eta` and no `usual_minutes`. An unreadable history fails the snapshot.
 - Source: owner task fanin-993. Test: `internal/gate/phase_test.go`, `internal/store/gate_record_test.go`,
   `internal/api/gate_view_test.go`. Mark: NEW.
+
+**GH-91**
+- Given: a PR task got a CI red on head H, a fix round followed that only edited the PR description (no new commit),
+  and the next gate read of H still shows the old red run, finished before the earlier verdict.
+- Then: the gate waits (`PENDING`, re-run of the red check pending) for up to `gate.github.required_wait`, reading
+  every 30 s, and asks nobody. A newer pending run keeps the wait; a newer green run makes the gate green (GH-83
+  does not turn it red); a newer run that is red again is RED at once, a repeated red as in GH-32; with no newer run
+  by the deadline the old red stands and the nudge or owner question is as before. A red on another head, or a
+  failed check without a finish time, is not awaited.
+- Source: owner task fanin-1038 (honeycomb-464 PR #888, 2026-12-16). Test: `internal/gate/rerun_test.go`,
+  `internal/sched/rerun_wait_test.go`. Mark: NEW.

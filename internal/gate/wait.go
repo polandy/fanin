@@ -61,6 +61,8 @@ type State struct {
 	AdvisorySince time.Time
 	// RequiredSince is when a required check was first seen not started.
 	RequiredSince time.Time
+	// RerunSince is when a red check that ran before the fix round was first seen awaiting its re-run.
+	RerunSince time.Time
 	// Settled is set once the settle re-read is armed.
 	Settled bool
 	// NoCheckPolls counts the Gitea polls without any status.
@@ -175,7 +177,7 @@ func (w *Watcher) networkFailed(st State, err error) Step {
 
 // Waiting reports whether the episode has seen pending checks and waits on them.
 func (st State) Waiting() bool {
-	return st.Waits > 0 || st.Polls > 0 || st.NoCheckPolls > 0 || !st.AdvisorySince.IsZero()
+	return st.Waits > 0 || !st.RerunSince.IsZero() || st.Polls > 0 || st.NoCheckPolls > 0 || !st.AdvisorySince.IsZero()
 }
 
 // githubNext waits on pending checks up to MaxWaits times of WatchTimeout each, reading every WatchInterval, then
@@ -187,10 +189,14 @@ func (w *Watcher) githubNext(st State, res Result) Step {
 			st.Settled = true
 			return w.arm(st, TimerSettle, lim.Settle.Std())
 		}
+		res.RerunGreen = !st.RerunSince.IsZero() && res.Verdict.IsGreen()
 		return Step{Final: true, Result: res, State: st}
 	}
 	st.Settled = false
 	now := w.clock.Now()
+	if res.Wait == WaitRerun {
+		return w.awaitRerun(st, res, now)
+	}
 	if len(res.Advisory) > 0 && st.AdvisorySince.IsZero() {
 		st.AdvisorySince = now
 	}
@@ -216,6 +222,19 @@ func (w *Watcher) githubNext(st State, res Result) Step {
 		st.WaitEnds = now.Add(lim.WatchTimeout.Std())
 	}
 	return w.arm(st, TimerWait, min(WatchInterval, st.WaitEnds.Sub(now)))
+}
+
+// awaitRerun holds a red CI result that predates the fix round for required_wait, reading every WatchInterval; a
+// run that did not start by then leaves the red as it was (SCENARIOS GH-91).
+func (w *Watcher) awaitRerun(st State, res Result, now time.Time) Step {
+	if st.RerunSince.IsZero() {
+		st.RerunSince = now
+	}
+	left := st.RerunSince.Add(w.limits.GitHub.RequiredWait.Std()).Sub(now)
+	if left <= 0 {
+		return Step{Final: true, State: st, Result: *res.Rerun}
+	}
+	return w.arm(st, TimerWait, min(WatchInterval, left))
 }
 
 // waitedOut is the RED of a PR still pending after n waits or polls: unposted when a required check never started,
