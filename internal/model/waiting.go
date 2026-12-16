@@ -107,6 +107,14 @@ func ownWaiting(t Task, in WaitInput) (Waiting, bool) {
 	return Waiting{}, false
 }
 
+// holderAsked names the open owner question of the task a skipped task waits behind; empty without one.
+func holderAsked(holder TaskID, in WaitInput) string {
+	if !in.Asked[holder] {
+		return ""
+	}
+	return fmt.Sprintf("; %s has an open owner question, answer it to unblock", holder)
+}
+
 func skipWaiting(sk Skip, in WaitInput) Waiting {
 	switch sk.Kind {
 	case SkipActivePR:
@@ -115,14 +123,15 @@ func skipWaiting(sk Skip, in WaitInput) Waiting {
 				return w
 			}
 			return Waiting{Kind: WaitActivePR, Class: sk.WaitClass(), Short: "waits on " + string(sk.Wait.Task),
-				Text: fmt.Sprintf("waits on %s: serial project, one task at a time through its merge", sk.Wait.Task)}
+				Text: fmt.Sprintf("waits on %s: serial project, one task at a time through its merge", sk.Wait.Task) +
+					holderAsked(sk.Wait.Task, in)}
 		}
 		limit := "one open PR per project"
 		if in.ActiveLimit > 1 {
 			limit = fmt.Sprintf("at most %d open PRs per project", in.ActiveLimit)
 		}
 		return Waiting{Kind: WaitActivePR, Class: sk.WaitClass(), Short: "waits on PR " + sk.Wait.Label(),
-			Text: fmt.Sprintf("waits on open PR %s: %s", sk.Wait.Label(), limit)}
+			Text: fmt.Sprintf("waits on open PR %s: %s", sk.Wait.Label(), limit) + holderAsked(sk.Wait.Task, in)}
 	case SkipFixLane:
 		return Waiting{Kind: WaitFixLane, Short: "fix lane full", Text: sk.Detail}
 	case SkipParkedCeiling:

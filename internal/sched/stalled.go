@@ -3,12 +3,14 @@ package sched
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // The options of a stalled-loop question.
@@ -33,6 +35,8 @@ type skip struct {
 	task   model.TaskID
 	reason string
 	action string
+	// holder is the task whose open PR the skipped task waits behind; empty for any other cause.
+	holder model.TaskID
 }
 
 // watchStalls raises each project with ready tasks, no worker and no event for loop_stall_after: it logs why every
@@ -131,17 +135,85 @@ func (s *Scheduler) raiseStall(ctx context.Context, p config.Project, ready []mo
 		s.logFor(p.Name, t.ID, "").WarnContext(ctx, "sched: ready task skipped", "reason", sk.reason)
 		skips = append(skips, sk)
 	}
+	cause, held, err := s.stallCauseOf(ctx, p.Name, skips)
+	if err != nil {
+		return err
+	}
+	if held != "" {
+		s.logFor(p.Name, "", "").InfoContext(ctx, "sched: stall waits on an open owner question, none asked",
+			"question_id", held, "ready", len(ready))
+		return nil
+	}
+	kept, err := s.stallKept(ctx, p.Name, cause)
+	if err != nil {
+		return err
+	}
+	if kept {
+		s.logFor(p.Name, "", "").InfoContext(ctx, "sched: stall cause unchanged since Keep waiting, none asked",
+			"ready", len(ready))
+		return nil
+	}
 	s.logFor(p.Name, "", "").ErrorContext(ctx, "sched: project loop stalled", "ready", len(ready),
 		"quiet", quiet.Round(time.Minute))
 	if s.d.Owner != nil {
 		q := stalledQuestion(p.Name, ready[0].ID, stalledText(p.Name, quiet, skips), skips[0].action, stalledKeepHint)
-		if _, err := s.d.Owner.AskNote(ctx, q); err != nil {
+		id, err := s.d.Owner.AskNote(ctx, q)
+		if err != nil {
 			return fmt.Errorf("sched: ask the owner about the stalled project %s: %w", p.Name, err)
 		}
+		s.stallCause[p.Name] = askedCause{question: id, cause: cause}
 	}
 	s.stalled[p.Name] = true
 	s.d.Stats.StallAlarm()
 	return nil
+}
+
+// askedCause is the cause of a project's newest asked stalled question; one entry per project, kept in memory.
+type askedCause struct{ question, cause string }
+
+// stallCauseOf keys the cause of a stall by each skip's holder and the holder's open question, and returns the id of
+// that question when every skipped task waits on a holder with an open owner question (SCENARIOS WD-13).
+func (s *Scheduler) stallCauseOf(ctx context.Context, project string, skips []skip) (cause, held string, err error) {
+	var parts []string
+	all := true
+	for _, sk := range skips {
+		qid := ""
+		if sk.holder != "" {
+			q, err := s.d.Store.OpenTaskQuestion(ctx, sk.holder)
+			switch {
+			case err == nil && q.Kind != model.QuestionStalled:
+				qid, held = q.ID, q.ID
+			case err == nil || errors.Is(err, store.ErrNotFound):
+			default:
+				return "", "", fmt.Errorf("sched: read the open question of %s for the stalled project %s: %w",
+					sk.holder, project, err)
+			}
+		}
+		if qid == "" {
+			all = false
+		}
+		parts = append(parts, fmt.Sprintf("%s|%s|%s", sk.holder, qid, sk.reason))
+	}
+	if !all {
+		held = ""
+	}
+	return strings.Join(parts, ";"), held, nil
+}
+
+// stallKept reports whether the project's newest answered stalled question was "Keep waiting" for this same cause.
+func (s *Scheduler) stallKept(ctx context.Context, project, cause string) (bool, error) {
+	qs, err := s.d.Store.ProjectQuestions(ctx, project)
+	if err != nil {
+		return false, fmt.Errorf("sched: read the questions of the stalled project %s: %w", project, err)
+	}
+	var last model.OwnerQuestion
+	for _, q := range qs {
+		if q.Kind == model.QuestionStalled && !q.AnsweredAt.IsZero() && q.AnsweredAt.After(last.AnsweredAt) {
+			last = q
+		}
+	}
+	c := s.stallCause[project]
+	return last.ID != "" && last.Answer == stalledKeep && c.question == last.ID && c.cause == cause, nil
 }
 
 // recommendAct is the index of the act option, the first of every act-or-keep question: their text recommends it.
@@ -163,7 +235,7 @@ func (s *Scheduler) skipOf(ctx context.Context, p config.Project, t model.Task, 
 			action: "resolve a parked PR: fix what it waits on, or cancel its task"}, nil
 	case !adm.Admit:
 		o := adm.Wait
-		return skip{task: t.ID, reason: adm.Reason(),
+		return skip{task: t.ID, reason: adm.Reason(), holder: o.Task,
 			action: fmt.Sprintf("merge or close PR %s, or cancel %s", o.Label(), o.Task)}, nil
 	}
 	h, held, err := s.d.Store.DispatchHold(ctx, p.Name, t.ID)
