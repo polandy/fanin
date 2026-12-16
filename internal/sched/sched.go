@@ -204,9 +204,9 @@ type Scheduler struct {
 	// the head the owner's go was given for: only that head merges on the go (SCENARIOS MG-12).
 	readyHead map[model.TaskID]string
 	goHead    map[model.TaskID]string
-	// mergeErr marks a task whose last merge attempt ended in an error; prReading one whose PR the pass reads.
-	mergeErr, prReading map[model.TaskID]bool
-	heads               headState
+	// mergeErr: the last merge attempt errored; prReading: the pass reads the PR; stuckReads: MG-16 reads the gate.
+	mergeErr, prReading, stuckReads map[model.TaskID]bool
+	heads                           headState
 	// policyRefused is the head whose merge the base branch policy refused once; a second refusal of it asks the owner.
 	policyRefused map[model.TaskID]string
 	// scopeChecked marks the tasks whose token scope was checked at gate start (MG-28).
@@ -269,8 +269,7 @@ type Scheduler struct {
 	stalled    map[string]bool
 	stallCause map[string]askedCause // newest asked stalled question and its cause, per project
 	stallWake  time.Time
-	stuckReads map[model.TaskID]bool // tasks whose stuck green check reads the gate (MG-16)
-	deadlocked map[string]bool       // projects whose WD-14 alarm was counted
+	deadlocked map[string]bool // projects whose WD-14 alarm was counted
 	// fixBlocked holds, per project, the lane tasks whose WD-27 question was raised.
 	fixBlocked map[string]map[model.TaskID]model.FixBlockReason
 	// applied counts the runtime events and stream ends the loop handled; background the goroutines goCounted runs.
