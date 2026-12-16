@@ -140,7 +140,7 @@ func TestUndroppableLeases(t *testing.T) {
 
 // see SCENARIOS GH-39
 func TestHeadReportOfAReportedRun(t *testing.T) {
-	run := model.Run{ID: "a1-run-1", TaskID: "a1", State: model.RunReported}
+	run := model.Run{ID: RunID("a1", 1), TaskID: "a1", State: model.RunReported}
 	got, err := (&Scheduler{}).headReport(t.Context(), config.Project{}, run)
 	if err != nil || got != run {
 		t.Fatalf("headReport of a reported run = %+v, %v; want it unchanged and nil", got, err)
