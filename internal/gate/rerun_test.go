@@ -19,9 +19,9 @@ func ciRun(state forge.CheckState, minute int) forge.Check { return check("ci", 
 
 func rerunPR(c forge.Check) forge.PR { return openPR(c, review(forge.CheckSuccess, 1, "")) }
 
-// see SCENARIOS GH-85
+// see SCENARIOS GH-91
 func TestGateRerunAfterFixRound(t *testing.T) {
-	t.Run("GH-85_an_old_red_run_with_no_newer_run_waits_and_then_stays_red", func(t *testing.T) {
+	t.Run("GH-91_an_old_red_run_with_no_newer_run_waits_and_then_stays_red", func(t *testing.T) {
 		f := &fakeForge{reads: []read{{pr: rerunPR(ciRun(forge.CheckFailure, 5))}}}
 		step, armed := drive(t, f, limits(), rerunTarget())
 		if !step.Final || step.Result.Verdict != gate.Red || step.Result.Cause != gate.CauseCI {
@@ -32,7 +32,7 @@ func TestGateRerunAfterFixRound(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-85_an_old_red_run_then_a_pending_run_of_the_check_keeps_waiting", func(t *testing.T) {
+	t.Run("GH-91_an_old_red_run_then_a_pending_run_of_the_check_keeps_waiting", func(t *testing.T) {
 		f := &fakeForge{reads: []read{
 			{pr: rerunPR(ciRun(forge.CheckFailure, 5))},
 			{pr: openPR(ciRun(forge.CheckFailure, 5), forge.Check{Name: "ci", State: forge.CheckPending,
@@ -45,7 +45,7 @@ func TestGateRerunAfterFixRound(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-85_a_newer_run_that_is_red_again_is_red_at_once", func(t *testing.T) {
+	t.Run("GH-91_a_newer_run_that_is_red_again_is_red_at_once", func(t *testing.T) {
 		f := &fakeForge{reads: []read{{pr: rerunPR(ciRun(forge.CheckFailure, 12))}}}
 		step, armed := drive(t, f, limits(), rerunTarget())
 		if !step.Final || step.Result.Verdict != gate.Red || step.Result.Cause != gate.CauseCI {
@@ -56,7 +56,7 @@ func TestGateRerunAfterFixRound(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-85_a_red_on_another_head_is_not_awaited", func(t *testing.T) {
+	t.Run("GH-91_a_red_on_another_head_is_not_awaited", func(t *testing.T) {
 		tg := rerunTarget()
 		tg.EarlierReds[0].Head = "other"
 		f := &fakeForge{reads: []read{{pr: rerunPR(ciRun(forge.CheckFailure, 5))}}}
