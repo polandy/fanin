@@ -152,6 +152,8 @@ type Result struct {
 	Usage    headless.Usage
 	// Description is the Fingerprint of the PR title and body the review saw.
 	Description string
+	// Facts are the verdicts fanind computed for the prompt and stated as facts; none for a run-less review.
+	Facts []model.Fact
 	// Files are the render files and fetched screenshots the review was given and named as inspected.
 	Files []File
 	// Screenshots are the image URLs of the PR body's screenshots section and what their fetch gave (OC-51).
@@ -307,7 +309,8 @@ func (r *Reviewer) git(ctx context.Context, dir string, env []string, args ...st
 // verdict.
 func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string, before []forge.Comment,
 	ev evidence, inc *earlier) (Result, error) {
-	res := Result{HeadSHA: pr.HeadSHA, Files: ev.files, Screenshots: ev.shots, Description: Fingerprint(pr)}
+	res := Result{HeadSHA: pr.HeadSHA, Files: ev.files, Screenshots: ev.shots, Description: Fingerprint(pr),
+		Facts: ev.facts}
 	base := Prompt(r.cfg.Skill, pr) + ev.text
 	if inc != nil {
 		res.Since, base = inc.head, base+incrementalNote(inc, pr.HeadSHA)

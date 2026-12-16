@@ -266,13 +266,16 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 		if done, err := s.acceptedOrArbiter(ctx, p, run, pr, res); done || err != nil {
 			return err
 		}
+		if done, err := s.freshReviewTurn(ctx, p, cur, pr, res.Head, paused); done || err != nil {
+			return err
+		}
 		if cur.Budget.ReviewNudges >= ReviewNudges {
 			return s.nudgesSpent(ctx, p, run, pr, paused, cur.Budget.ReviewNudges)
 		}
 		if waits, err := s.awaitSlot(ctx, p, run); waits || err != nil {
 			return err
 		}
-		hint := s.reviewHint(ctx, p, run, pr, why) + s.descriptionSuffix(run.TaskID)
+		hint := s.reviewHint(ctx, p, run, pr, res.Head, why) + s.descriptionSuffix(run.TaskID)
 		key := reviewKey(res.Head, hint)
 		if s.nudgedReview[run.ID].key == key {
 			return s.repoll(ctx, p, run, pr, paused+"; review nudged on this head")

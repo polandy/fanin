@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/model"
 )
 
 const (
@@ -122,21 +123,35 @@ func parseCommits(out string) []commit {
 	return cs
 }
 
-// writeCommitOrder lists the PR's first-parent commits oldest first with their files and states the test-first
-// verdict as a fact. A history that cannot be read is an error, never a verdict.
-func (r *Reviewer) writeCommitOrder(ctx context.Context, b *strings.Builder, req Request, pr forge.PR) error {
+// testFirst computes the test-first fact of the PR head from its first-parent commits above the base; a history that
+// cannot be read is an error, never a verdict.
+func (r *Reviewer) testFirst(ctx context.Context, req Request, pr forge.PR) ([]commit, model.Fact, error) {
 	if pr.BaseBranch == "" || strings.HasPrefix(pr.BaseBranch, "-") {
-		return fmt.Errorf("%w: %s#%d base branch %q; re-read the PR", ErrUnreadable, req.Repo, req.Number, pr.BaseBranch)
+		return nil, model.Fact{}, fmt.Errorf("%w: %s#%d base branch %q; re-read the PR", ErrUnreadable, req.Repo,
+			req.Number, pr.BaseBranch)
 	}
 	out, err := r.gitOut(ctx, req.Dir, "log", "--reverse", "--first-parent", "--name-only",
 		"--format="+commitMark+"%H", remote+"/"+pr.BaseBranch+".."+pr.HeadSHA)
 	if err != nil {
-		return fmt.Errorf("review: the commits of %s#%d for the test-first order: %w", req.Repo, req.Number, err)
+		return nil, model.Fact{}, fmt.Errorf("review: the commits of %s#%d for the test-first order: %w", req.Repo,
+			req.Number, err)
 	}
 	commits := parseCommits(out)
 	if len(commits) == 0 {
-		return fmt.Errorf("%w: git log of %s#%d head %s lists no commit above %s/%s; fetch the base again",
-			ErrUnreadable, req.Repo, req.Number, pr.HeadSHA, remote, pr.BaseBranch)
+		return nil, model.Fact{}, fmt.Errorf("%w: git log of %s#%d head %s lists no commit above %s/%s; fetch the base "+
+			"again", ErrUnreadable, req.Repo, req.Number, pr.HeadSHA, remote, pr.BaseBranch)
+	}
+	verdict, reason := orderVerdict(commits)
+	return commits, model.Fact{Name: model.FactTestFirst, Pass: verdict != orderBroken, Reason: reason}, nil
+}
+
+// writeCommitOrder lists the PR's first-parent commits oldest first with their files and states the test-first
+// verdict as a fact, which it returns.
+func (r *Reviewer) writeCommitOrder(ctx context.Context, b *strings.Builder, req Request, pr forge.PR) (model.Fact,
+	error) {
+	commits, fact, err := r.testFirst(ctx, req, pr)
+	if err != nil {
+		return model.Fact{}, err
 	}
 	verdict, reason := orderVerdict(commits)
 	fmt.Fprintf(b, "\n## %s\n\nFirst-parent commits of the PR (git log --reverse --first-parent), oldest first; a merge "+
@@ -164,5 +179,22 @@ func (r *Reviewer) writeCommitOrder(ctx context.Context, b *strings.Builder, req
 		b.WriteString(" It is broken: report it as a must-fix blocker unless an owner decision below waives it.")
 	}
 	b.WriteString("\n")
-	return nil
+	return fact, nil
+}
+
+// Facts recomputes the facts a review states on the PR's current head, without a review run, and returns that head
+// (SCENARIOS OC-63). A PR that is not open or a history that cannot be read is an error, never a verdict.
+func (r *Reviewer) Facts(ctx context.Context, req Request) (string, []model.Fact, error) {
+	pr, err := readHead(ctx, r.forge, req.Repo, req.Number)
+	if err != nil {
+		return "", nil, err
+	}
+	if err := r.git(ctx, req.Dir, nil, "fetch", "-q", remote, pr.HeadBranch); err != nil {
+		return "", nil, err
+	}
+	_, fact, err := r.testFirst(ctx, req, pr)
+	if err != nil {
+		return "", nil, err
+	}
+	return pr.HeadSHA, []model.Fact{fact}, nil
 }

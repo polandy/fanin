@@ -164,12 +164,12 @@ func (s *Scheduler) alsoReview(ctx context.Context, p config.Project, run model.
 	if !slices.Contains(res.Also, gate.CauseReview) {
 		return ""
 	}
-	return s.reviewHint(ctx, p, run, pr, "")
+	return s.reviewHint(ctx, p, run, pr, res.Head, "")
 }
 
-// reviewHint is the review comment's text for the review nudge; an unreadable review is warned about and the gate's
-// reasons stand in.
-func (s *Scheduler) reviewHint(ctx context.Context, p config.Project, run model.Run, pr int, why string) string {
+// reviewHint is the review comment's text for the review nudge on head with the checklist of the open blockers; an
+// unreadable review is warned about and the gate's reasons stand in.
+func (s *Scheduler) reviewHint(ctx context.Context, p config.Project, run model.Run, pr int, head, why string) string {
 	text := s.reviewText(ctx, p, run, pr, why)
 	list, _, err := s.d.Store.BlockerLedger(ctx, p.Name, pr)
 	if err != nil {
@@ -177,7 +177,7 @@ func (s *Scheduler) reviewHint(ctx context.Context, p config.Project, run model.
 			"pr", pr, "err", err)
 		return text
 	}
-	checklist := blockerChecklist(list)
+	checklist := blockerChecklist(list, head)
 	if checklist == "" {
 		return text
 	}
@@ -198,10 +198,13 @@ func (s *Scheduler) reviewText(ctx context.Context, p config.Project, run model.
 	return text
 }
 
+// StaleEvidence stands in a blocker checklist for evidence given on another head; %s is the current head (OC-66).
+const StaleEvidence = "given on an earlier head, check it on head %s"
+
 // blockerChecklist lists every open blocking blocker of every round of the ledger as one checklist, with the open
 // owner decisions the owner sent back to fix (OC-50); a follow-up has its own task, so it is left out. "" when none is
-// open.
-func blockerChecklist(list []model.Blocker) string {
+// open. Evidence given on a head other than head is left out: the worker rechecks the blocker on head (OC-66).
+func blockerChecklist(list []model.Blocker, head string) string {
 	var b strings.Builder
 	for _, bl := range list {
 		if !bl.Open() || !bl.Class.Blocking() && bl.Class != model.BlockerOwnerDecision {
@@ -210,7 +213,11 @@ func blockerChecklist(list []model.Blocker) string {
 		if b.Len() == 0 {
 			b.WriteString("Open findings of every review round, fix them all in one go:")
 		}
-		fmt.Fprintf(&b, "\n- [ ] %s (%s): %s (evidence: %s; done when: %s)", bl.ID, bl.Class, bl.Summary, bl.Evidence,
+		evidence := bl.Evidence
+		if bl.Head != head || head == "" {
+			evidence = fmt.Sprintf(StaleEvidence, head)
+		}
+		fmt.Fprintf(&b, "\n- [ ] %s (%s): %s (evidence: %s; done when: %s)", bl.ID, bl.Class, bl.Summary, evidence,
 			bl.Acceptance)
 	}
 	return b.String()

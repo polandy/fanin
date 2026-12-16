@@ -216,14 +216,14 @@ type Scheduler struct {
 	// unreported is each activity whose lease expired but whose restart or report failed; the next pass retries it.
 	unreported map[string]leased
 	retries    retryState // pre-go and merge retries and their backoffs (MG-22, RP-27)
-	// cutReviews are the review leases with a result file a stop left; hookResults the hook result file of each
-	// task whose merge lease a stop left (SCENARIOS RP-21 to RP-25).
+	// cutReviews: the review leases with a result file a stop left; hookResults: those of merge leases (RP-21 to RP-25).
 	cutReviews  []store.Lease
 	hookResults map[model.TaskID]string
 	// reviewed is the head each task's last review posted on, reviewFails the failed runs on it, nudgedReview the last review nudge of a run.
 	reviewed             map[model.TaskID]string
 	reviewFails          map[model.TaskID]reviewFails
 	nudgedReview         map[model.RunID]reviewNudged
+	fresh                freshState              // OC-63 to OC-65: the fresh reviews of an unchanged head
 	descReview, descOnly map[model.TaskID]string // OC-30: description fingerprint seen; set in descOnly when it alone blocks
 	// accepting is the head whose owner-accepted fanin/review status is being posted, per task (SCENARIOS OC-50).
 	accepting map[model.TaskID]string
@@ -293,7 +293,7 @@ func New(d Deps) (*Scheduler, error) {
 		inflight: map[string]leased{}, unreported: map[string]leased{},
 		hookResults: map[model.TaskID]string{}, reviewed: map[model.TaskID]string{},
 		verified: map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{}, verifyWaits: map[model.TaskID]string{},
-		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, descReview: map[model.TaskID]string{}, descOnly: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, reviewDrain: map[model.TaskID]string{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
+		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, fresh: freshState{read: map[model.TaskID]int64{}, hold: map[model.TaskID]bool{}}, descReview: map[model.TaskID]string{}, descOnly: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, reviewDrain: map[model.TaskID]string{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
 		ciReading: map[string]bool{}, sharedReds: map[model.TaskID]sharedSeen{}, ciUnread: map[string]bool{}, releaseReading: map[string]bool{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{}, baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
 		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}, stalled: map[string]bool{}, stallCause: map[string]askedCause{}, deadlocked: map[string]bool{}, fixBlocked: map[string]map[model.TaskID]model.FixBlockReason{}, gateSince: map[model.TaskID]time.Time{}}
 	s.quota, s.d.Quota = newQuotaHolds(), orBackoff(d.Quota)

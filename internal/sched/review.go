@@ -64,6 +64,8 @@ type ReviewOutcome struct {
 	Blockers []model.Blocker
 	// Description is the review.Fingerprint of the PR title and body the review saw.
 	Description string
+	// Facts are the verdicts fanind computed for the review and stated as facts (SCENARIOS OC-63).
+	Facts []model.Fact
 }
 
 // reviewable reports whether res is a head without a review that fanin has not reviewed yet.
@@ -97,6 +99,7 @@ func (s *Scheduler) review(ctx context.Context, p config.Project, run model.Run,
 	}
 	result := s.reviewResultPath(run, head)
 	l, actx, err := s.takeLeaseAt(ctx, p, run.TaskID, model.LeaseReview, head, result, func(ctx context.Context) error {
+		delete(s.fresh.hold, run.TaskID)
 		task, err := s.d.Store.Task(ctx, run.TaskID)
 		if err != nil {
 			return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
@@ -122,6 +125,7 @@ func (s *Scheduler) review(ctx context.Context, p config.Project, run model.Run,
 		}
 		// The loop ctx, not the lease's: a cancelled review still hands its lease back (GH-47).
 		s.post(lctx, func(ctx context.Context) {
+			delete(s.fresh.hold, run.TaskID)
 			drained := s.reviewDrain[run.TaskID] == l.Token
 			if drained {
 				delete(s.reviewDrain, run.TaskID)
@@ -230,6 +234,8 @@ type reviewResult struct {
 	desc string
 	// pr is the PR whose stored reviewed description a round-less review sets to desc; zero touches none.
 	pr int
+	// facts are the facts the review saw; the failed ones are recorded with its result (SCENARIOS OC-63).
+	facts []model.Fact
 }
 
 // reviewEnd records how a review run ended, its review_result and its findings, each as a review_finding event,
@@ -251,6 +257,9 @@ func (s *Scheduler) reviewEnd(ctx context.Context, p config.Project, run model.R
 		if res.verdict != "" {
 			attrs := model.Attrs{model.AttrVerdict: string(res.verdict), model.AttrRound: strconv.Itoa(round),
 				model.AttrHead: res.head}
+			if res.facts != nil {
+				attrs[model.AttrFailedFacts] = model.JoinFacts(model.FailedFacts(res.facts))
+			}
 			if res.note != "" {
 				resultDetail = res.note
 			}

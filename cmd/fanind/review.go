@@ -34,7 +34,10 @@ type treeReleaser interface {
 	Release(ctx context.Context, p config.Project, kind model.ResourceKind, locator string) error
 }
 
-var _ sched.PRReviewer = (*reviews)(nil)
+var (
+	_ sched.PRReviewer  = (*reviews)(nil)
+	_ sched.FactChecker = (*reviews)(nil)
+)
 
 // newReviews returns the reviewer; st records each review's token usage and rm removes its leftover worktrees.
 func newReviews(f *forges, runner runtime.Runner, clk clock.Clock, log *slog.Logger, st *store.Store,
@@ -86,7 +89,35 @@ func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, p
 		verdict = model.ReviewReady
 	}
 	return sched.ReviewOutcome{Head: res.HeadSHA, Verdict: verdict, Findings: res.Findings,
-		Blockers: res.Blockers, Description: res.Description}, nil
+		Blockers: res.Blockers, Description: res.Description, Facts: res.Facts}, nil
+}
+
+// Facts recomputes the facts a review states for the current head of PR pr of p, in the project's checkout
+// (SCENARIOS OC-63); it returns that head.
+func (r *reviews) Facts(ctx context.Context, p config.Project, pr int) (string, []model.Fact, error) {
+	client, kind, err := r.forges.res.For(p.Name)
+	if err != nil {
+		return "", nil, fmt.Errorf("fanind: forge of project %s for the facts of PR #%d: %w", p.Name, pr, err)
+	}
+	f, ok := client.(review.Forge)
+	if kind != forge.KindGitHub || !ok {
+		return "", nil, fmt.Errorf("%w: project %s is on a %s forge; fanin computes review facts on GitHub only",
+			forge.ErrInvalidRequest, p.Name, kind)
+	}
+	repo, err := r.forges.repo(ctx, p)
+	if err != nil {
+		return "", nil, fmt.Errorf("fanind: repo of project %s for the facts of PR #%d: %w", p.Name, pr, err)
+	}
+	cfg, err := reviewConfig(p)
+	if err != nil {
+		return "", nil, err
+	}
+	head, facts, err := review.New(r.rt, r.runner, f, r.events, cfg).Facts(ctx, review.Request{Project: p.Name,
+		Repo: repo, Number: pr, Dir: p.Path})
+	if err != nil {
+		return "", nil, fmt.Errorf("fanind: facts of PR #%d of project %s: %w", pr, p.Name, err)
+	}
+	return head, facts, nil
 }
 
 // Clear releases the worktree of the review of PR pr of p a restart cut off through the reaper's removal (SCENARIOS
