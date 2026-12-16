@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
@@ -45,6 +46,8 @@ func (s *Scheduler) reviewPosted(ctx context.Context, p config.Project, run mode
 	res := reviewResult{verdict: out.Verdict, head: out.Head, pr: pr, note: reviewResultDetail(pr, nil),
 		facts: out.Facts}
 	if out.Blockers != nil {
+		// A copy: the reviewer may share the slice with a review still running.
+		out.Blockers = slices.Clone(out.Blockers)
 		for i := range out.Blockers {
 			out.Blockers[i].Head = out.Head
 		}
