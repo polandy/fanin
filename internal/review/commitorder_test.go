@@ -127,3 +127,61 @@ func TestReviewTestFirstOrderFailuresOC60(t *testing.T) {
 		})
 	}
 }
+
+// TestReviewTestFirstRepoTestFilesOC61 covers SCENARIOS OC-61: shell test scripts and fixtures are test files, and a
+// rewritten history is judged on its own commits only.
+func TestReviewTestFirstRepoTestFilesOC61(t *testing.T) {
+	const (
+		script  = "scripts/release-fixture-pr.sh"
+		cases   = "tests/fixtures/release-fixture-pr/cases.txt"
+		oldSHA  = "1111111111111111"
+		testSHA = "2222222222222222"
+	)
+	tests := []struct {
+		name    string
+		log     testutil.Reply
+		want    []string
+		notWant []string
+	}{
+		{"shell_test_script_and_fixture_first_is_test_first",
+			logOf([]string{"scripts/test-release-fixture-pr.sh", cases}, []string{script, ".github/workflows/ci.yml"},
+				[]string{"docs/dev/releasing.md"}), []string{wantOK, "tests first change in " + oldSHA[:12]}, []string{isBroken}},
+		{"underscore_and_suffix_test_scripts_count", logOf([]string{"bin/test_cli.sh", "tools/lint-test.sh"},
+			[]string{"bin/cli.sh"}), []string{wantOK}, []string{isBroken}},
+		{"bats_and_fixture_dirs_count", logOf([]string{"spec/cli.bats", "fixtures/a.json"}, []string{"bin/cli.sh"}),
+			[]string{wantOK}, []string{isBroken}},
+		{"a_branch_with_no_test_commit_stays_broken", logOf([]string{script}, []string{"docs/dev/releasing.md"}),
+			[]string{wantBroken, "no commit changes test files"}, nil},
+		{"a_script_named_like_a_tester_is_still_source", logOf([]string{"scripts/attest.sh"}),
+			[]string{wantBroken}, nil},
+	}
+	for _, tt := range tests {
+		t.Run("OC-61_"+tt.name, func(t *testing.T) {
+			p := orderPrompt(t, tt.log)
+			for _, w := range tt.want {
+				if !strings.Contains(p, w) {
+					t.Errorf("prompt lacks %q:\n%s", w, p)
+				}
+			}
+			for _, w := range tt.notWant {
+				if strings.Contains(p, w) {
+					t.Errorf("prompt has %q:\n%s", w, p)
+				}
+			}
+		})
+	}
+	t.Run("OC-61_a_rewrite_that_puts_the_test_first_turns_the_verdict_ok", func(t *testing.T) {
+		before := orderPrompt(t, logOf([]string{script, "scripts/mirror.sh"}))
+		if !strings.Contains(before, wantBroken) || !strings.Contains(before, oldSHA[:12]) {
+			t.Fatalf("before the rewrite want broken naming %s:\n%s", oldSHA[:12], before)
+		}
+		after := orderPrompt(t, logOf([]string{"docs/dev/x.md"}, []string{"scripts/test-release-fixture-pr.sh", cases},
+			[]string{script}))
+		if !strings.Contains(after, wantOK) || !strings.Contains(after, "tests first change in "+testSHA[:12]) {
+			t.Errorf("after the rewrite want test first naming %s:\n%s", testSHA[:12], after)
+		}
+		if strings.Contains(after, isBroken) {
+			t.Errorf("after the rewrite the prompt still calls the order broken:\n%s", after)
+		}
+	})
+}

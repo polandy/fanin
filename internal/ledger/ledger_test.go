@@ -171,3 +171,34 @@ func TestApplyOwnerAccepted(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS OC-62
+func TestApplyRefreshesEvidence(t *testing.T) {
+	stale := open("B1")
+	stale.Evidence = "broken (source first changes in 87eb96d6fd09)"
+	fresh := open("B1")
+	fresh.Summary, fresh.Acceptance, fresh.Class = "reworded", "moved goalpost", model.BlockerFollowUp
+	fresh.Evidence = "broken (tests and source first change together in 60bf53a0cf88)"
+	t.Run("OC-62_a_known_blocker_takes_the_evidence_of_the_latest_round", func(t *testing.T) {
+		got := ledger.Apply([]model.Blocker{stale}, model.BlockerProgress{Rounds: 1}, []model.Blocker{fresh}).Ledger[0]
+		want := stale
+		want.Evidence = fresh.Evidence
+		if d := cmp.Diff(want, got); d != "" {
+			t.Errorf("B1 (-want +got):\n%s", d)
+		}
+	})
+	t.Run("OC-62_an_owner_accepted_blocker_keeps_its_evidence", func(t *testing.T) {
+		acc := stale
+		acc.Status = model.BlockerAccepted
+		got := ledger.Apply([]model.Blocker{acc}, model.BlockerProgress{Rounds: 1}, []model.Blocker{fresh}).Ledger[0]
+		if d := cmp.Diff(acc, got); d != "" {
+			t.Errorf("B1 (-want +got):\n%s", d)
+		}
+	})
+	t.Run("OC-62_a_blocker_the_round_leaves_out_keeps_its_evidence", func(t *testing.T) {
+		got := ledger.Apply([]model.Blocker{stale}, model.BlockerProgress{Rounds: 1}, nil).Ledger[0]
+		if d := cmp.Diff(stale, got); d != "" {
+			t.Errorf("B1 (-want +got):\n%s", d)
+		}
+	})
+}
