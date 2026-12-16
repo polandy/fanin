@@ -60,3 +60,11 @@ func TestQL40PromptTimingRule(t *testing.T) {
 		}
 	}
 }
+
+// see SCENARIOS PH-20
+func TestPH20PromptFilesNoNumberFollowUp(t *testing.T) {
+	p := review.Prompt("/pr-review", forge.PR{Number: 7, HeadSHA: "abc", HeadBranch: "feat/x", BaseBranch: "main"})
+	if !strings.Contains(p, review.NumbersNotFollowUp) {
+		t.Errorf("PH-20: prompt lacks %q:\n%s", review.NumbersNotFollowUp, p)
+	}
+}
