@@ -384,7 +384,7 @@ function tokenCostTable(c) {
   const flagged = c.candidates || [];
   return [
     el('table', { class: 'stats-tokencost' },
-      el('thead', {}, el('tr', {}, ['Group', 'PRs', 'Median', 'p90'].map((h) => el('th', {}, h)))), el('tbody', {}, rows)),
+      el('thead', {}, el('tr', {}, ['Group', 'PRs', 'Median', 'P90'].map((h) => el('th', {}, h)))), el('tbody', {}, rows)),
     c.no_tokens ? el('p', { class: 'muted stats-none' }, counted(c.no_tokens, ['merged PR without token data left out.', 'merged PRs without token data left out.'])) : null,
     subhead('Likely solvable by sonnet'),
     el('p', { class: 'stats-hint muted' }, 'Opus merges with no fix round and at most ' + c.sonnet_max_diff_lines + ' changed lines.'),

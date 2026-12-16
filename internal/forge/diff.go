@@ -50,6 +50,8 @@ const (
 	hunkMark    = "@@"
 	newFilePre  = "+++ b/"
 	oldFilePre  = "--- a/"
+	addedMark   = "+"
+	removedMark = "-"
 	devNull     = "/dev/null"
 	renameToPre = "rename to "
 	bSide       = " b/"
@@ -120,7 +122,7 @@ func ChangedLines(patches []FilePatch) int64 {
 			switch {
 			case strings.HasPrefix(l, hunkMark):
 				inHunk = true
-			case inHunk && (strings.HasPrefix(l, "+") || strings.HasPrefix(l, "-")):
+			case inHunk && (strings.HasPrefix(l, addedMark) || strings.HasPrefix(l, removedMark)):
 				n++
 			}
 		}
