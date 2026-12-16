@@ -45,7 +45,8 @@ Only GitHub projects are reviewed for now: the skill posts its comment with `gh`
    `runtime.Runner`.
 4. Run `claude -p` in the worktree with the prompt `<skill> <n>` plus fanin's rules: review only, the head SHA, the
    comment contract, change nothing, and skip the skill's fix step, `make ci`, CI status and branch freshness
-   sections. The tools are read-only (`Read`, `Grep`, `Glob`, `git diff/log/show/status`,
+   sections. It names the timing rule (`prompt.TimingRule` and `review.TimingNotReady`, QL-40): a fix of a failing
+   test that only loosens timing, or whose description lacks a `Root cause:` section naming the cause, is not ready. The tools are read-only (`Read`, `Grep`, `Glob`, `git diff/log/show/status`,
    `gh pr view/diff/checks`) plus `gh pr comment`.
 5. Read the comments again. The newest comment that is new or changed against the baseline is the review. None
    gets one retry with the correction note `you posted no review comment` (OC-14); none again is

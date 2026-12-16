@@ -84,6 +84,8 @@ func ClassifyRed(reason GateReason, checks []string, text string) RedCause {
 		return RedVerify
 	case ReasonChecksPending:
 		return RedInfra
+	case ReasonTimingFix:
+		return RedTest
 	case ReasonClosed, ReasonGuardedPath, ReasonLearned:
 		return RedOther
 	case "":

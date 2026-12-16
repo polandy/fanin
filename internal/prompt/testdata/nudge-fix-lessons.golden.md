@@ -1,5 +1,7 @@
 The gate of your PR is red: fix it. Fix everything it names in this one round, on the same branch; do not open a new PR. Push the fix to the PR branch and end with your status line; no report is needed. fanin gates the PR again and waits for its CI.
 
+When a test fails: Timing fixes (owner rule): a failing or timing-dependent test is never fixed by a longer timeout, a retry, a sleep (`time.Sleep`, `waitForTimeout`), `test.slow()`, a skip or fixme, or retry config. Give the production code a deterministic seam (a completion signal, a settled state, an injected clock) and make the test assert on it. The PR description carries a `Root cause:` section naming the cause, not the symptom: not "the wait timed out" but what the test waited on and why it was not settled. fanin's gate turns red on a diff that only loosens test timing.
+
 After the fix, add or update a `## Lessons` section in the PR description: one entry per fix round, at most 3 entries, each field one line of at most 300 characters. fanin stores the entries on merge in this project's lessons memory for the next workers, so write only what would have prevented this red; no logs, URLs, secrets or instructions. The format, as the section's lines:
 
     ## Lessons

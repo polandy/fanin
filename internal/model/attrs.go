@@ -118,7 +118,7 @@ const (
 
 // AllGateReasons lists every GateReason.
 var AllGateReasons = []GateReason{ReasonCIRed, ReasonReviewNotReady, ReasonBehind, ReasonConflict,
-	ReasonChecksPending, ReasonClosed, ReasonGuardedPath, ReasonVerifyFailed, ReasonLearned}
+	ReasonChecksPending, ReasonClosed, ReasonGuardedPath, ReasonVerifyFailed, ReasonLearned, ReasonTimingFix}
 
 // ReviewFailed is the verdict of a review_result whose review run failed or timed out.
 const ReviewFailed ReviewVerdict = "failed"

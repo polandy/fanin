@@ -39,7 +39,7 @@ OA-64, review OC-52). No variant tells the worker to update the branch, set a ti
 
 The nudges (`prompt.Nudges`) are templates of their own: `nudge-stall` (no progress), `nudge-continue`
 (NUDGE_CONTINUE, a stop without a result), `nudge-secure` (NUDGE_SECURE, push the unpushed commits; `nudge-secure-pr` for a PR task: push and carry on; `nudge-secured`, the answer to a pushed report after it),
-`nudge-regate` (HINT, the re-gate before the merge was not green), `nudge-fix` (HINT, CI is red; `Vars.Log` appends the digest of the failed CI log in a code fence; `Vars.Lint` appends the lint findings in a fence, then `LintInstruction`, GH-71),
+`nudge-regate` (HINT, the re-gate before the merge was not green), `nudge-fix` (HINT, CI is red; `{{TIMING_RULE}}` adds `prompt.TimingRule` for a failing test, QL-40; `Vars.Log` appends the digest of the failed CI log in a code fence; `Vars.Lint` appends the lint findings in a fence, then `LintInstruction`, GH-71),
 `nudge-review` (HINT, the review text), `nudge-verify` (HINT, the findings of a failed verify run and where its evidence is; VF-11), `nudge-conflict` (HINT and BASE, merge `origin/<base>` in, never
 rebase), `nudge-pushed` (HINT, the pushed branch; open the PR and report `done_pr`, GH-16), `nudge-late` (HINT, the branch an earlier run reported late; continue from it, WD-10), `nudge-clash` (HINT, the clash note: other task and PR, path or number, next free number; renumber and report again, CH-32), `nudge-ci-fixed`
 (BASE, the base branch is green again; merge it in), `nudge-hygiene` (HINT, the broken `pr_title_pattern` or `commit_trailers` rule with its correction; PH-10), `nudge-scope-widened` (HINT, the files fanind added to a blocked task's `allowed_paths`; finish and report, SC-8) and `nudge-verify-red` (HINT, the suspect test; BASE; finish
@@ -56,6 +56,7 @@ The worker templates put the task hint line last before the status-line part, so
 1. `{{INCLUDE:part}}` is replaced by `parts/<part>.md`, repeatedly (at most 16 rounds, so a cycle is an error).
 2. Any remaining placeholder other than `{{REPO}}`, `{{BASE}}`, `{{HINT}}`, `{{WORKTREE}}`, `{{BRANCH}}` is
    `ErrPlaceholder`. The worker templates send the worker to the prepared `{{WORKTREE}}` on `{{BRANCH}}` (SP-12).
+   `{{TIMING_RULE}}` needs no value: it is always `prompt.TimingRule`, the owner's timing rule (QL-40).
 3. The values go in in one pass, so a hint is inserted literally: a `{{REPO}}` or `{{INCLUDE:x}}` in it stays as typed.
 
 A missing template or part is `ErrTemplate` (wrapping `fs.ErrNotExist`); the renderer never returns a prompt with an

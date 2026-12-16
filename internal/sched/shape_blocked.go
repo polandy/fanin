@@ -23,6 +23,8 @@ const (
 	SuspectFixExistsDetail = "no fix task queued: open task %s already names %s"
 	// SuspectFixTitle leads the title of the fix task a suspect test queues.
 	SuspectFixTitle = "fix(test): red outside the diff: "
+	// SuspectFixGuide follows the evidence in the prompt of a suspect test's fix task (SCENARIOS QL-40).
+	SuspectFixGuide = "Find the root cause and fix it. " + prompt.TimingRule + " " + digest.SuspectTimeoutHint
 	// RestartResumeDetail leads the task_resumed detail of a task whose env_broken block fell in a daemon restart (BR-7).
 	RestartResumeDetail = "resumed: env_broken during a daemon restart: "
 	// RestartResumes is how many env_broken blocks of one task a daemon restart explains; the next pauses it (BR-7).
@@ -229,7 +231,7 @@ func queueSuspectFix(ctx context.Context, tx *store.Tx, p config.Project, run mo
 	}
 	title := SuspectFixTitle + key
 	text := title + "\n\nTasks " + strings.Join(tasks, ", ") + " found " + key + " red for a cause outside " +
-		"their diff. Find the root cause and fix it; do not skip, retry or loosen the test. " + digest.SuspectTimeoutHint
+		"their diff. " + SuspectFixGuide
 	if digestText != "" {
 		text += "\n\nCI log digest:\n" + digestText
 	}

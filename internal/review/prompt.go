@@ -8,6 +8,7 @@ import (
 
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
@@ -15,6 +16,14 @@ import (
 var routineRule = "Ask the owner nothing about a routine choice (design, UI, wording, scope detail, implementation): " +
 	"decide it with your own recommendation and state the decision and why in the verdict comment. Only a question where " +
 	faninmcp.NonRoutineText() + " is the owner's.\n"
+
+// TimingNotReady is the review's verdict on a fix that breaks prompt.TimingRule (SCENARIOS QL-40).
+const TimingNotReady = "A PR that fixes a failing or timing-dependent test is not ready when the fix only loosens " +
+	"timing instead of adding a seam the test asserts on, or when its description lacks a `" + prompt.RootCauseLabel +
+	"` section that names the cause rather than the symptom."
+
+// timingRule is the timing rule as the review run reads it.
+var timingRule = prompt.TimingRule + " " + TimingNotReady + "\n"
 
 // Prompt is the review run's prompt: the skill with the PR number, then fanin's rules for the run.
 func Prompt(skill string, pr forge.PR) string {
@@ -30,6 +39,7 @@ func Prompt(skill string, pr forge.PR) string {
 	b.WriteString("For the skill's sections: skip the fix step (report findings, fix none), do not run make ci, " +
 		"skip the CI status and branch freshness sections.\n")
 	b.WriteString(routineRule)
+	b.WriteString(timingRule)
 	fmt.Fprintf(&b, "Change nothing: no commits, no pushes, no merge of %s into the branch, no CI re-runs, "+
 		"no other worktrees.\n", pr.BaseBranch)
 	return b.String()

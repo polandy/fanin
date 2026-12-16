@@ -11,6 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/digest"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/triage"
 )
@@ -43,7 +44,7 @@ const (
 	// FlakyFixText is the text of a flaky triage's fix task: the title, then the evidence.
 	FlakyFixText = "%s\n\nTask %s (run %s, PR #%d) went red on head %s: %s. Red reads of that head: %d. " +
 		"The triage found it flaky: %s. The red stands; fanind never reruns it to green. Find the root cause and fix " +
-		"it; do not skip, retry or loosen the test. "
+		"it. " + prompt.TimingRule + " "
 	// triageThenResume ends the advice of a brief or environment question.
 	triageThenResume = ", then resume"
 )

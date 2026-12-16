@@ -1,5 +1,6 @@
 // Package prompt renders the worker prompts and nudges: embedded templates with {{INCLUDE:part}}, {{REPO}},
-// {{BASE}}, {{HINT}}, {{WORKTREE}}, {{BRANCH}}, {{MIRROR}}, {{NON_ROUTINE}}, plus a follow-up run's handover.
+// {{BASE}}, {{HINT}}, {{WORKTREE}}, {{BRANCH}}, {{MIRROR}}, {{NON_ROUTINE}}, {{TIMING_RULE}}, plus a follow-up
+// run's handover.
 package prompt
 
 import (
@@ -190,14 +191,14 @@ func expand(fsys fs.FS, name Name, p string, v Vars) (string, error) {
 		p = strings.ReplaceAll(p, m[0], part)
 	}
 	if left := unknownPlaceholder(p); left != "" {
-		return "", fmt.Errorf("%w: %s in %s; use REPO, BASE, HINT, WORKTREE, BRANCH, PR, MIRROR, NON_ROUTINE or INCLUDE:<part>", ErrPlaceholder, left, name)
+		return "", fmt.Errorf("%w: %s in %s; use REPO, BASE, HINT, WORKTREE, BRANCH, PR, MIRROR, NON_ROUTINE, TIMING_RULE or INCLUDE:<part>", ErrPlaceholder, left, name)
 	}
 	if strings.Contains(p, "{{NON_ROUTINE}}") && v.NonRoutine == "" {
 		return "", fmt.Errorf("%w: NON_ROUTINE in %s has no text; set Vars.NonRoutine", ErrPlaceholder, name)
 	}
 	// Placeholders are gone before the values go in, so a hint is never expanded.
 	out := strings.NewReplacer("{{REPO}}", v.Repo, "{{BASE}}", v.Base, "{{HINT}}", v.Hint, "{{WORKTREE}}", v.Worktree,
-		"{{BRANCH}}", v.Branch, "{{MIRROR}}", v.Mirror, "{{NON_ROUTINE}}", v.NonRoutine, "{{PR}}", strconv.Itoa(v.PR)).Replace(p) + "\n"
+		"{{BRANCH}}", v.Branch, "{{MIRROR}}", v.Mirror, "{{NON_ROUTINE}}", v.NonRoutine, "{{PR}}", strconv.Itoa(v.PR), timingPlaceholder, TimingRule).Replace(p) + "\n"
 	if v.Instructions != "" {
 		out += "\n" + InstructionsHeading + "\n" + strings.TrimRight(v.Instructions, "\n") + "\n"
 	}
@@ -258,7 +259,8 @@ func fenced(s string) string {
 func unknownPlaceholder(p string) string {
 	for _, m := range placeholderRe.FindAllString(p, -1) {
 		switch m {
-		case "{{REPO}}", "{{BASE}}", "{{HINT}}", "{{WORKTREE}}", "{{BRANCH}}", "{{PR}}", "{{MIRROR}}", "{{NON_ROUTINE}}":
+		case "{{REPO}}", "{{BASE}}", "{{HINT}}", "{{WORKTREE}}", "{{BRANCH}}", "{{PR}}", "{{MIRROR}}", "{{NON_ROUTINE}}",
+			timingPlaceholder:
 		default:
 			return m
 		}

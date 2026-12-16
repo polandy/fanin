@@ -20,6 +20,7 @@ cmd/fanind/required.go
 
 # quality guards
 internal/loosen/
+internal/timingfix/
 internal/config/quality.go
 
 # owner-only actions and their authorisation

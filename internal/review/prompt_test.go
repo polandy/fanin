@@ -6,6 +6,7 @@ import (
 
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
@@ -46,6 +47,16 @@ func TestDescriptionFingerprint(t *testing.T) {
 		mod(&changed)
 		if review.Fingerprint(base) == review.Fingerprint(changed) {
 			t.Errorf("OC-30: a new %s kept the description fingerprint", name)
+		}
+	}
+}
+
+// see SCENARIOS QL-40
+func TestQL40PromptTimingRule(t *testing.T) {
+	p := review.Prompt("/pr-review", forge.PR{Number: 7, HeadSHA: "abc", HeadBranch: "feat/x", BaseBranch: "main"})
+	for _, want := range []string{prompt.TimingRule, review.TimingNotReady} {
+		if !strings.Contains(p, want) {
+			t.Errorf("QL-40: prompt lacks %q:\n%s", want, p)
 		}
 	}
 }

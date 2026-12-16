@@ -232,3 +232,33 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Then: `make lint` fails with a depguard finding; on the repo tree `go list -deps ./internal/config` lists no
   `internal/forge`.
 - Source: task fanin-485 (arch review E37). Test: `internal/model/layering_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**QL-37**
+- Given: a PR diff whose changed files are test files or Markdown docs, whose added code lines in the test files all
+  loosen timing (a longer timeout, a retry, a sleep, `waitForTimeout`, `test.slow()`, a skip or fixme, retry config)
+  and whose removed lines are timing lines or lines an added timing line only extends, as in honeycomb #894.
+- Then: `timingfix.Only` returns the added timing lines.
+- Source: task fanin-1039 (honeycomb-486). Test: `internal/timingfix/timingfix_test.go`. Mark: CHANGES (new).
+
+**QL-38**
+- Given: a diff that adds a completion signal or any other non-timing line, changes a production file, only removes a
+  sleep, or has a test file without hunks.
+- Then: `timingfix.Only` returns nothing.
+- Source: task fanin-1039. Test: `internal/timingfix/timingfix_test.go`. Mark: CHANGES (new).
+
+**QL-39**
+- Given: a PR whose checks are green, or only its review is missing, and whose diff is timing-only (QL-37).
+- Then: the gate is RED with cause `timing_fix` (reason `timing_fix`, red cause `test`), naming the timing lines and
+  `gate.TimingFixReason`, before the owner-path and guard checks; the worker gets a fix nudge with those reasons and the
+  owner no question. A seam diff stays green; a pending or CI-red head reads no diff; an unreadable diff is an error.
+- Source: task fanin-1039. Test: `internal/gate/timing_test.go`, `internal/sched/timing_fix_test.go`,
+  `cmd/fanind/required_test.go`. Mark: CHANGES (new).
+
+**QL-40**
+- Given: a prompt that fixes a failing test (`nudge-fix`, the ci hold fix task, the suspect-test and flaky-triage fix
+  tasks) or the review run's prompt.
+- Then: it carries `prompt.TimingRule`: no longer timeout, retry, sleep, slow or skip; a deterministic seam the test
+  asserts on; a `Root cause:` section naming the cause, not the symptom. The review prompt adds that such a fix is not
+  ready.
+- Source: task fanin-1039. Test: `internal/prompt/timing_test.go`, `internal/sched/timing_fix_test.go`,
+  `internal/review/prompt_test.go`. Mark: CHANGES (new).
