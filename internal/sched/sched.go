@@ -259,15 +259,15 @@ type Scheduler struct {
 	autoRefused map[string]bool
 	done        chan func(context.Context)
 	// gateSince: each gate episode's start; driverless, undriven: the pass's driverless tasks (WD-30); reapScans: SW-7.
-	gateSince  map[model.TaskID]time.Time
-	driverless int
-	undriven   undrivenState
-	reapScans  int
-	sweepErr   map[string]string
+	gateSince             map[model.TaskID]time.Time
+	undriven              undrivenState
+	driverless, reapScans int
+	sweepErr              map[string]string
 	// reapCursor is the id of the last failed resource the reaper tried again (SCENARIOS SW-8).
 	reapCursor int64
 	// stalled marks each project raised as stalled until it recovers; stallWake is when the next one may be due.
 	stalled    map[string]bool
+	stallCause map[string]string
 	stallWake  time.Time
 	deadlocked map[string]bool // projects whose WD-14 alarm was counted
 	// fixBlocked holds, per project, the lane tasks whose WD-27 question was raised.
@@ -295,7 +295,7 @@ func New(d Deps) (*Scheduler, error) {
 		verified: map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{}, verifyWaits: map[model.TaskID]string{},
 		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, descReview: map[model.TaskID]string{}, descOnly: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, reviewDrain: map[model.TaskID]string{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
 		ciReading: map[string]bool{}, sharedReds: map[model.TaskID]sharedSeen{}, ciUnread: map[string]bool{}, releaseReading: map[string]bool{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{}, baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
-		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}, stalled: map[string]bool{}, deadlocked: map[string]bool{}, fixBlocked: map[string]map[model.TaskID]model.FixBlockReason{}, gateSince: map[model.TaskID]time.Time{}}
+		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}, stalled: map[string]bool{}, stallCause: map[string]string{}, deadlocked: map[string]bool{}, fixBlocked: map[string]map[model.TaskID]model.FixBlockReason{}, gateSince: map[model.TaskID]time.Time{}}
 	s.quota, s.d.Quota = newQuotaHolds(), orBackoff(d.Quota)
 	if err := checkMergeDeps(d); err != nil {
 		return nil, err
