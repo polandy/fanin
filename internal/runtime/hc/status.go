@@ -3,9 +3,11 @@ package hc
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/screen"
 )
@@ -80,17 +82,27 @@ func limit(s string) string {
 	return s
 }
 
-// questionOptions are the labels after a question's last question mark, e.g. "(Red · Green)".
+// otherWord matches the free-text row the worker names in its question.
+var otherWord = regexp.MustCompile(`\bOther\b`)
+
+// questionOptions are the labels of the trailing "(Red · Green)" group of a question, or after its last question
+// mark when there is none. A question that names "Other" gets claude's auto-added free-text row last.
 func questionOptions(msg string) []string {
-	i := strings.LastIndex(msg, "?")
-	if i < 0 {
+	msg = strings.TrimSpace(msg)
+	head, rest := "", ""
+	if i := strings.LastIndex(msg, " ("); i >= 0 && strings.HasSuffix(msg, ")") {
+		head, rest = msg[:i], msg[i+2:len(msg)-1]
+	} else if i := strings.LastIndex(msg, "?"); i >= 0 {
+		head, rest = msg[:i+1], strings.Trim(msg[i+1:], " ()")
+	}
+	if strings.TrimSpace(rest) == "" {
 		return nil
 	}
-	rest := strings.Trim(msg[i+1:], " ()")
-	if rest == "" {
-		return nil
+	opts := strings.Split(rest, optionSep)
+	if otherWord.MatchString(head) {
+		opts = append(opts, model.FreeTextLabels[0])
 	}
-	return strings.Split(rest, optionSep)
+	return opts
 }
 
 // settle reads a done claude's screen: Enter on fanin's unsent input, a hold on a live footer, else idle.

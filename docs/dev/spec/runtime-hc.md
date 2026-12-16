@@ -127,7 +127,7 @@ Only the root record decides the state; child records (subagents) only hold an i
 | Root record | Event | Carries |
 |---|---|---|
 | `working` (from any state) | `working`, once per change | |
-| `blocked`, `kind=question` | `dialog` | `Dialog` = `msg` cut to 400 runes; `Options` = the labels after the question mark, split on ` · ` (HC-10) |
+| `blocked`, `kind=question` | `dialog` | `Dialog` = `msg` cut to 400 runes; `Options` = the labels of the trailing `(A · B)` group (else after the last question mark), split on ` · `; a question that names `Other` gets claude's `Type something.` row appended, so the owner can answer with text; the question text stays whole (HC-10) |
 | `blocked`, `kind=permission` or `auth` | `dialog` | `Dialog` = `msg`; `Options` from a screen read (see Screen reads); none found is `DialogUnreadable` (HC-11) |
 | `blocked`, same `kind` and `msg` again | none | a repeat is not a new dialog |
 | `blocked` -> `working`, and fanin sent no prompt, key or Enter since the block | `answered_in_pane` (WA-3) | |
