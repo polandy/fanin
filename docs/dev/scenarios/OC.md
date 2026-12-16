@@ -428,7 +428,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Given: a PR body whose `Decisions (self)` section lists decisions, and the PR's files.
 - Then: a decision whose text names no spec or concept document the PR changes (Markdown below `docs`, `doc`, `spec`
   or `specs`, or named `*spec*`/`*concept*`) is listed in the prompt under `Decisions without a spec change` as a
-  blocker; a ready comment is retried once naming them, then is `review.ErrUnreadable`. A decision that links a
+  blocker; a ready comment becomes not ready with an open must-fix blocker `fanind-decision-spec` that names them
+  (no retry, never `review.ErrUnreadable`, so no broken-gate hold). A decision that links only a spec the PR does
+  not change stays a blocker. A decision that links a
   changed spec document adds nothing, a body without the section reads no files, and an unreadable file list posts
   nothing.
 - Source: owner task fanin-767 (decisions live in the spec, not in a decision log). Test:
