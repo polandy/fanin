@@ -264,7 +264,11 @@ post goes to the owner like any scope post.
 path is an exact file (no glob character, no trailing `/`), none matches `quality.guard_paths` or a forge workflow
 directory (`scope.WorkflowDirs`), none lies in another started task's `allowed_paths` (SC-29), the task's self-widened files
 stay at most `scope.MaxSelfWidened` (10, summed over the task's life in `scope_self_widened`) and `allowed_paths`
-stays at most `scope.MaxPaths` after `scope.Merge` compacted it (SC-10). Otherwise it returns the first rule that failed (`scope.Refusal`).
+stays at most `scope.MaxPaths` after `scope.Merge` compacted it (SC-10). A request of exact files only under
+`docs/dev/` and `docs/user/` (`scope.DocDirs`) that touches no guard path and no protected path (`scope.Protected`) passes
+the first rule even where `scope_auto_widen` is off, for every project and every task including fix-lane tasks (SC-32);
+the other rules still apply, and one workflow, CI, guard or secret file in the request keeps the whole request a scope
+question. Otherwise it returns the first rule that failed (`scope.Refusal`).
 `owner.AutoWidenTx` applies it: on a pass it widens like `fanin task scope --add` (`scope_widened`, actor
 `fanind`), counts the files and records one decision with `decided_by: fanind`.
 

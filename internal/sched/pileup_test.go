@@ -665,3 +665,45 @@ func TestFixParkOnCIHold(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS CH-8 and SC-32
+func TestFixParkNeedsNoSecondQuestion(t *testing.T) {
+	ask := func(h *harness, svc *owner.Service, kind model.QuestionKind) {
+		h.t.Helper()
+		_, err := svc.AskNote(h.t.Context(), model.OwnerQuestion{ID: "q-" + string(kind), TaskID: fixID,
+			Project: projAlpha, Kind: kind, Question: "widen the scope?", WidenPaths: []string{"docs/dev/spec/sweep.md"},
+			Options: []model.Option{{Label: model.ScopeWiden}, {Label: model.ScopeLeave}}})
+		if err != nil {
+			h.t.Fatal(err)
+		}
+	}
+	for _, kind := range []model.QuestionKind{model.QuestionScope} {
+		t.Run("SC-32_an_open_"+string(kind)+"_question_raises_no_parked_question", func(t *testing.T) {
+			h := newHarness(t, testConfig())
+			svc := h.withOwner()
+			h.seedOpenPR("a1", model.TaskPaused)
+			h.seedFix("a1")
+			h.sql(`UPDATE tasks SET state = 'needs_owner' WHERE id = 'f1'`)
+			ask(h, svc, kind)
+			h.unchecked.Store(true)
+			h.start()
+			h.onLoop(func(ctx context.Context) {
+				if err := h.s.askFixPark(ctx, h.alpha(), h.task(fixID)); err != nil {
+					t.Errorf("askFixPark = %v", err)
+				}
+			})
+			if n := len(h.parkedQuestions()); n != 0 {
+				t.Errorf("parked questions = %d, want none beside the open %s question", n, kind)
+			}
+		})
+	}
+	t.Run("SC-32_without_an_open_question_the_parked_question_is_asked", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.withOwner()
+		h.seedOpenPR("a1", model.TaskPaused)
+		h.seedFix("a1")
+		h.sql(`UPDATE tasks SET state = 'needs_owner' WHERE id = 'f1'`)
+		h.start()
+		h.until(func() bool { return len(h.parkedQuestions()) == 1 })
+	})
+}

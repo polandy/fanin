@@ -3,12 +3,14 @@ package sched
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 )
 
 const (
@@ -93,12 +95,27 @@ func (s *Scheduler) askFixPark(ctx context.Context, p config.Project, t model.Ta
 	if live, err := s.holdFixLive(ctx, cur); err != nil || live {
 		return err
 	}
+	if asked, err := s.hasScopeQuestion(ctx, cur.ID); err != nil || asked {
+		return err
+	}
 	t = cur
 	text, err := s.fixParkText(ctx, p, t)
 	if err != nil {
 		return err
 	}
 	return s.askParked(ctx, p, t.ID, text, "Unpark "+string(t.ID))
+}
+
+// hasScopeQuestion reports whether task has an open scope question, which already asks the owner about the park.
+func (s *Scheduler) hasScopeQuestion(ctx context.Context, task model.TaskID) (bool, error) {
+	q, err := s.d.Store.OpenTaskQuestion(ctx, task)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("sched: read the open question of %s before asking about its park: %w", task, err)
+	}
+	return q.Kind == model.QuestionScope, nil
 }
 
 // holdFixLive reports whether t waits only on base checks of an active ci hold whose fix task is another task that

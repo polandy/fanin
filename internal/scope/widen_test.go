@@ -10,6 +10,9 @@ import (
 const (
 	docsDev  = "docs/dev/"
 	makefile = "Makefile"
+	sweepDoc = "docs/dev/spec/sweep.md"
+	srcFile  = "internal/a.go"
+	docA     = "docs/dev/a.md"
 	codecov  = "codecov.yml"
 )
 
@@ -33,6 +36,24 @@ func TestCheckWidenSC4(t *testing.T) {
 	}{
 		{"SC-4 two plain files pass", func(*scope.WidenFacts) {}, ""},
 		{"SC-5 switched off", func(f *scope.WidenFacts) { f.Enabled = false }, scope.RefusedOff},
+		{"SC-32 docs files pass while switched off", func(f *scope.WidenFacts) {
+			f.Enabled, f.Paths = false, []string{sweepDoc, "docs/dev/scenarios/SW.md", "docs/user/a.md"}
+		}, ""},
+		{"SC-32 a docs file and a source file stay off", func(f *scope.WidenFacts) {
+			f.Enabled, f.Paths = false, []string{sweepDoc, srcFile}
+		}, scope.RefusedOff},
+		{"SC-32 a docs file under a guard path is refused", func(f *scope.WidenFacts) {
+			f.Enabled, f.Paths, f.GuardPaths = false, []string{sweepDoc}, []string{"docs/dev/spec/**"}
+		}, scope.RefusedOff},
+		{"SC-32 a docs glob stays off", func(f *scope.WidenFacts) {
+			f.Enabled, f.Paths = false, []string{"docs/dev/**"}
+		}, scope.RefusedOff},
+		{"SC-32 a docs file of another open task is refused", func(f *scope.WidenFacts) {
+			f.Enabled, f.Paths, f.Others = false, []string{docA}, [][]string{{docA}}
+		}, scope.RefusedOtherTask},
+		{"SC-32 a path outside docs/dev and docs/user stays off", func(f *scope.WidenFacts) {
+			f.Enabled, f.Paths = false, []string{"docs/note.md"}
+		}, scope.RefusedOff},
 		{"SC-5 no path", func(f *scope.WidenFacts) { f.Paths = nil }, scope.RefusedNotFile},
 		{"SC-5 glob", func(f *scope.WidenFacts) { f.Paths = []string{"docs/*.md"} }, scope.RefusedNotFile},
 		{"SC-5 directory", func(f *scope.WidenFacts) { f.Paths = []string{"docs/"} }, scope.RefusedNotFile},
@@ -66,7 +87,7 @@ func TestCheckWidenSC4(t *testing.T) {
 			f.Question, f.Paths, f.GuardPaths = true, []string{"docs/"}, []string{"docs/user/**"}
 		}, scope.RefusedProtected},
 		{"SC-30 a question's other open task", func(f *scope.WidenFacts) {
-			f.Question, f.Paths, f.Others = true, []string{docsDev}, [][]string{{"docs/dev/a.md"}}
+			f.Question, f.Paths, f.Others = true, []string{docsDev}, [][]string{{docA}}
 		}, scope.RefusedOtherTask},
 		{"SC-4 a path already allowed counts nothing", func(f *scope.WidenFacts) {
 			f.Allowed = append(many(scope.MaxPaths-2), plain[0])

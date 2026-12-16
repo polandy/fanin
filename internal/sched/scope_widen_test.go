@@ -849,3 +849,58 @@ func TestScopeRaisedMarkerSC30(t *testing.T) {
 		})
 	}
 }
+
+// see SCENARIOS SC-32
+func TestScopeDocsWiden(t *testing.T) {
+	docs := []string{"docs/dev/spec/sweep.md", "docs/dev/scenarios/SW.md"}
+	run := func(t *testing.T, files []string) (*mergeRig, model.Run) {
+		t.Helper()
+		cfg := widenConfig()
+		cfg.Projects[0].ScopeAutoWiden = false
+		r, _ := widenRig(t, cfg, nil)
+		r.withOwner()
+		r.start()
+		task := ownerTask("a1")
+		task.AllowedPaths, task.FixLane = widenBase, true
+		r.addTask(task)
+		r.until(r.runIn(RunID("a1", 1), model.RunWorking))
+		run := r.run(RunID("a1", 1))
+		r.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision,
+			Text: pushRefusedText, WidenPaths: files})
+		return r, run
+	}
+	t.Run("SC-32_a_doc_only_refusal_on_a_fix_lane_task_is_widened_without_a_question", func(t *testing.T) {
+		r, run := run(t, docs)
+		r.until(r.runIn(run.ID, model.RunWorking))
+		r.drained()
+		if d := cmp.Diff(append(slices.Clone(widenBase), docs...), r.task("a1").AllowedPaths); d != "" {
+			t.Errorf("allowed_paths (-want +got):\n%s", d)
+		}
+		if got := r.events("a1", model.EventQuestionAsked); len(got) != 0 {
+			t.Errorf("questions asked %q, want none", got)
+		}
+		if got := r.fullEvents("a1", model.EventScopeWidened); len(got) != 1 || got[0].Actor != model.ActorFanind {
+			t.Errorf("scope_widened = %+v, want one by %s", got, model.ActorFanind)
+		}
+		ds, err := r.st.Decisions(t.Context(), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(ds) != 1 || ds[0].DecidedBy != model.ActorFanind {
+			t.Errorf("decisions = %+v, want one taken by %s", ds, model.ActorFanind)
+		}
+	})
+	t.Run("SC-32_a_refusal_with_a_workflow_file_still_asks", func(t *testing.T) {
+		files := append(slices.Clone(docs), ".github/workflows/ci.yml")
+		r, _ := run(t, files)
+		r.checkRefused("a1", files, scope.RefusedOff)
+		if got := r.task("a1").State; got != model.TaskNeedsOwner {
+			t.Errorf("task state = %s, want %s", got, model.TaskNeedsOwner)
+		}
+	})
+	t.Run("SC-32_a_refusal_with_a_guard_file_still_asks", func(t *testing.T) {
+		files := append(slices.Clone(docs), ".golangci.yml")
+		r, _ := run(t, files)
+		r.checkRefused("a1", files, scope.RefusedOff)
+	})
+}
