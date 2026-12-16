@@ -230,8 +230,13 @@ decision and links the spec section it changed.
   forge URL both do). fanind reads the PR's files only when the section has decisions; an unreadable file list is an
   error and posts nothing.
 - The decisions that are not reflected go into the prompt under `Decisions without a spec change`, with the order to
-  name them as a blocker and mark the PR not ready. A comment that is ready anyway is unreadable: one retry naming
-  them, then `review.ErrUnreadable`. Whether a linked spec change really states the chosen behaviour is the
+  name them as a blocker and mark the PR not ready. A comment that is ready anyway is not unreadable: fanind turns
+  the verdict into not ready and adds an open must-fix blocker `fanind-decision-spec` naming the computed list (same
+  text as the prompt section), replacing an earlier blocker of that ID. The gate treats it like any red verdict and
+  sends it to the worker, who links a spec document the PR changes or moves a non-decision out of `Decisions (self)`;
+  it never counts as an unreadable review and never opens a broken-gate hold. A decision whose only link is a spec
+  section the PR does not change, stating that the spec already says so, stays a blocker (the rule is strict): the
+  worker moves it out of the section as a note; the worker prompt says so. Whether a linked spec change really states the chosen behaviour is the
   reviewer's judgement.
 
 ## The verdict (SCENARIOS OC-5)
