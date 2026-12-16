@@ -238,6 +238,17 @@ decision and links the spec section it changed.
   section the PR does not change, stating that the spec already says so, stays a blocker (the rule is strict): the
   worker moves it out of the section as a note; the worker prompt says so. Whether a linked spec change really states the chosen behaviour is the
   reviewer's judgement.
+- A decision that says "same spec", "same section", "same doc" or "same document" right after a decision that links a
+  changed spec document counts as linked to it (a continuation, chains included); after an unlinked decision it stays
+  a blocker. Workers need not repeat the path in every item.
+- fanind's own blocker is visible where the worker and owner look, not only in the verdict text: fanind posts a
+  follow-up comment headed `## PR quality review: fanind blocker` with the blocker's ID, class, summary, evidence and
+  acceptance, the decisions it names and `Merge readiness: Not ready`. As the newest review comment it is what the
+  worker's review nudge reads (blockers first, verbatim). The `fanin/review` status describes the blocker summary
+  (`not ready: <summary>`, cut to 140 characters) and links the follow-up. A forge that cannot post the comment, or a
+  failed post, is logged: the status still names the blocker and links the original comment, the gate stays red with
+  that reason, and it is no unreadable review and no hold. The result text ends with the blocker's line, so it is
+  never cut off. A follow-up comment names no files, so the next review of that PR is a full one, not incremental.
 
 ## The verdict (SCENARIOS OC-5)
 

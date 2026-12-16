@@ -15,6 +15,7 @@ import (
 )
 
 const (
+	blockerID    = "fanind-decision-spec"
 	specDoc      = "docs/dev/spec/owner.md"
 	decisionItem = "Two policies, autopilot and ask: [owner spec](" + specDoc + "#policies)"
 	decisionBody = "## Summary\n\nAdds policies.\n\n## Decisions (self)\n\n1. " + decisionItem +
@@ -147,7 +148,7 @@ func TestReviewFanindBlockerVisibleOC52(t *testing.T) {
 		}
 		body := r.f.blockerComments[0]
 		b := got.Blockers[0]
-		for _, want := range []string{"fanind-decision-spec", decisionItem, b.Acceptance, "Merge readiness: Not ready"} {
+		for _, want := range []string{blockerID, decisionItem, b.Acceptance, "Merge readiness: Not ready"} {
 			if !strings.Contains(body, want) {
 				t.Errorf("follow-up comment lacks %q:\n%s", want, body)
 			}
@@ -156,7 +157,7 @@ func TestReviewFanindBlockerVisibleOC52(t *testing.T) {
 		if err != nil {
 			t.Fatalf("LatestText: %v", err)
 		}
-		for _, want := range []string{"fanind-decision-spec", decisionItem, b.Acceptance} {
+		for _, want := range []string{blockerID, decisionItem, b.Acceptance} {
 			if !strings.Contains(nudge, want) {
 				t.Errorf("nudge text lacks %q:\n%s", want, nudge)
 			}
@@ -167,7 +168,7 @@ func TestReviewFanindBlockerVisibleOC52(t *testing.T) {
 			len([]rune(st[0].Description)) > review.DescriptionLimit || !strings.Contains(st[0].TargetURL, "issuecomment-77") {
 			t.Errorf("statuses = %+v, want a failure naming the blocker and linking the follow-up", st)
 		}
-		for _, want := range []string{"fanind-decision-spec", b.Acceptance} {
+		for _, want := range []string{blockerID, b.Acceptance} {
 			if !strings.Contains(got.Text, want) {
 				t.Errorf("result text lacks %q: %q", want, got.Text)
 			}
