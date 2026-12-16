@@ -8,4 +8,6 @@ green. `fanind` is the daemon, `fanin` the CLI; see the [README](../../README.md
   effective` and reloading at runtime
 - [Operation](operation.md): starting and stopping `fanind`, the owner commands, task states, holds, questions,
   the web UI, the owner and worker MCP servers, metrics and `fanin doctor`
+- [API, tokens and MCP](api.md): the credentials and which route takes which, the served OpenAPI spec, a Go example
+  with `fanin confirm`, and the MCP setup
 - [Pre-go check](pre-go-check.md): `pre_go_check`, the command whose output goes with a ready PR
