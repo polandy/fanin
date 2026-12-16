@@ -260,6 +260,9 @@ func TestDecisionFactsVerdictAttrs(t *testing.T) {
 	}
 }
 
+// shaMoved is a PR head after shaABC.
+const shaMoved = "def"
+
 // see SCENARIOS MG-34
 func TestPRHeads(t *testing.T) {
 	heads := func(s *Store, id model.TaskID) (gated, verdict string, err error) {
@@ -278,7 +281,7 @@ func TestPRHeads(t *testing.T) {
 			t.Fatal(err)
 		}
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-			if err := tx.SetLoopState(ctx, LoopState{TaskID: holderA, GatedHead: "def"}); err != nil {
+			if err := tx.SetLoopState(ctx, LoopState{TaskID: holderA, GatedHead: shaMoved}); err != nil {
 				return err
 			}
 			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: project, TaskID: holderA,
@@ -286,8 +289,8 @@ func TestPRHeads(t *testing.T) {
 			return err
 		})
 		gated, verdict, err := heads(s, holderA)
-		if err != nil || gated != "def" || verdict != shaABC {
-			t.Errorf("PRHeads = %q, %q, %v; want def and %s", gated, verdict, err, shaABC)
+		if err != nil || gated != shaMoved || verdict != shaABC {
+			t.Errorf("PRHeads = %q, %q, %v; want %s and %s", gated, verdict, err, shaMoved, shaABC)
 		}
 	})
 	t.Run("MG-34_a_task_without_a_loop_row_is_not_found", func(t *testing.T) {

@@ -330,27 +330,8 @@ func (s *Service) AnswerText(ctx context.Context, task model.TaskID, raw, text s
 	if err != nil {
 		return Delivery{}, err
 	}
-	if q.Kind == model.QuestionStuck {
-		d.Note, err = s.answerStuck(ctx, q, d, false)
-		return d, err
-	}
-	if q.Kind == model.QuestionParked {
-		d.Note, err = s.answerParked(ctx, q, d)
-		return d, err
-	}
-	if q.Kind == model.QuestionMilestone {
-		if s.milestones == nil {
-			return Delivery{}, fmt.Errorf("%w: milestone question %q of task %q; fanind runs without milestones, nothing was recorded",
-				ErrDelivery, q.ID, task)
-		}
-		d.Note, err = s.milestones.AnswerMilestone(ctx, q, d)
-		return d, err
-	}
-	if q.Kind == model.QuestionGated && d.Text == model.GatedGo {
-		return d, s.answerGatedGo(ctx, q, d)
-	}
-	if q.Kind == model.QuestionMockup && (d.Text == MockupApprove || d.Text == MockupReject) {
-		d.Note, err = s.answerMockup(ctx, q, d)
+	if note, done, err := s.answerKind(ctx, q, d); done {
+		d.Note = note
 		return d, err
 	}
 	if err := s.deliver.Deliver(ctx, d); err != nil {
@@ -384,6 +365,29 @@ func (s *Service) AnswerText(ctx context.Context, task model.TaskID, raw, text s
 		return Delivery{}, fmt.Errorf("owner: record the answer to question %q: %w", q.ID, err)
 	}
 	return d, nil
+}
+
+// answerKind applies an answer that its question's kind handles itself: a stuck, parked or milestone question, a
+// gated question's Go (MG-34) or a mockup's approve or reject. done is false for any other answer.
+func (s *Service) answerKind(ctx context.Context, q model.OwnerQuestion, d Delivery) (note string, done bool, err error) {
+	switch {
+	case q.Kind == model.QuestionStuck:
+		note, err = s.answerStuck(ctx, q, d, false)
+	case q.Kind == model.QuestionParked:
+		note, err = s.answerParked(ctx, q, d)
+	case q.Kind == model.QuestionMilestone && s.milestones == nil:
+		err = fmt.Errorf("%w: milestone question %q of task %q; fanind runs without milestones, nothing was recorded",
+			ErrDelivery, q.ID, q.TaskID)
+	case q.Kind == model.QuestionMilestone:
+		note, err = s.milestones.AnswerMilestone(ctx, q, d)
+	case q.Kind == model.QuestionGated && d.Text == model.GatedGo:
+		err = s.answerGatedGo(ctx, q, d)
+	case q.Kind == model.QuestionMockup && (d.Text == MockupApprove || d.Text == MockupReject):
+		note, err = s.answerMockup(ctx, q, d)
+	default:
+		return "", false, nil
+	}
+	return note, true, err
 }
 
 // resumeTask moves a needs_owner task on once its question is answered: back to its run, else to the queue.
