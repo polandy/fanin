@@ -732,3 +732,29 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Then: the default and `read` serve the read-only tools and ignore any token; `owner` serves the owner tools, none of
   which approves a confirmation; `owner` without the token and every bad tier or argument exit 2 naming the fix.
 - Source: owner task fanin-289. Test: `cmd/fanin/cmd_mcp_test.go`. Mark: CHANGES (new).
+
+**OA-85**
+- Given: the queue-tier server (`internal/queuemcp`) with a queue client, and with none.
+- Then: with a client the tool list is exactly `fanin_task_add`, a write tool with a closed world, and an unknown
+  argument is refused with -32602 before any call; with no client no tool is listed.
+- Source: owner task fanin-428. Test: `internal/queuemcp/queuemcp_test.go`. Mark: CHANGES (new).
+
+**OA-86**
+- Given: a fake daemon behind the queue-tier tool.
+- Then: `fanin_task_add` sends one `POST /api/v1/tasks` with `Authorization: Bearer <queue token>` and the body of
+  its arguments (`project`, `task`, `priority`, `after`, `model`, or `analyze` / `plan` as the shape), and answers the
+  queued task.
+- Source: owner task fanin-428. Test: `internal/queuemcp/queuemcp_test.go`. Mark: CHANGES (new).
+
+**OA-87**
+- Given: `fanin_task_add` in the queue tier with a missing project, a missing or doubled shape, an unknown project, an
+  unknown `after` id, a wrong token or an unreachable daemon.
+- Then: each is an `IsError` result naming the cause; the first three send nothing; the daemon's refusals show its
+  message (known projects, the bad id, the 401); an unreachable daemon names the URL and `FANIN_URL`.
+- Source: owner task fanin-428. Test: `internal/queuemcp/queuemcp_test.go`. Mark: CHANGES (new).
+
+**OA-88**
+- Given: `fanin mcp --tier queue` with and without `FANIN_QUEUE_TOKEN`, and with only the owner token set.
+- Then: with the variable it serves only `fanin_task_add`; without it, even with `FANIN_TOKEN`, it exits 2 naming
+  `FANIN_QUEUE_TOKEN`.
+- Source: owner task fanin-428. Test: `cmd/fanin/cmd_mcp_test.go` (`TestOA84McpTierSelectsTheServer`). Mark: CHANGES (new).

@@ -136,6 +136,15 @@ for reads answers its tools with the 401 as a tool error. To let an agent read a
 `fanin mcp --tier owner` exits 2 without `FANIN_TOKEN`. Its tools answer questions, queue and edit tasks, release and
 resume. Give the owner tier only to a session you trust to act as you for those.
 
+To let an agent queue tasks and nothing else, use the queue tier. It holds only the queue token and serves one tool,
+`fanin_task_add` (`project`, one of `task`, `analyze` or `plan`, optional `priority`, `after`, `model`):
+
+```json
+{"mcpServers": {"fanin": {"command": "fanin", "args": ["mcp", "--tier", "queue"], "env": {"FANIN_URL": "http://127.0.0.1:7420", "FANIN_QUEUE_TOKEN": "<queue token>"}}}}
+```
+
+`fanin mcp --tier queue` exits 2 without `FANIN_QUEUE_TOKEN`; it never reads `FANIN_TOKEN`.
+
 ### Why an agent cannot approve go or cancel
 
 `fanin_go` and `fanin_cancel` only ask, exactly like the CLI with the owner token: they return the pending

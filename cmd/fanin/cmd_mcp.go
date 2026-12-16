@@ -5,12 +5,14 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/polandy/fanin/internal/apimcp"
 	"github.com/polandy/fanin/internal/cli"
 	"github.com/polandy/fanin/internal/ownermcp"
+	"github.com/polandy/fanin/internal/queuemcp"
 	"github.com/polandy/fanin/internal/version"
 )
 
@@ -18,6 +20,7 @@ import (
 const (
 	mcpTierRead  = "read"
 	mcpTierOwner = "owner"
+	mcpTierQueue = "queue"
 )
 
 func init() {
@@ -43,13 +46,13 @@ func runMCP(ctx context.Context, g Globals, _ cli.Output, args []string) error {
 func newMCPServer(g Globals, args []string) (*mcp.Server, error) {
 	fs := flag.NewFlagSet("mcp", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	tier := fs.String("tier", mcpTierRead, fmt.Sprintf("tool tier: %s (read-only, no token) or %s (answer, release, queue; needs $%s)",
-		mcpTierRead, mcpTierOwner, envToken))
+	tier := fs.String("tier", mcpTierRead, fmt.Sprintf("tool tier: %s (read-only, no token) or %s (answer, release, queue; needs $%s) or %s (only task add; needs $%s)",
+		mcpTierRead, mcpTierOwner, envToken, mcpTierQueue, envQueueToken))
 	if err := fs.Parse(args); err != nil {
 		return nil, cli.Usagef("mcp: %v", err)
 	}
 	if fs.NArg() != 0 {
-		return nil, cli.Usagef("mcp takes no arguments: fanin mcp [--tier %s|%s]", mcpTierRead, mcpTierOwner)
+		return nil, cli.Usagef("mcp takes no arguments: fanin mcp [--tier %s|%s|%s]", mcpTierRead, mcpTierOwner, mcpTierQueue)
 	}
 	switch *tier {
 	case mcpTierRead:
@@ -67,6 +70,19 @@ func newMCPServer(g Globals, args []string) (*mcp.Server, error) {
 			return nil, err
 		}
 		return ownermcp.New(c, g.DaemonURL, version.Version), nil
+	case mcpTierQueue:
+		token := ""
+		if g.Getenv != nil {
+			token = strings.TrimSpace(g.Getenv(envQueueToken))
+		}
+		if token == "" {
+			return nil, cli.Usagef("mcp --tier %s needs the queue token; set $%s (the owner token is not used)", mcpTierQueue, envQueueToken)
+		}
+		c, err := daemonClient(Globals{DaemonURL: g.DaemonURL, Token: token}, "mcp")
+		if err != nil {
+			return nil, err
+		}
+		return queuemcp.New(c, g.DaemonURL, version.Version), nil
 	}
-	return nil, cli.Usagef("mcp --tier %q is unknown; use %s or %s", *tier, mcpTierRead, mcpTierOwner)
+	return nil, cli.Usagef("mcp --tier %q is unknown; use %s, %s or %s", *tier, mcpTierRead, mcpTierOwner, mcpTierQueue)
 }
