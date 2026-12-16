@@ -46,9 +46,6 @@ client for the CLI). Direction: [concept](../concept.md), owner UI. Rules: [guid
   (actor: its user) or the trusted proxy's user (PA-1) counts. A command from a session or proxy with a cross-site
   `Sec-Fetch-Site` is a 403. A route with `Auth: api.AuthPublic` has no guard: `health`, `whoami`, the static page and
   the `/auth/` routes.
-- The user page `docs/user/api.md` states the tiers as the code enforces them: the read tier takes the owner token,
-  a session or a trusted proxy, never no credential; only the three public routes (`health`, `whoami`, `openapi.yaml`)
-  are open, so the page tells the operator to keep `listen` on loopback or a private network.
 
 ## Web sign-in (SCENARIOS UI-R06)
 
