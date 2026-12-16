@@ -192,6 +192,9 @@ type harness struct {
 	// clockHook says retryFaults moves the clock past a failed step's retry at each wait.
 	clockHook atomic.Bool
 	seen      map[string]bool
+	// phaseMu guards phasesSeen, the stored phases checkPhases compared, by phase (SCENARIOS RP-48).
+	phaseMu    sync.Mutex
+	phasesSeen map[model.TaskPhase]int
 	// onViolation, when set, takes each violation instead of failing the test; onStuck takes until's give-up.
 	onViolation func(string)
 	onStuck     func(string)
