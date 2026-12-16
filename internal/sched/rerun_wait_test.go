@@ -9,7 +9,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-const rerunWait = 15 * time.Minute
+const rerunWait = 5 * time.Minute
 
 // rerunRig is a PR rig whose build check ran before the first red verdict, then went through one fix round.
 func rerunRig(t *testing.T) (*mergeRig, model.Run) {
