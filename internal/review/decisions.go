@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/polandy/fanin/internal/model"
 )
 
 // DecisionSpecHeader heads the decisions of the PR body that no spec change in the PR carries (SCENARIOS OC-52).
@@ -112,15 +114,30 @@ func (r *Reviewer) writeDecisionSpecs(ctx context.Context, b *strings.Builder, r
 	b.WriteString("Each decision a worker or the owner took belongs in the spec or concept document of the affected " +
 		"feature, changed in the same PR, and the section links it. Name them in the verdict comment as a blocker " +
 		"and mark the PR not ready. Fanind computed this list; do not recompute it. For the decisions not listed, " +
-		"check that the linked spec change really states the chosen behaviour.\n")
+		"check that the linked spec change really states the chosen behaviour. A decision whose only link is a spec " +
+		"section the PR does not change, saying the spec already states it, stays a blocker: the worker moves it out " +
+		"of Decisions (self) as a note.\n")
 	return missing, nil
 }
 
-// unspecified refuses a ready verdict while decisions lack their spec change.
-func unspecified(verdict Verdict, missing []string) error {
+// decisionBlockerID is the stable ID of the blocker fanind raises for decisions without a spec change.
+const decisionBlockerID = "fanind-decision-spec"
+
+// unspecified turns a ready verdict into not ready while decisions lack their spec change: it returns the verdict
+// and the blockers with fanind's own must-fix blocker, which replaces an earlier one of the same ID.
+func unspecified(verdict Verdict, blockers []model.Blocker, missing []string) (Verdict, []model.Blocker) {
 	if verdict != Ready || len(missing) == 0 {
-		return nil
+		return verdict, blockers
 	}
-	return unreadableError{reason: fmt.Sprintf("is ready although %d decisions have no spec change in this PR (%s); "+
-		"that is a blocker, so the verdict is not ready", len(missing), strings.Join(missing, "; "))}
+	blockers = slices.DeleteFunc(slices.Clone(blockers), func(b model.Blocker) bool { return b.ID == decisionBlockerID })
+	return NotReady, append(blockers, model.Blocker{
+		ID:    decisionBlockerID,
+		Class: model.BlockerMustFix,
+		Summary: fmt.Sprintf("%d decisions without a spec change in this PR: %s", len(missing),
+			oneLine(strings.Join(missing, "; "), TextLimit)),
+		Evidence: "the PR body's Decisions (self) section links no spec or concept document this PR changes",
+		Acceptance: "each decision links a spec or concept document the PR changes, or a non-decision note moves " +
+			"out of Decisions (self)",
+		Status: model.BlockerOpen,
+	})
 }
