@@ -28,3 +28,14 @@ const (
 
 // VerifyOutcomes lists every VerifyOutcome.
 var VerifyOutcomes = []VerifyOutcome{VerifyOutcomePass, VerifyOutcomeFail, VerifyOutcomeTimeout, VerifyOutcomeBusy}
+
+// The reconciled detail prefixes of a decision on a late result (SCENARIOS WD-10); the run id and result kind follow.
+const (
+	ReconcileLateAdopted    = "late result adopted: "
+	ReconcileLateSuperseded = "late result superseded by a newer result, dropped: "
+	ReconcileLateKept       = "late result kept, not adopted: "
+	ReconcileLateAsked      = "late result of a reported run, owner asked: "
+)
+
+// LateReconcileDetails lists every late result decision prefix; the store keeps the newest decision per run.
+var LateReconcileDetails = []string{ReconcileLateAdopted, ReconcileLateSuperseded, ReconcileLateKept, ReconcileLateAsked}

@@ -46,17 +46,11 @@ func (s *Service) AutoAnswer(ctx context.Context, id string) error {
 	if err != nil {
 		return fmt.Errorf("owner: auto-answer question %q: %w", id, err)
 	}
-	evs, err := s.store.Events(ctx, q.TaskID)
+	facts, err := s.store.DecisionFacts(ctx, q.TaskID)
 	if err != nil {
 		return fmt.Errorf("owner: auto-answer question %q: %w", id, err)
 	}
-	n := 0
-	for _, ev := range evs {
-		if ev.Type == model.EventAutoAnswered {
-			n++
-		}
-	}
-	if why := autoRefusal(q, task, n); why != "" {
+	if why := autoRefusal(q, task, facts.AutoAnswers); why != "" {
 		return fmt.Errorf("%w: question %q of task %q %s; the owner answers it", ErrAutoRefused, id, q.TaskID, why)
 	}
 	label := q.Options[q.Recommended].Label

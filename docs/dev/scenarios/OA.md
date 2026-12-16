@@ -758,3 +758,32 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Then: with the variable it serves only `fanin_task_add`; without it, even with `FANIN_TOKEN`, it exits 2 naming
   `FANIN_QUEUE_TOKEN`.
 - Source: owner task fanin-428. Test: `cmd/fanin/cmd_mcp_test.go` (`TestOA84McpTierSelectsTheServer`). Mark: CHANGES (new).
+
+**OA-89**
+- Given: a task whose history holds auto_answered, arbiter_ruled, late_result and reconciled events.
+- Then: its `task_loop` row counts the auto answers and the arbiter rulings, and each run's row keeps the seq of its
+  newest late result and of its newest late result decision (a reconciled with a late-result prefix); another
+  reconciled reason decides none.
+- Source: arch review E14, owner task fanin-853. Test: `internal/store/oafacts_test.go`. Mark: CHANGES (new).
+
+**OA-90**
+- Given: a database before migration 0096 with those events.
+- Then: the migration backfills the same counts and seqs from the events; a task without events gets zeros.
+- Source: arch review E14, owner task fanin-853. Test: `internal/store/oafacts_test.go`. Mark: CHANGES (new).
+
+**OA-91**
+- Given: a task auto-answered `AutoAnswerLimit` times.
+- Then: `AutoAnswer` reads the count from the task's facts, not its events, and refuses the next question; an unreadable
+  facts row is an error, never a zero count.
+- Source: arch review E14, owner task fanin-853. Test: `internal/owner/autofacts_test.go`. Mark: CHANGES (new).
+
+**OA-93**
+- Given: the non-test files of `internal/sched`, `internal/owner` and `internal/arbiter`.
+- Then: none outside the shrinking `eventsReaders` list calls `Store.Events`; a file on the list that no longer calls
+  it fails too, so the list only shrinks. The API read routes may keep the call.
+- Source: arch review E14, owner task fanin-853. Test: `internal/sched/eventsguard_test.go`. Mark: CHANGES (new).
+
+**OA-94**
+- Given: planted source with a `Store.Events` call, and look-alikes (`Events(ctx)`, `EventsAfter`, a constant).
+- Then: the guard finds the planted call and none of the look-alikes.
+- Source: arch review E14, owner task fanin-853. Test: `internal/sched/eventsguard_test.go`. Mark: CHANGES (new).

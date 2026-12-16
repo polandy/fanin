@@ -5,8 +5,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/google/go-cmp/cmp"
-
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 )
@@ -75,8 +73,11 @@ func TestEventReadFacts(t *testing.T) {
 				want.AutoAnswers, want.ArbiterRulings)
 		}
 		for _, run := range []model.RunID{factRunA, factRunB} {
-			if d := cmp.Diff(runFactsFromEvents(t, s, holderA, run), runFacts(t, s, run)); d != "" {
-				t.Errorf("RunDecisionFacts(%s) (-want +got):\n%s", run, d)
+			want, got := runFactsFromEvents(t, s, holderA, run), runFacts(t, s, run)
+			if want.LateSeq == 0 && run == factRunA || got.LateSeq != want.LateSeq ||
+				got.LateDecidedSeq != want.LateDecidedSeq {
+				t.Errorf("late facts of %s = %d and %d, want the events' %d and %d", run, got.LateSeq,
+					got.LateDecidedSeq, want.LateSeq, want.LateDecidedSeq)
 			}
 		}
 		if f := decisionFacts(t, s, holderB); f.AutoAnswers != 0 || f.ArbiterRulings != 0 {

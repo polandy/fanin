@@ -31,14 +31,18 @@ type RunDecisionFacts struct {
 	// VerifyOutcome is the outcome of the run's newest verify note that has one, from its record before its
 	// events; empty when none.
 	VerifyOutcome model.VerifyOutcome
+	// LateSeq is the run's newest late_result event and LateDecidedSeq its newest late result decision (a reconciled
+	// event with a model.LateReconcileDetails prefix); 0 when none (SCENARIOS OA-89).
+	LateSeq, LateDecidedSeq int64
 }
 
 // RunDecisionFacts returns the facts of run id; an unknown run is ErrNotFound (SCENARIOS RP-34).
 func (s *Store) RunDecisionFacts(ctx context.Context, id model.RunID) (RunDecisionFacts, error) {
 	f := RunDecisionFacts{RunID: id}
 	err := s.db.QueryRowContext(ctx, `SELECT r.result_seq, r.state_seq, COALESCE(p.note, r.progress),
-		COALESCE(NULLIF(p.verify_outcome, ''), r.verify_outcome) FROM runs r LEFT JOIN run_progress p ON p.run_id = r.id
-		WHERE r.id = ?`, id).Scan(&f.ResultSeq, &f.StateSeq, &f.Progress, &f.VerifyOutcome)
+		COALESCE(NULLIF(p.verify_outcome, ''), r.verify_outcome), r.late_seq, r.late_decided_seq FROM runs r LEFT JOIN run_progress p ON p.run_id = r.id
+		WHERE r.id = ?`, id).Scan(&f.ResultSeq, &f.StateSeq, &f.Progress, &f.VerifyOutcome, &f.LateSeq,
+		&f.LateDecidedSeq)
 	if errors.Is(err, sql.ErrNoRows) {
 		return f, fmt.Errorf("%w: run %s has no facts; read the run ID from Store.Runs", ErrNotFound, id)
 	}
@@ -56,6 +60,12 @@ func (t *Tx) noteRestartFact(ctx context.Context, ev model.Event, seq int64) err
 	switch ev.Type {
 	case model.EventResultReported, model.EventGateRetried:
 		_, err = t.tx.ExecContext(ctx, `UPDATE task_loop SET asked_seq = ? WHERE task_id = ?`, seq, ev.TaskID)
+	case model.EventAutoAnswered:
+		_, err = t.tx.ExecContext(ctx, `UPDATE task_loop SET auto_answers = auto_answers + 1 WHERE task_id = ?`,
+			ev.TaskID)
+	case model.EventArbiterRuled:
+		_, err = t.tx.ExecContext(ctx, `UPDATE task_loop SET arbiter_rulings = arbiter_rulings + 1 WHERE task_id = ?`,
+			ev.TaskID)
 	case model.EventOwnerGo:
 		_, err = t.tx.ExecContext(ctx, `UPDATE task_loop SET go_seq = ? WHERE task_id = ?`, seq, ev.TaskID)
 	case model.EventMerged:
@@ -86,6 +96,12 @@ func (t *Tx) noteRestartFact(ctx context.Context, ev model.Event, seq int64) err
 		_, err = t.tx.ExecContext(ctx, `UPDATE runs SET result_seq = ? WHERE id = ?`, seq, ev.RunID)
 	case model.EventRunState:
 		_, err = t.tx.ExecContext(ctx, `UPDATE runs SET state_seq = ? WHERE id = ?`, seq, ev.RunID)
+	case model.EventLateResult:
+		_, err = t.tx.ExecContext(ctx, `UPDATE runs SET late_seq = ? WHERE id = ?`, seq, ev.RunID)
+	case model.EventReconciled:
+		if slices.ContainsFunc(model.LateReconcileDetails, func(p string) bool { return strings.HasPrefix(ev.Detail, p) }) {
+			_, err = t.tx.ExecContext(ctx, `UPDATE runs SET late_decided_seq = ? WHERE id = ?`, seq, ev.RunID)
+		}
 	case model.EventProgress:
 		if _, err = t.tx.ExecContext(ctx, `UPDATE runs SET progress = ? WHERE id = ?`, ev.Detail, ev.RunID); err != nil {
 			return err

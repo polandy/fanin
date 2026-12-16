@@ -27,11 +27,11 @@ const (
 	ReconcilePostMerge  = "post_merge task without its merge: PR read again"
 	ReconcileMergeError = "gating task idle after a merge error: gate read again"
 	// The late results of a handed-over run (SCENARIOS WD-10); the run id and result kind follow.
-	ReconcileLateAdopted    = "late result adopted: "
-	ReconcileLateSuperseded = "late result superseded by a newer result, dropped: "
-	ReconcileLateKept       = "late result kept, not adopted: "
+	ReconcileLateAdopted    = model.ReconcileLateAdopted
+	ReconcileLateSuperseded = model.ReconcileLateSuperseded
+	ReconcileLateKept       = model.ReconcileLateKept
 	// ReconcileLateAsked leads the reason of a reported run's late result fanind cannot adopt; the owner decides.
-	ReconcileLateAsked = "late result of a reported run, owner asked: "
+	ReconcileLateAsked = model.ReconcileLateAsked
 	// ReconcileStaleTimer leads the reason of a disarmed timer; the timer's kind follows.
 	ReconcileStaleTimer = "timer no longer needed: disarmed "
 )

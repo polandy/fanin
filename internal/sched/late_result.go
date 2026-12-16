@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
@@ -22,21 +23,12 @@ func (s *Scheduler) adoptLate(ctx context.Context, p config.Project, t model.Tas
 	if len(cands) == 0 {
 		return nil
 	}
-	evs, err := s.d.Store.Events(ctx, t.ID)
-	if err != nil {
-		return fmt.Errorf("read the events: %w", err)
-	}
-	late, decided := map[model.RunID]int64{}, map[model.RunID]int64{}
-	for _, ev := range evs {
-		switch {
-		case ev.Type == model.EventLateResult:
-			late[ev.RunID] = ev.Seq
-		case ev.Type == model.EventReconciled && isLateReason(ev.Detail):
-			decided[ev.RunID] = ev.Seq
-		}
-	}
 	for _, r := range cands {
-		if late[r.ID] == 0 || decided[r.ID] > late[r.ID] {
+		f, err := s.d.Store.RunDecisionFacts(ctx, r.ID)
+		if err != nil {
+			return fmt.Errorf("read the facts of %s: %w", r.ID, err)
+		}
+		if f.LateSeq == 0 || f.LateDecidedSeq > f.LateSeq {
 			continue
 		}
 		if err := s.decideLate(ctx, p, t, runs, r); err != nil {
@@ -48,12 +40,7 @@ func (s *Scheduler) adoptLate(ctx context.Context, p config.Project, t model.Tas
 
 // isLateReason reports whether a reconciled detail decided on a late result.
 func isLateReason(detail string) bool {
-	for _, lead := range []string{ReconcileLateAdopted, ReconcileLateSuperseded, ReconcileLateKept, ReconcileLateAsked} {
-		if strings.HasPrefix(detail, lead) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(model.LateReconcileDetails, func(lead string) bool { return strings.HasPrefix(detail, lead) })
 }
 
 // decideLate drops, adopts or keeps the late result of run r; it waits while the task has no live working run.
