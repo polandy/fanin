@@ -386,6 +386,19 @@ triage queues a fix task instead ([sched](sched.md#failure-triage)). Only CI red
 series, pending or verify red may turn green on the same head, as a new review or a new base can change them. A
 forge outage (`startup_failure`) is no red and is rerun as GH-56 says.
 
+## A fix round that edits only the PR description (SCENARIOS GH-91)
+
+A fix round need not push a commit: the description can be the fix (a check that wants images in it), and the forge
+re-runs the check on the edit event a little later. After a CI red was recorded on head H (`Target.EarlierReds`), a
+read of H whose every failed check ran no later than that verdict is not final: the gate answers `PENDING` with
+`Wait` "re-run of the red check pending" and keeps the red in `Result.Rerun`. It reads again every `WatchInterval`
+for `gate.github.required_wait` (the same bound as a required check that did not start). Within it a newer run
+that is pending keeps the wait, one that passes makes the gate green, one that is red again ends RED as usual
+(the repeated red then goes to the owner, GH-32). Without a newer run by the deadline the stored red is the
+answer, so the worker is nudged or the owner asked as before. A green reached after such a wait is exempt from
+"a red head stays red" (GH-83): the re-run is the one fanind waited for. A check without a finish time is never
+stale, so a read that cannot tell stays red.
+
 ## Owner paths (SCENARIOS QL-16)
 
 `gate.owner_paths_file` names a file in the project's repo that lists the paths whose change needs the owner's go,

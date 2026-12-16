@@ -16,7 +16,7 @@ const StickyRedNote = "red earlier on this head; a later green attempt of the sa
 // stickyRed is res turned red again when an earlier verdict of task id was a CI red on res.Head: a green attempt of
 // a check that was red on that head never makes the gate green (SCENARIOS GH-83).
 func (s *Scheduler) stickyRed(ctx context.Context, id model.TaskID, res gate.Result) (gate.Result, error) {
-	if !res.Verdict.IsGreen() || res.Head == "" {
+	if !res.Verdict.IsGreen() || res.Head == "" || res.RerunGreen {
 		return res, nil
 	}
 	evs, err := s.d.Store.Events(ctx, id)

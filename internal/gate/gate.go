@@ -57,6 +57,7 @@ const (
 	WaitMergeable        Wait = "mergeable UNKNOWN"
 	WaitChecksUnreadable Wait = "statuses unreadable"
 	WaitFilesUnreadable  Wait = "files unreadable"
+	WaitRerun            Wait = "re-run of the red check pending"
 )
 
 // Cause says what a RED verdict needs: the scheduler nudges a CI, review or conflict red and blocks the rest.
@@ -134,6 +135,10 @@ type Result struct {
 	// Advisory names the pending checks outside Target.Required: they hold the gate for the advisory wait only; a
 	// verdict reached after it lists them as a note.
 	Advisory []string
+	// Rerun is the CI RED a WaitRerun PENDING holds back: the failed checks all ran before the fix round.
+	Rerun *Result
+	// RerunGreen marks a green verdict reached after the gate awaited a re-run of a red check (SCENARIOS GH-91).
+	RerunGreen bool
 }
 
 // Jobs counts the checks in one phase and says how long the oldest has been in it.
@@ -218,6 +223,9 @@ type Target struct {
 	Series []clash.Series
 	// Reserved, when set, holds the numbers the PR's task reserved; every new file of Series must use one (CH-53).
 	Reserved *Reserved
+	// EarlierReds are the red CI verdicts already recorded for the PR's task; a red check whose newest run ended
+	// before the one on its head is a result the fix round has not replaced yet (SCENARIOS GH-91).
+	EarlierReds []EarlierRed
 	// Learned is the red cause of the PR's learn task; its body must carry the Learned section and trailer (LR-8).
 	Learned string
 }

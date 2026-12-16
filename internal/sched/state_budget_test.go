@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -352,6 +353,30 @@ func TestStateBudget(t *testing.T) {
 		r.event(model.EventReconciled, "no question: asked again", nil)
 		if got, want := r.due(), epoch.Add(24*time.Hour); !got.Equal(want) {
 			t.Errorf("state_budget due after reconciled = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("WD-28_a_timer_that_fires_before_the_budget_is_armed_again_at_the_budget", func(t *testing.T) {
+		r := newBudgetRig(t)
+		r.h.addTask(ownerTask(budgetTask))
+		r.sync()
+		r.state(model.TaskRunning, model.TaskNeedsOwner)
+		armed, err := r.h.st.ArmedTimers(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(armed, func(tm store.Timer) bool { return tm.Kind == TimerStateBudget })
+		if i < 0 {
+			t.Fatalf("armed timers = %+v, want a state_budget", armed)
+		}
+		if err := r.s.fireStateBudget(t.Context(), r.h.cfg.Projects[0], armed[i]); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := r.due(), epoch.Add(24*time.Hour); !got.Equal(want) {
+			t.Errorf("state_budget due after an early fire = %v, want %v", got, want)
+		}
+		if n := len(r.exceeded()); n != 0 {
+			t.Errorf("budget_exceeded = %d, want 0 before the budget", n)
 		}
 	})
 

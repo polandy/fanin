@@ -196,7 +196,7 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 		return s.verdict(ctx, p, run, model.GateVerdict{Gate: model.GateNone, State: model.VerdictPending, Ready: true,
 			PR: pr, Summary: GateUnreadNote})
 	}
-	r, target, err := s.d.Gates.For(ctx, p, pr)
+	r, target, err := s.gateTarget(ctx, p, run.TaskID, pr)
 	if err != nil {
 		return s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
 	}

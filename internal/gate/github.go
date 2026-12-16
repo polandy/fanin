@@ -46,7 +46,7 @@ func GitHub(pr forge.PR, t Target) Result {
 	bad, queued, running := sortChecks(held, t.Now)
 	missing := notStarted(ci, slices.DeleteFunc(slices.Clone(t.Required), func(n string) bool { return n == VerifyContext }))
 	if res, ok := redAll(pr.Mergeable == forge.MergeableConflicted, bad, review != nil, verdict); ok {
-		return res
+		return t.awaitRerun(res, pr.HeadSHA, held)
 	}
 	if t.ReviewParallel && review != nil && reviewDone(review.State) && verdict != "" {
 		res := red(CauseReview, verdict)
@@ -88,6 +88,21 @@ func GitHub(pr forge.PR, t Target) Result {
 	res.Draft = pr.Draft
 	res.Reviewer, res.Advisory = ReviewContext, adv
 	return res
+}
+
+// awaitRerun is the PENDING that holds the CI red res back while every failed check of held predates the fix round
+// of head (SCENARIOS GH-91); any other red stays.
+func (t Target) awaitRerun(res Result, head string, held []forge.Check) Result {
+	if res.Cause != CauseCI {
+		return res
+	}
+	bad := slices.DeleteFunc(slices.Clone(held), func(c forge.Check) bool { return !failed(c.State) })
+	if !t.staleRed(head, bad) {
+		return res
+	}
+	wait := pending(WaitRerun)
+	wait.Head, wait.Rerun = head, &res
+	return wait
 }
 
 // redAll is the one RED that names a conflict, failed checks and a review on the head that is not ready, the
