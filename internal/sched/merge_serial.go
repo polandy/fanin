@@ -296,7 +296,7 @@ func (s *Scheduler) mergeLocked(ctx context.Context, j mergeJob, regate bool) me
 	case err != nil:
 		return mergeEnd{owner: detail}
 	}
-	return s.afterMerge(ctx, j, fixFor, head)
+	return s.afterMerge(ctx, s.withDiffLines(ctx, j), fixFor, head)
 }
 
 // renewLock keeps the lease alive at half its length until the returned stop is called.

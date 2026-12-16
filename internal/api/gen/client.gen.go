@@ -1979,6 +1979,15 @@ type StatsSeries struct {
 	Unit    string        `json:"unit"`
 }
 
+// StatsSonnetCandidate StatsSonnetCandidate is a merged task that ran mostly on opus with no fix round and a small diff.
+type StatsSonnetCandidate struct {
+	DiffLines int    `json:"diff_lines"`
+	Model     string `json:"model"`
+	Project   string `json:"project"`
+	TaskId    string `json:"task_id"`
+	Tokens    int    `json:"tokens"`
+}
+
 // StatsSummary StatsSummary is every measure over the rolling window (from, to] (SCENARIOS SF-18, SF-19).
 type StatsSummary struct {
 	From    time.Time     `json:"from"`
@@ -2015,6 +2024,43 @@ type StatsTasks struct {
 	Unit    string      `json:"unit"`
 }
 
+// StatsTokenCost StatsTokenCost is the token use per merged PR over a range: summed over all runs of the task, per project and per model, and the opus merges likely solvable by sonnet (SCENARIOS SF-48 to SF-50).
+type StatsTokenCost struct {
+	ByModel    []StatsTokenGroup      `json:"by_model"`
+	ByProject  []StatsTokenGroup      `json:"by_project"`
+	Candidates []StatsSonnetCandidate `json:"candidates"`
+	From       time.Time              `json:"from"`
+
+	// NoTokens NoTokens counts the merged tasks without token data; they are in no figure.
+	NoTokens int `json:"no_tokens"`
+
+	// Overall StatsTokenStat is the billable tokens of the merged PRs of one group; Median and P90 are per PR.
+	Overall StatsTokenStat `json:"overall"`
+	Project string         `json:"project"`
+	Range   string         `json:"range"`
+
+	// SonnetMaxDiffLines SonnetMaxDiffLines is the configured diff size under which an opus merge without fix rounds is flagged.
+	SonnetMaxDiffLines int       `json:"sonnet_max_diff_lines"`
+	To                 time.Time `json:"to"`
+}
+
+// StatsTokenGroup StatsTokenGroup is the StatsTokenStat of one project or model.
+type StatsTokenGroup struct {
+	Key    string  `json:"key"`
+	Median float32 `json:"median"`
+	P90    float32 `json:"p90"`
+	Prs    int     `json:"prs"`
+	Total  int     `json:"total"`
+}
+
+// StatsTokenStat StatsTokenStat is the billable tokens of the merged PRs of one group; Median and P90 are per PR.
+type StatsTokenStat struct {
+	Median float32 `json:"median"`
+	P90    float32 `json:"p90"`
+	Prs    int     `json:"prs"`
+	Total  int     `json:"total"`
+}
+
 // StatsView StatsView is what the full Stats view shows, in one answer: the summary, the health and the view's breakdowns, each equal to its own route's answer (SCENARIOS SF-44).
 type StatsView struct {
 	// Breakdowns The splits of the view in a fixed order; find one by metric and by.
@@ -2025,6 +2071,9 @@ type StatsView struct {
 
 	// Summary StatsSummary is every measure over the rolling window (from, to] (SCENARIOS SF-18, SF-19).
 	Summary StatsSummary `json:"summary"`
+
+	// TokenCost StatsTokenCost is the token use per merged PR over a range: summed over all runs of the task, per project and per model, and the opus merges likely solvable by sonnet (SCENARIOS SF-48 to SF-50).
+	TokenCost StatsTokenCost `json:"token_cost"`
 }
 
 // Stream Stream describes the event stream: the heartbeat, every event type it sends, and those that change the snapshot.
@@ -2766,6 +2815,15 @@ type GetStatsTasksParams struct {
 
 	// Bucket RFC 3339 start of one series bucket of the range (hour up to 2d, UTC day above) to narrow the drill-down to; any other instant is a 400.
 	Bucket *string `form:"bucket,omitempty" json:"bucket,omitempty"`
+}
+
+// GetStatsTokenCostParams defines parameters for GetStatsTokenCost.
+type GetStatsTokenCostParams struct {
+	// Range today, 1h, 12h, 24h, 2d, 7d or 30d: a rolling window (from, now]; today starts at 00:00 UTC. Default 7d; any other value is a 400.
+	Range *string `form:"range,omitempty" json:"range,omitempty"`
+
+	// Project Narrow to one project; empty is all projects.
+	Project *string `form:"project,omitempty" json:"project,omitempty"`
 }
 
 // GetStatsViewParams defines parameters for GetStatsView.
@@ -3634,6 +3692,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /api/v1/stats/tasks (the `GetStatsTasks` operationId).
 	GetStatsTasks(ctx context.Context, params *GetStatsTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetStatsTokenCost Token use per merged PR
+	//
+	// The billable tokens of each merged task over all its runs, retries included, as total, median and p90 per project and per model over the range, and the merged tasks that ran on opus with no fix round and a diff within stats.sonnet_candidate.max_diff_lines (SCENARIOS SF-48 to SF-50).
+	//
+	// Corresponds with GET /api/v1/stats/token-cost (the `GetStatsTokenCost` operationId).
+	GetStatsTokenCost(ctx context.Context, params *GetStatsTokenCostParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetStatsView Everything the full Stats view shows
 	//
@@ -5413,6 +5478,23 @@ func (c *Client) GetStatsSummary(ctx context.Context, params *GetStatsSummaryPar
 // Corresponds with GET /api/v1/stats/tasks (the `GetStatsTasks` operationId).
 func (c *Client) GetStatsTasks(ctx context.Context, params *GetStatsTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetStatsTasksRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetStatsTokenCost Token use per merged PR
+//
+// The billable tokens of each merged task over all its runs, retries included, as total, median and p90 per project and per model over the range, and the merged tasks that ran on opus with no fix round and a diff within stats.sonnet_candidate.max_diff_lines (SCENARIOS SF-48 to SF-50).
+//
+// Corresponds with GET /api/v1/stats/token-cost (the `GetStatsTokenCost` operationId).
+func (c *Client) GetStatsTokenCost(ctx context.Context, params *GetStatsTokenCostParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetStatsTokenCostRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -9101,6 +9183,72 @@ func NewGetStatsTasksRequest(server string, params *GetStatsTasksParams) (*http.
 	return req, nil
 }
 
+// NewGetStatsTokenCostRequest constructs an http.Request for the GetStatsTokenCost method
+func NewGetStatsTokenCostRequest(server string, params *GetStatsTokenCostParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/stats/token-cost"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Range != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "range", *params.Range, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Project != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetStatsViewRequest constructs an http.Request for the GetStatsView method
 func NewGetStatsViewRequest(server string, params *GetStatsViewParams) (*http.Request, error) {
 	var err error
@@ -11295,6 +11443,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /api/v1/stats/tasks (the `GetStatsTasks` operationId).
 	GetStatsTasksWithResponse(ctx context.Context, params *GetStatsTasksParams, reqEditors ...RequestEditorFn) (*GetStatsTasksResponse, error)
+
+	// GetStatsTokenCostWithResponse Token use per merged PR
+	//
+	// The billable tokens of each merged task over all its runs, retries included, as total, median and p90 per project and per model over the range, and the merged tasks that ran on opus with no fix round and a diff within stats.sonnet_candidate.max_diff_lines (SCENARIOS SF-48 to SF-50).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/stats/token-cost (the `GetStatsTokenCost` operationId).
+	GetStatsTokenCostWithResponse(ctx context.Context, params *GetStatsTokenCostParams, reqEditors ...RequestEditorFn) (*GetStatsTokenCostResponse, error)
 
 	// GetStatsViewWithResponse Everything the full Stats view shows
 	//
@@ -15414,6 +15571,61 @@ func (r GetStatsTasksResponse) ContentType() string {
 	return ""
 }
 
+type GetStatsTokenCostResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *StatsTokenCost
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetStatsTokenCostResponse) GetJSON200() *StatsTokenCost {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetStatsTokenCostResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetStatsTokenCostResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetStatsTokenCostResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetStatsTokenCostResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetStatsTokenCostResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetStatsTokenCostResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetStatsViewResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -18655,6 +18867,21 @@ func (c *ClientWithResponses) GetStatsTasksWithResponse(ctx context.Context, par
 		return nil, err
 	}
 	return ParseGetStatsTasksResponse(rsp)
+}
+
+// GetStatsTokenCostWithResponse Token use per merged PR
+//
+// The billable tokens of each merged task over all its runs, retries included, as total, median and p90 per project and per model over the range, and the merged tasks that ran on opus with no fix round and a diff within stats.sonnet_candidate.max_diff_lines (SCENARIOS SF-48 to SF-50).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/stats/token-cost (the `GetStatsTokenCost` operationId).
+func (c *ClientWithResponses) GetStatsTokenCostWithResponse(ctx context.Context, params *GetStatsTokenCostParams, reqEditors ...RequestEditorFn) (*GetStatsTokenCostResponse, error) {
+	rsp, err := c.GetStatsTokenCost(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetStatsTokenCostResponse(rsp)
 }
 
 // GetStatsViewWithResponse Everything the full Stats view shows
@@ -22094,6 +22321,46 @@ func ParseGetStatsTasksResponse(rsp *http.Response) (*GetStatsTasksResponse, err
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest StatsTasks
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetStatsTokenCostResponse parses an HTTP response from a GetStatsTokenCostWithResponse call
+func ParseGetStatsTokenCostResponse(rsp *http.Response) (*GetStatsTokenCostResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetStatsTokenCostResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest StatsTokenCost
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

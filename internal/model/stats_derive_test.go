@@ -101,6 +101,7 @@ func TestDeriveTask(t *testing.T) {
 			Reviews: 2, FirstReview: ReviewNotReady,
 			RealQuestions: 1, ArtefactQuestions: 1, OwnerWaitSeconds: 5 * 60, RedGates: 1,
 			BillableTokens: 1000 + 500 + 200 + 300, NudgeTokens: 200, USDEq: usd(0.875),
+			ModelTokens: map[string]int64{"m": 2000}, FixRounds: 3, DiffLines: DiffLinesUnknown,
 			WorkingSeconds: 12 * 60, GatingSeconds: 29 * 60, QueuedSeconds: 10 * 60,
 			Version: FactsVersion,
 		}

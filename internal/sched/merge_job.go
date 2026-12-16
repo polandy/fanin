@@ -30,6 +30,9 @@ type mergeJob struct {
 	// mergedHead is the merged head; hookStarts, hookAttempt and hookHold are a restart's hook retry (MG-21, RP-26).
 	mergedHead, hookHold    string
 	hookStarts, hookAttempt int
+	// diffLines is the lines the merged PR changed; 0 with diffKnown false when the diff was unreadable.
+	diffLines int64
+	diffKnown bool
 	// outside marks a PR somebody else merged: the record says so, the hook still runs.
 	outside bool
 }

@@ -110,3 +110,20 @@ func SplitDiff(diff string) ([]FilePatch, error) {
 }
 
 func head(s string) string { return s[:min(len(s), 80)] }
+
+// ChangedLines counts the added and removed lines in the hunks of patches; the file headers are not counted.
+func ChangedLines(patches []FilePatch) int64 {
+	var n int64
+	for _, p := range patches {
+		inHunk := false
+		for _, l := range strings.Split(p.Patch, "\n") {
+			switch {
+			case strings.HasPrefix(l, hunkMark):
+				inHunk = true
+			case inHunk && (strings.HasPrefix(l, "+") || strings.HasPrefix(l, "-")):
+				n++
+			}
+		}
+	}
+	return n
+}

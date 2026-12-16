@@ -30,6 +30,13 @@ const statsReportMerged = `{"metric":"merged","unit":"count","by":"project","ran
 const statsReportModels = `{"metric":"tokens","unit":"tokens","by":"model","range":"7d","project":"","from":"2026-11-25T12:00:00Z","to":"2026-12-02T12:00:00Z",
 "groups":[{"key":"claude-opus","value":2500000,"samples":10,"coverage":1,"usd_eq":40},{"key":"claude-sonnet","value":900,"samples":2,"coverage":1,"usd_eq":null}]}`
 
+const statsReportTokenCost = `{"range":"7d","from":"2026-11-25T12:00:00Z","to":"2026-12-02T12:00:00Z","project":"",
+"overall":{"prs":3,"total":3600000,"median":1000000,"p90":2000000},"no_tokens":1,
+"by_project":[{"key":"alpha","prs":2,"total":3000000,"median":1500000,"p90":2000000},{"key":"beta","prs":1,"total":600000,"median":600000,"p90":600000}],
+"by_model":[{"key":"claude-opus","prs":2,"total":3000000,"median":1500000,"p90":2000000},{"key":"claude-sonnet","prs":2,"total":600000,"median":300000,"p90":400000}],
+"sonnet_max_diff_lines":100,
+"candidates":[{"task_id":"alpha-7","project":"alpha","model":"claude-opus","tokens":2000000,"diff_lines":40}]}`
+
 const statsReportHealth = `{"last_seq":10,"event_seq":12,"behind":2,"facts_version":3,"want_version":3,
 "compacted_to":"0001-01-01T00:00:00Z","slot_horizon":"0001-01-01T00:00:00Z","from":"2026-11-02T12:00:00Z","to":"2026-12-02T12:00:00Z",
 "coverage":[],"gaps":[{"kind":"events_behind","count":2},{"kind":"unpriced_tokens","count":0}]}`
@@ -56,6 +63,17 @@ Tokens per model
   claude-opus    $40.00 (2.50M)
   claude-sonnet  900
 
+Tokens per merged PR (all runs of the task)
+  Group                PRs  Total   Median  P90
+  all                  3    3.60M   1.00M   2.00M
+  project alpha        2    3.00M   1.50M   2.00M
+  project beta         1    600.0k  600.0k  600.0k
+  model claude-opus    2    3.00M   1.50M   2.00M
+  model claude-sonnet  2    600.0k  300.0k  400.0k
+  1 merged without token data, left out
+Likely solvable by sonnet (opus, no fix round, diff of at most 100 lines)
+  alpha alpha-7 claude-opus: 2.00M tokens, 40 lines
+
 Prompt cache lost while waiting
   3 of 4 runs with idle waits outlived the cache TTL: 4 lost waits (backoff 1, ci 1, owner 2), about $1.75 extra, 1 unpriced
 
@@ -74,6 +92,8 @@ func statsReportServer(t *testing.T, seen *[]string) string {
 			_, _ = w.Write([]byte(statsReportSummary))
 		case r.URL.Path == "/api/v1/stats/cache-loss":
 			_, _ = w.Write([]byte(statsReportCacheLoss))
+		case r.URL.Path == "/api/v1/stats/token-cost":
+			_, _ = w.Write([]byte(statsReportTokenCost))
 		case r.URL.Path == "/api/v1/stats/health":
 			_, _ = w.Write([]byte(statsReportHealth))
 		case r.URL.Path == statsBreakdownPath && r.URL.Query().Get("metric") == "merged":
@@ -93,6 +113,16 @@ func TestStatsReportCacheLossNoneSF47(t *testing.T) {
 	got := renderCacheLoss(wire.StatsCacheLoss{})
 	if want := "Prompt cache lost while waiting\n  none\n"; got != want {
 		t.Errorf("renderCacheLoss = %q; want %q", got, want)
+	}
+}
+
+// TestStatsReportTokenCostNoneSF50: see SCENARIOS SF-50. Without a candidate the section says none.
+func TestStatsReportTokenCostNoneSF50(t *testing.T) {
+	got := renderTokenCost(wire.StatsTokenCost{SonnetMaxDiffLines: 100})
+	want := "Tokens per merged PR (all runs of the task)\n  Group  PRs  Total  Median  P90\n  all    0    0      0       0\n" +
+		"Likely solvable by sonnet (opus, no fix round, diff of at most 100 lines)\n  none\n"
+	if got != want {
+		t.Errorf("renderTokenCost = %q; want %q", got, want)
 	}
 }
 

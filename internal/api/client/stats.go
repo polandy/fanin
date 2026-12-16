@@ -70,3 +70,13 @@ func (c *Client) StatsCacheLoss(ctx context.Context, rng, project string) (wire.
 	})
 	return l, err
 }
+
+// StatsTokenCost calls GET /api/v1/stats/token-cost: the token use per merged PR over the range, for one project when
+// project is set (SCENARIOS SF-48 to SF-50).
+func (c *Client) StatsTokenCost(ctx context.Context, rng, project string) (wire.StatsTokenCost, error) {
+	var t wire.StatsTokenCost
+	err := call("GET /api/v1/stats/token-cost", &t, func() (*http.Response, error) {
+		return c.gen.GetStatsTokenCost(ctx, &gen.GetStatsTokenCostParams{Range: strPtr(rng), Project: strPtr(project)})
+	})
+	return t, err
+}
