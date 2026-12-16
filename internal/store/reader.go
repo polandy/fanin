@@ -86,6 +86,8 @@ type Reader interface {
 	EventsAfter(ctx context.Context, seq int64, limit int) ([]model.Event, error)
 	// EventsFiltered is EventsAfter narrowed by type, task and project (SCENARIOS AC-34).
 	EventsFiltered(ctx context.Context, q EventsQuery) ([]model.Event, error)
+	// PrunedEvents is the retention prune mark of a task; ok is false when none of its events was pruned (OB-39).
+	PrunedEvents(ctx context.Context, task model.TaskID) (PrunedMark, bool, error)
 	// TaskEventsAfter is EventsAfter for the events of one task.
 	TaskEventsAfter(ctx context.Context, task model.TaskID, seq int64, limit int) ([]model.Event, error)
 	LastEventSeq(ctx context.Context) (int64, error)

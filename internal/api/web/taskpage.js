@@ -190,6 +190,9 @@ function tpActivity(d) {
     out.push(el('details', { class: 'tp-older' }, el('summary', {}, 'Earlier activity (' + (rest.length - TP_TIMELINE) + ')'),
       el('ul', { class: 'plain tp-timeline' }, rest.slice(TP_TIMELINE).map(tpEventRow(d.task)))));
   }
+  if (d.events_pruned) {
+    out.push(el('p', { class: 'muted tp-pruned' }, 'Older events pruned (' + d.events_pruned + ')'));
+  }
   if (reports.length) {
     const tokens = run && run.budget && run.budget.total_tokens ? ', last ' + tpNumber(run.budget.total_tokens) + ' tokens' : '';
     out.push(el('details', { class: 'tp-reports' }, el('summary', {}, reports.length + ' reports' + tokens),

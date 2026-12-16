@@ -108,11 +108,15 @@
 - Source: —. Test: `internal/store/rollup_test.go`. Mark: CHANGES (metrics M06).
 
 **SF-17**
-- `Store.PruneEvents(before)` (event retention, UI-R09) deletes only events at or below the stats watermark, only
-  of tasks whose facts are final and older than `before` and whose events all lie below the watermark, never a
-  `capacity_changed` event, and nothing while the stored facts version differs from `model.FactsVersion`. A rebuild
-  after pruning keeps the facts of the pruned tasks.
-- Source: —. Test: `internal/store/rollup_test.go`. Mark: CHANGES (metrics M06).
+- `Store.PruneEvents` (event retention, ADR-0025) is the only path that deletes events. It deletes only events at or
+  below the stats watermark. A task goes whole: only a terminal task whose facts finished before the window and
+  whose events all lie below the watermark and before the window, never an open task of any age. It never deletes a
+  `capacity_changed` event or the newest daemon event of a project and type, and nothing while the stored facts
+  version differs from `model.FactsVersion`. One call is one transaction of at most its batch sizes; a failed batch
+  rolls back whole and the next call prunes it. A pruned task gets a `pruned_tasks` mark, and its facts are final:
+  a rebuild, a facts version bump and a later ledger mark keep them unchanged.
+- Source: [ADR-0025](../adr/0025-event-retention.md). Test: `internal/store/rollup_test.go`,
+  `internal/store/prune_test.go`. Mark: CHANGES (metrics M06).
 
 **SF-18**
 - `range` on the stats routes is `today`, `1h`, `12h`, `24h`, `2d`, `7d` or `30d`, a rolling window `(from, now]`;

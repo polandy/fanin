@@ -140,6 +140,7 @@ type Config struct {
 	// DrainTimeout bounds how long a stop waits for daemon-owned activities before it cuts them.
 	DrainTimeout       Duration
 	TelemetryRetention Duration // how long telemetry rows stay before the daily pass sums them (OB-17)
+	EventRetention     Duration // how long a finished task's events stay before the daily pass prunes them; 0 is off (OB-38)
 	// EventRate is the alarm on a runaway event writer (SCENARIOS OB-25).
 	EventRate EventRate
 	// StoreBudget is the alarm on a growing database (SCENARIOS OB-28).

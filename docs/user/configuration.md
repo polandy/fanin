@@ -58,6 +58,7 @@ stats:                              # optional; what the stats API judges agains
   regression: {relative: 0.20, min_sample: 20}
   sonnet_candidate: {max_diff_lines: 100}
 telemetry_retention: 336h           # optional; how long heartbeats and headless token readings stay (default 14 days)
+event_retention: 2160h              # optional; how long a finished task's events stay (default 90 days, 0s = keep all)
 event_rate:                         # optional; the alarm on a runaway event writer
   max_per_type: 1000                # events of one type per window that raise one owner notice (default 1000)
   window: 10m                       # the sliding window (default 10m)
@@ -87,8 +88,14 @@ diff is known and at most this many lines. A merge whose diff size was not recor
 flag fewer PRs, raise it to flag more.
 
 `telemetry_retention` is how long fanind keeps heartbeats, hook beats and headless token readings row by row. Once
-a day older rows are summed per day (heartbeats per run, tokens per project and model) and deleted. Events, the
-token ledger and everything else stay. Zero or unset is the default, 14 days; the key is live.
+a day older rows are summed per day (heartbeats per run, tokens per project and model) and deleted. Events (see
+`event_retention`), the token ledger and everything else stay. Zero or unset is the default, 14 days; the key is live.
+
+`event_retention` is how long the events of a done or canceled task stay after it finished. Once a day older ones
+are deleted, a whole task at a time. The task, its runs, its questions and its statistics stay, and the task page,
+`fanin task events` and the API say "older events pruned" where the history begins. Events without a task (config
+reloads, deploys) go after the shorter of this and 30 days; the newest of each kind and the host capacity changes
+stay. Unset is 90 days, `0s` keeps every event; the key is live.
 
 `event_rate` guards the database against a runaway event writer. Every minute fanind counts the events of the last
 `window` (default `10m`) per type; a type with more than `max_per_type` (default `1000`, at least 1) raises one

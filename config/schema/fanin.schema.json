@@ -185,6 +185,14 @@
       "$ref": "settings.schema.json#/$defs/duration",
       "default": "336h"
     },
+    "event_retention": {
+      "description": "how long after a task finished its events stay before the daily pass prunes them; 0s turns pruning off",
+      "anyOf": [
+        {"$ref": "settings.schema.json#/$defs/duration"},
+        {"type": "string", "enum": ["0", "0s"]}
+      ],
+      "default": "2160h"
+    },
     "event_rate": {
       "description": "the alarm on a runaway event writer: one owner notice when one event type passes max_per_type events inside window",
       "type": "object",

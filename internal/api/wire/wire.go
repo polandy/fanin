@@ -368,6 +368,8 @@ type TaskDetail struct {
 	Events []Event `json:"events"`
 	// EventsTruncated says older events were left out; GET /api/v1/tasks/{id}/events pages them.
 	EventsTruncated bool `json:"events_truncated,omitempty"`
+	// EventsPruned is how many older events the retention pass pruned; their facts stay (OB-39).
+	EventsPruned int `json:"events_pruned,omitempty"`
 	// EventsNextCursor continues the event page after the newest event shown; empty when the task has none.
 	EventsNextCursor string `json:"events_next_cursor,omitempty"`
 	// Edits are the edits of the task before its first run, oldest first, each with the values it replaced (IN-7).

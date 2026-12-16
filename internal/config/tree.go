@@ -245,11 +245,13 @@ type faninFile struct {
 	OIDC                 *OIDC          `yaml:"oidc"`
 	DrainTimeout         *Duration      `yaml:"drain_timeout"`
 	// TelemetryRetention zero means model.DefaultTelemetryRetention.
-	TelemetryRetention Duration    `yaml:"telemetry_retention"`
-	SelfDeploy         *SelfDeploy `yaml:"self_deploy"`
-	EventRate          EventRate   `yaml:"event_rate"`
-	StoreBudget        StoreBudget `yaml:"store_budget"`
-	API                API         `yaml:"api"`
+	TelemetryRetention Duration `yaml:"telemetry_retention"`
+	// EventRetention nil means model.DefaultEventRetention; zero turns the event retention pass off.
+	EventRetention *Duration   `yaml:"event_retention"`
+	SelfDeploy     *SelfDeploy `yaml:"self_deploy"`
+	EventRate      EventRate   `yaml:"event_rate"`
+	StoreBudget    StoreBudget `yaml:"store_budget"`
+	API            API         `yaml:"api"`
 }
 
 type hostsFile struct {
@@ -303,6 +305,10 @@ func (t tree) build() (Config, error) {
 	}
 	if cfg.Log.Level == "" {
 		cfg.Log.Level = LevelInfo
+	}
+	cfg.EventRetention = Duration(model.DefaultEventRetention)
+	if f.EventRetention != nil {
+		cfg.EventRetention = *f.EventRetention
 	}
 	cfg.DrainTimeout = Duration(DefaultDrainTimeout)
 	if f.DrainTimeout != nil {

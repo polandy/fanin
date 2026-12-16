@@ -253,32 +253,3 @@ func (s *Store) StatsHourly(ctx context.Context, from, to time.Time) ([]model.Ro
 func (s *Store) StatsDaily(ctx context.Context, from, to time.Time) ([]model.RollupRow, error) {
 	return readRollup(ctx, s.db, "stats_daily", "day", from.Truncate(model.Day), to)
 }
-
-// PruneEvents deletes the events before the given time that the stats layer has already consumed and will not
-// need again (SCENARIOS SF-17): only up to the watermark, only of tasks whose facts are final and older than before and whose events all lie below it,
-// never a capacity change, and nothing while the facts await a rebuild. It returns how many events it deleted. The
-// watermark is read in the same transaction, so an event the update has not seen is never deleted.
-func (s *Store) PruneEvents(ctx context.Context, before time.Time) (int, error) {
-	var n int64
-	err := s.inTx(ctx, named("PruneEvents"), func(tx *sql.Tx) error {
-		var last int64
-		var version int
-		if err := tx.QueryRowContext(ctx, `SELECT last_seq, facts_version FROM stats_state WHERE id = 1`).
-			Scan(&last, &version); err != nil {
-			return fmt.Errorf("store: read the stats watermark: %w", err)
-		}
-		if version != model.FactsVersion {
-			return nil
-		}
-		res, err := tx.ExecContext(ctx, `DELETE FROM events WHERE seq <= ?1 AND at < ?2 AND type != ?3
-			AND (task_id = '' OR (task_id IN (SELECT task_id FROM task_facts WHERE finished_at > 0 AND finished_at < ?2)
-				AND NOT EXISTS (SELECT 1 FROM events e WHERE e.task_id = events.task_id AND e.seq > ?1)))`,
-			last, toDB(before), string(model.EventCapacityChanged))
-		if err != nil {
-			return fmt.Errorf("store: prune the events before %s: %w", before.Format(time.RFC3339), err)
-		}
-		n, err = res.RowsAffected()
-		return err
-	})
-	return int(n), err
-}

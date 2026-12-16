@@ -5172,6 +5172,11 @@ components:
         events_truncated:
           type: boolean
           description: Older events were left out; GET /api/v1/tasks/{id}/events pages them.
+        events_pruned:
+          type: integer
+          description: >-
+            How many older events of the task the retention pass pruned; absent when none. They are gone from
+            every reader; the task's facts stay (OB-39).
         events_next_cursor:
           type: string
           description: Continues the event page after the newest event shown; absent when the task has none.
@@ -5428,6 +5433,11 @@ components:
         notice:
           type: string
           description: Says why the page size differs from the asked one.
+        events_pruned:
+          type: integer
+          description: >-
+            How many events before this page the retention pass pruned; absent when none. The task's facts stay
+            (OB-39).
     TokenTotal:
       type: object
       description: >-

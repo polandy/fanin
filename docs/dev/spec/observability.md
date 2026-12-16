@@ -252,7 +252,13 @@ Heartbeats, hook tool-call beats and headless token readings go to the `telemetr
 - **OB-17** fanind runs a retention pass at start and then every 24 hours (`sched.RetentionEvery`): telemetry
   older than `telemetry_retention` (default 14 days) is rolled into `telemetry_daily` and deleted. The pass logs
   `sched: telemetry pruned` with the row count; a failure logs `sched: telemetry retention failed` and retries
-  after an hour (`sched.RetentionRetry`). The pass deletes no event.
+  after an hour (`sched.RetentionRetry`). Telemetry pruning deletes no event.
+- **OB-38** The same pass then prunes events ([ADR-0025](../adr/0025-event-retention.md)): it calls
+  `Store.PruneEvents` with `now - event_retention` for tasks and `now - min(event_retention, 30 days)` for daemon
+  events, in batches of `store.EventPruneTasks` tasks and `store.EventPruneDaemon` daemon events, each its own
+  transaction, until a batch is not full. It logs `sched: events pruned` with `tasks`, `task_events`,
+  `daemon_events` and `batches`. A failed batch rolls back whole and is logged as `sched: event retention failed`,
+  and the pass runs again after `sched.RetentionRetry`. `event_retention: 0s` turns it off.
 
 ## Logs
 
