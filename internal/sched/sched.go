@@ -327,7 +327,7 @@ func (s *Scheduler) Projects() []string {
 
 // Run resumes every live run, then reacts until ctx ends; a stop by ctx is no failure of any task.
 func (s *Scheduler) Run(ctx context.Context) error {
-	if err := s.loadCursors(ctx); err != nil {
+	if err := s.startPhases(ctx); err != nil {
 		return err
 	}
 	stopped, err := s.d.Store.Stopped(ctx)

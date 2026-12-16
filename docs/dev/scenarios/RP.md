@@ -303,3 +303,35 @@ again, no second worker is started, no second run exists.
   of the ended run stays whole until the sweep removes the directory (SW-20). A run without the file hands over
   `NoTail`. The directory is kept while the task is open, so every follow-up finds it.
 - Source: owner task fanin-750 (2026-12-14). Test: `internal/sched/runtail_test.go`. Mark: NEW.
+
+**RP-45**
+- Given: the task phase table (`model.PhaseTransitions`).
+- Then: every `model.TaskPhase` belongs to exactly one `TaskState` (`Phase.State()`), each state has at least one
+  phase, every edge of the table either stays in its state or follows an allowed state change, and the table holds
+  exactly the listed edges; a change to the same phase is always allowed, any other is `CanTransitionPhase` false.
+- Source: owner task fanin-492 (arch review E07). Test: `internal/model/phase_test.go`. Mark: NEW.
+
+**RP-46**
+- Given: a task row from before migration 0098 (`tasks.phase` empty), in any case of sched.md's restart analysis.
+- Then: `sched.DerivePhase(task, loop, leases)` maps each case to one phase (a merge in flight `merging`, a held
+  merge `merge_locked`, phase `reading` or a gate state `gate_wait_ci`, phase `checking` `gate_ready`, a review
+  in flight `gate_review`, nothing in flight `pr_open`, a running hook `merge_hook`, a running task `working` or
+  `gate_fix`), and the scheduler's start writes it once into every task without a phase; without a phaser nothing
+  is written.
+- Source: owner task fanin-492 (arch review E07). Test: `internal/sched/phase_test.go`. Mark: NEW.
+
+**RP-47**
+- Given: a write of a task's state, loop state or lease.
+- Then: the derived phase is stored in the same transaction, each state change of a transaction as its own step. A
+  change the table does not list is stored all the same (shadow mode), logged as the error `sched: phase
+  transition outside the table` with the task and both phases, and counted in `fanin_phase_violations_total`; a
+  rolled back write reports nothing. A phase that cannot be written or read fails the write, never a guess.
+- Source: owner task fanin-492 (arch review E07). Test: `internal/sched/phase_test.go`,
+  `internal/store/phase_test.go`. Mark: NEW.
+
+**RP-48**
+- Given: the harness after every step, and the random driver (RP-8) over a whole seed.
+- Then: every task's stored phase equals `DerivePhase` of its stored rows; a stored phase the rows do not give is a
+  violation naming the task, both phases.
+- Source: owner task fanin-492 (arch review E07). Test: `internal/sched/random_test.go`,
+  `internal/sched/invariant_test.go`. Mark: NEW.

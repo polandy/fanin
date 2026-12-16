@@ -55,6 +55,64 @@ rest to the tracker. fanin keeps the whole lifecycle in one table, because it ow
   `post_merge -> needs_owner` is that repair's bound (SCENARIOS WD-25).
 - Any change not in the table returns an error wrapping `model.ErrTransition`.
 
+## Task phases
+
+A `TaskState` says little about what happens next: `gating` alone covers a PR whose gate was not read, a CI wait,
+a review, a go wait, a held merge and a merge in flight. `model.TaskPhase` names one real situation each, and each
+phase belongs to exactly one state (`TaskPhase.State()`). The store keeps it in `tasks.phase` (migration 0098) in
+**shadow mode**: written with every change of its inputs, read by no decision yet (step 1 of 3, arch review E07).
+
+| Phase | State | Situation (`sched.DerivePhase`, first match) |
+|---|---|---|
+| `backlog` | `backlog` | an idea, never picked |
+| `starting` | `queued` | the picker runs for it (a `pick` lease) |
+| `queued` | `queued` | waits for a slot, or its spawn never started (SP-20) |
+| `gate_fix` | `running` | a worker works on a PR fanin gated before (the loop state's `gated_head` is set) |
+| `working` | `running` | a worker works, no gate turn yet |
+| `waiting_owner` | `needs_owner` | an owner question is open |
+| `merging` | `gating` | a merge in flight (`merging` in the loop state, or a `merge` lease) |
+| `merge_locked` | `gating` | a merge a hold paused (`held`) |
+| `gate_ready` | `gating` | green and ready: the pre-go check runs (phase `checking`, a `pre_go` lease), or the go stands on the ready head |
+| `gate_review` | `gating` | fanin's review runs (a `review` lease) |
+| `waiting_go` | `gating` | ready head, no go yet (`merge.policy: go`) |
+| `gate_wait_ci` | `gating` | a gate read in flight (phase `reading`), a stored gate wait, or a standing go the gate re-reads for |
+| `pr_open` | `gating` | a PR whose gate holds nothing yet: the first read, or a read a stop cut off |
+| `merge_hook` | `post_merge` | the post-merge hook runs (the `merge` lease is held) |
+| `post_merge` | `post_merge` | merged, the hook not running |
+| `paused`, `done`, `failed`, `canceled` | the same | as the state |
+
+`sched.DerivePhase(task, loop, leases)` is a pure function of the task row, its loop state (zero without one) and
+its leases. The store calls it through `store.Phaser`, which the scheduler installs at the start of `Run`; the same
+start backfills every task whose `phase` is empty (the rows before 0098). Every `Tx.CreateTask`, state change,
+`SetLoopState`, `DropLoopState`, lease take, end and drop stores the derived phase in its own transaction; each state
+change of a transaction is a phase step of its own, and the transaction's last writes are derived once more before
+the commit. A store without a phaser (the CLI, a store test) writes no phase. A phase that cannot be read or written
+fails the write.
+
+### Phase transitions
+
+`model.PhaseTransitions` is the table, `model.CanTransitionPhase(from, to)` checks it (the same phase always
+passes). A change not in the table is stored all the same, logged as the error `sched: phase transition outside the
+table` (task, `from`, `to`) and counted in `fanin_phase_violations_total` after the commit (RP-47). The edges:
+
+- `backlog` → `queued`, `canceled`.
+- `queued`, `starting` → each other, `working`, `gate_fix`, `paused`, `canceled`, `backlog`.
+- `working` ↔ `gate_fix`; both → `queued` (handover), `waiting_owner`, `paused`, `done`, `failed`, `canceled`, and
+  the gate entries `pr_open`, `gate_wait_ci`, `gate_review`, `gate_ready`, `waiting_go` (the loop state may still
+  hold a wait, a review, a ready head or a go from an earlier round).
+- `waiting_owner` → `queued`, `working`, `gate_fix`, `done`, `canceled`.
+- each gating phase (`pr_open`, `gate_wait_ci`, `gate_review`, `gate_ready`, `waiting_go`, `merge_locked`,
+  `merging`) → every other gating phase (a gate read can land on any), `working`, `gate_fix`, `post_merge`,
+  `done`, `waiting_owner`, `paused`, `failed`, `canceled`; only `merging` → `merge_hook`. A merge's lease ends
+  before the loop applies its result, so the merge record follows whatever gate phase the loop stored after it.
+- `merge_hook` ↔ `post_merge`; both → `done`, `waiting_owner` and the gate entries (WD-25: the PR is not merged).
+- `paused` → `queued`, `starting`, `working`, `gate_fix`, `canceled`.
+- `failed` → `queued`, `starting`, `canceled`.
+- `done`, `canceled`: none.
+
+The harness asserts after every step, and the random driver over every seed, that each stored phase equals
+`DerivePhase` of the stored rows (RP-48).
+
 ## Run states
 
 | fanin `RunState` | Symphony §7.2 | Allowed next states |
