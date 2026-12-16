@@ -253,3 +253,20 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
 - Source: owner task fanin-1007 (2026-12-15: cases fanin-577, honeycomb-453, fanin-485). Test:
   `internal/scope/widen_test.go`, `internal/sched/scope_widen_test.go`, `internal/store/question_test.go`.
   Mark: CHANGES (C-LOOP).
+
+**SC-31**
+- Given: a running task (of any priority) asks to widen by exact files that only never-started tasks hold, through
+  broad globs such as `cmd/**/testdata/**` or `config/**`, while other queued tasks hold globs that merely share a
+  literal prefix with them (`cmd/fanin/*.go`).
+- Then: on a worker's scope question recommending `Widen allowed_paths` and on a `blocked` report with `widen_paths`
+  alike, fanind widens the task itself (SC-29): `scope_widened` by `fanind`, one decision, the question answered by
+  `fanin`, no owner question and no replacement tried. The holders whose globs cover a file gain an `after` on the
+  task; a task whose glob only shares a prefix with an exact file holds none of it and gains nothing. A holder with
+  a run, a pushed branch or a PR keeps the owner question and the high-priority task is not canceled; a protected
+  path keeps it and the text names the path. A brace pattern in `widen_paths` or in the question's text
+  (`config-effective-{alpha,beta}.{json,yaml}.golden`) is stored expanded, never as a literal path; a nested or
+  unbalanced one is dropped, and a question with no path left is refused.
+- Source: owner task fanin-1030 (2026-12-15: fanin-1026, high priority, asked to widen by config and testdata
+  files held only by queued tasks, and the owner got the question). Test: `internal/sched/scope_broad_holder_test.go`,
+  `internal/ask/ask_test.go`, `internal/pathglob/pathglob_test.go`, `internal/scope/disjoint_test.go`.
+  Mark: CHANGES (C-LOOP).
