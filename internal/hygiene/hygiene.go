@@ -94,6 +94,8 @@ type Tidy struct {
 	// Commits reads the PR's commits for commit_trailers; nil is an error when a project sets them.
 	Commits Commits
 	Runner  runtime.Runner
+	// NumberCheck turns on the body-number and duplicate-number checks (SCENARIOS PH-18, PH-19).
+	NumberCheck bool
 }
 
 // Run fixes the title and merges the base into the branch when it is behind. A conflicting merge is aborted and
@@ -118,6 +120,15 @@ func (t Tidy) Run(ctx context.Context, req Request) (Report, error) {
 		title = rep.Title
 	}
 	rep.Violations, err = t.violations(ctx, req, title)
+	if err != nil || !t.NumberCheck {
+		return rep, err
+	}
+	dir, err := t.worktreeOf(ctx, req.Project, req.Head.HeadBranch, req.TaskID)
+	if err != nil || dir == "" {
+		return rep, err
+	}
+	nums, err := t.numberViolations(ctx, req, dir)
+	rep.Violations = append(rep.Violations, nums...)
 	return rep, err
 }
 
