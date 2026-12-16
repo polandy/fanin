@@ -135,7 +135,9 @@ The prompt keeps what fanind read itself apart from what the worker says:
   covers it. The paths are built in, not per project (decision of task fanin-831; task fanin-1043 widened the names
   instead of adding a per-project glob key, since no repo declares one). Every review computes the order afresh from the
   head it reviews, so its reason names only commits of that head (OC-61). An unreadable or empty history is
-  `ErrUnreadable`/an error and posts nothing.
+  `ErrUnreadable`/an error and posts nothing. The review returns the order as a computed fact (`Result.Facts`,
+  `model.FactTestFirst`, pass unless `broken`), and `Reviewer.Facts` recomputes it on the PR's current head without a
+  run (OC-63).
 - **Owner decisions (waivers)**: the questions the owner answered on the task (`Request.Waivers`; fanind reads the
   task's answered questions, owner or pane, not fanin's own closes), before the worker's report; absent without one.
   A finding they waived is no blocker and no reason for not ready, so a waiver sticks across re-reviews (OC-20).
@@ -287,7 +289,9 @@ does not block is a `follow-up` blocker, queued as a task, never a gate return.
   evidence as it stands on the current head.
 - **Ledger.** `ledger.Apply` merges a round into the stored ledger and decides the budget. A known blocker takes the
   round's status and evidence; the rest stays, and an owner-accepted blocker or one the round leaves out keeps its
-  evidence, so the worker's checklist never quotes a commit an earlier head had (OC-62). A round counts when
+  evidence, so the worker's checklist never quotes a commit an earlier head had (OC-62). fanind stamps each reported
+  blocker with the head of the review (`head`, kept with the evidence), and the checklist quotes evidence of the
+  current head only; any other reads `given on an earlier head, check it on head <sha>` (OC-66). A round counts when
   open must-fix, critical and description blockers stand and their number did not shrink (round 1 never counts). Two counted rounds
   in a row (`ledger.MaxStalled`) or the sixth round (`ledger.MaxRounds`) with a blocker open escalate.
 - **Policy** (`sched.reviewPosted`). In the transaction that records the review, fanind stores the ledger and
@@ -304,6 +308,28 @@ does not block is a `follow-up` blocker, queued as a task, never a gate return.
   one a not-ready review saw, the gate reviews the same head again instead of nudging or pausing, whatever the
   blockers were (OC-30); an unchanged description starts no review, and an unreadable PR is no change. When every open
   blocker is a `description` one, the nudge also adds the `gh pr edit` hint.
+
+## A fresh review of an unchanged head (SCENARIOS OC-63 to OC-67)
+
+A review's verdict may rest on a fact fanind computed for it (today the test-first order). When that computation was
+wrong and a fixed fanind is deployed, the head does not change, so nothing would review it again. fanind therefore
+records with each `review_result` the computed facts it saw failing (attr `failed_facts`, comma-separated, `none` when
+all passed) and asks for a fresh review of the same head in three cases, each recorded as `review_requested` (attrs
+`head`, `reason`):
+
+- **Gate** (`fact`, OC-63). Before the gate nudges the worker on a not-ready review, it recomputes the failing facts on
+  the PR's current head through `FactChecker.Facts`, once per review and fanind process. A fact that passes now on that
+  head runs a fresh review instead of the nudge. An unreadable fact or a moved head keeps the review (fail closed). A
+  review recorded before `failed_facts` existed counts the facts its open blockers name (`test-first`, `commit order`).
+- **Owner resume** (`resume`, OC-64). A resumed task whose newest review is not ready, with no fresh review of that head
+  yet, is held from dispatch while fanind reviews that head again. A ready verdict starts the next run with the note to
+  report the PR unchanged, so the gate merges it; the old findings are not sent. A failed fresh review starts the worker
+  as before. A worker is still needed for the merge: the gate only acts on a live run.
+- **Start** (`restart`, OC-65). Once per fanind start, each paused task of that kind whose failing fact passes now on the
+  unchanged head is queued, its stuck question closed, and reviewed again as on a resume.
+
+At most one fresh review runs per head: a fresh review that is still not ready pauses the task once with its open
+blocker IDs and nudges nobody (OC-67); a later owner resume on that head starts a worker with the current findings.
 
 ## The arbiter and the escalation ladder (SCENARIOS OC-31 to OC-37)
 

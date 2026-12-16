@@ -767,7 +767,9 @@ spent: 3 of 3`; a conflict pauses only through the spent fix budget.
 A review nudge opens with one checklist of every open blocking blocker (must-fix, critical, description) of the PR's
 ledger, across all rounds, never a follow-up, then the latest review comment (OC-47). A review nudge is at most one per review text and PR head of a run (`ReviewRepoll`, `ReviewRepolls`): the same pair
 again sends and counts nothing, the task keeps gating on a `gate_poll` timer and pauses after 20 reads without news. The
-memory is the loop's, so a restart may send one extra nudge.
+memory is the loop's, so a restart may send one extra nudge. Before a review nudge the gate checks for a fresh review
+of the unchanged head (`freshReviewTurn`): a failed computed fact that passes now, a fresh review still running, or one
+that is still not ready, which pauses the task once; see [review](review.md#a-fresh-review-of-an-unchanged-head-scenarios-oc-63-to-oc-67).
 
 A run that used `DiagnosisAfterFixRounds` (2) fix rounds and goes red again with a CI or conflict cause is not nudged
 a third time: it is handed over once to a diagnosis run on the project's `model_rules.upgrade` model (AW-39), whose

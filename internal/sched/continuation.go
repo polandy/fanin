@@ -18,7 +18,9 @@ const ResumedReason = "resumed"
 
 // continued is the continuation of a queued task with earlier runs: its last run and that run's handover.
 type continued struct {
-	ok       bool
+	ok bool
+	// held is set when a fresh review holds the task from a worker (SCENARIOS OC-64).
+	held     bool
 	last     model.Run
 	handover prompt.Handover
 }

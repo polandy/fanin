@@ -82,7 +82,8 @@ func readReviewResult(path string, run model.Run, pr int, head string) (ReviewOu
 }
 
 // resumeReviews ends each review a stop cut off: its result applies once, as a live one would; with none or an
-// unreadable one its worktree is cleared and it runs again on the same head (SCENARIOS RP-21 to RP-23).
+// unreadable one its worktree is cleared and it runs again on the same head (SCENARIOS RP-21 to RP-23). Then the
+// fresh reviews of the start run (OC-65).
 func (s *Scheduler) resumeReviews(ctx context.Context) error {
 	cut := s.cutReviews
 	s.cutReviews = nil
@@ -91,7 +92,7 @@ func (s *Scheduler) resumeReviews(ctx context.Context) error {
 			return fmt.Errorf("sched: resume the review of task %s: %w", l.TaskID, err)
 		}
 	}
-	return nil
+	return s.recheckFresh(ctx)
 }
 
 // resumeReview ends the review lease l a stop cut off.

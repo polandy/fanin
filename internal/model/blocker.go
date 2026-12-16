@@ -63,6 +63,8 @@ type Blocker struct {
 	InFixDiff bool `json:"in_fix_diff,omitempty"`
 	// RuleQuote is the written project rule a blocker first raised after round 1 quotes.
 	RuleQuote string `json:"rule_quote,omitempty"`
+	// Head is the PR head the evidence was given on; fanind sets it, empty on a legacy ledger.
+	Head string `json:"head,omitempty"`
 	// Round is the review round that raised the blocker; the ledger sets it.
 	Round int `json:"-"`
 }

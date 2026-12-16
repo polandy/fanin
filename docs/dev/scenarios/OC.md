@@ -468,3 +468,47 @@ These scenarios cover sandboxed opencode workers and the PR review.
   blockers therefore quotes the evidence of the newest review, not of round 1.
 - Source: owner task fanin-1043 (the checklist of honeycomb PR #902 named commit 87eb96d6, no longer on the branch).
   Test: `internal/ledger/ledger_test.go`. Mark: CHANGES (new).
+
+**OC-63**
+- Given: a not-ready fanin review of head H whose prompt stated a computed fact (the test-first order) as failing,
+  and a later gate read of the same head H, where the fact now passes (a classifier fix was deployed).
+- Then: before it nudges the worker, the gate recomputes the facts the review saw failing on the PR's current head, once
+  per review and fanind process. When one of them passes now on H, it records `review_requested` (attrs `head`,
+  `reason=fact`) and runs a fresh review of H instead of the nudge; a ready one merges as usual. A fact that still
+  fails, an unreadable fact or a moved head keeps the review and nudges as before. A review that saw no failing fact
+  reads nothing.
+- Source: owner task fanin-1044 (a test-first blocker of a classifier bug survived the fix's deploy on an unchanged
+  head). Test: `internal/sched/review_fresh_test.go`, `internal/review/facts_test.go`, `cmd/fanind/review_test.go`.
+  Mark: CHANGES (new).
+
+**OC-64**
+- Given: a task paused after a not-ready review of head H (for example "review nudged on this head"), no fresh review
+  of H asked yet, and the owner resumes it.
+- Then: before a worker starts, fanind records `review_requested` (`reason=resume`) and reviews H again while the queued
+  task is held from dispatch. A ready verdict starts the next run with the note to report the PR unchanged
+  (`FreshReadyNote`), never with the old findings; a not-ready one pauses the task once (OC-67) and starts no worker.
+  A fresh review that fails starts the worker as before; a second resume on the same head starts the worker.
+- Source: owner task fanin-1044 (the resumed worker got the old findings, reported done in seconds and the task paused
+  again). Test: `internal/sched/review_fresh_test.go`. Mark: CHANGES (new).
+
+**OC-65**
+- Given: a fanind start (a deploy restarts it) with a task paused on a not-ready review of head H whose recorded failing
+  fact (or, for a review before the facts were recorded, an open blocker naming it) now passes on H.
+- Then: once per start, fanind recomputes the facts of each such task; one whose fact passes on the unchanged head is
+  queued with its stuck question closed, records `review_requested` (`reason=restart`) and is reviewed again as in
+  OC-64. A fact that still fails or a moved head leaves the task paused.
+- Source: owner task fanin-1044. Test: `internal/sched/review_fresh_test.go`. Mark: CHANGES (new).
+
+**OC-66**
+- Given: an open blocker of the ledger whose evidence a review gave on an earlier head (the latest round left it out).
+- Then: the ledger records the head each blocker's evidence was given on; the worker's checklist quotes evidence only
+  of the current head and asks to check any other blocker on that head instead, so a nudge never quotes evidence of
+  another head.
+- Source: owner task fanin-1044 (the nudge quoted blocker evidence of an older head). Test:
+  `internal/sched/review_fresh_test.go`, `internal/ledger/ledger_test.go`. Mark: CHANGES (new).
+
+**OC-67**
+- Given: a fresh review fanind asked for on an unchanged head (OC-63, OC-64, OC-65) that is still not ready.
+- Then: the task pauses once with `the fresh review of this unchanged head is still not ready` and the open blocker
+  IDs; nothing nudges a worker and no further fresh review runs on that head, so there is no loop.
+- Source: owner task fanin-1044. Test: `internal/sched/review_fresh_test.go`. Mark: CHANGES (new).

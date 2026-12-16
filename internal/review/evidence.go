@@ -39,13 +39,16 @@ type evidence struct {
 	shots []Screenshot
 	// undocumented are the PR body's decisions without a spec change; the review must not be ready (OC-52).
 	undocumented []string
+	// facts are the verdicts fanind computed and stated as facts (OC-63).
+	facts []model.Fact
 }
 
 // collect reads the head's checks, the failed-step logs, the render files, the PR body's screenshots and its decisions
 // without a spec change into the prompt part of the run.
 func (r *Reviewer) collect(ctx context.Context, req Request, pr forge.PR, wt string) (evidence, error) {
 	var b strings.Builder
-	if err := r.writeCommitOrder(ctx, &b, req, pr); err != nil {
+	order, err := r.writeCommitOrder(ctx, &b, req, pr)
+	if err != nil {
 		return evidence{}, err
 	}
 	fmt.Fprintf(&b, "\n## %s\n\nfanind read this from the forge itself, for head %s.\n\nChecks:\n", EvidenceHeader,
@@ -89,7 +92,8 @@ func (r *Reviewer) collect(ctx context.Context, req Request, pr forge.PR, wt str
 	}
 	writeWaivers(&b, req.Waivers)
 	writeClaim(&b, req.Claim)
-	return evidence{text: b.String(), files: files, shots: shots, undocumented: missing}, nil
+	return evidence{text: b.String(), files: files, shots: shots, undocumented: missing,
+		facts: []model.Fact{order}}, nil
 }
 
 func (r *Reviewer) writeLogs(ctx context.Context, b *strings.Builder, req Request, pr forge.PR) error {

@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
@@ -42,8 +43,14 @@ type blockerRound struct {
 // policy: an owner decision parks the PR, a round without progress or the round cap hands the task to the owner
 // (SCENARIOS OC-26 to OC-29).
 func (s *Scheduler) reviewPosted(ctx context.Context, p config.Project, run model.Run, pr int, out ReviewOutcome) error {
-	res := reviewResult{verdict: out.Verdict, head: out.Head, pr: pr, note: reviewResultDetail(pr, nil)}
+	res := reviewResult{verdict: out.Verdict, head: out.Head, pr: pr, note: reviewResultDetail(pr, nil),
+		facts: out.Facts}
 	if out.Blockers != nil {
+		// A copy: the reviewer may share the slice with a review still running.
+		out.Blockers = slices.Clone(out.Blockers)
+		for i := range out.Blockers {
+			out.Blockers[i].Head = out.Head
+		}
 		prev, prog, err := s.d.Store.BlockerLedger(ctx, p.Name, pr)
 		if err != nil {
 			return fmt.Errorf("sched: read the blocker ledger of %s#%d: %w", p.Name, pr, err)

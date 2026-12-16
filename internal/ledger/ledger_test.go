@@ -202,3 +202,23 @@ func TestApplyRefreshesEvidence(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS OC-66
+func TestApplyEvidenceHead(t *testing.T) {
+	stale := open("B1")
+	stale.Head = "h1"
+	fresh := open("B1")
+	fresh.Evidence, fresh.Head = "x.go:2 on h2", "h2"
+	t.Run("OC-66_a_known_blocker_takes_the_head_of_its_new_evidence", func(t *testing.T) {
+		got := ledger.Apply([]model.Blocker{stale}, model.BlockerProgress{Rounds: 1}, []model.Blocker{fresh}).Ledger[0]
+		if got.Head != "h2" || got.Evidence != fresh.Evidence {
+			t.Errorf("OC-66: B1 = %+v, want the evidence and head h2 of the latest round", got)
+		}
+	})
+	t.Run("OC-66_a_blocker_the_round_leaves_out_keeps_the_head_of_its_evidence", func(t *testing.T) {
+		got := ledger.Apply([]model.Blocker{stale}, model.BlockerProgress{Rounds: 1}, nil).Ledger[0]
+		if got.Head != "h1" {
+			t.Errorf("OC-66: B1 head = %q, want h1, the head its evidence names", got.Head)
+		}
+	})
+}

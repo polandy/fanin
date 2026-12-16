@@ -108,7 +108,7 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 	sortPickOrder(ready, overlap)
 	var ceiling model.TaskID
 	for _, t := range ready {
-		if _, ok := s.picking[t.ID]; ok || backoff[t.ID] || s.quotaSkips(t.ID) {
+		if _, ok := s.picking[t.ID]; ok || backoff[t.ID] || s.quotaSkips(t.ID) || s.fresh.hold[t.ID] {
 			continue
 		}
 		if adm := model.Admit(t, open, limits(p), fixes[t.ID]); !adm.Admit {
@@ -139,10 +139,11 @@ func (s *Scheduler) begin(ctx context.Context, p config.Project, task model.Task
 	if task.Shape == model.ShapePlan {
 		return s.beginPlan(ctx, p, task, slot)
 	}
-	if cont, err := s.continuation(ctx, p, task); err != nil || cont.ok {
-		if err != nil {
-			return err
-		}
+	cont, err := s.continueFresh(ctx, p, task)
+	if err != nil || cont.held {
+		return err
+	}
+	if cont.ok {
 		if lead, ok, err := s.runaway(ctx, task.ID); err != nil || ok {
 			if err != nil {
 				return err
