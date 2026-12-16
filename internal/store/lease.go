@@ -65,6 +65,11 @@ func (s *Store) TakeLease(ctx context.Context, req LeaseRequest) (Lease, error) 
 	now := s.clock.Now()
 	l := Lease{Project: req.Project, TaskID: req.TaskID, Kind: req.Kind, Token: rand.Text(), Subject: req.Subject,
 		TakenAt: now, ExpiresAt: now.Add(req.Term), Result: req.Result}
+	p := s.phaser()
+	var (
+		mv  phaseMove
+		bad bool
+	)
 	err := s.inTx(ctx, named("TakeLease"), func(tx *sql.Tx) error {
 		var token string
 		err := tx.QueryRowContext(ctx, `SELECT token FROM leases WHERE task_id = ? AND kind = ?`,
@@ -81,10 +86,18 @@ func (s *Store) TakeLease(ctx context.Context, req LeaseRequest) (Lease, error) 
 			toDB(l.ExpiresAt), l.Result); err != nil {
 			return fmt.Errorf("store: take %s lease of task %s: %w", req.Kind, req.TaskID, err)
 		}
-		return nil
+		if p == nil {
+			return nil
+		}
+		var err2 error
+		mv, bad, err2 = syncPhase(ctx, tx, p, req.TaskID)
+		return err2
 	})
 	if err != nil {
 		return Lease{}, err
+	}
+	if bad {
+		reportPhases(ctx, p, []phaseMove{mv})
 	}
 	return l, nil
 }
@@ -107,10 +120,24 @@ func endLease(ctx context.Context, db execer, l Lease) (bool, error) {
 }
 
 // EndLease deletes the lease if its token still holds it; false means it was ended or replaced before.
-func (s *Store) EndLease(ctx context.Context, l Lease) (bool, error) { return endLease(ctx, s.db, l) }
+func (s *Store) EndLease(ctx context.Context, l Lease) (bool, error) {
+	if s.phaser() == nil {
+		return endLease(ctx, s.db, l)
+	}
+	var ended bool
+	err := s.phaseTx(ctx, func(tx *sql.Tx) ([]model.TaskID, error) {
+		var err error
+		ended, err = endLease(ctx, tx, l)
+		return []model.TaskID{l.TaskID}, err
+	})
+	return ended && err == nil, err
+}
 
 // EndLease deletes the lease inside the transaction; false means it was ended or replaced before.
-func (t *Tx) EndLease(ctx context.Context, l Lease) (bool, error) { return endLease(ctx, t.tx, l) }
+func (t *Tx) EndLease(ctx context.Context, l Lease) (bool, error) {
+	t.touch(l.TaskID)
+	return endLease(ctx, t.tx, l)
+}
 
 // HasLease reports whether the task holds a lease of kind, live or expired.
 func (s *Store) HasLease(ctx context.Context, id model.TaskID, kind model.LeaseKind) (bool, error) {
@@ -151,13 +178,38 @@ func scanLease(sc scanner) (Lease, error) {
 // DropLeases deletes every lease of project, as a restart does for the activities of the process before it, and
 // returns how many it deleted.
 func (s *Store) DropLeases(ctx context.Context, project string) (int64, error) {
-	res, err := s.exec(ctx, "DropLeases", `DELETE FROM leases WHERE project = ?`, project)
-	if err != nil {
-		return 0, fmt.Errorf("store: drop leases of project %q: %w", project, err)
+	p := s.phaser()
+	if p == nil {
+		res, err := s.exec(ctx, "DropLeases", `DELETE FROM leases WHERE project = ?`, project)
+		if err != nil {
+			return 0, fmt.Errorf("store: drop leases of project %q: %w", project, err)
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return 0, fmt.Errorf("store: drop leases of project %q: %w", project, err)
+		}
+		return n, nil
 	}
-	n, err := res.RowsAffected()
+	var (
+		n   int64
+		bad []phaseMove
+	)
+	err := s.inTx(ctx, named("DropLeases"), func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `DELETE FROM leases WHERE project = ? RETURNING task_id`, project)
+		if err != nil {
+			return fmt.Errorf("store: drop leases of project %q: %w", project, err)
+		}
+		ids, err := scanAll(rows, scanTaskID)
+		if err != nil {
+			return fmt.Errorf("store: drop leases of project %q: %w", project, err)
+		}
+		n = int64(len(ids))
+		bad, err = syncPhasesOf(ctx, tx, p, ids)
+		return err
+	})
 	if err != nil {
-		return 0, fmt.Errorf("store: drop leases of project %q: %w", project, err)
+		return 0, err
 	}
+	reportPhases(ctx, p, bad)
 	return n, nil
 }

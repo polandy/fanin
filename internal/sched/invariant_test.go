@@ -218,6 +218,7 @@ func (h *harness) checkProgress(ctx context.Context) {
 	if h.beforeCheck != nil {
 		h.beforeCheck()
 	}
+	h.checkPhases(ctx)
 	h.timerProgress(ctx)
 	h.passed, h.passAt = !h.s.reconcileAt.Equal(h.passAt), h.s.reconcileAt
 	if h.unchecked.Load() || ctx.Err() != nil || !h.s.retryAt.IsZero() || len(h.s.errHold) > 0 {
@@ -265,6 +266,33 @@ func (h *harness) checkProgress(ctx context.Context) {
 	for _, q := range questions {
 		if q.TaskID != "" && !open[q.TaskID] && !fixes[q.TaskID] {
 			h.violated(fmt.Sprintf("question %s of task %s: %s", q.ID, q.TaskID, violationNoTask))
+		}
+	}
+}
+
+// checkPhases asserts that every task's stored phase is the one DerivePhase gives for its stored rows (SCENARIOS
+// RP-48); an unreadable store is left to the progress checks.
+func (h *harness) checkPhases(ctx context.Context) {
+	if ctx.Err() != nil {
+		return
+	}
+	h.rawMu.RLock()
+	rows, err := h.st.PhaseRows(ctx)
+	h.rawMu.RUnlock()
+	if err != nil {
+		return
+	}
+	h.phaseMu.Lock()
+	if h.phasesSeen == nil {
+		h.phasesSeen = map[model.TaskPhase]int{}
+	}
+	for _, r := range rows {
+		h.phasesSeen[r.Phase]++
+	}
+	h.phaseMu.Unlock()
+	for _, r := range rows {
+		if want := DerivePhase(r.Task, r.Loop, r.Leases); r.Phase != want {
+			h.violated(fmt.Sprintf("task %s (%s): stored phase %q, derived %q", r.Task.ID, r.Task.State, r.Phase, want))
 		}
 	}
 }

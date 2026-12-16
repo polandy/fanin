@@ -103,6 +103,7 @@ func TestStallMetrics(t *testing.T) {
 		loop.NudgeAvoided()
 		loop.SetStalled(2)
 		loop.StallAlarm()
+		loop.PhaseViolation()
 		loop.SetOldestGate(t0.Add(-90*time.Second), true)
 		body := scrapeWith(t, openStore(t), metrics.WithLoop(loop, clk))
 		for _, want := range []string{
@@ -110,6 +111,7 @@ func TestStallMetrics(t *testing.T) {
 			`fanin_nudges_avoided_total 2`,
 			`fanin_stalled_projects 2`,
 			`fanin_stall_alarms_total 1`,
+			`fanin_phase_violations_total 1`, // RP-47
 			`fanin_oldest_gate_episode_seconds 90`,
 		} {
 			if !hasLine(body, want) {
@@ -128,6 +130,10 @@ func TestStallMetrics(t *testing.T) {
 		loop.NudgeAvoided()
 		loop.SetStalled(1)
 		loop.StallAlarm()
+		loop.PhaseViolation()
 		loop.SetOldestGate(time.Now(), true)
+		if n := loop.PhaseViolations(); n != 0 {
+			t.Errorf("phase violations of a nil loop = %d, want 0", n)
+		}
 	})
 }

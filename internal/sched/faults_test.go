@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -50,9 +51,23 @@ func (h *harness) exec(ctx context.Context, stmt string) error {
 	if err != nil {
 		return err
 	}
+	input := phaseInput.MatchString(stmt)
+	if input {
+		h.rawMu.Lock()
+		defer h.rawMu.Unlock()
+	}
 	_, err = db.ExecContext(ctx, stmt)
+	if err == nil && input {
+		// The statement went past the store: derive the phases again, as its writes would (RP-47).
+		if _, err = db.ExecContext(ctx, `UPDATE tasks SET phase = ''`); err == nil {
+			_, err = h.st.BackfillPhases(ctx)
+		}
+	}
 	return errors.Join(err, db.Close())
 }
+
+// phaseInput matches a statement that writes a row a task's phase is derived from.
+var phaseInput = regexp.MustCompile(`(?is)\b(UPDATE|INSERT\s+INTO|DELETE\s+FROM|INSERT\s+OR\s+\w+\s+INTO)\s+(tasks|task_loop|leases)\b`)
 
 func (h *harness) logged(line string) func() bool {
 	return func() bool { return strings.Contains(h.logs.String(), line) }
@@ -124,7 +139,8 @@ func TestStoreFaults(t *testing.T) {
 		h.pk.res = pick.Result{Idle: true, Reason: textNoTodo}
 		h.start()
 		h.addTask(model.Task{ID: "a1", Title: titleLoop})
-		h.fault("tasks", "UPDATE")
+		// Only the state: the pick's lease writes the task's phase (RP-47).
+		h.sql(`CREATE TRIGGER fault_tasks_UPDATE BEFORE UPDATE OF state ON tasks BEGIN SELECT RAISE(ABORT, 'injected fault'); END`)
 		h.until(h.logged("end task a1"))
 		if got := h.task("a1").State; got != model.TaskQueued {
 			t.Errorf("task = %s, want queued", got)

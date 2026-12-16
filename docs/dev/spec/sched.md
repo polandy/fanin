@@ -1736,6 +1736,18 @@ the open tasks of scheduled projects and re-derives each task from the store and
   opens or reuses its PR.
 - A running task keeps its run (SP-10); a standing go and the gate state come back with it.
 
+### Task phase (RP-45 to RP-48, shadow mode)
+
+The cases above are what `sched.DerivePhase(task, loop, leases)` names as one `model.TaskPhase` each (see
+[model](model.md#task-phases)): `gating` with `merging` is `merging`, with a held merge `merge_locked`, in phase
+`reading` or with only a gate state or a standing go `gate_wait_ci`, in phase `checking` `gate_ready`, with a
+review in flight `gate_review`, with a ready head and no go `waiting_go`, with nothing in flight `pr_open`;
+`post_merge` with its hook running (the `merge` lease) is `merge_hook`, else `post_merge`; `running` is `gate_fix`
+once a gate turn ran for the task, else `working`; `queued` with a picker running is `starting`. `Run` installs the
+phaser on the store first and backfills every task without a phase, before it reads the cursors; an unwritable
+backfill ends `Run` with an error. From then on the store writes the phase with every state, loop state and lease
+change. Nothing in the scheduler reads it yet: the restart still re-derives from the rows as above.
+
 ## Limits
 
 - `loop: fanin` is refused on a project whose host is not local (`ErrRemoteHost`). Set `loop: bash` there until

@@ -29,6 +29,10 @@ type Tx struct {
 	dropped map[model.EventType]int64
 	// left lists the states this transaction's transitions leave, observed on commit (SCENARIOS OB-33).
 	left []stateLeft
+	// phaser derives the phase of each touched task before the commit; badPhases are its changes outside the table.
+	phaser    Phaser
+	touched   []model.TaskID
+	badPhases []phaseMove
 }
 
 // Now is the time the transaction stamps on its rows and events.
@@ -39,12 +43,17 @@ func (t *Tx) Now() time.Time { return t.now }
 func (s *Store) Transition(ctx context.Context, fn func(ctx context.Context, tx *Tx) error) error {
 	var t *Tx
 	err := s.inTx(ctx, func() string { return t.op() }, func(tx *sql.Tx) error {
-		t = &Tx{tx: tx, now: s.clock.Now(), actor: model.ActorFrom(ctx), cost: s.costTable(), budget: s.budget}
-		return fn(ctx, t)
+		t = &Tx{tx: tx, now: s.clock.Now(), actor: model.ActorFrom(ctx), cost: s.costTable(), budget: s.budget,
+			phaser: s.phaser()}
+		if err := fn(ctx, t); err != nil {
+			return err
+		}
+		return t.syncPhases(ctx)
 	})
 	if err == nil {
 		s.budget.apply(t.now, t.staged, t.dropped)
 		s.observeLeft(t.left)
+		reportPhases(ctx, t.phaser, t.badPhases)
 		s.signalChanged()
 	}
 	return err
@@ -138,6 +147,7 @@ func (t *Tx) CreateTask(ctx context.Context, task model.Task) error {
 		model.RankGap, task.Project); err != nil {
 		return fmt.Errorf("store: create task %q: %w", task.ID, err)
 	}
+	t.touch(task.ID)
 	if err := t.createFacts(ctx, task.ID); err != nil {
 		return err
 	}
@@ -177,6 +187,9 @@ func (t *Tx) setTaskState(ctx context.Context, task model.Task, rev int64, to mo
 	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET state = ?, updated_at = ?, state_since = ?,
 		revision = revision + 1 WHERE id = ?`, string(to), toDB(t.now), toDB(t.now), string(id)); err != nil {
 		return fmt.Errorf("store: set state of task %q: %w", id, err)
+	}
+	if err := t.syncPhase(ctx, id); err != nil {
+		return err
 	}
 	if err := t.stageLeft(ctx, task); err != nil {
 		return err
