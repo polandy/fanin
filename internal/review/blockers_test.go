@@ -132,7 +132,7 @@ func TestReviewBlockers(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Review: %v", err)
 		}
-		prompt := string(rr.Calls()[3].Stdin)
+		prompt := string(rr.Calls()[4].Stdin)
 		for _, want := range []string{review.BlockersFence, "must-fix", "follow-up", "owner-decision", "critical",
 			"evidence", "acceptance"} {
 			if !strings.Contains(prompt, want) {
@@ -154,7 +154,7 @@ func TestReviewBlockers(t *testing.T) {
 		if err != nil || got.Verdict != review.NotReady {
 			t.Fatalf("Review = %+v, %v; want not ready on the retry", got, err)
 		}
-		second := string(rr.Calls()[4].Stdin)
+		second := string(rr.Calls()[5].Stdin)
 		if !strings.Contains(second, review.CorrectionNote) || !strings.Contains(second, review.BlockersFence) {
 			t.Errorf("retry prompt does not name the blocker block: %q", second)
 		}
@@ -202,7 +202,7 @@ func TestReviewDelta(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Review: %v", err)
 		}
-		prompt := string(rr.Calls()[3].Stdin)
+		prompt := string(rr.Calls()[4].Stdin)
 		for _, want := range []string{"Delta review", `"id":"B1"`, "internal/x.go:3", "a test cites the scenario",
 			"B1: done in 0abc", "git diff " + parentSHA + ".." + headSHA, "done or open"} {
 			if !strings.Contains(prompt, want) {
@@ -221,7 +221,7 @@ func TestReviewDelta(t *testing.T) {
 		if err != nil || got.Blockers[0].ID != "B1" {
 			t.Fatalf("Review = %+v, %v; want B1 on the retry", got, err)
 		}
-		if second := string(rr.Calls()[4].Stdin); !strings.Contains(second, "B1") {
+		if second := string(rr.Calls()[5].Stdin); !strings.Contains(second, "B1") {
 			t.Errorf("retry prompt does not name the missing blocker: %q", second)
 		}
 	})
@@ -240,7 +240,7 @@ func TestReviewDelta(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Review: %v", err)
 		}
-		if prompt := string(rr.Calls()[3].Stdin); !strings.Contains(prompt, `"id":"B1"`) ||
+		if prompt := string(rr.Calls()[4].Stdin); !strings.Contains(prompt, `"id":"B1"`) ||
 			strings.Contains(prompt, `"id":"B9"`) {
 			t.Errorf("prompt = %q, want B1 and not the accepted B9", prompt)
 		}
@@ -250,7 +250,7 @@ func TestReviewDelta(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Review: %v", err)
 		}
-		if prompt := string(rr.Calls()[3].Stdin); strings.Contains(prompt, "Delta review") {
+		if prompt := string(rr.Calls()[4].Stdin); strings.Contains(prompt, "Delta review") {
 			t.Errorf("round one prompt has a delta note: %q", prompt)
 		}
 	})

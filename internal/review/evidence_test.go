@@ -151,6 +151,7 @@ func TestReviewEvidenceOC9(t *testing.T) {
 		rr.Expect(fetchArgv, testutil.Reply{})
 		rr.Expect(parentsArgv, ownCommit)
 		rr.Expect(addArgv, testutil.Reply{})
+		rr.Expect(logArgv, testFirstLog)
 		rr.Expect(removeArgv, testutil.Reply{})
 		f := newForge(nil)
 		f.ci = []forge.Check{{Name: "ci", State: forge.CheckCancelled, UpdatedAt: start}}
@@ -210,6 +211,7 @@ func (r *renderSetup) script(claude ...testutil.Reply) {
 		r.rr.Expect([]string{gitBin, "-C", r.dir, "rev-list", "--parents", "-n", "1", headSHA}, ownCommit)
 	}
 	r.rr.Expect([]string{gitBin, "-C", r.dir, gitWorktree, "add", "-q", "--detach", r.wt, headSHA}, testutil.Reply{})
+	r.rr.Expect([]string{gitBin, "-C", r.dir, "log", "--reverse", "--first-parent", "--name-only", "--format=\x1e%H", "origin/main.." + headSHA}, testFirstLog)
 	for _, c := range claude {
 		r.rr.Expect(claudeArgv, c)
 	}

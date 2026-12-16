@@ -26,7 +26,7 @@ func TestReviewRoundPrompt(t *testing.T) {
 			t.Fatalf("OC-48: round %d: Review: %v", tc.round, err)
 		}
 		rr.Done()
-		got := strings.Contains(string(rr.Calls()[3].Stdin), review.BlockersOnlyNote)
+		got := strings.Contains(string(rr.Calls()[4].Stdin), review.BlockersOnlyNote)
 		if got != tc.only {
 			t.Errorf("OC-48: round %d: blockers-only note in the prompt = %v, want %v", tc.round, got, tc.only)
 		}
@@ -45,7 +45,7 @@ func TestReviewSchema(t *testing.T) {
 			t.Fatalf("OC-49: Review: %v", err)
 		}
 		rr.Done()
-		second := string(rr.Calls()[4].Stdin)
+		second := string(rr.Calls()[5].Stdin)
 		if !strings.Contains(second, review.CorrectionNote) || !strings.Contains(second, "schema") ||
 			!strings.Contains(second, "class") {
 			t.Errorf("OC-49: retry prompt does not carry the schema error: %q", second)
