@@ -211,6 +211,10 @@ comes first: it keeps even the tasks the limits let through.
   worker until `project_resumed`. The stop is stored: the consumed flag keeps its `project_pauses` row with
   `consumed_at`, and `Run` restores every such project as stopped on start, so a daemon restart spawns no worker
   there (SCENARIOS FP-2).
+- A pause, pending or consumed, never holds an expedited fix-lane task: the lane still starts its tasks, one at a
+  time (a second waits until the first parks or ends), and nothing else. A fix task does not consume a pending
+  pause, and its merge, failure or park does not lift it; only `resume` or the expiry does. `fanin status` shows
+  `project paused (fix lane open)` while the lane has an open task (SCENARIOS FP-20).
 
 ## Spawn
 

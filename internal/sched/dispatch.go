@@ -77,7 +77,7 @@ func (s *Scheduler) fill(ctx context.Context, p config.Project) error {
 			}
 		}
 	}
-	return nil
+	return s.fillPausedLane(ctx, p)
 }
 
 // nextTask returns the first unblocked ready task: high, normal, then low, then open PR, then milestone work (MS-4),
@@ -161,8 +161,7 @@ func (s *Scheduler) begin(ctx context.Context, p config.Project, task model.Task
 	if err != nil {
 		return err
 	}
-	paused, err := s.consumePause(ctx, p)
-	if err != nil || paused {
+	if paused, err := s.consumePause(ctx, p, task); err != nil || paused {
 		s.endLease(ctx, l)
 		return err
 	}
@@ -277,7 +276,7 @@ func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.T
 		if err := unedited(ctx, tx, task); err != nil {
 			return err
 		}
-		if paused, err = tx.ConsumePause(ctx, p.Name); err != nil || paused {
+		if paused, err = consumePauseOf(ctx, tx, p, task); err != nil || paused {
 			return err
 		}
 		if superseded, err = endLiveRuns(ctx, tx, task.ID); err != nil {

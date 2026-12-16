@@ -10,12 +10,12 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// consumePause clears a pending pause before the project's next worker and stops the project (FP-2).
-func (s *Scheduler) consumePause(ctx context.Context, p config.Project) (bool, error) {
+// consumePause clears a pending pause before the project's next worker of task and stops the project (FP-2).
+func (s *Scheduler) consumePause(ctx context.Context, p config.Project, task model.Task) (bool, error) {
 	paused := false
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		var err error
-		paused, err = tx.ConsumePause(ctx, p.Name)
+		paused, err = consumePauseOf(ctx, tx, p, task)
 		return err
 	})
 	if err != nil {

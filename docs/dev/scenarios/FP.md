@@ -114,3 +114,10 @@ These scenarios cover herdr, gh and ssh errors and the scripts' strictness.
   through the same guard as FP-17 and FP-18: a panic stops fanind, none restarts in place. Short-lived goroutines
   (the HTTP serve and shutdown timer, per-run observers, notify posts) keep `safego.Go`.
 - Source: owner task fanin-764. Test: `cmd/fanind/loops_test.go`. Mark: CHANGES (new).
+
+**FP-20**
+- Given: a project is paused (requested or consumed) with an expedited fix-lane task and a normal task queued.
+- Then: only the fix-lane task starts, one at a time; the normal task starts nothing. The fix task does not
+  consume a pending pause, and its merge, failure or park does not lift the pause: only `resume` does.
+  `fanin status` says `project paused (fix lane open)` while the lane has an open task.
+- Source: owner task fanin-1036. Test: `internal/sched/pause_lane_test.go`, `cmd/fanin/pause_note_test.go`. Mark: CHANGES (new).
