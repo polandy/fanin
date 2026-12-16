@@ -20,6 +20,8 @@ import (
 const (
 	queueToken = "queue-secret"
 	projAlpha  = "alpha"
+	argProject = "project"
+	argTask    = "task"
 )
 
 // daemon records each request and answers POST /api/v1/tasks like the real route: unknown project 422, bad after 422.
@@ -130,7 +132,7 @@ func TestOA85TaskAddAnnotationsAndUnknownArguments(t *testing.T) {
 		t.Errorf("annotations %+v; want a closed-world write tool", a)
 	}
 	if _, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolTaskAdd,
-		Arguments: map[string]any{"project": projAlpha, "task": "x", "owner_token": "y"}}); err == nil {
+		Arguments: map[string]any{argProject: projAlpha, argTask: "x", "owner_token": "y"}}); err == nil {
 		t.Error("unknown argument accepted; want -32602")
 	}
 	if len(d.paths) != 0 {
@@ -144,7 +146,7 @@ func TestOA86RequestCarriesTheQueueTokenAndTheBody(t *testing.T) {
 	srv := httptest.NewServer(d)
 	t.Cleanup(srv.Close)
 	cs := connect(t, client.New(srv.URL, queueToken, nil), srv.URL)
-	text, isErr := call(t, cs, map[string]any{"project": projAlpha, "task": "fix it", "priority": "high",
+	text, isErr := call(t, cs, map[string]any{argProject: projAlpha, argTask: "fix it", "priority": "high",
 		"after": []string{"a1"}, "model": "opus"})
 	if isErr || !strings.Contains(text, `"a9"`) {
 		t.Fatalf("isError %v, text %q; want the queued task", isErr, text)
@@ -159,10 +161,10 @@ func TestOA86RequestCarriesTheQueueTokenAndTheBody(t *testing.T) {
 	if diff := cmp.Diff([]string{"POST /api/v1/tasks"}, d.paths); diff != "" {
 		t.Errorf("routes (-want +got):\n%s", diff)
 	}
-	if _, isErr := call(t, cs, map[string]any{"project": projAlpha, "analyze": "why?"}); isErr || d.body[1].Analyze != "why?" {
+	if _, isErr := call(t, cs, map[string]any{argProject: projAlpha, "analyze": "why?"}); isErr || d.body[1].Analyze != "why?" {
 		t.Errorf("analyze shape: isError %v, body %+v", isErr, d.body[1])
 	}
-	if _, isErr := call(t, cs, map[string]any{"project": projAlpha, "plan": "ship it"}); isErr || d.body[2].Plan != "ship it" {
+	if _, isErr := call(t, cs, map[string]any{argProject: projAlpha, "plan": "ship it"}); isErr || d.body[2].Plan != "ship it" {
 		t.Errorf("plan shape: isError %v, body %+v", isErr, d.body[2])
 	}
 }
@@ -181,19 +183,19 @@ func TestOA87FailurePathsAreClearToolErrors(t *testing.T) {
 		sent   int
 	}{
 		{"missing project is refused before any call", client.New(srv.URL, queueToken, nil), srv.URL,
-			map[string]any{"task": "x"}, `missing properties: ["project"]`, 0},
+			map[string]any{argTask: "x"}, `missing properties: ["project"]`, 0},
 		{"missing text is refused before any call", client.New(srv.URL, queueToken, nil), srv.URL,
-			map[string]any{"project": projAlpha}, "needs project and one of task, analyze or plan", 0},
+			map[string]any{argProject: projAlpha}, "needs project and one of task, analyze or plan", 0},
 		{"more than one shape is refused before any call", client.New(srv.URL, queueToken, nil), srv.URL,
-			map[string]any{"project": projAlpha, "task": "x", "plan": "y"}, "only one of task, analyze or plan", 0},
+			map[string]any{argProject: projAlpha, argTask: "x", "plan": "y"}, "only one of task, analyze or plan", 0},
 		{"unknown project names the known ones", client.New(srv.URL, queueToken, nil), srv.URL,
-			map[string]any{"project": "ghost", "task": "x"}, "known: alpha", 1},
+			map[string]any{argProject: "ghost", argTask: "x"}, "known: alpha", 1},
 		{"bad after id names the id", client.New(srv.URL, queueToken, nil), srv.URL,
-			map[string]any{"project": projAlpha, "task": "x", "after": []string{"nope"}}, "no task nope", 1},
+			map[string]any{argProject: projAlpha, argTask: "x", "after": []string{"nope"}}, "no task nope", 1},
 		{"a wrong queue token is the daemon's 401", client.New(srv.URL, "wrong", nil), srv.URL,
-			map[string]any{"project": projAlpha, "task": "x"}, "queue token", 1},
+			map[string]any{argProject: projAlpha, argTask: "x"}, "queue token", 1},
 		{"an unreachable daemon names the URL and the fix", client.New("http://127.0.0.1:1", queueToken, nil), "http://127.0.0.1:1",
-			map[string]any{"project": projAlpha, "task": "x"}, "cannot reach fanind at http://127.0.0.1:1", 0},
+			map[string]any{argProject: projAlpha, argTask: "x"}, "cannot reach fanind at http://127.0.0.1:1", 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
