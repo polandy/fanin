@@ -108,17 +108,11 @@ func (s *Scheduler) arbiterFailed(ctx context.Context, p config.Project, run mod
 
 // arbiterRulings counts the arbiter's rulings on the task so far.
 func (s *Scheduler) arbiterRulings(ctx context.Context, id model.TaskID) (int, error) {
-	evs, err := s.d.Store.Events(ctx, id)
+	f, err := s.d.Store.DecisionFacts(ctx, id)
 	if err != nil {
-		return 0, fmt.Errorf("sched: read the events of %s: %w", id, err)
+		return 0, fmt.Errorf("sched: read the facts of %s: %w", id, err)
 	}
-	n := 0
-	for _, e := range evs {
-		if e.Type == model.EventArbiterRuled {
-			n++
-		}
-	}
-	return n, nil
+	return f.ArbiterRulings, nil
 }
 
 // arbiterAnswered applies a ruling: it stores the ledger, the follow-up tasks and the arbiter_ruled event in one

@@ -64,6 +64,10 @@ func factsFromEvents(t *testing.T, s *Store, id model.TaskID) DecisionFacts {
 			f.VerdictSeq, f.VerdictDetail, f.VerdictAt = e.Seq, e.Detail, e.At
 		case model.EventReviewResult:
 			f.ReviewRounds++
+		case model.EventAutoAnswered:
+			f.AutoAnswers++
+		case model.EventArbiterRuled:
+			f.ArbiterRulings++
 		case model.EventWorkerNudged:
 			if f.Nudges == nil {
 				f.Nudges = map[string]int{}

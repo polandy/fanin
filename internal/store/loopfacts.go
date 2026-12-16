@@ -43,6 +43,8 @@ type DecisionFacts struct {
 	FailedOutcome model.VerifyOutcome
 	// RunErrors are the newest RunErrorsKept run_state events with a model.RunErrorDetails detail, oldest first.
 	RunErrors []RunError
+	// AutoAnswers counts the auto_answered events and ArbiterRulings the arbiter_ruled ones (SCENARIOS OA-89).
+	AutoAnswers, ArbiterRulings int
 }
 
 // HasVerdict reports whether the task has a gate verdict.
@@ -65,9 +67,9 @@ func (s *Store) DecisionFacts(ctx context.Context, id model.TaskID) (DecisionFac
 	)
 	err := s.db.QueryRowContext(ctx, `SELECT verdict_seq, verdict_detail, verdict_at, verdict_attrs, review_rounds, nudges,
 		reported_runs, asked_seq, go_seq, merged_head, hook_starts, hook_status, hook_detail, verify_step, failed_step,
-		failed_outcome, run_errors FROM task_loop WHERE task_id = ?`, id).Scan(&f.VerdictSeq, &f.VerdictDetail, &at,
+		failed_outcome, run_errors, auto_answers, arbiter_rulings FROM task_loop WHERE task_id = ?`, id).Scan(&f.VerdictSeq, &f.VerdictDetail, &at,
 		&verdictAttrs, &f.ReviewRounds, &nudges, &runs, &f.AskedSeq, &f.GoSeq, &f.MergedHead, &f.HookStarts, &hookStatus,
-		&f.HookDetail, &f.VerifyStep, &f.FailedStep, &failedOn, &errs)
+		&f.HookDetail, &f.VerifyStep, &f.FailedStep, &failedOn, &errs, &f.AutoAnswers, &f.ArbiterRulings)
 	if errors.Is(err, sql.ErrNoRows) {
 		var n int
 		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tasks WHERE id = ?`, id).Scan(&n); err != nil {
@@ -194,4 +196,4 @@ func encodeFact(v any, err error) (string, error) {
 // factColumns are the task_loop columns that hold facts, kept when the loop state is dropped.
 var factColumns = []string{"verdict_seq", "verdict_detail", "verdict_at", "verdict_attrs", "review_rounds", "nudges",
 	"reported_runs", "asked_seq", "go_seq", "merged_head", "hook_starts", "hook_status", "hook_detail", "verify_step", "failed_step",
-	"failed_outcome", "run_errors"}
+	"failed_outcome", "run_errors", "auto_answers", "arbiter_rulings"}
