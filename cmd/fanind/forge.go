@@ -159,7 +159,7 @@ func (f *forges) BaseChecks(ctx context.Context, p config.Project) (forge.Branch
 // workflowDirs hold the CI job definitions; a diff in one touches every failing job (SCENARIOS MG-8).
 var workflowDirs = []string{".github/workflows/", ".gitea/workflows/"}
 
-// FixesRed reports whether open PR pr of p is green on every check and its diff touches a failing job of red: a
+// FixesRed reports whether open PR pr of p has no failed check (pending ones still gate) and its diff touches a failing job of red: a
 // workflow file, or a file whose name is part of a failing check's name (SCENARIOS MG-8).
 func (f *forges) FixesRed(ctx context.Context, p config.Project, pr int, red []string) (bool, error) {
 	client, _, err := f.res.For(p.Name)
@@ -178,7 +178,7 @@ func (f *forges) FixesRed(ctx context.Context, p config.Project, pr int, red []s
 		return false, nil
 	}
 	for _, c := range view.Checks {
-		if c.State != forge.CheckSuccess && c.State != forge.CheckSkipped {
+		if c.State == forge.CheckFailure {
 			return false, nil
 		}
 	}

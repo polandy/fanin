@@ -11,11 +11,12 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // CIFixes judges the pull requests of a project against a red base branch (SCENARIOS MG-8).
 type CIFixes interface {
-	// FixesRed reports whether open PR pr is green on every check and its diff touches a failing job of red.
+	// FixesRed reports whether open PR pr has no failed check and its diff touches a failing job of red.
 	FixesRed(ctx context.Context, p config.Project, pr int, red []string) (bool, error)
 	// Merged reports whether PR pr is merged, by fanind or by anyone else.
 	Merged(ctx context.Context, p config.Project, pr int) (bool, error)
@@ -44,7 +45,12 @@ func (s *Scheduler) openCIHold(ctx context.Context, p config.Project, log *slog.
 	if errors.Is(err, forge.ErrRunPending) {
 		return err, nil
 	}
-	return nil, err
+	if err != nil || fix == "" {
+		return nil, err
+	}
+	return nil, s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		return appendFixReused(ctx, tx, p.Name, fix, "", fix, strings.Join(red, ", "))
+	})
 }
 
 // adoptableFix returns an unfinished task of p that already fixes red: a fix task of an earlier hold, else a task
