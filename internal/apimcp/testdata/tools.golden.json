@@ -1,0 +1,179 @@
+[
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Event log"
+    },
+    "description": "One page of the event log, oldest first, filtered by type, task and project; pass next_cursor as after for the next page.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "description": "cursor: the next_cursor of the previous page; empty starts at the oldest",
+          "type": "string"
+        },
+        "limit": {
+          "description": "most events per page; 0 is the server default",
+          "type": "integer"
+        },
+        "project": {
+          "description": "only events of this project",
+          "type": "string"
+        },
+        "task": {
+          "description": "only events of this task",
+          "type": "string"
+        },
+        "type": {
+          "description": "only events of this type",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "fanin_events",
+    "title": "Event log"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Worker hosts"
+    },
+    "description": "The worker hosts with their agents, as JSON; empty when the daemon has no fleet view.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "name": "fanin_hosts",
+    "title": "Worker hosts"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Open questions"
+    },
+    "description": "List the open owner questions with their options and the recommended one, optionally of one project or task.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "project": {
+          "description": "limit the answer to one project",
+          "type": "string"
+        },
+        "task": {
+          "description": "limit the answer to one task",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "fanin_questions",
+    "title": "Open questions"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Runs"
+    },
+    "description": "The runs of a task (task) or one run (run), as JSON.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "run": {
+          "description": "run id: answer that one run; give this or task",
+          "type": "string"
+        },
+        "task": {
+          "description": "task id: list its runs; give this or run",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "fanin_runs",
+    "title": "Runs"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Status"
+    },
+    "description": "The snapshot of what is open: tasks, runs, questions, holds, locks, hosts and the newest events, as JSON.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "name": "fanin_status",
+    "title": "Status"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "One task"
+    },
+    "description": "One task, open or closed, with its runs, questions, verdicts and events, as JSON.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "task": {
+          "description": "task id, open or closed",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task"
+      ],
+      "type": "object"
+    },
+    "name": "fanin_task",
+    "title": "One task"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Open tasks"
+    },
+    "description": "List the open tasks, filtered by project and status, as JSON.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "description": "most tasks to answer; 0 is the server default",
+          "type": "integer"
+        },
+        "project": {
+          "description": "limit the answer to one project; default all projects",
+          "type": "string"
+        },
+        "status": {
+          "description": "limit the answer to tasks in this state",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "fanin_tasks",
+    "title": "Open tasks"
+  }
+]

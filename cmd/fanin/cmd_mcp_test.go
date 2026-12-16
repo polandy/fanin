@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/polandy/fanin/internal/api/client"
+	"github.com/polandy/fanin/internal/apimcp"
 	"github.com/polandy/fanin/internal/cli"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/ownermcp"
@@ -21,6 +23,7 @@ const (
 
 	argConfirm = "confirm"
 	argProject = "project"
+	flagTier   = "--tier"
 )
 
 // mcpCall serves the owner server against url and calls one tool; it returns the text and the tool-error flag.
@@ -191,4 +194,81 @@ func TestMCPCommandUsage(t *testing.T) {
 	if code, _, _ := runArgs(t, defaultRegistry, nil, "mcp"); code != cli.ExitUsage {
 		t.Errorf("no daemon URL: exit %d, want %d", code, cli.ExitUsage)
 	}
+}
+
+// see SCENARIOS OA-84.
+func TestOA84McpTierSelectsTheServer(t *testing.T) {
+	const url = "http://127.0.0.1:1"
+	toolNames := func(t *testing.T, srv *mcp.Server) []string {
+		t.Helper()
+		ctx := context.Background()
+		st, ct := mcp.NewInMemoryTransports()
+		ss, err := srv.Connect(ctx, st, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = ss.Close() })
+		cs, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil).Connect(ctx, ct, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = cs.Close() })
+		res, err := cs.ListTools(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, tool := range res.Tools {
+			names = append(names, tool.Name)
+		}
+		return names
+	}
+	has := func(names []string, want string) bool {
+		for _, n := range names {
+			if n == want {
+				return true
+			}
+		}
+		return false
+	}
+	t.Run("default is the read-only server and needs no token", func(t *testing.T) {
+		srv, err := newMCPServer(Globals{DaemonURL: url}, nil)
+		if err != nil {
+			t.Fatalf("newMCPServer: %v", err)
+		}
+		names := toolNames(t, srv)
+		if !has(names, apimcp.ToolHosts) || has(names, ownermcp.ToolAnswer) || has(names, ownermcp.ToolGo) {
+			t.Errorf("tools %v; want the read tools and no owner tool", names)
+		}
+	})
+	t.Run("the read tier ignores an owner token", func(t *testing.T) {
+		srv, err := newMCPServer(Globals{DaemonURL: url, Token: "secret"}, []string{flagTier, mcpTierRead})
+		if err != nil || has(toolNames(t, srv), ownermcp.ToolAnswer) {
+			t.Errorf("err %v; want the read-only server", err)
+		}
+	})
+	t.Run("tier owner serves the owner tools and needs the token", func(t *testing.T) {
+		srv, err := newMCPServer(Globals{DaemonURL: url, Token: "secret"}, []string{flagTier, "owner"})
+		if err != nil {
+			t.Fatalf("newMCPServer: %v", err)
+		}
+		names := toolNames(t, srv)
+		if !has(names, ownermcp.ToolAnswer) || has(names, "fanin_confirm") || has(names, "fanin_approve") {
+			t.Errorf("tools %v; want the owner tools and no approval tool", names)
+		}
+		if _, err := newMCPServer(Globals{DaemonURL: url}, []string{flagTier, "owner"}); !errors.Is(err, cli.ErrUsage) ||
+			!strings.Contains(err.Error(), "FANIN_TOKEN") {
+			t.Errorf("err %v; want a usage error naming FANIN_TOKEN", err)
+		}
+	})
+	t.Run("a bad tier or argument is a usage error", func(t *testing.T) {
+		for _, args := range [][]string{{flagTier, "root"}, {argExtra}} {
+			if _, err := newMCPServer(Globals{DaemonURL: url, Token: "t"}, args); !errors.Is(err, cli.ErrUsage) {
+				t.Errorf("args %v: err %v; want a usage error", args, err)
+			}
+		}
+		if _, err := newMCPServer(Globals{}, nil); !errors.Is(err, cli.ErrUsage) {
+			t.Errorf("no daemon URL: err %v; want a usage error", err)
+		}
+	})
 }
