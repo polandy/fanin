@@ -125,12 +125,16 @@ The prompt keeps what fanind read itself apart from what the worker says:
   PR's own commits in parent-chain order (a merge from the base lists no files and hides the base's commits), each with
   its files (at most 100 commits and 30 files each in the prompt). fanind computes the **test-first order** itself
   from all of them: the first commit that changes a source file against the first that changes a test file (`_test.go`,
-  `*.test.*`, `*.spec.*`, `test_*.py`, and anything below `testdata/`, `test/`, `tests/`, `__tests__/` or `e2e/`;
+  `*.test.*`, `*.spec.*`, a name starting with `test_` or `test-` or ending in `_test` or `-test` before its extension
+  (so shell test scripts such as `scripts/test-x.sh` count, OC-61), `*.bats`, and anything below `testdata/`, `test/`,
+  `tests/`, `fixtures/`, `__tests__/` or `e2e/`;
   Markdown, `docs/`, `vendor/`, lock and sum files count as neither; every other path is source). `test first` needs the
   first test commit strictly before the first source commit; a test and source in the same commit, source first, or
   source without any test commit is `broken`; no source change is `not applicable`. The prompt states the result as a
   fact the reviewer may not overrule: no blocker against `test first`, a must-fix blocker for `broken` unless a waiver
-  covers it. The paths are built in, not per project (decision of task fanin-831). An unreadable or empty history is
+  covers it. The paths are built in, not per project (decision of task fanin-831; task fanin-1043 widened the names
+  instead of adding a per-project glob key, since no repo declares one). Every review computes the order afresh from the
+  head it reviews, so its reason names only commits of that head (OC-61). An unreadable or empty history is
   `ErrUnreadable`/an error and posts nothing.
 - **Owner decisions (waivers)**: the questions the owner answered on the task (`Request.Waivers`; fanind reads the
   task's answered questions, owner or pane, not fanin's own closes), before the worker's report; absent without one.
@@ -279,8 +283,11 @@ does not block is a `follow-up` blocker, queued as a task, never a gate return.
   only if it lies in the fix diff, is critical or quotes a project rule, else it becomes a follow-up.
 - **Delta review.** `Request.Ledger` (the ledger fanind stored for the PR) makes the prompt a delta review: the
   ledger, the worker's report with its per-blocker answers and `git diff <since>..<head>`; the reviewer sets each
-  open blocker `done` or `open` and must name all of them.
-- **Ledger.** `ledger.Apply` merges a round into the stored ledger and decides the budget: a round counts when
+  open blocker `done` or `open` and must name all of them, keeping ID, class, summary and acceptance but giving the
+  evidence as it stands on the current head.
+- **Ledger.** `ledger.Apply` merges a round into the stored ledger and decides the budget. A known blocker takes the
+  round's status and evidence; the rest stays, and an owner-accepted blocker or one the round leaves out keeps its
+  evidence, so the worker's checklist never quotes a commit an earlier head had (OC-62). A round counts when
   open must-fix, critical and description blockers stand and their number did not shrink (round 1 never counts). Two counted rounds
   in a row (`ledger.MaxStalled`) or the sixth round (`ledger.MaxRounds`) with a blocker open escalate.
 - **Policy** (`sched.reviewPosted`). In the transaction that records the review, fanind stores the ledger and

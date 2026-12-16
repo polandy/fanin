@@ -75,21 +75,24 @@ const (
 	kindSource
 )
 
-// kindOf classes a repo path: test files, docs and other non-code files, or source.
+// kindOf classes a repo path: test files (also shell test scripts and fixtures), docs and other non-code files, or
+// source.
 func kindOf(p string) fileKind {
 	base := path.Base(p)
 	segs := strings.Split(p, "/")
 	for _, s := range segs[:len(segs)-1] {
 		switch s {
-		case "testdata", "tests", "test", "__tests__", "e2e":
+		case "testdata", "tests", "test", "__tests__", "e2e", "fixtures":
 			return kindTest
 		case "docs", "vendor":
 			return kindOther
 		}
 	}
+	stem := strings.TrimSuffix(base, path.Ext(base))
 	switch {
 	case strings.HasSuffix(base, "_test.go"), strings.Contains(base, ".test."), strings.Contains(base, ".spec."),
-		strings.HasPrefix(base, "test_") && strings.HasSuffix(base, ".py"):
+		strings.HasPrefix(base, "test_"), strings.HasPrefix(base, "test-"), strings.HasSuffix(stem, "_test"),
+		strings.HasSuffix(stem, "-test"), strings.HasSuffix(base, ".bats"):
 		return kindTest
 	case strings.HasSuffix(base, ".md"), strings.HasSuffix(base, ".txt"), strings.HasSuffix(base, ".lock"),
 		strings.HasSuffix(base, ".sum"), base == "LICENSE":

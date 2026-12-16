@@ -184,7 +184,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Given: a review round of round 2 or later that reports a blocker the ledger does not know.
 - Then: it is admitted only when it lies in the fix diff (`in_fix_diff`), is critical (security, data loss, access
   control) or quotes a written project rule (`rule_quote`); anything else becomes a follow-up. fanind stores the ledger
-  and the progress counters per PR (`blocker_ledgers`); a known blocker takes only its status from the review and one
+  and the progress counters per PR (`blocker_ledgers`); a known blocker takes only its status and evidence (OC-62) from the review and one
   the review leaves out stays open.
 - Source: the same concept. Test: `internal/ledger/ledger_test.go`, `internal/store/blockers_test.go`. Mark: CHANGES.
 
@@ -448,3 +448,23 @@ These scenarios cover sandboxed opencode workers and the PR review.
   told it is a fact and may not overrule it. A failing or empty `git log` is an error and posts nothing.
 - Source: owner task fanin-831 (honeycomb-336, PR #772: a false "source comes first" blocker from a newest-first
   listing). Test: `internal/review/commitorder_test.go`. Mark: CHANGES.
+
+**OC-61**
+- Given: a PR of a repo whose tests are shell scripts and fixtures: its first commit adds
+  `scripts/test-release-fixture-pr.sh` and `tests/fixtures/release-fixture-pr/cases.txt`, a later one the script it
+  tests; or the same PR before a rewrite, when source came first and no commit touched tests.
+- Then: test files are also `test-*`/`test_*` and `*_test`/`*-test` names of any extension, `*.bats` and anything
+  below `fixtures/`, so the rewritten history is `test first`, while a branch with no test commit stays `broken`.
+  Each review computes the verdict from `git log` of the PR head it reviews, so the reason names only commits on that
+  head; a verdict of an earlier head is never reused.
+- Source: owner task fanin-1043 (honeycomb-493, PR #902: head 86aab949 put the test commit first, but the shell test
+  script counted as source and the task paused). Test: `internal/review/commitorder_test.go`. Mark: CHANGES (new).
+
+**OC-62**
+- Given: a known open blocker of the ledger whose evidence a later review round restates for the current head (for
+  example a commit the rewrite removed is replaced by the head's commit).
+- Then: the ledger takes the status and the evidence of the latest round; ID, class, summary and acceptance stay,
+  and an owner-accepted blocker or one the round leaves out keeps its evidence. The worker's checklist of open
+  blockers therefore quotes the evidence of the newest review, not of round 1.
+- Source: owner task fanin-1043 (the checklist of honeycomb PR #902 named commit 87eb96d6, no longer on the branch).
+  Test: `internal/ledger/ledger_test.go`. Mark: CHANGES (new).

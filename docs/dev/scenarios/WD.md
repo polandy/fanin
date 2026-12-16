@@ -341,3 +341,12 @@ These scenarios cover how a hung loop is detected and killed.
   state or newest run moved since the flag; then nothing changes.
 - Source: owner task fanin-994. Test: `internal/owner/undriven_test.go`, `internal/sched/undriven_test.go`,
   `internal/api/repair_route_test.go`. Mark: NEW.
+
+**WD-32**
+- Given: a serial project (CH-58) whose holder task has just moved to `paused`, `needs_owner` or `failed` with its PR
+  open, and the liveness pass of WD-14 runs before the holder's stuck question (OA-51) is asked.
+- Then: the waiters' owner reason is live, because the stopped holder owes its own stuck question and the owner's
+  answer there clears the wait; no project deadlock question is raised. A holder in any other state without an open
+  question is still a deadlock.
+- Source: owner task fanin-1043 (honeycomb-493 paused at 18:31 UTC on 2026-12-16 and the deadlock question for six
+  waiting tasks came 0.5 s before its pause question). Test: `internal/model/serial_test.go`. Mark: CHANGES (new).

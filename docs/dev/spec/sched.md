@@ -347,7 +347,10 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   event that clears it and whether it is live. Ready tasks, nothing busy, no startable task and no live reason is a
   deadlock; `checkLiveness` then logs the skips and raises the `stalled` question at once, without waiting for
   `loop_stall_after`. The vocabulary (`self`/`owner`, the event text) is the one the UI shows as a waiting reason;
-  the board puts the class in `reason_class`.
+  the board puts the class in `reason_class`. A serial wait (CH-58) on a holder that is `paused`, `needs_owner` or
+  `failed` is a live owner reason even before the holder's stuck question is asked, since that question is owed
+  (OA-51) and its answer clears the wait; the pause and the asynchronous stuck question otherwise leave a window in
+  which one paused task raised a deadlock question for every task behind it (WD-32).
 - **Blocked lane tasks (WD-27)**: `model.Evaluate` also returns `FixBlocked`, the ready lane tasks that have a lane
   slot and are kept from starting by a stop hold, a full physical slot count (`NoSlot`) or an unreadable holds read
   (`LaneUnreadable`). `liveness` appends `fix_blocked{reason}` and opens one `stalled` question per task and reason

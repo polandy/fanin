@@ -119,3 +119,32 @@ func TestSerialSkip(t *testing.T) {
 		})
 	}
 }
+
+// see SCENARIOS WD-32: a serial holder that is stopped owes its own stuck question, so its waiters are no deadlock.
+func TestSerialStoppedHolderWD32(t *testing.T) {
+	ready := Task{ID: "a2", Shape: ShapePR, State: TaskQueued}
+	holder := OpenPR{Task: "a1", PR: 7, Class: ClassParked, Unpark: UnparkOwner}
+	cases := []struct {
+		name  string
+		state TaskState
+		live  bool
+	}{
+		{"WD-32_a_paused_holder_before_its_question_is_live", TaskPaused, true},
+		{"WD-32_an_asking_holder_before_its_question_is_live", TaskNeedsOwner, true},
+		{"WD-32_a_failed_holder_with_its_pr_open_is_live", TaskFailed, true},
+		{"WD-32_a_queued_holder_without_a_question_is_still_a_deadlock", TaskQueued, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			v := Evaluate(LivenessInput{Ready: []Task{ready}, Open: []OpenPR{holder},
+				Tasks:  []Task{{ID: "a1", State: c.state}, ready},
+				Limits: Limits{Active: 2, Parked: 2, Serial: true}})
+			if len(v.Skips) != 1 {
+				t.Fatalf("skips = %+v, want one", v.Skips)
+			}
+			if sk := v.Skips[0]; sk.Class != ReasonOwner || sk.Live != c.live || v.Deadlock == c.live {
+				t.Errorf("skip = %+v deadlock %v, want owner class, live %v", sk, v.Deadlock, c.live)
+			}
+		})
+	}
+}
