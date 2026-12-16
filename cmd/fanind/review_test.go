@@ -200,3 +200,81 @@ func TestClearThroughReaperRP22(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS OC-63
+func TestDaemonFacts(t *testing.T) {
+	t.Run("OC-63_the_facts_of_the_current_head_come_from_the_project_checkout", func(t *testing.T) {
+		rv, cfg, r := reviewSeam(t, faninConfig(t), nil)
+		p := betaOf(t, cfg)
+		view := strings.Replace(ghView("SUCCESS"), `"headRefOid":"abc123"`, `"headRefOid":"`+reviewHead+`"`, 1)
+		r.Expect(originArgv, origin)
+		r.Expect(viewArgv, testutil.Reply{Stdout: view})
+		r.Expect([]string{gitProgram, "-C", p.Path, "fetch", "-q", "origin", ghHeadBranch}, testutil.Reply{})
+		r.Expect([]string{gitProgram, "-C", p.Path, "log", "--reverse", "--first-parent", nameOnlyFlag, "--format=\x1e%H",
+			"origin/main.." + reviewHead}, testutil.Reply{Stdout: "\x1e1111111\n\nx_test.go\n\x1e2222222\n\nx.go\n"})
+		head, facts, err := rv.Facts(t.Context(), p, ghPRNumber)
+		if err != nil {
+			t.Fatalf("Facts: %v", err)
+		}
+		if head != reviewHead || len(facts) != 1 || facts[0].Name != model.FactTestFirst || !facts[0].Pass {
+			t.Errorf("Facts = %q, %+v; want head %s and a passing %s", head, facts, reviewHead, model.FactTestFirst)
+		}
+	})
+	t.Run("OC-63_an_unreadable_PR_is_an_error", func(t *testing.T) {
+		rv, cfg, r := reviewSeam(t, faninConfig(t), nil)
+		r.Expect(originArgv, origin)
+		r.Expect(viewArgv, testutil.Reply{ExitCode: 1, Stderr: ghBadGateway})
+		if _, _, err := rv.Facts(t.Context(), betaOf(t, cfg), ghPRNumber); err == nil {
+			t.Error("Facts = nil error, want the unreadable PR")
+		}
+	})
+	t.Run("OC-63_an_unreadable_origin_is_an_error", func(t *testing.T) {
+		rv, cfg, r := reviewSeam(t, faninConfig(t), nil)
+		r.Expect(originArgv, testutil.Reply{ExitCode: 128, Stderr: notARepo})
+		if _, _, err := rv.Facts(t.Context(), betaOf(t, cfg), ghPRNumber); err == nil {
+			t.Error("Facts = nil error, want the unreadable origin")
+		}
+	})
+	t.Run("OC-63_a_bad_review_check_is_an_error", func(t *testing.T) {
+		rv, cfg, r := reviewSeam(t, faninConfig(t), nil)
+		r.Expect(originArgv, origin)
+		p := betaOf(t, cfg)
+		p.ReviewChecks = []config.ReviewCheck{{Kind: "lint"}}
+		if _, _, err := rv.Facts(t.Context(), p, ghPRNumber); !errors.Is(err, runtime.ErrInvalidSpec) {
+			t.Errorf("Facts = %v, want ErrInvalidSpec", err)
+		}
+	})
+	t.Run("OC-63_a_gitea_project_has_no_facts", func(t *testing.T) {
+		dir := faninConfig(t)
+		forges := "forges:\n  github:\n    kind: github\n    token_env: GH_TOKEN\n" +
+			"  forgejo:\n    kind: gitea\n    url: https://git.example.com\n    token_env: TEST_GITEA_TOKEN\n"
+		if err := os.WriteFile(filepath.Join(dir, "forges.yaml"), []byte(forges), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		file := filepath.Join(dir, "projects", projectBeta+".yaml")
+		body, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body = []byte(strings.Replace(string(body), "forge: github", "forge: forgejo", 1))
+		if err := os.WriteFile(file, body, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		rv, cfg, _ := reviewSeam(t, dir, map[string]string{"TEST_GITEA_TOKEN": "x"})
+		if _, _, err := rv.Facts(t.Context(), betaOf(t, cfg), ghPRNumber); !errors.Is(err, forge.ErrInvalidRequest) {
+			t.Errorf("Facts = %v, want ErrInvalidRequest", err)
+		}
+	})
+	t.Run("OC-63_an_unknown_project_is_an_error", func(t *testing.T) {
+		rv, _, _ := reviewSeam(t, faninConfig(t), nil)
+		if _, _, err := rv.Facts(t.Context(), config.Project{Name: unknownProject}, ghPRNumber); err == nil {
+			t.Error("Facts = nil error, want the unknown project")
+		}
+	})
+}
+
+// The flag and project of the facts tests.
+const (
+	nameOnlyFlag   = "--name-only"
+	unknownProject = "no-such-project"
+)

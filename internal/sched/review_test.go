@@ -61,6 +61,12 @@ type fakeReviewer struct {
 	// accepts are the heads whose review an owner acceptance passed; acceptErr fails every Accept.
 	accepts   []string
 	acceptErr error
+	// facts are the facts every review saw; factsNow, nowHead and factsErr answer Facts, factCalls counts its calls.
+	facts     []model.Fact
+	factsNow  []model.Fact
+	nowHead   string
+	factsErr  error
+	factCalls int
 }
 
 func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run, pr int,
@@ -74,6 +80,11 @@ func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run
 	r.heads = append(r.heads, head.HeadSHA)
 	r.asked = append(r.asked, gated)
 	r.since = append(r.since, since)
+	verdict, readyFrom, facts := r.verdict, r.readyFrom, slices.Clone(r.facts)
+	var post forge.PR
+	if i < len(r.posts) {
+		post = r.posts[i]
+	}
 	r.mu.Unlock()
 	if r.hold != nil && i == 0 {
 		r.held <- struct{}{}
@@ -95,18 +106,18 @@ func (r *fakeReviewer) Review(ctx context.Context, _ config.Project, _ model.Run
 		}
 		return ReviewOutcome{}, r.errs[i]
 	}
-	if i < len(r.posts) && r.posts[i].HeadSHA != "" {
-		r.f.answer(r.posts[i])
+	if post.HeadSHA != "" {
+		r.f.answer(post)
 	}
-	verdict := r.verdict
-	if verdict == "" || (r.readyFrom > 0 && i+1 >= r.readyFrom) {
+	if verdict == "" || (readyFrom > 0 && i+1 >= readyFrom) {
 		verdict = model.ReviewReady
 	}
 	var blockers []model.Blocker
 	if i < len(r.blockers) {
 		blockers = r.blockers[i]
 	}
-	return ReviewOutcome{Head: head.HeadSHA, Verdict: verdict, Findings: r.findings, Blockers: blockers, Description: r.desc}, nil
+	return ReviewOutcome{Head: head.HeadSHA, Verdict: verdict, Findings: r.findings, Blockers: blockers, Description: r.desc,
+		Facts: facts}, nil
 }
 
 func (r *fakeReviewer) Clear(_ context.Context, _ config.Project, pr int) error {
