@@ -24,7 +24,7 @@ const (
 	AttrReason = "reason"
 	// AttrRound is the review round of a review_result, counted from 1.
 	AttrRound = "round"
-	// AttrHead is the PR head commit a review_result is for, or the head a merged event merged.
+	// AttrHead is the PR head commit a review_result is for, the head a merged event merged or an owner_go binds to.
 	AttrHead = "head"
 	// AttrSource is who queued a fix_queued task: ci, owner or expedite.
 	AttrSource = "source"
@@ -317,7 +317,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventFixQueued:       {AttrSource: valueSet(AllFixSources)},
 	EventFixBlocked:      {AttrReason: valueSet(AllFixBlockReasons)},
 	EventTokenOverBudget: {AttrBudgetLevel: {values: AllBudgetLevels}, AttrBudgetMedian: {integer: true}, AttrBudgetTokens: {integer: true}},
-	EventMerged:          {AttrHead: {}, AttrPR: {integer: true}, AttrDiffLines: countSpec}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}}, EventBudgetExceeded: {AttrBudgetPhase: valueSet(AllBudgetPhases), AttrBudgetSeconds: {integer: true}, AttrBudgetSince: {}},
+	EventMerged:          {AttrHead: {}, AttrPR: {integer: true}, AttrDiffLines: countSpec}, EventOwnerGo: {AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}}, EventBudgetExceeded: {AttrBudgetPhase: valueSet(AllBudgetPhases), AttrBudgetSeconds: {integer: true}, AttrBudgetSince: {}},
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds), AttrEffort: {}},
 	EventRunState: {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates),
 		AttrRunFrom: valueSet(AllRunStates)},

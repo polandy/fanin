@@ -197,3 +197,19 @@ func encodeFact(v any, err error) (string, error) {
 var factColumns = []string{"verdict_seq", "verdict_detail", "verdict_at", "verdict_attrs", "review_rounds", "nudges",
 	"reported_runs", "asked_seq", "go_seq", "merged_head", "hook_starts", "hook_status", "hook_detail", "verify_step", "failed_step",
 	"failed_outcome", "run_errors", "auto_answers", "arbiter_rulings"}
+
+// PRHeads returns the PR heads the scheduler last knew for task id: the head of its last gate turn and the head of
+// its newest gate verdict, each empty when unknown (SCENARIOS MG-34).
+func (t *Tx) PRHeads(ctx context.Context, id model.TaskID) (gated, verdict string, err error) {
+	var attrs string
+	err = t.tx.QueryRowContext(ctx, `SELECT gated_head, verdict_attrs FROM task_loop WHERE task_id = ?`, id).Scan(&gated,
+		&attrs)
+	if err != nil {
+		return "", "", notFound(err, "task loop", string(id))
+	}
+	a, err := model.ParseAttrs(model.EventGateVerdict, attrs)
+	if err != nil {
+		return "", "", fmt.Errorf("%w: gate verdict attrs of task %s: %w", ErrCorrupt, id, err)
+	}
+	return gated, a[model.AttrHead], nil
+}

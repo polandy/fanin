@@ -218,7 +218,11 @@ These scenarios cover how merges are serialised and what happens after one.
   naming the PR; it is asked again only after that question closed. A task inside the limit asks nothing.
 - A verdict for an older head is stale: a gate wait, verify or review in progress on a newer head is not stuck, so
   the alarm and the question stay away until that head's gate ends.
-- Source: incident 2026-12-04 (fanin-386, PR #223). Test: `internal/sched/gate_go_test.go`. Mark: NEW.
+- Before asking, the gate of the PR is read again: only a green read of the verdict's head asks, and the question
+  carries that head. A head that moved to a new commit since the green read (its checks pending), a read that is not
+  green or an unreadable gate asks nothing and gates the current head again.
+- Source: incident 2026-12-04 (fanin-386, PR #223); fanin-905 (a stale question for a head whose checks were all
+  pending). Test: `internal/sched/gate_go_test.go`. Mark: NEW.
 
 **MG-17**
 - Given: a ci hold on a red base head that no code fix can clear (a check that reads only the head commit, e.g. a
@@ -405,3 +409,11 @@ These scenarios cover how merges are serialised and what happens after one.
   question never recommends cancel.
 - Source: owner task fanin-900. Test: `internal/forge/github/write_test.go`, `internal/sched/carry_go_test.go`,
   `internal/sched/branchwork_test.go`, `internal/owner/stuck_test.go`. Mark: NEW.
+
+**MG-34**
+- Given: an open `gated` question, asked for the PR head it names.
+- Then: its `Go` answer gives the owner's go for that head (`owner_go` with attr `head`); the merge merges only that
+  head. A `Go` while the task's gated head or newest verdict head is another one is refused (`ErrHeadMoved`), records
+  nothing and leaves the question open; a stored go whose head the scheduler already moved past starts no merge.
+  `Leave it` stays an acknowledgement. A go answered while fanind is down keeps its head after the start.
+- Source: fanin-905. Test: `internal/owner/gated_go_test.go`, `internal/sched/gate_go_test.go`. Mark: NEW.

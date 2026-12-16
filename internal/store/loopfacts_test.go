@@ -259,3 +259,55 @@ func TestDecisionFactsVerdictAttrs(t *testing.T) {
 			shaABC)
 	}
 }
+
+// shaMoved is a PR head after shaABC.
+const shaMoved = "def"
+
+// see SCENARIOS MG-34
+func TestPRHeads(t *testing.T) {
+	heads := func(s *Store, id model.TaskID) (gated, verdict string, err error) {
+		err = s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
+			gated, verdict, err = tx.PRHeads(ctx, id)
+			return err
+		})
+		return gated, verdict, err
+	}
+	t.Run("MG-34_the_gated_head_and_the_newest_verdict_head", func(t *testing.T) {
+		s := openStore(t, filepath.Join(t.TempDir(), "fanin.db"), clock.NewManual(t0))
+		createTasks(t, s, holderA)
+		v := model.GateVerdict{Gate: "github", State: model.VerdictGreen, PR: 7, Head: shaABC}
+		detail, attrs, err := v.Record()
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			if err := tx.SetLoopState(ctx, LoopState{TaskID: holderA, GatedHead: shaMoved}); err != nil {
+				return err
+			}
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: project, TaskID: holderA,
+				Detail: detail, Attrs: attrs, At: t0})
+			return err
+		})
+		gated, verdict, err := heads(s, holderA)
+		if err != nil || gated != shaMoved || verdict != shaABC {
+			t.Errorf("PRHeads = %q, %q, %v; want %s and %s", gated, verdict, err, shaMoved, shaABC)
+		}
+	})
+	t.Run("MG-34_a_task_without_a_loop_row_is_not_found", func(t *testing.T) {
+		s := openStore(t, filepath.Join(t.TempDir(), "fanin.db"), clock.NewManual(t0))
+		if _, _, err := heads(s, "nope"); !errors.Is(err, ErrNotFound) {
+			t.Errorf("PRHeads = %v, want ErrNotFound", err)
+		}
+	})
+	t.Run("MG-34_broken_verdict_attrs_are_corrupt", func(t *testing.T) {
+		s := openStore(t, filepath.Join(t.TempDir(), "fanin.db"), clock.NewManual(t0))
+		createTasks(t, s, holderA)
+		if _, err := s.db.ExecContext(context.Background(), `UPDATE task_loop SET verdict_attrs = '{' WHERE task_id = ?`,
+			holderA); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := heads(s, holderA); !errors.Is(err, ErrCorrupt) {
+			t.Errorf("PRHeads = %v, want ErrCorrupt", err)
+		}
+	})
+}
