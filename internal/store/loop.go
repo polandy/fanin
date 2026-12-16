@@ -87,6 +87,7 @@ func (t *Tx) SetLoopState(ctx context.Context, l LoopState) error {
 	if err != nil {
 		return fmt.Errorf("store: write the loop state of task %s: %w", l.TaskID, err)
 	}
+	t.touch(l.TaskID)
 	return nil
 }
 
@@ -102,6 +103,7 @@ func (t *Tx) DropLoopState(ctx context.Context, task model.TaskID) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
+	t.touch(task)
 	if err == nil {
 		_, err = t.tx.ExecContext(ctx, `INSERT INTO task_loop (task_id, updated_at, `+cols+`) VALUES (?, ?`+
 			strings.Repeat(", ?", len(factColumns))+`)`, append([]any{task, toDB(t.now)}, vals...)...)
@@ -112,42 +114,47 @@ func (t *Tx) DropLoopState(ctx context.Context, task model.TaskID) error {
 	return nil
 }
 
+// loopColumns are the task_loop columns scanLoop reads.
+const loopColumns = `task_id, gate_state, gate_phase, review_head, held, go_stands, merging, ready_head, go_head,
+	gated_head, review_fail_head, review_fails, repairs, updated_at`
+
 // LoopStates returns every stored loop state, by task ID; a gate state that is not JSON is ErrCorrupt.
 func (s *Store) LoopStates(ctx context.Context) ([]LoopState, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT task_id, gate_state, gate_phase, review_head, held, go_stands,
-		merging, ready_head, go_head, gated_head, review_fail_head, review_fails, repairs, updated_at FROM task_loop
-		WHERE has_loop = 1 ORDER BY task_id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+loopColumns+` FROM task_loop WHERE has_loop = 1 ORDER BY task_id`)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the loop states: %w", err)
 	}
-	out, err := scanAll(rows, func(r scanner) (LoopState, error) {
-		var (
-			l             LoopState
-			gate, repairs string
-			goes, merging int64
-			updated       int64
-		)
-		if err := r.Scan(&l.TaskID, &gate, &l.Phase, &l.ReviewHead, &l.Held, &goes, &merging, &l.ReadyHead, &l.GoHead,
-			&l.GatedHead, &l.ReviewFailHead, &l.ReviewFails, &repairs, &updated); err != nil {
-			return l, err
-		}
-		if gate != "" {
-			if !json.Valid([]byte(gate)) {
-				return l, fmt.Errorf("%w: gate state of task %s is not JSON", ErrCorrupt, l.TaskID)
-			}
-			l.Gate = json.RawMessage(gate)
-		}
-		var derr error
-		if l.Repairs, derr = decodeRepairs(repairs); derr != nil {
-			return l, fmt.Errorf("%w: repairs of task %s: %w", ErrCorrupt, l.TaskID, derr)
-		}
-		l.GoStands, l.Merging, l.UpdatedAt = goes != 0, merging != 0, fromDB(updated)
-		return l, nil
-	})
+	out, err := scanAll(rows, scanLoop)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the loop states: %w", err)
 	}
 	return out, nil
+}
+
+// scanLoop reads one row of loopColumns.
+func scanLoop(r scanner) (LoopState, error) {
+	var (
+		l             LoopState
+		gate, repairs string
+		goes, merging int64
+		updated       int64
+	)
+	if err := r.Scan(&l.TaskID, &gate, &l.Phase, &l.ReviewHead, &l.Held, &goes, &merging, &l.ReadyHead, &l.GoHead,
+		&l.GatedHead, &l.ReviewFailHead, &l.ReviewFails, &repairs, &updated); err != nil {
+		return l, err
+	}
+	if gate != "" {
+		if !json.Valid([]byte(gate)) {
+			return l, fmt.Errorf("%w: gate state of task %s is not JSON", ErrCorrupt, l.TaskID)
+		}
+		l.Gate = json.RawMessage(gate)
+	}
+	var derr error
+	if l.Repairs, derr = decodeRepairs(repairs); derr != nil {
+		return l, fmt.Errorf("%w: repairs of task %s: %w", ErrCorrupt, l.TaskID, derr)
+	}
+	l.GoStands, l.Merging, l.UpdatedAt = goes != 0, merging != 0, fromDB(updated)
+	return l, nil
 }
 
 func encodeRepairs(r []Repair) (string, error) {

@@ -170,6 +170,8 @@ func Write(ctx context.Context, w *bytes.Buffer, src Source, opts ...Option) err
 	}
 	fmt.Fprintf(w, "# HELP fanin_stall_alarms_total Stalled project loops raised to the owner.\n"+
 		"# TYPE fanin_stall_alarms_total counter\nfanin_stall_alarms_total %d\n", o.loop.StallAlarms())
+	fmt.Fprintf(w, "# HELP fanin_phase_violations_total Task phase changes outside the transition table.\n"+
+		"# TYPE fanin_phase_violations_total counter\nfanin_phase_violations_total %d\n", o.loop.PhaseViolations())
 	fmt.Fprint(w, "# HELP fanin_reconcile_loops_total Reconcile repairs that kept failing and went to the owner, per reason.\n"+
 		"# TYPE fanin_reconcile_loops_total counter\n")
 	for _, reason := range ReconcileReasons {

@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"strconv"
@@ -521,6 +522,34 @@ func TestRandomOrderDriver(t *testing.T) {
 		}
 		if other := runOrder(t, 8, orderLength(), false); cmp.Equal(first.trace, other.trace) {
 			t.Error("seeds 7 and 8 gave the same trace, want the seed to drive the order")
+		}
+	})
+
+	t.Run("RP-48_stored_phase_always_equals_the_derived_one", func(t *testing.T) {
+		d := runOrder(t, 7, orderLength(), false)
+		if found := d.violations(); slices.ContainsFunc(found, func(v string) bool { return strings.Contains(v, "stored phase") }) {
+			t.Fatalf("violations = %q, want none about the stored phase", found)
+		}
+		d.r.stop()
+		d.r.phaseMu.Lock()
+		seen := maps.Clone(d.r.phasesSeen)
+		d.r.phaseMu.Unlock()
+		if len(seen) < 3 || seen[""] > 0 {
+			t.Fatalf("phases compared = %v, want at least 3 phases and no task without one", seen)
+		}
+		// A phase the store wrote but DerivePhase would not give is reported.
+		d.r.st.SetPhaser(fixedPhaser(model.PhaseDone))
+		if err := d.r.st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateTask(ctx, model.Task{ID: "phase-odd", Project: projAlpha, Title: "t", Shape: model.ShapePR})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		d.r.onViolation = func(v string) { got = append(got, v) }
+		d.r.checkPhases(t.Context())
+		want := []string{`task phase-odd (queued): stored phase "done", derived "queued"`}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("violations of a wrong stored phase (-want +got):\n%s", diff)
 		}
 	})
 

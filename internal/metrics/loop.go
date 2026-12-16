@@ -19,6 +19,7 @@ type Loop struct {
 	gateSince  atomic.Int64
 	stalled    atomic.Int64
 	alarms     atomic.Int64
+	phaseBad   atomic.Int64
 	quota      atomic.Int64
 	quotaWarn  atomic.Int64
 	mu         sync.Mutex
@@ -178,6 +179,21 @@ func (l *Loop) StallAlarms() int64 {
 		return 0
 	}
 	return l.alarms.Load()
+}
+
+// PhaseViolation counts a task phase change the transition table does not list (shadow mode).
+func (l *Loop) PhaseViolation() {
+	if l != nil {
+		l.phaseBad.Add(1)
+	}
+}
+
+// PhaseViolations is the number of phase changes outside the table since the process started.
+func (l *Loop) PhaseViolations() int64 {
+	if l == nil {
+		return 0
+	}
+	return l.phaseBad.Load()
 }
 
 // SetNoDriver records how many open tasks the last reconciliation pass found without a driver.

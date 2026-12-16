@@ -87,6 +87,8 @@ type Store struct {
 	budget *eventBudget
 	// observe receives the write waits and the states tasks leave; nil observes nothing (SCENARIOS OB-33, OB-35).
 	observe atomic.Pointer[Observer]
+	// phase derives the task phases each write stores; nil stores none (SetPhaser).
+	phase atomic.Pointer[Phaser]
 }
 
 // Option tunes how Open sets up the database.
