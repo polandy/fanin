@@ -61,6 +61,7 @@ async function stub() {
   daemon.state.events.run1 = runEvents();
   daemon.state.details.old1 = doneDetail;
   daemon.state.details.lnk1 = linkedDetail(LINKS);
+  daemon.state.details.prn1 = { ...doneDetail, task: { ...doneDetail.task, id: 'prn1' }, events: doneDetail.events.slice(1), events_pruned: 14 };
   daemon.state.details.nolnk = linkedDetail(undefined);
   daemon.state.details.nolnk.task.id = 'nolnk';
   return daemon;
@@ -157,6 +158,18 @@ test('UI-R10 the task page', async (t) => {
       assert.ok(!/not open|unknown task|error/i.test(await text(page, '#taskpage')));
       assert.deepStrictEqual(errors, []);
     } finally { await context.close(); }
+  });
+
+  await t.test('OB-39 a task whose older events were pruned says so under its activity', async () => {
+    for (const [id, want] of [['prn1', 'Older events pruned (14)'], ['old1', null]]) {
+      const { context, page, errors } = await open(browser, daemon, '#task/' + id);
+      try {
+        const n = await page.locator('.tp-pruned').count();
+        assert.strictEqual(n, want ? 1 : 0, id);
+        if (want) assert.strictEqual(await page.locator('.tp-pruned').innerText(), want);
+        assert.deepStrictEqual(errors, []);
+      } finally { await context.close(); }
+    }
   });
 
   await t.test('an unknown id says so', async () => {
