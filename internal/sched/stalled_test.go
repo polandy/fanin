@@ -257,3 +257,77 @@ func TestStalledLoopOwnerFails(t *testing.T) {
 		}
 	})
 }
+
+const holderAskedLog = "sched: stall waits on an open owner question"
+
+// askHolder opens an owner question on task id and returns its ID.
+func (h *harness) askHolder(id model.TaskID) string {
+	h.t.Helper()
+	var qid string
+	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		var err error
+		qid, err = tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: id, Project: projAlpha, Kind: model.QuestionBlocker,
+			Question: "blocked?", Options: []model.Option{{Label: "retry"}, {Label: "drop"}}})
+		return err
+	})
+	return qid
+}
+
+// see SCENARIOS WD-13
+func TestStalledLoopHolderAsked(t *testing.T) {
+	t.Run("WD-13_a_holder_with_an_open_owner_question_asks_no_stall_question", func(t *testing.T) {
+		h := stalledRig(t)
+		qid := h.askHolder("a1")
+		h.clk.Advance(stallLimit)
+		h.until(func() bool { return strings.Contains(h.logs.String(), holderAskedLog) })
+		h.advance(2 * stallLimit)
+		if n := len(h.stallQuestions()); n != 0 {
+			t.Errorf("stall questions = %d, want none: a1 already waits on question %s", n, qid)
+		}
+		if !strings.Contains(h.logs.String(), qid) {
+			t.Errorf("log lacks the link to question %s:\n%s", qid, h.logs.String())
+		}
+		if h.stats.StallAlarms() != 0 {
+			t.Errorf("alarms = %d, want 0", h.stats.StallAlarms())
+		}
+	})
+
+	t.Run("WD-13_the_cause_changing_asks_again", func(t *testing.T) {
+		h := stalledRig(t)
+		qid := h.askHolder("a1")
+		h.clk.Advance(stallLimit)
+		h.until(func() bool { return strings.Contains(h.logs.String(), holderAskedLog) })
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.AnswerQuestion(ctx, qid, "retry", model.AnsweredByOwner)
+		})
+		h.clk.Advance(stallLimit)
+		h.until(func() bool { return len(h.stallQuestions()) == 1 })
+	})
+
+	t.Run("WD-13_a_holder_without_an_open_question_still_asks", func(t *testing.T) {
+		h := stalledRig(t)
+		h.clk.Advance(stallLimit)
+		h.until(func() bool { return len(h.stallQuestions()) == 1 })
+	})
+
+	t.Run("WD-13_keep_waiting_holds_back_the_next_question_for_the_same_cause", func(t *testing.T) {
+		h := stalledRig(t)
+		h.clk.Advance(stallLimit)
+		h.until(func() bool { return len(h.stallQuestions()) == 1 })
+		q := h.stallQuestions()[0]
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.AnswerQuestion(ctx, q.ID, stalledKeep, model.AnsweredByOwner)
+		})
+		h.advance(time.Minute)
+		h.clk.Advance(2 * stallLimit)
+		h.until(func() bool {
+			return strings.Contains(h.logs.String(), "sched: stall cause unchanged since Keep waiting")
+		})
+		if n := len(h.stallQuestions()); n != 0 {
+			t.Errorf("stall questions = %d, want none for the unchanged cause", n)
+		}
+		h.askHolder("a1")
+		h.clk.Advance(stallLimit)
+		h.until(func() bool { return strings.Contains(h.logs.String(), holderAskedLog) })
+	})
+}

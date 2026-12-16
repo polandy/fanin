@@ -32,6 +32,12 @@ func TestWaitingOfKinds(t *testing.T) {
 			in.Skips["a2"] = Skip{Kind: SkipActivePR, Detail: "waits (active PR #159 of a1)", Wait: OpenPR{Task: "a1", PR: 159}}
 			return in
 		}, WaitActivePR, "waits on open PR #159 of a1: one open PR per project"},
+		{"WD-13_active_pr_holder_with_an_open_question", queued("a2"), func() WaitInput {
+			in := waitIn(queued("a2"))
+			in.Asked["a1"] = true
+			in.Skips["a2"] = Skip{Kind: SkipActivePR, Detail: "waits (active PR #159 of a1)", Wait: OpenPR{Task: "a1", PR: 159}}
+			return in
+		}, WaitActivePR, "waits on open PR #159 of a1: one open PR per project; a1 has an open owner question, answer it to unblock"},
 		{"UI-R15_parked_ceiling", queued("a2"), func() WaitInput {
 			in := waitIn(queued("a2"))
 			in.Skips["a2"] = Skip{Kind: SkipParkedCeiling, Detail: "waits (parked ceiling reached)"}

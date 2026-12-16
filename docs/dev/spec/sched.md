@@ -330,7 +330,13 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   logged per task with the dispatcher's reason (`model.Admit`'s `Admission.Reason`, a dispatch hold, else
   "no cause found"), and a `stalled` question (`AskNote`, no task moves) names the cause and a recommendation
   on the oldest ready task. The loop wakes at the due time. A paused or error-held project is skipped. The open
-  question dedupes; it closes when a worker runs or nothing is ready. Metrics: `fanin_stalled_projects`, `fanin_stall_alarms_total`.
+  question dedupes; it closes when a worker runs or nothing is ready. When every skipped task waits behind a holder
+  PR whose task has an open owner question (`needs_owner`, stuck, paused), no `stalled` question is asked: the
+  loop logs `stall waits on an open owner question` with that question's id, and the project's status line
+  (`WhyNothing`) says the holder has an open owner question. An answered "Keep waiting" holds back the next
+  `stalled` question while the cause (each skipped task's holder, the holder's open question id and the skip
+  reason) is unchanged; a changed cause asks again. The cause key of each project's newest asked question is kept in memory only, so a
+  restart forgets it and asks once more. Metrics: `fanin_stalled_projects`, `fanin_stall_alarms_total`.
 - **Liveness invariant (WD-14)**: right after dispatch, `model.Evaluate` (a pure function of the project's ready
   tasks, busy count, open PRs, holds, tasks, armed ci-hold timers and whether an owner question is open) gives each
   skipped ready task a `model.Skip`: kind (`active_pr`, `parked_ceiling`, `hold`), class (`self` or `owner`), the

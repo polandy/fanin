@@ -119,7 +119,9 @@ These scenarios cover how a hung loop is detected and killed.
   `fanin_stalled_projects` and `fanin_stall_alarms_total`. The question moves no task. An event inside the window
   restarts the count; it asks nothing without a ready task; a paused or error-held project is skipped; while the
   question is open it asks no second one; it closes the question once a worker runs or no task is ready. Without an
-  owner channel it only logs and counts.
+  owner channel it only logs and counts. When every skipped task waits behind a holder whose task has an open
+  owner question, it asks nothing and logs the link to that question (the project's status line names it too);
+  an answered "Keep waiting" holds back the next question while the cause is unchanged, a changed cause asks again; the key is in memory, so a restart asks once more.
 - Source: —. Test: `internal/sched/stalled_test.go`. Mark: NEW.
 
 **WD-14**
