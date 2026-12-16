@@ -38,6 +38,7 @@ func TestReviewResources(t *testing.T) {
 		rr.Expect(fetchArgv, testutil.Reply{})
 		rr.Expect(parentsArgv, ownCommit)
 		rr.Expect(addArgv, testutil.Reply{})
+		rr.Expect(logArgv, testFirstLog)
 		rr.Expect(claudeArgv, testutil.Reply{Stdout: okJSON})
 		rr.Expect(removeArgv, testutil.Reply{ExitCode: 1, Stderr: "locked"})
 		s := newSetup(rr, newForge(nil, []forge.Comment{comment(9, readyBody)}))

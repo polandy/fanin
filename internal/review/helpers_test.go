@@ -23,6 +23,7 @@ import (
 )
 
 const (
+	nameOnly     = "--name-only"
 	project      = "alpha"
 	repo         = "acme/widget"
 	number       = 42
@@ -68,9 +69,12 @@ var (
 	// parentsArgv answers ownCommit for a head with own changes, which every review runs on.
 	parentsArgv = []string{gitBin, "-C", repoDir, "rev-list", "--parents", "-n", "1", headSHA}
 	ownCommit   = testutil.Reply{Stdout: headSHA + " " + parentSHA + "\n"}
-	addArgv     = []string{gitBin, "-C", repoDir, gitWorktree, "add", "-q", "--detach", worktree, headSHA}
-	removeArgv  = []string{gitBin, "-C", repoDir, gitWorktree, gitRemove, "--force", worktree}
-	claudeArgv  = []string{claudeBin, "-p", "--output-format", "json", flagModel, reviewModel, "--allowedTools",
+	logArgv     = []string{gitBin, "-C", repoDir, "log", "--reverse", "--first-parent", nameOnly, "--format=\x1e%H",
+		"origin/main.." + headSHA}
+	testFirstLog = testutil.Reply{Stdout: "\x1e" + parentSHA + "\n\nx_test.go\n\x1e" + headSHA + "\n\nx.go\n"}
+	addArgv      = []string{gitBin, "-C", repoDir, gitWorktree, "add", "-q", "--detach", worktree, headSHA}
+	removeArgv   = []string{gitBin, "-C", repoDir, gitWorktree, gitRemove, "--force", worktree}
+	claudeArgv   = []string{claudeBin, "-p", "--output-format", "json", flagModel, reviewModel, "--allowedTools",
 		strings.Join(review.AllowedTools, ",")}
 	start = time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
 )

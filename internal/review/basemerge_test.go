@@ -44,6 +44,7 @@ func scriptBaseMerge(rr *testutil.RecordingRunner, headTree testutil.Reply) {
 // scriptRun queues the review run after the base-merge checks: worktree, one claude run, removal.
 func scriptRun(rr *testutil.RecordingRunner) {
 	rr.Expect(addArgv, testutil.Reply{})
+	rr.Expect(logArgv, testFirstLog)
 	rr.Expect(claudeArgv, testutil.Reply{Stdout: okJSON})
 	rr.Expect(removeArgv, testutil.Reply{})
 }

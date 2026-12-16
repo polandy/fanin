@@ -25,6 +25,7 @@ func scriptOK(rr *testutil.RecordingRunner, claude ...testutil.Reply) {
 	rr.Expect(fetchArgv, testutil.Reply{})
 	rr.Expect(parentsArgv, ownCommit)
 	rr.Expect(addArgv, testutil.Reply{})
+	rr.Expect(logArgv, testFirstLog)
 	for _, r := range claude {
 		rr.Expect(claudeArgv, r)
 	}
@@ -43,7 +44,7 @@ func TestReview(t *testing.T) {
 		}
 		rr.Done()
 		calls := rr.Calls()
-		claude := calls[3]
+		claude := calls[4]
 		if claude.Dir != worktree {
 			t.Errorf("claude runs in %q, want the worktree %q", claude.Dir, worktree)
 		}
@@ -116,6 +117,7 @@ func TestReview(t *testing.T) {
 		rr.Expect(fetchArgv, testutil.Reply{})
 		rr.Expect(parentsArgv, ownCommit)
 		rr.Expect(addArgv, testutil.Reply{})
+		rr.Expect(logArgv, testFirstLog)
 		rr.Expect(removeArgv, testutil.Reply{})
 		h := hangingClaude{RecordingRunner: rr, started: make(chan struct{})}
 		f := newForge(nil)
@@ -146,6 +148,7 @@ func TestReview(t *testing.T) {
 		rr.Expect(fetchArgv, testutil.Reply{})
 		rr.Expect(parentsArgv, ownCommit)
 		rr.Expect(addArgv, testutil.Reply{})
+		rr.Expect(logArgv, testFirstLog)
 		rr.Expect([]string{claudeBin, "-p", "--output-format", "json", flagModel, "opus", "--allowedTools",
 			strings.Join(review.AllowedTools, ",")}, testutil.Reply{Stdout: okJSON})
 		rr.Expect(removeArgv, testutil.Reply{})
@@ -156,7 +159,7 @@ func TestReview(t *testing.T) {
 			t.Fatalf("Review: %v", err)
 		}
 		rr.Done()
-		if p := string(rr.Calls()[3].Stdin); !strings.HasPrefix(p, "/team-review 42\n") {
+		if p := string(rr.Calls()[4].Stdin); !strings.HasPrefix(p, "/team-review 42\n") {
 			t.Errorf("prompt = %q, want the configured skill first", p)
 		}
 	})
@@ -317,6 +320,7 @@ func TestReviewUnreadableForge(t *testing.T) {
 		rr.Expect(fetchArgv, testutil.Reply{})
 		rr.Expect(parentsArgv, ownCommit)
 		rr.Expect(addArgv, testutil.Reply{})
+		rr.Expect(logArgv, testFirstLog)
 		rr.Expect(claudeArgv, testutil.Reply{Stdout: okJSON})
 		rr.Expect(removeArgv, testutil.Reply{ExitCode: 1, Stderr: "locked"})
 		f := newForge(nil, []forge.Comment{comment(9, readyBody)})
@@ -339,6 +343,7 @@ func TestReviewUnreadableForge(t *testing.T) {
 		rr.Expect(fetchArgv, testutil.Reply{})
 		rr.Expect(parentsArgv, ownCommit)
 		rr.Expect(addArgv, testutil.Reply{})
+		rr.Expect(logArgv, testFirstLog)
 		rr.Expect(removeArgv, testutil.Reply{})
 		h := hangingClaude{RecordingRunner: rr, started: make(chan struct{})}
 		ctx, cancel := context.WithCancel(context.Background())
@@ -380,7 +385,7 @@ func TestReviewRetry(t *testing.T) {
 			t.Fatalf("Review = %+v, %v; want ready on the retry", got, err)
 		}
 		rr.Done()
-		second := string(rr.Calls()[4].Stdin)
+		second := string(rr.Calls()[5].Stdin)
 		if !strings.Contains(second, review.CorrectionNote) || !strings.Contains(second, review.FindingsFence) {
 			t.Errorf("retry prompt does not name the findings block: %q", second)
 		}
@@ -397,7 +402,7 @@ func TestReviewRetry(t *testing.T) {
 			t.Fatalf("Review = %+v, %v; want ready on the retry", got, err)
 		}
 		rr.Done()
-		first, second := string(rr.Calls()[3].Stdin), string(rr.Calls()[4].Stdin)
+		first, second := string(rr.Calls()[4].Stdin), string(rr.Calls()[5].Stdin)
 		if strings.Contains(first, review.CorrectionNote) || !strings.Contains(second, review.CorrectionNote) {
 			t.Errorf("correction note only belongs to the retry:\nfirst %q\nsecond %q", first, second)
 		}
@@ -426,7 +431,7 @@ func TestReviewRetry(t *testing.T) {
 			t.Fatalf("Review = %+v, %v; want ready on the retry", got, err)
 		}
 		rr.Done()
-		first, second := string(rr.Calls()[3].Stdin), string(rr.Calls()[4].Stdin)
+		first, second := string(rr.Calls()[4].Stdin), string(rr.Calls()[5].Stdin)
 		if strings.Contains(first, review.CorrectionNote) || !strings.Contains(second, review.CorrectionNote) ||
 			!strings.Contains(second, "posted no review comment") {
 			t.Errorf("only the retry names the missing comment:\nfirst %q\nsecond %q", first, second)
