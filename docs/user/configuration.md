@@ -56,6 +56,7 @@ stats:                              # optional; what the stats API judges agains
     ci_red_ratio: {max: 0.10}
     slot_utilisation: {min: 0.35, max: 0.80}
   regression: {relative: 0.20, min_sample: 20}
+  sonnet_candidate: {max_diff_lines: 100}
 telemetry_retention: 336h           # optional; how long heartbeats and headless token readings stay (default 14 days)
 event_rate:                         # optional; the alarm on a runaway event writer
   max_per_type: 1000                # events of one type per window that raise one owner notice (default 1000)
@@ -79,6 +80,11 @@ metrics:                            # optional
 defaults and the key is live. A figure is `missed` outside its target, `regressed` when it got more than `relative`
 worse than the window before, and `too_little_data` below `min_sample` samples. A bad value, an unknown measure or a
 `min` above its `max` is an error.
+
+`sonnet_candidate.max_diff_lines` is the largest diff, in changed lines, of a merged PR that the token cost report and
+the Stats view flag as "likely solvable by sonnet": the PR ran mostly on an opus model, needed no fix round and its
+diff is known and at most this many lines. A merge whose diff size was not recorded is never flagged. Lower it to
+flag fewer PRs, raise it to flag more.
 
 `telemetry_retention` is how long fanind keeps heartbeats, hook beats and headless token readings row by row. Once
 a day older rows are summed per day (heartbeats per run, tokens per project and model) and deleted. Events, the

@@ -139,7 +139,7 @@ function statsLoad(range, project, full) {
     if (!full) return { summary: await statsRead('summary', p), health: null };
     const v = await statsRead('view', p);
     const split = (metric, by) => (v.breakdowns || []).find((b) => b.metric === metric && b.by === by) || { groups: [] };
-    return { summary: v.summary, health: v.health,
+    return { summary: v.summary, health: v.health, tokenCost: v.token_cost || null,
       ...Object.fromEntries(STATS_BREAKDOWNS.map(([name, metric, by]) => [name, split(metric, by)])) };
   });
 }
@@ -373,6 +373,29 @@ function arbiterRows(d) {
       cell(cols[3].get(k), fmtPercent)))));
 }
 
+// tokenCostTable is the tokens per merged PR (median and p90 over each PR's runs) by project and model, then the opus
+// merges likely solvable by sonnet (SCENARIOS SF-50).
+function tokenCostTable(c) {
+  if (!c || !c.overall || !c.overall.prs) return el('p', { class: 'muted stats-none' }, 'No merged PR with token data in this range.');
+  const row = (name, g) => el('tr', { 'data-key': name },
+    el('th', { scope: 'row' }, name), el('td', {}, fmtCount(g.prs)), el('td', {}, fmtTokens(g.median)), el('td', {}, fmtTokens(g.p90)));
+  const rows = [row('all', c.overall), ...(c.by_project || []).map((g) => row('project ' + g.key, g)),
+    ...(c.by_model || []).map((g) => row('model ' + g.key, g))];
+  const flagged = c.candidates || [];
+  return [
+    el('table', { class: 'stats-tokencost' },
+      el('thead', {}, el('tr', {}, ['Group', 'PRs', 'Median', 'P90'].map((h) => el('th', {}, h)))), el('tbody', {}, rows)),
+    c.no_tokens ? el('p', { class: 'muted stats-none' }, counted(c.no_tokens, ['merged PR without token data left out.', 'merged PRs without token data left out.'])) : null,
+    subhead('Likely solvable by sonnet'),
+    el('p', { class: 'stats-hint muted' }, 'Opus merges with no fix round and at most ' + c.sonnet_max_diff_lines + ' changed lines.'),
+    flagged.length
+      ? el('ul', { class: 'stats-rows stats-sonnet' }, flagged.map((k) => el('li', { class: 'stats-row', 'data-key': k.task_id },
+        el('span', { class: 'stats-row-name' }, k.project + ' ' + k.task_id),
+        el('span', { class: 'stats-row-value' }, fmtTokens(k.tokens) + ', ' + k.diff_lines + ' lines'))))
+      : el('p', { class: 'muted stats-none' }, 'None in this range.'),
+  ];
+}
+
 // moreCards are the cards below throughput and flow: utilisation, quality, cost, autonomy and health.
 function moreCards(d, f) {
   const s = d.summary;
@@ -385,7 +408,8 @@ function moreCards(d, f) {
       groupRows(d.red, { none: 'No CI run in this range.', color: projectColor, over: (g) => red.target_max != null && g.value > red.target_max })),
     statsCard('stats-cost', 'Cost', 'Billable tokens with their USD equivalent at list price.',
       statLine('tokens', s, f), statLine('tokens_per_merge', s, f), subhead('By model'),
-      groupRows(d.models, { none: 'No tokens booked in this range.' })),
+      groupRows(d.models, { none: 'No tokens booked in this range.' }),
+      subhead('Per merged PR'), tokenCostTable(d.tokenCost)),
     statsCard('stats-autonomy', 'Autonomy', 'Work that merged without the owner.',
       statLine('zero_touch_ratio', s, f), statLine('real_questions', s, f), statLine('runs_per_merge', s, f)),
     statsCard('stats-arbiter-card', 'Arbiter', 'How often the owner follows the arbiter: answers that matched its recommendation.',

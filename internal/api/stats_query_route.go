@@ -31,6 +31,7 @@ func registerStatsQueries(r *Registry) {
 	r.Add(Route{Pattern: "POST /api/v1/stats/markers", Handler: statsMarkerCreate})
 	r.Add(Route{Pattern: "GET /api/v1/stats/health", Handler: statsHandler(statsHealth)})
 	r.Add(Route{Pattern: "GET /api/v1/stats/cache-loss", Handler: statsHandler(statsCacheLoss)})
+	r.Add(Route{Pattern: "GET /api/v1/stats/token-cost", Handler: statsHandler(statsTokenCost)})
 	r.Add(Route{Pattern: "GET /api/v1/stats/view", Handler: statsHandler(statsView)})
 }
 
@@ -295,5 +296,6 @@ func statsView(ctx context.Context, q statsQuery) (any, error) {
 	for _, b := range statsViewBreakdowns {
 		out.Breakdowns = append(out.Breakdowns, q.breakdownOf(b.metric, b.by, cur))
 	}
+	out.TokenCost = q.tokenCostOf(cur)
 	return out, nil
 }

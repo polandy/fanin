@@ -65,3 +65,18 @@ func TestQL6SplitDiffUnreadable(t *testing.T) {
 		})
 	}
 }
+
+// TestChangedLinesSF50: see SCENARIOS SF-50. Only the added and removed lines of the hunks count, not file headers.
+func TestChangedLinesSF50(t *testing.T) {
+	patches := []forge.FilePatch{
+		{Path: "a.go", Patch: "@@ -1,3 +1,4 @@\n ctx\n-old\n+new\n+more\n \\ No newline at end of file\n"},
+		{Path: "bin.png"},
+		{Path: "b.go", Patch: "@@ -0,0 +1 @@\n+-- sql comment\n"},
+	}
+	if got := forge.ChangedLines(patches); got != 4 {
+		t.Errorf("ChangedLines = %d; want 4", got)
+	}
+	if got := forge.ChangedLines(nil); got != 0 {
+		t.Errorf("forge.ChangedLines(nil) = %d; want 0", got)
+	}
+}

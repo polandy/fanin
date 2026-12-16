@@ -107,7 +107,7 @@ The stats view (`stats.js`), built on [stats](stats.md).
   nudge, blocker, phase, comparison and heatmap cards need data the API does not have yet). Each number is a line with
   label, value, target and status. **Utilisation**: slot utilisation and one row per host (busy share, bar on a 0–100%
   scale). **Quality**: first review ready, red CI on PRs and red CI by project (a project above the target has a red
-  bar). **Cost**: tokens and tokens per merged PR with the USD equivalent at list price, and tokens by model with USD.
+  bar). **Cost**: tokens and tokens per merged PR with the USD equivalent at list price, and tokens by model with USD, then "Per merged PR": a table of PRs, median and p90 tokens per PR for all, each project and each model, and the merged opus tasks "likely solvable by sonnet" (SF-50); it reads `token_cost` of the same view answer.
   **Autonomy**: zero-touch merges, real owner questions, runs per merged PR. **Health** (`health`, not drillable):
   "Up to date" or "Catching up", a facts-version mismatch, one line per gap (`events_behind`, `unpriced_tokens`,
   `stale_facts`, `legacy_facts`, `no_capacity`, with its count) or "Nothing limits these numbers", and the 30-day

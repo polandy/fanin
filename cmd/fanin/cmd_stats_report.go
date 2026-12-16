@@ -79,14 +79,18 @@ func buildStatsReport(ctx context.Context, c *client.Client, rng, project string
 	if err != nil {
 		return "", err
 	}
+	cost, err := c.StatsTokenCost(ctx, rng, project)
+	if err != nil {
+		return "", err
+	}
 	health, err := c.StatsHealth(ctx)
 	if err != nil {
 		return "", err
 	}
-	return renderStatsReport(sum, merged, models, loss, health), nil
+	return renderStatsReport(sum, merged, models, cost, loss, health), nil
 }
 
-func renderStatsReport(sum wire.StatsSummary, merged, models wire.StatsBreakdown, loss wire.StatsCacheLoss, health wire.StatsHealth) string {
+func renderStatsReport(sum wire.StatsSummary, merged, models wire.StatsBreakdown, cost wire.StatsTokenCost, loss wire.StatsCacheLoss, health wire.StatsHealth) string {
 	var b strings.Builder
 	scope := reportAllProject
 	if sum.Project != "" {
@@ -107,8 +111,39 @@ func renderStatsReport(sum wire.StatsSummary, merged, models wire.StatsBreakdown
 	}
 	b.WriteString("\nTokens per model\n")
 	writeGroups(&b, models)
+	b.WriteString("\n" + renderTokenCost(cost))
 	b.WriteString("\n" + renderCacheLoss(loss))
 	b.WriteString("\n" + gapsLine(health.Gaps) + "\n")
+	return b.String()
+}
+
+// renderTokenCost is the report section of the tokens per merged PR and the opus merges a sonnet likely solves
+// (SCENARIOS SF-48 to SF-50).
+func renderTokenCost(c wire.StatsTokenCost) string {
+	var b strings.Builder
+	b.WriteString("Tokens per merged PR (all runs of the task)\n")
+	rows := [][]string{{"Group", "PRs", "Total", "Median", "P90"}}
+	add := func(name string, prs int, total int64, median, p90 float64) {
+		rows = append(rows, []string{name, fmt.Sprint(prs), fmtTokens(float64(total)), fmtTokens(median), fmtTokens(p90)})
+	}
+	add("all", c.Overall.PRs, c.Overall.Total, c.Overall.Median, c.Overall.P90)
+	for _, g := range c.ByProject {
+		add(reportByProject+" "+g.Key, g.PRs, g.Total, g.Median, g.P90)
+	}
+	for _, g := range c.ByModel {
+		add(reportByModel+" "+g.Key, g.PRs, g.Total, g.Median, g.P90)
+	}
+	b.WriteString(table(rows, "  "))
+	if c.NoTokens > 0 {
+		fmt.Fprintf(&b, "  %d merged without token data, left out\n", c.NoTokens)
+	}
+	fmt.Fprintf(&b, "Likely solvable by sonnet (opus, no fix round, diff of at most %d lines)\n", c.SonnetMaxDiffLines)
+	if len(c.Candidates) == 0 {
+		b.WriteString("  none\n")
+	}
+	for _, k := range c.Candidates {
+		fmt.Fprintf(&b, "  %s %s %s: %s tokens, %d lines\n", k.Project, k.TaskID, k.Model, fmtTokens(float64(k.Tokens)), k.DiffLines)
+	}
 	return b.String()
 }
 

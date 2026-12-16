@@ -317,7 +317,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventFixQueued:       {AttrSource: valueSet(AllFixSources)},
 	EventFixBlocked:      {AttrReason: valueSet(AllFixBlockReasons)},
 	EventTokenOverBudget: {AttrBudgetLevel: {values: AllBudgetLevels}, AttrBudgetMedian: {integer: true}, AttrBudgetTokens: {integer: true}},
-	EventMerged:          {AttrHead: {}, AttrPR: {integer: true}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}}, EventBudgetExceeded: {AttrBudgetPhase: valueSet(AllBudgetPhases), AttrBudgetSeconds: {integer: true}, AttrBudgetSince: {}},
+	EventMerged:          {AttrHead: {}, AttrPR: {integer: true}, AttrDiffLines: countSpec}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}}, EventBudgetExceeded: {AttrBudgetPhase: valueSet(AllBudgetPhases), AttrBudgetSeconds: {integer: true}, AttrBudgetSince: {}},
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds), AttrEffort: {}},
 	EventRunState: {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates),
 		AttrRunFrom: valueSet(AllRunStates)},

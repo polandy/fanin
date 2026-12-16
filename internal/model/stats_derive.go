@@ -1,8 +1,10 @@
 package model
 
 import (
+	"cmp"
 	"maps"
 	"slices"
+	"strconv"
 	"time"
 )
 
@@ -15,7 +17,7 @@ type openQuestion struct {
 // Derive computes the facts of one task and of each of its runs from in. Events without attrs are read through
 // the legacy parser and mark the task's facts legacy.
 func Derive(in Input) (TaskFacts, []RunFacts) {
-	f := TaskFacts{TaskID: in.Task, Nudges: map[string]int{}, Version: FactsVersion}
+	f := TaskFacts{TaskID: in.Task, Nudges: map[string]int{}, Version: FactsVersion, DiffLines: DiffLinesUnknown}
 	var (
 		state     TaskState
 		stateAt   time.Time
@@ -59,6 +61,9 @@ func Derive(in Input) (TaskFacts, []RunFacts) {
 			}
 		case EventMerged:
 			mergedAt = ev.At
+			if n, err := strconv.ParseInt(ev.Attrs[AttrDiffLines], 10, 64); err == nil && n >= 0 {
+				f.DiffLines = n
+			}
 		case EventWorkerNudged:
 			kind := ev.Attrs[AttrKind]
 			if kind == "" {
@@ -100,6 +105,9 @@ func Derive(in Input) (TaskFacts, []RunFacts) {
 	}
 	tl.finish(in.Runs)
 	f.ZeroTouch = f.Outcome == OutcomeMerged && len(f.Nudges) == 0 && f.RealQuestions == 0 && f.Runs == 1
+	for _, k := range FixRoundKinds {
+		f.FixRounds += f.Nudges[string(k)]
+	}
 	if len(f.Nudges) == 0 {
 		f.Nudges = nil
 	}
@@ -196,6 +204,10 @@ func (f *TaskFacts) tokens(in Input) []RunFacts {
 	priced := true
 	for _, r := range in.Ledger {
 		total = total.Add(r.Count)
+		if f.ModelTokens == nil {
+			f.ModelTokens = map[string]int64{}
+		}
+		f.ModelTokens[cmp.Or(r.Model, TokenModelUnknown)] += r.Count.Billable()
 		if r.Phase == PhaseNudge {
 			f.NudgeTokens += r.Count.Billable()
 		}

@@ -137,6 +137,8 @@ type StatsView struct {
 	Summary    StatsSummary     `json:"summary"`
 	Health     StatsHealth      `json:"health"`
 	Breakdowns []StatsBreakdown `json:"breakdowns"`
+	// TokenCost is the answer of GET /api/v1/stats/token-cost for the view's range.
+	TokenCost StatsTokenCost `json:"token_cost"`
 }
 
 // StatsCacheLoss is the runs whose idle waits (owner question, CI wait, backoff) outlived the prompt cache TTL over a

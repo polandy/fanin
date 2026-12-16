@@ -323,3 +323,29 @@
   unreadable store or a daemon without the reader is a 500, never zeros. `fanin stats report` prints the section
   "Prompt cache lost while waiting" from it, or `none`.
 - Source: —. Test: `internal/store/cachewait_test.go`, `internal/api/stats_cacheloss_test.go`, `cmd/fanin/cmd_stats_report_test.go`. Mark: CHANGES (cache waits).
+
+**SF-48**
+- `task_facts` keeps, per task, the billable tokens by model summed over every run of the task and the ledger rows
+  without a run (`model_tokens`, a retry counts), the fix rounds (`fix_rounds`: the `fix`, `review` and `conflict`
+  nudges) and the lines the merged PR changed (`diff_lines`, from the `diff_lines` attr of `merged`; -1 when the merge
+  recorded none). A task without a ledger row has no `model_tokens`. The facts version is 5, so older facts are
+  rebuilt once, and `fanin stats rebuild` gives the same rows as the incremental update.
+- Source: —. Test: `internal/model/stats_tokencost_test.go`, `internal/store/tokencost_test.go`. Mark: CHANGES (token cost).
+
+**SF-49**
+- `model.SummarizeTokenCost` takes the merged tasks of a window: the total, median and p90 (nearest rank) of their
+  billable tokens per PR overall, per project and per model (a task on several models counts once in each, with its
+  tokens on that model). A merged task without token data is counted in `no_tokens` and left out of every figure. A
+  merged task is flagged as likely solvable by sonnet when its largest model by tokens is an opus (name contains
+  `opus`), it had no fix round and its diff is known and at most `stats.sonnet_candidate.max_diff_lines` lines
+  (default 100, live, an integer of 0 or more); an unknown diff is never flagged.
+- Source: —. Test: `internal/model/stats_tokencost_test.go`, `internal/config/stats_test.go`. Mark: CHANGES (token cost).
+
+**SF-50**
+- A merge that goes through fanind reads the PR's diff before it records `merged` and adds the changed lines (added
+  plus removed, hunks only) as the attr `diff_lines`; a forge that cannot read the diff, or fails, leaves the attr out
+  and the merge stands. `GET /api/v1/stats/token-cost[?range=&project=]` answers the SF-49 figures; the same answer is
+  `token_cost` of `GET /api/v1/stats/view`. An unreadable store is a 500, never zeros. `fanin stats report` prints the
+  section "Tokens per merged PR" with the per project and per model rows and the candidates of "Likely solvable by
+  sonnet", and the Stats view's Cost card shows both.
+- Source: —. Test: `internal/sched/merge_diff_test.go`, `internal/forge/diff_test.go`, `internal/api/stats_tokencost_test.go`, `cmd/fanin/cmd_stats_report_test.go`, `scripts/render/stats.test.js`. Mark: CHANGES (token cost).

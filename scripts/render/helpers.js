@@ -165,6 +165,8 @@ const emptyStats = (route, params) => ({
   breakdown: () => statsBreakdown({}, params.range, params.metric, params.by),
   tasks: () => statsTasks(params.metric, [], params.range),
   health: () => statsHealth(),
+  'token-cost': () => ({ range: params.range || '7d', project: params.project || '', overall: { prs: 0, total: 0, median: 0, p90: 0 },
+    no_tokens: 0, by_project: [], by_model: [], sonnet_max_diff_lines: 100, candidates: [] }),
   markers: () => ({ markers: [] }),
   learn: () => ({ tasks: [] }),
   lessons: () => ({ project: params.project || '', projects: [] }),
@@ -185,7 +187,8 @@ async function statsView(stats, params) {
   const failed = parts.find((a) => a && a.status !== undefined && a.body !== undefined && a.status !== 200);
   if (failed) return failed;
   const [summary, health, ...breakdowns] = parts.map((a) => (a && a.status !== undefined && a.body !== undefined ? a.body : a));
-  return { summary, health, breakdowns };
+  const cost = await stats('token-cost', params);
+  return { summary, health, breakdowns, token_cost: cost && cost.status !== undefined && cost.body !== undefined ? cost.body : cost };
 }
 
 async function startDaemon({ snapshot = snapshotOf, command = null, whoami = null, stats = emptyStats, queue = emptyQueue } = {}) {

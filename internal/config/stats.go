@@ -59,10 +59,16 @@ type StatsRegression struct {
 	MinSample *int     `yaml:"min_sample"`
 }
 
+// StatsSonnetCandidate is fanin.yaml's stats.sonnet_candidate; nil keeps the default.
+type StatsSonnetCandidate struct {
+	MaxDiffLines *int64 `yaml:"max_diff_lines"`
+}
+
 // Stats is fanin.yaml's stats section.
 type Stats struct {
-	Targets    StatsTargets    `yaml:"targets"`
-	Regression StatsRegression `yaml:"regression"`
+	SonnetCandidate StatsSonnetCandidate `yaml:"sonnet_candidate"`
+	Targets         StatsTargets         `yaml:"targets"`
+	Regression      StatsRegression      `yaml:"regression"`
 }
 
 func (t StatsTargets) byMeasure() map[model.Measure]Bound {
@@ -88,6 +94,9 @@ func (c Config) StatsTargets() model.Targets {
 	}
 	if v := c.Stats.Regression.MinSample; v != nil {
 		out.Regression.MinSample = *v
+	}
+	if v := c.Stats.SonnetCandidate.MaxDiffLines; v != nil {
+		out.SonnetMaxDiffLines = *v
 	}
 	return out
 }

@@ -47,6 +47,11 @@ type PRViews interface {
 	PRView(ctx context.Context, p config.Project, pr int) (forge.PR, error)
 }
 
+// PRDiffSizes reads how many lines a PR changes; an optional part of PRViews, so a merge without it records no diff size.
+type PRDiffSizes interface {
+	PRDiffLines(ctx context.Context, p config.Project, pr int) (int64, error)
+}
+
 // BaseContainers tells whether a branch already holds the base head; an optional part of a BranchWork.
 type BaseContainers interface {
 	ContainsBase(ctx context.Context, p config.Project, tree, branch string) (bool, error)

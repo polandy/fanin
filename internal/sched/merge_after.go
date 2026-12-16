@@ -26,6 +26,9 @@ func (s *Scheduler) afterMerge(ctx context.Context, j mergeJob, fixFor, head str
 	if j.mergedHead != "" {
 		attrs[model.AttrHead] = j.mergedHead
 	}
+	if j.diffKnown {
+		attrs[model.AttrDiffLines] = strconv.FormatInt(j.diffLines, 10)
+	}
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMerged, Project: j.p.Name,
 			TaskID: j.run.TaskID, RunID: j.run.ID, Detail: detail, Attrs: attrs}); err != nil {

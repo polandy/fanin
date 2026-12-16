@@ -614,6 +614,10 @@ input, textarea, select { font-size: max(16px, 1rem); }
 .stats-compare-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sec); }
 .stats-compare-table th, .stats-compare-table td { padding: var(--sp-1) var(--sp-2); text-align: left; }
 .stats-compare-table tbody th { font-weight: normal; }
+.stats-tokencost { width: 100%; border-collapse: collapse; font-size: var(--fs-sec); table-layout: fixed; }
+.stats-tokencost th, .stats-tokencost td { padding: var(--sp-1) var(--sp-2); text-align: left; font-variant-numeric: tabular-nums; }
+.stats-tokencost th:first-child { width: 45%; overflow-wrap: anywhere; }
+.stats-tokencost tbody th { font-weight: normal; }
 .stats-learn { margin-top: var(--sp-3); overflow-x: auto; }
 .stats-learn-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sec); }
 .stats-learn-table th, .stats-learn-table td { padding: var(--sp-1) var(--sp-2); text-align: left; }

@@ -7,7 +7,7 @@ import (
 )
 
 // FactsVersion is the version of the derivation; a stored version below it makes the facts be rebuilt at start.
-const FactsVersion = 4
+const FactsVersion = 5
 
 // KindUnknown is the nudge kind of a legacy event whose detail the parser does not know.
 const KindUnknown = "unknown"
@@ -110,6 +110,12 @@ type TaskFacts struct {
 	// RedGates counts gate_verdict events with verdict red.
 	RedGates       int
 	BillableTokens int64
+	// ModelTokens is BillableTokens by model over every run of the task, retries included; nil without a ledger row.
+	ModelTokens map[string]int64
+	// FixRounds counts the fix, review and conflict nudges (the budget's fix rounds).
+	FixRounds int
+	// DiffLines is the lines the merged PR changed; DiffLinesUnknown when the merge recorded none.
+	DiffLines int64
 	// NudgeTokens is the part of BillableTokens booked in the nudge phase.
 	NudgeTokens int64
 	// USDEq is the list-price equivalent of the ledger rows; nil when one of them is unpriced.

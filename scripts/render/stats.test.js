@@ -162,6 +162,32 @@ test('UI-R20 throughput: total and one row per project with its colour, by count
   });
 });
 
+test('SF-50 the cost card lists tokens per merged PR by project and model, and the opus merges a sonnet likely solves', async (t) => {
+  const cost = {
+    range: '24h', project: '', overall: { prs: 3, total: 3600000, median: 1000000, p90: 2000000 }, no_tokens: 1,
+    by_project: [{ key: 'p', prs: 2, total: 3000000, median: 1500000, p90: 2000000 }],
+    by_model: [{ key: 'claude-opus', prs: 2, total: 3000000, median: 1500000, p90: 2000000 }],
+    sonnet_max_diff_lines: 100,
+    candidates: [{ task_id: 'p-7', project: 'p', model: 'claude-opus', tokens: 2000000, diff_lines: 40 }],
+  };
+  const { daemon, browser } = await setup(t, { stats: (route, params) => (route === 'token-cost' ? cost : fullStats(route, params)) });
+  await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-tokencost', ...DESKTOP }, async ({ page }) => {
+    const rowTexts = await page.locator('.stats-tokencost tbody tr').allInnerTexts();
+    assert.deepStrictEqual(rowTexts.map((x) => x.split(/\s+/).join(' ')),
+      ['all 3 1M 2M', 'project p 2 1.5M 2M', 'model claude-opus 2 1.5M 2M']);
+    assert.match(await page.locator('.stats-cost').innerText(), /1 merged PR without token data left out/);
+    const flagged = await page.locator('.stats-sonnet .stats-row').allInnerTexts();
+    assert.deepStrictEqual(flagged.map((x) => x.split(/\s+/).join(' ')), ['p p-7 2M, 40 lines']);
+  });
+});
+
+test('SF-50 the cost card without a merged PR with token data says so', async (t) => {
+  const { daemon, browser } = await setup(t);
+  await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-cost', ...DESKTOP }, async ({ page }) => {
+    assert.match(await page.locator('.stats-cost').innerText(), /No merged PR with token data in this range/);
+  });
+});
+
 test('UI-R20 flow: lead and cycle time with the service level expectation', async (t) => {
   const { daemon, browser } = await setup(t);
   await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-flow', ...DESKTOP }, async ({ page }) => {

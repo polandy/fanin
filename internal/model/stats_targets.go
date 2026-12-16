@@ -22,6 +22,8 @@ type Regression struct {
 type Targets struct {
 	Bounds     map[Measure]Bound
 	Regression Regression
+	// SonnetMaxDiffLines is the largest diff of a merge flagged "likely solvable by sonnet".
+	SonnetMaxDiffLines int64
 }
 
 // The owner's initial targets (2026-12-02), to revisit after four weeks.
@@ -53,7 +55,8 @@ func DefaultTargets() Targets {
 			MeasureCIRed:           max(defaultCIRed),
 			MeasureSlotUtilisation: {Min: &lo, Max: &hi},
 		},
-		Regression: Regression{Relative: defaultRegressRel, MinSample: defaultRegressMinSz},
+		Regression:         Regression{Relative: defaultRegressRel, MinSample: defaultRegressMinSz},
+		SonnetMaxDiffLines: DefaultSonnetMaxDiffLines,
 	}
 }
 

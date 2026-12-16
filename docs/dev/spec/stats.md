@@ -70,8 +70,9 @@ also kept as `unreachable_seconds`. A held span counts to its end, an open one t
 available time before its first event. `peak_workers` is the most runs alive on the host at once in the hour, from the
 run lifetimes of `run_facts`. An update recomputes from the hour of the old horizon, of the first new
 capacity event or of the first run start of a re-derived task; a rebuild recomputes all hours, so the rows depend on
-the capacity events that are still in the log. The facts version is 4 (held spans, task times and slot classes
-arrived with it), so databases before this are rebuilt once.
+the capacity events that are still in the log. The facts version is 5 (held spans, task times and slot classes
+arrived with 4, tokens by model, fix rounds and the merged diff size with 5), so databases before this are rebuilt
+once.
 
 ## Slot waits, task times and held slots
 
@@ -254,6 +255,29 @@ estimate `mean context per call x (cache write price - cache read price)` per lo
 cache creation plus cache read tokens over its transcript model calls; the prices are the dated list prices of the
 run's model. It is an estimate: the real context at the wait differs from the mean, and 1h cache writes are priced
 higher than 5m ones by the provider, which the table of list prices does not model.
+
+## Token cost per merged PR (SF-48 to SF-50)
+
+Model choice and fix rounds are judged by what a merged PR cost. `task_facts` keeps per task `model_tokens` (billable
+tokens by model over every run and the ledger rows without a run, so retries count), `fix_rounds` (the `fix`,
+`review` and `conflict` nudges, the budget's fix rounds) and `diff_lines`. `diff_lines` is read from the `merged`
+event: a merge through fanind reads the PR's diff off the forge (`PRDiffSizes`, optional like the other forge reads)
+and records the added plus removed lines of its hunks as the attr `diff_lines`; a merge by somebody else, a
+restart-resumed merge or a forge that cannot read the diff records none and the fact is -1 (unknown). All three
+derive from the event log and the ledger, so `fanin stats rebuild` restores them; a merge whose diff was never
+recorded stays unknown after a rebuild.
+
+`model.SummarizeTokenCost` reads the merged tasks of the window (the same rows as `tokens_per_merge`): total, median
+and p90 (nearest rank) of the billable tokens per PR overall, per project and per model. A task on two models counts
+once in each model with its tokens on that model, and once in its project with all of them. A merged task without any
+ledger row is counted as `no_tokens` and is in no figure. Opus tasks are flagged "likely solvable by sonnet": the
+task's largest model by tokens contains `opus`, `fix_rounds` is 0 and `diff_lines` is known and at most
+`stats.sonnet_candidate.max_diff_lines` (default 100, live, see [config](config.md)). The flag is a hint to tighten
+model defaults, not a verdict.
+
+`GET /api/v1/stats/token-cost[?range=&project=]` answers it, `GET /api/v1/stats/view` carries the same answer as
+`token_cost`, `fanin stats report` prints the section "Tokens per merged PR" and the Stats view's Cost card shows the
+table and the flagged tasks.
 
 ## Targets, regression and the service level expectation (metrics M08)
 

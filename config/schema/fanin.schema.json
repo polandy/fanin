@@ -232,6 +232,13 @@
             "slot_utilisation": {"$ref": "#/$defs/ratioTarget"}
           }
         },
+        "sonnet_candidate": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "max_diff_lines": {"description": "largest diff, in changed lines, of an opus merge with no fix round that the token cost report flags as likely solvable by sonnet (default 100)", "type": "integer", "minimum": 0}
+          }
+        },
         "regression": {
           "type": "object",
           "additionalProperties": false,

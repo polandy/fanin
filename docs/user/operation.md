@@ -119,7 +119,7 @@ fanin hold add ci --project alpha --fix t5 --scope branches --prs 12,15  # lifte
 fanin hold fix h1 t7           # the ci hold h1 waits for t7's merge, an existing task, instead of its fix task
 fanin hold add release --project alpha --pr 88 --reason "v1.4.0"  # freeze alpha's merges until release PR #88 ends
 fanin stats rebuild            # re-derive the metrics facts from the event log and the ledger; prints the counts
-fanin stats report             # weekly report from the stats API: metrics against targets and the previous window, and the runs that lost the prompt cache while waiting; --range, --project
+fanin stats report             # weekly report from the stats API: metrics against targets and the previous window, the tokens per merged PR (median and p90 per project and model, and the opus merges a sonnet likely solves), and the runs that lost the prompt cache while waiting; --range, --project
 fanin stats after-windows      # overlap windows of after-edges, from the event log; --project P, --since 14d
 fanin stats breakdown          # owner interventions per project; --by kind, --range 24h, --project P, --metric M
 fanin stats learn              # learn tasks: cause, state, PR, the cause's reds before and after the merge, verdict; --project P
