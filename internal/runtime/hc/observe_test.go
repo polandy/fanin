@@ -199,6 +199,32 @@ func TestObserveStatus(t *testing.T) {
 	})
 }
 
+func TestQuestionOptionsRelayed(t *testing.T) {
+	cases := []struct {
+		name, msg string
+		want      []string
+	}{
+		{"HC-10_observed_other_sentence", "answer: Which folder does the scope gate allow? Pick one, or type the exact path under Other. (eslint-rules/ · build/ · scripts/lint-rules/)",
+			[]string{"eslint-rules/", "build/", "scripts/lint-rules/", "Type something."}},
+		{"HC-10_plain_options", "answer: Colour? (Red · Green · Blue)", []string{"Red", "Green", "Blue"}},
+		{"HC-10_extra_sentence_no_other", "answer: Ship it? Pick one. (Yes · No)", []string{"Yes", "No"}},
+		{"HC-10_no_paren_after_question_mark", "answer: Ship it? Yes · No", []string{"Yes", "No"}},
+		{"HC-10_unparsable_has_no_options", "answer: just some words", nil},
+		{"HC-10_empty_group", "answer: Ship it? ()", nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFixture(t)
+			w := f.observe(t)
+			w.send(snapshot(w.next(), "live", blockedRoot("question", c.msg)))
+			ev := w.expect(t, runtime.RunEventDialog)[0]
+			if ev.Dialog != c.msg || !cmp.Equal(ev.Options, c.want) {
+				t.Errorf("dialog = %q %q, want the full msg and %q", ev.Dialog, ev.Options, c.want)
+			}
+		})
+	}
+}
+
 func TestObserveDialogs(t *testing.T) {
 	t.Run("HC-10_question_reads_msg_without_the_screen", func(t *testing.T) {
 		f := newFixture(t)
