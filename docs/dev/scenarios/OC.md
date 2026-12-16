@@ -184,7 +184,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Given: a review round of round 2 or later that reports a blocker the ledger does not know.
 - Then: it is admitted only when it lies in the fix diff (`in_fix_diff`), is critical (security, data loss, access
   control) or quotes a written project rule (`rule_quote`); anything else becomes a follow-up. fanind stores the ledger
-  and the progress counters per PR (`blocker_ledgers`); a known blocker takes only its status from the review and one
+  and the progress counters per PR (`blocker_ledgers`); a known blocker takes only its status and evidence (OC-62) from the review and one
   the review leaves out stays open.
 - Source: the same concept. Test: `internal/ledger/ledger_test.go`, `internal/store/blockers_test.go`. Mark: CHANGES.
 

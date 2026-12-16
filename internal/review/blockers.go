@@ -183,7 +183,8 @@ func deltaNote(ledger []model.Blocker, since, head string) string {
 		fmt.Fprintf(&b, "Review the diff since the last review, `git diff %s..%s`, not the whole PR. ", since, head)
 	}
 	b.WriteString("List every ledger blocker in your `" + BlockersFence + "` block with the same id and set it done or " +
-		"open against its acceptance criterion; do not reword or reclassify it.\n")
+		"open against its acceptance criterion; do not reword or reclassify it, but give its evidence as it stands on the " +
+		"current head, naming only commits of that head.\n")
 	b.WriteString(lateInstruction)
 	fmt.Fprintf(&b, "Blocker ledger:\n%s\n", cut(string(raw), EarlierLimit))
 	return b.String()

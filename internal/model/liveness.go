@@ -156,7 +156,7 @@ func skipOf(in LivenessInput, t Task) (Skip, bool) {
 		o := adm.Wait
 		class, live := ReasonSelf, o.Class == ClassActive && !deadRed(in, o)
 		if adm.Serial && o.Class != ClassActive {
-			class, live = ReasonOwner, in.Asked
+			class, live = ReasonOwner, in.Asked || stopped(in, o.Task)
 		}
 		return Skip{Task: t.ID, Kind: SkipActivePR, Class: class, Event: "merge of PR " + o.Label(),
 			Live: live, Detail: adm.Reason(), Wait: o, Serial: adm.Serial, Overlap: adm.Overlap, Unscoped: adm.Unscoped,
@@ -240,6 +240,13 @@ func ceilingSkip(in LivenessInput, t Task, adm Admission) Skip {
 	}
 	return Skip{Task: t.ID, Kind: SkipParkedCeiling, Class: ReasonOwner, Detail: adm.Reason(), Live: in.Asked,
 		Event: strings.Join(events, ", "), Action: "resolve a parked PR: fix what it waits on, or cancel its task"}
+}
+
+// stopped is true for a stopped task, which owes its own stuck question (SCENARIOS OA-51, WD-32).
+func stopped(in LivenessInput, id TaskID) bool {
+	return slices.ContainsFunc(in.Tasks, func(t Task) bool {
+		return t.ID == id && (t.State == TaskPaused || t.State == TaskNeedsOwner || t.State == TaskFailed)
+	})
 }
 
 // deadRed is true for an active PR with a red gate that no run and no fix drives: nothing will change it.
