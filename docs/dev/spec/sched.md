@@ -335,7 +335,8 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   loop logs `stall waits on an open owner question` with that question's id, and the project's status line
   (`WhyNothing`) says the holder has an open owner question. An answered "Keep waiting" holds back the next
   `stalled` question while the cause (each skipped task's holder, the holder's open question id and the skip
-  reason) is unchanged; a changed cause asks again. Metrics: `fanin_stalled_projects`, `fanin_stall_alarms_total`.
+  reason) is unchanged; a changed cause asks again. The cause key of each project's newest asked question is kept in memory only, so a
+  restart forgets it and asks once more. Metrics: `fanin_stalled_projects`, `fanin_stall_alarms_total`.
 - **Liveness invariant (WD-14)**: right after dispatch, `model.Evaluate` (a pure function of the project's ready
   tasks, busy count, open PRs, holds, tasks, armed ci-hold timers and whether an owner question is open) gives each
   skipped ready task a `model.Skip`: kind (`active_pr`, `parked_ceiling`, `hold`), class (`self` or `owner`), the

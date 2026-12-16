@@ -161,12 +161,15 @@ func (s *Scheduler) raiseStall(ctx context.Context, p config.Project, ready []mo
 		if err != nil {
 			return fmt.Errorf("sched: ask the owner about the stalled project %s: %w", p.Name, err)
 		}
-		s.stallCause[id] = cause
+		s.stallCause[p.Name] = askedCause{question: id, cause: cause}
 	}
 	s.stalled[p.Name] = true
 	s.d.Stats.StallAlarm()
 	return nil
 }
+
+// askedCause is the cause of a project's newest asked stalled question; one entry per project, kept in memory.
+type askedCause struct{ question, cause string }
 
 // stallCauseOf keys the cause of a stall by each skip's holder and the holder's open question, and returns the id of
 // that question when every skipped task waits on a holder with an open owner question (SCENARIOS WD-13).
@@ -209,7 +212,8 @@ func (s *Scheduler) stallKept(ctx context.Context, project, cause string) (bool,
 			last = q
 		}
 	}
-	return last.ID != "" && last.Answer == stalledKeep && s.stallCause[last.ID] == cause, nil
+	c := s.stallCause[project]
+	return last.ID != "" && last.Answer == stalledKeep && c.question == last.ID && c.cause == cause, nil
 }
 
 // recommendAct is the index of the act option, the first of every act-or-keep question: their text recommends it.
