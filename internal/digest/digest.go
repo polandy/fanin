@@ -3,6 +3,7 @@
 package digest
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"slices"
@@ -128,6 +129,9 @@ type group struct {
 	left     int
 	fileSeen map[string]bool
 	goFiles  []string
+	// Playwright: pwWait is set after a failure header; pwCause is the first Error line that followed one.
+	pwWait  bool
+	pwCause string
 }
 
 // Parse builds the digest of a `gh run view --log-failed` log: tab-separated job, step and timestamped message
@@ -231,7 +235,7 @@ func (g *group) timeoutLine(msg string) bool {
 
 func (g *group) finish() Job {
 	lines := g.lines
-	g.job.FirstError = firstError(lines)
+	g.job.FirstError = cmp.Or(g.pwCause, firstError(lines))
 	if g.job.Kind == KindTimeout {
 		for _, h := range g.hung {
 			g.job.Hung = append(g.job.Hung, h)

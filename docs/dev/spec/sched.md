@@ -779,7 +779,7 @@ one the question names no longer count.
 
 ### Failure triage
 
-Failure triage (TR-1 to TR-7; idea adopted from herdr-spec-kit's triage skill): a CI or verify red that would end in
+Failure triage (TR-1 to TR-9; idea adopted from herdr-spec-kit's triage skill): a CI or verify red that would end in
 a failure handover (the run used `DiagnosisAfterFixRounds` fix rounds, its next fix round spends
 `fix_rounds_per_run`, or its red cause repeats as in GH-33) first gets one triage of the run, when `Deps.Triage` is
 set. The triage is a headless run (`internal/triage`) on the picker model (`roles.picker.model`, else
@@ -791,6 +791,15 @@ usage labelled `triage`. While it runs, a red of the task waits for it; a run is
 The cause key's first error skips nix progress lines (`copying path`, `building`, download sizes) and, when the first error
 line is the `make: ***` or `##[error]` terminator, is the last non-progress line before it (TR-7); only a real fetch
 error (`unable to download`, an HTTP error) reads as an environment cause.
+
+The failed log is read per failed job through the jobs logs API, so a finished failed job is readable while sibling
+jobs of the run still run; the run-level `--log-failed` is never the only source. A Playwright failure (the `N) [project] › file:line › name`
+or `✘` line, then its `Error:` line and expect diff) is the job's first error, before any generic stderr noise such
+as a Fontconfig warning, and its spec file counts as a failing test file (TR-8). Before the triage run starts, fanind
+reads that digest: an unreadable log is class `failed` with the diagnosis `logs unreadable: <reason>`, never
+`environment` (TR-9); a deterministic red of tests or lint inside the task's own `allowed_paths` is class `capability`
+with the diagnosis `the task's own test fails: <step>: <first error>`, so the run resumes with the extracted failure
+and no triage run is spent. Both decisions are recorded in the PR's `## Decisions (self)`.
 
 | Class | What follows |
 |---|---|

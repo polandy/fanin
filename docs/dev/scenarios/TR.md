@@ -66,3 +66,17 @@ adopted from the triage skill of herdr-spec-kit.
   can still name `environment` for it and only for it.
 - Source: fanin-954 (fanin-943, PR #621, wrongly triaged `environment`). Test: `internal/digest/errors_test.go`.
   Mark: NEW.
+
+**TR-8**
+- Given: a red CI job of a Playwright run whose log holds a Fontconfig cache warning, then `1) [chromium] › tests/e2e/a.spec.ts:43:5 › …`
+  with `Error: expect(locator).toBeVisible()`, while sibling jobs of the run still run (run-level `--log-failed` refuses).
+- Then: the log is read per failed job; the job's first error is the `Error:` line, the spec file is a failing test
+  file, and a red inside the task's own paths is triaged `capability` with the extracted failure, never `environment`.
+- Source: fanin-1032 (honeycomb-459, PR #884). Test: `internal/sched/triage_test.go`, `internal/digest/errors_test.go`,
+  `internal/forge/github/failed_jobs_test.go`. Mark: NEW.
+
+**TR-9**
+- Given: a CI red whose failed log cannot be read.
+- Then: no triage run starts; the class is `failed` with the diagnosis `logs unreadable: <reason>`, never `environment`.
+- Source: fanin-1032. Test: `internal/sched/triage_test.go`. Mark: NEW.
+
