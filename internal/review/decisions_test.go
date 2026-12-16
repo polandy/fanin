@@ -8,12 +8,14 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
 const (
+	blockerID    = "fanind-decision-spec"
 	specDoc      = "docs/dev/spec/owner.md"
 	decisionItem = "Two policies, autopilot and ask: [owner spec](" + specDoc + "#policies)"
 	decisionBody = "## Summary\n\nAdds policies.\n\n## Decisions (self)\n\n1. " + decisionItem +
@@ -124,6 +126,95 @@ func TestReviewDecisionSpecOC52(t *testing.T) {
 		if st := r.f.posted(); len(st) != 0 {
 			t.Errorf("statuses = %+v, want none", st)
 		}
+	})
+}
+
+const sameSpecBody = "## Decisions (self)\n\n1. " + decisionItem + "\n2. Ask stays the default, same spec section\n"
+
+// TestReviewFanindBlockerVisibleOC52 covers SCENARIOS OC-52: fanind's own blocker reaches the comment thread, the
+// status and the worker's nudge text.
+func TestReviewFanindBlockerVisibleOC52(t *testing.T) {
+	t.Run("OC-52_the_blocker_is_posted_linked_and_nudged", func(t *testing.T) {
+		r := decisionSetup(t, decisionBody, []string{"internal/owner/policy.go"}, nil,
+			[]forge.Comment{comment(9, readyBody)})
+		r.script(testutil.Reply{Stdout: okJSON})
+		got, err := r.review()
+		if err != nil {
+			t.Fatalf("Review: %v", err)
+		}
+		r.rr.Done()
+		if len(r.f.blockerComments) != 1 {
+			t.Fatalf("follow-up comments = %d, want 1", len(r.f.blockerComments))
+		}
+		body := r.f.blockerComments[0]
+		b := got.Blockers[0]
+		for _, want := range []string{blockerID, decisionItem, b.Acceptance, "Merge readiness: Not ready"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("follow-up comment lacks %q:\n%s", want, body)
+			}
+		}
+		nudge, err := review.LatestText([]forge.Comment{comment(9, readyBody), comment(10, body)})
+		if err != nil {
+			t.Fatalf("LatestText: %v", err)
+		}
+		for _, want := range []string{blockerID, decisionItem, b.Acceptance} {
+			if !strings.Contains(nudge, want) {
+				t.Errorf("nudge text lacks %q:\n%s", want, nudge)
+			}
+		}
+		st := r.f.posted()
+		if len(st) != 1 || st[0].State != forge.StatusFailure || st[0].Description == review.DescriptionNotReady ||
+			!strings.Contains(st[0].Description, "decisions without a spec change") ||
+			len([]rune(st[0].Description)) > review.DescriptionLimit || !strings.Contains(st[0].TargetURL, "issuecomment-77") {
+			t.Errorf("statuses = %+v, want a failure naming the blocker and linking the follow-up", st)
+		}
+		for _, want := range []string{blockerID, b.Acceptance} {
+			if !strings.Contains(got.Text, want) {
+				t.Errorf("result text lacks %q: %q", want, got.Text)
+			}
+		}
+	})
+	t.Run("OC-52_a_failed_comment_post_leaves_the_status_naming_the_blocker", func(t *testing.T) {
+		r := decisionSetup(t, decisionBody, []string{"internal/owner/policy.go"}, nil,
+			[]forge.Comment{comment(9, readyBody)})
+		r.f.commentPostErr = errors.New("forge down")
+		r.script(testutil.Reply{Stdout: okJSON})
+		got, err := r.review()
+		if err != nil || got.Verdict != review.NotReady {
+			t.Fatalf("Review = %+v, %v; want not ready and no error, never an unreadable review", got, err)
+		}
+		r.rr.Done()
+		res := headGate(t, r.f)
+		if res.Verdict != gate.Red || !strings.Contains(res.String(), "decisions without a spec change") {
+			t.Errorf("gate = %s, want RED naming the blocker", res)
+		}
+		if st := r.f.posted(); len(st) != 1 || st[0].TargetURL != commentURL {
+			t.Errorf("statuses = %+v, want the review comment as link", st)
+		}
+	})
+}
+
+// TestReviewSameSpecOC52 covers SCENARIOS OC-52: "same spec" continues the previous decision's link.
+func TestReviewSameSpecOC52(t *testing.T) {
+	t.Run("OC-52_same_spec_after_a_linked_decision_is_linked", func(t *testing.T) {
+		r := decisionSetup(t, sameSpecBody, []string{"internal/owner/policy.go", specDoc}, nil,
+			[]forge.Comment{comment(9, readyBody)})
+		r.script(testutil.Reply{Stdout: okJSON})
+		got, err := r.review()
+		if err != nil || got.Verdict != review.Ready {
+			t.Fatalf("Review = %+v, %v; want ready", got, err)
+		}
+		r.rr.Done()
+	})
+	t.Run("OC-52_same_spec_after_an_unlinked_decision_is_flagged", func(t *testing.T) {
+		r := decisionSetup(t, sameSpecBody, []string{"internal/owner/policy.go"}, nil,
+			[]forge.Comment{comment(9, readyBody)})
+		r.script(testutil.Reply{Stdout: okJSON})
+		got, err := r.review()
+		if err != nil || got.Verdict != review.NotReady || !strings.Contains(got.Blockers[0].Summary, "same spec section") {
+			t.Fatalf("Review = %+v, %v; want not ready naming both decisions", got, err)
+		}
+		r.rr.Done()
 	})
 }
 

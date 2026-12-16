@@ -291,6 +291,12 @@ type statusPoster interface {
 func postStatus(ctx context.Context, f statusPoster, repo string, pr forge.PR, res Result) error {
 	st := forge.Status{Repo: repo, SHA: pr.HeadSHA, Context: gate.ReviewContext, State: forge.StatusFailure,
 		Description: DescriptionNotReady, TargetURL: res.CommentURL}
+	if res.StatusText != "" {
+		st.Description = oneLine(DescriptionNotReadyPrefix+res.StatusText, DescriptionLimit)
+	}
+	if res.BlockerURL != "" {
+		st.TargetURL = res.BlockerURL
+	}
 	if res.Verdict == Ready {
 		st.State, st.Description = forge.StatusSuccess, DescriptionReady
 	}

@@ -72,7 +72,11 @@ func IsSpecDoc(file string) bool {
 	return false
 }
 
-// undocumented are the decisions that link no spec or concept document the PR changes.
+// sameSpecRe marks a decision that continues the previous one: it says "same spec" or "same section".
+var sameSpecRe = regexp.MustCompile(`(?i)\bsame\s+(?:spec|section|doc|document)\b`)
+
+// undocumented are the decisions that link no spec or concept document the PR changes; a decision that says "same
+// spec" or "same section" right after one that links a changed document counts as linked to it.
 func undocumented(decisions, files []string) []string {
 	var specs []string
 	for _, f := range files {
@@ -81,8 +85,14 @@ func undocumented(decisions, files []string) []string {
 		}
 	}
 	var out []string
+	linked := false
 	for _, d := range decisions {
-		if !slices.ContainsFunc(specs, func(s string) bool { return strings.Contains(d, s) }) {
+		switch {
+		case slices.ContainsFunc(specs, func(s string) bool { return strings.Contains(d, s) }):
+			linked = true
+		case linked && sameSpecRe.MatchString(d):
+		default:
+			linked = false
 			out = append(out, d)
 		}
 	}
@@ -140,4 +150,26 @@ func unspecified(verdict Verdict, blockers []model.Blocker, missing []string) (V
 			"out of Decisions (self)",
 		Status: model.BlockerOpen,
 	})
+}
+
+// blockerLine is a fanind blocker as the worker reads it: ID, class, summary, evidence and acceptance, verbatim.
+func blockerLine(b model.Blocker) string {
+	return fmt.Sprintf("%s (%s): %s. Evidence: %s. Done when: %s", b.ID, b.Class, b.Summary, b.Evidence, b.Acceptance)
+}
+
+// BlockerComment is the follow-up comment that carries fanind's own blocker; it reads as a not-ready review, so the
+// worker's nudge and the owner see it as the newest review comment (SCENARIOS OC-52).
+func BlockerComment(b model.Blocker, missing []string) string {
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "## %s: fanind blocker\n\nfanind turned a ready review into not ready.\n\n### Blockers\n\n", CommentMark)
+	fmt.Fprintf(&sb, "- `%s` (%s): %s\n  - Evidence: %s\n  - Done when: %s\n", b.ID, b.Class, b.Summary, b.Evidence,
+		b.Acceptance)
+	if len(missing) > 0 {
+		sb.WriteString("\nDecisions without a spec change:\n")
+		for _, d := range missing {
+			fmt.Fprintf(&sb, "- %s\n", oneLine(d, TextLimit))
+		}
+	}
+	fmt.Fprintf(&sb, "\n%s: %s\n", VerdictLabel, NotReady)
+	return sb.String()
 }

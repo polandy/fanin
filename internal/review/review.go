@@ -31,6 +31,10 @@ const (
 const (
 	DescriptionReady    = "ready"
 	DescriptionNotReady = "not ready: see the review comment"
+	// DescriptionNotReadyPrefix leads a description that names fanind's own blocker.
+	DescriptionNotReadyPrefix = "not ready: "
+	// DescriptionLimit is the most characters a forge keeps of a status description.
+	DescriptionLimit = 140
 )
 
 // CorrectionNote opens the prompt addition of a retry.
@@ -152,6 +156,13 @@ type Result struct {
 	Files []File
 	// Screenshots are the image URLs of the PR body's screenshots section and what their fetch gave (OC-51).
 	Screenshots []Screenshot
+	// Own is the blocker fanind raised itself on a ready comment, with the decisions it names.
+	Own        *model.Blocker
+	OwnMissing []string
+	// StatusText is the blocker summary the status describes instead of DescriptionNotReady.
+	StatusText string
+	// BlockerURL is the follow-up comment that carries the blocker; empty when it could not be posted.
+	BlockerURL string
 }
 
 // Reviewer runs reviews through a headless runtime and git through a runtime.Runner.
@@ -231,6 +242,7 @@ func (r *Reviewer) Review(ctx context.Context, req Request) (Result, error) {
 		res, err = r.run(ctx, req, pr, wt, before, ev, inc)
 	}
 	if err == nil {
+		r.announce(ctx, req, &res)
 		err = postStatus(ctx, r.forge, req.Repo, pr, res)
 	}
 	err = errors.Join(err, r.releaseWorktree(ctx, req.Dir, wt), r.recordUsage(ctx, req, res.Usage))
@@ -340,7 +352,11 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 		if err == nil {
 			if v, bl := unspecified(verdict, res.Blockers, ev.undocumented); v != verdict {
 				verdict, res.Blockers = v, bl
-				text += "\n" + bl[len(bl)-1].Summary
+				own := bl[len(bl)-1]
+				res.Own, res.OwnMissing = &own, ev.undocumented
+				res.StatusText = oneLine(own.Summary, DescriptionLimit)
+				add := " " + oneLine(blockerLine(own), TextLimit/2)
+				text = oneLine(text, TextLimit-len([]rune(add))) + add
 			}
 		}
 		if err == nil {
