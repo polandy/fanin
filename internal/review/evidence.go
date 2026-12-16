@@ -45,6 +45,9 @@ type evidence struct {
 // without a spec change into the prompt part of the run.
 func (r *Reviewer) collect(ctx context.Context, req Request, pr forge.PR, wt string) (evidence, error) {
 	var b strings.Builder
+	if err := r.writeCommitOrder(ctx, &b, req, pr); err != nil {
+		return evidence{}, err
+	}
 	fmt.Fprintf(&b, "\n## %s\n\nfanind read this from the forge itself, for head %s.\n\nChecks:\n", EvidenceHeader,
 		pr.HeadSHA)
 	failed := false

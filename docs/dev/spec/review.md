@@ -120,6 +120,17 @@ The prompt keeps what fanind read itself apart from what the worker says:
   fanind computes it, not the model. The prompt tells the review to name those features and mark the PR not ready
   unless the change is clearly internal. No list is added when it is empty; a project without `verify_run` gets the
   prompt as before (VF-42).
+- **Commits, oldest first** (OC-60): first, `git log --reverse --first-parent --name-only origin/<base>..<head>`, so the
+  PR's own commits in parent-chain order (a merge from the base lists no files and hides the base's commits), each with
+  its files (at most 100 commits and 30 files each in the prompt). fanind computes the **test-first order** itself
+  from all of them: the first commit that changes a source file against the first that changes a test file (`_test.go`,
+  `*.test.*`, `*.spec.*`, `test_*.py`, and anything below `testdata/`, `test/`, `tests/`, `__tests__/` or `e2e/`;
+  Markdown, `docs/`, `vendor/`, lock and sum files count as neither; every other path is source). `test first` needs the
+  first test commit strictly before the first source commit; a test and source in the same commit, source first, or
+  source without any test commit is `broken`; no source change is `not applicable`. The prompt states the result as a
+  fact the reviewer may not overrule: no blocker against `test first`, a must-fix blocker for `broken` unless a waiver
+  covers it. The paths are built in, not per project (decision of task fanin-831). An unreadable or empty history is
+  `ErrUnreadable`/an error and posts nothing.
 - **Owner decisions (waivers)**: the questions the owner answered on the task (`Request.Waivers`; fanind reads the
   task's answered questions, owner or pane, not fanin's own closes), before the worker's report; absent without one.
   A finding they waived is no blocker and no reason for not ready, so a waiver sticks across re-reviews (OC-20).

@@ -434,3 +434,11 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Source: owner task fanin-767 (decisions live in the spec, not in a decision log). Test:
   `internal/review/decisions_test.go`. Mark: CHANGES.
 
+**OC-60**
+- Given: a PR whose first-parent history is test commit, then source commit (also with a merge from the base in
+  between), or source first, or tests and source in one commit, or source with no test commit, or docs only.
+- Then: the prompt lists the commits oldest first with their files and states the test-first order computed by fanind
+  from the parent chain: `test first`, `broken` (a must-fix blocker unless waived) or `not applicable`. The reviewer is
+  told it is a fact and may not overrule it. A failing or empty `git log` is an error and posts nothing.
+- Source: owner task fanin-831 (honeycomb-336, PR #772: a false "source comes first" blocker from a newest-first
+  listing). Test: `internal/review/commitorder_test.go`. Mark: CHANGES.
