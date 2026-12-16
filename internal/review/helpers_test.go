@@ -95,6 +95,9 @@ type fakeForge struct {
 	commentCalls    int
 	postErr         error
 	statuses        []forge.Status
+	// blockerComments are the follow-up comments PostComment took; commentPostErr fails it.
+	blockerComments []string
+	commentPostErr  error
 	commitChecksErr error
 	// prFiles answers Files; filesErr fails it.
 	prFiles   []string
@@ -199,6 +202,17 @@ func (f *fakeForge) Comments(_ context.Context, _ string, _ int) ([]forge.Commen
 	i := min(f.commentCalls, len(f.comments)-1)
 	f.commentCalls++
 	return f.comments[i], nil
+}
+
+// PostComment records a follow-up comment and answers its URL.
+func (f *fakeForge) PostComment(_ context.Context, _ string, _ int, body string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.commentPostErr != nil {
+		return "", f.commentPostErr
+	}
+	f.blockerComments = append(f.blockerComments, body)
+	return "https://forge.example/pr/1#issuecomment-77", nil
 }
 
 func (f *fakeForge) PostStatus(_ context.Context, st forge.Status) error {
