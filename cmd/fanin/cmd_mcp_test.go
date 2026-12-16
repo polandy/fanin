@@ -13,6 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/cli"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/ownermcp"
+	"github.com/polandy/fanin/internal/queuemcp"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -269,6 +270,24 @@ func TestOA84McpTierSelectsTheServer(t *testing.T) {
 		}
 		if _, err := newMCPServer(Globals{}, nil); !errors.Is(err, cli.ErrUsage) {
 			t.Errorf("no daemon URL: err %v; want a usage error", err)
+		}
+	})
+	t.Run("tier queue serves only task add and needs the queue token variable", func(t *testing.T) {
+		srv, err := newMCPServer(Globals{DaemonURL: url, Getenv: func(k string) string {
+			if k == envQueueToken {
+				return "q"
+			}
+			return ""
+		}}, []string{flagTier, "queue"})
+		if err != nil {
+			t.Fatalf("newMCPServer: %v", err)
+		}
+		if names := toolNames(t, srv); len(names) != 1 || names[0] != queuemcp.ToolTaskAdd {
+			t.Errorf("tools %v; want only %s", names, queuemcp.ToolTaskAdd)
+		}
+		if _, err := newMCPServer(Globals{DaemonURL: url, Token: "owner", Getenv: func(string) string { return "" }}, []string{flagTier, "queue"}); !errors.Is(err, cli.ErrUsage) ||
+			!strings.Contains(err.Error(), "FANIN_QUEUE_TOKEN") {
+			t.Errorf("err %v; want a usage error naming FANIN_QUEUE_TOKEN, the owner token is no substitute", err)
 		}
 	})
 }
