@@ -72,11 +72,10 @@ adopted from the triage skill of herdr-spec-kit.
   with `Error: expect(locator).toBeVisible()`, while sibling jobs of the run still run (run-level `--log-failed` refuses).
 - Then: the log is read per failed job; the job's first error is the `Error:` line, the spec file is a failing test
   file, and a red inside the task's own paths is triaged `capability` with the extracted failure, never `environment`.
-- Source: fanin-1032 (honeycomb-459, PR #884). Test: `internal/sched/triage_test.go`, `internal/digest/errors_test.go`,
+- Source: fanin-1032 (triage of honeycomb-459). Test: `internal/sched/triage_test.go`, `internal/digest/errors_test.go`,
   `internal/forge/github/failed_jobs_test.go`. Mark: NEW.
 
 **TR-9**
 - Given: a CI red whose failed log cannot be read.
 - Then: no triage run starts; the class is `failed` with the diagnosis `logs unreadable: <reason>`, never `environment`.
 - Source: fanin-1032. Test: `internal/sched/triage_test.go`. Mark: NEW.
-
