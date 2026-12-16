@@ -32,9 +32,11 @@ cut off is a registered leftover the first reaper pass removes (SW-15). A direct
 `(leftover)`.
 
 Every reaper pass then sweeps each project's `worktree_dir` (`sched.sweepTrees`, SW-18; nothing without
-`worktree_dir`). A directory named `<repo>-...` that no open task owns (`worktree.Owns` against each task's
-`worktree.Prefix`; done and canceled tasks are not open, failed ones are) goes through `Remove`, so a dirty worktree
-or one with unpushed commits stays and is reported once per distinct failure as `resource_kept`. A longer repo name of
+`worktree_dir`). A directory named `<repo>-...` that a done or canceled task owns (`worktree.Owns` against each task's
+`worktree.Prefix`; open and failed tasks keep theirs) goes through `Remove`, so a dirty worktree
+or one with unpushed commits stays and is reported once per distinct failure as `resource_kept`. A directory no task
+owns (another tool's or agent's worktree) is never removed, whatever its state: one `resource_kept` event reports
+`skipped: not owned` once (`sched.ErrNotOwned`). A longer repo name of
 another project (`alpha-web-` against `alpha-`) is never swept as `alpha`'s.
 
 `scripts/ci-ui.sh` runs its Playwright container with `--user "$(id -u):$(id -g)"` and `HOME=/tmp`;
