@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/google/go-cmp/cmp"
 	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/owner"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -21,11 +24,21 @@ const guardedMakefile = "Makefile"
 var prRef = fmt.Sprintf("#%d", prNumber)
 
 // greenVerdictOf returns the newest gate verdict of task id.
-func (r *mergeRig) greenVerdictOf(id model.TaskID) model.GateVerdict {
-	r.t.Helper()
-	evs, err := r.st.Events(r.t.Context(), id)
+func (h *harness) greenVerdictOf(id model.TaskID) model.GateVerdict {
+	h.t.Helper()
+	v, ok := h.lastVerdict(id)
+	if !ok {
+		h.t.Fatalf("task %s has no gate verdict", id)
+	}
+	return v
+}
+
+// lastVerdict is the newest gate verdict of task id; ok is false when it has none.
+func (h *harness) lastVerdict(id model.TaskID) (model.GateVerdict, bool) {
+	h.t.Helper()
+	evs, err := h.st.Events(h.t.Context(), id)
 	if err != nil {
-		r.t.Fatal(err)
+		h.t.Fatal(err)
 	}
 	for i := len(evs) - 1; i >= 0; i-- {
 		if evs[i].Type != model.EventGateVerdict {
@@ -33,12 +46,11 @@ func (r *mergeRig) greenVerdictOf(id model.TaskID) model.GateVerdict {
 		}
 		v, err := model.GateVerdictOf(evs[i])
 		if err != nil {
-			r.t.Fatal(err)
+			h.t.Fatal(err)
 		}
-		return v
+		return v, true
 	}
-	r.t.Fatalf("task %s has no gate verdict", id)
-	return model.GateVerdict{}
+	return model.GateVerdict{}, false
 }
 
 // see SCENARIOS MG-14
@@ -111,47 +123,99 @@ func TestGuardLooseningWithoutOwner(t *testing.T) {
 	})
 }
 
+// stuckRig is a started gating task a1 whose green verdict for greenPR's head neither merges nor waits; the forge
+// answers now.
+func stuckRig(t *testing.T, now forge.PR) *harness {
+	t.Helper()
+	return stuckRigWith(t, &fakeGates{forge: &fakeForge{prs: []forge.PR{now}}})
+}
+
+// stuckRigWith is stuckRig whose gates are gates; nil has no gate reader.
+func stuckRigWith(t *testing.T, gates *fakeGates) *harness {
+	t.Helper()
+	cfg := testConfig()
+	cfg.Projects[0].LoopStallAfter = config.Duration(stallLimit)
+	h := newHarness(t, cfg)
+	if gates != nil {
+		h.gates = gates
+	}
+	h.withOwner()
+	h.seedOpenPR("a1", model.TaskGating)
+	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.SetLoopState(ctx, store.LoopState{TaskID: "a1", GatedHead: greenPR().HeadSHA}); err != nil {
+			return err
+		}
+		v := model.GateVerdict{Gate: string(forge.KindGitHub), State: model.VerdictGreen, PR: heldPR,
+			Repo: repoAlpha, Head: greenPR().HeadSHA, Summary: "GREEN", At: h.clk.Now()}
+		detail, attrs, err := v.Record()
+		if err != nil {
+			return err
+		}
+		_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: projAlpha, TaskID: "a1",
+			Detail: detail, Attrs: attrs})
+		return err
+	})
+	h.start()
+	return h
+}
+
 // see SCENARIOS MG-16
 func TestGreenGatingStuck(t *testing.T) {
-	stuckRig := func(t *testing.T) *harness {
-		t.Helper()
-		cfg := testConfig()
-		cfg.Projects[0].LoopStallAfter = config.Duration(stallLimit)
-		h := newHarness(t, cfg)
-		h.withOwner()
-		h.seedOpenPR("a1", model.TaskGating)
-		h.tx(func(ctx context.Context, tx *store.Tx) error {
-			v := model.GateVerdict{State: model.VerdictGreen, PR: heldPR, Summary: "GREEN", At: h.clk.Now()}
-			detail, err := v.Detail()
-			if err != nil {
-				return err
-			}
-			_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: projAlpha, TaskID: "a1",
-				Detail: detail})
-			return err
-		})
-		h.start()
-		return h
-	}
 	t.Run("MG-16_a_gating_task_with_a_green_verdict_that_neither_merges_nor_waits_is_raised", func(t *testing.T) {
-		h := stuckRig(t)
+		h := stuckRig(t, greenPR())
 		h.clk.Advance(stallLimit)
 		h.until(func() bool { return len(h.gatedQuestions()) == 1 })
 		q := h.gatedQuestions()[0]
 		if q.TaskID != "a1" || !strings.Contains(q.Question, "#") || !strings.Contains(q.Question, "green") {
 			t.Errorf("question = %+v, want one for a1 naming its green PR", q)
 		}
+		if q.Head != greenPR().HeadSHA {
+			t.Errorf("question head = %q, want the green head %s its Go binds to", q.Head, greenPR().HeadSHA)
+		}
 		h.advance(2 * stallLimit)
 		if n := len(h.gatedQuestions()); n != 1 {
 			t.Errorf("stuck questions after more waiting = %d, want still one", n)
 		}
 	})
+	t.Run("MG-16_a_head_moved_to_pending_checks_since_the_green_read_asks_nothing_and_gates_again", func(t *testing.T) {
+		moved := pendingPR()
+		moved.HeadSHA = movedHead
+		h := stuckRig(t, moved)
+		h.clk.Advance(stallLimit)
+		h.until(func() bool { return h.gatePhaseAt("a1", movedHead) })
+		if v, _ := h.lastVerdict("a1"); v.Head == movedHead && v.State == model.VerdictGreen {
+			t.Errorf("verdict of the moved head = %+v, want not green while its checks are pending", v)
+		}
+		if n := len(h.gatedQuestions()); n != 0 {
+			t.Errorf("gated questions = %d, want none: the green verdict was for an older head", n)
+		}
+	})
+	t.Run("MG-16_without_a_gate_reader_it_asks_from_the_verdict", func(t *testing.T) {
+		h := stuckRigWith(t, nil)
+		h.clk.Advance(stallLimit)
+		h.until(func() bool { return len(h.gatedQuestions()) == 1 })
+		if q := h.gatedQuestions()[0]; q.Head != greenPR().HeadSHA {
+			t.Errorf("question head = %q, want the verdict's head %s", q.Head, greenPR().HeadSHA)
+		}
+	})
 	t.Run("MG-16_a_green_verdict_inside_the_limit_asks_nothing", func(t *testing.T) {
-		h := stuckRig(t)
+		h := stuckRig(t, greenPR())
 		h.advance(stallLimit - time.Minute)
 		if n := len(h.gatedQuestions()); n != 0 {
 			t.Errorf("stuck questions = %d, want none inside loop_stall_after", n)
 		}
+	})
+}
+
+// gatePhaseAt reports whether task id has a gate_phase event for PR head head.
+func (h *harness) gatePhaseAt(id model.TaskID, head string) bool {
+	h.t.Helper()
+	evs, err := h.st.Events(h.t.Context(), id)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return slices.ContainsFunc(evs, func(ev model.Event) bool {
+		return ev.Type == model.EventGatePhase && ev.Attrs[model.AttrHead] == head
 	})
 }
 
@@ -238,7 +302,7 @@ func TestGatedUnreadableStore(t *testing.T) {
 		}
 		p := config.Project{Name: projAlpha}
 		s.d.Owner = h.withOwner()
-		if err := s.askGated(t.Context(), p, "a1", "text"); err == nil {
+		if err := s.askGated(t.Context(), p, "a1", "", "text"); err == nil {
 			t.Error("askGated on a closed store = nil, want an error")
 		}
 		if err := s.closeGated(t.Context(), "a1"); err == nil {
@@ -359,6 +423,134 @@ func TestGreenVerdictOfOldHead(t *testing.T) {
 		}
 		if n := len(h.gatedQuestions()); n != 1 {
 			t.Errorf("gated questions = %d, want one for the stuck green head A", n)
+		}
+	})
+}
+
+// see SCENARIOS MG-16
+func TestStuckRead(t *testing.T) {
+	unread := errors.New("forge down")
+	tests := []struct {
+		name    string
+		res     gate.Result
+		err     error
+		older   bool
+		asks    bool
+		regates bool
+	}{
+		{"MG-16_pending_checks_on_a_moved_head_ask_nothing_and_gate_again",
+			gate.Result{Verdict: gate.Pending, Head: movedHead}, nil, false, false, true},
+		{"MG-16_a_green_moved_head_asks_nothing_and_gates_again",
+			gate.Result{Verdict: gate.Green, Head: movedHead}, nil, false, false, true},
+		{"MG-16_an_unreadable_gate_asks_nothing_and_gates_again", gate.Result{}, unread, false, false, true},
+		{"MG-16_green_on_the_verdict_head_asks_bound_to_it",
+			gate.Result{Verdict: gate.Green, Head: greenPR().HeadSHA}, nil, false, true, false},
+		{"MG-16_a_newer_verdict_since_the_read_asks_nothing",
+			gate.Result{Verdict: gate.Green, Head: greenPR().HeadSHA}, nil, true, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := stuckRig(t, greenPR())
+			h.noBackground()
+			v := h.greenVerdictOf("a1")
+			if tt.older {
+				v.At = v.At.Add(-time.Minute)
+			}
+			run := h.run(RunID("a1", 1))
+			var err error
+			var regated bool
+			h.onLoop(func(ctx context.Context) {
+				err = h.s.stuckRead(ctx, h.alpha(), run, heldPR, v, tt.res, tt.err)
+				regated = h.s.busy["a1"] != turnIdle
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if regated != tt.regates {
+				t.Errorf("gate turn started = %v, want %v", regated, tt.regates)
+			}
+			qs := h.gatedQuestions()
+			if got := len(qs) == 1; got != tt.asks {
+				t.Fatalf("gated questions = %+v, want asked %v", qs, tt.asks)
+			}
+			if tt.asks && qs[0].Head != greenPR().HeadSHA {
+				t.Errorf("question head = %q, want %s", qs[0].Head, greenPR().HeadSHA)
+			}
+		})
+	}
+}
+
+// see SCENARIOS MG-34
+func TestOwnerGoHead(t *testing.T) {
+	t.Run("MG-34_a_go_for_an_older_head_is_refused_and_binds_nothing", func(t *testing.T) {
+		h := stuckRig(t, greenPR())
+		h.noBackground()
+		var err error
+		var bound string
+		h.onLoop(func(ctx context.Context) {
+			h.s.heads.gated["a1"] = movedHead
+			err = h.s.ownerGo(ctx, h.alpha(), "a1", greenPR().HeadSHA)
+			bound = h.s.goHead["a1"]
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bound != "" {
+			t.Errorf("go head = %q, want none: the go was for an older head", bound)
+		}
+		if n := len(h.events("a1", model.EventMerged)); n != 0 {
+			t.Errorf("merged events = %d, want none", n)
+		}
+	})
+}
+
+// see SCENARIOS MG-34
+func TestGatedGoMerges(t *testing.T) {
+	merges := []string{merged42, hooked42}
+	answerGo := func(r *mergeRig) {
+		r.t.Helper()
+		if _, err := r.owner().Answer(r.t.Context(), "a1", "1", owner.Ref{}); err != nil {
+			r.t.Fatal(err)
+		}
+	}
+	readyAsked := func(t *testing.T) *mergeRig {
+		t.Helper()
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.f.files = []string{guardedMakefile}
+		r.f.patches = []forge.FilePatch{{Path: guardedMakefile, Patch: looseningPatch}}
+		r.gates = &fakeGates{forge: r.f, guard: []string{guardedMakefile}}
+		r.start()
+		r.readyPR()
+		r.until(func() bool { return len(r.gatedQuestions()) == 1 })
+		if q := r.gatedQuestions()[0]; q.Head != greenPR().HeadSHA {
+			t.Fatalf("question head = %q, want the ready head %s", q.Head, greenPR().HeadSHA)
+		}
+		return r
+	}
+	t.Run("MG-34_the_Go_answer_merges_the_head_it_was_asked_for", func(t *testing.T) {
+		r := readyAsked(t)
+		answerGo(r)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff(merges, r.log.all()); diff != "" {
+			t.Errorf("merges (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("MG-34_SP-18_a_go_for_a_head_given_while_fanind_is_down_merges_that_head_after_the_start", func(t *testing.T) {
+		r := policyRig(t, config.MergePolicyGo, nil, forge.KindGitHub, codeFile)
+		r.start()
+		r.readyPR()
+		r.quiet()
+		r.stop()
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventOwnerGo, Project: projAlpha, TaskID: "a1",
+				Detail: "owner go: merge", Attrs: model.Attrs{model.AttrHead: greenPR().HeadSHA}})
+			return err
+		})
+		r.restartWith(func(*fakeRuntime) {})
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff(merges, r.log.all()); diff != "" {
+			t.Errorf("merges (-want +got):\n%s", diff)
 		}
 	})
 }
