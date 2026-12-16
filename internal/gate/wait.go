@@ -138,6 +138,10 @@ func (w *Watcher) next(st State, res Result, err error) Step {
 	if w.target.Kind == forge.KindGitea {
 		return w.giteaNext(st, res)
 	}
+	res.RerunGreen = !st.RerunSince.IsZero() && res.Verdict.IsGreen()
+	if res.Verdict == Pending && res.Wait == WaitRerun {
+		return w.awaitRerun(st, res, w.clock.Now())
+	}
 	return w.githubNext(st, res)
 }
 
@@ -189,14 +193,10 @@ func (w *Watcher) githubNext(st State, res Result) Step {
 			st.Settled = true
 			return w.arm(st, TimerSettle, lim.Settle.Std())
 		}
-		res.RerunGreen = !st.RerunSince.IsZero() && res.Verdict.IsGreen()
 		return Step{Final: true, Result: res, State: st}
 	}
 	st.Settled = false
 	now := w.clock.Now()
-	if res.Wait == WaitRerun {
-		return w.awaitRerun(st, res, now)
-	}
 	if len(res.Advisory) > 0 && st.AdvisorySince.IsZero() {
 		st.AdvisorySince = now
 	}
