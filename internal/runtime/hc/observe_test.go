@@ -207,7 +207,7 @@ func TestQuestionOptionsRelayed(t *testing.T) {
 		{"HC-10_observed_other_sentence", "answer: Which folder does the scope gate allow? Pick one, or type the exact path under Other. (eslint-rules/ · build/ · scripts/lint-rules/)",
 			[]string{"eslint-rules/", "build/", "scripts/lint-rules/", "Type something."}},
 		{"HC-10_plain_options", "answer: Colour? (Red · Green · Blue)", []string{"Red", "Green", "Blue"}},
-		{"HC-10_extra_sentence_no_other", "answer: Ship it? Pick one. (Yes · No)", []string{"Yes", "No"}},
+		{"HC-10_extra_sentence_no_other", "answer: Ship it? Pick one. (Go · Stop)", []string{"Go", "Stop"}},
 		{"HC-10_no_paren_after_question_mark", "answer: Ship it? Yes · No", []string{"Yes", "No"}},
 		{"HC-10_unparsable_has_no_options", "answer: just some words", nil},
 		{"HC-10_empty_group", "answer: Ship it? ()", nil},
