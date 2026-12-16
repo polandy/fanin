@@ -45,7 +45,8 @@ wait plus the write exceed one second.
 ## Rebuild
 
 `Store.RebuildStats` (`fanin stats rebuild`, `POST /api/v1/stats/rebuild`) re-derives every task that has events.
-Facts of a task whose events are gone stay, since they are history the log no longer holds.
+Facts of a task whose events are gone stay, since they are history the log no longer holds; a task with a
+`pruned_tasks` row is never re-derived (see Event pruning).
 
 ## Legacy parser
 
@@ -299,9 +300,15 @@ older than the target is not part of it.
 
 ## Event pruning
 
-`Store.PruneEvents(before)` is the only way event retention may delete: it clamps to the stats watermark. It deletes
-an event only if its sequence is at or below `last_seq`, `at` is before `before`, and it belongs to a task whose facts
-show it finished before `before` and that has no event above the watermark (so a rebuild never sees half a task).
-Daemon events without a task are pruned by age, except `capacity_changed`, which the slot hours need to carry a
-host's slots forward. While the stored facts version differs from `model.FactsVersion` it deletes nothing, since a
-rebuild would still need the log. Nothing calls it yet: UI-R09's retention policy decides when.
+`Store.PruneEvents(store.EventPrune)` is the only way event retention may delete ([ADR-0025](../adr/0025-event-retention.md)):
+it clamps to the stats watermark. One call is one transaction of at most `Tasks` tasks and `Daemon` daemon events. A
+task goes whole: only a task in a terminal state whose facts show it finished before `Before`, and only if every one
+of its events is at or below `last_seq` and before `Before` (so a rebuild never sees half a task). Its
+`pruned_tasks` row is written in the same transaction. Daemon events without a task go once they are at or below
+`last_seq` and before `DaemonBefore`, except `capacity_changed`, which the slot hours need to carry a host's slots
+forward, and the newest event of each project and type. While the stored facts version differs from
+`model.FactsVersion` it deletes nothing, since a rebuild would still need the log. The daily retention pass calls it
+(OB-38).
+The facts of a pruned task are final: `deriveTask` keeps the stored `task_facts`, `run_facts` and `slot_spans` of a
+task with a `pruned_tasks` row, so a rebuild, a `FactsVersion` bump and a later ledger mark leave them as they were.
+A version bump re-derives only the tasks whose events are still in the log.

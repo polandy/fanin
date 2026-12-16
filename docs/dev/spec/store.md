@@ -291,12 +291,18 @@ A restart opens the same file and reads:
 
 ## Retention
 
-The store keeps everything but telemetry. Tasks, runs, events, lifted holds and answered
-questions are never deleted or rewritten, events only through `PruneEvents` below the stats watermark (SF-17): the
-event log is the audit trail that status, overview and the per-project Markdown log are rendered from. Rows are
-small, so one file holds years of history; the event write budget (see Transactions) keeps a runaway writer of
-observation events from filling it. Archiving or pruning them, if it is ever needed, is a separate decision
-with its own ADR and runs as an explicit owner command.
+The store keeps everything but telemetry and old events. Tasks, runs, lifted holds and answered questions are never
+deleted or rewritten. Events are deleted only by `PruneEvents` below the stats watermark (SF-17), which the daily
+retention pass calls ([ADR-0025](../adr/0025-event-retention.md), OB-38). The pass deletes the events of a `done` or
+`canceled` task that finished more than `event_retention` ago (default 90 days, `0s` turns it off), and events
+without a task after the shorter of `event_retention` and `model.DaemonEventRetention` (30 days). It keeps
+`capacity_changed` and the newest daemon event of each project and type. A task goes whole: all of its events lie
+below the watermark and before the window, or none goes. Each batch (`EventPruneTasks` tasks, `EventPruneDaemon`
+daemon events) is its own transaction and writes `pruned_tasks(task_id, events, through_seq, pruned_at)` (migration
+0097). `Store.PrunedEvents` reads that row, so the task detail, its event page, `fanin task events` and the task page
+say "older events pruned" instead of showing a silent gap (OB-39). Past the window, a task's history is its task row,
+runs, questions and `task_facts`. The event write budget (see Transactions) keeps a runaway writer of observation
+events from filling the log inside the window. Archiving whole tasks is a separate decision with its own ADR.
 Archiving is proposed in [ADR-0022](../adr/0022-archive-finished-tasks.md): a `done` or `canceled` task whose last state
 change is older than `archive_after` (default 7 days) and that nothing live waits on moves to a separate archive file,
 and a tombstone stays live; `failed` tasks stay live. Until that ADR is accepted and implemented, the rule above holds.
@@ -368,4 +374,4 @@ check-name fragments in `model.ClassifyCI`; a project-config override is a later
 
 The derived stats layer has its own limits (SCENARIOS SF-15, SF-16): `task_facts` and `run_facts` 400 days,
 `stats_hourly` and `slot_hourly` 90 days, then folded into `stats_daily`, which is kept. `Store.PruneEvents` is the
-only event deletion allowed, and never past the stats watermark (SF-17); see `spec/stats.md`.
+only event deletion allowed, and never past the stats watermark (SF-17); see `spec/stats.md` and Retention above.

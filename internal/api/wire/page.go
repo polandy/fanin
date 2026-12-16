@@ -17,6 +17,8 @@ type TaskEvents struct {
 	Limit int `json:"limit"`
 	// Notice says why the page size differs from the asked one.
 	Notice string `json:"notice,omitempty"`
+	// EventsPruned is how many events before this page the retention pass pruned (OB-39).
+	EventsPruned int `json:"events_pruned,omitempty"`
 }
 
 // The page sizes of GET /api/v1/events/log (AC-29): the default limit and the most a limit may ask for.

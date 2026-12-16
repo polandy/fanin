@@ -90,6 +90,10 @@ func buildTaskDetail(ctx context.Context, s *Server, id model.TaskID) (wire.Task
 	if truncated {
 		events = events[1:]
 	}
+	mark, _, err := src.PrunedEvents(ctx, id)
+	if err != nil {
+		return wire.TaskDetail{}, fmt.Errorf("read the prune mark of task %q: %w", id, err)
+	}
 	verdicts, err := src.TaskEventsOfType(ctx, id, model.EventGateVerdict)
 	if err != nil {
 		return wire.TaskDetail{}, fmt.Errorf("read the gate verdicts of task %q: %w", id, err)
@@ -101,7 +105,7 @@ func buildTaskDetail(ctx context.Context, s *Server, id model.TaskID) (wire.Task
 	d := wire.TaskDetail{Task: taskDTO(t), Runs: make([]wire.Run, 0, len(runs)),
 		Questions: make([]wire.Question, 0, len(questions)), Verdicts: make([]wire.Event, 0, len(verdicts)),
 		Events: make([]wire.Event, 0, len(events)), Edits: make([]wire.TaskEdit, 0, len(edits)),
-		EventsTruncated: truncated}
+		EventsTruncated: truncated, EventsPruned: mark.Events}
 	d.Task.Editable = model.EditableState(t.State) && len(runs) == 0
 	for _, e := range edits {
 		d.Edits = append(d.Edits, editDTO(e))

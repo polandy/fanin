@@ -18,6 +18,9 @@ func clockOf(s *Store) *clock.Manual { return s.clock.(*clock.Manual) }
 
 var farFuture = t0.Add(10000 * 24 * time.Hour)
 
+// farPrune prunes everything the rules allow.
+var farPrune = EventPrune{Before: farFuture, DaemonBefore: farFuture, Tasks: EventPruneTasks, Daemon: EventPruneDaemon}
+
 func hourly(t *testing.T, s *Store) []model.RollupRow {
 	t.Helper()
 	rows, err := s.StatsHourly(context.Background(), time.Time{}, farFuture)
@@ -186,8 +189,8 @@ func TestRollupSF17(t *testing.T) {
 		return len(evs)
 	}
 	all := count()
-	if n, err := s.PruneEvents(ctx, farFuture); err != nil || n != 0 || count() != all {
-		t.Fatalf("PruneEvents before the first update = %d, %v, %d events left of %d; want none pruned", n, err, count(), all)
+	if n, err := s.PruneEvents(ctx, farPrune); err != nil || n != (EventsPruned{}) || count() != all {
+		t.Fatalf("PruneEvents before the first update = %+v, %v, %d events left of %d; want none pruned", n, err, count(), all)
 	}
 	if _, err := s.RecordCapacity(ctx, []model.HostCapacity{{Host: "h1", Slots: 1, Reachable: true}}); err != nil {
 		t.Fatal(err)
@@ -201,8 +204,8 @@ func TestRollupSF17(t *testing.T) {
 		return err
 	})
 	late := count()
-	if n, err := s.PruneEvents(ctx, farFuture); err != nil || n != 0 || count() != late {
-		t.Fatalf("PruneEvents with an event past the watermark = %d, %v, %d events left of %d; want none pruned", n, err, count(), late)
+	if n, err := s.PruneEvents(ctx, farPrune); err != nil || n != (EventsPruned{}) || count() != late {
+		t.Fatalf("PruneEvents with an event past the watermark = %+v, %v, %d events left of %d; want none pruned", n, err, count(), late)
 	}
 	if _, err := s.UpdateStats(ctx); err != nil {
 		t.Fatal(err)
@@ -211,9 +214,9 @@ func TestRollupSF17(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	n, err := s.PruneEvents(ctx, farFuture)
-	if err != nil || n == 0 {
-		t.Fatalf("PruneEvents = %d, %v; want the events of the finished task pruned", n, err)
+	n, err := s.PruneEvents(ctx, farPrune)
+	if err != nil || n.Tasks == 0 {
+		t.Fatalf("PruneEvents = %+v, %v; want the events of the finished task pruned", n, err)
 	}
 	evs, err := s.EventsAfter(ctx, 0, 1000)
 	if err != nil {
@@ -260,8 +263,8 @@ func TestRollupSF14Failures(t *testing.T) {
 					t.Errorf("RebuildStats without %s = nil, want an error", table)
 				}
 				if slices.Contains(strings.Fields("events stats_state"), table) {
-					if n, err := s.PruneEvents(ctx, farFuture); err == nil {
-						t.Errorf("PruneEvents without %s = %d, nil; want an error", table, n)
+					if n, err := s.PruneEvents(ctx, farPrune); err == nil {
+						t.Errorf("PruneEvents without %s = %+v, nil; want an error", table, n)
 					}
 				}
 			})
@@ -291,7 +294,7 @@ func TestRollupSF14Failures(t *testing.T) {
 		if _, err := s.StatsDaily(ctx, time.Time{}, farFuture); err == nil {
 			t.Error("StatsDaily on a closed store = nil, want an error")
 		}
-		if _, err := s.PruneEvents(ctx, farFuture); err == nil {
+		if _, err := s.PruneEvents(ctx, farPrune); err == nil {
 			t.Error("PruneEvents on a closed store = nil, want an error")
 		}
 	})

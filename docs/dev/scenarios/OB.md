@@ -269,3 +269,23 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
   task in that state, 0 without one; done and canceled have no series. The snapshot's tasks carry `state_since`.
 - Source: owner task fanin-536. Test: `internal/metrics/state_age_test.go`, `internal/store/state_since_test.go`,
   `internal/api/snapshot_state_since_test.go`. Mark: CHANGES (new).
+
+**OB-38**
+- Given: `event_retention` (default 2160h, `0s` turns it off) and the daily retention pass (OB-17).
+- Then: after the telemetry and CI prunes, the pass calls `Store.PruneEvents` with `now - event_retention` for
+  tasks and `now - min(event_retention, 30 days)` for daemon events, in batches of `store.EventPruneTasks` tasks and
+  `store.EventPruneDaemon` daemon events, each its own transaction, until a batch is not full, and logs
+  `sched: events pruned` with the counts. A failed batch rolls back, is logged as `sched: event retention failed`,
+  fails no step and runs again after `sched.RetentionRetry`. A negative or non-duration value is a config error;
+  the key is live.
+- Source: [ADR-0025](../adr/0025-event-retention.md), `docs/user/configuration.md`. Test:
+  `internal/sched/event_retention_test.go`, `internal/config/event_retention_test.go`. Mark: CHANGES (new).
+
+**OB-39**
+- Given: a task whose older events the retention pass pruned.
+- Then: `GET /api/v1/tasks/{id}` carries `events_pruned` (the count), and so does the JSON event page whose cursor
+  starts before the pruned stretch; a later page and a task never pruned carry none. `fanin task events` prints
+  `older events pruned: N` first, and the task page shows "Older events pruned (N)" under Activity. An unreadable
+  prune mark is a 500, never a page without the notice.
+- Source: [ADR-0025](../adr/0025-event-retention.md). Test: `internal/api/pruned_events_test.go`,
+  `cmd/fanin/cmd_task_history_test.go`, `scripts/render/taskpage.test.js`. Mark: CHANGES (new).

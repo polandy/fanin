@@ -259,6 +259,11 @@ func (s *source) TaskEventsAfter(_ context.Context, task model.TaskID, seq int64
 	return out, nil
 }
 
+// PrunedEvents answers no prune mark: the fixture holds every event.
+func (s *source) PrunedEvents(context.Context, model.TaskID) (store.PrunedMark, bool, error) {
+	return store.PrunedMark{}, false, nil
+}
+
 func (s *source) RunsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID][]model.Run, error) {
 	out := map[model.TaskID][]model.Run{}
 	for _, id := range ids {

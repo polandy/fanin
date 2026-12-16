@@ -647,7 +647,8 @@ updates this section to the code as built and adds its scenario IDs (`docs/dev/s
    checks with their state (gating), the merge fact and PR link (merging, done).
 4. **Sections.** One bordered list of collapsed rows, each with a title, a one-line summary and a chevron (the row
    anatomy of the Projects view); an open row takes the band colour. In this order: "N tasks wait behind this",
-   "Activity" (the five newest events in plain words, one label per event type, then "Show n earlier"), "Checks and
+   "Activity" (the five newest events in plain words, one label per event type, then "Show n earlier", and "Older
+   events pruned (n)" when the retention pass pruned the task's older events, OB-39), "Checks and
    evidence" (verify block and evidence panel, VU-25, VU-26, VF-40), "Task text" (with "Edits (n)" inside), "Details".
    A section without content is not drawn: no "none yet" cards.
 5. **Details** holds what the owner rarely reads: the raw error text (`attention.detail`), question id and kind,

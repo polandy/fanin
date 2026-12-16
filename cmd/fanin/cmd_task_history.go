@@ -57,6 +57,9 @@ func runTaskEvents(ctx context.Context, g Globals, out cli.Output, args []string
 		if err != nil {
 			return taskError("task events "+id, err)
 		}
+		if p.EventsPruned > 0 {
+			out.Println(fmt.Sprintf("older events pruned: %d", p.EventsPruned))
+		}
 		for _, ev := range p.Events {
 			out.Println(fmt.Sprintf("%d\t%s\t%s\t%s", ev.Seq, ev.At.Format(time.RFC3339), ev.Type, ev.Detail))
 		}

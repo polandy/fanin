@@ -193,7 +193,15 @@ func serveTaskEvents(s *Server, w http.ResponseWriter, r *http.Request) {
 		writeReadError(s, w, r, "task events", err)
 		return
 	}
+	mark, _, err := src.PrunedEvents(ctx, model.TaskID(id))
+	if err != nil {
+		writeReadError(s, w, r, "task events", err)
+		return
+	}
 	out := wire.TaskEvents{Events: make([]wire.Event, 0, min(len(evs), limit)), Limit: limit, Notice: notice}
+	if c.Seq < mark.ThroughSeq {
+		out.EventsPruned = mark.Events
+	}
 	if len(evs) > limit {
 		evs = evs[:limit]
 		out.NextCursor = eventsCursor(evs[limit-1].Seq)

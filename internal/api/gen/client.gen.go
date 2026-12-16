@@ -2207,6 +2207,9 @@ type TaskDetail struct {
 	// EventsNextCursor Continues the event page after the newest event shown; absent when the task has none.
 	EventsNextCursor *string `json:"events_next_cursor,omitempty"`
 
+	// EventsPruned How many older events of the task the retention pass pruned; absent when none. They are gone from every reader; the task's facts stay (OB-39).
+	EventsPruned *int `json:"events_pruned,omitempty"`
+
 	// EventsTruncated Older events were left out; GET /api/v1/tasks/{id}/events pages them.
 	EventsTruncated *bool      `json:"events_truncated,omitempty"`
 	Questions       []Question `json:"questions"`
@@ -2231,6 +2234,9 @@ type TaskEdit struct {
 // TaskEvents TaskEvents is the JSON answer of GET /api/v1/tasks/{id}/events: a page of the task's events, oldest first (AC-14).
 type TaskEvents struct {
 	Events []Event `json:"events"`
+
+	// EventsPruned How many events before this page the retention pass pruned; absent when none. The task's facts stay (OB-39).
+	EventsPruned *int `json:"events_pruned,omitempty"`
 
 	// Limit The page size served, after clamping.
 	Limit int `json:"limit"`

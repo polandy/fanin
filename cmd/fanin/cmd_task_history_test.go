@@ -78,3 +78,33 @@ func TestAC17TaskHistoryCommands(t *testing.T) {
 		}
 	})
 }
+
+// prunedTaskID is the task whose events TestOB39TaskEventsSaysPruned prunes.
+const prunedTaskID = model.TaskID("pruned1")
+
+// TestOB39TaskEventsSaysPruned: fanin task events prints a line for the events the retention pass pruned before the
+// ones it lists (SCENARIOS OB-39).
+func TestOB39TaskEventsSaysPruned(t *testing.T) {
+	st, clk, url := startDaemon(t)
+	ctx := context.Background()
+	if err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.CreateTask(ctx, model.Task{ID: prunedTaskID, Project: projAlpha, Prompt: "p", Shape: model.ShapePR}); err != nil {
+			return err
+		}
+		return tx.SetTaskState(ctx, prunedTaskID, model.TaskCanceled, "")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UpdateStats(ctx); err != nil {
+		t.Fatal(err)
+	}
+	clk.Advance(model.DefaultEventRetention + model.Day)
+	got, err := st.PruneEvents(ctx, store.EventPrune{Before: clk.Now().Add(-model.DefaultEventRetention), Tasks: 1})
+	if err != nil || got.Tasks != 1 {
+		t.Fatalf("PruneEvents = %+v, %v; want the task pruned", got, err)
+	}
+	code, out, errOut := taskRun(t, url, argTask, taskEvents, string(prunedTaskID))
+	if want := fmt.Sprintf("older events pruned: %d\n", got.TaskEvents); code != cli.ExitOK || out != want {
+		t.Errorf("exit %d, out %q, stderr %q; want %q", code, out, errOut, want)
+	}
+}
