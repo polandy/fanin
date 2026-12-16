@@ -1,0 +1,24 @@
+diff --git a/src/lib/delete-run.ts b/src/lib/delete-run.ts
+index 1111111..2222222 100644
+--- a/src/lib/delete-run.ts
++++ b/src/lib/delete-run.ts
+@@ -40,6 +40,7 @@ export async function runDelete(files: string[], onDone: (n: number) => void) {
+ 	for (const f of files) {
+ 		await moveToTrash(f)
+ 	}
++	document.body.dataset.deleteRun = 'settled'
+ 	onDone(files.length)
+ }
+diff --git a/tests/e2e/delete-rejected-tree.spec.ts b/tests/e2e/delete-rejected-tree.spec.ts
+index 1cc409d38..c765a23f1 100644
+--- a/tests/e2e/delete-rejected-tree.spec.ts
++++ b/tests/e2e/delete-rejected-tree.spec.ts
+@@ -65,7 +65,8 @@ test('a delete of rejected RAW+JPEG pairs in nested folders moves every file to
+ 	await dialog.getByRole('button', { name: 'Continue: delete 19' }).click()
+ 	await dialog.getByRole('button', { name: 'Move 55 files to trash' }).click()
+ 
++	await expect(page.locator('body')).toHaveAttribute('data-delete-run', 'settled')
+ 	await expect(page.getByRole('button', { name: /^Moved 19 photos to trash\./ })).toBeVisible()
+ 	for (const path of paths) {
+ 		expect(await exists(page, path, user.username), path).toBe(false)
+ 	}

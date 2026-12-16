@@ -1,0 +1,30 @@
+diff --git a/tests/e2e/delete-rejected-tree.spec.ts b/tests/e2e/delete-rejected-tree.spec.ts
+index 1cc409d38..c765a23f1 100644
+--- a/tests/e2e/delete-rejected-tree.spec.ts
++++ b/tests/e2e/delete-rejected-tree.spec.ts
+@@ -11,6 +11,8 @@ const ROOT = '/Library'
+ /** Pairs per folder: RAW + JPEG + XMP sidecar each, in a tree two levels deep; the last folder holds a lone JPEG. */
+ const PAIRS: Record<string, number> = { Trip: 0, 'Trip/Day 1': 6, 'Trip/Day 2/Morning': 6, 'Trip/Day 3': 6 }
+ const SINGLE = 'Library/Top.jpg'
++// 55 uploads and the server's chunked run took 15 to 30 s on a loaded CI runner, so the test runs on the slow timeout.
++const RUN_DONE_TIMEOUT_MS = 60_000
+ 
+ test.use({ storageState: { cookies: [], origins: [] } })
+ 
+@@ -33,6 +35,7 @@ test.afterEach(async () => {
+ 
+ // spec: DELETE-005.11, DELETE-005.44
+ test('a delete of rejected RAW+JPEG pairs in nested folders moves every file to the trash bin', async ({ page }) => {
++	test.slow()
+ 	await createFolder(page, 'Library', user.username)
+ 	await createFolder(page, 'Library/Trip', user.username)
+ 	await createFolder(page, 'Library/Trip/Day 1', user.username)
+@@ -65,7 +68,7 @@ test('a delete of rejected RAW+JPEG pairs in nested folders moves every file to
+ 	await dialog.getByRole('button', { name: 'Continue: delete 19' }).click()
+ 	await dialog.getByRole('button', { name: 'Move 55 files to trash' }).click()
+ 
+-	await expect(page.getByRole('button', { name: /^Moved 19 photos to trash\./ })).toBeVisible()
++	await expect(page.getByRole('button', { name: /^Moved 19 photos to trash\./ })).toBeVisible({ timeout: RUN_DONE_TIMEOUT_MS })
+ 	for (const path of paths) {
+ 		expect(await exists(page, path, user.username), path).toBe(false)
+ 	}
