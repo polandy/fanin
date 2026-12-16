@@ -1,14 +1,14 @@
 # Owner MCP server
 
-Status: implemented in `internal/apimcp` (read-only tier), `internal/ownermcp` (owner tier) and `cmd/fanin/cmd_mcp.go` (stdio). Direction:
+Status: implemented in `internal/apimcp` (read-only tier), `internal/queuemcp` (queue tier), `internal/ownermcp` (owner tier) and `cmd/fanin/cmd_mcp.go` (stdio). Direction:
 [concept](../concept.md), D1: the owner's MCP server lives in the `fanin` binary. User view:
 [operation](../../user/operation.md).
 
 ## Tiers
 
-`fanin mcp [--tier read|owner]` (SCENARIOS OA-84). The default is `read`; `--tier owner` serves the owner server below
+`fanin mcp [--tier read|queue|owner]` (SCENARIOS OA-84, OA-88). The default is `read`; `--tier owner` serves the owner server below
 and needs the owner token (`FANIN_TOKEN`), else it exits 2 naming the variable. An unknown tier exits 2. The tiers are
-separate servers, not a superset: `fanin_status` and `fanin_questions` exist in both with different shapes, so one
+separate servers, not a superset (the queue tier serves only `fanin_task_add`): `fanin_status` and `fanin_questions` exist in both with different shapes, so one
 session registers one of them.
 
 ### Read-only tier (`internal/apimcp`)
@@ -32,6 +32,23 @@ session registers one of them.
 - A failed call is an `IsError` result with status, code and message of the API error, or, for a connection failure,
   the daemon URL and the fix (OA-83). Missing arguments are refused before any call; unknown arguments are -32602 as
   below.
+
+### Queue tier (`internal/queuemcp`)
+
+`fanin mcp --tier queue` serves one tool, `fanin_task_add`, so an agent can queue work without holding the owner token.
+Queueing is `POST /api/v1/tasks`, which takes the queue token or the owner token ([API](api.md)).
+
+- The token is `$FANIN_QUEUE_TOKEN` and nothing else: the tier ignores `FANIN_TOKEN` and `--token`, and without the
+  variable it exits 2 naming it (OA-88). The server itself (`queuemcp.New`) lists no tool when it is given no client
+  (OA-85).
+- The package's client interface is `Adder`, one method (`AddTask`), so no other command route compiles; the daemon
+  also lets the queue token open only `POST` and `PATCH` of tasks.
+- `fanin_task_add` takes `project`, exactly one of `task`, `analyze` or `plan` (the shape), and optional `priority`,
+  `after`, `model`. It answers the queued task as JSON (OA-86). It is a write tool, not destructive, closed world; an
+  unknown argument is -32602 (OA-85).
+- Failures are tool errors (OA-87): a missing project or shape, or more than one shape, is refused before any call; an
+  unknown project or an unknown `after` id carries the daemon's message; a wrong token is the daemon's 401; an
+  unreachable daemon names the URL and `FANIN_URL`.
 
 ## Design (owner tier)
 

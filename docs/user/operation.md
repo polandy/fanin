@@ -923,6 +923,12 @@ Read-only tools (each prints JSON, same as the API and the CLI):
 
 A failed call is a tool error with the status, code and message, or the daemon URL when fanind is unreachable.
 
+### Queue tool
+
+`fanin mcp --tier queue` serves only `fanin_task_add` (`project`, one of `task`, `analyze` or `plan`, optional
+`priority`, `after`, `model`), with the queue token from `FANIN_QUEUE_TOKEN` and no owner token. Without the variable
+the command exits 2. Setup: [API](api.md#mcp).
+
 ### Owner tools
 
 `fanin mcp --tier owner` serves the owner tools instead, so an agent session answers questions without a shell. It needs

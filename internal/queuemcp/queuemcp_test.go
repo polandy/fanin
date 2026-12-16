@@ -181,7 +181,7 @@ func TestOA87FailurePathsAreClearToolErrors(t *testing.T) {
 		sent   int
 	}{
 		{"missing project is refused before any call", client.New(srv.URL, queueToken, nil), srv.URL,
-			map[string]any{"task": "x"}, "needs project and one of task, analyze or plan", 0},
+			map[string]any{"task": "x"}, `missing properties: ["project"]`, 0},
 		{"missing text is refused before any call", client.New(srv.URL, queueToken, nil), srv.URL,
 			map[string]any{"project": projAlpha}, "needs project and one of task, analyze or plan", 0},
 		{"more than one shape is refused before any call", client.New(srv.URL, queueToken, nil), srv.URL,

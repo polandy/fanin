@@ -16,6 +16,8 @@ const (
 	envConfig = "FANIN_CONFIG"
 	envURL    = "FANIN_URL"
 	envToken  = "FANIN_TOKEN"
+	// envQueueToken holds the queue token of `fanin mcp --tier queue`.
+	envQueueToken = "FANIN_QUEUE_TOKEN"
 )
 
 func main() {
