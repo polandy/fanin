@@ -118,8 +118,9 @@ fanind's reaper removes what a finished task leaves behind; `fanin sweep` shows 
 **SW-18**
 - Given: a project with `worktree_dir`, on every reconcile pass (so after each terminal task transition and at the
   first pass after start-up).
-- Then: each directory there named like the project's worktrees that no open task owns (`worktree.Owns`: its task is
-  done or canceled, or no task has it) is removed through `Remove`. A directory of an open or failed task stays; a dirty
+- Then: each directory there named like the project's worktrees that a done or canceled task owns (`worktree.Owns`) is
+  removed through `Remove`. A directory no task owns is never removed; one `resource_kept` event `skipped: not
+  owned` names it, once. A directory of an open or failed task stays; a dirty
   or unpushed one stays and one `resource_kept` event per distinct failure names it. A project without `worktree_dir`
   is not swept.
 - Source: as SW-17. Test: `internal/sched/sweep_trees_test.go`. Mark: CHANGES (new).

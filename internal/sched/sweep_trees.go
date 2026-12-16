@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,8 +14,12 @@ import (
 	"github.com/polandy/fanin/internal/worktree"
 )
 
-// sweepTrees removes every directory of a project's worktree_dir that no open task owns, on each reconcile pass, so
-// the first pass after a start and the pass after a task ends both clean up (SCENARIOS SW-18).
+// ErrNotOwned marks a worktree_dir directory no task of the project owns; the reaper skips it (SCENARIOS SW-18).
+var ErrNotOwned = errors.New("skipped: not owned by any task; the reaper removes only worktrees of its own tasks")
+
+// sweepTrees removes the directories of a project's worktree_dir that belong to a done or canceled task, on each
+// reconcile pass, so the first pass after a start and the pass after a task ends both clean up. A directory no task
+// owns (another tool's worktree) is never removed, only reported once (SCENARIOS SW-18).
 func (s *Scheduler) sweepTrees(ctx context.Context) {
 	if s.d.Worktrees == nil {
 		return
@@ -54,6 +59,10 @@ func (s *Scheduler) sweepProject(ctx context.Context, p config.Project) error {
 			}
 		}
 		if open {
+			continue
+		}
+		if owner == "" {
+			s.sweepKept(ctx, p, "", dir, ErrNotOwned)
 			continue
 		}
 		if err := s.d.Worktrees.Remove(ctx, p, dir); err != nil {
