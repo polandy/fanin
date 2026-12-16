@@ -60,7 +60,7 @@ func TestSweepWorktreeDir(t *testing.T) {
 		}
 	})
 
-	t.Run("SW-18_the_sweep_removes_a_finished_and_an_unowned_directory_and_keeps_the_rest", func(t *testing.T) {
+	t.Run("SW-18_the_sweep_removes_a_finished_directory_and_keeps_the_rest", func(t *testing.T) {
 		h, dir := sweepHarness(t, "alpha-a5-done", "alpha-a6-open", "alpha-a7-failed", "alpha-a9-nobody", "beta-a1-x",
 			"alpha")
 		h.addTask(model.Task{ID: "a5", State: model.TaskDone})
@@ -74,9 +74,27 @@ func TestSweepWorktreeDir(t *testing.T) {
 		got := h.wt.removedAll()
 		slices.Sort(got)
 		got = slices.Compact(got)
-		want := []string{filepath.Join(dir, "alpha-a5-done"), filepath.Join(dir, "alpha-a9-nobody")}
+		want := []string{filepath.Join(dir, "alpha-a5-done")}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("removed (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("SW-18_a_clean_pushed_directory_no_task_owns_stays_and_is_reported_once", func(t *testing.T) {
+		h, dir := sweepHarness(t, "alpha-foreign")
+		h.start()
+		h.reapPass()
+		h.reapPass()
+		if got := h.wt.removedAll(); len(got) != 0 {
+			t.Errorf("removed = %v, want none", got)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "alpha-foreign")); err != nil {
+			t.Errorf("directory of no task: %v, want it kept", err)
+		}
+		kept := h.events("", model.EventResourceKept)
+		if len(kept) != 1 || !strings.Contains(kept[0], "skipped: not owned") ||
+			!strings.Contains(kept[0], filepath.Join(dir, "alpha-foreign")) {
+			t.Errorf("resource_kept events = %q, want one 'skipped: not owned' naming the directory", kept)
 		}
 	})
 
