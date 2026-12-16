@@ -68,6 +68,13 @@ func restartFactEvents(id model.TaskID) []model.Event {
 		step(factRunB, string(model.VerifyOutcomePass)),
 		ev(model.EventResultReported, factRunB, "done_pr #7", nil),
 		ev(model.EventRunState, factRunB, string(model.RunReported), nil),
+		ev(model.EventAutoAnswered, "", "auto-answered t1: resume", nil),
+		ev(model.EventAutoAnswered, "", "auto-answered t1: retry gate", nil),
+		ev(model.EventArbiterRuled, "", "ruled", nil),
+		ev(model.EventLateResult, factRunA, "done_pr", nil),
+		ev(model.EventReconciled, factRunA, model.ReconcileLateKept+"fa-1 (done_pr)", nil),
+		ev(model.EventLateResult, factRunA, "pushed", nil),
+		ev(model.EventReconciled, factRunB, "stale question closed", nil),
 	}
 }
 
@@ -154,6 +161,11 @@ func runFactsFromEvents(t *testing.T, s *Store, task model.TaskID, id model.RunI
 			f.ResultSeq = e.Seq
 		case e.Type == model.EventRunState:
 			f.StateSeq = e.Seq
+		case e.Type == model.EventLateResult:
+			f.LateSeq = e.Seq
+		case e.Type == model.EventReconciled && slices.ContainsFunc(model.LateReconcileDetails,
+			func(p string) bool { return strings.HasPrefix(e.Detail, p) }):
+			f.LateDecidedSeq = e.Seq
 		case e.Type == model.EventProgress:
 			f.Progress = e.Detail
 			if _, o, ok := oracleVerify(e); ok && o != "" {
