@@ -11,8 +11,8 @@ import (
 func TestQL40TimingRule(t *testing.T) {
 	for _, want := range []string{"never fixed by a longer timeout", "test.slow()", "completion signal",
 		"injected clock", prompt.RootCauseLabel} {
-		if !strings.Contains(prompt.TimingRule, want) {
-			t.Errorf("TimingRule lacks %q: %s", want, prompt.TimingRule)
+		if rule := prompt.TimingRule; !strings.Contains(rule, want) {
+			t.Errorf("TimingRule lacks %q: %s", want, rule)
 		}
 	}
 	t.Run("QL-40_the_fix_nudge_carries_it", func(t *testing.T) {

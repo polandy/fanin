@@ -114,14 +114,11 @@ const (
 	ReasonGuardedPath GateReason = "guarded_path"
 	// ReasonVerifyFailed is a head whose verify run failed or has not posted its status (SCENARIOS VF-10).
 	ReasonVerifyFailed GateReason = "verify_failed"
-	// ReasonTimingFix is a PR whose diff only loosens test timing (SCENARIOS QL-39).
-	ReasonTimingFix GateReason = "timing_fix"
 )
 
 // AllGateReasons lists every GateReason.
 var AllGateReasons = []GateReason{ReasonCIRed, ReasonReviewNotReady, ReasonBehind, ReasonConflict,
-	ReasonChecksPending, ReasonClosed, ReasonGuardedPath, ReasonVerifyFailed, ReasonLearned,
-	ReasonTimingFix}
+	ReasonChecksPending, ReasonClosed, ReasonGuardedPath, ReasonVerifyFailed, ReasonLearned, ReasonTimingFix}
 
 // ReviewFailed is the verdict of a review_result whose review run failed or timed out.
 const ReviewFailed ReviewVerdict = "failed"

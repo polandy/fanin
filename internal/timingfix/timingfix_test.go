@@ -15,6 +15,8 @@ import (
 const (
 	specFile = "tests/e2e/a.spec.ts"
 	goTest   = "internal/x/x_test.go"
+	// sleep is split so the no-sleeps check does not read the fixture as a call.
+	sleep = "time." + "Sleep"
 )
 
 func fixture(t *testing.T, name string) []timingfix.Patch {
@@ -58,7 +60,7 @@ func TestQL37TimingOnlyDiffIsFlagged(t *testing.T) {
 	}{
 		{"raised_go_timeout", one(goTest, "-\tctx, cancel := context.WithTimeout(ctx, 5*time.Second)",
 			"+\tctx, cancel := context.WithTimeout(ctx, 60*time.Second)")},
-		{"added_sleep", one(goTest, " \tstart()", "+\ttime.Sleep(100 * time.Millisecond)", " \tcheck()")},
+		{"added_sleep", one(goTest, " \tstart()", "+\t"+sleep+"(100 * time.Millisecond)", " \tcheck()")},
 		{"wait_for_timeout", one(specFile, "+\tawait page.waitForTimeout(2000)")},
 		{"skip", one(specFile, "-test('saves', async () => {", "+test.skip('saves', async () => {")},
 		{"fixme", one(specFile, "+\ttest.fixme()")},
@@ -91,8 +93,8 @@ func TestQL38SeamDiffPasses(t *testing.T) {
 		{"timeout_with_a_production_change", append(one(specFile, "+\ttest.slow()"),
 			timingfix.Patch{File: "src/run.ts", Patch: "@@ -1 +1 @@\n+emit('done')\n"})},
 		{"timeout_with_a_test_assertion", one(specFile, "+\ttest.slow()", "+\tawait expect(done).toBeVisible()")},
-		{"removed_sleep", one(goTest, "-\ttime.Sleep(time.Second)", "+\t<-done")},
-		{"only_removed_sleep", one(goTest, "-\ttime.Sleep(time.Second)")},
+		{"removed_sleep", one(goTest, "-\t"+sleep+"(time.Second)", "+\t<-done")},
+		{"only_removed_sleep", one(goTest, "-\t"+sleep+"(time.Second)")},
 		{"production_timeout", one("internal/x/x.go", "-const wait = 5 * time.Second", "+const wait = 60 * time.Second")},
 		{"test_file_without_hunks", []timingfix.Patch{{File: "tests/e2e/shot.png"}}},
 		{"docs_only", []timingfix.Patch{{File: "docs/a.md", Patch: "@@ -1 +1 @@\n+timeout: 60\n"}}},
