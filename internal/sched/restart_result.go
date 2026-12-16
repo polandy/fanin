@@ -53,5 +53,13 @@ func (s *Scheduler) goWhileDown(ctx context.Context, p config.Project, t model.T
 	if f.GoSeq <= f.VerdictSeq || f.GoSeq > s.cursors[p.Name] {
 		return nil
 	}
-	return s.ownerGo(ctx, p, t.ID)
+	evs, err := s.d.Store.EventsAfter(ctx, f.GoSeq-1, 1)
+	if err != nil {
+		return fmt.Errorf("read the go event: %w", err)
+	}
+	var head string
+	if len(evs) == 1 && evs[0].Seq == f.GoSeq {
+		head = evs[0].Attrs[model.AttrHead]
+	}
+	return s.ownerGo(ctx, p, t.ID, head)
 }

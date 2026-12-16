@@ -13,8 +13,7 @@ import (
 
 // The options of a gated question.
 const (
-	gatedGo     = "Go"
-	gatedGoHint = "run fanin go for the task; the PR merges"
+	gatedGoHint = "the go for this PR head; the PR merges, a moved head is refused"
 	gatedLeave  = "Leave it"
 	gatedLeaveH = "no change; the PR stays in ready for go"
 	// DraftNote ends the verdict and the question of a green PR that is still a draft.
@@ -38,11 +37,11 @@ func (s *Scheduler) awaitGo(ctx context.Context, p config.Project, run model.Run
 	if err := s.ready(ctx, p, run, v); err != nil {
 		return err
 	}
-	return s.askGated(ctx, p, run.TaskID, fmt.Sprintf("PR #%d is green and waits for your go: %s", v.PR, why))
+	return s.askGated(ctx, p, run.TaskID, res.Head, fmt.Sprintf("PR #%d is green and waits for your go: %s", v.PR, why))
 }
 
-// askGated asks the owner about task once while no gated question of it is open.
-func (s *Scheduler) askGated(ctx context.Context, p config.Project, id model.TaskID, text string) error {
+// askGated asks the owner about task once while no gated question of it is open; its Go binds to PR head (MG-34).
+func (s *Scheduler) askGated(ctx context.Context, p config.Project, id model.TaskID, head, text string) error {
 	if s.d.Owner == nil {
 		return nil
 	}
@@ -56,7 +55,7 @@ func (s *Scheduler) askGated(ctx context.Context, p config.Project, id model.Tas
 		}
 	}
 	q := model.OwnerQuestion{ID: rand.Text(), TaskID: id, Project: p.Name, Kind: model.QuestionGated, Question: text,
-		Options: []model.Option{{Label: gatedGo, Description: gatedGoHint},
+		Head: head, Options: []model.Option{{Label: model.GatedGo, Description: gatedGoHint},
 			{Label: gatedLeave, Description: gatedLeaveH}},
 		Recommended: 0}
 	if _, err := s.d.Owner.AskNote(ctx, q); err != nil {
@@ -84,13 +83,9 @@ func (s *Scheduler) watchGated(ctx context.Context, p config.Project) error {
 	if err != nil {
 		return fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
 	}
-	timers, err := s.d.Store.ArmedTimers(ctx)
+	armed, err := s.armedTasks(ctx)
 	if err != nil {
-		return fmt.Errorf("sched: read the armed timers: %w", err)
-	}
-	armed := map[model.TaskID]bool{}
-	for _, t := range timers {
-		armed[t.TaskID] = true
+		return err
 	}
 	for _, t := range tasks {
 		if t.State != model.TaskGating || s.waitsOnSomething(ctx, t.ID, armed) {
@@ -106,7 +101,7 @@ func (s *Scheduler) watchGated(ctx context.Context, p config.Project) error {
 		if err != nil {
 			return err
 		}
-		if !ok || v.State != model.VerdictGreen || v.Ready || s.headMovedOn(t.ID, v) {
+		if !stuckGreen(v, ok) || s.headMovedOn(t.ID, v) {
 			continue
 		}
 		due := v.At.Add(grace)
@@ -114,15 +109,112 @@ func (s *Scheduler) watchGated(ctx context.Context, p config.Project) error {
 			s.stallWake = earliest(s.stallWake, due)
 			continue
 		}
-		s.logFor(p.Name, t.ID, "").ErrorContext(ctx, "sched: gating task is green but neither merges nor waits for the owner",
-			"pr", v.PR)
-		text := fmt.Sprintf("Task %s: PR #%d is green but neither merges nor waits for your go: no merge runs and "+
-			"nothing is held. Read fanind's log, or run fanin go.", t.ID, v.PR)
-		if err := s.askGated(ctx, p, t.ID, text); err != nil {
+		if err := s.recheckGreen(ctx, p, t.ID, v); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// stuckGreen says whether verdict v, ok false when there is none, is green but not ready.
+func stuckGreen(v model.GateVerdict, ok bool) bool {
+	return ok && v.State == model.VerdictGreen && !v.Ready
+}
+
+// recheckGreen reads the gate of the PR of stuck task id once off the loop before the owner is asked: its verdict
+// v may be for a head that moved meanwhile (SCENARIOS MG-16).
+func (s *Scheduler) recheckGreen(ctx context.Context, p config.Project, id model.TaskID, v model.GateVerdict) error {
+	if s.d.Gates == nil {
+		return s.askStuckGreen(ctx, p, id, v, v.Head)
+	}
+	runs, err := s.d.Store.Runs(ctx, id)
+	if err != nil {
+		return fmt.Errorf("sched: read the runs of %s: %w", id, err)
+	}
+	run, pr, ok := gatedPR(runs)
+	if !ok {
+		return nil
+	}
+	s.stuckReads[id] = true
+	log := s.logFor(p.Name, id, run.ID)
+	s.goCounted(ctx, log, func(ctx context.Context) {
+		res, err := s.readStuck(ctx, p, pr)
+		s.post(ctx, func(ctx context.Context) {
+			delete(s.stuckReads, id)
+			if err := s.stuckRead(ctx, p, run, pr, v, res, err); err != nil {
+				log.ErrorContext(ctx, "sched: stuck green check failed", "pr", pr, "err", err)
+			}
+		})
+	})
+	return nil
+}
+
+// readStuck reads the gate of PR pr of p once.
+func (s *Scheduler) readStuck(ctx context.Context, p config.Project, pr int) (gate.Result, error) {
+	r, target, err := s.d.Gates.For(ctx, p, pr)
+	if err != nil {
+		return gate.Result{}, err
+	}
+	return gate.Read(ctx, r, target)
+}
+
+// stuckRead asks the owner about the stuck task of run only when the read res, or readErr, finds the PR green on
+// the head of its verdict v and the task still waits on nothing; any other read gates the current head again.
+func (s *Scheduler) stuckRead(ctx context.Context, p config.Project, run model.Run, pr int, v model.GateVerdict,
+	res gate.Result, readErr error) error {
+	id := run.TaskID
+	task, err := s.d.Store.Task(ctx, id)
+	if err != nil {
+		return fmt.Errorf("sched: read task %s: %w", id, err)
+	}
+	armed, err := s.armedTasks(ctx)
+	if err != nil {
+		return err
+	}
+	if task.State != model.TaskGating || s.waitsOnSomething(ctx, id, armed) {
+		return nil
+	}
+	cur, ok, err := s.latestVerdict(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !stuckGreen(cur, ok) || !cur.At.Equal(v.At) || cur.Head != v.Head {
+		return nil
+	}
+	log := s.logFor(p.Name, id, run.ID)
+	if readErr == nil && res.Verdict.IsGreen() && res.Head != "" && (v.Head == "" || res.Head == v.Head) {
+		return s.askStuckGreen(ctx, p, id, v, res.Head)
+	}
+	log.InfoContext(ctx, "sched: stuck green verdict is stale; the gate reads the current head again", "pr", pr,
+		"verdict_head", v.Head, "head", res.Head, "verdict", res.Verdict, "err", readErr)
+	return s.gateTurn(ctx, p, run, pr)
+}
+
+// askStuckGreen logs stuck task id and asks the owner once about its green verdict v, the go bound to head.
+func (s *Scheduler) askStuckGreen(ctx context.Context, p config.Project, id model.TaskID, v model.GateVerdict,
+	head string) error {
+	s.logFor(p.Name, id, "").ErrorContext(ctx, "sched: gating task is green but neither merges nor waits for the owner",
+		"pr", v.PR, "head", head)
+	text := fmt.Sprintf("Task %s: PR #%d is green but neither merges nor waits for your go: no merge runs and "+
+		"nothing is held. Read fanind's log, or answer Go to merge it.", id, v.PR)
+	if head != "" {
+		text = fmt.Sprintf("Task %s: PR #%d is green at head %s but neither merges nor waits for your go: no merge "+
+			"runs and nothing is held. Read fanind's log, or answer Go to merge that head.", id, v.PR, head)
+	}
+	return s.askGated(ctx, p, id, head, text)
+}
+
+// armedTasks are the tasks with an armed timer.
+func (s *Scheduler) armedTasks(ctx context.Context) (map[model.TaskID]bool, error) {
+	timers, err := s.d.Store.ArmedTimers(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("sched: read the armed timers: %w", err)
+	}
+	armed := map[model.TaskID]bool{}
+	for _, t := range timers {
+		armed[t.TaskID] = true
+	}
+	return armed, nil
 }
 
 // regateUnparsed reads the gate again for gating task t whose latest verdict cannot be parsed; the new verdict
@@ -141,9 +233,9 @@ func (s *Scheduler) regateUnparsed(ctx context.Context, p config.Project, t mode
 }
 
 // waitsOnSomething says whether gating task id has a worker turn, held merge, lease, gate wait, timer or slot wait that will
-// move it on its own.
+// move it on its own, or a stuck green check in flight.
 func (s *Scheduler) waitsOnSomething(ctx context.Context, id model.TaskID, armed map[model.TaskID]bool) bool {
-	if s.busy[id] != turnIdle || armed[id] || s.slotWaits[id] != nil {
+	if s.busy[id] != turnIdle || armed[id] || s.slotWaits[id] != nil || s.stuckReads[id] {
 		return true
 	}
 	if _, gating := s.gates[id]; gating {

@@ -475,8 +475,11 @@ the hold. If it reports `nothing` instead, the next PR that is green on every ga
 lifts when main reads green. If main stays red after that merge, the hold stays and holds the next merge.
 
 A green PR that needs your go (a guard loosening, a release, `merge.policy: go`) waits in `gating` as ready for go and
-raises one question naming the PR and the finding; `fanin go <task>` merges it. A gating task that is green but
-neither merges nor waits for you raises the same question after `loop_stall_after`.
+raises one question naming the PR and the finding; `fanin go <task>`, or the answer `Go`, merges it. The question is
+for the PR head it was asked about: a `Go` after the head moved is refused, and fanind gates the new head and asks
+again once it is green. A gating task that is green but neither merges nor waits for you raises the same question
+after `loop_stall_after`, but only after fanind read the PR again and found that same head still green; a newer head
+with pending checks is gated instead.
 
 A `ci` hold comes from a failed check on the base branch's head and names its fix task. It needs no lift by hand
 once the base is green again: fanind reads the base head before each merge and every 5 minutes, lifts the hold when

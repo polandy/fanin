@@ -76,6 +76,9 @@ const (
 // answer moves the milestone (see SCENARIOS MS-3, MS-7).
 const QuestionMilestone QuestionKind = "milestone"
 
+// GatedGo is the label of the option of a gated question that gives the go for the question's Head (SCENARIOS MG-34).
+const GatedGo = "Go"
+
 // ScopeWiden is the label of the option of a scope question that widens allowed_paths by the question's paths.
 const ScopeWiden = "Widen allowed_paths"
 
@@ -137,6 +140,8 @@ type OwnerQuestion struct {
 	Retryable bool
 	// Arbiter marks a question raised from an arbiter ruling; only its events carry it, no column stores it.
 	Arbiter bool
+	// Head is the PR head a gated question was asked for; its GatedGo answer binds the go to it (SCENARIOS MG-34).
+	Head string
 	// Recommended is the index into Options of the asker's recommendation.
 	Recommended int
 	// TaskRevision is the task's revision when the question was asked; an answer names it (see SCENARIOS OA-9).

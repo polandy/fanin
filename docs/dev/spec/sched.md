@@ -1089,6 +1089,30 @@ A green PR that is a draft (`forge.PR.Draft`, `gate.Result.Draft`) is never merg
 for go with one `gated` question and the note `DraftNote`, and a re-gate under the merge lock that still reads a draft
 waits again instead of calling the forge (MG-19).
 
+### The gated question and its Go (MG-15, MG-16, MG-34)
+
+A green PR that waits for the owner's go raises one `gated` question (`askGated`). The question stores the PR head it
+was asked for (`model.OwnerQuestion.Head`, column `owner_questions.head`), the head of the green verdict. Its options
+are `Go` (`model.GatedGo`) and `Leave it`; `Leave it` only acknowledges it.
+
+`Go` is the owner's go for that head: `owner.Service` records the answer and appends `owner_go` with the attr `head`
+in one transaction (`answerGatedGo`). Before it does, it reads the task's known heads (`Tx.PRHeads`: `gated_head`, the
+head of the last gate turn, and the head of the newest gate verdict); when either is set and is not the question's
+head, the answer is refused with `owner.ErrHeadMoved` (which also wraps `ErrNotReady`, 409), nothing is recorded and
+the question stays open. The scheduler binds a go that names a head to that head (`goHead`) instead of the ready
+head, and drops it, starting no merge, when the task's gated head is already another one; the re-gate under the merge
+lock then merges only that head (`mergeEnd.moved` for any other). `goWhileDown` reads the head of the stored
+`owner_go` too. `fanin go` names no head and keeps binding to the ready head (MG-12).
+
+The stuck check (`watchGated`, MG-16) raises a gating task whose newest verdict is green but not ready and that waits
+on nothing after `loop_stall_after`. That verdict may be for a head that moved before fanind's head poll saw it, so the
+check never asks from the stored verdict alone: it reads the gate of the PR once off the loop (`recheckGreen`, one
+`gate.Read` per task at a time, `stuckReads`, which counts as something the task waits on). Back on the loop
+(`stuckRead`) it asks only when the task is still gating on the same verdict, still waits on nothing and the read is
+green on the verdict's head (any head when the verdict names none); the question carries that head. Any other read, a
+moved head, checks not green, or an unreadable gate, asks nothing and starts a gate turn on the current head, so the
+task keeps gating and the gate of the new head decides. Without `Deps.Gates` it asks from the verdict.
+
 A base that went red without a fanind merge gets its hold from the base watch (MG-24 to MG-26). `Run` arms one
 `base_watch` timer per project with `Deps.BaseCI` (no task, due every `BaseWatchEvery`, 5 min; a project added by a
 reload gets one too). Each tick re-arms, then reads off the loop, one read per project at a time, under the

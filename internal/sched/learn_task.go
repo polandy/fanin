@@ -36,7 +36,7 @@ func (s *Scheduler) learnOnRed(ctx context.Context, p config.Project, cause mode
 // ownerEvent applies an owner_go or owner_intervened event.
 func (s *Scheduler) ownerEvent(ctx context.Context, p config.Project, ev model.Event) error {
 	if ev.Type == model.EventOwnerGo {
-		return s.ownerGo(ctx, p, ev.TaskID)
+		return s.ownerGo(ctx, p, ev.TaskID, ev.Attrs[model.AttrHead])
 	}
 	s.learnOnIntervened(ctx, p, ev.Attrs[model.AttrKind])
 	return nil

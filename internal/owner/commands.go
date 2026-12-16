@@ -38,12 +38,48 @@ func checkGo(ctx context.Context, tx *store.Tx, id model.TaskID) (model.Task, er
 
 // goTx is Go inside tx.
 func goTx(ctx context.Context, tx *store.Tx, id model.TaskID) error {
+	return goHeadTx(ctx, tx, id, "")
+}
+
+// goHeadTx is goTx whose go binds to PR head when it is set; the scheduler merges no other head on it (MG-34).
+func goHeadTx(ctx context.Context, tx *store.Tx, id model.TaskID, head string) error {
 	task, err := checkGo(ctx, tx, id)
 	if err != nil {
 		return err
 	}
-	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventOwnerGo, Project: task.Project, TaskID: id, Detail: goDetail})
+	ev := model.Event{Type: model.EventOwnerGo, Project: task.Project, TaskID: id, Detail: goDetail}
+	if head != "" {
+		ev.Attrs = model.Attrs{model.AttrHead: head}
+	}
+	_, err = tx.AppendEvent(ctx, ev)
 	return err
+}
+
+// answerGatedGo records the Go answer to gated question q and gives the go for the PR head q was asked for; a head
+// that moved since is ErrHeadMoved and records nothing, as the gate of the new head decides again (MG-34).
+func (s *Service) answerGatedGo(ctx context.Context, q model.OwnerQuestion, d Delivery) error {
+	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		if q.Head != "" {
+			gated, verdict, err := tx.PRHeads(ctx, q.TaskID)
+			if err != nil {
+				return err
+			}
+			for _, cur := range []string{gated, verdict} {
+				if cur != "" && cur != q.Head {
+					return fmt.Errorf("%w (%w): the question was asked for head %s, the PR is now at %s; fanin gates "+
+						"the new head and asks again when it is green", ErrHeadMoved, ErrNotReady, q.Head, cur)
+				}
+			}
+		}
+		if err := tx.AnswerQuestion(ctx, q.ID, d.Recorded(), model.AnsweredByOwner); err != nil {
+			return err
+		}
+		return goHeadTx(ctx, tx, q.TaskID, q.Head)
+	})
+	if err != nil {
+		return fmt.Errorf("owner: go of gated question %q of task %q: %w", q.ID, q.TaskID, err)
+	}
+	return nil
 }
 
 // cancelRun ends the task's latest run canceled when it is still open.

@@ -46,6 +46,8 @@ var (
 	ErrDelivery = errors.New("owner: delivery failed")
 	// ErrNotReady is a go on a task that is not waiting for one.
 	ErrNotReady = errors.New("owner: task not ready")
+	// ErrHeadMoved is a gated question's Go for a PR head that is no longer the task's; it also wraps ErrNotReady.
+	ErrHeadMoved = errors.New("owner: PR head moved")
 	// ErrNotCancellable is a cancel of a task that is done, merged or already canceled.
 	ErrNotCancellable = errors.New("owner: task cannot be cancelled")
 	// ErrBadReplacement is a cancel whose replacement is unknown, dead, of another project or closes a wait cycle.
@@ -343,6 +345,9 @@ func (s *Service) AnswerText(ctx context.Context, task model.TaskID, raw, text s
 		}
 		d.Note, err = s.milestones.AnswerMilestone(ctx, q, d)
 		return d, err
+	}
+	if q.Kind == model.QuestionGated && d.Text == model.GatedGo {
+		return d, s.answerGatedGo(ctx, q, d)
 	}
 	if q.Kind == model.QuestionMockup && (d.Text == MockupApprove || d.Text == MockupReject) {
 		d.Note, err = s.answerMockup(ctx, q, d)

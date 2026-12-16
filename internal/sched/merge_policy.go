@@ -50,13 +50,23 @@ func (s *Scheduler) bindReady(id model.TaskID, head string) {
 	s.readyHead[id] = head
 }
 
-// ownerGo applies the owner's go on task id: a PR task's go is for the head of the ready verdict.
-func (s *Scheduler) ownerGo(ctx context.Context, p config.Project, id model.TaskID) error {
+// ownerGo applies the owner's go on task id: a PR task's go is for head when the go names one (a gated question's
+// Go, MG-34), else for the head of the ready verdict. A go for a head the task moved past is refused.
+func (s *Scheduler) ownerGo(ctx context.Context, p config.Project, id model.TaskID, head string) error {
 	task, err := s.d.Store.Task(ctx, id)
 	if err != nil {
 		return fmt.Errorf("sched: read task %s for its go: %w", id, err)
 	}
-	if h := s.readyHead[id]; h != "" && task.Shape != model.ShapeAnalysis {
+	h := s.readyHead[id]
+	if head != "" {
+		if cur := cmp.Or(s.heads.gated[id], h); cur != "" && cur != head {
+			s.logFor(p.Name, id, "").WarnContext(ctx, "sched: go refused: it was given for an older PR head; the gate of "+
+				"the new head asks again", "go_head", head, "head", cur)
+			return nil
+		}
+		h = head
+	}
+	if h != "" && task.Shape != model.ShapeAnalysis {
 		s.goHead[id] = h
 	}
 	if err := s.closeGated(ctx, id); err != nil {
