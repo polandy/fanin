@@ -76,6 +76,10 @@ These scenarios cover how merges are serialised and what happens after one.
     records `hold_passed` (`<detail> <hold id>`) once per task. Its merge is admitted past the hold (MG-19),
     `fix_lane_slots` still apply, and a stop hold still keeps it. A fix-lane task that was not expedited and any
     other task wait as before.
+  - A new hold takes an open task as its fix task instead of queuing a second one when an earlier hold's fix task
+    stands, or when the task's open PR has no failed or cancelled check (pending checks still gate) and its diff touches a
+    failing job. Nothing is queued; a `suspect_test` event on the reused task names it ("no fix task queued: open
+    task <id> already names <red checks>", the text of the verify-red suspect match, BR-6).
   - The fix's merge lifts the hold and nudges the other workers with `NUDGE_CI_FIXED`.
   - A ci hold marks its fix task as fix lane for good (`tasks.fix_lane`, also for `hold add ci --fix` and `hold
     fix`): a lifted hold (e.g. a green base) leaves the running fix in the lane, and the lift nudges every live
@@ -96,8 +100,8 @@ These scenarios cover how merges are serialised and what happens after one.
     hand-opened hold, not an exemption of high-priority tasks, was chosen because the hold model already carries
     the fix task, the slot, the lift on green and the recheck timer.
   - A new hold adopts an existing fix instead of queueing a duplicate: an unfinished task of the project titled
-    `fix red CI on …` (a fix task of an earlier hold), else the first unfinished task whose open PR is green on
-    every check and whose diff touches a failing job (a workflow file, or a file whose name is part of a failing
+    `fix red CI on …` (a fix task of an earlier hold), else the first unfinished task whose open PR has no failed
+    or cancelled check (pending checks still gate) and whose diff touches a failing job (a workflow file, or a file whose name is part of a failing
     check's name). An unreadable PR is no verdict: the merge goes to the owner and no hold opens.
   - `fanin hold fix <hold> <task>` points an active ci hold at an existing unfinished task of its project that no
     other ci hold names; the task's merge then lifts it.

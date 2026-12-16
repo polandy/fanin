@@ -271,8 +271,15 @@ func linkNamingTask(ctx context.Context, tx *store.Tx, project string, run model
 	if err := tx.AddSuspectWait(ctx, project, test, run.TaskID); err != nil {
 		return err
 	}
-	_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventSuspectTest, Project: project, TaskID: run.TaskID,
-		RunID: run.ID, Detail: fmt.Sprintf(SuspectFixExistsDetail, open, test)})
+	return appendFixReused(ctx, tx, project, run.TaskID, run.ID, open, test)
+}
+
+// appendFixReused records that no fix task was queued for what because open already names it; the verify-red
+// suspect match and the ci hold on a red base share it.
+func appendFixReused(ctx context.Context, tx *store.Tx, project string, task model.TaskID, run model.RunID,
+	open model.TaskID, what string) error {
+	_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventSuspectTest, Project: project, TaskID: task,
+		RunID: run, Detail: fmt.Sprintf(SuspectFixExistsDetail, open, what)})
 	return err
 }
 

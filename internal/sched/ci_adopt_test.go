@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -84,6 +85,10 @@ func TestCIHoldAdoptsAFix(t *testing.T) {
 		if got := r.taskIDs(); !slices.Equal(got, []model.TaskID{"a1", "a2"}) {
 			t.Errorf("tasks = %v, want no new fix task", got)
 		}
+		want := fmt.Sprintf(SuspectFixExistsDetail, "a1", checkBuild)
+		if evs := r.events("a1", model.EventSuspectTest); len(evs) != 1 || evs[0] != want {
+			t.Errorf("suspect_test events on a1 = %+v, want one with detail %q", evs, want)
+		}
 		r.goMerge("a1")
 		r.until(r.taskIn("a1", model.TaskDone))
 		r.until(r.taskIn("a2", model.TaskDone))
@@ -106,6 +111,9 @@ func TestCIHoldAdoptsAFix(t *testing.T) {
 		hs := r.holds()
 		if len(hs) != 1 || hs[0].FixTask == "a1" || hs[0].FixTask == "a2" {
 			t.Errorf("holds = %+v, want a hold on a new fix task", hs)
+		}
+		if evs := r.events("a1", model.EventSuspectTest); len(evs) != 0 {
+			t.Errorf("suspect_test events on a1 = %+v, want none", evs)
 		}
 	})
 
