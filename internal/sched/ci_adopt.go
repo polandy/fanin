@@ -16,7 +16,7 @@ import (
 
 // CIFixes judges the pull requests of a project against a red base branch (SCENARIOS MG-8).
 type CIFixes interface {
-	// FixesRed reports whether open PR pr has no failed check and its diff touches a failing job of red.
+	// FixesRed reports whether open PR pr has only successful, skipped or pending checks and its diff touches a failing job of red.
 	FixesRed(ctx context.Context, p config.Project, pr int, red []string) (bool, error)
 	// Merged reports whether PR pr is merged, by fanind or by anyone else.
 	Merged(ctx context.Context, p config.Project, pr int) (bool, error)
@@ -54,7 +54,7 @@ func (s *Scheduler) openCIHold(ctx context.Context, p config.Project, log *slog.
 }
 
 // adoptableFix returns an unfinished task of p that already fixes red: a fix task of an earlier hold, else a task
-// whose open PR is green and touches a failing job; "" when there is none (SCENARIOS MG-8).
+// whose open PR has no failed check (pending ones still gate) and touches a failing job; "" when there is none (SCENARIOS MG-8).
 func (s *Scheduler) adoptableFix(ctx context.Context, p config.Project, red []string) (model.TaskID, error) {
 	tasks, err := s.openFixCandidates(ctx, p.Name)
 	if err != nil {
