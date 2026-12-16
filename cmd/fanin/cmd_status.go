@@ -191,6 +191,9 @@ func statusLine(snap wire.Snapshot, project string) (string, error) {
 	return strings.Join(fields, fieldSpacer), nil
 }
 
+// pauseFixLaneOpen marks a pause under which the project's expedited fix-lane task still runs (SCENARIOS FP-20).
+const pauseFixLaneOpen = "fix lane open"
+
 // pauseNote names a paused project with when the pause began and when it ends by itself (SCENARIOS FP-16).
 func pauseNote(snap wire.Snapshot, project string) string {
 	for _, info := range snap.ProjectInfo {
@@ -199,6 +202,9 @@ func pauseNote(snap wire.Snapshot, project string) string {
 		}
 		note := "project paused"
 		var parts []string
+		if info.FixLane != nil {
+			parts = append(parts, pauseFixLaneOpen)
+		}
 		if info.PausedSince != nil {
 			parts = append(parts, "since "+info.PausedSince.UTC().Format(time.RFC3339))
 		}
