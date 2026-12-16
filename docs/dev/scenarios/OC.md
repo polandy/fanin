@@ -432,7 +432,11 @@ These scenarios cover sandboxed opencode workers and the PR review.
   (no retry, never `review.ErrUnreadable`, so no broken-gate hold). A decision that links only a spec the PR does
   not change stays a blocker. A decision that links a
   changed spec document adds nothing, a body without the section reads no files, and an unreadable file list posts
-  nothing.
+  nothing. A decision saying "same spec" or "same section" right after a linked one counts as linked.
+- Then (visibility): fanind posts a follow-up comment with the blocker (ID, summary, acceptance, the decisions) that
+  reads as a not-ready review, so the nudge carries it; the `fanin/review` status describes the blocker summary and
+  links it. With a failing comment post the status still names the blocker, links the original comment and the gate
+  is red with a readable reason.
 - Source: owner task fanin-767 (decisions live in the spec, not in a decision log). Test:
   `internal/review/decisions_test.go`. Mark: CHANGES.
 
