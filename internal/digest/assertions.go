@@ -16,6 +16,8 @@ var (
 	jestTest   = regexp.MustCompile(`^\s*● (.+?)\s*$`)
 	jestFile   = regexp.MustCompile(`^\s*FAIL (\S+)\s*$`)
 	listEnd    = regexp.MustCompile(`^\s*(?:FAILURES!|ERRORS!|There w(?:as|ere) \d+ |(?:Test Suites|Tests|Snapshots|Time):)`)
+	pwMark     = regexp.MustCompile(`^\s*✘\s+\d+\s+(?:\[[^\]]+\] › )?([^\s:]+):\d+(?::\d+)? › (.+?)(?: \(\d[\d.]*m?s\))?$`)
+	pwError    = regexp.MustCompile(`^\s*Error: \S`)
 	codeFrame  = regexp.MustCompile(`^\s*>?\s*\d+ \||^\s+\|`)
 )
 
@@ -38,7 +40,16 @@ func (g *group) assertions(msg string) {
 		g.file(strings.SplitN(id, "::", 2)[0])
 	case playwright.MatchString(msg):
 		m := playwright.FindStringSubmatch(msg)
-		g.test(m[1] + " › " + m[2])
+		g.pwFailure(m[1], m[2])
+	case pwMark.MatchString(msg):
+		m := pwMark.FindStringSubmatch(msg)
+		g.pwFailure(m[1], m[2])
+	case g.pwWait && pwError.MatchString(msg):
+		g.pwWait = false
+		if g.pwCause == "" {
+			g.pwCause = NormaliseError(msg)
+		}
+		g.open(blockList, 0, msg)
 	case phpunit.MatchString(msg):
 		g.test(phpunit.FindStringSubmatch(msg)[1])
 		g.open(blockList, 0, msg)
@@ -66,6 +77,13 @@ func (g *group) assertions(msg string) {
 			g.assert(msg)
 		}
 	}
+}
+
+// pwFailure takes a Playwright failure header: the test, its spec file, and the Error line that follows it.
+func (g *group) pwFailure(file, name string) {
+	g.test(file + " › " + name)
+	g.file(file)
+	g.pwWait = true
 }
 
 // goContinued takes a deeper indented line of the go test message before it.

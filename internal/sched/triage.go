@@ -29,6 +29,11 @@ const (
 	TriageRecommended = "; recommended: "
 	// TriageNote is the open item a capability triage adds to the run's handover; the diagnosis follows.
 	TriageNote = "Triage (capability): %s"
+	// LogsUnreadable leads the diagnosis of a red whose CI log could not be read; the reason follows (SCENARIOS TR-9).
+	LogsUnreadable = "logs unreadable: "
+	// OwnTestFailure leads the diagnosis of a red caused by a test inside the task's own paths; the failing step and
+	// its first error follow (SCENARIOS TR-8).
+	OwnTestFailure = "the task's own test fails: "
 	// TriageUsageWhat labels the triage run's token usage.
 	TriageUsageWhat = "triage"
 	// TriageLostDetail is the diagnosis of a triage whose lease an earlier fanind left.
@@ -126,6 +131,16 @@ func (s *Scheduler) startTriage(ctx context.Context, p config.Project, run model
 	task, err := s.d.Store.Task(ctx, run.TaskID)
 	if err != nil {
 		return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
+	}
+	if res.Cause == gate.CauseCI && s.d.FailLog != nil {
+		d := s.ciDigest(ctx, p, run, pr)
+		switch {
+		case d.Unreadable != "":
+			return s.triaged(ctx, p, run, pr, res, triage.Result{}, fmt.Errorf("%s%s", LogsUnreadable, d.Unreadable))
+		case ownCodeFailure(d, task.AllowedPaths):
+			return s.triaged(ctx, p, run, pr, res, triage.Result{Class: triage.ClassCapability,
+				Diagnosis: OwnTestFailure + redStep(d)}, nil)
+		}
 	}
 	req := triage.Request{Project: p.Name, Dir: p.Path, Model: p.Roles.Picker.Model, Task: task.Prompt, Red: why,
 		Evidence: res.RedKey}
