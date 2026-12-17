@@ -55,13 +55,13 @@ func TestCheckWidenSC4(t *testing.T) {
 			f.Enabled, f.Paths = false, []string{"docs/note.md"}
 		}, scope.RefusedOff},
 		{"SC-33 a claude hook is protected on a push too", func(f *scope.WidenFacts) {
-			f.Paths = []string{".claude/hooks/pre-push.sh"}
+			f.Paths = []string{claudeHook}
 		}, scope.RefusedProtected},
 		{"SC-33 a feature map passes", func(f *scope.WidenFacts) {
-			f.Paths = []string{".claude/skills/verify-a/features/b.md"}
+			f.Paths = []string{featureMapB}
 		}, ""},
 		{"SC-33 a feature map passes with auto widen off", func(f *scope.WidenFacts) {
-			f.Enabled, f.Paths = false, []string{".claude/skills/verify-a/features/b.md"}
+			f.Enabled, f.Paths = false, []string{featureMapB}
 		}, ""},
 		{"SC-5 no path", func(f *scope.WidenFacts) { f.Paths = nil }, scope.RefusedNotFile},
 		{"SC-5 glob", func(f *scope.WidenFacts) { f.Paths = []string{"docs/*.md"} }, scope.RefusedNotFile},
@@ -114,6 +114,11 @@ func TestCheckWidenSC4(t *testing.T) {
 	}
 }
 
+const (
+	claudeHook  = ".claude/hooks/pre-push.sh"
+	featureMapB = ".claude/skills/verify-a/features/b.md"
+)
+
 // see SCENARIOS SC-4
 func TestAddedSC4(t *testing.T) {
 	got := scope.Added([]string{internalDir, readme}, []string{readme, aGo, aGo, "internal/x.go"})
@@ -145,9 +150,9 @@ func TestProtectedSC30(t *testing.T) {
 		{"feature map", []string{".claude/skills/verify-honeycomb/features/cull-grid.md"}, nil, nil},
 		{"feature map glob", []string{".claude/skills/verify-honeycomb/features/*.md"}, nil,
 			[]string{".claude/skills/verify-honeycomb/features/*.md"}},
-		{"feature map under a guard", []string{".claude/skills/verify-a/features/b.md"},
-			[]string{".claude/skills/**"}, []string{".claude/skills/verify-a/features/b.md"}},
-		{"claude hook", []string{".claude/hooks/pre-push.sh"}, nil, []string{".claude/hooks/pre-push.sh"}},
+		{"feature map under a guard", []string{featureMapB},
+			[]string{".claude/skills/**"}, []string{featureMapB}},
+		{"claude hook", []string{claudeHook}, nil, []string{claudeHook}},
 		{"skill script", []string{".claude/skills/verify-a/run.sh"}, nil, []string{".claude/skills/verify-a/run.sh"}},
 		{"one among many", []string{"a.go", "b.go", makefile, "c.go"}, nil, []string{makefile}},
 	}

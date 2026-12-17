@@ -244,7 +244,7 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   reason and records one decision taken by `fanind` (`fanin decision list`); no owner question. Protected: the
   project's `quality.guard_paths`, forge workflow directories and other CI directories (`.github/`, `.gitea/`,
   `.forgejo/`), verify and CI mirror scripts (`scripts/verify*`, `scripts/ci*`, `scripts/check-*`), lint, scope and
-  Claude config (`.golangci*`, `Makefile`, `.claude/`), and secret-like files (`secrets/`, `*.pem`, `*.key`, `.env*`);
+  Claude config (`.golangci*`, `Makefile`, `.claude/`, except a feature map, SC-33), and secret-like files (`secrets/`, `*.pem`, `*.key`, `.env*`);
   a glob or directory that may cover one is protected too. One protected path among many keeps the question open and
   its text names the protected paths; a recommendation to keep the scope is never answered by fanind, and a scope question fanind raised itself after a
   refusal (SC-5, SC-11) is never weighed again. A path in
@@ -282,3 +282,17 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
 - Source: owner task fanin-1041 (2026-12-16: fix-lane task 945 asked about two doc files and was parked with a second
   "unpark?" question). Test: `internal/scope/widen_test.go`, `internal/sched/scope_widen_test.go`,
   `internal/sched/pileup_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-33**
+- Given: a task whose push the guard refused for a project's feature maps (`.claude/skills/verify-<project>/features/*.md`,
+  e.g. `verify-honeycomb/features/cull-grid.md`), which its review rules require to be kept up to date, or whose
+  worker asks to widen by them in a scope question recommending `Widen allowed_paths`.
+- Then: both paths classify a path the same way (`scope.Protected`): an exact feature map file counts as a doc file
+  and fanind widens it itself (SC-4, SC-30; `scope_widened` by `fanind`, one decision, no owner question), also with
+  `scope_auto_widen` off (SC-32). Every other file under `.claude/` (hooks, `settings.json`, skill scripts), a guard
+  path, a workflow or CI directory, a verify script, lint config and secret-like files stay protected on both paths:
+  the refused push and the scope question raise the owner question naming the path. A feature map glob or directory
+  stays protected.
+- Source: owner task fanin-1060 (2026-12-17: honeycomb-503's push was widened by fanind, honeycomb-504's identical
+  question for the same three maps was refused as protected). Test: `internal/scope/widen_test.go`,
+  `internal/sched/scope_widen_test.go`. Mark: CHANGES (C-LOOP).
