@@ -924,6 +924,12 @@ the ones the PR limits (CH-8) let through, and its merges, like a `stop_all` hoo
 projects go on. Running workers go on. `fanin hold lift <id>` lifts it: the held merges start again and the next
 step fills the free slots; the task itself waits for the owner's answer to its question.
 
+A later gate of the same PR that is green (review included) lifts the hold by itself (GH-92): the scheduler lifts
+the project's active `stop` hold whose reason starts `broken gate #<n>:` for that PR's number, with a
+`hold_lifted` event ending in `a later gate of the PR is green`, and the merge goes on. A `stop` hold with any
+other reason (set by the owner, a hook or another cause), or one of another PR, stays. When a second broken gate
+reused the first one's hold, the hold keeps the first PR's number and lifts on that PR's green gate.
+
 ## Forge CI outage (GH-56)
 
 A RED `forge_outage` (the head's runs ended in `startup_failure`) is the forge's fault, not the gate's. With

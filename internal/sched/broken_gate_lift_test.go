@@ -47,7 +47,7 @@ func TestBrokenGateHoldLift(t *testing.T) {
 		if hs := r.holds(); len(hs) != 0 {
 			t.Errorf("holds = %+v, want none", hs)
 		}
-		want := "stop hold " + id + " lifted: " + "a later gate of the PR is green"
+		want := "stop hold " + id + " lifted: " + BrokenGateLiftedNote
 		if got := r.liftedDetails(); len(got) == 0 || !strings.HasPrefix(got[0], want) {
 			t.Errorf("hold_lifted = %q, want first starting %q", got, want)
 		}

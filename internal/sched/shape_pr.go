@@ -189,10 +189,9 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 		}
 		return s.redVerdict(ctx, p, run, v, res)
 	}
-	delete(s.slotWaits, run.TaskID)
-	delete(s.drainHeld, run.TaskID)
-	delete(s.sharedReds, run.TaskID)
-	s.bindReady(run.TaskID, res.Head)
+	if err := s.greenGate(ctx, p, run.TaskID, v.PR, res.Head); err != nil {
+		return err
+	}
 	if asked, err := s.mockupGate(ctx, p, task, run, v.PR); asked || err != nil {
 		return err
 	}
