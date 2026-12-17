@@ -181,7 +181,9 @@ Per render check, before the run:
 5. Each file is SHA-256 hashed. The prompt lists its path, width, size and hash, and tells the review to open
    each with `Read` and name all of them on a line `Inspected: <file>, <file>`.
 
-After the run, a comment that does not name every attached file on its `Inspected:` lines is unreadable: one retry
+After the run, a comment that does not name every attached file on its `Inspected:` lines is unreadable. The label
+counts anywhere in a line (any case, emphasis and backticks ignored) and the names after it up to the end of that
+line are read; the correction asks for the list on a line of its own. One retry
 with the correction note naming the missing files, then `review.ErrUnreadable`. `Result.Files` lists the files
 with their hashes, by width, then name. Any failure here posts nothing; the next gate tick tries again. A project with a render check
 gets no carried review: a base merge can change what renders, so its head is reviewed.
