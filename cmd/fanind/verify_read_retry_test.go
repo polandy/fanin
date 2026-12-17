@@ -31,7 +31,9 @@ func (f *flakyReadForge) PR(ctx context.Context, repo string, n int) (forge.PR, 
 	return f.statusForge.PR(ctx, repo, n)
 }
 
-func (f *flakyReadForge) RequiredChecks(context.Context, string, string) ([]string, error) { return nil, nil }
+func (f *flakyReadForge) RequiredChecks(context.Context, string, string) ([]string, error) {
+	return nil, nil
+}
 
 // stepClock advances the manual clock by every wait asked of it, as a wake-up on time.
 type stepClock struct {

@@ -10,6 +10,7 @@ import (
 	"github.com/polandy/fanin/internal/clash"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/forge/github"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/scope"
@@ -40,9 +41,9 @@ func (f *forges) For(ctx context.Context, p config.Project, pr int) (gate.Reader
 		return nil, gate.Target{}, err
 	}
 	if f.book != nil && f.book.HasUnposted(p.Name) {
-		view, err := client.PR(ctx, repo, pr)
+		view, err := f.readForStatuses(ctx, client, repo, pr)
 		if err != nil {
-			return nil, gate.Target{}, fmt.Errorf("read %s#%d to post its verify statuses: %w", repo, pr, err)
+			return nil, gate.Target{}, err
 		}
 		if _, err := postVerify(ctx, client, f.book, p.Name, repo, view); err != nil {
 			return nil, gate.Target{}, err
@@ -77,6 +78,28 @@ func (f *forges) For(ctx context.Context, p config.Project, pr int) (gate.Reader
 		t.Mirror = f.mirrors.For(p)
 	}
 	return client, t, nil
+}
+
+// readForStatuses reads the PR whose verify statuses are to be posted; a transient error is read again after each of
+// github.MergeRetryDelays on the injected clock, and an exhausted retry says so (SCENARIOS GT-17).
+func (f *forges) readForStatuses(ctx context.Context, client forge.Forge, repo string, pr int) (forge.PR, error) {
+	for i := 0; ; i++ {
+		view, err := client.PR(ctx, repo, pr)
+		if err == nil {
+			return view, nil
+		}
+		if !forge.Transient(err) {
+			return forge.PR{}, fmt.Errorf("read %s#%d to post its verify statuses: %w", repo, pr, err)
+		}
+		if i == len(github.MergeRetryDelays) {
+			return forge.PR{}, fmt.Errorf("read %s#%d to post its verify statuses, retried %d times: %w", repo, pr, i, err)
+		}
+		select {
+		case <-ctx.Done():
+			return forge.PR{}, fmt.Errorf("read %s#%d to post its verify statuses: %w", repo, pr, ctx.Err())
+		case <-f.clock.After(github.MergeRetryDelays[i]):
+		}
+	}
 }
 
 // verifyRequired reports whether PR pr changes a file matching p's verify_run.required_for; a project without
