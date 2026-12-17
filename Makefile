@@ -135,7 +135,7 @@ coverage-stable:
 # Real-process tests against fake herdr, gh, claude and git on PATH, in the packages that have them.
 INTEGRATION_PKGS = $(sort $(patsubst %/,./%,$(dir $(shell grep -rl --include='*_test.go' '^//go:build integration' $(GO_DIRS)))))
 integration:
-	scripts/check-test-time.sh $(INTEGRATION_TIMEOUT) $(TEST_TIME_WARN) go test -count=1 -tags integration -timeout=$(INTEGRATION_TIMEOUT)s $(INTEGRATION_PKGS)
+	scripts/check-test-time.sh $(INTEGRATION_TIMEOUT) $(TEST_TIME_WARN) go test -count=1 -p 1 -tags integration -timeout=$(INTEGRATION_TIMEOUT)s $(INTEGRATION_PKGS)
 
 fmt-check:
 	@out="$$(gofmt -l $(GO_DIRS))"; if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
