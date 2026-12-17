@@ -343,6 +343,11 @@ func TestPRHygieneForgeOutage(t *testing.T) {
 		if got := r.lastDetail("a1"); !strings.HasPrefix(got, HygieneFailedDetail+"#42: ") {
 			t.Errorf("task detail = %q, want the hygiene failure", got)
 		}
+		for _, want := range []string{"reads", "gate.network_outage"} {
+			if got := r.lastDetail("a1"); !strings.Contains(got, want) {
+				t.Errorf("task detail = %q, want it to say retries were tried (%q)", got, want)
+			}
+		}
 		if n := r.questionsOf("a1"); n != 1 {
 			t.Errorf("open questions = %d, want exactly one", n)
 		}
