@@ -54,6 +54,15 @@ func TestCheckWidenSC4(t *testing.T) {
 		{"SC-32 a path outside docs/dev and docs/user stays off", func(f *scope.WidenFacts) {
 			f.Enabled, f.Paths = false, []string{"docs/note.md"}
 		}, scope.RefusedOff},
+		{"SC-33 a claude hook is protected on a push too", func(f *scope.WidenFacts) {
+			f.Paths = []string{".claude/hooks/pre-push.sh"}
+		}, scope.RefusedProtected},
+		{"SC-33 a feature map passes", func(f *scope.WidenFacts) {
+			f.Paths = []string{".claude/skills/verify-a/features/b.md"}
+		}, ""},
+		{"SC-33 a feature map passes with auto widen off", func(f *scope.WidenFacts) {
+			f.Enabled, f.Paths = false, []string{".claude/skills/verify-a/features/b.md"}
+		}, ""},
 		{"SC-5 no path", func(f *scope.WidenFacts) { f.Paths = nil }, scope.RefusedNotFile},
 		{"SC-5 glob", func(f *scope.WidenFacts) { f.Paths = []string{"docs/*.md"} }, scope.RefusedNotFile},
 		{"SC-5 directory", func(f *scope.WidenFacts) { f.Paths = []string{"docs/"} }, scope.RefusedNotFile},
@@ -133,6 +142,13 @@ func TestProtectedSC30(t *testing.T) {
 		{"scope config", []string{".claude/settings.json"}, nil, []string{".claude/settings.json"}},
 		{"guard glob over a directory", []string{"docs/"}, []string{"docs/user/**"}, []string{"docs/"}},
 		{"guard file", []string{codecov}, []string{codecov}, []string{codecov}},
+		{"feature map", []string{".claude/skills/verify-honeycomb/features/cull-grid.md"}, nil, nil},
+		{"feature map glob", []string{".claude/skills/verify-honeycomb/features/*.md"}, nil,
+			[]string{".claude/skills/verify-honeycomb/features/*.md"}},
+		{"feature map under a guard", []string{".claude/skills/verify-a/features/b.md"},
+			[]string{".claude/skills/**"}, []string{".claude/skills/verify-a/features/b.md"}},
+		{"claude hook", []string{".claude/hooks/pre-push.sh"}, nil, []string{".claude/hooks/pre-push.sh"}},
+		{"skill script", []string{".claude/skills/verify-a/run.sh"}, nil, []string{".claude/skills/verify-a/run.sh"}},
 		{"one among many", []string{"a.go", "b.go", makefile, "c.go"}, nil, []string{makefile}},
 	}
 	for _, tt := range tests {
