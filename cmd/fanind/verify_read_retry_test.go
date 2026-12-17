@@ -44,7 +44,7 @@ type stepClock struct {
 func (c *stepClock) After(d time.Duration) <-chan time.Time {
 	c.waits = append(c.waits, d)
 	ch := c.Manual.After(d)
-	c.Manual.Advance(d)
+	c.Advance(d)
 	return ch
 }
 
@@ -57,11 +57,11 @@ func verifyReadRig(t *testing.T, f *flakyReadForge) (*forges, *stepClock, config
 	}
 	r := testutil.NewRecordingRunner(t)
 	t.Cleanup(r.Done)
-	r.Expect([]string{gitBin, "-C", readsDir, gitRemote, gitGetURL, gitOrigin}, testutil.Reply{Stdout: "git@github.com:o/r.git\n"})
+	r.Expect([]string{gitBin, "-C", readsDir, gitRemote, gitGetURL, gitOrigin}, testutil.Reply{Stdout: originURL})
 	clk := &stepClock{Manual: clock.NewManual(time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC))}
 	book := verify.NewBook()
 	book.Record(project, vsHead, passed("lint"))
-	p := config.Project{Name: project, Path: readsDir, Base: "main"}
+	p := config.Project{Name: project, Path: readsDir, Base: baseBranch}
 	return &forges{res: res, runner: r, clock: clk, book: book}, clk, p
 }
 
