@@ -196,7 +196,7 @@ turn starts on a `done_pr` report or on a new PR head without one (see [sched](s
 A head equal to `gated_head` starts no turn, so a webhook and a reconcile pass that see the same head give one
 `gate_started`. A head that cannot be read starts nothing and records no verdict.
 
-## Task scope (SCENARIOS SC-1 to SC-31)
+## Task scope (SCENARIOS SC-1 to SC-33)
 
 `internal/scope` owns a task's `allowed_paths`. `scope.Validate` takes at most `scope.MaxPaths` (20) entries, each
 repo-relative: none empty, absolute, with a drive prefix, a backslash, a `..` segment, a control character or a
@@ -262,11 +262,11 @@ post goes to the owner like any scope post.
 
 `scope.CheckWiden` is the one rule. It passes only when `projects.<p>.scope_auto_widen` is on (default true), every
 path is an exact file (no glob character, no trailing `/`), none matches `quality.guard_paths` or a forge workflow
-directory (`scope.WorkflowDirs`), none lies in another started task's `allowed_paths` (SC-29), the task's self-widened files
+directory (`scope.WorkflowDirs`), none is protected (`scope.Protected`, the same classification as a worker's scope question, SC-33), none lies in another started task's `allowed_paths` (SC-29), the task's self-widened files
 stay at most `scope.MaxSelfWidened` (10, summed over the task's life in `scope_self_widened`) and `allowed_paths`
 stays at most `scope.MaxPaths` after `scope.Merge` compacted it (SC-10). A request of exact files only under
 `docs/dev/` and `docs/user/` (`scope.DocDirs`) that touches no guard path and no protected path (`scope.Protected`) passes
-the first rule even where `scope_auto_widen` is off, for every project and every task including fix-lane tasks (SC-32);
+the first rule even where `scope_auto_widen` is off (as does an exact feature map file, SC-33), for every project and every task including fix-lane tasks (SC-32);
 the other rules still apply, and one workflow, CI, guard or secret file in the request keeps the whole request a scope
 question. Otherwise it returns the first rule that failed (`scope.Refusal`).
 `owner.AutoWidenTx` applies it: on a pass it widens like `fanin task scope --add` (`scope_widened`, actor
@@ -298,7 +298,7 @@ It runs at four entries:
   (`scope.ExpandBraces`) and drops a nested, unbalanced or over-long brace pattern, so no brace pattern is stored as
   a literal path; a question left with no path is refused as invalid (SC-31). `scope.Protected` lists the protected paths: `quality.guard_paths`, `scope.WorkflowDirs`,
   `scope.CIGuardPaths`, `scope.ProtectedPaths`, `scope.VerifyScripts` and `scope.SecretLike`, a glob or directory
-  counting when it may cover one (`scope.Overlaps`). A protected path (`scope.RefusedProtected`) leaves the question
+  counting when it may cover one (`scope.Overlaps`). An exact feature map file (`scope.FeatureMapGlob`, `.claude/skills/verify-<project>/features/*.md`), which a project's review rules require to be kept up to date, is a doc file and not protected, on a refused push and on a scope question alike; every other file under `.claude/` stays protected (SC-33). A protected path (`scope.RefusedProtected`) leaves the question
   open and `sched.nameProtected` appends the protected paths to its text; a recommendation to keep the scope is
   never answered. A scope question fanind raised itself after a refusal (`sched.ScopeAskText`,
   `sched.ScopeOverflowText`) is never weighed again, so the refusal stands until the owner answers. The `scope_widened` event and the decision carry the worker's question as the reason.

@@ -69,8 +69,20 @@ var VerifyScripts = []string{"scripts/verify*", "scripts/ci*", "scripts/check-*"
 func Protected(guard, paths []string) []string {
 	prot := slices.Concat(guard, WorkflowDirs, CIGuardPaths, ProtectedPaths, VerifyScripts, SecretLike)
 	return slices.DeleteFunc(slices.Clone(paths), func(p string) bool {
+		if IsFeatureMap(p) && !slices.ContainsFunc(slices.Concat(guard, WorkflowDirs, CIGuardPaths, VerifyScripts,
+			SecretLike), func(g string) bool { return Overlaps(g, p) }) {
+			return true
+		}
 		return !slices.ContainsFunc(prot, func(g string) bool { return Overlaps(g, p) })
 	})
+}
+
+// FeatureMapGlob matches a project's feature maps, which its review rules require to be kept up to date.
+const FeatureMapGlob = ".claude/skills/verify-*/features/*.md"
+
+// IsFeatureMap reports whether p is one exact feature map file; those count as docs, not as Claude config.
+func IsFeatureMap(p string) bool {
+	return exactFile(p) && Match(FeatureMapGlob, p)
 }
 
 // Overlaps reports whether patterns a and b may name a common file: an exact file only when the other matches it,
@@ -127,6 +139,9 @@ func CheckWiden(f WidenFacts) Refusal {
 	if len(Inside(WorkflowDirs, f.Paths)) > 0 {
 		return RefusedWorkflow
 	}
+	if len(Protected(f.GuardPaths, f.Paths)) > 0 {
+		return RefusedProtected
+	}
 	if slices.ContainsFunc(f.Others, func(o []string) bool { return len(Inside(o, f.Paths)) > 0 }) {
 		return RefusedOtherTask
 	}
@@ -136,7 +151,8 @@ func CheckWiden(f WidenFacts) Refusal {
 // docsOnly reports whether every path is an exact file under DocDirs and none is protected or a guard path.
 func (f WidenFacts) docsOnly() bool {
 	return len(f.Paths) > 0 && !slices.ContainsFunc(f.Paths, func(p string) bool {
-		return !exactFile(p) || !slices.ContainsFunc(DocDirs, func(d string) bool { return strings.HasPrefix(p, d) })
+		return !exactFile(p) || !IsFeatureMap(p) &&
+			!slices.ContainsFunc(DocDirs, func(d string) bool { return strings.HasPrefix(p, d) })
 	}) && len(Protected(f.GuardPaths, f.Paths)) == 0
 }
 

@@ -904,3 +904,63 @@ func TestScopeDocsWiden(t *testing.T) {
 		r.checkRefused("a1", files, scope.RefusedOff)
 	})
 }
+
+// see SCENARIOS SC-33
+func TestScopeFeatureMapSC33(t *testing.T) {
+	maps := []string{".claude/skills/verify-honeycomb/features/cull-grid.md",
+		".claude/skills/verify-honeycomb/features/library-setup.md"}
+	hook := []string{".claude/hooks/pre-push.sh"}
+	settings := []string{".claude/settings.json"}
+	widened := func(t *testing.T, r *mergeRig, files []string) {
+		t.Helper()
+		r.until(func() bool { return len(r.events("a1", model.EventScopeWidened)) == 1 })
+		r.drained()
+		if d := cmp.Diff(append(slices.Clone(widenBase), files...), r.task("a1").AllowedPaths); d != "" {
+			t.Errorf("allowed_paths (-want +got):\n%s", d)
+		}
+		if got := r.fullEvents("a1", model.EventScopeWidened); len(got) != 1 || got[0].Actor != model.ActorFanind {
+			t.Errorf("scope_widened = %+v, want one by %s", got, model.ActorFanind)
+		}
+	}
+	for name, files := range map[string][]string{"feature_map": maps} {
+		t.Run("SC-33_"+name+"_is_widened_by_fanind_on_a_refused_push", func(t *testing.T) {
+			r, _ := widenRig(t, widenConfig(), nil)
+			r.withOwner()
+			r.pushRefused(files)
+			widened(t, r, files)
+		})
+		t.Run("SC-33_"+name+"_is_widened_by_fanind_on_a_scope_question", func(t *testing.T) {
+			r, _ := widenRig(t, widenConfig(), nil)
+			svc := r.withOwner()
+			r.start()
+			run := r.startScoped("a1", widenBase)
+			r.askRecScope(svc, run, files, 0)
+			widened(t, r, files)
+		})
+	}
+	for name, files := range map[string][]string{"hook": hook, "settings": settings,
+		"map_with_settings": append(slices.Clone(maps), settings...)} {
+		t.Run("SC-33_"+name+"_still_asks_on_a_refused_push", func(t *testing.T) {
+			r, _ := widenRig(t, widenConfig(), nil)
+			r.withOwner()
+			r.pushRefused(files)
+			r.checkRefused("a1", files, scope.RefusedProtected)
+			if got := r.events("a1", model.EventScopeWidened); len(got) != 0 {
+				t.Errorf("scope_widened %q, want none", got)
+			}
+		})
+		t.Run("SC-33_"+name+"_still_asks_on_a_scope_question", func(t *testing.T) {
+			r, _ := widenRig(t, widenConfig(), nil)
+			svc := r.withOwner()
+			r.start()
+			run := r.startScoped("a1", widenBase)
+			r.askRecScope(svc, run, files, 0)
+			if q := r.openScopeQuestion(); !strings.Contains(q.Question, files[len(files)-1]) {
+				t.Errorf("question = %q, want %s named", q.Question, files[len(files)-1])
+			}
+			if got := r.events("a1", model.EventScopeWidened); len(got) != 0 {
+				t.Errorf("scope_widened %q, want none", got)
+			}
+		})
+	}
+}
