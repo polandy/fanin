@@ -798,3 +798,12 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   failed check without a finish time, is not awaited.
 - Source: owner task fanin-1038 (honeycomb-464 PR #888, 2026-12-16). Test: `internal/gate/rerun_test.go`,
   `internal/sched/rerun_wait_test.go`. Mark: NEW.
+
+**GH-92**
+- Given: a `stop` hold `broken gate #N: …` set by a gate that could not reach a verdict (GH-20), and a later gate of
+  PR #N that is green (review included).
+- Then: fanind lifts that hold itself with a `hold_lifted` event naming why, and the merge goes on. A `stop` hold
+  with another reason (owner, hook, other cause) stays, and so does a broken gate hold of another PR; a green gate
+  of PR B never lifts PR A's hold.
+- Source: owner task fanin-1051 (honeycomb-505 #909, 2026-12-17: the gate went green on the same head, the merge
+  stayed held until lifted by hand). Test: `internal/sched/broken_gate_lift_test.go`. Mark: NEW.

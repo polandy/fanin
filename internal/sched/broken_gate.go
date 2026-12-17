@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
@@ -14,6 +15,8 @@ import (
 const (
 	// BrokenGateReason leads the reason of the stop hold a broken gate sets.
 	BrokenGateReason = "broken gate "
+	// BrokenGateLiftedNote ends the hold_lifted detail of a broken gate hold a green gate of its PR lifted.
+	BrokenGateLiftedNote = "a later gate of the PR is green"
 	// GateBroken is logged when a gate that cannot reach a verdict stops its project.
 	GateBroken = "sched: the gate cannot reach a verdict, the project is held"
 )
@@ -50,4 +53,31 @@ func stopHold(ctx context.Context, tx *store.Tx, project, reason string) (string
 		}
 	}
 	return tx.SetHold(ctx, model.Hold{Project: project, Kind: model.HoldStop, Reason: reason})
+}
+
+// liftBrokenGate lifts the project's stop hold that a broken gate of PR pr set, once a gate of that PR is green; a
+// stop hold with any other reason, or of another PR, stays (see SCENARIOS GH-92).
+func (s *Scheduler) liftBrokenGate(ctx context.Context, p config.Project, pr int) error {
+	prefix := BrokenGateReason + "#" + strconv.Itoa(pr) + ":"
+	return s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		hs, err := tx.Holds(ctx, p.Name)
+		if err != nil {
+			return err
+		}
+		for _, h := range hs {
+			if h.Kind == model.HoldStop && strings.HasPrefix(h.Reason, prefix) {
+				return tx.LiftHoldBecause(ctx, h.ID, BrokenGateLiftedNote)
+			}
+		}
+		return nil
+	})
+}
+
+// greenGate drops the waits of task, binds its ready head and lifts the broken gate hold of PR pr, as a green gate does.
+func (s *Scheduler) greenGate(ctx context.Context, p config.Project, task model.TaskID, pr int, head string) error {
+	delete(s.slotWaits, task)
+	delete(s.drainHeld, task)
+	delete(s.sharedReds, task)
+	s.bindReady(task, head)
+	return s.liftBrokenGate(ctx, p, pr)
 }

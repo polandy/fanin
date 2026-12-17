@@ -507,6 +507,9 @@ on every attempt, or a required status check nobody posts (for example a branch 
 no CI produces). fanind starts no new worker of that project and merges nothing there until you lift it, and asks
 you once about the task. Post the review or fix the required checks, then `fanin hold lift <id>`, and answer the
 task's question (for example `retry gate`).
+If a later gate of the same PR comes back green (for example after `retry gate`), fanind lifts this hold itself
+and the merge goes on; the `hold_lifted` event says why. A `stop` hold you set, or one for another cause or PR,
+is never lifted that way.
 
 A `merge` hold `forge CI outage #<n>: …` comes from GitHub failing to start the PR's workflow runs (they ended in
 `startup_failure`). Workers keep starting; only merges wait. fanind polls the forge's status page
