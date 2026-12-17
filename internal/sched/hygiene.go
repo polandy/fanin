@@ -63,10 +63,10 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 				}
 			} else if deferred, derr := s.deferRateLimit(ctx, p, run, ref, err); deferred {
 				err = derr
-			} else if retried, rerr := s.retryHygieneOutage(ctx, p, run, ref, err); retried || rerr != nil {
+			} else if retried, rerr := s.retryHygieneOutage(ctx, p, run, ref, err); retried {
 				err = rerr
 			} else {
-				err = s.askOwnerErr(ctx, p, run, err, HygieneFailedDetail+ref+": "+err.Error())
+				err = s.askOwnerErr(ctx, p, run, rerr, HygieneFailedDetail+ref+": "+rerr.Error())
 			}
 			if err != nil {
 				s.fail(ctx, fmt.Errorf("sched: tidy the head of %s of %s: %w", ref, run.TaskID, err))

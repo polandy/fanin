@@ -90,7 +90,8 @@ fanind repairs in Go what needs no judgement before any review or nudge; no LLM 
 
 **PH-14**
 - Given: PR hygiene of a reported head fails with a forge network-class error (`forge.ErrNetwork`: connection error,
-  timeout, GraphQL "Something went wrong", HTTP 5xx).
+  timeout, GraphQL "Something went wrong" with or without gh's request id, HTTP 5xx, "Bad Gateway", "Service
+  Unavailable", "Gateway Timeout", "timed out"; one matcher, `networkMarkers` in `internal/forge/github`).
 - Then: no question. The head is read again behind a `head_retry` timer with the gate's backoff (1 minute, doubling,
   capped at `gate.NetworkBackoffMax`); the task keeps its state and spends no fix round, nudge or stuck budget. The
   first success gates the head as before.
@@ -98,7 +99,8 @@ fanind repairs in Go what needs no judgement before any review or nudge; no LLM 
 
 **PH-15**
 - Given: the network failure of PH-14 lasts `gate.network_outage` (default 2 h) from its first failure.
-- Then: exactly one `PR hygiene #<n>: …` question, retryable, with `retry gate` recommended.
+- Then: exactly one `PR hygiene #<n>: …` question, retryable, with `retry gate` recommended; its text says the retries
+  were tried (`<n> reads over <d>, gate.network_outage is <b>: <cause>`).
 - Source: owner task fanin-791 (2026-12-08). Test: `internal/sched/hygiene_test.go`. Mark: CHANGES (new).
 
 **PH-16**
