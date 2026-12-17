@@ -4,6 +4,7 @@ import { pipePhone } from './pipeline-phone.js';
 import { stateColor, stateLabel } from './pipeline.js';
 import { API, el, needSignIn, post, readError, render, route, snap } from './app.js';
 import { grabFrom } from './queuedrag.js';
+import { fixLaneBar, fixLaneButton, fixLaneClose, fixLaneIsOpen, fixLaneOpen } from './fixlane.js';
 import { CHAIN_CONFIRM_MIN, LANE_KEYS, LANE_LABELS, chainNote, chainOps, laneOf, planDrop, planKidDrop } from './queueplan.js';
 
 // RUN_STAGES are the snapshot stages listed above the queue, in this order.
@@ -45,15 +46,10 @@ let effect = null;
 let refused = null;
 let flip = null;
 let reveal = false;
-// expediting is the open expedite confirm: the task and the reason typed so far.
-let expediting = null;
 // travel is the "Chains travel along" toggle: a move takes the waiting chain of the task along (page session).
 let travel = true;
 // confirming is the open confirm of a move of CHAIN_CONFIRM_MIN or more tasks: the task, project and command.
 let confirming = null;
-const REASON_ID = 'qv-exp-reason';
-// DUPLICATE_PREFIX starts the Ack detail of an expedite that matched an open fix lane task (docs/dev/spec/api.md).
-const DUPLICATE_PREFIX = 'duplicate of fix task';
 
 // queueRead reads the queue; a failure is an error naming the cause, never an empty queue.
 async function queueRead() {
@@ -155,7 +151,7 @@ function run(e, project, cmd, top) {
   if ((cmd.block || 1) >= CHAIN_CONFIRM_MIN) {
     confirming = { id: e.id, e, project, cmd };
     selected = e.id;
-    expediting = null;
+    fixLaneClose();
     effect = null;
     refused = null;
     render();
@@ -243,12 +239,10 @@ function dragOpts(r, project, head) {
     onDrop: (plan, top) => {
       if (!plan.expedite) { run(r, project, dropCmd(r, plan), top); return; }
       selected = r.id;
-      expediting = { id: r.id, reason: '' };
       confirming = null;
       effect = null;
       refused = null;
-      render();
-      document.getElementById(REASON_ID)?.focus();
+      fixLaneOpen(rowTask(r));
     } };
 }
 
@@ -277,57 +271,40 @@ function undoCmd(e, batch) {
   return { batch, isUndo: true, preview: () => e.position, text: () => '' };
 }
 
-// expedite sends the expedite with the typed reason; the row joins the fix lane band. It has no Undo.
-async function expedite(e, project) {
-  const reason = expediting.reason.trim();
-  if (!reason || expediting.busy) return;
-  expediting.busy = true;
-  document.querySelectorAll('.qv-confirm button, .qv-confirm input').forEach((n) => { n.disabled = true; });
-  const was = e.position;
-  const first = document.querySelector('.qv-row[data-id="' + CSS.escape(e.id) + '"]');
-  const top = first ? first.getBoundingClientRect().top : null;
-  refused = null;
-  let ack = null;
-  const ok = await post('/tasks/' + encodeURIComponent(e.id) + '/expedite', { reason }, null, {
-    onOk: (d) => { ack = d; },
-    onFail: (f) => { expediting.busy = false; refused = { id: e.id, text: e.id + ' was not changed: ' + f.msg }; render(); },
-  });
-  if (!ok) return;
-  expediting = null;
-  toast = null;
-  if (ack && ack.detail && ack.detail.startsWith(DUPLICATE_PREFIX)) {
-    refused = { id: e.id, text: e.id + ' was not expedited: ' + ack.detail };
-    render();
-    focusActions(e.id);
-    return;
-  }
-  const read = await reloadNow();
-  const now = read ? readyOf(project).find((x) => x.id === e.id) : null;
-  effect = { id: e.id, text: e.id + ' expedited into the fix lane' + (now ? ': pick #' + now.position + ' (was #' + was + ')' : '') + '. This cannot be undone.' };
-  if (top !== null) flip = { id: e.id, top };
-  reveal = true;
-  render();
-  focusActions(e.id);
+// rowTask is the queue row r as fixlane.js reads a task: queued, with the snapshot's fix lane and start now marks.
+function rowTask(r) {
+  const t = snap.tasks.find((x) => x.id === r.id);
+  return { id: r.id, state: t ? t.state : 'queued', fix_lane: !!(r.fix_lane || (t && t.fix_lane)), start_now: !!(t && t.start_now) };
+}
+
+// laneHooks make an accepted fix lane read the queue again, slide the row to its place in the fix lane band (FLIP) and
+// say so in the effect line; there is no Undo.
+function laneHooks(e, project) {
+  return {
+    onSend: () => {
+      const first = document.querySelector('.qv-row[data-id="' + CSS.escape(e.id) + '"]');
+      refused = null;
+      return { was: e.position, top: first ? first.getBoundingClientRect().top : null };
+    },
+    onDone: async (sent, { now: starts }) => {
+      toast = null;
+      const read = await reloadNow();
+      const now = read ? readyOf(project).find((x) => x.id === e.id) : null;
+      effect = { id: e.id, text: e.id + ' expedited into the fix lane' + (now && sent.was ? ': pick #' + now.position + ' (was #' + sent.was + ')' : '') +
+        (starts ? ', starts at the next pass' : '') + '. This cannot be undone.' };
+      if (sent.top !== null) flip = { id: e.id, top: sent.top };
+      reveal = true;
+      render();
+      focusActions(e.id);
+    },
+    onClose: focusActions,
+  };
 }
 
 // focusActions returns focus to the row's Actions button once the confirm is gone.
 function focusActions(id) {
   const b = document.querySelector('.qv-row[data-id="' + CSS.escape(id) + '"] .qv-act');
   if (b) b.focus({ preventScroll: true });
-}
-
-// confirmBar is the inline confirm under the row: a reason is required and the text says it cannot be undone.
-function confirmBar(r, project) {
-  const go = el('button', { class: 'qv-btn qa-exp-go', type: 'button', disabled: !!expediting.busy || !expediting.reason.trim(), 'aria-busy': String(!!expediting.busy), onclick: () => expedite(r, project) }, 'Expedite now');
-  const submit = () => { if (expediting.reason.trim()) expedite(r, project); };
-  return el('div', { class: 'qv-confirm', role: 'group', 'aria-label': 'Confirm expedite of ' + r.id, 'data-for': r.id },
-    el('p', {}, 'Expedite ' + r.id + ' into the fix lane? It goes ahead of high and normal tasks. This cannot be undone.'),
-    el('label', { class: 'qv-reason' }, el('span', { class: 'sr-only' }, 'Reason to expedite ' + r.id + ' (required)'),
-      el('input', { id: REASON_ID, type: 'text', placeholder: 'Reason (required)', value: expediting.reason, disabled: !!expediting.busy,
-        oninput: (ev) => { expediting.reason = ev.target.value; go.disabled = !ev.target.value.trim(); },
-        onkeydown: (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); if (!expediting.busy) submit(); } } })),
-    go,
-    el('button', { class: 'qv-btn qa-exp-cancel', type: 'button', disabled: !!expediting.busy, onclick: () => { const id = r.id; expediting = null; render(); focusActions(id); } }, 'Cancel'));
 }
 
 // undoLast sends the inverse of the last change.
@@ -377,9 +354,8 @@ function bar(r, project) {
           el('option', { value: '' }, 'Move before…'),
           ready.filter((x) => x.id !== r.id).map((x) => el('option', { value: x.id }, x.id + ' · #' + x.position)))));
   }
-  if (i >= 0 && !r.fix_lane) {
-    kids.push(el('button', { class: 'qv-btn qa-expedite', type: 'button', 'aria-expanded': String(!!expediting && expediting.id === r.id),
-      onclick: () => { expediting = { id: r.id, reason: '' }; confirming = null; effect = null; refused = null; render(); document.getElementById(REASON_ID)?.focus(); } }, 'Expedite…'));
+  if (r.kind === ROW_READY || r.kind === ROW_WAITING) {
+    kids.push(fixLaneButton(rowTask(r), 'qv-btn', () => { confirming = null; effect = null; refused = null; }));
   }
   kids.push(el('button', { class: 'qv-btn qa-details', type: 'button', onclick: () => { sheetOpen = true; render(); } }, 'Details'));
   return el('div', { class: 'qv-acts', role: 'group', 'aria-label': 'Actions for ' + r.id, 'data-for': r.id }, kids);
@@ -419,7 +395,7 @@ function toastEl() {
 // select opens (or shuts) the action bar of a row.
 function choose(id) {
   selected = selected === id ? '' : id;
-  expediting = null;
+  fixLaneClose();
   confirming = null;
   effect = null;
   refused = null;
@@ -523,7 +499,7 @@ function row(r, opts) {
 function rowWith(r, opts, project) {
   const out = [row(r, opts)];
   if (selected === r.id && r.kind !== 'behind') out.push(bar(r, project));
-  if (expediting && expediting.id === r.id && selected === r.id) out.push(confirmBar(r, project));
+  if (fixLaneIsOpen(r.id) && selected === r.id) out.push(fixLaneBar(rowTask(r), laneHooks(r, project)));
   if (confirming && confirming.id === r.id) out.push(chainConfirm(r));
   if (refused && refused.id === r.id) out.push(el('p', { class: 'qv-refused', role: 'alert' }, refused.text));
   else if (effect && effect.id === r.id) out.push(el('p', { class: 'qv-effect', role: 'status' }, effect.text));

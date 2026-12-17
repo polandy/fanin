@@ -116,3 +116,11 @@
 }
 .qv-filters > summary::before { content: "▸"; margin-right: var(--sp-2); }
 .qv-filters[open] > summary::before { content: "▾"; }
+/* The shared fix lane confirm (docs/dev/spec/ui.md "Fix lane", SCENARIOS UI-R44). */
+.fl-now { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-meta); }
+.fl-error, .fl-done { flex: 1 1 100%; margin: 0; font-size: var(--fs-meta); }
+.qv-confirm .fl-error { color: var(--warn); font-weight: 600; }
+.now .fl-bar { padding: var(--sp-2) 0 0; }
+.now .qa-expedite, .now .fl-bar button, .now .fl-bar input:not([type=checkbox]), .now .fl-now { min-height: var(--target); }
+.now .fl-now input { width: 20px; height: 20px; }
+@media (max-width: 1099px) { .fl-now { min-height: var(--target); flex: 1 1 100%; } .qv-confirm .qa-exp-force { min-height: var(--target); } }

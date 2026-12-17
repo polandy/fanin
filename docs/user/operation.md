@@ -154,6 +154,7 @@ fanin task edit t3 --task-file t3.md --priority high              # change queue
 fanin task move t3 --before t1                                      # put queued t3 in front of t1 in its project
 fanin task batch alpha t4=top t5=after:t4 t3=high                 # several moves and priorities in one go; prints the undo
 fanin task expedite t3 --reason "unblocks the release"              # start t3 now through the fix lane
+fanin task expedite t3 --reason "release blocker" --now            # ... and start it at the next pass, ahead of all
 fanin task scope t3 --add docs/dev/ --add "cmd/**"                  # widen t3's allowed_paths
 fanin task add --backlog --project alpha --task "try a faster index" # file an idea; it is never picked
 fanin task promote t9 --reason "worth doing now"                    # backlog -> queued, the next tick may pick it
@@ -275,6 +276,15 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   it starts as soon as a lane task finishes or parks. A running, gating,
   finished or unknown task is refused. It also re-marks an old task that is really a fix, so no separate edit is needed.
   The event is `task_expedited`; `fanin overview`, the board and the snapshot show the task as `fix lane`.
+- `task expedite --now` also starts the task at the next dispatch pass, ahead of every other queued task, even past
+  `max_parallel`, a full fix lane, a serial project's open task and a pause; only a stop hold still stops it, and a
+  task that waits on `after` still waits for its dependency. It works on a task already in the fix lane too. The
+  event `task_expedited` carries `(start now)` and the attr `start_now`; the expedite counts as an owner
+  intervention. The mark ends when the task starts; a retry later waits in lane order.
+- In the web UI every queued (also blocked or parked) or paused task has **Fix lane…** in its Now box (task page,
+  pipeline inspector, the phone's task page) and in its Queue view action bar; a task that already waits in the lane
+  has **Start now…**. The inline confirm needs a reason, has **Start now** checked by default and shows a refusal or a
+  duplicate match (with **Fix lane anyway**, the `--force`) in place; Cancel sends nothing.
 - One fix task per red cause: fanind compares a task that enters the fix lane (`task expedite`, `task add --fix-for`)
   and the fix tasks it would create itself (suspect fix, ci-hold fix) with the project's open lane tasks. A match is
   the same CI cause (check, kind and failing tests), a shared test name (`TestFoo`) or a shared repository file path

@@ -22,6 +22,11 @@ func (s *source) OpenTasks(context.Context) ([]model.Task, error) {
 	return slices.Clone(s.f.Tasks), nil
 }
 
+// StartNowTasks is empty: no fixture task is started now.
+func (s *source) StartNowTasks(context.Context, string) (map[model.TaskID]bool, error) {
+	return map[model.TaskID]bool{}, nil
+}
+
 // Task finds an open or a done task of the fixture.
 func (s *source) Task(_ context.Context, id model.TaskID) (model.Task, error) {
 	for _, t := range slices.Concat(s.f.Tasks, s.f.Done) {

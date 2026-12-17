@@ -718,12 +718,14 @@
 **UI-R34**
 - Given: the UI-R31 queue with a fix lane task, high and normal ready tasks; a 1400 px desktop and a 390 px phone; a stub
   API that applies `expedite` like the real one.
-- Then: a ready task outside the fix lane has Expedite… in its action bar (a fix lane task has none). It opens an inline
-  confirm under the bar that says it cannot be undone and keeps "Expedite now" disabled until a non-blank reason is typed;
-  Cancel sends nothing. Confirming (or Enter) posts `/tasks/{id}/expedite` with the reason, the queue is read again, the
+- Then: a ready task outside the fix lane has Fix lane… in its action bar (a fix lane task that waits has Start now…). It
+  opens an inline confirm under the bar that says it cannot be undone and keeps the go button disabled until a non-blank
+  reason is typed; Cancel sends nothing. Confirming (or Enter) posts `/tasks/{id}/expedite` with the reason and
+  `now: true` (Start now is checked by default), the queue is read again, the
   row gets the fix lane mark and slides to its place behind the lane's tasks (not under reduced motion), the effect line
-  names the new pick and says it cannot be undone, and no Undo toast is shown. A refusal or a duplicate answer leaves the
-  row and shows its reason. On the phone the confirm fits the screen with targets of at least 44 px; axe finds nothing.
+  names the new pick and says it cannot be undone, and no Undo toast is shown. A refusal stays in the confirm with its
+  cause; a duplicate answer leaves the row, names the open fix task and offers Fix lane anyway, which resends with
+  `force`. On the phone the confirm fits the screen with targets of at least 44 px; axe finds nothing.
 - Source: owner task fanin-808 (queue view 5/7, mockup v2 approved 2026-12-09). Test: `scripts/render/queueexpedite.test.js`. Mark: CHANGES (new).
 
 **UI-R35**
@@ -841,6 +843,21 @@
 - Then: Go and Cancel task request the action (`POST /api/v1/tasks/{id}/go`, `/cancel`, answered 202) and the next
   snapshot shows the pending confirmation as the card with Approve and Deny at the top.
 - Source: owner task fanin-656 (moved from fanin-540). Test: `scripts/render/confirmflow.test.js`. Mark: CHANGES (new).
+
+**UI-R44**
+- Given: a stub daemon with a queued, a paused, a blocked (`after` a running task), a parked (waiting on the PR limit),
+  a running, a gating task, a fix-lane task that waits and one with `start_now`; the task page and the pipeline
+  inspector at 1440x900 and 1194x834, the phone task page at 390x844, dark and light.
+- Then: the Now box shows Fix lane… for the queued, paused, blocked and parked task, only Start now… for the waiting lane
+  task, and nothing for the running, gating and start-now task, with the accessible names "Take <id> into the fix
+  lane…" and "Start <id> now…". Its inline confirm needs a non-blank reason (blanks or Enter send nothing, Cancel sends
+  nothing), has Start now checked by default and sends `{reason, now: true}`; unchecked it sends `{reason}`. A 409, an
+  unreachable daemon and a duplicate answer show in the bar (an alert with the cause; the duplicate with Fix lane anyway,
+  which resends with `force`). After an accepted send the bar says the task starts at the next pass and the action goes
+  or turns into Start now…. A phone pipeline row opens the task page with the same action. The action and the bar's
+  controls are at least 44 px, nothing scrolls sideways, axe finds nothing.
+- Source: owner request 2026-12-17 (fanin-1056). Test: `scripts/render/fixlane.test.js`,
+  `scripts/render/queueexpedite.test.js`. Mark: CHANGES (new).
 
 **UI-R40**
 - Given: the keyed pipeline and a refresh in which a task is gone, or a task moved to another project or queue group.

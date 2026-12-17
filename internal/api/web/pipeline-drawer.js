@@ -5,6 +5,7 @@ import { answerUI, confirmDisarm } from './confirm.js';
 import { actionAnswer, actionCancel, actionDo, actionEdit, actionGo, actionLift, actionMenu, actionRelease, actionRepair, actionResumeTask, reasonField } from './actions.js';
 import { tpOpen } from './taskpage.js';
 import { confirmCard, confirmationOf } from './confirmcard.js';
+import { fixLaneBar, fixLaneButton } from './fixlane.js';
 import { stateAge, timeEl } from './times.js';
 import { gateNowParts, spanText } from './gatephase.js';
 import { el, main, openQuestions, questionNote, route, snap, snapIndex } from './app.js';
@@ -187,12 +188,14 @@ export function pipeNow(t, ps, { review = false } = {}) {
     acts.push(actionLift(h));
   }
   if (t.editable) (acts.length ? more : acts).push(actionEdit(t));
+  const lane = review ? null : fixLaneButton(t);
+  if (lane) acts.push(lane);
   if (CANCELLABLE.includes(t.state) && !confirmationOf(t.id) && (!review || t.state === 'failed')) more.push(actionCancel(t));
   if (more.length) dz.push(actionMenu('more:' + t.id, 'More actions', more));
   const since = stateAge(t);
   const when = since ? el('dl', { class: 'facts' }, el('dt', {}, 'In this state since'), el('dd', {}, since)) : null;
   return el('section', { class: 'now why' }, el('h3', {}, 'Now'), ...parts, when, acts.length ? el('div', { class: 'acts' }, acts) : null,
-    dz.length ? el('div', { class: 'dz' }, dz) : null);
+    review ? null : fixLaneBar(t), dz.length ? el('div', { class: 'dz' }, dz) : null);
 }
 
 // drawerStage is the stage bar position of a task: the daemon's stage, and for a task the owner holds (paused, failed,

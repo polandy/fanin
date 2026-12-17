@@ -84,6 +84,12 @@ func (l load) free(max int) int {
 	if l.slots+l.reserved >= max {
 		return 0
 	}
+	return l.anySlot()
+}
+
+// anySlot returns the lowest slot number no live run or picker has, whatever max_parallel and the reservations allow;
+// a start now task takes it (SCENARIOS CH-63).
+func (l load) anySlot() int {
 	slot := 1
 	for l.used[slot] {
 		slot++

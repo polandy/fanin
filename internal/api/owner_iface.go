@@ -35,7 +35,7 @@ type Owner interface {
 	SetPriority(ctx context.Context, task model.TaskID, p model.Priority) error
 	MoveTask(ctx context.Context, task model.TaskID, place model.Placement, ref model.TaskID) error
 	QueueBatch(ctx context.Context, project string, b model.QueueBatch) (model.QueueBatchResult, error)
-	ExpediteMatched(ctx context.Context, task model.TaskID, reason string, force bool) (model.FixMatch, error)
+	ExpediteMatched(ctx context.Context, task model.TaskID, reason string, opts model.ExpediteOpts) (model.FixMatch, error)
 	WidenScope(ctx context.Context, task model.TaskID, globs []string, reason string) error
 	Drop(ctx context.Context, task model.TaskID, reason string) error
 	Promote(ctx context.Context, task model.TaskID, reason string) error

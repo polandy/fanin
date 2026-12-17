@@ -185,7 +185,8 @@ func (t *Tx) setTaskState(ctx context.Context, task model.Task, rev int64, to mo
 		return fmt.Errorf("store: task %q: %w", id, err)
 	}
 	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET state = ?, updated_at = ?, state_since = ?,
-		revision = revision + 1 WHERE id = ?`, string(to), toDB(t.now), toDB(t.now), string(id)); err != nil {
+		start_now = start_now * (? = 'queued'), revision = revision + 1 WHERE id = ?`, string(to), toDB(t.now),
+		toDB(t.now), string(to), string(id)); err != nil {
 		return fmt.Errorf("store: set state of task %q: %w", id, err)
 	}
 	if err := t.syncPhase(ctx, id); err != nil {

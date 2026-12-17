@@ -32,6 +32,8 @@ type ReasonRequest struct {
 	Reason string `json:"reason,omitempty"`
 	// Force makes /expedite enter the fix lane although an open lane task fixes the same cause (SCENARIOS CH-39).
 	Force bool `json:"force,omitempty"`
+	// Now makes /expedite start the task at the next dispatch pass, ahead of every queued task (SCENARIOS OA-95).
+	Now bool `json:"now,omitempty"`
 }
 
 // ReleaseRequest is the optional body of POST /api/v1/tasks/{id}/release; DropAfter names the one dead wait to

@@ -11,10 +11,11 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// runTaskExpedite runs fanin task expedite <task> [--reason TEXT] [--force]; --force enters the fix lane although an
-// open lane task fixes the same cause (SCENARIOS OA-32, CH-39).
+// runTaskExpedite runs fanin task expedite <task> [--reason TEXT] [--force] [--now]; --force enters the fix lane
+// although an open lane task fixes the same cause, --now starts the task at the next dispatch pass (SCENARIOS OA-32,
+// CH-39, OA-95).
 func runTaskExpedite(ctx context.Context, g Globals, out cli.Output, args []string) error {
-	usage := "task expedite needs exactly one task: fanin task expedite <task> [--reason TEXT] [--force]"
+	usage := "task expedite needs exactly one task: fanin task expedite <task> [--reason TEXT] [--force] [--now]"
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		return cli.Usagef("%s", usage)
 	}
@@ -23,6 +24,7 @@ func runTaskExpedite(ctx context.Context, g Globals, out cli.Output, args []stri
 	fs.SetOutput(io.Discard)
 	reason := fs.String("reason", "", "why the task starts now")
 	force := fs.Bool("force", false, "enter the fix lane although an open lane task fixes the same cause")
+	now := fs.Bool("now", false, "start the task at the next dispatch pass, past the serial rule and a full fix lane")
 	if err := parseTaskFlags(fs, args[1:]); err != nil {
 		return err
 	}
@@ -33,7 +35,7 @@ func runTaskExpedite(ctx context.Context, g Globals, out cli.Output, args []stri
 	if err != nil {
 		return err
 	}
-	ack, err := c.ExpediteTask(ctx, id, *reason, *force)
+	ack, err := c.ExpediteTask(ctx, id, *reason, *force, *now)
 	if err != nil {
 		return fmt.Errorf("task expedite %s: %w", id, err)
 	}

@@ -177,6 +177,17 @@ order, `tasks.fix_lane_seq` (set once when the task joins the lane, migration 00
 never refuses for a full lane, the task queues behind the others (CH-21, CH-22) and a store error is returned (CH-23). `--fix-for <task|pr|hold>` records a suspect test and a wait for the target, so
 `resumeFixWaiters` queues it again once when the fix merges (BR-6); a hold target only marks the lane.
 
+Start now (CH-63): `fill` first runs `fillStartNow`, before the ordinary pass and also for a paused project. It
+takes the ready tasks with `tasks.start_now` (`Store.StartNowTasks`; set by the owner's expedite with `now`, OA-95) in
+lane order and starts each on the lowest free slot number (`load.anySlot`): past `max_parallel`, `fix_lane_slots`,
+the hold fix's extra slot, the gate-return reservations, the serial rule and the PR limits (it is a lane task, so
+`model.Admit` lets it through) and a pause; every start now is an owner intervention, so the slots it overruns are
+bounded by the owner's own presses. It skips a task a picker holds, one backing off after a network failure or waiting
+on the quota, and one a hold keeps back (`dispatchHold`: a stop hold stops it, a ci hold passes as for any expedited
+task). A task blocked by `after` is not ready, so start now waits for its dependency. The start appends `fix_admitted`
+(`fix lane task started now by the owner`), and the task's move to running clears the mark, so a later retry waits in
+lane order again.
+
 One fix-lane task per red cause (CH-39): a lane task records its cause in `fix_causes` (`model.FixCause`: the digest
 cause key when fanind made the task and a test is named, test names and repository file paths read literally from its
 text with `model.CauseOfText`; a task without a record is read from its own text). `store.EnterFixLane` is the one

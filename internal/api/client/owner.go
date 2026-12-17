@@ -145,9 +145,10 @@ func (c *Client) WidenScope(ctx context.Context, task string, add []string, reas
 		})
 }
 
-// ExpediteTask calls POST /api/v1/tasks/{id}/expedite with the owner's reason (SCENARIOS OA-32).
-func (c *Client) ExpediteTask(ctx context.Context, task, reason string, force bool) (wire.Ack, error) {
-	return ack("POST /api/v1/tasks/{id}/expedite", wire.ReasonRequest{Reason: reason, Force: force},
+// ExpediteTask calls POST /api/v1/tasks/{id}/expedite with the owner's reason; now starts the task at the next
+// dispatch pass (SCENARIOS OA-32, OA-95).
+func (c *Client) ExpediteTask(ctx context.Context, task, reason string, force, now bool) (wire.Ack, error) {
+	return ack("POST /api/v1/tasks/{id}/expedite", wire.ReasonRequest{Reason: reason, Force: force, Now: now},
 		func(ct string, b io.Reader) (*http.Response, error) {
 			return c.gen.PostTasksIdExpediteWithBody(ctx, task, ct, b)
 		})
