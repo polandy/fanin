@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/model"
@@ -36,7 +37,8 @@ type FollowUps interface {
 // SetFollowUps sets the queue an overturn after the run's end uses; call it before serving.
 func (s *Service) SetFollowUps(f FollowUps) { s.followUps = f }
 
-// Decisions lists the worker decisions, or only the open ones, oldest first (SCENARIOS OA-42).
+// Decisions lists the worker decisions, or only the ones a merge or task end still settles, oldest first
+// (SCENARIOS OA-42).
 func (s *Service) Decisions(ctx context.Context, openOnly bool) ([]model.Decision, error) {
 	return s.store.Decisions(ctx, openOnly)
 }
@@ -46,11 +48,12 @@ func (s *Service) RecentDecisions(ctx context.Context, limit int) ([]model.Decis
 	return s.store.RecentDecisions(ctx, limit)
 }
 
-// ConfirmDecision marks the open decision id confirmed; a resolved one is ErrDecisionResolved (SCENARIOS OA-42).
+// ConfirmDecision marks the pending decision id confirmed before its merge; a resolved one is ErrDecisionResolved
+// (SCENARIOS OA-42).
 func (s *Service) ConfirmDecision(ctx context.Context, id string) error {
 	s.answering.Lock()
 	defer s.answering.Unlock()
-	if _, err := s.openDecision(ctx, id); err != nil {
+	if _, err := s.reviewableDecision(ctx, id, model.DecisionConfirmed); err != nil {
 		return err
 	}
 	if err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
@@ -111,14 +114,15 @@ type Overturn struct {
 	FollowUp model.TaskID
 }
 
-// OverturnDecision marks the open decision id overturned with the owner's correction text. While the task's run
-// is live the correction goes to its worker, else a follow-up task is queued on the project and linked; a
-// failed delivery or queue records nothing. A resolved decision is ErrDecisionResolved (SCENARIOS OA-43, OA-44).
+// OverturnDecision marks the pending or confirmed decision id overturned with the owner's correction text. While a
+// pending decision's run is live the correction goes to its worker, else (and always for a confirmed one) a
+// follow-up task is queued on the project and linked; a failed delivery or queue records nothing. An overturned or
+// void decision is ErrDecisionResolved (SCENARIOS OA-43, OA-44, OA-96).
 func (s *Service) OverturnDecision(ctx context.Context, id, text string) (Overturn, error) {
 	s.answering.Lock()
 	defer s.answering.Unlock()
 	text = strings.TrimSpace(text)
-	d, err := s.openDecision(ctx, id)
+	d, err := s.reviewableDecision(ctx, id, model.DecisionOverturned)
 	if err != nil {
 		return Overturn{}, err
 	}
@@ -135,6 +139,7 @@ func (s *Service) OverturnDecision(ctx context.Context, id, text string) (Overtu
 	if err != nil {
 		return Overturn{}, fmt.Errorf("owner: overturn decision %q: %w", id, err)
 	}
+	live = live && d.State != model.DecisionConfirmed
 	var out Overturn
 	if live {
 		q := model.OwnerQuestion{TaskID: d.TaskID, RunID: run.ID, Project: d.Project, Kind: model.QuestionTranscript}
@@ -160,15 +165,19 @@ func (s *Service) OverturnDecision(ctx context.Context, id, text string) (Overtu
 	return out, nil
 }
 
-// openDecision reads decision id; one that is no longer open is ErrDecisionResolved.
-func (s *Service) openDecision(ctx context.Context, id string) (model.Decision, error) {
+// reviewableDecision reads decision id; one the owner cannot move to state is ErrDecisionResolved.
+func (s *Service) reviewableDecision(ctx context.Context, id string, to model.DecisionState) (model.Decision, error) {
 	d, err := s.store.Decision(ctx, id)
 	if err != nil {
 		return model.Decision{}, fmt.Errorf("owner: decision %q: %w", id, err)
 	}
-	if d.State != model.DecisionOpen {
-		return model.Decision{}, fmt.Errorf("%w: decision %q is %s; only an open decision is reviewed",
-			ErrDecisionResolved, id, d.State)
+	from := []model.DecisionState{model.DecisionPending, model.DecisionOpen}
+	if to == model.DecisionOverturned {
+		from = append(from, model.DecisionConfirmed)
+	}
+	if !slices.Contains(from, d.State) {
+		return model.Decision{}, fmt.Errorf("%w: decision %q is %s; %s takes a decision that is %v",
+			ErrDecisionResolved, id, d.State, to, from)
 	}
 	return d, nil
 }

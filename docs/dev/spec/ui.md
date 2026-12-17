@@ -51,7 +51,7 @@ specified, not built: [autopilot](autopilot.md), views in its [concept](../mocku
 
 ### Worker decisions (`snapshot.worker_decisions`)
 
-Every routine decision a worker recorded (`wire.Decision`, state `open`, `confirmed` or `overturned`), oldest first. The `#decisions` view shows one card (`.dcard`, 15 px body font) per decision (SCENARIOS UI-R17):
+Every routine decision a worker recorded (`wire.Decision`, state `pending`, `confirmed`, `overturned`, `void` or legacy `open`), oldest first. Since decisions live in the spec of their PR and the merge confirms them ([owner](owner.md#worker-decisions), OA-96..OA-99), no decision is `open` any more: the view's Open list and the badge are empty and every decision sits in the Reviewed fold, `pending` and `void` in the fallback pill colour. The redesign of this view follows its own owner-approved mockup. The `#decisions` view shows one card (`.dcard`, 15 px body font) per decision (SCENARIOS UI-R17):
 
 - a 13 px meta line: the project with its colour bar, the task id as a link to `#task/<id>`, the state as a word in a pill (open amber, confirmed green-grey, overturned orange), a red "important" pill when set, and the relative time (`Pipeline.agoLabel`: "just now", "5 min ago", "3 h ago", "2 d ago") with the absolute time as its title;
 - the question in weight 600;

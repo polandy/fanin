@@ -365,7 +365,7 @@ These scenarios cover how owner answers reach workers and what the owner session
 **OA-40**
 - Given: a running task and its worker calls `fanin_decide` with a routine question, 2 options, the chosen one and a
   one-line why.
-- Then: fanind stores an open decision on the task and logs `worker_decided`; it opens no question, the task stays
+- Then: fanind stores a pending decision on the task and logs `worker_decided`; it opens no question, the task stays
   `running` and exactly one event is added. The prompt tells the worker to decide a routine question itself and to
   use `fanin_ask` only for the owner-only classes (`faninmcp.NonRoutineClasses`).
 - Source: owner addition 2026-12-05. Test: `internal/decide/decide_test.go`, `pkg/faninmcp/ask_test.go`,
@@ -379,19 +379,20 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Source: owner addition 2026-12-05. Test: `internal/decide/decide_test.go`, `pkg/faninmcp/ask_test.go`. Mark: CHANGES.
 
 **OA-42**
-- Given: open worker decisions.
-- Then: `fanin decision list [--open]`, `fanin overview`, the snapshot and the web UI show them with their state
-  (open, confirmed, overturned); `fanin decision confirm <id>` marks one confirmed and logs `decision_reviewed`; an
-  unknown ID is `ErrNotFound`.
+- Given: worker decisions.
+- Then: `fanin decision list [--open]` (`--open`: pending or legacy open), the snapshot and the web UI show them with
+  their state (pending, confirmed, overturned, void); `fanin decision confirm <id>` marks a pending one confirmed and
+  logs `decision_reviewed`; an unknown ID is `ErrNotFound`.
 - Source: owner addition 2026-12-05. Test: `internal/owner/decision_test.go`, `internal/decide/decide_test.go`. Mark: CHANGES.
 
 **OA-43**
-- Given: a decision that is already confirmed or overturned.
-- Then: confirm and overturn are refused with `ErrDecisionResolved` (409) and change nothing.
+- Given: a decision that is already confirmed, overturned or void.
+- Then: confirm is refused with `ErrDecisionResolved` (409) and changes nothing; overturn is refused the same way for
+  an overturned or void one (a confirmed one is OA-96).
 - Source: owner addition 2026-12-05. Test: `internal/owner/decision_test.go`, `internal/decide/decide_test.go`. Mark: CHANGES.
 
 **OA-44**
-- Given: an open decision is overturned with a correction text.
+- Given: a pending decision is overturned with a correction text.
 - Then: while the task's run is live the correction is delivered to the worker; after the run a follow-up task is
   queued on the same project and linked on the decision. A failed delivery or queue records nothing, and an empty
   text is refused.
@@ -408,7 +409,7 @@ These scenarios cover how owner answers reach workers and what the owner session
 
 **OA-46**
 - Given: worker decisions of which some carry the `important` flag (set through `fanin_decide`).
-- Then: the flag is stored and shown in the API, `fanin decision list` (`IMPORTANT`), `fanin overview` and the web UI,
+- Then: the flag is stored and shown in the API, `fanin decision list` (`IMPORTANT`) and the web UI,
   and important decisions are listed before the others.
 - Source: owner addition 2026-12-05 (fanin-412). Test: `internal/store/decision_test.go`,
   `internal/decide/decide_test.go`, `cmd/fanin/cmd_decision_test.go`. Mark: CHANGES.
@@ -509,13 +510,13 @@ These scenarios cover how owner answers reach workers and what the owner session
   `internal/api/move_route_test.go`, `cmd/fanin/cmd_task_move_test.go`. Mark: CHANGES (new).
 
 **OA-56**
-- Given: open, resolved and unknown decision ids sent together to `ConfirmDecisions`, `POST /api/v1/decisions/confirm`
+- Given: pending, resolved and unknown decision ids sent together to `ConfirmDecisions`, `POST /api/v1/decisions/confirm`
   (owner token) or `fanin decision confirm --all [--project P]`.
-- Then: exactly the named open decisions are confirmed, one `decision_reviewed` each and none for the rest; the answer
+- Then: exactly the named pending decisions are confirmed, one `decision_reviewed` each and none for the rest; the answer
   has one item per id in request order, `confirmed`, `resolved` (409 per item), `not_found` or `error`, plus counts. A
   decision recorded after the list is never confirmed. A store error on one decision is that item's `error` (it stays
-  open) and the others still go through; the CLI exits 1 then. An empty list or body is 400, a missing token 401; the
-  CLI with nothing open says so and exits 0.
+  pending) and the others still go through; the CLI exits 1 then. An empty list or body is 400, a missing token 401; the
+  CLI with nothing pending says so and exits 0.
 - Source: owner task fanin-773 (2026-12-08). Test: `internal/owner/decision_test.go`,
   `internal/api/decision_routes_test.go`, `cmd/fanin/cmd_decision_test.go`. Mark: CHANGES (new).
 
@@ -590,7 +591,8 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Then: the worker prompt and the tool's answer tell it to write the chosen behaviour into the spec or concept
   document of the affected feature in the same PR as normal spec text (no decision log), an architecture decision with
   a rationale into an ADR the spec links, and to name the decision under `## Decisions (self)` in the PR description
-  with a link to that spec section; the review enforces it (OC-52).
+  with a link to that spec section, or with `no spec impact: <reason>`; the prompt says the merge of the PR confirms
+  it, no owner reviews it; the review enforces it (OC-52, OC-68).
 - Source: owner task fanin-767. Test: `internal/prompt/worker_test.go`, `pkg/faninmcp/ask_test.go`. Mark: CHANGES.
 
 **OA-65**
@@ -798,3 +800,33 @@ These scenarios cover how owner answers reach workers and what the owner session
   it does. The mark is gone once the task leaves queued. Without `now` nothing is marked.
 - Source: owner request 2026-12-17 (fanin-1056). Test: `internal/owner/expedite_now_test.go`,
   `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`. Mark: CHANGES (new).
+
+**OA-96**
+- Given: a task with pending worker decisions whose PR merges, by fanind or elsewhere.
+- Then: in the merge's transaction every pending, legacy open and void decision of the task becomes `confirmed` with
+  `resolved_by` `merge` and the PR number, one `decision_reviewed` each ("confirmed by merge of PR #<n>"); an
+  overturned one stays. The owner can still overturn a confirmed decision: it always becomes a follow-up task, even
+  while a run of the task is live.
+- Source: owner decision 2026-12-17 (fanin-1063). Test: `internal/store/decision_test.go`,
+  `internal/sched/decision_merge_test.go`, `internal/owner/decision_test.go`, `cmd/fanin/cmd_decision_test.go`.
+  Mark: CHANGES (new).
+
+**OA-97**
+- Given: a task with pending decisions that moves to `done` or `canceled` without a merge.
+- Then: in the same transaction its pending and legacy open decisions become `void` with `resolved_by` `task_end`, one
+  `decision_reviewed` each; none stays unsettled, and a void decision cannot be overturned.
+- Source: owner decision 2026-12-17 (fanin-1063). Test: `internal/store/decision_test.go`. Mark: CHANGES (new).
+
+**OA-98**
+- Given: decisions still `open` (recorded for the owner's review) when the store opens with schema 101 or later.
+- Then: each is confirmed with `resolved_by` `migration`, one `decision_reviewed` each, and one log line counts them;
+  a second open changes and logs nothing.
+- Source: owner decision 2026-12-17 (fanin-1063). Test: `internal/store/decision_test.go`. Mark: CHANGES (new).
+
+**OA-99**
+- Given: a worker records a decision with `fanin_decide`.
+- Then: no owner surface reports it as an owner item: `fanin wait --owner` skips `worker_decided` and returns the next
+  owner event, the notification relay sends no note, `fanin overview` has no decision section, and the decision is
+  stored `pending`, so the web UI's open count stays 0.
+- Source: owner decision 2026-12-17 (fanin-1063). Test: `internal/api/owner_routes_test.go`,
+  `internal/notify/relay_test.go`, `cmd/fanin/cmd_decision_test.go`. Mark: CHANGES (new).

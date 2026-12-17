@@ -234,7 +234,16 @@ decision and links the spec section it changed.
 - The section: the heading `Decisions (self)` (any level, any case) up to the next heading of the same or a higher
   level; each list item (`-`, `*`, `+`, `1.` or `1)`) is one decision, indented lines continue it.
 - A spec or concept document is a Markdown file below a directory named `docs`, `doc`, `spec` or `specs`, or one whose
-  name contains `spec` or `concept`.
+  name contains `spec`, `concept` or `requirements`.
+- An item that says `no spec impact: <reason>` (any case, a non-empty reason) is a decision that changes nothing a spec
+  states; it passes without a spec change, and whether the reason holds is the reviewer's judgement (OC-68).
+- The run's recorded decisions (SCENARIOS OC-68): fanind reads the task's `fanin_decide` decisions that are not
+  overturned or void (`store.TaskDecisions`) into `Request.Decisions` and lists their questions in the prompt under
+  `Decisions recorded with fanin_decide`, for the reviewer to check each against the PR's spec change. When the
+  section has fewer items than the run recorded decisions (also no section at all), fanind adds one entry "N decisions
+  recorded with fanin_decide, M named under Decisions (self): <questions>" to the missing list, so the same
+  `fanind-decision-spec` blocker turns a ready verdict into not ready. One item per recorded decision is the rule;
+  fanind does not match item text against the question.
 - A decision is reflected when its text names the repo path of a spec document the PR changes (a relative link or a
   forge URL both do). fanind reads the PR's files only when the section has decisions; an unreadable file list is an
   error and posts nothing.

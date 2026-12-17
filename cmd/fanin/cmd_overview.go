@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -24,7 +23,7 @@ const (
 func init() {
 	register(Command{
 		Name:    "overview",
-		Summary: "print the board per project: done this run, next, waiting for owner, ready for go, holds, decisions, backlog",
+		Summary: "print the board per project: done this run, next, waiting for owner, ready for go, holds, backlog",
 		Run:     runOverview,
 	})
 }
@@ -53,7 +52,6 @@ func runOverview(ctx context.Context, g Globals, out cli.Output, args []string) 
 		if len(args) == 0 || slices.Contains(args, b.Project) {
 			out.Printf("%s", renderBoard(b))
 			out.Printf("%s", renderMilestones(snap.Milestones, b.Project))
-			out.Printf("%s", renderDecisions(snap.WorkerDecisions, b.Project))
 			out.Printf("%s", renderTokens(snap.Tokens, b.Project))
 			out.Printf("%s", renderTaskTokens(snap.TaskTokens, b.Project))
 		}
@@ -138,39 +136,6 @@ func waitLines(tasks []wire.BoardTask) (planned, stuck []string) {
 		}
 	}
 	return planned, stuck
-}
-
-// renderDecisions renders the project's open worker decisions with the commands that review them (SCENARIOS OA-42).
-func renderDecisions(ds []wire.Decision, project string) string {
-	var lines []string
-	// A stable sort keeps the daemon's order inside each group.
-	ds = slices.SortedStableFunc(slices.Values(ds), func(a, b wire.Decision) int {
-		return cmp.Compare(boolRank(b.Important), boolRank(a.Important))
-	})
-	for _, d := range ds {
-		if d.Project != project || d.State != string(model.DecisionOpen) {
-			continue
-		}
-		chosen := ""
-		if d.Chosen >= 1 && d.Chosen <= len(d.Options) {
-			chosen = d.Options[d.Chosen-1].Label
-		}
-		line := fmt.Sprintf("%s %s: %s -> %s (%s); fanin decision confirm %s | overturn %s --text ...",
-			d.ID, d.TaskID, d.Question, chosen, d.Why, d.ID, d.ID)
-		if d.Important {
-			line = decisionImportant + " " + line
-		}
-		lines = append(lines, line)
-	}
-	var sb strings.Builder
-	fmt.Fprintf(&sb, "%sworker decisions to review (%d):\n", overviewIndent, len(lines))
-	if len(lines) == 0 {
-		lines = []string{overviewEmpty}
-	}
-	for _, l := range lines {
-		sb.WriteString(overviewIndent + overviewIndent + l + "\n")
-	}
-	return sb.String()
 }
 
 func boolRank(b bool) int {

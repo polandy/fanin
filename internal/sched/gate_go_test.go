@@ -554,3 +554,22 @@ func TestGatedGoMerges(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS MG-16
+func TestStuckReadNotGating(t *testing.T) {
+	t.Run("MG-16_a_read_that_returns_after_the_task_left_gating_asks_nothing", func(t *testing.T) {
+		h := newHarness(t, mergeConfig())
+		if err := h.st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateTask(ctx, model.Task{ID: "a1", Project: projAlpha, Title: "x", Shape: model.ShapePR})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		s := &Scheduler{d: Deps{Store: h.st}, busy: map[model.TaskID]turnState{}, held: map[model.TaskID]mergeJob{},
+			slotWaits: map[model.TaskID]*slotWait{}, stuckReads: map[model.TaskID]bool{}}
+		err := s.stuckRead(t.Context(), h.cfg.Projects[0], model.Run{ID: "r1", TaskID: "a1"}, prNumber,
+			model.GateVerdict{State: model.VerdictGreen}, gate.Result{}, nil)
+		if err != nil || len(h.gatedQuestions()) != 0 {
+			t.Errorf("stuckRead = %v with %d questions, want nil and none for a queued task", err, len(h.gatedQuestions()))
+		}
+	})
+}

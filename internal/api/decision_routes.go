@@ -183,5 +183,6 @@ func decisionDTO(d model.Decision) wire.Decision {
 	}
 	return wire.Decision{ID: d.ID, TaskID: string(d.TaskID), RunID: string(d.RunID), Project: d.Project,
 		Question: d.Question, Options: opts, Chosen: d.Chosen + 1, Why: d.Why, Important: d.Important, DecidedBy: d.DecidedBy, State: string(d.State),
-		Text: d.Text, FollowUp: string(d.FollowUp), DecidedAt: d.DecidedAt, ResolvedAt: d.ResolvedAt}
+		Text: d.Text, FollowUp: string(d.FollowUp), ResolvedBy: d.ResolvedBy, PR: d.PR, DecidedAt: d.DecidedAt,
+		ResolvedAt: d.ResolvedAt}
 }

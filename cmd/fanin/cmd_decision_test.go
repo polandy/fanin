@@ -11,7 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// addDecision stores an open decision on task a1 and returns its ID.
+// addDecision stores a pending decision on task a1 and returns its ID.
 func addDecision(t *testing.T, st *store.Store) string {
 	t.Helper()
 	var id string
@@ -42,7 +42,7 @@ func TestDecisionCommand(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		id := addDecision(t, st)
 		code, out, errOut := ownerRun(t, url, decisionCmd, "list", "--open")
-		if code != cli.ExitOK || !strings.Contains(out, "["+string(model.DecisionOpen)+"]") || !strings.Contains(out, "parse or read? -> read") {
+		if code != cli.ExitOK || !strings.Contains(out, "["+string(model.DecisionPending)+"]") || !strings.Contains(out, "parse or read? -> read") {
 			t.Fatalf("list = %d, %q, %q; want the open decision with the chosen option", code, out, errOut)
 		}
 		if code, out, errOut := ownerRun(t, url, decisionCmd, "confirm", id); code != cli.ExitOK || out != id+": confirmed\n" {
@@ -55,13 +55,13 @@ func TestDecisionCommand(t *testing.T) {
 			t.Errorf("full list = %q, want the confirmed decision", out)
 		}
 	})
-	t.Run("OA-43_overturn_of_a_confirmed_decision_exits_one", func(t *testing.T) {
+	t.Run("OA-96_overturn_of_a_confirmed_decision_takes_the_follow_up_path", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		id := addDecision(t, st)
 		ownerRun(t, url, decisionCmd, "confirm", id)
 		code, _, errOut := ownerRun(t, url, decisionCmd, "overturn", id, "--text", "use read")
-		if code != cli.ExitError || !strings.Contains(errOut, "already resolved") {
-			t.Errorf("overturn = %d, %q; want a refusal", code, errOut)
+		if code != cli.ExitError || !strings.Contains(errOut, "no follow-up queue") {
+			t.Errorf("overturn = %d, %q; want the follow-up path, refused without an intake", code, errOut)
 		}
 	})
 	t.Run("OA-44_overturn_without_a_follow_up_queue_is_refused_and_records_nothing", func(t *testing.T) {
@@ -71,8 +71,8 @@ func TestDecisionCommand(t *testing.T) {
 			t.Fatalf("overturn = %d, %q; want 1", code, errOut)
 		}
 		d, err := st.Decision(context.Background(), id)
-		if err != nil || d.State != model.DecisionOpen {
-			t.Errorf("decision = %+v, %v; want it still open", d, err)
+		if err != nil || d.State != model.DecisionPending {
+			t.Errorf("decision = %+v, %v; want it still pending", d, err)
 		}
 	})
 	t.Run("OA-42_usage_errors", func(t *testing.T) {
@@ -117,8 +117,8 @@ func TestDecisionConfirmAll(t *testing.T) {
 			t.Fatalf("confirm --all --project = %d, %q, %q; want nothing to confirm", code, out, errOut)
 		}
 		d, err := st.Decision(context.Background(), id)
-		if err != nil || d.State != model.DecisionOpen {
-			t.Errorf("decision = %+v, %v; want it still open", d, err)
+		if err != nil || d.State != model.DecisionPending {
+			t.Errorf("decision = %+v, %v; want it still pending", d, err)
 		}
 		if code, out, errOut := ownerRun(t, url, decisionCmd, decisionConfirm, "--all", projectFlag, projAlpha); code != cli.ExitOK ||
 			!strings.Contains(out, id+": confirmed") {
@@ -143,31 +143,25 @@ func TestDecisionConfirmAll(t *testing.T) {
 	})
 }
 
-func TestRenderDecisions(t *testing.T) {
-	ds := []wire.Decision{
-		{ID: "d1", TaskID: "a1", Project: projAlpha, Question: "parse or read?", State: string(model.DecisionOpen), Chosen: 2,
-			Why: "matches", Options: []wire.Option{{Label: "parse"}, {Label: "read"}}},
-		{ID: "d2", TaskID: "a1", Project: projAlpha, State: string(model.DecisionConfirmed)},
-		{ID: "d3", TaskID: "b1", Project: "gamma-two", State: string(model.DecisionOpen)},
-	}
-	t.Run("OA-42_overview_lists_only_the_open_decisions_of_the_project", func(t *testing.T) {
-		got := renderDecisions(ds, projAlpha)
-		if !strings.Contains(got, "worker decisions to review (1):") || !strings.Contains(got, "d1 a1: parse or read? -> read (matches)") ||
-			strings.Contains(got, "d2") || strings.Contains(got, "d3") {
-			t.Errorf("renderDecisions = %q", got)
+// TestOverviewOmitsDecisionsOA99 covers SCENARIOS OA-99: the overview names no worker decision, open or pending.
+func TestOverviewOmitsDecisionsOA99(t *testing.T) {
+	t.Run("OA-99_overview_has_no_decision_section", func(t *testing.T) {
+		snap := overviewSnapshot()
+		snap.WorkerDecisions = []wire.Decision{
+			{ID: "d1", TaskID: "a1", Project: projAlpha, Question: "parse or read?", State: string(model.DecisionOpen), Chosen: 2,
+				Why: "matches", Options: []wire.Option{{Label: "parse"}, {Label: "read"}}},
+			{ID: "d2", TaskID: "a1", Project: projAlpha, Question: "keep or drop?", State: string(model.DecisionPending), Chosen: 1,
+				Why: "simpler", Options: []wire.Option{{Label: "keep"}, {Label: "drop"}}},
 		}
-	})
-	t.Run("OA-46_important_decisions_come_first_and_are_marked", func(t *testing.T) {
-		mixed := []wire.Decision{ds[0], {ID: "d4", TaskID: "a1", Project: projAlpha, Question: "scope?", State: string(model.DecisionOpen),
-			Chosen: 1, Important: true, Options: []wire.Option{{Label: "keep"}}}}
-		got := renderDecisions(mixed, projAlpha)
-		if i4, i1 := strings.Index(got, "d4"), strings.Index(got, "d1"); i4 < 0 || i1 < 0 || i4 > i1 || !strings.Contains(got, decisionImportant) {
-			t.Errorf("renderDecisions = %q, want d4 (important) before d1", got)
+		url := serveSnapshot(t, snap)
+		code, out, _ := runArgs(t, defaultRegistry, map[string]string{envURL: url}, "overview", projAlpha)
+		if code != 0 || !strings.Contains(out, projAlpha) {
+			t.Fatalf("overview = %d %q, want the board of %s", code, out, projAlpha)
 		}
-	})
-	t.Run("OA-42_an_empty_section_prints_a_dash", func(t *testing.T) {
-		if got := renderDecisions(nil, projAlpha); !strings.Contains(got, "(0):") || !strings.Contains(got, overviewEmpty) {
-			t.Errorf("renderDecisions = %q", got)
+		for _, absent := range []string{"worker decisions", "parse or read?", "keep or drop?", "decision confirm"} {
+			if strings.Contains(out, absent) {
+				t.Errorf("overview = %q, want no %q", out, absent)
+			}
 		}
 	})
 }

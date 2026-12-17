@@ -85,8 +85,9 @@ with the option named here, only when the question recommends it.
 Each answer runs the option's existing owner command with the reason `fanin answered question <id>` and, in the
 same transaction, appends `auto_answered` (attrs `class`, `cause`) and stores one `model.Decision` with
 `DecidedBy: fanind`: the question, its options, the option taken, why (`routine: <class>, <n> of <limit>`), state
-`open`. Confirm and Overturn work as for a worker decision (OA-42 to OA-44): an overturn sends the correction to
-the live worker or queues a follow-up task (AU-3, AU-4).
+`pending`; like a worker decision, the task's merge confirms it and an end without a merge voids it (OA-96, OA-97).
+Confirm and Overturn work as for a worker decision (OA-42 to OA-44): an overturn sends the correction to the live
+worker or queues a follow-up task (AU-3, AU-4).
 
 Under `ask` fanin answers nothing: `AutoAnswer` refuses every question with the reason `policy ask`, which is today's
 `auto_answer: false` (OA-26). The worker rule is not part of the policy: a worker records routine choices with

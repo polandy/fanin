@@ -28,7 +28,8 @@ type chanNotifier struct{ notes chan notify.Note }
 
 func (c chanNotifier) Notify(_ context.Context, n notify.Note) error { c.notes <- n; return nil }
 
-// TestRelay see SCENARIOS OA-38: owner events in the store become one note each, with a priority.
+// TestRelay see SCENARIOS OA-38, OA-99: owner events in the store become one note each, with a priority; a worker
+// decision becomes none.
 func TestRelay(t *testing.T) {
 	ctx := context.Background()
 	st := storetest.Open(t, clock.NewManual(time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)))
@@ -53,6 +54,12 @@ func TestRelay(t *testing.T) {
 	go func() { r.Run(rctx); close(done) }()
 	t.Cleanup(func() { cancel(); <-done })
 
+	// OA-99: a worker decision is no owner item, so it sends no note; the failed task's note comes first.
+	tx(func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.AddDecision(ctx, model.Decision{TaskID: taskReady, RunID: "r1", Question: "parse or read?",
+			Options: []model.Option{{Label: "parse"}, {Label: "read"}}, Chosen: 1, Why: "matches"})
+		return err
+	})
 	tx(func(ctx context.Context, tx *store.Tx) error {
 		return tx.SetTaskState(ctx, taskFailed, model.TaskFailed, "tests red")
 	})

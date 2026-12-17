@@ -130,6 +130,8 @@ type Request struct {
 	Round int
 	// Waivers are the owner's answered questions of the task; the review does not report what they waived as a blocker.
 	Waivers []Waiver
+	// Decisions are the questions the task's runs decided with fanin_decide, not overturned or void (SCENARIOS OC-68).
+	Decisions []string
 }
 
 // Result is a posted verdict.

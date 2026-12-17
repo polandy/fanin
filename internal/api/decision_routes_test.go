@@ -71,7 +71,7 @@ func TestDecisionRoutes(t *testing.T) {
 	t.Run("OA-42_list_shows_the_open_decision_and_the_snapshot_carries_it", func(t *testing.T) {
 		c, _, _ := newDecisionServer(t, nil)
 		ds, err := c.Decisions(ctx, true)
-		if err != nil || len(ds.Decisions) != 1 || ds.Decisions[0].State != string(model.DecisionOpen) || ds.Decisions[0].Chosen != 2 {
+		if err != nil || len(ds.Decisions) != 1 || ds.Decisions[0].State != string(model.DecisionPending) || ds.Decisions[0].Chosen != 2 {
 			t.Fatalf("Decisions = %+v, %v; want one open decision with option 2 chosen", ds, err)
 		}
 		snap, err := c.Snapshot(ctx)
@@ -84,9 +84,9 @@ func TestDecisionRoutes(t *testing.T) {
 		if _, err := c.ConfirmDecision(ctx, id); err != nil {
 			t.Fatalf("ConfirmDecision: %v", err)
 		}
-		_, err := c.OverturnDecision(ctx, id, "use read")
+		_, err := c.ConfirmDecision(ctx, id)
 		if err == nil || !strings.Contains(err.Error(), "409") {
-			t.Fatalf("overturn of a confirmed decision = %v, want 409", err)
+			t.Fatalf("second confirm = %v, want 409", err)
 		}
 		open, err := c.Decisions(ctx, true)
 		if err != nil || len(open.Decisions) != 0 {

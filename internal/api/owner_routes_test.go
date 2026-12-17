@@ -870,6 +870,24 @@ func TestWaitRoute(t *testing.T) {
 			t.Errorf("Wait = %+v %v, want the one question_asked of t1", r.ev, r.err)
 		}
 	})
+	t.Run("OA-99_wait_owner_skips_a_worker_decision", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		seq, err := e.st.LastEventSeq(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := startWait(context.Background(), e.c, true, seq)
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AddDecision(ctx, model.Decision{TaskID: "t1", RunID: "r1", Question: "keep the flag?",
+				Options: []model.Option{{Label: "keep"}, {Label: "drop"}}, Chosen: 1, Why: "matches"})
+			return err
+		})
+		e.ask(t, model.QuestionDialog, false)
+		r := <-got
+		if r.err != nil || r.ev.Type != string(model.EventQuestionAsked) {
+			t.Errorf("Wait = %+v %v, want the question_asked after the worker_decided", r.ev, r.err)
+		}
+	})
 	t.Run("WA-7_wait_owner_skips_a_question_closed_before_delivery", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		seq, err := e.st.LastEventSeq(context.Background())

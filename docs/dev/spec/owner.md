@@ -96,15 +96,38 @@ the run's pane, [sched](sched.md)); without one it keeps `owner.NoDeliverer`, an
 | `AskStuckWith(task, before)` | `AskStuck` that first runs `before` in the same transaction: the scheduler's move to `needs_owner` and the question land together (SCENARIOS OA-16) |
 | `CloseStale(task)` | closes the open `stuck` questions of a task that is no longer stuck, and every open question of a `done` or `canceled` one, with `no longer stuck: <task> is <state>`, logged as `question_answered`; it returns whether it closed one (SCENARIOS OA-18) |
 | `AutoAnswer(question)` | answers an open `stuck` question with its recommended option as `fanin` when that option is `resume` or `retry gate`, the question is `Retryable` (a transient forge read error; every other cause is the owner's and recommends `cancel`, or `resume` for GH-53, OA-54, OA-59 and OA-60: an open PR or dependents), the task is `paused` or `needs_owner`, has no high priority and none of the `HighImpactLabels`, and fanind answered fewer than `AutoAnswerLimit` (2) of its questions; it runs the option's command with reason `fanin answered question <id>` and logs `auto_answered` (`auto-answered <task>: <option>`) in the same transaction. Any other question is `ErrAutoRefused` and stays open (SCENARIOS OA-23..OA-25) |
-| `Decisions(openOnly)` | lists the worker decisions `fanin_decide` recorded, important ones first, each group oldest first (SCENARIOS OA-42, OA-46) |
-| `ConfirmDecision(id)` | marks an open decision `confirmed` and logs `decision_reviewed`; a resolved one is `ErrDecisionResolved`, an unknown one `ErrNotFound` (SCENARIOS OA-42, OA-43) |
+| `Decisions(openOnly)` | lists the worker decisions `fanin_decide` recorded, or with `openOnly` only the unsettled ones (`pending`, legacy `open`), important ones first, each group oldest first (SCENARIOS OA-42, OA-46) |
+| `ConfirmDecision(id)` | marks a `pending` (or legacy `open`) decision `confirmed` before its merge and logs `decision_reviewed`; any other state is `ErrDecisionResolved`, an unknown one `ErrNotFound` (SCENARIOS OA-42, OA-43) |
 | `ConfirmDecisions(ids)` | confirms exactly the decisions in `ids`, one store transaction each (the same write and `decision_reviewed` as `ConfirmDecision`), and returns one `DecisionResult` per id in request order: `confirmed`, `resolved` (`ErrDecisionResolved`), `not_found` or `error` (the store error, logged). One item never fails the batch and a failed write leaves that decision open; an empty list is `ErrInvalidAnswer`. The CLI `fanin decision confirm --all [--project P]` reads the open list once and sends those ids; it exits 1 when an item failed (SCENARIOS OA-56) |
-| `OverturnDecision(id, text)` | marks an open decision `overturned` with the correction. While the task's latest run is live (a worker is attached) the correction is delivered to that worker as a prompt; else a follow-up task is queued on the project through `FollowUps` and linked on the decision (`ErrNoFollowUps` when the daemon has none). A failed delivery or queue records nothing; an empty text is `ErrInvalidAnswer`, a resolved decision `ErrDecisionResolved` (SCENARIOS OA-43, OA-44). Both the delivered correction and the follow-up's text end with `owner.SpecUpdate`: update the spec or concept document of the affected feature to the corrected behaviour in the same PR (SCENARIOS OA-65) |
+| `OverturnDecision(id, text)` | marks a `pending`, legacy `open` or `confirmed` decision `overturned` with the correction (`overturned` and `void` are `ErrDecisionResolved`). While a pending decision's latest run is live (a worker is attached) the correction is delivered to that worker as a prompt; else, and always for a confirmed one, a follow-up task is queued on the project through `FollowUps` and linked on the decision (`ErrNoFollowUps` when the daemon has none). A failed delivery or queue records nothing; an empty text is `ErrInvalidAnswer`, a resolved decision `ErrDecisionResolved` (SCENARIOS OA-43, OA-44). Both the delivered correction and the follow-up's text end with `owner.SpecUpdate`: update the spec or concept document of the affected feature to the corrected behaviour in the same PR (SCENARIOS OA-65) |
 | `LiftHold(id)` | lifts an active hold (SCENARIOS MG-4) |
 | `SetCIHoldFix(hold, fix)` | points the active ci hold at the unfinished task `fix` of its project instead of its fix task and appends `hold_set`, which arms the timer for the new task. An unknown hold or task is `ErrNotFound`; a hold of another kind, a task of another project, a finished one or one another ci hold has is `ErrBadFixTask` (SCENARIOS MG-8) |
 | `AddCIHold(project, fix, reason)` | opens a `ci` hold on a red base that no merge held, naming the unfinished task `fix` of the project as its fix task; returns the hold ID. A fix task of another project, a finished one or one that already has a ci hold is `ErrBadFixTask` (SCENARIOS MG-8) |
 | `Pause(project)` | sets the one-shot pause flag; the scheduler's `Tx.ConsumePause` stops before the next worker and marks the flag consumed; the project stays stopped, across a restart too, until `Resume` (SCENARIOS FP-2, CH-3). Returns false when already set or stopped |
 | `Resume(project)` | clears the flag |
+
+### Worker decisions
+
+A worker decision (`fanin_decide`, [worker contract](worker-contract.md#decide)) is owned by the spec of its PR, not
+by an owner review queue (owner decision 2026-12-17). Its states (`model.DecisionState`):
+
+| State | Set by | Meaning |
+|---|---|---|
+| `pending` | `Tx.AddDecision` | recorded; the task's PR has not merged yet |
+| `confirmed` | the merge (`Tx.ConfirmMergedDecisions` in the merge transaction of `afterMerge` and `mergedOutside`; `resolved_by` `merge`, `pr` the PR number), the owner's early confirm, or the startup confirm of legacy `open` ones (`resolved_by` `migration`) | the chosen behaviour is in the merged spec |
+| `void` | the task's move to `done` or `canceled` without a merge (`resolved_by` `task_end`, same transaction as the state change) | the decision never landed; `failed` is not an end, since a failed task can be queued again |
+| `overturned` | the owner's overturn | corrected by a live prompt or a follow-up task |
+| `open` | decisions recorded before migration 0101 | legacy: each store `Open` confirms the remaining ones by `migration`, one `decision_reviewed` each, and logs the count |
+
+- The merge confirms every `pending`, legacy `open` and `void` decision of the task (a failed task that was voided
+  then queued again and merged gets its decisions confirmed); an `overturned` one stays (SCENARIOS OA-96). Each
+  confirm or void appends `decision_reviewed` ("decision <id> confirmed by merge of PR #<n>", "decision <id> void by
+  task_end").
+- A task that ends without a merge leaves no decision unsettled (SCENARIOS OA-97).
+- No owner surface counts a decision as an owner item (SCENARIOS OA-99): `fanin wait --owner` skips `worker_decided`,
+  the notifications send nothing for it, `fanin overview` has no decision section, and the snapshot's
+  `worker_decisions` holds no `open` one, so the web UI's open count is 0 until its redesign. `fanin decision list`
+  and `overturn` stay; `confirm` stays for an early confirm of a pending decision.
 
 The class table that widens `AutoAnswer` to every routine stop, its limits, owner settings, away and the digest are
 specified, not built: [autopilot](autopilot.md).
@@ -114,7 +137,7 @@ specified, not built: [autopilot](autopilot.md).
 `GET /api/v1/wait?owner=true&after=<seq>` returns one `wire.Event` and ends (SCENARIOS WA-2). Without `after` (or
 `Last-Event-ID`) it waits for events after the newest one. With `owner=true` only the events in
 `owner.AttentionEvents` count: `question_asked`, `result_reported`, `hold_set`, `hook_failed`,
-`pause_consumed`, `merged`, `worker_decided`, `verify_maintain_skipped` (VF-29). A `question_asked` whose question is closed by then is skipped (WA-7). It waits on `Store.Changed()` and the request context; nothing polls.
+`pause_consumed`, `merged`, `verify_maintain_skipped` (VF-29); `worker_decided` is not one of them (OA-99). A `question_asked` whose question is closed by then is skipped (WA-7). It waits on `Store.Changed()` and the request context; nothing polls.
 
 ## Confirmation of go and cancel
 

@@ -17,8 +17,11 @@ const DecisionSpecHeader = "Decisions without a spec change (computed by fanind,
 // specDirs are the directory names whose Markdown files are spec or concept documents.
 var specDirs = []string{"docs", "doc", "spec", "specs"}
 
-// specNames are the file-name parts that make a Markdown file a spec or concept document anywhere.
-var specNames = []string{"spec", "concept"}
+// specNames are the file-name parts that make a Markdown file a spec, concept or requirements document anywhere.
+var specNames = []string{"spec", "concept", "requirements"}
+
+// noSpecImpactRe marks a decision that changes nothing a spec states: "no spec impact: <reason>" (SCENARIOS OC-68).
+var noSpecImpactRe = regexp.MustCompile(`(?i)\bno spec impact:\s*\S`)
 
 var (
 	decisionsHeadingRe = regexp.MustCompile(`(?i)^(#{1,6})\s+decisions\s*\(self\)\s*$`)
@@ -52,7 +55,7 @@ func Decisions(body string) []string {
 }
 
 // IsSpecDoc reports whether file is a spec or concept document: Markdown below a docs, doc, spec or specs
-// directory, or Markdown whose name contains spec or concept.
+// directory, or Markdown whose name contains spec, concept or requirements.
 func IsSpecDoc(file string) bool {
 	if !strings.EqualFold(path.Ext(file), ".md") {
 		return false
@@ -75,8 +78,9 @@ func IsSpecDoc(file string) bool {
 // sameSpecRe marks a decision that continues the previous one: it says "same spec" or "same section".
 var sameSpecRe = regexp.MustCompile(`(?i)\bsame\s+(?:spec|section|doc|document)\b`)
 
-// undocumented are the decisions that link no spec or concept document the PR changes; a decision that says "same
-// spec" or "same section" right after one that links a changed document counts as linked to it.
+// undocumented are the decisions that link no spec or concept document the PR changes and give no "no spec impact:
+// <reason>"; a decision that says "same spec" or "same section" right after one that links a changed document
+// counts as linked to it.
 func undocumented(decisions, files []string) []string {
 	var specs []string
 	for _, f := range files {
@@ -90,6 +94,8 @@ func undocumented(decisions, files []string) []string {
 		switch {
 		case slices.ContainsFunc(specs, func(s string) bool { return strings.Contains(d, s) }):
 			linked = true
+		case noSpecImpactRe.MatchString(d):
+			linked = false
 		case linked && sameSpecRe.MatchString(d):
 		default:
 			linked = false
@@ -99,30 +105,54 @@ func undocumented(decisions, files []string) []string {
 	return out
 }
 
-// writeDecisionSpecs adds the PR body's decisions that link no changed spec document and returns them; a body
-// without decisions reads nothing, an unreadable file list is an error.
+// unlisted is the missing entry for the run's recorded decisions when the body names fewer than were recorded; ""
+// when every one has an item (SCENARIOS OC-68).
+func unlisted(recorded, items []string) string {
+	if len(recorded) <= len(items) {
+		return ""
+	}
+	return fmt.Sprintf("%d decisions recorded with fanin_decide, %d named under Decisions (self): %s", len(recorded),
+		len(items), strings.Join(recorded, "; "))
+}
+
+// writeDecisionSpecs adds the run's recorded decisions and the PR body's decisions that link no changed spec
+// document and returns the missing ones; a body and run without decisions read nothing, an unreadable file list
+// is an error.
 func (r *Reviewer) writeDecisionSpecs(ctx context.Context, b *strings.Builder, req Request, body string) ([]string,
 	error) {
 	decisions := Decisions(body)
-	if len(decisions) == 0 {
-		return nil, nil
+	if len(req.Decisions) > 0 {
+		b.WriteString("\n## Decisions recorded with fanin_decide (computed by fanind)\n\nThe run recorded these " +
+			"decisions. Check that each one is named under Decisions (self) and that the PR's spec, concept or " +
+			"requirements change states the chosen behaviour, or that its item says \"no spec impact: <reason>\" " +
+			"with a reason that holds:\n")
+		for _, d := range req.Decisions {
+			fmt.Fprintf(b, "- %s\n", oneLine(d, TextLimit))
+		}
 	}
-	files, err := r.forge.Files(ctx, req.Repo, req.Number)
-	if err != nil {
-		return nil, fmt.Errorf("review: read the files of %s#%d for the decision spec check: %w", req.Repo,
-			req.Number, err)
+	var missing []string
+	if len(decisions) > 0 {
+		files, err := r.forge.Files(ctx, req.Repo, req.Number)
+		if err != nil {
+			return nil, fmt.Errorf("review: read the files of %s#%d for the decision spec check: %w", req.Repo,
+				req.Number, err)
+		}
+		missing = undocumented(decisions, files)
 	}
-	missing := undocumented(decisions, files)
+	if u := unlisted(req.Decisions, decisions); u != "" {
+		missing = append(missing, u)
+	}
 	if len(missing) == 0 {
 		return nil, nil
 	}
-	fmt.Fprintf(b, "\n## %s\n\nThese decisions of the PR's Decisions (self) section link no spec or concept "+
-		"document this PR changes:\n", DecisionSpecHeader)
+	fmt.Fprintf(b, "\n## %s\n\nThese decisions link no spec or concept document this PR changes, or were "+
+		"recorded and not named in the PR's Decisions (self) section:\n", DecisionSpecHeader)
 	for _, d := range missing {
 		fmt.Fprintf(b, "- %s\n", oneLine(d, TextLimit))
 	}
-	b.WriteString("Each decision a worker or the owner took belongs in the spec or concept document of the affected " +
-		"feature, changed in the same PR, and the section links it. Name them in the verdict comment as a blocker " +
+	b.WriteString("Each decision a worker or the owner took belongs in the spec, concept or requirements document " +
+		"of the affected feature, changed in the same PR, and the section links it; a decision that changes nothing " +
+		"a spec states says \"no spec impact: <reason>\" instead. Name them in the verdict comment as a blocker " +
 		"and mark the PR not ready. Fanind computed this list; do not recompute it. For the decisions not listed, " +
 		"check that the linked spec change really states the chosen behaviour. A decision whose only link is a spec " +
 		"section the PR does not change, saying the spec already states it, stays a blocker: the worker moves it out " +
@@ -145,9 +175,10 @@ func unspecified(verdict Verdict, blockers []model.Blocker, missing []string) (V
 		Class: model.BlockerMustFix,
 		Summary: fmt.Sprintf("%d decisions without a spec change in this PR: %s", len(missing),
 			oneLine(strings.Join(missing, "; "), TextLimit)),
-		Evidence: "the PR body's Decisions (self) section links no spec or concept document this PR changes",
-		Acceptance: "each decision links a spec or concept document the PR changes, or a non-decision note moves " +
-			"out of Decisions (self)",
+		Evidence: "the PR body's Decisions (self) section links no spec or concept document this PR changes, or " +
+			"names fewer decisions than the run recorded with fanin_decide",
+		Acceptance: "each recorded decision is named under Decisions (self) and links a spec or concept document " +
+			"the PR changes or says \"no spec impact: <reason>\"; a non-decision note moves out of Decisions (self)",
 		Status: model.BlockerOpen,
 	})
 }

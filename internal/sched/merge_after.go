@@ -37,6 +37,9 @@ func (s *Scheduler) afterMerge(ctx context.Context, j mergeJob, fixFor, head str
 		if err := tx.MarkLearnMerged(ctx, j.run.TaskID, j.mergedHead); err != nil {
 			return err
 		}
+		if _, err := tx.ConfirmMergedDecisions(ctx, j.run.TaskID, j.pr); err != nil {
+			return err
+		}
 		if fixFor != "" {
 			if err := tx.LiftHold(ctx, fixFor); err != nil {
 				return err
@@ -186,6 +189,9 @@ func (s *Scheduler) mergedOutside(ctx context.Context, p config.Project, run mod
 			RunID: run.ID, Detail: detail, Attrs: model.Attrs{model.AttrPR: strconv.Itoa(pr)}})
 		if err == nil {
 			err = tx.MarkLearnMerged(ctx, run.TaskID, "")
+		}
+		if err == nil {
+			_, err = tx.ConfirmMergedDecisions(ctx, run.TaskID, pr)
 		}
 		return err
 	})

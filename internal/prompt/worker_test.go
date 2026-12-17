@@ -241,7 +241,8 @@ func TestDecisionSpecRuleOA64(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, want := range []string{"spec or concept document", "no decision log", "## Decisions (self)", "ADR",
-			"owner answer"} {
+			"owner answer", "Write each decision into the spec or concept document it touches, in the same PR",
+			"no spec impact: <reason>", "the merge of your PR confirms it"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("worker prompt lacks %q", want)
 			}

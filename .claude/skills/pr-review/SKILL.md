@@ -25,7 +25,7 @@ Work through all sections in order, collect findings, fix what the sections say 
 
 - Doc comments on exported symbols match the behaviour.
 - A behaviour change starts in a spec under `docs/dev/` (`concept.md`, `scenarios.md`); the spec ships with the code.
-- Decisions live in the spec, not in a decision log: every decision named in the PR description's `## Decisions (self)` section (one the worker took or an owner answer that decides behaviour) is reflected in a spec or concept doc diff of this PR, as normal spec text, and the item links that spec section; an architecture decision that needs a rationale has an ADR the spec links. A decision without its spec change is a blocker.
+- Decisions live in the spec, not in a decision log: every decision named in the PR description's `## Decisions (self)` section (one the worker took or an owner answer that decides behaviour) is reflected in a spec, concept or requirements doc diff of this PR, as normal spec text, and the item links that spec section, or the item says `no spec impact: <reason>` with a reason that holds; an architecture decision that needs a rationale has an ADR the spec links. A decision without its spec change or reason is a blocker, and so is a PR that names fewer items than the decisions fanind lists as recorded with `fanin_decide`. No owner reviews decisions: the merge confirms them.
 - User-facing config, flags and operation changes appear in `docs/user/`. Docs must not describe behaviour the PR removed.
 - Docs live only in `docs/user/` and `docs/dev/`.
 - A finished roadmap item is removed from its todo file in the same PR.

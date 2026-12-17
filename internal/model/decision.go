@@ -10,25 +10,41 @@ import (
 // ErrInvalidDecision is a worker decision the owner could not review: no question, bad options or a bad choice.
 var ErrInvalidDecision = errors.New("model: invalid decision")
 
-// DecisionState is where a worker decision stands in the owner's review.
+// DecisionState is where a worker decision stands: pending until its PR merges, then confirmed, or void.
 type DecisionState string
 
-// The decision states (SCENARIOS OA-40..OA-44).
+// The decision states (SCENARIOS OA-40..OA-44, OA-96..OA-98).
 const (
-	DecisionOpen       DecisionState = "open"
+	// DecisionOpen is the legacy state of a decision waiting for the owner's review; Open confirms each one.
+	DecisionOpen DecisionState = "open"
+	// DecisionPending is a decision of a task whose PR has not merged yet.
+	DecisionPending    DecisionState = "pending"
 	DecisionConfirmed  DecisionState = "confirmed"
 	DecisionOverturned DecisionState = "overturned"
+	// DecisionVoid is a decision of a task that ended without a merge.
+	DecisionVoid DecisionState = "void"
 )
 
 // AllDecisionStates lists every DecisionState.
-var AllDecisionStates = []DecisionState{DecisionOpen, DecisionConfirmed, DecisionOverturned}
+var AllDecisionStates = []DecisionState{DecisionOpen, DecisionPending, DecisionConfirmed, DecisionOverturned,
+	DecisionVoid}
+
+// Who resolved a decision besides the owner (Decision.ResolvedBy).
+const (
+	// ResolvedByMerge is the merge of the task's PR (SCENARIOS OA-96).
+	ResolvedByMerge = "merge"
+	// ResolvedByEnd is the end of the task without a merge (SCENARIOS OA-97).
+	ResolvedByEnd = "task_end"
+	// ResolvedByMigration is the confirm of a legacy open decision at store open (SCENARIOS OA-98).
+	ResolvedByMigration = "migration"
+)
 
 // ParseDecisionState reads a stored decision state; an unknown value is ErrUnknownValue.
 func ParseDecisionState(s string) (DecisionState, error) {
 	return parse("decision state", s, AllDecisionStates)
 }
 
-// Decision is a routine question a worker decided itself through fanin_decide; the owner reviews it afterwards.
+// Decision is a routine question a worker decided itself through fanin_decide; the merge of its PR confirms it.
 type Decision struct {
 	ID      string
 	TaskID  TaskID
@@ -49,7 +65,11 @@ type Decision struct {
 	// Text is the owner's correction of an overturned decision.
 	Text string
 	// FollowUp is the task an overturn queued; empty when the correction went to the running worker.
-	FollowUp   TaskID
+	FollowUp TaskID
+	// ResolvedBy is what resolved it: ResolvedByMerge, ResolvedByEnd, ResolvedByMigration, or empty for the owner.
+	ResolvedBy string
+	// PR is the merged PR that confirmed it; 0 for none.
+	PR         int
 	DecidedAt  time.Time
 	ResolvedAt time.Time
 }
