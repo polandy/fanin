@@ -128,3 +128,13 @@ These scenarios cover `gitea-gate.sh`, `gitea-pr.sh` and the dry-activate step.
   Without a missing context the refusal keeps the base-policy path (one re-gate, then the owner).
 - Source: owner task fanin-865. Test: `internal/forge/gitea` `TestMerge405GT16`, `cmd/fanind`
   `TestMerge405NamesContextsGT16`. Mark: CHANGES (new).
+
+**GT-17**
+- Given: a project with unposted verify outcomes (GT-14) and a gate read whose PR read, made to post them, fails with
+  a transient error (`forge.ErrNetwork`: transport failure, HTTP 5xx, gh's `GraphQL: Something went wrong while
+  executing your query`; one matcher, `networkMarkers` in `internal/forge/github`).
+- Then: the read is repeated on the injected clock after each of `github.MergeRetryDelays` (10 s, 30 s, 60 s) and the
+  statuses are posted on the first success. After the last retry the error names the retries and goes to
+  `needs_owner` once, as a retryable question. A permanent error (`forge.ErrAuth`, `forge.ErrNotFound`, anything
+  unclassified) is not retried and asks at once.
+- Source: owner task fanin-1061 (2026-12-17). Test: `cmd/fanind` `TestVerifyStatusReadRetryGT17`. Mark: CHANGES (new).
