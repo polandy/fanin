@@ -13,11 +13,12 @@ import (
 
 // retryHygieneOutage keeps a task whose PR hygiene met a forge network failure gating: the head is read again behind
 // a head_retry timer with the gate's capped backoff, until gate.network_outage is spent. It reports false for any
-// other error and once the bound is spent, and the caller asks the owner (SCENARIOS PH-14, PH-15).
+// other error and once the bound is spent, and the caller asks the owner (SCENARIOS PH-14, PH-15); the error it
+// returns with false is the cause, saying how long and how often the reads were tried.
 func (s *Scheduler) retryHygieneOutage(ctx context.Context, p config.Project, run model.Run, ref string,
 	cause error) (bool, error) {
 	if !forge.Transient(cause) {
-		return false, nil
+		return false, cause
 	}
 	now := s.d.Clock.Now()
 	out, ok := s.hygieneDown[run.TaskID]
@@ -28,7 +29,8 @@ func (s *Scheduler) retryHygieneOutage(ctx context.Context, p config.Project, ru
 	ends := out.since.Add(p.Gate.NetworkOutage.Std())
 	if !now.Before(ends) {
 		delete(s.hygieneDown, run.TaskID)
-		return false, nil
+		return false, fmt.Errorf("%d reads over %s, gate.network_outage is %s: %w", out.fails, now.Sub(out.since),
+			p.Gate.NetworkOutage.Std(), cause)
 	}
 	s.hygieneDown[run.TaskID] = out
 	wait := min(gate.RetryInterval<<(out.fails-1), gate.NetworkBackoffMax, ends.Sub(now))

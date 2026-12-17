@@ -33,7 +33,8 @@ var (
 	networkMarkers = []string{
 		"error connecting to", "dial tcp", "i/o timeout", "connection reset", "connection refused",
 		"TLS handshake timeout", "no such host", "HTTP 500", "HTTP 502", "HTTP 503", "HTTP 504",
-		"Something went wrong while executing your query",
+		"Something went wrong while executing your query", "Bad Gateway", "Service Unavailable", "Gateway Timeout",
+		"Gateway Time-out", "timed out",
 	}
 	// rateLimitMarkers are gh's answers to a primary or secondary limit; they win over the 403 of authMarkers.
 	rateLimitMarkers = []string{"API rate limit", "secondary rate limit", "HTTP 429"}
