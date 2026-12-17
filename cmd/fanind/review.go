@@ -70,6 +70,10 @@ func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, p
 	if err != nil {
 		return sched.ReviewOutcome{}, fmt.Errorf("fanind: owner waivers of %s for the review of PR #%d: %w", run.TaskID, pr, err)
 	}
+	decisions, err := taskDecisions(ctx, r.st, run.TaskID)
+	if err != nil {
+		return sched.ReviewOutcome{}, fmt.Errorf("fanind: decisions of %s for the review of PR #%d: %w", run.TaskID, pr, err)
+	}
 	ledger, err := prLedger(ctx, r.st, p.Name, pr)
 	if err != nil {
 		return sched.ReviewOutcome{}, fmt.Errorf("fanind: blocker ledger of PR #%d of project %s: %w", pr, p.Name, err)
@@ -80,7 +84,7 @@ func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, p
 	}
 	res, err := review.New(r.rt, r.runner, f, r.events, cfg).Review(ctx, review.Request{Project: p.Name,
 		TaskID: run.TaskID, RunID: run.ID, Repo: repo, Number: pr, Head: head, Since: since, Dir: p.Path, Claim: run.Result,
-		Ledger: ledger, Round: round, Waivers: waivers})
+		Ledger: ledger, Round: round, Waivers: waivers, Decisions: decisions})
 	if err != nil {
 		return sched.ReviewOutcome{}, fmt.Errorf("fanind: review PR #%d of project %s: %w", pr, p.Name, err)
 	}
@@ -221,6 +225,23 @@ func taskWaivers(ctx context.Context, st *store.Store, id model.TaskID) ([]revie
 		}
 	}
 	return ws, nil
+}
+
+// taskDecisions are the questions of the task's recorded decisions that are not overturned or void; a nil store has
+// none (SCENARIOS OC-68).
+func taskDecisions(ctx context.Context, st *store.Store, id model.TaskID) ([]string, error) {
+	if st == nil {
+		return nil, nil
+	}
+	ds, err := st.TaskDecisions(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(ds))
+	for _, d := range ds {
+		out = append(out, d.Question)
+	}
+	return out, nil
 }
 
 // prLedger is the blocker ledger of a PR from earlier rounds; a nil store has none.

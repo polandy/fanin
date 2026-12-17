@@ -26,7 +26,7 @@ Work through all sections in order, collect findings, fix what the sections say 
 
 <!-- slot:docs -->
 - Docs and doc comments match the behaviour; a behaviour change ships its spec and user docs in the same PR.
-- Decisions live in the spec, not in a decision log: every decision named in the PR description's `## Decisions (self)` section (one the worker took or an owner answer that decides behaviour) is reflected in a spec or concept doc diff of this PR, as normal spec text, and the item links that spec section; an architecture decision that needs a rationale has an ADR the spec links. A decision without its spec change is a blocker.
+- Decisions live in the spec, not in a decision log: every decision named in the PR description's `## Decisions (self)` section (one the worker took or an owner answer that decides behaviour) is reflected in a spec, concept or requirements doc diff of this PR, as normal spec text, and the item links that spec section, or the item says `no spec impact: <reason>` with a reason that holds; an architecture decision that needs a rationale has an ADR the spec links. A decision without its spec change or reason is a blocker, and so is a PR that names fewer items than the decisions fanind lists as recorded with `fanin_decide`. No owner reviews decisions: the merge confirms them.
 <!-- /slot -->
 
 ## 2. ADRs

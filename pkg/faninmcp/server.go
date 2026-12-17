@@ -91,7 +91,7 @@ func NewServer(c *Client, version string) (*mcp.Server, error) {
 	mcp.AddTool(srv, WriteTool(&mcp.Tool{
 		Name: ToolDecide,
 		Description: "Record a routine question you decided yourself with your own recommendation, and go on without " +
-			"waiting; the owner reviews it later. Give 2 to 4 options, the number you took and a one-line why. " +
+			"waiting; write it into the spec of your PR, whose merge confirms it. Give 2 to 4 options, the number you took and a one-line why. " +
 			"Decide every question yourself except: " + NonRoutineText() + "; those use fanin_ask. Set important for " +
 			"scope, a spec contradiction, costly rework, an incompatible API or schema change or no clear recommendation.",
 	}, "Record a routine decision", false, false), func(ctx context.Context, _ *mcp.CallToolRequest, in Decide) (*mcp.CallToolResult, any, error) {

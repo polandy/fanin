@@ -5,14 +5,15 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/polandy/fanin/internal/model"
 )
 
 const decisionColumns = `id, task_id, run_id, project, question, options, chosen, why, state, text, follow_up,
-	decided_at, resolved_at, important, decided_by`
+	decided_at, resolved_at, important, decided_by, resolved_by, pr`
 
-// AddDecision stores a validated worker decision as open, with a new ID when d.ID is empty, and appends
+// AddDecision stores a validated worker decision as pending, with a new ID when d.ID is empty, and appends
 // worker_decided. The task and its questions stay as they are (see SCENARIOS OA-40).
 func (t *Tx) AddDecision(ctx context.Context, d model.Decision) (string, error) {
 	if err := d.Validate(); err != nil {
@@ -30,8 +31,8 @@ func (t *Tx) AddDecision(ctx context.Context, d model.Decision) (string, error) 
 		return "", fmt.Errorf("store: encode options of decision %q: %w", d.ID, err)
 	}
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO decisions (`+decisionColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', ?, 0, ?, ?)`, d.ID, string(d.TaskID), string(d.RunID), task.Project,
-		d.Question, string(opts), d.Chosen, d.Why, string(model.DecisionOpen), toDB(t.now), d.Important,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', ?, 0, ?, ?, '', 0)`, d.ID, string(d.TaskID), string(d.RunID),
+		task.Project, d.Question, string(opts), d.Chosen, d.Why, string(model.DecisionPending), toDB(t.now), d.Important,
 		d.DecidedBy); err != nil {
 		return "", fmt.Errorf("store: add decision %q of task %q: %w", d.ID, d.TaskID, err)
 	}
@@ -40,29 +41,154 @@ func (t *Tx) AddDecision(ctx context.Context, d model.Decision) (string, error) 
 	return d.ID, err
 }
 
-// ResolveDecision moves the open decision id to confirmed or overturned with the owner's text and the follow-up
-// task, and appends decision_reviewed; a decision that is not open is ErrNotFound.
+// ResolveDecision is the owner's review of decision id: confirmed from pending or open, overturned from pending, open
+// or confirmed, with the owner's text and the follow-up task; it appends decision_reviewed. A decision in any other
+// state is ErrNotFound.
 func (t *Tx) ResolveDecision(ctx context.Context, id string, state model.DecisionState, text string, followUp model.TaskID) error {
-	if state != model.DecisionConfirmed && state != model.DecisionOverturned {
+	from := reviewable(state)
+	if from == nil {
 		return fmt.Errorf("%w: decision %q resolved as %q; use %q or %q", ErrInvalid, id, state,
 			model.DecisionConfirmed, model.DecisionOverturned)
 	}
-	d, err := scanDecision(t.tx.QueryRowContext(ctx, `SELECT `+decisionColumns+` FROM decisions
-		WHERE id = ? AND state = ?`, id, string(model.DecisionOpen)))
-	if err != nil {
-		return notFound(err, "open decision", id)
+	d, err := t.Decision(ctx, id)
+	if err != nil || !slices.Contains(from, d.State) {
+		return fmt.Errorf("%w: reviewable decision %q (to %s)", ErrNotFound, id, state)
 	}
-	if _, err := t.tx.ExecContext(ctx, `UPDATE decisions SET state = ?, text = ?, follow_up = ?, resolved_at = ?
-		WHERE id = ?`, string(state), text, string(followUp), toDB(t.now), id); err != nil {
+	if _, err := t.tx.ExecContext(ctx, `UPDATE decisions SET state = ?, text = ?, follow_up = ?, resolved_at = ?,
+		resolved_by = '' WHERE id = ?`, string(state), text, string(followUp), toDB(t.now), id); err != nil {
 		return fmt.Errorf("store: resolve decision %q: %w", id, err)
 	}
 	detail := fmt.Sprintf("decision %s %s", id, state)
 	if text != "" {
 		detail += ": " + text
 	}
-	_, err = t.AppendEvent(ctx, model.Event{Type: model.EventDecisionReviewed, Project: d.Project, TaskID: d.TaskID,
+	return t.decisionEvent(ctx, d, detail)
+}
+
+// reviewable are the states the owner may move a decision from into state; nil for a state the owner cannot set.
+func reviewable(state model.DecisionState) []model.DecisionState {
+	switch state {
+	case model.DecisionConfirmed:
+		return []model.DecisionState{model.DecisionPending, model.DecisionOpen}
+	case model.DecisionOverturned:
+		return []model.DecisionState{model.DecisionPending, model.DecisionOpen, model.DecisionConfirmed}
+	}
+	return nil
+}
+
+// decisionEvent appends decision_reviewed for d with detail.
+func (t *Tx) decisionEvent(ctx context.Context, d model.Decision, detail string) error {
+	_, err := t.AppendEvent(ctx, model.Event{Type: model.EventDecisionReviewed, Project: d.Project, TaskID: d.TaskID,
 		RunID: d.RunID, Detail: detail})
 	return err
+}
+
+// ConfirmMergedDecisions confirms every pending, open or void decision of task by the merge of pr, one
+// decision_reviewed each, and returns how many it confirmed (SCENARIOS OA-96).
+func (t *Tx) ConfirmMergedDecisions(ctx context.Context, task model.TaskID, pr int) (int, error) {
+	return t.closeDecisions(ctx, task, model.DecisionConfirmed, model.ResolvedByMerge, pr,
+		model.DecisionPending, model.DecisionOpen, model.DecisionVoid)
+}
+
+// settleEnded frees the series numbers of a done or canceled task and voids its unsettled decisions.
+func (t *Tx) settleEnded(ctx context.Context, task model.TaskID) error {
+	if err := t.releaseNumbers(ctx, task); err != nil {
+		return err
+	}
+	return t.voidDecisions(ctx, task)
+}
+
+// voidDecisions closes the pending and open decisions of a task that ended without a merge as void (SCENARIOS OA-97).
+func (t *Tx) voidDecisions(ctx context.Context, task model.TaskID) error {
+	_, err := t.closeDecisions(ctx, task, model.DecisionVoid, model.ResolvedByEnd, 0, model.DecisionPending,
+		model.DecisionOpen)
+	return err
+}
+
+// closeDecisions moves the task's decisions in one of from to state, resolved by by with pr, and appends
+// decision_reviewed for each.
+func (t *Tx) closeDecisions(ctx context.Context, task model.TaskID, state model.DecisionState, by string, pr int,
+	from ...model.DecisionState) (int, error) {
+	rows, err := t.tx.QueryContext(ctx, `SELECT `+decisionColumns+` FROM decisions WHERE task_id = ?
+		ORDER BY decided_at, rowid`, string(task))
+	if err != nil {
+		return 0, fmt.Errorf("store: read the decisions of task %q: %w", task, err)
+	}
+	ds, err := scanAll(rows, scanDecision)
+	if err != nil {
+		return 0, fmt.Errorf("store: read the decisions of task %q: %w", task, err)
+	}
+	n := 0
+	for _, d := range ds {
+		if !slices.Contains(from, d.State) {
+			continue
+		}
+		if _, err := t.tx.ExecContext(ctx, `UPDATE decisions SET state = ?, resolved_by = ?, pr = ?, resolved_at = ?
+			WHERE id = ?`, string(state), by, pr, toDB(t.now), d.ID); err != nil {
+			return n, fmt.Errorf("store: %s decision %q of task %q: %w", state, d.ID, task, err)
+		}
+		detail := fmt.Sprintf("decision %s %s by %s", d.ID, state, by)
+		if pr > 0 {
+			detail += fmt.Sprintf(" of PR #%d", pr)
+		}
+		if err := t.decisionEvent(ctx, d, detail); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
+}
+
+// decisionResolvedByMigration is the schema version that adds decisions.resolved_by.
+const decisionResolvedByMigration = 101
+
+// confirmLegacyDecisions confirms every decision still in the legacy open state by the migration, one
+// decision_reviewed each, and logs how many; a schema before decisionResolvedByMigration or no open decision
+// writes nothing (SCENARIOS OA-98).
+func (s *Store) confirmLegacyDecisions(ctx context.Context, schema int) error {
+	if schema < decisionResolvedByMigration {
+		return nil
+	}
+	var open int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM decisions WHERE state = ?`,
+		string(model.DecisionOpen)).Scan(&open); err != nil {
+		return fmt.Errorf("store: count the open decisions: %w", err)
+	}
+	if open == 0 {
+		return nil
+	}
+	n := 0
+	err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
+		rows, err := tx.tx.QueryContext(ctx, `SELECT DISTINCT task_id FROM decisions WHERE state = ?`,
+			string(model.DecisionOpen))
+		if err != nil {
+			return fmt.Errorf("store: read the open decisions: %w", err)
+		}
+		tasks, err := scanAll(rows, func(sc scanner) (string, error) {
+			var id string
+			return id, sc.Scan(&id)
+		})
+		if err != nil {
+			return fmt.Errorf("store: read the open decisions: %w", err)
+		}
+		for _, task := range tasks {
+			c, err := tx.closeDecisions(ctx, model.TaskID(task), model.DecisionConfirmed, model.ResolvedByMigration, 0,
+				model.DecisionOpen)
+			if err != nil {
+				return err
+			}
+			n += c
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		s.log.InfoContext(ctx, "store: confirmed the open worker decisions; decisions now live in the spec of their PR",
+			"decisions", n)
+	}
+	return nil
 }
 
 // Decision reads a decision inside the transaction; a missing one is ErrNotFound.
@@ -83,11 +209,14 @@ func (s *Store) Decision(ctx context.Context, id string) (model.Decision, error)
 	return d, nil
 }
 
-// Decisions returns every decision, or only the open ones: important ones first, each group oldest first.
+// unsettled is the SQL condition of a decision its task's merge or end still settles: pending, or legacy open.
+const unsettled = `state IN ('` + string(model.DecisionPending) + `', '` + string(model.DecisionOpen) + `')`
+
+// Decisions returns every decision, or only the unsettled ones: important ones first, each group oldest first.
 func (s *Store) Decisions(ctx context.Context, openOnly bool) ([]model.Decision, error) {
 	q := `SELECT ` + decisionColumns + ` FROM decisions`
 	if openOnly {
-		q += ` WHERE state = '` + string(model.DecisionOpen) + `'`
+		q += ` WHERE ` + unsettled
 	}
 	rows, err := s.db.QueryContext(ctx, q+` ORDER BY important DESC, decided_at, rowid`)
 	if err != nil {
@@ -96,11 +225,22 @@ func (s *Store) Decisions(ctx context.Context, openOnly bool) ([]model.Decision,
 	return scanAll(rows, scanDecision)
 }
 
-// RecentDecisions returns the newest limit decisions and every open one, in Decisions order, with the count of all.
+// TaskDecisions returns the decisions of task that are not overturned or void, oldest first (SCENARIOS OC-68).
+func (s *Store) TaskDecisions(ctx context.Context, task model.TaskID) ([]model.Decision, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+decisionColumns+` FROM decisions WHERE task_id = ? AND state NOT IN
+		(?, ?) ORDER BY decided_at, rowid`, string(task), string(model.DecisionOverturned), string(model.DecisionVoid))
+	if err != nil {
+		return nil, fmt.Errorf("store: read the decisions of task %q: %w", task, err)
+	}
+	return scanAll(rows, scanDecision)
+}
+
+// RecentDecisions returns the newest limit decisions and every unsettled one, in Decisions order, with the count of
+// all.
 func (s *Store) RecentDecisions(ctx context.Context, limit int) ([]model.Decision, int, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+decisionColumns+` FROM decisions WHERE state = ? OR rowid IN (
+	rows, err := s.db.QueryContext(ctx, `SELECT `+decisionColumns+` FROM decisions WHERE `+unsettled+` OR rowid IN (
 		SELECT rowid FROM decisions ORDER BY decided_at DESC, rowid DESC LIMIT ?) ORDER BY important DESC, decided_at, rowid`,
-		string(model.DecisionOpen), limit)
+		limit)
 	if err != nil {
 		return nil, 0, fmt.Errorf("store: read recent decisions: %w", err)
 	}
@@ -123,7 +263,7 @@ func scanDecision(sc scanner) (model.Decision, error) {
 		important                       int64
 	)
 	if err := sc.Scan(&d.ID, &task, &run, &d.Project, &d.Question, &opt, &d.Chosen, &d.Why, &state, &d.Text,
-		&followUp, &decided, &resolved, &important, &d.DecidedBy); err != nil {
+		&followUp, &decided, &resolved, &important, &d.DecidedBy, &d.ResolvedBy, &d.PR); err != nil {
 		return model.Decision{}, err
 	}
 	var err error

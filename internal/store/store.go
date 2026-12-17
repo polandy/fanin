@@ -257,6 +257,9 @@ func (s *Store) init(ctx context.Context, path string, migrations fs.FS, readOnl
 			return err
 		}
 	}
+	if err := s.confirmLegacyDecisions(ctx, to); err != nil {
+		return err
+	}
 	return s.moveLegacyCIRuns(ctx)
 }
 

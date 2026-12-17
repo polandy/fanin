@@ -64,7 +64,7 @@ const DecideRefusalHint = "ask the owner with fanin_ask instead"
 // DecisionSpecRule tells the worker where a decision it took belongs (SCENARIOS OA-64).
 const DecisionSpecRule = "write the chosen behaviour into the spec or concept document of the affected feature in this " +
 	"PR, as normal spec text, and name the decision under ## Decisions (self) in the PR description with a link to " +
-	"that spec section"
+	"that spec section, or with \"no spec impact: <reason>\" when it changes nothing a spec states"
 
 // DecidePath is the daemon route that records a run's decision.
 func DecidePath(run string) string { return "/api/v1/runs/" + url.PathEscape(run) + "/decide" }
@@ -86,6 +86,6 @@ type DecideAnswer struct {
 
 // Text renders the answer for the worker.
 func (a DecideAnswer) Text() string {
-	return "decision " + a.DecisionID + " recorded for the owner's review; go on with your chosen option, do not " +
+	return "decision " + a.DecisionID + " recorded; the merge of this PR confirms it; go on with your chosen option, do not " +
 		"wait; " + DecisionSpecRule
 }

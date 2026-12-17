@@ -512,3 +512,13 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Then: the task pauses once with `the fresh review of this unchanged head is still not ready` and the open blocker
   IDs; nothing nudges a worker and no further fresh review runs on that head, so there is no loop.
 - Source: owner task fanin-1044. Test: `internal/sched/review_fresh_test.go`. Mark: CHANGES (new).
+
+**OC-68**
+- Given: a PR whose run recorded decisions with `fanin_decide` (not overturned or void), and its body and files.
+- Then: the prompt lists the recorded questions under `Decisions recorded with fanin_decide`. A body that names fewer
+  items under `Decisions (self)` than the run recorded (or none) is not ready with the `fanind-decision-spec` blocker
+  naming the count and the questions, without reading the files when there are no items. An item that links a
+  changed spec passes; an item that says `no spec impact: <reason>` passes without a spec change, one without a
+  reason does not. A Markdown file named `*requirements*` counts as a spec document. An unreadable store is an error.
+- Source: owner decision 2026-12-17 (fanin-1063). Test: `internal/review/decisions_test.go`,
+  `cmd/fanind/review_waiver_test.go`. Mark: CHANGES (new).

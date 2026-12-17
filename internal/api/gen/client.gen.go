@@ -698,25 +698,31 @@ type Confirmations struct {
 	Confirmations []Confirmation `json:"confirmations"`
 }
 
-// Decision Decision is a routine question a worker decided itself; Chosen is the 1-based option it took and State is open, confirmed or overturned.
+// Decision Decision is a routine question a worker decided itself; Chosen is the 1-based option it took and State is pending (its PR has not merged), confirmed, overturned, void (its task ended without a merge) or open (legacy, confirmed at the daemon's start).
 type Decision struct {
 	Chosen    int       `json:"chosen"`
 	DecidedAt time.Time `json:"decided_at"`
 
 	// DecidedBy DecidedBy is "fanind" for a decision fanind took on its own; empty for the worker's.
-	DecidedBy  *string    `json:"decided_by,omitempty"`
-	FollowUp   *string    `json:"follow_up,omitempty"`
-	Id         string     `json:"id"`
-	Important  *bool      `json:"important,omitempty"`
-	Options    []Option   `json:"options"`
+	DecidedBy *string  `json:"decided_by,omitempty"`
+	FollowUp  *string  `json:"follow_up,omitempty"`
+	Id        string   `json:"id"`
+	Important *bool    `json:"important,omitempty"`
+	Options   []Option `json:"options"`
+
+	// Pr PR is the merged PR that confirmed the decision; absent for none.
+	Pr         *int       `json:"pr,omitempty"`
 	Project    string     `json:"project"`
 	Question   string     `json:"question"`
 	ResolvedAt *time.Time `json:"resolved_at,omitempty"`
-	RunId      string     `json:"run_id"`
-	State      string     `json:"state"`
-	TaskId     string     `json:"task_id"`
-	Text       *string    `json:"text,omitempty"`
-	Why        string     `json:"why"`
+
+	// ResolvedBy ResolvedBy is merge, task_end or migration; empty while pending or for the owner.
+	ResolvedBy *string `json:"resolved_by,omitempty"`
+	RunId      string  `json:"run_id"`
+	State      string  `json:"state"`
+	TaskId     string  `json:"task_id"`
+	Text       *string `json:"text,omitempty"`
+	Why        string  `json:"why"`
 }
 
 // DecisionResult DecisionResult is what the batch confirm did with one id; Detail says why unless it was confirmed.
@@ -2580,7 +2586,7 @@ type Error503 = ErrorBody
 
 // GetDecisionsParams defines parameters for GetDecisions.
 type GetDecisionsParams struct {
-	// Open true lists only the open decisions.
+	// Open true lists only the decisions not settled yet.
 	Open *bool `form:"open,omitempty" json:"open,omitempty"`
 }
 
@@ -3127,9 +3133,9 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/confirmations/{id}/deny (the `PostConfirmationsIdDeny` operationId).
 	PostConfirmationsIdDeny(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetDecisions Routine decisions workers took, for the owner's review
+	// GetDecisions Routine decisions workers took; the merge of their PR confirms them
 	//
-	// With open=true only the decisions not confirmed or overturned yet; oldest first.
+	// With open=true only the decisions not settled yet (pending, or legacy open); oldest first.
 	//
 	// Corresponds with GET /api/v1/decisions (the `GetDecisions` operationId).
 	GetDecisions(ctx context.Context, params *GetDecisionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3152,23 +3158,23 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/decisions/confirm (the `PostDecisionsConfirm` operationId).
 	PostDecisionsConfirm(ctx context.Context, body PostDecisionsConfirmJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// PostDecisionsIdConfirm Confirm an open worker decision
+	// PostDecisionsIdConfirm Confirm a pending worker decision before its merge
 	//
 	// Corresponds with POST /api/v1/decisions/{id}/confirm (the `PostDecisionsIdConfirm` operationId).
 	PostDecisionsIdConfirm(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// PostDecisionsIdOverturnWithBody Overturn an open worker decision with a correction
+	// PostDecisionsIdOverturnWithBody Overturn a pending or confirmed worker decision with a correction
 	//
-	// While the task's run is live the correction goes to its worker; after the run a follow-up task is queued on the project and linked to the decision.
+	// While a pending decision's run is live the correction goes to its worker; after the run, and always for a confirmed decision, a follow-up task is queued on the project and linked to the decision.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /api/v1/decisions/{id}/overturn (the `PostDecisionsIdOverturn` operationId).
 	PostDecisionsIdOverturnWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// PostDecisionsIdOverturn Overturn an open worker decision with a correction
+	// PostDecisionsIdOverturn Overturn a pending or confirmed worker decision with a correction
 	//
-	// While the task's run is live the correction goes to its worker; after the run a follow-up task is queued on the project and linked to the decision.
+	// While a pending decision's run is live the correction goes to its worker; after the run, and always for a confirmed decision, a follow-up task is queued on the project and linked to the decision.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -3598,7 +3604,7 @@ type ClientInterface interface {
 
 	// GetSnapshot Everything open right now
 	//
-	// The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304 and no body. Done tasks are bounded: only those finished within `done_since` and at most 200; done_omitted counts the rest. Task prompts are left empty (read GET /api/v1/tasks/{id}), and worker_decisions holds the newest 50 decisions plus every open one.
+	// The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304 and no body. Done tasks are bounded: only those finished within `done_since` and at most 200; done_omitted counts the rest. Task prompts are left empty (read GET /api/v1/tasks/{id}), and worker_decisions holds the newest 50 decisions plus every pending or open one.
 	//
 	// Corresponds with GET /api/v1/snapshot (the `GetSnapshot` operationId).
 	GetSnapshot(ctx context.Context, params *GetSnapshotParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -4142,9 +4148,9 @@ func (c *Client) PostConfirmationsIdDeny(ctx context.Context, id string, reqEdit
 	return c.Client.Do(req)
 }
 
-// GetDecisions Routine decisions workers took, for the owner's review
+// GetDecisions Routine decisions workers took; the merge of their PR confirms them
 //
-// With open=true only the decisions not confirmed or overturned yet; oldest first.
+// With open=true only the decisions not settled yet (pending, or legacy open); oldest first.
 //
 // Corresponds with GET /api/v1/decisions (the `GetDecisions` operationId).
 func (c *Client) GetDecisions(ctx context.Context, params *GetDecisionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -4197,7 +4203,7 @@ func (c *Client) PostDecisionsConfirm(ctx context.Context, body PostDecisionsCon
 	return c.Client.Do(req)
 }
 
-// PostDecisionsIdConfirm Confirm an open worker decision
+// PostDecisionsIdConfirm Confirm a pending worker decision before its merge
 //
 // Corresponds with POST /api/v1/decisions/{id}/confirm (the `PostDecisionsIdConfirm` operationId).
 func (c *Client) PostDecisionsIdConfirm(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -4212,9 +4218,9 @@ func (c *Client) PostDecisionsIdConfirm(ctx context.Context, id string, reqEdito
 	return c.Client.Do(req)
 }
 
-// PostDecisionsIdOverturnWithBody Overturn an open worker decision with a correction
+// PostDecisionsIdOverturnWithBody Overturn a pending or confirmed worker decision with a correction
 //
-// While the task's run is live the correction goes to its worker; after the run a follow-up task is queued on the project and linked to the decision.
+// While a pending decision's run is live the correction goes to its worker; after the run, and always for a confirmed decision, a follow-up task is queued on the project and linked to the decision.
 //
 // Takes any type of body and a specified content type.
 //
@@ -4231,9 +4237,9 @@ func (c *Client) PostDecisionsIdOverturnWithBody(ctx context.Context, id string,
 	return c.Client.Do(req)
 }
 
-// PostDecisionsIdOverturn Overturn an open worker decision with a correction
+// PostDecisionsIdOverturn Overturn a pending or confirmed worker decision with a correction
 //
-// While the task's run is live the correction goes to its worker; after the run a follow-up task is queued on the project and linked to the decision.
+// While a pending decision's run is live the correction goes to its worker; after the run, and always for a confirmed decision, a follow-up task is queued on the project and linked to the decision.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -5243,7 +5249,7 @@ func (c *Client) PostRunsIdVerify(ctx context.Context, id string, body PostRunsI
 
 // GetSnapshot Everything open right now
 //
-// The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304 and no body. Done tasks are bounded: only those finished within `done_since` and at most 200; done_omitted counts the rest. Task prompts are left empty (read GET /api/v1/tasks/{id}), and worker_decisions holds the newest 50 decisions plus every open one.
+// The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304 and no body. Done tasks are bounded: only those finished within `done_since` and at most 200; done_omitted counts the rest. Task prompts are left empty (read GET /api/v1/tasks/{id}), and worker_decisions holds the newest 50 decisions plus every pending or open one.
 //
 // Corresponds with GET /api/v1/snapshot (the `GetSnapshot` operationId).
 func (c *Client) GetSnapshot(ctx context.Context, params *GetSnapshotParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10810,9 +10816,9 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/v1/confirmations/{id}/deny (the `PostConfirmationsIdDeny` operationId).
 	PostConfirmationsIdDenyWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*PostConfirmationsIdDenyResponse, error)
 
-	// GetDecisionsWithResponse Routine decisions workers took, for the owner's review
+	// GetDecisionsWithResponse Routine decisions workers took; the merge of their PR confirms them
 	//
-	// With open=true only the decisions not confirmed or overturned yet; oldest first.
+	// With open=true only the decisions not settled yet (pending, or legacy open); oldest first.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -10837,25 +10843,25 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/v1/decisions/confirm (the `PostDecisionsConfirm` operationId).
 	PostDecisionsConfirmWithResponse(ctx context.Context, body PostDecisionsConfirmJSONRequestBody, reqEditors ...RequestEditorFn) (*PostDecisionsConfirmResponse, error)
 
-	// PostDecisionsIdConfirmWithResponse Confirm an open worker decision
+	// PostDecisionsIdConfirmWithResponse Confirm a pending worker decision before its merge
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /api/v1/decisions/{id}/confirm (the `PostDecisionsIdConfirm` operationId).
 	PostDecisionsIdConfirmWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*PostDecisionsIdConfirmResponse, error)
 
-	// PostDecisionsIdOverturnWithBodyWithResponse Overturn an open worker decision with a correction
+	// PostDecisionsIdOverturnWithBodyWithResponse Overturn a pending or confirmed worker decision with a correction
 	//
-	// While the task's run is live the correction goes to its worker; after the run a follow-up task is queued on the project and linked to the decision.
+	// While a pending decision's run is live the correction goes to its worker; after the run, and always for a confirmed decision, a follow-up task is queued on the project and linked to the decision.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /api/v1/decisions/{id}/overturn (the `PostDecisionsIdOverturn` operationId).
 	PostDecisionsIdOverturnWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostDecisionsIdOverturnResponse, error)
 
-	// PostDecisionsIdOverturnWithResponse Overturn an open worker decision with a correction
+	// PostDecisionsIdOverturnWithResponse Overturn a pending or confirmed worker decision with a correction
 	//
-	// While the task's run is live the correction goes to its worker; after the run a follow-up task is queued on the project and linked to the decision.
+	// While a pending decision's run is live the correction goes to its worker; after the run, and always for a confirmed decision, a follow-up task is queued on the project and linked to the decision.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -11323,7 +11329,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetSnapshotWithResponse Everything open right now
 	//
-	// The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304 and no body. Done tasks are bounded: only those finished within `done_since` and at most 200; done_omitted counts the rest. Task prompts are left empty (read GET /api/v1/tasks/{id}), and worker_decisions holds the newest 50 decisions plus every open one.
+	// The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304 and no body. Done tasks are bounded: only those finished within `done_since` and at most 200; done_omitted counts the rest. Task prompts are left empty (read GET /api/v1/tasks/{id}), and worker_decisions holds the newest 50 decisions plus every pending or open one.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -17767,9 +17773,9 @@ func (c *ClientWithResponses) PostConfirmationsIdDenyWithResponse(ctx context.Co
 	return ParsePostConfirmationsIdDenyResponse(rsp)
 }
 
-// GetDecisionsWithResponse Routine decisions workers took, for the owner's review
+// GetDecisionsWithResponse Routine decisions workers took; the merge of their PR confirms them
 //
-// With open=true only the decisions not confirmed or overturned yet; oldest first.
+// With open=true only the decisions not settled yet (pending, or legacy open); oldest first.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -17812,7 +17818,7 @@ func (c *ClientWithResponses) PostDecisionsConfirmWithResponse(ctx context.Conte
 	return ParsePostDecisionsConfirmResponse(rsp)
 }
 
-// PostDecisionsIdConfirmWithResponse Confirm an open worker decision
+// PostDecisionsIdConfirmWithResponse Confirm a pending worker decision before its merge
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -17825,9 +17831,9 @@ func (c *ClientWithResponses) PostDecisionsIdConfirmWithResponse(ctx context.Con
 	return ParsePostDecisionsIdConfirmResponse(rsp)
 }
 
-// PostDecisionsIdOverturnWithBodyWithResponse Overturn an open worker decision with a correction
+// PostDecisionsIdOverturnWithBodyWithResponse Overturn a pending or confirmed worker decision with a correction
 //
-// While the task's run is live the correction goes to its worker; after the run a follow-up task is queued on the project and linked to the decision.
+// While a pending decision's run is live the correction goes to its worker; after the run, and always for a confirmed decision, a follow-up task is queued on the project and linked to the decision.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -17840,9 +17846,9 @@ func (c *ClientWithResponses) PostDecisionsIdOverturnWithBodyWithResponse(ctx co
 	return ParsePostDecisionsIdOverturnResponse(rsp)
 }
 
-// PostDecisionsIdOverturnWithResponse Overturn an open worker decision with a correction
+// PostDecisionsIdOverturnWithResponse Overturn a pending or confirmed worker decision with a correction
 //
-// While the task's run is live the correction goes to its worker; after the run a follow-up task is queued on the project and linked to the decision.
+// While a pending decision's run is live the correction goes to its worker; after the run, and always for a confirmed decision, a follow-up task is queued on the project and linked to the decision.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -18658,7 +18664,7 @@ func (c *ClientWithResponses) PostRunsIdVerifyWithResponse(ctx context.Context, 
 
 // GetSnapshotWithResponse Everything open right now
 //
-// The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304 and no body. Done tasks are bounded: only those finished within `done_since` and at most 200; done_omitted counts the rest. Task prompts are left empty (read GET /api/v1/tasks/{id}), and worker_decisions holds the newest 50 decisions plus every open one.
+// The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304 and no body. Done tasks are bounded: only those finished within `done_since` and at most 200; done_omitted counts the rest. Task prompts are left empty (read GET /api/v1/tasks/{id}), and worker_decisions holds the newest 50 decisions plus every pending or open one.
 //
 // Returns a wrapper object for the known response body format(s).
 //

@@ -55,7 +55,7 @@ paths:
         The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304
         and no body. Done tasks are bounded: only those finished within `done_since` and at most 200; done_omitted
         counts the rest. Task prompts are left empty (read GET /api/v1/tasks/{id}), and worker_decisions holds the
-        newest 50 decisions plus every open one.
+        newest 50 decisions plus every pending or open one.
       operationId: get_snapshot
       x-fanin-auth: read
       parameters:
@@ -178,15 +178,15 @@ paths:
           $ref: '#/components/responses/Error500'
   /api/v1/decisions:
     get:
-      summary: Routine decisions workers took, for the owner's review
-      description: With open=true only the decisions not confirmed or overturned yet; oldest first.
+      summary: Routine decisions workers took; the merge of their PR confirms them
+      description: With open=true only the decisions not settled yet (pending, or legacy open); oldest first.
       operationId: get_decisions
       x-fanin-auth: read
       parameters:
         - name: open
           in: query
           required: false
-          description: 'true lists only the open decisions.'
+          description: 'true lists only the decisions not settled yet.'
           schema:
             type: boolean
       responses:
@@ -229,7 +229,7 @@ paths:
           $ref: '#/components/responses/Error500'
   /api/v1/decisions/{id}/confirm:
     post:
-      summary: Confirm an open worker decision
+      summary: Confirm a pending worker decision before its merge
       operationId: post_decisions_id_confirm
       x-fanin-auth: owner
       security:
@@ -256,10 +256,10 @@ paths:
           $ref: '#/components/responses/Error500'
   /api/v1/decisions/{id}/overturn:
     post:
-      summary: Overturn an open worker decision with a correction
+      summary: Overturn a pending or confirmed worker decision with a correction
       description: >-
-        While the task's run is live the correction goes to its worker; after the run a follow-up task is queued on
-        the project and linked to the decision.
+        While a pending decision's run is live the correction goes to its worker; after the run, and always for a
+        confirmed decision, a follow-up task is queued on the project and linked to the decision.
       operationId: post_decisions_id_overturn
       x-fanin-auth: owner
       security:
@@ -4563,7 +4563,8 @@ components:
       type: object
       description: >-
         Decision is a routine question a worker decided itself; Chosen is the 1-based option it took and State is
-        open, confirmed or overturned.
+        pending (its PR has not merged), confirmed, overturned, void (its task ended without a merge) or open (legacy,
+        confirmed at the daemon's start).
       required: [id, task_id, run_id, project, question, options, chosen, why, state, decided_at]
       properties:
         id:
@@ -4595,6 +4596,12 @@ components:
           type: string
         follow_up:
           type: string
+        resolved_by:
+          type: string
+          description: 'ResolvedBy is merge, task_end or migration; empty while pending or for the owner.'
+        pr:
+          type: integer
+          description: 'PR is the merged PR that confirmed the decision; absent for none.'
         decided_at:
           type: string
           format: date-time
