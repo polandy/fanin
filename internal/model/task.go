@@ -208,6 +208,19 @@ type Task struct {
 // ExpediteDetail starts the task_expedited detail; the owner's reason follows (SCENARIOS OA-32).
 const ExpediteDetail = "expedited by the owner: "
 
+// AttrStartNow marks a task_expedited with the owner's start now; its value is AttrTrue (SCENARIOS OA-95).
+const AttrStartNow = "start_now"
+
+// ExpediteNowSuffix ends the task_expedited detail of an expedite with start now (SCENARIOS OA-95).
+const ExpediteNowSuffix = " (start now)"
+
+// ExpediteOpts are the owner's choices on an expedite: Force enters the fix lane although an open lane task fixes the
+// same cause (CH-39); Now starts the task at the next dispatch pass, ahead of every queued task (OA-95, CH-63).
+type ExpediteOpts struct {
+	Force bool
+	Now   bool
+}
+
 // Model returns the worker model: the chosen one once a run started, else the owner's, the project's, then the
 // picked one (see SCENARIOS PK-5, MC-5).
 func (t Task) Model() string {

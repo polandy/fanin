@@ -1,5 +1,5 @@
 'use strict';
-// SCENARIOS UI-R34: expedite from the Queue view's action bar with an inline confirm, in a real browser at 1400 px and 390 px.
+// SCENARIOS UI-R34, UI-R44: the shared Fix lane… action from the Queue view's action bar with an inline confirm, in a real browser at 1400 px and 390 px.
 const test = require('node:test');
 const assert = require('node:assert');
 const { chromium } = require('playwright');
@@ -66,7 +66,7 @@ test('UI-R34 expedite from the Queue view with an inline confirm', async (t) => 
     reset();
     await desk('#queue', async ({ page, errors }) => {
       await open(page, 'f1');
-      assert.strictEqual(await page.locator(actions('f1') + ' .qa-expedite').count(), 0, 'a fix lane task is already expedited');
+      assert.strictEqual(await page.locator(actions('f1') + ' .qa-expedite').innerText(), 'Start now…', 'a fix lane task that waits offers only Start now');
       await open(page, 'q3');
       await page.locator(actions('q3') + ' .qa-expedite').click();
       const bar = page.locator(confirmBar('q3'));
@@ -92,7 +92,7 @@ test('UI-R34 expedite from the Queue view with an inline confirm', async (t) => 
       await page.locator('#qv-exp-reason').fill(REASON);
       await page.locator(confirmBar('q3') + ' .qa-exp-go').click();
       await settled(page, ['f1', 'q3', 'q2', 'q1']);
-      assert.deepStrictEqual(daemon.posts, [{ url: '/api/v1/tasks/q3/expedite', body: { reason: REASON } }]);
+      assert.deepStrictEqual(daemon.posts, [{ url: '/api/v1/tasks/q3/expedite', body: { reason: REASON, now: true } }], 'start now is on by default');
       assert.ok(await page.locator('.qv-row[data-id="q3"]').getByText('fix lane').isVisible(), 'the row carries the fix lane mark');
       assert.match(await page.locator('.qv-effect').innerText(), /q3 expedited into the fix lane: pick #2 \(was #4\).*cannot be undone/);
       assert.strictEqual(await page.locator('#qv-toast').count(), 0, 'an expedite has no Undo');
@@ -110,8 +110,8 @@ test('UI-R34 expedite from the Queue view with an inline confirm', async (t) => 
       await page.locator(actions('q3') + ' .qa-expedite').click();
       await page.locator('#qv-exp-reason').fill(REASON);
       await page.keyboard.press('Enter');
-      await page.locator('.qv-refused').waitFor();
-      assert.match(await page.locator('.qv-refused').innerText(), /q3 was not changed.*not queued/);
+      await page.locator(confirmBar('q3') + ' .fl-error').waitFor();
+      assert.match(await page.locator(confirmBar('q3') + ' .fl-error').innerText(), /q3 was not changed.*not queued/, 'the cause shows in the confirm');
       assert.deepStrictEqual(await readyIds(page), ['f1', 'q2', 'q1', 'q3']);
     });
   });
@@ -124,9 +124,13 @@ test('UI-R34 expedite from the Queue view with an inline confirm', async (t) => 
       await page.locator(actions('q3') + ' .qa-expedite').click();
       await page.locator('#qv-exp-reason').fill(REASON);
       await page.locator(confirmBar('q3') + ' .qa-exp-go').click();
-      await page.locator('.qv-refused').waitFor();
-      assert.match(await page.locator('.qv-refused').innerText(), /q3 was not expedited: duplicate of fix task f1/);
+      await page.locator(confirmBar('q3') + ' .fl-dup').waitFor();
+      assert.match(await page.locator(confirmBar('q3') + ' .fl-dup').innerText(), /q3 was not expedited: duplicate of fix task f1/);
       assert.deepStrictEqual(await readyIds(page), ['f1', 'q2', 'q1', 'q3']);
+      s.ack = null;
+      await page.locator(confirmBar('q3') + ' .qa-exp-force').click();
+      await settled(page, ['f1', 'q3', 'q2', 'q1']);
+      assert.deepStrictEqual(daemon.posts.map((x) => x.body), [{ reason: REASON, now: true }, { reason: REASON, now: true, force: true }], 'the force option resends with force');
     });
   });
 
@@ -139,7 +143,7 @@ test('UI-R34 expedite from the Queue view with an inline confirm', async (t) => 
       await page.locator(confirmBar('q3') + ' .qa-exp-go').dblclick();
       await settled(page, ['f1', 'q3', 'q2', 'q1']);
       assert.strictEqual(daemon.posts.length, 1, 'two presses, one POST');
-      assert.strictEqual(await page.locator('.qv-refused').count(), 0, 'no false refusal');
+      assert.strictEqual(await page.locator('.fl-error').count(), 0, 'no false refusal');
     });
     reset();
     await desk('#queue', async ({ page }) => {
@@ -172,7 +176,7 @@ test('UI-R34 expedite from the Queue view with an inline confirm', async (t) => 
     await phone('#queue', async ({ page, errors }) => {
       await page.locator('.qv-row[data-id="q3"] .qv-act').tap();
       await page.locator(actions('q3') + ' .qa-expedite').tap();
-      const small = await page.evaluate((min) => [...document.querySelectorAll('.qv-confirm button, .qv-confirm input')]
+      const small = await page.evaluate((min) => [...document.querySelectorAll('.qv-confirm button, .qv-confirm input:not([type=checkbox]), .qv-confirm .fl-now')]
         .filter((n) => n.getClientRects().length).map((n) => [n.className || n.id, n.getBoundingClientRect().height]).filter(([, h]) => h < min), TARGET_PX);
       assert.deepStrictEqual(small, []);
       const bar = await box(page, confirmBar('q3'));

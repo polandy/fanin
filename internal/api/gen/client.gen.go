@@ -1497,7 +1497,10 @@ type QueueWait struct {
 // ReasonRequest ReasonRequest is the body of POST /api/v1/tasks/{id}/resume and /release, where it is optional, and of /expedite, where the reason is required, and of /promote and /drop, where it is optional (SCENARIOS OA-11, OA-12, OA-32, CH-14).
 type ReasonRequest struct {
 	// Force Force makes /expedite enter the fix lane although an open lane task fixes the same cause (SCENARIOS CH-39).
-	Force  *bool   `json:"force,omitempty"`
+	Force *bool `json:"force,omitempty"`
+
+	// Now Now makes /expedite start the task at the next dispatch pass, ahead of every queued task (SCENARIOS OA-95).
+	Now    *bool   `json:"now,omitempty"`
 	Reason *string `json:"reason,omitempty"`
 }
 
@@ -2174,7 +2177,10 @@ type Task struct {
 
 	// Stage Stage is the pipeline stage of the task: queued, owner, running, gating, merging or done (SCENARIOS UI-R13).
 	Stage string `json:"stage"`
-	State string `json:"state"`
+
+	// StartNow StartNow marks a fix-lane task the owner starts now, ahead of every queued task (SCENARIOS OA-95).
+	StartNow *bool  `json:"start_now,omitempty"`
+	State    string `json:"state"`
 
 	// StateSince StateSince is when the task entered its current state; a write that keeps the state leaves it (SCENARIOS OB-37).
 	StateSince time.Time `json:"state_since"`

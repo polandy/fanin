@@ -4730,6 +4730,9 @@ components:
         force:
           type: boolean
           description: 'Force makes /expedite enter the fix lane although an open lane task fixes the same cause (SCENARIOS CH-39).'
+        now:
+          type: boolean
+          description: 'Now makes /expedite start the task at the next dispatch pass, ahead of every queued task (SCENARIOS OA-95).'
     ReleaseRequest:
       type: object
       description: >-
@@ -5057,6 +5060,9 @@ components:
         fix_lane_seq:
           type: integer
           description: 'FixLaneSeq is the task''s place in the fix lane''s queue; 0 outside the lane (SCENARIOS CH-21).'
+        start_now:
+          type: boolean
+          description: 'StartNow marks a fix-lane task the owner starts now, ahead of every queued task (SCENARIOS OA-95).'
         duplicate_of:
           type: string
           description: 'DuplicateOf names the open lane task whose cause this queued task shares; it stays out of the lane (CH-39).'

@@ -413,7 +413,7 @@ test('UI-R36 chains travel as one block; 6+ tasks and a drop into the fix lane w
       await page.locator('#qv-exp-reason').fill('prod is down');
       await page.locator('.qa-exp-go').click();
       await page.locator('.qv-effect', { hasText: 'expedited into the fix lane' }).waitFor();
-      assert.deepStrictEqual(daemon.posts, [{ url: '/api/v1/tasks/n3/expedite', body: { reason: 'prod is down' } }]);
+      assert.deepStrictEqual(daemon.posts, [{ url: '/api/v1/tasks/n3/expedite', body: { reason: 'prod is down', now: true } }]);
     });
   });
 });

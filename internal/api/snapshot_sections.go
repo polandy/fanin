@@ -62,6 +62,8 @@ type snapFacts struct {
 	undriven, driven map[model.TaskID]model.Event
 	// gates is the stored gate record of each open task that has one (SCENARIOS GH-84).
 	gates map[model.TaskID]model.GateRecord
+	// startNow are the open tasks the owner starts now (SCENARIOS OA-95).
+	startNow map[model.TaskID]bool
 }
 
 // taskIndex is what the open tasks and their runs say about the rest of the snapshot.
@@ -110,8 +112,8 @@ func (s *Server) readFacts(ctx context.Context, window time.Duration) (snapFacts
 	src := s.Source()
 	var f snapFacts
 	var err error
-	if f.tasks, err = src.OpenTasks(ctx); err != nil {
-		return f, fmt.Errorf("read tasks: %w", err)
+	if f.tasks, f.startNow, err = readOpenTasks(ctx, src); err != nil {
+		return f, err
 	}
 	if f.questions, err = src.OpenQuestions(ctx); err != nil {
 		return f, fmt.Errorf("read questions: %w", err)
@@ -232,6 +234,7 @@ func (s *Server) taskSection(ctx context.Context, snap *wire.Snapshot, f snapFac
 			dto.Triage = ev.Attrs[model.AttrTriageClass]
 		}
 		dto.Undriven = undrivenOf(f, t.ID)
+		dto.StartNow = f.startNow[t.ID]
 		snap.Tasks = append(snap.Tasks, dto)
 		idx.projects[t.Project] = true
 		idx.live[string(t.ID)] = true

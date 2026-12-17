@@ -548,3 +548,11 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   widens as before.
 - Source: owner decision 2026-12-15 (fanin-1026, see fanin-1025). Test: `internal/sched/serial_disjoint_test.go`.
   Mark: CHANGES (new).
+
+**CH-63**
+- Given: a task the owner expedited with start now (OA-95).
+- Then: the next dispatch pass starts it before any other ready task, a higher-priority one included, on the lowest
+  free slot even when `max_parallel` and `fix_lane_slots` are taken, past a serial project's open task and a pause;
+  without start now the same expedite waits for the full lane. A stop hold still stops it; a task waiting on `after`
+  is not ready and waits. Starting clears the mark.
+- Source: owner request 2026-12-17 (fanin-1056). Test: `internal/sched/expedite_now_test.go`. Mark: CHANGES (new).

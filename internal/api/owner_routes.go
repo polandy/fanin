@@ -35,6 +35,7 @@ const (
 	detailPriority      = "priority "
 	detailMoved         = "moved "
 	detailExpedited     = "in the fix lane"
+	detailExpeditedNow  = "in the fix lane, starts now"
 	detailForce         = "; pass force to enter the lane anyway"
 	detailScope         = "allowed_paths widened by "
 	detailDropped       = "dropped from the backlog"
@@ -205,14 +206,18 @@ func withReason(detail string, run func(Owner, context.Context, model.TaskID, st
 }
 
 // expedite runs Owner.ExpediteMatched; a task that duplicates an open lane task stays queued and the ack names the
-// match (SCENARIOS OA-32, CH-39).
+// match (SCENARIOS OA-32, CH-39); now starts it at the next dispatch pass (OA-95).
 func expedite(s *Server, r *http.Request) (wire.Ack, error) {
 	var req wire.ReasonRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
 		return wire.Ack{}, &bodyError{shape: shapeReason, err: err}
 	}
-	m, err := s.cfg.Owner.ExpediteMatched(r.Context(), model.TaskID(r.PathValue("id")), req.Reason, req.Force)
+	m, err := s.cfg.Owner.ExpediteMatched(r.Context(), model.TaskID(r.PathValue("id")), req.Reason,
+		model.ExpediteOpts{Force: req.Force, Now: req.Now})
 	if err != nil || m.Task == "" {
+		if req.Now {
+			return wire.Ack{Detail: detailExpeditedNow}, err
+		}
 		return wire.Ack{Detail: detailExpedited}, err
 	}
 	return wire.Ack{Detail: m.DuplicateWaiting() + detailForce}, nil

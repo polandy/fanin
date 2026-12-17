@@ -481,7 +481,7 @@ press without movement stays a click.
   first row of each lane a label; the lane the drop would join is tinted. A gap next to a row of the task's own lane
   keeps the lane; a gap between two other lanes joins the less urgent of them. Joining high or normal changes the
   priority (op `priority` plus a place `before` the next task of that lane, else `after` the last one); dropping above
-  the fix lane opens the expedite confirm (UI-R34) on the row and sends nothing until it is confirmed.
+  the fix lane opens the fix lane confirm (UI-R34, UI-R44) on the row and sends nothing until it is confirmed.
 - **Auto-scroll.** Within 56 px of the top or the bottom of the viewport (on a phone: of the tab bar) the page
   scrolls, faster the closer the pointer is, as long as the drag lasts.
 - **Refused targets.** Another project ("the order is per project and o is another one"), a running or gated row or the
@@ -498,18 +498,41 @@ press without movement stays a click.
 - **Reduced motion.** Under `prefers-reduced-motion: reduce` the rows jump instead of sliding and the ghost is removed
   at once instead of sliding back; the ghost still follows the pointer.
 
-### Expedite (SCENARIOS UI-R34)
+### Fix lane (SCENARIOS UI-R34, UI-R44)
 
-A ready row that is not yet in the fix lane has **Expedite…** in its action bar. It opens an inline confirm bar right
-under the action bar (never a sheet or dialog over the list): the text "Expedite <id> into the fix lane? It goes ahead
-of high and normal tasks. This cannot be undone.", a reason field (required: the "Expedite now" button stays disabled
-until it holds a non-blank text; Enter in the field confirms) and Cancel, which sends nothing. Confirming sends the
-existing `POST /tasks/{id}/expedite` with `{reason}`. The queue is read again, the row carries the `fix lane` mark, slides
-to its place in the fix lane band (FLIP as for a move) and the effect line says "<id> expedited into the fix lane: pick #n
-(was #m). This cannot be undone." There is no Undo toast. A refused expedite (409, 400) shows "<id> was not changed:
-<reason>" and the row stays; a 200 whose `detail` starts `duplicate of fix task` (an open lane task fixes the same cause)
-shows "<id> was not expedited: <detail>" and the row stays queued. While the command is in flight the field, "Expedite now" (busy) and Cancel are disabled, so a double press or a second Enter sends one request; Cancel and a finished expedite return focus to the row's Actions button. Selecting another row closes the confirm. On a phone the
-bar wraps and its field and buttons are at least 44 px.
+One action, `fixlane.js`, on every task the owner may take into the fix lane: the Now box's action row of the task
+page (`#task/<id>`, also the phone pipeline's detail, since a phone row opens the task page), the desktop pipeline
+inspector (`pipeNow` in `pipeline-drawer.js`) and the action bar of a ready or waiting Queue view row. The review
+walk (Needs you) does not offer it; its cards keep one row of owner actions.
+
+- **When.** `fixLaneMode(task)`: a `queued` task (a blocked one, waiting on `after`, and a parked one, waiting on the
+  PR limit, are queued too) or a `paused` task outside the fix lane shows **Fix lane…**; one already in the lane that
+  waits (`fix_lane`, no `start_now`) shows only **Start now…**; a lane task with `start_now`, and every running,
+  gating, merging, owner-bound, done, failed or canceled task shows nothing. The Queue view reads `fix_lane` from the
+  queue entry or the snapshot task and `start_now` from the snapshot. The button's accessible name is "Take <id> into
+  the fix lane…" or "Start <id> now…".
+- **Confirm.** The button opens an inline confirm bar right under the action row (never a sheet or dialog): "Take <id>
+  into the fix lane? It goes ahead of high and normal tasks. This cannot be undone." (Start now: "Start <id> now? It
+  starts at the next pass, past the serial limit and a full fix lane. This cannot be undone."), a reason field
+  (required: the go button stays disabled until it holds a non-blank text; Enter in the field confirms), the checkbox
+  **Start now (past the serial limit and a full fix lane)**, checked by default (absent in the Start now mode, which
+  always sends it), the go button **Into the fix lane** or **Start now**, and Cancel, which sends nothing. One confirm
+  is open at a time. There is no Undo.
+- **Send.** `POST /tasks/{id}/expedite` with `{reason}` plus `now: true` when start now is on. While it is in flight
+  the field, the checkbox and the buttons are disabled, so a double press or a second Enter sends one request.
+- **Refusals** stay in the open bar as an alert line "<id> was not changed: <cause>" with the API's message: 409 (not
+  expeditable), 400 (no reason) or an unreachable daemon ("The daemon is unreachable: …"); the owner can send again.
+  A 200 whose `detail` starts `duplicate of fix task` (an open lane task fixes the same cause, CH-39) shows "<id> was
+  not expedited: <detail>" in the bar and the button **Fix lane anyway**, which sends the same request with
+  `force: true`, as the CLI's `--force` does.
+- **Done.** On the task page and in the inspector the bar becomes the status line "<id> is in the fix lane and starts
+  at the next pass. This cannot be undone." (without start now: "… waits in lane order."); the next snapshot shows the
+  new state, so the action changes to Start now… or goes. In the Queue view the queue is read again, the row carries the `fix lane` mark,
+  slides to its place in the fix lane band (FLIP as for a move) and the effect line says "<id> expedited into the fix
+  lane: pick #n (was #m), starts at the next pass. This cannot be undone."; Cancel and a finished send return focus
+  to the row's Actions button, and selecting another row closes the confirm.
+- **Size.** In the Now box the action button, the bar's buttons, field and checkbox label are at least 44 px at every
+  width; in the Queue view they are on a phone. The bar wraps; nothing scrolls sideways at 1440, 1194 and 390 px.
 
 ## Type scale and target sizes (SCENARIOS UI-R14b)
 

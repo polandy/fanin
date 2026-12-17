@@ -787,3 +787,14 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Given: planted source with a `Store.Events` call, and look-alikes (`Events(ctx)`, `EventsAfter`, a constant).
 - Then: the guard finds the planted call and none of the look-alikes.
 - Source: arch review E14, owner task fanin-853. Test: `internal/sched/eventsguard_test.go`. Mark: CHANGES (new).
+
+**OA-95**
+- Given: a queued, paused or waiting fix-lane task, an owner token.
+- Then: `fanin task expedite <task> --reason TEXT --now` (`POST /api/v1/tasks/{id}/expedite` with `"now": true`) puts
+  the task in the fix lane as OA-32 does and marks it to start now (`tasks.start_now`); the ack says `in the fix lane,
+  starts now`, the snapshot task has `start_now`, `task_expedited` has the detail `expedited by the owner: <reason>
+  (start now)` and the attr `start_now=true`, and one `owner_intervened` `task_expedite` is logged. A task already in
+  the lane only takes the mark, without a duplicate check. A duplicate match without `force` sets no mark; with `force`
+  it does. The mark is gone once the task leaves queued. Without `now` nothing is marked.
+- Source: owner request 2026-12-17 (fanin-1056). Test: `internal/owner/expedite_now_test.go`,
+  `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`. Mark: CHANGES (new).

@@ -81,6 +81,42 @@ func (t *Tx) SetTaskFixLane(ctx context.Context, id model.TaskID, ownerTask bool
 	return t.stampFixLane(ctx, id)
 }
 
+// SetTaskStartNow marks fix-lane task id to start at the next dispatch pass, ahead of every queued task (SCENARIOS
+// CH-63); leaving queued clears it.
+func (t *Tx) SetTaskStartNow(ctx context.Context, id model.TaskID) error {
+	if _, err := readTask(ctx, t.tx, id); err != nil {
+		return err
+	}
+	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET start_now = 1, updated_at = ?, revision = revision + 1
+		WHERE id = ?`, toDB(t.now), string(id)); err != nil {
+		return fmt.Errorf("store: start task %q now: %w", id, err)
+	}
+	return nil
+}
+
+// StartNowTasks returns the tasks of project ("" for every project) the owner starts now; a task that left queued
+// lost the mark (SCENARIOS CH-63). The column stays out of taskColumns, so stores at an older schema still read tasks.
+func (s *Store) StartNowTasks(ctx context.Context, project string) (map[model.TaskID]bool, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM tasks WHERE start_now = 1 AND (? = '' OR project = ?)`,
+		project, project)
+	if err != nil {
+		return nil, fmt.Errorf("store: read the start now tasks of %q: %w", project, err)
+	}
+	ids, err := scanAll(rows, func(sc scanner) (model.TaskID, error) {
+		var id string
+		err := sc.Scan(&id)
+		return model.TaskID(id), err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: read the start now tasks of %q: %w", project, err)
+	}
+	out := make(map[model.TaskID]bool, len(ids))
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, nil
+}
+
 // stampFixLane gives task id the next place in the fix lane's queue unless it already has one (SCENARIOS CH-21).
 func (t *Tx) stampFixLane(ctx context.Context, id model.TaskID) error {
 	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET fix_lane_seq = (SELECT COALESCE(MAX(fix_lane_seq), 0) + 1
