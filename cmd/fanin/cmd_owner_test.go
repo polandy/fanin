@@ -652,6 +652,22 @@ func TestTaskExpediteCommand(t *testing.T) {
 			t.Errorf("a2 = lane %v %v, want the fix lane", task.FixLane, err)
 		}
 	})
+	t.Run("OA-95_now_marks_the_task_to_start_now", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateTask(ctx, model.Task{ID: "a2", Project: projAlpha, Title: "lane waiter", Shape: model.ShapePR})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		code, out, errOut := ownerRun(t, url, argTask, taskExpedite, "a2", "--reason", why, "--now")
+		if code != cli.ExitOK || !strings.Contains(out, "starts now") {
+			t.Fatalf("exit %d, stdout %q, stderr %q; want the start now ack", code, out, errOut)
+		}
+		now, err := st.StartNowTasks(context.Background(), projAlpha)
+		if task, rerr := st.Task(context.Background(), "a2"); err != nil || rerr != nil || !task.FixLane || !now["a2"] {
+			t.Errorf("a2 = lane %v start now %v %v %v, want both", task.FixLane, now["a2"], err, rerr)
+		}
+	})
 	t.Run("OA-32_a_running_task_is_refused", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		if code, _, errOut := ownerRun(t, url, argTask, taskExpedite, "a1", "--reason", why); code != cli.ExitError ||

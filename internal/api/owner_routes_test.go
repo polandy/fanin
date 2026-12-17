@@ -1019,7 +1019,7 @@ func TestExpediteRoute(t *testing.T) {
 	t.Run("OA-32_expedite_puts_a_queued_task_in_the_fix_lane", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		task(t, e, "t2", false)
-		ack, err := e.c.ExpediteTask(ctx, "t2", why, false)
+		ack, err := e.c.ExpediteTask(ctx, "t2", why, false, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1045,17 +1045,17 @@ func TestExpediteRoute(t *testing.T) {
 			}
 			return nil
 		})
-		if _, err := e.c.ExpediteTask(ctx, "t2", why, false); err != nil {
+		if _, err := e.c.ExpediteTask(ctx, "t2", why, false, false); err != nil {
 			t.Fatal(err)
 		}
-		ack, err := e.c.ExpediteTask(ctx, "t3", why, false)
+		ack, err := e.c.ExpediteTask(ctx, "t3", why, false, false)
 		if err != nil || !strings.Contains(ack.Detail, "duplicate of fix task t2") {
 			t.Fatalf("ack = %+v, %v; want the match with t2", ack, err)
 		}
 		if got, err := e.st.Task(ctx, "t3"); err != nil || got.FixLane || got.DuplicateOf != "t2" {
 			t.Errorf("t3 = lane %v duplicate_of %q %v, want a duplicate of t2", got.FixLane, got.DuplicateOf, err)
 		}
-		ack, err = e.c.ExpediteTask(ctx, "t3", why, true)
+		ack, err = e.c.ExpediteTask(ctx, "t3", why, true, false)
 		if err != nil || ack.Detail != detailExpedited {
 			t.Fatalf("forced ack = %+v, %v; want %q", ack, err, detailExpedited)
 		}
@@ -1063,16 +1063,41 @@ func TestExpediteRoute(t *testing.T) {
 			t.Errorf("t3 = lane %v duplicate_of %q %v, want the lane", got.FixLane, got.DuplicateOf, err)
 		}
 	})
+	t.Run("OA-95_expedite_with_now_marks_the_task_to_start_now", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		task(t, e, "t2", false)
+		ack, err := e.c.ExpediteTask(ctx, "t2", why, false, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ack.Detail != detailExpeditedNow {
+			t.Errorf("ack = %+v, want %q", ack, detailExpeditedNow)
+		}
+		now, err := e.st.StartNowTasks(ctx, projAlpha)
+		if got, rerr := e.st.Task(ctx, "t2"); err != nil || rerr != nil || !got.FixLane || !now["t2"] {
+			t.Errorf("t2 = lane %v start now %v %v %v, want both", got.FixLane, now["t2"], err, rerr)
+		}
+		if evs := e.events(t, model.EventTaskExpedited); len(evs) != 1 || evs[0].Attrs[model.AttrStartNow] != model.AttrTrue {
+			t.Errorf("task_expedited events %+v, want one with start_now", evs)
+		}
+		snap, err := e.c.Snapshot(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i := slices.IndexFunc(snap.Tasks, func(w wire.Task) bool { return w.ID == "t2" }); i < 0 || !snap.Tasks[i].StartNow {
+			t.Errorf("snapshot task t2 = %+v, want start_now", snap.Tasks)
+		}
+	})
 	t.Run("OA-32_expedite_of_a_running_task_is_a_conflict", func(t *testing.T) {
 		e := newOwnerEnv(t)
-		_, err := e.c.ExpediteTask(ctx, "t1", why, false)
+		_, err := e.c.ExpediteTask(ctx, "t1", why, false, false)
 		wantAPIError(t, err, http.StatusConflict, wire.CodeConflict)
 	})
 	t.Run("CH-21_expedite_with_a_busy_lane_queues_instead_of_a_conflict", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		task(t, e, "t2", false)
 		task(t, e, "t3", true)
-		if _, err := e.c.ExpediteTask(ctx, "t2", why, false); err != nil {
+		if _, err := e.c.ExpediteTask(ctx, "t2", why, false, false); err != nil {
 			t.Fatalf("expedite = %v, want it queued", err)
 		}
 		if got, err := e.st.Task(ctx, "t2"); err != nil || !got.FixLane {
@@ -1082,18 +1107,18 @@ func TestExpediteRoute(t *testing.T) {
 	t.Run("OA-32_expedite_without_a_reason_is_a_bad_request", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		task(t, e, "t2", false)
-		_, err := e.c.ExpediteTask(ctx, "t2", "", false)
+		_, err := e.c.ExpediteTask(ctx, "t2", "", false, false)
 		wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
 	})
 	t.Run("OA-32_expedite_of_an_unknown_task", func(t *testing.T) {
 		e := newOwnerEnv(t)
-		_, err := e.c.ExpediteTask(ctx, "nope", why, false)
+		_, err := e.c.ExpediteTask(ctx, "nope", why, false, false)
 		wantAPIError(t, err, http.StatusNotFound, wire.CodeNotFound)
 	})
 	t.Run("OA-32_expedite_needs_the_owner_token", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		task(t, e, "t2", false)
-		_, err := client.New(e.url, "", nil).ExpediteTask(ctx, "t2", why, false)
+		_, err := client.New(e.url, "", nil).ExpediteTask(ctx, "t2", why, false, false)
 		wantAPIError(t, err, http.StatusUnauthorized, wire.CodeUnauthorized)
 		if got, err := e.st.Task(ctx, "t2"); err != nil || got.FixLane {
 			t.Errorf("t2 = lane %v %v, want it unchanged", got.FixLane, err)

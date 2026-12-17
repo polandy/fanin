@@ -42,7 +42,7 @@ func (h *harness) namingTask(id model.TaskID, text string) {
 
 func (h *harness) expediteMatched(id model.TaskID, force bool) (model.FixMatch, error) {
 	h.t.Helper()
-	return owner.New(h.st, noDeliver{}, nil).ExpediteMatched(h.t.Context(), id, expediteWhy, force)
+	return owner.New(h.st, noDeliver{}, nil).ExpediteMatched(h.t.Context(), id, expediteWhy, model.ExpediteOpts{Force: force})
 }
 
 func TestFixLaneOneTaskPerCause(t *testing.T) {
