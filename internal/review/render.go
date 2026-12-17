@@ -214,14 +214,19 @@ func writeFiles(b *strings.Builder, files []File) {
 		"line `%s %s`.\n", InspectedLabel, strings.Join(names, ", "))
 }
 
+// inspectedRe finds the Inspected label anywhere in a line, in any case.
+var inspectedRe = regexp.MustCompile(`(?i)` + regexp.QuoteMeta(InspectedLabel))
+
 // uninspected returns an unreadableError naming the files no Inspected line of body lists.
 func uninspected(body string, files []File) error {
 	listed := map[string]bool{}
 	for _, line := range strings.Split(body, "\n") {
-		l := strings.TrimLeft(strings.NewReplacer("*", "", "`", "").Replace(line), " \t->")
-		if len(l) < len(InspectedLabel) || !strings.EqualFold(l[:len(InspectedLabel)], InspectedLabel) {
+		l := strings.NewReplacer("*", "", "`", "").Replace(line)
+		at := inspectedRe.FindStringIndex(l)
+		if at == nil {
 			continue
 		}
+		l = l[at[1]-len(InspectedLabel):]
 		for _, tok := range strings.FieldsFunc(l[len(InspectedLabel):], func(r rune) bool {
 			return r == ',' || r == ';' || r == ' ' || r == '\t'
 		}) {
@@ -237,6 +242,6 @@ func uninspected(body string, files []File) error {
 	if len(missing) == 0 {
 		return nil
 	}
-	return unreadableError{reason: fmt.Sprintf("does not list %s as inspected on a line `%s <file>, <file>`",
+	return unreadableError{reason: fmt.Sprintf("does not list %s as inspected; put them on a line of its own, `%s <file>, <file>`",
 		strings.Join(missing, ", "), InspectedLabel)}
 }
