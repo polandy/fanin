@@ -1,6 +1,7 @@
 package review_test
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -261,4 +262,95 @@ func TestDecisionsOC52(t *testing.T) {
 			}
 		})
 	}
+}
+
+// reviewDecided reviews with the run's recorded decisions ds.
+func (r *renderSetup) reviewDecided(ds ...string) (review.Result, error) {
+	req := request()
+	req.Dir, req.Decisions = r.dir, ds
+	return r.s.reviewer().Review(context.Background(), req)
+}
+
+const (
+	recordedQ      = "Two policies or one?"
+	noImpactItem   = "Kept the flag name: no spec impact: an internal rename the spec never names"
+	noImpactBody   = "## Decisions (self)\n\n1. " + noImpactItem + "\n"
+	bareNoImpact   = "## Decisions (self)\n\n1. Kept the name, no spec impact:\n"
+	requirementsMD = "docs/requirements.md"
+)
+
+// TestReviewRecordedDecisionsOC68 covers SCENARIOS OC-68: every decision the run recorded with fanin_decide is named
+// in the PR and reflected in a spec change, or says "no spec impact: <reason>".
+func TestReviewRecordedDecisionsOC68(t *testing.T) {
+	t.Run("OC-68_a_recorded_decision_without_any_item_is_not_ready", func(t *testing.T) {
+		r := decisionSetup(t, "## Summary\n\nNo decisions.\n", []string{"internal/x.go"}, nil,
+			[]forge.Comment{comment(9, readyBody)})
+		r.script(testutil.Reply{Stdout: okJSON})
+		got, err := r.reviewDecided(recordedQ)
+		if err != nil {
+			t.Fatalf("Review: %v", err)
+		}
+		r.rr.Done()
+		if got.Verdict != review.NotReady || len(got.Blockers) != 1 || got.Blockers[0].ID != blockerID ||
+			!strings.Contains(got.Blockers[0].Summary, recordedQ) {
+			t.Errorf("Review = %+v, want not ready with %s naming %q", got, blockerID, recordedQ)
+		}
+		if r.f.fileCalls != 0 {
+			t.Errorf("Files called %d times without items, want 0", r.f.fileCalls)
+		}
+		p := promptOf(t, r.rr, 0)
+		for _, want := range []string{"Decisions recorded with fanin_decide", "- " + recordedQ, "no spec impact"} {
+			if !strings.Contains(p, want) {
+				t.Errorf("prompt lacks %q:\n%s", want, p)
+			}
+		}
+	})
+	t.Run("OC-68_a_recorded_decision_with_its_spec_change_passes", func(t *testing.T) {
+		r := decisionSetup(t, decisionBody, []string{"internal/owner/policy.go", specDoc}, nil,
+			[]forge.Comment{comment(9, readyBody)})
+		r.script(testutil.Reply{Stdout: okJSON})
+		got, err := r.reviewDecided(recordedQ)
+		if err != nil || got.Verdict != review.Ready {
+			t.Fatalf("Review = %+v, %v; want ready", got, err)
+		}
+		r.rr.Done()
+		if p := promptOf(t, r.rr, 0); strings.Contains(p, review.DecisionSpecHeader) || !strings.Contains(p, recordedQ) {
+			t.Errorf("prompt flags a documented decision or lacks the recorded one:\n%s", p)
+		}
+	})
+	t.Run("OC-68_no_spec_impact_with_a_reason_passes", func(t *testing.T) {
+		r := decisionSetup(t, noImpactBody, []string{"internal/owner/policy.go"}, nil,
+			[]forge.Comment{comment(9, readyBody)})
+		r.script(testutil.Reply{Stdout: okJSON})
+		got, err := r.reviewDecided(recordedQ)
+		if err != nil || got.Verdict != review.Ready {
+			t.Fatalf("Review = %+v, %v; want ready", got, err)
+		}
+		r.rr.Done()
+	})
+	t.Run("OC-68_no_spec_impact_without_a_reason_is_not_ready", func(t *testing.T) {
+		r := decisionSetup(t, bareNoImpact, []string{"internal/owner/policy.go"}, nil,
+			[]forge.Comment{comment(9, readyBody)})
+		r.script(testutil.Reply{Stdout: okJSON})
+		got, err := r.reviewDecided()
+		if err != nil || got.Verdict != review.NotReady {
+			t.Fatalf("Review = %+v, %v; want not ready", got, err)
+		}
+		r.rr.Done()
+	})
+	t.Run("OC-68_fewer_items_than_recorded_decisions_is_not_ready", func(t *testing.T) {
+		r := decisionSetup(t, decisionBody, []string{"internal/owner/policy.go", specDoc}, nil,
+			[]forge.Comment{comment(9, readyBody)})
+		r.script(testutil.Reply{Stdout: okJSON})
+		got, err := r.reviewDecided(recordedQ, "Keep the flag?")
+		if err != nil || got.Verdict != review.NotReady || !strings.Contains(got.Blockers[0].Summary, "2 decisions recorded") {
+			t.Fatalf("Review = %+v, %v; want not ready naming the count", got, err)
+		}
+		r.rr.Done()
+	})
+	t.Run("OC-68_a_requirements_document_counts_as_spec", func(t *testing.T) {
+		if !review.IsSpecDoc(requirementsMD) || !review.IsSpecDoc("REQUIREMENTS.md") {
+			t.Errorf("IsSpecDoc(%q) = false, want a requirements document to count", requirementsMD)
+		}
+	})
 }

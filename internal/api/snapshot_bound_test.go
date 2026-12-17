@@ -250,7 +250,7 @@ func TestAC9SnapshotDecisionCap(t *testing.T) {
 		if len(snap.WorkerDecisions) != DecisionLimit+1 {
 			t.Errorf("worker_decisions = %d, want %d: the newest %d plus the one old open decision", len(snap.WorkerDecisions), DecisionLimit+1, DecisionLimit)
 		}
-		if len(snap.WorkerDecisions) == 0 || snap.WorkerDecisions[0].Question != "q0" || snap.WorkerDecisions[0].State != string(model.DecisionOpen) {
+		if len(snap.WorkerDecisions) == 0 || snap.WorkerDecisions[0].Question != "q0" || snap.WorkerDecisions[0].State != string(model.DecisionPending) {
 			t.Errorf("first decision = %+v, want the open q0", snap.WorkerDecisions)
 		}
 	})

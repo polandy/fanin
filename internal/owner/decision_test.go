@@ -99,26 +99,35 @@ func TestDecisionReview(t *testing.T) {
 			t.Errorf("err = %v, want store.ErrNotFound", err)
 		}
 	})
-	t.Run("OA-43_overturn_of_a_confirmed_decision_is_refused", func(t *testing.T) {
+	t.Run("OA-43_a_second_confirm_is_refused", func(t *testing.T) {
 		e := newEnv(t)
-		fu := &fakeFollowUps{}
-		e.svc.SetFollowUps(fu)
 		id := e.decide(t)
 		if err := e.svc.ConfirmDecision(ctx, id); err != nil {
 			t.Fatal(err)
 		}
-		_, err := e.svc.OverturnDecision(ctx, id, "use parse")
-		if !errors.Is(err, ErrDecisionResolved) {
-			t.Fatalf("err = %v, want ErrDecisionResolved", err)
-		}
-		if d := e.decision(t, id); d.State != model.DecisionConfirmed || d.Text != "" {
-			t.Errorf("decision = %+v, want it still confirmed", d)
-		}
-		if len(e.del.got) != 0 || fu.calls != 0 {
-			t.Errorf("deliveries = %d, follow-ups = %d, want none", len(e.del.got), fu.calls)
-		}
 		if err := e.svc.ConfirmDecision(ctx, id); !errors.Is(err, ErrDecisionResolved) {
 			t.Errorf("second confirm err = %v, want ErrDecisionResolved", err)
+		}
+	})
+	t.Run("OA-96_overturn_of_a_confirmed_decision_queues_a_follow_up_even_with_a_live_run", func(t *testing.T) {
+		e := newEnv(t)
+		fu := &fakeFollowUps{}
+		e.svc.SetFollowUps(fu)
+		e.liveRun(t)
+		id := e.decide(t)
+		if err := e.svc.ConfirmDecision(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+		out, err := e.svc.OverturnDecision(ctx, id, "use parse")
+		if err != nil || out.FollowUp == "" || fu.calls != 1 || len(e.del.got) != 0 {
+			t.Fatalf("Overturn = %+v, %v; follow-ups %d, deliveries %d; want one follow-up and no delivery", out, err,
+				fu.calls, len(e.del.got))
+		}
+		if d := e.decision(t, id); d.State != model.DecisionOverturned || d.FollowUp != out.FollowUp {
+			t.Errorf("decision = %+v, want overturned with the follow-up", d)
+		}
+		if _, err := e.svc.OverturnDecision(ctx, id, "again"); !errors.Is(err, ErrDecisionResolved) {
+			t.Errorf("second overturn err = %v, want ErrDecisionResolved", err)
 		}
 	})
 	t.Run("OA-44 OA-65_overturn_while_the_run_is_live_delivers_the_correction", func(t *testing.T) {
@@ -185,8 +194,8 @@ func TestDecisionReview(t *testing.T) {
 		if _, err := e.svc.OverturnDecision(ctx, id, "use parse"); !errors.Is(err, errQueue) {
 			t.Errorf("failed queue err = %v, want the queue error", err)
 		}
-		if d := e.decision(t, id); d.State != model.DecisionOpen {
-			t.Errorf("decision = %+v, want it still open after every failure", d)
+		if d := e.decision(t, id); d.State != model.DecisionPending {
+			t.Errorf("decision = %+v, want it still pending after every failure", d)
 		}
 	})
 }
@@ -258,8 +267,8 @@ func TestConfirmDecisions(t *testing.T) {
 		if _, err := e.svc.ConfirmDecisions(ctx, []string{shown}); err != nil {
 			t.Fatal(err)
 		}
-		if d := e.decision(t, late); d.State != model.DecisionOpen {
-			t.Errorf("late decision state = %s, want it still open", d.State)
+		if d := e.decision(t, late); d.State != model.DecisionPending {
+			t.Errorf("late decision state = %s, want it still pending", d.State)
 		}
 	})
 	t.Run("OA-56_an_empty_list_is_refused", func(t *testing.T) {
@@ -305,8 +314,8 @@ func TestConfirmDecisions(t *testing.T) {
 			rs[1].Outcome != DecisionConfirmedNow || rs[2].Outcome != DecisionConfirmedNow {
 			t.Fatalf("results = %+v, want failed (disk full), confirmed, confirmed", rs)
 		}
-		if d, err := st.Decision(ctx, ids[0]); err != nil || d.State != model.DecisionOpen {
-			t.Errorf("failed decision = %+v, %v; want it still open", d, err)
+		if d, err := st.Decision(ctx, ids[0]); err != nil || d.State != model.DecisionPending {
+			t.Errorf("failed decision = %+v, %v; want it still pending", d, err)
 		}
 	})
 }

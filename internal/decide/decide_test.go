@@ -83,7 +83,7 @@ func TestDecide(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if d.State != model.DecisionOpen || d.Chosen != 1 || d.TaskID != taskID || d.RunID != runID || d.Project != proj {
+		if d.State != model.DecisionPending || d.Chosen != 1 || d.TaskID != taskID || d.RunID != runID || d.Project != proj {
 			t.Errorf("decision = %+v, want open, chosen index 1 on %s/%s", d, taskID, runID)
 		}
 		if qs, err := st.OpenQuestions(ctx); err != nil || len(qs) != 0 {
@@ -215,7 +215,7 @@ func TestDecisionsListByState(t *testing.T) {
 	}
 	t.Run("OA-43_a_resolved_decision_resolves_no_second_time", func(t *testing.T) {
 		err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-			return tx.ResolveDecision(ctx, ids[0], model.DecisionOverturned, "no", "")
+			return tx.ResolveDecision(ctx, ids[0], model.DecisionConfirmed, "", "")
 		})
 		if !errors.Is(err, store.ErrNotFound) {
 			t.Errorf("err = %v, want store.ErrNotFound", err)

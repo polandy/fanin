@@ -69,3 +69,49 @@ func TestReviewWaivers(t *testing.T) {
 		}
 	})
 }
+
+// TestReviewTaskDecisionsOC68 covers SCENARIOS OC-68: the review reads the task's recorded decisions, never an
+// overturned one, and an unreadable store is an error.
+func TestReviewTaskDecisionsOC68(t *testing.T) {
+	st, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "fanin.db"), clock.NewManual(t0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	err = st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: "alpha", Title: "x", Shape: model.ShapePR}); err != nil {
+			return err
+		}
+		opts := []model.Option{{Label: "a"}, {Label: "b"}}
+		if _, err := tx.AddDecision(ctx, model.Decision{TaskID: "t1", RunID: "r1", Question: "kept?", Options: opts,
+			Why: "w"}); err != nil {
+			return err
+		}
+		id, err := tx.AddDecision(ctx, model.Decision{TaskID: "t1", RunID: "r1", Question: "overturned?", Options: opts,
+			Why: "w"})
+		if err != nil {
+			return err
+		}
+		return tx.ResolveDecision(ctx, id, model.DecisionOverturned, "no", "")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Run("OC-68_the_live_decisions_of_the_task", func(t *testing.T) {
+		got, err := taskDecisions(t.Context(), st, "t1")
+		if d := cmp.Diff([]string{"kept?"}, got); err != nil || d != "" {
+			t.Errorf("taskDecisions = %v (-want +got):\n%s", err, d)
+		}
+		if got, err := taskDecisions(t.Context(), nil, "t1"); err != nil || got != nil {
+			t.Errorf("taskDecisions(nil store) = %v, %v; want none", got, err)
+		}
+	})
+	t.Run("OC-68_an_unreadable_store_is_an_error", func(t *testing.T) {
+		if err := st.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := taskDecisions(t.Context(), st, "t1"); err == nil {
+			t.Error("taskDecisions on a closed store = nil, want a store error")
+		}
+	})
+}
