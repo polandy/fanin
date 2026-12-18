@@ -150,3 +150,18 @@ func (h *hangRunner) Run(ctx context.Context, _ runtime.Cmd) (runtime.Result, er
 	<-ctx.Done()
 	return runtime.Result{}, ctx.Err()
 }
+
+// see SCENARIOS TR-10
+func TestTriageTR10_RecordedDecisionsAreNeverOwnerOnly(t *testing.T) {
+	rq := req()
+	rq.Decisions = []string{"accessible name: chose label (matches the package)"}
+	p := triage.Prompt(rq)
+	for _, want := range []string{rq.Decisions[0], "never `brief`"} {
+		if !strings.Contains(p, want) {
+			t.Errorf("prompt lacks %q:\n%s", want, p)
+		}
+	}
+	if strings.Contains(triage.Prompt(req()), "recorded") {
+		t.Errorf("a request without decisions must not name any")
+	}
+}

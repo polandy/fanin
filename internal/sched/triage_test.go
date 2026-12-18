@@ -417,3 +417,19 @@ func TestTriageReadsTheFailure(t *testing.T) {
 		}
 	})
 }
+
+func TestTriageRecordedDecisions(t *testing.T) {
+	t.Run("TR-10_the_request_carries_the_decisions_the_worker_recorded", func(t *testing.T) {
+		r, tr := triageRig(t, "", triage.Result{Class: triage.ClassCapability, Diagnosis: "d"}, nil)
+		run := r.startPR("a1", "")
+		decideOn(t, r.st, run)
+		r.redRound(run, 1)
+		r.redRound(run, 2)
+		r.report(run, donePR)
+		r.nudgedWith(run, 3)
+		got := tr.requests()[0].Decisions
+		if len(got) != 1 || !strings.Contains(got[0], "parse or read?") || !strings.Contains(got[0], "read") {
+			t.Errorf("triage decisions = %q, want the recorded decision with its question and chosen option", got)
+		}
+	})
+}
