@@ -838,6 +838,11 @@ A new fix task of a red base branch gets a `fix_origin` event (UI-30): the `head
 PR number its headline ends with (`BranchHead.Title`, GitHub only), and the detail `fixes red <base> after #<pr>`, or
 `fixes red <base> at <short sha>` without a PR number.
 
+The triage request carries the task's decisions the worker recorded with `fanin_decide` (question, chosen option, why),
+and the prompt says a choice listed there is never owner-only: such a red is never class `brief` for that choice and
+goes to the worker as a fix nudge (TR-10). A description-only red does not pin its head
+([gate](gate.md#a-red-head-stays-red-scenarios-gh-83), GH-93).
+
 Each outcome appends a `triaged` event of the run with the class in `triage_class`, the red head in `head` and the
 diagnosis as detail; the snapshot's and task read's `task.triage` is the latest class.
 

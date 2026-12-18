@@ -58,6 +58,8 @@ type Request struct {
 	// Red is the gate's red; Evidence the failing step and its first error, when fanind read them.
 	Red      string
 	Evidence string
+	// Decisions are the worker's recorded decisions of the task, one line each; they are never owner-only (SCENARIOS TR-10).
+	Decisions []string
 }
 
 // Result is a class with its one-line diagnosis and what the run cost.
@@ -124,6 +126,13 @@ func Prompt(req Request) string {
 	fmt.Fprintf(&b, "Task text:\n%s\n\nGate red:\n%s\n", strings.TrimSpace(req.Task), req.Red)
 	if req.Evidence != "" {
 		fmt.Fprintf(&b, "Failing step and first error:\n%s\n", req.Evidence)
+	}
+	if len(req.Decisions) > 0 {
+		b.WriteString("\nDecisions the worker already recorded (its own choices, settled by recommendation):\n")
+		for _, d := range req.Decisions {
+			fmt.Fprintf(&b, "- %s\n", d)
+		}
+		fmt.Fprintf(&b, "A choice listed here is never owner-only: never `%s` for it; the worker fixes the red.\n", ClassBrief)
 	}
 	b.WriteString("\nSort the failure into one class:\n")
 	fmt.Fprintf(&b, "- %s: the task text is wrong or ambiguous.\n", ClassBrief)

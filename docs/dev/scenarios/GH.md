@@ -807,3 +807,10 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   of PR B never lifts PR A's hold.
 - Source: owner task fanin-1051 (honeycomb-505 #909, 2026-12-17: the gate went green on the same head, the merge
   stayed held until lifted by hand). Test: `internal/sched/broken_gate_lift_test.go`. Mark: NEW.
+
+**GH-93**
+- Given: a PR task got a CI red on head H whose failed checks all read only the PR title or body (`description`,
+  `spec trailers`, `conventional title`, `title`), and the worker edited the body so a later read of H is green.
+- Then: the gate is green on H and the PR merges (GH-83 does not turn it red). A red that also names a code, test or
+  other CI check keeps GH-83: a green read of the same head stays red.
+- Source: owner task fanin-1066 (honeycomb-527 #933, 2026-12-18). Test: `internal/sched/sticky_red_test.go`. Mark: NEW.

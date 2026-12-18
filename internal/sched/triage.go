@@ -143,8 +143,12 @@ func (s *Scheduler) startTriage(ctx context.Context, p config.Project, run model
 				Diagnosis: OwnTestFailure + redStep(d)}, nil)
 		}
 	}
+	decided, err := s.d.Store.TaskDecisions(ctx, run.TaskID)
+	if err != nil {
+		return fmt.Errorf("sched: read the decisions of task %s: %w", run.TaskID, err)
+	}
 	req := triage.Request{Project: p.Name, Dir: p.Path, Model: p.Roles.Picker.Model, Task: task.Prompt, Red: why,
-		Evidence: res.RedKey}
+		Evidence: res.RedKey, Decisions: decisionLines(decided)}
 	l, actx, err := s.takeLease(ctx, p, run.TaskID, model.LeaseTriage, string(run.ID), func(ctx context.Context) error {
 		return s.triaged(ctx, p, run, pr, res, triage.Result{}, ErrLeaseExpired)
 	})
@@ -327,4 +331,17 @@ func (s *Scheduler) capabilityTriage(ctx context.Context, run model.Run) (string
 		return "", false, nil
 	}
 	return last.Detail, true, nil
+}
+
+// decisionLines renders each decision as "question: chosen option (why)" for the triage request.
+func decisionLines(ds []model.Decision) []string {
+	out := make([]string, 0, len(ds))
+	for _, d := range ds {
+		line := d.Question
+		if d.Chosen >= 0 && d.Chosen < len(d.Options) {
+			line += ": " + d.Options[d.Chosen].Label
+		}
+		out = append(out, line+" ("+d.Why+")")
+	}
+	return out
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
@@ -31,7 +32,18 @@ func (s *Scheduler) stickyRed(ctx context.Context, id model.TaskID, res gate.Res
 		RedKey: red.Cause, Reasons: []string{red.Summary, StickyRedNote}}, nil
 }
 
-// earlierCIRed is the latest red CI verdict among evs on head.
+// descriptionChecks are the checks that read only the PR title or body; a red of only these never pins a head,
+// as a body edit re-runs them on the same head (SCENARIOS GH-93).
+var descriptionChecks = []string{"description", "spec trailers", "conventional title", "title"}
+
+// bodyOnlyRed reports whether every failed check in red reads only the PR description.
+func bodyOnlyRed(red []string) bool {
+	return len(red) > 0 && !slices.ContainsFunc(red, func(name string) bool {
+		return !slices.Contains(descriptionChecks, strings.ToLower(strings.TrimSpace(name)))
+	})
+}
+
+// earlierCIRed is the latest red CI verdict among evs on head that is not a description-only red.
 func earlierCIRed(evs []model.Event, head string) (model.GateVerdict, bool) {
 	for _, ev := range slices.Backward(evs) {
 		if ev.Type != model.EventGateVerdict {
@@ -39,7 +51,7 @@ func earlierCIRed(evs []model.Event, head string) (model.GateVerdict, bool) {
 		}
 		v, err := model.GateVerdictOf(ev)
 		if err == nil && v.State == model.VerdictRed && v.Head == head && v.Reason == model.ReasonCIRed &&
-			len(v.Red) > 0 {
+			len(v.Red) > 0 && !bodyOnlyRed(v.Red) {
 			return v, true
 		}
 	}

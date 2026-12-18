@@ -8,6 +8,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/triage"
@@ -99,6 +100,43 @@ func TestStickyRed(t *testing.T) {
 	})
 }
 
+// descriptionRedPR is greenPR with the description check red: a failure only a body edit clears.
+func descriptionRedPR() forge.PR {
+	pr := greenPR()
+	pr.Checks = append(pr.Checks, forge.Check{Name: "spec trailers", State: forge.CheckFailure, UpdatedAt: epoch})
+	return pr
+}
+
+// descriptionGreenPR is descriptionRedPR on the same head after the body edit re-ran the check green.
+func descriptionGreenPR() forge.PR {
+	pr := descriptionRedPR()
+	pr.Checks[len(pr.Checks)-1].State = forge.CheckSuccess
+	return pr
+}
+
+func TestStickyRedDescriptionOnly(t *testing.T) {
+	t.Run("GH-93_a_red_on_the_description_check_only_goes_green_on_the_same_head_after_a_body_edit", func(t *testing.T) {
+		r := prRig(t, mergeConfig(), descriptionRedPR())
+		r.start()
+		run := r.startPR("a1", "")
+		r.redRound(run, 1)
+		r.until(r.runIn(run.ID, model.RunWorking))
+		r.f.answer(descriptionGreenPR())
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskDone))
+	})
+
+	t.Run("GH-93_a_red_on_a_code_check_and_the_description_check_stays_red_on_the_same_head", func(t *testing.T) {
+		both := descriptionRedPR()
+		both.Checks[0].State = forge.CheckFailure
+		r := prRig(t, mergeConfig(), both)
+		r.start()
+		run := r.startPR("a1", "")
+		r.redRound(run, 1)
+		r.greenOnRedHead(run, 2)
+	})
+}
+
 func TestTriageFlakyNeverReruns(t *testing.T) {
 	const diag = "TestX races on a timer"
 	flaky := triage.Result{Class: triage.ClassFlaky, Diagnosis: diag}
@@ -146,5 +184,19 @@ func TestTriageFlakyNeverReruns(t *testing.T) {
 			t.Errorf("nudges = %q, want fix nudges", r.events("a1", model.EventWorkerNudged))
 		}
 		r.mergesOnNewHead(run)
+	})
+}
+
+// A green read of a head without an earlier CI red is returned unchanged, read directly so the branch never depends on timers.
+func TestStickyRedNoEarlierRed(t *testing.T) {
+	t.Run("GH-83_a_green_read_of_a_head_without_a_red_stays_green", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.seedOpenPR("a1", model.TaskRunning)
+		s := &Scheduler{d: Deps{Store: h.st}}
+		in := gate.Result{Verdict: gate.Green, Head: greenPR().HeadSHA}
+		got, err := s.stickyRed(t.Context(), "a1", in)
+		if err != nil || got.Verdict != gate.Green {
+			t.Errorf("stickyRed = %+v, %v, want the green read unchanged", got, err)
+		}
 	})
 }
