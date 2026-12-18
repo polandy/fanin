@@ -79,3 +79,11 @@ adopted from the triage skill of herdr-spec-kit.
 - Given: a CI red whose failed log cannot be read.
 - Then: no triage run starts; the class is `failed` with the diagnosis `logs unreadable: <reason>`, never `environment`.
 - Source: fanin-1032. Test: `internal/sched/triage_test.go`. Mark: NEW.
+
+**TR-10**
+- Given: a worker recorded decisions with `fanin_decide` (for example an accessible name, an `allowed_paths` widening)
+  and its PR goes red into a triage.
+- Then: the triage request lists those decisions and its prompt says a choice listed there is never owner-only, so the
+  red is not class `brief` for it and goes to the worker as a fix nudge.
+- Source: owner task fanin-1066 (honeycomb-527 #933). Test: `internal/triage/triage_test.go`,
+  `internal/sched/triage_test.go`. Mark: NEW.
