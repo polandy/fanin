@@ -8,6 +8,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/triage"
@@ -183,5 +184,19 @@ func TestTriageFlakyNeverReruns(t *testing.T) {
 			t.Errorf("nudges = %q, want fix nudges", r.events("a1", model.EventWorkerNudged))
 		}
 		r.mergesOnNewHead(run)
+	})
+}
+
+// A green read of a head without an earlier CI red is returned unchanged, read directly so the branch never depends on timers.
+func TestStickyRedNoEarlierRed(t *testing.T) {
+	t.Run("GH-83_a_green_read_of_a_head_without_a_red_stays_green", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.seedOpenPR("a1", model.TaskRunning)
+		s := &Scheduler{d: Deps{Store: h.st}}
+		in := gate.Result{Verdict: gate.Green, Head: greenPR().HeadSHA}
+		got, err := s.stickyRed(t.Context(), "a1", in)
+		if err != nil || got.Verdict != gate.Green {
+			t.Errorf("stickyRed = %+v, %v, want the green read unchanged", got, err)
+		}
 	})
 }
